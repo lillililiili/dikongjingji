@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { openSupportChat } from '@/features/support/application/support-entry'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { PLACE_PREVIEW_ENABLED } from '@/features/place/application/place-preview'
 import { buildMapPickUrl } from '@/features/place/navigation/place-routes'
@@ -26,7 +26,7 @@ import { createBookingImageAttachments, pickBookingPdfAttachments } from '../../
 import { uniBookingFileAccessPort } from '../../../data/service-flow/booking-file-access'
 import { createUniBookingDocumentPicker, uniBookingDocumentPicker } from '../../../data/service-flow/uni-booking-document-picker'
 import { ApiRequestError, inspectionBookingApi, platformCityApi, publicRequest } from '../../../data/service-flow/uni-booking-http-client'
-import { bookingUsesLineLength, createBookingLocationSelection, createEmptyBookingDraft, type BookingAttachment, type BookingServiceSnapshot, type BookingTimeSelection } from '../../../domain/service-flow/booking'
+import { bookingUsesLineLength, createBookingLocationSelection, createEmptyBookingDraft, validateBookingDraft, type BookingAttachment, type BookingServiceSnapshot, type BookingTimeSelection } from '../../../domain/service-flow/booking'
 import { buildDemandInspectionBookingUrl, buildInspectionBookingSubmittedUrl, buildInspectionCatalogUrl, buildInspectionDetailUrl, buildInspectionLoginUrl } from '../../../navigation/inspection-routes'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import BookingServiceSnapshotCard from '../components/BookingServiceSnapshotCard.vue'
@@ -82,6 +82,15 @@ bookingDocumentPicker = createUniBookingDocumentPicker(
 const availableItems = computed(() => service.value?.inspectionItems ?? [])
 const canAddAttachment = computed(
   () => draft.value.attachments.length < 9,
+)
+
+// The line sits beside the button, so it goes as soon as the field it names is fixed.
+// Failures from the server are not in this list and stay until the next tap.
+watch(
+  () => validateBookingDraft(draft.value, { allowPendingAttachments: true, categoryCode: service.value?.categoryCode })[0],
+  (_, fixedError) => {
+    if (submitError.value === fixedError) submitError.value = ''
+  },
 )
 
 onLoad((query: BookingRouteQuery | undefined) => {
@@ -481,6 +490,7 @@ function confirmPreferredTime(
 ): void {
   draft.value.preferredServiceTime = selection
   preferredServiceTimeText.value = displayText
+  submitError.value = ''
   isTimePickerVisible.value = false
 }
 
@@ -688,7 +698,6 @@ const RULER = 'M3.5 16.5l13-13 4 4-13 13zM7 13l2 2M10 10l2.5 2.5M13 7l2 2'
           <view class="booking-row"><LineIcon name="person" :size="18" color="#ff6a00" /><text class="booking-row__label">联系人</text><input v-model="draft.contactName" class="booking-row__input" placeholder="请输入联系人姓名" maxlength="40" /></view>
           <view class="booking-row"><LineIcon name="mobile" :size="18" color="#ff6a00" /><text class="booking-row__label">手机号</text><input v-model="draft.contactMobile" class="booking-row__input" type="number" placeholder="请输入联系人手机号" maxlength="11" /></view>
         </view>
-        <text v-if="submitError" class="booking-submit-error">{{ submitError }}</text>
         </template>
       </main>
     </scroll-view>
@@ -702,6 +711,7 @@ const RULER = 'M3.5 16.5l13-13 4 4-13 13zM7 13l2 2M10 10l2.5 2.5M13 7l2 2'
         <text class="booking-agreement__link" role="link" @click="openAgreement('PRIVACY_POLICY')">《隐私政策》</text>
       </view>
       <text v-if="consentError" class="booking-submit-error" role="alert" data-testid="booking-consent-error">{{ consentError }}</text>
+      <text v-if="submitError" class="booking-submit-error" role="alert" data-testid="booking-submit-error">{{ submitError }}</text>
       <button class="inspection-booking__submit" :loading="isSubmitting" :disabled="isSubmitting || checkingConsent" @click="submit">提交预约</button>
     </view>
     <InspectionTimePickerSheet
@@ -755,6 +765,7 @@ const RULER = 'M3.5 16.5l13-13 4 4-13 13zM7 13l2 2M10 10l2.5 2.5M13 7l2 2'
 .inspection-booking__footer{padding:0 14px calc(8px + env(safe-area-inset-bottom))}
 .inspection-booking__tip{margin:0 -14px;padding:7px 16px;justify-content:center;color:#5f6b65;background:#f3fbf5;font-size:10px}
 .booking-agreement{height:30px;font-size:10px}
+.booking-submit-error{display:block;margin-bottom:6px;padding:0;font-size:13px;line-height:18px}
 .inspection-booking__submit{height:48px;margin-top:2px;border-radius:16px;font-size:16px;line-height:48px}
 .booking-state__action{height:44px;margin-top:6px;padding:0 28px;border:0;border-radius:22px;color:#fff;background:#ff5a00;font-size:14px;line-height:44px}
 .booking-state__action::after{border:0}
