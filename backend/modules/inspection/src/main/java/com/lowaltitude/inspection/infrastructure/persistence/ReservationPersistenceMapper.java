@@ -22,8 +22,30 @@ public interface ReservationPersistenceMapper {
               ON coverage.service_id = service.id
              AND coverage.city_code = #{cityCode}
              AND coverage.status = 'ACTIVE'
+            JOIN identity_organization organization
+              ON organization.id = service.provider_id
+             AND organization.organization_type = 'PROVIDER'
+             AND organization.status = 'ACTIVE'
             WHERE service.id = #{id}
               AND service.status = 'ACTIVE'
+              AND service.service_no IS NOT NULL
+              AND service.category_code IS NOT NULL
+              AND service.category_name IS NOT NULL
+              AND service.summary IS NOT NULL
+              AND service.price_mode IS NOT NULL
+              AND service.currency IS NOT NULL
+              AND service.availability IN ('AVAILABLE', 'RESERVABLE')
+              AND service.primary_action IN ('CONSULT', 'RESERVE', 'REQUEST_QUOTE')
+              AND (
+                  service.price_mode = 'PROJECT_QUOTE'
+                  OR service.starting_amount_minor IS NOT NULL
+              )
+              AND EXISTS (
+                  SELECT 1
+                  FROM inspection_service_booking_item item
+                  WHERE item.service_id = service.id
+                    AND item.status = 'ACTIVE'
+              )
             """)
     Optional<ServiceRow> findActiveService(@Param("id") UUID id, @Param("cityCode") String cityCode);
 

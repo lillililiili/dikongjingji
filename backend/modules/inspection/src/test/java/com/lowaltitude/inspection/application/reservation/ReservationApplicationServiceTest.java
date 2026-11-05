@@ -108,6 +108,25 @@ class ReservationApplicationServiceTest {
     }
 
     @Test
+    void replaysExistingReservationAfterTheServiceStopsBeingReservable() {
+        InMemoryReservationStore store = new InMemoryReservationStore();
+        ReservationView first = new ReservationApplicationService(
+                new InMemoryServiceCatalog(SERVICE_ID, PROVIDER_ID, "服务端巡检标题", null),
+                store, new PlainTestCipher(), BOOKING_CLOCK)
+                .create(CUSTOMER_ID, IDEMPOTENCY_KEY, command(SERVICE_ID));
+        ReservationApplicationService afterStop = new ReservationApplicationService(
+                new InMemoryServiceCatalog(null, PROVIDER_ID, "ignored", null),
+                store, new PlainTestCipher(), BOOKING_CLOCK);
+
+        ReservationView replay = afterStop.create(CUSTOMER_ID, IDEMPOTENCY_KEY, command(SERVICE_ID));
+
+        assertThat(replay.id()).isEqualTo(first.id());
+        assertThat(store.saveCount()).isEqualTo(1);
+        assertThatThrownBy(() -> afterStop.create(CUSTOMER_ID, UUID.randomUUID(), command(SERVICE_ID)))
+                .isInstanceOf(ReservationValidationException.class);
+    }
+
+    @Test
     void replaysSuccessfulRequestAfterItsBookingDateLeavesTheAllowedWindow() {
         InMemoryReservationStore store = new InMemoryReservationStore();
         InspectionServiceCatalog catalog =

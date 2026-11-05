@@ -3,6 +3,7 @@ import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 
 defineProps<{
   disabled?: boolean
+  unavailable?: boolean
 }>()
 
 defineEmits<{
@@ -27,7 +28,7 @@ defineEmits<{
         :disabled="disabled"
         @click="$emit('reserve')"
       >
-        立即预约
+        {{ unavailable ? '暂不可预约' : '立即预约' }}
       </button>
     </view>
   </view>
@@ -99,6 +100,9 @@ defineEmits<{
 }
 
 .service-detail-bottom-bar__primary[disabled] {
-  opacity: 0.55;
+  color: #ffffff;
+  background: #ffb38a;
+  box-shadow: none;
+  opacity: 1;
 }
 </style>

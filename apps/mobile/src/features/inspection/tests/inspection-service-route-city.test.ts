@@ -14,6 +14,7 @@ import * as detailActions from '../application/detail/inspection-detail-actions'
 import * as detailResolver from '../application/detail/resolve-inspection-service-detail'
 import type { BookingServiceSnapshot } from '../domain/service-flow/booking'
 import * as bookingDomain from '../domain/service-flow/booking'
+import * as detailDomain from '../domain/inspection-service-detail'
 import type { InspectionServiceDetail } from '../domain/inspection-service-detail'
 import * as inspectionRoutes from '../navigation/inspection-routes'
 import bookingPageSource from '../presentation/booking/pages/InspectionBookingPage.vue?raw'
@@ -151,6 +152,7 @@ function mountDetailPage(loadDirectory: () => Promise<CityDirectory>) {
     {
       '../../../application/detail/inspection-detail-actions': detailActions,
       '../../../application/detail/resolve-inspection-service-detail': detailResolver,
+      '../../../domain/inspection-service-detail': detailDomain,
       '../../../data/service-flow/uni-booking-http-client': {
         inspectionServiceDetailApi: { loadDetail },
         platformCityApi: { load: loadDirectory },

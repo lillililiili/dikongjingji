@@ -13,7 +13,7 @@ import {
   EMPTY_INSPECTION_SERVICE_DETAIL,
 } from '../../../application/detail/resolve-inspection-service-detail'
 import { ApiRequestError, inspectionServiceDetailApi, platformCityApi } from '../../../data/service-flow/uni-booking-http-client'
-import type { InspectionServiceDetail } from '../../../domain/inspection-service-detail'
+import { canBookInspectionService, type InspectionServiceDetail } from '../../../domain/inspection-service-detail'
 import InspectionScope from '../components/InspectionScope.vue'
 import ServiceDeliverables from '../components/ServiceDeliverables.vue'
 import ServiceDetailBottomBar from '../components/ServiceDetailBottomBar.vue'
@@ -40,7 +40,7 @@ const loadError = ref('')
 const canRetryLoad = ref(false)
 const hasDetail = computed(() => Boolean(detail.value.serviceId))
 // A reservation needs at least one item, so a service without any cannot be booked.
-const canReserve = computed(() => Boolean(routeServiceId.value && detail.value.inspectionItems.length))
+const canReserve = computed(() => Boolean(routeServiceId.value) && canBookInspectionService(detail.value))
 const emit = defineEmits<{
   reserve: [intent: ReserveServiceIntent]
 }>()
@@ -187,6 +187,7 @@ function reserveService(): void {
 
     <ServiceDetailBottomBar
       :disabled="!canReserve"
+      :unavailable="hasDetail && !canReserve"
       @customer-service="showUnavailable('客服能力由平台统一接入')"
       @reserve="reserveService"
     />

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 import org.apache.ibatis.annotations.Insert;
@@ -88,6 +89,47 @@ class ReservationPersistenceMapperSqlTest {
                 ReservationPersistenceMapper.ReservationRow.class);
         String insertSql = String.join(" ", insert.getAnnotation(Insert.class).value());
         assertThat(insertSql).contains("preferred_time_slot_code");
+    }
+
+    @Test
+    void reservingNeedsEveryConditionTheDetailPageNeeds() throws Exception {
+        String reservable = String.join(" ", ReservationPersistenceMapper.class
+                .getMethod("findActiveService", java.util.UUID.class, String.class)
+                .getAnnotation(Select.class).value());
+        String detail = String.join(" ", InspectionServiceCatalogMapper.class
+                .getMethod("findActiveDetail", java.util.UUID.class, String.class)
+                .getAnnotation(Select.class).value());
+
+        List<String> sharedConditions = List.of(
+                "organization.id = service.provider_id",
+                "organization.organization_type = 'PROVIDER'",
+                "organization.status = 'ACTIVE'",
+                "service.status = 'ACTIVE'",
+                "service.service_no IS NOT NULL",
+                "service.category_code IS NOT NULL",
+                "service.category_name IS NOT NULL",
+                "service.summary IS NOT NULL",
+                "service.price_mode IS NOT NULL",
+                "service.currency IS NOT NULL",
+                "service.price_mode = 'PROJECT_QUOTE'",
+                "service.starting_amount_minor IS NOT NULL",
+                "coverage.city_code = #{cityCode}",
+                "coverage.status = 'ACTIVE'");
+        assertThat(detail).contains(sharedConditions);
+        assertThat(reservable).contains(sharedConditions);
+    }
+
+    @Test
+    void reservingRejectsServicesMarkedUnavailableOrWithoutBookableItems() throws Exception {
+        String reservable = String.join(" ", ReservationPersistenceMapper.class
+                .getMethod("findActiveService", java.util.UUID.class, String.class)
+                .getAnnotation(Select.class).value());
+
+        assertThat(reservable)
+                .contains("service.availability IN ('AVAILABLE', 'RESERVABLE')")
+                .contains("service.primary_action IN ('CONSULT', 'RESERVE', 'REQUEST_QUOTE')")
+                .contains("inspection_service_booking_item item")
+                .contains("item.status = 'ACTIVE'");
     }
 
     @Test
