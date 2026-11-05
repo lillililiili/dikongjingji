@@ -33,6 +33,7 @@ async function openBookingFromHome(page: Page): Promise<void> {
   await page.getByTestId('portal-category-power').click()
   await page.locator('[data-testid^="catalog-service-"]').first().click()
   await expect(page.getByTestId('inspection-detail')).toBeVisible()
+  await expect(page.locator('.inspection-service-detail__content')).toBeVisible()
   await page.locator('.service-detail-bottom-bar__primary').click()
   await expect(page.locator('.booking-row--time')).toBeVisible()
   await page.waitForLoadState('networkidle')
