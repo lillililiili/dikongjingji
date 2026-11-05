@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onLoad, onUnload } from '@dcloudio/uni-app'
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 import { storeToRefs } from 'pinia'
@@ -10,7 +10,7 @@ import { createBookingImageAttachments, pickBookingPdfAttachments } from '../../
 import { uniBookingFileAccessPort } from '../../../data/service-flow/booking-file-access'
 import { createUniBookingDocumentPicker, uniBookingDocumentPicker } from '../../../data/service-flow/uni-booking-document-picker'
 import { ApiRequestError, inspectionBookingApi, platformCityApi } from '../../../data/service-flow/uni-booking-http-client'
-import { createBookingLocationSelection, createEmptyBookingDraft, type BookingAttachment, type BookingServiceSnapshot, type BookingTimeSelection } from '../../../domain/service-flow/booking'
+import { createBookingLocationSelection, createEmptyBookingDraft, validateBookingDraft, type BookingAttachment, type BookingServiceSnapshot, type BookingTimeSelection } from '../../../domain/service-flow/booking'
 import { buildInspectionBookingSubmittedUrl, buildInspectionCatalogUrl, buildInspectionDetailUrl } from '../../../navigation/inspection-routes'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import BookingServiceSnapshotCard from '../components/BookingServiceSnapshotCard.vue'
@@ -58,6 +58,15 @@ bookingDocumentPicker = createUniBookingDocumentPicker(
 const availableItems = computed(() => service.value?.inspectionItems ?? [])
 const canAddAttachment = computed(
   () => draft.value.attachments.length < 9,
+)
+
+// The line sits beside the button, so it goes as soon as the field it names is fixed.
+// Failures from the server are not in this list and stay until the next tap.
+watch(
+  () => validateBookingDraft(draft.value, { allowPendingAttachments: true })[0],
+  (_, fixedError) => {
+    if (submitError.value === fixedError) submitError.value = ''
+  },
 )
 
 onLoad((query: BookingRouteQuery | undefined) => {
@@ -305,6 +314,7 @@ function confirmPreferredTime(
 ): void {
   draft.value.preferredServiceTime = selection
   preferredServiceTimeText.value = displayText
+  submitError.value = ''
   isTimePickerVisible.value = false
 }
 
@@ -451,12 +461,12 @@ function showCustomerService(): void { uni.showToast({ title: '客服能力由�
           <view class="booking-row"><UniIcons type="person-filled" size="15" color="#ff6a00" /><text class="booking-row__label">联系人</text><input v-model="draft.contactName" class="booking-row__input" placeholder="请输入联系人姓名" maxlength="40" /></view>
           <view class="booking-row"><UniIcons type="phone-filled" size="15" color="#ff6a00" /><text class="booking-row__label">手机号</text><input v-model="draft.contactMobile" class="booking-row__input" type="number" placeholder="请输入联系人手机号" maxlength="11" /></view>
         </view>
-        <text v-if="submitError" class="booking-submit-error">{{ submitError }}</text>
       </main>
     </scroll-view>
     <view v-if="service" class="inspection-booking__footer">
       <view class="inspection-booking__tip"><UniIcons type="shield-filled" size="17" color="#20ad56" /><text>平台保障 · 方案确认前不收取费用</text></view>
       <label class="booking-agreement"><checkbox :checked="draft.agreementAccepted" color="#ff6a00" @click="draft.agreementAccepted = !draft.agreementAccepted" /><text>我已阅读并同意 <text class="booking-agreement__link">《服务协议》《隐私政策》</text></text></label>
+      <text v-if="submitError" class="booking-submit-error" role="alert">{{ submitError }}</text>
       <button class="inspection-booking__submit" :loading="isSubmitting" :disabled="isSubmitting" @click="submit">提交订单</button>
     </view>
     <InspectionTimePickerSheet
@@ -506,6 +516,7 @@ function showCustomerService(): void { uni.showToast({ title: '客服能力由�
 .inspection-booking__footer{padding:0 14px calc(8px + env(safe-area-inset-bottom))}
 .inspection-booking__tip{margin:0 -14px;padding:7px 16px;justify-content:center;color:#5f6b65;background:#f3fbf5;font-size:10px}
 .booking-agreement{height:30px;font-size:10px}
+.booking-submit-error{display:block;margin-bottom:6px;padding:0;font-size:13px;line-height:18px}
 .inspection-booking__submit{height:48px;margin-top:2px;border-radius:16px;font-size:16px;line-height:48px}
 .booking-state__action{height:44px;margin-top:6px;padding:0 28px;border:0;border-radius:22px;color:#fff;background:#ff5a00;font-size:14px;line-height:44px}
 .booking-state__action::after{border:0}
