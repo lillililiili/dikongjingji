@@ -24,7 +24,7 @@ import {
   EMPTY_INSPECTION_SERVICE_DETAIL,
 } from '../../../application/detail/resolve-inspection-service-detail'
 import { ApiRequestError, inspectionServiceDetailApi, platformCityApi } from '../../../data/service-flow/uni-booking-http-client'
-import type { DetailReview, InspectionServiceDetail } from '../../../domain/inspection-service-detail'
+import { canBookInspectionService, type DetailReview, type InspectionServiceDetail } from '../../../domain/inspection-service-detail'
 import { buildInspectionDetailUrl } from '../../../navigation/inspection-routes'
 import InspectionScope from '../components/InspectionScope.vue'
 import ServiceDeliverables from '../components/ServiceDeliverables.vue'
@@ -53,7 +53,7 @@ const loadError = ref('')
 const canRetryLoad = ref(false)
 const hasDetail = computed(() => Boolean(detail.value.serviceId))
 // A reservation needs at least one item, so a service without any cannot be booked.
-const canReserve = computed(() => Boolean(routeServiceId.value && detail.value.inspectionItems.length))
+const canReserve = computed(() => Boolean(routeServiceId.value) && canBookInspectionService(detail.value))
 const props = defineProps<{
   // The provider page belongs to the professional-service catalog (F2, preview builds).
   providerPageEnabled?: boolean
@@ -277,6 +277,7 @@ function reserveService(): void {
       :disabled="primaryActionDisabled"
       :label="DETAIL_PRIMARY_ACTION_LABELS[primaryActionKind]"
       :action-kind="primaryActionKind"
+      :unavailable="hasDetail && primaryActionKind !== 'PUBLISH_DEMAND' && !canReserve"
       @customer-service="contactCustomerService"
       @reserve="reserveService"
     >

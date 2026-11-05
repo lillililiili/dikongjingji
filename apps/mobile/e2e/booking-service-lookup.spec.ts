@@ -25,6 +25,14 @@ async function withoutBookableItems(route: Route): Promise<void> {
   })
 }
 
+async function markedUnavailable(route: Route): Promise<void> {
+  const response = await route.fetch()
+  await route.fulfill({
+    response,
+    json: { ...await response.json(), availability: 'UNAVAILABLE', primaryAction: 'NONE' },
+  })
+}
+
 function collectRequests(page: Page, pathname: string): URL[] {
   const requests: URL[] = []
   page.on('request', (request) => {
@@ -107,6 +115,37 @@ test.describe('M04 查服务', () => {
     await expect(page.locator('.booking-state__action')).toHaveText('看看其他服务')
     await expect(page.locator('.booking-row--time')).toHaveCount(0)
     await expect(page.locator('.inspection-booking__footer')).toHaveCount(0)
+  })
+
+  test('BKL-108 服务标记不可用时，M03 说明原因且不能预约', async ({ page, request }) => {
+    await signInAsCustomer(page, request)
+    await page.route(`**${DETAIL_PATH}?*`, markedUnavailable)
+
+    await page.goto(DETAIL_URL)
+
+    await expect(page.locator('.inspection-service-detail__content')).toBeVisible()
+    const reserve = page.locator('.service-detail-bottom-bar__primary')
+    await expect(reserve).toHaveAttribute('disabled', 'true')
+    await expect(reserve).toHaveText('暂不可预约')
+    await expect(reserve).toHaveCSS('color', 'rgb(145, 160, 180)')
+    await expect(reserve).toHaveCSS('background-color', 'rgb(238, 240, 243)')
+
+    await reserve.click()
+
+    await page.waitForTimeout(500)
+    await expect(page.getByTestId('inspection-detail')).toBeVisible()
+    await expect(page.locator('.inspection-booking')).toHaveCount(0)
+  })
+
+  test('BKL-109 直接打开 M04 时，标记不可用的服务不给表单', async ({ page, request }) => {
+    await signInAsCustomer(page, request)
+    await page.route(`**${DETAIL_PATH}?*`, markedUnavailable)
+
+    await page.goto(BOOKING_URL)
+
+    await expect(page.locator('.booking-state')).toContainText(UNAVAILABLE_COPY)
+    await expect(page.locator('.booking-state__action')).toHaveText('看看其他服务')
+    await expect(page.locator('.booking-row--time')).toHaveCount(0)
   })
 
   test('BKL-107 M03 打开后项目才被停用，M04 仍拦得住', async ({ page, request }) => {

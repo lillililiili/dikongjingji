@@ -48,6 +48,27 @@ describe('M04 service lookup', () => {
     })
   })
 
+  it.each([
+    ['UNAVAILABLE', { availability: 'UNAVAILABLE', primaryAction: 'RESERVE' }],
+    ['NONE', { availability: 'RESERVABLE', primaryAction: 'NONE' }],
+  ])('treats a service marked %s as gone', async (_name, marks) => {
+    const { api } = bookingApiAnswering(serviceDetail(marks))
+
+    await expect(api.loadServiceSnapshot(SERVICE_ID, '370500')).resolves.toBeNull()
+  })
+
+  it.each([
+    ['consult', { availability: 'AVAILABLE', primaryAction: 'CONSULT' }],
+    ['quote', { availability: 'AVAILABLE', primaryAction: 'REQUEST_QUOTE' }],
+    ['reserve', { availability: 'RESERVABLE', primaryAction: 'RESERVE' }],
+  ])('keeps the booking form for a %s service', async (_name, marks) => {
+    const { api } = bookingApiAnswering(serviceDetail(marks))
+
+    await expect(api.loadServiceSnapshot(SERVICE_ID, '370500')).resolves.toMatchObject({
+      serviceId: SERVICE_ID,
+    })
+  })
+
   it('offers the items the reservation accepts, in the order they arrive', async () => {
     const { api } = bookingApiAnswering(serviceDetail())
 

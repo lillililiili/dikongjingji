@@ -6,6 +6,8 @@ withDefaults(defineProps<{
   disabled?: boolean
   label?: string
   actionKind?: string
+  // The service exists but cannot be booked: say so instead of the action.
+  unavailable?: boolean
 }>(), { label: '立即预约', actionKind: 'RESERVE_SERVICE' })
 
 defineEmits<{
@@ -34,7 +36,7 @@ defineEmits<{
         :data-action="actionKind"
         @click="$emit('reserve')"
       >
-        {{ label }}
+        {{ unavailable ? '暂不可预约' : label }}
       </button>
     </view>
   </view>

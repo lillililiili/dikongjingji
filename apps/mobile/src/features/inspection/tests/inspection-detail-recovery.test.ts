@@ -10,6 +10,7 @@ import * as detailActions from '../application/detail/inspection-detail-actions'
 import * as inspectionRoutes from '../navigation/inspection-routes'
 import * as detailResolver from '../application/detail/resolve-inspection-service-detail'
 import { ApiRequestError } from '../data/service-flow/uni-booking-http-client'
+import * as detailDomain from '../domain/inspection-service-detail'
 import type { InspectionServiceDetail } from '../domain/inspection-service-detail'
 import detailPageSource from '../presentation/detail/pages/InspectionServiceDetailPage.vue?raw'
 
@@ -86,6 +87,7 @@ function mountDetailPage(
     '../../../application/detail/inspection-detail-actions': detailActions,
     '../../../navigation/inspection-routes': inspectionRoutes,
     '../../../application/detail/resolve-inspection-service-detail': detailResolver,
+    '../../../domain/inspection-service-detail': detailDomain,
     '../../../data/service-flow/uni-booking-http-client': {
       ApiRequestError,
       inspectionServiceDetailApi: { loadDetail },
@@ -140,6 +142,27 @@ describe('M03 reserve button', () => {
     await flushPromises()
 
     expect(bindings.hasDetail.value).toBe(true)
+    expect(bindings.canReserve.value).toBe(expected)
+  })
+
+  it.each([
+    ['AVAILABLE', 'CONSULT', true],
+    ['AVAILABLE', 'REQUEST_QUOTE', true],
+    ['RESERVABLE', 'RESERVE', true],
+    ['UNAVAILABLE', 'RESERVE', false],
+    ['RESERVABLE', 'NONE', false],
+    ['UNAVAILABLE', 'NONE', false],
+  ])('%s + %s decides the reserve button', async (availability, primaryAction, expected) => {
+    const { bindings, load } = mountDetailPage(async (serviceId) => ({
+      ...serviceDetail(serviceId),
+      availability,
+      primaryAction,
+      inspectionItems: [{ code: 'TOWER', label: '杆塔设备巡检', icon: '', tone: 'orange' }],
+    }) as InspectionServiceDetail)
+
+    load({ serviceId: SERVICE_ID, cityCode: '370500' })
+    await flushPromises()
+
     expect(bindings.canReserve.value).toBe(expected)
   })
 

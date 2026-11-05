@@ -4,6 +4,7 @@ import type {
   BookingTimeSlotCode,
   CreateReservationPayload,
 } from '../../domain/service-flow/booking'
+import { canBookInspectionService } from '../../domain/inspection-service-detail'
 
 export interface AccessTokenPort {
   getAccessToken(): string | null
@@ -156,6 +157,8 @@ export function createInspectionBookingApi(
         name: string
         summary: string
         coverImage: { url: string } | null
+        availability: string
+        primaryAction: string
         inspectionItems: Array<{ code: string; name: string }>
         price: {
           mode: string
@@ -167,9 +170,8 @@ export function createInspectionBookingApi(
         method: 'GET',
       })
 
-      // The detail read also returns a service with nothing left to book, and a
-      // reservation needs at least one item.
-      if (service.inspectionItems.length === 0) {
+      // The detail read also returns services that cannot be booked right now.
+      if (!canBookInspectionService(service)) {
         return null
       }
 
