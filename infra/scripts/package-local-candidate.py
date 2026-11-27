@@ -30,6 +30,9 @@ BACKEND = "backend/bootstrap.jar"
 METADATA = "candidate.json"
 CHECKLISTS = {"acceptance/checklist.md", "acceptance/checklist.json"}
 PRIVATE_KEY = re.compile(rb"-----BEGIN (?:[A-Z0-9 -]+ )?PRIVATE KEY-----")
+# JVM diagnostics can quote a PEM heading to explain a required key format.
+# A PEM in a class constant includes an encoded body following that heading.
+CLASS_PRIVATE_KEY = re.compile(PRIVATE_KEY.pattern + rb"(?:\s|\\[rn])*[A-Za-z0-9+/=]{20,}")
 BLOCKED = {".env", ".git", ".ssh", ".runtime", "node_modules", "secrets", "credentials",
            "credentials.json", "signing.properties", "keystore.properties", "key.properties",
            "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
@@ -81,7 +84,7 @@ def validate_identity(version, commit, origin):
             and not re.search(r"[\s\\?#]", origin) and parsed.port != 0, "Expected a loopback HTTP(S) API origin")
 
 
-def stream_file(source, target=None, marker=None):
+def stream_file(source, target=None, marker=None, private_key_pattern=PRIVATE_KEY):
     digest = hashlib.sha256()
     size, tail, found = 0, b"", False
     while block := source.read(1024 * 1024):
@@ -90,7 +93,7 @@ def stream_file(source, target=None, marker=None):
         if target is not None:
             target.write(block)
         data = tail + block
-        require(not PRIVATE_KEY.search(data), "A file contains private key material")
+        require(not private_key_pattern.search(data), "A file contains private key material")
         if marker:
             found = found or marker.search(data) is not None
         tail = data[-max(128, len(marker.pattern) if marker else 0):]
@@ -108,18 +111,21 @@ def regular_files(folder):
             yield entry
 
 
-def members(archive, allow_directories=False):
+def members(archive, spring_boot_jar=False):
     names, folded = {}, set()
     for info in archive.infolist():
         directory = info.is_dir()
         name = info.filename[:-1] if directory else info.filename
-        check_path(name)
+        # Spring Boot adds an empty META-INF/BOOT.SF marker to executable JARs.
+        # Any nonempty signature file, or one supplied in a client bundle, is still rejected.
+        if not (spring_boot_jar and name == "META-INF/BOOT.SF" and not directory and info.file_size == 0):
+            check_path(name)
         require(name.casefold() not in folded, f"Duplicate archive path: {name}")
         folded.add(name.casefold())
         kind = stat.S_IFMT(info.external_attr >> 16)
         require(kind in {0, stat.S_IFREG, stat.S_IFDIR} and not info.flag_bits & 1,
                 f"Linked or encrypted member: {name}")
-        require(allow_directories or not directory, f"Unexpected directory record: {name}")
+        require(spring_boot_jar or not directory, f"Unexpected directory record: {name}")
         if not directory:
             names[name] = info
     return names
@@ -157,7 +163,7 @@ def verify_entries(archive, names, origin_hits):
     with archive.open(BACKEND) as source, tempfile.TemporaryFile() as tmp:
         shutil.copyfileobj(source, tmp)
         with ZipFile(tmp) as jar:
-            jar_names = members(jar, allow_directories=True)
+            jar_names = members(jar, spring_boot_jar=True)
             manifest = jar.read("META-INF/MANIFEST.MF").decode().replace("\r\n ", "").splitlines()
             app = "com.lowaltitude.inspection.bootstrap.BootstrapApplication"
             require(f"Start-Class: {app}" in manifest and any(line.startswith("Main-Class: ") for line in manifest)
@@ -166,7 +172,7 @@ def verify_entries(archive, names, origin_hits):
             for name in jar_names:
                 if name.startswith("BOOT-INF/classes/"):
                     with jar.open(name) as source:
-                        stream_file(source)
+                        stream_file(source, private_key_pattern=CLASS_PRIVATE_KEY if name.endswith(".class") else PRIVATE_KEY)
             require(jar.testzip() is None, "JAR CRC failure")
 
 
