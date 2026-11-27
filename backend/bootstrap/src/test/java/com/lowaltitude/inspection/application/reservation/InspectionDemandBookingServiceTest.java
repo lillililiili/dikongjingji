@@ -89,6 +89,19 @@ class InspectionDemandBookingServiceTest {
     }
 
     @Test
+    void anUnpublishedAgreementCannotCreateTheBookingOrLinkTheChosenDemand() {
+        chosen();
+        var request = command("370500", "作业地址");
+        when(providers.lockBookable(quote.providerId(), "370500", serviceId))
+                .thenReturn(new InspectionDemandServiceMapper.BookableService(serviceId, "可约服务"));
+        when(reservations.create(eq(customer.subjectId()), any(), eq(request)))
+                .thenThrow(new PublishedReservationAgreements.Unavailable());
+        assertThatThrownBy(() -> service.book(customer, demandId, key, request))
+                .isInstanceOf(PublishedReservationAgreements.Unavailable.class);
+        verify(links, never()).insert(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void rejectsCrossDemandKeyWrongCityAndServiceOutsideChosenProvider() {
         chosen();
         when(links.findDemandByKey(customer.subjectId(), key)).thenReturn(UUID.randomUUID());

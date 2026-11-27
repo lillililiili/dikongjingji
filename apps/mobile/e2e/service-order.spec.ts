@@ -25,7 +25,7 @@ import {
 // 退回整改；开工前取消（已付款整笔原路退）；我的订单“服务”页签；需求与报价的页签计数和“查看订单”。
 // 全部用 page.route 桩数据（e2e/support/service-order-stubs.ts），不连后端；服务商没有页面，出方案、开工、交付
 // 由测试直接改桩的状态。E2E_SERVICE_ORDER_VISUAL=1 时另外截 390 宽对照图到 .planning/style-compare/service-order。
-const compareOutput = resolve(PLANNING, 'style-compare/service-order')
+const compareOutput = process.env.E2E_SERVICE_ORDER_VISUAL_DIR ?? resolve(PLANNING, 'style-compare/service-order')
 
 const at = (route: string) => `/#${route}`
 const detailUrl = at(`/pages/service-order/detail?orderId=${ORDER_ID}`)

@@ -40,6 +40,7 @@ import com.lowaltitude.inspection.application.reservation.InspectionCatalogCityN
 import com.lowaltitude.inspection.application.reservation.InspectionPortalConfigUnavailableException;
 import com.lowaltitude.inspection.application.reservation.InspectionServiceNotFoundException;
 import com.lowaltitude.inspection.application.reservation.ReservationAccessDeniedException;
+import com.lowaltitude.inspection.application.reservation.PublishedReservationAgreements;
 import com.lowaltitude.inspection.application.reservation.ReservationCancellationNotAllowedException;
 import com.lowaltitude.inspection.application.reservation.ReservationNotFoundException;
 import com.lowaltitude.inspection.application.reservation.ReservationValidationException;
@@ -116,6 +117,18 @@ public class GlobalExceptionHandler {
     ) {
         return ResponseEntity.unprocessableEntity()
                 .body(new ApiError("COMMON_INVALID_ARGUMENT", "预约信息无效", traceId(request)));
+    }
+
+    @ExceptionHandler(PublishedReservationAgreements.Unavailable.class)
+    public ResponseEntity<ApiError> handleMissingBookingAgreements(HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ApiError("INS_AGREEMENTS_UNAVAILABLE", "预约协议尚未完整发布，请稍后再试", traceId(request)));
+    }
+
+    @ExceptionHandler(PublishedReservationAgreements.Changed.class)
+    public ResponseEntity<ApiError> handleChangedBookingAgreement(HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ApiError("INS_AGREEMENT_CHANGED", "用户协议已更新，请重新阅读并勾选后提交", traceId(request)));
     }
 
     @ExceptionHandler(IdempotencyConflictException.class)

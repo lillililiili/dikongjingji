@@ -17,6 +17,7 @@ import com.lowaltitude.inspection.live.application.LiveStreamProvider.StreamEven
 import com.lowaltitude.inspection.live.application.LiveStreamProvider.StreamEventType;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Profiles;
 import org.springframework.mock.env.MockEnvironment;
 
 /**
@@ -84,7 +85,14 @@ class LiveStreamProviderTest {
                 .isInstanceOf(LiveStreamConfiguration.UnavailableLiveStreamProvider.class);
         assertThat(LiveStreamConfiguration.choose(production, objectMapper, "fake"))
                 .isInstanceOf(LiveStreamConfiguration.UnavailableLiveStreamProvider.class);
-        assertThat(LiveDevStreamController.class.getAnnotation(Profile.class).value()).containsExactly("dev");
+        Profiles simulationRoute = Profiles.of(LiveDevStreamController.class.getAnnotation(Profile.class).value());
+        assertThat(dev.acceptsProfiles(simulationRoute)).isTrue();
+        for (String[] profiles : new String[][]{{"prod"}, {"staging"}, {"prod", "dev"}, {"dev", "staging"}}) {
+            production.setActiveProfiles(profiles);
+            assertThat(LiveStreamConfiguration.choose(production, objectMapper, "fake"))
+                    .isInstanceOf(LiveStreamConfiguration.UnavailableLiveStreamProvider.class);
+            assertThat(production.acceptsProfiles(simulationRoute)).isFalse();
+        }
     }
 
     @Test

@@ -245,11 +245,12 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: DEMAND_BOOKING_CONFLICT 表示同一需求已用不同资料预约；DEMAND_BOOKING_SERVICE_UNAVAILABLE 表示所选服务或城市不可预约。需求未选定返回 DEMAND_STATE_INVALID。
+          description: DEMAND_BOOKING_CONFLICT 表示同一需求已用不同资料预约；DEMAND_BOOKING_SERVICE_UNAVAILABLE 表示所选服务或城市不可预约。需求未选定返回 DEMAND_STATE_INVALID；生效用户协议版本已更新返回 INS_AGREEMENT_CHANGED。
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ApiError" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+        "503": { $ref: "#/components/responses/BookingAgreementsUnavailable" }
   /api/v1/inspection/reservations:
     get:
       tags: [CustomerInspectionFlow]
@@ -284,6 +285,7 @@ paths:
       tags: [CustomerInspectionFlow]
       operationId: createInspectionReservation
       summary: 提交巡检预约
+      description: 正式环境需要两份已发布生效的协议。首次提交版本过期返回 409 INS_AGREEMENT_CHANGED；重放成功预约返回原记录。
       x-required-permission: inspection.reservation.create
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -311,6 +313,7 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "503": { $ref: "#/components/responses/BookingAgreementsUnavailable" }
   /api/v1/inspection/reservations/{reservationId}:
     get:
       tags: [CustomerInspectionFlow]
@@ -1213,6 +1216,11 @@ components:
         pattern: '^"(0|[1-9][0-9]*)"$'
         example: '"7"'
   responses:
+    BookingAgreementsUnavailable:
+      description: 用户协议或隐私政策尚无已生效正文，返回 INS_AGREEMENTS_UNAVAILABLE。
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
     BadRequest:
       description: 请求格式或字段校验失败
       content:
@@ -1490,7 +1498,8 @@ components:
           $ref: "#/components/schemas/Contact"
         agreementVersion:
           type: string
-          maxLength: 32
+          maxLength: 40
+          description: 勾选时生效的 USER_AGREEMENT 版本号。
         agreementAccepted:
           const: true
     InspectionLocation:
@@ -2520,7 +2529,7 @@ components:
           type: [string, "null"]
           pattern: "^1[3-9][0-9]{9}$"
         certifiedPilot:
-          description: 2.6.0：服务团队成员是否持证飞手，不传按否；type 为 DEVICE 时不能为 true（400）。
+          description: 兼容 2.6.0 客户端的可选字段。服务端仅保留已核实的团队成员持证状态，手工安排传 true 不能授予持证标记。设备传 true 返回 400。
           type: [boolean, "null"]
     OrderAssignment:
       type: object
@@ -2539,7 +2548,7 @@ components:
         contactMobileMasked:
           type: [string, "null"]
         certifiedPilot:
-          description: 2.6.0：服务团队成员是否持证飞手（服务商安排时标记）；设备和 2.6.0 以前的安排为 false。
+          description: 服务端记录的团队成员持证状态。飞手派工时取自飞手资料，后续手工编辑保留已有状态；新手工成员和设备为 false。
           type: boolean
     AssignmentType:
       type: string

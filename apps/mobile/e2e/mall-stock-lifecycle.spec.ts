@@ -264,6 +264,7 @@ test('App 购物车结算时余量下降，返回调整数量后正常下单', a
   await page.getByTestId('cart-checkout').click()
   await page.getByTestId('checkout-mode-pickup').click()
   await page.getByTestId('checkout-agree').click()
+  await expect(page.getByTestId('checkout-submit')).toBeEnabled()
   const order = page.waitForResponse(r => r.url().endsWith('/api/v1/trade/orders') && r.request().method() === 'POST')
   await page.getByTestId('checkout-submit').click()
   const created = await order

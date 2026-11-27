@@ -31,9 +31,11 @@ public class ReservationApplicationService {
     private final ReservationStore store;
     private final SensitiveDataCipher cipher;
     private final Clock clock;
+    private final ReservationAgreements agreements;
 
-    public ReservationApplicationService(InspectionServiceCatalog services, ReservationStore store,
+    public ReservationApplicationService(ReservationAgreements agreements, InspectionServiceCatalog services, ReservationStore store,
                                          SensitiveDataCipher cipher, Clock clock) {
+        this.agreements = agreements;
         this.services = services;
         this.store = store;
         this.cipher = cipher;
@@ -78,6 +80,7 @@ public class ReservationApplicationService {
             return toView(store.findById(concurrentPrior.get().reservationId())
                     .orElseThrow());
         }
+        agreements.requireAcceptedVersion(command.agreementVersion());
         int booked = store.findBookedTimeSlotCounts(
                         command.serviceId(),
                         command.cityCode(),
@@ -305,7 +308,7 @@ public class ReservationApplicationService {
                         && (command.lineLengthMeters() < 0
                                 || command.lineLengthMeters() > MAX_LINE_LENGTH_METERS)
                 || command.note() != null && command.note().length() > MAX_NOTE_LENGTH
-                || !validText(command.agreementVersion(), 1, 32)
+                || !validText(command.agreementVersion(), 1, 40)
                 || !command.agreementAccepted()) {
             throw new ReservationValidationException("reservation request is invalid");
         }

@@ -81,6 +81,8 @@ const submitKeys = createSubmitKeyHolder()
 let requestVersion = 0
 
 const preview = computed(() => (state.value.kind === 'ready' ? state.value.preview : null))
+const submitDisabled = computed(() =>
+  !deliveryMode.value || paymentUnavailable.value || refreshing.value || submitting.value)
 // Ordering a chosen inquiry quote (F4): one line whose quantity and price are the quote's.
 const quoteMode = computed(() => props.source?.kind === 'QUOTE')
 const recoveryProductId = computed(() => props.source?.kind === 'OFFER' ? previewProductId.value ?? props.originProductId : null)
@@ -483,7 +485,9 @@ watch(
         <button
           :class="['checkout__submit', { 'checkout__submit--off': !deliveryMode || paymentUnavailable }]"
           data-testid="checkout-submit"
-          :disabled="!deliveryMode || paymentUnavailable || refreshing || submitting"
+          role="button"
+          :aria-disabled="submitDisabled"
+          :disabled="submitDisabled"
           @click="submit"
         >
           {{ submitting ? '正在提交…' : refreshing ? '正在核对订单…' : '提交订单' }}

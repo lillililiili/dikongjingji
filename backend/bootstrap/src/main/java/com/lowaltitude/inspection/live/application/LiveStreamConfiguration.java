@@ -32,7 +32,7 @@ public class LiveStreamConfiguration {
     }
 
     static LiveStreamProvider choose(Environment environment, ObjectMapper objectMapper, String provider) {
-        if ("fake".equals(provider) && environment.acceptsProfiles(Profiles.of("dev"))) {
+        if ("fake".equals(provider) && environment.acceptsProfiles(Profiles.of("dev & !prod & !staging"))) {
             return new FakeLiveStreamProvider(objectMapper, Clock.systemUTC());
         }
         return new UnavailableLiveStreamProvider();

@@ -177,12 +177,21 @@ export function handlePilotError(error: unknown): string {
   return error instanceof Error ? error.message : '请求失败，请稍后重试'
 }
 
-export const getTaskList = (scope: 'HALL' | 'MINE', status: PilotStatus, page: number) => {
+export async function getTaskList(scope: 'HALL' | 'MINE', status: PilotStatus, page: number) {
   const params =
     'scope=' + scope + '&page=' + page + '&pageSize=20' + (scope === 'MINE' ? '&status=' + status : '')
-  return call<{ items: PilotTask[]; total: number; page: number; pageSize: number }>(
-    '/api/v1/pilot/tasks?' + params,
-  )
+  try {
+    return await call<{ items: PilotTask[]; total: number; page: number; pageSize: number }>(
+      '/api/v1/pilot/tasks?' + params,
+    )
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404 && error.code === 'COMMON_NOT_FOUND') {
+      throw new ApiRequestError(
+        '飞手任务列表接口不可用，请联系管理员检查服务版本。', error.status, error.code, error.details,
+      )
+    }
+    throw error
+  }
 }
 export const getTask = (id: string, source: PilotTaskSource) => call<PilotTask>(taskPath(id, source))
 export const getContact = (inspectionVisitId: string) =>

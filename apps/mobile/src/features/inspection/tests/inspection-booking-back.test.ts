@@ -1,5 +1,6 @@
 import * as demandView from '../../demand/application/demand-view'
 import * as demandRoutes from '../../demand/navigation/demand-routes'
+import * as settingsRoutes from '../../settings/navigation/settings-routes'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { createPinia, setActivePinia, storeToRefs } from 'pinia'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
@@ -18,6 +19,8 @@ interface BookingRouteQuery {
 }
 
 interface BookingPageBindings {
+  draft: Vue.Ref<bookingDomain.BookingDraft>
+  openAgreement(doc: 'USER_AGREEMENT' | 'PRIVACY_POLICY'): void
   goBack(): void
 }
 
@@ -65,6 +68,8 @@ function mountBookingPage(loadServiceSnapshot: LoadServiceSnapshot): {
     // Step G1: customer service and its preview flag (off: the pages keep their notices).
     '@/features/demand/application/demand-view': demandView,
     '@/features/demand/navigation/demand-routes': demandRoutes,
+    '@/features/settings/navigation/settings-routes': settingsRoutes,
+    '@/features/platform/application/platform-preview': { PLATFORM_PREVIEW_ENABLED: false },
     '@/features/demand/application/demand-preview': { DEMAND_PREVIEW_ENABLED: true },
     '@/features/support/application/support-entry': { openSupportChat: () => undefined },
     '@/features/support/application/support-preview': { SUPPORT_PREVIEW_ENABLED: false },
@@ -135,6 +140,7 @@ function mountBookingPage(loadServiceSnapshot: LoadServiceSnapshot): {
 }
 
 describe('M04 back button', () => {
+  const navigateTo = vi.fn()
   const navigateBack = vi.fn()
   const redirectTo = vi.fn()
 
@@ -144,13 +150,22 @@ describe('M04 back button', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia())
+    navigateTo.mockClear()
     navigateBack.mockClear()
     redirectTo.mockClear()
-    vi.stubGlobal('uni', { navigateBack, redirectTo })
+    vi.stubGlobal('uni', { navigateTo, navigateBack, redirectTo })
   })
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it.each(['USER_AGREEMENT', 'PRIVACY_POLICY'] as const)('opens %s without accepting on behalf of the customer', doc => {
+    const { bindings } = mountBookingPage(loadedSnapshot)
+    expect(bindings.draft.value.agreementAccepted).toBe(false)
+    bindings.openAgreement(doc)
+    expect(navigateTo).toHaveBeenCalledWith({ url: '/pages/mine/agreement?doc=' + doc })
+    expect(bindings.draft.value.agreementAccepted).toBe(false)
   })
 
   it('walks the page stack when M03 is behind this page', async () => {

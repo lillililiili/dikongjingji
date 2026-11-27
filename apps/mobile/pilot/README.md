@@ -13,6 +13,8 @@
 
 独立测试后端地址可通过 `VITE_INSPECTION_API_BASE_URL` 指定。App 真机使用设备可访问的地址。正式构建通过环境传入 HTTPS API。签名、DCloud AppID 归属、应用市场资料以及 Android/iOS 安装测试需在发布准备时核验。
 
+构建前会检查 API 地址。使用 `UNI_OUTPUT_DIR` 可为每次验收指定独立的绝对输出目录。专用调试基座连接本机 HTTP 时须显式开启 `VITE_INSPECTION_ALLOW_INSECURE_LOCAL_API`，局域网验机使用 `VITE_INSPECTION_ALLOW_INSECURE_LAN_API`；发布时这两项都应关闭。
+
 服务商在 Web 工作台的“飞手管理”开通账号，飞手用登记手机号与初始密码登录。由服务端核实身份、所属机构与在职状态。飞手签入后可在“我的”改密码，修改成功后用新密码重新登录。
 遗忘密码时由本机构操作员在飞手管理中重置。
 

@@ -8,6 +8,8 @@
 //   BASE_URL              后端地址，默认 http://127.0.0.1:8080，只允许回环地址
 //   PG_CONTAINER          可选，Postgres 容器名；设置后写入 F04 种子并核对数据库留痕
 //   PG_USER / PG_DB       PG_CONTAINER 对应的账号和库，默认 inspection
+//   VISIT_SMOKE_CUSTOMER_LOGIN / VISIT_SMOKE_PROVIDER_LOGIN  已加载开发种子的独立测试库可指定 dev-customer / dev-provider；
+//                         F04 夹具会复用这两个账号的主键，保留原登录名并设置测试密码。
 //   EXPECT_PAYMENT_NODES  后端开启 INSPECTION_PAYMENT_NODES_ENABLED 时设为 1。S4-1 起带付款节点的服务单要先付首付
 //                         才能安排，这时本脚本只核对方案和服务单上的节点就结束；付款、验收后付款、取消退款走
 //                         infra/scripts/trade-smoke/inspection.cjs。
@@ -445,7 +447,7 @@ async function arrange(actors, order) {
       {
         type: 'TEAM_MEMBER',
         resourceId: '77777777-7777-4777-8777-777777777703',
-        displayName: '持证飞手',
+        displayName: '现场飞手',
         roleLabel: '飞手',
         certifiedPilot: true,
       },
@@ -473,8 +475,8 @@ async function arrange(actors, order) {
   const contact = customerView.assignments.find((item) => item.roleLabel === '项目负责人');
   check(contact.contactMobileMasked === '138****6621', '客户只看到脱敏手机号');
   check(!JSON.stringify(customerView).includes(CONTACT_MOBILE), '响应里没有明文手机号');
-  check(customerView.assignments.filter((item) => item.certifiedPilot === true).length === 1,
-    '持证飞手标记原样返回（契约 2.6.0）');
+  const pilot = customerView.assignments.find((item) => item.resourceId === '77777777-7777-4777-8777-777777777703');
+  check(pilot?.certifiedPilot === false, '手工安排成员自报持证时，客户仍读取服务端认证状态');
   return customerView;
 }
 
@@ -783,9 +785,9 @@ async function main() {
     seedSmokeData();
   }
   const actors = createActors({
-    customer: await login('smoke-customer'),
+    customer: await login(process.env.VISIT_SMOKE_CUSTOMER_LOGIN || 'smoke-customer'),
     other: await login('smoke-other'),
-    provider: await login('smoke-provider'),
+    provider: await login(process.env.VISIT_SMOKE_PROVIDER_LOGIN || 'smoke-provider'),
     platform: await login('smoke-platform'),
   });
 

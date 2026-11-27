@@ -24,7 +24,9 @@ async function signIn(page: Page, path: string, login: string) {
 }
 
 async function confirm(page: Page, label: string) {
-  await page.locator('.el-message-box').getByRole('button', { name: label, exact: true }).click()
+  const overlay = page.locator('.el-overlay.is-message-box:visible')
+  await overlay.getByRole('button', { name: label, exact: true }).click()
+  await expect(overlay).toBeHidden()
 }
 
 const deadline = () => new Date(Date.now() + 36 * 3_600_000).toISOString()
@@ -235,7 +237,8 @@ test('机构修改直播预告，App 预告页展示新的讲解主题', async (
 })
 
 test('巡检需求两家真实报价，客户转预约后由选中机构出方案、履约并在 App 验收', async ({ page, context, request }) => {
-  test.setTimeout(180_000)
+  // 此用例串行覆盖两家报价、预约、两次支付和完整履约；每次页面操作仍限时 15 秒。
+  test.setTimeout(300_000)
   const buyer = await signUpByApi(request, randomPhone())
   const otherBuyer = await signUpByApi(request, randomPhone())
   const otherProvider = await apiLogin(request, MERCHANT)
@@ -345,7 +348,8 @@ test('巡检需求两家真实报价，客户转预约后由选中机构出方�
   const confirmed = mobile.waitForResponse(r => r.url().endsWith('/confirm') && r.request().method() === 'POST')
   await mobile.locator('uni-button.plan-confirmation__confirm').click()
   const order = await (await confirmed).json()
-  await fulfillInspectionVisit(request, page, mobile, buyer, order)
+  await test.step('中选服务商履约，客户验收及支付尾款', () =>
+    fulfillInspectionVisit(request, page, mobile, buyer, order))
 })
 
 test('中选机构在本城无可预约服务时 App 说明原因，后端拒绝改约其他机构', async ({ page, request }) => {

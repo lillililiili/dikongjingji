@@ -1,5 +1,6 @@
 import * as demandView from '../../demand/application/demand-view'
 import * as demandRoutes from '../../demand/navigation/demand-routes'
+import * as settingsRoutes from '../../settings/navigation/settings-routes'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { createPinia, setActivePinia, storeToRefs } from 'pinia'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
@@ -103,6 +104,8 @@ function mountPage<TBindings>(
     // Step G1: customer service and its preview flag (off: the pages keep their notices).
     '@/features/demand/application/demand-view': demandView,
     '@/features/demand/navigation/demand-routes': demandRoutes,
+    '@/features/settings/navigation/settings-routes': settingsRoutes,
+    '@/features/platform/application/platform-preview': { PLATFORM_PREVIEW_ENABLED: false },
     '@/features/demand/application/demand-preview': { DEMAND_PREVIEW_ENABLED: true },
     '@/features/support/application/support-entry': { openSupportChat: () => undefined },
     '@/features/support/application/support-preview': { SUPPORT_PREVIEW_ENABLED: false },

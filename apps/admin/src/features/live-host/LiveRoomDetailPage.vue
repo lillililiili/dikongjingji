@@ -4,6 +4,7 @@ import { computed, onMounted, reactive, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
+import { liveStreamingEnabled } from '@/core/release/external-services'
 import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
@@ -213,7 +214,7 @@ onMounted(() => {
             <div v-for="topic in room.topics" :key="topic">{{ topic }}</div>
             <span v-if="room.topics.length === 0">—</span>
           </el-descriptions-item>
-          <el-descriptions-item label="推流地址" :span="2">
+          <el-descriptions-item v-if="liveStreamingEnabled" label="推流地址" :span="2">
             <div class="push">
               <code class="push__url" data-test="push-url">{{ showPushUrl ? host.pushUrl : maskPushUrl(host.pushUrl) }}</code>
               <el-button size="small" @click="showPushUrl = !showPushUrl">{{ showPushUrl ? '隐藏' : '显示' }}</el-button>

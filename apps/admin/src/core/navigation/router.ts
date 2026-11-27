@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type Router, type RouteRecordRaw } from 'vue-router'
+import { organizationSignupEnabled } from '@/core/release/external-services'
 
 import type { AdminModule } from './module'
 import { createAuthGuard, FORBIDDEN_NAME, LOGIN_PATH, type GuardSession } from './guard'
@@ -14,13 +15,13 @@ export function adminRoutes(modules: readonly AdminModule[]): RouteRecordRaw[] {
       component: () => import('@/features/auth/LoginPage.vue'),
       meta: { public: true, title: '登录' },
     },
-    {
+    organizationSignupEnabled ? {
       // 商家自助入驻（契约 openapi-organization-signup.yaml）：不登录就能填；申请成功后回登录页。
       path: SIGNUP_PATH,
       name: 'signup',
       component: () => import('@/features/signup/SignupPage.vue'),
       meta: { public: true, title: '商家入驻申请' },
-    },
+    } : { path: SIGNUP_PATH, name: 'signup', redirect: LOGIN_PATH },
     {
       path: '/',
       component: () => import('@/layouts/AdminLayout.vue'),

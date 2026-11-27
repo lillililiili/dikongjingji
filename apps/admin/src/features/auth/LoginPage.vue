@@ -9,6 +9,7 @@ import { useSessionStore } from '@/core/auth/session'
 import { errorMessage, isApiError } from '@/core/http/api-error'
 import { safeRedirect } from '@/core/navigation/guard'
 import { required } from '@/core/ui/form-rules'
+import { organizationSignupEnabled } from '@/core/release/external-services'
 
 const session = useSessionStore()
 const route = useRoute()
@@ -117,7 +118,8 @@ async function submit(): Promise<void> {
         </el-form>
 
         <div class="login__links">
-          <span>商家还没有账号？<router-link to="/signup" data-testid="signup-link">申请入驻</router-link>，审核通过后即可上架商品。</span>
+          <span v-if="organizationSignupEnabled">商家还没有账号？<router-link to="/signup" data-testid="signup-link">申请入驻</router-link>，审核通过后即可上架商品。</span>
+          <span v-else>首次登录请联系平台运营开通机构账号。</span>
         </div>
       </div>
 

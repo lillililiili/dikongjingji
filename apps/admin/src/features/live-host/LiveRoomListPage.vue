@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
+import { liveStreamingEnabled } from '@/core/release/external-services'
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
@@ -47,10 +48,10 @@ onMounted(() => {
 <template>
   <PageSection
     title="直播间"
-    description="本机构的直播间。开播、断流、结束由直播服务商的推流状态决定，这里不能手动开播；平台客服可以隐藏弹幕或强制结束。"
+    :description="liveStreamingEnabled ? '开播、断流、结束由直播服务商的推流状态决定。' : '直播服务尚未开通，可查看和管理已有记录。'"
   >
     <template #actions>
-      <el-button type="primary" @click="creating = true">建直播间</el-button>
+      <el-button v-if="liveStreamingEnabled" type="primary" @click="creating = true">建直播间</el-button>
     </template>
     <div class="toolbar">
       <el-radio-group :model-value="list.filters.status" @change="setStatus">

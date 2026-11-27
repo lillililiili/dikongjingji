@@ -160,7 +160,8 @@ const commands = {
     const admin = path.join(REPO, 'apps/admin');
     console.log('2/4 运营端');
     run('node_modules/vue-tsc/bin/vue-tsc.js', ['--noEmit', '-p', 'tsconfig.app.json'], admin);
-    run('node_modules/vite/bin/vite.js', ['build', '--outDir', ADMIN, '--emptyOutDir'], admin);
+    run('node_modules/vite/bin/vite.js', ['build', '--outDir', ADMIN, '--emptyOutDir'], admin,
+      { ...process.env, VITE_ADMIN_ORGANIZATION_SIGNUP_ENABLED: 'true', VITE_ADMIN_LIVE_STREAM_ENABLED: 'true' });
     const mobile = path.join(REPO, 'apps/mobile');
     const uni = 'node_modules/@dcloudio/vite-plugin-uni/bin/uni.js';
     console.log('3/4 App 的 H5（手机浏览器备用）'); run(uni, ['build'], mobile, { ...appEnv(host, false), VITE_INSPECTION_API_BASE_URL: H5_ORIGIN, VITE_INSPECTION_ALLOW_INSECURE_LOCAL_API: 'true', UNI_OUTPUT_DIR: H5 });

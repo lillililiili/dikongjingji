@@ -75,6 +75,7 @@ export interface BookingDraft {
   contactMobile: string
   note: string
   agreementAccepted: boolean
+  agreementVersion?: string
   attachments: BookingAttachment[]
 }
 
@@ -242,7 +243,7 @@ export function createReservationPayload(
       name: draft.contactName.trim(),
       mobile: draft.contactMobile.trim(),
     },
-    agreementVersion: BOOKING_AGREEMENT_VERSION,
+    agreementVersion: draft.agreementVersion ?? BOOKING_AGREEMENT_VERSION,
     agreementAccepted: true,
   }
 }

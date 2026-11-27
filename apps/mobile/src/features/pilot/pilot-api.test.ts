@@ -23,7 +23,12 @@ import type { PilotTask } from './pilot-api'
 
 vi.mock('../inspection/data/service-flow/uni-booking-http-client', () => ({
   ApiRequestError: class extends Error {
-    constructor(message: string, readonly status: number) {
+    constructor(
+      message: string,
+      readonly status: number,
+      readonly code: string | null,
+      readonly details: Record<string, unknown> | null = null,
+    ) {
       super(message)
     }
   },
@@ -113,6 +118,27 @@ describe('飞手端 API', () => {
       '/api/v1/pilot/tasks?scope=HALL&page=1&pageSize=20',
       '/api/v1/pilot/tasks?scope=MINE&page=2&pageSize=20&status=IN_PROGRESS',
     ])
+  })
+  it('旧服务缺少任务列表接口时提示检查版本，重试仍读取真实列表', async () => {
+    const missing = new ApiRequestError('资源不存在', 404, 'COMMON_NOT_FOUND')
+    const empty = { items: [], total: 0, page: 1, pageSize: 20 }
+    vi.mocked(publicRequest).mockRejectedValueOnce(missing).mockResolvedValueOnce(empty)
+    await expect(getTaskList('HALL', 'AVAILABLE', 1)).rejects.toMatchObject({
+      message: '飞手任务列表接口不可用，请联系管理员检查服务版本。', status: 404, code: 'COMMON_NOT_FOUND',
+    })
+    await expect(getTaskList('HALL', 'AVAILABLE', 1)).resolves.toEqual(empty)
+  })
+  it('任务详情失效、其他列表错误保持服务端原因', async () => {
+    const missing = new ApiRequestError('资源不存在', 404, 'COMMON_NOT_FOUND')
+    vi.mocked(publicRequest).mockRejectedValueOnce(missing)
+    await expect(getTask('visit', 'INSPECTION')).rejects.toBe(missing)
+    for (const reason of [
+      new ApiRequestError('飞手资料不可用', 404, 'PILOT_NOT_FOUND'),
+      new ApiRequestError('服务忙', 503, 'COMMON_UNAVAILABLE'),
+    ]) {
+      vi.mocked(publicRequest).mockRejectedValueOnce(reason)
+      await expect(getTaskList('MINE', 'PENDING', 1)).rejects.toBe(reason)
+    }
   })
   it('旧巡检链接和跨来源同编号的详情各自回到正确的任务', async () => {
     expect(parseTaskSource(undefined)).toBe('INSPECTION')

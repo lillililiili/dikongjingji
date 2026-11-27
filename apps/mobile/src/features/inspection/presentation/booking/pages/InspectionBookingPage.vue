@@ -6,6 +6,10 @@ import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { PLACE_PREVIEW_ENABLED } from '@/features/place/application/place-preview'
 import { buildMapPickUrl } from '@/features/place/navigation/place-routes'
 import { createMapPickRequestId, useMapPickResultStore } from '@/features/place/state/map-pick-result'
+import type { PickedPlace } from '@/features/place/domain/map-place'
+import { buildAgreementUrl } from '@/features/settings/navigation/settings-routes'
+import type { PublishedAgreement } from '@/features/settings/domain/agreement'
+import { PLATFORM_PREVIEW_ENABLED } from '@/features/platform/application/platform-preview'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { storeToRefs } from 'pinia'
@@ -19,11 +23,12 @@ import { createBookingFileHashPort, createBookingUuid } from '../../../applicati
 import { createBookingImageAttachments, pickBookingPdfAttachments } from '../../../application/service-flow/booking-attachment-selection'
 import { uniBookingFileAccessPort } from '../../../data/service-flow/booking-file-access'
 import { createUniBookingDocumentPicker, uniBookingDocumentPicker } from '../../../data/service-flow/uni-booking-document-picker'
-import { ApiRequestError, inspectionBookingApi, platformCityApi } from '../../../data/service-flow/uni-booking-http-client'
+import { ApiRequestError, inspectionBookingApi, platformCityApi, publicRequest } from '../../../data/service-flow/uni-booking-http-client'
 import { bookingUsesLineLength, createBookingLocationSelection, createEmptyBookingDraft, type BookingAttachment, type BookingServiceSnapshot, type BookingTimeSelection } from '../../../domain/service-flow/booking'
 import { buildDemandInspectionBookingUrl, buildInspectionBookingSubmittedUrl, buildInspectionCatalogUrl, buildInspectionDetailUrl, buildInspectionLoginUrl } from '../../../navigation/inspection-routes'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import BookingServiceSnapshotCard from '../components/BookingServiceSnapshotCard.vue'
+import BookingCityPlaces from '../components/BookingCityPlaces.vue'
 import InspectionTimePickerSheet from '../components/InspectionTimePickerSheet.vue'
 
 // #ifdef APP-PLUS
@@ -52,6 +57,8 @@ const isChoosingLocation = ref(false)
 const loadError = ref('')
 const canRetryLoad = ref(false)
 const submitError = ref('')
+const checkingConsent = ref(false)
+const consentError = ref('')
 const isTimePickerVisible = ref(false)
 const preferredServiceTimeText = ref('')
 const submission = createBookingSubmissionSession()
@@ -246,9 +253,12 @@ onShow(() => {
   const place = mapPickResults.take(mapPickRequestId)
   if (!place) return
   mapPickRequestId = null
+  usePickedPlace(place)
+})
+
+function usePickedPlace(place: PickedPlace): void {
   try {
     const location = createBookingLocationSelection({
-      // A sample place's address already holds its name; a typed one is its own name.
       name: place.address.includes(place.name) ? '' : place.name,
       address: place.address,
       longitude: place.point.longitude,
@@ -260,7 +270,7 @@ onShow(() => {
   } catch {
     showLocationPickerError()
   }
-})
+}
 
 function chooseInspectionLocation(): void {
   if (isChoosingLocation.value) {
@@ -297,9 +307,43 @@ function chooseInspectionLocation(): void {
 function showLocationPickerError(): void {
   uni.showModal({
     title: '无法选择巡检地点',
-    content: '请开启手机定位并授予应用位置权限后重试；如仍无法使用，请联系客服。',
+    content: PLACE_PREVIEW_ENABLED
+      ? '请开启手机定位并授予应用位置权限后重试。'
+      : '可返回选择本城常用地点，或授予位置权限后重新打开地图。',
     showCancel: false,
   })
+}
+
+function openAgreement(doc: 'USER_AGREEMENT' | 'PRIVACY_POLICY'): void {
+  uni.navigateTo({ url: buildAgreementUrl(doc) })
+}
+
+async function toggleConsent(): Promise<void> {
+  if (checkingConsent.value || isSubmitting.value) return
+  consentError.value = ''
+  if (draft.value.agreementAccepted || PLATFORM_PREVIEW_ENABLED) {
+    draft.value.agreementAccepted = !draft.value.agreementAccepted
+    draft.value.agreementVersion = undefined
+    return
+  }
+  checkingConsent.value = true
+  try {
+    const [agreement, privacy] = await Promise.all(['USER_AGREEMENT', 'PRIVACY_POLICY'].map(doc =>
+      publicRequest<PublishedAgreement>({ method: 'GET', url: '/api/v1/platform/agreements/' + doc })))
+    if (![agreement, privacy].every(doc => doc?.version?.trim() && doc.sections?.some(s => s.body?.trim()))
+      || !agreement || agreement.version.length > 40) {
+      consentError.value = '预约协议尚未就绪，请稍后再试。'
+      return
+    }
+    draft.value.agreementVersion = agreement.version
+    draft.value.agreementAccepted = true
+  } catch (error) {
+    consentError.value = error instanceof ApiRequestError && error.status === 404
+      ? '预约协议尚未发布，请稍后再试。'
+      : '未能读取预约协议，请重新勾选以重试。'
+  } finally {
+    checkingConsent.value = false
+  }
 }
 
 function chooseAttachments(): void {
@@ -447,6 +491,14 @@ async function submit(): Promise<void> {
     releasePdfAttachments(draft.value.attachments)
     uni.redirectTo({ url: buildInspectionBookingSubmittedUrl(result.reservationId) })
   } catch (error) {
+    if (error instanceof ApiRequestError && (error.code === 'INS_AGREEMENT_CHANGED' || error.code === 'INS_AGREEMENTS_UNAVAILABLE')) {
+      draft.value.agreementAccepted = false
+      draft.value.agreementVersion = undefined
+      consentError.value = error.code === 'INS_AGREEMENT_CHANGED'
+        ? '协议已更新，请阅读后重新勾选。'
+        : '预约协议暂不可用，请稍后重新勾选。'
+      return
+    }
     if (
       error instanceof ApiRequestError
       && error.code === 'INS_TIME_SLOT_FULL'
@@ -567,6 +619,7 @@ const RULER = 'M3.5 16.5l13-13 4 4-13 13zM7 13l2 2M10 10l2.5 2.5M13 7l2 2'
             <text :class="['booking-row__location', { 'booking-row__location--empty': !draft.locationAddress }]">{{ draft.locationAddress || (isChoosingLocation ? '正在打开地图…' : '请选择巡检地点') }}</text>
             <LineIcon name="forward" :size="14" color="#91a0b4" :stroke-width="2" />
           </view>
+          <BookingCityPlaces v-if="!PLACE_PREVIEW_ENABLED && service.cityCode" :key="service.cityCode" :city-code="service.cityCode" @choose="usePickedPlace" />
           <view v-if="bookingUsesLineLength(service.categoryCode)" class="booking-row">
             <LineIcon :d="RULER" :size="18" color="#ff6a00" />
             <text class="booking-row__label">线路长度</text>
@@ -620,8 +673,15 @@ const RULER = 'M3.5 16.5l13-13 4 4-13 13zM7 13l2 2M10 10l2.5 2.5M13 7l2 2'
     </scroll-view>
     <view v-if="service && !isLoading && !loadError" class="inspection-booking__footer">
       <view class="inspection-booking__tip"><LineIcon name="shield" :size="15" color="#159a70" :stroke-width="2" /><text>平台保障 · 方案确认前不收取费用</text></view>
-      <view class="booking-agreement" data-testid="booking-agreement" role="checkbox" :aria-checked="draft.agreementAccepted ? 'true' : 'false'" @click="draft.agreementAccepted = !draft.agreementAccepted"><view :class="['booking-tick', 'booking-tick--round', { 'booking-tick--on': draft.agreementAccepted }]"><LineIcon v-if="draft.agreementAccepted" name="check" :size="11" color="#ffffff" :stroke-width="3.2" /></view><text>我已阅读并同意</text><text class="booking-agreement__link">《服务协议》</text><text class="booking-agreement__link">《隐私政策》</text></view>
-      <button class="inspection-booking__submit" :loading="isSubmitting" :disabled="isSubmitting" @click="submit">提交预约</button>
+      <view class="booking-agreement">
+        <view class="booking-consent" data-testid="booking-agreement" role="checkbox" :aria-busy="checkingConsent" :aria-checked="draft.agreementAccepted ? 'true' : 'false'" @click="toggleConsent">
+          <view :class="['booking-tick', 'booking-tick--round', { 'booking-tick--on': draft.agreementAccepted }]"><LineIcon v-if="draft.agreementAccepted" name="check" :size="11" color="#ffffff" :stroke-width="3.2" /></view><text>我已阅读并同意</text>
+        </view>
+        <text class="booking-agreement__link" role="link" @click="openAgreement('USER_AGREEMENT')">《用户协议》</text>
+        <text class="booking-agreement__link" role="link" @click="openAgreement('PRIVACY_POLICY')">《隐私政策》</text>
+      </view>
+      <text v-if="consentError" class="booking-submit-error" role="alert" data-testid="booking-consent-error">{{ consentError }}</text>
+      <button class="inspection-booking__submit" :loading="isSubmitting" :disabled="isSubmitting || checkingConsent" @click="submit">提交预约</button>
     </view>
     <InspectionTimePickerSheet
       v-if="service"
@@ -637,6 +697,7 @@ const RULER = 'M3.5 16.5l13-13 4 4-13 13zM7 13l2 2M10 10l2.5 2.5M13 7l2 2'
 </template>
 
 <style scoped>
+.booking-consent { display: flex; align-items: center; gap: 3px; }
 .demand-booking-source { display: flex; flex-direction: column; gap: 6px; color: #536178; font-size: 13px; overflow-wrap: anywhere; }
 .demand-booking-source .booking-section__title { margin: 0; }
 .booking-location-tip { color: #78522f; font-size: 13px; }
