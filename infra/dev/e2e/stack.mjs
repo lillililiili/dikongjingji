@@ -15,6 +15,12 @@ const mobile = join(root, 'apps', 'mobile')
 const api = 'http://127.0.0.1:18428'
 const admin = 'http://127.0.0.1:17438'
 const h5 = 'http://127.0.0.1:5185'
+const pilotPort = process.env.E2E_PILOT_PORT
+if (pilotPort && (!/^\d+$/.test(pilotPort) || Number(pilotPort) < 1024 || Number(pilotPort) > 65535
+    || [17430,18420,5182,17460,18428,17438,5185,17468].includes(Number(pilotPort)))) {
+  throw new Error('E2E_PILOT_PORT 须为独立飞手测试端口，例如 5198')
+}
+const pilotOrigin = pilotPort ? 'http://127.0.0.1:' + Number(pilotPort) : undefined
 const fake = 'http://127.0.0.1:17468'
 const database = process.env.E2E_PG_DATABASE || 'inspection_e2e'
 if (!/^inspection_e2e(?:_[a-z0-9_]+)?$/.test(database)) {
@@ -94,11 +100,13 @@ if (mode==='test') {
     E2E_API_URL:api,PLAYWRIGHT_API_BASE_URL:api,PLAYWRIGHT_BASE_URL:h5,ADMIN_BASE_URL:admin,
     E2E_FAKE_WECHAT_URL:fake,E2E_PG_CONTAINER:'inspection-e2e-postgres-1',E2E_PG_DATABASE:database,
     E2E_FILES_ROOT:files,
+    ...(pilotOrigin ? { E2E_PILOT_URL:pilotOrigin } : {}),
   }))
 }
 const jar = resolve(process.env.E2E_BACKEND_JAR || join(root,'backend/bootstrap/target/bootstrap-0.1.0-SNAPSHOT.jar'))
 if (!existsSync(jar)) throw new Error('请先使用 JDK 21 执行 mvnw -pl :bootstrap -am package 或指定 E2E_BACKEND_JAR')
 for (const port of [18428,17438,17468]) await checkPort(port)
+if (pilotPort) await checkPort(Number(pilotPort))
 if (run('docker',[...compose,'up','-d','--wait','postgres','redis','minio'])) process.exit(1)
 process.once('SIGINT',()=>halt(0))
 process.once('SIGTERM',()=>halt(0))
@@ -127,7 +135,7 @@ try {
     INSPECTION_MINIO_ENABLED:'true',INSPECTION_MINIO_ENDPOINT:'http://127.0.0.1:19018',
     INSPECTION_MINIO_PUBLIC_ENDPOINT:'http://127.0.0.1:19018',INSPECTION_MINIO_ACCESS_KEY:'inspection-e2e',
     INSPECTION_MINIO_SECRET_KEY:keys.E2E_MINIO_PASSWORD,INSPECTION_RESERVATION_ALLOWED_MIME_TYPES:'application/pdf,image/jpeg,image/png',
-    INSPECTION_CORS_ALLOWED_ORIGINS:h5+','+admin, PLATFORM_DEMO_DATA_ENABLED:'true',PLATFORM_DEMO_DATA_REFRESH_AT_MIDNIGHT:'false',
+    INSPECTION_CORS_ALLOWED_ORIGINS:[h5,admin,pilotOrigin].filter(Boolean).join(','), PLATFORM_DEMO_DATA_ENABLED:'true',PLATFORM_DEMO_DATA_REFRESH_AT_MIDNIGHT:'false',
     PLATFORM_WEATHER_ENABLED:'false',PLATFORM_BOOTSTRAP_OPERATOR_LOGIN:'',PLATFORM_BOOTSTRAP_OPERATOR_PASSWORD:'',
     INSPECTION_PAYMENT_NODES_ENABLED:'true', DEV_MEDIA_ROOT:join(mobile,'src/static'),MALL_MEDIA_PUBLIC_BASE_URL:api+'/api/v1/mall/media',
     MALL_MEDIA_DIR:join(files,'lowaltitude-dev-mall-media'),OPS_MEDIA_DIR:join(files,'lowaltitude-dev-ops-media'),
@@ -138,6 +146,14 @@ try {
   launch(process.execPath,[join(adminDir,'node_modules/vite/bin/vite.js'),'--host','127.0.0.1','--port','17438','--strictPort'],
     adminDir,{ADMIN_API_TARGET:api})
   await ready(admin)
+  if (pilotOrigin) {
+    const uni = join(mobile,'node_modules/@dcloudio/vite-plugin-uni/bin/uni.js')
+    launch(process.execPath,[uni,'-p','h5','--host','127.0.0.1','--port',pilotPort,'--strictPort'],mobile,{
+      PILOT_CLIENT:'true', UNI_INPUT_DIR:join(mobile,'pilot'), UNI_OUTPUT_DIR:join(runtime,'pilot-h5'),
+      VITE_INSPECTION_API_BASE_URL:api,VITE_INSPECTION_ALLOW_INSECURE_LOCAL_API:'true',
+    })
+    await ready(pilotOrigin)
+  }
   console.log('独立测试栈已就绪。另开终端运行 node infra/dev/e2e/stack.mjs test <测试文件>。')
 } catch (error) {
   console.error(error.message)

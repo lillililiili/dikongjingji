@@ -13,7 +13,7 @@ describe('菜单', () => {
     expect(groups.map((group) => group.title)).toEqual(['平台运营', '客服'])
     expect(groups[0]!.items.map((item) => item.title)).toEqual(['首页轮播', '城市开通', '地图地点', '机构与资质', '商品与供给', '商家资料审核', '收款账户',
       '对账下载', '批量导入', '活动与场次', '课程', '平台协议', '场馆与设备', '发现内容', '直播间', '巡检服务目录', '专业服务目录', '服务商资料审核',
-      '系统通知'])
+      '系统通知', '客服账号'])
     expect(groups[1]!.items.map((item) => item.path)).toEqual(['/lookup/orders', '/lookup/users', '/support/conversations'])
   })
 
@@ -27,7 +27,7 @@ describe('菜单', () => {
     const operator = buildMenu(ADMIN_MODULES, ['PROVIDER_OPERATOR'])
     expect(operator.map((group) => group.key)).toEqual(['WORKBENCH'])
     expect(operator[0]!.items.map((item) => item.title)).toEqual([
-      '商城订单', '我的商品', '售后', '商城询价', '租赁询价', '租赁订单', '需求报价', '服务订单', '巡检预约', '活动结果', '客服会话',
+      '商城订单', '我的商品', '售后', '商城询价', '租赁询价', '租赁订单', '需求报价', '服务订单', '巡检预约', '飞手管理', '活动结果', '客服会话',
       '入驻资料', '服务商资料', '商家资料', '收款账户',
     ])
     expect(operator[0]!.items.every((item) => item.path.startsWith('/workbench/'))).toBe(true)

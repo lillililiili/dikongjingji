@@ -195,7 +195,7 @@ class NotificationControllerTest {
                 .isEqualTo(java.util.Arrays.stream(NotificationTargetType.values()).map(Enum::name).toList());
         // 1.6.0：活动候补、改期、结果的站内信（S5-3）。
         org.assertj.core.api.Assertions.assertThat(((java.util.Map<String, Object>) root.get("info")).get("version"))
-                .isEqualTo("1.7.0");
+                .isEqualTo("1.8.0");
     }
 
     @Test

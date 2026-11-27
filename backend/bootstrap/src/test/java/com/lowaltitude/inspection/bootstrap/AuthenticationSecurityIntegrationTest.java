@@ -1928,6 +1928,24 @@ class AuthenticationSecurityIntegrationTest {
         return signedToken(validClaims(permissions, tokenVersion));
     }
 
+    @Test
+    void pilotWorkTokenCannotAccessPersonalOrProviderCommands() throws Exception {
+        var claims = validClaims(List.of("inspection.pilot.work"), 7);
+        claims.put("roles",List.of("PROVIDER_PILOT"));
+        String bearer = "Bearer " + signedToken(claims);
+        mockMvc.perform(get("/api/v1/pilot/security-test").header("Authorization",bearer))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/pilot/security-test").header("Authorization","Bearer " + signedToken(List.of(),7)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/account/closure").header("Authorization",bearer))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/account/sms-codes").header("Authorization",bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"purpose\":\"BIND_NEW\",\"phone\":\"13900000009\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/provider/pilots").header("Authorization",bearer))
+                .andExpect(status().isForbidden());
+    }
+
     private void assertUnauthorized(String token) throws Exception {
         mockMvc.perform(get("/test/security/authenticated")
                         .header("Authorization", "Bearer " + token))
@@ -2242,6 +2260,10 @@ class AuthenticationSecurityIntegrationTest {
 
     @RestController
     static class SecurityProbeController {
+        @GetMapping("/api/v1/pilot/security-test")
+        Map<String, String> pilot(java.security.Principal principal) {
+            return Map.of("subjectId",principal.getName());
+        }
 
         @GetMapping("/test/security/authenticated")
         Map<String, String> authenticated(java.security.Principal principal) {

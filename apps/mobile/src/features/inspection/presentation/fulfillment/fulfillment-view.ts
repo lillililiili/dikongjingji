@@ -37,6 +37,7 @@ export interface FulfillmentArrangementView {
 }
 
 export interface VisitRow {
+  pilotLabel: string
   id: string
   visitNo: number
   title: string
@@ -99,8 +100,7 @@ export function describeArrangement(assignments: Assignment[]): FulfillmentArran
   const lead = team.find((item) => item.roleLabel?.includes('负责人'))
     ?? team.find((item) => item.contactMobileMasked)
     ?? null
-  // Board Fulfillment's 持证飞手 N 名 counts the members the provider marked certified (the lead too, when
-  // marked); a role label alone never makes someone certified.
+  // Count the verified assignment flags from the API, including historical service orders.
   const certifiedPilots = team.filter((item) => item.certifiedPilot === true).length
   const crew = countBy(team
     .filter((item) => item !== lead && item.certifiedPilot !== true)
@@ -198,6 +198,7 @@ export function toVisitRows(
   const ordered = inVisitOrder(visits)
   const next = findNextVisit(ordered)
   return ordered.map((visit) => ({
+    pilotLabel: visit.pilot ? '接单飞手：' + visit.pilot.displayName + (visit.pilot.certified ? '（持证）' : '') : '',
     id: visit.id,
     visitNo: visit.visitNo,
     title: `第 ${visit.visitNo} 次 · ${formatVisitDate(visit)}`,

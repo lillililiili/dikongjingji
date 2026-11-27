@@ -89,7 +89,9 @@ public class OrderApplicationService {
                                 input.displayName().trim(),
                                 normalize(input.roleLabel()),
                                 maskMobile(normalize(input.contactMobile())),
-                                Boolean.TRUE.equals(input.certifiedPilot())),
+                                order.assignments().stream().anyMatch(previous ->
+                                        previous.resourceId().equals(input.resourceId())
+                                        && previous.type() == input.type() && previous.certifiedPilot())),
                         normalize(input.contactMobile())))
                 .toList();
         List<OrderProgressEvent> progress = new ArrayList<>(order.progress());
@@ -116,7 +118,7 @@ public class OrderApplicationService {
             return replayOrder(savedEntry(entry), requestDigest);
         }
         requireSaved(result);
-        return ServiceOrderView.from(arranged, store);
+        return ServiceOrderView.from(store.findOrder(orderId).orElseThrow(PlanResourceNotFoundException::new), store);
     }
 
     @Transactional
@@ -194,6 +196,12 @@ public class OrderApplicationService {
             String requestId
     ) {
         requireAssignedProvider(subject, "inspection.order.progress.assigned");
+        return recordProgress(subject,orderId,visitId,idempotencyKey,expectedVersion,command,requestId);
+    }
+
+    // Called only by the pilot service after locking the order and checking this visit's assignee.
+    StoredServiceVisit recordProgress(CurrentSubject subject, UUID orderId, UUID visitId,
+            UUID idempotencyKey, int expectedVersion, AppendProgressCommand command,String requestId) {
         validateProgress(orderId, visitId, idempotencyKey, expectedVersion, command, requestId);
         store.lockOrder(orderId);
         StoredServiceOrder order =
@@ -303,8 +311,6 @@ public class OrderApplicationService {
                 || assignments.size() > MAX_ASSIGNMENTS) {
             return false;
         }
-        boolean hasTeam = false;
-        boolean hasDevice = false;
         Set<String> identities = new HashSet<>();
         for (AssignmentInput input : assignments) {
             if (input == null
@@ -318,10 +324,8 @@ public class OrderApplicationService {
                     || !identities.add(input.type() + ":" + input.resourceId())) {
                 return false;
             }
-            hasTeam |= input.type() == AssignmentType.TEAM_MEMBER;
-            hasDevice |= input.type() == AssignmentType.DEVICE;
         }
-        return hasTeam && hasDevice;
+        return true;
     }
 
     private static boolean validMobile(String value) {

@@ -14,10 +14,13 @@ let context: BookingAuthContext = {
 }
 let authenticationRecoveryInProgress = false
 
-const ACCESS_TOKEN_KEY = 'inspection.accessToken'
-const ACCESS_TOKEN_EXPIRES_AT_KEY = 'inspection.accessTokenExpiresAt'
-const REFRESH_TOKEN_KEY = 'inspection.refreshToken'
-const REFRESH_OWNER_KEY = 'inspection.refreshTokenOwner'
+declare const __PILOT_CLIENT__: boolean
+// Two web clients may share an origin. Keep their sign-ins independent in that case too.
+const storagePrefix = typeof __PILOT_CLIENT__ !== 'undefined' && __PILOT_CLIENT__ ? 'pilot.' : 'inspection.'
+const ACCESS_TOKEN_KEY = storagePrefix + 'accessToken'
+const ACCESS_TOKEN_EXPIRES_AT_KEY = storagePrefix + 'accessTokenExpiresAt'
+const REFRESH_TOKEN_KEY = storagePrefix + 'refreshToken'
+const REFRESH_OWNER_KEY = storagePrefix + 'refreshTokenOwner'
 
 export interface BookingAuthSession {
   accessToken: string
@@ -140,7 +143,7 @@ export function replaceBookingAccessToken(session: Pick<BookingAuthSession, 'acc
 export function clearBookingAuthSession(): void {
   uni.removeStorageSync?.(ACCESS_TOKEN_KEY)
   uni.removeStorageSync?.(ACCESS_TOKEN_EXPIRES_AT_KEY)
-  uni.removeStorageSync?.('inspection.principalId')
+  uni.removeStorageSync?.(storagePrefix + 'principalId')
   refreshTokenStore().remove()
 }
 

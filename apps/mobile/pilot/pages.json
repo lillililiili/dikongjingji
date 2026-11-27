@@ -1,0 +1,21 @@
+{
+  "pages": [
+    { "path": "pages/login", "style": { "navigationStyle": "custom", "navigationBarTitleText": "飞享飞手" } },
+    { "path": "pages/hall", "style": { "navigationBarTitleText": "任务大厅", "enablePullDownRefresh": true } },
+    { "path": "pages/tasks", "style": { "navigationBarTitleText": "我的任务", "enablePullDownRefresh": true } },
+    { "path": "pages/mine", "style": { "navigationBarTitleText": "我的" } },
+    { "path": "pages/detail", "style": { "navigationBarTitleText": "任务详情", "enablePullDownRefresh": true } },
+    { "path": "pages/reminders", "style": { "navigationBarTitleText": "任务提醒", "enablePullDownRefresh": true } },
+    { "path": "pages/password", "style": { "navigationBarTitleText": "修改口令" } },
+    { "path": "pages/agreement", "style": { "navigationBarTitleText": "协议与规则" } }
+  ],
+  "globalStyle": { "navigationBarTextStyle": "black", "navigationBarBackgroundColor": "#ffffff", "backgroundColor": "#f1f4f7" },
+  "tabBar": {
+    "color": "#566680", "selectedColor": "#03699f", "backgroundColor": "#ffffff", "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/hall", "text": "任务大厅", "iconPath": "static/hall.png", "selectedIconPath": "static/hall-active.png" },
+      { "pagePath": "pages/tasks", "text": "我的任务", "iconPath": "static/tasks.png", "selectedIconPath": "static/tasks-active.png" },
+      { "pagePath": "pages/mine", "text": "我的", "iconPath": "static/mine.png", "selectedIconPath": "static/mine-active.png" }
+    ]
+  }
+}

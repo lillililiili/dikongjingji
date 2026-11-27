@@ -4,7 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
 import { errorMessage } from '@/core/http/api-error'
-import { showError } from '@/core/ui/feedback'
+import { confirmAction, showError } from '@/core/ui/feedback'
+import { newIdempotencyKey } from '@/core/http/api-client'
 import { formatDateTime, formatMoney } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
 
@@ -35,10 +36,18 @@ import {
 } from './inspection-workbench-api'
 import PlanPublishDialog from './PlanPublishDialog.vue'
 import VisitActionDialog from './VisitActionDialog.vue'
+import VisitPilotDialog from './VisitPilotDialog.vue'
+import { createPilotApi, type VisitPilot } from './pilot-api'
 
 const route = useRoute()
 const router = useRouter()
 const api = createInspectionWorkbenchApi(http)
+const pilotApi = createPilotApi(http)
+const visitPilots = shallowRef<Record<string, VisitPilot>>({})
+const pilotError = ref('')
+const assigning = shallowRef<{ visitNo: number, assignment: VisitPilot } | null>(null)
+const recalling = ref(false)
+const managedPilotIds = computed(() => new Set(Object.values(visitPilots.value).map(v => v.pilotId).filter(Boolean)))
 
 const reservationId = computed(() => String(route.params.reservationId ?? ''))
 const reservation = shallowRef<Reservation | null>(null)
@@ -65,11 +74,38 @@ async function load(): Promise<void> {
     reservation.value = loaded
     summary.value = found
     order.value = found.serviceOrderId ? await api.serviceOrder(found.serviceOrderId) : null
+    await loadPilots()
   } catch (failure) {
     error.value = errorMessage(failure)
   } finally {
     loading.value = false
   }
+}
+
+async function loadPilots() {
+  visitPilots.value = {}
+  pilotError.value = ''
+  if (!order.value) return
+  try {
+    const { items } = await pilotApi.assignments(order.value.id)
+    visitPilots.value = Object.fromEntries(items.map(v => [v.visitId, v]))
+  } catch (failure) { pilotError.value = errorMessage(failure) }
+}
+
+function canAllocate(visit: ServiceVisit): boolean {
+  return visit.status === 'SCHEDULED' && order.value?.paymentMode === 'NODES'
+    && !!order.value.paymentNodes?.some(n => n.nodeType === 'DOWN_PAYMENT' && n.paidAt)
+    && order.value.status !== 'CANCELLED'
+}
+
+async function recall(assignment: VisitPilot) {
+  if (!order.value || recalling.value) return
+  recalling.value = true
+  try {
+    if (!await confirmAction({ title: '收回巡检任务', message: '收回后，' + assignment.pilotName + '将停止接单，本机构其他飞手可以接取这次巡检。', confirmText: '确认收回' })) return
+    await pilotApi.recall(order.value.id, assignment, newIdempotencyKey())
+  } catch (failure) { showError(failure) }
+  finally { await load(); recalling.value = false }
 }
 
 const stage = computed(() => summary.value?.stage ?? null)
@@ -119,6 +155,7 @@ function lastEvent(visit: ServiceVisit): string {
 }
 
 async function done(): Promise<void> {
+  assigning.value = null
   planDialog.value = false
   arrangeDialog.value = false
   visitDialog.value = null
@@ -219,7 +256,7 @@ onMounted(() => {
 
           <h3 class="sub-title">
             人员和设备
-            <el-button v-if="canArrange(order)" size="small" @click="arrangeDialog = true">
+            <el-button v-if="canArrange(order)" :disabled="!!pilotError || loading" size="small" @click="arrangeDialog = true">
               {{ order.assignments.length ? '改安排' : '安排人员和设备' }}
             </el-button>
           </h3>
@@ -240,6 +277,8 @@ onMounted(() => {
           </el-table>
 
           <h3 class="sub-title">每次巡检</h3>
+          <el-alert v-if="pilotError" type="error" :title="'接单飞手加载失败：' + pilotError" :closable="false">
+            <el-button size="small" @click="loadPilots">重新加载飞手</el-button></el-alert>
           <el-table :data="order.visits" row-key="id" border>
             <el-table-column label="第几次" width="80">
               <template #default="{ row }">第 {{ (row as ServiceVisit).visitNo }} 次</template>
@@ -265,7 +304,18 @@ onMounted(() => {
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="最近进度" min-width="220">
+            <el-table-column label="接单飞手" min-width="130">
+              <template #default="{ row }">
+                <template v-if="visitPilots[row.id]">
+                  <span>{{ visitPilots[row.id]?.pilotName || (canAllocate(row as ServiceVisit) ? '待接单' : '—') }}</span>
+                  <div v-if="canAllocate(row as ServiceVisit)">
+                    <el-button v-if="visitPilots[row.id]?.pilotId" link type="warning" :disabled="recalling" @click="recall(visitPilots[row.id]!)">收回</el-button>
+                    <el-button v-else link type="primary" @click="assigning = { visitNo: row.visitNo, assignment: visitPilots[row.id]! }">指定飞手</el-button>
+                  </div>
+                </template><span v-else class="muted">{{ pilotError ? '加载失败' : '—' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="最近进度" min-width="205">
               <template #default="{ row }">{{ lastEvent(row as ServiceVisit) }}</template>
             </el-table-column>
             <el-table-column label="操作" width="260">
@@ -294,8 +344,10 @@ onMounted(() => {
 
   <PlanPublishDialog v-if="planDialog && reservation" :api="api" :reservation="reservation" :previous="previousPlan"
                      @published="done" @close="planDialog = false" />
-  <ArrangementDialog v-if="arrangeDialog && order" :api="api" :order="order" @saved="done"
+  <ArrangementDialog v-if="arrangeDialog && order" :api="api" :order="order" :managed-pilot-ids="managedPilotIds" @saved="done"
                      @close="arrangeDialog = false" />
+  <VisitPilotDialog v-if="assigning && order" :order-id="order.id" :visit-no="assigning.visitNo" :assignment="assigning.assignment"
+                   @saved="done" @close="assigning = null" />
   <VisitActionDialog v-if="visitDialog" :api="api" :visit="visitDialog.visit" :action="visitDialog.action"
                      @saved="done" @close="visitDialog = null" />
   <DeliveryPublishDialog v-if="deliveryDialog" :api="api" :visit="deliveryDialog.visit" :plan="deliveryDialog.plan" @published="done"

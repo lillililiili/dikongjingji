@@ -1,4 +1,4 @@
-import { Aim } from '@element-plus/icons-vue'
+import { Aim, User } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
@@ -12,8 +12,15 @@ export const inspectionWorkbenchModule: AdminModule = {
   key: 'inspection-workbench',
   menu: [
     { path: '/workbench/inspection', title: '巡检预约', icon: Aim, group: 'WORKBENCH', roles: ROLES, order: 60 },
+    { path: '/workbench/pilots', title: '飞手管理', icon: User, group: 'WORKBENCH', roles: ROLES, order: 61 },
   ],
   routes: [
+    {
+      path: '/workbench/pilots',
+      name: 'workbench-pilots',
+      component: () => import('./PilotRosterPage.vue'),
+      meta: { title: '飞手管理', roles: ROLES },
+    },
     {
       path: '/workbench/inspection',
       name: 'workbench-inspection',

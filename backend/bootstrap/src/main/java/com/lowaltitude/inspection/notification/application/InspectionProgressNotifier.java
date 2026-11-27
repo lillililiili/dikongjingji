@@ -52,6 +52,9 @@ public class InspectionProgressNotifier implements InspectionProgressEventSink {
             case "INSPECTION_VISIT_SERVICE_STARTED" -> notification(event, "巡检已开始",
                     service + visit + "巡检已开始。",
                     NotificationTargetType.INSPECTION_FULFILLMENT, event.serviceOrderId(), event.visitId());
+            case "INSPECTION_PILOT_SERVICE_PROGRESS" -> notification(event, "现场进度已更新",
+                    service + visit + "巡检有新的现场记录。",
+                    NotificationTargetType.INSPECTION_FULFILLMENT, event.serviceOrderId(), event.visitId());
             case "INSPECTION_VISIT_SERVICE_COMPLETED" -> notification(event, "现场巡检完成",
                     service + visit + "现场巡检已完成，报告整理中。",
                     NotificationTargetType.INSPECTION_FULFILLMENT, event.serviceOrderId(), event.visitId());

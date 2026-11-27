@@ -1161,7 +1161,8 @@ record ServiceOrderView(
         int version,
         ServiceOrderExtras extras,
         boolean cancellable,
-        Set<UUID> reschedulableVisitIds
+        Set<UUID> reschedulableVisitIds,
+        java.util.Map<UUID, VisitPilot> pilots
 ) {
     static ServiceOrderView from(StoredServiceOrder order, PlanStore store) {
         ServiceOrderExtras extras = store.findOrderExtras(order.id());
@@ -1200,7 +1201,7 @@ record ServiceOrderView(
                 order.version(),
                 extras,
                 PaymentRules.customerCancellable(order),
-                Set.copyOf(reschedulable));
+                Set.copyOf(reschedulable), store.visitPilots(order.id()));
     }
 }
 
@@ -1257,6 +1258,7 @@ enum PlanWriteResult {
 }
 
 interface PlanStore {
+    default java.util.Map<UUID,VisitPilot> visitPilots(UUID orderId) { return java.util.Map.of(); }
     default Optional<Long> chosenDemandAmount(UUID reservationId) {
         return Optional.empty();
     }

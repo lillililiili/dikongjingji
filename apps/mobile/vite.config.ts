@@ -7,6 +7,9 @@ import uni from '@dcloudio/vite-plugin-uni'
 import { releaseDefines } from './src/app-shell/release/feature-flags'
 import publicAssetExclusions from './scripts/public-asset-exclusions.json'
 
+declare const process: { env: Record<string, string | undefined> }
+const pilot = process.env.PILOT_CLIENT === 'true'
+
 // Turns the release configuration (src/app-shell/release/release-features.json and the
 // VITE_FEATURE_* / VITE_PLATFORM_PREVIEW_ENABLED variables) into compile-time constants
 // (docs/ops/发布开关.md). It reads the env the way vite does, from the env directory uni settled on.
@@ -49,5 +52,16 @@ function stripPreviewAssets(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [uni(), releaseFlags(), stripPreviewAssets()],
+  define: { __PILOT_CLIENT__: pilot },
+  ...(pilot ? { cacheDir: 'node_modules/.vite-pilot' } : {}),
+  plugins: [
+    uni(), releaseFlags(), stripPreviewAssets(),
+    ...(pilot ? [{
+      name: 'pilot:h5-entry',
+      transformIndexHtml: {
+        order: 'pre' as const,
+        handler: (html: string) => html.replace('/src/main.ts', '/pilot/main.ts').replace('低空综合服务平台', '飞享飞手'),
+      },
+    }] : []),
+  ],
 })

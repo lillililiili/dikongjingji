@@ -15,10 +15,13 @@ final class SignupRequestSignature {
     private final SecretKeySpec key;
 
     SignupRequestSignature(String dataKey) {
+        this(dataKey, "identity.organization-signup.v1");
+    }
+
+    SignupRequestSignature(String dataKey, String purpose) {
         byte[] root = Base64.getDecoder().decode(dataKey);
         Mac derive = mac(new SecretKeySpec(root, ALGORITHM));
-        byte[] purpose = "identity.organization-signup.v1".getBytes(StandardCharsets.UTF_8);
-        this.key = new SecretKeySpec(derive.doFinal(purpose), ALGORITHM);
+        this.key = new SecretKeySpec(derive.doFinal(purpose.getBytes(StandardCharsets.UTF_8)), ALGORITHM);
     }
 
     String sign(UUID requestId, String... fields) {

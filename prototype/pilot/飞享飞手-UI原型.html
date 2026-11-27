@@ -1,0 +1,2525 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>飞享飞手 · 巡检作业端</title>
+<style>
+  :root {
+    /* 白色清新简约底色 + 深石板墨主重音 + 清透航空天青点缀 */
+    --bg-canvas: #E9EEF4;
+    --bg-page: #F2F5F8;
+    --bg-surface: #FFFFFF;
+    --bg-subtle: #EEF2F6;
+    --bg-mist: #F7F9FB;
+    --border-hairline: #E3E9F0;
+    --border-strong: #CFD8E3;
+
+    --text-primary: #131C2B;
+    --text-secondary: #4B5565;
+    --text-muted: #8491A3;
+
+    /* 主重音：深石板墨（沉稳专业、强光对比极佳） */
+    --ink: #131C2B;
+    --ink-press: #0A101A;
+    --ink-soft: #1E293B;
+
+    /* 辅点缀：清透航空天青 */
+    --sky: #0284C7;
+    --sky-soft: #F0F9FF;
+    --sky-border: #BAE6FD;
+
+    /* 克制语义色：仅用于真正需要识别的状态 */
+    --emerald: #0E9F6E;
+    --emerald-soft: #ECFDF5;
+    --emerald-border: #A7F3D0;
+    --amber: #D97706;
+    --amber-soft: #FFFBEB;
+    --amber-border: #FDE68A;
+    --crimson: #DC2626;
+    --crimson-soft: #FEF2F2;
+    --crimson-border: #FECACA;
+
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+    --shadow-ink: 0 8px 22px rgba(19, 28, 43, 0.16);
+    --shadow-frame: 0 28px 70px rgba(15, 23, 42, 0.16), 0 4px 16px rgba(15, 23, 42, 0.06);
+
+    --radius-card: 14px;
+    --radius-btn: 12px;
+    --radius-chip: 8px;
+    --radius-pill: 999px;
+    --ease: cubic-bezier(.32, .72, 0, 1);
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "HarmonyOS Sans SC", "MiSans", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--text-primary);
+    background: var(--bg-canvas);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  .num { font-variant-numeric: tabular-nums; }
+  button, input, textarea { font-family: inherit; }
+  button { cursor: pointer; border: none; background: none; padding: 0; color: inherit; }
+
+  .stage {
+    width: 100%;
+    height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    position: relative;
+  }
+
+  .phone-frame {
+    width: 390px;
+    height: 844px;
+    max-height: calc(100dvh - 32px);
+    background: var(--bg-page);
+    border-radius: 38px;
+    box-shadow: var(--shadow-frame);
+    border: 8px solid #18202C;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Android 沉浸式纯白状态栏（无微信小程序胶囊） */
+  .android-statusbar {
+    height: 32px;
+    padding: 0 20px;
+    background: var(--bg-surface);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    flex-shrink: 0;
+    z-index: 30;
+    user-select: none;
+  }
+  .sb-icons { display: flex; align-items: center; gap: 6px; }
+
+  .viewport {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-page);
+  }
+
+  .page {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-page);
+    transform: translateX(100%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 260ms var(--ease), opacity 200ms ease;
+    z-index: 1;
+  }
+  .page.active { transform: translateX(0); opacity: 1; pointer-events: auto; z-index: 5; }
+  .page.under { transform: translateX(-20%); opacity: 0.94; pointer-events: none; z-index: 2; }
+  .page.tab-root { transition: none; transform: none; opacity: 0; }
+  .page.tab-root.active { opacity: 1; pointer-events: auto; }
+
+  /* 顶部栏 */
+  .topbar {
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 8px 16px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+    z-index: 10;
+  }
+  .topbar.borderless { border-bottom: none; padding-bottom: 6px; }
+  .topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .back-btn {
+    width: 44px;
+    height: 44px;
+    margin: -8px 0 -8px -10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    color: var(--text-primary);
+    flex-shrink: 0;
+  }
+  .back-btn:active { background: var(--bg-subtle); }
+  .page-title {
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+  .org-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 500;
+    max-width: 156px;
+    min-width: 0;
+  }
+  .org-pill-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .icon-btn {
+    height: 44px;
+    min-width: 44px;
+    padding: 0 8px;
+    margin: -8px -6px -8px 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--sky);
+    flex-shrink: 0;
+  }
+  .icon-btn:active { background: var(--sky-soft); }
+  .icon-btn.spinning svg { animation: spin 700ms linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 滚动区 */
+  .scroll-body {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 14px 16px 24px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .scroll-body.flush-top { padding: 0 0 24px; }
+  .scroll-body::-webkit-scrollbar { width: 0; height: 0; }
+
+  .stack-gap > * + * { margin-top: 12px; }
+
+  /* 卡片与详情无框通栏 Hero */
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    padding: 16px;
+  }
+
+  .hero-header {
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+    padding: 10px 16px 18px;
+    margin: 0 0 14px;
+  }
+
+  /* 景深视觉锚点：深石板墨进行中作业卡 */
+  .ink-hero-card {
+    background: linear-gradient(150deg, #131C2B 0%, #1C293E 100%);
+    color: #FFFFFF;
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: var(--shadow-ink);
+    position: relative;
+    overflow: hidden;
+  }
+  .ink-hero-card::after {
+    content: "";
+    position: absolute;
+    right: -30px;
+    top: -30px;
+    width: 150px;
+    height: 150px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    pointer-events: none;
+  }
+
+  /* 服务商登记的执照 */
+  .license-card-dark {
+    background: linear-gradient(145deg, #131C2B 0%, #1B283C 65%, #162336 100%);
+    color: #FFFFFF;
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: var(--shadow-ink);
+    position: relative;
+    overflow: hidden;
+    text-align: left;
+    width: 100%;
+    display: block;
+  }
+  .license-card-light {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: var(--shadow-card);
+    text-align: left;
+    width: 100%;
+    display: block;
+  }
+  .lic-watermark {
+    position: absolute;
+    right: -8px;
+    bottom: -12px;
+    opacity: 0.1;
+    pointer-events: none;
+  }
+
+  /* 徽章（克制色彩秩序） */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+  .badge-neutral { background: var(--bg-subtle); color: var(--text-secondary); }
+  .badge-sky { background: var(--sky-soft); color: var(--sky); border: 1px solid var(--sky-border); }
+  .badge-emerald { background: var(--emerald-soft); color: var(--emerald); }
+  .badge-amber { background: var(--amber-soft); color: #B45309; }
+  .badge-crimson { background: var(--crimson-soft); color: var(--crimson); }
+  .badge-dark-emerald { background: rgba(14, 159, 110, 0.2); color: #34D399; border: 1px solid rgba(52, 211, 153, 0.28); }
+
+  /* 卡片顶部元信息行（消除标题行首孤标点） */
+  .card-meta-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .scene-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .scene-icon-wrap {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: var(--sky-soft);
+    color: var(--sky);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .card-title-clean {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1.38;
+    letter-spacing: -0.01em;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  /* 航空排班级大号时段焦点块 */
+  .time-hero-row {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--bg-mist);
+    border: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .time-hero-clock {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+  .time-hero-date {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .time-hero-date.urgent { color: var(--amber); }
+
+  .meta-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.45;
+  }
+  .meta-row svg { flex-shrink: 0; margin-top: 2px; color: var(--text-muted); }
+
+  .chips-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: var(--radius-chip);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .card-divider { height: 1px; background: var(--border-hairline); margin: 13px 0 12px; }
+  .hall-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .hall-hint { font-size: 12px; color: var(--text-muted); }
+
+  /* 分段页签 */
+  .seg-wrap {
+    background: var(--bg-surface);
+    padding: 6px 16px 12px;
+    border-bottom: 1px solid var(--border-hairline);
+    flex-shrink: 0;
+  }
+  .seg-bar {
+    background: var(--bg-subtle);
+    border-radius: 11px;
+    padding: 3px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+  }
+  .seg-item {
+    height: 36px;
+    border-radius: 8.5px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    transition: background 180ms ease, color 180ms ease, box-shadow 180ms ease;
+  }
+  .seg-item.active {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  }
+  .seg-count {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    background: rgba(19, 28, 43, 0.07);
+    color: var(--text-secondary);
+  }
+  .seg-item.active .seg-count { background: var(--sky-soft); color: var(--sky); }
+
+  /* 按钮体系（深石板墨主重音 + 44–48px 户外大热区） */
+  .btn {
+    height: 48px;
+    padding: 0 18px;
+    border-radius: var(--radius-btn);
+    font-size: 15px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: transform 140ms ease, background 140ms ease, opacity 140ms ease;
+    white-space: nowrap;
+  }
+  .btn:active:not(:disabled) { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+  .btn-sm { height: 44px; padding: 0 20px; font-size: 14px; border-radius: 10px; }
+  .btn-xs { height: 34px; padding: 0 11px; font-size: 12px; border-radius: 8px; min-width: 44px; }
+  .btn-block { width: 100%; }
+
+  .btn-primary { background: var(--ink); color: #FFFFFF; }
+  .btn-primary:active:not(:disabled) { background: var(--ink-press); }
+  .btn-outline { background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-strong); }
+  .btn-outline:active:not(:disabled) { background: var(--bg-subtle); }
+  .btn-sky-soft { background: var(--sky-soft); color: var(--sky); border: 1px solid var(--sky-border); }
+  .btn-danger-outline { background: var(--bg-surface); color: var(--crimson); border: 1px solid var(--crimson-border); }
+
+  /* 条件披露警示条 */
+  .notice-strip {
+    margin-top: 10px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+  }
+  .notice-strip svg { flex-shrink: 0; margin-top: 1px; }
+  .notice-amber { background: var(--amber-soft); border: 1px solid var(--amber-border); color: #92400E; }
+  .notice-sky { background: var(--sky-soft); border: 1px solid var(--sky-border); color: #075985; }
+  .notice-neutral { background: var(--bg-subtle); border: 1px solid var(--border-hairline); color: var(--text-secondary); }
+  .notice-crimson { background: var(--crimson-soft); border: 1px solid var(--crimson-border); color: #991B1B; }
+
+  /* 详情 KV 布局 */
+  .section-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .kv-list { display: flex; flex-direction: column; gap: 13px; }
+  .kv-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .kv-key { color: var(--text-muted); flex-shrink: 0; min-width: 64px; font-size: 13px; padding-top: 1px; }
+  .kv-val { color: var(--text-primary); text-align: right; word-break: break-word; flex: 1; }
+  .kv-val.left { text-align: left; }
+
+  /* 隐私锁闭卡 */
+  .privacy-lock {
+    background: var(--bg-surface);
+    border: 1.5px dashed var(--border-strong);
+    border-radius: var(--radius-card);
+    padding: 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .lock-icon-box {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* 折叠手风琴 */
+  .accordion {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-card);
+    overflow: hidden;
+  }
+  .accordion-trigger {
+    width: 100%;
+    min-height: 48px;
+    padding: 13px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    text-align: left;
+  }
+  .accordion-trigger svg { transition: transform 200ms ease; color: var(--text-muted); flex-shrink: 0; }
+  .accordion.open .accordion-trigger svg { transform: rotate(180deg); }
+  .accordion-body {
+    display: none;
+    padding: 12px 16px 16px;
+    border-top: 1px solid var(--border-hairline);
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+  .accordion.open .accordion-body { display: block; }
+
+  /* 时间线 */
+  .timeline { display: flex; flex-direction: column; }
+  .tl-item { position: relative; padding-left: 22px; padding-bottom: 16px; }
+  .tl-item:last-child { padding-bottom: 0; }
+  .tl-item::before {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 14px;
+    bottom: 0;
+    width: 1.5px;
+    background: var(--border-hairline);
+  }
+  .tl-item:last-child::before { display: none; }
+  .tl-dot {
+    position: absolute;
+    left: 0;
+    top: 5px;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--bg-surface);
+    border: 2.5px solid var(--sky);
+  }
+  .tl-item:first-child .tl-dot { background: var(--sky); }
+  .tl-time { font-size: 12px; color: var(--text-muted); margin-bottom: 3px; }
+  .tl-text { font-size: 14px; color: var(--text-primary); line-height: 1.5; }
+
+  /* 吸底栏 */
+  .sticky-footer {
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border-hairline);
+    padding: 10px 16px 14px;
+    flex-shrink: 0;
+    z-index: 12;
+  }
+  .footer-hint {
+    margin-bottom: 9px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.4;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-row { display: flex; gap: 10px; }
+  .btn-row > .btn { flex: 1; }
+
+  /* 3 Tab 底栏 */
+  .tabbar {
+    height: 60px;
+    background: var(--bg-surface);
+    border-top: 1px solid var(--border-hairline);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    flex-shrink: 0;
+    z-index: 20;
+  }
+  .tab-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 500;
+    position: relative;
+    min-height: 48px;
+  }
+  .tab-btn.active { color: var(--ink); font-weight: 700; }
+  .tab-btn.active svg { color: var(--sky); }
+  .tab-icon-wrap { position: relative; display: inline-flex; }
+  .tab-badge {
+    position: absolute;
+    top: -4px;
+    right: -10px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--crimson);
+    color: #FFFFFF;
+    font-size: 10px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid #FFFFFF;
+  }
+
+  .gesture-bar {
+    height: 16px;
+    background: var(--bg-surface);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    z-index: 25;
+  }
+  .gesture-pill { width: 112px; height: 4px; border-radius: 999px; background: rgba(19, 28, 43, 0.22); }
+  .gesture-bar.page-bg { background: var(--bg-page); }
+
+  /* 表单控件 */
+  .field { display: flex; flex-direction: column; gap: 7px; }
+  .field + .field { margin-top: 14px; }
+  .field-label { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+  .input-box {
+    height: 48px;
+    padding: 0 14px;
+    background: var(--bg-subtle);
+    border: 1px solid transparent;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    transition: border-color 150ms ease, background 150ms ease;
+  }
+  .input-box:focus-within { background: var(--bg-surface); border-color: var(--ink); }
+  .input-box input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    outline: none;
+    font-size: 15px;
+    color: var(--text-primary);
+    min-width: 0;
+  }
+  .input-box input::placeholder { color: var(--text-muted); }
+
+  .textarea-box {
+    width: 100%;
+    min-height: 100px;
+    padding: 12px 14px;
+    background: var(--bg-subtle);
+    border: 1px solid transparent;
+    border-radius: 12px;
+    outline: none;
+    resize: none;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--text-primary);
+  }
+  .textarea-box:focus { background: var(--bg-surface); border-color: var(--ink); }
+
+  /* 横向滑动快捷短语栏 */
+  .h-chips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .h-chips::-webkit-scrollbar { display: none; }
+  .select-chip {
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 9px;
+    background: var(--bg-subtle);
+    border: 1px solid transparent;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .select-chip.active {
+    background: var(--sky-soft);
+    border-color: var(--sky-border);
+    color: var(--sky);
+    font-weight: 600;
+  }
+
+  .menu-card { padding: 0 16px; }
+  .menu-row {
+    width: 100%;
+    min-height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid var(--border-hairline);
+    text-align: left;
+  }
+  .menu-row:last-child { border-bottom: none; }
+  .menu-left { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; color: var(--text-primary); }
+  .menu-right { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); }
+
+  .check-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    text-align: left;
+  }
+  .checkbox {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: 1.5px solid var(--border-strong);
+    background: var(--bg-surface);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .checkbox.checked { background: var(--ink); border-color: var(--ink); color: #FFFFFF; }
+
+  .empty-box {
+    padding: 52px 24px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .empty-title { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+  .empty-desc { font-size: 13px; color: var(--text-muted); line-height: 1.5; max-width: 240px; }
+
+  /* Bottom Sheet */
+  .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.38);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms ease;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+  .sheet-panel {
+    background: var(--bg-surface);
+    border-radius: 20px 20px 0 0;
+    padding: 10px 18px 22px;
+    transform: translateY(100%);
+    transition: transform 240ms var(--ease);
+    max-height: 78%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .sheet-backdrop.open .sheet-panel { transform: translateY(0); }
+  .sheet-handle { width: 38px; height: 4px; border-radius: 999px; background: #CFD8E3; margin: 0 auto 2px; }
+  .sheet-title { font-size: 17px; font-weight: 700; color: var(--text-primary); }
+  .sheet-desc { font-size: 13.5px; color: var(--text-secondary); line-height: 1.55; }
+
+  .toast {
+    position: absolute;
+    left: 50%;
+    bottom: 92px;
+    transform: translate(-50%, 10px);
+    background: rgba(19, 28, 43, 0.94);
+    color: #FFFFFF;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    max-width: 84%;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease, transform 180ms ease;
+    z-index: 60;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* 登录头部航空线条暗纹 */
+  .login-hero {
+    padding: 34px 22px 24px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-hairline);
+    position: relative;
+    overflow: hidden;
+  }
+  .login-arc {
+    position: absolute;
+    right: -20px;
+    top: -10px;
+    opacity: 0.55;
+    pointer-events: none;
+  }
+  .app-mark {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    background: var(--ink);
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16px;
+    box-shadow: 0 6px 16px rgba(19, 28, 43, 0.16);
+  }
+  .pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #34D399;
+    box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.22);
+    flex-shrink: 0;
+  }
+
+  /* 桌面端手机外框外侧验证工具 */
+  .desk-helper {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    width: 268px;
+    background: #FFFFFF;
+    border: 1px solid var(--border-hairline);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+    padding: 14px;
+    z-index: 5;
+    display: none;
+  }
+  @media (min-width: 1040px) { .desk-helper { display: block; } }
+  .desk-helper-title { font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 4px; }
+  .desk-helper-sub { font-size: 11px; color: var(--text-muted); margin-bottom: 10px; line-height: 1.4; }
+  .desk-btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .desk-btn {
+    padding: 7px 8px;
+    border-radius: 8px;
+    background: var(--bg-page);
+    border: 1px solid var(--border-hairline);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-align: center;
+  }
+  .desk-btn:hover { border-color: var(--sky-border); color: var(--sky); background: var(--sky-soft); }
+
+  @media (max-width: 480px) {
+    .stage { padding: 0; }
+    .phone-frame { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; border: none; box-shadow: none; }
+    .desk-helper { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="phone-frame" id="phoneFrame">
+    <!-- Android 沉浸状态栏 -->
+    <div class="android-statusbar">
+      <span class="num">09:30</span>
+      <div class="sb-icons">
+        <svg width="14" height="12" viewBox="0 0 14 12" fill="none"><rect x="1" y="7" width="2" height="4" rx="0.6" fill="currentColor"/><rect x="4.5" y="5" width="2" height="6" rx="0.6" fill="currentColor"/><rect x="8" y="3" width="2" height="8" rx="0.6" fill="currentColor"/><rect x="11.5" y="1" width="2" height="10" rx="0.6" fill="currentColor"/></svg>
+        <svg width="14" height="12" viewBox="0 0 16 12" fill="none"><path d="M8 9.8a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4ZM4.5 7.4a5 5 0 0 1 7 0l-1.1 1.1a3.5 3.5 0 0 0-4.8 0L4.5 7.4ZM1.8 4.7a8.8 8.8 0 0 1 12.4 0l-1.1 1.1a7.2 7.2 0 0 0-10.2 0L1.8 4.7Z" fill="currentColor"/></svg>
+        <svg width="20" height="11" viewBox="0 0 20 11" fill="none"><rect x="0.7" y="1.2" width="16" height="8.6" rx="2.2" stroke="currentColor" stroke-width="1.2"/><rect x="2.2" y="2.7" width="12.2" height="5.6" rx="1" fill="currentColor"/><path d="M17.8 3.8v3.4c.7 0 1.2-.7 1.2-1.7s-.5-1.7-1.2-1.7Z" fill="currentColor"/></svg>
+      </div>
+    </div>
+
+    <div class="viewport" id="viewport"></div>
+
+    <nav class="tabbar" id="tabbar" style="display:none">
+      <button class="tab-btn" data-tab="hall" onclick="switchTab('hall')">
+        <span class="tab-icon-wrap" id="icon-tab-hall"></span>
+        <span>任务大厅</span>
+      </button>
+      <button class="tab-btn" data-tab="tasks" onclick="switchTab('tasks')">
+        <span class="tab-icon-wrap" id="icon-tab-tasks"></span>
+        <span>我的任务</span>
+      </button>
+      <button class="tab-btn" data-tab="mine" onclick="switchTab('mine')">
+        <span class="tab-icon-wrap" id="icon-tab-mine"></span>
+        <span>我的</span>
+      </button>
+    </nav>
+
+    <div class="gesture-bar" id="gestureBar"><div class="gesture-pill"></div></div>
+
+    <div class="sheet-backdrop" id="sheetBackdrop" onclick="closeSheetOnBackdrop(event)">
+      <div class="sheet-panel" id="sheetPanel"></div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <!-- 桌面端手机外框外侧验证台 -->
+  <aside class="desk-helper">
+    <div class="desk-helper-title">设计原型 · 示例数据</div>
+    <div class="desk-helper-sub">用于核验登录拦截、执照状态及工作台联动效果，不进入 App 界面。</div>
+    <div class="desk-btn-grid">
+      <button class="desk-btn" onclick="openLoginWithPreset('pilot')">登录页 · 正常</button>
+      <button class="desk-btn" onclick="openLoginWithPreset('customer')">测客户账号拦截</button>
+      <button class="desk-btn" onclick="openLoginWithPreset('disabled')">测飞手停用拦截</button>
+      <button class="desk-btn" onclick="cycleLicense()">切换执照状态</button>
+      <button class="desk-btn" onclick="simulateReclaim()">模拟操作员收回</button>
+      <button class="desk-btn" onclick="simulateCancel()">模拟客户取消单</button>
+      <button class="desk-btn" style="grid-column:span 2;color:var(--sky)" onclick="resetDemo()">重置全部演示数据</button>
+    </div>
+  </aside>
+</div>
+
+<script>
+const NOW_ISO = '2026-11-25T09:30:00+08:00';
+const NOW_MS = new Date(NOW_ISO).getTime();
+
+// 矢量 SVG 图标（包含低空场景微图标：输电铁塔、燃气管廊、风机叶片、光伏阵列、热力管网）
+const ICONS = {
+  hall: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 9h8M8 13h5M8 17h3"/></svg>`,
+  tasks: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1.5"/><path d="m9 14 2 2 4-4"/></svg>`,
+  mine: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>`,
+  back: `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`,
+  refresh: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`,
+  clock: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>`,
+  pin: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6-5.2-6-10.5a6 6 0 1 1 12 0C18 15.8 12 21 12 21Z"/><circle cx="12" cy="10.5" r="2"/></svg>`,
+  lock: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg>`,
+  phone: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"/></svg>`,
+  copy: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+  chevronDown: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
+  chevronRight: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`,
+  warn: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4m0 4h.01M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>`,
+  info: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>`,
+  shield: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6.5v5.3c0 4.7 3.4 8.9 8 10.2 4.6-1.3 8-5.5 8-10.2V6.5L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>`,
+  bell: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`,
+  key: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 9-9m-3 3 2.5 2.5"/></svg>`,
+  logout: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5m5 5H9"/></svg>`,
+  drone: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="6" height="6" rx="2"/><path d="m9 9-3.5-3.5M15 9l3.5-3.5M9 15l-3.5 3.5M15 15l3.5 3.5"/><circle cx="5" cy="5" r="2.2"/><circle cx="19" cy="5" r="2.2"/><circle cx="5" cy="19" r="2.2"/><circle cx="19" cy="19" r="2.2"/></svg>`,
+  eye: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></svg>`,
+  check: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>`,
+  emptyBox: `<svg width="64" height="64" viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="28" fill="#E9EEF4"/><rect x="20" y="21" width="24" height="22" rx="4" fill="#FFFFFF" stroke="#BFCAD8" stroke-width="1.8"/><path d="M26 29h12M26 35h8" stroke="#8491A3" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+  // 低空场景微图标
+  scenePower: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 10-12h-7l0-8Z"/></svg>`,
+  sceneGas: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s5 5.2 5 9.5a5 5 0 1 1-10 0C7 8.2 12 3 12 3Z"/></svg>`,
+  sceneWind: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12V3m0 9 7 4m-7-4-7 4"/><circle cx="12" cy="12" r="1.5"/></svg>`,
+  sceneSolar: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 12h18M9 6v12M15 6v12"/></svg>`,
+  scenePipe: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h12a4 4 0 0 1 4 4v5"/><path d="M3 15h11a1 1 0 0 1 1 1v3"/></svg>`
+};
+
+const SCENE_META = {
+  POWER: { label: '电力巡检', icon: ICONS.scenePower },
+  GAS: { label: '油气管线', icon: ICONS.sceneGas },
+  WIND: { label: '风电巡检', icon: ICONS.sceneWind },
+  SOLAR: { label: '光伏巡检', icon: ICONS.sceneSolar },
+  PIPE: { label: '管网巡视', icon: ICONS.scenePipe }
+};
+
+
+
+function createInitialState() {
+  return {
+    loggedIn: true,
+    loginError: '',
+    loginPreset: { phone: '', pwd: '' },
+    pilot: {
+      name: '张伟',
+      maskedPhone: '139****2041',
+      orgName: '东营蓝翼无人机巡检有限公司',
+      licenseStatus: 'VALID',
+      licenseType: 'CAAC 超视距机长',
+      licenseNo: 'CAAC-3705-88210',
+      licenseExpiry: '2028-06-30'
+    },
+    activeTab: 'hall',
+    myTaskSeg: 'PENDING_START',
+    accordionOpen: {},
+    phoneRevealed: {},
+    hallVisits: [
+      {
+        id: 'VISIT-102',
+        orderId: 'INS-20261125-001',
+        sceneType: 'POWER',
+        visitLabel: '第 2 次巡检',
+        serviceName: '220kV 输电线路季度巡检',
+        scheduledStart: '2026-11-26T09:00:00+08:00',
+        scheduledEnd: '2026-11-26T12:00:00+08:00',
+        district: '东营区',
+        items: ['杆塔红外测温', '绝缘子外观巡视', '通道树障排查'],
+        deliveryReq: '覆盖东营区北出线 1–18 号杆塔，需完成红外测温点位核查，现场完成后由操作员汇总导出巡检报告。',
+        address: '东营区东三路与南二路交叉口东侧 220kV 变电站北出线 1–18 号塔',
+        contactName: '赵工',
+        maskedPhone: '136****5120',
+        fullPhone: '13605465120',
+        status: 'OPEN',
+        raceConflict: false,
+        prefilledDevice: ''
+      },
+      {
+        id: 'VISIT-103',
+        orderId: 'INS-20261125-009',
+        sceneType: 'GAS',
+        visitLabel: '第 1 次巡检',
+        serviceName: '化工园区燃气管线热成像巡检',
+        scheduledStart: '2026-11-26T14:00:00+08:00',
+        scheduledEnd: '2026-11-26T16:30:00+08:00',
+        district: '垦利区',
+        items: ['管廊热成像扫描', '阀室接口渗漏排查'],
+        deliveryReq: '按化工园区禁飞审批窗口作业，沿东侧管廊完成全段热成像扫测并填写异常定位描述。',
+        address: '垦利区胜坨镇化工产业园东三路管廊 2 号阀室至 6 号阀室段',
+        contactName: '刘主管',
+        maskedPhone: '135****8834',
+        fullPhone: '13562288834',
+        status: 'OPEN',
+        raceConflict: false,
+        prefilledDevice: ''
+      },
+      {
+        id: 'VISIT-104',
+        orderId: 'INS-20261125-012',
+        sceneType: 'WIND',
+        visitLabel: '第 1 次巡检',
+        serviceName: '110kV 沿海风电集电线路巡检',
+        scheduledStart: '2026-11-27T08:30:00+08:00',
+        scheduledEnd: '2026-11-27T11:30:00+08:00',
+        district: '河口区',
+        items: ['集电线路架空段巡检', '耐张线夹测温'],
+        deliveryReq: '注意沿海阵风窗口，重点检查 4#–12# 塔耐张线夹温度异常情况。',
+        address: '河口区孤岛镇沿海风电场集电 B 线 4#–12# 塔',
+        contactName: '周工',
+        maskedPhone: '137****9042',
+        fullPhone: '13705469042',
+        status: 'OPEN',
+        raceConflict: true,
+        prefilledDevice: ''
+      }
+    ],
+    myVisits: [
+      {
+        id: 'VISIT-201',
+        orderId: 'INS-20261125-001',
+        sceneType: 'POWER',
+        visitLabel: '第 1 次巡检',
+        serviceName: '220kV 输电线路季度巡检',
+        scheduledStart: '2026-11-25T14:00:00+08:00',
+        scheduledEnd: '2026-11-25T17:00:00+08:00',
+        district: '东营区',
+        items: ['杆塔红外测温', '绝缘子外观巡视'],
+        deliveryReq: '覆盖东营区北出线 1–18 号杆塔，需在当日下午窗口内完成现场巡检并记录进度。',
+        address: '东营区东三路与南二路交叉口东侧 220kV 变电站北出线 1–18 号塔',
+        contactName: '赵工',
+        maskedPhone: '136****5120',
+        fullPhone: '13605465120',
+        source: 'CLAIM',
+        rescheduled: false,
+        rescheduleNote: '',
+        prereqVisitId: null,
+        status: 'PENDING_START',
+        prefilledDevice: '',
+        device: '',
+        startedAt: '',
+        completedAt: '',
+        logs: []
+      },
+      {
+        id: 'VISIT-202',
+        orderId: 'INS-20261124-018',
+        sceneType: 'SOLAR',
+        visitLabel: '第 1 次巡检',
+        serviceName: '光伏电站组件热斑巡检',
+        scheduledStart: '2026-11-25T10:30:00+08:00',
+        scheduledEnd: '2026-11-25T12:30:00+08:00',
+        district: '河口区',
+        items: ['光伏方阵红外扫测', '汇流箱外观巡视'],
+        deliveryReq: '覆盖 B 区 1–6 号光伏方阵，需在正午强光照窗口完成热成像扫测。',
+        address: '河口区蓝色经济产业园光伏发电基地 B 区东门值班室',
+        contactName: '孙工',
+        maskedPhone: '138****3319',
+        fullPhone: '13854613319',
+        source: 'ASSIGNED',
+        rescheduled: false,
+        rescheduleNote: '',
+        prereqVisitId: null,
+        status: 'PENDING_START',
+        prefilledDevice: 'DJI M300 RTK (#02)',
+        device: 'DJI M300 RTK (#02)',
+        startedAt: '',
+        completedAt: '',
+        logs: []
+      },
+      {
+        id: 'VISIT-203',
+        orderId: 'INS-20261124-021',
+        sceneType: 'PIPE',
+        visitLabel: '第 1 次巡检',
+        serviceName: '城市供水主管道沿线巡检',
+        scheduledStart: '2026-11-25T11:00:00+08:00',
+        scheduledEnd: '2026-11-25T13:00:00+08:00',
+        district: '东营经济开发区',
+        items: ['沿线地面沉降巡视', '施工侵入排查'],
+        deliveryReq: '沿广利河西段供水管道走廊低空巡视，记录周边可疑机械施工点位。',
+        address: '东营经济开发区淮河路与东四路交界处自来水加压站北门',
+        contactName: '王站长',
+        maskedPhone: '133****7712',
+        fullPhone: '13356877712',
+        source: 'CLAIM',
+        rescheduled: true,
+        rescheduleNote: '原 11-25 10:00–12:00 改至 11-25 11:00–13:00',
+        prereqVisitId: null,
+        status: 'PENDING_START',
+        prefilledDevice: '',
+        device: '',
+        startedAt: '',
+        completedAt: '',
+        logs: []
+      },
+      {
+        id: 'VISIT-204',
+        orderId: 'INS-20261123-004',
+        sceneType: 'PIPE',
+        visitLabel: '第 2 次巡检',
+        serviceName: '东营港热力主干管网巡检',
+        scheduledStart: '2026-11-25T15:30:00+08:00',
+        scheduledEnd: '2026-11-25T18:00:00+08:00',
+        district: '东营港经济开发区',
+        items: ['保温层破损排查', '补偿器热异常测温'],
+        deliveryReq: '需等第 1 次巡检现场完成后方可开工，重点复核南段支线接口。',
+        address: '东营港经济开发区港西二路热力首站南侧管网 3–9 号井',
+        contactName: '韩队长',
+        maskedPhone: '150****4498',
+        fullPhone: '15066044498',
+        source: 'CLAIM',
+        rescheduled: false,
+        rescheduleNote: '',
+        prereqVisitId: 'VISIT-301',
+        status: 'PENDING_START',
+        prefilledDevice: '',
+        device: '',
+        startedAt: '',
+        completedAt: '',
+        logs: []
+      },
+      {
+        id: 'VISIT-301',
+        orderId: 'INS-20261123-004',
+        sceneType: 'PIPE',
+        visitLabel: '第 1 次巡检',
+        serviceName: '东营港热力主干管网巡检',
+        scheduledStart: '2026-11-25T08:30:00+08:00',
+        scheduledEnd: '2026-11-25T11:30:00+08:00',
+        district: '东营港经济开发区',
+        items: ['主干管网热成像全检', '阀门井周边巡视'],
+        deliveryReq: '完成港西一路主干管网 1–12 号段红外扫测，并在完成后点击现场完成。',
+        address: '东营港经济开发区港西一路热力首站东门',
+        contactName: '韩队长',
+        maskedPhone: '150****4498',
+        fullPhone: '15066044498',
+        source: 'CLAIM',
+        rescheduled: false,
+        rescheduleNote: '',
+        prereqVisitId: null,
+        status: 'IN_PROGRESS',
+        prefilledDevice: '',
+        device: 'DJI M350 RTK (#03)',
+        startedAt: '2026-11-25 08:35',
+        completedAt: '',
+        logs: [
+          { time: '2026-11-25 09:08', text: '已完成港西一路 1–8 号段红外热成像扫测，主干管线温度曲线平稳，未发现异常渗热点。' },
+          { time: '2026-11-25 08:35', text: '已到达东营港热力首站东门，与现场韩队长确认空域及安全边界后起飞作业。' }
+        ]
+      },
+      {
+        id: 'VISIT-401',
+        orderId: 'INS-20261120-003',
+        sceneType: 'POWER',
+        visitLabel: '第 1 次巡检',
+        serviceName: '广饶化工园区变电所巡检',
+        scheduledStart: '2026-11-24T09:00:00+08:00',
+        scheduledEnd: '2026-11-24T11:30:00+08:00',
+        district: '广饶县',
+        items: ['主变套管测温', '刀闸触头红外核查'],
+        deliveryReq: '110kV 变电所进出线架及主变区域例行红外巡检。',
+        address: '广饶县经济开发区广凯路 88 号 110kV 变电所正门',
+        contactName: '李工',
+        maskedPhone: '139****6603',
+        fullPhone: '13954666603',
+        source: 'CLAIM',
+        rescheduled: false,
+        rescheduleNote: '',
+        prereqVisitId: null,
+        status: 'COMPLETED',
+        prefilledDevice: '',
+        device: 'DJI M350 RTK (#03)',
+        startedAt: '2026-11-24 09:04',
+        completedAt: '2026-11-24 11:18',
+        logs: [
+          { time: '2026-11-24 11:18', text: '全部 3 组主变套管及 6 组刀闸触头测温复核完毕，已安全降落并移交现场状态。' },
+          { time: '2026-11-24 09:04', text: '到达变电所正门完成设备检查并正式开工。' }
+        ]
+      }
+    ],
+    notifications: [
+      {
+        id: 'MSG-1',
+        kind: 'ASSIGNED',
+        kindLabel: '被指定任务',
+        title: '操作员已为你指定巡检任务',
+        body: '服务商操作员已将「光伏电站组件热斑巡检（第 1 次 · 11-25 10:30）」直接指派给你，请查看详细地址并做好开工准备。',
+        time: '2026-11-25 09:12',
+        read: false,
+        targetVisitId: 'VISIT-202'
+      },
+      {
+        id: 'MSG-2',
+        kind: 'RESCHEDULED',
+        kindLabel: '任务改期',
+        title: '客户改期已生效，时间变更',
+        body: '「城市供水主管道沿线巡检（第 1 次）」由原 10:00–12:00 改期至 11:00–13:00。因任务时间变动，你现在可不受 2 小时限制随时放弃。',
+        time: '2026-11-25 08:50',
+        read: false,
+        targetVisitId: 'VISIT-203'
+      },
+      {
+        id: 'MSG-3',
+        kind: 'RECLAIMED',
+        kindLabel: '任务被收回',
+        title: '「滨海湿地光伏站巡检」已被操作员收回',
+        body: '服务商操作员已在开工前收回该任务并重新安排，该任务已从你的任务列表中移除。',
+        time: '2026-11-24 17:40',
+        read: true,
+        targetVisitId: null
+      },
+      {
+        id: 'MSG-4',
+        kind: 'CANCELLED',
+        kindLabel: '订单已取消',
+        title: '「利津工业园线路巡检」客户已取消',
+        body: '客户已取消该笔巡检订单，任务已从你的列表中清除，无需前往现场。',
+        time: '2026-11-23 15:20',
+        read: true,
+        targetVisitId: null
+      }
+    ]
+  };
+}
+
+let state = createInitialState();
+let navStack = [];
+let scrollMemory = { hall: 0, tasks: 0, mine: 0 };
+let toastTimer = null;
+
+function fmtSlotClock(startIso, endIso) {
+  return `${startIso.slice(11, 16)} – ${endIso.slice(11, 16)}`;
+}
+function fmtSlotFull(startIso, endIso) {
+  return `${startIso.slice(0, 10)} ${startIso.slice(11, 16)}–${endIso.slice(11, 16)}`;
+}
+function fmtRelativeDay(v) {
+  const datePart = v.scheduledStart.slice(0, 10);
+  const mmdd = v.scheduledStart.slice(5, 10);
+  if (datePart === '2026-11-25') {
+    const h = hoursUntilStart(v);
+    if (v.status === 'PENDING_START' && h > 0 && h < 2 && !v.rescheduled) return `今日 · ${h.toFixed(0)}h后开工`;
+    return `今日 ${mmdd}`;
+  }
+  if (datePart === '2026-11-26') return `明日 ${mmdd}`;
+  return mmdd;
+}
+function hoursUntilStart(v) {
+  return (new Date(v.scheduledStart).getTime() - NOW_MS) / 3600000;
+}
+function canRelease(v) {
+  if (v.status !== 'PENDING_START') return false;
+  if (v.rescheduled) return true;
+  return hoursUntilStart(v) >= 2;
+}
+function getVisitById(id) {
+  return state.hallVisits.find(v => v.id === id) || state.myVisits.find(v => v.id === id) || null;
+}
+function isPrereqBlocked(v) {
+  if (!v.prereqVisitId) return null;
+  const pre = state.myVisits.find(x => x.id === v.prereqVisitId);
+  if (pre && pre.status !== 'COMPLETED') return pre;
+  return null;
+}
+function unreadMsgCount() { return state.notifications.filter(n => !n.read).length; }
+function escapeHtml(str) {
+  return String(str || '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+}
+function sceneTagHtml(v) {
+  const sm = SCENE_META[v.sceneType] || SCENE_META.POWER;
+  return `<span class="scene-tag"><span class="scene-icon-wrap">${sm.icon}</span><span>${escapeHtml(v.visitLabel)}</span></span>`;
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function renderApp() {
+  const viewport = document.getElementById('viewport');
+  const tabbar = document.getElementById('tabbar');
+  const gestureBar = document.getElementById('gestureBar');
+
+  if (!state.loggedIn) {
+    tabbar.style.display = 'none';
+    gestureBar.className = 'gesture-bar page-bg';
+    viewport.innerHTML = `<div class="page tab-root active" data-page="login">${renderLoginHtml()}</div>`;
+    return;
+  }
+
+  document.getElementById('icon-tab-hall').innerHTML = ICONS.hall;
+  document.getElementById('icon-tab-tasks').innerHTML = ICONS.tasks;
+  const unread = unreadMsgCount();
+  document.getElementById('icon-tab-mine').innerHTML = ICONS.mine + (unread > 0 ? `<span class="tab-badge num">${unread}</span>` : '');
+
+  const hasSub = navStack.length > 0;
+  tabbar.style.display = hasSub ? 'none' : 'grid';
+  gestureBar.className = 'gesture-bar';
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
+  });
+
+  const activeTabPage = state.activeTab;
+  let html = '';
+  ['hall', 'tasks', 'mine'].forEach(tabName => {
+    const isRootActive = !hasSub && activeTabPage === tabName;
+    const isUnder = hasSub && activeTabPage === tabName && navStack.length === 1;
+    const cls = isRootActive ? 'page tab-root active' : (isUnder ? 'page tab-root under' : 'page tab-root');
+    html += `<div class="${cls}" data-page="${tabName}">${renderTabHtml(tabName)}</div>`;
+  });
+
+  navStack.forEach((entry, idx) => {
+    const isTop = idx === navStack.length - 1;
+    const isUnder = idx === navStack.length - 2;
+    const cls = isTop ? 'page active' : (isUnder ? 'page under' : 'page');
+    html += `<div class="${cls}" data-page="${entry.name}" data-idx="${idx}">${renderSubPageHtml(entry)}</div>`;
+  });
+
+  viewport.innerHTML = html;
+
+  const activeRoot = viewport.querySelector(`.page.tab-root[data-page="${activeTabPage}"] .scroll-body`);
+  if (activeRoot && !hasSub) activeRoot.scrollTop = scrollMemory[activeTabPage] || 0;
+  navStack.forEach((entry, idx) => {
+    const sb = viewport.querySelector(`.page[data-idx="${idx}"] .scroll-body`);
+    if (sb && entry.scrollTop) sb.scrollTop = entry.scrollTop;
+  });
+}
+
+function renderTabHtml(name) {
+  if (name === 'hall') return renderHallHtml();
+  if (name === 'tasks') return renderTasksHtml();
+  return renderMineHtml();
+}
+
+function renderSubPageHtml(entry) {
+  if (entry.name === 'detail') return renderDetailHtml(entry.params.visitId);
+  if (entry.name === 'start') return renderStartConfirmHtml(entry.params.visitId);
+  if (entry.name === 'notifications') return renderNotificationsHtml();
+  if (entry.name === 'password') return renderPasswordHtml();
+  return '';
+}
+
+/* 1. 登录页 */
+function renderLoginHtml() {
+  const errHtml = state.loginError
+    ? `<div class="notice-strip notice-crimson" style="margin-top:0;margin-bottom:14px">${ICONS.warn}<span>${escapeHtml(state.loginError)}</span></div>`
+    : '';
+  return `
+    <div class="scroll-body flush-top">
+      <div class="login-hero">
+        <svg class="login-arc" width="180" height="120" viewBox="0 0 180 120" fill="none">
+          <path d="M20 110C48 52 108 20 172 16" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="4 4"/>
+          <path d="M52 115C76 68 124 44 176 40" stroke="#BAE6FD" stroke-width="1.4"/>
+        </svg>
+        <div class="app-mark">${ICONS.drone}</div>
+        <div style="font-size:24px;font-weight:700;color:var(--text-primary);letter-spacing:-0.01em">飞享飞手</div>
+        <div style="font-size:13.5px;color:var(--text-secondary);margin-top:5px">低空巡检服务商 · 在职飞手作业端</div>
+      </div>
+      <div style="padding:18px 18px 28px">
+        ${errHtml}
+        <div class="card">
+          <div class="field">
+            <label class="field-label">手机号</label>
+            <div class="input-box">
+              <input id="loginPhone" class="num" type="tel" maxlength="11" value="${escapeHtml(state.loginPreset.phone)}" placeholder="请输入服务商登记的手机号">
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label">登录口令</label>
+            <div class="input-box">
+              <input id="loginPwd" type="password" value="${escapeHtml(state.loginPreset.pwd)}" placeholder="请输入登录口令">
+              <button type="button" aria-label="切换显示" onclick="togglePwdVis('loginPwd')" style="color:var(--text-muted);width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center">${ICONS.eye}</button>
+            </div>
+          </div>
+          <button type="button" class="check-row" style="margin-top:10px;font-size:12.5px;align-items:center" onclick="toggleLoginAgree()">
+            <span class="checkbox ${loginAgreed ? 'checked' : ''}" id="loginAgreeBox" style="margin-top:0">${loginAgreed ? ICONS.check : ''}</span>
+            <span>我已阅读并同意《用户协议》与《隐私政策》</span>
+          </button>
+          <button type="button" class="btn btn-primary btn-block" style="margin-top:12px" onclick="submitLogin()">登录飞手端</button>
+        </div>
+        <div class="notice-strip notice-neutral" style="margin-top:14px">
+          ${ICONS.info}
+          <span>飞手账号与初始口令由所属服务商操作员在网页工作台创建发放（初始口令仅显示一次）；客户账号无法登录本端。</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/* 2. 任务大厅（Tab 1 · 航空排班时段焦点 + 严格脱敏 4 字段） */
+function renderHallHtml() {
+  const cards = state.hallVisits.map(v => {
+    const shownItems = v.items.slice(0, 2);
+    const extraCount = v.items.length - shownItems.length;
+    return `
+      <div class="card" onclick="pushPage('detail', { visitId: '${v.id}' })">
+        <div class="card-meta-top">
+          ${sceneTagHtml(v)}
+          <span class="badge badge-neutral">${escapeHtml(v.district)}</span>
+        </div>
+        <div class="card-title-clean">${escapeHtml(v.serviceName)}</div>
+        <div class="time-hero-row">
+          <span class="time-hero-clock num">${fmtSlotClock(v.scheduledStart, v.scheduledEnd)}</span>
+          <span class="time-hero-date num">${fmtRelativeDay(v)}</span>
+        </div>
+        <div class="chips-row">
+          ${shownItems.map(it => `<span class="chip">${escapeHtml(it)}</span>`).join('')}
+          ${extraCount > 0 ? `<span class="chip">+${extraCount} 项</span>` : ''}
+        </div>
+        <div class="card-divider"></div>
+        <div class="hall-foot">
+          <span class="hall-hint">已排期 · 先点先得</span>
+          <button type="button" class="btn btn-primary btn-sm" onclick="event.stopPropagation(); claimVisit('${v.id}', false)">抢单</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const body = state.hallVisits.length
+    ? `<div class="stack-gap">${cards}</div>`
+    : `<div class="empty-box">
+         ${ICONS.emptyBox}
+         <div class="empty-title">暂无待抢巡检任务</div>
+         <div class="empty-desc">新排期任务进入大厅不会发消息提醒，可点击右上角刷新查看最新任务。</div>
+         <button type="button" class="btn btn-outline btn-sm" style="margin-top:6px" onclick="refreshHall()">刷新任务大厅</button>
+       </div>`;
+
+  return `
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="page-title">任务大厅</span>
+        <span class="org-pill"><span class="org-pill-text">${escapeHtml(state.pilot.orgName)}</span></span>
+      </div>
+      <button type="button" class="icon-btn" id="hallRefreshBtn" onclick="refreshHall()">
+        ${ICONS.refresh}<span>刷新</span>
+      </button>
+    </header>
+    <div class="scroll-body" onscroll="saveTabScroll('hall', this)">
+      ${body}
+    </div>
+  `;
+}
+
+/* 3. 我的任务（Tab 2 · 克制中性态 + 条件警示） */
+function renderTasksHtml() {
+  const segs = [
+    { key: 'PENDING_START', label: '待开工' },
+    { key: 'IN_PROGRESS', label: '进行中' },
+    { key: 'COMPLETED', label: '已完成' }
+  ];
+  const counts = {};
+  segs.forEach(s => counts[s.key] = state.myVisits.filter(v => v.status === s.key).length);
+  const list = state.myVisits.filter(v => v.status === state.myTaskSeg);
+
+  const cards = list.map(v => {
+    const sourceTag = v.source === 'ASSIGNED'
+      ? `<span class="badge badge-sky">操作员指定</span>`
+      : `<span class="badge badge-neutral">自主抢单</span>`;
+
+    let condStrip = '';
+    const urgentClock = v.status === 'PENDING_START' && !v.rescheduled && hoursUntilStart(v) < 2;
+    if (v.status === 'PENDING_START') {
+      const blocked = isPrereqBlocked(v);
+      if (v.rescheduled) {
+        condStrip = `<div class="notice-strip notice-amber">${ICONS.warn}<span>客户已改期，时间已变更，可随时不受限制放弃</span></div>`;
+      } else if (blocked) {
+        condStrip = `<div class="notice-strip notice-neutral">${ICONS.info}<span>等待前序第 1 次现场完成后方可开工</span></div>`;
+      } else if (urgentClock) {
+        condStrip = `<div class="notice-strip notice-amber">${ICONS.clock}<span>距开工不足 2 小时，如需取消请联系操作员收回</span></div>`;
+      }
+    } else if (v.status === 'IN_PROGRESS') {
+      const latest = v.logs[0];
+      condStrip = `<div class="notice-strip notice-sky">${ICONS.info}<span>${latest ? escapeHtml(latest.text) : '作业进行中，请及时记录现场文字进度'}</span></div>`;
+    } else if (v.status === 'COMPLETED') {
+      condStrip = `<div class="meta-row num" style="margin-top:10px;color:var(--emerald);font-weight:600">${ICONS.shield}<span>现场已完成（${escapeHtml(v.completedAt)}）</span></div>`;
+    }
+
+    return `
+      <div class="card" onclick="pushPage('detail', { visitId: '${v.id}' })">
+        <div class="card-meta-top">
+          ${sceneTagHtml(v)}
+          ${sourceTag}
+        </div>
+        <div class="card-title-clean">${escapeHtml(v.serviceName)}</div>
+        <div class="time-hero-row">
+          <span class="time-hero-clock num">${fmtSlotClock(v.scheduledStart, v.scheduledEnd)}</span>
+          <span class="time-hero-date num ${urgentClock ? 'urgent' : ''}">${fmtRelativeDay(v)}</span>
+        </div>
+        <div class="meta-row">${ICONS.pin}<span>${escapeHtml(v.address)}</span></div>
+        ${condStrip}
+      </div>
+    `;
+  }).join('');
+
+  const emptyText = {
+    PENDING_START: ['暂无待开工任务', '去任务大厅看看本机构已排期的巡检任务', true],
+    IN_PROGRESS: ['暂无进行中的任务', '到达作业现场后请在待开工任务中确认开工', false],
+    COMPLETED: ['暂无已完成任务', '现场完成后任务将归档在此，报告由工作台发布', false]
+  }[state.myTaskSeg];
+
+  const body = list.length
+    ? `<div class="stack-gap">${cards}</div>`
+    : `<div class="empty-box">
+         ${ICONS.emptyBox}
+         <div class="empty-title">${emptyText[0]}</div>
+         <div class="empty-desc">${emptyText[1]}</div>
+         ${emptyText[2] ? `<button type="button" class="btn btn-primary btn-sm" style="margin-top:6px" onclick="switchTab('hall')">去任务大厅</button>` : ''}
+       </div>`;
+
+  return `
+    <header class="topbar borderless">
+      <div class="topbar-left"><span class="page-title">我的任务</span></div>
+    </header>
+    <div class="seg-wrap">
+      <div class="seg-bar">
+        ${segs.map(s => `
+          <button type="button" class="seg-item ${state.myTaskSeg === s.key ? 'active' : ''}" onclick="setTaskSeg('${s.key}')">
+            <span>${s.label}</span>
+            <span class="seg-count num">${counts[s.key]}</span>
+          </button>
+        `).join('')}
+      </div>
+    </div>
+    <div class="scroll-body" onscroll="saveTabScroll('tasks', this)">
+      ${body}
+    </div>
+  `;
+}
+
+/* 4. 任务详情（无框纯白 Hero / 深墨进行中主卡 / 渐进式披露） */
+function renderDetailHtml(visitId) {
+  const v = getVisitById(visitId);
+  if (!v) {
+    return `
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" class="back-btn" onclick="popPage()">${ICONS.back}</button>
+          <span class="page-title">任务详情</span>
+        </div>
+      </header>
+      <div class="scroll-body">
+        <div class="empty-box">
+          ${ICONS.emptyBox}
+          <div class="empty-title">任务已不存在或已移出</div>
+          <div class="empty-desc">该任务可能已被接走、被操作员收回或订单已取消。</div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="popPage()">返回</button>
+        </div>
+      </div>
+    `;
+  }
+
+  const isOpen = v.status === 'OPEN';
+  const isPending = v.status === 'PENDING_START';
+  const isRunning = v.status === 'IN_PROGRESS';
+  const isDone = v.status === 'COMPLETED';
+
+  const sourcePill = !isOpen
+    ? (v.source === 'ASSIGNED' ? `<span class="badge badge-sky">操作员指定</span>` : `<span class="badge badge-neutral">自主抢单</span>`)
+    : `<span class="badge badge-neutral">${escapeHtml(v.district)}</span>`;
+
+  const reqAccKey = `req-${v.id}`;
+  const infoAccKey = `info-${v.id}`;
+  const reqOpen = !!state.accordionOpen[reqAccKey];
+  const infoOpen = !!state.accordionOpen[infoAccKey];
+
+  let mainHtml = '';
+
+  if (isOpen) {
+    // 未接单态：无框通栏纯白 Hero + 巡检项 + 手风琴交付要求 + 虚线隐私锁
+    mainHtml = `
+      <div class="hero-header">
+        <div class="card-meta-top">${sceneTagHtml(v)}${sourcePill}</div>
+        <div style="font-size:20px;font-weight:700;line-height:1.35;color:var(--text-primary)">${escapeHtml(v.serviceName)}</div>
+        <div class="time-hero-row" style="margin-top:14px">
+          <span class="time-hero-clock num">${fmtSlotClock(v.scheduledStart, v.scheduledEnd)}</span>
+          <span class="time-hero-date num">${escapeHtml(v.scheduledStart.slice(0, 10))}</span>
+        </div>
+        <div class="meta-row" style="margin-top:12px">${ICONS.pin}<span>作业区县：${escapeHtml(v.district)}（仅本机构飞手可见）</span></div>
+      </div>
+
+      <div class="stack-gap" style="padding:0 16px">
+        <div class="card">
+          <div class="section-label"><span>巡检项目（${v.items.length} 项）</span></div>
+          <div class="chips-row" style="margin-top:0">${v.items.map(it => `<span class="chip">${escapeHtml(it)}</span>`).join('')}</div>
+        </div>
+
+        <div class="privacy-lock">
+          <div class="lock-icon-box">${ICONS.lock}</div>
+          <div>
+            <div style="font-size:14px;font-weight:600;color:var(--text-primary)">接单后解锁详细地址与现场联系人</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:3px;line-height:1.45">接单后可查看交付要求和详细地址，查看现场电话会留下记录。</div>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (isPending) {
+    // 待开工态：无框纯白 Hero + 解锁详细地址（同行复制）与联系人 + 折叠交付要求
+    const revealed = !!state.phoneRevealed[v.id];
+    const rescheduleBanner = v.rescheduled
+      ? `<div class="notice-strip notice-amber" style="margin-top:0">${ICONS.warn}<span><strong>客户改期通知：</strong>${escapeHtml(v.rescheduleNote)}。时间变更后可不受 2 小时限制随时放弃。</span></div>`
+      : '';
+
+    mainHtml = `
+      <div class="hero-header">
+        <div class="card-meta-top">${sceneTagHtml(v)}<div style="display:flex;gap:6px">${sourcePill}<span class="badge badge-neutral">待开工</span></div></div>
+        <div style="font-size:20px;font-weight:700;line-height:1.35;color:var(--text-primary)">${escapeHtml(v.serviceName)}</div>
+        <div class="time-hero-row" style="margin-top:14px">
+          <span class="time-hero-clock num">${fmtSlotClock(v.scheduledStart, v.scheduledEnd)}</span>
+          <span class="time-hero-date num">${fmtRelativeDay(v)}</span>
+        </div>
+      </div>
+
+      <div class="stack-gap" style="padding:0 16px">
+        ${rescheduleBanner}
+        <div class="card">
+          <div class="section-label"><span>作业地点与现场联系人</span></div>
+          <div class="kv-list">
+            <div class="kv-item">
+              <span class="kv-key">详细地址</span>
+              <div class="kv-val left" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+                <span style="flex:1">${escapeHtml(v.address)}</span>
+                <button type="button" class="btn btn-outline btn-xs" style="flex-shrink:0" onclick="copyAddress('${escapeHtml(v.address)}')">${ICONS.copy}<span>复制</span></button>
+              </div>
+            </div>
+            <div class="kv-item" style="align-items:center">
+              <span class="kv-key" style="padding-top:0">现场联系</span>
+              <div class="kv-val left" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap">
+                <span class="num" style="white-space:nowrap">${escapeHtml(v.contactName)} · ${revealed ? escapeHtml(v.fullPhone) : escapeHtml(v.maskedPhone)}</span>
+                ${revealed
+                  ? `<span class="badge badge-emerald">已记录查看</span>`
+                  : `<button type="button" class="btn btn-sky-soft btn-xs" style="flex-shrink:0" onclick="confirmRevealPhone('${v.id}')">${ICONS.phone}<span>查看电话</span></button>`}
+              </div>
+            </div>
+            ${v.prefilledDevice ? `
+            <div class="kv-item">
+              <span class="kv-key">预填设备</span>
+              <span class="kv-val left">${escapeHtml(v.prefilledDevice)}（开工时可核对修改）</span>
+            </div>` : ''}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-label"><span>巡检项目（${v.items.length} 项）</span></div>
+          <div class="chips-row" style="margin-top:0">${v.items.map(it => `<span class="chip">${escapeHtml(it)}</span>`).join('')}</div>
+        </div>
+
+        <div class="accordion ${reqOpen ? 'open' : ''}">
+          <button type="button" class="accordion-trigger" onclick="toggleAccordion('${reqAccKey}')">
+            <span>交付要求与作业标准</span>
+            ${ICONS.chevronDown}
+          </button>
+          <div class="accordion-body">${escapeHtml(v.deliveryReq)}</div>
+        </div>
+      </div>
+    `;
+  } else {
+    // 进行中（深石板墨主锚点卡 + 纯白文字时间线）/ 已完成
+    const revealed = !!state.phoneRevealed[v.id];
+    const timelineHtml = v.logs.length
+      ? `<div class="timeline">${v.logs.map(l => `
+          <div class="tl-item">
+            <span class="tl-dot"></span>
+            <div class="tl-time num">${escapeHtml(l.time)}</div>
+            <div class="tl-text">${escapeHtml(l.text)}</div>
+          </div>`).join('')}</div>`
+      : `<div style="font-size:13px;color:var(--text-muted)">暂无文字进度记录，可点击下方「记录进度」添加现场进展。</div>`;
+
+    const topHero = isRunning
+      ? `<div class="ink-hero-card">
+           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px">
+             <span class="badge badge-dark-emerald"><span class="pulse-dot"></span><span>作业进行中</span></span>
+             <span style="font-size:12px;color:rgba(255,255,255,0.72)">${escapeHtml(v.visitLabel)}</span>
+           </div>
+           <div style="font-size:18px;font-weight:700;line-height:1.38;color:#FFFFFF">${escapeHtml(v.serviceName)}</div>
+           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.12)">
+             <div>
+               <div style="font-size:11px;color:rgba(255,255,255,0.58)">开工时间</div>
+               <div class="num" style="font-size:13.5px;font-weight:600;margin-top:2px">${escapeHtml(v.startedAt)}</div>
+             </div>
+             <div>
+               <div style="font-size:11px;color:rgba(255,255,255,0.58)">作业设备</div>
+               <div style="font-size:13.5px;font-weight:600;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(v.device)}</div>
+             </div>
+           </div>
+         </div>`
+      : `<div class="card">
+           <div class="card-meta-top">${sceneTagHtml(v)}<span class="badge badge-emerald">${ICONS.shield}<span>现场已完成</span></span></div>
+           <div style="font-size:18px;font-weight:700;line-height:1.38;color:var(--text-primary)">${escapeHtml(v.serviceName)}</div>
+           <div class="kv-list" style="margin-top:12px">
+             <div class="kv-item"><span class="kv-key">开工时间</span><span class="kv-val num">${escapeHtml(v.startedAt)}</span></div>
+             <div class="kv-item"><span class="kv-key">完成时间</span><span class="kv-val num">${escapeHtml(v.completedAt)}</span></div>
+             <div class="kv-item"><span class="kv-key">作业设备</span><span class="kv-val">${escapeHtml(v.device)}</span></div>
+           </div>
+         </div>`;
+
+    mainHtml = `
+      <div class="stack-gap">
+        ${topHero}
+
+        <div class="card">
+          <div class="section-label">
+            <span>现场进度记录（仅文字）</span>
+            <span class="num" style="font-weight:600;color:var(--text-secondary)">${v.logs.length} 条</span>
+          </div>
+          ${timelineHtml}
+        </div>
+
+        <div class="accordion ${infoOpen ? 'open' : ''}">
+          <button type="button" class="accordion-trigger" onclick="toggleAccordion('${infoAccKey}')">
+            <span>查看任务地址、联系人与交付要求</span>
+            ${ICONS.chevronDown}
+          </button>
+          <div class="accordion-body">
+            <div class="kv-list">
+              <div class="kv-item"><span class="kv-key">计划时间</span><span class="kv-val left num">${fmtSlotFull(v.scheduledStart, v.scheduledEnd)}</span></div>
+              <div class="kv-item">
+                <span class="kv-key">详细地址</span>
+                <div class="kv-val left" style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+                  <span style="flex:1">${escapeHtml(v.address)}</span>
+                  <button type="button" class="btn btn-outline btn-xs" style="flex-shrink:0" onclick="copyAddress('${escapeHtml(v.address)}')">${ICONS.copy}<span>复制</span></button>
+                </div>
+              </div>
+              <div class="kv-item" style="align-items:center">
+                <span class="kv-key" style="padding-top:0">现场联系</span>
+                <div class="kv-val left" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap">
+                  <span class="num" style="white-space:nowrap">${escapeHtml(v.contactName)} · ${revealed ? escapeHtml(v.fullPhone) : escapeHtml(v.maskedPhone)}</span>
+                  ${revealed ? `<span class="badge badge-emerald">已记录查看</span>` : `<button type="button" class="btn btn-sky-soft btn-xs" style="flex-shrink:0" onclick="confirmRevealPhone('${v.id}')">查看电话</button>`}
+                </div>
+              </div>
+              <div class="kv-item"><span class="kv-key">交付要求</span><span class="kv-val left">${escapeHtml(v.deliveryReq)}</span></div>
+            </div>
+          </div>
+        </div>
+
+        ${isDone ? `
+        <div class="notice-strip notice-neutral">
+          ${ICONS.info}
+          <span>巡检报告由服务商操作员在网页工作台整理发布，飞手端无需上传照片或交付文件。</span>
+        </div>` : ''}
+      </div>
+    `;
+  }
+
+  let footerHtml = '';
+  if (isOpen) {
+    footerHtml = `
+      <div class="sticky-footer">
+        <button type="button" class="btn btn-primary btn-block" onclick="claimVisit('${v.id}', true)">抢单</button>
+      </div>
+    `;
+  } else if (isPending) {
+    const releaseOk = canRelease(v);
+    const blockedPre = isPrereqBlocked(v);
+    let hintHtml = '';
+    if (!releaseOk && !v.rescheduled) {
+      hintHtml = `<div class="footer-hint notice-amber">${ICONS.warn}<span>距开工不足 2 小时无法自行放弃，请联系服务商操作员收回</span></div>`;
+    } else if (blockedPre) {
+      hintHtml = `<div class="footer-hint notice-neutral">${ICONS.info}<span>${escapeHtml(blockedPre.visitLabel)}尚未现场完成，暂不可开工</span></div>`;
+    }
+    footerHtml = `
+      <div class="sticky-footer">
+        ${hintHtml}
+        <div class="btn-row">
+          <button type="button" class="btn btn-outline" ${releaseOk ? '' : 'disabled'} onclick="confirmRelease('${v.id}')">放弃任务</button>
+          <button type="button" class="btn btn-primary" ${blockedPre ? 'disabled' : ''} onclick="pushPage('start', { visitId: '${v.id}' })">去开工</button>
+        </div>
+      </div>
+    `;
+  } else if (isRunning) {
+    footerHtml = `
+      <div class="sticky-footer">
+        <div class="btn-row">
+          <button type="button" class="btn btn-outline" onclick="openProgressSheet('${v.id}')">记录进度</button>
+          <button type="button" class="btn btn-primary" onclick="confirmComplete('${v.id}')">现场完成</button>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <header class="topbar ${isOpen || isPending ? 'borderless' : ''}">
+      <div class="topbar-left">
+        <button type="button" class="back-btn" onclick="popPage()">${ICONS.back}</button>
+        <span class="page-title">任务详情</span>
+      </div>
+    </header>
+    <div class="scroll-body ${isOpen || isPending ? 'flush-top' : ''}">
+      ${mainHtml}
+    </div>
+    ${footerHtml}
+  `;
+}
+
+/* 5. 开工确认页 */
+function renderStartConfirmHtml(visitId) {
+  startChecked = false;
+  const v = getVisitById(visitId);
+  if (!v) return '';
+  const initialDevice = v.device || v.prefilledDevice || '';
+  return `
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="back-btn" onclick="popPage()">${ICONS.back}</button>
+        <span class="page-title">开工确认</span>
+      </div>
+    </header>
+    <div class="scroll-body">
+      <div class="stack-gap">
+        <div class="card">
+          <div class="card-meta-top">${sceneTagHtml(v)}<span class="badge badge-neutral">${escapeHtml(v.district)}</span></div>
+          <div class="card-title-clean">${escapeHtml(v.serviceName)}</div>
+          <div class="meta-row num">${ICONS.clock}<span>${fmtSlotFull(v.scheduledStart, v.scheduledEnd)}</span></div>
+          <div class="meta-row">${ICONS.pin}<span>${escapeHtml(v.address)}</span></div>
+        </div>
+
+        <div class="card">
+          <div class="section-label"><span>本次作业设备（必填）</span></div>
+          <div class="field">
+            <label class="field-label">设备型号及编号</label>
+            <div class="input-box">
+              <input id="startDeviceInput" type="text" value="${escapeHtml(initialDevice)}" placeholder="填写本次设备的型号或编号">
+            </div>
+          </div>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:8px">
+            ${v.prefilledDevice ? '操作员已在工作台预填设备，如需更换请直接修改。' : '抢单后人员已自动写入，设备由飞手在开工时登记。'}
+          </div>
+        </div>
+
+        <div class="card">
+          <button type="button" class="check-row" style="padding:0" onclick="toggleStartCheck()">
+            <span class="checkbox" id="startArriveCheck"></span>
+            <span style="font-size:14px;color:var(--text-primary)">确认已到达作业现场，且飞行设备与周边作业环境满足安全条件</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="sticky-footer">
+      <button type="button" class="btn btn-primary btn-block" onclick="submitStart('${v.id}')">确认开工</button>
+    </div>
+  `;
+}
+
+/* 6. 我的（Tab 3 · 机构登记执照） */
+function renderMineHtml() {
+  const p = state.pilot;
+  const unread = unreadMsgCount();
+
+  let licenseCardHtml = '';
+  if (p.licenseStatus === 'VALID') {
+    licenseCardHtml = `
+      <button type="button" class="license-card-dark" onclick="openLicenseSheet()">
+        <svg class="lic-watermark" width="130" height="100" viewBox="0 0 130 100" fill="none">
+          <circle cx="95" cy="70" r="56" stroke="#FFFFFF" stroke-width="1"/>
+          <circle cx="95" cy="70" r="38" stroke="#FFFFFF" stroke-width="1" stroke-dasharray="3 3"/>
+          <path d="M35 85C60 40 95 24 128 20" stroke="#FFFFFF" stroke-width="1.2"/>
+        </svg>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span class="badge badge-dark-emerald">${ICONS.shield}<span>持证有效</span></span>
+          <span style="font-size:11.5px;color:rgba(255,255,255,0.65)">服务商登记资料 ›</span>
+        </div>
+        <div style="font-size:19px;font-weight:700;color:#FFFFFF;margin-top:14px;letter-spacing:-0.01em">${escapeHtml(p.licenseType)}</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,0.12)">
+          <div>
+            <div style="font-size:11px;color:rgba(255,255,255,0.55)">执照编号</div>
+            <div class="num" style="font-size:13px;font-weight:600;margin-top:2px;color:#FFFFFF">${escapeHtml(p.licenseNo)}</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:11px;color:rgba(255,255,255,0.55)">有效期至</div>
+            <div class="num" style="font-size:13px;font-weight:600;margin-top:2px;color:#FFFFFF">${escapeHtml(p.licenseExpiry)}</div>
+          </div>
+        </div>
+        <div style="font-size:11.5px;color:rgba(255,255,255,0.62);margin-top:10px">客户履约页将自动展示「持证」标记</div>
+      </button>
+    `;
+  } else if (p.licenseStatus === 'EXPIRED') {
+    licenseCardHtml = `
+      <button type="button" class="license-card-light" onclick="openLicenseSheet()">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span class="badge badge-amber">${ICONS.warn}<span>执照已过期</span></span>
+          <span style="font-size:12px;color:var(--text-muted)">查看详情 ›</span>
+        </div>
+        <div style="font-size:17px;font-weight:700;color:var(--text-primary);margin-top:10px">${escapeHtml(p.licenseType)}</div>
+        <div class="num" style="font-size:12.5px;color:var(--text-secondary);margin-top:4px">${escapeHtml(p.licenseNo)} · 已于 ${escapeHtml(p.licenseExpiry)} 到期</div>
+        <div style="font-size:12px;color:#B45309;margin-top:10px">过期期间客户页暂不展示持证标记，请联系操作员在工作台更新</div>
+      </button>
+    `;
+  } else {
+    licenseCardHtml = `
+      <button type="button" class="license-card-light" onclick="openLicenseSheet()">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <span class="badge badge-neutral">未登记执照</span>
+          <span style="font-size:12px;color:var(--text-muted)">查看详情 ›</span>
+        </div>
+        <div style="font-size:16px;font-weight:600;color:var(--text-primary);margin-top:10px">暂未登记飞行执照信息</div>
+        <div style="font-size:12.5px;color:var(--text-muted);margin-top:6px;line-height:1.45">请联系所属服务商操作员在网页工作台补录执照类型与有效期。</div>
+      </button>
+    `;
+  }
+
+  return `
+    <header class="topbar borderless">
+      <div class="topbar-left"><span class="page-title">我的</span></div>
+    </header>
+    <div class="scroll-body flush-top" onscroll="saveTabScroll('mine', this)">
+      <div style="background:var(--bg-surface);border-bottom:1px solid var(--border-hairline);padding:8px 16px 18px;margin-bottom:14px">
+        <div style="display:flex;align-items:center;gap:14px">
+          <div style="width:52px;height:52px;border-radius:50%;background:var(--ink);color:#FFFFFF;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${escapeHtml(p.name.slice(0, 1))}</div>
+          <div style="min-width:0;flex:1">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-size:19px;font-weight:700;color:var(--text-primary)">${escapeHtml(p.name)}</span>
+              <span class="num" style="font-size:13px;color:var(--text-muted)">${escapeHtml(p.maskedPhone)}</span>
+            </div>
+            <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(p.orgName)}</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="padding:0 16px 24px" class="stack-gap">
+        ${licenseCardHtml}
+
+        <div class="card menu-card">
+          <button type="button" class="menu-row" onclick="pushPage('notifications')">
+            <span class="menu-left">${ICONS.bell}<span>任务提醒</span></span>
+            <span class="menu-right">
+              ${unread > 0 ? `<span class="badge badge-crimson num">${unread} 条未读</span>` : '<span>查看消息</span>'}
+              ${ICONS.chevronRight}
+            </span>
+          </button>
+          <button type="button" class="menu-row" onclick="pushPage('password')">
+            <span class="menu-left">${ICONS.key}<span>修改口令</span></span>
+            <span class="menu-right">${ICONS.chevronRight}</span>
+          </button>
+          <button type="button" class="menu-row" onclick="confirmLogout()">
+            <span class="menu-left" style="color:var(--crimson)">${ICONS.logout}<span>退出登录</span></span>
+            <span class="menu-right">${ICONS.chevronRight}</span>
+          </button>
+        </div>
+
+        <div style="text-align:center;font-size:11.5px;color:var(--text-muted);padding-top:6px">飞享飞手 · 巡检作业端</div>
+      </div>
+    </div>
+  `;
+}
+
+/* 7. 任务提醒消息页 */
+function renderNotificationsHtml() {
+  const kindClass = {
+    ASSIGNED: 'badge-sky',
+    RESCHEDULED: 'badge-amber',
+    RECLAIMED: 'badge-neutral',
+    CANCELLED: 'badge-crimson'
+  };
+  const listHtml = state.notifications.map(n => `
+    <div class="card" onclick="openNotification('${n.id}')">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
+        <div style="display:flex;align-items:center;gap:6px">
+          ${!n.read ? `<span style="width:7px;height:7px;border-radius:50%;background:var(--crimson)"></span>` : ''}
+          <span class="badge ${kindClass[n.kind]}">${escapeHtml(n.kindLabel)}</span>
+        </div>
+        <span class="num" style="font-size:12px;color:var(--text-muted)">${escapeHtml(n.time)}</span>
+      </div>
+      <div style="font-size:15px;font-weight:600;color:var(--text-primary);line-height:1.4">${escapeHtml(n.title)}</div>
+      <div style="font-size:13px;color:var(--text-secondary);line-height:1.5;margin-top:6px">${escapeHtml(n.body)}</div>
+    </div>
+  `).join('');
+
+  return `
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="back-btn" onclick="popPage()">${ICONS.back}</button>
+        <span class="page-title">任务提醒</span>
+      </div>
+      <button type="button" class="icon-btn" onclick="markAllNotificationsRead()">全部已读</button>
+    </header>
+    <div class="scroll-body">
+      <div class="stack-gap">${listHtml}</div>
+      <div class="notice-strip notice-neutral" style="margin-top:14px">
+        ${ICONS.info}
+        <span>仅接收被指定、被收回、改期与取消四类提醒；新任务进入大厅不发通知，请在大厅下拉刷新。</span>
+      </div>
+    </div>
+  `;
+}
+
+/* 8. 修改口令页 */
+function renderPasswordHtml() {
+  return `
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" class="back-btn" onclick="popPage()">${ICONS.back}</button>
+        <span class="page-title">修改口令</span>
+      </div>
+    </header>
+    <div class="scroll-body">
+      <div class="card">
+        <div class="field">
+          <label class="field-label">当前口令</label>
+          <div class="input-box"><input id="oldPwd" type="password" placeholder="请输入当前登录口令"></div>
+        </div>
+        <div class="field">
+          <label class="field-label">新口令</label>
+          <div class="input-box"><input id="newPwd" type="password" placeholder="至少 8 位字母或数字组合"></div>
+        </div>
+        <div class="field">
+          <label class="field-label">确认新口令</label>
+          <div class="input-box"><input id="confirmPwd" type="password" placeholder="请再次输入新口令"></div>
+        </div>
+      </div>
+    </div>
+    <div class="sticky-footer">
+      <button type="button" class="btn btn-primary btn-block" onclick="submitChangePassword()">保存新口令</button>
+    </div>
+  `;
+}
+
+/* 导航与交互 */
+function saveTabScroll(tabName, el) { scrollMemory[tabName] = el.scrollTop; }
+function switchTab(tabName) { state.activeTab = tabName; navStack = []; renderApp(); }
+function setTaskSeg(seg) { state.myTaskSeg = seg; scrollMemory.tasks = 0; renderApp(); }
+
+function pushPage(name, params = {}) {
+  if (navStack.length === 0) {
+    const sb = document.querySelector(`.page.tab-root[data-page="${state.activeTab}"] .scroll-body`);
+    if (sb) scrollMemory[state.activeTab] = sb.scrollTop;
+  } else {
+    const topIdx = navStack.length - 1;
+    const sb = document.querySelector(`.page[data-idx="${topIdx}"] .scroll-body`);
+    if (sb) navStack[topIdx].scrollTop = sb.scrollTop;
+  }
+  navStack.push({ name, params, scrollTop: 0 });
+  renderApp();
+}
+function popPage() { if (navStack.length > 0) { navStack.pop(); renderApp(); } }
+function toggleAccordion(key) { state.accordionOpen[key] = !state.accordionOpen[key]; renderApp(); }
+
+function refreshHall() {
+  const btn = document.getElementById('hallRefreshBtn');
+  if (btn) btn.classList.add('spinning');
+  setTimeout(() => {
+    if (btn) btn.classList.remove('spinning');
+    showToast(`任务大厅已刷新（${state.hallVisits.length} 个待抢任务）`);
+  }, 420);
+}
+
+function claimVisit(visitId, fromDetail) {
+  const idx = state.hallVisits.findIndex(v => v.id === visitId);
+  if (idx === -1) return;
+  const visit = state.hallVisits[idx];
+
+  if (visit.raceConflict) {
+    state.hallVisits.splice(idx, 1);
+    showToast('该任务已被其他飞手接走');
+    if (fromDetail) popPage();
+    renderApp();
+    return;
+  }
+
+  state.hallVisits.splice(idx, 1);
+  state.myVisits.unshift({
+    ...visit,
+    source: 'CLAIM',
+    rescheduled: false,
+    rescheduleNote: '',
+    prereqVisitId: null,
+    status: 'PENDING_START',
+    device: visit.prefilledDevice || '',
+    startedAt: '',
+    completedAt: '',
+    logs: []
+  });
+  showToast('抢单成功，已放入「我的任务 · 待开工」');
+  renderApp();
+}
+
+function openSheet(html) {
+  document.getElementById('sheetPanel').innerHTML = `<div class="sheet-handle"></div>${html}`;
+  document.getElementById('sheetBackdrop').classList.add('open');
+}
+function closeSheet() { document.getElementById('sheetBackdrop').classList.remove('open'); }
+function closeSheetOnBackdrop(e) { if (e.target.id === 'sheetBackdrop') closeSheet(); }
+
+function copyAddress(addr) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(addr).catch(() => {});
+  }
+  showToast('已复制详细作业地址');
+}
+
+function confirmRevealPhone(visitId) {
+  openSheet(`
+    <div class="sheet-title">查看现场联系人电话</div>
+    <div class="sheet-desc">查看完整联系电话将写入访问留痕记录，仅用于本次巡检现场联络，请勿外传。</div>
+    <div class="btn-row">
+      <button type="button" class="btn btn-outline" onclick="closeSheet()">取消</button>
+      <button type="button" class="btn btn-primary" onclick="doRevealPhone('${visitId}')">确认查看</button>
+    </div>
+  `);
+}
+function doRevealPhone(visitId) {
+  state.phoneRevealed[visitId] = true;
+  closeSheet();
+  renderApp();
+  showToast('已展示联系电话并记录查看留痕');
+}
+
+function confirmRelease(visitId) {
+  const v = getVisitById(visitId);
+  if (!v || !canRelease(v)) return;
+  openSheet(`
+    <div class="sheet-title">确认放弃该巡检任务？</div>
+    <div class="sheet-desc">放弃后，该任务将立即回到机构「任务大厅」供其他飞手抢单，你将不再看到详细地址与联系人信息。</div>
+    <div class="btn-row">
+      <button type="button" class="btn btn-outline" onclick="closeSheet()">保留任务</button>
+      <button type="button" class="btn btn-danger-outline" onclick="doRelease('${visitId}')">确认放弃</button>
+    </div>
+  `);
+}
+function doRelease(visitId) {
+  const idx = state.myVisits.findIndex(v => v.id === visitId);
+  if (idx === -1) return;
+  const v = state.myVisits.splice(idx, 1)[0];
+  delete state.phoneRevealed[visitId];
+  state.hallVisits.unshift({
+    id: v.id,
+    orderId: v.orderId,
+    sceneType: v.sceneType,
+    visitLabel: v.visitLabel,
+    serviceName: v.serviceName,
+    scheduledStart: v.scheduledStart,
+    scheduledEnd: v.scheduledEnd,
+    district: v.district,
+    items: v.items,
+    deliveryReq: v.deliveryReq,
+    address: v.address,
+    contactName: v.contactName,
+    maskedPhone: v.maskedPhone,
+    fullPhone: v.fullPhone,
+    status: 'OPEN',
+    raceConflict: false,
+    prefilledDevice: v.prefilledDevice
+  });
+  closeSheet();
+  popPage();
+  showToast('已放弃任务，任务已回到任务大厅');
+}
+
+let startChecked = false;
+function toggleStartCheck() {
+  startChecked = !startChecked;
+  const box = document.getElementById('startArriveCheck');
+  if (box) { box.classList.toggle('checked', startChecked); box.innerHTML = startChecked ? ICONS.check : ''; }
+}
+function submitStart(visitId) {
+  const v = state.myVisits.find(x => x.id === visitId);
+  if (!v) return;
+  if (isPrereqBlocked(v)) { showToast('前序巡检尚未现场完成，暂不可开工'); return; }
+  const device = (document.getElementById('startDeviceInput')?.value || '').trim();
+  if (!device) { showToast('请先填写本次作业设备'); return; }
+  if (!startChecked) { showToast('请先确认已到达作业现场'); return; }
+  v.device = device;
+  v.status = 'IN_PROGRESS';
+  v.startedAt = '2026-11-25 09:32';
+  v.logs.unshift({ time: '2026-11-25 09:32', text: `已确认到场开工，登记作业设备：${device}。` });
+  state.myTaskSeg = 'IN_PROGRESS';
+  navStack = [{ name: 'detail', params: { visitId }, scrollTop: 0 }];
+  renderApp();
+  showToast('已确认开工');
+}
+
+const QUICK_PHRASES = ['已到达作业现场并完成起飞自检', '主目标区域红外巡视已完成一半', '现场风速平稳，正开展最后区段扫测'];
+function openProgressSheet(visitId) {
+  openSheet(`
+    <div class="sheet-title">记录现场进度</div>
+    <div class="sheet-desc">仅记录纯文字现场进展（不支持上传照片或报告），提交后客户将实时看到并收到站内信。</div>
+    <div class="h-chips">
+      ${QUICK_PHRASES.map(p => `<button type="button" class="select-chip" onclick="fillProgressPhrase('${escapeHtml(p)}')">${escapeHtml(p)}</button>`).join('')}
+    </div>
+    <div>
+      <textarea id="progressInput" class="textarea-box" maxlength="200" placeholder="请输入现场作业进展（≤ 200 字）" oninput="updateProgressCount(this)"></textarea>
+      <div class="num" id="progressCount" style="font-size:12px;color:var(--text-muted);text-align:right;margin-top:4px">0 / 200</div>
+    </div>
+    <div class="btn-row">
+      <button type="button" class="btn btn-outline" onclick="closeSheet()">取消</button>
+      <button type="button" class="btn btn-primary" onclick="submitProgress('${visitId}')">提交进度</button>
+    </div>
+  `);
+}
+function fillProgressPhrase(txt) {
+  const ta = document.getElementById('progressInput');
+  if (ta) { ta.value = txt; updateProgressCount(ta); }
+}
+function updateProgressCount(ta) {
+  const c = document.getElementById('progressCount');
+  if (c) c.textContent = `${ta.value.length} / 200`;
+}
+let progressMinuteOffset = 0;
+function nextProgressTime() {
+  const totalMins = 9 * 60 + 35 + progressMinuteOffset;
+  progressMinuteOffset += 1;
+  const hh = String(Math.floor(totalMins / 60) % 24).padStart(2, '0');
+  const mm = String(totalMins % 60).padStart(2, '0');
+  return `2026-11-25 ${hh}:${mm}`;
+}
+function submitProgress(visitId) {
+  const txt = (document.getElementById('progressInput')?.value || '').trim();
+  if (!txt) { showToast('请输入文字进度内容'); return; }
+  const v = state.myVisits.find(x => x.id === visitId);
+  if (!v) return;
+  v.logs.unshift({ time: nextProgressTime(), text: txt });
+  closeSheet();
+  renderApp();
+  showToast('进度已提交，客户可实时查看');
+}
+
+function confirmComplete(visitId) {
+  openSheet(`
+    <div class="sheet-title">确认现场巡检完成？</div>
+    <div class="sheet-desc">确认后将通知服务商操作员整理并发布巡检报告，飞手端无需操作交付报告。</div>
+    <div class="btn-row">
+      <button type="button" class="btn btn-outline" onclick="closeSheet()">暂未完成</button>
+      <button type="button" class="btn btn-primary" onclick="doComplete('${visitId}')">确认现场完成</button>
+    </div>
+  `);
+}
+function doComplete(visitId) {
+  const v = state.myVisits.find(x => x.id === visitId);
+  if (!v) return;
+  v.status = 'COMPLETED';
+  v.completedAt = '2026-11-25 09:38';
+  v.logs.unshift({ time: '2026-11-25 09:38', text: '本次现场巡检作业已全部完成，交由工作台整理发布巡检报告。' });
+  closeSheet();
+  renderApp();
+  showToast('已标记现场完成，后续巡检已解锁');
+}
+
+function openLicenseSheet() {
+  const p = state.pilot;
+  const statusText = p.licenseStatus === 'VALID' ? '持证有效（客户履约页自动显示「持证」）'
+    : p.licenseStatus === 'EXPIRED' ? '已过期（客户页不再显示「持证」）'
+    : '未登记（客户页不显示「持证」）';
+  openSheet(`
+    <div class="sheet-title">执业执照资料</div>
+    <div class="kv-list" style="background:var(--bg-page);padding:12px 14px;border-radius:12px">
+      <div class="kv-item"><span class="kv-key">持证状态</span><span class="kv-val">${statusText}</span></div>
+      <div class="kv-item"><span class="kv-key">执照类型</span><span class="kv-val">${p.licenseStatus === 'NONE' ? '未填写' : escapeHtml(p.licenseType)}</span></div>
+      <div class="kv-item"><span class="kv-key">执照编号</span><span class="kv-val num">${p.licenseStatus === 'NONE' ? '未填写' : escapeHtml(p.licenseNo)}</span></div>
+      <div class="kv-item"><span class="kv-key">有效期至</span><span class="kv-val num">${p.licenseStatus === 'NONE' ? '未填写' : escapeHtml(p.licenseExpiry)}</span></div>
+    </div>
+    <div class="sheet-desc" style="font-size:12px;color:var(--text-muted)">
+      执照资料由所属服务商操作员在网页工作台维护，平台不审核飞手资质。如需更新或补录，请联系操作员处理。
+    </div>
+    <button type="button" class="btn btn-primary btn-block" onclick="closeSheet()">我知道了</button>
+  `);
+}
+
+function openNotification(msgId) {
+  const m = state.notifications.find(x => x.id === msgId);
+  if (!m) return;
+  m.read = true;
+  if (m.targetVisitId && getVisitById(m.targetVisitId)) {
+    pushPage('detail', { visitId: m.targetVisitId });
+  } else {
+    renderApp();
+    showToast(m.kind === 'RECLAIMED' ? '该任务已被操作员收回' : '该订单已由客户取消');
+  }
+}
+function markAllNotificationsRead() {
+  state.notifications.forEach(n => n.read = true);
+  renderApp();
+  showToast('已全部标记为已读');
+}
+
+function submitChangePassword() {
+  const o = (document.getElementById('oldPwd')?.value || '').trim();
+  const n = (document.getElementById('newPwd')?.value || '').trim();
+  const c = (document.getElementById('confirmPwd')?.value || '').trim();
+  if (!o || !n || !c) { showToast('请填写完整口令信息'); return; }
+  if (n.length < 8 || n.length > 64 || !/[A-Za-z]/.test(n) || !/[0-9]/.test(n) || /\s/.test(n) || n === o) { showToast('请设置不同于原口令的 8–64 位字母和数字组合'); return; }
+  if (n !== c) { showToast('两次输入的新口令不一致'); return; }
+  doLogout();
+  showToast('登录口令已修改，请重新登录');
+}
+
+function confirmLogout() {
+  openSheet(`
+    <div class="sheet-title">确认退出登录？</div>
+    <div class="sheet-desc">退出后将撤销当前设备的登录会话，下次需使用手机号与口令重新登录。</div>
+    <div class="btn-row">
+      <button type="button" class="btn btn-outline" onclick="closeSheet()">取消</button>
+      <button type="button" class="btn btn-danger-outline" onclick="doLogout()">退出登录</button>
+    </div>
+  `);
+}
+function doLogout() { state.loginPreset = { phone: '', pwd: '' }; loginAgreed = false; state.phoneRevealed = {}; closeSheet(); state.loggedIn = false; state.loginError = ''; navStack = []; renderApp(); }
+
+let loginAgreed = false;
+function togglePwdVis(id) { const el = document.getElementById(id); if (el) el.type = el.type === 'password' ? 'text' : 'password'; }
+function toggleLoginAgree() {
+  loginAgreed = !loginAgreed;
+  const b = document.getElementById('loginAgreeBox');
+  if (b) { b.classList.toggle('checked', loginAgreed); b.innerHTML = loginAgreed ? ICONS.check : ''; }
+}
+function submitLogin() {
+  const phone = (document.getElementById('loginPhone')?.value || '').trim();
+  const pwd = (document.getElementById('loginPwd')?.value || '').trim();
+  if (!loginAgreed) { showToast('请先勾选同意用户协议与隐私政策'); return; }
+  if (!/^1\d{10}$/.test(phone)) { state.loginError = '请输入正确的 11 位手机号'; renderApp(); return; }
+  if (!pwd) { state.loginError = '请输入登录口令'; renderApp(); return; }
+  if (phone === '13800000001') {
+    state.loginError = '当前账号为客户账号，请使用「飞享」客户版 App 登录，飞手端仅限在职飞手使用。';
+    state.loginPreset = { phone, pwd: '' };
+    renderApp();
+    return;
+  }
+  if (phone === '13900000002') {
+    state.loginError = '该飞手账号已被服务商停用，无法登录飞手端；名下未开工任务已自动退回机构任务大厅。';
+    state.loginPreset = { phone, pwd: '' };
+    renderApp();
+    return;
+  }
+  state.loginError = '';
+  state.loggedIn = true;
+  state.activeTab = 'hall';
+  navStack = [];
+  renderApp();
+  showToast('欢迎回来，张伟');
+}
+
+function openLoginWithPreset(kind) {
+  loginAgreed = kind === 'customer' || kind === 'disabled';
+  state.loggedIn = false;
+  navStack = [];
+  if (kind === 'customer') {
+    state.loginPreset = { phone: '13800000001', pwd: 'test-password' };
+    state.loginError = '';
+    renderApp();
+    submitLogin();
+  } else if (kind === 'disabled') {
+    state.loginPreset = { phone: '13900000002', pwd: 'test-password' };
+    state.loginError = '';
+    renderApp();
+    submitLogin();
+  } else {
+    state.loginPreset = { phone: '', pwd: '' };
+    state.loginError = '';
+    renderApp();
+  }
+}
+function cycleLicense() {
+  const seq = ['VALID', 'EXPIRED', 'NONE'];
+  const next = seq[(seq.indexOf(state.pilot.licenseStatus) + 1) % seq.length];
+  state.pilot.licenseStatus = next;
+  state.loggedIn = true;
+  state.activeTab = 'mine';
+  navStack = [];
+  renderApp();
+  showToast(`已切换执照状态：${next === 'VALID' ? '持证有效' : next === 'EXPIRED' ? '已过期' : '未登记'}`);
+}
+function simulateReclaim() {
+  const idx = state.myVisits.findIndex(v => v.id === 'VISIT-201');
+  if (idx !== -1) {
+    const v = state.myVisits.splice(idx, 1)[0];
+    state.hallVisits.unshift({ ...v, status: 'OPEN', raceConflict: false });
+    state.notifications.unshift({
+      id: 'MSG-' + Date.now(),
+      kind: 'RECLAIMED',
+      kindLabel: '任务被收回',
+      title: `「${v.serviceName}」已被操作员收回`,
+      body: '服务商操作员已在开工前收回该任务并重新发回任务大厅。',
+      time: '2026-11-25 09:36',
+      read: false,
+      targetVisitId: null
+    });
+    renderApp();
+    showToast('操作员已收回 VISIT-201，任务已回大厅');
+  } else {
+    showToast('VISIT-201 当前不在我的任务中');
+  }
+}
+function simulateCancel() {
+  const target = state.myVisits.find(v => v.id === 'VISIT-202') || state.hallVisits.find(v => v.id === 'VISIT-103');
+  if (!target) { showToast('演示任务均已移除'); return; }
+  state.myVisits = state.myVisits.filter(v => v.id !== target.id);
+  state.hallVisits = state.hallVisits.filter(v => v.id !== target.id);
+  state.notifications.unshift({
+    id: 'MSG-' + Date.now(),
+    kind: 'CANCELLED',
+    kindLabel: '订单已取消',
+    title: `「${target.serviceName}」订单已取消`,
+    body: '客户已取消该笔巡检订单，任务已从大厅和你的任务列表中移除。',
+    time: '2026-11-25 09:37',
+    read: false,
+    targetVisitId: null
+  });
+  renderApp();
+  showToast(`已模拟客户取消：${target.serviceName}`);
+}
+function resetDemo() {
+  state = createInitialState();
+  navStack = [];
+  scrollMemory = { hall: 0, tasks: 0, mine: 0 };
+  progressMinuteOffset = 0;
+  closeSheet();
+  renderApp();
+  showToast('已重置全部演示数据');
+}
+
+function applyHashRoute() {
+  const raw = (location.hash || '').replace(/^#\/?/, '');
+  if (!raw) return;
+  const parts = raw.split('?');
+  const path = parts[0];
+  const qs = new URLSearchParams(parts[1] || '');
+  if (path === 'login') { openLoginWithPreset(qs.get('preset') || 'pilot'); return; }
+  state.loggedIn = true;
+  if (path === 'hall') { state.activeTab = 'hall'; navStack = []; }
+  else if (path === 'tasks') {
+    state.activeTab = 'tasks';
+    if (qs.get('seg')) state.myTaskSeg = qs.get('seg');
+    navStack = [];
+  }
+  else if (path === 'mine') {
+    state.activeTab = 'mine';
+    if (qs.get('lic')) state.pilot.licenseStatus = qs.get('lic');
+    navStack = [];
+  }
+  else if (path.startsWith('detail/')) {
+    const id = path.slice('detail/'.length);
+    const v = getVisitById(id);
+    if (v) {
+      state.activeTab = v.status === 'OPEN' ? 'hall' : 'tasks';
+      navStack = [{ name: 'detail', params: { visitId: id }, scrollTop: 0 }];
+      if (qs.get('sheet') === 'progress') { renderApp(); openProgressSheet(id); return; }
+    }
+  }
+  else if (path.startsWith('start/')) {
+    const id = path.slice('start/'.length);
+    state.activeTab = 'tasks';
+    navStack = [{ name: 'detail', params: { visitId: id }, scrollTop: 0 }, { name: 'start', params: { visitId: id }, scrollTop: 0 }];
+  }
+  else if (path === 'notifications') { state.activeTab = 'mine'; navStack = [{ name: 'notifications', params: {}, scrollTop: 0 }]; }
+  else if (path === 'password') { state.activeTab = 'mine'; navStack = [{ name: 'password', params: {}, scrollTop: 0 }]; }
+  renderApp();
+}
+
+window.addEventListener('hashchange', applyHashRoute);
+renderApp();
+applyHashRoute();
+</script>
+</body>
+</html>

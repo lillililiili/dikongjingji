@@ -12,6 +12,12 @@ import com.lowaltitude.inspection.identity.domain.CurrentSubject;
 import com.lowaltitude.inspection.infrastructure.persistence.ServiceFlowPersistenceMapper;
 
 final class PostgresPlanStore implements PlanStore {
+    @Override
+    public java.util.Map<UUID,VisitPilot> visitPilots(UUID orderId) {
+        return mapper.findVisitPilots(orderId).stream().collect(java.util.stream.Collectors.toMap(
+                ServiceFlowPersistenceMapper.VisitPilotRow::visitId,
+                row -> new VisitPilot(row.pilotId(),row.displayName(),row.certified())));
+    }
 
     private final ServiceFlowPersistenceMapper mapper;
     private final AesGcmSensitiveDataCipher cipher;
@@ -535,7 +541,7 @@ final class PostgresPlanStore implements PlanStore {
                     expectedOrder.id(),
                     expectedOrder.status().name(),
                     nextOrderStatus.name(),
-                    "PROVIDER_OPERATOR",
+                    actor.roles().contains("PROVIDER_PILOT") ? "PROVIDER_PILOT" : "PROVIDER_OPERATOR",
                     actor.subjectId(),
                     requestId,
                     event.occurredAt());
@@ -555,7 +561,7 @@ final class PostgresPlanStore implements PlanStore {
                     expectedVisit.id(),
                     expectedVisit.status().name(),
                     updatedVisit.status().name(),
-                    "PROVIDER_OPERATOR",
+                    actor.roles().contains("PROVIDER_PILOT") ? "PROVIDER_PILOT" : "PROVIDER_OPERATOR",
                     actor.subjectId(),
                     requestId,
                     event.occurredAt());
@@ -563,7 +569,8 @@ final class PostgresPlanStore implements PlanStore {
         mapper.insertOutbox(
                 "SERVICE_VISIT",
                 expectedVisit.id(),
-                "INSPECTION_VISIT_" + event.eventCode().name(),
+                actor.roles().contains("PROVIDER_PILOT") && event.eventCode() == OrderProgressCode.SERVICE_PROGRESS
+                        ? "INSPECTION_PILOT_SERVICE_PROGRESS" : "INSPECTION_VISIT_" + event.eventCode().name(),
                 event.occurredAt());
         return PlanWriteResult.SAVED;
     }

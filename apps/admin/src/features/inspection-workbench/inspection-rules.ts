@@ -88,12 +88,11 @@ export interface AssignmentDraft {
 }
 
 /**
- * 团队和设备安排的检查（后端 validAssignments）：1–30 项，至少一名人员和一台设备，手机号选填；
+ * 团队和设备安排的检查（后端 validAssignments）：1–30 项，至少一台设备，补充人员时可填手机号；
  * 持证飞手只能勾在人员上（2.6.0）。
  */
 export function arrangementProblem(list: readonly AssignmentDraft[]): string | null {
   if (list.length === 0 || list.length > 30) return '要有 1–30 项'
-  if (!list.some((row) => row.type === 'TEAM_MEMBER')) return '至少安排一名人员或一个班组'
   if (!list.some((row) => row.type === 'DEVICE')) return '至少安排一台设备'
   for (const [index, row] of list.entries()) {
     if (!row.displayName.trim() || charCount(row.displayName.trim()) > 120) return `第 ${index + 1} 项要填名称（≤120 字）`

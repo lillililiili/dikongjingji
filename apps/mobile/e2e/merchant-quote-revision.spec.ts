@@ -1,3 +1,4 @@
+import { payInspectionNode, publishAndAcceptInspection } from './support/inspection-fulfillment'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test'
 import { openSignedIn, randomPhone, signUpByApi } from './support/account-fixtures'
@@ -442,18 +443,11 @@ async function fulfillInspectionVisit(
   request: APIRequestContext, page: Page, mobile: Page, buyer: Awaited<ReturnType<typeof signUpByApi>>,
   order: { id: string; visits: Array<{ id: string }> },
 ) {
-  const orderPath = API + '/api/v1/inspection/service-orders/' + order.id
-  async function payNode(node: number) {
-    const { tradeOrderId } = await json(await request.post(orderPath + '/payment-nodes/' + node + '/payment', { headers: buyer.headers }))
-    await json(await request.post(API + '/api/v1/trade/orders/' + tradeOrderId + '/payments', {
-      headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() }, data: { channel: 'WECHAT_APP' },
-    }))
-    await fakeWechatPays(request, openPaymentNo(tradeOrderId))
-  }
-  await payNode(1)
+  await payInspectionNode(request, buyer, order.id, 1)
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await page.getByRole('button', { name: '安排人员和设备' }).click()
   const team = page.getByRole('dialog', { name: '安排人员和设备' })
+  await team.getByRole('button', { name: '加人员' }).click()
   await team.getByPlaceholder('姓名或班组').fill('巡检测试班组')
   await team.getByPlaceholder(/设备名称/).fill('热成像设备')
   await team.getByRole('button', { name: '保存', exact: true }).click()
@@ -468,23 +462,7 @@ async function fulfillInspectionVisit(
     await confirm(page, '确认')
     await expect(step).toBeHidden()
   }
-  await page.getByRole('button', { name: '上传交付并发布' }).click()
-  const delivery = page.getByRole('dialog', { name: '第 1 次巡检：上传交付并发布' })
-  await expect(delivery.locator('input[type=file]')).toHaveCount(1)
-  await delivery.locator('input[type=file][accept=".pdf"]').setInputFiles({
-    name: '温度报告.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\ninspection report\n%%EOF'),
-  })
-  await delivery.locator('.el-form-item').filter({ hasText: '巡检结果' }).getByRole('spinbutton').first().fill('500')
-  await delivery.getByRole('button', { name: '上传并发布', exact: true }).click()
-  const publishDelivery = page.waitForResponse(r => r.url().endsWith('/delivery') && r.request().method() === 'POST')
-  await confirm(page, '上传并发布')
-  expect((await publishDelivery).ok()).toBe(true)
-  await openSignedIn(mobile, buyer.token, '/pages/service/inspection/delivery?serviceOrderId=' + order.id + '&visitId=' + order.visits[0].id)
-  await mobile.locator('.delivery__accept').click()
-  await mobile.locator('.acceptance-sheet__confirm').click()
-  await expect(mobile.getByTestId('delivery-pay')).toBeVisible()
-  await payNode(2)
-  await expect.poll(async () => (await json(await request.get(orderPath, { headers: buyer.headers }))).status).toBe('ACCEPTED')
+  await publishAndAcceptInspection(request, page, mobile, buyer, order)
 }
 
 test('机构为已签到的活动参与人录入并更正成绩，客户 App 读取最终结果', async ({ page, context, request }) => {

@@ -198,6 +198,7 @@ describe('履约动作', () => {
     const team = { type: 'TEAM_MEMBER' as const, displayName: '班组', roleLabel: '', contactMobile: '', certifiedPilot: false }
     const device = { type: 'DEVICE' as const, displayName: 'M350', roleLabel: '', contactMobile: '', certifiedPilot: false }
     expect(arrangementProblem([team])).toBe('至少安排一台设备')
+    expect(arrangementProblem([device])).toBeNull()
     expect(arrangementProblem([team, device])).toBeNull()
     expect(arrangementProblem([{ ...team, contactMobile: '12345' }, device])).toBe('第 1 项的手机号格式不对')
     // 2.6.0：持证飞手只能勾在人员上；履约页的人数只数勾了的人员。

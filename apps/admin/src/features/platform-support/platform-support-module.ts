@@ -1,4 +1,4 @@
-import { Service } from '@element-plus/icons-vue'
+import { Service, User } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
@@ -12,6 +12,14 @@ export const platformSupportModule: AdminModule = {
   key: 'platform-support',
   menu: [
     {
+      path: '/platform/support-accounts',
+      title: '客服账号',
+      icon: User,
+      group: 'PLATFORM',
+      roles: ['PLATFORM_OPERATOR'],
+      order: 99,
+    },
+    {
       path: '/support/conversations',
       title: '客服会话',
       icon: Service,
@@ -21,6 +29,12 @@ export const platformSupportModule: AdminModule = {
     },
   ],
   routes: [
+    {
+      path: '/platform/support-accounts',
+      name: 'platform-support-accounts',
+      component: () => import('./SupportAccountsPage.vue'),
+      meta: { title: '客服账号', roles: ['PLATFORM_OPERATOR'] },
+    },
     {
       path: '/support/conversations',
       name: 'support-conversations',

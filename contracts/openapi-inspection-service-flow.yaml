@@ -1,9 +1,10 @@
 openapi: 3.1.0
 info:
   title: Inspection Service Flow API
-  version: 2.9.0
+  version: 2.10.0
   description: >-
     巡检预约、方案确认、多次巡检履约、按次交付和验收的正式契约。
+    2.10.0 增加每次巡检的接单飞手信息。指定和收回见 openapi-inspection-pilot.yaml。
     2.9.0：选定巡检报价的客户可以转预约。预约保存成交出处，服务商发布方案时总额必须与中选报价一致。
     2.2.0（R6-4）：方案和服务单里的服务商（ProviderSummary）加 qualificationReviewed，页面据此显示“资质已审核”。
     2.3.0（2026-11-23，S3-2，服务商工作台在 Web 运营端 apps/admin）：加 listProviderInspectionReservations 和
@@ -2706,6 +2707,14 @@ components:
       additionalProperties: false
       required: [id, serviceOrderId, visitNo, plannedDate, status, progress, version]
       properties:
+        pilot:
+          description: 读取整单时提供本次接单飞手；手填的历史安排仍在 assignments 中。
+          type: [object, "null"]
+          required: [pilotId, displayName, certified]
+          properties:
+            pilotId: {type: string, format: uuid}
+            displayName: {type: string}
+            certified: {type: boolean}
         id:
           type: string
           format: uuid

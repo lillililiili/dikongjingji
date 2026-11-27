@@ -1,0 +1,27 @@
+{
+  "name": "飞享飞手",
+  "appid": "__UNI__78D04B1",
+  "description": "服务商内部巡检任务",
+  "versionName": "0.1.0",
+  "versionCode": "100",
+  "vueVersion": "3",
+  "transformPx": false,
+  "uniStatistics": { "enable": false },
+  "app-plus": {
+    "usingComponents": true,
+    "distribute": {
+      "android": { "packagename": "com.feixiang.inspection.pilot" },
+      "ios": { "appid": "com.feixiang.inspection.pilot" },
+      "icons": {
+        "android": {
+          "hdpi": "static/pilot-72.png",
+          "xhdpi": "static/pilot-96.png",
+          "xxhdpi": "static/pilot-144.png",
+          "xxxhdpi": "static/pilot-192.png"
+        },
+        "ios": { "appstore": "static/pilot-1024.png" }
+      }
+    }
+  },
+  "h5": { "title": "飞享飞手" }
+}
