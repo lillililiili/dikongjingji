@@ -9,7 +9,7 @@ import {
   getBookingAuthContext,
   hasForeignTabRefreshToken,
   readBookingRefreshToken,
-  sameBookingAccountToken,
+  sameBookingRequestOwner,
   saveBookingAuthSession,
 } from '../../application/service-flow/booking-auth-context'
 import { createInspectionCatalogApi } from '../catalog/inspection-catalog-api'
@@ -149,7 +149,7 @@ function sessionChanged(): ApiRequestError {
 
 function currentAccountToken(original: string): string {
   const current = getBookingAuthContext().getAccessToken()
-  if (!current || !sameBookingAccountToken(original, current)) throw sessionChanged()
+  if (!current || !sameBookingRequestOwner(original, current)) throw sessionChanged()
   return current
 }
 
@@ -208,7 +208,7 @@ async function renewLogin(rejectedToken: string, refreshToken: string): Promise<
   currentAccountToken(rejectedToken)
   if (readBookingRefreshToken() !== refreshToken) throw sessionChanged()
   // H5 tabs share the access token but each keeps its own refresh token.
-  if (bookingTokenPrincipal(rejectedToken) && !sameBookingAccountToken(rejectedToken, renewed.accessToken)) throw sessionChanged()
+  if (bookingTokenPrincipal(rejectedToken) && !sameBookingRequestOwner(rejectedToken, renewed.accessToken)) throw sessionChanged()
   saveBookingAuthSession(renewed)
   return renewed.accessToken
 }
@@ -258,7 +258,7 @@ async function request<T>(input: { url: string; method: 'GET' | 'POST'; data?: u
       }
     }
     const current = getBookingAuthContext().getAccessToken()
-    if (current && !sameBookingAccountToken(current, renewed ?? token)) throw sessionChanged()
+    if (current && !sameBookingRequestOwner(current, renewed ?? token)) throw sessionChanged()
     beginBookingAuthenticationRecovery()
     throw error
   }

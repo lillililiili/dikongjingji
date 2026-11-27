@@ -1440,9 +1440,9 @@ function renderLoginHtml() {
             </div>
           </div>
           <div class="field">
-            <label class="field-label">登录口令</label>
+            <label class="field-label">密码</label>
             <div class="input-box">
-              <input id="loginPwd" type="password" value="${escapeHtml(state.loginPreset.pwd)}" placeholder="请输入登录口令">
+              <input id="loginPwd" type="password" value="${escapeHtml(state.loginPreset.pwd)}" placeholder="请输入密码">
               <button type="button" aria-label="切换显示" onclick="togglePwdVis('loginPwd')" style="color:var(--text-muted);width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center">${ICONS.eye}</button>
             </div>
           </div>
@@ -1454,7 +1454,7 @@ function renderLoginHtml() {
         </div>
         <div class="notice-strip notice-neutral" style="margin-top:14px">
           ${ICONS.info}
-          <span>飞手账号与初始口令由所属服务商操作员在网页工作台创建发放（初始口令仅显示一次）；客户账号无法登录本端。</span>
+          <span>飞手账号与初始密码由所属服务商操作员在网页工作台创建发放（初始密码仅显示一次）；客户账号无法登录本端。</span>
         </div>
       </div>
     </div>
@@ -2001,7 +2001,7 @@ function renderMineHtml() {
             </span>
           </button>
           <button type="button" class="menu-row" onclick="pushPage('password')">
-            <span class="menu-left">${ICONS.key}<span>修改口令</span></span>
+            <span class="menu-left">${ICONS.key}<span>修改密码</span></span>
             <span class="menu-right">${ICONS.chevronRight}</span>
           </button>
           <button type="button" class="menu-row" onclick="confirmLogout()">
@@ -2056,33 +2056,33 @@ function renderNotificationsHtml() {
   `;
 }
 
-/* 8. 修改口令页 */
+/* 8. 修改密码页 */
 function renderPasswordHtml() {
   return `
     <header class="topbar">
       <div class="topbar-left">
         <button type="button" class="back-btn" onclick="popPage()">${ICONS.back}</button>
-        <span class="page-title">修改口令</span>
+        <span class="page-title">修改密码</span>
       </div>
     </header>
     <div class="scroll-body">
       <div class="card">
         <div class="field">
-          <label class="field-label">当前口令</label>
-          <div class="input-box"><input id="oldPwd" type="password" placeholder="请输入当前登录口令"></div>
+          <label class="field-label">当前密码</label>
+          <div class="input-box"><input id="oldPwd" type="password" placeholder="请输入当前密码"></div>
         </div>
         <div class="field">
-          <label class="field-label">新口令</label>
+          <label class="field-label">新密码</label>
           <div class="input-box"><input id="newPwd" type="password" placeholder="至少 8 位字母或数字组合"></div>
         </div>
         <div class="field">
-          <label class="field-label">确认新口令</label>
-          <div class="input-box"><input id="confirmPwd" type="password" placeholder="请再次输入新口令"></div>
+          <label class="field-label">确认新密码</label>
+          <div class="input-box"><input id="confirmPwd" type="password" placeholder="请再次输入新密码"></div>
         </div>
       </div>
     </div>
     <div class="sticky-footer">
-      <button type="button" class="btn btn-primary btn-block" onclick="submitChangePassword()">保存新口令</button>
+      <button type="button" class="btn btn-primary btn-block" onclick="submitChangePassword()">保存新密码</button>
     </div>
   `;
 }
@@ -2348,17 +2348,17 @@ function submitChangePassword() {
   const o = (document.getElementById('oldPwd')?.value || '').trim();
   const n = (document.getElementById('newPwd')?.value || '').trim();
   const c = (document.getElementById('confirmPwd')?.value || '').trim();
-  if (!o || !n || !c) { showToast('请填写完整口令信息'); return; }
-  if (n.length < 8 || n.length > 64 || !/[A-Za-z]/.test(n) || !/[0-9]/.test(n) || /\s/.test(n) || n === o) { showToast('请设置不同于原口令的 8–64 位字母和数字组合'); return; }
-  if (n !== c) { showToast('两次输入的新口令不一致'); return; }
+  if (!o || !n || !c) { showToast('请填写完整密码信息'); return; }
+  if (n.length < 8 || n.length > 64 || !/[A-Za-z]/.test(n) || !/[0-9]/.test(n) || /\s/.test(n) || n === o) { showToast('请设置不同于原密码的 8–64 位字母和数字组合'); return; }
+  if (n !== c) { showToast('两次输入的新密码不一致'); return; }
   doLogout();
-  showToast('登录口令已修改，请重新登录');
+  showToast('密码已修改，请重新登录');
 }
 
 function confirmLogout() {
   openSheet(`
     <div class="sheet-title">确认退出登录？</div>
-    <div class="sheet-desc">退出后将撤销当前设备的登录会话，下次需使用手机号与口令重新登录。</div>
+    <div class="sheet-desc">退出后将撤销当前设备的登录会话，下次需使用手机号与密码重新登录。</div>
     <div class="btn-row">
       <button type="button" class="btn btn-outline" onclick="closeSheet()">取消</button>
       <button type="button" class="btn btn-danger-outline" onclick="doLogout()">退出登录</button>
@@ -2379,7 +2379,7 @@ function submitLogin() {
   const pwd = (document.getElementById('loginPwd')?.value || '').trim();
   if (!loginAgreed) { showToast('请先勾选同意用户协议与隐私政策'); return; }
   if (!/^1\d{10}$/.test(phone)) { state.loginError = '请输入正确的 11 位手机号'; renderApp(); return; }
-  if (!pwd) { state.loginError = '请输入登录口令'; renderApp(); return; }
+  if (!pwd) { state.loginError = '请输入密码'; renderApp(); return; }
   if (phone === '13800000001') {
     state.loginError = '当前账号为客户账号，请使用「飞享」客户版 App 登录，飞手端仅限在职飞手使用。';
     state.loginPreset = { phone, pwd: '' };

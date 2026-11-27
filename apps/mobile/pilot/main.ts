@@ -13,7 +13,7 @@ export function createApp() {
 function activatePilotButton(event: KeyboardEvent) {
   if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return
   const element = event.target
-  if (!(element instanceof HTMLElement) || element.tagName !== 'UNI-BUTTON') return
+  if (!(element instanceof HTMLElement) || !element.matches('uni-button, uni-label[role="checkbox"]')) return
   if (element.hasAttribute('disabled') || element.getAttribute('aria-disabled') === 'true') return
   event.preventDefault()
   element.click()

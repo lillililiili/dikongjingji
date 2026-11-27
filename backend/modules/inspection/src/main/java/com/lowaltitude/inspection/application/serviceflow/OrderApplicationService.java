@@ -360,7 +360,7 @@ public class OrderApplicationService {
         }
     }
 
-    private static void validateProgressTransition(
+    private void validateProgressTransition(
             StoredServiceOrder order,
             StoredServiceVisit visit,
             AppendProgressCommand command
@@ -375,10 +375,7 @@ public class OrderApplicationService {
         }
         if (code == OrderProgressCode.SERVICE_STARTED) {
             if (visit.status() != ServiceVisitStatus.SCHEDULED
-                    || order.assignments().stream()
-                            .noneMatch(item -> item.type() == AssignmentType.TEAM_MEMBER)
-                    || order.assignments().stream()
-                            .noneMatch(item -> item.type() == AssignmentType.DEVICE)) {
+                    || !store.hasVisitTeamAndDevice(order, visit.id())) {
                 throw new VisitStateInvalidException();
             }
             requirePreviousVisitCompleted(order, visit);

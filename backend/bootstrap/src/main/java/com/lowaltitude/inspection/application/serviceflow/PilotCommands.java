@@ -23,16 +23,33 @@ class PilotCommands {
         this.json = json;
     }
 
-    /** Uniqueness serializes retries. Failed commands roll back their receipt with their writes. */
-    UUID prior(CurrentSubject actor, UUID key, UUID resource, String action, Object... values) {
-        String hash;
+    private String hash(CurrentSubject actor, String action, Object... values) {
         try {
             byte[] input =
                     json.writeValueAsBytes(new Object[] {actor.organizationId(), action, values});
-            hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(input));
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(input));
         } catch (JsonProcessingException | NoSuchAlgorithmException error) {
             throw new IllegalStateException(error);
         }
+    }
+
+    /** Read a committed receipt before checking mutable preconditions, e.g. the assignee's current status. */
+    UUID existing(CurrentSubject actor, UUID key, String action, Object... values) {
+        return existing(actor, key, hash(actor, action, values));
+    }
+
+    private UUID existing(CurrentSubject actor, UUID key, String hash) {
+        return db.query("""
+                SELECT command_hash,resource_id FROM identity_pilot_command WHERE actor_id=? AND command_key=?
+                """, (rs,n) -> {
+            if (!hash.equals(rs.getString(1))) throw new PlanIdempotencyConflictException();
+            return rs.getObject(2, UUID.class);
+        }, actor.subjectId(), key).stream().findFirst().orElse(null);
+    }
+
+    /** Uniqueness serializes retries. Failed commands roll back their receipt with their writes. */
+    UUID prior(CurrentSubject actor, UUID key, UUID resource, String action, Object... values) {
+        String hash = hash(actor, action, values);
         if (db.update(
                         """
                 INSERT INTO identity_pilot_command(actor_id,command_key,command_hash,resource_id)
@@ -43,18 +60,7 @@ class PilotCommands {
                         hash,
                         resource)
                 == 1) return null;
-        return db.query(
-                        """
-                SELECT command_hash,resource_id FROM identity_pilot_command WHERE actor_id=? AND command_key=?
-                """,
-                        (rs, n) -> {
-                            if (!hash.equals(rs.getString(1)))
-                                throw new PlanIdempotencyConflictException();
-                            return rs.getObject(2, UUID.class);
-                        },
-                        actor.subjectId(),
-                        key)
-                .getFirst();
+        return existing(actor, key, hash);
     }
 
     static void authorize(CurrentSubject actor, String role, String permission) {

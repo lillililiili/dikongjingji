@@ -202,6 +202,14 @@ class PilotAccounts {
                 id);
         if ("DISABLED".equals(status)) {
             revoke(id);
+            db.update("""
+                    WITH released AS (
+                        UPDATE service_order_flight_task SET pilot_id=NULL,status='AVAILABLE',version=version+1
+                        WHERE pilot_id=? AND status='ASSIGNED' RETURNING id
+                    )
+                    INSERT INTO service_order_flight_event(task_id,actor_id,pilot_id,event_code,message)
+                    SELECT id,?,?,'RECALLED','飞手账号停用，未开工作业已回到任务大厅' FROM released
+                    """, id, actor.subjectId(), id);
             db.update(
                     """
                     WITH released AS (
@@ -227,18 +235,20 @@ class PilotAccounts {
         PilotCommands.work(actor);
         lock(actor, actor.subjectId());
         active(actor.organizationId(), actor.subjectId());
-        if (oldPassword == null
-                || oldPassword.length() > 100
-                || newPassword == null
-                || !newPassword.matches("^(?=.*[A-Za-z])(?=.*[0-9])[^\\p{Z}\\s\\p{Cc}]{8,64}$")
-                || newPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72
-                || newPassword.equals(oldPassword)) throw new PlanValidationException();
+        if (oldPassword == null || oldPassword.isEmpty() || oldPassword.length() > 100)
+            throw PilotProblem.invalid("请填写有效的当前密码");
+        if (newPassword == null
+                || !newPassword.matches("^(?=.*[A-Za-z])(?=.*[0-9])[^\\p{Z}\\s\\p{Cc}\\p{Cs}]{8,64}$"))
+            throw PilotProblem.invalid("新密码需为 8–64 位，包含字母和数字，不含空白或控制字符");
+        if (newPassword.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)
+            throw PilotProblem.invalid("新密码不能超过 72 字节，请减少中文或表情字符");
+        if (newPassword.equals(oldPassword)) throw PilotProblem.invalid("新密码应与原密码不同");
         String hash =
                 db.queryForObject(
                         "SELECT password_hash FROM identity_user WHERE id=? FOR UPDATE",
                         String.class,
                         actor.subjectId());
-        if (!passwords.matches(oldPassword, hash)) throw PilotProblem.conflict("当前口令不正确");
+        if (!passwords.matches(oldPassword, hash)) throw PilotProblem.conflict("当前密码不正确");
         db.update(
                 "UPDATE identity_user SET password_hash=?,token_version=token_version+1,version=version+1,updated_at=now() WHERE id=?",
                 passwords.encode(newPassword),
@@ -267,7 +277,7 @@ class PilotAccounts {
             return new Created(current, null);
         }
         if (current.version() != version) throw new PlanVersionConflictException();
-        if (!current.status().equals("ACTIVE")) throw PilotProblem.conflict("请先启用飞手账号，再重置口令");
+        if (!current.status().equals("ACTIVE")) throw PilotProblem.conflict("请先启用飞手账号，再重置密码");
         String password = initialPassword();
         db.update(
                 """

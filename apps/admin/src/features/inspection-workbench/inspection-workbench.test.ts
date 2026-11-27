@@ -165,6 +165,20 @@ describe('履约动作', () => {
   const order = (visits: ServiceVisit[], assignments = [TEAM, DEVICE]): Pick<ServiceOrder, 'assignments' | 'visits'> =>
     ({ assignments, visits })
 
+  it('其他巡检次的接单飞手和现场设备只用于对应巡检次，服务商手工安排可共用', () => {
+    const first = visit({ status: 'ACCEPTED', pilot: { pilotId: 'p1', displayName: '甲', certified: false } })
+    const second = visit({ id: 'v2', visitNo: 2, status: 'SCHEDULED' })
+    const boundTeam = { ...TEAM, resourceId: 'p1' }
+    const firstDevice = { ...DEVICE, resourceId: first.id }
+    const visits = [first, second]
+    const start = (resources: (typeof TEAM | typeof DEVICE)[]) =>
+      visitActions(order(visits, resources), second).find(action => action.action === 'SERVICE_STARTED')?.enabled
+    expect(start([boundTeam, firstDevice])).toBe(false)
+    expect(start([boundTeam, DEVICE])).toBe(false)
+    expect(start([TEAM, firstDevice])).toBe(false)
+    expect(start([TEAM, DEVICE])).toBe(true)
+  })
+
   it('待排期只能排期；已排期能改排期，有人员和设备、上一次现场完成后能开始', () => {
     const first = visit()
     expect(visitActions(order([first]), first).map((s) => [s.action, s.enabled]))

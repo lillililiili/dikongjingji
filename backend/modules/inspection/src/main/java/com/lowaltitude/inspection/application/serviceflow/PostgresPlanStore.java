@@ -13,6 +13,11 @@ import com.lowaltitude.inspection.infrastructure.persistence.ServiceFlowPersiste
 
 final class PostgresPlanStore implements PlanStore {
     @Override
+    public boolean hasVisitTeamAndDevice(StoredServiceOrder order, UUID visitId) {
+        return mapper.hasVisitTeamAndDevice(order.id(), visitId);
+    }
+
+    @Override
     public java.util.Map<UUID,VisitPilot> visitPilots(UUID orderId) {
         return mapper.findVisitPilots(orderId).stream().collect(java.util.stream.Collectors.toMap(
                 ServiceFlowPersistenceMapper.VisitPilotRow::visitId,

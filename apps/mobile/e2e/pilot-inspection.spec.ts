@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn, randomPhone } from './support/account-fixtures'
-import { createPilotTestOrder, json, payInspectionNode, publishAndAcceptInspection } from './support/inspection-fulfillment'
+import { createPilot, createPilotTestOrder, json, payInspectionNode, publishAndAcceptInspection } from './support/inspection-fulfillment'
 import { testAdmin, testMobile, testOrigin } from './support/test-stack'
 import { API, MERCHANT, apiLogin, devPassword, type Session } from './support/trade-fixtures'
 
@@ -20,14 +20,6 @@ async function operatorPage(page: Page) {
   await page.locator('input[autocomplete=current-password]').fill(devPassword())
   await page.locator('form').getByRole('button', { name: '登录' }).click()
   await expect(page).toHaveURL(/workbench\/pilots$/)
-}
-async function createPilot(request: APIRequestContext, operator: Session) {
-  const mobile = randomPhone()
-  const created = await json(await request.post(pilots, { headers: { ...operator.headers, 'Idempotency-Key': randomUUID() },
-    data: { displayName: '飞手' + mobile.slice(-5), mobile, licenseType: '机构登记', licenseNumber: 'TEST-' + mobile, licenseValidUntil: '2032-12-31' } }))
-  const auth = await json(await request.post(API + '/api/v1/auth/login', { data: { loginName: mobile, password: created.initialPassword } }))
-  const session = { token: auth.accessToken, headers: { Authorization: 'Bearer ' + auth.accessToken } }
-  return { session, id: created.pilot.id }
 }
 
 test('工作台开通与指定，飞手抢单登记现场，客户看到人员并验收报告', async ({ page, browser, request }) => {
@@ -88,6 +80,8 @@ test('工作台开通与指定，飞手抢单登记现场，客户看到人员�
   await pilot.locator('textarea').fill('设备检查完成')
   await pilot.getByText('提交进度', { exact: true }).click()
   await expect(pilot.getByText('设备检查完成', { exact: true }).first()).toBeVisible()
+  await customer.bringToFront()
+  await expect(customer.getByTestId('visit-row-1').getByText('设备检查完成', { exact: true })).toBeVisible({ timeout: 20_000 })
   await pilot.getByText('现场完成', { exact: true }).click()
   const completed = pilot.waitForResponse(r => r.url().endsWith('/' + ctx.visit.id + '/progress-events') && r.request().method() === 'POST')
   await pilot.locator('.uni-modal__btn_primary').click()
@@ -130,9 +124,7 @@ test('两人同时接单、跨机构隔离、临期开工退单与改期、停�
   const claimHeaders = command(loser.session, reopened.version)
   expect((await request.post(detail + '/claim', { headers: claimHeaders })).ok()).toBe(true)
   expect((await request.post(detail + '/claim', { headers: claimHeaders })).ok()).toBe(true)
-  const { items } = await json(await request.get(pilots, { headers: provider.headers }))
-  const current = items.find((p: {id: string}) => p.id === loser.id)
-  await json(await request.put(pilots + '/' + loser.id + '/status', { headers: command(provider, current.version), data: { status: 'DISABLED' } }))
+  await json(await request.put(pilots + '/' + loser.id + '/status', { headers: command(provider, loser.version), data: { status: 'DISABLED' } }))
   expect((await get(loser.session)).status()).toBe(401)
   expect((await json(await get(winner.session))).status).toBe('AVAILABLE')
   expect((await request.get(pilots, { headers: winner.session.headers })).status()).toBe(403)

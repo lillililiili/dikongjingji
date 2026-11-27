@@ -1259,6 +1259,12 @@ enum PlanWriteResult {
 
 interface PlanStore {
     default java.util.Map<UUID,VisitPilot> visitPilots(UUID orderId) { return java.util.Map.of(); }
+    /** Stores without pilot dispatch have only order-wide team and equipment assignments. */
+    default boolean hasVisitTeamAndDevice(StoredServiceOrder order, UUID visitId) {
+        return order.assignments().stream().anyMatch(item -> item.type() == AssignmentType.TEAM_MEMBER)
+                && order.assignments().stream().anyMatch(item -> item.type() == AssignmentType.DEVICE);
+    }
+
     default Optional<Long> chosenDemandAmount(UUID reservationId) {
         return Optional.empty();
     }

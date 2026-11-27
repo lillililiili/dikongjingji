@@ -25,10 +25,16 @@ public class PilotController {
     private static final String ORDER = "/provider/inspection/service-orders/{orderId}";
     private final PilotAccounts accounts;
     private final PilotTasks tasks;
+    private final PilotTaskFeed feed;
+    private final FlightTasks flights;
+    private static final String FLIGHTS = "/provider/service-orders/{orderId}/flight-tasks";
+    private static final String PILOT_FLIGHT = "/pilot/service-order/tasks/{id}";
 
-    PilotController(PilotAccounts accounts, PilotTasks tasks) {
+    PilotController(PilotAccounts accounts, PilotTasks tasks, PilotTaskFeed feed, FlightTasks flights) {
         this.accounts = accounts;
         this.tasks = tasks;
+        this.feed = feed;
+        this.flights = flights;
     }
 
     private static String requestId(String input) {
@@ -111,6 +117,16 @@ public class PilotController {
             @RequestHeader(name = "X-Request-Id", required = false) String req) {
         accounts.password(
                 currentSubject(auth), input.currentPassword(), input.newPassword(), requestId(req));
+    }
+
+    @GetMapping("/pilot/tasks")
+    PilotTasks.Page feed(
+            Authentication auth,
+            @RequestParam(defaultValue = "HALL") String scope,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize) {
+        return feed.list(currentSubject(auth), scope, status, page, pageSize);
     }
 
     @GetMapping(TASK)
@@ -219,23 +235,90 @@ public class PilotController {
                 currentSubject(auth), orderId, id, null, key, parseIfMatch(tag), requestId(req));
     }
 
+    @GetMapping(FLIGHTS)
+    Items<FlightTasks.FlightTask> flightList(Authentication auth, @PathVariable UUID orderId) {
+        return new Items<>(flights.list(currentSubject(auth), orderId));
+    }
+
+    @PostMapping(FLIGHTS)
+    @ResponseStatus(HttpStatus.CREATED)
+    FlightTasks.FlightTask publishFlight(Authentication auth, @PathVariable UUID orderId,
+            @RequestHeader("Idempotency-Key") UUID key, @RequestBody FlightTasks.Publish body) {
+        return flights.publish(currentSubject(auth), orderId, key, body);
+    }
+
+    @PutMapping(FLIGHTS + "/{id}/pilot")
+    FlightTasks.FlightTask assignFlight(Authentication auth, @PathVariable UUID orderId, @PathVariable UUID id,
+            @RequestHeader("Idempotency-Key") UUID key, @RequestHeader("If-Match") String tag,
+            @RequestBody Assignment input) {
+        if (input.pilotId() == null) throw new PlanValidationException();
+        return flights.assign(currentSubject(auth), orderId, id, input.pilotId(), parseIfMatch(tag), key);
+    }
+
+    @DeleteMapping(FLIGHTS + "/{id}/pilot")
+    FlightTasks.FlightTask recallFlight(Authentication auth, @PathVariable UUID orderId, @PathVariable UUID id,
+            @RequestHeader("Idempotency-Key") UUID key, @RequestHeader("If-Match") String tag) {
+        return flights.assign(currentSubject(auth), orderId, id, null, parseIfMatch(tag), key);
+    }
+
+    @DeleteMapping(FLIGHTS + "/{id}")
+    FlightTasks.FlightTask withdrawFlight(Authentication auth, @PathVariable UUID orderId, @PathVariable UUID id,
+            @RequestHeader("Idempotency-Key") UUID key, @RequestHeader("If-Match") String tag) {
+        return flights.withdraw(currentSubject(auth), orderId, id, parseIfMatch(tag), key);
+    }
+
+    @GetMapping(PILOT_FLIGHT)
+    ResponseEntity<PilotTasks.Task> flightDetail(Authentication auth, @PathVariable UUID id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(flights.detail(currentSubject(auth), id));
+    }
+
+    @PostMapping(PILOT_FLIGHT + "/claim")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void claimFlight(Authentication auth, @PathVariable UUID id, @RequestHeader("Idempotency-Key") UUID key,
+            @RequestHeader("If-Match") String tag) {
+        flights.claim(currentSubject(auth), id, parseIfMatch(tag), key, false);
+    }
+
+    @PostMapping(PILOT_FLIGHT + "/release")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void releaseFlight(Authentication auth, @PathVariable UUID id, @RequestHeader("Idempotency-Key") UUID key,
+            @RequestHeader("If-Match") String tag) {
+        flights.claim(currentSubject(auth), id, parseIfMatch(tag), key, true);
+    }
+
+    @PostMapping(PILOT_FLIGHT + "/progress-events")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void flightProgress(Authentication auth, @PathVariable UUID id, @RequestHeader("Idempotency-Key") UUID key,
+            @RequestHeader("If-Match") String tag, @RequestBody PilotTasks.Progress body) {
+        flights.progress(currentSubject(auth), id, parseIfMatch(tag), key, body);
+    }
+
     @ExceptionHandler(PilotProblem.class)
     ResponseEntity<ApiError> problem(PilotProblem error, HttpServletRequest request) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
+        return ResponseEntity.status(error.status)
                 .body(
                         new ApiError(
-                                "PILOT_STATE_CONFLICT",
+                                error.code,
                                 error.getMessage(),
                                 requestId(request.getHeader("X-Request-Id"))));
     }
 }
 
 final class PilotProblem extends RuntimeException {
-    private PilotProblem(String message) {
+    final HttpStatus status;
+    final String code;
+
+    private PilotProblem(HttpStatus status, String code, String message) {
         super(message);
+        this.status = status;
+        this.code = code;
     }
 
     static PilotProblem conflict(String message) {
-        return new PilotProblem(message);
+        return new PilotProblem(HttpStatus.CONFLICT, "PILOT_STATE_CONFLICT", message);
+    }
+
+    static PilotProblem invalid(String message) {
+        return new PilotProblem(HttpStatus.BAD_REQUEST, "COMMON_INVALID_ARGUMENT", message);
     }
 }

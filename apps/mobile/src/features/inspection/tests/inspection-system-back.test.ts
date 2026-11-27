@@ -49,6 +49,8 @@ function mountPage(source: string, filename: string): BackPressHandler {
       },
       onLoad: () => undefined,
       onShow: () => undefined,
+      onHide: () => undefined,
+      onUnload: () => undefined,
     },
     '../../../application/service-flow/booking-crypto': {},
     '../../../application/service-flow/inspection-order-cancellation': {},

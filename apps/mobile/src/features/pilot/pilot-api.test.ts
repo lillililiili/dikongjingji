@@ -6,12 +6,18 @@ import {
 } from '../inspection/data/service-flow/uni-booking-http-client'
 import { saveBookingAuthSession } from '../inspection/application/service-flow/booking-auth-context'
 import {
+  detailUrl,
   formatPilotDate,
   getContact,
+  getTask,
+  getPilotProfile,
   getTaskList,
   loginPilot,
   maskNumber,
+  parseTaskSource,
+  startWaitReason,
   taskCommands,
+  taskSourceLabel,
 } from './pilot-api'
 import type { PilotTask } from './pilot-api'
 
@@ -25,9 +31,11 @@ vi.mock('../inspection/data/service-flow/uni-booking-http-client', () => ({
   inspectionAuthApi: { login: vi.fn() },
   signOutBookingSession: vi.fn(),
 }))
-vi.mock('../inspection/application/service-flow/booking-auth-context', () => ({
+const { getAccessToken } = vi.hoisted(() => ({ getAccessToken: vi.fn<[], string | null>() }))
+vi.mock('../inspection/application/service-flow/booking-auth-context', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../inspection/application/service-flow/booking-auth-context')>()),
   saveBookingAuthSession: vi.fn(),
-  getBookingAuthContext: () => ({ getAccessToken: () => 'pilot-access', getPrincipalId: () => 'pilot' }),
+  getBookingAuthContext: () => ({ getAccessToken, getPrincipalId: () => 'pilot' }),
 }))
 const session = {
   accessToken: 'test-access',
@@ -37,9 +45,45 @@ const session = {
 }
 beforeEach(() => {
   vi.resetAllMocks()
+  getAccessToken.mockReturnValue('pilot-access')
 })
 
 describe('飞手端 API', () => {
+  it('换账号后丢弃旧账号返回的资料和错误', async () => {
+    vi.mocked(publicRequest).mockImplementationOnce(async () => {
+      getAccessToken.mockReturnValue('other-account')
+      return { displayName: '旧账号' }
+    })
+    await expect(getPilotProfile()).rejects.toThrow('登录账号已变更')
+    getAccessToken.mockReturnValue('pilot-access')
+    vi.mocked(publicRequest).mockImplementationOnce(async () => {
+      getAccessToken.mockReturnValue('other-account')
+      throw new ApiRequestError('旧账号已过期', 401, 'COMMON_UNAUTHORIZED')
+    })
+    await expect(getPilotProfile()).rejects.toThrow('登录账号已变更')
+  })
+  it('同一账号刷新凭证后仍能读取本次结果，刷新遭拒时保留 401', async () => {
+    const subject = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+    const payload = btoa(JSON.stringify({ sub: subject, sid: '11111111-2222-3333-4444-555555555555' }))
+    getAccessToken.mockReturnValue('old.' + payload + '.sig')
+    vi.mocked(publicRequest).mockImplementationOnce(async () => {
+      getAccessToken.mockReturnValue('new.' + payload + '.sig')
+      return { displayName: '同一账号' }
+    })
+    await expect(getPilotProfile()).resolves.toEqual({ displayName: '同一账号' })
+    vi.mocked(publicRequest).mockImplementationOnce(async () => {
+      const signedInAgain = btoa(JSON.stringify({ sub: subject, sid: '11111111-2222-3333-4444-666666666666' }))
+      getAccessToken.mockReturnValue('new.' + signedInAgain + '.sig')
+      return { displayName: '之前的登录' }
+    })
+    await expect(getPilotProfile()).rejects.toThrow('登录账号已变更')
+    const expired = new ApiRequestError('登录过期', 401, 'COMMON_UNAUTHORIZED')
+    vi.mocked(publicRequest).mockImplementationOnce(async () => {
+      getAccessToken.mockReturnValue(null)
+      throw expired
+    })
+    await expect(getPilotProfile()).rejects.toBe(expired)
+  })
   it('服务端验明在职身份后才保存会话', async () => {
     vi.mocked(inspectionAuthApi.login).mockResolvedValue(session)
     await loginPilot(' 13900000000 ', 'test-password')
@@ -66,13 +110,54 @@ describe('飞手端 API', () => {
     await getTaskList('HALL', 'AVAILABLE', 1)
     await getTaskList('MINE', 'IN_PROGRESS', 2)
     expect(vi.mocked(publicRequest).mock.calls.map(([input]) => input.url)).toEqual([
-      '/api/v1/pilot/inspection/tasks?scope=HALL&page=1&pageSize=20',
-      '/api/v1/pilot/inspection/tasks?scope=MINE&page=2&pageSize=20&status=IN_PROGRESS',
+      '/api/v1/pilot/tasks?scope=HALL&page=1&pageSize=20',
+      '/api/v1/pilot/tasks?scope=MINE&page=2&pageSize=20&status=IN_PROGRESS',
     ])
+  })
+  it('旧巡检链接和跨来源同编号的详情各自回到正确的任务', async () => {
+    expect(parseTaskSource(undefined)).toBe('INSPECTION')
+    expect(parseTaskSource('PRO_SERVICE')).toBe('PRO_SERVICE')
+    expect(parseTaskSource('OTHER')).toBeNull()
+    expect(detailUrl('a/b', 'INSPECTION')).toBe('/pages/detail?id=a%2Fb')
+    expect(detailUrl('a/b', 'PRO_SERVICE')).toBe('/pages/detail?id=a%2Fb&source=PRO_SERVICE')
+    await getTask('a/b', 'INSPECTION')
+    await getTask('a/b', 'PRO_SERVICE')
+    expect(vi.mocked(publicRequest).mock.calls.map(([input]) => input.url)).toEqual([
+      '/api/v1/pilot/inspection/tasks/a%2Fb',
+      '/api/v1/pilot/service-order/tasks/a%2Fb',
+    ])
+  })
+  it('通用飞行作业单独接单、放弃和记现场进度，与同编号巡检隔离幂等键', async () => {
+    const cmd = taskCommands()
+    const inspection = { visitId: 'same-id', version: 3, source: 'INSPECTION' } as PilotTask
+    const flight: PilotTask = { ...inspection, source: 'PRO_SERVICE' }
+    await cmd(inspection, 'claim')
+    await cmd(flight, 'claim')
+    await cmd(flight, 'claim')
+    await cmd(flight, 'release')
+    const body = { eventCode: 'SERVICE_STARTED', message: '飞手已确认到场开工', deviceName: '样例设备' }
+    await cmd(flight, 'progress-events', body)
+    const calls = vi.mocked(publicRequest).mock.calls.map(([input]) => input)
+    expect(calls.map(input => input.url)).toEqual([
+      '/api/v1/pilot/inspection/tasks/same-id/claim',
+      '/api/v1/pilot/service-order/tasks/same-id/claim',
+      '/api/v1/pilot/service-order/tasks/same-id/claim',
+      '/api/v1/pilot/service-order/tasks/same-id/release',
+      '/api/v1/pilot/service-order/tasks/same-id/progress-events',
+    ])
+    expect(calls[1].headers!['Idempotency-Key']).not.toBe(calls[0].headers!['Idempotency-Key'])
+    expect(calls[2].headers!['Idempotency-Key']).toBe(calls[1].headers!['Idempotency-Key'])
+    expect(calls[4]).toMatchObject({ method: 'POST', data: body, headers: { 'If-Match': '"3"' } })
+  })
+  it('飞行作业显示订单类型，待整单开工时向飞手说明原因', () => {
+    const flight = { source: 'PRO_SERVICE', serviceType: 'SURVEY', orderStatus: 'AWAITING_START' } as PilotTask
+    expect(taskSourceLabel(flight)).toBe('测绘 · 飞行作业')
+    expect(startWaitReason(flight)).toContain('服务商操作员在工作台')
+    expect(taskSourceLabel({ source: 'INSPECTION', serviceType: null, visitNo: 2 })).toBe('第 2 次巡检')
   })
   it('同一命令重试复用幂等键，版本变化后新建', async () => {
     const cmd = taskCommands()
-    const task = { visitId: 'visit', version: 2 } as PilotTask
+    const task = { visitId: 'visit', version: 2, source: 'INSPECTION' } as PilotTask
     await cmd(task, 'claim')
     await cmd(task, 'claim')
     await cmd({ ...task, version: 3 }, 'release')

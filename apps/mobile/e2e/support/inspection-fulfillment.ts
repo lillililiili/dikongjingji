@@ -41,7 +41,18 @@ export async function publishAndAcceptInspection(
   await expect.poll(async () => (await json(await request.get(API + '/api/v1/inspection/service-orders/' + order.id, { headers: buyer.headers }))).status).toBe('ACCEPTED')
 }
 
-export async function createPilotTestOrder(request: APIRequestContext, provider: Session) {
+export async function createPilot(request: APIRequestContext, operator: Session) {
+  const mobile = randomPhone()
+  const created = await json(await request.post(API + '/api/v1/provider/pilots', {
+    headers: { ...operator.headers, 'Idempotency-Key': randomUUID() },
+    data: { displayName: '飞手' + mobile.slice(-5), mobile, licenseType: '机构登记', licenseNumber: 'TEST-' + mobile, licenseValidUntil: '2032-12-31' },
+  }))
+  const auth = await json(await request.post(API + '/api/v1/auth/login', { data: { loginName: mobile, password: created.initialPassword } }))
+  const session = { token: auth.accessToken, headers: { Authorization: 'Bearer ' + auth.accessToken } }
+  return { session, id: created.pilot.id, version: created.pilot.version }
+}
+
+export async function createPilotTestOrder(request: APIRequestContext, provider: Session, visitCount = 1) {
   const buyer = await signUpByApi(request, randomPhone())
   const serviceId = '33333333-3333-3333-3333-333333333333'
   const startDate = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10)
@@ -63,7 +74,11 @@ export async function createPilotTestOrder(request: APIRequestContext, provider:
   const plan = await json(await request.post(API + '/api/v1/provider/inspection/reservations/' + r.id + '/plans', {
     headers: { ...provider.headers, 'If-Match': '"' + r.version + '"', 'Idempotency-Key': randomUUID() }, data: {
       providerId: r.providerId, validUntil: new Date(Date.now() + 48 * 3600000).toISOString(),
-      visits: [{ plannedDate: available.preferredServiceDate }], summary: '巡检作业测试', scopeSummary: '检查设备',
+      visits: Array.from({ length: visitCount }, (_, day) => {
+        const date = new Date(available.preferredServiceDate)
+        date.setUTCDate(date.getUTCDate() + day)
+        return { plannedDate: date.toISOString().slice(0, 10) }
+      }), summary: '巡检作业测试', scopeSummary: '检查设备',
       serviceMethods: [{ code: 'THERMAL', label: '红外巡检' }], deliveryTerms: { reportDueHours: 24, mediaRetentionDays: 90 },
       currency: 'CNY', planItems: [{ code: 'THERMAL', name: '设备检查', quantity: 1, unit: '组', unitPriceMinor: 20000 }],
       deliverables: [{ code: 'REPORT', name: '检查报告', fileType: 'INSPECTION_REPORT' }],

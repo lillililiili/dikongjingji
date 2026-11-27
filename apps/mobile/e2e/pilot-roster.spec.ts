@@ -22,7 +22,7 @@ async function screenshot(page: Page, info: TestInfo, name: string) {
   await info.attach(name, { path: file, contentType: 'image/png' })
 }
 
-test('工作台修改飞手执照同步到客户履约页，重置口令、停用与重新启用即时生效', async ({ page, browser, request }, info) => {
+test('工作台修改飞手执照同步到客户履约页，重置密码、停用与重新启用即时生效', async ({ page, browser, request }, info) => {
   const provider = (await apiLogin(request, 'dev-provider'))!
   const order = await createPilotTestOrder(request, provider)
   await payInspectionNode(request, order.buyer, order.order.id, 1)
@@ -84,13 +84,13 @@ test('工作台修改飞手执照同步到客户履约页，重置口令、停�
   expect(customerOrder.visits[0].pilot.certified).toBe(true)
   expect(JSON.stringify(customerOrder)).not.toContain(license)
   expect(JSON.stringify(customerOrder)).not.toContain(mobile)
-  await row.getByRole('button', { name: '重置口令' }).click()
+  await row.getByRole('button', { name: '重置密码' }).click()
   const reset = page.locator('.el-message-box').getByRole('button', { name: '确认重置' })
   await expect(reset).toBeVisible()
   await screenshot(page, info, '04-reset-confirmation')
   await reset.click()
-  const issued = page.getByRole('dialog', { name: '工作口令已重置' })
-  const replacement = await issued.locator('code').innerText()
+  const issued = page.getByRole('dialog', { name: '密码已重置' })
+  const replacement = await issued.locator('p').filter({ hasText: /^新密码/ }).locator('code').innerText()
   await issued.getByRole('button', { name: '已保存登录信息' }).click()
   const me = API + '/api/v1/pilot/me'
   const authEndpoint = API + '/api/v1/auth/login'

@@ -29,7 +29,7 @@ class ServiceOrderMapperContractTest {
                 .map(ServiceOrderMapperContractTest::sql)
                 .toList();
 
-        assertThat(statements).hasSize(41);
+        assertThat(statements).hasSize(43);
         assertThat(statements).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
     }
 

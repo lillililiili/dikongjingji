@@ -47,7 +47,6 @@ const visitPilots = shallowRef<Record<string, VisitPilot>>({})
 const pilotError = ref('')
 const assigning = shallowRef<{ visitNo: number, assignment: VisitPilot } | null>(null)
 const recalling = ref(false)
-const managedPilotIds = computed(() => new Set(Object.values(visitPilots.value).map(v => v.pilotId).filter(Boolean)))
 
 const reservationId = computed(() => String(route.params.reservationId ?? ''))
 const reservation = shallowRef<Reservation | null>(null)
@@ -92,17 +91,22 @@ async function loadPilots() {
   } catch (failure) { pilotError.value = errorMessage(failure) }
 }
 
+const dispatchOpen = computed(() => order.value?.paymentMode === 'NODES' && order.value.status !== 'CANCELLED'
+  && !!order.value.paymentNodes?.some(n => n.nodeType === 'DOWN_PAYMENT' && n.paidAt))
+
 function canAllocate(visit: ServiceVisit): boolean {
-  return visit.status === 'SCHEDULED' && order.value?.paymentMode === 'NODES'
-    && !!order.value.paymentNodes?.some(n => n.nodeType === 'DOWN_PAYMENT' && n.paidAt)
-    && order.value.status !== 'CANCELLED'
+  return dispatchOpen.value && visit.status === 'SCHEDULED'
+}
+
+function canRecall(visit: ServiceVisit): boolean {
+  return dispatchOpen.value && (visit.status === 'SCHEDULED' || visit.status === 'PENDING_SCHEDULE')
 }
 
 async function recall(assignment: VisitPilot) {
   if (!order.value || recalling.value) return
   recalling.value = true
   try {
-    if (!await confirmAction({ title: '收回巡检任务', message: '收回后，' + assignment.pilotName + '将停止接单，本机构其他飞手可以接取这次巡检。', confirmText: '确认收回' })) return
+    if (!await confirmAction({ title: '收回巡检任务', message: '收回后，' + assignment.pilotName + '将不再负责这次巡检。已排期的任务会重新开放接单。', confirmText: '确认收回' })) return
     await pilotApi.recall(order.value.id, assignment, newIdempotencyKey())
   } catch (failure) { showError(failure) }
   finally { await load(); recalling.value = false }
@@ -308,9 +312,9 @@ onMounted(() => {
               <template #default="{ row }">
                 <template v-if="visitPilots[row.id]">
                   <span>{{ visitPilots[row.id]?.pilotName || (canAllocate(row as ServiceVisit) ? '待接单' : '—') }}</span>
-                  <div v-if="canAllocate(row as ServiceVisit)">
-                    <el-button v-if="visitPilots[row.id]?.pilotId" link type="warning" :disabled="recalling" @click="recall(visitPilots[row.id]!)">收回</el-button>
-                    <el-button v-else link type="primary" @click="assigning = { visitNo: row.visitNo, assignment: visitPilots[row.id]! }">指定飞手</el-button>
+                  <div>
+                    <el-button v-if="visitPilots[row.id]?.pilotId && canRecall(row as ServiceVisit)" link type="warning" :disabled="recalling" @click="recall(visitPilots[row.id]!)">收回</el-button>
+                    <el-button v-else-if="!visitPilots[row.id]?.pilotId && canAllocate(row as ServiceVisit)" link type="primary" @click="assigning = { visitNo: row.visitNo, assignment: visitPilots[row.id]! }">指定飞手</el-button>
                   </div>
                 </template><span v-else class="muted">{{ pilotError ? '加载失败' : '—' }}</span>
               </template>
@@ -344,10 +348,10 @@ onMounted(() => {
 
   <PlanPublishDialog v-if="planDialog && reservation" :api="api" :reservation="reservation" :previous="previousPlan"
                      @published="done" @close="planDialog = false" />
-  <ArrangementDialog v-if="arrangeDialog && order" :api="api" :order="order" :managed-pilot-ids="managedPilotIds" @saved="done"
+  <ArrangementDialog v-if="arrangeDialog && order" :api="api" :order="order" @saved="done"
                      @close="arrangeDialog = false" />
   <VisitPilotDialog v-if="assigning && order" :order-id="order.id" :visit-no="assigning.visitNo" :assignment="assigning.assignment"
-                   @saved="done" @close="assigning = null" />
+                   @saved="done" @refresh="done" @close="assigning = null" />
   <VisitActionDialog v-if="visitDialog" :api="api" :visit="visitDialog.visit" :action="visitDialog.action"
                      @saved="done" @close="visitDialog = null" />
   <DeliveryPublishDialog v-if="deliveryDialog" :api="api" :visit="deliveryDialog.visit" :plan="deliveryDialog.plan" @published="done"

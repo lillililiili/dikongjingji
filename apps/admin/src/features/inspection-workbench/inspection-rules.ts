@@ -27,9 +27,13 @@ export function visitServiceCompleted(visit: Pick<ServiceVisit, 'status' | 'prog
     || visit.progress.some((event) => event.eventCode === 'SERVICE_COMPLETED')
 }
 
-export function hasTeamAndDevice(order: Pick<ServiceOrder, 'assignments'>): boolean {
-  return order.assignments.some((item) => item.type === 'TEAM_MEMBER')
-    && order.assignments.some((item) => item.type === 'DEVICE')
+export function hasTeamAndDevice(order: Pick<ServiceOrder, 'assignments' | 'visits'>, visit: ServiceVisit): boolean {
+  // 服务单汇总也包含其他巡检次绑定的飞手和飞手现场登记的设备。
+  const hasTeam = !!visit.pilot || order.assignments.some(item => item.type === 'TEAM_MEMBER'
+    && !order.visits.some(other => other.pilot?.pilotId === item.resourceId))
+  const hasDevice = order.assignments.some(item => item.type === 'DEVICE'
+    && !order.visits.some(other => other.id !== visit.id && other.id === item.resourceId))
+  return hasTeam && hasDevice
 }
 
 export interface VisitActionState {
@@ -60,7 +64,7 @@ export function visitActions(
       return [ok('SCHEDULE'), blocked('SERVICE_STARTED', '先排期')]
     case 'SCHEDULED': {
       const previous = order.visits.find((other) => other.visitNo === visit.visitNo - 1)
-      const start = !hasTeamAndDevice(order)
+      const start = !hasTeamAndDevice(order, visit)
         ? blocked('SERVICE_STARTED', '先安排人员和设备（各至少一项）')
         : previous && !visitServiceCompleted(previous)
           ? blocked('SERVICE_STARTED', `第 ${previous.visitNo} 次巡检现场还没完成`)

@@ -131,6 +131,19 @@ public interface ServiceOrderMapper {
     @Select(ORDER_COLUMNS + "WHERE o.id = #{orderId} AND o.provider_id = #{providerId} FOR UPDATE OF o")
     OrderRow lockProviderOrder(@Param("providerId") UUID providerId, @Param("orderId") UUID orderId);
 
+    @Select("SELECT EXISTS (SELECT 1 FROM service_order_flight_task WHERE order_id=#{orderId} AND status IN ('AVAILABLE','ASSIGNED','IN_PROGRESS'))")
+    boolean hasUnfinishedFlightTasks(UUID orderId);
+
+    @Insert("""
+            WITH withdrawn AS (
+                UPDATE service_order_flight_task SET status='CANCELLED',version=version+1
+                WHERE order_id=#{orderId} AND status IN ('AVAILABLE','ASSIGNED','IN_PROGRESS') RETURNING id,pilot_id
+            )
+            INSERT INTO service_order_flight_event(task_id,actor_id,pilot_id,event_code,message)
+            SELECT id,#{actorId},pilot_id,'CANCELLED','订单已关闭，飞行作业已撤销' FROM withdrawn
+            """)
+    void cancelFlightTasks(@Param("orderId") UUID orderId, @Param("actorId") UUID actorId);
+
     /** 交易回调：按付款尝试找到的订单。 */
     @Select(ORDER_COLUMNS + "WHERE o.id = #{orderId} FOR UPDATE OF o")
     OrderRow lockOrderById(@Param("orderId") UUID orderId);

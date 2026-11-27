@@ -4,9 +4,9 @@ export interface PilotProfile {
   id: string
   displayName: string
   mobile: string
-  licenseType: string
-  licenseNumber: string
-  licenseValidUntil: string
+  licenseType: string | null
+  licenseNumber: string | null
+  licenseValidUntil: string | null
   status: 'ACTIVE' | 'DISABLED'
   certified: boolean
   version: number

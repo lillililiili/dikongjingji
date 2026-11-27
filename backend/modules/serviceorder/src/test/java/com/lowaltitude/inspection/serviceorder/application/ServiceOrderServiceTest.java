@@ -170,6 +170,11 @@ class ServiceOrderServiceTest {
         assertThat(service.readMine(CUSTOMER, orderId).stagedFiles()).isEmpty();
         assertRejected(Error.NOT_FOUND, () -> service.createDownload(CUSTOMER, orderId, file.fileId()));
 
+        mapper.unfinishedFlightWork.add(orderId);
+        assertThat(service.readForProvider(PROVIDER, orderId).actions().deliver()).isFalse();
+        assertRejected(Error.STATE_INVALID, () -> service.deliver(PROVIDER, OPERATOR, orderId, staged.version(),
+                "成片已交付", List.of(file.fileId())));
+        mapper.unfinishedFlightWork.remove(orderId);
         ServiceOrderView delivered = service.deliver(PROVIDER, OPERATOR, orderId, staged.version(), "成片已交付",
                 List.of(file.fileId()));
         assertThat(delivered.status()).isEqualTo(ServiceOrderStatus.DELIVERED);
@@ -387,6 +392,18 @@ class ServiceOrderServiceTest {
     // ---- 内存 mapper ----
 
     private static final class InMemoryMapper implements ServiceOrderMapper {
+        final Set<UUID> unfinishedFlightWork = new java.util.HashSet<>();
+
+        @Override
+        public boolean hasUnfinishedFlightTasks(UUID orderId) {
+            return unfinishedFlightWork.contains(orderId);
+        }
+
+        @Override
+        public void cancelFlightTasks(UUID orderId, UUID actorId) {
+            unfinishedFlightWork.remove(orderId);
+        }
+
 
         final Map<UUID, OrderRow> orders = new HashMap<>();
         final List<LineRow> lines = new ArrayList<>();

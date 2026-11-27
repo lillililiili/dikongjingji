@@ -286,6 +286,19 @@ public interface ServiceFlowPersistenceMapper {
             """)
     List<OrderAssignmentRow> findOrderAssignments(@Param("orderId") UUID orderId);
 
+    @Select("""
+            SELECT EXISTS (
+                SELECT 1 FROM inspection_service_visit v WHERE v.id = #{visitId} AND v.service_order_id = #{orderId}
+                  AND (v.pilot_id IS NOT NULL OR EXISTS (
+                      SELECT 1 FROM inspection_order_assignment a
+                      WHERE a.service_order_id = v.service_order_id AND a.assignment_type = 'TEAM_MEMBER'))
+                  AND (v.pilot_device_name IS NOT NULL OR EXISTS (
+                      SELECT 1 FROM inspection_order_assignment a
+                      WHERE a.service_order_id = v.service_order_id AND a.assignment_type = 'DEVICE'))
+            )
+            """)
+    boolean hasVisitTeamAndDevice(@Param("orderId") UUID orderId, @Param("visitId") UUID visitId);
+
     record VisitPilotRow(UUID visitId, UUID pilotId, String displayName, boolean certified) {}
 
     @Select("""

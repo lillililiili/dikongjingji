@@ -14,6 +14,7 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -40,9 +41,9 @@ class PilotTasks {
              (v.status IN ('DELIVERED','ACCEPTED','REWORK') OR EXISTS
                (SELECT 1 FROM inspection_order_progress e WHERE e.visit_id=v.id AND e.event_code='SERVICE_COMPLETED'))
              """;
-    private static final String COLUMNS =
+    static final String COLUMNS =
             """
-             SELECT v.id,v.service_order_id,v.visit_no,v.status,v.planned_start_at,v.version,v.pilot_id,
+             SELECT v.id,v.service_order_id,v.visit_no,v.status,v.planned_date,v.planned_start_at,v.version,v.pilot_id,
                     v.pilot_schedule_changed,r.service_title_snapshot,coalesce(c.city_name,r.city_code) area_name,
                     """
                     + FINISHED
@@ -83,6 +84,7 @@ class PilotTasks {
             UUID orderId,
             String serviceName,
             int visitNo,
+            LocalDate plannedDate,
             Instant plannedStartAt,
             String areaName,
             List<String> inspectionItems,
@@ -95,13 +97,16 @@ class PilotTasks {
             String contactName,
             String contactMobileMasked,
             List<Event> progress,
-            String deviceName) {}
+            String deviceName,
+            String source,
+            String serviceType,
+            String orderStatus) {}
 
     record Event(String eventCode, String message, Instant occurredAt) {}
 
     record Binding(UUID visitId, UUID pilotId, String pilotName, boolean certified, int version) {}
 
-    record Reminder(UUID id, String title, String body, Instant occurredAt, UUID visitId) {}
+    record Reminder(UUID id, String title, String body, Instant occurredAt, UUID visitId, String source) {}
 
     record Progress(OrderProgressCode eventCode, String message, String deviceName) {}
 
@@ -110,6 +115,7 @@ class PilotTasks {
             UUID order,
             int no,
             String visitStatus,
+            LocalDate plannedDate,
             Instant start,
             int version,
             UUID pilot,
@@ -130,10 +136,27 @@ class PilotTasks {
     @Transactional
     public Page list(CurrentSubject actor, String scope, String status, int page, int size) {
         accounts.lockActive(actor);
-        if (page < 1 || page > 100000 || size < 1 || size > 100)
-            throw new PlanValidationException();
-        String where = FROM + " WHERE " + ELIGIBLE;
+        checkPage(page, size);
         List<Object> args = new java.util.ArrayList<>();
+        String where = inspectionListFilter(actor, scope, status, args);
+        long total = db.queryForObject("SELECT count(*) " + where, Long.class, args.toArray());
+        args.add(size);
+        args.add((page - 1) * size);
+        List<Task> items = db.query(COLUMNS + where + " ORDER BY v.planned_start_at NULLS LAST,v.id LIMIT ? OFFSET ?",
+                this::summary, args.toArray());
+        return new Page(items, total, page, size);
+    }
+
+    static void checkPage(int page, int size) {
+        if (page < 1 || page > 100000 || size < 1 || size > 100) throw new PlanValidationException();
+    }
+
+    Task summary(ResultSet rs, int index) throws SQLException {
+        return task(row(rs), null, List.of());
+    }
+
+    static String inspectionListFilter(CurrentSubject actor, String scope, String status, List<Object> args) {
+        String where = FROM + " WHERE " + ELIGIBLE;
         args.add(actor.organizationId());
         if ("HALL".equals(scope)) {
             if (status != null && !status.isBlank()) throw new PlanValidationException();
@@ -150,17 +173,7 @@ class PilotTasks {
                             default -> throw new PlanValidationException();
                         };
         } else throw new PlanValidationException();
-        long total = db.queryForObject("SELECT count(*) " + where, Long.class, args.toArray());
-        args.add(size);
-        args.add((page - 1) * size);
-        List<Task> items =
-                db.query(
-                        COLUMNS
-                                + where
-                                + " ORDER BY v.planned_start_at NULLS LAST,v.id LIMIT ? OFFSET ?",
-                        (rs, n) -> task(row(rs), null, List.of()),
-                        args.toArray());
-        return new Page(items, total, page, size);
+        return where;
     }
 
     @Transactional
@@ -356,11 +369,17 @@ class PilotTasks {
         accounts.lockActive(actor);
         return db.query(
                 """
-                SELECT m.id,m.title,m.body,m.occurred_at,CASE WHEN EXISTS (
+                SELECT m.id,m.title,m.body,m.occurred_at,CASE WHEN left(m.event_code,12)='PRO_SERVICE_' THEN
+                  CASE WHEN EXISTS (SELECT 1 FROM service_order_flight_task f JOIN service_order so ON so.id=f.order_id
+                      WHERE f.id=m.target_id AND so.provider_id=? AND f.pilot_id=m.recipient_id
+                        AND so.status NOT IN ('CANCELLED','TERMINATED') AND f.status<>'CANCELLED') THEN m.target_id END
+                  WHEN EXISTS (
                     SELECT 1 FROM inspection_service_visit v JOIN inspection_service_order o ON o.id=v.service_order_id
                     WHERE v.id=m.target_id AND v.pilot_id=m.recipient_id AND
                 """ + ELIGIBLE + """
-                    ) THEN m.target_id END target_id FROM notification_message m WHERE m.recipient_id=?
+                    ) THEN m.target_id END target_id,
+                    CASE WHEN left(m.event_code,12)='PRO_SERVICE_' THEN 'PRO_SERVICE' ELSE 'INSPECTION' END source
+                    FROM notification_message m WHERE m.recipient_id=?
                       AND m.category='PILOT_TASK' AND m.status='ACTIVE' ORDER BY m.occurred_at DESC,m.id DESC LIMIT 100
                 """,
                 (rs, n) ->
@@ -369,7 +388,8 @@ class PilotTasks {
                                 rs.getString(2),
                                 rs.getString(3),
                                 rs.getTimestamp(4).toInstant(),
-                                rs.getObject(5, UUID.class)),
+                                rs.getObject(5, UUID.class),rs.getString(6)),
+                actor.organizationId(),
                 actor.organizationId(),
                 actor.subjectId());
     }
@@ -438,6 +458,7 @@ class PilotTasks {
                 r.getObject("service_order_id", UUID.class),
                 r.getInt("visit_no"),
                 r.getString("status"),
+                r.getObject("planned_date", LocalDate.class),
                 start == null ? null : start.toInstant(),
                 r.getInt("version"),
                 r.getObject("pilot_id", UUID.class),
@@ -459,6 +480,7 @@ class PilotTasks {
                 r.order(),
                 r.title(),
                 r.no(),
+                r.plannedDate(),
                 r.start(),
                 r.city(),
                 r.items(),
@@ -471,7 +493,7 @@ class PilotTasks {
                 detail == null ? null : detail.contact(),
                 detail == null ? null : detail.mobile(),
                 events,
-                detail == null ? null : detail.device());
+                detail == null ? null : detail.device(), "INSPECTION", null, null);
     }
 
     private String decrypted(ResultSet rs, int col) throws SQLException {

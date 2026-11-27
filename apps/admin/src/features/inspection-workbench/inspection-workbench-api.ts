@@ -217,6 +217,7 @@ export interface ServiceVisit {
   startedAt?: string | null
   deliveredAt?: string | null
   acceptedAt?: string | null
+  pilot?: { pilotId: string, displayName: string, certified: boolean } | null
   version: number
 }
 

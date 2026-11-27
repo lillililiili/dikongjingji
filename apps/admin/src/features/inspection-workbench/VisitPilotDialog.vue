@@ -3,17 +3,18 @@ import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { http } from '@/core/http'
 import { newIdempotencyKey } from '@/core/http/api-client'
-import { errorMessage } from '@/core/http/api-error'
+import { ApiRequestError, errorMessage } from '@/core/http/api-error'
 import { createPilotApi, type PilotProfile, type VisitPilot } from './pilot-api'
 
 const props = defineProps<{ orderId: string, visitNo: number, assignment: VisitPilot }>()
-const emit = defineEmits<{ close: [], saved: [] }>()
+const emit = defineEmits<{ close: [], saved: [], refresh: [] }>()
 const api = createPilotApi(http)
 const pilots = shallowRef<PilotProfile[]>([])
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
 const loadFailed = ref(false)
+const stale = ref(false)
 const selected = ref('')
 const active = computed(() => pilots.value.filter(p => p.status === 'ACTIVE'))
 let lastSelection = ''
@@ -27,7 +28,7 @@ async function load() {
   finally { loading.value = false }
 }
 async function assign() {
-  if (!selected.value || saving.value) return
+  if (!selected.value || saving.value || stale.value) return
   if (lastSelection !== selected.value) {
     lastSelection = selected.value
     key = newIdempotencyKey()
@@ -38,7 +39,10 @@ async function assign() {
     await api.assign(props.orderId, props.assignment, selected.value, key)
     ElMessage.success('已指定接单飞手')
     emit('saved')
-  } catch (failure) { error.value = errorMessage(failure) }
+  } catch (failure) {
+    stale.value = failure instanceof ApiRequestError && (failure.status === 409 || failure.status === 412)
+    error.value = errorMessage(failure)
+  }
   finally { saving.value = false }
 }
 onMounted(load)
@@ -56,8 +60,9 @@ onMounted(load)
     </el-form>
     <p v-if="!loading && !loadFailed && !active.length">当前没有在职飞手，请先在「飞手管理」开通账号。</p>
     <el-alert v-if="error" type="error" :title="error" :closable="false">
-      <el-button v-if="loadFailed" @click="load">重试</el-button></el-alert>
+      <el-button v-if="loadFailed" @click="load">重试</el-button>
+      <el-button v-if="stale" @click="emit('refresh')">查看最新安排</el-button></el-alert>
     <template #footer><el-button :disabled="saving" @click="emit('close')">取消</el-button>
-      <el-button type="primary" :disabled="!selected" :loading="saving" @click="assign">确认指定</el-button></template>
+      <el-button type="primary" :disabled="!selected || stale" :loading="saving" @click="assign">确认指定</el-button></template>
   </el-dialog>
 </template>

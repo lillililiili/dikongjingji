@@ -2,7 +2,7 @@
 import { openSupportChat } from '@/features/support/application/support-entry'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
 import { computed, ref } from 'vue'
-import { onBackPress, onLoad, onShow } from '@dcloudio/uni-app'
+import { onBackPress, onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { providerCredentialLabel } from '@/shared/ui/qualification'
@@ -16,7 +16,7 @@ import type {
   InspectionPlan,
   InspectionServiceOrder,
 } from '../../../data/service-flow/inspection-plan-api'
-import { inspectionPlanApi } from '../../../data/service-flow/uni-booking-http-client'
+import { ApiRequestError, inspectionPlanApi } from '../../../data/service-flow/uni-booking-http-client'
 import {
   buildInspectionDeliveryUrl,
   buildInspectionOrderCenterUrl,
@@ -42,6 +42,8 @@ const isLoading = ref(true)
 const loadError = ref('')
 const serviceOrderId = ref('')
 const latestLoad = createLatestRequestCoordinator()
+let visible = false
+let refreshTimer: ReturnType<typeof setTimeout> | undefined
 
 const pendingAcceptance = computed(() =>
   order.value ? describePendingAcceptance(order.value.visits) : null)
@@ -79,23 +81,56 @@ onBackPress((event) => {
 
 // Coming back from acceptance has to show the new state without a blank reload.
 onShow(() => {
+  visible = true
   if (order.value) void refresh()
 })
 
+function clearRefreshTimer(): void {
+  clearTimeout(refreshTimer)
+  refreshTimer = undefined
+}
+
+function pauseRefresh(): void {
+  visible = false
+  clearRefreshTimer()
+}
+onHide(pauseRefresh)
+onUnload(() => {
+  pauseRefresh()
+  latestLoad.begin()
+})
+
+function scheduleRefresh(): void {
+  if (!visible || !order.value || order.value.status === 'CANCELLED'
+    || (order.value.status === 'ACCEPTED' && !duePayment.value)) return
+  refreshTimer = setTimeout(() => {
+    if (typeof document !== 'undefined' && document.hidden) scheduleRefresh()
+    else void refresh()
+  }, 10_000)
+}
+
 async function loadOrderAndPlan(): Promise<[InspectionServiceOrder, InspectionPlan]> {
   const current = await inspectionPlanApi.getServiceOrder(serviceOrderId.value)
-  return [current, await inspectionPlanApi.getPlan(current.planId)]
+  const confirmedPlan = plan.value?.id === current.planId ? plan.value : await inspectionPlanApi.getPlan(current.planId)
+  return [current, confirmedPlan]
 }
 
 async function refresh(): Promise<void> {
+  clearRefreshTimer()
   const result = await runLatestRequest(latestLoad, loadOrderAndPlan)
+  if (result.status === 'discarded') return
   if (result.status === 'success') {
     [order.value, plan.value] = result.value
     loadError.value = ''
-  } else if (result.status === 'error') {
+  } else {
     const { error } = result
     loadError.value = error instanceof Error ? error.message : '服务安排加载失败'
+    if (error instanceof ApiRequestError && [401, 403, 404].includes(error.status)) {
+      order.value = null
+      plan.value = null
+    }
   }
+  scheduleRefresh()
 }
 
 async function reload(): Promise<void> {

@@ -21,7 +21,6 @@ import {
 const props = defineProps<{
   api: InspectionWorkbenchApi
   order: ServiceOrder
-  managedPilotIds: ReadonlySet<string | null>
 }>()
 
 const emit = defineEmits<{
@@ -44,7 +43,8 @@ function newId(): string {
   return crypto.randomUUID()
 }
 
-const editable = props.order.assignments.filter(item => !props.managedPilotIds.has(item.resourceId))
+const editable = props.order.assignments.filter(item => !props.order.visits.some(visit =>
+  item.type === 'DEVICE' ? visit.id === item.resourceId : visit.pilot?.pilotId === item.resourceId))
 const rows = reactive<Row[]>(editable.length > 0
   ? editable.map((item) => ({
     type: item.type,

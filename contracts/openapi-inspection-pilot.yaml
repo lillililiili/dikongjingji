@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
-  title: 飞手与本机构巡检任务
-  version: 1.0.0
+  title: 飞手与本机构巡检、通用服务飞行作业
+  version: 1.1.0
   description: >
     飞手和服务商操作员各自使用已有的账号密码登录接口签发的访问令牌。飞手工作账号只归一个服务商。
-    所有操作均在服务端校验当前机构。任务的一次写操作使用同一个 UUID 重试，If-Match 取巡检次或飞手资料的版本号。
+    所有操作均在服务端校验当前机构。每次写操作使用同一个 UUID 重试。需要 If-Match 的操作取巡检次、飞行作业或飞手资料的当前版本。
     返回 401 表示需重新登录，403 表示身份或权限不符，404 表示资源不可见，409/412 表示状态或版本已变化。
 security: [{bearer: []}]
 paths:
@@ -18,14 +18,14 @@ paths:
           content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/Profile'}}}}}}
     post:
       operationId: createProviderPilot
-      summary: 开通独立工作账号，初始口令仅在首次成功响应提供
+      summary: 开通独立工作账号，初始密码仅在首次成功响应提供
       parameters: [{$ref: '#/components/parameters/key'}]
       requestBody:
         required: true
         content: {application/json: {schema: {allOf: [{$ref: '#/components/schemas/ProfileInput'}, {required: [mobile]}]}}}
       responses:
         '201':
-          description: 初始口令已按哈希保存，重放返回相同账号且 initialPassword 为空。
+          description: 初始密码已按哈希保存，重放返回相同账号且 initialPassword 为空。
           content: {application/json: {schema: {type: object, properties: {pilot: {$ref: '#/components/schemas/Profile'}, initialPassword: {type: [string, 'null']}}}}}
   /api/v1/provider/pilots/{id}:
     parameters: [{$ref: '#/components/parameters/id'}]
@@ -51,11 +51,11 @@ paths:
     parameters: [{$ref: '#/components/parameters/id'}]
     post:
       operationId: resetPilotWorkPassword
-      summary: 服务商重置本机构在职飞手的工作口令，旧会话失效
+      summary: 服务商重置本机构在职飞手的密码，旧会话失效
       parameters: [{$ref: '#/components/parameters/key'}, {$ref: '#/components/parameters/version'}]
       responses:
         '200':
-          description: 随机新口令仅在首次成功响应显示；重放返回相同账号且 initialPassword 为空。
+          description: 随机新密码仅在首次成功响应显示；重放返回相同账号且 initialPassword 为空。
           content: {application/json: {schema: {type: object, properties: {pilot: {$ref: '#/components/schemas/Profile'}, initialPassword: {type: [string, 'null']}}}}}
   /api/v1/pilot/me:
     get:
@@ -64,7 +64,7 @@ paths:
   /api/v1/pilot/me/password:
     put:
       operationId: changePilotPassword
-      summary: 验证当前口令后修改，成功后重新登录
+      summary: 验证当前密码后修改，成功后重新登录
       requestBody:
         required: true
         content:
@@ -73,9 +73,123 @@ paths:
               type: object
               required: [currentPassword,newPassword]
               properties:
-                currentPassword: {type: string, writeOnly: true}
-                newPassword: {type: string, writeOnly: true, minLength: 8, maxLength: 64}
-      responses: {'204': {description: 口令已更改}}
+                currentPassword: {type: string, writeOnly: true, minLength: 1, maxLength: 100}
+                newPassword:
+                  type: string
+                  writeOnly: true
+                  minLength: 8
+                  maxLength: 64
+                  description: 含英文字母和数字，无空白或控制字符，与当前密码不同。按 UTF-8 编码最多 72 字节。
+      responses:
+        '204': {description: 密码已更改，需重新登录}
+        '400': {description: 密码不符合规则，message 说明具体原因}
+        '409': {description: 当前密码不正确}
+  /api/v1/pilot/tasks:
+    get:
+      operationId: listPilotTasksBySource
+      summary: 本机构巡检与通用服务飞行作业，按计划开工时间统一排序和分页
+      parameters:
+        - {in: query, name: scope, schema: {enum: [HALL,MINE], default: HALL}}
+        - {in: query, name: status, description: 仅 MINE 支持筛选, schema: {enum: [PENDING,IN_PROGRESS,COMPLETED]}}
+        - {in: query, name: page, schema: {type: integer, minimum: 1, maximum: 100000, default: 1}}
+        - {in: query, name: pageSize, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+      responses:
+        '200':
+          description: 本机构公开可领任务或本人的任务，列表字段不含详细地址、现场联系人或电话
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items,total,page,pageSize]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Task'}}
+                  total: {type: integer}
+                  page: {type: integer}
+                  pageSize: {type: integer}
+  /api/v1/pilot/service-order/tasks/{id}:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get:
+      operationId: getPilotServiceOrderTask
+      responses:
+        '200':
+          description: 本机构可领飞行作业或本人作业详情，已承接者可读取地址和联系人姓名
+          content: {application/json: {schema: {$ref: '#/components/schemas/Task'}}}
+  /api/v1/pilot/service-order/tasks/{id}/claim:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      operationId: claimServiceOrderFlightTask
+      summary: 已付款即可接单，领取行为不触发整单开工
+      parameters: [{$ref: '#/components/parameters/key'}, {$ref: '#/components/parameters/version'}]
+      responses: {'204': {description: 领取成功}, '409': {description: 作业状态已变化}, '412': {description: 版本已变化}}
+  /api/v1/pilot/service-order/tasks/{id}/release:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      operationId: releaseServiceOrderFlightTask
+      parameters: [{$ref: '#/components/parameters/key'}, {$ref: '#/components/parameters/version'}]
+      responses: {'204': {description: 已释放至大厅}, '409': {description: 作业状态或时限不允许放弃}}
+  /api/v1/pilot/service-order/tasks/{id}/progress-events:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      operationId: addServiceOrderFlightProgress
+      summary: 本人已接作业仅在整单 IN_SERVICE 或 REWORK 时可开工
+      parameters: [{$ref: '#/components/parameters/key'}, {$ref: '#/components/parameters/version'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventCode,message]
+              properties:
+                eventCode: {enum: [SERVICE_STARTED,SERVICE_PROGRESS,SERVICE_COMPLETED]}
+                message: {type: string, minLength: 1, maxLength: 500}
+                deviceName: {type: string, maxLength: 120, description: 开工必填}
+      responses: {'204': {description: 已记录现场操作}, '409': {description: 作业或整单状态不允许此操作}}
+  /api/v1/provider/service-orders/{orderId}/flight-tasks:
+    parameters: [{$ref: '#/components/parameters/order'}]
+    get:
+      operationId: listServiceOrderFlightTasks
+      responses:
+        '200':
+          description: 本机构订单的全部飞行作业、承接人和作业记录
+          content: {application/json: {schema: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/FlightTask'}}}}}}
+    post:
+      operationId: createServiceOrderFlightTask
+      summary: 付款后发布一项作业，可同时指定本机构在职飞手
+      parameters: [{$ref: '#/components/parameters/key'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title,plannedStartAt]
+              properties:
+                title: {type: string, minLength: 1, maxLength: 80, description: 大厅可公开展示的作业内容}
+                plannedStartAt: {type: string, format: date-time}
+                pilotId: {type: [string,'null'], format: uuid}
+      responses: {'201': {$ref: '#/components/responses/FlightTask'}, '409': {description: 服务订单状态不支持派工}}
+  /api/v1/provider/service-orders/{orderId}/flight-tasks/{id}/pilot:
+    parameters: [{$ref: '#/components/parameters/order'}, {$ref: '#/components/parameters/id'}]
+    put:
+      operationId: assignServiceOrderFlightTask
+      summary: 指定待接作业，或在原承接飞手已停用时移交进行中的作业
+      parameters: [{$ref: '#/components/parameters/key'}, {$ref: '#/components/parameters/version'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [pilotId], properties: {pilotId: {type: string, format: uuid}}}}}
+      responses: {'200': {$ref: '#/components/responses/FlightTask'}}
+    delete:
+      operationId: recallServiceOrderFlightTask
+      parameters: [{$ref: '#/components/parameters/key'}, {$ref: '#/components/parameters/version'}]
+      responses: {'200': {$ref: '#/components/responses/FlightTask'}}
+  /api/v1/provider/service-orders/{orderId}/flight-tasks/{id}:
+    parameters: [{$ref: '#/components/parameters/order'}, {$ref: '#/components/parameters/id'}]
+    delete:
+      operationId: withdrawServiceOrderFlightTask
+      summary: 撤销未开工的一次作业并保留历史
+      parameters: [{$ref: '#/components/parameters/key'}, {$ref: '#/components/parameters/version'}]
+      responses: {'200': {$ref: '#/components/responses/FlightTask'}}
   /api/v1/pilot/inspection/tasks:
     get:
       operationId: listPilotTasks
@@ -191,6 +305,7 @@ paths:
                         body: {type: string}
                         occurredAt: {type: string, format: date-time}
                         visitId: {type: [string,'null'], format: uuid, description: 仅当前仍然可见的本人任务提供详情跳转}
+                        source: {enum: [INSPECTION,PRO_SERVICE]}
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer, bearerFormat: JWT}
@@ -200,6 +315,9 @@ components:
     key: {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
     version: {in: header, name: If-Match, required: true, description: 带引号的数字版本, schema: {type: string}}
   responses:
+    FlightTask:
+      description: 飞行作业当前状态
+      content: {application/json: {schema: {$ref: '#/components/schemas/FlightTask'}}}
     Binding:
       description: 本次巡检的最新承接状态
       content: {application/json: {schema: {$ref: '#/components/schemas/Binding'}}}
@@ -207,6 +325,27 @@ components:
       description: 飞手资料，持证标志按北京时间的执照有效期计算
       content: {application/json: {schema: {$ref: '#/components/schemas/Profile'}}}
   schemas:
+    FlightTask:
+      type: object
+      required: [id,orderId,title,plannedStartAt,status,version,canTransfer,progress]
+      properties:
+        id: {type: string, format: uuid}
+        orderId: {type: string, format: uuid}
+        title: {type: string}
+        plannedStartAt: {type: string, format: date-time}
+        pilotId: {type: [string,'null'], format: uuid}
+        pilotName: {type: [string,'null']}
+        status: {enum: [AVAILABLE,ASSIGNED,IN_PROGRESS,COMPLETED,CANCELLED]}
+        canTransfer: {type: boolean, description: 当前进行中的作业可移交给本机构其他在职飞手}
+        version: {type: integer}
+        progress:
+          type: array
+          items:
+            type: object
+            properties:
+              eventCode: {type: string}
+              message: {type: string}
+              occurredAt: {type: string, format: date-time}
     ProfileInput:
       type: object
       required: [displayName]
@@ -239,11 +378,15 @@ components:
     Task:
       type: object
       properties:
+        source: {enum: [INSPECTION,PRO_SERVICE], description: 结合 visitId 打开相应的详情与操作接口}
+        serviceType: {enum: [AERIAL,SURVEY,MAINTENANCE,TECH_SUPPORT,null]}
+        orderStatus: {type: [string,'null'], description: 通用服务订单的当前状态}
         visitId: {type: string, format: uuid}
         orderId: {type: string, format: uuid}
         serviceName: {type: string}
         visitNo: {type: integer}
         areaName: {type: string, description: 现有预约在城市目录登记的公开作业区域}
+        plannedDate: {type: string, format: date, description: 当前方案或已批准改期的作业日期}
         plannedStartAt: {type: [string,'null'], format: date-time}
         status: {enum: [AVAILABLE,PENDING,IN_PROGRESS,COMPLETED]}
         inspectionItems: {type: array, items: {type: string}}
