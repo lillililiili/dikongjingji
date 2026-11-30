@@ -6,6 +6,7 @@ import type {
 } from '../data/service-flow/inspection-plan-api'
 import {
   describeArrangement,
+  describeCancellation,
   describeFulfillmentProgress,
   describePendingAcceptance,
   toVisitRows,
@@ -340,6 +341,35 @@ describe('visit reschedule on the card (F18)', () => {
       reschedule: { ...request, status: 'APPROVED', decidedAt: at(11, 28, 12) },
     })], null)[0]
     expect(moved?.note).toBe('原定 12/01，服务商已改期')
+  })
+})
+
+// 服务单取消后：不再有“下次巡检”，没做的巡检显示已取消、不能再申请改期，退款说明按首付有没有付写。
+describe('a cancelled service order', () => {
+  const visits = [
+    visit(1, 'PENDING_SCHEDULE', '2026-12-08', { reschedulable: true }),
+    visit(2, 'SCHEDULED', '2026-12-10'),
+  ]
+
+  it('names no next visit and marks the visits that will not happen', () => {
+    expect(describeFulfillmentProgress(order('CANCELLED', visits)).scheduleText).toBe('周期 12/08–12/10')
+    const rows = toVisitRows(visits, null, { ...order('CANCELLED', visits), paymentMode: 'NODES', paymentNodes: [] })
+    expect(rows.map((row) => row.statusText)).toEqual(['已取消', '已取消'])
+    expect(rows.some((row) => row.isNext || row.canReschedule)).toBe(false)
+  })
+
+  it('says what happened to the down payment', () => {
+    const down = { nodeNo: 1, nodeType: 'DOWN_PAYMENT' as const, amountMinor: 6000, payable: false }
+    expect(describeCancellation({ paymentNodes: [] })).toBe('首付还没付，不产生费用')
+    expect(describeCancellation({ paymentNodes: [down] })).toBe('首付还没付，不产生费用')
+    const paid = { ...down, paidAt: '2026-11-30T08:56:00Z' }
+    const refund = { refundId: 'r1', amountMinor: 6000, requestedAt: '2026-11-30T09:00:00Z' }
+    expect(describeCancellation({ paymentNodes: [{ ...paid, refund: { ...refund, status: 'PROCESSING' } }] }))
+      .toBe('首付 ¥60 退款中，将原路退回')
+    expect(describeCancellation({ paymentNodes: [{ ...paid, refund: { ...refund, status: 'SUCCEEDED' } }] }))
+      .toBe('首付 ¥60 已原路退回')
+    expect(describeCancellation({ paymentNodes: [{ ...paid, refund: { ...refund, status: 'ABNORMAL' } }] }))
+      .toBe('首付 ¥60 退款没有成功，请联系客服处理')
   })
 })
 

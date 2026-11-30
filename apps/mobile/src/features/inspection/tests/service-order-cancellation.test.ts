@@ -95,7 +95,9 @@ describe('service order cancellation (F17)', () => {
   it('is on the fulfillment page behind the server flag, and the booking result page points there', () => {
     expect(fulfillmentPageSource).toContain("order.value?.cancellable === true")
     expect(fulfillmentPageSource).toContain('data-testid="fulfillment-cancel"')
-    expect(fulfillmentPageSource).toContain('confirm: confirmInspectionServiceOrderCancellation')
+    expect(fulfillmentPageSource).toContain('await confirmInspectionServiceOrderCancellation(downPaymentPaid)')
+    // 按钮只在客户确认之后才显示“取消中…”，确认框弹着时不变。
+    expect(fulfillmentPageSource).toContain('cancelling.value = confirmed')
     expect(submittedPageSource).toContain('data-testid="submitted-fulfillment"')
     expect(submittedPageSource).toContain("plan.value?.status === 'CONFIRMED' ? plan.value.serviceOrderId : null")
   })

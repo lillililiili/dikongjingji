@@ -12,6 +12,7 @@ import {
   formatDateRange,
   formatMonthDayTime,
 } from '../shared/service-flow-format'
+import { formatPlanPrice } from '../../domain/service-flow/plan'
 import { visitFeeLine } from '../shared/payment-view'
 import {
   SERVICE_ORDER_STATUS_LABELS,
@@ -69,7 +70,8 @@ export function describeFulfillmentProgress(
 ): FulfillmentProgressView {
   const visits = inVisitOrder(order.visits)
   const finished = visits.filter(isVisitFinished).length
-  const next = findNextVisit(visits)
+  // A cancelled order has no next visit, even though its visits keep their planned dates.
+  const next = order.status === 'CANCELLED' ? null : findNextVisit(visits)
   const period = formatDateRange(visits.map((visit) => visit.plannedStartAt ?? visit.plannedDate))
   return {
     statusLabel: SERVICE_ORDER_STATUS_LABELS[order.status],
@@ -204,13 +206,17 @@ export function toVisitRows(
   order?: Pick<InspectionServiceOrder, 'status' | 'paymentMode' | 'paymentNodes' | 'visits'>,
 ): VisitRow[] {
   const ordered = inVisitOrder(visits)
-  const next = findNextVisit(ordered)
+  const cancelled = order?.status === 'CANCELLED'
+  const next = cancelled ? null : findNextVisit(ordered)
   return ordered.map((visit) => ({
     pilotLabel: visit.pilot ? '接单飞手：' + visit.pilot.displayName + (visit.pilot.certified ? '（持证）' : '') : '',
     id: visit.id,
     visitNo: visit.visitNo,
     title: `第 ${visit.visitNo} 次 · ${formatVisitDate(visit)}`,
-    ...describeVisitStatus(visit),
+    // The visits of a cancelled order keep their own status; the ones not finished will not happen.
+    ...(cancelled && !isVisitFinished(visit)
+      ? { statusText: '已取消', tone: 'pending' as VisitRowTone }
+      : describeVisitStatus(visit)),
     badge: visit.status === 'DELIVERED' ? '待验收' : '',
     events: toVisitEvents(visit, reportDueHours),
     deliveryLabel: isVisitFinished(visit) ? `查看第 ${visit.visitNo} 次交付` : '',
@@ -218,8 +224,22 @@ export function toVisitRows(
     isNext: visit === next,
     note: rescheduleNote(visit),
     fee: order ? visitFeeLine(order, visit.visitNo) : null,
-    canReschedule: visit.reschedulable === true,
+    canReschedule: !cancelled && visit.reschedulable === true,
   }))
+}
+
+/**
+ * The note under 服务单已取消: what happened to the down payment. Unpaid, nothing is refunded;
+ * paid, the refund the server started for it and where it stands.
+ */
+export function describeCancellation(order: Pick<InspectionServiceOrder, 'paymentNodes'>): string {
+  const down = (order.paymentNodes ?? []).find((node) => node.nodeType === 'DOWN_PAYMENT')
+  if (!down?.paidAt) return '首付还没付，不产生费用'
+  const refund = down.refund
+  const amount = formatPlanPrice(refund?.amountMinor ?? down.amountMinor)
+  if (refund?.status === 'SUCCEEDED') return `首付 ${amount} 已原路退回`
+  if (refund?.status === 'ABNORMAL' || refund?.status === 'CLOSED') return `首付 ${amount} 退款没有成功，请联系客服处理`
+  return `首付 ${amount} 退款中，将原路退回`
 }
 
 export function describePendingAcceptance(

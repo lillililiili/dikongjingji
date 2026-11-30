@@ -36,6 +36,7 @@ import {
   describeFulfillmentProgress,
   describePendingAcceptance,
   toVisitRows,
+  describeCancellation,
 } from '../fulfillment-view'
 
 interface FulfillmentRouteQuery { serviceOrderId?: string }
@@ -75,22 +76,29 @@ const methodsText = computed(() =>
 // a paid down payment is refunded by the server. The order is read again afterwards.
 const canCancelOrder = computed(() => order.value?.cancellable === true)
 const cancelling = ref(false)
+let cancelInFlight = false
 
 async function cancelOrder(): Promise<void> {
   const current = order.value
-  if (!current || cancelling.value) return
-  cancelling.value = true
+  if (!current || cancelInFlight) return
+  cancelInFlight = true
   try {
     const result = await requestServiceOrderCancellation({
       order: current,
       cancelServiceOrder: (id, version) => inspectionPlanApi.cancelServiceOrder(id, version),
-      confirm: confirmInspectionServiceOrderCancellation,
+      // The button says 取消中… only once the customer has confirmed, not while the dialog is up.
+      confirm: async (downPaymentPaid) => {
+        const confirmed = await confirmInspectionServiceOrderCancellation(downPaymentPaid)
+        cancelling.value = confirmed
+        return confirmed
+      },
     })
     if (result.kind === 'dismissed') return
     if (result.kind === 'cancelled') uni.showToast({ title: '订单已取消', icon: 'success' })
     else uni.showToast({ title: result.message, icon: 'none' })
     await refresh()
   } finally {
+    cancelInFlight = false
     cancelling.value = false
   }
 }
@@ -254,6 +262,7 @@ function showCustomerService(): void {
         :progress="describeFulfillmentProgress(order)"
       />
       <FulfillmentArrangementCard
+        v-if="order.status !== 'CANCELLED'"
         :arrangement="describeArrangement(order.assignments)"
         @contact-lead="showCustomerService"
       />
@@ -273,7 +282,7 @@ function showCustomerService(): void {
       <view v-if="order.status === 'CANCELLED'" class="fulfillment__due fulfillment__due--cancelled" data-testid="fulfillment-cancelled">
         <view class="fulfillment__due-copy">
           <text class="fulfillment__due-title">服务单已取消</text>
-          <text class="fulfillment__due-note">第 1 次巡检开始前取消；付过的首付原路退回</text>
+          <text class="fulfillment__due-note" data-testid="fulfillment-cancelled-note">{{ describeCancellation(order) }}</text>
         </view>
       </view>
       <view class="fulfillment__note">
