@@ -18,6 +18,7 @@ import {
   canDecideReschedule,
   canPublishPlan,
   rescheduleNotice,
+  reworkNotice,
   visitActions,
   VISIT_ACTION_LABELS,
   type VisitAction,
@@ -375,6 +376,9 @@ onMounted(() => {
                 <div v-if="rescheduleNotice(row as ServiceVisit)"
                      :class="(row as ServiceVisit).reschedule?.status === 'REQUESTED' ? 'reschedule-pending' : 'muted'">
                   {{ rescheduleNotice(row as ServiceVisit) }}
+                </div>
+                <div v-if="reworkNotice(row as ServiceVisit)" class="reschedule-pending">
+                  {{ reworkNotice(row as ServiceVisit) }}
                 </div>
               </template>
             </el-table-column>

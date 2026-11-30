@@ -237,6 +237,8 @@ export interface ServiceVisit {
   version: number
   /** 最近一次改期申请；老服务端或单独返回一次巡检时没有。 */
   reschedule?: VisitReschedule | null
+  /** 客户最近一次退回整改；reason 是客户写的要改的地方，重新交付后 resolvedAt 有值。 */
+  rework?: { reason: string, requestedAt: string, resolvedAt?: string | null } | null
 }
 
 export interface OrderPaymentNode {

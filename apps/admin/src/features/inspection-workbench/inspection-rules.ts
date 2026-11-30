@@ -101,6 +101,11 @@ export function rescheduleNotice(visit: Pick<ServiceVisit, 'reschedule'>): strin
   }
 }
 
+/** 客户退回整改、还没重新交付时，要改的地方（客户原话）；其他时候为 null。 */
+export function reworkNotice(visit: Pick<ServiceVisit, 'status' | 'rework'>): string | null {
+  return visit.status === 'REWORK' && visit.rework ? `客户退回整改：${visit.rework.reason}` : null
+}
+
 /**
  * 能不能处理改期申请：有待处理的申请且服务单没取消。同意时后端还要求这次巡检没开工、新日期合规，
  * 不合规的只能拒绝，页面不预判，由后端的 409 说明。

@@ -15,6 +15,7 @@ import {
   certifiedPilotCount,
   canArrange,
   rescheduleNotice,
+  reworkNotice,
   paymentStateText,
   canPublishPlan,
   deliveryMeasuresError,
@@ -256,6 +257,12 @@ describe('履约动作', () => {
     expect(canDecideReschedule({ status: 'IN_PROGRESS' }, visit({ reschedule: { ...request, status: 'APPROVED' } }))).toBe(false)
     expect(canDecideReschedule({ status: 'IN_PROGRESS' }, visit())).toBe(false)
     expect(canDecideReschedule({ status: 'CANCELLED' }, visit({ reschedule: request }))).toBe(false)
+
+    // 客户退回整改时，服务商要看到客户写的原因；重新交付后不再提示。
+    const rework = { reason: '缺 3 号变压器的测温图', requestedAt: '2026-11-30T01:00:00Z', resolvedAt: null }
+    expect(reworkNotice(visit({ status: 'REWORK', rework }))).toBe('客户退回整改：缺 3 号变压器的测温图')
+    expect(reworkNotice(visit({ status: 'DELIVERED', rework: { ...rework, resolvedAt: '2026-11-30T02:00:00Z' } }))).toBeNull()
+    expect(reworkNotice(visit({ status: 'REWORK' }))).toBeNull()
   })
 
   it('交付：文件扩展名对应类型；指标、塔数、长度至少一项', () => {
