@@ -76,7 +76,7 @@ class RentalMapperContractTest {
                 .contains("<if test=\"toStatus == 'IN_USE'\">rent_started_at = #{at},</if>")
                 .contains("<if test=\"toStatus == 'ENDED'\">ended_at = #{at},</if>");
         assertThat(sql(method("cancelOrder"))).contains("SET status = 'CANCELLED'")
-                .contains("AND status IN ('AWAITING_HANDOVER', 'HANDOVER_RECORDED')");
+                .contains("AND status = 'AWAITING_HANDOVER'");
         // 客户确认之后记录不再改。
         assertThat(sql(method("saveRecord"))).contains("ON CONFLICT (order_id, kind) DO UPDATE")
                 .contains("WHERE rental_record.confirmed_at IS NULL");

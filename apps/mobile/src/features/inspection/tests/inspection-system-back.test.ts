@@ -66,10 +66,14 @@ function mountPage(source: string, filename: string): BackPressHandler {
     '../../../domain/service-flow/plan': planDomain,
     '../../../navigation/inspection-routes': inspectionRoutes,
     '../../shared/inspection-cancellation-ui': {},
+    '../../shared/service-order-change-ui': {},
     '../fulfillment-view': fulfillmentView,
     // S4-1: paying a node of the order.
     '@/features/trade/application/trade-preview': { TRADE_PREVIEW_ENABLED: false },
     '../../../application/service-flow/node-payment': { openNodePayment: async () => undefined },
+    // F17 / F18: cancelling the order and asking to move a visit; nothing is called in these tests.
+    '../../../application/service-flow/service-order-cancellation': { requestServiceOrderCancellation: async () => ({ kind: 'dismissed' }) },
+    '../../../application/service-flow/visit-change': { describeVisitChangeFailure: () => '' },
     '../../shared/payment-view': { describeDuePayment: () => null, findDueNode: () => null, isDownPayment: () => false },
   }
   const testRequire = (request: string): unknown => {

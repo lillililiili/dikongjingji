@@ -300,6 +300,49 @@ function event(id: string, eventCode: string, occurredAt: string, message: strin
   return { id, eventCode, occurredAt, message }
 }
 
+// F18（链路 1C-4）：进度卡按服务端 reschedulable 给“申请改期”，并写出申请和结果。
+describe('visit reschedule on the card (F18)', () => {
+  const request = {
+    id: 'rs-1',
+    visitId: 'visit-2',
+    fromDate: '2026-12-01',
+    requestedDate: '2026-12-05',
+    reason: '现场施工',
+    requestedAt: at(11, 28, 10),
+  }
+
+  it('offers 申请改期 only when the server says so', () => {
+    const rows = toVisitRows([
+      visit(1, 'ACCEPTED', '2026-11-02'),
+      visit(2, 'SCHEDULED', '2026-12-01', { reschedulable: true }),
+      visit(3, 'PENDING_SCHEDULE', '2027-01-18', { reschedulable: false }),
+      visit(4, 'PENDING_SCHEDULE', '2027-02-18'),
+    ], null)
+
+    expect(rows.map((row) => row.canReschedule)).toEqual([false, true, false, false])
+  })
+
+  it('shows the pending request, the refusal and the approved move', () => {
+    const pending = toVisitRows([visit(2, 'SCHEDULED', '2026-12-01', {
+      reschedulable: false,
+      reschedule: { ...request, status: 'REQUESTED' },
+    })], null)[0]
+    expect(pending?.note).toBe('改期申请待服务商确认：改到 12/05')
+
+    const refused = toVisitRows([visit(2, 'SCHEDULED', '2026-12-01', {
+      reschedulable: true,
+      reschedule: { ...request, status: 'REJECTED', decisionNote: '当天已有安排', decidedAt: at(11, 28, 12) },
+    })], null)[0]
+    expect(refused?.note).toBe('改期申请（改到 12/05）未通过：当天已有安排')
+
+    const moved = toVisitRows([visit(2, 'PENDING_SCHEDULE', '2026-12-05', {
+      originalPlannedDate: '2026-12-01',
+      reschedule: { ...request, status: 'APPROVED', decidedAt: at(11, 28, 12) },
+    })], null)[0]
+    expect(moved?.note).toBe('原定 12/01，服务商已改期')
+  })
+})
+
 function visit(
   visitNo: number,
   status: InspectionServiceVisit['status'],

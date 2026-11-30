@@ -222,6 +222,7 @@ import {
 import { confirmInspectionOrderCancellation } from '../../shared/inspection-cancellation-ui'
 import {
   buildInspectionDetailUrl,
+  buildInspectionFulfillmentUrl,
   buildInspectionOrderCenterUrl,
   buildInspectionPlanConfirmationUrl,
 } from '../../../navigation/inspection-routes'
@@ -316,6 +317,13 @@ onShow(() => {
 })
 function handlePrimaryAction(): void {
   submittedBookingController.handlePrimaryAction()
+}
+// F17 (C3): once the plan is confirmed the reservation can no longer be cancelled here; the service
+// order can, before the first visit starts, and the fulfillment page reads that from the server.
+const confirmedServiceOrderId = computed(() =>
+  plan.value?.status === 'CONFIRMED' ? plan.value.serviceOrderId : null)
+function openFulfillment(): void {
+  if (confirmedServiceOrderId.value) uni.navigateTo({ url: buildInspectionFulfillmentUrl(confirmedServiceOrderId.value) })
 }
 async function cancelOrder(): Promise<void> {
   await submittedBookingController.cancelOrder()
@@ -491,6 +499,7 @@ function openService(): void {
         </view>
       </view>
       <button v-if="canCancel" class="booking-submitted__cancel" :disabled="isCancelling" @click="cancelOrder">{{ isCancelling ? '取消中…' : '取消订单' }}</button>
+      <button v-else-if="confirmedServiceOrderId" class="booking-submitted__cancel" data-testid="submitted-fulfillment" @click="openFulfillment">查看服务履约 · 取消订单在履约页操作</button>
     </main>
     <view class="booking-submitted__footer" :class="{ 'booking-submitted__footer--single': footerMode === 'RETURN_ORDERS_ONLY' }">
       <button v-if="showCustomerContact" class="booking-submitted__contact" @click="showCustomerService"><LineIcon name="chat" :size="22" color="#536178" /><text>联系服务商</text></button>

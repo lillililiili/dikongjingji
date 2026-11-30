@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.lowaltitude.inspection.activity.application.ActivitySeatsReleased;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.ActivityDraft;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.OpsActivityView;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.Operator;
@@ -38,6 +39,14 @@ class ActivityOpsServiceTest {
 
     private final FakeMapper mapper = new FakeMapper();
     private boolean organizerSuspended;
+    /** 每次“名额放回来了”的场次，按调用先后。 */
+    private final List<UUID> releasedSessions = new ArrayList<>();
+    private final List<OffsetDateTime> releasedAt = new ArrayList<>();
+    private final ActivitySeatsReleased seatsReleased = (sessionId, now) -> {
+        releasedSessions.add(sessionId);
+        releasedAt.add(now);
+        return 0;
+    };
     private final ActivityOpsService service = new ActivityOpsService(mapper,
             id -> Map.of(
                     ORGANIZER, new ActivityOpsPorts.Organization(ORGANIZER, "示例青少年科技机构", "PROVIDER",
@@ -47,7 +56,7 @@ class ActivityOpsServiceTest {
                     .entrySet().stream().filter(entry -> entry.getKey().equals(id)).map(Map.Entry::getValue)
                     .findFirst(),
             code -> "370500".equals(code) ? Optional.of("东营市") : Optional.empty(),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC), seatsReleased);
 
     @Test
     void aNewActivityIsADraftWithItsGalleryAndARecord() {
@@ -350,6 +359,39 @@ class ActivityOpsServiceTest {
     private static ActivityDraft withOrganizer(UUID organizer) {
         return new ActivityDraft("CONTEST", "挑战赛", null, null, List.of(), organizer, null, "370500", "体验馆",
                 "示例路 1 号", null, "FREE", null, null, null, null, null, null, null, null, null);
+    }
+
+    @Test
+    void addingSeatsToASessionLetsTheWaitlistInBeforeAnyoneElse() {
+        UUID id = service.create(complete(), OPERATOR).activityId();
+        UUID sessionId = service.addSession(id, session(AT.plusDays(10), AT.plusDays(9), 60), OPERATOR)
+                .sessions().get(0).sessionId();
+        FakeSession stored = mapper.sessions.get(sessionId);
+        stored.enrolledCount = 60;
+        stored.enrollmentCount = 4;
+        // 新增场次不算放回名额。
+        assertThat(releasedSessions).isEmpty();
+
+        // 名额没变（只改名称、报名截止）或调小：不转正。
+        service.updateSession(id, sessionId, new SessionDraft("下午场", AT.plusDays(10),
+                AT.plusDays(10).plusHours(3), null, AT.plusDays(8), 60), stored.version, OPERATOR);
+        stored.enrolledCount = 50;
+        service.updateSession(id, sessionId, new SessionDraft("下午场", AT.plusDays(10),
+                AT.plusDays(10).plusHours(3), null, AT.plusDays(8), 55), stored.version, OPERATOR);
+        assertThat(releasedSessions).isEmpty();
+
+        // 改不成（版本不对）也不转正。
+        assertRejected(ActivityOpsError.VERSION_CONFLICT, () -> service.updateSession(id, sessionId,
+                new SessionDraft("下午场", AT.plusDays(10), AT.plusDays(10).plusHours(3), null, AT.plusDays(8), 61),
+                stored.version + 1, OPERATOR));
+        assertThat(releasedSessions).isEmpty();
+
+        // 名额调大：这一场转正一次，用的是这次修改的时间。
+        var widened = service.updateSession(id, sessionId, new SessionDraft("下午场", AT.plusDays(10),
+                AT.plusDays(10).plusHours(3), null, AT.plusDays(8), 56), stored.version, OPERATOR).sessions().get(0);
+        assertThat(widened.capacity()).isEqualTo(56);
+        assertThat(releasedSessions).containsExactly(sessionId);
+        assertThat(releasedAt).containsExactly(AT);
     }
 
     private static SessionDraft session(OffsetDateTime startsAt, OffsetDateTime closesAt, int capacity) {

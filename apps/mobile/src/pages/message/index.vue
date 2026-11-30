@@ -14,6 +14,7 @@ import {
   createMessageCenter,
   type MessageCenterState,
 } from '@/features/message/application/message-center'
+import { currentInboxScope } from '@/features/message/application/inbox-scope-client'
 import { SYSTEM_NOTICE_PREVIEW_ENABLED } from '@/features/message/application/notice-preview'
 import { messageApi } from '@/features/message/data/message-api-client'
 import type { MessageItem } from '@/features/message/domain/message'
@@ -24,7 +25,6 @@ import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-
 import { supportApi } from '@/features/support/data/support-api-client'
 import { buildSupportChatUrl, buildSupportOpenUrl } from '@/features/support/navigation/support-routes'
 import { TRADE_PREVIEW_ENABLED } from '@/features/trade/application/trade-preview'
-import { useCurrentCityStore } from '@/shared/city/state/current-city'
 
 const MESSAGE_PATH = ROOT_TABS.find((tab) => tab.code === 'MESSAGE')?.path ?? '/pages/message/index'
 
@@ -36,7 +36,6 @@ const squares: MessageSquare[] = [
   ...(ACTIVITY_PREVIEW_ENABLED || EXPERIENCE_PREVIEW_ENABLED ? ['ACTIVITY_REMINDER' as const] : []),
   ...(SYSTEM_NOTICE_PREVIEW_ENABLED ? ['SYSTEM_NOTICE' as const] : []),
 ]
-const cityStore = useCurrentCityStore()
 
 const badgeStore = useRootTabBadgeStore()
 const state = ref<MessageCenterState>(
@@ -51,11 +50,9 @@ const center = createMessageCenter({
   onUnreadCount: (count) => badgeStore.setMessageUnread(count),
   getAccountKey: currentAccount,
   onReadError: () => uni.showToast({ title: '标记已读失败，请重试', icon: 'none' }),
-  // Only a build that shows 系统通知 asks for them, with the App's current city.
-  getInboxScope: () => ({
-    systemNotices: SYSTEM_NOTICE_PREVIEW_ENABLED,
-    cityCode: cityStore.currentCity?.code ?? null,
-  }),
+  // Only a build that shows 系统通知 asks for them, with the App's current city; opened before any
+  // page has resolved one, with the city the home page would fall back to.
+  getInboxScope: currentInboxScope,
 })
 
 // 客服会话 (step G1, preview builds): the account's conversations, newest message first. The

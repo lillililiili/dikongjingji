@@ -415,7 +415,6 @@ class RentalServiceTest {
         RentalConfirmationView c = contracted();
         assertRejected(Error.STATE_INVALID, () -> service.cancel(MERCHANT, OPERATOR, c.rentalOrderId(), "档期冲突"));
         service.onPaymentConfirmed(c.tradeOrderId(), c.rentalOrderId());
-        record("handover", c.rentalOrderId());
 
         RentalOrderView cancelled = service.cancel(MERCHANT, OPERATOR, c.rentalOrderId(), " 档期临时冲突 ");
 
@@ -440,6 +439,18 @@ class RentalServiceTest {
         service.onPaymentConfirmed(refused.tradeOrderId(), refused.rentalOrderId());
         payments.refundable = false;
         assertRejected(Error.REFUND_NOT_ALLOWED, () -> service.cancel(MERCHANT, OPERATOR, refused.rentalOrderId(), "档期冲突"));
+    }
+
+    @Test
+    void theLessorCannotCancelOnceTheHandoverIsRecorded() {
+        RentalConfirmationView c = contracted();
+        service.onPaymentConfirmed(c.tradeOrderId(), c.rentalOrderId());
+        record("handover", c.rentalOrderId());
+
+        // 设备已经交到客户手上（客户还没确认也一样）：不能再取消退款。
+        assertRejected(Error.STATE_INVALID, () -> service.cancel(MERCHANT, OPERATOR, c.rentalOrderId(), "档期冲突"));
+        assertThat(payments.refunds).isEmpty();
+        assertThat(service.merchantOrder(MERCHANT, c.rentalOrderId()).status()).isEqualTo(RentalOrderStatus.HANDOVER_RECORDED);
     }
 
     // ---- 定时任务 ----
@@ -996,7 +1007,7 @@ class RentalServiceTest {
 
         @Override
         public int cancelOrder(UUID orderId, String reason, UUID refundId, OffsetDateTime at) {
-            return moveOrder(orderId, Set.of("AWAITING_HANDOVER", "HANDOVER_RECORDED"), o -> {
+            return moveOrder(orderId, Set.of("AWAITING_HANDOVER"), o -> {
                 o.status = "CANCELLED";
                 o.cancelledAt = at;
                 o.cancelReason = reason;

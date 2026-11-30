@@ -46,7 +46,7 @@ import { CART_TAB_PATH, buildMallMerchantUrl, buildMallProductUrl } from '../../
 import type { DeliveryMode } from '../../domain/cart'
 import type { MallOffer, MallProductDetail } from '../../domain/mall'
 import type { MallBuyDeliveryLoader } from './buy-delivery'
-import { clampBuyQuantity, hasSkuChoice, initialBuyOffer, merchantCount, merchantRowOffers } from './buy-skus'
+import { clampBuyQuantity, hasSkuChoice, initialBuyOffer, merchantCount, merchantRowOffers, quotingMerchantCount } from './buy-skus'
 import MallBuySheet from './MallBuySheet.vue'
 import MallProductMoreSheet from './MallProductMoreSheet.vue'
 import {
@@ -177,7 +177,8 @@ const sellersText = computed(() => {
   const count = merchantCount(product.value.offers)
   const city = cityName.value?.replace(/市$/, '') ?? null
   if (saleMode.value === 'RENT') return `租赁 · ${count} 家${city ? ` · ${city}可租` : ''}`
-  if (saleMode.value === 'INQUIRY') return `${count} 家可报价${city ? ` · ${city}可售` : ''}`
+  // Same count as the inquiry form: only merchants that take payment online can be asked to quote.
+  if (saleMode.value === 'INQUIRY') return `${quotingMerchantCount(product.value.offers)} 家可报价${city ? ` · ${city}可售` : ''}`
   return `${count} 家在售${city ? ` · ${city}可售` : ''}`
 })
 const packTotal = computed(() =>

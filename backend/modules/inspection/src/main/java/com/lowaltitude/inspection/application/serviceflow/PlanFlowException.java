@@ -29,6 +29,8 @@ public class PlanFlowException extends RuntimeException {
         VISIT_OUT_OF_ORDER,
         DELIVERY_STATE_INVALID,
         DELIVERY_FILES_INVALID,
+        /** 发布交付时 KML 点位数和塔数不一致（填了塔数时点位数必须等于塔数）。 */
+        DELIVERY_POINT_COUNT_MISMATCH,
         /** S4-1：服务商没有登记收款账户，带付款节点的方案不能确认、节点不能付款。 */
         PROVIDER_PAYMENT_UNAVAILABLE,
         /** S4-1：这个节点现在不用付（还没到、已付、服务单已取消）。 */

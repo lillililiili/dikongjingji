@@ -94,6 +94,13 @@ function mountBookingPage(loadServiceSnapshot: LoadServiceSnapshot): {
     '../../../application/service-flow/submit-booking-reservation': {
       createBookingSubmissionSession: () => ({}),
     },
+    // F15: the draft kept across a login; nothing stored in these tests.
+    '../../../application/service-flow/booking-auth-context': { onBookingAuthenticationRecovery: () => () => undefined },
+    '../../../application/service-flow/booking-draft-store': {
+      saveBookingDraft: () => undefined,
+      takeBookingDraft: () => null,
+      uniBookingDraftStorage: {},
+    },
     '../../../application/service-flow/booking-crypto': {
       createBookingFileHashPort: () => ({}),
     },

@@ -192,11 +192,11 @@ describe('什么时候能做什么', () => {
     }
   })
 
-  it('订单：待交接能录交接、取消；使用中能录归还；客户确认前可以再录', () => {
+  it('订单：待交接能录交接、取消；录完交接只能再录不能取消；使用中能录归还；客户确认前可以再录', () => {
     const all: RentalOrderStatus[] = ['PENDING_PAYMENT', 'CLOSED', 'AWAITING_HANDOVER', 'HANDOVER_RECORDED', 'IN_USE',
       'RETURN_RECORDED', 'ENDED', 'CANCELLED']
     expect(all.filter((status) => canRecordHandover({ status }))).toEqual(['AWAITING_HANDOVER', 'HANDOVER_RECORDED'])
-    expect(all.filter((status) => canCancel({ status }))).toEqual(['AWAITING_HANDOVER', 'HANDOVER_RECORDED'])
+    expect(all.filter((status) => canCancel({ status }))).toEqual(['AWAITING_HANDOVER'])
     expect(all.filter((status) => canRecordReturn({ status }))).toEqual(['IN_USE', 'RETURN_RECORDED'])
   })
 

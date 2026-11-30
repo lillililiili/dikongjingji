@@ -70,4 +70,38 @@ describe('result page phases', () => {
     expect(hasResultPage(s53Enrollment(), BEFORE)).toBe(false)
     expect(hasResultPage(s53Enrollment(), DURING)).toBe(true)
   })
+
+  // F09: signing in opens before the start; a check-in before 09:00 does not start the activity.
+  it('stays 待开始 when someone signed in before the session starts', () => {
+    // 08:45 Beijing: check-in opened at 08:30, the session starts at 09:00.
+    const SIGNED_IN_EARLY = Date.parse('2026-11-15T00:45:00Z')
+    const enrollment = s53Enrollment({ tickets: [signed('王小禾', '2026-11-15T00:42:00Z'), s53Ticket('王小川', { age: 9 })] })
+    expect(resultPhase(enrollment, SIGNED_IN_EARLY)).toBe('UPCOMING')
+    const view = describeResult(enrollment, SIGNED_IN_EARLY)
+    expect(view.heroTitle).toBe('已签到 · 待开始')
+    expect(view.heroSub).toBe('1/2 人已签到，活动开始后这里显示结果记录')
+    expect(view.steps.map((step) => step.kind)).toEqual(['DONE', 'DONE', 'DONE', 'TODO'])
+    expect(view.facts.map((fact) => fact.label)).not.toContain('活动时间')
+    expect(view.notices).toEqual([])
+    expect(view.people.map((person) => person.state)).toEqual(['08:42 已签到', '待签到'])
+    expect(view.peopleNote).toBe('1 / 2 人')
+    // 退改 follows the session time, not the check-in.
+    expect(view.bar).toBe('UPCOMING')
+    expect(hasResultPage(enrollment, SIGNED_IN_EARLY)).toBe(true)
+  })
+
+  // F10: the money card reads like the order page: everyone signed up × unit price, what was paid,
+  // and what came back after one person was refunded.
+  it('keeps the original head count and paid amount, and shows the refund', () => {
+    const view = describeResult(s53Enrollment({
+      tickets: [
+        signed('王小禾', '2026-11-15T00:42:00Z'),
+        s53Ticket('王小川', { age: 9, status: 'CANCELLED', cancelledAt: '2026-11-14T02:00:00Z', refund: { status: 'SUCCEEDED', amountMinor: 12000 } }),
+      ],
+    }), DURING)
+    expect(view.feeLine).toBe('2 人 × ¥120')
+    expect(view.paidText).toBe('¥240')
+    expect(view.refundText).toBe('已退款 ¥120 · 原路退回')
+    expect(describeResult(s53Enrollment(), DURING).refundText).toBeNull()
+  })
 })

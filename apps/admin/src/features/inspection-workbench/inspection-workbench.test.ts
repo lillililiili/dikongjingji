@@ -11,11 +11,14 @@ import {
 import {
   arrangementProblem,
   beijingToday,
+  canDecideReschedule,
   certifiedPilotCount,
   canArrange,
+  rescheduleNotice,
   paymentStateText,
   canPublishPlan,
   deliveryMeasuresError,
+  deliveryPointCountError,
   fileMatchesType,
   planTotalMinor,
   visitActions,
@@ -128,6 +131,22 @@ describe('接口拼法', () => {
     expect(JSON.parse(fetchImpl.mock.calls[1]![1]!.body as string).etag).toBe('"abc"')
   })
 
+  it('处理改期申请：POST 到申请的 decision，不带 If-Match，备注去空白、空的发 null', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () => json(200, { id: 'rq1', status: 'APPROVED' }))
+    const api = apiWith(fetchImpl)
+    await api.decideReschedule({ id: 'v1', serviceOrderId: 'o1' }, 'rq1', 'APPROVE', null)
+    await api.decideReschedule({ id: 'v1', serviceOrderId: 'o1' }, 'rq1', 'REJECT', ' 当天有作业 ')
+    await api.decideReschedule({ id: 'v1', serviceOrderId: 'o1' }, 'rq1', 'REJECT', '  ')
+
+    const [url, approve] = fetchImpl.mock.calls[0]!
+    expect(url).toBe('/api/v1/provider/inspection/service-orders/o1/visits/v1/reschedule-requests/rq1/decision')
+    expect(approve!.method).toBe('POST')
+    expect(JSON.parse(approve!.body as string)).toEqual({ decision: 'APPROVE', note: null })
+    expect(approve!.headers).not.toHaveProperty('If-Match')
+    expect(JSON.parse(fetchImpl.mock.calls[1]![1]!.body as string)).toEqual({ decision: 'REJECT', note: '当天有作业' })
+    expect(JSON.parse(fetchImpl.mock.calls[2]![1]!.body as string)).toEqual({ decision: 'REJECT', note: null })
+  })
+
   it('巡检的业务错误码有中文说明', () => {
     expect(errorMessage(new ApiRequestError(409, 'INS_VISIT_OUT_OF_ORDER', '', 't'))).toBe('上一次巡检还没完成，不能开始这一次')
   })
@@ -220,11 +239,38 @@ describe('履约动作', () => {
     expect(certifiedPilotCount([{ ...team, certifiedPilot: true }, team, { ...device, certifiedPilot: true }])).toBe(1)
   })
 
+  it('F18：客户的改期申请在该行有说明；待处理时能同意/拒绝，处理过或服务单取消后不能', () => {
+    const request = {
+      id: 'rq1', visitId: 'v1', fromDate: '2026-12-01', requestedDate: '2026-12-04', reason: '现场施工',
+      status: 'REQUESTED' as const, requestedAt: '2026-11-29T01:00:00Z',
+    }
+    expect(rescheduleNotice(visit())).toBeNull()
+    expect(rescheduleNotice(visit({ reschedule: request }))).toBe('客户申请改到 2026-12-04 · 原因：现场施工')
+    expect(rescheduleNotice(visit({ reschedule: { ...request, status: 'APPROVED', decidedAt: '2026-11-29T02:00:00Z' } })))
+      .toBe('已同意改期：2026-12-01 → 2026-12-04')
+    expect(rescheduleNotice(visit({ reschedule: { ...request, status: 'REJECTED', decisionNote: '当天有作业' } })))
+      .toBe('已拒绝改到 2026-12-04：当天有作业')
+
+    expect(canDecideReschedule({ status: 'IN_PROGRESS' }, visit({ status: 'SCHEDULED', reschedule: request }))).toBe(true)
+    expect(canDecideReschedule({ status: 'ARRANGING' }, visit({ reschedule: request }))).toBe(true)
+    expect(canDecideReschedule({ status: 'IN_PROGRESS' }, visit({ reschedule: { ...request, status: 'APPROVED' } }))).toBe(false)
+    expect(canDecideReschedule({ status: 'IN_PROGRESS' }, visit())).toBe(false)
+    expect(canDecideReschedule({ status: 'CANCELLED' }, visit({ reschedule: request }))).toBe(false)
+  })
+
   it('交付：文件扩展名对应类型；指标、塔数、长度至少一项', () => {
     expect(fileMatchesType('报告.PDF', 'pdf')).toBe(true)
     expect(fileMatchesType('报告.docx', 'pdf')).toBe(false)
     expect(deliveryMeasuresError({ towerCount: null, inspectedLengthMeters: null, metricCount: 0 })).not.toBeNull()
     expect(deliveryMeasuresError({ towerCount: 0, inspectedLengthMeters: null, metricCount: 0 })).toBeNull()
+  })
+
+  it('F16：填了塔数时 KML 点位数要相等，提示里写出两个数', () => {
+    expect(deliveryPointCountError(12, null)).toBe('KML 点位数必须和塔数一致（塔数 12，点位数 未填）')
+    expect(deliveryPointCountError(12, 7)).toBe('KML 点位数必须和塔数一致（塔数 12，点位数 7）')
+    expect(deliveryPointCountError(12, 12)).toBeNull()
+    expect(deliveryPointCountError(null, 7)).toBeNull()
+    expect(deliveryPointCountError(null, null)).toBeNull()
   })
 })
 
@@ -253,3 +299,14 @@ describe('inspection payment nodes in the workbench', () => {
   })
 })
 
+
+describe('freshUploadKeys', () => {
+  it('gives a failed delivery file a new pair of idempotency keys and keeps the file', async () => {
+    const { freshUploadKeys } = await import('./inspection-rules')
+    let n = 0
+    const pending = { idempotencyKey: 'ik-old', completeKey: 'ck-old', originalName: '报告.pdf' }
+    const retried = freshUploadKeys(pending, () => `k${++n}`)
+    expect(retried).toEqual({ idempotencyKey: 'k1', completeKey: 'k2', originalName: '报告.pdf' })
+    expect(pending.idempotencyKey).toBe('ik-old')
+  })
+})

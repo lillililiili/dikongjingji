@@ -47,6 +47,7 @@ import com.lowaltitude.inspection.application.reservation.ReservationValidationE
 import com.lowaltitude.inspection.application.reservation.ReservationVersionConflictException;
 import com.lowaltitude.inspection.application.reservation.TimeSlotFullException;
 import com.lowaltitude.inspection.application.reservation.TimeSlotTooSoonException;
+import com.lowaltitude.inspection.application.serviceflow.DeliveryPointCountMismatchException;
 import com.lowaltitude.inspection.application.serviceflow.PlanFlowException;
 import com.lowaltitude.inspection.infrastructure.storage.ObjectStorageException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -242,6 +243,7 @@ public class GlobalExceptionHandler {
         HttpStatus status;
         String code;
         String message;
+        java.util.Map<String, Object> details = null;
         switch (exception.error()) {
             case INVALID_ARGUMENT -> {
                 status = HttpStatus.BAD_REQUEST;
@@ -318,6 +320,16 @@ public class GlobalExceptionHandler {
                 code = "INS_DELIVERY_FILES_INVALID";
                 message = "交付文件不完整或无效";
             }
+            case DELIVERY_POINT_COUNT_MISMATCH -> {
+                status = HttpStatus.UNPROCESSABLE_ENTITY;
+                code = "INS_DELIVERY_POINT_COUNT_MISMATCH";
+                DeliveryPointCountMismatchException mismatch = (DeliveryPointCountMismatchException) exception;
+                message = "KML 点位数必须和塔数一致（塔数 " + mismatch.towerCount() + "，点位数 "
+                        + (mismatch.pointCount() == null ? "未填" : mismatch.pointCount()) + "）";
+                details = new java.util.LinkedHashMap<>();
+                details.put("towerCount", mismatch.towerCount());
+                details.put("pointCount", mismatch.pointCount());
+            }
             case PROVIDER_PAYMENT_UNAVAILABLE -> {
                 status = HttpStatus.CONFLICT;
                 code = "INS_PROVIDER_PAYMENT_UNAVAILABLE";
@@ -347,7 +359,7 @@ public class GlobalExceptionHandler {
                     "unhandled plan error " + exception.error());
         }
         return ResponseEntity.status(status)
-                .body(new ApiError(code, message, traceId(request)));
+                .body(new ApiError(code, message, traceId(request), details));
     }
 
     /** 需求与报价（F1，契约 openapi-demand.yaml 的 DemandErrorCode）。DEMAND_INCOMPLETE 的 details.field 指出第一处缺项。 */

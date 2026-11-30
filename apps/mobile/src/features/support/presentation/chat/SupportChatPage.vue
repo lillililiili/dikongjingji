@@ -4,10 +4,10 @@ import { computed, nextTick, ref, watch } from 'vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import type { ChatState } from '../../application/chat-session'
-import { sendableSupportText } from '../../application/chat-session'
+import { sendableSupportText, supportTextRefusal } from '../../application/chat-session'
 import { SUPPORT_CARD_LABELS } from '../../application/support-card'
 import { PLATFORM_WELCOME_TEXT, buildChatLines, describeChatPeer, type ChatLine } from '../../application/chat-view'
-import { SUPPORT_TEXT_LIMIT, type SupportCard, type SupportMessage } from '../../domain/support'
+import type { SupportCard, SupportMessage } from '../../domain/support'
 
 // One conversation (board Chat, 390 wide). The page host owns the session: it loads, polls,
 // sends and marks read; this page draws the thread and forwards what the customer does.
@@ -20,7 +20,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   back: []
   retryLoad: []
-  sendText: [text: string]
+  // `done(false)`: the conversation could not take it; the draft stays in the input.
+  sendText: [text: string, done: (accepted: boolean) => void]
   sendCard: [card: SupportCard]
   retrySend: [localId: string]
   loadOlder: []
@@ -47,7 +48,8 @@ const pendingCard = computed(() => {
     message.mine && message.card?.type === card.type && message.card.refId === card.refId)
   return alreadySent ? null : card
 })
-const canSend = computed(() => sendableSupportText(draft.value) !== null)
+// Any text makes the button live: tapping it with a draft that cannot go says why (F05, F06).
+const canSend = computed(() => draft.value.trim().length > 0)
 // An empty conversation with the platform support opens with its greeting (not stored).
 const showWelcome = computed(() => {
   const current = ready.value
@@ -63,16 +65,24 @@ const ICONS = {
   card: 'M4 9l2-5h12l2 5M4 9v11h16V9M4 9h16M9 20v-6h6v6',
 }
 
+// Over-long text is not cut down here: send() refuses it and says how long it is (F05).
 function onInput(event: Event): void {
   const value = (event as Event & { detail?: { value?: string } }).detail?.value ?? ''
-  draft.value = String(value).slice(0, SUPPORT_TEXT_LIMIT)
+  draft.value = String(value)
 }
 
 function send(value?: string): void {
-  const text = sendableSupportText(value ?? draft.value)
-  if (!text) return
-  emit('sendText', text)
-  draft.value = ''
+  const raw = value ?? draft.value
+  const text = sendableSupportText(raw)
+  if (!text) {
+    const reason = supportTextRefusal(raw)
+    if (reason) uni.showToast({ title: reason, icon: 'none' })
+    return
+  }
+  emit('sendText', text, (accepted) => {
+    if (accepted) draft.value = ''
+    else uni.showToast({ title: '会话还没打开，请稍后再发', icon: 'none' })
+  })
 }
 
 // The input's confirm event carries the value: v-model can lag behind on H5 (input is throttled).
@@ -260,10 +270,11 @@ watch(lines, async (next) => {
           confirm-type="send"
           aria-label="输入消息"
           :value="draft"
-          :maxlength="SUPPORT_TEXT_LIMIT"
+          :maxlength="-1"
           :placeholder="peer.placeholder"
           placeholder-class="support-chat__placeholder"
           @input="onInput"
+          @blur="onInput"
           @confirm="onConfirm"
         />
         <button

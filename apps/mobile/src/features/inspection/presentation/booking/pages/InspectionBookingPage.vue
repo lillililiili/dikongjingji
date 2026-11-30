@@ -19,7 +19,9 @@ import { DEMAND_PREVIEW_ENABLED } from '@/features/demand/application/demand-pre
 import type { InspectionDemandBooking } from '../../../data/service-flow/inspection-booking-api'
 
 import { submitBookingReservation, createBookingSubmissionSession, uploadReservationAttachments } from '../../../application/service-flow/submit-booking-reservation'
+import { onBookingAuthenticationRecovery } from '../../../application/service-flow/booking-auth-context'
 import { createBookingFileHashPort, createBookingUuid } from '../../../application/service-flow/booking-crypto'
+import { saveBookingDraft, takeBookingDraft, uniBookingDraftStorage } from '../../../application/service-flow/booking-draft-store'
 import { createBookingImageAttachments, pickBookingPdfAttachments } from '../../../application/service-flow/booking-attachment-selection'
 import { uniBookingFileAccessPort } from '../../../data/service-flow/booking-file-access'
 import { createUniBookingDocumentPicker, uniBookingDocumentPicker } from '../../../data/service-flow/uni-booking-document-picker'
@@ -67,6 +69,7 @@ const releasedPdfPaths = new Set<string>()
 let cleanupRequested = false
 let isPageActive = false
 let reloadService = (): void => undefined
+let stopDraftKeeper = (): void => undefined
 let bookingDocumentPicker = uniBookingDocumentPicker
 // #ifdef APP-PLUS
 bookingDocumentPicker = createUniBookingDocumentPicker(
@@ -103,6 +106,11 @@ onLoad((query: BookingRouteQuery | undefined) => {
 
   const cityCode = query?.cityCode?.trim()
   if (cityCode && !currentCity.value) void restoreRouteCity(cityCode)
+  restoreDraft(serviceId)
+  // A 401 midway (the time slots, the submit) sends this page to the login (F15): keep what was typed
+  // so the form comes back filled in. Attachments are picker temp files and have to be chosen again.
+  stopDraftKeeper = onBookingAuthenticationRecovery(() =>
+    saveBookingDraft(uniBookingDraftStorage, serviceId, draft.value, preferredServiceTimeText.value))
   reloadService = () => void loadService(serviceId, cityCode)
   reloadService()
 })
@@ -110,8 +118,17 @@ onLoad((query: BookingRouteQuery | undefined) => {
 onUnload(() => {
   isPageActive = false
   cleanupRequested = true
+  stopDraftKeeper()
   releasePdfAttachmentsWhenSafe()
 })
+
+function restoreDraft(serviceId: string): void {
+  const restored = takeBookingDraft(uniBookingDraftStorage, serviceId)
+  if (!restored) return
+  draft.value = { ...restored.fields, attachments: [] }
+  preferredServiceTimeText.value = restored.preferredServiceTimeText
+  uni.showToast({ title: '已恢复登录前填写的内容，附件请重新选择', icon: 'none', duration: 2500 })
+}
 
 // The URL carries a code; the name comes from the directory. Without a match the
 // store stays empty, and this page keeps working from service.cityCode.

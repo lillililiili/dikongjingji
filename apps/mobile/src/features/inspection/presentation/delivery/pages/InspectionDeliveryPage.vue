@@ -19,6 +19,8 @@ import {
   type DeliveryFileRuntime,
 } from '../../../application/service-flow/delivery-actions'
 import { createBookingUuid } from '../../../application/service-flow/booking-crypto'
+import { describeVisitChangeFailure } from '../../../application/service-flow/visit-change'
+import { confirmInspectionVisitRework } from '../../shared/service-order-change-ui'
 // #ifdef APP-PLUS
 // @ts-ignore The UTS module resolves its native implementation for each App platform.
 import { pickInspectionDeliveryDirectory, saveInspectionDeliveryFile } from '@/uni_modules/inspection-delivery-storage'
@@ -45,6 +47,7 @@ import { formatClock } from '../../shared/service-flow-format'
 import AcceptanceConfirmSheet from '../components/AcceptanceConfirmSheet.vue'
 import DeliveryFilesCard from '../components/DeliveryFilesCard.vue'
 import DeliveryResultCard from '../components/DeliveryResultCard.vue'
+import ReworkRequestSheet from '../components/ReworkRequestSheet.vue'
 import {
   describeAcceptanceBanner,
   describeAcceptanceSheet,
@@ -69,6 +72,9 @@ const loadError = ref('')
 const actionError = ref('')
 const isAccepting = ref(false)
 const isSheetOpen = ref(false)
+// F19 (B2): 退回整改 from the acceptance sheet; the delivery then shows as RETURNED until redelivered.
+const isReworkSheetOpen = ref(false)
+const isReturning = ref(false)
 const activeFileAction = ref('')
 const linkExpiries = ref<Record<string, string>>({})
 const acceptanceCoordinator = createAcceptanceCoordinator(createBookingUuid)
@@ -196,6 +202,10 @@ onLoad((query: DeliveryRouteQuery | undefined) => {
 
 onBackPress((event) => {
   if (event.from === 'navigateBack') return false
+  if (isReworkSheetOpen.value) {
+    isReworkSheetOpen.value = false
+    return true
+  }
   if (isSheetOpen.value) {
     isSheetOpen.value = false
     return true
@@ -363,6 +373,30 @@ async function acceptDelivery(): Promise<void> {
   }
 }
 
+function openReworkSheet(): void {
+  isSheetOpen.value = false
+  isReworkSheetOpen.value = true
+}
+
+async function returnForRework(reason: string): Promise<void> {
+  const currentVisit = visit.value
+  if (!currentVisit || !delivery.value || isAccepted.value || isReturned.value || isReturning.value) return
+  if (!await confirmInspectionVisitRework(currentVisit.visitNo)) return
+  isReturning.value = true
+  actionError.value = ''
+  try {
+    await inspectionPlanApi.returnVisitForRework(serviceOrderId.value, currentVisit.id, currentVisit.version, reason)
+    isReworkSheetOpen.value = false
+    uni.showToast({ title: '已退回整改，等服务商重新交付', icon: 'none' })
+  } catch (error) {
+    actionError.value = describeVisitChangeFailure(error, '退回整改未提交成功，请重试')
+  } finally {
+    isReturning.value = false
+    await reload()
+    if (isReturned.value) isReworkSheetOpen.value = false
+  }
+}
+
 function returnToFulfillment(): void {
   const previousRoute = getPreviousInspectionPageRoute(getCurrentPages())
   const action = resolveInspectionDeliveryBackAction(
@@ -509,6 +543,14 @@ function messageOf(error: unknown, fallback: string): string {
       :is-accepting="isAccepting"
       @close="isSheetOpen = false"
       @confirm="acceptDelivery"
+      @rework="openReworkSheet"
+    />
+    <ReworkRequestSheet
+      v-if="isReworkSheetOpen && visit"
+      :visit-no="visit.visitNo"
+      :is-submitting="isReturning"
+      @close="isReworkSheetOpen = false"
+      @submit="returnForRework"
     />
   </view>
 </template>

@@ -16,6 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.activity.application.ActivityPriceMode;
+import com.lowaltitude.inspection.activity.application.ActivitySeatsReleased;
 import com.lowaltitude.inspection.activity.application.ActivityType;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.ActivityDraft;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.OpsActivityPageView;
@@ -48,7 +49,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       已经在排队、已转正的照常按顺序转正和确认（转正不看开关）；关掉团队报名后不能再团队报名，已有的团队报名单照常
  *       取消、改期、核销。改了开关时改动记录里写明。</li>
  *   <li>场次：新增的必须还没开始；开始了的不能再改；已有人报名的不能改开始、结束时间，名额不能少于已报名人数；
- *       有过报名单（任何状态）的不能删，只能停售。停售后 App 读成报名截止、不能再报，恢复售卖后照常。</li>
+ *       有过报名单（任何状态）的不能删，只能停售。停售后 App 读成报名截止、不能再报，恢复售卖后照常。
+ *       名额调大时在同一个事务里按排队顺序给候补转正（1.3.1），不然多出来的名额会被后来的人直接报走。</li>
  *   <li>每个写操作在 activity_ops_change 里记一条（对象、动作、一句话说明、操作人显示名、时间），只追加。</li>
  *   <li>批量导入（{@link #importActivities}，迁移 V007 加动作 IMPORT）按 ID 直接 upsert 活动并整份对齐场次，规则见那里。</li>
  * </ul>
@@ -89,18 +91,30 @@ public class ActivityOpsService {
     private final ActivityOpsPorts.Organizations organizations;
     private final ActivityOpsPorts.Cities cities;
     private final Clock clock;
+    private final ActivitySeatsReleased seatsReleased;
 
     public ActivityOpsService(ActivityOpsMapper mapper, ActivityOpsPorts.Organizations organizations,
                               ActivityOpsPorts.Cities cities) {
-        this(mapper, organizations, cities, Clock.systemUTC());
+        this(mapper, organizations, cities, ActivitySeatsReleased.none());
+    }
+
+    public ActivityOpsService(ActivityOpsMapper mapper, ActivityOpsPorts.Organizations organizations,
+                              ActivityOpsPorts.Cities cities, ActivitySeatsReleased seatsReleased) {
+        this(mapper, organizations, cities, Clock.systemUTC(), seatsReleased);
     }
 
     ActivityOpsService(ActivityOpsMapper mapper, ActivityOpsPorts.Organizations organizations,
                        ActivityOpsPorts.Cities cities, Clock clock) {
+        this(mapper, organizations, cities, clock, ActivitySeatsReleased.none());
+    }
+
+    ActivityOpsService(ActivityOpsMapper mapper, ActivityOpsPorts.Organizations organizations,
+                       ActivityOpsPorts.Cities cities, Clock clock, ActivitySeatsReleased seatsReleased) {
         this.mapper = mapper;
         this.organizations = organizations;
         this.cities = cities;
         this.clock = clock;
+        this.seatsReleased = Objects.requireNonNull(seatsReleased, "seatsReleased");
     }
 
     // ---- 读 ----
@@ -291,6 +305,10 @@ public class ActivityOpsService {
         }
         if (mapper.updateSession(sessionId, values, expected, at) != 1) {
             throw new OpsException(ActivityOpsError.VERSION_CONFLICT);
+        }
+        // 名额调大等于放回了名额：这一场已经锁住，先按排队顺序给候补转正，不让后来的人插队。
+        if (values.capacity() > current.capacity()) {
+            seatsReleased.released(sessionId, at);
         }
         mapper.touch(activityId, at);
         record(activityId, "SESSION", sessionId, "UPDATE", "修改场次 " + describe(values), operator, name, at);

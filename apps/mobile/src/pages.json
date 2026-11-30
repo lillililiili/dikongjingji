@@ -523,7 +523,8 @@
       "path": "pages/mall/inquiry-quotes",
       "style": {
         "navigationBarTitleText": "报价比选",
-        "navigationStyle": "custom"
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
       }
     },
     {

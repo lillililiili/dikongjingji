@@ -22,10 +22,14 @@ import {
   buildInspectionOrderCenterUrl,
 } from '../../../navigation/inspection-routes'
 import { openNodePayment } from '../../../application/service-flow/node-payment'
+import { requestServiceOrderCancellation } from '../../../application/service-flow/service-order-cancellation'
+import { describeVisitChangeFailure } from '../../../application/service-flow/visit-change'
 import { TRADE_PREVIEW_ENABLED } from '@/features/trade/application/trade-preview'
+import { confirmInspectionServiceOrderCancellation } from '../../shared/service-order-change-ui'
 import { describeDuePayment } from '../../shared/payment-view'
 import FulfillmentArrangementCard from '../components/FulfillmentArrangementCard.vue'
 import FulfillmentSummaryCard from '../components/FulfillmentSummaryCard.vue'
+import RescheduleRequestSheet from '../components/RescheduleRequestSheet.vue'
 import VisitTimeline from '../components/VisitTimeline.vue'
 import {
   describeArrangement,
@@ -67,6 +71,58 @@ async function payDue(): Promise<void> {
 const methodsText = computed(() =>
   plan.value?.serviceMethods?.map((method) => method.label).join(' + ') ?? '')
 
+// F17 (C3): 取消订单 only while the server says so (cancellable: before the first visit starts);
+// a paid down payment is refunded by the server. The order is read again afterwards.
+const canCancelOrder = computed(() => order.value?.cancellable === true)
+const cancelling = ref(false)
+
+async function cancelOrder(): Promise<void> {
+  const current = order.value
+  if (!current || cancelling.value) return
+  cancelling.value = true
+  try {
+    const result = await requestServiceOrderCancellation({
+      order: current,
+      cancelServiceOrder: (id, version) => inspectionPlanApi.cancelServiceOrder(id, version),
+      confirm: confirmInspectionServiceOrderCancellation,
+    })
+    if (result.kind === 'dismissed') return
+    if (result.kind === 'cancelled') uni.showToast({ title: '订单已取消', icon: 'success' })
+    else uni.showToast({ title: result.message, icon: 'none' })
+    await refresh()
+  } finally {
+    cancelling.value = false
+  }
+}
+
+// F18 (C3): 申请改期 on a visit the server marks reschedulable; the provider confirms or declines,
+// and the visit card shows the request and its outcome (fulfillment-view rescheduleNote).
+const reschedulingVisitId = ref('')
+const rescheduleSubmitting = ref(false)
+const reschedulingVisit = computed(() =>
+  order.value?.visits.find((visit) => visit.id === reschedulingVisitId.value) ?? null)
+
+function openReschedule(visitId: string): void {
+  reschedulingVisitId.value = visitId
+}
+
+async function submitReschedule(requestedDate: string, reason: string): Promise<void> {
+  const current = order.value
+  const visit = reschedulingVisit.value
+  if (!current || !visit || rescheduleSubmitting.value) return
+  rescheduleSubmitting.value = true
+  try {
+    await inspectionPlanApi.requestVisitReschedule(current.id, visit.id, visit.version, requestedDate, reason)
+    reschedulingVisitId.value = ''
+    uni.showToast({ title: '改期申请已提交，等服务商确认', icon: 'none' })
+  } catch (error) {
+    uni.showToast({ title: describeVisitChangeFailure(error, '改期申请提交失败，请重试'), icon: 'none' })
+  } finally {
+    rescheduleSubmitting.value = false
+    await refresh()
+  }
+}
+
 onLoad((query: FulfillmentRouteQuery | undefined) => {
   serviceOrderId.value = query?.serviceOrderId?.trim() ?? ''
   if (!serviceOrderId.value) { isLoading.value = false; loadError.value = '未找到服务安排'; return }
@@ -75,6 +131,10 @@ onLoad((query: FulfillmentRouteQuery | undefined) => {
 
 onBackPress((event) => {
   if (event.from === 'navigateBack') return false
+  if (reschedulingVisitId.value) {
+    reschedulingVisitId.value = ''
+    return true
+  }
   returnToOrders()
   return true
 })
@@ -199,6 +259,7 @@ function showCustomerService(): void {
         :rows="visitRows"
         :methods-text="methodsText"
         @open-delivery="openDelivery"
+        @reschedule="openReschedule"
       />
       <view v-if="duePayment" class="fulfillment__due" data-testid="fulfillment-due">
         <view class="fulfillment__due-copy">
@@ -217,7 +278,25 @@ function showCustomerService(): void {
         <LineIcon name="info" :size="14" color="#738096" />
         <text class="fulfillment__note-text">履约状态由服务商按实际作业更新，每次交付后由你验收</text>
       </view>
+      <button
+        v-if="canCancelOrder"
+        class="fulfillment__cancel"
+        :disabled="cancelling"
+        data-testid="fulfillment-cancel"
+        @click="cancelOrder"
+      >
+        {{ cancelling ? '取消中…' : '取消订单' }}
+      </button>
     </main>
+
+    <RescheduleRequestSheet
+      v-if="reschedulingVisit"
+      :visit-no="reschedulingVisit.visitNo"
+      :planned-date="reschedulingVisit.plannedDate"
+      :is-submitting="rescheduleSubmitting"
+      @close="reschedulingVisitId = ''"
+      @submit="submitReschedule"
+    />
 
     <view
       v-if="pendingAcceptance && !isLoading && !loadError"
@@ -305,8 +384,23 @@ function showCustomerService(): void {
 }
 
 .fulfillment__retry::after,
+.fulfillment__cancel::after,
 .fulfillment__accept::after {
   border: 0;
+}
+
+/* F17: the same quiet outline as the plan page's 取消订单. */
+.fulfillment__cancel {
+  width: 100%;
+  height: 44px;
+  margin: 2px 0 0;
+  box-sizing: border-box;
+  border: 1px solid #c9d3e1;
+  border-radius: 999px;
+  color: #536178;
+  background: #fff;
+  font-size: 15px;
+  line-height: 42px;
 }
 
 

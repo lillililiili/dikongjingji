@@ -7,7 +7,7 @@ defineProps<{
   methodsText: string
 }>()
 
-const emit = defineEmits<{ openDelivery: [visitId: string] }>()
+const emit = defineEmits<{ openDelivery: [visitId: string]; reschedule: [visitId: string] }>()
 </script>
 
 <template>
@@ -64,6 +64,14 @@ const emit = defineEmits<{ openDelivery: [visitId: string] }>()
           >
             {{ row.deliveryLabel }} ›
           </button>
+          <button
+            v-if="row.canReschedule"
+            class="visit-row__delivery"
+            :data-testid="`visit-reschedule-${row.visitNo}`"
+            @click="emit('reschedule', row.id)"
+          >
+            申请改期
+          </button>
         </view>
 
         <view v-else class="visit-row__body">
@@ -86,6 +94,15 @@ const emit = defineEmits<{ openDelivery: [visitId: string] }>()
             @click="emit('openDelivery', row.id)"
           >
             <text>查看交付</text>
+            <LineIcon name="chevronRight" :size="14" color="#91a0b4" :stroke-width="2" />
+          </button>
+          <button
+            v-else-if="row.canReschedule"
+            class="visit-row__link"
+            :data-testid="`visit-reschedule-${row.visitNo}`"
+            @click="emit('reschedule', row.id)"
+          >
+            <text>申请改期</text>
             <LineIcon name="chevronRight" :size="14" color="#91a0b4" :stroke-width="2" />
           </button>
         </view>
