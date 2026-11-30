@@ -1,3 +1,4 @@
+-- media-sync: 2026-11-30-zhixiang-robotics
 -- 仅开发环境。仅更新原有演示数据，运营录入的数据不在范围内。
 UPDATE course AS t
 SET cover_url = '/api/v1/dev-media/images/preview/' || sample.file_name
