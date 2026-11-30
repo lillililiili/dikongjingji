@@ -162,6 +162,62 @@ public class ProServiceOpsService {
                 .toList();
     }
 
+    // ---- 批量导入（S2-3，模板 06g–06i） ----
+
+    /**
+     * 批量导入的专业服务：按导入工具给的 ID upsert（第一次是新建，之后是更新），不走版本号，也不做上架必填和资质拦截
+     * （挂起的机构由读取侧排除）。上架城市跟着服务整份替换；items 为 null 表示这一批没带详情条目表，原有的不动，
+     * 给了就整份替换（条目没被别处引用，整组重建）。每个服务记一条 IMPORT 改动记录。
+     * 校验（枚举、长度、机构和城市存在）已在导入工具里做完，这里只按枚举兜底；价格组合由表约束兜底。
+     */
+    @Transactional
+    public List<ProServiceImport.Written> importServices(List<ProServiceImport.Service> services, String batchLabel,
+                                                         UUID operatorId, String operatorName) {
+        String operator = OpsText.operatorName(operatorName);
+        OffsetDateTime at = now();
+        List<ProServiceImport.Written> written = new ArrayList<>();
+        for (ProServiceImport.Service service : services) {
+            Objects.requireNonNull(service.serviceId(), "serviceId");
+            if (service.providerId() == null) {
+                throw new IllegalArgumentException("provider is required");
+            }
+            ProServiceType type = OpsText.enumValue(ProServiceType.class, service.type(), "type");
+            ProServiceCategory category = OpsText.enumValue(ProServiceCategory.class, service.categoryCode(),
+                    "categoryCode");
+            ProServicePriceMode mode = OpsText.enumValue(ProServicePriceMode.class, service.priceMode(), "priceMode");
+            Status status = OpsText.enumValue(Status.class, service.status(), "status");
+            boolean priced = mode == ProServicePriceMode.PRICE_FROM;
+            List<String> cityCodes = new ArrayList<>(new LinkedHashSet<>(
+                    (service.cityCodes() == null ? List.<String>of() : service.cityCodes()).stream()
+                            .map(ProServiceOpsService::cityCode).toList()));
+            boolean created = !mapper.serviceExists(service.serviceId());
+            // 质保期不在导入模板里：新建为空，更新时 upsert 语句保留库里的。
+            ServiceFields fields = new ServiceFields(service.providerId(), type.name(), category.name(),
+                    service.title(), service.summary(), mode.name(), priced ? service.priceAmountMinor() : null,
+                    priced ? service.priceUnit() : null, service.priceNote(), service.coverUrl(), service.sortOrder(),
+                    null);
+            if (mapper.upsertService(service.serviceId(), status.name(), fields, at) != 1) {
+                throw new IllegalStateException("pro service was not written");
+            }
+            mapper.disableOtherCities(service.serviceId(), cityCodes, at);
+            for (String cityCode : cityCodes) {
+                mapper.activateCity(service.serviceId(), cityCode, at);
+            }
+            if (service.items() != null) {
+                mapper.deleteItems(service.serviceId());
+                for (ProServiceImport.Item item : service.items()) {
+                    mapper.insertItem(service.serviceId(), new ItemRow(item.kind(), item.code(), item.label(),
+                            item.detail()), item.sortOrder(), at);
+                }
+            }
+            record(service.serviceId(), "IMPORT", "批量导入（" + batchLabel + "）" + (created ? "新建" : "更新")
+                    + type.label() + "服务“" + service.title() + "”，城市 " + cityCodes.size() + " 个，状态 "
+                    + status.name(), operatorId, operator, at);
+            written.add(new ProServiceImport.Written(service.reference(), service.serviceId(), created));
+        }
+        return written;
+    }
+
     private DetailView changeStatus(UUID serviceId, Integer version, Status target, UUID operatorId,
                                     String operatorName) {
         String operator = OpsText.operatorName(operatorName);

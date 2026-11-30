@@ -3,6 +3,7 @@ package com.lowaltitude.inspection.application.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -227,6 +228,123 @@ class InspectionCatalogOpsServiceTest {
                 .isEqualTo(InspectionCatalogOpsError.CATEGORY_CODE_TAKEN);
         assertThatThrownBy(() -> service.createCategory(new InspectionCatalogOpsService.CategoryDraft("power", "电力",
                 null, null, 0), OPERATOR, "运营")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // ---- 批量导入（模板 06b–06f） ----
+
+    @Test
+    void importCreatesAServiceWithItsCitiesCentersMethodsAndItems() {
+        when(mapper.serviceExists(SERVICE)).thenReturn(false);
+        when(mapper.upsertService(any(), any(), anyString(), any(), any())).thenReturn(1);
+
+        List<InspectionCatalogImport.Written> written = service.importServices(List.of(imported(SERVICE, "S1", null,
+                "ACTIVE",
+                List.of(new InspectionCatalogImport.ServiceCity("370500", 118.67, 37.43),
+                        new InspectionCatalogImport.ServiceCity("370100", 117.00, 36.67),
+                        new InspectionCatalogImport.ServiceCity("370500", 118.00, 37.00)),
+                List.of("UAV", "ROBOT", "UAV"),
+                List.of(new InspectionCatalogImport.DetailItem("PROCESS", "BOOK", "预约", null, null, 10),
+                        new InspectionCatalogImport.DetailItem("DELIVERABLE", "REPORT", "巡检报告", "PDF",
+                                "https://cdn.example.com/r.jpg", 20)),
+                List.of(new InspectionCatalogImport.BookingItem("TOWER", "杆塔本体", "看锈蚀", 10)))),
+                "批次 abcd1234", OPERATOR, "平台运营（示例）");
+
+        assertThat(written).containsExactly(new InspectionCatalogImport.Written(InspectionCatalogImport.Kind.SERVICE,
+                "S1", SERVICE, true));
+        ArgumentCaptor<ServiceFields> fields = ArgumentCaptor.forClass(ServiceFields.class);
+        ArgumentCaptor<String> serviceNo = ArgumentCaptor.forClass(String.class);
+        verify(mapper).upsertService(eq(SERVICE), serviceNo.capture(), eq("ACTIVE"), fields.capture(), eq(NOW));
+        assertThat(serviceNo.getValue()).isEqualTo("INS-SVC-333333333333");
+        assertThat(fields.getValue().categoryName()).isEqualTo("电力");
+        assertThat(fields.getValue().currency()).isEqualTo("CNY");
+        assertThat(fields.getValue().startingAmountMinor()).isEqualTo(99900L);
+        // 城市整份替换：去重后停用其它城市、启用这两座，中心点同样只留这两座。
+        verify(mapper).disableOtherCities(SERVICE, List.of("370500", "370100"), NOW);
+        verify(mapper).activateCity(SERVICE, "370500", NOW);
+        verify(mapper).activateCity(SERVICE, "370100", NOW);
+        verify(mapper).deleteOtherCoverageCenters(SERVICE, List.of("370500", "370100"));
+        verify(mapper).upsertCoverageCenter(SERVICE, "370100", 117.00, 36.67, NOW);
+        verify(mapper, org.mockito.Mockito.times(2)).upsertCoverageCenter(eq(SERVICE), eq("370500"), anyDouble(),
+                anyDouble(), eq(NOW));
+        verify(mapper).deleteMethods(SERVICE);
+        verify(mapper).insertMethod(SERVICE, "UAV", NOW);
+        verify(mapper).insertMethod(SERVICE, "ROBOT", NOW);
+        verify(mapper, org.mockito.Mockito.times(5)).disableOtherDetailItems(eq(SERVICE), anyString(), anyList(),
+                eq(NOW));
+        verify(mapper).disableOtherDetailItems(SERVICE, "PROCESS", List.of("BOOK"), NOW);
+        verify(mapper).upsertImportedDetailItem(SERVICE, "DELIVERABLE", "REPORT", "巡检报告", "PDF",
+                "https://cdn.example.com/r.jpg", 20, NOW);
+        verify(mapper).disableOtherBookingItems(SERVICE, List.of("TOWER"), NOW);
+        verify(mapper).upsertBookingItem(SERVICE, new ItemRow("TOWER", "杆塔本体", "看锈蚀", null), 10, NOW);
+        verify(mapper).insertChange(eq("SERVICE"), eq(SERVICE), eq("IMPORT"),
+                eq("批量导入（批次 abcd1234）新建服务“电力巡检”，城市 2 个，状态 ACTIVE"), eq(OPERATOR), eq("平台运营（示例）"),
+                eq(NOW));
+    }
+
+    @Test
+    void importingTheSameIdAgainUpdatesAndLeavesItemTablesAloneWhenNotGiven() {
+        when(mapper.serviceExists(SERVICE)).thenReturn(true);
+        when(mapper.upsertService(any(), any(), anyString(), any(), any())).thenReturn(1);
+
+        List<InspectionCatalogImport.Written> written = service.importServices(List.of(imported(SERVICE, "S1",
+                "PROV-001", "DISABLED", List.of(), List.of(), null, null)), "批次 abcd1234", OPERATOR, "运营");
+
+        assertThat(written).containsExactly(new InspectionCatalogImport.Written(InspectionCatalogImport.Kind.SERVICE,
+                "S1", SERVICE, false));
+        verify(mapper).upsertService(eq(SERVICE), eq("PROV-001"), eq("DISABLED"), any(), eq(NOW));
+        // 06c 没给城市时至少覆盖主城市，没有中心点。
+        verify(mapper).disableOtherCities(SERVICE, List.of("370500"), NOW);
+        verify(mapper).activateCity(SERVICE, "370500", NOW);
+        verify(mapper).deleteOtherCoverageCenters(SERVICE, List.of("370500"));
+        verify(mapper, never()).upsertCoverageCenter(any(), anyString(), anyDouble(), anyDouble(), any());
+        verify(mapper).deleteMethods(SERVICE);
+        verify(mapper, never()).insertMethod(any(), anyString(), any());
+        // 没带详情条目表、预约项目表时原有的不动。
+        verify(mapper, never()).disableOtherDetailItems(any(), anyString(), anyList(), any());
+        verify(mapper, never()).upsertImportedDetailItem(any(), anyString(), anyString(), anyString(), any(), any(),
+                anyInt(), any());
+        verify(mapper, never()).disableOtherBookingItems(any(), anyList(), any());
+        verify(mapper, never()).upsertBookingItem(any(), any(), anyInt(), any());
+        verify(mapper).insertChange(eq("SERVICE"), eq(SERVICE), eq("IMPORT"), anyString(), eq(OPERATOR), eq("运营"),
+                eq(NOW));
+    }
+
+    @Test
+    void importGivenEmptyItemTablesDisablesEverythingAndRejectsUnknownCategoriesAndCodes() {
+        when(mapper.serviceExists(SERVICE)).thenReturn(true);
+        when(mapper.upsertService(any(), any(), anyString(), any(), any())).thenReturn(1);
+
+        service.importServices(List.of(imported(SERVICE, "S1", null, "ACTIVE", List.of(), List.of(), List.of(),
+                List.of())), "批次 abcd1234", OPERATOR, "运营");
+        verify(mapper, org.mockito.Mockito.times(5)).disableOtherDetailItems(eq(SERVICE), anyString(), eq(List.of()),
+                eq(NOW));
+        verify(mapper).disableOtherBookingItems(SERVICE, List.of(), NOW);
+
+        InspectionCatalogImport.Service base = imported(SERVICE, "S1", null, "ACTIVE", List.of(), List.of(), null, null);
+        assertThatThrownBy(() -> service.importServices(List.of(new InspectionCatalogImport.Service(base.serviceId(),
+                base.reference(), base.providerId(), null, base.title(), "UNKNOWN", null, null, base.cityCode(),
+                base.priceMode(), base.startingAmountMinor(), base.unitCode(), base.unitLabel(), null,
+                base.availability(), base.primaryAction(), null, true, base.status(), List.of(), List.of(), null,
+                null)), "批次", OPERATOR, "运营"))
+                .extracting(failure -> ((OpsException) failure).error())
+                .isEqualTo(InspectionCatalogOpsError.CATEGORY_UNKNOWN);
+        assertThatThrownBy(() -> service.importServices(List.of(imported(SERVICE, "S1", null, "ACTIVE", List.of(),
+                List.of("BOAT"), null, null)), "批次", OPERATOR, "运营"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.importServices(List.of(imported(SERVICE, "S1", null, "DELETED", List.of(),
+                List.of(), null, null)), "批次", OPERATOR, "运营"))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(mapper, org.mockito.Mockito.times(1)).upsertService(any(), any(), anyString(), any(), any());
+    }
+
+    private static InspectionCatalogImport.Service imported(UUID id, String reference, String serviceNo, String status,
+                                                            List<InspectionCatalogImport.ServiceCity> cities,
+                                                            List<String> methods,
+                                                            List<InspectionCatalogImport.DetailItem> detailItems,
+                                                            List<InspectionCatalogImport.BookingItem> bookingItems) {
+        return new InspectionCatalogImport.Service(id, reference, PROVIDER, serviceNo, "电力巡检", "POWER", "高精度巡检",
+                null, "370500", "PER_VISIT", 99900L, "VISIT", "次", null, "RESERVABLE", "RESERVE", null, true, status,
+                cities, methods, detailItems, bookingItems);
     }
 
     private static ServiceDraft draft(String title, List<String> cities, List<ItemDraft> bookingItems) {

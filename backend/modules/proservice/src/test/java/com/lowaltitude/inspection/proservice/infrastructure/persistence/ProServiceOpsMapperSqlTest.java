@@ -38,6 +38,23 @@ class ProServiceOpsMapperSqlTest {
                 .extracting(Map.Entry::getKey).containsExactly("deleteItems");
         assertThat(statements.get("disableOtherCities")).contains("SET status = 'DISABLED'");
         assertThat(statements.get("insertChange")).startsWith("INSERT INTO pro_service_change");
+        // 批量导入：按 ID upsert、状态按给的写、不是示例数据、质保期不在模板里（更新时保留库里的）。
+        assertThat(statements.get("upsertService")).contains("ON CONFLICT (id) DO UPDATE")
+                .contains("status = EXCLUDED.status").contains("sample = false")
+                .contains("version = pro_service.version + 1").doesNotContain("warranty_text");
+    }
+
+    /** 批量导入（2026-11-30）：改动记录多一种动作 IMPORT，只放宽约束，不改数据。 */
+    @Test
+    void importMigrationOnlyWidensTheActionCheck() throws Exception {
+        String sql;
+        try (var stream = getClass().getResourceAsStream("/db/migration/proservice/V005__pro_service_import.sql")) {
+            assertThat(stream).isNotNull();
+            sql = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        assertThat(sql).contains("DROP CONSTRAINT pro_service_change_action_check")
+                .contains("'CREATE', 'UPDATE', 'PUBLISH', 'OFFLINE', 'IMPORT'")
+                .doesNotContain("INSERT INTO").doesNotContain("UPDATE pro_").doesNotContain("DROP TABLE");
     }
 
     @Test

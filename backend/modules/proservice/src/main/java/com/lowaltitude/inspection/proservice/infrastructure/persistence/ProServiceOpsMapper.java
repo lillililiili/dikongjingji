@@ -93,6 +93,33 @@ public interface ProServiceOpsMapper {
     int updateStatus(@Param("id") UUID id, @Param("status") String status, @Param("version") int version,
                      @Param("at") OffsetDateTime at);
 
+    // ---- 批量导入（按 ID upsert，不走版本号；导入在运营端的同一个事务里） ----
+
+    @Select("SELECT count(*) > 0 FROM pro_service WHERE id = #{serviceId}")
+    boolean serviceExists(@Param("serviceId") UUID serviceId);
+
+    /** 导入：新建或整份覆盖服务的列和状态；导入的服务不是示例数据，质保期不在模板里（保留库里的）。 */
+    @Insert("""
+            INSERT INTO pro_service (
+                id, provider_id, type, category_code, title, summary, price_mode, price_amount_minor, price_unit,
+                price_note, cover_url, sample, sort_order, status, created_at, updated_at
+            )
+            VALUES (
+                #{id}, #{s.providerId}, #{s.type}, #{s.categoryCode}, #{s.title}, #{s.summary}, #{s.priceMode},
+                #{s.priceAmountMinor}, #{s.priceUnit}, #{s.priceNote}, #{s.coverUrl}, false, #{s.sortOrder},
+                #{status}, #{at}, #{at}
+            )
+            ON CONFLICT (id) DO UPDATE
+            SET provider_id = EXCLUDED.provider_id, type = EXCLUDED.type, category_code = EXCLUDED.category_code,
+                title = EXCLUDED.title, summary = EXCLUDED.summary, price_mode = EXCLUDED.price_mode,
+                price_amount_minor = EXCLUDED.price_amount_minor, price_unit = EXCLUDED.price_unit,
+                price_note = EXCLUDED.price_note, cover_url = EXCLUDED.cover_url, sample = false,
+                sort_order = EXCLUDED.sort_order, status = EXCLUDED.status,
+                version = pro_service.version + 1, updated_at = #{at}
+            """)
+    int upsertService(@Param("id") UUID id, @Param("status") String status, @Param("s") ServiceFields fields,
+                      @Param("at") OffsetDateTime at);
+
     // ---- 上架城市 ----
 
     @Select("""
