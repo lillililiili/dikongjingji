@@ -99,6 +99,16 @@ platform:
   ops-stats:
     excluded-login-names: "${PLATFORM_OPS_STATS_EXCLUDED_LOGINS:dev-*,demo-dash-*}"
     excluded-organization-codes: "${PLATFORM_OPS_STATS_EXCLUDED_ORGANIZATIONS:DEV-*,DEMO-DASH-*}"
+  # 腾讯云内容安全文本审核（TMS，2026-11-30 上线决定）：live.comments.provider 或 content.comments.provider 是 tencent 时用，
+  # 那时 secret-id、secret-key 必填（没填不启动）。biz-type 是控制台里配的审核策略，不填用默认策略。
+  # review-as-block：审核结果是 Review（建议人工复核）时也先拦下（默认 true，弹幕和评论容忍误拦）。调用超时 3 秒。
+  moderation:
+    tencent:
+      secret-id: ${PLATFORM_MODERATION_TENCENT_SECRET_ID:}
+      secret-key: ${PLATFORM_MODERATION_TENCENT_SECRET_KEY:}
+      region: ${PLATFORM_MODERATION_TENCENT_REGION:ap-guangzhou}
+      biz-type: ${PLATFORM_MODERATION_TENCENT_BIZ_TYPE:}
+      review-as-block: ${PLATFORM_MODERATION_REVIEW_AS_BLOCK:true}
 
 # 微信支付（平台收付通）。默认关闭；关闭时没有支付渠道，发起支付回“渠道不可用”。
 # 两个 PEM 文件只给服务器上的路径；APIv3 密钥只走环境变量。都不要写进仓库。
@@ -119,13 +129,33 @@ trade:
     connect-timeout: ${TRADE_WECHAT_CONNECT_TIMEOUT:3s}
     read-timeout: ${TRADE_WECHAT_READ_TIMEOUT:10s}
 
-# 直播（M20）。直播服务商未定：provider 只有 dev profile 下的 fake（本机模拟）可用，其他值一律“不可用”
-# （建不了直播间、回调全部拒绝）。弹幕词表是开发用的小词表，逗号分隔；生产换内容审核服务。
+# 直播（M20）。provider：tencent = 腾讯云直播（2026-11-30 上线决定；下面 tencent.* 里除 play-key 外都必填，没填不启动）；
+# fake = 本机模拟，只在 dev profile 下可用；none（默认）和其他值一律“不可用”（建不了直播间、回调全部拒绝）。
+# 腾讯云的域名在控制台“域名管理”里加，推流鉴权 key、播放鉴权 key 在各域名的“鉴权配置”，事件回调 key 在“推流回调 / 断流回调”
+# 的回调模板里；API 密钥（SecretId / SecretKey）只用来调 DropLiveStream（平台客服强制结束时断流）。都只走环境变量。
+# 弹幕过滤：comments.provider none（默认）= 只用下面的词表；tencent = 词表先拦一道，再送腾讯云内容安全文本审核
+# （platform.moderation.tencent.*），审核调用失败时降级为只按词表。
 live:
   stream:
     provider: ${LIVE_STREAM_PROVIDER:none}
+    tencent:
+      secret-id: ${LIVE_TENCENT_SECRET_ID:}
+      secret-key: ${LIVE_TENCENT_SECRET_KEY:}
+      push-domain: ${LIVE_TENCENT_PUSH_DOMAIN:}
+      play-domain: ${LIVE_TENCENT_PLAY_DOMAIN:}
+      app-name: ${LIVE_TENCENT_APP_NAME:live}
+      push-key: ${LIVE_TENCENT_PUSH_KEY:}
+      play-key: ${LIVE_TENCENT_PLAY_KEY:}
+      callback-key: ${LIVE_TENCENT_CALLBACK_KEY:}
+      url-ttl: ${LIVE_TENCENT_URL_TTL:24h}
   comments:
+    provider: ${LIVE_COMMENT_PROVIDER:none}
     blocked-words: ${LIVE_COMMENT_BLOCKED_WORDS:加微信,加vx,加v信,私下交易,私下转账,代开发票,刷单,赌博,博彩}
+
+# 视频评论（M19）的过滤：none（默认）= 内容模块自带的词表；tencent = 词表加腾讯云内容安全文本审核，规则同上。
+content:
+  comments:
+    provider: ${CONTENT_COMMENT_PROVIDER:none}
 
 # 推送（S5-9）。推送服务商未定：provider 只有 dev profile 下的 fake（本机模拟，记日志和开发表）可用，
 # 其他值一律不推送（站内信照记）。
