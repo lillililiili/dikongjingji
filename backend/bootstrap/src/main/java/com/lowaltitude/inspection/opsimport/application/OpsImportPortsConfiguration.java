@@ -27,7 +27,8 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * 批量导入（S2-3）的端口：查库接身份（机构、登录名）、巡检（城市目录）、交易（收款账户、占位商户号）；写入接身份的
- * 机构导入、交易的收款账户登记、商城的商品导入，各模块在自己的服务里写自己的表，都在导入的同一个事务里。
+ * 机构导入、交易的收款账户登记、商城的商品导入，以及活动、体验、巡检与专业服务、内容四个写入器（本包里的 *ImportWriter，
+ * 各自调对应模块的导入服务），各模块在自己的服务里写自己的表，都在导入的同一个事务里。
  * 导入文件：配置了 opsimport.files.local-dir（只在 application-dev.yml 里有）时用本机目录，否则不可用（预检 503）。
  */
 @Configuration(proxyBeanMethods = false)
@@ -72,7 +73,9 @@ public class OpsImportPortsConfiguration {
 
     @Bean
     OpsImportPorts.Writers opsImportWriters(OrganizationImportService organizations,
-                                            OpsMerchantAccountService accounts, MallCatalogOpsService catalog) {
+                                            OpsMerchantAccountService accounts, MallCatalogOpsService catalog,
+                                            ActivityImportWriter activityWriter, VenueImportWriter venueWriter,
+                                            ServiceImportWriter serviceWriter, ContentImportWriter contentWriter) {
         return new OpsImportPorts.Writers() {
             @Override
             public OpsImportPorts.OrganizationsWritten organizations(
@@ -120,6 +123,30 @@ public class OpsImportPortsConfiguration {
                     case SKU -> OpsImportRefKind.SKU;
                     case OFFER -> OpsImportRefKind.OFFER;
                 }, item.reference(), item.targetId(), item.created())).toList();
+            }
+
+            @Override
+            public List<OpsImportPorts.Written> activities(ActivityImportRecords.Batch batch, String batchLabel,
+                                                           OpsImportPorts.Actor actor) {
+                return activityWriter.write(batch, batchLabel, actor);
+            }
+
+            @Override
+            public List<OpsImportPorts.Written> venues(VenueImportRecords.Batch batch, String batchLabel,
+                                                       OpsImportPorts.Actor actor) {
+                return venueWriter.write(batch, batchLabel, actor);
+            }
+
+            @Override
+            public List<OpsImportPorts.Written> services(ServiceImportRecords.Batch batch, String batchLabel,
+                                                         OpsImportPorts.Actor actor) {
+                return serviceWriter.write(batch, batchLabel, actor);
+            }
+
+            @Override
+            public List<OpsImportPorts.Written> content(ContentImportRecords.Batch batch, String batchLabel,
+                                                        OpsImportPorts.Actor actor) {
+                return contentWriter.write(batch, batchLabel, actor);
             }
         };
     }

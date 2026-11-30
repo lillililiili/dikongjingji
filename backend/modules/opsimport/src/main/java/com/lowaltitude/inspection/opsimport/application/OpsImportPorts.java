@@ -9,7 +9,7 @@ import java.util.UUID;
 
 /**
  * 批量导入用到的别的模块和外部服务，由启动模块接上。导入工具只做解析、校验和留痕；业务数据经这里的写入端口交给
- * 各模块自己写（身份、交易、商城），模块之间不直接写对方的表。
+ * 各模块自己写（身份、交易、商城、活动、体验、巡检、专业服务、内容），模块之间不直接写对方的表。
  */
 public final class OpsImportPorts {
 
@@ -51,6 +51,18 @@ public final class OpsImportPorts {
         List<Written> merchantAccounts(List<MerchantAccountRecord> accounts, String batchLabel, Actor actor);
 
         List<Written> mall(List<ProductRecord> products, String batchLabel, Actor actor);
+
+        /** 活动与场次（模板 04、04b），由活动模块写。 */
+        List<Written> activities(ActivityImportRecords.Batch batch, String batchLabel, Actor actor);
+
+        /** 场馆、须知、项目、场次、设备和线上体验项目（模板 05–05f），由体验模块写。 */
+        List<Written> venues(VenueImportRecords.Batch batch, String batchLabel, Actor actor);
+
+        /** 巡检服务商资料、巡检服务（巡检模块写）和四类专业服务（专业服务模块写），模板 06–06i。 */
+        List<Written> services(ServiceImportRecords.Batch batch, String batchLabel, Actor actor);
+
+        /** 图文、视频、正文、“内容中提到”和专题（模板 07–07f），由内容模块写。 */
+        List<Written> content(ContentImportRecords.Batch batch, String batchLabel, Actor actor);
     }
 
     public record OrganizationRecord(String code, String name, String status, LocalDate qualificationReviewedOn) {

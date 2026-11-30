@@ -106,19 +106,15 @@ class OpsImportServiceTest {
     }
 
     @Test
-    void runRefusesRejectedAndCheckOnlyBatchesAndReplaysImportedOnes() {
+    void runRefusesRejectedBatchesAndReplaysImportedOnes() {
         UUID rejected = UUID.randomUUID();
-        UUID activities = UUID.randomUUID();
         UUID imported = UUID.randomUUID();
         when(mapper.lockBatch(rejected)).thenReturn(batch(rejected, "MALL", "REJECTED"));
-        when(mapper.lockBatch(activities)).thenReturn(batch(activities, "ACTIVITIES", "CHECKED"));
         when(mapper.lockBatch(imported)).thenReturn(batch(imported, "MALL", "IMPORTED"));
         when(mapper.findBatch(imported)).thenReturn(batch(imported, "MALL", "IMPORTED"));
 
         assertThatThrownBy(() -> service.run(rejected, ACTOR)).isInstanceOfSatisfying(OpsImportException.class,
                 failure -> assertThat(failure.error()).isEqualTo(OpsImportException.Error.HAS_ISSUES));
-        assertThatThrownBy(() -> service.run(activities, ACTOR)).isInstanceOfSatisfying(OpsImportException.class,
-                failure -> assertThat(failure.error()).isEqualTo(OpsImportException.Error.NOT_WRITABLE));
         assertThat(service.run(imported, ACTOR).createdAccounts()).isEmpty();
         assertThatThrownBy(() -> service.run(UUID.randomUUID(), ACTOR)).isInstanceOfSatisfying(
                 OpsImportException.class, failure -> assertThat(failure.error()).isEqualTo(OpsImportException.Error.NOT_FOUND));
