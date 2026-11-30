@@ -5,6 +5,7 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import type { MapPlaceProvider } from '../application/map-place-provider'
 import { distanceMetres, formatDistance, formatPoint, movePoint } from '../application/map-projection'
+import { createRegeoPrefill } from '../application/regeo-prefill'
 import {
   MAP_ADDRESS_MAX,
   MAP_PICK_TIPS,
@@ -17,7 +18,8 @@ import {
 
 // Board MapPick: the search box, the sketch map with the pin in the middle (drag the map to move
 // it, 回到我的位置 when the position is known), the chosen place, 附近地点 or the search results, and
-// 确认地址. A spot picked by dragging has no name, so its address is typed by hand. Without
+// 确认地址. A spot picked by dragging has no name; half a second after the pin stops, the server's
+// reverse geocoding prefills its address (still editable), and without one it is typed by hand. Without
 // a device position it opens on the first returned point in the selected city.
 const props = defineProps<{
   provider: MapPlaceProvider
@@ -53,6 +55,16 @@ let selectionRevision = 0
 let dragFrom: { x: number; y: number; point: MapPoint } | null = null
 let searchRevision = 0
 let active = true
+// Only fills the field while the pin is still where it was asked about and no address was typed since.
+const prefill = createRegeoPrefill({
+  reverse: (point) => props.provider.reverse(point),
+  onAddress: (address, point) => {
+    const here = pin.value
+    if (!active || pick.value?.kind !== 'PIN' || !here
+      || here.latitude !== point.latitude || here.longitude !== point.longitude) return
+    manualAddress.value = address.formattedAddress.slice(0, MAP_ADDRESS_MAX)
+  },
+})
 
 const typed = computed(() => keyword.value.trim())
 const listTitle = computed(() => (typed.value ? '搜索结果' : located.value ? '附近地点' : '本城地点'))
@@ -129,6 +141,7 @@ function onInput(event: Event): void {
 
 function choose(place: MapPlace): void {
   selectionRevision++
+  prefill.cancel()
   pick.value = { kind: 'PLACE', place }
   pin.value = place.point
 }
@@ -136,11 +149,14 @@ function choose(place: MapPlace): void {
 // 没有找到 a place: the typed words become the address of the pin's spot.
 function useTypedAddress(): void {
   selectionRevision++
+  prefill.cancel()
   manualAddress.value = typed.value.slice(0, MAP_ADDRESS_MAX)
   pick.value = { kind: 'PIN' }
 }
 
 function setManualAddress(event: Event): void {
+  // What the user types wins over an answer still on its way.
+  prefill.cancel()
   manualAddress.value = ((event as Event & { detail?: { value?: string } }).detail?.value ?? '').toString().slice(0, MAP_ADDRESS_MAX)
 }
 
@@ -167,6 +183,8 @@ function startDrag(event: Event): void {
   const at = pointOf(event as PointerEvent)
   if (!at) return
   selectionRevision++
+  // No lookups while the map is moving.
+  prefill.cancel()
   dragFrom = { ...at, point: pin.value }
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('mouseup', onWindowRelease)
@@ -193,9 +211,11 @@ function endDrag(): void {
   offset.value = { x: 0, y: 0 }
   // A tap is not a drag.
   if (Math.abs(x) < 4 && Math.abs(y) < 4) return
-  pin.value = movePoint(from, x, y)
+  const moved = movePoint(from, x, y)
+  pin.value = moved
   if (pick.value?.kind === 'PLACE') manualAddress.value = ''
   pick.value = { kind: 'PIN' }
+  prefill.settled(moved)
 }
 
 function openSettings(): void {
@@ -218,6 +238,7 @@ onMounted(() => {
 onUnmounted(() => {
   active = false
   searchRevision++
+  prefill.cancel()
   dragFrom = null
   endDrag()
 })

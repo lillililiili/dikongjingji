@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import pagesJson from '../../../pages.json?raw'
 import bookingPageSource from '../../inspection/presentation/booking/pages/InspectionBookingPage.vue?raw'
 import demandPageSource from '../../demand/presentation/publish/DemandPublishPage.vue?raw'
 import placeFlagSource from '../application/place-preview.ts?raw'
+import mapPickPageSource from '../presentation/MapPickPage.vue?raw'
+import { createRegeoPrefill, REGEO_SETTLE_MS } from '../application/regeo-prefill'
+import type { MapAddress } from '../domain/map-place'
 import { distanceMetres, formatDistance, formatPoint, movePoint } from '../application/map-projection'
 import { createMapPlaceProvider } from '../data/map-place-api'
 import { buildMapPickUrl, parseMapPickTarget } from '../navigation/place-routes'
@@ -80,5 +83,109 @@ describe('map pick route and wiring', () => {
     expect(bookingPageSource).toContain('uni.chooseLocation({')
     expect(demandPageSource).toContain("purpose: 'DEMAND'")
     expect(demandPageSource).toContain('v-if="PLACE_PREVIEW_ENABLED"')
+  })
+})
+
+describe('reverse geocoding API (GET /api/v1/platform/map/regeo)', () => {
+  it('sends the WGS84 point and maps the address', async () => {
+    const request = vi.fn().mockResolvedValue({
+      formattedAddress: '山东省东营市东营区府前大街55号', cityCode: '370500', province: '山东省', city: '东营市', district: '东营区', street: null,
+    })
+    const provider = createMapPlaceProvider({ request })
+    const address = await provider.reverse({ latitude: 37.4347, longitude: 118.6749 })
+    expect(request.mock.calls[0][0]).toEqual({ method: 'GET', url: '/api/v1/platform/map/regeo?longitude=118.6749&latitude=37.4347' })
+    expect(address).toEqual({
+      formattedAddress: '山东省东营市东营区府前大街55号', cityCode: '370500', province: '山东省', city: '东营市', district: '东营区', street: null,
+    })
+  })
+
+  it('reads a 204 (empty body) as no address', async () => {
+    const request = vi.fn().mockResolvedValueOnce('').mockResolvedValueOnce(null).mockResolvedValueOnce({ formattedAddress: '' })
+    const provider = createMapPlaceProvider({ request })
+    const point = { latitude: 37.4347, longitude: 118.6749 }
+    expect(await provider.reverse(point)).toBeNull()
+    expect(await provider.reverse(point)).toBeNull()
+    expect(await provider.reverse(point)).toBeNull()
+  })
+})
+
+describe('regeo prefill after the pin stops', () => {
+  const HERE = { latitude: 37.4347, longitude: 118.6749 }
+  const THERE = { latitude: 37.4401, longitude: 118.6802 }
+  const address = (formattedAddress: string): MapAddress => ({
+    formattedAddress, cityCode: '370500', province: '山东省', city: '东营市', district: '东营区', street: null,
+  })
+
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  it('asks once, 500 ms after the pin settles, and prefills the answer', async () => {
+    const reverse = vi.fn().mockResolvedValue(address('府前大街55号'))
+    const onAddress = vi.fn()
+    const prefill = createRegeoPrefill({ reverse, onAddress })
+    prefill.settled(HERE)
+    await vi.advanceTimersByTimeAsync(REGEO_SETTLE_MS - 1)
+    expect(reverse).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(reverse).toHaveBeenCalledTimes(1)
+    expect(reverse).toHaveBeenCalledWith(HERE)
+    expect(onAddress).toHaveBeenCalledWith(address('府前大街55号'), HERE)
+  })
+
+  it('leaves the field alone on 204 and on failures', async () => {
+    const reverse = vi.fn().mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('offline'))
+    const onAddress = vi.fn()
+    const prefill = createRegeoPrefill({ reverse, onAddress })
+    prefill.settled(HERE)
+    await vi.advanceTimersByTimeAsync(REGEO_SETTLE_MS)
+    prefill.settled(THERE)
+    await vi.advanceTimersByTimeAsync(REGEO_SETTLE_MS)
+    expect(reverse).toHaveBeenCalledTimes(2)
+    expect(onAddress).not.toHaveBeenCalled()
+  })
+
+  it('does not ask while the map is being dragged again', async () => {
+    const reverse = vi.fn().mockResolvedValue(address('府前大街55号'))
+    const prefill = createRegeoPrefill({ reverse, onAddress: vi.fn() })
+    prefill.settled(HERE)
+    await vi.advanceTimersByTimeAsync(300)
+    prefill.cancel() // a new drag starts
+    await vi.advanceTimersByTimeAsync(REGEO_SETTLE_MS * 4)
+    expect(reverse).not.toHaveBeenCalled()
+    // Two quick stops only ask about the last one.
+    prefill.settled(HERE)
+    await vi.advanceTimersByTimeAsync(200)
+    prefill.settled(THERE)
+    await vi.advanceTimersByTimeAsync(REGEO_SETTLE_MS)
+    expect(reverse.mock.calls).toEqual([[THERE]])
+  })
+
+  it('ignores an answer that arrives after the pin moved on or the address was typed', async () => {
+    let answer: (value: MapAddress | null) => void = () => undefined
+    const pending = () => new Promise<MapAddress | null>((resolve) => { answer = resolve })
+    const reverse = vi.fn().mockImplementationOnce(pending).mockResolvedValueOnce(address('新位置'))
+    const onAddress = vi.fn()
+    const prefill = createRegeoPrefill({ reverse, onAddress })
+    prefill.settled(HERE)
+    await vi.advanceTimersByTimeAsync(REGEO_SETTLE_MS)
+    const answerFirst = answer
+    prefill.settled(THERE)
+    await vi.advanceTimersByTimeAsync(REGEO_SETTLE_MS)
+    answerFirst(address('旧位置'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onAddress.mock.calls).toEqual([[address('新位置'), THERE]])
+
+    reverse.mockImplementationOnce(pending)
+    prefill.settled(HERE)
+    await vi.advanceTimersByTimeAsync(REGEO_SETTLE_MS)
+    prefill.cancel() // the user typed an address
+    answer(address('打字后才到'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onAddress).toHaveBeenCalledTimes(1)
+  })
+
+  it('is wired into the map pick page: settle on drag end, cancel on drag start, picks and typing', () => {
+    expect(mapPickPageSource).toContain('prefill.settled(moved)')
+    expect(mapPickPageSource.match(/prefill\.cancel\(\)/g)?.length).toBe(5)
   })
 })

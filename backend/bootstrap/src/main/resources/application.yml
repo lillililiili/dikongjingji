@@ -80,6 +80,12 @@ platform:
     api-key: ${PLATFORM_WEATHER_API_KEY:}
     cache-key-prefix: ${PLATFORM_WEATHER_CACHE_KEY_PREFIX:low-altitude:platform:weather}
     last-success-ttl: ${PLATFORM_WEATHER_LAST_SUCCESS_TTL:24h}
+  # 地图（2026-11-30 上线决定：高德）。只做逆地理编码（地图选点拖动图钉后预填地址，GET /api/v1/platform/map/regeo）；
+  # none = 接口回 204，App 保持手填。Web 服务 key 默认和天气共用一个（PLATFORM_WEATHER_API_KEY）。
+  map:
+    provider: ${PLATFORM_MAP_PROVIDER:none}
+    amap:
+      api-key: ${PLATFORM_MAP_AMAP_API_KEY:${PLATFORM_WEATHER_API_KEY:}}
   # 平台文件存储（S6）：运营端素材、商品图片、批量导入文件、机构资质附件、服务订单交付文件、售后凭证六类共用。
   # local（默认）= 只有 application-dev.yml 配的本机目录可用，其他环境上传下载返回 503；s3 = S3 兼容对象存储（MinIO 可用），
   # 启动前自检配置（PlatformStoragePreflight），缺项不启动。地址、账号默认沿用巡检的 MinIO 配置；密钥只走环境变量。
