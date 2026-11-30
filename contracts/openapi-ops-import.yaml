@@ -1,14 +1,20 @@
 openapi: "3.1.0"
 info:
   title: "Ops Import API"
-  version: "1.0.0"
+  version: "1.1.0"
   description: |-
+    1.1.0（2026-11-30，30 天上线排期 docs/redesign/08-后续开发计划.md §7）：ACTIVITIES、VENUES、SERVICES、CONTENT 四类从只能预检
+    改为可写入（kinds 里 writable 全为 true），写入经活动、体验、巡检、专业服务、内容五个模块各自的导入服务；编号对照表扩到
+    activity_ref、venue_ref、project_ref、service_ref（巡检和专业服务分开记）、article_ref、topic_ref；没有编号的场次、须知、
+    设备、正文段落、“内容中提到”、专题条目跟着上级对象整份替换（没带那张表时原有的不动）；线上体验项目（05f）按标题对上已有的。
+    路由、请求和响应结构不变。
+
     1.0.0（S2-3 的导入工具，放在 S3-1 运营端，docs/redesign/08-后续开发计划.md §2；填表规则 docs/ops/首批资源导入.md）：
     运营端上传 infra/import-templates/ 里的 CSV，先“预检”逐行报错，全部通过才能“导入”。
 
     Every route needs a login (bearer JWT) with the PLATFORM_OPERATOR role; other roles get 403 COMMON_FORBIDDEN.
-    导入记录在 opsimport 模块（迁移 opsimport V001），写入经各模块自己的导入端口（身份、交易、商城），模块之间不直接写
-    对方的表。
+    导入记录在 opsimport 模块（迁移 opsimport V001），写入经各模块自己的导入端口（身份、交易、商城、活动、体验、巡检、专业服务、内容），
+    模块之间不直接写对方的表。
 
     规则：
     - 一次预检传一类（kind）的几张表（文件名就是模板文件名，例如 03-mall-products.csv；后面可以加序号
@@ -24,9 +30,11 @@ info:
     - 幂等：同一个批次再 run 一次，直接返回第一次的结果；同一类、内容完全相同（文件摘要一样）的文件再预检、再导入，批次标成
       IMPORTED 并在 duplicateOfBatchId 里指向第一次导入的批次，什么都不写。organization_code 和各 *_ref 编号记在对照表里，
       第二次导入同一编号是“更新”，不是“新建”；对照表和每个对象是新建还是更新都记在批次的 changes 里。
-    - 能写入的类：ORGANIZATIONS（经营主体和操作员账号）、MERCHANT_ACCOUNTS（收款账户）、MALL（商品、参数、包装清单、规格、
-      供给）。ACTIVITIES、VENUES、SERVICES、CONTENT 这一版只做预检，导入回 409 OPS_IMPORT_NOT_WRITABLE（kinds 里
-      writable=false）。
+    - 能写入的类：1.1.0 起七类都能写入。ORGANIZATIONS（经营主体和操作员账号）、MERCHANT_ACCOUNTS（收款账户）、MALL（商品、
+      参数、包装清单、规格、供给）、ACTIVITIES（活动与场次）、VENUES（场馆、须知、项目、场次、设备、线上体验项目）、
+      SERVICES（巡检服务商资料、巡检服务、四类专业服务）、CONTENT（图文、视频、正文、“内容中提到”、专题）。
+      OPS_IMPORT_NOT_WRITABLE 保留给以后 writable=false 的类。上架状态按表里填的写，挂起（资质未审核通过）机构的已上架内容
+      由读取侧统一排除，不在导入时拦。
     - 操作员账号：导入时不设密码，服务端给每个新账号生成一次性初始口令，只在那次 run 的返回 createdAccounts 里出现这一次；
       之后再看批次不再给。登录名已被其他机构占用算预检问题。
     - 导入文件存进私有存储，保留 180 天（retainedUntil）；开发环境存本机目录，其他环境没配置对象存储时预检 503
@@ -182,8 +190,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: >-
-            OPS_IMPORT_HAS_ISSUES：批次预检没通过，或按库里的当前数据再校验时出了问题；OPS_IMPORT_NOT_WRITABLE：这一类
-            这一版只能预检。
+            OPS_IMPORT_HAS_ISSUES：批次预检没通过，或按库里的当前数据再校验时出了问题（含引用的对象在对照表和库里都找不到）；
+            OPS_IMPORT_NOT_WRITABLE：这一类只能预检（1.1.0 起没有这样的类）。
           content:
             application/json:
               schema:
@@ -308,7 +316,7 @@ components:
           type: "string"
         writable:
           type: "boolean"
-          description: "false 时这一版只能预检"
+          description: "false 时只能预检（1.1.0 起全为 true）"
         files:
           type: "array"
           items:
