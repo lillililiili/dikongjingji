@@ -14,7 +14,8 @@ import org.apache.ibatis.annotations.Update;
 /**
  * 运营端“发现内容”（S3-1）的读写。全部用绑定参数；改内容、改状态都带版本号（WHERE version = #{version}），
  * 改之前先锁行（FOR UPDATE）。正文块、条目、“内容中提到”和专题条目整组替换（先删后插）。
- * 读正文块、条目、提到的对象和专题条目沿用公开读取的 ContentMapper。
+ * 读正文块、条目、提到的对象和专题条目沿用公开读取的 ContentMapper。批量导入按 ID upsert（articleExists / upsertArticle、
+ * topicExists / upsertTopic），子表同样整组替换。
  */
 public interface ContentOpsMapper {
 
@@ -141,6 +142,74 @@ public interface ContentOpsMapper {
             @Param("version") int version,
             @Param("at") OffsetDateTime at
     );
+
+    // ---- 批量导入：按 ID upsert（状态、发布时间按导入给的写），版本号加一 ----
+
+    @Select("SELECT EXISTS (SELECT 1 FROM content_article WHERE id = #{id})")
+    boolean articleExists(@Param("id") UUID id);
+
+    @Insert("""
+            INSERT INTO content_article (id, kind, title, author_kind, author_org_id, author_name, sponsored, city_code,
+                                         cover_url, sample, status, published_at, video_duration_seconds,
+                                         video_orientation, video_url, video_caption, video_tags, video_rank,
+                                         version, created_at, updated_at)
+            VALUES (#{row.id}, #{row.kind}, #{row.title}, #{row.authorKind}, #{row.authorOrgId}, #{row.authorName},
+                    #{row.sponsored}, #{row.cityCode}, #{row.coverUrl}, #{row.sample}, #{status}, #{publishedAt},
+                    #{row.videoDurationSeconds}, #{row.videoOrientation}, #{row.videoUrl}, #{row.videoCaption},
+                    #{row.videoTags}, #{row.videoRank}, 0, #{at}, #{at})
+            ON CONFLICT (id) DO UPDATE
+            SET kind = EXCLUDED.kind,
+                title = EXCLUDED.title,
+                author_kind = EXCLUDED.author_kind,
+                author_org_id = EXCLUDED.author_org_id,
+                author_name = EXCLUDED.author_name,
+                sponsored = EXCLUDED.sponsored,
+                city_code = EXCLUDED.city_code,
+                cover_url = EXCLUDED.cover_url,
+                sample = EXCLUDED.sample,
+                status = EXCLUDED.status,
+                published_at = EXCLUDED.published_at,
+                video_duration_seconds = EXCLUDED.video_duration_seconds,
+                video_orientation = EXCLUDED.video_orientation,
+                video_url = EXCLUDED.video_url,
+                video_caption = EXCLUDED.video_caption,
+                video_tags = EXCLUDED.video_tags,
+                video_rank = EXCLUDED.video_rank,
+                version = content_article.version + 1,
+                updated_at = EXCLUDED.updated_at
+            """)
+    int upsertArticle(
+            @Param("row") ArticleWrite row,
+            @Param("status") String status,
+            @Param("publishedAt") OffsetDateTime publishedAt,
+            @Param("at") OffsetDateTime at
+    );
+
+    @Select("SELECT EXISTS (SELECT 1 FROM content_topic WHERE id = #{id})")
+    boolean topicExists(@Param("id") UUID id);
+
+    @Insert("""
+            INSERT INTO content_topic (id, title, subtitle, publisher_kind, publisher_org_id, publisher_name, city_code,
+                                       starts_on, ends_on, cover_url, sample, status, version, created_at, updated_at)
+            VALUES (#{row.id}, #{row.title}, #{row.subtitle}, #{row.publisherKind}, #{row.publisherOrgId},
+                    #{row.publisherName}, #{row.cityCode}, #{row.startsOn}, #{row.endsOn}, #{row.coverUrl},
+                    #{row.sample}, #{status}, 0, #{at}, #{at})
+            ON CONFLICT (id) DO UPDATE
+            SET title = EXCLUDED.title,
+                subtitle = EXCLUDED.subtitle,
+                publisher_kind = EXCLUDED.publisher_kind,
+                publisher_org_id = EXCLUDED.publisher_org_id,
+                publisher_name = EXCLUDED.publisher_name,
+                city_code = EXCLUDED.city_code,
+                starts_on = EXCLUDED.starts_on,
+                ends_on = EXCLUDED.ends_on,
+                cover_url = EXCLUDED.cover_url,
+                sample = EXCLUDED.sample,
+                status = EXCLUDED.status,
+                version = content_topic.version + 1,
+                updated_at = EXCLUDED.updated_at
+            """)
+    int upsertTopic(@Param("row") TopicWrite row, @Param("status") String status, @Param("at") OffsetDateTime at);
 
     // ---- 正文块和“内容中提到”：整组替换 ----
 
