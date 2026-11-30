@@ -1,8 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Ops Venue API"
-  version: "1.2.0"
+  version: "1.3.0"
   description: |-
+    1.3.0（2026-11-30）：改动记录的 action 加 IMPORT（批量导入 VENUES 类写入的场馆与项目，导入契约 1.1.0；体验迁移 V011）。
+
     1.2.0（2026-11-24）：运营机构资质没审核通过（身份迁移 V013 的 listing_suspended）时不能上线场馆：409
     OPS_VENUE_OPERATOR_NOT_QUALIFIED；已上线的场馆在 App 上不可见、不能再约，已有预约照常到馆、改期、核销、退款，审核通过后
     自动恢复（规则见 openapi-ops-organization.yaml 1.3.0）。
@@ -1108,7 +1110,7 @@ components:
           format: "uuid"
         action:
           type: "string"
-          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, ENABLE, DISABLE, GENERATE, STOP_SALE, RESUME_SALE, CANCEL]
+          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, ENABLE, DISABLE, GENERATE, STOP_SALE, RESUME_SALE, CANCEL, IMPORT]
         summary:
           type: "string"
           maxLength: 300
