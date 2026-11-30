@@ -15,7 +15,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 运营端“活动与场次”的 SQL（没有数据库测试容器，按现有做法检查文本）：只用绑定参数，已删除的当作不存在，
- * 写都带版本号，场次的改、删先锁住行，删场次前确认没有报名单；迁移 V004 的约束。
+ * 写都带版本号，场次的改、删先锁住行，删场次前确认没有报名单；迁移 V004 的约束。批量导入按 ID upsert，更新时不动开关、
+ * 报名须知和图集；迁移 V007 给改动记录加动作 IMPORT。
  */
 class ActivityOpsMapperContractTest {
 
@@ -25,7 +26,7 @@ class ActivityOpsMapperContractTest {
                 .map(ActivityOpsMapperContractTest::sqlOf)
                 .filter(sql -> sql != null)
                 .toList();
-        assertThat(statements).hasSize(18);
+        assertThat(statements).hasSize(23);
         assertThat(statements).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
     }
 
@@ -87,6 +88,38 @@ class ActivityOpsMapperContractTest {
                         + "'RESUME_SALE'))")
                 .contains("operator_name varchar(80) NOT NULL");
         assertThat(migration.toUpperCase()).doesNotContain("INSERT INTO");
+    }
+
+    @Test
+    void importUpsertsByIdAndKeepsWhatTheTemplateDoesNotCarry() throws Exception {
+        assertThat(sql("activityExists")).isEqualTo("SELECT EXISTS (SELECT 1 FROM activity WHERE id = #{id})");
+        String upsert = sql("upsertActivity");
+        assertThat(upsert).contains("ON CONFLICT (id) DO UPDATE")
+                .contains("enrollment_notice = activity.enrollment_notice")
+                .contains("waitlist_allowed = activity.waitlist_allowed")
+                .contains("team_enrollment_allowed = activity.team_enrollment_allowed")
+                .contains("status = EXCLUDED.status")
+                .contains("THEN coalesce(activity.first_published_at, EXCLUDED.updated_at)")
+                .contains("version = activity.version + 1")
+                .contains("ST_SetSRID(ST_MakePoint(CAST(#{longitude} AS float8), CAST(#{latitude} AS float8))")
+                .doesNotContain("activity_gallery_image");
+        assertThat(sql("insertImportedSession")).contains("#{status}, 'ON_SALE', 0");
+        assertThat(sql("updateImportedSession")).contains("status = #{status}").contains("AND version = #{version}")
+                .contains("AND enrolled_count <= #{s.capacity}");
+        assertThat(sql("waitlistCount")).contains("FROM activity_waitlist w WHERE w.session_id = #{sessionId}");
+    }
+
+    @Test
+    void importMigrationOnlyWidensTheActionCheck() throws Exception {
+        String migration;
+        try (var stream = getClass().getResourceAsStream("/db/migration/activity/V007__activity_import.sql")) {
+            assertThat(stream).isNotNull();
+            migration = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        assertThat(migration)
+                .contains("ALTER TABLE activity_ops_change DROP CONSTRAINT activity_ops_change_action_check")
+                .contains("'CREATE', 'UPDATE', 'PUBLISH', 'OFFLINE', 'DELETE', 'STOP_SALE', 'RESUME_SALE', 'IMPORT'");
+        assertThat(migration.toUpperCase()).doesNotContain("INSERT INTO").doesNotContain("UPDATE ACTIVITY ");
     }
 
     private static String sqlOf(Method method) {
