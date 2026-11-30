@@ -125,14 +125,19 @@ async function logout(): Promise<void> {
 <template>
   <el-container :class="['layout', `layout--${layout.sidebarTheme}`, { 'is-collapsed': sidebarCollapsed }]">
     <el-aside class="layout__aside" :width="sidebarCollapsed ? '64px' : '216px'">
-      <router-link to="/" class="layout__brand" :title="sidebarCollapsed ? '城市运营工作台' : undefined">
+      <router-link to="/" class="layout__brand" :title="sidebarCollapsed ? '智享运营与工作台' : undefined">
         <span class="layout__logo" aria-hidden="true">
           <svg viewBox="0 0 28 28" fill="none">
-            <rect width="28" height="28" rx="5" fill="var(--el-color-primary)" />
-            <path d="M7 15.2L20.5 8.5L16.2 20.5L13 15.8L7 15.2Z" fill="#ffffff" />
+            <rect width="28" height="28" rx="6" fill="var(--el-color-primary)" />
+            <circle cx="14" cy="6.2" r="1.4" fill="#ffffff" />
+            <path d="M14 7.4V9.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" />
+            <rect x="7.5" y="9.5" width="13" height="11" rx="3.2" stroke="#ffffff" stroke-width="1.8" />
+            <circle cx="11.5" cy="14.2" r="1.3" fill="#ffffff" />
+            <circle cx="16.5" cy="14.2" r="1.3" fill="#ffffff" />
+            <path d="M11.5 17.6H16.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" />
           </svg>
         </span>
-        <span v-show="!sidebarCollapsed" class="layout__brand-title">城市运营工作台</span>
+        <span v-show="!sidebarCollapsed" class="layout__brand-title">智享运营与工作台</span>
       </router-link>
 
       <div class="layout__menu-wrap">

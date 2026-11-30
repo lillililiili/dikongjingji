@@ -105,10 +105,10 @@ describe('home channels', () => {
   it('lists the five resident channels in the approved order', () => {
     expect(HOME_CHANNELS.map((channel) => channel.label)).toEqual([
       '推荐',
+      '商城',
       '专业服务',
       '赛事研学',
       '体验',
-      '商城',
     ])
     expect(DEFAULT_HOME_CHANNEL).toBe('RECOMMEND')
   })
@@ -120,16 +120,16 @@ describe('home channels', () => {
   })
 
   it('swaps the search placeholder with the channel', () => {
-    expect(resolveHomeSearchPlaceholder('RECOMMEND', true)).toBe('搜索设备、赛事研学或服务')
-    expect(resolveHomeSearchPlaceholder('SERVICE', true)).toBe('搜索巡检服务、场景或关键词')
-    expect(resolveHomeSearchPlaceholder('ACTIVITY', true)).toBe('搜索赛事、培训、研学')
-    expect(resolveHomeSearchPlaceholder('EXPERIENCE', true)).toBe('搜索体验项目或场馆')
-    expect(resolveHomeSearchPlaceholder('MALL', true)).toBe('搜索设备、配件或课程')
+    expect(resolveHomeSearchPlaceholder('RECOMMEND', true)).toBe('搜索智能机器人、巡检服务或研学')
+    expect(resolveHomeSearchPlaceholder('SERVICE', true)).toBe('搜索机器人巡检服务、场景或关键词')
+    expect(resolveHomeSearchPlaceholder('ACTIVITY', true)).toBe('搜索机器人赛事、培训、研学')
+    expect(resolveHomeSearchPlaceholder('EXPERIENCE', true)).toBe('搜索机器人体验项目或场馆')
+    expect(resolveHomeSearchPlaceholder('MALL', true)).toBe('搜索机器人、配件或课程')
   })
 
   it('does not promise device or activity search in public builds', () => {
     expect(resolveHomeSearchPlaceholder('RECOMMEND', false))
-      .toBe('搜索巡检服务、场景或关键词')
+      .toBe('搜索机器人巡检服务、场景或关键词')
   })
 
   it('sends only the recommend and service channels to the inspection catalog', () => {
@@ -142,20 +142,20 @@ describe('home channels', () => {
     expect(resolveHomeChannelCards(true).map((card) => card.title))
       .toEqual(['找专业服务', '去体验'])
     expect(resolveHomeChannelCards(false)).toEqual([
-      { channel: 'SERVICE', title: '找专业服务', subtitle: '巡检', icon: 'service' },
+      { channel: 'SERVICE', title: '找专业服务', subtitle: '机器人巡检', icon: 'service' },
     ])
   })
 
   it('puts the play games where professional services used to be', () => {
     expect(resolveHomeKingEntries(true).map((entry) => entry.label)).toEqual([
-      '无人机',
       '机器人',
-      '趣玩挑战',
       '设备租赁',
       '培训课程',
+      '趣玩挑战',
       '赛事报名',
       '研学体验',
       '线下场馆',
+      '无人机',
     ])
     expect(resolveHomeKingEntries(true).find((entry) => entry.code === 'games')?.target)
       .toEqual({ type: 'PAGE', url: '/pages/play/index', publiclyAvailable: false })

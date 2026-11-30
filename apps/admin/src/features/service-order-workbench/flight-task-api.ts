@@ -28,8 +28,16 @@ export interface NewFlightTask {
   pilotId?: string
 }
 
-export function canDispatchFlightTasks(order: Pick<ServiceOrder, 'status' | 'payment'>): boolean {
-  return Boolean(order.payment.paidAt) && ['AWAITING_START', 'IN_SERVICE', 'REWORK'].includes(order.status)
+export const FLIGHT_SERVICE_ORDER_TYPES: ReadonlyArray<ServiceOrder['type']> = ['AERIAL', 'SURVEY']
+
+export function isFlightServiceOrder(order: Pick<ServiceOrder, 'type'>): boolean {
+  return FLIGHT_SERVICE_ORDER_TYPES.includes(order.type)
+}
+
+export function canDispatchFlightTasks(order: Pick<ServiceOrder, 'type' | 'status' | 'payment'>): boolean {
+  return isFlightServiceOrder(order)
+    && Boolean(order.payment.paidAt)
+    && ['AWAITING_START', 'IN_SERVICE', 'REWORK'].includes(order.status)
 }
 
 const tasksPath = (orderId: string) =>

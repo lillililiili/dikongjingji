@@ -37,21 +37,21 @@ SELECT n,
        (ARRAY['370500','370100','370200','370700','370300','371300'])[1 + (n % 6)] AS city_code,
        now() - make_interval(days => 190 - n * 5) AS created_at
 FROM (VALUES
-    (1, '演示·黄河口无人机旗舰店', 'MALL'), (2, '演示·齐鲁机器人专营店', 'MALL'),
-    (3, '演示·泉城科创器材', 'MALL'), (4, '演示·青岛海天航模', 'MALL'),
-    (5, '演示·潍坊风筝与飞行器', 'MALL'), (6, '演示·鲁中教育装备', 'MALL'),
+    (1, '演示·齐鲁机器人旗舰店', 'MALL'), (2, '演示·黄河口机器狗专营店', 'MALL'),
+    (3, '演示·泉城科创器材', 'MALL'), (4, '演示·青岛智能协作机械臂', 'MALL'),
+    (5, '演示·潍坊智能装备与飞行器', 'MALL'), (6, '演示·鲁中教育装备', 'MALL'),
     (7, '演示·东营青少年科技营', 'ACTIVITY'), (8, '演示·济南研学联盟', 'ACTIVITY'),
-    (9, '演示·青岛海洋研学', 'ACTIVITY'), (10, '演示·黄河口低空体验馆', 'VENUE'),
-    (11, '演示·泉城机器人体验中心', 'VENUE'), (12, '演示·岛城飞行体验馆', 'VENUE'),
-    (13, '演示·飞手培训学院', 'COURSE'), (14, '演示·少儿编程与机器人课堂', 'COURSE'),
-    (15, '演示·鲁北设备租赁', 'RENTAL'), (16, '演示·齐鲁航拍租赁', 'RENTAL'),
-    (17, '演示·黄河口测绘', 'PRO_SERVICE'), (18, '演示·云端航拍工作室', 'PRO_SERVICE'),
-    (19, '演示·胜利电力巡检', 'INSPECTION'), (20, '演示·鲁电智能巡检', 'INSPECTION'),
-    (21, '演示·油田管线巡检', 'INSPECTION'), (22, '演示·临沂农业植保', 'PRO_SERVICE'),
-    (23, '演示·淄博工业机器人', 'MALL'), (24, '演示·威海海岸飞行营地', 'ACTIVITY'),
+    (9, '演示·青岛海洋研学', 'ACTIVITY'), (10, '演示·黄河口智能机器人体验馆', 'VENUE'),
+    (11, '演示·泉城机器人体验中心', 'VENUE'), (12, '演示·岛城智能科创体验馆', 'VENUE'),
+    (13, '演示·机器人与飞手实训学院', 'COURSE'), (14, '演示·少儿编程与机器人课堂', 'COURSE'),
+    (15, '演示·鲁北机器人租赁', 'RENTAL'), (16, '演示·齐鲁智能设备租赁', 'RENTAL'),
+    (17, '演示·黄河口测绘', 'PRO_SERVICE'), (18, '演示·齐鲁机器人维保中心', 'PRO_SERVICE'),
+    (19, '演示·胜利电力机器人巡检', 'INSPECTION'), (20, '演示·鲁电智能巡检', 'INSPECTION'),
+    (21, '演示·油田管线机器人巡检', 'INSPECTION'), (22, '演示·临沂智慧农业装备', 'PRO_SERVICE'),
+    (23, '演示·淄博工业机器人', 'MALL'), (24, '演示·威海青少年机器人营地', 'ACTIVITY'),
     (25, '演示·济宁机器人课堂', 'COURSE'), (26, '演示·滨州设备维护', 'PRO_SERVICE'),
     (27, '演示·东营创客空间', 'NONE'), (28, '演示·青岛智能硬件', 'NONE'),
-    (29, '演示·潍坊航空科普', 'NONE'), (30, '演示·济南低空物流', 'NONE'),
+    (29, '演示·潍坊科创科普', 'NONE'), (30, '演示·济南智能仓储机器人', 'NONE'),
     (31, '演示·临沂智慧农业', 'NONE'), (32, '演示·淄博无人机协会服务', 'NONE'),
     (33, '演示·日照海上巡检', 'NONE'), (34, '演示·泰安景区航拍', 'NONE'),
     (35, '演示·聊城科教装备', 'NONE'), (36, '演示·德州机器人维修', 'NONE')
@@ -153,13 +153,13 @@ SELECT o.*,
            WHEN 'PRO_SERVICE' THEN (ARRAY[300000, 800000, 1800000])[1 + floor(o.amount_roll * 3)::int]
            ELSE (ARRAY[500000, 1200000, 2800000])[1 + floor(o.amount_roll * 3)::int] END AS goods_minor,
        CASE o.source
-           WHEN 'MALL' THEN (ARRAY['无人机套装', '教育机器人', '航拍无人机', '编程机器人套件', '行业无人机', '巡检机器人'])[1 + floor(o.amount_roll * 6)::int]
-           WHEN 'ACTIVITY' THEN '青少年无人机研学营'
-           WHEN 'VENUE' THEN '低空飞行体验'
-           WHEN 'COURSE' THEN '无人机飞行入门课'
-           WHEN 'RENTAL' THEN '航拍无人机租赁'
-           WHEN 'PRO_SERVICE' THEN '航拍测绘服务'
-           ELSE '输电线路巡检' END AS product_name
+           WHEN 'MALL' THEN (ARRAY['教育机器人', '编程机器人套件', '四足巡检机器狗', '桌面六轴机械臂', '工业协作机器人', '无人机套装'])[1 + floor(o.amount_roll * 6)::int]
+           WHEN 'ACTIVITY' THEN '青少年智能机器人研学营'
+           WHEN 'VENUE' THEN '智能机器人互动体验'
+           WHEN 'COURSE' THEN '智能机器人编程入门课'
+           WHEN 'RENTAL' THEN '四足巡检机器狗租赁'
+           WHEN 'PRO_SERVICE' THEN '智能机器人巡检与维保'
+           ELSE '变电站智能机器人巡视' END AS product_name
 FROM demo_order o
 CROSS JOIN LATERAL (
     SELECT g.id, g.name, g.n FROM demo_org g

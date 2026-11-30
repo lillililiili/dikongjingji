@@ -11,7 +11,7 @@ const props = defineProps<{ fromSettings: boolean }>()
 const emit = defineEmits<{ agreed: []; agreement: [doc: AgreementDoc]; locate: []; manualCity: []; quit: [] }>()
 
 const frame = ref<'privacy' | 'decline' | 'location'>(props.fromSettings ? 'privacy' : 'privacy')
-const APP_NAME = '低空产业平台'
+const APP_NAME = '智享机器人'
 const CHECK = 'M5 12l5 5 9-10'
 const PIN = 'M12 2a7.5 7.5 0 0 0-7.5 7.5c0 5.6 7.5 12.5 7.5 12.5s7.5-6.9 7.5-12.5A7.5 7.5 0 0 0 12 2zm0 10.2a2.7 2.7 0 1 1 0-5.4a2.7 2.7 0 0 1 0 5.4z'
 
@@ -38,7 +38,7 @@ function agree(): void {
       <view class="onboarding__brand">
         <view class="onboarding__mark"><LineIcon :d="APP_MARK" :size="40" color="#ffffff" :stroke-width="1.7" /></view>
         <text class="onboarding__name">{{ APP_NAME }}</text>
-        <text class="onboarding__tagline">设备、活动、体验和专业服务</text>
+        <text class="onboarding__tagline">智能机器人、巡检运维、研学与场馆体验</text>
       </view>
       <view class="onboarding__mask" />
       <view v-if="frame === 'privacy'" class="onboarding__dialog" role="dialog" aria-label="隐私同意" data-testid="onboarding-privacy">

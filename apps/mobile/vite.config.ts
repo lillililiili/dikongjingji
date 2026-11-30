@@ -60,7 +60,7 @@ export default defineConfig({
       name: 'pilot:h5-entry',
       transformIndexHtml: {
         order: 'pre' as const,
-        handler: (html: string) => html.replace('/src/main.ts', '/pilot/main.ts').replace('低空综合服务平台', '飞享飞手'),
+        handler: (html: string) => html.replace('/src/main.ts', '/pilot/main.ts').replace('智享机器人', '智享飞手'),
       },
     }] : []),
   ],

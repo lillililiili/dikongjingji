@@ -87,7 +87,7 @@ onMounted(() => { void choices('PRODUCT',''); void choices('COURSE',''); void re
       <el-form-item label="介绍"><el-input v-model="form.summary" type="textarea" maxlength="200" show-word-limit /></el-form-item>
       <el-form-item label="封面"><MediaField v-model="form.coverUrl" :disabled="busy" /></el-form-item>
       <el-form-item v-if="form.type==='SIMULATION'" label="仿真模板"><el-select v-model="form.simulationTemplate" clearable placeholder="选择已有模板">
-        <el-option label="无人机定点悬停" value="DRONE_HOVER" /><el-option label="机器人避障" value="ROBOT_OBSTACLE" />
+        <el-option label="机器人避障" value="ROBOT_OBSTACLE" /><el-option label="无人机定点悬停" value="DRONE_HOVER" />
       </el-select></el-form-item>
       <el-form-item v-if="form.type==='RECORDED_DEMO'" label="录播视频">
         <MediaField v-model="form.videoUrl" kind="VIDEO" :disabled="busy" />

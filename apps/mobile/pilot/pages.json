@@ -1,6 +1,6 @@
 {
   "pages": [
-    { "path": "pages/login", "style": { "navigationStyle": "custom", "navigationBarTitleText": "飞享飞手" } },
+    { "path": "pages/login", "style": { "navigationStyle": "custom", "navigationBarTitleText": "智享飞手" } },
     { "path": "pages/hall", "style": { "navigationBarTitleText": "任务大厅", "enablePullDownRefresh": true } },
     { "path": "pages/tasks", "style": { "navigationBarTitleText": "我的任务", "enablePullDownRefresh": true } },
     { "path": "pages/mine", "style": { "navigationBarTitleText": "我的" } },

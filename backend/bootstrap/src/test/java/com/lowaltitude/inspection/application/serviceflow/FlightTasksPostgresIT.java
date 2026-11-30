@@ -88,6 +88,19 @@ class FlightTasksPostgresIT {
                     new PilotTasks.Progress(OrderProgressCode.SERVICE_COMPLETED, "采集结束", null));
             assertThat(db.queryForObject("SELECT status FROM service_order WHERE id=?", String.class, order))
                     .isEqualTo("IN_SERVICE");
+
+            UUID groundOrder = UUID.randomUUID();
+            db.update("""
+                    INSERT INTO service_order(id,order_no,demand_id,quote_id,quote_version,account_id,customer_kind,
+                        contact_name,provider_id,provider_name,type,title,city_code,city_name,address,scope_text,
+                        amount_minor,quote_method,quote_schedule,quote_duration_days,quote_deliverables,status,paid_at,plan_version)
+                    VALUES(?,?,gen_random_uuid(),gen_random_uuid(),1,?,'PERSONAL','客户',?,'服务商','MAINTENANCE','机器人维保',
+                        '370500','东营','测试现场','巡检机器人保养',100,'上门维保','明日',1,'维保记录','AWAITING_START',now(),1)
+                    """, groundOrder, "IT" + groundOrder.toString().substring(0, 20), operator, org);
+            assertThatThrownBy(() -> tasks.publish(provider, groundOrder, UUID.randomUUID(),
+                    new FlightTasks.Publish("误派飞行作业", planned, null)))
+                    .isInstanceOf(PilotProblem.class)
+                    .hasMessageContaining("飞行类服务订单");
         });
     }
 

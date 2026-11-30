@@ -113,7 +113,7 @@ const capabilityIcons: Record<string, string> = {
           </view>
           <button class="platform-service__search" @click="emit('search')">
             <UniIcons type="search" size="20" color="#23272c" />
-            <text>{{ props.state.content.searchPlaceholder || '搜索无人机服务、景点、活动等' }}</text>
+            <text>{{ props.state.content.searchPlaceholder || '搜索智能机器人巡检、运维或场景服务' }}</text>
           </button>
           <button class="platform-service__message" aria-label="消息" @click="emit('message')">
             <UniIcons type="chatboxes" size="28" color="#1e2227" />

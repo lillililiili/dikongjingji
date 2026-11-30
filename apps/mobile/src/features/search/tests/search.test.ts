@@ -210,7 +210,7 @@ describe('search routes', () => {
 
   it('has the six scope tabs and the eight category entries of the board', () => {
     expect(SEARCH_SCOPES.map((scope) => SEARCH_SCOPE_LABELS[scope])).toEqual(['综合', '商品', '服务', '活动', '内容', '场馆'])
-    expect(SEARCH_CATEGORY_ENTRIES.map((entry) => entry.label)).toEqual(['专业服务', '赛事研学', '体验', '无人机', '机器人', '配件', '租赁', '课程'])
+    expect(SEARCH_CATEGORY_ENTRIES.map((entry) => entry.label)).toEqual(['机器人', '专业服务', '赛事研学', '体验', '配件', '租赁', '课程', '无人机'])
   })
 
   it('registers the pages and keeps them to preview builds', () => {

@@ -68,12 +68,12 @@ const emit = defineEmits<{
 
 // Search words per category tab, copied from the boards.
 const SEARCH_PLACEHOLDERS: Record<MallCategory | 'ALL', string> = {
-  ALL: '搜索设备、配件或课程',
+  ALL: '搜索机器人、配件或课程',
   DRONE: '搜索无人机型号或品牌',
   ROBOT: '搜索机器人型号或品牌',
   PARTS: '搜索配件名称或适配机型',
-  RENTAL: '搜索可租设备',
-  COURSE: '搜索课程或主题',
+  RENTAL: '搜索可租机器人或设备',
+  COURSE: '搜索机器人课程或主题',
 }
 
 // The boards' building icon on the procurement strip.
@@ -94,11 +94,11 @@ function openDemandPublish(): void {
 
 const CATEGORY_TABS: readonly { code: MallCategory | null; label: string }[] = [
   { code: null, label: '全部' },
-  { code: 'DRONE', label: MALL_CATEGORY_LABELS.DRONE },
   { code: 'ROBOT', label: MALL_CATEGORY_LABELS.ROBOT },
   { code: 'PARTS', label: MALL_CATEGORY_LABELS.PARTS },
   { code: 'RENTAL', label: MALL_CATEGORY_LABELS.RENTAL },
   { code: 'COURSE', label: MALL_CATEGORY_LABELS.COURSE },
+  { code: 'DRONE', label: MALL_CATEGORY_LABELS.DRONE },
 ]
 
 const selectedCategory = ref<MallCategory | null>(props.requestedCategory?.category ?? null)

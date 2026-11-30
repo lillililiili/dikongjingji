@@ -60,21 +60,26 @@ async function submit(): Promise<void> {
       <div class="login-visual__brand">
         <span class="login-visual__logo" aria-hidden="true">
           <svg viewBox="0 0 28 28" fill="none">
-            <rect width="28" height="28" rx="5" fill="#1677ff" />
-            <path d="M7 15.2L20.5 8.5L16.2 20.5L13 15.8L7 15.2Z" fill="#ffffff" />
+            <rect width="28" height="28" rx="6" fill="#1677ff" />
+            <circle cx="14" cy="6.2" r="1.4" fill="#ffffff" />
+            <path d="M14 7.4V9.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" />
+            <rect x="7.5" y="9.5" width="13" height="11" rx="3.2" stroke="#ffffff" stroke-width="1.8" />
+            <circle cx="11.5" cy="14.2" r="1.3" fill="#ffffff" />
+            <circle cx="16.5" cy="14.2" r="1.3" fill="#ffffff" />
+            <path d="M11.5 17.6H16.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" />
           </svg>
         </span>
-        <span>飞享 · 低空经济与机器人综合服务平台</span>
+        <span>智享 · 智能机器人综合服务平台</span>
       </div>
       <div class="login-visual__caption">
-        <h2>城市运营管理与商家工作台</h2>
-        <p>面向平台运营、客服与入驻机构的统一业务后台</p>
+        <h2>智享运营与机构工作台</h2>
+        <p>面向智能机器人设备、巡检运维、赛事研学与场馆运营的统一业务后台</p>
       </div>
     </aside>
 
     <main class="login-workspace">
       <div class="login-box">
-        <h1 class="login__title">城市运营工作台</h1>
+        <h1 class="login__title">智享运营与工作台</h1>
         <p class="login__subtitle">平台运营、平台客服和机构账号登录</p>
 
         <el-alert v-if="error && !session.restoreError && !restoring" class="login__error" type="error" :title="error" :closable="false" show-icon />
@@ -124,7 +129,7 @@ async function submit(): Promise<void> {
       </div>
 
       <footer class="login-copyright">
-        飞享综合服务平台 · 运营管理后台
+        智享机器人综合服务平台 · 运营管理后台
       </footer>
     </main>
   </div>

@@ -154,7 +154,7 @@ onMounted(() => {
 
       <el-form :disabled="editor.loading.value || editor.busy.value" label-width="96px" @submit.prevent>
         <el-form-item label="标题" required>
-          <el-input v-model="form.title" :maxlength="LIMITS.topicTitle" show-word-limit placeholder="比如“黄河口低空体验季”" />
+          <el-input v-model="form.title" :maxlength="LIMITS.topicTitle" show-word-limit placeholder="比如“东营智能机器人体验季”" />
         </el-form-item>
         <el-form-item label="副标题">
           <el-input v-model="form.subtitle" :maxlength="LIMITS.subtitle" show-word-limit placeholder="比如“到馆体验、赛事、研学合集”" />

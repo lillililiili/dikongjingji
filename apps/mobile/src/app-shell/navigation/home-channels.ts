@@ -40,7 +40,7 @@ export interface HomeKingEntry {
   icon: LineIconName
 }
 
-const INSPECTION_SEARCH_PLACEHOLDER = '搜索巡检服务、场景或关键词'
+const INSPECTION_SEARCH_PLACEHOLDER = '搜索机器人巡检服务、场景或关键词'
 
 export const PLAY_GAMES_PATH = '/pages/play/index'
 
@@ -56,16 +56,16 @@ export const DEFAULT_HOME_CHANNEL: HomeChannelCode = 'RECOMMEND'
 // publiclyAvailable of the three preview channels is their feature's release switch
 // (src/app-shell/release/release-features.json): false on public builds until it is turned on.
 export const HOME_CHANNELS: readonly HomeChannelDefinition[] = [
-  { code: 'RECOMMEND', label: '推荐', searchPlaceholder: '搜索设备、赛事研学或服务', publiclyAvailable: true },
+  { code: 'RECOMMEND', label: '推荐', searchPlaceholder: '搜索智能机器人、巡检服务或研学', publiclyAvailable: true },
+  { code: 'MALL', label: '商城', searchPlaceholder: '搜索机器人、配件或课程', publiclyAvailable: __RELEASE_FEATURE_MALL__ },
   { code: 'SERVICE', label: '专业服务', searchPlaceholder: INSPECTION_SEARCH_PLACEHOLDER, publiclyAvailable: true },
-  { code: 'ACTIVITY', label: '赛事研学', searchPlaceholder: '搜索赛事、培训、研学', publiclyAvailable: __RELEASE_FEATURE_ACTIVITY__ },
-  { code: 'EXPERIENCE', label: '体验', searchPlaceholder: '搜索体验项目或场馆', publiclyAvailable: __RELEASE_FEATURE_EXPERIENCE__ },
-  { code: 'MALL', label: '商城', searchPlaceholder: '搜索设备、配件或课程', publiclyAvailable: __RELEASE_FEATURE_MALL__ },
+  { code: 'ACTIVITY', label: '赛事研学', searchPlaceholder: '搜索机器人赛事、培训、研学', publiclyAvailable: __RELEASE_FEATURE_ACTIVITY__ },
+  { code: 'EXPERIENCE', label: '体验', searchPlaceholder: '搜索机器人体验项目或场馆', publiclyAvailable: __RELEASE_FEATURE_EXPERIENCE__ },
 ]
 
 const HOME_CHANNEL_CARDS: readonly (HomeChannelCard & { publicSubtitle?: string })[] = [
-  { channel: 'SERVICE', title: '找专业服务', subtitle: '巡检 · 航拍 · 测绘', publicSubtitle: '巡检', icon: 'service' },
-  { channel: 'EXPERIENCE', title: '去体验', subtitle: '仿真 · 演示 · 到馆', icon: 'screenPlay' },
+  { channel: 'SERVICE', title: '找专业服务', subtitle: '机器人巡检 · 维保 · 测绘', publicSubtitle: '机器人巡检', icon: 'service' },
+  { channel: 'EXPERIENCE', title: '去体验', subtitle: '机器人仿真 · 演示 · 到馆', icon: 'screenPlay' },
 ]
 
 const toChannel = (channel: HomeChannelCode): HomeEntryTarget => ({ type: 'CHANNEL', channel })
@@ -77,14 +77,14 @@ const toMall = (mallCategory: HomeMallCategory): HomeEntryTarget => ({
 })
 
 const HOME_KING_ENTRIES: readonly HomeKingEntry[] = [
-  { code: 'drone', label: '无人机', target: toMall('DRONE'), icon: 'drone' },
   { code: 'robot', label: '机器人', target: toMall('ROBOT'), icon: 'robot' },
-  { code: 'games', label: '趣玩挑战', target: PLAY_GAMES_TARGET, icon: 'game' },
   { code: 'rental', label: '设备租赁', target: toMall('RENTAL'), icon: 'rental' },
   { code: 'course', label: '培训课程', target: toMall('COURSE'), icon: 'course' },
+  { code: 'games', label: '趣玩挑战', target: PLAY_GAMES_TARGET, icon: 'game' },
   { code: 'contest', label: '赛事报名', target: toChannel('ACTIVITY'), icon: 'trophy' },
   { code: 'study-tour', label: '研学体验', target: toChannel('ACTIVITY'), icon: 'studyTour' },
   { code: 'venue', label: '线下场馆', target: toChannel('EXPERIENCE'), icon: 'venue' },
+  { code: 'drone', label: '无人机', target: toMall('DRONE'), icon: 'drone' },
 ]
 
 function isChannelVisible(

@@ -91,8 +91,8 @@ const agreement = (doc: string) => uni.navigateTo({ url: '/pages/agreement?doc='
         <image class="flight-art" src="/static/inspection-flight.jpg" mode="aspectFill" aria-hidden="true" />
         <view class="brand-lockup">
           <image class="brand-symbol" src="/static/flight-mark.png" aria-hidden="true" />
-          <text class="brand-name">飞享飞手</text>
-          <text class="brand-use">服务商飞手作业端</text>
+          <text class="brand-name">智享飞手</text>
+          <text class="brand-use">无人机飞行作业执行端</text>
         </view>
       </view>
       <view class="login-sheet">

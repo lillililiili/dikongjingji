@@ -34,14 +34,19 @@ describe('服务商飞行作业', () => {
   beforeEach(() => vi.resetAllMocks())
   afterEach(() => { document.body.innerHTML = '' })
 
-  it('已付款的待开工、服务中及整改订单可派工，待验收或终态只读', () => {
+  it('仅航拍与测绘等飞行类订单在已付款的待开工、服务中及整改态可派工，地面维保支持或终态不可派工', () => {
     const payment = { paidAt: '2026-12-01T09:00:00Z' } as ServiceOrderPayment
-    for (const status of ['AWAITING_START', 'IN_SERVICE', 'REWORK'] as const) {
-      expect(canDispatchFlightTasks({ status, payment })).toBe(true)
-      expect(canDispatchFlightTasks({ status, payment: { ...payment, paidAt: null } })).toBe(false)
+    for (const type of ['AERIAL', 'SURVEY'] as const) {
+      for (const status of ['AWAITING_START', 'IN_SERVICE', 'REWORK'] as const) {
+        expect(canDispatchFlightTasks({ type, status, payment })).toBe(true)
+        expect(canDispatchFlightTasks({ type, status, payment: { ...payment, paidAt: null } })).toBe(false)
+      }
+      for (const status of ['AWAITING_PAYMENT', 'DELIVERED', 'COMPLETED', 'CANCELLED', 'TERMINATED'] as const) {
+        expect(canDispatchFlightTasks({ type, status, payment })).toBe(false)
+      }
     }
-    for (const status of ['AWAITING_PAYMENT', 'DELIVERED', 'COMPLETED', 'CANCELLED', 'TERMINATED'] as const) {
-      expect(canDispatchFlightTasks({ status, payment })).toBe(false)
+    for (const type of ['MAINTENANCE', 'TECH_SUPPORT'] as const) {
+      expect(canDispatchFlightTasks({ type, status: 'IN_SERVICE', payment })).toBe(false)
     }
   })
 
@@ -62,7 +67,7 @@ describe('服务商飞行作业', () => {
 
   it('发布作业及手动刷新时一起重读父单，以服务端最新的交付权限为准', async () => {
     http.get.mockResolvedValue({ items: [] })
-    const order = { orderId: task.orderId, status: 'IN_SERVICE', payment: { paidAt: task.plannedStartAt } } as ServiceOrder
+    const order = { orderId: task.orderId, type: 'AERIAL', status: 'IN_SERVICE', payment: { paidAt: task.plannedStartAt } } as ServiceOrder
     const wrapper = mount(FlightTaskSection, { props: { order }, global: globals, attachTo: document.body })
     try {
       await settle()

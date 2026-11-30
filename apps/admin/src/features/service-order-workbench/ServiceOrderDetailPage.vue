@@ -13,6 +13,7 @@ import { extrasRows, lineQuantityLabel, type QuoteLine } from '@/features/demand
 import CloseOrderDialog from './CloseOrderDialog.vue'
 import DeliverDialog from './DeliverDialog.vue'
 import DeliverySection from './DeliverySection.vue'
+import { isFlightServiceOrder } from './flight-task-api'
 import FlightTaskSection from './FlightTaskSection.vue'
 import PlanDialog from './PlanDialog.vue'
 import {
@@ -294,7 +295,7 @@ onMounted(() => {
           </el-table-column>
         </el-table>
 
-        <FlightTaskSection v-if="order.payment.paidAt" :key="order.orderId" :order="order" @refresh="load" />
+        <FlightTaskSection v-if="order.payment.paidAt && isFlightServiceOrder(order)" :key="order.orderId" :order="order" @refresh="load" />
 
         <h3 class="title">交付</h3>
         <DeliverySection :order="order" :api="api" @reload="load" />

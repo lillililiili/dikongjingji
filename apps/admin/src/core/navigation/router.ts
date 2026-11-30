@@ -61,7 +61,7 @@ export function createAdminRouter(modules: readonly AdminModule[], session: () =
   })
   router.beforeEach((to) => createAuthGuard(session())(to))
   router.afterEach((to) => {
-    document.title = to.meta.title ? `${to.meta.title} · 低空平台运营端` : '低空平台运营端'
+    document.title = to.meta.title ? `${to.meta.title} · 智享运营与工作台` : '智享运营与工作台'
   })
   return router
 }

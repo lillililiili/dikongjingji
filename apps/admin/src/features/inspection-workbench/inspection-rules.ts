@@ -204,8 +204,8 @@ export const DEFAULT_DELIVERABLES: ReadonlyArray<{ code: string, name: string, f
 ]
 
 export const SERVICE_METHOD_OPTIONS: ReadonlyArray<{ code: string, label: string }> = [
-  { code: 'DRONE', label: '无人机巡检' },
   { code: 'ROBOT_DOG', label: '机器狗巡检' },
   { code: 'THERMAL', label: '红外热成像' },
   { code: 'MANUAL_REVIEW', label: '人工复核' },
+  { code: 'DRONE', label: '无人机巡检' },
 ]

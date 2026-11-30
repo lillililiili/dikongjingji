@@ -35,7 +35,7 @@ export type ProServiceCategory =
 export type ProServicePriceMode = 'PRICE_FROM' | 'PROJECT'
 export type ProServiceSort = 'DEFAULT' | 'PRICE_ASC' | 'PRICE_DESC'
 
-export const PRO_SERVICE_TYPES: readonly ProServiceType[] = ['AERIAL', 'SURVEY', 'MAINTENANCE', 'TECH_SUPPORT']
+export const PRO_SERVICE_TYPES: readonly ProServiceType[] = ['MAINTENANCE', 'TECH_SUPPORT', 'SURVEY', 'AERIAL']
 export const PRO_SERVICE_FACETS: readonly ProServiceFacet[] = [
   'VIDEO_FOOTAGE', 'PHOTOS', 'ORTHOPHOTO', 'MODEL_3D', 'ON_SITE', 'MAIL_IN', 'REMOTE', 'STATIONED',
 ]

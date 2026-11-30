@@ -68,8 +68,8 @@ export const PRIMARY_ACTION_OPTIONS: ReadonlyArray<{ value: InspectionPrimaryAct
 ]
 
 export const METHOD_OPTIONS: ReadonlyArray<{ value: InspectionServiceMethod, label: string }> = [
-  { value: 'UAV', label: '无人机' },
   { value: 'ROBOT', label: '机器人' },
+  { value: 'UAV', label: '无人机' },
 ]
 
 /** 上架前缺的字段键（契约 OpsInspectionPublishField）→ 页面上的名字。 */

@@ -34,7 +34,7 @@ export type DemandPublisherKind = 'ORGANIZATION' | 'PERSONAL'
 export type DemandQuoteStatus = 'ACTIVE' | 'EXPIRED' | 'WITHDRAWN' | 'CHOSEN' | 'NOT_CHOSEN' | 'CLOSED'
 export type DemandQuoteSort = 'ALL' | 'PRICE' | 'DURATION'
 
-export const DEMAND_TYPES: readonly DemandType[] = ['INSPECTION', 'AERIAL', 'SURVEY', 'MAINTENANCE', 'TECH_SUPPORT']
+export const DEMAND_TYPES: readonly DemandType[] = ['INSPECTION', 'MAINTENANCE', 'TECH_SUPPORT', 'SURVEY', 'AERIAL']
 export const DEMAND_QUOTE_SORTS: readonly DemandQuoteSort[] = ['ALL', 'PRICE', 'DURATION']
 export const MAX_INVITED_PROVIDERS = 3
 export const DEMAND_PAGE_SIZE = 20
@@ -106,7 +106,7 @@ export const DEMAND_TYPE_INFO: Record<DemandType, DemandTypeInfo> = {
   MAINTENANCE: {
     type: 'MAINTENANCE',
     label: '设备维护',
-    description: '无人机、机器人等设备的检修保养',
+    description: '工业及服务机器人、智能装备的检修保养',
     scopeLabel: '设备情况',
     scopePlaceholder: '设备型号与数量',
     deliverables: ['REPAIR_RECORD', 'TEST_REPORT', 'PARTS_LIST', 'MAINTENANCE_ADVICE'],

@@ -141,7 +141,7 @@ onMounted(() => {
           </el-form-item>
           <el-form-item label="服务方式" required>
             <el-input v-model="form.serviceModes" :maxlength="PROFILE_LIMITS.serviceModes" show-word-limit
-                      placeholder="如 无人机巡检 · 机器狗夜巡" />
+                      placeholder="如 四足机器狗夜巡 · 智能机器人驻场运维" />
           </el-form-item>
           <el-form-item label="授权有效期至">
             <el-date-picker v-model="form.authorizationUntil" type="date" value-format="YYYY-MM-DD" placeholder="不填"

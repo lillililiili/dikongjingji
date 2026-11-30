@@ -173,7 +173,7 @@ async function download(attachmentId: string, fileName: string): Promise<void> {
       </el-form-item>
       <el-form-item label="行业资质说明" prop="qualificationNote">
         <el-input v-model="form.qualificationNote" type="textarea" :rows="2" :maxlength="LIMITS.qualificationNote"
-                  show-word-limit placeholder="可空，比如民用无人机运营合格证编号、有效期" />
+                  show-word-limit placeholder="可空，比如特种机器人检测认证或行业服务资质编号、有效期" />
       </el-form-item>
       <el-form-item>
         <el-button type="primary" :loading="busy" @click="save">

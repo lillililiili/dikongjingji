@@ -7,7 +7,7 @@ INSERT INTO identity_organization (
 ) VALUES (
     '22222222-2222-2222-2222-222222222222',
     'DEV-PROVIDER-YUNYI',
-    '云翼科技',
+    '智联重工机器人',
     'PROVIDER',
     'ACTIVE'
 )
@@ -27,7 +27,7 @@ INSERT INTO inspection_provider_profile (
     '22222222-2222-2222-2222-222222222222',
     'FEIXIANG_APP_ICON',
     '企业认证',
-    '专业飞手团队',
+    '智能机器人与飞手协同团队',
     'ACTIVE'
 )
 ON CONFLICT (provider_id) DO UPDATE

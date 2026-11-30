@@ -165,7 +165,7 @@ defineExpose({
       />
       <view class="experience-channel__games-copy">
         <text class="experience-channel__games-title">趣玩挑战</text>
-        <text class="experience-channel__games-note">机器人迷宫 · 无人机寻星</text>
+        <text class="experience-channel__games-note">机器人迷宫 · 智能编程闯关</text>
       </view>
       <text class="experience-channel__games-action">去闯关 ›</text>
     </button>

@@ -91,7 +91,10 @@ async function loadPilots() {
   } catch (failure) { pilotError.value = errorMessage(failure) }
 }
 
-const dispatchOpen = computed(() => order.value?.paymentMode === 'NODES' && order.value.status !== 'CANCELLED'
+const hasPilotDispatch = computed(() => Object.keys(visitPilots.value).length > 0)
+const showCertifiedPilotColumn = computed(() => hasPilotDispatch.value
+  || !!order.value?.assignments.some(item => item.certifiedPilot))
+const dispatchOpen = computed(() => hasPilotDispatch.value && order.value?.paymentMode === 'NODES' && order.value.status !== 'CANCELLED'
   && !!order.value.paymentNodes?.some(n => n.nodeType === 'DOWN_PAYMENT' && n.paidAt))
 
 function canAllocate(visit: ServiceVisit): boolean {
@@ -275,7 +278,7 @@ onMounted(() => {
             <el-table-column label="手机号">
               <template #default="{ row }">{{ (row as ServiceOrder['assignments'][number]).contactMobileMasked ?? '—' }}</template>
             </el-table-column>
-            <el-table-column label="持证飞手" width="100">
+            <el-table-column v-if="showCertifiedPilotColumn" label="持证飞手" width="100">
               <template #default="{ row }">{{ (row as ServiceOrder['assignments'][number]).certifiedPilot ? '是' : '—' }}</template>
             </el-table-column>
           </el-table>
@@ -308,7 +311,7 @@ onMounted(() => {
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="接单飞手" min-width="130">
+            <el-table-column v-if="hasPilotDispatch || !!pilotError" label="接单飞手" min-width="130">
               <template #default="{ row }">
                 <template v-if="visitPilots[row.id]">
                   <span>{{ visitPilots[row.id]?.pilotName || (canAllocate(row as ServiceVisit) ? '待接单' : '—') }}</span>
@@ -348,7 +351,7 @@ onMounted(() => {
 
   <PlanPublishDialog v-if="planDialog && reservation" :api="api" :reservation="reservation" :previous="previousPlan"
                      @published="done" @close="planDialog = false" />
-  <ArrangementDialog v-if="arrangeDialog && order" :api="api" :order="order" @saved="done"
+  <ArrangementDialog v-if="arrangeDialog && order" :api="api" :order="order" :pilot-dispatch="hasPilotDispatch" @saved="done"
                      @close="arrangeDialog = false" />
   <VisitPilotDialog v-if="assigning && order" :order-id="order.id" :visit-no="assigning.visitNo" :assignment="assigning.assignment"
                    @saved="done" @refresh="done" @close="assigning = null" />

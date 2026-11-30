@@ -69,6 +69,7 @@ class PilotTaskFeed {
         String where = """
                  FROM service_order_flight_task f JOIN service_order o ON o.id = f.order_id
                  WHERE o.provider_id = ? AND o.paid_at IS NOT NULL AND o.status NOT IN ('CANCELLED','TERMINATED')
+                   AND o.type IN ('AERIAL','SURVEY')
                 """;
         if ("HALL".equals(scope)) return where + " AND f.status='AVAILABLE'";
         args.add(actor.subjectId());

@@ -21,6 +21,7 @@ import {
 const props = defineProps<{
   api: InspectionWorkbenchApi
   order: ServiceOrder
+  pilotDispatch?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -108,11 +109,15 @@ async function submit(): Promise<void> {
 
 <template>
   <el-dialog :model-value="true" title="安排人员和设备" width="760px" :close-on-click-modal="false" @close="emit('close')">
-    <p class="hint">填写设备，可补充现场人员。接单飞手由每次巡检自动带入，持证状态取自飞手执照。</p>
+    <p class="hint">
+      {{ pilotDispatch
+        ? '填写设备，可补充现场人员。接单飞手由每次巡检自动带入，持证状态取自飞手执照。'
+        : '地面机器人巡检：填写巡检机器人设备与现场运维人员，无需指派无人机飞手。' }}
+    </p>
     <div class="rows">
       <div v-for="(row, index) in rows" :key="row.resourceId" class="row">
         <el-tag effect="plain" class="row__type">{{ ASSIGNMENT_TYPE_LABELS[row.type] }}</el-tag>
-        <el-input v-model="row.displayName" :placeholder="row.type === 'DEVICE' ? '设备名称，如 M350 RTK' : '姓名或班组'"
+        <el-input v-model="row.displayName" :placeholder="row.type === 'DEVICE' ? (pilotDispatch ? '设备名称，如 M350 RTK' : '设备名称，如四足巡检机器狗 X30') : '姓名或班组'"
                   maxlength="120" style="width: 200px" />
         <el-input v-model="row.roleLabel" placeholder="角色（选填）" maxlength="80" style="width: 130px" />
         <el-input v-if="row.type === 'TEAM_MEMBER'" v-model="row.contactMobile"
