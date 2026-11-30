@@ -8,14 +8,14 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const aftersaleWorkbenchModule: AdminModule = {
   key: 'aftersale-workbench',
   menu: [
-    { path: '/workbench/aftersales', title: '售后', icon: RefreshLeft, group: 'WORKBENCH', roles: ROLES, order: 15 },
+    { path: '/workbench/aftersales', title: '售后管理', icon: RefreshLeft, group: 'WB_MALL', roles: ROLES, order: 30 },
   ],
   routes: [
     {
       path: '/workbench/aftersales',
       name: 'workbench-aftersales',
       component: () => import('./AftersaleListPage.vue'),
-      meta: { title: '售后', roles: ROLES },
+      meta: { title: '售后管理', roles: ROLES },
     },
     {
       path: '/workbench/aftersales/:aftersaleId',

@@ -11,8 +11,8 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const inspectionWorkbenchModule: AdminModule = {
   key: 'inspection-workbench',
   menu: [
-    { path: '/workbench/inspection', title: '巡检预约', icon: Aim, group: 'WORKBENCH', roles: ROLES, order: 60 },
-    { path: '/workbench/pilots', title: '飞手管理', icon: User, group: 'WORKBENCH', roles: ROLES, order: 61 },
+    { path: '/workbench/inspection', title: '巡检预约', icon: Aim, group: 'WB_SERVICE', roles: ROLES, order: 10 },
+    { path: '/workbench/pilots', title: '飞手管理', icon: User, group: 'WB_SERVICE', roles: ROLES, order: 40 },
   ],
   routes: [
     {

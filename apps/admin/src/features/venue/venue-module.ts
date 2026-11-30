@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const venueModule: AdminModule = {
   key: 'venue',
   menu: [
-    { path: '/venues', title: '场馆与设备', icon: School, group: 'PLATFORM', roles: ROLES, order: 50 },
+    { path: '/venues', title: '体验场馆', icon: School, group: 'OPS_VENUE', roles: ROLES, order: 10 },
   ],
   routes: [
     {
       path: '/venues',
       name: 'venues',
       component: () => import('./VenueListPage.vue'),
-      meta: { title: '场馆与设备', roles: ROLES },
+      meta: { title: '体验场馆', roles: ROLES },
     },
     {
       path: '/venues/new',

@@ -42,7 +42,7 @@ onMounted(() => {
 <template>
   <PageSection
     title="服务订单"
-    description="客户在需求比选里选定本机构的报价后生成（航拍、测绘、设备维护、技术支持）。出方案 → 客户确认并付款 → 开工 → 交付 → 客户验收。"
+    description="管理客户中选报价后生成的服务订单，推进方案出具、开工执行与成果交付。"
   >
     <template #actions>
       <el-button @click="list.load()">刷新</el-button>

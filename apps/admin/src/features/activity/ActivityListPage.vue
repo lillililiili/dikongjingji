@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
-import { errorMessage } from '@/core/http/api-error'
 import { formatYuan } from '@/core/ops/ops-common'
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
 import { usePagedList } from '@/core/ui/use-paged-list'
-import { createOrganizationApi, type DirectoryCity } from '@/features/organization/organization-api'
+import CityPicker from '@/features/content/components/CityPicker.vue'
 
 import {
   ACTIVITY_STATUS_OPTIONS,
@@ -24,8 +23,6 @@ import {
 
 const router = useRouter()
 const api = createActivityApi(http)
-const cities = ref<DirectoryCity[]>([])
-const cityError = ref('')
 const list = usePagedList<OpsActivitySummary, ActivityFilters>((filters, page, size) => api.list(filters, page, size),
   { keyword: '', cityCode: '', type: '', status: '' })
 
@@ -37,21 +34,15 @@ function price(row: OpsActivitySummary): string {
   return row.priceMode === 'PER_PERSON' ? `${formatYuan(row.priceAmountMinor)}/人` : labelOf(PRICE_MODE_OPTIONS, row.priceMode)
 }
 
-onMounted(async () => {
+onMounted(() => {
   void list.load()
-  try {
-    cities.value = await createOrganizationApi(http).cities()
-  } catch (failure) {
-    cityError.value = errorMessage(failure)
-  }
 })
 </script>
 
 <template>
   <PageSection
-    title="活动与场次"
-    description="赛事、培训、研学、体验日：录入活动和场次，校验必填后上线；有人报名的场次不能删，只能停售。"
-    traced
+    title="赛事研学"
+    description="管理赛事、培训、研学营与开放体验日活动及场次安排。"
   >
     <template #actions>
       <el-button type="primary" @click="router.push({ name: 'activity-new' })">新建活动</el-button>
@@ -63,11 +54,12 @@ onMounted(async () => {
                   @clear="list.search()" />
       </el-form-item>
       <el-form-item label="城市">
-        <el-select v-model="list.filters.cityCode" clearable filterable placeholder="全部" style="width: 140px"
-                   @change="list.search()">
-          <el-option v-for="city in cities" :key="city.code" :label="city.name" :value="city.code" />
-        </el-select>
-        <span v-if="cityError" role="alert">城市目录加载失败：{{ cityError }}</span>
+        <CityPicker
+          v-model="list.filters.cityCode"
+          placeholder="全部城市"
+          width="180px"
+          @update:model-value="list.search()"
+        />
       </el-form-item>
       <el-form-item label="类型">
         <el-select v-model="list.filters.type" clearable placeholder="全部" style="width: 110px" @change="list.search()">

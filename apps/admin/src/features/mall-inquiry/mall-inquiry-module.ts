@@ -8,14 +8,14 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const mallInquiryModule: AdminModule = {
   key: 'mall-inquiry',
   menu: [
-    { path: '/workbench/mall-inquiries', title: '商城询价', icon: PriceTag, group: 'WORKBENCH', roles: ROLES, order: 20 },
+    { path: '/workbench/mall-inquiries', title: '采购询价', icon: PriceTag, group: 'WB_MALL', roles: ROLES, order: 40 },
   ],
   routes: [
     {
       path: '/workbench/mall-inquiries',
       name: 'workbench-mall-inquiries',
       component: () => import('./MallInquiryListPage.vue'),
-      meta: { title: '商城询价', roles: ROLES },
+      meta: { title: '采购询价', roles: ROLES },
     },
     {
       path: '/workbench/mall-inquiries/:inquiryId',

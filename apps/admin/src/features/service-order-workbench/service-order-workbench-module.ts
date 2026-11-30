@@ -11,7 +11,7 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const serviceOrderWorkbenchModule: AdminModule = {
   key: 'service-order-workbench',
   menu: [
-    { path: '/workbench/service-orders', title: '服务订单', icon: Finished, group: 'WORKBENCH', roles: ROLES, order: 55 },
+    { path: '/workbench/service-orders', title: '服务订单', icon: Finished, group: 'WB_SERVICE', roles: ROLES, order: 20 },
   ],
   routes: [
     {

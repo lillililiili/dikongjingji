@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const providerProfileReviewModule: AdminModule = {
   key: 'provider-profile-review',
   menu: [
-    { path: '/provider-profiles', title: '服务商资料审核', icon: Stamp, group: 'PLATFORM', roles: ROLES, order: 76 },
+    { path: '/provider-profiles', title: '服务商审核', icon: Stamp, group: 'OPS_MERCHANT', roles: ROLES, order: 30 },
   ],
   routes: [
     {
       path: '/provider-profiles',
       name: 'provider-profile-reviews',
       component: () => import('./ProviderProfileReviewListPage.vue'),
-      meta: { title: '服务商资料审核', roles: ROLES },
+      meta: { title: '服务商审核', roles: ROLES },
     },
     {
       path: '/provider-profiles/:providerId',

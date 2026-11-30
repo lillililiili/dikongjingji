@@ -25,8 +25,8 @@ onMounted(() => {
 
 <template>
   <PageSection
-    title="活动结果"
-    description="本机构主办或承办的活动最近 180 天里已经开始的场次。进名单给已签到的参与人录入完成情况、成绩和证书说明，客户在 App 的凭证和订单页看到；第一次录入时会给报名的账号发一条站内信“结果已发布”。"
+    title="活动成绩"
+    description="为已开场的赛事研学活动场次录入签到参与人的完成情况、成绩与证书说明。"
   >
     <div class="toolbar">
       <el-button @click="list.load()">刷新</el-button>

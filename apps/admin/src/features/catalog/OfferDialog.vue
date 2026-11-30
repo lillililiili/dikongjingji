@@ -7,12 +7,11 @@ import { newIdempotencyKey } from '@/core/http/api-client'
 import { ApiRequestError } from '@/core/http/api-error'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatYuan, yuanToMinor } from '@/core/ui/money'
-import { createCityApi, type OpsCity } from '@/features/city/city-api'
+import CityPicker from '@/features/content/components/CityPicker.vue'
 import {
   createMerchantAccountApi,
   type OpsMerchantAccount,
 } from '@/features/ops-merchant-account/merchant-account-api'
-import { createOrganizationApi } from '@/features/organization/organization-api'
 
 import {
   CATALOG_LIMITS as L,
@@ -43,14 +42,11 @@ const emit = defineEmits<{
 }>()
 
 const merchantApi = createMerchantAccountApi(http)
-const cityApi = createCityApi(http)
 
 const formRef = ref<FormInstance>()
 const form = reactive<OfferForm>(emptyOfferForm('BUY'))
 const merchants = shallowRef<OpsMerchantAccount[]>([])
 const merchantsLoading = ref(false)
-const cities = shallowRef<OpsCity[]>([])
-const citiesLoading = ref(false)
 const submitting = ref(false)
 const stale = ref(false)
 let idempotencyKey = newIdempotencyKey()
@@ -60,8 +56,6 @@ const creating = computed(() => props.target === 'new')
 const editing = computed(() => (props.target && props.target !== 'new' ? props.target : null))
 const units = computed(() => PRICE_UNIT_OPTIONS.filter((option) => priceUnitsFor(saleMode.value).includes(option.value)))
 const rules = computed(() => offerRules(form, () => saleMode.value, creating.value, props.merchant === true))
-/** 商家工作台用的公开城市目录（一次读完，本地按关键词挑）。 */
-let directory: OpsCity[] | null = null
 const chosenMerchant = computed(() => merchants.value.find((merchant) => merchant.organizationId === form.merchantId))
 
 watch(() => props.target, (target) => {
@@ -70,9 +64,6 @@ watch(() => props.target, (target) => {
   idempotencyKey = newIdempotencyKey()
   const activeSku = props.detail.skus.find((sku) => sku.status === 'ACTIVE')
   Object.assign(form, target === 'new' ? emptyOfferForm(saleMode.value, activeSku?.skuId ?? '') : offerFormFrom(target))
-  if (target !== 'new' && target.cityCode) {
-    cities.value = [{ cityCode: target.cityCode, cityName: target.cityName ?? target.cityCode } as OpsCity]
-  }
   formRef.value?.clearValidate()
   if (target === 'new' && !props.merchant) void searchMerchants('')
 }, { immediate: true })
@@ -86,26 +77,6 @@ async function searchMerchants(keyword: string): Promise<void> {
     showError(failure)
   } finally {
     merchantsLoading.value = false
-  }
-}
-
-async function searchCities(keyword: string): Promise<void> {
-  if (keyword.trim() === '') return
-  citiesLoading.value = true
-  try {
-    if (props.merchant) {
-      directory ??= (await createOrganizationApi(http).cities())
-        .map((city) => ({ cityCode: city.code, cityName: city.name, provinceName: city.provinceName }) as OpsCity)
-      const needle = keyword.trim()
-      cities.value = directory.filter((city) => city.cityName.includes(needle) || city.cityCode.startsWith(needle))
-        .slice(0, 20)
-    } else {
-      cities.value = (await cityApi.list({ keyword, serviceStatus: '' }, 1, 20)).items
-    }
-  } catch (failure) {
-    showError(failure)
-  } finally {
-    citiesLoading.value = false
   }
 }
 
@@ -209,11 +180,12 @@ const pricePreview = computed(() => {
         </el-radio-group>
       </el-form-item>
       <el-form-item label="城市">
-        <el-select v-model="form.cityCode" filterable remote clearable :remote-method="searchCities"
-                   :loading="citiesLoading" placeholder="不选表示全国可售" style="width: 100%">
-          <el-option v-for="city in cities" :key="city.cityCode" :value="city.cityCode"
-                     :label="city.provinceName ? `${city.cityName}（${city.provinceName}）` : city.cityName" />
-        </el-select>
+        <CityPicker
+          v-model="form.cityCode"
+          :known-name="editing?.cityName"
+          placeholder="不选表示全国可售"
+          width="100%"
+        />
       </el-form-item>
       <el-form-item label="价格（元）" prop="priceYuan">
         <el-input-number v-model="form.priceYuan" :min="0" :precision="2" :step="1" :controls="false"

@@ -185,7 +185,7 @@ onMounted(() => {
 <template>
   <PageSection
     :title="creating ? '新建专业服务' : (detail?.title ?? '专业服务')"
-    :description="detail ? `${typeOption(detail.type).label} · 最后修改 ${formatDateTime(detail.updatedAt)}${detail.sample ? ' · 示例数据' : ''}` : '新建后是未上架，资料齐了再上架。'"
+    :description="detail ? `${typeOption(detail.type).label} · 最后修改 ${formatDateTime(detail.updatedAt)}` : '完善服务信息与覆盖城市后即可上架。'"
     traced
   >
     <template #actions>

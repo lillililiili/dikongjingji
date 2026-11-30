@@ -42,9 +42,8 @@ onMounted(() => {
 
 <template>
   <PageSection
-    title="机构入驻与资质审核"
-    description="商家、服务商、主办和场馆都在这里建档、录资质、审核、开账号。审核通过后 App 上显示“资质已审核”。"
-    traced
+    title="入驻机构"
+    description="管理入驻商家、服务商、赛事主办方与场馆运营机构的档案、资质审核与操作员账号。"
   >
     <template #actions>
       <el-button type="primary" @click="creating = true">新建机构</el-button>

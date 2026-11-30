@@ -4,11 +4,12 @@ import { reactive, ref, watch } from 'vue'
 
 import { newIdempotencyKey } from '@/core/http/api-client'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
+import { useCityNames } from '@/core/ui/use-city-names'
+import CityPicker from '@/features/content/components/CityPicker.vue'
 
 import {
   ORGANIZATION_TYPE_OPTIONS,
   organizationTypeLabel,
-  type DirectoryCity,
   type OpsOrganizationDetail,
   type OrganizationApi,
   type OrganizationType,
@@ -25,43 +26,32 @@ const emit = defineEmits<{
   created: [detail: OpsOrganizationDetail]
 }>()
 
+const { cityName } = useCityNames()
 const formRef = ref<FormInstance>()
 const form = reactive<{ type: OrganizationType, name: string, cityCode: string }>({
   type: 'PROVIDER',
   name: '',
   cityCode: '',
 })
-const cities = ref<DirectoryCity[]>([])
-const citiesLoading = ref(false)
 const submitting = ref(false)
 // 一次打开弹窗用一个幂等键：网络超时后再点提交不会建出两家。
 let idempotencyKey = newIdempotencyKey()
 
-watch(() => props.open, async (open) => {
+watch(() => props.open, (open) => {
   if (!open) return
   idempotencyKey = newIdempotencyKey()
   form.type = 'PROVIDER'
   form.name = ''
   form.cityCode = ''
   formRef.value?.clearValidate()
-  if (cities.value.length > 0) return
-  citiesLoading.value = true
-  try {
-    cities.value = await props.api.cities()
-  } catch (failure) {
-    showError(failure)
-  } finally {
-    citiesLoading.value = false
-  }
 })
 
 async function submit(): Promise<void> {
   if (!formRef.value || submitting.value) return
   if (!(await formRef.value.validate().catch(() => false))) return
-  const city = cities.value.find((candidate) => candidate.code === form.cityCode)
   const confirmed = await confirmAction({
     title: '确认新建机构',
-    message: `新建${organizationTypeLabel(form.type)}“${form.name.trim()}”，所在城市 ${city?.name ?? form.cityCode}？`
+    message: `新建${organizationTypeLabel(form.type)}“${form.name.trim()}”，所在城市 ${cityName(form.cityCode)}？`
       + '建好后在详情里录入资质、上传附件、建账号。',
     confirmText: '新建',
   })
@@ -96,20 +86,12 @@ async function submit(): Promise<void> {
         <el-input v-model="form.name" :maxlength="LIMITS.name" show-word-limit placeholder="对外显示的名称" />
       </el-form-item>
       <el-form-item label="所在城市" prop="cityCode">
-        <el-select
+        <CityPicker
           v-model="form.cityCode"
-          filterable
-          :loading="citiesLoading"
-          placeholder="输入城市名搜索"
-          style="width: 100%"
-        >
-          <el-option
-            v-for="city in cities"
-            :key="city.code"
-            :value="city.code"
-            :label="`${city.name}（${city.provinceName}）`"
-          />
-        </el-select>
+          :clearable="false"
+          placeholder="请选择省份 / 城市"
+          width="100%"
+        />
       </el-form-item>
     </el-form>
     <template #footer>

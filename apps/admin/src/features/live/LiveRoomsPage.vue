@@ -12,6 +12,7 @@ import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { charCount, formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
+import { useCityNames } from '@/core/ui/use-city-names'
 import { usePagedList } from '@/core/ui/use-paged-list'
 
 import LiveHostsPanel from './LiveHostsPanel.vue'
@@ -30,6 +31,7 @@ import {
 } from './live-api'
 
 const api = createLiveApi(http)
+const { cityName } = useCityNames()
 const tab = ref<'rooms' | 'hosts'>('rooms')
 const list = usePagedList<OpsLiveRoom, LiveRoomFilters>((filters, page, size) => api.rooms(filters, page, size),
   { keyword: '', status: '', hostOrganizationId: '' })
@@ -184,7 +186,7 @@ onMounted(() => {
           <el-table-column label="直播间" min-width="220">
             <template #default="{ row }">
               <div class="live-title">{{ (row as OpsLiveRoom).title }}</div>
-              <div class="live-sub">{{ (row as OpsLiveRoom).hostName }}{{ (row as OpsLiveRoom).cityCode ? '' : ' · 全国可见' }}</div>
+              <div class="live-sub">{{ (row as OpsLiveRoom).hostName }} · {{ cityName((row as OpsLiveRoom).cityCode, '全国可见') }}</div>
             </template>
           </el-table-column>
           <el-table-column label="状态" width="130">

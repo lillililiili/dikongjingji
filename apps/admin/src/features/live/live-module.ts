@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const liveModule: AdminModule = {
   key: 'live',
   menu: [
-    { path: '/live', title: '直播间', icon: VideoCamera, group: 'PLATFORM', roles: ROLES, order: 65 },
+    { path: '/live', title: '直播管理', icon: VideoCamera, group: 'OPS_CONTENT', roles: ROLES, order: 30 },
   ],
   routes: [
     {
       path: '/live',
       name: 'live-rooms',
       component: () => import('./LiveRoomsPage.vue'),
-      meta: { title: '直播间', roles: ROLES },
+      meta: { title: '直播管理', roles: ROLES },
     },
   ],
 }

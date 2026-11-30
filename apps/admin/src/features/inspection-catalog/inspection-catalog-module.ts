@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const inspectionCatalogModule: AdminModule = {
   key: 'inspection-catalog',
   menu: [
-    { path: '/inspection-services', title: '巡检服务目录', icon: Aim, group: 'PLATFORM', roles: ROLES, order: 70 },
+    { path: '/inspection-services', title: '巡检服务', icon: Aim, group: 'OPS_SERVICE', roles: ROLES, order: 10 },
   ],
   routes: [
     {
       path: '/inspection-services',
       name: 'inspection-services',
       component: () => import('./InspectionServiceListPage.vue'),
-      meta: { title: '巡检服务目录', roles: ROLES },
+      meta: { title: '巡检服务', roles: ROLES },
     },
     {
       path: '/inspection-services/new',

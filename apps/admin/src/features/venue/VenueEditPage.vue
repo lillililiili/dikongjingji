@@ -17,7 +17,7 @@ import { describeMissing, formatYuan } from '@/core/ops/ops-common'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
-import { createCityApi } from '@/features/city/city-api'
+import CityPicker from '@/features/content/components/CityPicker.vue'
 import { createOrganizationApi } from '@/features/organization/organization-api'
 
 import DeviceDialog from './DeviceDialog.vue'
@@ -50,7 +50,6 @@ import {
 const route = useRoute()
 const router = useRouter()
 const api = createVenueApi(http)
-const cityApi = createCityApi(http)
 const organizationApi = createOrganizationApi(http)
 
 const venueId = computed(() => (typeof route.params.venueId === 'string' ? route.params.venueId : ''))
@@ -64,7 +63,6 @@ const lateEntryLimited = ref(false)
 let createKey = newIdempotencyKey()
 
 const operatorOptions = ref<Array<{ value: string, label: string }>>([])
-const cityOptions = ref<Array<{ value: string, label: string }>>([])
 const { changes, loading: changesLoading, error: changesError, load: loadChanges } = useChangeHistory(api.changes)
 
 const projectDialog = reactive({ open: false, project: null as OpsVenueProject | null })
@@ -85,7 +83,6 @@ function fill(next: OpsVenueDetail): void {
   Object.assign(form, venueDraftOf(next))
   lateEntryLimited.value = next.lateEntryMinutes !== null
   operatorOptions.value = [{ value: next.operatorId, label: next.operatorName }]
-  cityOptions.value = [{ value: next.cityCode, label: next.cityName ?? next.cityCode }]
   formRef.value?.clearValidate()
 }
 
@@ -112,15 +109,6 @@ async function searchOperators(keyword: string): Promise<void> {
   try {
     const page = await organizationApi.list({ keyword, type: 'PROVIDER', qualificationStatus: '' }, 1, 20)
     operatorOptions.value = page.items.map((item) => ({ value: item.organizationId, label: item.name }))
-  } catch (failure) {
-    showError(failure)
-  }
-}
-
-async function searchCities(keyword: string): Promise<void> {
-  try {
-    const page = await cityApi.list({ keyword, serviceStatus: '' }, 1, 20)
-    cityOptions.value = page.items.map((item) => ({ value: item.cityCode, label: `${item.cityName}（${item.provinceName}）` }))
   } catch (failure) {
     showError(failure)
   }
@@ -312,10 +300,13 @@ onMounted(() => {
           <el-input v-model="form.name" :maxlength="VENUE_LIMITS.name" show-word-limit style="width: 420px" />
         </el-form-item>
         <el-form-item label="城市" prop="cityCode">
-          <el-select v-model="form.cityCode" filterable remote :remote-method="searchCities" placeholder="搜索城市"
-                     style="width: 320px">
-            <el-option v-for="option in cityOptions" :key="option.value" :label="option.label" :value="option.value" />
-          </el-select>
+          <CityPicker
+            v-model="form.cityCode"
+            :known-name="detail?.cityName"
+            :clearable="false"
+            placeholder="请选择省份 / 城市"
+            width="320px"
+          />
         </el-form-item>
         <el-form-item label="封面">
           <MediaField v-model="form.coverUrl" kind="IMAGE" />

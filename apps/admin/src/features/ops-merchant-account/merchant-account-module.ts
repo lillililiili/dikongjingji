@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const opsMerchantAccountModule: AdminModule = {
   key: 'ops-merchant-account',
   menu: [
-    { path: '/merchant-accounts', title: '收款账户', icon: Wallet, group: 'PLATFORM', roles: ROLES, order: 35 },
+    { path: '/merchant-accounts', title: '收款商户号', icon: Wallet, group: 'OPS_MERCHANT', roles: ROLES, order: 40 },
   ],
   routes: [
     {
       path: '/merchant-accounts',
       name: 'merchant-accounts',
       component: () => import('./MerchantAccountListPage.vue'),
-      meta: { title: '收款账户', roles: ROLES },
+      meta: { title: '收款商户号', roles: ROLES },
     },
   ],
 }

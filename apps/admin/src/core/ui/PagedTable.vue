@@ -1,5 +1,4 @@
 <script setup lang="ts" generic="T extends object">
-import DataOriginColumn from '@/core/ops/DataOriginColumn.vue'
 /**
  * 分页表格：el-table + el-pagination，带加载中、出错重试和空状态。
  */
@@ -44,7 +43,6 @@ const emit = defineEmits<{
       stripe
     >
       <slot />
-      <DataOriginColumn v-if="originResource" :resource="originResource" :items="items" :row-key="rowKey" />
     </el-table>
 
     <div v-if="!error" class="paged-table__footer">

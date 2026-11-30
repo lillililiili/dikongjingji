@@ -4,6 +4,7 @@ import { reactive, ref } from 'vue'
 
 import { newIdempotencyKey } from '@/core/http/api-client'
 import { confirmAction, showError } from '@/core/ui/feedback'
+import CityPicker from '@/features/content/components/CityPicker.vue'
 
 import type { LiveHostApi, LiveHostRoom, LiveRoom } from './live-host-api'
 import { draftOf, draftProblem, emptyDraft, requestOf } from './live-rules'
@@ -71,9 +72,12 @@ async function submit(): Promise<void> {
                         :clearable="false" />
         <div class="hint">要在现在之后、90 天以内。</div>
       </el-form-item>
-      <el-form-item label="城市编码">
-        <el-input v-model="draft.cityCode" maxlength="6" placeholder="如 370500（东营），空着表示全国可见"
-                  style="width: 300px" />
+      <el-form-item label="展示城市">
+        <CityPicker
+          v-model="draft.cityCode"
+          placeholder="不选表示全国可见"
+          width="300px"
+        />
       </el-form-item>
       <el-form-item label="主讲人">
         <el-input v-model="draft.speakerName" maxlength="20" placeholder="如 王工" style="width: 160px" />

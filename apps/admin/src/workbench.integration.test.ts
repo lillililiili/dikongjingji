@@ -166,15 +166,15 @@ describe('机构工作台（整个运营端 + 假后端）', () => {
     await signIn(router, 'dev-merchant')
 
     expect(router.currentRoute.value.path).toBe('/workbench/mall-orders')
-    // 菜单：只有机构工作台；直播主办多一项“直播间”；没有平台运营的菜单。
+    // 菜单：只有工作台 4 个分组；直播主办多一项“我的直播间”；没有平台运营的菜单。
     const menu = document.querySelector('.layout__menu')!.textContent ?? ''
-    for (const title of ['商城订单', '商城询价', '租赁询价', '租赁订单', '需求报价', '服务订单', '巡检预约', '活动结果', '客服会话', '直播间',
-      '服务商资料', '收款账户']) {
+    for (const title of ['商品管理', '商城订单', '售后管理', '采购询价', '租赁询价', '租赁订单', '需求报价', '服务订单', '巡检预约', '活动成绩', '客户咨询', '我的直播间',
+      '店铺资料', '服务商资料', '收款账户']) {
       expect(menu).toContain(title)
     }
-    expect(menu).not.toContain('城市开通')
-    expect(menu).not.toContain('举报与反馈')
-    expect(menu).not.toContain('服务商资料审核')
+    expect(menu).not.toContain('开通城市')
+    expect(menu).not.toContain('用户反馈')
+    expect(menu).not.toContain('服务商审核')
 
     // 默认页签“待发货”：已付款的快递单。
     const listCall = backend.calls.find((call) => call.url.startsWith('/api/v1/provider/trade/orders'))!
@@ -210,12 +210,12 @@ describe('机构工作台（整个运营端 + 假后端）', () => {
     expect(backend.calls.some((call) => call.url.startsWith('/api/v1/ops/'))).toBe(false)
   })
 
-  it('只有服务商操作员角色（没有直播主办）时没有“直播间”，直接打开也进不去', async () => {
-    const { router } = await mountApp({ ...MERCHANT_ME, displayName: '云翼科技操作员', organizationName: '云翼科技',
+  it('只有服务商操作员角色（没有直播主办）时没有“我的直播间”，直接打开也进不去', async () => {
+    const { router } = await mountApp({ ...MERCHANT_ME, displayName: '智联重工操作员', organizationName: '智联重工机器人',
       roles: ['PROVIDER_OPERATOR'] })
     await signIn(router, 'dev-provider')
 
-    expect(document.querySelector('.layout__menu')!.textContent).not.toContain('直播间')
+    expect(document.querySelector('.layout__menu')!.textContent).not.toContain('我的直播间')
     await router.push('/workbench/live-rooms')
     await settle()
     expect(router.currentRoute.value.name).toBe('forbidden')

@@ -8,7 +8,7 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const providerProfileModule: AdminModule = {
   key: 'provider-profile',
   menu: [
-    { path: '/workbench/provider-profile', title: '服务商资料', icon: Postcard, group: 'WORKBENCH', roles: ROLES, order: 85 },
+    { path: '/workbench/provider-profile', title: '服务商资料', icon: Postcard, group: 'WB_PROFILE', roles: ROLES, order: 20 },
   ],
   routes: [
     {

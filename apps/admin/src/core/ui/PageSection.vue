@@ -15,9 +15,8 @@ defineProps<{
     <header class="page-section__header">
       <div class="page-section__heading">
         <h1 class="page-section__title">{{ title }}</h1>
-        <p v-if="description || traced" class="page-section__description">
+        <p v-if="description" class="page-section__description">
           {{ description }}
-          <span v-if="traced" class="page-section__trace">本页的修改都会记录操作人和时间。</span>
         </p>
       </div>
       <div v-if="$slots.actions" class="page-section__actions">

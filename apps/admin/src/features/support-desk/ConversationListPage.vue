@@ -32,8 +32,8 @@ onMounted(() => {
 
 <template>
   <PageSection
-    title="客服会话"
-    :description="`客户在 App 里找本机构（商家或服务商）发来的消息，最近有消息的在前。现在共有 ${unread} 条未读。`"
+    title="客户咨询"
+    :description="`管理客户在线咨询消息，当前共有 ${unread} 条未读。`"
   >
     <template #actions>
       <el-button @click="list.load()">刷新</el-button>

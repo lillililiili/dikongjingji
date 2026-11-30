@@ -8,8 +8,8 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const rentalWorkbenchModule: AdminModule = {
   key: 'rental-workbench',
   menu: [
-    { path: '/workbench/rental-inquiries', title: '租赁询价', icon: Tickets, group: 'WORKBENCH', roles: ROLES, order: 30 },
-    { path: '/workbench/rental-orders', title: '租赁订单', icon: Van, group: 'WORKBENCH', roles: ROLES, order: 40 },
+    { path: '/workbench/rental-inquiries', title: '租赁询价', icon: Tickets, group: 'WB_MALL', roles: ROLES, order: 60 },
+    { path: '/workbench/rental-orders', title: '租赁订单', icon: Van, group: 'WB_MALL', roles: ROLES, order: 50 },
   ],
   routes: [
     {

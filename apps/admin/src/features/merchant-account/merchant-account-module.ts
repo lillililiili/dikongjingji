@@ -12,9 +12,9 @@ export const merchantAccountModule: AdminModule = {
       path: '/workbench/merchant-account',
       title: '收款账户',
       icon: Wallet,
-      group: 'WORKBENCH',
+      group: 'WB_PROFILE',
       roles: ROLES,
-      order: 90,
+      order: 40,
     },
   ],
   routes: [

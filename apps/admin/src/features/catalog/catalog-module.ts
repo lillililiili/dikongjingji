@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const catalogModule: AdminModule = {
   key: 'catalog',
   menu: [
-    { path: '/catalog/products', title: '商品与供给', icon: Goods, group: 'PLATFORM', roles: ROLES, order: 30 },
+    { path: '/catalog/products', title: '商品管理', icon: Goods, group: 'OPS_MALL', roles: ROLES, order: 10 },
   ],
   routes: [
     {
       path: '/catalog/products',
       name: 'catalog-products',
       component: () => import('./ProductListPage.vue'),
-      meta: { title: '商品与供给', roles: ROLES },
+      meta: { title: '商品管理', roles: ROLES },
     },
     {
       path: '/catalog/products/:productId',

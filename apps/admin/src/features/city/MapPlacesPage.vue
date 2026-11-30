@@ -87,7 +87,7 @@ function summary(place: Place) {
 </script>
 
 <template>
-  <PageSection title="地图地点" description="管理巡检预约按城市搜索的候选地点。" traced>
+  <PageSection title="常用地点" description="维护巡检预约时可供客户快速选择的常用作业地点。">
     <template #actions><el-button type="primary" @click="edit()">新增地点</el-button></template>
     <el-form inline @submit.prevent="list.search()">
       <el-form-item label="城市"><CityPicker v-model="list.filters.cityCode" @update:model-value="list.search()" /></el-form-item>
@@ -103,10 +103,9 @@ function summary(place: Place) {
       <el-table-column prop="cityName" label="城市" width="96" />
       <el-table-column prop="name" label="名称" min-width="160" />
       <el-table-column prop="address" label="地址" min-width="180" />
-      <el-table-column label="经度 / 纬度（WGS84）" min-width="170"><template #default="{row}">{{ row.longitude }} / {{ row.latitude }}</template></el-table-column>
+      <el-table-column label="经纬度" min-width="170"><template #default="{row}">{{ row.longitude }} / {{ row.latitude }}</template></el-table-column>
       <el-table-column prop="sortOrder" label="排序" width="76" />
       <el-table-column label="状态" width="78"><template #default="{row}"><el-tag :type="row.published ? 'success' : 'info'">{{ row.published ? '启用' : '停用' }}</el-tag></template></el-table-column>
-      <el-table-column label="来源" width="108"><template #default="{row}">{{ row.sample ? (row.version ? '示例 · 已维护' : '开发示例') : '运营录入' }}</template></el-table-column>
       <el-table-column label="操作" width="190" fixed="right"><template #default="{row}">
         <el-button link type="primary" @click="edit(row as Place)">编辑</el-button>
         <el-button link :disabled="saving" @click="toggle(row as Place)">{{ row.published ? '停用' : '启用' }}</el-button>
@@ -114,14 +113,14 @@ function summary(place: Place) {
       </template></el-table-column>
     </PagedTable>
   </PageSection>
-  <el-dialog :model-value="!!editing" :title="editing?.form.version === null ? '新增地图地点' : '编辑地图地点'"
+  <el-dialog :model-value="!!editing" :title="editing?.form.version === null ? '新增常用地点' : '编辑常用地点'"
     width="min(560px, 94vw)" :close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving" @close="editing = null">
     <el-form v-if="editing" label-width="105px" @submit.prevent="save">
       <el-form-item label="所属城市" required><CityPicker v-model="editing.form.cityCode" /></el-form-item>
       <el-form-item label="名称" required><el-input v-model="editing.form.name" maxlength="120" /></el-form-item>
       <el-form-item label="详细地址" required><el-input v-model="editing.form.address" maxlength="240" /></el-form-item>
-      <el-form-item label="WGS84 经度" required><el-input-number v-model="editing.form.longitude" :min="-180" :max="180" :controls="false" /></el-form-item>
-      <el-form-item label="WGS84 纬度" required><el-input-number v-model="editing.form.latitude" :min="-90" :max="90" :controls="false" /></el-form-item>
+      <el-form-item label="经度" required><el-input-number v-model="editing.form.longitude" :min="-180" :max="180" :controls="false" /></el-form-item>
+      <el-form-item label="纬度" required><el-input-number v-model="editing.form.latitude" :min="-90" :max="90" :controls="false" /></el-form-item>
       <el-form-item label="排序" required><el-input-number v-model="editing.form.sortOrder" :min="0" :max="2147483647" :precision="0" /></el-form-item>
       <el-form-item label="启用"><el-switch v-model="editing.form.published" /></el-form-item>
       <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" />

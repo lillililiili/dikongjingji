@@ -1,59 +1,59 @@
 <script setup lang="ts">
 /**
- * 选多个城市（巡检覆盖城市、专业服务上架城市）：城市来自平台城市目录（公开接口），按名称搜。v-model 是城市编码数组，
- * 顺序就是选的顺序（巡检的第一个是主城市）。
+ * 省 → 市两级级联多选组件（巡检覆盖城市、专业服务上架城市）：
+ * 先选省份再勾选该省下的城市（支持跨省多选与输入省/市名搜索），并严格保留已选城市的先后顺序（巡检第一项为主城市）。
  */
-import { computed, onMounted, ref } from 'vue'
+import type { CascaderProps } from 'element-plus'
+import { computed } from 'vue'
 
-import { http } from '@/core/http'
-import { showError } from '@/core/ui/feedback'
-
-import { createOrganizationApi, type DirectoryCity } from './organization-api'
+import { useCityNames } from '@/core/ui/use-city-names'
 
 const props = defineProps<{
   modelValue: string[]
-  /** 已选城市的名称（目录还没加载、或城市已不在目录里时用）。 */
+  /** 已选城市的名称（目录加载前或已不在目录中时回退展示）。 */
   knownNames?: Readonly<Record<string, string | null>>
   disabled?: boolean
+  placeholder?: string
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [value: string[]]
 }>()
 
-const cities = ref<DirectoryCity[]>([])
-const loading = ref(false)
+const cascaderProps: CascaderProps = {
+  multiple: true,
+  emitPath: false,
+  expandTrigger: 'click',
+}
 
-const options = computed(() => {
-  const listed = cities.value.map((city) => ({ value: city.code, label: `${city.name}（${city.provinceName}）` }))
-  const missing = props.modelValue.filter((code) => !cities.value.some((city) => city.code === code))
-    .map((code) => ({ value: code, label: props.knownNames?.[code] ?? code }))
-  return [...missing, ...listed]
-})
+const { buildCascaderOptions } = useCityNames()
 
-onMounted(async () => {
-  loading.value = true
-  try {
-    cities.value = await createOrganizationApi(http).cities()
-  } catch (failure) {
-    showError(failure)
-  } finally {
-    loading.value = false
-  }
-})
+const options = computed(() =>
+  buildCascaderOptions(props.modelValue, props.knownNames),
+)
+
+function handleChange(raw: unknown): void {
+  const incoming = Array.isArray(raw) ? raw.filter((item): item is string => typeof item === 'string') : []
+  const nextSet = new Set(incoming)
+  const prevSet = new Set(props.modelValue)
+  const ordered = [
+    ...props.modelValue.filter((code) => nextSet.has(code)),
+    ...incoming.filter((code) => !prevSet.has(code)),
+  ]
+  emit('update:modelValue', ordered)
+}
 </script>
 
 <template>
-  <el-select
+  <el-cascader
     :model-value="modelValue"
-    multiple
-    filterable
-    :loading="loading"
+    :options="options"
+    :props="cascaderProps"
     :disabled="disabled"
-    placeholder="输入城市名搜索"
+    :placeholder="placeholder ?? '请先选省份，再勾选城市'"
+    filterable
+    clearable
     style="width: 100%"
-    @update:model-value="(value: string[]) => emit('update:modelValue', value)"
-  >
-    <el-option v-for="option in options" :key="option.value" :value="option.value" :label="option.label" />
-  </el-select>
+    @update:model-value="handleChange"
+  />
 </template>

@@ -1,15 +1,21 @@
 <script setup lang="ts">
 import {
-  Briefcase,
+  Aim,
+  ChatDotRound,
   Expand,
   Fold,
   FullScreen,
+  Goods,
   HomeFilled,
-  Monitor,
+  OfficeBuilding,
   Operation,
+  Reading,
+  School,
   Search,
-  Service,
+  Setting,
+  Shop,
   SwitchButton,
+  Tickets,
 } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -39,12 +45,26 @@ const narrow = useNarrowScreen()
 const sidebarCollapsed = computed(() => narrow.value || layout.sidebarCollapsed)
 
 const groups = computed(() => buildMenu(ADMIN_MODULES, session.roles))
-const openGroupKeys = computed(() => groups.value.map((group) => group.key))
+const openGroupKeys = computed(() => {
+  const first = groups.value[0]?.key
+  const current = groups.value.find((group) =>
+    group.items.some((item) => route.path === item.path || route.path.startsWith(`${item.path}/`)),
+  )?.key
+  return Array.from(new Set([first, current].filter((key): key is MenuGroupKey => Boolean(key))))
+})
 
 const GROUP_ICONS: Record<MenuGroupKey, unknown> = {
-  PLATFORM: Monitor,
-  SUPPORT: Service,
-  WORKBENCH: Briefcase,
+  OPS_ORDER_USER: Tickets,
+  OPS_MALL: Goods,
+  OPS_SERVICE: Aim,
+  OPS_VENUE: School,
+  OPS_CONTENT: Reading,
+  OPS_MERCHANT: Shop,
+  OPS_SYSTEM: Setting,
+  WB_MALL: Goods,
+  WB_SERVICE: Aim,
+  WB_ENGAGE: ChatDotRound,
+  WB_PROFILE: OfficeBuilding,
 }
 
 const active = computed(() => {

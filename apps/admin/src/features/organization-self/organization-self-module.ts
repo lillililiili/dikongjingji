@@ -8,14 +8,14 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const organizationSelfModule: AdminModule = {
   key: 'organization-self',
   menu: [
-    { path: '/workbench/organization', title: '入驻资料', icon: OfficeBuilding, group: 'WORKBENCH', roles: ROLES, order: 83 },
+    { path: '/workbench/organization', title: '主体与资质', icon: OfficeBuilding, group: 'WB_PROFILE', roles: ROLES, order: 30 },
   ],
   routes: [
     {
       path: '/workbench/organization',
       name: 'workbench-organization',
       component: () => import('./OrganizationSelfPage.vue'),
-      meta: { title: '入驻资料', roles: ROLES },
+      meta: { title: '主体与资质', roles: ROLES },
     },
   ],
 }

@@ -295,16 +295,16 @@ describe('显示', () => {
 })
 
 describe('菜单', () => {
-  it('“服务订单”“服务商资料”只给机构操作员，“服务商资料审核”只给平台运营', () => {
+  it('“服务订单”“服务商资料”只给机构操作员，“服务商审核”只给平台运营', () => {
     const titles = (roles: string[]) => buildMenu(ADMIN_MODULES, roles).flatMap((group) => group.items.map((item) => item.title))
     expect(titles(['PROVIDER_OPERATOR'])).toEqual(expect.arrayContaining(['服务订单', '服务商资料']))
-    expect(titles(['PROVIDER_OPERATOR'])).not.toContain('服务商资料审核')
-    expect(titles(['PLATFORM_OPERATOR'])).toContain('服务商资料审核')
+    expect(titles(['PROVIDER_OPERATOR'])).not.toContain('服务商审核')
+    expect(titles(['PLATFORM_OPERATOR'])).toContain('服务商审核')
     expect(titles(['PLATFORM_OPERATOR'])).not.toContain('服务订单')
     for (const role of ['PLATFORM_SUPPORT', 'LIVE_HOST']) {
       expect(titles([role])).not.toContain('服务订单')
       expect(titles([role])).not.toContain('服务商资料')
-      expect(titles([role])).not.toContain('服务商资料审核')
+      expect(titles([role])).not.toContain('服务商审核')
     }
   })
 })

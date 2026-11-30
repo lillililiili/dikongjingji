@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const merchantProfileReviewModule: AdminModule = {
   key: 'merchant-profile-review',
   menu: [
-    { path: '/merchant-profiles', title: '商家资料审核', icon: Stamp, group: 'PLATFORM', roles: ROLES, order: 33 },
+    { path: '/merchant-profiles', title: '商家审核', icon: Stamp, group: 'OPS_MERCHANT', roles: ROLES, order: 20 },
   ],
   routes: [
     {
       path: '/merchant-profiles',
       name: 'merchant-profile-reviews',
       component: () => import('./MerchantProfileReviewListPage.vue'),
-      meta: { title: '商家资料审核', roles: ROLES },
+      meta: { title: '商家审核', roles: ROLES },
     },
     {
       path: '/merchant-profiles/:submissionId',

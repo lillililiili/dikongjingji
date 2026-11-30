@@ -49,9 +49,8 @@ onMounted(() => {
 
 <template>
   <PageSection
-    title="课程"
-    description="线上录播课（章节、课时视频，单独出售或随商品附带）和线下班（挂靠赛事研学活动）：新建草稿、补齐资料后上架。"
-    traced
+    title="课程管理"
+    description="管理线上录播课程、章节课时视频与线下实训课程。"
   >
     <template #actions>
       <el-button type="primary" @click="creating = true">新建课程</el-button>

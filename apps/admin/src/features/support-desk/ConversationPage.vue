@@ -15,7 +15,7 @@ const conversationId = computed(() => String(route.params.conversationId ?? ''))
 </script>
 
 <template>
-  <PageSection title="回复客户" description="客户只看到本机构的名称，看不到是哪个操作员回的；平台只协助沟通，不裁决。">
+  <PageSection title="回复客户" description="回复内容将以本机构客服名义展示给客户。">
     <template #actions>
       <el-button @click="router.push({ name: 'workbench-conversations' })">返回会话列表</el-button>
     </template>

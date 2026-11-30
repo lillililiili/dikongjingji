@@ -8,7 +8,7 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const demandQuotesModule: AdminModule = {
   key: 'demand-quotes',
   menu: [
-    { path: '/workbench/demands', title: '需求报价', icon: PriceTag, group: 'WORKBENCH', roles: ROLES, order: 50 },
+    { path: '/workbench/demands', title: '需求报价', icon: PriceTag, group: 'WB_SERVICE', roles: ROLES, order: 30 },
   ],
   routes: [
     {

@@ -8,7 +8,7 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const merchantOrdersModule: AdminModule = {
   key: 'merchant-orders',
   menu: [
-    { path: '/workbench/mall-orders', title: '商城订单', icon: Box, group: 'WORKBENCH', roles: ROLES, order: 10 },
+    { path: '/workbench/mall-orders', title: '商城订单', icon: Box, group: 'WB_MALL', roles: ROLES, order: 20 },
   ],
   routes: [
     {

@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const contentModule: AdminModule = {
   key: 'content',
   menu: [
-    { path: '/content', title: '发现内容', icon: Reading, group: 'PLATFORM', roles: ROLES, order: 60 },
+    { path: '/content', title: '图文与视频', icon: Reading, group: 'OPS_CONTENT', roles: ROLES, order: 20 },
   ],
   routes: [
     {
       path: '/content',
       name: 'content',
       component: () => import('./ContentListPage.vue'),
-      meta: { title: '发现内容', roles: ROLES },
+      meta: { title: '图文与视频', roles: ROLES },
     },
     {
       path: '/content/articles/new',

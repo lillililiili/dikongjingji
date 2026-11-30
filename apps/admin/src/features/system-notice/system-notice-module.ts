@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const systemNoticeModule: AdminModule = {
   key: 'system-notice',
   menu: [
-    { path: '/system-notices', title: '系统通知', icon: Bell, group: 'PLATFORM', roles: ROLES, order: 98 },
+    { path: '/system-notices', title: '系统公告', icon: Bell, group: 'OPS_SYSTEM', roles: ROLES, order: 30 },
   ],
   routes: [
     {
       path: '/system-notices',
       name: 'system-notices',
       component: () => import('./SystemNoticeListPage.vue'),
-      meta: { title: '系统通知', roles: ROLES },
+      meta: { title: '系统公告', roles: ROLES },
     },
   ],
 }

@@ -5,8 +5,8 @@ const roles=['PLATFORM_OPERATOR'] as const
 export const pageContentModule: AdminModule = {
   key:'home-carousel',
   menu:[
-    {path:'/home-carousel',title:'首页轮播',icon:Picture,group:'PLATFORM',roles,order:5},
-    {path:'/content/agreements',title:'平台协议',icon:Document,group:'PLATFORM',roles,order:48},
+    {path:'/home-carousel',title: '首页轮播',icon:Picture,group: 'OPS_CONTENT',roles,order: 10},
+    {path:'/content/agreements',title: '平台协议',icon:Document,group: 'OPS_SYSTEM',roles,order: 40},
   ],
   routes:[
     {path:'/home-carousel',name:'home-carousel',component:()=>import('./HomeCarouselPage.vue'),meta:{title:'首页轮播',roles}},

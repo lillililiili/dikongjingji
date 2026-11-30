@@ -43,9 +43,8 @@ onMounted(() => {
 
 <template>
   <PageSection
-    title="城市开通"
-    description="已开通、筹备中的城市出现在 App 城市面板（照原型 CitySheet 分两组）；未开通的只能搜索到。"
-    traced
+    title="开通城市"
+    description="管理各城市在客户端的业务开通状态（已开通、筹备中、未开通）。"
   >
     <template #actions><el-button @click="$router.push('/cities/map-places')">地图地点</el-button></template>
     <el-form class="filters" inline @submit.prevent="list.search()">

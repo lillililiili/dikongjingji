@@ -11,14 +11,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const reconciliationModule: AdminModule = {
   key: 'reconciliation',
   menu: [
-    { path: '/reconciliation', title: '对账下载', icon: Download, group: 'PLATFORM', roles: ROLES, order: 36 },
+    { path: '/reconciliation', title: '财务对账', icon: Download, group: 'OPS_MERCHANT', roles: ROLES, order: 50 },
   ],
   routes: [
     {
       path: '/reconciliation',
       name: 'reconciliation',
       component: () => import('./ReconciliationPage.vue'),
-      meta: { title: '对账下载', roles: ROLES },
+      meta: { title: '财务对账', roles: ROLES },
     },
   ],
 }

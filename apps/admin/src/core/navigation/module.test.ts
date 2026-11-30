@@ -7,46 +7,77 @@ import { buildMenu } from './module'
 import { adminRoutes } from './router'
 
 describe('菜单', () => {
-  it('平台运营按 order 看到全部运营菜单、订单和用户查询、客服会话，看不到举报与反馈', () => {
+  it('平台运营按 7 个业务分组看到全部运营菜单、订单用户与客服，看不到仅限专职客服的用户反馈', () => {
     const groups = buildMenu(ADMIN_MODULES, ['PLATFORM_OPERATOR'])
 
-    expect(groups.map((group) => group.title)).toEqual(['平台运营', '客服'])
-    expect(groups[0]!.items.map((item) => item.title)).toEqual(['首页轮播', '城市开通', '地图地点', '机构与资质', '商品与供给', '商家资料审核', '收款账户',
-      '对账下载', '批量导入', '活动与场次', '课程', '平台协议', '场馆与设备', '发现内容', '直播间', '巡检服务目录', '专业服务目录', '服务商资料审核',
-      '系统通知', '客服账号'])
-    expect(groups[1]!.items.map((item) => item.path)).toEqual(['/lookup/orders', '/lookup/users', '/support/conversations'])
+    expect(groups.map((group) => group.title)).toEqual([
+      '订单与用户',
+      '商品与课程',
+      '巡检与服务',
+      '场馆与活动',
+      '内容与直播',
+      '商家与财务',
+      '系统设置',
+    ])
+    expect(groups[0]!.items.map((item) => item.path)).toEqual([
+      '/lookup/orders',
+      '/lookup/users',
+      '/support/conversations',
+    ])
+    expect(groups.flatMap((group) => group.items.map((item) => item.title))).toEqual([
+      '订单查询', '用户查询', '在线客服',
+      '商品管理', '课程管理',
+      '巡检服务', '专业服务',
+      '体验场馆', '赛事研学',
+      '首页轮播', '图文与视频', '直播管理',
+      '入驻机构', '商家审核', '服务商审核', '收款商户号', '财务对账',
+      '开通城市', '常用地点', '系统公告', '平台协议', '客服账号', '批量导入',
+    ])
   })
 
-  it('平台客服看到订单和用户查询（在前）、客服会话、举报与反馈，没有对账下载；客户没有菜单', () => {
+  it('平台客服看到订单查询、用户查询、在线客服、用户反馈，没有财务对账；客户没有菜单', () => {
     expect(buildMenu(ADMIN_MODULES, ['PLATFORM_SUPPORT']).flatMap((group) => group.items.map((item) => item.title)))
-      .toEqual(['订单查询', '用户查询', '客服会话', '举报与反馈'])
+      .toEqual(['订单查询', '用户查询', '在线客服', '用户反馈'])
     expect(buildMenu(ADMIN_MODULES, ['CUSTOMER'])).toEqual([])
   })
 
-  it('机构操作员（商家 / 服务商）只看到机构工作台，按 order 排；直播主办多一项“直播间”', () => {
+  it('机构操作员（商家 / 服务商）按 4 个业务分组看到工作台菜单；直播主办多一项“我的直播间”', () => {
     const operator = buildMenu(ADMIN_MODULES, ['PROVIDER_OPERATOR'])
-    expect(operator.map((group) => group.key)).toEqual(['WORKBENCH'])
-    expect(operator[0]!.items.map((item) => item.title)).toEqual([
-      '商城订单', '我的商品', '售后', '商城询价', '租赁询价', '租赁订单', '需求报价', '服务订单', '巡检预约', '飞手管理', '活动结果', '客服会话',
-      '入驻资料', '服务商资料', '商家资料', '收款账户',
+    expect(operator.map((group) => group.key)).toEqual(['WB_MALL', 'WB_SERVICE', 'WB_ENGAGE', 'WB_PROFILE'])
+    expect(operator.map((group) => group.title)).toEqual(['商品与租赁', '巡检与服务', '活动与互动', '店铺与账户'])
+    expect(operator.flatMap((group) => group.items.map((item) => item.title))).toEqual([
+      '商品管理', '商城订单', '售后管理', '采购询价', '租赁订单', '租赁询价',
+      '巡检预约', '服务订单', '需求报价', '飞手管理',
+      '客户咨询', '活动成绩',
+      '店铺资料', '服务商资料', '主体与资质', '收款账户',
     ])
-    expect(operator[0]!.items.every((item) => item.path.startsWith('/workbench/'))).toBe(true)
+    expect(operator.flatMap((group) => group.items).every((item) => item.path.startsWith('/workbench/'))).toBe(true)
 
     const merchantHost = buildMenu(ADMIN_MODULES, ['PROVIDER_OPERATOR', 'LIVE_HOST'])
-    expect(merchantHost[0]!.items.map((item) => item.title)).toContain('直播间')
+    expect(merchantHost.flatMap((group) => group.items.map((item) => item.title))).toContain('我的直播间')
     expect(buildMenu(ADMIN_MODULES, ['LIVE_HOST']).flatMap((group) => group.items.map((item) => item.title)))
-      .toEqual(['直播间'])
+      .toEqual(['我的直播间'])
   })
 
-  it('平台角色看不到机构工作台', () => {
+  it('平台角色看不到机构工作台分组', () => {
     for (const role of ['PLATFORM_OPERATOR', 'PLATFORM_SUPPORT']) {
-      expect(buildMenu(ADMIN_MODULES, [role]).map((group) => group.key)).not.toContain('WORKBENCH')
+      for (const key of buildMenu(ADMIN_MODULES, [role]).map((group) => group.key)) {
+        expect(key.startsWith('OPS_')).toBe(true)
+      }
     }
   })
 
   it('两个平台角色都有时按分组顺序排', () => {
     expect(buildMenu(ADMIN_MODULES, ['PLATFORM_SUPPORT', 'PLATFORM_OPERATOR']).map((group) => group.key))
-      .toEqual(['PLATFORM', 'SUPPORT'])
+      .toEqual([
+        'OPS_ORDER_USER',
+        'OPS_MALL',
+        'OPS_SERVICE',
+        'OPS_VENUE',
+        'OPS_CONTENT',
+        'OPS_MERCHANT',
+        'OPS_SYSTEM',
+      ])
   })
 })
 

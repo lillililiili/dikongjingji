@@ -8,14 +8,14 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const merchantProfileModule: AdminModule = {
   key: 'merchant-profile',
   menu: [
-    { path: '/workbench/merchant-profile', title: '商家资料', icon: Shop, group: 'WORKBENCH', roles: ROLES, order: 85 },
+    { path: '/workbench/merchant-profile', title: '店铺资料', icon: Shop, group: 'WB_PROFILE', roles: ROLES, order: 10 },
   ],
   routes: [
     {
       path: '/workbench/merchant-profile',
       name: 'workbench-merchant-profile',
       component: () => import('./MerchantProfilePage.vue'),
-      meta: { title: '商家资料', roles: ROLES },
+      meta: { title: '店铺资料', roles: ROLES },
     },
   ],
 }

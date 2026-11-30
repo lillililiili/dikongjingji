@@ -8,8 +8,8 @@ const ROLES = ['PLATFORM_OPERATOR', 'PLATFORM_SUPPORT'] as const
 export const lookupModule: AdminModule = {
   key: 'lookup',
   menu: [
-    { path: '/lookup/orders', title: '订单查询', icon: Search, group: 'SUPPORT', roles: ROLES, order: 1 },
-    { path: '/lookup/users', title: '用户查询', icon: User, group: 'SUPPORT', roles: ROLES, order: 2 },
+    { path: '/lookup/orders', title: '订单查询', icon: Search, group: 'OPS_ORDER_USER', roles: ROLES, order: 10 },
+    { path: '/lookup/users', title: '用户查询', icon: User, group: 'OPS_ORDER_USER', roles: ROLES, order: 20 },
   ],
   routes: [
     {

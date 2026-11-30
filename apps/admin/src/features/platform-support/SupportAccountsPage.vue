@@ -65,7 +65,7 @@ onMounted(list.load)
 </script>
 
 <template>
-  <PageSection title="客服账号" description="管理本平台机构开通的专职客服。客服登录工作台后可处理会话、举报与反馈，并查询用户和订单。" traced>
+  <PageSection title="客服账号" description="管理平台专职客服账号及其在职状态。">
     <template #actions>
       <el-button @click="list.load()">刷新</el-button>
       <el-button type="primary" @click="openForm">开通客服账号</el-button>

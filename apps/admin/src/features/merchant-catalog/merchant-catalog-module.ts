@@ -11,7 +11,7 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const merchantCatalogModule: AdminModule = {
   key: 'merchant-catalog',
   menu: [
-    { path: '/workbench/products', title: '我的商品', icon: Goods, group: 'WORKBENCH', roles: ROLES, order: 12 },
+    { path: '/workbench/products', title: '商品管理', icon: Goods, group: 'WB_MALL', roles: ROLES, order: 10 },
   ],
   routes: [
     {
@@ -19,7 +19,7 @@ export const merchantCatalogModule: AdminModule = {
       name: 'workbench-products',
       component: () => import('@/features/catalog/ProductListPage.vue'),
       props: { merchant: true },
-      meta: { title: '我的商品', roles: ROLES },
+      meta: { title: '商品管理', roles: ROLES },
     },
     {
       path: '/workbench/products/:productId',

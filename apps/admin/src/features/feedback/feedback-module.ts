@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_SUPPORT'] as const
 export const feedbackModule: AdminModule = {
   key: 'feedback',
   menu: [
-    { path: '/feedback', title: '举报与反馈', icon: ChatLineSquare, group: 'SUPPORT', roles: ROLES, order: 10 },
+    { path: '/feedback', title: '用户反馈', icon: ChatLineSquare, group: 'OPS_ORDER_USER', roles: ROLES, order: 40 },
   ],
   routes: [
     {
       path: '/feedback',
       name: 'feedback',
       component: () => import('./FeedbackListPage.vue'),
-      meta: { title: '举报与反馈', roles: ROLES },
+      meta: { title: '用户反馈', roles: ROLES },
     },
   ],
 }

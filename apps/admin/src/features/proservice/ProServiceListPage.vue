@@ -32,9 +32,8 @@ onMounted(() => {
 
 <template>
   <PageSection
-    title="专业服务目录"
-    description="航拍、测绘、设备维护、技术支持四类服务。上架的出现在 App 专业服务目录、详情和服务商主页里（还要在用户所在城市上架）。"
-    traced
+    title="专业服务"
+    description="管理设备维护、技术支持、测绘与航拍服务目录及上架城市。"
   >
     <template #actions>
       <el-button type="primary" @click="router.push({ name: 'pro-service-new' })">新建服务</el-button>
@@ -80,7 +79,6 @@ onMounted(() => {
           <el-button link type="primary" @click="open((row as OpsProServiceRow).serviceId)">
             {{ (row as OpsProServiceRow).title }}
           </el-button>
-          <el-tag v-if="(row as OpsProServiceRow).sample" size="small" type="warning" class="sample">示例</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="类型" width="100">

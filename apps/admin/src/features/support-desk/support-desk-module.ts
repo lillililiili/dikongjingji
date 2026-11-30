@@ -10,11 +10,11 @@ export const supportDeskModule: AdminModule = {
   menu: [
     {
       path: '/workbench/conversations',
-      title: '客服会话',
+      title: '客户咨询',
       icon: ChatDotRound,
-      group: 'WORKBENCH',
+      group: 'WB_ENGAGE',
       roles: ROLES,
-      order: 70,
+      order: 10,
     },
   ],
   routes: [
@@ -22,7 +22,7 @@ export const supportDeskModule: AdminModule = {
       path: '/workbench/conversations',
       name: 'workbench-conversations',
       component: () => import('./ConversationListPage.vue'),
-      meta: { title: '客服会话', roles: ROLES },
+      meta: { title: '客户咨询', roles: ROLES },
     },
     {
       path: '/workbench/conversations/:conversationId',

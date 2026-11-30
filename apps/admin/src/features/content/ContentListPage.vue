@@ -8,6 +8,7 @@ import { PUBLISH_STATUS_OPTIONS, publishStatusLabel, publishStatusTag } from '@/
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
+import { useCityNames } from '@/core/ui/use-city-names'
 import { usePagedList } from '@/core/ui/use-paged-list'
 
 import CityPicker from './components/CityPicker.vue'
@@ -26,6 +27,7 @@ type Tab = 'articles' | 'videos' | 'topics' | 'games'
 const route = useRoute()
 const router = useRouter()
 const api = createContentOpsApi(http)
+const { cityName } = useCityNames()
 const initialTab = (['articles', 'videos', 'topics', 'games'] as const).find((tab) => tab === route.query.tab) ?? 'articles'
 const tab = ref<Tab>(initialTab)
 
@@ -64,9 +66,8 @@ onMounted(() => show(tab.value))
 
 <template>
   <PageSection
-    title="发现内容"
-    description="维护发现页的图文、视频、专题和 App 趣玩关卡。"
-    traced
+    title="图文与视频"
+    description="管理发现频道的案例文章、科普知识、短视频、专题与趣玩关卡。"
   >
     <template #actions>
       <el-button @click="router.push('/content/agreements')">平台协议</el-button>
@@ -118,15 +119,14 @@ onMounted(() => show(tab.value))
             <template #default="{ row }">
               <el-button link type="primary" @click="openContent(row as OpsContentSummary)">{{ (row as OpsContentSummary).title }}</el-button>
               <el-tag v-if="(row as OpsContentSummary).sponsored" size="small" type="info">广告</el-tag>
-              <el-tag v-if="(row as OpsContentSummary).sample" size="small" type="info" effect="plain">示例</el-tag>
             </template>
           </el-table-column>
           <el-table-column label="类型" width="80">
             <template #default="{ row }">{{ CONTENT_KIND_LABELS[(row as OpsContentSummary).kind] }}</template>
           </el-table-column>
           <el-table-column prop="authorName" label="作者" min-width="140" />
-          <el-table-column label="城市" width="90">
-            <template #default="{ row }">{{ (row as OpsContentSummary).cityCode ?? '不分城市' }}</template>
+          <el-table-column label="城市" width="110">
+            <template #default="{ row }">{{ cityName((row as OpsContentSummary).cityCode, '全国') }}</template>
           </el-table-column>
           <el-table-column label="状态" width="90">
             <template #default="{ row }">
@@ -181,7 +181,9 @@ onMounted(() => show(tab.value))
             </template>
           </el-table-column>
           <el-table-column prop="authorName" label="作者" min-width="140" />
-          <el-table-column prop="cityCode" label="城市" width="90" />
+          <el-table-column label="城市" width="110">
+            <template #default="{ row }">{{ cityName((row as OpsContentSummary).cityCode, '全国') }}</template>
+          </el-table-column>
           <el-table-column label="状态" width="90">
             <template #default="{ row }">
               <el-tag :type="publishStatusTag((row as OpsContentSummary).status)">{{ publishStatusLabel((row as OpsContentSummary).status) }}</el-tag>
@@ -236,7 +238,9 @@ onMounted(() => show(tab.value))
             </template>
           </el-table-column>
           <el-table-column prop="publisherName" label="发布方" min-width="140" />
-          <el-table-column prop="cityCode" label="城市" width="90" />
+          <el-table-column label="城市" width="110">
+            <template #default="{ row }">{{ cityName((row as OpsTopicSummary).cityCode, '全国') }}</template>
+          </el-table-column>
           <el-table-column label="起止日期" width="190">
             <template #default="{ row }">{{ (row as OpsTopicSummary).startsOn }} 至 {{ (row as OpsTopicSummary).endsOn }}</template>
           </el-table-column>

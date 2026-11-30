@@ -51,8 +51,8 @@ onMounted(() => {
 
 <template>
   <PageSection
-    title="售后"
-    description="本机构卖出的商品的售后申请。退货退款由你同意或拒绝、收货验货后原路退款；仅退款（未发货）买家申请即退，不用处理。平台只协助沟通，不裁决。"
+    title="售后管理"
+    description="处理商品退货退款申请与维护默认退货寄回地址。"
   >
     <template #actions>
       <el-button @click="addressOpen = true">默认寄回地址</el-button>

@@ -19,7 +19,8 @@ import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
-import { createOrganizationApi, type DirectoryCity } from '@/features/organization/organization-api'
+import CityPicker from '@/features/content/components/CityPicker.vue'
+import { createOrganizationApi } from '@/features/organization/organization-api'
 
 import {
   ACTIVITY_STATUS_OPTIONS,
@@ -58,8 +59,6 @@ const busy = ref(false)
 const formRef = ref<FormInstance>()
 const form = reactive<ActivityForm>(emptyActivityForm())
 const rules = activityRules(() => form, () => activity.value?.coverUrl)
-const cities = ref<DirectoryCity[]>([])
-const cityError = ref('')
 const organizerOptions = ref<Array<{ id: string, name: string }>>([])
 const searchingOrganizers = ref(false)
 const sessionDialog = reactive<{ open: boolean, session: OpsActivitySession | null }>({ open: false, session: null })
@@ -243,13 +242,8 @@ watch(activityId, () => {
   void load()
 })
 
-onMounted(async () => {
+onMounted(() => {
   void load()
-  try {
-    cities.value = await organizationApi.cities()
-  } catch (failure) {
-    cityError.value = errorMessage(failure)
-  }
   void searchOrganizers('')
 })
 </script>
@@ -313,11 +307,14 @@ onMounted(async () => {
           </el-select>
         </el-form-item>
         <el-form-item label="城市" prop="cityCode">
-          <el-select v-model="form.cityCode" filterable :disabled="locked" placeholder="平台城市目录" style="width: 200px">
-            <el-option v-for="city in cities" :key="city.code" :label="`${city.name}（${city.provinceName}）`"
-                       :value="city.code" />
-          </el-select>
-          <span v-if="cityError" role="alert">城市目录加载失败：{{ cityError }}</span>
+          <CityPicker
+            v-model="form.cityCode"
+            :known-name="activity?.cityName"
+            :disabled="locked"
+            :clearable="false"
+            placeholder="请选择省份 / 城市"
+            width="240px"
+          />
         </el-form-item>
         <el-form-item label="地点名称" prop="venueName">
           <el-input v-model="form.venueName" :maxlength="LIMITS.venueName" show-word-limit />

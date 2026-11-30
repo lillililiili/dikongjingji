@@ -11,14 +11,14 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const activityResultsModule: AdminModule = {
   key: 'activity-results',
   menu: [
-    { path: '/workbench/activity-results', title: '活动结果', icon: Trophy, group: 'WORKBENCH', roles: ROLES, order: 65 },
+    { path: '/workbench/activity-results', title: '活动成绩', icon: Trophy, group: 'WB_ENGAGE', roles: ROLES, order: 20 },
   ],
   routes: [
     {
       path: '/workbench/activity-results',
       name: 'workbench-activity-results',
       component: () => import('./ActivityResultSessionsPage.vue'),
-      meta: { title: '活动结果', roles: ROLES },
+      meta: { title: '活动成绩', roles: ROLES },
     },
     {
       path: '/workbench/activity-results/:sessionId',

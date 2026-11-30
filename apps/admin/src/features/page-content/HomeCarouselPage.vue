@@ -6,11 +6,13 @@ import MediaField from '@/core/ops/MediaField.vue'
 import MediaPreview from '@/core/ops/MediaPreview.vue'
 import PageSection from '@/core/ui/PageSection.vue'
 import PagedTable from '@/core/ui/PagedTable.vue'
+import { useCityNames } from '@/core/ui/use-city-names'
 import { usePagedList } from '@/core/ui/use-paged-list'
 import CityPicker from '@/features/content/components/CityPicker.vue'
 import PageContentHistory from './PageContentHistory.vue'
 import { pageContent, stateLabels, toneLabels, targetLabels, type Slide, type Change } from './page-content'
 
+const { cityName } = useCityNames()
 const list = usePagedList((f: {cityCode: string}, page, size) => pageContent.slides(f.cityCode,page,size), {cityCode:''})
 const form = ref<Slide>()
 const busy = ref(false)
@@ -51,7 +53,9 @@ onMounted(() => list.load())
     <PagedTable :items="list.items.value.map(s => ({...s,rowKey:s.cityCode+'/'+s.id}))" :total="list.total.value" :page="list.page.value" :size="list.size.value"
       :loading="list.loading.value" :error="list.error.value" row-key="rowKey"
       @retry="list.load" @change-page="list.changePage" @change-size="list.changeSize">
-      <el-table-column prop="cityCode" label="城市编码" width="100" />
+      <el-table-column label="所属城市" width="120">
+        <template #default="{row}">{{ cityName(row.cityCode) }}</template>
+      </el-table-column>
       <el-table-column label="标题"><template #default="{row}">{{ row.titleFirst }} · {{ row.titleSecond }}</template></el-table-column>
       <el-table-column label="跳转"><template #default="{row}">{{ targetLabels[row.target] }}</template></el-table-column>
       <el-table-column prop="sortOrder" label="顺序" width="80" />

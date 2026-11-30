@@ -9,6 +9,7 @@ import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
+import { useCityNames } from '@/core/ui/use-city-names'
 
 import {
   createLiveHostApi,
@@ -25,6 +26,7 @@ import { itemsProblem, maskPushUrl, parseItemRef, replayProblem, type ItemDraft 
 const route = useRoute()
 const router = useRouter()
 const api = createLiveHostApi(http)
+const { cityName } = useCityNames()
 const roomId = computed(() => String(route.params.roomId ?? ''))
 
 const host = shallowRef<LiveHostRoom | null>(null)
@@ -209,7 +211,7 @@ onMounted(() => {
           </el-descriptions-item>
           <el-descriptions-item label="观看 / 点赞">{{ room.viewerCount }} / {{ room.likeCount }}</el-descriptions-item>
           <el-descriptions-item label="主讲">{{ [room.speakerName, room.speakerTitle].filter(Boolean).join(' · ') || '—' }}</el-descriptions-item>
-          <el-descriptions-item label="城市">{{ room.cityCode ?? '全国可见' }}</el-descriptions-item>
+          <el-descriptions-item label="展示城市">{{ cityName(room.cityCode, '全国可见') }}</el-descriptions-item>
           <el-descriptions-item label="讲什么" :span="2">
             <div v-for="topic in room.topics" :key="topic">{{ topic }}</div>
             <span v-if="room.topics.length === 0">—</span>

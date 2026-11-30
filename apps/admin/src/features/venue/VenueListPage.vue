@@ -6,12 +6,15 @@ import { http } from '@/core/http'
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
+import { useCityNames } from '@/core/ui/use-city-names'
 import { usePagedList } from '@/core/ui/use-paged-list'
+import CityPicker from '@/features/content/components/CityPicker.vue'
 
 import { createVenueApi, VENUE_STATUS_OPTIONS, venueStatus, type OpsVenueSummary, type VenueFilters } from './venue-api'
 
 const router = useRouter()
 const api = createVenueApi(http)
+const { cityName } = useCityNames()
 const list = usePagedList<OpsVenueSummary, VenueFilters>((filters, page, size) => api.list(filters, page, size),
   { keyword: '', cityCode: '', status: '' })
 
@@ -26,9 +29,8 @@ onMounted(() => {
 
 <template>
   <PageSection
-    title="场馆与设备"
-    description="到馆体验的场馆、项目、场次和馆内设备。新建的场馆是草稿，填齐封面、营业时间、项目和场次后才能上线到 App。"
-    traced
+    title="体验场馆"
+    description="管理线下体验场馆、预约项目、场次排期与馆内展示设备。"
   >
     <template #actions>
       <el-button @click="router.push({ name: 'online-experiences' })">线上体验项目</el-button>
@@ -39,9 +41,8 @@ onMounted(() => {
       <el-form-item label="场馆">
         <el-input v-model="list.filters.keyword" clearable maxlength="20" placeholder="名称或地址" @clear="list.search()" />
       </el-form-item>
-      <el-form-item label="城市编码">
-        <el-input v-model="list.filters.cityCode" clearable maxlength="6" placeholder="如 370500" style="width: 120px"
-                  @clear="list.search()" />
+      <el-form-item label="所在城市">
+        <CityPicker v-model="list.filters.cityCode" placeholder="全部城市" @update:model-value="list.search()" />
       </el-form-item>
       <el-form-item label="状态">
         <el-select v-model="list.filters.status" clearable placeholder="全部" style="width: 120px" @change="list.search()">
@@ -76,7 +77,9 @@ onMounted(() => {
           </el-button>
         </template>
       </el-table-column>
-      <el-table-column prop="cityCode" label="城市编码" width="100" />
+      <el-table-column label="所在城市" width="120">
+        <template #default="{ row }">{{ cityName((row as OpsVenueSummary).cityCode) }}</template>
+      </el-table-column>
       <el-table-column prop="operatorName" label="运营机构" min-width="180" />
       <el-table-column label="状态" width="90">
         <template #default="{ row }">

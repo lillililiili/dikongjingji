@@ -3,15 +3,15 @@ import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { onMounted, reactive, ref } from 'vue'
 
 import { http } from '@/core/http'
-import { errorMessage } from '@/core/http/api-error'
 import { newIdempotencyKey } from '@/core/http/api-client'
 import { confirmAction, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import { maxChars, required } from '@/core/ui/form-rules'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
+import { useCityNames } from '@/core/ui/use-city-names'
 import { usePagedList } from '@/core/ui/use-paged-list'
-import { createOrganizationApi, type DirectoryCity } from '@/features/organization/organization-api'
+import CityPicker from '@/features/content/components/CityPicker.vue'
 
 import {
   AGREEMENT_OPTIONS,
@@ -25,12 +25,10 @@ import {
 } from './system-notice-api'
 
 const api = createSystemNoticeApi(http)
-const directory = createOrganizationApi(http)
 const list = usePagedList<SystemNotice, Record<string, never>>((_filters, page, size) => api.list(page, size), {})
 
-const cities = ref<DirectoryCity[]>([])
-const cityError = ref('')
-const cityName = (code: string | null) => cities.value.find((city) => city.code === code)?.name ?? code ?? ''
+const { cityName: resolveCityName } = useCityNames()
+const cityName = (code: string | null) => resolveCityName(code, '')
 const agreementName = (code: string | null) => AGREEMENT_OPTIONS.find((option) => option.value === code)?.label ?? ''
 
 const dialogOpen = ref(false)
@@ -113,14 +111,13 @@ async function withdraw(notice: SystemNotice): Promise<void> {
 
 onMounted(() => {
   void list.load()
-  directory.cities().then((loaded) => { cities.value = loaded }).catch((failure) => { cityError.value = errorMessage(failure) })
 })
 </script>
 
 <template>
   <PageSection
-    title="系统通知"
-    description="平台发给全体或某个城市用户的公告（协议更新、服务调整等）。用户打开 App“消息”时收到，发布时推送到登记过的设备；协议更新会在协议页显示“有更新”。"
+    title="系统公告"
+    description="向全体或指定城市用户发布服务公告与协议更新通知。"
   >
     <div class="toolbar">
       <el-button type="primary" data-testid="notice-publish-open" @click="openPublish">发布系统通知</el-button>
@@ -239,10 +236,9 @@ onMounted(() => {
           <el-radio-button value="ALL">全体用户</el-radio-button>
           <el-radio-button value="CITY">某个城市</el-radio-button>
         </el-radio-group>
-        <el-select v-if="form.scope === 'CITY'" v-model="form.cityCode" filterable placeholder="选城市" style="width: 200px; margin-left: 12px">
-          <el-option v-for="city in cities" :key="city.code" :label="`${city.provinceName} ${city.name}`" :value="city.code" />
-        </el-select>
-        <span v-if="cityError" role="alert">城市目录加载失败：{{ cityError }}</span>
+        <span v-if="form.scope === 'CITY'" style="margin-left: 12px">
+          <CityPicker v-model="form.cityCode" :clearable="false" placeholder="请选择省份 / 城市" width="220px" />
+        </span>
       </el-form-item>
       <el-form-item label="有效期至">
         <el-date-picker v-model="form.expiresAt" type="datetime" value-format="YYYY-MM-DDTHH:mm:ssZ" placeholder="不填一直有效" />

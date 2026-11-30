@@ -4,15 +4,34 @@ import type { RouteRecordRaw } from 'vue-router'
 import type { AdminRole } from '@/core/auth/roles'
 
 /**
- * 菜单分组：平台运营（PLATFORM_OPERATOR）、客服（PLATFORM_SUPPORT）、机构工作台（PROVIDER_OPERATOR、LIVE_HOST 等机构角色）。
- * 同一组里按 order 从小到大排。
+ * 菜单分组：按平台运营（OPS_*）与入驻商家/服务商工作台（WB_*）的真实业务模块划分。
+ * 同一组里按 order 从小到大排；空分组自动隐藏。
  */
-export type MenuGroupKey = 'PLATFORM' | 'SUPPORT' | 'WORKBENCH'
+export type MenuGroupKey =
+  | 'OPS_ORDER_USER'
+  | 'OPS_MALL'
+  | 'OPS_SERVICE'
+  | 'OPS_VENUE'
+  | 'OPS_CONTENT'
+  | 'OPS_MERCHANT'
+  | 'OPS_SYSTEM'
+  | 'WB_MALL'
+  | 'WB_SERVICE'
+  | 'WB_ENGAGE'
+  | 'WB_PROFILE'
 
 export const MENU_GROUPS: ReadonlyArray<{ key: MenuGroupKey, title: string }> = [
-  { key: 'PLATFORM', title: '平台运营' },
-  { key: 'SUPPORT', title: '客服' },
-  { key: 'WORKBENCH', title: '机构工作台' },
+  { key: 'OPS_ORDER_USER', title: '订单与用户' },
+  { key: 'OPS_MALL', title: '商品与课程' },
+  { key: 'OPS_SERVICE', title: '巡检与服务' },
+  { key: 'OPS_VENUE', title: '场馆与活动' },
+  { key: 'OPS_CONTENT', title: '内容与直播' },
+  { key: 'OPS_MERCHANT', title: '商家与财务' },
+  { key: 'OPS_SYSTEM', title: '系统设置' },
+  { key: 'WB_MALL', title: '商品与租赁' },
+  { key: 'WB_SERVICE', title: '巡检与服务' },
+  { key: 'WB_ENGAGE', title: '活动与互动' },
+  { key: 'WB_PROFILE', title: '店铺与账户' },
 ]
 
 export interface AdminMenuItem {

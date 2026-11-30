@@ -11,14 +11,14 @@ const ROLES = ['LIVE_HOST'] as const
 export const liveHostModule: AdminModule = {
   key: 'live-host',
   menu: [
-    { path: '/workbench/live-rooms', title: '直播间', icon: VideoCamera, group: 'WORKBENCH', roles: ROLES, order: 80 },
+    { path: '/workbench/live-rooms', title: '我的直播间', icon: VideoCamera, group: 'WB_ENGAGE', roles: ROLES, order: 30 },
   ],
   routes: [
     {
       path: '/workbench/live-rooms',
       name: 'workbench-live-rooms',
       component: () => import('./LiveRoomListPage.vue'),
-      meta: { title: '直播间', roles: ROLES },
+      meta: { title: '我的直播间', roles: ROLES },
     },
     {
       path: '/workbench/live-rooms/:roomId',

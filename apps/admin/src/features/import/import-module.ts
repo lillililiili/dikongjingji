@@ -8,7 +8,7 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const importModule: AdminModule = {
   key: 'import',
   menu: [
-    { path: '/imports', title: '批量导入', icon: Upload, group: 'PLATFORM', roles: ROLES, order: 40 },
+    { path: '/imports', title: '批量导入', icon: Upload, group: 'OPS_SYSTEM', roles: ROLES, order: 60 },
   ],
   routes: [
     {

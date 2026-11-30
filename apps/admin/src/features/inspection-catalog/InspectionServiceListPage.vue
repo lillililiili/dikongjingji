@@ -53,9 +53,8 @@ onMounted(() => {
 
 <template>
   <PageSection
-    title="巡检服务目录"
-    description="上架的服务出现在 App 首页“专业服务 → 巡检”的目录、详情和首页推荐里（还要覆盖用户所在城市）；未上架的只在这里能看到。"
-    traced
+    title="巡检服务"
+    description="管理智能机器人巡检与无人机巡检服务目录、场景分类及覆盖城市。"
   >
     <template #actions>
       <el-button v-if="tab === 'services'" type="primary" @click="router.push({ name: 'inspection-service-new' })">

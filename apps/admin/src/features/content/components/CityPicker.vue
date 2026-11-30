@@ -1,67 +1,61 @@
 <script setup lang="ts">
-/** 选一个平台城市目录里的城市（按名称、拼音或编码远程搜运营端城市列表）。v-model 是 6 位城市编码，可以清空。 */
-import { computed, ref } from 'vue'
+/**
+ * 省 → 市两级级联单选组件（v-model 为 6 位城市编码，清空时为空字符串）。
+ * 支持先选省份再选城市，同时支持直接输入省名或城市名快捷检索。
+ */
+import type { CascaderProps } from 'element-plus'
+import { computed } from 'vue'
 
-import { http } from '@/core/http'
-import { errorMessage } from '@/core/http/api-error'
-import { createCityApi, type OpsCity } from '@/features/city/city-api'
+import { useCityNames } from '@/core/ui/use-city-names'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   modelValue: string
+  knownName?: string | null
   disabled?: boolean
+  clearable?: boolean
   placeholder?: string
-}>()
+  width?: string
+}>(), {
+  knownName: null,
+  disabled: false,
+  clearable: true,
+  placeholder: '请选择省份 / 城市',
+  width: '220px',
+})
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
 }>()
 
-const api = createCityApi(http)
-const options = ref<OpsCity[]>([])
-const loading = ref(false)
-const error = ref('')
-let revision = 0
+const cascaderProps: CascaderProps = {
+  emitPath: false,
+  expandTrigger: 'click',
+}
 
-const shown = computed(() => {
-  const list = options.value.map((city) => ({ value: city.cityCode, label: `${city.cityName}（${city.provinceName}）` }))
-  if (props.modelValue && !list.some((option) => option.value === props.modelValue)) {
-    list.unshift({ value: props.modelValue, label: props.modelValue })
-  }
-  return list
-})
+const { buildCascaderOptions } = useCityNames()
 
-async function search(keyword: string): Promise<void> {
-  const current = ++revision
-  loading.value = true
-  error.value = ''
-  try {
-    const result = await api.list({ keyword, serviceStatus: '' }, 1, 20)
-    if (current === revision) options.value = result.items
-  } catch (failure) {
-    if (current !== revision) return
-    error.value = errorMessage(failure)
-    options.value = []
-  } finally {
-    if (current === revision) loading.value = false
-  }
+const options = computed(() =>
+  buildCascaderOptions(
+    props.modelValue ? [props.modelValue] : [],
+    props.modelValue && props.knownName ? { [props.modelValue]: props.knownName } : undefined,
+  ),
+)
+
+function handleChange(value: unknown): void {
+  emit('update:modelValue', typeof value === 'string' ? value : '')
 }
 </script>
 
 <template>
-  <el-select
+  <el-cascader
     :model-value="modelValue || undefined"
-    filterable
-    remote
-    clearable
-    :remote-method="search"
-    :loading="loading"
+    :options="options"
+    :props="cascaderProps"
     :disabled="disabled"
-    :placeholder="placeholder ?? '输入城市名称搜索'"
-    style="width: 240px"
-    @update:model-value="(value: string | undefined) => emit('update:modelValue', value ?? '')"
-    @visible-change="(open: boolean) => open && options.length === 0 && search('')"
-  >
-    <el-option v-for="option in shown" :key="option.value" :label="option.label" :value="option.value" />
-  </el-select>
-  <span v-if="error" role="alert">城市目录加载失败：{{ error }}</span>
+    :clearable="clearable"
+    :placeholder="placeholder"
+    filterable
+    :style="{ width }"
+    @update:model-value="handleChange"
+  />
 </template>

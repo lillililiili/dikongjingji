@@ -3,12 +3,14 @@ import { ref, shallowRef, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { errorMessage } from '@/core/http/api-error'
 import MediaField from '@/core/ops/MediaField.vue'
+import { useCityNames } from '@/core/ui/use-city-names'
 import CityPicker from '@/features/content/components/CityPicker.vue'
 import type { OpsInspectionCategory } from '@/features/inspection-catalog/inspection-catalog-api'
 import PageContentHistory from './PageContentHistory.vue'
 import { pageContent, typeLabels, stateLabels, type Portal, type Change } from './page-content'
 
 defineProps<{categories: OpsInspectionCategory[]}>()
+const { cityName } = useCityNames()
 const city = ref('')
 const rows = ref<Portal[]>([])
 const form = ref<Portal>()
@@ -61,7 +63,7 @@ watch(city,load,{immediate:true})
   <el-dialog :model-value="!!form" :title="form?.id?'编辑入口内容':'新增入口内容'" width="620px" destroy-on-close
     :close-on-click-modal="false" @close="form=undefined">
     <el-form v-if="form" label-width="100px">
-      <el-form-item label="适用范围">{{ form.cityCode || '全国默认' }}</el-form-item>
+      <el-form-item label="适用范围">{{ cityName(form.cityCode, '全国默认') }}</el-form-item>
       <el-form-item label="栏目"><el-select v-model="form.contentType" :disabled="!!form.id" @change="selectType">
         <el-option v-for="(name,key) in typeLabels" :key="key" :value="key" :label="name" /></el-select></el-form-item>
       <el-form-item v-if="form.contentType==='SCENE'" label="场景类目" required>
