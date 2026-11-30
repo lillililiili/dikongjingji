@@ -136,7 +136,8 @@ class CustomerReservationQueryServiceTest {
                 null,
                 null,
                 null,
-                new ReservationProvider(PROVIDER, "云翼科技", false));
+                new ReservationProvider(PROVIDER, "云翼科技", false),
+                0);
     }
 }
 

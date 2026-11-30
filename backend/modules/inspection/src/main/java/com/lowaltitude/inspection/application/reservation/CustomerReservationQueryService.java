@@ -113,7 +113,8 @@ public final class CustomerReservationQueryService {
                 row.paymentDueNodeType(),
                 row.paymentDueVisitNo(),
                 row.paymentDueAmountMinor(),
-                row.provider());
+                row.provider(),
+                row.pendingRescheduleCount());
     }
 }
 
@@ -171,7 +172,9 @@ record CustomerReservationSummary(
         String paymentDueNodeType,
         Integer paymentDueVisitNo,
         Long paymentDueAmountMinor,
-        ReservationProvider provider
+        ReservationProvider provider,
+        /** 还没处理的改期申请数（服务商工作台列表提示用）。 */
+        int pendingRescheduleCount
 ) { }
 
 /**
@@ -205,7 +208,9 @@ record StoredCustomerReservationSummary(
         String paymentDueNodeType,
         Integer paymentDueVisitNo,
         Long paymentDueAmountMinor,
-        ReservationProvider provider
+        ReservationProvider provider,
+        /** 还没处理的改期申请数（服务商工作台列表提示用）。 */
+        int pendingRescheduleCount
 ) { }
 
 record CustomerReservationStageCounts(

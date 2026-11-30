@@ -264,7 +264,8 @@ public final class InspectionReservationController {
             String paymentDueNodeType,
             Integer paymentDueVisitNo,
             Long paymentDueAmountMinor,
-            ReservationProviderResponse provider
+            ReservationProviderResponse provider,
+            int pendingRescheduleCount
     ) {
 
         static CustomerReservationSummaryResponse from(CustomerReservationSummary value) {
@@ -297,7 +298,8 @@ public final class InspectionReservationController {
                     value.provider() == null ? null : new ReservationProviderResponse(
                             value.provider().providerId(),
                             value.provider().name(),
-                            value.provider().qualificationReviewed()));
+                            value.provider().qualificationReviewed()),
+                    value.pendingRescheduleCount());
         }
     }
 

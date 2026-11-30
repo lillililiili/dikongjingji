@@ -138,6 +138,8 @@ export interface ReservationSummary {
   paymentDueNodeType?: PaymentNodeType
   paymentDueVisitNo?: number
   paymentDueAmountMinor?: number
+  /** 2.11.0：客户已提交、还没处理的改期申请数；老服务端没有这一项。 */
+  pendingRescheduleCount?: number
 }
 
 export interface ReservationPage extends Page<ReservationSummary> {

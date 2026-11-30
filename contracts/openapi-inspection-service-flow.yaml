@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Inspection Service Flow API
-  version: 2.10.1
+  version: 2.11.0
   description: >-
     巡检预约、方案确认、多次巡检履约、按次交付和验收的正式契约。
     2.10.0 增加每次巡检的接单飞手信息。指定和收回见 openapi-inspection-pilot.yaml。
@@ -36,6 +36,8 @@ info:
     2.8.0：服务商工作台可以读取本机构受理预约的当前方案。修订基于已发布的报价、日期和交付约定。
     2.10.1（2026-11-29，F16）：发布交付时填了塔数而 KML 点位数不等于塔数，单独回 422 INS_DELIVERY_POINT_COUNT_MISMATCH
     （details.towerCount、details.pointCount，点位数没填时为 null），不再混在 INS_DELIVERY_FILES_INVALID 里。
+    2.11.0（2026-11-30）：预约列表行加 pendingRescheduleCount——这张服务单上客户已提交、服务商还没处理的改期申请数，
+    服务商工作台的“巡检预约”列表据此提示。
 servers:
   - url: https://api.example.com
     description: Production placeholder
@@ -1792,6 +1794,10 @@ components:
               type: string
             qualificationReviewed:
               type: boolean
+        pendingRescheduleCount:
+          description: 2.11.0：服务单上还没处理的改期申请数；还没有服务单时为 0。
+          type: integer
+          minimum: 0
     CustomerReservationStageCounts:
       type: object
       additionalProperties: false

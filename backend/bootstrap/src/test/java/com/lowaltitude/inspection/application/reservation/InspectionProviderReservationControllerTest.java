@@ -79,7 +79,8 @@ class InspectionProviderReservationControllerTest {
                 .andExpect(jsonPath("$.quoteAmountMinor").value(120000))
                 .andExpect(jsonPath("$.paymentDueNodeNo").value(1))
                 .andExpect(jsonPath("$.paymentDueNodeType").value("DOWN_PAYMENT"))
-                .andExpect(jsonPath("$.paymentDueAmountMinor").value(36000));
+                .andExpect(jsonPath("$.paymentDueAmountMinor").value(36000))
+                .andExpect(jsonPath("$.pendingRescheduleCount").value(1));
         mvc.perform(get("/api/v1/provider/inspection/reservations/{id}", other).principal(operator))
                 .andExpect(status().isNotFound());
     }
@@ -119,7 +120,9 @@ class InspectionProviderReservationControllerTest {
                 0, 0, null, null, null,
                 // S4-1：工作台的“付款状态”读这几项（客户现在该付的一笔）。
                 1, "DOWN_PAYMENT", null, 36000L,
-                null);
+                null,
+                // 客户提交、服务商还没处理的改期申请数：列表据此提示。
+                1);
     }
 
     private static UsernamePasswordAuthenticationToken signedIn(Set<String> roles, UUID organizationId,

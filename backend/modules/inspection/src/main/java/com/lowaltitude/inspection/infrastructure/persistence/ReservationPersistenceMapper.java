@@ -149,7 +149,12 @@ public interface ReservationPersistenceMapper {
                    due.amount_minor payment_due_amount_minor,
                    provider.id provider_id,
                    provider.organization_name provider_name,
-                   provider.qualification_reviewed_at IS NOT NULL provider_qualification_reviewed
+                   provider.qualification_reviewed_at IS NOT NULL provider_qualification_reviewed,
+                   -- 客户提交、服务商还没处理的改期申请：工作台列表据此提示。
+                   (SELECT count(*)::int
+                    FROM inspection_visit_reschedule change
+                    WHERE change.service_order_id = o.id
+                      AND change.status = 'REQUESTED') pending_reschedule_count
             FROM inspection_reservation r
             -- S4-4：订单卡头行的服务商名和“资质已审核”；历史订单不按机构现在的状态隐藏。
             LEFT JOIN identity_organization provider
@@ -655,7 +660,8 @@ public interface ReservationPersistenceMapper {
             Long paymentDueAmountMinor,
             UUID providerId,
             String providerName,
-            boolean providerQualificationReviewed
+            boolean providerQualificationReviewed,
+            int pendingRescheduleCount
     ) { }
     record CustomerReservationCountsRow(
             long allCount,

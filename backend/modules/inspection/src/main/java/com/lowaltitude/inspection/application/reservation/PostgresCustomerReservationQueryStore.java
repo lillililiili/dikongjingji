@@ -91,7 +91,8 @@ final class PostgresCustomerReservationQueryStore
                         : new ReservationProvider(
                                 row.providerId(),
                                 row.providerName(),
-                                row.providerQualificationReviewed()));
+                                row.providerQualificationReviewed()),
+                row.pendingRescheduleCount());
     }
 
     private static CustomerReservationCountSnapshot toCounts(

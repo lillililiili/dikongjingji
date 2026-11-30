@@ -82,7 +82,16 @@ onMounted(() => {
       @retry="list.load()"
     >
       <el-table-column label="预约编号" width="170">
-        <template #default="{ row }">{{ (row as ReservationSummary).reservationNo }}</template>
+        <template #default="{ row }">
+          <div>{{ (row as ReservationSummary).reservationNo }}</div>
+          <!-- 第一列在窄窗口也看得到：客户的改期申请等服务商处理。 -->
+          <el-tag
+            v-if="(row as ReservationSummary).pendingRescheduleCount"
+            type="warning"
+            size="small"
+            data-testid="pending-reschedule"
+          >{{ (row as ReservationSummary).pendingRescheduleCount }} 条改期待处理</el-tag>
+        </template>
       </el-table-column>
       <el-table-column label="服务" min-width="180">
         <template #default="{ row }">{{ (row as ReservationSummary).serviceTitle }}</template>

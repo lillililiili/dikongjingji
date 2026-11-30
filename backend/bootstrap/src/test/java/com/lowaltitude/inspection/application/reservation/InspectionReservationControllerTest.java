@@ -383,7 +383,8 @@ class InspectionReservationControllerTest {
                 null,
                 null,
                 null,
-                new ReservationProvider(PROVIDER, "云翼科技", true));
+                new ReservationProvider(PROVIDER, "云翼科技", true),
+                0);
     }
 
     @Test
