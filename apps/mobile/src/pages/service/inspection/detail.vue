@@ -3,7 +3,8 @@ import type {
   PublishInspectionDemandIntent,
   ReserveServiceIntent,
 } from '@/features/inspection/application/detail/inspection-detail-actions'
-import { buildInspectionBookingUrl } from '@/features/inspection/navigation/inspection-routes'
+import { resolveReservationTargetUrl } from '@/features/inspection/application/detail/inspection-detail-actions'
+import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
 import InspectionServiceDetailPage from '@/features/inspection/presentation/detail/pages/InspectionServiceDetailPage.vue'
 import { DEMAND_PREVIEW_ENABLED } from '@/features/demand/application/demand-preview'
 import { buildDemandPublishUrl } from '@/features/demand/navigation/demand-routes'
@@ -18,9 +19,10 @@ const featureGateway = createPlatformFeatureGateway({
 const demandPublishEnabled =
   featureGateway.resolve({ type: 'PUBLISH_DEMAND', channel: 'INSPECTION' }).action === 'EXECUTE'
 
+// A guest signs in first (F15); the login page then opens the booking form with this service.
 function handleReserve(intent: ReserveServiceIntent): void {
   uni.navigateTo({
-    url: buildInspectionBookingUrl(intent.serviceId, intent.cityCode),
+    url: resolveReservationTargetUrl(intent, Boolean(getBookingAuthContext().getAccessToken())),
   })
 }
 

@@ -521,7 +521,7 @@ public class RentalService {
         return merchantOrder(merchantId, orderId);
     }
 
-    /** 交接之前商家取消订单，整单原路退款（提交后交给渠道）。已经取消的原样返回。 */
+    /** 录入交接之前商家取消订单，整单原路退款（提交后交给渠道）。已经取消的原样返回。 */
     @Transactional
     public RentalOrderView cancel(UUID merchantId, UUID operatorId, UUID orderId, String reasonText) {
         requireMerchant(merchantId);
@@ -537,7 +537,8 @@ public class RentalService {
         if (status == RentalOrderStatus.CANCELLED) {
             return merchantOrder(merchantId, orderId);
         }
-        if (status != RentalOrderStatus.AWAITING_HANDOVER && status != RentalOrderStatus.HANDOVER_RECORDED) {
+        // 录入交接记录后设备已经交到客户手上，再取消退款容易起纠纷：只有待交接（还没录交接）能取消。
+        if (status != RentalOrderStatus.AWAITING_HANDOVER) {
             throw new RentalException(Error.STATE_INVALID);
         }
         OffsetDateTime now = now();

@@ -47,6 +47,8 @@ const emit = defineEmits<{
   checkout: [inquiryQuoteId: string, inquiryId: string, cityCode: string]
   viewOrder: [orderId: string]
   reinquire: [target: MallInquiryTarget]
+  // A read finished (whatever it found): the page host stops the pull-down refresher.
+  loaded: []
 }>()
 
 type QuotesState =
@@ -137,6 +139,8 @@ async function load(): Promise<void> {
       kind: !inquiryFound && error instanceof ApiRequestError && (error.status === 404 || error.status === 400)
         ? 'missing' : 'error',
     }
+  } finally {
+    if (requested === requestVersion) emit('loaded')
   }
 }
 

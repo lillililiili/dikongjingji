@@ -186,7 +186,7 @@ async function main() {
   const c2 = await contracted(customer, merchant, addressId);
   await launch(customer, c2.tradeOrderId);
   await fake('POST', `/_control/pay/${outTradeNo(c2.tradeOrderId)}?notify=1`);
-  await call('POST', `/api/v1/provider/rental-orders/${c2.rentalOrderId}/handover`, { token: merchant, body: { note: '已到场' } });
+  // 录入交接记录之后就不能取消了（F12），所以在待交接时取消。
   r = await call('POST', `/api/v1/provider/rental-orders/${c2.rentalOrderId}/cancel`, { token: merchant, body: { reason: '档期临时冲突' } });
   check('the lessor cancels before the handover with a full refund', r.status === 200 && r.json.status === 'CANCELLED' && r.json.refund?.amountMinor === DAILY * 5 + 5000, r.json);
   check('refund initiated by the source for the whole amount', psql(`SELECT initiator || ':' || amount_minor FROM trade_refund WHERE order_id='${c2.tradeOrderId}'`) === `SOURCE:${DAILY * 5 + 5000}`);

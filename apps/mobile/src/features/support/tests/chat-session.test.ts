@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { createChatSession, mergeSupportMessages, sendableSupportText, type ChatState } from '../application/chat-session'
+import {
+  createChatSession,
+  mergeSupportMessages,
+  sendableSupportText,
+  supportTextRefusal,
+  type ChatState,
+} from '../application/chat-session'
 import type { SupportApi } from '../data/support-api'
 import type { SupportConversation, SupportMessage, SupportMessagePage } from '../domain/support'
 
@@ -71,6 +77,12 @@ describe('chat helpers', () => {
     expect(sendableSupportText('  你好 ')).toBe('你好')
     expect(sendableSupportText('   ')).toBeNull()
     expect(sendableSupportText('字'.repeat(501))).toBeNull()
+  })
+
+  it('F05: says why a draft cannot be sent instead of cutting it down', () => {
+    expect(supportTextRefusal('字'.repeat(501))).toBe('最多 500 字，现在 501 字')
+    expect(supportTextRefusal('字'.repeat(500))).toBeNull()
+    expect(supportTextRefusal('   ')).toBe('消息不能为空')
   })
 })
 
@@ -146,6 +158,53 @@ describe('chat session', () => {
     expect(ready.outgoing).toEqual([])
     expect(ready.messages.map((m) => m.text)).toEqual(['你好'])
     expect(session.sendText('   ')).toBe(false)
+  })
+
+  it('F07: a text sent while the card is still going out is kept and sent too', async () => {
+    const card = { type: 'PRODUCT' as const, refId: 'c2000000-0000-4000-8000-000000000101', title: '套装', subtitle: null }
+    let finishCard: (value: SupportMessage) => void = () => {}
+    const sendMessage = vi.fn()
+      .mockImplementationOnce(() => new Promise<SupportMessage>((resolve) => { finishCard = resolve }))
+      .mockResolvedValueOnce(message(2, true, '什么时候发货？'))
+    const { session, state } = harness(fakeApi({ sendMessage }))
+    await session.load(ID)
+    session.sendCard(card)
+    expect(session.sendText('什么时候发货？')).toBe(true)
+    await flush()
+    finishCard({ ...message(1), kind: 'CARD', text: null, card })
+    await flush()
+    expect(sendMessage).toHaveBeenCalledTimes(2)
+    expect(sendMessage).toHaveBeenLastCalledWith('token', ID, 'key-2', { text: '什么时候发货？' })
+    const ready = state()
+    if (ready.kind !== 'ready') throw new Error('not ready')
+    expect(ready.outgoing).toEqual([])
+    expect(ready.messages.map((m) => m.seq)).toEqual([1, 2])
+  })
+
+  it('F07: a text sent before the conversation is ready waits and goes out once it is', async () => {
+    let finishLoad: (value: SupportMessagePage) => void = () => {}
+    const loadMessages = vi.fn().mockImplementationOnce(() => new Promise<SupportMessagePage>((resolve) => { finishLoad = resolve }))
+    const sendMessage = vi.fn().mockResolvedValue(message(1, true, '我的钱呢？退款怎么还没到'))
+    const { session, state } = harness(fakeApi({ loadMessages, sendMessage }))
+    const loading = session.load(ID)
+    expect(state().kind).toBe('loading')
+    expect(session.sendText('我的钱呢？退款怎么还没到')).toBe(true)
+    expect(sendMessage).not.toHaveBeenCalled()
+    finishLoad(page([]))
+    await loading
+    await flush()
+    expect(sendMessage).toHaveBeenCalledTimes(1)
+    expect(sendMessage).toHaveBeenCalledWith('token', ID, 'key-1', { text: '我的钱呢？退款怎么还没到' })
+    const ready = state()
+    if (ready.kind !== 'ready') throw new Error('not ready')
+    expect(ready.messages.map((m) => m.text)).toEqual(['我的钱呢？退款怎么还没到'])
+  })
+
+  it('F07: refuses (not drops) a text when the conversation could not be opened', async () => {
+    const { session, state } = harness(fakeApi({ loadMessages: vi.fn().mockRejectedValue({ status: 500 }) }))
+    await session.load(ID)
+    expect(state().kind).toBe('error')
+    expect(session.sendText('你好')).toBe(false)
   })
 
   it('sends the offered card once', async () => {

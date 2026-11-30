@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import type { CommentSheetState } from '../../application/video-feed-session'
-import { sendableComment } from '../../application/video-feed-session'
+import { commentDraftRefusal, sendableComment } from '../../application/video-feed-session'
 import { REPORT_REASON_LABELS, formatCommentTime, formatVideoCount, nameInitial } from '../../application/video-view'
 import {
   CONTENT_COMMENT_LIMIT,
@@ -28,7 +28,9 @@ const emit = defineEmits<{
 const draft = ref('')
 watch(() => props.state.videoId, () => { draft.value = '' })
 
-const canSend = computed(() => sendableComment(draft.value) !== null && !props.state.sending)
+// Any text makes the button live: tapping it with a draft that cannot go, or while the last one is
+// still going out, says why instead of doing nothing (F06, F08).
+const canSend = computed(() => draft.value.trim().length > 0)
 const tooLong = computed(() => Array.from(draft.value.trim()).length > CONTENT_COMMENT_LIMIT)
 // The panel shows the server's total once it has one; the stream's count before that.
 const total = computed(() => (props.state.status === 'ready' ? props.state.total : props.count))
@@ -51,7 +53,11 @@ function onConfirm(event: Event): void {
 function send(value?: string): void {
   if (typeof value === 'string') draft.value = value
   const text = sendableComment(draft.value)
-  if (!text || props.state.sending) return
+  if (!text) {
+    const reason = commentDraftRefusal(draft.value)
+    if (reason) uni.showToast({ title: reason, icon: 'none' })
+    return
+  }
   emit('send', text, (sent) => {
     if (sent) draft.value = ''
   })
@@ -127,8 +133,9 @@ function report(comment: ContentComment): void {
           placeholder="说点什么…"
           aria-label="写评论"
           confirm-type="send"
-          :maxlength="CONTENT_COMMENT_LIMIT + 20"
+          :maxlength="-1"
           @input="onInput"
+          @blur="onInput"
           @confirm="onConfirm"
         >
         <button

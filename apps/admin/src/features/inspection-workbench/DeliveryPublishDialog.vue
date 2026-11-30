@@ -16,7 +16,7 @@ import {
   type PublishDeliveryRequest,
   type ServiceVisit,
 } from './inspection-workbench-api'
-import { deliveryMeasuresError, fileMatchesType } from './inspection-rules'
+import { deliveryMeasuresError, deliveryPointCountError, fileMatchesType, freshUploadKeys } from './inspection-rules'
 
 /**
  * 上传交付文件并发布某一次巡检的交付（publishInspectionDelivery）。每种文件先走三步上传（意图 → 直传存储 → 完成），
@@ -114,6 +114,9 @@ function problem(): string | null {
     metricCount: metrics.length,
   })
   if (measures) return measures
+  const kml = slots.find((slot) => slot.type === 'POINT_KML')
+  const pointCount = kml ? deliveryPointCountError(form.towerCount, kml.pointCount) : null
+  if (pointCount) return pointCount
   if (form.issues.some((issue) => !issue.groupName.trim())) return '问题分组要填名称'
   return null
 }
@@ -164,7 +167,13 @@ async function submit(): Promise<void> {
     for (const slot of slots) {
       if (!slot.fileId) {
         step.value = `正在上传${slot.label}…`
-        slot.fileId = await props.api.uploadDeliveryFile(props.visit.id, slot.pending!)
+        try {
+          slot.fileId = await props.api.uploadDeliveryFile(props.visit.id, slot.pending!)
+        } catch (failure) {
+          // 这份文件下次重试要用新键，否则服务端把它当作重发已被拒的那个文件而回 409。
+          slot.pending = freshUploadKeys(slot.pending!, newIdempotencyKey)
+          throw failure
+        }
       }
       fileIds.set(slot.type, slot.fileId)
     }
@@ -195,6 +204,7 @@ async function submit(): Promise<void> {
             <el-tag v-if="slot.fileId" type="success" size="small">已上传</el-tag>
             <el-input-number v-if="slot.type === 'POINT_KML'" v-model="slot.pointCount" :min="0" size="small"
                              placeholder="点位数" controls-position="right" />
+            <span v-if="slot.type === 'POINT_KML'" class="muted">点位数要和下面填的塔数一致（填了塔数就必须填）</span>
             <el-input-number v-else v-model="slot.itemCount" :min="0" size="small" placeholder="条目数"
                              controls-position="right" />
           </div>

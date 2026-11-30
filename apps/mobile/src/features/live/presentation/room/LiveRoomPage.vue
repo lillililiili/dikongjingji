@@ -20,6 +20,7 @@ import {
   createLikeBatcher,
   createLiveKey,
   emptyCommentFeed,
+  liveCommentRefusal,
   liveDeviceId,
   mergeCommentPage,
   sendableComment,
@@ -27,7 +28,7 @@ import {
 } from '../../application/live-room-session'
 import { chatLines, formatElapsed, formatLiveCount, hostAvatarColor, hostInitial } from '../../application/live-view'
 import { liveApi } from '../../data/live-api-client'
-import { LIVE_COMMENT_LIMIT, LIVE_COMMENT_POLL_MS, type LiveComment, type LiveRoom } from '../../domain/live'
+import { LIVE_COMMENT_POLL_MS, type LiveComment, type LiveRoom } from '../../domain/live'
 import { buildLiveNoticeUrl, buildLiveRoomUrl } from '../../navigation/live-routes'
 
 // 直播间 (board LiveRoom): the picture, the host with 关注, viewers and likes, the item being
@@ -85,7 +86,8 @@ const lines = computed(() => chatLines(feed.value.items, mine.value))
 const at = computed(() => liveRooms.value.indexOf(props.roomId))
 const prevRoom = computed(() => (at.value > 0 ? liveRooms.value[at.value - 1] : null))
 const nextRoom = computed(() => (at.value >= 0 && at.value < liveRooms.value.length - 1 ? liveRooms.value[at.value + 1] : null))
-const canSend = computed(() => sendableComment(draft.value) !== null && !sending.value)
+// Any text makes the button live: tapping it with a draft that cannot go says why (F06).
+const canSend = computed(() => draft.value.trim().length > 0)
 const hearts = computed(() => (myLikes.value > 0
   ? [[`${18 + (myLikes.value % 3) * 2}px`, 0.9, '0'], ['16px', 0.6, '10px'], ['14px', 0.35, '-8px']]
       .map(([size, opacity, margin], index) => ({ key: index, size, opacity, margin }))
@@ -244,9 +246,10 @@ function like(): void {
   likes.tap()
 }
 
+// Over-long text is not cut down here: send() refuses it and says how long it is.
 function onInput(event: Event): void {
   const value = (event as Event & { detail?: { value?: string } }).detail?.value ?? ''
-  draft.value = String(value).slice(0, LIVE_COMMENT_LIMIT)
+  draft.value = String(value)
 }
 
 // The input's confirm event carries the value: v-model can lag behind on H5 (input is throttled).
@@ -255,8 +258,18 @@ function onConfirm(event: Event): void {
 }
 
 async function send(value?: string): Promise<void> {
-  const text = sendableComment(value ?? draft.value)
-  if (!text || sending.value || needLogin()) return
+  const raw = value ?? draft.value
+  const text = sendableComment(raw)
+  if (!text) {
+    const reason = liveCommentRefusal(raw)
+    if (reason) uni.showToast({ title: reason, icon: 'none' })
+    return
+  }
+  if (sending.value) {
+    uni.showToast({ title: '上一条还在发送，稍等一下再发', icon: 'none' })
+    return
+  }
+  if (needLogin()) return
   const accessToken = token()
   if (!accessToken) return
   sending.value = true
@@ -473,12 +486,13 @@ defineExpose({ start, stop })
           placeholder="说点什么…"
           placeholder-class="room__placeholder"
           aria-label="发弹幕"
-          :maxlength="LIVE_COMMENT_LIMIT"
+          :maxlength="-1"
           confirm-type="send"
           :disabled="!live"
           :adjust-position="false"
           data-testid="live-room-input"
           @input="onInput"
+          @blur="onInput"
           @confirm="onConfirm"
           @keyboardheightchange="onKeyboardHeight"
         >

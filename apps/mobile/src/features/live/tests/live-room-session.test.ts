@@ -5,6 +5,7 @@ import {
   createLikeBatcher,
   createLiveKey,
   emptyCommentFeed,
+  liveCommentRefusal,
   liveDeviceId,
   mergeCommentPage,
   sendableComment,
@@ -43,6 +44,12 @@ describe('comment polling', () => {
     expect(sendableComment('   ')).toBeNull()
     expect(sendableComment('一'.repeat(51))).toBeNull()
     expect(sendableComment('一'.repeat(50))).toHaveLength(50)
+  })
+
+  it('F06: says why a draft cannot be sent', () => {
+    expect(liveCommentRefusal('一'.repeat(51))).toBe('弹幕最多 50 字，现在 51 字')
+    expect(liveCommentRefusal('一'.repeat(50))).toBeNull()
+    expect(liveCommentRefusal(' \n ')).toBe('弹幕不能为空')
   })
 })
 

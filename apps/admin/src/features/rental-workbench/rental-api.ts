@@ -267,9 +267,9 @@ export function canRecordReturn(order: Pick<RentalOrder, 'status'>): boolean {
   return order.status === 'IN_USE' || order.status === 'RETURN_RECORDED'
 }
 
-/** 交接之前（含已录交接、客户还没确认）可以取消，租金整单原路退回。 */
+/** 只有待交接（还没录交接记录）能取消，租金整单原路退回；录完交接设备已在客户手上，不能再取消。 */
 export function canCancel(order: Pick<RentalOrder, 'status'>): boolean {
-  return order.status === 'AWAITING_HANDOVER' || order.status === 'HANDOVER_RECORDED'
+  return order.status === 'AWAITING_HANDOVER'
 }
 
 // ---- 报价表单 ----

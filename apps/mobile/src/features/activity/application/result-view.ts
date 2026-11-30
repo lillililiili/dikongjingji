@@ -5,7 +5,7 @@ import {
   formatActivityTime,
 } from '../presentation/shared/activity-format'
 import { formatSessionRef } from './change-view'
-import { formatEnrollmentCheckIn, formatEnrollmentSession } from './enrollment-order-view'
+import { describeEnrollmentRefunds, formatEnrollmentCheckIn, formatEnrollmentSession } from './enrollment-order-view'
 
 // 订单详情 after the day (board EnrollResult, S5-3): sign-in records while it runs, the organiser's
 // result record once it is over, or 未到场. Everything is the server's: ticket statuses, check-in times
@@ -70,6 +70,8 @@ export interface ResultView {
   parties: Array<{ label: string; value: string }>
   feeLine: string
   paidText: string
+  // "已退款 ¥120 · 原路退回" once someone was refunded (same wording as the order page); null otherwise.
+  refundText: string | null
   paid: boolean
   // NOTE: under way, no more changes; LINKS: over (contact / more activities); UPCOMING: 申请退改 / 查看凭证.
   bar: 'NOTE' | 'LINKS' | 'UPCOMING'
@@ -101,17 +103,18 @@ function ageText(ticket: EnrollmentTicket): string {
 export function resultPhase(enrollment: Enrollment, now: number): ResultPhase {
   if (enrollment.status === 'CANCELLED' || liveTickets(enrollment).length === 0) return 'CANCELLED'
   const signed = liveTickets(enrollment).some((ticket) => ticket.status === 'CHECKED_IN')
-  // Signing in opens before the start; someone signed in means the day is under way.
-  const started = signed || now >= Date.parse(enrollment.session.startsAt)
-  if (!started) return 'UPCOMING'
+  // Signing in opens before the start, so a check-in alone does not start the day (F09): the
+  // session time does, and 退改 follows it too.
+  if (now < Date.parse(enrollment.session.startsAt)) return 'UPCOMING'
   if (now < sessionEnd(enrollment)) return 'IN_PROGRESS'
   return signed ? 'COMPLETED' : 'ABSENT'
 }
 
-function steps(phase: ResultPhase, paid: boolean): ResultStep[] {
+function steps(phase: ResultPhase, paid: boolean, signedIn: boolean): ResultStep[] {
   const names = [paid ? '已支付' : '提交报名', '报名成功', '签到', '完成']
   const kinds: Record<ResultPhase, StepKind[]> = {
-    UPCOMING: ['DONE', 'DONE', 'TODO', 'TODO'],
+    // Signed in before the start: the bar stops at 签到, 完成 waits for the activity.
+    UPCOMING: ['DONE', 'DONE', signedIn ? 'DONE' : 'TODO', 'TODO'],
     IN_PROGRESS: ['DONE', 'DONE', 'DONE', 'CURRENT'],
     COMPLETED: ['DONE', 'DONE', 'DONE', 'DONE'],
     ABSENT: ['DONE', 'DONE', 'END', 'TODO'],
@@ -137,8 +140,15 @@ export function describeResult(enrollment: Enrollment, now: number): ResultView 
   let heroIcon: ResultView['heroIcon'] = 'check'
   switch (phase) {
     case 'UPCOMING':
-      heroTitle = '报名成功 · 待参加'
-      heroSub = '活动开始后，这里显示签到和结果记录'
+      if (signed.length > 0) {
+        heroTitle = '已签到 · 待开始'
+        heroSub = signed.length === total
+          ? `${total} 人都已签到，活动开始后这里显示结果记录`
+          : `${signed.length}/${total} 人已签到，活动开始后这里显示结果记录`
+      } else {
+        heroTitle = '报名成功 · 待参加'
+        heroSub = '活动开始后，这里显示签到和结果记录'
+      }
       break
     case 'IN_PROGRESS':
       if (signed.length > 0) {
@@ -263,12 +273,12 @@ export function describeResult(enrollment: Enrollment, now: number): ResultView 
       ? { from: formatSessionRef(enrollment.reschedule.previousSession), to: formatEnrollmentSession(enrollment) }
       : null,
     facts,
-    steps: steps(phase, paid),
+    steps: steps(phase, paid, signed.length > 0),
     ticketTitle: '查看凭证',
     ticketSub: ticketSub[phase],
     people,
-    peopleTitle: phase === 'UPCOMING' ? '参与人' : '签到记录',
-    peopleNote: phase === 'UPCOMING' ? `${total} 人` : `${signed.length} / ${total} 人`,
+    peopleTitle: phase === 'UPCOMING' && signed.length === 0 ? '参与人' : '签到记录',
+    peopleNote: phase === 'UPCOMING' && signed.length === 0 ? `${total} 人` : `${signed.length} / ${total} 人`,
     showPeople: phase !== 'COMPLETED' && phase !== 'CANCELLED',
     showResults: phase === 'COMPLETED',
     records,
@@ -278,8 +288,11 @@ export function describeResult(enrollment: Enrollment, now: number): ResultView 
     notices,
     showNext: phase === 'COMPLETED' || phase === 'ABSENT',
     parties,
-    feeLine: paid && unit ? `${tickets.length} 人 × ${formatActivityAmount(unit)}` : '免费',
+    // Same reading as the order page (F10): everyone signed up (refunded ones included) × unit price,
+    // the amount actually paid, then the refunds on their own line.
+    feeLine: paid && unit ? `${enrollment.tickets.length} 人 × ${formatActivityAmount(unit)}` : '免费',
     paidText: enrollment.payment.amountMinor ? formatActivityAmount(enrollment.payment.amountMinor) : '免费',
+    refundText: describeEnrollmentRefunds(enrollment)?.text ?? null,
     paid,
     bar: phase === 'IN_PROGRESS' ? 'NOTE' : phase === 'UPCOMING' ? 'UPCOMING' : 'LINKS',
   }
@@ -288,6 +301,8 @@ export function describeResult(enrollment: Enrollment, now: number): ResultView 
 // The ticket page offers 查看结果记录 once the activity is over, or as soon as a result is in.
 export function hasResultPage(enrollment: Enrollment, now: number): boolean {
   if (enrollment.tickets.some((ticket) => ticket.result)) return true
+  // Someone signed in early: the page shows the check-in while the session has not started.
+  if (liveTickets(enrollment).some((ticket) => ticket.status === 'CHECKED_IN')) return true
   const phase = resultPhase(enrollment, now)
   return phase === 'IN_PROGRESS' || phase === 'COMPLETED' || phase === 'ABSENT'
 }

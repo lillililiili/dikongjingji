@@ -1,3 +1,8 @@
+import {
+  buildInspectionBookingUrl,
+  buildInspectionLoginUrl,
+} from '../../navigation/inspection-routes'
+
 const MAX_SERVICE_ID_LENGTH = 96
 
 export interface ReserveServiceIntent {
@@ -65,4 +70,15 @@ export function createReservationIntent(
     serviceId: resolveDetailServiceId(serviceId),
     ...(cityCode?.trim() ? { cityCode: cityCode.trim() } : {}),
   }
+}
+
+// 立即预约 while signed out (F15): the public login first, which comes back to the booking form with
+// the same service and city; signed in, straight to the form. The form itself still asks for a login
+// when the token runs out midway and restores its draft (booking-draft-store).
+export function resolveReservationTargetUrl(
+  intent: ReserveServiceIntent,
+  signedIn: boolean,
+): string {
+  const bookingUrl = buildInspectionBookingUrl(intent.serviceId, intent.cityCode)
+  return signedIn ? bookingUrl : buildInspectionLoginUrl(bookingUrl)
 }

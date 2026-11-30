@@ -28,6 +28,7 @@ import CourseOutlineEditor from './CourseOutlineEditor.vue'
 import {
   CHANGE_ACTION_LABELS,
   CHANGE_SUBJECT_LABELS,
+  canList,
   courseFormOf,
   createCourseApi,
   describeListMissing,
@@ -39,6 +40,7 @@ import {
   STATUS_OPTIONS,
   statusTag,
   TOPIC_OPTIONS,
+  unlistWarning,
   type ChapterForm,
   type CourseForm,
   type OpsCourse,
@@ -63,7 +65,7 @@ const outline = ref<ChapterForm[]>([])
 const online = computed(() => course.value?.mode === 'ONLINE')
 const rules = computed(() => courseRules(course.value?.mode ?? 'ONLINE', () => course.value?.coverUrl))
 const missingText = computed(() => listMissingText(course.value?.listMissing ?? []))
-const canPublish = computed(() => (course.value?.listMissing.length ?? 0) === 0)
+const canPublish = computed(() => (course.value ? canList(course.value) : false))
 
 const INCLUDE_FIELDS = [
   { key: 'name', label: '名称', max: LIMITS.includeName, placeholder: '名称，如“课程视频”', grow: 3 },
@@ -229,7 +231,8 @@ async function unlist(): Promise<void> {
   if (!current || busy.value) return
   const confirmed = await confirmAction({
     title: '确认下架',
-    message: '下架后 App 列表和详情都看不到这门课，不能再买；已经开通的照常能学、能按规则退款。',
+    message: '下架后 App 列表和详情都看不到这门课，不能再买；已经开通的照常能学、能按规则退款。'
+      + unlistWarning(current.listMissing),
     confirmText: '下架',
     danger: true,
   })
@@ -285,7 +288,8 @@ onMounted(() => {
         <span v-if="course.mode === 'ONLINE'">{{ course.lessonCount }} 节课时</span>
         <span>开通过 {{ course.enrollmentCount }} 人（含已退款、已过期）</span>
         <el-alert v-if="course.status !== 'LISTED' && missingText" type="warning" :closable="false" show-icon
-                  data-test="missing" :title="`上架前还差：${missingText}`" />
+                  data-test="missing"
+                  :title="course.status === 'UNLISTED' ? `还缺：${missingText}（下架的课可以直接重新上架，建议补齐）` : `上架前还差：${missingText}`" />
         <el-alert v-if="course.mode === 'OFFLINE'" type="info" :closable="false" show-icon
                   title="线下班：App 上标题、封面、价格、城市取自挂靠的活动，报名走活动；这里只管课程频道的卡片。" />
       </div>

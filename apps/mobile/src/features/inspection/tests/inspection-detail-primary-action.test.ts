@@ -4,6 +4,7 @@ import {
   DETAIL_PRIMARY_ACTION_LABELS,
   createDetailPrimaryIntent,
   resolveDetailPrimaryAction,
+  resolveReservationTargetUrl,
 } from '../application/detail/inspection-detail-actions'
 import bottomBarSource from '../presentation/detail/components/ServiceDetailBottomBar.vue?raw'
 import detailShellSource from '../../../pages/service/inspection/detail.vue?raw'
@@ -34,6 +35,17 @@ describe('M03 primary action (InspDetailPark)', () => {
       serviceId: 'power-1',
       cityCode: '370500',
     })
+  })
+
+  // F15（链路 1B-4）：游客点“立即预约”先登录，登录后回到带同一服务的预约页；已登录直接进表单。
+  it('sends a guest to the login first and brings them back to the booking form', () => {
+    const intent = { type: 'RESERVE_SERVICE' as const, serviceId: 'power-1', cityCode: '370500' }
+    const bookingUrl = '/pages/service/inspection/booking?serviceId=power-1&cityCode=370500'
+
+    expect(resolveReservationTargetUrl(intent, true)).toBe(bookingUrl)
+    expect(resolveReservationTargetUrl(intent, false))
+      .toBe(`/pages/service/inspection/login?returnUrl=${encodeURIComponent(bookingUrl)}`)
+    expect(detailShellSource).toContain('resolveReservationTargetUrl(intent, Boolean(getBookingAuthContext().getAccessToken()))')
   })
 
   it('lets the host open the demand form with 巡检 picked, behind the demand gateway', () => {

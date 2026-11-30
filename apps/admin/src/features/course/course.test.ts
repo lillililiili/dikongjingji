@@ -6,6 +6,7 @@ import { ApiRequestError, errorMessage } from '@/core/http/api-error'
 import { firstError } from '@/core/ui/form-rules'
 
 import {
+  canList,
   courseFormOf,
   courseRequestOf,
   createCourseApi,
@@ -19,6 +20,7 @@ import {
   outlineFormOf,
   outlineRequestOf,
   parseDuration,
+  unlistWarning,
   type CourseCreateForm,
   type CourseForm,
   type OpsCourse,
@@ -350,6 +352,18 @@ describe('上架还差什么', () => {
     expect(describeListMissing(incomplete)).toBe('上架前还差：每节课时都有视频、开课机构登记在线收款账户')
     const conflict = new ApiRequestError(409, 'OPS_VERSION_CONFLICT', 'conflict', 't-2')
     expect(describeListMissing(conflict)).toBeNull()
+  })
+
+  it('草稿缺项不能上架；下架的课缺项也能直接重新上架（下架只是暂停售卖）', () => {
+    expect(canList({ status: 'DRAFT', listMissing: ['coverUrl', 'videos'] })).toBe(false)
+    expect(canList({ status: 'DRAFT', listMissing: [] })).toBe(true)
+    expect(canList({ status: 'UNLISTED', listMissing: ['coverUrl', 'videos'] })).toBe(true)
+    expect(canList({ status: 'LISTED', listMissing: [] })).toBe(true)
+  })
+
+  it('下架确认框：现在缺封面、课时视频时先提醒；不缺就不加话', () => {
+    expect(unlistWarning(['coverUrl', 'videos'])).toBe('这门课现在还缺：封面、每节课时都有视频。下架后仍能直接重新上架，但缺的内容照样缺，建议下架前后补齐。')
+    expect(unlistWarning([])).toBe('')
   })
 
   it('课程的错误码有中文说明', () => {

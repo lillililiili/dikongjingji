@@ -185,6 +185,27 @@ class CourseServiceTest {
                 ex -> assertThat(ex.error()).isEqualTo(CourseOpsError.STATUS_CONFLICT));
     }
 
+    @Test
+    void anUnlistedCourseGoesBackUpWithoutTheFirstListingChecks() {
+        CourseOpsMapper writes = mock(CourseOpsMapper.class);
+        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
+                simulations, Clock.fixed(NOW, ZoneOffset.UTC));
+        Operator operator = new Operator(ACCOUNT, "课程运营");
+        // 没封面、没课时的种子课：草稿第一次上架要补齐。
+        when(mapper.lockCourse(FLY)).thenReturn(online(FLY, 19900L, "DRAFT"));
+        assertThatThrownBy(() -> operations.list(FLY, 1, operator)).isInstanceOfSatisfying(OpsException.class, ex -> {
+            assertThat(ex.error()).isEqualTo(CourseOpsError.PUBLISH_INCOMPLETE);
+            assertThat(ex.details()).containsKey("missing");
+        });
+        verify(writes, never()).setStatus(eq(FLY), eq(1), eq("LISTED"), any());
+
+        // 同样的内容下架后重新上架：下架只是暂停售卖，不重复校验。
+        when(mapper.lockCourse(FLY)).thenReturn(online(FLY, 19900L, "UNLISTED"));
+        when(writes.setStatus(eq(FLY), eq(1), eq("LISTED"), any())).thenReturn(1);
+        when(mapper.findCourse(FLY)).thenReturn(online(FLY, 19900L, "LISTED"));
+        assertThat(operations.list(FLY, 1, operator).status().name()).isEqualTo("LISTED");
+    }
+
     // ---- 购买 ----
 
     @Test

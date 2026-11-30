@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "Ops Course API"
-  version: "1.1.0"
+  version: "1.1.1"
   description: |-
     1.1.0（2026-11-24，两处改动）：
     - 线上课程可在草稿创建和资料编辑时指定试听后的仿真项目 simulationItemId；既有课程及旧客户端兼容。
@@ -26,11 +26,12 @@ info:
     - 目录（只有线上课）：整份保存，最多 20 章、每章最多 30 节、全课最多 200 节；带 chapterId / lessonId 的是改原来的，不带的是新建，
       没出现的删除。已经有人学过的课时不能删（409 OPS_COURSE_LESSON_IN_USE），可以改标题、时长和视频。课时的视频地址只收 https。
       课序按提交的顺序跨章连续编号。
-    - 上架（DRAFT 或 UNLISTED → LISTED）前校验必填，缺了 422 OPS_PUBLISH_INCOMPLETE，details.missing 是缺的字段键
+    - 第一次上架（DRAFT → LISTED）前校验必填，缺了 422 OPS_PUBLISH_INCOMPLETE，details.missing 是缺的字段键
       （OpsCourseListField）：封面 coverUrl；线上课还要至少一节课时 lessons、每节课时都有视频 videos、单独出售或附带于商品
       sale（价格和附带商品至少一样）、单独出售时开课机构登记了在线收款账户 merchantAccount；线下班还要卡片文字 scheduleLabel、
       挂靠的活动存在 activity。详情里的 listMissing 是现在还差的。已经上架再上架、没上架就下架 409 OPS_COURSE_STATUS_CONFLICT。
-      已上架的课程改完也不能缺必填项。
+      已上架的课程改完也不能缺必填项。下架只是暂停售卖：重新上架（UNLISTED → LISTED）不重复校验必填项，沿用上架时的内容，
+      listMissing 仍照实列出现在还差的，供运营补齐。
     - 下架（LISTED → UNLISTED）后 App 列表和详情都看不到、不能再买；已经开通的照常能学、能按规则退款。
     - 留痕：每个写操作在课程的改动记录里记一条（动作、一句话说明、操作人显示名、时间），只追加；GET …/changes 给最近 100 条。
       动作：CREATE、UPDATE、OUTLINE、LIST、UNLIST。
@@ -252,7 +253,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "422":
-          description: "OPS_PUBLISH_INCOMPLETE：还差必填项（details.missing 是 OpsCourseListField）。"
+          description: "OPS_PUBLISH_INCOMPLETE：第一次上架还差必填项（details.missing 是 OpsCourseListField）；下架的课程重新上架不校验。"
           content:
             "application/json":
               schema:

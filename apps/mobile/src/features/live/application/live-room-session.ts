@@ -1,5 +1,5 @@
 import type { LiveComment, LiveCommentPage } from '../domain/live'
-import { LIVE_LIKES_PER_REQUEST } from '../domain/live'
+import { LIVE_COMMENT_LIMIT, LIVE_LIKES_PER_REQUEST } from '../domain/live'
 
 // ---- 弹幕 ----
 
@@ -37,8 +37,16 @@ export function addOwnComment(feed: CommentFeed, comment: LiveComment, kept: num
 /** A comment as the server takes it: one line, 1–50 characters after trimming; null when not sendable. */
 export function sendableComment(draft: string): string | null {
   const text = draft.replace(/[\r\n]+/g, ' ').trim()
-  if (!text || Array.from(text).length > 50) return null
+  if (!text || Array.from(text).length > LIVE_COMMENT_LIMIT) return null
   return text
+}
+
+/** Why the draft cannot be sent, for a toast; null when it can. */
+export function liveCommentRefusal(draft: string): string | null {
+  const length = Array.from(draft.replace(/[\r\n]+/g, ' ').trim()).length
+  if (length === 0) return '弹幕不能为空'
+  if (length > LIVE_COMMENT_LIMIT) return `弹幕最多 ${LIVE_COMMENT_LIMIT} 字，现在 ${length} 字`
+  return null
 }
 
 // ---- 点赞 ----

@@ -541,7 +541,7 @@ public interface RentalMapper {
                 version = version + 1,
                 updated_at = #{at}
             WHERE id = #{orderId}
-              AND status IN ('AWAITING_HANDOVER', 'HANDOVER_RECORDED')
+              AND status = 'AWAITING_HANDOVER'
             """)
     int cancelOrder(
             @Param("orderId") UUID orderId,

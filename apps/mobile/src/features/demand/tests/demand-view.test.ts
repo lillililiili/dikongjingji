@@ -76,14 +76,14 @@ describe('quotes and comparison', () => {
     expect(DEMAND_SORT_LABELS).toEqual({ ALL: '综合', PRICE: '总价', DURATION: '交付周期' })
   })
 
-  it('shows a quote as the board rows: 方式、工期、周期、交付物、有效期', () => {
+  it('shows a quote as the board rows: 方式、排期、工期、交付物、有效期', () => {
     const view = describeDemandQuote(quoteOf())
     expect(view.price).toBe('¥18,600')
     expect(view.statusTag).toBeNull()
     expect(view.rows).toEqual([
       { label: '方式', value: '无人机 + 机器狗' },
-      { label: '工期', value: '共 6 次 · 11/25 首次进场' },
-      { label: '周期', value: '90 天' },
+      { label: '排期', value: '共 6 次 · 11/25 首次进场' },
+      { label: '工期', value: '90 天' },
       { label: '交付物', value: '巡检报告、隐患清单' },
       { label: '有效期', value: '至 11/26 18:00' },
     ])
@@ -104,7 +104,7 @@ describe('quotes and comparison', () => {
       quoteOf(),
       quoteOf({ quoteId: 'q2', provider: { providerId: 'p2', name: '黄河口飞服', certificationLabel: null, qualificationReviewed: true }, version: 1, amountMinor: 1_520_000, status: 'EXPIRED', choosable: false }),
     ])
-    expect(rows.map((row) => row.label)).toEqual(['总价', '方案版本', '资质', '方式', '工期', '周期', '交付物', '有效期', '状态'])
+    expect(rows.map((row) => row.label)).toEqual(['总价', '方案版本', '资质', '方式', '排期', '工期', '交付物', '有效期', '状态'])
     expect(rows[0]).toEqual({ label: '总价', cells: ['¥18,600', '¥15,200'], price: true })
     // R6-4: a reviewed provider reads 已审核 (PlanCompare board); the others keep their own label.
     expect(rows[2].cells).toEqual(['企业认证', '已审核'])

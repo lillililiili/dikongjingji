@@ -280,6 +280,10 @@ watch(() => [props.refreshKey, props.accessToken, props.enrollmentId], () => { v
           <text class="result__muted">实付</text>
           <text class="result__paid">{{ view.paidText }}</text>
         </view>
+        <view v-if="view.refundText" class="result__money-row" data-testid="activity-result-refunds">
+          <text class="result__muted">退款</text>
+          <text class="result__money-right">{{ view.refundText }}</text>
+        </view>
         <template v-if="view.paid">
           <view class="result__line" />
           <view class="result__pay-row">

@@ -10,6 +10,7 @@ import com.lowaltitude.inspection.identity.application.account.AccountException.
 import com.lowaltitude.inspection.identity.application.account.AccountViews.PhoneBindingView;
 import com.lowaltitude.inspection.identity.application.account.AccountViews.PhoneChangeTicketView;
 import com.lowaltitude.inspection.identity.application.account.AccountViews.SmsCodeSentView;
+import com.lowaltitude.inspection.identity.domain.PersonalCustomerOrganization;
 import com.lowaltitude.inspection.identity.infrastructure.persistence.AccountMapper;
 import com.lowaltitude.inspection.identity.infrastructure.persistence.AccountMapper.UserRow;
 import org.springframework.dao.DuplicateKeyException;
@@ -150,7 +151,8 @@ public class PhoneAccountService {
         OffsetDateTime now = now();
         String suffix = randomToken(12);
         AccountMapper.PersonalRegistration created = mapper.insertPhoneUser("p-" + suffix, "用户" + phone.substring(7),
-                phone, "PERSONAL-" + suffix.toUpperCase(java.util.Locale.ROOT), "个人客户 " + PhoneNumbers.mask(phone), now);
+                phone, PersonalCustomerOrganization.CODE_PREFIX + suffix.toUpperCase(java.util.Locale.ROOT),
+                "个人客户 " + PhoneNumbers.mask(phone), now);
         if (created == null) {
             UserRow existing = mapper.findUserByMobile(phone);
             if (existing == null || !"ACTIVE".equals(existing.status())) {

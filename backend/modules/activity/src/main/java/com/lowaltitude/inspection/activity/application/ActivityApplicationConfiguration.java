@@ -112,9 +112,10 @@ public class ActivityApplicationConfiguration {
     ActivityOpsService activityOpsService(
             ActivityOpsMapper mapper,
             ActivityOpsPorts.Organizations organizations,
-            ActivityOpsPorts.Cities cities
+            ActivityOpsPorts.Cities cities,
+            ActivityWaitlistQueue waitlistQueue
     ) {
-        return new ActivityOpsService(mapper, organizations, cities);
+        return new ActivityOpsService(mapper, organizations, cities, waitlistQueue);
     }
 
     /** 运营端首页“经营概览”的汇总数（只读）。 */

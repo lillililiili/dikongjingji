@@ -356,10 +356,15 @@ public class CourseOpsService {
         if (CourseOpsStatus.LISTED.equals(row.status())) {
             throw new OpsException(CourseOpsError.STATUS_CONFLICT);
         }
-        List<OpsCourseListField> missing = missing(row);
-        if (!missing.isEmpty()) {
-            throw OpsException.incomplete(CourseOpsError.PUBLISH_INCOMPLETE,
-                    missing.stream().map(Enum::name).toList());
+        // 下架只是暂停售卖：UNLISTED → LISTED 不重复校验必填项，沿用上架时的状态（没有字段能判断内容是否改过，
+        // 而且已上架期间的改动已经由 requireCompleteIfListed 挡过）。只有 DRAFT 第一次上架才要求封面、视频等齐全，
+        // 否则早期种子或运营导入的课程一下架就再也上不回去。
+        if (!CourseOpsStatus.UNLISTED.equals(row.status())) {
+            List<OpsCourseListField> missing = missing(row);
+            if (!missing.isEmpty()) {
+                throw OpsException.incomplete(CourseOpsError.PUBLISH_INCOMPLETE,
+                        missing.stream().map(Enum::name).toList());
+            }
         }
         // 资质没审核通过的机构不能上架课程（身份迁移 V013）。
         if (organizations.listingSuspended(row.organizationId())) {

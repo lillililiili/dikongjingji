@@ -562,7 +562,7 @@ class DeliveryApplicationServiceTest {
                 null));
 
         assertThatThrownBy(() -> publish(VISIT_1, withFiles(command(1), files)))
-                .isInstanceOf(DeliveryFilesInvalidException.class);
+                .isInstanceOf(DeliveryPointCountMismatchException.class);
 
         DeliveryView published = publish(VISIT_1, new PublishDeliveryCommand(
                 null,
@@ -573,6 +573,35 @@ class DeliveryApplicationServiceTest {
                 command(1).issueSummary(),
                 files));
         assertThat(published.towerCount()).isNull();
+    }
+
+    @Test
+    void missingPointCountWithTowerCountNamesBothNumbers() {
+        // F16：塔数填 12、点位数留空，以前混在“交付文件不全”里；现在单独报，并带上两个数。
+        List<DeliveryFileInput> files = new ArrayList<>(command(1).files());
+        DeliveryFileInput points = files.get(2);
+        files.set(2, new DeliveryFileInput(
+                points.fileId(),
+                points.type(),
+                points.displayName(),
+                null,
+                null));
+        PublishDeliveryCommand command = new PublishDeliveryCommand(
+                12,
+                18_600L,
+                List.of(),
+                3,
+                IssueGroupBy.SEVERITY,
+                command(1).issueSummary(),
+                files);
+
+        assertThatThrownBy(() -> publish(VISIT_1, command))
+                .isInstanceOfSatisfying(DeliveryPointCountMismatchException.class, mismatch -> {
+                    assertThat(mismatch.towerCount()).isEqualTo(12);
+                    assertThat(mismatch.pointCount()).isNull();
+                    assertThat(mismatch.error()).isEqualTo(PlanFlowException.PlanFlowError.DELIVERY_POINT_COUNT_MISMATCH);
+                });
+        assertThat(store.publishCount).isZero();
     }
 
     private void useTwoVisitOrder() {

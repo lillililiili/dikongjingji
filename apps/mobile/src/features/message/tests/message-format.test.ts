@@ -99,6 +99,20 @@ describe('category squares', () => {
     expect(squareUnread(items, true, 'ACTIVITY_REMINDER')).toBe(0)
   })
 
+  // F11: 到馆预约成功 / 到馆已改期 read 体验预约 in the list but are 活动提醒 notifications (the
+  // experience module writes them with that category), so they count in that square, never 服务进度.
+  it('counts a venue booking (shown as 体验预约) in the 活动提醒 square', () => {
+    const venue: MessageItem = {
+      ...item('v', 'ACTIVITY_REMINDER', false),
+      title: '到馆预约成功',
+      target: { type: 'VENUE_BOOKING', id: 'b1', subId: null },
+    }
+    const progress = item('p', 'SERVICE_PROGRESS', false)
+    expect(messageLook(venue).label).toBe('体验预约')
+    expect(squareUnread([venue, progress], false, 'ACTIVITY_REMINDER')).toBe(1)
+    expect(squareUnread([venue, progress], false, 'SERVICE_PROGRESS')).toBe(1)
+  })
+
   it('says what each filter would hold when it is empty', () => {
     expect(emptyCopy('TRADE_LOGISTICS', MESSAGE_SQUARE_ORDER).title).toBe('没有交易物流消息')
     expect(emptyCopy('ACTIVITY_REMINDER', MESSAGE_SQUARE_ORDER).title).toBe('没有活动提醒')

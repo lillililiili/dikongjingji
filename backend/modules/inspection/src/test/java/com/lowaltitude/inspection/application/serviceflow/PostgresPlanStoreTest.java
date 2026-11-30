@@ -74,4 +74,25 @@ class PostgresPlanStoreTest {
                 .contains("WHERE o.id = #{providerId}")
                 .doesNotContain("${");
     }
+
+    // 手机号注册自带的“个人客户”机构（PERSONAL-*）不是企业身份：方案页的客户方按个人显示。
+    @Test
+    void thePersonalCustomerOrganizationIsNotShownAsAnOrganization() {
+        ServiceFlowPersistenceMapper mapper = mock(ServiceFlowPersistenceMapper.class);
+        PostgresPlanStore store = new PostgresPlanStore(mapper, new AesGcmSensitiveDataCipher(
+                "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="));
+        UUID personal = UUID.randomUUID();
+        UUID enterprise = UUID.randomUUID();
+        when(mapper.findCustomerParty(personal)).thenReturn(Optional.of(
+                new ServiceFlowPersistenceMapper.CustomerPartyRow("个人客户 138****1127", "PERSONAL-1127AB", "用户1127")));
+        when(mapper.findCustomerParty(enterprise)).thenReturn(Optional.of(
+                new ServiceFlowPersistenceMapper.CustomerPartyRow("东营港务物流", "CUST-DYGW", "王女士")));
+
+        assertThat(store.findCustomerParty(personal)).hasValueSatisfying(party -> {
+            assertThat(party.organizationName()).isNull();
+            assertThat(party.operatorName()).isEqualTo("用户1127");
+        });
+        assertThat(store.findCustomerParty(enterprise)).hasValueSatisfying(party ->
+                assertThat(party.organizationName()).isEqualTo("东营港务物流"));
+    }
 }
