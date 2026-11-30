@@ -80,6 +80,9 @@ class LiveMapperContractTest {
         assertThat(normalized(sql("lockRoomByStream"))).endsWith("WHERE r.stream_id = #{streamId} FOR UPDATE OF r");
         assertThat(normalized(sql("findComments")))
                 .contains("c.hidden_at IS NULL").endsWith("ORDER BY c.seq DESC LIMIT #{limit}");
+        assertThat(normalized(sql("findInterruptedSince")))
+                .contains("WHERE status = 'LIVE' AND stream_interrupted AND last_event_at <= #{before}")
+                .endsWith("ORDER BY last_event_at, id LIMIT #{limit}");
     }
 
     @Test

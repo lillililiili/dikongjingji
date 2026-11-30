@@ -19,6 +19,10 @@ inspection:
     storage:
       environment: test
 
+live:
+  interruption-timeout:
+    enabled: false
+
 trade:
   timeout:
     enabled: false

@@ -307,6 +307,39 @@ class LiveServiceTest {
     }
 
     @Test
+    void aRoomInterruptedForTenMinutesEndsAtTheMomentTheStreamDropped() {
+        UUID dropped = room(EAGLE, "机器狗园区夜巡演示");
+        UUID resumed = room(EAGLE, "园区夜巡方案怎么定");
+        callback(dropped, StreamEventType.STARTED, 0);
+        callback(dropped, StreamEventType.INTERRUPTED, 60);
+        callback(resumed, StreamEventType.STARTED, 0);
+        callback(resumed, StreamEventType.INTERRUPTED, 60);
+
+        // 9 分 59 秒：还在等主播回来。
+        now = NOW.plusSeconds(60).plus(LiveService.INTERRUPTION_TIMEOUT).minusSeconds(1);
+        assertThat(service.endStaleInterruptions()).isZero();
+        assertThat(service.room(dropped, CITY).status()).isEqualTo(LiveRoomStatus.LIVE);
+
+        // 其中一个在 10 分钟内恢复了推流。
+        callback(resumed, StreamEventType.STARTED, 300);
+
+        now = NOW.plusSeconds(60).plus(LiveService.INTERRUPTION_TIMEOUT);
+        assertThat(service.endStaleInterruptions()).isEqualTo(1);
+        LiveRoomView ended = service.room(dropped, CITY);
+        assertThat(ended.status()).isEqualTo(LiveRoomStatus.ENDED);
+        assertThat(ended.endedAt()).isEqualTo(OffsetDateTime.ofInstant(NOW.plusSeconds(60), ZoneOffset.UTC));
+        assertThat(mapper.room(dropped).endReason).isEqualTo("STREAM");
+        assertThat(mapper.room(dropped).interrupted).isFalse();
+        assertThat(stopped).containsExactly("s-" + dropped);
+        assertThat(service.room(resumed, CITY).status()).isEqualTo(LiveRoomStatus.LIVE);
+
+        // 再跑一次不重复处理；结束以后主播重新推流也不改。
+        assertThat(service.endStaleInterruptions()).isZero();
+        callback(dropped, StreamEventType.STARTED, 900);
+        assertThat(service.room(dropped, CITY).status()).isEqualTo(LiveRoomStatus.ENDED);
+    }
+
+    @Test
     void anUnsignedCallbackIsRejectedAndAnUnknownStreamIsIgnored() {
         assertRejected(() -> service.receiveStreamCallback(Map.of("x-sig", "nope"), "{}"), Error.CALLBACK_REJECTED);
 

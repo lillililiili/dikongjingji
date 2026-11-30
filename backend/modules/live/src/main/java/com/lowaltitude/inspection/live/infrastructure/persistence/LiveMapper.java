@@ -194,6 +194,18 @@ public interface LiveMapper {
             """)
     int updateCurrentItem(@Param("roomId") UUID roomId, @Param("seq") Integer seq, @Param("at") OffsetDateTime at);
 
+    /**
+     * 断流太久的直播间（2026-11-30）：直播中、断流中、断流那条回调的发生时间不晚于 before，最早断的在前。
+     * 只取 ID，处理时再逐个 lockRoom 复核。
+     */
+    @Select("""
+            SELECT id FROM live_room
+            WHERE status = 'LIVE' AND stream_interrupted AND last_event_at <= #{before}
+            ORDER BY last_event_at, id
+            LIMIT #{limit}
+            """)
+    List<UUID> findInterruptedSince(@Param("before") OffsetDateTime before, @Param("limit") int limit);
+
     /** 状态迁移：开播、断流、恢复、结束。lastEventAt 是这次处理的回调的发生时间（平台客服结束时不变）。 */
     @Update("""
             UPDATE live_room
