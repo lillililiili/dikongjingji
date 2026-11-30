@@ -17,6 +17,8 @@
     "src/**/*.d.ts",
     "src/**/*.tsx",
     "src/**/*.vue",
+    "pilot/**/*.ts",
+    "pilot/**/*.vue",
     "vite.config.ts",
     "build-node-shims.d.ts",
     "vitest.config.mts"

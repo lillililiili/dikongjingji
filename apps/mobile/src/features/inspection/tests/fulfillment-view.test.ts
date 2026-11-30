@@ -154,6 +154,15 @@ describe('arrangement', () => {
 })
 
 describe('visit rows', () => {
+  it('shows the assigned pilot for each visit and only marks a valid licence', () => {
+    const pilot = { pilotId: 'p1', displayName: '林师傅', certified: true }
+    const rows = toVisitRows([
+      visit(1, 'SCHEDULED', '2026-12-02', { pilot }),
+      visit(2, 'SCHEDULED', '2026-12-09', { pilot: { ...pilot, displayName: '王师傅', certified: false } }),
+      visit(3, 'PENDING_SCHEDULE', '2026-12-16'),
+    ], null)
+    expect(rows.map(row => row.pilotLabel)).toEqual(['接单飞手：林师傅（持证）', '接单飞手：王师傅', ''])
+  })
   it('expands a delivered visit with its times and its way into the delivery', () => {
     const [row] = toVisitRows([
       visit(1, 'DELIVERED', '2026-11-02', {

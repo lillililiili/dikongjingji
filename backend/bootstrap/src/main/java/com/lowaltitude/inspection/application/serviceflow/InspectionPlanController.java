@@ -655,7 +655,8 @@ public final class InspectionPlanController {
             LocalDate originalPlannedDate,
             boolean reschedulable,
             VisitRescheduleResponse reschedule,
-            VisitReworkResponse rework
+            VisitReworkResponse rework,
+            VisitPilot pilot
     ) {
         /** 改期和整改信息只在读整张服务单时带出；单独返回一次巡检（排期、进度）时为空。 */
         static ServiceVisitResponse from(StoredServiceVisit visit) {
@@ -681,7 +682,8 @@ public final class InspectionPlanController {
                     extras.originalPlannedDates().get(visit.id()),
                     reschedulable,
                     VisitRescheduleResponse.from(reschedule),
-                    VisitReworkResponse.from(extras.latestRework(visit.id()).orElse(null)));
+                    VisitReworkResponse.from(extras.latestRework(visit.id()).orElse(null)),
+                    order == null ? null : order.pilots().get(visit.id()));
         }
     }
 

@@ -30,7 +30,7 @@ class DevelopmentMallInquirySeedTest {
         // 203 本身在商城示例数据里就是询价商品，示例行业装备代理（5）在东营已有一家供给。
         assertThat(resource("/db/development/mall/R__dev_mall_catalog.sql"))
                 .contains("('c2000000-0000-4000-8000-000000000203', 'DRONE', '行业测绘无人机',")
-                .containsPattern("'c2000000-0000-4000-8000-000000000203', [^\\n]*'INQUIRY', NULL, 90, 'PUBLISHED'\\)")
+                .containsPattern("'c2000000-0000-4000-8000-000000000203', [^\\n]*'INQUIRY', NULL, 170, 'PUBLISHED'\\)")
                 .contains("('203', '5', 'AUTHORIZED_DEALER', '370500',");
     }
 

@@ -31,9 +31,11 @@ public class ReservationApplicationService {
     private final ReservationStore store;
     private final SensitiveDataCipher cipher;
     private final Clock clock;
+    private final ReservationAgreements agreements;
 
-    public ReservationApplicationService(InspectionServiceCatalog services, ReservationStore store,
+    public ReservationApplicationService(ReservationAgreements agreements, InspectionServiceCatalog services, ReservationStore store,
                                          SensitiveDataCipher cipher, Clock clock) {
+        this.agreements = agreements;
         this.services = services;
         this.store = store;
         this.cipher = cipher;
@@ -78,6 +80,7 @@ public class ReservationApplicationService {
             return toView(store.findById(concurrentPrior.get().reservationId())
                     .orElseThrow());
         }
+        agreements.requireAcceptedVersion(command.agreementVersion());
         int booked = store.findBookedTimeSlotCounts(
                         command.serviceId(),
                         command.cityCode(),
@@ -168,7 +171,8 @@ public class ReservationApplicationService {
                 flowState.status(),
                 flowState.currentPlanId(),
                 flowState.version(),
-                store.findAttachments(value.id()));
+                store.findAttachments(value.id()),
+                store.findDemandSource(value.id()).orElse(null));
     }
 
     @Transactional
@@ -304,13 +308,13 @@ public class ReservationApplicationService {
                         && (command.lineLengthMeters() < 0
                                 || command.lineLengthMeters() > MAX_LINE_LENGTH_METERS)
                 || command.note() != null && command.note().length() > MAX_NOTE_LENGTH
-                || !validText(command.agreementVersion(), 1, 32)
+                || !validText(command.agreementVersion(), 1, 40)
                 || !command.agreementAccepted()) {
             throw new ReservationValidationException("reservation request is invalid");
         }
     }
 
-    private static String digest(CreateReservationCommand command) {
+    static String digest(CreateReservationCommand command) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             updateDigest(digest, command.serviceId());
@@ -443,7 +447,7 @@ record ReservationDetails(UUID id, String reservationNo, UUID customerId, Inspec
                           LocalDate preferredServiceDate, String preferredTimeSlotCode, String note, String contactName, String contactMobile,
                           List<InspectionItemSnapshot> items, String agreementVersion, Instant submittedAt,
                           String status, UUID currentPlanId, int version,
-                          List<ReservationFileView> attachments) { }
+                          List<ReservationFileView> attachments, InspectionDemandSource demandSource) { }
 record ReservationFileView(UUID id, String originalName, String contentType, long sizeBytes,
                            com.lowaltitude.inspection.domain.files.FileObjectStatus status,
                            String failureReason) { }
@@ -473,6 +477,9 @@ enum CancellationWriteResult {
 }
 interface InspectionServiceCatalog { Optional<InspectionServiceSnapshot> findActive(UUID serviceId, String cityCode); }
 interface ReservationStore {
+    default Optional<InspectionDemandSource> findDemandSource(UUID reservationId) {
+        return Optional.empty();
+    }
     Optional<IdempotencyEntry> findIdempotency(UUID actorId, UUID key);
     void save(StoredReservation reservation, IdempotencyEntry entry);
     Optional<StoredReservation> findById(UUID id);

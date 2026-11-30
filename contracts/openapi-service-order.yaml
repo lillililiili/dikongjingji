@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Service Order API"
-  version: "1.0.0"
+  version: "1.1.0"
   description: |-
+    1.1.0：已付款订单可按次派发飞行作业（接口见 openapi-inspection-pilot.yaml）。服务商操作员确认整单开工后，飞手才能开始现场作业；交付前所有作业应已完成或撤销。
     1.0.0（2026-11-23，S4-3，docs/redesign/08-后续开发计划.md §5“S4-3”，规则见 docs/redesign/03-App实现任务计划.md §28）：
     通用服务订单——航拍、测绘、设备维护、技术支持四类需求选定报价之后的方案确认、付款、履约、交付与验收。
     巡检有自己的预约、方案和多次巡检流程（contracts/openapi-inspection-service-flow.yaml），不走这里。

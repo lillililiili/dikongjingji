@@ -22,5 +22,6 @@ public enum NotificationTargetType {
     /** 一份系统通知（S5-9）：页面再读公告的详情。 */
     SYSTEM_NOTICE,
     /** 一条活动候补（S5-3）：id 是候补，页面再读候补和转正后的付款。 */
-    ACTIVITY_WAITLIST
+    ACTIVITY_WAITLIST,
+    PILOT_TASK
 }

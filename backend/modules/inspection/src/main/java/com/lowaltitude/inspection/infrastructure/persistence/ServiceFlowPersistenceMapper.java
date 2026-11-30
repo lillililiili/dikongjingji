@@ -14,6 +14,9 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 public interface ServiceFlowPersistenceMapper {
+    @Select("SELECT amount_minor FROM demand_inspection_booking WHERE reservation_id = #{reservationId}")
+    Optional<Long> chosenDemandAmount(@Param("reservationId") UUID reservationId);
+
 
     @Select("""
             SELECT r.id, r.reservation_no, r.customer_id, r.provider_id, r.status,
@@ -264,14 +267,47 @@ public interface ServiceFlowPersistenceMapper {
             @Param("visitId") UUID visitId);
 
     @Select("""
-            SELECT assignment_type type, resource_id,
-                   display_name_snapshot display_name, role_label,
-                   contact_mobile_masked, certified_pilot
-            FROM inspection_order_assignment
-            WHERE service_order_id = #{orderId}
-            ORDER BY assigned_at, id
+            SELECT type, resource_id, display_name, role_label, contact_mobile_masked, certified_pilot
+            FROM (
+                SELECT assignment_type type, resource_id, display_name_snapshot display_name, role_label,
+                       contact_mobile_masked, certified_pilot, assigned_at
+                FROM inspection_order_assignment WHERE service_order_id = #{orderId}
+                UNION ALL
+                SELECT 'TEAM_MEMBER',p.user_id,u.display_name,'接单飞手',NULL,
+                       coalesce(p.license_valid_until >= (now() AT TIME ZONE 'Asia/Shanghai')::date,false),
+                       min(v.pilot_assigned_at)
+                FROM inspection_service_visit v JOIN identity_provider_pilot p ON p.user_id=v.pilot_id
+                JOIN identity_user u ON u.id=p.user_id WHERE v.service_order_id=#{orderId}
+                GROUP BY p.user_id,u.display_name,p.license_valid_until
+                UNION ALL
+                SELECT 'DEVICE',v.id,v.pilot_device_name,'现场设备',NULL,false,v.started_at
+                FROM inspection_service_visit v WHERE v.service_order_id=#{orderId} AND v.pilot_device_name IS NOT NULL
+            ) team ORDER BY assigned_at, resource_id
             """)
     List<OrderAssignmentRow> findOrderAssignments(@Param("orderId") UUID orderId);
+
+    @Select("""
+            SELECT EXISTS (
+                SELECT 1 FROM inspection_service_visit v WHERE v.id = #{visitId} AND v.service_order_id = #{orderId}
+                  AND (v.pilot_id IS NOT NULL OR EXISTS (
+                      SELECT 1 FROM inspection_order_assignment a
+                      WHERE a.service_order_id = v.service_order_id AND a.assignment_type = 'TEAM_MEMBER'))
+                  AND (v.pilot_device_name IS NOT NULL OR EXISTS (
+                      SELECT 1 FROM inspection_order_assignment a
+                      WHERE a.service_order_id = v.service_order_id AND a.assignment_type = 'DEVICE'))
+            )
+            """)
+    boolean hasVisitTeamAndDevice(@Param("orderId") UUID orderId, @Param("visitId") UUID visitId);
+
+    record VisitPilotRow(UUID visitId, UUID pilotId, String displayName, boolean certified) {}
+
+    @Select("""
+            SELECT v.id visit_id,p.user_id pilot_id,u.display_name,
+                   coalesce(p.license_valid_until >= (now() AT TIME ZONE 'Asia/Shanghai')::date,false) certified
+            FROM inspection_service_visit v JOIN identity_provider_pilot p ON p.user_id=v.pilot_id
+            JOIN identity_user u ON u.id=p.user_id WHERE v.service_order_id=#{orderId}
+            """)
+    List<VisitPilotRow> findVisitPilots(@Param("orderId") UUID orderId);
 
     @Select("""
             SELECT id, event_code, occurred_at, message
@@ -668,11 +704,12 @@ public interface ServiceFlowPersistenceMapper {
                 display_name_snapshot, role_label, contact_mobile_ciphertext,
                 contact_mobile_masked, certified_pilot, assigned_by, assigned_at
             )
-            VALUES (
+            SELECT
                 gen_random_uuid(), #{orderId}, #{type}, #{resourceId},
                 #{displayName}, #{roleLabel}, #{contactMobileCiphertext},
                 #{contactMobileMasked}, #{certifiedPilot}, #{actorId}, #{assignedAt}
-            )
+            WHERE NOT EXISTS (SELECT 1 FROM identity_provider_pilot WHERE user_id=#{resourceId})
+              AND NOT EXISTS (SELECT 1 FROM inspection_service_visit WHERE id=#{resourceId} AND pilot_device_name IS NOT NULL)
             """)
     void insertOrderAssignment(
             @Param("orderId") UUID orderId,

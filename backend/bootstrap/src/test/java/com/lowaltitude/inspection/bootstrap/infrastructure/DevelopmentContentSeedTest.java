@@ -55,7 +55,7 @@ class DevelopmentContentSeedTest {
             assertThat(sql).as(title).contains("'" + title + "'");
         }
         assertThat(count(sql, ", NULL, true, 'PUBLISHED',")).isEqualTo(6);
-        assertThat(sql).contains("'黄河口低空体验季', '到馆体验、赛事、研学合集', 'PLATFORM', NULL, '东营城市运营中心', '370500',")
+        assertThat(sql).contains("'东营智能机器人体验季', '到馆体验、赛事、研学合集', 'PLATFORM', NULL, '东营城市运营中心', '370500',")
                 .contains("DATE '${devSeedDate}' - 18, DATE '${devSeedDate}' + 11, NULL, true, 'PUBLISHED'")
                 // 按占位符的北京日期推算，不用数据库时区的 current_date。
                 .doesNotContain("current_date")

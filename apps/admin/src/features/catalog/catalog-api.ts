@@ -24,11 +24,11 @@ export type OpsCatalogAction =
 type Option<T extends string> = { value: T, label: string }
 
 export const CATEGORY_OPTIONS: ReadonlyArray<Option<MallCategory>> = [
-  { value: 'DRONE', label: '无人机' },
   { value: 'ROBOT', label: '机器人' },
   { value: 'PARTS', label: '配件' },
   { value: 'RENTAL', label: '租赁' },
   { value: 'COURSE', label: '课程' },
+  { value: 'DRONE', label: '无人机' },
 ]
 
 export const SALE_MODE_OPTIONS: ReadonlyArray<Option<MallSaleMode>> = [

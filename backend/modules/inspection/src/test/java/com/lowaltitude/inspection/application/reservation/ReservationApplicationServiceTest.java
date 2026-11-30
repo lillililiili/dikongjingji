@@ -15,6 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class ReservationApplicationServiceTest {
+    private static final ReservationAgreements TEST_AGREEMENTS = version -> { };
 
     private static final UUID CUSTOMER_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID SERVICE_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
@@ -30,7 +31,7 @@ class ReservationApplicationServiceTest {
     @Test
     void createsReservationWithServerOwnedServiceSnapshotAndEncryptedSensitiveFields() {
         InMemoryReservationStore store = new InMemoryReservationStore();
-        ReservationApplicationService service = new ReservationApplicationService(
+        ReservationApplicationService service = new ReservationApplicationService(TEST_AGREEMENTS,
                 new InMemoryServiceCatalog(SERVICE_ID, PROVIDER_ID, "服务端巡检标题", "https://cdn.example/cover.jpg"),
                 store, new PlainTestCipher(), BOOKING_CLOCK);
 
@@ -46,7 +47,7 @@ class ReservationApplicationServiceTest {
 
     @Test
     void rejectsUnknownOrDisabledServiceRatherThanTrustingClientData() {
-        ReservationApplicationService service = new ReservationApplicationService(
+        ReservationApplicationService service = new ReservationApplicationService(TEST_AGREEMENTS,
                 new InMemoryServiceCatalog(null, PROVIDER_ID, "ignored", null),
                 new InMemoryReservationStore(), new PlainTestCipher(), BOOKING_CLOCK);
 
@@ -57,7 +58,7 @@ class ReservationApplicationServiceTest {
 
     @Test
     void rejectsInspectionItemThatIsNotConfiguredForTheService() {
-        ReservationApplicationService service = new ReservationApplicationService(
+        ReservationApplicationService service = new ReservationApplicationService(TEST_AGREEMENTS,
                 new InMemoryServiceCatalog(
                         SERVICE_ID,
                         PROVIDER_ID,
@@ -94,7 +95,7 @@ class ReservationApplicationServiceTest {
     @Test
     void replaysSameIdempotencyKeyAndRejectsDifferentPayload() {
         InMemoryReservationStore store = new InMemoryReservationStore();
-        ReservationApplicationService service = new ReservationApplicationService(
+        ReservationApplicationService service = new ReservationApplicationService(TEST_AGREEMENTS,
                 new InMemoryServiceCatalog(SERVICE_ID, PROVIDER_ID, "服务端巡检标题", null),
                 store, new PlainTestCipher(), BOOKING_CLOCK);
 
@@ -108,20 +109,37 @@ class ReservationApplicationServiceTest {
     }
 
     @Test
+    void aChangedPolicyBlocksOnlyNewBookingsAndLeavesTheSuccessfulReplayIntact() {
+        var store = new InMemoryReservationStore();
+        var agreements = org.mockito.Mockito.mock(ReservationAgreements.class);
+        var service = new ReservationApplicationService(agreements,
+                new InMemoryServiceCatalog(SERVICE_ID, PROVIDER_ID, "巡检", null),
+                store, new PlainTestCipher(), BOOKING_CLOCK);
+        var request = command(SERVICE_ID);
+        var first = service.create(CUSTOMER_ID, IDEMPOTENCY_KEY, request);
+        org.mockito.Mockito.doThrow(new IllegalStateException("updated agreement")).when(agreements)
+                .requireAcceptedVersion(request.agreementVersion());
+        assertThat(service.create(CUSTOMER_ID, IDEMPOTENCY_KEY, request).id()).isEqualTo(first.id());
+        assertThatThrownBy(() -> service.create(CUSTOMER_ID, UUID.randomUUID(), request))
+                .hasMessage("updated agreement");
+        assertThat(store.saveCount()).isOne();
+    }
+
+    @Test
     void replaysSuccessfulRequestAfterItsBookingDateLeavesTheAllowedWindow() {
         InMemoryReservationStore store = new InMemoryReservationStore();
         InspectionServiceCatalog catalog =
                 new InMemoryServiceCatalog(
                         SERVICE_ID, PROVIDER_ID, "服务端巡检标题", null);
         ReservationApplicationService bookingService =
-                new ReservationApplicationService(
+                new ReservationApplicationService(TEST_AGREEMENTS,
                         catalog, store, new PlainTestCipher(), BOOKING_CLOCK);
         ReservationView first = bookingService.create(
                 CUSTOMER_ID, IDEMPOTENCY_KEY, command(SERVICE_ID));
         int locksAfterCreate = store.lockCount();
         int countsAfterCreate = store.bookedCountQueryCount();
         ReservationApplicationService replayService =
-                new ReservationApplicationService(
+                new ReservationApplicationService(TEST_AGREEMENTS,
                         catalog,
                         store,
                         new PlainTestCipher(),
@@ -141,7 +159,7 @@ class ReservationApplicationServiceTest {
     @Test
     void acceptsNineReservationsAndRejectsTheTenthForOneSlot() {
         InMemoryReservationStore store = new InMemoryReservationStore();
-        ReservationApplicationService service = new ReservationApplicationService(
+        ReservationApplicationService service = new ReservationApplicationService(TEST_AGREEMENTS,
                 new InMemoryServiceCatalog(
                         SERVICE_ID, PROVIDER_ID, "服务端巡检标题", null),
                 store,
@@ -165,7 +183,7 @@ class ReservationApplicationServiceTest {
     @Test
     void idempotentReplayDoesNotConsumeASecondSlot() {
         InMemoryReservationStore store = new InMemoryReservationStore();
-        ReservationApplicationService service = new ReservationApplicationService(
+        ReservationApplicationService service = new ReservationApplicationService(TEST_AGREEMENTS,
                 new InMemoryServiceCatalog(
                         SERVICE_ID, PROVIDER_ID, "服务端巡检标题", null),
                 store,
@@ -190,9 +208,9 @@ class ReservationApplicationServiceTest {
     @Test
     void replaysExistingReservationAfterDatabaseIdempotencyUniqueConflict() {
         InMemoryReservationStore store = new InMemoryReservationStore();
-        ReservationApplicationService service = new ReservationApplicationService(new InMemoryServiceCatalog(SERVICE_ID, PROVIDER_ID, "服务端标题", null), store, new PlainTestCipher(), BOOKING_CLOCK);
+        ReservationApplicationService service = new ReservationApplicationService(TEST_AGREEMENTS,new InMemoryServiceCatalog(SERVICE_ID, PROVIDER_ID, "服务端标题", null), store, new PlainTestCipher(), BOOKING_CLOCK);
         ReservationView first = service.create(CUSTOMER_ID, IDEMPOTENCY_KEY, command(SERVICE_ID));
-        ReservationApplicationService racing = new ReservationApplicationService(new InMemoryServiceCatalog(SERVICE_ID, PROVIDER_ID, "服务端标题", null), new ConflictStore(store), new PlainTestCipher(), BOOKING_CLOCK);
+        ReservationApplicationService racing = new ReservationApplicationService(TEST_AGREEMENTS,new InMemoryServiceCatalog(SERVICE_ID, PROVIDER_ID, "服务端标题", null), new ConflictStore(store), new PlainTestCipher(), BOOKING_CLOCK);
         assertThat(racing.create(CUSTOMER_ID, IDEMPOTENCY_KEY, command(SERVICE_ID)).id()).isEqualTo(first.id());
     }
 
@@ -202,7 +220,7 @@ class ReservationApplicationServiceTest {
         store.setBookedTimeSlotCounts(List.of(
                 new BookedTimeSlotCount(LocalDate.of(2026, 8, 1), "MORNING", 9),
                 new BookedTimeSlotCount(LocalDate.of(2026, 8, 1), "AFTERNOON", 2)));
-        ReservationApplicationService service = new ReservationApplicationService(
+        ReservationApplicationService service = new ReservationApplicationService(TEST_AGREEMENTS,
                 new InMemoryServiceCatalog(SERVICE_ID, PROVIDER_ID, "服务端巡检标题", null),
                 store,
                 new PlainTestCipher(),
@@ -232,7 +250,7 @@ class ReservationApplicationServiceTest {
 
     @Test
     void marksTodaySlotsTooSoonWithoutPretendingTheyAreFull() {
-        ReservationApplicationService service = new ReservationApplicationService(
+        ReservationApplicationService service = new ReservationApplicationService(TEST_AGREEMENTS,
                 new InMemoryServiceCatalog(
                         SERVICE_ID, PROVIDER_ID, "服务端巡检标题", null),
                 new InMemoryReservationStore(),
@@ -257,7 +275,7 @@ class ReservationApplicationServiceTest {
 
     @Test
     void rejectsCreatingAReservationLessThanOneHourBeforeSlotStart() {
-        ReservationApplicationService service = new ReservationApplicationService(
+        ReservationApplicationService service = new ReservationApplicationService(TEST_AGREEMENTS,
                 new InMemoryServiceCatalog(
                         SERVICE_ID, PROVIDER_ID, "服务端巡检标题", null),
                 new InMemoryReservationStore(),
@@ -366,7 +384,7 @@ class ReservationApplicationServiceTest {
     }
 
     private static ReservationApplicationService service(InMemoryReservationStore store) {
-        return new ReservationApplicationService(
+        return new ReservationApplicationService(TEST_AGREEMENTS,
                 new InMemoryServiceCatalog(
                         SERVICE_ID,
                         PROVIDER_ID,

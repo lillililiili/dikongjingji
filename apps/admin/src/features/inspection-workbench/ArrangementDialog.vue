@@ -4,7 +4,7 @@ import { reactive, ref } from 'vue'
 
 import { newIdempotencyKey } from '@/core/http/api-client'
 import { confirmAction, showError } from '@/core/ui/feedback'
-import { arrangementProblem, certifiedPilotCount } from './inspection-rules'
+import { arrangementProblem } from './inspection-rules'
 import {
   ASSIGNMENT_TYPE_LABELS,
   type AssignmentInput,
@@ -14,14 +14,14 @@ import {
 } from './inspection-workbench-api'
 
 /**
- * 安排服务团队和设备（putInspectionArrangement）：整体替换，至少一名人员和一台设备，最多 30 项。
+ * 操作员维护设备和补充人员。每次巡检的接单飞手由排班记录维护。
  * resourceId 是本机构内部给这个人、这台设备的编号——平台没有人员和设备档案，页面第一次加的时候生成一个，
  * 之后改安排沿用原来的编号。手机号选填，后端加密保存，客户只看到打码的。
- * 人员可以勾“持证飞手”（契约 2.6.0）：App 履约页显示“持证飞手 N 名”，只认这个勾，不看角色写了什么。
  */
 const props = defineProps<{
   api: InspectionWorkbenchApi
   order: ServiceOrder
+  pilotDispatch?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -44,8 +44,10 @@ function newId(): string {
   return crypto.randomUUID()
 }
 
-const rows = reactive<Row[]>(props.order.assignments.length > 0
-  ? props.order.assignments.map((item) => ({
+const editable = props.order.assignments.filter(item => !props.order.visits.some(visit =>
+  item.type === 'DEVICE' ? visit.id === item.resourceId : visit.pilot?.pilotId === item.resourceId))
+const rows = reactive<Row[]>(editable.length > 0
+  ? editable.map((item) => ({
     type: item.type,
     resourceId: item.resourceId,
     displayName: item.displayName,
@@ -55,7 +57,6 @@ const rows = reactive<Row[]>(props.order.assignments.length > 0
     certifiedPilot: item.type === 'TEAM_MEMBER' && item.certifiedPilot === true,
   }))
   : [
-      { type: 'TEAM_MEMBER', resourceId: newId(), displayName: '', roleLabel: '项目负责人', contactMobile: '', maskedMobile: null, certifiedPilot: false },
       { type: 'DEVICE', resourceId: newId(), displayName: '', roleLabel: '', contactMobile: '', maskedMobile: null, certifiedPilot: false },
     ])
 
@@ -78,7 +79,7 @@ async function submit(): Promise<void> {
   const lostMobiles = rows.filter((row) => row.maskedMobile && !row.contactMobile.trim()).length
   const confirmed = await confirmAction({
     title: '保存团队和设备安排',
-    message: `客户在 App 的履约页能看到这些名称和角色（手机号打码），以及“持证飞手 ${certifiedPilotCount(rows)} 名”。${lostMobiles > 0
+    message: `客户在 App 的履约页能看到这些名称和角色，手机号会打码显示。${lostMobiles > 0
       ? `有 ${lostMobiles} 项原来留了手机号、这次没重填，保存后不再显示手机号。`
       : ''}`,
     confirmText: '保存',
@@ -108,19 +109,21 @@ async function submit(): Promise<void> {
 
 <template>
   <el-dialog :model-value="true" title="安排人员和设备" width="760px" :close-on-click-modal="false" @close="emit('close')">
-    <p class="hint">至少一名人员（或班组）和一台设备。编号是本机构内部用的，页面自动生成，不用填。
-      持有民航局无人机驾驶员执照的人员请勾“持证飞手”，客户在履约页看到人数。</p>
+    <p class="hint">
+      {{ pilotDispatch
+        ? '填写设备，可补充现场人员。接单飞手由每次巡检自动带入，持证状态取自飞手执照。'
+        : '地面机器人巡检：填写巡检机器人设备与现场运维人员，无需指派无人机飞手。' }}
+    </p>
     <div class="rows">
       <div v-for="(row, index) in rows" :key="row.resourceId" class="row">
         <el-tag effect="plain" class="row__type">{{ ASSIGNMENT_TYPE_LABELS[row.type] }}</el-tag>
-        <el-input v-model="row.displayName" :placeholder="row.type === 'DEVICE' ? '设备名称，如 M350 RTK' : '姓名或班组'"
+        <el-input v-model="row.displayName" :placeholder="row.type === 'DEVICE' ? (pilotDispatch ? '设备名称，如 M350 RTK' : '设备名称，如四足巡检机器狗 X30') : '姓名或班组'"
                   maxlength="120" style="width: 200px" />
         <el-input v-model="row.roleLabel" placeholder="角色（选填）" maxlength="80" style="width: 130px" />
         <el-input v-if="row.type === 'TEAM_MEMBER'" v-model="row.contactMobile"
                   :placeholder="row.maskedMobile ? `原 ${row.maskedMobile}，要保留请重填` : '手机号（选填）'"
                   maxlength="11" style="width: 190px" />
-        <el-checkbox v-if="row.type === 'TEAM_MEMBER'" v-model="row.certifiedPilot"
-                     :data-testid="`arrangement-certified-${index}`">持证飞手</el-checkbox>
+        <el-tag v-if="row.certifiedPilot" size="small" type="info">历史持证记录</el-tag>
         <el-button v-if="rows.length > 1" link type="danger" @click="rows.splice(index, 1)">删除</el-button>
       </div>
     </div>

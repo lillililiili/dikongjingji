@@ -27,10 +27,10 @@ export const LIMITS = {
 } as const
 
 export const TYPE_OPTIONS: ReadonlyArray<{ value: ProServiceType, label: string, facetLabel: string, facets: ProServiceFacet[] }> = [
-  { value: 'AERIAL', label: '航拍', facetLabel: '成果类型', facets: ['VIDEO_FOOTAGE', 'PHOTOS'] },
-  { value: 'SURVEY', label: '测绘', facetLabel: '成果类型', facets: ['ORTHOPHOTO', 'MODEL_3D'] },
   { value: 'MAINTENANCE', label: '设备维护', facetLabel: '服务方式', facets: ['ON_SITE', 'MAIL_IN'] },
   { value: 'TECH_SUPPORT', label: '技术支持', facetLabel: '支持方式', facets: ['REMOTE', 'STATIONED'] },
+  { value: 'SURVEY', label: '测绘', facetLabel: '成果类型', facets: ['ORTHOPHOTO', 'MODEL_3D'] },
+  { value: 'AERIAL', label: '航拍', facetLabel: '成果类型', facets: ['VIDEO_FOOTAGE', 'PHOTOS'] },
 ]
 
 export function typeOption(type: ProServiceType) {
@@ -49,20 +49,20 @@ export const FACET_LABELS: Readonly<Record<ProServiceFacet, string>> = {
 }
 
 export const CATEGORY_OPTIONS: ReadonlyArray<{ value: ProServiceCategory, label: string }> = [
-  { value: 'ENGINEERING', label: '工程' },
+  { value: 'ROBOT', label: '机器人' },
+  { value: 'ROBOT_DOG', label: '机器狗' },
+  { value: 'GENERAL', label: '综合' },
+  { value: 'PARK', label: '园区' },
   { value: 'ENERGY', label: '能源' },
+  { value: 'ENGINEERING', label: '工程' },
+  { value: 'SOFTWARE', label: '软件' },
   { value: 'TOURISM', label: '文旅' },
   { value: 'EVENT', label: '活动' },
   { value: 'MODELING', label: '建模' },
-  { value: 'PARK', label: '园区' },
   { value: 'TERRAIN', label: '地形' },
   { value: 'CORRIDOR', label: '线路' },
-  { value: 'GENERAL', label: '综合' },
   { value: 'DRONE', label: '无人机' },
-  { value: 'ROBOT', label: '机器人' },
-  { value: 'ROBOT_DOG', label: '机器狗' },
   { value: 'FLIGHT', label: '飞行' },
-  { value: 'SOFTWARE', label: '软件' },
 ]
 
 export const STATUS_OPTIONS: ReadonlyArray<{ value: ProServiceStatus, label: string, tag: 'success' | 'info' }> = [

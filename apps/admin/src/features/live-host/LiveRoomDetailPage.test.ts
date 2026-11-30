@@ -7,6 +7,10 @@ import type { LiveHostRoom } from './live-host-api'
 const get = vi.fn()
 const put = vi.fn()
 const post = vi.fn()
+let streamingEnabled = true
+vi.mock('@/core/release/external-services', () => ({
+  get liveStreamingEnabled() { return streamingEnabled },
+}))
 vi.mock('@/core/http', () => ({ http: { get, put, post } }))
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: { roomId: 'room-1' }, query: {} }),
@@ -17,6 +21,7 @@ const showError = vi.fn()
 vi.mock('@/core/ui/feedback', () => ({ confirmAction, showError, notifyRecorded: vi.fn() }))
 
 const { default: LiveRoomDetailPage } = await import('./LiveRoomDetailPage.vue')
+const { default: LiveRoomListPage } = await import('./LiveRoomListPage.vue')
 
 const PRODUCT = 'c2000000-0000-4000-8000-000000000101'
 
@@ -63,6 +68,7 @@ function button(text: string): HTMLButtonElement {
 
 describe('直播间详情', () => {
   beforeEach(() => {
+    streamingEnabled = true
     document.body.innerHTML = ''
     get.mockReset()
     put.mockReset()
@@ -71,6 +77,23 @@ describe('直播间详情', () => {
     get.mockImplementation(async (path: string) => (path.endsWith('/comments')
       ? { items: [{ commentId: 'c1', seq: 1, side: 'VIEWER', authorName: '王**', text: '能飞多久', sentAt: '2099-11-25T11:40:00Z' }], cursor: 1, hiddenSeqs: [] }
       : HOST_ROOM))
+  })
+
+  it('未开通推流时可查看已有房间，不显示建流与推流地址', async () => {
+    streamingEnabled = false
+    get.mockResolvedValueOnce({ items: [HOST_ROOM], total: 1 })
+    const list = mount(LiveRoomListPage, { global: { plugins: [ElementPlus] } })
+    await settle()
+    expect(list.text()).toContain('直播服务尚未开通')
+    expect(list.text()).not.toContain('建直播间')
+    list.unmount()
+
+    const detail = mount(LiveRoomDetailPage, { global: { plugins: [ElementPlus] } })
+    await settle()
+    expect(detail.text()).toContain(HOST_ROOM.room.title)
+    expect(detail.find('[data-test="push-url"]').exists()).toBe(false)
+    expect(post).not.toHaveBeenCalled()
+    detail.unmount()
   })
 
   it('推流地址默认打码，点“显示”才出现原文', async () => {

@@ -17,8 +17,8 @@ class SmsProviderConfigurationTest {
         var mapper = mock(AccountMapper.class);
         var clock = Clock.systemUTC();
         var environment = new MockEnvironment();
-        for (String profile : new String[]{"default", "prod", "staging"}) {
-            environment.setActiveProfiles(profile);
+        for (String[] profiles : new String[][]{{"default"}, {"prod"}, {"staging"}, {"prod", "dev"}, {"dev", "staging"}}) {
+            environment.setActiveProfiles(profiles);
             var sms = configuration.accountSmsGateway("fake", mapper, clock, environment);
             assertThatThrownBy(() -> sms.send("13800000000", "test"))
                     .isInstanceOf(AccountPorts.SmsUnavailableException.class);

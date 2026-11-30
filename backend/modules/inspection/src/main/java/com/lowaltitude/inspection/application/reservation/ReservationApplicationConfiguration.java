@@ -19,9 +19,10 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnProperty(prefix = "spring.datasource", name = "url")
 @MapperScan(basePackageClasses = ReservationPersistenceMapper.class)
 public class ReservationApplicationConfiguration {
-    @Bean ReservationApplicationService reservationApplicationService(ReservationPersistenceMapper mapper, @Value("${INSPECTION_DATA_ENCRYPTION_BASE64_KEY}") String key) {
+    @Bean ReservationApplicationService reservationApplicationService(ReservationPersistenceMapper mapper,
+            ReservationAgreements agreements, @Value("${INSPECTION_DATA_ENCRYPTION_BASE64_KEY}") String key) {
         var store = new PostgresReservationStore(mapper);
-        return new ReservationApplicationService(store, store, new AesGcmSensitiveDataCipher(key), Clock.systemUTC());
+        return new ReservationApplicationService(agreements, store, store, new AesGcmSensitiveDataCipher(key), Clock.systemUTC());
     }
 
     @Bean

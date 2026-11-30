@@ -27,7 +27,7 @@ const RULES = SETTINGS_RULE_DOCS.map((doc) => ({ doc, d: AGREEMENT_ICONS[doc] })
         <view class="about__icon" role="img" aria-label="App 图标">
           <LineIcon :d="APP_MARK" :size="44" color="#ffffff" :stroke-width="1.7" />
         </view>
-        <text class="about__name">低空产业平台</text>
+        <text class="about__name">智享机器人</text>
         <text class="about__version" data-testid="about-version">版本 {{ version || '—' }}</text>
       </view>
 

@@ -16,17 +16,17 @@ describe('platform service channels', () => {
     expect(DEFAULT_PLATFORM_CHANNEL).toBe('INSPECTION')
     expect(PLATFORM_SERVICE_CHANNELS.map((channel) => channel.code)).toEqual([
       'INSPECTION',
-      'AERIAL',
-      'SURVEY',
       'MAINTENANCE',
       'SUPPORT',
+      'SURVEY',
+      'AERIAL',
     ])
     expect(PLATFORM_SERVICE_CHANNELS.map((channel) => channel.label)).toEqual([
       '巡检',
-      '航拍',
-      '测绘',
       '设备维护',
       '技术支持',
+      '测绘',
+      '航拍',
     ])
   })
 

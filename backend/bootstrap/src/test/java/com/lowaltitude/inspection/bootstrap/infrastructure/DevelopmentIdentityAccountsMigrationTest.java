@@ -56,7 +56,7 @@ class DevelopmentIdentityAccountsMigrationTest {
                 .doesNotContain("PLATFORM_OPERATOR");
         // 唯一的平台机构是平台客服账号的默认机构。
         assertThat(sql.split("'PLATFORM'", -1)).hasSize(2);
-        assertThat(sql).contains("('90000000-0000-4000-8000-000000000001', 'DEV-PLATFORM', '低空产业平台（示例）', 'PLATFORM')");
+        assertThat(sql).contains("('90000000-0000-4000-8000-000000000001', 'DEV-PLATFORM', '智享机器人平台', 'PLATFORM')");
         assertThat(sql.split("INSERT INTO identity_user \\(", -1)).hasSize(2);
         assertThat(sql).doesNotContain("DELETE FROM").doesNotContain("TRUNCATE");
     }
@@ -70,7 +70,7 @@ class DevelopmentIdentityAccountsMigrationTest {
 
         assertThat(sql)
                 .contains("'dev-organizer'")
-                .contains("('" + venue + "', 'DEV-ACT-VENUE', '东营低空与机器人体验馆', 'PROVIDER')")
+                .contains("('" + venue + "', 'DEV-ACT-VENUE', '东营智享智能机器人体验馆', 'PROVIDER')")
                 .contains("('" + venue + "', '" + operator + "')")
                 .contains("SELECT '" + operator + "', id, '" + venue + "'");
         // 一共四个账号：一个客户、两个服务商操作员、一个平台客服，各自只有一个角色，操作员的角色都限定在自己的机构里。
@@ -89,7 +89,7 @@ class DevelopmentIdentityAccountsMigrationTest {
             activities = new String(stream.readAllBytes(), StandardCharsets.UTF_8).replaceAll("\\s+", " ");
         }
         assertThat(activities)
-                .contains("('" + venue + "', 'DEV-ACT-VENUE', '东营低空与机器人体验馆', 'PROVIDER')")
+                .contains("('" + venue + "', 'DEV-ACT-VENUE', '东营智享智能机器人体验馆', 'PROVIDER')")
                 .contains("('a2000000-0000-4000-8000-000000000005', '" + venue + "', '" + venue + "', 'OPEN_DAY',");
         assertThat(activities.substring(activities.indexOf("('a2000000-0000-4000-8000-000000000005',")))
                 .contains("'FREE', NULL, NULL, NULL,")

@@ -17,7 +17,7 @@ public record NotificationPreferences(boolean orderServicePush, boolean activity
 
     public boolean allowsPush(NotificationCategory category) {
         return switch (category) {
-            case SERVICE_PROGRESS, DEMAND_QUOTE, CUSTOMER_SERVICE, TRADE_LOGISTICS -> orderServicePush;
+            case PILOT_TASK, SERVICE_PROGRESS, DEMAND_QUOTE, CUSTOMER_SERVICE, TRADE_LOGISTICS -> orderServicePush;
             case ACTIVITY_REMINDER, LIVE_REMINDER -> activityPush;
             case SYSTEM_NOTICE -> true;
         };

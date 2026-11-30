@@ -191,7 +191,7 @@ class NotificationMapperContractTest {
         assertThat(java.util.Arrays.stream(com.lowaltitude.inspection.notification.application.NotificationTargetType.values())
                 .map(Enum::name)).containsExactly("INSPECTION_PLAN", "INSPECTION_FULFILLMENT", "INSPECTION_DELIVERY",
                         "DEMAND", "CONVERSATION", "TRADE_ORDER", "ACTIVITY_ENROLLMENT", "ACTIVITY_ORDER",
-                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST");
+                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK");
     }
 
     // S5-9：分类和跳转目标加系统通知；公告、通知开关、设备推送标识、模拟推送四张表；约束和两个枚举一致。
@@ -223,11 +223,11 @@ class NotificationMapperContractTest {
                 .doesNotContain("DELETE FROM");
         assertThat(java.util.Arrays.stream(com.lowaltitude.inspection.notification.application.NotificationCategory.values())
                 .map(Enum::name)).containsExactly("SERVICE_PROGRESS", "DEMAND_QUOTE", "CUSTOMER_SERVICE",
-                        "TRADE_LOGISTICS", "ACTIVITY_REMINDER", "LIVE_REMINDER", "SYSTEM_NOTICE");
+                        "TRADE_LOGISTICS", "ACTIVITY_REMINDER", "LIVE_REMINDER", "SYSTEM_NOTICE", "PILOT_TASK");
         assertThat(java.util.Arrays.stream(com.lowaltitude.inspection.notification.application.NotificationTargetType.values())
                 .map(Enum::name)).containsExactly("INSPECTION_PLAN", "INSPECTION_FULFILLMENT", "INSPECTION_DELIVERY",
                         "DEMAND", "CONVERSATION", "TRADE_ORDER", "ACTIVITY_ENROLLMENT", "ACTIVITY_ORDER",
-                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST");
+                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK");
     }
 
     @Test

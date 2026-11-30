@@ -42,8 +42,8 @@ function openGame(game: PlayGame): void {
           <text>大大好奇心</text>
         </view>
         <view class="play-games__intro-copy">
-          <text>规划路线、收集星星</text>
-          <text>和机器人、无人机一起闯关</text>
+          <text>规划路线、智能避障</text>
+          <text>和智能机器人一起探索闯关</text>
         </view>
         <image
           class="play-games__intro-image"

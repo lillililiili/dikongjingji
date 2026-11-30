@@ -97,7 +97,7 @@ class IdentityMigrationCompatibilityPostgresIT {
                 VALUES ('historical-shop','既有经营机构','PROVIDER')
                 """);
 
-        assertThat(startup().migrate().migrationsExecuted).isEqualTo(16 - through);
+        assertThat(startup().migrate().migrationsExecuted).isEqualTo(18 - through);
         assertThat(history(through)).isEqualTo(before);
         assertThat(db.queryForObject("SELECT listing_suspended FROM identity_organization WHERE id=?", Boolean.class, shop)).isTrue();
         assertThat(db.queryForObject("SELECT signup_request_signature FROM identity_organization WHERE id=?", String.class, shop))
@@ -138,21 +138,21 @@ class IdentityMigrationCompatibilityPostgresIT {
 
     @Test void laterSharedMigrationCanEvolveTheSchemaAndRestartOnTheLegacyLineage() throws Exception {
         installOldRelease(15, false);
-        assertThat(startup().migrate().migrationsExecuted).isOne();
+        assertThat(startup().migrate().migrationsExecuted).isEqualTo(3);
         Path extraClasspath = scripts.resolve("shared-release");
         Path identity = Files.createDirectories(extraClasspath.resolve("db/migration/identity"));
-        Files.writeString(identity.resolve("V017__test_evolve_session.sql"),
-                "ALTER TABLE identity_login_session RENAME COLUMN password_setup_until TO setup_until_v17;");
+        Files.writeString(identity.resolve("V019__test_evolve_session.sql"),
+                "ALTER TABLE identity_login_session RENAME COLUMN password_setup_until TO setup_until_v19;");
         var thread = Thread.currentThread();
         ClassLoader original = thread.getContextClassLoader();
         try (var future = new URLClassLoader(new URL[] {extraClasspath.toUri().toURL()}, original)) {
             thread.setContextClassLoader(future);
             assertThat(startup().migrate().migrationsExecuted).isOne();
-            assertThat(db.queryForObject("SELECT script FROM flyway_history_identity WHERE version='017'", String.class))
-                    .isEqualTo("V017__test_evolve_session.sql");
-            var before = history(17);
+            assertThat(db.queryForObject("SELECT script FROM flyway_history_identity WHERE version='019'", String.class))
+                    .isEqualTo("V019__test_evolve_session.sql");
+            var before = history(19);
             assertThat(startup().migrate().migrationsExecuted).isZero();
-            assertThat(history(17)).isEqualTo(before);
+            assertThat(history(19)).isEqualTo(before);
         } finally {
             thread.setContextClassLoader(original);
         }

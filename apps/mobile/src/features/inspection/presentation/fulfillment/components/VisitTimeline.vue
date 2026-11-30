@@ -45,6 +45,7 @@ const emit = defineEmits<{ openDelivery: [visitId: string] }>()
           <view class="visit-row__card-head">
             <view class="visit-row__copy">
               <text class="visit-row__card-title">{{ row.title }}</text>
+              <text v-if="row.pilotLabel" class="visit-row__pilot">{{ row.pilotLabel }}</text>
               <text v-if="row.note" class="visit-row__note">{{ row.note }}</text>
               <text class="visit-row__status">{{ row.statusText }}</text>
             </view>
@@ -70,6 +71,7 @@ const emit = defineEmits<{ openDelivery: [visitId: string] }>()
             <text class="visit-row__title">{{ row.title }}</text>
             <text v-if="row.note" class="visit-row__note">{{ row.note }}</text>
             <text class="visit-row__status">{{ row.statusText }}</text>
+            <text v-if="row.pilotLabel" class="visit-row__pilot">{{ row.pilotLabel }}</text>
             <text
               v-if="row.fee"
               class="visit-row__fee"
@@ -98,6 +100,12 @@ const emit = defineEmits<{ openDelivery: [visitId: string] }>()
   color: #738096;
   font-size: 12px;
   line-height: 17px;
+}
+.visit-row__pilot {
+  color: #495972;
+  font-size: 13px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
 }
 
 .visit-row__fee {

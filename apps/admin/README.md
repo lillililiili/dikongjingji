@@ -25,8 +25,8 @@ npm run dev       # http://127.0.0.1:17430 ，/api 代理到 http://127.0.0.1:18
 | `dev-support` | 平台客服 PLATFORM_SUPPORT | 客服会话（平台客服）、举报与反馈 |
 | `dev-merchant` | 机构操作员 PROVIDER_OPERATOR + 直播主办 LIVE_HOST（示例机器人商家） | 机构工作台全部菜单，含直播间；商城订单、询价、租赁、客服、收款账户都有示例数据 |
 | `dev-merchant-2` | 机构操作员（示例行业装备代理） | 机构工作台（没有直播间）；商城询价的第二家商家 |
-| `dev-provider` | 机构操作员（云翼科技，巡检服务商） | 机构工作台（没有直播间）；巡检预约、需求报价、客服会话有数据 |
-| `dev-organizer` | 机构操作员（东营低空与机器人体验馆） | 机构工作台（没有直播间）；它的活动、场馆核销仍走 App 的扫码 / 输码（D8） |
+| `dev-provider` | 机构操作员（智联重工机器人，巡检服务商） | 机构工作台（没有直播间）；巡检预约、需求报价、客服会话有数据 |
+| `dev-organizer` | 机构操作员（东营智享智能机器人体验馆） | 机构工作台（没有直播间）；它的活动、场馆核销仍走 App 的扫码 / 输码（D8） |
 
 - `dev-support`、`dev-provider` 的口令和其他示例账号一样，见 `backend/bootstrap/src/main/resources/db/development/identity/R__dev_identity_accounts.sql`。
 - `dev-operator` 的口令**不在仓库里**：平台运营权限大（跨租户读巡检、管机构和资质），所以只在启动后端时设了环境变量

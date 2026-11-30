@@ -2,7 +2,7 @@
 -- 四个示例账号，给本地手工验收和联调用（账号结构、密码与 infra/scripts/verify-f04-reservation-smoke.ps1 一致）：
 --   dev-customer  客户，用来预约、确认方案、验收
 --   dev-provider  “云翼科技”的服务商操作员，用来通过受权接口发布方案、推进履约、发布交付
---   dev-organizer “东营低空与机器人体验馆”的操作员，用来通过受权接口核销活动报名凭证
+--   dev-organizer “东营智享智能机器人体验馆”的操作员，用来通过受权接口核销活动报名凭证
 --   dev-support   平台客服（G1），只用来通过受权接口读和回复“平台客服”的会话（infra/scripts/dev-support-reply.cjs）
 -- 四个账号的密码都是：test-password
 -- 密码是公开写在仓库里的，所以 dev 环境配置只能用在本机或内网，任何外面能访问到的环境都不要开 dev。
@@ -20,12 +20,12 @@ ON CONFLICT (id) DO NOTHING;
 
 -- 活动开发种子里的主办、承办场馆；那份种子负责它的名称和资料，这里只保证它存在。
 INSERT INTO identity_organization (id, organization_code, organization_name, organization_type)
-VALUES ('a1000000-0000-4000-8000-000000000004', 'DEV-ACT-VENUE', '东营低空与机器人体验馆', 'PROVIDER')
+VALUES ('a1000000-0000-4000-8000-000000000004', 'DEV-ACT-VENUE', '东营智享智能机器人体验馆', 'PROVIDER')
 ON CONFLICT (id) DO NOTHING;
 
 -- 平台客服账号所属的平台机构（登录要有默认机构）；平台客服角色是全局的，不靠这个机构授权。
 INSERT INTO identity_organization (id, organization_code, organization_name, organization_type)
-VALUES ('90000000-0000-4000-8000-000000000001', 'DEV-PLATFORM', '低空产业平台（示例）', 'PLATFORM')
+VALUES ('90000000-0000-4000-8000-000000000001', 'DEV-PLATFORM', '智享机器人平台', 'PLATFORM')
 ON CONFLICT (id) DO UPDATE
 SET organization_name = EXCLUDED.organization_name;
 

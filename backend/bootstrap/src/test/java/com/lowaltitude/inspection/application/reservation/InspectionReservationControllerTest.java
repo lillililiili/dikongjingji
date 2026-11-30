@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class InspectionReservationControllerTest {
+    private static final ReservationAgreements TEST_AGREEMENTS = version -> { };
 
     private static final UUID CUSTOMER =
             UUID.fromString("11111111-1111-1111-1111-111111111111");
@@ -409,7 +410,7 @@ class InspectionReservationControllerTest {
 
     @Test
     void returnsConflictWhenTimeSlotDoesNotMeetOneHourLeadTime() throws Exception {
-        service = new ReservationApplicationService(
+        service = new ReservationApplicationService(TEST_AGREEMENTS,
                 new InMemoryServiceCatalog(SERVICE, PROVIDER, "服务端标题", null),
                 store,
                 new ReversibleTestCipher(),
@@ -453,7 +454,7 @@ class InspectionReservationControllerTest {
     }
 
     private static ReservationApplicationService service(InMemoryReservationStore store) {
-        return new ReservationApplicationService(
+        return new ReservationApplicationService(TEST_AGREEMENTS,
                 new InMemoryServiceCatalog(SERVICE, PROVIDER, "服务端标题", null),
                 store,
                 new ReversibleTestCipher(),

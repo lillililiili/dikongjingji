@@ -1,0 +1,95 @@
+openapi: 3.1.0
+info:
+  title: 平台专职客服账号
+  version: 1.0.0
+security: [{ bearer: [] }]
+paths:
+  /api/v1/ops/support-accounts:
+    get:
+      summary: 在用的平台运营查询本机构受管客服账号
+      operationId: listManagedSupportAccounts
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+      responses:
+        '200':
+          description: 按创建时间降序，含已停用账号
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, size, total, hasMore]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Account' } }
+                  page: { type: integer }
+                  size: { type: integer }
+                  total: { type: integer, format: int64 }
+                  hasMore: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      summary: 创建新客服，授予全局 PLATFORM_SUPPORT，记录操作人和时间
+      operationId: createManagedSupportAccount
+      parameters: [{ $ref: '#/components/parameters/Key' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [loginName, displayName, password]
+              properties:
+                loginName: { type: string, pattern: '^[a-z][a-z0-9_-]{3,31}$' }
+                displayName: { type: string, minLength: 1, maxLength: 40 }
+                password:
+                  type: string
+                  writeOnly: true
+                  minLength: 12
+                  maxLength: 64
+                  description: 可打印英文字符，排除空格。大小写字母、数字及符号中至少三类，不含登录名。
+      responses:
+        '200':
+          description: 创建或同一操作人、键和请求重试的原账号 ID
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accountId]
+                properties: { accountId: { type: string, format: uuid } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/ops/support-accounts/{id}/disable:
+    post:
+      operationId: disableManagedSupportAccount
+      summary: 停用专职客服并使旧访问与刷新令牌失效
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Key' }
+      responses:
+        '204': { description: 已停用，同一账号重复停用也成功且仅记录一次变更 }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Key: { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Account:
+      type: object
+      required: [accountId, loginName, displayName, status, createdAt]
+      properties:
+        accountId: { type: string, format: uuid }
+        loginName: { type: string }
+        displayName: { type: string }
+        status: { type: string, enum: [ACTIVE, LOCKED, DISABLED] }
+        createdAt: { type: string, format: date-time }
+  responses:
+    Error:
+      description: 400 参数无效，401 未认证，403 权限不足，404 不是本机构受管专职客服，409 登录名占用或开通幂等键被用于不同请求。
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message, traceId]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              traceId: { type: string }

@@ -121,6 +121,9 @@ public class PlanApplicationService {
         long total = items.stream()
                 .mapToLong(PlanItem::lineAmountMinor)
                 .reduce(0L, PlanApplicationService::addAmount);
+        if (store.chosenDemandAmount(reservationId).filter(amount -> amount != total).isPresent()) {
+            throw new PlanFlowException(PlanFlowException.PlanFlowError.QUOTE_AMOUNT_MISMATCH);
+        }
         List<PlanVisit> visits = new ArrayList<>();
         for (LocalDate plannedDate : command.visits()) {
             visits.add(new PlanVisit(visits.size() + 1, plannedDate));
@@ -1158,7 +1161,8 @@ record ServiceOrderView(
         int version,
         ServiceOrderExtras extras,
         boolean cancellable,
-        Set<UUID> reschedulableVisitIds
+        Set<UUID> reschedulableVisitIds,
+        java.util.Map<UUID, VisitPilot> pilots
 ) {
     static ServiceOrderView from(StoredServiceOrder order, PlanStore store) {
         ServiceOrderExtras extras = store.findOrderExtras(order.id());
@@ -1197,7 +1201,7 @@ record ServiceOrderView(
                 order.version(),
                 extras,
                 PaymentRules.customerCancellable(order),
-                Set.copyOf(reschedulable));
+                Set.copyOf(reschedulable), store.visitPilots(order.id()));
     }
 }
 
@@ -1254,6 +1258,17 @@ enum PlanWriteResult {
 }
 
 interface PlanStore {
+    default java.util.Map<UUID,VisitPilot> visitPilots(UUID orderId) { return java.util.Map.of(); }
+    /** Stores without pilot dispatch have only order-wide team and equipment assignments. */
+    default boolean hasVisitTeamAndDevice(StoredServiceOrder order, UUID visitId) {
+        return order.assignments().stream().anyMatch(item -> item.type() == AssignmentType.TEAM_MEMBER)
+                && order.assignments().stream().anyMatch(item -> item.type() == AssignmentType.DEVICE);
+    }
+
+    default Optional<Long> chosenDemandAmount(UUID reservationId) {
+        return Optional.empty();
+    }
+
     Optional<PlanReservation> findReservation(UUID reservationId);
 
     default Optional<StoredServicePlan> findCurrentPlan(UUID reservationId) {

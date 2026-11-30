@@ -27,9 +27,13 @@ export function visitServiceCompleted(visit: Pick<ServiceVisit, 'status' | 'prog
     || visit.progress.some((event) => event.eventCode === 'SERVICE_COMPLETED')
 }
 
-export function hasTeamAndDevice(order: Pick<ServiceOrder, 'assignments'>): boolean {
-  return order.assignments.some((item) => item.type === 'TEAM_MEMBER')
-    && order.assignments.some((item) => item.type === 'DEVICE')
+export function hasTeamAndDevice(order: Pick<ServiceOrder, 'assignments' | 'visits'>, visit: ServiceVisit): boolean {
+  // 服务单汇总也包含其他巡检次绑定的飞手和飞手现场登记的设备。
+  const hasTeam = !!visit.pilot || order.assignments.some(item => item.type === 'TEAM_MEMBER'
+    && !order.visits.some(other => other.pilot?.pilotId === item.resourceId))
+  const hasDevice = order.assignments.some(item => item.type === 'DEVICE'
+    && !order.visits.some(other => other.id !== visit.id && other.id === item.resourceId))
+  return hasTeam && hasDevice
 }
 
 export interface VisitActionState {
@@ -60,7 +64,7 @@ export function visitActions(
       return [ok('SCHEDULE'), blocked('SERVICE_STARTED', '先排期')]
     case 'SCHEDULED': {
       const previous = order.visits.find((other) => other.visitNo === visit.visitNo - 1)
-      const start = !hasTeamAndDevice(order)
+      const start = !hasTeamAndDevice(order, visit)
         ? blocked('SERVICE_STARTED', '先安排人员和设备（各至少一项）')
         : previous && !visitServiceCompleted(previous)
           ? blocked('SERVICE_STARTED', `第 ${previous.visitNo} 次巡检现场还没完成`)
@@ -88,12 +92,11 @@ export interface AssignmentDraft {
 }
 
 /**
- * 团队和设备安排的检查（后端 validAssignments）：1–30 项，至少一名人员和一台设备，手机号选填；
+ * 团队和设备安排的检查（后端 validAssignments）：1–30 项，至少一台设备，补充人员时可填手机号；
  * 持证飞手只能勾在人员上（2.6.0）。
  */
 export function arrangementProblem(list: readonly AssignmentDraft[]): string | null {
   if (list.length === 0 || list.length > 30) return '要有 1–30 项'
-  if (!list.some((row) => row.type === 'TEAM_MEMBER')) return '至少安排一名人员或一个班组'
   if (!list.some((row) => row.type === 'DEVICE')) return '至少安排一台设备'
   for (const [index, row] of list.entries()) {
     if (!row.displayName.trim() || charCount(row.displayName.trim()) > 120) return `第 ${index + 1} 项要填名称（≤120 字）`
@@ -201,8 +204,8 @@ export const DEFAULT_DELIVERABLES: ReadonlyArray<{ code: string, name: string, f
 ]
 
 export const SERVICE_METHOD_OPTIONS: ReadonlyArray<{ code: string, label: string }> = [
-  { code: 'DRONE', label: '无人机巡检' },
   { code: 'ROBOT_DOG', label: '机器狗巡检' },
   { code: 'THERMAL', label: '红外热成像' },
   { code: 'MANUAL_REVIEW', label: '人工复核' },
+  { code: 'DRONE', label: '无人机巡检' },
 ]

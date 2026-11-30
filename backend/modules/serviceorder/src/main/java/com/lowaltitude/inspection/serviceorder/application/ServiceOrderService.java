@@ -445,6 +445,7 @@ public class ServiceOrderService {
                         reason, now) != 1) {
                     throw new ServiceOrderException(Error.STATE_INVALID);
                 }
+                mapper.cancelFlightTasks(order.id(), actorId);
                 mapper.insertEvent(order.id(), ServiceOrderEventType.CANCELLED.name(), actorId, null, null, now);
                 return true;
             });
@@ -492,6 +493,7 @@ public class ServiceOrderService {
                 ServiceOrderParty.PROVIDER.name(), reason, now) != 1) {
             throw new ServiceOrderException(Error.STATE_INVALID);
         }
+        mapper.cancelFlightTasks(orderId, operatorId);
         mapper.insertEvent(orderId, ServiceOrderEventType.TERMINATED.name(), operatorId, null, null, now);
         return readForProvider(providerId, orderId);
     }
@@ -609,6 +611,9 @@ public class ServiceOrderService {
             throw new ServiceOrderException(Error.STATE_INVALID);
         }
         requireVersion(order, version);
+        if (mapper.hasUnfinishedFlightTasks(orderId)) {
+            throw new ServiceOrderException(Error.STATE_INVALID);
+        }
         Set<UUID> staged = new HashSet<>();
         for (FileRow file : mapper.findFiles(orderId)) {
             if (file.deliveryId() == null) {
@@ -814,18 +819,19 @@ public class ServiceOrderService {
                 order.closedAt(),
                 order.closedBy() == null ? null : ServiceOrderParty.valueOf(order.closedBy()),
                 order.closeReason(),
-                actions(status, forProvider, collectable),
+                actions(orderId, status, forProvider, collectable),
                 order.createdAt(),
                 order.updatedAt(),
                 order.version());
     }
 
-    static ServiceOrderActionsView actions(ServiceOrderStatus status, boolean forProvider, boolean collectable) {
+    private ServiceOrderActionsView actions(UUID orderId, ServiceOrderStatus status, boolean forProvider, boolean collectable) {
         if (forProvider) {
+            boolean deliveryStage = status == ServiceOrderStatus.IN_SERVICE || status == ServiceOrderStatus.REWORK;
             return new ServiceOrderActionsView(false, false, status.beforeStart(), false, false,
                     status == ServiceOrderStatus.AWAITING_PLAN || status == ServiceOrderStatus.PLAN_PENDING,
                     status == ServiceOrderStatus.AWAITING_START,
-                    status == ServiceOrderStatus.IN_SERVICE || status == ServiceOrderStatus.REWORK,
+                    deliveryStage && !mapper.hasUnfinishedFlightTasks(orderId),
                     status.inService());
         }
         boolean delivered = status == ServiceOrderStatus.DELIVERED;

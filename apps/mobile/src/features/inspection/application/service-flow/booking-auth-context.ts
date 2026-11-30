@@ -14,10 +14,14 @@ let context: BookingAuthContext = {
 }
 let authenticationRecoveryInProgress = false
 
-const ACCESS_TOKEN_KEY = 'inspection.accessToken'
-const ACCESS_TOKEN_EXPIRES_AT_KEY = 'inspection.accessTokenExpiresAt'
-const REFRESH_TOKEN_KEY = 'inspection.refreshToken'
-const REFRESH_OWNER_KEY = 'inspection.refreshTokenOwner'
+declare const __PILOT_CLIENT__: boolean
+const isPilotClient = () => typeof __PILOT_CLIENT__ !== 'undefined' && __PILOT_CLIENT__
+// Two web clients may share an origin. Keep their sign-ins independent in that case too.
+const storagePrefix = isPilotClient() ? 'pilot.' : 'inspection.'
+const ACCESS_TOKEN_KEY = storagePrefix + 'accessToken'
+const ACCESS_TOKEN_EXPIRES_AT_KEY = storagePrefix + 'accessTokenExpiresAt'
+const REFRESH_TOKEN_KEY = storagePrefix + 'refreshToken'
+const REFRESH_OWNER_KEY = storagePrefix + 'refreshTokenOwner'
 
 export interface BookingAuthSession {
   accessToken: string
@@ -98,7 +102,16 @@ export function readBookingRefreshToken(): string | null {
 /** H5 shares its access token across tabs, while each tab owns its own refresh token. */
 export function hasForeignTabRefreshToken(): boolean {
   const owner = refreshTokenStore().owner()
-  return owner !== null && owner !== bookingTokenPrincipal(readStorage(ACCESS_TOKEN_KEY))
+  if (!owner) return false
+  const token = readStorage(ACCESS_TOKEN_KEY)
+  // Existing tab storage held only the subject. New pilot logins also bind the refresh token to its device session.
+  return owner.includes(':') ? owner !== refreshOwner(token) : owner !== bookingTokenPrincipal(token)
+}
+
+function refreshOwner(token: string | null): string | null {
+  const subject = bookingTokenPrincipal(token)
+  if (!isPilotClient() || !subject) return subject
+  return subject + ':' + (bookingTokenId(token, 'sid') ?? 'legacy')
 }
 
 export function configureBookingAuthContext(next: BookingAuthContext): void {
@@ -120,7 +133,7 @@ export function saveBookingAuthSession(session: BookingAuthSession): void {
     Date.now() + session.expiresInSeconds * 1000,
   )
   const refreshToken = session.refreshToken?.trim()
-  if (refreshToken) refreshTokenStore().write(refreshToken, bookingTokenPrincipal(token))
+  if (refreshToken) refreshTokenStore().write(refreshToken, refreshOwner(token))
   else refreshTokenStore().remove()
 }
 
@@ -140,7 +153,7 @@ export function replaceBookingAccessToken(session: Pick<BookingAuthSession, 'acc
 export function clearBookingAuthSession(): void {
   uni.removeStorageSync?.(ACCESS_TOKEN_KEY)
   uni.removeStorageSync?.(ACCESS_TOKEN_EXPIRES_AT_KEY)
-  uni.removeStorageSync?.('inspection.principalId')
+  uni.removeStorageSync?.(storagePrefix + 'principalId')
   refreshTokenStore().remove()
 }
 
@@ -169,7 +182,7 @@ function readStorage(key: string): string | null {
 }
 
 // Used to scope client work to the initiating account. API authorization stays on the server.
-export function bookingTokenPrincipal(token: string | null): string | null {
+function bookingTokenId(token: string | null, claim: 'sub' | 'sid'): string | null {
   const parts = token?.split('.')
   if (!parts || parts.length !== 3 || !parts[1]) return null
   try {
@@ -178,11 +191,15 @@ export function bookingTokenPrincipal(token: string | null): string | null {
     const json = typeof atob === 'function'
       ? atob(padded)
       : String.fromCharCode(...new Uint8Array(uni.base64ToArrayBuffer(padded)))
-    const { sub } = JSON.parse(json)
-    return typeof sub === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(sub) ? sub : null
+    const id = JSON.parse(json)[claim]
+    return typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : null
   } catch {
     return null
   }
+}
+
+export function bookingTokenPrincipal(token: string | null): string | null {
+  return bookingTokenId(token, 'sub')
 }
 
 export function sameBookingAccountToken(first: string | null, second: string | null): boolean {
@@ -190,6 +207,16 @@ export function sameBookingAccountToken(first: string | null, second: string | n
   if (first === second) return true
   const principal = bookingTokenPrincipal(first)
   return principal !== null && principal === bookingTokenPrincipal(second)
+}
+
+/** A legacy family's renewals keep omitting sid. Current logins have a distinct sid for each device session. */
+export function sameBookingSessionToken(first: string | null, second: string | null): boolean {
+  if (!sameBookingAccountToken(first, second)) return false
+  return first === second || bookingTokenId(first, 'sid') === bookingTokenId(second, 'sid')
+}
+
+export function sameBookingRequestOwner(first: string | null, second: string | null): boolean {
+  return isPilotClient() ? sameBookingSessionToken(first, second) : sameBookingAccountToken(first, second)
 }
 
 function readAccessToken(): string | null {

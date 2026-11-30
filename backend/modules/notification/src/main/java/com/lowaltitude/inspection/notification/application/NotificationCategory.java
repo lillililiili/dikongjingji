@@ -17,5 +17,6 @@ public enum NotificationCategory {
      * 系统通知（S5-9）：平台运营发给全体或某个城市的公告。账号读站内信时补记成它的一条（同一公告每个账号只记一条），
      * 跳转目标是这份公告。
      */
-    SYSTEM_NOTICE
+    SYSTEM_NOTICE,
+    PILOT_TASK
 }

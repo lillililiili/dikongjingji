@@ -146,7 +146,7 @@ class OrderApplicationServiceTest {
 
     // S4-4：服务团队成员可以标记持证飞手，履约页据此数“持证飞手 N 名”；设备不能标记。
     @Test
-    void certifiedPilotIsKeptForTeamMembersAndRejectedForDevices() {
+    void newManualTeamMembersCannotDeclareCertificationAndDevicesRejectTheFlag() {
         ServiceOrderView arranged = service.arrange(
                 arranger(),
                 ORDER,
@@ -156,8 +156,8 @@ class OrderApplicationServiceTest {
                 "arrange-pilot");
 
         assertThat(arranged.assignments()).extracting(OrderAssignment::certifiedPilot)
-                .containsExactly(true, false);
-        assertThat(store.lastAssignments.get(0).assignment().certifiedPilot()).isTrue();
+                .containsExactly(false, false);
+        assertThat(store.lastAssignments.get(0).assignment().certifiedPilot()).isFalse();
 
         PutArrangementCommand certifiedDevice = new PutArrangementCommand(List.of(
                 new AssignmentInput(

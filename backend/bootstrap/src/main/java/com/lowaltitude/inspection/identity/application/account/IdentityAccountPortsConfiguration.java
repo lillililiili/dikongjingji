@@ -48,7 +48,7 @@ public class IdentityAccountPortsConfiguration {
     AccountPorts.SmsGateway accountSmsGateway(
             @Value("${identity.sms.provider:none}") String provider, AccountMapper mapper, Clock identityClock,
             Environment environment) {
-        if ("fake".equals(provider) && environment.acceptsProfiles(Profiles.of("dev"))) {
+        if ("fake".equals(provider) && environment.acceptsProfiles(Profiles.of("dev & !prod & !staging"))) {
             return new FakeSmsGateway(mapper, identityClock);
         }
         return new FakeSmsGateway.Unavailable();

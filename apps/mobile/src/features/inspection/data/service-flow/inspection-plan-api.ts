@@ -165,6 +165,7 @@ export type InspectionServiceVisitStatus =
   | 'ACCEPTED'
 
 export interface InspectionServiceVisit {
+  pilot?: { pilotId: string; displayName: string; certified: boolean } | null
   id: string
   serviceOrderId: string
   visitNo: number

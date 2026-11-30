@@ -297,6 +297,7 @@ public interface OrganizationOnboardingMapper {
             SELECT u.id AS account_id, u.login_name, u.display_name, u.status, u.created_at
               FROM identity_user u
              WHERE u.default_organization_id = #{organizationId}
+               AND NOT EXISTS (SELECT 1 FROM identity_provider_pilot pilot WHERE pilot.user_id=u.id)
              ORDER BY u.created_at, u.id
             """)
     List<AccountRow> findAccounts(@Param("organizationId") UUID organizationId);
@@ -306,6 +307,7 @@ public interface OrganizationOnboardingMapper {
               FROM identity_user u
              WHERE u.default_organization_id = #{organizationId}
                AND u.id = #{accountId}
+               AND NOT EXISTS (SELECT 1 FROM identity_provider_pilot pilot WHERE pilot.user_id=u.id)
              FOR UPDATE
             """)
     AccountRow lockAccount(@Param("organizationId") UUID organizationId, @Param("accountId") UUID accountId);

@@ -1,9 +1,9 @@
 export const PLATFORM_SERVICE_CHANNELS = [
   { code: 'INSPECTION', label: '巡检' },
-  { code: 'AERIAL', label: '航拍' },
-  { code: 'SURVEY', label: '测绘' },
   { code: 'MAINTENANCE', label: '设备维护' },
   { code: 'SUPPORT', label: '技术支持' },
+  { code: 'SURVEY', label: '测绘' },
+  { code: 'AERIAL', label: '航拍' },
 ] as const
 
 export type PlatformChannelCode =

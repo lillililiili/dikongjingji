@@ -84,6 +84,56 @@ describe('silent login renewal', () => {
     sub: '30000000-0000-4000-8000-' + String(account).padStart(12, '0'), version,
   })).replace(/=+$/, '') + '.signature'
 
+  const pilotJwt = (family: number, revision = 1) => 'header.' + btoa(JSON.stringify({
+    sub: '30000000-0000-4000-8000-000000000001',
+    sid: '40000000-0000-4000-8000-' + String(family).padStart(12, '0'), revision,
+  })).replace(/=+$/, '') + '.signature'
+
+  it('does not replay a late pilot request with the same user’s new login', async () => {
+    vi.stubGlobal('__PILOT_CLIENT__', true)
+    signIn(pilotJwt(1), 'first-tab')
+    reply = () => {
+      storage.set('inspection.accessToken', pilotJwt(2))
+      return unauthorized
+    }
+    await expect(bookingHttp.publicRequest({ url: '/tasks', method: 'GET', headers: { Authorization: 'Bearer ' + pilotJwt(1) } }))
+      .rejects.toMatchObject({ code: 'AUTH_SESSION_CHANGED' })
+    expect(sent.map(bearer)).toEqual(['Bearer ' + pilotJwt(1)])
+    expect(storage.get('inspection.accessToken')).toBe(pilotJwt(2))
+  })
+
+  it('never replaces or clears a new pilot login with the old tab’s refresh response', async () => {
+    vi.stubGlobal('__PILOT_CLIENT__', true)
+    for (const accepted of [true, false]) {
+      signIn(pilotJwt(1), 'first-tab')
+      reply = request => {
+        if (!isRefresh(request)) return unauthorized
+        storage.set('inspection.accessToken', pilotJwt(2))
+        return accepted
+          ? { statusCode: 200, data: { accessToken: pilotJwt(1, 2), refreshToken: 'rotated', expiresInSeconds: 900 } }
+          : unauthorized
+      }
+      expect(await bookingHttp.accessTokenAfterUnauthorized(pilotJwt(1))).toBeNull()
+      expect(storage.get('inspection.accessToken')).toBe(pilotJwt(2))
+      // This tab cannot use its old refresh family to renew the current login.
+      expect(authContext.readBookingRefreshToken()).toBeNull()
+    }
+  })
+
+  it('preserves sidless pilot renewal and keeps it distinct from a new session', async () => {
+    vi.stubGlobal('__PILOT_CLIENT__', true)
+    signIn(jwt(1), 'legacy-refresh')
+    // Tab metadata from before session IDs were stored stays usable on upgrade.
+    session.set('inspection.refreshTokenOwner', authContext.bookingTokenPrincipal(jwt(1))!)
+    reply = () => ({ statusCode: 200, data: { accessToken: jwt(1, 2), refreshToken: 'legacy-rotated', expiresInSeconds: 900 } })
+    expect(await bookingHttp.accessTokenAfterUnauthorized(jwt(1))).toBe(jwt(1, 2))
+    expect(authContext.readBookingRefreshToken()).toBe('legacy-rotated')
+    storage.set('inspection.accessToken', pilotJwt(2))
+    expect(authContext.readBookingRefreshToken()).toBeNull()
+    expect(await bookingHttp.accessTokenAfterUnauthorized(jwt(1, 2))).toBeNull()
+    expect(sent.filter(isRefresh)).toHaveLength(1)
+  })
+
   for (const client of ['public', 'inspection']) {
     for (const change of ['switch', 'logout']) {
       it(`does not replay or redirect a pending ${client} request after ${change}`, async () => {

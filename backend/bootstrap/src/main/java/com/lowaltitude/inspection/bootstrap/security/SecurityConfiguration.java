@@ -185,7 +185,11 @@ public class SecurityConfiguration {
                                 "/api/v1/trade/channels/wechat/notifications").permitAll()
                         // 运营端（S3-1）：只给平台运营和平台客服；具体接口再由各 ops 控制器经 OpsActors 收紧到其中一个角色。
                         .requestMatchers("/api/v1/ops/**").hasAnyRole("PLATFORM_OPERATOR", "PLATFORM_SUPPORT")
-                        .anyRequest().authenticated()
+                        .requestMatchers("/api/v1/pilot/**").hasRole("PROVIDER_PILOT")
+                        .requestMatchers(HttpMethod.GET,"/api/v1/auth/me").authenticated()
+                        // Dedicated work credentials cannot bind a personal phone, request closure, or use other customer commands.
+                        .anyRequest().access(new org.springframework.security.web.access.expression.WebExpressionAuthorizationManager(
+                                "isAuthenticated() and !hasRole('PROVIDER_PILOT')"))
                 )
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) ->

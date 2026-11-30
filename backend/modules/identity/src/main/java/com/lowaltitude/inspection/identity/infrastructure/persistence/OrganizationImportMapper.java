@@ -59,18 +59,18 @@ public interface OrganizationImportMapper {
                            @Param("status") String status, @Param("reviewedAt") OffsetDateTime reviewedAt,
                            @Param("at") OffsetDateTime at);
 
-    /** 登录名对应的账号和它的默认机构（没有这个登录名时为 null）。 */
+    /** 专职飞手保留此登录名，普通工作台账号导入不能修改其资料或角色。 */
     @Select("""
-            SELECT id account_id, default_organization_id
-            FROM identity_user
+            SELECT u.id account_id, CASE WHEN p.user_id IS NULL THEN u.default_organization_id END default_organization_id
+            FROM identity_user u LEFT JOIN identity_provider_pilot p ON p.user_id=u.id
             WHERE login_name = #{loginName}
             """)
     LoginRef findLogin(@Param("loginName") String loginName);
 
     @Select("""
             <script>
-            SELECT login_name, default_organization_id
-            FROM identity_user
+            SELECT u.login_name, CASE WHEN p.user_id IS NULL THEN u.default_organization_id END default_organization_id
+            FROM identity_user u LEFT JOIN identity_provider_pilot p ON p.user_id=u.id
             WHERE login_name IN
             <foreach collection="logins" item="login" open="(" separator="," close=")">#{login}</foreach>
             </script>

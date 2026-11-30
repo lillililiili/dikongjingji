@@ -113,7 +113,7 @@ function itemPlaceholder(type: BlockType): [string, string] {
         <MediaField v-model="block.imageUrl" kind="IMAGE" :disabled="disabled" />
         <div class="block-editor__image-texts">
           <el-input v-model="block.imageAlt" :disabled="disabled" :maxlength="LIMITS.imageAlt"
-                    placeholder="替代文字（必填），比如“无人机在园区上空巡查”" />
+                    placeholder="替代文字（必填），比如“四足巡检机器人在变电站自主巡查”" />
           <el-input v-model="block.imageCaption" :disabled="disabled" :maxlength="LIMITS.imageCaption"
                     placeholder="图注（选填），显示在图片下面" />
         </div>

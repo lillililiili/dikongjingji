@@ -133,7 +133,7 @@ async function submit(): Promise<void> {
               <span class="line__op" />
             </div>
             <div v-for="(line, index) in form.lines" :key="line.key" class="line">
-              <el-input v-model="line.name" class="line__name" :maxlength="LINE_LIMITS.name" placeholder="如 无人机航拍" />
+              <el-input v-model="line.name" class="line__name" :maxlength="LINE_LIMITS.name" placeholder="如 四足机器人巡检" />
               <el-input v-model="line.quantity" class="line__qty" placeholder="6" />
               <el-input v-model="line.unit" class="line__unit" :maxlength="LINE_LIMITS.unit" placeholder="次" />
               <el-input v-model="line.unitYuan" class="line__price" placeholder="1800" />
@@ -150,7 +150,7 @@ async function submit(): Promise<void> {
         </el-form-item>
         <el-form-item label="做法" required>
           <el-input v-model="form.method" :maxlength="QUOTE_LIMITS.method" show-word-limit
-                    placeholder="比如：多旋翼无人机 + 可见光、红外双光" />
+                    placeholder="比如：四足巡检机器狗 + 可见光、红外双光云台" />
         </el-form-item>
         <el-form-item label="排期" required>
           <el-input v-model="form.schedule" :maxlength="QUOTE_LIMITS.schedule" show-word-limit

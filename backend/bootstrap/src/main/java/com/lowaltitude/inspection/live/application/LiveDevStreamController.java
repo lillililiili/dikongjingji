@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 不在契约里：生产环境没有这个接口。用法见 infra/scripts/dev-live-host.cjs。
  */
 @RestController
-@Profile("dev")
+@Profile("dev & !prod & !staging")
 public final class LiveDevStreamController {
 
     private final LiveService service;

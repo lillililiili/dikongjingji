@@ -29,8 +29,8 @@ export function markerUrl(place: Destination, mobile: boolean): string | null {
   const address = encodeURIComponent(place.address)
   // The mobile embed is compact. Desktop AMap's official marker URI opens a map centred at the same pin.
   return mobile
-    ? `https://www.amap.com/ssr/embed/place?lng=${point.longitude}&lat=${point.latitude}&name=${name}&address=${address}&zoom=16&maptype=roadmap&platform=pc&src=feixiang`
-    : `https://uri.amap.com/marker?position=${point.longitude},${point.latitude}&name=${name}&coordinate=gaode&src=feixiang&callnative=0`
+    ? `https://www.amap.com/ssr/embed/place?lng=${point.longitude}&lat=${point.latitude}&name=${name}&address=${address}&zoom=16&maptype=roadmap&platform=pc&src=zhixiang`
+    : `https://uri.amap.com/marker?position=${point.longitude},${point.latitude}&name=${name}&coordinate=gaode&src=zhixiang&callnative=0`
 }
 
 export function routeUrl(app: MapApp, place: Destination, native: boolean, ios = false): string | null {
@@ -41,16 +41,16 @@ export function routeUrl(app: MapApp, place: Destination, native: boolean, ios =
   if (app === 'apple') return `https://maps.apple.com/?daddr=${place.latitude},${place.longitude}&dirflg=d`
   if (app === 'baidu') {
     const prefix = native ? 'baidumap://map/direction' : 'https://api.map.baidu.com/direction'
-    return `${prefix}?destination=latlng:${latLng}|name:${name}&coord_type=gcj02&mode=driving&src=feixiang&output=html`
+    return `${prefix}?destination=latlng:${latLng}|name:${name}&coord_type=gcj02&mode=driving&src=zhixiang&output=html`
   }
   if (app === 'tencent') {
     const prefix = native ? 'qqmap://map/routeplan' : 'https://apis.map.qq.com/uri/v1/routeplan'
-    return `${prefix}?type=drive&to=${name}&tocoord=${latLng}&referer=feixiang`
+    return `${prefix}?type=drive&to=${name}&tocoord=${latLng}&referer=zhixiang`
   }
   if (native) {
-    return `${ios ? 'iosamap' : 'androidamap'}://route/plan/?sourceApplication=feixiang&dlat=${point.latitude}&dlon=${point.longitude}&dname=${name}&dev=0&t=0`
+    return `${ios ? 'iosamap' : 'androidamap'}://route/plan/?sourceApplication=zhixiang&dlat=${point.latitude}&dlon=${point.longitude}&dname=${name}&dev=0&t=0`
   }
-  return `https://uri.amap.com/navigation?to=${point.longitude},${point.latitude},${name}&mode=car&coordinate=gaode&src=feixiang&callnative=1`
+  return `https://uri.amap.com/navigation?to=${point.longitude},${point.latitude},${name}&mode=car&coordinate=gaode&src=zhixiang&callnative=1`
 }
 
 export function destinationPageUrl(place: Destination): string {
