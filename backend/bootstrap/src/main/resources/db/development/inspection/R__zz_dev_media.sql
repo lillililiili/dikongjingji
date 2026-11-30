@@ -1,3 +1,4 @@
+-- media-sync: 2026-11-30-zhixiang-robotics
 -- 仅将已有原型图片关联到指定的开发记录，未提供素材的服务保持空图。
 UPDATE inspection_service AS s
 SET cover_url = '/api/v1/dev-media/images/inspection/' || sample.filename

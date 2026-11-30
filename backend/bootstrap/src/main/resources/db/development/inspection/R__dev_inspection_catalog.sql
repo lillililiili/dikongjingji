@@ -181,7 +181,7 @@ INSERT INTO inspection_service (
 ON CONFLICT (id) DO UPDATE
 SET provider_id = EXCLUDED.provider_id,
     title = EXCLUDED.title,
-    cover_url = EXCLUDED.cover_url,
+    cover_url = COALESCE(EXCLUDED.cover_url, inspection_service.cover_url),
     city_code = EXCLUDED.city_code,
     status = EXCLUDED.status,
     service_no = EXCLUDED.service_no,
