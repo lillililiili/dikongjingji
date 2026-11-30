@@ -134,12 +134,30 @@ async function payVisitFee(): Promise<void> {
   }
 }
 
-// Back from the cashier: the fee may be paid now.
+// Shown again (back from the cashier, the chat, or the message list): the fee may be paid, or the
+// provider may have delivered again after a return for rework. Read the order and this delivery again
+// without the loading state; the first show is covered by onLoad.
+let shownBefore = false
 onShow(() => {
-  if (order.value && visitFee.value) {
-    inspectionPlanApi.getServiceOrder(order.value.id).then((latest) => { order.value = latest }).catch(() => undefined)
+  if (!shownBefore) {
+    shownBefore = true
+    return
   }
+  if (order.value) void refreshQuietly()
 })
+
+async function refreshQuietly(): Promise<void> {
+  try {
+    const latestOrder = await inspectionPlanApi.getServiceOrder(serviceOrderId.value)
+    const latestVisit = resolveDeliveryVisit(latestOrder.visits, routeVisitId.value)
+    if (!latestVisit) return
+    const latestDelivery = await inspectionPlanApi.getDelivery(serviceOrderId.value, latestVisit.id)
+    order.value = latestOrder
+    delivery.value = latestDelivery
+  } catch {
+    // Keep what is on screen; the next show or an action reads again.
+  }
+}
 const header = computed(() => order.value && visit.value && delivery.value
   ? describeDeliveryHeader(order.value, visit.value, delivery.value)
   : null)

@@ -124,3 +124,17 @@ function acceptance(): InspectionAcceptance {
     orderStatus: 'ACCEPTED',
   }
 }
+
+// 退回整改后服务商重新交付：客户回到交付页（从消息、客服、收银台回来）时要重读交付，不能停在“整改中”。
+describe('delivery page shown again', () => {
+  it('reads the order and this delivery again, quietly', () => {
+    const onShowBlock = deliveryPageSource.slice(
+      deliveryPageSource.indexOf('onShow(() => {'),
+      deliveryPageSource.indexOf('async function refreshQuietly'),
+    )
+    expect(onShowBlock).toContain('void refreshQuietly()')
+    const refreshBlock = deliveryPageSource.slice(deliveryPageSource.indexOf('async function refreshQuietly')).slice(0, 600)
+    expect(refreshBlock).toContain('inspectionPlanApi.getDelivery(serviceOrderId.value, latestVisit.id)')
+    expect(refreshBlock).not.toContain('isLoading')
+  })
+})
