@@ -1,7 +1,11 @@
 openapi: 3.0.3
 info:
   title: Platform places and published agreements
-  version: 1.0.0
+  version: 1.1.0
+  description: |
+    1.1.0（2026-11-30）：加 GET /api/v1/platform/map/regeo 逆地理编码，给地图选点拖动图钉后预填地址。
+    坐标系：本契约里的经纬度都是 WGS84（SRID 4326，和平台存的一致）；服务端在高德适配器里换算成 GCJ-02 再查高德，
+    App 不做坐标换算。
 paths:
   /api/v1/experience/play-games:
     get:
@@ -53,6 +57,35 @@ paths:
                     longitude: { type: number }
                     sample: { type: boolean }
         '400': { description: 参数无效 }
+  /api/v1/platform/map/regeo:
+    get:
+      operationId: reverseGeocode
+      summary: 逆地理编码：WGS84 坐标 → 地址（地图选点拖动图钉后预填）
+      description: |
+        公开读取，不要登录；和本文件其他公开接口一样不在应用层单独限频，由网关限频。
+        入参是 WGS84 经纬度，服务端换算成 GCJ-02 后查地图服务商（platform.map.provider=amap 时是高德 Web 服务逆地理编码）。
+        服务商没配（provider=none）、出错、超过 3 秒没回、查无结果都回 204，App 保持“手填地址”。结果不缓存。
+      parameters:
+        - { in: query, name: longitude, required: true, description: WGS84 经度, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { in: query, name: latitude, required: true, description: WGS84 纬度, schema: { type: number, minimum: -90, maximum: 90 } }
+      responses:
+        '200':
+          description: 查到地址
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [formattedAddress, cityCode, province, city, district, street]
+                properties:
+                  formattedAddress: { type: string, description: 服务商给出的完整地址，一定有 }
+                  cityCode: { type: [string, 'null'], pattern: '^[0-9]{6}$', description: 能对上平台城市目录的地级市编码才给，否则 null }
+                  province: { type: [string, 'null'] }
+                  city: { type: [string, 'null'], description: 直辖市用省名 }
+                  district: { type: [string, 'null'] }
+                  street: { type: [string, 'null'], description: 街道加门牌号 }
+        '204': { description: 服务商不可用或查无结果，App 保持手填 }
+        '400': { description: 坐标缺失、不是数字或超出范围 }
   /api/v1/platform/agreements/{doc}:
     get:
       operationId: getPublishedAgreement

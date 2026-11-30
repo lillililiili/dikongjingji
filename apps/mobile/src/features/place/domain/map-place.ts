@@ -13,6 +13,17 @@ export interface MapPlace {
   sample: boolean
 }
 
+// The address of a dropped pin, from the server's reverse geocoding (the provider is behind the
+// server; cityCode only when the city is in the platform directory).
+export interface MapAddress {
+  formattedAddress: string
+  cityCode: string | null
+  province: string | null
+  city: string | null
+  district: string | null
+  street: string | null
+}
+
 // What the picker hands back to the form that opened it.
 export interface PickedPlace {
   name: string
