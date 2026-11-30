@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 
 import type { InspectionPortalHero } from '../../../domain/inspection-portal-content'
 
-defineProps<{
+const props = defineProps<{
   hero: InspectionPortalHero
   showRequestAction: boolean
 }>()
@@ -11,16 +12,25 @@ defineProps<{
 defineEmits<{
   request: []
 }>()
+
+const imageAvailable = ref(Boolean(props.hero.imageUrl))
+
+function handleImageError(): void {
+  imageAvailable.value = false
+}
 </script>
 
 <template>
-  <view class="inspection-hero">
+  <view class="inspection-hero" data-testid="portal-hero">
     <image
+      v-if="imageAvailable"
       class="inspection-hero__image"
+      data-testid="portal-hero-image"
       :src="hero.imageUrl"
       mode="aspectFill"
       lazy-load
       aria-label="无人机巡检工业设施"
+      @error="handleImageError"
     />
     <view class="inspection-hero__veil" />
     <view class="inspection-hero__content">
@@ -47,6 +57,7 @@ defineEmits<{
       <button
         v-if="showRequestAction"
         class="inspection-hero__action"
+        data-testid="portal-request-action"
         @click="$emit('request')"
       >
         发布巡检需求
@@ -175,10 +186,6 @@ defineEmits<{
     width: 78%;
     padding-right: 8px;
     padding-left: 12px;
-  }
-
-  .inspection-hero__description {
-    font-size: 9.5px;
   }
 }
 </style>

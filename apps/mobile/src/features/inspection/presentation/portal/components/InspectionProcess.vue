@@ -19,10 +19,6 @@ const PROCESS_ICONS: Record<string, string> = {
   <view v-if="steps.length" class="inspection-process">
     <view class="inspection-process__heading">
       <text class="inspection-process__title">服务流程</text>
-      <view class="inspection-process__note">
-        <text>了解详情</text>
-        <UniIcons type="right" size="11" color="#7a828d" />
-      </view>
     </view>
     <view class="inspection-process__steps">
       <template v-for="(step, index) in steps" :key="step.code">
@@ -69,14 +65,6 @@ const PROCESS_ICONS: Record<string, string> = {
   color: #191919;
   font-size: clamp(14px, 3.1vw, 18px);
   font-weight: 750;
-}
-
-.inspection-process__note {
-  display: flex;
-  align-items: center;
-  gap: clamp(2px, 0.5vw, 3px);
-  color: #7a828d;
-  font-size: clamp(9px, 2vw, 12px);
 }
 
 .inspection-process__steps {

@@ -18,34 +18,40 @@ const GUARANTEE_ICONS: Record<string, { type: string; color: string }> = {
 <template>
   <view v-if="guarantees.length" class="guarantee-strip">
     <text class="guarantee-strip__heading">巡检服务保障</text>
-    <view class="guarantee-strip__items">
-      <view
-        v-for="item in guarantees"
-        :key="item.code"
-        class="guarantee-strip__item"
-      >
+    <scroll-view
+      class="guarantee-strip__scroll"
+      scroll-x
+      :show-scrollbar="false"
+    >
+      <view class="guarantee-strip__items">
         <view
-          class="guarantee-strip__icon"
+          v-for="item in guarantees"
+          :key="item.code"
+          class="guarantee-strip__item"
         >
-          <UniIcons
-            :type="GUARANTEE_ICONS[item.code]?.type ?? 'checkbox-filled'"
-            size="17"
-            :color="GUARANTEE_ICONS[item.code]?.color ?? '#3f87f5'"
-          />
-        </view>
-        <view class="guarantee-strip__copy">
-          <text class="guarantee-strip__title">{{ item.title }}</text>
-          <text class="guarantee-strip__description">{{ item.description }}</text>
+          <view class="guarantee-strip__icon">
+            <UniIcons
+              :type="GUARANTEE_ICONS[item.code]?.type ?? 'checkbox-filled'"
+              size="17"
+              :color="GUARANTEE_ICONS[item.code]?.color ?? '#3f87f5'"
+            />
+          </view>
+          <view class="guarantee-strip__copy">
+            <text class="guarantee-strip__title">{{ item.title }}</text>
+            <text class="guarantee-strip__description">
+              {{ item.description }}
+            </text>
+          </view>
         </view>
       </view>
-    </view>
+    </scroll-view>
   </view>
 </template>
 
 <style scoped>
 .guarantee-strip {
   display: flex;
-  height: clamp(38px, 10.1vw, 60px);
+  min-height: clamp(44px, 11.7vw, 60px);
   align-items: center;
   padding:
     clamp(4px, 1.1vw, 7px)
@@ -69,11 +75,17 @@ const GUARANTEE_ICONS: Record<string, { type: string; color: string }> = {
 
 .guarantee-strip__items {
   display: grid;
+  width: 100%;
   min-width: 0;
   padding-left: clamp(7px, 1.9vw, 11px);
   flex: 1;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(3px, 0.8vw, 5px);
+}
+
+.guarantee-strip__scroll {
+  min-width: 0;
+  flex: 1;
 }
 
 .guarantee-strip__item {
@@ -109,28 +121,40 @@ const GUARANTEE_ICONS: Record<string, { type: string; color: string }> = {
 
 .guarantee-strip__title {
   color: #2c3036;
-  font-size: clamp(8px, 2.1vw, 12px);
+  font-size: clamp(10px, 2.4vw, 12px);
   font-weight: 700;
 }
 
 .guarantee-strip__description {
   margin-top: clamp(1px, 0.3vw, 2px);
   color: #969ba3;
-  font-size: clamp(7px, 1.8vw, 11px);
+  font-size: clamp(9px, 2vw, 11px);
 }
 
 @media (max-width: 359px) {
   .guarantee-strip__heading {
     width: 60px;
     flex-basis: 60px;
-    font-size: 10px;
+    font-size: 11px;
+  }
+
+  .guarantee-strip__items {
+    display: flex;
+    width: max-content;
+    min-width: 100%;
+    gap: 8px;
+  }
+
+  .guarantee-strip__item {
+    width: 92px;
+    flex: 0 0 92px;
   }
 
   .guarantee-strip__icon {
-    width: 21px;
-    height: 21px;
-    flex-basis: 21px;
-    line-height: 21px;
+    width: 24px;
+    height: 24px;
+    flex-basis: 24px;
+    line-height: 24px;
   }
 }
 </style>

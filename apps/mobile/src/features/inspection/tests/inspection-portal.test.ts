@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import tabBarSource from '../../../app-shell/components/RootAppTabBar.vue?raw'
+import categoryGridSource from '../presentation/portal/components/InspectionCategoryGrid.vue?raw'
+import guaranteeSource from '../presentation/portal/components/InspectionGuaranteeStrip.vue?raw'
 import headerSource from '../presentation/portal/components/PortalServiceHeader.vue?raw'
+import heroSource from '../presentation/portal/components/InspectionHero.vue?raw'
+import hotServicesSource from '../presentation/portal/components/HotInspectionServices.vue?raw'
+import processSource from '../presentation/portal/components/InspectionProcess.vue?raw'
 import portalPageSource from '../presentation/portal/pages/InspectionPortalPage.vue?raw'
 
 import {
@@ -92,7 +97,7 @@ describe('inspection portal development content boundary', () => {
     ).toBe(true)
   })
 
-  it('provides complete decision data for four hot-service cards', () => {
+  it('provides four development cards without fabricated public statistics', () => {
     expect(DEVELOPMENT_PORTAL_CONTENT.hotServices).toHaveLength(4)
     expect(
       DEVELOPMENT_PORTAL_CONTENT.hotServices.every(
@@ -100,14 +105,120 @@ describe('inspection portal development content boundary', () => {
           service.imageUrl?.startsWith(
             '/static/images/inspection/service-',
           ) &&
-          typeof service.rating === 'number' &&
-          Boolean(service.servedCountLabel),
+          Boolean(service.price) &&
+          service.rating === undefined &&
+          service.servedCountLabel === undefined,
       ),
     ).toBe(true)
   })
 })
 
+describe('inspection portal lower-screen contract', () => {
+  it('keeps guarantees readable and horizontally reachable below 360px', () => {
+    expect(guaranteeSource).toContain('<scroll-view')
+    expect(guaranteeSource).toContain('scroll-x')
+    expect(guaranteeSource).toContain('width: max-content')
+    expect(guaranteeSource).not.toContain('font-size: 7px;')
+  })
+
+  it('uses horizontal service cards with a semantic image fallback', () => {
+    expect(hotServicesSource).toContain('<scroll-view')
+    expect(hotServicesSource).toContain('scroll-x')
+    expect(hotServicesSource).toContain(
+      'flex: 0 0 clamp(152px, 44vw, 180px)',
+    )
+    expect(hotServicesSource).toContain('@error="handleImageError(service.id)"')
+    expect(hotServicesSource).toContain(
+      'class="hot-service-card__placeholder"',
+    )
+    expect(hotServicesSource).not.toContain('font-size: 5.8px;')
+    expect(hotServicesSource).not.toContain('function priceMain')
+  })
+
+  it('keeps the process explanatory and restores the portal scroll snapshot', () => {
+    expect(processSource).not.toContain('了解详情')
+    expect(portalPageSource).toContain('onPageScroll')
+    expect(portalPageSource).toContain('onShow')
+    expect(portalPageSource).toContain('useInspectionPortalSnapshotStore')
+    expect(portalPageSource).toContain('uni.pageScrollTo')
+  })
+
+  it('routes the future request action through a typed, feature-gated port', () => {
+    expect(portalPageSource).toContain('InspectionHostActionPort')
+    expect(portalPageSource).toContain('startInspectionRequest')
+    expect(portalPageSource).toContain(
+      'requestGateway?.startInspectionRequest',
+    )
+    expect(portalPageSource).not.toContain(
+      "@request=\"showUnavailable('发布巡检需求将在下一阶段接入')\"",
+    )
+    expect(headerSource).toContain('showMessageEntry')
+  })
+
+  it('exposes loading, empty and error evidence only through a development adapter', () => {
+    expect(portalPageSource).toContain('onLoad')
+    expect(portalPageSource).toContain('developmentFixtureState')
+    expect(portalPageSource).toContain("'loading'")
+    expect(portalPageSource).toContain("'empty'")
+    expect(portalPageSource).toContain("'error'")
+    expect(portalPageSource).toMatch(
+      /if \(!import\.meta\.env\.DEV\) \{\s+return\s+\}/,
+    )
+  })
+})
+
 describe('inspection portal header visual contract', () => {
+  it('uses truthful search copy and does not fabricate public header data', () => {
+    expect(headerSource).toContain(
+      'placeholder="搜索巡检服务、场景或关键词"',
+    )
+    expect(portalPageSource).not.toContain("'晴 28°C'")
+    expect(portalPageSource).not.toContain(
+      'developmentUnreadCount',
+    )
+  })
+
+  it('keeps narrow-screen labels readable and on one line', () => {
+    expect(headerSource).toContain(
+      'class="service-tabs__label"',
+    )
+    expect(headerSource).toMatch(
+      /\.service-tabs__label \{[\s\S]*?white-space: nowrap;/,
+    )
+    expect(headerSource).not.toContain('font-size: 10px;')
+    expect(heroSource).not.toContain('font-size: 9.5px;')
+    expect(categoryGridSource).not.toContain('font-size: 7px;')
+  })
+
+  it('gives the final service tab and search copy enough room at 320px', () => {
+    expect(headerSource).toContain(
+      'grid-template-columns: 47px 48px 69px 59px minmax(60px, 1fr)',
+    )
+    expect(headerSource).toContain(
+      'grid-template-columns: 52px minmax(0, 1fr) 28px',
+    )
+    expect(headerSource).toMatch(
+      /@media \(max-width: 359px\)[\s\S]*?\.portal-header__search \{[\s\S]*?padding: 0 6px;/,
+    )
+    expect(headerSource).toMatch(
+      /@media \(max-width: 359px\)[\s\S]*?\.portal-header__search-icon \{[\s\S]*?margin-right: 3px;/,
+    )
+    expect(headerSource).toMatch(
+      /@media \(max-width: 359px\)[\s\S]*?\.service-tabs__item \{[\s\S]*?padding: 0;/,
+    )
+    expect(headerSource).toMatch(
+      /@media \(max-width: 359px\)[\s\S]*?\.service-tabs__more-icon \{[\s\S]*?width: 10px;/,
+    )
+  })
+
+  it('keeps hero content usable when its image cannot load', () => {
+    expect(heroSource).toContain('v-if="imageAvailable"')
+    expect(heroSource).toContain('@error="handleImageError"')
+    expect(heroSource).toContain(
+      'function handleImageError(): void',
+    )
+  })
+
   it('keeps the PDF-measured tab proportions and approved header icons', () => {
     expect(headerSource).toContain(
       'grid-template-columns: 148fr 155fr 196fr 190fr 149fr',

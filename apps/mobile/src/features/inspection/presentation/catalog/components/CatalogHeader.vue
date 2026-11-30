@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 
 defineProps<{
   keyword: string
+  showCustomerService: boolean
 }>()
 
 const emit = defineEmits<{
@@ -12,6 +14,8 @@ const emit = defineEmits<{
   search: []
   filter: []
 }>()
+
+const searchFocused = ref(false)
 
 function handleKeywordInput(event: Event): void {
   const value = (
@@ -24,6 +28,10 @@ function handleKeywordInput(event: Event): void {
 
   emit('update:keyword', value?.toString() ?? '')
 }
+
+function focusSearchInput(): void {
+  searchFocused.value = true
+}
 </script>
 
 <template>
@@ -31,13 +39,15 @@ function handleKeywordInput(event: Event): void {
     <view class="catalog-header__title-row">
       <button
         class="catalog-header__icon-button"
+        data-testid="catalog-back"
         aria-label="返回我要巡检"
         @click="$emit('back')"
       >
         <UniIcons type="left" size="25" color="#1c1f24" />
       </button>
-      <text class="catalog-header__title">电力巡检</text>
+      <text class="catalog-header__title">巡检服务</text>
       <button
+        v-if="showCustomerService"
         class="catalog-header__service"
         aria-label="联系客服"
         @click="$emit('customerService')"
@@ -48,22 +58,27 @@ function handleKeywordInput(event: Event): void {
     </view>
 
     <view class="catalog-header__search-row">
-      <view class="catalog-search">
+      <view class="catalog-search" @click="focusSearchInput">
         <UniIcons type="search" size="20" color="#8b9198" />
         <input
           class="catalog-search__input"
+          data-testid="catalog-search-input"
           type="text"
+          :focus="searchFocused"
           confirm-type="search"
           maxlength="50"
           :value="keyword"
-          placeholder="搜索电力巡检项目或关键词"
+          placeholder="搜索巡检服务、场景或关键词"
           placeholder-class="catalog-search__placeholder"
           @input="handleKeywordInput"
+          @focus="searchFocused = true"
+          @blur="searchFocused = false"
           @confirm="$emit('search')"
         />
         <button
           v-if="keyword"
           class="catalog-search__clear"
+          data-testid="catalog-search-clear"
           aria-label="清空搜索"
           @click="$emit('update:keyword', ''); $emit('search')"
         >
@@ -72,6 +87,7 @@ function handleKeywordInput(event: Event): void {
       </view>
       <button
         class="catalog-header__filter"
+        data-testid="catalog-filter-open"
         aria-label="打开筛选"
         @click="$emit('filter')"
       >
@@ -95,7 +111,7 @@ function handleKeywordInput(event: Event): void {
 
 .catalog-header__title-row {
   display: grid;
-  min-height: 46px;
+  min-height: 44px;
   grid-template-columns: 72px minmax(0, 1fr) 72px;
   align-items: center;
 }
@@ -153,17 +169,18 @@ function handleKeywordInput(event: Event): void {
 
 .catalog-header__search-row {
   display: grid;
-  min-height: 42px;
-  padding-bottom: 6px;
+  min-height: 32px;
+  padding-bottom: 2px;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
 }
 
 .catalog-search {
+  position: relative;
   display: flex;
   min-width: 0;
-  height: 34px;
+  height: 30px;
   padding: 0 12px;
   align-items: center;
   gap: 8px;
@@ -173,9 +190,26 @@ function handleKeywordInput(event: Event): void {
   box-sizing: border-box;
 }
 
+.catalog-search::before,
+.catalog-search::after {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 7px;
+  content: '';
+}
+
+.catalog-search::before {
+  bottom: 100%;
+}
+
+.catalog-search::after {
+  top: 100%;
+}
+
 .catalog-search__input {
   min-width: 0;
-  height: 32px;
+  height: 28px;
   flex: 1;
   color: #272a2f;
   font-size: 14px;

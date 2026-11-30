@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 
 import type { InspectionPortalHotService } from '../../../domain/inspection-portal-content'
+import InspectionServicePrice from '../../shared/InspectionServicePrice.vue'
 
 defineProps<{
   services: readonly InspectionPortalHotService[]
@@ -12,12 +14,18 @@ defineEmits<{
   viewAll: []
 }>()
 
-function priceMain(label: string): string {
-  return label.match(/^¥\d+/)?.[0] ?? label
+const failedImageIds = ref<ReadonlySet<string>>(new Set())
+
+function handleImageError(serviceId: string): void {
+  failedImageIds.value = new Set([
+    ...failedImageIds.value,
+    serviceId,
+  ])
 }
 
-function priceUnit(label: string): string {
-  return label.slice(priceMain(label).length)
+function hasUsableImage(service: InspectionPortalHotService): boolean {
+  return Boolean(service.imageUrl) &&
+    !failedImageIds.value.has(service.id)
 }
 </script>
 
@@ -29,53 +37,68 @@ function priceUnit(label: string): string {
         <UniIcons type="fire-filled" size="14" color="#ff5a00" />
         <text class="hot-services__meta">专业服务 · 安全可靠</text>
       </view>
-      <button class="hot-services__all" @click="$emit('viewAll')">
+      <button
+        class="hot-services__all"
+        data-testid="portal-view-all"
+        @click="$emit('viewAll')"
+      >
         查看全部
         <UniIcons type="right" size="12" color="#666b73" />
       </button>
     </view>
 
-    <view class="hot-services__track">
-      <button
-        v-for="service in services"
-        v-show="service.imageUrl"
-        :key="service.id"
-        class="hot-service-card"
-        @click="$emit('select', service)"
-      >
-        <image
-          class="hot-service-card__visual"
-          :src="service.imageUrl"
-          mode="aspectFill"
-          lazy-load
-          :aria-label="service.title"
-        />
-        <view class="hot-service-card__body">
-          <text class="hot-service-card__title">{{ service.title }}</text>
-          <text class="hot-service-card__tag">{{ service.tag }}</text>
-          <view v-if="service.priceLabel" class="hot-service-card__price">
-            <text class="hot-service-card__price-main">
-              {{ priceMain(service.priceLabel) }}
-            </text>
-            <text class="hot-service-card__price-unit">
-              {{ priceUnit(service.priceLabel) }}
-            </text>
-          </view>
+    <scroll-view
+      class="hot-services__scroll"
+      scroll-x
+      :show-scrollbar="false"
+    >
+      <view class="hot-services__track">
+        <button
+          v-for="service in services"
+          :key="service.id"
+          class="hot-service-card"
+          @click="$emit('select', service)"
+        >
+          <image
+            v-if="hasUsableImage(service)"
+            class="hot-service-card__visual"
+            :src="service.imageUrl ?? ''"
+            mode="aspectFill"
+            lazy-load
+            :aria-label="service.title"
+            @error="handleImageError(service.id)"
+          />
           <view
-            v-if="service.rating || service.servedCountLabel"
-            class="hot-service-card__stats"
+            v-else
+            class="hot-service-card__placeholder"
+            aria-label="服务图片暂不可用"
           >
-            <view v-if="service.rating" class="hot-service-card__rating">
-              <UniIcons type="star-filled" size="8" color="#ffad00" />
-              <text>{{ service.rating }}</text>
-            </view>
-            <text v-if="service.servedCountLabel">
-              {{ service.servedCountLabel }}
-            </text>
+            <UniIcons type="image" size="30" color="#8ea4b9" />
+            <text>巡检服务</text>
           </view>
-        </view>
-      </button>
-    </view>
+          <view class="hot-service-card__body">
+            <text class="hot-service-card__title">{{ service.title }}</text>
+            <text class="hot-service-card__tag">{{ service.tag }}</text>
+            <InspectionServicePrice
+              v-if="service.price"
+              :price="service.price"
+            />
+            <view
+              v-if="service.rating || service.servedCountLabel"
+              class="hot-service-card__stats"
+            >
+              <view v-if="service.rating" class="hot-service-card__rating">
+                <UniIcons type="star-filled" size="10" color="#ffad00" />
+                <text>{{ service.rating }}</text>
+              </view>
+              <text v-if="service.servedCountLabel">
+                {{ service.servedCountLabel }}
+              </text>
+            </view>
+          </view>
+        </button>
+      </view>
+    </scroll-view>
   </view>
 </template>
 
@@ -127,7 +150,7 @@ function priceUnit(label: string): string {
 .hot-services__all {
   display: flex;
   min-width: clamp(58px, 15.5vw, 93px);
-  min-height: clamp(24px, 5.4vw, 32px);
+  min-height: 44px;
   padding: 0;
   align-items: center;
   justify-content: flex-end;
@@ -144,14 +167,21 @@ function priceUnit(label: string): string {
   border: 0;
 }
 
+.hot-services__scroll {
+  width: 100%;
+}
+
 .hot-services__track {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  width: max-content;
+  padding: 1px 2px 3px;
   gap: clamp(6px, 1.6vw, 10px);
 }
 
 .hot-service-card {
-  min-width: 0;
+  width: clamp(152px, 44vw, 180px);
+  min-width: 152px;
+  flex: 0 0 clamp(152px, 44vw, 180px);
   overflow: hidden;
   padding: 0;
   border: 1px solid #edf0f3;
@@ -162,15 +192,27 @@ function priceUnit(label: string): string {
   text-align: left;
 }
 
-.hot-service-card__visual {
+.hot-service-card__visual,
+.hot-service-card__placeholder {
   display: block;
   width: 100%;
-  height: clamp(48px, 12.8vw, 77px);
+  height: clamp(114px, 33vw, 135px);
+}
+
+.hot-service-card__placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: #607488;
+  background: linear-gradient(135deg, #edf5fb, #dceaf4);
+  font-size: 12px;
 }
 
 .hot-service-card__body {
   display: flex;
-  min-height: clamp(57px, 15.2vw, 91px);
+  min-height: 104px;
   padding:
     clamp(5px, 1.3vw, 8px)
     clamp(5px, 1.3vw, 8px)
@@ -180,14 +222,14 @@ function priceUnit(label: string): string {
 }
 
 .hot-service-card__title {
-  display: block;
+  display: -webkit-box;
   overflow: hidden;
   color: #20242a;
-  font-size: clamp(11px, 2.9vw, 17px);
+  font-size: clamp(13px, 3.4vw, 16px);
   font-weight: 700;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .hot-service-card__tag {
@@ -202,30 +244,13 @@ function priceUnit(label: string): string {
   border: 0.5px solid #7eb2ff;
   border-radius: clamp(3px, 0.8vw, 5px);
   color: #347dd9;
-  font-size: clamp(7px, 1.8vw, 11px);
+  font-size: clamp(10px, 2.4vw, 11px);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.hot-service-card__price {
-  display: block;
-  margin-top: clamp(4px, 1.1vw, 7px);
-  overflow: hidden;
-  color: #ff5a00;
-  font-weight: 750;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hot-service-card__price-main {
-  font-size: clamp(10px, 2.6vw, 15px);
-}
-
-.hot-service-card__price-unit {
-  margin-left: 2px;
-  color: #7f858d;
-  font-size: clamp(6.5px, 1.7vw, 10px);
-  font-weight: 500;
+.hot-service-card :deep(.inspection-price) {
+  margin-top: clamp(5px, 1.3vw, 8px);
 }
 
 .hot-service-card__stats {
@@ -234,7 +259,7 @@ function priceUnit(label: string): string {
   justify-content: space-between;
   gap: 2px;
   color: #969ba3;
-  font-size: clamp(6.5px, 1.7vw, 10px);
+  font-size: 10px;
   white-space: nowrap;
 }
 
@@ -252,16 +277,7 @@ function priceUnit(label: string): string {
   }
 
   .hot-services__track {
-    gap: 4px;
-  }
-
-  .hot-service-card__body {
-    padding-right: 3px;
-    padding-left: 3px;
-  }
-
-  .hot-service-card__stats {
-    font-size: 5.8px;
+    gap: 7px;
   }
 }
 </style>

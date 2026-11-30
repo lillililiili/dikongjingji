@@ -1,16 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 
 import {
   CATALOG_CATEGORIES,
+  type CatalogCategoryOption,
   type CatalogCategory,
   type CatalogSort,
 } from '../model/inspection-catalog'
 
-defineProps<{
+const props = defineProps<{
   category: CatalogCategory
   sort: CatalogSort
   cityName: string
+  categories?: readonly CatalogCategoryOption[]
 }>()
 
 defineEmits<{
@@ -22,6 +25,12 @@ defineEmits<{
 function nextPriceSort(sort: CatalogSort): CatalogSort {
   return sort === 'PRICE_ASC' ? 'PRICE_DESC' : 'PRICE_ASC'
 }
+
+const displayCategories = computed(() =>
+  props.categories?.length
+    ? props.categories
+    : CATALOG_CATEGORIES,
+)
 </script>
 
 <template>
@@ -33,16 +42,19 @@ function nextPriceSort(sort: CatalogSort): CatalogSort {
     >
       <view class="catalog-categories__track">
         <button
-          v-for="item in CATALOG_CATEGORIES"
+          v-for="item in displayCategories"
           :key="item.code"
           class="catalog-categories__chip"
+          :data-testid="`catalog-category-${item.code.toLowerCase()}`"
           :class="{
             'catalog-categories__chip--active':
               category === item.code,
           }"
           @click="$emit('category', item.code)"
         >
-          {{ item.label }}
+          <text class="catalog-categories__chip-label">
+            {{ item.label }}
+          </text>
         </button>
       </view>
     </scroll-view>
@@ -50,6 +62,7 @@ function nextPriceSort(sort: CatalogSort): CatalogSort {
     <view class="catalog-sort">
       <button
         class="catalog-sort__item"
+        data-testid="catalog-sort-comprehensive"
         :class="{
           'catalog-sort__item--active': sort === 'COMPREHENSIVE',
         }"
@@ -60,6 +73,7 @@ function nextPriceSort(sort: CatalogSort): CatalogSort {
       </button>
       <button
         class="catalog-sort__item"
+        data-testid="catalog-sort-distance"
         :class="{
           'catalog-sort__item--active': sort === 'DISTANCE_ASC',
         }"
@@ -70,6 +84,7 @@ function nextPriceSort(sort: CatalogSort): CatalogSort {
       </button>
       <button
         class="catalog-sort__item"
+        data-testid="catalog-sort-price"
         :class="{
           'catalog-sort__item--active':
             sort === 'PRICE_ASC' || sort === 'PRICE_DESC',
@@ -85,6 +100,7 @@ function nextPriceSort(sort: CatalogSort): CatalogSort {
       </button>
       <button
         class="catalog-sort__item catalog-sort__item--city"
+        data-testid="catalog-city-select"
         aria-label="切换服务城市"
         @click="$emit('city')"
       >
@@ -103,7 +119,7 @@ function nextPriceSort(sort: CatalogSort): CatalogSort {
 
 .catalog-categories {
   width: 100%;
-  padding: 3px 0 2px;
+  padding: 2px 0 1px;
   white-space: nowrap;
   box-sizing: border-box;
 }
@@ -119,17 +135,28 @@ function nextPriceSort(sort: CatalogSort): CatalogSort {
 .catalog-categories__chip {
   display: inline-flex;
   min-width: 54px;
+  height: 44px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  color: #30343a;
+  background: transparent;
+  font-size: 13px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.catalog-categories__chip-label {
+  display: inline-flex;
+  min-width: 54px;
   height: 31px;
   padding: 0 15px;
   align-items: center;
   justify-content: center;
-  border: 0;
   border-radius: 18px;
-  color: #30343a;
   background: #f4f5f6;
-  font-size: 13px;
-  line-height: 1;
-  white-space: nowrap;
+  box-sizing: border-box;
 }
 
 .catalog-categories__chip::after,
@@ -139,13 +166,16 @@ function nextPriceSort(sort: CatalogSort): CatalogSort {
 
 .catalog-categories__chip--active {
   color: #ffffff;
-  background: #ff6a00;
   font-weight: 650;
+}
+
+.catalog-categories__chip--active .catalog-categories__chip-label {
+  background: #ff6a00;
 }
 
 .catalog-sort {
   display: grid;
-  min-height: 34px;
+  min-height: 44px;
   padding: 0 clamp(8px, 2.4vw, 14px);
   grid-template-columns: 1.1fr 1.08fr 0.82fr 1.1fr;
   align-items: center;
@@ -156,7 +186,7 @@ function nextPriceSort(sort: CatalogSort): CatalogSort {
 .catalog-sort__item {
   display: flex;
   min-width: 0;
-  height: 34px;
+  height: 44px;
   padding: 0 3px;
   align-items: center;
   justify-content: center;

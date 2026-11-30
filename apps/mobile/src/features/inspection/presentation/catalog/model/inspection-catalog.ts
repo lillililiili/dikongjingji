@@ -1,22 +1,52 @@
+import type { InspectionServicePrice } from '../../../domain/inspection-portal-content'
+import type {
+  CatalogCategory,
+  CatalogCategoryOption,
+  CatalogFilterOption,
+  CatalogFilterOptions,
+  CatalogSort,
+  InspectionCatalogService,
+} from '../../../domain/inspection-catalog'
+
+export type {
+  CatalogCategory,
+  CatalogCategoryOption,
+  CatalogFilterOption,
+  CatalogFilterOptions,
+  CatalogSort,
+  InspectionCatalogService,
+} from '../../../domain/inspection-catalog'
+
 export const CATALOG_PAGE_SIZE = 5
 
 export const CATALOG_CATEGORIES = [
   { code: 'ALL', label: '全部' },
-  { code: 'TRANSMISSION', label: '输电线路' },
-  { code: 'SUBSTATION', label: '变电站' },
-  { code: 'DISTRIBUTION', label: '配电网' },
-  { code: 'CABLE', label: '电缆' },
+  { code: 'POWER', label: '电力' },
+  { code: 'THERMAL', label: '热力' },
+  { code: 'OIL_GAS', label: '油气' },
   { code: 'PHOTOVOLTAIC', label: '光伏' },
+  { code: 'PARK', label: '园区' },
 ] as const
 
-export type CatalogCategory =
+export type CatalogTopLevelCategory =
   (typeof CATALOG_CATEGORIES)[number]['code']
 
-export type CatalogSort =
-  | 'COMPREHENSIVE'
-  | 'DISTANCE_ASC'
-  | 'PRICE_ASC'
-  | 'PRICE_DESC'
+export type LegacyPowerCatalogCategory =
+  | 'TRANSMISSION'
+  | 'SUBSTATION'
+  | 'DISTRIBUTION'
+  | 'CABLE'
+
+export type CatalogLoadErrorCode =
+  | 'NETWORK'
+  | 'TIMEOUT'
+  | 'SERVER'
+
+export type CatalogEmptyReason =
+  | 'CITY_REQUIRED'
+  | 'CITY_UNAVAILABLE'
+  | 'SEARCH'
+  | 'FILTER'
 
 export interface InspectionCatalogQuery {
   keyword: string
@@ -26,41 +56,24 @@ export interface InspectionCatalogQuery {
   size: number
 }
 
-export interface InspectionCatalogPrice {
-  mode:
-    | 'STARTING_PRICE'
-    | 'PER_DISTANCE'
-    | 'PER_VISIT'
-    | 'PROJECT_QUOTE'
-  amountFen?: number
-  unitLabel?: string
-}
+export type InspectionCatalogPrice = InspectionServicePrice
 
-export interface InspectionCatalogService {
-  id: string
-  category: Exclude<CatalogCategory, 'ALL'>
-  categoryLabel: string
-  badgeLabel?: string
-  title: string
-  description: string
-  tags: string[]
-  serviceMethods?: Array<'UAV' | 'ROBOT'>
-  includesReport?: boolean
-  imageUrl: string
-  imagePosition?: string
-  price: InspectionCatalogPrice
-  rating?: number
-  servedCountLabel?: string
-  distanceKm?: number
+export const EMPTY_CATALOG_FILTER_OPTIONS: CatalogFilterOptions = {
+  categories: [...CATALOG_CATEGORIES],
+  serviceMethods: [],
+  availability: [],
+  priceModes: [],
+  sorts: [
+    'COMPREHENSIVE',
+    'DISTANCE_ASC',
+    'PRICE_ASC',
+    'PRICE_DESC',
+  ],
+  supportsReportFilter: false,
 }
 
 export interface InspectionCatalogContent {
   services: InspectionCatalogService[]
-}
-
-export interface OpenServiceDetailIntent {
-  type: 'OPEN_SERVICE_DETAIL'
-  serviceId: string
 }
 
 export const EMPTY_CATALOG_CONTENT: InspectionCatalogContent = {
@@ -102,6 +115,29 @@ export function normalizeCatalogEntry(
   }
 }
 
+export function normalizeCatalogRouteEntry(
+  categoryCode: string | undefined,
+): { accepted: boolean; category: CatalogTopLevelCategory } {
+  if (!categoryCode) {
+    return {
+      accepted: true,
+      category: 'ALL',
+    }
+  }
+
+  if (CATALOG_CATEGORY_CODES.has(categoryCode)) {
+    return {
+      accepted: true,
+      category: categoryCode as CatalogTopLevelCategory,
+    }
+  }
+
+  return {
+    accepted: false,
+    category: 'ALL',
+  }
+}
+
 export function normalizeCatalogQuery(input: {
   keyword?: string
   category?: string
@@ -116,6 +152,50 @@ export function normalizeCatalogQuery(input: {
     sort: CATALOG_SORTS.includes(input.sort as CatalogSort)
       ? (input.sort as CatalogSort)
       : 'COMPREHENSIVE',
+  }
+}
+
+export function resolveCatalogEmptyReason(input: {
+  hasCity: boolean
+  keyword: string
+  category: CatalogCategory
+  hasFilters: boolean
+}): CatalogEmptyReason {
+  if (!input.hasCity) {
+    return 'CITY_REQUIRED'
+  }
+
+  if (input.keyword.trim()) {
+    return 'SEARCH'
+  }
+
+  if (input.category !== 'ALL' || input.hasFilters) {
+    return 'FILTER'
+  }
+
+  return 'CITY_UNAVAILABLE'
+}
+
+export function getCatalogLoadErrorCopy(
+  code: CatalogLoadErrorCode,
+): { title: string; description: string } {
+  if (code === 'TIMEOUT') {
+    return {
+      title: '请求超时',
+      description: '网络响应时间过长，请稍后重试',
+    }
+  }
+
+  if (code === 'NETWORK') {
+    return {
+      title: '网络不可用',
+      description: '请检查网络连接后重试',
+    }
+  }
+
+  return {
+    title: '服务暂时不可用',
+    description: '服务器开小差了，请稍后重试',
   }
 }
 
@@ -194,21 +274,26 @@ export function selectCatalogServices(
 
   return [...filtered].sort((left, right) => {
     if (query.sort === 'DISTANCE_ASC') {
-      return (
+      const distanceDifference =
         (left.distanceKm ?? Number.POSITIVE_INFINITY) -
         (right.distanceKm ?? Number.POSITIVE_INFINITY)
-      )
+
+      return distanceDifference || compareServiceIds(left, right)
     }
 
     if (query.sort === 'PRICE_ASC') {
-      return priceForSorting(left) - priceForSorting(right)
+      return compareServicePrices(left, right, 'ASC')
     }
 
     if (query.sort === 'PRICE_DESC') {
-      return priceForSorting(right) - priceForSorting(left)
+      return compareServicePrices(left, right, 'DESC')
     }
 
-    return 0
+    return (
+      (left.rank ?? Number.MAX_SAFE_INTEGER) -
+        (right.rank ?? Number.MAX_SAFE_INTEGER) ||
+      compareServiceIds(left, right)
+    )
   })
 }
 
@@ -239,40 +324,6 @@ export function resolveCatalogContent(
     : EMPTY_CATALOG_CONTENT
 }
 
-export function createOpenServiceDetailIntent(
-  serviceId: string,
-): OpenServiceDetailIntent {
-  const normalizedServiceId = serviceId.trim().slice(0, 64)
-
-  if (!normalizedServiceId) {
-    throw new Error('serviceId is required')
-  }
-
-  return {
-    type: 'OPEN_SERVICE_DETAIL',
-    serviceId: normalizedServiceId,
-  }
-}
-
-export function formatCatalogPrice(
-  price: InspectionCatalogPrice,
-): { amountLabel: string; unitLabel: string } {
-  if (
-    price.mode === 'PROJECT_QUOTE' ||
-    typeof price.amountFen !== 'number'
-  ) {
-    return {
-      amountLabel: '按项目报价',
-      unitLabel: '',
-    }
-  }
-
-  return {
-    amountLabel: `¥${Math.round(price.amountFen / 100)}`,
-    unitLabel: price.unitLabel ?? '',
-  }
-}
-
 function normalizeKeyword(keyword: string): string {
   return keyword.trim().slice(0, 50)
 }
@@ -280,5 +331,41 @@ function normalizeKeyword(keyword: string): string {
 function priceForSorting(service: InspectionCatalogService): number {
   return service.price.mode === 'PROJECT_QUOTE'
     ? Number.POSITIVE_INFINITY
-    : (service.price.amountFen ?? Number.POSITIVE_INFINITY)
+    : (service.price.startingAmountMinor ??
+        Number.POSITIVE_INFINITY)
+}
+
+function compareServicePrices(
+  left: InspectionCatalogService,
+  right: InspectionCatalogService,
+  direction: 'ASC' | 'DESC',
+): number {
+  const leftPrice = priceForSorting(left)
+  const rightPrice = priceForSorting(right)
+
+  if (!Number.isFinite(leftPrice) || !Number.isFinite(rightPrice)) {
+    if (Number.isFinite(leftPrice)) {
+      return -1
+    }
+
+    if (Number.isFinite(rightPrice)) {
+      return 1
+    }
+
+    return compareServiceIds(left, right)
+  }
+
+  const difference =
+    direction === 'ASC'
+      ? leftPrice - rightPrice
+      : rightPrice - leftPrice
+
+  return difference || compareServiceIds(left, right)
+}
+
+function compareServiceIds(
+  left: InspectionCatalogService,
+  right: InspectionCatalogService,
+): number {
+  return left.id.localeCompare(right.id)
 }

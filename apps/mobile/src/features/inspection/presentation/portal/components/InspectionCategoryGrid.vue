@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
+
 import type { InspectionPortalCategory } from '../../../domain/inspection-portal-content'
 
 defineProps<{
@@ -16,16 +18,24 @@ defineEmits<{
       v-for="category in categories"
       :key="category.code"
       class="category-grid__item"
+      :data-testid="`portal-category-${category.code.toLowerCase()}`"
       :aria-label="`${category.name}，${category.subtitle}`"
       @click="$emit('select', category)"
     >
       <image
+        v-if="category.imageUrl"
         class="category-grid__icon"
         :src="category.imageUrl"
         mode="aspectFit"
         lazy-load
         :aria-label="category.name"
       />
+      <view
+        v-else
+        class="category-grid__icon category-grid__icon--fallback"
+      >
+        <UniIcons type="image" size="24" color="#9aa9b8" />
+      </view>
       <text class="category-grid__name">{{ category.name }}</text>
       <text class="category-grid__subtitle">{{ category.subtitle }}</text>
     </button>
@@ -82,6 +92,14 @@ defineEmits<{
   flex: 0 0 clamp(38px, 10.1vw, 61px);
 }
 
+.category-grid__icon--fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #eef4f8;
+}
+
 .category-grid__name,
 .category-grid__subtitle {
   display: block;
@@ -117,12 +135,5 @@ defineEmits<{
     height: 36px;
   }
 
-  .category-grid__name {
-    font-size: 11px;
-  }
-
-  .category-grid__subtitle {
-    font-size: 7px;
-  }
 }
 </style>

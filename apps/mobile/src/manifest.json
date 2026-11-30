@@ -10,11 +10,29 @@
   },
   "app-plus": {
     "usingComponents": true,
+    "modules": {
+      "Geolocation": {}
+    },
     "splashscreen": {
       "alwaysShowBeforeRender": true,
       "waiting": true,
       "autoclose": true,
       "delay": 0
+    },
+    "distribute": {
+      "android": {
+        "permissions": [
+          "<uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\"/>",
+          "<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\"/>"
+        ]
+      },
+      "sdkConfigs": {
+        "geolocation": {
+          "system": {
+            "platform": ["android", "ios"]
+          }
+        }
+      }
     }
   },
   "h5": {

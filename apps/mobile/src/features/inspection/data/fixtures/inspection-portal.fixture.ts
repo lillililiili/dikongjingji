@@ -95,9 +95,12 @@ export const DEVELOPMENT_PORTAL_CONTENT: InspectionPortalContent = {
       title: '电力线路巡检',
       tag: 'AI缺陷识别',
       imageUrl: '/static/images/inspection/service-power-line.webp',
-      priceLabel: '¥699 起/公里',
-      rating: 4.9,
-      servedCountLabel: '已服务8560+',
+      price: {
+        mode: 'PER_DISTANCE',
+        startingAmountMinor: 69900,
+        currency: 'CNY',
+        unitLabel: '公里',
+      },
     },
     {
       id: 'dev-photovoltaic',
@@ -105,9 +108,12 @@ export const DEVELOPMENT_PORTAL_CONTENT: InspectionPortalContent = {
       title: '光伏电站巡检',
       tag: '热斑检测',
       imageUrl: '/static/images/inspection/service-photovoltaic.webp',
-      priceLabel: '¥699 起/次',
-      rating: 4.9,
-      servedCountLabel: '已服务7310+',
+      price: {
+        mode: 'PER_VISIT',
+        startingAmountMinor: 69900,
+        currency: 'CNY',
+        unitLabel: '次',
+      },
     },
     {
       id: 'dev-oil-gas',
@@ -115,9 +121,12 @@ export const DEVELOPMENT_PORTAL_CONTENT: InspectionPortalContent = {
       title: '油气管线巡检',
       tag: '泄漏排查',
       imageUrl: '/static/images/inspection/service-oil-gas.webp',
-      priceLabel: '¥899 起/次',
-      rating: 4.8,
-      servedCountLabel: '已服务5420+',
+      price: {
+        mode: 'PER_VISIT',
+        startingAmountMinor: 89900,
+        currency: 'CNY',
+        unitLabel: '次',
+      },
     },
     {
       id: 'dev-park',
@@ -125,8 +134,10 @@ export const DEVELOPMENT_PORTAL_CONTENT: InspectionPortalContent = {
       title: '园区综合巡检',
       tag: '项目报价',
       imageUrl: '/static/images/inspection/service-park.webp',
-      rating: 4.8,
-      servedCountLabel: '已服务3210+',
+      price: {
+        mode: 'PROJECT_QUOTE',
+        currency: 'CNY',
+      },
     },
   ],
   processSteps: [

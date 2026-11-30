@@ -48,6 +48,7 @@ function openTab(code: RootTabCode, path: string, active: RootTabCode): void {
       v-for="tab in ROOT_TABS"
       :key="tab.code"
       class="root-tab-bar__item"
+      :data-testid="`root-tab-${tab.code.toLowerCase()}`"
       :class="{ 'root-tab-bar__item--active': tab.code === active }"
       :aria-label="tab.label"
       @click="openTab(tab.code, tab.path, active)"

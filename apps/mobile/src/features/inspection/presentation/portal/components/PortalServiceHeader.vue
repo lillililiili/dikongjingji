@@ -6,6 +6,7 @@ defineProps<{
   keyword: string
   weatherLabel?: string
   unreadCount?: number
+  showMessageEntry: boolean
 }>()
 
 const emit = defineEmits<{
@@ -60,16 +61,18 @@ function handleInput(event: Event): void {
         />
         <input
           class="portal-header__input"
+          data-testid="portal-search-input"
           :value="keyword"
           maxlength="50"
           confirm-type="search"
-          placeholder="搜索巡检服务、场景、服务商"
+          placeholder="搜索巡检服务、场景或关键词"
           @input="handleInput"
           @confirm="emit('search')"
         />
       </view>
 
       <button
+        v-if="showMessageEntry"
         class="portal-header__message"
         aria-label="消息功能未接入"
         @click="emit('selectSibling', '消息功能')"
@@ -101,7 +104,7 @@ function handleInput(event: Event): void {
             mode="aspectFit"
             aria-hidden="true"
           />
-          <text>{{ item }}</text>
+          <text class="service-tabs__label">{{ item }}</text>
         </button>
       </view>
     </view>
@@ -314,18 +317,43 @@ function handleInput(event: Event): void {
   flex: 0 0 auto;
 }
 
+.service-tabs__label {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 @media (max-width: 359px) {
   .portal-header__top {
-    grid-template-columns: 58px minmax(0, 1fr) 30px;
-    gap: 5px;
-  }
-
-  .service-tabs__track {
+    grid-template-columns: 52px minmax(0, 1fr) 28px;
     gap: 4px;
   }
 
+  .portal-header__search {
+    padding: 0 6px;
+  }
+
+  .portal-header__search-icon {
+    margin-right: 3px;
+  }
+
+  .service-tabs__track {
+    grid-template-columns: 47px 48px 69px 59px minmax(60px, 1fr);
+    gap: 2px;
+  }
+
   .service-tabs__item {
-    font-size: 10px;
+    padding: 0;
+  }
+
+  .service-tabs__more-icon {
+    width: 10px;
+    height: 10px;
+  }
+
+  .service-tabs__item:last-child {
+    gap: 1px;
   }
 }
 </style>

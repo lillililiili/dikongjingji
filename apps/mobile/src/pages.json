@@ -40,7 +40,7 @@
     {
       "path": "pages/service/inspection/catalog",
       "style": {
-        "navigationBarTitleText": "电力巡检",
+        "navigationBarTitleText": "巡检服务",
         "navigationStyle": "custom"
       }
     },

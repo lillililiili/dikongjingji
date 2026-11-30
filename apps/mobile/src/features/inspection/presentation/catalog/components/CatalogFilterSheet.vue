@@ -1,15 +1,25 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 
 export interface CatalogFilterValue {
-  method: 'ALL' | 'UAV' | 'ROBOT'
-  priceMode: 'ALL' | 'FIXED' | 'PROJECT_QUOTE'
+  method: string
+  availability: string
+  priceMode: string
   includesReport: boolean
+}
+
+export interface CatalogFilterOption {
+  code: string
+  label: string
 }
 
 const props = defineProps<{
   modelValue: CatalogFilterValue
+  serviceMethodOptions?: readonly CatalogFilterOption[]
+  availabilityOptions?: readonly CatalogFilterOption[]
+  priceModeOptions?: readonly CatalogFilterOption[]
+  supportsReportFilter?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -19,22 +29,18 @@ const emit = defineEmits<{
 }>()
 
 const draft = ref<CatalogFilterValue>({ ...props.modelValue })
-const METHOD_OPTIONS: Array<{
-  value: CatalogFilterValue['method']
-  label: string
-}> = [
-  { value: 'ALL', label: '不限' },
-  { value: 'UAV', label: '无人机' },
-  { value: 'ROBOT', label: '智能设备' },
-]
-const PRICE_OPTIONS: Array<{
-  value: CatalogFilterValue['priceMode']
-  label: string
-}> = [
-  { value: 'ALL', label: '不限' },
-  { value: 'FIXED', label: '明确价格' },
-  { value: 'PROJECT_QUOTE', label: '按项目报价' },
-]
+const methodOptions = computed(() => [
+  { code: 'ALL', label: '不限' },
+  ...(props.serviceMethodOptions ?? []),
+])
+const availabilityOptions = computed(() => [
+  { code: 'ALL', label: '不限' },
+  ...(props.availabilityOptions ?? []),
+])
+const priceOptions = computed(() => [
+  { code: 'ALL', label: '不限' },
+  ...(props.priceModeOptions ?? []),
+])
 
 watch(
   () => props.modelValue,
@@ -56,6 +62,7 @@ function apply(): void {
         <text class="catalog-sheet__title">筛选巡检服务</text>
         <button
           class="catalog-sheet__close"
+          data-testid="catalog-filter-close"
           aria-label="关闭筛选"
           @click="$emit('close')"
         >
@@ -67,14 +74,37 @@ function apply(): void {
         <text class="catalog-sheet__label">巡检方式</text>
         <view class="catalog-sheet__options">
           <button
-            v-for="option in METHOD_OPTIONS"
-            :key="option.value"
+            v-for="option in methodOptions"
+            :key="option.code"
             class="catalog-sheet__option"
+            :data-testid="`catalog-filter-method-${option.code.toLowerCase()}`"
             :class="{
               'catalog-sheet__option--active':
-                draft.method === option.value,
+                draft.method === option.code,
             }"
-            @click="draft.method = option.value"
+            @click="draft.method = option.code"
+          >
+            {{ option.label }}
+          </button>
+        </view>
+      </view>
+
+      <view
+        v-if="availabilityOptions.length > 1"
+        class="catalog-sheet__group"
+      >
+        <text class="catalog-sheet__label">服务状态</text>
+        <view class="catalog-sheet__options">
+          <button
+            v-for="option in availabilityOptions"
+            :key="option.code"
+            class="catalog-sheet__option"
+            :data-testid="`catalog-filter-availability-${option.code.toLowerCase()}`"
+            :class="{
+              'catalog-sheet__option--active':
+                draft.availability === option.code,
+            }"
+            @click="draft.availability = option.code"
           >
             {{ option.label }}
           </button>
@@ -85,14 +115,15 @@ function apply(): void {
         <text class="catalog-sheet__label">报价方式</text>
         <view class="catalog-sheet__options">
           <button
-            v-for="option in PRICE_OPTIONS"
-            :key="option.value"
+            v-for="option in priceOptions"
+            :key="option.code"
             class="catalog-sheet__option"
+            :data-testid="`catalog-filter-price-${option.code.toLowerCase()}`"
             :class="{
               'catalog-sheet__option--active':
-                draft.priceMode === option.value,
+                draft.priceMode === option.code,
             }"
-            @click="draft.priceMode = option.value"
+            @click="draft.priceMode = option.code"
           >
             {{ option.label }}
           </button>
@@ -100,7 +131,9 @@ function apply(): void {
       </view>
 
       <button
+        v-if="supportsReportFilter"
         class="catalog-sheet__report"
+        data-testid="catalog-filter-report"
         @click="draft.includesReport = !draft.includesReport"
       >
         <UniIcons
@@ -118,12 +151,14 @@ function apply(): void {
       <view class="catalog-sheet__actions">
         <button
           class="catalog-sheet__button catalog-sheet__button--secondary"
+          data-testid="catalog-filter-reset"
           @click="$emit('reset')"
         >
           重置
         </button>
         <button
           class="catalog-sheet__button catalog-sheet__button--primary"
+          data-testid="catalog-filter-apply"
           @click="apply"
         >
           查看结果
@@ -147,6 +182,8 @@ function apply(): void {
 .catalog-sheet__panel {
   width: 100%;
   max-width: 600px;
+  max-height: 80vh;
+  overflow-y: auto;
   padding:
     18px
     18px
@@ -207,13 +244,16 @@ function apply(): void {
 }
 
 .catalog-sheet__option {
-  height: 40px;
+  overflow: hidden;
+  height: 44px;
   padding: 0 8px;
   border: 1px solid transparent;
   border-radius: 8px;
   color: #4c5158;
   background: #f5f6f7;
   font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .catalog-sheet__option--active {

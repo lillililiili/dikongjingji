@@ -7,10 +7,16 @@ import { storeToRefs } from 'pinia'
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 
+import { getInspectionCatalogQuery } from '../../../contracts/inspection-runtime'
 import type {
   ActionResult,
   InspectionHostActionPort,
 } from '../../../application/ports/inspection-host-action-port'
+import type { ServiceIntent } from '../../../application/catalog/inspection-service-intent'
+import {
+  loadDevelopmentCatalog,
+  type DevelopmentCatalogScenario,
+} from '../fixtures/development-catalog-source'
 import CatalogFilterSheet, {
   type CatalogFilterValue,
 } from '../components/CatalogFilterSheet.vue'
@@ -20,15 +26,18 @@ import InspectionServiceCard from '../components/InspectionServiceCard.vue'
 import {
   DEFAULT_CATALOG_QUERY,
   EMPTY_CATALOG_CONTENT,
+  EMPTY_CATALOG_FILTER_OPTIONS,
   applyCatalogCategory,
   applyCatalogSearch,
   applyCatalogSort,
-  createOpenServiceDetailIntent,
-  normalizeCatalogEntry,
+  getCatalogLoadErrorCopy,
+  mergeCatalogPage,
+  normalizeCatalogRouteEntry,
   normalizeCatalogQuery,
-  resolveCatalogContent,
-  selectCatalogServices,
+  resolveCatalogEmptyReason,
   type CatalogCategory,
+  type CatalogFilterOptions,
+  type CatalogLoadErrorCode,
   type CatalogSort,
   type InspectionCatalogContent,
   type InspectionCatalogService,
@@ -40,6 +49,7 @@ interface CatalogRouteQuery {
   keyword?: string
   sort?: string
   openFilter?: string
+  catalogFixtureState?: string
 }
 
 const DEVELOPMENT_CITIES = [
@@ -55,75 +65,111 @@ const query = ref({ ...DEFAULT_CATALOG_QUERY })
 const keywordInput = ref('')
 const filters = ref<CatalogFilterValue>({
   method: 'ALL',
+  availability: 'ALL',
   priceMode: 'ALL',
   includesReport: false,
 })
+const filterOptions = ref<CatalogFilterOptions>(
+  EMPTY_CATALOG_FILTER_OPTIONS,
+)
 const isLoading = ref(true)
 const isRefreshing = ref(false)
-const loadError = ref('')
+const isLoadingMore = ref(false)
+const hasMore = ref(false)
+const loadError = ref<CatalogLoadErrorCode | null>(null)
+const refreshError = ref('')
 const filterSheetOpen = ref(false)
 const hasValidLocation = ref(false)
+const currentLocation = ref<{
+  latitude: number
+  longitude: number
+} | null>(null)
+const showCustomerServiceEntry = import.meta.env.DEV
+const showServiceActions = import.meta.env.DEV
+const developmentCatalogScenario =
+  ref<DevelopmentCatalogScenario>('content')
 let loadRevision = 0
 
 const displayCityName = computed(
+  () => currentCity.value?.name ?? '选择城市',
+)
+
+const visibleServices = computed(() => content.value.services)
+const hasActiveFilters = computed(
   () =>
-    currentCity.value?.name ??
-    (import.meta.env.DEV ? '东营市' : '选择城市'),
+    filters.value.method !== 'ALL' ||
+    filters.value.availability !== 'ALL' ||
+    filters.value.priceMode !== 'ALL' ||
+    filters.value.includesReport,
 )
+const emptyReason = computed(() =>
+  resolveCatalogEmptyReason({
+    hasCity: Boolean(currentCity.value),
+    keyword: query.value.keyword,
+    category: query.value.category,
+    hasFilters: hasActiveFilters.value,
+  }),
+)
+const emptyCopy = computed(() => {
+  if (emptyReason.value === 'CITY_REQUIRED') {
+    return {
+      title: '请先选择服务城市',
+      description: '选择城市后查看当地可用的巡检服务',
+    }
+  }
 
-const matchedServices = computed(() => {
-  const selected = selectCatalogServices(content.value.services, query.value)
+  if (emptyReason.value === 'CITY_UNAVAILABLE') {
+    return {
+      title: '当前城市暂无巡检服务',
+      description: '可切换其他城市或稍后再试',
+    }
+  }
 
-  return selected.filter((service) => {
-    const methodMatches =
-      filters.value.method === 'ALL' ||
-      service.serviceMethods?.includes(filters.value.method)
-    const priceMatches =
-      filters.value.priceMode === 'ALL' ||
-      (filters.value.priceMode === 'PROJECT_QUOTE'
-        ? service.price.mode === 'PROJECT_QUOTE'
-        : service.price.mode !== 'PROJECT_QUOTE')
-    const reportMatches =
-      !filters.value.includesReport || service.includesReport === true
+  if (emptyReason.value === 'SEARCH') {
+    return {
+      title: '没有找到相关服务',
+      description: '请更换关键词后重试',
+    }
+  }
 
-    return methodMatches && priceMatches && reportMatches
-  })
+  return {
+    title: '没有符合筛选条件的服务',
+    description: '请减少筛选条件后重试',
+  }
 })
-
-const visibleServices = computed(() =>
-  matchedServices.value.slice(0, query.value.page * query.value.size),
-)
-const hasMore = computed(
-  () => visibleServices.value.length < matchedServices.value.length,
+const loadErrorCopy = computed(() =>
+  loadError.value
+    ? getCatalogLoadErrorCopy(loadError.value)
+    : null,
 )
 
 const hostActionGateway: Pick<
   InspectionHostActionPort,
-  'openInspectionServiceDetail'
+  'handleInspectionServiceIntent'
 > = {
-  openInspectionServiceDetail(serviceId: string): Promise<ActionResult> {
-    return new Promise((resolve) => {
-      uni.navigateTo({
-        url: `/pages/service/inspection/detail?serviceId=${encodeURIComponent(
-          serviceId,
-        )}`,
-        success: () => resolve({ status: 'OPENED' }),
-        fail: () =>
-          resolve({
-            status: 'UNAVAILABLE',
-            message: '服务详情暂时无法打开',
-          }),
-      })
+  handleInspectionServiceIntent(
+    intent: ServiceIntent,
+  ): Promise<ActionResult> {
+    const actionLabel =
+      intent.type === 'OPEN_DETAIL'
+        ? '服务详情'
+        : intent.type === 'CONSULT'
+          ? '咨询'
+          : '预约'
+
+    return Promise.resolve({
+      status: 'UNAVAILABLE',
+      message: `${actionLabel}将在下一阶段接入`,
     })
   },
 }
 
 onLoad((routeQuery: CatalogRouteQuery | undefined) => {
-  const entry = normalizeCatalogEntry(routeQuery?.categoryCode)
+  const entry = normalizeCatalogRouteEntry(routeQuery?.categoryCode)
 
   if (!entry.accepted) {
     uni.showToast({
-      title: '该分类暂未开放电力巡检服务',
+      title: '该巡检分类暂未开放',
       icon: 'none',
       duration: 1000,
     })
@@ -138,34 +184,170 @@ onLoad((routeQuery: CatalogRouteQuery | undefined) => {
   })
   keywordInput.value = query.value.keyword
   filterSheetOpen.value = routeQuery?.openFilter === 'true'
+  if (import.meta.env.DEV) {
+    restoreDevelopmentScenario(routeQuery?.catalogFixtureState)
+  }
   restoreDevelopmentCity(routeQuery?.cityCode)
-  void loadCatalogContent()
+  restoreRouteCity(routeQuery?.cityCode)
+  void initializeCatalog()
 })
 
-async function loadCatalogContent(): Promise<void> {
-  const revision = ++loadRevision
-  isLoading.value = true
-  loadError.value = ''
+async function initializeCatalog(): Promise<void> {
+  await Promise.all([
+    loadFilterOptions(),
+    loadCatalogContent(),
+  ])
+}
+
+async function loadFilterOptions(): Promise<void> {
+  const cityCode = currentCity.value?.code
+  if (!cityCode) {
+    filterOptions.value = EMPTY_CATALOG_FILTER_OPTIONS
+    return
+  }
 
   try {
-    if (import.meta.env.DEV) {
-      const { DEVELOPMENT_POWER_CATALOG } = await import(
-        '../fixtures/power-inspection-catalog.fixture'
+    const catalogQuery = await getInspectionCatalogQuery()
+    const nextOptions = await catalogQuery.filters(cityCode)
+    filterOptions.value = nextOptions
+    if (nextOptions.city) {
+      currentCityStore.setCurrentCity(nextOptions.city)
+    }
+  } catch {
+    filterOptions.value = EMPTY_CATALOG_FILTER_OPTIONS
+  }
+}
+
+async function loadCatalogContent(
+  mode: 'replace' | 'append' = 'replace',
+  requestedPage = query.value.page,
+): Promise<void> {
+  if (!currentCity.value) {
+    content.value = EMPTY_CATALOG_CONTENT
+    hasMore.value = false
+    isLoading.value = false
+    isRefreshing.value = false
+    return
+  }
+
+  const requestCityCode = currentCity.value.code
+  const revision = ++loadRevision
+  const previousContent = content.value
+  const requestQuery = {
+    ...query.value,
+    page: requestedPage,
+  }
+
+  if (mode === 'replace' && !isRefreshing.value) {
+    isLoading.value = true
+  }
+
+  loadError.value = null
+  refreshError.value = ''
+
+  try {
+    if (
+      import.meta.env.DEV &&
+      developmentCatalogScenario.value !== 'content'
+    ) {
+      const developmentPage = await loadDevelopmentCatalog(
+        developmentCatalogScenario.value,
+        {
+          query: requestQuery,
+          filters: { ...filters.value },
+        },
       )
 
       if (revision === loadRevision) {
-        content.value = resolveCatalogContent(
-          'development',
-          DEVELOPMENT_POWER_CATALOG,
-        )
+        if (mode === 'append') {
+          const merged = mergeCatalogPage(
+            previousContent.services,
+            developmentPage.services,
+            developmentPage.hasMore,
+          )
+          content.value = {
+            services: merged.services,
+          }
+          hasMore.value = merged.hasMore
+          query.value = {
+            ...query.value,
+            page: requestedPage,
+          }
+        } else {
+          content.value = {
+            services: developmentPage.services,
+          }
+          hasMore.value = developmentPage.hasMore
+        }
       }
     } else {
-      content.value = EMPTY_CATALOG_CONTENT
+      const catalogQuery = await getInspectionCatalogQuery()
+      const page = await catalogQuery.services({
+        cityCode: requestCityCode,
+        keyword: requestQuery.keyword,
+        categoryCode: requestQuery.category,
+        serviceMethods:
+          filters.value.method === 'ALL'
+            ? []
+            : [filters.value.method],
+        availability:
+          filters.value.availability === 'ALL'
+            ? []
+            : [filters.value.availability],
+        priceModes:
+          filters.value.priceMode === 'ALL'
+            ? []
+            : [filters.value.priceMode],
+        includesReport: filters.value.includesReport || undefined,
+        sort: requestQuery.sort,
+        latitude: currentLocation.value?.latitude,
+        longitude: currentLocation.value?.longitude,
+        page: requestedPage,
+        size: requestQuery.size,
+      })
+
+      if (revision === loadRevision) {
+        if (mode === 'append') {
+          const merged = mergeCatalogPage(
+            previousContent.services,
+            page.services,
+            page.hasMore,
+          )
+          content.value = { services: merged.services }
+          hasMore.value = merged.hasMore
+          query.value = {
+            ...query.value,
+            page: requestedPage,
+          }
+        } else {
+          content.value = { services: page.services }
+          hasMore.value = page.hasMore
+        }
+      }
     }
-  } catch {
+  } catch (error) {
     if (revision === loadRevision) {
-      content.value = EMPTY_CATALOG_CONTENT
-      loadError.value = '巡检服务加载失败，请检查网络后重试'
+      const errorCode = resolveCatalogErrorCode(error)
+
+      if (
+        (isRefreshing.value || mode === 'append') &&
+        previousContent.services.length > 0
+      ) {
+        content.value = previousContent
+        refreshError.value =
+          getCatalogLoadErrorCopy(errorCode).description
+        uni.showToast({
+          title:
+            mode === 'append'
+              ? '加载更多失败，请稍后重试'
+              : '刷新失败，已保留当前列表',
+          icon: 'none',
+        })
+      } else {
+        content.value = EMPTY_CATALOG_CONTENT
+        hasMore.value = false
+        loadError.value = errorCode
+      }
     }
   } finally {
     if (revision === loadRevision) {
@@ -176,7 +358,11 @@ async function loadCatalogContent(): Promise<void> {
 }
 
 async function refreshCatalog(): Promise<void> {
-  if (isRefreshing.value || isLoading.value) {
+  if (
+    isRefreshing.value ||
+    isLoading.value ||
+    isLoadingMore.value
+  ) {
     return
   }
 
@@ -188,24 +374,34 @@ async function refreshCatalog(): Promise<void> {
   await loadCatalogContent()
 }
 
-function loadMore(): void {
-  if (isLoading.value || isRefreshing.value || !hasMore.value) {
+async function loadMore(): Promise<void> {
+  if (
+    isLoading.value ||
+    isRefreshing.value ||
+    isLoadingMore.value ||
+    !hasMore.value
+  ) {
     return
   }
 
-  query.value = {
-    ...query.value,
-    page: query.value.page + 1,
+  isLoadingMore.value = true
+
+  try {
+    await loadCatalogContent('append', query.value.page + 1)
+  } finally {
+    isLoadingMore.value = false
   }
 }
 
 function searchCatalog(): void {
   query.value = applyCatalogSearch(query.value, keywordInput.value)
   keywordInput.value = query.value.keyword
+  void loadCatalogContent()
 }
 
 function selectCategory(category: CatalogCategory): void {
   query.value = applyCatalogCategory(query.value, category)
+  void loadCatalogContent()
 }
 
 async function selectSort(sort: CatalogSort): Promise<void> {
@@ -215,6 +411,7 @@ async function selectSort(sort: CatalogSort): Promise<void> {
       sort,
       hasValidLocation.value,
     ).query
+    void loadCatalogContent()
     return
   }
 
@@ -224,16 +421,23 @@ async function selectSort(sort: CatalogSort): Promise<void> {
 function requestLocationForDistanceSort(): Promise<void> {
   return new Promise((resolve) => {
     uni.getLocation({
-      type: 'gcj02',
+      type: 'wgs84',
       success: (location) => {
         hasValidLocation.value =
           Number.isFinite(location.latitude) &&
           Number.isFinite(location.longitude)
+        currentLocation.value = hasValidLocation.value
+          ? {
+              latitude: location.latitude,
+              longitude: location.longitude,
+            }
+          : null
         query.value = applyCatalogSort(
           query.value,
           'DISTANCE_ASC',
           hasValidLocation.value,
         ).query
+        void loadCatalogContent()
         resolve()
       },
       fail: () => {
@@ -243,6 +447,7 @@ function requestLocationForDistanceSort(): Promise<void> {
           false,
         )
         query.value = result.query
+        void loadCatalogContent()
         uni.showToast({
           title: result.fallbackReason ?? '距离排序暂不可用',
           icon: 'none',
@@ -260,11 +465,13 @@ function applyFilters(value: CatalogFilterValue): void {
     page: 1,
   }
   filterSheetOpen.value = false
+  void loadCatalogContent()
 }
 
 function resetFilters(): void {
   filters.value = {
     method: 'ALL',
+    availability: 'ALL',
     priceMode: 'ALL',
     includesReport: false,
   }
@@ -272,12 +479,30 @@ function resetFilters(): void {
     ...query.value,
     page: 1,
   }
+  void loadCatalogContent()
 }
 
-async function openServiceDetail(serviceId: string): Promise<void> {
-  const intent = createOpenServiceDetailIntent(serviceId)
-  const result = await hostActionGateway.openInspectionServiceDetail(
-    intent.serviceId,
+function clearCatalogConditions(): void {
+  keywordInput.value = ''
+  query.value = {
+    ...DEFAULT_CATALOG_QUERY,
+  }
+  resetFilters()
+}
+
+function retryCatalog(): void {
+  if (import.meta.env.DEV) {
+    developmentCatalogScenario.value = 'content'
+  }
+
+  void loadCatalogContent()
+}
+
+async function handleServiceIntent(
+  intent: ServiceIntent,
+): Promise<void> {
+  const result = await hostActionGateway.handleInspectionServiceIntent(
+    intent,
   )
 
   if (result.status === 'UNAVAILABLE') {
@@ -285,6 +510,40 @@ async function openServiceDetail(serviceId: string): Promise<void> {
       title: result.message,
       icon: 'none',
     })
+  }
+}
+
+function resolveCatalogErrorCode(
+  error: unknown,
+): CatalogLoadErrorCode {
+  if (error && typeof error === 'object' && 'code' in error) {
+    if (error.code === 'TIMEOUT') {
+      return 'TIMEOUT'
+    }
+
+    if (error.code === 'NETWORK') {
+      return 'NETWORK'
+    }
+  }
+
+  return 'SERVER'
+}
+
+function restoreDevelopmentScenario(
+  scenario: string | undefined,
+): void {
+  if (!import.meta.env.DEV) {
+    return
+  }
+
+  if (
+    scenario === 'loading' ||
+    scenario === 'empty' ||
+    scenario === 'network' ||
+    scenario === 'timeout' ||
+    scenario === 'server'
+  ) {
+    developmentCatalogScenario.value = scenario
   }
 }
 
@@ -311,21 +570,35 @@ function selectCity(): void {
         ...query.value,
         page: 1,
       }
-      loadRevision += 1
+      void loadFilterOptions()
+      void loadCatalogContent()
     },
   })
 }
 
 function restoreDevelopmentCity(cityCode: string | undefined): void {
-  if (!import.meta.env.DEV || currentCity.value || !cityCode) {
+  if (!import.meta.env.DEV || currentCity.value) {
     return
   }
 
-  const city = DEVELOPMENT_CITIES.find((item) => item.code === cityCode)
+  const city =
+    DEVELOPMENT_CITIES.find((item) => item.code === cityCode) ??
+    DEVELOPMENT_CITIES[0]
 
   if (city) {
     currentCityStore.setCurrentCity({ ...city })
   }
+}
+
+function restoreRouteCity(cityCode: string | undefined): void {
+  if (currentCity.value || !cityCode) {
+    return
+  }
+
+  currentCityStore.setCurrentCity({
+    code: cityCode,
+    name: '当前城市',
+  })
 }
 
 function returnToPortal(): void {
@@ -352,6 +625,7 @@ function showCustomerService(): void {
     <view class="inspection-catalog__surface">
       <CatalogHeader
         v-model:keyword="keywordInput"
+        :show-customer-service="showCustomerServiceEntry"
         @back="returnToPortal"
         @customer-service="showCustomerService"
         @search="searchCatalog"
@@ -361,6 +635,7 @@ function showCustomerService(): void {
         :category="query.category"
         :sort="query.sort"
         :city-name="displayCityName"
+        :categories="filterOptions.categories"
         @category="selectCategory"
         @sort="selectSort"
         @city="selectCity"
@@ -368,6 +643,7 @@ function showCustomerService(): void {
 
       <scroll-view
         class="inspection-catalog__scroll"
+        data-testid="catalog-scroll"
         scroll-y
         :show-scrollbar="false"
         refresher-enabled
@@ -379,7 +655,7 @@ function showCustomerService(): void {
           <view
             v-if="isLoading"
             class="catalog-skeleton"
-            aria-label="正在加载电力巡检服务"
+            aria-label="正在加载巡检服务"
           >
             <view
               v-for="index in 4"
@@ -395,17 +671,26 @@ function showCustomerService(): void {
             </view>
           </view>
 
-          <view v-else-if="loadError" class="catalog-state">
+          <view
+            v-else-if="loadErrorCopy"
+            class="catalog-state"
+          >
             <UniIcons
               type="info-filled"
               size="42"
               color="#b8bdc4"
             />
-            <text class="catalog-state__title">暂时无法加载</text>
-            <text class="catalog-state__description">
-              {{ loadError }}
+            <text class="catalog-state__title">
+              {{ loadErrorCopy.title }}
             </text>
-            <button class="catalog-state__action" @click="loadCatalogContent">
+            <text class="catalog-state__description">
+              {{ loadErrorCopy.description }}
+            </text>
+            <button
+              class="catalog-state__action"
+              data-testid="catalog-retry"
+              @click="retryCatalog"
+            >
               重新加载
             </button>
           </view>
@@ -416,32 +701,65 @@ function showCustomerService(): void {
           >
             <UniIcons type="search" size="42" color="#b8bdc4" />
             <text class="catalog-state__title">
-              没有找到相关服务
+              {{ emptyCopy.title }}
             </text>
             <text class="catalog-state__description">
-              请更换关键词、分类或筛选条件
+              {{ emptyCopy.description }}
             </text>
             <button
               class="catalog-state__action"
+              data-testid="catalog-empty-action"
               @click="
-                keywordInput = '';
-                query = { ...DEFAULT_CATALOG_QUERY };
-                resetFilters()
+                emptyReason === 'CITY_REQUIRED' ||
+                emptyReason === 'CITY_UNAVAILABLE'
+                  ? selectCity()
+                  : clearCatalogConditions()
               "
             >
-              清空条件
+              {{
+                emptyReason === 'CITY_REQUIRED' ||
+                emptyReason === 'CITY_UNAVAILABLE'
+                  ? '切换城市'
+                  : '清空条件'
+              }}
             </button>
           </view>
 
           <template v-else>
+            <view
+              v-if="refreshError"
+              class="catalog-refresh-error"
+            >
+              <UniIcons
+                type="info"
+                size="15"
+                color="#b06b2f"
+              />
+              <text>{{ refreshError }}</text>
+            </view>
             <InspectionServiceCard
               v-for="service in visibleServices"
               :key="service.id"
               :service="service"
-              @detail="openServiceDetail"
+              :service-actions-enabled="showServiceActions"
+              @intent="handleServiceIntent"
             />
             <text
-              v-if="!hasMore"
+              v-if="isLoadingMore"
+              class="inspection-catalog__loading-more"
+            >
+              正在加载更多
+            </text>
+            <button
+              v-else-if="hasMore"
+              class="inspection-catalog__load-more"
+              data-testid="catalog-load-more"
+              @click="loadMore"
+            >
+              上拉或点击加载更多
+            </button>
+            <text
+              v-else
               class="inspection-catalog__end"
             >
               没有更多服务了
@@ -454,6 +772,10 @@ function showCustomerService(): void {
     <CatalogFilterSheet
       v-if="filterSheetOpen"
       :model-value="filters"
+      :service-method-options="filterOptions.serviceMethods"
+      :availability-options="filterOptions.availability"
+      :price-mode-options="filterOptions.priceModes"
+      :supports-report-filter="filterOptions.supportsReportFilter"
       @close="filterSheetOpen = false"
       @apply="applyFilters"
       @reset="resetFilters"
@@ -481,7 +803,7 @@ function showCustomerService(): void {
 .inspection-catalog__scroll {
   width: 100%;
   height: calc(
-    100vh - env(safe-area-inset-top) - 121px -
+    100vh - env(safe-area-inset-top) - 133px -
       env(safe-area-inset-bottom)
   );
   background: #f7f8fa;
@@ -495,7 +817,7 @@ function showCustomerService(): void {
     clamp(8px, 2.4vw, 14px)
     calc(18px + 52px + env(safe-area-inset-bottom));
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   background: #f7f8fa;
   box-sizing: border-box;
 }
@@ -503,13 +825,13 @@ function showCustomerService(): void {
 .catalog-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .catalog-skeleton__card {
   display: grid;
   overflow: hidden;
-  min-height: 88px;
+  min-height: 104px;
   grid-template-columns: clamp(112px, 34vw, 142px) minmax(0, 1fr);
   border-radius: 12px;
   background: #ffffff;
@@ -588,12 +910,42 @@ function showCustomerService(): void {
   border: 0;
 }
 
+.catalog-refresh-error {
+  display: flex;
+  min-height: 36px;
+  padding: 6px 10px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 8px;
+  color: #95602e;
+  background: #fff4e7;
+  font-size: 12px;
+  line-height: 1.4;
+  box-sizing: border-box;
+}
+
+.inspection-catalog__loading-more,
+.inspection-catalog__load-more,
 .inspection-catalog__end {
   display: block;
   padding: 9px 0 4px;
   color: #a1a6ad;
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
+}
+
+.inspection-catalog__load-more {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  line-height: 1.4;
+}
+
+.inspection-catalog__load-more::after {
+  border: 0;
 }
 
 .inspection-catalog__scroll :deep(.uni-scroll-view::-webkit-scrollbar) {

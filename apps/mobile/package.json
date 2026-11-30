@@ -4,9 +4,12 @@
   "private": true,
   "scripts": {
     "dev:h5": "uni",
+    "dev:app-plus": "uni -p app-plus",
     "build:h5": "uni build",
+    "build:app-plus": "uni build -p app-plus",
     "type-check": "vue-tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-5010520260709002",
@@ -22,6 +25,7 @@
     "@dcloudio/types": "3.4.31",
     "@dcloudio/uni-cli-shared": "3.0.0-5010520260709002",
     "@dcloudio/vite-plugin-uni": "3.0.0-5010520260709002",
+    "@playwright/test": "^1.62.0",
     "@vue/runtime-core": "3.4.21",
     "@vue/tsconfig": "^0.1.3",
     "sass": "^1.102.0",

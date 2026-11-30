@@ -1,40 +1,86 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, watch } from 'vue'
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 
 import {
-  formatCatalogPrice,
-  type InspectionCatalogService,
-} from '../model/inspection-catalog'
+  createServiceIntent,
+  type ServiceIntent,
+} from '../../../application/catalog/inspection-service-intent'
+import InspectionServicePrice from '../../shared/InspectionServicePrice.vue'
+import type { InspectionCatalogService } from '../model/inspection-catalog'
 
 const props = defineProps<{
   service: InspectionCatalogService
+  serviceActionsEnabled: boolean
 }>()
 
-defineEmits<{
-  detail: [serviceId: string]
+const emit = defineEmits<{
+  intent: [intent: ServiceIntent]
 }>()
 
-const displayPrice = computed(() =>
-  formatCatalogPrice(props.service.price),
+const imageFailed = ref(false)
+
+watch(
+  () => props.service.imageUrl,
+  () => {
+    imageFailed.value = false
+  },
 )
+
+function emitOpenDetail(): void {
+  if (!props.serviceActionsEnabled) {
+    return
+  }
+
+  emit(
+    'intent',
+    createServiceIntent('OPEN_DETAIL', props.service.id),
+  )
+}
 </script>
 
 <template>
   <article
     class="inspection-card"
-    :aria-label="`${service.title}，查看详情`"
-    @click="$emit('detail', service.id)"
+    :data-testid="`catalog-service-${service.id}`"
+    :class="{
+      'inspection-card--interactive': serviceActionsEnabled,
+    }"
+    :role="serviceActionsEnabled ? 'button' : undefined"
+    :tabindex="serviceActionsEnabled ? 0 : undefined"
+    :aria-label="
+      serviceActionsEnabled
+        ? `${service.title}，查看详情`
+        : service.title
+    "
+    @click="emitOpenDetail"
+    @keydown.enter.prevent="emitOpenDetail"
+    @keydown.space.prevent="emitOpenDetail"
   >
     <view class="inspection-card__media">
       <image
+        v-if="service.imageUrl && !imageFailed"
         class="inspection-card__image"
         :src="service.imageUrl"
         mode="aspectFill"
         :style="{ objectPosition: service.imagePosition ?? '50% 50%' }"
         lazy-load
+        @error="imageFailed = true"
       />
-      <text class="inspection-card__category">
+      <view
+        v-else
+        class="inspection-card__image-fallback"
+        aria-label="服务图片暂不可用"
+      >
+        <UniIcons type="image" size="24" color="#aeb4bc" />
+        <text>图片暂不可用</text>
+      </view>
+      <text
+        class="inspection-card__category"
+        :style="{
+          backgroundColor: service.categoryColor ?? '#20bf76',
+        }"
+      >
         {{ service.categoryLabel }}
       </text>
       <text
@@ -64,17 +110,7 @@ const displayPrice = computed(() =>
 
       <view class="inspection-card__footer">
         <view class="inspection-card__commercial">
-          <view class="inspection-card__price">
-            <text class="inspection-card__price-value">
-              {{ displayPrice.amountLabel }}
-            </text>
-            <text
-              v-if="displayPrice.unitLabel"
-              class="inspection-card__price-unit"
-            >
-              /{{ displayPrice.unitLabel }}
-            </text>
-          </view>
+          <InspectionServicePrice :price="service.price" />
           <view
             v-if="
               service.rating !== undefined ||
@@ -96,8 +132,9 @@ const displayPrice = computed(() =>
           </view>
         </view>
         <button
+          v-if="serviceActionsEnabled"
           class="inspection-card__action"
-          @click.stop="$emit('detail', service.id)"
+          @click.stop="emitOpenDetail"
         >
           <text class="inspection-card__action-label">详情</text>
         </button>
@@ -110,7 +147,7 @@ const displayPrice = computed(() =>
 .inspection-card {
   display: grid;
   overflow: hidden;
-  min-height: 88px;
+  min-height: 104px;
   grid-template-columns:
     clamp(112px, 34vw, 142px)
     minmax(0, 1fr);
@@ -120,10 +157,14 @@ const displayPrice = computed(() =>
   box-shadow: 0 3px 12px rgba(31, 35, 40, 0.045);
 }
 
+.inspection-card--interactive {
+  cursor: pointer;
+}
+
 .inspection-card__media {
   position: relative;
   overflow: hidden;
-  min-height: 88px;
+  min-height: 104px;
   background: #eef1f3;
 }
 
@@ -131,6 +172,20 @@ const displayPrice = computed(() =>
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.inspection-card__image-fallback {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 104px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 4px;
+  color: #8c929a;
+  background: #eef1f3;
+  font-size: 10px;
 }
 
 .inspection-card__category,
@@ -162,8 +217,8 @@ const displayPrice = computed(() =>
 .inspection-card__body {
   display: flex;
   min-width: 0;
-  min-height: 88px;
-  padding: 6px 7px 5px 8px;
+  min-height: 104px;
+  padding: 8px 8px 7px 9px;
   flex-direction: column;
   justify-content: space-between;
   box-sizing: border-box;
@@ -189,8 +244,8 @@ const displayPrice = computed(() =>
   overflow: hidden;
   margin-top: 1px;
   color: #727881;
-  font-size: 9px;
-  line-height: 14px;
+  font-size: 11px;
+  line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -210,7 +265,7 @@ const displayPrice = computed(() =>
   border-radius: 5px;
   color: #27aa69;
   background: #f4fcf8;
-  font-size: 8px;
+  font-size: 10px;
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -233,28 +288,6 @@ const displayPrice = computed(() =>
   gap: 7px;
 }
 
-.inspection-card__price {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-}
-
-.inspection-card__price-value {
-  color: #ff5a00;
-  font-size: 16px;
-  font-weight: 750;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.inspection-card__price-unit {
-  overflow: hidden;
-  color: #898f97;
-  font-size: 8px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .inspection-card__stats {
   display: flex;
   overflow: hidden;
@@ -264,15 +297,16 @@ const displayPrice = computed(() =>
   align-items: center;
   gap: 3px;
   color: #8e949c;
-  font-size: 8px;
+  font-size: 10px;
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .inspection-card__action {
+  position: relative;
   display: flex;
-  min-width: 52px;
+  min-width: 64px;
   height: 44px;
   padding: 0;
   align-items: center;
@@ -286,7 +320,7 @@ const displayPrice = computed(() =>
 }
 
 .inspection-card__action-label {
-  min-width: 50px;
+  min-width: 60px;
   height: 30px;
   padding: 0 10px;
   border-radius: 16px;

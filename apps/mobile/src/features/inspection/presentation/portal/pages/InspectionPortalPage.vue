@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { onLoad, onPageScroll, onShow } from '@dcloudio/uni-app'
 import { storeToRefs } from 'pinia'
 
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
@@ -11,12 +12,18 @@ import {
   buildPortalSearchUrl,
   buildPortalViewAllUrl,
 } from '../../../application/portal/build-portal-navigation'
+import { getInspectionCatalogQuery } from '../../../contracts/inspection-runtime'
+import type {
+  ActionResult,
+  InspectionHostActionPort,
+} from '../../../application/ports/inspection-host-action-port'
 import { EMPTY_PORTAL_CONTENT } from '../../../application/portal/resolve-portal-content'
 import type {
   InspectionPortalCategory,
   InspectionPortalContent,
   InspectionPortalHotService,
 } from '../../../domain/inspection-portal-content'
+import { useInspectionPortalSnapshotStore } from '../../../state/inspection-portal-snapshot'
 import HotInspectionServices from '../components/HotInspectionServices.vue'
 import InspectionCategoryGrid from '../components/InspectionCategoryGrid.vue'
 import InspectionGuaranteeStrip from '../components/InspectionGuaranteeStrip.vue'
@@ -24,42 +31,152 @@ import InspectionHero from '../components/InspectionHero.vue'
 import InspectionProcess from '../components/InspectionProcess.vue'
 import PortalServiceHeader from '../components/PortalServiceHeader.vue'
 
-const { currentCity } = storeToRefs(useCurrentCityStore())
+type DevelopmentPortalFixtureState =
+  | 'content'
+  | 'loading'
+  | 'empty'
+  | 'error'
+
+interface PortalRouteQuery {
+  portalFixtureState?: string
+}
+
+const currentCityStore = useCurrentCityStore()
+const { currentCity } = storeToRefs(currentCityStore)
+const portalSnapshot = useInspectionPortalSnapshotStore()
 const content = ref<InspectionPortalContent>(EMPTY_PORTAL_CONTENT)
 const keyword = ref('')
 const isLoading = ref(true)
 const loadError = ref('')
-const showRequestAction = import.meta.env.DEV
-const developmentWeatherLabel = import.meta.env.DEV ? '晴 28°C' : ''
-const developmentUnreadCount = import.meta.env.DEV ? 3 : undefined
+const requestGateway: Pick<
+  InspectionHostActionPort,
+  'startInspectionRequest'
+> | null = import.meta.env.DEV
+  ? {
+      async startInspectionRequest(): Promise<ActionResult> {
+        return {
+          status: 'UNAVAILABLE',
+          message: '发布巡检需求将在下一阶段接入',
+        }
+      },
+    }
+  : null
+const showRequestAction = requestGateway !== null
+const showMessageEntry = import.meta.env.DEV
+const developmentFixtureState =
+  ref<DevelopmentPortalFixtureState>('content')
+let loadRevision = 0
 const displayCityName = computed(
   () =>
     currentCity.value?.name ??
     (import.meta.env.DEV ? '东营' : '选择城市'),
 )
 
+onLoad((routeQuery: PortalRouteQuery | undefined) => {
+  restoreDevelopmentFixtureState(routeQuery?.portalFixtureState)
+
+  if (import.meta.env.DEV) {
+    if (!currentCity.value) {
+      currentCityStore.setCurrentCity({
+        code: '370500',
+        name: '东营',
+        provinceCode: '370000',
+      })
+    }
+  }
+})
+
+function restoreDevelopmentFixtureState(
+  fixtureState: string | undefined,
+): void {
+  if (!import.meta.env.DEV) {
+    return
+  }
+
+  if (
+    fixtureState === 'loading' ||
+    fixtureState === 'empty' ||
+    fixtureState === 'error'
+  ) {
+    developmentFixtureState.value = fixtureState
+  }
+}
+
 onMounted(() => {
   void loadPortalContent()
 })
 
+onPageScroll(({ scrollTop }) => {
+  portalSnapshot.saveScrollTop(scrollTop)
+})
+
+onShow(() => {
+  void restorePortalScroll()
+})
+
+async function restorePortalScroll(): Promise<void> {
+  if (portalSnapshot.scrollTop <= 0) {
+    return
+  }
+
+  await nextTick()
+  uni.pageScrollTo({
+    scrollTop: portalSnapshot.scrollTop,
+    duration: 0,
+  })
+}
+
 async function loadPortalContent(): Promise<void> {
+  const cityCode = currentCity.value?.code
+  const revision = ++loadRevision
   isLoading.value = true
   loadError.value = ''
 
+  if (!cityCode) {
+    content.value = EMPTY_PORTAL_CONTENT
+    isLoading.value = false
+    return
+  }
+
+  if (
+    import.meta.env.DEV &&
+    developmentFixtureState.value === 'loading'
+  ) {
+    return
+  }
+
   try {
-    if (import.meta.env.DEV) {
-      const { DEVELOPMENT_PORTAL_CONTENT } = await import(
-        '../../../data/fixtures/inspection-portal.fixture'
-      )
-      content.value = DEVELOPMENT_PORTAL_CONTENT
-    } else {
+    if (
+      import.meta.env.DEV &&
+      developmentFixtureState.value === 'error'
+    ) {
+      developmentFixtureState.value = 'content'
+      throw new Error('Development portal state failure')
+    }
+
+    if (
+      import.meta.env.DEV &&
+      developmentFixtureState.value === 'empty'
+    ) {
       content.value = EMPTY_PORTAL_CONTENT
+      return
+    }
+
+    const catalogQuery = await getInspectionCatalogQuery()
+    const nextContent = await catalogQuery.portal(cityCode)
+    if (revision === loadRevision) {
+      content.value = nextContent
     }
   } catch {
-    content.value = EMPTY_PORTAL_CONTENT
-    loadError.value = '巡检入口加载失败，请稍后重试'
+    if (revision === loadRevision) {
+      content.value = EMPTY_PORTAL_CONTENT
+      loadError.value = '巡检入口加载失败，请稍后重试'
+    }
   } finally {
-    isLoading.value = false
+    if (revision === loadRevision) {
+      isLoading.value = false
+      await restorePortalScroll()
+    }
   }
 }
 
@@ -92,6 +209,30 @@ function viewAllServices(): void {
   navigateToCatalog(buildPortalViewAllUrl(currentCity.value?.code))
 }
 
+async function startInspectionRequest(): Promise<void> {
+  const cityCode = currentCity.value?.code
+
+  if (!cityCode) {
+    showUnavailable('请先选择服务城市')
+    return
+  }
+
+  const result = await requestGateway?.startInspectionRequest({
+    cityCode,
+  })
+
+  if (!result || result.status === 'OPENED') {
+    return
+  }
+
+  if (result.status === 'LOGIN_REQUIRED') {
+    showUnavailable('请先登录后再发布巡检需求')
+    return
+  }
+
+  showUnavailable(result.message)
+}
+
 function showUnavailable(message: string): void {
   uni.showToast({
     title: message,
@@ -106,8 +247,7 @@ function showUnavailable(message: string): void {
       <PortalServiceHeader
         v-model:keyword="keyword"
         :city-name="displayCityName"
-        :weather-label="developmentWeatherLabel"
-        :unread-count="developmentUnreadCount"
+        :show-message-entry="showMessageEntry"
         @search="submitSearch"
         @select-city="showUnavailable('城市选择能力待平台接入')"
         @select-sibling="showUnavailable(`${$event}由平台统一接入`)"
@@ -122,7 +262,11 @@ function showUnavailable(message: string): void {
         <view v-else-if="loadError" class="portal-state">
           <text class="portal-state__title">暂时无法加载</text>
           <text class="portal-state__description">{{ loadError }}</text>
-          <button class="portal-state__action" @click="loadPortalContent">
+          <button
+            class="portal-state__action"
+            data-testid="portal-retry"
+            @click="loadPortalContent"
+          >
             重新加载
           </button>
         </view>
@@ -131,7 +275,7 @@ function showUnavailable(message: string): void {
           <InspectionHero
             :hero="content.hero"
             :show-request-action="showRequestAction"
-            @request="showUnavailable('发布巡检需求将在下一阶段接入')"
+            @request="startInspectionRequest"
           />
           <InspectionCategoryGrid
             :categories="content.categories"

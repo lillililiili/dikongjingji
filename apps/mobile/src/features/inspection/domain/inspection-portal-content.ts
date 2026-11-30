@@ -23,14 +23,14 @@ export interface InspectionPortalHero {
   accent: string
   description: string
   highlights: readonly string[]
-  imageUrl: string
+  imageUrl?: string
 }
 
 export interface InspectionPortalCategory {
   code: InspectionCategoryCode
   name: string
   subtitle: string
-  imageUrl: string
+  imageUrl?: string
 }
 
 export interface InspectionPortalGuarantee {
@@ -41,13 +41,26 @@ export interface InspectionPortalGuarantee {
   tone: InspectionVisualTone
 }
 
+export type InspectionPriceMode =
+  | 'STARTING_PRICE'
+  | 'PER_DISTANCE'
+  | 'PER_VISIT'
+  | 'PROJECT_QUOTE'
+
+export interface InspectionServicePrice {
+  mode: InspectionPriceMode
+  startingAmountMinor?: number
+  currency: 'CNY'
+  unitLabel?: string
+}
+
 export interface InspectionPortalHotService {
   id: string
   categoryCode: Exclude<InspectionCategoryCode, 'MORE'>
   title: string
   tag: string
   imageUrl?: string
-  priceLabel?: string
+  price?: InspectionServicePrice
   rating?: number
   servedCountLabel?: string
 }
