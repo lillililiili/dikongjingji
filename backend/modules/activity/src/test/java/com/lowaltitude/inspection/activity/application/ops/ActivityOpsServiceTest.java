@@ -368,6 +368,8 @@ class ActivityOpsServiceTest {
         int activeWaitlists;
         OffsetDateTime updatedAt;
         List<String> gallery = new ArrayList<>();
+        Double longitude;
+        Double latitude;
     }
 
     static final class FakeSession {
@@ -381,8 +383,10 @@ class ActivityOpsServiceTest {
         int capacity;
         int enrolledCount;
         String saleStatus = "ON_SALE";
+        String status = "ACTIVE";
         int version;
         long enrollmentCount;
+        long waitlistCount;
     }
 
     static final class FakeMapper implements ActivityOpsMapper {
@@ -440,7 +444,7 @@ class ActivityOpsServiceTest {
 
         private static SessionRow row(FakeSession s) {
             return new SessionRow(s.id, s.activityId, s.label, s.startsAt, s.endsAt, s.checkInOpensAt,
-                    s.enrollmentClosesAt, s.capacity, s.enrolledCount, "ACTIVE", s.saleStatus, s.version,
+                    s.enrollmentClosesAt, s.capacity, s.enrolledCount, s.status, s.saleStatus, s.version,
                     s.enrollmentCount);
         }
 
@@ -547,6 +551,63 @@ class ActivityOpsServiceTest {
         public int touch(UUID id, OffsetDateTime at) {
             activities.get(id).updatedAt = at;
             return 1;
+        }
+
+        @Override
+        public boolean activityExists(UUID id) {
+            return activities.containsKey(id);
+        }
+
+        @Override
+        public int upsertActivity(UUID id, ActivityValues values, Double longitude, Double latitude, String status,
+                                  OffsetDateTime at) {
+            FakeActivity a = activities.get(id);
+            if (a == null) {
+                a = new FakeActivity();
+                a.id = id;
+                a.values = values;
+                activities.put(id, a);
+            } else {
+                // 更新保持两个开关和报名须知的原值（和 SQL 的 ON CONFLICT 一致）。
+                a.values = new ActivityValues(values.type(), values.title(), values.subtitle(), values.coverUrl(),
+                        values.organizerId(), values.coOrganizerId(), values.cityCode(), values.venueName(),
+                        values.venueAddress(), values.scheduleNote(), values.priceMode(), values.priceAmountMinor(),
+                        values.minAge(), values.maxAge(), values.eligibilityNote(), values.seatNote(),
+                        values.refundNote(), a.values.enrollmentNotice(), a.values.waitlistAllowed(),
+                        a.values.teamEnrollmentAllowed());
+                a.version++;
+            }
+            a.longitude = latitude == null ? null : longitude;
+            a.latitude = longitude == null ? null : latitude;
+            a.status = status;
+            if ("PUBLISHED".equals(status) && a.firstPublishedAt == null) {
+                a.firstPublishedAt = at;
+            }
+            a.updatedAt = at;
+            return 1;
+        }
+
+        @Override
+        public int insertImportedSession(UUID id, UUID activityId, SessionValues values, String status,
+                                         OffsetDateTime at) {
+            insertSession(id, activityId, values, at);
+            sessions.get(id).status = status;
+            return 1;
+        }
+
+        @Override
+        public int updateImportedSession(UUID id, SessionValues values, String status, int version,
+                                         OffsetDateTime at) {
+            if (updateSession(id, values, version, at) != 1) {
+                return 0;
+            }
+            sessions.get(id).status = status;
+            return 1;
+        }
+
+        @Override
+        public long waitlistCount(UUID sessionId) {
+            return sessions.get(sessionId).waitlistCount;
         }
 
         @Override

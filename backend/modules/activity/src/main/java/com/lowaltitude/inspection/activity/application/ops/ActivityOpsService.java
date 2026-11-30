@@ -50,6 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>场次：新增的必须还没开始；开始了的不能再改；已有人报名的不能改开始、结束时间，名额不能少于已报名人数；
  *       有过报名单（任何状态）的不能删，只能停售。停售后 App 读成报名截止、不能再报，恢复售卖后照常。</li>
  *   <li>每个写操作在 activity_ops_change 里记一条（对象、动作、一句话说明、操作人显示名、时间），只追加。</li>
+ *   <li>批量导入（{@link #importActivities}，迁移 V007 加动作 IMPORT）按 ID 直接 upsert 活动并整份对齐场次，规则见那里。</li>
  * </ul>
  */
 public class ActivityOpsService {
@@ -351,6 +352,156 @@ public class ActivityOpsService {
                         + (stop ? "，已报名 " + current.enrolledCount() + " 人不受影响" : ""),
                 operator, name, at);
         return view(require(activityId));
+    }
+
+    // ---- 批量导入 ----
+
+    /**
+     * 批量导入（模板 04、04b）：校验在导入工具里做完，这里按 ID 直接 upsert，不走新建 / 上线，不做资质审核拦截
+     * （挂起机构的已上架内容由读取侧统一排除）。开关和报名须知不在模板里：新建为关 / 空，更新保持原值；图集不动。
+     * 场次整份对齐：按开始时间对上原有场次就改（已经开始的不再改；有人报名的不能改结束时间，名额不能少于已报名数），
+     * 没对上的新建；原有但这一批没有的——有过报名单或候补的不能删，改成停售（已有报名照常），没有的删掉。
+     * 每个活动记一条 IMPORT 改动记录，停售了几场写在里面。
+     */
+    @Transactional
+    public List<ActivityImport.Written> importActivities(List<ActivityImport.Activity> activities, String batchLabel,
+                                                         Operator operator) {
+        String name = operatorName(operator);
+        OffsetDateTime at = now();
+        List<ActivityImport.Written> written = new ArrayList<>();
+        for (ActivityImport.Activity activity : activities) {
+            if (activity.activityId() == null) {
+                throw new IllegalArgumentException("activity id is required");
+            }
+            if (activity.sessions().size() > MAX_SESSIONS) {
+                throw new OpsException(ActivityOpsError.SESSION_LIMIT);
+            }
+            boolean created = !mapper.activityExists(activity.activityId());
+            ActivityValues values = importedValues(activity);
+            String status = OpsText.enumValue(OpsActivityStatus.class, activity.status(), "status").name();
+            if (mapper.upsertActivity(activity.activityId(), values, activity.venueLongitude(),
+                    activity.venueLatitude(), status, at) < 1) {
+                throw new IllegalStateException("activity was not written");
+            }
+            SessionAlignment aligned = alignSessions(activity.activityId(), activity.sessions(), at);
+            written.add(new ActivityImport.Written(activity.reference(), activity.activityId(), created));
+            record(activity.activityId(), "ACTIVITY", activity.activityId(), "IMPORT",
+                    "批量导入（" + batchLabel + "）" + (created ? "新建" : "更新") + "活动“" + values.title() + "”，场次 新建 "
+                            + aligned.created() + "、更新 " + aligned.updated() + "、删除 " + aligned.deleted()
+                            + (aligned.stopped() > 0 ? "、有报名不能删改为停售 " + aligned.stopped() : "")
+                            + (aligned.untouched() > 0 ? "、已开始未改 " + aligned.untouched() : "")
+                            + "，状态 " + status, operator, name, at);
+        }
+        return written;
+    }
+
+    private record SessionAlignment(int created, int updated, int deleted, int stopped, int untouched) {
+    }
+
+    /** 导入的场次和原有场次对齐（见 {@link #importActivities}）。原有场次先锁住再动，和报名用同一把锁。 */
+    private SessionAlignment alignSessions(UUID activityId, List<ActivityImport.Session> imported,
+                                           OffsetDateTime at) {
+        List<SessionRow> remaining = new ArrayList<>(mapper.sessions(activityId));
+        int created = 0;
+        int updated = 0;
+        int deleted = 0;
+        int stopped = 0;
+        int untouched = 0;
+        for (ActivityImport.Session session : imported) {
+            SessionValues values = importedSession(session);
+            String status = "CANCELLED".equals(session.status()) ? "CANCELLED" : "ACTIVE";
+            SessionRow match = null;
+            for (SessionRow candidate : remaining) {
+                if (candidate.startsAt().isEqual(values.startsAt())) {
+                    match = candidate;
+                    break;
+                }
+            }
+            if (match == null) {
+                mapper.insertImportedSession(UUID.randomUUID(), activityId, values, status, at);
+                created++;
+                continue;
+            }
+            remaining.remove(match);
+            SessionRow current = lockSession(activityId, match.id());
+            if (!current.startsAt().isAfter(at)) {
+                untouched++;
+                continue;
+            }
+            if (current.enrolledCount() > 0 && !sameInstant(current.endsAt(), values.endsAt())) {
+                throw new OpsException(ActivityOpsError.SESSION_HAS_ENROLLMENTS);
+            }
+            if (values.capacity() < current.enrolledCount()) {
+                throw new OpsException(ActivityOpsError.CAPACITY_BELOW_ENROLLED);
+            }
+            if (mapper.updateImportedSession(current.id(), values, status, current.version(), at) != 1) {
+                throw new OpsException(ActivityOpsError.VERSION_CONFLICT);
+            }
+            updated++;
+        }
+        for (SessionRow leftover : remaining) {
+            SessionRow current = lockSession(activityId, leftover.id());
+            if (current.enrollmentCount() > 0 || mapper.waitlistCount(current.id()) > 0) {
+                // 和运营端删场次同一口径：有过报名单的不能删，只能停售；已经停售或取消的保持原样。
+                if (OpsSessionSaleStatus.ON_SALE.name().equals(current.saleStatus())
+                        && !"CANCELLED".equals(current.status())) {
+                    if (mapper.changeSaleStatus(current.id(), OpsSessionSaleStatus.STOPPED.name(), current.version(),
+                            at) != 1) {
+                        throw new OpsException(ActivityOpsError.VERSION_CONFLICT);
+                    }
+                    stopped++;
+                }
+                continue;
+            }
+            if (mapper.deleteSession(current.id(), current.version()) != 1) {
+                throw new OpsException(ActivityOpsError.VERSION_CONFLICT);
+            }
+            deleted++;
+        }
+        return new SessionAlignment(created, updated, deleted, stopped, untouched);
+    }
+
+    /** 导入的场次：时间先后和名额下限按库的约束兜底（名额上限按模板，不受运营端表单的 {@link #MAX_CAPACITY} 限制）。 */
+    private static SessionValues importedSession(ActivityImport.Session session) {
+        if (session.startsAt() == null || session.enrollmentClosesAt() == null) {
+            throw new IllegalArgumentException("session is incomplete");
+        }
+        if (session.capacity() < 1) {
+            throw new IllegalArgumentException("capacity is invalid");
+        }
+        if (session.endsAt() != null && !session.endsAt().isAfter(session.startsAt())) {
+            throw new IllegalArgumentException("session must end after it starts");
+        }
+        if (session.enrollmentClosesAt().isAfter(session.startsAt())) {
+            throw new IllegalArgumentException("enrollment must close before the session starts");
+        }
+        return new SessionValues(blank(session.label()), utc(session.startsAt()), utc(session.endsAt()),
+                utc(session.checkInOpensAt()), utc(session.enrollmentClosesAt()), session.capacity());
+    }
+
+    /** 模板列原样装成要写的字段（长度、枚举、引用已由导入工具校验，这里只去空白）；开关按新建的默认值给。 */
+    private static ActivityValues importedValues(ActivityImport.Activity activity) {
+        ActivityType type = OpsText.enumValue(ActivityType.class, activity.type(), "type");
+        ActivityPriceMode priceMode = OpsText.enumValue(ActivityPriceMode.class, activity.priceMode(), "priceMode");
+        Long amount = priceMode == ActivityPriceMode.PER_PERSON ? activity.priceAmountMinor() : null;
+        if (priceMode == ActivityPriceMode.PER_PERSON && (amount == null || amount < 0)) {
+            throw new IllegalArgumentException("price amount is invalid");
+        }
+        if (activity.organizerId() == null) {
+            throw new IllegalArgumentException("organizer is required");
+        }
+        if (activity.title() == null || activity.title().isBlank() || activity.cityCode() == null
+                || activity.venueName() == null || activity.venueAddress() == null) {
+            throw new IllegalArgumentException("activity is incomplete");
+        }
+        if ((activity.venueLongitude() == null) != (activity.venueLatitude() == null)) {
+            throw new IllegalArgumentException("venue location needs both coordinates");
+        }
+        return new ActivityValues(type.name(), activity.title().strip(), blank(activity.subtitle()),
+                blank(activity.coverUrl()), activity.organizerId(), activity.coOrganizerId(), activity.cityCode().strip(),
+                activity.venueName().strip(), activity.venueAddress().strip(), blank(activity.scheduleNote()),
+                priceMode.name(), amount, activity.minAge(), activity.maxAge(), blank(activity.eligibilityNote()),
+                blank(activity.seatNote()), blank(activity.refundNote()), null, false, false);
     }
 
     /** 改场次、恢复售卖：锁住、版本对、没取消、还没开始。 */
