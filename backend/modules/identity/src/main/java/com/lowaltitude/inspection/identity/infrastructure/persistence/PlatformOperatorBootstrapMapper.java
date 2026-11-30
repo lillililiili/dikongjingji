@@ -40,13 +40,13 @@ public interface PlatformOperatorBootstrapMapper {
     UUID insertPlatformOrganization(@Param("code") String code, @Param("name") String name,
                                     @Param("at") OffsetDateTime at);
 
-    /** 身份审计：启动时建了平台运营账号（没有操作人，请求号固定）。 */
+    /** 身份审计：启动时建了平台运营或平台客服账号（action 为 PLATFORM_OPERATOR_BOOTSTRAP / PLATFORM_SUPPORT_BOOTSTRAP，没有操作人，请求号固定）。 */
     @Insert("""
             INSERT INTO identity_auth_audit (actor_user_id, action_code, target_type, target_id, organization_id,
                                              request_id, result_code, occurred_at)
-            VALUES (NULL, 'PLATFORM_OPERATOR_BOOTSTRAP', 'IDENTITY_USER', #{accountId}, #{organizationId},
+            VALUES (NULL, #{action}, 'IDENTITY_USER', #{accountId}, #{organizationId},
                     'startup-bootstrap', 'CREATED', #{at})
             """)
     int recordBootstrap(@Param("accountId") UUID accountId, @Param("organizationId") UUID organizationId,
-                        @Param("at") OffsetDateTime at);
+                        @Param("action") String action, @Param("at") OffsetDateTime at);
 }

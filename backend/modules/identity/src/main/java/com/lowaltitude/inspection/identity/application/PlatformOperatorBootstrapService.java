@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 首个平台运营账号的一次性引导（S6）。生产库里没有任何平台运营账号时运营端登录不了，运营端也不能授平台角色；
  * 这里在启动时（只在运维设了登录名时）经身份模块建一个账号：挂在平台机构下（没有平台机构就建一个），授全局的
- * PLATFORM_OPERATOR。账号体系、口令摘要（BCrypt）和授角色的写法都沿用机构入驻，不另起一套。
+ * PLATFORM_OPERATOR（或 PLATFORM_SUPPORT，建首个平台客服）。账号体系、口令摘要（BCrypt）和授角色的写法都沿用机构入驻，不另起一套。
  *
  * <p>登录名已存在时什么都不改（不改口令、不加角色），所以变量忘了删、重启多少次都不会覆盖口令。口令只在要建账号时才读，
  * 只拿来算摘要，不进日志、异常和审计。
@@ -23,6 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlatformOperatorBootstrapService {
 
     public static final String ROLE = "PLATFORM_OPERATOR";
+    /** 2026-11-30 起同一引导也能建首个平台客服账号（PLATFORM_BOOTSTRAP_OPERATOR_ROLE=PLATFORM_SUPPORT）。 */
+    public static final String SUPPORT_ROLE = "PLATFORM_SUPPORT";
+    public static final String DEFAULT_SUPPORT_DISPLAY_NAME = "平台客服";
     public static final String PLATFORM_ORGANIZATION_CODE = "PLATFORM";
     public static final String PLATFORM_ORGANIZATION_NAME = "平台";
     public static final String DEFAULT_DISPLAY_NAME = "平台运营";
@@ -58,11 +61,23 @@ public class PlatformOperatorBootstrapService {
 
     @Transactional
     public Outcome ensurePlatformOperator(String loginName, String displayName, Supplier<String> password) {
+        return ensurePlatformAccount(loginName, displayName, ROLE, password);
+    }
+
+    /** role 只认 PLATFORM_OPERATOR、PLATFORM_SUPPORT；空按 PLATFORM_OPERATOR。 */
+    @Transactional
+    public Outcome ensurePlatformAccount(String loginName, String displayName, String role,
+                                         Supplier<String> password) {
+        String roleCode = role == null || role.isBlank() ? ROLE : role.strip();
+        if (!ROLE.equals(roleCode) && !SUPPORT_ROLE.equals(roleCode)) {
+            throw new RejectedException("角色只能是 " + ROLE + " 或 " + SUPPORT_ROLE);
+        }
         String login = loginName == null ? "" : loginName.strip();
         if (!OrganizationOnboardingService.LOGIN_NAME.matcher(login).matches()) {
             throw new RejectedException("登录名要以小写字母开头，4–32 位小写字母、数字、下划线或短横线");
         }
-        String name = displayName == null || displayName.isBlank() ? DEFAULT_DISPLAY_NAME : displayName.strip();
+        String name = displayName == null || displayName.isBlank()
+                ? (ROLE.equals(roleCode) ? DEFAULT_DISPLAY_NAME : DEFAULT_SUPPORT_DISPLAY_NAME) : displayName.strip();
         if (name.length() > OrganizationOnboardingService.MAX_DISPLAY_NAME) {
             throw new RejectedException("显示名最多 " + OrganizationOnboardingService.MAX_DISPLAY_NAME + " 个字");
         }
@@ -82,10 +97,11 @@ public class PlatformOperatorBootstrapService {
             return Outcome.ALREADY_EXISTS;
         }
         accounts.insertMember(organizationId, accountId, at);
-        if (accounts.grantRole(accountId, ROLE, null) != 1) {
-            throw new IllegalStateException("role " + ROLE + " is missing or inactive; identity migrations did not run");
+        if (accounts.grantRole(accountId, roleCode, null) != 1) {
+            throw new IllegalStateException("role " + roleCode + " is missing or inactive; identity migrations did not run");
         }
-        mapper.recordBootstrap(accountId, organizationId, at);
+        mapper.recordBootstrap(accountId, organizationId,
+                ROLE.equals(roleCode) ? "PLATFORM_OPERATOR_BOOTSTRAP" : "PLATFORM_SUPPORT_BOOTSTRAP", at);
         return Outcome.CREATED;
     }
 

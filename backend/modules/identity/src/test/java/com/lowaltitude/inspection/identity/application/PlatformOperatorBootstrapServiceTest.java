@@ -68,7 +68,7 @@ class PlatformOperatorBootstrapServiceTest {
         verify(accounts).insertAccount("ops-admin", "平台运营", "bcrypt-digest", PLATFORM_ORG, AT);
         verify(accounts).insertMember(PLATFORM_ORG, ACCOUNT, AT);
         verify(accounts).grantRole(ACCOUNT, "PLATFORM_OPERATOR", null);
-        verify(mapper).recordBootstrap(ACCOUNT, PLATFORM_ORG, AT);
+        verify(mapper).recordBootstrap(ACCOUNT, PLATFORM_ORG, "PLATFORM_OPERATOR_BOOTSTRAP", AT);
         verify(mapper, never()).insertPlatformOrganization(anyString(), anyString(), any());
     }
 
@@ -99,7 +99,7 @@ class PlatformOperatorBootstrapServiceTest {
 
         assertThat(reads).hasValue(0);
         verifyNoInteractions(accounts);
-        verify(mapper, never()).recordBootstrap(any(), any(), any());
+        verify(mapper, never()).recordBootstrap(any(), any(), any(), any());
     }
 
     @Test
@@ -161,7 +161,7 @@ class PlatformOperatorBootstrapServiceTest {
         assertThatThrownBy(() -> service.ensurePlatformOperator("ops-admin", null, () -> STRONG))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("PLATFORM_OPERATOR");
-        verify(mapper, never()).recordBootstrap(any(), any(), any());
+        verify(mapper, never()).recordBootstrap(any(), any(), any(), any());
 
         when(mapper.loginNameTaken("ops-root")).thenReturn(false);
         when(mapper.findActivePlatformOrganization("PLATFORM")).thenReturn(null);
@@ -170,5 +170,27 @@ class PlatformOperatorBootstrapServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("organization code PLATFORM");
         verify(accounts, never()).insertAccount(eq("ops-root"), anyString(), anyString(), isNull(), any());
+    }
+    @Test
+    void createsAPlatformSupportAccountWhenAsked() {
+        when(mapper.loginNameTaken("cs-lead")).thenReturn(false);
+        when(mapper.findActivePlatformOrganization("PLATFORM")).thenReturn(PLATFORM_ORG);
+        when(accounts.insertAccount(eq("cs-lead"), eq("平台客服"), anyString(), eq(PLATFORM_ORG), any()))
+                .thenReturn(ACCOUNT);
+        when(accounts.grantRole(ACCOUNT, "PLATFORM_SUPPORT", null)).thenReturn(1);
+
+        assertThat(service.ensurePlatformAccount("cs-lead", null, "PLATFORM_SUPPORT", () -> STRONG))
+                .isEqualTo(Outcome.CREATED);
+
+        verify(accounts).grantRole(ACCOUNT, "PLATFORM_SUPPORT", null);
+        verify(mapper).recordBootstrap(eq(ACCOUNT), eq(PLATFORM_ORG), eq("PLATFORM_SUPPORT_BOOTSTRAP"), any());
+    }
+
+    @Test
+    void rejectsOtherRoles() {
+        assertThatThrownBy(() -> service.ensurePlatformAccount("ops-admin", null, "CUSTOMER", () -> STRONG))
+                .isInstanceOf(PlatformOperatorBootstrapService.RejectedException.class)
+                .hasMessageContaining("角色");
+        verifyNoInteractions(accounts);
     }
 }
