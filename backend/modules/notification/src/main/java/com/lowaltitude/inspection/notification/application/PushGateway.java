@@ -25,8 +25,16 @@ public interface PushGateway {
             String title,
             String body,
             NotificationTargetType targetType,
-            UUID targetId
+            UUID targetId,
+            /** 和站内信的 targetSubId 一样（巡检交付的那一次等）；没有为 null。 */
+            UUID targetSubId
     ) {
+
+        public PushMessage(UUID deviceId, UUID accountId, PushPlatform platform, String clientId,
+                           NotificationCategory category, String title, String body,
+                           NotificationTargetType targetType, UUID targetId) {
+            this(deviceId, accountId, platform, clientId, category, title, body, targetType, targetId, null);
+        }
     }
 
     enum PushPlatform {

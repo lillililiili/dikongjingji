@@ -1,17 +1,21 @@
 <script setup lang="ts">
 import { onLaunch, onShow } from '@dcloudio/uni-app'
 
+import { installPushOpener, pushOpenerReady } from './app-shell/navigation/push-open'
 import { warmUpInspectionLanEndpoint } from './features/inspection/data/service-flow/inspection-lan-endpoint'
 import { reportPushDevice } from './features/message/application/push-registration-client'
 
 onLaunch(() => {
   warmUpInspectionLanEndpoint()
+  // Tapping a push opens the page its in-app message opens; a tap that starts the App waits for onShow.
+  installPushOpener()
 })
 
 // S5-9: report this device's push id when the App comes to the front (launch included). H5 has none
 // and reports nothing; the same account, device and city are reported once.
 onShow(() => {
   reportPushDevice()
+  pushOpenerReady()
 })
 </script>
 

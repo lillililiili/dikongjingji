@@ -42,7 +42,7 @@ public final class PushDispatcher {
         int sent = 0;
         for (PushDeviceRow device : store.activeDevicesOf(notification.recipientId(), since())) {
             if (send(device, notification.category(), notification.title(), notification.body(),
-                    notification.targetType(), notification.targetId())) {
+                    notification.targetType(), notification.targetId(), notification.targetSubId())) {
                 sent++;
             }
         }
@@ -58,7 +58,7 @@ public final class PushDispatcher {
             List<PushDeviceRow> page = store.activeDevicesPage(cityCode, after, since, AUDIENCE_BATCH);
             for (PushDeviceRow device : page) {
                 if (send(device, NotificationCategory.SYSTEM_NOTICE, title, summary,
-                        NotificationTargetType.SYSTEM_NOTICE, noticeId)) {
+                        NotificationTargetType.SYSTEM_NOTICE, noticeId, null)) {
                     sent++;
                 }
             }
@@ -70,10 +70,10 @@ public final class PushDispatcher {
     }
 
     private boolean send(PushDeviceRow device, NotificationCategory category, String title, String body,
-                         NotificationTargetType targetType, UUID targetId) {
+                         NotificationTargetType targetType, UUID targetId, UUID targetSubId) {
         try {
             gateway.send(new PushMessage(device.id(), device.accountId(), PushPlatform.valueOf(device.platform()),
-                    device.pushClientId(), category, title, body, targetType, targetId));
+                    device.pushClientId(), category, title, body, targetType, targetId, targetSubId));
             return true;
         } catch (RuntimeException exception) {
             log.warn("push to device {} failed", device.id(), exception);

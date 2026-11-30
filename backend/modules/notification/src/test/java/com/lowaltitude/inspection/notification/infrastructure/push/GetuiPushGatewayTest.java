@@ -137,7 +137,7 @@ class GetuiPushGatewayTest {
         assertThat(payload.path("targetType").asText()).isEqualTo("TRADE_ORDER");
         assertThat(payload.path("targetId").asText()).isEqualTo(TARGET.toString());
         assertThat(payload.path("category").asText()).isEqualTo("TRADE_LOGISTICS");
-        assertThat(payload.fieldNames()).toIterable().containsExactlyInAnyOrder("targetType", "targetId", "category");
+        assertThat(payload.fieldNames()).toIterable().containsExactlyInAnyOrder("targetType", "targetId", "targetSubId", "category");
 
         JsonNode ios = push.path("push_channel").path("ios");
         assertThat(ios.path("type").asText()).isEqualTo("notify");
