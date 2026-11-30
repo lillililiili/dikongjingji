@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   beijingDateAfterDays,
   describeVisitChangeFailure,
+  neighbourPlannedDates,
+  shiftIsoDate,
   validateRescheduleRequest,
   validateReworkReason,
 } from '../application/service-flow/visit-change'
@@ -24,6 +26,25 @@ describe('reschedule request input (F18)', () => {
     expect(validateRescheduleRequest({ requestedDate: '2026-12-03', reason: '现场施工', plannedDate: '2026-12-03' }, today))
       .toBe('新日期和原定日期相同，请换一天')
     expect(validateRescheduleRequest({ requestedDate: '2026-12-05', reason: '现场施工' }, today)).toBeNull()
+  })
+
+  // 服务端要求新日期在上一次和下一次巡检之间，不满足时只回“方案信息无效”，这里先说清楚。
+  it('keeps the new date between the visits before and after it', () => {
+    const today = '2026-11-30'
+    const visits = [
+      { id: 'v2', visitNo: 2, plannedDate: '2026-12-10' },
+      { id: 'v1', visitNo: 1, plannedDate: '2026-12-08' },
+      { id: 'v3', visitNo: 3, plannedDate: '2026-12-14' },
+    ]
+    expect(neighbourPlannedDates(visits, 'v1')).toEqual({ previousDate: undefined, nextDate: '2026-12-10' })
+    expect(neighbourPlannedDates(visits, 'v2')).toEqual({ previousDate: '2026-12-08', nextDate: '2026-12-14' })
+    expect(neighbourPlannedDates(visits, 'missing')).toEqual({})
+    const second = { reason: '现场施工', plannedDate: '2026-12-10', previousDate: '2026-12-08', nextDate: '2026-12-14' }
+    expect(validateRescheduleRequest({ ...second, requestedDate: '2026-12-08' }, today)).toBe('新日期要晚于上一次巡检（12/08）')
+    expect(validateRescheduleRequest({ ...second, requestedDate: '2026-12-14' }, today)).toBe('新日期要早于下一次巡检（12/14）')
+    expect(validateRescheduleRequest({ ...second, requestedDate: '2026-12-11' }, today)).toBeNull()
+    expect(shiftIsoDate('2026-12-31', 1)).toBe('2027-01-01')
+    expect(shiftIsoDate('2026-12-01', -1)).toBe('2026-11-30')
   })
 
   it('counts days in Beijing time', () => {

@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import {
   RESCHEDULE_REASON_MAX,
   beijingDateAfterDays,
+  shiftIsoDate,
   validateRescheduleRequest,
 } from '../../../application/service-flow/visit-change'
 import { formatMonthDay } from '../../shared/service-flow-format'
@@ -13,6 +14,9 @@ import { formatMonthDay } from '../../shared/service-flow-format'
 const props = defineProps<{
   visitNo: number
   plannedDate: string
+  /** 上一次、下一次巡检的计划日期；新日期只能选在两者之间。 */
+  previousDate?: string
+  nextDate?: string
   isSubmitting: boolean
 }>()
 
@@ -22,7 +26,12 @@ const emit = defineEmits<{
 }>()
 
 const today = beijingDateAfterDays(0)
-const minDate = beijingDateAfterDays(1)
+const tomorrow = beijingDateAfterDays(1)
+const minDate = computed(() => {
+  const afterPrevious = props.previousDate ? shiftIsoDate(props.previousDate, 1) : ''
+  return afterPrevious > tomorrow ? afterPrevious : tomorrow
+})
+const maxDate = computed(() => props.nextDate ? shiftIsoDate(props.nextDate, -1) : undefined)
 const requestedDate = ref('')
 const reason = ref('')
 const error = ref('')
@@ -36,7 +45,13 @@ function pickDate(event: { detail: { value: string } }): void {
 
 function submit(): void {
   if (props.isSubmitting) return
-  const problem = validateRescheduleRequest({ requestedDate: requestedDate.value, reason: reason.value, plannedDate: props.plannedDate }, today)
+  const problem = validateRescheduleRequest({
+    requestedDate: requestedDate.value,
+    reason: reason.value,
+    plannedDate: props.plannedDate,
+    previousDate: props.previousDate,
+    nextDate: props.nextDate,
+  }, today)
   if (problem) {
     error.value = problem
     return
@@ -51,7 +66,7 @@ function submit(): void {
     <view class="reschedule-sheet__panel" role="dialog" aria-modal="true" :aria-label="`申请第 ${visitNo} 次巡检改期`">
       <text class="reschedule-sheet__title">申请第 {{ visitNo }} 次巡检改期</text>
       <text class="reschedule-sheet__hint">原定 {{ formatMonthDay(plannedDate) }} · 开始前 24 小时以前可申请，服务商确认后生效</text>
-      <picker mode="date" :value="requestedDate" :start="minDate" @change="pickDate">
+      <picker mode="date" :value="requestedDate || minDate" :start="minDate" :end="maxDate" @change="pickDate">
         <view class="reschedule-sheet__field" data-testid="reschedule-date">
           <text class="reschedule-sheet__label">新日期</text>
           <text :class="['reschedule-sheet__value', { 'reschedule-sheet__value--empty': !requestedDate }]">{{ dateText }}</text>

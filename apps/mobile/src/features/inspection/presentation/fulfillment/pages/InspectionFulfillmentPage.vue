@@ -23,7 +23,7 @@ import {
 } from '../../../navigation/inspection-routes'
 import { openNodePayment } from '../../../application/service-flow/node-payment'
 import { requestServiceOrderCancellation } from '../../../application/service-flow/service-order-cancellation'
-import { describeVisitChangeFailure } from '../../../application/service-flow/visit-change'
+import { describeVisitChangeFailure, neighbourPlannedDates } from '../../../application/service-flow/visit-change'
 import { TRADE_PREVIEW_ENABLED } from '@/features/trade/application/trade-preview'
 import { confirmInspectionServiceOrderCancellation } from '../../shared/service-order-change-ui'
 import { describeDuePayment } from '../../shared/payment-view'
@@ -101,6 +101,8 @@ const reschedulingVisitId = ref('')
 const rescheduleSubmitting = ref(false)
 const reschedulingVisit = computed(() =>
   order.value?.visits.find((visit) => visit.id === reschedulingVisitId.value) ?? null)
+const rescheduleBounds = computed(() =>
+  neighbourPlannedDates(order.value?.visits ?? [], reschedulingVisitId.value))
 
 function openReschedule(visitId: string): void {
   reschedulingVisitId.value = visitId
@@ -293,6 +295,8 @@ function showCustomerService(): void {
       v-if="reschedulingVisit"
       :visit-no="reschedulingVisit.visitNo"
       :planned-date="reschedulingVisit.plannedDate"
+      :previous-date="rescheduleBounds.previousDate"
+      :next-date="rescheduleBounds.nextDate"
       :is-submitting="rescheduleSubmitting"
       @close="reschedulingVisitId = ''"
       @submit="submitReschedule"

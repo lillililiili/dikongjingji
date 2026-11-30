@@ -10,9 +10,32 @@ export interface RescheduleRequestInput {
   reason: string
   /** 原定日期（ISO 日期）；给了就不允许改到同一天。 */
   plannedDate?: string
+  /** 上一次、下一次巡检的计划日期：服务端要求新日期落在两者之间（不含）。 */
+  previousDate?: string
+  nextDate?: string
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+const monthDay = (isoDate: string) => isoDate.slice(5).replace('-', '/')
+
+/** An ISO date (yyyy-MM-dd) moved by `days`. */
+export function shiftIsoDate(isoDate: string, days: number): string {
+  const date = new Date(isoDate + 'T00:00:00Z')
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+/** The planned dates of the visits just before and after this one, which bound a new date. */
+export function neighbourPlannedDates(
+  visits: ReadonlyArray<{ id: string; visitNo: number; plannedDate: string }>,
+  visitId: string,
+): { previousDate?: string; nextDate?: string } {
+  const sorted = [...visits].sort((a, b) => a.visitNo - b.visitNo)
+  const index = sorted.findIndex((visit) => visit.id === visitId)
+  if (index < 0) return {}
+  return { previousDate: sorted[index - 1]?.plannedDate, nextDate: sorted[index + 1]?.plannedDate }
+}
 
 /** Today's date in Beijing time (yyyy-MM-dd), shifted by `days`. */
 export function beijingDateAfterDays(days: number, now: Date = new Date()): string {
@@ -29,6 +52,13 @@ export function validateRescheduleRequest(
   if (input.requestedDate <= today) return '新日期要晚于今天'
   // 服务端对“改到原定那天”只回通用的 400（方案信息无效），这里先把话说清楚。
   if (input.plannedDate && input.requestedDate === input.plannedDate) return '新日期和原定日期相同，请换一天'
+  // 同样只回通用的 400：几次巡检的先后不能打乱。
+  if (input.previousDate && input.requestedDate <= input.previousDate) {
+    return `新日期要晚于上一次巡检（${monthDay(input.previousDate)}）`
+  }
+  if (input.nextDate && input.requestedDate >= input.nextDate) {
+    return `新日期要早于下一次巡检（${monthDay(input.nextDate)}）`
+  }
   const reason = input.reason.trim()
   if (!reason) return '请填写改期原因'
   if (Array.from(reason).length > RESCHEDULE_REASON_MAX) return `改期原因最多 ${RESCHEDULE_REASON_MAX} 字`
