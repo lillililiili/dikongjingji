@@ -284,6 +284,10 @@ Codex 不得一次性完成所有任务。`docs/07-codex-task-plan.md` 只约束
 - 首发城市：东营（370500）、济南（370100）。济南按 `docs/delivery/城市开通模板.md` 开城，首批各 2–3 家商家。
 - 为此要做的开发（不新增业务模块）：批量导入的活动与场次、场馆与项目、巡检和专业服务、发现内容四类从只能预检改为可写入（导入契约升版）；首个平台客服账号的启动引导（与平台运营同一机制）；四个服务商适配器；协议正文录入；公开开关打开后的逐页检查；L4 双端真机验收与发布包。
 - 仍不做：飞手端以外的新模块、企业结算与发票、仿真平台接入、小程序；§3 其余条目不变。
+- 已落地（2026-11-30，分支 `codex/launch-prep-20261130`，都未和真实服务联调）：
+  - 批量导入七类都能写入：导入契约 `openapi-ops-import.yaml` 1.1.0；改动记录加 `IMPORT` 动作，运营端契约升版为活动 1.3.0、场馆 1.3.0、线上体验 1.1.0、内容 1.1.0、巡检目录 1.2.0、专业服务 1.3.0；迁移为活动 `V007`、内容 `V007`、体验 `V011`、巡检 `V020`、专业服务 `V005`（只放宽改动记录动作的 CHECK）。
+  - 首个平台客服账号：启动引导加 `PLATFORM_BOOTSTRAP_OPERATOR_ROLE=PLATFORM_SUPPORT`。
+  - 适配器（`provider` 默认都是 none，开发环境仍是 fake）：短信 `identity.sms.provider=aliyun`；推送 `notification.push.provider=getui`；直播 `live.stream.provider=tencent`；弹幕与视频评论审核 `live.comments.provider`、`content.comments.provider=tencent`（审核接口失败时退回词表）；逆地理编码 `platform.map.provider=amap`，公开接口 `GET /api/v1/platform/map/regeo`（平台资源契约 1.1.0），App 地图选点拖动后预填地址。
 
 ### 2026-11-23 S6 上线补缺
 
