@@ -39,4 +39,24 @@ public interface InspectionProviderProfileMapper {
               AND status = 'DISABLED'
             """)
     int reactivate(@Param("providerId") UUID providerId);
+
+    /**
+     * 批量导入（模板 06）：没有这一行就建一行在用的（图标同样是 PROVIDER_INITIAL，三列按给的写）；有了就只改 logo、
+     * 资质说明、团队介绍三列，在用 / 停用不动。
+     */
+    @Insert("""
+            INSERT INTO inspection_provider_profile (
+                provider_id, logo_url, logo_asset_code, certification_label, team_description, status
+            )
+            VALUES (#{providerId}, #{logoUrl}, 'PROVIDER_INITIAL', #{certificationLabel}, #{teamDescription}, 'ACTIVE')
+            ON CONFLICT (provider_id) DO UPDATE
+            SET logo_url = EXCLUDED.logo_url,
+                certification_label = EXCLUDED.certification_label,
+                team_description = EXCLUDED.team_description,
+                version = inspection_provider_profile.version + 1,
+                updated_at = now()
+            """)
+    int upsertImported(@Param("providerId") UUID providerId, @Param("logoUrl") String logoUrl,
+                       @Param("certificationLabel") String certificationLabel,
+                       @Param("teamDescription") String teamDescription);
 }

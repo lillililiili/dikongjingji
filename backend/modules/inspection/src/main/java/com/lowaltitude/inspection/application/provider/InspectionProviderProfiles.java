@@ -1,7 +1,10 @@
 package com.lowaltitude.inspection.application.provider;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
+import com.lowaltitude.inspection.application.catalog.InspectionCatalogImport;
 import com.lowaltitude.inspection.infrastructure.persistence.InspectionProviderProfileMapper;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,6 +62,28 @@ public class InspectionProviderProfiles {
             }
         }
         return before;
+    }
+
+    /**
+     * 批量导入（模板 06）：机构没有资料行就新建一行在用的（图标 PROVIDER_INITIAL，logo、资质说明、团队介绍按给的写）；
+     * 有了就只更新这三列，在用 / 停用不动。返回每家机构是新建还是更新。
+     */
+    @Transactional
+    public List<InspectionCatalogImport.Written> importProfiles(List<InspectionCatalogImport.ProviderProfile> profiles) {
+        List<InspectionCatalogImport.Written> written = new ArrayList<>();
+        for (InspectionCatalogImport.ProviderProfile profile : profiles) {
+            if (profile.organizationId() == null) {
+                throw new IllegalArgumentException("provider is required");
+            }
+            boolean created = mapper.lockStatus(profile.organizationId()) == null;
+            if (mapper.upsertImported(profile.organizationId(), profile.logoUrl(), profile.certificationLabel(),
+                    profile.teamDescription()) != 1) {
+                throw new IllegalStateException("provider profile was not written");
+            }
+            written.add(new InspectionCatalogImport.Written(InspectionCatalogImport.Kind.PROVIDER_PROFILE,
+                    profile.organizationCode(), profile.organizationId(), created));
+        }
+        return written;
     }
 
     private static Status status(String code) {

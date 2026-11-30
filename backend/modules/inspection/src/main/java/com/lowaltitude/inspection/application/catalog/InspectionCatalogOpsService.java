@@ -286,6 +286,101 @@ public class InspectionCatalogOpsService {
         return changes(SERVICE, serviceId);
     }
 
+    // ---- 批量导入（S2-3，模板 06b–06f） ----
+
+    /**
+     * 批量导入的巡检服务：按导入工具给的 ID upsert（第一次是新建，之后是更新），不走版本号，也不做上架必填和资质拦截
+     * （挂起的机构由读取侧排除）。可服务城市（含中心点）和作业方式跟着服务整份替换；detailItems、bookingItems 为 null
+     * 表示这一批没带那张表，原有的不动，给了就整份替换（不在这一批里的只停用，预约和方案按编码引用过它们）。
+     * 每个服务记一条 IMPORT 改动记录。校验（枚举、长度、机构和城市存在）已在导入工具里做完，这里只查类目拿名称快照。
+     */
+    @Transactional
+    public List<InspectionCatalogImport.Written> importServices(List<InspectionCatalogImport.Service> services,
+                                                                String batchLabel, UUID operatorId,
+                                                                String operatorName) {
+        String operator = OpsText.operatorName(operatorName);
+        OffsetDateTime at = now();
+        List<InspectionCatalogImport.Written> written = new ArrayList<>();
+        for (InspectionCatalogImport.Service service : services) {
+            Objects.requireNonNull(service.serviceId(), "serviceId");
+            if (service.providerId() == null) {
+                throw new IllegalArgumentException("provider is required");
+            }
+            ServiceStatus status = OpsText.enumValue(ServiceStatus.class, service.status(), "status");
+            CategoryRow category = mapper.findCategory(service.categoryCode());
+            if (category == null) {
+                throw new OpsException(InspectionCatalogOpsError.CATEGORY_UNKNOWN);
+            }
+            PriceMode mode = OpsText.enumValue(PriceMode.class, service.priceMode(), "priceMode");
+            boolean priced = mode != PriceMode.PROJECT_QUOTE;
+            List<ServiceMethod> methods = new ArrayList<>(new LinkedHashSet<>(
+                    (service.methodCodes() == null ? List.<String>of() : service.methodCodes()).stream()
+                            .map(method -> OpsText.enumValue(ServiceMethod.class, method, "methodCodes"))
+                            .toList()));
+            // 可服务城市：06c 没给这个服务的城市时，至少覆盖它自己的主城市（没有中心点，不参与距离排序）。
+            List<InspectionCatalogImport.ServiceCity> cities = service.cities() == null ? List.of() : service.cities();
+            List<String> cityCodes = new ArrayList<>(new LinkedHashSet<>(cities.stream()
+                    .map(city -> cityCode(city.cityCode())).toList()));
+            if (cityCodes.isEmpty()) {
+                cityCodes.add(cityCode(service.cityCode()));
+            }
+            boolean created = !mapper.serviceExists(service.serviceId());
+            String serviceNo = service.serviceNo();
+            if (serviceNo == null && created) {
+                serviceNo = "INS-SVC-" + service.serviceId().toString().replace("-", "").substring(0, 12)
+                        .toUpperCase(Locale.ROOT);
+            }
+            ServiceFields fields = new ServiceFields(service.providerId(), service.title(), service.summary(),
+                    category.code(), category.name(), service.coverUrl(), cityCode(service.cityCode()), mode.name(),
+                    priced ? service.startingAmountMinor() : null, "CNY", priced ? service.unitCode() : null,
+                    priced ? service.unitLabel() : null, service.priceNote(), service.cancellationNote(),
+                    service.availability(), service.primaryAction(), service.includesReport());
+            if (mapper.upsertService(service.serviceId(), serviceNo, status.name(), fields, at) != 1) {
+                throw new IllegalStateException("inspection service was not written");
+            }
+            mapper.disableOtherCities(service.serviceId(), cityCodes, at);
+            for (String code : cityCodes) {
+                mapper.activateCity(service.serviceId(), code, at);
+            }
+            mapper.deleteOtherCoverageCenters(service.serviceId(), cityCodes);
+            for (InspectionCatalogImport.ServiceCity city : cities) {
+                mapper.upsertCoverageCenter(service.serviceId(), city.cityCode(), city.centerLongitude(),
+                        city.centerLatitude(), at);
+            }
+            mapper.deleteMethods(service.serviceId());
+            for (ServiceMethod method : methods) {
+                mapper.insertMethod(service.serviceId(), method.name(), at);
+            }
+            if (service.detailItems() != null) {
+                for (Section section : Section.values()) {
+                    List<InspectionCatalogImport.DetailItem> items = service.detailItems().stream()
+                            .filter(item -> section.name().equals(item.sectionType())).toList();
+                    mapper.disableOtherDetailItems(service.serviceId(), section.name(),
+                            items.stream().map(InspectionCatalogImport.DetailItem::itemCode).toList(), at);
+                    for (InspectionCatalogImport.DetailItem item : items) {
+                        mapper.upsertImportedDetailItem(service.serviceId(), section.name(), item.itemCode(),
+                                item.title(), item.description(), item.imageUrl(), item.displayOrder(), at);
+                    }
+                }
+            }
+            if (service.bookingItems() != null) {
+                mapper.disableOtherBookingItems(service.serviceId(),
+                        service.bookingItems().stream().map(InspectionCatalogImport.BookingItem::itemCode).toList(), at);
+                for (InspectionCatalogImport.BookingItem item : service.bookingItems()) {
+                    mapper.upsertBookingItem(service.serviceId(),
+                            new ItemRow(item.itemCode(), item.itemLabel(), item.description(), null),
+                            item.displayOrder(), at);
+                }
+            }
+            record(SERVICE, service.serviceId(), "IMPORT", "批量导入（" + batchLabel + "）" + (created ? "新建" : "更新")
+                    + "服务“" + service.title() + "”，城市 " + cityCodes.size() + " 个，状态 " + status.name(),
+                    operatorId, operator, at);
+            written.add(new InspectionCatalogImport.Written(InspectionCatalogImport.Kind.SERVICE,
+                    service.reference(), service.serviceId(), created));
+        }
+        return written;
+    }
+
     private ServiceDetailView changeStatus(UUID serviceId, Integer version, ServiceStatus target, UUID operatorId,
                                            String operatorName) {
         String operator = OpsText.operatorName(operatorName);
