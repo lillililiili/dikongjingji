@@ -524,6 +524,14 @@ function messageOf(error: unknown, fallback: string): string {
       />
 
       <text v-if="actionError" class="delivery__error">{{ actionError }}</text>
+      <!-- 退回整改 is also in the acceptance sheet; here so a customer with a problem finds it without
+           starting to accept (对报告有疑问 below opens the support chat, not a return). -->
+      <button
+        v-if="delivery && !isAccepted && !isReturned && !loadError"
+        class="delivery__rework-link"
+        data-testid="delivery-rework"
+        @click="openReworkSheet"
+      >报告有问题？退回整改 ›</button>
     </main>
 
     <view
@@ -580,6 +588,22 @@ function messageOf(error: unknown, fallback: string): string {
   flex-direction: column;
   color: #191919;
   background: #f5f7fc;
+}
+
+.delivery__rework-link::after {
+  border: 0;
+}
+
+/* Same quiet orange link as the acceptance sheet's. */
+.delivery__rework-link {
+  height: 36px;
+  margin: 0 4px 0 auto;
+  padding: 0;
+  border: 0;
+  color: #d94f00;
+  background: transparent;
+  font-size: 13px;
+  line-height: 36px;
 }
 
 /* S4-1: the fee of this visit after acceptance (board FulfillmentLater, m07). */

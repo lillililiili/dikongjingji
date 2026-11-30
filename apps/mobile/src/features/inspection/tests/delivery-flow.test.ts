@@ -138,3 +138,12 @@ describe('delivery page shown again', () => {
     expect(refreshBlock).not.toContain('isLoading')
   })
 })
+
+// 退回整改不只藏在验收弹层里：交付待验收时页面上也有入口，点开就是整改弹层。
+describe('rework entry on the delivery page', () => {
+  it('shows only while the delivery waits for acceptance and opens the rework sheet', () => {
+    const link = deliveryPageSource.slice(deliveryPageSource.indexOf('class="delivery__rework-link"') - 120)
+    expect(link.slice(0, 400)).toContain('v-if="delivery && !isAccepted && !isReturned && !loadError"')
+    expect(link.slice(0, 400)).toContain('@click="openReworkSheet"')
+  })
+})
