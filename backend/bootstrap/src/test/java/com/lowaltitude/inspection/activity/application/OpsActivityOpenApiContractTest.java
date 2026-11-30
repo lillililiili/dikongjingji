@@ -38,7 +38,7 @@ class OpsActivityOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.2.0");
+        checker.verifyAll("1.3.0");
         checker.verifyOpsErrors("OpsActivityErrorCode", ActivityOpsError.values());
     }
 
@@ -68,6 +68,6 @@ class OpsActivityOpenApiContractTest {
                 .get("properties"));
         assertThat(OpsContractChecker.strings(OpsContractChecker.map(change.get("action")).get("enum")))
                 .containsExactlyElementsOf(List.of("CREATE", "UPDATE", "PUBLISH", "OFFLINE", "DELETE", "STOP_SALE",
-                        "RESUME_SALE"));
+                        "RESUME_SALE", "IMPORT"));
     }
 }
