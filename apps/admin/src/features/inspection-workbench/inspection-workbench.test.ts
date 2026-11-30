@@ -258,6 +258,14 @@ describe('履约动作', () => {
     expect(canDecideReschedule({ status: 'IN_PROGRESS' }, visit())).toBe(false)
     expect(canDecideReschedule({ status: 'CANCELLED' }, visit({ reschedule: request }))).toBe(false)
 
+    // 改期申请没处理时不能开工（开工后就不能再同意改期），处理完照常。
+    const team = { assignments: [TEAM, { ...TEAM, type: 'DEVICE' as const, resourceId: 'd1', displayName: '设备' }],
+      visits: [] as ServiceVisit[], status: 'IN_PROGRESS' as const }
+    const startOf = (v: ServiceVisit) => visitActions(team, v).find((state) => state.action === 'SERVICE_STARTED')
+    expect(startOf(visit({ status: 'SCHEDULED', reschedule: request })))
+      .toEqual({ action: 'SERVICE_STARTED', enabled: false, reason: '客户申请了改期，先同意或拒绝' })
+    expect(startOf(visit({ status: 'SCHEDULED', reschedule: { ...request, status: 'REJECTED' } }))?.enabled).toBe(true)
+
     // 客户退回整改时，服务商要看到客户写的原因；重新交付后不再提示。
     const rework = { reason: '缺 3 号变压器的测温图', requestedAt: '2026-11-30T01:00:00Z', resolvedAt: null }
     expect(reworkNotice(visit({ status: 'REWORK', rework }))).toBe('客户退回整改：缺 3 号变压器的测温图')

@@ -64,11 +64,14 @@ export function visitActions(
       return [ok('SCHEDULE'), blocked('SERVICE_STARTED', '先排期')]
     case 'SCHEDULED': {
       const previous = order.visits.find((other) => other.visitNo === visit.visitNo - 1)
-      const start = !hasTeamAndDevice(order, visit)
-        ? blocked('SERVICE_STARTED', '先安排人员和设备（各至少一项）')
-        : previous && !visitServiceCompleted(previous)
-          ? blocked('SERVICE_STARTED', `第 ${previous.visitNo} 次巡检现场还没完成`)
-          : ok('SERVICE_STARTED')
+      // 客户的改期申请还没处理时先不开工：开工后就不能再同意改期了。
+      const start = visit.reschedule?.status === 'REQUESTED'
+        ? blocked('SERVICE_STARTED', '客户申请了改期，先同意或拒绝')
+        : !hasTeamAndDevice(order, visit)
+          ? blocked('SERVICE_STARTED', '先安排人员和设备（各至少一项）')
+          : previous && !visitServiceCompleted(previous)
+            ? blocked('SERVICE_STARTED', `第 ${previous.visitNo} 次巡检现场还没完成`)
+            : ok('SERVICE_STARTED')
       return [ok('SCHEDULE'), start]
     }
     // 客户退回整改（B2）：重新上传交付并发布，客户再验收。

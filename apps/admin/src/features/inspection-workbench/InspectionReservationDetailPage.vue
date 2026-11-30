@@ -335,7 +335,7 @@ onMounted(() => {
           <el-alert v-if="pilotError" type="error" :title="'接单飞手加载失败：' + pilotError" :closable="false">
             <el-button size="small" @click="loadPilots">重新加载飞手</el-button></el-alert>
           <el-table :data="order.visits" row-key="id" border>
-            <el-table-column label="第几次" width="80">
+            <el-table-column label="第几次" width="80" fixed="left">
               <template #default="{ row }">第 {{ (row as ServiceVisit).visitNo }} 次</template>
             </el-table-column>
             <el-table-column label="计划" width="180">
@@ -382,7 +382,7 @@ onMounted(() => {
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="300">
+            <el-table-column label="操作" width="300" fixed="right">
               <template #default="{ row }">
                 <template v-if="canDecideReschedule(order, row as ServiceVisit)">
                   <span class="action">
