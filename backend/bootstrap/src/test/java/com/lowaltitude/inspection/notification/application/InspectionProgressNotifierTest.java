@@ -67,6 +67,26 @@ class InspectionProgressNotifierTest {
                 .orElseThrow().title()).isEqualTo("现场巡检完成");
     }
 
+    // 服务商处理了客户的改期申请：同意、拒绝都告诉客户，点开回到那一次巡检（说明在履约页里看）。
+    @Test
+    void theProvidersRescheduleDecisionTellsTheCustomerAndOpensThatVisit() {
+        NewNotification approved = InspectionProgressNotifier
+                .toNotification(event("INSPECTION_VISIT_RESCHEDULE_APPROVED", VISIT, 1, null))
+                .orElseThrow();
+        assertThat(approved.title()).isEqualTo("改期已同意");
+        assertThat(approved.body()).isEqualTo("光伏电站巡检服务第 1 次巡检的改期申请已同意，服务商会按新日期重新排期。");
+        assertThat(approved.targetType()).isEqualTo(NotificationTargetType.INSPECTION_FULFILLMENT);
+        assertThat(approved.targetId()).isEqualTo(ORDER);
+        assertThat(approved.targetSubId()).isEqualTo(VISIT);
+
+        NewNotification rejected = InspectionProgressNotifier
+                .toNotification(event("INSPECTION_VISIT_RESCHEDULE_REJECTED", VISIT, 2, null))
+                .orElseThrow();
+        assertThat(rejected.title()).isEqualTo("改期未通过");
+        assertThat(rejected.body()).isEqualTo("光伏电站巡检服务第 2 次巡检的改期申请未通过，服务商的说明可在服务进度里查看。");
+        assertThat(rejected.targetSubId()).isEqualTo(VISIT);
+    }
+
     // 客户自己做的动作和中途进度不发通知。
     @Test
     void theCustomersOwnActionsAndInterimProgressAreNotNotified() {

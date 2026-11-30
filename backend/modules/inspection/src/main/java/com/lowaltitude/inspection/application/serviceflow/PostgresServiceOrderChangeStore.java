@@ -178,7 +178,16 @@ final class PostgresServiceOrderChangeStore implements ServiceOrderChangeStore {
 
     @Override
     public boolean decideReschedule(UUID requestId, RescheduleStatus status, String note, UUID actorId, Instant at) {
-        return mapper.decideReschedule(requestId, status.name(), note, actorId, at) == 1;
+        if (mapper.decideReschedule(requestId, status.name(), note, actorId, at) != 1) {
+            return false;
+        }
+        // 客户要知道申请的结果（站内信“服务进度”），和决定在同一个事务里记下。
+        mapper.findReschedule(requestId).ifPresent(request -> flow.insertOutbox("SERVICE_VISIT", request.visitId(),
+                status == RescheduleStatus.APPROVED
+                        ? "INSPECTION_VISIT_RESCHEDULE_APPROVED"
+                        : "INSPECTION_VISIT_RESCHEDULE_REJECTED",
+                at));
+        return true;
     }
 
     @Override
