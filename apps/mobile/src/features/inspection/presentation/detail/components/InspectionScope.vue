@@ -1,84 +1,76 @@
 <script setup lang="ts">
-import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
-
+import LineIcon from '@/shared/ui/LineIcon.vue'
 import type { DetailCapability } from '../../../domain/inspection-service-detail'
+import { scopeIcon } from '../detail-line-icons'
 
 defineProps<{
   items: readonly DetailCapability[]
+  categoryCode?: string
 }>()
 </script>
 
 <template>
-  <section class="detail-section inspection-scope">
-    <text class="detail-section__title">巡检项目</text>
+  <!-- Board InspDetail 服务内容: two columns of one-line tiles with an orange line icon. -->
+  <section class="detail-section inspection-scope" data-testid="detail-scope">
+    <text class="detail-section__title">服务内容</text>
     <view class="inspection-scope__grid">
       <view
-        v-for="item in items"
+        v-for="(item, index) in items"
         :key="item.code"
         class="inspection-scope__item"
       >
-        <UniIcons
-          :type="item.icon"
-          size="25"
-          :color="item.tone === 'green' ? '#18b85b' : '#ff6a00'"
-        />
-        <text>{{ item.label }}</text>
+        <LineIcon :d="scopeIcon(categoryCode ?? '', index)" :size="24" color="#ff6a00" />
+        <text class="inspection-scope__name">{{ item.label }}</text>
       </view>
     </view>
   </section>
 </template>
 
 <style scoped>
+/* Sizes and colours follow the 2026-11-14 prototype board InspDetail (390 wide). */
 .detail-section {
-  margin: 0 7px;
-  padding: 7px;
-  border: 1px solid #edf0f2;
-  border-radius: 11px;
+  display: flex;
+  margin: 0 16px;
+  padding: 14px;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 14px;
   background: #ffffff;
+  box-shadow: var(--app-card-shadow);
   box-sizing: border-box;
-  box-shadow: 0 3px 14px rgba(28, 36, 46, 0.055);
 }
 
 .detail-section__title {
-  display: block;
-  color: #1d2024;
-  font-size: 14px;
+  color: #202c42;
+  font-size: 16px;
   font-weight: 700;
+  line-height: 22px;
 }
 
 .inspection-scope__grid {
   display: grid;
-  margin-top: 5px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px;
+  gap: 8px;
 }
 
 .inspection-scope__item {
   display: flex;
   min-width: 0;
-  min-height: 35px;
-  padding: 4px 7px;
+  min-height: 48px;
+  padding: 0 10px;
   align-items: center;
   gap: 8px;
-  border: 1px solid #e8ebee;
   border-radius: 10px;
-  color: #444a53;
+  background: #f5f7fc;
   box-sizing: border-box;
-  font-size: 11px;
 }
 
-@media (max-width: 359px) {
-  .detail-section {
-    margin-right: 6px;
-    margin-left: 6px;
-    padding: 8px 7px;
-  }
-
-  .inspection-scope__item {
-    padding-right: 8px;
-    padding-left: 8px;
-    gap: 7px;
-    font-size: 10px;
-  }
+.inspection-scope__name {
+  min-width: 0;
+  color: #202c42;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  /* One line at 390; on a 320 phone a long name wraps rather than losing its end. */
 }
 </style>

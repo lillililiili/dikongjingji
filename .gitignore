@@ -5,12 +5,16 @@ coverage/
 unpackage/
 output/
 .planning/
+.runtime/
+.superpowers/
 .worktrees/
 audit-output/
 tmp/
+target/
 .idea/
 .vscode/
 *.local
 .env
 .env.*
+!apps/mobile/.env.production
 !.env.example

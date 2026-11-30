@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import LineIcon from '@/shared/ui/LineIcon.vue'
 import type { DetailProcessStep } from '../../../domain/inspection-service-detail'
+import { processStepIcon } from '../detail-line-icons'
 
 defineProps<{
   steps: readonly DetailProcessStep[]
@@ -7,102 +9,80 @@ defineProps<{
 </script>
 
 <template>
-  <section class="detail-section service-process">
+  <!-- Board InspDetail 服务流程: 28px pale-blue circles with a blue line icon, “›” between steps. -->
+  <section class="detail-section service-process" data-testid="detail-process">
     <text class="detail-section__title">服务流程</text>
     <view class="service-process__track">
-      <view
-        v-for="(step, index) in steps"
-        :key="step.code"
-        class="service-process__step"
-      >
-        <view class="service-process__marker">
-          <text>{{ index + 1 }}</text>
+      <template v-for="(step, index) in steps" :key="step.code">
+        <view class="service-process__step">
+          <view class="service-process__marker">
+            <LineIcon :d="processStepIcon(step.label, index)" :size="16" color="#2f80ed" :stroke-width="2" />
+          </view>
+          <text class="service-process__label">{{ step.label }}</text>
         </view>
-        <text class="service-process__label">{{ step.label }}</text>
-      </view>
+        <view v-if="index < steps.length - 1" class="service-process__arrow" aria-hidden="true">
+          <LineIcon name="chevronRight" :size="12" color="#91a0b4" :stroke-width="2.4" />
+        </view>
+      </template>
     </view>
   </section>
 </template>
 
 <style scoped>
+/* Sizes and colours follow the 2026-11-14 prototype board InspDetail (390 wide). */
 .detail-section {
-  margin: 0 7px;
-  padding: 6px;
-  border: 1px solid #edf0f2;
-  border-radius: 11px;
+  display: flex;
+  margin: 0 16px;
+  padding: 14px;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 14px;
   background: #ffffff;
+  box-shadow: var(--app-card-shadow);
   box-sizing: border-box;
-  box-shadow: 0 3px 14px rgba(28, 36, 46, 0.055);
 }
 
 .detail-section__title {
-  display: block;
-  color: #1d2024;
-  font-size: 14px;
+  color: #202c42;
+  font-size: 16px;
   font-weight: 700;
+  line-height: 22px;
 }
 
 .service-process__track {
-  position: relative;
-  display: grid;
-  margin-top: 3px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.service-process__track::before {
-  position: absolute;
-  top: 9px;
-  right: 12.5%;
-  left: 12.5%;
-  height: 2px;
-  background: #ff6a00;
-  content: "";
+  display: flex;
+  align-items: flex-start;
 }
 
 .service-process__step {
-  position: relative;
-  z-index: 1;
   display: flex;
   min-width: 0;
-  align-items: center;
+  flex: 1 1 0;
   flex-direction: column;
+  align-items: center;
+  gap: 4px;
 }
 
 .service-process__marker {
   display: flex;
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   align-items: center;
   justify-content: center;
-  border: 3px solid #ffffff;
   border-radius: 50%;
-  color: #ffffff;
-  background: #ff6a00;
-  box-sizing: border-box;
-  box-shadow: 0 0 0 1px rgba(255, 106, 0, 0.18);
-  font-size: 11px;
-  font-weight: 700;
+  background: #e6f0ff;
+}
+
+.service-process__arrow {
+  display: flex;
+  flex: none;
+  margin: 8px -6px 0;
 }
 
 .service-process__label {
-  margin-top: 3px;
-  color: #42474f;
-  font-size: 9px;
-  line-height: 1.35;
-  text-align: center;
+  color: #536178;
+  font-size: 12px;
+  line-height: 17px;
   white-space: nowrap;
-}
-
-@media (max-width: 359px) {
-  .detail-section {
-    margin-right: 6px;
-    margin-left: 6px;
-    padding-right: 7px;
-    padding-left: 7px;
-  }
-
-  .service-process__label {
-    font-size: 9px;
-  }
 }
 </style>

@@ -1,0 +1,2940 @@
+openapi: 3.1.0
+info:
+  title: Activity API
+  version: 1.4.2
+  description: |-
+    1.4.2 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
+
+    2026-11-24（接口和字段不变）：主办机构资质没审核通过（身份迁移 V013）时，它的活动列表里没有、详情 404、不能再报名和候补；已有的报名、改期、退款、核销照常。
+
+    1.0.0 (confirmed by the user on 2026-11-16, docs/redesign/03-App实现任务计划.md §7): the read-only
+    catalog of contests, training, study tours and open days for the home "赛事研学" channel: list,
+    session dates and detail with sessions. These three routes stay public.
+
+    1.1.0 (confirmed by the user on 2026-11-17, "按原型先做"): enrolment for free activities —
+    participants, enrolment, tickets, cancellation and check-in. Every new route needs a login
+    (bearer JWT). The account is always the subject of the access token: no parameter names another
+    account, and a participant or enrolment of another account is answered as not found.
+    Participant and enrolment routes need the CUSTOMER role; check-in needs the PROVIDER_OPERATOR
+    role and an organisation in the token.
+
+    报名规则：
+    - 未成年人由监护人账号添加为“子女”后代为报名；添加时监护人必须勾选确认。每个账号最多 10 个子女。
+    - 子女只收出生年月（YYYY-MM），不收证件号码和手机号；年龄按月份算周岁（到了出生的那个月就算满一岁）。
+      列表里的 age 按今天算，能不能报这一场、凭证上的年龄按场次当天算。日期都按北京时间（Asia/Shanghai）。
+    - “本人”是账号持有人，第一次读取参与人时按账号显示名自动建立，不能删除；不收出生年月，按成年人处理，
+      所以只有活动的年龄上限低于 18 岁时不能报。
+    - 1.1.0 只有免费活动（price.mode 为 FREE）可以在这里报名；1.2.0 起按人收费的活动也可以（见下面的收费报名规则）。
+      询价、候补、团队报名都不在这个版本。
+    - 一次报名可以带 1–10 个参与人，每人一张凭证（一人一码）。同一参与人在同一场次只有一张有效凭证，取消后可以重新报名。
+    - 场次开始前可以取消，可以只取消其中几张凭证；名下凭证全部取消后报名单变成已取消。场次开始后不能取消，已签到的凭证不能取消。
+    - 核销窗口：从场次的签到开放时间（checkInOpensAt，未设置时为开始前 1 小时）到场次结束（没有结束时间的场次到开始时间为止）。
+      只有活动的主办或承办机构的操作员能核销，别的机构的凭证当作不存在。重复核销返回第一次的结果（repeated 为 true），不改任何数据。
+    - 凭证的 EXPIRED 和报名单的 UPCOMING / FINISHED 是服务端按场次时间算出来的，不落库：场次结束后，没签到的凭证读成 EXPIRED，没取消的报名单读成 FINISHED。
+
+    1.2.0 (2026-11-19, docs/redesign/03-App实现任务计划.md §20, step E09): paid enrolment through the
+    unified trade module (contracts/openapi-trade.yaml 0.2.0). No new route: EnrollRequest gains
+    expectedAmountMinor, Enrollment gains payment, Ticket gains refund and the PENDING_PAYMENT status,
+    and two error codes are added (ACTIVITY_AMOUNT_CHANGED, ACTIVITY_PAYMENT_UNAVAILABLE).
+    ActivityPrice (list card and detail) gains onlinePayment, which tells the App whether the
+    enrolment form can take an online payment.
+
+    收费报名规则（E09）：
+    - 能在线付款的活动：按人收费（price.mode 为 PER_PERSON）、单价大于 0、主办机构登记了微信收款账户，
+      这时 price.onlinePayment 为 true。主办机构没登记时 onlinePayment 为 false，提交报名回 ACTIVITY_PAYMENT_UNAVAILABLE。
+      询价活动仍不能在线报名。
+    - 提交报名 = 占名额 + 建交易订单（来源 ACTIVITY，收款方是主办机构，钱进它自己的子商户号，平台不经手），
+      金额 = 单价 × 人数。请求要带页面看到的 expectedAmountMinor，和服务端算的不一致时回 ACTIVITY_AMOUNT_CHANGED，
+      页面重新读活动。收费活动不带 expectedAmountMinor 是 400。
+    - 付款时限 15 分钟，并且不晚于报名截止（payment.payBefore）。付款用交易接口：
+      POST /api/v1/trade/orders/{payment.tradeOrderId}/payments（收银台），付款结果只认验签后的回调或服务端查单。
+      付款前报名单的 payment.status 是 PENDING_PAYMENT，凭证是 PENDING_PAYMENT，没有凭证号（ticketCode 为 null），
+      不能核销；这几个人在这一场仍算已报名（ALREADY_ENROLLED），不能重复报。
+    - 付款到账：报名单 payment.status 变成 PAID，凭证变成 ACTIVE 并给出凭证号。
+    - 超时或取消：交易订单关闭，报名单 payment.status 变成 CLOSED（status 为 CANCELLED，进“已取消”页签），
+      凭证作废（CANCELLED，没有凭证号），名额释放。
+    - 关闭之后才到账的付款：场次没开始、名额够、这些人没有在这一场另报时恢复报名；否则整笔自动原路退款，报名单保持已关闭。
+    - 退改：场次开始前可以取消其中几位，每位按报名时的单价原路退款，提交即退（不用主办方确认）；已签到的不能退。
+      同一次取消的几位合成一笔退款，凭证上的 refund 给出这一位的金额和那笔退款的进度。
+    - 收费报名的订单不出现在交易的“商品订单”列表里，也不能用商家的发货、核销、退款接口操作。
+
+    1.3.0（2026-11-23，S3-1 第三部分“活动与场次”运营端，contracts/openapi-ops-activity.yaml 1.0.0）：没有新路由，
+    只多三个字段，数据由平台运营在运营端维护（迁移 V004）：
+    - ActivityDetail.gallery：图集，按顺序最多 9 张（只给带主机名的 HTTPS 地址），没有时为空数组；封面仍是 coverImage。
+    - ActivityDetail.enrollmentNotice：报名须知（多行文字，按换行分段显示），没有时为 null。
+    - ActivitySession.saleStopped：运营把这一场停售了。停售的场次 status 读成 CLOSED（报名截止），提交报名回
+      ACT_ENROLLMENT_NOT_OPEN；已有报名不受影响（能取消、退款、核销）；列表卡片和 enrolling 筛选也不把它当作可报名或已满。
+
+    Waitlist, team enrolment, rescheduling and results are not part of 1.3.0; 1.4.0 adds them (see below).
+    Bodies are returned bare, errors use the shared ApiError, like the other contracts.
+
+    1.3.0 (2026-11-23, docs/redesign/08-后续开发计划.md §5 D8, step S3-3): no route or field changes here. Organizer
+    operators also check in through the App's check-in workbench (contracts/openapi-checkin-workbench.yaml), which
+    records every attempt. There an operator may "登记放行" a ticket whose session does not match, or has ended, into
+    another session of the same activity that is open for check-in and has a seat: the ticket moves to that session and
+    is checked in, the seat moves with it. The enrolment keeps the session it was made for; the ticket reads CHECKED_IN.
+
+    1.4.0（2026-11-23，S5-3，docs/redesign/08-后续开发计划.md §5“候补、团队报名、改期”，
+    设计见 docs/redesign/S5-3-活动候补团队改期与结果.md）：候补、团队报名、改期、退改记录、结果记录。
+    - 候补（/api/v1/activity-waitlists）：满员且活动允许候补的场次（status 为 FULL_WAITLIST）可以排队，1–10 人，
+      候补期间不收费，随时可以放弃。名额放回来时（取消、没付款关闭、改期离开、候补放弃或超时）按加入先后转正：
+      从排在最前的开始，人数放得下的依次转正（同单几个人一起转正；这一单放不下时它继续排在最前，后面放得下的先转正）。
+      转正时名额为它占住，保留 15 分钟且不晚于场次开始，并发一条站内信“候补转正”（
+      contracts/openapi-notification.yaml 1.6.0）。保留时间内：免费的确认报名，收费的去付款（这时才建报名单和交易订单，
+      付款截止就是保留截止）。没在保留时间内确认或付款的作废，名额给下一位；活动开始时还在排队的候补结束。
+      团队报名不支持候补。
+    - 团队报名（/api/v1/activity-team-enrollments）：领队代报 2–20 人，一张团队报名单（Enrollment.kind 为 TEAM，
+      team 给团队名称、领队姓名和打码的领队手机），一人一码；现填的队员（只收姓名和出生年月）记成领队名下的“队员”
+      （ParticipantRelation.MEMBER），不出现在参与人页。收费的领队一次付清，之后按人取消、按人原路退款（同个人报名）。
+    - 改期（POST /api/v1/activity-enrollments/{enrollmentId}/reschedule）：场次开始前，整张报名单还没用的凭证改到同一活动
+      另一个可报名、名额够的场次，立即生效：原凭证作废，新场次一人一码重新发放；收费的不补差、不退款。
+      Enrollment.reschedule 给出改之前的场次（“原时间 / 新时间”），reschedulable 说明现在能不能改。
+    - 退改记录：每次取消（已付款或免费的）和改期记一条，Enrollment.changes 列出来（最近的在前），
+      GET .../changes/{changeId} 是退改详情（退款进度来自交易模块：已申请、退款中、已到账，带到账时间）。
+      取消接口的请求体加 reason（申请原因，可以不带）。
+    - 结果记录：主办或承办机构的操作员在 Web 工作台（/api/v1/provider/activity-*）给已签到的参与人录入完成情况、
+      成绩和证书说明；客户在 Ticket.result 里看到；第一次录入时发站内信“结果已发布”（同一张报名单一条）。
+      工作台名单的姓名只给姓、凭证号只给后 4 位。
+
+    1.4.1（2026-11-23，S6-02）：没有新路由、新字段。候补、团队报名两个开关（ActivityDetail.waitlistAllowed、
+    teamEnrollmentAllowed）从这一版起由平台运营在运营端设置（contracts/openapi-ops-activity.yaml 1.1.0），随时可以开关。
+    团队报名的服务端也看开关：活动没打开团队报名时 POST /api/v1/activity-team-enrollments 回 409
+    ACT_ENROLLMENT_UNSUPPORTED（同一个幂等键的重放仍返回第一次的报名单）；已有的团队报名单不受影响。关掉候补后不能再排队，
+    已经在排队或已转正的候补照常转正、确认或付款。
+servers:
+  - url: /
+paths:
+  /api/v1/activities:
+    get:
+      operationId: searchActivities
+      summary: List the activities of a city that still have a session ahead
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CityCode"
+        - name: type
+          in: query
+          required: false
+          description: Omit for all types
+          schema:
+            $ref: "#/components/schemas/ActivityType"
+        - name: date
+          in: query
+          required: false
+          description: Only activities with a session starting on this local date (Asia/Shanghai)
+          schema:
+            type: string
+            format: date
+        - name: enrolling
+          in: query
+          required: false
+          description: true keeps only activities with at least one session open for enrolment
+          schema:
+            type: boolean
+            default: false
+        - name: free
+          in: query
+          required: false
+          description: true keeps only activities whose price mode is FREE
+          schema:
+            type: boolean
+            default: false
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: >-
+            One page, ordered by the start of the session each card shows (earliest first), then by activity id.
+            Activities whose sessions have all started are left out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityPage"
+        "400":
+          description: Invalid city, type, date, page or size
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/activities/session-dates:
+    get:
+      operationId: listActivitySessionDates
+      summary: Local dates that have at least one session ahead, for the date strip
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CityCode"
+        - name: type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ActivityType"
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: Inclusive; at most 62 days after from
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Dates in ascending order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivitySessionDates"
+        "400":
+          description: Invalid city, type or date range
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/activities/{activityId}:
+    get:
+      operationId: getActivityDetail
+      summary: Detail of one published activity with all of its sessions
+      security: []
+      parameters:
+        - name: activityId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/CityCode"
+      responses:
+        "200":
+          description: Activity detail. Ended activities stay readable so old links keep working.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityDetail"
+        "400":
+          description: Invalid activity id or city
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Activity is not published, was removed, or belongs to another city
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/activity-participants:
+    get:
+      operationId: listMyActivityParticipants
+      summary: 当前账号的参与人，“本人”在最前，子女按添加先后
+      description: >-
+        第一次读取时按账号显示名补上“本人”（读不到显示名时叫“本人”）。
+        带 sessionId 时，每个参与人附上能不能报这一场以及原因（eligibility）；不带时 eligibility 为 null。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sessionId
+          in: query
+          required: false
+          description: 准备报名的场次
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: 参与人列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParticipantList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: sessionId 对应的场次不存在、活动未发布或场次已取消（COMMON_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      operationId: addMyChildParticipant
+      summary: 监护人添加一个未成年子女
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddChildRequest"
+      responses:
+        "201":
+          description: 新添加的子女
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Participant"
+        "400":
+          description: >-
+            姓名或出生年月无效、出生年月在将来、已满 18 周岁，或没有勾选监护人确认（COMMON_INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: >-
+            ACT_PARTICIPANT_LIMIT：这个账号已有 10 个子女。
+            ACT_PARTICIPANT_DUPLICATE：同名同出生年月的子女已在列表中。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/activity-participants/{participantId}:
+    put:
+      operationId: renameMyActivityParticipant
+      summary: 修改参与人的姓名（“本人”和子女都可以）
+      description: 已经生成的凭证保留报名时的姓名，不随之改变。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ParticipantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RenameParticipantRequest"
+      responses:
+        "200":
+          description: 改名后的参与人
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Participant"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: ACT_PARTICIPANT_DUPLICATE：改名后与另一个同出生年月的子女重复。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: deleteMyChildParticipant
+      summary: 删除一个子女
+      description: 删除后已有凭证保留报名时的快照，照片授权一并收回。“本人”不能删除。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ParticipantId"
+      responses:
+        "204":
+          description: 已删除
+        "400":
+          description: 参与人 ID 无效，或要删除的是“本人”（COMMON_INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/activity-participants/{participantId}/photo-use:
+    put:
+      operationId: setMyChildPhotoUse
+      summary: 授权或撤回“活动照片可公开使用”
+      description: 只对子女单独授权，默认不授权，可随时撤回。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ParticipantId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoUseRequest"
+      responses:
+        "200":
+          description: 更新后的参与人
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Participant"
+        "400":
+          description: 没有给出 authorized，或对象是“本人”（COMMON_INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/activity-enrollments:
+    post:
+      operationId: enrollInFreeActivity
+      summary: 给 1–10 个参与人报名一个场次（免费，或 1.2.0 起按人收费）
+      description: >-
+        名额在锁住场次后扣减。同一个 Idempotency-Key 带同样的活动、场次和参与人（顺序无关）重复提交，
+        返回第一次的报名单（200），不会多占名额，收费报名也不会建第二张交易订单；同一个键用于不同的请求返回 409。
+        幂等键按账号隔离。收费活动在同一步里建交易订单，返回的报名单 payment.status 为 PENDING_PAYMENT，
+        带 tradeOrderId 和 payBefore，凭证没有凭证号，付款后才生效。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnrollRequest"
+      responses:
+        "201":
+          description: 报名成功，每个参与人一张凭证
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Enrollment"
+        "200":
+          description: 同一个幂等键的重放，返回第一次的报名单（按现在的状态）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Enrollment"
+        "400":
+          description: >-
+            缺少或不是 UUID 的 Idempotency-Key；参与人为空、超过 10 个或有重复；没有同意报名须知；
+            收费活动没有带 expectedAmountMinor（COMMON_INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: >-
+            场次不存在或不属于这个活动、活动未发布、场次已取消，或者有参与人不是这个账号的（COMMON_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: >-
+            ACT_IDEMPOTENCY_KEY_REUSED：幂等键已用于不同的请求。
+            ACT_ENROLLMENT_UNSUPPORTED：活动既不免费也不是单价大于 0 的按人收费（询价等），暂不支持在线报名。
+            ACT_ENROLLMENT_NOT_OPEN：报名已截止或场次已结束。
+            ACT_PARTICIPANT_ALREADY_ENROLLED：有参与人在这一场已有有效或待付款的凭证。
+            ACT_SESSION_FULL：剩余名额不够这次的人数。
+            ACTIVITY_PAYMENT_UNAVAILABLE：收费活动的主办方暂未开通在线支付。
+            ACTIVITY_AMOUNT_CHANGED：expectedAmountMinor 和按当前单价算的应付金额不一致，请重新读活动。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: ACT_PARTICIPANT_NOT_ELIGIBLE：有参与人在场次当天不满足活动的年龄条件。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    get:
+      operationId: listMyActivityEnrollments
+      summary: “我的报名”的一页
+      description: 待参加按场次开始时间从近到远，已结束和已取消最近的在前。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: 页签；不传为 UPCOMING
+          schema:
+            $ref: "#/components/schemas/EnrollmentStatus"
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: 这一页的报名单，各带自己的凭证
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnrollmentPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/activity-enrollments/{enrollmentId}:
+    get:
+      operationId: getMyActivityEnrollment
+      summary: 一张报名单和它的凭证
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EnrollmentId"
+      responses:
+        "200":
+          description: 报名单
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Enrollment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/activity-enrollments/{enrollmentId}/cancel:
+    post:
+      operationId: cancelMyActivityEnrollment
+      summary: 取消报名，可以只取消其中几张凭证
+      description: >-
+        不带请求体或 ticketIds 为空：取消这张报名单里所有还没用的凭证（已签到的保留）。
+        取消的名额立即放回场次；名下凭证全部取消后报名单变成 CANCELLED。
+        已经取消的再取消一次没有变化，仍返回 200。
+        收费报名（1.2.0）：待付款的只能整张取消——关闭交易订单（发起过支付的先向微信查单、关单），
+        返回的报名单 payment.status 为 CLOSED；查单发现已经付了款时什么都不取消，返回已付款的报名单（payment.status 为 PAID），
+        要取消请再提交一次。已付款的按凭证取消，这次取消的几位按报名时的单价合成一笔原路退款，提交即退，
+        凭证的 refund 给出金额和进度。微信暂时不可用时回 503（TRADE_CHANNEL_UNAVAILABLE，见交易契约）。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EnrollmentId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelEnrollmentRequest"
+      responses:
+        "200":
+          description: 取消后的报名单
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Enrollment"
+        "400":
+          description: 报名单 ID 无效，或 ticketIds 里有不属于这张报名单的凭证（COMMON_INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >-
+            ACT_CANCEL_NOT_ALLOWED：场次已经开始，或点名要取消的凭证已签到；待付款的报名单只点名了其中几张凭证
+            （只能整张取消）；已付款的这几位已经不能在线退款（超过付款后一年或退款次数上限）。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/activity-checkins:
+    post:
+      operationId: checkInActivityTicket
+      summary: 主办或承办机构的操作员按凭证号核销
+      description: >-
+        需要 PROVIDER_OPERATOR 角色，机构取自令牌。凭证号不分大小写，前后空格忽略。
+        核销窗口从签到开放时间（未设置时为开始前 1 小时）到场次结束。
+        同一张凭证再核销一次返回第一次的时间，repeated 为 true，不改任何数据。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckinRequest"
+      responses:
+        "200":
+          description: 核销结果；重复核销也是 200
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Checkin"
+        "400":
+          description: 凭证号格式不对（COMMON_INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 不是服务商操作员，或令牌里没有机构（COMMON_FORBIDDEN）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: 没有这张凭证，或它属于别的机构主办、承办的活动（COMMON_NOT_FOUND）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "409":
+          description: >-
+            ACT_TICKET_NOT_VALID：凭证已取消，或还没付款（PENDING_PAYMENT）。
+            ACT_CHECKIN_NOT_OPEN：还没到签到开放时间，或场次已结束。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/activity-enrollments/{enrollmentId}/reschedule:
+    post:
+      operationId: rescheduleMyActivityEnrollment
+      summary: 改期：整张报名单改到同一活动的另一场（1.4.0）
+      description: >-
+        场次开始前，把这张报名单所有还没用的凭证改到同一活动的另一个可报名场次（status 为 OPEN，名额够这些人，
+        这些人在那一场没有另报，按新场次当天算年龄仍符合）。立即生效，不用主办方确认：原凭证作废（不再列在报名单里，
+        退改详情里能看到），新场次一人一码重新发放，名额跟着转过去；收费的不补差、不退款（同一活动同价）。
+        记一条 RESCHEDULE 退改记录（changes 的第一条），报名单的 reschedule 给出改之前的场次。
+        已经在目标场次了再提交一次没有变化，返回 200。原场次放出的名额按候补顺序转正。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EnrollmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RescheduleRequest"
+      responses:
+        "200":
+          description: 改期后的报名单
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Enrollment"
+        "400":
+          description: 报名单或场次 ID 无效，申请原因不是约定的取值（COMMON_INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >-
+            ACT_RESCHEDULE_NOT_ALLOWED：报名单待付款、已取消或已关闭；场次已经开始；有人已签到；没有还没用的凭证；
+            目标场次不是同一活动的、已下架或已停止报名。
+            ACT_SESSION_FULL：目标场次的名额不够这些人。
+            ACT_PARTICIPANT_ALREADY_ENROLLED：有人在目标场次已有凭证。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: ACT_PARTICIPANT_NOT_ELIGIBLE：有人在新场次当天不满足活动的年龄条件。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/activity-enrollments/{enrollmentId}/changes/{changeId}:
+    get:
+      operationId: getMyActivityEnrollmentChange
+      summary: 一次取消或改期的详情（退改详情页，1.4.0）
+      description: >-
+        取消：这一次取消掉的凭证；收费的带这一笔退款的金额、进度（REQUESTED 已申请、PROCESSING 退款中、
+        SUCCEEDED 已到账，来自交易模块）和到账时间。改期：原凭证（已作废）和新发的凭证（有效的带凭证号）。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EnrollmentId"
+        - $ref: "#/components/parameters/ChangeId"
+      responses:
+        "200":
+          description: 这一次退改
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/activity-team-enrollments/check:
+    post:
+      operationId: checkActivityTeamRoster
+      summary: 团队报名提交前核对名单（1.4.0），不写任何数据
+      description: >-
+        每一行按场次当天算年龄、看是不是已经报过这一场、名单里有没有重复。已有的参与人带 participantId；
+        现填的带姓名和出生年月，和领队名下同名同出生年月的子女或队员算同一个人。最多 40 行。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamCheckRequest"
+      responses:
+        "200":
+          description: 每一行的核对结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamCheck"
+        "400":
+          description: 名单为空或超过 40 行，姓名或出生年月格式不对（COMMON_INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/activity-team-enrollments:
+    post:
+      operationId: enrollActivityTeam
+      summary: 团队报名：领队代报 2–20 人（1.4.0）
+      description: >-
+        一张团队报名单（kind 为 TEAM），一人一码。现填的队员记成领队名下的“队员”（MEMBER），不出现在参与人页，
+        下次团队报名直接用；队员只收姓名和出生年月。领队手机只给领队本人看（打码）。收费的领队一次付清
+        （和个人报名一样建交易订单，15 分钟内付款），之后可以按人取消、按人原路退款。团队报名不支持候补：
+        名额不够回 ACT_SESSION_FULL。同一个 Idempotency-Key 的重放返回第一次的报名单（200）。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamEnrollRequest"
+      responses:
+        "201":
+          description: 团队报名成功（收费的待付款）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Enrollment"
+        "200":
+          description: 同一个幂等键的重放
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Enrollment"
+        "400":
+          description: >-
+            缺少幂等键；队员少于 2 或多于 20；团队名称、领队姓名、领队手机（11 位，1 开头）格式不对；
+            没有同意报名须知或没有勾选已取得全部队员监护人的同意；收费活动没有带 expectedAmountMinor（COMMON_INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >-
+            ACT_IDEMPOTENCY_KEY_REUSED、ACT_ENROLLMENT_UNSUPPORTED、ACT_ENROLLMENT_NOT_OPEN、
+            ACT_PARTICIPANT_ALREADY_ENROLLED、ACT_SESSION_FULL、ACTIVITY_PAYMENT_UNAVAILABLE、ACTIVITY_AMOUNT_CHANGED
+            同个人报名；ACT_PARTICIPANT_DUPLICATE：名单里同一个人出现了两次；1.4.1 起活动没打开团队报名
+            （teamEnrollmentAllowed 为 false）也是 ACT_ENROLLMENT_UNSUPPORTED。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: ACT_PARTICIPANT_NOT_ELIGIBLE：有队员在场次当天不满足活动的年龄条件（提交前先核对名单、移除）。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/activity-waitlists:
+    post:
+      operationId: joinActivityWaitlist
+      summary: 加入候补（1.4.0）
+      description: >-
+        只有满员且活动允许候补的场次（status 为 FULL_WAITLIST）可以排队；人数 1–10，不超过场次总名额。
+        候补期间不收费。同一个 Idempotency-Key 的重放返回第一次的候补（200）。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JoinWaitlistRequest"
+      responses:
+        "201":
+          description: 已加入候补
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Waitlist"
+        "200":
+          description: 同一个幂等键的重放
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Waitlist"
+        "400":
+          description: 缺少幂等键；参与人为空、超过 10 个或重复；没有同意报名须知（COMMON_INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >-
+            ACT_WAITLIST_NOT_AVAILABLE：这一场没满、不允许候补、已截止，或人数超过场次总名额。
+            ACT_WAITLIST_ALREADY_JOINED：有参与人已经在这一场候补。
+            ACT_PARTICIPANT_ALREADY_ENROLLED：有参与人已经报了这一场。
+            ACT_IDEMPOTENCY_KEY_REUSED、ACT_ENROLLMENT_UNSUPPORTED、ACTIVITY_PAYMENT_UNAVAILABLE 同报名。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: ACT_PARTICIPANT_NOT_ELIGIBLE：有参与人在场次当天不满足年龄条件。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    get:
+      operationId: listMyActivityWaitlists
+      summary: 我的候补，最近加入的在前（1.4.0）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: active
+          in: query
+          required: false
+          description: true 只列还在排队、已转正待确认或待付款的（“我的报名”待参加页签上方的候补卡）；不传为 false（全部）
+          schema:
+            type: boolean
+            default: false
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: 这一页的候补
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WaitlistPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/activity-waitlists/{waitlistId}:
+    get:
+      operationId: getMyActivityWaitlist
+      summary: 一条候补（1.4.0）
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WaitlistId"
+      responses:
+        "200":
+          description: 候补
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Waitlist"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/activity-waitlists/{waitlistId}/abandon:
+    post:
+      operationId: abandonMyActivityWaitlist
+      summary: 放弃候补（1.4.0）
+      description: >-
+        排队中的直接放弃；已转正的放弃后名额马上给下一位；已经去付款（有待付款的报名单）的先关掉报名单和交易订单
+        （和取消待付款的报名一样，发起过支付的先向微信查单、关单），查单发现已经付了款时不放弃，返回 ENROLLED。
+        已经结束的再放弃一次没有变化。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WaitlistId"
+      responses:
+        "200":
+          description: 放弃后的候补
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Waitlist"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/activity-waitlists/{waitlistId}/confirm:
+    post:
+      operationId: confirmMyActivityWaitlist
+      summary: 转正后确认报名或去付款（1.4.0）
+      description: >-
+        只能在保留时间（holdUntil）内。免费的直接报名成功（status 变 ENROLLED，enrollmentId 是新的报名单）；
+        收费的建待付款的报名单和交易订单（tradeOrderId），付款截止就是 holdUntil，到收银台付款。
+        重复确认返回同一张报名单。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/WaitlistId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmWaitlistRequest"
+      responses:
+        "200":
+          description: 确认后的候补
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Waitlist"
+        "400":
+          description: 收费活动没有带 expectedAmountMinor（COMMON_INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >-
+            ACT_WAITLIST_STATE_INVALID：还在排队、已超时、已放弃或已结束。
+            ACT_PARTICIPANT_ALREADY_ENROLLED：有参与人已经另报了这一场。
+            ACTIVITY_AMOUNT_CHANGED、ACTIVITY_PAYMENT_UNAVAILABLE 同报名。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/provider/activity-sessions:
+    get:
+      operationId: listOrganizerActivitySessions
+      summary: 机构工作台“活动结果”：本机构已经开始的场次（1.4.0）
+      description: >-
+        要服务商操作员角色和令牌里的机构；只列本机构主办或承办的活动在最近 180 天里已经开始的场次，最近的在前，
+        带报名、签到和已录结果的人数。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: 这一页的场次
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultSessionPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 没有服务商操作员角色，或令牌里没有机构（COMMON_FORBIDDEN）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/provider/activity-sessions/{sessionId}/roster:
+    get:
+      operationId: getOrganizerActivityRoster
+      summary: 一场的名单和结果（1.4.0）
+      description: >-
+        这一场还有效的凭证（已签到的在前），姓名只给姓（如“王**”），凭证号只给后 4 位；团队报名的带团队名称。
+        别的机构的场次当作不存在。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: 名单
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultRoster"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 没有服务商操作员角色，或令牌里没有机构（COMMON_FORBIDDEN）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/provider/activity-tickets/{ticketId}/result:
+    put:
+      operationId: recordActivityTicketResult
+      summary: 录入或修改一位的结果（1.4.0）
+      description: >-
+        只能给已签到的凭证录。第一次录入不带 expectedVersion；修改要带读到的 resultVersion。客户在凭证和订单页看到；
+        第一次录入时给报名的账号发一条站内信“结果已发布”（同一张报名单只发一次）。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TicketId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecordResultRequest"
+      responses:
+        "200":
+          description: 录入后的这一行
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResultRosterEntry"
+        "400":
+          description: 完成情况不是约定的取值，成绩超过 40 字或证书说明超过 100 字（COMMON_INVALID_ARGUMENT）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: 没有服务商操作员角色，或令牌里没有机构（COMMON_FORBIDDEN）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >-
+            ACT_RESULT_NOT_ALLOWED：这位还没签到。
+            ACT_RESULT_VERSION_CONFLICT：结果刚被改过，或第一次录入时已经有人录了。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    BadRequest:
+      description: 参数缺失或格式不对（COMMON_INVALID_ARGUMENT）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Unauthorized:
+      description: 没有登录，或登录已过期（COMMON_UNAUTHORIZED）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Forbidden:
+      description: 登录账号没有客户角色（COMMON_FORBIDDEN）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    NotFound:
+      description: 不存在，或不属于当前账号（COMMON_NOT_FOUND）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: 调用者生成的 UUID；同一键只能对应同一请求。
+      schema:
+        type: string
+        format: uuid
+    ParticipantId:
+      name: participantId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EnrollmentId:
+      name: enrollmentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ChangeId:
+      name: changeId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    WaitlistId:
+      name: waitlistId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TicketId:
+      name: ticketId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CityCode:
+      name: cityCode
+      in: query
+      required: true
+      schema:
+        type: string
+        minLength: 4
+        maxLength: 16
+      description: 国家统计区划或平台统一城市稳定编码
+  schemas:
+    ApiError:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+        - traceId
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        traceId:
+          type: string
+        details:
+          type:
+            - object
+            - "null"
+          additionalProperties: true
+    MediaAsset:
+      type: object
+      additionalProperties: false
+      required:
+        - url
+        - alt
+      properties:
+        url:
+          type: string
+          format: uri-reference
+          description: Controlled HTTPS URL or, for development fixtures, a same-origin /api/v1/dev-media/ reference.
+        alt:
+          type: string
+    ActivityType:
+      type: string
+      enum:
+        - CONTEST
+        - TRAINING
+        - STUDY_TOUR
+        - OPEN_DAY
+      description: 赛事 / 培训 / 研学 / 体验日
+    ActivityPriceMode:
+      type: string
+      enum:
+        - PER_PERSON
+        - FREE
+        - INQUIRY
+      description: 按人收费 / 免费 / 询价
+    ActivityPrice:
+      type: object
+      additionalProperties: false
+      required:
+        - mode
+        - amountMinor
+        - currency
+        - onlinePayment
+      properties:
+        mode:
+          $ref: "#/components/schemas/ActivityPriceMode"
+        amountMinor:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+          description: Price per person in the minor unit; null unless mode is PER_PERSON
+        currency:
+          type: string
+          enum:
+            - CNY
+        onlinePayment:
+          type: boolean
+          description: >-
+            1.2.0：现在能不能在线报名并付款。按人收费（PER_PERSON）、单价大于 0、主办机构登记了有效的微信收款账户时为 true；
+            其余一律 false——免费活动也是 false（免费报名不用付款，能不能报名看 mode 是 FREE），询价活动、单价为 0 的也是 false。
+            按人收费但为 false 时报名表照常显示，底部写“主办方暂未开通在线支付”，不能提交（提交会回 ACTIVITY_PAYMENT_UNAVAILABLE）。
+            列表卡片和详情用同一个对象，都带这个字段。
+    ActivityAgeRange:
+      type: object
+      additionalProperties: false
+      required:
+        - minAge
+        - maxAge
+      properties:
+        minAge:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+        maxAge:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+    ActivityEnrollmentStatus:
+      type: string
+      enum:
+        - OPEN
+        - FULL_WAITLIST
+        - FULL
+        - CLOSED
+        - ENDED
+      description: >-
+        Worked out by the server from capacity, the enrolment deadline and the start time.
+        OPEN 报名中; FULL_WAITLIST 已满可候补; FULL 已满; CLOSED 报名截止; ENDED 已结束.
+        For an activity it is the best status among its sessions, in this order.
+    ActivitySession:
+      type: object
+      additionalProperties: false
+      required:
+        - sessionId
+        - label
+        - startsAt
+        - endsAt
+        - checkInOpensAt
+        - enrollmentClosesAt
+        - capacity
+        - seatsLeft
+        - status
+        - saleStopped
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        label:
+          type:
+            - string
+            - "null"
+          description: Organiser's short name for the session, e.g. 上午 or 12 月班 · 20 天
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        checkInOpensAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        enrollmentClosesAt:
+          type: string
+          format: date-time
+        capacity:
+          type: integer
+          minimum: 1
+        seatsLeft:
+          type: integer
+          minimum: 0
+        status:
+          $ref: "#/components/schemas/ActivityEnrollmentStatus"
+        saleStopped:
+          type: boolean
+          description: 1.3.0：运营停售了这一场（status 读成 CLOSED，不能再报名，已有报名照常）
+    ActivityNextSession:
+      type: object
+      additionalProperties: false
+      required:
+        - sessionId
+        - startsAt
+        - capacity
+        - seatsLeft
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+        capacity:
+          type: integer
+          minimum: 1
+        seatsLeft:
+          type: integer
+          minimum: 0
+    ActivityCard:
+      type: object
+      additionalProperties: false
+      required:
+        - activityId
+        - type
+        - title
+        - coverImage
+        - venueName
+        - scheduleNote
+        - price
+        - ageRange
+        - enrollmentStatus
+        - nextSession
+      properties:
+        activityId:
+          type: string
+          format: uuid
+        type:
+          $ref: "#/components/schemas/ActivityType"
+        title:
+          type: string
+        coverImage:
+          anyOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+        venueName:
+          type: string
+        scheduleNote:
+          type:
+            - string
+            - "null"
+          description: Organiser's wording for repeating schedules, e.g. 每周六 · 含接送
+        price:
+          $ref: "#/components/schemas/ActivityPrice"
+        ageRange:
+          $ref: "#/components/schemas/ActivityAgeRange"
+        enrollmentStatus:
+          $ref: "#/components/schemas/ActivityEnrollmentStatus"
+        nextSession:
+          anyOf:
+            - $ref: "#/components/schemas/ActivityNextSession"
+            - type: "null"
+          description: >-
+            The session the card shows: the earliest one still open for enrolment, or, when none
+            is open, the earliest one that has not started. Null only if the activity has no session ahead.
+    ActivityPage:
+      type: object
+      additionalProperties: false
+      required:
+        - page
+        - size
+        - total
+        - hasMore
+        - items
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+        hasMore:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ActivityCard"
+    ActivitySessionDates:
+      type: object
+      additionalProperties: false
+      required:
+        - dates
+      properties:
+        dates:
+          type: array
+          items:
+            type: string
+            format: date
+    ActivityOrganizer:
+      type: object
+      additionalProperties: false
+      required:
+        - organizationId
+        - name
+      properties:
+        organizationId:
+          type: string
+          format: uuid
+        name:
+          type: string
+    ActivityLocation:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - address
+        - latitude
+        - longitude
+      properties:
+        name:
+          type: string
+        address:
+          type: string
+        latitude:
+          type:
+            - number
+            - "null"
+          minimum: -90
+          maximum: 90
+          description: WGS84; null when the organiser gave no coordinates
+        longitude:
+          type:
+            - number
+            - "null"
+          minimum: -180
+          maximum: 180
+    ActivityDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - activityId
+        - type
+        - title
+        - subtitle
+        - coverImage
+        - gallery
+        - price
+        - ageRange
+        - enrollmentStatus
+        - organizer
+        - coOrganizer
+        - location
+        - scheduleNote
+        - eligibilityNote
+        - seatNote
+        - refundNote
+        - enrollmentNotice
+        - waitlistAllowed
+        - teamEnrollmentAllowed
+        - sessions
+      properties:
+        activityId:
+          type: string
+          format: uuid
+        type:
+          $ref: "#/components/schemas/ActivityType"
+        title:
+          type: string
+        subtitle:
+          type:
+            - string
+            - "null"
+        coverImage:
+          anyOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+        gallery:
+          type: array
+          maxItems: 9
+          description: 1.3.0：图集，按顺序（只给 HTTPS 地址）；没有时为空数组
+          items:
+            $ref: "#/components/schemas/MediaAsset"
+        price:
+          $ref: "#/components/schemas/ActivityPrice"
+        ageRange:
+          $ref: "#/components/schemas/ActivityAgeRange"
+        enrollmentStatus:
+          $ref: "#/components/schemas/ActivityEnrollmentStatus"
+        organizer:
+          $ref: "#/components/schemas/ActivityOrganizer"
+        coOrganizer:
+          anyOf:
+            - $ref: "#/components/schemas/ActivityOrganizer"
+            - type: "null"
+          description: 承办 / 交付方
+        location:
+          $ref: "#/components/schemas/ActivityLocation"
+        scheduleNote:
+          type:
+            - string
+            - "null"
+        eligibilityNote:
+          type:
+            - string
+            - "null"
+          description: 参与条件, the organiser's wording
+        seatNote:
+          type:
+            - string
+            - "null"
+          description: Who needs a seat, e.g. 陪同家长不用报名
+        refundNote:
+          type:
+            - string
+            - "null"
+          description: 退改规则, the organiser's wording; shown as text only in this version
+        enrollmentNotice:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+          description: 1.3.0：报名须知（多行文字，按换行分段），运营端维护
+        waitlistAllowed:
+          type: boolean
+        teamEnrollmentAllowed:
+          type: boolean
+        sessions:
+          type: array
+          description: Every active session, earliest first, including the ones already started
+          items:
+            $ref: "#/components/schemas/ActivitySession"
+    ActivityErrorCode:
+      type: string
+      enum:
+        - ACT_IDEMPOTENCY_KEY_REUSED
+        - ACT_PARTICIPANT_DUPLICATE
+        - ACT_PARTICIPANT_LIMIT
+        - ACT_PARTICIPANT_NOT_ELIGIBLE
+        - ACT_PARTICIPANT_ALREADY_ENROLLED
+        - ACT_ENROLLMENT_UNSUPPORTED
+        - ACT_ENROLLMENT_NOT_OPEN
+        - ACT_SESSION_FULL
+        - ACT_CANCEL_NOT_ALLOWED
+        - ACT_CHECKIN_NOT_OPEN
+        - ACT_TICKET_NOT_VALID
+        - ACTIVITY_AMOUNT_CHANGED
+        - ACTIVITY_PAYMENT_UNAVAILABLE
+        - ACT_WAITLIST_NOT_AVAILABLE
+        - ACT_WAITLIST_ALREADY_JOINED
+        - ACT_WAITLIST_STATE_INVALID
+        - ACT_RESCHEDULE_NOT_ALLOWED
+        - ACT_RESULT_NOT_ALLOWED
+        - ACT_RESULT_VERSION_CONFLICT
+      description: >-
+        报名接口在 ApiError.code 里用到的业务错误码（通用的 COMMON_* 之外）。
+        ACT_PARTICIPANT_NOT_ELIGIBLE 是 422，其余都是 409。1.2.0 新加的两个收费报名错误码用 ACTIVITY_ 前缀。
+    ParticipantRelation:
+      type: string
+      enum:
+        - SELF
+        - CHILD
+        - MEMBER
+      description: >-
+        本人（账号持有人，按成年人处理） / 子女（由监护人账号维护的未成年人） /
+        1.4.0 团队队员（领队在团队报名时现填，只在团队报名单的凭证上出现，不出现在参与人页）
+    ParticipantEligibilityReason:
+      type: string
+      enum:
+        - ELIGIBLE
+        - UNDER_MIN_AGE
+        - OVER_MAX_AGE
+        - ALREADY_ENROLLED
+      description: >-
+        可以报 / 场次当天未到最小年龄 / 场次当天超过最大年龄 / 在这一场已有有效凭证。
+        已有有效凭证时优先给 ALREADY_ENROLLED。“本人”只在年龄上限低于 18 岁时是 OVER_MAX_AGE。
+    EnrollmentStatus:
+      type: string
+      enum:
+        - UPCOMING
+        - FINISHED
+        - CANCELLED
+      description: >-
+        待参加 / 已结束 / 已取消，也是“我的报名”的三个页签。CANCELLED 是名下凭证全部取消，或收费报名没付款就关闭了；
+        UPCOMING 和 FINISHED 按场次是否结束算出来，不落库（场次开始后、结束前仍是 UPCOMING）。待付款的报名单在 UPCOMING 里。
+    TicketStatus:
+      type: string
+      enum:
+        - PENDING_PAYMENT
+        - ACTIVE
+        - CHECKED_IN
+        - EXPIRED
+        - CANCELLED
+      description: >-
+        待付款 / 未使用 / 已签到 / 已过期 / 已取消。EXPIRED 是算出来的：场次结束时还没签到的凭证。
+        PENDING_PAYMENT（1.2.0）：收费报名付款前，没有凭证号、不能核销。
+    EnrollmentPaymentStatus:
+      type: string
+      enum:
+        - FREE
+        - PENDING_PAYMENT
+        - PAID
+        - CLOSED
+      description: >-
+        免费报名 / 待付款 / 已付款（之后按凭证取消、退款了也仍是 PAID，看凭证的 refund）/ 没付款就关闭了（超时或取消）。
+    TicketRefundStatus:
+      type: string
+      enum:
+        - REQUESTED
+        - PROCESSING
+        - SUCCEEDED
+        - CLOSED
+        - ABNORMAL
+      description: >-
+        和交易模块的退款状态一样：已申请（还没交给微信）/ 退款中 / 已退款 / 退款关闭（被拒绝）/ 退款异常（人工处理）。
+    Participant:
+      type: object
+      additionalProperties: false
+      required:
+        - participantId
+        - relation
+        - name
+        - birthMonth
+        - age
+        - photoUseAuthorized
+        - eligibility
+      properties:
+        participantId:
+          type: string
+          format: uuid
+        relation:
+          $ref: "#/components/schemas/ParticipantRelation"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 20
+        birthMonth:
+          type:
+            - string
+            - "null"
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          description: 出生年月 YYYY-MM；“本人”为 null
+        age:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+          description: 今天的周岁，按月份算；“本人”为 null
+        photoUseAuthorized:
+          type: boolean
+          description: 活动照片可公开使用的单独授权；“本人”恒为 false
+        eligibility:
+          anyOf:
+            - $ref: "#/components/schemas/ParticipantEligibility"
+            - type: "null"
+          description: 只在请求带 sessionId 时给出
+    ParticipantEligibility:
+      type: object
+      additionalProperties: false
+      required:
+        - eligible
+        - reason
+        - ageAtSession
+      properties:
+        eligible:
+          type: boolean
+          description: reason 为 ELIGIBLE 时为 true
+        reason:
+          $ref: "#/components/schemas/ParticipantEligibilityReason"
+        ageAtSession:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+          description: 场次当天（北京时间）的周岁；“本人”为 null
+    ParticipantList:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Participant"
+    AddChildRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - birthMonth
+        - guardianConfirmed
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 20
+          description: 去掉首尾空格后 1–20 个字，不能有控制字符
+        birthMonth:
+          type: string
+          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          description: 出生年月 YYYY-MM；不能在将来，按今天算必须未满 18 周岁
+        guardianConfirmed:
+          type: boolean
+          const: true
+          description: 监护人勾选“我是该未成年人的监护人”；不是 true 一律 400
+    RenameParticipantRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 20
+    PhotoUseRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - authorized
+      properties:
+        authorized:
+          type: boolean
+          description: true 授权，false 撤回；必须明确给出
+    EnrollRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - activityId
+        - sessionId
+        - participantIds
+        - noticeAgreed
+      properties:
+        activityId:
+          type: string
+          format: uuid
+        sessionId:
+          type: string
+          format: uuid
+          description: 必须是 activityId 这个活动的场次
+        participantIds:
+          type: array
+          minItems: 1
+          maxItems: 10
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
+        noticeAgreed:
+          type: boolean
+          const: true
+          description: 已阅读并同意报名须知；不是 true 一律 400
+        expectedAmountMinor:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 0
+          description: >-
+            1.2.0：页面看到的应付金额（分）= 单价 × 人数。收费活动必填，和服务端算的不一致时回 ACTIVITY_AMOUNT_CHANGED；
+            免费活动不用带，带了也不看。
+    CancelEnrollmentRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        ticketIds:
+          type:
+            - array
+            - "null"
+          items:
+            type: string
+            format: uuid
+          description: 要取消的凭证；不传、null 或空数组表示全部还没用的凭证
+        reason:
+          type:
+            - string
+            - "null"
+          enum:
+            - TIME_CONFLICT
+            - UNWELL
+            - PLAN_CHANGED
+            - OTHER
+            - null
+          description: 1.4.0：申请原因，可以不带；记在退改记录上
+    CheckinRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - ticketCode
+      properties:
+        ticketCode:
+          type: string
+          description: 凭证号，也是二维码的内容；不分大小写，转成大写后须符合 ^ACT-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$
+    EnrollmentActivity:
+      type: object
+      additionalProperties: false
+      required:
+        - activityId
+        - type
+        - title
+        - coverImage
+        - cityCode
+        - organizerName
+      properties:
+        activityId:
+          type: string
+          format: uuid
+        type:
+          $ref: "#/components/schemas/ActivityType"
+        title:
+          type: string
+        coverImage:
+          anyOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+        cityCode:
+          type: string
+          description: 活动所在城市，打开活动详情时要带上
+        organizerName:
+          type: string
+    EnrollmentSession:
+      type: object
+      additionalProperties: false
+      required:
+        - sessionId
+        - label
+        - startsAt
+        - endsAt
+        - checkInOpensAt
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        label:
+          type:
+            - string
+            - "null"
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        checkInOpensAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 签到开放时间；null 表示开始前 1 小时
+    Ticket:
+      type: object
+      additionalProperties: false
+      required:
+        - ticketId
+        - participantId
+        - participantName
+        - relation
+        - age
+        - ticketCode
+        - status
+        - checkedInAt
+        - cancelledAt
+        - refund
+        - result
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        participantId:
+          type: string
+          format: uuid
+        participantName:
+          type: string
+          description: 报名时的姓名快照；之后改名或删除参与人，凭证不变
+        relation:
+          $ref: "#/components/schemas/ParticipantRelation"
+        age:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+          description: 报名时算出的场次当天周岁；“本人”为 null
+        ticketCode:
+          type:
+            - string
+            - "null"
+          pattern: "^ACT-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$"
+          description: >-
+            凭证号，也是二维码的内容；随机生成，不含任何个人信息。
+            1.2.0：收费报名付款前（PENDING_PAYMENT）、以及没付款就作废的凭证为 null。
+        status:
+          $ref: "#/components/schemas/TicketStatus"
+        checkedInAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        cancelledAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        refund:
+          anyOf:
+            - $ref: "#/components/schemas/TicketRefund"
+            - type: "null"
+          description: 1.2.0：收费报名取消这一位之后的退款；免费报名、没取消、没付款就作废的为 null
+        result:
+          anyOf:
+            - $ref: "#/components/schemas/TicketResult"
+            - type: "null"
+          description: 1.4.0：主办方录的结果；还没录为 null
+    TicketRefund:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - amountMinor
+      properties:
+        status:
+          $ref: "#/components/schemas/TicketRefundStatus"
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 这一位退的钱（分），即报名时的单价
+    EnrollmentPayment:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - tradeOrderId
+        - amountMinor
+        - unitAmountMinor
+        - payBefore
+      description: 1.2.0：报名单的付款。免费报名只有 status = FREE，其余四项为 null。
+      properties:
+        status:
+          $ref: "#/components/schemas/EnrollmentPaymentStatus"
+        tradeOrderId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 交易订单 ID（contracts/openapi-trade.yaml 的 TradeOrder.orderId），收银台和查单用它
+        amountMinor:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 1
+          description: 报名时的总金额（分）= 单价 × 报名人数
+        unitAmountMinor:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 1
+          description: 报名时的单价（分），每取消一位退这么多
+        payBefore:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 付款截止时间：提交后 15 分钟，并且不晚于报名截止
+    Enrollment:
+      type: object
+      additionalProperties: false
+      required:
+        - enrollmentId
+        - status
+        - activity
+        - session
+        - location
+        - createdAt
+        - cancellableUntil
+        - cancellable
+        - tickets
+        - payment
+        - kind
+        - team
+        - reschedule
+        - changes
+        - reschedulable
+      properties:
+        enrollmentId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/EnrollmentStatus"
+        activity:
+          $ref: "#/components/schemas/EnrollmentActivity"
+        session:
+          $ref: "#/components/schemas/EnrollmentSession"
+        location:
+          $ref: "#/components/schemas/ActivityLocation"
+        createdAt:
+          type: string
+          format: date-time
+        cancellableUntil:
+          type: string
+          format: date-time
+          description: 取消的最后期限，即场次开始时间
+        cancellable:
+          type: boolean
+          description: 现在还能不能取消：场次没开始，并且还有未使用或待付款的凭证
+        tickets:
+          type: array
+          description: 每个参与人一张，包含已取消的；1.4.0 起改期作废的原凭证不列（退改详情里有）
+          items:
+            $ref: "#/components/schemas/Ticket"
+        payment:
+          $ref: "#/components/schemas/EnrollmentPayment"
+        kind:
+          $ref: "#/components/schemas/EnrollmentKind"
+        team:
+          anyOf:
+            - $ref: "#/components/schemas/EnrollmentTeam"
+            - type: "null"
+          description: 1.4.0：团队报名的团队资料；个人报名为 null
+        reschedule:
+          anyOf:
+            - $ref: "#/components/schemas/EnrollmentReschedule"
+            - type: "null"
+          description: 1.4.0：最近一次改期；没改过为 null
+        changes:
+          type: array
+          description: 1.4.0：退改记录，最近的在前
+          items:
+            $ref: "#/components/schemas/ChangeSummary"
+        reschedulable:
+          type: boolean
+          description: 1.4.0：现在能不能改期（已报名不是待付款、场次没开始、还有没用的凭证、没有人签到）
+    EnrollmentPage:
+      type: object
+      additionalProperties: false
+      required:
+        - page
+        - size
+        - total
+        - hasMore
+        - items
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+        hasMore:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Enrollment"
+    Checkin:
+      type: object
+      additionalProperties: false
+      required:
+        - ticketCode
+        - participantName
+        - activityTitle
+        - sessionLabel
+        - sessionStartsAt
+        - checkedInAt
+        - repeated
+      properties:
+        ticketCode:
+          type: string
+        participantName:
+          type: string
+        activityTitle:
+          type: string
+        sessionLabel:
+          type:
+            - string
+            - "null"
+        sessionStartsAt:
+          type: string
+          format: date-time
+        checkedInAt:
+          type: string
+          format: date-time
+          description: 第一次核销的时间
+        repeated:
+          type: boolean
+          description: true 表示这张凭证之前已经核销过，这次没有改动任何数据
+    EnrollmentKind:
+      type: string
+      enum:
+        - INDIVIDUAL
+        - TEAM
+      description: 1.4.0：个人报名 / 团队报名（领队代报 2–20 人）
+    ChangeKind:
+      type: string
+      enum:
+        - CANCEL
+        - RESCHEDULE
+      description: 1.4.0：取消（收费的按人原路退款）/ 改期
+    ChangeReason:
+      type: string
+      enum:
+        - TIME_CONFLICT
+        - UNWELL
+        - PLAN_CHANGED
+        - OTHER
+      description: 1.4.0：退改的申请原因：时间冲突 / 身体不适 / 行程有变 / 其他原因
+    TeamMemberReason:
+      type: string
+      enum:
+        - ELIGIBLE
+        - UNDER_MIN_AGE
+        - OVER_MAX_AGE
+        - ALREADY_ENROLLED
+        - DUPLICATED
+      description: 1.4.0：团队名单一行的核对结果；DUPLICATED 是名单里同一个人出现了两次（第二次起）
+    ResultCompletion:
+      type: string
+      enum:
+        - COMPLETED
+        - INCOMPLETE
+      description: 1.4.0：主办方录的完成情况：完成 / 未完成
+    WaitlistStatus:
+      type: string
+      enum:
+        - WAITING
+        - OFFERED
+        - ENROLLED
+        - EXPIRED
+        - ENDED
+        - ABANDONED
+      description: >-
+        1.4.0：排队中 / 已转正（保留名额，待确认或待付款；去付款后报名单待付款时也是它）/ 已报名 /
+        已超时（转正后没在保留时间内确认或付款）/ 已结束（活动开始前没转正）/ 已放弃
+    EnrollmentTeam:
+      type: object
+      additionalProperties: false
+      required:
+        - teamName
+        - leaderName
+        - leaderPhoneMasked
+      properties:
+        teamName:
+          type: string
+        leaderName:
+          type: string
+        leaderPhoneMasked:
+          type:
+            - string
+            - "null"
+          description: 领队手机打码，如 138****2026
+    EnrollmentSessionRef:
+      type: object
+      additionalProperties: false
+      required:
+        - sessionId
+        - label
+        - startsAt
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        label:
+          type:
+            - string
+            - "null"
+        startsAt:
+          type: string
+          format: date-time
+    EnrollmentReschedule:
+      type: object
+      additionalProperties: false
+      required:
+        - previousSession
+        - rescheduledAt
+      description: 1.4.0：最近一次改期（订单页的“原时间 / 新时间”）
+      properties:
+        previousSession:
+          $ref: "#/components/schemas/EnrollmentSessionRef"
+        rescheduledAt:
+          type: string
+          format: date-time
+    ChangeSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - changeId
+        - kind
+        - reason
+        - people
+        - fromSession
+        - toSession
+        - refundAmountMinor
+        - refundStatus
+        - refundSucceededAt
+        - createdAt
+      properties:
+        changeId:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/ChangeKind"
+        reason:
+          anyOf:
+            - $ref: "#/components/schemas/ChangeReason"
+            - type: "null"
+        people:
+          type: integer
+          minimum: 1
+        fromSession:
+          $ref: "#/components/schemas/EnrollmentSessionRef"
+        toSession:
+          anyOf:
+            - $ref: "#/components/schemas/EnrollmentSessionRef"
+            - type: "null"
+          description: 改期去的场次；取消为 null
+        refundAmountMinor:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 1
+          description: 收费报名取消的这一笔退款（分）；免费、改期为 null
+        refundStatus:
+          anyOf:
+            - $ref: "#/components/schemas/TicketRefundStatus"
+            - type: "null"
+          description: 这一笔退款的进度（交易模块）
+        refundSucceededAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 到账时间
+        createdAt:
+          type: string
+          format: date-time
+          description: 提交时间
+    ChangeTicket:
+      type: object
+      additionalProperties: false
+      required:
+        - ticketId
+        - participantName
+        - relation
+        - age
+        - issued
+        - ticketCode
+        - status
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        participantName:
+          type: string
+        relation:
+          $ref: "#/components/schemas/ParticipantRelation"
+        age:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+        issued:
+          type: boolean
+          description: true：这一次改期发出来的新凭证；false：这一次取消掉或作废的凭证
+        ticketCode:
+          type:
+            - string
+            - "null"
+          description: 只有还有效的新凭证给凭证号
+        status:
+          $ref: "#/components/schemas/TicketStatus"
+    ChangeDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - change
+        - enrollmentId
+        - activityTitle
+        - coverImage
+        - organizerName
+        - tickets
+      properties:
+        change:
+          $ref: "#/components/schemas/ChangeSummary"
+        enrollmentId:
+          type: string
+          format: uuid
+        activityTitle:
+          type: string
+        coverImage:
+          anyOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+        organizerName:
+          type: string
+        tickets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChangeTicket"
+    TicketResult:
+      type: object
+      additionalProperties: false
+      required:
+        - completion
+        - scoreText
+        - certificateNote
+        - recordedAt
+      description: 1.4.0：主办方录的结果
+      properties:
+        completion:
+          $ref: "#/components/schemas/ResultCompletion"
+        scoreText:
+          type:
+            - string
+            - "null"
+          maxLength: 40
+          description: 成绩，如“完成任务 5/5 · 用时 18′42″”
+        certificateNote:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+          description: 证书说明，如“完赛证书由主办方现场发放”（只是文字，不生成文件）
+        recordedAt:
+          type: string
+          format: date-time
+    TeamMemberRequest:
+      type: object
+      additionalProperties: false
+      description: 已有的参与人只带 participantId；现填的带 name 和 birthMonth（YYYY-MM）
+      properties:
+        participantId:
+          type:
+            - string
+            - "null"
+          format: uuid
+        name:
+          type:
+            - string
+            - "null"
+          maxLength: 20
+        birthMonth:
+          type:
+            - string
+            - "null"
+          pattern: "^[0-9]{4}-[0-9]{2}$"
+    TeamCheckRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - sessionId
+        - members
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        members:
+          type: array
+          minItems: 1
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/TeamMemberRequest"
+    TeamEnrollRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - activityId
+        - sessionId
+        - teamName
+        - leaderName
+        - leaderPhone
+        - members
+        - noticeAgreed
+        - guardianConsent
+      properties:
+        activityId:
+          type: string
+          format: uuid
+        sessionId:
+          type: string
+          format: uuid
+        teamName:
+          type: string
+          maxLength: 20
+        leaderName:
+          type: string
+          maxLength: 20
+        leaderPhone:
+          type: string
+          pattern: "^1[0-9]{10}$"
+          description: 领队手机，只给领队本人看（打码）
+        members:
+          type: array
+          minItems: 2
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/TeamMemberRequest"
+        noticeAgreed:
+          type: boolean
+          description: 已阅读并同意报名须知，必须为 true
+        guardianConsent:
+          type: boolean
+          description: 已取得全部队员监护人的同意，必须为 true
+        expectedAmountMinor:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 1
+          description: 收费活动必填：单价 × 人数（分）
+    TeamCheck:
+      type: object
+      additionalProperties: false
+      required:
+        - members
+        - eligibleCount
+      properties:
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamMemberCheck"
+        eligibleCount:
+          type: integer
+          minimum: 0
+    TeamMemberCheck:
+      type: object
+      additionalProperties: false
+      required:
+        - participantId
+        - name
+        - birthMonth
+        - ageAtSession
+        - eligible
+        - reason
+      properties:
+        participantId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 领队名下已有的参与人；现填且还没有的为 null（提交时新建队员）
+        name:
+          type: string
+        birthMonth:
+          type:
+            - string
+            - "null"
+        ageAtSession:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+        eligible:
+          type: boolean
+        reason:
+          $ref: "#/components/schemas/TeamMemberReason"
+    RescheduleRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - targetSessionId
+      properties:
+        targetSessionId:
+          type: string
+          format: uuid
+        reason:
+          type:
+            - string
+            - "null"
+          enum:
+            - TIME_CONFLICT
+            - UNWELL
+            - PLAN_CHANGED
+            - OTHER
+            - null
+          description: 申请原因，可以不带
+    JoinWaitlistRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - activityId
+        - sessionId
+        - participantIds
+        - noticeAgreed
+      properties:
+        activityId:
+          type: string
+          format: uuid
+        sessionId:
+          type: string
+          format: uuid
+        participantIds:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+        noticeAgreed:
+          type: boolean
+    ConfirmWaitlistRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedAmountMinor:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 1
+          description: 收费活动必填：页面看到的应付金额（分）
+    WaitlistSession:
+      type: object
+      additionalProperties: false
+      required:
+        - sessionId
+        - label
+        - startsAt
+        - endsAt
+        - venueName
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        label:
+          type:
+            - string
+            - "null"
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        venueName:
+          type:
+            - string
+            - "null"
+    WaitlistMember:
+      type: object
+      additionalProperties: false
+      required:
+        - participantId
+        - name
+        - relation
+        - age
+      properties:
+        participantId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        relation:
+          $ref: "#/components/schemas/ParticipantRelation"
+        age:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+          description: 场次当天的周岁；“本人”为 null
+    Waitlist:
+      type: object
+      additionalProperties: false
+      required:
+        - waitlistId
+        - status
+        - position
+        - ahead
+        - activity
+        - session
+        - members
+        - people
+        - unitAmountMinor
+        - amountMinor
+        - holdUntil
+        - enrollmentId
+        - tradeOrderId
+        - abandonable
+        - createdAt
+        - offeredAt
+        - endedAt
+      properties:
+        waitlistId:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/WaitlistStatus"
+        position:
+          type:
+            - integer
+            - "null"
+          minimum: 1
+          description: 排队中时是这一场第几位；其余为 null
+        ahead:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+          description: 排队中时前面还有几位
+        activity:
+          $ref: "#/components/schemas/EnrollmentActivity"
+        session:
+          $ref: "#/components/schemas/WaitlistSession"
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/WaitlistMember"
+        people:
+          type: integer
+          minimum: 1
+        unitAmountMinor:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 1
+          description: 收费活动的单价（分）；免费为 null
+        amountMinor:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 1
+          description: 候补成功后应付（单价 × 人数）
+        holdUntil:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 已转正时名额保留到什么时候（收费的就是付款截止）
+        enrollmentId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 确认或去付款后建的报名单
+        tradeOrderId:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: 已经去付款、还没付的交易订单（去收银台用）
+        abandonable:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        offeredAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        endedAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+    WaitlistPage:
+      type: object
+      additionalProperties: false
+      required:
+        - page
+        - size
+        - total
+        - hasMore
+        - items
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+        hasMore:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Waitlist"
+    ResultSession:
+      type: object
+      additionalProperties: false
+      required:
+        - sessionId
+        - activityId
+        - activityTitle
+        - label
+        - startsAt
+        - endsAt
+        - enrolledPeople
+        - checkedInPeople
+        - recordedPeople
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        activityId:
+          type: string
+          format: uuid
+        activityTitle:
+          type: string
+        label:
+          type:
+            - string
+            - "null"
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        enrolledPeople:
+          type: integer
+          minimum: 0
+          description: 有效和已签到的凭证（名单页里是 0）
+        checkedInPeople:
+          type: integer
+          minimum: 0
+        recordedPeople:
+          type: integer
+          minimum: 0
+    ResultSessionPage:
+      type: object
+      additionalProperties: false
+      required:
+        - page
+        - size
+        - total
+        - hasMore
+        - items
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+        hasMore:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResultSession"
+    ResultRoster:
+      type: object
+      additionalProperties: false
+      required:
+        - session
+        - started
+        - entries
+      properties:
+        session:
+          $ref: "#/components/schemas/ResultSession"
+        started:
+          type: boolean
+          description: 场次开始了才能录结果
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResultRosterEntry"
+    ResultRosterEntry:
+      type: object
+      additionalProperties: false
+      required:
+        - ticketId
+        - holderName
+        - age
+        - codeTail
+        - checkedIn
+        - checkedInAt
+        - teamName
+        - result
+        - resultVersion
+      properties:
+        ticketId:
+          type: string
+          format: uuid
+        holderName:
+          type:
+            - string
+            - "null"
+          description: 只给姓，如“王**”
+        age:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+        codeTail:
+          type:
+            - string
+            - "null"
+          description: 凭证号后 4 位
+        checkedIn:
+          type: boolean
+        checkedInAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        teamName:
+          type:
+            - string
+            - "null"
+        result:
+          anyOf:
+            - $ref: "#/components/schemas/TicketResult"
+            - type: "null"
+        resultVersion:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+          description: 修改结果时作为 expectedVersion 带回来；还没录时为 null
+    RecordResultRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - completion
+      properties:
+        completion:
+          type: string
+          enum:
+            - COMPLETED
+            - INCOMPLETE
+        scoreText:
+          type:
+            - string
+            - "null"
+          maxLength: 40
+        certificateNote:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+        expectedVersion:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+          description: 修改时带读到的 resultVersion；第一次录入不带

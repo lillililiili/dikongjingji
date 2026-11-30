@@ -1,0 +1,38 @@
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisReactiveAutoConfiguration
+      - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
+
+security:
+  jwt:
+    hmac-base64-secret: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  cors:
+    allowed-origins:
+      - http://127.0.0.1:4173
+
+inspection:
+  infrastructure:
+    storage:
+      environment: test
+
+trade:
+  timeout:
+    enabled: false
+  payment-jobs:
+    enabled: false
+  reconciliation:
+    enabled: false
+
+demand:
+  deadline:
+    enabled: false
+rental:
+  deadline:
+    enabled: false
+mall:
+  inquiry-deadline:
+    enabled: false

@@ -1,0 +1,1626 @@
+openapi: 3.1.0
+info:
+  title: Trade API
+  version: 0.11.0
+  description: |-
+    0.11.0：标价实物购买按商家供给预占可售数。立即购买、购物车提交订单在同一事务检查报价和数量，
+    有一行数量不足则整单返回 409 MALL_CHECKOUT_ITEM_UNAVAILABLE，购物车保留。
+    付款到账将预占记为成交，未付款取消和超时关闭释放原预占。回执重放只处理一次，已释放的订单迟到付款自动全额原路退回。
+    询价下单、不限库存的供给、迁移前订单都沿用原办理规则。已付款后的退款由原有售后处理，可售数由商家盘点维护。
+    0.1.0（草案，2026-11-18，E01，待用户确认）：统一交易模块。一期只接商城订单；收费报名、到馆预约、巡检付款节点以后按
+    source 扩展。方案见 docs/redesign/03-App实现任务计划.md §19。
+
+    已实现（E02，2026-11-18）：submitOrder、listMyOrders、readMyOrder、cancelMyOrder（只限未付款；已付款取消在 E05）、
+    registerMerchantAccount，以及服务端每分钟关闭超时未付款订单。其余操作（支付、回调、商家、对账）在 E03–E06 实现，
+    未实现前路由不存在。提交时的拒绝顺序：商家没有可用收款账户 → 配送方式不可用 → 快递缺地址 → 应付金额变化。
+    E03（2026-11-18）只做了服务端的微信渠道适配（签名、验签、解密、下单、查单、关单、退款），没有新增或改动接口。
+    E04（2026-11-18）实现 launchPayment、checkPayment、receiveWechatNotification；cancelMyOrder 遇到发起过支付的单先向微信查单
+    （付了就按付款处理、拒绝取消；没付就先在微信关单再关订单）。服务端每分钟对发起支付 1 分钟后仍没有结果的单查单，
+    对过了付款截止时间、还有进行中支付单的订单先查单再关。退款回调在 E05 处理，之前只记录。
+    E05（2026-11-18）实现 confirmReceipt、listMerchantOrders、shipOrder、completePickup、refundOrder；cancelMyOrder 对已付款、
+    未发货（未自提）的订单全额退款；退款回调和查询推进退款单和订单；发货满 10 天自动确认收货。自提订单付款后生成 6 位取货码。
+    E06（2026-11-18）实现 exportReconciliation 和 runReconciliation：服务端北京时间每小时 5 分和 35 分补导入：10 点前只补前天，10 点后补前天和昨天，
+    按子商户下载交易账单，逐笔核对后记下差异。
+    E08（2026-11-18）复查修正：TradeOrder 加必填字段 closeReason（已关闭时是买家取消还是超时关闭）；商家接口的
+    delivery.recipientPhone、addressLine 只在订单付款之后给，待付款、已关闭时为 null；提交订单时单价或商品金额为 0 的报价按 400 拒绝；
+    checkPayment 同一张订单 2 秒内只真正向微信查一次，其余直接返回订单。
+    0.2.0（2026-11-19，E09，docs/redesign/03-App实现任务计划.md §20）：接入第一个业务来源——收费活动报名（source = ACTIVITY，
+    报名接口见 contracts/openapi-activity.yaml 1.2.0）。没有新接口：报名接口在服务端建交易订单，App 用这里的收银台接口
+    （launchPayment、checkPayment、readMyOrder）付款。变化：
+    - TradeOrder 加 sourceRef（业务单 ID，收费报名时是报名单 ID；商城订单为 null）；TradeOrderSource 加 ACTIVITY。
+    - 业务来源的订单不发货：delivery 为 null；merchant.kind（商城的商家类型）为 null；收款方是活动的主办机构，
+      钱同样直接进它自己的子商户号。订单行记的是业务项目：productId 是活动 ID，offerId 是场次 ID，productName 是活动名，
+      skuName 是场次（如“11月28日 09:00 上午场”），quantity 是报名人数。订单编号以 AO 开头（商城是 MO）。
+    - 付款截止时间由业务决定（收费报名 15 分钟，且不晚于报名截止），不是商城的 30 分钟。
+    - listMyOrders（“商品订单”）只列商城订单；收费报名的订单在“我的报名”里看。readMyOrder 和收银台照常可用。
+    - cancelMyOrder：待付款的收费报名订单照常关闭（关闭后报名名额释放）；已付款的回 409 TRADE_ORDER_STATE_INVALID，
+      退款只能由报名单的退改发起（按凭证原路退款，退款记录照常出现在 refunds 里）。cancellable 对已付款的收费报名订单为 false。
+    - 商家接口（listMerchantOrders、shipOrder、completePickup、refundOrder）只看、只改商城订单，收费报名的订单当作不存在（404）。
+    - 关闭之后才到账的付款：业务这边能恢复就恢复；不能时整笔自动原路退款（订单进入 REFUNDING，退款原因“订单已关闭，付款自动原路退回”）。
+    - E10（2026-11-19，§21，同在 0.2.0 未发布版本内）：第二个业务来源——到馆预约（source = VENUE，接口见
+      contracts/openapi-experience.yaml 1.1.0）。规则和收费报名一样：收款方是场馆运营机构，不发货，订单编号以 VO 开头；
+      订单行的 productId 是项目 ID，offerId 是场次 ID，productName 是“场馆名 项目名”，skuName 是场次时间，quantity 是人数；
+      付款截止 15 分钟且不晚于场次开始；不在“商品订单”里，商家接口当作不存在；已付款的只能由预约的取消整单退款。
+    - F3（2026-11-19，§24，同在 0.2.0 未发布版本内）：第三个业务来源——设备租赁（source = RENTAL，接口见
+      contracts/openapi-rental.yaml 1.0.0）。收款方是出租的商家，不发货，订单编号以 RO 开头；订单行的 productId 是商品 ID，
+      offerId 是租赁供给 ID（其他费用行是报价费用行的 ID），productName 是商品名，skuName 是租期，quantity 是台数；
+      付款截止 30 分钟。不在“商品订单”里，商家接口当作不存在。已付款的不能由买家取消；交接之前出租方可以取消，整单原路退款。
+      关闭之后才到账的付款一律自动整笔退款（关闭后报价和档期已经释放，不恢复）。
+
+    0.3.0（2026-11-19，F4，§25）：submitOrder 加第三种来源 inquiryQuoteId——按选定的询价报价下单（报价见 contracts/openapi-mall-inquiry.yaml）。
+      下的仍是普通商城订单（source = MALL，订单编号 MO 开头），商品订单、发货、退款、对账都不变；单价和数量按报价，不能改，
+      和 cartItemIds、offerId 三选一（quantity 不用）。一份报价同时只能有一张没关闭的订单：上一张还没关闭（待付款、已付款、
+      已发货、退款中……）时 409 TRADE_INQUIRY_QUOTE_ORDERED；上一张没付款就关闭了、报价还在有效期内时可以再下。
+      报价不是询价单选定的那一份时 409 MALL_INQUIRY_QUOTE_NOT_CHOSEN，过了有效期时 409 MALL_INQUIRY_QUOTE_EXPIRED。
+
+    0.4.0（2026-11-22，S2-1，docs/redesign/08-后续开发计划.md）：加 checkPaymentChannel——平台运营的支付通道自检，
+      给真实微信联调前后用（清单见 docs/ops/微信支付联调清单.md）。先逐项检查服务器上的微信支付配置
+      （缺哪项、私钥和微信支付公钥能否解析、两者是不是放反了、商户号和公钥 ID 的格式、回调地址是不是外网 https），
+      再按一个不存在的商户订单号查一次单、按一个不存在的退款单号查一次退款：微信验过签地回答“没有这一单”就说明
+      签名、网络和验签都对。只读：不下单、不关单、不退款、不写数据库。其他操作不变。
+
+    0.5.0（2026-11-23，S3-2，docs/redesign/08-后续开发计划.md §5“工作台”）：商家工作台（Web 运营端 apps/admin）要用的读取，不改写操作：
+      listMerchantOrders 加可选查询参数 deliveryMode（EXPRESS / PICKUP），工作台的“待发货”是 status=PAID&deliveryMode=EXPRESS，
+      “待自提”是 status=PAID&deliveryMode=PICKUP；加 readMerchantOrder（本机构卖出的一张商城订单，和列表里的一项相同，带 ETag）；
+      加 readMyMerchantAccount（本机构登记的收款账户，只读，没登记过 404；登记仍由平台运营调 registerMerchantAccount）。
+
+    0.6.0（2026-11-23，S4-1，docs/redesign/08-后续开发计划.md §5 D9、C3）：第五个业务来源——巡检付款节点（source = INSPECTION，
+      接口见 contracts/openapi-inspection-service-flow.yaml 2.5.0）。没有新接口：巡检接口在服务端建交易订单，App 用这里的收银台接口付款。
+      收款方是巡检服务商，钱进它自己的子商户号；不发货，订单编号以 IO 开头。每个付款节点（首付、每次巡检的服务费）的每一次付款
+      尝试是一张订单：sourceRef 是付款尝试 ID；订单行只有一行，productId 是巡检服务单 ID，offerId 是付款尝试 ID，
+      productName 是“服务名 · 方案 vN”，skuName 是节点名（如“首付 30%”“第 2/6 次服务费”“验收后付款 70%”），quantity 是 1。
+      付款截止 15 分钟；超时或取消只关这一张订单，节点仍待付，可以再发起。不在“商品订单”里，商家接口当作不存在。
+      已付款的不能由买家取消：首付只在服务单取消（第 1 次巡检开始前）时由巡检模块整笔原路退款；按次服务费不在线退。
+      关闭之后才到账的付款：节点还没付、服务单没取消时照常记为已付；否则整笔自动原路退款。
+    0.9.0（2026-11-23，S5-5，docs/redesign/09-课程实现说明.md）：第六个业务来源——线上录播课（source = COURSE，课程接口见
+      contracts/openapi-course.yaml 1.0.0）。收款方是开课机构，钱同样直接进它自己的子商户号；不发货，订单编号以 CO 开头；
+      订单行的 productId 是课程 ID，offerId 也是课程 ID（一门课只有“单人账号”一种），productName 是课程名，skuName 是“单人账号”，
+      quantity 是 1；付款时限 15 分钟。不在“商品订单”里，商家接口当作不存在。已付款的不能由买家取消，退款只能由课程的退款发起
+      （付款后 7 天内、没开始学非试听课时，整单原路退款）。关闭之后才到账的：这门课没有别的开通时恢复，否则整笔自动原路退回。
+      另外，商城订单完成（确认收货、自动确认收货、自提核销）时，交易模块在同一个事务里把订单的商品行告诉课程模块，
+      附带数字课程的商品随即给买家开通课程（没有新接口，只是服务端之间的端口）。其他操作不变。
+
+    0.7.0（2026-11-23，S4-2、S4-4，docs/redesign/08-后续开发计划.md §5 A1、S4-4）：TradeOrder 加四个只读字段，不改写操作：
+      parties（下单时的交易主体快照：发货仓 fulfilledFrom、开票方 invoiceIssuer、售后责任方 aftersaleParty，由商城按
+      供给 → 商家资料 → 商家名称给出；几行不同时用“；”连接；业务来源的订单都为 null）；channelTransactionId（付款成功的
+      支付单在微信的交易号，只在验签后的回调或查单记下之后才有，只用来显示）；participantNames（收费报名订单的参与人姓名，
+      按报名顺序用顿号连接，只用来显示，报名单仍是事实源；别的订单为 null）；aftersale（最近一张售后单和现在能不能申请售后）。
+      商品售后的接口在 contracts/openapi-trade-aftersale.yaml 1.0.0：售后退款同样经本模块原路退回，退款记录照常出现在
+      refunds 里（仅退款的 reason 以“买家申请仅退款”开头，退货退款以“售后退货退款”开头，超时自动退款以“售后超时自动退款”开头）。
+
+    0.8.0（2026-11-23，S4-3，docs/redesign/08-后续开发计划.md §5“S4-3”）：业务来源加 PRO_SERVICE——通用服务订单
+      （航拍、测绘、设备维护、技术支持选定报价后的服务订单，接口见 contracts/openapi-service-order.yaml 1.0.0）。没有新接口：
+      服务订单接口在服务端建交易订单，App 用这里的收银台接口付款。收款方是服务商，钱进它自己的子商户号；不发货，订单编号以 PS 开头。
+      确认方案后一次付清：每一次付款尝试是一张订单，sourceRef 是付款尝试 ID；订单行只有一行，productId 是服务订单 ID，
+      offerId 是付款尝试 ID，productName 是“需求标题 · 服务商名”，skuName 是“方案 vN”，quantity 是 1。
+      付款截止 15 分钟；超时或取消只关这一张订单，服务订单仍待付款，可以再发起。不在“商品订单”里，商家接口当作不存在。
+      已付款的不能由买家取消：开工之前取消时由服务订单整笔原路退款，开工之后协商终止时由服务商退款（可部分）。
+      关闭之后才到账的付款：服务订单还在待付款时照常记为已付；已经取消或已经付过时整笔自动原路退款。
+    0.10.0（2026-11-23，S5-7、S5-8，docs/redesign/08-后续开发计划.md §5“企业组织”“账号”）：
+      - TradeOrder 加必有字段 payer（付款主体）：下单时买家的当前身份（contracts/openapi-identity-account.yaml 的 switchIdentity），
+        PERSONAL 个人（name 为 null）或 ENTERPRISE 企业（企业名称快照）。各来源（商城、报名、到馆、租赁、巡检、通用服务订单、课程）都记，之前的订单是 PERSONAL。
+        只记主体，不做企业结算：付款人仍是买家账号本人，钱仍进商家自己的子商户号。
+      - 加 listEnterpriseOrders：本人所在企业以企业身份付款的订单（企业成员可看，带经办人显示名），企业组织页用。
+      - 注销冷静期内的账号不能提交订单、不能被业务模块建订单、不能发起支付：TRADE_ACCOUNT_CLOSING（409）。
+
+    渠道与资金（用户 2026-11-18 确认）：
+    - 唯一的支付渠道是微信支付，产品是“平台收付通”的普通支付：每笔钱直接进卖出商品的商家（二级商户）自己的商户号，
+      平台不经手资金。下单不带分账标记，不冻结、不分账、不抽佣。
+    - 商家必须先登记好收款账户（微信子商户号）才能下单；没登记的商家提交订单时拒绝（TRADE_MERCHANT_PAYMENT_UNAVAILABLE）。
+    - 订单状态只由服务端根据渠道结果改：付款只认验签通过的支付回调，或服务端主动向微信查单的结果。App 说“付好了”只会触发一次查单。
+    - 一张订单同时只有一张进行中的支付单（out_trade_no，≤32 位）：重复发起沿用它；它被关掉之后再发起才用新单号。
+      关单前一定先查单，付了的不会被关。金额、商户核对不上的支付不改订单，记为 MISMATCH 并告警，人工处理。
+
+    订单规则（用户 2026-11-18 按 §19.7 建议值确认）：
+    - 提交订单的内容和确认订单预览（contracts/openapi-mall-cart.yaml 的 checkout-preview）相同：同一个商家、来自购物车几行或立即购买的一个供给、
+      配送方式、快递时的收货地址。服务端重新算金额；和页面上看到的 expectedPayableMinor 不一致时拒绝（TRADE_AMOUNT_CHANGED），页面重新预览。
+    - 提交时把商品、单价、地址做成快照，之后改价、删地址都不影响这张单。来自购物车的行在提交成功后从购物车删掉。
+    - 未付款的订单 30 分钟后关闭（同时关掉微信那边的预支付单）。
+    - 已付款、未发货（或未自提）时，买家可以自己取消，全额原路退款。
+    - 发货后 10 天未确认收货的自动确认；自提订单由商家核销取货码后完成。
+    - 发货后的退款由商家通过受权接口发起，可以部分退款，同一订单最多 50 次，合计不超过实付；买家的售后申请（0.7.0，A1）
+      见 contracts/openapi-trade-aftersale.yaml，商家同意并确认收货后同样经本模块原路退回。
+
+    角色：买家接口要 CUSTOMER；商家接口要 PROVIDER_OPERATOR，且只能操作本机构卖出的订单；平台接口要 PLATFORM_OPERATOR。
+    账号、机构都只从令牌里取。不是自己的订单一律当作不存在。
+    写操作都带 Idempotency-Key；改订单状态的操作带 If-Match（订单版本），版本不对返回 412。
+    金额都是最小货币单位（分）。Bodies are returned bare, errors use the shared ApiError, like the other contracts.
+servers:
+  - url: /
+paths:
+  /api/v1/trade/orders:
+    post:
+      operationId: submitOrder
+      summary: 提交订单（确认订单页的“提交订单”）
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitOrderRequest"
+      responses:
+        "201":
+          description: 新建的订单，状态 PENDING_PAYMENT
+          headers:
+            ETag:
+              $ref: "#/components/headers/OrderETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeOrder"
+        "200":
+          description: 同一个幂等键重放，返回第一次建的订单
+          headers:
+            ETag:
+              $ref: "#/components/headers/OrderETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    get:
+      operationId: listMyOrders
+      summary: 我的订单（商品）
+      description: 只列商城订单（0.2.0 起）：收费报名等业务来源的订单不在这里。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: tab
+          in: query
+          required: false
+          description: 不传为 ALL
+          schema:
+            $ref: "#/components/schemas/TradeOrderTab"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: 按下单时间从新到旧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeOrderPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/trade/orders/{orderId}:
+    get:
+      operationId: readMyOrder
+      summary: 订单详情
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: 订单，ETag 是订单版本
+          headers:
+            ETag:
+              $ref: "#/components/headers/OrderETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/trade/orders/{orderId}/payments:
+    post:
+      operationId: launchPayment
+      summary: 发起微信支付，返回 App 调起支付要的参数
+      description: |-
+        订单必须是 PENDING_PAYMENT 且没过付款截止时间（否则 409 TRADE_ORDER_EXPIRED）。已有进行中的支付单时沿用它，
+        每次都重新签一组调起参数；上次没拿到预支付的，用同一个商户单号、同样的内容再向微信下一次单。
+        预支付 ID 有效 2 小时，比 30 分钟的付款期长，所以付款期内不会过期（万一过期回 409 TRADE_ORDER_EXPIRED）。
+        App 每次点“去支付”用一个新的 Idempotency-Key；一个键对应的支付单已经关闭时再用它回 409 TRADE_ORDER_STATE_INVALID。
+        微信那边失败或结果不确定时回 503，支付单保留，稍后重试。服务端用服务商 API 证书私钥给调起参数签名。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LaunchPaymentRequest"
+      responses:
+        "200":
+          description: 调起参数
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentLaunch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ChannelUnavailable"
+  /api/v1/trade/orders/{orderId}/payment-check:
+    post:
+      operationId: checkPayment
+      summary: App 从微信回来后，让服务端向微信查一次单
+      description: 只读渠道结果并按结果推进订单，不信任 App 传来的任何支付状态。没有进行中的支付单时直接返回订单。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: 查单后的订单
+          headers:
+            ETag:
+              $ref: "#/components/headers/OrderETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "503":
+          $ref: "#/components/responses/ChannelUnavailable"
+  /api/v1/trade/orders/{orderId}/cancel:
+    post:
+      operationId: cancelMyOrder
+      summary: 买家取消：未付款直接关闭；已付款未发货（未自提）全额退款
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      description: |-
+        不带请求体。待付款的直接关闭；发起过支付的先向微信查单：已经付了回 409 TRADE_ORDER_STATE_INVALID（刷新后是已付款，
+        再取消就是退款）；微信不通时回 503。已付款、未发货（未自提）的把还没退的钱全退，订单进入 REFUNDING，结果以微信为准。
+        业务来源（0.2.0 起，收费报名）的订单：待付款的同样关闭，关闭后业务那边释放名额；已付款的回 409 TRADE_ORDER_STATE_INVALID，
+        退款由业务单的退改发起。
+        重复调用靠状态和幂等键保证：已关闭、退款中、已退款的订单再取消原样返回；同一个 Idempotency-Key 只建一笔退款。
+      responses:
+        "200":
+          description: CLOSED，或 REFUNDING
+          headers:
+            ETag:
+              $ref: "#/components/headers/OrderETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/VersionConflict"
+        "503":
+          $ref: "#/components/responses/ChannelUnavailable"
+  /api/v1/trade/orders/{orderId}/receipt:
+    post:
+      operationId: confirmReceipt
+      summary: 买家确认收货（SHIPPED → COMPLETED）
+      description: 已完成的再确认一次原样返回。发货满 10 天还没确认的由服务端自动确认。Idempotency-Key 只做格式校验。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: COMPLETED
+          headers:
+            ETag:
+              $ref: "#/components/headers/OrderETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/VersionConflict"
+  /api/v1/trade/channels/wechat/notifications:
+    post:
+      operationId: receiveWechatNotification
+      summary: 微信支付的支付和退款回调（公开，验签）
+      description: |-
+        不要登录；用请求头 Wechatpay-Serial / Wechatpay-Signature / Wechatpay-Timestamp / Wechatpay-Nonce 和原始请求体验签，
+        再用 APIv3 密钥（AEAD_AES_256_GCM）解密 resource。只处理 TRANSACTION.SUCCESS、REFUND.SUCCESS、REFUND.ABNORMAL、REFUND.CLOSED。
+        核对服务商号、子商户号、商户单号和金额后才推进订单；同一通知重复到达只处理一次，仍然返回 204。
+        验签失败（包括缺少任何一个 Wechatpay-* 头）返回 401，处理失败返回 500，微信会按 15s、15s、30s、3m … 6h 的间隔重发，最多 15 次。
+        金额或商户对不上的付款通知也回 204（重发没有用），支付单记为 MISMATCH 等人工处理。请求体超过 64KB 返回 413。
+      security: []
+      parameters:
+        - name: Wechatpay-Serial
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Wechatpay-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Wechatpay-Timestamp
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: Wechatpay-Nonce
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WechatNotification"
+      responses:
+        "204":
+          description: 收到并已处理（含重复的通知）
+        "401":
+          description: 验签失败
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WechatFailure"
+        "413":
+          description: 请求体超过 64KB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WechatFailure"
+        "500":
+          description: 处理失败，等微信重发
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WechatFailure"
+  /api/v1/trade/enterprise-orders:
+    get:
+      operationId: listEnterpriseOrders
+      summary: 本人所在企业以企业身份付款的订单（0.10.0，企业成员）
+      description: >-
+        新的在前。只给这家企业当前的成员（管理员和成员都可以）；不是成员按 404 回答。每项是订单概要和经办人（下单账号的显示名），
+        不含收货人和地址。counts 是这家企业全部企业订单按状态的数目。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: enterpriseId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: 企业订单
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnterpriseOrderPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/provider/trade/orders:
+    get:
+      operationId: listMerchantOrders
+      summary: 本机构卖出的订单（商家操作员；没有页面，供受权调用和开发脚本）
+      description: 新的在前。机构只从令牌里取。订单付款之后 delivery.recipientPhone 是完整手机号、addressLine 是收货地址（发货要用），待付款、已关闭时两者为 null；取货码不给商家。只有商城订单（0.2.0 起）：收费报名等业务来源的订单不在这里，发货、核销、退款接口也当作不存在。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/TradeOrderStatus"
+        - name: deliveryMode
+          in: query
+          required: false
+          description: 0.5.0：只看快递（EXPRESS）或自提（PICKUP）的订单；不写是全部
+          schema:
+            $ref: "#/components/schemas/DeliveryMode"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: 订单
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeOrderPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/provider/trade/orders/{orderId}:
+    get:
+      operationId: readMerchantOrder
+      summary: 本机构卖出的一张商城订单（商家操作员，0.5.0）
+      description: 和 listMerchantOrders 里的一项相同（付款之后才有收货手机号和地址，取货码不给商家）。别的机构的订单、业务来源的订单当作不存在。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: 订单
+          headers:
+            ETag:
+              $ref: "#/components/headers/OrderETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeOrder"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/provider/trade/merchant-account:
+    get:
+      operationId: readMyMerchantAccount
+      summary: 本机构登记的微信收款账户（商家操作员，只读，0.5.0）
+      description: 机构只从令牌里取。没登记过回 404；登记和停用由平台运营调 registerMerchantAccount（二级商户进件在微信服务商后台完成）。
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 收款账户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantAccount"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/provider/trade/orders/{orderId}/shipment:
+    post:
+      operationId: shipOrder
+      summary: 商家发货（PAID 的快递订单 → SHIPPED）
+      description: |-
+        物流公司和单号各 1–40 个字符。同一张单用同样的物流公司和单号再发一次原样返回，换了单号回 409。
+        别的机构的订单当作不存在。Idempotency-Key 只做格式校验，重复靠 If-Match 版本和状态保证。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShipOrderRequest"
+      responses:
+        "200":
+          description: SHIPPED
+          headers:
+            ETag:
+              $ref: "#/components/headers/OrderETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/VersionConflict"
+  /api/v1/provider/trade/orders/{orderId}/pickup:
+    post:
+      operationId: completePickup
+      summary: 商家核销取货码（PAID 的自提订单 → COMPLETED）
+      description: |-
+        取货码不对回 409 TRADE_PICKUP_CODE_INVALID 并记一次；连续输错 10 次后这张单不能再核销（同样的错误码），买家找客服。
+        Idempotency-Key 只做格式校验，重复靠 If-Match 版本和状态保证。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PickupRequest"
+      responses:
+        "200":
+          description: COMPLETED
+          headers:
+            ETag:
+              $ref: "#/components/headers/OrderETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeOrder"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/VersionConflict"
+  /api/v1/provider/trade/orders/{orderId}/refunds:
+    post:
+      operationId: refundOrder
+      summary: 商家退款（已付款的订单，可部分退款）
+      description: |-
+        订单要是 PAID、SHIPPED、COMPLETED 或 REFUND_FAILED。金额不超过实付减已退减在路上的退款（否则 TRADE_REFUND_EXCEEDS_PAID）；
+        同一订单最多 50 次、付款后一年内（否则 TRADE_REFUND_LIMIT_REACHED）。退的是剩下的全部时订单进入 REFUNDING，部分退款不改订单状态。
+        同一个 Idempotency-Key、同样的金额和原因重放返回同一笔退款，换了内容回 TRADE_IDEMPOTENCY_KEY_REUSED。
+        返回时退款可能是 PROCESSING（微信已受理）或 REQUESTED（微信暂时不通，服务端稍后用同一个退款单号重试）。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefundRequest"
+      responses:
+        "201":
+          description: 已提交微信，结果以退款回调或查询为准
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TradeRefund"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ChannelUnavailable"
+  /api/v1/platform/trade/merchant-accounts/{organizationId}:
+    put:
+      operationId: registerMerchantAccount
+      summary: 登记商家的微信收款账户（平台运营；二级商户进件在微信服务商后台完成）
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: organizationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MerchantAccountRequest"
+      responses:
+        "200":
+          description: 登记后的账户
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MerchantAccount"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/v1/platform/trade/reconciliation:
+    get:
+      operationId: exportReconciliation
+      summary: 某一天的对账结果（平台运营），可导出 CSV
+      description: |-
+        微信的 T 日账单 T+1 日 10 点后才有。按子商户逐个下载后与平台的支付单、退款单逐笔核对：支付按付款成功时间、
+        退款按微信受理时间，都按北京时间分天。这一天要对账的子商户（登记了收款账户的，和那天有付款或退款受理的）
+        已结束且没有应对账商户或历史账单的日期返回空结果，CSV 仅含表头。有应对账商户的日期须全部导入成功，否则 409 TRADE_RECONCILIATION_NOT_READY。
+        CSV 是 UTF-8（带 BOM），列为：日期、类型、说明、子商户号、商户订单号、商户退款单号、平台金额（元）、微信金额（元）；
+        以 = + - @ 开头的格前面加单引号。差异只记录、不自动改订单。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: format
+          in: query
+          required: false
+          description: 只认大写；不给时是 JSON
+          schema:
+            type: string
+            enum: [JSON, CSV]
+            default: JSON
+      responses:
+        "200":
+          description: 汇总和差异
+          headers:
+            Content-Disposition:
+              description: CSV 时为 attachment; filename="reconciliation-<date>.csv"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reconciliation"
+            text/csv:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: 账单还没全部导入（当天 10 点前，或导入失败），TRADE_RECONCILIATION_NOT_READY
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/platform/trade/reconciliation/runs:
+    post:
+      operationId: runReconciliation
+      summary: 立刻对某一天跑一次对账（平台运营）
+      description: |-
+        导入失败后重试，或差异处理后重新核对。只能对今天以前的日期（北京时间）。redo=false 时已导入成功的子商户跳过；
+        redo=true 时全部重新下载、覆盖。账单还在生成、渠道不通、文件校验不过的子商户记为失败。
+        不带 Idempotency-Key：重复调用靠 redo 和导入状态保证，结果一样。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: redo
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: 这次跑的结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReconciliationRun"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/ChannelUnavailable"
+  /api/v1/platform/trade/channel-checks:
+    post:
+      operationId: checkPaymentChannel
+      summary: 支付通道自检（平台运营）
+      description: |-
+        配置逐项检查，再向渠道发两个没有副作用的请求（按自检单号查单、查退款，单号以 CHK 开头，平台的单号不会这样开头）。
+        不给 subMchid 时跳过这两个请求（QUERY_PAYMENT、QUERY_REFUND 为 SKIPPED）。
+        结果有 FAIL 也回 200：自检本身做完了，由 passed 和各项 status 说明；消息里不带密钥、文件内容和服务器路径。
+        不带 Idempotency-Key：只读，重复调用没有副作用。
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: subMchid
+          in: query
+          required: false
+          description: 用来查单的二级商户号（已在微信服务商后台和服务商号绑定），8–32 位数字
+          schema:
+            type: string
+            pattern: "^[0-9]{8,32}$"
+      responses:
+        "200":
+          description: 自检结果
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChannelCheck"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: 订单详情返回的 ETag（订单版本）
+      schema:
+        type: string
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 10000
+        default: 1
+    Size:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+  headers:
+    OrderETag:
+      description: 订单版本（带引号），改订单状态时放进 If-Match
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: 参数无效（COMMON_INVALID_ARGUMENT）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Unauthorized:
+      description: 没登录或令牌无效（COMMON_UNAUTHORIZED）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Forbidden:
+      description: 角色不对（COMMON_FORBIDDEN）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    NotFound:
+      description: 订单不存在或不是自己的（COMMON_NOT_FOUND）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Conflict:
+      description: 业务规则拒绝，code 见 TradeErrorCode
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    VersionConflict:
+      description: 订单已变化，刷新后再试（TRADE_VERSION_CONFLICT）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    ChannelUnavailable:
+      description: 微信支付暂不可用或没有配置（TRADE_CHANNEL_UNAVAILABLE）
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+  schemas:
+    ApiError:
+      type: object
+      additionalProperties: false
+      required: [code, message, traceId]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        traceId:
+          type: string
+        details:
+          type: [object, "null"]
+          additionalProperties: true
+    TradeErrorCode:
+      type: string
+      description: 交易模块的业务错误码（409，除注明外）
+      enum:
+        - TRADE_IDEMPOTENCY_KEY_REUSED
+        - TRADE_AMOUNT_CHANGED
+        - TRADE_ADDRESS_REQUIRED
+        - TRADE_DELIVERY_UNAVAILABLE
+        - TRADE_MERCHANT_PAYMENT_UNAVAILABLE
+        - TRADE_ORDER_STATE_INVALID
+        - TRADE_ORDER_EXPIRED
+        - TRADE_REFUND_EXCEEDS_PAID
+        - TRADE_REFUND_LIMIT_REACHED
+        - TRADE_PICKUP_CODE_INVALID
+        - TRADE_VERSION_CONFLICT
+        - TRADE_CHANNEL_UNAVAILABLE
+        - TRADE_RECONCILIATION_NOT_READY
+        - TRADE_INQUIRY_QUOTE_ORDERED
+        - TRADE_ACCOUNT_CLOSING
+        - MALL_CHECKOUT_MULTIPLE_MERCHANTS
+        - MALL_CHECKOUT_ITEM_UNAVAILABLE
+        - MALL_CART_NOT_PURCHASABLE
+        - MALL_INQUIRY_QUOTE_NOT_CHOSEN
+        - MALL_INQUIRY_QUOTE_EXPIRED
+    TradeOrderStatus:
+      type: string
+      description: |-
+        PENDING_PAYMENT 待付款；PAID 已付款待发货（快递）或待自提（自提）；SHIPPED 已发货；COMPLETED 已完成；
+        CLOSED 未付款关闭（超时或买家取消）；REFUNDING 全额退款中；REFUNDED 已全额退款；REFUND_FAILED 退款异常，人工处理。
+        部分退款不改订单状态，看 amounts.refundedMinor。
+      enum: [PENDING_PAYMENT, PAID, SHIPPED, COMPLETED, CLOSED, REFUNDING, REFUNDED, REFUND_FAILED]
+    TradeOrderTab:
+      type: string
+      description: 我的订单的页签：ALL 全部；TO_PAY 待付款；TO_SHIP 待发货 / 待自提；TO_RECEIVE 待收货；DONE 已完成；REFUND 退款
+      enum: [ALL, TO_PAY, TO_SHIP, TO_RECEIVE, DONE, REFUND]
+    TradeOrderSource:
+      type: string
+      description: MALL 商城；ACTIVITY 收费活动报名（0.2.0）；VENUE 到馆预约（0.2.0，E10）；RENTAL 设备租赁（0.2.0，F3）；INSPECTION 巡检付款节点（0.6.0，S4-1）；PRO_SERVICE 通用服务订单（0.8.0，S4-3）；COURSE 线上录播课（0.9.0，S5-5）。以后接入的业务在这里加
+      enum: [MALL, ACTIVITY, VENUE, RENTAL, INSPECTION, PRO_SERVICE, COURSE]
+    DeliveryMode:
+      type: string
+      enum: [EXPRESS, PICKUP]
+    MerchantKind:
+      type: string
+      enum: [FACTORY_DIRECT, AUTHORIZED_DEALER, LOCAL_STORE]
+    PaymentChannel:
+      type: string
+      description: 一期只有微信 App 支付；以后小程序用 WECHAT_JSAPI
+      enum: [WECHAT_APP]
+    PaymentStatus:
+      type: string
+      description: CREATED 已建未下单；PREPAID 已拿到预支付；SUCCEEDED 已付款；CLOSED 已关闭；MISMATCH 渠道金额或商户与订单不符（告警，人工处理）
+      enum: [CREATED, PREPAID, SUCCEEDED, CLOSED, MISMATCH]
+    RefundStatus:
+      type: string
+      description: REQUESTED 已建未提交；PROCESSING 微信处理中；SUCCEEDED 已到账；CLOSED 已关闭；ABNORMAL 退款异常（如银行卡作废），人工处理
+      enum: [REQUESTED, PROCESSING, SUCCEEDED, CLOSED, ABNORMAL]
+    SubmitOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [cityCode, deliveryMode, expectedPayableMinor, agreementAccepted]
+      properties:
+        cityCode:
+          type: string
+          pattern: "^[A-Z0-9]{4,16}$"
+        cartItemIds:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+            format: uuid
+          description: 来自购物车时给；和 offerId、inquiryQuoteId 三选一
+        offerId:
+          type: string
+          format: uuid
+          description: 立即购买时给，和 quantity 一起
+        inquiryQuoteId:
+          type: [string, "null"]
+          format: uuid
+          description: 按选定的询价报价下单时给（0.3.0）；数量、单价按报价，quantity 不用
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 99
+        deliveryMode:
+          $ref: "#/components/schemas/DeliveryMode"
+        addressId:
+          type: string
+          format: uuid
+          description: 快递时用；不给用默认地址
+        buyerNote:
+          type: string
+          maxLength: 50
+        expectedPayableMinor:
+          type: integer
+          format: int64
+          minimum: 1
+          description: 页面上显示的应付；和服务端重新算出来的不一致时拒绝
+        agreementAccepted:
+          type: boolean
+          const: true
+    LaunchPaymentRequest:
+      type: object
+      additionalProperties: false
+      required: [channel]
+      properties:
+        channel:
+          $ref: "#/components/schemas/PaymentChannel"
+    ShipOrderRequest:
+      type: object
+      additionalProperties: false
+      required: [carrierName, trackingNo]
+      properties:
+        carrierName:
+          type: string
+          minLength: 1
+          maxLength: 40
+        trackingNo:
+          type: string
+          minLength: 1
+          maxLength: 40
+    PickupRequest:
+      type: object
+      additionalProperties: false
+      required: [pickupCode]
+      properties:
+        pickupCode:
+          type: string
+          pattern: "^[0-9]{6}$"
+          description: 首尾空白会被去掉
+    RefundRequest:
+      type: object
+      additionalProperties: false
+      required: [amountMinor, reason]
+      properties:
+        amountMinor:
+          type: integer
+          format: int64
+          minimum: 1
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 80
+    MerchantAccountRequest:
+      type: object
+      additionalProperties: false
+      required: [subMchid, active]
+      properties:
+        subMchid:
+          type: string
+          pattern: "^[0-9]{8,32}$"
+        active:
+          type: boolean
+    MerchantAccount:
+      type: object
+      additionalProperties: false
+      required: [organizationId, subMchid, active]
+      properties:
+        organizationId:
+          type: string
+          format: uuid
+        subMchid:
+          type: string
+        active:
+          type: boolean
+    TradeMerchant:
+      type: object
+      additionalProperties: false
+      required: [organizationId, name, kind]
+      properties:
+        organizationId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: 下单时的商家（收费报名时是主办机构）名称快照
+        kind:
+          type: [string, "null"]
+          enum: [FACTORY_DIRECT, AUTHORIZED_DEALER, LOCAL_STORE, null]
+          description: 商城的商家类型（取值同 MerchantKind）；业务来源的订单（0.2.0 起，收费报名）为 null
+    MediaAsset:
+      type: object
+      additionalProperties: false
+      required: [url, alt]
+      properties:
+        url:
+          type: string
+          format: uri
+        alt:
+          type: string
+    TradeOrderLine:
+      type: object
+      additionalProperties: false
+      required: [lineId, productId, offerId, productName, skuName, coverImage, unitAmountMinor, quantity, subtotalMinor]
+      properties:
+        lineId:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        offerId:
+          type: string
+          format: uuid
+        productName:
+          type: string
+        skuName:
+          type: string
+        coverImage:
+          oneOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+        unitAmountMinor:
+          type: integer
+          format: int64
+        quantity:
+          type: integer
+        subtotalMinor:
+          type: integer
+          format: int64
+    TradeDelivery:
+      type: object
+      additionalProperties: false
+      required: [mode, recipientName, phoneMasked, recipientPhone, addressLine, pickupPoint, pickupCode, carrierName, trackingNo, shippedAt]
+      properties:
+        mode:
+          $ref: "#/components/schemas/DeliveryMode"
+        recipientName:
+          type: [string, "null"]
+          description: 快递时下单那一刻的收货人快照
+        phoneMasked:
+          type: [string, "null"]
+          description: 打码的手机号
+        recipientPhone:
+          type: [string, "null"]
+          description: 完整手机号，只在商家接口、并且订单已付款之后返回（PAID、SHIPPED、COMPLETED、REFUNDING、REFUNDED、
+            REFUND_FAILED，发货要用）；商家接口在待付款、已关闭时为 null；买家接口总是 null
+        addressLine:
+          type: [string, "null"]
+          description: 快递时的收货地址（省市 + 详细地址）。买家接口总是返回；商家接口只在订单已付款之后返回，
+            待付款、已关闭时为 null（收货人和打码手机号照常返回）。自提单为 null
+        pickupPoint:
+          type: [string, "null"]
+        pickupCode:
+          type: [string, "null"]
+          description: 自提订单付款后生成的 6 位取货码，只给买家
+        carrierName:
+          type: [string, "null"]
+        trackingNo:
+          type: [string, "null"]
+        shippedAt:
+          type: [string, "null"]
+          format: date-time
+    TradeAmounts:
+      type: object
+      additionalProperties: false
+      required: [goodsMinor, shippingMinor, payableMinor, paidMinor, refundedMinor, currency]
+      properties:
+        goodsMinor:
+          type: integer
+          format: int64
+        shippingMinor:
+          type: integer
+          format: int64
+        payableMinor:
+          type: integer
+          format: int64
+        paidMinor:
+          type: integer
+          format: int64
+        refundedMinor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          const: CNY
+    TradeRefund:
+      type: object
+      additionalProperties: false
+      required: [refundId, amountMinor, reason, status, requestedAt, succeededAt]
+      properties:
+        refundId:
+          type: string
+          format: uuid
+        amountMinor:
+          type: integer
+          format: int64
+        reason:
+          type: string
+        status:
+          $ref: "#/components/schemas/RefundStatus"
+        requestedAt:
+          type: string
+          format: date-time
+        succeededAt:
+          type: [string, "null"]
+          format: date-time
+    TradeOrder:
+      type: object
+      additionalProperties: false
+      required:
+        - orderId
+        - orderNo
+        - source
+        - sourceRef
+        - status
+        - merchant
+        - lines
+        - delivery
+        - amounts
+        - buyerNote
+        - createdAt
+        - payBefore
+        - paidAt
+        - completedAt
+        - closedAt
+        - closeReason
+        - refunds
+        - cancellable
+        - version
+        - parties
+        - channelTransactionId
+        - participantNames
+        - aftersale
+        - payer
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        orderNo:
+          type: string
+          description: 给人看的订单编号
+        source:
+          $ref: "#/components/schemas/TradeOrderSource"
+        sourceRef:
+          type: [string, "null"]
+          format: uuid
+          description: 0.2.0：业务单 ID（收费报名时是报名单 ID）；商城订单为 null
+        status:
+          $ref: "#/components/schemas/TradeOrderStatus"
+        merchant:
+          $ref: "#/components/schemas/TradeMerchant"
+        lines:
+          type: array
+          description: 商城订单是商品；业务来源的订单是业务项目（收费报名：productId 活动、offerId 场次、quantity 人数）
+          items:
+            $ref: "#/components/schemas/TradeOrderLine"
+        delivery:
+          oneOf:
+            - $ref: "#/components/schemas/TradeDelivery"
+            - type: "null"
+          description: 0.2.0：业务来源的订单不发货，为 null
+        amounts:
+          $ref: "#/components/schemas/TradeAmounts"
+        buyerNote:
+          type: [string, "null"]
+        createdAt:
+          type: string
+          format: date-time
+        payBefore:
+          type: [string, "null"]
+          format: date-time
+          description: 待付款时的截止时间（商城 30 分钟；收费报名 15 分钟且不晚于报名截止）
+        paidAt:
+          type: [string, "null"]
+          format: date-time
+        completedAt:
+          type: [string, "null"]
+          format: date-time
+        closedAt:
+          type: [string, "null"]
+          format: date-time
+        closeReason:
+          type: [string, "null"]
+          enum: [BUYER_CANCEL, TIMEOUT, null]
+          description: CLOSED 时是买家取消（BUYER_CANCEL）还是超时关闭（TIMEOUT），其他状态为 null
+        refunds:
+          type: array
+          items:
+            $ref: "#/components/schemas/TradeRefund"
+        cancellable:
+          type: boolean
+          description: 买家现在能不能取消（待付款，或已付款未发货 / 未自提的商城订单；已付款的收费报名订单为 false）
+        version:
+          type: integer
+        parties:
+          $ref: "#/components/schemas/TradeOrderParties"
+        channelTransactionId:
+          type: [string, "null"]
+          description: 0.7.0：付款成功的支付单在微信的交易号（transaction_id），验签后的回调或查单记下才有；没付款时为 null。只用来显示
+        participantNames:
+          type: [string, "null"]
+          description: 0.7.0：收费报名订单的参与人姓名（报名顺序，顿号连接），只用来显示；别的订单为 null
+        aftersale:
+          $ref: "#/components/schemas/TradeOrderAftersale"
+        payer:
+          $ref: "#/components/schemas/TradePayer"
+    TradeOrderParties:
+      type: object
+      additionalProperties: false
+      required: [fulfilledFrom, invoiceIssuer, aftersaleParty]
+      description: 0.7.0：下单时的交易主体快照（画板 OrderGoods）。没有时为 null，页面不显示那一行
+      properties:
+        fulfilledFrom:
+          type: [string, "null"]
+          maxLength: 250
+          description: 从哪里发货（商城供给的发货仓）
+        invoiceIssuer:
+          type: [string, "null"]
+          maxLength: 250
+          description: 开票方
+        aftersaleParty:
+          type: [string, "null"]
+          maxLength: 250
+          description: 售后责任方
+    TradeOrderAftersale:
+      type: object
+      additionalProperties: false
+      required: [latestAftersaleId, latestStatus, applicable]
+      description: 0.7.0：订单上的售后入口。售后单的状态取值见 contracts/openapi-trade-aftersale.yaml 的 AftersaleStatus
+      properties:
+        latestAftersaleId:
+          type: [string, "null"]
+          format: uuid
+          description: 最近一张售后单；没有时为 null
+        latestStatus:
+          type: [string, "null"]
+          description: 最近一张售后单的状态
+        applicable:
+          type: boolean
+          description: 现在能不能申请售后（只有商城订单可能为 true；具体能选哪类、哪个原因看 getAftersaleEligibility）
+    TradePayer:
+      type: object
+      additionalProperties: false
+      required: [type, name]
+      description: 0.10.0 付款主体（下单时的身份快照）
+      properties:
+        type:
+          type: string
+          enum: [PERSONAL, ENTERPRISE]
+        name:
+          type: [string, "null"]
+          description: 企业名称；个人时为 null
+    EnterpriseOrderSummary:
+      type: object
+      additionalProperties: false
+      required: [orderId, orderNo, source, title, status, payableMinor, operatorName, createdAt]
+      properties:
+        orderId:
+          type: string
+          format: uuid
+        orderNo:
+          type: string
+        source:
+          $ref: "#/components/schemas/TradeOrderSource"
+        title:
+          type: string
+          description: 第一行的商品或业务项目名；多行时加“等 N 件”
+        status:
+          $ref: "#/components/schemas/TradeOrderStatus"
+        payableMinor:
+          type: integer
+          format: int64
+        operatorName:
+          type: string
+          description: 经办人（下单账号的显示名）
+        createdAt:
+          type: string
+          format: date-time
+    EnterpriseOrderCounts:
+      type: object
+      additionalProperties: false
+      required: [pendingPayment, inProgress, completed]
+      properties:
+        pendingPayment:
+          type: integer
+          format: int64
+        inProgress:
+          type: integer
+          format: int64
+          description: 已付款还没完成（待发货、已发货、退款中）
+        completed:
+          type: integer
+          format: int64
+    EnterpriseOrderPage:
+      type: object
+      additionalProperties: false
+      required: [page, size, total, hasMore, counts, items]
+      properties:
+        page:
+          type: integer
+        size:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+        counts:
+          $ref: "#/components/schemas/EnterpriseOrderCounts"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/EnterpriseOrderSummary"
+    TradeOrderPage:
+      type: object
+      additionalProperties: false
+      required: [page, size, total, hasMore, items]
+      properties:
+        page:
+          type: integer
+        size:
+          type: integer
+        total:
+          type: integer
+          format: int64
+        hasMore:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TradeOrder"
+    PaymentLaunch:
+      type: object
+      additionalProperties: false
+      required: [paymentId, channel, expiresAt, appCall]
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+        channel:
+          $ref: "#/components/schemas/PaymentChannel"
+        expiresAt:
+          type: string
+          format: date-time
+          description: 预支付 ID 的有效期（2 小时）和订单付款截止时间里较早的那个
+        appCall:
+          $ref: "#/components/schemas/WechatAppCall"
+    WechatAppCall:
+      type: object
+      additionalProperties: false
+      description: |-
+        交给微信 OpenSDK 的参数（pay.weixin.qq.com/doc/v3/partner/4012090168）。sign 是对
+        “appId\ntimeStamp\nnonceStr\nprepayId\n”做 SHA256withRSA（平台 API 证书私钥）后的 Base64（4012365868）。
+      required: [appId, partnerId, prepayId, packageValue, nonceStr, timeStamp, sign]
+      properties:
+        appId:
+          type: string
+        partnerId:
+          type: string
+        prepayId:
+          type: string
+        packageValue:
+          type: string
+          const: Sign=WXPay
+        nonceStr:
+          type: string
+        timeStamp:
+          type: string
+        sign:
+          type: string
+    WechatNotification:
+      type: object
+      description: 微信回调的外层，resource 解密后才是支付或退款的内容
+      required: [id, create_time, event_type, resource_type, resource]
+      properties:
+        id:
+          type: string
+        create_time:
+          type: string
+        event_type:
+          type: string
+        resource_type:
+          type: string
+        summary:
+          type: string
+        resource:
+          type: object
+          required: [algorithm, ciphertext, nonce]
+          properties:
+            algorithm:
+              type: string
+            original_type:
+              type: string
+            ciphertext:
+              type: string
+            associated_data:
+              type: string
+            nonce:
+              type: string
+    WechatFailure:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          const: FAIL
+        message:
+          type: string
+    Reconciliation:
+      type: object
+      additionalProperties: false
+      required: [date, importedAt, matchedCount, differences]
+      properties:
+        date:
+          type: string
+          format: date
+        importedAt:
+          type: [string, "null"]
+          format: date-time
+          description: 已导入账单的最近时间。该历史日期没有需要对账的商户或交易时为 null。
+        matchedCount:
+          type: integer
+        differences:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReconciliationDifference"
+    ReconciliationRun:
+      type: object
+      additionalProperties: false
+      required: [date, merchants, imported, failed, skipped, differences]
+      properties:
+        date:
+          type: string
+          format: date
+        merchants:
+          type: integer
+          description: 这一天要对账的子商户数
+        imported:
+          type: integer
+          description: 这次导入成功的
+        failed:
+          type: integer
+          description: 这次导入失败的（账单还在生成、渠道不通、文件校验不过）
+        skipped:
+          type: integer
+          description: 之前已导入成功、这次跳过的
+        differences:
+          type: integer
+          description: 这次发现的差异条数
+    ChannelCheck:
+      type: object
+      additionalProperties: false
+      required: [mode, passed, checkedAt, items]
+      properties:
+        mode:
+          type: string
+          enum: [WECHAT, SIMULATED, DISABLED]
+          description: WECHAT 指向真实微信；SIMULATED 指向本机模拟微信（接口域名是回环上的 http，只用于开发机）；DISABLED 没有开启
+        passed:
+          type: boolean
+          description: 没有 FAIL 项（WARN、SKIPPED 不算失败）
+        checkedAt:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChannelCheckItem"
+    ChannelCheckItem:
+      type: object
+      additionalProperties: false
+      required: [code, status, message]
+      properties:
+        code:
+          type: string
+          description: |-
+            检查项代号：ENABLED、API_BASE、SP_MCHID、SP_APPID、MERCHANT_SERIAL_NO、MERCHANT_PRIVATE_KEY、MERCHANT_PRIVATE_KEY_FILE、
+            API_V3_KEY、PLATFORM_PUBLIC_KEY_ID、PLATFORM_PUBLIC_KEY、KEYS_DISTINCT、PAYMENT_NOTIFY_URL、REFUND_NOTIFY_URL、
+            CHANNEL、QUERY_PAYMENT、QUERY_REFUND（以后可能增加，客户端不要只认这几个）
+        status:
+          type: string
+          enum: [PASS, WARN, FAIL, SKIPPED]
+        message:
+          type: string
+          description: 给运维看的中文说明；不带密钥、文件内容和服务器路径
+    ReconciliationDifference:
+      type: object
+      additionalProperties: false
+      required: [kind, subMchid, outTradeNo, outRefundNo, platformAmountMinor, channelAmountMinor]
+      properties:
+        kind:
+          type: string
+          description: ONLY_IN_CHANNEL 微信有平台没有；ONLY_IN_PLATFORM 平台记为成功微信没有；AMOUNT_MISMATCH 金额不一致；STATUS_MISMATCH 状态不一致
+          enum: [ONLY_IN_CHANNEL, ONLY_IN_PLATFORM, AMOUNT_MISMATCH, STATUS_MISMATCH]
+        subMchid:
+          type: string
+        outTradeNo:
+          type: [string, "null"]
+        outRefundNo:
+          type: [string, "null"]
+        platformAmountMinor:
+          type: [integer, "null"]
+          format: int64
+        channelAmountMinor:
+          type: [integer, "null"]
+          format: int64

@@ -1,16 +1,14 @@
+<script setup lang="ts">
+import { onLoad } from '@dcloudio/uni-app'
+
+import { openHomeChannel } from '@/app-shell/navigation/home-entry'
+import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
+
+onLoad(() => {
+  openHomeChannel(MALL_PREVIEW_ENABLED ? 'MALL' : 'RECOMMEND')
+})
+</script>
+
 <template>
-  <view class="shell-placeholder">
-    <text>商城</text>
-  </view>
+  <view />
 </template>
-
-<style scoped>
-.shell-placeholder {
-  display: flex;
-  min-height: 320px;
-  align-items: center;
-  justify-content: center;
-  color: #666b73;
-}
-</style>
-

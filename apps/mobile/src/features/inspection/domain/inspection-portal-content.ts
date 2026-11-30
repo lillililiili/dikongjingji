@@ -1,12 +1,4 @@
-export type InspectionCategoryCode =
-  | 'POWER'
-  | 'PHOTOVOLTAIC'
-  | 'OIL_GAS'
-  | 'THERMAL'
-  | 'PARK'
-  | 'EQUIPMENT'
-  | 'PERIODIC'
-  | 'MORE'
+export type InspectionCategoryCode = string
 
 export type InspectionVisualTone =
   | 'blue'
@@ -43,9 +35,12 @@ export interface InspectionPortalGuarantee {
 
 export interface InspectionPortalHotService {
   id: string
-  categoryCode: Exclude<InspectionCategoryCode, 'MORE'>
+  /** The service's own category code; a child such as SUBSTATION for a 电力 service. */
+  categoryCode: string
   title: string
   tag: string
+  /** Board HomeSvc's second line; left out when the server has no active provider for the service. */
+  providerName?: string
   imageUrl?: string
   priceLabel?: string
   rating?: number
@@ -55,6 +50,7 @@ export interface InspectionPortalHotService {
 export interface InspectionPortalProcessStep {
   code: string
   title: string
+  description?: string
   icon: string
 }
 

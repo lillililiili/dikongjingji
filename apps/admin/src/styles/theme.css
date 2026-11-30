@@ -1,0 +1,54 @@
+/*
+ * 标准企业级中后台设计令牌（参照若依 RuoYi-Vue3 / Ant Design Pro 规范）：
+ * 默认采用经典企业蓝 #1677ff + 深藏青侧栏 #001529 + #f0f2f5 浅灰背景，克制、扁平、高可读。
+ */
+:root {
+  --el-color-primary: #1677ff;
+  --el-color-primary-light-3: #4096ff;
+  --el-color-primary-light-5: #69b1ff;
+  --el-color-primary-light-7: #bae0ff;
+  --el-color-primary-light-8: #d6ecff;
+  --el-color-primary-light-9: #e6f4ff;
+  --el-color-primary-dark-2: #0958d9;
+
+  --el-border-radius-base: 4px;
+  --el-border-radius-small: 3px;
+
+  --admin-background: #f0f2f5;
+  --admin-surface: #ffffff;
+  --admin-surface-muted: #fafafa;
+  --admin-border: #e5e6eb;
+  --admin-border-subtle: #f0f0f0;
+
+  --admin-heading: #1f2329;
+  --admin-text: #1f2329;
+  --admin-text-secondary: #595959;
+  --admin-text-muted: #8c8c8c;
+
+  --admin-brand-surface: #e6f4ff;
+  --admin-brand-text: #0958d9;
+
+  --ruoyi-sidebar-dark-bg: #001529;
+  --ruoyi-sidebar-dark-sub-bg: #000c17;
+  --ruoyi-sidebar-dark-border: rgba(255, 255, 255, 0.08);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  color: var(--admin-text);
+  background: var(--admin-background);
+  font-size: 14px;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#app {
+  min-height: 100vh;
+}

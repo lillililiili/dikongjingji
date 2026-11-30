@@ -2,6 +2,8 @@
   "extends": "@vue/tsconfig/tsconfig.json",
   "compilerOptions": {
     "strict": true,
+    "allowJs": true,
+    "checkJs": true,
     "sourceMap": true,
     "baseUrl": ".",
     "paths": {
@@ -15,7 +17,10 @@
     "src/**/*.d.ts",
     "src/**/*.tsx",
     "src/**/*.vue",
+    "pilot/**/*.ts",
+    "pilot/**/*.vue",
     "vite.config.ts",
+    "build-node-shims.d.ts",
     "vitest.config.mts"
   ]
 }

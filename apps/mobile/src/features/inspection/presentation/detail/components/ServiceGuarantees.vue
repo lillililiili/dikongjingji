@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
-
+import LineIcon from '@/shared/ui/LineIcon.vue'
 import type { DetailCapability } from '../../../domain/inspection-service-detail'
+import { guaranteeIcon } from '../detail-line-icons'
 
 defineProps<{
   items: readonly DetailCapability[]
@@ -9,72 +9,65 @@ defineProps<{
 </script>
 
 <template>
-  <section class="detail-section service-guarantees">
-    <text class="detail-section__title">服务保障</text>
+  <!-- Board InspDetail 服务保障: three pale-green pills, each with a shield icon. -->
+  <section class="service-guarantees" data-testid="detail-guarantees">
+    <text class="service-guarantees__title">服务保障</text>
     <view class="service-guarantees__row">
       <view
         v-for="item in items"
         :key="item.code"
         class="service-guarantees__item"
       >
-        <UniIcons
-          :type="item.icon"
-          size="24"
-          :color="item.tone === 'green' ? '#18b85b' : '#ff6a00'"
-        />
-        <text>{{ item.label }}</text>
+        <LineIcon :d="guaranteeIcon(item.label)" :size="18" color="#159a70" :stroke-width="2" />
+        <text class="service-guarantees__label">{{ item.label }}</text>
       </view>
     </view>
   </section>
 </template>
 
 <style scoped>
-.detail-section {
-  margin: 0 7px;
-  padding: 9px;
-  border: 1px solid #edf0f2;
-  border-radius: 11px;
+/* Sizes and colours follow the 2026-11-14 prototype board InspDetail (390 wide). */
+.service-guarantees {
+  display: flex;
+  margin: 0 16px;
+  padding: 14px;
+  flex-direction: column;
+  gap: 10px;
+  border-radius: 14px;
   background: #ffffff;
-  box-sizing: border-box;
-  box-shadow: 0 3px 14px rgba(28, 36, 46, 0.055);
+  box-shadow: var(--app-card-shadow);
 }
 
-.detail-section__title {
-  display: block;
-  color: #1d2024;
-  font-size: 14px;
+.service-guarantees__title {
+  color: #202c42;
+  font-size: 16px;
   font-weight: 700;
+  line-height: 22px;
 }
 
 .service-guarantees__row {
   display: grid;
-  margin-top: 6px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .service-guarantees__item {
   display: flex;
   min-width: 0;
-  min-height: 38px;
+  height: 36px;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  color: #454a52;
-  font-size: 11px;
-  white-space: nowrap;
+  gap: 4px;
+  border-radius: 10px;
+  background: #eefaf3;
 }
 
-@media (max-width: 359px) {
-  .detail-section {
-    margin-right: 6px;
-    margin-left: 6px;
-    padding-right: 7px;
-    padding-left: 7px;
-  }
-
-  .service-guarantees__item {
-    gap: 5px;
-    font-size: 10px;
-  }
+.service-guarantees__label {
+  overflow: hidden;
+  color: #11804a;
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

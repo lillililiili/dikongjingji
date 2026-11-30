@@ -3,31 +3,72 @@
     {
       "path": "pages/home/index",
       "style": {
-        "navigationBarTitleText": "首页"
+        "navigationBarTitleText": "首页",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/service/index",
       "style": {
-        "navigationBarTitleText": "服务"
+        "navigationBarTitleText": "专业服务",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/discover/index",
       "style": {
-        "navigationBarTitleText": "发现"
+        "navigationBarTitleText": "发现",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/message/index",
+      "style": {
+        "navigationBarTitleText": "消息",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/message/notice",
+      "style": {
+        "navigationBarTitleText": "通知详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/cart/index",
+      "style": {
+        "navigationBarTitleText": "购物车",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/mall/index",
       "style": {
-        "navigationBarTitleText": "商城"
+        "navigationBarTitleText": "商城",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/mine/index",
       "style": {
-        "navigationBarTitleText": "我的"
+        "navigationBarTitleText": "我的",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/inspection-orders",
+      "style": {
+        "navigationBarTitleText": "我的订单",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/mine/inspection-order",
+      "style": {
+        "navigationBarTitleText": "订单详情",
+        "navigationStyle": "custom"
       }
     },
     {
@@ -40,7 +81,7 @@
     {
       "path": "pages/service/inspection/catalog",
       "style": {
-        "navigationBarTitleText": "电力巡检",
+        "navigationBarTitleText": "巡检服务",
         "navigationStyle": "custom"
       }
     },
@@ -48,6 +89,692 @@
       "path": "pages/service/inspection/detail",
       "style": {
         "navigationBarTitleText": "服务详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/service/inspection/login",
+      "style": {
+        "navigationBarTitleText": "登录",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/service/inspection/booking",
+      "style": {
+        "navigationBarTitleText": "预约服务",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/service/inspection/booking-submitted",
+      "style": {
+        "navigationBarTitleText": "预约结果",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/service/inspection/plan-confirmation",
+      "style": {
+        "navigationBarTitleText": "方案确认",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/service/inspection/fulfillment",
+      "style": {
+        "navigationBarTitleText": "服务安排",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/service/inspection/delivery",
+      "style": {
+        "navigationBarTitleText": "报告交付",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/activity/detail",
+      "style": {
+        "navigationBarTitleText": "活动详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/cart/checkout",
+      "style": {
+        "navigationBarTitleText": "确认订单",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/addresses",
+      "style": {
+        "navigationBarTitleText": "收货地址",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/trade/cashier",
+      "style": {
+        "navigationBarTitleText": "收银台",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/trade/pay-result",
+      "style": {
+        "navigationBarTitleText": "支付结果",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/goods-orders",
+      "style": {
+        "navigationBarTitleText": "商品订单",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/mine/goods-order",
+      "style": {
+        "navigationBarTitleText": "订单详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/trade/aftersale-apply",
+      "style": {
+        "navigationBarTitleText": "申请售后",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/trade/aftersale",
+      "style": {
+        "navigationBarTitleText": "售后详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/aftersales",
+      "style": {
+        "navigationBarTitleText": "退款/售后",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/mine/orders",
+      "style": {
+        "navigationBarTitleText": "我的订单",
+        "navigationStyle": "custom",
+        "enablePullDownRefresh": true
+      }
+    },
+    {
+      "path": "pages/activity/enroll",
+      "style": {
+        "navigationBarTitleText": "填写报名",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/activity/participants",
+      "style": {
+        "navigationBarTitleText": "参与人",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/activity/ticket",
+      "style": {
+        "navigationBarTitleText": "报名凭证",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/activity/order",
+      "style": {
+        "navigationBarTitleText": "订单详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/activity/refund",
+      "style": {
+        "navigationBarTitleText": "申请退改",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/activity/waitlist",
+      "style": {
+        "navigationBarTitleText": "候补详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/activity/team-signup",
+      "style": {
+        "navigationBarTitleText": "团队报名",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/activity/team-order",
+      "style": {
+        "navigationBarTitleText": "团队报名订单",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/activity/result",
+      "style": {
+        "navigationBarTitleText": "订单详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/activity/change",
+      "style": {
+        "navigationBarTitleText": "退改详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/activity/calendar",
+      "style": {
+        "navigationBarTitleText": "选择日期",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/activity-enrollments",
+      "style": {
+        "navigationBarTitleText": "我的报名",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/venue/book",
+      "style": {
+        "navigationBarTitleText": "确认到馆预约",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/venue/booking",
+      "style": {
+        "navigationBarTitleText": "到馆核销码",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/course/detail",
+      "style": {
+        "navigationBarTitleText": "课程详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/course/learn",
+      "style": {
+        "navigationBarTitleText": "课程学习",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/course/trial",
+      "style": {
+        "navigationBarTitleText": "课程试听",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/courses",
+      "style": {
+        "navigationBarTitleText": "我的课程",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/venue-bookings",
+      "style": {
+        "navigationBarTitleText": "到馆预约",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/demand/publish",
+      "style": {
+        "navigationBarTitleText": "发布服务需求",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/demand/quotes",
+      "style": {
+        "navigationBarTitleText": "报价比选",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/demand/compare",
+      "style": {
+        "navigationBarTitleText": "方案对比",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/demands",
+      "style": {
+        "navigationBarTitleText": "需求与报价",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/rental/inquiry",
+      "style": {
+        "navigationBarTitleText": "填写租赁询价单",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/rental/quote",
+      "style": {
+        "navigationBarTitleText": "租赁报价单",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/rental/order",
+      "style": {
+        "navigationBarTitleText": "租赁订单",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/rental/contract",
+      "style": {
+        "navigationBarTitleText": "合同详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/rental-orders",
+      "style": {
+        "navigationBarTitleText": "租赁订单",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/service-order/detail",
+      "style": {
+        "navigationBarTitleText": "订单详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/service-order/plan",
+      "style": {
+        "navigationBarTitleText": "方案确认",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/service-order/delivery",
+      "style": {
+        "navigationBarTitleText": "交付与验收",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/venue/detail",
+      "style": {
+        "navigationBarTitleText": "场馆详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/venue/devices",
+      "style": {
+        "navigationBarTitleText": "馆内设备",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/experience/recorded",
+      "style": { "navigationBarTitleText": "录播演示" }
+    },
+    {
+      "path": "pages/experience/simulation",
+      "style": {
+        "navigationBarTitleText": "虚拟仿真",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/experience/result",
+      "style": {
+        "navigationBarTitleText": "体验结果",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/experience/software-trial",
+      "style": {
+        "navigationBarTitleText": "软件试用",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/experience/course-trial",
+      "style": {
+        "navigationBarTitleText": "课程试听",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/experience-records",
+      "style": {
+        "navigationBarTitleText": "我的体验",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mall/product",
+      "style": {
+        "navigationBarTitleText": "商品详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mall/compare",
+      "style": {
+        "navigationBarTitleText": "商品对比",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/favorites",
+      "style": {
+        "navigationBarTitleText": "收藏与对比",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mall/merchant",
+      "style": {
+        "navigationBarTitleText": "商家主页",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mall/inquiry",
+      "style": {
+        "navigationBarTitleText": "填写询价单",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mall/inquiry-quotes",
+      "style": {
+        "navigationBarTitleText": "报价比选",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/proservice/catalog",
+      "style": {
+        "navigationBarTitleText": "服务目录",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/proservice/detail",
+      "style": {
+        "navigationBarTitleText": "服务详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/provider/detail",
+      "style": {
+        "navigationBarTitleText": "服务商主页",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/play/index",
+      "style": {
+        "navigationBarTitleText": "趣玩挑战",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/play/game",
+      "style": {
+        "navigationBarTitleText": "趣玩挑战",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/support/chat",
+      "style": {
+        "navigationBarTitleText": "客服会话",
+        "navigationStyle": "custom",
+        "disableScroll": true
+      }
+    },
+    {
+      "path": "pages/live/notice",
+      "style": {
+        "navigationBarTitleText": "直播预告",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/live/room",
+      "style": {
+        "navigationBarTitleText": "直播间",
+        "navigationStyle": "custom",
+        "navigationBarTextStyle": "white",
+        "backgroundColor": "#000000",
+        "disableScroll": true
+      }
+    },
+    {
+      "path": "pages/mine/settings",
+      "style": {
+        "navigationBarTitleText": "设置",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/help",
+      "style": {
+        "navigationBarTitleText": "帮助与反馈",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/agreement",
+      "style": {
+        "navigationBarTitleText": "协议与规则",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/phone",
+      "style": {
+        "navigationBarTitleText": "更换手机号",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/password",
+      "style": {
+        "navigationBarTitleText": "登录密码",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/devices",
+      "style": {
+        "navigationBarTitleText": "登录设备管理",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/data",
+      "style": {
+        "navigationBarTitleText": "个人信息查看与导出",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/permissions",
+      "style": {
+        "navigationBarTitleText": "权限管理",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/org",
+      "style": {
+        "navigationBarTitleText": "企业组织",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/org-members",
+      "style": {
+        "navigationBarTitleText": "成员与角色",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/org-invite",
+      "style": {
+        "navigationBarTitleText": "加入组织邀请",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/onboarding/index",
+      "style": {
+        "navigationBarTitleText": "欢迎使用",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/about",
+      "style": {
+        "navigationBarTitleText": "关于",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/search/index",
+      "style": {
+        "navigationBarTitleText": "搜索",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/search/results",
+      "style": {
+        "navigationBarTitleText": "搜索结果",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/mine/order-search",
+      "style": {
+        "navigationBarTitleText": "搜索订单",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/place/destination",
+      "style": {
+        "navigationStyle": "default",
+        "navigationBarTitleText": "地点位置"
+      }
+    },
+    {
+      "path": "pages/place/map-pick",
+      "style": {
+        "navigationBarTitleText": "地图选点",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/scan/index",
+      "style": {
+        "navigationBarTitleText": "扫一扫",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/common/photo-viewer",
+      "style": {
+        "navigationBarTitleText": "查看图片",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/content/article",
+      "style": {
+        "navigationBarTitleText": "内容",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/content/topic",
+      "style": {
+        "navigationBarTitleText": "专题",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/content/video",
+      "style": {
+        "navigationBarTitleText": "视频",
+        "navigationStyle": "custom",
+        "navigationBarTextStyle": "white"
+      }
+    },
+    {
+      "path": "pages/content/video-feed",
+      "style": {
+        "navigationBarTitleText": "视频",
+        "navigationStyle": "custom",
+        "navigationBarTextStyle": "white",
+        "disableScroll": true
+      }
+    },
+    {
+      "path": "pages/staff/verify",
+      "style": {
+        "navigationBarTitleText": "核销工作台",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/staff/records",
+      "style": {
+        "navigationBarTitleText": "核销记录",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/staff/exception",
+      "style": {
+        "navigationBarTitleText": "核销异常处理",
         "navigationStyle": "custom"
       }
     }
@@ -58,26 +785,27 @@
     "backgroundColor": "#f7f8fa"
   },
   "tabBar": {
-    "color": "#969ba3",
+    "color": "#8a8f97",
     "selectedColor": "#ff6a00",
     "borderStyle": "black",
     "backgroundColor": "#ffffff",
+    "height": "60px",
     "list": [
       {
         "pagePath": "pages/home/index",
         "text": "首页"
       },
       {
-        "pagePath": "pages/service/index",
-        "text": "服务"
-      },
-      {
         "pagePath": "pages/discover/index",
         "text": "发现"
       },
       {
-        "pagePath": "pages/mall/index",
-        "text": "商城"
+        "pagePath": "pages/message/index",
+        "text": "消息"
+      },
+      {
+        "pagePath": "pages/cart/index",
+        "text": "购物车"
       },
       {
         "pagePath": "pages/mine/index",

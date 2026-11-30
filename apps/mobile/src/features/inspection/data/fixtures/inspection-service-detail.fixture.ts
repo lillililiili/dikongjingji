@@ -1,16 +1,22 @@
 import type { InspectionServiceDetail } from '../../domain/inspection-service-detail'
 
 export const DEVELOPMENT_POWER_SERVICE_DETAIL: InspectionServiceDetail = {
-  serviceId: 'dev-power-line',
+  serviceId: '33333333-3333-3333-3333-333333333333',
   categoryLabel: '输电巡检',
   title: '输电线路无人机巡检',
   subtitle: '杆塔精细巡检 · 导线通道检测 · 缺陷报告',
   heroImageUrl: '/static/images/inspection/inspection-hero-v1.png',
   priceAmountMinor: 69900,
   priceUnitLabel: '/公里起',
-  priceNote: '最终报价以现场评估为准',
+  priceNote: '按公里计价，现场评估后以方案报价为准',
+  priceFactors: ['线路长度', '杆塔数量', '现场条件'],
+  cancellationNote: '方案确认前取消不收费，确认后按方案约定',
+  serviceCities: [{ code: '370500', name: '东营市' }],
+  availability: 'RESERVABLE',
+  primaryAction: 'RESERVE',
   ratingAverage: 4.9,
   completedCountLabel: '已服务 8,560+',
+  provider: null,
   capabilities: [
     {
       code: 'MODELING',
@@ -20,7 +26,7 @@ export const DEVELOPMENT_POWER_SERVICE_DETAIL: InspectionServiceDetail = {
     },
     {
       code: 'AI_DEFECT',
-      label: 'AI 缺陷识别',
+      label: '缺陷标注',
       icon: 'checkbox-filled',
       tone: 'green',
     },
@@ -107,20 +113,6 @@ export const DEVELOPMENT_POWER_SERVICE_DETAIL: InspectionServiceDetail = {
       label: '数据保密',
       icon: 'locked-filled',
       tone: 'green',
-    },
-  ],
-  explanations: [
-    {
-      label: '作业方式',
-      value: '无人机现场采集、AI识别、专业人员复核',
-    },
-    {
-      label: '交付时效',
-      value: '现场作业完成后3个工作日内交付',
-    },
-    {
-      label: '计价规则',
-      value: '按实际巡检线路长度及现场条件核定',
     },
   ],
   reviewCount: 328,

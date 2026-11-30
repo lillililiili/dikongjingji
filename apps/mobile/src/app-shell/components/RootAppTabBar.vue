@@ -1,44 +1,80 @@
 <script setup lang="ts">
-import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
+import { onShow } from '@dcloudio/uni-app'
+import { computed } from 'vue'
 
 import {
   ROOT_TABS,
+  formatRootTabBadge,
   type RootTabCode,
+  type RootTabDefinition,
 } from '@/app-shell/navigation/root-tabs'
+import {
+  refreshCartCount,
+  refreshMessageUnread,
+  useRootTabBadgeStore,
+} from '@/app-shell/state/root-tab-badges'
+import { reportPushDevice } from '@/features/message/application/push-registration-client'
+import LineIcon from '@/shared/ui/LineIcon.vue'
+import type { LineIconName } from '@/shared/ui/line-icons'
 
-defineProps<{
+const props = defineProps<{
   active: RootTabCode
+  badgeCounts?: Partial<Record<RootTabCode, number>>
+  newContentTabs?: readonly RootTabCode[]
 }>()
 
-const TAB_ICON_TYPES: Partial<Record<RootTabCode, string>> = {
-  HOME: 'home',
-  SERVICE: 'smallcircle-filled',
-  DISCOVER: 'navigate',
-  MINE: 'person',
+const emit = defineEmits<{
+  reselect: []
+}>()
+
+// The five tab icons of the 2026-11-14 boards (HomeFull.html `tabs`).
+const TAB_ICONS: Record<RootTabCode, LineIconName> = {
+  HOME: 'tabHome',
+  DISCOVER: 'tabDiscover',
+  MESSAGE: 'tabMessage',
+  CART: 'tabCart',
+  MINE: 'tabMine',
+}
+const ACTIVE_TAB_COLOR = '#ff6a00'
+const INACTIVE_TAB_COLOR = '#738096'
+
+const badgeStore = useRootTabBadgeStore()
+// The message tab's number comes from the server; a page may still pass its own counts.
+const badgeCounts = computed<Partial<Record<RootTabCode, number>>>(() => ({
+  MESSAGE: badgeStore.messageUnread,
+  CART: badgeStore.cartCount,
+  ...props.badgeCounts,
+}))
+
+// uni.switchTab only targets pages listed in the native tab bar, so it is hidden rather than removed.
+onShow(() => {
+  uni.hideTabBar({ animation: false, fail: () => undefined })
+  // Every root page shows this bar, so the unread number is read again whenever one is shown.
+  void refreshMessageUnread()
+  void refreshCartCount()
+  // S5-9: after signing in the person lands on a root page; the device is reported once per account.
+  reportPushDevice()
+})
+
+function iconColor(code: RootTabCode): string {
+  return code === props.active ? ACTIVE_TAB_COLOR : INACTIVE_TAB_COLOR
 }
 
-const MALL_ICON_ASSET = '/static/icons/root-tabs/shopping-bag.png'
-const MALL_ICON_ACTIVE_ASSET =
-  '/static/icons/root-tabs/shopping-bag-active.png'
-
-function iconColor(code: RootTabCode, active: RootTabCode): string {
-  return code === active ? '#ff5a00' : '#5d626a'
+function badgeLabel(code: RootTabCode): string {
+  return formatRootTabBadge(badgeCounts.value[code])
 }
 
-function tabIconType(code: RootTabCode): string {
-  return TAB_ICON_TYPES[code] ?? ''
+function showsNewContentDot(code: RootTabCode): boolean {
+  return code !== props.active && Boolean(props.newContentTabs?.includes(code))
 }
 
-function mallIconAsset(active: RootTabCode): string {
-  return active === 'MALL' ? MALL_ICON_ACTIVE_ASSET : MALL_ICON_ASSET
-}
-
-function openTab(code: RootTabCode, path: string, active: RootTabCode): void {
-  if (code === active) {
+function openTab(tab: RootTabDefinition): void {
+  if (tab.code === props.active) {
+    emit('reselect')
     return
   }
 
-  uni.switchTab({ url: path })
+  uni.switchTab({ url: tab.path })
 }
 </script>
 
@@ -49,38 +85,18 @@ function openTab(code: RootTabCode, path: string, active: RootTabCode): void {
       :key="tab.code"
       class="root-tab-bar__item"
       :class="{ 'root-tab-bar__item--active': tab.code === active }"
+      :data-testid="`root-tab-${tab.code.toLowerCase()}`"
       :aria-label="tab.label"
-      @click="openTab(tab.code, tab.path, active)"
+      @click="openTab(tab)"
     >
-      <view
-        v-if="tab.code === 'SERVICE'"
-        class="root-tab-bar__service-icon"
-        aria-hidden="true"
-      >
-        <UniIcons
-          v-for="dot in 4"
-          :key="dot"
-          type="smallcircle-filled"
-          size="14"
-          :color="iconColor(tab.code, active)"
-        />
+      <view class="root-tab-bar__icon">
+        <LineIcon :name="TAB_ICONS[tab.code]" :size="24" :color="iconColor(tab.code)" />
       </view>
-      <image
-        v-else-if="tab.code === 'MALL'"
-        class="root-tab-bar__asset-icon"
-        :src="mallIconAsset(active)"
-        mode="aspectFit"
-        aria-hidden="true"
-      />
-      <UniIcons
-        v-else
-        class="root-tab-bar__icon"
-        :type="tabIconType(tab.code)"
-        size="30"
-        :color="iconColor(tab.code, active)"
-        aria-hidden="true"
-      />
       <text class="root-tab-bar__label">{{ tab.label }}</text>
+      <text v-if="badgeLabel(tab.code)" class="root-tab-bar__badge">
+        {{ badgeLabel(tab.code) }}
+      </text>
+      <view v-if="showsNewContentDot(tab.code)" class="root-tab-bar__dot" />
     </button>
   </view>
 </template>
@@ -94,25 +110,31 @@ function openTab(code: RootTabCode, path: string, active: RootTabCode): void {
   left: 0;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  min-height: calc(58px + env(safe-area-inset-bottom));
-  padding: 5px 10px env(safe-area-inset-bottom);
-  border-top: 1px solid #edf0f3;
-  background: rgba(255, 255, 255, 0.97);
+  height: calc(60px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid #e7ecf4;
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 -5px 22px rgba(38, 59, 98, 0.06);
   box-sizing: border-box;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.04);
 }
 
 .root-tab-bar__item {
+  position: relative;
   display: flex;
+  width: 100%;
   min-width: 0;
-  min-height: 48px;
+  height: 100%;
+  margin: 0;
   padding: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 3px;
   border: 0;
-  color: #5d626a;
+  border-radius: 0;
+  color: #738096;
   background: transparent;
+  box-sizing: border-box;
   line-height: 1;
 }
 
@@ -121,40 +143,53 @@ function openTab(code: RootTabCode, path: string, active: RootTabCode): void {
 }
 
 .root-tab-bar__item--active {
-  color: #ff5a00;
+  color: #ff6a00;
 }
 
 .root-tab-bar__icon {
-  display: block;
+  display: flex;
   line-height: 1;
 }
 
-.root-tab-bar__asset-icon {
-  display: block;
-  width: 30px;
-  height: 30px;
-}
-
-.root-tab-bar__service-icon {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  grid-template-columns: repeat(2, 14px);
-  grid-template-rows: repeat(2, 14px);
-  place-content: center;
-  gap: 2px;
-  line-height: 1;
-}
-
-.root-tab-bar__service-icon :deep(.uni-icons) {
-  display: block;
-  width: 14px;
-  height: 14px;
-  line-height: 14px;
+/* The selected icon floats on a soft orange shadow (light-theme.css `.theme-nav`). */
+.root-tab-bar__item--active .root-tab-bar__icon {
+  filter: drop-shadow(0 2px 4px rgba(255, 106, 0, 0.19));
 }
 
 .root-tab-bar__label {
-  margin-top: 4px;
+  font-size: 12px;
+  line-height: 14px;
+}
+
+.root-tab-bar__item--active .root-tab-bar__label {
+  font-weight: 500;
+}
+
+.root-tab-bar__badge {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 8px;
+  color: #ffffff;
+  background: #ff5200;
+  box-sizing: border-box;
   font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.root-tab-bar__dot {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin-left: 9px;
+  border-radius: 50%;
+  background: #ff5200;
 }
 </style>
