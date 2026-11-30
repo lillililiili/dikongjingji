@@ -1,7 +1,12 @@
 package com.lowaltitude.inspection.live.application;
 
+import java.time.Clock;
 import java.util.List;
+import java.util.function.Predicate;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lowaltitude.inspection.bootstrap.infrastructure.moderation.ModeratedTextFilter;
+import com.lowaltitude.inspection.bootstrap.infrastructure.moderation.TencentModerationProperties;
 import com.lowaltitude.inspection.identity.domain.IdentityOrganizationPort;
 import com.lowaltitude.inspection.identity.domain.IdentityProfile;
 import com.lowaltitude.inspection.identity.domain.IdentityProfilePort;
@@ -44,9 +49,26 @@ public class LivePortsConfiguration {
                 REPORT_FEEDBACK_TYPE, text, REPORT_SOURCE, commentId, roomId);
     }
 
-    /** 开发用的小词表（live.comments.blocked-words，逗号分隔）；生产换内容审核服务。 */
+    /**
+     * 弹幕过滤：词表（live.comments.blocked-words，逗号分隔）先拦一道；live.comments.provider=tencent 时词表放过的再送
+     * 腾讯云文本审核，审核调用失败时降级为只按词表（ModeratedTextFilter）。
+     */
     @Bean
-    LivePorts.CommentFilter liveCommentFilter(@Value("${live.comments.blocked-words:}") List<String> words) {
-        return new KeywordCommentFilter(words);
+    LivePorts.CommentFilter liveCommentFilter(
+            @Value("${live.comments.blocked-words:}") List<String> words,
+            @Value("${live.comments.provider:none}") String provider,
+            TencentModerationProperties moderation,
+            ObjectMapper objectMapper
+    ) {
+        return commentFilter(words, provider, moderation, objectMapper, Clock.systemUTC());
+    }
+
+    static LivePorts.CommentFilter commentFilter(List<String> words, String provider,
+                                                 TencentModerationProperties moderation, ObjectMapper objectMapper,
+                                                 Clock clock) {
+        KeywordCommentFilter wordList = new KeywordCommentFilter(words);
+        Predicate<String> chosen = ModeratedTextFilter.choose("live.comments.provider", provider, wordList::blocks,
+                moderation, objectMapper, clock);
+        return chosen instanceof ModeratedTextFilter moderated ? moderated::test : wordList;
     }
 }

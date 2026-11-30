@@ -47,4 +47,31 @@ class LivePortsConfigurationTest {
         assertThat(filter.blocks("热成像能看清人吗")).isFalse();
         assertThat(yaml).contains("provider: ${LIVE_STREAM_PROVIDER:none}");
     }
+
+    @Test
+    void theCommentFilterIsTheWordListUnlessTencentIsChosenWhichNeedsSecrets() {
+        com.lowaltitude.inspection.bootstrap.infrastructure.moderation.TencentModerationProperties empty =
+                new com.lowaltitude.inspection.bootstrap.infrastructure.moderation.TencentModerationProperties(
+                        null, null, null, null, null);
+        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        java.util.List<String> words = java.util.List.of("私下交易");
+
+        LivePorts.CommentFilter none = LivePortsConfiguration.commentFilter(words, "none", empty, objectMapper,
+                java.time.Clock.systemUTC());
+        assertThat(none).isInstanceOf(KeywordCommentFilter.class);
+        assertThat(none.blocks("可以私下交易吗")).isTrue();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> LivePortsConfiguration.commentFilter(words,
+                        "tencent", empty, objectMapper, java.time.Clock.systemUTC()))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("live.comments.provider")
+                .hasMessageContaining("PLATFORM_MODERATION_TENCENT_SECRET_ID");
+
+        LivePorts.CommentFilter tencent = LivePortsConfiguration.commentFilter(words, "tencent",
+                new com.lowaltitude.inspection.bootstrap.infrastructure.moderation.TencentModerationProperties(
+                        "AKIDx", "secret", null, null, null), objectMapper, java.time.Clock.systemUTC());
+        assertThat(tencent).isNotInstanceOf(KeywordCommentFilter.class);
+        // 词表命中时不调接口，直接拦。
+        assertThat(tencent.blocks("可以私下交易吗")).isTrue();
+    }
 }
