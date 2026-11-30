@@ -498,6 +498,152 @@ public interface VenueOpsMapper {
             """)
     List<ChangeRow> findChanges(@Param("venueId") UUID venueId, @Param("limit") int limit);
 
+    // ---- 批量导入（S2-3）：按 ID 新建或更新，场次按开始时间对齐 ----
+
+    @Select("SELECT EXISTS (SELECT 1 FROM venue WHERE id = #{venueId})")
+    boolean venueExists(@Param("venueId") UUID venueId);
+
+    /**
+     * 场馆按 ID 新建或更新模板里有的列（营业时间、检票规则、项目摘要不在模板里，更新时不动）。经纬度都给了才写位置。
+     * 第一次成为 PUBLISHED 时写 published_at，之后不再改。
+     */
+    @Insert("""
+            INSERT INTO venue (
+                id, operator_id, name, cover_url, city_code, address, location, phone, opening_note, sort_order, status,
+                published_at, created_at, updated_at
+            )
+            VALUES (
+                #{venueId}, #{operatorId}, #{name}, #{coverUrl}, #{cityCode}, #{address},
+                CASE WHEN CAST(#{longitude} AS float8) IS NULL OR CAST(#{latitude} AS float8) IS NULL THEN NULL
+                     ELSE ST_SetSRID(ST_MakePoint(CAST(#{longitude} AS float8), CAST(#{latitude} AS float8)), 4326)::geography
+                END,
+                #{phone}, #{openingNote}, #{sortOrder}, #{status},
+                CASE WHEN CAST(#{status} AS varchar) = 'PUBLISHED' THEN #{at} END, #{at}, #{at}
+            )
+            ON CONFLICT (id) DO UPDATE
+            SET operator_id = EXCLUDED.operator_id,
+                name = EXCLUDED.name,
+                cover_url = EXCLUDED.cover_url,
+                city_code = EXCLUDED.city_code,
+                address = EXCLUDED.address,
+                location = EXCLUDED.location,
+                phone = EXCLUDED.phone,
+                opening_note = EXCLUDED.opening_note,
+                sort_order = EXCLUDED.sort_order,
+                status = EXCLUDED.status,
+                published_at = CASE WHEN EXCLUDED.status = 'PUBLISHED' THEN COALESCE(venue.published_at, EXCLUDED.updated_at)
+                                    ELSE venue.published_at END,
+                version = venue.version + 1,
+                updated_at = EXCLUDED.updated_at
+            """)
+    int upsertVenue(@Param("venueId") UUID venueId, @Param("operatorId") UUID operatorId, @Param("name") String name,
+                    @Param("coverUrl") String coverUrl, @Param("cityCode") String cityCode,
+                    @Param("address") String address, @Param("longitude") Double longitude,
+                    @Param("latitude") Double latitude, @Param("phone") String phone,
+                    @Param("openingNote") String openingNote, @Param("sortOrder") int sortOrder,
+                    @Param("status") String status, @Param("at") OffsetDateTime at);
+
+    @Select("SELECT EXISTS (SELECT 1 FROM venue_project WHERE id = #{projectId})")
+    boolean projectExists(@Param("projectId") UUID projectId);
+
+    @Insert("""
+            INSERT INTO venue_project (
+                id, venue_id, name, duration_minutes, min_age, capacity, limit_note, price_amount_minor, sort_order,
+                status, created_at, updated_at
+            )
+            VALUES (
+                #{projectId}, #{venueId}, #{name}, #{durationMinutes}, #{minAge}, #{capacity}, #{limitNote},
+                #{priceAmountMinor}, #{sortOrder}, #{status}, #{at}, #{at}
+            )
+            ON CONFLICT (id) DO UPDATE
+            SET venue_id = EXCLUDED.venue_id,
+                name = EXCLUDED.name,
+                duration_minutes = EXCLUDED.duration_minutes,
+                min_age = EXCLUDED.min_age,
+                capacity = EXCLUDED.capacity,
+                limit_note = EXCLUDED.limit_note,
+                price_amount_minor = EXCLUDED.price_amount_minor,
+                sort_order = EXCLUDED.sort_order,
+                status = EXCLUDED.status,
+                version = venue_project.version + 1,
+                updated_at = EXCLUDED.updated_at
+            """)
+    int upsertProject(@Param("projectId") UUID projectId, @Param("venueId") UUID venueId, @Param("name") String name,
+                      @Param("durationMinutes") int durationMinutes, @Param("minAge") Integer minAge,
+                      @Param("capacity") int capacity, @Param("limitNote") String limitNote,
+                      @Param("priceAmountMinor") long priceAmountMinor, @Param("sortOrder") int sortOrder,
+                      @Param("status") String status, @Param("at") OffsetDateTime at);
+
+    /**
+     * 一个项目的全部场次（含停售、已取消），锁住后给导入对齐。has_bookings：有过预约——预约单、参与人、改期事件、核销记录
+     * 任何一处还指着这个场次（它们都是 ON DELETE RESTRICT 的外键）；比取消场次时数的“有效预约”更宽，这样的场次不删。
+     */
+    @Select("""
+            SELECT s.id session_id,
+                   s.starts_at,
+                   s.capacity,
+                   s.booked_count,
+                   s.status,
+                   s.version,
+                   (EXISTS (SELECT 1 FROM venue_booking b WHERE b.session_id = s.id)
+                    OR EXISTS (SELECT 1 FROM venue_booking_participant bp WHERE bp.session_id = s.id)
+                    OR EXISTS (SELECT 1 FROM venue_booking_event e
+                               WHERE e.from_session_id = s.id OR e.to_session_id = s.id)
+                    OR EXISTS (SELECT 1 FROM venue_checkin_record c
+                               WHERE c.booking_session_id = s.id OR c.admitted_session_id = s.id)) has_bookings
+            FROM venue_session s
+            WHERE s.project_id = #{projectId}
+            ORDER BY s.starts_at ASC, s.id ASC
+            FOR UPDATE OF s
+            """)
+    List<ImportSessionRow> lockProjectSessions(@Param("projectId") UUID projectId);
+
+    @Update("""
+            UPDATE venue_session
+            SET ends_at = #{endsAt},
+                capacity = #{capacity},
+                status = #{status},
+                version = version + 1,
+                updated_at = #{at}
+            WHERE id = #{sessionId}
+              AND version = #{version}
+            """)
+    int updateImportedSession(@Param("sessionId") UUID sessionId, @Param("endsAt") OffsetDateTime endsAt,
+                              @Param("capacity") int capacity, @Param("status") String status,
+                              @Param("version") int version, @Param("at") OffsetDateTime at);
+
+    @Insert("""
+            INSERT INTO venue_session (project_id, starts_at, ends_at, capacity, status, created_at, updated_at)
+            VALUES (#{projectId}, #{startsAt}, #{endsAt}, #{capacity}, #{status}, #{at}, #{at})
+            """)
+    int insertImportedSession(@Param("projectId") UUID projectId, @Param("startsAt") OffsetDateTime startsAt,
+                              @Param("endsAt") OffsetDateTime endsAt, @Param("capacity") int capacity,
+                              @Param("status") String status, @Param("at") OffsetDateTime at);
+
+    @Delete("DELETE FROM venue_session WHERE id = #{sessionId}")
+    int deleteSession(@Param("sessionId") UUID sessionId);
+
+    /** 导入带了设备表时整份替换：设备没有别的表指着它（收藏只存 ID，不加外键）。 */
+    @Delete("DELETE FROM venue_device WHERE venue_id = #{venueId}")
+    int deleteDevices(@Param("venueId") UUID venueId);
+
+    @Insert("""
+            INSERT INTO venue_device (
+                id, venue_id, category, name, summary, image_url, trial_mode, product_id, sort_order, status,
+                created_at, updated_at
+            )
+            VALUES (
+                #{deviceId}, #{venueId}, #{category}, #{name}, #{summary}, #{imageUrl}, #{trialMode}, #{productId},
+                #{sortOrder}, #{status}, #{at}, #{at}
+            )
+            """)
+    int insertImportedDevice(@Param("deviceId") UUID deviceId, @Param("venueId") UUID venueId,
+                             @Param("category") String category, @Param("name") String name,
+                             @Param("summary") String summary, @Param("imageUrl") String imageUrl,
+                             @Param("trialMode") String trialMode, @Param("productId") UUID productId,
+                             @Param("sortOrder") int sortOrder, @Param("status") String status,
+                             @Param("at") OffsetDateTime at);
+
     // ---- 行 ----
 
     record VenueSummaryRow(UUID venueId, String name, String cityCode, UUID operatorId, String operatorName,
@@ -530,5 +676,10 @@ public interface VenueOpsMapper {
 
     record ChangeRow(UUID changeId, String subjectType, UUID subjectId, String action, String summary,
                      String operatorName, OffsetDateTime changedAt) {
+    }
+
+    /** 导入对齐用的场次：hasBookings 见 {@link #lockProjectSessions}。 */
+    record ImportSessionRow(UUID sessionId, OffsetDateTime startsAt, int capacity, int bookedCount, String status,
+                            int version, boolean hasBookings) {
     }
 }

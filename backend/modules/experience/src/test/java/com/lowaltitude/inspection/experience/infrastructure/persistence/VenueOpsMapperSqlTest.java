@@ -62,6 +62,33 @@ class VenueOpsMapperSqlTest {
     }
 
     @Test
+    void importUpsertsByIdAlignsSessionsAndMigrationAllowsTheImportAction() throws Exception {
+        assertThat(sql("upsertVenue")).contains("ON CONFLICT (id) DO UPDATE").contains("version = venue.version + 1")
+                .contains("ST_SetSRID(ST_MakePoint(CAST(#{longitude} AS float8), CAST(#{latitude} AS float8)), 4326)::geography")
+                .contains("COALESCE(venue.published_at, EXCLUDED.updated_at)")
+                .doesNotContain("opens_at").doesNotContain("project_summary");
+        assertThat(sql("upsertProject")).contains("ON CONFLICT (id) DO UPDATE").contains("status = EXCLUDED.status")
+                .contains("version = venue_project.version + 1");
+        // 有过预约（任何一张外键表还指着它）的场次不删。
+        assertThat(sql("lockProjectSessions")).contains("FOR UPDATE OF s").contains("has_bookings")
+                .contains("FROM venue_booking b WHERE b.session_id = s.id")
+                .contains("FROM venue_booking_participant bp WHERE bp.session_id = s.id")
+                .contains("e.from_session_id = s.id OR e.to_session_id = s.id")
+                .contains("c.booking_session_id = s.id OR c.admitted_session_id = s.id");
+        assertThat(sql("updateImportedSession")).contains("AND version = #{version}").contains("status = #{status}");
+        assertThat(sql("insertImportedSession")).contains("#{status}");
+        assertThat(sql("deleteSession")).isEqualTo("DELETE FROM venue_session WHERE id = #{sessionId}");
+        assertThat(sql("deleteDevices")).isEqualTo("DELETE FROM venue_device WHERE venue_id = #{venueId}");
+        assertThat(sql("insertImportedDevice")).contains("#{status}").doesNotContain("ops_create_key");
+        String migration = Files.readString(Path.of("migrations", "V011__venue_import_changes.sql"));
+        assertThat(migration)
+                .contains("ALTER TABLE venue_ops_change DROP CONSTRAINT venue_ops_change_action_check")
+                .contains("'STOP_SALE', 'RESUME_SALE', 'CANCEL', 'IMPORT'")
+                .contains("ALTER TABLE experience_item_change DROP CONSTRAINT experience_item_change_action_check")
+                .contains("CHECK (action IN ('CREATE', 'UPDATE', 'PUBLISH', 'OFFLINE', 'IMPORT'))");
+    }
+
+    @Test
     void migrationAddsTheRulesTheStopStatusAndTheChangeLog() throws Exception {
         String migration = Files.readString(Path.of("migrations", "V005__venue_operations.sql"));
         assertThat(migration)
