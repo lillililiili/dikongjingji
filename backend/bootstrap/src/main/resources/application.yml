@@ -127,8 +127,14 @@ live:
   comments:
     blocked-words: ${LIVE_COMMENT_BLOCKED_WORDS:加微信,加vx,加v信,私下交易,私下转账,代开发票,刷单,赌博,博彩}
 
-# 推送（S5-9）。推送服务商未定：provider 只有 dev profile 下的 fake（本机模拟，记日志和开发表）可用，
-# 其他值一律不推送（站内信照记）。
+# 推送（S5-9）。provider：none 不推送（站内信照记）；fake 只在 dev profile 下可用（本机模拟，记日志和开发表）；
+# getui 是个推 RestAPI V2（UniPush 2.0 的底层，App 上报的 cid 就是个推的 cid），三项凭据缺一个后端不启动。
+# 凭据只从环境变量来，不进仓库；iOS 还要在个推后台上传 APNs 证书。
 notification:
   push:
-    provider: ${NOTIFICATION_PUSH_PROVIDER:none}
+    provider: ${NOTIFICATION_PUSH_PROVIDER:none}   # none | fake（只在 dev） | getui
+    getui:
+      app-id: ${NOTIFICATION_PUSH_GETUI_APP_ID:}
+      app-key: ${NOTIFICATION_PUSH_GETUI_APP_KEY:}
+      master-secret: ${NOTIFICATION_PUSH_GETUI_MASTER_SECRET:}
+      endpoint: ${NOTIFICATION_PUSH_GETUI_ENDPOINT:https://restapi.getui.com/v2}
