@@ -78,6 +78,8 @@ public final class ContentOpsCodes {
         CREATE,
         UPDATE,
         PUBLISH,
-        OFFLINE
+        OFFLINE,
+        /** 批量导入写入（导入契约 1.1.0）。 */
+        IMPORT
     }
 }

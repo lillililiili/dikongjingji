@@ -113,7 +113,8 @@ class ContentOpsMapperSqlTest {
         }
         assertThat(migration).contains("block_type IN (" + codes(ContentOpsCodes.OpsBlockType.class) + ")")
                 .contains("subject_type IN (" + codes(ContentOpsCodes.OpsContentSubject.class) + ")")
-                .contains("action IN (" + codes(ContentOpsCodes.OpsContentAction.class) + ")");
+                // V004 时还没有 IMPORT（V007 才加）。
+                .contains("action IN ('CREATE', 'UPDATE', 'PUBLISH', 'OFFLINE')");
     }
 
     /** V007：改动记录的动作加批量导入的 IMPORT，只换约束，不动数据。 */
@@ -126,8 +127,7 @@ class ContentOpsMapperSqlTest {
         }
         assertThat(migration)
                 .contains("ALTER TABLE content_ops_change DROP CONSTRAINT content_ops_change_action_check;")
-                .contains("CHECK (action IN (" + codes(ContentOpsCodes.OpsContentAction.class) + ", '"
-                        + ContentImport.ACTION_IMPORT + "'))")
+                .contains("CHECK (action IN (" + codes(ContentOpsCodes.OpsContentAction.class) + "))")
                 .doesNotContain("INSERT INTO").doesNotContain("UPDATE content_ops_change");
     }
 

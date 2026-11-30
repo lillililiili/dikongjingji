@@ -12,12 +12,6 @@ import java.util.UUID;
  */
 public final class ContentImport {
 
-    /**
-     * 改动记录里批量导入的动作（迁移 V007 放开了 CHECK）。运营端契约 openapi-ops-content.yaml 1.0.0 的 action 枚举
-     * 还没有它，所以暂不进 OpsContentAction。
-     */
-    public static final String ACTION_IMPORT = "IMPORT";
-
     private ContentImport() {
     }
 

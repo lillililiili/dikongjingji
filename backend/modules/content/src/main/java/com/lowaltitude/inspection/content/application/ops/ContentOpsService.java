@@ -418,7 +418,7 @@ public class ContentOpsService {
             written.add(new ContentImport.Written(ContentImport.Kind.ARTICLE, article.reference(), article.articleId(),
                     created));
             record(valid.video() ? OpsContentSubject.VIDEO : OpsContentSubject.ARTICLE, article.articleId(),
-                    ContentImport.ACTION_IMPORT, "批量导入（" + batchLabel + "）" + (created ? "新建" : "更新")
+                    OpsContentAction.IMPORT, "批量导入（" + batchLabel + "）" + (created ? "新建" : "更新")
                             + (valid.video() ? "视频“" : "图文“") + valid.title() + "”，状态 " + valid.status(), who, at);
         }
         for (ContentImport.Topic topic : topics) {
@@ -435,7 +435,7 @@ public class ContentOpsService {
             }
             written.add(new ContentImport.Written(ContentImport.Kind.TOPIC, topic.reference(), topic.topicId(),
                     created));
-            record(OpsContentSubject.TOPIC, topic.topicId(), ContentImport.ACTION_IMPORT,
+            record(OpsContentSubject.TOPIC, topic.topicId(), OpsContentAction.IMPORT,
                     "批量导入（" + batchLabel + "）" + (created ? "新建" : "更新") + "专题“" + valid.title() + "”，状态 "
                             + valid.status(), who, at);
         }
@@ -1174,13 +1174,7 @@ public class ContentOpsService {
 
     private void record(OpsContentSubject subject, UUID id, OpsContentAction action, String summary, Operator who,
                         OffsetDateTime at) {
-        record(subject, id, action.name(), summary, who, at);
-    }
-
-    /** 动作编码：OpsContentAction 里的，或批量导入的 ContentImport.ACTION_IMPORT。 */
-    private void record(OpsContentSubject subject, UUID id, String action, String summary, Operator who,
-                        OffsetDateTime at) {
-        if (mapper.insertChange(UUID.randomUUID(), subject.name(), id, action, OpsText.clip(summary, 200),
+        if (mapper.insertChange(UUID.randomUUID(), subject.name(), id, action.name(), OpsText.clip(summary, 200),
                 who.accountId(), who.name(), at) != 1) {
             throw new IllegalStateException("content change was not recorded");
         }
