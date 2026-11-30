@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onLoad, onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import { buildMyDemandsUrl } from '@/features/demand/navigation/demand-routes'
@@ -20,6 +20,7 @@ const inquiryId = ref<string | null>(null)
 const accessToken = ref<string | null>(null)
 const refreshKey = ref(0)
 const shown = ref(false)
+let pulling = false
 
 function previousRoute(): string | null {
   const pages = getCurrentPages()
@@ -57,6 +58,12 @@ function reinquire(target: MallInquiryTarget): void {
   uni.navigateTo({ url: buildMallInquiryUrl(target) })
 }
 
+function stopPulling(): void {
+  if (!pulling) return
+  pulling = false
+  uni.stopPullDownRefresh()
+}
+
 onLoad((query) => {
   const value = typeof query?.inquiryId === 'string' ? query.inquiryId.trim() : ''
   inquiryId.value = value || null
@@ -68,6 +75,16 @@ onShow(() => {
   accessToken.value = getBookingAuthContext().getAccessToken()
   refreshKey.value += 1
   shown.value = true
+})
+
+// Waiting for quotes, the buyer pulls down instead of reopening the page (F04).
+onPullDownRefresh(() => {
+  if (!MALL_PREVIEW_ENABLED || !accessToken.value || !inquiryId.value) {
+    uni.stopPullDownRefresh()
+    return
+  }
+  pulling = true
+  refreshKey.value += 1
 })
 </script>
 
@@ -82,6 +99,7 @@ onShow(() => {
     @checkout="openCheckout"
     @view-order="openOrder"
     @reinquire="reinquire"
+    @loaded="stopPulling"
   />
   <MallUnavailable v-else-if="!MALL_PREVIEW_ENABLED" test-id="mall-inquiry-unavailable" message="询价功能尚未开通" />
 </template>

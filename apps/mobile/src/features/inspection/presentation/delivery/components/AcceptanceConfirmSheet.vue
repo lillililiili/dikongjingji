@@ -10,6 +10,8 @@ defineProps<{
 const emit = defineEmits<{
   close: []
   confirm: []
+  // (F19, B2) The report is not acceptable: return it for rework instead.
+  rework: []
 }>()
 </script>
 
@@ -47,6 +49,9 @@ const emit = defineEmits<{
         />
         <text class="acceptance-sheet__warning-text">验收确认后不可撤销；验收人与时间会留存记录</text>
       </view>
+      <button class="acceptance-sheet__rework" data-testid="acceptance-rework" @click="emit('rework')">
+        报告有问题？退回整改 ›
+      </button>
       <view class="acceptance-sheet__actions">
         <button class="acceptance-sheet__cancel" @click="emit('close')">取消</button>
         <button
@@ -87,9 +92,21 @@ const emit = defineEmits<{
 }
 
 .acceptance-sheet__mask::after,
+.acceptance-sheet__rework::after,
 .acceptance-sheet__cancel::after,
 .acceptance-sheet__confirm::after {
   border: 0;
+}
+
+.acceptance-sheet__rework {
+  height: 36px;
+  margin: -6px 0 0 auto;
+  padding: 0;
+  border: 0;
+  color: #d94f00;
+  background: transparent;
+  font-size: 13px;
+  line-height: 36px;
 }
 
 .acceptance-sheet__panel {

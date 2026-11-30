@@ -103,3 +103,8 @@ export function merchantRowOffers(offers: readonly MallOffer[], chosen: MallOffe
 export function merchantCount(offers: readonly MallOffer[]): number {
   return new Set(offers.map((offer) => offer.merchantId)).size
 }
+
+/** How many merchants can quote: an inquiry only goes to merchants that take payment online. */
+export function quotingMerchantCount(offers: readonly MallOffer[]): number {
+  return merchantCount(offers.filter((offer) => offer.onlinePayment))
+}

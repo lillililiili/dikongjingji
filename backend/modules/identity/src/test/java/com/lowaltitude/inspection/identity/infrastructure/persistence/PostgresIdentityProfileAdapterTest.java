@@ -17,7 +17,7 @@ class PostgresIdentityProfileAdapterTest {
     @Test
     void mapsTheStoredProfile() {
         PostgresIdentityProfileAdapter adapter = new PostgresIdentityProfileAdapter(subjectId ->
-                Optional.of(new PersistedIdentityProfile(subjectId, "示例客户", "示例单位", "CUSTOMER")));
+                Optional.of(new PersistedIdentityProfile(subjectId, "示例客户", "DEV-CUSTOMER", "示例单位", "CUSTOMER")));
 
         assertThat(adapter.findProfile(USER_ID))
                 .contains(new IdentityProfile(USER_ID, "示例客户", "示例单位", "CUSTOMER"));
@@ -26,10 +26,22 @@ class PostgresIdentityProfileAdapterTest {
     @Test
     void anAccountWithoutAnActiveOrganizationStillHasAProfile() {
         PostgresIdentityProfileAdapter adapter = new PostgresIdentityProfileAdapter(subjectId ->
-                Optional.of(new PersistedIdentityProfile(subjectId, "示例客户", null, " ")));
+                Optional.of(new PersistedIdentityProfile(subjectId, "示例客户", null, null, " ")));
 
         assertThat(adapter.findProfile(USER_ID))
                 .contains(new IdentityProfile(USER_ID, "示例客户", null, null));
+    }
+
+    // F01：手机号注册建的“个人客户机构”（PERSONAL-xxx）不是企业身份，资料里不带组织，
+    // 这样商城询价、需求、租赁、服务订单都把这类账号判为“个人”，不再显示“企业 · 个人客户 138****1127”。
+    @Test
+    void thePersonalCustomerOrganizationIsNotAnOrganizationIdentity() {
+        PostgresIdentityProfileAdapter adapter = new PostgresIdentityProfileAdapter(subjectId ->
+                Optional.of(new PersistedIdentityProfile(subjectId, "用户1127", "PERSONAL-AB12CD34EF56",
+                        "个人客户 138****1127", "CUSTOMER")));
+
+        assertThat(adapter.findProfile(USER_ID))
+                .contains(new IdentityProfile(USER_ID, "用户1127", null, null));
     }
 
     @Test

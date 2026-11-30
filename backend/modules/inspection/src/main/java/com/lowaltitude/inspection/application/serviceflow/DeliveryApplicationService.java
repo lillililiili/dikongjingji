@@ -537,6 +537,12 @@ public class DeliveryApplicationService {
                     order.id(),
                     deliveryId,
                     input.fileId());
+            // 点位数和塔数对不上单独报，工作台才能说清是哪一栏填错了（F16）。
+            if (input.type() == DeliveryFileType.POINT_KML
+                    && towerCount != null
+                    && !towerCount.equals(input.pointCount())) {
+                throw new DeliveryPointCountMismatchException(towerCount, input.pointCount());
+            }
             if (!file.visitId().equals(visit.id())
                     || !file.providerId().equals(order.providerId())
                     || file.type() != input.type()
@@ -544,9 +550,6 @@ public class DeliveryApplicationService {
                     || file.sizeBytes() <= 0
                     || file.status() != FileObjectStatus.READY
                     || !file.objectKey().equals(expectedKey)
-                    || input.type() == DeliveryFileType.POINT_KML
-                            && towerCount != null
-                            && !towerCount.equals(input.pointCount())
                     || input.type() != DeliveryFileType.POINT_KML
                             && input.pointCount() != null) {
                 throw new DeliveryFilesInvalidException();

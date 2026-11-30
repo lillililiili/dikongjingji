@@ -90,6 +90,17 @@ export function listMissingText(keys: readonly string[]): string {
   return keys.map((key) => LIST_FIELD_LABELS[key as CourseListField] ?? key).join('、')
 }
 
+/** 能不能点“上架”：草稿要补齐 listMissing；下架的课重新上架不校验（下架只是暂停售卖，和服务端一致）。 */
+export function canList(course: Pick<OpsCourse, 'status' | 'listMissing'>): boolean {
+  return course.status === 'UNLISTED' || course.listMissing.length === 0
+}
+
+/** 下架确认框里的提醒：现在还缺什么，让运营知情；缺项为空时不提醒。 */
+export function unlistWarning(listMissing: readonly string[]): string {
+  if (listMissing.length === 0) return ''
+  return `这门课现在还缺：${listMissingText(listMissing)}。下架后仍能直接重新上架，但缺的内容照样缺，建议下架前后补齐。`
+}
+
 /** 后端回 422 OPS_PUBLISH_INCOMPLETE 时，把 details.missing 翻成一句话；别的错误返回 null。 */
 export function describeListMissing(error: unknown, prefix = '上架前还差'): string | null {
   const keys = missingFields(error)

@@ -13,6 +13,8 @@ let context: BookingAuthContext = {
   getPrincipalId: () => bookingTokenPrincipal(readAccessToken()),
 }
 let authenticationRecoveryInProgress = false
+// Pages that hold unsaved input (the booking form, F15) stash it right before the login takes over.
+const authenticationRecoveryListeners = new Set<() => void>()
 
 declare const __PILOT_CLIENT__: boolean
 const isPilotClient = () => typeof __PILOT_CLIENT__ !== 'undefined' && __PILOT_CLIENT__
@@ -157,12 +159,25 @@ export function clearBookingAuthSession(): void {
   refreshTokenStore().remove()
 }
 
+/** Runs once when a 401 sends the current page to the login; returns the function that unsubscribes. */
+export function onBookingAuthenticationRecovery(listener: () => void): () => void {
+  authenticationRecoveryListeners.add(listener)
+  return () => authenticationRecoveryListeners.delete(listener)
+}
+
 export function beginBookingAuthenticationRecovery(): void {
   if (authenticationRecoveryInProgress) return
   clearBookingAuthSession()
   const returnUrl = currentInspectionReturnUrl()
   if (returnUrl === '/pages/home/index') return
   authenticationRecoveryInProgress = true
+  authenticationRecoveryListeners.forEach((listener) => {
+    try {
+      listener()
+    } catch {
+      // A page that cannot stash its input still gets its login.
+    }
+  })
   uni.redirectTo({
     url: buildInspectionLoginUrl(returnUrl),
     fail: () => {

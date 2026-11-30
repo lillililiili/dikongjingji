@@ -11,6 +11,7 @@ import {
   initialBuyOffer,
   merchantCount,
   merchantRowOffers,
+  quotingMerchantCount,
 } from '../presentation/product/buy-skus'
 
 // The PdSku board: 示例机器人商家 sells 标准套装 (12 in stock) and 教室套装 (3), nobody sells 扩展传感器包;
@@ -127,6 +128,14 @@ describe('选择在售商家', () => {
     expect(merchantRowOffers(OFFERS, null).map((row) => row.offerId))
       .toEqual(['maker-std', 'agent-std', 'store-std'])
     expect(merchantCount(OFFERS)).toBe(3)
+  })
+
+  // F03: 商品详情的“N 家可报价” counts the merchants that can quote, as the inquiry form does, not
+  // the one shown grey as 暂未开通在线支付.
+  it('counts only merchants that take payment online as able to quote', () => {
+    const offers = [MAKER_STD, AGENT_STD, offer('store-std', 'store', 'std', 138000, null, { onlinePayment: false })]
+    expect(quotingMerchantCount(offers)).toBe(2)
+    expect(quotingMerchantCount([MAKER_STD, MAKER_CLASS])).toBe(1)
   })
 
   it('keeps the chosen spec when switching to a merchant that sells it', () => {

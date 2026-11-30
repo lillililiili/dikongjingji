@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Inspection Service Flow API
-  version: 2.10.0
+  version: 2.10.1
   description: >-
     巡检预约、方案确认、多次巡检履约、按次交付和验收的正式契约。
     2.10.0 增加每次巡检的接单飞手信息。指定和收回见 openapi-inspection-pilot.yaml。
@@ -34,6 +34,8 @@ info:
     每次登录记一个登录会话，会话 ID 就是这次登录的刷新令牌 family：访问令牌带 sid（会话 ID）和 identity（当前企业，个人时没有）；
     续期沿用同一个会话，会话被退出（登录设备里退出、换号、注销）后访问令牌立刻失效、刷新令牌也不能再续期；logout 同时结束会话。
     2.8.0：服务商工作台可以读取本机构受理预约的当前方案。修订基于已发布的报价、日期和交付约定。
+    2.10.1（2026-11-29，F16）：发布交付时填了塔数而 KML 点位数不等于塔数，单独回 422 INS_DELIVERY_POINT_COUNT_MISMATCH
+    （details.towerCount、details.pointCount，点位数没填时为 null），不再混在 INS_DELIVERY_FILES_INVALID 里。
 servers:
   - url: https://api.example.com
     description: Production placeholder
@@ -1427,6 +1429,7 @@ components:
         - INS_DELIVERY_NOT_PUBLISHED
         - INS_DELIVERY_STATE_INVALID
         - INS_DELIVERY_FILES_INVALID
+        - INS_DELIVERY_POINT_COUNT_MISMATCH
         - INS_DELIVERY_FILE_NOT_READY
         - INS_DELIVERY_ALREADY_ACCEPTED
         - INS_FILE_TYPE_UNSUPPORTED

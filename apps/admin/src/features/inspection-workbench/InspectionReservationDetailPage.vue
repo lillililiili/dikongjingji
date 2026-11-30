@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { ElMessage, ElMessageBox } from 'element-plus'
+
 import { http } from '@/core/http'
 import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, showError } from '@/core/ui/feedback'
@@ -13,7 +15,9 @@ import ArrangementDialog from './ArrangementDialog.vue'
 import DeliveryPublishDialog from './DeliveryPublishDialog.vue'
 import {
   canArrange,
+  canDecideReschedule,
   canPublishPlan,
+  rescheduleNotice,
   visitActions,
   VISIT_ACTION_LABELS,
   type VisitAction,
@@ -152,6 +156,49 @@ async function act(visit: ServiceVisit, action: VisitAction): Promise<void> {
     }
   } else {
     visitDialog.value = { visit, action }
+  }
+}
+
+const deciding = ref(false)
+
+/**
+ * 处理客户的改期申请（C3）：同意后后端把这次巡检改到申请的日期并清掉排期（回到待排期，要重新排期）；
+ * 拒绝时写一句备注（≤200 字）给客户看。接口不带版本号，同一条申请重复同样的决定原样返回。
+ */
+async function decideReschedule(visit: ServiceVisit, decision: 'APPROVE' | 'REJECT'): Promise<void> {
+  const request = visit.reschedule
+  if (!request || deciding.value) return
+  let note: string | null = null
+  if (decision === 'APPROVE') {
+    const confirmed = await confirmAction({
+      title: `第 ${visit.visitNo} 次巡检：同意改期`,
+      message: `这次巡检会从 ${request.fromDate} 改到 ${request.requestedDate}，原排期清空，之后要重新排期。客户会收到一条站内信。`,
+      confirmText: '同意改期',
+    })
+    if (!confirmed) return
+  } else {
+    try {
+      const answer = await ElMessageBox.prompt('写一句给客户看的说明（≤200 字）', `第 ${visit.visitNo} 次巡检：拒绝改期`, {
+        confirmButtonText: '拒绝改期',
+        cancelButtonText: '取消',
+        inputType: 'textarea',
+        inputPlaceholder: '如：当天已有其他作业安排',
+        inputValidator: (value: string) => value.trim().length <= 200 || '最多 200 字',
+      })
+      note = answer.value?.trim() || null
+    } catch {
+      return
+    }
+  }
+  deciding.value = true
+  try {
+    await api.decideReschedule(visit, request.id, decision, note)
+    ElMessage.success(decision === 'APPROVE' ? `已同意改期到 ${request.requestedDate}，请重新排期` : '已拒绝改期')
+    await load()
+  } catch (failure) {
+    showError(failure)
+  } finally {
+    deciding.value = false
   }
 }
 
@@ -323,10 +370,26 @@ onMounted(() => {
               </template>
             </el-table-column>
             <el-table-column label="最近进度" min-width="205">
-              <template #default="{ row }">{{ lastEvent(row as ServiceVisit) }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="260">
               <template #default="{ row }">
+                <div>{{ lastEvent(row as ServiceVisit) }}</div>
+                <div v-if="rescheduleNotice(row as ServiceVisit)"
+                     :class="(row as ServiceVisit).reschedule?.status === 'REQUESTED' ? 'reschedule-pending' : 'muted'">
+                  {{ rescheduleNotice(row as ServiceVisit) }}
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="300">
+              <template #default="{ row }">
+                <template v-if="canDecideReschedule(order, row as ServiceVisit)">
+                  <span class="action">
+                    <el-button link type="primary" :disabled="deciding"
+                               @click="decideReschedule(row as ServiceVisit, 'APPROVE')">同意改期</el-button>
+                  </span>
+                  <span class="action">
+                    <el-button link type="danger" :disabled="deciding"
+                               @click="decideReschedule(row as ServiceVisit, 'REJECT')">拒绝改期</el-button>
+                  </span>
+                </template>
                 <template v-for="state in visitActions(order, row as ServiceVisit)" :key="state.action">
                   <el-tooltip :disabled="state.enabled" :content="state.reason ?? ''" placement="top">
                     <span class="action">
@@ -338,7 +401,8 @@ onMounted(() => {
                     </span>
                   </el-tooltip>
                 </template>
-                <span v-if="visitActions(order, row as ServiceVisit).length === 0" class="muted">
+                <span v-if="visitActions(order, row as ServiceVisit).length === 0 && !canDecideReschedule(order, row as ServiceVisit)"
+                      class="muted">
                   {{ (row as ServiceVisit).status === 'DELIVERED' ? '等客户验收' : '—' }}
                 </span>
               </template>
@@ -392,5 +456,11 @@ onMounted(() => {
 
 .action + .action {
   margin-left: 8px;
+}
+
+.reschedule-pending {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--el-color-warning);
 }
 </style>

@@ -126,7 +126,7 @@ public interface ServiceFlowPersistenceMapper {
     Optional<ProviderRow> findProvider(@Param("providerId") UUID providerId);
 
     @Select("""
-            SELECT o.organization_name, u.display_name operator_name
+            SELECT o.organization_name, o.organization_code, u.display_name operator_name
             FROM inspection_reservation r
             JOIN identity_user u ON u.id = r.customer_id
             LEFT JOIN identity_organization o ON o.id = r.customer_organization_id
@@ -992,7 +992,7 @@ public interface ServiceFlowPersistenceMapper {
     record ProviderRow(UUID providerId, String name, String certificationLabel, boolean qualificationReviewed) {
     }
 
-    record CustomerPartyRow(String organizationName, String operatorName) {
+    record CustomerPartyRow(String organizationName, String organizationCode, String operatorName) {
     }
 
     record PlanItemRow(

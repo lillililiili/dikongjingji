@@ -83,6 +83,35 @@ export function visitActions(
   }
 }
 
+/**
+ * 客户的改期申请在“每次巡检”一行里的说明（C3）：待处理时写申请的新日期和原因，处理过的写结果；没申请过返回 null。
+ */
+export function rescheduleNotice(visit: Pick<ServiceVisit, 'reschedule'>): string | null {
+  const request = visit.reschedule
+  if (!request) return null
+  switch (request.status) {
+    case 'REQUESTED':
+      return `客户申请改到 ${request.requestedDate} · 原因：${request.reason}`
+    case 'APPROVED':
+      return `已同意改期：${request.fromDate} → ${request.requestedDate}${request.decisionNote ? `（${request.decisionNote}）` : ''}`
+    case 'REJECTED':
+      return `已拒绝改到 ${request.requestedDate}${request.decisionNote ? `：${request.decisionNote}` : ''}`
+    default:
+      return null
+  }
+}
+
+/**
+ * 能不能处理改期申请：有待处理的申请且服务单没取消。同意时后端还要求这次巡检没开工、新日期合规，
+ * 不合规的只能拒绝，页面不预判，由后端的 409 说明。
+ */
+export function canDecideReschedule(
+  order: Partial<Pick<ServiceOrder, 'status'>>,
+  visit: Pick<ServiceVisit, 'reschedule'>,
+): boolean {
+  return visit.reschedule?.status === 'REQUESTED' && order.status !== 'CANCELLED'
+}
+
 export interface AssignmentDraft {
   type: 'TEAM_MEMBER' | 'DEVICE'
   displayName: string
@@ -195,6 +224,15 @@ export function deliveryMeasuresError(input: {
   return null
 }
 
+/**
+ * 发布交付时 KML 的点位数要和塔数一致（后端 validatedFiles，422 INS_DELIVERY_POINT_COUNT_MISMATCH）：
+ * 填了塔数就必须填点位数且相等；没填塔数时点位数随意。返回提交前的提示，没有问题返回 null。
+ */
+export function deliveryPointCountError(towerCount: number | null, pointCount: number | null): string | null {
+  if (towerCount === null || towerCount === pointCount) return null
+  return `KML 点位数必须和塔数一致（塔数 ${towerCount}，点位数 ${pointCount === null ? '未填' : pointCount}）`
+}
+
 /** 默认的交付物（四类文件各一份，和开发脚本一致）。 */
 export const DEFAULT_DELIVERABLES: ReadonlyArray<{ code: string, name: string, fileType: DeliveryFileType }> = [
   { code: 'HD_MEDIA', name: '高清影像', fileType: 'IMAGE_ARCHIVE' },
@@ -209,3 +247,14 @@ export const SERVICE_METHOD_OPTIONS: ReadonlyArray<{ code: string, label: string
   { code: 'MANUAL_REVIEW', label: '人工复核' },
   { code: 'DRONE', label: '无人机巡检' },
 ]
+
+/**
+ * 一份交付文件上传失败（对象存储校验不过、网络中断）后再试要换一对幂等键：
+ * 服务端对同一个键只认第一次建的文件对象，文件已被拒时沿用旧键会回 409“文件状态不允许当前操作”。
+ */
+export function freshUploadKeys<T extends { idempotencyKey: string; completeKey: string }>(
+  pending: T,
+  newKey: () => string,
+): T {
+  return { ...pending, idempotencyKey: newKey(), completeKey: newKey() }
+}

@@ -326,6 +326,23 @@ export interface InspectionPlanApi {
   ): Promise<InspectionServiceOrder>
   // (2.3.0, S4-1) The trade order to pay for this node; the same one again while it is open.
   payNode(serviceOrderId: string, nodeNo: number): Promise<InspectionPaymentLaunch>
+  // (2.5.0, C3) Cancel before the first visit starts; a paid down payment goes back the way it came.
+  cancelServiceOrder(serviceOrderId: string, version: number, reason?: string | null): Promise<InspectionServiceOrder>
+  // (2.5.0, C3) Ask to move one visit; the provider decides. version is the visit's.
+  requestVisitReschedule(
+    serviceOrderId: string,
+    visitId: string,
+    version: number,
+    requestedDate: string,
+    reason: string,
+  ): Promise<InspectionVisitReschedule>
+  // (2.5.0, B2) Return the delivered visit for rework; no refund. version is the visit's.
+  returnVisitForRework(
+    serviceOrderId: string,
+    visitId: string,
+    version: number,
+    reason: string,
+  ): Promise<InspectionVisitRework>
 }
 
 export function createInspectionPlanApi(
@@ -406,6 +423,30 @@ export function createInspectionPlanApi(
         url: `${serviceOrderUrl(serviceOrderId)}/payment-nodes/${encodeURIComponent(String(nodeNo))}/payment`,
         method: 'POST',
         headers: authenticatedHeaders(),
+      })
+    },
+    cancelServiceOrder(serviceOrderId, version, reason = null) {
+      return http.request<InspectionServiceOrder>({
+        url: `${serviceOrderUrl(serviceOrderId)}/cancel`,
+        method: 'POST',
+        data: { reason },
+        headers: authenticatedHeaders({ 'If-Match': `"${version}"` }),
+      })
+    },
+    requestVisitReschedule(serviceOrderId, visitId, version, requestedDate, reason) {
+      return http.request<InspectionVisitReschedule>({
+        url: `${visitUrl(serviceOrderId, visitId)}/reschedule-requests`,
+        method: 'POST',
+        data: { requestedDate, reason },
+        headers: authenticatedHeaders({ 'If-Match': `"${version}"` }),
+      })
+    },
+    returnVisitForRework(serviceOrderId, visitId, version, reason) {
+      return http.request<InspectionVisitRework>({
+        url: `${visitUrl(serviceOrderId, visitId)}/rework`,
+        method: 'POST',
+        data: { reason },
+        headers: authenticatedHeaders({ 'If-Match': `"${version}"` }),
       })
     },
     confirmPlan(planId, version, idempotencyKey) {

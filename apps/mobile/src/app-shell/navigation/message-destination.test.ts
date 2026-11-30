@@ -88,7 +88,7 @@ describe('the message tab', () => {
     expect(centerSource).toContain("squares: () => ['SERVICE_PROGRESS']")
     // 系统通知 (S5-9) only in preview builds, which also ask the server for announcements.
     expect(messagePageSource).toContain("...(SYSTEM_NOTICE_PREVIEW_ENABLED ? ['SYSTEM_NOTICE' as const] : [])")
-    expect(messagePageSource).toContain('systemNotices: SYSTEM_NOTICE_PREVIEW_ENABLED')
+    expect(messagePageSource).toContain('getInboxScope: currentInboxScope')
   })
 
   it('marks an unknown notification read without navigating', () => {

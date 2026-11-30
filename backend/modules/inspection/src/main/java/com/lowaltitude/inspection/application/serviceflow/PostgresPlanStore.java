@@ -8,6 +8,7 @@ import java.util.UUID;
 
 import com.lowaltitude.inspection.application.reservation.AesGcmSensitiveDataCipher;
 import com.lowaltitude.inspection.domain.files.DeliveryFileType;
+import com.lowaltitude.inspection.identity.domain.PersonalCustomerOrganization;
 import com.lowaltitude.inspection.identity.domain.CurrentSubject;
 import com.lowaltitude.inspection.infrastructure.persistence.ServiceFlowPersistenceMapper;
 
@@ -161,8 +162,11 @@ final class PostgresPlanStore implements PlanStore {
 
     @Override
     public Optional<CustomerParty> findCustomerParty(UUID reservationId) {
+        // 手机号注册自带的“个人客户”机构不是企业身份：方案页按个人显示，和身份资料端口的口径一致。
         return mapper.findCustomerParty(reservationId)
-                .map(row -> new CustomerParty(row.organizationName(), row.operatorName()));
+                .map(row -> new CustomerParty(
+                        PersonalCustomerOrganization.isPersonal(row.organizationCode()) ? null : row.organizationName(),
+                        row.operatorName()));
     }
 
     @Override

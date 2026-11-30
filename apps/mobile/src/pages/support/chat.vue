@@ -93,6 +93,12 @@ async function start(): Promise<void> {
   }
 }
 
+// The page clears its input only when the session took the text (sent or waiting for the
+// conversation to open); otherwise it says so and keeps the draft.
+function sendText(text: string, done: (accepted: boolean) => void): void {
+  done(session.sendText(text))
+}
+
 function goBack(): void {
   if (getCurrentPages().length > 1) {
     uni.navigateBack()
@@ -148,7 +154,7 @@ onUnload(() => {
     :card="query?.card ?? null"
     @back="goBack"
     @retry-load="start"
-    @send-text="session.sendText"
+    @send-text="sendText"
     @send-card="session.sendCard"
     @retry-send="session.retry"
     @load-older="session.loadOlder"

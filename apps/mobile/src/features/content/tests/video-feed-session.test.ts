@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import {
+  commentDraftRefusal,
   commentRefusal,
   createCommentSheet,
   createVideoFeedSession,
@@ -300,5 +301,30 @@ describe('comment sheet', () => {
     expect(sendableComment('好'.repeat(200))).toHaveLength(200)
     expect(sendableComment('好'.repeat(201))).toBeNull()
     expect(commentRefusal(new HttpError(404))).toBe('视频已下线，不能再评论')
+    expect(commentDraftRefusal('好'.repeat(201))).toBe('评论最多 200 字，现在 201 字')
+    expect(commentDraftRefusal('好'.repeat(200))).toBeNull()
+    expect(commentDraftRefusal('  ')).toBe('评论不能为空')
+  })
+
+  it('F08: a comment sent while the last one is still going out is refused with a notice, not dropped', async () => {
+    let finishFirst: (value: ContentComment) => void = () => {}
+    const postComment = vi.fn()
+      .mockImplementationOnce(() => new Promise<ContentComment>((resolve) => { finishFirst = resolve }))
+      .mockResolvedValueOnce(comment('c2', { text: '第二条', mine: true }))
+    const { sheet, state, notify } = sheetHarness({
+      loadComments: vi.fn().mockResolvedValue({ total: 0, hasMore: false, items: [] }),
+      postComment,
+    })
+    await sheet.open('v1')
+    const first = sheet.send('第一条')
+    expect(state().sending).toBe(true)
+    expect(await sheet.send('第二条')).toBe(false)
+    expect(notify).toHaveBeenCalledWith('上一条还在发送，稍等一下再发')
+    expect(postComment).toHaveBeenCalledTimes(1)
+    finishFirst(comment('c1', { text: '第一条', mine: true }))
+    expect(await first).toBe(true)
+    expect(await sheet.send('第二条')).toBe(true)
+    expect(postComment).toHaveBeenCalledTimes(2)
+    expect(state().items.map((item) => item.text)).toEqual(['第二条', '第一条'])
   })
 })

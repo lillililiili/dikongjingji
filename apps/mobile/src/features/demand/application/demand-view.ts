@@ -231,7 +231,7 @@ export interface DemandQuoteView {
   rows: Array<{ label: string; value: string }>
 }
 
-// Total in the title row, then 方式、工期、周期、交付物、有效期 (Quote board).
+// Total in the title row, then 方式、排期、工期、交付物、有效期 (Quote board); 排期/工期 wording matches the workbench quote form.
 export function describeDemandQuote(quote: DemandQuote): DemandQuoteView {
   return {
     price: formatDemandAmount(quote.amountMinor),
@@ -239,8 +239,8 @@ export function describeDemandQuote(quote: DemandQuote): DemandQuoteView {
     statusTag: DEMAND_QUOTE_STATUS_TAGS[quote.status] ?? null,
     rows: [
       { label: '方式', value: quote.method },
-      { label: '工期', value: quote.schedule },
-      { label: '周期', value: `${quote.durationDays} 天` },
+      { label: '排期', value: quote.schedule },
+      { label: '工期', value: `${quote.durationDays} 天` },
       { label: '交付物', value: quote.deliverables },
       { label: '有效期', value: quote.validUntil ? `至 ${formatDemandInstant(quote.validUntil)}` : '' },
     ],
@@ -341,8 +341,8 @@ export function buildDemandCompareRows(quotes: DemandQuote[]): DemandCompareRow[
     { label: '资质', cells: quotes.map((quote) => (quote.provider.qualificationReviewed ? '已审核' : providerCredentialLabel(false, quote.provider.certificationLabel) ?? '—')) },
     itemRow(quotes, 'team'),
     { label: '方式', cells: quotes.map((quote) => quote.method) },
-    { label: '工期', cells: quotes.map((quote) => quote.schedule) },
-    { label: '周期', cells: quotes.map((quote) => `${quote.durationDays} 天`) },
+    { label: '排期', cells: quotes.map((quote) => quote.schedule) },
+    { label: '工期', cells: quotes.map((quote) => `${quote.durationDays} 天`) },
     itemRow(quotes, 'firstVisit'),
     itemRow(quotes, 'nightWork'),
     itemRow(quotes, 'report'),

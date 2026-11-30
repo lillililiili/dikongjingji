@@ -18,6 +18,7 @@ public interface IdentityPersistenceMapper
     @Select("""
             SELECT u.id AS subject_id,
                    u.display_name,
+                   o.organization_code,
                    o.organization_name,
                    o.organization_type
               FROM identity_user u

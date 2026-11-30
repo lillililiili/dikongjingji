@@ -196,7 +196,14 @@ function mountBookingPage(loadDirectory: () => Promise<CityDirectory>) {
       '../../../application/service-flow/submit-booking-reservation': {
         createBookingSubmissionSession: () => ({}),
       },
-      '../../../application/service-flow/booking-crypto': {
+      // F15: the draft kept across a login; nothing stored in these tests.
+    '../../../application/service-flow/booking-auth-context': { onBookingAuthenticationRecovery: () => () => undefined },
+    '../../../application/service-flow/booking-draft-store': {
+      saveBookingDraft: () => undefined,
+      takeBookingDraft: () => null,
+      uniBookingDraftStorage: {},
+    },
+    '../../../application/service-flow/booking-crypto': {
         createBookingFileHashPort: () => ({}),
       },
       '../../../application/service-flow/booking-attachment-selection': {},

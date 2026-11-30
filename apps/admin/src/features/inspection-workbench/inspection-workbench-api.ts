@@ -206,6 +206,22 @@ export interface OrderAssignment {
   certifiedPilot?: boolean
 }
 
+export type RescheduleStatus = 'REQUESTED' | 'APPROVED' | 'REJECTED'
+export type RescheduleDecision = 'APPROVE' | 'REJECT'
+
+/** 客户对某一次巡检的改期申请（契约 2.5.0 VisitReschedule，读整张服务单时每次巡检带最近一条）。 */
+export interface VisitReschedule {
+  id: string
+  visitId: string
+  fromDate: string
+  requestedDate: string
+  reason: string
+  status: RescheduleStatus
+  decisionNote?: string | null
+  requestedAt: string
+  decidedAt?: string | null
+}
+
 export interface ServiceVisit {
   id: string
   serviceOrderId: string
@@ -219,6 +235,8 @@ export interface ServiceVisit {
   acceptedAt?: string | null
   pilot?: { pilotId: string, displayName: string, certified: boolean } | null
   version: number
+  /** 最近一次改期申请；老服务端或单独返回一次巡检时没有。 */
+  reschedule?: VisitReschedule | null
 }
 
 export interface OrderPaymentNode {
@@ -369,6 +387,8 @@ registerErrorMessages({
   INS_ORDER_STATE_INVALID: '服务单已全部验收，不能再改安排',
   INS_VISIT_STATE_INVALID: '这一次巡检现在不能做这个操作（先排期、安排团队设备，或已经交付），请刷新后再看',
   INS_VISIT_OUT_OF_ORDER: '上一次巡检还没完成，不能开始这一次',
+  INS_RESCHEDULE_NOT_ALLOWED: '客户申请的新日期不符合要求（已过、和前后两次顺序冲突或没变），只能拒绝',
+  INS_RESCHEDULE_STATE_INVALID: '这条改期申请已经处理过了，请刷新后再看',
   INS_DELIVERY_STATE_INVALID: '这一次巡检还没完成现场作业，或已经发布过交付',
   INS_DELIVERY_FILES_INVALID: '交付文件不全或不符合方案约定（每种约定的类型各一份，文件名不能重复），请检查后重试',
   INS_DELIVERY_FILE_NOT_READY: '有交付文件还没通过校验，请重新上传',
@@ -437,6 +457,16 @@ export function createInspectionWorkbenchApi(http: ApiClient, deps: InspectionWo
     Promise<ServiceVisit> {
       return http.put<ServiceVisit>(`${visitPath(visit.serviceOrderId, visit.id)}/schedule`, { plannedStartAt },
         { idempotencyKey: key, ifMatch: visit.version })
+    },
+    /**
+     * 服务商确认或拒绝客户的改期申请（契约 2.5.0 decideInspectionVisitReschedule）：接口不带 If-Match，
+     * 同一条申请按同样决定重复提交原样返回，换了决定回 409。同意后这次巡检换成新日期并回到待排期，要重新排期。
+     */
+    decideReschedule(visit: Pick<ServiceVisit, 'id' | 'serviceOrderId'>, requestId: string,
+      decision: RescheduleDecision, note: string | null): Promise<VisitReschedule> {
+      return http.post<VisitReschedule>(
+        `${visitPath(visit.serviceOrderId, visit.id)}/reschedule-requests/${encodeURIComponent(requestId)}/decision`,
+        { decision, note: note?.trim() || null })
     },
     progress(visit: Pick<ServiceVisit, 'id' | 'serviceOrderId' | 'version'>, eventCode: ProgressEventCode,
       message: string, occurredAt: string, key: string): Promise<ServiceVisit> {

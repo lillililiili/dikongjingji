@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "Rental API"
-  version: "1.1.0"
+  version: "1.1.1"
   description: |-
     2026-11-24（接口和字段不变）：出租方资质没审核通过（身份迁移 V013）时，它的租赁商品不能再询价；已有的报价、合同、订单照常。
     1.1.0（R6-4）：出租方（RentalMerchant，询价单的 merchant 和合同的 lessor）加 qualificationReviewed（平台审核过它的资质），页面据此显示“资质已审核”。
@@ -18,7 +18,7 @@ info:
     - 能租的：商城里交易方式为租赁（saleMode RENT）的商品供给，出租方登记了在线收款账户；供给有城市时只能在那个城市用。
     - 询价单：一个商家的一种设备，1–10 台；期望起租日不早于明天（北京时间），1–90 天；使用地点从自己的收货地址里选，
       联系人和手机号是那条地址的收货人（快照）；交接方式 DELIVERY / PICKUP，归还方式 COLLECT / DROP_OFF；询价身份由服务端按账号所属组织给出
-      （默认组织是客户组织时记在组织名下，否则个人；经办人是账号的显示名）。提交不产生费用。
+      （默认组织是客户组织时记在组织名下，否则个人；手机号注册自带的“个人客户”机构不算组织；经办人是账号的显示名）。提交不产生费用。
     - 商家报价：日租金、天数、台数、其他费用行（最多 5 行，可以为 0）、合计、档期是否可用、有效期（晚于现在、不超过 7 天）、合同条款。
       可以改价（新的一版，版本加 1），可以拒绝（写原因）。提交后 7 天没有报价的询价单自动关闭（closeReason NO_QUOTE）；
       报价过了有效期的询价单变成 EXPIRED，商家可以再报。
@@ -27,7 +27,7 @@ info:
       关闭之后才到账的钱整笔原路退回，不恢复订单（没付款的合同不占商家档期）。
     - 已付款 → AWAITING_HANDOVER；商家录入交接 → HANDOVER_RECORDED → 客户确认 → IN_USE（从确认交接起计租）；
       商家录入归还 → RETURN_RECORDED → 客户确认 → ENDED。客户对记录有异议时不确认，联系商家。
-    - 交接之前（客户确认交接之前）商家可以取消订单，整单原路退款；客户付款后不能自己取消。超期费、赔付按合同线下处理。
+    - 待交接（商家录入交接记录之前）商家可以取消订单，整单原路退款；录入交接后设备已交到客户手上，不能再取消；客户付款后不能自己取消。超期费、赔付按合同线下处理。
     - 合同：确认时按报价和询价生成（编号 RC + 日期 + 6 位随机数、金额、租期、数量、交接和归还方式、地点、签约双方、条款、确认时间），之后不变。
     - 商家看到的客户手机号在付款之前打码。交易订单见 contracts/openapi-trade.yaml（source = RENTAL，订单编号以 RO 开头，不在“商品订单”里）。
 
@@ -611,8 +611,8 @@ paths:
   /api/v1/provider/rental-orders/{orderId}/cancel:
     post:
       operationId: "cancelRentalOrder"
-      summary: "交接之前取消订单，整单原路退款"
-      description: "待交接（含商家已录入、客户还没确认交接）时可以取消；租金整单原路退回（提交后交给渠道，进度见 refund）。已经取消的原样返回。"
+      summary: "录入交接之前取消订单，整单原路退款"
+      description: "只有待交接（AWAITING_HANDOVER，还没录入交接记录）时可以取消，录入交接后不能再取消（RENTAL_STATE_INVALID）；租金整单原路退回（提交后交给渠道，进度见 refund）。已经取消的原样返回。"
       security:
         - bearerAuth: []
       parameters:
@@ -643,7 +643,7 @@ paths:
         "404":
           $ref: "#/components/responses/MerchantNotFound"
         "409":
-          description: "RENTAL_STATE_INVALID：还没付款、已关闭，或客户已经确认交接；RENTAL_REFUND_NOT_ALLOWED：交易订单现在不能退款。"
+          description: "RENTAL_STATE_INVALID：还没付款、已关闭，或商家已经录入交接记录；RENTAL_REFUND_NOT_ALLOWED：交易订单现在不能退款。"
           content:
             application/json:
               schema:

@@ -52,6 +52,8 @@ export interface VisitRow {
   note: string
   // (S4-1) 服务费已支付 / 服务费 ¥2,170 待支付 under an accepted visit; null without payment nodes.
   fee: { text: string; paid: boolean } | null
+  // (F18, C3) The server says this visit can be moved now (ServiceVisit.reschedulable).
+  canReschedule: boolean
 }
 
 const FIXED_EVENT_TEXT: Record<string, string> = {
@@ -184,8 +186,14 @@ function rescheduleNote(visit: InspectionServiceVisit): string {
   if (visit.originalPlannedDate && visit.originalPlannedDate !== visit.plannedDate) {
     return `原定 ${formatMonthDay(visit.originalPlannedDate)}，服务商已改期`
   }
-  if (visit.reschedule?.status === 'REQUESTED') {
-    return `已申请改到 ${formatMonthDay(visit.reschedule.requestedDate)}，等服务商确认`
+  const request = visit.reschedule
+  if (request?.status === 'REQUESTED') {
+    return `改期申请待服务商确认：改到 ${formatMonthDay(request.requestedDate)}`
+  }
+  // (F18) The provider's answer stays on the card until the visit moves on.
+  if (request?.status === 'REJECTED') {
+    const note = request.decisionNote?.trim()
+    return `改期申请（改到 ${formatMonthDay(request.requestedDate)}）未通过${note ? `：${note}` : ''}`
   }
   return ''
 }
@@ -210,6 +218,7 @@ export function toVisitRows(
     isNext: visit === next,
     note: rescheduleNote(visit),
     fee: order ? visitFeeLine(order, visit.visitNo) : null,
+    canReschedule: visit.reschedulable === true,
   }))
 }
 

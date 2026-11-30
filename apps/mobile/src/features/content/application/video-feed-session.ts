@@ -272,6 +272,14 @@ export function sendableComment(draft: string): string | null {
   return text && Array.from(text).length <= CONTENT_COMMENT_LIMIT ? text : null
 }
 
+/** Why the draft cannot be sent, for a toast; null when it can. */
+export function commentDraftRefusal(draft: string): string | null {
+  const length = Array.from(draft.replace(/[\r\n]+/g, ' ').trim()).length
+  if (length === 0) return '评论不能为空'
+  if (length > CONTENT_COMMENT_LIMIT) return `评论最多 ${CONTENT_COMMENT_LIMIT} 字，现在 ${length} 字`
+  return null
+}
+
 export function commentRefusal(error: unknown): string {
   switch (codeOf(error)) {
     case 'CONTENT_COMMENT_BLOCKED': return '评论里有不允许发布的内容（如联系方式），换个说法试试'
@@ -351,7 +359,12 @@ export function createCommentSheet(options: CommentSheetOptions): CommentSheet {
     async send(draft) {
       const state = options.getState()
       const text = sendableComment(draft)
-      if (state.status !== 'ready' || state.sending || !text) return false
+      if (state.status !== 'ready' || !text) return false
+      // The last one is still going out: say so rather than drop this one (the input keeps it).
+      if (state.sending) {
+        options.notify('上一条还在发送，稍等一下再发')
+        return false
+      }
       const token = options.getAccessToken()
       if (!token) {
         options.onLoginRequired()

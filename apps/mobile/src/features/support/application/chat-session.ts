@@ -77,6 +77,14 @@ export function sendableSupportText(draft: string): string | null {
   return text && text.length <= SUPPORT_TEXT_LIMIT ? text : null
 }
 
+/** Why the draft cannot be sent, for a toast; null when it can. Over the limit is said with the count, never cut down. */
+export function supportTextRefusal(draft: string): string | null {
+  const text = draft.trim()
+  if (!text) return '消息不能为空'
+  if (text.length > SUPPORT_TEXT_LIMIT) return `最多 ${SUPPORT_TEXT_LIMIT} 字，现在 ${text.length} 字`
+  return null
+}
+
 /**
  * One conversation on screen: the latest page, older pages on demand, polling for replies, sending
  * text and the offered card with a key per message, and marking read when the customer has seen the
@@ -87,6 +95,8 @@ export function createChatSession(options: ChatSessionOptions) {
   let conversationId: string | null = null
   let revision = 0
   let localCounter = 0
+  // Texts the customer sent while the conversation was still loading; they go out once it is ready.
+  let waiting: SupportMessageBody[] = []
 
   const ready = (): ChatReady | null => {
     const state = options.getState()
@@ -196,6 +206,7 @@ export function createChatSession(options: ChatSessionOptions) {
           outgoing: current?.outgoing ?? [],
           cardSent: current?.cardSent ?? false,
         })
+        for (const body of waiting.splice(0)) void send(body)
         // Coming in is reading: the counterpart's unread and the 客服消息 notification clear.
         await markRead(token)
       } catch (error) {
@@ -258,12 +269,23 @@ export function createChatSession(options: ChatSessionOptions) {
       }
     },
 
-    /** Sends the draft; false when there is nothing that may be sent. */
+    /**
+     * Sends the draft; false when there is nothing that may be sent or the conversation is not open.
+     * While the conversation is still loading the text waits and goes out when it is ready, so a
+     * first message typed right away is never dropped.
+     */
     sendText(draft: string): boolean {
       const text = sendableSupportText(draft)
-      if (!text || !ready()) return false
-      void send({ text })
-      return true
+      if (!text) return false
+      if (ready()) {
+        void send({ text })
+        return true
+      }
+      if (options.getState().kind === 'loading' && conversationId) {
+        waiting.push({ text })
+        return true
+      }
+      return false
     },
 
     sendCard(card: SupportCard): void {

@@ -59,7 +59,7 @@ describe('quote lines and comparison items (1.3.0)', () => {
     ]
     const rows = buildDemandCompareRows(quotes)
     expect(rows.map((row) => row.label)).toEqual([
-      '总价', '方案版本', '资质', '服务团队', '方式', '工期', '周期', '首次进场', '夜间作业', '报告时效', '交付物', '影像存档', '有效期', '状态',
+      '总价', '方案版本', '资质', '服务团队', '方式', '排期', '工期', '首次进场', '夜间作业', '报告时效', '交付物', '影像存档', '有效期', '状态',
     ])
     const row = (label: string) => rows.find((item) => item.label === label)!
     expect(row('服务团队').cells).toEqual(['东营本地', '东营本地', '—'])
@@ -69,7 +69,7 @@ describe('quote lines and comparison items (1.3.0)', () => {
     expect(row('首次进场').cells).toEqual(['11/02', '11/05', '—'])
     // Without any 1.3.0 items the table is as before.
     expect(buildDemandCompareRows([quoteOf()]).map((item) => item.label))
-      .toEqual(['总价', '方案版本', '资质', '方式', '工期', '周期', '交付物', '有效期', '状态'])
+      .toEqual(['总价', '方案版本', '资质', '方式', '排期', '工期', '交付物', '有效期', '状态'])
   })
 })
 
