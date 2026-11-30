@@ -61,7 +61,7 @@ class OpsContentOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.0.0");
+        checker.verifyAll("1.1.0");
         checker.verifyOpsErrors("OpsContentErrorCode", ContentOpsError.values());
     }
 

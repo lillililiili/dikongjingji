@@ -43,7 +43,7 @@ class OpsImportOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.0.0");
+        checker.verifyAll("1.1.0");
     }
 
     @Test
@@ -59,8 +59,8 @@ class OpsImportOpenApiContractTest {
         for (OpsImportKind kind : OpsImportKind.values()) {
             assertThat(checker.text()).contains(kind.name());
         }
-        assertThat(OpsImportKind.values()).filteredOn(OpsImportKind::writable)
-                .containsExactly(OpsImportKind.ORGANIZATIONS, OpsImportKind.MERCHANT_ACCOUNTS, OpsImportKind.MALL);
+        assertThat(OpsImportKind.values()).allMatch(OpsImportKind::writable);
+        assertThat(checker.text()).contains("1.1.0 起七类都能写入");
     }
 
     @Test

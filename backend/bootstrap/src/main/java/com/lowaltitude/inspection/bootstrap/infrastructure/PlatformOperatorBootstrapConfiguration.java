@@ -22,10 +22,11 @@ public class PlatformOperatorBootstrapConfiguration {
             @Value("${platform.bootstrap.operator.login:}") String login,
             @Value("${platform.bootstrap.operator.password:}") String password,
             @Value("${platform.bootstrap.operator.password-file:}") String passwordFile,
-            @Value("${platform.bootstrap.operator.display-name:}") String displayName
+            @Value("${platform.bootstrap.operator.display-name:}") String displayName,
+            @Value("${platform.bootstrap.operator.role:}") String role
     ) {
         return new PlatformOperatorBootstrapRunner(service, new PlatformOperatorBootstrapRunner.Settings(
                 login, password, passwordFile == null || passwordFile.isBlank() ? null : Path.of(passwordFile.strip()),
-                displayName));
+                displayName, role));
     }
 }

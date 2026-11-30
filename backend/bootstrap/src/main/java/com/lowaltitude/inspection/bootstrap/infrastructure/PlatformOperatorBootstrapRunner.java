@@ -14,7 +14,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 
 /**
- * 首个平台运营账号的一次性引导（S6，docs/ops/部署与回滚.md §3.1）。只在设了 PLATFORM_BOOTSTRAP_OPERATOR_LOGIN
+ * 首个平台运营账号的一次性引导（S6，docs/ops/部署与回滚.md §3.1）；设 PLATFORM_BOOTSTRAP_OPERATOR_ROLE=PLATFORM_SUPPORT 时建的是平台客服。只在设了 PLATFORM_BOOTSTRAP_OPERATOR_LOGIN
  * （platform.bootstrap.operator.login）时做事：经身份模块的 {@link PlatformOperatorBootstrapService} 建账号并授平台运营角色；
  * 账号已存在时不改任何东西，只记一行日志。
  *
@@ -26,7 +26,12 @@ public final class PlatformOperatorBootstrapRunner implements ApplicationRunner 
     private static final Logger log = LoggerFactory.getLogger(PlatformOperatorBootstrapRunner.class);
 
     /** 引导配置。toString 不输出口令。 */
-    public record Settings(String login, String password, Path passwordFile, String displayName) {
+    public record Settings(String login, String password, Path passwordFile, String displayName, String role) {
+
+        /** 旧的四参数构造：角色按平台运营。 */
+        public Settings(String login, String password, Path passwordFile, String displayName) {
+            this(login, password, passwordFile, displayName, null);
+        }
 
         boolean requested() {
             return login != null && !login.isBlank();
@@ -35,7 +40,7 @@ public final class PlatformOperatorBootstrapRunner implements ApplicationRunner 
         @Override
         public String toString() {
             return "Settings[login=" + login + ", password=<redacted>, passwordFile=" + (passwordFile != null)
-                    + ", displayName=" + displayName + "]";
+                    + ", displayName=" + displayName + ", role=" + role + "]";
         }
     }
 
@@ -60,17 +65,22 @@ public final class PlatformOperatorBootstrapRunner implements ApplicationRunner 
         String login = settings.login().strip();
         Outcome outcome;
         try {
-            outcome = service.ensurePlatformOperator(login, settings.displayName(), password(hasPassword));
+            outcome = service.ensurePlatformAccount(login, settings.displayName(), settings.role(), password(hasPassword));
         } catch (PlatformOperatorBootstrapService.RejectedException rejected) {
             throw new IllegalStateException("platform operator bootstrap: " + rejected.getMessage());
         }
         if (outcome == Outcome.CREATED) {
-            log.warn("platform operator bootstrap: created platform operator account {}; remove the "
-                    + "PLATFORM_BOOTSTRAP_OPERATOR_* settings and the password file now", login);
+            log.warn("platform operator bootstrap: created platform {} account {}; remove the "
+                    + "PLATFORM_BOOTSTRAP_OPERATOR_* settings and the password file now", roleWord(), login);
         } else {
             log.info("platform operator bootstrap: account {} already exists, nothing changed; "
                     + "remove the PLATFORM_BOOTSTRAP_OPERATOR_* settings", login);
         }
+    }
+
+    private String roleWord() {
+        return PlatformOperatorBootstrapService.SUPPORT_ROLE.equals(
+                settings.role() == null ? "" : settings.role().strip()) ? "support" : "operator";
     }
 
     private Supplier<String> password(boolean hasPassword) {

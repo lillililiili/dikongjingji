@@ -146,4 +146,19 @@ class PlatformOperatorBootstrapRunnerTest {
         assertThat(new PlatformOperatorBootstrapRunner.Settings("ops-admin", STRONG, null, null).toString())
                 .doesNotContain(STRONG);
     }
+    @Test
+    void createsAPlatformSupportAccountWhenTheRoleSaysSo(CapturedOutput output) {
+        when(mapper.loginNameTaken("cs-lead")).thenReturn(false);
+        when(mapper.findActivePlatformOrganization("PLATFORM")).thenReturn(PLATFORM_ORG);
+        when(accounts.insertAccount(eq("cs-lead"), eq("平台客服"), anyString(), eq(PLATFORM_ORG), any()))
+                .thenReturn(ACCOUNT);
+        when(accounts.grantRole(eq(ACCOUNT), eq("PLATFORM_SUPPORT"), eq(null))).thenReturn(1);
+
+        new PlatformOperatorBootstrapRunner(service,
+                new PlatformOperatorBootstrapRunner.Settings("cs-lead", STRONG, null, null, "PLATFORM_SUPPORT"))
+                .run(new DefaultApplicationArguments());
+
+        verify(accounts).grantRole(ACCOUNT, "PLATFORM_SUPPORT", null);
+        assertThat(output).contains("created platform support account cs-lead").doesNotContain(STRONG);
+    }
 }

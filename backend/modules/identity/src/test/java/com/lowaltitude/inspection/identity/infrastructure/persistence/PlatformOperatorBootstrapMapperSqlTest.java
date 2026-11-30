@@ -46,7 +46,8 @@ class PlatformOperatorBootstrapMapperSqlTest {
                 .isEqualTo("SELECT EXISTS (SELECT 1 FROM identity_user WHERE login_name = #{loginName})");
         assertThat(normalized(statements().get("recordBootstrap")))
                 .startsWith("INSERT INTO identity_auth_audit")
-                .contains("'PLATFORM_OPERATOR_BOOTSTRAP'");
+                // 动作由服务按角色给：PLATFORM_OPERATOR_BOOTSTRAP 或 PLATFORM_SUPPORT_BOOTSTRAP。
+                .contains("VALUES (NULL, #{action}, 'IDENTITY_USER', #{accountId}, #{organizationId},");
     }
 
     private static Method method(String name) {

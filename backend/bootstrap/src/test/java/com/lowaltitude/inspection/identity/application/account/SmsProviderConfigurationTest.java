@@ -19,14 +19,14 @@ class SmsProviderConfigurationTest {
         var environment = new MockEnvironment();
         for (String[] profiles : new String[][]{{"default"}, {"prod"}, {"staging"}, {"prod", "dev"}, {"dev", "staging"}}) {
             environment.setActiveProfiles(profiles);
-            var sms = configuration.accountSmsGateway("fake", mapper, clock, environment);
+            var sms = configuration.accountSmsGateway("fake", mapper, clock, environment, "", "", "", "", "");
             assertThatThrownBy(() -> sms.send("13800000000", "test"))
                     .isInstanceOf(AccountPorts.SmsUnavailableException.class);
         }
         verifyNoInteractions(mapper);
         environment.setActiveProfiles("dev");
-        assertThat(configuration.accountSmsGateway("none", mapper, clock, environment))
+        assertThat(configuration.accountSmsGateway("none", mapper, clock, environment, "", "", "", "", ""))
                 .isInstanceOf(FakeSmsGateway.Unavailable.class);
-        assertThat(configuration.accountSmsGateway("fake", mapper, clock, environment)).isInstanceOf(FakeSmsGateway.class);
+        assertThat(configuration.accountSmsGateway("fake", mapper, clock, environment, "", "", "", "", "")).isInstanceOf(FakeSmsGateway.class);
     }
 }

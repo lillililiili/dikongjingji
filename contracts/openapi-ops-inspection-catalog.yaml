@@ -1,8 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Ops Inspection Catalog API"
-  version: "1.1.0"
+  version: "1.2.0"
   description: |-
+    1.2.0（2026-11-30）：运营端“批量导入”的 SERVICES 类（openapi-ops-import.yaml）可以写入巡检服务了，导入的服务按 ID
+    新建或整份更新，每个服务记一条改动记录，动作为 IMPORT（巡检迁移 V022）。本契约的接口不变。
     1.1.0（2026-11-24）：服务商资质没审核通过（身份迁移 V013 的 listing_suspended）时不能上架服务：409
     OPS_PROVIDER_NOT_QUALIFIED；已上架的服务在 App 上不可见、不能再预约，已有的预约、方案和订单照常，审核通过后自动恢复
     （规则见 openapi-ops-organization.yaml 1.3.0）。
@@ -555,7 +557,8 @@ components:
           description: "服务 ID；类目是由编码算出的固定 UUID"
         action:
           type: "string"
-          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, ENABLE, DISABLE]
+          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, ENABLE, DISABLE, IMPORT]
+          description: "IMPORT 批量导入新建或更新的服务（1.2.0）"
         summary:
           type: "string"
           maxLength: 300

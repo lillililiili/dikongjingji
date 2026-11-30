@@ -176,4 +176,86 @@ class ProServiceOpsServiceTest {
         return new DetailRow(id, status, version, NOW, false, PROVIDER, "AERIAL", "TOURISM", "文旅航拍", "景区宣传片",
                 "PRICE_FROM", 180000L, "/次起", "含 1 架次", null, 0, null);
     }
+
+    // ---- 批量导入（模板 06g–06i） ----
+
+    @Test
+    void importCreatesAServiceWithItsCitiesAndItems() {
+        when(mapper.serviceExists(SERVICE)).thenReturn(false);
+        when(mapper.upsertService(any(), anyString(), any(), any())).thenReturn(1);
+
+        List<ProServiceImport.Written> written = service.importServices(List.of(imported(SERVICE, "P1", "PUBLISHED",
+                List.of("370500", "370100", "370500"),
+                List.of(new ProServiceImport.Item("FACET", "PHOTOS", "照片", null, 10),
+                        new ProServiceImport.Item("STEP", null, "沟通需求", null, 10),
+                        new ProServiceImport.Item("OUTPUT", null, "成片", "4K 视频", 20)))),
+                "批次 abcd1234", OPERATOR, "平台运营（示例）");
+
+        assertThat(written).containsExactly(new ProServiceImport.Written("P1", SERVICE, true));
+        ArgumentCaptor<ServiceFields> fields = ArgumentCaptor.forClass(ServiceFields.class);
+        verify(mapper).upsertService(eq(SERVICE), eq("PUBLISHED"), fields.capture(), eq(NOW));
+        assertThat(fields.getValue().type()).isEqualTo("AERIAL");
+        assertThat(fields.getValue().priceAmountMinor()).isEqualTo(180000L);
+        assertThat(fields.getValue().priceUnit()).isEqualTo("/次起");
+        assertThat(fields.getValue().warrantyText()).isNull();
+        // 城市整份替换（去重）；条目整组重建。
+        verify(mapper).disableOtherCities(SERVICE, List.of("370500", "370100"), NOW);
+        verify(mapper).activateCity(SERVICE, "370500", NOW);
+        verify(mapper).activateCity(SERVICE, "370100", NOW);
+        verify(mapper).deleteItems(SERVICE);
+        verify(mapper).insertItem(SERVICE, new ItemRow("FACET", "PHOTOS", "照片", null), 10, NOW);
+        verify(mapper).insertItem(SERVICE, new ItemRow("OUTPUT", null, "成片", "4K 视频"), 20, NOW);
+        verify(mapper).insertChange(eq(SERVICE), eq("IMPORT"),
+                eq("批量导入（批次 abcd1234）新建航拍服务“文旅航拍”，城市 2 个，状态 PUBLISHED"), eq(OPERATOR),
+                eq("平台运营（示例）"), eq(NOW));
+    }
+
+    @Test
+    void importingTheSameIdAgainUpdatesAndLeavesItemsAloneWhenNotGiven() {
+        when(mapper.serviceExists(SERVICE)).thenReturn(true);
+        when(mapper.upsertService(any(), anyString(), any(), any())).thenReturn(1);
+
+        List<ProServiceImport.Written> written = service.importServices(List.of(imported(SERVICE, "P1", "UNPUBLISHED",
+                List.of(), null)), "批次 abcd1234", OPERATOR, "运营");
+
+        assertThat(written).containsExactly(new ProServiceImport.Written("P1", SERVICE, false));
+        verify(mapper).upsertService(eq(SERVICE), eq("UNPUBLISHED"), any(), eq(NOW));
+        verify(mapper).disableOtherCities(SERVICE, List.of(), NOW);
+        verify(mapper, never()).activateCity(any(), anyString(), any());
+        verify(mapper, never()).deleteItems(any());
+        verify(mapper, never()).insertItem(any(), any(), anyInt(), any());
+        verify(mapper).insertChange(eq(SERVICE), eq("IMPORT"), anyString(), eq(OPERATOR), eq("运营"), eq(NOW));
+    }
+
+    @Test
+    void importGivenAnEmptyItemTableClearsItemsAndProjectPricingDropsAmountAndUnit() {
+        when(mapper.serviceExists(SERVICE)).thenReturn(true);
+        when(mapper.upsertService(any(), anyString(), any(), any())).thenReturn(1);
+
+        ProServiceImport.Service base = imported(SERVICE, "P1", "PUBLISHED", List.of("370500"), List.of());
+        service.importServices(List.of(new ProServiceImport.Service(base.serviceId(), base.reference(),
+                base.providerId(), base.type(), base.categoryCode(), base.title(), base.summary(), "PROJECT", 5L,
+                "/次", null, null, 0, base.status(), base.cityCodes(), base.items())), "批次", OPERATOR, "运营");
+
+        ArgumentCaptor<ServiceFields> fields = ArgumentCaptor.forClass(ServiceFields.class);
+        verify(mapper).upsertService(eq(SERVICE), eq("PUBLISHED"), fields.capture(), eq(NOW));
+        assertThat(fields.getValue().priceMode()).isEqualTo("PROJECT");
+        assertThat(fields.getValue().priceAmountMinor()).isNull();
+        assertThat(fields.getValue().priceUnit()).isNull();
+        verify(mapper).deleteItems(SERVICE);
+        verify(mapper, never()).insertItem(any(), any(), anyInt(), any());
+
+        assertThatThrownBy(() -> service.importServices(List.of(imported(SERVICE, "P1", "DRAFT", List.of(), null)),
+                "批次", OPERATOR, "运营")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.importServices(List.of(new ProServiceImport.Service(SERVICE, "P1", null,
+                "AERIAL", "TOURISM", "文旅航拍", "景区宣传片", "PROJECT", null, null, null, null, 0, "PUBLISHED",
+                List.of(), null)), "批次", OPERATOR, "运营")).isInstanceOf(IllegalArgumentException.class);
+        verify(mapper, org.mockito.Mockito.times(1)).upsertService(any(), anyString(), any(), any());
+    }
+
+    private static ProServiceImport.Service imported(UUID id, String reference, String status, List<String> cityCodes,
+                                                     List<ProServiceImport.Item> items) {
+        return new ProServiceImport.Service(id, reference, PROVIDER, "AERIAL", "TOURISM", "文旅航拍", "景区宣传片",
+                "PRICE_FROM", 180000L, "/次起", "含 1 架次", null, 0, status, cityCodes, items);
+    }
 }

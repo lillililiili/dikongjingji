@@ -25,6 +25,8 @@ class PushAndSystemNoticeMapperContractTest {
 
     @Test
     void preferencesAndDevicesAreScopedToTheAccount() {
+        assertThat(sql(method(PushDeviceMapper.class, "findMessageId")))
+                .contains("recipient_id = #{recipientId} AND source_key = #{sourceKey}");
         for (String name : List.of("findPreference", "activeDevicesOf", "revokeDevice", "findFakeDeliveries")) {
             assertThat(sql(method(PushDeviceMapper.class, name))).containsPattern("account_id = #\\{accountId}");
         }

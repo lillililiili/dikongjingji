@@ -1,9 +1,32 @@
 import type { PublicApiHttpClient } from '@/shared/http/public-api-request'
 import type { MapPlaceProvider } from '../application/map-place-provider'
-import type { MapPlace, MapPoint } from '../domain/map-place'
+import type { MapAddress, MapPlace, MapPoint } from '../domain/map-place'
 import { locateWithUni } from './device-location'
 
 type PlaceRow = Omit<MapPlace, 'point'> & MapPoint
+
+type AddressRow = Partial<Record<keyof MapAddress, unknown>>
+
+function optionalText(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value : null
+}
+
+// 204 No Content reaches here as an empty body: no address.
+function toAddress(row: unknown): MapAddress | null {
+  if (!row || typeof row !== 'object') return null
+  const data = row as AddressRow
+  const formattedAddress = optionalText(data.formattedAddress)
+  if (!formattedAddress) return null
+  const cityCode = optionalText(data.cityCode)
+  return {
+    formattedAddress,
+    cityCode: cityCode && /^[0-9]{6}$/.test(cityCode) ? cityCode : null,
+    province: optionalText(data.province),
+    city: optionalText(data.city),
+    district: optionalText(data.district),
+    street: optionalText(data.street),
+  }
+}
 
 export function createMapPlaceProvider(http: PublicApiHttpClient): MapPlaceProvider {
   return {
@@ -16,6 +39,13 @@ export function createMapPlaceProvider(http: PublicApiHttpClient): MapPlaceProvi
       return rows.map(({ placeId, name, address, latitude, longitude, sample }) => ({
         placeId, name, address, sample, point: { latitude, longitude },
       }))
+    },
+    async reverse(point) {
+      const row = await http.request<unknown>({
+        method: 'GET',
+        url: `/api/v1/platform/map/regeo?longitude=${point.longitude}&latitude=${point.latitude}`,
+      })
+      return toAddress(row)
     },
   }
 }

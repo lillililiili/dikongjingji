@@ -491,6 +491,41 @@ public class LiveService {
         return roomView(mapper.findRoom(room.id()));
     }
 
+    // ---- 断流超时（2026-11-30） ----
+
+    /** 断流超过这么久没恢复推流，直播间按推流结束收尾。 */
+    public static final Duration INTERRUPTION_TIMEOUT = Duration.ofMinutes(10);
+    static final int INTERRUPTION_BATCH = 50;
+
+    /**
+     * 结束断流超过 {@link #INTERRUPTION_TIMEOUT} 的直播间：结束时间记成断流的那一刻（last_event_at），结束原因 STREAM，
+     * 和服务商发来“结束”一样；再请服务商断流（失败不影响结束）。逐个锁住复核，期间恢复了推流的不动。返回结束了几个。
+     *
+     * <p>腾讯云的回调分不清主播主动下播和网络断流，都是“断流”，所以靠这条规则收尾；断流 10 分钟以内恢复推流照常继续。
+     */
+    @Transactional
+    public int endStaleInterruptions() {
+        OffsetDateTime at = now();
+        OffsetDateTime before = at.minus(INTERRUPTION_TIMEOUT);
+        int ended = 0;
+        for (UUID roomId : mapper.findInterruptedSince(before, INTERRUPTION_BATCH)) {
+            RoomRow room = mapper.lockRoom(roomId);
+            if (room == null || !LiveRoomStatus.LIVE.name().equals(room.status()) || !room.streamInterrupted()
+                    || room.lastEventAt() == null || room.lastEventAt().isAfter(before)) {
+                continue;
+            }
+            mapper.updateStatus(room.id(), LiveRoomStatus.ENDED.name(), room.startedAt(), room.lastEventAt(),
+                    "STREAM", false, room.lastEventAt(), at);
+            try {
+                streams.stopStream(room.streamId());
+            } catch (RuntimeException ignored) {
+                // 断流失败不影响结束，和平台客服结束一样。
+            }
+            ended++;
+        }
+        return ended;
+    }
+
     // ---- 服务商回调 ----
 
     /**

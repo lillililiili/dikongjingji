@@ -19,6 +19,13 @@ final class FakePushStore implements PushStore {
     }
 
     final Map<UUID, NotificationPreferences> preferences = new HashMap<>();
+    /** 收件人|来源键 → 站内信 ID。 */
+    final Map<String, UUID> messages = new HashMap<>();
+
+    @Override
+    public Optional<UUID> messageIdOf(UUID recipientId, String sourceKey) {
+        return Optional.ofNullable(messages.get(recipientId + "|" + sourceKey));
+    }
     final List<Device> devices = new ArrayList<>();
 
     @Override

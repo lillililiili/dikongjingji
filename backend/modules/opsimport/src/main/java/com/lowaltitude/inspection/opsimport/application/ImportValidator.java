@@ -32,7 +32,7 @@ final class ImportValidator {
 
     static final int MAX_ROWS_PER_FILE = 5000;
     private static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
-    private static final Pattern UUID_TEXT = Pattern.compile(
+    static final Pattern UUID_TEXT = Pattern.compile(
             "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
 
     /** 以前导入过的编号（商品）。 */

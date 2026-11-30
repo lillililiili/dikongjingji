@@ -29,6 +29,7 @@
             "sdkConfigs" : {
                 "maps" : {
                     "amap" : {
+                        "appkey_ios" : "",
                         "appkey_android" : "f053008999fdd1e4f910a445424df882"
                     }
                 },

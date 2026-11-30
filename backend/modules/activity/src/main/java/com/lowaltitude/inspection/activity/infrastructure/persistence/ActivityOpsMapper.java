@@ -207,6 +207,93 @@ public interface ActivityOpsMapper {
     @Update("UPDATE activity SET updated_at = #{at} WHERE id = #{id}")
     int touch(@Param("id") UUID id, @Param("at") OffsetDateTime at);
 
+    // ---- 批量导入（ID 由导入工具的对照表定，按 ID upsert） ----
+
+    /** 这个 ID 的活动已经在库里（任何状态，含已删除）：导入时用来区分新建和更新。 */
+    @Select("SELECT EXISTS (SELECT 1 FROM activity WHERE id = #{id})")
+    boolean activityExists(@Param("id") UUID id);
+
+    /**
+     * 按 ID 写活动的模板列和状态。候补、团队报名两个开关和报名须知不在模板里：新建按 d 里给的（false、null），
+     * 更新保持原值。位置两个坐标都给才写，否则清空。第一次上线的时间只在 PUBLISHED 时补上，以后不改。
+     */
+    @Insert("""
+            INSERT INTO activity (id, organizer_id, co_organizer_id, type, title, subtitle, cover_url, city_code,
+                                  venue_name, venue_address, venue_location, schedule_note, price_mode,
+                                  price_amount_minor, currency, min_age, max_age, eligibility_note, seat_note,
+                                  refund_note, enrollment_notice, waitlist_allowed, team_enrollment_allowed, status,
+                                  first_published_at, version, created_at, updated_at)
+            VALUES (#{id}, #{d.organizerId}, #{d.coOrganizerId}, #{d.type}, #{d.title}, #{d.subtitle}, #{d.coverUrl},
+                    #{d.cityCode}, #{d.venueName}, #{d.venueAddress},
+                    CASE WHEN CAST(#{longitude} AS float8) IS NULL OR CAST(#{latitude} AS float8) IS NULL THEN NULL
+                         ELSE ST_SetSRID(ST_MakePoint(CAST(#{longitude} AS float8), CAST(#{latitude} AS float8)),
+                                         4326)::geography END,
+                    #{d.scheduleNote}, #{d.priceMode}, #{d.priceAmountMinor}, 'CNY', #{d.minAge}, #{d.maxAge},
+                    #{d.eligibilityNote}, #{d.seatNote}, #{d.refundNote}, #{d.enrollmentNotice}, #{d.waitlistAllowed},
+                    #{d.teamEnrollmentAllowed}, #{status},
+                    CASE WHEN #{status} = 'PUBLISHED' THEN CAST(#{at} AS timestamptz) ELSE NULL END, 0, #{at}, #{at})
+            ON CONFLICT (id) DO UPDATE
+            SET organizer_id = EXCLUDED.organizer_id,
+                co_organizer_id = EXCLUDED.co_organizer_id,
+                type = EXCLUDED.type,
+                title = EXCLUDED.title,
+                subtitle = EXCLUDED.subtitle,
+                cover_url = EXCLUDED.cover_url,
+                city_code = EXCLUDED.city_code,
+                venue_name = EXCLUDED.venue_name,
+                venue_address = EXCLUDED.venue_address,
+                venue_location = EXCLUDED.venue_location,
+                schedule_note = EXCLUDED.schedule_note,
+                price_mode = EXCLUDED.price_mode,
+                price_amount_minor = EXCLUDED.price_amount_minor,
+                min_age = EXCLUDED.min_age,
+                max_age = EXCLUDED.max_age,
+                eligibility_note = EXCLUDED.eligibility_note,
+                seat_note = EXCLUDED.seat_note,
+                refund_note = EXCLUDED.refund_note,
+                enrollment_notice = activity.enrollment_notice,
+                waitlist_allowed = activity.waitlist_allowed,
+                team_enrollment_allowed = activity.team_enrollment_allowed,
+                status = EXCLUDED.status,
+                first_published_at = CASE WHEN EXCLUDED.status = 'PUBLISHED'
+                                          THEN coalesce(activity.first_published_at, EXCLUDED.updated_at)
+                                          ELSE activity.first_published_at END,
+                version = activity.version + 1,
+                updated_at = EXCLUDED.updated_at
+            """)
+    int upsertActivity(@Param("id") UUID id, @Param("d") ActivityValues values, @Param("longitude") Double longitude,
+                       @Param("latitude") Double latitude, @Param("status") String status,
+                       @Param("at") OffsetDateTime at);
+
+    /** 导入新建的场次：状态按模板给（ACTIVE / CANCELLED），售卖状态在售。 */
+    @Insert("""
+            INSERT INTO activity_session (id, activity_id, label, starts_at, ends_at, check_in_opens_at,
+                                          enrollment_closes_at, capacity, enrolled_count, status, sale_status,
+                                          version, created_at, updated_at)
+            VALUES (#{id}, #{activityId}, #{s.label}, #{s.startsAt}, #{s.endsAt}, #{s.checkInOpensAt},
+                    #{s.enrollmentClosesAt}, #{s.capacity}, 0, #{status}, 'ON_SALE', 0, #{at}, #{at})
+            """)
+    int insertImportedSession(@Param("id") UUID id, @Param("activityId") UUID activityId,
+                              @Param("s") SessionValues values, @Param("status") String status,
+                              @Param("at") OffsetDateTime at);
+
+    /** 导入对上的原有场次（按开始时间对上）：改资料和状态，带版本号，名额不能少于已报名数。 */
+    @Update("""
+            UPDATE activity_session
+            SET label = #{s.label}, starts_at = #{s.startsAt}, ends_at = #{s.endsAt},
+                check_in_opens_at = #{s.checkInOpensAt}, enrollment_closes_at = #{s.enrollmentClosesAt},
+                capacity = #{s.capacity}, status = #{status}, version = version + 1, updated_at = #{at}
+            WHERE id = #{id}
+              AND version = #{version}
+              AND enrolled_count <= #{s.capacity}
+            """)
+    int updateImportedSession(@Param("id") UUID id, @Param("s") SessionValues values, @Param("status") String status,
+                              @Param("version") int version, @Param("at") OffsetDateTime at);
+
+    /** 这一场的候补条数（任何状态）：候补对场次是 RESTRICT 外键，有候补的场次不能删。 */
+    @Select("SELECT count(*) FROM activity_waitlist w WHERE w.session_id = #{sessionId}")
+    long waitlistCount(@Param("sessionId") UUID sessionId);
+
     @Insert("""
             INSERT INTO activity_ops_change (activity_id, subject_type, subject_id, action, summary, operator_id,
                                              operator_name, changed_at)

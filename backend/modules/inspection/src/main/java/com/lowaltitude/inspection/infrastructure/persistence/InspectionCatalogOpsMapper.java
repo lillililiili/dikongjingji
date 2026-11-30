@@ -207,6 +207,79 @@ public interface InspectionCatalogOpsMapper {
     int updateServiceStatus(@Param("id") UUID id, @Param("status") String status, @Param("version") int version,
                             @Param("at") OffsetDateTime at);
 
+    // ---- 批量导入（按 ID upsert，不走版本号；导入在运营端的同一个事务里） ----
+
+    @Select("SELECT count(*) > 0 FROM inspection_service WHERE id = #{serviceId}")
+    boolean serviceExists(@Param("serviceId") UUID serviceId);
+
+    /** 导入：新建或整份覆盖服务的列和状态；没给 service_no 时保留库里的。 */
+    @Insert("""
+            INSERT INTO inspection_service (
+                id, provider_id, title, cover_url, city_code, status, service_no, category_code, category_name,
+                summary, price_mode, starting_amount_minor, currency, unit_code, unit_label, price_note,
+                cancellation_note, availability, primary_action, includes_report, created_at, updated_at
+            )
+            VALUES (
+                #{id}, #{s.providerId}, #{s.title}, #{s.coverUrl}, #{s.cityCode}, #{status}, #{serviceNo},
+                #{s.categoryCode}, #{s.categoryName}, #{s.summary}, #{s.priceMode}, #{s.startingAmountMinor},
+                #{s.currency}, #{s.unitCode}, #{s.unitLabel},
+                #{s.priceNote}, #{s.cancellationNote}, #{s.availability}, #{s.primaryAction}, #{s.includesReport},
+                #{at}, #{at}
+            )
+            ON CONFLICT (id) DO UPDATE
+            SET provider_id = EXCLUDED.provider_id, title = EXCLUDED.title, cover_url = EXCLUDED.cover_url,
+                city_code = EXCLUDED.city_code, status = EXCLUDED.status,
+                service_no = COALESCE(EXCLUDED.service_no, inspection_service.service_no),
+                category_code = EXCLUDED.category_code, category_name = EXCLUDED.category_name,
+                summary = EXCLUDED.summary, price_mode = EXCLUDED.price_mode,
+                starting_amount_minor = EXCLUDED.starting_amount_minor, currency = EXCLUDED.currency,
+                unit_code = EXCLUDED.unit_code, unit_label = EXCLUDED.unit_label, price_note = EXCLUDED.price_note,
+                cancellation_note = EXCLUDED.cancellation_note, availability = EXCLUDED.availability,
+                primary_action = EXCLUDED.primary_action, includes_report = EXCLUDED.includes_report,
+                version = inspection_service.version + 1, updated_at = #{at}
+            """)
+    int upsertService(@Param("id") UUID id, @Param("serviceNo") String serviceNo, @Param("status") String status,
+                      @Param("s") ServiceFields fields, @Param("at") OffsetDateTime at);
+
+    /** 导入：这个城市的中心点（距离排序用，docs/05-data-model.md §8）。城市行要先在 inspection_service_city 里。 */
+    @Insert("""
+            INSERT INTO inspection_service_coverage (service_id, city_code, center_point, updated_at)
+            VALUES (#{serviceId}, #{cityCode},
+                    ST_SetSRID(ST_MakePoint(#{longitude}, #{latitude}), 4326)::geography, #{at})
+            ON CONFLICT (service_id, city_code) DO UPDATE
+            SET center_point = EXCLUDED.center_point, version = inspection_service_coverage.version + 1,
+                updated_at = #{at}
+            """)
+    int upsertCoverageCenter(@Param("serviceId") UUID serviceId, @Param("cityCode") String cityCode,
+                             @Param("longitude") double longitude, @Param("latitude") double latitude,
+                             @Param("at") OffsetDateTime at);
+
+    /** 导入：不在这一批里的城市不再有中心点（中心点没被别处引用，可以删；城市行本身只停用）。 */
+    @Delete("""
+            <script>
+            DELETE FROM inspection_service_coverage
+            WHERE service_id = #{serviceId}
+              AND city_code NOT IN <foreach collection="keep" item="code" open="(" separator="," close=")">#{code}</foreach>
+            </script>
+            """)
+    int deleteOtherCoverageCenters(@Param("serviceId") UUID serviceId, @Param("keep") List<String> keep);
+
+    /** 导入：详情项带配图地址（运营端编辑不维护配图，所以另给一条）；顺序按模板给的 display_order。 */
+    @Insert("""
+            INSERT INTO inspection_service_detail_item (
+                service_id, section_type, item_code, title, description, image_url, display_order, status, updated_at
+            )
+            VALUES (#{serviceId}, #{section}, #{code}, #{title}, #{description}, #{imageUrl}, #{order}, 'ACTIVE', #{at})
+            ON CONFLICT (service_id, section_type, item_code) DO UPDATE
+            SET title = EXCLUDED.title, description = EXCLUDED.description, image_url = EXCLUDED.image_url,
+                display_order = EXCLUDED.display_order, status = 'ACTIVE',
+                version = inspection_service_detail_item.version + 1, updated_at = #{at}
+            """)
+    int upsertImportedDetailItem(@Param("serviceId") UUID serviceId, @Param("section") String section,
+                                 @Param("code") String code, @Param("title") String title,
+                                 @Param("description") String description, @Param("imageUrl") String imageUrl,
+                                 @Param("order") int order, @Param("at") OffsetDateTime at);
+
     // ---- 城市覆盖 ----
 
     @Select("""

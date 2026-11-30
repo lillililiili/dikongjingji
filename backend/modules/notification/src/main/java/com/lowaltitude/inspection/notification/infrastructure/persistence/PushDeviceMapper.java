@@ -16,6 +16,13 @@ import org.apache.ibatis.annotations.Update;
 /** 通知偏好、设备推送标识和本机模拟推送的记录（S5-9）。全部用绑定参数；账号自己的读写都以账号为条件。 */
 public interface PushDeviceMapper {
 
+    /** 推送带上它对应的站内信，App 点开推送时把那条标为已读（2026-11-30）。 */
+    @Select("""
+            SELECT id FROM notification_message
+            WHERE recipient_id = #{recipientId} AND source_key = #{sourceKey}
+            """)
+    UUID findMessageId(@Param("recipientId") UUID recipientId, @Param("sourceKey") String sourceKey);
+
     @Select("""
             SELECT order_service_push, activity_push, discover_dot
             FROM notification_preference

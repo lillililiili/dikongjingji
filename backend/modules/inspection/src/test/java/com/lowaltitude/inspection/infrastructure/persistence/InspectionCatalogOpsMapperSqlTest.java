@@ -33,9 +33,19 @@ class InspectionCatalogOpsMapperSqlTest {
                 "updateServiceStatus"}) {
             assertThat(statements.get(name)).as(name).contains("version = version + 1").contains("AND version = #{version}");
         }
-        // 覆盖城市、服务项目、详情项被预约和方案按编码引用：只停用，不删。巡检方式没被引用，可以整组替换。
+        // 覆盖城市、服务项目、详情项被预约和方案按编码引用：只停用，不删。巡检方式和距离中心点没被引用，可以整组替换。
         assertThat(statements.entrySet()).filteredOn(entry -> entry.getValue().contains("DELETE"))
-                .extracting(Map.Entry::getKey).containsExactly("deleteMethods");
+                .extracting(Map.Entry::getKey).containsExactlyInAnyOrder("deleteMethods", "deleteOtherCoverageCenters");
+        // 批量导入：按 ID upsert、状态按给的写、没给 service_no 时保留库里的；中心点按 WGS84 写 geography。
+        assertThat(statements.get("upsertService")).contains("ON CONFLICT (id) DO UPDATE").contains("status = EXCLUDED.status")
+                .contains("service_no = COALESCE(EXCLUDED.service_no, inspection_service.service_no)")
+                .contains("version = inspection_service.version + 1");
+        assertThat(statements.get("upsertCoverageCenter")).startsWith("INSERT INTO inspection_service_coverage")
+                .contains("ST_SetSRID(ST_MakePoint(#{longitude}, #{latitude}), 4326)::geography")
+                .contains("ON CONFLICT (service_id, city_code) DO UPDATE");
+        assertThat(statements.get("deleteOtherCoverageCenters")).contains("city_code NOT IN");
+        assertThat(statements.get("upsertImportedDetailItem")).contains("image_url")
+                .contains("ON CONFLICT (service_id, section_type, item_code) DO UPDATE").contains("status = 'ACTIVE'");
         assertThat(statements.get("disableOtherCities")).contains("SET status = 'DISABLED'");
         assertThat(statements.get("upsertBookingItem")).contains("ON CONFLICT (service_id, item_code) DO UPDATE");
         assertThat(statements.get("upsertDetailItem"))
@@ -58,5 +68,20 @@ class InspectionCatalogOpsMapperSqlTest {
                 .contains("REFERENCES identity_user(id)")
                 .doesNotContain("INSERT INTO")
                 .doesNotContain("DROP ");
+    }
+
+    /** 批量导入（2026-11-30）：改动记录多一种动作 IMPORT，只放宽约束，不改数据。 */
+    @Test
+    void importMigrationOnlyWidensTheActionCheck() throws Exception {
+        String sql;
+        try (var stream = getClass().getResourceAsStream("/db/migration/inspection/V022__inspection_catalog_import.sql")) {
+            assertThat(stream).isNotNull();
+            sql = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        assertThat(sql).contains("DROP CONSTRAINT inspection_catalog_change_action_check")
+                .contains("'CREATE', 'UPDATE', 'PUBLISH', 'OFFLINE', 'ENABLE', 'DISABLE', 'IMPORT'")
+                .doesNotContain("INSERT INTO")
+                .doesNotContain("UPDATE inspection")
+                .doesNotContain("DROP TABLE");
     }
 }

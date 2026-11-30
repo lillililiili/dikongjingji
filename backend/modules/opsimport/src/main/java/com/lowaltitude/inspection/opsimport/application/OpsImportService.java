@@ -178,28 +178,29 @@ public class OpsImportService {
             throw new OpsImportException(Error.HAS_ISSUES);
         }
         String label = "批次 " + batchId.toString().substring(0, 8);
-        List<Written> written;
         List<OpsImportCreatedAccountView> created = List.of();
-        switch (kind) {
+        List<Written> written = switch (kind) {
             case ORGANIZATIONS -> {
                 OpsImportPorts.OrganizationsWritten outcome = writers.organizations(organizationRecords(result),
                         operatorRecords(result), label, actor);
-                written = outcome.written();
                 created = outcome.createdAccounts().stream()
                         .map(account -> new OpsImportCreatedAccountView(account.organizationCode(),
                                 account.loginName(), account.initialPassword()))
                         .toList();
+                yield outcome.written();
             }
-            case MERCHANT_ACCOUNTS -> written = writers.merchantAccounts(merchantAccountRecords(result), label, actor);
-            case MALL -> written = writers.mall(productRecords(result), label, actor);
-            default -> throw new OpsImportException(Error.NOT_WRITABLE);
-        }
+            case MERCHANT_ACCOUNTS -> writers.merchantAccounts(merchantAccountRecords(result), label, actor);
+            case MALL -> writers.mall(productRecords(result), label, actor);
+            case ACTIVITIES -> writers.activities(ActivityImportRecords.assemble(result, refIds()), label, actor);
+            case VENUES -> writers.venues(VenueImportRecords.assemble(result, refIds()), label, actor);
+            case SERVICES -> writers.services(ServiceImportRecords.assemble(result, refIds()), label, actor);
+            case CONTENT -> writers.content(ContentImportRecords.assemble(result, refIds()), label, actor);
+        };
         for (int i = 0; i < written.size(); i++) {
             Written item = written.get(i);
             mapper.insertChange(batchId, i + 1, item.kind().name(), clip(item.reference(), 200), item.targetId(),
                     (item.created() ? OpsImportChangeType.CREATED : OpsImportChangeType.UPDATED).name());
-            if (item.kind() == OpsImportRefKind.PRODUCT || item.kind() == OpsImportRefKind.SKU
-                    || item.kind() == OpsImportRefKind.OFFER) {
+            if (item.kind().tracked()) {
                 mapper.upsertRef(item.kind().name(), item.reference(), item.targetId(), batchId, at);
             }
         }
@@ -339,6 +340,27 @@ public class OpsImportService {
             ids.computeIfAbsent(reference, ignored -> UUID.randomUUID());
         }
         return ids;
+    }
+
+    /** 给活动、场馆、服务、内容四类的装配器用的编号对照。 */
+    private ImportIds refIds() {
+        return new ImportIds() {
+            @Override
+            public Map<String, UUID> resolve(OpsImportRefKind kind, Collection<String> references) {
+                return ids(kind.name(), List.copyOf(references));
+            }
+
+            @Override
+            public java.util.Optional<UUID> existing(OpsImportRefKind kind, String keyOrId) {
+                if (keyOrId == null || keyOrId.isBlank()) {
+                    return java.util.Optional.empty();
+                }
+                if (ImportValidator.UUID_TEXT.matcher(keyOrId).matches()) {
+                    return java.util.Optional.of(UUID.fromString(keyOrId));
+                }
+                return mapper.findRefs(kind.name(), List.of(keyOrId)).stream().map(row -> row.targetId()).findFirst();
+            }
+        };
     }
 
     private static Map<String, List<Row>> group(List<Row> rows, String column) {

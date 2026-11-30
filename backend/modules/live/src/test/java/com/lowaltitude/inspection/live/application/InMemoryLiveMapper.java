@@ -83,6 +83,17 @@ final class InMemoryLiveMapper implements LiveMapper {
     }
 
     @Override
+    public List<UUID> findInterruptedSince(OffsetDateTime before, int limit) {
+        return rooms.values().stream()
+                .filter(room -> "LIVE".equals(room.status) && room.interrupted && room.lastEventAt != null
+                        && !room.lastEventAt.isAfter(before))
+                .sorted(java.util.Comparator.comparing((Room room) -> room.lastEventAt))
+                .limit(limit)
+                .map(room -> room.id)
+                .toList();
+    }
+
+    @Override
     public RoomRow lockRoomByStream(String streamId) {
         return rooms.values().stream().filter(room -> room.streamId.equals(streamId)).findFirst().map(this::row)
                 .orElse(null);

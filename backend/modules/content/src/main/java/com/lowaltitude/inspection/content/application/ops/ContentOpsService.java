@@ -72,6 +72,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>作者、发布方、发布商家经端口确认是在用的服务商类机构；城市取平台城市目录；专题的商家内容只挂本城在卖的商品。
  *       “内容中提到”和专题挂的活动、场馆只校验 ID 格式（页面按 ID 到各自的模块读，读不到的不显示）。</li>
  *   <li>每次新建、修改、上线、下线记一条改动记录（操作人显示名快照）。</li>
+ *   <li>批量导入（importContent，模板 07–07f）按 ID upsert，状态照给的写，每个对象记一条 IMPORT（迁移 V007）。</li>
  * </ul>
  */
 public class ContentOpsService {
@@ -381,6 +382,246 @@ public class ContentOpsService {
     public List<OpsChangeView> topicChanges(UUID topicId) {
         OpsTopicRow row = requireTopic(mapper.findTopic(required(topicId)));
         return changes(OpsContentSubject.TOPIC, row.id());
+    }
+
+    // ==== 批量导入（模板 07–07f） ====
+
+    /**
+     * 批量导入的图文、视频和专题：按导入工具给的 ID upsert（库里没有是新建，有是更新），不走新建、上线那套校验和版本号；
+     * 状态按给的写，PUBLISHED 时发布时间用给的值；sample 一律 false。正文段落（含子条目）、“内容中提到”、专题条目
+     * 为 null 表示这一批没带那张表、原有的不动，给了（哪怕是空的）就整份替换。点赞、评论、关注不动。
+     * 每篇、每个专题记一条 IMPORT 改动记录。编码在导入工具里已校验过，这里只按库的约束兜底。
+     */
+    @Transactional
+    public List<ContentImport.Written> importContent(List<ContentImport.Article> articles,
+                                                     List<ContentImport.Topic> topics, String batchLabel,
+                                                     Operator operator) {
+        Operator who = operator(operator);
+        OffsetDateTime at = now();
+        List<ContentImport.Written> written = new ArrayList<>();
+        for (ContentImport.Article article : articles) {
+            ImportedArticle valid = importedArticle(article);
+            boolean created = !mapper.articleExists(article.articleId());
+            if (mapper.upsertArticle(valid.write(), valid.status().name(), valid.publishedAt(), at) != 1) {
+                throw new IllegalStateException("article was not written");
+            }
+            if (article.blocks() != null) {
+                mapper.deleteBlocks(article.articleId());
+                writeImportedBlocks(article.articleId(), valid.blocks());
+            }
+            if (article.mentions() != null) {
+                mapper.deleteRefs(article.articleId());
+                for (ImportedRef ref : valid.refs()) {
+                    mapper.insertRef(article.articleId(), ref.sortOrder(), ref.type().name(), ref.refId(), ref.title());
+                }
+            }
+            written.add(new ContentImport.Written(ContentImport.Kind.ARTICLE, article.reference(), article.articleId(),
+                    created));
+            record(valid.video() ? OpsContentSubject.VIDEO : OpsContentSubject.ARTICLE, article.articleId(),
+                    OpsContentAction.IMPORT, "批量导入（" + batchLabel + "）" + (created ? "新建" : "更新")
+                            + (valid.video() ? "视频“" : "图文“") + valid.title() + "”，状态 " + valid.status(), who, at);
+        }
+        for (ContentImport.Topic topic : topics) {
+            ImportedTopic valid = importedTopic(topic);
+            boolean created = !mapper.topicExists(topic.topicId());
+            if (mapper.upsertTopic(valid.write(), valid.status().name(), at) != 1) {
+                throw new IllegalStateException("topic was not written");
+            }
+            if (topic.items() != null) {
+                mapper.deleteTopicItems(topic.topicId());
+                for (ImportedTopicItem item : valid.items()) {
+                    mapper.insertTopicItem(topic.topicId(), item.sortOrder(), item.itemType(), item.itemId(), null, null);
+                }
+            }
+            written.add(new ContentImport.Written(ContentImport.Kind.TOPIC, topic.reference(), topic.topicId(),
+                    created));
+            record(OpsContentSubject.TOPIC, topic.topicId(), OpsContentAction.IMPORT,
+                    "批量导入（" + batchLabel + "）" + (created ? "新建" : "更新") + "专题“" + valid.title() + "”，状态 "
+                            + valid.status(), who, at);
+        }
+        return written;
+    }
+
+    record ImportedRef(int sortOrder, OpsRefType type, UUID refId, String title) {
+    }
+
+    record ImportedBlock(int sortOrder, OpsBlockType type, String text, List<ContentImport.BlockItem> items) {
+    }
+
+    record ImportedArticle(ArticleWrite write, boolean video, String title, OpsContentStatus status,
+                           OffsetDateTime publishedAt, List<ImportedBlock> blocks, List<ImportedRef> refs) {
+    }
+
+    record ImportedTopicItem(int sortOrder, String itemType, UUID itemId) {
+    }
+
+    record ImportedTopic(TopicWrite write, String title, OpsContentStatus status, List<ImportedTopicItem> items) {
+    }
+
+    private static ImportedArticle importedArticle(ContentImport.Article article) {
+        if (article == null || article.articleId() == null) {
+            throw new IllegalArgumentException("article is required");
+        }
+        boolean video = "VIDEO".equals(article.kind());
+        if (!video) {
+            OpsText.enumValue(OpsArticleKind.class, article.kind(), "kind");
+        }
+        String title = OpsText.required(article.title(), MAX_TITLE, "title");
+        OpsAuthorKind authorKind = OpsText.enumValue(OpsAuthorKind.class, article.authorKind(), "authorKind");
+        importedAuthor(authorKind, article.authorOrganizationId(), "CASE".equals(article.kind()));
+        // 商家发布的一律是广告（V001 的约束），模板里填 false 也按 true 写。
+        boolean sponsored = article.sponsored() || authorKind == OpsAuthorKind.MERCHANT;
+        String city = blank(article.cityCode()) ? null : article.cityCode().strip();
+        if (city == null && !"KNOWLEDGE".equals(article.kind())) {
+            throw new IllegalArgumentException("city is required");
+        }
+        OpsContentStatus status = OpsText.enumValue(OpsContentStatus.class, article.status(), "status");
+        OffsetDateTime publishedAt = article.publishedAt() == null ? null
+                : article.publishedAt().withOffsetSameInstant(ZoneOffset.UTC);
+        if (status == OpsContentStatus.PUBLISHED && publishedAt == null) {
+            throw new IllegalArgumentException("publishedAt is required");
+        }
+        Integer seconds = null;
+        OpsVideoOrientation orientation = null;
+        String playUrl = null;
+        String caption = null;
+        String tags = null;
+        if (video) {
+            seconds = article.videoDurationSeconds();
+            if (seconds == null || seconds < 1 || seconds > MAX_VIDEO_SECONDS) {
+                throw new IllegalArgumentException("duration is invalid");
+            }
+            orientation = OpsText.enumValue(OpsVideoOrientation.class, article.videoOrientation(), "orientation");
+            playUrl = OpsText.mediaUrl(article.videoUrl(), null, "playUrl");
+            caption = OpsText.optional(article.videoCaption(), MAX_VIDEO_CAPTION, "caption");
+            tags = tags(article.videoTags());
+        }
+        ArticleWrite write = new ArticleWrite(article.articleId(), article.kind(), title, authorKind.name(),
+                article.authorOrganizationId(), OpsText.required(article.authorName(), MAX_AUTHOR_NAME, "authorName"),
+                sponsored, city, OpsText.mediaUrl(article.coverUrl(), null, "coverUrl"), false, seconds,
+                orientation == null ? null : orientation.name(), playUrl, caption, tags, 0);
+        return new ImportedArticle(write, video, title, status, publishedAt,
+                article.blocks() == null ? List.of() : importedBlocks(article.blocks()),
+                article.mentions() == null ? List.of() : importedRefs(article.mentions()));
+    }
+
+    /** 平台署名不带机构，服务商、商家必须带机构；案例不能由平台发布（和 V001 的约束一致）。 */
+    private static void importedAuthor(OpsAuthorKind kind, UUID organizationId, boolean caseArticle) {
+        if ((kind == OpsAuthorKind.PLATFORM) != (organizationId == null)) {
+            throw new IllegalArgumentException("author organization does not match author kind");
+        }
+        if (caseArticle && kind == OpsAuthorKind.PLATFORM) {
+            throw new IllegalArgumentException("case article needs an organization author");
+        }
+    }
+
+    /** 带文字的段落要有文字、不能有条目；带条目的段落不能有文字、至少一条。配图块不在导入模板里。 */
+    private static List<ImportedBlock> importedBlocks(List<ContentImport.Block> blocks) {
+        if (blocks.size() > MAX_BLOCKS) {
+            throw new IllegalArgumentException("too many blocks");
+        }
+        List<ImportedBlock> imported = new ArrayList<>();
+        for (ContentImport.Block block : blocks) {
+            if (block == null) {
+                throw new IllegalArgumentException("block is required");
+            }
+            OpsBlockType type = OpsText.enumValue(OpsBlockType.class, block.blockType(), "blockType");
+            List<ContentImport.BlockItem> items = block.items() == null ? List.of() : block.items();
+            if (type.hasText()) {
+                if (!items.isEmpty()) {
+                    throw new IllegalArgumentException("text block has no items");
+                }
+                String text = type == OpsBlockType.HEADING
+                        ? OpsText.required(block.text(), MAX_HEADING, "heading")
+                        : required(OpsText.multiline(block.text(), MAX_BLOCK_TEXT, "text"), "text");
+                imported.add(new ImportedBlock(block.sortOrder(), type, text, List.of()));
+            } else if (type.hasItems()) {
+                if (!blank(block.text()) || items.isEmpty() || items.size() > MAX_BLOCK_ITEMS) {
+                    throw new IllegalArgumentException("item block needs 1-20 items and no text");
+                }
+                List<ContentImport.BlockItem> checked = items.stream()
+                        .sorted(java.util.Comparator.comparingInt(ContentImport.BlockItem::sortOrder))
+                        .map(item -> new ContentImport.BlockItem(item.sortOrder(),
+                                OpsText.required(item.title(), MAX_ITEM_TITLE, "itemTitle"),
+                                OpsText.optional(item.text(), MAX_ITEM_TEXT, "itemText")))
+                        .toList();
+                imported.add(new ImportedBlock(block.sortOrder(), type, null, checked));
+            } else {
+                throw new IllegalArgumentException("image blocks cannot be imported");
+            }
+        }
+        imported.sort(java.util.Comparator.comparingInt(ImportedBlock::sortOrder));
+        return List.copyOf(imported);
+    }
+
+    private static List<ImportedRef> importedRefs(List<ContentImport.Mention> mentions) {
+        if (mentions.size() > MAX_REFS) {
+            throw new IllegalArgumentException("too many refs");
+        }
+        Set<String> seen = new HashSet<>();
+        List<ImportedRef> refs = new ArrayList<>();
+        for (ContentImport.Mention mention : mentions) {
+            if (mention == null || mention.targetId() == null) {
+                throw new IllegalArgumentException("ref is invalid");
+            }
+            OpsRefType type = OpsText.enumValue(OpsRefType.class, mention.refType(), "refType");
+            if (!seen.add(type + ":" + mention.targetId())) {
+                throw new IllegalArgumentException("ref is repeated");
+            }
+            refs.add(new ImportedRef(mention.sortOrder(), type, mention.targetId(),
+                    OpsText.required(mention.title(), MAX_REF_TITLE, "refTitle")));
+        }
+        refs.sort(java.util.Comparator.comparingInt(ImportedRef::sortOrder));
+        return List.copyOf(refs);
+    }
+
+    private static ImportedTopic importedTopic(ContentImport.Topic topic) {
+        if (topic == null || topic.topicId() == null) {
+            throw new IllegalArgumentException("topic is required");
+        }
+        String title = OpsText.required(topic.title(), MAX_TOPIC_TITLE, "title");
+        OpsAuthorKind publisherKind = OpsText.enumValue(OpsAuthorKind.class, topic.publisherKind(), "publisherKind");
+        importedAuthor(publisherKind, topic.publisherOrganizationId(), false);
+        if (blank(topic.cityCode())) {
+            throw new IllegalArgumentException("city is required");
+        }
+        if (topic.startsOn() == null || topic.endsOn() == null || topic.endsOn().isBefore(topic.startsOn())) {
+            throw new IllegalArgumentException("topic dates are invalid");
+        }
+        OpsContentStatus status = OpsText.enumValue(OpsContentStatus.class, topic.status(), "status");
+        List<ImportedTopicItem> items = new ArrayList<>();
+        if (topic.items() != null) {
+            Set<String> seen = new HashSet<>();
+            for (ContentImport.TopicItem item : topic.items()) {
+                if (item == null || item.targetId() == null
+                        || !Set.of("ACTIVITY", "VENUE", "ARTICLE").contains(item.itemType())) {
+                    throw new IllegalArgumentException("topic item is invalid");
+                }
+                if (!seen.add(item.itemType() + ":" + item.targetId())) {
+                    throw new IllegalArgumentException("topic item is repeated");
+                }
+                items.add(new ImportedTopicItem(item.sortOrder(), item.itemType(), item.targetId()));
+            }
+            items.sort(java.util.Comparator.comparingInt(ImportedTopicItem::sortOrder));
+        }
+        TopicWrite write = new TopicWrite(topic.topicId(), title,
+                OpsText.optional(topic.subtitle(), MAX_SUBTITLE, "subtitle"), publisherKind.name(),
+                topic.publisherOrganizationId(), OpsText.required(topic.publisherName(), MAX_AUTHOR_NAME, "publisherName"),
+                topic.cityCode().strip(), topic.startsOn(), topic.endsOn(),
+                OpsText.mediaUrl(topic.coverUrl(), null, "coverUrl"), false);
+        return new ImportedTopic(write, title, status, List.copyOf(items));
+    }
+
+    /** 导入的段落按模板里的顺序号写（不像录入那样重编成 10、20……）。 */
+    private void writeImportedBlocks(UUID articleId, List<ImportedBlock> blocks) {
+        for (ImportedBlock block : blocks) {
+            UUID blockId = UUID.randomUUID();
+            mapper.insertBlock(blockId, articleId, block.sortOrder(), block.type().name(), block.text(), null, null,
+                    null);
+            for (ContentImport.BlockItem item : block.items()) {
+                mapper.insertBlockItem(blockId, item.sortOrder(), item.title(), item.text());
+            }
+        }
     }
 
     // ==== 读出来的形状 ====
