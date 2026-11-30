@@ -539,6 +539,151 @@ public class VenueOpsService {
         return venue(venueId);
     }
 
+    // ---- 批量导入（S2-3）：导入工具校验完后，在它的事务里调 ----
+
+    /**
+     * 写一批场馆（opsimport 的 VENUES 类）。场馆、项目按给的 ID 新建或更新模板里的列，状态按给的写（不做上线必填项和
+     * 资质审核的拦截：挂起机构的已上架内容由读取侧统一排除）；须知、设备给了就整份替换，为 null 的不动。
+     * 项目的场次给了就按开始时间对齐：对上的更新结束时间、名额、状态；没对上的新建；原有但这一批没有的，有过预约
+     * （预约单、参与人、改期事件、核销记录还指着它，比取消场次时的“有效预约”更宽）的不删、原样保留，没有的删。
+     * 已经开始的场次是历史，不动也不删。对上的场次有预约时不能改成已取消（和取消场次一样回 SESSION_HAS_BOOKINGS），
+     * 名额不能低于已预约人数。每个场馆记一条 IMPORT 改动记录。返回每个场馆、项目是新建还是更新。
+     */
+    @Transactional
+    public List<VenueImport.Written> importVenues(List<VenueImport.Venue> venues, String batchLabel,
+                                                  Operator operator) {
+        if (operator == null) {
+            throw new IllegalArgumentException("operator is required");
+        }
+        OffsetDateTime at = now();
+        List<VenueImport.Written> written = new ArrayList<>();
+        for (VenueImport.Venue venue : venues) {
+            UUID venueId = require(venue.venueId());
+            if (venue.operatorId() == null) {
+                throw new IllegalArgumentException("operatorId is required");
+            }
+            boolean venueCreated = !mapper.venueExists(venueId);
+            if (!venueCreated) {
+                requireVenue(mapper.lockVenue(venueId));
+            }
+            String name = OpsText.required(venue.name(), MAX_NAME, "name");
+            VenueOpsStatus status = OpsText.enumValue(VenueOpsStatus.class, venue.status(), "status");
+            mapper.upsertVenue(venueId, venue.operatorId(), name, OpsText.httpsUrl(venue.coverUrl(), "coverUrl"),
+                    cityCode(venue.cityCode()), OpsText.required(venue.address(), MAX_ADDRESS, "address"),
+                    venue.longitude(), venue.latitude(), OpsText.optional(venue.phone(), MAX_PHONE, "phone"),
+                    OpsText.optional(venue.openingNote(), 120, "openingNote"), venue.sortOrder(), status.name(), at);
+            written.add(new VenueImport.Written(VenueImport.Kind.VENUE, venue.reference(), venueId, venueCreated));
+            if (venue.infoItems() != null) {
+                replaceInfoItems(venueId, venue.infoItems().stream()
+                        .sorted(java.util.Comparator.comparingInt(VenueImport.InfoItem::sortOrder))
+                        .map(item -> new InfoItemDraft(OpsText.required(item.label(), MAX_INFO_LABEL, "label"),
+                                OpsText.required(item.content(), MAX_INFO_CONTENT, "content")))
+                        .toList(), at);
+            }
+            SessionAlignment sessions = new SessionAlignment();
+            for (VenueImport.Project project : venue.projects()) {
+                UUID projectId = require(project.projectId());
+                boolean projectCreated = !mapper.projectExists(projectId);
+                mapper.upsertProject(projectId, venueId, OpsText.required(project.name(), MAX_NAME, "name"),
+                        project.durationMinutes(), project.minAge(), project.capacity(),
+                        OpsText.optional(project.limitNote(), MAX_LIMIT_NOTE, "limitNote"), project.priceAmountMinor(),
+                        project.sortOrder(), OpsText.enumValue(VenueItemStatus.class, project.status(), "status").name(),
+                        at);
+                written.add(new VenueImport.Written(VenueImport.Kind.PROJECT, project.reference(), projectId,
+                        projectCreated));
+                if (project.sessions() != null) {
+                    alignSessions(projectId, project.sessions(), sessions, at);
+                }
+            }
+            if (venue.devices() != null) {
+                mapper.deleteDevices(venueId);
+                for (VenueImport.Device device : venue.devices()) {
+                    mapper.insertImportedDevice(UUID.randomUUID(), venueId,
+                            OpsText.enumValue(VenueDeviceCategory.class, device.category(), "category").name(),
+                            OpsText.required(device.name(), MAX_NAME, "name"),
+                            OpsText.optional(device.summary(), MAX_SUMMARY, "summary"),
+                            OpsText.httpsUrl(device.imageUrl(), "imageUrl"),
+                            OpsText.enumValue(VenueDeviceTrialMode.class, device.trialMode(), "trialMode").name(),
+                            device.productId(), device.sortOrder(),
+                            OpsText.enumValue(VenueItemStatus.class, device.status(), "status").name(), at);
+                }
+            }
+            record(venueId, "VENUE", venueId, "IMPORT", "批量导入（" + batchLabel + "）" + (venueCreated ? "新建" : "更新")
+                    + "场馆“" + name + "”，项目 " + venue.projects().size() + " 个" + sessions.describe()
+                    + (venue.devices() == null ? "" : "，设备 " + venue.devices().size() + " 台")
+                    + "，状态 " + status.name(), operator, at);
+        }
+        return written;
+    }
+
+    /** 一个场馆这次导入里场次对齐的结果，写进改动记录。 */
+    private static final class SessionAlignment {
+        int created;
+        int updated;
+        int deleted;
+        int kept;
+
+        String describe() {
+            if (created + updated + deleted + kept == 0) {
+                return "";
+            }
+            return "，场次新建 " + created + " 场、更新 " + updated + " 场、删除 " + deleted + " 场"
+                    + (kept == 0 ? "" : "、保留有预约或已开始的 " + kept + " 场");
+        }
+    }
+
+    private void alignSessions(UUID projectId, List<VenueImport.Session> given, SessionAlignment outcome,
+                               OffsetDateTime now) {
+        java.util.Map<Instant, VenueImport.Session> wanted = new java.util.LinkedHashMap<>();
+        for (VenueImport.Session session : given) {
+            if (session.startsAt() == null || session.endsAt() == null || !session.endsAt().isAfter(session.startsAt())) {
+                throw new IllegalArgumentException("session times are invalid");
+            }
+            if (session.capacity() < 1) {
+                throw new IllegalArgumentException("capacity is invalid");
+            }
+            OpsText.enumValue(VenueSessionOpsStatus.class, session.status(), "status");
+            if (wanted.put(session.startsAt().toInstant(), session) != null) {
+                throw new IllegalArgumentException("sessions repeat");
+            }
+        }
+        for (VenueOpsMapper.ImportSessionRow existing : mapper.lockProjectSessions(projectId)) {
+            VenueImport.Session match = wanted.remove(existing.startsAt().toInstant());
+            if (!now.isBefore(existing.startsAt())) {
+                // 已经开始的场次是历史：不改也不删。
+                outcome.kept++;
+                continue;
+            }
+            if (match == null) {
+                if (existing.hasBookings()) {
+                    outcome.kept++;
+                } else {
+                    mapper.deleteSession(existing.sessionId());
+                    outcome.deleted++;
+                }
+                continue;
+            }
+            String status = OpsText.enumValue(VenueSessionOpsStatus.class, match.status(), "status").name();
+            if (existing.hasBookings() && VenueSessionOpsStatus.CANCELLED.name().equals(status)
+                    && !VenueSessionOpsStatus.CANCELLED.name().equals(existing.status())) {
+                throw new OpsException(VenueOpsError.SESSION_HAS_BOOKINGS);
+            }
+            if (match.capacity() < existing.bookedCount()) {
+                throw new IllegalArgumentException("capacity is below booked count");
+            }
+            if (mapper.updateImportedSession(existing.sessionId(), match.endsAt(), match.capacity(), status,
+                    existing.version(), now) != 1) {
+                throw new OpsException(VenueOpsError.VERSION_CONFLICT);
+            }
+            outcome.updated++;
+        }
+        for (VenueImport.Session session : wanted.values()) {
+            mapper.insertImportedSession(projectId, session.startsAt(), session.endsAt(), session.capacity(),
+                    OpsText.enumValue(VenueSessionOpsStatus.class, session.status(), "status").name(), now);
+            outcome.created++;
+        }
+    }
+
     // ---- 周模板 ----
 
     /** 把周模板展开成开始时间（北京时间），按日期、时间先后。 */

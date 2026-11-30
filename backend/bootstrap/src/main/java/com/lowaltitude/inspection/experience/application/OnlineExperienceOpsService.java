@@ -153,6 +153,77 @@ public class OnlineExperienceOpsService {
         return item(id);
     }
 
+    // ---- 批量导入（S2-3，模板 05f）：导入工具校验完后，在它的事务里调 ----
+
+    /** 一行线上体验项目。productId 是库里商品的 ID（导入工具已换好），可为空。 */
+    public record ImportItem(String type, String title, String summary, String coverUrl, boolean loginRequired,
+                             UUID productId, int sortOrder, String status) {}
+
+    /** 写好的一个项目：按标题认出来的（或新建的）ID，新建还是更新。 */
+    public record Imported(String title, UUID id, boolean created) {}
+
+    /** 按标题找到的已有项目（锁住的那一行）。 */
+    record ExistingItem(UUID id, int version, String type) {}
+
+    /**
+     * 线上体验项目没有编号，按标题对：去掉首尾空白后和库里没删除的项目标题完全相同就是同一个（几个同名时取最早建的），
+     * 对上的更新，否则新建。只写模板有的列（type、title、summary、cover_url、login_required、product_id、sort_order、
+     * status）：仿真模板、试听分钟、演示视频新建时用表默认值，更新时不动；状态按给的写，不做上线必填项检查。
+     * 已有项目的类型不能由导入改（和页面一样回 STATUS_CONFLICT，免得撞上仿真模板等按类型的约束）。
+     * 每个项目在 experience_item_change 记一条 IMPORT（版本号跟着行走）。
+     */
+    @Transactional
+    public List<Imported> importItems(List<ImportItem> items, String batchLabel, OpsActor actor) {
+        if (actor == null || actor.accountId() == null) {
+            throw new IllegalArgumentException("operator is required");
+        }
+        List<Imported> written = new java.util.ArrayList<>();
+        for (ImportItem item : items) {
+            Type type = OpsText.enumValue(Type.class, item.type(), "type");
+            Status status = OpsText.enumValue(Status.class, item.status(), "status");
+            String title = OpsText.required(item.title(), 120, "title");
+            String summary = OpsText.multiline(item.summary(), 200, "summary");
+            String cover = OpsText.httpsUrl(item.coverUrl(), "coverUrl");
+            if (item.sortOrder() < 0 || item.sortOrder() > 100_000) {
+                throw new IllegalArgumentException("sortOrder is invalid");
+            }
+            ExistingItem old = db.sql("""
+                    SELECT id, version, type FROM experience_item
+                    WHERE title = :title AND status <> 'DELETED'
+                    ORDER BY created_at, id LIMIT 1 FOR UPDATE
+                    """).param("title", title).query(ExistingItem.class).optional().orElse(null);
+            if (old != null && !type.name().equals(old.type())) {
+                throw new OpsException(VenueOpsError.STATUS_CONFLICT);
+            }
+            UUID id = old == null ? UUID.randomUUID() : old.id();
+            var mutation = db.sql(old == null ? """
+                    INSERT INTO experience_item(id,type,title,summary,cover_url,login_required,product_id,sort_order,status)
+                    VALUES(:id,:type,:title,:summary,:cover,:login,:product,:sort,:status)
+                    """ : """
+                    UPDATE experience_item SET type=:type,title=:title,summary=:summary,cover_url=:cover,
+                        login_required=:login,product_id=:product,sort_order=:sort,status=:status,
+                        version=version+1,updated_at=now() WHERE id=:id AND version=:version
+                    """)
+                    .param("id", id).param("type", type.name()).param("title", title).param("summary", summary)
+                    .param("cover", cover).param("login", item.loginRequired()).param("product", item.productId())
+                    .param("sort", item.sortOrder()).param("status", status.name());
+            if (old != null) {
+                mutation = mutation.param("version", old.version());
+            }
+            if (mutation.update() != 1) {
+                throw new OpsException(VenueOpsError.VERSION_CONFLICT);
+            }
+            db.sql("""
+                    INSERT INTO experience_item_change(experience_id,version,action,operator_id,operator_name)
+                    VALUES(:id,:version,'IMPORT',:operatorId,:operatorName)
+                    """).param("id", id).param("version", old == null ? 0 : old.version() + 1)
+                    .param("operatorId", actor.accountId()).param("operatorName", OpsText.operatorName(actor.displayName()))
+                    .update();
+            written.add(new Imported(title, id, old == null));
+        }
+        return written;
+    }
+
     private void changeCourse(UUID course, UUID item, boolean link, OpsActor actor) {
         String mutation = link
                 ? "UPDATE course SET experience_item_id=:item, version=version+1, updated_at=now() WHERE id=:course AND delivery_mode='ONLINE' AND status='LISTED' AND experience_item_id IS NULL"
