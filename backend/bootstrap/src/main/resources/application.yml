@@ -56,6 +56,19 @@ inspection:
       download-ttl: ${INSPECTION_MINIO_DOWNLOAD_TTL:10m}
       reservation-allowed-mime-types: ${INSPECTION_RESERVATION_ALLOWED_MIME_TYPES:}
 
+# S5-8 手机号验证码短信：none（默认）= 没接服务商，发验证码返回 503；fake 只在 application-dev.yml 的 dev 配置下可用；
+# aliyun = 阿里云短信服务 SendSms（AliyunSmsGateway，不加 SDK），按审核过的签名和验证码模板发，模板变量名是 code。
+# provider=aliyun 时下面四项缺一不启动；AccessKey 只走环境变量。
+identity:
+  sms:
+    provider: ${IDENTITY_SMS_PROVIDER:none}
+    aliyun:
+      access-key-id: ${IDENTITY_SMS_ALIYUN_ACCESS_KEY_ID:}
+      access-key-secret: ${IDENTITY_SMS_ALIYUN_ACCESS_KEY_SECRET:}
+      sign-name: ${IDENTITY_SMS_ALIYUN_SIGN_NAME:}
+      template-code: ${IDENTITY_SMS_ALIYUN_TEMPLATE_CODE:}
+      endpoint: ${IDENTITY_SMS_ALIYUN_ENDPOINT:https://dysmsapi.aliyuncs.com}
+
 management:
   endpoint:
     health:

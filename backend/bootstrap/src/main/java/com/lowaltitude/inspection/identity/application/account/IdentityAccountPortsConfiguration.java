@@ -33,7 +33,8 @@ import org.springframework.core.env.Profiles;
  * 账号与企业组织（S5-7、S5-8）的端口接到外部服务和别的模块；身份模块不读别的模块的表。
  *
  * <ul>
- *   <li>短信：dev profile 且 identity.sms.provider=fake 时使用模拟服务，其余情况返回 503。</li>
+ *   <li>短信：identity.sms.provider=aliyun 时接阿里云短信（{@link AliyunSmsGateway}，四项配置缺一不启动）；dev profile 且
+ *       provider=fake 时使用模拟服务；其余情况返回 503。</li>
  *   <li>导出存储：S3 模式使用平台私有桶；本机模式按 identity.data-export.local-dir 配置。</li>
  *   <li>导出的数据源：参与人（活动）、收货地址（账号）、订单（交易）；注销条件：进行中的订单（交易）、待参加的报名（活动）；
  *       注销到期去标识：收货地址、参与人、订单配送快照。</li>
@@ -47,7 +48,17 @@ public class IdentityAccountPortsConfiguration {
     @Bean
     AccountPorts.SmsGateway accountSmsGateway(
             @Value("${identity.sms.provider:none}") String provider, AccountMapper mapper, Clock identityClock,
-            Environment environment) {
+            Environment environment,
+            @Value("${identity.sms.aliyun.access-key-id:}") String aliyunAccessKeyId,
+            @Value("${identity.sms.aliyun.access-key-secret:}") String aliyunAccessKeySecret,
+            @Value("${identity.sms.aliyun.sign-name:}") String aliyunSignName,
+            @Value("${identity.sms.aliyun.template-code:}") String aliyunTemplateCode,
+            @Value("${identity.sms.aliyun.endpoint:https://dysmsapi.aliyuncs.com}") String aliyunEndpoint) {
+        if ("aliyun".equals(provider)) {
+            // 缺项在这里就抛（IllegalStateException 只带配置名），后端不启动，不会带着发不出的短信上线。
+            return new AliyunSmsGateway(AliyunSmsGateway.Settings.of(
+                    aliyunAccessKeyId, aliyunAccessKeySecret, aliyunSignName, aliyunTemplateCode, aliyunEndpoint));
+        }
         if ("fake".equals(provider) && environment.acceptsProfiles(Profiles.of("dev"))) {
             return new FakeSmsGateway(mapper, identityClock);
         }
