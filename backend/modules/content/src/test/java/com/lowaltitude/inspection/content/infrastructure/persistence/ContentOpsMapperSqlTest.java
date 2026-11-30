@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import com.lowaltitude.inspection.content.application.ops.ContentImport;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsCodes;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
@@ -48,6 +49,28 @@ class ContentOpsMapperSqlTest {
         assertThat(normalized(sql("insertTopic"))).contains("'DRAFT', 0,");
         // 改内容不碰状态和发布时间。
         assertThat(normalized(sql("updateArticle"))).doesNotContain("status").doesNotContain("published_at");
+    }
+
+    /** 批量导入按 ID upsert：状态和发布时间按给的写，冲突时版本号加一，不动点赞、评论等别的表。 */
+    @Test
+    void importUpsertsWriteTheGivenStatusAndBumpTheVersion() {
+        String article = normalized(sql("upsertArticle"));
+        assertThat(article).startsWith("INSERT INTO content_article (")
+                .contains("#{row.sample}, #{status}, #{publishedAt},")
+                .contains("ON CONFLICT (id) DO UPDATE")
+                .contains("status = EXCLUDED.status, published_at = EXCLUDED.published_at,")
+                .contains("version = content_article.version + 1,")
+                .endsWith("updated_at = EXCLUDED.updated_at");
+        String topic = normalized(sql("upsertTopic"));
+        assertThat(topic).startsWith("INSERT INTO content_topic (")
+                .contains("#{row.sample}, #{status}, 0,")
+                .contains("ON CONFLICT (id) DO UPDATE")
+                .contains("status = EXCLUDED.status, version = content_topic.version + 1,")
+                .endsWith("updated_at = EXCLUDED.updated_at");
+        assertThat(normalized(sql("articleExists")))
+                .isEqualTo("SELECT EXISTS (SELECT 1 FROM content_article WHERE id = #{id})");
+        assertThat(normalized(sql("topicExists")))
+                .isEqualTo("SELECT EXISTS (SELECT 1 FROM content_topic WHERE id = #{id})");
     }
 
     @Test
@@ -91,6 +114,21 @@ class ContentOpsMapperSqlTest {
         assertThat(migration).contains("block_type IN (" + codes(ContentOpsCodes.OpsBlockType.class) + ")")
                 .contains("subject_type IN (" + codes(ContentOpsCodes.OpsContentSubject.class) + ")")
                 .contains("action IN (" + codes(ContentOpsCodes.OpsContentAction.class) + ")");
+    }
+
+    /** V007：改动记录的动作加批量导入的 IMPORT，只换约束，不动数据。 */
+    @Test
+    void theV007MigrationAllowsTheImportAction() throws Exception {
+        String migration;
+        try (var stream = getClass().getResourceAsStream("/db/migration/content/V007__content_import.sql")) {
+            assertThat(stream).isNotNull();
+            migration = normalized(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+        assertThat(migration)
+                .contains("ALTER TABLE content_ops_change DROP CONSTRAINT content_ops_change_action_check;")
+                .contains("CHECK (action IN (" + codes(ContentOpsCodes.OpsContentAction.class) + ", '"
+                        + ContentImport.ACTION_IMPORT + "'))")
+                .doesNotContain("INSERT INTO").doesNotContain("UPDATE content_ops_change");
     }
 
     private static String codes(Class<? extends Enum<?>> type) {

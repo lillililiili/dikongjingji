@@ -483,6 +483,36 @@ class ContentOpsServiceTest {
         }
 
         @Override
+        public boolean articleExists(UUID id) {
+            return articles.containsKey(id);
+        }
+
+        @Override
+        public int upsertArticle(ArticleWrite row, String status, OffsetDateTime publishedAt, OffsetDateTime at) {
+            OpsArticleRow current = articles.get(row.id());
+            articles.put(row.id(), new OpsArticleRow(row.id(), row.kind(), row.title(), row.authorKind(),
+                    row.authorOrgId(), row.authorName(), row.sponsored(), row.cityCode(), row.coverUrl(), row.sample(),
+                    status, publishedAt, row.videoDurationSeconds(), row.videoOrientation(), row.videoUrl(),
+                    row.videoCaption(), row.videoTags(), row.videoRank(), current == null ? 0 : current.version() + 1,
+                    at));
+            return 1;
+        }
+
+        @Override
+        public boolean topicExists(UUID id) {
+            return topics.containsKey(id);
+        }
+
+        @Override
+        public int upsertTopic(TopicWrite row, String status, OffsetDateTime at) {
+            OpsTopicRow current = topics.get(row.id());
+            topics.put(row.id(), new OpsTopicRow(row.id(), row.title(), row.subtitle(), row.publisherKind(),
+                    row.publisherOrgId(), row.publisherName(), row.cityCode(), row.startsOn(), row.endsOn(),
+                    row.coverUrl(), row.sample(), status, current == null ? 0 : current.version() + 1, at));
+            return 1;
+        }
+
+        @Override
         public int deleteBlocks(UUID articleId) {
             List<UUID> gone = blocks.stream().map(BlockRow::id).filter(id -> articleId.equals(blockArticle.get(id)))
                     .toList();
