@@ -27,13 +27,15 @@ public interface PushGateway {
             NotificationTargetType targetType,
             UUID targetId,
             /** 和站内信的 targetSubId 一样（巡检交付的那一次等）；没有为 null。 */
-            UUID targetSubId
+            UUID targetSubId,
+            /** 对应的那条站内信，App 点开推送时标为已读；系统公告的推送没有单条站内信，为 null。 */
+            UUID messageId
     ) {
 
         public PushMessage(UUID deviceId, UUID accountId, PushPlatform platform, String clientId,
                            NotificationCategory category, String title, String body,
                            NotificationTargetType targetType, UUID targetId) {
-            this(deviceId, accountId, platform, clientId, category, title, body, targetType, targetId, null);
+            this(deviceId, accountId, platform, clientId, category, title, body, targetType, targetId, null, null);
         }
     }
 

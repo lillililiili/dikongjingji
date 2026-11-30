@@ -106,6 +106,8 @@ class PushDispatcherTest {
     void theSubTargetOfTheNotificationTravelsWithThePush() {
         store.registerDevice(ME, "ANDROID", "cid-android", null, NOW.minusSeconds(60));
         UUID delivery = UUID.fromString("d0000000-0000-4000-8000-000000000001");
+        UUID inAppMessage = UUID.fromString("d0000000-0000-4000-8000-0000000000aa");
+        store.messages.put(ME + "|k-delivery", inAppMessage);
 
         dispatcher.toRecipient(new NewNotification(ME, NotificationCategory.SERVICE_PROGRESS, "INSPECTION_DELIVERED",
                 "巡检报告已交付", "请查看并验收", NotificationTargetType.INSPECTION_DELIVERY, TARGET, delivery,
@@ -115,6 +117,7 @@ class PushDispatcherTest {
             assertThat(message.targetType()).isEqualTo(NotificationTargetType.INSPECTION_DELIVERY);
             assertThat(message.targetId()).isEqualTo(TARGET);
             assertThat(message.targetSubId()).isEqualTo(delivery);
+            assertThat(message.messageId()).isEqualTo(inAppMessage);
         });
     }
 }

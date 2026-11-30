@@ -107,7 +107,7 @@ public final class GetuiPushGateway implements PushGateway {
     }
 
     /**
-     * 透传给 App 的 JSON：{@code {"targetType":"TRADE_ORDER","targetId":"<uuid>","targetSubId":null,"category":"TRADE_LOGISTICS"}}。
+     * 透传给 App 的 JSON：{@code {"targetType":"TRADE_ORDER","targetId":"<uuid>","targetSubId":null,"messageId":"<uuid>","category":"TRADE_LOGISTICS"}}。
      * App 点开通知时自己解析并跳到对应页面；和站内信一样只放稳定 ID，不放敏感内容。
      */
     String payload(PushMessage message) {
@@ -115,6 +115,7 @@ public final class GetuiPushGateway implements PushGateway {
         node.put("targetType", message.targetType().name());
         node.put("targetId", message.targetId() == null ? null : message.targetId().toString());
         node.put("targetSubId", message.targetSubId() == null ? null : message.targetSubId().toString());
+        node.put("messageId", message.messageId() == null ? null : message.messageId().toString());
         node.put("category", message.category().name());
         return write(node);
     }

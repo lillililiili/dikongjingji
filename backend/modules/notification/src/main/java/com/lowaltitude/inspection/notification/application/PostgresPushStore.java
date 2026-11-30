@@ -17,6 +17,11 @@ final class PostgresPushStore implements PushStore {
     }
 
     @Override
+    public Optional<UUID> messageIdOf(UUID recipientId, String sourceKey) {
+        return Optional.ofNullable(mapper.findMessageId(recipientId, sourceKey));
+    }
+
+    @Override
     public Optional<NotificationPreferences> findPreferences(UUID accountId) {
         return Optional.ofNullable(mapper.findPreference(accountId))
                 .map(row -> new NotificationPreferences(row.orderServicePush(), row.activityPush(), row.discoverDot()));

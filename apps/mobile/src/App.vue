@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onLaunch, onShow } from '@dcloudio/uni-app'
 
-import { installPushOpener, pushOpenerReady } from './app-shell/navigation/push-open'
+import { installPushOpener, pushOpenerReady } from './app-shell/navigation/push-open-client'
 import { warmUpInspectionLanEndpoint } from './features/inspection/data/service-flow/inspection-lan-endpoint'
 import { reportPushDevice } from './features/message/application/push-registration-client'
 

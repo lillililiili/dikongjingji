@@ -1,29 +1,35 @@
 import { describe, expect, it } from 'vitest'
 
 import appSource from '../../App.vue?raw'
-import { pushPayloadTarget } from '../../features/message/application/push-payload'
+import { pushPayloadMessageId, pushPayloadTarget } from '../../features/message/application/push-payload'
 import { createPushOpener, PUSH_TAP_DEDUPE_MS } from './push-open'
 
 const ORDER = 'c2000000-0000-4000-8000-000000000501'
 const SERVICE_ORDER = 'c2000000-0000-4000-8000-000000000601'
 const VISIT = 'c2000000-0000-4000-8000-000000000602'
 
-function payload(targetType: string, targetId: string | null, targetSubId: string | null = null): string {
-  return JSON.stringify({ targetType, targetId, targetSubId, category: 'TRADE_LOGISTICS' })
+const MESSAGE = 'c2000000-0000-4000-8000-0000000000aa'
+
+function payload(targetType: string, targetId: string | null, targetSubId: string | null = null,
+  messageId: string | null = null): string {
+  return JSON.stringify({ targetType, targetId, targetSubId, messageId, category: 'TRADE_LOGISTICS' })
 }
 
 function opener() {
   const opened: string[] = []
+  const read: string[] = []
   const deferred: Array<() => void> = []
   let clock = 1_000
   const subject = createPushOpener({
     navigate: (url) => opened.push(url),
     now: () => clock,
     defer: (run) => deferred.push(run),
+    markRead: (id) => read.push(id),
   })
   return {
     subject,
     opened,
+    read,
     runDeferred: () => deferred.splice(0).forEach((run) => run()),
     advance: (ms: number) => {
       clock += ms
@@ -44,6 +50,43 @@ describe('reading a push payload', () => {
     expect(pushPayloadTarget(payload('SOMETHING_NEW', ORDER))).toBeNull()
     expect(pushPayloadTarget(payload('TRADE_ORDER', null))).toBeNull()
     expect(pushPayloadTarget(payload('TRADE_ORDER', '  '))).toBeNull()
+  })
+})
+
+describe('the in-app message a push was sent for', () => {
+  it('is read from the payload when there is one', () => {
+    expect(pushPayloadMessageId(payload('TRADE_ORDER', ORDER, null, MESSAGE))).toBe(MESSAGE)
+    expect(pushPayloadMessageId(payload('SYSTEM_NOTICE', ORDER))).toBeNull()
+    expect(pushPayloadMessageId('garbage')).toBeNull()
+  })
+
+  it('is marked read when its page opens, once per tap, and not for a push without one', () => {
+    const { subject, opened, read } = opener()
+    subject.ready()
+    const tap = { type: 'click' as const, data: { payload: payload('TRADE_ORDER', ORDER, null, MESSAGE) } }
+    subject.handle(tap)
+    subject.handle(tap)
+    expect(opened).toHaveLength(1)
+    expect(read).toEqual([MESSAGE])
+    subject.handle({ type: 'click', data: { payload: payload('LIVE_ROOM', 'r1') } })
+    expect(read).toEqual([MESSAGE])
+  })
+
+  it('waits with the page when the tap started the App', () => {
+    const { subject, read, runDeferred } = opener()
+    subject.handle({ type: 'click', data: { payload: payload('TRADE_ORDER', ORDER, null, MESSAGE) } })
+    subject.ready()
+    expect(read).toEqual([])
+    runDeferred()
+    expect(read).toEqual([MESSAGE])
+  })
+
+  it('a message the app cannot open is not marked read either', () => {
+    const { subject, read } = opener()
+    subject.ready()
+    subject.handle({ type: 'receive', data: { payload: payload('TRADE_ORDER', ORDER, null, MESSAGE) } })
+    subject.handle({ type: 'click', data: { payload: payload('SOMETHING_NEW', ORDER, null, MESSAGE) } })
+    expect(read).toEqual([])
   })
 })
 
