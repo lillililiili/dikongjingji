@@ -1,8 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Live API"
-  version: "1.2.0"
+  version: "1.3.0"
   description: |-
+    1.3.0（2026-12-01）：主办方读取工作台时获取当前推流地址，直播中的观众获取当前播放地址。已结束或服务商不可用时 pushUrl 为 null。
+
     1.2.0（2026-11-30）：断流超过 10 分钟没恢复推流，直播间自动结束（结束时间记为断流那一刻，和服务商发来“结束”一样）。
     10 分钟以内恢复推流照常继续。腾讯云的回调分不清主播下播和网络断流，靠这条规则收尾。
 
@@ -1038,7 +1040,7 @@ components:
             - "string"
             - "null"
           format: uri-reference
-          description: Controlled HTTPS URL or, for development fixtures, a same-origin /api/v1/dev-media/ reference.
+          description: 直播中当前可用的 HTTPS 播放地址。开发模式可返回同源 /api/v1/dev-media/ 地址。未开播、已结束或服务商不可用时为 null。
         host:
           $ref: "#/components/schemas/LiveHost"
         cityCode:
@@ -1223,8 +1225,10 @@ components:
         room:
           $ref: "#/components/schemas/LiveRoom"
         pushUrl:
-          type: "string"
-          description: "推流地址，给主办方填进服务商的推流工具；不要公开"
+          type:
+            - "string"
+            - "null"
+          description: "本机构主播在准备开播时读取的当前推流地址，按原流 ID 签发。已结束或当前服务商不可用时为 null。"
     LiveHostRoomPage:
       type: "object"
       additionalProperties: false

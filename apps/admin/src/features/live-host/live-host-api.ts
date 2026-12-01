@@ -65,7 +65,7 @@ export interface LiveRoom {
 
 export interface LiveHostRoom {
   room: LiveRoom
-  pushUrl: string
+  pushUrl: string | null
 }
 
 export interface LiveRoomRequest {

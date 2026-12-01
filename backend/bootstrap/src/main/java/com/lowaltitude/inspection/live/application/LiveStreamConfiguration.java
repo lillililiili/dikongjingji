@@ -1,6 +1,7 @@
 package com.lowaltitude.inspection.live.application;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
@@ -61,6 +62,11 @@ public class LiveStreamConfiguration {
         @Override
         public StreamCredentials createStream(UUID roomId) {
             throw new LiveException(Error.STREAM_UNAVAILABLE);
+        }
+
+        @Override
+        public StreamCredentials currentCredentials(StreamCredentials stored, Instant roomCreatedAt) {
+            return null;
         }
 
         @Override

@@ -70,7 +70,25 @@ public final class TencentLiveStreamProvider implements LiveStreamProvider {
     public StreamCredentials createStream(UUID roomId) {
         Instant now = clock.instant();
         String streamId = "room-" + roomId.toString().replace("-", "").substring(0, 8) + "-" + now.getEpochSecond();
-        long expiresAt = now.plus(properties.urlTtl()).getEpochSecond();
+        return signCredentials(streamId, now, now);
+    }
+
+    @Override
+    public StreamCredentials currentCredentials(StreamCredentials stored, Instant roomCreatedAt) {
+        // Existing Tencent rooms use this ID format. Never turn a development stream into a Tencent stream.
+        if (!stored.streamId().matches("room-[0-9a-f]{8}-[0-9]+")) {
+            return null;
+        }
+        return signCredentials(stored.streamId(), clock.instant(), roomCreatedAt);
+    }
+
+    private StreamCredentials signCredentials(String streamId, Instant now, Instant roomCreatedAt) {
+        // The App polls every 15 seconds. Keep the URL stable for half the TTL, leaving the second
+        // half for a player or streaming tool to connect. All backend instances derive the same URL.
+        long ttlSeconds = Math.max(1, properties.urlTtl().getSeconds());
+        long windowSeconds = Math.max(1, ttlSeconds / 2);
+        long elapsed = Math.max(0, now.getEpochSecond() - roomCreatedAt.getEpochSecond());
+        long expiresAt = now.getEpochSecond() + ttlSeconds - elapsed % windowSeconds;
         String pushUrl = pushUrl(properties.pushDomain(), properties.appName(), streamId, properties.pushKey(),
                 expiresAt);
         String playUrl = playUrl(properties.playDomain(), properties.appName(), streamId, properties.playKey(),

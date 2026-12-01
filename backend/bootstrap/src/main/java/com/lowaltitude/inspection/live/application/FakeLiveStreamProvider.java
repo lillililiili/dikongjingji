@@ -64,6 +64,11 @@ public final class FakeLiveStreamProvider implements LiveStreamProvider {
     }
 
     @Override
+    public StreamCredentials currentCredentials(StreamCredentials stored, Instant roomCreatedAt) {
+        return stored.streamId().startsWith("fake-") ? stored : null;
+    }
+
+    @Override
     public StreamEvent verifyCallback(Map<String, String> headers, String body) {
         String timestamp = headers.get(TIMESTAMP);
         String signature = headers.get(SIGNATURE);

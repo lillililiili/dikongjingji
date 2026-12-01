@@ -5,13 +5,20 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 第三方直播服务（推流、转码、播放）的端口。服务商未定（概要设计 §14 D20）；开发环境由启动模块接一个本机模拟实现，
- * 没有可用服务时接一个“不可用”实现（建不了流、回调一律拒绝）。本模块不依赖任何服务商 SDK。
+ * 第三方直播服务端口。启动模块按配置接入腾讯云直播、开发环境的本机模拟服务或不可用实现。
  */
 public interface LiveStreamProvider {
 
     /** 给这个直播间建一路流。服务商不可用时抛 {@link LiveException}（STREAM_UNAVAILABLE）。 */
     StreamCredentials createStream(UUID roomId);
+
+    /**
+     * 读取已建流当前可用的地址。固定地址的服务沿用原值；限时地址按原流 ID 续签。
+     * 提供方不可用或不能识别该流时返回 null，房间资料与回看仍可读取。
+     */
+    default StreamCredentials currentCredentials(StreamCredentials stored, Instant roomCreatedAt) {
+        return stored;
+    }
 
     /**
      * 验证一条回调并读出事件。签名不对、过期、看不懂时抛 {@link LiveException}（CALLBACK_REJECTED）。

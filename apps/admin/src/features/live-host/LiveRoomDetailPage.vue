@@ -35,6 +35,7 @@ const error = ref('')
 const busy = ref(false)
 const editing = ref(false)
 const showPushUrl = ref(false)
+const fetchingPushUrl = ref(false)
 
 const items = reactive<ItemDraft[]>([])
 const currentSeq = ref<number | null>(null)
@@ -167,13 +168,37 @@ async function hide(comment: LiveComment): Promise<void> {
   }
 }
 
-async function copyPushUrl(): Promise<void> {
-  if (!host.value) return
+async function usePushUrl(action: 'show' | 'copy'): Promise<void> {
+  if (action === 'show' && showPushUrl.value) {
+    showPushUrl.value = false
+    return
+  }
+  if (fetchingPushUrl.value || !host.value?.pushUrl) return
+  const id = roomId.value
+  fetchingPushUrl.value = true
   try {
-    await navigator.clipboard.writeText(host.value.pushUrl)
-    ElMessage.success('已复制推流地址')
-  } catch {
-    ElMessage.warning('浏览器不让复制，请点“显示”后手动选中复制')
+    const latest = await api.get(id)
+    if (roomId.value !== id) return
+    host.value = latest
+    if (!latest.pushUrl) {
+      showPushUrl.value = false
+      ElMessage.warning('当前直播间没有可用的推流地址')
+    } else if (action === 'show') {
+      showPushUrl.value = true
+    } else {
+      try {
+        await navigator.clipboard.writeText(latest.pushUrl)
+        ElMessage.success('已复制推流地址')
+      } catch {
+        showPushUrl.value = true
+        ElMessage.warning('浏览器不让复制，请手动选中推流地址复制')
+      }
+    }
+  } catch (failure) {
+    showPushUrl.value = false
+    showError(failure)
+  } finally {
+    fetchingPushUrl.value = false
   }
 }
 
@@ -216,11 +241,11 @@ onMounted(() => {
             <div v-for="topic in room.topics" :key="topic">{{ topic }}</div>
             <span v-if="room.topics.length === 0">—</span>
           </el-descriptions-item>
-          <el-descriptions-item v-if="liveStreamingEnabled" label="推流地址" :span="2">
+          <el-descriptions-item v-if="liveStreamingEnabled && host.pushUrl" label="推流地址" :span="2">
             <div class="push">
               <code class="push__url" data-test="push-url">{{ showPushUrl ? host.pushUrl : maskPushUrl(host.pushUrl) }}</code>
-              <el-button size="small" @click="showPushUrl = !showPushUrl">{{ showPushUrl ? '隐藏' : '显示' }}</el-button>
-              <el-button size="small" @click="copyPushUrl">复制</el-button>
+              <el-button size="small" :disabled="fetchingPushUrl" @click="usePushUrl('show')">{{ showPushUrl ? '隐藏' : '显示' }}</el-button>
+              <el-button size="small" :disabled="fetchingPushUrl" @click="usePushUrl('copy')">复制</el-button>
             </div>
             <div class="warn">推流地址只给本机构主播填进推流工具，不要外传：拿到它的人就能用你们的直播间开播。</div>
           </el-descriptions-item>

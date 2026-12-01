@@ -141,7 +141,8 @@ public class LiveService {
         if (row.cityCode() != null && !row.cityCode().equals(city)) {
             throw new LiveException(Error.NOT_FOUND);
         }
-        return roomView(row);
+        StreamCredentials credentials = LiveRoomStatus.LIVE.name().equals(row.status()) ? credentials(row) : null;
+        return roomView(row, credentials);
     }
 
     /** 弹幕增量：不带 since 取最近的；带 since 取比它新的，太多时只给最新的 size 条。 */
@@ -491,7 +492,7 @@ public class LiveService {
             throw new LiveException(Error.NOT_FOUND);
         }
         if (LiveRoomStatus.ENDED.name().equals(room.status())) {
-            return roomView(room);
+            return roomView(room, null);
         }
         mapper.updateStatus(room.id(), LiveRoomStatus.ENDED.name(), room.startedAt(), now(), "PLATFORM", false,
                 room.lastEventAt(), now());
@@ -500,7 +501,7 @@ public class LiveService {
         } catch (RuntimeException ignored) {
             // 断流失败不影响结束：直播间已经不给播放地址，服务商那边的流会在超时后自己断。
         }
-        return roomView(mapper.findRoom(room.id()));
+        return roomView(mapper.findRoom(room.id()), null);
     }
 
     // ---- 断流超时（2026-11-30） ----
@@ -763,17 +764,23 @@ public class LiveService {
     }
 
     private LiveHostRoomView hostView(RoomRow row) {
-        return new LiveHostRoomView(roomView(row), row.pushUrl());
+        StreamCredentials credentials = LiveRoomStatus.ENDED.name().equals(row.status()) ? null : credentials(row);
+        return new LiveHostRoomView(roomView(row, credentials), credentials == null ? null : credentials.pushUrl());
     }
 
-    private LiveRoomView roomView(RoomRow row) {
+    private StreamCredentials credentials(RoomRow row) {
+        return streams.currentCredentials(new StreamCredentials(row.streamId(), row.pushUrl(), row.playUrl()),
+                row.createdAt().toInstant());
+    }
+
+    private LiveRoomView roomView(RoomRow row, StreamCredentials credentials) {
         LiveRoomStatus status = LiveRoomStatus.valueOf(row.status());
         List<LiveItemView> items = mapper.findItems(row.id()).stream().map(LiveService::itemView).toList();
         return new LiveRoomView(row.id(), row.title(), row.subtitle(), row.coverUrl(),
                 new LiveHostView(row.hostOrgId(), row.hostName()), row.cityCode(), status, row.scheduledAt(),
                 row.startedAt(), row.endedAt(), row.viewerCount(), row.likeCount(), row.speakerName(),
                 row.speakerTitle(), topics(row.topics()), items, row.currentItemSeq(), row.replayUrl(),
-                row.replayPlatformName(), status == LiveRoomStatus.LIVE ? row.playUrl() : null,
+                row.replayPlatformName(), status == LiveRoomStatus.LIVE && credentials != null ? credentials.playUrl() : null,
                 status == LiveRoomStatus.LIVE && row.streamInterrupted());
     }
 

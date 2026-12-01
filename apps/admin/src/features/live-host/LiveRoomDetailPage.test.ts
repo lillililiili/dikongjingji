@@ -96,7 +96,7 @@ describe('直播间详情', () => {
     detail.unmount()
   })
 
-  it('推流地址默认打码，点“显示”才出现原文', async () => {
+  it('推流地址默认打码，点“显示”时重新读取地址', async () => {
     const wrapper = mount(LiveRoomDetailPage, { global: { plugins: [ElementPlus] }, attachTo: document.body })
     await settle()
 
@@ -105,9 +105,21 @@ describe('直播间详情', () => {
     expect(document.body.textContent).not.toContain('fake-seed-robot-intro')
     expect(document.body.textContent).toContain('不要外传')
 
+    get.mockResolvedValueOnce({ ...HOST_ROOM, pushUrl: 'rtmp://push.example.test/live/same-stream?txTime=fresh' })
     button('显示').click()
     await settle()
-    expect(shown()).toBe('rtmp://127.0.0.1:1935/live/fake-seed-robot-intro')
+    expect(shown()).toBe('rtmp://push.example.test/live/same-stream?txTime=fresh')
+    wrapper.unmount()
+  })
+
+  it('复制会重读房间，房间结束时不再提供可复制的地址', async () => {
+    const wrapper = mount(LiveRoomDetailPage, { global: { plugins: [ElementPlus] }, attachTo: document.body })
+    await settle()
+    get.mockResolvedValueOnce({ ...HOST_ROOM, pushUrl: null, room: { ...HOST_ROOM.room, status: 'ENDED' } })
+    button('复制').click()
+    await settle()
+    expect(wrapper.find('[data-test="push-url"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain(HOST_ROOM.room.title)
     wrapper.unmount()
   })
 
