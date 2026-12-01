@@ -7,6 +7,7 @@ import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import { ApiRequestError } from '@/shared/http/public-api-request'
 import ShareSheet from '@/shared/share/ShareSheet.vue'
 import type { ShareTarget } from '@/shared/share/share-link'
+import AppHeadBacking from '@/shared/ui/AppHeadBacking.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { resolveContentRefs, type ContentRefView } from '../../application/content-refs'
@@ -202,6 +203,8 @@ void load()
     </view>
 
     <template v-else-if="video">
+      <!-- Starts below the player (same height as .video__player). -->
+      <AppHeadBacking top="calc(100vw * 9 / 16 + var(--status-bar-height))" />
       <view class="video__player" data-testid="content-video-player">
         <video
           v-if="source"
@@ -335,6 +338,7 @@ void load()
 <style scoped>
 /* Sizes and colours follow the 2026-11-14 prototype board ContentVideo (390 wide). */
 .video {
+  position: relative;
   min-height: 100vh;
   padding-bottom: calc(80px + env(safe-area-inset-bottom));
   color: #202c42;

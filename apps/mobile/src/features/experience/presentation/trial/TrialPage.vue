@@ -321,6 +321,10 @@ button::after {
 }
 
 .trial__bar {
+  /* Stays at the top when the page itself scrolls; otherwise the content slides under the status bar. */
+  position: sticky;
+  z-index: 10;
+  top: 0;
   display: flex;
   padding: calc(8px + var(--status-bar-height)) 8px 8px;
   align-items: center;

@@ -25,6 +25,10 @@ const emit = defineEmits<{
 
 <style scoped>
 .rental-header {
+  /* Stays at the top when the page itself scrolls; otherwise the content slides under the status bar. */
+  position: sticky;
+  z-index: 10;
+  top: 0;
   display: flex;
   min-height: calc(60px + var(--status-bar-height));
   padding: var(--status-bar-height) 8px 0;
