@@ -186,62 +186,77 @@ public class InspectionPaymentService {
             throw new PlanValidationException();
         }
         StoredServiceOrder order = ownOrder(subject, orderId);
-        if (order.status() == ServiceOrderStatus.CANCELLED) {
-            return ServiceOrderView.from(order, orders);
-        }
-        if (order.version() != expectedVersion) {
-            throw new PlanVersionConflictException();
-        }
-        if (!PaymentRules.customerCancellable(order)) {
-            throw new OrderNotCancellableException();
-        }
-        // 进行中的首付先在交易模块关掉（不能在事务里调）；查单发现刚付了的，下面按已付退款。
-        for (OrderPaymentNode node : order.paymentNodes()) {
-            changes.findNode(orderId, node.nodeNo())
-                    .flatMap(ref -> changes.findLiveAttempt(ref.id()))
-                    .filter(attempt -> attempt.status() == PaymentAttemptStatus.OPEN)
-                    .ifPresent(attempt -> payments.get().cancelUnpaid(subject.subjectId(), attempt.tradeOrderId()));
-        }
-        return tx.call(() -> cancelLocked(subject, orderId, normalizedReason, requestId(requestId)));
-    }
-
-    private ServiceOrderView cancelLocked(CurrentSubject subject, UUID orderId, String reason, String requestId) {
-        StoredServiceOrder before = ownOrder(subject, orderId);
-        Optional<NodeRef> paidDown = before.paymentNodes().stream()
-                .filter(node -> node.nodeType() == PaymentNodeType.DOWN_PAYMENT)
-                .findFirst()
-                .flatMap(node -> changes.findNode(orderId, node.nodeNo()))
-                .filter(node -> node.paidAt() != null && node.paidTradeOrderId() != null);
-        // 先锁首付的交易订单，再锁服务单。
-        paidDown.ifPresent(node -> payments.get().lockOrder(node.paidTradeOrderId()));
-        orders.lockOrder(orderId);
-        StoredServiceOrder order = ownOrder(subject, orderId);
-        if (order.status() == ServiceOrderStatus.CANCELLED) {
-            return ServiceOrderView.from(order, orders);
-        }
-        if (!PaymentRules.customerCancellable(order)) {
-            throw new OrderNotCancellableException();
-        }
-        Instant now = clock.instant();
-        Optional<NodeRef> refundable = paidDown.flatMap(node -> changes.findNodeById(node.id()))
-                .filter(node -> node.paidAt() != null && node.refundId() == null && node.amountMinor() > 0);
-        if (refundable.isPresent()) {
-            NodeRef node = refundable.get();
-            UUID refundId = payments.get().requestRefund(
-                    node.paidTradeOrderId(),
-                    node.amountMinor(),
-                    CANCEL_REFUND_REASON,
-                    refundKey(orderId),
-                    subject.subjectId());
-            if (!changes.markNodeRefunded(node.id(), refundId, now)) {
-                throw new IllegalStateException("down payment changed while its order was locked");
+        if (order.status() != ServiceOrderStatus.CANCELLED) {
+            if (order.version() != expectedVersion) {
+                throw new PlanVersionConflictException();
+            }
+            requireCancellableOrCancelled(order);
+            // 进行中的首付先在交易模块关掉（不能在事务里调）；查单发现刚付了的，下面按已付退款。
+            for (OrderPaymentNode node : order.paymentNodes()) {
+                changes.findNode(orderId, node.nodeNo())
+                        .flatMap(ref -> changes.findLiveAttempt(ref.id()))
+                        .filter(attempt -> attempt.status() == PaymentAttemptStatus.OPEN)
+                        .ifPresent(attempt -> payments.get().cancelUnpaid(subject.subjectId(), attempt.tradeOrderId()));
             }
         }
-        if (!changes.cancelOrder(orderId, order.status(), order.version(), reason, subject.subjectId(), requestId,
-                now)) {
-            throw new PlanVersionConflictException();
+        String operationId = requestId(requestId);
+        // 未付判定和取消必须持同一把服务单锁；此后才到账的回调会看到 CANCELLED 并交交易模块退款。
+        UUID paidTradeOrderId = tx.call(() -> {
+            StoredServiceOrder locked = lockForCancellation(subject, orderId);
+            Optional<NodeRef> down = refundableDownPayment(locked);
+            if (down.isPresent()) {
+                return down.get().paidTradeOrderId();
+            }
+            cancelIfActive(locked, normalizedReason, subject.subjectId(), operationId);
+            return null;
+        });
+        if (paidTradeOrderId != null) {
+            // 首付入账后交易单号不可变。先释放探测事务的服务单锁，再按回调相同的顺序加锁。
+            tx.call(() -> {
+                payments.get().lockOrder(paidTradeOrderId);
+                StoredServiceOrder locked = lockForCancellation(subject, orderId);
+                refundableDownPayment(locked).ifPresent(node -> {
+                    UUID refund = payments.get().requestRefund(paidTradeOrderId, node.amountMinor(),
+                            CANCEL_REFUND_REASON, refundKey(orderId), subject.subjectId());
+                    if (!changes.markNodeRefunded(node.id(), refund, clock.instant())) {
+                        throw new IllegalStateException("down payment changed while its order was locked");
+                    }
+                });
+                cancelIfActive(locked, normalizedReason, subject.subjectId(), operationId);
+                return null;
+            });
         }
         return ServiceOrderView.from(ownOrder(subject, orderId), orders);
+    }
+
+    private StoredServiceOrder lockForCancellation(CurrentSubject subject, UUID orderId) {
+        orders.lockOrder(orderId);
+        StoredServiceOrder order = ownOrder(subject, orderId);
+        requireCancellableOrCancelled(order);
+        return order;
+    }
+
+    private static void requireCancellableOrCancelled(StoredServiceOrder order) {
+        if (order.status() != ServiceOrderStatus.CANCELLED && !PaymentRules.customerCancellable(order)) {
+            throw new OrderNotCancellableException();
+        }
+    }
+
+    private Optional<NodeRef> refundableDownPayment(StoredServiceOrder order) {
+        return order.paymentNodes().stream()
+                .filter(node -> node.nodeType() == PaymentNodeType.DOWN_PAYMENT)
+                .findFirst()
+                .flatMap(node -> changes.findNode(order.id(), node.nodeNo()))
+                .filter(node -> node.paidAt() != null && node.paidTradeOrderId() != null
+                        && node.refundId() == null && node.amountMinor() > 0);
+    }
+
+    private void cancelIfActive(StoredServiceOrder order, String reason, UUID actor, String requestId) {
+        if (order.status() != ServiceOrderStatus.CANCELLED
+                && !changes.cancelOrder(order.id(), order.status(), order.version(), reason, actor, requestId,
+                        clock.instant())) {
+            throw new PlanVersionConflictException();
+        }
     }
 
     // ---- 工具 ----

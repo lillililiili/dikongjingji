@@ -12,6 +12,8 @@
 //   PG_CONTAINER=<容器> BASE_URL=http://127.0.0.1:<端口> node infra/scripts/trade-smoke/inspection.cjs
 
 const crypto = require('node:crypto');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
 const { check, call, fake, psql, login, cleanupBuyer, key, waitFor, finish } = require('./lib.cjs');
 
 // 开发种子：电力输电线路无人机巡检，服务商“云翼科技”（dev-provider），收款账户 1900000301。
@@ -359,5 +361,76 @@ function closeLocally(tradeOrderId) {
   `);
 }
 
-const done = finish(cleanupBuyer);
-main().then(() => done(), done);
+// 单独执行：在专用测试数据库和模拟微信上加 --cancel-race，保留两张测试订单便于核查。
+async function cancelRace() {
+  const { PG_DB: db, PG_USER: user, PG_CONTAINER: container } = process.env;
+  if (!/^inspection_e2e_[a-z0-9_]+$/.test(db || '') || !user) {
+    throw new Error('并发测试须指定专用的 PG_DB（inspection_e2e_ 前缀）和 PG_USER');
+  }
+  const customer = await login('dev-customer');
+  const provider = await login('dev-provider');
+  for (const paymentFirst of [true, false]) {
+    const { order } = await confirmedOrder(customer, provider, [isoDate(daysFromNow(9))]);
+    const payment = await payNode(customer, order.id, 1);
+    assert.equal(payment.status, 200);
+    const trade = payment.json.tradeOrderId;
+    assert.equal((await launch(customer, trade)).status, 200);
+    const no = outTradeNo(trade);
+    closeLocally(trade);
+    const pay = () => fake('POST', '/_control/pay/' + no + '?notify=1');
+    const cancel = () => call('POST', orderRoute(order.id) + '/cancel', {
+      token: customer, headers: withIfMatch(order.version), body: {},
+    });
+
+    if (paymentFirst) {
+      // 第三个连接持住服务单，使回调和取消真的同时排队；只统计等待本测试连接的事务。
+      const marker = 'cancel-race-' + key();
+      const locker = spawn('docker', ['exec', '-i', '-e', 'PGAPPNAME=' + marker, container,
+        'psql', '-XqAt', '-v', 'ON_ERROR_STOP=1', '-U', user, '-d', db], { windowsHide: true });
+      const waiters = () => Number(psql(`WITH RECURSIVE blocked(pid) AS (
+        SELECT pid FROM pg_stat_activity WHERE application_name='${marker}'
+        UNION SELECT a.pid FROM pg_stat_activity a JOIN blocked b ON b.pid=ANY(pg_blocking_pids(a.pid))
+      ) SELECT count(*) - 1 FROM blocked`));
+      let paid, cancelled;
+      try {
+        locker.stdin.write(`BEGIN; SET LOCAL idle_in_transaction_session_timeout='90s';
+          SELECT id FROM inspection_service_order WHERE id='${order.id}' FOR UPDATE;\n`);
+        assert.ok(await waitFor(() => psql(`SELECT count(*) FROM pg_stat_activity
+          WHERE application_name='${marker}' AND state='idle in transaction'`) === '1', 15), 'service order locked');
+        paid = pay();
+        assert.ok(await waitFor(() => waiters() === 1, 15), 'payment callback queued');
+        cancelled = cancel();
+        assert.ok(await waitFor(() => waiters() === 2, 15), 'cancellation queued behind payment callback');
+      } finally {
+        locker.stdin.end('COMMIT;\n\\q\n');
+      }
+      await paid;
+      assert.equal((await cancelled).status, 200);
+    } else {
+      assert.equal((await cancel()).status, 200);
+      await pay();
+    }
+    const replay = await fake('POST', '/_control/renotify/' + no);
+    assert.equal(replay.status, 200);
+    assert.equal(replay.json.status, 204, 'payment notification replay accepted');
+    assert.equal((await cancel()).status, 200);
+    const refund = (column) => psql(`SELECT ${column} FROM trade_refund WHERE order_id='${trade}'`);
+    assert.ok(await waitFor(() => refund('status') === 'PROCESSING', 30), 'refund submitted');
+    const refundNo = refund('out_refund_no');
+    await fake('POST', '/_control/refund/' + refundNo + '?status=SUCCESS&notify=1');
+    assert.ok(await waitFor(() => refund('status') === 'SUCCEEDED', 15), 'refund confirmed');
+    const refundReplay = await fake('POST', '/_control/renotify/' + refundNo);
+    assert.equal(refundReplay.status, 200);
+    assert.equal(refundReplay.json.status, 204, 'refund notification replay accepted');
+    assert.equal(refund("count(*) || ':' || sum(amount_minor)"), '1:' + DOWN);
+    const closed = await readOrder(customer, order.id);
+    assert.equal(closed.status, 'CANCELLED');
+    assert.equal(Boolean(closed.paymentNodes[0].paidAt), paymentFirst);
+    assert.equal(Boolean(closed.paymentNodes[0].refund), paymentFirst);
+    console.log('ok   ' + (paymentFirst ? '到账先获得行锁' : '取消先提交') + '，回放后全额退款一次');
+  }
+}
+
+const raceOnly = process.argv.includes('--cancel-race');
+const done = finish(raceOnly ? () => {} : cleanupBuyer);
+(raceOnly ? cancelRace() : main()).then(() => done(), done);

@@ -2,6 +2,9 @@ package com.lowaltitude.inspection.application.serviceflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -11,6 +14,10 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import com.lowaltitude.inspection.identity.domain.CurrentSubject;
 import org.junit.jupiter.api.BeforeEach;
@@ -182,9 +189,50 @@ class InspectionPaymentServiceTest {
         service.cancel(customer(), orderId, flow.orders.get(orderId).version(), null, "c");
 
         assertThat(service.onPaymentConfirmed(launch.tradeOrderId(), attemptId)).isFalse();
+        assertThat(service.onPaymentConfirmed(launch.tradeOrderId(), attemptId)).isFalse();
+        assertThat(flow.findNode(orderId, 1).orElseThrow().paidAt()).isNull();
+        assertThat(trade.refunds).isEmpty(); // 由交易模块处理被拒收的到账，不再从巡检节点重复退款。
     }
 
     // ---- 取消 ----
+
+    @Test
+    void paymentCommittedWhileCancellationWaitsForTheServiceOrderRefundsOnce() throws Exception {
+        UUID orderId = flow.order(ServiceOrderStatus.AWAITING_PAYMENT, 900L, List.of(2_100L));
+        var launch = service.payNode(customer(), orderId, 1, "pay");
+        UUID attemptId = trade.opened.getFirst().attemptId();
+        int version = flow.orders.get(orderId).version();
+
+        var waiting = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        var firstLock = new AtomicBoolean(true);
+        PlanStore orders = mock(PlanStore.class, delegatesTo(flow));
+        doAnswer(call -> {
+            if (firstLock.getAndSet(false)) {
+                waiting.countDown();
+                assertThat(resume.await(10, TimeUnit.SECONDS)).isTrue();
+            }
+            return null;
+        }).when(orders).lockOrder(orderId);
+        service = new InspectionPaymentService(orders, flow, () -> trade, FakeServiceFlow.DIRECT,
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var cancellation = worker.submit(() -> service.cancel(customer(), orderId, version, null, "cancel"));
+            try {
+                assertThat(waiting.await(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(service.onPaymentConfirmed(launch.tradeOrderId(), attemptId)).isTrue();
+            } finally {
+                resume.countDown();
+            }
+            assertThat(cancellation.get(10, TimeUnit.SECONDS).status()).isEqualTo(ServiceOrderStatus.CANCELLED);
+        }
+        assertThat(service.onPaymentConfirmed(launch.tradeOrderId(), attemptId)).isTrue();
+        service.cancel(customer(), orderId, version, null, "retry");
+        assertThat(trade.locked).containsExactly(launch.tradeOrderId());
+        assertThat(trade.refunds).containsExactly(new FakeTrade.Refund(launch.tradeOrderId(), 900L,
+                InspectionPaymentService.CANCEL_REFUND_REASON, InspectionPaymentService.refundKey(orderId)));
+        assertThat(flow.findNode(orderId, 1).orElseThrow().refundId()).isNotNull();
+    }
 
     @Test
     void cancellingBeforeTheDownPaymentClosesThePaymentAndChargesNothing() {
@@ -199,6 +247,22 @@ class InspectionPaymentServiceTest {
         assertThat(cancelled.status()).isEqualTo(ServiceOrderStatus.CANCELLED);
         assertThat(cancelled.extras().cancellation().reason()).isEqualTo("计划变了");
         assertThat(cancelled.paymentNodes()).extracting(OrderPaymentNodeView::payable).containsOnly(false);
+    }
+
+    @Test
+    void replayRepairsAnAlreadyCancelledOrderWhosePaidDownPaymentHasNoRefund() {
+        UUID orderId = flow.order(ServiceOrderStatus.AWAITING_PAYMENT, 900L, List.of(2_100L));
+        var launch = service.payNode(customer(), orderId, 1, "pay");
+        assertThat(service.onPaymentConfirmed(launch.tradeOrderId(), trade.opened.getFirst().attemptId())).isTrue();
+        int beforeCancel = flow.orders.get(orderId).version();
+        assertThat(flow.cancelOrder(orderId, ServiceOrderStatus.ARRANGING, beforeCancel, "原取消原因",
+                CUSTOMER, "legacy", NOW)).isTrue();
+        var first = service.cancel(customer(), orderId, beforeCancel, null, "repair");
+        var again = service.cancel(customer(), orderId, beforeCancel, null, "retry");
+        assertThat(trade.refunds).hasSize(1);
+        assertThat(first.paymentNodes().getFirst().refund()).isNotNull();
+        assertThat(again.extras().cancellation().reason()).isEqualTo("原取消原因");
+        assertThat(again.version()).isEqualTo(beforeCancel + 1);
     }
 
     @Test

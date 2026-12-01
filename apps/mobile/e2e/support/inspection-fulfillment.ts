@@ -16,6 +16,7 @@ export async function payInspectionNode(request: APIRequestContext, buyer: Sessi
     headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() }, data: { channel: 'WECHAT_APP' },
   }))
   await fakeWechatPays(request, openPaymentNo(tradeOrderId))
+  return tradeOrderId as string
 }
 
 export async function publishAndAcceptInspection(
