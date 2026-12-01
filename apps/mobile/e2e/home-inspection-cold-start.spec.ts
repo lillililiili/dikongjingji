@@ -1,42 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
+import { openLocalRelease, selectOpenCity } from './support/public-home'
 import { psql } from './support/trade-fixtures'
 import { testAdmin, testApi, testDatabase, testMobile } from './support/test-stack'
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off', serviceWorkers: 'block' })
 test.skip(process.env.E2E_PUBLIC_BUILD !== '1' || process.env.E2E_OPS_CONTENT_TEST !== '1'
   || !process.env.DEV_OPERATOR_PASSWORD, '需要正式发布版 H5 和独立的本机巡检测试栈')
-
-// A release artifact may have its HTTPS API origin baked in. Serve its unmodified JS under that
-// origin inside this browser context, forwarding every request to loopback before it leaves Chrome.
-async function openLocalRelease(page: Page, forwarded: string[]) {
-  const origin = new URL(process.env.E2E_PUBLIC_ARTIFACT_ORIGIN || testMobile).origin
-  await page.context().route('**/*', async route => {
-    const url = new URL(route.request().url())
-    if (url.origin !== origin && url.origin !== testApi && url.origin !== testMobile) {
-      await route.abort('blockedbyclient')
-      return
-    }
-    const api = url.pathname.startsWith('/api/')
-    const target = new URL(api ? testApi : testMobile)
-    target.pathname = url.pathname
-    target.search = url.search
-    const response = await route.fetch({ url: target.href, maxRedirects: 0,
-      headers: { ...route.request().headers(), host: target.host, origin: target.origin },
-    })
-    if (url.pathname === '/api/v1/inspection/portal') forwarded.push(response.status() + ' ' + target.href)
-    await route.fulfill({ response })
-  })
-  await page.goto(origin + '/#/pages/onboarding/index')
-  await page.getByTestId('onboarding-agree').click()
-  await page.getByTestId('onboarding-manual-city').click()
-}
-
-async function selectOpenCity(page: Page, name: string) {
-  const sheet = page.locator('.city-sheet__open')
-  await sheet.locator('.city-sheet__city').filter({ hasText: name }).click()
-  await expect(page.getByTestId('home-city')).toContainText(name.replace(/市$/, ''))
-}
 
 async function changeListing(page: Page, id: string, publish: boolean) {
   const button = publish ? '上架' : '下架'

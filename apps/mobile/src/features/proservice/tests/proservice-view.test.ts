@@ -6,7 +6,7 @@ import {
   avatarText,
   buildProServiceSections,
   citiesText,
-  closedCityText,
+  noListedServiceText,
   formatProServicePrice,
   formatProServiceYuan,
   modeIcon,
@@ -48,9 +48,17 @@ describe('pro service view', () => {
     expect(buildProServiceSections(detailOf({ type: 'MAINTENANCE' }))[2].kind).toBe('badges')
   })
 
-  it('names the city that has no service of the type', () => {
-    expect(closedCityText('潍坊市', 'AERIAL')).toBe('潍坊还没有开通航拍服务')
-    expect(closedCityText(null, 'TECH_SUPPORT')).toBe('这个城市还没有开通技术支持服务')
+  it.each([
+    ['AERIAL', '航拍'],
+    ['SURVEY', '测绘'],
+    ['MAINTENANCE', '设备维护'],
+    ['TECH_SUPPORT', '技术支持'],
+  ] as const)('names the city and service type when %s has no listings', (type, label) => {
+    expect(noListedServiceText('东营市', type)).toBe(`东营市暂未上架${label}服务`)
+    expect(noListedServiceText(null, type)).toBe(`当前城市暂未上架${label}服务`)
+  })
+
+  it('shortens the served city names in the provider summary', () => {
     expect(citiesText([{ cityName: '济南市' }, { cityName: '东营市' }])).toBe('可服务城市 济南、东营')
     expect(citiesText([])).toBe('')
   })

@@ -24,8 +24,7 @@ import InspectionCategoryGrid from '../components/InspectionCategoryGrid.vue'
 import InspectionGuaranteeStrip from '../components/InspectionGuaranteeStrip.vue'
 import InspectionProcess from '../components/InspectionProcess.vue'
 
-// The host decides whether publishing a demand is open (preview builds); this page only offers it
-// and reports the tap.
+// The host resolves demand availability and handles navigation.
 const props = withDefaults(defineProps<{
   showRequestAction?: boolean
 }>(), { showRequestAction: false })
@@ -74,7 +73,7 @@ async function loadPortalContent(): Promise<void> {
   if (!cityCode) {
     portalContentLoader.invalidate()
     content.value = EMPTY_PORTAL_CONTENT
-    loadError.value = '巡检入口加载失败，请稍后重试'
+    loadError.value = '暂时无法获取当前城市'
     isLoading.value = false
     return
   }
@@ -83,7 +82,7 @@ async function loadPortalContent(): Promise<void> {
   if (result.kind === 'stale') return
   content.value = result.kind === 'loaded' ? result.content : EMPTY_PORTAL_CONTENT
   loadError.value = result.kind === 'error'
-    ? '巡检入口加载失败，请稍后重试'
+    ? '巡检服务加载失败，请稍后重试'
     : ''
   isLoading.value = false
 }
@@ -120,8 +119,7 @@ function viewAllServices(): void {
         </view>
 
         <view v-else-if="loadError" class="portal-state">
-          <text class="portal-state__title">暂时无法加载</text>
-          <text class="portal-state__description">{{ loadError }}</text>
+          <text class="portal-state__title">{{ loadError }}</text>
           <button
             class="portal-state__action"
             data-testid="portal-retry"
@@ -148,11 +146,10 @@ function viewAllServices(): void {
             @select="selectCategory"
             @more="navigateToCatalog(buildPortalCategoryUrl(currentCity?.code, 'MORE'))"
           />
-          <!-- Publishing a demand (F1) is open in preview builds only; the host says whether. -->
           <view v-if="props.showRequestAction" class="portal-request" data-testid="portal-request">
             <view class="portal-request__copy">
-              <text class="portal-request__title">非标需求？发布后多家报价</text>
-              <text class="portal-request__note">报价版本留档，比选后再签约</text>
+              <text class="portal-request__title">需要定制巡检？</text>
+              <text class="portal-request__note">可填写作业地点和巡检要求</text>
             </view>
             <button
               class="portal-request__action"
@@ -170,11 +167,16 @@ function viewAllServices(): void {
           <InspectionProcess :steps="content.processSteps" />
         </template>
 
-        <view v-else class="portal-state">
-          <text class="portal-state__title">巡检服务正在配置</text>
-          <text class="portal-state__description">
-            正式入口数据接入后将在这里展示
-          </text>
+        <view v-else class="portal-state" data-testid="portal-empty">
+          <text class="portal-state__title">{{ currentCity?.name || '当前城市' }}暂未上架巡检服务</text>
+          <button
+            v-if="props.showRequestAction"
+            class="portal-state__action"
+            data-testid="portal-request-action"
+            @click="emit('publishDemand')"
+          >
+            发布巡检需求
+          </button>
         </view>
       </main>
     </view>
@@ -312,8 +314,7 @@ function viewAllServices(): void {
 
 .portal-state {
   display: flex;
-  min-height: 300px;
-  padding: 40px 24px;
+  padding: 24px 16px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -326,15 +327,9 @@ function viewAllServices(): void {
 
 .portal-state__title {
   color: #25282d;
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.portal-state__description {
-  margin-top: 9px;
-  color: #7e848c;
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .portal-state__action {

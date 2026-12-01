@@ -680,10 +680,7 @@ function showCustomerService(): void {
           >
             <LineIcon name="pin" :size="42" color="#b8bdc4" />
             <text class="catalog-state__title">
-              {{ displayCityName }}暂未开通巡检服务
-            </text>
-            <text class="catalog-state__description">
-              可以切换到已开通的城市查看
+              {{ displayCityName }}暂未上架巡检服务
             </text>
             <button class="catalog-state__action" @click="openCitySheet">
               切换城市

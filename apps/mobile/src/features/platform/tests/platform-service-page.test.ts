@@ -77,6 +77,13 @@ describe('platform service page integration', () => {
     expect(servicePageSource).toContain('if (!visibleChannels.includes(channel)) return')
   })
 
+  it('uses the catalog and demand release switches for the actions shown in public builds', () => {
+    expect(servicePageSource).toContain("SEARCH: PROSERVICE_PREVIEW_ENABLED ? 'ENABLED' : 'HIDDEN'")
+    expect(servicePageSource).toContain("PUBLISH_DEMAND: DEMAND_PREVIEW_ENABLED ? 'ENABLED' : 'HIDDEN'")
+    expect(servicePageSource).toContain(':can-publish="DEMAND_PREVIEW_ENABLED"')
+    expect(servicePageSource).toContain(':show-request-action="DEMAND_PREVIEW_ENABLED"')
+  })
+
   it('hands the search box to the open service type and resets it when leaving', () => {
     expect(servicePageSource).toContain("emit('searchPlaceholderChange'")
     expect(servicePageSource).toContain('channelContent.value?.searchPlaceholder ?? null')
@@ -149,7 +156,7 @@ describe('platform service visual contract', () => {
     expect(channelContentSource).toContain('<ProServiceCard')
     expect(channelContentSource).toContain("emit('intent', { type: 'PUBLISH_DEMAND', channel: content.code })")
     expect(channelContentSource).toContain("emit('intent', { type: 'SEARCH', channel: content.code })")
-    expect(channelContentSource).toContain('closedCityText(list.page.cityName, list.page.type)')
+    expect(channelContentSource).toContain('noListedServiceText(list.page.cityName, list.page.type)')
     expect(serviceContentSource).not.toContain('持证飞手')
     for (const code of ['AERIAL', 'SURVEY', 'MAINTENANCE', 'SUPPORT']) {
       expect(serviceContentSource).toContain(`code: '${code}'`)

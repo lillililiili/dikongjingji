@@ -21,9 +21,9 @@ info:
     类型编码和需求的 DemandType 一致，可以直接预选；服务商主页和详情里的 providerId 可以作为“仅邀请”的服务商。
 
     规则：
-    - 服务按城市上架（平台城市目录的城市编码）。目录里 cityOpen 为 false 表示这个城市还没有这一类服务
-      （页面显示“这个城市还没有开通”，可切换城市），和“有服务、但关键词或筛选没有结果”（cityOpen 为 true、items 为空）不同。
-      城市编码不在平台城市目录里时也按未开通返回。
+    - 服务按城市上架（平台城市目录的城市编码）。cityOpen 表示本市是否有已上架且对客户可见的该类服务。
+      为 false 时页面提示“当前城市暂未上架某类服务”，可切换城市。城市编码不存在时也返回 false。
+      有此类服务但关键词或筛选未匹配到结果时，cityOpen 为 true、items 为空。
     - 价格两种：PRICE_FROM 起步价，有金额（分）、单位（如“/次起”“/平方公里起”）和一句起步价含什么（note）；
       PROJECT 按项目报价，没有金额和单位，note 是“方案确认后定价”。按价格排序时按项目报价的总排在最后，
       同价、同为按项目报价的按综合顺序。不提供距离排序（四类服务没有服务点坐标）。
@@ -95,7 +95,7 @@ paths:
             default: 20
       responses:
         "200":
-          description: 一页服务；城市未开通时 cityOpen 为 false、items 为空
+          description: 一页服务。本市没有可见的该类服务时 cityOpen 为 false，items 为空。
           content:
             application/json:
               schema:

@@ -321,8 +321,11 @@ describe('real inspection catalog adapter', () => {
     expect(portal.hotServices).toEqual([])
   })
 
-  it('passes other failures on so the page can offer a retry', async () => {
-    const failure = Object.assign(new Error('boom'), { status: 500, code: 'COMMON_INTERNAL_ERROR' })
+  it.each([
+    Object.assign(new Error('server error'), { status: 500, code: 'COMMON_INTERNAL_ERROR' }),
+    Object.assign(new Error('portal unavailable'), { status: 503, code: 'INS_CATALOG_CONFIG_UNAVAILABLE' }),
+    new Error('network unavailable'),
+  ])('passes through %s so the page can offer a retry', async (failure) => {
     const api = createInspectionCatalogApi({
       request: async () => { throw failure },
     })

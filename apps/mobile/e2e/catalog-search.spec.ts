@@ -390,14 +390,14 @@ test.describe('M02 排序与距离', () => {
 })
 
 test.describe('M02 城市', () => {
-  test('CAT-231 城市没有开通巡检时说明原因，并能切换城市', async ({ page }) => {
+  test('CAT-231 城市暂无上架的巡检服务时说明原因，并能切换城市', async ({ page }) => {
     await openCatalog(page)
     await page.getByTestId('catalog-city-select').click()
     await expect(page.locator('.city-sheet')).toBeVisible()
     await page.locator('.city-sheet__city', { hasText: '潍坊市' }).first().click()
 
     const closed = page.getByTestId('catalog-city-closed')
-    await expect(closed).toContainText('潍坊市暂未开通巡检服务')
+    await expect(closed).toContainText('潍坊市暂未上架巡检服务')
     await expect(page.getByTestId('catalog-empty')).toHaveCount(0)
     await expect(page.getByText('巡检服务加载失败')).toHaveCount(0)
 
