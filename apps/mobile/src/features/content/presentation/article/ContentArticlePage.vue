@@ -10,6 +10,7 @@ import { PLACE_PREVIEW_ENABLED } from '@/features/place/application/place-previe
 import { openPhotoViewer } from '@/shared/photo/photo-viewer'
 import ShareSheet from '@/shared/share/ShareSheet.vue'
 import type { ShareTarget } from '@/shared/share/share-link'
+import AppHeadBacking from '@/shared/ui/AppHeadBacking.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { resolveContentRefs, type ContentRefView } from '../../application/content-refs'
@@ -193,6 +194,8 @@ void load()
 
     <template v-else-if="article && tone">
       <!-- The head picture is always cropped to fill, a product shot too (board ContentKnow2). -->
+      <!-- With a head picture it starts below the picture (220px), otherwise at the nav buttons. -->
+      <AppHeadBacking :top="cover ? '220px' : undefined" />
       <view v-if="cover" class="article__hero" data-testid="content-article-hero">
         <image class="article__hero-image" :src="cover.url" mode="aspectFill" :aria-label="cover.alt" data-testid="content-article-hero-image" @click="openCover" />
         <view class="article__hero-tags">
@@ -346,6 +349,7 @@ void load()
 <style scoped>
 /* Sizes and colours follow the 2026-11-14 prototype board ContentArticle (390 wide). */
 .article {
+  position: relative;
   min-height: 100vh;
   padding-bottom: calc(80px + env(safe-area-inset-bottom));
   color: #202c42;

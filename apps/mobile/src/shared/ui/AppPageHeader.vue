@@ -49,6 +49,10 @@ const emit = defineEmits<{ back: [] }>()
 
 <style scoped>
 .app-head {
+  /* Stays at the top when the page itself scrolls; otherwise the content slides under the status bar. */
+  position: sticky;
+  z-index: 10;
+  top: 0;
   padding-top: var(--status-bar-height);
   color: #202c42;
   background: linear-gradient(125deg, #fff9f3, #f3f7ff 65%, #edf9f4);

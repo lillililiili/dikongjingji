@@ -6,6 +6,7 @@ import { getBookingAuthContext } from '@/features/inspection/application/service
 import { ApiRequestError } from '@/shared/http/public-api-request'
 import ShareSheet from '@/shared/share/ShareSheet.vue'
 import type { ShareTarget } from '@/shared/share/share-link'
+import AppHeadBacking from '@/shared/ui/AppHeadBacking.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { openPartnerReplay } from '../../application/live-external'
@@ -169,6 +170,7 @@ defineExpose({ load })
         </view>
 
         <view class="notice__body">
+          <AppHeadBacking top="0px" />
           <view class="notice__card notice__card--head">
             <text class="notice__title" role="heading" aria-level="1">{{ room.title }}</text>
             <text v-if="room.subtitle" class="notice__subtitle">{{ room.subtitle }}</text>
@@ -329,7 +331,9 @@ button::after {
 }
 
 .notice__hero-bar {
-  position: absolute;
+  /* Fixed, so there is still a way back after the picture has scrolled away (see AppHeadBacking). */
+  position: fixed;
+  z-index: 2;
   top: calc(var(--status-bar-height) + 4px);
   right: 8px;
   left: 8px;

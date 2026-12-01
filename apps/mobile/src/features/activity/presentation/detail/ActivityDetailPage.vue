@@ -8,6 +8,7 @@ import FavoriteButton from '@/features/favorite/presentation/FavoriteButton.vue'
 import { openSupportChat } from '@/features/support/application/support-entry'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
 import { ApiRequestError } from '@/shared/http/public-api-request'
+import AppHeadBacking from '@/shared/ui/AppHeadBacking.vue'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import ShareSheet from '@/shared/share/ShareSheet.vue'
@@ -319,6 +320,7 @@ onShow(() => {
         </view>
 
         <view class="activity-detail__stack">
+          <AppHeadBacking top="0px" />
           <view class="activity-detail__card">
             <text class="activity-detail__title" data-testid="activity-detail-title">{{ activity.title }}</text>
             <text v-if="activity.subtitle" class="activity-detail__subtitle">{{ activity.subtitle }}</text>
@@ -565,7 +567,9 @@ button::after {
 }
 
 .activity-detail__float {
-  position: absolute;
+  /* Fixed, so there is still a way back after the picture has scrolled away (see AppHeadBacking). */
+  position: fixed;
+  z-index: 2;
   top: calc(var(--status-bar-height) + 4px);
   left: 8px;
   display: flex;

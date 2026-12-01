@@ -8,6 +8,7 @@ import { buildContentArticleUrl, buildContentVideoUrl } from '@/features/content
 import { openSupportChat } from '@/features/support/application/support-entry'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
 import { ApiRequestError } from '@/shared/http/public-api-request'
+import AppHeadBacking from '@/shared/ui/AppHeadBacking.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { loadMerchantCityLookup } from '../../application/merchant-cities'
@@ -155,6 +156,7 @@ watch(() => props.reachBottomKey, () => {
 
 <template>
   <view class="merchant" data-testid="mall-merchant" :data-state="state.kind">
+    <AppHeadBacking />
     <view class="merchant__head">
       <button class="merchant__back" data-testid="mall-merchant-back" aria-label="返回" @click="emit('back')">
         <LineIcon name="back" :size="22" color="#202c42" :stroke-width="2" />
@@ -304,6 +306,7 @@ watch(() => props.reachBottomKey, () => {
 <style scoped>
 /* Sizes and colours copied from the 2026-11-14 board Merchant, merchant frame (390 wide). */
 .merchant {
+  position: relative;
   display: flex;
   min-height: 100vh;
   flex-direction: column;
@@ -329,11 +332,17 @@ button::after {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: calc(var(--status-bar-height) + 8px) 16px 16px;
+  /* 64px = 8px + the fixed back button's 44px + the 12px gap that followed it. */
+  padding: calc(var(--status-bar-height) + 64px) 16px 16px;
   background: linear-gradient(180deg, #fff0e3, #ffffff);
 }
 
 .merchant__back {
+  /* Fixed, so there is still a way back after the head has scrolled away (see AppHeadBacking). */
+  position: fixed;
+  z-index: 2;
+  top: calc(var(--status-bar-height) + 8px);
+  left: 16px;
   display: flex;
   width: 44px;
   height: 44px;

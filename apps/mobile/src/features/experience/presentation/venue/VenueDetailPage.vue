@@ -10,6 +10,7 @@ import { ApiRequestError } from '@/shared/http/public-api-request'
 import ShareSheet from '@/shared/share/ShareSheet.vue'
 import type { ShareTarget } from '@/shared/share/share-link'
 import { buildBeijingDayOptions, type BeijingDayOption } from '@/shared/time/beijing-time'
+import AppHeadBacking from '@/shared/ui/AppHeadBacking.vue'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import IconTile from '@/shared/ui/IconTile.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
@@ -329,6 +330,8 @@ onShow(() => {
           </button>
         </view>
 
+        <!-- Starts where the lead card does: 230px of picture, less the card's 36px overlap. -->
+        <AppHeadBacking top="194px" />
         <view class="venue-detail__card venue-detail__card--lead">
           <text class="venue-detail__name" data-testid="venue-detail-name">{{ venue.name }}</text>
           <text v-if="venue.openingNote" class="venue-detail__opening">{{ venue.openingNote }}</text>
@@ -554,6 +557,7 @@ button::after {
 }
 
 .venue-detail__content {
+  position: relative;
   display: flex;
   padding-bottom: 16px;
   flex: 1;
@@ -639,7 +643,9 @@ button::after {
 }
 
 .venue-detail__float {
-  position: absolute;
+  /* Fixed, so there is still a way back after the picture has scrolled away (see AppHeadBacking). */
+  position: fixed;
+  z-index: 2;
   top: calc(var(--status-bar-height) + 4px);
   left: 8px;
   display: flex;
