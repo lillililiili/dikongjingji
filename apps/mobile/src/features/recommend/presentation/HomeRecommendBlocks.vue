@@ -4,6 +4,7 @@ import { ref, watch } from 'vue'
 import type { HomeEntryTarget } from '@/app-shell/navigation/home-channels'
 
 import type { ActivityCard } from '../../activity/domain/activity'
+import { ACTIVITY_PREVIEW_ENABLED } from '../../activity/application/activity-preview'
 import { buildActivityDetailUrl } from '../../activity/navigation/activity-routes'
 import {
   ACTIVITY_TYPE_LABELS,
@@ -18,8 +19,11 @@ import { contentApi } from '../../content/data/content-api-client'
 import type { ContentArticleCard } from '../../content/domain/content'
 import { buildContentArticleUrl } from '../../content/navigation/content-routes'
 import type { VenueCard } from '../../experience/domain/experience'
+import { EXPERIENCE_PREVIEW_ENABLED } from '../../experience/application/experience-preview'
 import { buildVenueDetailUrl } from '../../experience/navigation/experience-routes'
 import type { MallProductCard } from '../../mall/domain/mall'
+import { MALL_PREVIEW_ENABLED } from '../../mall/application/mall-preview'
+import { PLATFORM_PREVIEW_ENABLED } from '../../platform/application/platform-preview'
 import { buildMallProductUrl } from '../../mall/navigation/mall-routes'
 import {
   MALL_BADGE_LABELS,
@@ -50,21 +54,24 @@ const emit = defineEmits<{
 
 const content = ref<HomeRecommendContent>(EMPTY_HOME_RECOMMEND)
 const failed = ref(false)
+const showCatalog = ACTIVITY_PREVIEW_ENABLED || EXPERIENCE_PREVIEW_ENABLED || MALL_PREVIEW_ENABLED
 
 const loader = createHomeRecommendLoader(homeRecommendApi, {
   setContent: (next) => { content.value = next },
   setFailed: (value) => { failed.value = value },
 })
 
-// The "城市资讯" block reads the discover feed, which only preview builds have.
 const cityNews = ref<ContentArticleCard | null>(null)
+const newsFailed = ref(false)
 const cityNewsLoader = createCityNewsLoader(contentApi, {
+  includeSamples: PLATFORM_PREVIEW_ENABLED,
   setArticle: (article) => { cityNews.value = article },
+  setFailed: (value) => { newsFailed.value = value },
 })
 
 watch(() => props.cityCode, (cityCode) => {
   if (!cityCode) return
-  void loader.load(cityCode)
+  if (showCatalog) void loader.load(cityCode)
   if (CONTENT_PREVIEW_ENABLED) void cityNewsLoader.load(cityCode)
 }, { immediate: true })
 
@@ -106,12 +113,12 @@ function openVenue(venueId: string): void {
 </script>
 
 <template>
-  <view class="home-recommend" data-testid="home-recommend">
+  <view v-if="showCatalog || CONTENT_PREVIEW_ENABLED" class="home-recommend" data-testid="home-recommend">
     <view v-if="failed" class="home-recommend__retry" role="alert">
       <text>推荐内容加载失败</text>
       <button class="home-recommend__more" @click="loader.load(cityCode)">重新加载</button>
     </view>
-    <view v-if="content.today" class="home-recommend__today" data-testid="home-today">
+    <view v-if="EXPERIENCE_PREVIEW_ENABLED && content.today" class="home-recommend__today" data-testid="home-today">
       <view class="home-recommend__today-heading">
         <text class="home-recommend__title">今天去体验</text>
         <text class="home-recommend__today-venue">
@@ -134,7 +141,7 @@ function openVenue(venueId: string): void {
       <text class="home-recommend__today-note">体验结束不会自动下单。</text>
     </view>
 
-    <view v-if="content.activities.length" class="home-recommend__section" data-testid="home-activities">
+    <view v-if="ACTIVITY_PREVIEW_ENABLED && content.activities.length" class="home-recommend__section" data-testid="home-activities">
       <view class="home-recommend__heading">
         <text class="home-recommend__title">近期活动</text>
         <button
@@ -187,7 +194,7 @@ function openVenue(venueId: string): void {
       </scroll-view>
     </view>
 
-    <view v-if="content.products.length" class="home-recommend__section" data-testid="home-products">
+    <view v-if="MALL_PREVIEW_ENABLED && content.products.length" class="home-recommend__section" data-testid="home-products">
       <view class="home-recommend__heading">
         <text class="home-recommend__title">本地精选</text>
         <button
@@ -244,7 +251,7 @@ function openVenue(venueId: string): void {
       </view>
     </view>
 
-    <view v-if="content.venues.length" class="home-recommend__section" data-testid="home-venues">
+    <view v-if="EXPERIENCE_PREVIEW_ENABLED && content.venues.length" class="home-recommend__section" data-testid="home-venues">
       <view class="home-recommend__heading">
         <text class="home-recommend__title">附近场馆</text>
         <button
@@ -297,9 +304,13 @@ function openVenue(venueId: string): void {
       </button>
     </view>
 
-    <view v-if="cityNews" class="home-recommend__section" data-testid="home-city-news">
+    <view v-if="newsFailed" class="home-recommend__retry" role="alert">
+      <text>资讯加载失败</text>
+      <button class="home-recommend__more" @click="cityNewsLoader.load(cityCode)">重新加载资讯</button>
+    </view>
+    <view v-else-if="cityNews" class="home-recommend__section" data-testid="home-city-news">
       <view class="home-recommend__heading">
-        <text class="home-recommend__title">城市资讯</text>
+        <text class="home-recommend__title">{{ cityNews.cityCode ? '城市资讯' : '平台知识' }}</text>
       </view>
       <button
         class="home-recommend__news"

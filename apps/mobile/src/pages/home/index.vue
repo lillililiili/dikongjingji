@@ -482,9 +482,8 @@ onHide(() => {
         @select-activity="showUnavailable"
         @select-enterprise-solution="showUnavailable"
       />
-      <!-- The blocks read the activity, mall and venue channels, which only preview builds have. -->
       <HomeRecommendBlocks
-        v-if="PLATFORM_PREVIEW_ENABLED && currentCityStore.currentCity"
+        v-if="currentCityStore.currentCity"
         :city-code="currentCityStore.currentCity.code"
         :city-name="currentCityStore.currentCity.name"
         @select-entry="openEntry"

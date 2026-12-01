@@ -118,11 +118,11 @@ const selectEnterpriseSolution = (availability: PlatformAvailability): void =>
     <template v-else>
       <view
         v-if="props.state.kind === 'empty' || !props.state.content.featuredServices.length"
-        class="platform-home__state"
+        class="platform-home__inspection-empty"
         data-testid="home-inspection-empty"
       >
-        <UniIcons type="info" size="42" color="#a4acb7" />
-        <text class="platform-home__state-title">{{ props.cityName || '当前城市' }}暂未上架巡检服务</text>
+        <UniIcons type="info" size="16" color="#69778b" />
+        <text>{{ props.cityName || '当前城市' }}暂未上架巡检服务</text>
       </view>
       <view v-else class="platform-home__section" data-testid="home-featured-inspections">
         <view class="platform-home__section-heading">
@@ -283,6 +283,7 @@ button::after{border:0}
 .platform-home__carousel-error{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;border-radius:12px;background:#fff;color:var(--app-secondary-text);font-size:13px}
 .platform-home__carousel-error button{margin:0;padding:0 8px;min-height:48px;color:#975000;background:transparent;font-size:13px;line-height:48px}
 .platform-home__state{display:flex;min-height:240px;flex-direction:column;align-items:center;justify-content:center;padding:40rpx}
+.platform-home__inspection-empty{display:flex;align-items:center;gap:6px;margin-top:12px;padding:0 4px;color:var(--app-secondary-text);font-size:13px;line-height:20px}
 .platform-home__state-title{margin-top:24rpx;color:#4f5966;font-size:28rpx;font-weight:700;text-align:center}
 .platform-home__state-action{min-width:188rpx;min-height:76rpx;margin-top:28rpx;border-radius:40rpx;color:#fff;background:#ff6508;font-size:25rpx;line-height:76rpx}
 .platform-home__skeleton{width:100%;border-radius:24rpx;background:linear-gradient(90deg,#edf0f3 25%,#f7f8fa 37%,#edf0f3 63%);background-size:400% 100%;animation:home-skeleton 1.25s ease infinite}
