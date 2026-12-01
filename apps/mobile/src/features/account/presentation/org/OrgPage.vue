@@ -325,8 +325,9 @@ onMounted(load)
 button { margin: 0; padding: 0; border: 0; background: transparent; font-family: inherit; line-height: normal; text-align: left; }
 button::after { border: 0; }
 .org { display: flex; min-height: 100vh; flex-direction: column; color: #202c42; background: #f5f7fc; }
-.org__top { display: flex; flex: 1; flex-direction: column; background: linear-gradient(180deg, #e6f0ff 0, #f5f7fc 180px); padding-top: env(safe-area-inset-top); }
-.org__head { display: flex; padding: 8px; align-items: center; gap: 4px; }
+.org__top { display: flex; flex: 1; flex-direction: column; background: linear-gradient(180deg, #e6f0ff 0, #f5f7fc 180px); }
+/* Stays at the top when the page scrolls. It carries the safe-area space and the same gradient as .org__top, so nothing changes at rest. */
+.org__head { position: sticky; z-index: 10; top: 0; display: flex; padding: calc(8px + env(safe-area-inset-top)) 8px 8px; align-items: center; gap: 4px; background: linear-gradient(180deg, #e6f0ff 0, #f5f7fc 180px); }
 .org__icon-btn { display: flex; width: 44px; height: 44px; align-items: center; justify-content: center; }
 .org__icon-btn--right { margin-left: auto; }
 .org__title { font-size: 18px; font-weight: 700; line-height: 25px; white-space: nowrap; }

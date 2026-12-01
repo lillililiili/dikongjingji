@@ -4,6 +4,7 @@ import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 import { computed, ref } from 'vue'
 
 import { ApiRequestError } from '@/shared/http/public-api-request'
+import AppHeadBacking from '@/shared/ui/AppHeadBacking.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { providerCredentialLabel } from '@/shared/ui/qualification'
 
@@ -151,6 +152,7 @@ void load()
 
 <template>
   <view class="provider-page" data-testid="provider-page" :data-state="state.kind">
+    <AppHeadBacking />
     <view class="provider-page__top">
       <button class="provider-page__back" data-testid="provider-back" aria-label="返回" @click="emit('back')">
         <LineIcon name="back" :size="22" color="#202c42" :stroke-width="2" />
@@ -299,6 +301,7 @@ void load()
 <style scoped>
 /* Sizes and colours follow the 2026-11-14 prototype board ProviderPage (390 wide). */
 .provider-page {
+  position: relative;
   min-height: 100vh;
   padding-bottom: calc(80px + env(safe-area-inset-bottom));
   color: #202c42;
@@ -325,13 +328,19 @@ button::after {
 
 .provider-page__top {
   display: flex;
-  padding: calc(8px + var(--status-bar-height)) 16px 16px;
+  /* 64px = 8px + the fixed back button's 44px + the 12px gap that followed it. */
+  padding: calc(64px + var(--status-bar-height)) 16px 16px;
   flex-direction: column;
   gap: 12px;
   background: var(--app-head-gradient);
 }
 
 .provider-page__back {
+  /* Fixed, so there is still a way back after the head has scrolled away (see AppHeadBacking). */
+  position: fixed;
+  z-index: 2;
+  top: calc(8px + var(--status-bar-height));
+  left: 16px;
   display: flex;
   width: 44px;
   height: 44px;

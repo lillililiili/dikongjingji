@@ -54,6 +54,14 @@ const buyMessage = ref<string | null>(null)
 const open = ref<'spec' | 'pack' | 'intro' | ''>('spec')
 const slide = ref(0)
 const shareTarget = ref<ShareTarget | null>(null)
+// The picture is 300px tall. Once about 120px of it is left, the floating buttons get a plain strip
+// behind them, so the content does not slide under the status bar.
+const HEAD_BACKING_FROM = 180
+const headBacked = ref(false)
+
+function onScroll(event: { detail: { scrollTop: number } }) {
+  headBacked.value = event.detail.scrollTop > HEAD_BACKING_FROM
+}
 let idempotencyKey = createCourseKey()
 let requestVersion = 0
 
@@ -209,7 +217,7 @@ watch(() => [props.courseId, props.accessToken, props.refreshKey], () => { void 
     </view>
 
     <template v-else-if="detail">
-      <scroll-view class="course-detail__scroll" scroll-y>
+      <scroll-view class="course-detail__scroll" scroll-y @scroll="onScroll">
         <view class="course-detail__hero">
           <swiper class="course-detail__swiper" :current="slide" @change="slide = $event.detail.current">
             <swiper-item v-for="url in slides" :key="url">
@@ -217,6 +225,7 @@ watch(() => [props.courseId, props.accessToken, props.refreshKey], () => { void 
             </swiper-item>
           </swiper>
           <view v-if="slides.length === 0" class="course-detail__hero-empty">课程图（待授权素材）</view>
+          <view :class="['course-detail__backing', { 'course-detail__backing--on': headBacked }]" />
           <view class="course-detail__hero-bar">
             <button class="course-detail__round" aria-label="返回" data-testid="course-detail-back" @click="emit('back')">
               <text class="course-detail__round-dot"><LineIcon name="back" :size="20" :stroke-width="2" color="#ffffff" /></text>
@@ -474,8 +483,27 @@ button::after {
   font-size: 12px;
 }
 
+.course-detail__backing {
+  position: fixed;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: calc(var(--status-bar-height, 0px) + 52px);
+  background: var(--app-head-gradient);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.course-detail__backing--on {
+  opacity: 1;
+}
+
 .course-detail__hero-bar {
-  position: absolute;
+  /* Fixed, so there is still a way back after the picture has scrolled away. */
+  position: fixed;
+  z-index: 2;
   top: calc(var(--status-bar-height, 0px) + 4px);
   right: 8px;
   left: 8px;
