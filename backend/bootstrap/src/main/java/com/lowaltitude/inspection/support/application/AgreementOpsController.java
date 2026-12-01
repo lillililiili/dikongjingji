@@ -43,6 +43,12 @@ public class AgreementOpsController {
         return service.save(id, draft, actors.operator(auth));
     }
 
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteDraft(Authentication auth, @PathVariable UUID id, @RequestParam int revision) {
+        service.deleteDraft(id, revision, actors.operator(auth));
+    }
+
     @PostMapping("/{id}/publish")
     public AgreementOpsService.Detail publish(Authentication auth, @PathVariable UUID id, @RequestBody Publication input) {
         return service.publish(id, input.revision(), actors.operator(auth));

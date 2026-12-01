@@ -51,8 +51,9 @@ public class ContentApplicationConfiguration {
             ContentMapper contentMapper,
             ContentOpsPorts.Organizations organizations,
             ContentOpsPorts.Cities cities,
-            ContentOpsPorts.Products products
+            ContentOpsPorts.Products products,
+            ContentOpsPorts.ReferenceTargets targets
     ) {
-        return new ContentOpsService(opsMapper, contentMapper, organizations, cities, products);
+        return new ContentOpsService(opsMapper, contentMapper, organizations, cities, products, targets);
     }
 }

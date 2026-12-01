@@ -46,12 +46,14 @@ class VenueOpsServiceImportTest {
     private final VenueOpsService service = new VenueOpsService(mapper,
             code -> "370500".equals(code) ? Optional.of("东营市") : Optional.empty(),
             org -> Optional.of("东营低空与机器人体验馆"),
-            VenueOpsPorts.Products.unchecked(),
+            VenueOpsPorts.Products.unchecked(), (type, ids) -> java.util.Set.of(),
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void changesAreRecorded() {
         when(mapper.insertChange(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+        when(mapper.upsertVenue(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyInt(),
+                any(), any())).thenReturn(1);
         when(mapper.updateImportedSession(any(), any(), anyInt(), anyString(), anyInt(), any())).thenReturn(1);
     }
 

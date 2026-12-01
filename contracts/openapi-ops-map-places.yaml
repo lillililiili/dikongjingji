@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 城市地图地点维护
-  version: 1.0.0
+  version: 1.1.0
   description: 平台运营维护预约地点候选。公开搜索契约见 openapi-platform-resources.yaml。坐标均为 WGS84。
 security: [{ bearerAuth: [] }]
 paths:
@@ -33,6 +33,20 @@ paths:
         '403': { $ref: 'openapi-ops-city.yaml#/components/responses/Forbidden' }
   /api/v1/ops/map-places/{id}:
     parameters: [{ $ref: '#/components/parameters/Id' }]
+    delete:
+      operationId: deleteUnusedOpsMapPlace
+      description: 仅允许删除运营自建且每个版本均能证明从未启用的地点，删除后保留改动记录。
+      parameters:
+        - { in: query, name: version, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '204': { description: 地点已删除。 }
+        '400': { $ref: 'openapi-ops-city.yaml#/components/responses/BadRequest' }
+        '401': { $ref: 'openapi-ops-city.yaml#/components/responses/Unauthorized' }
+        '403': { $ref: 'openapi-ops-city.yaml#/components/responses/Forbidden' }
+        '404': { $ref: 'openapi-ops-city.yaml#/components/responses/NotFound' }
+        '409':
+          description: OPS_VERSION_CONFLICT 版本已变更，或 OPS_MAP_PLACE_NOT_DELETABLE 地点曾启用、属于示例或缺少完整创建历史。
+          content: { application/json: { schema: { $ref: 'openapi-ops-city.yaml#/components/schemas/ApiError' } } }
     put:
       operationId: saveOpsMapPlace
       description: 新增时调用方生成 UUID，version 为 null。同一 UUID、同一初始内容重试只产生一条记录。编辑携带读到的 version。每次成功修改与其前后快照在同一事务提交。
@@ -69,7 +83,7 @@ paths:
                     operatorName: { type: string }
                     changedAt: { type: string, format: date-time }
                     previous: { anyOf: [{ $ref: '#/components/schemas/Place' }, { type: 'null' }] }
-                    current: { $ref: '#/components/schemas/Place' }
+                    current: { anyOf: [{ $ref: '#/components/schemas/Place' }, { type: 'null' }], description: 删除后为空 }
         '401': { $ref: 'openapi-ops-city.yaml#/components/responses/Unauthorized' }
         '403': { $ref: 'openapi-ops-city.yaml#/components/responses/Forbidden' }
         '404': { $ref: 'openapi-ops-city.yaml#/components/responses/NotFound' }
@@ -95,9 +109,10 @@ components:
       allOf:
         - { $ref: '#/components/schemas/Edit' }
         - type: object
-          required: [id, cityName, sample, version]
+          required: [id, cityName, sample, version, deletable]
           properties:
             id: { type: string, format: uuid }
             cityName: { type: string }
             sample: { type: boolean, description: 开发种子来源在运营编辑后仍保留 }
+            deletable: { type: boolean, description: 运营自建且可以逐版本证明从未启用 }
             version: { type: integer, minimum: 0 }

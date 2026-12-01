@@ -147,6 +147,8 @@ src/
   统一翻成 ApiError，不用改全局异常处理；输入整理用 `ops.common.OpsText`；契约测试用 `OpsContractChecker.verifyOpsErrors`
   核对错误码。
 
+资源列表的「删除草稿」按服务端资格展示。确认时带上列表记录的版本号，若记录已变更或刚被其他业务引用，列表会显示原因并刷新。具体菜单及运营、商家的权限见[运营操作手册](../../docs/delivery/运营操作手册.md)。
+
 ## 商家自助入驻与自助上架（2026-11-24）
 
 - 登录页“申请入驻”→ `/signup`（公开路由，`features/signup/`，契约 `contracts/openapi-organization-signup.yaml`）：填机构、营业
@@ -154,7 +156,7 @@ src/
 - 工作台“入驻资料”（`features/organization-self/`）：看资质审核结果、改资料、传营业执照附件；审核仍在运营端“机构与资质”。
 - 工作台“我的商品”（`features/merchant-catalog/`，契约 `contracts/openapi-merchant-catalog.yaml`）：复用 `features/catalog/`
   的页面，`merchant` 模式下接口前缀是 `/api/v1/provider/catalog`、供给不选商家、不显示交易条款；上架要资质审核通过。
-  自己的草稿（从没上架过的）可以在列表或详情里删除，上架过的只能下架；运营端没有删除。
+  商家可在列表或详情删除本店从未上架且符合清理条件的草稿。平台运营可在商品列表清理平台自建草稿。
 - 窗口不到 960 像素宽时侧栏收成图标（`core/ui/use-narrow-screen.ts`），页头按钮放不下就换行。
 
 ## 新增一个运营菜单要改哪几处

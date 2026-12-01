@@ -139,7 +139,7 @@ public class ActivityOpsService {
                         orgs.computeIfAbsent(row.organizerId(), this::organizationRef),
                         OpsActivityStatus.valueOf(row.status()), ActivityPriceMode.valueOf(row.priceMode()),
                         row.priceAmountMinor(), row.sessionCount(), row.nextStartsAt(), row.enrolledCount(),
-                        row.updatedAt(), row.version()))
+                        row.updatedAt(), row.version(), row.deletable()))
                 .toList();
         return new OpsActivityPageView(page, size, total, (long) page * size < total, items);
     }
@@ -251,9 +251,10 @@ public class ActivityOpsService {
     public void delete(UUID activityId, Integer version, Operator operator) {
         String name = operatorName(operator);
         int expected = version(version);
+        if (mapper.lockForDeletion(activityId) == null) throw new OpsException(ActivityOpsError.NOT_FOUND);
         ActivityRow current = require(activityId);
         checkVersion(current.version(), expected);
-        if (!deletable(current)) {
+        if (!current.deletable()) {
             throw new OpsException(ActivityOpsError.STATUS_CONFLICT);
         }
         OffsetDateTime at = now();
@@ -399,7 +400,7 @@ public class ActivityOpsService {
             String status = OpsText.enumValue(OpsActivityStatus.class, activity.status(), "status").name();
             if (mapper.upsertActivity(activity.activityId(), values, activity.venueLongitude(),
                     activity.venueLatitude(), status, at) < 1) {
-                throw new IllegalStateException("activity was not written");
+                throw new OpsException(ActivityOpsError.STATUS_CONFLICT);
             }
             SessionAlignment aligned = alignSessions(activity.activityId(), activity.sessions(), at);
             written.add(new ActivityImport.Written(activity.reference(), activity.activityId(), created));
@@ -751,7 +752,7 @@ public class ActivityOpsService {
                 row.eligibilityNote(), row.seatNote(), row.refundNote(), row.enrollmentNotice(),
                 row.waitlistAllowed(), row.teamEnrollmentAllowed(), row.activeWaitlists(),
                 OpsActivityStatus.valueOf(row.status()), row.firstPublishedAt(), row.hasEnrollments(),
-                deletable(row), publishMissing(row, sessions), sessionViews, row.createdAt(), row.updatedAt(),
+                row.deletable(), publishMissing(row, sessions), sessionViews, row.createdAt(), row.updatedAt(),
                 row.version());
     }
 
@@ -761,11 +762,6 @@ public class ActivityOpsService {
                 row.priceMode(), row.priceAmountMinor(), row.minAge(), row.maxAge(), row.eligibilityNote(),
                 row.seatNote(), blank(row.refundNote()), blank(row.enrollmentNotice()), row.waitlistAllowed(),
                 row.teamEnrollmentAllowed());
-    }
-
-    private static boolean deletable(ActivityRow row) {
-        return OpsActivityStatus.DRAFT.name().equals(row.status()) && row.firstPublishedAt() == null
-                && !row.hasEnrollments();
     }
 
     private OpsOrganizationRefView organizationRef(UUID organizationId) {

@@ -23,10 +23,17 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(prefix = "spring.datasource", name = "url")
 public class PageContentOpsService {
     private static final Pattern UPLOAD = Pattern.compile("/(ops-media/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.(?:jpg|webp|png))$");
+    // Rows predating the editor may have been published without a log. Only a recorded draft creation proves origin.
+    private static final String DELETABLE_SLIDE = """
+            s.status='DRAFT' AND EXISTS (SELECT 1 FROM content_home_slide_change c
+                WHERE c.city_code=s.city_code AND c.slide_id=s.id AND c.version=0 AND c.status='DRAFT')
+            AND NOT EXISTS (SELECT 1 FROM content_home_slide_change c
+                WHERE c.city_code=s.city_code AND c.slide_id=s.id AND c.status='PUBLISHED')
+            """;
     private static final String SLIDES = """
             SELECT city_code, id, tag, title_first, title_second, description_first, description_second, action_label,
-                   image_ref, image_alt, tone, target, status, sort_order, version FROM content_home_slide
-            """;
+                   image_ref, image_alt, tone, target, status, sort_order, version,
+            """ + DELETABLE_SLIDE + " AS deletable FROM content_home_slide s ";
     private static final String PORTAL = """
             SELECT id, city_code, content_type, item_code, title, subtitle, highlighted_text, image_url, status,
                    sort_order, version FROM inspection_portal_content
@@ -46,7 +53,7 @@ public class PageContentOpsService {
                              String tone, String target, String status, Integer sortOrder, Integer version) {}
     public record Slide(String cityCode, String id, String tag, String titleFirst, String titleSecond,
                         String descriptionFirst, String descriptionSecond, String actionLabel, String imageUrl,
-                        String imageAlt, String tone, String target, String status, int sortOrder, int version) {}
+                        String imageAlt, String tone, String target, String status, int sortOrder, int version, boolean deletable) {}
     public record PortalInput(String cityCode, String contentType, String itemCode, String title, String subtitle,
                               String highlightedText, String imageUrl, String status, Integer sortOrder, Integer version) {}
     public record Portal(UUID id, String cityCode, String contentType, String itemCode, String title, String subtitle,
@@ -54,8 +61,8 @@ public class PageContentOpsService {
 
     public Page<Slide> slides(String city, int page, int size) {
         OpsText.page(page, size, 100);
-        String filter = city == null || city.isBlank() ? "" : " WHERE city_code=:city";
-        String code = filter.isEmpty() ? "" : cityCode(city);
+        String code = city == null || city.isBlank() ? "" : cityCode(city);
+        String filter = " WHERE status <> 'DELETED'" + (code.isEmpty() ? "" : " AND city_code=:city");
         int count = db.sql("SELECT count(*) FROM content_home_slide" + filter).param("city", code)
                 .query(Integer.class).single();
         var items = db.sql(SLIDES + filter + " ORDER BY city_code, sort_order, id LIMIT :limit OFFSET :start")
@@ -64,7 +71,7 @@ public class PageContentOpsService {
                         rs.getString("title_first"), rs.getString("title_second"), rs.getString("description_first"),
                         rs.getString("description_second"), rs.getString("action_label"), imageUrl(rs.getString("image_ref")),
                         rs.getString("image_alt"), rs.getString("tone"), rs.getString("target"), rs.getString("status"),
-                        rs.getInt("sort_order"), rs.getInt("version"))).list();
+                        rs.getInt("sort_order"), rs.getInt("version"), rs.getBoolean("deletable"))).list();
         return new Page<>(items, count, page, size, (long) page * size < count);
     }
 
@@ -73,7 +80,7 @@ public class PageContentOpsService {
         lockCity(city);
         boolean adding = id == null;
         String slideId = adding ? UUID.randomUUID().toString() : id;
-        String currentImage = adding ? null : db.sql("SELECT image_ref FROM content_home_slide WHERE city_code=? AND id=?")
+        String currentImage = adding ? null : db.sql("SELECT image_ref FROM content_home_slide WHERE city_code=? AND id=? AND status<>'DELETED'")
                 .params(city, slideId).query(String.class).optional().orElseThrow(PageContentOpsService::missing);
         String status = adding ? "DRAFT" : choice(input.status(), Set.of("DRAFT", "PUBLISHED", "OFFLINE"), "status");
         if ("PUBLISHED".equals(status) && db.sql("""
@@ -105,11 +112,37 @@ public class PageContentOpsService {
                 .param("status", status).param("sort", sort(input.sortOrder()));
         if (!adding) statement.param("version", version(input.version()));
         if (statement.update() != 1) throw conflict();
+        recordSlideChange(city, slideId, adding ? 0 : input.version() + 1, status, actor);
+        return slideId;
+    }
+
+    private record SlideRevision(int version, boolean deletable) {}
+
+    @Transactional
+    public void deleteSlide(String city, String id, int expected, OpsActor actor) {
+        lockCity(city);
+        SlideRevision current = db.sql("SELECT version, " + DELETABLE_SLIDE + " AS deletable FROM content_home_slide s "
+                + "WHERE city_code=? AND id=? AND status<>'DELETED' FOR UPDATE")
+                .params(city, id).query(SlideRevision.class).optional().orElseThrow(PageContentOpsService::missing);
+        if (current.version() != version(expected)) throw conflict();
+        if (!current.deletable()) throw new OpsException(SlideError.NOT_DELETABLE);
+        db.sql("UPDATE content_home_slide SET status='DELETED', version=version+1 WHERE city_code=? AND id=?")
+                .params(city, id).update();
+        recordSlideChange(city, id, expected + 1, "DELETED", actor);
+    }
+
+    private enum SlideError implements com.lowaltitude.inspection.ops.common.OpsError {
+        NOT_DELETABLE;
+        public int httpStatus() { return 409; }
+        public String code() { return "OPS_SLIDE_NOT_DELETABLE"; }
+        public String message() { return "仅可删除有新建记录、从未发布的轮播草稿"; }
+    }
+
+    private void recordSlideChange(String city, String id, int revision, String status, OpsActor actor) {
         db.sql("""
                 INSERT INTO content_home_slide_change(city_code,slide_id,version,operator_id,operator_name,status)
                 VALUES(?,?,?,?,?,?)
-                """).params(city, slideId, adding ? 0 : input.version() + 1, actor.accountId(),actor.displayName(),status).update();
-        return slideId;
+                """).params(city, id, revision, actor.accountId(), actor.displayName(), status).update();
     }
 
     public List<Change> slideChanges(String city, String id) {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { ApiClient } from '@/core/http/api-client'
 
+import { onlineExperienceApi } from './online-experience-api'
 import { createVenueApi, deviceBody, projectBody, venueBody } from './venue-api'
 import {
   addDays,
@@ -100,6 +101,10 @@ describe('接口拼法', () => {
     await api.create(draft, 'key-1')
     expect(http.post).toHaveBeenCalledWith('/api/v1/ops/venues', expect.objectContaining({ version: null }),
       { idempotencyKey: 'key-1' })
+    await onlineExperienceApi(http as unknown as ApiClient).removeDraft('i-1', 3)
+    expect(http.delete).toHaveBeenCalledWith('/api/v1/ops/experience-items/i-1', { query: { version: 3 } })
+    await api.removeDraft('v 1', 4)
+    expect(http.delete).toHaveBeenCalledWith('/api/v1/ops/venues/v%201', { query: { version: 4 } })
     await api.publish('v 1', 4, '')
     expect(http.post).toHaveBeenLastCalledWith('/api/v1/ops/venues/v%201/publish', { version: 4, note: null })
   })

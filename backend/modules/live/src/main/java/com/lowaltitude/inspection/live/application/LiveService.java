@@ -77,6 +77,7 @@ public class LiveService {
     private final LivePorts.Reminders reminders;
     private final LivePorts.Reports reports;
     private final LivePorts.CommentFilter filter;
+    private final LivePorts.ItemReferences itemReferences;
     private final Clock clock;
 
     public LiveService(
@@ -86,9 +87,10 @@ public class LiveService {
             LivePorts.Profiles profiles,
             LivePorts.Reminders reminders,
             LivePorts.Reports reports,
-            LivePorts.CommentFilter filter
+            LivePorts.CommentFilter filter,
+            LivePorts.ItemReferences itemReferences
     ) {
-        this(mapper, streams, organizations, profiles, reminders, reports, filter, Clock.systemUTC());
+        this(mapper, streams, organizations, profiles, reminders, reports, filter, itemReferences, Clock.systemUTC());
     }
 
     LiveService(
@@ -99,6 +101,7 @@ public class LiveService {
             LivePorts.Reminders reminders,
             LivePorts.Reports reports,
             LivePorts.CommentFilter filter,
+            LivePorts.ItemReferences itemReferences,
             Clock clock
     ) {
         this.mapper = mapper;
@@ -108,6 +111,7 @@ public class LiveService {
         this.reminders = reminders;
         this.reports = reports;
         this.filter = filter;
+        this.itemReferences = itemReferences;
         this.clock = clock;
     }
 
@@ -403,6 +407,14 @@ public class LiveService {
             throw new LiveException(Error.ENDED);
         }
         OffsetDateTime at = now();
+        List<ItemRow> existing = mapper.findItems(roomId);
+        for (LiveItemDraft item : items) {
+            boolean alreadyLinked = existing.stream().anyMatch(row ->
+                    row.itemType().equals(item.type()) && row.refId().equals(item.refId()));
+            if (!alreadyLinked && !itemReferences.allowsReference(item.type(), item.refId())) {
+                throw new IllegalArgumentException("讲解清单中的关联对象已删除");
+            }
+        }
         mapper.deleteItems(room.id());
         for (int index = 0; index < items.size(); index++) {
             LiveItemDraft item = items.get(index);

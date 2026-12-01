@@ -10,6 +10,7 @@ import com.lowaltitude.inspection.bootstrap.infrastructure.moderation.TencentMod
 import com.lowaltitude.inspection.identity.domain.IdentityOrganizationPort;
 import com.lowaltitude.inspection.identity.domain.IdentityProfile;
 import com.lowaltitude.inspection.identity.domain.IdentityProfilePort;
+import com.lowaltitude.inspection.ops.CatalogReferenceGuard;
 import com.lowaltitude.inspection.support.application.SupportService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,6 +29,11 @@ public class LivePortsConfiguration {
     static final String REPORT_FEEDBACK_TYPE = "CONTENT";
     /** 举报的来源（客服反馈 V002）：直播弹幕。对象是弹幕，所在的是直播间。 */
     static final String REPORT_SOURCE = "LIVE_COMMENT_REPORT";
+
+    @Bean
+    LivePorts.ItemReferences liveItemReferences(CatalogReferenceGuard guard) {
+        return guard::allowsReference;
+    }
 
     @Bean
     LivePorts.Organizations liveOrganizations(IdentityOrganizationPort organizations) {

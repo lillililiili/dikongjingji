@@ -58,7 +58,7 @@ class SupportServiceTest {
                 public void read(UUID customerId, UUID conversationId) {
                     notices.add("read " + customerId + " " + conversationId);
                 }
-            }, new Clock() {
+            }, (type, id) -> !DISABLED.equals(id), new Clock() {
                 @Override
                 public java.time.ZoneId getZone() {
                     return ZoneOffset.UTC;
@@ -125,6 +125,14 @@ class SupportServiceTest {
     }
 
     // ---- 发消息 ----
+
+    @Test
+    void rejectsNewCardsForDeletedResourcesWithoutAppendingAMessage() {
+        UUID conversation = service.open(CUSTOMER, "MERCHANT", ROBOT).conversation().conversationId();
+        assertRejected(Error.NOT_FOUND, () -> service.send(CUSTOMER, conversation, UUID.randomUUID(),
+                new SupportMessageDraft(null, new SupportCardDraft("PRODUCT", DISABLED, "草稿", null))));
+        assertThat(mapper.messages).isEmpty();
+    }
 
     @Test
     void theCustomerSendsTextAndCardsAndTheCounterpartSeesAnUnreadCount() {

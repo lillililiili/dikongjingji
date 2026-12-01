@@ -79,7 +79,7 @@ class MallCatalogOpsServiceTest {
 
     private static ProductRow product(String saleMode, String status, String summary) {
         return new ProductRow(PRODUCT, "ROBOT", "编程机器人探索套装", summary, null, saleMode, null, 0, status, AT, AT, 3,
-                null, null, null);
+                null, null, null, "DRAFT".equals(status));
     }
 
     private static OfferRow offer(String status, Long price, String unit) {
@@ -142,19 +142,20 @@ class MallCatalogOpsServiceTest {
     void onlyDraftsCanBeDeletedAndTheDeletionIsRecorded() {
         given(product("RENT", "DRAFT", null), List.of(), List.of());
         when(mapper.deleteDraft(PRODUCT, 3, AT)).thenReturn(1);
-        assertRejected(() -> service.deleteDraft(PRODUCT, 2, OPERATOR), Error.VERSION_CONFLICT);
-        service.deleteDraft(PRODUCT, 3, OPERATOR);
+        assertRejected(() -> service.deleteDraft(PRODUCT, 3, OPERATOR, MERCHANT), Error.NOT_FOUND);
+        assertRejected(() -> service.deleteDraft(PRODUCT, 2, OPERATOR, null), Error.VERSION_CONFLICT);
+        service.deleteDraft(PRODUCT, 3, OPERATOR, null);
         verify(mapper).insertOperation(eq(PRODUCT), eq("PRODUCT_DELETE"), eq("删除草稿“编程机器人探索套装”"),
                 eq(OPERATOR.accountId()), anyString(), eq(AT));
 
         for (String status : List.of("PUBLISHED", "OFFLINE")) {
             given(product("RENT", status, "一句话"), List.of(), List.of());
-            assertRejected(() -> service.deleteDraft(PRODUCT, 3, OPERATOR), Error.PRODUCT_NOT_DELETABLE);
+            assertRejected(() -> service.deleteDraft(PRODUCT, 3, OPERATOR, null), Error.PRODUCT_NOT_DELETABLE);
         }
         verify(mapper).deleteDraft(PRODUCT, 3, AT);
 
         when(mapper.lockProduct(PRODUCT)).thenReturn(null);
-        assertRejected(() -> service.deleteDraft(PRODUCT, 3, OPERATOR), Error.NOT_FOUND);
+        assertRejected(() -> service.deleteDraft(PRODUCT, 3, OPERATOR, null), Error.NOT_FOUND);
     }
 
     @Test
@@ -308,7 +309,7 @@ class MallCatalogOpsServiceTest {
         when(mapper.findProductByCreateKey(key)).thenReturn(null, PRODUCT, PRODUCT);
         when(mapper.insertProduct("ROBOT", "编程机器人", "BUY", key, null, AT)).thenReturn(PRODUCT);
         when(mapper.findProduct(PRODUCT)).thenReturn(new ProductRow(PRODUCT, "ROBOT", "编程机器人", null, null, "BUY",
-                null, 0, "DRAFT", AT, AT, 0, key, null, null));
+                null, 0, "DRAFT", AT, AT, 0, key, null, null, true));
 
         assertThat(service.create(key, "ROBOT", "编程机器人", "BUY", OPERATOR).created()).isTrue();
         assertThat(service.create(key, "ROBOT", "编程机器人", "BUY", OPERATOR).created()).isFalse();
@@ -317,10 +318,24 @@ class MallCatalogOpsServiceTest {
     }
 
     @Test
+    void importRejectsTombstonesBeforeWritingAnyProductChildren() {
+        var product = new MallCatalogImport.Product(PRODUCT, "P1", "ROBOT", "机器人", null, null, "BUY",
+                null, 0, "DRAFT", List.of(), List.of(), List.of(), List.of());
+        when(mapper.productExists(PRODUCT)).thenReturn(true);
+        when(mapper.upsertProduct(PRODUCT, "ROBOT", "机器人", null, null, "BUY", null, 0, "DRAFT", AT))
+                .thenReturn(0);
+        assertRejected(() -> service.importCatalog(List.of(product), "批次 abcd1234", OPERATOR), Error.VERSION_CONFLICT);
+        verify(mapper, never()).disableSpecs(any(), any());
+        verify(mapper, never()).disablePackItems(any(), any());
+        verify(mapper, never()).insertOperation(eq(PRODUCT), eq("IMPORT"), anyString(), any(), any(), eq(AT));
+    }
+
+    @Test
     void importKeepsAnExistingOfferOfTheSameSpecMerchantAndCity() {
         UUID existing = UUID.randomUUID();
         UUID proposed = UUID.randomUUID();
         when(mapper.productExists(PRODUCT)).thenReturn(true);
+        when(mapper.upsertProduct(PRODUCT, "ROBOT", "机器人", "一句话", null, "BUY", null, 0, "DRAFT", AT)).thenReturn(1);
         when(mapper.skuExists(SKU)).thenReturn(false);
         when(mapper.findSameOffer(SKU, MERCHANT, "370500")).thenReturn(existing);
 

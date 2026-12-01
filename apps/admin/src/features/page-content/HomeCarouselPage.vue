@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { ElMessage } from 'element-plus'
 import { errorMessage } from '@/core/http/api-error'
+import DeleteDraftButton from '@/core/ops/DeleteDraftButton.vue'
 import MediaField from '@/core/ops/MediaField.vue'
 import MediaPreview from '@/core/ops/MediaPreview.vue'
 import PageSection from '@/core/ui/PageSection.vue'
@@ -29,7 +30,7 @@ const backgrounds: Record<string,string> = {SKY:'#dceefa',SUN:'#ffe9cb',VIOLET:'
 function edit(row?: Slide) {
   problem.value = ''
   history.value = row ? () => pageContent.slideChanges(row) : undefined
-  form.value = row ? {...row} : {id:'',version:0,cityCode:list.filters.cityCode,sortOrder:0,tag:'',titleFirst:'',
+  form.value = row ? {...row} : {id:'',version:0,deletable:false,cityCode:list.filters.cityCode,sortOrder:0,tag:'',titleFirst:'',
     titleSecond:'',descriptionFirst:'',descriptionSecond:'',actionLabel:'',imageUrl:'',imageAlt:'',
     tone:'SKY',target:'ACTIVITY',status:'DRAFT'}
 }
@@ -60,7 +61,11 @@ onMounted(() => list.load())
       <el-table-column label="跳转"><template #default="{row}">{{ targetLabels[row.target] }}</template></el-table-column>
       <el-table-column prop="sortOrder" label="顺序" width="80" />
       <el-table-column label="状态" width="100"><template #default="{row}">{{ stateLabels[row.status] }}</template></el-table-column>
-      <el-table-column label="操作" width="90"><template #default="{row}"><el-button link type="primary" @click="edit(row as Slide)">编辑</el-button></template></el-table-column>
+      <el-table-column label="操作" width="150"><template #default="{row}">
+        <el-button link type="primary" @click="edit(row as Slide)">编辑</el-button>
+        <DeleteDraftButton v-if="row.deletable" :name="row.titleFirst + ' ' + row.titleSecond"
+                         :remove="() => pageContent.removeSlide(row as Slide)" @refresh="list.load()" />
+      </template></el-table-column>
     </PagedTable>
     <el-dialog :model-value="!!form" :title="form?.id ? '编辑轮播' : '新增轮播'" width="700px" destroy-on-close
       :close-on-click-modal="false" @close="form=undefined">

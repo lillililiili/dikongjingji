@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -100,6 +101,18 @@ class OpsVenueControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("STOPPED"))
                 .andExpect(jsonPath("$.activeBookingCount").value(2));
+    }
+
+    @Test
+    void onlyAnOperatorWithAVersionCanDeleteADraft() throws Exception {
+        String path = "/api/v1/ops/venues/" + VENUE;
+        mockMvc.perform(delete(path).principal(OpsTestSupport.support()).param("version", "3"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete(path).principal(OpsTestSupport.operator())).andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+        mockMvc.perform(delete(path).principal(OpsTestSupport.operator()).param("version", "3"))
+                .andExpect(status().isNoContent());
+        verify(service).deleteDraft(VENUE, 3, OPERATOR);
     }
 
     @Test

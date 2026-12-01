@@ -60,13 +60,13 @@ class ContentOpsMapperSqlTest {
                 .contains("ON CONFLICT (id) DO UPDATE")
                 .contains("status = EXCLUDED.status, published_at = EXCLUDED.published_at,")
                 .contains("version = content_article.version + 1,")
-                .endsWith("updated_at = EXCLUDED.updated_at");
+                .endsWith("WHERE content_article.deleted_at IS NULL");
         String topic = normalized(sql("upsertTopic"));
         assertThat(topic).startsWith("INSERT INTO content_topic (")
                 .contains("#{row.sample}, #{status}, 0,")
                 .contains("ON CONFLICT (id) DO UPDATE")
                 .contains("status = EXCLUDED.status, version = content_topic.version + 1,")
-                .endsWith("updated_at = EXCLUDED.updated_at");
+                .endsWith("WHERE content_topic.deleted_at IS NULL");
         assertThat(normalized(sql("articleExists")))
                 .isEqualTo("SELECT EXISTS (SELECT 1 FROM content_article WHERE id = #{id})");
         assertThat(normalized(sql("topicExists")))
@@ -91,7 +91,7 @@ class ContentOpsMapperSqlTest {
                 .contains("a.title ILIKE '%' || #{keyword} || '%'");
         assertThat(normalized(sql("findArticles"))).endsWith("ORDER BY a.updated_at DESC, a.id DESC LIMIT #{limit} OFFSET #{offset}");
         assertThat(normalized(sql("findTopics"))).endsWith("ORDER BY t.updated_at DESC, t.id DESC LIMIT #{limit} OFFSET #{offset}");
-        assertThat(normalized(sql("countPlainArticle"))).endsWith("WHERE a.id = #{id} AND a.kind <> 'VIDEO'");
+        assertThat(normalized(sql("countPlainArticle"))).contains("kind <> 'VIDEO' AND deleted_at IS NULL FOR SHARE");
         assertThat(normalized(sql("findChanges"))).endsWith("ORDER BY c.changed_at DESC, c.id DESC LIMIT #{limit}");
     }
 
@@ -127,8 +127,23 @@ class ContentOpsMapperSqlTest {
         }
         assertThat(migration)
                 .contains("ALTER TABLE content_ops_change DROP CONSTRAINT content_ops_change_action_check;")
-                .contains("CHECK (action IN (" + codes(ContentOpsCodes.OpsContentAction.class) + "))")
+                .contains("CHECK (action IN ('CREATE', 'UPDATE', 'PUBLISH', 'OFFLINE', 'IMPORT'))")
                 .doesNotContain("INSERT INTO").doesNotContain("UPDATE content_ops_change");
+    }
+
+    @Test
+    void deletingDraftsRechecksEligibilityAfterLockingAndOnlyMarksThemDeleted() throws Exception {
+        for (String kind : List.of("Article", "Topic")) {
+            assertThat(normalized(sql("delete" + kind + "Draft")))
+                    .contains("SET deleted_at = #{at}", "version = #{version}", "AND deletable");
+        }
+        try (var stream = getClass().getResourceAsStream("/db/migration/content/V008__content_draft_deletion.sql")) {
+            assertThat(stream).isNotNull();
+            assertThat(normalized(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)))
+                    .contains("NOT a.ever_published", "t.deleted_at IS NULL", "a.published_at IS NULL",
+                            "content_video_like", "content_video_comment", "content_topic_item",
+                            "CHECK (action IN (" + codes(ContentOpsCodes.OpsContentAction.class) + "))");
+        }
     }
 
     private static String codes(Class<? extends Enum<?>> type) {

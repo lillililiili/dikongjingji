@@ -61,13 +61,14 @@ class OpsCourseOpenApiContractTest {
 
     @Test
     void everyRouteIsDeclaredAndNeedsALogin() {
-        assertThat(CourseContract.map(contract.root().get("info")).get("version")).isEqualTo("1.1.1");
+        assertThat(CourseContract.map(contract.root().get("info")).get("version")).isEqualTo("1.2.0");
         List<Operation> operations = contract.operations();
         assertThat(operations).extracting(Operation::key).containsExactlyInAnyOrder(
                 "GET /api/v1/ops/courses",
                 "POST /api/v1/ops/courses",
                 "GET /api/v1/ops/courses/{courseId}",
                 "PUT /api/v1/ops/courses/{courseId}",
+                "DELETE /api/v1/ops/courses/{courseId}",
                 "PUT /api/v1/ops/courses/{courseId}/outline",
                 "POST /api/v1/ops/courses/{courseId}/list",
                 "POST /api/v1/ops/courses/{courseId}/unlist",
@@ -108,7 +109,7 @@ class OpsCourseOpenApiContractTest {
         contract.assertEnums();
         Map<String, Object> change = CourseContract.map(CourseContract.map(contract.schemas().get("OpsChange")).get("properties"));
         assertThat(CourseContract.strings(CourseContract.map(change.get("action")).get("enum")))
-                .containsExactly("CREATE", "UPDATE", "OUTLINE", "LIST", "UNLIST");
+                .containsExactly("CREATE", "UPDATE", "OUTLINE", "LIST", "UNLIST", "DELETE");
     }
 
     @Test

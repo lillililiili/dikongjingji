@@ -5,6 +5,7 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsPorts;
 import com.lowaltitude.inspection.identity.domain.IdentityOrganizationPort;
 import com.lowaltitude.inspection.mall.application.MallCatalogReadService;
 import com.lowaltitude.inspection.mall.application.MallProductNotFoundException;
+import com.lowaltitude.inspection.ops.CatalogReferenceGuard;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,6 +28,11 @@ public class ContentOpsPortsConfiguration {
     @Bean
     ContentOpsPorts.Cities contentOpsCities(CityOperationsService cities) {
         return cities::cityName;
+    }
+
+    @Bean
+    ContentOpsPorts.ReferenceTargets contentOpsReferenceTargets(CatalogReferenceGuard guard) {
+        return guard::allowsReference;
     }
 
     @Bean

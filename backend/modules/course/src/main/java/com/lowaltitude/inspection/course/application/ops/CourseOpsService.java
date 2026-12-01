@@ -42,7 +42,7 @@ import com.lowaltitude.inspection.ops.common.OpsText;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 运营端“课程”（S5-5，契约 contracts/openapi-ops-course.yaml 1.1.0）。只给平台运营；写操作带版本号，每次改动记一条改动记录。
+ * 运营端“课程”（契约 contracts/openapi-ops-course.yaml）。只给平台运营；写操作带版本号，每次改动记一条改动记录。
  * 规则见契约的描述。
  */
 public class CourseOpsService {
@@ -129,7 +129,7 @@ public class CourseOpsService {
                 row.lessonCount(),
                 row.activityId(),
                 row.sortOrder(),
-                row.updatedAt())).toList();
+                row.updatedAt(), row.version(), row.deletable())).toList();
         return new OpsCoursePageView(page, size, total, (long) page * size < total, items);
     }
 
@@ -162,6 +162,7 @@ public class CourseOpsService {
             throw new IllegalArgumentException("activityId is required for an offline course only");
         }
         validateSimulation(mode == OpsCourseMode.ONLINE, command.simulationItemId());
+        requireAvailableActivity(command.activityId());
         OffsetDateTime now = now();
         UUID id = UUID.randomUUID();
         mapper.insertCourse(id, command.organizationId(), mode.name(), topic.name(), title, command.activityId(),
@@ -176,6 +177,9 @@ public class CourseOpsService {
         if (draft == null || version == null) {
             throw new IllegalArgumentException("course is required");
         }
+        // 和体验项目编辑页顺序一致，先锁试听项目，再锁要绑定的课程。
+        UUID experience = draft.experienceItemId();
+        boolean trialAvailable = experience == null || mapper.lockExperienceItem(experience) != null;
         CourseRow row = locked(courseId);
         boolean online = isOnline(row);
         OpsCourseTopic topic = OpsText.enumValue(OpsCourseTopic.class, draft.topic(), "topic");
@@ -201,7 +205,6 @@ public class CourseOpsService {
         }
         Long price = draft.priceAmountMinor();
         Integer validity = draft.validityDays();
-        UUID experience = draft.experienceItemId();
         UUID simulation = row.simulationItemId();
         if (draft.simulationItemSpecified()) {
             simulation = draft.simulationItemId();
@@ -219,6 +222,9 @@ public class CourseOpsService {
             if (activity != null || schedule != null) {
                 throw new IllegalArgumentException("an online course has no activity or schedule label");
             }
+            if (!trialAvailable && !Objects.equals(experience, row.experienceItemId())) {
+                throw new IllegalArgumentException("试听项目不存在或已删除");
+            }
             if (experience != null && mapper.countExperienceTaken(experience, courseId) > 0) {
                 throw new OpsException(CourseOpsError.EXPERIENCE_TAKEN);
             }
@@ -233,6 +239,16 @@ public class CourseOpsService {
         }
         if (row.version() != version) {
             throw new OpsException(CourseOpsError.VERSION_CONFLICT);
+        }
+        if (!Objects.equals(activity, row.activityId())) {
+            requireAvailableActivity(activity);
+        }
+        if (!bundles.isEmpty()) {
+            Set<UUID> added = new HashSet<>(bundles);
+            added.removeAll(mapper.findBundledProducts(courseId));
+            if (!added.isEmpty() && mapper.lockProductStatuses(added).contains("DELETED")) {
+                throw new IllegalArgumentException("附带商品已删除");
+            }
         }
         OffsetDateTime now = now();
         if (mapper.updateCourse(courseId, version, topic.name(), title, subtitle, draft.organizationId(), cover,
@@ -393,6 +409,20 @@ public class CourseOpsService {
         return view(found(courseId));
     }
 
+    @Transactional
+    public void deleteDraft(UUID courseId, int version, Operator operator) {
+        if (version < 0) {
+            throw new IllegalArgumentException("version must be non-negative");
+        }
+        CourseRow row = locked(courseId);
+        requireVersion(row, version);
+        OffsetDateTime now = now();
+        if (mapper.deleteDraft(courseId, version, now) == 0) {
+            throw new OpsException(CourseOpsError.NOT_DELETABLE);
+        }
+        record(courseId, "DELETE", "删除课程草稿“" + row.title() + "”", operator, now);
+    }
+
     // ---- 校验 ----
 
     /** 上架前还差的，按页面上的顺序。 */
@@ -443,6 +473,12 @@ public class CourseOpsService {
         }
         if (!organizations.canHostCourses(organizationId)) {
             throw new OpsException(CourseOpsError.ORGANIZATION_UNKNOWN);
+        }
+    }
+
+    private void requireAvailableActivity(UUID activityId) {
+        if (activityId != null && "DELETED".equals(mapper.lockActivityStatus(activityId))) {
+            throw new IllegalArgumentException("挂靠活动已删除");
         }
     }
 

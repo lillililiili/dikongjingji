@@ -45,7 +45,7 @@ public class AgreementOpsService {
     public Page list(String type, int page, int size) {
         OpsText.page(page, size, 100);
         String doc = type == null || type.isBlank() ? "" : type(type);
-        String filter = " WHERE (:doc='' OR a.doc=:doc)";
+        String filter = " WHERE a.deleted_at IS NULL AND (:doc='' OR a.doc=:doc)";
         int total = db.sql("SELECT count(*) FROM platform_agreement a" + filter).param("doc", doc).query(Integer.class).single();
         var items = db.sql(HEADER + filter + " ORDER BY a.doc, a.published_on DESC NULLS FIRST, a.version DESC, a.id LIMIT :size OFFSET :offset")
                 .param("doc", doc).param("size", size).param("offset", (long)(page - 1) * size).query(Header.class).list();
@@ -54,7 +54,7 @@ public class AgreementOpsService {
 
     @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public Detail detail(UUID id) {
-        Header document = db.sql(HEADER + " WHERE a.id=?").param(id).query(Header.class).optional()
+        Header document = db.sql(HEADER + " WHERE a.deleted_at IS NULL AND a.id=?").param(id).query(Header.class).optional()
                 .orElseThrow(() -> new OpsException(Error.MISSING));
         List<Section> sections = db.sql("SELECT title, body FROM platform_agreement_section WHERE agreement_id=? ORDER BY position")
                 .param(id).query(Section.class).list();
@@ -114,9 +114,16 @@ public class AgreementOpsService {
         return detail(id);
     }
 
+    @Transactional
+    public void deleteDraft(UUID id, Integer revision, OpsActor actor) {
+        Header draft = lockDraft(id, revision);
+        db.sql("UPDATE platform_agreement SET deleted_at=now(), revision=revision+1 WHERE id=?").param(id).update();
+        audit(id, draft.revision() + 1, "DELETE", actor);
+    }
+
     private Header lockDraft(UUID id, Integer expected) {
         if (expected == null || expected < 0) throw new IllegalArgumentException("请提供编辑版本");
-        Header row = db.sql(HEADER + " WHERE a.id=? FOR UPDATE OF a").param(id).query(Header.class).optional()
+        Header row = db.sql(HEADER + " WHERE a.deleted_at IS NULL AND a.id=? FOR UPDATE OF a").param(id).query(Header.class).optional()
                 .orElseThrow(() -> new OpsException(Error.MISSING));
         if (row.revision() != expected) throw new OpsException(Error.CONFLICT);
         if (!"DRAFT".equals(row.status())) throw new OpsException(Error.PUBLISHED);

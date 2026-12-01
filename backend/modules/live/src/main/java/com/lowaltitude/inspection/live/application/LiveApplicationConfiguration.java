@@ -20,9 +20,10 @@ public class LiveApplicationConfiguration {
             LivePorts.Profiles profiles,
             LivePorts.Reminders reminders,
             LivePorts.Reports reports,
-            LivePorts.CommentFilter filter
+            LivePorts.CommentFilter filter,
+            LivePorts.ItemReferences itemReferences
     ) {
-        return new LiveService(mapper, streams, organizations, profiles, reminders, reports, filter);
+        return new LiveService(mapper, streams, organizations, profiles, reminders, reports, filter, itemReferences);
     }
 
     /** 运营端“直播间”（S3-1 第三部分）。 */

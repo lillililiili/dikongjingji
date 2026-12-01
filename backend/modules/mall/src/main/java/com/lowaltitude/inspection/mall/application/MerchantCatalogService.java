@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>供给的商家只能是自己：建供给时不认请求里的 merchantId，一律记本机构。</li>
  *   <li>上架前机构的资质要审核通过（身份模块的 qualification_reviewed_at），否则 409 OPS_MERCHANT_NOT_QUALIFIED；
  *       下架、建草稿、改资料不受此限。</li>
- *   <li>可以删除自己的草稿（从没上架过的）；运营端没有删除。</li>
+ *   <li>只能删除自己创建、未使用的商品草稿。</li>
  * </ul>
  * 操作记录里的操作人是商家自己的账号；平台运营在“商品与供给”里能看到这些商品并下架。机构只从令牌里取，由控制器传入。
  */
@@ -76,7 +76,7 @@ public class MerchantCatalogService {
     /** 删除自己的草稿；上架过的只能下架。 */
     @Transactional
     public void delete(UUID merchantId, UUID productId, Integer version, Operator operator) {
-        catalog.deleteDraft(requireOwned(merchantId, productId), version, operator);
+        catalog.deleteDraft(requireOwned(merchantId, productId), version, operator, merchantId);
     }
 
     @Transactional

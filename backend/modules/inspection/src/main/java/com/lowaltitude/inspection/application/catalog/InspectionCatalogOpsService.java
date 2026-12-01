@@ -26,6 +26,7 @@ import com.lowaltitude.inspection.infrastructure.persistence.InspectionCatalogOp
 import com.lowaltitude.inspection.infrastructure.persistence.InspectionCatalogOpsMapper.ServiceDetailRow;
 import com.lowaltitude.inspection.infrastructure.persistence.InspectionCatalogOpsMapper.ServiceFields;
 import com.lowaltitude.inspection.ops.common.OpsChangeView;
+import com.lowaltitude.inspection.ops.common.CatalogServiceReferences;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import com.lowaltitude.inspection.ops.common.OpsText;
 import org.springframework.transaction.annotation.Transactional;
@@ -77,16 +78,14 @@ public class InspectionCatalogOpsService {
 
     private final InspectionCatalogOpsMapper mapper;
     private final IdentityOrganizationPort organizations;
+    private final CatalogServiceReferences references;
     private final Clock clock;
 
-    public InspectionCatalogOpsService(InspectionCatalogOpsMapper mapper, IdentityOrganizationPort organizations) {
-        this(mapper, organizations, Clock.systemUTC());
-    }
-
     InspectionCatalogOpsService(InspectionCatalogOpsMapper mapper, IdentityOrganizationPort organizations,
-                                Clock clock) {
+                                CatalogServiceReferences references, Clock clock) {
         this.mapper = mapper;
         this.organizations = organizations;
+        this.references = references;
         this.clock = clock;
     }
 
@@ -210,12 +209,15 @@ public class InspectionCatalogOpsService {
         ServiceStatus filterStatus = OpsText.optionalEnum(ServiceStatus.class, status, "status");
         String statusName = filterStatus == null ? null : filterStatus.name();
         long total = mapper.countServices(filterKeyword, filterCategory, filterCity, statusName);
-        List<ServiceRowView> items = mapper.findServices(filterKeyword, filterCategory, filterCity, statusName, size,
-                        Math.multiplyExact(page - 1, size)).stream()
+        var rows = mapper.findServices(filterKeyword, filterCategory, filterCity, statusName, size,
+                Math.multiplyExact(page - 1, size));
+        var candidates = rows.stream().filter(row -> row.unusedDraft()).map(row -> row.serviceId()).toList();
+        Set<UUID> inUse = candidates.isEmpty() ? Set.of() : references.referencedServiceIds("INSPECTION_SERVICE", candidates);
+        List<ServiceRowView> items = rows.stream()
                 .map(row -> new ServiceRowView(row.serviceId(), row.serviceNo(), row.title(), row.categoryCode(),
                         row.categoryName(), row.providerId(), row.providerName(), priceMode(row.priceMode()),
                         row.startingAmountMinor(), ServiceStatus.valueOf(row.status()), row.coverUrl(),
-                        Math.toIntExact(row.cityCount()), row.updatedAt(), row.version()))
+                        Math.toIntExact(row.cityCount()), row.updatedAt(), row.version(), row.unusedDraft() && !inUse.contains(row.serviceId())))
                 .toList();
         return new ServicePageView(page, size, total, (long) page * size < total, items);
     }
@@ -336,7 +338,7 @@ public class InspectionCatalogOpsService {
                     priced ? service.unitLabel() : null, service.priceNote(), service.cancellationNote(),
                     service.availability(), service.primaryAction(), service.includesReport());
             if (mapper.upsertService(service.serviceId(), serviceNo, status.name(), fields, at) != 1) {
-                throw new IllegalStateException("inspection service was not written");
+                throw new OpsException(InspectionCatalogOpsError.VERSION_CONFLICT);
             }
             mapper.disableOtherCities(service.serviceId(), cityCodes, at);
             for (String code : cityCodes) {
@@ -775,6 +777,20 @@ public class InspectionCatalogOpsService {
         return row;
     }
 
+    @Transactional
+    public void deleteUnused(UUID serviceId, Integer version, UUID operatorId, String operatorName) {
+        int expected = version(version);
+        Integer current = mapper.lockVersion(serviceId);
+        if (current == null) throw new OpsException(InspectionCatalogOpsError.NOT_FOUND);
+        if (current != expected) throw new OpsException(InspectionCatalogOpsError.VERSION_CONFLICT);
+        OffsetDateTime at = now();
+        if (!references.referencedServiceIds("INSPECTION_SERVICE", List.of(serviceId)).isEmpty()
+                || mapper.deleteUnused(serviceId, expected, at) != 1) {
+            throw new OpsException(InspectionCatalogOpsError.NOT_DELETABLE);
+        }
+        record(SERVICE, serviceId, "DELETE", "删除未上架的巡检服务草稿", operatorId, OpsText.operatorName(operatorName), at);
+    }
+
     private ServiceDetailRow requireService(UUID serviceId) {
         ServiceDetailRow row = serviceId == null ? null : mapper.findService(serviceId);
         if (row == null) {
@@ -938,7 +954,7 @@ public class InspectionCatalogOpsService {
     public record ServiceRowView(UUID serviceId, String serviceNo, String title, String categoryCode,
                                  String categoryName, UUID providerId, String providerName, PriceMode priceMode,
                                  Long startingAmountMinor, ServiceStatus status, String coverUrl, int cityCount,
-                                 OffsetDateTime updatedAt, int version) {
+                                 OffsetDateTime updatedAt, int version, boolean deletable) {
     }
 
     public record ServicePageView(int page, int size, long total, boolean hasMore, List<ServiceRowView> items) {

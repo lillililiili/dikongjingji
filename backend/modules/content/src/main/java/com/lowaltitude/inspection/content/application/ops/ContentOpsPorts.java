@@ -21,6 +21,11 @@ public interface ContentOpsPorts {
         Optional<String> cityName(String cityCode);
     }
 
+    /** 在当前事务内锁定可识别的外部商品、活动、场馆，返回是否允许建立关联。 */
+    interface ReferenceTargets {
+        boolean allowsReference(String type, UUID id);
+    }
+
     /** 商城模块：这件商品在这个城市有没有在售（专题的商家内容只挂本城在卖的商品）。 */
     interface Products {
         boolean soldIn(UUID productId, String cityCode);

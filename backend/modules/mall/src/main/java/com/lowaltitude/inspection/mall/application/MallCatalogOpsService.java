@@ -129,7 +129,7 @@ public class MallCatalogOpsService {
                 .map(row -> new OpsProductSummaryView(row.productId(), MallCategory.valueOf(row.category()),
                         row.name(), MallSaleMode.valueOf(row.saleMode()), OpsProductStatus.valueOf(row.status()),
                         row.coverUrl(), row.skuCount(), row.activeOfferCount(), row.updatedAt(), row.version(),
-                        row.ownerOrganizationId(), row.ownerName()))
+                        row.ownerOrganizationId(), row.ownerName(), row.deletable()))
                 .toList();
         return new OpsProductPageView(page, size, total, (long) page * size < total, items);
     }
@@ -263,24 +263,27 @@ public class MallCatalogOpsService {
         return detail(id);
     }
 
-    /** 删除草稿：只有从没上架过的能删（上架过的可能有订单、询价引用，只能下架）。商家工作台用。 */
+    /** ownerId 由服务端的操作身份决定，平台为 null。 */
     @Transactional
-    public void deleteDraft(UUID productId, Integer version, Operator operator) {
+    public void deleteDraft(UUID productId, Integer version, Operator operator, UUID ownerId) {
         requireOperator(operator);
-        if (version == null) {
-            throw new IllegalArgumentException("version is required");
+        if (version == null || version < 0) {
+            throw new IllegalArgumentException("a non-negative version is required");
         }
         UUID id = lock(productId);
         ProductRow row = mapper.findProduct(id);
+        if (!Objects.equals(row.ownerOrganizationId(), ownerId)) {
+            throw new MallOpsException(Error.NOT_FOUND);
+        }
         if (row.version() != version) {
             throw new MallOpsException(Error.VERSION_CONFLICT);
         }
-        if (!OpsProductStatus.DRAFT.name().equals(row.status())) {
+        if (!row.deletable()) {
             throw new MallOpsException(Error.PRODUCT_NOT_DELETABLE);
         }
         OffsetDateTime at = now();
         if (mapper.deleteDraft(id, version, at) != 1) {
-            throw new MallOpsException(Error.VERSION_CONFLICT);
+            throw new MallOpsException(Error.PRODUCT_NOT_DELETABLE);
         }
         record(id, OpsCatalogAction.PRODUCT_DELETE, "删除草稿“" + row.name() + "”", operator, at);
     }
@@ -526,9 +529,12 @@ public class MallCatalogOpsService {
         List<MallCatalogImport.Written> written = new ArrayList<>();
         for (MallCatalogImport.Product product : products) {
             boolean productCreated = !mapper.productExists(product.productId());
-            mapper.upsertProduct(product.productId(), product.category(), product.name(), blankToNull(product.summary()),
+            int updated = mapper.upsertProduct(product.productId(), product.category(), product.name(), blankToNull(product.summary()),
                     blankToNull(product.coverUrl()), product.saleMode(), blankToNull(product.experienceBadge()),
                     product.sortOrder(), product.status(), at);
+            if (updated != 1) {
+                throw new MallOpsException(Error.VERSION_CONFLICT);
+            }
             written.add(new MallCatalogImport.Written(MallCatalogImport.Kind.PRODUCT, product.reference(),
                     product.productId(), productCreated));
             if (product.sellingPoints() != null) {
@@ -604,7 +610,7 @@ public class MallCatalogOpsService {
                         row.coverUrl(), MallSaleMode.valueOf(row.saleMode()),
                         row.experienceBadge() == null ? null : MallExperienceBadge.valueOf(row.experienceBadge()),
                         row.sortOrder(), productStatus(row.status()), row.createdAt(), row.updatedAt(),
-                        row.version(), row.ownerOrganizationId(), row.ownerName()),
+                        row.version(), row.ownerOrganizationId(), row.ownerName(), row.deletable()),
                 mapper.findSellingPoints(id),
                 mapper.findSpecs(id).stream().map(spec -> new OpsSpecView(spec.label(), spec.value())).toList(),
                 mapper.findPackItems(id).stream().map(item -> new OpsPackItemView(item.name(), item.quantity()))

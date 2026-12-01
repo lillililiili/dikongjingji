@@ -19,6 +19,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.application.catalog.InspectionCatalogOpsService.ItemDraft;
@@ -33,6 +34,7 @@ import com.lowaltitude.inspection.infrastructure.persistence.InspectionCatalogOp
 import com.lowaltitude.inspection.infrastructure.persistence.InspectionCatalogOpsMapper.ServiceDetailRow;
 import com.lowaltitude.inspection.infrastructure.persistence.InspectionCatalogOpsMapper.ServiceFields;
 import com.lowaltitude.inspection.ops.common.OpsException;
+import com.lowaltitude.inspection.ops.common.CatalogServiceReferences;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -48,8 +50,23 @@ class InspectionCatalogOpsServiceTest {
 
     private final InspectionCatalogOpsMapper mapper = mock(InspectionCatalogOpsMapper.class);
     private final IdentityOrganizationPort organizations = mock(IdentityOrganizationPort.class);
-    private final InspectionCatalogOpsService service = new InspectionCatalogOpsService(mapper, organizations,
+    private final CatalogServiceReferences references = mock(CatalogServiceReferences.class);
+    private final InspectionCatalogOpsService service = new InspectionCatalogOpsService(mapper, organizations, references,
             Clock.fixed(Instant.parse("2026-11-23T02:00:00Z"), ZoneOffset.UTC));
+
+    @Test
+    void deletingUnusedServiceRechecksVersionAndReferencesUnderLock() {
+        when(mapper.lockVersion(SERVICE)).thenReturn(3);
+        when(references.referencedServiceIds("INSPECTION_SERVICE", List.of(SERVICE)))
+                .thenReturn(Set.of(SERVICE), Set.of());
+        assertThatThrownBy(() -> service.deleteUnused(SERVICE, 2, OPERATOR, "运营"))
+                .isInstanceOfSatisfying(OpsException.class, e -> assertThat(e.error()).isEqualTo(InspectionCatalogOpsError.VERSION_CONFLICT));
+        assertThatThrownBy(() -> service.deleteUnused(SERVICE, 3, OPERATOR, "运营"))
+                .isInstanceOfSatisfying(OpsException.class, e -> assertThat(e.error()).isEqualTo(InspectionCatalogOpsError.NOT_DELETABLE));
+        when(mapper.deleteUnused(SERVICE, 3, NOW)).thenReturn(1);
+        service.deleteUnused(SERVICE, 3, OPERATOR, "运营");
+        verify(mapper).insertChange(eq("SERVICE"), eq(SERVICE), eq("DELETE"), anyString(), eq(OPERATOR), eq("运营"), eq(NOW));
+    }
 
     @BeforeEach
     void setUp() {

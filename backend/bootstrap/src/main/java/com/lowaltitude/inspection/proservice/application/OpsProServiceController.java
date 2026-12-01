@@ -12,6 +12,7 @@ import com.lowaltitude.inspection.proservice.application.ProServiceOpsService.Pa
 import com.lowaltitude.inspection.proservice.application.ProServiceOpsService.ServiceDraft;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -69,6 +70,14 @@ public final class OpsProServiceController {
                              @RequestBody ServiceRequest request) {
         OpsActor actor = actors.operator(authentication);
         return service.update(serviceId, request.draft(), request.version(), actor.accountId(), actor.displayName());
+    }
+
+    @DeleteMapping(SERVICE)
+    public ProServiceOpsService.DeletedDraft delete(Authentication authentication, @PathVariable UUID serviceId,
+                                                     @RequestParam Integer version) {
+        OpsActor actor = actors.operator(authentication);
+        service.deleteDraft(serviceId, version, actor.accountId(), actor.displayName());
+        return new ProServiceOpsService.DeletedDraft(serviceId);
     }
 
     @PostMapping(SERVICE + "/publish")

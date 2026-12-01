@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { errorMessage } from '@/core/http/api-error'
+import DeleteDraftButton from '@/core/ops/DeleteDraftButton.vue'
 import { confirmAction, showError } from '@/core/ui/feedback'
 import PageSection from '@/core/ui/PageSection.vue'
 import PagedTable from '@/core/ui/PagedTable.vue'
@@ -80,9 +81,11 @@ onMounted(list.load)
       <el-table-column prop="version" label="版本号" />
       <el-table-column label="生效日期"><template #default="{row}">{{ row.effectiveOn || '待填写' }}</template></el-table-column>
       <el-table-column label="状态"><template #default="{row}">{{ statusLabels[(row as AgreementHeader).status] }}</template></el-table-column>
-      <el-table-column label="操作" width="150"><template #default="{row}">
+      <el-table-column label="操作" width="200"><template #default="{row}">
         <el-button link type="primary" @click="open(row as AgreementHeader,'preview')">预览</el-button>
         <el-button v-if="row.status==='DRAFT'" link type="primary" @click="open(row as AgreementHeader,'edit')">编辑</el-button>
+        <DeleteDraftButton v-if="row.status==='DRAFT'" :name="row.title + ' ' + row.version"
+                         :remove="() => agreements.remove(row as AgreementHeader)" @refresh="list.load()" />
       </template></el-table-column>
     </PagedTable>
     <el-dialog :model-value="!!draft" :title="mode==='preview'?'协议预览':'编辑协议草稿'" width="690px"

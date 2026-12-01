@@ -19,8 +19,9 @@ export interface Place extends PlaceInput {
   sortOrder: number
   version: number
   sample: boolean
+  deletable: boolean
 }
-export interface PlaceChange { version: number; changedAt: string; operatorName: string; previous: Place | null; current: Place }
+export interface PlaceChange { version: number; changedAt: string; operatorName: string; previous: Place | null; current: Place | null }
 export interface PlaceFilters { cityCode: string; keyword: string; status: '' | 'on' | 'off' }
 
 export function newPlaceId(): string {
@@ -42,6 +43,7 @@ export function createMapPlacesApi(http: ApiClient) {
         published: filters.status === '' ? undefined : filters.status === 'on', page, size })
     },
     save(id: string, values: PlaceInput) { return http.put<Place>(base + '/' + encodeURIComponent(id), values) },
+    remove(id: string, version: number) { return http.delete<void>(base + '/' + encodeURIComponent(id), { query: { version } }) },
     changes(id: string) { return http.get<PlaceChange[]>(base + '/' + encodeURIComponent(id) + '/changes') },
   }
 }

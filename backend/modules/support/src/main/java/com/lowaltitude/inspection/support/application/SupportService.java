@@ -49,15 +49,17 @@ public class SupportService {
     private final SupportPorts.Organizations organizations;
     private final SupportPorts.Profiles profiles;
     private final SupportPorts.Notifier notifier;
+    private final SupportPorts.CardTargets cardTargets;
     private final Clock clock;
 
     public SupportService(
             SupportMapper mapper,
             SupportPorts.Organizations organizations,
             SupportPorts.Profiles profiles,
-            SupportPorts.Notifier notifier
+            SupportPorts.Notifier notifier,
+            SupportPorts.CardTargets cardTargets
     ) {
-        this(mapper, organizations, profiles, notifier, Clock.systemUTC());
+        this(mapper, organizations, profiles, notifier, cardTargets, Clock.systemUTC());
     }
 
     SupportService(
@@ -65,12 +67,14 @@ public class SupportService {
             SupportPorts.Organizations organizations,
             SupportPorts.Profiles profiles,
             SupportPorts.Notifier notifier,
+            SupportPorts.CardTargets cardTargets,
             Clock clock
     ) {
         this.mapper = mapper;
         this.organizations = organizations;
         this.profiles = profiles;
         this.notifier = notifier;
+        this.cardTargets = cardTargets;
         this.clock = clock;
     }
 
@@ -385,6 +389,9 @@ public class SupportService {
     private UUID insert(UUID conversationId, int seq, SupportSenderSide side, UUID senderId, Body body,
                         UUID idempotencyKey, String hash, OffsetDateTime at) {
         SupportCardDraft card = body.card();
+        if (card != null && !cardTargets.allowsReference(card.type(), card.refId())) {
+            throw new SupportException(Error.NOT_FOUND);
+        }
         return mapper.insertMessage(conversationId, seq, side.name(), senderId, body.kind().name(), body.text(),
                 card == null ? null : card.type(),
                 card == null ? null : card.refId(),

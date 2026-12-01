@@ -34,6 +34,11 @@ public final class LivePorts {
         void report(UUID accountId, UUID idempotencyKey, String text, UUID roomId, UUID commentId);
     }
 
+    /** 对新增讲解项锁住已知目标并检查其删除状态。 */
+    public interface ItemReferences {
+        boolean allowsReference(String type, UUID id);
+    }
+
     /** 弹幕的关键词过滤。true 表示不能发。 */
     public interface CommentFilter {
 

@@ -26,6 +26,22 @@ public interface ActivityOpsMapper {
               AND (CAST(#{status} AS varchar) IS NULL OR a.status = #{status})
             """;
 
+    // A draft may already be linked by another editor. Ignore links whose owning draft was also removed.
+    String DELETABLE = """
+            (a.status = 'DRAFT' AND a.draft_only_since_creation AND a.first_published_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM activity_enrollment e WHERE e.activity_id = a.id)
+             AND NOT EXISTS (SELECT 1 FROM activity_waitlist w WHERE w.activity_id = a.id)
+             AND NOT EXISTS (SELECT 1 FROM course c WHERE c.activity_id = a.id AND c.deleted_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM content_topic_item i JOIN content_topic t ON t.id=i.topic_id
+                             WHERE i.item_type='ACTIVITY' AND i.item_id=a.id AND t.deleted_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM content_article_ref r JOIN content_article c ON c.id=r.article_id
+                             WHERE r.ref_type='ACTIVITY' AND r.ref_id=a.id AND c.deleted_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM live_room_item i WHERE i.item_type='ACTIVITY' AND i.ref_id=a.id)
+             AND NOT EXISTS (SELECT 1 FROM favorite_item f WHERE f.target_type='ACTIVITY' AND f.target_id=a.id)
+             AND NOT EXISTS (SELECT 1 FROM support_message m WHERE m.card_type='ACTIVITY' AND m.card_ref_id=a.id)
+            ) deletable
+            """;
+
     String ACTIVITY_COLUMNS = """
             SELECT a.id, a.type, a.title, a.subtitle, a.cover_url, a.organizer_id, a.co_organizer_id, a.city_code,
                    a.venue_name, a.venue_address, a.schedule_note, a.price_mode, a.price_amount_minor,
@@ -38,7 +54,8 @@ public interface ActivityOpsMapper {
                    ) has_enrollments,
                    a.waitlist_allowed, a.team_enrollment_allowed,
                    (SELECT count(*) FROM activity_waitlist w
-                    WHERE w.activity_id = a.id AND w.status IN ('WAITING', 'OFFERED'))::integer active_waitlists
+                    WHERE w.activity_id = a.id AND w.status IN ('WAITING', 'OFFERED'))::integer active_waitlists,
+            """ + DELETABLE + """
             FROM activity a
             """;
 
@@ -58,7 +75,8 @@ public interface ActivityOpsMapper {
                     WHERE s.activity_id = a.id AND s.status = 'ACTIVE' AND s.starts_at > #{now}) next_starts_at,
                    (SELECT coalesce(sum(s.enrolled_count), 0) FROM activity_session s
                     WHERE s.activity_id = a.id AND s.status = 'ACTIVE')::integer enrolled_count,
-                   a.updated_at, a.version
+                   a.updated_at, a.version,
+            """ + DELETABLE + """
             FROM activity a
             """ + LIST_FILTER + """
             ORDER BY a.updated_at DESC, a.id DESC
@@ -73,6 +91,9 @@ public interface ActivityOpsMapper {
             @Param("limit") int limit,
             @Param("offset") int offset
     );
+
+    @Select("SELECT id FROM activity WHERE id=#{activityId} AND status <> 'DELETED' FOR UPDATE")
+    UUID lockForDeletion(@Param("activityId") UUID activityId);
 
     @Select(ACTIVITY_COLUMNS + """
             WHERE a.id = #{activityId}
@@ -260,6 +281,7 @@ public interface ActivityOpsMapper {
                                           ELSE activity.first_published_at END,
                 version = activity.version + 1,
                 updated_at = EXCLUDED.updated_at
+            WHERE activity.status <> 'DELETED'
             """)
     int upsertActivity(@Param("id") UUID id, @Param("d") ActivityValues values, @Param("longitude") Double longitude,
                        @Param("latitude") Double latitude, @Param("status") String status,
@@ -381,7 +403,8 @@ public interface ActivityOpsMapper {
             boolean waitlistAllowed,
             boolean teamEnrollmentAllowed,
             /** 还在排队或已转正（待确认、待付款前）的候补条数。 */
-            int activeWaitlists
+            int activeWaitlists,
+            boolean deletable
     ) {
     }
 
@@ -398,7 +421,8 @@ public interface ActivityOpsMapper {
             OffsetDateTime nextStartsAt,
             int enrolledCount,
             OffsetDateTime updatedAt,
-            int version
+            int version,
+            boolean deletable
     ) {
     }
 

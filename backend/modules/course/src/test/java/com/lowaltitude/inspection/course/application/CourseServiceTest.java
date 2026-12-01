@@ -134,6 +134,52 @@ class CourseServiceTest {
     }
 
     @Test
+    void onlineCourseUpdatesLockNewTrialEntriesBeforeBindingThem() {
+        CourseOpsMapper writes = mock(CourseOpsMapper.class);
+        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
+                simulations, Clock.fixed(NOW, ZoneOffset.UTC));
+        UUID trial = UUID.randomUUID();
+        when(organizations.canHostCourses(ORG)).thenReturn(true);
+        when(mapper.lockCourse(FLY)).thenReturn(online(FLY, 19900L, "DRAFT"));
+        CourseDraft edit = new CourseDraft("DRONE", "录播课", null, ORG, null, List.of(), 19900L, 365,
+                null, null, null, List.of(), List.of(), List.of(), trial, null, false, List.of(), null, null, 0);
+        Operator operator = new Operator(ACCOUNT, "课程运营");
+        assertThatThrownBy(() -> operations.update(FLY, edit, 1, operator))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("试听项目");
+        verify(writes, never()).countExperienceTaken(trial, FLY);
+
+        when(writes.lockExperienceItem(trial)).thenReturn(trial);
+        when(writes.countExperienceTaken(trial, FLY)).thenReturn(1L);
+        assertThatThrownBy(() -> operations.update(FLY, edit, 1, operator)).isInstanceOfSatisfying(OpsException.class,
+                failure -> assertThat(failure.error()).isEqualTo(CourseOpsError.EXPERIENCE_TAKEN));
+    }
+
+    @Test
+    void newCourseLinksRejectDeletedActivitiesAndBundledProducts() {
+        CourseOpsMapper writes = mock(CourseOpsMapper.class);
+        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
+                simulations, Clock.fixed(NOW, ZoneOffset.UTC));
+        when(organizations.canHostCourses(ORG)).thenReturn(true);
+        when(writes.lockActivityStatus(ACTIVITY)).thenReturn("DELETED");
+        Operator operator = new Operator(ACCOUNT, "课程运营");
+        CreateCommand offline = new CreateCommand("OFFLINE", "DRONE", "线下班", ORG, ACTIVITY, null);
+        assertThatThrownBy(() -> operations.create(offline, operator))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("挂靠活动已删除");
+
+        UUID existing = UUID.randomUUID();
+        UUID added = UUID.randomUUID();
+        when(mapper.lockCourse(FLY)).thenReturn(online(FLY, 19900L, "DRAFT"));
+        when(writes.findBundledProducts(FLY)).thenReturn(List.of(existing));
+        when(writes.lockProductStatuses(Set.of(added))).thenReturn(List.of("DELETED"));
+        CourseDraft edit = new CourseDraft("DRONE", "录播课", null, ORG, null, List.of(), 19900L, 365,
+                null, null, null, List.of(), List.of(), List.of(), null, null, false,
+                List.of(existing, added), null, null, 0);
+        assertThatThrownBy(() -> operations.update(FLY, edit, 1, operator))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("附带商品已删除");
+        verify(writes).lockProductStatuses(Set.of(added));
+    }
+
+    @Test
     void operationsRejectInvalidSimulationTargetsOnCreationAndUpdate() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
         CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
@@ -364,6 +410,26 @@ class CourseServiceTest {
     private static void refused(Runnable call, Error error) {
         assertThatThrownBy(call::run).isInstanceOfSatisfying(CourseException.class,
                 exception -> assertThat(exception.error()).isEqualTo(error));
+    }
+
+    @Test
+    void draftRemovalChecksTheDisplayedVersionAndAuditsOnlySuccessfulWrites() {
+        CourseOpsMapper writes = mock(CourseOpsMapper.class);
+        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
+                simulations, Clock.fixed(NOW, ZoneOffset.UTC));
+        Operator operator = new Operator(ACCOUNT, "课程运营");
+        when(mapper.lockCourse(FLY)).thenReturn(online(FLY, null, "DRAFT"));
+
+        assertThatThrownBy(() -> operations.deleteDraft(FLY, 0, operator))
+                .isInstanceOfSatisfying(OpsException.class, ex -> assertThat(ex.error()).isEqualTo(CourseOpsError.VERSION_CONFLICT));
+        verify(writes, never()).deleteDraft(any(), anyInt(), any());
+        assertThatThrownBy(() -> operations.deleteDraft(FLY, 1, operator))
+                .isInstanceOfSatisfying(OpsException.class, ex -> assertThat(ex.error()).isEqualTo(CourseOpsError.NOT_DELETABLE));
+        verify(writes, never()).insertChange(any(), any(), any(), any(), any(), any());
+
+        when(writes.deleteDraft(FLY, 1, AT)).thenReturn(1);
+        operations.deleteDraft(FLY, 1, operator);
+        verify(writes).insertChange(eq(FLY), eq("DELETE"), any(), eq(ACCOUNT), eq("课程运营"), eq(AT));
     }
 
     private static CourseRow online(UUID id, Long price, String status) {

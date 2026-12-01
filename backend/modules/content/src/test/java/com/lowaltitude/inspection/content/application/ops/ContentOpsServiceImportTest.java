@@ -47,12 +47,13 @@ class ContentOpsServiceImportTest {
             "平台运营（示例）");
 
     private final FakeStore store = new FakeStore();
+    private final java.util.Set<UUID> deletedTargets = new java.util.HashSet<>();
     private final ContentOpsService service = new ContentOpsService(store, store,
             id -> Optional.ofNullable(Map.of(EAGLE, new ContentOpsPorts.Organization(EAGLE, "鹰眼智能巡检", "PROVIDER"))
                     .get(id)),
             code -> DONGYING.equals(code) ? Optional.of("东营市") : Optional.empty(),
             (productId, city) -> false,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            (type, id) -> !deletedTargets.contains(id), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void firstImportCreatesThePublishedArticleWithItsBlocksMentionsAndAnImportRecord() {
@@ -98,6 +99,38 @@ class ContentOpsServiceImportTest {
         assertThat(service.articleChanges(ARTICLE)).extracting(change -> change.summary())
                 .containsExactly("批量导入（批次 2）更新图文“园区夜巡怎么做”，状态 OFFLINE",
                         "批量导入（批次 1）新建图文“园区夜巡怎么做”，状态 PUBLISHED");
+    }
+
+    @Test
+    void importingCannotMakeAPublishedDraftDeletableOrReuseADeletedId() {
+        var importedArticle = article(ARTICLE, "A1", "DRAFT", null, null, null);
+        service.importContent(List.of(importedArticle), List.of(topic("PUBLISHED", null)), "第一批", OPERATOR);
+        service.importContent(List.of(), List.of(topic("DRAFT", null)), "第二批", OPERATOR);
+        assertThatThrownBy(() -> service.deleteTopic(TOPIC, 1, OPERATOR))
+                .isInstanceOfSatisfying(OpsException.class,
+                        failure -> assertThat(failure.error()).isEqualTo(ContentOpsError.NOT_DELETABLE));
+        service.deleteArticle(ARTICLE, false, 0, OPERATOR);
+        assertThatThrownBy(() -> service.importContent(List.of(importedArticle), List.of(), "第三批", OPERATOR))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.importContent(List.of(),
+                List.of(topic("DRAFT", List.of(new ContentImport.TopicItem(1, "ARTICLE", ARTICLE)))), "第四批", OPERATOR))
+                .isInstanceOfSatisfying(OpsException.class,
+                        failure -> assertThat(failure.error()).isEqualTo(ContentOpsError.ARTICLE_UNKNOWN));
+    }
+
+    @Test
+    void importsRejectDeletedExternalLinksBeforeWriting() {
+        deletedTargets.add(DOG);
+        assertThatThrownBy(() -> service.importContent(
+                List.of(article(ARTICLE, "A1", "DRAFT", null, null, mentions())), List.of(), "导入", OPERATOR))
+                .isInstanceOfSatisfying(OpsException.class,
+                        failure -> assertThat(failure.error()).isEqualTo(ContentOpsError.TARGET_DELETED));
+        deletedTargets.add(VENUE);
+        assertThatThrownBy(() -> service.importContent(List.of(),
+                List.of(topic("DRAFT", List.of(new ContentImport.TopicItem(1, "VENUE", VENUE)))), "导入", OPERATOR))
+                .isInstanceOfSatisfying(OpsException.class,
+                        failure -> assertThat(failure.error()).isEqualTo(ContentOpsError.TARGET_DELETED));
+        assertThat(store.changes).isEmpty();
     }
 
     @Test

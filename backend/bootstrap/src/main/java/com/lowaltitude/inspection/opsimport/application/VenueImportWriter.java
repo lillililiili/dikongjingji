@@ -2,11 +2,17 @@ package com.lowaltitude.inspection.opsimport.application;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.TreeSet;
+import java.util.UUID;
 
 import com.lowaltitude.inspection.experience.application.OnlineExperienceOpsService;
 import com.lowaltitude.inspection.experience.application.ops.VenueImport;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsError;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsService;
+import com.lowaltitude.inspection.ops.CatalogReferenceGuard;
 import com.lowaltitude.inspection.ops.OpsActor;
+import com.lowaltitude.inspection.ops.common.OpsException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
@@ -22,12 +28,26 @@ public class VenueImportWriter {
     private final VenueOpsService venues;
     private final OnlineExperienceOpsService experiences;
 
-    public VenueImportWriter(VenueOpsService venues, OnlineExperienceOpsService experiences) {
+    private final CatalogReferenceGuard references;
+
+    public VenueImportWriter(VenueOpsService venues, OnlineExperienceOpsService experiences, CatalogReferenceGuard references) {
         this.venues = venues;
         this.experiences = experiences;
+        this.references = references;
     }
 
     public List<OpsImportPorts.Written> write(VenueImportRecords.Batch batch, String batchLabel, OpsImportPorts.Actor actor) {
+        // 和商品删除互斥。设备和线上体验可引用同一商品，每个商品只锁一次。
+        var productIds = new TreeSet<UUID>();
+        for (var venue : batch.venues()) {
+            if (venue.devices() != null) venue.devices().stream().map(VenueImportRecords.Device::productId)
+                    .filter(Objects::nonNull).forEach(productIds::add);
+        }
+        batch.experienceItems().stream().map(VenueImportRecords.ExperienceItem::productId)
+                .filter(Objects::nonNull).forEach(productIds::add);
+        for (UUID id : productIds) {
+            if (!references.allowsReference("PRODUCT", id)) throw new OpsException(VenueOpsError.PRODUCT_UNKNOWN);
+        }
         List<OpsImportPorts.Written> written = new ArrayList<>();
         for (VenueImport.Written item : venues.importVenues(batch.venues().stream().map(VenueImportWriter::venue).toList(),
                 batchLabel, new VenueOpsService.Operator(actor.accountId(), actor.displayName()))) {

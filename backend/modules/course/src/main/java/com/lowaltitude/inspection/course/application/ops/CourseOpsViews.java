@@ -79,7 +79,9 @@ public final class CourseOpsViews {
             int lessonCount,
             UUID activityId,
             int sortOrder,
-            OffsetDateTime updatedAt
+            OffsetDateTime updatedAt,
+            int version,
+            boolean deletable
     ) {
     }
 

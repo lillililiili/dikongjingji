@@ -31,6 +31,7 @@ class OpsContentOpenApiContractTest {
             .response("OpsContentPage", ContentOpsViews.OpsContentPageView.class)
             .response("OpsTopicSummary", ContentOpsViews.OpsTopicSummaryView.class)
             .response("OpsTopicPage", ContentOpsViews.OpsTopicPageView.class)
+            .response("DeletedDraft", ContentOpsViews.DeletedDraft.class)
             .response("OpsChange", OpsChangeView.class)
             .request("OpsArticleRequest", OpsContentController.ArticleRequest.class, "kind", "title", "authorKind")
             .request("OpsBlockRequest", OpsContentController.BlockRequest.class, "type")
@@ -61,7 +62,7 @@ class OpsContentOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.1.0");
+        checker.verifyAll("1.2.0");
         checker.verifyOpsErrors("OpsContentErrorCode", ContentOpsError.values());
     }
 

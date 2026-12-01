@@ -58,8 +58,9 @@ class ProServiceOpsServiceTest {
             return names;
         }
     };
+    private final java.util.Set<UUID> referenced = new java.util.HashSet<>();
     private final ProServiceOpsService service = new ProServiceOpsService(mapper, organizations, cities,
-            Clock.fixed(Instant.parse("2026-11-23T02:00:00Z"), ZoneOffset.UTC));
+            (type, ids) -> java.util.Set.copyOf(referenced), Clock.fixed(Instant.parse("2026-11-23T02:00:00Z"), ZoneOffset.UTC));
 
     @BeforeEach
     void setUp() {
@@ -69,6 +70,23 @@ class ProServiceOpsServiceTest {
         when(mapper.updateService(any(), any(), anyInt(), any())).thenReturn(1);
         when(mapper.updateStatus(any(), anyString(), anyInt(), any())).thenReturn(1);
         when(mapper.insertChange(any(), anyString(), anyString(), any(), anyString(), any())).thenReturn(1);
+    }
+
+    @Test
+    void deletionChecksVersionReferencesAndHistoryAfterLockingTheService() {
+        when(mapper.lockVersion(SERVICE)).thenReturn(2);
+        assertThatThrownBy(() -> service.deleteDraft(SERVICE, 1, OPERATOR, "运营"))
+                .isInstanceOfSatisfying(OpsException.class, e -> assertThat(e.error()).isEqualTo(ProServiceOpsError.VERSION_CONFLICT));
+        referenced.add(SERVICE);
+        assertThatThrownBy(() -> service.deleteDraft(SERVICE, 2, OPERATOR, "运营"))
+                .isInstanceOfSatisfying(OpsException.class, e -> assertThat(e.error()).isEqualTo(ProServiceOpsError.NOT_DELETABLE));
+        verify(mapper, never()).deleteDraft(any(), anyInt(), any());
+        referenced.clear();
+        assertThatThrownBy(() -> service.deleteDraft(SERVICE, 2, OPERATOR, "运营"))
+                .isInstanceOfSatisfying(OpsException.class, e -> assertThat(e.error()).isEqualTo(ProServiceOpsError.NOT_DELETABLE));
+        when(mapper.deleteDraft(eq(SERVICE), eq(2), any())).thenReturn(1);
+        service.deleteDraft(SERVICE, 2, OPERATOR, "运营");
+        verify(mapper).insertChange(eq(SERVICE), eq("DELETE"), anyString(), eq(OPERATOR), eq("运营"), any());
     }
 
     // 身份 V013：资质没审核通过的服务商，资料齐全也不能上架。

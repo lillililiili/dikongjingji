@@ -265,6 +265,7 @@ describe('接口请求形状', () => {
     await api.publish(course.courseId, 4)
     await api.unlist(course.courseId, 5)
     await api.changes(course.courseId)
+    await api.removeDraft(course.courseId, 6)
 
     const one = `/api/v1/ops/courses/${course.courseId}`
     expect(calls[0]).toEqual({ method: 'GET', path: '/api/v1/ops/courses',
@@ -281,6 +282,7 @@ describe('接口请求形状', () => {
     expect(calls[5]).toEqual({ method: 'POST', path: `${one}/list`, body: { version: 4 } })
     expect(calls[6]).toEqual({ method: 'POST', path: `${one}/unlist`, body: { version: 5 } })
     expect(calls[7]).toEqual({ method: 'GET', path: `${one}/changes`, query: undefined })
+    expect(http.delete).toHaveBeenCalledWith(one, { query: { version: 6 } })
   })
 })
 

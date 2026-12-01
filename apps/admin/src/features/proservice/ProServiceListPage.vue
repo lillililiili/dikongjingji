@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
 import { formatYuan } from '@/core/ops/ops-common'
+import { confirmAction, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
@@ -19,6 +21,28 @@ const list = usePagedList<OpsProServiceRow, ProServiceFilters>((filters, page, s
 
 function open(serviceId: string): void {
   void router.push({ name: 'pro-service', params: { serviceId } })
+}
+
+const removing = ref(false)
+
+async function removeDraft(row: OpsProServiceRow): Promise<void> {
+  if (removing.value || !row.deletable) return
+  removing.value = true
+  try {
+    const confirmed = await confirmAction({
+      title: '确认删除草稿', message: `删除服务“${row.title}”后无法恢复。`, confirmText: '删除', danger: true,
+    })
+    if (!confirmed) return
+    try {
+      await api.deleteDraft(row.serviceId, row.version)
+      ElMessage.success('服务草稿已删除')
+    } catch (failure) {
+      showError(failure)
+    }
+    await list.load()
+  } finally {
+    removing.value = false
+  }
 }
 
 function price(row: OpsProServiceRow): string {
@@ -108,6 +132,12 @@ onMounted(() => {
       </el-table-column>
       <el-table-column label="最后修改" width="160">
         <template #default="{ row }">{{ formatDateTime((row as OpsProServiceRow).updatedAt) }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="90" fixed="right">
+        <template #default="{ row }">
+          <el-button v-if="(row as OpsProServiceRow).deletable" link type="danger" :disabled="removing"
+                     @click="removeDraft(row as OpsProServiceRow)">删除草稿</el-button>
+        </template>
       </el-table-column>
     </PagedTable>
   </PageSection>

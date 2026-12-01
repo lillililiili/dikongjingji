@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Content API"
-  version: "1.1.0"
+  version: "1.2.0"
   description: |-
+    1.2.0（2026-12-01）：运营可删除从未上线、没有业务引用的草稿。列表返回 deletable，删除保留操作记录并阻止原 ID 再导入。
     1.1.0（2026-11-30）：改动记录的 action 加 IMPORT（批量导入 CONTENT 类写入的图文、视频、专题，导入契约 1.1.0）。
 
     1.0.0（S3-1 第三部分，docs/redesign/08-后续开发计划.md §2、§5 D11）：Web 运营端“发现内容”——图文（案例、知识）、
@@ -29,7 +30,7 @@ info:
       块的类型和内容对不上 400。
     - 图片、视频地址只收带主机名的 https 地址（≤500 字）：用 /api/v1/ops/media（openapi-ops-media.yaml）上传后拿回的地址，
       或已有的受控 CDN 地址。开发环境的上传是本机文件模拟。
-    - “内容中提到”（最多 10 项，同一对象只能一次）和专题挂的活动、场馆只校验 ID 格式：App 按类型和 ID 到各自的模块读真实
+    - “内容中提到”（最多 10 项，同一对象只能一次）和专题挂的活动、场馆允许预先登记格式正确的外部 ID。已有商品、活动、场馆、巡检或专业服务若已删除，拒绝建立关联（422 OPS_CONTENT_TARGET_DELETED）。App 按类型和 ID 到各自的模块读真实
       数据，读不到的不显示。专题挂的图文必须是本模块里的图文（不是视频），否则 422 OPS_CONTENT_ARTICLE_UNKNOWN。
     - 专题的商家内容（merchantItems，最多 6 条）：商品 ID + 发布商家机构 ID。商品要在专题的城市有在售商家，否则 422
       OPS_CONTENT_PRODUCT_UNKNOWN；App 上标“广告”，显示“<商家名>发布”。
@@ -154,6 +155,32 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/Unprocessable"
+    delete:
+      operationId: "deleteOpsContentArticleDraft"
+      summary: "删除从未上线且无业务引用的图文草稿"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ArticleId"
+        - $ref: "#/components/parameters/Version"
+      responses:
+        "200":
+          description: "已删除"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedDraft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /api/v1/ops/content/articles/{articleId}/publish:
     post:
       operationId: "publishOpsContentArticle"
@@ -350,6 +377,32 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/Unprocessable"
+    delete:
+      operationId: "deleteOpsContentVideoDraft"
+      summary: "删除从未上线且无业务引用的视频草稿"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/VideoId"
+        - $ref: "#/components/parameters/Version"
+      responses:
+        "200":
+          description: "已删除"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedDraft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /api/v1/ops/content/videos/{videoId}/publish:
     post:
       operationId: "publishOpsContentVideo"
@@ -546,6 +599,32 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/Unprocessable"
+    delete:
+      operationId: "deleteOpsContentTopicDraft"
+      summary: "删除从未上线且无业务引用的专题草稿"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/TopicId"
+        - $ref: "#/components/parameters/Version"
+      responses:
+        "200":
+          description: "已删除"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedDraft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /api/v1/ops/content/topics/{topicId}/publish:
     post:
       operationId: "publishOpsContentTopic"
@@ -643,6 +722,13 @@ components:
       scheme: "bearer"
       bearerFormat: "JWT"
   parameters:
+    Version:
+      name: "version"
+      in: "query"
+      required: true
+      schema:
+        type: "integer"
+        minimum: 0
     ArticleId:
       name: "articleId"
       in: "path"
@@ -728,7 +814,7 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
     Conflict:
-      description: "OPS_VERSION_CONFLICT：别人刚改过，刷新后重试；OPS_CONTENT_STATUS_CONFLICT：已上线的不能再上线，没上线的不能下线。"
+      description: "OPS_VERSION_CONFLICT：别人刚改过，刷新后重试；OPS_CONTENT_STATUS_CONFLICT：已上线的不能再上线，没上线的不能下线。OPS_CONTENT_NOT_DELETABLE：曾上线或有其他业务引用。"
       content:
         application/json:
           schema:
@@ -759,10 +845,18 @@ components:
           type: ["object", "null"]
           additionalProperties: true
           description: "OPS_PUBLISH_INCOMPLETE 时是 {missing: [OpsContentMissingField…]}"
+    DeletedDraft:
+      type: "object"
+      additionalProperties: false
+      required: [id]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
     OpsContentErrorCode:
       type: "string"
       enum: [OPS_VERSION_CONFLICT, OPS_PUBLISH_INCOMPLETE, OPS_CITY_UNKNOWN, OPS_CONTENT_AUTHOR_INVALID,
-             OPS_CONTENT_STATUS_CONFLICT, OPS_CONTENT_ARTICLE_UNKNOWN, OPS_CONTENT_PRODUCT_UNKNOWN]
+             OPS_CONTENT_STATUS_CONFLICT, OPS_CONTENT_NOT_DELETABLE, OPS_CONTENT_TARGET_DELETED, OPS_CONTENT_ARTICLE_UNKNOWN, OPS_CONTENT_PRODUCT_UNKNOWN]
     OpsContentMissingField:
       type: "string"
       description: >-
@@ -1071,7 +1165,7 @@ components:
       type: "object"
       additionalProperties: false
       required: [contentId, kind, title, authorName, sponsored, cityCode, coverUrl, sample, status, publishedAt, version,
-                 updatedAt]
+                 updatedAt, deletable]
       properties:
         contentId:
           type: "string"
@@ -1098,6 +1192,8 @@ components:
           format: "date-time"
         version:
           type: "integer"
+        deletable:
+          type: "boolean"
         updatedAt:
           type: "string"
           format: "date-time"
@@ -1121,7 +1217,7 @@ components:
     OpsTopicSummary:
       type: "object"
       additionalProperties: false
-      required: [topicId, title, publisherName, cityCode, startsOn, endsOn, sample, status, version, updatedAt]
+      required: [topicId, title, publisherName, cityCode, startsOn, endsOn, sample, status, version, updatedAt, deletable]
       properties:
         topicId:
           type: "string"
@@ -1144,6 +1240,8 @@ components:
           $ref: "#/components/schemas/OpsContentStatus"
         version:
           type: "integer"
+        deletable:
+          type: "boolean"
         updatedAt:
           type: "string"
           format: "date-time"
@@ -1180,7 +1278,7 @@ components:
           format: "uuid"
         action:
           type: "string"
-          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, IMPORT]
+          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, IMPORT, DELETE]
         summary:
           type: "string"
           maxLength: 200

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -45,9 +46,16 @@ class OpsCatalogControllerTest {
 
     private static OpsProductDetailView detail() {
         return new OpsProductDetailView(new OpsProductView(PRODUCT, MallCategory.ROBOT, "编程机器人", null, null,
-                MallSaleMode.BUY, null, 0, OpsProductStatus.DRAFT, AT, AT, 0, null, null), List.of(), List.of(), List.of(),
+                MallSaleMode.BUY, null, 0, OpsProductStatus.DRAFT, AT, AT, 0, null, null, true), List.of(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), List.of(),
                 List.of(OpsPublishBlocker.SUMMARY_MISSING, OpsPublishBlocker.NO_ACTIVE_SKU), List.of());
+    }
+
+    @Test
+    void deletesPlatformDraftWithDisplayedVersion() throws Exception {
+        mockMvc.perform(delete("/api/v1/ops/catalog/products/{id}", PRODUCT).param("version", "3")
+                        .principal(OpsTestSupport.operator())).andExpect(status().isNoContent());
+        verify(catalog).deleteDraft(PRODUCT, 3, OPERATOR, null);
     }
 
     @Test

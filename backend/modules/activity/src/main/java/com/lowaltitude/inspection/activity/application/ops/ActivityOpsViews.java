@@ -107,7 +107,8 @@ public final class ActivityOpsViews {
             OffsetDateTime nextStartsAt,
             int enrolledCount,
             OffsetDateTime updatedAt,
-            int version
+            int version,
+            boolean deletable
     ) {
     }
 

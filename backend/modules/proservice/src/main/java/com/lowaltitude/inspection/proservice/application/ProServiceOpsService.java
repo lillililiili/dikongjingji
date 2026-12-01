@@ -10,12 +10,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
 import com.lowaltitude.inspection.identity.domain.IdentityOrganization;
 import com.lowaltitude.inspection.identity.domain.IdentityOrganizationPort;
 import com.lowaltitude.inspection.ops.common.OpsChangeView;
+import com.lowaltitude.inspection.ops.common.CatalogServiceReferences;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import com.lowaltitude.inspection.ops.common.OpsText;
 import com.lowaltitude.inspection.proservice.infrastructure.persistence.ProServiceOpsMapper;
@@ -57,18 +59,20 @@ public class ProServiceOpsService {
     private final ProServiceOpsMapper mapper;
     private final IdentityOrganizationPort organizations;
     private final ProServicePorts.CityDirectory cities;
+    private final CatalogServiceReferences references;
     private final Clock clock;
 
     public ProServiceOpsService(ProServiceOpsMapper mapper, IdentityOrganizationPort organizations,
-                                ProServicePorts.CityDirectory cities) {
-        this(mapper, organizations, cities, Clock.systemUTC());
+                                ProServicePorts.CityDirectory cities, CatalogServiceReferences references) {
+        this(mapper, organizations, cities, references, Clock.systemUTC());
     }
 
     ProServiceOpsService(ProServiceOpsMapper mapper, IdentityOrganizationPort organizations,
-                         ProServicePorts.CityDirectory cities, Clock clock) {
+                         ProServicePorts.CityDirectory cities, CatalogServiceReferences references, Clock clock) {
         this.mapper = mapper;
         this.organizations = organizations;
         this.cities = cities;
+        this.references = references;
         this.clock = clock;
     }
 
@@ -86,12 +90,16 @@ public class ProServiceOpsService {
                 Math.multiplyExact(page - 1, size));
         Map<UUID, String> names = new LinkedHashMap<>();
         rows.forEach(row -> names.computeIfAbsent(row.providerId(), id -> providerName(id).orElse(null)));
+        List<UUID> drafts = rows.stream().filter(ProServiceOpsMapper.ServiceRow::draft)
+                .map(ProServiceOpsMapper.ServiceRow::serviceId).toList();
+        Set<UUID> used = references.referencedServiceIds("PRO_SERVICE", drafts);
         List<RowView> items = rows.stream()
                 .map(row -> new RowView(row.serviceId(), ProServiceType.valueOf(row.type()),
                         ProServiceCategory.valueOf(row.categoryCode()), row.title(), row.providerId(),
                         names.get(row.providerId()), ProServicePriceMode.valueOf(row.priceMode()),
                         row.priceAmountMinor(), Status.valueOf(row.status()), row.sample(), row.sortOrder(),
-                        Math.toIntExact(row.cityCount()), row.updatedAt(), row.version()))
+                        Math.toIntExact(row.cityCount()), row.updatedAt(), row.version(),
+                        row.draft() && !used.contains(row.serviceId())))
                 .toList();
         return new PageView(page, size, total, (long) page * size < total, items);
     }
@@ -141,6 +149,21 @@ public class ProServiceOpsService {
         writeChildren(serviceId, next, at);
         record(serviceId, "UPDATE", "修改：" + String.join("、", changed), operatorId, operator, at);
         return detail(require(serviceId));
+    }
+
+    @Transactional
+    public void deleteDraft(UUID id, Integer version, UUID operatorId, String operatorName) {
+        String operator = OpsText.operatorName(operatorName);
+        int expected = version(version);
+        Integer current = mapper.lockVersion(id);
+        if (current == null) throw new OpsException(ProServiceOpsError.NOT_FOUND);
+        if (current != expected) throw new OpsException(ProServiceOpsError.VERSION_CONFLICT);
+        OffsetDateTime at = now();
+        if (!references.referencedServiceIds("PRO_SERVICE", List.of(id)).isEmpty()
+                || mapper.deleteDraft(id, expected, at) != 1) {
+            throw new OpsException(ProServiceOpsError.NOT_DELETABLE);
+        }
+        record(id, "DELETE", "删除未上架的服务草稿", operatorId, operator, at);
     }
 
     @Transactional
@@ -197,7 +220,7 @@ public class ProServiceOpsService {
                     priced ? service.priceUnit() : null, service.priceNote(), service.coverUrl(), service.sortOrder(),
                     null);
             if (mapper.upsertService(service.serviceId(), status.name(), fields, at) != 1) {
-                throw new IllegalStateException("pro service was not written");
+                throw new IllegalArgumentException("专业服务已删除，不能覆盖导入");
             }
             mapper.disableOtherCities(service.serviceId(), cityCodes, at);
             for (String cityCode : cityCodes) {
@@ -579,10 +602,13 @@ public class ProServiceOpsService {
         UNPUBLISHED
     }
 
+    public record DeletedDraft(UUID serviceId) {
+    }
+
     public record RowView(UUID serviceId, ProServiceType type, ProServiceCategory categoryCode, String title,
                           UUID providerId, String providerName, ProServicePriceMode priceMode, Long priceAmountMinor,
                           Status status, boolean sample, int sortOrder, int cityCount, OffsetDateTime updatedAt,
-                          int version) {
+                          int version, boolean deletable) {
     }
 
     public record PageView(int page, int size, long total, boolean hasMore, List<RowView> items) {

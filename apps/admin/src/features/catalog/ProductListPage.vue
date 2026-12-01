@@ -14,6 +14,7 @@ import {
   CATEGORY_OPTIONS,
   categoryLabel,
   createCatalogApi,
+  mayDeleteDraft,
   MERCHANT_CATALOG_BASE,
   OPS_CATALOG_BASE,
   PRODUCT_STATUS_OPTIONS,
@@ -158,11 +159,11 @@ onMounted(() => {
       <el-table-column label="更新时间" width="160">
         <template #default="{ row }">{{ formatDateTime((row as OpsProductSummary).updatedAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" :width="merchant ? 120 : 80" fixed="right">
+      <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" data-testid="product-edit"
                      @click="open((row as OpsProductSummary).productId)">编辑</el-button>
-          <el-button v-if="merchant && (row as OpsProductSummary).status === 'DRAFT'" link type="danger"
+          <el-button v-if="mayDeleteDraft(row as OpsProductSummary, !!merchant)" link type="danger"
                      :disabled="removing !== ''" data-testid="product-remove"
                      @click="remove(row as OpsProductSummary)">删除</el-button>
         </template>

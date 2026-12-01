@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Pro Service API"
-  version: "1.3.0"
+  version: "1.4.0"
   description: |-
+    1.4.0（2026-12-01）：运营可删除有完整新建、编辑记录且无业务引用的未上架服务草稿。删除后列表和详情不可见，保留审计。
     1.3.0（2026-11-30）：运营端“批量导入”的 SERVICES 类（openapi-ops-import.yaml）可以写入专业服务了，导入的服务按 ID
     新建或整份更新，每个服务记一条改动记录，动作为 IMPORT（专业服务迁移 V005）。本契约的接口不变。
     1.2.0（2026-11-24）：服务商资质没审核通过（身份迁移 V013 的 listing_suspended）时不能上架服务：409
@@ -168,6 +169,31 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "422":
           $ref: "#/components/responses/Unprocessable"
+    delete:
+      operationId: "deleteOpsProServiceDraft"
+      summary: "删除运营自建且从未上架的闲置服务草稿"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+        - $ref: "#/components/parameters/Version"
+      responses:
+        "200":
+          description: "已删除的服务草稿"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedDraft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StatusConflict"
   /api/v1/ops/pro-services/{serviceId}/publish:
     post:
       operationId: "publishOpsProService"
@@ -357,6 +383,13 @@ components:
       schema:
         type: "string"
         format: "uuid"
+    Version:
+      name: "version"
+      in: "query"
+      required: true
+      schema:
+        type: "integer"
+        minimum: 0
     ServiceId:
       name: "serviceId"
       in: "path"
@@ -413,7 +446,7 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
     StatusConflict:
-      description: "OPS_VERSION_CONFLICT；OPS_STATUS_UNCHANGED：已经是这个状态；OPS_PROVIDER_NOT_QUALIFIED：服务商资质审核通过前不能上架"
+      description: "OPS_VERSION_CONFLICT；OPS_STATUS_UNCHANGED：已经是这个状态；OPS_PRO_SERVICE_NOT_DELETABLE：有使用记录或无法核实草稿来源；OPS_PROVIDER_NOT_QUALIFIED：服务商资质审核通过前不能上架"
       content:
         application/json:
           schema:
@@ -443,10 +476,19 @@ components:
           type: ["object", "null"]
           additionalProperties: true
           description: "OPS_PUBLISH_INCOMPLETE 时为 {\"missing\": [OpsProServicePublishField…]}"
+    DeletedDraft:
+      type: "object"
+      additionalProperties: false
+      required: [serviceId]
+      properties:
+        serviceId:
+          type: "string"
+          format: "uuid"
     OpsProServiceErrorCode:
       type: "string"
       enum:
         - OPS_VERSION_CONFLICT
+        - OPS_PRO_SERVICE_NOT_DELETABLE
         - OPS_PUBLISH_INCOMPLETE
         - OPS_STATUS_UNCHANGED
         - OPS_PROVIDER_UNKNOWN
@@ -497,7 +539,7 @@ components:
           description: "服务 ID，或服务商（机构）ID"
         action:
           type: "string"
-          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, SUBMIT, APPROVE, REJECT, IMPORT]
+          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, SUBMIT, APPROVE, REJECT, IMPORT, DELETE]
           description: "SUBMIT 服务商提交资料、APPROVE 审核通过、REJECT 驳回（1.1.0，主页资料）；IMPORT 批量导入新建或更新的服务（1.3.0）"
         summary:
           type: "string"
@@ -669,8 +711,11 @@ components:
       type: "object"
       additionalProperties: false
       required: [serviceId, type, categoryCode, title, providerId, providerName, priceMode, priceAmountMinor, status,
-                 sample, sortOrder, cityCount, updatedAt, version]
+                 sample, sortOrder, cityCount, updatedAt, version, deletable]
       properties:
+        deletable:
+          type: "boolean"
+          description: "运营创建、未上架、未导入、没有业务引用，版本和改动记录一致"
         serviceId:
           type: "string"
           format: "uuid"

@@ -3,6 +3,7 @@ import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
+import DeleteDraftButton from '@/core/ops/DeleteDraftButton.vue'
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
@@ -93,6 +94,12 @@ onMounted(() => {
       <el-table-column prop="sortOrder" label="排序" width="70" />
       <el-table-column label="最后修改" width="160">
         <template #default="{ row }">{{ formatDateTime((row as OpsVenueSummary).updatedAt) }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="100" fixed="right">
+        <template #default="{ row }">
+          <DeleteDraftButton v-if="row.deletable" :name="row.name" :remove="() => api.removeDraft(row.venueId, row.version)"
+                             @refresh="list.load()" />
+        </template>
       </el-table-column>
     </PagedTable>
   </PageSection>

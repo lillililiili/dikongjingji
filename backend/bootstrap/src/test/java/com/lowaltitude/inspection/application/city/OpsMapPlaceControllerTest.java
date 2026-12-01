@@ -21,8 +21,14 @@ class OpsMapPlaceControllerTest {
             api.perform(put(base + "/" + id).principal(who).contentType(MediaType.APPLICATION_JSON)
                     .content("{}")).andExpect(status().isForbidden());
             api.perform(get(base + "/" + id + "/changes").principal(who)).andExpect(status().isForbidden());
+            api.perform(delete(base + "/" + id).param("version", "1").principal(who)).andExpect(status().isForbidden());
         }
         verifyNoInteractions(places);
+    }
+    @Test void operatorDeletesTheDisplayedVersion() throws Exception {
+        api.perform(delete(base + "/" + id).param("version", "2").principal(OpsTestSupport.operator()))
+                .andExpect(status().isNoContent());
+        verify(places).deleteUnused(any(), eq(id), eq(2));
     }
     @Test void staleWriteReturnsConflictWithoutOverwritingNewerData() throws Exception {
         when(places.save(any(), eq(id), any())).thenThrow(new CityOperationException(CityOperationException.Error.VERSION_CONFLICT));

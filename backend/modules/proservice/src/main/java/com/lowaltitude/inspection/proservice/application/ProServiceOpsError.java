@@ -5,6 +5,7 @@ import com.lowaltitude.inspection.ops.common.OpsError;
 /** 运营端“专业服务目录”的业务拒绝（契约 openapi-ops-proservice.yaml 的 OpsProServiceErrorCode）。 */
 public enum ProServiceOpsError implements OpsError {
     NOT_FOUND(404, OpsError.NOT_FOUND, "资源不存在"),
+    NOT_DELETABLE(409, "OPS_PRO_SERVICE_NOT_DELETABLE", "只能删除从未上架且没有业务引用的运营自建草稿"),
     VERSION_CONFLICT(409, OpsError.VERSION_CONFLICT, "数据已被他人修改，请刷新后重试"),
     PUBLISH_INCOMPLETE(422, OpsError.PUBLISH_INCOMPLETE, "上架前还有必填项没填"),
     STATUS_UNCHANGED(409, "OPS_STATUS_UNCHANGED", "已经是这个状态"),

@@ -35,7 +35,7 @@ public final class VenueOpsViews {
 
     public record OpsVenueSummaryView(UUID venueId, String name, String cityCode, UUID operatorId,
                                       String operatorName, VenueOpsStatus status, int sortOrder, long projectCount,
-                                      long upcomingSessionCount, OffsetDateTime updatedAt, int version) {
+                                      long upcomingSessionCount, OffsetDateTime updatedAt, int version, boolean deletable) {
     }
 
     public record OpsVenuePageView(int page, int size, long total, boolean hasMore, List<OpsVenueSummaryView> items) {

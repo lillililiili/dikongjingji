@@ -3,7 +3,7 @@ import { missingFields, type OpsChange } from '@/core/ops/ops-common'
 import { minorToYuan, yuanToMinor } from '@/core/ui/money'
 import type { Page } from '@/core/ui/use-paged-list'
 
-// 契约 contracts/openapi-ops-course.yaml 1.0.0：课程（线上录播课、线下班）只给平台运营。
+// 契约 contracts/openapi-ops-course.yaml：课程（线上录播课、线下班）只给平台运营。
 
 export type CourseMode = 'ONLINE' | 'OFFLINE'
 export type CourseTopic = 'DRONE' | 'ROBOT' | 'PROGRAMMING' | 'CERTIFICATE'
@@ -46,6 +46,7 @@ export const CHANGE_ACTION_LABELS: Readonly<Record<string, string>> = {
   OUTLINE: '修改目录',
   LIST: '上架',
   UNLIST: '下架',
+  DELETE: '删除草稿',
 }
 
 export const LIMITS = {
@@ -171,6 +172,8 @@ export interface OpsCourseSummary {
   activityId: string | null
   sortOrder: number
   updatedAt: string
+  version: number
+  deletable: boolean
 }
 
 export interface CourseFilters {
@@ -474,6 +477,9 @@ export function createCourseApi(http: ApiClient) {
     },
     detail(id: string): Promise<OpsCourse> {
       return http.get<OpsCourse>(one(id))
+    },
+    removeDraft(id: string, version: number): Promise<void> {
+      return http.delete<void>(one(id), { query: { version } })
     },
     create(form: CourseCreateForm): Promise<OpsCourse> {
       return http.post<OpsCourse>(base, createRequestOf(form))

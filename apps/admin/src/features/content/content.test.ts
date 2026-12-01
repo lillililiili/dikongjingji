@@ -176,7 +176,7 @@ describe('接口拼法', () => {
       async get(path: string, query?: unknown) { calls.push(['GET', path, query]); return undefined },
       async post(path: string, body?: unknown) { calls.push(['POST', path, body]); return undefined },
       async put(path: string, body?: unknown) { calls.push(['PUT', path, body]); return undefined },
-      async delete(path: string) { calls.push(['DELETE', path, undefined]); return undefined },
+      async delete(path: string, options?: unknown) { calls.push(['DELETE', path, options]); return undefined },
       async download() { return { blob: new Blob(), fileName: null } },
     } as unknown as ApiClient
     return { calls, api: createContentOpsApi(http) }
@@ -189,12 +189,14 @@ describe('接口拼法', () => {
     await api.offlineVideo('v/1', 4)
     await api.publishTopic('t1', 0)
     await api.topicChanges('t1')
+    await api.deleteDraft('topics', 't/1', 3)
     expect(calls).toEqual([
       ['GET', '/api/v1/ops/content/articles', { keyword: '机器狗', kind: 'CASE', cityCode: '370500', status: '', page: 2, size: 10 }],
       ['POST', `/api/v1/ops/content/articles/${ARTICLE.articleId}/publish`, { version: 2, publishAt: '2026-11-25T09:30:00+08:00' }],
       ['POST', '/api/v1/ops/content/videos/v%2F1/offline', { version: 4 }],
       ['POST', '/api/v1/ops/content/topics/t1/publish', { version: 0 }],
       ['GET', '/api/v1/ops/content/topics/t1/changes', undefined],
+      ['DELETE', '/api/v1/ops/content/topics/t%2F1', { query: { version: 3 } }],
     ])
   })
 })

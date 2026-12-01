@@ -23,6 +23,7 @@ class OpsProServiceOpenApiContractTest {
             .response("OpsProService", ProServiceOpsService.DetailView.class)
             .response("OpsProServiceCity", ProServiceOpsService.CityView.class)
             .response("OpsProServiceLine", ProServiceOpsService.LineView.class)
+            .response("DeletedDraft", ProServiceOpsService.DeletedDraft.class)
             .response("OpsChange", OpsChangeView.class)
             .request("OpsVersionRequest", OpsProServiceController.VersionRequest.class, "version")
             .request("OpsProServiceLineRequest", OpsProServiceController.LineRequest.class, "label", "detail")
@@ -40,7 +41,7 @@ class OpsProServiceOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.3.0");
+        checker.verifyAll("1.4.0");
     }
 
     @Test

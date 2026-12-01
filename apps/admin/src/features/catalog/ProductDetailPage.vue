@@ -11,6 +11,7 @@ import {
   ACTION_LABELS,
   categoryLabel,
   createCatalogApi,
+  mayDeleteDraft,
   MERCHANT_CATALOG_BASE,
   OPS_CATALOG_BASE,
   saleModeLabel,
@@ -59,7 +60,9 @@ async function remove(): Promise<void> {
   if (!detail.value || removing.value || infoDirty.value) return
   removing.value = true
   try {
-    if (await confirmAndRemoveDraft(api, detail.value.product)) await router.replace({ name: 'workbench-products' })
+    if (await confirmAndRemoveDraft(api, detail.value.product)) {
+      await router.replace({ name: props.merchant ? 'workbench-products' : 'catalog-products' })
+    }
   } finally {
     removing.value = false
   }
@@ -82,7 +85,7 @@ onMounted(() => {
   >
     <template #actions>
       <ProductPublishBar v-if="detail" :api="api" :detail="detail" :disabled="infoDirty || removing" @changed="changed" />
-      <el-button v-if="merchant && detail?.product.status === 'DRAFT'" type="danger" plain :loading="removing"
+      <el-button v-if="detail && mayDeleteDraft(detail.product, !!merchant)" type="danger" plain :loading="removing"
                  :disabled="infoDirty" data-testid="product-remove" @click="remove">删除草稿</el-button>
       <el-button @click="router.push({ name: merchant ? 'workbench-products' : 'catalog-products' })">返回列表</el-button>
     </template>

@@ -17,9 +17,10 @@ public class SupportApplicationConfiguration {
             SupportMapper mapper,
             SupportPorts.Organizations organizations,
             SupportPorts.Profiles profiles,
-            SupportPorts.Notifier notifier
+            SupportPorts.Notifier notifier,
+            SupportPorts.CardTargets cardTargets
     ) {
-        return new SupportService(mapper, organizations, profiles, notifier);
+        return new SupportService(mapper, organizations, profiles, notifier, cardTargets);
     }
 
     /** 运营端首页“经营概览”的汇总数（只读）。 */

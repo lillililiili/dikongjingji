@@ -15,6 +15,7 @@ import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -109,6 +110,14 @@ public final class OpsInspectionCatalogController {
     public ServiceDetailView service(Authentication authentication, @PathVariable UUID serviceId) {
         actors.operator(authentication);
         return service.service(serviceId);
+    }
+
+    @DeleteMapping(SERVICE)
+    public ResponseEntity<Void> deleteUnused(Authentication authentication, @PathVariable UUID serviceId,
+                                             @RequestParam int version) {
+        OpsActor actor = actors.operator(authentication);
+        service.deleteUnused(serviceId, version, actor.accountId(), actor.displayName());
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping(SERVICE)

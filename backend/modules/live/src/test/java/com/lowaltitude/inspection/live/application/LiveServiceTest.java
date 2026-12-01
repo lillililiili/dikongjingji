@@ -39,6 +39,7 @@ class LiveServiceTest {
     private static final UUID PRODUCT = UUID.fromString("c2000000-0000-4000-8000-000000000401");
     private static final String CITY = "370500";
 
+    private final java.util.Set<UUID> deletedReferences = new java.util.HashSet<>();
     private final InMemoryLiveMapper mapper = new InMemoryLiveMapper();
     private final List<String> notices = new ArrayList<>();
     private final List<String> reports = new ArrayList<>();
@@ -81,6 +82,7 @@ class LiveServiceTest {
             (account, room, title, host, at) -> notices.add(account + " " + room + " " + title + " " + host + " " + at),
             (account, key, text, room, comment) -> reports.add(account + " " + key + " " + text),
             new KeywordCommentFilter(List.of("加微信")),
+            (type, id) -> !deletedReferences.contains(id),
             new Clock() {
                 @Override
                 public ZoneId getZone() {
@@ -174,6 +176,22 @@ class LiveServiceTest {
                 .extracting(LiveRoomView::replayUrl, LiveRoomView::replayPlatformName)
                 .containsExactly("https://replay/1", "示例直播平台");
         assertThat(service.setReplay(EAGLE, roomId, " ", null).room().replayUrl()).isNull();
+    }
+
+    @Test
+    void deletedTargetsCannotBeNewlyLinkedButExistingReferencesCanStillBeEdited() {
+        UUID roomId = room(EAGLE, "场馆直播");
+        UUID venue = UUID.randomUUID();
+        var draft = new LiveItemDraft("VENUE", venue, "主展馆");
+        deletedReferences.add(venue);
+        assertThatThrownBy(() -> service.setItems(EAGLE, roomId, List.of(draft), null))
+                .isInstanceOf(IllegalArgumentException.class);
+        deletedReferences.clear();
+        service.setItems(EAGLE, roomId, List.of(draft), 1);
+        deletedReferences.add(venue);
+        var renamed = new LiveItemDraft("VENUE", venue, "东展馆");
+        assertThat(service.setItems(EAGLE, roomId, List.of(renamed), 1).room().items().getFirst().title())
+                .isEqualTo("东展馆");
     }
 
     @Test

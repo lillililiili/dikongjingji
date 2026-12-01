@@ -17,6 +17,14 @@ import org.apache.ibatis.annotations.Update;
  */
 public interface VenueOpsMapper {
 
+    // 列表和删除共用条件。已有项目的场馆包括所有排期，不区分项目、预约或关联内容的当前状态。
+    String DELETABLE = """
+            v.status = 'DRAFT' AND v.published_at IS NULL AND v.draft_only_since_creation
+            AND NOT EXISTS (SELECT 1 FROM venue_project p WHERE p.venue_id = v.id)
+            AND NOT EXISTS (SELECT 1 FROM venue_device d WHERE d.venue_id = v.id)
+            AND NOT EXISTS (SELECT 1 FROM venue_booking b WHERE b.venue_id = v.id)
+            """;
+
     // ---- 场馆列表 ----
 
     @Select("""
@@ -50,7 +58,8 @@ public interface VenueOpsMapper {
                          AND s.starts_at > #{now}
                    ) upcoming_session_count,
                    v.updated_at,
-                   v.version
+                   v.version,
+                   (""" + DELETABLE + ") AS deletable " + """
             FROM venue v
             JOIN identity_organization operator ON operator.id = v.operator_id
             WHERE v.status <> 'DELETED'
@@ -179,6 +188,12 @@ public interface VenueOpsMapper {
     int updateVenueStatus(@Param("venueId") UUID venueId, @Param("fromStatus") String fromStatus,
                           @Param("status") String status, @Param("publishedAt") OffsetDateTime publishedAt,
                           @Param("version") int version, @Param("at") OffsetDateTime at);
+
+    @Update("""
+            UPDATE venue v SET status = 'DELETED', version = version + 1, updated_at = #{at}
+            WHERE v.id = #{venueId} AND v.version = #{version} AND
+            """ + DELETABLE)
+    int deleteDraft(@Param("venueId") UUID venueId, @Param("version") int version, @Param("at") OffsetDateTime at);
 
     /** 场馆里加了项目、设备或场次（详情里显示的东西变了）：只更新时间，不动版本号（版本号管场馆资料本身）。 */
     @Update("UPDATE venue SET updated_at = #{at} WHERE id = #{venueId}")
@@ -535,6 +550,7 @@ public interface VenueOpsMapper {
                                     ELSE venue.published_at END,
                 version = venue.version + 1,
                 updated_at = EXCLUDED.updated_at
+            WHERE venue.status <> 'DELETED'
             """)
     int upsertVenue(@Param("venueId") UUID venueId, @Param("operatorId") UUID operatorId, @Param("name") String name,
                     @Param("coverUrl") String coverUrl, @Param("cityCode") String cityCode,
@@ -648,7 +664,7 @@ public interface VenueOpsMapper {
 
     record VenueSummaryRow(UUID venueId, String name, String cityCode, UUID operatorId, String operatorName,
                            String status, int sortOrder, long projectCount, long upcomingSessionCount,
-                           OffsetDateTime updatedAt, int version) {
+                           OffsetDateTime updatedAt, int version, boolean deletable) {
     }
 
     record VenueRow(UUID venueId, String name, UUID operatorId, String operatorName, String cityCode,

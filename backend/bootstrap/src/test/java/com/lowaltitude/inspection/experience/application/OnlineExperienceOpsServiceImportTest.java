@@ -101,6 +101,28 @@ class OnlineExperienceOpsServiceImportTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void onlyAnEligibleCurrentDraftIsDeletedAndAudited() {
+        MappedQuerySpec<Integer> versions = mock(MappedQuerySpec.class);
+        when(spec.query(Integer.class)).thenReturn(versions);
+        when(spec.param(EXISTING)).thenReturn(spec);
+        when(spec.params(any(Object[].class))).thenReturn(spec);
+        when(versions.optional()).thenReturn(Optional.empty(), Optional.of(3));
+        assertThat(((OpsException) catchThrowable(() -> service.deleteDraft(EXISTING, 3, ACTOR))).error())
+                .isEqualTo(VenueOpsError.NOT_FOUND);
+        assertThat(((OpsException) catchThrowable(() -> service.deleteDraft(EXISTING, 2, ACTOR))).error())
+                .isEqualTo(VenueOpsError.VERSION_CONFLICT);
+        verify(spec, never()).update();
+
+        when(spec.update()).thenReturn(0, 1, 1);
+        assertThat(((OpsException) catchThrowable(() -> service.deleteDraft(EXISTING, 3, ACTOR))).error())
+                .isEqualTo(VenueOpsError.DRAFT_NOT_DELETABLE);
+        service.deleteDraft(EXISTING, 3, ACTOR);
+        verify(spec).params(EXISTING, 4, ACTOR.accountId(), ACTOR.displayName());
+        verify(spec, times(3)).update();
+    }
+
+    @Test
     void anExistingItemKeepsItsTypeAndAVersionRaceIsReported() {
         when(lookup.optional()).thenReturn(Optional.of(new ExistingItem(EXISTING, 2, "SIMULATION")));
 

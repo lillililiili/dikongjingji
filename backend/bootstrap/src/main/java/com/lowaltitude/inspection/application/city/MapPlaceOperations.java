@@ -3,6 +3,8 @@ package com.lowaltitude.inspection.application.city;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lowaltitude.inspection.ops.OpsActor;
+import com.lowaltitude.inspection.ops.common.OpsError;
+import com.lowaltitude.inspection.ops.common.OpsException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
@@ -19,18 +21,28 @@ public class MapPlaceOperations {
     public record Edit(String cityCode, String name, String address, Double latitude, Double longitude,
                        Integer sortOrder, Boolean published, Integer version) {}
     public record Place(UUID id, String cityCode, String cityName, String name, String address, double latitude,
-                        double longitude, int sortOrder, boolean published, boolean sample, int version) {}
+                        double longitude, int sortOrder, boolean published, boolean sample, int version, boolean deletable) {}
     public record Page(int page, int size, long total, boolean hasMore, List<Place> items) {}
     public record Change(int version, String operatorName, OffsetDateTime changedAt, Place previous, Place current) {}
 
+    // 预置和历史地点可能没有新建快照。只有能逐版本证明从未启用的运营自建地点才可清理。
+    private static final String DELETABLE = """
+            NOT p.published AND NOT p.sample AND p.place_key = p.management_id::text AND (
+                SELECT count(*) = p.version::bigint + 1 AND min(h.version) = 0 AND max(h.version) = p.version
+                    AND bool_and((h.current_value->'published') IS NOT DISTINCT FROM 'false'::jsonb
+                        AND CASE WHEN h.version = 0 THEN h.previous_value IS NULL
+                                 ELSE (h.previous_value->'published') IS NOT DISTINCT FROM 'false'::jsonb END)
+                FROM platform_map_place_change h WHERE h.management_id = p.management_id
+            )
+            """;
     private static final String FIELDS = """
             SELECT p.management_id, p.city_code, c.city_name, p.name, p.address,
                    ST_Y(p.location::geometry) AS latitude, ST_X(p.location::geometry) AS longitude,
-                   p.sort_order, p.published, p.sample, p.version
-            """;
+                   p.sort_order, p.published, p.sample, p.version,
+                   (""" + DELETABLE + ") AS deletable ";
     private static final String FROM = " FROM platform_map_place p JOIN platform_city c ON c.city_code=p.city_code ";
     private static final String FILTER = """
-            WHERE (CAST(? AS text) IS NULL OR p.city_code=?) AND
+            WHERE p.deleted_at IS NULL AND (CAST(? AS text) IS NULL OR p.city_code=?) AND
                   (CAST(? AS boolean) IS NULL OR p.published=?) AND
                   (strpos(lower(p.name),lower(?))>0 OR strpos(lower(p.address),lower(?))>0)
             """;
@@ -95,12 +107,33 @@ public class MapPlaceOperations {
                 VALUES(?,?,?,?,CAST(? AS jsonb),CAST(? AS jsonb))
                 """, id, current.version(), actor.accountId(), actor.displayName(),
                 previous == null ? null : encoded(previous), encoded(current));
-        return current;
+        return get(id, false);
+    }
+
+    @Transactional
+    public void deleteUnused(OpsActor actor, UUID id, int version) {
+        if (version < 0) throw new IllegalArgumentException("version must be non-negative");
+        Place previous = get(id, true);
+        if (previous.version() != version) throw new CityOperationException(CityOperationException.Error.VERSION_CONFLICT);
+        if (!previous.deletable()) throw new OpsException(PlaceError.NOT_DELETABLE);
+        db.update("UPDATE platform_map_place SET deleted_at=now(),version=version+1 WHERE management_id=?", id);
+        db.update("""
+                INSERT INTO platform_map_place_change(management_id,version,operator_id,operator_name,previous_value,current_value)
+                VALUES (?,?,?,?,CAST(? AS jsonb),NULL)
+                """, id, version + 1, actor.accountId(), actor.displayName(), encoded(previous));
+    }
+
+    enum PlaceError implements OpsError {
+        NOT_DELETABLE;
+        public int httpStatus() { return 409; }
+        public String code() { return "OPS_MAP_PLACE_NOT_DELETABLE"; }
+        public String message() { return "只能删除运营新建且从未启用的地点"; }
     }
 
     @Transactional(readOnly = true)
     public List<Change> changes(UUID id) {
-        get(id, false);
+        if (!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS (SELECT 1 FROM platform_map_place WHERE management_id=?)",
+                Boolean.class, id))) throw new CityOperationException(CityOperationException.Error.NOT_FOUND);
         return db.query("""
                 SELECT version,operator_name,changed_at,previous_value,current_value FROM platform_map_place_change
                 WHERE management_id=? ORDER BY version DESC LIMIT 50
@@ -110,7 +143,7 @@ public class MapPlaceOperations {
     }
 
     private Place get(UUID id, boolean lock) {
-        return db.query(FIELDS + FROM + " WHERE p.management_id=?" + (lock ? " FOR UPDATE OF p" : ""),
+        return db.query(FIELDS + FROM + " WHERE p.management_id=? AND p.deleted_at IS NULL" + (lock ? " FOR UPDATE OF p" : ""),
                 MapPlaceOperations::row, id).stream().findFirst()
                 .orElseThrow(() -> new CityOperationException(CityOperationException.Error.NOT_FOUND));
     }
@@ -118,7 +151,8 @@ public class MapPlaceOperations {
     private static Place row(ResultSet r, int index) throws SQLException {
         return new Place(r.getObject("management_id", UUID.class), r.getString("city_code"), r.getString("city_name"),
                 r.getString("name"), r.getString("address"), r.getDouble("latitude"), r.getDouble("longitude"),
-                r.getInt("sort_order"), r.getBoolean("published"), r.getBoolean("sample"), r.getInt("version"));
+                r.getInt("sort_order"), r.getBoolean("published"), r.getBoolean("sample"), r.getInt("version"),
+                r.getBoolean("deletable"));
     }
 
     private static void validate(Edit e) {

@@ -4,7 +4,7 @@ import { confirmAction, showError } from '@/core/ui/feedback'
 
 import type { CatalogApi } from './catalog-api'
 
-/** 删除自己的草稿：先确认，成功返回 true；用户取消或失败（已提示）返回 false。商家工作台的列表和详情共用。 */
+/** 运营和商家工作台共用确认流程。只有后端删除成功才离开详情或刷新列表。 */
 export async function confirmAndRemoveDraft(
   api: Pick<CatalogApi, 'removeDraft'>,
   product: { productId: string, name: string, version: number },

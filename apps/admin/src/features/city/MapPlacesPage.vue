@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { http } from '@/core/http'
 import { errorMessage, isApiError } from '@/core/http/api-error'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
@@ -80,6 +81,18 @@ async function showChanges(row: Place) {
   } catch (failure) { if (history.value?.id === row.id) historyError.value = errorMessage(failure) }
   finally { if (history.value?.id === row.id) loadingHistory.value = false }
 }
+async function remove(row: Place) {
+  if (saving.value || !row.deletable) return
+  saving.value = true
+  try {
+    if (!await confirmAction({ title: '删除地点', message: `确认删除从未启用的“${row.name}”？删除后无法恢复。`,
+      confirmText: '删除', danger: true })) return
+    await api.remove(row.id, row.version)
+    ElMessage.success('地点已删除')
+    await list.load()
+  } catch (failure) { showError(failure); await list.load() }
+  finally { saving.value = false }
+}
 function summary(place: Place) {
   return [place.cityName, place.name, place.address, place.longitude + ' / ' + place.latitude,
     '排序 ' + place.sortOrder, place.published ? '启用' : '停用'].join(' · ')
@@ -106,10 +119,11 @@ function summary(place: Place) {
       <el-table-column label="经纬度" min-width="170"><template #default="{row}">{{ row.longitude }} / {{ row.latitude }}</template></el-table-column>
       <el-table-column prop="sortOrder" label="排序" width="76" />
       <el-table-column label="状态" width="78"><template #default="{row}"><el-tag :type="row.published ? 'success' : 'info'">{{ row.published ? '启用' : '停用' }}</el-tag></template></el-table-column>
-      <el-table-column label="操作" width="190" fixed="right"><template #default="{row}">
+      <el-table-column label="操作" width="220" fixed="right"><template #default="{row}">
         <el-button link type="primary" @click="edit(row as Place)">编辑</el-button>
         <el-button link :disabled="saving" @click="toggle(row as Place)">{{ row.published ? '停用' : '启用' }}</el-button>
         <el-button link @click="showChanges(row as Place)">改动记录</el-button>
+        <el-button v-if="row.deletable" link type="danger" :disabled="saving" @click="remove(row as Place)">删除</el-button>
       </template></el-table-column>
     </PagedTable>
   </PageSection>
@@ -135,7 +149,8 @@ function summary(place: Place) {
       <el-timeline v-else><el-timeline-item v-for="entry in changes" :key="entry.version" :timestamp="formatDateTime(entry.changedAt)">
         <strong>{{ entry.operatorName }} · 版本 {{ entry.version }}</strong>
         <p v-if="entry.previous">修改前　{{ summary(entry.previous) }}</p>
-        <p>{{ entry.previous ? '修改后' : '新增' }}　{{ summary(entry.current) }}</p>
+        <p v-if="entry.current">{{ entry.previous ? '修改后' : '新增' }}　{{ summary(entry.current) }}</p>
+        <p v-else>已删除</p>
       </el-timeline-item></el-timeline>
     </div>
   </el-drawer>

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -120,10 +121,21 @@ class OpsContentControllerTest {
     }
 
     @Test
+    void deletionRequiresThePageVersionAndReturnsTheDeletedId() throws Exception {
+        mockMvc.perform(delete("/api/v1/ops/content/videos/{id}", ARTICLE).principal(OpsTestSupport.operator()))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(delete("/api/v1/ops/content/videos/{id}?version=1", ARTICLE).principal(OpsTestSupport.operator()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(ARTICLE.toString()));
+        verify(service).deleteArticle(eq(ARTICLE), eq(true), eq(1), any());
+    }
+
+    @Test
     void otherRolesAndDisabledOperatorsAreForbidden() throws Exception {
         for (var who : List.of(OpsTestSupport.support(),
                 OpsTestSupport.signedIn(OpsTestSupport.OPERATOR_ID, "PROVIDER_OPERATOR", "LIVE_HOST"),
                 OpsTestSupport.signedIn(UUID.randomUUID(), "PLATFORM_OPERATOR"))) {
+            mockMvc.perform(delete("/api/v1/ops/content/topics/{id}?version=1", ARTICLE).principal(who))
+                    .andExpect(status().isForbidden());
             mockMvc.perform(get("/api/v1/ops/content/topics").principal(who))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));

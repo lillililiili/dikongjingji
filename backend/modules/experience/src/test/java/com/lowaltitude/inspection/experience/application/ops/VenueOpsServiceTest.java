@@ -35,6 +35,7 @@ import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueOps
 import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueOpsMapper.ProjectRow;
 import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueOpsMapper.SessionRow;
 import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueOpsMapper.VenueRow;
+import com.lowaltitude.inspection.ops.common.CatalogServiceReferences;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -55,6 +56,7 @@ class VenueOpsServiceTest {
             new VenueOpsService.Operator(UUID.fromString("90000000-0000-4000-8000-0000000000b1"), "平台运营（示例）");
 
     private final VenueOpsMapper mapper = mock(VenueOpsMapper.class);
+    private final CatalogServiceReferences references = mock(CatalogServiceReferences.class);
     private boolean operatorSuspended;
     private final VenueOpsService service = new VenueOpsService(mapper,
             code -> "370500".equals(code) ? Optional.of("东营市") : Optional.empty(),
@@ -70,11 +72,31 @@ class VenueOpsServiceTest {
                 }
             },
             (product, city) -> PRODUCT.equals(product) && "370500".equals(city),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            references, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
     void changesAreRecorded() {
         when(mapper.insertChange(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+    }
+
+    @Test
+    void removalChecksTheVersionAndRecordsOnlyTheSuccessfulSoftDelete() {
+        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "DRAFT", null, null, 2));
+        assertRejected(VenueOpsError.VERSION_CONFLICT, () -> service.deleteDraft(VENUE, 1, OPERATOR));
+        verify(mapper, never()).deleteDraft(any(), anyInt(), any());
+
+        when(references.referencedServiceIds("VENUE", List.of(VENUE))).thenReturn(Set.of(VENUE), Set.of());
+        assertRejected(VenueOpsError.DRAFT_NOT_DELETABLE, () -> service.deleteDraft(VENUE, 2, OPERATOR));
+        verify(mapper, never()).deleteDraft(any(), anyInt(), any());
+        assertRejected(VenueOpsError.DRAFT_NOT_DELETABLE, () -> service.deleteDraft(VENUE, 2, OPERATOR));
+        verify(mapper, never()).insertChange(any(), any(), any(), any(), any(), any(), any(), any());
+        when(mapper.deleteDraft(eq(VENUE), eq(2), any())).thenReturn(1);
+        service.deleteDraft(VENUE, 2, OPERATOR);
+        verify(mapper).insertChange(eq(VENUE), eq("VENUE"), eq(VENUE), eq("DELETE"), any(),
+                eq(OPERATOR.accountId()), eq(OPERATOR.displayName()), any());
+
+        when(mapper.lockVenue(VENUE)).thenReturn(null);
+        assertRejected(VenueOpsError.NOT_FOUND, () -> service.deleteDraft(VENUE, 2, OPERATOR));
     }
 
     @Test

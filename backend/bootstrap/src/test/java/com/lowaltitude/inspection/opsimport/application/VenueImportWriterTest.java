@@ -1,6 +1,7 @@
 package com.lowaltitude.inspection.opsimport.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -14,6 +15,7 @@ import java.util.UUID;
 import com.lowaltitude.inspection.experience.application.OnlineExperienceOpsService;
 import com.lowaltitude.inspection.experience.application.ops.VenueImport;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsService;
+import com.lowaltitude.inspection.ops.CatalogReferenceGuard;
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsTestSupport;
 import org.junit.jupiter.api.Test;
@@ -32,10 +34,12 @@ class VenueImportWriterTest {
 
     private final VenueOpsService venues = mock(VenueOpsService.class);
     private final OnlineExperienceOpsService experiences = mock(OnlineExperienceOpsService.class);
-    private final VenueImportWriter writer = new VenueImportWriter(venues, experiences);
+    private final CatalogReferenceGuard references = mock(CatalogReferenceGuard.class);
+    private final VenueImportWriter writer = new VenueImportWriter(venues, experiences, references);
 
     @Test
     void recordsAreHandedToBothServicesAndResultsComeBackAsVenueProjectAndItem() {
+        when(references.allowsReference("PRODUCT", PRODUCT)).thenReturn(true);
         OffsetDateTime starts = OffsetDateTime.parse("2026-12-06T01:00:00Z");
         when(venues.importVenues(any(), eq("批次 abcd1234"), any())).thenReturn(List.of(
                 new VenueImport.Written(VenueImport.Kind.VENUE, "V1", VENUE, true),
@@ -79,6 +83,18 @@ class VenueImportWriterTest {
                 eq(new OpsActor(OpsTestSupport.OPERATOR_ID, OpsTestSupport.OPERATOR_NAME)));
         assertThat(items.getValue()).containsExactly(new OnlineExperienceOpsService.ImportItem("SIMULATION",
                 "机器人避障仿真", "摘要", null, true, PRODUCT, 20, "DRAFT"));
+    }
+
+    @Test
+    void aDeletedProductIsRejectedBeforeTheBatchIsWritten() {
+        var device = new VenueImportRecords.Device("DRONE", "教学机", null, null, "DISPLAY_ONLY", PRODUCT, 0, "ACTIVE");
+        var venue = new VenueImportRecords.Venue(VENUE, "V1", OPERATOR_ORG, "体验馆", null, "370500", "地址",
+                null, null, null, null, 0, "DRAFT", null, List.of(), List.of(device));
+        var batch = new VenueImportRecords.Batch(List.of(venue), List.of());
+        assertThatThrownBy(() -> writer.write(batch, "test", ACTOR))
+                .isInstanceOf(com.lowaltitude.inspection.ops.common.OpsException.class);
+        verify(references).allowsReference("PRODUCT", PRODUCT);
+        org.mockito.Mockito.verifyNoInteractions(venues, experiences);
     }
 
     @Test

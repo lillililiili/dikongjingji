@@ -26,6 +26,12 @@ public class PlayGameOpsController {
     public PlayGameOpsService.Game create(Authentication auth, @RequestBody PlayGameOpsService.Input input) {
         return games.save(null,input,actors.operator(auth));
     }
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteDraft(Authentication auth, @PathVariable String id, @RequestParam int version) {
+        games.deleteDraft(id, version, actors.operator(auth));
+    }
+
     @PutMapping("/{id}")
     public PlayGameOpsService.Game edit(Authentication auth,@PathVariable String id,@RequestBody PlayGameOpsService.Input input) {
         return games.save(id,input,actors.operator(auth));

@@ -7,6 +7,7 @@ public enum VenueOpsError implements OpsError {
     NOT_FOUND(404, OpsError.NOT_FOUND, "资源不存在"),
     VERSION_CONFLICT(409, OpsError.VERSION_CONFLICT, "数据已被他人修改，请刷新后重试"),
     PUBLISH_INCOMPLETE(422, OpsError.PUBLISH_INCOMPLETE, "上线前还有必填项没填"),
+    DRAFT_NOT_DELETABLE(409, "OPS_EXPERIENCE_DRAFT_NOT_DELETABLE", "只能删除从未发布且没有业务关联的草稿"),
     STATUS_CONFLICT(409, "OPS_VENUE_STATUS_CONFLICT", "当前状态不能做这个操作"),
     OPERATOR_INVALID(422, "OPS_VENUE_OPERATOR_INVALID", "运营机构不存在、已停用或不是服务商机构"),
     OPERATOR_NOT_QUALIFIED(409, "OPS_VENUE_OPERATOR_NOT_QUALIFIED", "场馆运营机构资质审核通过前不能上线"),

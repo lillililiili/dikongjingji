@@ -137,6 +137,7 @@ export interface OpsActivitySummary {
   sessionCount: number
   nextStartsAt: string | null
   enrolledCount: number
+  deletable: boolean
   updatedAt: string
   version: number
 }

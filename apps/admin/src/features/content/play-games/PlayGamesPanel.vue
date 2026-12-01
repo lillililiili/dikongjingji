@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import DeleteDraftButton from '@/core/ops/DeleteDraftButton.vue'
 import { http } from '@/core/http'
 import { ApiRequestError, errorMessage } from '@/core/http/api-error'
 import { confirmAction } from '@/core/ui/feedback'
@@ -17,11 +18,12 @@ interface Game {
   sortOrder: number
   version: number
   publishedVersion: number | null
+  deletable: boolean
   published: boolean
 }
 interface Change { version: number; action: string; operatorName: string; changedAt: string }
 const api = '/api/v1/ops/experience/play-games'
-const actions: Record<string,string> = {CREATE:'创建', EDIT:'保存草稿', PUBLISH:'发布', OFFLINE:'下架'}
+const actions: Record<string,string> = {CREATE:'创建', EDIT:'保存草稿', PUBLISH:'发布', OFFLINE:'下架', DELETE:'删除草稿'}
 const palette = [
   { value:'.', name:'空地', symbol:'·' },
   { value:'W', name:'障碍', symbol:'■' },
@@ -59,7 +61,7 @@ async function edit(game?: Game) {
   brush.value = 'S'
   form.value = game ? {...game} : {
     id:'', title:'', subtitle:'', skillLabel:'', tone:'VIOLET', avatar:'ROBOT', board:'.'.repeat(25),
-    sortOrder:0, version:0, publishedVersion:null, published:false,
+    sortOrder:0, version:0, publishedVersion:null, published:false, deletable:false,
   }
   if (game) {
     try {
@@ -118,6 +120,9 @@ async function changeStatus(game: Game, action: 'publish'|'offline') {
     error.value = typeof board === 'string' ? '无法发布「'+game.title+'」：'+board : errorMessage(failure)
   } finally { busy.value = false }
 }
+function removeDraft(game: Game) {
+  return http.delete<void>(api + '/' + encodeURIComponent(game.id), {query: {version: game.version}})
+}
 function cellName(value: string) { return palette.find(cell=>cell.value === value)?.name || '空地' }
 function cellSymbol(value: string) { return palette.find(cell=>cell.value === value)?.symbol || '·' }
 onMounted(load)
@@ -136,6 +141,7 @@ onMounted(load)
     <el-table-column label="操作" min-width="185"><template #default="{row}">
       <el-button link type="primary" @click="edit(row as Game)">编辑</el-button>
       <el-button link type="primary" :disabled="busy || (row.published && row.version===row.publishedVersion)" @click="changeStatus(row as Game,'publish')">发布</el-button>
+      <DeleteDraftButton v-if="row.deletable" :name="row.title" :remove="() => removeDraft(row as Game)" @refresh="load" />
       <el-button v-if="row.published" link type="danger" :disabled="busy" @click="changeStatus(row as Game,'offline')">下架</el-button>
     </template></el-table-column>
   </el-table>

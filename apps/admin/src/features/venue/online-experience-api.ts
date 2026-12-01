@@ -29,9 +29,10 @@ export interface OnlineItem extends Omit<ExperienceForm, 'summary'|'coverUrl'|'v
   version: number
   productName: string | null
   courseName: string | null
+  deletable: boolean
 }
 export interface Change { version: number, action: string, operatorName: string, changedAt: string }
-export const actions: Record<string,string> = { CREATE: '创建草稿', UPDATE: '保存', PUBLISH: '发布', OFFLINE: '下架' }
+export const actions: Record<string,string> = { CREATE: '创建草稿', UPDATE: '保存', PUBLISH: '发布', OFFLINE: '下架', DELETE: '删除草稿' }
 export function formFor(item: OnlineItem | null): ExperienceForm {
   return { type: item?.type ?? 'SIMULATION', title: item?.title ?? '', summary: item?.summary ?? '',
     coverUrl: item?.coverUrl ?? '', loginRequired: item?.loginRequired ?? false, sortOrder: item?.sortOrder ?? 0,
@@ -46,6 +47,7 @@ export function onlineExperienceApi(http: ApiClient) {
       http.get<Page<OnlineItem>>(path, { keyword: f.keyword || undefined, status: f.status || undefined, type: f.type || undefined, page, size }),
     get: (id: string) => http.get<OnlineItem>(path + '/' + id),
     choices: (kind: 'PRODUCT'|'COURSE'|'VIDEO', keyword: string) => http.get<Choice[]>(path+'/choices/'+kind,{ keyword }),
+    removeDraft: (id: string, version: number) => http.delete<void>(path+'/'+encodeURIComponent(id), { query: { version } }),
     changes: (id: string) => http.get<Change[]>(path+'/'+id+'/changes'),
     save: (id: string, form: ExperienceForm, previousCourseId: string | null) => http.put<OnlineItem>(path+'/'+id, { ...form, previousCourseId }),
   }

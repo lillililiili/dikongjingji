@@ -53,6 +53,15 @@ class VenueOpsMapperSqlTest {
     }
 
     @Test
+    void deletesOnlyUnusedNeverPublishedDraftsAndUsesTheSameRuleForTheList() {
+        for (String query : List.of("findVenues", "deleteDraft")) {
+            assertThat(sql(query)).contains("v.status = 'DRAFT'", "v.published_at IS NULL",
+                    "v.draft_only_since_creation", "FROM venue_booking", "FROM venue_project", "FROM venue_device");
+        }
+        assertThat(sql("deleteDraft")).contains("status = 'DELETED'", "v.version = #{version}");
+    }
+
+    @Test
     void sessionRulesCountTheRightBookings() {
         assertThat(sql("lockSession")).contains("b.status IN ('PENDING_PAYMENT', 'CONFIRMED', 'CHECKED_IN')");
         assertThat(sql("findSessionStarts")).contains("status <> 'CANCELLED'");
@@ -65,7 +74,7 @@ class VenueOpsMapperSqlTest {
     void importUpsertsByIdAlignsSessionsAndMigrationAllowsTheImportAction() throws Exception {
         assertThat(sql("upsertVenue")).contains("ON CONFLICT (id) DO UPDATE").contains("version = venue.version + 1")
                 .contains("ST_SetSRID(ST_MakePoint(CAST(#{longitude} AS float8), CAST(#{latitude} AS float8)), 4326)::geography")
-                .contains("COALESCE(venue.published_at, EXCLUDED.updated_at)")
+                .contains("COALESCE(venue.published_at, EXCLUDED.updated_at)", "WHERE venue.status <> 'DELETED'")
                 .doesNotContain("opens_at").doesNotContain("project_summary");
         assertThat(sql("upsertProject")).contains("ON CONFLICT (id) DO UPDATE").contains("status = EXCLUDED.status")
                 .contains("version = venue_project.version + 1");

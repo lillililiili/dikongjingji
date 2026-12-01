@@ -35,7 +35,7 @@ class MerchantCatalogServiceTest {
 
     private static ProductRow owned(UUID owner) {
         return new ProductRow(PRODUCT, "ROBOT", "编程机器人", null, null, "BUY", null, 0, "DRAFT", AT, AT, 0, null,
-                owner, owner == null ? null : "示例商家");
+                owner, owner == null ? null : "示例商家", true);
     }
 
     @Test
@@ -68,11 +68,11 @@ class MerchantCatalogServiceTest {
                 .isInstanceOf(MallOpsException.class)
                 .extracting(e -> ((MallOpsException) e).error())
                 .isEqualTo(MallOpsException.Error.NOT_FOUND);
-        verify(catalog, never()).deleteDraft(PRODUCT, 0, OPERATOR);
+        verify(catalog, never()).deleteDraft(PRODUCT, 0, OPERATOR, MERCHANT);
 
         when(mapper.findProduct(PRODUCT)).thenReturn(owned(MERCHANT));
         service.delete(MERCHANT, PRODUCT, 0, OPERATOR);
-        verify(catalog).deleteDraft(PRODUCT, 0, OPERATOR);
+        verify(catalog).deleteDraft(PRODUCT, 0, OPERATOR, MERCHANT);
     }
 
     @Test

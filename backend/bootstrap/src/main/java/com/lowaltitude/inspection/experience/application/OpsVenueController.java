@@ -18,6 +18,7 @@ import com.lowaltitude.inspection.ops.OpsActors;
 import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -81,6 +82,13 @@ public final class OpsVenueController {
     public OpsVenueDetailView update(Authentication authentication, @PathVariable UUID venueId,
                                      @RequestBody VenueRequest request) {
         return service.updateVenue(venueId, request.draft(), request.version(), operator(authentication));
+    }
+
+    @DeleteMapping(VENUE)
+    public ResponseEntity<Void> delete(Authentication authentication, @PathVariable UUID venueId,
+                                       @RequestParam int version) {
+        service.deleteDraft(venueId, version, operator(authentication));
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping(VENUE + "/publish")

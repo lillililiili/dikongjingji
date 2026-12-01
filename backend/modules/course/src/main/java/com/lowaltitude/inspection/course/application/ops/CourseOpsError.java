@@ -8,6 +8,7 @@ public enum CourseOpsError implements OpsError {
     VERSION_CONFLICT(409, OpsError.VERSION_CONFLICT, "数据已被他人修改，请刷新后重试"),
     PUBLISH_INCOMPLETE(422, OpsError.PUBLISH_INCOMPLETE, "上架前还有必填项没填"),
     STATUS_CONFLICT(409, "OPS_COURSE_STATUS_CONFLICT", "课程现在的状态不能这样操作"),
+    NOT_DELETABLE(409, "OPS_COURSE_NOT_DELETABLE", "只能删除从未上架、没有开通记录、未关联商品或试听入口的课程草稿"),
     ORGANIZATION_UNKNOWN(422, "OPS_COURSE_ORGANIZATION_UNKNOWN", "开课机构不存在、已停用，或不是服务商、平台机构"),
     ORGANIZATION_NOT_QUALIFIED(409, "OPS_COURSE_ORGANIZATION_NOT_QUALIFIED", "开课机构资质审核通过前不能上架课程"),
     EXPERIENCE_TAKEN(409, "OPS_COURSE_EXPERIENCE_TAKEN", "这个试听入口已经给了别的课程"),

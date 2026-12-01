@@ -123,7 +123,8 @@ public final class ContentOpsViews {
             OpsContentStatus status,
             OffsetDateTime publishedAt,
             int version,
-            OffsetDateTime updatedAt
+            OffsetDateTime updatedAt,
+            boolean deletable
     ) {
     }
 
@@ -141,7 +142,8 @@ public final class ContentOpsViews {
             boolean sample,
             OpsContentStatus status,
             int version,
-            OffsetDateTime updatedAt
+            OffsetDateTime updatedAt,
+            boolean deletable
     ) {
     }
 
@@ -149,6 +151,9 @@ public final class ContentOpsViews {
     }
 
     // ---- 收的草稿（控制器把请求体换成这些；字段按文字收，服务按枚举和长度校验） ----
+
+    public record DeletedDraft(UUID id) {
+    }
 
     public record Operator(UUID accountId, String name) {
     }

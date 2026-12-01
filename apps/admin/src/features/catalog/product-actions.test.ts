@@ -25,6 +25,7 @@ function summary(productId: string, status: OpsProductStatus) {
     name: `商品 ${productId}`,
     saleMode: 'RENT',
     status,
+    deletable: status === 'DRAFT',
     coverUrl: null,
     skuCount: 0,
     activeOfferCount: 0,
@@ -115,13 +116,13 @@ describe('商品的编辑和删除', () => {
     expect(http.get).toHaveBeenCalledTimes(1)
   })
 
-  it('运营端只有编辑，没有删除', async () => {
+  it('运营端可编辑商家商品，商家草稿由商家自己删除', async () => {
     const { wrapper } = await mountPage(ProductListPage, false)
     expect(wrapper.findAll('[data-testid="product-edit"]')).toHaveLength(3)
     expect(wrapper.find('[data-testid="product-remove"]').exists()).toBe(false)
   })
 
-  it('详情页：商家的草稿能删，删完回列表；上架过的和运营端没有删除', async () => {
+  it('商家删除自己草稿后返回列表，已上架过的商品及运营查看的商家商品保留', async () => {
     http.get.mockResolvedValue(detail('DRAFT'))
     const { wrapper, router } = await mountPage(ProductDetailPage, true)
     await wrapper.get('[data-testid="product-remove"]').trigger('click')
@@ -132,5 +133,23 @@ describe('商品的编辑和删除', () => {
     expect((await mountPage(ProductDetailPage, false)).wrapper.find('[data-testid="product-remove"]').exists()).toBe(false)
     http.get.mockResolvedValue(detail('OFFLINE'))
     expect((await mountPage(ProductDetailPage, true)).wrapper.find('[data-testid="product-remove"]').exists()).toBe(false)
+  })
+
+  it('平台只删除平台自建且服务端确认可删的草稿，详情删除返回平台列表', async () => {
+    const own = { ...summary('p-1', 'DRAFT'), ownerOrganizationId: null, ownerName: null }
+    const imported = { ...own, productId: 'imported', deletable: false }
+    http.get.mockResolvedValue({ items: [own, imported, summary('shop', 'DRAFT')], total: 3, page: 1, size: 20 })
+    const { wrapper } = await mountPage(ProductListPage, false)
+    expect(wrapper.findAll('[data-testid="product-remove"]')).toHaveLength(1)
+    await wrapper.get('[data-testid="product-remove"]').trigger('click')
+    await flushPromises()
+    expect(http.delete).toHaveBeenCalledWith('/api/v1/ops/catalog/products/p-1', { query: { version: 4 } })
+
+    const ownDetail = detail('DRAFT')
+    http.get.mockResolvedValue({ ...ownDetail, product: { ...ownDetail.product, ...own } })
+    const page = await mountPage(ProductDetailPage, false)
+    await page.wrapper.get('[data-testid="product-remove"]').trigger('click')
+    await flushPromises()
+    expect(page.router.currentRoute.value.path).toBe('/catalog/products')
   })
 })

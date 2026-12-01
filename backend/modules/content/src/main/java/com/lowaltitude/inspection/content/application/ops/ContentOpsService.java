@@ -125,20 +125,24 @@ public class ContentOpsService {
     private final ContentOpsPorts.Organizations organizations;
     private final ContentOpsPorts.Cities cities;
     private final ContentOpsPorts.Products products;
+    private final ContentOpsPorts.ReferenceTargets targets;
     private final Clock clock;
 
     public ContentOpsService(ContentOpsMapper mapper, ContentMapper reads, ContentOpsPorts.Organizations organizations,
-                             ContentOpsPorts.Cities cities, ContentOpsPorts.Products products) {
-        this(mapper, reads, organizations, cities, products, Clock.systemUTC());
+                             ContentOpsPorts.Cities cities, ContentOpsPorts.Products products,
+                             ContentOpsPorts.ReferenceTargets targets) {
+        this(mapper, reads, organizations, cities, products, targets, Clock.systemUTC());
     }
 
     ContentOpsService(ContentOpsMapper mapper, ContentMapper reads, ContentOpsPorts.Organizations organizations,
-                      ContentOpsPorts.Cities cities, ContentOpsPorts.Products products, Clock clock) {
+                      ContentOpsPorts.Cities cities, ContentOpsPorts.Products products,
+                      ContentOpsPorts.ReferenceTargets targets, Clock clock) {
         this.mapper = mapper;
         this.reads = reads;
         this.organizations = organizations;
         this.cities = cities;
         this.products = products;
+        this.targets = targets;
         this.clock = clock;
     }
 
@@ -210,6 +214,19 @@ public class ContentOpsService {
         OpsArticleRow current = requireArticle(mapper.lockArticle(required(articleId)), false);
         offline(OpsContentSubject.ARTICLE, current, expected, who);
         return article(current.id());
+    }
+
+    @Transactional
+    public void deleteArticle(UUID id, boolean video, Integer version, Operator operator) {
+        Operator who = operator(operator);
+        OpsArticleRow current = requireArticle(mapper.lockArticle(required(id)), video);
+        checkVersion(current.version(), version(version));
+        OffsetDateTime at = now();
+        if (mapper.deleteArticleDraft(id, current.version(), at) != 1) {
+            throw new OpsException(ContentOpsError.NOT_DELETABLE);
+        }
+        record(video ? OpsContentSubject.VIDEO : OpsContentSubject.ARTICLE, id, OpsContentAction.DELETE,
+                "删除草稿“" + current.title() + "”", who, at);
     }
 
     @Transactional(readOnly = true)
@@ -302,7 +319,7 @@ public class ContentOpsService {
                 .stream()
                 .map(row -> new OpsTopicSummaryView(row.id(), row.title(), row.publisherName(), row.cityCode(),
                         row.startsOn().toString(), row.endsOn().toString(), row.sample(),
-                        OpsContentStatus.valueOf(row.status()), row.version(), row.updatedAt()))
+                        OpsContentStatus.valueOf(row.status()), row.version(), row.updatedAt(), row.deletable()))
                 .toList();
         return new OpsTopicPageView(page, size, total, (long) page * size < total, items);
     }
@@ -378,6 +395,18 @@ public class ContentOpsService {
         return topic(current.id());
     }
 
+    @Transactional
+    public void deleteTopic(UUID id, Integer version, Operator operator) {
+        Operator who = operator(operator);
+        OpsTopicRow current = requireTopic(mapper.lockTopic(required(id)));
+        checkVersion(current.version(), version(version));
+        OffsetDateTime at = now();
+        if (mapper.deleteTopicDraft(id, current.version(), at) != 1) {
+            throw new OpsException(ContentOpsError.NOT_DELETABLE);
+        }
+        record(OpsContentSubject.TOPIC, id, OpsContentAction.DELETE, "删除草稿“" + current.title() + "”", who, at);
+    }
+
     @Transactional(readOnly = true)
     public List<OpsChangeView> topicChanges(UUID topicId) {
         OpsTopicRow row = requireTopic(mapper.findTopic(required(topicId)));
@@ -401,9 +430,12 @@ public class ContentOpsService {
         List<ContentImport.Written> written = new ArrayList<>();
         for (ContentImport.Article article : articles) {
             ImportedArticle valid = importedArticle(article);
+            if (article.mentions() != null) {
+                valid.refs().forEach(ref -> checkReference(ref.type().name(), ref.refId()));
+            }
             boolean created = !mapper.articleExists(article.articleId());
             if (mapper.upsertArticle(valid.write(), valid.status().name(), valid.publishedAt(), at) != 1) {
-                throw new IllegalStateException("article was not written");
+                throw new IllegalArgumentException("图文或视频草稿已删除，不能覆盖导入");
             }
             if (article.blocks() != null) {
                 mapper.deleteBlocks(article.articleId());
@@ -423,9 +455,12 @@ public class ContentOpsService {
         }
         for (ContentImport.Topic topic : topics) {
             ImportedTopic valid = importedTopic(topic);
+            if (topic.items() != null) {
+                valid.items().forEach(item -> checkReference(item.itemType(), item.itemId()));
+            }
             boolean created = !mapper.topicExists(topic.topicId());
             if (mapper.upsertTopic(valid.write(), valid.status().name(), at) != 1) {
-                throw new IllegalStateException("topic was not written");
+                throw new IllegalArgumentException("专题草稿已删除，不能覆盖导入");
             }
             if (topic.items() != null) {
                 mapper.deleteTopicItems(topic.topicId());
@@ -637,7 +672,7 @@ public class ContentOpsService {
                         Math.multiplyExact(page - 1, size)).stream()
                 .map(row -> new OpsContentSummaryView(row.id(), row.kind(), row.title(), row.authorName(),
                         row.sponsored(), row.cityCode(), row.coverUrl(), row.sample(),
-                        OpsContentStatus.valueOf(row.status()), row.publishedAt(), row.version(), row.updatedAt()))
+                        OpsContentStatus.valueOf(row.status()), row.publishedAt(), row.version(), row.updatedAt(), row.deletable()))
                 .toList();
         return new OpsContentPageView(page, size, total, (long) page * size < total, items);
     }
@@ -911,11 +946,9 @@ public class ContentOpsService {
         List<UUID> activities = ids(draft.activityIds(), MAX_TOPIC_ACTIVITIES, "activityIds");
         List<UUID> venues = ids(draft.venueIds(), MAX_TOPIC_VENUES, "venueIds");
         List<UUID> articles = ids(draft.articleIds(), MAX_TOPIC_ARTICLES, "articleIds");
-        for (UUID article : articles) {
-            if (mapper.countPlainArticle(article) != 1) {
-                throw new OpsException(ContentOpsError.ARTICLE_UNKNOWN);
-            }
-        }
+        activities.forEach(id -> checkReference("ACTIVITY", id));
+        venues.forEach(id -> checkReference("VENUE", id));
+        articles.forEach(id -> checkReference("ARTICLE", id));
         List<ValidMerchantItem> merchantItems = merchantItems(draft.merchantItems(), city);
         return new ValidTopic(title, subtitle, publisher, city, starts, ends, cover,
                 Boolean.TRUE.equals(draft.sample()), activities, venues, articles, merchantItems);
@@ -1001,7 +1034,17 @@ public class ContentOpsService {
         return List.copyOf(blocks);
     }
 
-    private static List<ValidRef> refs(List<RefDraft> drafts) {
+    private void checkReference(String type, UUID id) {
+        if ("ARTICLE".equals(type)) {
+            if (mapper.countPlainArticle(id) != 1) {
+                throw new OpsException(ContentOpsError.ARTICLE_UNKNOWN);
+            }
+        } else if (!targets.allowsReference(type, id)) {
+            throw new OpsException(ContentOpsError.TARGET_DELETED);
+        }
+    }
+
+    private List<ValidRef> refs(List<RefDraft> drafts) {
         List<RefDraft> list = drafts == null ? List.of() : drafts;
         if (list.size() > MAX_REFS) {
             throw new IllegalArgumentException("too many refs");
@@ -1013,6 +1056,7 @@ public class ContentOpsService {
                 throw new IllegalArgumentException("ref is invalid");
             }
             OpsRefType type = OpsText.enumValue(OpsRefType.class, draft.type(), "refType");
+            checkReference(type.name(), draft.refId());
             if (!seen.add(type + ":" + draft.refId())) {
                 throw new IllegalArgumentException("ref is repeated");
             }
@@ -1057,6 +1101,7 @@ public class ContentOpsService {
                 throw new IllegalArgumentException("merchant item is repeated");
             }
             String merchant = organizationName(draft.merchantOrganizationId());
+            checkReference("PRODUCT", draft.productId());
             if (!products.soldIn(draft.productId(), city)) {
                 throw new OpsException(ContentOpsError.PRODUCT_UNKNOWN);
             }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 平台协议运营
-  version: 1.0.0
+  version: 1.1.0
   description: 平台运营维护草稿。发布锁定正文，App 按北京时间展示已经生效的最新版本；操作、内容和版本同事务保存。
 security: [{ bearerAuth: [] }]
 paths:
@@ -39,6 +39,15 @@ paths:
       operationId: readOpsAgreement
       responses:
         '200': { $ref: '#/components/responses/Detail' }
+        default: { $ref: '#/components/responses/Failure' }
+    delete:
+      operationId: deleteAgreementDraft
+      summary: 删除未发布的草稿并释放版本号
+      parameters:
+        - { name: revision, in: query, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '204': { description: 草稿已删除 }
+        '409': { description: 版本冲突或该版本已发布 }
         default: { $ref: '#/components/responses/Failure' }
     put:
       operationId: updateAgreementDraft
@@ -99,7 +108,7 @@ components:
                   required: [revision, action, operatorName, changedAt]
                   properties:
                     revision: { type: integer }
-                    action: { enum: [CREATE, UPDATE, PUBLISH] }
+                    action: { enum: [CREATE, UPDATE, PUBLISH, DELETE] }
                     operatorName: { type: string }
                     changedAt: { type: string, format: date-time }
     Failure:

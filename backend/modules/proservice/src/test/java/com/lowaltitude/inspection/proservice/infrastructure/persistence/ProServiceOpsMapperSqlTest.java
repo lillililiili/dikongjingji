@@ -33,6 +33,13 @@ class ProServiceOpsMapperSqlTest {
             assertThat(statements.get(name)).as(name).contains("version = version + 1")
                     .contains("AND version = #{version}");
         }
+        assertThat(statements.get("lockVersion")).contains("status != 'DELETED' FOR UPDATE");
+        assertThat(statements.get("deleteDraft")).contains("status = 'DELETED'", "s.version = #{version}",
+                "s.status = 'UNPUBLISHED'", "AND NOT s.sample", "h.action = 'CREATE'",
+                "h.action NOT IN ('CREATE', 'UPDATE')", "s.version = (SELECT count(*)");
+        assertThat(statements.get("findServices")).contains("s.status != 'DELETED'",
+                "h.action NOT IN ('CREATE', 'UPDATE')");
+        assertThat(statements.get("upsertService")).contains("WHERE pro_service.status != 'DELETED'");
         assertThat(statements.get("insertService")).contains("'UNPUBLISHED'").contains("false");
         assertThat(statements.entrySet()).filteredOn(entry -> entry.getValue().startsWith("DELETE"))
                 .extracting(Map.Entry::getKey).containsExactly("deleteItems");

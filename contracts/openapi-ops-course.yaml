@@ -1,8 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Ops Course API"
-  version: "1.1.1"
+  version: "1.2.0"
   description: |-
+    1.2.0（2026-12-01）：运营可删除从未上架且没有开通记录、附带商品或试听入口的课程草稿。删除后列表和详情不可见，改动记录保留。
+    新增挂靠或附带关系时，已经删除的活动和商品不能再关联（400）。
     1.1.0（2026-11-24，两处改动）：
     - 线上课程可在草稿创建和资料编辑时指定试听后的仿真项目 simulationItemId；既有课程及旧客户端兼容。
     - 开课机构资质没审核通过（身份迁移 V013 的 listing_suspended）时不能上架课程：409
@@ -20,7 +22,7 @@ info:
     - 开课机构只能是在用的服务商或平台机构（身份模块的机构），否则 422 OPS_COURSE_ORGANIZATION_UNKNOWN。
     - 封面、图集只收带主机名的 https 地址（运营端素材上传 openapi-ops-media.yaml 给的地址，或受控 CDN 地址）；图集最多 9 张、不能重复。
     - 线上课：价格按分（1 分到 10 万元），为空表示不单独出售、只随商品附带（bundledProductIds，商城商品 ID，最多 10 个，只存 ID）；
-      有效期 1–3650 天或长期有效；体验中心的“课程试听”入口 experienceItemId 一门课一个，已被别的课程用了 409 OPS_COURSE_EXPERIENCE_TAKEN。
+      有效期 1–3650 天或长期有效；体验中心的“课程试听”入口 experienceItemId 一门课一个，新绑定的项目必须存在且未删除，已被别的课程用了 409 OPS_COURSE_EXPERIENCE_TAKEN。
     - 线下班：只填挂靠的活动 activityId（赛事研学的活动，只存 ID）、卡片上的 scheduleLabel（如“8 次课”）和子类目、排序；
       价格、有效期、讲师、目录、附带商品、试听入口都不填（填了 400）。App 上标题、封面、价格、城市取自活动。
     - 目录（只有线上课）：整份保存，最多 20 章、每章最多 30 节、全课最多 200 节；带 chapterId / lessonId 的是改原来的，不带的是新建，
@@ -34,9 +36,9 @@ info:
       listMissing 仍照实列出现在还差的，供运营补齐。
     - 下架（LISTED → UNLISTED）后 App 列表和详情都看不到、不能再买；已经开通的照常能学、能按规则退款。
     - 留痕：每个写操作在课程的改动记录里记一条（动作、一句话说明、操作人显示名、时间），只追加；GET …/changes 给最近 100 条。
-      动作：CREATE、UPDATE、OUTLINE、LIST、UNLIST。
+      动作：CREATE、UPDATE、OUTLINE、LIST、UNLIST、DELETE。
 
-    不在这一版：删除课程、讲师资料页、课程证书、家庭账号等多人规格、课程评价。
+    不在这一版：讲师资料页、课程证书、家庭账号等多人规格、课程评价。
 servers:
   - url: "/"
 paths:
@@ -114,6 +116,36 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
   /api/v1/ops/courses/{courseId}:
+    delete:
+      operationId: "deleteOpsCourseDraft"
+      summary: "删除未使用的课程草稿"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - name: "version"
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            minimum: 0
+      responses:
+        "204":
+          description: "草稿已删除。"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "OPS_VERSION_CONFLICT：版本变化；OPS_COURSE_NOT_DELETABLE：已上架过、有开通记录或关联商品、试听入口。"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ApiError"
     get:
       operationId: "getOpsCourse"
       summary: "课程详情（含目录、上架还差的必填项）"
@@ -402,6 +434,7 @@ components:
         - "OPS_VERSION_CONFLICT"
         - "OPS_PUBLISH_INCOMPLETE"
         - "OPS_COURSE_STATUS_CONFLICT"
+        - "OPS_COURSE_NOT_DELETABLE"
         - "OPS_COURSE_ORGANIZATION_UNKNOWN"
         - "OPS_COURSE_ORGANIZATION_NOT_QUALIFIED"
         - "OPS_COURSE_EXPERIENCE_TAKEN"
@@ -723,6 +756,8 @@ components:
         - "activityId"
         - "sortOrder"
         - "updatedAt"
+        - "version"
+        - "deletable"
       properties:
         courseId:
           type: "string"
@@ -757,6 +792,12 @@ components:
         updatedAt:
           type: "string"
           format: "date-time"
+        version:
+          type: "integer"
+          minimum: 0
+        deletable:
+          type: "boolean"
+          description: "从未上架且没有开通记录、附带商品或试听入口时为 true。"
     OpsCoursePage:
       type: "object"
       additionalProperties: false
@@ -813,6 +854,7 @@ components:
             - "OUTLINE"
             - "LIST"
             - "UNLIST"
+            - "DELETE"
         summary:
           type: "string"
           maxLength: 200

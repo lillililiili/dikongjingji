@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Venue API"
-  version: "1.3.0"
+  version: "1.4.0"
   description: |-
+    1.4.0：平台运营可删除从未上线且无关联的场馆草稿。列表由服务端返回 deletable，删除保留场馆资料和改动记录。无法从历史资料确认从未上线的旧场馆保留。
     1.3.0（2026-11-30）：改动记录的 action 加 IMPORT（批量导入 VENUES 类写入的场馆与项目，导入契约 1.1.0；体验迁移 V011）。
 
     1.2.0（2026-11-24）：运营机构资质没审核通过（身份迁移 V013 的 listing_suspended）时不能上线场馆：409
@@ -191,6 +192,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: deleteOpsVenueDraft
+      summary: "删除从未上线且无项目、设备、预约及其他业务引用的场馆草稿"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/VenueId"
+        - { name: version, in: query, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        "204": { description: "已标记删除，并记录操作人和变更时间。" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "OPS_VERSION_CONFLICT 或 OPS_EXPERIENCE_DRAFT_NOT_DELETABLE"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
   /api/v1/ops/venues/{venueId}/publish:
     post:
       operationId: "publishOpsVenue"
@@ -819,7 +839,7 @@ components:
       enum: [OPS_VERSION_CONFLICT, OPS_PUBLISH_INCOMPLETE, OPS_VENUE_STATUS_CONFLICT, OPS_VENUE_OPERATOR_INVALID,
              OPS_VENUE_OPERATOR_NOT_QUALIFIED,
              OPS_CITY_UNKNOWN, OPS_VENUE_PRODUCT_UNKNOWN, OPS_VENUE_SESSION_STARTED, OPS_VENUE_SESSION_HAS_BOOKINGS,
-             OPS_VENUE_TOO_MANY_SESSIONS]
+             OPS_VENUE_TOO_MANY_SESSIONS, OPS_EXPERIENCE_DRAFT_NOT_DELETABLE]
     OpsVenuePublishField:
       type: "string"
       description: "上线前必填项的字段键：coverUrl 封面；openingHours 营业时间；projects 至少一个启用的项目；sessions 至少一场没开始的在售场次"
@@ -851,8 +871,10 @@ components:
       type: "object"
       additionalProperties: false
       required: [venueId, name, cityCode, operatorId, operatorName, status, sortOrder, projectCount,
-                 upcomingSessionCount, updatedAt, version]
+                 upcomingSessionCount, updatedAt, version, deletable]
       properties:
+        deletable:
+          type: "boolean"
         venueId:
           type: "string"
           format: "uuid"
@@ -1110,7 +1132,7 @@ components:
           format: "uuid"
         action:
           type: "string"
-          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, ENABLE, DISABLE, GENERATE, STOP_SALE, RESUME_SALE, CANCEL, IMPORT]
+          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, ENABLE, DISABLE, GENERATE, STOP_SALE, RESUME_SALE, CANCEL, IMPORT, DELETE]
         summary:
           type: "string"
           maxLength: 300

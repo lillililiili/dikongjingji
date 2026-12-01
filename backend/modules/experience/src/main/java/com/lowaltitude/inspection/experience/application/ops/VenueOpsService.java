@@ -45,6 +45,7 @@ import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueOps
 import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueOpsMapper.ProjectRow;
 import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueOpsMapper.SessionRow;
 import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueOpsMapper.VenueRow;
+import com.lowaltitude.inspection.ops.common.CatalogServiceReferences;
 import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import com.lowaltitude.inspection.ops.common.OpsText;
@@ -110,19 +111,21 @@ public class VenueOpsService {
     private final VenueOpsPorts.Cities cities;
     private final VenueOpsPorts.Operators operators;
     private final VenueOpsPorts.Products products;
+    private final CatalogServiceReferences references;
     private final Clock clock;
 
     public VenueOpsService(VenueOpsMapper mapper, VenueOpsPorts.Cities cities, VenueOpsPorts.Operators operators,
-                           VenueOpsPorts.Products products) {
-        this(mapper, cities, operators, products, Clock.systemUTC());
+                           VenueOpsPorts.Products products, CatalogServiceReferences references) {
+        this(mapper, cities, operators, products, references, Clock.systemUTC());
     }
 
     VenueOpsService(VenueOpsMapper mapper, VenueOpsPorts.Cities cities, VenueOpsPorts.Operators operators,
-                    VenueOpsPorts.Products products, Clock clock) {
+                    VenueOpsPorts.Products products, CatalogServiceReferences references, Clock clock) {
         this.mapper = mapper;
         this.cities = cities;
         this.operators = operators;
         this.products = products;
+        this.references = references;
         this.clock = clock;
     }
 
@@ -148,11 +151,15 @@ public class VenueOpsService {
         VenueOpsStatus filterStatus = OpsText.optionalEnum(VenueOpsStatus.class, status, "status");
         String statusCode = filterStatus == null ? null : filterStatus.name();
         long total = mapper.countVenues(filterKeyword, filterCity, statusCode);
-        List<OpsVenueSummaryView> items = mapper.findVenues(filterKeyword, filterCity, statusCode, now(), size,
-                        Math.multiplyExact(page - 1, size)).stream()
+        var rows = mapper.findVenues(filterKeyword, filterCity, statusCode, now(), size, Math.multiplyExact(page - 1, size));
+        List<UUID> candidates = rows.stream().filter(VenueOpsMapper.VenueSummaryRow::deletable)
+                .map(VenueOpsMapper.VenueSummaryRow::venueId).toList();
+        Set<UUID> linked = references.referencedServiceIds("VENUE", candidates);
+        List<OpsVenueSummaryView> items = rows.stream()
                 .map(row -> new OpsVenueSummaryView(row.venueId(), row.name(), row.cityCode(), row.operatorId(),
                         row.operatorName(), VenueOpsStatus.valueOf(row.status()), row.sortOrder(),
-                        row.projectCount(), row.upcomingSessionCount(), row.updatedAt(), row.version()))
+                        row.projectCount(), row.upcomingSessionCount(), row.updatedAt(), row.version(),
+                        row.deletable() && !linked.contains(row.venueId())))
                 .toList();
         return new OpsVenuePageView(page, size, total, (long) page * size < total, items);
     }
@@ -254,6 +261,17 @@ public class VenueOpsService {
         }
         record(venueId, "VENUE", venueId, "OFFLINE", withNote("下线（App 不再显示，已有预约照常）", reason), operator, at);
         return venue(venueId);
+    }
+
+    @Transactional
+    public void deleteDraft(UUID venueId, Integer version, Operator operator) {
+        VenueRow current = lockVersioned(venueId, version);
+        OffsetDateTime at = now();
+        if (!references.referencedServiceIds("VENUE", List.of(venueId)).isEmpty()
+                || mapper.deleteDraft(venueId, version, at) != 1) {
+            throw new OpsException(VenueOpsError.DRAFT_NOT_DELETABLE);
+        }
+        record(venueId, "VENUE", venueId, "DELETE", "删除场馆草稿“" + current.name() + "”", operator, at);
     }
 
     @Transactional(readOnly = true)
@@ -568,10 +586,11 @@ public class VenueOpsService {
             }
             String name = OpsText.required(venue.name(), MAX_NAME, "name");
             VenueOpsStatus status = OpsText.enumValue(VenueOpsStatus.class, venue.status(), "status");
-            mapper.upsertVenue(venueId, venue.operatorId(), name, OpsText.httpsUrl(venue.coverUrl(), "coverUrl"),
+            int saved = mapper.upsertVenue(venueId, venue.operatorId(), name, OpsText.httpsUrl(venue.coverUrl(), "coverUrl"),
                     cityCode(venue.cityCode()), OpsText.required(venue.address(), MAX_ADDRESS, "address"),
                     venue.longitude(), venue.latitude(), OpsText.optional(venue.phone(), MAX_PHONE, "phone"),
                     OpsText.optional(venue.openingNote(), 120, "openingNote"), venue.sortOrder(), status.name(), at);
+            if (saved != 1) throw new OpsException(VenueOpsError.NOT_FOUND);
             written.add(new VenueImport.Written(VenueImport.Kind.VENUE, venue.reference(), venueId, venueCreated));
             if (venue.infoItems() != null) {
                 replaceInfoItems(venueId, venue.infoItems().stream()

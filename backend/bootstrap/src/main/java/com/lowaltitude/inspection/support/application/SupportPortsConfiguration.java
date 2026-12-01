@@ -6,6 +6,7 @@ import java.util.UUID;
 import com.lowaltitude.inspection.identity.domain.IdentityOrganizationPort;
 import com.lowaltitude.inspection.identity.domain.IdentityProfile;
 import com.lowaltitude.inspection.identity.domain.IdentityProfilePort;
+import com.lowaltitude.inspection.ops.CatalogReferenceGuard;
 import com.lowaltitude.inspection.notification.application.NewNotification;
 import com.lowaltitude.inspection.notification.application.NotificationCategory;
 import com.lowaltitude.inspection.notification.application.NotificationService;
@@ -34,6 +35,11 @@ public class SupportPortsConfiguration {
     @Bean
     SupportPorts.Profiles supportProfiles(IdentityProfilePort profiles) {
         return accountId -> profiles.findProfile(accountId).map(IdentityProfile::displayName);
+    }
+
+    @Bean
+    SupportPorts.CardTargets supportCardTargets(CatalogReferenceGuard guard) {
+        return guard::allowsReference;
     }
 
     @Bean

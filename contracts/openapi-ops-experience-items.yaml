@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: 线上体验运营
-  version: 1.1.0
-  description: 平台运营维护体验项目。1.1.0（2026-11-30）改动记录的 action 加 IMPORT（批量导入 05f 表写入）。公开读取、客户记录及试用见 openapi-experience.yaml，实际课程试听见 openapi-course.yaml。
+  version: 1.2.0
+  description: 平台运营维护体验项目。1.2.0 增加无关联草稿删除；无法核实发布历史的旧草稿保留。1.1.0（2026-11-30）改动记录的 action 加 IMPORT（批量导入 05f 表写入）。公开读取、客户记录及试用见 openapi-experience.yaml，实际课程试听见 openapi-course.yaml。
 security:
   - bearerAuth: []
 paths:
@@ -62,6 +62,18 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+    delete:
+      operationId: deleteOpsExperienceDraft
+      description: 删除有完整未发布历史、无体验记录且未关联商品或课程的草稿。删除后保留项目和操作记录。
+      parameters:
+        - {in: query, name: version, required: true, schema: {type: integer, minimum: 0}}
+      responses:
+        '204': {description: 草稿已标记删除。}
+        '400': {description: 版本号无效。}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {description: OPS_VERSION_CONFLICT 或 OPS_EXPERIENCE_DRAFT_NOT_DELETABLE。}
     put:
       operationId: saveOpsExperienceItem
       description: 新建时使用客户端生成的固定 UUID、草稿和空版本。编辑提交读取时的版本和原课程 ID；版本和课程关联在同一事务中校验，结果可用 GET 读取确认。已发布后不能转回草稿。下架保留历史记录和课程关联；已有记录读取开始时的项目快照。迁移前历史按迁移时状态回填。
@@ -98,7 +110,7 @@ paths:
                   type: object
                   properties:
                     version: {type: integer}
-                    action: {type: string, enum: [CREATE, UPDATE, PUBLISH, OFFLINE, IMPORT]}
+                    action: {type: string, enum: [CREATE, UPDATE, PUBLISH, OFFLINE, IMPORT, DELETE]}
                     operatorName: {type: string}
                     changedAt: {type: string, format: date-time}
         '401': {$ref: '#/components/responses/Unauthorized'}
@@ -140,8 +152,9 @@ components:
       allOf:
         - {$ref: '#/components/schemas/Fields'}
         - type: object
-          required: [id, version]
+          required: [id, version, deletable]
           properties:
+            deletable: {type: boolean}
             id: {type: string, format: uuid}
             productName: {type: [string, 'null']}
             courseName: {type: [string, 'null']}

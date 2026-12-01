@@ -37,11 +37,33 @@ public interface MallCatalogOpsMapper {
             </if>
             """;
 
+    // 导入可直接设置商品状态，旧的导入记录没有完整上下架历史。只接受有工作台创建凭据的商品。
+    String DRAFT_DELETABLE = """
+            p.status = 'DRAFT' AND p.ops_create_key IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM mall_catalog_operation l WHERE l.product_id = p.id
+                            AND l.action IN ('PRODUCT_PUBLISH', 'PRODUCT_UNPUBLISH', 'IMPORT'))
+            AND NOT EXISTS (SELECT 1 FROM mall_inquiry i WHERE i.product_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM trade_order_line t WHERE t.product_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM rental_inquiry r WHERE r.product_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM mall_sku s JOIN mall_offer o ON o.sku_id = s.id
+                            JOIN mall_cart_item i ON i.offer_id = o.id WHERE s.product_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM course_bundle b WHERE b.product_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM experience_item i WHERE i.product_id = p.id AND i.status != 'DELETED')
+            AND NOT EXISTS (SELECT 1 FROM venue_device d WHERE d.product_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM content_article_ref r JOIN content_article a ON a.id = r.article_id
+                            WHERE r.ref_type = 'PRODUCT' AND r.ref_id = p.id AND a.deleted_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM content_topic_item i JOIN content_topic t ON t.id = i.topic_id
+                            WHERE i.item_type = 'PRODUCT' AND i.item_id = p.id AND t.deleted_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM live_room_item l WHERE l.item_type = 'PRODUCT' AND l.ref_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM support_message m WHERE m.card_type = 'PRODUCT' AND m.card_ref_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM favorite_item f WHERE f.target_type = 'PRODUCT' AND f.target_id = p.id)
+            """;
+
     /** 建这件商品的商家（V006）；平台建的为空。名称取自身份模块的机构表（只读）。 */
     String OWNER_COLUMNS = """
             p.owner_organization_id,
-                   (SELECT o.organization_name FROM identity_organization o WHERE o.id = p.owner_organization_id) owner_name
-            """;
+                   (SELECT o.organization_name FROM identity_organization o WHERE o.id = p.owner_organization_id) owner_name,
+                   (""" + DRAFT_DELETABLE + ") deletable\n";
 
     @Select("<script>SELECT count(*)\n" + LIST_FILTER + "</script>")
     long countProducts(@Param("keyword") String keyword, @Param("category") String category,
@@ -134,14 +156,14 @@ public interface MallCatalogOpsMapper {
 
     /** 删除草稿：只标成 DELETED，资料和操作记录都留着。上架过的（PUBLISHED、OFFLINE）不会命中。 */
     @Update("""
-            UPDATE mall_product
+            UPDATE mall_product p
             SET status = 'DELETED',
                 version = version + 1,
                 updated_at = #{at}
             WHERE id = #{productId}
               AND version = #{version}
-              AND status = 'DRAFT'
-            """)
+              AND
+            """ + DRAFT_DELETABLE)
     int deleteDraft(@Param("productId") UUID productId, @Param("version") int version,
                     @Param("at") OffsetDateTime at);
 
@@ -408,6 +430,7 @@ public interface MallCatalogOpsMapper {
                 status = EXCLUDED.status,
                 version = mall_product.version + 1,
                 updated_at = EXCLUDED.updated_at
+            WHERE mall_product.status <> 'DELETED'
             """)
     int upsertProduct(@Param("productId") UUID productId, @Param("category") String category,
                       @Param("name") String name, @Param("summary") String summary,
@@ -512,13 +535,13 @@ public interface MallCatalogOpsMapper {
 
     record SummaryRow(UUID productId, String category, String name, String saleMode, String status, String coverUrl,
                       int skuCount, int activeOfferCount, OffsetDateTime updatedAt, int version,
-                      UUID ownerOrganizationId, String ownerName) {
+                      UUID ownerOrganizationId, String ownerName, boolean deletable) {
     }
 
     record ProductRow(UUID productId, String category, String name, String summary, String coverUrl, String saleMode,
                       String experienceBadge, int sortOrder, String status, OffsetDateTime createdAt,
                       OffsetDateTime updatedAt, int version, UUID opsCreateKey, UUID ownerOrganizationId,
-                      String ownerName) {
+                      String ownerName, boolean deletable) {
     }
 
     record SpecRow(String label, String value) {

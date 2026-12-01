@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { ElMessage } from 'element-plus'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
+import { confirmAction, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import { formatYuan } from '@/core/ui/money'
 import PagedTable from '@/core/ui/PagedTable.vue'
@@ -25,6 +27,7 @@ import {
 const router = useRouter()
 const api = createCourseApi(http)
 const creating = ref(false)
+const removing = ref<string | null>(null)
 const list = usePagedList<OpsCourseSummary, CourseFilters>((filters, page, size) => api.list(filters, page, size),
   { keyword: '', mode: '', topic: '', status: '' })
 
@@ -35,6 +38,28 @@ function open(courseId: string): void {
 function created(course: OpsCourse): void {
   creating.value = false
   open(course.courseId)
+}
+
+async function removeDraft(row: OpsCourseSummary): Promise<void> {
+  if (!row.deletable || removing.value) return
+  removing.value = row.courseId
+  try {
+    const confirmed = await confirmAction({
+      title: '删除课程草稿',
+      message: `确认删除“${row.title}”及其章节、课时？删除后无法恢复。`,
+      confirmText: '删除',
+      danger: true,
+    })
+    if (!confirmed) return
+    await api.removeDraft(row.courseId, row.version)
+    ElMessage.success('课程草稿已删除')
+    await list.load()
+  } catch (failure) {
+    showError(failure)
+    await list.load()
+  } finally {
+    removing.value = null
+  }
 }
 
 function price(row: OpsCourseSummary): string {
@@ -128,6 +153,13 @@ onMounted(() => {
       </el-table-column>
       <el-table-column label="最后修改" width="150">
         <template #default="{ row }">{{ formatDateTime((row as OpsCourseSummary).updatedAt) }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="145" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="open((row as OpsCourseSummary).courseId)">编辑</el-button>
+          <el-button v-if="(row as OpsCourseSummary).deletable" link type="danger"
+                     :disabled="removing !== null" @click="removeDraft(row as OpsCourseSummary)">删除草稿</el-button>
+        </template>
       </el-table-column>
     </PagedTable>
   </PageSection>

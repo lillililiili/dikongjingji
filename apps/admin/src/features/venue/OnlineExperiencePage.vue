@@ -6,6 +6,7 @@ import PagedTable from '@/core/ui/PagedTable.vue'
 import { usePagedList } from '@/core/ui/use-paged-list'
 import { onlineExperienceApi, types, type ItemType, type OnlineItem } from './online-experience-api'
 import { VENUE_STATUS_OPTIONS, venueStatus } from './venue-api'
+import DeleteDraftButton from '@/core/ops/DeleteDraftButton.vue'
 import OnlineExperienceEditor from './OnlineExperienceEditor.vue'
 
 const api = onlineExperienceApi(http)
@@ -35,6 +36,10 @@ onMounted(list.load)
       <el-table-column prop="productName" label="关联商品" min-width="140" />
       <el-table-column prop="courseName" label="试听课程" min-width="140" />
       <el-table-column prop="sortOrder" label="排序" width="76" />
+      <el-table-column label="操作" width="100" fixed="right"><template #default="{row}">
+        <DeleteDraftButton v-if="row.deletable" :name="row.title" :remove="() => api.removeDraft(row.id, row.version)"
+                           @refresh="list.load()" />
+      </template></el-table-column>
     </PagedTable>
     <OnlineExperienceEditor v-if="edit" :item="edit.item" @close="edit=null" @saved="list.load()" />
   </PageSection>

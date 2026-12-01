@@ -33,6 +33,12 @@ public class OpsMapPlaceController {
         return places.save(actors.operator(auth), id, edit);
     }
 
+    @DeleteMapping("/{id}")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void delete(Authentication auth, @PathVariable UUID id, @RequestParam int version) {
+        places.deleteUnused(actors.operator(auth), id, version);
+    }
+
     @GetMapping("/{id}/changes")
     public List<MapPlaceOperations.Change> changes(Authentication auth, @PathVariable UUID id) {
         actors.operator(auth);

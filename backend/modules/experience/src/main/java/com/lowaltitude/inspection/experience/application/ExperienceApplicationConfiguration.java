@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.List;
 
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsPorts;
+import com.lowaltitude.inspection.ops.common.CatalogServiceReferences;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsService;
 import com.lowaltitude.inspection.experience.infrastructure.persistence.ExperienceCatalogMapper;
 import com.lowaltitude.inspection.experience.infrastructure.persistence.ExperienceRecordMapper;
@@ -87,13 +88,14 @@ public class ExperienceApplicationConfiguration {
             VenueOpsMapper mapper,
             ObjectProvider<VenueOpsPorts.Cities> cities,
             ObjectProvider<VenueOpsPorts.Operators> operators,
-            ObjectProvider<VenueOpsPorts.Products> products
+            ObjectProvider<VenueOpsPorts.Products> products,
+            CatalogServiceReferences references
     ) {
         return new VenueOpsService(
                 mapper,
                 cities.getIfAvailable(() -> cityCode -> java.util.Optional.empty()),
                 operators.getIfAvailable(() -> organizationId -> java.util.Optional.empty()),
-                products.getIfAvailable(VenueOpsPorts.Products::unchecked));
+                products.getIfAvailable(VenueOpsPorts.Products::unchecked), references);
     }
 
     /** 运营端首页“经营概览”的汇总数（只读）。 */

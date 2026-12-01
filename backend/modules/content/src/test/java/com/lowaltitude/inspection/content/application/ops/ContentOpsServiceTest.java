@@ -64,14 +64,41 @@ class ContentOpsServiceTest {
             ROBOT, new ContentOpsPorts.Organization(ROBOT, "示例机器人商家", "PROVIDER"),
             CUSTOMER, new ContentOpsPorts.Organization(CUSTOMER, "示例企业客户", "CUSTOMER")));
     private final Set<UUID> soldInDongying = Set.of(KIT, DOG);
+    private final java.util.Set<UUID> deletedTargets = new java.util.HashSet<>();
     private final ContentOpsService service = new ContentOpsService(store, store,
             id -> Optional.ofNullable(organizations.get(id)),
             code -> Map.of(DONGYING, "东营市", "370100", "济南市").containsKey(code)
                     ? Optional.of("城市") : Optional.empty(),
             (productId, city) -> DONGYING.equals(city) && soldInDongying.contains(productId),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            (type, id) -> !deletedTargets.contains(id), Clock.fixed(NOW, ZoneOffset.UTC));
 
     // ---- 图文 ----
+
+    @Test
+    void removingADraftChecksTheVersionAndReferencesAndRecordsTheOperator() {
+        UUID article = service.createArticle(caseDraft(null, null), OPERATOR).articleId();
+        UUID topic = service.createTopic(topic(COVER, List.of(article), List.of()), OPERATOR).topicId();
+        assertThat(rejected(() -> service.deleteArticle(article, true, 0, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.NOT_FOUND);
+        assertThat(rejected(() -> service.deleteArticle(article, false, 0, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.NOT_DELETABLE);
+        assertThat(rejected(() -> service.deleteTopic(topic, 1, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.VERSION_CONFLICT);
+        service.deleteTopic(topic, 0, OPERATOR);
+        service.deleteArticle(article, false, 0, OPERATOR);
+        assertThat(rejected(() -> service.article(article)).error()).isEqualTo(ContentOpsError.NOT_FOUND);
+        assertThat(rejected(() -> service.topic(topic)).error()).isEqualTo(ContentOpsError.NOT_FOUND);
+        assertThat(store.changes.stream().filter(change -> "DELETE".equals(change.action())))
+                .extracting(ContentOpsMapper.ChangeRow::subjectId).containsExactly(topic, article);
+    }
+
+    @Test
+    void deletedExternalTargetsCannotBeMentionedInArticles() {
+        deletedTargets.add(ACTIVITY);
+        assertThat(rejected(() -> service.createArticle(caseDraft(null, null), OPERATOR)).error())
+                .isEqualTo(ContentOpsError.TARGET_DELETED);
+        assertThat(store.articles).isEmpty();
+    }
 
     @Test
     void aNewArticleIsADraftWithEveryBlockTypeAndTheAuthorsNameSnapshot() {
@@ -404,6 +431,8 @@ class ContentOpsServiceTest {
         final Map<UUID, List<RefRow>> refs = new HashMap<>();
         final Map<UUID, OpsTopicRow> topics = new LinkedHashMap<>();
         final Map<UUID, List<TopicItemRow>> topicItems = new HashMap<>();
+        final Set<UUID> deletedArticles = new java.util.HashSet<>();
+        final Set<UUID> deletedTopics = new java.util.HashSet<>();
         final List<ChangeRow> changes = new ArrayList<>();
 
         private List<OpsArticleRow> filtered(boolean video, String kind, String cityCode, String status,
@@ -451,7 +480,7 @@ class ContentOpsServiceTest {
             articles.put(row.id(), new OpsArticleRow(row.id(), row.kind(), row.title(), row.authorKind(),
                     row.authorOrgId(), row.authorName(), row.sponsored(), row.cityCode(), row.coverUrl(), row.sample(),
                     "DRAFT", null, row.videoDurationSeconds(), row.videoOrientation(), row.videoUrl(),
-                    row.videoCaption(), row.videoTags(), row.videoRank(), 0, at.plusNanos(articles.size())));
+                    row.videoCaption(), row.videoTags(), row.videoRank(), 0, at.plusNanos(articles.size()), true));
             return 1;
         }
 
@@ -464,7 +493,7 @@ class ContentOpsServiceTest {
             articles.put(row.id(), new OpsArticleRow(row.id(), row.kind(), row.title(), row.authorKind(),
                     row.authorOrgId(), row.authorName(), row.sponsored(), row.cityCode(), row.coverUrl(), row.sample(),
                     current.status(), current.publishedAt(), row.videoDurationSeconds(), row.videoOrientation(),
-                    row.videoUrl(), row.videoCaption(), row.videoTags(), row.videoRank(), version + 1, at));
+                    row.videoUrl(), row.videoCaption(), row.videoTags(), row.videoRank(), version + 1, at, current.deletable()));
             return 1;
         }
 
@@ -478,37 +507,61 @@ class ContentOpsServiceTest {
             articles.put(id, new OpsArticleRow(c.id(), c.kind(), c.title(), c.authorKind(), c.authorOrgId(),
                     c.authorName(), c.sponsored(), c.cityCode(), c.coverUrl(), c.sample(), status, publishedAt,
                     c.videoDurationSeconds(), c.videoOrientation(), c.videoUrl(), c.videoCaption(), c.videoTags(),
-                    c.videoRank(), version + 1, at));
+                    c.videoRank(), version + 1, at, false));
+            return 1;
+        }
+
+        @Override
+        public int deleteArticleDraft(UUID id, int version, OffsetDateTime at) {
+            OpsArticleRow row = articles.get(id);
+            boolean used = topicItems.values().stream().flatMap(List::stream)
+                    .anyMatch(item -> item.itemType().equals("ARTICLE") && item.itemId().equals(id));
+            if (row == null || row.version() != version || !row.deletable() || used) return 0;
+            deletedArticles.add(id);
+            articles.remove(id);
+            return 1;
+        }
+
+        @Override
+        public int deleteTopicDraft(UUID id, int version, OffsetDateTime at) {
+            OpsTopicRow row = topics.get(id);
+            if (row == null || row.version() != version || !row.deletable()) return 0;
+            deletedTopics.add(id);
+            topics.remove(id);
+            topicItems.remove(id);
             return 1;
         }
 
         @Override
         public boolean articleExists(UUID id) {
-            return articles.containsKey(id);
+            return articles.containsKey(id) || deletedArticles.contains(id);
         }
 
         @Override
         public int upsertArticle(ArticleWrite row, String status, OffsetDateTime publishedAt, OffsetDateTime at) {
+            if (deletedArticles.contains(row.id())) return 0;
             OpsArticleRow current = articles.get(row.id());
             articles.put(row.id(), new OpsArticleRow(row.id(), row.kind(), row.title(), row.authorKind(),
                     row.authorOrgId(), row.authorName(), row.sponsored(), row.cityCode(), row.coverUrl(), row.sample(),
                     status, publishedAt, row.videoDurationSeconds(), row.videoOrientation(), row.videoUrl(),
                     row.videoCaption(), row.videoTags(), row.videoRank(), current == null ? 0 : current.version() + 1,
-                    at));
+                    at, "DRAFT".equals(status) && (current == null || current.deletable())));
             return 1;
         }
 
         @Override
         public boolean topicExists(UUID id) {
-            return topics.containsKey(id);
+            return topics.containsKey(id) || deletedTopics.contains(id);
         }
 
         @Override
         public int upsertTopic(TopicWrite row, String status, OffsetDateTime at) {
+            if (deletedTopics.contains(row.id())) return 0;
             OpsTopicRow current = topics.get(row.id());
             topics.put(row.id(), new OpsTopicRow(row.id(), row.title(), row.subtitle(), row.publisherKind(),
                     row.publisherOrgId(), row.publisherName(), row.cityCode(), row.startsOn(), row.endsOn(),
-                    row.coverUrl(), row.sample(), status, current == null ? 0 : current.version() + 1, at));
+                    row.coverUrl(), row.sample(), status, current == null ? 0 : current.version() + 1, at,
+                    "DRAFT".equals(status) && (current == null || current.deletable())));
             return 1;
         }
 
@@ -580,7 +633,7 @@ class ContentOpsServiceTest {
         public int insertTopic(TopicWrite row, OffsetDateTime at) {
             topics.put(row.id(), new OpsTopicRow(row.id(), row.title(), row.subtitle(), row.publisherKind(),
                     row.publisherOrgId(), row.publisherName(), row.cityCode(), row.startsOn(), row.endsOn(),
-                    row.coverUrl(), row.sample(), "DRAFT", 0, at));
+                    row.coverUrl(), row.sample(), "DRAFT", 0, at, true));
             return 1;
         }
 
@@ -592,7 +645,7 @@ class ContentOpsServiceTest {
             }
             topics.put(row.id(), new OpsTopicRow(row.id(), row.title(), row.subtitle(), row.publisherKind(),
                     row.publisherOrgId(), row.publisherName(), row.cityCode(), row.startsOn(), row.endsOn(),
-                    row.coverUrl(), row.sample(), c.status(), version + 1, at));
+                    row.coverUrl(), row.sample(), c.status(), version + 1, at, c.deletable()));
             return 1;
         }
 
@@ -604,7 +657,7 @@ class ContentOpsServiceTest {
             }
             topics.put(id, new OpsTopicRow(c.id(), c.title(), c.subtitle(), c.publisherKind(), c.publisherOrgId(),
                     c.publisherName(), c.cityCode(), c.startsOn(), c.endsOn(), c.coverUrl(), c.sample(), status,
-                    version + 1, at));
+                    version + 1, at, false));
             return 1;
         }
 

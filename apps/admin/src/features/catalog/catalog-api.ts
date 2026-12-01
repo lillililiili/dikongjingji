@@ -150,6 +150,7 @@ export interface OpsProductSummary {
   /** 建它的商家（工作台自助上架）；平台建的为 null。 */
   ownerOrganizationId: string | null
   ownerName: string | null
+  deletable: boolean
 }
 
 export interface OpsProduct {
@@ -167,6 +168,12 @@ export interface OpsProduct {
   version: number
   ownerOrganizationId: string | null
   ownerName: string | null
+  deletable: boolean
+}
+
+/** 只有创建商品的一方能清理服务端确认可删的草稿。商家接口只返回本机构自建商品。 */
+export function mayDeleteDraft(product: Pick<OpsProduct, 'deletable' | 'ownerOrganizationId'>, merchant: boolean): boolean {
+  return product.deletable && (merchant ? product.ownerOrganizationId !== null : product.ownerOrganizationId === null)
 }
 
 export interface OpsSpec {
@@ -372,7 +379,7 @@ export function createCatalogApi(http: ApiClient, base: string = OPS_CATALOG_BAS
     changeStatus(productId: string, action: OpsProductStatusAction, version: number): Promise<OpsProductDetail> {
       return http.post<OpsProductDetail>(`${one(productId)}/status`, { action, version })
     },
-    /** 删除自己的草稿（只有商家工作台有这个接口；上架过的后端不让删）。 */
+    /** 在当前工作台删除自行创建的商品草稿。 */
     removeDraft(productId: string, version: number): Promise<void> {
       return http.delete<void>(one(productId), { query: { version } })
     },

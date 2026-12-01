@@ -34,6 +34,13 @@ public class PageContentOpsController {
     public Saved addSlide(Authentication auth, @PathVariable String city, @RequestBody SlideInput input) {
         return new Saved(service.saveSlide(city, null, input, actors.operator(auth)));
     }
+    @DeleteMapping("/home/carousel/{city}/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteSlide(Authentication auth, @PathVariable String city, @PathVariable String id,
+                            @RequestParam int version) {
+        service.deleteSlide(city, id, version, actors.operator(auth));
+    }
+
     @PutMapping("/home/carousel/{city}/{id}")
     public Saved saveSlide(Authentication auth, @PathVariable String city, @PathVariable String id,
                            @RequestBody SlideInput input) {

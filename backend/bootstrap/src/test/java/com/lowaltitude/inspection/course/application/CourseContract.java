@@ -156,6 +156,11 @@ final class CourseContract {
             assertThat(success).as(operation.key()).isNotEmpty();
             Type returned = returnedBody(operation.method());
             for (String code : success) {
+                if (returned == Void.class || returned == void.class) {
+                    assertThat(code).as(operation.key()).isEqualTo("204");
+                    assertThat(map(responses.get(code))).as(operation.key()).doesNotContainKey("content");
+                    continue;
+                }
                 Map<String, Object> schema = jsonSchema(map(responses.get(code)));
                 if (returned instanceof ParameterizedType list && list.getRawType() == List.class) {
                     assertThat(schema.get("type")).as(operation.key()).isEqualTo("array");

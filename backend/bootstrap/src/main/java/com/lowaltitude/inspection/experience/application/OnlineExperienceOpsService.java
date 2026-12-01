@@ -17,10 +17,16 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnProperty(prefix = "spring.datasource", name = "url")
 public class OnlineExperienceOpsService {
+    private static final String DELETABLE = """
+            i.status = 'DRAFT' AND i.draft_only_since_creation AND i.product_id IS NULL
+            AND NOT EXISTS (SELECT 1 FROM experience_record r WHERE r.experience_id = i.id)
+            AND NOT EXISTS (SELECT 1 FROM course c WHERE c.experience_item_id = i.id OR c.simulation_item_id = i.id)
+            """;
     private static final String COLUMNS = """
             SELECT i.id, i.type, i.title, i.summary, i.cover_url, i.login_required, i.sort_order, i.status,
                    i.version, i.product_id, p.name AS product_name, i.simulation_template, i.trial_minutes,
-                   i.video_url, c.id AS course_id, c.title AS course_name
+                   i.video_url, c.id AS course_id, c.title AS course_name,
+                   (""" + DELETABLE + ") AS deletable " + """
             FROM experience_item i
             LEFT JOIN mall_product p ON p.id=i.product_id
             LEFT JOIN course c ON c.experience_item_id=i.id
@@ -33,7 +39,7 @@ public class OnlineExperienceOpsService {
     public enum Target { PRODUCT, COURSE, VIDEO }
     public record Item(UUID id, Type type, String title, String summary, String coverUrl, boolean loginRequired,
                        int sortOrder, Status status, int version, UUID productId, String productName,
-                       String simulationTemplate, Integer trialMinutes, String videoUrl, UUID courseId, String courseName) {}
+                       String simulationTemplate, Integer trialMinutes, String videoUrl, UUID courseId, String courseName, boolean deletable) {}
     public record Input(Type type, String title, String summary, String coverUrl, Boolean loginRequired,
                         Integer sortOrder, Status status, Integer version, UUID productId, String simulationTemplate,
                         Integer trialMinutes, String videoUrl, UUID courseId, UUID previousCourseId) {}
@@ -77,6 +83,21 @@ public class OnlineExperienceOpsService {
     public Item item(UUID id) {
         return db.sql(COLUMNS+" WHERE i.id=? AND i.status <> 'DELETED'").param(id)
                 .query(Item.class).optional().orElseThrow(() -> new OpsException(VenueOpsError.NOT_FOUND));
+    }
+
+    @Transactional
+    public void deleteDraft(UUID id, int version, OpsActor actor) {
+        if (version < 0) throw new IllegalArgumentException("version must be nonnegative");
+        int current = db.sql("SELECT version FROM experience_item WHERE id=? AND status <> 'DELETED' FOR UPDATE")
+                .param(id).query(Integer.class).optional().orElseThrow(() -> new OpsException(VenueOpsError.NOT_FOUND));
+        if (current != version) throw new OpsException(VenueOpsError.VERSION_CONFLICT);
+        int changed = db.sql("""
+                UPDATE experience_item i SET status='DELETED',version=version+1,updated_at=now()
+                WHERE id=? AND version=? AND
+                """ + DELETABLE).params(id, version).update();
+        if (changed != 1) throw new OpsException(VenueOpsError.DRAFT_NOT_DELETABLE);
+        db.sql("INSERT INTO experience_item_change(experience_id,version,action,operator_id,operator_name) VALUES(?,?,'DELETE',?,?)")
+                .params(id, version + 1, actor.accountId(), actor.displayName()).update();
     }
 
     @Transactional

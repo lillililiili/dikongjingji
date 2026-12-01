@@ -26,6 +26,11 @@ public final class SupportPorts {
         Optional<String> displayName(UUID accountId);
     }
 
+    /** 新发卡片的目标与运营删除使用同一行锁。 */
+    public interface CardTargets {
+        boolean allowsReference(String targetType, UUID id);
+    }
+
     /** 站内信：对方回复了，给客户记一条“客服消息”（同一会话最多一条未读）；客户进了会话，把它标为已读。 */
     public interface Notifier {
 

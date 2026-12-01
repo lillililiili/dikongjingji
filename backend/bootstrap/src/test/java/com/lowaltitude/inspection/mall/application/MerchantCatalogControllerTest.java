@@ -43,7 +43,7 @@ class MerchantCatalogControllerTest {
 
     private static OpsProductDetailView detail() {
         return new OpsProductDetailView(new OpsProductView(PRODUCT, MallCategory.ROBOT, "编程机器人", null, null,
-                MallSaleMode.BUY, null, 0, OpsProductStatus.DRAFT, AT, AT, 0, ORG, "东营翼飞科技"), List.of(), List.of(),
+                MallSaleMode.BUY, null, 0, OpsProductStatus.DRAFT, AT, AT, 0, ORG, "东营翼飞科技", true), List.of(), List.of(),
                 List.of(), List.of(), List.of(), List.of(), List.of(), List.of(OpsPublishBlocker.SUMMARY_MISSING),
                 List.of());
     }

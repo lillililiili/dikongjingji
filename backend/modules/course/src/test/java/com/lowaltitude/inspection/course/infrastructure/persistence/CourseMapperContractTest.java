@@ -58,6 +58,20 @@ class CourseMapperContractTest {
     }
 
     @Test
+    void draftDeletionUsesTheSameEligibilityForTheListAndTheWrite() throws Exception {
+        for (String name : List.of("findCoursePage", "deleteDraft")) {
+            assertThat(sql(method(CourseOpsMapper.class, name))).contains(
+                    "c.status = 'DRAFT'", "c.first_listed_at IS NULL", "c.experience_item_id IS NULL",
+                    "NOT EXISTS (SELECT 1 FROM course_enrollment e WHERE e.course_id = c.id)",
+                    "NOT EXISTS (SELECT 1 FROM course_bundle b WHERE b.course_id = c.id)", "c.deleted_at IS NULL");
+        }
+        assertThat(sql(method(CourseOpsMapper.class, "deleteDraft"))).contains("SET deleted_at", "c.version = #{version}");
+        for (String name : List.of("findCourse", "lockCourse")) {
+            assertThat(sql(method(CourseMapper.class, name))).contains("c.deleted_at IS NULL");
+        }
+    }
+
+    @Test
     void theMigrationKeepsOneOpenEnrollmentPerCourseAndOnlyHttpsMedia() throws IOException {
         String sql = migration();
 

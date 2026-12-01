@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Inspection Catalog API"
-  version: "1.2.0"
+  version: "1.3.0"
   description: |-
+    1.3.0（2026-12-01）：运营可删除本后台新建、从未上架、未导入且没有业务引用的巡检服务草稿。保留改动记录，删除后沿用 DELETED 状态。
     1.2.0（2026-11-30）：运营端“批量导入”的 SERVICES 类（openapi-ops-import.yaml）可以写入巡检服务了，导入的服务按 ID
     新建或整份更新，每个服务记一条改动记录，动作为 IMPORT（巡检迁移 V022）。本契约的接口不变。
     1.1.0（2026-11-24）：服务商资质没审核通过（身份迁移 V013 的 listing_suspended）时不能上架服务：409
@@ -252,6 +253,28 @@ paths:
         "422":
           $ref: "#/components/responses/Unprocessable"
   /api/v1/ops/inspection/services/{serviceId}:
+    delete:
+      operationId: "deleteOpsInspectionServiceDraft"
+      summary: "删除从未上架的未使用服务草稿"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+        - name: "version"
+          in: "query"
+          required: true
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "204": { description: "草稿已删除" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "OPS_VERSION_CONFLICT 版本变化；OPS_INSPECTION_SERVICE_NOT_DELETABLE 并非运营新建、从未上架且没有引用的草稿。"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
     get:
       operationId: "getOpsInspectionService"
       summary: "一项服务的全部可编辑内容"
@@ -508,6 +531,7 @@ components:
         - OPS_INSPECTION_CATEGORY_UNKNOWN
         - OPS_INSPECTION_CATEGORY_CODE_TAKEN
         - OPS_INSPECTION_CATEGORY_IN_USE
+        - OPS_INSPECTION_SERVICE_NOT_DELETABLE
     OpsInspectionPublishField:
       type: "string"
       description: >-
@@ -557,7 +581,7 @@ components:
           description: "服务 ID；类目是由编码算出的固定 UUID"
         action:
           type: "string"
-          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, ENABLE, DISABLE, IMPORT]
+          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, ENABLE, DISABLE, IMPORT, DELETE]
           description: "IMPORT 批量导入新建或更新的服务（1.2.0）"
         summary:
           type: "string"
@@ -816,7 +840,7 @@ components:
       type: "object"
       additionalProperties: false
       required: [serviceId, serviceNo, title, categoryCode, categoryName, providerId, providerName, priceMode,
-                 startingAmountMinor, status, coverUrl, cityCount, updatedAt, version]
+                 startingAmountMinor, status, coverUrl, cityCount, updatedAt, version, deletable]
       properties:
         serviceId:
           type: "string"
@@ -853,6 +877,9 @@ components:
         version:
           type: "integer"
           minimum: 0
+        deletable:
+          type: "boolean"
+          description: "从未上架、有运营创建记录且没有业务引用或导入记录。"
     OpsInspectionServicePage:
       type: "object"
       additionalProperties: false

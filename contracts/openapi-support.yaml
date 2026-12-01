@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Support API"
-  version: "1.1.0"
+  version: "1.1.1"
   description: |-
+    1.1.1：新发卡片引用已经删除的商品、活动、场馆或服务时返回 404 COMMON_NOT_FOUND。历史消息照常读取。
     1.0.0（步骤 G1，docs/redesign/03-App实现任务计划.md §26.1、§26.2、§26.3）：客服会话和意见反馈。
     1.1.0（2026-11-23，S6，docs/redesign/08-后续开发计划.md §5“工作台”与 D11、docs/delivery/交付清单.md §4 第 3 条）：
     运营端加“客服会话”菜单，给平台客服和平台运营：/api/v1/platform/support/conversations… 从只认 PLATFORM_SUPPORT

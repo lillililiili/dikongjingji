@@ -449,8 +449,14 @@ class ActivityOpsServiceTest {
             return activities.values().stream().filter(a -> !"DELETED".equals(a.status))
                     .map(a -> new SummaryRow(a.id, a.values.type(), a.values.title(), a.values.cityCode(),
                             a.values.organizerId(), a.status, a.values.priceMode(), a.values.priceAmountMinor(), 0,
-                            null, 0, a.updatedAt, a.version))
+                            null, 0, a.updatedAt, a.version,
+                            "DRAFT".equals(a.status) && a.firstPublishedAt == null && !a.hasEnrollments))
                     .toList();
+        }
+
+        @Override
+        public UUID lockForDeletion(UUID activityId) {
+            return find(activityId) != null ? activityId : null;
         }
 
         @Override
@@ -464,7 +470,8 @@ class ActivityOpsServiceTest {
                     v.coOrganizerId(), v.cityCode(), v.venueName(), v.venueAddress(), v.scheduleNote(), v.priceMode(),
                     v.priceAmountMinor(), v.minAge(), v.maxAge(), v.eligibilityNote(), v.seatNote(), v.refundNote(),
                     v.enrollmentNotice(), a.status, a.firstPublishedAt, a.version, a.updatedAt, a.updatedAt,
-                    a.hasEnrollments, v.waitlistAllowed(), v.teamEnrollmentAllowed(), a.activeWaitlists);
+                    a.hasEnrollments, v.waitlistAllowed(), v.teamEnrollmentAllowed(), a.activeWaitlists,
+                    "DRAFT".equals(a.status) && a.firstPublishedAt == null && !a.hasEnrollments);
         }
 
         @Override

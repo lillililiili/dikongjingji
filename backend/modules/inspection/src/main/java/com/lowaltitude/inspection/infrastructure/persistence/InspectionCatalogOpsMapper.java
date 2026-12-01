@@ -102,13 +102,25 @@ public interface InspectionCatalogOpsMapper {
 
     // ---- 服务 ----
 
+    String UNUSED_DRAFT = """
+            service.status = 'DISABLED'
+            AND EXISTS (SELECT 1 FROM inspection_catalog_change h WHERE h.subject_type = 'SERVICE'
+                        AND h.subject_id = service.id AND h.action = 'CREATE')
+            AND NOT EXISTS (SELECT 1 FROM inspection_catalog_change h WHERE h.subject_type = 'SERVICE'
+                            AND h.subject_id = service.id AND h.action IN ('PUBLISH', 'OFFLINE', 'IMPORT'))
+            AND NOT EXISTS (SELECT 1 FROM inspection_reservation r WHERE r.service_id = service.id)
+            AND NOT EXISTS (SELECT 1 FROM inspection_service_review r WHERE r.service_id = service.id)
+            """;
+
     String SERVICE_ROW = """
             SELECT service.id service_id, service.service_no, service.title, service.category_code,
                    service.category_name, service.provider_id, organization.organization_name provider_name,
                    service.price_mode, service.starting_amount_minor, service.status, service.cover_url,
                    (SELECT count(*) FROM inspection_service_city city
                     WHERE city.service_id = service.id AND city.status = 'ACTIVE') city_count,
-                   service.updated_at, service.version
+                   service.updated_at, service.version,
+                   (""" + UNUSED_DRAFT + """
+                   ) AS unused_draft
             FROM inspection_service service
             LEFT JOIN identity_organization organization ON organization.id = service.provider_id
             """;
@@ -166,6 +178,15 @@ public interface InspectionCatalogOpsMapper {
               AND service.status IN ('ACTIVE', 'DISABLED')
             """)
     ServiceDetailRow findService(@Param("serviceId") UUID serviceId);
+
+    @Select("SELECT version FROM inspection_service WHERE id = #{id} AND status != 'DELETED' FOR UPDATE")
+    Integer lockVersion(@Param("id") UUID id);
+
+    @Update("""
+            UPDATE inspection_service service SET status = 'DELETED', version = version + 1, updated_at = #{at}
+            WHERE service.id = #{id} AND service.version = #{version} AND
+            """ + UNUSED_DRAFT)
+    int deleteUnused(@Param("id") UUID id, @Param("version") int version, @Param("at") OffsetDateTime at);
 
     @Insert("""
             INSERT INTO inspection_service (
@@ -237,6 +258,7 @@ public interface InspectionCatalogOpsMapper {
                 cancellation_note = EXCLUDED.cancellation_note, availability = EXCLUDED.availability,
                 primary_action = EXCLUDED.primary_action, includes_report = EXCLUDED.includes_report,
                 version = inspection_service.version + 1, updated_at = #{at}
+            WHERE inspection_service.status <> 'DELETED'
             """)
     int upsertService(@Param("id") UUID id, @Param("serviceNo") String serviceNo, @Param("status") String status,
                       @Param("s") ServiceFields fields, @Param("at") OffsetDateTime at);
@@ -452,7 +474,7 @@ public interface InspectionCatalogOpsMapper {
 
     record ServiceRow(UUID serviceId, String serviceNo, String title, String categoryCode, String categoryName,
                       UUID providerId, String providerName, String priceMode, Long startingAmountMinor, String status,
-                      String coverUrl, long cityCount, OffsetDateTime updatedAt, int version) {
+                      String coverUrl, long cityCount, OffsetDateTime updatedAt, int version, boolean unusedDraft) {
     }
 
     record ServiceDetailRow(UUID serviceId, String serviceNo, String status, int version, OffsetDateTime updatedAt,

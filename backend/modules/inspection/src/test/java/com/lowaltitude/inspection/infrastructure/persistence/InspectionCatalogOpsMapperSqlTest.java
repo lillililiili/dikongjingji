@@ -34,12 +34,16 @@ class InspectionCatalogOpsMapperSqlTest {
             assertThat(statements.get(name)).as(name).contains("version = version + 1").contains("AND version = #{version}");
         }
         // 覆盖城市、服务项目、详情项被预约和方案按编码引用：只停用，不删。巡检方式和距离中心点没被引用，可以整组替换。
-        assertThat(statements.entrySet()).filteredOn(entry -> entry.getValue().contains("DELETE"))
+        assertThat(statements.entrySet()).filteredOn(entry -> entry.getValue().startsWith("DELETE FROM")
+                        || entry.getValue().startsWith("<script> DELETE FROM"))
                 .extracting(Map.Entry::getKey).containsExactlyInAnyOrder("deleteMethods", "deleteOtherCoverageCenters");
+        assertThat(statements.get("deleteUnused")).contains("status = 'DELETED'", "inspection_reservation",
+                "inspection_service_review", "'PUBLISH'", "'OFFLINE'", "'IMPORT'", "#{version}");
+        assertThat(statements.get("lockVersion")).contains("FOR UPDATE");
         // 批量导入：按 ID upsert、状态按给的写、没给 service_no 时保留库里的；中心点按 WGS84 写 geography。
         assertThat(statements.get("upsertService")).contains("ON CONFLICT (id) DO UPDATE").contains("status = EXCLUDED.status")
                 .contains("service_no = COALESCE(EXCLUDED.service_no, inspection_service.service_no)")
-                .contains("version = inspection_service.version + 1");
+                .contains("version = inspection_service.version + 1", "WHERE inspection_service.status <> 'DELETED'");
         assertThat(statements.get("upsertCoverageCenter")).startsWith("INSERT INTO inspection_service_coverage")
                 .contains("ST_SetSRID(ST_MakePoint(#{longitude}, #{latitude}), 4326)::geography")
                 .contains("ON CONFLICT (service_id, city_code) DO UPDATE");

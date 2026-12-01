@@ -19,6 +19,7 @@ import com.lowaltitude.inspection.ops.OpsActors;
 import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -28,7 +29,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 运营端“课程”（S5-5，契约 contracts/openapi-ops-course.yaml 1.1.0）。只给平台运营；写操作带版本号，
+ * 运营端“课程”（契约 contracts/openapi-ops-course.yaml）。只给平台运营；写操作带版本号，
  * 每次改动记一条改动记录（操作人显示名取自身份资料）。
  */
 @RestController
@@ -77,6 +78,13 @@ public final class OpsCourseController {
                                 @RequestBody CourseRequest request) {
         Operator operator = operator(authentication);
         return service.update(courseId, request.draft(), request.version(), operator);
+    }
+
+    @DeleteMapping(COURSE)
+    public ResponseEntity<Void> deleteDraft(Authentication authentication, @PathVariable UUID courseId,
+                                             @RequestParam int version) {
+        service.deleteDraft(courseId, version, operator(authentication));
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping(COURSE + "/outline")

@@ -194,6 +194,11 @@ public final class OpsContractChecker {
             List<String> success = responses.keySet().stream().filter(code -> code.startsWith("2")).toList();
             assertThat(success).as(operation.key()).isNotEmpty();
             Type returned = returnedBody(operation.method());
+            if (returned == void.class || returned == Void.class) {
+                assertThat(success).as(operation.key()).containsExactly("204");
+                assertThat(map(responses.get("204"))).as(operation.key()).doesNotContainKey("content");
+                return;
+            }
             if (returned == byte[].class) {
                 assertThat(success).allSatisfy(code -> assertThat(map(map(responses.get(code)).get("content")))
                         .as(operation.key()).doesNotContainKey("application/json"));

@@ -7,7 +7,7 @@ export const agreementTypes = {
 } as const
 export type AgreementType = keyof typeof agreementTypes
 export const statusLabels = { DRAFT: '草稿', SCHEDULED: '待生效', EFFECTIVE: '已生效', ARCHIVED: '历史版本' } as const
-export const actionLabels = { CREATE: '新建草稿', UPDATE: '保存草稿', PUBLISH: '发布版本' } as const
+export const actionLabels = { CREATE: '新建草稿', UPDATE: '保存草稿', PUBLISH: '发布版本', DELETE: '删除草稿' } as const
 export interface AgreementHeader {
   id: string
   doc: AgreementType
@@ -37,5 +37,6 @@ export const agreements = {
   detail: (id: string) => http.get<Agreement>(base + '/' + id),
   save: (id: string | undefined, draft: Draft) =>
     id ? http.put<Agreement>(base + '/' + id, draft) : http.post<Agreement>(base, draft),
+  remove: (header: AgreementHeader) => http.delete<void>(base + '/' + header.id, {query: {revision: header.revision}}),
   publish: (header: AgreementHeader) => http.post<Agreement>(base + '/' + header.id + '/publish', {revision: header.revision}),
 }

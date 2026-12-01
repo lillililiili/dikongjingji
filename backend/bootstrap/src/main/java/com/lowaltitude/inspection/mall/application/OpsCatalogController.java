@@ -16,6 +16,7 @@ import com.lowaltitude.inspection.ops.OpsActors;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -76,6 +77,13 @@ public final class OpsCatalogController {
     public OpsProductDetailView product(Authentication authentication, @PathVariable UUID productId) {
         actors.operator(authentication);
         return service.product(productId);
+    }
+
+    @DeleteMapping(PRODUCT)
+    public ResponseEntity<Void> deleteDraft(Authentication authentication, @PathVariable UUID productId,
+                                             @RequestParam int version) {
+        service.deleteDraft(productId, version, operator(authentication), null);
+        return ResponseEntity.noContent().build();
     }
 
     @PutMapping(PRODUCT)

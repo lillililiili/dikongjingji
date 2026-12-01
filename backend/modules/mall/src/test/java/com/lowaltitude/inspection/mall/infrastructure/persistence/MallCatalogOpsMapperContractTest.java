@@ -74,7 +74,8 @@ class MallCatalogOpsMapperContractTest {
     void deletingOnlyMarksADraft() throws Exception {
         assertThat(sql(MallCatalogOpsMapper.class.getMethod("deleteDraft", java.util.UUID.class, int.class,
                 java.time.OffsetDateTime.class)))
-                .contains("SET status = 'DELETED'").contains("version = #{version}").contains("AND status = 'DRAFT'");
+                .contains("SET status = 'DELETED'", "version = #{version}", "p.status = 'DRAFT'", "p.ops_create_key IS NOT NULL",
+                        "PRODUCT_PUBLISH", "PRODUCT_UNPUBLISH", "IMPORT", "trade_order_line", "mall_inquiry", "course_bundle");
         try (var stream = getClass().getResourceAsStream("/db/migration/mall/V007__mall_product_delete.sql")) {
             assertThat(stream).isNotNull();
             assertThat(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).contains("'PRODUCT_DELETE'");

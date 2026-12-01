@@ -26,7 +26,7 @@ class ActivityOpsMapperContractTest {
                 .map(ActivityOpsMapperContractTest::sqlOf)
                 .filter(sql -> sql != null)
                 .toList();
-        assertThat(statements).hasSize(23);
+        assertThat(statements).hasSize(24);
         assertThat(statements).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
     }
 
@@ -43,6 +43,15 @@ class ActivityOpsMapperContractTest {
         assertThat(sql("changeStatus")).contains("coalesce(first_published_at, #{at})");
         // 有报名的判断只看待付款和已确认的报名单。
         assertThat(ActivityOpsMapper.ACTIVITY_COLUMNS).contains("e.status IN ('PENDING_PAYMENT', 'CONFIRMED')");
+    }
+
+    @Test
+    void listAndDeleteEligibilityRequireUnbrokenDraftHistory() throws Exception {
+        assertThat(sql("page")).contains(ActivityOpsMapper.DELETABLE);
+        assertThat(sql("find")).contains(ActivityOpsMapper.DELETABLE);
+        assertThat(ActivityOpsMapper.DELETABLE)
+                .contains("a.status = 'DRAFT' AND a.draft_only_since_creation AND a.first_published_at IS NULL");
+        assertThat(sql("lockForDeletion")).contains("status <> 'DELETED' FOR UPDATE");
     }
 
     @Test

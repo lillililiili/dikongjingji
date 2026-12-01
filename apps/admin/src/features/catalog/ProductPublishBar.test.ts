@@ -29,6 +29,7 @@ function detail(overrides: Partial<OpsProductDetail> = {}): OpsProductDetail {
       updatedAt: '2026-11-23T02:00:00Z',
       version: 4,
       ownerOrganizationId: null,
+      deletable: false,
       ownerName: null,
     },
     sellingPoints: [],

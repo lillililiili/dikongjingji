@@ -39,6 +39,12 @@ public class OnlineExperienceOpsController {
         actors.operator(auth);
         return service.changes(id);
     }
+    @DeleteMapping("/{id}")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    void delete(Authentication auth, @PathVariable UUID id, @RequestParam int version) {
+        service.deleteDraft(id, version, actors.operator(auth));
+    }
+
     @PutMapping("/{id}")
     Item save(Authentication auth, @PathVariable UUID id, @RequestBody Input input) {
         return service.save(id,input,actors.operator(auth));

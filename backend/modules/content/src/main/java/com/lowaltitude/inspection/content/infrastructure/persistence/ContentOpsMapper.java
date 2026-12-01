@@ -39,8 +39,9 @@ public interface ContentOpsMapper {
                    a.video_tags,
                    a.video_rank,
                    a.version,
-                   a.updated_at
-            FROM content_article a
+                   a.updated_at,
+                   a.deletable
+            FROM content_ops_article a
             """;
 
     /** video 为 true 只列视频，false 只列图文；其余条件不传为不筛。 */
@@ -54,7 +55,7 @@ public interface ContentOpsMapper {
                    OR a.author_name ILIKE '%' || #{keyword} || '%')
             """;
 
-    @Select("SELECT count(*) FROM content_article a " + ARTICLE_FILTER)
+    @Select("SELECT count(*) FROM content_ops_article a " + ARTICLE_FILTER)
     long countArticles(
             @Param("video") boolean video,
             @Param("kind") String kind,
@@ -85,7 +86,11 @@ public interface ContentOpsMapper {
     OpsArticleRow lockArticle(@Param("id") UUID id);
 
     /** 专题挂的图文要存在、不是视频（状态不限，公开读取再按可见性过滤）。 */
-    @Select("SELECT count(*) FROM content_article a WHERE a.id = #{id} AND a.kind <> 'VIDEO'")
+    @Select("""
+            SELECT count(*) FROM (
+                SELECT id FROM content_article WHERE id = #{id} AND kind <> 'VIDEO' AND deleted_at IS NULL FOR SHARE
+            ) available
+            """)
     int countPlainArticle(@Param("id") UUID id);
 
     @Insert("""
@@ -145,6 +150,13 @@ public interface ContentOpsMapper {
 
     // ---- 批量导入：按 ID upsert（状态、发布时间按导入给的写），版本号加一 ----
 
+    @Update("""
+            UPDATE content_article SET deleted_at = #{at}, updated_at = #{at}, version = version + 1
+            WHERE id = #{id} AND version = #{version}
+              AND EXISTS (SELECT 1 FROM content_ops_article WHERE id = #{id} AND deletable)
+            """)
+    int deleteArticleDraft(@Param("id") UUID id, @Param("version") int version, @Param("at") OffsetDateTime at);
+
     @Select("SELECT EXISTS (SELECT 1 FROM content_article WHERE id = #{id})")
     boolean articleExists(@Param("id") UUID id);
 
@@ -177,6 +189,7 @@ public interface ContentOpsMapper {
                 video_rank = EXCLUDED.video_rank,
                 version = content_article.version + 1,
                 updated_at = EXCLUDED.updated_at
+            WHERE content_article.deleted_at IS NULL
             """)
     int upsertArticle(
             @Param("row") ArticleWrite row,
@@ -184,6 +197,13 @@ public interface ContentOpsMapper {
             @Param("publishedAt") OffsetDateTime publishedAt,
             @Param("at") OffsetDateTime at
     );
+
+    @Update("""
+            UPDATE content_topic SET deleted_at = #{at}, updated_at = #{at}, version = version + 1
+            WHERE id = #{id} AND version = #{version}
+              AND EXISTS (SELECT 1 FROM content_ops_topic WHERE id = #{id} AND deletable)
+            """)
+    int deleteTopicDraft(@Param("id") UUID id, @Param("version") int version, @Param("at") OffsetDateTime at);
 
     @Select("SELECT EXISTS (SELECT 1 FROM content_topic WHERE id = #{id})")
     boolean topicExists(@Param("id") UUID id);
@@ -208,6 +228,7 @@ public interface ContentOpsMapper {
                 status = EXCLUDED.status,
                 version = content_topic.version + 1,
                 updated_at = EXCLUDED.updated_at
+            WHERE content_topic.deleted_at IS NULL
             """)
     int upsertTopic(@Param("row") TopicWrite row, @Param("status") String status, @Param("at") OffsetDateTime at);
 
@@ -275,8 +296,9 @@ public interface ContentOpsMapper {
                    t.sample,
                    t.status,
                    t.version,
-                   t.updated_at
-            FROM content_topic t
+                   t.updated_at,
+                   t.deletable
+            FROM content_ops_topic t
             """;
 
     String TOPIC_FILTER = """
@@ -287,7 +309,7 @@ public interface ContentOpsMapper {
                    OR t.publisher_name ILIKE '%' || #{keyword} || '%')
             """;
 
-    @Select("SELECT count(*) FROM content_topic t " + TOPIC_FILTER)
+    @Select("SELECT count(*) FROM content_ops_topic t " + TOPIC_FILTER)
     long countTopics(
             @Param("cityCode") String cityCode,
             @Param("status") String status,
@@ -426,7 +448,8 @@ public interface ContentOpsMapper {
             String videoTags,
             int videoRank,
             int version,
-            OffsetDateTime updatedAt
+            OffsetDateTime updatedAt,
+            boolean deletable
     ) {
     }
 
@@ -465,7 +488,8 @@ public interface ContentOpsMapper {
             boolean sample,
             String status,
             int version,
-            OffsetDateTime updatedAt
+            OffsetDateTime updatedAt,
+            boolean deletable
     ) {
     }
 

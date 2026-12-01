@@ -1,5 +1,6 @@
 package com.lowaltitude.inspection.proservice.application;
 
+import com.lowaltitude.inspection.ops.common.CatalogServiceReferences;
 import com.lowaltitude.inspection.identity.domain.IdentityOrganizationPort;
 import com.lowaltitude.inspection.proservice.infrastructure.persistence.ProServiceMapper;
 import com.lowaltitude.inspection.proservice.infrastructure.persistence.ProviderProfileMapper;
@@ -40,9 +41,10 @@ public class ProServiceApplicationConfiguration {
     ProServiceOpsService proServiceOpsService(
             ProServiceOpsMapper mapper,
             IdentityOrganizationPort organizations,
-            ProServicePorts.CityDirectory cities
+            ProServicePorts.CityDirectory cities,
+            CatalogServiceReferences references
     ) {
-        return new ProServiceOpsService(mapper, organizations, cities);
+        return new ProServiceOpsService(mapper, organizations, cities, references);
     }
 
     /** 运营端首页“经营概览”的汇总数（只读）。 */

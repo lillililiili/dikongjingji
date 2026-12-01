@@ -1,10 +1,12 @@
 <script setup lang="ts">
 /** 发现内容：图文 / 视频 / 专题三个标签页，各自筛选、分页，最近修改的在前；点标题进编辑页。 */
+import { ElMessage } from 'element-plus'
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
 import { PUBLISH_STATUS_OPTIONS, publishStatusLabel, publishStatusTag } from '@/core/ops/ops-common'
+import { confirmAction, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
@@ -59,6 +61,33 @@ function openContent(row: OpsContentSummary): void {
   void router.push(row.kind === 'VIDEO'
     ? { name: 'content-video', params: { videoId: row.contentId } }
     : { name: 'content-article', params: { articleId: row.contentId } })
+}
+
+const removing = ref(false)
+
+async function removeDraft(collection: Exclude<Tab, 'games'>, row: OpsContentSummary | OpsTopicSummary): Promise<void> {
+  if (!row.deletable || removing.value) return
+  removing.value = true
+  try {
+    const confirmed = await confirmAction({
+      title: '确认删除草稿', message: `删除“${row.title}”后无法恢复。`, confirmText: '删除', danger: true,
+    })
+    if (!confirmed) return
+    const list = { articles, videos, topics }[collection]
+    try {
+      await api.deleteDraft(collection, 'topicId' in row ? row.topicId : row.contentId, row.version)
+      ElMessage.success('草稿已删除')
+      if (collection === 'topics') {
+        if (tab.value === 'articles') await articles.load()
+        else loaded.delete('articles')
+      }
+    } catch (failure) {
+      showError(failure)
+    }
+    await list.load()
+  } finally {
+    removing.value = false
+  }
 }
 
 onMounted(() => show(tab.value))
@@ -139,6 +168,12 @@ onMounted(() => show(tab.value))
           <el-table-column label="最后修改" width="150">
             <template #default="{ row }">{{ formatDateTime((row as OpsContentSummary).updatedAt) }}</template>
           </el-table-column>
+          <el-table-column label="操作" width="90" fixed="right">
+            <template #default="{ row }">
+              <el-button v-if="(row as OpsContentSummary).deletable" link type="danger" :disabled="removing"
+                         @click="removeDraft('articles', row as OpsContentSummary)">删除草稿</el-button>
+            </template>
+          </el-table-column>
         </PagedTable>
       </el-tab-pane>
 
@@ -194,6 +229,12 @@ onMounted(() => show(tab.value))
           </el-table-column>
           <el-table-column label="最后修改" width="150">
             <template #default="{ row }">{{ formatDateTime((row as OpsContentSummary).updatedAt) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="90" fixed="right">
+            <template #default="{ row }">
+              <el-button v-if="(row as OpsContentSummary).deletable" link type="danger" :disabled="removing"
+                         @click="removeDraft('videos', row as OpsContentSummary)">删除草稿</el-button>
+            </template>
           </el-table-column>
         </PagedTable>
       </el-tab-pane>
@@ -251,6 +292,12 @@ onMounted(() => show(tab.value))
           </el-table-column>
           <el-table-column label="最后修改" width="150">
             <template #default="{ row }">{{ formatDateTime((row as OpsTopicSummary).updatedAt) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="90" fixed="right">
+            <template #default="{ row }">
+              <el-button v-if="(row as OpsTopicSummary).deletable" link type="danger" :disabled="removing"
+                         @click="removeDraft('topics', row as OpsTopicSummary)">删除草稿</el-button>
+            </template>
           </el-table-column>
         </PagedTable>
       </el-tab-pane>

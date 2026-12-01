@@ -38,6 +38,7 @@ export interface OpsInspectionServiceRow {
   cityCount: number
   updatedAt: string
   version: number
+  deletable: boolean
 }
 
 export interface OpsInspectionItem {
@@ -169,6 +170,9 @@ export function createInspectionCatalogApi(http: ApiClient) {
     },
     publish(id: string, version: number): Promise<OpsInspectionService> {
       return http.post<OpsInspectionService>(`${service(id)}/publish`, { version })
+    },
+    removeDraft(id: string, version: number): Promise<void> {
+      return http.delete<void>(service(id), { query: { version } })
     },
     offline(id: string, version: number): Promise<OpsInspectionService> {
       return http.post<OpsInspectionService>(`${service(id)}/offline`, { version })

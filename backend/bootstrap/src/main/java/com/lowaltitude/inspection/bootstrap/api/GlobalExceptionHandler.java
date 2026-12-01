@@ -1534,7 +1534,7 @@ public class GlobalExceptionHandler {
             case PRODUCT_NOT_DELETABLE -> {
                 status = HttpStatus.CONFLICT;
                 code = "OPS_PRODUCT_NOT_DELETABLE";
-                message = "只能删除草稿，上架过的商品只能下架";
+                message = "仅可删除自行创建、从未上架且没有业务引用或导入记录的商品草稿";
             }
             default -> throw new IllegalStateException("unmapped mall ops error " + exception.error());
         }

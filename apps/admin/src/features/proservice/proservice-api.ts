@@ -32,6 +32,7 @@ export interface OpsProServiceRow {
   sortOrder: number
   cityCount: number
   updatedAt: string
+  deletable: boolean
   version: number
 }
 
@@ -113,6 +114,9 @@ export function createProServiceApi(http: ApiClient) {
         page,
         size,
       })
+    },
+    deleteDraft(id: string, version: number) {
+      return http.delete<{ serviceId: string }>(one(id), { query: { version } })
     },
     detail(id: string): Promise<OpsProService> {
       return http.get<OpsProService>(one(id))

@@ -119,6 +119,7 @@ export interface OpsContentSummary {
   publishedAt: string | null
   version: number
   updatedAt: string
+  deletable: boolean
 }
 
 export interface OpsTopicSummary {
@@ -132,6 +133,7 @@ export interface OpsTopicSummary {
   status: ContentStatus
   version: number
   updatedAt: string
+  deletable: boolean
 }
 
 // ---- 请求体 ----
@@ -214,6 +216,8 @@ export function createContentOpsApi(http: ApiClient) {
   const topics = '/api/v1/ops/content/topics'
   const id = (value: string) => encodeURIComponent(value)
   return {
+    deleteDraft: (collection: 'articles' | 'videos' | 'topics', contentId: string, version: number) =>
+      http.delete<{ id: string }>(`/api/v1/ops/content/${collection}/${id(contentId)}`, { query: { version } }),
     articles(filters: ContentFilters, page: number, size: number): Promise<Page<OpsContentSummary>> {
       return http.get<Page<OpsContentSummary>>(articles, {
         keyword: filters.keyword.trim(), kind: filters.kind, cityCode: filters.cityCode, status: filters.status, page, size,

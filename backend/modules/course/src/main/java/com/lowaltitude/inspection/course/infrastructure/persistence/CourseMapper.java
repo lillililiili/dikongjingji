@@ -77,10 +77,10 @@ public interface CourseMapper {
             """)
     boolean isListingSuspended(@Param("organizationId") UUID organizationId);
 
-    @Select(COURSE_COLUMNS + "WHERE c.id = #{courseId}")
+    @Select(COURSE_COLUMNS + "WHERE c.id = #{courseId} AND c.deleted_at IS NULL")
     CourseRow findCourse(@Param("courseId") UUID courseId);
 
-    @Select(COURSE_COLUMNS + "WHERE c.id = #{courseId} FOR UPDATE")
+    @Select(COURSE_COLUMNS + "WHERE c.id = #{courseId} AND c.deleted_at IS NULL FOR UPDATE")
     CourseRow lockCourse(@Param("courseId") UUID courseId);
 
     @Select(COURSE_COLUMNS + "WHERE c.experience_item_id = #{experienceItemId}")

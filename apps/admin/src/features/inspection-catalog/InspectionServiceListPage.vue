@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
 import { formatYuan } from '@/core/ops/ops-common'
-import { showError } from '@/core/ui/feedback'
+import { confirmAction, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
@@ -24,6 +25,7 @@ const router = useRouter()
 const api = createInspectionCatalogApi(http)
 const tab = ref<'services' | 'categories' | 'portal'>('services')
 const categories = ref<OpsInspectionCategory[]>([])
+const removing = ref(false)
 const list = usePagedList<OpsInspectionServiceRow, InspectionServiceFilters>(
   (filters, page, size) => api.list(filters, page, size), { keyword: '', categoryCode: '', status: '' })
 
@@ -37,6 +39,23 @@ async function loadCategories(): Promise<void> {
 
 function open(serviceId: string): void {
   void router.push({ name: 'inspection-service', params: { serviceId } })
+}
+
+async function removeDraft(row: OpsInspectionServiceRow): Promise<void> {
+  if (!row.deletable || removing.value) return
+  removing.value = true
+  try {
+    if (!await confirmAction({ title: '删除巡检服务草稿', message: `确认删除“${row.title}”？删除后无法恢复。`,
+      confirmText: '删除', danger: true })) return
+    await api.removeDraft(row.serviceId, row.version)
+    ElMessage.success('巡检服务草稿已删除')
+    await list.load()
+  } catch (failure) {
+    showError(failure)
+    await list.load()
+  } finally {
+    removing.value = false
+  }
 }
 
 function price(row: OpsInspectionServiceRow): string {
@@ -131,6 +150,13 @@ onMounted(() => {
           </el-table-column>
           <el-table-column label="最后修改" width="160">
             <template #default="{ row }">{{ formatDateTime((row as OpsInspectionServiceRow).updatedAt) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="140" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="open((row as OpsInspectionServiceRow).serviceId)">编辑</el-button>
+              <el-button v-if="row.deletable" link type="danger" :disabled="removing"
+                         @click="removeDraft(row as OpsInspectionServiceRow)">删除草稿</el-button>
+            </template>
           </el-table-column>
         </PagedTable>
       </el-tab-pane>

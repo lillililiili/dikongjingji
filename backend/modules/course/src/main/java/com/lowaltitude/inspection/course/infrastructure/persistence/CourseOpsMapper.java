@@ -19,10 +19,17 @@ public interface CourseOpsMapper {
 
     String SUMMARY_FILTER = """
             FROM course c
-            WHERE (CAST(#{keyword} AS text) IS NULL OR c.title ILIKE '%' || CAST(#{keyword} AS text) || '%')
+            WHERE c.deleted_at IS NULL
+              AND (CAST(#{keyword} AS text) IS NULL OR c.title ILIKE '%' || CAST(#{keyword} AS text) || '%')
               AND (CAST(#{mode} AS text) IS NULL OR c.delivery_mode = CAST(#{mode} AS text))
               AND (CAST(#{topic} AS text) IS NULL OR c.topic = CAST(#{topic} AS text))
               AND (CAST(#{status} AS text) IS NULL OR c.status = CAST(#{status} AS text))
+            """;
+
+    String DELETABLE = """
+            c.status = 'DRAFT' AND c.first_listed_at IS NULL AND c.experience_item_id IS NULL
+            AND NOT EXISTS (SELECT 1 FROM course_enrollment e WHERE e.course_id = c.id)
+            AND NOT EXISTS (SELECT 1 FROM course_bundle b WHERE b.course_id = c.id)
             """;
 
     @Select("SELECT count(*) " + SUMMARY_FILTER)
@@ -40,8 +47,9 @@ public interface CourseOpsMapper {
                    CAST((SELECT count(*) FROM course_lesson l WHERE l.course_id = c.id) AS integer) AS lesson_count,
                    c.activity_id,
                    c.sort_order,
-                   c.updated_at
-            """ + SUMMARY_FILTER + """
+                   c.updated_at,
+                   c.version,
+                   (""" + DELETABLE + ") AS deletable " + SUMMARY_FILTER + """
             ORDER BY c.updated_at DESC, c.id DESC
             LIMIT #{limit} OFFSET #{offset}
             """)
@@ -142,11 +150,33 @@ public interface CourseOpsMapper {
             """)
     int bumpVersion(@Param("id") UUID id, @Param("version") int version, @Param("at") OffsetDateTime at);
 
+    @Update("""
+            UPDATE course c
+            SET deleted_at = #{at}, updated_at = #{at}, version = version + 1, simulation_item_id = NULL
+            WHERE c.id = #{id} AND c.version = #{version} AND c.deleted_at IS NULL AND
+            """ + DELETABLE)
+    int deleteDraft(@Param("id") UUID id, @Param("version") int version, @Param("at") OffsetDateTime at);
+
+    @Select("SELECT id FROM experience_item WHERE id = #{id} AND status <> 'DELETED' FOR SHARE")
+    UUID lockExperienceItem(@Param("id") UUID id);
+
     @Select("SELECT count(*) FROM course WHERE experience_item_id = #{experienceItemId} AND id <> #{courseId}")
     long countExperienceTaken(@Param("experienceItemId") UUID experienceItemId, @Param("courseId") UUID courseId);
 
     @Select("SELECT count(*) FROM course_enrollment WHERE course_id = #{courseId} AND status IN ('ACTIVE', 'REFUNDED', 'EXPIRED')")
     long countEnrollments(@Param("courseId") UUID courseId);
+
+    @Select("SELECT status FROM activity WHERE id = #{id} FOR SHARE")
+    String lockActivityStatus(@Param("id") UUID id);
+
+    @Select("""
+            <script>
+            SELECT status FROM mall_product WHERE id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY id FOR SHARE
+            </script>
+            """)
+    List<String> lockProductStatuses(@Param("ids") Collection<UUID> ids);
 
     // ---- 附带商品 ----
 
@@ -302,7 +332,9 @@ public interface CourseOpsMapper {
             int lessonCount,
             UUID activityId,
             int sortOrder,
-            OffsetDateTime updatedAt
+            OffsetDateTime updatedAt,
+            int version,
+            boolean deletable
     ) {
     }
 

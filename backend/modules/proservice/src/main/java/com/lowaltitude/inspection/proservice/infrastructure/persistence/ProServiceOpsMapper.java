@@ -17,17 +17,29 @@ import org.apache.ibatis.annotations.Update;
  */
 public interface ProServiceOpsMapper {
 
+    // 未上架与下架沿用同一状态。只接受有运营创建记录、版本由后续编辑逐次解释的服务。
+    String UNPUBLISHED_DRAFT = """
+            s.status = 'UNPUBLISHED' AND NOT s.sample
+            AND EXISTS (SELECT 1 FROM pro_service_change h WHERE h.service_id = s.id AND h.action = 'CREATE')
+            AND NOT EXISTS (SELECT 1 FROM pro_service_change h
+                            WHERE h.service_id = s.id AND h.action NOT IN ('CREATE', 'UPDATE'))
+            AND s.version = (SELECT count(*) FROM pro_service_change h WHERE h.service_id = s.id AND h.action = 'UPDATE')
+            """;
+
     String ROW_COLUMNS = """
             SELECT s.id service_id, s.type, s.category_code, s.title, s.provider_id, s.price_mode,
                    s.price_amount_minor, s.status, s.sample, s.sort_order,
                    (SELECT count(*) FROM pro_service_city c WHERE c.service_id = s.id AND c.status = 'ACTIVE') city_count,
-                   s.updated_at, s.version
+                   s.updated_at, s.version,
+            """ + UNPUBLISHED_DRAFT + """
+                   AS draft
             FROM pro_service s
             """;
 
     /** 运营列表的条件。在 &lt;script&gt; 里。 */
     String FILTERS = """
             <where>
+              s.status != 'DELETED'
               <if test="type != null">AND s.type = #{type}</if>
               <if test="status != null">AND s.status = #{status}</if>
               <if test="cityCode != null">
@@ -56,9 +68,18 @@ public interface ProServiceOpsMapper {
                    s.title, s.summary, s.price_mode, s.price_amount_minor, s.price_unit, s.price_note, s.cover_url,
                    s.sort_order, s.warranty_text
             FROM pro_service s
-            WHERE s.id = #{serviceId}
+            WHERE s.id = #{serviceId} AND s.status != 'DELETED'
             """)
     DetailRow findService(@Param("serviceId") UUID serviceId);
+
+    @Select("SELECT version FROM pro_service WHERE id = #{id} AND status != 'DELETED' FOR UPDATE")
+    Integer lockVersion(@Param("id") UUID id);
+
+    @Update("""
+            UPDATE pro_service s SET status = 'DELETED', version = version + 1, updated_at = #{at}
+            WHERE s.id = #{id} AND s.version = #{version} AND
+            """ + UNPUBLISHED_DRAFT)
+    int deleteDraft(@Param("id") UUID id, @Param("version") int version, @Param("at") OffsetDateTime at);
 
     @Insert("""
             INSERT INTO pro_service (
@@ -116,6 +137,7 @@ public interface ProServiceOpsMapper {
                 price_note = EXCLUDED.price_note, cover_url = EXCLUDED.cover_url, sample = false,
                 sort_order = EXCLUDED.sort_order, status = EXCLUDED.status,
                 version = pro_service.version + 1, updated_at = #{at}
+            WHERE pro_service.status != 'DELETED'
             """)
     int upsertService(@Param("id") UUID id, @Param("status") String status, @Param("s") ServiceFields fields,
                       @Param("at") OffsetDateTime at);
@@ -194,7 +216,7 @@ public interface ProServiceOpsMapper {
 
     record ServiceRow(UUID serviceId, String type, String categoryCode, String title, UUID providerId,
                       String priceMode, Long priceAmountMinor, String status, boolean sample, int sortOrder,
-                      long cityCount, OffsetDateTime updatedAt, int version) {
+                      long cityCount, OffsetDateTime updatedAt, int version, boolean draft) {
     }
 
     record DetailRow(UUID serviceId, String status, int version, OffsetDateTime updatedAt, boolean sample,

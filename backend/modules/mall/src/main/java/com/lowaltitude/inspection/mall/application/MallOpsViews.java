@@ -14,7 +14,7 @@ public final class MallOpsViews {
     public record OpsProductSummaryView(UUID productId, MallCategory category, String name, MallSaleMode saleMode,
                                         OpsProductStatus status, String coverUrl, int skuCount, int activeOfferCount,
                                         OffsetDateTime updatedAt, int version, UUID ownerOrganizationId,
-                                        String ownerName) {
+                                        String ownerName, boolean deletable) {
     }
 
     public record OpsProductPageView(int page, int size, long total, boolean hasMore,
@@ -24,7 +24,7 @@ public final class MallOpsViews {
     public record OpsProductView(UUID productId, MallCategory category, String name, String summary, String coverUrl,
                                  MallSaleMode saleMode, MallExperienceBadge experienceBadge, int sortOrder,
                                  OpsProductStatus status, OffsetDateTime createdAt, OffsetDateTime updatedAt,
-                                 int version, UUID ownerOrganizationId, String ownerName) {
+                                 int version, UUID ownerOrganizationId, String ownerName, boolean deletable) {
     }
 
     public record OpsSpecView(String label, String value) {

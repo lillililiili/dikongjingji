@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { http } from '@/core/http'
 import { formatYuan } from '@/core/ops/ops-common'
 import { formatDateTime } from '@/core/ui/format'
+import DeleteDraftButton from '@/core/ops/DeleteDraftButton.vue'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
 import { usePagedList } from '@/core/ui/use-paged-list'
@@ -127,6 +128,13 @@ onMounted(() => {
       </el-table-column>
       <el-table-column label="最后修改" width="150">
         <template #default="{ row }">{{ formatDateTime((row as OpsActivitySummary).updatedAt) }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="140" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="open(row.activityId)">编辑</el-button>
+          <DeleteDraftButton v-if="row.deletable" :name="row.title"
+                             :remove="() => api.remove(row.activityId, row.version)" @refresh="list.load()" />
+        </template>
       </el-table-column>
     </PagedTable>
   </PageSection>

@@ -21,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class PlayGameOpsService {
     private static final String SELECT = """
             SELECT d.id,d.title,d.subtitle,d.skill_label,d.tone,d.avatar,d.board,d.sort_order,d.version,
-                   d.published_version,coalesce(p.published,false) AS published
+                   d.published_version,coalesce(p.published,false) AS published,
+                   (p.id IS NULL AND d.published_version IS NULL) AS deletable
             FROM experience_play_game_draft d LEFT JOIN experience_play_game p ON p.id=d.id
             """;
     private final JdbcClient database;
@@ -31,13 +32,14 @@ public class PlayGameOpsService {
     public record Input(String title, String subtitle, String skillLabel, String tone, String avatar,
                         String board, Integer sortOrder, Integer version) {}
     public record Game(String id, String title, String subtitle, String skillLabel, String tone, String avatar,
-                       String board, int sortOrder, int version, Integer publishedVersion, boolean published) {}
+                       String board, int sortOrder, int version, Integer publishedVersion, boolean published, boolean deletable) {}
     public record Change(int version, String action, String operatorName, OffsetDateTime changedAt) {}
 
     enum Failure implements OpsError {
         ABSENT(404, OpsError.NOT_FOUND, "关卡不存在"),
         STALE(409, OpsError.VERSION_CONFLICT, "关卡已被修改，请刷新后重试"),
         OFFLINE(409, "OPS_GAME_ALREADY_OFFLINE", "关卡已下架"),
+        RETAINED(409, "OPS_GAME_NOT_DELETABLE", "只能删除从未发布的关卡草稿"),
         BOARD(422, "OPS_GAME_BOARD_INVALID", "棋盘尚不能通关");
         private final int status;
         private final String code;
@@ -49,7 +51,7 @@ public class PlayGameOpsService {
     }
 
     public List<Game> list() {
-        return database.sql(SELECT + " ORDER BY d.sort_order,d.id").query(Game.class).list();
+        return database.sql(SELECT + " WHERE d.deleted_at IS NULL ORDER BY d.sort_order,d.id").query(Game.class).list();
     }
     public List<Change> changes(String id) {
         return database.sql("""
@@ -112,9 +114,18 @@ public class PlayGameOpsService {
         return record(id,"OFFLINE",actor);
     }
 
+    @Transactional
+    public void deleteDraft(String id, Integer version, OpsActor actor) {
+        Game game = lock(id, version);
+        if (!game.deletable()) throw new OpsException(Failure.RETAINED);
+        database.sql("UPDATE experience_play_game_draft SET deleted_at=now(), version=version+1 WHERE id=?")
+                .param(id).update();
+        audit(id, game.version() + 1, "DELETE", actor);
+    }
+
     private Game lock(String id, Integer expected) {
         if (expected == null || expected < 0) throw new IllegalArgumentException("缺少版本号");
-        Game game = database.sql(SELECT+" WHERE d.id=? FOR UPDATE OF d").param(id).query(Game.class).optional()
+        Game game = database.sql(SELECT+" WHERE d.id=? AND d.deleted_at IS NULL FOR UPDATE OF d").param(id).query(Game.class).optional()
                 .orElseThrow(() -> new OpsException(Failure.ABSENT));
         if (game.version() != expected) throw new OpsException(Failure.STALE);
         return game;
@@ -122,10 +133,14 @@ public class PlayGameOpsService {
 
     private Game record(String id, String action, OpsActor actor) {
         Game game = database.sql(SELECT+" WHERE d.id=?").param(id).query(Game.class).single();
+        audit(id, game.version(), action, actor);
+        return game;
+    }
+
+    private void audit(String id, int version, String action, OpsActor actor) {
         database.sql("""
                 INSERT INTO experience_play_game_change(game_id,version,action,operator_id,operator_name) VALUES(?,?,?,?,?)
-                """).params(id,game.version(),action,actor.accountId(),actor.displayName()).update();
-        return game;
+                """).params(id,version,action,actor.accountId(),actor.displayName()).update();
     }
 
     // Movement is reversible and the goal remains traversable until every star is collected.

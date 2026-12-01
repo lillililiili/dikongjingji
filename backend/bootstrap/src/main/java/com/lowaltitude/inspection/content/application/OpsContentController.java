@@ -10,6 +10,7 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Author
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockItemDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.MerchantItemDraft;
+import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.DeletedDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Operator;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsArticleView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsContentPageView;
@@ -24,6 +25,7 @@ import com.lowaltitude.inspection.ops.OpsActors;
 import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -90,6 +92,13 @@ public final class OpsContentController {
         return service.updateArticle(articleId, request.draft(), request.version(), operator);
     }
 
+    @DeleteMapping(ARTICLE)
+    public DeletedDraft deleteArticle(Authentication authentication, @PathVariable UUID articleId,
+                                   @RequestParam Integer version) {
+        service.deleteArticle(articleId, false, version, operator(authentication));
+        return new DeletedDraft(articleId);
+    }
+
     @PostMapping(ARTICLE + "/publish")
     public OpsArticleView publishArticle(Authentication authentication, @PathVariable UUID articleId,
                                          @RequestBody PublishRequest request) {
@@ -144,6 +153,13 @@ public final class OpsContentController {
         return service.updateVideo(videoId, request.draft(), request.version(), operator);
     }
 
+    @DeleteMapping(VIDEO)
+    public DeletedDraft deleteVideo(Authentication authentication, @PathVariable UUID videoId,
+                                   @RequestParam Integer version) {
+        service.deleteArticle(videoId, true, version, operator(authentication));
+        return new DeletedDraft(videoId);
+    }
+
     @PostMapping(VIDEO + "/publish")
     public OpsVideoView publishVideo(Authentication authentication, @PathVariable UUID videoId,
                                      @RequestBody PublishRequest request) {
@@ -196,6 +212,13 @@ public final class OpsContentController {
                                     @RequestBody TopicRequest request) {
         Operator operator = operator(authentication);
         return service.updateTopic(topicId, request.draft(), request.version(), operator);
+    }
+
+    @DeleteMapping(TOPIC)
+    public DeletedDraft deleteTopic(Authentication authentication, @PathVariable UUID topicId,
+                                   @RequestParam Integer version) {
+        service.deleteTopic(topicId, version, operator(authentication));
+        return new DeletedDraft(topicId);
     }
 
     @PostMapping(TOPIC + "/publish")

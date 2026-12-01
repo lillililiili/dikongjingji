@@ -54,6 +54,7 @@ export const VENUE_ACTION_LABELS: Readonly<Record<string, string>> = {
   ENABLE: '启用',
   DISABLE: '停用',
   CANCEL: '取消',
+  DELETE: '删除草稿',
 }
 
 export function venueStatus(status: VenueStatus) {
@@ -82,6 +83,7 @@ export interface OpsVenueSummary {
   sortOrder: number
   projectCount: number
   upcomingSessionCount: number
+  deletable: boolean
   updatedAt: string
   version: number
 }
@@ -294,6 +296,9 @@ export function createVenueApi(http: ApiClient) {
     },
     publish(venueId: string, version: number, note: string): Promise<OpsVenueDetail> {
       return http.post<OpsVenueDetail>(`${one(venueId)}/publish`, { version, note: blank(note) })
+    },
+    removeDraft(venueId: string, version: number): Promise<void> {
+      return http.delete<void>(one(venueId), { query: { version } })
     },
     offline(venueId: string, version: number, note: string): Promise<OpsVenueDetail> {
       return http.post<OpsVenueDetail>(`${one(venueId)}/offline`, { version, note: blank(note) })
