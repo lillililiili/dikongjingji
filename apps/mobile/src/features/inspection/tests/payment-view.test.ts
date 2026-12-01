@@ -104,6 +104,13 @@ describe('payment groups (board OrderService)', () => {
     expect(isSettled(single)).toBe(false)
   })
 
+  it('describes a different final instalment without claiming all visits cost the first fee', () => {
+    const paymentNodes = [node(1, { amountMinor: 3000 }), ...[2333, 2333, 2334].map((amountMinor, index) => node(index + 2, { amountMinor }))]
+    const rows = describeOrderPaymentGroups(order({ visits: [1, 2, 3].map((n) => visit(n, 'ACCEPTED')), paymentNodes }))
+    expect(rows[1].amountText).toBe('¥70')
+    expect(rows[1].stateText).toBe('每次验收后支付 ¥23.33 至 ¥23.34 · 已付 0/3')
+  })
+
   it('says a cancelled order takes nothing and tracks the refund of its down payment', () => {
     const cancelled = order({
       status: 'CANCELLED',

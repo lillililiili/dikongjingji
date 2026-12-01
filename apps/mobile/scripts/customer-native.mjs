@@ -1,0 +1,102 @@
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cp } from 'node:fs/promises'
+import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
+import { mobileRoot } from './release-flags.mjs'
+
+function required(env, name) {
+  const value = env[name]?.trim()
+  if (!value) throw new Error(`Set ${name} for this customer App build.`)
+  return value
+}
+
+// Only SDK identifiers intended for the client are copied from the signing environment.
+export function configureCustomerManifest(manifest, features, env, signingRelease = true) {
+  const target = env.APP_NATIVE_TARGET ?? 'both'
+  if (!['android', 'ios', 'both'].includes(target)) throw new Error('APP_NATIVE_TARGET must be android, ios or both.')
+  const platforms = target === 'both' ? ['android', 'ios'] : [target]
+  const { modules, distribute } = manifest['app-plus']
+  const sdk = distribute.sdkConfigs
+  const developmentAndroidKey = sdk.maps.amap.appkey_android
+  if (signingRelease || features.PLACES) {
+    const mapKeys = {}
+    for (const platform of platforms) {
+      const name = `APP_NATIVE_AMAP_${platform.toUpperCase()}_KEY`
+      const key = required(env, name)
+      if (key === developmentAndroidKey) throw new Error(`${name} matches the development Android map key.`)
+      mapKeys[`appkey_${platform}`] = key
+    }
+    sdk.maps.amap = mapKeys
+    sdk.geolocation.amap = { __platform__: platforms, ...mapKeys }
+  } else {
+    // A payment/push-only verification can use the existing city address list. A signed
+    // release also exposes inspection's native location picker even with PLACES closed.
+    delete modules.Maps
+    delete sdk.maps
+    delete sdk.geolocation.amap
+    sdk.geolocation.system = { __platform__: platforms }
+  }
+
+  if (features.TRADE) {
+    modules.Payment = {}
+    const weixin = { __platform__: platforms, appid: required(env, 'APP_NATIVE_WECHAT_APP_ID') }
+    if (platforms.includes('ios')) {
+      const link = required(env, 'APP_NATIVE_WECHAT_UNIVERSAL_LINK')
+      const url = URL.canParse(link) ? new URL(link) : null
+      if (!url || url.protocol !== 'https:' || url.username || url.password || /[?#\\\s]/.test(link)) {
+        throw new Error('APP_NATIVE_WECHAT_UNIVERSAL_LINK must be an HTTPS URL without credentials, query or fragment.')
+      }
+      weixin.UniversalLinks = link
+      const capabilities = distribute.ios.capabilities ??= {}
+      const entitlements = capabilities.entitlements ??= {}
+      const associated = 'com.apple.developer.associated-domains'
+      entitlements[associated] = [...new Set([...(entitlements[associated] ?? []), `applinks:${url.hostname}`])]
+    }
+    sdk.payment = { ...sdk.payment, weixin }
+  }
+  if (features.SYSTEM_NOTICE) {
+    modules.Push = {}
+    sdk.push = { unipush: { version: '2', offline: true } }
+  }
+  return manifest
+}
+
+// uni reads manifest.json before Vite loads its plugins. Each compile has its own input
+// tree so the SDK selection reaches both the JS compiler and the 5+ packager manifest.
+export async function buildCustomerNative(uniCli, features, outputPath, signingRelease) {
+  const source = join(mobileRoot, 'src')
+  const manifest = configureCustomerManifest(JSON.parse(readFileSync(join(source, 'manifest.json'), 'utf8')), features, process.env, signingRelease)
+  const dist = join(mobileRoot, 'dist')
+  mkdirSync(dist, { recursive: true })
+  const input = mkdtempSync(join(dist, '.customer-native-'))
+  try {
+    await cp(source, input, { recursive: true })
+    writeFileSync(join(input, 'manifest.json'), JSON.stringify(manifest, null, 2))
+    const result = spawnSync(process.execPath, [uniCli, 'build', '-p', 'app'], {
+      cwd: mobileRoot,
+      stdio: 'inherit',
+      env: { ...process.env, UNI_INPUT_DIR: input, UNI_OUTPUT_DIR: outputPath },
+    })
+    if (result.error) throw result.error
+    if (result.status !== 0) throw new Error('Customer App-Plus build failed.')
+    const compiled = JSON.parse(readFileSync(join(outputPath, 'manifest.json'), 'utf8'))
+    const expected = manifest['app-plus'].distribute
+    for (const [name, config] of Object.entries(expected.sdkConfigs)) {
+      if (!isDeepStrictEqual(compiled.plus.distribute.plugins[name], config)) {
+        throw new Error(`Compiled App-Plus SDK configuration disagrees with the build input: ${name}.`)
+      }
+    }
+    for (const name of ['Maps', 'Payment', 'Push']) {
+      if (Object.hasOwn(compiled.permissions, name) !== Object.hasOwn(manifest['app-plus'].modules, name)) {
+        throw new Error(`Unexpected compiled ${name} module selection.`)
+      }
+    }
+    if (!isDeepStrictEqual(compiled.plus.distribute.apple?.capabilities, expected.ios.capabilities)) {
+      throw new Error('Compiled iOS capabilities disagree with the build input.')
+    }
+    return manifest
+  } finally {
+    rmSync(input, { recursive: true, force: true })
+  }
+}

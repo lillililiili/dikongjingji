@@ -34,17 +34,25 @@ export function createSessionStore(api: AuthApi, tokens: TokenStore) {
     }
 
     async function login(loginName: string, password: string): Promise<CurrentAccount> {
+      const generation = tokens.generation
       const issued = await api.login(loginName, password)
+      if (generation !== tokens.generation) throw new DOMException('本次登录已变更', 'AbortError')
       tokens.save(issued)
       account.value = null
       restoreError.value = ''
+      return readAccount()
+    }
+
+    async function readAccount(): Promise<CurrentAccount> {
+      const generation = tokens.generation
       try {
         const me = await api.me()
+        if (generation !== tokens.generation) throw new DOMException('本次登录已变更', 'AbortError')
         if (!me.roles.some(isAdminRole)) throw new NoAdminRoleError()
         account.value = me
         return me
       } catch (failure) {
-        handleAccountReadFailure(failure)
+        if (generation === tokens.generation) handleAccountReadFailure(failure)
         throw failure
       }
     }
@@ -58,15 +66,9 @@ export function createSessionStore(api: AuthApi, tokens: TokenStore) {
       }
       if (account.value) return true
       try {
-        const me = await api.me()
-        if (!me.roles.some(isAdminRole)) {
-          logout()
-          return false
-        }
-        account.value = me
+        await readAccount()
         return true
-      } catch (failure) {
-        handleAccountReadFailure(failure)
+      } catch {
         return false
       }
     }

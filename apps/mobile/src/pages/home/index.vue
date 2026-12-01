@@ -192,7 +192,6 @@ function openSearchPage(): void {
   uni.navigateTo({ url: buildSearchPreUrl({ scope: searchScopeOfHomeChannel(activeChannel.value) }) })
 }
 
-// Preview builds open the scan landing page (board Scan); public builds hide the button.
 function openScan(): void {
   if (PLACE_PREVIEW_ENABLED) {
     uni.navigateTo({ url: SCAN_PATH })
@@ -445,7 +444,7 @@ onHide(() => {
       :channels="headerChannels"
       :active-channel="activeChannel"
       :search-placeholder="searchPlaceholder"
-      :show-scan="PLATFORM_PREVIEW_ENABLED"
+      :show-scan="PLACE_PREVIEW_ENABLED"
       :search-entry="searchEntry"
       @select-city="citySheet.open"
       @select-channel="selectChannel"

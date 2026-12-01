@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { readPermissionStates } from '@/features/account/application/app-permissions'
+import { SEARCH_PREVIEW_ENABLED } from '@/features/search/application/search-preview'
 
 import { parseScanText } from '../application/scan-target'
 
@@ -29,7 +30,7 @@ const CODE_ICON = 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14
 const CAMERA_ICON = 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6a3 3 0 1 0 0 6z'
 
 const SHEETS = {
-  UNKNOWN: { title: '未识别到平台二维码', text: '这不是平台内的码，为了安全不会打开外部链接。可以换一个码，或者直接搜索。', icon: UNKNOWN_ICON, background: '#eef2f8', color: '#738096' },
+  UNKNOWN: { title: '未识别到平台二维码', text: '这不是平台内的码，为了安全不会打开外部链接。请换一个平台码。', icon: UNKNOWN_ICON, background: '#eef2f8', color: '#738096' },
   CHECK_IN_CODE: { title: '这是核销码', text: '核销码由现场工作人员扫描，用于签到和到馆核销。', icon: CODE_ICON, background: '#fff0e3', color: '#ff6a00' },
   DENIED: { title: '需要相机权限', text: '相机只用于扫描二维码，不保存画面。', icon: CAMERA_ICON, background: '#fff0e3', color: '#ff6a00' },
 } as const
@@ -187,7 +188,7 @@ defineExpose({ scan })
         </view>
         <view class="scan__sheet-actions">
           <template v-if="sheet === 'UNKNOWN'">
-            <button class="scan__button" data-testid="scan-go-search" @click="emit('search')">去搜索</button>
+            <button v-if="SEARCH_PREVIEW_ENABLED" class="scan__button" data-testid="scan-go-search" @click="emit('search')">去搜索</button>
             <button class="scan__button scan__button--primary" data-testid="scan-again" @click="again">{{ fromCamera ? '重新扫描' : '重新输入' }}</button>
           </template>
           <button v-else-if="sheet === 'CHECK_IN_CODE'" class="scan__button scan__button--primary" data-testid="scan-ok" @click="sheet = null">知道了</button>

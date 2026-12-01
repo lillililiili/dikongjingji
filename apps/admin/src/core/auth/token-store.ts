@@ -43,6 +43,12 @@ function browserSessionStorage(): KeyValueStorage | null {
 
 export class TokenStore {
   private current: StoredToken | null = null
+  private loginGeneration = 0
+
+  /** 仅用于本标签页的在途请求，登录和退出会换代，同一次登录续期不会。 */
+  get generation(): number {
+    return this.loginGeneration
+  }
 
   constructor(
     private readonly storage: KeyValueStorage | null = browserSessionStorage(),
@@ -80,9 +86,19 @@ export class TokenStore {
     return this.get() ? (this.current?.expiresAt ?? null) : null
   }
 
-  /** 登录或续期后存新的令牌；续期时刷新令牌也换新（轮换），旧的不再保留。 */
+  /** 存一次新的登录。 */
   set(accessToken: string, expiresInSeconds: number, refreshToken?: string | null,
     refreshExpiresInSeconds?: number | null): void {
+    this.save({ accessToken, expiresInSeconds, refreshToken, refreshExpiresInSeconds })
+  }
+
+  save(issued: IssuedTokens): void {
+    this.loginGeneration++
+    this.rotate(issued)
+  }
+
+  /** 替换当前会话的令牌，并发请求仍属于同一次登录。 */
+  rotate({ accessToken, expiresInSeconds, refreshToken, refreshExpiresInSeconds }: IssuedTokens): void {
     const now = this.now()
     this.current = {
       accessToken,
@@ -97,12 +113,12 @@ export class TokenStore {
     }
   }
 
-  /** 存后端签发的一组令牌（登录、续期）。 */
-  save(issued: IssuedTokens): void {
-    this.set(issued.accessToken, issued.expiresInSeconds, issued.refreshToken, issued.refreshExpiresInSeconds)
+  clear(): void {
+    this.loginGeneration++
+    this.removeStoredTokens()
   }
 
-  clear(): void {
+  private removeStoredTokens(): void {
     this.current = null
     try {
       this.storage?.removeItem(STORAGE_KEY)
@@ -119,7 +135,7 @@ export class TokenStore {
     const accessAlive = current.expiresAt - EXPIRY_MARGIN_MS > now
     const refreshAlive = !!current.refreshToken
       && (typeof current.refreshExpiresAt !== 'number' || current.refreshExpiresAt > now)
-    if (!accessAlive && !refreshAlive) this.clear()
+    if (!accessAlive && !refreshAlive) this.removeStoredTokens()
   }
 
   private read(): StoredToken | null {

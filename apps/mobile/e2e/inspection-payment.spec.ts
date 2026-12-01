@@ -253,25 +253,30 @@ test.describe('fees after acceptance (board FulfillmentLater)', () => {
 
   test('the delivery page pays this visit after acceptance, then says it is paid', async ({ page }) => {
     let paid = false
-    const accepted = () => order(sixVisits(['ACCEPTED', 'PENDING_SCHEDULE', 'PENDING_SCHEDULE', 'PENDING_SCHEDULE', 'PENDING_SCHEDULE', 'PENDING_SCHEDULE']), {
+    const accepted = () => order(sixVisits(['ACCEPTED', 'ACCEPTED', 'ACCEPTED']), {
       paymentMode: 'NODES',
-      paymentNodes: nodes({ 1: { paidAt: '2026-11-01T09:40:00+08:00' }, 2: paid ? { paidAt: '2026-11-03T17:00:00+08:00' } : { payable: true } }),
+      paymentNodes: nodes({
+        1: { amountMinor: 3000, paidAt: '2026-11-01T09:40:00+08:00' },
+        2: { amountMinor: 2333, paidAt: '2026-11-02T09:40:00+08:00' },
+        3: { amountMinor: 2333, paidAt: '2026-11-03T09:40:00+08:00' },
+        4: { amountMinor: 2334, payable: !paid, paidAt: paid ? '2026-11-03T17:00:00+08:00' : null },
+      }).slice(0, 4),
     })
     await answerApi(page, (path): Answer | null => {
-      if (path.endsWith('/delivery')) return { body: delivery(SIX[0], { status: 'ACCEPTED', acceptedAt: '2026-11-03T16:20:00+08:00', acceptedByName: '王女士' }) }
+      if (path.endsWith('/delivery')) return { body: delivery(SIX[2], { status: 'ACCEPTED', acceptedAt: '2026-11-03T16:20:00+08:00', acceptedByName: '王女士' }) }
       if (path === `/api/v1/inspection/service-orders/${ORDER_ID}`) return { body: accepted() }
       if (path.includes('/plans/')) return { body: nodePlan({ status: 'CONFIRMED', serviceOrderId: ORDER_ID }) }
       return null
     })
-    await page.goto(`/#/pages/service/inspection/delivery?serviceOrderId=${ORDER_ID}&visitId=${SIX[0]}`)
+    await page.goto(`/#/pages/service/inspection/delivery?serviceOrderId=${ORDER_ID}&visitId=${SIX[2]}`)
 
-    await expect(page.getByTestId('delivery-pay')).toHaveText('支付第 1 次服务费 ¥2,170')
-    await expect(page.getByTestId('delivery-fee')).toContainText('按次结算：每次验收后支付 ¥2,170，共 6 次')
+    await expect(page.getByTestId('delivery-pay')).toHaveText('支付第 3 次服务费 ¥23.34')
+    await expect(page.getByTestId('delivery-fee')).toContainText('按次结算：本次验收后支付 ¥23.34，共 3 次')
     await shoot(page, 'delivery-fee-due')
 
     paid = true
     await page.reload()
-    await expect(page.getByTestId('delivery-fee-paid')).toHaveText('第 1 次服务费 ¥2,170 已支付')
+    await expect(page.getByTestId('delivery-fee-paid')).toHaveText('第 3 次服务费 ¥23.34 已支付')
     await expect(page.getByTestId('delivery-pay')).toHaveCount(0)
   })
 

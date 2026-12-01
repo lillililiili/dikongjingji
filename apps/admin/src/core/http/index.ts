@@ -18,8 +18,9 @@ export const http: ApiClient = createApiClient({
   baseUrl: '',
   getToken: () => tokenStore.get(),
   renewal: {
+    getSessionGeneration: () => tokenStore.generation,
     getRefreshToken: () => tokenStore.refreshToken(),
-    onRenewed: (renewed) => tokenStore.save(renewed),
+    onRenewed: (renewed) => tokenStore.rotate(renewed),
   },
   onUnauthorized: () => {
     tokenStore.clear()

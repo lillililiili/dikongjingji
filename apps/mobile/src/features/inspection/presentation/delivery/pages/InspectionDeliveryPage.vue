@@ -112,14 +112,14 @@ const visitFee = computed(() => {
   if (!node) return null
   const visits = order.value.visits.length
   const title = paymentNodeTitle(node, visits)
-  const fees = (order.value.paymentNodes ?? []).filter((item) => item.nodeType === 'PER_VISIT')
+  const amount = formatPlanPrice(node.amountMinor)
   return {
     nodeNo: node.nodeNo,
     payable: node.payable,
     paid: Boolean(node.paidAt),
-    note: visits > 1 ? `按次结算：每次验收后支付 ${formatPlanPrice(fees[0]?.amountMinor ?? node.amountMinor)}，共 ${fees.length} 次` : '验收后付款：方案总价的 70%',
-    payLabel: `支付${title} ${formatPlanPrice(node.amountMinor)}`,
-    paidLine: `${title} ${formatPlanPrice(node.amountMinor)} 已支付`,
+    note: visits > 1 ? `按次结算：本次验收后支付 ${amount}，共 ${visits} 次` : '验收后付款：方案总价的 70%',
+    payLabel: `支付${title} ${amount}`,
+    paidLine: `${title} ${amount} 已支付`,
   }
 })
 const paying = ref(false)

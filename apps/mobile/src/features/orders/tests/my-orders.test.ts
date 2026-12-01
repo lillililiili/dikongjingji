@@ -11,6 +11,7 @@ import { describeMyOrderCard } from '../application/my-order-cards'
 import {
   COMPLETE_PAGE_SIZE,
   MY_ORDER_PAGE_SIZE,
+  loadEveryMyOrder,
   loadFirstMyOrderPages,
   loadMoreMyOrders,
   type MyOrderApis,
@@ -297,6 +298,43 @@ describe('我的订单 loading', () => {
     expect(loaded[1].items.map((item) => item.id)).toEqual(['enroll:e-1', 'enroll:e-2'])
     expect(loaded[1].hasMore).toBe(false)
     expect(COMPLETE_PAGE_SIZE).toBe(50)
+  })
+
+  it('deduplicates overlapping search pages and reports a stalled source so the search can be retried', async () => {
+    const source: MyOrderSource = { kind: 'INSPECTION', stage: 'ALL' }
+    const first = inspection({ reservationId: '1' })
+    const second = inspection({ reservationId: '2' })
+    const overlap = apis({ inspection: async (_stage, page) => ({
+      items: page === 1 ? [first] : [first, second], hasMore: page === 1,
+    }) })
+    expect((await loadEveryMyOrder(overlap, 'token', [source])).map((item) => item.id)).toEqual(['inspection:1', 'inspection:2'])
+    const repeated = apis({ inspection: async (_stage, page) => {
+      if (page > 2) throw new Error('unexpected third page')
+      return { items: [first], hasMore: true }
+    } })
+    await expect(loadEveryMyOrder(repeated, 'token', [source])).rejects.toThrow('ORDER_SEARCH_PAGINATION_STALLED')
+  })
+
+  it('stops requesting pages when the search is no longer active', async () => {
+    let current = true
+    const pages: number[] = []
+    const fake = apis({ inspection: async (_stage, page) => {
+      pages.push(page)
+      current = false
+      return { items: [inspection()], hasMore: true }
+    } })
+    await loadEveryMyOrder(fake, 'token', [{ kind: 'INSPECTION', stage: 'ALL' }], () => current)
+    expect(pages).toEqual([1])
+  })
+
+  it('keeps the regular list bounded for sources it must sort on the device', async () => {
+    const pages: number[] = []
+    const fake = apis({ inspection: async (_stage, page) => {
+      pages.push(page)
+      return { items: [inspection({ reservationId: String(page) })], hasMore: true }
+    } })
+    await loadFirstMyOrderPages(fake, 'token', [{ kind: 'INSPECTION', stage: 'ALL' }])
+    expect(pages).toHaveLength(20)
   })
 
   it('merges goods and rentals by order time, newest first, loading the next page that decides', async () => {

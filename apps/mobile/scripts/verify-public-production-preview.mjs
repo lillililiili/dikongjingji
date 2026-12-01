@@ -8,31 +8,23 @@
 //   whose switch is on is not.
 // Which features this build opens is printed first. The page-level proof that closed features stay
 // out of reach is the public E2E (e2e/public-build.spec.ts) run against this bundle.
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { extname, join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 
+import { buildCustomerNative } from './customer-native.mjs'
 import { mobileRoot, productionBuildEnv, readReleaseFeatures, requireBuildApiAddress, resolveReleaseFlags } from './release-flags.mjs'
+import { publicBundleMarkers } from './public-bundle-markers.mjs'
 const publicAssetExclusions = JSON.parse(readFileSync(new URL('./public-asset-exclusions.json', import.meta.url), 'utf8'))
 
 const productionEnvPath = join(mobileRoot, '.env.production')
 const productionLocalEnvPath = join(mobileRoot, '.env.production.local')
 const platform = process.argv[2] ?? 'h5'
-if (process.argv.length > 3 || !['h5', 'app'].includes(platform)) throw new Error('Expected platform h5 or app')
+const nativeRelease = platform === 'app' && process.argv[3] === '--native'
+if (process.argv.length > (nativeRelease ? 4 : 3) || !['h5', 'app'].includes(platform)) {
+  throw new Error('Expected h5, app or app --native')
+}
 const outputPath = resolve(mobileRoot, process.env.UNI_OUTPUT_DIR || `dist/build/${platform}`)
-const forbiddenMarkers = [
-  '专业航拍',
-  '无人机足球赛',
-  '小小飞行家',
-  '智能装备',
-  'development-platform-content-repository',
-  'platform-discover.fixture',
-  'platform-mall.fixture',
-  'platform-service.fixture',
-  '/static/images/home/',
-  '/api/v1/dev/trade/orders/',
-  '演示环境：模拟微信支付',
-]
 // Home channels that open with a release switch, by the label the bundle carries.
 const homeChannels = { ACTIVITY: '赛事研学', EXPERIENCE: '体验', MALL: '商城' }
 const textExtensions = new Set(['.css', '.html', '.js', '.json'])
@@ -79,10 +71,14 @@ function readOutputText(directory) {
 
 // Runs the uni CLI (what `build:h5` runs) with this Node directly. Going through `pnpm run` lets
 // pnpm check and reinstall dependencies first, which rewrote a shared node_modules once.
-function buildPublicProductionBundle() {
+function buildPublicProductionBundle(flags) {
   const uniCli = join(mobileRoot, 'node_modules', '@dcloudio', 'vite-plugin-uni', 'bin', 'uni.js')
   if (!existsSync(uniCli)) {
     throw new Error('apps/mobile/node_modules has no @dcloudio/vite-plugin-uni; install the dependencies first.')
+  }
+  if (platform === 'app' && (nativeRelease || process.env.APP_NATIVE_TARGET !== undefined
+      || flags.features.TRADE || flags.features.SYSTEM_NOTICE || flags.features.PLACES)) {
+    return buildCustomerNative(uniCli, flags.features, outputPath, nativeRelease)
   }
   const result = spawnSync(process.execPath, [uniCli, 'build', '-p', platform], {
     cwd: mobileRoot,
@@ -113,7 +109,10 @@ function checkHomeChannels(output, flags) {
 
 readProductionPreviewFlag()
 const flags = resolvePublicFlags()
-buildPublicProductionBundle()
+// A failed or verification-only build must not leave an older signing manifest next to new resources.
+const signingManifestPath = `${outputPath}.hbuilder-manifest.json`
+if (platform === 'app') rmSync(signingManifestPath, { force: true })
+const customerManifest = await buildPublicProductionBundle(flags)
 
 const output = readOutputText(outputPath)
 // The prototype's sample pictures and clips are not licensed; vite.config.ts drops them from
@@ -123,7 +122,7 @@ for (const asset of publicAssetExclusions) {
     throw new Error(`Public build contains excluded asset: ${asset}`)
   }
 }
-const leakedMarkers = forbiddenMarkers.filter((marker) => output.includes(marker))
+const leakedMarkers = publicBundleMarkers(output)
 if (leakedMarkers.length > 0) {
   throw new Error(`Public production ${platform} output contains development markers: ${leakedMarkers.join(', ')}`)
 }
@@ -136,5 +135,16 @@ if (channelProblems.length > 0) {
   throw new Error(`Public production ${platform} release switches disagree with the bundle:\n- ${channelProblems.join('\n- ')}`)
 }
 
+// HBuilderX cloud packaging reads this source-format copy from the independent signing checkout.
+if (nativeRelease) writeFileSync(signingManifestPath, JSON.stringify(customerManifest, null, 2) + '\n')
 console.log(`Public production ${platform} preview fixture guard passed: ${outputPath}`)
-if (platform === 'h5') console.log('Serve this bundle and run E2E_PUBLIC_BUILD=1 npx playwright test e2e/public-build.spec.ts.')
+if (platform === 'h5') {
+  const switches = Object.values(flags.features)
+  if (switches.every(Boolean)) {
+    console.log('Serve this bundle and run E2E_PUBLIC_BUILD=1 E2E_ALL_FEATURES_RELEASE=1 npx playwright test e2e/all-features-release.spec.ts.')
+  } else if (switches.every(on => !on)) {
+    console.log('Serve this bundle and run E2E_PUBLIC_BUILD=1 npx playwright test e2e/public-build.spec.ts.')
+  } else {
+    console.log('Serve this bundle and run the public E2E cases for the release switches listed above.')
+  }
+}

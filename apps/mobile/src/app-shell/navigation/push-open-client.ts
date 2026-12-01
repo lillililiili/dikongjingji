@@ -6,11 +6,12 @@ import { createPushOpener } from './push-open'
 // The App's one push opener: wired to uni's push events, the router and the 消息 API (push-open.ts has the rules).
 
 /** Opens a page from a push; a full page stack replaces the top page instead of failing. */
-export function navigateFromPush(url: string): void {
+export function navigateFromPush(url: string, complete: (opened: boolean) => void): void {
   uni.navigateTo({
     url,
+    success: () => complete(true),
     fail: () => {
-      uni.redirectTo({ url })
+      uni.redirectTo({ url, success: () => complete(true), fail: () => complete(false) })
     },
   })
 }
