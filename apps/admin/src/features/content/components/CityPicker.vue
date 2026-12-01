@@ -4,9 +4,7 @@
  * 支持先选省份再选城市，同时支持直接输入省名或城市名快捷检索。
  */
 import type { CascaderProps } from 'element-plus'
-import { computed } from 'vue'
-
-import { useCityNames } from '@/core/ui/use-city-names'
+import CityDirectoryField from '@/core/ui/CityDirectoryField.vue'
 
 const props = withDefaults(defineProps<{
   modelValue: string
@@ -32,30 +30,28 @@ const cascaderProps: CascaderProps = {
   expandTrigger: 'click',
 }
 
-const { buildCascaderOptions } = useCityNames()
-
-const options = computed(() =>
-  buildCascaderOptions(
-    props.modelValue ? [props.modelValue] : [],
-    props.modelValue && props.knownName ? { [props.modelValue]: props.knownName } : undefined,
-  ),
-)
-
 function handleChange(value: unknown): void {
   emit('update:modelValue', typeof value === 'string' ? value : '')
 }
 </script>
 
 <template>
-  <el-cascader
-    :model-value="modelValue || undefined"
-    :options="options"
-    :props="cascaderProps"
-    :disabled="disabled"
-    :clearable="clearable"
-    :placeholder="placeholder"
-    filterable
+  <CityDirectoryField
+    v-slot="{ options, ready }"
+    :selected-codes="props.modelValue ? [props.modelValue] : []"
+    :known-names="props.modelValue && props.knownName ? { [props.modelValue]: props.knownName } : undefined"
     :style="{ width }"
-    @update:model-value="handleChange"
-  />
+  >
+    <el-cascader
+      :model-value="modelValue || undefined"
+      :options="options"
+      :props="cascaderProps"
+      :disabled="disabled || !ready"
+      :clearable="clearable"
+      :placeholder="placeholder"
+      filterable
+      style="width: 100%"
+      @update:model-value="handleChange"
+    />
+  </CityDirectoryField>
 </template>

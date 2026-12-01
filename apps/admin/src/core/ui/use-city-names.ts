@@ -19,61 +19,34 @@ interface CityDirectoryResponse {
   provinces: ProvinceNode[]
 }
 
-const PRESET_PROVINCES: readonly ProvinceNode[] = [
-  { code: '370000', name: '山东省', cities: [
-    { code: '370100', name: '济南市' },
-    { code: '370200', name: '青岛市' },
-    { code: '370300', name: '淄博市' },
-    { code: '370400', name: '枣庄市' },
-    { code: '370500', name: '东营市' },
-    { code: '370600', name: '烟台市' },
-    { code: '370700', name: '潍坊市' },
-    { code: '370800', name: '济宁市' },
-    { code: '370900', name: '泰安市' },
-    { code: '371000', name: '威海市' },
-    { code: '371100', name: '日照市' },
-    { code: '371300', name: '临沂市' },
-    { code: '371400', name: '德州市' },
-    { code: '371500', name: '聊城市' },
-    { code: '371600', name: '滨州市' },
-    { code: '371700', name: '菏泽市' },
-  ] },
-  { code: '110000', name: '北京市', cities: [{ code: '110100', name: '北京市' }] },
-  { code: '120000', name: '天津市', cities: [{ code: '120100', name: '天津市' }] },
-  { code: '310000', name: '上海市', cities: [{ code: '310100', name: '上海市' }] },
-  { code: '500000', name: '重庆市', cities: [{ code: '500100', name: '重庆市' }] },
-  { code: '320000', name: '江苏省', cities: [{ code: '320100', name: '南京市' }] },
-  { code: '330000', name: '浙江省', cities: [{ code: '330100', name: '杭州市' }] },
-  { code: '440000', name: '广东省', cities: [
-    { code: '440100', name: '广州市' },
-    { code: '440300', name: '深圳市' },
-  ] },
-]
-
-const loadedProvinces = shallowRef<ProvinceNode[]>([])
-const loading = ref(false)
+const provinces = shallowRef<ProvinceNode[]>([])
+const status = ref<'loading' | 'ready' | 'empty' | 'error'>('loading')
 let pendingLoad: Promise<void> | null = null
 
-async function ensureCitiesLoaded(): Promise<void> {
-  if (loadedProvinces.value.length > 0) return
-  if (!pendingLoad) {
-    loading.value = true
-    pendingLoad = http
-      .get<CityDirectoryResponse>('/api/v1/platform/cities')
-      .then((directory) => {
-        if (Array.isArray(directory?.provinces) && directory.provinces.length > 0) {
-          loadedProvinces.value = directory.provinces
-        }
-      })
-      .catch(() => {
-        // 单测未桩公开城市目录接口时静默回退预设省市
-      })
-      .finally(() => {
-        loading.value = false
-        pendingLoad = null
-      })
+async function loadDirectory(): Promise<void> {
+  status.value = 'loading'
+  try {
+    const directory = await http.get<CityDirectoryResponse>('/api/v1/platform/cities')
+    if (!Array.isArray(directory?.provinces) || !directory.provinces.every(province =>
+      typeof province?.code === 'string' && typeof province.name === 'string' &&
+      Array.isArray(province.cities) && province.cities.every(city =>
+        typeof city?.code === 'string' && typeof city.name === 'string'))) {
+      throw new Error('城市目录格式异常')
+    }
+    provinces.value = directory.provinces
+    status.value = provinces.value.some(province => province.cities.length > 0) ? 'ready' : 'empty'
+  } catch {
+    provinces.value = []
+    status.value = 'error'
   }
-  await pendingLoad
+}
+
+function ensureCitiesLoaded(): Promise<void> {
+  if (status.value === 'ready') return Promise.resolve()
+  if (!pendingLoad) {
+    pendingLoad = loadDirectory().finally(() => { pendingLoad = null })
+  }
+  return pendingLoad
 }
 
 export function useCityNames() {
@@ -81,12 +54,8 @@ export function useCityNames() {
     void ensureCitiesLoaded()
   })
 
-  const activeProvinces = computed<readonly ProvinceNode[]>(() =>
-    loadedProvinces.value.length > 0 ? loadedProvinces.value : PRESET_PROVINCES,
-  )
-
   const cities = computed<CityNode[]>(() =>
-    activeProvinces.value.flatMap((province) =>
+    provinces.value.flatMap((province) =>
       province.cities.map((city) => ({
         code: city.code,
         name: city.name,
@@ -104,7 +73,7 @@ export function useCityNames() {
   })
 
   const cascaderOptions = computed<CascaderOption[]>(() =>
-    activeProvinces.value
+    provinces.value
       .filter((province) => province.cities.length > 0)
       .map((province) => ({
         value: `province:${province.code}`,
@@ -144,10 +113,7 @@ export function useCityNames() {
   }
 
   return {
-    provinces: activeProvinces,
-    cities,
-    loading,
-    cascaderOptions,
+    status,
     buildCascaderOptions,
     cityName,
     ensureCitiesLoaded,

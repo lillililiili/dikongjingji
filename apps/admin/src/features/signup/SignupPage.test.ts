@@ -107,6 +107,27 @@ describe('入驻页重试', () => {
     wrapper.unmount()
   })
 
+  it('入驻目录失败或为空可原地重试，成功后恢复选择', async () => {
+    const provinces = vi.fn().mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([]).mockResolvedValueOnce(sampleProvinces)
+    const wrapper = mount(SignupPage, {
+      props: { api: { provinces, signUp: vi.fn(), sendCode: vi.fn() } },
+      global: { plugins: [ElementPlus], stubs: { RouterLink: RouterLinkStub } },
+    })
+    try {
+      const field = wrapper.get('[data-testid="signup-city"]')
+      await flushPromises()
+      expect(field.get('[role="status"]').text()).toContain('城市目录加载失败')
+      await field.get('button').trigger('click')
+      await flushPromises()
+      expect(field.get('[role="status"]').text()).toContain('暂无可选城市')
+      await field.get('button').trigger('click')
+      await flushPromises()
+      expect(field.find('[role="status"]').exists()).toBe(false)
+      expect(field.getComponent({ name: 'ElCascader' }).props('disabled')).toBe(false)
+    } finally { wrapper.unmount() }
+  })
+
   it('所在城市使用省市两级级联选择：先选省份再选城市，支持直辖市', async () => {
     const wrapper = mount(SignupPage, {
       props: { api: { signUp: vi.fn(), sendCode: vi.fn(), provinces: vi.fn().mockResolvedValue(sampleProvinces) } },

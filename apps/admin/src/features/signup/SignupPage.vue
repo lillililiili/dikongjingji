@@ -34,6 +34,7 @@ const form = reactive(emptySignupForm())
 const rules = signupRules(form)
 const provinceOptions = shallowRef<CascaderOption[]>([])
 const citiesLoading = ref(false)
+const cityLoadFailed = ref(false)
 const sending = ref(false)
 const countdown = ref(0)
 const submitting = ref(false)
@@ -55,11 +56,14 @@ watch(() => Object.values(signupRequestBody(form)), (current, previous) => {
 })
 
 async function loadCities(): Promise<void> {
+  if (citiesLoading.value) return
   citiesLoading.value = true
+  cityLoadFailed.value = false
   try {
     provinceOptions.value = toCityCascaderOptions(await api.provinces())
-  } catch (failure) {
-    error.value = errorMessage(failure)
+  } catch {
+    provinceOptions.value = []
+    cityLoadFailed.value = true
   } finally {
     citiesLoading.value = false
   }
@@ -184,12 +188,16 @@ onBeforeUnmount(() => {
                   class="signup-city-cascader"
                   :options="provinceOptions"
                   :props="cityCascaderProps"
-                  :disabled="citiesLoading"
+                  :disabled="citiesLoading || !provinceOptions.length"
                   filterable
                   clearable
                   :placeholder="citiesLoading ? '加载省市中…' : '请选择省份 / 城市'"
                   style="width: 100%"
                 />
+                <div v-if="!citiesLoading && !provinceOptions.length" role="status">
+                  {{ cityLoadFailed ? '城市目录加载失败' : '暂无可选城市' }}
+                  <el-button link type="primary" @click="loadCities">重新加载</el-button>
+                </div>
               </el-form-item>
             </div>
 
