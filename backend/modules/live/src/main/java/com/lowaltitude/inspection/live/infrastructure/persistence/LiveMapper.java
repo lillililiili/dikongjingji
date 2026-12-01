@@ -195,12 +195,13 @@ public interface LiveMapper {
     int updateCurrentItem(@Param("roomId") UUID roomId, @Param("seq") Integer seq, @Param("at") OffsetDateTime at);
 
     /**
-     * 断流太久的直播间（2026-11-30）：直播中、断流中、断流那条回调的发生时间不晚于 before，最早断的在前。
+     * 断流回调不晚于 before 的直播间，含先收到断流的预告。普通预告的 last_event_at 为 NULL。
      * 只取 ID，处理时再逐个 lockRoom 复核。
      */
     @Select("""
             SELECT id FROM live_room
-            WHERE status = 'LIVE' AND stream_interrupted AND last_event_at <= #{before}
+            WHERE ((status = 'LIVE' AND stream_interrupted) OR status = 'SCHEDULED')
+              AND last_event_at <= #{before}
             ORDER BY last_event_at, id
             LIMIT #{limit}
             """)
@@ -442,14 +443,19 @@ public interface LiveMapper {
 
     // ---- 服务商回调 ----
 
-    /** 同一个事件 ID 只处理一次：已经有了时什么都不写。 */
+    /** 升级前部分服务商以会话序号作事件 ID。旧记录仅代表该直播间已收到的那一种事件。 */
     @Insert("""
             INSERT INTO live_stream_event (event_id, room_id, event_type, occurred_at, received_at)
-            VALUES (#{eventId}, #{roomId}, #{type}, #{occurredAt}, #{at})
+            SELECT #{eventId}, #{roomId}, #{type}, #{occurredAt}, #{at}
+            WHERE NOT EXISTS (
+                SELECT 1 FROM live_stream_event
+                WHERE event_id = #{legacyEventId} AND room_id = #{roomId} AND event_type = #{type}
+            )
             ON CONFLICT DO NOTHING
             """)
     int insertStreamEvent(
             @Param("eventId") String eventId,
+            @Param("legacyEventId") String legacyEventId,
             @Param("roomId") UUID roomId,
             @Param("type") String type,
             @Param("occurredAt") OffsetDateTime occurredAt,

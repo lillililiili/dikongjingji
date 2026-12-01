@@ -81,14 +81,28 @@ class TencentLiveStreamProviderTest {
         String started = "{\"t\":1764500000,\"sign\":\"c91f4fc2639e0e6839dca4878ec5a714\",\"event_type\":1,"
                 + "\"stream_id\":\"room-f4a1b2c3-1\",\"event_time\":1764498990,\"sequence\":\"6217405337271543537\"}";
         StreamEvent event = provider.verifyCallback(Map.of(), started);
-        assertThat(event).isEqualTo(new StreamEvent("6217405337271543537", "room-f4a1b2c3-1", StreamEventType.STARTED,
-                Instant.ofEpochSecond(1764498990L)));
+        assertThat(event.streamId()).isEqualTo("room-f4a1b2c3-1");
+        assertThat(event.type()).isEqualTo(StreamEventType.STARTED);
+        assertThat(event.occurredAt()).isEqualTo(Instant.ofEpochSecond(1764498990L));
+        assertThat(event.legacyEventId()).isEqualTo("6217405337271543537");
+        assertThat(event.eventId()).hasSizeLessThanOrEqualTo(80);
+        assertThat(provider.verifyCallback(Map.of(), started)).isEqualTo(event);
 
-        // 断流（含主播主动结束）一律 INTERRUPTED；没有 sequence 时 eventId 用 stream_id|event_time|event_type。
-        String stopped = started.replace("\"event_type\":1", "\"event_type\":0")
-                .replace(",\"sequence\":\"6217405337271543537\"", "");
-        assertThat(provider.verifyCallback(Map.of(), stopped)).isEqualTo(new StreamEvent("room-f4a1b2c3-1|1764498990|0",
-                "room-f4a1b2c3-1", StreamEventType.INTERRUPTED, Instant.ofEpochSecond(1764498990L)));
+        String stopped = started.replace("\"event_type\":1", "\"event_type\":0");
+        var interrupted = provider.verifyCallback(Map.of(), stopped);
+        assertThat(interrupted.type()).isEqualTo(StreamEventType.INTERRUPTED);
+        assertThat(interrupted.legacyEventId()).isEqualTo(event.legacyEventId());
+        assertThat(interrupted.eventId()).isNotEqualTo(event.eventId());
+        assertThat(provider.verifyCallback(Map.of(), stopped)).isEqualTo(interrupted);
+        assertThat(provider.verifyCallback(Map.of(), started.replace("room-f4a1b2c3-1", "another-stream")).eventId())
+                .isNotEqualTo(event.eventId());
+        assertThat(provider.verifyCallback(Map.of(), started.replace("6217405337271543537", "next")).eventId())
+                .isNotEqualTo(event.eventId());
+        String noSequence = stopped.replace(",\"sequence\":\"6217405337271543537\"", "");
+        var fallback = provider.verifyCallback(Map.of(), noSequence);
+        assertThat(fallback.legacyEventId()).isEqualTo("room-f4a1b2c3-1|1764498990|0");
+        assertThat(fallback.eventId()).isNotEqualTo(interrupted.eventId());
+        assertThat(provider.verifyCallback(Map.of(), noSequence)).isEqualTo(fallback);
 
         assertRejected(provider, started.replace("c91f4fc2", "00000000"));
         assertRejected(provider, started.replace("\"t\":1764500000", "\"t\":1764500001"));

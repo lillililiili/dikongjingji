@@ -32,7 +32,11 @@ public interface LiveStreamProvider {
     record StreamCredentials(String streamId, String pushUrl, String playUrl) {
     }
 
-    record StreamEvent(String eventId, String streamId, StreamEventType type, Instant occurredAt) {
+    /** legacyEventId 用于识别升级前同一直播间、同一类型的已收事件。 */
+    record StreamEvent(String eventId, String streamId, StreamEventType type, Instant occurredAt, String legacyEventId) {
+        public StreamEvent(String eventId, String streamId, StreamEventType type, Instant occurredAt) {
+            this(eventId, streamId, type, occurredAt, null);
+        }
     }
 
     enum StreamEventType {

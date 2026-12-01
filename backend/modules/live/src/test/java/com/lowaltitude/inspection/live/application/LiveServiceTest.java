@@ -358,6 +358,62 @@ class LiveServiceTest {
     }
 
     @Test
+    void aDisconnectReceivedBeforeTheFirstStartDoesNotReopenAnOfflineStream() {
+        UUID delayed = room(EAGLE, "开播通知迟到");
+        UUID missing = room(EAGLE, "开播通知未到");
+        UUID resumed = room(EAGLE, "已恢复");
+        UUID untouched = room(EAGLE, "待开播");
+        service.remind(VIEWER, resumed);
+        for (UUID id : List.of(delayed, missing, resumed)) {
+            callback(id, StreamEventType.INTERRUPTED, 60);
+        }
+        callback(delayed, StreamEventType.STARTED, 0);
+        callback(resumed, StreamEventType.STARTED, 0);
+        callback(delayed, StreamEventType.STARTED, 20); // 另一条迟到的旧开播也不能清掉第 60 秒的断流。
+        assertThat(service.room(delayed, CITY).streamInterrupted()).isTrue();
+        assertThat(service.room(delayed, CITY).startedAt()).isEqualTo(OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC));
+        assertThat(notices).isEmpty();
+        callback(resumed, StreamEventType.STARTED, 200);
+        assertThat(service.room(resumed, CITY).streamInterrupted()).isFalse();
+        assertThat(notices).hasSize(1);
+        now = NOW.plusSeconds(661);
+        assertThat(service.endStaleInterruptions()).isEqualTo(2);
+        assertThat(service.room(delayed, CITY).endedAt()).isEqualTo(OffsetDateTime.ofInstant(NOW.plusSeconds(60), ZoneOffset.UTC));
+        assertThat(service.room(missing, CITY).status()).isEqualTo(LiveRoomStatus.ENDED);
+        assertThat(service.room(missing, CITY).startedAt()).isNull();
+        assertThat(service.room(untouched, CITY).status()).isEqualTo(LiveRoomStatus.SCHEDULED);
+        assertThat(service.room(resumed, CITY).status()).isEqualTo(LiveRoomStatus.LIVE);
+    }
+
+    @Test
+    void callbacksAcrossTheEventIdUpgradePreserveHistoryWithoutSuppressingStopsOrOtherRooms() {
+        UUID room = room(EAGLE, "旧直播间");
+        UUID other = room(EAGLE, "其他直播间");
+        String session = "same-push-sequence";
+        signed.put("old", new StreamEvent(session, "s-" + room, StreamEventType.STARTED, NOW));
+        service.receiveStreamCallback(Map.of("x-sig", "old"), "{}");
+        signed.put("replay", new StreamEvent("first-start", "s-" + room, StreamEventType.STARTED, NOW, session));
+        signed.put("stop", new StreamEvent("first-stop", "s-" + room, StreamEventType.INTERRUPTED,
+                NOW.plusSeconds(1), session));
+        signed.put("other", new StreamEvent("other-start", "s-" + other, StreamEventType.STARTED, NOW, session));
+        for (String key : List.of("replay", "other", "stop", "stop", "replay")) {
+            service.receiveStreamCallback(Map.of("x-sig", key), "{}");
+        }
+        assertThat(mapper.events.keySet()).containsExactlyInAnyOrder(session, "first-stop", "other-start");
+        assertThat(service.room(room, CITY).streamInterrupted()).isTrue();
+        assertThat(service.room(other, CITY).streamInterrupted()).isFalse();
+
+        callback(room, StreamEventType.STARTED, 3);
+        service.receiveStreamCallback(Map.of("x-sig", "stop"), "{}");
+        assertThat(service.room(room, CITY).streamInterrupted()).isFalse();
+        callback(room, StreamEventType.INTERRUPTED, 10);
+        now = NOW.plusSeconds(611);
+        assertThat(service.endStaleInterruptions()).isOne();
+        assertThat(service.room(room, CITY).status()).isEqualTo(LiveRoomStatus.ENDED);
+        assertThat(service.room(other, CITY).status()).isEqualTo(LiveRoomStatus.LIVE);
+    }
+
+    @Test
     void anUnsignedCallbackIsRejectedAndAnUnknownStreamIsIgnored() {
         assertRejected(() -> service.receiveStreamCallback(Map.of("x-sig", "nope"), "{}"), Error.CALLBACK_REJECTED);
 

@@ -522,8 +522,8 @@ public class LiveService {
         int ended = 0;
         for (UUID roomId : mapper.findInterruptedSince(before, INTERRUPTION_BATCH)) {
             RoomRow room = mapper.lockRoom(roomId);
-            if (room == null || !LiveRoomStatus.LIVE.name().equals(room.status()) || !room.streamInterrupted()
-                    || room.lastEventAt() == null || room.lastEventAt().isAfter(before)) {
+            if (room == null || room.lastEventAt() == null || room.lastEventAt().isAfter(before)
+                    || !(room.streamInterrupted() || LiveRoomStatus.SCHEDULED.name().equals(room.status()))) {
                 continue;
             }
             mapper.updateStatus(room.id(), LiveRoomStatus.ENDED.name(), room.startedAt(), room.lastEventAt(),
@@ -557,29 +557,40 @@ public class LiveService {
         }
         OffsetDateTime occurred = OffsetDateTime.ofInstant(event.occurredAt(), ZoneOffset.UTC);
         OffsetDateTime at = now();
-        if (mapper.insertStreamEvent(event.eventId(), room.id(), event.type().name(), occurred, at) == 0) {
+        if (mapper.insertStreamEvent(event.eventId(), event.legacyEventId(), room.id(), event.type().name(),
+                occurred, at) == 0) {
+            return;
+        }
+        LiveRoomStatus status = LiveRoomStatus.valueOf(room.status());
+        // 预告先收到断流时只保存断流时刻。补到的较早开播给出真正的开始时间，不能把已中断的画面标成恢复。
+        if (status == LiveRoomStatus.SCHEDULED && event.type() == LiveStreamProvider.StreamEventType.STARTED
+                && room.lastEventAt() != null && !occurred.isAfter(room.lastEventAt())) {
+            mapper.updateStatus(room.id(), LiveRoomStatus.LIVE.name(), occurred, null, null, true,
+                    room.lastEventAt(), at);
             return;
         }
         if (room.lastEventAt() != null && occurred.isBefore(room.lastEventAt())) {
             return;
         }
-        LiveRoomStatus status = LiveRoomStatus.valueOf(room.status());
         switch (event.type()) {
             case STARTED -> {
                 if (status == LiveRoomStatus.SCHEDULED) {
                     mapper.updateStatus(room.id(), LiveRoomStatus.LIVE.name(), occurred, null, null, false, occurred,
                             at);
-                    for (UUID accountId : mapper.claimReminders(room.id(), at)) {
-                        reminders.liveStarted(accountId, room.id(), room.title(), room.hostName(),
-                                event.occurredAt());
-                    }
                 } else if (status == LiveRoomStatus.LIVE) {
                     mapper.updateStatus(room.id(), status.name(), room.startedAt(), null, null, false, occurred, at);
+                }
+                if (status == LiveRoomStatus.SCHEDULED || room.streamInterrupted()) {
+                    for (UUID accountId : mapper.claimReminders(room.id(), at)) {
+                        reminders.liveStarted(accountId, room.id(), room.title(), room.hostName(), event.occurredAt());
+                    }
                 }
             }
             case INTERRUPTED -> {
                 if (status == LiveRoomStatus.LIVE) {
                     mapper.updateStatus(room.id(), status.name(), room.startedAt(), null, null, true, occurred, at);
+                } else if (status == LiveRoomStatus.SCHEDULED) {
+                    mapper.updateStatus(room.id(), status.name(), null, null, null, false, occurred, at);
                 }
             }
             case ENDED -> {

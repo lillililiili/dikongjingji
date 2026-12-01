@@ -58,7 +58,8 @@ final class InMemoryLiveMapper implements LiveMapper {
     final Set<String> follows = new HashSet<>();
     final Map<String, Integer> likeWindows = new HashMap<>();
     final List<Comment> comments = new ArrayList<>();
-    final Set<String> events = new HashSet<>();
+    record RecordedEvent(UUID roomId, String type) { }
+    final Map<String, RecordedEvent> events = new HashMap<>();
     final List<UUID> lockedActors = new ArrayList<>();
 
     Room room(UUID id) {
@@ -85,7 +86,7 @@ final class InMemoryLiveMapper implements LiveMapper {
     @Override
     public List<UUID> findInterruptedSince(OffsetDateTime before, int limit) {
         return rooms.values().stream()
-                .filter(room -> "LIVE".equals(room.status) && room.interrupted && room.lastEventAt != null
+                .filter(room -> (room.interrupted || "SCHEDULED".equals(room.status)) && room.lastEventAt != null
                         && !room.lastEventAt.isAfter(before))
                 .sorted(java.util.Comparator.comparing((Room room) -> room.lastEventAt))
                 .limit(limit)
@@ -402,9 +403,11 @@ final class InMemoryLiveMapper implements LiveMapper {
     }
 
     @Override
-    public int insertStreamEvent(String eventId, UUID roomId, String type, OffsetDateTime occurredAt,
+    public int insertStreamEvent(String eventId, String legacyEventId, UUID roomId, String type, OffsetDateTime occurredAt,
                                  OffsetDateTime at) {
-        return events.add(eventId) ? 1 : 0;
+        var event = new RecordedEvent(roomId, type);
+        if (event.equals(events.get(legacyEventId))) return 0;
+        return events.putIfAbsent(eventId, event) == null ? 1 : 0;
     }
 
     private RoomRow row(Room room) {

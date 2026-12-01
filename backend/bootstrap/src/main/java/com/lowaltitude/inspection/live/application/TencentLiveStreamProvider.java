@@ -26,7 +26,8 @@ import org.slf4j.LoggerFactory;
  *       https://播放域名/AppName/流名.m3u8，播放域名开了鉴权（配了 playKey）时同样带 txSecret / txTime。</li>
  *   <li>回调：腾讯云直播的事件回调是 JSON 请求体，带 t（回调过期时间，秒）和 sign = MD5(回调 key + t)。sign 不对、t 已过、
  *       看不懂的一律 CALLBACK_REJECTED。event_type 1（推流）→ STARTED，0（断流）→ INTERRUPTED；别的事件类型（录制、
- *       截图等）不该配到这个地址上，收到按拒绝处理。eventId 用 sequence，没有就 stream_id|event_time|event_type。
+ *       截图等）不该配到这个地址上，收到按拒绝处理。同一轮推流和断流共用 sequence，每个事件按流、序号和类型去重；
+ *       缺少序号时使用事件时间。
  *       腾讯云分不出主播主动结束和网络断流，所以这里不产生 ENDED；直播间什么时候算结束仍由业务规则决定。</li>
  *   <li>强制结束：调 DropLiveStream 断掉这路流；失败只记 WARN（端口约定失败不影响结束）。</li>
  * </ul>
@@ -130,8 +131,12 @@ public final class TencentLiveStreamProvider implements LiveStreamProvider {
             default -> throw new LiveException(Error.CALLBACK_REJECTED);
         };
         String sequence = text(node, "sequence");
-        String eventId = sequence != null ? sequence : streamId + "|" + eventTime + "|" + eventType.asInt();
-        return new StreamEvent(eventId, streamId, type, Instant.ofEpochSecond(Long.parseLong(eventTime)));
+        String legacyId = sequence != null ? sequence : streamId + "|" + eventTime + "|" + eventType.asInt();
+        // 流名加长度前缀，序号和时间使用不同前缀；摘要始终能放进 event_id (varchar(80))。
+        String identity = streamId.length() + ":" + streamId + ":" + type.name() + ":"
+                + (sequence == null ? "time:" + eventTime : "seq:" + sequence);
+        String eventId = "tencent:" + TencentCloudSigner.sha256Hex(identity.getBytes(StandardCharsets.UTF_8));
+        return new StreamEvent(eventId, streamId, type, Instant.ofEpochSecond(Long.parseLong(eventTime)), legacyId);
     }
 
     @Override

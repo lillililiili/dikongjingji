@@ -81,7 +81,7 @@ class LiveMapperContractTest {
         assertThat(normalized(sql("findComments")))
                 .contains("c.hidden_at IS NULL").endsWith("ORDER BY c.seq DESC LIMIT #{limit}");
         assertThat(normalized(sql("findInterruptedSince")))
-                .contains("WHERE status = 'LIVE' AND stream_interrupted AND last_event_at <= #{before}")
+                .contains("WHERE ((status = 'LIVE' AND stream_interrupted) OR status = 'SCHEDULED') AND last_event_at <= #{before}")
                 .endsWith("ORDER BY last_event_at, id LIMIT #{limit}");
     }
 
