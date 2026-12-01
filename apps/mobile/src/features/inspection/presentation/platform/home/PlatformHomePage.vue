@@ -22,6 +22,7 @@ import { resolvePlatformAvailabilityAction } from './platform-home'
 
 const props = defineProps<{
   state: PlatformHomeViewState
+  cityName?: string
   cards: readonly HomeChannelCard[]
   kingEntries: readonly HomeKingEntry[]
   carouselSlides: readonly HomeCarouselSlide[]
@@ -114,17 +115,19 @@ const selectEnterpriseSolution = (availability: PlatformAvailability): void =>
 
     <view v-else-if="!props.showSections" />
 
-    <view v-else-if="props.state.kind === 'empty'" class="platform-home__state">
-      <UniIcons type="info" size="42" color="#a4acb7" />
-      <text class="platform-home__state-title">当前城市暂无可用服务</text>
-      <text class="platform-home__state-copy">服务开通后会在这里展示</text>
-    </view>
-
     <template v-else>
-      <view v-if="props.state.content.featuredServices.length" class="platform-home__section">
+      <view
+        v-if="props.state.kind === 'empty' || !props.state.content.featuredServices.length"
+        class="platform-home__state"
+        data-testid="home-inspection-empty"
+      >
+        <UniIcons type="info" size="42" color="#a4acb7" />
+        <text class="platform-home__state-title">{{ props.cityName || '当前城市' }}暂未上架巡检服务</text>
+      </view>
+      <view v-else class="platform-home__section" data-testid="home-featured-inspections">
         <view class="platform-home__section-heading">
           <text class="platform-home__section-title">精选服务</text>
-          <text class="platform-home__section-copy">为你推荐优质服务</text>
+          <text class="platform-home__section-copy">本市已上架的巡检服务</text>
         </view>
         <scroll-view class="platform-home__featured-scroll" scroll-x>
           <view class="platform-home__featured-row">
@@ -132,10 +135,11 @@ const selectEnterpriseSolution = (availability: PlatformAvailability): void =>
               v-for="service in props.state.content.featuredServices"
               :key="service.id"
               class="platform-home__featured-card"
+              :data-testid="`home-featured-${service.id}`"
               @click="selectFeaturedService(service)"
             >
-              <view class="platform-home__featured-image-wrap">
-                <image v-if="service.imageUrl" class="platform-home__featured-image" :src="service.imageUrl" mode="aspectFill" />
+              <view v-if="service.imageUrl" class="platform-home__featured-image-wrap">
+                <image class="platform-home__featured-image" :src="service.imageUrl" mode="aspectFill" />
               </view>
               <text class="platform-home__featured-title">{{ service.title }}</text>
               <text v-if="service.subtitle" class="platform-home__featured-subtitle">
@@ -157,7 +161,7 @@ const selectEnterpriseSolution = (availability: PlatformAvailability): void =>
       </view>
 
       <view
-        v-if="props.state.content.activities.length"
+        v-if="props.state.kind === 'ready' && props.state.content.activities.length"
         class="platform-home__section platform-home__section--activities"
       >
         <view class="platform-home__section-heading">
@@ -189,7 +193,7 @@ const selectEnterpriseSolution = (availability: PlatformAvailability): void =>
       </view>
 
       <button
-        v-if="props.state.content.enterpriseSolution"
+        v-if="props.state.kind === 'ready' && props.state.content.enterpriseSolution"
         class="platform-home__enterprise"
         @click="selectEnterpriseSolution(props.state.content.enterpriseSolution.availability)"
       >
@@ -280,7 +284,6 @@ button::after{border:0}
 .platform-home__carousel-error button{margin:0;padding:0 8px;min-height:48px;color:#975000;background:transparent;font-size:13px;line-height:48px}
 .platform-home__state{display:flex;min-height:240px;flex-direction:column;align-items:center;justify-content:center;padding:40rpx}
 .platform-home__state-title{margin-top:24rpx;color:#4f5966;font-size:28rpx;font-weight:700;text-align:center}
-.platform-home__state-copy{margin-top:10rpx;color:#9198a1;font-size:22rpx}
 .platform-home__state-action{min-width:188rpx;min-height:76rpx;margin-top:28rpx;border-radius:40rpx;color:#fff;background:#ff6508;font-size:25rpx;line-height:76rpx}
 .platform-home__skeleton{width:100%;border-radius:24rpx;background:linear-gradient(90deg,#edf0f3 25%,#f7f8fa 37%,#edf0f3 63%);background-size:400% 100%;animation:home-skeleton 1.25s ease infinite}
 .platform-home__skeleton--short{height:70rpx;margin-top:24rpx}

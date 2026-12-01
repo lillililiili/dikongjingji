@@ -1,9 +1,13 @@
+import { parse } from '@vue/compiler-sfc'
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import { describe, expect, it } from 'vitest'
 import homeRouteSource from '../../../pages/home/index.vue?raw'
 import homePageSource from '../presentation/platform/home/PlatformHomePage.vue?raw'
 import {
   resolvePlatformHomeState,
   type PlatformHomeContent,
+  type PlatformHomeViewState,
 } from '../presentation/platform/home/platform-home'
 import * as homeModel from '../presentation/platform/home/platform-home'
 import { DEVELOPMENT_PORTAL_CONTENT } from '../data/fixtures/inspection-portal.fixture'
@@ -105,6 +109,32 @@ describe('platform home presentation state', () => {
 })
 
 describe('platform home component contract', () => {
+  it('renders the city-specific inspection state independently of the hero and of request failures', async () => {
+    const template = parse(homePageSource).descriptor.template!.content
+    function renderHome(state: PlatformHomeViewState, showSections = true) {
+      const app = createSSRApp({
+        template,
+        setup: () => ({
+          props: { state, cityName: '东营市', showSections, cards: [], kingEntries: [], carouselSlides: [] },
+          unavailableDialogVisible: false,
+        }),
+      })
+      app.config.compilerOptions.isCustomElement = () => true
+      return renderToString(app)
+    }
+    const empty = '东营市暂未上架巡检服务'
+    const heroOnly = { ...content(), featuredServices: [], enterpriseSolution: undefined }
+    expect(await renderHome({ kind: 'empty' })).toContain(empty)
+    expect(await renderHome({ kind: 'ready', content: heroOnly })).toContain(empty)
+    const featured = await renderHome({ kind: 'ready', content: content() })
+    expect(featured).toContain('热力巡检')
+    expect(featured).not.toContain(empty)
+    expect(await renderHome({ kind: 'empty' }, false)).not.toContain(empty)
+    const failed = await renderHome({ kind: 'error', message: '网络连接失败' })
+    expect(failed).not.toContain(empty)
+    expect(failed).toContain('重新加载')
+  })
+
   it('shows approved raster assets and the code-built unavailable dialog', () => {
     expect(homePageSource).toContain('defineProps')
     expect(homePageSource).toContain('defineEmits')

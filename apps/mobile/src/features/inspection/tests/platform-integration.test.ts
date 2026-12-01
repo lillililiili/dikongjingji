@@ -87,16 +87,17 @@ describe('platform root page integration', () => {
     expect(discoverPageSource).not.toContain('import.meta.env.DEV')
   })
 
-  it('keeps ready scroll views mounted while cached root pages refresh', () => {
+  it('keeps ready scroll views during a same-city refresh and clears them on a city change', () => {
     expect(homePageSource).toContain(
-      "if (state.value.kind !== 'ready') state.value = { kind: 'loading' }",
+      "if (state.value.kind !== 'ready' || loadedHomeCityCode !== currentCityStore.currentCity?.code)",
     )
     expect(homePageSource).toContain('scrollPositions')
     expect(homePageSource).toContain('uni.pageScrollTo')
   })
 
   it('loads home and service content from the real catalog', () => {
-    expect(homePageSource).toContain('inspectionCatalogApi.loadPortal')
+    expect(homePageSource).toContain('inspectionCatalogApi.loadPortal(city.code, { homeFeatured: !PLATFORM_PREVIEW_ENABLED })')
+    expect(homePageSource).toContain('buildPortalHotServiceUrl(currentCityStore.currentCity?.code, service.id)')
     expect(inspectionPortalSource).toContain('inspectionCatalogApi.loadPortal')
     expect(serviceChannelSource).toContain('InspectionPortalPage')
     for (const source of [homePageSource, serviceChannelSource]) {

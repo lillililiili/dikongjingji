@@ -68,6 +68,13 @@ final class PostgresInspectionServiceCatalogReadStore
     }
 
     @Override
+    public List<StoredInspectionServiceCard> findHomeFeatured(String cityCode, int limit) {
+        return mapper.findHomeFeatured(cityCode, limit).stream()
+                .map(this::toCard)
+                .toList();
+    }
+
+    @Override
     public List<StoredInspectionCategory> findTopLevelCategories() {
         return mapper.findTopLevelCategories().stream()
                 .map(row -> new StoredInspectionCategory(

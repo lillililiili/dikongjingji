@@ -204,7 +204,7 @@ class InspectionServiceCatalogControllerTest {
     @Test
     void portalAndFiltersAreServedPerCity() throws Exception {
         CitySummaryView city = new CitySummaryView("370500", "东营市", "370000");
-        when(service.findPortal("370500")).thenReturn(new InspectionPortalView(
+        when(service.findPortal("370500", false)).thenReturn(new InspectionPortalView(
                 city,
                 "1794700800",
                 java.time.OffsetDateTime.parse("2026-11-15T08:00:00+08:00"),
@@ -242,12 +242,26 @@ class InspectionServiceCatalogControllerTest {
     }
 
     @Test
+    void homeCanRequestFeaturedServicesIndependentlyOfPortalPopularity() throws Exception {
+        when(service.findPortal("370500", true)).thenReturn(new InspectionPortalView(
+                new CitySummaryView("370500", "东营市", "370000"), "1",
+                java.time.OffsetDateTime.parse("2026-12-01T08:00:00+08:00"),
+                null, List.of(), List.of(), List.of(), List.of()));
+
+        mockMvc.perform(get("/api/v1/inspection/portal")
+                        .param("cityCode", "370500").param("homeFeatured", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.city.name").value("东营市"))
+                .andExpect(jsonPath("$.hotServices").isEmpty());
+    }
+
+    @Test
     void portalErrorsUseTheContractCodes() throws Exception {
-        when(service.findPortal(null))
+        when(service.findPortal(null, false))
                 .thenThrow(new IllegalArgumentException("city code is invalid"));
-        when(service.findPortal("370700"))
+        when(service.findPortal("370700", false))
                 .thenThrow(new InspectionCatalogCityNotEnabledException());
-        when(service.findPortal("370500"))
+        when(service.findPortal("370500", false))
                 .thenThrow(new InspectionPortalConfigUnavailableException());
         when(service.findFilterOptions("370700"))
                 .thenThrow(new InspectionCatalogCityNotEnabledException());

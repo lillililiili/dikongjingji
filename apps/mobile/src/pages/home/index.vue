@@ -24,7 +24,7 @@ import { useHomeChannelStore } from '@/app-shell/state/home-channel'
 import ActivityChannel from '@/features/activity/presentation/channel/ActivityChannel.vue'
 import ExperienceChannel from '@/features/experience/presentation/channel/ExperienceChannel.vue'
 import MallChannel from '@/features/mall/presentation/channel/MallChannel.vue'
-import { buildPortalSearchUrl } from '@/features/inspection/application/portal/build-portal-navigation'
+import { buildPortalHotServiceUrl, buildPortalSearchUrl } from '@/features/inspection/application/portal/build-portal-navigation'
 import {
   inspectionCatalogApi,
   platformCityApi,
@@ -77,6 +77,7 @@ const mallSearchPlaceholder = ref<string | null>(null)
 const scrollPositions = new Map<HomeChannelCode, number>()
 let currentScrollTop = 0
 let contentRequestVersion = 0
+let loadedHomeCityCode: string | undefined
 
 const visibleChannels = resolveVisibleHomeChannels(PLATFORM_PREVIEW_ENABLED)
 const channelCards = resolveHomeChannelCards(PLATFORM_PREVIEW_ENABLED)
@@ -277,7 +278,9 @@ function locateCurrentCityName(): Promise<string> {
 
 async function loadHomeContent(): Promise<void> {
   const requestVersion = ++contentRequestVersion
-  if (state.value.kind !== 'ready') state.value = { kind: 'loading' }
+  if (state.value.kind !== 'ready' || loadedHomeCityCode !== currentCityStore.currentCity?.code) {
+    state.value = { kind: 'loading' }
+  }
   try {
     const city = prefersManualHomeCity() ? await restoreDefaultCity() : await resolveCurrentCity({
       getCurrentCity: () => currentCityStore.currentCity,
@@ -295,8 +298,9 @@ async function loadHomeContent(): Promise<void> {
         })
         .catch(() => undefined)
     }
-    const portal = await inspectionCatalogApi.loadPortal(city.code)
+    const portal = await inspectionCatalogApi.loadPortal(city.code, { homeFeatured: !PLATFORM_PREVIEW_ENABLED })
     if (requestVersion !== contentRequestVersion) return
+    loadedHomeCityCode = city.code
     state.value = resolvePlatformHomeState({
       status: 'ready',
       content: createPlatformHomeContentFromPortal(portal),
@@ -321,7 +325,7 @@ function openCatalog(searchKeyword = ''): void {
 
 function selectFeatured(service: PlatformHomeFeaturedService): void {
   uni.navigateTo({
-    url: `/pages/service/inspection/detail?serviceId=${encodeURIComponent(service.id)}`,
+    url: buildPortalHotServiceUrl(currentCityStore.currentCity?.code, service.id),
   })
 }
 
@@ -463,6 +467,7 @@ onHide(() => {
     <view v-else v-show="activeChannel === 'RECOMMEND'">
       <PlatformHomePage
         :state="state"
+        :city-name="currentCityStore.currentCity?.name"
         :cards="channelCards"
         :king-entries="kingEntries"
         :carousel-slides="carouselSlides"

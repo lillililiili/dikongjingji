@@ -329,7 +329,28 @@ describe('real inspection catalog adapter', () => {
 
     await expect(api.searchServices(search())).rejects.toBe(failure)
     await expect(api.loadPortal('370500')).rejects.toBe(failure)
+    await expect(api.loadPortal('370500', { homeFeatured: true })).rejects.toBe(failure)
     await expect(api.loadFilterOptions('370500')).rejects.toBe(failure)
+  })
+
+  it('opts the home page into city recommendations and preserves their published order', async () => {
+    const calls: string[] = []
+    const api = createInspectionCatalogApi({
+      request: async <T,>({ url }: { url: string }) => {
+        calls.push(url)
+        return {
+          hero: { title: '巡检', subtitle: '', sellingPoints: [] },
+          categories: [], guarantees: [], processSteps: [],
+          hotServices: ['newer-service', 'older-service'].map((serviceId) => ({
+            ...response.items[0], serviceId, completedCount: 0, coverImage: null,
+          })),
+        } as T
+      },
+    })
+    const home = await api.loadPortal('370500', { homeFeatured: true })
+    expect(calls).toEqual(['/api/v1/inspection/portal?cityCode=370500&homeFeatured=true'])
+    expect(home.hotServices.map(({ id }) => id)).toEqual(['newer-service', 'older-service'])
+    expect(home.hotServices.every((service) => service.servedCountLabel === undefined)).toBe(true)
   })
 
   it('maps the filter options of a city', async () => {
