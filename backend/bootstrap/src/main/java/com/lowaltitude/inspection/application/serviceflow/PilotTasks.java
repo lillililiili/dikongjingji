@@ -27,19 +27,13 @@ class PilotTasks {
              FROM inspection_service_visit v JOIN inspection_service_order o ON o.id=v.service_order_id
              JOIN inspection_reservation r ON r.id=o.reservation_id LEFT JOIN platform_city c ON c.city_code=r.city_code
              """;
-    static final String UAV_CAPABLE =
-            """
-             NOT (EXISTS (SELECT 1 FROM inspection_service_method m WHERE m.service_id=r.service_id AND m.method_code='ROBOT')
-                  AND NOT EXISTS (SELECT 1 FROM inspection_service_method m WHERE m.service_id=r.service_id AND m.method_code='UAV'))
-            """;
-    // Order status alone does not establish receipt of the down payment; ground-robot-only services do not dispatch pilots.
+    // The catalog may change after the customer confirms the order. All visits use its saved eligibility.
     private static final String ELIGIBLE =
             """
-             o.provider_id=? AND o.status NOT IN ('AWAITING_PAYMENT','CANCELLED') AND EXISTS
+             o.provider_id=? AND o.pilot_dispatch_eligible AND o.status NOT IN ('AWAITING_PAYMENT','CANCELLED') AND EXISTS
                 (SELECT 1 FROM inspection_order_payment_node n WHERE n.service_order_id=o.id
                  AND n.node_type='DOWN_PAYMENT' AND n.paid_at IS NOT NULL AND n.refund_id IS NULL)
-             AND """
-                    + UAV_CAPABLE;
+            """;
     private static final String AVAILABLE =
             " v.pilot_id IS NULL AND v.status='SCHEDULED' AND v.planned_start_at IS NOT NULL ";
     private static final String FINISHED =
@@ -297,10 +291,7 @@ class PilotTasks {
 
     private boolean uavCapableOrder(CurrentSubject actor, UUID order) {
         return db.query(
-                        "SELECT "
-                                + UAV_CAPABLE
-                                + " FROM inspection_service_order o JOIN inspection_reservation r ON r.id=o.reservation_id"
-                                + " WHERE o.id=? AND o.provider_id=?",
+                        "SELECT pilot_dispatch_eligible FROM inspection_service_order WHERE id=? AND provider_id=?",
                         (rs, n) -> rs.getBoolean(1),
                         order,
                         actor.organizationId())

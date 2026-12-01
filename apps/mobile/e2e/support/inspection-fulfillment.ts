@@ -3,7 +3,7 @@ import { expect, type APIRequestContext, type APIResponse, type Page } from '@pl
 import { openSignedIn, randomPhone, signUpByApi } from './account-fixtures'
 import { API, CITY, fakeWechatPays, openPaymentNo, type Session } from './trade-fixtures'
 
-export async function json(response: APIResponse) {
+export async function json(response: Pick<APIResponse, 'json' | 'ok' | 'status' | 'url'>) {
   const body = await response.json()
   expect(response.ok(), response.status() + ' ' + new URL(response.url()).pathname + ' ' + (body?.code ?? '')).toBe(true)
   return body
@@ -53,9 +53,10 @@ export async function createPilot(request: APIRequestContext, operator: Session)
   return { session, id: created.pilot.id, version: created.pilot.version }
 }
 
-export async function createPilotTestOrder(request: APIRequestContext, provider: Session, visitCount = 1) {
+export async function createPilotTestOrder(request: APIRequestContext, provider: Session, visitCount = 1,
+  service = { serviceId: '99999999-9999-4999-8999-999999999999', itemCode: 'POLE_TOWER' }) {
   const buyer = await signUpByApi(request, randomPhone())
-  const serviceId = '33333333-3333-3333-3333-333333333333'
+  const { serviceId, itemCode } = service
   const startDate = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10)
   const days: { serviceDate: string, slots: { slotCode: string, availability: string }[] }[] = await json(
     await request.get(API + '/api/v1/inspection/services/' + serviceId + '/available-time-slots', {
@@ -68,7 +69,7 @@ export async function createPilotTestOrder(request: APIRequestContext, provider:
   const r = await json(await request.post(API + '/api/v1/inspection/reservations', {
     headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() }, data: {
       ...available, serviceId, cityCode: CITY, location: { address, longitude: 118.5, latitude: 37.4 },
-      lineLengthMeters: 500, inspectionItemCodes: ['POWER_LINE'], attachmentFileIds: [],
+      lineLengthMeters: 500, inspectionItemCodes: [itemCode], attachmentFileIds: [],
       contact: { name: '现场验收员', mobile: '13800000000' }, agreementVersion: '2026-07', agreementAccepted: true,
     },
   }))
