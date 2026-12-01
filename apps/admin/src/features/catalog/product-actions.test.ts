@@ -87,6 +87,8 @@ describe('商品的编辑和删除', () => {
 
   it('列表每行有编辑；商家只有草稿能删，删完重新读列表', async () => {
     const { wrapper, router } = await mountPage(ProductListPage, true)
+    expect(wrapper.text()).not.toContain('数据来源')
+    expect(http.get.mock.calls.some(([path]) => path.startsWith('/api/v1/ops/data-origins/'))).toBe(false)
     expect(wrapper.findAll('[data-testid="product-edit"]')).toHaveLength(3)
     const removes = wrapper.findAll('[data-testid="product-remove"]')
     expect(removes).toHaveLength(1)
@@ -116,10 +118,22 @@ describe('商品的编辑和删除', () => {
     expect(http.get).toHaveBeenCalledTimes(1)
   })
 
-  it('运营端可编辑商家商品，商家草稿由商家自己删除', async () => {
+  it('运营端可编辑商家商品并区分数据来源，商家草稿由商家自己删除', async () => {
+    http.get.mockResolvedValueOnce({ items: [summary('p-1', 'DRAFT'), summary('p-2', 'PUBLISHED'), summary('p-3', 'OFFLINE')],
+      page: 1, size: 20, total: 3 })
+      .mockResolvedValueOnce([
+        { id: 'p-1', origin: 'RECORDED_CREATION', hasRecordedChanges: false },
+        { id: 'p-2', origin: 'DEVELOPMENT_SEED', hasRecordedChanges: true },
+        { id: 'p-3', origin: 'UNVERIFIED', hasRecordedChanges: false },
+      ])
     const { wrapper } = await mountPage(ProductListPage, false)
     expect(wrapper.findAll('[data-testid="product-edit"]')).toHaveLength(3)
     expect(wrapper.find('[data-testid="product-remove"]').exists()).toBe(false)
+    expect(http.get).toHaveBeenCalledWith('/api/v1/ops/data-origins/PRODUCT', { ids: 'p-1,p-2,p-3' }, expect.any(AbortSignal))
+    expect(wrapper.text()).toContain('数据来源')
+    for (const label of ['业务录入', '预置示例', '有变更记录', '来源待核实']) {
+      expect(wrapper.text()).toContain(label)
+    }
   })
 
   it('商家删除自己草稿后返回列表，已上架过的商品及运营查看的商家商品保留', async () => {
