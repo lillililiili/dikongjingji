@@ -123,8 +123,7 @@ class GetuiPushGatewayTest {
 
         assertThat(pushRequests).hasSize(1);
         JsonNode push = pushRequests.get(0);
-        assertThat(push.path("request_id").asText()).isNotBlank();
-        assertThat(UUID.fromString(push.path("request_id").asText())).isNotNull();
+        assertThat(push.path("request_id").asText()).matches("[0-9a-f]{32}");
         assertThat(push.path("settings").path("ttl").asLong()).isEqualTo(Duration.ofHours(2).toMillis());
         assertThat(push.path("audience").path("cid")).hasSize(1);
         assertThat(push.path("audience").path("cid").get(0).asText()).isEqualTo("cid-ios-5678");
@@ -191,6 +190,8 @@ class GetuiPushGatewayTest {
         }
         assertThat(authRequests).hasSize(1);
         assertThat(pushTokens).hasSize(6).containsOnly("tok-1");
+        assertThat(pushRequests).extracting(body -> body.path("request_id").asText())
+                .hasSize(6).doesNotHaveDuplicates();
     }
 
     @Test
@@ -204,6 +205,8 @@ class GetuiPushGatewayTest {
         assertThat(authRequests).hasSize(2);
         assertThat(pushTokens).containsExactly("tok-1", "tok-1", "tok-2");
         assertThat(pushRequests).hasSize(3);
+        assertThat(pushRequests.get(1).path("request_id")).isNotEqualTo(pushRequests.get(0).path("request_id"));
+        assertThat(pushRequests.get(2)).isEqualTo(pushRequests.get(1));
     }
 
     @Test

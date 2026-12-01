@@ -123,7 +123,8 @@ public final class GetuiPushGateway implements PushGateway {
     String pushBody(PushMessage message) {
         String payload = payload(message);
         ObjectNode root = json.createObjectNode();
-        root.put("request_id", UUID.randomUUID().toString());
+        // 个推单推允许 10–32 位；去掉分隔符保留完整 UUID，鉴权重试复用这份请求体。
+        root.put("request_id", UUID.randomUUID().toString().replace("-", ""));
         root.putObject("settings").put("ttl", OFFLINE_TTL_MILLIS);
         root.putObject("audience").putArray("cid").add(message.clientId());
 
