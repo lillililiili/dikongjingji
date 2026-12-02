@@ -31,7 +31,7 @@ class RentalMapperContractTest {
                 .map(RentalMapperContractTest::sql)
                 .toList();
 
-        assertThat(statements).hasSize(45);
+        assertThat(statements).hasSize(47);
         assertThat(statements).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
     }
 

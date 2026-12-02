@@ -61,7 +61,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       可以拒绝；提交后 7 天没有报价、报价过了有效期，由定时任务关闭或标为过期。</li>
  *   <li>客户勾选核对后确认合同：报价是最新版、在有效期内、档期可用、起租日没过 → 生成租赁订单、合同快照和交易订单
  *       （来源 RENTAL，收款方是出租方，金额是合计，30 分钟内付款）。</li>
- *   <li>没付款就关闭的订单不保留：报价失效，再到账的钱整笔退回（不恢复，没付款的合同不占商家档期）。</li>
+ *   <li>没付款就关闭的订单不保留，再到账的钱整笔退回（不恢复，没付款的合同不占商家档期）；询价单不作废（2026-12-02）：
+ *       报价还在有效期内就回到待确认，客户再确认一次生成新订单重新付款；报价过期了就标为过期，商家重新报价即可。</li>
  *   <li>已付款 → 待交接；商家录入交接 → 客户确认 → 使用中（从确认交接起计租）；商家录入归还 → 客户确认 → 已结束。
  *       交接之前商家可以取消并整单原路退款；客户付款后不能自己取消。</li>
  * </ul>
@@ -348,6 +349,15 @@ public class RentalService {
     private RentalOrderView confirmRecord(UUID accountId, UUID orderId, String kind, RentalOrderStatus from,
                                           RentalOrderStatus to, String event) {
         requireAccount(accountId);
+        boolean ending = to == RentalOrderStatus.ENDED;
+        if (ending) {
+            // 确认归还后租赁结束，交易订单也要标为已完成：按约定先锁交易订单，再锁租赁订单（2026-12-02）。
+            OrderRow found = mapper.findOrder(accountId, require(orderId, "order id"));
+            if (found == null) {
+                throw new RentalException(Error.NOT_FOUND);
+            }
+            payments.lockOrder(found.tradeOrderId());
+        }
         OrderRow row = mapper.lockOrder(accountId, require(orderId, "order id"));
         if (row == null) {
             throw new RentalException(Error.NOT_FOUND);
@@ -358,6 +368,9 @@ public class RentalService {
             mapper.confirmRecord(orderId, kind, accountId, now);
             mapper.moveOrder(orderId, from.name(), to.name(), now);
             mapper.insertEvent(row.inquiryId(), orderId, event, accountId, null, now);
+            if (ending) {
+                payments.complete(row.tradeOrderId());
+            }
         } else if (!alreadyPast(status, to)) {
             throw new RentalException(Error.STATE_INVALID);
         }
@@ -578,7 +591,10 @@ public class RentalService {
         };
     }
 
-    /** 交易订单没付款就关闭了（超时或取消付款）：租赁订单关闭。别的状态不动。 */
+    /**
+     * 交易订单没付款就关闭了（超时或取消付款）：租赁订单关闭；询价单不作废（2026-12-02）：报价还在有效期内、起租日没过就回到待确认，
+     * 客户再确认一次生成新订单重新付款；否则标为报价已过期，商家重新报价即可。别的状态不动。
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public void onPaymentClosed(UUID tradeOrderId, UUID rentalOrderId) {
         OrderRow row = mapper.lockPaidOrder(rentalOrderId, tradeOrderId);
@@ -587,8 +603,24 @@ public class RentalService {
             return;
         }
         OffsetDateTime now = now();
-        if (mapper.closeUnpaid(rentalOrderId, now) > 0) {
-            mapper.insertEvent(row.inquiryId(), rentalOrderId, "PAYMENT_CLOSED", null, null, now);
+        if (mapper.closeUnpaid(rentalOrderId, now) == 0) {
+            return;
+        }
+        mapper.insertEvent(row.inquiryId(), rentalOrderId, "PAYMENT_CLOSED", null, null, now);
+        InquiryRow inquiry = mapper.findInquiry(row.accountId(), row.inquiryId());
+        if (inquiry == null || !RentalInquiryStatus.CONFIRMED.name().equals(inquiry.status())) {
+            return;
+        }
+        QuoteRow quote = inquiry.currentQuoteVersion() == null
+                ? null : mapper.findQuote(inquiry.id(), inquiry.currentQuoteVersion());
+        boolean quoteUsable = quote != null && quote.validUntil().isAfter(now) && quote.scheduleAvailable()
+                && !inquiry.startDate().isBefore(today(now));
+        if (quoteUsable) {
+            if (mapper.reopenInquiry(inquiry.id(), now) > 0) {
+                mapper.insertEvent(inquiry.id(), null, "QUOTE_REOPENED", null, inquiry.currentQuoteVersion(), now);
+            }
+        } else if (mapper.expireConfirmedInquiry(inquiry.id(), now) > 0) {
+            mapper.insertEvent(inquiry.id(), null, "QUOTE_EXPIRED", null, inquiry.currentQuoteVersion(), now);
         }
     }
 
@@ -624,8 +656,9 @@ public class RentalService {
         Map<UUID, QuoteRow> quotes = mapper.findCurrentQuotes(ids).stream()
                 .collect(Collectors.toMap(QuoteRow::inquiryId, Function.identity()));
         Map<UUID, List<RentalFeeView>> fees = feesOf(quotes.values().stream().map(QuoteRow::id).toList());
+        // V002 起一张询价单可能有多张订单（没付款关掉的排在后面）：每张询价单只取第一条，也就是还在走的那张。
         Map<UUID, OrderSummaryRow> orders = mapper.findOrderSummaries(ids).stream()
-                .collect(Collectors.toMap(OrderSummaryRow::inquiryId, Function.identity()));
+                .collect(Collectors.toMap(OrderSummaryRow::inquiryId, Function.identity(), (live, older) -> live));
         Set<UUID> reviewed = qualifications.reviewed(rows.stream().map(InquiryRow::merchantId).distinct().toList());
         OffsetDateTime now = now();
         return rows.stream().map(row -> {

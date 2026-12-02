@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -358,7 +359,11 @@ class RentalServiceTest {
         RentalOrderView ended = service.confirmReturn(ACCOUNT, c.rentalOrderId());
         assertThat(ended.status()).isEqualTo(RentalOrderStatus.ENDED);
         assertThat(ended.endedAt()).isEqualTo(NOW_UTC);
+        // 2026-12-02：租赁结束，交易订单标为已完成；先锁交易订单再锁租赁订单，重复确认不再标。
+        assertThat(payments.completed).containsExactly(c.tradeOrderId());
+        assertThat(payments.locked).contains(c.tradeOrderId());
         assertThat(service.confirmReturn(ACCOUNT, c.rentalOrderId())).isEqualTo(ended);
+        assertThat(payments.completed).hasSize(1);
         // 交接确认在归还之后重复点：原样返回。
         assertThat(service.confirmHandover(ACCOUNT, c.rentalOrderId()).status()).isEqualTo(RentalOrderStatus.ENDED);
         assertThat(mapper.events).extracting(InMemoryMapper.Event::type).containsSubsequence("CONFIRMED",
@@ -395,11 +400,23 @@ class RentalServiceTest {
         RentalOrderView closed = service.readOrder(ACCOUNT, c.rentalOrderId());
         assertThat(closed.status()).isEqualTo(RentalOrderStatus.CLOSED);
         assertThat(closed.closedAt()).isEqualTo(NOW_UTC);
-        assertThat(service.readInquiry(ACCOUNT, closed.inquiryId()).order().status()).isEqualTo(RentalOrderStatus.CLOSED);
+        // 2026-12-02：报价还在有效期内，询价单回到待确认；再确认一次生成新的租赁订单和交易订单，旧的那张仍是已关闭。
+        RentalInquiryView reopened = service.readInquiry(ACCOUNT, closed.inquiryId());
+        assertThat(reopened.status()).isEqualTo(RentalInquiryStatus.QUOTED);
+        assertThat(reopened.order().status()).isEqualTo(RentalOrderStatus.CLOSED);
+        assertThat(mapper.events).extracting(InMemoryMapper.Event::type).endsWith("PAYMENT_CLOSED", "QUOTE_REOPENED");
+        RentalConfirmationView again = service.confirm(ACCOUNT, closed.inquiryId(), reopened.version(), 1, true);
+        assertThat(again.rentalOrderId()).isNotEqualTo(c.rentalOrderId());
+        assertThat(again.tradeOrderId()).isNotEqualTo(c.tradeOrderId());
+        assertThat(service.readInquiry(ACCOUNT, closed.inquiryId()).order().rentalOrderId()).isEqualTo(again.rentalOrderId());
+        assertThat(service.readOrder(ACCOUNT, c.rentalOrderId()).status()).isEqualTo(RentalOrderStatus.CLOSED);
         // 关闭之后才到账：不恢复，交易模块整笔退款。
         assertThat(service.onPaymentConfirmed(c.tradeOrderId(), c.rentalOrderId())).isFalse();
         assertThat(service.readOrder(ACCOUNT, c.rentalOrderId()).status()).isEqualTo(RentalOrderStatus.CLOSED);
-        assertThat(mapper.events).extracting(InMemoryMapper.Event::type).endsWith("PAYMENT_CLOSED", "LATE_PAYMENT_REFUSED");
+        assertThat(mapper.events).extracting(InMemoryMapper.Event::type).endsWith("CONFIRMED", "LATE_PAYMENT_REFUSED");
+        // 新订单付款后一切照常。
+        assertThat(service.onPaymentConfirmed(again.tradeOrderId(), again.rentalOrderId())).isTrue();
+        assertThat(service.readOrder(ACCOUNT, again.rentalOrderId()).status()).isEqualTo(RentalOrderStatus.AWAITING_HANDOVER);
         // 交易订单和租赁订单对不上：当作不认识。
         assertThat(service.onPaymentConfirmed(UUID.randomUUID(), c.rentalOrderId())).isFalse();
         service.onPaymentClosed(UUID.randomUUID(), c.rentalOrderId());
@@ -408,6 +425,27 @@ class RentalServiceTest {
         service.onPaymentConfirmed(paid.tradeOrderId(), paid.rentalOrderId());
         service.onPaymentClosed(paid.tradeOrderId(), paid.rentalOrderId());
         assertThat(service.readOrder(ACCOUNT, paid.rentalOrderId()).status()).isEqualTo(RentalOrderStatus.AWAITING_HANDOVER);
+    }
+
+    // 2026-12-02：付款超时时报价已经过了有效期：询价单标为报价已过期，商家重新报价后客户再确认，不用重新填单。
+    @Test
+    void aTimedOutPaymentAfterTheQuoteLapsedExpiresTheInquiryForARequote() {
+        UUID id = submit(UUID.randomUUID(), draft()).inquiry().inquiryId();
+        service.quote(MERCHANT, OPERATOR, id, quoteDraft(38000, 5, 1, NOW_UTC.plusDays(1)));
+        RentalConfirmationView c = service.confirm(ACCOUNT, id, service.readInquiry(ACCOUNT, id).version(), 1, true);
+        // 第二天报价过期了，起租日（11-22）还没到。
+        RentalService later = at(NOW.plus(Duration.ofDays(2)));
+
+        later.onPaymentClosed(c.tradeOrderId(), c.rentalOrderId());
+
+        RentalInquiryView expired = later.readInquiry(ACCOUNT, id);
+        assertThat(expired.status()).isEqualTo(RentalInquiryStatus.EXPIRED);
+        assertThat(mapper.events).extracting(InMemoryMapper.Event::type).endsWith("PAYMENT_CLOSED", "QUOTE_EXPIRED");
+        assertRejected(Error.QUOTE_EXPIRED, () -> later.confirm(ACCOUNT, id, expired.version(), 1, true));
+        RentalInquiryView requoted = later.quote(MERCHANT, OPERATOR, id,
+                quoteDraft(42000, 5, 1, NOW_UTC.plusDays(2).plusHours(12)));
+        assertThat(requoted.status()).isEqualTo(RentalInquiryStatus.QUOTED);
+        assertThat(later.confirm(ACCOUNT, id, requoted.version(), 2, true).rentalOrderId()).isNotEqualTo(c.rentalOrderId());
     }
 
     @Test
@@ -487,8 +525,10 @@ class RentalServiceTest {
 
     // ---- 辅助 ----
 
+    /** 合同编号计数器：换时间另起的服务也接着编，像真实库里一样不重号。 */
+    private final int[] next = {0};
+
     private RentalService at(Instant instant) {
-        int[] next = {0};
         return new RentalService(mapper, new FakeOffers(), new FakeAddresses(), payments,
                 ids -> ids.stream().filter(reviewedMerchants::contains).collect(java.util.stream.Collectors.toSet()),
                 Clock.fixed(instant, ZoneOffset.UTC), () -> String.format("RC20261119%06d", ++next[0]));
@@ -586,6 +626,8 @@ class RentalServiceTest {
         final List<OpenPayment> opened = new ArrayList<>();
         final List<Refund> refunds = new ArrayList<>();
         final List<UUID> locked = new ArrayList<>();
+        /** 2026-12-02：租赁结束后标为已完成的交易订单。 */
+        final List<UUID> completed = new ArrayList<>();
         boolean collecting = true;
         boolean refundable = true;
 
@@ -607,6 +649,11 @@ class RentalServiceTest {
         @Override
         public void lockOrder(UUID tradeOrderId) {
             locked.add(tradeOrderId);
+        }
+
+        @Override
+        public void complete(UUID tradeOrderId) {
+            completed.add(tradeOrderId);
         }
 
         @Override
@@ -793,6 +840,16 @@ class RentalServiceTest {
         }
 
         @Override
+        public int reopenInquiry(UUID inquiryId, OffsetDateTime at) {
+            return move(inquiryId, Set.of("CONFIRMED"), i -> i.status = "QUOTED", at);
+        }
+
+        @Override
+        public int expireConfirmedInquiry(UUID inquiryId, OffsetDateTime at) {
+            return move(inquiryId, Set.of("CONFIRMED"), i -> i.status = "EXPIRED", at);
+        }
+
+        @Override
         public int confirmInquiry(UUID inquiryId, int version, OffsetDateTime at) {
             Inquiry i = inquiry(inquiryId);
             if (i == null || i.version != version) {
@@ -860,13 +917,22 @@ class RentalServiceTest {
         public List<OrderSummaryRow> findOrderSummaries(List<UUID> inquiryIds) {
             requireIds(inquiryIds);
             return orders.stream().filter(o -> inquiryIds.contains(o.inquiryId))
+                    .sorted(liveFirst())
                     .map(o -> new OrderSummaryRow(o.inquiryId, o.id, o.status, o.tradeOrderId)).toList();
+        }
+
+        /** V002：没付款关掉的排在后面，新的在前。 */
+        private static java.util.Comparator<Order> liveFirst() {
+            return java.util.Comparator.<Order, Boolean>comparing(o -> "CLOSED".equals(o.status))
+                    .thenComparing(o -> o.createdAt, java.util.Comparator.reverseOrder());
         }
 
         @Override
         public int insertOrder(UUID id, UUID inquiryId, UUID quoteId, UUID accountId, UUID merchantId,
                                UUID tradeOrderId, long totalMinor, OffsetDateTime payBefore, OffsetDateTime at) {
-            if (orders.stream().anyMatch(o -> o.inquiryId.equals(inquiryId) || o.tradeOrderId.equals(tradeOrderId))) {
+            // V002：同一张询价单同时只能有一张没关闭的订单；交易订单仍然唯一。
+            if (orders.stream().anyMatch(o -> (o.inquiryId.equals(inquiryId) && !"CLOSED".equals(o.status))
+                    || o.tradeOrderId.equals(tradeOrderId))) {
                 throw new IllegalStateException("UNIQUE rental_order");
             }
             Order o = new Order();
@@ -937,7 +1003,8 @@ class RentalServiceTest {
         @Override
         public List<OrderRow> findOrdersOfInquiries(List<UUID> inquiryIds) {
             requireIds(inquiryIds);
-            return orders.stream().filter(o -> inquiryIds.contains(o.inquiryId)).map(this::orderRow).toList();
+            return orders.stream().filter(o -> inquiryIds.contains(o.inquiryId)).sorted(liveFirst())
+                    .map(this::orderRow).toList();
         }
 
         private List<OrderRow> orderPage(Predicate<Order> owner, String status, int limit, int offset) {
@@ -1066,7 +1133,7 @@ class RentalServiceTest {
                     "HANDOVER_RECORDED", "HANDOVER_CONFIRMED", "RETURN_RECORDED", "RETURN_CONFIRMED", "CANCELLED",
                     "CONFIRMED");
             Set<String> withoutActor = Set.of("CLOSED_NO_QUOTE", "QUOTE_EXPIRED", "PAYMENT_CONFIRMED",
-                    "PAYMENT_CLOSED", "LATE_PAYMENT_REFUSED");
+                    "PAYMENT_CLOSED", "LATE_PAYMENT_REFUSED", "QUOTE_REOPENED");
             if (withOrder.contains(eventType) != (orderId != null)
                     || (actorId == null && !withoutActor.contains(eventType))) {
                 throw new IllegalStateException("rental_event check " + eventType);

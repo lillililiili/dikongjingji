@@ -225,6 +225,30 @@ public interface RentalMapper {
             """)
     int expireInquiry(@Param("inquiryId") UUID inquiryId, @Param("at") OffsetDateTime at);
 
+    /** 没付款就关闭了、报价还在有效期内（V002）：询价单回到待确认，客户可以再确认一次。 */
+    @Update("""
+            UPDATE rental_inquiry
+            SET status = 'QUOTED',
+                confirmed_at = NULL,
+                version = version + 1,
+                updated_at = #{at}
+            WHERE id = #{inquiryId}
+              AND status = 'CONFIRMED'
+            """)
+    int reopenInquiry(@Param("inquiryId") UUID inquiryId, @Param("at") OffsetDateTime at);
+
+    /** 没付款就关闭了、报价也过期了（V002）：询价单改成报价已过期，商家再报一次价就行。 */
+    @Update("""
+            UPDATE rental_inquiry
+            SET status = 'EXPIRED',
+                confirmed_at = NULL,
+                version = version + 1,
+                updated_at = #{at}
+            WHERE id = #{inquiryId}
+              AND status = 'CONFIRMED'
+            """)
+    int expireConfirmedInquiry(@Param("inquiryId") UUID inquiryId, @Param("at") OffsetDateTime at);
+
     /** 确认合同：只确认版本对得上、还在待确认的那一份。 */
     @Update("""
             UPDATE rental_inquiry
@@ -344,12 +368,14 @@ public interface RentalMapper {
             """)
     List<FeeRow> findFees(@Param("quoteIds") List<UUID> quoteIds);
 
+    /** 每张询价单的租赁订单；没付款关掉的排在后面（V002 起一张询价单可能有多张，调用方取每张询价单的第一条）。 */
     @Select("""
             <script>
             SELECT inquiry_id, id rental_order_id, status, trade_order_id
             FROM rental_order
             WHERE inquiry_id IN
             <foreach collection="inquiryIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY (status = 'CLOSED'), created_at DESC, id DESC
             </script>
             """)
     List<OrderSummaryRow> findOrderSummaries(@Param("inquiryIds") List<UUID> inquiryIds);
@@ -442,9 +468,11 @@ public interface RentalMapper {
     @Select(ORDER_COLUMNS + "WHERE o.id = #{orderId} AND o.trade_order_id = #{tradeOrderId} FOR UPDATE")
     OrderRow lockPaidOrder(@Param("orderId") UUID orderId, @Param("tradeOrderId") UUID tradeOrderId);
 
+    /** 没付款关掉的排在后面（V002 起一张询价单可能有多张），调用方取第一条就是还在走的那张。 */
     @Select("<script>" + ORDER_COLUMNS + """
             WHERE o.inquiry_id IN
             <foreach collection="inquiryIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY (o.status = 'CLOSED'), o.created_at DESC, o.id DESC
             </script>
             """)
     List<OrderRow> findOrdersOfInquiries(@Param("inquiryIds") List<UUID> inquiryIds);

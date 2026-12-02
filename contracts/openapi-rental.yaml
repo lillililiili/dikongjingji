@@ -1,8 +1,11 @@
 openapi: "3.1.0"
 info:
   title: "Rental API"
-  version: "1.1.1"
+  version: "1.1.2"
   description: |-
+    1.1.2（2026-12-02，接口和字段不变，租赁迁移 V002）：付款超时或取消付款不再让询价单卡死：报价还在有效期内、起租日没过时询价单回到 QUOTED，
+    客户再 confirmRentalContract 一次生成新的租赁订单和交易订单重新付款；报价已过期时询价单变成 EXPIRED，商家重新报价即可。
+    一张询价单因此可能有多张租赁订单，inquiry.order 指向没关闭的那张（都关了指向最近一张）。
     2026-11-24（接口和字段不变）：出租方资质没审核通过（身份迁移 V013）时，它的租赁商品不能再询价；已有的报价、合同、订单照常。
     1.1.0（R6-4）：出租方（RentalMerchant，询价单的 merchant 和合同的 lessor）加 qualificationReviewed（平台审核过它的资质），页面据此显示“资质已审核”。
     1.0.0（步骤 F3，docs/redesign/03-App实现任务计划.md §24）：设备租赁——询价、报价、确认合同、付租金、交接与归还。
@@ -23,8 +26,8 @@ info:
       可以改价（新的一版，版本加 1），可以拒绝（写原因）。提交后 7 天没有报价的询价单自动关闭（closeReason NO_QUOTE）；
       报价过了有效期的询价单变成 EXPIRED，商家可以再报。
     - 确认合同：见 confirmRentalContract。确认之前客户可以关闭询价；确认之后询价单是 CONFIRMED，order 指向租赁订单。
-    - 付款时限 30 分钟（交易订单的 payBefore）。超时或取消付款 → 租赁订单 CLOSED，报价失效，要租需要重新询价；
-      关闭之后才到账的钱整笔原路退回，不恢复订单（没付款的合同不占商家档期）。
+    - 付款时限 30 分钟（交易订单的 payBefore）。超时或取消付款 → 租赁订单 CLOSED；询价单不作废（1.1.2）：报价还在有效期内就回到 QUOTED，
+      客户再确认一次生成新订单重新付款，报价过期了就变成 EXPIRED 等商家重新报价；关闭之后才到账的钱整笔原路退回，不恢复订单（没付款的合同不占商家档期）。
     - 已付款 → AWAITING_HANDOVER；商家录入交接 → HANDOVER_RECORDED → 客户确认 → IN_USE（从确认交接起计租）；
       商家录入归还 → RETURN_RECORDED → 客户确认 → ENDED。客户对记录有异议时不确认，联系商家。
     - 待交接（商家录入交接记录之前）商家可以取消订单，整单原路退款；录入交接后设备已交到客户手上，不能再取消；客户付款后不能自己取消。超期费、赔付按合同线下处理。
@@ -806,7 +809,7 @@ components:
         - "RETURN_RECORDED"
         - "ENDED"
         - "CANCELLED"
-      description: "租赁订单：PENDING_PAYMENT 待付款；CLOSED 已关闭（未付款，报价失效，要租需要重新询价）；AWAITING_HANDOVER 待交接；HANDOVER_RECORDED 待交接，商家已录入交接记录、待你确认；IN_USE 使用中（确认交接起计租）；RETURN_RECORDED 待归还，商家已录入归还记录、待你确认；ENDED 已结束；CANCELLED 交接前出租方取消，租金整单原路退款。"
+      description: "租赁订单：PENDING_PAYMENT 待付款；CLOSED 已关闭（未付款；询价单回到待确认或报价已过期，再确认或等商家重新报价即可，不用重新询价）；AWAITING_HANDOVER 待交接；HANDOVER_RECORDED 待交接，商家已录入交接记录、待你确认；IN_USE 使用中（确认交接起计租）；RETURN_RECORDED 待归还，商家已录入归还记录、待你确认；ENDED 已结束；CANCELLED 交接前出租方取消，租金整单原路退款。"
     RentalHandoverMode:
       type: "string"
       enum:
