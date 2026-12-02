@@ -54,6 +54,12 @@ async function openFeed(page: Page, start: string | null = ROBOT, extra = ''): P
   await expect(feed(page)).toHaveAttribute('data-state', /ready|empty|login|missing|error/)
 }
 
+async function recommendedVideoIds(request: APIRequestContext, start: string): Promise<string[]> {
+  const result = await request.get(`${API}/api/v1/content/videos?cityCode=${CITY}&feed=RECOMMEND&size=10&startVideoId=${start}`)
+  expect(result.ok()).toBe(true)
+  return (await result.json()).items.map((item: { videoId: string }) => item.videoId)
+}
+
 async function assertNoHorizontalOverflow(page: Page): Promise<void> {
   const dimensions = await page.evaluate(() => ({
     clientWidth: document.documentElement.clientWidth,
@@ -108,14 +114,13 @@ test.describe('发现页视频', () => {
     await openDiscover(page)
     await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '直播', '赛事', '研学', '案例', '知识'])
     const grid = page.getByTestId('discover-grid')
-    // 第一页 10 条：6 篇图文 + 4 条视频（按发布时间交错）；航测、研学营在第二页。
+    // 推荐按后台发布时间混排，后续视频会随分页出现。
     await expect(grid.locator('[data-testid^="discover-article-"]')).toHaveCount(6)
     await expect(grid.locator('[data-testid^="discover-video-f32"]')).toHaveCount(4)
-    for (const id of [ROBOT, CONTEST, AERIAL, DOG]) await expect(videoCard(page, id)).toBeVisible()
+    for (const id of [ROBOT, CONTEST, DOG]) await expect(videoCard(page, id)).toBeVisible()
     await expect(videoCard(page, ROBOT)).toContainText('3 分钟看懂编程机器人')
     await expect(videoCard(page, ROBOT)).toContainText('视频')
     await expect(videoCard(page, ROBOT).getByTestId('discover-video-duration')).toHaveText('3:12')
-    await expect(videoCard(page, AERIAL).getByTestId('discover-video-duration')).toHaveText('0:58')
     await expect(videoCard(page, ROBOT).getByTestId('content-sample')).toHaveText('示例')
     // 商家发的是广告；服务商、平台发的不是。
     await expect(videoCard(page, ROBOT).getByTestId('content-sponsored')).toHaveText('广告')
@@ -129,6 +134,7 @@ test.describe('发现页视频', () => {
 
     await page.mouse.move(195, 400)
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect(videoCard(page, AERIAL).getByTestId('discover-video-duration')).toHaveText('0:58')
     await expect(videoCard(page, SURVEY)).toBeVisible()
     await expect(videoCard(page, CAMP)).toBeVisible()
     await expect(page.getByTestId('discover-no-more')).toHaveText('没有更多内容了')
@@ -159,26 +165,34 @@ test.describe('发现页视频', () => {
     await expect(page.getByTestId('video-feed-caption')).toContainText('#园区巡检')
     // 从机器狗开始：它前面没有了。
     await expect(page.getByTestId('video-feed-prev')).toHaveAttribute('disabled', 'true')
-    // 挂的入口：园区综合巡检服务，读巡检模块的真实名称。
+    // 关联服务的名称由巡检模块维护。
+    const service = await page.request.get(`${API}/api/v1/inspection/services/77777777-7777-7777-7777-777777777777?cityCode=${CITY}`)
+    expect(service.ok()).toBe(true)
     await expect(page.getByTestId('video-feed-entry')).toContainText('关联服务')
-    await expect(page.getByTestId('video-feed-entry')).toContainText('园区综合巡检服务')
+    await expect(page.getByTestId('video-feed-entry')).toContainText((await service.json()).name)
     // 预览构建播放示例视频，默认静音。
     await expect(page.getByTestId('video-feed-player').locator('video')).toHaveAttribute('src', /dog-patrol\.mp4/)
     await expect(page.getByTestId('video-feed-mute')).toHaveAttribute('aria-pressed', 'true')
 
-    await page.getByTestId('video-feed-next').click()
-    await expect(feed(page)).toHaveAttribute('data-video', AERIAL)
-    await expect(page.getByTestId('video-feed-entry')).toContainText('4K 航拍无人机 标准版')
-    await expect(page.getByTestId('video-feed-entry')).toContainText('¥')
-    await page.getByTestId('video-feed-next').click()
-    await expect(feed(page)).toHaveAttribute('data-video', CONTEST)
-    await expect(page.getByTestId('video-feed-author-name')).toContainText('官方')
-    // 平台发的没有关注按钮。
-    await expect(page.getByTestId('video-feed-follow')).toHaveCount(0)
+    const ordered = await recommendedVideoIds(page.request, DOG)
+    expect(ordered).toEqual(expect.arrayContaining([AERIAL, CONTEST]))
+    for (const id of ordered.slice(1)) {
+      await page.getByTestId('video-feed-next').click()
+      await expect(feed(page)).toHaveAttribute('data-video', id)
+      if (id === AERIAL) {
+        await expect(page.getByTestId('video-feed-entry')).toContainText('4K 航拍无人机 标准版')
+        await expect(page.getByTestId('video-feed-entry')).toContainText('¥')
+      }
+      if (id === CONTEST) {
+        await expect(page.getByTestId('video-feed-author-name')).toContainText('官方')
+        await expect(page.getByTestId('video-feed-follow')).toHaveCount(0)
+      }
+    }
     await page.getByTestId('video-feed-prev').click()
-    await expect(feed(page)).toHaveAttribute('data-video', AERIAL)
+    await expect(feed(page)).toHaveAttribute('data-video', ordered[ordered.length - 2])
 
     // 点暂停、点静音。
+    await expect(page.getByTestId('video-feed-toggle')).toHaveAttribute('aria-label', '暂停')
     await page.getByTestId('video-feed-toggle').click()
     await expect(page.getByTestId('video-feed-paused')).toBeVisible()
     await page.getByTestId('video-feed-mute').click()
@@ -369,7 +383,9 @@ test.describe('发现页视频', () => {
   test('CVD-008 视频流翻到底：分段读完，最后一条“下一条”不能点', async ({ page }) => {
     await openFeed(page, ROBOT)
     await expect(page.getByTestId('video-feed-position')).toContainText('第 1 条')
-    for (const id of [DOG, AERIAL, CONTEST, SURVEY, CAMP]) {
+    const ordered = await recommendedVideoIds(page.request, ROBOT)
+    expect([...ordered].sort()).toEqual([...VIDEOS].sort())
+    for (const id of ordered.slice(1)) {
       await page.getByTestId('video-feed-next').click()
       await expect(feed(page)).toHaveAttribute('data-video', id)
     }

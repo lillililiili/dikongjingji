@@ -56,7 +56,8 @@ const PLAYER_ID = 'content-video-feed-player'
 const instance = getCurrentInstance()
 const state = ref<VideoFeedState>(emptyVideoFeed(props.feed, props.cityCode))
 const comments = ref<CommentSheetState | null>(null)
-const playing = ref(true)
+const playing = ref(false)
+const playbackFailed = ref(false)
 const muted = ref(true)
 const progress = ref(0)
 const shareTarget = ref<ShareTarget | null>(null)
@@ -164,7 +165,6 @@ function togglePlay(): void {
   if (!source.value) return
   if (playing.value) player().pause()
   else player().play()
-  playing.value = !playing.value
 }
 
 function onTime(event: Event): void {
@@ -211,7 +211,8 @@ function share(): void {
 // Each new video starts playing from the beginning, and its entry card is read once.
 watch(() => current.value?.videoId, (videoId) => {
   progress.value = 0
-  playing.value = true
+  playing.value = false
+  playbackFailed.value = false
   const video = current.value
   if (!videoId || !video || videoId in entries.value) return
   const first = video.refs[0]
@@ -240,11 +241,12 @@ load(props.startVideoId, props.feed)
     <template v-if="current">
       <!-- The board VideoFeed fills the screen; a landscape clip is cropped, not letterboxed. -->
       <video
+        v-if="source && !playbackFailed"
         :id="PLAYER_ID"
         :key="current.videoId"
         class="feed__media"
         data-testid="video-feed-player"
-        :src="source ?? ''"
+        :src="source"
         :poster="poster?.url ?? ''"
         :autoplay="true"
         :loop="true"
@@ -256,8 +258,10 @@ load(props.startVideoId, props.feed)
         object-fit="cover"
         @play="playing = true"
         @pause="playing = false"
+        @error="playbackFailed = true"
         @timeupdate="onTime"
       />
+      <image v-else-if="poster" class="feed__media" :src="poster.url" mode="aspectFill" />
       <view class="feed__shade" />
     </template>
 
@@ -286,11 +290,15 @@ load(props.startVideoId, props.feed)
     </view>
 
     <template v-if="current">
-      <button class="feed__tap" :aria-label="playing ? '暂停' : '播放'" data-testid="video-feed-toggle" @click="togglePlay">
+      <button v-if="source && !playbackFailed" class="feed__tap" :aria-label="playing ? '暂停' : '播放'" data-testid="video-feed-toggle" @click="togglePlay">
         <view v-if="!playing" class="feed__paused" data-testid="video-feed-paused">
           <LineIcon :d="ICONS.play" :size="34" fill="rgba(255,255,255,0.85)" color="rgba(255,255,255,0.85)" />
         </view>
       </button>
+      <view v-else class="feed__tap feed__media-status">
+        <button v-if="playbackFailed" class="feed__state-action" role="button" @click="playbackFailed = false">视频播放失败，重试播放</button>
+        <text v-else>暂时没有可播放的视频</text>
+      </view>
 
       <view class="feed__steps">
         <button
@@ -373,6 +381,7 @@ load(props.startVideoId, props.feed)
         </button>
         <view class="feed__foot">
           <button
+            v-if="source && !playbackFailed"
             class="feed__mute"
             :aria-label="muted ? '打开声音' : '静音'"
             :aria-pressed="muted"
@@ -555,6 +564,13 @@ button::after {
   margin: -36px 0 0 -36px;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.35);
+}
+
+.feed__media-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 
 .feed__steps {
