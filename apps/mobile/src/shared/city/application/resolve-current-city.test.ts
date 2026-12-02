@@ -14,6 +14,7 @@ const dongying: PlatformCity = {
   initials: 'dys',
   provinceCode: '370000',
   provinceName: '山东省',
+  serviceStatus: 'OPEN',
 }
 
 const directory: CityDirectory = {
@@ -99,6 +100,16 @@ describe('resolveCurrentCity', () => {
       locateCityName: () => Promise.resolve('潍坊市'),
     })
 
+    await expect(resolveCurrentCity(options)).resolves.toBe(fallback)
+  })
+
+  it('keeps browsing the default when the directory lists the actual city as preparing', async () => {
+    const options = createOptions({
+      loadDirectory: vi.fn().mockResolvedValue({
+        ...directory,
+        provinces: [{ ...directory.provinces[0], cities: [{ ...dongying, serviceStatus: 'PREPARING' }] }],
+      }),
+    })
     await expect(resolveCurrentCity(options)).resolves.toBe(fallback)
   })
 })

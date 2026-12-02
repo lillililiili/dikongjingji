@@ -55,12 +55,10 @@ describe('platform home presentation state', () => {
   })
 
   it('resolves the city through the shared rule that protects a hand-picked city', () => {
-    expect(homeRouteSource).toContain('uni.getLocation({')
-    expect(homeRouteSource).toContain("type: 'gcj02'")
-    expect(homeRouteSource).toContain('geocode: true')
-    expect(homeRouteSource).toContain('resolveLocatedCityName')
+    expect(homeRouteSource).toContain('await locateCurrentCityName(6000)')
+    expect(homeRouteSource).toContain('currentCityStore.finishLocation(request, name)')
     expect(homeRouteSource).toContain('platformCityApi.load()')
-    expect(homeRouteSource).toContain('await resolveCurrentCity({')
+    expect(homeRouteSource).toContain('resolveCurrentCity({')
     expect(homeRouteSource).not.toContain('loadCurrentByCityName')
   })
 

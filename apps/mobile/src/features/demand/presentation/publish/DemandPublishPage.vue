@@ -900,6 +900,7 @@ watch(() => [props.accessToken, props.target.demandId, props.target.from, props.
       v-if="citySheetOpen"
       :directory="cityDirectory"
       :current-city="currentCityStore.currentCity"
+      :located-city-name="currentCityStore.locatedCityName"
       :recent-cities="recentCities"
       :loading="cityDirectoryLoading"
       :error="cityDirectoryError"

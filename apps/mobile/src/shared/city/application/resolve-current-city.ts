@@ -27,7 +27,10 @@ export async function resolveCurrentCity(
     if (cityChosenMeanwhile) return cityChosenMeanwhile
 
     const locatedCity = findCityByLocatedName(directory, locatedCityName)
-    if (!locatedCity) throw new Error('CURRENT_CITY_UNAVAILABLE')
+    if (!locatedCity || !(locatedCity.serviceStatus === 'OPEN'
+      || directory.openCities?.some((city) => city.code === locatedCity.code))) {
+      return options.restoreDefaultCity()
+    }
     const city: CurrentCity = {
       code: locatedCity.code,
       name: locatedCity.name,

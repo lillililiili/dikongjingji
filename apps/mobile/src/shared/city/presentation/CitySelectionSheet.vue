@@ -21,6 +21,7 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 import {
   CITY_SERVICE_STATUS_LABELS,
   cityServiceStatus,
+  findCityByLocatedName,
   searchCities,
   type CityDirectory,
   type PlatformCity,
@@ -37,6 +38,7 @@ import type { CurrentCity } from '../state/current-city'
 const props = defineProps<{
   directory: CityDirectory | null
   currentCity: CurrentCity | null
+  locatedCityName: string | null
   recentCities?: PlatformCity[]
   loading: boolean
   error: string
@@ -57,9 +59,9 @@ const keyword = ref('')
 const searchResults = computed(() =>
   props.directory ? searchCities(props.directory, keyword.value) : [])
 const isSearching = computed(() => keyword.value.trim().length > 0)
-const currentPlatformCity = computed(() => props.directory?.provinces
-  .flatMap((province) => province.cities)
-  .find((city) => city.code === props.currentCity?.code) ?? null)
+const locatedCity = computed(() => props.directory && props.locatedCityName
+  ? findCityByLocatedName(props.directory, props.locatedCityName)
+  : undefined)
 const openCities = computed(() => props.directory?.openCities ?? [])
 const preparingCities = computed(() => props.directory?.preparingCities ?? [])
 
@@ -113,14 +115,14 @@ function currentStatus(city: PlatformCity): string {
       <scroll-view class="city-sheet__scroll" scroll-y>
         <view class="city-sheet__content">
           <view class="city-sheet__current-card">
-            <template v-if="currentCity">
+            <template v-if="locatedCityName">
               <button
                 class="city-sheet__current-city"
-                :disabled="!currentPlatformCity"
+                :disabled="!locatedCity || relocating"
                 @click="
-                  currentPlatformCity &&
+                  locatedCity && !relocating &&
                     emit('select', {
-                      city: currentPlatformCity,
+                      city: locatedCity,
                       source: 'CURRENT',
                     })
                 "
@@ -128,7 +130,7 @@ function currentStatus(city: PlatformCity): string {
                 <LineIcon name="pin" :size="20" :stroke-width="2" color="#ff6a00" />
                 <view class="city-sheet__current-copy">
                   <text class="city-sheet__current-label">当前定位</text>
-                  <text class="city-sheet__current-name">{{ currentCity.name }}{{ currentPlatformCity ? currentStatus(currentPlatformCity) : '' }}</text>
+                  <text class="city-sheet__current-name">{{ locatedCity?.name ?? locatedCityName }}{{ locatedCity?.serviceStatus ? currentStatus(locatedCity) : '' }}</text>
                 </view>
               </button>
               <button

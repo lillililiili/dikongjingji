@@ -9,6 +9,7 @@ import {
   type Component,
 } from '@vue/runtime-core'
 import * as VueRuntime from '@vue/runtime-core'
+import { createPinia } from 'pinia'
 import {
   ModuleKind,
   ScriptTarget,
@@ -27,7 +28,7 @@ import {
 } from '../../../shared/city/domain/city-directory'
 import catalogPageSource from '../presentation/catalog/pages/InspectionCatalogPage.vue?raw'
 import source from '../../../shared/city/presentation/CitySelectionSheet.vue?raw'
-import type { CurrentCity } from '../../../shared/city/state/current-city'
+import { useCurrentCityStore, type CurrentCity } from '../../../shared/city/state/current-city'
 
 interface HostNode {
   type: string
@@ -40,6 +41,7 @@ interface HostNode {
 interface SheetProps {
   directory: CityDirectory | null
   currentCity: CurrentCity | null
+  locatedCityName: string | null
   recentCities: PlatformCity[]
   loading: boolean
   error: string
@@ -64,10 +66,9 @@ interface CatalogCityControllerOptions {
   setPage(page: number): void
   reloadCatalog(): Promise<void>
   recordSearchSelection(cityCode: string): Promise<void>
-  getDirectory(): CityDirectory | null
-  isDirectoryLoading(): boolean
-  loadDirectory(): Promise<void>
-  isRelocating(): boolean
+  beginLocation(): number
+  finishLocation(request: number, name: string | null): boolean
+  cancelLocation(request: number): void
   setRelocating(value: boolean): void
   locateCityName(): Promise<string>
   showToast(title: string): void
@@ -204,7 +205,7 @@ function compileCitySelectionSheet(): Component {
       return UniIconsMock
     }
     if (request === '../domain/city-directory') {
-      return { searchCities, cityServiceStatus, CITY_SERVICE_STATUS_LABELS }
+      return { searchCities, cityServiceStatus, CITY_SERVICE_STATUS_LABELS, findCityByLocatedName }
     }
     throw new Error(`Unexpected SFC dependency: ${request}`)
   }
@@ -372,6 +373,7 @@ function mountSheet(overrides: Partial<SheetProps> = {}) {
       name: jinan.name,
       provinceCode: jinan.provinceCode,
     },
+    locatedCityName: null,
     recentCities: [qingdao],
     loading: false,
     error: '',
@@ -496,7 +498,7 @@ describe('city selection sheet runtime behavior', () => {
   })
 
   it('emits typed payloads for the current city and the open and preparing groups', async () => {
-    const currentMount = mountSheet()
+    const currentMount = mountSheet({ currentCity: dongying, locatedCityName: jinan.name })
     expect(textOf(findByClass(currentMount.root, 'city-sheet__current-city'))).toContain('济南市 · 筹备中')
     await trigger(
       findByClass(currentMount.root, 'city-sheet__current-city'),
@@ -538,6 +540,14 @@ describe('city selection sheet runtime behavior', () => {
     expect(buttonsByText(root, yantai.name)).toHaveLength(0)
     expect(buttonsByText(root, nanjing.name)).toHaveLength(0)
     expect(textOf(root)).toContain('账号、订单、参与人和收藏不变，跨城通用')
+  })
+
+  it('shows the checked browsing city in its group even when device location is unavailable', () => {
+    const { root } = mountSheet({ currentCity: dongying, locatedCityName: null })
+    const card = findByClass(root, 'city-sheet__current-card')
+    expect(textOf(card)).toContain('暂未定位')
+    expect(textOf(card)).not.toContain(dongying.name)
+    expect(textOf(findByClass(root, 'city-sheet__open'))).toContain(`${dongying.name} ✓`)
   })
 
   it('emits close, retry, and relocate from rendered controls', async () => {
@@ -611,16 +621,16 @@ describe('city selection sheet runtime behavior', () => {
 
   it('blocks relocation and current selection while unavailable', async () => {
     const { events, root } = mountSheet({
-      currentCity: {
-        code: '999999',
-        name: '未知城市',
-      },
+      currentCity: dongying,
+      locatedCityName: '海口市',
       relocating: true,
     })
     const currentButton = findByClass(root, 'city-sheet__current-city')
     const relocateButton = findByClass(root, 'city-sheet__relocate')
 
     expect(currentButton.props.disabled).toBe(true)
+    expect(textOf(currentButton)).toContain('海口市')
+    expect(textOf(currentButton)).not.toContain('已开通')
     expect(relocateButton.props.disabled).toBe(true)
     expect(textOf(relocateButton)).toContain('定位中…')
 
@@ -649,6 +659,25 @@ describe('city selection sheet static visual contract', () => {
     expect(source).not.toContain('<svg')
   })
 })
+
+function relocationOptions(store: ReturnType<typeof useCurrentCityStore>, locateCityName: () => Promise<string>) {
+  return {
+    beginLocation: store.beginLocation,
+    finishLocation: store.finishLocation,
+    cancelLocation: store.cancelLocation,
+    setCurrentCity: store.setCurrentCity,
+    saveRecentCity: vi.fn(),
+    loadRecentCities: () => [],
+    setRecentCities: vi.fn(),
+    closeCitySheet: vi.fn(),
+    setPage: vi.fn(),
+    reloadCatalog: vi.fn(async () => undefined),
+    recordSearchSelection: vi.fn(async () => undefined),
+    setRelocating: vi.fn(),
+    locateCityName,
+    showToast: vi.fn(),
+  }
+}
 
 describe('inspection catalog city selection integration', () => {
   it('uses the production city sheet and refreshes the selected city', () => {
@@ -684,10 +713,9 @@ describe('inspection catalog city selection integration', () => {
       setPage,
       reloadCatalog,
       recordSearchSelection,
-      getDirectory: () => directory,
-      isDirectoryLoading: () => false,
-      loadDirectory: vi.fn(async () => undefined),
-      isRelocating: () => false,
+      beginLocation: () => 1,
+      finishLocation: vi.fn(() => true),
+      cancelLocation: vi.fn(),
       setRelocating: vi.fn(),
       locateCityName: vi.fn(async () => jinan.name),
       showToast: vi.fn(),
@@ -740,10 +768,9 @@ describe('inspection catalog city selection integration', () => {
         recordSearchSelection: vi.fn(async () => {
           throw new Error('COUNT_FAILED')
         }),
-        getDirectory: () => directory,
-        isDirectoryLoading: () => false,
-        loadDirectory: vi.fn(async () => undefined),
-        isRelocating: () => false,
+        beginLocation: () => 1,
+        finishLocation: vi.fn(() => true),
+        cancelLocation: vi.fn(),
         setRelocating: vi.fn(),
         locateCityName: vi.fn(async () => jinan.name),
         showToast,
@@ -761,186 +788,81 @@ describe('inspection catalog city selection integration', () => {
     },
   )
 
-  it('keeps the current city on location failure and explains unavailable directories', async () => {
+  it('clears the last device result on failure without changing the browsing city or closing the sheet', async () => {
     const createController = await loadCatalogCityControllerFactory()
-    const setCurrentCity = vi.fn()
-    const reloadCatalog = vi.fn(async () => undefined)
-    const showToast = vi.fn()
-    let activeDirectory: CityDirectory | null = directory
-    let loading = false
-    const loadDirectory = vi.fn(async () => undefined)
-    const baseOptions: CatalogCityControllerOptions = {
-      setCurrentCity,
-      saveRecentCity: vi.fn(),
-      loadRecentCities: () => [],
-      setRecentCities: vi.fn(),
-      closeCitySheet: vi.fn(),
-      setPage: vi.fn(),
-      reloadCatalog,
-      recordSearchSelection: vi.fn(async () => undefined),
-      getDirectory: () => activeDirectory,
-      isDirectoryLoading: () => loading,
-      loadDirectory,
-      isRelocating: () => false,
-      setRelocating: vi.fn(),
-      locateCityName: vi.fn(async () => {
-        throw new Error('LOCATION_UNAVAILABLE')
-      }),
-      showToast,
+    const store = useCurrentCityStore(createPinia())
+    store.setCurrentCity(dongying)
+    store.finishLocation(store.beginLocation(), jinan.name)
+    const options = relocationOptions(store, async () => {
+      throw new Error('LOCATION_UNAVAILABLE')
+    })
+    const controller = createController(options)
+
+    await controller.relocateCity()
+
+    expect(store.locatedCityName).toBeNull()
+    expect(store.currentCity).toEqual(dongying)
+    expect(options.closeCitySheet).not.toHaveBeenCalled()
+    expect(options.reloadCatalog).not.toHaveBeenCalled()
+    expect(options.showToast).toHaveBeenCalledWith('定位失败，请手动选择城市')
+  })
+
+  it.each(['select', 'close'])('drops a late device location after %s', async (action) => {
+    const createController = await loadCatalogCityControllerFactory()
+    const store = useCurrentCityStore(createPinia())
+    store.setCurrentCity(dongying)
+    let returnCity!: (name: string) => void
+    const options = relocationOptions(store, () => new Promise((resolve) => { returnCity = resolve }))
+    const controller = createController(options)
+
+    const pending = controller.relocateCity()
+    if (action === 'select') {
+      await controller.applyCitySelection({ city: yantai, source: 'SEARCH' })
+    } else {
+      controller.closeCitySheet()
     }
-    const controller = createController(baseOptions)
+    returnCity(jinan.name)
+    await pending
 
-    await controller.relocateCity()
-    expect(setCurrentCity).not.toHaveBeenCalled()
-    expect(reloadCatalog).not.toHaveBeenCalled()
-    expect(showToast).toHaveBeenLastCalledWith(
-      '定位失败，请手动选择城市',
-    )
-
-    activeDirectory = null
-    loading = true
-    await controller.relocateCity()
-    expect(showToast).toHaveBeenLastCalledWith('城市加载中，请稍候')
-
-    loading = false
-    await controller.relocateCity()
-    expect(loadDirectory).toHaveBeenCalledOnce()
-    expect(showToast).toHaveBeenLastCalledWith(
-      '请先重新加载城市目录',
-    )
+    expect(store.locatedCityName).toBeNull()
+    expect(store.currentCity?.code).toBe(action === 'select' ? yantai.code : dongying.code)
+    expect(options.reloadCatalog).toHaveBeenCalledTimes(action === 'select' ? 1 : 0)
+    expect(options.closeCitySheet).toHaveBeenCalledOnce()
+    expect(options.setRelocating.mock.calls).toEqual([[true], [false]])
+    expect(options.showToast).not.toHaveBeenCalled()
   })
 
-  it('keeps a manual city selected when an earlier relocation returns late', async () => {
+  it('keeps a newer location from another page when an older lookup fails', async () => {
     const createController = await loadCatalogCityControllerFactory()
-    let resolveLocatedName: ((name: string) => void) | undefined
-    let relocating = false
-    const setCurrentCity = vi.fn()
-    const reloadCatalog = vi.fn(async () => undefined)
-    const showToast = vi.fn()
-    const controller = createController({
-      setCurrentCity,
-      saveRecentCity: vi.fn(),
-      loadRecentCities: () => [],
-      setRecentCities: vi.fn(),
-      closeCitySheet: vi.fn(),
-      setPage: vi.fn(),
-      reloadCatalog,
-      recordSearchSelection: vi.fn(async () => undefined),
-      getDirectory: () => directory,
-      isDirectoryLoading: () => false,
-      loadDirectory: vi.fn(async () => undefined),
-      isRelocating: () => relocating,
-      setRelocating: (value) => {
-        relocating = value
-      },
-      locateCityName: () => new Promise((resolve) => {
-        resolveLocatedName = resolve
-      }),
-      showToast,
-    })
+    const store = useCurrentCityStore(createPinia())
+    let fail!: () => void
+    const options = relocationOptions(store, () => new Promise((_resolve, reject) => {
+      fail = () => reject(new Error('LOCATION_UNAVAILABLE'))
+    }))
+    const controller = createController(options)
 
-    const pendingRelocation = controller.relocateCity()
-    await Promise.resolve()
-    expect(relocating).toBe(true)
+    const pending = controller.relocateCity()
+    store.finishLocation(store.beginLocation(), jinan.name)
+    fail()
+    await pending
 
-    await controller.applyCitySelection({
-      city: yantai,
-      source: 'TREE',
-    })
-    expect(relocating).toBe(false)
-
-    resolveLocatedName?.(jinan.name)
-    await pendingRelocation
-
-    expect(setCurrentCity).toHaveBeenCalledOnce()
-    expect(setCurrentCity).toHaveBeenCalledWith({
-      code: yantai.code,
-      name: yantai.name,
-      provinceCode: yantai.provinceCode,
-    })
-    expect(reloadCatalog).toHaveBeenCalledOnce()
-    expect(showToast).not.toHaveBeenCalled()
-    expect(relocating).toBe(false)
+    expect(store.locatedCityName).toBe(jinan.name)
+    expect(options.showToast).not.toHaveBeenCalled()
+    expect(options.setRelocating.mock.calls).toEqual([[true], [false]])
   })
 
-  it('ignores a relocation result after the city sheet closes', async () => {
+  it.each([jinan.name, '海口市'])('displays the device result %s and keeps the current catalog', async (result) => {
     const createController = await loadCatalogCityControllerFactory()
-    let resolveLocatedName: ((name: string) => void) | undefined
-    let relocating = false
-    const setCurrentCity = vi.fn()
-    const reloadCatalog = vi.fn(async () => undefined)
-    const closeCitySheet = vi.fn()
-    const showToast = vi.fn()
-    const controller = createController({
-      setCurrentCity,
-      saveRecentCity: vi.fn(),
-      loadRecentCities: () => [],
-      setRecentCities: vi.fn(),
-      closeCitySheet,
-      setPage: vi.fn(),
-      reloadCatalog,
-      recordSearchSelection: vi.fn(async () => undefined),
-      getDirectory: () => directory,
-      isDirectoryLoading: () => false,
-      loadDirectory: vi.fn(async () => undefined),
-      isRelocating: () => relocating,
-      setRelocating: (value) => {
-        relocating = value
-      },
-      locateCityName: () => new Promise((resolve) => {
-        resolveLocatedName = resolve
-      }),
-      showToast,
-    })
+    const store = useCurrentCityStore(createPinia())
+    store.setCurrentCity(dongying)
+    const options = relocationOptions(store, async () => result)
 
-    const pendingRelocation = controller.relocateCity()
-    await Promise.resolve()
-    expect(relocating).toBe(true)
+    await createController(options).relocateCity()
 
-    controller.closeCitySheet()
-    expect(closeCitySheet).toHaveBeenCalledOnce()
-    expect(relocating).toBe(false)
-
-    resolveLocatedName?.(jinan.name)
-    await pendingRelocation
-
-    expect(setCurrentCity).not.toHaveBeenCalled()
-    expect(reloadCatalog).not.toHaveBeenCalled()
-    expect(showToast).not.toHaveBeenCalled()
-    expect(relocating).toBe(false)
-  })
-
-  it('applies a relocation result when no newer city interaction occurs', async () => {
-    const createController = await loadCatalogCityControllerFactory()
-    let relocating = false
-    const setCurrentCity = vi.fn()
-    const reloadCatalog = vi.fn(async () => undefined)
-    const showToast = vi.fn()
-    const controller = createController({
-      setCurrentCity,
-      saveRecentCity: vi.fn(),
-      loadRecentCities: () => [],
-      setRecentCities: vi.fn(),
-      closeCitySheet: vi.fn(),
-      setPage: vi.fn(),
-      reloadCatalog,
-      recordSearchSelection: vi.fn(async () => undefined),
-      getDirectory: () => directory,
-      isDirectoryLoading: () => false,
-      loadDirectory: vi.fn(async () => undefined),
-      isRelocating: () => relocating,
-      setRelocating: (value) => {
-        relocating = value
-      },
-      locateCityName: vi.fn(async () => jinan.name),
-      showToast,
-    })
-
-    await controller.relocateCity()
-
-    expect(setCurrentCity).toHaveBeenCalledOnce()
-    expect(reloadCatalog).toHaveBeenCalledOnce()
-    expect(showToast).not.toHaveBeenCalled()
-    expect(relocating).toBe(false)
+    expect(store.locatedCityName).toBe(result)
+    expect(store.currentCity).toEqual(dongying)
+    expect(options.closeCitySheet).not.toHaveBeenCalled()
+    expect(options.reloadCatalog).not.toHaveBeenCalled()
+    expect(options.setRelocating.mock.calls).toEqual([[true], [false]])
   })
 })

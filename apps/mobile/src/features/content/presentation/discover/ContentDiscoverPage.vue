@@ -414,6 +414,7 @@ defineExpose({ loadMore, refresh })
       v-if="citySheetOpen"
       :directory="cityDirectory"
       :current-city="currentCityStore.currentCity"
+      :located-city-name="currentCityStore.locatedCityName"
       :recent-cities="recentCities"
       :loading="cityDirectoryLoading"
       :error="cityDirectoryError"

@@ -8,6 +8,8 @@ export interface CurrentCity {
 
 interface CurrentCityState {
   currentCity: CurrentCity | null
+  locatedCityName: string | null
+  locationRequest: number
 }
 
 export function resolveLocatedCityName(address: unknown): string {
@@ -29,8 +31,21 @@ export function resolveLocatedCityName(address: unknown): string {
 export const useCurrentCityStore = defineStore('current-city', {
   state: (): CurrentCityState => ({
     currentCity: null,
+    locatedCityName: null,
+    locationRequest: 0,
   }),
   actions: {
+    beginLocation(): number {
+      return ++this.locationRequest
+    },
+    finishLocation(request: number, name: string | null): boolean {
+      if (request !== this.locationRequest) return false
+      this.locatedCityName = name
+      return true
+    },
+    cancelLocation(request: number): void {
+      if (request === this.locationRequest) this.locationRequest++
+    },
     setCurrentCity(city: CurrentCity): void {
       this.currentCity = city
     },
