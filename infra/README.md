@@ -75,6 +75,7 @@ Android 验收构建还需在被 Git 忽略的 `apps/mobile/.env.production.loca
    PG_CONTAINER=<postgres 容器名> BASE_URL=http://127.0.0.1:8080 node infra/scripts/trade-smoke/activity.cjs
    PG_CONTAINER=<postgres 容器名> BASE_URL=http://127.0.0.1:8080 node infra/scripts/trade-smoke/venue.cjs
    PG_CONTAINER=<postgres 容器名> BASE_URL=http://127.0.0.1:8080 node infra/scripts/trade-smoke/service-order.cjs
+   PG_CONTAINER=<postgres 容器名> BASE_URL=http://127.0.0.1:8080 node infra/scripts/trade-smoke/closure.cjs
    ```
 
    `order.cjs` 不需要模拟微信；其余需要。`payment.cjs`、`fulfilment.cjs`、`activity.cjs`、`venue.cjs` 要等定时任务（最长约 2 分半）。
@@ -82,6 +83,9 @@ Android 验收构建还需在被 Git 忽略的 `apps/mobile/.env.production.loca
    `venue.cjs` 为了验核销会把一个场次临时挪到“马上开始”，跑完挪回去。
    `service-order.cjs`（S4-3 通用服务订单、S4-4 报价明细和服务商资料）用 `dev-customer` 发航拍需求、`dev-provider` 报价和履约，
    只删自己建的需求和服务订单；后端启动时设了 `DEV_OPERATOR_PASSWORD` 并在跑脚本时同样带上，才会多验“运营审核服务商资料”。
+   `closure.cjs`（2026-12-02 状态机收尾，问题关闭记录 R-18–R-21）走四条链路：退款到账回补库存（取消、退货验收勾 / 不勾“报废”、
+   收货后部分退款）、商城订单全额退款收回赠课、课程订单到点和租赁归还确认后的交易订单完结与注销条件、租赁付款超时后重新确认和
+   商家重新报价。要等定时任务（关单、完结各最长约 1 分半），跑完把套装的可售数改回原值，只删自己建的售后单、预占、开通记录和询价单。
 
 4. 商家一侧（发货、核销、退款）用 `node infra/scripts/dev-merchant-order.cjs`（开发账号 `dev-merchant`）。到馆预约的核销码用 `node infra/scripts/dev-checkin-venue.cjs <核销码>`（开发账号 `dev-organizer`，开场前 30 分钟到场次结束之间）。模拟微信的控制入口（替买家付款、给出退款结果、改账单）写在 `server.mjs` 开头的注释里。
 

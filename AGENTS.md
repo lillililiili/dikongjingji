@@ -163,7 +163,7 @@ Codex 不得一次性完成所有任务。`docs/07-codex-task-plan.md` 只约束
 - “我的订单”合并页 `/pages/mine/orders`（2026-11-20，R6-1，预览构建）：App 合并商品订单、租赁订单、巡检订单、报名、到馆预约现有列表，按 全部 / 商品 / 服务 / 报名 和五个状态胶囊筛选；不新增后端聚合接口，不做搜索。
 - 不含：合单支付、分账、佣金、钱包、保证金、发票、争议仲裁、二级商户进件页面。2026-11-22 起按默认决定加了巡检付款节点（`INSPECTION`）、通用服务订单（`PRO_SERVICE`）、课程（`COURSE`）三个来源和商品售后，见下文“S4、S5”一节。
 - 密钥（服务商 API 证书私钥、APIv3 密钥、微信支付公钥）只放服务器密钥配置，不进代码、仓库和客户端。
-- 2026-12-02 状态机收尾（契约 0.12.0，`docs/delivery/问题关闭记录.md` R-18–R-21）：退款到账时交易模块经 `TradeSourceListener.onRefunded` 告诉业务来源（商城回补库存），商城订单全额退完时经 `TradeOrderCompletionListener.onFullyRefunded` 收回赠课（课程迁移 `V005`）；业务来源的订单不再永远停在 PAID：巡检全部验收、专业服务验收、租赁归还确认由业务模块调 `TradeSourceOrders.complete` 标为 COMPLETED，报名和到馆的场次结束、课程过了 7 天退款期由业务模块写 `complete_after`、定时任务到点标为 COMPLETED，注销条件“没有进行中的订单”据此放行；已完成的订单仍按原规则退款。租赁付款超时只关这一次付款：报价有效就把询价单退回待确认、客户再确认生成新订单，报价过期就标为过期等商家重新报价（租赁迁移 `V002`，契约 1.1.2）。
+- 2026-12-02 状态机收尾（契约 0.12.0，`docs/delivery/问题关闭记录.md` R-18–R-21）：退款到账时交易模块经 `TradeSourceListener.onRefunded` 告诉业务来源（商城回补库存），商城订单全额退完时经 `TradeOrderCompletionListener.onFullyRefunded` 收回赠课（课程迁移 `V005`）；业务来源的订单不再永远停在 PAID：巡检全部验收、专业服务验收、租赁归还确认由业务模块调 `TradeSourceOrders.complete` 标为 COMPLETED，报名和到馆的场次结束、课程过了 7 天退款期由业务模块写 `complete_after`、定时任务到点标为 COMPLETED，注销条件“没有进行中的订单”据此放行；已完成的订单仍按原规则退款。租赁付款超时只关这一次付款：报价有效就把询价单退回待确认、客户再确认生成新订单，报价过期就标为过期等商家重新报价（租赁迁移 `V002`，契约 1.1.2）。四条的真实库冒烟是 `infra/scripts/trade-smoke/closure.cjs`。
 
 ### M15：需求发布与报价比选
 
