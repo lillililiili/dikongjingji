@@ -52,6 +52,7 @@ public class DeliveryApplicationService {
     private final ObjectStoragePort storage;
     private final AesGcmSensitiveDataCipher cipher;
     private final Clock clock;
+    private final java.util.function.Supplier<InspectionPaymentPort> payments;
 
     public DeliveryApplicationService(
             PlanStore orderStore,
@@ -60,11 +61,24 @@ public class DeliveryApplicationService {
             AesGcmSensitiveDataCipher cipher,
             Clock clock
     ) {
+        this(orderStore, store, storage, cipher, clock, InspectionPaymentPort::unavailable);
+    }
+
+    /** @param payments 每次用时才取的交易端口（S4-1）：服务单全部验收后把已付节点的交易订单标为已完成（2026-12-02） */
+    public DeliveryApplicationService(
+            PlanStore orderStore,
+            DeliveryStore store,
+            ObjectStoragePort storage,
+            AesGcmSensitiveDataCipher cipher,
+            Clock clock,
+            java.util.function.Supplier<InspectionPaymentPort> payments
+    ) {
         this.orderStore = orderStore;
         this.store = store;
         this.storage = storage;
         this.cipher = cipher;
         this.clock = clock;
+        this.payments = payments;
     }
 
     @Transactional
@@ -308,6 +322,9 @@ public class DeliveryApplicationService {
                 expectedVisitVersion,
                 command,
                 requestId);
+        // 这次可能是最后一次验收、服务单随之完成：已付节点的交易订单也要标为已完成，按约定先锁交易订单，再锁服务单。
+        List<UUID> paidTradeOrders = paidTradeOrdersIfFinal(serviceOrderId, visitId);
+        paidTradeOrders.forEach(tradeOrderId -> payments.get().lockOrder(tradeOrderId));
         orderStore.lockOrder(serviceOrderId);
         StoredServiceOrder order = orderStore.findOrder(serviceOrderId)
                 .orElseThrow(PlanResourceNotFoundException::new);
@@ -405,7 +422,34 @@ public class DeliveryApplicationService {
         if (result != DeliveryWriteResult.SAVED) {
             throw new DeliveryStateInvalidException();
         }
+        if (nextOrderStatus == ServiceOrderStatus.ACCEPTED) {
+            // 全部验收：已付的各节点订单在交易模块里完结（2026-12-02）。锁已在上面按顺序拿到；锁后才付的节点这里再读一次。
+            paidTradeOrders(serviceOrderId).forEach(tradeOrderId -> payments.get().complete(tradeOrderId));
+        }
         return toView(acceptance);
+    }
+
+    /** 服务单上已付款的各次付款对应的交易订单（首付和每次服务费）。 */
+    private List<UUID> paidTradeOrders(UUID serviceOrderId) {
+        return orderStore.findOrderExtras(serviceOrderId).attempts().stream()
+                .filter(attempt -> attempt.status() == PaymentAttemptStatus.PAID && attempt.tradeOrderId() != null)
+                .map(PaymentAttemptRecord::tradeOrderId)
+                .toList();
+    }
+
+    /** 锁服务单之前先看一眼：这次验收会不会让服务单完成；会的话返回要先锁的交易订单。看错了也只是多锁几张。 */
+    private List<UUID> paidTradeOrdersIfFinal(UUID serviceOrderId, UUID visitId) {
+        Optional<StoredServiceOrder> order = orderStore.findOrder(serviceOrderId);
+        if (order.isEmpty()) {
+            return List.of();
+        }
+        Optional<StoredServiceVisit> visit = order.get().visit(visitId);
+        if (visit.isEmpty() || visit.get().status() == ServiceVisitStatus.ACCEPTED) {
+            return List.of();
+        }
+        ServiceOrderStatus next = ServiceOrderProgression.derive(
+                ServiceOrderProgression.replace(order.get().visits(), visit.get().accepted(clock.instant())));
+        return next == ServiceOrderStatus.ACCEPTED ? paidTradeOrders(serviceOrderId) : List.of();
     }
 
     private void claimDownload(

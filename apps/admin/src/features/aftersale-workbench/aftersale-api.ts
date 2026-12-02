@@ -376,9 +376,10 @@ export function createAftersaleApi(http: ApiClient) {
       return http.post<Aftersale>(`${one(target.aftersaleId)}/rejection`,
         { reason: reason.trim(), note: blankToNull(note) }, { ifMatch: target.version })
     },
-    confirmReceipt(target: Target, refundMinor: number, note: string): Promise<Aftersale> {
+    /** restock：寄回的商品回到可售库存（默认）；勾了“商品损坏报废”传 false，退款到账后不回库（2026-12-02）。 */
+    confirmReceipt(target: Target, refundMinor: number, note: string, restock = true): Promise<Aftersale> {
       return http.post<Aftersale>(`${one(target.aftersaleId)}/receipt`,
-        { refundMinor, note: blankToNull(note) }, { ifMatch: target.version })
+        { refundMinor, note: blankToNull(note), restock }, { ifMatch: target.version })
     },
     rejectReceipt(target: Target, reason: string, note: string): Promise<Aftersale> {
       return http.post<Aftersale>(`${one(target.aftersaleId)}/receipt-rejection`,

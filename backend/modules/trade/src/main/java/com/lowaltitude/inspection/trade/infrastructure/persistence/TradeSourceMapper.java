@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /**
  * 业务来源订单（E09，收费活动报名等）的读写：建订单、按业务单找订单、给业务模块锁订单、读退款进度。
@@ -78,6 +79,26 @@ public interface TradeSourceMapper {
             @Param("requestHash") String requestHash,
             @Param("at") Instant at
     );
+
+    /** 业务模块定下这张订单什么时候自动完结（2026-12-02）：过了这个时间还是已付款就标为已完成。 */
+    @Update("""
+            UPDATE trade_order
+            SET complete_after = #{at}, updated_at = #{now}
+            WHERE id = #{orderId} AND source <> 'MALL'
+            """)
+    int scheduleCompletion(@Param("orderId") UUID orderId, @Param("at") Instant at, @Param("now") Instant now);
+
+    /** 到了自动完结时间、还停在已付款的业务来源订单（定时任务一批一批锁）。 */
+    @Select(SOURCE_ORDER_COLUMNS + """
+            WHERE o.source <> 'MALL'
+              AND o.status = 'PAID'
+              AND o.complete_after IS NOT NULL
+              AND o.complete_after <= #{now}
+            ORDER BY o.complete_after, o.id
+            LIMIT #{limit}
+            FOR UPDATE OF o SKIP LOCKED
+            """)
+    List<SourceOrderRow> lockCompletionDue(@Param("now") Instant now, @Param("limit") int limit);
 
     /** 退款进度：业务模块按自己记下的退款单 ID 读。 */
     @Select("""

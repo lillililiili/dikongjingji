@@ -370,6 +370,8 @@ public class CourseService {
         mapper.expireSuperseded(enrollment.accountId(), enrollment.courseId(), now);
         mapper.activate(enrollmentId, expiresAt(course, now), now);
         mapper.insertEvent(enrollmentId, pending ? "PAYMENT_CONFIRMED" : "PAYMENT_RESTORED", null, now);
+        // 过了 7 天退款期课程就算自然完结：到点交易订单从已付款变成已完成（2026-12-02，注销条件据此放行）。
+        payments.scheduleCompletion(tradeOrderId, now.plus(REFUND_WINDOW).toInstant());
         return true;
     }
 
@@ -439,6 +441,26 @@ public class CourseService {
             }
         }
         return granted;
+    }
+
+    /**
+     * 商城订单的实付全部退回（买了带赠课的商品又全额退货）：随它开通、还开通着的赠课收回，不能再看付费章节（2026-12-02）。
+     * 已经看过的不追究；再告诉一次没有变化。返回收回了几门。
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int revokeBundled(UUID orderId, Instant at) {
+        if (orderId == null) {
+            return 0;
+        }
+        OffsetDateTime now = OffsetDateTime.ofInstant(at == null ? clock.instant() : at, ZoneOffset.UTC);
+        int revoked = 0;
+        for (EnrollmentRow bundle : mapper.lockActiveBundles(orderId)) {
+            if (mapper.revoke(bundle.id(), now) > 0) {
+                mapper.insertEvent(bundle.id(), "BUNDLE_REVOKED", null, now);
+                revoked++;
+            }
+        }
+        return revoked;
     }
 
     // ---- 我的课程、学习 ----

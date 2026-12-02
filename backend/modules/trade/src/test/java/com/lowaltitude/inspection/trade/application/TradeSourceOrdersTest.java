@@ -406,6 +406,58 @@ class TradeSourceOrdersTest {
         assertThat(sourceOrders.refundStates(List.of())).isEmpty();
     }
 
+    // 2026-12-02：业务单完结时交易订单从已付款变成已完成；别的状态不动；商城订单不走这里。
+    @Test
+    void completingASourceOrderMovesOnlyAPaidOneAndIsIdempotent() {
+        OpenedOrder opened = sourceOrders.open(command(ENROLLMENT, 1, NOW.plusSeconds(900)));
+        assertThat(sourceOrders.complete(opened.orderId(), BUYER)).isEqualTo(TradeOrderStatus.PENDING_PAYMENT);
+        assertThat(store.order(opened.orderId()).status).isEqualTo("PENDING_PAYMENT");
+        payments.apply(channel, channel.paid(store.launch(opened.orderId())), "PAYMENT_NOTIFIED");
+        int before = store.transitions.size();
+
+        assertThat(sourceOrders.complete(opened.orderId(), BUYER)).isEqualTo(TradeOrderStatus.COMPLETED);
+
+        Store.Order order = store.order(opened.orderId());
+        assertThat(order.status).isEqualTo("COMPLETED");
+        assertThat(order.completedAt).isEqualTo(clock.instant());
+        assertThat(store.transitions).last()
+                .isEqualTo(new Store.Transition(opened.orderId(), "PAID", "COMPLETED", "SOURCE_COMPLETE", BUYER));
+        // 再完结一次：原样返回，不再记状态变化。
+        assertThat(sourceOrders.complete(opened.orderId(), BUYER)).isEqualTo(TradeOrderStatus.COMPLETED);
+        assertThat(store.transitions).hasSize(before + 1);
+        // 已完成的仍能按原规则退款。
+        UUID refund = sourceOrders.requestRefund(opened.orderId(), UNIT, "取消报名 1 人", UUID.randomUUID(), BUYER);
+        assertThat(store.refund(refund).status).isEqualTo("REQUESTED");
+        assertThat(sourceOrders.complete(store.mallOrder(), BUYER)).isNull();
+        assertThatThrownBy(() -> sourceOrders.complete(null, BUYER)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    // 2026-12-02：业务定下的自然完结时间到了，定时任务把还是已付款的订单标为已完成；没到时间、没付款的不动。
+    @Test
+    void scheduledCompletionIsAppliedByTheJobWhenDueAndStillPaid() {
+        OpenedOrder paid = sourceOrders.open(command(ENROLLMENT, 1, NOW.plusSeconds(900)));
+        payments.apply(channel, channel.paid(store.launch(paid.orderId())), "PAYMENT_NOTIFIED");
+        OpenedOrder unpaid = sourceOrders.open(command(UUID.randomUUID(), 1, NOW.plusSeconds(900)));
+        sourceOrders.scheduleCompletion(paid.orderId(), NOW.plusSeconds(3_600));
+        sourceOrders.scheduleCompletion(unpaid.orderId(), NOW.plusSeconds(60));
+        assertThat(store.order(paid.orderId()).completeAfter).isEqualTo(NOW.plusSeconds(3_600));
+
+        assertThat(sourceOrders.completeDue()).isZero();
+        clock.now = NOW.plusSeconds(3_600);
+        assertThat(sourceOrders.completeDue()).isEqualTo(1);
+
+        assertThat(store.order(paid.orderId()).status).isEqualTo("COMPLETED");
+        assertThat(store.order(unpaid.orderId()).status).isEqualTo("PENDING_PAYMENT");
+        assertThat(store.transitions).last()
+                .isEqualTo(new Store.Transition(paid.orderId(), "PAID", "COMPLETED", "AUTO_COMPLETE", null));
+        assertThat(sourceOrders.completeDue()).isZero();
+        // 改期：再调一次换时间。
+        sourceOrders.scheduleCompletion(unpaid.orderId(), NOW.plusSeconds(7_200));
+        assertThat(store.order(unpaid.orderId()).completeAfter).isEqualTo(NOW.plusSeconds(7_200));
+        assertThatThrownBy(() -> sourceOrders.scheduleCompletion(unpaid.orderId(), null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void anUnpaidOrderCannotBeRefundedAndLockingReportsTheStatus() {
         OpenedOrder opened = sourceOrders.open(command(ENROLLMENT, 1, NOW.plusSeconds(900)));
@@ -593,7 +645,7 @@ class TradeSourceOrdersTest {
 
         private static final Set<String> CAUSES = Set.of("SUBMIT", "PAYMENT_NOTIFIED", "PAYMENT_QUERIED",
                 "BUYER_CANCEL", "TIMEOUT", "SHIPMENT", "PICKUP", "RECEIPT", "AUTO_RECEIPT", "REFUND_NOTIFIED",
-                "REFUND_QUERIED", "MERCHANT_REFUND", "REFUND_REJECTED", "SOURCE_REFUND");
+                "REFUND_QUERIED", "MERCHANT_REFUND", "REFUND_REJECTED", "SOURCE_REFUND", "SOURCE_COMPLETE", "AUTO_COMPLETE");
 
         final Map<UUID, TradeOrderMapper.MerchantAccountRow> accounts = new HashMap<>();
         final Map<UUID, String> organizations = new HashMap<>();
@@ -683,6 +735,8 @@ class TradeSourceOrdersTest {
             Instant payBefore;
             Instant paidAt;
             Instant closedAt;
+            Instant completedAt;
+            Instant completeAfter;
             UUID idempotencyKey;
             String requestHash;
             int version;
@@ -1036,7 +1090,14 @@ class TradeSourceOrdersTest {
 
             @Override
             public int markCompleted(UUID orderId, String fromStatus, int version, Instant at) {
-                throw unused();
+                Order order = find(orderId);
+                if (order == null || !order.status.equals(fromStatus) || order.version != version) {
+                    return 0;
+                }
+                order.status = "COMPLETED";
+                order.completedAt = at;
+                order.version++;
+                return 1;
             }
 
             @Override
@@ -1209,6 +1270,12 @@ class TradeSourceOrdersTest {
         }
 
         final class RefundMapper implements TradeRefundMapper {
+            @Override
+            public boolean goodsRestockable(UUID orderId, UUID refundId) {
+                return transitions.stream().noneMatch(transition -> transition.orderId().equals(orderId)
+                        && Set.of("SHIPPED", "COMPLETED").contains(transition.toStatus()));
+            }
+
             @Override
             public RefundOrderRow lockOrder(UUID orderId) {
                 Order order = find(orderId);
@@ -1415,6 +1482,26 @@ class TradeSourceOrdersTest {
                 order.requestHash = requestHash;
                 orders.add(order);
                 return order.id;
+            }
+
+            @Override
+            public int scheduleCompletion(UUID orderId, Instant at, Instant now) {
+                Order order = find(orderId);
+                if (order == null || "MALL".equals(order.source)) {
+                    return 0;
+                }
+                order.completeAfter = at;
+                return 1;
+            }
+
+            @Override
+            public List<SourceOrderRow> lockCompletionDue(Instant now, int limit) {
+                return orders.stream()
+                        .filter(order -> !"MALL".equals(order.source) && "PAID".equals(order.status))
+                        .filter(order -> order.completeAfter != null && !order.completeAfter.isAfter(now))
+                        .limit(limit)
+                        .map(Order::toSourceRow)
+                        .toList();
             }
 
             @Override

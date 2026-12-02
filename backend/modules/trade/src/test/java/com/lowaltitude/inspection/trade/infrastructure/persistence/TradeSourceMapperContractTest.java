@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -23,8 +24,20 @@ class TradeSourceMapperContractTest {
     void everyMethodCarriesOneStatementThatOnlyBindsParameters() {
         Map<String, String> statements = statements();
 
-        assertThat(statements).hasSize(TradeSourceMapper.class.getDeclaredMethods().length).hasSize(6);
+        assertThat(statements).hasSize(TradeSourceMapper.class.getDeclaredMethods().length).hasSize(8);
         assertThat(statements.values()).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
+    }
+
+    // 2026-12-02：自然完结时间只写在业务来源订单上；到点的只挑已付款的、一批一批锁，别的事务在锁的跳过。
+    @Test
+    void completionIsScheduledOnlyForSourceOrdersAndDueOnesAreLockedInBatches() {
+        assertThat(normalized(sql("scheduleCompletion")))
+                .contains("SET complete_after = #{at}")
+                .contains("WHERE id = #{orderId} AND source <> 'MALL'");
+        assertThat(normalized(sql("lockCompletionDue")))
+                .contains("WHERE o.source <> 'MALL' AND o.status = 'PAID' AND o.complete_after IS NOT NULL")
+                .contains("AND o.complete_after <= #{now}")
+                .contains("LIMIT #{limit} FOR UPDATE OF o SKIP LOCKED");
     }
 
     @Test
@@ -88,8 +101,11 @@ class TradeSourceMapperContractTest {
         Map<String, String> statements = new LinkedHashMap<>();
         for (Method method : TradeSourceMapper.class.getDeclaredMethods()) {
             Select select = method.getAnnotation(Select.class);
+            Update update = method.getAnnotation(Update.class);
             if (select != null) {
                 statements.put(method.getName(), String.join("\n", select.value()).strip());
+            } else if (update != null) {
+                statements.put(method.getName(), String.join("\n", update.value()).strip());
             }
         }
         return statements;

@@ -130,6 +130,11 @@ public class ServiceOrderPortsConfiguration {
         }
 
         @Override
+        public void complete(UUID tradeOrderId) {
+            orders.complete(tradeOrderId, null);
+        }
+
+        @Override
         public boolean cancelUnpaid(UUID buyerId, UUID tradeOrderId) {
             return orders.cancelUnpaid(buyerId, tradeOrderId) != TradeOrderStatus.CLOSED;
         }

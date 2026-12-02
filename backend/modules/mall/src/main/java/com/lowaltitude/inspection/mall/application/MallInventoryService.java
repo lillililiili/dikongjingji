@@ -89,6 +89,21 @@ public class MallInventoryService {
         return true;
     }
 
+    /**
+     * 订单的钱全部退回、货还在商家手里（付款后发货前取消，或退货验收没勾“报废”）：已成交的预占按原件数加回可售数（2026-12-02）。
+     * 只有 SOLD 的会回补；还在预占中的由 {@link #release} 管，已释放、已回补的不再动。旧订单和不限库存的没有预占，什么都不做。
+     */
+    public void restock(UUID orderId) {
+        var sold = mapper.lockHolds(orderId).stream().filter(hold -> "SOLD".equals(hold.status())).toList();
+        if (sold.isEmpty()) {
+            return;
+        }
+        for (var hold : sold) {
+            mapper.restore(hold.offerId(), hold.quantity());
+        }
+        mapper.restock(orderId);
+    }
+
     public void release(UUID orderId) {
         var held = mapper.lockHolds(orderId).stream().filter(hold -> "HELD".equals(hold.status())).toList();
         if (held.isEmpty()) {

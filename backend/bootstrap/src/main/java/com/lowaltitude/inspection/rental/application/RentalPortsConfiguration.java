@@ -132,6 +132,11 @@ public class RentalPortsConfiguration {
         }
 
         @Override
+        public void complete(UUID tradeOrderId) {
+            orders.complete(tradeOrderId, null);
+        }
+
+        @Override
         public UUID requestRefund(UUID tradeOrderId, long amountMinor, String reason, UUID idempotencyKey,
                                   UUID actorId) {
             try {

@@ -64,6 +64,11 @@ public class ActivityTradeConfiguration {
         }
 
         @Override
+        public void scheduleCompletion(UUID tradeOrderId, java.time.Instant completeAfter) {
+            orders.scheduleCompletion(tradeOrderId, completeAfter);
+        }
+
+        @Override
         public OpenedPayment open(OpenPayment request) {
             try {
                 TradeSourceOrders.OpenedOrder opened = orders.open(new TradeSourceOrders.OpenCommand(

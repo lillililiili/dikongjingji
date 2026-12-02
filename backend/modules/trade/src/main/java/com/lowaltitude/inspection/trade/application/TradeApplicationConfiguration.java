@@ -152,7 +152,9 @@ public class TradeApplicationConfiguration {
             ObjectProvider<PaymentChannel> channels,
             PlatformTransactionManager transactionManager,
             TradeBuyerEvents buyerEvents,
-            ObjectProvider<TradeAftersaleService> aftersales
+            ObjectProvider<TradeAftersaleService> aftersales,
+            TradeSourceEvents sourceEvents,
+            TradeCompletionEvents completions
     ) {
         SecureRandom random = new SecureRandom();
         TradeRefundService service = new TradeRefundService(
@@ -169,6 +171,9 @@ public class TradeApplicationConfiguration {
             TradeAftersaleService aftersale = aftersales.getIfAvailable();
             return aftersale == null ? TradeRefundService.RefundSettlement.NONE : aftersale;
         });
+        // 退款到账后告诉业务来源（商城回补库存）和商城订单的监听者（收回赠课）。
+        service.useSourceEvents(sourceEvents);
+        service.useCompletions(completions);
         return service;
     }
 

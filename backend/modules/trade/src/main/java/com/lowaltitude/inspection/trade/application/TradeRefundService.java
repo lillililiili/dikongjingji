@@ -77,6 +77,18 @@ public class TradeRefundService {
         void settled(UUID refundId, boolean succeeded, Instant at);
     }
 
+    /** 2026-12-02：退款到账后告诉业务来源（商城回补库存）和商城订单的监听者（收回赠课）。默认都没有。 */
+    private TradeSourceEvents sourceEvents = TradeSourceEvents.none();
+    private TradeCompletionEvents completions = TradeCompletionEvents.none();
+
+    void useSourceEvents(TradeSourceEvents sourceEvents) {
+        this.sourceEvents = sourceEvents;
+    }
+
+    void useCompletions(TradeCompletionEvents completions) {
+        this.completions = completions;
+    }
+
     void useSettlements(Supplier<RefundSettlement> settlements) {
         this.settlements = settlements;
     }
@@ -476,6 +488,13 @@ public class TradeRefundService {
                     }
                     buyerEvents.refunded(order.id(), refund.id(), refund.amountMinor(), now);
                     settlements.get().settled(refund.id(), true, now);
+                    // 先推进售后单，再告诉业务来源：商城据此判断货能不能回库（售后验货勾了“报废”就不回）。
+                    boolean fullyRefunded = TradeOrderStatus.REFUNDED.name().equals(next);
+                    sourceEvents.refunded(order.id(), new TradeSourceListener.Refunded(refund.id(), refund.amountMinor(),
+                            fullyRefunded, refunds.goodsRestockable(order.id(), refund.id()), now));
+                    if (fullyRefunded) {
+                        completions.fullyRefunded(order.id(), now);
+                    }
                     return Applied.APPLIED;
                 }
                 case CLOSED, ABNORMAL -> {

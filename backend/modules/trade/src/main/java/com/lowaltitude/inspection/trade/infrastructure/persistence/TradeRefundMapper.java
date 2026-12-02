@@ -48,6 +48,22 @@ public interface TradeRefundMapper {
             """)
     RefundOrderRow lockOrder(@Param("orderId") UUID orderId);
 
+    /**
+     * 这笔退款到账后商品能不能回到可售库存（2026-12-02）：订单从没发过货也没自提过（状态变化里没有 SHIPPED、COMPLETED），
+     * 或者这笔退款是售后退货验收的、商家没有勾“商品损坏报废”（trade_aftersale.restock）。
+     */
+    @Select("""
+            SELECT NOT EXISTS (
+                       SELECT 1 FROM trade_state_transition t
+                       WHERE t.order_id = #{orderId} AND t.to_status IN ('SHIPPED', 'COMPLETED')
+                   )
+                OR EXISTS (
+                       SELECT 1 FROM trade_aftersale a
+                       WHERE a.refund_id = #{refundId} AND a.kind = 'RETURN_REFUND' AND a.restock
+                   )
+            """)
+    boolean goodsRestockable(@Param("orderId") UUID orderId, @Param("refundId") UUID refundId);
+
     /** 全额退款开始：已付款、已发货、已完成或上次退款失败的订单 → 退款中。 */
     @Update("""
             UPDATE trade_order

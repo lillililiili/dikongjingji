@@ -30,10 +30,22 @@ class TradeRefundMapperContractTest {
         Map<String, String> statements = statements();
 
         assertThat(statements).hasSize(TradeRefundMapper.class.getDeclaredMethods().length);
-        assertThat(statements).hasSize(21);
+        assertThat(statements).hasSize(22);
         assertThat(statements.values()).allSatisfy(sql -> assertThat(sql)
                 .doesNotContain("${")
                 .doesNotContain("<script>"));
+    }
+
+    // 2026-12-02：货能不能回库——订单没发过货、没自提过（状态变化里没有 SHIPPED、COMPLETED），或退货验收没勾“报废”。
+    @Test
+    void goodsAreRestockableWhenNeverHandedOverOrReturnedWithoutWriteOff() {
+        String sql = statements().get("goodsRestockable").replaceAll("\\s+", " ");
+
+        assertThat(sql)
+                .contains("FROM trade_state_transition t")
+                .contains("t.to_status IN ('SHIPPED', 'COMPLETED')")
+                .contains("FROM trade_aftersale a")
+                .contains("a.refund_id = #{refundId} AND a.kind = 'RETURN_REFUND' AND a.restock");
     }
 
     @Test

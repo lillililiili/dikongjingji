@@ -491,9 +491,12 @@ final class FakeTrade implements InspectionPaymentPort {
     final List<UUID> cancelled = new ArrayList<>();
     final List<UUID> locked = new ArrayList<>();
     final List<Refund> refunds = new ArrayList<>();
+    /** 2026-12-02：服务单全部验收后标为已完成的交易订单。 */
+    final List<UUID> completed = new ArrayList<>();
     boolean canCollect = true;
     boolean closeOnCancel = true;
     BiConsumer<UUID, UUID> onClosed = (tradeOrderId, attemptId) -> { };
+    java.util.function.Consumer<UUID> onLock = tradeOrderId -> { };
 
     @Override
     public boolean merchantCanCollect(UUID organizationId) {
@@ -514,6 +517,7 @@ final class FakeTrade implements InspectionPaymentPort {
     @Override
     public void lockOrder(UUID tradeOrderId) {
         locked.add(tradeOrderId);
+        onLock.accept(tradeOrderId);
     }
 
     @Override
@@ -535,5 +539,10 @@ final class FakeTrade implements InspectionPaymentPort {
             onClosed.accept(tradeOrderId, attemptByTradeOrder.get(tradeOrderId));
         }
         return false;
+    }
+
+    @Override
+    public void complete(UUID tradeOrderId) {
+        completed.add(tradeOrderId);
     }
 }

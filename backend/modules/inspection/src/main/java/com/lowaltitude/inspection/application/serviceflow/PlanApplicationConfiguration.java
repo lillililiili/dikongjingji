@@ -99,6 +99,7 @@ public class PlanApplicationConfiguration {
             PlanStore orderStore,
             DeliveryStore deliveryStore,
             ObjectStoragePort storage,
+            ObjectProvider<InspectionPaymentPort> payments,
             @Value("${INSPECTION_DATA_ENCRYPTION_BASE64_KEY}") String encryptionKey
     ) {
         return new DeliveryApplicationService(
@@ -106,7 +107,8 @@ public class PlanApplicationConfiguration {
                 deliveryStore,
                 storage,
                 new AesGcmSensitiveDataCipher(encryptionKey),
-                Clock.systemUTC());
+                Clock.systemUTC(),
+                paymentPort(payments));
     }
 }
 

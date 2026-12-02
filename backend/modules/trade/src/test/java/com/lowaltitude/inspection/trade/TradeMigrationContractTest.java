@@ -46,6 +46,19 @@ class TradeMigrationContractTest {
         }
     }
 
+    // ---- V014（2026-12-02）：业务来源订单的自然完结时间、两个新的状态变化原因、售后验收是否回库 ----
+
+    @Test
+    void sourceOrdersGetACompletionTimeAndAftersalesRecordWhetherGoodsRestock() throws Exception {
+        String sql = statementsOf("/db/migration/trade/V014__trade_source_completion_and_restock.sql");
+
+        assertThat(sql)
+                .contains("ALTER TABLE trade_order ADD COLUMN complete_after timestamptz;")
+                .contains("WHERE complete_after IS NOT NULL AND status = 'PAID';")
+                .contains("'SOURCE_REFUND', 'SOURCE_COMPLETE', 'AUTO_COMPLETE'")
+                .contains("ALTER TABLE trade_aftersale ADD COLUMN restock boolean NOT NULL DEFAULT true;");
+    }
+
     // ---- V005：业务来源（E09 收费活动报名） ----
 
     // 来源加 ACTIVITY；业务单 ID 商城为空、其余必填并且同一来源唯一；非商城订单只能不发货；商家类型只在商城必填。

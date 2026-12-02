@@ -21,4 +21,22 @@ public interface TradeSourceListener {
 
     /** 待付款的订单关闭了（买家取消或超时）。同一张单只会关一次，但实现仍应幂等。 */
     void onClosed(UUID orderId, UUID sourceRef);
+
+    /**
+     * 订单的一笔退款到账了（2026-12-02 起）。在退款服务改退款单和订单状态的同一个事务里调用，订单已经锁住。
+     * 同一笔退款只会到账一次，但渠道回调和查单可能重放，实现仍应幂等。默认什么都不做。
+     */
+    default void onRefunded(UUID orderId, UUID sourceRef, Refunded refund) {
+    }
+
+    /**
+     * 一笔到账的退款。
+     *
+     * @param fullyRefunded   这笔退完后实付已全部退回，订单已是“已退款”
+     * @param goodsRestockable 商品还在商家手里，可以回到可售库存：订单从没发过货、没自提过，或者售后验货时商家没有勾
+     *                         “商品损坏报废”。部分退款时也会给出，由业务模块决定怎么用
+     */
+    record Refunded(UUID refundId, long amountMinor, boolean fullyRefunded, boolean goodsRestockable,
+                    java.time.Instant at) {
+    }
 }

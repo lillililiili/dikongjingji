@@ -290,7 +290,8 @@ public interface TradeAftersaleMapper {
             SET refund_id = #{refundId},
                 refund_minor = #{refundMinor},
                 merchant_note = COALESCE(#{note}, merchant_note),
-                received_at = CASE WHEN #{received} THEN #{at} ELSE received_at END
+                received_at = CASE WHEN #{received} THEN #{at} ELSE received_at END,
+                restock = #{restock}
             WHERE id = #{id}
             """)
     int saveRefund(
@@ -299,6 +300,7 @@ public interface TradeAftersaleMapper {
             @Param("refundMinor") long refundMinor,
             @Param("note") String note,
             @Param("received") boolean received,
+            @Param("restock") boolean restock,
             @Param("at") Instant at
     );
 

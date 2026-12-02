@@ -13,6 +13,13 @@ public interface TradeOrderCompletionListener {
 
     void onCompleted(CompletedOrder order);
 
+    /**
+     * 商城订单的实付全部原路退回了（2026-12-02 起；订单可能已经完成过，比如收货后七天无理由退货）。
+     * 在退款服务改订单状态的同一个事务里调用；和 {@link #onCompleted} 一样是附带的，出错只记日志，实现要幂等。
+     */
+    default void onFullyRefunded(UUID orderId, UUID buyerId, Instant at) {
+    }
+
     /** 完成的商城订单：买家、订单编号和每一行商品。 */
     record CompletedOrder(UUID orderId, String orderNo, UUID buyerId, Instant completedAt, List<CompletedLine> lines) {
     }

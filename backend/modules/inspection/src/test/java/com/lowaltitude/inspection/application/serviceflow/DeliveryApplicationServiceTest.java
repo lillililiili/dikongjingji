@@ -222,6 +222,47 @@ class DeliveryApplicationServiceTest {
                 .isInstanceOf(PlanResourceNotFoundException.class);
     }
 
+    // 2026-12-02：最后一次验收让服务单完成时，已付节点的交易订单标为已完成；交易订单在服务单之前锁；没付的、关闭的不动。
+    @Test
+    void theFinalAcceptanceCompletesThePaidNodeOrdersAfterLockingThemFirst() {
+        FakeTrade trade = new FakeTrade();
+        InMemoryDeliveryStore lockingStore = new InMemoryDeliveryStore(order(List.of(completedVisit(VISIT_1, 1))));
+        lockingStore.addFiles(fileObjects(VISIT_1, 1));
+        List<String> locks = lockingStore.locks;
+        UUID paidDown = UUID.randomUUID();
+        UUID paidVisit = UUID.randomUUID();
+        UUID closed = UUID.randomUUID();
+        lockingStore.extras = new ServiceOrderExtras(List.of(
+                attempt(1, PaymentNodeType.DOWN_PAYMENT, null, paidDown, PaymentAttemptStatus.PAID),
+                attempt(2, PaymentNodeType.PER_VISIT, 1, closed, PaymentAttemptStatus.CLOSED),
+                attempt(2, PaymentNodeType.PER_VISIT, 1, paidVisit, PaymentAttemptStatus.PAID)),
+                List.of(), List.of(), List.of(), Map.of(), null);
+        trade.onLock = tradeOrderId -> lockingStore.sequence.add("trade:" + tradeOrderId);
+        DeliveryApplicationService completing = new DeliveryApplicationService(lockingStore, lockingStore, storage,
+                new AesGcmSensitiveDataCipher("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="),
+                Clock.fixed(NOW, ZoneOffset.UTC), () -> trade);
+        store = lockingStore;
+        service = completing;
+        publish(VISIT_1, command(1));
+
+        AcceptanceView accepted = accept(VISIT_1);
+
+        assertThat(accepted.orderStatus()).isEqualTo(ServiceOrderStatus.ACCEPTED);
+        assertThat(trade.completed).containsExactly(paidDown, paidVisit);
+        assertThat(trade.locked).containsExactly(paidDown, paidVisit);
+        // 验收那一步先锁交易订单，再锁服务单（发布那一步也锁服务单，所以只看最后一次）。
+        assertThat(lockingStore.sequence).containsSubsequence("trade:" + paidDown, "trade:" + paidVisit,
+                "order:" + ORDER);
+        assertThat(lockingStore.sequence.getLast()).isEqualTo("order:" + ORDER);
+    }
+
+    private static PaymentAttemptRecord attempt(int nodeNo, PaymentNodeType type, Integer visitNo, UUID tradeOrderId,
+                                                PaymentAttemptStatus status) {
+        return new PaymentAttemptRecord(UUID.randomUUID(), nodeNo, type, visitNo, tradeOrderId, 5_000, status,
+                NOW.plusSeconds(900), NOW, status == PaymentAttemptStatus.PAID ? NOW : null,
+                status == PaymentAttemptStatus.CLOSED ? NOW : null);
+    }
+
     @Test
     void customerAcceptanceIsIdempotentAndCannotBePerformedByPlatform() {
         publish(VISIT_1, command(1));
@@ -845,6 +886,17 @@ final class InMemoryDeliveryStore implements PlanStore, DeliveryStore {
     String displayName;
 
     StoredServiceOrder order;
+    /** 付款节点的付款记录（S4-1）；默认没有。 */
+    ServiceOrderExtras extras = ServiceOrderExtras.EMPTY;
+    /** 锁的先后：order:… 是服务单；交易订单的锁由 FakeTrade 经 trade 前缀记进来。 */
+    final List<String> locks = new ArrayList<>();
+    final List<String> sequence = new ArrayList<>();
+
+    @Override
+    public void lockOrder(UUID orderId) {
+        locks.add("order:" + orderId);
+        sequence.add("order:" + orderId);
+    }
     List<PlanDeliverable> deliverables = List.of();
     final Map<UUID, MutableFile> files = new HashMap<>();
     private final Map<UUID, StoredDelivery> deliveries = new HashMap<>();
@@ -859,6 +911,11 @@ final class InMemoryDeliveryStore implements PlanStore, DeliveryStore {
 
     void addFiles(Map<UUID, MutableFile> added) {
         files.putAll(added);
+    }
+
+    @Override
+    public ServiceOrderExtras findOrderExtras(UUID orderId) {
+        return extras;
     }
 
     StoredServiceVisit visit(UUID visitId) {

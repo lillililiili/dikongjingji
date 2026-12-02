@@ -33,6 +33,13 @@ public interface VenuePaymentPort {
     void cancelUnpaid(UUID accountId, UUID tradeOrderId);
 
     /**
+     * 在当前事务里（交易订单已锁）定下这张订单的自然完结时间（场次结束）：到点仍是已付款就标为已完成（2026-12-02）。
+     * 改期时再调一次换时间。默认不做。
+     */
+    default void scheduleCompletion(UUID tradeOrderId, Instant completeAfter) {
+    }
+
+    /**
      * @param sessionName 订单上显示的场次，如“11月28日 10:00”
      */
     record OpenPayment(

@@ -84,6 +84,18 @@ final class TradeSourceEvents {
         }
     }
 
+    /** 订单的一笔退款刚到账（在退款服务的事务里，订单已锁）。 */
+    void refunded(UUID orderId, TradeSourceListener.Refunded refund) {
+        SourceOrderRow order = sourceOrder(orderId);
+        if (order == null) {
+            return;
+        }
+        TradeSourceListener listener = listenerOf(order);
+        if (listener != null) {
+            listener.onRefunded(orderId, order.sourceRef(), refund);
+        }
+    }
+
     /** 没有业务监听者时省去来源查询。商城通过订单 ID 查找预占，sourceRef 可以为空。 */
     private SourceOrderRow sourceOrder(UUID orderId) {
         if (listeners().isEmpty()) {

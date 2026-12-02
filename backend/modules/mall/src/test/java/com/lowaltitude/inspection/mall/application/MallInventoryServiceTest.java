@@ -97,4 +97,22 @@ class MallInventoryServiceTest {
         verify(mapper).settle(ORDER, "RELEASED");
         verify(mapper, never()).settle(ORDER, "SOLD");
     }
+
+    // 2026-12-02：全额退款、货回来了，成交的预占按原件数加回可售数，只回补一次；预占中的、已释放的不归这里管。
+    @Test
+    void restockReturnsSoldUnitsOnceAndLeavesOtherHoldsAlone() {
+        when(mapper.lockHolds(ORDER)).thenReturn(
+                List.of(new Hold(FIRST, 2, "SOLD"), new Hold(LAST, 1, "HELD")),
+                List.of(new Hold(FIRST, 2, "RESTOCKED"), new Hold(LAST, 1, "HELD")),
+                List.of(new Hold(FIRST, 2, "RELEASED")),
+                List.of());
+        inventory.restock(ORDER);
+        inventory.restock(ORDER);
+        inventory.restock(ORDER);
+        inventory.restock(ORDER);
+        verify(mapper).restore(FIRST, 2);
+        verify(mapper, never()).restore(eq(LAST), anyInt());
+        verify(mapper, times(1)).restock(ORDER);
+        verify(mapper, never()).settle(any(), anyString());
+    }
 }

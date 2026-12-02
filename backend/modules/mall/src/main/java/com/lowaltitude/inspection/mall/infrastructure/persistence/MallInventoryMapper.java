@@ -72,6 +72,13 @@ public interface MallInventoryMapper {
             """)
     void settle(@Param("orderId") UUID orderId, @Param("target") String target);
 
+    /** 退款到账后已成交的预占回到可售数（2026-12-02）：SOLD → RESTOCKED，只处理一次。 */
+    @Update("""
+            UPDATE mall_stock_hold SET status = 'RESTOCKED', updated_at = CURRENT_TIMESTAMP
+            WHERE order_id = #{orderId} AND status = 'SOLD'
+            """)
+    void restock(@Param("orderId") UUID orderId);
+
     record Offer(UUID offerId, Integer stockQuantity) { }
     record Hold(UUID offerId, int quantity, String status) { }
 }

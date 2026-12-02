@@ -192,6 +192,64 @@ public class TradeSourceOrders {
                 .toList();
     }
 
+    // ---- 业务完结（2026-12-02）：服务做完、设备归还、场次过了，交易订单从已付款变成已完成 ----
+
+    static final int COMPLETE_BATCH = 100;
+
+    /**
+     * 业务单完结了（巡检全部验收、专业服务验收、租赁归还确认），把它的交易订单标为已完成。在调用方的事务里，
+     * 先锁交易订单；只有已付款的会变，别的状态（退款中、已退款、已完成）原样返回。不存在或是商城订单时为 null。
+     * 已完成的订单仍可按原规则退款（售后、服务商退款），所以不影响任何退款路径。
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public TradeOrderStatus complete(UUID orderId, UUID actorId) {
+        if (orderId == null) {
+            throw new IllegalArgumentException("order id is required");
+        }
+        SourceOrderRow row = sources.lockSourceOrder(orderId);
+        if (row == null) {
+            return null;
+        }
+        TradeOrderStatus status = TradeOrderStatus.valueOf(row.status());
+        if (status != TradeOrderStatus.PAID) {
+            return status;
+        }
+        Instant now = clock.instant();
+        if (orders.markCompleted(orderId, TradeOrderStatus.PAID.name(), row.version(), now) != 1) {
+            throw new IllegalStateException("source order changed while it was locked");
+        }
+        orders.insertTransition(orderId, TradeOrderStatus.PAID.name(), TradeOrderStatus.COMPLETED.name(),
+                "SOURCE_COMPLETE", actorId, now);
+        return TradeOrderStatus.COMPLETED;
+    }
+
+    /**
+     * 业务单到了这个时间就算自然完结（场次结束、课程过了退款期）：之后定时任务把还是已付款的订单标为已完成。
+     * 在调用方的事务里（交易订单已锁）；改期时再调一次换时间。
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void scheduleCompletion(UUID orderId, Instant completeAfter) {
+        if (orderId == null || completeAfter == null) {
+            throw new IllegalArgumentException("order id and completion time are required");
+        }
+        sources.scheduleCompletion(orderId, completeAfter, clock.instant());
+    }
+
+    /** 定时任务：到了自然完结时间、还是已付款的业务来源订单标为已完成，返回这一轮处理了几张。 */
+    @Transactional
+    public int completeDue() {
+        Instant now = clock.instant();
+        int completed = 0;
+        for (SourceOrderRow row : sources.lockCompletionDue(now, COMPLETE_BATCH)) {
+            if (orders.markCompleted(row.id(), TradeOrderStatus.PAID.name(), row.version(), now) == 1) {
+                orders.insertTransition(row.id(), TradeOrderStatus.PAID.name(), TradeOrderStatus.COMPLETED.name(),
+                        "AUTO_COMPLETE", null, now);
+                completed++;
+            }
+        }
+        return completed;
+    }
+
     // ---- 取消未付款的订单 ----
 
     /**

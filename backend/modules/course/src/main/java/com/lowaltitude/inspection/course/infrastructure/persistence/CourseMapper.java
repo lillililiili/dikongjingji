@@ -212,6 +212,25 @@ public interface CourseMapper {
             @Param("at") OffsetDateTime at
     );
 
+    /** 随这张商城订单开通、还开通着的赠课（2026-12-02 全额退款时收回），按 ID 排着锁。 */
+    @Select(ENROLLMENT_COLUMNS + """
+            WHERE e.bundle_order_id = #{orderId}
+              AND e.source = 'BUNDLE'
+              AND e.status = 'ACTIVE'
+            ORDER BY e.id
+            FOR UPDATE
+            """)
+    List<EnrollmentRow> lockActiveBundles(@Param("orderId") UUID orderId);
+
+    /** 赠课收回：开通着的 → REVOKED（页面上显示为已关闭），不能再看付费章节。 */
+    @Update("""
+            UPDATE course_enrollment
+            SET status = 'REVOKED', version = version + 1, updated_at = #{at}
+            WHERE id = #{enrollmentId}
+              AND status = 'ACTIVE'
+            """)
+    int revoke(@Param("enrollmentId") UUID enrollmentId, @Param("at") OffsetDateTime at);
+
     @Select(ENROLLMENT_COLUMNS + "WHERE e.account_id = #{accountId} AND e.id = #{enrollmentId}")
     EnrollmentRow findEnrollment(@Param("accountId") UUID accountId, @Param("enrollmentId") UUID enrollmentId);
 

@@ -116,17 +116,28 @@ public class CoursePortsConfiguration {
         };
     }
 
-    /** 商城订单完成：订单里附带数字课程的商品给买家开通课程。 */
+    /** 商城订单完成：订单里附带数字课程的商品给买家开通课程；订单全额退完：收回随它开通的赠课（2026-12-02）。 */
     @Bean
     TradeOrderCompletionListener courseBundleListener(CourseService courses) {
-        return order -> courses.grantBundled(
-                order.buyerId(),
-                order.orderId(),
-                order.orderNo(),
-                order.lines().stream()
-                        .map(line -> new CourseService.BundledLine(line.productId(), line.productName(), line.skuName()))
-                        .toList(),
-                order.completedAt());
+        return new TradeOrderCompletionListener() {
+            @Override
+            public void onCompleted(CompletedOrder order) {
+                courses.grantBundled(
+                        order.buyerId(),
+                        order.orderId(),
+                        order.orderNo(),
+                        order.lines().stream()
+                                .map(line -> new CourseService.BundledLine(line.productId(), line.productName(),
+                                        line.skuName()))
+                                .toList(),
+                        order.completedAt());
+            }
+
+            @Override
+            public void onFullyRefunded(UUID orderId, UUID buyerId, java.time.Instant at) {
+                courses.revokeBundled(orderId, at);
+            }
+        };
     }
 
     /** 交易模块的拒绝换成课程自己的错误，页面拿到的是 COURSE_ 错误码。 */
@@ -191,6 +202,11 @@ public class CoursePortsConfiguration {
                     .collect(Collectors.toMap(
                             TradeSourceOrders.RefundState::refundId,
                             state -> new CoursePorts.RefundProgress(state.status(), state.amountMinor())));
+        }
+
+        @Override
+        public void scheduleCompletion(UUID tradeOrderId, java.time.Instant completeAfter) {
+            orders.scheduleCompletion(tradeOrderId, completeAfter);
         }
     }
 

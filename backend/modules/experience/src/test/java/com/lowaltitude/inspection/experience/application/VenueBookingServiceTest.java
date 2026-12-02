@@ -268,6 +268,8 @@ class VenueBookingServiceTest {
         assertThat(view.status()).isEqualTo(VenueBookingStatus.CONFIRMED);
         assertThat(view.code()).isEqualTo("VEN-TEST-0000-0001");
         assertThat(view.payment().status()).isEqualTo(VenuePaymentStatus.PAID);
+        // 2026-12-02：场次结束预约算自然完结，交易订单到点标为已完成。
+        assertThat(payments.completeAfter).containsEntry(order, view.session().endsAt().toInstant());
         assertThat(view.reschedulable()).isTrue();
         assertThat(mapper.events).extracting(InMemoryMapper.Event::type, InMemoryMapper.Event::actor)
                 .containsExactly(tuple("BOOKED", ACCOUNT), tuple("PAYMENT_CONFIRMED", null));
@@ -759,6 +761,8 @@ class VenueBookingServiceTest {
         final List<Refund> refunds = new ArrayList<>();
         final Map<UUID, RefundProgress> progress = new HashMap<>();
         final List<UUID> cancelled = new ArrayList<>();
+        /** 2026-12-02：业务定下的自然完结时间（场次结束），按交易订单记最后一次。 */
+        final Map<UUID, Instant> completeAfter = new HashMap<>();
         boolean paidBeforeCancel;
         VenueBookingService callback;
 
@@ -784,6 +788,11 @@ class VenueBookingServiceTest {
         public void lockOrder(UUID tradeOrderId) {
             orderLocks.add(tradeOrderId);
             mapper.locks.add("order:" + tradeOrderId);
+        }
+
+        @Override
+        public void scheduleCompletion(UUID tradeOrderId, Instant completeAfter) {
+            this.completeAfter.put(tradeOrderId, completeAfter);
         }
 
         @Override

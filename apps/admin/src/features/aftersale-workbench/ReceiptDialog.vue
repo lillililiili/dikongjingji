@@ -29,7 +29,8 @@ const emit = defineEmits<{
   stale: []
 }>()
 
-const form = reactive({ amount: '', note: '' })
+/** writtenOff：寄回的商品已损坏报废，退款到账后不加回可售库存；默认不勾，货回到可售数（2026-12-02）。 */
+const form = reactive({ amount: '', note: '', writtenOff: false })
 const errors = reactive({ amount: '', note: '' })
 const submitting = ref(false)
 
@@ -41,6 +42,7 @@ watch(() => props.aftersale, (aftersale) => {
   if (!aftersale) return
   form.amount = String(minorToYuan(aftersale.requestedMinor) ?? '')
   form.note = ''
+  form.writtenOff = false
   errors.amount = ''
   errors.note = ''
 }, { immediate: true })
@@ -56,6 +58,7 @@ async function submit(): Promise<void> {
     title: '确认收货并退款',
     message: `已收到售后 ${aftersale.aftersaleNo} 寄回的商品，给买家退 ${formatYuan(amount)}`
       + `${partial.value ? `（少于申请的 ${formatYuan(requested.value)}，买家能看到你的说明）` : ''}。`
+      + (form.writtenOff ? '商品按损坏报废处理，退款后不加回可售库存。' : '退款到账后这批商品加回可售库存。')
       + '钱经平台支付渠道原路退回买家的微信，提交后不能撤回。',
     confirmText: '确认退款',
     danger: true,
@@ -63,7 +66,7 @@ async function submit(): Promise<void> {
   if (!confirmed) return
   submitting.value = true
   try {
-    const next = await props.api.confirmReceipt(aftersale, amount, form.note)
+    const next = await props.api.confirmReceipt(aftersale, amount, form.note, !form.writtenOff)
     ElMessage.success(next.refund?.status === 'SUCCEEDED'
       ? '退款已到账'
       : '退款已发起，到账以微信的退款结果为准，一般几分钟内更新')
@@ -100,6 +103,10 @@ async function submit(): Promise<void> {
         <el-input v-model="form.note" class="receipt-note" type="textarea" :rows="2" :maxlength="LIMITS.note"
                   show-word-limit :placeholder="partial ? '少退的原因，买家能看到，比如：缺少充电器' : '可空'" />
       </el-form-item>
+      <el-form-item label="库存">
+        <el-checkbox v-model="form.writtenOff" class="receipt-written-off">商品已损坏报废，不加回可售库存</el-checkbox>
+        <div class="receipt__hint receipt__hint--block">不勾时退款到账后这批商品按原件数回到可售数</div>
+      </el-form-item>
     </el-form>
     <el-alert
       type="info"
@@ -119,5 +126,12 @@ async function submit(): Promise<void> {
   margin-left: 8px;
   font-size: 12px;
   color: var(--admin-text-secondary);
+}
+
+.receipt__hint--block {
+  display: block;
+  width: 100%;
+  margin-left: 0;
+  line-height: 1.5;
 }
 </style>

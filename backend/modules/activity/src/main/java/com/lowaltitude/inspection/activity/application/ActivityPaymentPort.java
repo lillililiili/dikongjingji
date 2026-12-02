@@ -40,6 +40,13 @@ public interface ActivityPaymentPort {
     Map<UUID, RefundProgress> refundStates(Collection<UUID> refundIds);
 
     /**
+     * 在当前事务里（交易订单已锁）定下这张订单的自然完结时间（场次结束）：到点仍是已付款就标为已完成（2026-12-02）。
+     * 改期时再调一次换时间。默认不做。
+     */
+    default void scheduleCompletion(UUID tradeOrderId, java.time.Instant completeAfter) {
+    }
+
+    /**
      * 取消一张还没付款的交易订单（发起过支付的先向渠道查单、关单）。不能在事务里调用。
      * 关闭后由 {@link ActivityEnrollmentService#onPaymentClosed} 释放名额；查单发现已经付了，则已按付款处理。
      */

@@ -31,6 +31,10 @@ public interface InspectionPaymentPort {
     /** 取消一张还没付款的交易订单（发起过支付的先向渠道查单、关单）。不能在事务里调用。返回订单最后是否已付款。 */
     boolean cancelUnpaid(UUID accountId, UUID tradeOrderId);
 
+    /** 在当前事务里（交易订单已锁）把这张已付款的交易订单标为已完成（服务单全部验收，2026-12-02）。别的状态不动。默认不做。 */
+    default void complete(UUID tradeOrderId) {
+    }
+
     /**
      * @param attemptId   付款尝试 ID（交易订单的业务单 ID）
      * @param orderTitle  订单上显示的“服务名 · 方案 vN”

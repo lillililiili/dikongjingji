@@ -646,7 +646,13 @@ public class ServiceOrderService {
         if (round == null) {
             throw new IllegalArgumentException("round is required");
         }
-        OrderRow order = requireOwn(mapper.lockOrder(accountId, require(orderId, "order id")));
+        // 验收后交易订单也要标为已完成：按约定先锁交易订单，再锁服务单（和服务商终止、退款的顺序一样，2026-12-02）。
+        requireOwn(mapper.findOrder(accountId, require(orderId, "order id")));
+        PaymentRow paid = paidPayment(mapper.findPayments(orderId));
+        if (paid != null) {
+            payments.lockOrder(paid.tradeOrderId());
+        }
+        OrderRow order = requireOwn(mapper.lockOrder(accountId, orderId));
         List<DeliveryRow> deliveries = mapper.findDeliveries(orderId);
         DeliveryRow latest = deliveries.isEmpty() ? null : deliveries.getLast();
         ServiceOrderStatus status = ServiceOrderStatus.valueOf(order.status());
@@ -662,6 +668,9 @@ public class ServiceOrderService {
             throw new ServiceOrderException(Error.STATE_INVALID);
         }
         mapper.insertEvent(orderId, ServiceOrderEventType.ACCEPTED.name(), accountId, null, round, now);
+        if (paid != null) {
+            payments.complete(paid.tradeOrderId());
+        }
         return readMine(accountId, orderId);
     }
 

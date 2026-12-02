@@ -323,7 +323,7 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
                 } catch (TradeException exception) {
                     throw translate(exception);
                 }
-                mapper.saveRefund(id, refundId, requested, null, false, now);
+                mapper.saveRefund(id, refundId, requested, null, false, true, now);
                 mapper.changeStatus(id, "PENDING_REVIEW", "REFUNDING", null, now);
                 target = "REFUNDING";
             }
@@ -490,6 +490,14 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
      */
     public AftersaleView confirmReceipt(UUID merchantId, UUID operatorId, UUID aftersaleId, int version,
                                         Long refundMinor, String note) {
+        return confirmReceipt(merchantId, operatorId, aftersaleId, version, refundMinor, note, true);
+    }
+
+    /**
+     * @param restock 寄回的商品还能卖，退款到账后回到可售库存（默认）；商家验货勾了“商品损坏报废”时为 false，不回库
+     */
+    public AftersaleView confirmReceipt(UUID merchantId, UUID operatorId, UUID aftersaleId, int version,
+                                        Long refundMinor, String note, boolean restock) {
         requireId(merchantId, aftersaleId);
         requireOperator(operatorId);
         String more = text(note, MAX_NOTE, true);
@@ -519,7 +527,7 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
             } catch (TradeException exception) {
                 throw translate(exception);
             }
-            mapper.saveRefund(row.id(), created, amount, more, true, now);
+            mapper.saveRefund(row.id(), created, amount, more, true, restock, now);
             mapper.changeStatus(row.id(), row.status(), "REFUNDING", null, now);
             mapper.insertEvent(row.id(), "CONFIRM_RECEIPT", row.status(), "REFUNDING", operatorId, now);
             return created;
@@ -650,7 +658,7 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
                 }
                 UUID refundId = refundService.createAftersaleRefund(row.orderId(), amount,
                         "售后超时自动退款 " + row.aftersaleNo(), "SOURCE", null, refundKey(row.id()));
-                mapper.saveRefund(row.id(), refundId, amount, null, false, now);
+                mapper.saveRefund(row.id(), refundId, amount, null, false, true, now);
                 mapper.changeStatus(row.id(), "RETURN_SHIPPED", "REFUNDING", null, now);
                 mapper.insertEvent(row.id(), "AUTO_REFUND", "RETURN_SHIPPED", "REFUNDING", null, now);
                 return refundId;

@@ -202,6 +202,9 @@ class ServiceOrderServiceTest {
         ServiceOrderView accepted = service.accept(CUSTOMER, orderId, again.version(), 2);
         assertThat(accepted.status()).isEqualTo(ServiceOrderStatus.COMPLETED);
         assertThat(accepted.completedAt()).isNotNull();
+        // 2026-12-02：验收后已付款的交易订单标为已完成（先锁它再锁服务单）；重复验收不再标。
+        assertThat(payments.completed).containsExactly(accepted.payment().paidTradeOrderId());
+        assertThat(payments.locked).contains(accepted.payment().paidTradeOrderId());
         assertThat(accepted.deliveries()).extracting(delivery -> delivery.status())
                 .containsExactly(ServiceOrderDeliveryStatus.RETURNED, ServiceOrderDeliveryStatus.ACCEPTED);
         assertThat(service.accept(CUSTOMER, orderId, 0, 2).status()).isEqualTo(ServiceOrderStatus.COMPLETED);
@@ -345,6 +348,8 @@ class ServiceOrderServiceTest {
         final List<UUID> cancelled = new ArrayList<>();
         final List<UUID> locked = new ArrayList<>();
         final Map<UUID, Long> refunds = new HashMap<>();
+        /** 2026-12-02：客户验收后标为已完成的交易订单。 */
+        final List<UUID> completed = new ArrayList<>();
         boolean collectable = true;
 
         @Override
@@ -361,6 +366,11 @@ class ServiceOrderServiceTest {
         @Override
         public void lockOrder(UUID tradeOrderId) {
             locked.add(tradeOrderId);
+        }
+
+        @Override
+        public void complete(UUID tradeOrderId) {
+            completed.add(tradeOrderId);
         }
 
         @Override

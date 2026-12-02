@@ -729,6 +729,8 @@ public class ActivityEnrollmentService {
                 mapper.confirmPayment(enrollmentId, now);
                 int people = mapper.activatePendingTickets(enrollmentId, now);
                 mapper.insertEvent(enrollmentId, null, "PAYMENT_CONFIRMED", null, now);
+                // 场次结束报名就算自然完结：到点交易订单从已付款变成已完成（2026-12-02，注销条件据此放行）。
+                payments.scheduleCompletion(tradeOrderId, sessionEnd(session.startsAt(), session.endsAt()).toInstant());
                 notifyEnrolled(row.accountId(), enrollmentId, session, people, true, now);
                 yield true;
             }
@@ -758,6 +760,7 @@ public class ActivityEnrollmentService {
         mapper.restoreClosed(row.enrollmentId(), now);
         mapper.addEnrolled(row.sessionId(), restored, now);
         mapper.insertEvent(row.enrollmentId(), null, "PAYMENT_RESTORED", null, now);
+        payments.scheduleCompletion(row.tradeOrderId(), sessionEnd(session.startsAt(), session.endsAt()).toInstant());
         notifyEnrolled(row.accountId(), row.enrollmentId(), session, restored, true, now);
         return true;
     }
@@ -1061,6 +1064,10 @@ public class ActivityEnrollmentService {
                 throw new ActivityEnrollmentException(Error.PARTICIPANT_NOT_ELIGIBLE);
             }
             ages.add(age);
+        }
+        if (row.tradeOrderId() != null) {
+            // 改到别的场次：自然完结时间跟着换（2026-12-02）。
+            payments.scheduleCompletion(row.tradeOrderId(), sessionEnd(to.startsAt(), to.endsAt()).toInstant());
         }
         UUID changeId = changes.insertChange(
                 enrollmentId,

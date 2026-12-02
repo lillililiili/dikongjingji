@@ -122,5 +122,10 @@ public class InspectionTradeConfiguration {
         public boolean cancelUnpaid(UUID accountId, UUID tradeOrderId) {
             return orders.cancelUnpaid(accountId, tradeOrderId) != TradeOrderStatus.CLOSED;
         }
+
+        @Override
+        public void complete(UUID tradeOrderId) {
+            orders.complete(tradeOrderId, null);
+        }
     }
 }

@@ -36,6 +36,10 @@ public final class CoursePorts {
         /** 这些退款现在的进度；不认识的不返回。 */
         Map<UUID, RefundProgress> refundStates(Collection<UUID> refundIds);
 
+        /** 在当前事务里（交易订单已锁）定下这张订单的自然完结时间：到点仍是已付款就标为已完成。默认不做。 */
+        default void scheduleCompletion(UUID tradeOrderId, java.time.Instant completeAfter) {
+        }
+
         /** 没有接交易模块：一律收不了款。 */
         static Payments unavailable() {
             return new Payments() {

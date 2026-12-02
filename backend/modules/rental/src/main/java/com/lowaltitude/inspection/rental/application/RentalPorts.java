@@ -53,6 +53,10 @@ public final class RentalPorts {
 
         /** 这些退款现在的进度；不认识的不返回。 */
         Map<UUID, RefundProgress> refundStates(Collection<UUID> refundIds);
+
+        /** 在当前事务里（交易订单已锁）把这张已付款的交易订单标为已完成（租赁结束，2026-12-02）。别的状态不动。默认不做。 */
+        default void complete(UUID tradeOrderId) {
+        }
     }
 
     /**

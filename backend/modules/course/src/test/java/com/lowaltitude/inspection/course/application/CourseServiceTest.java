@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -333,6 +334,8 @@ class CourseServiceTest {
 
         when(mapper.findLiveEnrollments(ACCOUNT, FLY)).thenReturn(List.of(pending));
         assertThat(service.onPaymentConfirmed(TRADE_ORDER, pending.id())).isTrue();
+        // 2026-12-02：过了 7 天退款期课程算自然完结，交易订单到点标为已完成。
+        verify(payments).scheduleCompletion(TRADE_ORDER, AT.plusDays(7).toInstant());
         verify(mapper).activate(pending.id(), AT.plusDays(365), AT);
     }
 
@@ -351,6 +354,22 @@ class CourseServiceTest {
 
         when(mapper.findLiveEnrollments(ACCOUNT, FLY)).thenReturn(List.of(enrollment("ACTIVE", "PURCHASE", AT, null)));
         assertThat(service.grantBundled(ACCOUNT, orderId, "MO1", lines, NOW)).isZero();
+    }
+
+    // 2026-12-02：商品订单全额退完，随它开通、还开通着的赠课收回；再告诉一次没有变化。
+    @Test
+    void aFullyRefundedMallOrderRevokesItsOpenBundledCourses() {
+        UUID orderId = UUID.randomUUID();
+        EnrollmentRow bundle = enrollment("ACTIVE", "BUNDLE", AT, null);
+        when(mapper.lockActiveBundles(orderId)).thenReturn(List.of(bundle), List.of());
+        when(mapper.revoke(bundle.id(), AT.plusDays(3))).thenReturn(1);
+
+        assertThat(service.revokeBundled(orderId, AT.plusDays(3).toInstant())).isEqualTo(1);
+        assertThat(service.revokeBundled(orderId, AT.plusDays(3).toInstant())).isZero();
+        assertThat(service.revokeBundled(null, NOW)).isZero();
+
+        verify(mapper).insertEvent(bundle.id(), "BUNDLE_REVOKED", null, AT.plusDays(3));
+        verify(mapper, times(1)).revoke(any(), any());
     }
 
     // ---- 学习、退款 ----

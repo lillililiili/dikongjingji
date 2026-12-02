@@ -422,6 +422,10 @@ public class VenueBookingService {
         mapper.addBooked(current.sessionId(), -booking.people(), now);
         mapper.addBooked(target.sessionId(), booking.people(), now);
         mapper.insertEvent(bookingId, "RESCHEDULED", accountId, current.sessionId(), target.sessionId(), now);
+        if (found.tradeOrderId() != null) {
+            // 改到别的场次：自然完结时间跟着换（2026-12-02）。
+            payments.scheduleCompletion(found.tradeOrderId(), target.endsAt().toInstant());
+        }
         try {
             notifier.rescheduled(booking(accountId, bookingId, target, booking.people(), now), version);
         } catch (RuntimeException exception) {
@@ -452,6 +456,8 @@ public class VenueBookingService {
             case VenueBookingRecord.PENDING_PAYMENT -> {
                 mapper.confirmPayment(bookingId, codes.get(), now);
                 mapper.insertEvent(bookingId, "PAYMENT_CONFIRMED", null, null, null, now);
+                // 场次结束预约就算自然完结（到馆核销或没到馆过期都一样）：到点交易订单从已付款变成已完成（2026-12-02）。
+                payments.scheduleCompletion(tradeOrderId, session.endsAt().toInstant());
                 notifyBooked(booking.accountId(), bookingId, session, booking.people(), now);
                 yield true;
             }
@@ -474,6 +480,7 @@ public class VenueBookingService {
         mapper.restoreClosed(booking.bookingId(), codes.get(), now);
         mapper.addBooked(session.sessionId(), booking.people(), now);
         mapper.insertEvent(booking.bookingId(), "PAYMENT_RESTORED", null, null, null, now);
+        payments.scheduleCompletion(booking.tradeOrderId(), session.endsAt().toInstant());
         notifyBooked(booking.accountId(), booking.bookingId(), session, booking.people(), now);
         return true;
     }

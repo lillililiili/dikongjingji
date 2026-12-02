@@ -152,6 +152,20 @@ class TradeAftersaleServiceTest {
         verify(mapper).saveReturnAddress(MERCHANT, "售后组", "0546-0000000", "东营区示例路 120 号", null, OPERATOR, NOW);
     }
 
+    // 2026-12-02：验货勾了“商品损坏报废”：记下不回库（退款到账后商城不加回可售数），退款照样发起。
+    @Test
+    void aWrittenOffReturnIsRefundedWithoutRestocking() {
+        when(mapper.findMerchantAftersale(MERCHANT, AFTERSALE)).thenReturn(row("RETURN_REFUND", "RETURN_SHIPPED", 129_900, null));
+        when(mapper.lockAftersale(AFTERSALE)).thenReturn(row("RETURN_REFUND", "RETURN_SHIPPED", 129_900, null));
+        when(refundService.createAftersaleRefund(eq(ORDER), eq(129_900L), anyString(), eq("MERCHANT"), eq(OPERATOR), any()))
+                .thenReturn(REFUND);
+
+        service.confirmReceipt(MERCHANT, OPERATOR, AFTERSALE, 2, null, "外壳摔裂，报废", false);
+
+        verify(mapper).saveRefund(AFTERSALE, REFUND, 129_900L, "外壳摔裂，报废", true, false, NOW);
+        verify(refundService).submit(REFUND);
+    }
+
     @Test
     void refundingLessThanAskedNeedsANoteAndNeverMore() {
         when(mapper.findMerchantAftersale(MERCHANT, AFTERSALE)).thenReturn(row("RETURN_REFUND", "RETURN_SHIPPED", 129_900, null));
@@ -167,7 +181,7 @@ class TradeAftersaleServiceTest {
                 .thenReturn(REFUND);
         service.confirmReceipt(MERCHANT, OPERATOR, AFTERSALE, 2, 100_000L, "少了充电线");
 
-        verify(mapper).saveRefund(AFTERSALE, REFUND, 100_000L, "少了充电线", true, NOW);
+        verify(mapper).saveRefund(AFTERSALE, REFUND, 100_000L, "少了充电线", true, true, NOW);
         verify(mapper).changeStatus(AFTERSALE, "RETURN_SHIPPED", "REFUNDING", null, NOW);
         verify(refundService).submit(REFUND);
     }
@@ -227,7 +241,7 @@ class TradeAftersaleServiceTest {
 
         verify(mapper).changeStatus(AFTERSALE, "PENDING_REVIEW", "AWAITING_RETURN", NOW.plusSeconds(7 * 86_400), NOW);
         verify(mapper).insertEvent(AFTERSALE, "AUTO_AGREE", "PENDING_REVIEW", "AWAITING_RETURN", null, NOW);
-        verify(mapper, never()).saveRefund(any(), any(), anyLong(), any(), anyBoolean(), any());
+        verify(mapper, never()).saveRefund(any(), any(), anyLong(), any(), anyBoolean(), anyBoolean(), any());
         verify(mapper, never()).changeStatus(eq(AFTERSALE), eq("AWAITING_RETURN"), anyString(), any(), any());
         verify(mapper, never()).attachImage(any(), any(), anyInt());
     }

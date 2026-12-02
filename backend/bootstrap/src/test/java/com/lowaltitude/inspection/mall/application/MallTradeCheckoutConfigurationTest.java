@@ -2,7 +2,9 @@ package com.lowaltitude.inspection.mall.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -17,6 +19,7 @@ import com.lowaltitude.inspection.account.application.AddressNotFoundException;
 import com.lowaltitude.inspection.account.application.AddressRegionView;
 import com.lowaltitude.inspection.account.application.AddressView;
 import com.lowaltitude.inspection.trade.application.TradeCheckoutPort;
+import com.lowaltitude.inspection.trade.application.TradeSourceListener;
 import com.lowaltitude.inspection.trade.application.TradeCheckoutPort.AddressSnapshot;
 import com.lowaltitude.inspection.trade.application.TradeCheckoutPort.CheckoutQuote;
 import com.lowaltitude.inspection.trade.application.TradeCheckoutPort.CheckoutRequest;
@@ -233,6 +236,19 @@ class MallTradeCheckoutConfigurationTest {
         assertThat(listener.onPaid(orderId, null)).isFalse();
         listener.onClosed(orderId, null);
         verify(inventory).release(orderId);
+    }
+
+    // 2026-12-02：退款到账时只有“退完了、货还在商家手里”才回补库存；部分退款、货在买家手里（收货后商家退款、报废）不回补。
+    @Test
+    void inventoryIsRestockedOnlyWhenEverythingIsRefundedAndTheGoodsCameBack() {
+        UUID orderId = UUID.randomUUID();
+        var listener = new MallTradeCheckoutConfiguration().mallInventoryEvents(inventory);
+        java.time.Instant at = java.time.Instant.parse("2026-12-02T02:00:00Z");
+        listener.onRefunded(orderId, null, new TradeSourceListener.Refunded(UUID.randomUUID(), 1_000, false, true, at));
+        listener.onRefunded(orderId, null, new TradeSourceListener.Refunded(UUID.randomUUID(), 1_000, true, false, at));
+        verify(inventory, never()).restock(any());
+        listener.onRefunded(orderId, null, new TradeSourceListener.Refunded(UUID.randomUUID(), 1_000, true, true, at));
+        verify(inventory).restock(orderId);
     }
 
     private static List<DeliveryOptionView> bothOptions() {

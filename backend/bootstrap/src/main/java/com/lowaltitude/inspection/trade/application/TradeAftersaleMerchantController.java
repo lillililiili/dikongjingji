@@ -86,7 +86,8 @@ public final class TradeAftersaleMerchantController {
     ) {
         TradeAftersaleSubjects.Subject operator = TradeAftersaleSubjects.providerOperator(authentication);
         AftersaleView view = aftersales.confirmReceipt(operator.organizationId(), operator.subjectId(), aftersaleId,
-                TradeOrderController.version(ifMatch), request.refundMinor(), request.note());
+                TradeOrderController.version(ifMatch), request.refundMinor(), request.note(),
+                !Boolean.FALSE.equals(request.restock()));
         return ResponseEntity.ok().eTag(Integer.toString(view.version())).body(view);
     }
 
@@ -128,7 +129,8 @@ public final class TradeAftersaleMerchantController {
     record RejectRequest(String reason, String note) {
     }
 
-    record ReceiptRequest(Long refundMinor, String note) {
+    /** restock 不传按 true：寄回的商品回到可售库存；商家验货勾了“商品损坏报废”时传 false。 */
+    record ReceiptRequest(Long refundMinor, String note, Boolean restock) {
     }
 
     record ReturnAddressRequest(String contactName, String phone, String address, String note) {

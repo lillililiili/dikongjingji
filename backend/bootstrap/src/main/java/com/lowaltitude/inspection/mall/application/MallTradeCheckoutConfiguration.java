@@ -126,6 +126,14 @@ public class MallTradeCheckoutConfiguration {
             public void onClosed(UUID orderId, UUID sourceRef) {
                 inventory.release(orderId);
             }
+
+            /** 实付全部退回、货还在商家手里（没发过货，或退货验收没勾“报废”）：成交的预占回到可售数。部分退款不回补。 */
+            @Override
+            public void onRefunded(UUID orderId, UUID sourceRef, Refunded refund) {
+                if (refund.fullyRefunded() && refund.goodsRestockable()) {
+                    inventory.restock(orderId);
+                }
+            }
         };
     }
 

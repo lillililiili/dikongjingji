@@ -33,6 +33,32 @@ final class TradeCompletionEvents {
         return new TradeCompletionEvents(null, List::of);
     }
 
+    /** 商城订单全额退完了：告诉监听者收回随订单给出的东西（S5-5 的赠课）。 */
+    void fullyRefunded(UUID orderId, Instant at) {
+        List<TradeOrderCompletionListener> listeners = listenerLookup.get();
+        if (listeners.isEmpty() || orders == null) {
+            return;
+        }
+        OrderRow row;
+        try {
+            row = orders.findOrder(orderId);
+        } catch (RuntimeException exception) {
+            log.error("reading refunded order {} for its listeners failed", orderId, exception);
+            return;
+        }
+        if (row == null || !TradeSourceEvents.MALL.equals(row.source())) {
+            return;
+        }
+        for (TradeOrderCompletionListener listener : listeners) {
+            try {
+                listener.onFullyRefunded(row.id(), row.buyerId(), at);
+            } catch (RuntimeException exception) {
+                log.error("telling {} that order {} was fully refunded failed", listener.getClass().getName(), orderId,
+                        exception);
+            }
+        }
+    }
+
     void completed(UUID orderId, Instant at) {
         List<TradeOrderCompletionListener> listeners = listenerLookup.get();
         if (listeners.isEmpty() || orders == null) {

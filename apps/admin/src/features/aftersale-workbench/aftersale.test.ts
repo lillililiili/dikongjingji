@@ -119,8 +119,9 @@ describe('售后接口拼法', () => {
     await api.reject(target, ' 已超过七天 ', '')
     await api.confirmReceipt(target, 41500, ' 缺少充电器 ')
     await api.rejectReceipt(target, ' 已拆封使用 ', ' 3 天内原样寄回 ')
+    await api.confirmReceipt(target, 41500, ' 外壳摔裂 ', false)
 
-    const paths = ['approval', 'rejection', 'receipt', 'receipt-rejection']
+    const paths = ['approval', 'rejection', 'receipt', 'receipt-rejection', 'receipt']
     paths.forEach((path, index) => {
       expect(requests[index]?.url).toBe(`/api/v1/provider/trade/aftersales/${ID}/${path}`)
       expect(requests[index]?.method).toBe('POST')
@@ -130,8 +131,10 @@ describe('售后接口拼法', () => {
     expect(jsonBody(requests[0])).toEqual({ contactName: '售后组', phone: '0546-1234567', address: '府前大街 1 号',
       note: null, saveAsDefault: true })
     expect(jsonBody(requests[1])).toEqual({ reason: '已超过七天', note: null })
-    expect(jsonBody(requests[2])).toEqual({ refundMinor: 41500, note: '缺少充电器' })
+    // 确认收货默认回库（restock: true）；勾了“商品损坏报废”才是 false（2026-12-02）。
+    expect(jsonBody(requests[2])).toEqual({ refundMinor: 41500, note: '缺少充电器', restock: true })
     expect(jsonBody(requests[3])).toEqual({ reason: '已拆封使用', note: '3 天内原样寄回' })
+    expect(jsonBody(requests[4])).toEqual({ refundMinor: 41500, note: '外壳摔裂', restock: false })
   })
 
   it('凭证图片带登录取二进制；默认寄回地址 GET / PUT，没设过（404）返回 null', async () => {
@@ -288,9 +291,34 @@ describe('确认收货并退款弹窗', () => {
     await settle()
 
     expect(confirmAction).toHaveBeenCalledTimes(1)
+    // 没勾“商品损坏报废”：退款到账后回库（restock true）。
     expect(confirmReceipt).toHaveBeenCalledWith(expect.objectContaining({ aftersaleId: ID, version: 4 }), 41500,
-      '缺少充电器')
+      '缺少充电器', true)
     expect(wrapper.emitted('done')?.[0]).toEqual([next])
+    wrapper.unmount()
+  })
+
+  it('勾了“商品已损坏报废”：确认框说明不回库，提交时 restock 为 false（2026-12-02）', async () => {
+    const next = aftersale({ status: 'REFUNDING' })
+    const confirmReceipt = vi.fn().mockResolvedValue(next)
+    confirmAction.mockResolvedValue(true)
+    const wrapper = mount(ReceiptDialog, {
+      props: { api: { confirmReceipt } as unknown as AftersaleApi, aftersale: aftersale() },
+      global: { plugins: [ElementPlus] },
+      attachTo: document.body,
+    })
+    await settle()
+    expect(document.body.textContent).toContain('不加回可售库存')
+
+    document.body.querySelector<HTMLInputElement>('.receipt-written-off input')!.click()
+    await settle()
+    footerButton('确认收货并退款').click()
+    await settle()
+
+    expect(confirmAction).toHaveBeenCalledWith(expect.objectContaining({
+      message: expect.stringContaining('按损坏报废处理，退款后不加回可售库存'),
+    }))
+    expect(confirmReceipt).toHaveBeenCalledWith(expect.objectContaining({ aftersaleId: ID, version: 4 }), 49900, '', false)
     wrapper.unmount()
   })
 

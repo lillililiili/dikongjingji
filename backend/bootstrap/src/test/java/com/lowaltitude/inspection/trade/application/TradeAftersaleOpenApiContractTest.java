@@ -77,7 +77,7 @@ class TradeAftersaleOpenApiContractTest {
 
     @Test
     void contractMatchesTheControllers() {
-        assertThat(OpsContractChecker.map(checker.root().get("info")).get("version")).isEqualTo("1.0.0");
+        assertThat(OpsContractChecker.map(checker.root().get("info")).get("version")).isEqualTo("1.0.1");
         checker.verifyParameters();
         checker.verifyBodies();
         checker.verifyResponseObjects();
