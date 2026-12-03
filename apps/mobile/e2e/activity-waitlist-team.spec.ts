@@ -153,6 +153,28 @@ const participants = [
 ]
 
 test.describe('候补（board EnrollWaitlist）', () => {
+  test('我的报名可重试候补并查看下一页', async ({ page }) => {
+    const empty = { items: [], page: 1, size: 20, total: 0, hasMore: false }
+    await stub(page, path => path.endsWith('/activity-enrollments') ? { body: empty } : null)
+    let failed = false
+    await page.route('**/api/v1/activity-waitlists?**', route => {
+      if (!failed) {
+        failed = true
+        return route.fulfill({ status: 503, json: {}, headers: CORS })
+      }
+      const first = new URL(route.request().url()).searchParams.get('page') === '1'
+      const ids = first ? Array.from({ length: 20 }, (_, i) => String(i)) : [WAITLIST]
+      const items = ids.map(waitlistId => waitlist({ waitlistId }))
+      return route.fulfill({ json: { ...empty, items, total: 21, hasMore: first }, headers: CORS })
+    })
+    await page.goto('/#/pages/mine/activity-enrollments')
+    await page.getByTestId('enrollments-waitlist-retry').click()
+    await expect(page.getByTestId('waitlist-open-0')).toBeVisible()
+    await page.getByTestId('enrollments-more').click()
+    await expect(page.getByTestId('waitlist-open-' + WAITLIST)).toBeAttached()
+    await expect(page.locator('[data-testid^="waitlist-open-"]')).toHaveCount(21)
+  })
+
   test('WL-001 排队中：第几位、前面几位；放弃候补要确认，之后是“已放弃”', async ({ page }) => {
     let current = waitlist()
     const calls = await stub(page, (path, method) => {
