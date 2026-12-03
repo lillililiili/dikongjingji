@@ -115,7 +115,7 @@ public interface CourseOpsMapper {
             <script>
             SELECT count(*)
             FROM mall_product
-            WHERE status <> 'DELETED'
+            WHERE status != 'DELETED'
               AND owner_organization_id = #{organizationId}
               AND id IN
               <foreach collection="productIds" item="id" open="(" separator="," close=")">#{id}</foreach>
