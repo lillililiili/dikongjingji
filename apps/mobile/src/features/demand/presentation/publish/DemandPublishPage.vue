@@ -110,6 +110,7 @@ const cancelling = ref(false)
 const keys = createDemandKeyHolder()
 let requestVersion = 0
 let providersVersion = 0
+let pendingProviderId: string | undefined
 
 // The shared city sheet sets the App's city; the demand takes the picked city as its own.
 const citySheet = useCitySheet(platformCityApi, () => {
@@ -117,6 +118,7 @@ const citySheet = useCitySheet(platformCityApi, () => {
   if (!city) return
   form.value = changeDemandCity(form.value, { code: city.code, name: city.name })
   if (fieldError.value?.field === 'cityCode') clearError()
+  void preselectProvider(requestVersion)
 })
 const {
   isOpen: citySheetOpen,
@@ -211,13 +213,14 @@ async function load(): Promise<void> {
   fieldError.value = null
   try {
     const source = props.target.demandId ?? props.target.from
+    pendingProviderId = source ? undefined : props.target.providerId
     if (!source) {
       form.value = createDemandForm(props.target.type ?? 'INSPECTION', currentFormCity())
       demandId.value = null
       await loadPublisher(token)
       if (requested !== requestVersion) return
       state.value = { kind: 'form' }
-      if (props.target.providerId) await preselectProvider(props.target.providerId, requested)
+      await preselectProvider(requested)
       return
     }
     const demand = await demandApi.read(token, source)
@@ -353,26 +356,37 @@ async function loadProviders(): Promise<void> {
 
 // Opened from a service or provider page: 仅邀请这家 when the provider can be invited for this
 // city and type, which the server's inviteable list decides; 平台匹配 otherwise, with a word why.
-async function preselectProvider(providerId: string, requested: number): Promise<void> {
+async function preselectProvider(requested: number): Promise<void> {
   const city = form.value.city
-  if (!city) return
+  const providerId = pendingProviderId
+  if (!city || !providerId) return
+  pendingProviderId = undefined
+  // 提交前先按实际服务城市核对邀请对象。
+  state.value = { kind: 'loading' }
   await loadProviders()
-  if (requested !== requestVersion || form.value.city?.code !== city.code || form.value.invited.length) return
+  if (requested !== requestVersion) return
+  state.value = { kind: 'form' }
+  if (form.value.city?.code !== city.code || form.value.invited.length) return
   if (providersState.value !== 'ready') {
-    show('没能确认要邀请的服务商，报价范围先按平台匹配', 'info')
+    pendingProviderId = providerId
+    form.value = { ...form.value, quoteScope: 'INVITE' }
+    show('服务商名单加载失败，请重新选择服务城市重试，或手动选择报价范围', 'error')
     return
   }
   const picked = preselectInvitedProvider(form.value, providers.value, providerId)
   if (!picked.found) {
+    form.value = { ...form.value, quoteScope: 'MATCH' }
     show(`这家服务商暂不接${cityShort.value}的${info.value.label}需求，报价范围先按平台匹配`, 'info')
     return
   }
+  clearError()
   form.value = picked.form
 }
 
 function pickScope(scope: 'MATCH' | 'INVITE'): void {
+  if (pendingProviderId || fieldError.value?.field === 'invitedProviderIds') clearError()
+  pendingProviderId = undefined
   form.value = { ...form.value, quoteScope: scope }
-  if (fieldError.value?.field === 'invitedProviderIds') clearError()
   if (scope === 'INVITE') openInvite()
 }
 
@@ -395,8 +409,9 @@ function toggleProvider(provider: DemandProvider): void {
     show(`最多邀请 ${MAX_INVITED_PROVIDERS} 家服务商`, 'error')
     return
   }
+  if (pendingProviderId || fieldError.value?.field === 'invitedProviderIds') clearError()
+  pendingProviderId = undefined
   form.value = toggleInvitedProvider(form.value, provider)
-  if (fieldError.value?.field === 'invitedProviderIds') clearError()
 }
 
 function failureOf(error: unknown) {

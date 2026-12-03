@@ -31,6 +31,55 @@ async function confirm(page: Page, label: string) {
 
 const deadline = () => new Date(Date.now() + 36 * 3_600_000).toISOString()
 
+async function chooseDongying(page: Page) {
+  await page.getByTestId('demand-city').click()
+  await page.locator('.city-sheet__open .city-sheet__city').filter({ hasText: '东营' }).click()
+  await expect(page.getByTestId('demand-city')).toContainText('东营')
+}
+
+for (const scope of ['INVITE', 'MATCH'] as const) {
+  test('航拍服务详情补选城市后按客户选择提交报价范围 ' + scope, async ({ page, request }) => {
+    const buyer = await signUpByApi(request, randomPhone())
+    const serviceId = 'f2100000-0000-4000-8000-000000000001'
+    const detail = await json(await request.get(API + '/api/v1/pro-services/' + serviceId, { params: { cityCode: CITY } }))
+    await openSignedIn(page, buyer.token, '/pages/proservice/detail?serviceId=' + serviceId + '&cityCode=' + CITY)
+    await page.getByTestId('pro-detail-publish').click()
+    if (scope === 'MATCH') await page.getByTestId('demand-scope-match').click()
+    await chooseDongying(page)
+    await expect(page.getByTestId('demand-scope-' + scope.toLowerCase())).toHaveAttribute('aria-checked', 'true')
+    if (scope === 'INVITE') await expect(page.getByTestId('demand-scope-invite-sub')).toContainText(detail.provider.name)
+    await page.getByTestId('demand-address').locator('input').fill('东营测试园区')
+    await page.getByTestId('demand-scope').locator('input').fill('航拍园区全景')
+    const submitting = page.waitForResponse(r => r.url().endsWith('/api/v1/demands') && r.request().method() === 'POST')
+    await page.getByTestId('demand-submit').click()
+    const created = await json(await submitting)
+    const saved = await json(await request.get(API + '/api/v1/demands/' + created.demandId, { headers: buyer.headers }))
+    expect(saved).toMatchObject({ cityCode: CITY, quoteScope: scope })
+    expect(saved.invitedProviders.map((provider: { providerId: string }) => provider.providerId))
+      .toEqual(scope === 'INVITE' ? [detail.provider.providerId] : [])
+  })
+}
+
+test('定向需求核对服务商遇到网络错误，可以重试且提交前仍要求选中邀请对象', async ({ page, request }) => {
+  const buyer = await signUpByApi(request, randomPhone())
+  const serviceId = 'f2100000-0000-4000-8000-000000000001'
+  const detail = await json(await request.get(API + '/api/v1/pro-services/' + serviceId, { params: { cityCode: CITY } }))
+  await page.route('**/api/v1/demand-providers?**', r => r.fulfill({ status: 503, json: {} }), { times: 1 })
+  await openSignedIn(page, buyer.token, '/pages/demand/publish?type=AERIAL&providerId=' + detail.provider.providerId)
+  const city = page.getByTestId('demand-city')
+  await expect(city).toBeVisible()
+  if (!(await city.innerText()).includes('东营')) await chooseDongying(page)
+  await expect(page.getByTestId('demand-notice')).toContainText('服务商名单加载失败')
+  await expect(page.getByTestId('demand-scope-invite')).toHaveAttribute('aria-checked', 'true')
+  await page.getByTestId('demand-address').locator('input').fill('东营测试园区')
+  await page.getByTestId('demand-scope').locator('input').fill('园区航拍')
+  await page.getByTestId('demand-submit').click()
+  await expect(page.getByTestId('demand-notice')).toContainText('请邀请')
+  await chooseDongying(page)
+  await expect(page.getByTestId('demand-scope-invite-sub')).toContainText(detail.provider.name)
+  await expect(page.getByTestId('demand-notice')).toHaveCount(0)
+})
+
 test('需求改价保留有效期，选定后确认方案、付款、服务商开工交付，客户验收结单', async ({ page, context, request }) => {
   test.setTimeout(180_000)
   const buyer = await signUpByApi(request, randomPhone())
@@ -247,6 +296,7 @@ test('巡检需求两家真实报价，客户转预约后由选中机构出方�
   mobile.setDefaultTimeout(15_000)
   page.setDefaultTimeout(15_000)
   await openSignedIn(mobile, buyer.token, '/pages/demand/publish?type=INSPECTION')
+  await chooseDongying(mobile)
   await mobile.getByTestId('demand-address').locator('input').fill('东营园区架空线路')
   await mobile.getByTestId('demand-scope').locator('input').fill('两公里配电线路')
   const created = mobile.waitForResponse(r => r.url().endsWith('/api/v1/demands') && r.request().method() === 'POST')
@@ -261,7 +311,7 @@ test('巡检需求两家真实报价，客户转预约后由选中机构出方�
   await page.getByRole('button', { name: '报价', exact: true }).click()
   const quoteForm = page.getByRole('dialog')
   await quoteForm.getByPlaceholder('比如 12800').fill('205')
-  await quoteForm.getByPlaceholder(/多旋翼无人机/).fill('红外巡检')
+  await quoteForm.getByLabel('做法').fill('红外巡检')
   await quoteForm.getByPlaceholder(/3 天内进场/).fill('三天内')
   await quoteForm.getByPlaceholder(/巡检报告、隐患清单/).fill('巡检报告')
   await quoteForm.getByRole('button', { name: '提交报价' }).click()
