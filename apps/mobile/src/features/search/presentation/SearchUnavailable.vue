@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// What the search pages show in a public build, where the global search is not open yet.
+// What the search pages show in a public build, where the global search is not open yet; the results
+// page also uses it, with its own words, when the link carries no keyword.
+withDefaults(defineProps<{ message?: string }>(), { message: '搜索功能尚未开通' })
 </script>
 
 <template>
   <view class="search-unavailable" data-testid="search-unavailable">
-    <text>搜索功能尚未开通</text>
+    <text>{{ message }}</text>
   </view>
 </template>
 

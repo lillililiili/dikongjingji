@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import LineIcon from '@/shared/ui/LineIcon.vue'
+import type { LineIconName } from '@/shared/ui/line-icons'
 
 import type {
   MyOrderCardAction,
@@ -20,6 +21,8 @@ const emit = defineEmits<{
   action: [action: MyOrderCardAction]
 }>()
 
+// A card without a picture shows the icon of its kind (the board OrderList draws goods as a parcel, not a calendar).
+const COVER_ICONS: Record<string, LineIconName> = { 商品: 'box', 租赁: 'rental', 服务: 'service', 报名: 'calendar', 体验: 'venue' }
 // Colours of the board OrderList: tag backgrounds and text, status words, the lines under the title.
 const TAG_COLORS: Record<MyOrderTagTone, { background: string; color: string }> = {
   ORANGE: { background: '#fff0e3', color: '#ba470b' },
@@ -82,7 +85,7 @@ const TRUCK = 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.5 1.5 0 1 0 0-.1M17 19a1.5 1
           :aria-label="props.card.coverAlt"
         />
         <view v-else class="my-order-card__cover my-order-card__cover--empty">
-          <LineIcon name="calendar" :size="26" color="#91a0b4" />
+          <LineIcon :name="COVER_ICONS[props.card.tag.label] ?? 'calendar'" :size="26" color="#91a0b4" />
         </view>
         <view class="my-order-card__body">
           <view class="my-order-card__title-line">

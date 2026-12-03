@@ -64,4 +64,5 @@ onLoad((query) => {
     @login="login"
   />
   <ContentUnavailable v-else-if="!CONTENT_PREVIEW_ENABLED" />
+  <ContentUnavailable v-else-if="target" message="链接缺少城市信息，请从发现页重新进入" />
 </template>

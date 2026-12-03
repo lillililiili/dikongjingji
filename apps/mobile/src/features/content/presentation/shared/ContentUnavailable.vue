@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// What the article and topic pages show in a public build, where the discover content is not open yet.
+// What the article and topic pages show in a public build, where the discover content is not open yet;
+// the video feed also uses it, with its own words, when neither the link nor the build names a city.
+withDefaults(defineProps<{ message?: string }>(), { message: '发现频道尚未开通' })
 </script>
 
 <template>
   <view class="content-unavailable" data-testid="content-unavailable">
-    <text>发现频道尚未开通</text>
+    <text>{{ message }}</text>
   </view>
 </template>
 

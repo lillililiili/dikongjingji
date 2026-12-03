@@ -90,7 +90,7 @@ function openChannel(target: 'PRODUCT' | 'SERVICE'): void {
       @scope-change="scope = $event"
       @correct="correct"
     />
-    <SearchUnavailable v-else />
+    <SearchUnavailable v-else message="链接缺少搜索词，请回到搜索页重新输入" />
   </template>
   <SearchUnavailable v-else-if="!SEARCH_PREVIEW_ENABLED" />
 </template>
