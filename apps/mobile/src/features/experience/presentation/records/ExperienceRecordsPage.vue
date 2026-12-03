@@ -75,6 +75,7 @@ const page = ref(1)
 const hasMore = ref(false)
 const loadingMore = ref(false)
 const bookings = ref<VenueBooking[]>([])
+const bookingLoadFailed = ref(false)
 const localVersion = ref(0)
 const now = ref(Date.now())
 let requestVersion = 0
@@ -167,6 +168,7 @@ async function load(): Promise<void> {
   if (!token) {
     records.value = []
     bookings.value = []
+    bookingLoadFailed.value = false
     hasMore.value = false
     state.value = { kind: 'ready' }
     return
@@ -185,14 +187,15 @@ async function load(): Promise<void> {
       experienceRecordApi.list(token, { page: 1, size: EXPERIENCE_RECORD_PAGE_SIZE }),
       venueBookingApi.list(token, 'UPCOMING', 1, 20).catch((error: unknown) => {
         if (isUnauthorizedError(error)) throw error
-        return { items: [] as VenueBooking[], total: 0, hasMore: false }
+        return null
       }),
     ])
     if (requested !== requestVersion) return
     records.value = loaded.items
     page.value = 1
     hasMore.value = loaded.hasMore
-    bookings.value = upcoming.items
+    bookingLoadFailed.value = upcoming === null
+    bookings.value = upcoming?.items ?? []
     state.value = { kind: 'ready' }
   } catch (error) {
     if (requested !== requestVersion) return
@@ -270,6 +273,10 @@ onBeforeUnmount(() => {
       </view>
 
       <view v-else class="records__list">
+        <view v-if="tab !== 'ONLINE' && bookingLoadFailed" class="records__state" role="status">
+          <text class="records__state-title">到馆预约加载失败</text>
+          <button class="records__state-action" data-testid="experience-records-venue-retry" @click="load">重新加载预约</button>
+        </view>
         <view
           v-for="card in shownVenueCards"
           :key="card.booking.bookingId"
@@ -290,7 +297,7 @@ onBeforeUnmount(() => {
         </view>
 
         <view v-if="tab === 'VENUE' && signedIn" class="records__venue-more">
-          <text v-if="venueCards.length === 0" class="records__state-title">还没有待到馆的预约</text>
+          <text v-if="!bookingLoadFailed && venueCards.length === 0" class="records__state-title">还没有待到馆的预约</text>
           <text class="records__link" data-testid="experience-records-all-bookings" @click="emit('openAllBookings')">全部到馆预约 ›</text>
         </view>
 
