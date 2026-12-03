@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import type { PagedListState } from '@/shared/list/paged-list-loader'
 import IconTile from '@/shared/ui/IconTile.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
@@ -24,6 +25,7 @@ const props = withDefaults(defineProps<{
   // null leaves conversations out (public builds, guests).
   conversations?: MessageConversationRow[] | null
   conversationError?: boolean
+  conversationPagination?: Pick<PagedListState<MessageConversationRow>, 'hasMore' | 'loadingMore' | 'loadMoreFailed'>
   // The category squares to show. Public builds only have 服务进度; 交易物流 and 活动提醒 come with
   // the trade and activity previews (R6-5), 系统通知 with the settings preview (S5-9).
   squares?: readonly MessageSquare[]
@@ -55,6 +57,8 @@ function pick(square: MessageSquare): void {
 }
 
 const ready = computed(() => (props.state.kind === 'ready' ? props.state : null))
+const chatPage = computed(() => filter.value ? null : props.conversationPagination)
+const hasMore = computed(() => ready.value?.hasMore || chatPage.value?.hasMore)
 const unreadOf = (square: MessageSquare): number => {
   const current = ready.value
   return current ? squareUnread(current.items, current.hasMore, square) : 0
@@ -159,7 +163,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
       </button>
     </view>
 
-    <view v-else-if="rows.length === 0 && (filter || !conversationError)" class="message-center__state" data-testid="message-empty">
+    <view v-else-if="rows.length === 0 && !hasMore && (filter || !conversationError)" class="message-center__state" data-testid="message-empty">
       <text class="message-center__state-title">{{ empty.title }}</text>
       <text class="message-center__state-copy">{{ empty.copy }}</text>
     </view>
@@ -224,9 +228,9 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
       </view>
 
       <view class="message-center__more" data-testid="message-more">
-        <text v-if="state.loadingMore">正在加载…</text>
+        <text v-if="state.loadingMore || chatPage?.loadingMore">正在加载…</text>
         <button
-          v-else-if="state.loadMoreFailed"
+          v-else-if="state.loadMoreFailed || chatPage?.loadMoreFailed"
           class="message-center__more-action"
           data-testid="message-more-retry"
           @click="emit('loadMore')"
@@ -234,7 +238,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
           加载失败，点此重试
         </button>
         <button
-          v-else-if="state.hasMore"
+          v-else-if="hasMore"
           class="message-center__more-action"
           data-testid="message-more-action"
           @click="emit('loadMore')"

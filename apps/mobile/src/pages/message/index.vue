@@ -25,6 +25,7 @@ import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-
 import { supportApi } from '@/features/support/data/support-api-client'
 import { buildSupportChatUrl, buildSupportOpenUrl } from '@/features/support/navigation/support-routes'
 import { TRADE_PREVIEW_ENABLED } from '@/features/trade/application/trade-preview'
+import { createPagedListLoader, emptyPagedList } from '@/shared/list/paged-list-loader'
 
 const MESSAGE_PATH = ROOT_TABS.find((tab) => tab.code === 'MESSAGE')?.path ?? '/pages/message/index'
 
@@ -57,9 +58,7 @@ const center = createMessageCenter({
 
 // 客服会话 (step G1, preview builds): the account's conversations, newest message first. The
 // notifications below report a rejected login.
-const conversations = ref<MessageConversationRow[] | null>(null)
-const conversationError = ref(false)
-let conversationRevision = 0
+const conversations = ref(emptyPagedList<MessageConversationRow>())
 let visibleAccount: string | null = null
 
 function currentAccount(): string | null {
@@ -68,26 +67,31 @@ function currentAccount(): string | null {
   return token ? auth.getPrincipalId() ?? token : null
 }
 
-async function loadConversations(): Promise<void> {
-  const token = getBookingAuthContext().getAccessToken()
-  const account = currentAccount()
-  const requested = ++conversationRevision
-  conversationError.value = false
-  conversations.value = null
-  if (!SUPPORT_PREVIEW_ENABLED || !token) {
-    return
-  }
-  try {
-    const page = await supportApi.listConversations(token, 1, 20)
-    if (requested !== conversationRevision) return
-    if (account !== currentAccount()) return loadConversations()
-    const now = new Date()
-    conversations.value = page.items.map((item) => toConversationRow(item, now))
-  } catch {
-    if (requested !== conversationRevision) return
-    if (account !== currentAccount()) return loadConversations()
-    conversationError.value = true
-  }
+const conversationPager = createPagedListLoader<string | null, MessageConversationRow>({
+  pageSize: 20,
+  keyOf: (row) => row.conversationId,
+  getState: () => conversations.value,
+  setState: (next) => { conversations.value = next },
+  async loadPage(account, page, size) {
+    const token = getBookingAuthContext().getAccessToken()
+    if (!SUPPORT_PREVIEW_ENABLED || !token || account !== currentAccount()) return { items: [], hasMore: false }
+    try {
+      const result = await supportApi.listConversations(token, page, size)
+      const now = new Date()
+      return { items: result.items.map((item) => toConversationRow(item, now)), hasMore: result.hasMore }
+    } finally {
+      if (account !== currentAccount() && visibleAccount === account) void loadConversations()
+    }
+  },
+})
+
+function loadConversations(): Promise<void> {
+  return conversationPager.reload(currentAccount())
+}
+
+function loadMore(): void {
+  void center.loadMore()
+  void conversationPager.loadMore()
 }
 
 function openConversation(conversationId: string): void {
@@ -121,24 +125,23 @@ onShow(() => {
   void loadConversations()
 })
 
-onReachBottom(() => {
-  void center.loadMore()
-})
+onReachBottom(loadMore)
 </script>
 
 <template>
   <view>
     <MessageCenterPage
       :state="state"
-      :conversations="conversations"
-      :conversation-error="conversationError"
+      :conversations="SUPPORT_PREVIEW_ENABLED && currentAccount() && conversations.status === 'ready' ? conversations.items : null"
+      :conversation-error="conversations.status === 'error'"
+      :conversation-pagination="conversations"
       :squares="squares"
       @login="openLogin"
       @retry="center.load()"
       @retry-conversations="loadConversations"
       @open="openMessage"
       @mark-all-read="center.markAllRead()"
-      @load-more="center.loadMore()"
+      @load-more="loadMore"
       @open-conversation="openConversation"
       @contact-platform="contactPlatform"
     />
