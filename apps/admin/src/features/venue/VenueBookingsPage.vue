@@ -27,6 +27,7 @@ const venueApi = createVenueApi(http, PROVIDER_VENUE_BASE)
 const checkinApi = createCheckinVerificationApi(http)
 
 const venues = ref<OpsVenueSummary[]>([])
+let retryVenues = false
 const manualCode = ref('')
 const verifying = ref(false)
 
@@ -36,10 +37,19 @@ const list = usePagedList<ProviderVenueBookingItem, VenueBookingFilters>(
 )
 
 async function loadVenues(): Promise<void> {
+  retryVenues = false
   try {
-    const page = await venueApi.list({ keyword: '', cityCode: '', status: '' }, 1, 100)
-    venues.value = page.items
+    const options = new Map<string, OpsVenueSummary>()
+    for (let page = 1; ; page++) {
+      const result = await venueApi.list({ keyword: '', cityCode: '', status: '' }, page, 50)
+      const previousSize = options.size
+      for (const venue of result.items) options.set(venue.venueId, venue)
+      if (!result.hasMore) break
+      if (options.size === previousSize) throw new Error('场馆列表加载不完整，请重新打开筛选框重试')
+    }
+    venues.value = [...options.values()]
   } catch (failure) {
+    retryVenues = true
     showError(failure)
   }
 }
@@ -99,7 +109,8 @@ onMounted(() => {
 
     <el-form inline @submit.prevent="list.search()">
       <el-form-item label="场馆">
-        <el-select v-model="list.filters.venueId" clearable placeholder="全部场馆" style="width: 200px" @change="list.search()">
+        <el-select v-model="list.filters.venueId" clearable placeholder="全部场馆" style="width: 200px"
+          @change="list.search()" @visible-change="open => open && retryVenues && loadVenues()">
           <el-option v-for="venue in venues" :key="venue.venueId" :label="venue.name" :value="venue.venueId" />
         </el-select>
       </el-form-item>

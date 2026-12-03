@@ -28,6 +28,7 @@ const activityApi = createActivityApi(http, PROVIDER_ACTIVITY_BASE)
 const checkinApi = createCheckinVerificationApi(http)
 
 const activities = ref<OpsActivitySummary[]>([])
+let retryActivities = false
 const manualCode = ref('')
 const verifying = ref(false)
 
@@ -37,10 +38,19 @@ const list = usePagedList<ProviderActivityTicketItem, ActivityEnrollmentFilters>
 )
 
 async function loadActivities(): Promise<void> {
+  retryActivities = false
   try {
-    const page = await activityApi.list({ keyword: '', cityCode: '', type: '', status: '' }, 1, 100)
-    activities.value = page.items
+    const options = new Map<string, OpsActivitySummary>()
+    for (let page = 1; ; page++) {
+      const result = await activityApi.list({ keyword: '', cityCode: '', type: '', status: '' }, page, 50)
+      const previousSize = options.size
+      for (const activity of result.items) options.set(activity.activityId, activity)
+      if (!result.hasMore) break
+      if (options.size === previousSize) throw new Error('活动列表加载不完整，请重新打开筛选框重试')
+    }
+    activities.value = [...options.values()]
   } catch (failure) {
+    retryActivities = true
     showError(failure)
   }
 }
@@ -104,7 +114,8 @@ onMounted(() => {
 
     <el-form inline @submit.prevent="list.search()">
       <el-form-item label="活动">
-        <el-select v-model="list.filters.activityId" clearable placeholder="全部本机构活动" style="width: 220px" @change="list.search()">
+        <el-select v-model="list.filters.activityId" clearable placeholder="全部本机构活动" style="width: 220px"
+          @change="list.search()" @visible-change="open => open && retryActivities && loadActivities()">
           <el-option v-for="activity in activities" :key="activity.activityId" :label="activity.title" :value="activity.activityId" />
         </el-select>
       </el-form-item>
