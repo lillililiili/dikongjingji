@@ -9,7 +9,7 @@ import { expectCurrentAgreement } from './support/agreement'
 import { databaseAvailable } from './support/trade-fixtures'
 
 // 免费活动报名：参与人、填写报名、报名凭证、我的报名、取消。
-// 用 dev 环境的示例活动“无人机开放体验日”（免费、不限年龄）和开发账号 dev-customer，全部走真实后端；
+// 用 dev 环境的免费开放体验日和开发账号 dev-customer，全部走真实后端；
 // 只有“已签到”“已过期”两种凭证样子用接口桩，因为签到要等到场次当天。
 // 每条用例开始前把这个账号名下待参加的报名取消、把子女删掉，再把这个账号的免费报名（连同凭证、记录）和删掉的子女
 // 从数据库清掉（有本地开发数据库容器时），所以可以反复跑，也不会在“已取消”里越积越多。
@@ -134,12 +134,17 @@ test.describe('免费活动报名', () => {
     if (databaseAvailable()) purgeFreeEnrollments()
   })
 
-  test('ENR-001 游客从首页进入开放体验日，登录后给本人报名，在我的报名里取消', async ({ page }) => {
+  test('ENR-001 游客从首页进入开放体验日，登录后给本人报名，在我的报名里取消', async ({ page, request }) => {
+    const response = await request.get(`${API}/api/v1/activities/${OPEN_DAY_ID}?cityCode=${CITY}`)
+    expect(response.status()).toBe(200)
+    const activity = await response.json()
+    expect(activity.activityId).toBe(OPEN_DAY_ID)
+    expect(activity.title).toEqual(expect.stringMatching(/\S/))
     await page.goto('/#/pages/home/index')
     await expect(page.getByTestId('home-city')).toContainText('东营')
     await page.getByTestId('home-channel-activity').click()
     await page.getByTestId(`activity-card-${OPEN_DAY_ID}`).click()
-    await expect(page.getByTestId('activity-detail-title')).toHaveText('无人机开放体验日')
+    await expect(page.getByTestId('activity-detail-title')).toHaveText(activity.title)
     const seats = page.getByTestId(`activity-session-${OPEN_DAY_SESSION}`).locator('.activity-detail__session-seats')
     const initialSeats = Number((await seats.innerText()).replace('余 ', ''))
     expect(initialSeats).toBeGreaterThan(1)
@@ -155,7 +160,7 @@ test.describe('免费活动报名', () => {
     await page.getByTestId('login-agreement').click()
     await page.locator('.inspection-login__submit').click()
 
-    await expect(page.getByTestId('activity-enroll-title')).toHaveText('无人机开放体验日')
+    await expect(page.getByTestId('activity-enroll-title')).toHaveText(activity.title)
     const sessionButton = page.getByTestId(`activity-enroll-session-${OPEN_DAY_SESSION}`)
     await expect(sessionButton).toHaveAttribute('aria-pressed', 'true')
     const self = page.locator('.activity-enroll__person').first()
@@ -176,7 +181,7 @@ test.describe('免费活动报名', () => {
     await submitOn(page).click()
 
     await expect(page.getByTestId('ticket-status-title')).toHaveText('报名成功 · 待参加')
-    await expect(page.getByTestId('ticket-activity')).toHaveText('无人机开放体验日')
+    await expect(page.getByTestId('ticket-activity')).toHaveText(activity.title)
     await expect(page.getByTestId('ticket-code')).toHaveText(/^ACT-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/)
     await expect(page.getByTestId('ticket-sign')).toHaveText('待签到 · 13:30 起')
     await expect(page.getByTestId('ticket-note')).toContainText('前可取消')
@@ -186,7 +191,7 @@ test.describe('免费活动报名', () => {
 
     // 凭证替换了报名表，返回落到活动详情。
     await page.getByTestId('ticket-back').click()
-    await expect(page.getByTestId('activity-detail-title')).toHaveText('无人机开放体验日')
+    await expect(page.getByTestId('activity-detail-title')).toHaveText(activity.title)
     await expect(seats).toHaveText(`余 ${initialSeats - 1}`)
 
     // 我的 → 活动报名 → 待参加里有这一张。
@@ -195,7 +200,7 @@ test.describe('免费活动报名', () => {
     const card = page.locator('.enrollments__card')
     await expect(card).toHaveCount(1)
     await expect(card).toContainText('待参加')
-    await expect(card).toContainText('无人机开放体验日')
+    await expect(card).toContainText(activity.title)
     await expect(card).toContainText('参与人：王女士')
     await card.locator('.enrollments__action--primary').click()
 
