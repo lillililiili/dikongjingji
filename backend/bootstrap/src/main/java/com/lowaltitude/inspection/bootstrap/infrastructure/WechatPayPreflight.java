@@ -22,6 +22,7 @@ import com.lowaltitude.inspection.trade.application.PaymentChannelDiagnostics;
 import com.lowaltitude.inspection.trade.application.TradeChannelCheckService;
 import com.lowaltitude.inspection.trade.application.TradeViews.ChannelCheckItemView;
 import com.lowaltitude.inspection.trade.infrastructure.wechat.WechatPayCredentials;
+import com.lowaltitude.inspection.trade.infrastructure.wechat.WechatPayMode;
 
 /**
  * 微信支付配置的逐项自检（S2-1）。启动时（只在真实微信模式）和支付通道自检接口都用它。
@@ -42,6 +43,7 @@ public final class WechatPayPreflight {
     /** 每一项对应的配置属性，启动失败时写在项目代号后面，照着就知道改哪个环境变量。 */
     static final Map<String, String> PROPERTIES = Map.ofEntries(
             Map.entry("ENABLED", "trade.wechat.enabled"),
+            Map.entry("MODE", "trade.wechat.mode"),
             Map.entry("API_BASE", "trade.wechat.api-base"),
             Map.entry("SP_MCHID", "trade.wechat.sp-mchid"),
             Map.entry("SP_APPID", "trade.wechat.sp-appid"),
@@ -82,9 +84,19 @@ public final class WechatPayPreflight {
         items.add(simulated
                 ? warn("ENABLED", "已开启，指向本机模拟微信：只能用于开发机，不能用于生产")
                 : pass("ENABLED", "已开启，指向真实微信支付"));
+        WechatPayMode mode = null;
+        try {
+            mode = WechatPayMode.parse(properties.mode());
+            items.add(mode == WechatPayMode.DIRECT
+                    ? pass("MODE", "普通商户直连模式：钱全部进这个直连商户号，每家商家的收款账户都要登记成它")
+                    : pass("MODE", "平台收付通模式（服务商）：钱进各家商家的二级商户号"));
+        } catch (IllegalStateException exception) {
+            items.add(fail("MODE", "商户模式只能是 PARTNER（平台收付通）或 DIRECT（普通商户直连）"));
+        }
+        boolean direct = mode == WechatPayMode.DIRECT;
         items.add(apiBase(properties.apiBase(), simulated));
-        items.add(spMchid(properties.spMchid(), simulated));
-        items.add(spAppid(properties.spAppid()));
+        items.add(spMchid(properties.spMchid(), simulated, direct));
+        items.add(spAppid(properties.spAppid(), direct));
         items.add(serialNo(properties.merchantSerialNo()));
 
         Path privatePath = properties.merchantPrivateKeyPath();
@@ -188,24 +200,28 @@ public final class WechatPayPreflight {
                 : warn("API_BASE", "接口域名不是 api.mch.weixin.qq.com 或 api2.mch.weixin.qq.com，确认不是写错了");
     }
 
-    private static ChannelCheckItemView spMchid(String value, boolean simulated) {
+    private static ChannelCheckItemView spMchid(String value, boolean simulated, boolean direct) {
+        String what = direct ? "直连商户号" : "服务商户号";
         String text = trim(value);
         if (text == null) {
-            return fail("SP_MCHID", "没有配置服务商户号（TRADE_WECHAT_SP_MCHID）");
+            return fail("SP_MCHID", "没有配置" + what + "（TRADE_WECHAT_SP_MCHID"
+                    + (direct ? "，直连可写 TRADE_WECHAT_MCHID" : "") + "）");
         }
         if (!text.matches("^[0-9]{8,32}$")) {
-            return fail("SP_MCHID", "服务商户号只能是数字");
+            return fail("SP_MCHID", what + "只能是数字");
         }
         if (!simulated && !text.matches("^[0-9]{10}$")) {
-            return warn("SP_MCHID", "服务商户号通常是 10 位数字，确认是服务商号而不是子商户号或 APPID");
+            return warn("SP_MCHID", what + "通常是 10 位数字，确认" + (direct ? "是商户号而不是 APPID" : "是服务商号而不是子商户号或 APPID"));
         }
-        return pass("SP_MCHID", "服务商户号格式对");
+        return pass("SP_MCHID", what + "格式对");
     }
 
-    private static ChannelCheckItemView spAppid(String value) {
+    private static ChannelCheckItemView spAppid(String value, boolean direct) {
         String text = trim(value);
         if (text == null) {
-            return fail("SP_APPID", "没有配置服务商的移动应用 APPID（TRADE_WECHAT_SP_APPID）");
+            return fail("SP_APPID", direct
+                    ? "没有配置直连商户绑定的移动应用 APPID（TRADE_WECHAT_SP_APPID 或 TRADE_WECHAT_APPID）"
+                    : "没有配置服务商的移动应用 APPID（TRADE_WECHAT_SP_APPID）");
         }
         if (!text.matches("^[0-9A-Za-z_]{6,32}$")) {
             return fail("SP_APPID", "APPID 格式不对");

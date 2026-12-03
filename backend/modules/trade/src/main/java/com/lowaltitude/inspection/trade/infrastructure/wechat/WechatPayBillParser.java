@@ -25,6 +25,8 @@ import com.lowaltitude.inspection.trade.application.PaymentChannelException.Kind
  *   <li>“交易状态”SUCCESS 是支付行，REFUND 是退款行（退款单号、退款金额有值，订单金额为 0）。</li>
  *   <li>金额单位是元、两位小数，这里换成分；交易时间是北京时间。</li>
  *   <li>明细后面是汇总表头（第一列“总交易单数”）和一行汇总：笔数和金额合计要和明细对得上，对不上整份不信。</li>
+ *   <li>收付通账单里收款商家在“特约商户号”列；直连账单（文档 merchant/4012791912）列一样，但“特约商户号”是 0，
+ *       收款商户就是“商户号”列，所以按模式决定从哪一列取 {@code subMchid}。</li>
  * </ul>
  */
 final class WechatPayBillParser {
@@ -34,13 +36,21 @@ final class WechatPayBillParser {
     private static final java.util.regex.Pattern YUAN = java.util.regex.Pattern.compile("^[0-9]+(\\.[0-9]{1,2})?$");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final List<String> REQUIRED = List.of(
-            "交易时间", "特约商户号", "微信订单号", "商户订单号", "交易状态", "货币种类",
+            "交易时间", "商户号", "特约商户号", "微信订单号", "商户订单号", "交易状态", "货币种类",
             "微信退款单号", "商户退款单号", "退款金额");
 
     private WechatPayBillParser() {
     }
 
+    /** 收付通账单。 */
     static List<BillLine> parse(String text) {
+        return parse(text, false);
+    }
+
+    /**
+     * @param direct true 读直连商户的账单：收款商户取“商户号”列
+     */
+    static List<BillLine> parse(String text, boolean direct) {
         // 文件开头可能带 UTF-8 的 BOM：去掉一个，免得第一列名前面多出这个字符、找不到“交易时间”。
         if (text.startsWith("\uFEFF")) {
             text = text.substring(1);
@@ -77,7 +87,7 @@ final class WechatPayBillParser {
                 // 商品名称里的逗号按文档会转义；列数还对不上，说明这一行没法可靠地读。
                 throw format("bill row " + index + " has " + row.size() + " fields, header has " + header.size());
             }
-            BillLine line = line(row, column, orderAmountColumn);
+            BillLine line = line(row, column, orderAmountColumn, direct ? "商户号" : "特约商户号");
             orderSum += line.orderAmountMinor();
             refundSum += line.refundAmountMinor();
             result.add(line);
@@ -114,7 +124,8 @@ final class WechatPayBillParser {
         return result;
     }
 
-    private static BillLine line(List<String> row, Map<String, Integer> column, String orderAmountColumn) {
+    private static BillLine line(List<String> row, Map<String, Integer> column, String orderAmountColumn,
+                                 String merchantColumn) {
         String state = value(row, column, "交易状态");
         BillLineKind kind = switch (state) {
             case "SUCCESS" -> BillLineKind.PAYMENT;
@@ -139,7 +150,7 @@ final class WechatPayBillParser {
                 kind,
                 state,
                 occurredAt,
-                blankToNull(value(row, column, "特约商户号")),
+                blankToNull(value(row, column, merchantColumn)),
                 blankToNull(value(row, column, "微信订单号")),
                 outTradeNo,
                 kind == BillLineKind.REFUND ? blankToNull(value(row, column, "微信退款单号")) : null,

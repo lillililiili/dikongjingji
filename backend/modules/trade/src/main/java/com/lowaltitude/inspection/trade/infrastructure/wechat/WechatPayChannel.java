@@ -26,10 +26,18 @@ import com.lowaltitude.inspection.trade.application.PaymentChannelException;
 import com.lowaltitude.inspection.trade.application.PaymentChannelException.Kind;
 
 /**
- * 微信支付平台收付通（服务商模式）的普通支付。接口和字段见官方文档 pay.weixin.qq.com/doc/v3/partner/：
+ * 微信支付的普通支付，两种商户模式（{@link WechatPayMode}）：
+ *
+ * <p>平台收付通（服务商模式），接口和字段见官方文档 pay.weixin.qq.com/doc/v3/partner/：
  * APP 下单 4012714669、查单 4012760568、关单 4012760574、支付回调 4012090195、申请退款 4012476892、
  * 查退款 4012476911、退款回调 4012124635、App 调起 4012090168 / 4012365868、签名验签 4012365870、
  * 回调解密 4012082320、微信支付公钥 4012925323 / 4013059017。
+ *
+ * <p>普通商户直连，文档 pay.weixin.qq.com/doc/v3/merchant/：APP 下单 4012791869、查单 4012791873、关单 4012791876、
+ * 支付回调 4012791882、申请退款 4012791892、查退款 4012791896、退款回调 4012791904、交易账单 4012791912。
+ * 直连没有“子商户”：请求体用 appid / mchid，应答和回调里也只有 mchid。为了让支付服务的核对（服务商号、子商户号）不变，
+ * 直连时把 {@code subMchid} 参数当作“收款商户号”，它必须等于配置的直连商户号；应答翻译时服务商号和子商户号都填 mchid。
+ * 也就是说直连模式下每家商家的收款账户都登记成这个直连商户号（用户 2026-12-03 决定，拿到 EDI 以前走客户自营）。
  *
  * <p>每个应答都验签：2xx 验不过就不信（UNTRUSTED）。错误应答带了签名头就必须验过，验不过当作结果不确定（RETRYABLE），
  * 不按它的错误码下结论；完全没带签名头的错误应答（比如网关直接返回的 5xx）按错误码分类——它只会让调用方重试或停下，
@@ -39,10 +47,15 @@ import com.lowaltitude.inspection.trade.application.PaymentChannelException.Kind
  */
 public final class WechatPayChannel implements PaymentChannel {
 
+    // 收付通（服务商）
     static final String APP_PREPAY = "/v3/pay/partner/transactions/app";
     static final String QUERY_BY_OUT_TRADE_NO = "/v3/pay/partner/transactions/out-trade-no/";
     static final String REFUND_APPLY = "/v3/ecommerce/refunds/apply";
     static final String REFUND_BY_OUT_REFUND_NO = "/v3/ecommerce/refunds/out-refund-no/";
+    // 普通商户直连
+    static final String DIRECT_APP_PREPAY = "/v3/pay/transactions/app";
+    static final String DIRECT_QUERY_BY_OUT_TRADE_NO = "/v3/pay/transactions/out-trade-no/";
+    static final String DIRECT_REFUNDS = "/v3/refund/domestic/refunds";
 
     static final int MAX_DESCRIPTION = 127;
     static final int MAX_REASON = 80;
@@ -97,9 +110,14 @@ public final class WechatPayChannel implements PaymentChannel {
         };
     }
 
+    /** 平台在渠道的身份：收付通是服务商号，直连是直连商户号本身。 */
     @Override
     public String providerId() {
         return credentials.spMchid();
+    }
+
+    private boolean direct() {
+        return settings.mode() == WechatPayMode.DIRECT;
     }
 
     // ---- 支付 ----
@@ -114,18 +132,25 @@ public final class WechatPayChannel implements PaymentChannel {
         require(!description.isBlank(), "description is required");
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("sp_appid", credentials.spAppid());
-        body.put("sp_mchid", credentials.spMchid());
-        body.put("sub_mchid", request.subMchid());
+        if (direct()) {
+            body.put("appid", credentials.spAppid());
+            body.put("mchid", credentials.spMchid());
+        } else {
+            body.put("sp_appid", credentials.spAppid());
+            body.put("sp_mchid", credentials.spMchid());
+            body.put("sub_mchid", request.subMchid());
+        }
         body.put("description", description);
         body.put("out_trade_no", request.outTradeNo());
         body.put("time_expire", RFC3339.format(request.payBefore().atZone(BEIJING)));
         body.put("notify_url", settings.paymentNotifyUrl().toString());
-        // 平台不分账：明确写 false，钱按普通订单结算给商家，不冻结。
-        body.put("settle_info", Map.of("profit_sharing", false));
+        if (!direct()) {
+            // 平台不分账：明确写 false，钱按普通订单结算给商家，不冻结。直连没有二级商户，不传。
+            body.put("settle_info", Map.of("profit_sharing", false));
+        }
         body.put("amount", amount(request.amountMinor()));
 
-        JsonNode response = exchange("POST", APP_PREPAY, write(body), 200).body();
+        JsonNode response = exchange("POST", direct() ? DIRECT_APP_PREPAY : APP_PREPAY, write(body), 200).body();
         String prepayId = text(response, "prepay_id");
         if (prepayId == null || !PREPAY_ID.matcher(prepayId).matches()) {
             throw format("prepay_id is missing");
@@ -136,7 +161,8 @@ public final class WechatPayChannel implements PaymentChannel {
     @Override
     public AppPayParams appPayParams(String prepayId) {
         require(prepayId != null && PREPAY_ID.matcher(prepayId).matches(), "prepay id is invalid");
-        // 下单只传了 sp_appid，所以 App 用 sp_appid，partnerId 对应填服务商号（4012090168）。
+        // 收付通：下单只传了 sp_appid，所以 App 用 sp_appid，partnerId 对应填服务商号（4012090168）。
+        // 直连：appId 就是商户的 appid，partnerId 是直连商户号（4012791878）。两种都是同一把私钥签。
         WechatPaySigner.AppSignature signature = signer.signAppPay(credentials.spAppid(), prepayId);
         return new AppPayParams(credentials.spAppid(), credentials.spMchid(), prepayId, "Sign=WXPay",
                 signature.nonceStr(), signature.timeStamp(), signature.sign());
@@ -146,7 +172,9 @@ public final class WechatPayChannel implements PaymentChannel {
     public PaymentQuery queryPayment(String subMchid, String outTradeNo) {
         requireSubMchid(subMchid);
         requireOutTradeNo(outTradeNo);
-        String path = QUERY_BY_OUT_TRADE_NO + outTradeNo + "?sp_mchid=" + credentials.spMchid() + "&sub_mchid=" + subMchid;
+        String path = direct()
+                ? DIRECT_QUERY_BY_OUT_TRADE_NO + outTradeNo + "?mchid=" + credentials.spMchid()
+                : QUERY_BY_OUT_TRADE_NO + outTradeNo + "?sp_mchid=" + credentials.spMchid() + "&sub_mchid=" + subMchid;
         Exchange exchange = exchange("GET", path, null, 200, 404);
         if (exchange.status() == 404) {
             // 404 只认 ORDER_NOT_EXIST；别的 404 交给错误处理。
@@ -166,10 +194,15 @@ public final class WechatPayChannel implements PaymentChannel {
         requireSubMchid(subMchid);
         requireOutTradeNo(outTradeNo);
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("sp_mchid", credentials.spMchid());
-        body.put("sub_mchid", subMchid);
+        if (direct()) {
+            body.put("mchid", credentials.spMchid());
+        } else {
+            body.put("sp_mchid", credentials.spMchid());
+            body.put("sub_mchid", subMchid);
+        }
         // 文档写成功是 204；200 也当成功（同样验过签）。
-        exchange("POST", QUERY_BY_OUT_TRADE_NO + outTradeNo + "/close", write(body), 204, 200);
+        exchange("POST", (direct() ? DIRECT_QUERY_BY_OUT_TRADE_NO : QUERY_BY_OUT_TRADE_NO) + outTradeNo + "/close",
+                write(body), 204, 200);
     }
 
     // ---- 退款 ----
@@ -184,8 +217,10 @@ public final class WechatPayChannel implements PaymentChannel {
                 "refund amount is invalid");
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("sub_mchid", request.subMchid());
-        body.put("sp_appid", credentials.spAppid());
+        if (!direct()) {
+            body.put("sub_mchid", request.subMchid());
+            body.put("sp_appid", credentials.spAppid());
+        }
         body.put("out_trade_no", request.outTradeNo());
         body.put("out_refund_no", request.outRefundNo());
         String reason = truncate(request.reason(), MAX_REASON);
@@ -199,7 +234,7 @@ public final class WechatPayChannel implements PaymentChannel {
         body.put("amount", amount);
         body.put("notify_url", settings.refundNotifyUrl().toString());
 
-        JsonNode response = exchange("POST", REFUND_APPLY, write(body), 200).body();
+        JsonNode response = exchange("POST", direct() ? DIRECT_REFUNDS : REFUND_APPLY, write(body), 200).body();
         String refundId = text(response, "refund_id");
         String outRefundNo = text(response, "out_refund_no");
         Long refunded = number(response.path("amount"), "refund");
@@ -213,7 +248,10 @@ public final class WechatPayChannel implements PaymentChannel {
     public RefundQuery queryRefund(String subMchid, String outRefundNo) {
         requireSubMchid(subMchid);
         require(outRefundNo != null && OUT_REFUND_NO.matcher(outRefundNo).matches(), "out refund no is invalid");
-        Exchange exchange = exchange("GET", REFUND_BY_OUT_REFUND_NO + outRefundNo + "?sub_mchid=" + subMchid, null, 200, 404);
+        String path = direct()
+                ? DIRECT_REFUNDS + "/" + outRefundNo
+                : REFUND_BY_OUT_REFUND_NO + outRefundNo + "?sub_mchid=" + subMchid;
+        Exchange exchange = exchange("GET", path, null, 200, 404);
         if (exchange.status() == 404) {
             if (!"RESOURCE_NOT_EXISTS".equals(text(exchange.body(), "code"))) {
                 throw failure(exchange.status(), exchange.body());
@@ -236,7 +274,10 @@ public final class WechatPayChannel implements PaymentChannel {
         requireSubMchid(subMchid);
         require(billDate != null, "bill date is required");
         // 不压缩：SHA1 直接对下载到的字节算，避开“压缩前还是压缩后”的问题。
-        String path = TRADE_BILL + "?bill_date=" + billDate + "&sub_mchid=" + subMchid + "&bill_type=ALL";
+        // 直连账单是商户自己的，不带 sub_mchid；账单里“特约商户号”一列是 0，商户号在“商户号”列（解析时按模式取）。
+        String path = direct()
+                ? TRADE_BILL + "?bill_date=" + billDate + "&bill_type=ALL"
+                : TRADE_BILL + "?bill_date=" + billDate + "&sub_mchid=" + subMchid + "&bill_type=ALL";
         Exchange applied = exchange("GET", path, null, 200, 400);
         if (applied.status() == 400) {
             String code = text(applied.body(), "code");
@@ -280,7 +321,7 @@ public final class WechatPayChannel implements PaymentChannel {
         } catch (java.nio.charset.CharacterCodingException exception) {
             throw format("bill is not UTF-8");
         }
-        return new TradeBill(subMchid, billDate, WechatPayBillParser.parse(text));
+        return new TradeBill(subMchid, billDate, WechatPayBillParser.parse(text, direct()));
     }
 
     /**
@@ -336,7 +377,8 @@ public final class WechatPayChannel implements PaymentChannel {
         if (payment) {
             return new PaymentNotification(id, eventType, payment(plain));
         }
-        return new RefundNotification(id, eventType, refund(plain, text(plain, "sub_mchid"), "refund_status"));
+        return new RefundNotification(id, eventType,
+                refund(plain, text(plain, direct() ? "mchid" : "sub_mchid"), "refund_status"));
     }
 
     // ---- 应答翻译 ----
@@ -355,7 +397,10 @@ public final class WechatPayChannel implements PaymentChannel {
             default -> PaymentState.OTHER;
         };
         JsonNode amount = node.path("amount");
-        PaymentQuery query = new PaymentQuery(state, rawState, text(node, "sp_mchid"), text(node, "sub_mchid"),
+        // 直连应答只有 mchid：服务商号和子商户号都填它，支付服务照原样核对。
+        String spMchid = direct() ? text(node, "mchid") : text(node, "sp_mchid");
+        String subMchid = direct() ? text(node, "mchid") : text(node, "sub_mchid");
+        PaymentQuery query = new PaymentQuery(state, rawState, spMchid, subMchid,
                 outTradeNo, text(node, "transaction_id"), number(amount, "total"), number(amount, "payer_total"),
                 text(amount, "currency"), time(node, "success_time"));
         // 付过款的单缺交易号或金额就没法核对，不能当成功；成功的还必须有付款时间。
@@ -560,8 +605,11 @@ public final class WechatPayChannel implements PaymentChannel {
         return trimmed.substring(0, trimmed.offsetByCodePoints(0, maxCodePoints));
     }
 
-    private static void requireSubMchid(String subMchid) {
+    /** 直连模式下收款商户号只能是直连商户号本身：登记成别的号，钱到不了那里，不能当作能收款。 */
+    private void requireSubMchid(String subMchid) {
         require(subMchid != null && SUB_MCHID.matcher(subMchid).matches(), "sub mchid is invalid");
+        require(!direct() || subMchid.equals(credentials.spMchid()),
+                "sub mchid must be the direct merchant id " + credentials.spMchid() + " in direct mode");
     }
 
     private static void requireOutTradeNo(String outTradeNo) {

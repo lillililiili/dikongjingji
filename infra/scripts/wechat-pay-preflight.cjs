@@ -12,7 +12,7 @@
 //   PREFLIGHT_BASE_URL          后端地址，例如 https://api.example.com；本机回环可以用 http（第 2 步必填）
 //   PREFLIGHT_LOGIN_NAME        平台运营账号（PLATFORM_OPERATOR 角色）的登录名（第 2 步必填）
 //   PREFLIGHT_PASSWORD_FILE     放这个账号密码的文件（只让自己可读）；或者 PREFLIGHT_PASSWORD（会进 shell 历史，不推荐）
-//   PREFLIGHT_SUB_MCHID         一家已在服务商后台绑定的二级商户号；不给时后端跳过查单、查退款两项
+//   PREFLIGHT_SUB_MCHID         一家已在服务商后台绑定的二级商户号（直连模式填直连商户号本身）；不给时后端跳过查单、查退款两项
 //
 //   node infra/scripts/wechat-pay-preflight.cjs            两步都做
 //   node infra/scripts/wechat-pay-preflight.cjs --offline  只做第 1 步
@@ -116,15 +116,22 @@ function checkLocal(envFile) {
     else record('本机', 'API_BASE', 'PASS', '接口域名是微信支付官方域名');
   }
 
-  // 服务商号、APPID、证书序列号、公钥 ID、APIv3 密钥
-  const mchid = (values.TRADE_WECHAT_SP_MCHID || '').trim();
-  if (!mchid) record('本机', 'SP_MCHID', 'FAIL', '没有 TRADE_WECHAT_SP_MCHID');
-  else if (!/^[0-9]{8,32}$/.test(mchid)) record('本机', 'SP_MCHID', 'FAIL', '服务商户号只能是数字');
-  else if (!simulated && !/^[0-9]{10}$/.test(mchid)) record('本机', 'SP_MCHID', 'WARN', '服务商户号通常是 10 位数字');
-  else record('本机', 'SP_MCHID', 'PASS', '服务商户号格式对');
+  // 商户模式：PARTNER 平台收付通（默认），DIRECT 普通商户直连
+  const mode = (values.TRADE_WECHAT_MODE || 'PARTNER').trim().toUpperCase();
+  const direct = mode === 'DIRECT';
+  if (mode !== 'PARTNER' && mode !== 'DIRECT') record('本机', 'MODE', 'FAIL', 'TRADE_WECHAT_MODE 只能是 PARTNER 或 DIRECT');
+  else record('本机', 'MODE', 'PASS', direct ? '普通商户直连模式：一个商户号收全部款，每家商家的收款账户都登记成它' : '平台收付通模式（服务商）');
+  const mchidWhat = direct ? '直连商户号' : '服务商户号';
 
-  const appid = (values.TRADE_WECHAT_SP_APPID || '').trim();
-  if (!appid) record('本机', 'SP_APPID', 'FAIL', '没有 TRADE_WECHAT_SP_APPID');
+  // 服务商号（直连：商户号）、APPID、证书序列号、公钥 ID、APIv3 密钥
+  const mchid = (values.TRADE_WECHAT_SP_MCHID || values.TRADE_WECHAT_MCHID || '').trim();
+  if (!mchid) record('本机', 'SP_MCHID', 'FAIL', `没有 TRADE_WECHAT_SP_MCHID${direct ? '（直连也可写 TRADE_WECHAT_MCHID）' : ''}`);
+  else if (!/^[0-9]{8,32}$/.test(mchid)) record('本机', 'SP_MCHID', 'FAIL', `${mchidWhat}只能是数字`);
+  else if (!simulated && !/^[0-9]{10}$/.test(mchid)) record('本机', 'SP_MCHID', 'WARN', `${mchidWhat}通常是 10 位数字`);
+  else record('本机', 'SP_MCHID', 'PASS', `${mchidWhat}格式对`);
+
+  const appid = (values.TRADE_WECHAT_SP_APPID || values.TRADE_WECHAT_APPID || '').trim();
+  if (!appid) record('本机', 'SP_APPID', 'FAIL', `没有 TRADE_WECHAT_SP_APPID${direct ? '（直连也可写 TRADE_WECHAT_APPID）' : ''}`);
   else if (!/^[0-9A-Za-z_]{6,32}$/.test(appid)) record('本机', 'SP_APPID', 'FAIL', 'APPID 格式不对');
   else if (!appid.startsWith('wx')) record('本机', 'SP_APPID', 'WARN', 'APPID 通常以 wx 开头');
   else record('本机', 'SP_APPID', 'PASS', 'APPID 格式对');

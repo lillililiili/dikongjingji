@@ -129,13 +129,17 @@ platform:
       biz-type: ${PLATFORM_MODERATION_TENCENT_BIZ_TYPE:}
       review-as-block: ${PLATFORM_MODERATION_REVIEW_AS_BLOCK:true}
 
-# 微信支付（平台收付通）。默认关闭；关闭时没有支付渠道，发起支付回“渠道不可用”。
+# 微信支付。默认关闭；关闭时没有支付渠道，发起支付回“渠道不可用”。
+# mode：PARTNER（默认）平台收付通——sp-mchid / sp-appid 是服务商号和服务商 APPID，钱进各商家的二级商户号；
+#       DIRECT 普通商户直连（2026-12-03 用户决定：拿到 EDI 以前走客户自营）——sp-mchid / sp-appid 就是直连商户号和它绑定的
+#       APPID（环境变量也可写 TRADE_WECHAT_MCHID / TRADE_WECHAT_APPID），钱全部进这个商户号，每家商家的收款账户都登记成它。
 # 两个 PEM 文件只给服务器上的路径；APIv3 密钥只走环境变量。都不要写进仓库。
 trade:
   wechat:
     enabled: ${TRADE_WECHAT_ENABLED:false}
-    sp-mchid: ${TRADE_WECHAT_SP_MCHID:}
-    sp-appid: ${TRADE_WECHAT_SP_APPID:}
+    mode: ${TRADE_WECHAT_MODE:PARTNER}
+    sp-mchid: ${TRADE_WECHAT_SP_MCHID:${TRADE_WECHAT_MCHID:}}
+    sp-appid: ${TRADE_WECHAT_SP_APPID:${TRADE_WECHAT_APPID:}}
     merchant-serial-no: ${TRADE_WECHAT_MERCHANT_SERIAL_NO:}
     merchant-private-key-path: ${TRADE_WECHAT_MERCHANT_PRIVATE_KEY_PATH:}
     api-v3-key: ${TRADE_WECHAT_API_V3_KEY:}

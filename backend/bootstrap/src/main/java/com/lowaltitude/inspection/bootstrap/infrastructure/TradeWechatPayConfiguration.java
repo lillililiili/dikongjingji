@@ -12,6 +12,7 @@ import com.lowaltitude.inspection.trade.application.TradeViews.ChannelCheckItemV
 import com.lowaltitude.inspection.trade.infrastructure.wechat.JdkWechatPayTransport;
 import com.lowaltitude.inspection.trade.infrastructure.wechat.WechatPayChannel;
 import com.lowaltitude.inspection.trade.infrastructure.wechat.WechatPayCredentials;
+import com.lowaltitude.inspection.trade.infrastructure.wechat.WechatPayMode;
 import com.lowaltitude.inspection.trade.infrastructure.wechat.WechatPaySettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -62,7 +63,7 @@ public class TradeWechatPayConfiguration {
 
     static WechatPaySettings settings(TradeWechatPayProperties properties) {
         return new WechatPaySettings(properties.apiBase(), properties.paymentNotifyUrl(),
-                properties.refundNotifyUrl(), properties.signatureTolerance());
+                properties.refundNotifyUrl(), properties.signatureTolerance(), WechatPayMode.parse(properties.mode()));
     }
 
     static WechatPayCredentials credentials(TradeWechatPayProperties properties) {

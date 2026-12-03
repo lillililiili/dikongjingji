@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Trade API
-  version: 0.12.0
+  version: 0.12.1
   description: |-
     0.12.0（2026-12-02，交易迁移 V014，接口不变）：三处状态机收尾。
     - 退款到账回补库存：订单实付全部退回、货还在商家手里（从没发过货、没自提过，或售后退货验收没勾“商品损坏报废”）时，
@@ -112,6 +112,8 @@ info:
 
     渠道与资金（用户 2026-11-18 确认）：
     - 唯一的支付渠道是微信支付，产品是“平台收付通”的普通支付：每笔钱直接进卖出商品的商家（二级商户）自己的商户号，
+      （2026-12-03 起后端另有“普通商户直连”模式：拿到 EDI 以前走客户自营，一个直连商户号收全部款，每家商家的收款账户都登记成它；
+      接口、状态和错误码不变，只有服务端配置 trade.wechat.mode 不同）
       平台不经手资金。下单不带分账标记，不冻结、不分账、不抽佣。
     - 商家必须先登记好收款账户（微信子商户号）才能下单；没登记的商家提交订单时拒绝（TRADE_MERCHANT_PAYMENT_UNAVAILABLE）。
     - 订单状态只由服务端根据渠道结果改：付款只认验签通过的支付回调，或服务端主动向微信查单的结果。App 说“付好了”只会触发一次查单。
@@ -807,7 +809,7 @@ paths:
         - name: subMchid
           in: query
           required: false
-          description: 用来查单的二级商户号（已在微信服务商后台和服务商号绑定），8–32 位数字
+          description: 用来查单的二级商户号（已在微信服务商后台和服务商号绑定），8–32 位数字；直连模式（MODE 为 DIRECT）下填直连商户号本身
           schema:
             type: string
             pattern: "^[0-9]{8,32}$"
@@ -1601,7 +1603,7 @@ components:
         code:
           type: string
           description: |-
-            检查项代号：ENABLED、API_BASE、SP_MCHID、SP_APPID、MERCHANT_SERIAL_NO、MERCHANT_PRIVATE_KEY、MERCHANT_PRIVATE_KEY_FILE、
+            检查项代号：ENABLED、MODE（PARTNER 平台收付通 / DIRECT 普通商户直连）、API_BASE、SP_MCHID、SP_APPID、MERCHANT_SERIAL_NO、MERCHANT_PRIVATE_KEY、MERCHANT_PRIVATE_KEY_FILE、
             API_V3_KEY、PLATFORM_PUBLIC_KEY_ID、PLATFORM_PUBLIC_KEY、KEYS_DISTINCT、PAYMENT_NOTIFY_URL、REFUND_NOTIFY_URL、
             CHANNEL、QUERY_PAYMENT、QUERY_REFUND（以后可能增加，客户端不要只认这几个）
         status:

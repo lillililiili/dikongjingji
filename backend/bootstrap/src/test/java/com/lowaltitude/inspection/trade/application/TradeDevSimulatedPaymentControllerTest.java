@@ -65,7 +65,7 @@ class TradeDevSimulatedPaymentControllerTest {
     }
 
     private TradeDevSimulatedPaymentController controller(boolean enabled, String base, int status) {
-        return new TradeDevSimulatedPaymentController(payments, new TradeWechatPayProperties(enabled, null, null, null,
+        return new TradeDevSimulatedPaymentController(payments, new TradeWechatPayProperties(enabled, null, null, null, null,
                 null, null, null, null, URI.create(base), null, null, null, null, null), uri -> {
                     calls.add(uri);
                     return status;

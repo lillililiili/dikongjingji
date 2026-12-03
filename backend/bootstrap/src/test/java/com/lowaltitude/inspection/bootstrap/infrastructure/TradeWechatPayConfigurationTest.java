@@ -82,6 +82,19 @@ class TradeWechatPayConfigurationTest {
     }
 
     @Test
+    void theDirectMerchantModeBuildsTheSameChannelAndAnUnknownModeStopsStartup() {
+        enabled().withPropertyValues("trade.wechat.mode=DIRECT").run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context).hasSingleBean(PaymentChannel.class);
+            assertThat(context.getBean(TradeWechatPayProperties.class).mode()).isEqualTo("DIRECT");
+        });
+        enabled().withPropertyValues("trade.wechat.mode=ecommerce").run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(rootMessage(context.getStartupFailure())).contains("trade.wechat.mode");
+        });
+    }
+
+    @Test
     void aMissingKeyFileStopsStartupNamingOnlyTheProperty() {
         enabled().withPropertyValues("trade.wechat.merchant-private-key-path=" + secrets.resolve("missing.pem")).run(context -> {
             assertThat(context).hasFailed();

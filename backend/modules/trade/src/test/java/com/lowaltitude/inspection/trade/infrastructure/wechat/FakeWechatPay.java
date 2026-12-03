@@ -73,6 +73,16 @@ final class FakeWechatPay implements WechatPayTransport {
         return new WechatPayChannel(settings(), credentials(), this, clock, () -> "NONCE" + (++nonceCounter));
     }
 
+    /** 普通商户直连：同一套密钥，SP_MCHID / SP_APPID 就是直连商户号和它的 APPID。 */
+    static WechatPaySettings directSettings() {
+        WechatPaySettings partner = settings();
+        return new WechatPaySettings(null, partner.paymentNotifyUrl(), partner.refundNotifyUrl(), null, WechatPayMode.DIRECT);
+    }
+
+    WechatPayChannel directChannel() {
+        return new WechatPayChannel(directSettings(), credentials(), this, clock, () -> "NONCE" + (++nonceCounter));
+    }
+
     // ---- 应答 ----
 
     void reply(Response response) {

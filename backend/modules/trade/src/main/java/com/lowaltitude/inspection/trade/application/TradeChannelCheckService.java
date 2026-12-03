@@ -52,7 +52,8 @@ public class TradeChannelCheckService {
     }
 
     /**
-     * @param subMchid 用来查单的二级商户号（在微信服务商后台已绑定的那家）；不给时跳过向渠道发请求的两项
+     * @param subMchid 用来查单的二级商户号（在微信服务商后台已绑定的那家）；直连模式下填直连商户号本身；
+     *                 不给时跳过向渠道发请求的两项
      */
     public ChannelCheckView run(String subMchid) {
         String sub = subMchid == null || subMchid.isBlank() ? null : subMchid.trim();
@@ -88,6 +89,8 @@ public class TradeChannelCheckService {
             return item("QUERY_PAYMENT", WARN, "微信说自检单号存在（" + query.rawState() + "），请人工核对");
         } catch (PaymentChannelException exception) {
             return item("QUERY_PAYMENT", FAIL, "查单失败：" + explain(exception));
+        } catch (IllegalArgumentException exception) {
+            return item("QUERY_PAYMENT", FAIL, "渠道不接受这个子商户号（直连模式下只能填直连商户号本身）");
         } catch (RuntimeException exception) {
             return item("QUERY_PAYMENT", FAIL, "查单出错：" + exception.getClass().getSimpleName());
         }
@@ -103,6 +106,8 @@ public class TradeChannelCheckService {
             return item("QUERY_REFUND", WARN, "微信说自检退款单号存在（" + query.rawState() + "），请人工核对");
         } catch (PaymentChannelException exception) {
             return item("QUERY_REFUND", FAIL, "查退款失败：" + explain(exception));
+        } catch (IllegalArgumentException exception) {
+            return item("QUERY_REFUND", FAIL, "渠道不接受这个子商户号（直连模式下只能填直连商户号本身）");
         } catch (RuntimeException exception) {
             return item("QUERY_REFUND", FAIL, "查退款出错：" + exception.getClass().getSimpleName());
         }
@@ -127,7 +132,7 @@ public class TradeChannelCheckService {
                 case "SIGN_ERROR" -> "微信说请求签名不对，检查 API 证书序列号和私钥是否同一张证书（" + code + status + "）";
                 case "MCH_NOT_EXISTS" -> "服务商号或子商户号不存在（" + code + status + "）";
                 case "NO_AUTH", "INVALID_REQUEST" ->
-                        "没有权限：子商户号没有和服务商号绑定，或服务商没有开通这个产品（" + code + status + "）";
+                        "没有权限：收付通是子商户号没有和服务商号绑定或没开通产品；直连是商户号没开通 APP 支付（" + code + status + "）";
                 case "PARAM_ERROR" -> "参数不对，检查服务商号和子商户号（" + code + status + "）";
                 default -> "微信拒绝了请求（" + code + status + "）";
             };

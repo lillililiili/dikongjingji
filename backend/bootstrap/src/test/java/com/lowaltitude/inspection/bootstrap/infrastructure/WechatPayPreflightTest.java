@@ -62,7 +62,12 @@ class WechatPayPreflightTest {
 
     private static TradeWechatPayProperties properties(URI apiBase, String mchid, Path key, String apiV3, Path pub,
                                                        URI notify) {
-        return new TradeWechatPayProperties(true, mchid, "wxd678efh567hg6787", "5157F09EFDC096DE15EBE81A47057A7232F1B8E1",
+        return properties(null, apiBase, mchid, key, apiV3, pub, notify);
+    }
+
+    private static TradeWechatPayProperties properties(String mode, URI apiBase, String mchid, Path key, String apiV3,
+                                                       Path pub, URI notify) {
+        return new TradeWechatPayProperties(true, mode, mchid, "wxd678efh567hg6787", "5157F09EFDC096DE15EBE81A47057A7232F1B8E1",
                 key, apiV3, "PUB_KEY_ID_0114232134912410000000000000", pub, apiBase, notify, notify, null, null, null);
     }
 
@@ -77,7 +82,7 @@ class WechatPayPreflightTest {
         List<ChannelCheckItemView> items = WechatPayPreflight.inspect(complete);
 
         assertThat(WechatPayPreflight.mode(complete)).isEqualTo("WECHAT");
-        assertThat(statuses(items)).containsOnlyKeys("ENABLED", "API_BASE", "SP_MCHID", "SP_APPID", "MERCHANT_SERIAL_NO",
+        assertThat(statuses(items)).containsOnlyKeys("ENABLED", "MODE", "API_BASE", "SP_MCHID", "SP_APPID", "MERCHANT_SERIAL_NO",
                 "MERCHANT_PRIVATE_KEY", "MERCHANT_PRIVATE_KEY_FILE", "API_V3_KEY", "PLATFORM_PUBLIC_KEY_ID",
                 "PLATFORM_PUBLIC_KEY", "KEYS_DISTINCT", "PAYMENT_NOTIFY_URL", "REFUND_NOTIFY_URL");
         Map<String, String> results = statuses(items);
@@ -107,6 +112,36 @@ class WechatPayPreflightTest {
                 .message()
                 .doesNotContain("too-short-secret")
                 .doesNotContain(secrets.toString());
+    }
+
+    @Test
+    void theDirectMerchantModeIsReportedAndWordedAsAMerchant() {
+        TradeWechatPayProperties direct = properties("direct", null, "1900000001", privateKey, API_V3_KEY, publicKey, CALLBACK);
+
+        List<ChannelCheckItemView> items = WechatPayPreflight.inspect(direct);
+
+        Map<String, String> results = statuses(items);
+        results.remove("MERCHANT_PRIVATE_KEY_FILE");
+        assertThat(results.values()).containsOnly("PASS");
+        assertThat(items).filteredOn(item -> "MODE".equals(item.code())).extracting(ChannelCheckItemView::message)
+                .singleElement().asString().contains("直连");
+        assertThat(items).filteredOn(item -> "SP_MCHID".equals(item.code())).extracting(ChannelCheckItemView::message)
+                .singleElement().asString().contains("直连商户号");
+        assertThat(WechatPayPreflight.requireStartable(direct)).isEmpty();
+
+        TradeWechatPayProperties missing = properties("DIRECT", null, null, privateKey, API_V3_KEY, publicKey, CALLBACK);
+        assertThat(WechatPayPreflight.inspect(missing)).filteredOn(item -> "SP_MCHID".equals(item.code()))
+                .extracting(ChannelCheckItemView::message).singleElement().asString().contains("TRADE_WECHAT_MCHID");
+    }
+
+    @Test
+    void anUnknownModeFailsStartupNamingTheProperty() {
+        TradeWechatPayProperties unknown = properties("ecommerce", null, "1900000001", privateKey, API_V3_KEY, publicKey, CALLBACK);
+
+        assertThat(statuses(WechatPayPreflight.inspect(unknown))).containsEntry("MODE", "FAIL");
+        assertThatThrownBy(() -> WechatPayPreflight.requireStartable(unknown))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("trade.wechat.mode");
     }
 
     @Test
@@ -152,7 +187,7 @@ class WechatPayPreflightTest {
 
     @Test
     void aDisabledChannelSaysSoAndNothingElse() {
-        TradeWechatPayProperties disabled = new TradeWechatPayProperties(false, null, null, null, null, null, null, null,
+        TradeWechatPayProperties disabled = new TradeWechatPayProperties(false, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null);
 
         assertThat(WechatPayPreflight.mode(disabled)).isEqualTo("DISABLED");

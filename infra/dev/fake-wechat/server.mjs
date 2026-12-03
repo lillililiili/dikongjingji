@@ -6,6 +6,9 @@
 //   FAKE_WECHAT_PORT          默认 17460
 //   FAKE_WECHAT_BACKEND_URL   后端地址（回调发到这里），默认 http://127.0.0.1:8080
 //   FAKE_WECHAT_AUTO_REFUND_MS 大于 0 时，受理退款这么久以后自动给出“退款成功”并发回调（现场演示用）；默认 0，由控制入口给结果
+//   FAKE_WECHAT_MODE          partner（默认）模拟平台收付通；direct 模拟普通商户直连（2026-12-03）：路径是 /v3/pay/transactions/*、
+//                             /v3/refund/domestic/refunds，请求和应答只有 appid / mchid，账单不带 sub_mchid。backend.env 会写上
+//                             TRADE_WECHAT_MODE；直连时商家的收款账户都要登记成 SP_MCHID（1900000001）。
 // 回调和账单都按微信文档的格式签名、加密；它只是测试替身，真实微信的差别只有联调能发现。
 // 实现：APP 下单、按商户单号查单、关单；应答用“平台私钥”签名，后端用对应公钥验。
 // 控制入口（不签名，只在 127.0.0.1）：
@@ -34,6 +37,7 @@ const SECRETS = path.join(STATE, 'secrets');
 const BACKEND_URL = (process.env.FAKE_WECHAT_BACKEND_URL || 'http://127.0.0.1:8080').replace(/\/+$/, '');
 const PORT = Number(process.env.FAKE_WECHAT_PORT || 17460);
 const AUTO_REFUND_MS = Number(process.env.FAKE_WECHAT_AUTO_REFUND_MS || 0);
+const DIRECT = (process.env.FAKE_WECHAT_MODE || 'partner').toLowerCase() === 'direct';
 const SP_MCHID = '1900000001';
 const SP_APPID = 'wxdevfakeapp000001';
 const MERCHANT_SERIAL = '5157F09EFDC096DE15EBE81A47057A7232F1B8E1';
@@ -55,6 +59,7 @@ function ensureSecrets() {
   const apiV3 = fs.readFileSync(file('apiv3.txt'), 'utf8').trim();
   fs.writeFileSync(path.join(STATE, 'backend.env'), [
     'TRADE_WECHAT_ENABLED=true',
+    `TRADE_WECHAT_MODE=${DIRECT ? 'DIRECT' : 'PARTNER'}`,
     `TRADE_WECHAT_SP_MCHID=${SP_MCHID}`,
     `TRADE_WECHAT_SP_APPID=${SP_APPID}`,
     `TRADE_WECHAT_MERCHANT_SERIAL_NO=${MERCHANT_SERIAL}`,
@@ -119,12 +124,13 @@ function rfc3339(date) {
 
 function queryView(order) {
   const view = {
-    sp_appid: SP_APPID, sp_mchid: SP_MCHID, sub_mchid: order.sub_mchid, out_trade_no: order.out_trade_no,
+    ...(DIRECT ? { appid: SP_APPID, mchid: SP_MCHID } : { sp_appid: SP_APPID, sp_mchid: SP_MCHID, sub_mchid: order.sub_mchid }),
+    out_trade_no: order.out_trade_no,
     trade_type: 'APP', trade_state: order.state, trade_state_desc: order.state,
     amount: { total: order.paid_total ?? order.total, payer_total: order.paid_total ?? order.total, currency: 'CNY', payer_currency: 'CNY' },
   };
   if (order.state === 'SUCCESS') {
-    Object.assign(view, { transaction_id: order.transaction_id, success_time: order.success_time, bank_type: 'OTHERS', payer: { sp_openid: 'o-dev-fake' } });
+    Object.assign(view, { transaction_id: order.transaction_id, success_time: order.success_time, bank_type: 'OTHERS', payer: DIRECT ? { openid: 'o-dev-fake' } : { sp_openid: 'o-dev-fake' } });
   }
   return view;
 }
@@ -142,7 +148,8 @@ function refundView(refund) {
 
 async function notifyRefund(refund) {
   const plain = JSON.stringify({
-    sp_mchid: SP_MCHID, sub_mchid: refund.sub_mchid, out_trade_no: refund.out_trade_no, transaction_id: refund.transaction_id,
+    ...(DIRECT ? { mchid: SP_MCHID } : { sp_mchid: SP_MCHID, sub_mchid: refund.sub_mchid }),
+    out_trade_no: refund.out_trade_no, transaction_id: refund.transaction_id,
     out_refund_no: refund.out_refund_no, refund_id: refund.refund_id, refund_status: refund.status,
     ...(refund.status === 'SUCCESS' ? { success_time: refund.success_time } : {}),
     user_received_account: '支付用户零钱',
@@ -171,16 +178,16 @@ function buildBill(date, subMchid) {
     if (order.sub_mchid !== subMchid || !order.success_time || order.success_time.slice(0, 10) !== date) continue;
     if (billRules.drop.has(order.out_trade_no)) continue;
     const amount = billRules.amount.get(order.out_trade_no) ?? order.paid_total ?? order.total;
-    rows.push([billTime(order.success_time), SP_APPID, SP_MCHID, subMchid, '', order.transaction_id, order.out_trade_no, 'o-dev-fake', 'APP', 'SUCCESS', 'OTHERS', 'CNY', yuanOf(amount), '0.00', '0', '0', '0.00', '0.00', '', '', (order.description || '').replace(/,/g, '，'), '', '0.00', '0.00%', yuanOf(amount), '0.00', '']);
+    rows.push([billTime(order.success_time), SP_APPID, SP_MCHID, DIRECT ? '0' : subMchid, '', order.transaction_id, order.out_trade_no, 'o-dev-fake', 'APP', 'SUCCESS', 'OTHERS', 'CNY', yuanOf(amount), '0.00', '0', '0', '0.00', '0.00', '', '', (order.description || '').replace(/,/g, '，'), '', '0.00', '0.00%', yuanOf(amount), '0.00', '']);
   }
   for (const refund of refunds.values()) {
     if (refund.sub_mchid !== subMchid || refund.create_time.slice(0, 10) !== date) continue;
     if (billRules.drop.has(refund.out_refund_no)) continue;
     const amount = billRules.amount.get(refund.out_refund_no) ?? refund.refund;
-    rows.push([billTime(refund.create_time), SP_APPID, SP_MCHID, subMchid, '', refund.transaction_id, refund.out_trade_no, 'o-dev-fake', 'APP', 'REFUND', 'OTHERS', 'CNY', '0.00', '0.00', refund.refund_id, refund.out_refund_no, yuanOf(amount), '0.00', 'ORIGINAL', refund.status === 'SUCCESS' ? 'SUCCESS' : 'PROCESSING', '', '', '0.00', '0.00%', '0.00', yuanOf(amount), '']);
+    rows.push([billTime(refund.create_time), SP_APPID, SP_MCHID, DIRECT ? '0' : subMchid, '', refund.transaction_id, refund.out_trade_no, 'o-dev-fake', 'APP', 'REFUND', 'OTHERS', 'CNY', '0.00', '0.00', refund.refund_id, refund.out_refund_no, yuanOf(amount), '0.00', 'ORIGINAL', refund.status === 'SUCCESS' ? 'SUCCESS' : 'PROCESSING', '', '', '0.00', '0.00%', '0.00', yuanOf(amount), '']);
   }
   if (billRules.extra === subMchid) {
-    rows.push([`${date} 12:00:00`, SP_APPID, SP_MCHID, subMchid, '', '4200000000' + crypto.randomInt(1000000, 9999999), 'PFAKE' + crypto.randomInt(100000, 999999), 'o-dev-fake', 'APP', 'SUCCESS', 'OTHERS', 'CNY', '9.90', '0.00', '0', '0', '0.00', '0.00', '', '', '平台没有的单', '', '0.00', '0.00%', '9.90', '0.00', '']);
+    rows.push([`${date} 12:00:00`, SP_APPID, SP_MCHID, DIRECT ? '0' : subMchid, '', '4200000000' + crypto.randomInt(1000000, 9999999), 'PFAKE' + crypto.randomInt(100000, 999999), 'o-dev-fake', 'APP', 'SUCCESS', 'OTHERS', 'CNY', '9.90', '0.00', '0', '0', '0.00', '0.00', '', '', '平台没有的单', '', '0.00', '0.00%', '9.90', '0.00', '']);
   }
   if (rows.length === 0) return null;
   const sum = (index) => yuanOf(rows.reduce((total, row) => total + Math.round(Number(row[index]) * 100), 0));
@@ -192,7 +199,7 @@ function buildBill(date, subMchid) {
 }
 
 async function notify(order, id) {
-  const plain = JSON.stringify({ ...queryView(order), sp_mchid: SP_MCHID });
+  const plain = JSON.stringify(queryView(order));
   const nonce = crypto.randomBytes(6).toString('hex');
   const cipher = crypto.createCipheriv('aes-256-gcm', keys.apiV3, Buffer.from(nonce, 'utf8'));
   cipher.setAAD(Buffer.from('transaction', 'utf8'));
@@ -305,9 +312,17 @@ const server = http.createServer((req, res) => {
       const problem = checkAuthorization(req, body);
       if (problem) return reply(res, 401, { code: 'SIGN_ERROR', message: `签名错误（${problem}）` });
 
-      if (req.method === 'POST' && url.pathname === '/v3/pay/partner/transactions/app') {
+      // 直连和收付通的路径不同，接错模式的路径回 404，像真的一样。
+      const PAY = DIRECT ? '/v3/pay/transactions' : '/v3/pay/partner/transactions';
+      if (req.method === 'POST' && url.pathname === `${PAY}/app`) {
         const request = JSON.parse(body);
-        if (request.sp_mchid !== SP_MCHID || request.sp_appid !== SP_APPID) return reply(res, 400, { code: 'APPID_MCHID_NOT_MATCH', message: 'appid 和 mchid 不匹配' });
+        if (DIRECT) {
+          if (request.mchid !== SP_MCHID || request.appid !== SP_APPID) return reply(res, 400, { code: 'APPID_MCHID_NOT_MATCH', message: 'appid 和 mchid 不匹配' });
+          // 直连没有子商户：订单记在直连商户号下，对账和查单都按它。
+          request.sub_mchid = SP_MCHID;
+        } else if (request.sp_mchid !== SP_MCHID || request.sp_appid !== SP_APPID) {
+          return reply(res, 400, { code: 'APPID_MCHID_NOT_MATCH', message: 'appid 和 mchid 不匹配' });
+        }
         const existing = orders.get(request.out_trade_no);
         if (existing) {
           if (existing.total !== request.amount.total || existing.sub_mchid !== request.sub_mchid) return reply(res, 403, { code: 'OUT_TRADE_NO_USED', message: '商户订单号重复' });
@@ -322,25 +337,30 @@ const server = http.createServer((req, res) => {
         orders.set(order.out_trade_no, order);
         return reply(res, 200, { prepay_id: order.prepay_id });
       }
-      const query = url.pathname.match(/^\/v3\/pay\/partner\/transactions\/out-trade-no\/([^/]+)$/);
+      const query = url.pathname.startsWith(`${PAY}/out-trade-no/`) && url.pathname.slice(PAY.length + 14).match(/^([^/]+)$/);
       if (req.method === 'GET' && query) {
         const order = orders.get(query[1]);
-        if (!order || url.searchParams.get('sub_mchid') !== order.sub_mchid || url.searchParams.get('sp_mchid') !== SP_MCHID) {
+        const merchantOk = DIRECT ? url.searchParams.get('mchid') === SP_MCHID
+          : url.searchParams.get('sub_mchid') === order?.sub_mchid && url.searchParams.get('sp_mchid') === SP_MCHID;
+        if (!order || !merchantOk) {
           return reply(res, 404, { code: 'ORDER_NOT_EXIST', message: '订单不存在' });
         }
         return reply(res, 200, queryView(order));
       }
-      const close = url.pathname.match(/^\/v3\/pay\/partner\/transactions\/out-trade-no\/([^/]+)\/close$/);
+      const close = url.pathname.startsWith(`${PAY}/out-trade-no/`) && url.pathname.slice(PAY.length + 14).match(/^([^/]+)\/close$/);
       if (req.method === 'POST' && close) {
         const order = orders.get(close[1]);
+        const closeRequest = JSON.parse(body || '{}');
+        if (DIRECT ? closeRequest.mchid !== SP_MCHID : closeRequest.sp_mchid !== SP_MCHID) return reply(res, 400, { code: 'PARAM_ERROR', message: '商户号不对' });
         if (!order) return reply(res, 404, { code: 'ORDER_NOT_EXIST', message: '订单不存在' });
-        if (order.state === 'SUCCESS') return reply(res, 403, { code: 'TRADE_ERROR', message: '订单已支付' });
+        if (order.state === 'SUCCESS' || order.state === 'REFUND') return reply(res, 403, { code: 'TRADE_ERROR', message: '订单已支付' });
         order.state = 'CLOSED';
         return reply(res, 204);
       }
       if (req.method === 'GET' && url.pathname === '/v3/bill/tradebill') {
         const date = url.searchParams.get('bill_date');
-        const sub = url.searchParams.get('sub_mchid');
+        if (DIRECT && url.searchParams.has('sub_mchid')) return reply(res, 400, { code: 'PARAM_ERROR', message: '直连账单不带 sub_mchid' });
+        const sub = DIRECT ? SP_MCHID : url.searchParams.get('sub_mchid');
         if (url.searchParams.get('bill_type') !== 'ALL' || !/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return reply(res, 400, { code: 'PARAM_ERROR', message: '参数错误' });
         if (billRules.creating) return reply(res, 400, { code: 'STATEMENT_CREATING', message: '账单生成中' });
         const bytes = buildBill(date, sub);
@@ -357,8 +377,14 @@ const server = http.createServer((req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
         return res.end(bytes);
       }
-      if (req.method === 'POST' && url.pathname === '/v3/ecommerce/refunds/apply') {
+      const REFUND_PATH = DIRECT ? '/v3/refund/domestic/refunds' : '/v3/ecommerce/refunds/apply';
+      if (req.method === 'POST' && url.pathname === REFUND_PATH) {
         const request = JSON.parse(body);
+        if (DIRECT) {
+          if (request.sub_mchid !== undefined || request.sp_appid !== undefined) return reply(res, 400, { code: 'PARAM_ERROR', message: '直连退款不带服务商字段' });
+          request.sub_mchid = SP_MCHID;
+          request.sp_appid = SP_APPID;
+        }
         if (rejectNextRefund) {
           const code = rejectNextRefund; rejectNextRefund = null;
           return reply(res, 403, { code, message: '模拟拒绝退款' });
@@ -386,10 +412,12 @@ const server = http.createServer((req, res) => {
         if (AUTO_REFUND_MS > 0) setTimeout(() => settleRefund(refund), AUTO_REFUND_MS);
         return reply(res, 200, { refund_id: refund.refund_id, out_refund_no: refund.out_refund_no, create_time: refund.create_time, amount: { refund: refund.refund, payer_refund: refund.refund, currency: 'CNY' } });
       }
-      const refundQuery = url.pathname.match(/^\/v3\/ecommerce\/refunds\/out-refund-no\/([^/]+)$/);
+      const refundQuery = DIRECT
+        ? url.pathname.match(/^\/v3\/refund\/domestic\/refunds\/([^/]+)$/)
+        : url.pathname.match(/^\/v3\/ecommerce\/refunds\/out-refund-no\/([^/]+)$/);
       if (req.method === 'GET' && refundQuery) {
         const refund = refunds.get(refundQuery[1]);
-        if (!refund || url.searchParams.get('sub_mchid') !== refund.sub_mchid) return reply(res, 404, { code: 'RESOURCE_NOT_EXISTS', message: '退款单不存在' });
+        if (!refund || (!DIRECT && url.searchParams.get('sub_mchid') !== refund.sub_mchid)) return reply(res, 404, { code: 'RESOURCE_NOT_EXISTS', message: '退款单不存在' });
         return reply(res, 200, refundView(refund));
       }
       return reply(res, 404, { code: 'NOT_FOUND', message: 'fake wechat does not implement this' });
@@ -400,4 +428,4 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, '127.0.0.1', () => console.log(`fake wechat pay on http://127.0.0.1:${PORT}`));
+server.listen(PORT, '127.0.0.1', () => console.log(`fake wechat pay (${DIRECT ? 'direct merchant' : 'partner'}) on http://127.0.0.1:${PORT}`));
