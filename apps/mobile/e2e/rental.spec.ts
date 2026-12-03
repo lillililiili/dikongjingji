@@ -218,6 +218,7 @@ test.describe('设备租赁', () => {
   let buyer: Session
   let merchant: Session
   let addressId: string
+  let productName: string
 
   test.beforeAll(async ({ request }) => {
     test.skip(!databaseAvailable(), '开发数据库容器没有运行')
@@ -226,6 +227,11 @@ test.describe('设备租赁', () => {
     test.skip(!buyerSession || !merchantSession, '本地后端没有开发账号（不是 dev 配置）')
     buyer = buyerSession as Session
     merchant = merchantSession as Session
+    const detail = await request.get(`${API}/api/v1/mall/products/${DOG_PRODUCT}`, { params: { cityCode: CITY } })
+    await expect(detail).toBeOK()
+    const product = await detail.json()
+    expect(product).toMatchObject({ productId: DOG_PRODUCT, name: expect.stringMatching(/\S/) })
+    productName = product.name
   })
 
   test.beforeEach(async ({ request }) => {
@@ -244,13 +250,13 @@ test.describe('设备租赁', () => {
 
     // 商品详情：选能在线收款的商家，“联系询价”进询价单。
     await page.goto(`/#/pages/mall/product?productId=${DOG_PRODUCT}&cityCode=${CITY}`)
-    await expect(page.getByTestId('mall-product-name')).toHaveText('巡检机器狗')
+    await expect(page.getByTestId('mall-product-name')).toHaveText(productName)
     await page.getByTestId(`mall-offer-${DOG_OFFER}`).click()
     await expect(page.getByTestId('mall-product-primary')).toHaveText('联系询价')
     await page.getByTestId('mall-product-primary').click()
 
     // 填写租赁询价单：设备、台数、起租日和天数、参考租金、地点、交接和归还、身份、说明。
-    await expect(page.getByTestId('rental-inquiry-name')).toHaveText('巡检机器狗')
+    await expect(page.getByTestId('rental-inquiry-name')).toHaveText(productName)
     await expect(page.getByTestId('rental-inquiry-merchant')).toHaveText('出租方 示例机器人商家')
     await expect(page.getByTestId('rental-inquiry-price')).toHaveText('¥380/天 起')
     await page.getByTestId('rental-qty-plus').click()
@@ -335,7 +341,7 @@ test.describe('设备租赁', () => {
     await expect(page.getByTestId('cashier-countdown')).toHaveText(/^剩余支付时间 (30:00|2\d:\d\d) · 超时订单关闭，需重新询价$/)
     await expect(page.getByTestId('cashier-payee')).toHaveText('示例机器人商家')
     // 画板 CashierRental：租赁合同、收款方（经平台支付渠道）、付款节点。
-    await expect(page.getByTestId('cashier-rental-contract')).toContainText('巡检机器狗 ×1 · ')
+    await expect(page.getByTestId('cashier-rental-contract')).toContainText(`${productName} ×1 · `)
     await expect(page.getByTestId('cashier-rental-contract')).toContainText('共 4 天')
     await expect(page.getByTestId('cashier-rental-node')).toHaveText('租金 ¥1,490 · 合同确认后一次付清')
     await expect(page.getByTestId('cashier-order-no')).toHaveText(/^RO\d{16}$/)
@@ -395,7 +401,7 @@ test.describe('设备租赁', () => {
 
     // 合同：只读，编号、金额、签约主体、条款；没有下载。
     await page.getByTestId('rental-order-contract').click()
-    await expect(page.getByTestId('rental-contract-name')).toHaveText('巡检机器狗租赁合同')
+    await expect(page.getByTestId('rental-contract-name')).toHaveText(`${productName}租赁合同`)
     await expect(page.getByTestId('rental-contract-tag')).toHaveText('已履行完毕')
     await expect(page.getByTestId('rental-contract-no')).toHaveText(/^RC\d{14}$/)
     await expect(page.getByTestId('rental-contract-amount')).toHaveText('¥1,490')
@@ -409,14 +415,14 @@ test.describe('设备租赁', () => {
 
     // 再次租赁 → 商品详情。
     await page.getByTestId('rental-order-action').click()
-    await expect(page.getByTestId('mall-product-name')).toHaveText('巡检机器狗')
+    await expect(page.getByTestId('mall-product-name')).toHaveText(productName)
 
     // 需求与报价里的询价单：已确认，能看报价和订单。
     await page.goto('/?n=list#/pages/mine/demands')
     const card = page.getByTestId(`rental-inquiry-card-${inquiryId}`)
     await expect(card.getByTestId('rental-inquiry-card-status')).toHaveText('已确认')
     await expect(card.getByTestId('rental-inquiry-card-line')).toHaveText('已确认合同 · ¥1,490')
-    await expect(card).toContainText('巡检机器狗 租赁询价')
+    await expect(card).toContainText(`${productName} 租赁询价`)
     await expect(card).toContainText('询价单')
     await card.getByTestId(`rental-inquiry-card-order-${inquiryId}`).click()
     await expect(order).toHaveAttribute('data-status', 'ENDED')
@@ -433,7 +439,7 @@ test.describe('设备租赁', () => {
     await expect(page.getByTestId('rental-quote-status')).toContainText('这几天设备已排满')
     await expect(page.getByTestId('rental-quote-close')).toHaveCount(0)
     await page.getByTestId('rental-quote-reinquire').click()
-    await expect(page.getByTestId('rental-inquiry-name')).toHaveText('巡检机器狗')
+    await expect(page.getByTestId('rental-inquiry-name')).toHaveText(productName)
     await expect(page.getByTestId('rental-inquiry-merchant')).toHaveText('出租方 示例机器人商家')
 
     // 报价单上关闭（有报价时说明档期不再保留）。
@@ -470,7 +476,7 @@ test.describe('设备租赁', () => {
     await page.getByTestId('demand-filter-closed').click()
     await expect(page.locator('[data-testid^="rental-inquiry-card-"][data-status]')).toHaveCount(3)
     await card.getByTestId(`rental-inquiry-card-reinquire-${pending.inquiryId}`).click()
-    await expect(page.getByTestId('rental-inquiry-name')).toHaveText('巡检机器狗')
+    await expect(page.getByTestId('rental-inquiry-name')).toHaveText(productName)
   })
 
   test('RENT-003 不能在线收款的出租方：打开就说明原因（商品详情 1.2.0 起告诉页面）、不能提交；登录前先去登录', async ({ page }) => {
