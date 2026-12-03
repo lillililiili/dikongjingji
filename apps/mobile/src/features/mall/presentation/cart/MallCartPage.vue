@@ -771,11 +771,12 @@ button::after {
 }
 
 .cart__invalid-clear {
-  min-height: 44px;
+  height: 44px;
   margin-left: auto;
   padding-left: 12px;
   color: #ba470b;
   font-size: 14px;
+  line-height: 44px;
 }
 
 .cart__invalid-item {

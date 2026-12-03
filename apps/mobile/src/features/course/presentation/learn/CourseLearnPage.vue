@@ -440,8 +440,11 @@ button::after {
 }
 
 .course-learn__state-action {
+  display: inline-flex;
   min-height: 44px;
   padding: 0 20px;
+  align-items: center;
+  justify-content: center;
   border-radius: 22px;
   color: #ffffff;
   background: #ff6a00;

@@ -857,9 +857,12 @@ function showCustomerService(): void {
 }
 
 .catalog-state__action {
+  display: inline-flex;
   min-width: 112px;
   height: 44px;
   margin-top: 18px;
+  align-items: center;
+  justify-content: center;
   border: 0;
   border-radius: 23px;
   color: #ffffff;

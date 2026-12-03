@@ -478,8 +478,11 @@ button::after {
 }
 
 .favorites__retry {
+  display: inline-flex;
   height: 36px;
   padding: 0 16px;
+  align-items: center;
+  justify-content: center;
   border: 1px solid #c9d3e1;
   border-radius: 999px;
   color: #202c42;

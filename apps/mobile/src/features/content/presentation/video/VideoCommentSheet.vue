@@ -258,22 +258,30 @@ button::after {
 
 .comments__name-line {
   display: flex;
+  max-width: 100%;
+  min-width: 0;
   align-items: center;
   gap: 6px;
 }
 
 .comments__name {
+  min-width: 0;
+  overflow: hidden;
   color: #738096;
   font-size: 12px;
   line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .comments__author {
+  flex-shrink: 0;
   padding: 0 4px;
   border-radius: 4px;
   color: #ba470b;
   background: #fff0e3;
   font-size: 11px;
+  white-space: nowrap;
 }
 
 .comments__text {

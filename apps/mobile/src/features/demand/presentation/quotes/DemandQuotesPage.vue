@@ -428,6 +428,7 @@ button::after {
 
 .demand-quotes__card-head {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 8px;
 }
@@ -443,11 +444,15 @@ button::after {
 
 .demand-quotes__cert {
   flex: none;
+  max-width: 36%;
+  min-width: 0;
+  overflow: hidden;
   padding: 1px 6px;
   border-radius: 6px;
   color: #11804a;
   background: #e2f6ed;
   font-size: 11px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

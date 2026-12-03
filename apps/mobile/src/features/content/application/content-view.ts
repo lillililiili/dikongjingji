@@ -122,12 +122,74 @@ export function topicDateRange(topic: Pick<ContentTopicCard, 'startsOn' | 'endsO
   return `${dayOf(topic.startsOn)}–${dayOf(topic.endsOn)}${topic.sample ? '（示例）' : ''}`
 }
 
-/** Two columns of the waterfall, filled in turn as on the board. */
-export function splitColumns<T>(items: readonly T[]): [T[], T[]] {
+const WATERFALL_COLUMN_GAP = 10
+
+function estimateTextWidthEm(text: string): number {
+  let width = 0
+  for (const ch of Array.from(text)) {
+    const code = ch.codePointAt(0) ?? 0
+    width += code <= 0x7f ? 0.55 : 1
+  }
+  return width
+}
+
+/**
+ * Estimates a card's rendered height (px) on the 390-wide Discover board so the waterfall can
+ * place the next card in the shorter column without waiting for async DOM layout.
+ */
+export function estimateWaterfallCardHeight(
+  card: Pick<ContentArticleCard, 'kind' | 'title' | 'video' | 'coverImage' | 'sample'>,
+): number {
+  const titleEm = estimateTextWidthEm(card.title.trim())
+  if (card.kind === 'VIDEO') {
+    const cover = card.video?.orientation === 'LANDSCAPE' ? 200 : 236
+    const lines = Math.max(1, Math.ceil((titleEm + (card.sample ? 2 : 0)) / 11))
+    return cover + 8 + lines * 20 + 34
+  }
+  if (card.coverImage) {
+    const lines = Math.max(1, Math.ceil((titleEm + (card.sample ? 2 : 0)) / 11))
+    return 120 + 8 + lines * 20 + 36
+  }
+  // Plain tint block without a cover picture: title sits inside the min-height 120px cover.
+  const plainLines = Math.max(1, Math.ceil(titleEm / 10))
+  const cover = Math.max(120, 34 + plainLines * 22 + 12)
+  return cover + (card.sample ? 23 : 0) + 36
+}
+
+/**
+ * Two columns of the waterfall: places each item into the shorter column when an item height
+ * estimator is given (ties go to the left column), or alternates in turn by default.
+ */
+export function splitColumns<T>(
+  items: readonly T[],
+  estimateHeight?: (item: T) => number,
+  gap: number = WATERFALL_COLUMN_GAP,
+): [T[], T[]] {
   const left: T[] = []
   const right: T[] = []
-  items.forEach((item, index) => (index % 2 === 0 ? left : right).push(item))
+  if (!estimateHeight) {
+    items.forEach((item, index) => (index % 2 === 0 ? left : right).push(item))
+    return [left, right]
+  }
+  let leftHeight = 0
+  let rightHeight = 0
+  for (const item of items) {
+    const height = Math.max(1, estimateHeight(item))
+    if (leftHeight <= rightHeight) {
+      left.push(item)
+      leftHeight += (left.length > 1 ? gap : 0) + height
+    } else {
+      right.push(item)
+      rightHeight += (right.length > 1 ? gap : 0) + height
+    }
+  }
   return [left, right]
+}
+
+export function splitWaterfallColumns(
+  items: readonly ContentArticleCard[],
+): [ContentArticleCard[], ContentArticleCard[]] {
+  return splitColumns(items, estimateWaterfallCardHeight, WATERFALL_COLUMN_GAP)
 }
 
 // 推荐 and 视频 are two-column waterfalls; 案例 and 知识 rows of articles; 赛事 and 研学 rows of activities.

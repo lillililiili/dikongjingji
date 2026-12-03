@@ -11,7 +11,9 @@ import discoverRouteSource from '../../../pages/discover/index.vue?raw'
 import contentFlagSource from '../application/content-preview.ts?raw'
 import {
   articleMetaLine,
+  estimateWaterfallCardHeight,
   splitColumns,
+  splitWaterfallColumns,
   topicDateRange,
 } from '../application/content-view'
 import {
@@ -112,6 +114,55 @@ describe('content view', () => {
     expect(topicDateRange({ startsOn: '2026-11-01', endsOn: '2026-11-30', sample: true })).toBe('11/01–11/30（示例）')
     expect(topicDateRange({ startsOn: '2026-11-01', endsOn: '2026-11-30', sample: false })).toBe('11/01–11/30')
     expect(splitColumns([1, 2, 3, 4, 5])).toEqual([[1, 3, 5], [2, 4]])
+  })
+
+  it('balances mixed video and article waterfall columns by estimated height without shifting earlier pages', () => {
+    const cover = { url: 'https://img.example.com/a.jpg', alt: '封面' }
+    const article = (id: string, title = '航拍前的检查清单：场地、天气和电量') =>
+      articleCard({ articleId: id, kind: 'KNOWLEDGE', title, coverImage: cover })
+    const video = (id: string, orientation: 'PORTRAIT' | 'LANDSCAPE', title = '机器狗园区夜巡实录') =>
+      articleCard({
+        articleId: id,
+        kind: 'VIDEO',
+        title,
+        coverImage: cover,
+        video: { durationSeconds: 90, orientation },
+      })
+
+    expect(estimateWaterfallCardHeight(video('vp', 'PORTRAIT')))
+      .toBeGreaterThan(estimateWaterfallCardHeight(video('vl', 'LANDSCAPE')))
+    expect(estimateWaterfallCardHeight(video('vl', 'LANDSCAPE')))
+      .toBeGreaterThan(estimateWaterfallCardHeight(article('a0')))
+
+    // Reproduces the 13-item sequence where odd/even splitting pushed all portrait videos + tail card left.
+    const all = [
+      article('lead', '新发布的城市案例导览'),
+      video('v-robot', 'LANDSCAPE', '3 分钟看懂编程机器人'),
+      video('v-dog', 'PORTRAIT', '机器狗园区夜巡实录'),
+      article('k-drone', '新手买无人机前，先弄清这 4 件事'),
+      video('v-contest', 'PORTRAIT', '编程挑战赛精彩回顾'),
+      article('c-survey', '无人机航测如何三天出图'),
+      video('v-camp', 'PORTRAIT', '研学营的一天'),
+      article('c-solar', '光伏电站巡检：热斑是怎么被找出来的'),
+      article('c-dog', '一台机器狗如何完成园区夜间巡逻'),
+      article('k-robot', '给孩子选编程机器人，看这 5 点'),
+      article('k-check', '航拍前的检查清单：场地、天气和电量'),
+      video('v-aerial', 'LANDSCAPE', '4K 航拍黄河口'),
+      video('v-survey', 'LANDSCAPE', '无人机航测三天出图'),
+    ]
+
+    const columnHeight = (col: typeof all) =>
+      col.reduce((sum, item, idx) => sum + (idx > 0 ? 10 : 0) + estimateWaterfallCardHeight(item), 0)
+
+    const [firstLeft, firstRight] = splitWaterfallColumns(all.slice(0, 10))
+    const [fullLeft, fullRight] = splitWaterfallColumns(all)
+
+    expect(Math.abs(columnHeight(firstLeft) - columnHeight(firstRight))).toBeLessThan(120)
+    expect(Math.abs(columnHeight(fullLeft) - columnHeight(fullRight)))
+      .toBeLessThan(estimateWaterfallCardHeight(all[all.length - 1]))
+    // Appending page 2 must not move any card from page 1 to the other column.
+    expect(fullLeft.slice(0, firstLeft.length).map((c) => c.articleId)).toEqual(firstLeft.map((c) => c.articleId))
+    expect(fullRight.slice(0, firstRight.length).map((c) => c.articleId)).toEqual(firstRight.map((c) => c.articleId))
   })
 })
 

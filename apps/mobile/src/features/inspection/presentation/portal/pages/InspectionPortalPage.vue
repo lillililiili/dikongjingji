@@ -333,9 +333,12 @@ function viewAllServices(): void {
 }
 
 .portal-state__action {
+  display: inline-flex;
   min-width: 112px;
   min-height: 44px;
   margin-top: 18px;
+  align-items: center;
+  justify-content: center;
   border: 0;
   border-radius: 999px;
   color: #ffffff;

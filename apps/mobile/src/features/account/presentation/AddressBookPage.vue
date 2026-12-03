@@ -458,28 +458,38 @@ button::after {
 
 .addresses__name-line {
   display: flex;
+  max-width: 100%;
+  min-width: 0;
   align-items: center;
   gap: 8px;
 }
 
 .addresses__name {
+  min-width: 0;
+  overflow: hidden;
   font-size: 16px;
   font-weight: 700;
   line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .addresses__phone {
+  flex: none;
   color: #536178;
   font-size: 14px;
+  white-space: nowrap;
 }
 
 .addresses__default {
+  flex: none;
   padding: 0 6px;
   border-radius: 6px;
   color: #ba470b;
   background: #fff0e3;
   font-size: 12px;
   line-height: 18px;
+  white-space: nowrap;
 }
 
 .addresses__line {

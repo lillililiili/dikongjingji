@@ -516,9 +516,12 @@ button {
 }
 
 .city-sheet__state button {
+  display: inline-flex;
   min-width: 96px;
   min-height: 44px;
   padding: 0 18px;
+  align-items: center;
+  justify-content: center;
   border: 1px solid #ff6a00;
   border-radius: 22px;
   color: #ba470b;

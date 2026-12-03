@@ -36,7 +36,7 @@ import {
   formatContentDay,
   isWaterfallChannel,
   shortCityName,
-  splitColumns,
+  splitWaterfallColumns,
   topicDateRange,
 } from '../../application/content-view'
 import {
@@ -111,7 +111,7 @@ const view = computed<'loading' | 'error' | 'empty' | 'list' | 'no-city'>(() => 
 })
 const isGrid = computed(() => isWaterfallChannel(feed.value.channel))
 const articles = computed(() => articleEntries(feed.value.entries))
-const columns = computed(() => splitColumns(articles.value))
+const columns = computed(() => splitWaterfallColumns(articles.value))
 const activities = computed(() => feed.value.entries.flatMap((entry) => (entry.kind === 'ACTIVITY' ? [entry.activity] : [])))
 const sectionTitle = computed(() => {
   if (feed.value.channel === 'EVENTS') return '近期赛事与活动'

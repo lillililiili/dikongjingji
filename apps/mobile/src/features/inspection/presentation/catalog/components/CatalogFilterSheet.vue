@@ -214,8 +214,11 @@ function apply(): void {
 }
 
 .catalog-sheet__option {
+  display: flex;
   height: 40px;
   padding: 0 8px;
+  align-items: center;
+  justify-content: center;
   border: 1px solid transparent;
   border-radius: 8px;
   color: #4c5158;
@@ -289,7 +292,10 @@ function apply(): void {
 }
 
 .catalog-sheet__button {
+  display: flex;
   height: 46px;
+  align-items: center;
+  justify-content: center;
   border-radius: 24px;
   font-size: 15px;
   font-weight: 650;
