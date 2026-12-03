@@ -327,14 +327,41 @@ describe('我的订单 loading', () => {
     expect(pages).toEqual([1])
   })
 
-  it('keeps the regular list bounded for sources it must sort on the device', async () => {
+  it('limits the initial history load and continues from the next server page until the last order', async () => {
     const pages: number[] = []
-    const fake = apis({ inspection: async (_stage, page) => {
+    const fake = apis({ inspection: async (_stage, page, size) => {
       pages.push(page)
-      return { items: [inspection({ reservationId: String(page) })], hasMore: true }
+      const offset = (page - 1) * size
+      const items = Array.from({ length: Math.min(size, 1001 - offset) }, (_, i) =>
+        inspection({ reservationId: String(offset + i + 1) }))
+      return { items, hasMore: offset + items.length < 1001 }
     } })
-    await loadFirstMyOrderPages(fake, 'token', [{ kind: 'INSPECTION', stage: 'ALL' }])
+    const sources: MyOrderSource[] = [{ kind: 'INSPECTION', stage: 'ALL' }]
+    const first = await loadFirstMyOrderPages(fake, 'token', sources)
     expect(pages).toHaveLength(20)
+    expect(first[0]).toMatchObject({ page: 20, hasMore: true })
+    expect(mergedItems(first, MY_ORDER_KEYS)).toHaveLength(1000)
+    const more = await loadMoreMyOrders(fake, 'token', sources, first)
+    expect(pages).toEqual(Array.from({ length: 21 }, (_, i) => i + 1))
+    expect(more[0]).toMatchObject({ page: 21, hasMore: false })
+    expect(mergedItems(more, MY_ORDER_KEYS)).toHaveLength(1001)
+    expect(more[0].items.some((item) => item.id === 'inspection:1001')).toBe(true)
+  })
+
+  it('keeps visible history ordered when a later server page contains more recently submitted orders', async () => {
+    const fake = apis({ inspection: async (_stage, page) => {
+      // Server pages follow the last update, while the customer list follows the submission date.
+      const day = String(page === 1 ? 1 : page === 20 ? 19 : page === 21 ? 28 : 10).padStart(2, '0')
+      return { items: [inspection({ reservationId: String(page), submittedAt: '2026-11-' + day + 'T00:00:00Z' })], hasMore: page < 22 }
+    } })
+    const sources: MyOrderSource[] = [{ kind: 'INSPECTION', stage: 'ALL' }]
+    const first = await loadFirstMyOrderPages(fake, 'token', sources)
+    const visible = mergedItems(first, MY_ORDER_KEYS)
+    expect(visible).toHaveLength(20)
+    const next = await loadMoreMyOrders(fake, 'token', sources, first)
+    const ids = mergedItems(next, MY_ORDER_KEYS).map(item => item.id)
+    expect(ids[0]).toBe('inspection:21')
+    expect(ids).toEqual(expect.arrayContaining(visible.map(item => item.id)))
   })
 
   it('merges goods and rentals by order time, newest first, loading the next page that decides', async () => {
