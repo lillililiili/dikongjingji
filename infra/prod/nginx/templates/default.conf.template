@@ -27,6 +27,9 @@ map $uri $admin_cache_control {
     ~^/assets/ "public, max-age=2592000, immutable";
 }
 
+# 公开逆地理编码接口按来源地址限流，防止刷高德 Web 服务配额（App 拖动停稳 500ms 才查一次）。
+limit_req_zone $binary_remote_addr zone=map_regeo:10m rate=1r/s;
+
 # 80：只做证书验证和跳转。容器健康检查也打这里。
 server {
     listen 80 default_server;
@@ -75,6 +78,13 @@ server {
     # App 售后凭证允许上传 5 MiB 的图片，预留 multipart 表单边界空间。
     location = /api/v1/trade/aftersale-images {
         client_max_body_size 6m;
+        include /etc/nginx/templates/api-proxy.inc;
+    }
+
+    # 公开逆地理编码接口网关限流（contracts/openapi-platform-resources.yaml 1.1.0）。
+    location = /api/v1/platform/map/regeo {
+        limit_req zone=map_regeo burst=10 nodelay;
+        limit_req_status 429;
         include /etc/nginx/templates/api-proxy.inc;
     }
 
@@ -127,6 +137,12 @@ server {
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options nosniff always;
     add_header Cache-Control $admin_cache_control;
+
+    location = /api/v1/platform/map/regeo {
+        limit_req zone=map_regeo burst=10 nodelay;
+        limit_req_status 429;
+        include /etc/nginx/templates/api-proxy.inc;
+    }
 
     location /api/ {
         # 与后端 multipart 请求上限相同，允许上传运营素材与资质附件。
