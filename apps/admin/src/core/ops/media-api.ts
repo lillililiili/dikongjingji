@@ -1,6 +1,9 @@
+import { getActivePinia } from 'pinia'
+
+import { useSessionStore } from '@/core/auth/session'
 import type { ApiClient } from '@/core/http/api-client'
 
-// 契约 contracts/openapi-ops-media.yaml 1.0.0：运营端素材上传与预览。
+// 契约 contracts/openapi-ops-media.yaml 1.0.0 & openapi-provider-supply.yaml 1.0.0：运营端与商家工作台素材上传与预览。
 
 export type OpsMediaKind = 'IMAGE' | 'VIDEO'
 
@@ -54,15 +57,28 @@ export function isHttpsUrl(value: string): boolean {
   }
 }
 
-export function createMediaApi(http: ApiClient) {
+export const OPS_MEDIA_BASE = '/api/v1/ops/media'
+export const PROVIDER_MEDIA_BASE = '/api/v1/provider/media'
+
+export function defaultMediaBase(): string {
+  if (!getActivePinia()) return OPS_MEDIA_BASE
+  const roles = useSessionStore().roles
+  if (roles.includes('PROVIDER_OPERATOR') && !roles.includes('PLATFORM_OPERATOR')) {
+    return PROVIDER_MEDIA_BASE
+  }
+  return OPS_MEDIA_BASE
+}
+
+export function createMediaApi(http: ApiClient, base?: string) {
+  const resolveBase = () => base ?? defaultMediaBase()
   return {
     upload(file: Blob, fileName: string): Promise<OpsMedia> {
       const form = new FormData()
       form.append('file', file, fileName)
-      return http.request<OpsMedia>('POST', '/api/v1/ops/media', { form })
+      return http.request<OpsMedia>('POST', resolveBase(), { form })
     },
     preview(fileName: string): Promise<{ blob: Blob, fileName: string | null }> {
-      return http.download(`/api/v1/ops/media/${encodeURIComponent(fileName)}`)
+      return http.download(`${resolveBase()}/${encodeURIComponent(fileName)}`)
     },
   }
 }

@@ -21,7 +21,12 @@ import PageSection from '@/core/ui/PageSection.vue'
 import CityMultiSelect from '@/features/organization/CityMultiSelect.vue'
 import ProviderSelect from '@/features/organization/ProviderSelect.vue'
 
-import { createProServiceApi, type OpsProService } from './proservice-api'
+import {
+  createProServiceApi,
+  OPS_PROSERVICE_BASE,
+  PROVIDER_PROSERVICE_BASE,
+  type OpsProService,
+} from './proservice-api'
 import {
   CATEGORY_OPTIONS,
   CHANGE_ACTION_LABELS,
@@ -32,7 +37,7 @@ import {
   LABEL_LISTS,
   LIMITS,
   LINE_LISTS,
-  proServiceRules,
+  proServiceRulesFor,
   PUBLISH_FIELD_LABELS,
   statusOption,
   toRequest,
@@ -41,9 +46,14 @@ import {
   type ProServiceForm,
 } from './proservice-rules'
 
+const props = defineProps<{
+  merchant?: boolean
+}>()
+
 const route = useRoute()
 const router = useRouter()
-const api = createProServiceApi(http)
+const api = createProServiceApi(http, props.merchant ? PROVIDER_PROSERVICE_BASE : OPS_PROSERVICE_BASE)
+const rules = computed(() => proServiceRulesFor(Boolean(props.merchant)))
 
 const formRef = ref<FormInstance>()
 const form = reactive<ProServiceForm>(emptyForm())
@@ -54,7 +64,7 @@ const loadError = ref('')
 const busy = ref(false)
 const problem = ref('')
 
-const serviceId = computed(() => (route.name === 'pro-service-new' ? '' : String(route.params.serviceId ?? '')))
+const serviceId = computed(() => (typeof route.params.serviceId === 'string' ? route.params.serviceId : ''))
 const creating = computed(() => serviceId.value === '')
 const typeMeta = computed(() => typeOption(form.type))
 const dirty = computed(() => detail.value !== null
@@ -134,7 +144,10 @@ async function save(): Promise<void> {
     } else {
       const created = await api.create(request)
       notifyRecorded('新建服务', '改动记录')
-      await router.replace({ name: 'pro-service', params: { serviceId: created.serviceId } })
+      await router.replace({
+        name: props.merchant ? 'workbench-pro-service' : 'pro-service',
+        params: { serviceId: created.serviceId },
+      })
     }
   } catch (failure) {
     explain(failure)
@@ -192,7 +205,7 @@ onMounted(() => {
       <el-tag v-if="detail" :type="statusOption(detail.status).tag" class="status">
         {{ statusOption(detail.status).label }}
       </el-tag>
-      <el-button @click="router.push({ name: 'pro-services' })">返回列表</el-button>
+      <el-button @click="router.push({ name: merchant ? 'workbench-pro-services' : 'pro-services' })">返回列表</el-button>
       <template v-if="detail">
         <el-button v-if="detail.status === 'PUBLISHED'" type="danger" plain :loading="busy" @click="changeStatus(false)">
           下架
@@ -207,9 +220,9 @@ onMounted(() => {
     </el-alert>
     <el-alert v-if="problem" class="problem" type="warning" :title="problem" :closable="false" show-icon />
 
-    <el-form v-if="!loadError" ref="formRef" v-loading="loading" :disabled="loading || busy" :model="form" :rules="proServiceRules" label-width="110px">
+    <el-form v-if="!loadError" ref="formRef" v-loading="loading" :disabled="loading || busy" :model="form" :rules="rules" label-width="110px">
       <h2 class="group">基本信息</h2>
-      <el-form-item label="服务商" prop="providerId">
+      <el-form-item v-if="!merchant" label="服务商" prop="providerId">
         <ProviderSelect v-model="form.providerId" :current-name="detail?.providerName" />
       </el-form-item>
       <el-form-item label="类型">
@@ -231,7 +244,7 @@ onMounted(() => {
       <el-form-item label="封面">
         <MediaField v-model="form.coverUrl" />
       </el-form-item>
-      <el-form-item label="综合排序">
+      <el-form-item v-if="!merchant" label="综合排序">
         <el-input-number v-model="form.sortOrder" :min="0" :max="9999" />
         <span class="hint">小的在前</span>
       </el-form-item>

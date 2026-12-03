@@ -24,6 +24,8 @@ import ProviderSelect from '@/features/organization/ProviderSelect.vue'
 
 import {
   createInspectionCatalogApi,
+  OPS_INSPECTION_BASE,
+  PROVIDER_INSPECTION_BASE,
   type OpsInspectionCategory,
   type OpsInspectionService,
 } from './inspection-catalog-api'
@@ -39,16 +41,21 @@ import {
   PRICE_MODE_OPTIONS,
   PRIMARY_ACTION_OPTIONS,
   PUBLISH_FIELD_LABELS,
-  serviceRules,
+  serviceRulesFor,
   serviceStatus,
   toRequest,
   type InspectionServiceForm,
   type ItemRow,
 } from './inspection-catalog-rules'
 
+const props = defineProps<{
+  merchant?: boolean
+}>()
+
 const route = useRoute()
 const router = useRouter()
-const api = createInspectionCatalogApi(http)
+const api = createInspectionCatalogApi(http, props.merchant ? PROVIDER_INSPECTION_BASE : OPS_INSPECTION_BASE)
+const rules = computed(() => serviceRulesFor(Boolean(props.merchant)))
 
 const formRef = ref<FormInstance>()
 const form = reactive<InspectionServiceForm>(emptyForm())
@@ -60,7 +67,7 @@ const loadError = ref('')
 const busy = ref(false)
 const problem = ref('')
 
-const serviceId = computed(() => (route.name === 'inspection-service-new' ? '' : String(route.params.serviceId ?? '')))
+const serviceId = computed(() => (typeof route.params.serviceId === 'string' ? route.params.serviceId : ''))
 const creating = computed(() => serviceId.value === '')
 const projectQuote = computed(() => form.priceMode === 'PROJECT_QUOTE')
 const dirty = computed(() => detail.value !== null
@@ -139,7 +146,10 @@ async function save(): Promise<void> {
     } else {
       const created = await api.create(request)
       notifyRecorded('新建服务', '改动记录')
-      await router.replace({ name: 'inspection-service', params: { serviceId: created.serviceId } })
+      await router.replace({
+        name: props.merchant ? 'workbench-inspection-service' : 'inspection-service',
+        params: { serviceId: created.serviceId },
+      })
       return
     }
     void loadChanges(current.serviceId)
@@ -199,7 +209,7 @@ onMounted(() => {
       <el-tag v-if="detail" :type="serviceStatus(detail.status).tag" class="status">
         {{ serviceStatus(detail.status).label }}
       </el-tag>
-      <el-button @click="router.push({ name: 'inspection-services' })">返回列表</el-button>
+      <el-button @click="router.push({ name: merchant ? 'workbench-inspection-services' : 'inspection-services' })">返回列表</el-button>
       <template v-if="detail">
         <el-button v-if="detail.status === 'ACTIVE'" type="danger" plain :loading="busy" @click="changeStatus(false)">
           下架
@@ -214,9 +224,9 @@ onMounted(() => {
     </el-alert>
     <el-alert v-if="problem" class="problem" type="warning" :title="problem" :closable="false" show-icon />
 
-    <el-form v-if="!loadError" ref="formRef" v-loading="loading" :disabled="loading || busy" :model="form" :rules="serviceRules" label-width="110px">
+    <el-form v-if="!loadError" ref="formRef" v-loading="loading" :disabled="loading || busy" :model="form" :rules="rules" label-width="110px">
       <h2 class="group">基本信息</h2>
-      <el-form-item label="服务商" prop="providerId">
+      <el-form-item v-if="!merchant" label="服务商" prop="providerId">
         <ProviderSelect v-model="form.providerId" :current-name="detail?.providerName" />
       </el-form-item>
       <el-form-item label="标题" prop="title">
@@ -302,8 +312,10 @@ onMounted(() => {
     </el-form>
 
     <template v-if="detail">
-      <h2 class="group">交付样图</h2>
-      <DeliverableImages :service-id="detail.serviceId" :version="detail.version" :disabled="dirty || busy" @saved="load" />
+      <template v-if="!merchant">
+        <h2 class="group">交付样图</h2>
+        <DeliverableImages :service-id="detail.serviceId" :version="detail.version" :disabled="dirty || busy" @saved="load" />
+      </template>
       <h2 class="group">改动记录</h2>
       <el-button v-if="changesError" size="small" @click="loadChanges(serviceId)">重试改动记录</el-button>
       <ChangeLogTable :changes="changes" :error="changesError" :loading="changesLoading" :subject-labels="CHANGE_SUBJECT_LABELS" :action-labels="CHANGE_ACTION_LABELS" />

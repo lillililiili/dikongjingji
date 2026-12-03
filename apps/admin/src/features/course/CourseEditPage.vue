@@ -36,7 +36,9 @@ import {
   LIMITS,
   listMissingText,
   MODE_OPTIONS,
+  OPS_COURSE_BASE,
   outlineFormOf,
+  PROVIDER_COURSE_BASE,
   STATUS_OPTIONS,
   statusTag,
   TOPIC_OPTIONS,
@@ -47,9 +49,13 @@ import {
 } from './course-api'
 import { courseProblems, courseRules, outlineProblems } from './course-rules'
 
+const props = defineProps<{
+  merchant?: boolean
+}>()
+
 const route = useRoute()
 const router = useRouter()
-const api = createCourseApi(http)
+const api = createCourseApi(http, props.merchant ? PROVIDER_COURSE_BASE : OPS_COURSE_BASE)
 
 const courseId = computed(() => (typeof route.params.courseId === 'string' ? route.params.courseId : ''))
 const course = ref<OpsCourse | null>(null)
@@ -63,7 +69,7 @@ const form = reactive<CourseForm>(courseFormOf(placeholderCourse()))
 const outline = ref<ChapterForm[]>([])
 
 const online = computed(() => course.value?.mode === 'ONLINE')
-const rules = computed(() => courseRules(course.value?.mode ?? 'ONLINE', () => course.value?.coverUrl))
+const rules = computed(() => courseRules(course.value?.mode ?? 'ONLINE', () => course.value?.coverUrl, Boolean(props.merchant)))
 const missingText = computed(() => listMissingText(course.value?.listMissing ?? []))
 const canPublish = computed(() => (course.value ? canList(course.value) : false))
 
@@ -265,7 +271,7 @@ onMounted(() => {
     traced
   >
     <template #actions>
-      <el-button @click="router.push({ name: 'courses' })">返回列表</el-button>
+      <el-button @click="router.push({ name: merchant ? 'workbench-courses' : 'courses' })">返回列表</el-button>
       <template v-if="course">
         <el-tooltip v-if="course.status !== 'LISTED'" :disabled="canPublish" :content="`上架前还差：${missingText}`">
           <span>
@@ -309,7 +315,7 @@ onMounted(() => {
                 <el-radio v-for="option in TOPIC_OPTIONS" :key="option.value" :value="option.value">{{ option.label }}</el-radio>
               </el-radio-group>
             </el-form-item>
-            <el-form-item label="开课机构" prop="organizationId">
+            <el-form-item v-if="!merchant" label="开课机构" prop="organizationId">
               <OrganizationSelect v-model="form.organizationId" :label="course.organization.name" />
             </el-form-item>
             <el-form-item label="封面" prop="coverUrl">
@@ -362,23 +368,23 @@ onMounted(() => {
               <el-form-item label="图文介绍" prop="intro">
                 <ParagraphListEditor v-model="form.intro" :max="LIMITS.intro" :max-chars="LIMITS.introParagraph" />
               </el-form-item>
-              <el-form-item label="体验中心试听入口" prop="experienceItemId">
+              <el-form-item v-if="!merchant" label="体验中心试听入口" prop="experienceItemId">
                 <el-input v-model="form.experienceItemId" clearable style="width: 360px"
                           placeholder="体验项目 ID（UUID），可不填" />
                 <div class="course-edit__hint">一门课一个；已经给了别的课程的不能再用。</div>
               </el-form-item>
-              <el-form-item label="试听后的配套仿真" prop="simulationItemId">
+              <el-form-item v-if="!merchant" label="试听后的配套仿真" prop="simulationItemId">
                 <SimulationSelect v-model="form.simulationItemId" />
                 <div class="course-edit__hint">选择后，学员可从试听页进入该仿真任务。</div>
               </el-form-item>
               <el-form-item label="附带于商品" prop="bundledProductIds">
-                <ProductMultiSelect v-model="form.bundledProductIds" :max="LIMITS.bundledProducts" />
+                <ProductMultiSelect v-model="form.bundledProductIds" :max="LIMITS.bundledProducts" :merchant="merchant" />
               </el-form-item>
             </template>
 
             <template v-else>
               <el-form-item label="挂靠的活动" prop="activityId">
-                <ActivitySelect v-model="form.activityId" />
+                <ActivitySelect v-model="form.activityId" :merchant="merchant" />
               </el-form-item>
               <el-form-item label="卡片文字" prop="scheduleLabel">
                 <el-input v-model="form.scheduleLabel" :maxlength="LIMITS.scheduleLabel" show-word-limit style="width: 240px"
@@ -386,7 +392,7 @@ onMounted(() => {
               </el-form-item>
             </template>
 
-            <el-form-item label="排序" prop="sortOrder">
+            <el-form-item v-if="!merchant" label="排序" prop="sortOrder">
               <el-input-number v-model="form.sortOrder" :min="0" :max="LIMITS.sortOrder" />
               <span class="course-edit__inline-hint">大的在前</span>
             </el-form-item>

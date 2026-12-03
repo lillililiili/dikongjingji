@@ -20,9 +20,12 @@ public final class OpsTestSupport {
 
     public static final UUID OPERATOR_ID = UUID.fromString("90000000-0000-4000-8000-0000000000b1");
     public static final UUID SUPPORT_ID = UUID.fromString("90000000-0000-4000-8000-0000000000a1");
+    public static final UUID PROVIDER_ACCOUNT_ID = UUID.fromString("90000000-0000-4000-8000-0000000000c1");
     public static final UUID PLATFORM_ORG = UUID.fromString("90000000-0000-4000-8000-000000000001");
+    public static final UUID PROVIDER_ORG = UUID.fromString("90000000-0000-4000-8000-000000000009");
     public static final String OPERATOR_NAME = "平台运营（示例）";
     public static final String SUPPORT_NAME = "平台客服（示例）";
+    public static final String PROVIDER_NAME = "商家操作员（示例）";
 
     private OpsTestSupport() {
     }
@@ -30,6 +33,11 @@ public final class OpsTestSupport {
     public static TestingAuthenticationToken signedIn(UUID subjectId, String... roles) {
         return new TestingAuthenticationToken(
                 new CurrentSubject(subjectId, Set.of(roles), PLATFORM_ORG, Set.of(), 0), null);
+    }
+
+    public static TestingAuthenticationToken signedInOrg(UUID subjectId, UUID organizationId, String... roles) {
+        return new TestingAuthenticationToken(
+                new CurrentSubject(subjectId, Set.of(roles), organizationId, Set.of(), 0), null);
     }
 
     public static TestingAuthenticationToken operator() {
@@ -40,7 +48,11 @@ public final class OpsTestSupport {
         return signedIn(SUPPORT_ID, OpsRoles.PLATFORM_SUPPORT);
     }
 
-    /** 两个平台账号有显示名，别的账号没有资料（按停用处理）。 */
+    public static TestingAuthenticationToken provider() {
+        return signedInOrg(PROVIDER_ACCOUNT_ID, PROVIDER_ORG, "PROVIDER_OPERATOR");
+    }
+
+    /** 两个平台账号与一个示例商家操作员有显示名，别的账号没有资料（按停用处理）。 */
     public static OpsActors actors() {
         return new OpsActors(subjectId -> {
             if (OPERATOR_ID.equals(subjectId)) {
@@ -48,6 +60,9 @@ public final class OpsTestSupport {
             }
             if (SUPPORT_ID.equals(subjectId)) {
                 return Optional.of(new IdentityProfile(subjectId, SUPPORT_NAME, "低空产业平台（示例）", "PLATFORM"));
+            }
+            if (PROVIDER_ACCOUNT_ID.equals(subjectId)) {
+                return Optional.of(new IdentityProfile(subjectId, PROVIDER_NAME, "示例服务商机构", "PROVIDER"));
             }
             return Optional.empty();
         });

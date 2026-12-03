@@ -226,7 +226,7 @@ const blank = (value: string): string | null => (value.trim() === '' ? null : va
 /** 表单 → 请求体：空白当作没填（null），信息条目去掉空行。 */
 export function venueBody(draft: VenueDraft, version: number | null) {
   return {
-    operatorId: draft.operatorId,
+    operatorId: blank(draft.operatorId),
     name: draft.name.trim(),
     cityCode: draft.cityCode,
     coverUrl: blank(draft.coverUrl),
@@ -272,8 +272,10 @@ export function deviceBody(draft: DeviceDraft, version: number | null) {
   }
 }
 
-export function createVenueApi(http: ApiClient) {
-  const base = '/api/v1/ops/venues'
+export const OPS_VENUE_BASE = '/api/v1/ops/venues'
+export const PROVIDER_VENUE_BASE = '/api/v1/provider/venues'
+
+export function createVenueApi(http: ApiClient, base: string = OPS_VENUE_BASE) {
   const one = (id: string) => `${base}/${encodeURIComponent(id)}`
   return {
     list(filters: VenueFilters, page: number, size: number): Promise<Page<OpsVenueSummary>> {
@@ -350,3 +352,60 @@ export function createVenueApi(http: ApiClient) {
 }
 
 export type VenueApi = ReturnType<typeof createVenueApi>
+
+export type VenueBookingStatus = 'PENDING_PAYMENT' | 'CONFIRMED' | 'CHECKED_IN' | 'CANCELLED'
+
+export const VENUE_BOOKING_STATUS_OPTIONS: ReadonlyArray<{
+  value: VenueBookingStatus
+  label: string
+  tag: 'warning' | 'primary' | 'success' | 'info'
+}> = [
+  { value: 'PENDING_PAYMENT', label: '待付款', tag: 'warning' },
+  { value: 'CONFIRMED', label: '待到馆', tag: 'primary' },
+  { value: 'CHECKED_IN', label: '已核销', tag: 'success' },
+  { value: 'CANCELLED', label: '已取消', tag: 'info' },
+]
+
+export function venueBookingStatusOption(status: string) {
+  return VENUE_BOOKING_STATUS_OPTIONS.find((item) => item.value === status)
+    ?? { value: status, label: status, tag: 'info' as const }
+}
+
+export interface ProviderVenueBookingItem {
+  bookingId: string
+  code: string
+  status: VenueBookingStatus | string
+  people: number
+  amountMinor: number
+  venueId: string
+  venueName: string
+  projectId: string
+  projectName: string
+  sessionId: string
+  startsAt: string
+  endsAt: string
+  participants: string[]
+  checkedInAt: string | null
+  cancelledAt: string | null
+  createdAt: string
+}
+
+export interface VenueBookingFilters {
+  venueId: string
+  status: VenueBookingStatus | ''
+  keyword: string
+}
+
+export function createProviderVenueBookingApi(http: ApiClient) {
+  return {
+    list(filters: VenueBookingFilters, page: number, size: number): Promise<Page<ProviderVenueBookingItem>> {
+      return http.get<Page<ProviderVenueBookingItem>>('/api/v1/provider/venue-bookings', {
+        venueId: filters.venueId,
+        status: filters.status,
+        keyword: filters.keyword.trim(),
+        page,
+        size,
+      })
+    },
+  }
+}

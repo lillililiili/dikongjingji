@@ -16,19 +16,25 @@ import {
   ACTIVITY_TYPE_OPTIONS,
   createActivityApi,
   labelOf,
+  OPS_ACTIVITY_BASE,
   PRICE_MODE_OPTIONS,
+  PROVIDER_ACTIVITY_BASE,
   statusTag,
   type ActivityFilters,
   type OpsActivitySummary,
 } from './activity-api'
 
+const props = defineProps<{
+  merchant?: boolean
+}>()
+
 const router = useRouter()
-const api = createActivityApi(http)
+const api = createActivityApi(http, props.merchant ? PROVIDER_ACTIVITY_BASE : OPS_ACTIVITY_BASE)
 const list = usePagedList<OpsActivitySummary, ActivityFilters>((filters, page, size) => api.list(filters, page, size),
   { keyword: '', cityCode: '', type: '', status: '' })
 
 function open(activityId: string): void {
-  void router.push({ name: 'activity-detail', params: { activityId } })
+  void router.push({ name: props.merchant ? 'workbench-activity-detail' : 'activity-detail', params: { activityId } })
 }
 
 function price(row: OpsActivitySummary): string {
@@ -43,10 +49,11 @@ onMounted(() => {
 <template>
   <PageSection
     title="赛事研学"
-    description="管理赛事、培训、研学营与开放体验日活动及场次安排。"
+    :description="merchant ? '管理本机构主办的赛事、培训、研学营与开放体验日活动及场次安排。' : '管理赛事、培训、研学营与开放体验日活动及场次安排。'"
   >
     <template #actions>
-      <el-button type="primary" @click="router.push({ name: 'activity-new' })">新建活动</el-button>
+      <el-button v-if="merchant" @click="router.push({ name: 'workbench-activity-enrollments' })">报名与核销</el-button>
+      <el-button type="primary" @click="router.push({ name: merchant ? 'workbench-activity-new' : 'activity-new' })">新建活动</el-button>
     </template>
 
     <el-form inline @submit.prevent="list.search()">
@@ -88,7 +95,7 @@ onMounted(() => {
       :loading="list.loading.value"
       :error="list.error.value"
       row-key="activityId"
-      origin-resource="ACTIVITY"
+      :origin-resource="merchant ? undefined : 'ACTIVITY'"
       empty-text="没有符合条件的活动"
       @change-page="list.changePage"
       @change-size="list.changeSize"
@@ -99,7 +106,7 @@ onMounted(() => {
           <el-button link type="primary" @click="open((row as OpsActivitySummary).activityId)">
             {{ (row as OpsActivitySummary).title }}
           </el-button>
-          <div class="sub">{{ (row as OpsActivitySummary).organizer.name ?? '机构已停用' }}</div>
+          <div v-if="!merchant" class="sub">{{ (row as OpsActivitySummary).organizer.name ?? '机构已停用' }}</div>
         </template>
       </el-table-column>
       <el-table-column label="类型" width="80">

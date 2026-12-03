@@ -16,6 +16,8 @@ import {
   createCourseApi,
   labelOf,
   MODE_OPTIONS,
+  OPS_COURSE_BASE,
+  PROVIDER_COURSE_BASE,
   STATUS_OPTIONS,
   statusTag,
   TOPIC_OPTIONS,
@@ -24,15 +26,19 @@ import {
   type OpsCourseSummary,
 } from './course-api'
 
+const props = defineProps<{
+  merchant?: boolean
+}>()
+
 const router = useRouter()
-const api = createCourseApi(http)
+const api = createCourseApi(http, props.merchant ? PROVIDER_COURSE_BASE : OPS_COURSE_BASE)
 const creating = ref(false)
 const removing = ref<string | null>(null)
 const list = usePagedList<OpsCourseSummary, CourseFilters>((filters, page, size) => api.list(filters, page, size),
   { keyword: '', mode: '', topic: '', status: '' })
 
 function open(courseId: string): void {
-  void router.push({ name: 'course-detail', params: { courseId } })
+  void router.push({ name: props.merchant ? 'workbench-course-detail' : 'course-detail', params: { courseId } })
 }
 
 function created(course: OpsCourse): void {
@@ -75,7 +81,7 @@ onMounted(() => {
 <template>
   <PageSection
     title="课程管理"
-    description="管理线上录播课程、章节课时视频与线下实训课程。"
+    :description="merchant ? '管理本机构开设的线上录播课程、章节课时视频与线下实训课程。' : '管理线上录播课程、章节课时视频与线下实训课程。'"
   >
     <template #actions>
       <el-button type="primary" @click="creating = true">新建课程</el-button>
@@ -115,7 +121,7 @@ onMounted(() => {
       :loading="list.loading.value"
       :error="list.error.value"
       row-key="courseId"
-      origin-resource="COURSE"
+      :origin-resource="merchant ? undefined : 'COURSE'"
       empty-text="没有符合条件的课程"
       @change-page="list.changePage"
       @change-size="list.changeSize"
@@ -126,7 +132,7 @@ onMounted(() => {
           <el-button link type="primary" @click="open((row as OpsCourseSummary).courseId)">
             {{ (row as OpsCourseSummary).title }}
           </el-button>
-          <div class="sub">{{ (row as OpsCourseSummary).organizationName }}</div>
+          <div v-if="!merchant" class="sub">{{ (row as OpsCourseSummary).organizationName }}</div>
         </template>
       </el-table-column>
       <el-table-column label="上课方式" width="90">
@@ -143,7 +149,7 @@ onMounted(() => {
           {{ (row as OpsCourseSummary).mode === 'ONLINE' ? `${(row as OpsCourseSummary).lessonCount} 节` : '—' }}
         </template>
       </el-table-column>
-      <el-table-column prop="sortOrder" label="排序" width="70" />
+      <el-table-column v-if="!merchant" prop="sortOrder" label="排序" width="70" />
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <el-tag :type="statusTag((row as OpsCourseSummary).status)">
@@ -164,7 +170,7 @@ onMounted(() => {
     </PagedTable>
   </PageSection>
 
-  <CourseCreateDialog :api="api" :open="creating" @close="creating = false" @created="created" />
+  <CourseCreateDialog :api="api" :open="creating" :merchant="merchant" @close="creating = false" @created="created" />
 </template>
 
 <style scoped>

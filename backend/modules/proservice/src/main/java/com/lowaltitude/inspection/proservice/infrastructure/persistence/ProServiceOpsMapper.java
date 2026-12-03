@@ -63,6 +63,35 @@ public interface ProServiceOpsMapper {
                                   @Param("cityCode") String cityCode, @Param("status") String status,
                                   @Param("limit") int limit, @Param("offset") int offset);
 
+    String PROVIDER_FILTERS = """
+            <where>
+              s.status != 'DELETED'
+              AND s.provider_id = #{providerId}
+              <if test="type != null">AND s.type = #{type}</if>
+              <if test="status != null">AND s.status = #{status}</if>
+              <if test="cityCode != null">
+                AND EXISTS (SELECT 1 FROM pro_service_city c
+                            WHERE c.service_id = s.id AND c.city_code = #{cityCode} AND c.status = 'ACTIVE')
+              </if>
+              <if test="keyword != null">AND s.title ILIKE '%' || #{keyword} || '%'</if>
+            </where>
+            """;
+
+    @Select("<script>SELECT count(*) FROM pro_service s " + PROVIDER_FILTERS + "</script>")
+    long countServicesByProvider(@Param("providerId") UUID providerId, @Param("keyword") String keyword,
+                                 @Param("type") String type, @Param("cityCode") String cityCode,
+                                 @Param("status") String status);
+
+    @Select("<script>" + ROW_COLUMNS + PROVIDER_FILTERS + """
+            ORDER BY s.updated_at DESC, s.id
+            LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
+    List<ServiceRow> findServicesByProvider(@Param("providerId") UUID providerId, @Param("keyword") String keyword,
+                                            @Param("type") String type, @Param("cityCode") String cityCode,
+                                            @Param("status") String status, @Param("limit") int limit,
+                                            @Param("offset") int offset);
+
     @Select("""
             SELECT s.id service_id, s.status, s.version, s.updated_at, s.sample, s.provider_id, s.type, s.category_code,
                    s.title, s.summary, s.price_mode, s.price_amount_minor, s.price_unit, s.price_note, s.cover_url,

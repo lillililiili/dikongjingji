@@ -104,6 +104,102 @@ public class ProServiceOpsService {
         return new PageView(page, size, total, (long) page * size < total, items);
     }
 
+    // ---- 机构工作台（仅限本服务商名下专业服务） ----
+
+    @Transactional(readOnly = true)
+    public PageView servicesForProvider(UUID providerId, String keyword, String type, String cityCode, String status,
+                                        int page, int size) {
+        UUID orgId = Objects.requireNonNull(providerId, "providerId");
+        OpsText.page(page, size, MAX_PAGE_SIZE);
+        String filterKeyword = OpsText.keyword(keyword, MAX_KEYWORD);
+        ProServiceType filterType = OpsText.optionalEnum(ProServiceType.class, type, "type");
+        String filterCity = cityCode == null || cityCode.isBlank() ? null : cityCode(cityCode);
+        Status filterStatus = OpsText.optionalEnum(Status.class, status, "status");
+        String typeName = filterType == null ? null : filterType.name();
+        String statusName = filterStatus == null ? null : filterStatus.name();
+        long total = mapper.countServicesByProvider(orgId, filterKeyword, typeName, filterCity, statusName);
+        var rows = mapper.findServicesByProvider(orgId, filterKeyword, typeName, filterCity, statusName, size,
+                Math.multiplyExact(page - 1, size));
+        String name = providerName(orgId).orElse(null);
+        List<UUID> drafts = rows.stream().filter(ProServiceOpsMapper.ServiceRow::draft)
+                .map(ProServiceOpsMapper.ServiceRow::serviceId).toList();
+        Set<UUID> used = references.referencedServiceIds("PRO_SERVICE", drafts);
+        List<RowView> items = rows.stream()
+                .map(row -> new RowView(row.serviceId(), ProServiceType.valueOf(row.type()),
+                        ProServiceCategory.valueOf(row.categoryCode()), row.title(), row.providerId(),
+                        name, ProServicePriceMode.valueOf(row.priceMode()),
+                        row.priceAmountMinor(), Status.valueOf(row.status()), row.sample(), row.sortOrder(),
+                        Math.toIntExact(row.cityCount()), row.updatedAt(), row.version(),
+                        row.draft() && !used.contains(row.serviceId())))
+                .toList();
+        return new PageView(page, size, total, (long) page * size < total, items);
+    }
+
+    @Transactional(readOnly = true)
+    public DetailView serviceForProvider(UUID providerId, UUID serviceId) {
+        return detail(requireOwned(providerId, serviceId));
+    }
+
+    @Transactional
+    public DetailView createForProvider(UUID providerId, ServiceDraft draft, UUID operatorId, String operatorName) {
+        UUID orgId = Objects.requireNonNull(providerId, "providerId");
+        Objects.requireNonNull(draft, "draft");
+        return create(scopedDraft(draft, orgId, 0), operatorId, operatorName);
+    }
+
+    @Transactional
+    public DetailView updateForProvider(UUID providerId, UUID serviceId, ServiceDraft draft, Integer version,
+                                        UUID operatorId, String operatorName) {
+        DetailRow current = requireOwned(providerId, serviceId);
+        Objects.requireNonNull(draft, "draft");
+        return update(serviceId, scopedDraft(draft, current.providerId(), current.sortOrder()), version, operatorId,
+                operatorName);
+    }
+
+    @Transactional
+    public void deleteDraftForProvider(UUID providerId, UUID serviceId, Integer version, UUID operatorId,
+                                       String operatorName) {
+        requireOwned(providerId, serviceId);
+        deleteDraft(serviceId, version, operatorId, operatorName);
+    }
+
+    @Transactional
+    public DetailView publishForProvider(UUID providerId, UUID serviceId, Integer version, UUID operatorId,
+                                         String operatorName) {
+        requireOwned(providerId, serviceId);
+        return publish(serviceId, version, operatorId, operatorName);
+    }
+
+    @Transactional
+    public DetailView offlineForProvider(UUID providerId, UUID serviceId, Integer version, UUID operatorId,
+                                         String operatorName) {
+        requireOwned(providerId, serviceId);
+        return offline(serviceId, version, operatorId, operatorName);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OpsChangeView> changesForProvider(UUID providerId, UUID serviceId) {
+        requireOwned(providerId, serviceId);
+        return changes(serviceId);
+    }
+
+    private DetailRow requireOwned(UUID providerId, UUID serviceId) {
+        UUID orgId = Objects.requireNonNull(providerId, "providerId");
+        DetailRow row = require(serviceId);
+        if (!orgId.equals(row.providerId())) {
+            throw new OpsException(ProServiceOpsError.NOT_FOUND);
+        }
+        return row;
+    }
+
+    private static ServiceDraft scopedDraft(ServiceDraft draft, UUID providerId, int sortOrder) {
+        return new ServiceDraft(providerId, draft.type(), draft.categoryCode(), draft.title(), draft.summary(),
+                draft.priceMode(), draft.priceAmountMinor(), draft.priceUnit(), draft.priceNote(), draft.coverUrl(),
+                sortOrder, draft.cityCodes(), draft.tags(), draft.facets(), draft.capabilities(), draft.priceRows(),
+                draft.scopes(), draft.outputs(), draft.serviceModes(), draft.terms(), draft.steps(),
+                draft.guarantees(), draft.warrantyText());
+    }
+
     @Transactional(readOnly = true)
     public DetailView service(UUID serviceId) {
         return detail(require(serviceId));

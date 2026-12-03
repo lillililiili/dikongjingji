@@ -164,6 +164,212 @@ public class VenueOpsService {
         return new OpsVenuePageView(page, size, total, (long) page * size < total, items);
     }
 
+    // ---- 机构工作台（仅限本机构名下场馆及预约单） ----
+
+    @Transactional(readOnly = true)
+    public OpsVenuePageView venuesForOperator(UUID operatorId, String keyword, String cityCode, String status,
+                                              int page, int size) {
+        UUID orgId = require(operatorId);
+        OpsText.page(page, size, MAX_PAGE_SIZE);
+        String filterKeyword = OpsText.keyword(keyword, MAX_KEYWORD);
+        String filterCity = cityCode == null || cityCode.isBlank() ? null : cityCode(cityCode);
+        VenueOpsStatus filterStatus = OpsText.optionalEnum(VenueOpsStatus.class, status, "status");
+        String statusCode = filterStatus == null ? null : filterStatus.name();
+        long total = mapper.countVenuesByOperator(orgId, filterKeyword, filterCity, statusCode);
+        var rows = mapper.findVenuesByOperator(orgId, filterKeyword, filterCity, statusCode, now(), size,
+                Math.multiplyExact(page - 1, size));
+        List<UUID> candidates = rows.stream().filter(VenueOpsMapper.VenueSummaryRow::deletable)
+                .map(VenueOpsMapper.VenueSummaryRow::venueId).toList();
+        Set<UUID> linked = references.referencedServiceIds("VENUE", candidates);
+        List<OpsVenueSummaryView> items = rows.stream()
+                .map(row -> new OpsVenueSummaryView(row.venueId(), row.name(), row.cityCode(), row.operatorId(),
+                        row.operatorName(), VenueOpsStatus.valueOf(row.status()), row.sortOrder(),
+                        row.projectCount(), row.upcomingSessionCount(), row.updatedAt(), row.version(),
+                        row.deletable() && !linked.contains(row.venueId())))
+                .toList();
+        return new OpsVenuePageView(page, size, total, (long) page * size < total, items);
+    }
+
+    @Transactional(readOnly = true)
+    public OpsVenueDetailView venueForOperator(UUID operatorId, UUID venueId) {
+        return detail(requireOwnedVenue(operatorId, venueId));
+    }
+
+    @Transactional
+    public Created createVenueForOperator(UUID operatorId, UUID idempotencyKey, VenueDraft draft, Operator operator) {
+        UUID orgId = require(operatorId);
+        requireKey(idempotencyKey);
+        if (draft == null) {
+            throw new IllegalArgumentException("venue is required");
+        }
+        UUID existing = mapper.findVenueByCreateKey(idempotencyKey);
+        if (existing != null) {
+            VenueRow owned = requireOwnedVenue(orgId, existing);
+            return new Created(detail(owned), false);
+        }
+        VenueDraft scoped = new VenueDraft(orgId, draft.name(), draft.cityCode(), draft.coverUrl(), draft.address(),
+                draft.phone(), draft.opensAt(), draft.closesAt(), draft.closedNote(), draft.checkinOpensMinutes(),
+                draft.lateEntryMinutes(), 100, draft.infoItems(), draft.projectSummary());
+        return createVenue(idempotencyKey, scoped, operator);
+    }
+
+    @Transactional
+    public OpsVenueDetailView updateVenueForOperator(UUID operatorId, UUID venueId, VenueDraft draft, Integer version,
+                                                     Operator operator) {
+        VenueRow current = requireOwnedVenue(operatorId, venueId);
+        if (draft == null) {
+            throw new IllegalArgumentException("venue is required");
+        }
+        VenueDraft scoped = new VenueDraft(current.operatorId(), draft.name(), draft.cityCode(), draft.coverUrl(),
+                draft.address(), draft.phone(), draft.opensAt(), draft.closesAt(), draft.closedNote(),
+                draft.checkinOpensMinutes(), draft.lateEntryMinutes(), current.sortOrder(), draft.infoItems(),
+                draft.projectSummary());
+        return updateVenue(venueId, scoped, version, operator);
+    }
+
+    @Transactional
+    public void deleteDraftForOperator(UUID operatorId, UUID venueId, Integer version, Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        deleteDraft(venueId, version, operator);
+    }
+
+    @Transactional
+    public OpsVenueDetailView publishForOperator(UUID operatorId, UUID venueId, Integer version, String note,
+                                                 Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        return publish(venueId, version, note, operator);
+    }
+
+    @Transactional
+    public OpsVenueDetailView offlineForOperator(UUID operatorId, UUID venueId, Integer version, String note,
+                                                 Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        return offline(venueId, version, note, operator);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OpsChangeView> changesForOperator(UUID operatorId, UUID venueId) {
+        requireOwnedVenue(operatorId, venueId);
+        return changes(venueId);
+    }
+
+    @Transactional
+    public Created createProjectForOperator(UUID operatorId, UUID venueId, UUID idempotencyKey, ProjectDraft draft,
+                                            Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        return createProject(venueId, idempotencyKey, draft, operator);
+    }
+
+    @Transactional
+    public OpsVenueDetailView updateProjectForOperator(UUID operatorId, UUID venueId, UUID projectId, ProjectDraft draft,
+                                                       Integer version, Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        return updateProject(venueId, projectId, draft, version, operator);
+    }
+
+    @Transactional
+    public OpsVenueDetailView changeProjectStatusForOperator(UUID operatorId, UUID venueId, UUID projectId,
+                                                             String status, Integer version, Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        return changeProjectStatus(venueId, projectId, status, version, operator);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OpsVenueSessionView> sessionsForOperator(UUID operatorId, UUID venueId, UUID projectId,
+                                                         String from, String to) {
+        requireOwnedVenue(operatorId, venueId);
+        return sessions(venueId, projectId, from, to);
+    }
+
+    @Transactional
+    public OpsVenueSessionsGeneratedView generateSessionsForOperator(UUID operatorId, UUID venueId, UUID projectId,
+                                                                     SessionPlan plan, Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        return generateSessions(venueId, projectId, plan, operator);
+    }
+
+    @Transactional
+    public OpsVenueSessionView stopSaleForOperator(UUID operatorId, UUID venueId, UUID sessionId, Integer version,
+                                                   Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        return stopSale(venueId, sessionId, version, operator);
+    }
+
+    @Transactional
+    public OpsVenueSessionView resumeSaleForOperator(UUID operatorId, UUID venueId, UUID sessionId, Integer version,
+                                                     Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        return resumeSale(venueId, sessionId, version, operator);
+    }
+
+    @Transactional
+    public OpsVenueSessionView cancelSessionForOperator(UUID operatorId, UUID venueId, UUID sessionId, Integer version,
+                                                        Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        return cancelSession(venueId, sessionId, version, operator);
+    }
+
+    @Transactional
+    public Created createDeviceForOperator(UUID operatorId, UUID venueId, UUID idempotencyKey, DeviceDraft draft,
+                                           Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        return createDevice(venueId, idempotencyKey, draft, operator);
+    }
+
+    @Transactional
+    public OpsVenueDetailView updateDeviceForOperator(UUID operatorId, UUID venueId, UUID deviceId, DeviceDraft draft,
+                                                      Integer version, Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        return updateDevice(venueId, deviceId, draft, version, operator);
+    }
+
+    @Transactional
+    public OpsVenueDetailView changeDeviceStatusForOperator(UUID operatorId, UUID venueId, UUID deviceId, String status,
+                                                            Integer version, Operator operator) {
+        requireOwnedVenue(operatorId, venueId);
+        return changeDeviceStatus(venueId, deviceId, status, version, operator);
+    }
+
+    @Transactional(readOnly = true)
+    public VenueOpsViews.ProviderVenueBookingPage operatorBookings(UUID operatorId, UUID venueId, String status,
+                                                                   String keyword, int page, int size) {
+        UUID orgId = require(operatorId);
+        OpsText.page(page, size, MAX_PAGE_SIZE);
+        String filterKeyword = OpsText.keyword(keyword, 40);
+        String filterStatus = status == null || status.isBlank() ? null : status.strip().toUpperCase(java.util.Locale.ROOT);
+        if (venueId != null) {
+            requireOwnedVenue(orgId, venueId);
+        }
+        long total = mapper.countOperatorBookings(orgId, venueId, filterStatus, filterKeyword);
+        var rows = mapper.findOperatorBookings(orgId, venueId, filterStatus, filterKeyword, size,
+                Math.multiplyExact(page - 1, size));
+        java.util.Map<UUID, List<String>> namesByBooking = new java.util.HashMap<>();
+        if (!rows.isEmpty()) {
+            List<UUID> ids = rows.stream().map(VenueOpsMapper.OperatorBookingRow::bookingId).toList();
+            for (var p : mapper.findBookingParticipantNames(ids)) {
+                namesByBooking.computeIfAbsent(p.bookingId(), k -> new ArrayList<>()).add(p.participantName());
+            }
+        }
+        var items = rows.stream()
+                .map(row -> new VenueOpsViews.ProviderVenueBookingItem(
+                        row.bookingId(), row.code(), row.status(), row.people(), row.amountMinor(),
+                        row.venueId(), row.venueName(), row.projectId(), row.projectName(),
+                        row.sessionId(), row.startsAt(), row.endsAt(),
+                        List.copyOf(namesByBooking.getOrDefault(row.bookingId(), List.of())),
+                        row.checkedInAt(), row.cancelledAt(), row.createdAt()))
+                .toList();
+        return new VenueOpsViews.ProviderVenueBookingPage(page, size, total, (long) page * size < total, items);
+    }
+
+    private VenueRow requireOwnedVenue(UUID operatorId, UUID venueId) {
+        UUID orgId = require(operatorId);
+        VenueRow row = mapper.findVenue(require(venueId));
+        if (row == null || !orgId.equals(row.operatorId())) {
+            throw new OpsException(VenueOpsError.NOT_FOUND);
+        }
+        return row;
+    }
+
     @Transactional(readOnly = true)
     public OpsVenueDetailView venue(UUID venueId) {
         return detail(requireVenue(mapper.findVenue(require(venueId))));

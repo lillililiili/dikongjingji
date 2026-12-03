@@ -1,16 +1,19 @@
 import type { AdminModule } from '@/core/navigation/module'
 import { aftersaleWorkbenchModule } from '@/features/aftersale-workbench/aftersale-module'
 import { activityModule } from '@/features/activity/activity-module'
+import { providerActivityModule } from '@/features/activity/provider-activity-module'
 import { activityResultsModule } from '@/features/activity-results/activity-results-module'
 import { catalogModule } from '@/features/catalog/catalog-module'
 import { cityModule } from '@/features/city/city-module'
 import { pageContentModule } from '@/features/page-content/page-content-module'
 import { contentModule } from '@/features/content/content-module'
 import { courseModule } from '@/features/course/course-module'
+import { providerCourseModule } from '@/features/course/provider-course-module'
 import { demandQuotesModule } from '@/features/demand-quotes/demand-quotes-module'
 import { feedbackModule } from '@/features/feedback/feedback-module'
 import { importModule } from '@/features/import/import-module'
 import { inspectionCatalogModule } from '@/features/inspection-catalog/inspection-catalog-module'
+import { providerInspectionCatalogModule } from '@/features/inspection-catalog/provider-inspection-catalog-module'
 import { inspectionWorkbenchModule } from '@/features/inspection-workbench/inspection-workbench-module'
 import { lookupModule } from '@/features/lookup/lookup-module'
 import { liveHostModule } from '@/features/live-host/live-host-module'
@@ -27,12 +30,14 @@ import { organizationSelfModule } from '@/features/organization-self/organizatio
 import { platformSupportModule } from '@/features/platform-support/platform-support-module'
 import { reconciliationModule } from '@/features/reconciliation/reconciliation-module'
 import { proServiceModule } from '@/features/proservice/proservice-module'
+import { providerProServiceModule } from '@/features/proservice/provider-proservice-module'
 import { providerProfileReviewModule } from '@/features/provider-profile-review/provider-profile-review-module'
 import { providerProfileModule } from '@/features/provider-profile/provider-profile-module'
 import { rentalWorkbenchModule } from '@/features/rental-workbench/rental-workbench-module'
 import { serviceOrderWorkbenchModule } from '@/features/service-order-workbench/service-order-workbench-module'
 import { supportDeskModule } from '@/features/support-desk/support-desk-module'
 import { systemNoticeModule } from '@/features/system-notice/system-notice-module'
+import { providerVenueModule } from '@/features/venue/provider-venue-module'
 import { venueModule } from '@/features/venue/venue-module'
 
 /**
@@ -57,12 +62,17 @@ export const ADMIN_MODULES: readonly AdminModule[] = [
   feedbackModule,
   merchantOrdersModule,
   merchantCatalogModule,
+  providerCourseModule,
   aftersaleWorkbenchModule,
   mallInquiryModule,
   rentalWorkbenchModule,
   demandQuotesModule,
   serviceOrderWorkbenchModule,
+  providerInspectionCatalogModule,
+  providerProServiceModule,
   inspectionWorkbenchModule,
+  providerVenueModule,
+  providerActivityModule,
   activityResultsModule,
   supportDeskModule,
   liveHostModule,

@@ -116,4 +116,33 @@ public final class VenueOpsViews {
     public record SessionPlan(String fromDate, String toDate, List<String> weekdays, List<String> startTimes,
                               Integer capacity) {
     }
+
+    public record ProviderVenueBookingItem(
+            UUID bookingId,
+            String code,
+            String status,
+            int people,
+            long amountMinor,
+            UUID venueId,
+            String venueName,
+            UUID projectId,
+            String projectName,
+            UUID sessionId,
+            OffsetDateTime startsAt,
+            OffsetDateTime endsAt,
+            List<String> participants,
+            OffsetDateTime checkedInAt,
+            OffsetDateTime cancelledAt,
+            OffsetDateTime createdAt
+    ) {
+    }
+
+    public record ProviderVenueBookingPage(
+            int page,
+            int size,
+            long total,
+            boolean hasMore,
+            List<ProviderVenueBookingItem> items
+    ) {
+    }
 }

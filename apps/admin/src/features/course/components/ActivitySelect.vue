@@ -12,6 +12,8 @@ import {
   ACTIVITY_TYPE_OPTIONS,
   createActivityApi,
   labelOf,
+  OPS_ACTIVITY_BASE,
+  PROVIDER_ACTIVITY_BASE,
   type OpsActivityStatus,
   type ActivityType,
 } from '@/features/activity/activity-api'
@@ -19,13 +21,14 @@ import {
 const props = defineProps<{
   modelValue: string
   disabled?: boolean
+  merchant?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
 }>()
 
-const api = createActivityApi(http)
+const api = createActivityApi(http, props.merchant ? PROVIDER_ACTIVITY_BASE : OPS_ACTIVITY_BASE)
 const options = ref<Array<{ value: string, label: string }>>([])
 const known = ref<Record<string, string>>({})
 const loading = ref(false)

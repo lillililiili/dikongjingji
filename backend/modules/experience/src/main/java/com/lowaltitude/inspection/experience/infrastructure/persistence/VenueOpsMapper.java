@@ -75,6 +75,125 @@ public interface VenueOpsMapper {
                                      @Param("status") String status, @Param("now") OffsetDateTime now,
                                      @Param("limit") int limit, @Param("offset") int offset);
 
+    @Select("""
+            SELECT count(*)
+            FROM venue v
+            WHERE v.status <> 'DELETED'
+              AND v.operator_id = #{operatorId}
+              AND (CAST(#{status} AS varchar) IS NULL OR v.status = #{status})
+              AND (CAST(#{cityCode} AS varchar) IS NULL OR v.city_code = #{cityCode})
+              AND (CAST(#{keyword} AS varchar) IS NULL OR v.name ILIKE '%' || CAST(#{keyword} AS varchar) || '%'
+                   OR v.address ILIKE '%' || CAST(#{keyword} AS varchar) || '%')
+            """)
+    long countVenuesByOperator(@Param("operatorId") UUID operatorId, @Param("keyword") String keyword,
+                               @Param("cityCode") String cityCode, @Param("status") String status);
+
+    @Select("""
+            SELECT v.id venue_id,
+                   v.name,
+                   v.city_code,
+                   v.operator_id,
+                   operator.organization_name operator_name,
+                   v.status,
+                   v.sort_order,
+                   (SELECT count(*) FROM venue_project p WHERE p.venue_id = v.id AND p.status = 'ACTIVE') project_count,
+                   (
+                       SELECT count(*)
+                       FROM venue_session s
+                       JOIN venue_project p ON p.id = s.project_id
+                       WHERE p.venue_id = v.id
+                         AND p.status = 'ACTIVE'
+                         AND s.status = 'ACTIVE'
+                         AND s.starts_at > #{now}
+                   ) upcoming_session_count,
+                   v.updated_at,
+                   v.version,
+                   (""" + DELETABLE + ") AS deletable " + """
+            FROM venue v
+            JOIN identity_organization operator ON operator.id = v.operator_id
+            WHERE v.status <> 'DELETED'
+              AND v.operator_id = #{operatorId}
+              AND (CAST(#{status} AS varchar) IS NULL OR v.status = #{status})
+              AND (CAST(#{cityCode} AS varchar) IS NULL OR v.city_code = #{cityCode})
+              AND (CAST(#{keyword} AS varchar) IS NULL OR v.name ILIKE '%' || CAST(#{keyword} AS varchar) || '%'
+                   OR v.address ILIKE '%' || CAST(#{keyword} AS varchar) || '%')
+            ORDER BY CASE v.status WHEN 'DRAFT' THEN 0 WHEN 'PUBLISHED' THEN 1 ELSE 2 END,
+                     v.updated_at DESC, v.id ASC
+            LIMIT #{limit} OFFSET #{offset}
+            """)
+    List<VenueSummaryRow> findVenuesByOperator(@Param("operatorId") UUID operatorId,
+                                               @Param("keyword") String keyword,
+                                               @Param("cityCode") String cityCode,
+                                               @Param("status") String status,
+                                               @Param("now") OffsetDateTime now,
+                                               @Param("limit") int limit,
+                                               @Param("offset") int offset);
+
+    @Select("""
+            SELECT count(*)
+            FROM venue_booking b
+            JOIN venue v ON v.id = b.venue_id
+            JOIN venue_project p ON p.id = b.project_id
+            JOIN venue_session s ON s.id = b.session_id
+            WHERE v.operator_id = #{operatorId}
+              AND (CAST(#{venueId} AS uuid) IS NULL OR b.venue_id = #{venueId})
+              AND (CAST(#{status} AS varchar) IS NULL OR b.status = #{status})
+              AND (CAST(#{keyword} AS varchar) IS NULL
+                   OR COALESCE(b.code, '') ILIKE '%' || CAST(#{keyword} AS varchar) || '%'
+                   OR p.name ILIKE '%' || CAST(#{keyword} AS varchar) || '%'
+                   OR v.name ILIKE '%' || CAST(#{keyword} AS varchar) || '%')
+            """)
+    long countOperatorBookings(@Param("operatorId") UUID operatorId, @Param("venueId") UUID venueId,
+                               @Param("status") String status, @Param("keyword") String keyword);
+
+    @Select("""
+            SELECT b.id booking_id,
+                   COALESCE(b.code, '') code,
+                   b.status,
+                   b.people,
+                   b.amount_minor,
+                   v.id venue_id,
+                   v.name venue_name,
+                   p.id project_id,
+                   p.name project_name,
+                   s.id session_id,
+                   s.starts_at,
+                   s.ends_at,
+                   b.checked_in_at,
+                   b.cancelled_at,
+                   b.created_at
+            FROM venue_booking b
+            JOIN venue v ON v.id = b.venue_id
+            JOIN venue_project p ON p.id = b.project_id
+            JOIN venue_session s ON s.id = b.session_id
+            WHERE v.operator_id = #{operatorId}
+              AND (CAST(#{venueId} AS uuid) IS NULL OR b.venue_id = #{venueId})
+              AND (CAST(#{status} AS varchar) IS NULL OR b.status = #{status})
+              AND (CAST(#{keyword} AS varchar) IS NULL
+                   OR COALESCE(b.code, '') ILIKE '%' || CAST(#{keyword} AS varchar) || '%'
+                   OR p.name ILIKE '%' || CAST(#{keyword} AS varchar) || '%'
+                   OR v.name ILIKE '%' || CAST(#{keyword} AS varchar) || '%')
+            ORDER BY s.starts_at DESC, b.created_at DESC, b.id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            """)
+    List<OperatorBookingRow> findOperatorBookings(@Param("operatorId") UUID operatorId,
+                                                  @Param("venueId") UUID venueId,
+                                                  @Param("status") String status,
+                                                  @Param("keyword") String keyword,
+                                                  @Param("limit") int limit,
+                                                  @Param("offset") int offset);
+
+    @Select("""
+            <script>
+            SELECT bp.booking_id, bp.participant_name
+            FROM venue_booking_participant bp
+            WHERE bp.booking_id IN
+            <foreach collection="bookingIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY (bp.participant_relation = 'SELF') DESC, bp.participant_name ASC, bp.id ASC
+            </script>
+            """)
+    List<BookingParticipantNameRow> findBookingParticipantNames(@Param("bookingIds") List<UUID> bookingIds);
+
     // ---- 一个场馆 ----
 
     String VENUE_COLUMNS = """
@@ -697,5 +816,14 @@ public interface VenueOpsMapper {
     /** 导入对齐用的场次：hasBookings 见 {@link #lockProjectSessions}。 */
     record ImportSessionRow(UUID sessionId, OffsetDateTime startsAt, int capacity, int bookedCount, String status,
                             int version, boolean hasBookings) {
+    }
+
+    record OperatorBookingRow(UUID bookingId, String code, String status, int people, long amountMinor,
+                              UUID venueId, String venueName, UUID projectId, String projectName,
+                              UUID sessionId, OffsetDateTime startsAt, OffsetDateTime endsAt,
+                              OffsetDateTime checkedInAt, OffsetDateTime cancelledAt, OffsetDateTime createdAt) {
+    }
+
+    record BookingParticipantNameRow(UUID bookingId, String participantName) {
     }
 }

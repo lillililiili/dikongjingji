@@ -56,6 +56,12 @@ export const venueRules: Record<string, FormItemRule[]> = {
   projectSummary: [maxChars('项目摘要', VENUE_LIMITS.projectSummary)],
 }
 
+export function venueRulesFor(merchant = false): Record<string, FormItemRule[]> {
+  if (!merchant) return venueRules
+  const { operatorId: _operatorId, ...rest } = venueRules
+  return rest
+}
+
 export const projectRules: Record<string, FormItemRule[]> = {
   name: [required('项目名称'), maxChars('项目名称', VENUE_LIMITS.name)],
   priceYuan: [required('价格'), matches(/^\d{1,6}(\.\d{1,2})?$/, '价格写成 39 或 39.50 这样（元，最多两位小数）')],

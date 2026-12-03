@@ -92,6 +92,104 @@ public interface ActivityOpsMapper {
             @Param("offset") int offset
     );
 
+    String ORGANIZER_LIST_FILTER = LIST_FILTER + """
+              AND a.organizer_id = #{organizerId}
+            """;
+
+    @Select("SELECT count(*) FROM activity a " + ORGANIZER_LIST_FILTER)
+    long countByOrganizer(
+            @Param("organizerId") UUID organizerId,
+            @Param("keyword") String keyword,
+            @Param("cityCode") String cityCode,
+            @Param("type") String type,
+            @Param("status") String status
+    );
+
+    @Select("""
+            SELECT a.id, a.type, a.title, a.city_code, a.organizer_id, a.status, a.price_mode, a.price_amount_minor,
+                   (SELECT count(*) FROM activity_session s
+                    WHERE s.activity_id = a.id AND s.status = 'ACTIVE')::integer session_count,
+                   (SELECT min(s.starts_at) FROM activity_session s
+                    WHERE s.activity_id = a.id AND s.status = 'ACTIVE' AND s.starts_at > #{now}) next_starts_at,
+                   (SELECT coalesce(sum(s.enrolled_count), 0) FROM activity_session s
+                    WHERE s.activity_id = a.id AND s.status = 'ACTIVE')::integer enrolled_count,
+                   a.updated_at, a.version,
+            """ + DELETABLE + """
+            FROM activity a
+            """ + ORGANIZER_LIST_FILTER + """
+            ORDER BY a.updated_at DESC, a.id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            """)
+    List<SummaryRow> pageByOrganizer(
+            @Param("organizerId") UUID organizerId,
+            @Param("keyword") String keyword,
+            @Param("cityCode") String cityCode,
+            @Param("type") String type,
+            @Param("status") String status,
+            @Param("now") OffsetDateTime now,
+            @Param("limit") int limit,
+            @Param("offset") int offset
+    );
+
+    @Select("""
+            SELECT count(*)
+            FROM activity_enrollment_ticket t
+            JOIN activity_enrollment e ON e.id = t.enrollment_id
+            JOIN activity_session s ON s.id = t.session_id
+            JOIN activity a ON a.id = s.activity_id
+            WHERE (a.organizer_id = #{organizationId} OR a.co_organizer_id = #{organizationId})
+              AND (CAST(#{activityId} AS uuid) IS NULL OR a.id = #{activityId})
+              AND (CAST(#{status} AS varchar) IS NULL OR t.status = #{status})
+              AND (CAST(#{keyword} AS varchar) IS NULL
+                   OR COALESCE(t.ticket_code, '') ILIKE '%' || CAST(#{keyword} AS varchar) || '%'
+                   OR t.participant_name ILIKE '%' || CAST(#{keyword} AS varchar) || '%'
+                   OR a.title ILIKE '%' || CAST(#{keyword} AS varchar) || '%')
+            """)
+    long countOrganizerTickets(@Param("organizationId") UUID organizationId,
+                               @Param("activityId") UUID activityId,
+                               @Param("status") String status,
+                               @Param("keyword") String keyword);
+
+    @Select("""
+            SELECT t.id ticket_id,
+                   t.enrollment_id,
+                   COALESCE(t.ticket_code, '') ticket_code,
+                   t.status,
+                   e.status enrollment_status,
+                   t.participant_name,
+                   t.participant_relation,
+                   t.participant_age,
+                   e.unit_amount_minor,
+                   a.id activity_id,
+                   a.title activity_title,
+                   s.id session_id,
+                   s.label session_label,
+                   s.starts_at,
+                   s.ends_at,
+                   t.checked_in_at,
+                   t.cancelled_at,
+                   e.created_at
+            FROM activity_enrollment_ticket t
+            JOIN activity_enrollment e ON e.id = t.enrollment_id
+            JOIN activity_session s ON s.id = t.session_id
+            JOIN activity a ON a.id = s.activity_id
+            WHERE (a.organizer_id = #{organizationId} OR a.co_organizer_id = #{organizationId})
+              AND (CAST(#{activityId} AS uuid) IS NULL OR a.id = #{activityId})
+              AND (CAST(#{status} AS varchar) IS NULL OR t.status = #{status})
+              AND (CAST(#{keyword} AS varchar) IS NULL
+                   OR COALESCE(t.ticket_code, '') ILIKE '%' || CAST(#{keyword} AS varchar) || '%'
+                   OR t.participant_name ILIKE '%' || CAST(#{keyword} AS varchar) || '%'
+                   OR a.title ILIKE '%' || CAST(#{keyword} AS varchar) || '%')
+            ORDER BY s.starts_at DESC, e.created_at DESC, t.id ASC
+            LIMIT #{limit} OFFSET #{offset}
+            """)
+    List<OrganizerTicketRow> findOrganizerTickets(@Param("organizationId") UUID organizationId,
+                                                  @Param("activityId") UUID activityId,
+                                                  @Param("status") String status,
+                                                  @Param("keyword") String keyword,
+                                                  @Param("limit") int limit,
+                                                  @Param("offset") int offset);
+
     @Select("SELECT id FROM activity WHERE id=#{activityId} AND status <> 'DELETED' FOR UPDATE")
     UUID lockForDeletion(@Param("activityId") UUID activityId);
 
@@ -452,6 +550,28 @@ public interface ActivityOpsMapper {
             String summary,
             String operatorName,
             OffsetDateTime changedAt
+    ) {
+    }
+
+    record OrganizerTicketRow(
+            UUID ticketId,
+            UUID enrollmentId,
+            String ticketCode,
+            String status,
+            String enrollmentStatus,
+            String participantName,
+            String participantRelation,
+            Integer participantAge,
+            Long unitAmountMinor,
+            UUID activityId,
+            String activityTitle,
+            UUID sessionId,
+            String sessionLabel,
+            OffsetDateTime startsAt,
+            OffsetDateTime endsAt,
+            OffsetDateTime checkedInAt,
+            OffsetDateTime cancelledAt,
+            OffsetDateTime createdAt
     ) {
     }
 }

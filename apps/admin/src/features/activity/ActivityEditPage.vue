@@ -32,7 +32,9 @@ import {
   enrollmentSwitchesAvailable,
   labelOf,
   LIMITS,
+  OPS_ACTIVITY_BASE,
   PRICE_MODE_OPTIONS,
+  PROVIDER_ACTIVITY_BASE,
   PUBLISH_FIELD_LABELS,
   sessionState,
   statusTag,
@@ -44,9 +46,13 @@ import {
 import { activityRules } from './activity-rules'
 import SessionDialog from './SessionDialog.vue'
 
+const props = defineProps<{
+  merchant?: boolean
+}>()
+
 const route = useRoute()
 const router = useRouter()
-const api = createActivityApi(http)
+const api = createActivityApi(http, props.merchant ? PROVIDER_ACTIVITY_BASE : OPS_ACTIVITY_BASE)
 const organizationApi = createOrganizationApi(http)
 
 const activityId = computed(() => (typeof route.params.activityId === 'string' ? route.params.activityId : ''))
@@ -58,7 +64,7 @@ const loadError = ref('')
 const busy = ref(false)
 const formRef = ref<FormInstance>()
 const form = reactive<ActivityForm>(emptyActivityForm())
-const rules = activityRules(() => form, () => activity.value?.coverUrl)
+const rules = computed(() => activityRules(() => form, () => activity.value?.coverUrl, Boolean(props.merchant)))
 const organizerOptions = ref<Array<{ id: string, name: string }>>([])
 const searchingOrganizers = ref(false)
 const sessionDialog = reactive<{ open: boolean, session: OpsActivitySession | null }>({ open: false, session: null })
@@ -145,7 +151,10 @@ async function save(): Promise<void> {
     try {
       const created = await api.create(form)
       notifyRecorded('新建活动', '改动记录')
-      await router.replace({ name: 'activity-detail', params: { activityId: created.activityId } })
+      await router.replace({
+        name: props.merchant ? 'workbench-activity-detail' : 'activity-detail',
+        params: { activityId: created.activityId },
+      })
     } catch (failure) {
       showError(failure)
     } finally {
@@ -194,7 +203,7 @@ async function remove(): Promise<void> {
   try {
     await api.remove(current.activityId, current.version)
     notifyRecorded('删除草稿', '改动记录')
-    await router.replace({ name: 'activities' })
+    await router.replace({ name: props.merchant ? 'workbench-activities' : 'activities' })
   } catch (failure) {
     showError(failure)
   } finally {
@@ -244,7 +253,7 @@ watch(activityId, () => {
 
 onMounted(() => {
   void load()
-  void searchOrganizers('')
+  if (!props.merchant) void searchOrganizers('')
 })
 </script>
 
@@ -255,7 +264,7 @@ onMounted(() => {
     traced
   >
     <template #actions>
-      <el-button @click="router.push({ name: 'activities' })">返回列表</el-button>
+      <el-button @click="router.push({ name: merchant ? 'workbench-activities' : 'activities' })">返回列表</el-button>
       <template v-if="activity">
         <el-button v-if="activity.status !== 'PUBLISHED'" type="success" :disabled="dirty" :loading="busy" @click="publish">上线</el-button>
         <el-button v-else type="warning" :disabled="dirty" :loading="busy" @click="offline">下线</el-button>
@@ -294,13 +303,13 @@ onMounted(() => {
         <el-form-item label="一句话介绍" prop="subtitle">
           <el-input v-model="form.subtitle" :maxlength="LIMITS.subtitle" show-word-limit />
         </el-form-item>
-        <el-form-item label="主办机构" prop="organizerId">
+        <el-form-item v-if="!merchant" label="主办机构" prop="organizerId">
           <el-select v-model="form.organizerId" filterable remote :remote-method="searchOrganizers"
                      :loading="searchingOrganizers" :disabled="locked" placeholder="搜索经营机构" style="width: 320px">
             <el-option v-for="option in organizerOptions" :key="option.id" :label="option.name" :value="option.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="承办机构" prop="coOrganizerId">
+        <el-form-item v-if="!merchant" label="承办机构" prop="coOrganizerId">
           <el-select v-model="form.coOrganizerId" filterable remote clearable :remote-method="searchOrganizers"
                      :loading="searchingOrganizers" placeholder="可不填" style="width: 320px">
             <el-option v-for="option in organizerOptions" :key="option.id" :label="option.name" :value="option.id" />

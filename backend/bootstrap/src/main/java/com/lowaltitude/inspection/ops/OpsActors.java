@@ -46,6 +46,19 @@ public class OpsActors {
         return require(authentication, OpsRoles.PLATFORM_OPERATOR, OpsRoles.PLATFORM_SUPPORT);
     }
 
+    /** 机构工作台操作员（PROVIDER_OPERATOR，必须隶属具体机构且账号在用）。 */
+    public ProviderActor provider(Authentication authentication) {
+        Subject subject = subject(authentication);
+        if (!subject.roles().contains("PROVIDER_OPERATOR") || subject.organizationId() == null) {
+            throw new AccessDeniedException("provider route needs PROVIDER_OPERATOR with an organization");
+        }
+        String name = profiles.findProfile(subject.id())
+                .map(IdentityProfile::displayName)
+                .filter(displayName -> !displayName.isBlank())
+                .orElseThrow(() -> new AccessDeniedException("operator account is not active"));
+        return new ProviderActor(subject.id(), subject.organizationId(), name);
+    }
+
     private OpsActor require(Authentication authentication, String... roles) {
         Subject subject = subject(authentication);
         if (java.util.Arrays.stream(roles).noneMatch(subject.roles()::contains)) {
@@ -62,12 +75,14 @@ public class OpsActors {
     private static Subject subject(Authentication authentication) {
         Object principal = authentication == null ? null : authentication.getPrincipal();
         if (principal instanceof CurrentSubject current) {
-            return new Subject(current.subjectId(), current.roles());
+            return new Subject(current.subjectId(), current.organizationId(), current.roles());
         }
         if (principal instanceof Jwt jwt) {
             try {
                 List<String> roles = jwt.getClaimAsStringList("roles");
-                return new Subject(UUID.fromString(jwt.getClaimAsString("subjectId")),
+                String org = jwt.getClaimAsString("organizationId");
+                UUID orgId = org == null || org.isBlank() ? null : UUID.fromString(org);
+                return new Subject(UUID.fromString(jwt.getClaimAsString("subjectId")), orgId,
                         roles == null ? Set.of() : Set.copyOf(roles));
             } catch (RuntimeException invalidClaim) {
                 throw new AccessDeniedException("authenticated subject is invalid", invalidClaim);
@@ -76,6 +91,6 @@ public class OpsActors {
         throw new AccessDeniedException("authenticated subject is invalid");
     }
 
-    private record Subject(UUID id, Set<String> roles) {
+    private record Subject(UUID id, UUID organizationId, Set<String> roles) {
     }
 }

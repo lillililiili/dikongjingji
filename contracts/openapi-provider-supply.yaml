@@ -1,0 +1,529 @@
+openapi: "3.1.0"
+info:
+  title: "Provider Supply & Bookings Workbench API"
+  version: "1.0.0"
+  description: |-
+    1.0.0（2026-12-02 商家/服务商工作台五类供给自助管理与预约报名核销）：
+    在 Web 工作台（apps/admin）向机构操作员（PROVIDER_OPERATOR）开放与现有商城“我的商品”（openapi-merchant-catalog.yaml）
+    一致的轻量级自助供给管理及预约/报名核销能力：
+    1. 素材与视频上传预览：`/api/v1/provider/media`（支持封面图、图集与 MP4 课程视频，与 `/api/v1/ops/media` 同规格）。
+    2. 体验场馆与排期设备：`/api/v1/provider/venues/**`（仅限本机构 `operator_id` 名下场馆，平台排序字段锁定由运营维护）。
+    3. 场馆预约单列表：`/api/v1/provider/venue-bookings`（查看本机构场馆预约单，配合 `/api/v1/checkin-workbench/verifications` 网页输码核销）。
+    4. 课程与章节视频：`/api/v1/provider/courses/**`（仅限本机构 `organization_id` 名下线上课与线下班，锁定平台仿真关联与排序）。
+    5. 巡检服务目录：`/api/v1/provider/inspection/categories`（只读类目）与 `/api/v1/provider/inspection/services/**`（仅限本机构 `provider_id`）。
+    6. 专业服务目录：`/api/v1/provider/pro-services/**`（航拍、测绘、设备维护、技术支持，仅限本机构 `provider_id`，锁定平台排序）。
+    7. 赛事研学活动与场次：`/api/v1/provider/activities/**`（仅限本机构 `organizer_id` 主办的活动）。
+    8. 活动报名凭证列表：`/api/v1/provider/activity-enrollments`（查看本机构主办或承办活动的报名凭证，支持网页输码核销）。
+
+    统一权限与轻量模式规则：
+    - 所有接口要求登录令牌具备 `PROVIDER_OPERATOR` 角色且携带 `organizationId`；非本机构资源一律返回 404 `COMMON_NOT_FOUND`。
+    - 新建与编辑时自动归属本机构（忽略请求体中的机构 ID）；草稿删除仅限本机构创建且从未上架、无业务引用的草稿。
+    - 上架（publish / list）沿用轻量模式：机构资质审核通过（`listing_suspended = false`）且收费业务满足收款账户条件即可自助上下架；
+      平台运营端保留全量查看、推荐排序调整与强制下架权限。
+servers:
+  - url: "/"
+paths:
+  /api/v1/provider/media:
+    post:
+      operationId: "uploadProviderMedia"
+      summary: "机构工作台上传图片或课程 MP4 视频"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: "object"
+              required: ["file"]
+              properties:
+                file:
+                  type: "string"
+                  format: "binary"
+      responses:
+        "201":
+          description: "上传成功"
+          content:
+            application/json:
+              schema:
+                $ref: "openapi-ops-media.yaml#/components/schemas/OpsMedia"
+
+  /api/v1/provider/media/{fileName}:
+    get:
+      operationId: "previewProviderMedia"
+      summary: "机构工作台预览已上传素材"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "fileName"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "素材字节流"
+
+  /api/v1/provider/venues:
+    get:
+      operationId: "listProviderVenues"
+      summary: "本机构体验场馆列表"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "一页本机构场馆"
+          content:
+            application/json:
+              schema:
+                $ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenuePage"
+    post:
+      operationId: "createProviderVenue"
+      summary: "新建本机构体验场馆草稿"
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: "新建成功"
+          content:
+            application/json:
+              schema:
+                $ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueDetail"
+
+  /api/v1/provider/venues/{venueId}:
+    get:
+      operationId: "getProviderVenue"
+      summary: "读取本机构场馆详情"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "venueId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "场馆详情"
+          content:
+            application/json:
+              schema:
+                $ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueDetail"
+    put:
+      operationId: "updateProviderVenue"
+      summary: "修改本机构场馆资料（保留原平台排序）"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "venueId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "修改后的场馆详情"
+          content:
+            application/json:
+              schema:
+                $ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueDetail"
+    delete:
+      operationId: "deleteProviderVenueDraft"
+      summary: "删除本机构从未上架的场馆草稿"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "venueId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "version"
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+      responses:
+        "204":
+          description: "已删除"
+
+  /api/v1/provider/venue-bookings:
+    get:
+      operationId: "listProviderVenueBookings"
+      summary: "本机构场馆预约单列表（按场馆、状态、核销码/项目筛选）"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "venueId"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "status"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "keyword"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            default: 1
+        - name: "size"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            default: 20
+      responses:
+        "200":
+          description: "一页场馆预约单"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderVenueBookingPage"
+
+  /api/v1/provider/courses:
+    get:
+      operationId: "listProviderCourses"
+      summary: "本机构课程列表"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "一页本机构课程"
+          content:
+            application/json:
+              schema:
+                $ref: "openapi-ops-course.yaml#/components/schemas/OpsCoursePage"
+    post:
+      operationId: "createProviderCourse"
+      summary: "新建本机构课程草稿"
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: "新建成功"
+          content:
+            application/json:
+              schema:
+                $ref: "openapi-ops-course.yaml#/components/schemas/OpsCourse"
+
+  /api/v1/provider/courses/{courseId}:
+    get:
+      operationId: "getProviderCourse"
+      summary: "读取本机构课程详情"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "courseId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "课程详情"
+          content:
+            application/json:
+              schema:
+                $ref: "openapi-ops-course.yaml#/components/schemas/OpsCourse"
+
+  /api/v1/provider/inspection/categories:
+    get:
+      operationId: "listProviderInspectionCategories"
+      summary: "读取巡检服务类目（供机构选择）"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "巡检类目列表"
+
+  /api/v1/provider/inspection/services:
+    get:
+      operationId: "listProviderInspectionServices"
+      summary: "本机构巡检服务列表"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "一页本机构巡检服务"
+          content:
+            application/json:
+              schema:
+                $ref: "openapi-ops-inspection-catalog.yaml#/components/schemas/OpsInspectionServicePage"
+    post:
+      operationId: "createProviderInspectionService"
+      summary: "新建本机构巡检服务草稿"
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: "新建成功"
+
+  /api/v1/provider/pro-services:
+    get:
+      operationId: "listProviderProServices"
+      summary: "本机构专业服务列表"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "一页本机构专业服务"
+          content:
+            application/json:
+              schema:
+                $ref: "openapi-ops-proservice.yaml#/components/schemas/OpsProServicePage"
+    post:
+      operationId: "createProviderProService"
+      summary: "新建本机构专业服务草稿"
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: "新建成功"
+
+  /api/v1/provider/activities:
+    get:
+      operationId: "listProviderActivities"
+      summary: "本机构主办活动列表"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "一页本机构活动"
+          content:
+            application/json:
+              schema:
+                $ref: "openapi-ops-activity.yaml#/components/schemas/OpsActivityPage"
+    post:
+      operationId: "createProviderActivity"
+      summary: "新建本机构活动草稿"
+      security:
+        - bearerAuth: []
+      responses:
+        "201":
+          description: "新建成功"
+
+  /api/v1/provider/activity-enrollments:
+    get:
+      operationId: "listProviderActivityEnrollments"
+      summary: "本机构主办或承办活动的报名凭证列表"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "activityId"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            format: "uuid"
+        - name: "status"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "keyword"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+        - name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            default: 1
+        - name: "size"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            default: 20
+      responses:
+        "200":
+          description: "一页活动报名凭证"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderActivityTicketPage"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: "http"
+      scheme: "bearer"
+      bearerFormat: "JWT"
+  schemas:
+    ProviderVenueBookingItem:
+      type: "object"
+      required:
+        - "bookingId"
+        - "code"
+        - "status"
+        - "people"
+        - "amountMinor"
+        - "venueId"
+        - "venueName"
+        - "projectId"
+        - "projectName"
+        - "sessionId"
+        - "startsAt"
+        - "endsAt"
+        - "participants"
+        - "createdAt"
+      properties:
+        bookingId:
+          type: "string"
+          format: "uuid"
+        code:
+          type: "string"
+        status:
+          type: "string"
+        people:
+          type: "integer"
+        amountMinor:
+          type: "integer"
+          format: "int64"
+        venueId:
+          type: "string"
+          format: "uuid"
+        venueName:
+          type: "string"
+        projectId:
+          type: "string"
+          format: "uuid"
+        projectName:
+          type: "string"
+        sessionId:
+          type: "string"
+          format: "uuid"
+        startsAt:
+          type: "string"
+          format: "date-time"
+        endsAt:
+          type: "string"
+          format: "date-time"
+        participants:
+          type: "array"
+          items:
+            type: "string"
+        checkedInAt:
+          type: ["string", "null"]
+          format: "date-time"
+        cancelledAt:
+          type: ["string", "null"]
+          format: "date-time"
+        createdAt:
+          type: "string"
+          format: "date-time"
+
+    ProviderVenueBookingPage:
+      type: "object"
+      required: ["page", "size", "total", "hasMore", "items"]
+      properties:
+        page:
+          type: "integer"
+        size:
+          type: "integer"
+        total:
+          type: "integer"
+          format: "int64"
+        hasMore:
+          type: "boolean"
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ProviderVenueBookingItem"
+
+    ProviderActivityTicketItem:
+      type: "object"
+      required:
+        - "ticketId"
+        - "enrollmentId"
+        - "ticketCode"
+        - "status"
+        - "enrollmentStatus"
+        - "participantName"
+        - "activityId"
+        - "activityTitle"
+        - "sessionId"
+        - "startsAt"
+        - "endsAt"
+        - "createdAt"
+      properties:
+        ticketId:
+          type: "string"
+          format: "uuid"
+        enrollmentId:
+          type: "string"
+          format: "uuid"
+        ticketCode:
+          type: "string"
+        status:
+          type: "string"
+        enrollmentStatus:
+          type: "string"
+        participantName:
+          type: "string"
+        participantRelation:
+          type: ["string", "null"]
+        participantAge:
+          type: ["integer", "null"]
+        unitAmountMinor:
+          type: ["integer", "null"]
+          format: "int64"
+        activityId:
+          type: "string"
+          format: "uuid"
+        activityTitle:
+          type: "string"
+        sessionId:
+          type: "string"
+          format: "uuid"
+        sessionLabel:
+          type: ["string", "null"]
+        startsAt:
+          type: "string"
+          format: "date-time"
+        endsAt:
+          type: "string"
+          format: "date-time"
+        checkedInAt:
+          type: ["string", "null"]
+          format: "date-time"
+        cancelledAt:
+          type: ["string", "null"]
+          format: "date-time"
+        createdAt:
+          type: "string"
+          format: "date-time"
+
+    ProviderActivityTicketPage:
+      type: "object"
+      required: ["page", "size", "total", "hasMore", "items"]
+      properties:
+        page:
+          type: "integer"
+        size:
+          type: "integer"
+        total:
+          type: "integer"
+          format: "int64"
+        hasMore:
+          type: "boolean"
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ProviderActivityTicketItem"

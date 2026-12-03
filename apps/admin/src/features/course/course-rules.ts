@@ -115,12 +115,12 @@ export function specProblem(rows: ReadonlyArray<{ label: string, value: string }
   return null
 }
 
-export function createRules(form: () => CourseCreateForm): FormRules {
+export function createRules(form: () => CourseCreateForm, merchant = false): FormRules {
   return {
     mode: [required('上课方式', 'change')],
     topic: [required('子类目', 'change')],
     title: [required('课程名称'), maxChars('课程名称', LIMITS.title)],
-    organizationId: [required('开课机构', 'change')],
+    ...(merchant ? {} : { organizationId: [required('开课机构', 'change')] }),
     activityId: [{
       trigger: 'change',
       validator: (_rule, value: unknown, callback) => {
@@ -131,11 +131,15 @@ export function createRules(form: () => CourseCreateForm): FormRules {
   }
 }
 
-export function courseRules(mode: CourseMode, existingCover: () => string | null | undefined = () => null): FormRules {
+export function courseRules(
+  mode: CourseMode,
+  existingCover: () => string | null | undefined = () => null,
+  merchant = false,
+): FormRules {
   const common: FormRules = {
     topic: [required('子类目', 'change')],
     title: [required('课程名称'), maxChars('课程名称', LIMITS.title)],
-    organizationId: [required('开课机构', 'change')],
+    ...(merchant ? {} : { organizationId: [required('开课机构', 'change')] }),
     coverUrl: [httpsOrEmpty('封面', existingCover)],
   }
   if (mode === 'OFFLINE') {
