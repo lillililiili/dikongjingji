@@ -926,8 +926,8 @@ button::after {
 
 .room__side-count {
   position: absolute;
-  top: -2px;
-  right: -2px;
+  top: 0;
+  right: 0;
   min-width: 18px;
   height: 18px;
   padding: 0 4px;

@@ -296,6 +296,7 @@ button::after {
 
 .message-center__cat {
   display: flex;
+  padding-top: 8px;
   flex-direction: column;
   align-items: center;
   gap: 6px;
