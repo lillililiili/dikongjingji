@@ -18,3 +18,12 @@ target/
 .env.*
 !apps/mobile/.env.production
 !.env.example
+
+# 各工具自己的工作目录和系统文件，不进仓库
+.DS_Store
+__pycache__/
+.claude/
+.workbuddy/
+.playwright-cli/
+.tmp/
+node_modules.stale-*/
