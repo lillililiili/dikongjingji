@@ -154,7 +154,7 @@ test.describe('机构工作台（运营端）', () => {
       ['mall-inquiries', '商城询价'],
       ['rental-inquiries', '租赁询价'],
       ['rental-orders', '租赁订单'],
-      ['conversations', '客服会话'],
+      ['conversations', '客户咨询'],
       ['live-rooms', '直播间'],
       ['merchant-account', '收款账户'],
     ] as const
@@ -173,7 +173,7 @@ test.describe('机构工作台（运营端）', () => {
     await page.evaluate(() => sessionStorage.clear())
     await adminSignIn(page, 'dev-provider', '/workbench/inspection')
     await expect(page.locator('.layout__menu')).not.toContainText('直播间')
-    for (const [path, title] of [['inspection', '巡检预约'], ['demands', '需求报价'], ['conversations', '客服会话']] as const) {
+    for (const [path, title] of [['inspection', '巡检预约'], ['demands', '需求报价'], ['conversations', '客户咨询']] as const) {
       await page.goto(`${ADMIN}/workbench/${path}`)
       await expect(page.locator('.page-section__title').first()).toContainText(title)
       await noErrorAlert(page)

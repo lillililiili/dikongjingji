@@ -7,11 +7,13 @@ test.use({ trace: 'off', viewport: { width: 1366, height: 860 } })
 const support = ['/lookup/orders', '/lookup/users', '/support/conversations']
 const operator = [...support, '/activities', '/catalog/products', '/cities', '/cities/map-places', '/content',
   '/content/agreements', '/courses', '/home-carousel', '/imports', '/inspection-services', '/live',
-  '/merchant-accounts', '/merchant-profiles', '/organizations', '/pro-services', '/provider-profiles',
+  '/merchant-accounts', '/merchant-profiles', '/organizations', '/platform/support-accounts', '/pro-services',
+  '/provider-profiles',
   '/reconciliation', '/system-notices', '/venues']
-const merchant = ['activity-results', 'aftersales', 'conversations', 'demands', 'inspection', 'live-rooms',
-  'mall-inquiries', 'mall-orders', 'merchant-account', 'merchant-profile', 'organization', 'products',
-  'provider-profile', 'rental-inquiries', 'rental-orders', 'service-orders'].map(name => '/workbench/' + name)
+const merchant = ['activities', 'activity-enrollments', 'activity-results', 'aftersales', 'conversations', 'courses',
+  'demands', 'inspection', 'inspection-services', 'live-rooms', 'mall-inquiries', 'mall-orders', 'merchant-account',
+  'merchant-profile', 'organization', 'pilots', 'pro-services', 'products', 'provider-profile', 'rental-inquiries',
+  'rental-orders', 'service-orders', 'venue-bookings', 'venues'].map(name => '/workbench/' + name)
 
 async function signIn(page: Page, login: string) {
   await page.goto(testAdmin + '/login')
@@ -137,13 +139,15 @@ test('地图地点启用后可在巡检预约选点搜索，停用后搜索结�
   await page.goto(testAdmin + '/cities/map-places')
   const name = '选点验收' + Date.now()
   await page.getByRole('button', {name:'新增地点'}).click()
-  const editor = page.getByRole('dialog', {name:'新增地图地点', exact:true})
-  await editor.getByRole('combobox').fill('东营')
-  await page.getByRole('option', {name:/东营/}).first().click()
+  const editor = page.getByRole('dialog', {name:'新增常用地点', exact:true})
+  // 城市选择是省市级联（2026-11-30 起全站统一）。
+  await editor.locator('.el-cascader').click()
+  await page.getByRole('menuitem', {name:'山东省'}).click()
+  await page.getByRole('menuitem', {name:'东营市'}).click()
   await editor.getByLabel('名称', {exact:true}).fill(name)
   await editor.getByLabel('详细地址').fill('东营市验收场地')
-  await editor.getByLabel('WGS84 经度').fill('118.67')
-  await editor.getByLabel('WGS84 纬度').fill('37.43')
+  await editor.getByLabel('经度', {exact:true}).fill('118.67')
+  await editor.getByLabel('纬度', {exact:true}).fill('37.43')
   await editor.locator('.el-switch__core').click()
   await expect(editor.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
   await editor.getByRole('button', {name:'保存', exact:true}).click()
@@ -152,7 +156,7 @@ test('地图地点启用后可在巡检预约选点搜索，停用后搜索结�
   await page.getByPlaceholder('名称或地址').fill(name)
   await page.getByRole('button',{name:'查询'}).click()
   const row = page.getByRole('row').filter({hasText:name})
-  await expect(row).toContainText('运营录入')
+  await expect(row).toContainText('启用')
   const app = await context.newPage()
   await app.goto('/#/pages/place/map-pick?purpose=INSPECTION&requestId=auditplace&cityCode=370500&cityName=东营')
   const search = app.getByTestId('map-pick-search').locator('input')
