@@ -43,13 +43,13 @@ test.describe('首页改版', () => {
 
     await expect(page.locator('.home-header__channel')).toHaveText([
       '推荐',
+      '商城',
       '专业服务',
       '赛事研学',
       '体验',
-      '商城',
     ])
     await expect(page.getByTestId('home-search-input')).toContainText(
-      '搜索设备、赛事研学或服务',
+      '搜索智能机器人、巡检服务或研学',
     )
 
     // Every channel has its own content now, so no placeholder is left.
@@ -60,7 +60,7 @@ test.describe('首页改版', () => {
     await expect(page.getByTestId('mall-channel')).toBeVisible()
     await expect(page.getByTestId('home-channel-placeholder')).toHaveCount(0)
     await expect(page.getByTestId('home-search-input')).toContainText(
-      '搜索设备、配件或课程',
+      '搜索机器人、配件或课程',
     )
   })
 
@@ -153,14 +153,14 @@ test.describe('首页改版', () => {
     await openHome(page)
 
     await expect(page.locator('.home-entries__king-label')).toHaveText([
-      '无人机',
       '机器人',
-      '趣玩挑战',
       '设备租赁',
       '培训课程',
+      '趣玩挑战',
       '赛事报名',
       '研学体验',
       '线下场馆',
+      '无人机',
     ])
     await expect(page.getByTestId('home-king-service')).toHaveCount(0)
 

@@ -251,7 +251,7 @@ test.describe('购物车与确认订单', () => {
     await expect(page.getByTestId('checkout-address')).toContainText('王女士')
     await page.getByTestId('checkout-mode-pickup').click()
     await expect(page.getByTestId('checkout-mode-pickup')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByTestId('checkout-pickup')).toContainText('东营低空与机器人体验馆 自提点')
+    await expect(page.getByTestId('checkout-pickup')).toContainText('东营智享智能机器人体验馆 自提点')
     await expect(page.getByTestId('checkout-address')).toHaveCount(0)
     // While the server recalculates the delivery/address, the previous payable is still on screen.
     const expressPreview = '**/mall/checkout-preview?*deliveryMode=EXPRESS*'

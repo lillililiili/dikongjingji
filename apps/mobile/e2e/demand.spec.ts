@@ -315,7 +315,7 @@ test.describe('需求发布与报价比选', () => {
 
     await page.getByTestId('demand-scope-invite').click()
     await expect(page.getByTestId('demand-sheet')).toHaveAttribute('data-sheet', 'invite')
-    await expect(page.getByTestId(`demand-provider-${PROVIDER_ID}`)).toContainText('云翼科技')
+    await expect(page.getByTestId(`demand-provider-${PROVIDER_ID}`)).toContainText('智联重工机器人')
     await page.getByTestId('demand-providers-done').click()
     await expect(page.getByTestId('demand-scope-invite-sub')).toHaveText('还没有选择服务商')
     await page.getByTestId('demand-submit').click()
@@ -325,7 +325,7 @@ test.describe('需求发布与报价比选', () => {
     await page.getByTestId(`demand-provider-${PROVIDER_ID}`).click()
     await expect(page.getByTestId('demand-providers-done')).toHaveText('确定（已选 1 家）')
     await page.getByTestId('demand-providers-done').click()
-    await expect(page.getByTestId('demand-scope-invite-sub')).toHaveText('已选 1 家 · 云翼科技')
+    await expect(page.getByTestId('demand-scope-invite-sub')).toHaveText('已选 1 家 · 智联重工机器人')
     await page.getByTestId('demand-submit').click()
 
     await expect(page.getByTestId('demand-list')).toBeVisible()
@@ -349,7 +349,7 @@ test.describe('需求发布与报价比选', () => {
     await expect(page).toHaveURL(new RegExp(`pages/demand/quotes\\?demandId=${demand.demandId}`))
 
     const quoteCard = page.getByTestId(`demand-quote-${quote.quoteId}`)
-    await expect(quoteCard).toContainText('云翼科技')
+    await expect(quoteCard).toContainText('智联重工机器人')
     await expect(quoteCard.getByTestId('demand-quote-price')).toHaveText('¥18,600')
     await expect(quoteCard).toContainText('90 天')
     await expect(page.getByTestId('demand-summary')).toContainText('1 家已报价')
@@ -366,18 +366,18 @@ test.describe('需求发布与报价比选', () => {
     await page.getByTestId('demand-back').click()
 
     await page.getByTestId(`demand-quote-choose-${quote.quoteId}`).click()
-    await expect(page.getByTestId('demand-confirm')).toContainText('选择 云翼科技 的报价？')
+    await expect(page.getByTestId('demand-confirm')).toContainText('选择 智联重工机器人 的报价？')
     await page.getByTestId('demand-confirm-go').click()
 
     await expect(page.getByTestId('demand-quotes')).toHaveAttribute('data-status', 'CHOSEN')
-    await expect(page.getByTestId('demand-chosen-name')).toHaveText('云翼科技 v1')
+    await expect(page.getByTestId('demand-chosen-name')).toHaveText('智联重工机器人 v1')
     await expect(page.getByTestId('demand-inspection-booking')).toHaveText('填写巡检预约')
     await expect(quoteCard.getByTestId('demand-quote-tag')).toHaveText('已选中')
     await expect(page.locator('[data-testid^="demand-quote-choose-"]')).toHaveCount(0)
     expect(await readDemand(request, buyer, demand.demandId)).toMatchObject({ status: 'CHOSEN', chosen: { quoteId: quote.quoteId } })
 
     await page.goto('/#/pages/mine/demands?status=CHOSEN')
-    await expect(card(page, demand.demandId).getByTestId('demand-card-line')).toHaveText('已选定 云翼科技 · 方案 v1 · ¥18,600')
+    await expect(card(page, demand.demandId).getByTestId('demand-card-line')).toHaveText('已选定 智联重工机器人 · 方案 v1 · ¥18,600')
     await expect(card(page, demand.demandId).getByText('填写巡检预约', { exact: true })).toBeVisible()
   })
 

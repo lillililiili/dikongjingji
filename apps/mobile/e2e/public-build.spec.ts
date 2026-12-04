@@ -36,7 +36,7 @@ test.describe('公开构建', () => {
     await expect(page.getByTestId('home-recommend')).toHaveCount(0)
     await expect(page.locator('.platform-home__section-title', { hasText: '精选服务' })).toBeVisible()
     await expect(page.getByTestId('home-search-input')).toContainText(
-      '搜索巡检服务、场景或关键词',
+      '搜索机器人巡检服务、场景或关键词',
     )
   })
 

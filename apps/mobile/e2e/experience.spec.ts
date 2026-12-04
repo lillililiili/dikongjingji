@@ -69,13 +69,13 @@ test.describe('体验频道', () => {
     await expect(page.getByTestId('experience-mode-online')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('.experience-card__title')).toHaveText([
       '机器人避障模拟',
-      '无人机起降与悬停',
       '3 分钟看懂编程机器人',
       '图形化编程软件试用',
+      '无人机起降与悬停',
       '无人机飞行原理（试听）',
     ])
     await expect(page.getByText('未发布的示例仿真')).toHaveCount(0)
-    await expect(page.getByTestId('home-search-input')).toContainText('搜索体验项目或场馆')
+    await expect(page.getByTestId('home-search-input')).toContainText('搜索机器人体验项目或场馆')
 
     await page.getByTestId('experience-type-simulation').click()
     await expect(page.locator('.experience-card')).toHaveCount(2)
@@ -113,8 +113,8 @@ test.describe('体验频道', () => {
     await page.getByTestId('experience-mode-offline').click()
 
     await expect(page.locator('.venue-card__name')).toHaveText([
-      '东营低空与机器人体验馆',
-      '黄河口户外飞行营地',
+      '东营智享智能机器人体验馆',
+      '东营户外机器人与飞控实训营地',
     ])
     await expect(page.getByTestId(`venue-card-${VENUE_ID}`)).toContainText('09:30–18:00 · 周一闭馆')
     // Board ExpCenter: two lines, opening hours and (while sessions are left today) the bookable
@@ -159,7 +159,7 @@ test.describe('场馆详情', () => {
     await page.getByTestId('experience-mode-offline').click()
     await page.getByTestId(`venue-card-${VENUE_ID}`).click()
 
-    await expect(page.getByTestId('venue-detail-name')).toHaveText('东营低空与机器人体验馆')
+    await expect(page.getByTestId('venue-detail-name')).toHaveText('东营智享智能机器人体验馆')
     await expect(page).toHaveURL(new RegExp(`venueId=${VENUE_ID}.*cityCode=370500`))
     await expect(page.getByTestId('venue-detail')).toContainText('09:30–18:00 · 周一闭馆')
     await expect(page.locator('.venue-detail__project-name')).toHaveText([
@@ -253,7 +253,7 @@ test.describe('场馆详情', () => {
     await expect(page.getByTestId('venue-devices')).toBeVisible()
     await expect(page.locator('.venue-devices__card')).toHaveCount(6)
     // 画板：页头副标题写场馆和件数，列表底部不写“没有更多”。
-    await expect(page.getByTestId('venue-devices-head')).toContainText('东营低空与机器人体验馆 · 6 件')
+    await expect(page.getByTestId('venue-devices-head')).toContainText('东营智享智能机器人体验馆 · 6 件')
     await expect(page.locator('.venue-devices__more')).toHaveCount(0)
 
     await page.getByTestId('venue-devices-tab-robot').click()
@@ -264,7 +264,7 @@ test.describe('场馆详情', () => {
     ])
 
     // S4-4（体验 1.5.0）：设备关联商品在东营的价格和在售家数（画板 VenueDevices），数字来自商城开发数据。
-    // 巡检机器狗在东营有两家出租：示例设备租赁商（R__dev_mall_catalog）和示例机器人商家（R__dev_mall_rental_offers），
+    // 四足智能巡检机器狗在东营有两家出租：示例设备租赁商（R__dev_mall_catalog）和示例机器人商家（R__dev_mall_rental_offers），
     // 和商城卡片的“租赁 · 2 家”一致。
     await expect(page.locator('.venue-devices__offer')).toHaveText([
       /¥1,299\s*起\s*3 家在售/,

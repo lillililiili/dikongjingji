@@ -11,9 +11,9 @@ import { API, BUYER, apiLogin, databaseAvailable, psql, type Session } from './s
 // 本人核销记录。画板 StaffVerify、StaffRecords、StaffException 和 Mine 的“工作模式 · 核销员 · 仅授权可见”。
 //
 // 前三条走真实后端：
-// - 入口只给活动主办 / 承办或场馆运营机构的操作员（dev-organizer 是“东营低空与机器人体验馆”的操作员，它承办活动、运营场馆）；
+// - 入口只给活动主办 / 承办或场馆运营机构的操作员（dev-organizer 是“东营智享智能机器人体验馆”的操作员，它承办活动、运营场馆）；
 //   客户 dev-customer 和不办活动也不运营场馆的服务商 dev-provider 看不到。
-// - dev-customer 报名免费的“无人机开放体验日”再取消，dev-organizer 在浏览器里手动输入这张凭证：被拦下（已取消），去异常处理、
+// - dev-customer 报名免费的“智能机器人开放体验日”再取消，dev-organizer 在浏览器里手动输入这张凭证：被拦下（已取消），去异常处理、
 //   记录拦截，核销记录里有这一条。不依赖今天有没有正在核销的场次。
 // - 没有这张凭证、格式不对：页面说明原因，服务端不记录。
 // 第四条用接口桩把三张画板的样子（核销成功、场次不符、按场次分组的记录、改签放行）画出来，和画板 390 宽并排对照，
@@ -129,7 +129,7 @@ test.describe('核销工作台（工作模式）', () => {
     await entry.click()
     await expect(page.getByTestId('staff-verify-page')).toBeVisible()
     await expect(page.getByTestId('staff-verify-badge')).toContainText('核销员')
-    await expect(page.getByTestId('staff-verify-badge')).toContainText('东营低空与机器人体验馆')
+    await expect(page.getByTestId('staff-verify-badge')).toContainText('东营智享智能机器人体验馆')
     await expect(page.getByTestId('staff-verify-sessions')).toContainText('今日场次')
     // 退出工作模式回到“我的”。
     await page.getByTestId('staff-verify-exit').click()

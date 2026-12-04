@@ -19,12 +19,12 @@ test.describe('首页推荐区块', () => {
     await expect(page.locator('.home-recommend__activity')).toHaveCount(3)
     await expect(page.locator('.home-recommend__product')).toHaveCount(4)
     await expect(page.locator('.home-recommend__venue-name')).toHaveText([
-      '东营低空与机器人体验馆',
-      '黄河口户外飞行营地',
+      '东营智享智能机器人体验馆',
+      '东营户外机器人与飞控实训营地',
     ])
     // S4-4（体验 1.5.0）：名称下面是项目摘要（画板 HomeFull）——体验馆是运营填的，营地没填，用前三个项目名；
     // 有摘要就不再写地址。
-    await expect(page.getByTestId(`home-venue-summary-${VENUE_ID}`)).toHaveText('模拟飞行 · 机器人编程 · 厂家展区')
+    await expect(page.getByTestId(`home-venue-summary-${VENUE_ID}`)).toHaveText('四足机器狗互动 · 机器人编程 · 具身智能展区')
     await expect(page.getByTestId('home-venue-summary-b2000000-0000-4000-8000-000000000002'))
       .toHaveText('真机试飞（教练陪同） · 航拍体验 · 营地自然课堂')
     await expect(page.getByTestId(`home-venue-${VENUE_ID}`)).not.toContainText('东营区示例路 66 号')
@@ -43,7 +43,7 @@ test.describe('首页推荐区块', () => {
     await page.getByTestId('mall-product-back').click()
 
     await page.getByTestId(`home-venue-${VENUE_ID}`).click()
-    await expect(page.getByTestId('venue-detail-name')).toHaveText('东营低空与机器人体验馆')
+    await expect(page.getByTestId('venue-detail-name')).toHaveText('东营智享智能机器人体验馆')
   })
 
   test('HOME-R02 “全部”“更多”切到对应频道', async ({ page }) => {
@@ -85,14 +85,14 @@ test.describe('首页推荐区块', () => {
 
     const today = page.getByTestId('home-today')
     await expect(today).toContainText('今天去体验')
-    await expect(today).toContainText('东营低空与机器人体验馆')
+    await expect(today).toContainText('东营智享智能机器人体验馆')
     const slots = today.locator('.home-recommend__slot')
     await expect(slots).toHaveCount(2)
     await expect(today.locator('.home-recommend__slot-time')).toHaveText(['14:00 场', '15:30 场'])
     await expect(today.locator('.home-recommend__slot-seats')).toHaveText(['余 6 位', '余 2 位'])
 
     await slots.first().click()
-    await expect(page.getByTestId('venue-detail-name')).toHaveText('东营低空与机器人体验馆')
+    await expect(page.getByTestId('venue-detail-name')).toHaveText('东营智享智能机器人体验馆')
   })
 
   test('HOME-R04 四块内容一次请求取回；请求失败时不显示区块，入口照常可用', async ({ page }) => {

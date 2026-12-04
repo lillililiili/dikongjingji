@@ -130,7 +130,7 @@ test.describe('专业服务目录、详情和服务商主页', () => {
 
     // Support is filed as TECH_SUPPORT; a card opens its service page.
     await page.getByTestId('service-type-support').click()
-    await expect(page.getByTestId('service-entry-list').locator('.pro-card__title').first()).toHaveText('设备与作业技术支持')
+    await expect(page.getByTestId('service-entry-list').locator('.pro-card__title').first()).toHaveText('机器人部署与现场技术支持')
     await page.getByTestId('service-entry-list').locator('[data-testid^="pro-service-card-"]').first().click()
     await expect(page.getByTestId('pro-detail')).toHaveAttribute('data-state', 'ready')
     await expect(page.locator('.pro-detail__section-title')).toContainText(['支持内容', '支持方式', '响应说明'])
@@ -193,7 +193,7 @@ test.describe('专业服务目录、详情和服务商主页', () => {
     await page.getByTestId('pro-filter-apply').click()
     await page.getByTestId('pro-catalog-type-maintenance').click()
     await expect(page.getByTestId('pro-catalog-type-maintenance')).toHaveAttribute('aria-pressed', 'true')
-    await expect(titles(page)).toHaveText(['无人机与机器人维护', '无人机校准与固件升级', '编程机器人保养', '巡检机器狗检修'])
+    await expect(titles(page)).toHaveText(['编程机器人保养', '四足巡检机器狗检修', '智能机器人与装备维护', '无人机校准与固件升级'])
     await expect(page.getByTestId('pro-catalog-filter-dot')).toHaveCount(0)
     await expect(page.getByTestId('pro-catalog-search').locator('.uni-input-placeholder'))
       .toHaveText('搜索设备维护服务、场景或关键词')
@@ -201,7 +201,7 @@ test.describe('专业服务目录、详情和服务商主页', () => {
     await expect(page.getByTestId('pro-filter-sheet')).toContainText('服务方式')
     await page.getByTestId('pro-filter-facet-on_site').click()
     await page.getByTestId('pro-filter-apply').click()
-    await expect(titles(page)).toHaveText(['无人机与机器人维护', '巡检机器狗检修'])
+    await expect(titles(page)).toHaveText(['四足巡检机器狗检修', '智能机器人与装备维护'])
 
     // 发布需求 at the bottom takes the open type.
     await page.getByTestId('pro-catalog-publish').click()
@@ -302,7 +302,7 @@ test.describe('从详情和服务商主页发布需求', () => {
     await expect(page.getByTestId('pro-detail-price')).toHaveText(/¥1,280\s*\/次起/)
     await expect(page.locator('.pro-detail__section-title'))
       .toHaveText(['价格与取消', '拍摄内容', '成果格式', '服务流程', '服务保障'])
-    await expect(page.getByTestId('pro-detail-provider')).toContainText('云翼科技')
+    await expect(page.getByTestId('pro-detail-provider')).toContainText('智联重工机器人')
     await expect(page.getByTestId('pro-detail-provider')).toContainText('可服务城市 济南、东营')
     // The board's 首付 / 尾款 line is not shown: paying for these services is not open.
     await expect(page.getByTestId('pro-detail-steps')).not.toContainText('首付')
@@ -311,7 +311,7 @@ test.describe('从详情和服务商主页发布需求', () => {
     const opened: unknown[] = []
     const fakeConversation = {
       conversationId: '6f1b2c3d-1111-4222-8333-444455556666',
-      counterpart: { kind: 'PROVIDER', organizationId: '22222222-2222-2222-2222-222222222222', name: '云翼科技' },
+      counterpart: { kind: 'PROVIDER', organizationId: '22222222-2222-2222-2222-222222222222', name: '智联重工机器人' },
       lastMessage: null,
       unreadCount: 0,
       createdAt: '2026-11-19T02:00:00Z',
@@ -326,7 +326,7 @@ test.describe('从详情和服务商主页发布需求', () => {
     await page.getByTestId('pro-detail-customer-service').click()
     await expect(page.getByTestId('support-chat')).toHaveAttribute('data-state', 'ready')
     expect(opened).toEqual([{ counterpartKind: 'PROVIDER', organizationId: '22222222-2222-2222-2222-222222222222' }])
-    await expect(page.getByTestId('support-chat-title')).toHaveText('云翼科技')
+    await expect(page.getByTestId('support-chat-title')).toHaveText('智联重工机器人')
     await expect(page.getByTestId('support-chat-pending-card')).toContainText('园区与工程航拍')
     await page.unrouteAll({ behavior: 'ignoreErrors' })
     await page.getByTestId('support-chat-back').click()
@@ -334,11 +334,11 @@ test.describe('从详情和服务商主页发布需求', () => {
 
     await page.getByTestId('pro-detail-open-provider').click()
     await expect(page.getByTestId('provider-page')).toHaveAttribute('data-state', 'ready')
-    await expect(page.getByTestId('provider-name')).toHaveText('云翼科技')
-    // R6-4: 云翼科技 has a qualification review time in the dev seed, so the tag reads 资质已审核.
+    await expect(page.getByTestId('provider-name')).toHaveText('智联重工机器人')
+    // R6-4: 智联重工机器人 has a qualification review time in the dev seed, so the tag reads 资质已审核.
     await expect(page.getByTestId('provider-certification')).toHaveText('资质已审核')
     await expect(page.getByTestId('provider-tab-scope')).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByTestId(`provider-service-${INSPECTION_SOLAR}`)).toContainText('光伏电站巡检服务')
+    await expect(page.getByTestId(`provider-service-${INSPECTION_SOLAR}`)).toContainText('光伏电站清洁与巡检机器人服务')
     await expect(page.getByTestId(`provider-service-${AERIAL_PARK}`)).toContainText('园区与工程航拍')
     await page.getByTestId('provider-tab-cities').click()
     await expect(page.getByTestId('provider-cities').locator('.provider-page__city-name')).toHaveText(['济南', '东营'])
@@ -356,12 +356,12 @@ test.describe('从详情和服务商主页发布需求', () => {
     await expect(page.getByTestId('inspection-detail')).toBeVisible()
     await page.getByTestId('detail-open-provider').click()
     await expect(page).toHaveURL(new RegExp(`provider/detail\\?providerId=${PROVIDER_ID}&cityCode=${CITY}`))
-    await expect(page.getByTestId('provider-name')).toHaveText('云翼科技')
+    await expect(page.getByTestId('provider-name')).toHaveText('智联重工机器人')
     // From the provider page: inspection (it has inspection services), only this provider invited.
     await page.getByTestId('provider-publish').click()
     await expect(page.getByTestId('demand-type-value')).toHaveText('巡检')
     await expect(page.getByTestId('demand-scope-invite')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByTestId('demand-scope-invite-sub')).toHaveText('已选 1 家 · 云翼科技')
+    await expect(page.getByTestId('demand-scope-invite-sub')).toHaveText('已选 1 家 · 智联重工机器人')
 
     // From the aerial service page: aerial, only this provider invited; submit it.
     await page.goto(`/?n=2#/pages/proservice/detail?serviceId=${AERIAL_PARK}&cityCode=${CITY}`)
@@ -369,7 +369,7 @@ test.describe('从详情和服务商主页发布需求', () => {
     await expect(page).toHaveURL(new RegExp(`demand/publish\\?type=AERIAL&providerId=${PROVIDER_ID}`))
     await expect(page.getByTestId('demand-type-value')).toHaveText('航拍')
     await expect(page.getByTestId('demand-scope-invite')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByTestId('demand-scope-invite-sub')).toHaveText('已选 1 家 · 云翼科技')
+    await expect(page.getByTestId('demand-scope-invite-sub')).toHaveText('已选 1 家 · 智联重工机器人')
     await page.getByTestId('demand-address').locator('input').fill('东营经济技术开发区')
     await page.getByTestId('demand-scope').locator('input').fill('园区全景 3 个点位')
     await page.getByTestId('demand-submit').click()

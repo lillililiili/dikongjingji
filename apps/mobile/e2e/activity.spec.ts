@@ -76,10 +76,10 @@ test.describe('赛事研学频道', () => {
     // The order follows each card's next bookable session, which moves as deadlines pass during
     // the day, so only the set of activities is fixed.
     for (const title of [
-      '无人机开放体验日',
+      '智能机器人开放体验日',
       '机器人研学体验',
-      '黄河口低空研学一日营',
-      '青少年无人机编程挑战赛（东营站）',
+      '黄河口智能机器人科创一日营',
+      '青少年智能机器人编程对抗赛（东营站）',
       '多旋翼无人机驾驶员培训',
     ]) {
       await expect(page.locator('.activity-card__title', { hasText: title })).toHaveCount(1)
@@ -88,7 +88,7 @@ test.describe('赛事研学频道', () => {
       cards.map((card) => card.querySelector('.activity-card__schedule')?.textContent ?? ''))
     expect(starts.every((text) => text.trim().length > 0)).toBe(true)
     await expect(page.getByTestId('activity-list-more')).toContainText('没有更多活动了')
-    await expect(page.getByTestId('home-search-input')).toContainText('搜索赛事、培训、研学')
+    await expect(page.getByTestId('home-search-input')).toContainText('搜索机器人赛事、培训、研学')
     await expect(page.getByTestId('root-tab-home')).toHaveClass(/root-tab-bar__item--active/)
   })
 
@@ -142,7 +142,7 @@ test.describe('赛事研学频道', () => {
     await expect(page.getByTestId('activity-filter-free')).toHaveAttribute('aria-pressed', 'false')
 
     await page.getByTestId('activity-filter-free').click()
-    await expect(page.locator('.activity-card__title')).toHaveText(['无人机开放体验日'])
+    await expect(page.locator('.activity-card__title')).toHaveText(['智能机器人开放体验日'])
   })
 
   test('ACT-005 日期条：有场次的日子带圆点，点某天只看当天的活动', async ({ page }) => {
@@ -234,7 +234,7 @@ test.describe('活动详情', () => {
     await page.getByTestId(`activity-card-${CONTEST_ID}`).click()
 
     await expect(page.getByTestId('activity-detail-title')).toHaveText(
-      '青少年无人机编程挑战赛（东营站）',
+      '青少年智能机器人编程对抗赛（东营站）',
     )
     await expect(page).toHaveURL(new RegExp(`activityId=${CONTEST_ID}.*cityCode=370500`))
     await expect(page.getByTestId('activity-detail-price')).toHaveText('¥120')
@@ -280,7 +280,7 @@ test.describe('活动详情', () => {
 
   test('ACT-102 已结束的场次选不了；全部已满的活动只能候补', async ({ page }) => {
     await page.goto(`/#/pages/activity/detail?activityId=${OPEN_DAY_ID}&cityCode=370500`)
-    await expect(page.getByTestId('activity-detail-title')).toHaveText('无人机开放体验日')
+    await expect(page.getByTestId('activity-detail-title')).toHaveText('智能机器人开放体验日')
     await expect(page.getByTestId('activity-detail-price')).toHaveText('免费')
 
     const ended = page.locator('.activity-detail__session[data-status="ENDED"]')
@@ -291,7 +291,7 @@ test.describe('活动详情', () => {
 
     // A hash-only change keeps the same page instance on H5, so the document is reloaded for the second activity.
     await page.goto(`/?second=1#/pages/activity/detail?activityId=${CAMP_ID}&cityCode=370500`)
-    await expect(page.getByTestId('activity-detail-title')).toHaveText('黄河口低空研学一日营')
+    await expect(page.getByTestId('activity-detail-title')).toHaveText('黄河口智能机器人科创一日营')
     await expect(page.locator('.activity-detail__session').first()).toContainText('已满 · 可候补')
     await page.locator('.activity-detail__session').first().click()
     await expect(page.getByTestId('activity-detail-primary')).toHaveText('加入候补')
@@ -340,7 +340,7 @@ test.describe('活动详情', () => {
     failing = false
     await page.getByTestId('activity-detail-retry').click()
     await expect(page.getByTestId('activity-detail-title')).toHaveText(
-      '青少年无人机编程挑战赛（东营站）',
+      '青少年智能机器人编程对抗赛（东营站）',
     )
   })
 

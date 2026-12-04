@@ -9,7 +9,7 @@ import { expect, test, type Page, type Route } from '@playwright/test'
 const visualOutput = resolve(__dirname, '../../../.planning/catalog-search/visual')
 const SERVICES_PATH = '/api/v1/inspection/services'
 const CATALOG_ROUTE = '/#/pages/service/inspection/catalog'
-// 园区综合巡检服务的服务中心点，按距离排序时它排第一。
+// 智慧园区四足机器狗安防巡检的服务中心点，按距离排序时它排第一。
 const NEAR_PARK = { latitude: 37.45, longitude: 118.66 }
 
 const cards = (page: Page) => page.locator('.inspection-card')
@@ -108,7 +108,7 @@ test.describe('M02 分类与分页', () => {
 
     await page.getByTestId('catalog-category-power').click()
     await expect(titles(page)).toHaveText([
-      '电力输电线路无人机巡检',
+      '变电站智能巡检机器人巡视',
       '变电站智能巡检',
       '配电网无人机巡检',
       '电缆通道巡检',
@@ -117,7 +117,7 @@ test.describe('M02 分类与分页', () => {
     expect(requests.at(-1)?.searchParams.get('page')).toBe('1')
 
     await page.getByTestId('catalog-category-photovoltaic').click()
-    await expect(titles(page)).toHaveText(['光伏电站巡检服务'])
+    await expect(titles(page)).toHaveText(['光伏电站清洁与巡检机器人服务'])
   })
 
   test('CAT-204 没有服务的分类给空态，“清空条件”回到全部', async ({ page }) => {
@@ -140,7 +140,7 @@ test.describe('M02 分类与分页', () => {
 
     await expect(page.getByTestId('inspection-catalog')).toBeVisible()
     await expect(page.getByTestId('catalog-category-oil_gas')).toHaveAttribute('aria-pressed', 'true')
-    await expect(titles(page)).toHaveText(['燃气管道巡检服务'])
+    await expect(titles(page)).toHaveText(['石化场站防爆巡检机器人服务'])
 
     await page.getByTestId('catalog-back').click()
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
@@ -178,9 +178,9 @@ test.describe('M02 分类与分页', () => {
     await page.getByTestId('catalog-category-power').click()
     await page.getByTestId('catalog-category-photovoltaic').click()
 
-    await expect(titles(page)).toHaveText(['光伏电站巡检服务'])
+    await expect(titles(page)).toHaveText(['光伏电站清洁与巡检机器人服务'])
     await page.waitForTimeout(1200)
-    await expect(titles(page)).toHaveText(['光伏电站巡检服务'])
+    await expect(titles(page)).toHaveText(['光伏电站清洁与巡检机器人服务'])
     await expect(page.getByTestId('catalog-category-photovoltaic'))
       .toHaveAttribute('aria-pressed', 'true')
   })
@@ -192,11 +192,11 @@ test.describe('M02 搜索与筛选', () => {
     await openCatalog(page)
 
     await search(page, '  热成像  ')
-    await expect(titles(page)).toHaveText(['热力管网巡检服务'])
+    await expect(titles(page)).toHaveText(['热力管廊轮式巡检机器人服务'])
     expect(requests.at(-1)?.searchParams.get('keyword')).toBe('热成像')
 
     await search(page, '管')
-    await expect(titles(page)).toHaveText(['燃气管道巡检服务', '热力管网巡检服务'])
+    await expect(titles(page)).toHaveText(['石化场站防爆巡检机器人服务', '热力管廊轮式巡检机器人服务'])
 
     await search(page, '%')
     await expect(page.getByTestId('catalog-empty')).toBeVisible()
@@ -215,7 +215,7 @@ test.describe('M02 搜索与筛选', () => {
     await search(page, '管')
     await page.getByTestId('catalog-category-thermal').click()
 
-    await expect(titles(page)).toHaveText(['热力管网巡检服务'])
+    await expect(titles(page)).toHaveText(['热力管廊轮式巡检机器人服务'])
   })
 
   test('CAT-213 筛选项来自服务端；点“查看结果”才生效，“重置”全部取消', async ({ page }) => {
@@ -234,18 +234,21 @@ test.describe('M02 搜索与筛选', () => {
     await page.getByTestId('catalog-filter-open').click()
     await page.getByTestId('catalog-filter-method-robot').click()
     await page.getByTestId('catalog-filter-apply').click()
+    // 示例数据改成机器人主体后，东营八项服务里只有“配电网无人机巡检”不是智能设备；
+    // 它在综合排序里排第三，筛完第一页（5 条）里没有它。
     await expect(titles(page)).toHaveText([
+      '变电站智能巡检机器人巡视',
       '变电站智能巡检',
       '电缆通道巡检',
-      '热力管网巡检服务',
-      '园区综合巡检服务',
+      '光伏电站清洁与巡检机器人服务',
+      '石化场站防爆巡检机器人服务',
     ])
     expect(requests.at(-1)?.searchParams.getAll('serviceMethods')).toEqual(['ROBOT'])
 
     await page.getByTestId('catalog-filter-open').click()
     await page.getByTestId('catalog-filter-price-project_quote').click()
     await page.getByTestId('catalog-filter-apply').click()
-    await expect(titles(page)).toHaveText(['园区综合巡检服务'])
+    await expect(titles(page)).toHaveText(['智慧园区四足机器狗安防巡检'])
     await expect(page.locator('.inspection-card__price-value')).toHaveText('按项目报价')
 
     await page.getByTestId('catalog-filter-open').click()
@@ -266,10 +269,10 @@ test.describe('M02 搜索与筛选', () => {
     await page.getByTestId('catalog-filter-apply').click()
 
     await expect(titles(page)).toHaveText([
-      '电力输电线路无人机巡检',
-      '光伏电站巡检服务',
-      '燃气管道巡检服务',
-      '热力管网巡检服务',
+      '变电站智能巡检机器人巡视',
+      '光伏电站清洁与巡检机器人服务',
+      '石化场站防爆巡检机器人服务',
+      '热力管廊轮式巡检机器人服务',
     ])
     expect(requests.at(-1)?.searchParams.getAll('priceModes'))
       .toEqual(['STARTING_PRICE', 'PER_DISTANCE', 'PER_VISIT'])
@@ -285,13 +288,13 @@ test.describe('M02 排序与距离', () => {
     await expect(page.getByTestId('catalog-sort-price')).toHaveAttribute('data-sort', 'PRICE_ASC')
     await expect(titles(page).first()).toHaveText('配电网无人机巡检')
     await loadEverything(page)
-    await expect(titles(page).last()).toHaveText('园区综合巡检服务')
+    await expect(titles(page).last()).toHaveText('智慧园区四足机器狗安防巡检')
 
     await page.getByTestId('catalog-sort-price').click()
     await expect(page.getByTestId('catalog-sort-price')).toHaveAttribute('data-sort', 'PRICE_DESC')
-    await expect(titles(page).first()).toHaveText('热力管网巡检服务')
+    await expect(titles(page).first()).toHaveText('热力管廊轮式巡检机器人服务')
     await loadEverything(page)
-    await expect(titles(page).last()).toHaveText('园区综合巡检服务')
+    await expect(titles(page).last()).toHaveText('智慧园区四足机器狗安防巡检')
   })
 
   test('CAT-222 允许定位后按距离排，卡片多一行距离；没有中心点的排最后', async ({ browser }) => {
@@ -309,7 +312,7 @@ test.describe('M02 排序与距离', () => {
     await answerPositionPrompt(page, true)
 
     await expect(page.getByTestId('catalog-sort-distance')).toHaveAttribute('aria-pressed', 'true')
-    await expect(titles(page).first()).toHaveText('园区综合巡检服务')
+    await expect(titles(page).first()).toHaveText('智慧园区四足机器狗安防巡检')
     await expect(cards(page).first().locator('.inspection-card__distance')).toHaveText('距你 10 米')
     await expect(cards(page).nth(1).locator('.inspection-card__distance')).toContainText('公里')
     expect(requests.at(-1)?.searchParams.get('sort')).toBe('DISTANCE_ASC')
@@ -322,13 +325,13 @@ test.describe('M02 排序与距离', () => {
 
     // Another sort drops the distance line and the position from the request.
     await page.getByTestId('catalog-sort-comprehensive').click()
-    await expect(titles(page).first()).toHaveText('电力输电线路无人机巡检')
+    await expect(titles(page).first()).toHaveText('变电站智能巡检机器人巡视')
     await expect(page.locator('.inspection-card__distance')).toHaveCount(0)
     expect(requests.at(-1)?.searchParams.has('latitude')).toBe(false)
 
     // Allowed once: no second question.
     await page.getByTestId('catalog-sort-distance').click()
-    await expect(titles(page).first()).toHaveText('园区综合巡检服务')
+    await expect(titles(page).first()).toHaveText('智慧园区四足机器狗安防巡检')
     await expect(page.locator('uni-modal')).toBeHidden()
 
     await page.setViewportSize({ width: 375, height: 844 })
@@ -350,7 +353,7 @@ test.describe('M02 排序与距离', () => {
     await expect(page.getByTestId('catalog-sort-comprehensive'))
       .toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByTestId('catalog-sort-distance')).toHaveAttribute('aria-pressed', 'false')
-    await expect(titles(page).first()).toHaveText('电力输电线路无人机巡检')
+    await expect(titles(page).first()).toHaveText('变电站智能巡检机器人巡视')
     expect(requests.every((url) => !url.searchParams.has('latitude'))).toBe(true)
 
     await page.getByTestId('catalog-sort-distance').click()

@@ -100,7 +100,7 @@ test.describe('发现页图文内容与专题', () => {
     await expect(page.getByTestId('discover-channel-recommend')).toHaveAttribute('aria-selected', 'true')
 
     const topic = page.getByTestId(`discover-topic-${TOPIC}`)
-    await expect(topic).toContainText('黄河口低空体验季')
+    await expect(topic).toContainText('东营智能机器人体验季')
     await expect(topic).toContainText('到馆体验、赛事、研学合集')
     await expect(topic).toContainText('东营城市运营中心')
     await expect(topic).toContainText('（示例）')
@@ -163,7 +163,7 @@ test.describe('发现页图文内容与专题', () => {
     await page.getByTestId('discover-channel-events').click()
     await page.getByTestId(`discover-activity-${CONTEST}`).click()
     await expect(page).toHaveURL(new RegExp(`activity/detail\\?activityId=${CONTEST}&cityCode=${CITY}`))
-    await expect(page.getByTestId('activity-detail')).toContainText('青少年无人机编程挑战赛')
+    await expect(page.getByTestId('activity-detail')).toContainText('青少年智能机器人编程对抗赛')
   })
 
   test('CNT-003 快速切换频道：先点的慢频道后返回，也不会盖住后点的频道', async ({ page }) => {
@@ -250,7 +250,7 @@ test.describe('发现页图文内容与专题', () => {
     await expect(service).toContainText('看服务')
     const dog = page.getByTestId(`content-ref-${ROBOT_DOG}`)
     await expect(dog).toContainText('租赁')
-    await expect(dog).toContainText('巡检机器狗')
+    await expect(dog).toContainText('四足智能巡检机器狗')
     await expect(dog).toContainText('/天')
     await expect(page.getByTestId('content-article-primary')).toHaveText('看服务')
 
@@ -262,7 +262,7 @@ test.describe('发现页图文内容与专题', () => {
 
     await page.getByTestId(`content-ref-${ROBOT_DOG}`).click()
     await expect(page).toHaveURL(new RegExp(`mall/product\\?productId=${ROBOT_DOG}&cityCode=${CITY}`))
-    await expect(page.getByTestId('mall-product')).toContainText('巡检机器狗')
+    await expect(page.getByTestId('mall-product')).toContainText('四足智能巡检机器狗')
     await page.goBack()
     await expect(page.getByTestId('content-article')).toHaveAttribute('data-state', 'ready')
 
@@ -321,21 +321,21 @@ test.describe('发现页图文内容与专题', () => {
     await expect(page).toHaveURL(new RegExp(`content/topic\\?topicId=${TOPIC}&cityCode=${CITY}`))
     const topic = page.getByTestId('content-topic')
     await expect(topic).toHaveAttribute('data-state', 'ready')
-    await expect(page.getByTestId('content-topic-title')).toHaveText('黄河口低空体验季')
+    await expect(page.getByTestId('content-topic-title')).toHaveText('东营智能机器人体验季')
     await expect(page.getByTestId('content-topic-publisher')).toHaveText('东营城市运营中心')
     await expect(page.getByTestId('content-topic-dates')).toHaveText(/^\d{2}\/\d{2}–\d{2}\/\d{2}（示例）$/)
     await expect(topic.getByTestId('content-sample').first()).toBeVisible()
 
     const activities = page.getByTestId('content-topic-activities').locator('[data-testid^="content-topic-activity-"]')
     await expect(activities).toHaveCount(3)
-    await expect(activities.nth(0)).toContainText('青少年无人机编程挑战赛')
+    await expect(activities.nth(0)).toContainText('青少年智能机器人编程对抗赛')
     await expect(activities.nth(0)).toContainText('¥120')
-    await expect(activities.nth(1)).toContainText('无人机开放体验日')
+    await expect(activities.nth(1)).toContainText('智能机器人开放体验日')
     await expect(activities.nth(1)).toContainText('免费')
-    await expect(activities.nth(2)).toContainText('黄河口低空研学一日营')
+    await expect(activities.nth(2)).toContainText('黄河口智能机器人科创一日营')
 
     const venue = page.getByTestId(`content-topic-venue-${VENUE}`)
-    await expect(venue).toContainText('东营低空与机器人体验馆')
+    await expect(venue).toContainText('东营智享智能机器人体验馆')
     const sessions = page.getByTestId('content-topic-venues').locator('[data-testid^="content-topic-session-"]')
     const noSession = page.getByTestId('content-topic-no-session')
     await expect(sessions.or(noSession).first()).toBeVisible()
@@ -346,12 +346,12 @@ test.describe('发现页图文内容与专题', () => {
 
     await page.getByTestId(`content-topic-activity-${OPEN_DAY}`).click()
     await expect(page).toHaveURL(new RegExp(`activity/detail\\?activityId=${OPEN_DAY}&cityCode=${CITY}`))
-    await expect(page.getByTestId('activity-detail')).toContainText('无人机开放体验日')
+    await expect(page.getByTestId('activity-detail')).toContainText('智能机器人开放体验日')
     await page.goBack()
 
     await page.getByTestId(`content-topic-venue-${VENUE}`).click()
     await expect(page).toHaveURL(new RegExp(`venue/detail\\?venueId=${VENUE}&cityCode=${CITY}`))
-    await expect(page.getByTestId('venue-detail')).toContainText('东营低空与机器人体验馆')
+    await expect(page.getByTestId('venue-detail')).toContainText('东营智享智能机器人体验馆')
     await page.goBack()
 
     await page.getByTestId(`content-topic-article-${CASE_DOG}`).click()

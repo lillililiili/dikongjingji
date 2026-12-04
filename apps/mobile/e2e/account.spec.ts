@@ -181,7 +181,7 @@ test.describe('设置：手机号、登录设备、注销、导出（Settings, S
     await expect(page.getByTestId('permission-notify')).toBeVisible()
     await page.goBack()
     await page.getByTestId('settings-onboarding').click()
-    await expect(page.getByTestId('onboarding-privacy')).toContainText('欢迎使用低空产业平台')
+    await expect(page.getByTestId('onboarding-privacy')).toContainText('欢迎使用智享机器人')
     await page.getByTestId('onboarding-decline').click()
     await expect(page.getByTestId('onboarding-decline-dialog')).toContainText('需要你的同意才能继续')
     await page.getByTestId('onboarding-reread').click()

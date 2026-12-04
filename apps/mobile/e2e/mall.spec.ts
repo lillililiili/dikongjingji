@@ -78,14 +78,14 @@ test.describe('商城频道', () => {
     await expect(page.getByTestId('mall-category-all')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('.mall-channel__category')).toHaveText([
       '全部',
-      '无人机',
       '机器人',
       '配件',
       '租赁',
       '课程',
+      '无人机',
     ])
     await expect(page.locator('.mall-card')).toHaveCount(10)
-    await expect(page.getByTestId('home-search-input')).toContainText('搜索设备、配件或课程')
+    await expect(page.getByTestId('home-search-input')).toContainText('搜索机器人、配件或课程')
     await expect(page.getByTestId('root-tab-home')).toHaveClass(/root-tab-bar__item--active/)
 
     await scrollToBottom(page)
@@ -266,7 +266,7 @@ test.describe('商城搜索与筛选', () => {
     await page.getByTestId('mall-filter-venue_display').click()
     await page.getByTestId('mall-filter-apply').click()
     await expect(page.getByTestId('mall-filter-sheet')).toHaveCount(0)
-    await expect(names(page)).toHaveText(['巡检机器狗'])
+    await expect(names(page)).toHaveText(['四足智能巡检机器狗'])
     await expect(page.getByTestId('mall-filter-open')).toContainText('筛选 2')
 
     await page.getByTestId('mall-chip-experiencebadges-venue_display').click()
@@ -301,7 +301,7 @@ test.describe('商城搜索与筛选', () => {
     await expect(page.getByTestId('mall-filter-apply')).toHaveText('查看 2 件')
     await page.getByTestId('mall-filter-apply').click()
 
-    await expect(names(page)).toHaveText(['4K 航拍无人机 标准版', '桌面六轴机械臂 教学版'])
+    await expect(names(page)).toHaveText(['桌面六轴机械臂 教学版', '4K 航拍无人机 标准版'])
     await expect(page.getByTestId('mall-chip-price')).toContainText('¥4000–10000')
     await page.getByTestId('mall-chip-price').click()
     await expect(names(page)).toHaveCount(10)
@@ -399,7 +399,7 @@ test.describe('商品详情', () => {
 
   test('MALL-102 租赁和询价商品只有“联系询价”，不能加购物车，游客先登录再进询价单', async ({ page }) => {
     await openProduct(page, DOG_ID)
-    await expect(page.getByTestId('mall-product-name')).toHaveText('巡检机器狗')
+    await expect(page.getByTestId('mall-product-name')).toHaveText('四足智能巡检机器狗')
     await expect(page.getByTestId('mall-product-price')).toHaveText('¥380')
     await expect(page.getByTestId('mall-product-price-unit')).toHaveText('/天 起')
     await expect(page.getByTestId('mall-product')).toContainText('可租商家')

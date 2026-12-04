@@ -265,7 +265,7 @@ test.describe('城市未开通（CityClosed）', () => {
     await expect(closed).toBeVisible()
     await expect(page.getByTestId('city-closed-title')).toHaveText('东营城市站筹备中')
     await expect(closed).toContainText('全国发货商品和线上体验可以正常使用。')
-    await expect(page.locator('.home-header__channel')).toHaveText(['推荐', '体验', '商城'])
+    await expect(page.locator('.home-header__channel')).toHaveText(['推荐', '商城', '体验'])
     await expect(page.getByTestId('home-search-input')).toContainText('搜索全国发货商品与线上体验')
     await shot(page, 'city-closed')
 

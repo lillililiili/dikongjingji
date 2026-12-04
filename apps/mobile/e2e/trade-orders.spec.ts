@@ -225,7 +225,7 @@ test.describe('商品订单与支付', () => {
     await signIn(page, buyer)
     await page.goto(`/#/pages/mine/goods-order?orderId=${order.orderId}`)
     await expect(page.getByTestId('goods-order-status-title')).toHaveText('待自提')
-    await expect(page.getByTestId('goods-order-pickup-point')).toContainText('东营低空与机器人体验馆 自提点')
+    await expect(page.getByTestId('goods-order-pickup-point')).toContainText('东营智享智能机器人体验馆 自提点')
     await expect(page.getByTestId('goods-order-pickup-code')).toContainText(paid.delivery.pickupCode as string)
     await expect(page.getByTestId('goods-order-recipient')).toHaveCount(0)
 

@@ -159,10 +159,10 @@ test.describe('首页频道', () => {
 
     await expect(page.locator('.home-header__channel')).toHaveText([
       '推荐',
+      '商城',
       '专业服务',
       '赛事研学',
       '体验',
-      '商城',
     ])
     await expect(page.getByTestId('home-channel-recommend')).toHaveClass(
       /home-header__channel--active/,
@@ -173,23 +173,23 @@ test.describe('首页频道', () => {
     await openHome(page)
     const input = page.getByTestId('home-search-input').locator('input')
     const placeholder = page.getByTestId('home-search-input')
-    await expect(placeholder).toContainText('搜索设备、赛事研学或服务')
+    await expect(placeholder).toContainText('搜索智能机器人、巡检服务或研学')
 
     await page.getByTestId('home-channel-service').click()
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
-    await expect(placeholder).toContainText('搜索巡检服务、场景或关键词')
+    await expect(placeholder).toContainText('搜索机器人巡检服务、场景或关键词')
     await expectRootBar(page, 'home')
 
     await page.getByTestId('home-channel-activity').click()
     await expect(page.getByTestId('activity-channel')).toBeVisible()
     await expect(page.getByTestId('inspection-portal')).toBeHidden()
-    await expect(placeholder).toContainText('搜索赛事、培训、研学')
+    await expect(placeholder).toContainText('搜索机器人赛事、培训、研学')
     await expectRootBar(page, 'home')
 
     // 预览构建里除专业服务以外的搜索框是去搜索页的入口（计划 08 S5-1），没有可输入的框。
     await expect(input).toHaveCount(0)
     await page.getByTestId('home-channel-mall').click()
-    await expect(placeholder).toContainText('搜索设备、配件或课程')
+    await expect(placeholder).toContainText('搜索机器人、配件或课程')
   })
 
   test('NAV-007 选中靠前的频道时频道行不跳动', async ({ page }) => {
@@ -517,14 +517,14 @@ test.describe('专业服务子类型', () => {
     await expect(placeholder).toContainText('搜索测绘服务')
 
     await page.getByTestId('home-channel-recommend').click()
-    await expect(placeholder).toContainText('搜索设备、赛事研学或服务')
+    await expect(placeholder).toContainText('搜索智能机器人、巡检服务或研学')
 
     await page.getByTestId('home-card-service').click()
     await expect(page.getByTestId('service-type-inspection')).toHaveClass(
       /service-channel__type--active/,
     )
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
-    await expect(placeholder).toContainText('搜索巡检服务、场景或关键词')
+    await expect(placeholder).toContainText('搜索机器人巡检服务、场景或关键词')
   })
 })
 

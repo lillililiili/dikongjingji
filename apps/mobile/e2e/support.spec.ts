@@ -203,7 +203,7 @@ test.describe('客服会话、设置与公共页', () => {
     await page.getByTestId('pro-detail-customer-service').click()
 
     await expect(page.getByTestId('support-chat')).toHaveAttribute('data-state', 'ready')
-    await expect(page.getByTestId('support-chat-title')).toHaveText('云翼科技')
+    await expect(page.getByTestId('support-chat-title')).toHaveText('智联重工机器人')
     await expect(page.getByTestId('support-chat-peer-action')).toHaveText('主页')
     const conversationId = conversationIdFromUrl(page)
     await page.getByTestId('support-chat-send-card').click()
@@ -217,7 +217,7 @@ test.describe('客服会话、设置与公共页', () => {
     expect(merchantDesk.status()).toBe(404)
 
     await page.getByTestId('support-chat-peer-action').click()
-    await expect(page.getByTestId('provider-name')).toHaveText('云翼科技')
+    await expect(page.getByTestId('provider-name')).toHaveText('智联重工机器人')
   })
 
   test('SUP-004 提交反馈：选类型、写描述，提交后只说“已收到你的反馈”', async ({ page }) => {
@@ -324,7 +324,7 @@ test.describe('客服会话、设置与公共页', () => {
 
   test('SUP-008 商品详情不预选不能在线收款的商家：灰显“暂未开通在线支付”，点了也不选', async ({ page }) => {
     await page.goto(`/#/pages/mall/product?productId=${DOG_PRODUCT}&cityCode=${CITY}`)
-    await expect(page.getByTestId('mall-product-name')).toHaveText('巡检机器狗')
+    await expect(page.getByTestId('mall-product-name')).toHaveText('四足智能巡检机器狗')
     const unpaid = page.getByTestId(`mall-offer-${UNPAID_DOG_OFFER}`)
     await expect(unpaid).toHaveAttribute('data-online-payment', 'false')
     await expect(page.getByTestId(`mall-offer-unpaid-${UNPAID_DOG_OFFER}`)).toHaveText('暂未开通在线支付')
