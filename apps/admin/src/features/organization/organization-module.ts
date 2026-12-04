@@ -17,6 +17,12 @@ export const organizationModule: AdminModule = {
       component: () => import('./OrganizationListPage.vue'),
       meta: { title: '入驻机构', roles: ROLES },
     },
+    ...(['review', 'assist'] as const).map((action) => ({
+      path: '/organizations/:organizationId/qualification/' + action,
+      name: 'organization-' + action,
+      component: () => import('./QualificationWorkspace.vue'),
+      meta: { title: action === 'review' ? '资质审核详情' : '代企业填报', roles: ROLES },
+    })),
     {
       path: '/organizations/:organizationId',
       name: 'organization-detail',

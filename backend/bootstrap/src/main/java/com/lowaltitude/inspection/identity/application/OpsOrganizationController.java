@@ -86,6 +86,17 @@ public final class OpsOrganizationController {
                 request.version()), operator(authentication));
     }
 
+    @PutMapping(ORGANIZATION + "/qualification/draft")
+    public OpsOrganizationDetailView saveDraft(
+            Authentication authentication,
+            @PathVariable UUID organizationId,
+            @RequestBody DraftRequest request
+    ) {
+        return service.saveDraft(organizationId, new OrganizationOnboardingService.QualificationDraft(
+                request.subjectName(), request.licenseNumber(), request.businessScope(), request.qualificationNote(),
+                request.version()), operator(authentication));
+    }
+
     @PostMapping(ORGANIZATION + "/qualification/review")
     public OpsOrganizationDetailView review(
             Authentication authentication,
@@ -93,21 +104,48 @@ public final class OpsOrganizationController {
             @RequestBody ReviewRequest request
     ) {
         return service.review(organizationId, request.decision(), request.reason(), request.version(),
-                operator(authentication));
+                request.confirmedLegacyLicense(), operator(authentication));
     }
+
+    @PostMapping(ORGANIZATION + "/qualification/withdraw")
+    public OpsOrganizationDetailView withdraw(Authentication authentication, @PathVariable UUID organizationId, @RequestBody RevisionRequest request) {
+        return service.withdrawAssisted(organizationId, request.version(), operator(authentication));
+    }
+
+    @PostMapping(ORGANIZATION + "/qualification/change")
+    public OpsOrganizationDetailView change(Authentication authentication, @PathVariable UUID organizationId, @RequestBody RevisionRequest request) {
+        return service.reopenMaterials(organizationId, request.version(), false, operator(authentication));
+    }
+
+    @PutMapping(ORGANIZATION + "/attachments/{attachmentId}/purpose")
+    public OpsOrganizationDetailView classify(Authentication authentication, @PathVariable UUID organizationId, @PathVariable UUID attachmentId, @RequestBody PurposeRequest request) {
+        return service.classifyAttachment(organizationId, attachmentId, request.purpose(), operator(authentication));
+    }
+
+    record DraftRequest(String subjectName, String licenseNumber, String businessScope, String qualificationNote,
+                        Integer version) { }
+    record RevisionRequest(Integer version) { }
+    record PurposeRequest(String purpose) { }
+
+    @GetMapping(ORGANIZATION + "/qualification/review")
+    public OpsQualificationReviewPage reviewPage(Authentication authentication, @PathVariable UUID organizationId) {
+        var actor = operator(authentication);
+        return new OpsQualificationReviewPage(service.organization(organizationId), service.mayReview(organizationId, actor));
+    }
+
 
     @PostMapping(path = ORGANIZATION + "/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<OpsOrganizationDetailView> addAttachment(
             Authentication authentication,
             @PathVariable UUID organizationId,
-            @RequestPart("file") MultipartFile file
+            @RequestPart(value = "purpose", required = false) String purpose, @RequestPart("file") MultipartFile file
     ) throws IOException {
         OrganizationOnboardingService.Operator operator = operator(authentication);
         if (file.isEmpty() || file.getSize() > OrganizationOnboardingService.MAX_FILE_BYTES) {
             throw new IllegalArgumentException("file size is invalid");
         }
         return ResponseEntity.status(201).body(service.addAttachment(organizationId, file.getOriginalFilename(),
-                file.getBytes(), operator));
+                file.getBytes(), purpose == null ? "SUPPORTING" : purpose, operator));
     }
 
     @DeleteMapping(ORGANIZATION + "/attachments/{attachmentId}")
@@ -186,7 +224,7 @@ public final class OpsOrganizationController {
     }
 
     /** decision：APPROVE / REJECT；驳回时 reason 必填。 */
-    record ReviewRequest(String decision, String reason, Integer version) {
+    record ReviewRequest(String decision, String reason, Integer version, UUID confirmedLegacyLicense) {
     }
 
     record AccountRequest(String loginName, String displayName, List<String> roles) {

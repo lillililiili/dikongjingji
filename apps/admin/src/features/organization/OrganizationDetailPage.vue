@@ -16,7 +16,6 @@ import {
   type OpsOrganizationDetail,
 } from './organization-api'
 import ProviderProfilePanel from './ProviderProfilePanel.vue'
-import QualificationPanel from './QualificationPanel.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -76,8 +75,17 @@ onMounted(() => {
           <span>{{ detail.organization.status === 'ACTIVE' ? '在用' : '已停用' }}</span>
         </div>
         <el-tabs v-model="tab">
-          <el-tab-pane label="资质资料与审核" name="qualification">
-            <QualificationPanel :api="api" :detail="detail" @changed="changed" />
+          <el-tab-pane label="资质状态" name="qualification">
+            <p v-if="detail.organization.qualificationStatus === 'NOT_SUBMITTED'">
+              {{ detail.accounts.length ? '请企业操作员登录工作台，在“店铺与账户 → 主体与资质”提交材料。' : '请先为企业开通操作员账号，再由企业登录工作台提交资质。' }}
+            </p>
+            <p v-if="detail.qualification?.rejectReason">退回原因：{{ detail.qualification.rejectReason }}</p>
+            <el-button v-if="!detail.accounts.length" type="primary" @click="tab = 'accounts'">去开通机构账号</el-button>
+            <el-button @click="router.push({ name: 'organization-review', params: { organizationId } })">
+              {{ detail.organization.qualificationStatus === 'SUBMITTED' ? '进入独立审核页' : '查看资质详情' }}
+            </el-button>
+            <el-button v-if="detail.organization.qualificationStatus !== 'SUBMITTED'" link
+                       @click="router.push({ name: 'organization-assist', params: { organizationId } })">代企业填报</el-button>
           </el-tab-pane>
           <el-tab-pane v-if="detail.organization.type === 'PROVIDER'" label="服务商资料" name="provider-profile">
             <ProviderProfilePanel :api="api" :detail="detail" @changed="changed" />

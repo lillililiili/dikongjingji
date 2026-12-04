@@ -116,6 +116,13 @@ onMounted(() => {
       <el-table-column label="新建时间" width="160">
         <template #default="{ row }">{{ formatDateTime((row as OpsOrganization).createdAt) }}</template>
       </el-table-column>
+      <el-table-column label="操作" width="110">
+        <template #default="{ row }">
+          <el-button v-if="row.qualificationStatus === 'SUBMITTED'" link type="primary"
+            @click="router.push({ name: 'organization-review', params: { organizationId: row.organizationId } })">审核资料</el-button>
+          <el-button v-else link @click="open(row.organizationId)">机构详情</el-button>
+        </template>
+      </el-table-column>
     </PagedTable>
   </PageSection>
 

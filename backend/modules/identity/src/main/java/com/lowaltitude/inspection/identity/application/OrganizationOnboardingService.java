@@ -36,11 +36,11 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <ul>
  *   <li>平台运营新建机构（经营机构或企业客户，带所在城市），同一个幂等键只建一家。</li>
- *   <li>资质资料只存文字（主体名称、统一社会信用代码、经营范围、行业资质说明）和附件元数据；资料或附件有改动就回到待审核，
+ *   <li>资质资料只存文字（主体名称、统一社会信用代码、经营范围、行业资质说明）和附件元数据；草稿允许缺项，正式提交须有营业执照，
  *       上一次的审核结果作废，App 上的“资质已审核”先撤下。</li>
  *   <li>上架（V013）：经营机构新建后、资料待审核或被驳回时 listing_suspended 为 true，商品和服务不能上架，已上架的在 App
  *       不可见；审核通过时为 false。没有资质记录的旧机构不受影响。</li>
- *   <li>审核：只能审待审核的那一版（带版本号）；通过要至少一份附件，写 identity_organization.qualification_reviewed_at；
+ *   <li>审核：经办人回避，只能审冻结的待审版本（带版本号）；通过要有营业执照，写 identity_organization.qualification_reviewed_at；
  *       驳回要写原因，并清空审核时间。</li>
  *   <li>账号：给机构建账号（默认机构就是这家），服务端生成一次性的初始口令，只返回这一次；授机构角色（按机构类型限定），
  *       角色变了令牌版本加一，旧令牌立刻失效。</li>
@@ -171,50 +171,114 @@ public class OrganizationOnboardingService {
 
     // ---- 资质资料与审核 ----
 
-    /**
-     * 录入或修改资质资料。第一次录入不带版本号；修改要带详情里读到的版本号。保存后都是“待审核”，上一次的审核结果作废。
-     */
+    /** Saving a working copy never withdraws an existing approval. Only formal submission changes the listing gate. */
     @Transactional
-    public OpsOrganizationDetailView submitQualification(UUID organizationId, QualificationDraft draft,
-                                                         Operator operator) {
-        requireOperator(operator);
-        if (draft == null) {
-            throw new IllegalArgumentException("qualification is required");
-        }
-        String subjectName = text(draft.subjectName(), MAX_SUBJECT_NAME, "subject name");
-        String licenseNumber = draft.licenseNumber() == null ? "" : draft.licenseNumber().strip()
-                .toUpperCase(Locale.ROOT);
-        if (!LICENSE_NUMBER.matcher(licenseNumber).matches()) {
+    public OpsOrganizationDetailView saveDraft(UUID id, QualificationDraft draft, Operator actor) {
+        return writeMaterials(id, draft, actor, false);
+    }
+
+    @Transactional
+    public OpsOrganizationDetailView submitQualification(UUID id, QualificationDraft draft, Operator actor) {
+        return writeMaterials(id, draft, actor, true);
+    }
+
+    private OpsOrganizationDetailView writeMaterials(UUID organizationId, QualificationDraft draft, Operator actor,
+                                                      boolean submit) {
+        requireOperator(actor);
+        if (draft == null) throw new IllegalArgumentException("qualification is required");
+        UUID id = lock(organizationId);
+        QualificationRow row = editable(id);
+        checkVersion(row, draft.version());
+        String subject = submit ? text(draft.subjectName(), MAX_SUBJECT_NAME, "subject name")
+                : optionalText(draft.subjectName(), MAX_SUBJECT_NAME, "subject name");
+        String license = optionalText(draft.licenseNumber(), 18, "license number");
+        if (license != null) license = license.toUpperCase(Locale.ROOT);
+        if (submit && (license == null || !LICENSE_NUMBER.matcher(license).matches())) {
             throw new IllegalArgumentException("license number is invalid");
         }
-        String scope = optionalText(draft.businessScope(), MAX_SCOPE, "business scope");
-        String note = optionalText(draft.qualificationNote(), MAX_NOTE, "qualification note");
-        UUID id = lock(organizationId);
-        QualificationRow current = mapper.findQualification(id);
+        if (submit && !hasLicense(id)) throw new OnboardingException(Error.QUALIFICATION_INCOMPLETE);
         OffsetDateTime at = now();
-        if (current == null) {
-            if (draft.version() != null) {
-                throw new OnboardingException(Error.VERSION_CONFLICT);
-            }
-            mapper.insertQualification(id, subjectName, licenseNumber, scope, note, operator.accountId(), at);
-        } else {
-            if (draft.version() == null || current.version() != draft.version()
-                    || mapper.updateQualification(id, subjectName, licenseNumber, scope, note, operator.accountId(),
-                    draft.version(), at) != 1) {
-                throw new OnboardingException(Error.VERSION_CONFLICT);
-            }
+        mapper.writeQualification(id, subject, license, optionalText(draft.businessScope(), MAX_SCOPE, "business scope"),
+                optionalText(draft.qualificationNote(), MAX_NOTE, "qualification note"),
+                submit ? "SUBMITTED" : "NOT_SUBMITTED", actor.accountId(), at);
+        mapper.markEditor(id, actor.accountId());
+        if (submit) {
+            withdrawReview(id, at);
+            mapper.snapshot(id, "SUBMITTED", actor.accountId(), at);
         }
-        withdrawReview(id, at);
-        record(id, OpsOrganizationAction.QUALIFICATION_SUBMIT,
-                (current == null ? "录入资质资料" : "修改资质资料") + "：主体“" + subjectName + "”，统一社会信用代码 "
-                        + licenseNumber + "，进入待审核", operator, at);
+        record(id, submit ? OpsOrganizationAction.QUALIFICATION_SUBMIT : OpsOrganizationAction.QUALIFICATION_DRAFT,
+                submit ? "提交资质审核" : "保存资质草稿", actor, at);
         return detail(id);
     }
 
-    /** 审核待审核的资料：通过（至少一份附件）或驳回（写原因）。 */
+    private boolean hasLicense(UUID id) {
+        return mapper.findAttachments(id).stream().anyMatch(a -> "BUSINESS_LICENSE".equals(a.purpose()));
+    }
+
+    private QualificationRow editable(UUID id) {
+        QualificationRow row = mapper.findQualification(id);
+        if (row != null && !"NOT_SUBMITTED".equals(row.status())) throw new OnboardingException(Error.QUALIFICATION_LOCKED);
+        return row;
+    }
+
+    private void checkVersion(QualificationRow row, Integer version) {
+        if (!java.util.Objects.equals(row == null ? null : Integer.valueOf(row.version()), version)) {
+            throw new OnboardingException(Error.VERSION_CONFLICT);
+        }
+    }
+
+    private void writeWorkingCopy(UUID id, QualificationRow row, Operator actor, OffsetDateTime at) {
+        mapper.writeQualification(id, row == null ? null : row.subjectName(), row == null ? null : row.licenseNumber(),
+                row == null ? null : row.businessScope(), row == null ? null : row.qualificationNote(), "NOT_SUBMITTED",
+                actor.accountId(), at);
+        mapper.markEditor(id, actor.accountId());
+    }
+
+    @Transactional
+    public OpsOrganizationDetailView reopenMaterials(UUID organizationId, Integer version, boolean withdraw, Operator actor) {
+        requireOperator(actor);
+        UUID id = lock(organizationId);
+        QualificationRow row = mapper.findQualification(id);
+        checkVersion(row, version);
+        boolean canReopen = row == null ? !withdraw && requireOrganization(id).qualificationReviewedAt() != null
+                : withdraw ? "SUBMITTED".equals(row.status()) : Set.of("APPROVED", "REJECTED").contains(row.status());
+        if (!canReopen) {
+            throw new OnboardingException(Error.QUALIFICATION_LOCKED);
+        }
+        OffsetDateTime at = now();
+        if (row == null || "APPROVED".equals(row.status())) mapper.clearEditors(id);
+        writeWorkingCopy(id, row, actor, at);
+        if (withdraw) mapper.snapshot(id, "WITHDRAWN", actor.accountId(), at);
+        record(id, withdraw ? OpsOrganizationAction.QUALIFICATION_WITHDRAW : OpsOrganizationAction.QUALIFICATION_CHANGE,
+                withdraw ? "撤回本版资质申请" : "开始补正或变更资质", actor, at);
+        return detail(id);
+    }
+
+    @Transactional
+    public OpsOrganizationDetailView withdrawAssisted(UUID organizationId, Integer version, Operator actor) {
+        requireOperator(actor);
+        UUID id = lock(organizationId);
+        if (!mapper.submittedBy(id, actor.accountId())) throw new OnboardingException(Error.QUALIFICATION_LOCKED);
+        return reopenMaterials(id, version, true, actor);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean mayReview(UUID organizationId, Operator actor) {
+        requireOperator(actor);
+        QualificationRow row = mapper.findQualification(organizationId);
+        return row != null && "SUBMITTED".equals(row.status()) && !mapper.contributed(organizationId, actor.accountId());
+    }
+
+    /** 对已提交的版本核对营业执照或写明退回原因。 */
     @Transactional
     public OpsOrganizationDetailView review(UUID organizationId, String decisionCode, String reason, Integer version,
                                             Operator operator) {
+        return review(organizationId, decisionCode, reason, version, null, operator);
+    }
+
+    @Transactional
+    public OpsOrganizationDetailView review(UUID organizationId, String decisionCode, String reason, Integer version,
+                                            UUID confirmedLegacyLicense, Operator operator) {
         requireOperator(operator);
         OpsReviewDecision decision = parse(OpsReviewDecision.class, decisionCode, "decision");
         String rejectReason = decision == OpsReviewDecision.REJECT
@@ -231,8 +295,11 @@ public class OrganizationOnboardingService {
         if (current.version() != version) {
             throw new OnboardingException(Error.VERSION_CONFLICT);
         }
-        if (decision == OpsReviewDecision.APPROVE && mapper.findAttachments(id).isEmpty()) {
-            throw new OnboardingException(Error.QUALIFICATION_INCOMPLETE);
+        if (mapper.contributed(id, operator.accountId())) throw new OnboardingException(Error.QUALIFICATION_SELF_REVIEW);
+        if (decision == OpsReviewDecision.APPROVE && !hasLicense(id)) {
+            AttachmentRow legacy = confirmedLegacyLicense == null ? null : mapper.findAttachment(id, confirmedLegacyLicense);
+            if (legacy == null || !"LEGACY".equals(legacy.purpose())) throw new OnboardingException(Error.QUALIFICATION_INCOMPLETE);
+            mapper.setAttachmentPurpose(id, confirmedLegacyLicense, "BUSINESS_LICENSE");
         }
         OffsetDateTime at = now();
         String status = decision == OpsReviewDecision.APPROVE
@@ -241,6 +308,7 @@ public class OrganizationOnboardingService {
                 operator.accountId(), version, at) != 1) {
             throw new OnboardingException(Error.VERSION_CONFLICT);
         }
+        mapper.snapshot(id, status, operator.accountId(), at);
         mapper.updateQualificationReviewedAt(id, decision == OpsReviewDecision.APPROVE ? at : null, at);
         if (decision == OpsReviewDecision.APPROVE) {
             record(id, OpsOrganizationAction.QUALIFICATION_APPROVE,
@@ -257,6 +325,13 @@ public class OrganizationOnboardingService {
     @Transactional
     public OpsOrganizationDetailView addAttachment(UUID organizationId, String fileName, byte[] content,
                                                    Operator operator) {
+        return addAttachment(organizationId, fileName, content, "SUPPORTING", operator);
+    }
+
+    @Transactional
+    public OpsOrganizationDetailView addAttachment(UUID organizationId, String fileName, byte[] content, String purpose,
+                                                  Operator operator) {
+        validatePurpose(purpose);
         requireOperator(operator);
         String name = fileName(fileName);
         if (content == null || content.length == 0 || content.length > MAX_FILE_BYTES) {
@@ -264,6 +339,7 @@ public class OrganizationOnboardingService {
         }
         String contentType = sniff(content);
         UUID id = lock(organizationId);
+        QualificationRow draft = editable(id);
         if (mapper.findAttachments(id).size() >= MAX_ATTACHMENTS) {
             throw new OnboardingException(Error.ATTACHMENT_LIMIT);
         }
@@ -275,9 +351,9 @@ public class OrganizationOnboardingService {
             throw new OnboardingException(Error.FILE_STORE_UNAVAILABLE);
         }
         OffsetDateTime at = now();
-        mapper.insertAttachment(attachmentId, id, name, contentType, content.length, sha256(content), key,
+        mapper.insertAttachment(attachmentId, id, name, contentType, content.length, sha256(content), key, purpose,
                 operator.accountId(), at);
-        reopen(id, operator, at);
+        writeWorkingCopy(id, draft, operator, at);
         record(id, OpsOrganizationAction.ATTACHMENT_ADD, "上传资质附件“" + name + "”", operator, at);
         return detail(id);
     }
@@ -289,14 +365,34 @@ public class OrganizationOnboardingService {
             throw new IllegalArgumentException("attachment is required");
         }
         UUID id = lock(organizationId);
+        QualificationRow draft = editable(id);
         AttachmentRow attachment = mapper.findAttachment(id, attachmentId);
         if (attachment == null) {
             throw new OnboardingException(Error.NOT_FOUND);
         }
         OffsetDateTime at = now();
         mapper.removeAttachment(id, attachmentId, operator.accountId(), at);
-        reopen(id, operator, at);
+        writeWorkingCopy(id, draft, operator, at);
         record(id, OpsOrganizationAction.ATTACHMENT_REMOVE, "移除资质附件“" + attachment.fileName() + "”", operator, at);
+        return detail(id);
+    }
+
+    private static void validatePurpose(String purpose) {
+        if (!"BUSINESS_LICENSE".equals(purpose) && !"SUPPORTING".equals(purpose)) {
+            throw new IllegalArgumentException("unknown attachment purpose");
+        }
+    }
+
+    @Transactional
+    public OpsOrganizationDetailView classifyAttachment(UUID organizationId, UUID fileId, String purpose, Operator actor) {
+        requireOperator(actor);
+        validatePurpose(purpose);
+        UUID id = lock(organizationId);
+        QualificationRow draft = editable(id);
+        if (mapper.setAttachmentPurpose(id, fileId, purpose) != 1) throw new OnboardingException(Error.NOT_FOUND);
+        OffsetDateTime at = now();
+        writeWorkingCopy(id, draft, actor, at);
+        record(id, OpsOrganizationAction.QUALIFICATION_DRAFT, "确认资质附件用途", actor, at);
         return detail(id);
     }
 
@@ -448,7 +544,7 @@ public class OrganizationOnboardingService {
         QualificationRow qualification = mapper.findQualification(id);
         List<OpsAttachmentView> attachments = mapper.findAttachments(id).stream()
                 .map(attachment -> new OpsAttachmentView(attachment.id(), attachment.fileName(),
-                        attachment.contentType(), attachment.sizeBytes(), attachment.uploadedAt()))
+                        attachment.contentType(), attachment.sizeBytes(), attachment.uploadedAt(), attachment.purpose()))
                 .toList();
         List<OpsOperationView> operations = mapper.findOperations(id, OPERATION_HISTORY_LIMIT).stream()
                 .map(operation -> new OpsOperationView(operation.id(),
@@ -463,7 +559,7 @@ public class OrganizationOnboardingService {
                         qualification.licenseNumber(), qualification.businessScope(),
                         qualification.qualificationNote(), OpsQualificationStatus.valueOf(qualification.status()),
                         qualification.submittedAt(), qualification.reviewedAt(), qualification.rejectReason(),
-                        qualification.version()),
+                        qualification.submittedByName(), mapper.qualificationHistory(id), qualification.version()),
                 attachments, accounts(id), OpsGrantableRole.forType(type), providerProfile, operations);
     }
 
@@ -512,15 +608,7 @@ public class OrganizationOnboardingService {
         mapper.updateQualificationReviewedAt(id, null, at);
     }
 
-    /** 附件改了：已通过或已驳回的资料回到待审核（还没录资料时什么都不动）。 */
-    private void reopen(UUID id, Operator operator, OffsetDateTime at) {
-        if (mapper.reopenQualification(id, operator.accountId(), at) > 0) {
-            withdrawReview(id, at);
-        } else if (mapper.findQualification(id) == null) {
-            // 没有资料记录、但以前线下写过审核时间的机构：附件变了，同样撤下“资质已审核”，等录入资料后再审。
-            mapper.withdrawUnrecordedReview(id, at);
-        }
-    }
+
 
     private void record(UUID organizationId, OpsOrganizationAction action, String detail, Operator operator,
                         OffsetDateTime at) {

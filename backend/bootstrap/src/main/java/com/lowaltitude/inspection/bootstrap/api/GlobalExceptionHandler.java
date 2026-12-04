@@ -1424,7 +1424,17 @@ public class GlobalExceptionHandler {
             case QUALIFICATION_INCOMPLETE -> {
                 status = HttpStatus.CONFLICT;
                 code = "OPS_QUALIFICATION_INCOMPLETE";
-                message = "审核通过前至少要上传一份资质附件";
+                message = "请先上传营业执照，再提交审核";
+            }
+            case QUALIFICATION_LOCKED -> {
+                status = HttpStatus.CONFLICT;
+                code = "OPS_QUALIFICATION_LOCKED";
+                message = "此版本只读，请刷新后按当前状态办理";
+            }
+            case QUALIFICATION_SELF_REVIEW -> {
+                status = HttpStatus.FORBIDDEN;
+                code = "OPS_QUALIFICATION_SELF_REVIEW";
+                message = "本版材料的经办人不能审核，请交由其他平台运营复核";
             }
             case ATTACHMENT_LIMIT -> {
                 status = HttpStatus.CONFLICT;

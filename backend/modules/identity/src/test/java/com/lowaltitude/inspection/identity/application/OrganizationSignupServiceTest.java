@@ -65,7 +65,7 @@ class OrganizationSignupServiceTest {
         var signature = ArgumentCaptor.forClass(String.class);
         verify(mapper).saveSignupSignature(eq(ORG), signature.capture());
         assertThat(signature.getValue()).matches("[a-f0-9]{64}");
-        when(mapper.findSignupReceipt(KEY)).thenReturn(new SignupReceipt(ORG, signature.getValue()));
+        when(mapper.findSignupReceipt(KEY)).thenReturn(new SignupReceipt(ORG, signature.getValue(), true));
         clearInvocations(mapper, smsCodes);
     }
 
@@ -74,7 +74,7 @@ class OrganizationSignupServiceTest {
         OrganizationSignupCreated created = createSignup();
         assertThat(created.created()).isTrue();
         assertThat(created.result().loginName()).isEqualTo("yifei-shop");
-        assertThat(created.result().qualificationStatus()).isEqualTo(OpsQualificationStatus.SUBMITTED);
+        assertThat(created.result().qualificationStatus()).isEqualTo(OpsQualificationStatus.NOT_SUBMITTED);
         var ordered = inOrder(mapper, smsCodes);
         ordered.verify(mapper).lockSignupKey(KEY);
         ordered.verify(mapper).findSignupReceipt(KEY);
@@ -84,7 +84,7 @@ class OrganizationSignupServiceTest {
         // 统一社会信用代码转成大写；资质由申请人自己的账号提交。
         verify(mapper).insertQualification(ORG, "东营翼飞科技有限公司", LICENSE, "无人机销售", null, ACCOUNT, AT);
         verify(mapper).insertOperation(eq(ORG), eq("SIGNUP"), anyString(), eq(ACCOUNT), eq("王芳"), eq(AT));
-        verify(mapper).insertOperation(eq(ORG), eq("QUALIFICATION_SUBMIT"), anyString(), eq(ACCOUNT), eq("王芳"),
+        verify(mapper).insertOperation(eq(ORG), eq("QUALIFICATION_DRAFT"), anyString(), eq(ACCOUNT), eq("王芳"),
                 eq(AT));
     }
 
@@ -113,7 +113,7 @@ class OrganizationSignupServiceTest {
 
         assertThat(created.created()).isFalse();
         assertThat(created.result().organizationId()).isEqualTo(ORG);
-        assertThat(created.result().qualificationStatus()).isEqualTo(OpsQualificationStatus.SUBMITTED);
+        assertThat(created.result().qualificationStatus()).isEqualTo(OpsQualificationStatus.NOT_SUBMITTED);
         verify(mapper, never()).findQualification(ORG);
         verify(mapper, never()).insertOrganization(any(), any(), any(), any(), any(), any());
         verify(smsCodes, never()).verify(anyString(), anyString(), anyString(), isNull());
@@ -140,11 +140,13 @@ class OrganizationSignupServiceTest {
 
     @Test
     void legacyReceiptRequiresVerifiableOriginalBusinessFields() {
-        when(mapper.findSignupReceipt(KEY)).thenReturn(new SignupReceipt(ORG, null));
+        when(mapper.findSignupReceipt(KEY)).thenReturn(new SignupReceipt(ORG, null, false));
         assertConflict(draft());
         when(mapper.matchesLegacySignup(ORG, "东营翼飞科技", "370500", "东营翼飞科技有限公司", LICENSE,
                 "无人机销售", "王芳", "13800001234", "yifei-shop")).thenReturn(true);
-        assertThat(service.signUp(KEY, draft()).created()).isFalse();
+        var replay = service.signUp(KEY, draft());
+        assertThat(replay.created()).isFalse();
+        assertThat(replay.result().qualificationStatus()).isEqualTo(OpsQualificationStatus.SUBMITTED);
         verify(smsCodes, never()).verify(anyString(), anyString(), anyString(), isNull());
     }
 

@@ -26,6 +26,11 @@ class OpsOrganizationOpenApiContractTest {
             .response("OpsOperation", OpsOperationView.class)
             .response("OpsOrganizationDetail", OpsOrganizationDetailView.class)
             .response("OpsAccountCreated", OpsAccountCreatedView.class)
+            .response("QualificationReviewPage", OpsQualificationReviewPage.class)
+            .response("QualificationHistory", com.lowaltitude.inspection.identity.infrastructure.persistence.OrganizationOnboardingMapper.QualificationHistory.class)
+            .request("QualificationDraft", OpsOrganizationController.DraftRequest.class)
+            .request("QualificationVersion", OpsOrganizationController.RevisionRequest.class, "version")
+            .request("QualificationPurpose", OpsOrganizationController.PurposeRequest.class, "purpose")
             .request("OpsOrganizationCreateRequest", OpsOrganizationController.CreateRequest.class,
                     "type", "name", "cityCode")
             .request("OpsQualificationRequest", OpsOrganizationController.QualificationRequest.class,
@@ -46,7 +51,7 @@ class OpsOrganizationOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.3.0");
+        checker.verifyAll("1.4.0");
     }
 
     @Test

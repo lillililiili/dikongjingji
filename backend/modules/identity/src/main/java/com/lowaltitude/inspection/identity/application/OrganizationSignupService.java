@@ -105,7 +105,8 @@ public class OrganizationSignupService {
             if (!same) {
                 throw new OnboardingException(Error.IDEMPOTENCY_CONFLICT);
             }
-            return signupResult(receipt.id(), organizationName, loginName, false);
+            return signupResult(receipt.id(), organizationName, loginName, false,
+                    receipt.createdAsDraft() ? OpsQualificationStatus.NOT_SUBMITTED : OpsQualificationStatus.SUBMITTED);
         }
         if (cities.cityName(cityCode).isEmpty()) {
             throw new OnboardingException(Error.CITY_UNKNOWN);
@@ -135,16 +136,17 @@ public class OrganizationSignupService {
         mapper.insertMember(organizationId, accountId, at);
         mapper.grantRole(accountId, OpsGrantableRole.PROVIDER_OPERATOR.name(), organizationId);
         mapper.insertQualification(organizationId, subjectName, licenseNumber, scope, null, accountId, at);
+        mapper.markEditor(organizationId, accountId);
         Operator applicant = new Operator(accountId, contactName);
         mapper.insertOperation(organizationId, OpsOrganizationAction.SIGNUP.name(),
                 "商家自助申请入驻：机构“" + organizationName + "”，城市 " + cityLabel(cityCode) + "，主体“" + subjectName
                         + "”，统一社会信用代码 " + licenseNumber + "，联系人 " + contactName + "，登录名 " + loginName
                         + "，角色：服务商操作员", applicant.accountId(), applicant.displayName(), at);
-        mapper.insertOperation(organizationId, OpsOrganizationAction.QUALIFICATION_SUBMIT.name(),
-                "录入资质资料：主体“" + subjectName + "”，统一社会信用代码 " + licenseNumber + "，进入待审核",
+        mapper.insertOperation(organizationId, OpsOrganizationAction.QUALIFICATION_DRAFT.name(),
+                "录入资质资料：主体“" + subjectName + "”，统一社会信用代码 " + licenseNumber + "，等待补充营业执照",
                 applicant.accountId(), applicant.displayName(), at);
         mapper.saveSignupSignature(organizationId, signature);
-        return signupResult(organizationId, organizationName, loginName, true);
+        return signupResult(organizationId, organizationName, loginName, true, OpsQualificationStatus.NOT_SUBMITTED);
     }
 
     // ---- 工作台“入驻资料”：机构看自己的、改自己的 ----
@@ -154,10 +156,30 @@ public class OrganizationSignupService {
         return own(onboarding.organization(organizationId));
     }
 
-    /** 改资质资料（沿用运营端规则：保存后回到待审核）。操作人是机构自己的账号。 */
+    /** 企业操作员正式提交本机构的资质材料。 */
     @Transactional
     public OwnOrganizationView submitQualification(UUID organizationId, QualificationDraft draft, Operator member) {
         return own(onboarding.submitQualification(organizationId, draft, member));
+    }
+
+    @Transactional
+    public OwnOrganizationView saveDraft(UUID id, QualificationDraft draft, Operator actor) {
+        return own(onboarding.saveDraft(id, draft, actor));
+    }
+
+    @Transactional
+    public OwnOrganizationView reopenMaterials(UUID id, Integer version, boolean withdraw, Operator actor) {
+        return own(onboarding.reopenMaterials(id, version, withdraw, actor));
+    }
+
+    @Transactional
+    public OwnOrganizationView addAttachment(UUID id, String name, byte[] content, String purpose, Operator actor) {
+        return own(onboarding.addAttachment(id, name, content, purpose, actor));
+    }
+
+    @Transactional
+    public OwnOrganizationView classifyAttachment(UUID id, UUID file, String purpose, Operator actor) {
+        return own(onboarding.classifyAttachment(id, file, purpose, actor));
     }
 
     @Transactional
@@ -180,9 +202,9 @@ public class OrganizationSignupService {
                 detail.providerProfileStatus());
     }
 
-    private static OrganizationSignupCreated signupResult(UUID id, String name, String login, boolean created) {
-        return new OrganizationSignupCreated(
-                new OrganizationSignupResult(id, name, login, OpsQualificationStatus.SUBMITTED), created);
+    private static OrganizationSignupCreated signupResult(UUID id, String name, String login, boolean created,
+                                                            OpsQualificationStatus originalStatus) {
+        return new OrganizationSignupCreated(new OrganizationSignupResult(id, name, login, originalStatus), created);
     }
 
     private String cityLabel(String cityCode) {

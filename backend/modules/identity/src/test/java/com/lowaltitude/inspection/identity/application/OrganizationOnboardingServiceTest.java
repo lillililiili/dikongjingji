@@ -102,7 +102,7 @@ class OrganizationOnboardingServiceTest {
 
     private static QualificationRow qualification(String status, int version) {
         return new QualificationRow(ORG, "黄河口教育装备（示例）有限公司", LICENSE, null, null, status, AT,
-                "SUBMITTED".equals(status) ? null : AT, "REJECTED".equals(status) ? "照片不清" : null, version);
+                "SUBMITTED".equals(status) ? null : AT, "REJECTED".equals(status) ? "照片不清" : null, version, "经办人");
     }
 
     // ---- 新建 ----
@@ -136,26 +136,23 @@ class OrganizationOnboardingServiceTest {
 
     @Test
     void submittingQualificationPutsItBackToPendingAndWithdrawsTheReview() {
-        existing("PROVIDER", "APPROVED");
-        when(mapper.findQualification(ORG)).thenReturn(null);
-
-        service.submitQualification(ORG, new OrganizationOnboardingService.QualificationDraft(
-                "黄河口教育装备（示例）有限公司", "00000000000000000x", "教育装备销售", null, null), OPERATOR);
-
-        verify(mapper).insertQualification(ORG, "黄河口教育装备（示例）有限公司", LICENSE, "教育装备销售", null,
-                OPERATOR_ID, AT);
+        existing("PROVIDER", "NOT_SUBMITTED");
+        var draft = new OrganizationOnboardingService.QualificationDraft("主体", LICENSE, null, null, null);
+        service.saveDraft(ORG, new OrganizationOnboardingService.QualificationDraft(null, null, null, null, null), OPERATOR);
+        verify(mapper, never()).updateQualificationReviewedAt(any(), any(), any());
+        assertRejected(() -> service.submitQualification(ORG, draft, OPERATOR), Error.QUALIFICATION_INCOMPLETE);
+        when(mapper.findAttachments(ORG)).thenReturn(List.of(attachment()));
+        service.submitQualification(ORG, draft, OPERATOR);
+        verify(mapper).writeQualification(ORG, "主体", LICENSE, null, null, "SUBMITTED", OPERATOR_ID, AT);
         verify(mapper).updateQualificationReviewedAt(ORG, null, AT);
-        verify(mapper).insertOperation(eq(ORG), eq("QUALIFICATION_SUBMIT"), anyString(), eq(OPERATOR_ID), anyString(),
-                eq(AT));
-
-        when(mapper.findQualification(ORG)).thenReturn(qualification("APPROVED", 2));
-        assertRejected(() -> service.submitQualification(ORG, new OrganizationOnboardingService.QualificationDraft(
-                "主体", LICENSE, null, null, 1), OPERATOR), Error.VERSION_CONFLICT);
-        assertRejected(() -> service.submitQualification(ORG, new OrganizationOnboardingService.QualificationDraft(
-                "主体", LICENSE, null, null, null), OPERATOR), Error.VERSION_CONFLICT);
-        when(mapper.updateQualification(ORG, "主体", LICENSE, null, null, OPERATOR_ID, 2, AT)).thenReturn(1);
-        service.submitQualification(ORG, new OrganizationOnboardingService.QualificationDraft("主体", LICENSE, null,
-                null, 2), OPERATOR);
+        when(mapper.findQualification(ORG)).thenReturn(qualification("SUBMITTED", 2));
+        assertRejected(() -> service.saveDraft(ORG, draft, OPERATOR), Error.QUALIFICATION_LOCKED);
+        assertRejected(() -> service.removeAttachment(ORG, UUID.randomUUID(), OPERATOR), Error.QUALIFICATION_LOCKED);
+        when(mapper.contributed(ORG, OPERATOR_ID)).thenReturn(true);
+        assertRejected(() -> service.review(ORG, "APPROVE", null, 2, OPERATOR), Error.QUALIFICATION_SELF_REVIEW);
+        assertRejected(() -> service.review(ORG, "REJECT", "请补正", 2, OPERATOR), Error.QUALIFICATION_SELF_REVIEW);
+        when(mapper.findQualification(ORG)).thenReturn(qualification("NOT_SUBMITTED", 2));
+        assertRejected(() -> service.submitQualification(ORG, draft, OPERATOR), Error.VERSION_CONFLICT);
         // 统一社会信用代码只认 18 位数字和大写字母（不含 I、O、Z、S、V）。
         for (String bad : List.of("12345", "0000000000000000O0", "00000000000000000Z", "0000000000000000000")) {
             assertInvalid(() -> service.submitQualification(ORG, new OrganizationOnboardingService.QualificationDraft(
@@ -268,7 +265,7 @@ class OrganizationOnboardingServiceTest {
     void everyOperationActionIsAllowedByTheLatestMigration() throws Exception {
         String migration;
         try (var stream = getClass().getResourceAsStream(
-                "/db/migration/identity/V012__identity_organization_signup.sql")) {
+                "/db/migration/identity/V019__qualification_submission_review.sql")) {
             assertThat(stream).isNotNull();
             migration = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         }
@@ -290,16 +287,16 @@ class OrganizationOnboardingServiceTest {
     void attachmentsAreSniffedLimitedAndReopenTheReview() {
         existing("PROVIDER", "APPROVED");
         when(mapper.findAttachments(ORG)).thenReturn(List.of());
-        when(mapper.reopenQualification(ORG, OPERATOR_ID, AT)).thenReturn(1);
+
         byte[] pdf = "%PDF-1.7 示例".getBytes(java.nio.charset.StandardCharsets.UTF_8);
 
         service.addAttachment(ORG, "C:\\\\资料\\\\营业执照.pdf", pdf, OPERATOR);
 
         assertThat(stored).singleElement().asString().startsWith("organizations/" + ORG + "/qualification/");
         verify(mapper).insertAttachment(any(), eq(ORG), eq("营业执照.pdf"), eq("application/pdf"), eq((long) pdf.length),
-                anyString(), eq(stored.getFirst()), eq(OPERATOR_ID), eq(AT));
-        // 已通过的资料因为附件变了回到待审核，撤下“资质已审核”。
-        verify(mapper).updateQualificationReviewedAt(ORG, null, AT);
+                anyString(), eq(stored.getFirst()), eq("SUPPORTING"), eq(OPERATOR_ID), eq(AT));
+        // 草稿中的附件操作不会撤下已生效的资质。
+        verify(mapper, never()).updateQualificationReviewedAt(any(), any(), any());
 
         assertThat(OrganizationOnboardingService.sniff(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0}))
                 .isEqualTo("image/jpeg");
@@ -429,7 +426,7 @@ class OrganizationOnboardingServiceTest {
 
     private static AttachmentRow attachment() {
         return new AttachmentRow(UUID.randomUUID(), ORG, "营业执照.pdf", "application/pdf", 10, "0".repeat(64),
-                "organizations/" + ORG + "/qualification/" + UUID.randomUUID(), AT);
+                "organizations/" + ORG + "/qualification/" + UUID.randomUUID(), AT, "BUSINESS_LICENSE");
     }
 
     private static void assertRejected(ThrowingCallable call, Error error) {

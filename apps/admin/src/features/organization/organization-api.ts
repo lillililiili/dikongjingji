@@ -8,6 +8,7 @@ export type QualificationStatus = 'NOT_SUBMITTED' | 'SUBMITTED' | 'APPROVED' | '
 export type ReviewDecision = 'APPROVE' | 'REJECT'
 export type GrantableRole = 'PROVIDER_OPERATOR' | 'LIVE_HOST' | 'CUSTOMER'
 export type OrganizationAction =
+  | 'QUALIFICATION_DRAFT' | 'QUALIFICATION_WITHDRAW' | 'QUALIFICATION_CHANGE' | 'SIGNUP'
   | 'CREATE' | 'QUALIFICATION_SUBMIT' | 'QUALIFICATION_APPROVE' | 'QUALIFICATION_REJECT'
   | 'ATTACHMENT_ADD' | 'ATTACHMENT_REMOVE' | 'ACCOUNT_CREATE' | 'ROLES_CHANGE' | 'PROVIDER_PROFILE_OPEN'
 /** 服务商资料（巡检模块的 inspection_provider_profile）：未开通 / 已开通 / 已停用。企业客户没有这一项。 */
@@ -23,14 +24,18 @@ export const QUALIFICATION_STATUS_OPTIONS: ReadonlyArray<{
   label: string
   tag: 'info' | 'warning' | 'success' | 'danger'
 }> = [
-  { value: 'NOT_SUBMITTED', label: '未提交', tag: 'info' },
+  { value: 'NOT_SUBMITTED', label: '待补资料', tag: 'info' },
   { value: 'SUBMITTED', label: '待审核', tag: 'warning' },
   { value: 'APPROVED', label: '已通过', tag: 'success' },
-  { value: 'REJECTED', label: '已驳回', tag: 'danger' },
+  { value: 'REJECTED', label: '退回补正', tag: 'danger' },
 ]
 
 export const ACTION_LABELS: Record<OrganizationAction, string> = {
   CREATE: '新建机构',
+  SIGNUP: '机构注册',
+  QUALIFICATION_DRAFT: '保存草稿',
+  QUALIFICATION_WITHDRAW: '撤回申请',
+  QUALIFICATION_CHANGE: '补正或变更资质',
   QUALIFICATION_SUBMIT: '提交资料',
   QUALIFICATION_APPROVE: '审核通过',
   QUALIFICATION_REJECT: '审核驳回',
@@ -96,13 +101,26 @@ export interface OpsOrganization {
   createdAt: string
 }
 
+export interface QualificationHistory {
+  version: number
+  event: string
+  actorName: string | null
+  occurredAt: string
+  reason: string | null
+  subjectName: string | null
+  licenseNumber: string | null
+  fileNames: string | null
+}
+export type AttachmentPurpose = 'BUSINESS_LICENSE' | 'SUPPORTING' | 'LEGACY'
 export interface OpsQualification {
   subjectName: string
   licenseNumber: string
   businessScope: string | null
   qualificationNote: string | null
   status: QualificationStatus
-  submittedAt: string
+  submittedAt: string | null
+  submittedByName?: string | null
+  history?: QualificationHistory[]
   reviewedAt: string | null
   rejectReason: string | null
   version: number
@@ -110,6 +128,7 @@ export interface OpsQualification {
 
 export interface OpsAttachment {
   attachmentId: string
+  purpose?: AttachmentPurpose
   fileName: string
   contentType: string
   sizeBytes: number

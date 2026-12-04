@@ -22,21 +22,37 @@ async function createOrg(op, { name, cityCode }) {
   return { orgId: detail.organization.organizationId, detail, created: r, replay };
 }
 
-/** 录资质文字（保存后待审核）。 */
+const qualificationApplicants = new Map();
+
+/** 企业经办人提交自己的资质，由另一个平台账号审批。 */
 async function submitQualification(op, orgId, version = null) {
-  const r = await call('PUT', `/api/v1/ops/organizations/${orgId}/qualification`, { token: op, body: {
+  let applicant = qualificationApplicants.get(orgId);
+  if (!applicant) {
+    applicant = await createOperator(op, orgId, 's6q');
+    qualificationApplicants.set(orgId, applicant);
+  }
+  const token = applicant.token;
+  const root = '/api/v1/provider/organization';
+  let detail = must(await call('GET', root, { token }), '读取本机构资料');
+  if (['APPROVED', 'REJECTED'].includes(detail.organization.qualificationStatus)) {
+    detail = must(await call('POST', root + '/qualification/change', { token, body: { version } }), '打开资质草稿');
+  }
+  if (!detail.attachments.some(file => file.purpose === 'BUSINESS_LICENSE')) {
+    detail = must(await upload(root + '/attachments', token, PDF, 'application/pdf', 'license.pdf',
+      { purpose: 'BUSINESS_LICENSE' }), '上传营业执照', [201]);
+  }
+  return must(await call('PUT', root + '/qualification', { token, body: {
     subjectName: 'S6 演练经营主体（示例，不是真实企业）', licenseNumber: fakeCreditCode(),
-    businessScope: '无人机及机器人销售、租赁、技术服务（演练）', qualificationNote: '演练用，线下未核对原件', version } });
-  return must(r, '录资质');
+    businessScope: '无人机及机器人销售、租赁、技术服务（演练）', qualificationNote: '演练用',
+    version: detail.qualification.version } }), '企业提交资质');
 }
 
-/** 上传一份资质附件，再审核通过。 */
 async function approveQualification(op, orgId) {
-  const attached = await upload(`/api/v1/ops/organizations/${orgId}/attachments`, op, PDF, 'application/pdf', 'license.pdf');
-  must(attached, '上传资质附件', [201]);
-  const detail = (await call('GET', `/api/v1/ops/organizations/${orgId}`, { token: op })).json;
-  const r = await call('POST', `/api/v1/ops/organizations/${orgId}/qualification/review`, { token: op, body: { decision: 'APPROVE', version: detail.qualification.version } });
-  return { attached, review: r, detail: must(r, '审核资质') };
+  const path = '/api/v1/ops/organizations/' + orgId;
+  const pending = must(await call('GET', path, { token: op }), '读取待审资料');
+  const review = await call('POST', path + '/qualification/review', { token: op,
+    body: { decision: 'APPROVE', version: pending.qualification.version } });
+  return { review, detail: must(review, '独立审核资质') };
 }
 
 /**

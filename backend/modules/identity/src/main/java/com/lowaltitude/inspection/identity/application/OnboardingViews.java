@@ -35,12 +35,14 @@ record OpsQualificationView(
         OffsetDateTime submittedAt,
         OffsetDateTime reviewedAt,
         String rejectReason,
+        String submittedByName,
+        List<com.lowaltitude.inspection.identity.infrastructure.persistence.OrganizationOnboardingMapper.QualificationHistory> history,
         int version
 ) {
 }
 
 record OpsAttachmentView(UUID attachmentId, String fileName, String contentType, long sizeBytes,
-                         OffsetDateTime uploadedAt) {
+                         OffsetDateTime uploadedAt, String purpose) {
 }
 
 /** 机构的一个账号：登录名给运营转告机构用；不含口令和手机号。roles 是现在有效的角色。 */
@@ -76,3 +78,5 @@ record OpsOrganizationCreated(OpsOrganizationDetailView detail, boolean created)
 /** 下载附件：文件名、类型和内容。 */
 record OpsAttachmentContent(String fileName, String contentType, byte[] content) {
 }
+
+record OpsQualificationReviewPage(OpsOrganizationDetailView detail, boolean canReview) { }

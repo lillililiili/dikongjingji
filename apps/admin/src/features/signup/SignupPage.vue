@@ -161,12 +161,12 @@ onBeforeUnmount(() => {
 
           <el-alert v-if="error" class="signup__error" type="error" :title="error" :closable="false" show-icon />
 
-          <el-result v-if="result" icon="success" title="申请已提交" data-testid="signup-result">
+          <el-result v-if="result" icon="success" title="机构账号已创建" data-testid="signup-result">
             <template #sub-title>
               <div class="signup-success-box">
-                <p>机构“<strong>{{ result.organizationName }}</strong>”已建好，资质待平台审核。</p>
+                <p>机构“<strong>{{ result.organizationName }}</strong>”已建好，资质待补资料。</p>
                 <p>用户名：<strong data-testid="signup-login-name">{{ result.loginName }}</strong>，密码是你刚设的。</p>
-                <p>登录后先在“入驻资料”里上传营业执照（和行业资质）附件，审核通过前至少一份。</p>
+                <p>请登录“店铺与账户 → 主体与资质”，上传营业执照并提交审核。</p>
               </div>
             </template>
             <template #extra>
@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
           <h3>入驻须知</h3>
           <ol>
             <li>提交申请后将立即生成机构工作台账号，请使用刚设置的用户名登录。</li>
-            <li>登录后请前往「入驻资料」上传营业执照扫描件（支持 PDF、JPG、PNG，不超过 10 MB）。</li>
+            <li>登录后请前往「主体与资质」上传并提交营业执照扫描件（支持 PDF、JPG、PNG，不超过 10 MB）。</li>
             <li>审核期间可先行建立商品草稿与规格；资质审核通过后方可正式上架。</li>
             <li>标价商品启用售卖前，需由平台运营登记贵机构的微信支付二级商户号，货款直接进入本机构商户账户。</li>
           </ol>
