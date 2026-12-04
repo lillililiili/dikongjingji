@@ -26,7 +26,7 @@ class ActivityOpsMapperContractTest {
                 .map(ActivityOpsMapperContractTest::sqlOf)
                 .filter(sql -> sql != null)
                 .toList();
-        assertThat(statements).hasSize(24);
+        assertThat(statements).hasSize(28);
         assertThat(statements).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
     }
 
