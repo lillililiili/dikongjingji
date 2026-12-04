@@ -1,6 +1,11 @@
 import type { ApiClient } from '@/core/http/api-client'
 import type { OwnOrganization } from '../organization-self/organization-self-api'
-import type { AttachmentPurpose, QualificationDraft, ReviewDecision } from './organization-api'
+import type { AttachmentPurpose, OpsOrganizationDetail, QualificationDraft, ReviewDecision } from './organization-api'
+
+export interface QualificationReviewPage {
+  detail: OpsOrganizationDetail
+  canReview: boolean
+}
 
 export function qualificationWorkflow(http: ApiClient, organizationId?: string) {
   const base = organizationId
@@ -10,14 +15,14 @@ export function qualificationWorkflow(http: ApiClient, organizationId?: string) 
   const attachment = (id: string) => base + '/attachments/' + encodeURIComponent(id)
   return {
     read: () => http.get<OwnOrganization>(base),
-    reviewPage: () => http.get<{ detail: OwnOrganization, canReview: boolean }>(qualification + '/review'),
+    reviewPage: () => http.get<QualificationReviewPage>(qualification + '/review'),
     save(form: QualificationDraft, version: number | null, submit: boolean) {
       return http.put<OwnOrganization>(qualification + (submit ? '' : '/draft'), { ...form, version })
     },
     reopen: (action: 'withdraw' | 'change', version: number | null) =>
       http.post<OwnOrganization>(qualification + '/' + action, { version }),
     review: (decision: ReviewDecision, reason: string, version: number, confirmedLegacyLicense?: string) =>
-      http.post<OwnOrganization>(qualification + '/review', { decision, reason, version, confirmedLegacyLicense }),
+      http.post<OpsOrganizationDetail>(qualification + '/review', { decision, reason, version, confirmedLegacyLicense }),
     upload(file: File, purpose: AttachmentPurpose) {
       const form = new FormData()
       form.append('file', file, file.name)

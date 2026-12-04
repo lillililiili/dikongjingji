@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type UploadRawFile } from 'element-plus'
 import { http } from '@/core/http'
@@ -7,22 +7,29 @@ import { errorMessage } from '@/core/http/api-error'
 import { formatDateTime, formatBytes } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
 import type { OwnOrganization } from '../organization-self/organization-self-api'
-import { qualificationStatus, type OpsAttachment, type QualificationDraft, type ReviewDecision } from './organization-api'
+import { qualificationStatus, type OpsAttachment, type OpsOrganizationDetail, type QualificationDraft, type ReviewDecision } from './organization-api'
 import { attachmentProblem, qualificationRules } from './organization-rules'
-import { qualificationWorkflow } from './qualification-workflow-api'
+import { qualificationWorkflow, type QualificationReviewPage } from './qualification-workflow-api'
 
+const props = defineProps<{ review?: QualificationReviewPage }>()
+const emit = defineEmits<{ reviewed: [detail: OpsOrganizationDetail]; reload: [] }>()
 const route = useRoute()
 const router = useRouter()
-const reviewPage = computed(() => route.name === 'organization-review')
+const reviewPage = computed(() => Boolean(props.review))
 const assisting = computed(() => route.name === 'organization-assist')
-const id = computed(() => typeof route.params.organizationId === 'string' ? route.params.organizationId : undefined)
+const id = computed(() => props.review?.detail.organization.organizationId
+  ?? (typeof route.params.organizationId === 'string' ? route.params.organizationId : undefined))
 const api = computed(() => qualificationWorkflow(http, id.value))
-const data = shallowRef<OwnOrganization | null>(null)
+const filing = shallowRef<OwnOrganization | null>(null)
+const data = computed(() => props.review?.detail ?? filing.value)
 const q = computed(() => data.value?.qualification)
 const state = computed(() => data.value?.organization.qualificationStatus ?? 'NOT_SUBMITTED')
 const editable = computed(() => !reviewPage.value && state.value === 'NOT_SUBMITTED')
 const license = computed(() => data.value?.attachments.some(f => f.purpose === 'BUSINESS_LICENSE') ?? false)
-const canReview = ref(false)
+const canReview = computed(() => props.review?.canReview === true)
+const sectionProps = computed(() => reviewPage.value ? {} : {
+  title: assisting.value ? '代企业填报' : '主体与资质', description: data.value?.organization.name, traced: true,
+})
 const form = reactive<QualificationDraft>({ subjectName: '', licenseNumber: '', businessScope: '', qualificationNote: '' })
 const formRef = ref<FormInstance>()
 const licenseField = ref<HTMLElement>()
@@ -38,7 +45,7 @@ let generation = 0
 const statuses: Record<string,string> = { SUBMITTED:'提交审核', APPROVED:'审核通过', REJECTED:'退回补正', WITHDRAWN:'撤回申请' }
 
 function apply(next: OwnOrganization, keepFields = false) {
-  data.value = next
+  filing.value = next
   if (!keepFields) {
     form.subjectName = next.qualification ? next.qualification.subjectName ?? '' : next.organization.name
     form.licenseNumber = next.qualification?.licenseNumber ?? ''
@@ -49,27 +56,25 @@ function apply(next: OwnOrganization, keepFields = false) {
 }
 
 async function load() {
+  if (reviewPage.value) {
+    emit('reload')
+    return
+  }
   const run = ++generation
-  data.value = null
+  filing.value = null
   decision.value = null
-  canReview.value = false
   loading.value = true
   busy.value = false
   error.value = ''
   fileError.value = ''
   try {
-    if (reviewPage.value) {
-      const result = await api.value.reviewPage()
-      if (run === generation) { apply(result.detail); canReview.value = result.canReview }
-    } else {
-      const result = await api.value.read()
-      if (run === generation) apply(result)
-    }
+    const result = await api.value.read()
+    if (run === generation) apply(result)
   } catch (e) { if (run === generation) error.value = errorMessage(e) }
   finally { if (run === generation) loading.value = false }
 }
 
-async function act(action: () => Promise<OwnOrganization>, success: string, keepFields = false) {
+async function act<T extends OwnOrganization>(action: () => Promise<T>, success: string, keepFields = false) {
   if (busy.value) return
   const run = generation
   busy.value = true
@@ -77,9 +82,10 @@ async function act(action: () => Promise<OwnOrganization>, success: string, keep
   try {
     const next = await action()
     if (run !== generation) return
-    apply(next, keepFields)
+    if (!reviewPage.value) apply(next, keepFields)
     decision.value = null
     ElMessage.success(success)
+    return next
   } catch (e) { if (run === generation) error.value = errorMessage(e) }
   finally { if (run === generation) busy.value = false }
 }
@@ -120,34 +126,47 @@ function reopen(action: 'withdraw' | 'change') {
   void act(() => api.value.reopen(action, version), action === 'withdraw' ? '已撤回，可修改材料' : '已打开资质草稿')
 }
 function beginDecision(value: ReviewDecision) {
+  if (!canReview.value || state.value !== 'SUBMITTED') return
   historicLicense.value = ''; decision.value = value; reason.value = ''; decisionError.value = ''
 }
-function decide() {
+async function decide() {
   const version = q.value?.version
   const choice = decision.value
-  if (version == null || !choice) return
+  if (!canReview.value || state.value !== 'SUBMITTED' || version == null || !choice) return
   if (choice === 'REJECT' && !reason.value.trim()) { decisionError.value = '请填写企业可以据此补正的原因'; return }
   if (choice === 'APPROVE' && !license.value && !historicLicense.value) { decisionError.value = '请确认已核对的历史营业执照'; return }
-  void act(() => api.value.review(choice, reason.value.trim(), version, historicLicense.value || undefined), choice === 'APPROVE' ? '审核通过' : '已退回企业补正')
+  const next = await act(() => api.value.review(choice, reason.value.trim(), version, historicLicense.value || undefined), choice === 'APPROVE' ? '审核通过' : '已退回企业补正')
+  if (next) emit('reviewed', next)
 }
-watch(() => route.fullPath, load, { immediate: true })
+watch(() => route.fullPath, () => { if (!reviewPage.value) void load() }, { immediate: true })
+watch(() => props.review?.detail.qualification?.version, () => { decision.value = null; error.value = '' })
+onBeforeUnmount(() => { generation++ })
 </script>
 
 <template>
-  <PageSection :title="reviewPage ? '资质审核详情' : assisting ? '代企业填报' : '主体与资质'" :description="data?.organization.name" traced>
-    <template #actions><el-button v-if="id" @click="router.push({ name: 'organization-detail', params: { organizationId: id } })">返回机构详情</el-button></template>
+  <component :is="reviewPage ? 'div' : PageSection" v-bind="sectionProps">
+    <template v-if="assisting" #actions><el-button @click="router.push({ name: 'organization-detail', params: { organizationId: id } })">返回机构详情</el-button></template>
     <div v-loading="loading" class="qualification" data-testid="organization-qualification">
       <el-alert v-if="error" type="error" :closable="false" role="alert">
         {{ error }} <el-button link @click="load">重新加载</el-button>
       </el-alert>
       <template v-if="data">
-        <div class="summary"><el-tag :type="qualificationStatus(state).tag" data-testid="qualification-status">{{ qualificationStatus(state).label }}</el-tag>
+        <div v-if="!reviewPage || q?.submittedAt || data.organization.qualificationReviewedAt" class="summary">
+          <el-tag v-if="!reviewPage" :type="qualificationStatus(state).tag" data-testid="qualification-status">{{ qualificationStatus(state).label }}</el-tag>
           <span v-if="q?.submittedAt">提交人 {{ q.submittedByName || '—' }} · {{ formatDateTime(q.submittedAt) }}</span>
           <span v-if="data.organization.qualificationReviewedAt">资质审核通过时间 {{ formatDateTime(data.organization.qualificationReviewedAt) }}</span>
         </div>
-        <el-alert v-if="assisting" title="仅在企业需要协助时使用。参与本版代填或代交的运营人员须由另一名运营复核。" type="warning" :closable="false" />
+        <el-alert v-if="assisting" title="代填、上传附件或代交材料后，本账号须回避审核。如果由你负责审核，请让企业账号自行填报和上传。" type="warning" :closable="false" />
         <el-alert v-if="q?.rejectReason" :title="'退回原因：' + q.rejectReason" type="warning" :closable="false" />
-        <el-alert v-if="state === 'SUBMITTED'" :title="reviewPage ? (canReview ? '请对照营业执照核对企业名称和统一社会信用代码。' : '你参与了本版材料的办理，请由其他平台运营审核。') : '材料已提交。需要修改时请先撤回。'" type="info" :closable="false" />
+        <template v-if="reviewPage && state === 'SUBMITTED'">
+          <el-alert v-if="!canReview" id="qualification-review-restriction" title="当前账号参与过本版材料的办理，不能审核。请由未参与填报、上传或提交的平台运营人员复核。" type="warning" :closable="false" />
+          <el-alert v-else title="请对照营业执照核对企业名称和统一社会信用代码。" type="info" :closable="false" />
+          <div class="tools" role="group" aria-label="资质审核操作" :aria-describedby="canReview ? undefined : 'qualification-review-restriction'">
+            <el-button type="primary" :disabled="busy || !canReview" @click="beginDecision('APPROVE')">审核通过</el-button>
+            <el-button :disabled="busy || !canReview" @click="beginDecision('REJECT')">退回补正</el-button>
+          </div>
+        </template>
+        <el-alert v-else-if="state === 'SUBMITTED'" title="材料已提交。需要修改时请先撤回。" type="info" :closable="false" />
         <el-alert v-if="editable && data.organization.qualificationReviewedAt" title="变更草稿保留现有资质。正式提交时暂停上架，原订单可继续履约。" type="info" :closable="false" />
         <el-form v-if="editable" ref="formRef" :model="form" :rules="qualificationRules" label-position="top" :disabled="busy">
           <el-form-item label="主体名称" prop="subjectName" required><el-input v-model="form.subjectName" maxlength="160" placeholder="营业执照上的名称" /></el-form-item>
@@ -179,14 +198,10 @@ watch(() => route.fullPath, load, { immediate: true })
             </template></el-table-column>
           </el-table>
         </section>
-        <div class="tools">
+        <div v-if="!reviewPage" class="tools">
           <template v-if="editable"><el-button :disabled="busy" @click="save(false)">保存草稿</el-button><el-button type="primary" :loading="busy" @click="save(true)">提交审核</el-button></template>
-          <template v-else-if="reviewPage && state === 'SUBMITTED' && canReview">
-            <el-button type="primary" :disabled="busy" @click="beginDecision('APPROVE')">审核通过</el-button>
-            <el-button :disabled="busy" @click="beginDecision('REJECT')">退回补正</el-button>
-          </template>
-          <el-popconfirm v-else-if="!reviewPage && state === 'SUBMITTED'" title="撤回后可修改材料，需重新提交审核。" @confirm="reopen('withdraw')"><template #reference><el-button :disabled="busy">撤回申请</el-button></template></el-popconfirm>
-          <el-button v-else-if="!reviewPage && (state === 'APPROVED' || state === 'REJECTED')" :disabled="busy" @click="reopen('change')">{{ state === 'APPROVED' ? '申请变更' : '按意见补正' }}</el-button>
+          <el-popconfirm v-else-if="state === 'SUBMITTED'" title="撤回后可修改材料，需重新提交审核。" @confirm="reopen('withdraw')"><template #reference><el-button :disabled="busy">撤回申请</el-button></template></el-popconfirm>
+          <el-button v-else-if="state === 'APPROVED' || state === 'REJECTED'" :disabled="busy" @click="reopen('change')">{{ state === 'APPROVED' ? '申请变更' : '按意见补正' }}</el-button>
         </div>
         <section v-if="q?.history?.length"><h3>申请记录</h3><el-table :data="q.history" size="small" border>
           <el-table-column label="办理结果"><template #default="{row}">{{ statuses[row.event] ?? row.event }}</template></el-table-column>
@@ -202,7 +217,7 @@ watch(() => route.fullPath, load, { immediate: true })
       <el-form v-if="decision === 'REJECT'" label-position="top"><el-form-item label="退回原因" required :error="decisionError"><el-input v-model="reason" type="textarea" maxlength="200" show-word-limit /></el-form-item></el-form>
       <template #footer><el-button @click="decision = null">取消</el-button><el-button type="primary" :loading="busy" @click="decide">{{ decision === 'APPROVE' ? '确认通过' : '确认退回' }}</el-button></template>
     </el-dialog>
-  </PageSection>
+  </component>
 </template>
 
 <style scoped>

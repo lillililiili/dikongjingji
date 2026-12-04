@@ -118,9 +118,9 @@ onMounted(() => {
       </el-table-column>
       <el-table-column label="操作" width="110">
         <template #default="{ row }">
-          <el-button v-if="row.qualificationStatus === 'SUBMITTED'" link type="primary"
-            @click="router.push({ name: 'organization-review', params: { organizationId: row.organizationId } })">审核资料</el-button>
-          <el-button v-else link @click="open(row.organizationId)">机构详情</el-button>
+          <el-button link :type="row.qualificationStatus === 'SUBMITTED' ? 'primary' : undefined" @click="open(row.organizationId)">
+            {{ row.qualificationStatus === 'SUBMITTED' ? '审核资料' : '机构详情' }}
+          </el-button>
         </template>
       </el-table-column>
     </PagedTable>
