@@ -307,6 +307,28 @@ onMounted(() => show(tab.value))
 </template>
 
 <style scoped>
+:is(#pane-articles, #pane-videos, #pane-topics) .paged-table :deep(.el-table__body td:first-child > .cell > .el-button.is-link) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+:is(#pane-articles, #pane-videos, #pane-topics) .paged-table :deep(.el-table__body td:first-child > .cell > .el-button.is-link > span) {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:deep(:is(#pane-articles, #pane-videos) .el-table__body td:first-child > .cell:has(> .el-tag)) {
+  display: flex;
+  align-items: center;
+}
+
+:deep(:is(#pane-articles, #pane-videos) .el-table__body td:first-child > .cell > .el-tag) {
+  flex-shrink: 0;
+}
+
 .filters {
   margin-bottom: 4px;
 }
