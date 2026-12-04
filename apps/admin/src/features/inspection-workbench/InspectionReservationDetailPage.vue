@@ -346,7 +346,7 @@ onMounted(() => {
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="状态" width="170">
+            <el-table-column label="状态" width="200">
               <template #default="{ row }">
                 <el-tag :type="(row as ServiceVisit).status === 'ACCEPTED' ? 'success' : 'info'" effect="plain">
                   {{ VISIT_STATUS_LABELS[(row as ServiceVisit).status] }}

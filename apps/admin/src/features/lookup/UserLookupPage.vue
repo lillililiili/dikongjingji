@@ -117,4 +117,16 @@ onMounted(() => {
 .role {
   margin-right: 4px;
 }
+
+:deep(.el-table__body td:first-child .el-button.is-link) {
+  max-width: 100%;
+}
+
+:deep(.el-table__body td:first-child .el-button.is-link > span) {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 </style>

@@ -171,6 +171,18 @@ watch(() => route.query, (query, previous) => {
 </template>
 
 <style scoped>
+.paged-table :deep(.el-table__body td:first-child > .cell > .el-button.is-link) {
+  max-width: 100%;
+}
+
+.paged-table :deep(.el-table__body td:first-child > .cell > .el-button.is-link > span) {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;

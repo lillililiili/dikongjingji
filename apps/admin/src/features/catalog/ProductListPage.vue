@@ -190,6 +190,12 @@ onMounted(() => {
   text-align: left;
 }
 
+.product__name > :deep(span) {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .product__cover {
   width: 40px;
   height: 40px;

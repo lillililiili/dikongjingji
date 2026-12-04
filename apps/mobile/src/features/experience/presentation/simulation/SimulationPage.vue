@@ -545,8 +545,11 @@ button::after {
 }
 
 .sim__state-action {
+  display: inline-flex;
   height: 44px;
   padding: 0 22px;
+  align-items: center;
+  justify-content: center;
   border: 1.5px solid #ff6a00;
   border-radius: 999px;
   color: #ba470b;

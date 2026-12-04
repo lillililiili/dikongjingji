@@ -148,6 +148,19 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.paged-table :deep(.el-table__body td:first-child > .cell > .el-button.is-link) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.paged-table :deep(.el-table__body td:first-child > .cell > .el-button.is-link > span) {
+  display: block;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sub {
   font-size: 12px;
   color: var(--admin-text-secondary);
