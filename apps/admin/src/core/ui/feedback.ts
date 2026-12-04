@@ -1,6 +1,6 @@
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 
-import { errorMessageWithTrace } from '@/core/http/api-error'
+import { errorMessage } from '@/core/http/api-error'
 
 export interface ConfirmOptions {
   title: string
@@ -41,7 +41,7 @@ export function notifyRecorded(action: string, where: string): void {
   })
 }
 
-/** 统一的失败提示（带追踪号，方便对后端日志）。 */
+/** 显示操作失败的原因。 */
 export function showError(error: unknown): void {
-  ElMessage({ type: 'error', message: errorMessageWithTrace(error), duration: 5000, showClose: true })
+  ElMessage({ type: 'error', message: errorMessage(error), duration: 5000, showClose: true })
 }

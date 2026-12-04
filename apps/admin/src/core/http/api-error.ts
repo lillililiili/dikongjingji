@@ -167,11 +167,8 @@ export function errorMessage(error: unknown): string {
   return '操作失败，请稍后再试'
 }
 
-/** 带上追踪号，方便对日志。 */
-export function errorMessageWithTrace(error: unknown): string {
-  const message = errorMessage(error)
-  return error instanceof ApiRequestError && error.traceId ? `${message}（追踪号 ${error.traceId}）` : message
-}
+/** @deprecated 页面展示错误时统一使用 errorMessage。 */
+export { errorMessage as errorMessageWithTrace }
 
 export function isApiError(error: unknown, code: string): boolean {
   return error instanceof ApiRequestError && error.code === code
