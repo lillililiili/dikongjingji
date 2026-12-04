@@ -101,7 +101,7 @@ public final class InspectionServiceCatalogReadService {
     }
 
     /** What the "我要巡检" entry page shows for a city: headline, categories, hot services. */
-    public InspectionPortalView findPortal(String cityCode) {
+    public InspectionPortalView findPortal(String cityCode, boolean homeFeatured) {
         CitySummaryView city = enabledCity(cityCode);
         List<StoredPortalContent> content = store.findPortalContent(cityCode);
         StoredPortalContent hero = content.stream()
@@ -124,7 +124,8 @@ public final class InspectionServiceCatalogReadService {
                         PortalActionView.openCatalog(null)),
                 categories(content),
                 infoItems(content, InspectionPortalContentType.GUARANTEE),
-                store.findMostCompleted(cityCode, HOT_SERVICE_LIMIT).stream()
+                (homeFeatured ? store.findHomeFeatured(cityCode, HOT_SERVICE_LIMIT)
+                        : store.findMostCompleted(cityCode, HOT_SERVICE_LIMIT)).stream()
                         .map(this::toView)
                         .toList(),
                 infoItems(content, InspectionPortalContentType.PROCESS));
@@ -517,6 +518,10 @@ interface InspectionServiceCatalogReadStore {
     }
 
     default List<StoredInspectionServiceCard> findMostCompleted(String cityCode, int limit) {
+        return List.of();
+    }
+
+    default List<StoredInspectionServiceCard> findHomeFeatured(String cityCode, int limit) {
         return List.of();
     }
 

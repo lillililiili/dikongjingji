@@ -33,6 +33,12 @@ function renewed(n: number) {
   }
 }
 
+function delayedResponse() {
+  let finish!: (response: Response) => void
+  const promise = new Promise<Response>(resolve => { finish = resolve })
+  return { promise, finish }
+}
+
 /** 一个假后端：只认 validToken；/auth/refresh 按 refreshAnswer 回答，记下收到的刷新令牌。 */
 function setup(options: { refreshAnswer: () => Promise<Response> }) {
   const tokens = new TokenStore(new MemoryStorage())
@@ -57,7 +63,8 @@ function setup(options: { refreshAnswer: () => Promise<Response> }) {
   const http = createApiClient({
     getToken: () => tokens.get(),
     onUnauthorized,
-    renewal: { getRefreshToken: () => tokens.refreshToken(), onRenewed: (issued) => tokens.save(issued) },
+    renewal: { getSessionGeneration: () => tokens.generation, getRefreshToken: () => tokens.refreshToken(),
+      onRenewed: (issued) => tokens.rotate(issued) },
     fetchImpl,
     newRequestId: () => 'r',
   })
@@ -65,6 +72,51 @@ function setup(options: { refreshAnswer: () => Promise<Response> }) {
 }
 
 describe('访问令牌过期后续期', () => {
+  it.each(['退出', '换号'] as const)('%s 后丢弃旧会话成功的续期，不重发原写请求', async action => {
+    const reply = delayedResponse()
+    const { http, tokens, fetchImpl, onUnauthorized, refreshBodies } = setup({ refreshAnswer: () => reply.promise })
+    const result = http.post('/test/write', { title: '草稿' })
+    await vi.waitFor(() => expect(refreshBodies).toHaveLength(1))
+    tokens.clear()
+    if (action === '换号') tokens.save(renewed(2))
+    reply.finish(json(200, renewed(1)))
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    expect(tokens.get()).toBe(action === '退出' ? null : 'access-2')
+    expect(onUnauthorized).not.toHaveBeenCalled()
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
+  it('旧会话的 401 迟于新登录时，不用新账号重试旧请求', async () => {
+    const reply = delayedResponse()
+    const { http, tokens, fetchImpl, onUnauthorized } = setup({ refreshAnswer: async () => json(500, {}) })
+    fetchImpl.mockImplementationOnce(() => reply.promise)
+    const result = http.post('/test/write', {})
+    tokens.save(renewed(2))
+    reply.finish(json(401, UNAUTHORIZED))
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect(tokens.get()).toBe('access-2')
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
+  it('新会话可独立发起续期，旧会话的续期失败不会清掉新登录', async () => {
+    const first = delayedResponse()
+    const second = delayedResponse()
+    const refreshAnswer = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const { http, tokens, onUnauthorized, refreshBodies } = setup({ refreshAnswer })
+    const oldRequest = http.get('/test/old')
+    await vi.waitFor(() => expect(refreshBodies).toHaveLength(1))
+    tokens.save(renewed(2))
+    const newRequest = http.get('/test/new')
+    await vi.waitFor(() => expect(refreshBodies).toEqual([{ refreshToken: 'refresh-0' }, { refreshToken: 'refresh-2' }]))
+    first.finish(json(401, UNAUTHORIZED))
+    await expect(oldRequest).rejects.toMatchObject({ name: 'AbortError' })
+    expect(tokens.get()).toBe('access-2')
+    second.finish(json(200, renewed(1)))
+    await expect(newRequest).resolves.toEqual({ url: '/test/new' })
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
   it('并发的三个请求都回 401 时只刷新一次，换到的新令牌重发，三个都成功', async () => {
     let release: (response: Response) => void = () => undefined
     const { http, tokens, fetchImpl, onUnauthorized, refreshBodies, refreshHeaders } = setup({
@@ -114,7 +166,8 @@ describe('访问令牌过期后续期', () => {
         }
       })(),
       onUnauthorized: vi.fn(),
-      renewal: { getRefreshToken: () => tokens.refreshToken(), onRenewed: (issued) => tokens.save(issued) },
+      renewal: { getSessionGeneration: () => tokens.generation, getRefreshToken: () => tokens.refreshToken(),
+        onRenewed: (issued) => tokens.rotate(issued) },
       fetchImpl: async (input, init) => {
         const headers = (init?.headers ?? {}) as Record<string, string>
         if (String(input) === '/api/v1/auth/refresh') throw new Error('不应再刷新')

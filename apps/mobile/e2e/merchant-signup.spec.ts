@@ -191,7 +191,7 @@ test('商家入驻审核后上架，资质变更时 H5 隐藏商品与商家，�
       await merchant.goto(`${admin}/workbench/provider-profile`)
       await merchant.getByPlaceholder('营业执照上的名称').fill(entity)
       const modes = '无人机巡检和人工复核'
-      await merchant.getByPlaceholder('如 无人机巡检 · 机器狗夜巡').fill(modes)
+      await merchant.getByLabel('服务方式').fill(modes)
       await merchant.getByRole('button', { name: '提交审核' }).click()
       await confirm(merchant, '提交审核')
       await expect(merchant.locator('.status')).toContainText('待审核')

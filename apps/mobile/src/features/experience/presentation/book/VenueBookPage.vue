@@ -580,8 +580,11 @@ button::after {
 }
 
 .venue-book__text-button {
+  display: inline-flex;
   min-height: 36px;
   padding: 0 8px;
+  align-items: center;
+  justify-content: center;
   color: #ba470b;
   font-size: 13px;
 }

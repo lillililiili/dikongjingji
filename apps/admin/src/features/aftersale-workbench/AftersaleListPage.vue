@@ -78,7 +78,7 @@ onMounted(() => {
       @change-size="list.changeSize"
       @retry="list.load()"
     >
-      <el-table-column label="售后编号" width="190">
+      <el-table-column label="售后编号" width="240">
         <template #default="{ row }">
           <el-button link type="primary" @click="open(row as Aftersale)">{{ (row as Aftersale).aftersaleNo }}</el-button>
         </template>

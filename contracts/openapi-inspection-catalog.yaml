@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Inspection Catalog API
-  version: 1.4.1
+  version: 1.5.0
   description: >
     2026-11-24（接口和字段不变）：服务商资质没审核通过（身份迁移 V013）时，它的服务在门户、目录、筛选里不出现，详情 404，不能再预约。
     巡检目录 I1 的逻辑契约。若宿主项目已有统一响应信封、分页或错误格式，
@@ -19,6 +19,10 @@ paths:
       summary: 获取“我要巡检”入口配置
       parameters:
         - $ref: "#/components/parameters/CityCode"
+        - name: homeFeatured
+          in: query
+          description: 客户首页精选模式。只统计预约城市为本市、已全部验收的服务单，按本市完单数降序取最多四项。没有符合条件的完单时，改按本市可见服务最近一次上架时间倒序展示，无法追溯上架时间的存量服务使用创建时间。同值按服务 ID 升序。
+          schema: {type: boolean, default: false}
       responses:
         "200":
           description: 入口配置
@@ -837,6 +841,7 @@ components:
             $ref: "#/components/schemas/PortalInfoItem"
         hotServices:
           type: array
+          description: 默认只显示有完单的热门服务。homeFeatured=true 时返回首页精选，卡片中的完成数仍为服务累计完成数。
           items:
             $ref: "#/components/schemas/InspectionServiceCard"
         processSteps:

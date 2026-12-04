@@ -224,11 +224,14 @@ export function createInspectionCatalogApi(http: InspectionCatalogHttpClient) {
       }
     },
 
-    async loadPortal(cityCode: string): Promise<InspectionPortalContent> {
+    async loadPortal(
+      cityCode: string,
+      options: { homeFeatured?: boolean } = {},
+    ): Promise<InspectionPortalContent> {
       let portal: PortalDto
       try {
         portal = await http.request<PortalDto>({
-          url: `/api/v1/inspection/portal?cityCode=${encodeURIComponent(cityCode)}`,
+          url: `/api/v1/inspection/portal?cityCode=${encodeURIComponent(cityCode)}${options.homeFeatured ? '&homeFeatured=true' : ''}`,
           method: 'GET',
         })
       } catch (error) {

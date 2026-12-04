@@ -1,12 +1,8 @@
-import { ref } from 'vue'
+import { getCurrentScope, onScopeDispose, ref } from 'vue'
 
 import { createRecentCityStorage } from '../data/recent-city-storage'
 import { locateCurrentCityName } from '../data/uni-city-location'
-import {
-  findCityByLocatedName,
-  type CityDirectory,
-  type PlatformCity,
-} from '../domain/city-directory'
+import type { CityDirectory, PlatformCity } from '../domain/city-directory'
 import { useCurrentCityStore } from '../state/current-city'
 import type { CitySelectionSource } from './CitySelectionSheet.vue'
 
@@ -27,7 +23,8 @@ export function useCitySheet(api: CitySheetApi, onCitySelected: () => void) {
   const error = ref('')
   const recentCities = ref<PlatformCity[]>(loadRecentCities())
   const isRelocating = ref(false)
-  let relocationRevision = 0
+  let pendingLocation: number | null = null
+  if (getCurrentScope()) onScopeDispose(cancelRelocation)
 
   function loadRecentCities(): PlatformCity[] {
     try {
@@ -42,7 +39,8 @@ export function useCitySheet(api: CitySheetApi, onCitySelected: () => void) {
   }
 
   function cancelRelocation(): void {
-    relocationRevision += 1
+    if (pendingLocation !== null) currentCityStore.cancelLocation(pendingLocation)
+    pendingLocation = null
     isRelocating.value = false
   }
 
@@ -103,24 +101,19 @@ export function useCitySheet(api: CitySheetApi, onCitySelected: () => void) {
   async function relocate(): Promise<void> {
     if (isRelocating.value) return
 
-    const loadedDirectory = directory.value
-    if (!loadedDirectory) {
-      showToast('请先重新加载城市目录')
-      return
-    }
-
-    const revision = ++relocationRevision
+    const request = currentCityStore.beginLocation()
+    pendingLocation = request
     isRelocating.value = true
     try {
       const locatedName = await locateCurrentCityName()
-      if (revision !== relocationRevision) return
-      const city = findCityByLocatedName(loadedDirectory, locatedName)
-      if (!city) throw new Error('CITY_NOT_IN_DIRECTORY')
-      applyCity(city, 'CURRENT')
+      currentCityStore.finishLocation(request, locatedName)
     } catch {
-      if (revision === relocationRevision) showToast('定位失败，请手动选择城市')
+      if (currentCityStore.finishLocation(request, null)) showToast('定位失败，请手动选择城市')
     } finally {
-      if (revision === relocationRevision) isRelocating.value = false
+      if (pendingLocation === request) {
+        pendingLocation = null
+        isRelocating.value = false
+      }
     }
   }
 

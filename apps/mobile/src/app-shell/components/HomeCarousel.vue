@@ -297,6 +297,7 @@ button::after {
 
 .home-carousel__copy {
   position: relative;
+  z-index: 1;
   display: flex;
   width: 75%;
   height: 100%;
@@ -308,6 +309,7 @@ button::after {
 }
 
 .home-carousel__tag {
+  max-width: 100%;
   padding: 4px 8px;
   border: 1px solid rgba(255, 255, 255, 0.6);
   border-radius: 20px;
@@ -316,36 +318,73 @@ button::after {
   font-size: 11px;
   font-weight: 600;
   line-height: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+  box-sizing: border-box;
+  flex-shrink: 0;
 }
 
 .home-carousel__title {
-  display: flex;
-  flex-direction: column;
-}
-
-.home-carousel__title-line {
+  display: -webkit-box;
+  max-width: 100%;
+  max-height: 62px;
+  overflow: hidden;
   color: #213b4a;
   font-size: 25px;
   font-weight: 700;
   line-height: 31px;
-  white-space: nowrap;
+  word-break: break-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  flex-shrink: 0;
+}
+
+.home-carousel__title-line {
+  display: inline;
+  color: #213b4a;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 31px;
+  white-space: normal;
+}
+
+.home-carousel__title-line + .home-carousel__title-line::before {
+  content: "\A";
+  white-space: pre;
 }
 
 .home-carousel__description {
-  display: flex;
-  flex-direction: column;
-}
-
-.home-carousel__description-line {
+  display: -webkit-box;
+  max-width: 100%;
+  max-height: 38px;
+  overflow: hidden;
   color: #4e6472;
   font-size: 12px;
   line-height: 19px;
-  white-space: nowrap;
+  word-break: break-all;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  flex-shrink: 0;
+}
+
+.home-carousel__description-line {
+  display: inline;
+  color: #4e6472;
+  font-size: 12px;
+  line-height: 19px;
+  white-space: normal;
+}
+
+.home-carousel__description-line + .home-carousel__description-line::before {
+  content: "\A";
+  white-space: pre;
 }
 
 .home-carousel__action {
   display: flex;
+  max-width: 100%;
+  height: 44px;
   min-height: 44px;
   margin-top: auto;
   padding: 0 15px;
@@ -358,6 +397,19 @@ button::after {
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.home-carousel__action > text:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-carousel__action :deep(.uni-icons) {
+  flex-shrink: 0;
 }
 
 </style>

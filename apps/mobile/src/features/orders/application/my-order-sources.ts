@@ -49,7 +49,7 @@ export const MY_ORDER_TAB_KINDS: Record<MyOrderTab, readonly MyOrderKind[]> = {
  * (shared/list/merged-pages.ts); service orders come by their last change, so they are paged and
  * merged by that time (serviceItem). The other three lists are sorted otherwise on the server —
  * inspection orders by their last change, sign-ups and venue bookings by the session time — so
- * they are read to the end at once and only sorted here.
+ * the client sorts the loaded history by order time and resumes long lists from the last server page.
  */
 export function isCompleteSource(source: MyOrderSource): boolean {
   return source.kind === 'INSPECTION' || source.kind === 'ENROLL' || source.kind === 'VENUE'

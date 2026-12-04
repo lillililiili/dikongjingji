@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 
 import { API, BUYER, CITY, MERCHANT, apiLogin, type Session } from './support/trade-fixtures'
 
@@ -21,6 +21,23 @@ const ROBOT_KIT = 'c2000000-0000-4000-8000-000000000101'
 const discover = (page: Page) => page.getByTestId('content-discover')
 const room = (page: Page) => page.getByTestId('live-room')
 const notice = (page: Page) => page.getByTestId('live-notice')
+
+async function swipe(page: Page, target: Locator, dx: number, dy: number, cancel = false): Promise<void> {
+  const box = await target.boundingBox()
+  if (!box) throw new Error('没有找到可滑动的区域')
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  const touch = await page.context().newCDPSession(page)
+  try {
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (let step = 1; step <= 4; step++) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * step / 4, y: y + dy * step / 4 }] })
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: cancel ? 'touchCancel' : 'touchEnd', touchPoints: [] })
+  } finally {
+    await touch.detach()
+  }
+}
 
 async function signIn(page: Page, session: Session): Promise<void> {
   await page.addInitScript((token) => {
@@ -156,13 +173,162 @@ test.describe('平台内直播', () => {
     await page.getByTestId('live-room-item-2').click()
     await expect(page).toHaveURL(new RegExp(`pages/mall/product\\?productId=${ROBOT_DOG}&cityCode=${CITY}`))
 
-    // 开播早的在前：机器狗夜巡是第一场，往下是编程无人机。
-    await openRoom(page, DOG)
-    await expect(page.getByTestId('live-room-prev')).toHaveAttribute('disabled', 'true')
-    await page.getByTestId('live-room-next').click()
+    await page.setViewportSize({ width: 375, height: 812 })
+    await openDiscover(page)
+    await page.getByTestId('discover-channel-live').click()
+    await page.getByTestId(`live-card-${DOG}`).click()
+    await expect(room(page)).toHaveAttribute('data-status', 'LIVE')
+    await swipe(page, room(page), 0, -140)
     await expect(page).toHaveURL(new RegExp(`pages/live/room\\?roomId=${DRONE}`))
     await expect(room(page)).toContainText('示例无人机厂家')
     await expect(page.locator('video')).toHaveAttribute('src', /live-drone-unboxing\.mp4$/)
+    await expect(page.locator('video')).toHaveJSProperty('paused', false)
+    await swipe(page, room(page), 0, -140)
+    await expect(page.locator('uni-toast')).toContainText('最后一场')
+    await swipe(page, room(page), 0, 140)
+    await expect(page).toHaveURL(new RegExp(`roomId=${DOG}`))
+    await expect(page.locator('video')).toHaveAttribute('src', /live-night-patrol\.mp4$/)
+    await swipe(page, room(page), 0, 140)
+    await expect(page.locator('uni-toast')).toContainText('第一场')
+    await expect(page.getByTestId('live-room-next')).toHaveCount(0)
+    await expect(page.getByTestId('live-room-prev')).toHaveCount(0)
+    await page.getByTestId('live-room-close').click()
+    await expect(page.getByTestId('discover-channel-live')).toHaveAttribute('aria-selected', 'true')
+  })
+
+  test('LIVE-007 横滑、轻微滑动、取消手势和滚动讲解清单都留在当前直播', async ({ page }) => {
+    await openRoom(page, DOG)
+    await swipe(page, room(page), 130, -75)
+    await swipe(page, room(page), 0, -25)
+    await swipe(page, room(page), 0, -140, true)
+    await page.getByTestId('live-room-bag').click()
+    const sheet = page.getByTestId('live-room-bag-sheet')
+    await swipe(page, sheet, 0, -100)
+    await expect(sheet).toBeVisible()
+    await sheet.getByLabel('关闭').click()
+    await expect(page).toHaveURL(new RegExp(`roomId=${DOG}`))
+    await expect(page.getByTestId('live-room-bag')).toBeVisible()
+  })
+
+  test('LIVE-011 从画面下部的弹幕和讲解卡上划动也能切台，轻点仍可操作', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 684 })
+    await openRoom(page, DOG)
+    await swipe(page, room(page).getByTestId('live-room-chat'), 0, -130)
+    await expect(room(page)).toHaveAttribute('data-room', DRONE)
+    const pin = room(page).getByTestId('live-room-pin')
+    await expect(pin).toBeVisible()
+    await swipe(page, pin, 0, 125)
+    await expect(room(page)).toHaveAttribute('data-room', DOG)
+    await room(page).getByTestId('live-room-pin').click()
+    await expect(page).toHaveURL(/pages\/service\/inspection\/detail/)
+  })
+
+  test('LIVE-008 下一场详情和首帧延迟时保留当前画面，准备好的播放器直接接着播', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await openRoom(page, DOG)
+    const oldPlayer = await room(page).locator('video').elementHandle()
+    if (!oldPlayer) throw new Error('第一场播放器未出现')
+    const oldTime = () => oldPlayer.evaluate((v) => (v as HTMLVideoElement).currentTime)
+    await expect.poll(oldTime).toBeGreaterThan(0)
+    await room(page).getByRole('button', { name: '打开声音' }).click()
+
+    const details = `**/api/v1/live/rooms/${DRONE}?*`
+    const stream = '**/dev-media/videos/preview/live-drone-unboxing.mp4'
+    let sendDetails!: () => void
+    let sendMedia!: () => void
+    const detailsGate = new Promise<void>((resolve) => { sendDetails = resolve })
+    const mediaGate = new Promise<void>((resolve) => { sendMedia = resolve })
+    await page.route(details, async (r) => { await detailsGate; await r.continue() })
+    await page.route(stream, async (r) => { await mediaGate; await r.continue() })
+    try {
+      const requested = page.waitForRequest(details)
+      await swipe(page, room(page), 0, -140)
+      await requested
+      const duringDetails = await oldTime()
+      await expect.poll(oldTime).not.toBe(duringDetails)
+      const mediaRequested = page.waitForRequest(stream)
+      sendDetails()
+      await mediaRequested
+      const nextPlayer = await page.getByTestId('live-room-pending').locator('video').elementHandle()
+      if (!nextPlayer) throw new Error('第二场播放器未出现')
+      expect(await nextPlayer.evaluate((v) => (v as HTMLVideoElement).muted)).toBe(true)
+      expect(await nextPlayer.evaluate((v) => (v as HTMLVideoElement).readyState)).toBeLessThan(2)
+      await expect(room(page)).toContainText('鹰眼智能巡检')
+      await expect(page).toHaveURL(new RegExp(`roomId=${DOG}`))
+      const duringBuffering = await oldTime()
+      await expect.poll(oldTime).not.toBe(duringBuffering)
+      sendMedia()
+      await expect(page).toHaveURL(new RegExp(`roomId=${DRONE}`))
+      await expect(room(page)).toContainText('示例无人机厂家')
+      expect(await nextPlayer.evaluate((v) => v.isConnected && (v as HTMLVideoElement).currentTime > 0)).toBe(true)
+      await expect(room(page).locator('video')).toHaveJSProperty('muted', false)
+      await expect(room(page).locator('video')).toHaveJSProperty('paused', false)
+      const nextTime = () => nextPlayer.evaluate((v) => (v as HTMLVideoElement).currentTime)
+      const atSwitch = await nextTime()
+      await expect.poll(nextTime).not.toBe(atSwitch)
+      await expect.poll(() => oldPlayer.evaluate((v) => !v.isConnected && (v as HTMLVideoElement).paused)).toBe(true)
+      await room(page).getByTestId('live-room-notice-link').click()
+      await expect(page).toHaveURL(new RegExp(`pages/live/notice.*roomId=${DRONE}`))
+      await page.getByTestId('live-notice-back').click()
+      await expect(room(page)).toHaveAttribute('data-room', DRONE)
+      await expect(page).toHaveURL(new RegExp(`pages/live/room.*roomId=${DRONE}`))
+      await page.reload()
+      await expect(room(page)).toContainText('示例无人机厂家')
+    } finally {
+      sendDetails()
+      sendMedia()
+    }
+  })
+
+  test('LIVE-012 手机浏览器声明支持首帧回调却不触发时，已缓冲的视频仍可上下切换', async ({ page }) => {
+    await page.addInitScript(() => { HTMLVideoElement.prototype.requestVideoFrameCallback = () => 1 })
+    await page.setViewportSize({ width: 393, height: 702 })
+    await openRoom(page, DOG)
+    await swipe(page, room(page), 0, -150)
+    await expect(room(page)).toHaveAttribute('data-room', DRONE)
+    const video = room(page).locator('video')
+    await expect.poll(() => video.evaluate(v => (v as HTMLVideoElement).videoWidth)).toBeGreaterThan(0)
+    await expect(video).toHaveJSProperty('paused', false)
+    await swipe(page, room(page), 0, 150)
+    await expect(room(page)).toHaveAttribute('data-room', DOG)
+  })
+
+  test('LIVE-009 下一场播放失败时留在原直播，恢复后再滑可切换', async ({ page }) => {
+    await openRoom(page, DOG)
+    const stream = '**/dev-media/videos/preview/live-drone-unboxing.mp4'
+    await page.route(stream, (r) => r.fulfill({ status: 503, body: '' }))
+    await swipe(page, room(page), 0, -140)
+    await expect(page.locator('uni-toast')).toContainText('暂时无法播放')
+    await expect(page).toHaveURL(new RegExp(`roomId=${DOG}`))
+    await expect(room(page).locator('video')).toHaveJSProperty('paused', false)
+    await page.unroute(stream)
+    await swipe(page, room(page), 0, -140)
+    await expect(page).toHaveURL(new RegExp(`roomId=${DRONE}`))
+  })
+
+  test('LIVE-010 等首帧时打开讲解清单，取消切台且不计入下一场观看', async ({ page }) => {
+    await openRoom(page, DOG)
+    const stream = '**/dev-media/videos/preview/live-drone-unboxing.mp4'
+    let viewRequests = 0
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith(`/${DRONE}/views`)) viewRequests++
+    })
+    let sendMedia!: () => void
+    const gate = new Promise<void>((resolve) => { sendMedia = resolve })
+    await page.route(stream, async (route) => { await gate; await route.continue() })
+    try {
+      const requested = page.waitForRequest(stream)
+      await swipe(page, room(page), 0, -140)
+      await requested
+      await room(page).getByTestId('live-room-bag').click()
+      await expect(page.getByTestId('live-room-pending')).toHaveCount(0)
+      sendMedia()
+      await expect(room(page).getByTestId('live-room-bag-sheet')).toBeVisible()
+      await expect(room(page)).toHaveAttribute('data-room', DOG)
+      expect(viewRequests).toBe(0)
+    } finally {
+      sendMedia()
+    }
   })
 
   test('LIVE-004 没登录发弹幕、点赞、关注都先去登录', async ({ page }) => {

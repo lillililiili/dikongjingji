@@ -59,7 +59,18 @@ public class IdentityAccountPortsConfiguration {
             return new AliyunSmsGateway(AliyunSmsGateway.Settings.of(
                     aliyunAccessKeyId, aliyunAccessKeySecret, aliyunSignName, aliyunTemplateCode, aliyunEndpoint));
         }
-        if ("fake".equals(provider) && environment.acceptsProfiles(Profiles.of("dev & !prod & !staging"))) {
+        boolean isolatedDev = environment.acceptsProfiles(Profiles.of("dev & !prod & !staging"));
+        if ("aliyun-pnvs-test".equals(provider)) {
+            if (!isolatedDev) {
+                throw new IllegalStateException("aliyun-pnvs-test 仅可在开发环境启用");
+            }
+            return new AliyunPnvsTestSmsGateway(aliyunAccessKeyId, aliyunAccessKeySecret,
+                    environment.getProperty("identity.sms.pnvs.security-token", ""),
+                    environment.getProperty("identity.sms.pnvs.sign-name", ""),
+                    environment.getProperty("identity.sms.pnvs.test-phone", ""),
+                    environment.getProperty("identity.sms.pnvs.attempt-file", ""));
+        }
+        if ("fake".equals(provider) && isolatedDev) {
             return new FakeSmsGateway(mapper, identityClock);
         }
         return new FakeSmsGateway.Unavailable();

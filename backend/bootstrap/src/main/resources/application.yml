@@ -59,6 +59,7 @@ inspection:
 # S5-8 手机号验证码短信：none（默认）= 没接服务商，发验证码返回 503；fake 只在 application-dev.yml 的 dev 配置下可用；
 # aliyun = 阿里云短信服务 SendSms（AliyunSmsGateway，不加 SDK），按审核过的签名和验证码模板发，模板变量名是 code。
 # provider=aliyun 时下面四项缺一不启动；AccessKey 只走环境变量。
+# dev 显式选择 aliyun-pnvs-test 可使用号码认证赠送签名与模板 100001，向一个测试手机号试发一次。
 identity:
   sms:
     provider: ${IDENTITY_SMS_PROVIDER:none}
@@ -68,6 +69,11 @@ identity:
       sign-name: ${IDENTITY_SMS_ALIYUN_SIGN_NAME:}
       template-code: ${IDENTITY_SMS_ALIYUN_TEMPLATE_CODE:}
       endpoint: ${IDENTITY_SMS_ALIYUN_ENDPOINT:https://dysmsapi.aliyuncs.com}
+    pnvs:
+      test-phone: ${IDENTITY_SMS_PNVS_TEST_PHONE:}
+      sign-name: ${IDENTITY_SMS_PNVS_SIGN_NAME:}
+      attempt-file: ${IDENTITY_SMS_PNVS_ATTEMPT_FILE:}
+      security-token: ${IDENTITY_SMS_PNVS_SECURITY_TOKEN:}
 
 management:
   endpoint:

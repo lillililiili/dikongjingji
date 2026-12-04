@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { publicRequest } from '@/shared/http/public-api-request'
 import { locateCurrentCityName } from './uni-city-location'
+
+vi.mock('@/shared/http/public-api-request', () => ({ publicRequest: vi.fn() }))
 
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.mocked(publicRequest).mockReset()
 })
 
 describe('native city location adapter', () => {
@@ -49,10 +53,10 @@ describe('native city location adapter', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('keeps manual selection available when the runtime is not App', async () => {
+  it('keeps manual selection available in an unsupported runtime', async () => {
     const getLocation = vi.fn()
     vi.stubGlobal('uni', {
-      getAppBaseInfo: () => ({ uniPlatform: 'web' }),
+      getAppBaseInfo: () => ({ uniPlatform: 'mp-weixin' }),
       getLocation,
     })
 
@@ -102,5 +106,80 @@ describe('native city location adapter', () => {
         throw new Error('LATE_RESULT_MUST_NOT_BE_READ')
       },
     })).not.toThrow()
+  })
+})
+
+describe('browser city location adapter', () => {
+  const position = { coords: { longitude: 117.02, latitude: 36.65 } }
+  function browser(getCurrentPosition?: ReturnType<typeof vi.fn>) {
+    vi.stubGlobal('uni', { getAppBaseInfo: () => ({ uniPlatform: 'web' }) })
+    vi.stubGlobal('navigator', { geolocation: getCurrentPosition && { getCurrentPosition } })
+  }
+
+  it('reverse geocodes only the WGS84 position returned by the browser', async () => {
+    const locate = vi.fn((success) => success(position))
+    browser(locate)
+    vi.mocked(publicRequest).mockResolvedValue({ formattedAddress: '山东省济南市', city: '济南市' })
+    await expect(locateCurrentCityName(6000)).resolves.toBe('济南市')
+    expect(locate.mock.calls[0]).toEqual([expect.any(Function), expect.any(Function), { timeout: 6000, maximumAge: 0 }])
+    expect(publicRequest).toHaveBeenCalledWith({
+      method: 'GET', url: '/api/v1/platform/map/regeo?longitude=117.02&latitude=36.65',
+    })
+  })
+
+  it('preserves manual selection when browser geolocation is unavailable', async () => {
+    browser()
+    await expect(locateCurrentCityName()).rejects.toThrow('CITY_LOCATION_UNSUPPORTED')
+    expect(publicRequest).not.toHaveBeenCalled()
+  })
+
+  it('does not reverse geocode after a permission denial', async () => {
+    browser(vi.fn((_, fail) => fail({ code: 1 })))
+    await expect(locateCurrentCityName()).rejects.toThrow('CITY_LOCATION_PERMISSION_DENIED')
+    expect(publicRequest).not.toHaveBeenCalled()
+  })
+
+  it('does not transmit invalid device coordinates', async () => {
+    browser(vi.fn((success) => success({ coords: { longitude: 181, latitude: NaN } })))
+    await expect(locateCurrentCityName()).rejects.toThrow('LOCATION_UNAVAILABLE')
+    expect(publicRequest).not.toHaveBeenCalled()
+  })
+
+  it('keeps the city unknown on a 204, missing city, or reverse geocoding failure', async () => {
+    browser(vi.fn((success) => success(position)))
+    vi.mocked(publicRequest).mockResolvedValueOnce('')
+      .mockResolvedValueOnce({ formattedAddress: '山东省', province: '山东省' })
+      .mockRejectedValueOnce(new Error('offline'))
+    for (let i = 0; i < 3; i++) {
+      await expect(locateCurrentCityName()).rejects.toThrow('CITY_NAME_UNAVAILABLE')
+    }
+  })
+
+  it('does not send coordinates when permission arrives after the deadline', async () => {
+    vi.useFakeTimers()
+    const locate = vi.fn()
+    browser(locate)
+    const timedOut = expect(locateCurrentCityName(6000)).rejects.toThrow('CITY_LOCATION_TIMEOUT')
+    await vi.advanceTimersByTimeAsync(6000)
+    await timedOut
+    locate.mock.calls[0][0](position)
+    expect(publicRequest).not.toHaveBeenCalled()
+  })
+
+  it('uses the same deadline for the position and the reverse lookup', async () => {
+    vi.useFakeTimers()
+    const locate = vi.fn()
+    browser(locate)
+    let finishReverse: ((row: unknown) => void) | undefined
+    vi.mocked(publicRequest).mockReturnValue(new Promise((resolve) => { finishReverse = resolve }))
+    const locating = locateCurrentCityName(6000)
+    const timedOut = expect(locating).rejects.toThrow('CITY_LOCATION_TIMEOUT')
+    await vi.advanceTimersByTimeAsync(4500)
+    locate.mock.calls[0][0](position)
+    expect(publicRequest).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1500)
+    await timedOut
+    finishReverse?.({ formattedAddress: '山东省济南市', city: '济南市' })
+    await expect(locating).rejects.toThrow('CITY_LOCATION_TIMEOUT')
   })
 })

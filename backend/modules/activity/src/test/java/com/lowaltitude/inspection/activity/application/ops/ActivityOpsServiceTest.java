@@ -455,6 +455,36 @@ class ActivityOpsServiceTest {
         }
 
         @Override
+        public long countByOrganizer(UUID organizerId, String keyword, String cityCode, String type, String status) {
+            return activities.values().stream()
+                    .filter(a -> !"DELETED".equals(a.status) && organizerId.equals(a.values.organizerId()))
+                    .count();
+        }
+
+        @Override
+        public List<SummaryRow> pageByOrganizer(UUID organizerId, String keyword, String cityCode, String type,
+                                                String status, OffsetDateTime now, int limit, int offset) {
+            return activities.values().stream()
+                    .filter(a -> !"DELETED".equals(a.status) && organizerId.equals(a.values.organizerId()))
+                    .map(a -> new SummaryRow(a.id, a.values.type(), a.values.title(), a.values.cityCode(),
+                            a.values.organizerId(), a.status, a.values.priceMode(), a.values.priceAmountMinor(), 0,
+                            null, 0, a.updatedAt, a.version,
+                            "DRAFT".equals(a.status) && a.firstPublishedAt == null && !a.hasEnrollments))
+                    .toList();
+        }
+
+        @Override
+        public long countOrganizerTickets(UUID organizationId, UUID activityId, String status, String keyword) {
+            return 0;
+        }
+
+        @Override
+        public List<OrganizerTicketRow> findOrganizerTickets(UUID organizationId, UUID activityId, String status,
+                                                             String keyword, int limit, int offset) {
+            return List.of();
+        }
+
+        @Override
         public UUID lockForDeletion(UUID activityId) {
             return find(activityId) != null ? activityId : null;
         }

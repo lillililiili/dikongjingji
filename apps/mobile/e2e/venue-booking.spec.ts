@@ -23,7 +23,7 @@ import {
 // 到馆预约（E10，计划 §21）：场馆详情 → 确认到馆预约 → 收银台 → 支付结果 → 核销码；改期换新码；已付款取消退款；
 // 待付款取消关闭；我的 → 到馆预约三个页签。真实后端 + 本机模拟微信（FAKE_WECHAT=1）：H5 调不起微信，付款由模拟微信的
 // 控制入口代替买家完成，页面只认服务端查单的结果。
-// 用示例场馆“东营低空与机器人体验馆”的“机器人避障闯关”（¥39/人，6 岁以上，运营机构登记了收款账户）。每条用例前后把
+// 用东营示例场馆的“机器人避障闯关”（¥39/人，6 岁以上，运营机构登记了收款账户）。每条用例前后把
 // dev-customer 的到馆预约、它们的交易订单和测试子女从数据库删掉，并把占着的名额还给场次。
 const VENUE_ID = 'b2000000-0000-4000-8000-000000000001'
 const ROBOT_PROJECT_ID = 'b4000000-0000-4000-8000-000000000101'
@@ -197,12 +197,22 @@ test.describe('到馆预约', () => {
 
   let buyer: Session
   let kidOk: string
+  let venueName: string
+  let operatorName: string
 
   test.beforeEach(async ({ request }) => {
     const signedIn = await apiLogin(request, BUYER)
     test.skip(!signedIn, '本地后端没有开发账号（不是 dev 配置）')
     test.skip(!databaseAvailable(), '没有本地开发数据库容器，无法清理测试数据')
     buyer = signedIn as Session
+    const detail = await request.get(`${API}/api/v1/venues/${VENUE_ID}`, { params: { cityCode: CITY } })
+    await expect(detail).toBeOK()
+    const venue = await detail.json()
+    expect(venue).toMatchObject({
+      venueId: VENUE_ID, name: expect.stringMatching(/\S/), operator: { name: expect.stringMatching(/\S/) },
+    })
+    venueName = venue.name
+    operatorName = venue.operator.name
     cleanup()
     kidOk = await addChild(request, buyer, KID_OK, 10)
     await addChild(request, buyer, KID_YOUNG, 4)
@@ -221,7 +231,7 @@ test.describe('到馆预约', () => {
 
     // 场馆详情：选这一天、这一场，“预约到馆”进确认页。
     await page.goto(`/#/pages/venue/detail?venueId=${VENUE_ID}&cityCode=${CITY}`)
-    await expect(page.getByTestId('venue-detail-name')).toHaveText('东营低空与机器人体验馆')
+    await expect(page.getByTestId('venue-detail-name')).toHaveText(venueName)
     await page.getByTestId(`venue-day-${slot.date}`).click()
     await page.getByTestId(`venue-session-${slot.sessionId}`).click()
     await page.locator('[data-testid="venue-detail-book"]:not([disabled])').click()
@@ -229,7 +239,7 @@ test.describe('到馆预约', () => {
     // 确认到馆预约：项目、场次、场馆、余位、参与人（年龄不够的置灰并写明原因）。
     await expect(page.getByTestId('venue-book-project')).toHaveText('机器人避障闯关')
     await expect(page.getByTestId('venue-book-slot')).toHaveText(/^(今天|明天)? ?\d\d\/\d\d 周. \d\d:\d\d–\d\d:\d\d$/)
-    await expect(page.getByTestId('venue-book-venue')).toHaveText('东营低空与机器人体验馆')
+    await expect(page.getByTestId('venue-book-venue')).toHaveText(venueName)
     await expect(page.getByTestId('venue-book-seats')).toHaveText(`本场余 ${seatsBefore} 位`)
     await expect(page.getByTestId('venue-book-submit')).toHaveText('提交并支付')
     const young = person(page, KID_YOUNG)
@@ -244,7 +254,7 @@ test.describe('到馆预约', () => {
     await expect(person(page, KID_OK)).toContainText('符合年龄')
     await expect(page.getByTestId('venue-book-fee')).toHaveText('¥39 × 1 人')
     await expect(page.getByTestId('venue-book-total')).toHaveText('¥39')
-    await expect(page.getByTestId('venue-book-payee')).toHaveText('东营低空与机器人体验馆 · 经平台支付渠道')
+    await expect(page.getByTestId('venue-book-payee')).toHaveText(`${operatorName} · 经平台支付渠道`)
     await expect(page.getByTestId('venue-book')).toContainText('取消后整单原路全额退款，名额同时释放')
     await expect(page.getByTestId('venue-book')).not.toContainText('提醒')
     // 画板：按钮一直是橙色；没勾同意就点，提示先同意。
@@ -259,7 +269,7 @@ test.describe('到馆预约', () => {
     await expect(page.getByTestId('cashier-amount')).toHaveText('¥39')
     await expect(page.getByTestId('cashier-due-note')).toHaveCount(0)
     await expect(page.getByTestId('cashier-countdown')).toHaveText(/^剩余支付时间 1[45]:\d\d · 超时释放场次名额$/)
-    await expect(page.getByTestId('cashier-payee')).toHaveText('东营低空与机器人体验馆')
+    await expect(page.getByTestId('cashier-payee')).toHaveText(operatorName)
     await expect(page.getByTestId('cashier-venue-item')).toContainText('机器人避障闯关')
     await expect(page.getByTestId('cashier-people')).toHaveText('1 人')
     await expect(page.getByTestId('cashier-goods')).toHaveCount(0)
@@ -279,7 +289,7 @@ test.describe('到馆预约', () => {
     await page.getByTestId('pay-result-refresh').click()
     await expect(page.getByTestId('pay-result-paid-title')).toHaveText('预约成功 · 已支付')
     await expect(page.getByTestId('pay-result-paid-note')).toHaveText('核销码已生成，到馆时出示')
-    await expect(page.getByTestId('pay-result-payee')).toHaveText('东营低空与机器人体验馆')
+    await expect(page.getByTestId('pay-result-payee')).toHaveText(operatorName)
     await expect(page.getByTestId('pay-result-view-order')).toHaveText('查看核销码')
     await page.getByTestId('pay-result-view-order').click()
 
@@ -292,7 +302,7 @@ test.describe('到馆预约', () => {
     await expect(page.getByTestId('venue-booking-steps')).toContainText('已支付')
     await expect(page.getByTestId('venue-booking-order-no')).toHaveText(/^VO\d{16}$/)
     await expect(page.getByTestId('venue-booking-amount')).toHaveText('¥39')
-    await expect(page.getByTestId('venue-booking-payee')).toHaveText('东营低空与机器人体验馆')
+    await expect(page.getByTestId('venue-booking-payee')).toHaveText(operatorName)
     await expect(page.getByTestId('venue-booking-refund')).toHaveCount(0)
 
     // 返回：确认页和收银台都被替换掉了，回到场馆详情。
@@ -382,7 +392,7 @@ test.describe('到馆预约', () => {
     await page.getByTestId('venue-bookings-tab-cancelled').click()
     const card = page.getByTestId(`venue-booking-card-${booking.bookingId}`)
     await expect(card).toContainText('已取消')
-    await expect(card.getByTestId('venue-booking-card-money')).toHaveText('东营低空与机器人体验馆 · 已退款 ¥39')
+    await expect(card.getByTestId('venue-booking-card-money')).toHaveText(`${venueName} · 已退款 ¥39`)
   })
 
   test('VB-004 待付款：我的 → 到馆预约可去付款，核销码页没有二维码，取消后关闭并释放名额', async ({ page, request }) => {
@@ -397,7 +407,9 @@ test.describe('到馆预约', () => {
     await page.getByTestId('mine-link-venue_bookings').click()
     const card = page.getByTestId(`venue-booking-card-${created.bookingId}`)
     await expect(card).toContainText('待付款')
-    await expect(card.getByTestId('venue-booking-card-money')).toHaveText(/^东营低空与机器人体验馆 · ¥39 待付款 · 1[45]:\d\d$/)
+    const money = card.getByTestId('venue-booking-card-money')
+    await expect(money).toContainText(`${venueName} · ¥39 待付款 · `)
+    await expect(money).toHaveText(/ · 1[45]:\d\d$/)
 
     // 去付款 → 收银台，返回回到列表。
     await page.getByTestId(`venue-booking-pay-${created.bookingId}`).click()
@@ -429,7 +441,7 @@ test.describe('到馆预约', () => {
     await page.getByTestId('venue-bookings-tab-cancelled').click()
     const closed = page.getByTestId(`venue-booking-card-${created.bookingId}`)
     await expect(closed).toContainText('已关闭')
-    await expect(closed.getByTestId('venue-booking-card-money')).toHaveText('东营低空与机器人体验馆 · 未付款，名额已释放')
+    await expect(closed.getByTestId('venue-booking-card-money')).toHaveText(`${venueName} · 未付款，名额已释放`)
   })
 
   test('VB-005 我的 → 到馆预约：待到馆有出示核销码，已完成列出已核销的（接口桩）', async ({ page, request }) => {
@@ -450,7 +462,7 @@ test.describe('到馆预约', () => {
     const card = page.getByTestId(`venue-booking-card-${booking.bookingId}`)
     await expect(card).toContainText('待到馆')
     await expect(card).toContainText('机器人避障闯关 · 1 人')
-    await expect(card.getByTestId('venue-booking-card-money')).toHaveText('东营低空与机器人体验馆 · ¥39 已支付')
+    await expect(card.getByTestId('venue-booking-card-money')).toHaveText(`${venueName} · ¥39 已支付`)
     await page.getByTestId(`venue-booking-code-${booking.bookingId}`).click()
     await expect(page.getByTestId('venue-booking-code')).toHaveText(booking.code as string)
     await page.getByTestId('venue-booking-back').click()

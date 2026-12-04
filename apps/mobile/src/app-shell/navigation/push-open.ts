@@ -13,7 +13,7 @@ export interface PushTap {
 }
 
 export interface PushOpenerOptions {
-  navigate(url: string): void
+  navigate(url: string, complete: (opened: boolean) => void): void
   now(): number
   /** Runs the tap that started the App a moment later, once the first page has mounted. */
   defer(run: () => void): void
@@ -23,7 +23,7 @@ export interface PushOpenerOptions {
 
 interface PendingOpen {
   url: string
-  messageId: string | null
+  messageIds: Set<string>
 }
 
 export const PUSH_TAP_DEDUPE_MS = 2000
@@ -31,14 +31,29 @@ export const PUSH_TAP_DEDUPE_MS = 2000
 export function createPushOpener(options: PushOpenerOptions) {
   let isReady = false
   let pending: PendingOpen | null = null
-  let last: { url: string; at: number } | null = null
+  let last: (PendingOpen & { at: number; opened: boolean }) | null = null
 
-  function open({ url, messageId }: PendingOpen): void {
+  function open(request: PendingOpen): void {
     const at = options.now()
-    if (last && last.url === url && at - last.at < PUSH_TAP_DEDUPE_MS) return
-    last = { url, at }
-    options.navigate(url)
-    if (messageId) options.markRead(messageId)
+    if (last?.url === request.url && (!last.opened || at - last.at < PUSH_TAP_DEDUPE_MS)) {
+      for (const id of request.messageIds) {
+        if (last.messageIds.has(id)) continue
+        last.messageIds.add(id)
+        if (last.opened) options.markRead(id)
+      }
+      return
+    }
+    const navigation = { ...request, at, opened: false }
+    last = navigation
+    options.navigate(request.url, (opened) => {
+      if (!opened) {
+        if (last === navigation) last = null
+        return
+      }
+      navigation.opened = true
+      navigation.at = options.now()
+      for (const id of navigation.messageIds) options.markRead(id)
+    })
   }
 
   return {
@@ -47,17 +62,25 @@ export function createPushOpener(options: PushOpenerOptions) {
       const payload = tap.data?.payload
       const url = messageTargetUrl(pushPayloadTarget(payload))
       if (!url) return
-      const request = { url, messageId: pushPayloadMessageId(payload) }
-      if (isReady) open(request)
-      else pending = request
+      const id = pushPayloadMessageId(payload)
+      // On cold start, only the final destination opens. Keep all taps that lead to it.
+      if (!isReady || pending) {
+        if (pending?.url !== url) pending = { url, messageIds: new Set() }
+        if (id) pending.messageIds.add(id)
+        return
+      }
+      open({ url, messageIds: new Set(id ? [id] : []) })
     },
 
     ready(): void {
+      if (isReady) return
       isReady = true
       if (pending) {
-        const request = pending
-        pending = null
-        options.defer(() => open(request))
+        options.defer(() => {
+          const request = pending
+          pending = null
+          if (request) open(request)
+        })
       }
     },
   }

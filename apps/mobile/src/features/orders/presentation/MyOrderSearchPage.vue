@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
@@ -80,10 +80,10 @@ const KEYWORD_MAX = 40
 type LoadState = { kind: 'idle' } | { kind: 'loading' } | { kind: 'ready' } | { kind: 'error' }
 
 const keyword = ref('')
-const items = ref<MyOrderItem[]>([])
+const items = shallowRef<MyOrderItem[]>([])
 const rentalCovers = ref<Record<string, string | null>>({})
 const load = ref<LoadState>({ kind: 'idle' })
-let loading: Promise<void> | null = null
+let generation = 0
 
 const typed = computed(() => keyword.value.trim())
 const hits = computed(() => load.value.kind === 'ready' ? searchMyOrders(items.value, typed.value, Date.now(), rentalCovers.value) : [])
@@ -94,47 +94,46 @@ function isUnauthorized(error: unknown): boolean {
   return failure.status === 401 || failure.code === 'COMMON_UNAUTHORIZED'
 }
 
-async function loadRentalCovers(token: string): Promise<void> {
+async function loadRentalCovers(token: string, isCurrent: () => boolean): Promise<void> {
   try {
     const page = await rentalApi.listInquiries(token, 'CONFIRMED', 1, 50)
     const next: Record<string, string | null> = {}
     page.items.forEach((inquiry) => {
       next[inquiry.inquiryId] = inquiry.item.coverUrl
     })
-    rentalCovers.value = next
+    if (isCurrent()) rentalCovers.value = next
   } catch {
     // Pictures only.
   }
 }
 
 // The orders are read the first time there is something to look for, then kept for this visit.
-function ensureLoaded(): Promise<void> {
-  if (load.value.kind === 'ready') return Promise.resolve()
-  if (loading) return loading
+async function ensureLoaded(): Promise<void> {
+  if (load.value.kind === 'ready' || load.value.kind === 'loading') return
   const token = props.accessToken
   if (!token) {
     emit('login')
-    return Promise.resolve()
+    return
   }
+  const current = generation
+  const isCurrent = () => current === generation && props.accessToken === token
   load.value = { kind: 'loading' }
-  loading = (async () => {
-    try {
-      const sources = myOrderSources('all', null, (kind) => KIND_ENABLED[kind])
-      items.value = await loadEveryMyOrder(apis, token, sources)
-      load.value = { kind: 'ready' }
-      if (sources.some((source) => source.kind === 'RENTAL')) void loadRentalCovers(token)
-    } catch (error) {
-      if (isUnauthorized(error)) {
-        load.value = { kind: 'idle' }
-        emit('login')
-        return
-      }
-      load.value = { kind: 'error' }
-    } finally {
-      loading = null
+  try {
+    const sources = myOrderSources('all', null, (kind) => KIND_ENABLED[kind])
+    const orders = await loadEveryMyOrder(apis, token, sources, isCurrent)
+    if (!isCurrent()) return
+    items.value = orders
+    load.value = { kind: 'ready' }
+    if (sources.some((source) => source.kind === 'RENTAL')) void loadRentalCovers(token, isCurrent)
+  } catch (error) {
+    if (!isCurrent()) return
+    if (isUnauthorized(error)) {
+      load.value = { kind: 'idle' }
+      emit('login')
+      return
     }
-  })()
-  return loading
+    load.value = { kind: 'error' }
+  }
 }
 
 function readValue(event: Event): string {
@@ -159,13 +158,26 @@ function onConfirm(event: Event): void {
 }
 
 function retry(): void {
-  load.value = { kind: 'idle' }
-  void ensureLoaded()
+  if (load.value.kind === 'error') void ensureLoaded()
 }
 
 watch(typed, (word) => {
   if (word) void ensureLoaded()
+  else if (load.value.kind === 'loading') clearOrders()
 })
+
+function clearOrders(): void {
+  generation += 1
+  items.value = []
+  rentalCovers.value = {}
+  load.value = { kind: 'idle' }
+}
+
+watch(() => props.accessToken, () => {
+  clearOrders()
+  if (typed.value) void ensureLoaded()
+})
+onBeforeUnmount(clearOrders)
 </script>
 
 <template>

@@ -62,6 +62,68 @@ public interface CourseOpsMapper {
             @Param("offset") long offset
     );
 
+    String ORG_SUMMARY_FILTER = SUMMARY_FILTER + """
+              AND c.organization_id = #{organizationId}
+            """;
+
+    @Select("SELECT count(*) " + ORG_SUMMARY_FILTER)
+    long countCoursesByOrg(@Param("organizationId") UUID organizationId,
+                           @Param("keyword") String keyword,
+                           @Param("mode") String mode,
+                           @Param("topic") String topic,
+                           @Param("status") String status);
+
+    @Select("""
+            SELECT c.id,
+                   c.delivery_mode,
+                   c.topic,
+                   c.status,
+                   c.title,
+                   c.organization_id,
+                   c.price_amount_minor,
+                   CAST((SELECT count(*) FROM course_lesson l WHERE l.course_id = c.id) AS integer) AS lesson_count,
+                   c.activity_id,
+                   c.sort_order,
+                   c.updated_at,
+                   c.version,
+                   (""" + DELETABLE + ") AS deletable " + ORG_SUMMARY_FILTER + """
+            ORDER BY c.updated_at DESC, c.id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            """)
+    List<SummaryRow> findCoursePageByOrg(
+            @Param("organizationId") UUID organizationId,
+            @Param("keyword") String keyword,
+            @Param("mode") String mode,
+            @Param("topic") String topic,
+            @Param("status") String status,
+            @Param("limit") int limit,
+            @Param("offset") long offset
+    );
+
+    @Select("""
+            SELECT EXISTS (
+                SELECT 1 FROM activity
+                WHERE id = #{activityId}
+                  AND status <> 'DELETED'
+                  AND (organizer_id = #{organizationId} OR co_organizer_id = #{organizationId})
+            )
+            """)
+    boolean activityBelongsToOrg(@Param("activityId") UUID activityId,
+                                 @Param("organizationId") UUID organizationId);
+
+    @Select("""
+            <script>
+            SELECT count(*)
+            FROM mall_product
+            WHERE status != 'DELETED'
+              AND owner_organization_id = #{organizationId}
+              AND id IN
+              <foreach collection="productIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
+            """)
+    int countProductsOwnedByOrg(@Param("productIds") Collection<UUID> productIds,
+                                @Param("organizationId") UUID organizationId);
+
     @Insert("""
             INSERT INTO course (id, organization_id, delivery_mode, topic, title, activity_id, simulation_item_id, created_at, updated_at)
             VALUES (#{id}, #{organizationId}, #{mode}, #{topic}, #{title}, #{activityId}, #{simulationItemId}, #{at}, #{at})

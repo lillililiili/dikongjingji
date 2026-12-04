@@ -70,7 +70,7 @@ export interface OpsProService {
 }
 
 export interface ProServiceRequest {
-  providerId: string
+  providerId: string | null
   type: ProServiceType
   categoryCode: ProServiceCategory
   title: string
@@ -102,8 +102,10 @@ export interface ProServiceFilters {
   status: ProServiceStatus | ''
 }
 
-export function createProServiceApi(http: ApiClient) {
-  const base = '/api/v1/ops/pro-services'
+export const OPS_PROSERVICE_BASE = '/api/v1/ops/pro-services'
+export const PROVIDER_PROSERVICE_BASE = '/api/v1/provider/pro-services'
+
+export function createProServiceApi(http: ApiClient, base: string = OPS_PROSERVICE_BASE) {
   const one = (id: string) => `${base}/${encodeURIComponent(id)}`
   return {
     list(filters: ProServiceFilters, page: number, size: number): Promise<Page<OpsProServiceRow>> {

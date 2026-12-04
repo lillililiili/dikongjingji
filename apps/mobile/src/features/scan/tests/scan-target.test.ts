@@ -31,8 +31,9 @@ describe('scan landing (board Scan)', () => {
     expect(parseScanText('ven-abcd-efgh-2345', ORIGINS)).toEqual({ kind: 'CHECK_IN_CODE' })
   })
 
-  it('has its page and the home scan button opens it in preview builds', () => {
+  it('uses the same release switch for the home button and scan page', () => {
     expect(pagesJson).toContain('"path": "pages/scan/index"')
+    expect(homeSource).toContain(':show-scan="PLACE_PREVIEW_ENABLED"')
     expect(homeSource).toContain('uni.navigateTo({ url: SCAN_PATH })')
   })
 })

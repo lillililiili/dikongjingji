@@ -190,7 +190,7 @@ export interface ActivityRequest {
   subtitle: string | null
   coverUrl: string | null
   galleryUrls: string[]
-  organizerId: string
+  organizerId: string | null
   coOrganizerId: string | null
   cityCode: string
   venueName: string
@@ -307,7 +307,7 @@ export function activityRequestOf(form: ActivityForm, version?: number): Activit
     subtitle: blankToNull(form.subtitle),
     coverUrl: blankToNull(form.coverUrl),
     galleryUrls: form.galleryUrls.map((url) => url.trim()).filter((url) => url !== ''),
-    organizerId: form.organizerId,
+    organizerId: blankToNull(form.organizerId),
     coOrganizerId: blankToNull(form.coOrganizerId),
     cityCode: form.cityCode,
     venueName: form.venueName.trim(),
@@ -398,8 +398,10 @@ export function sessionState(session: OpsActivitySession, now: Date = new Date()
   return { label: '在售', tag: 'success' }
 }
 
-export function createActivityApi(http: ApiClient) {
-  const base = '/api/v1/ops/activities'
+export const OPS_ACTIVITY_BASE = '/api/v1/ops/activities'
+export const PROVIDER_ACTIVITY_BASE = '/api/v1/provider/activities'
+
+export function createActivityApi(http: ApiClient, base: string = OPS_ACTIVITY_BASE) {
   const one = (id: string) => `${base}/${encodeURIComponent(id)}`
   const session = (id: string, sessionId: string) => `${one(id)}/sessions/${encodeURIComponent(sessionId)}`
   return {
@@ -453,3 +455,67 @@ export function createActivityApi(http: ApiClient) {
 }
 
 export type ActivityApi = ReturnType<typeof createActivityApi>
+
+export type ActivityTicketStatus = 'ACTIVE' | 'CHECKED_IN' | 'CANCELLED'
+
+export const ACTIVITY_TICKET_STATUS_OPTIONS: ReadonlyArray<{
+  value: ActivityTicketStatus
+  label: string
+  tag: 'primary' | 'success' | 'info'
+}> = [
+  { value: 'ACTIVE', label: '待签到', tag: 'primary' },
+  { value: 'CHECKED_IN', label: '已签到', tag: 'success' },
+  { value: 'CANCELLED', label: '已取消', tag: 'info' },
+]
+
+export const ENROLLMENT_STATUS_LABELS: Readonly<Record<string, string>> = {
+  PENDING_PAYMENT: '待付款',
+  CONFIRMED: '已确认',
+  CANCELLED: '已取消',
+}
+
+export function activityTicketStatusOption(status: string) {
+  return ACTIVITY_TICKET_STATUS_OPTIONS.find((item) => item.value === status)
+    ?? { value: status, label: status, tag: 'info' as const }
+}
+
+export interface ProviderActivityTicketItem {
+  ticketId: string
+  enrollmentId: string
+  ticketCode: string
+  status: ActivityTicketStatus | string
+  enrollmentStatus: string
+  participantName: string
+  participantRelation: string | null
+  participantAge: number | null
+  unitAmountMinor: number | null
+  activityId: string
+  activityTitle: string
+  sessionId: string
+  sessionLabel: string | null
+  startsAt: string
+  endsAt: string | null
+  checkedInAt: string | null
+  cancelledAt: string | null
+  createdAt: string
+}
+
+export interface ActivityEnrollmentFilters {
+  activityId: string
+  status: ActivityTicketStatus | ''
+  keyword: string
+}
+
+export function createProviderActivityEnrollmentApi(http: ApiClient) {
+  return {
+    list(filters: ActivityEnrollmentFilters, page: number, size: number): Promise<Page<ProviderActivityTicketItem>> {
+      return http.get<Page<ProviderActivityTicketItem>>('/api/v1/provider/activity-enrollments', {
+        activityId: filters.activityId,
+        status: filters.status,
+        keyword: filters.keyword.trim(),
+        page,
+        size,
+      })
+    },
+  }
+}

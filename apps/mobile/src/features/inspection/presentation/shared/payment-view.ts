@@ -132,8 +132,11 @@ export function describeOrderPaymentGroups(order: PaymentOrder): PaymentGroupRow
     if (cancelled) {
       stateText = '订单已取消，无需支付'
     } else if (visitCount > 1) {
-      const first = visits[0].amountMinor
-      stateText = `每次验收后支付 ${formatPlanPrice(first)} · 已付 ${paidCount}/${visits.length}`
+      const amounts = visits.map((node) => node.amountMinor)
+      const min = Math.min(...amounts)
+      const max = Math.max(...amounts)
+      const amountText = min === max ? formatPlanPrice(min) : `${formatPlanPrice(min)} 至 ${formatPlanPrice(max)}`
+      stateText = `每次验收后支付 ${amountText} · 已付 ${paidCount}/${visits.length}`
     } else {
       const only = visits[0]
       stateText = only.paidAt ? `已支付 · ${formatMonthDay(only.paidAt)}` : only.payable ? '待支付' : '验收后支付'

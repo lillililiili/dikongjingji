@@ -11,6 +11,7 @@ import { describeMyOrderCard } from '../application/my-order-cards'
 import {
   COMPLETE_PAGE_SIZE,
   MY_ORDER_PAGE_SIZE,
+  loadEveryMyOrder,
   loadFirstMyOrderPages,
   loadMoreMyOrders,
   type MyOrderApis,
@@ -297,6 +298,70 @@ describe('我的订单 loading', () => {
     expect(loaded[1].items.map((item) => item.id)).toEqual(['enroll:e-1', 'enroll:e-2'])
     expect(loaded[1].hasMore).toBe(false)
     expect(COMPLETE_PAGE_SIZE).toBe(50)
+  })
+
+  it('deduplicates overlapping search pages and reports a stalled source so the search can be retried', async () => {
+    const source: MyOrderSource = { kind: 'INSPECTION', stage: 'ALL' }
+    const first = inspection({ reservationId: '1' })
+    const second = inspection({ reservationId: '2' })
+    const overlap = apis({ inspection: async (_stage, page) => ({
+      items: page === 1 ? [first] : [first, second], hasMore: page === 1,
+    }) })
+    expect((await loadEveryMyOrder(overlap, 'token', [source])).map((item) => item.id)).toEqual(['inspection:1', 'inspection:2'])
+    const repeated = apis({ inspection: async (_stage, page) => {
+      if (page > 2) throw new Error('unexpected third page')
+      return { items: [first], hasMore: true }
+    } })
+    await expect(loadEveryMyOrder(repeated, 'token', [source])).rejects.toThrow('ORDER_SEARCH_PAGINATION_STALLED')
+  })
+
+  it('stops requesting pages when the search is no longer active', async () => {
+    let current = true
+    const pages: number[] = []
+    const fake = apis({ inspection: async (_stage, page) => {
+      pages.push(page)
+      current = false
+      return { items: [inspection()], hasMore: true }
+    } })
+    await loadEveryMyOrder(fake, 'token', [{ kind: 'INSPECTION', stage: 'ALL' }], () => current)
+    expect(pages).toEqual([1])
+  })
+
+  it('limits the initial history load and continues from the next server page until the last order', async () => {
+    const pages: number[] = []
+    const fake = apis({ inspection: async (_stage, page, size) => {
+      pages.push(page)
+      const offset = (page - 1) * size
+      const items = Array.from({ length: Math.min(size, 1001 - offset) }, (_, i) =>
+        inspection({ reservationId: String(offset + i + 1) }))
+      return { items, hasMore: offset + items.length < 1001 }
+    } })
+    const sources: MyOrderSource[] = [{ kind: 'INSPECTION', stage: 'ALL' }]
+    const first = await loadFirstMyOrderPages(fake, 'token', sources)
+    expect(pages).toHaveLength(20)
+    expect(first[0]).toMatchObject({ page: 20, hasMore: true })
+    expect(mergedItems(first, MY_ORDER_KEYS)).toHaveLength(1000)
+    const more = await loadMoreMyOrders(fake, 'token', sources, first)
+    expect(pages).toEqual(Array.from({ length: 21 }, (_, i) => i + 1))
+    expect(more[0]).toMatchObject({ page: 21, hasMore: false })
+    expect(mergedItems(more, MY_ORDER_KEYS)).toHaveLength(1001)
+    expect(more[0].items.some((item) => item.id === 'inspection:1001')).toBe(true)
+  })
+
+  it('keeps visible history ordered when a later server page contains more recently submitted orders', async () => {
+    const fake = apis({ inspection: async (_stage, page) => {
+      // Server pages follow the last update, while the customer list follows the submission date.
+      const day = String(page === 1 ? 1 : page === 20 ? 19 : page === 21 ? 28 : 10).padStart(2, '0')
+      return { items: [inspection({ reservationId: String(page), submittedAt: '2026-11-' + day + 'T00:00:00Z' })], hasMore: page < 22 }
+    } })
+    const sources: MyOrderSource[] = [{ kind: 'INSPECTION', stage: 'ALL' }]
+    const first = await loadFirstMyOrderPages(fake, 'token', sources)
+    const visible = mergedItems(first, MY_ORDER_KEYS)
+    expect(visible).toHaveLength(20)
+    const next = await loadMoreMyOrders(fake, 'token', sources, first)
+    const ids = mergedItems(next, MY_ORDER_KEYS).map(item => item.id)
+    expect(ids[0]).toBe('inspection:21')
+    expect(ids).toEqual(expect.arrayContaining(visible.map(item => item.id)))
   })
 
   it('merges goods and rentals by order time, newest first, loading the next page that decides', async () => {

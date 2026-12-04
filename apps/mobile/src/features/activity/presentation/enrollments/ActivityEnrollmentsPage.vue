@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import { ApiRequestError } from '@/shared/http/public-api-request'
+import { createPagedListLoader, emptyPagedList } from '@/shared/list/paged-list-loader'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 
 import { ACTIVITY_PREVIEW_ENABLED } from '../../application/activity-preview'
@@ -59,7 +60,24 @@ const tab = ref<EnrollmentStatus>(props.initialStatus)
 const state = ref<ListState>({ kind: 'loading' })
 const items = ref<Enrollment[]>([])
 // S5-3: waitlists still queuing or holding seats sit on top of 待参加 (board EnrollList).
-const waitlists = ref<Waitlist[]>([])
+const waitlists = ref(emptyPagedList<Waitlist>())
+const waitlistPager = createPagedListLoader<string | null, Waitlist>({
+  pageSize: 20,
+  keyOf: (item) => item.waitlistId,
+  getState: () => waitlists.value,
+  setState: (next) => { waitlists.value = next },
+  async loadPage(token, page, size) {
+    if (!token) return { items: [], hasMore: false }
+    try {
+      return await enrollmentApi.loadWaitlists(token, true, page, size)
+    } catch (error) {
+      // Servers predating waitlists do not expose this endpoint.
+      if (error instanceof ApiRequestError && error.status === 404) return { items: [], hasMore: false }
+      if (isUnauthorized(error) && token === props.accessToken && tab.value === 'UPCOMING') emit('login')
+      throw error
+    }
+  },
+})
 const page = ref(1)
 const hasMore = ref(false)
 const loadingMore = ref(false)
@@ -72,7 +90,7 @@ function splitTitle(title: string): { main: string; tail: string } {
   return at > 0 && title.endsWith('）') ? { main: title.slice(0, at), tail: title.slice(at) } : { main: title, tail: '' }
 }
 
-const waitlistCards = computed(() => (tab.value === 'UPCOMING' ? waitlists.value : []).map((waitlist) => ({
+const waitlistCards = computed(() => (tab.value === 'UPCOMING' ? waitlists.value.items : []).map((waitlist) => ({
   waitlist,
   view: describeWaitlistCard(waitlist),
   title: splitTitle(waitlist.activity.title),
@@ -126,13 +144,12 @@ async function load(): Promise<void> {
   const requested = ++requestVersion
   state.value = { kind: 'loading' }
   try {
-    const [loaded, queued] = await Promise.all([
+    const [loaded] = await Promise.all([
       enrollmentApi.loadEnrollments(token, tab.value, 1, ENROLLMENT_PAGE_SIZE),
-      loadWaitlists(token),
+      reloadWaitlists(),
     ])
     if (requested !== requestVersion) return
     items.value = loaded.items
-    waitlists.value = queued
     page.value = 1
     hasMore.value = loaded.hasMore
     state.value = { kind: 'ready' }
@@ -148,6 +165,7 @@ async function load(): Promise<void> {
 
 async function loadMore(): Promise<void> {
   const token = props.accessToken
+  if (token && state.value.kind === 'ready' && tab.value === 'UPCOMING') void waitlistPager.loadMore()
   if (!token || state.value.kind !== 'ready' || !hasMore.value || loadingMore.value) return
   const requested = requestVersion
   loadingMore.value = true
@@ -171,14 +189,8 @@ async function loadMore(): Promise<void> {
   }
 }
 
-// Only the 待参加 tab shows waitlists; a server without them (before 1.4.0) or a failure leaves them out.
-async function loadWaitlists(token: string): Promise<Waitlist[]> {
-  if (!ACTIVITY_PREVIEW_ENABLED || tab.value !== 'UPCOMING') return []
-  try {
-    return (await enrollmentApi.loadWaitlists(token, true, 1, 20)).items
-  } catch {
-    return []
-  }
+function reloadWaitlists(): Promise<void> {
+  return waitlistPager.reload(ACTIVITY_PREVIEW_ENABLED && tab.value === 'UPCOMING' ? props.accessToken : null)
 }
 
 function selectTab(status: EnrollmentStatus): void {
@@ -294,7 +306,7 @@ watch(() => props.reachBottomKey, () => { void loadMore() })
       <button class="enrollments__state-button" data-testid="enrollments-retry" @click="load">重试</button>
     </view>
 
-    <view v-else-if="cards.length === 0 && waitlistCards.length === 0" class="enrollments__state" data-testid="enrollments-empty">
+    <view v-else-if="cards.length === 0 && waitlistCards.length === 0 && waitlists.status === 'ready'" class="enrollments__state" data-testid="enrollments-empty">
       <text class="enrollments__state-title">{{ emptyText }}</text>
       <button
         v-if="tab === 'UPCOMING'"
@@ -307,6 +319,11 @@ watch(() => props.reachBottomKey, () => { void loadMore() })
     </view>
 
     <view v-else class="enrollments__list">
+      <view v-if="waitlists.status === 'error'" class="enrollments__state" role="status">
+        <text class="enrollments__state-title">候补记录加载失败</text>
+        <button class="enrollments__state-button" data-testid="enrollments-waitlist-retry" @click="reloadWaitlists">重新加载候补</button>
+      </view>
+      <text v-if="waitlists.status === 'loading'">正在加载候补…</text>
       <view
         v-for="card in waitlistCards"
         :key="card.waitlist.waitlistId"
@@ -495,13 +512,13 @@ watch(() => props.reachBottomKey, () => { void loadMore() })
       </view>
 
       <button
-        v-if="hasMore"
+        v-if="hasMore || waitlists.hasMore"
         class="enrollments__more"
         data-testid="enrollments-more"
-        :disabled="loadingMore"
+        :disabled="loadingMore || waitlists.loadingMore"
         @click="loadMore"
       >
-        {{ loadingMore ? '加载中…' : '加载更多' }}
+        {{ loadingMore || waitlists.loadingMore ? '加载中…' : waitlists.loadMoreFailed ? '加载失败，点此重试' : '加载更多' }}
       </button>
     </view>
   </view>

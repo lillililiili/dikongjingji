@@ -444,8 +444,11 @@ button::after {
 }
 
 .course-detail__state-action {
+  display: inline-flex;
   min-height: 44px;
   padding: 0 20px;
+  align-items: center;
+  justify-content: center;
   border-radius: 22px;
   color: #ffffff;
   background: #ff6a00;
@@ -709,8 +712,10 @@ button::after {
 
 .course-detail__head-note {
   margin-left: auto;
+  flex-shrink: 0;
   color: #627187;
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .course-detail__seller {
@@ -746,30 +751,53 @@ button::after {
 
 .course-detail__seller-name {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 6px;
   font-size: 14px;
   font-weight: 500;
 }
 
+.course-detail__seller-name > text:first-child {
+  max-width: calc(100% - 74px);
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.course-detail__seller-name > text:first-child:only-child {
+  max-width: 100%;
+}
+
 .course-detail__kind {
+  min-width: 0;
+  flex: 0 1 auto;
   padding: 0 5px;
+  overflow: hidden;
   border: 1px solid #e5ebf3;
   border-radius: 4px;
   color: #536178;
   font-size: 11px;
   font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .course-detail__seller-meta {
+  overflow: hidden;
   color: #627187;
   font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .course-detail__seller-price {
+  flex-shrink: 0;
   color: #e85400;
   font-size: 16px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .course-detail__grid {

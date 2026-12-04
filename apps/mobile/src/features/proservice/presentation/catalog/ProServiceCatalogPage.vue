@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { openSupportChat } from '@/features/support/application/support-entry'
+import { DEMAND_PREVIEW_ENABLED } from '@/features/demand/application/demand-preview'
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 import { computed, ref } from 'vue'
 
@@ -18,7 +19,7 @@ import {
 
 import {
   PRO_SERVICE_TYPE_INFO,
-  closedCityText,
+  noListedServiceText,
   nextPriceSort,
   shortCityName,
 } from '../../application/proservice-view'
@@ -210,7 +211,7 @@ reload()
 </script>
 
 <template>
-  <view class="pro-catalog" data-testid="pro-catalog" :data-type="type" :data-sort="sort">
+  <view class="pro-catalog" :class="{ 'pro-catalog--publish': DEMAND_PREVIEW_ENABLED }" data-testid="pro-catalog" :data-type="type" :data-sort="sort">
     <view class="pro-catalog__top">
       <AppPageHeader title="服务目录" test-id="pro-catalog" @back="emit('back')">
         <template #actions>
@@ -328,7 +329,7 @@ reload()
 
       <view v-else-if="view === 'closed'" class="pro-catalog__state" data-testid="pro-catalog-closed">
         <UniIcons type="location" size="36" color="#b5bac1" />
-        <text class="pro-catalog__state-title">{{ closedCityText(meta?.cityName, type) }}</text>
+        <text class="pro-catalog__state-title">{{ noListedServiceText(meta?.cityName, type) }}</text>
         <button class="pro-catalog__state-action" data-testid="pro-catalog-closed-city" aria-haspopup="dialog" @click="citySheet.open">
           切换城市
         </button>
@@ -336,9 +337,12 @@ reload()
 
       <view v-else-if="view === 'empty'" class="pro-catalog__state" data-testid="pro-catalog-empty">
         <UniIcons type="search" size="36" color="#b5bac1" />
-        <text class="pro-catalog__state-title">没有找到相关服务</text>
-        <text class="pro-catalog__state-copy">请更换关键词、分类或筛选条件</text>
-        <button class="pro-catalog__state-action" data-testid="pro-catalog-clear-all" @click="clearAll">清空条件</button>
+        <template v-if="keyword || hasFilter">
+          <text class="pro-catalog__state-title">没有找到相关服务</text>
+          <text class="pro-catalog__state-copy">请更换关键词或筛选条件</text>
+          <button class="pro-catalog__state-action" data-testid="pro-catalog-clear-all" @click="clearAll">清空条件</button>
+        </template>
+        <text v-else class="pro-catalog__state-title">暂无可展示的{{ info.label }}服务</text>
       </view>
 
       <template v-else>
@@ -361,10 +365,10 @@ reload()
       </template>
     </view>
 
-    <view class="pro-catalog__bar">
+    <view v-if="DEMAND_PREVIEW_ENABLED" class="pro-catalog__bar">
       <view class="pro-catalog__bar-copy">
-        <text class="pro-catalog__bar-title">非标需求？发布后多家报价</text>
-        <text class="pro-catalog__bar-sub">报价版本留档，比选后再签约</text>
+        <text class="pro-catalog__bar-title">有具体的{{ info.label }}需求？</text>
+        <text class="pro-catalog__bar-sub">填写服务地点和作业要求</text>
       </view>
       <button class="pro-catalog__publish" data-testid="pro-catalog-publish" @click="emit('publish', type)">发布需求</button>
     </view>
@@ -381,6 +385,7 @@ reload()
       v-if="citySheetOpen"
       :directory="cityDirectory"
       :current-city="currentCityStore.currentCity"
+      :located-city-name="currentCityStore.locatedCityName"
       :recent-cities="recentCities"
       :loading="cityDirectoryLoading"
       :error="cityDirectoryError"
@@ -397,13 +402,17 @@ reload()
 /* Sizes and colours follow the 2026-11-14 prototype board SvcCatalog (390 wide). */
 .pro-catalog {
   min-height: 100vh;
-  padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
   color: #202c42;
   background: #f5f7fc;
   box-sizing: border-box;
   font-family:
     "PingFang SC", "Noto Sans SC", system-ui, -apple-system, BlinkMacSystemFont,
     "Microsoft YaHei", sans-serif;
+}
+
+.pro-catalog--publish {
+  padding-bottom: calc(80px + env(safe-area-inset-bottom));
 }
 
 button {

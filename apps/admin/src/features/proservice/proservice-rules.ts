@@ -230,7 +230,7 @@ export function toRequest(form: ProServiceForm): { request: ProServiceRequest, p
     return list.map((row) => ({ label: row.label.trim(), detail: row.detail.trim() }))
   }
   const request: ProServiceRequest = {
-    providerId: form.providerId,
+    providerId: blank(form.providerId),
     type: form.type,
     categoryCode: (form.categoryCode || 'GENERAL') as ProServiceCategory,
     title: form.title.trim(),
@@ -266,4 +266,10 @@ export const proServiceRules: FormRules = {
   priceNote: [maxChars('起步价说明', LIMITS.priceNote)],
   warrantyText: [maxChars('质保期', LIMITS.warrantyText)],
   priceYuan: [matches(/^\d{1,8}(\.\d{1,2})?$/, '起步价写成元，最多两位小数')],
+}
+
+export function proServiceRulesFor(merchant = false): FormRules {
+  if (!merchant) return proServiceRules
+  const { providerId: _providerId, ...rest } = proServiceRules
+  return rest
 }

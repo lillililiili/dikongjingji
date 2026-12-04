@@ -7,19 +7,27 @@ import { computed, onMounted, ref, watch } from 'vue'
 
 import { http } from '@/core/http'
 import { errorMessage } from '@/core/http/api-error'
-import { categoryLabel, createCatalogApi, productStatus, type OpsProductSummary } from '@/features/catalog/catalog-api'
+import {
+  categoryLabel,
+  createCatalogApi,
+  MERCHANT_CATALOG_BASE,
+  OPS_CATALOG_BASE,
+  productStatus,
+  type OpsProductSummary,
+} from '@/features/catalog/catalog-api'
 
 const props = defineProps<{
   modelValue: string[]
   max: number
   disabled?: boolean
+  merchant?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [value: string[]]
 }>()
 
-const api = createCatalogApi(http)
+const api = createCatalogApi(http, props.merchant ? MERCHANT_CATALOG_BASE : OPS_CATALOG_BASE)
 const options = ref<Array<{ value: string, label: string }>>([])
 const known = ref<Record<string, string>>({})
 const loading = ref(false)

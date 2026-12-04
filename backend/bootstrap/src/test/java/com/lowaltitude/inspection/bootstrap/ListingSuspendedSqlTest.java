@@ -38,7 +38,7 @@ class ListingSuspendedSqlTest {
             Map.entry(MallInquiryMapper.class, List.of("findInquiryOffers", "findOffers")),
             Map.entry(MallMerchantMapper.class, List.of("findListedOrganizationName")),
             Map.entry(InspectionServiceCatalogMapper.class, List.of("countMatching", "findMatchingPage",
-                    "existsVisibleInCity", "findMostCompleted", "findServiceMethodsInCity", "findPriceModesInCity",
+                    "existsVisibleInCity", "findMostCompleted", "findHomeFeatured", "findServiceMethodsInCity", "findPriceModesInCity",
                     "existsReportServiceInCity", "findActiveDetail")),
             Map.entry(ReservationPersistenceMapper.class, List.of("findActiveService", "lockActiveService")),
             Map.entry(InspectionProviderDirectoryMapper.class, List.of("findProvidersIn", "findServicesOf")),

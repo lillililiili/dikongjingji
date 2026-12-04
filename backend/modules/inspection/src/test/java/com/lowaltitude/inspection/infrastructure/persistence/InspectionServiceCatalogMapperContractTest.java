@@ -64,6 +64,7 @@ class InspectionServiceCatalogMapperContractTest {
         for (String method : new String[] {
                 "existsVisibleInCity",
                 "findMostCompleted",
+                "findHomeFeatured",
                 "findServiceMethodsInCity",
                 "findPriceModesInCity",
                 "existsReportServiceInCity"}) {

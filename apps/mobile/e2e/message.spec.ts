@@ -43,6 +43,41 @@ async function stubInbox(page: Page, items: unknown[], unreadCount: number, hasM
 const messageBadge = (page: Page) => page.getByTestId('root-tab-message').locator('.root-tab-bar__badge')
 
 test.describe('消息', () => {
+  test('通知读完后仍能翻页查看旧客服会话', async ({ page }) => {
+    await signIn(page)
+    await stubInbox(page, [], 0)
+    await page.route('**/api/v1/conversations?**', route => {
+      const first = new URL(route.request().url()).searchParams.get('page') === '1'
+      const ids = first ? Array.from({ length: 20 }, (_, i) => i) : [20]
+      const items = ids.map(id => ({
+        conversationId: String(id), counterpart: { kind: 'PLATFORM', name: '客服 ' + id },
+        createdAt: '2026-11-25T07:00:00Z', unreadCount: 0,
+      }))
+      return route.fulfill({ json: { items, hasMore: first, total: 21 } })
+    })
+    await page.goto('/#/pages/message/index')
+    await expect(page.getByTestId('conversation-0')).toBeVisible()
+    await page.getByTestId('message-more-action').click()
+    await expect(page.getByTestId('conversation-20')).toBeAttached()
+    await expect(page.locator('[data-kind="conversation"]')).toHaveCount(21)
+  })
+
+  test('当前页没有活动提醒时仍可进入下一页', async ({ page }) => {
+    await signIn(page)
+    await stubInbox(page, [], 0)
+    await page.route('**/api/v1/notifications?**', route => {
+      const first = new URL(route.request().url()).searchParams.get('page') === '1'
+      const items = first ? [notice(1)] : [notice(2, { category: 'ACTIVITY_REMINDER', title: '报名成功' })]
+      return route.fulfill({ json: { page: first ? 1 : 2, size: 20, total: 2, items, hasMore: first, unreadCount: 0 } })
+    })
+    await page.goto('/#/pages/message/index')
+    await expect(page.getByText('巡检报告已交付', { exact: false }).first()).toBeVisible()
+    await page.getByTestId('message-cat-activity').click()
+    await expect(page.getByTestId('message-empty')).toHaveCount(0)
+    await page.getByTestId('message-more-action').click()
+    await expect(page.getByTestId('message-' + notice(2).id)).toContainText('报名成功')
+  })
+
   test('MSG-RETRY 全部已读失败保留未读数，可在当前页重试', async ({ page }) => {
     await signIn(page)
     const inbox = await stubInbox(page, [notice(1), notice(2)], 2)

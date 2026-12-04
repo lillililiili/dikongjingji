@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { nextTick, ref, watch } from 'vue'
+import { parse } from '@vue/compiler-sfc'
+import { createSSRApp, nextTick, ref, watch } from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import categoryGridSource from '../presentation/portal/components/InspectionCategoryGrid.vue?raw'
 import guaranteeSource from '../presentation/portal/components/InspectionGuaranteeStrip.vue?raw'
 import hotServicesSource from '../presentation/portal/components/HotInspectionServices.vue?raw'
@@ -226,6 +228,32 @@ describe('inspection portal development content boundary', () => {
 })
 
 describe('inspection portal layout from the 2026-11-14 prototype (HomeSvc)', () => {
+  it('names the selected city when the listing is empty, and only offers enabled actions', async () => {
+    const template = parse(portalPageSource).descriptor.template!.content
+    async function renderState(name: string, showRequestAction: boolean, loadError = '') {
+      const app = createSSRApp({
+        template,
+        setup: () => ({
+          props: { showRequestAction }, currentCity: { name }, content: EMPTY_PORTAL_CONTENT,
+          isLoading: false, loadError, loadPortalContent: () => {},
+        }),
+      })
+      app.config.compilerOptions.isCustomElement = () => true
+      return renderToString(app)
+    }
+    const enabled = await renderState('东营市', true)
+    expect(enabled).toContain('东营市暂未上架巡检服务')
+    expect(enabled).toContain('发布巡检需求')
+    expect(enabled).not.toContain('重新加载')
+    const disabled = await renderState('济南市', false)
+    expect(disabled).toContain('济南市暂未上架巡检服务')
+    expect(disabled).not.toContain('发布巡检需求')
+    const failed = await renderState('东营市', true, '巡检服务加载失败，请稍后重试')
+    expect(failed).toContain('巡检服务加载失败，请稍后重试')
+    expect(failed).toContain('重新加载')
+    expect(failed).not.toContain('暂未上架')
+  })
+
   it('shows the managed portal banner, followed by guarantees, categories and the service flow', () => {
     const order = ['data-testid="portal-hero"', '<InspectionGuaranteeStrip', '<InspectionCategoryGrid', 'portal-request', '<HotInspectionServices', '<InspectionProcess']
       .map((marker) => portalPageSource.indexOf(marker))

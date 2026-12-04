@@ -23,9 +23,10 @@ public final class InspectionServiceCatalogController {
     // with 400 COMMON_INVALID_ARGUMENT, like every other invalid value, instead of a 500.
     @GetMapping("/api/v1/inspection/portal")
     public InspectionPortalView portal(
-            @RequestParam(required = false) String cityCode
+            @RequestParam(required = false) String cityCode,
+            @RequestParam(defaultValue = "false") boolean homeFeatured
     ) {
-        return service.findPortal(trimmed(cityCode));
+        return service.findPortal(trimmed(cityCode), homeFeatured);
     }
 
     @GetMapping("/api/v1/inspection/filters")

@@ -24,7 +24,7 @@ import { useHomeChannelStore } from '@/app-shell/state/home-channel'
 import ActivityChannel from '@/features/activity/presentation/channel/ActivityChannel.vue'
 import ExperienceChannel from '@/features/experience/presentation/channel/ExperienceChannel.vue'
 import MallChannel from '@/features/mall/presentation/channel/MallChannel.vue'
-import { buildPortalSearchUrl } from '@/features/inspection/application/portal/build-portal-navigation'
+import { buildPortalHotServiceUrl, buildPortalSearchUrl } from '@/features/inspection/application/portal/build-portal-navigation'
 import {
   inspectionCatalogApi,
   platformCityApi,
@@ -58,10 +58,10 @@ import {
   searchScopeOfHomeChannel,
 } from '@/features/search/navigation/search-routes'
 import { resolveCurrentCity } from '@/shared/city/application/resolve-current-city'
+import { locateCurrentCityName } from '@/shared/city/data/uni-city-location'
 import CitySelectionSheet from '@/shared/city/presentation/CitySelectionSheet.vue'
 import { useCitySheet } from '@/shared/city/presentation/use-city-sheet'
 import {
-  resolveLocatedCityName,
   useCurrentCityStore,
   type CurrentCity,
 } from '@/shared/city/state/current-city'
@@ -77,6 +77,7 @@ const mallSearchPlaceholder = ref<string | null>(null)
 const scrollPositions = new Map<HomeChannelCode, number>()
 let currentScrollTop = 0
 let contentRequestVersion = 0
+let loadedHomeCityCode: string | undefined
 
 const visibleChannels = resolveVisibleHomeChannels(PLATFORM_PREVIEW_ENABLED)
 const channelCards = resolveHomeChannelCards(PLATFORM_PREVIEW_ENABLED)
@@ -191,7 +192,6 @@ function openSearchPage(): void {
   uni.navigateTo({ url: buildSearchPreUrl({ scope: searchScopeOfHomeChannel(activeChannel.value) }) })
 }
 
-// Preview builds open the scan landing page (board Scan); public builds hide the button.
 function openScan(): void {
   if (PLACE_PREVIEW_ENABLED) {
     uni.navigateTo({ url: SCAN_PATH })
@@ -250,42 +250,38 @@ async function restoreDefaultCity(): Promise<CurrentCity> {
   return city
 }
 
-// How long the first city waits for the location. Past this the default city is used, as when
-// location is refused; the city sheet can still locate again later.
-const LOCATE_TIMEOUT_MS = 6000
+async function locateHomeCity(): Promise<string> {
+  const request = currentCityStore.beginLocation()
+  try {
+    const name = await locateCurrentCityName(6000)
+    if (!currentCityStore.finishLocation(request, name)) throw new Error('CITY_LOCATION_SUPERSEDED')
+    return name
+  } catch (error) {
+    currentCityStore.finishLocation(request, null)
+    throw error
+  }
+}
 
-function locateCurrentCityName(): Promise<string> {
-  return new Promise((resolve, reject) => {
-    // An unanswered permission prompt or a stuck location service never calls back.
-    setTimeout(() => reject(new Error('LOCATION_TIMEOUT')), LOCATE_TIMEOUT_MS)
-    uni.getLocation({
-      type: 'gcj02',
-      geocode: true,
-      isHighAccuracy: true,
-      highAccuracyExpireTime: 5000,
-      success: (result) => {
-        try {
-          resolve(resolveLocatedCityName(result.address))
-        } catch (error) {
-          reject(error)
-        }
-      },
-      fail: reject,
-    })
-  })
+let resolvingCity: Promise<CurrentCity> | null = null
+function resolveHomeCity(): Promise<CurrentCity> {
+  if (prefersManualHomeCity()) return restoreDefaultCity()
+  resolvingCity ??= resolveCurrentCity({
+    getCurrentCity: () => currentCityStore.currentCity,
+    setCurrentCity: (city) => currentCityStore.setCurrentCity(city),
+    locateCityName: locateHomeCity,
+    loadDirectory: () => platformCityApi.load(),
+    restoreDefaultCity,
+  }).finally(() => { resolvingCity = null })
+  return resolvingCity
 }
 
 async function loadHomeContent(): Promise<void> {
   const requestVersion = ++contentRequestVersion
-  if (state.value.kind !== 'ready') state.value = { kind: 'loading' }
+  if (state.value.kind !== 'ready' || loadedHomeCityCode !== currentCityStore.currentCity?.code) {
+    state.value = { kind: 'loading' }
+  }
   try {
-    const city = prefersManualHomeCity() ? await restoreDefaultCity() : await resolveCurrentCity({
-      getCurrentCity: () => currentCityStore.currentCity,
-      setCurrentCity: (located) => currentCityStore.setCurrentCity(located),
-      locateCityName: locateCurrentCityName,
-      loadDirectory: () => platformCityApi.load(),
-      restoreDefaultCity,
-    })
+    const city = await resolveHomeCity()
     if (PLACE_PREVIEW_ENABLED) {
       // The status is read with the directory every time the page is shown, so an operator's
       // change shows up without restarting the App. A failed read leaves the page as it is.
@@ -295,8 +291,9 @@ async function loadHomeContent(): Promise<void> {
         })
         .catch(() => undefined)
     }
-    const portal = await inspectionCatalogApi.loadPortal(city.code)
+    const portal = await inspectionCatalogApi.loadPortal(city.code, { homeFeatured: !PLATFORM_PREVIEW_ENABLED })
     if (requestVersion !== contentRequestVersion) return
+    loadedHomeCityCode = city.code
     state.value = resolvePlatformHomeState({
       status: 'ready',
       content: createPlatformHomeContentFromPortal(portal),
@@ -321,7 +318,7 @@ function openCatalog(searchKeyword = ''): void {
 
 function selectFeatured(service: PlatformHomeFeaturedService): void {
   uni.navigateTo({
-    url: `/pages/service/inspection/detail?serviceId=${encodeURIComponent(service.id)}`,
+    url: buildPortalHotServiceUrl(currentCityStore.currentCity?.code, service.id),
   })
 }
 
@@ -441,7 +438,7 @@ onHide(() => {
       :channels="headerChannels"
       :active-channel="activeChannel"
       :search-placeholder="searchPlaceholder"
-      :show-scan="PLATFORM_PREVIEW_ENABLED"
+      :show-scan="PLACE_PREVIEW_ENABLED"
       :search-entry="searchEntry"
       @select-city="citySheet.open"
       @select-channel="selectChannel"
@@ -463,6 +460,7 @@ onHide(() => {
     <view v-else v-show="activeChannel === 'RECOMMEND'">
       <PlatformHomePage
         :state="state"
+        :city-name="currentCityStore.currentCity?.name"
         :cards="channelCards"
         :king-entries="kingEntries"
         :carousel-slides="carouselSlides"
@@ -477,9 +475,8 @@ onHide(() => {
         @select-activity="showUnavailable"
         @select-enterprise-solution="showUnavailable"
       />
-      <!-- The blocks read the activity, mall and venue channels, which only preview builds have. -->
       <HomeRecommendBlocks
-        v-if="PLATFORM_PREVIEW_ENABLED && currentCityStore.currentCity"
+        v-if="currentCityStore.currentCity"
         :city-code="currentCityStore.currentCity.code"
         :city-name="currentCityStore.currentCity.name"
         @select-entry="openEntry"
@@ -577,6 +574,7 @@ onHide(() => {
       v-if="citySheetOpen"
       :directory="cityDirectory"
       :current-city="currentCityStore.currentCity"
+      :located-city-name="currentCityStore.locatedCityName"
       :recent-cities="recentCities"
       :loading="cityDirectoryLoading"
       :error="cityDirectoryError"

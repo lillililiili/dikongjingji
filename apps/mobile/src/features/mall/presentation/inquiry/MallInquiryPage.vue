@@ -703,15 +703,20 @@ button::after {
 }
 
 .mall-inquiry__merchant-name {
-  flex: none;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
   font-size: 15px;
   line-height: 21px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .mall-inquiry__merchant-note {
   min-width: 0;
-  flex: 1;
+  max-width: 55%;
+  flex: 0 0 auto;
+  margin-left: auto;
   overflow: hidden;
   color: #627187;
   font-size: 12px;

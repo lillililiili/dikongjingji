@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 import { markCityOpen } from './support/city-fixtures'
+import { apiLogin, BUYER } from './support/trade-fixtures'
 
 const SERVICE_ID = '33333333-3333-3333-3333-333333333333'
 const SERVICES_PATH = '/api/v1/inspection/services'
@@ -166,16 +167,22 @@ test.describe('M03、M04 从路由恢复城市', () => {
     expect(slots.at(-1)?.searchParams.get('cityCode')).toBe('370500')
   })
 
-  test('SRV-107 正常路径不请求城市目录', async ({ page }) => {
+  test('SRV-107 正常路径不请求城市目录', async ({ page, request }) => {
+    const buyer = await apiLogin(request, BUYER)
+    if (!buyer) throw new Error('测试客户登录失败，无法进入巡检预约')
+    await page.addInitScript(token => localStorage.setItem('inspection.accessToken', token), buyer.token)
     await openCatalogFromHome(page)
     const cities = collectRequests(page, CITIES_PATH)
 
-    await page.locator('[data-testid^="catalog-service-"]').first().click()
+    await page.getByTestId('catalog-service-' + SERVICE_ID).click()
     await expect(page.getByTestId('inspection-detail')).toBeVisible()
     await reserveFromDetail(page)
     await page.waitForLoadState('networkidle')
 
     expect(cities).toHaveLength(0)
-    expect(new URL(page.url()).hash).toContain('cityCode=370500')
+    const target = new URL(new URL(page.url()).hash.slice(1), 'http://localhost')
+    expect(target.pathname).toBe(BOOKING_ROUTE)
+    expect(target.searchParams.get('serviceId')).toBe(SERVICE_ID)
+    expect(target.searchParams.get('cityCode')).toBe('370500')
   })
 })

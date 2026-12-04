@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 
 import { ApiRequestError } from '@/shared/http/public-api-request'
@@ -23,6 +24,10 @@ const changing = computed(() => !recovery.value && status.value?.hasPassword ===
 const needsCode = computed(() => recovery.value || (!changing.value && !status.value?.canSetWithoutCode))
 const canEdit = computed(() => recovery.value || (status.value?.eligible && !(props.setupOnly && changing.value)))
 watch(phone, () => { code.value = '' })
+
+function toggleVisibility(): void {
+  visible.value = !visible.value
+}
 
 function report(reason: unknown): void {
   if (!recovery.value && reason instanceof ApiRequestError && reason.status === 401) {
@@ -130,7 +135,18 @@ onMounted(load)
         <text class="password-form__label">新密码</text>
         <view class="password-form__field">
           <input v-model="password" :password="!visible" maxlength="128" aria-label="新密码" placeholder="输入新密码" data-testid="password-new" @blur="password = inputValue($event)" />
-          <button class="password-form__toggle" :aria-label="visible ? '隐藏密码' : '显示密码'" @click="visible = !visible">{{ visible ? '隐藏' : '显示' }}</button>
+          <button
+            class="password-form__toggle"
+            role="button"
+            tabindex="0"
+            :aria-label="visible ? '隐藏密码' : '显示密码'"
+            @click="toggleVisibility"
+            @keydown.enter.prevent="toggleVisibility"
+            @keydown.space.prevent
+            @keyup.space.prevent="toggleVisibility"
+          >
+            <UniIcons :type="visible ? 'eye' : 'eye-slash'" :size="20" color="#536178" aria-hidden="true" />
+          </button>
         </view>
         <text class="password-form__hint">8–64 位，包含字母和数字，不能含空格</text>
         <text class="password-form__label">确认新密码</text>
@@ -157,7 +173,8 @@ onMounted(load)
 .password-form__field input { flex: 1; min-width: 0; height: 48px; font-size: 15px; }
 .password-form button { margin: 0; border: 0; }
 .password-form button::after { border: 0; }
-.password-form__toggle, .password-form__secondary { min-width: 44px; padding: 0 4px; color: #536178; background: transparent; font-size: 14px; line-height: 44px; }
+.password-form__toggle { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; background: transparent; line-height: 1; }
+.password-form__secondary { min-width: 44px; padding: 0 4px; color: #536178; background: transparent; font-size: 14px; line-height: 44px; }
 .password-form__error { color: #aa344a; font-size: 14px; line-height: 20px; }
 .password-form__primary { min-height: 48px; border-radius: 24px; color: white; background: #ff6a00; font-weight: 500; line-height: 48px; }
 .password-form__primary[disabled] { color: white; background: #91a0b4; }

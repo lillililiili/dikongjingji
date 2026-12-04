@@ -319,8 +319,9 @@ async function loadRowValues(token: string): Promise<void> {
     tasks.push(identityAccountApi.listEnterprises(token).then((list) => {
       if (accessToken() !== token) return
       enterprises.value = list
-      const current = list.items.find((item) => item.enterpriseId === list.identity.enterpriseId) ?? list.items[0]
-      const text = current?.name ?? (list.invitations.length ? `${list.invitations.length} 个邀请待确认` : undefined)
+      const text = list.invitations.length > 0
+        ? `${list.invitations.length} 个邀请待确认`
+        : undefined
       rowValues.value = { ...rowValues.value, enterprise: text }
     }))
   }

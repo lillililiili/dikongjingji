@@ -125,6 +125,52 @@ describe('登录状态', () => {
     expect(api.logout).not.toHaveBeenCalled()
   })
 
+  it.each(['成功', '失败'])('前一个账号的资料请求迟到%s时保留新账号及其令牌', async outcome => {
+    tokens.set('old', 900)
+    let finish!: (value: CurrentAccount) => void
+    let fail!: (error: Error) => void
+    api.me.mockImplementationOnce(() => new Promise<CurrentAccount>((resolve, reject) => {
+      finish = resolve
+      fail = reject
+    }))
+    const session = store()
+    const oldAccount = session.ensureAccount()
+    session.logout()
+    const current = { ...OPERATOR, displayName: '新账号' }
+    api.me.mockResolvedValueOnce(current)
+    await session.login('new', 'pw')
+    if (outcome === '成功') finish(OPERATOR)
+    else fail(new ApiRequestError(401, 'COMMON_UNAUTHORIZED', '', null))
+    await expect(oldAccount).resolves.toBe(false)
+    expect(session.account).toEqual(current)
+    expect(tokens.get()).toBe('jwt')
+  })
+
+  it('退出后才到达的登录响应不再写入令牌', async () => {
+    let finish!: (value: { accessToken: string; expiresInSeconds: number }) => void
+    api.login.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const session = store()
+    const login = session.login('old', 'pw')
+    session.logout()
+    finish({ accessToken: 'late', expiresInSeconds: 900 })
+    await expect(login).rejects.toMatchObject({ name: 'AbortError' })
+    expect(tokens.get()).toBeNull()
+    expect(api.me).not.toHaveBeenCalled()
+  })
+
+  it('发起登录时清理过期的旧令牌，不影响本次登录', async () => {
+    let now = 0
+    tokens = new TokenStore(new MemoryStorage(), () => now)
+    tokens.set('expired', 60)
+    now += 60_000
+    api.login.mockImplementationOnce(async () => {
+      expect(tokens.get()).toBeNull()
+      return { accessToken: 'fresh', expiresInSeconds: 900 }
+    })
+    await expect(store().login('new', 'pw')).resolves.toEqual(OPERATOR)
+    expect(tokens.get()).toBe('fresh')
+  })
+
   it('登录时存刷新令牌；访问令牌过期但能续期时仍算登录着；退出时请后端撤销这次登录', async () => {
     api.login.mockResolvedValue({
       accessToken: 'jwt', tokenType: 'Bearer', expiresInSeconds: 900,

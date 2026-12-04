@@ -347,19 +347,29 @@ const priceLabel = computed(() => {
 
 .service-detail-hero__provider-meta {
   display: flex;
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
   align-items: center;
   gap: 6px;
 }
 
 .service-detail-hero__certification {
+  max-width: calc(100% - 64px);
+  min-width: 0;
   padding: 1px 6px;
   flex: 0 0 auto;
+  overflow: hidden;
   border-radius: 6px;
   color: #11804a;
   background: #e2f6ed;
   font-size: 12px;
   line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.service-detail-hero__certification:only-child {
+  max-width: 100%;
 }
 
 .service-detail-hero__cities {

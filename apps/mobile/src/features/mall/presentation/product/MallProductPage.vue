@@ -1174,10 +1174,9 @@ button::after {
 .mall-product__float-badge {
   position: absolute;
   top: 1px;
-  left: 50%;
+  right: 1px;
   min-width: 16px;
   height: 16px;
-  margin-left: 5px;
   padding: 0 4px;
   border-radius: 8px;
   color: #ffffff;

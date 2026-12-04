@@ -5,6 +5,7 @@
   "scripts": {
     "dev:h5": "uni",
     "build:h5": "uni build",
+    "build:app": "node scripts/verify-public-production-preview.mjs app --native",
     "dev:pilot": "node scripts/pilot-uni.mjs dev h5 --host 127.0.0.1 --port 5198 --strictPort",
     "build:pilot:h5": "node scripts/pilot-uni.mjs build h5",
     "build:pilot:app": "node scripts/pilot-uni.mjs build app",

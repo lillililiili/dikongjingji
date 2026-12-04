@@ -110,9 +110,8 @@ export function shortCityName(name: string | null | undefined): string {
   return (name ?? '').replace(/市$/, '')
 }
 
-export function closedCityText(cityName: string | null | undefined, type: ProServiceType): string {
-  const city = shortCityName(cityName) || '这个城市'
-  return `${city}还没有开通${PRO_SERVICE_TYPE_INFO[type].label}服务`
+export function noListedServiceText(cityName: string | null | undefined, type: ProServiceType): string {
+  return `${cityName?.trim() || '当前城市'}暂未上架${PRO_SERVICE_TYPE_INFO[type].label}服务`
 }
 
 export function citiesText(cities: ReadonlyArray<{ cityName: string }>): string {

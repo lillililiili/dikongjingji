@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
 
-const requiredDocs = ['USER_AGREEMENT', 'PRIVACY_POLICY', 'CHILD_PRIVACY_RULES']
+const inspectionDocs = ['USER_AGREEMENT', 'PRIVACY_POLICY', 'CHILD_PRIVACY_RULES']
+const allPublicDocs = [...inspectionDocs, 'TRADE_AGREEMENT', 'ENROLLMENT_NOTICE']
 const usage = [
-  'node infra/scripts/verify-public-agreements.mjs --api <公开 API 来源> [--approved <批准清单.json>]',
+  'node infra/scripts/verify-public-agreements.mjs --api <公开 API 来源> [--scope inspection|all] [--approved <批准清单.json>]',
   'node infra/scripts/verify-public-agreements.mjs --digest <协议类型> <本地正文.json>',
 ].join('\n')
 
@@ -62,19 +63,21 @@ async function main() {
   let args
   try {
     args = parseArgs({ allowPositionals: true, options: {
-      api: { type: 'string' }, approved: { type: 'string' }, digest: { type: 'string' }, help: { type: 'boolean' },
+      api: { type: 'string' }, approved: { type: 'string' }, digest: { type: 'string' }, scope: { type: 'string' }, help: { type: 'boolean' },
     } })
   } catch { throw new Error(usage) }
   const { values, positionals } = args
   if (values.help) { console.log(usage); return }
   if (values.digest !== undefined) {
-    if (!requiredDocs.includes(values.digest) || positionals.length !== 1 || values.api || values.approved) throw new Error(usage)
+    if (!allPublicDocs.includes(values.digest) || positionals.length !== 1 || values.api || values.approved || values.scope !== undefined) throw new Error(usage)
     let data
     try { data = await readJson(positionals[0]) } catch { throw new Error('本地正文文件无法读取或 JSON 格式无效') }
     console.log(documentDigest(values.digest, data))
     return
   }
-  if (!values.api || positionals.length) throw new Error(usage)
+  const scope = values.scope ?? 'inspection'
+  if (!values.api || positionals.length || !['inspection', 'all'].includes(scope)) throw new Error(usage)
+  const requiredDocs = scope === 'all' ? allPublicDocs : inspectionDocs
   const origin = apiOrigin(values.api)
   let approvals
   if (values.approved) {
@@ -93,7 +96,7 @@ async function main() {
       console.error(doc, error.message)
     }
   }
-  if (!process.exitCode) console.log('三份首发协议与批准清单一致。')
+  if (!process.exitCode) console.log(scope === 'all' ? '五份公开协议与批准清单一致。' : '三份首发协议与批准清单一致。')
 }
 
 main().catch(error => {

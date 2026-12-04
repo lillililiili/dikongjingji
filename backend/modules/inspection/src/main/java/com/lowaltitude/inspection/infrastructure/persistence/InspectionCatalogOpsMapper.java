@@ -164,6 +164,47 @@ public interface InspectionCatalogOpsMapper {
             @Param("offset") int offset
     );
 
+    String PROVIDER_SERVICE_FILTERS = """
+            <where>
+              service.status IN ('ACTIVE', 'DISABLED')
+              AND service.provider_id = #{providerId}
+              <if test="status != null">AND service.status = #{status}</if>
+              <if test="categoryCode != null">AND service.category_code = #{categoryCode}</if>
+              <if test="cityCode != null">
+                AND EXISTS (SELECT 1 FROM inspection_service_city city
+                            WHERE city.service_id = service.id AND city.city_code = #{cityCode}
+                              AND city.status = 'ACTIVE')
+              </if>
+              <if test="keyword != null">
+                AND (service.title ILIKE '%' || #{keyword} || '%' OR service.service_no ILIKE '%' || #{keyword} || '%')
+              </if>
+            </where>
+            """;
+
+    @Select("<script>SELECT count(*) FROM inspection_service service " + PROVIDER_SERVICE_FILTERS + "</script>")
+    long countServicesByProvider(
+            @Param("providerId") UUID providerId,
+            @Param("keyword") String keyword,
+            @Param("categoryCode") String categoryCode,
+            @Param("cityCode") String cityCode,
+            @Param("status") String status
+    );
+
+    @Select("<script>" + SERVICE_ROW + PROVIDER_SERVICE_FILTERS + """
+            ORDER BY service.updated_at DESC, service.id
+            LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
+    List<ServiceRow> findServicesByProvider(
+            @Param("providerId") UUID providerId,
+            @Param("keyword") String keyword,
+            @Param("categoryCode") String categoryCode,
+            @Param("cityCode") String cityCode,
+            @Param("status") String status,
+            @Param("limit") int limit,
+            @Param("offset") int offset
+    );
+
     @Select("""
             SELECT service.id service_id, service.service_no, service.status, service.version, service.updated_at,
                    service.provider_id, organization.organization_name provider_name, service.title, service.summary,

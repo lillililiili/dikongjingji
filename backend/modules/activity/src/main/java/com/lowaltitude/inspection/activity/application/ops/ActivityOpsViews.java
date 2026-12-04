@@ -162,4 +162,35 @@ public final class ActivityOpsViews {
     /** 操作人（运营账号 ID 和显示名，写进改动记录）。 */
     public record Operator(UUID accountId, String displayName) {
     }
+
+    public record ProviderActivityTicketItem(
+            UUID ticketId,
+            UUID enrollmentId,
+            String ticketCode,
+            String status,
+            String enrollmentStatus,
+            String participantName,
+            String participantRelation,
+            Integer participantAge,
+            Long unitAmountMinor,
+            UUID activityId,
+            String activityTitle,
+            UUID sessionId,
+            String sessionLabel,
+            OffsetDateTime startsAt,
+            OffsetDateTime endsAt,
+            OffsetDateTime checkedInAt,
+            OffsetDateTime cancelledAt,
+            OffsetDateTime createdAt
+    ) {
+    }
+
+    public record ProviderActivityTicketPage(
+            int page,
+            int size,
+            long total,
+            boolean hasMore,
+            List<ProviderActivityTicketItem> items
+    ) {
+    }
 }

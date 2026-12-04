@@ -10,7 +10,7 @@ export type PlatformServiceListState =
 <script setup lang="ts">
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 
-import { closedCityText } from '@/features/proservice/application/proservice-view'
+import { noListedServiceText } from '@/features/proservice/application/proservice-view'
 import ProServiceCard from '@/features/proservice/presentation/shared/ProServiceCard.vue'
 
 import type { PlatformFeatureIntent } from '../../domain/platform-feature-intent'
@@ -23,6 +23,7 @@ defineProps<{
   content: PlatformServiceChannelContent
   typeLabel: string
   list: PlatformServiceListState
+  canPublish: boolean
 }>()
 
 const emit = defineEmits<{
@@ -60,9 +61,11 @@ const PROCESS_ICONS: Record<PlatformServiceProcessStepCode, string> = {
       <text class="service-entry__state-title">服务加载失败，请稍后重试</text>
       <button class="service-entry__state-action" data-testid="service-entry-retry" @click="emit('retry')">重新加载</button>
     </view>
-    <view v-else-if="!list.page.cityOpen || !list.page.items.length" class="service-entry__state" data-testid="service-entry-closed">
-      <text class="service-entry__state-title">{{ closedCityText(list.page.cityName, list.page.type) }}</text>
-      <text class="service-entry__state-copy">可以先发布需求，服务商开通后报价</text>
+    <view v-else-if="!list.page.cityOpen" class="service-entry__state" data-testid="service-entry-closed">
+      <text class="service-entry__state-title">{{ noListedServiceText(list.page.cityName, list.page.type) }}</text>
+    </view>
+    <view v-else-if="!list.page.items.length" class="service-entry__state">
+      <text class="service-entry__state-title">暂无可展示的{{ typeLabel }}服务</text>
     </view>
     <view v-else class="service-entry__list" data-testid="service-entry-list">
       <ProServiceCard
@@ -73,10 +76,10 @@ const PROCESS_ICONS: Record<PlatformServiceProcessStepCode, string> = {
       />
     </view>
 
-    <view class="service-entry__request">
+    <view v-if="canPublish" class="service-entry__request">
       <view class="service-entry__request-copy">
-        <text class="service-entry__request-title">非标需求？发布后多家报价</text>
-        <text class="service-entry__request-sub">报价版本留档，比选后再签约</text>
+        <text class="service-entry__request-title">有具体的{{ typeLabel }}需求？</text>
+        <text class="service-entry__request-sub">填写服务地点和作业要求</text>
       </view>
       <button
         class="service-entry__publish"
@@ -200,12 +203,6 @@ button::after {
   font-size: 15px;
   font-weight: 500;
   line-height: 21px;
-}
-
-.service-entry__state-copy {
-  color: #627187;
-  font-size: 13px;
-  line-height: 18px;
 }
 
 .service-entry__state-action {

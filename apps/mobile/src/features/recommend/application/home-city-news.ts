@@ -1,19 +1,18 @@
 import type { ContentArticleCard, ContentFeedPage } from '../../content/domain/content'
 
-// The 推荐 channel's "城市资讯" block (HomeFull board): one article the city's operations centre
-// published, read from the discover page's public feed (M19). Merchants' and providers' articles
-// stay on the discover page; when the city has no platform article the block is left out.
+// The public discover feed contains local articles and national knowledge from the platform.
 
 export const CITY_NEWS_FEED_SIZE = 10
 
-export function pickCityNews(feed: Pick<ContentFeedPage, 'items'>): ContentArticleCard | null {
-  // The feed mixes in videos (content 1.2.0); the block opens an article page, so only articles count.
-  return feed.items.find((article) => article.kind !== 'VIDEO' && article.author.kind === 'PLATFORM' && !article.sponsored) ?? null
+export function pickCityNews(feed: Pick<ContentFeedPage, 'items'>, includeSamples = false): ContentArticleCard | null {
+  return feed.items.find((article) => article.kind !== 'VIDEO' && article.author.kind === 'PLATFORM'
+    && !article.sponsored && (includeSamples || !article.sample)) ?? null
 }
 
 // "东营资讯 · 东营城市运营中心"
 export function formatCityNewsSource(article: ContentArticleCard, shortCity: string): string {
-  return [shortCity ? `${shortCity}资讯` : '城市资讯', article.author.name]
+  const scope = article.cityCode ? `${shortCity || '城市'}资讯` : '全国'
+  return [scope, article.author.name]
     .filter(Boolean)
     .join(' · ')
 }
@@ -24,7 +23,7 @@ export function formatCityNewsSource(article: ContentArticleCard, shortCity: str
  */
 export function createCityNewsLoader(
   source: { loadFeed(channel: 'RECOMMEND', cityCode: string, page: number, size: number): Promise<ContentFeedPage> },
-  options: { setArticle(article: ContentArticleCard | null): void },
+  options: { includeSamples?: boolean; setArticle(article: ContentArticleCard | null): void; setFailed(failed: boolean): void },
 ): { load(cityCode: string): Promise<void> } {
   let revision = 0
 
@@ -32,11 +31,12 @@ export function createCityNewsLoader(
     async load(cityCode) {
       const requested = ++revision
       options.setArticle(null)
+      options.setFailed(false)
       try {
         const feed = await source.loadFeed('RECOMMEND', cityCode, 1, CITY_NEWS_FEED_SIZE)
-        if (requested === revision) options.setArticle(pickCityNews(feed))
+        if (requested === revision) options.setArticle(pickCityNews(feed, options.includeSamples))
       } catch {
-        // Already empty.
+        if (requested === revision) options.setFailed(true)
       }
     },
   }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { isDevelopmentMediaUrl } from '../../../../shared/http/business-media'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { contentLinkedApis } from '@/features/content/data/content-linked-apis'
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
@@ -30,28 +30,39 @@ import { chatLines, formatElapsed, formatLiveCount, hostAvatarColor, hostInitial
 import { liveApi } from '../../data/live-api-client'
 import { LIVE_COMMENT_POLL_MS, type LiveComment, type LiveRoom } from '../../domain/live'
 import { buildLiveNoticeUrl, buildLiveRoomUrl } from '../../navigation/live-routes'
+// #ifdef APP-PLUS
+import { listenOnNativePicture } from './app-room-swipe'
+// #endif
 
 // 直播间 (board LiveRoom): the picture, the host with 关注, viewers and likes, the item being
 // explained, comments over the picture, 讲解 / 分享 / 点赞 on the right, up and down to the other
 // live rooms of the city, and the explainer list in a bottom sheet. Nothing is paid here: the items
 // open their own pages. Comments come in by polling while the page is in front.
-const props = defineProps<{ roomId: string; cityCode: string }>()
+const props = defineProps<{ roomId: string; cityCode: string; shown: boolean; preparing: boolean; muted: boolean }>()
 const emit = defineEmits<{
   back: []
   open: [url: string]
-  // Another room of the city, or this room's preview page: the host replaces the page.
   replace: [url: string]
   login: [returnUrl: string]
+  sound: []
+  switchRoom: [roomId: string]
+  prepared: []
+  unavailable: []
+  cancelSwitch: []
 }>()
 
 const ROOM_REFRESH_MS = 15_000
 
 const status = ref<'loading' | 'ready' | 'missing' | 'error'>('loading')
 const room = ref<LiveRoom | null>(null)
+const playbackFailed = ref(false)
+const visible = ref(false)
+const playerReady = ref(false)
 const items = ref<LiveItemView[]>([])
 const feed = ref<CommentFeed>(emptyCommentFeed())
 const mine = ref<Set<string>>(new Set())
-const liveRooms = ref<string[]>([])
+let liveRooms: Promise<string[]> | null = null
+let swipeStart: Touch | null = null
 const following = ref(false)
 const myLikes = ref(0)
 const likeCount = ref(0)
@@ -66,6 +77,7 @@ let roomTimer: ReturnType<typeof setInterval> | null = null
 let clockTimer: ReturnType<typeof setInterval> | null = null
 let polling = false
 let viewCounted = false
+let disposed = false
 // While the keyboard is open the room fills only what is visible above it, so the input bar sits on
 // the keyboard instead of iOS pushing the whole page up (H5) or the webview moving (App).
 const keyboard = ref<KeyboardViewport | null>(null)
@@ -75,17 +87,29 @@ const roomStyle = computed((): Record<string, string> => (keyboard.value
   : {}))
 
 const pageUrl = computed(() => buildLiveRoomUrl(props.roomId, props.cityCode))
+const playerId = computed(() => `live-room-video-${props.roomId}`)
 const live = computed(() => room.value?.status === 'LIVE')
 const picture = computed(() => (room.value
   ? room.value.coverUrl ?? null
   : null))
 const playUrl = computed(() => (live.value && !room.value?.streamInterrupted ? room.value?.playUrl ?? null : null))
+let firstBufferedTime: number | null = null
+watch(playUrl, () => {
+  playbackFailed.value = false
+  playerReady.value = false
+  firstBufferedTime = null
+})
 const sample = computed(() => isDevelopmentMediaUrl(playUrl.value))
 const pin = computed(() => currentLiveItem(items.value, room.value?.currentItemSeq ?? null))
 const lines = computed(() => chatLines(feed.value.items, mine.value))
-const at = computed(() => liveRooms.value.indexOf(props.roomId))
-const prevRoom = computed(() => (at.value > 0 ? liveRooms.value[at.value - 1] : null))
-const nextRoom = computed(() => (at.value >= 0 && at.value < liveRooms.value.length - 1 ? liveRooms.value[at.value + 1] : null))
+const canSwitchRoom = computed(() => visible.value && live.value && !keyboard.value && !bagOpen.value && !shareTarget.value)
+// #ifdef APP-PLUS
+const instance = getCurrentInstance()?.proxy
+watch([() => canSwitchRoom.value && playerReady.value && !playbackFailed.value, () => pin.value?.seq],
+  ([enabled], _, onCleanup) => {
+    if (enabled && instance) onCleanup(listenOnNativePicture(instance, props.roomId, switchFromSwipe))
+  }, { flush: 'post' })
+// #endif
 // Any text makes the button live: tapping it with a draft that cannot go says why (F06).
 const canSend = computed(() => draft.value.trim().length > 0)
 const hearts = computed(() => (myLikes.value > 0
@@ -108,17 +132,28 @@ async function load(): Promise<void> {
   if (!room.value) status.value = 'loading'
   try {
     const loaded = await liveApi.loadRoom(props.roomId, props.cityCode)
+    if (disposed || !props.shown) return
     applyRoom(loaded)
     status.value = 'ready'
-    void loadItems(loaded)
-    void loadViewerState(loaded)
-    void loadLiveRooms()
-    if (loaded.status === 'LIVE') {
-      void countView()
-      void pollComments()
+    if (props.preparing) {
+      if (!playUrl.value) emit('unavailable')
+    } else {
+      activateRoom(loaded)
     }
   } catch (error) {
+    if (disposed || !props.shown) return
+    if (props.preparing) emit('unavailable')
     status.value = error instanceof ApiRequestError && error.status === 404 ? 'missing' : 'error'
+  }
+}
+
+function activateRoom(loaded: LiveRoom): void {
+  void loadItems(loaded)
+  void loadViewerState(loaded)
+  if (loaded.status === 'LIVE') {
+    liveRooms ??= loadLiveRooms()
+    void countView()
+    void pollComments()
   }
 }
 
@@ -148,12 +183,17 @@ async function loadViewerState(loaded: LiveRoom): Promise<void> {
   }
 }
 
-async function loadLiveRooms(): Promise<void> {
+async function loadLiveRooms(): Promise<string[]> {
+  const ids: string[] = []
   try {
-    const page = await liveApi.loadRooms(props.cityCode, 'LIVE', 1, 20)
-    liveRooms.value = page.items.map((card) => card.roomId)
+    for (let pageNumber = 1; ; pageNumber++) {
+      const page = await liveApi.loadRooms(props.cityCode, 'LIVE', pageNumber, 20)
+      ids.push(...page.items.map((card) => card.roomId))
+      const index = ids.indexOf(props.roomId)
+      if (!page.hasMore || !page.items.length || (index >= 0 && index + 1 < ids.length)) return ids
+    }
   } catch {
-    liveRooms.value = []
+    return []
   }
 }
 
@@ -183,6 +223,7 @@ async function pollComments(): Promise<void> {
 async function refreshRoom(): Promise<void> {
   try {
     const loaded = await liveApi.loadRoom(props.roomId, props.cityCode)
+    if (!visible.value || disposed) return
     const itemsChanged = JSON.stringify(loaded.items) !== JSON.stringify(room.value?.items ?? [])
     applyRoom(loaded)
     if (itemsChanged) void loadItems(loaded)
@@ -191,16 +232,58 @@ async function refreshRoom(): Promise<void> {
   }
 }
 
+async function retryPlayback(): Promise<void> {
+  await refreshRoom()
+  playerReady.value = false
+  playbackFailed.value = false
+}
+
+function pictureReady(): void {
+  if (playerReady.value || disposed || !props.shown || playbackFailed.value) return
+  playerReady.value = true
+  if (props.preparing) emit('prepared')
+}
+
+function onPictureProgress(event: Event): void {
+  const time = (event as CustomEvent<{ currentTime?: number }>).detail?.currentTime ?? 0
+  if (playerReady.value || time <= 0 || disposed || !props.shown) return
+  // #ifdef H5
+  const video = document.getElementById(playerId.value)?.querySelector('video')
+  if (!video?.videoWidth || !video.videoHeight || video.paused || video.readyState < 2) return
+  if (props.preparing && typeof video.requestVideoFrameCallback === 'function') {
+    if (firstBufferedTime === null) {
+      firstBufferedTime = video.currentTime
+      video.requestVideoFrameCallback(() => { if (video.isConnected) pictureReady() })
+      return
+    }
+    // Some Android browsers withhold compositor callbacks for a covered video. Wait for a
+    // second playable picture with advancing time before bringing that player to the front.
+    if (Math.abs(video.currentTime - firstBufferedTime) < 0.25) return
+  }
+  // #endif
+  pictureReady()
+}
+
+function onPlaybackError(): void {
+  playbackFailed.value = true
+  if (props.preparing) emit('unavailable')
+}
+
 /** The host page starts the timers when the page shows and stops them when it hides. */
-function start(): void {
+function start(prepared: boolean): void {
   stop()
-  void load()
+  visible.value = true
+  if (prepared && room.value) activateRoom(room.value)
+  else void load()
   commentTimer = setInterval(() => { if (live.value) void pollComments() }, LIVE_COMMENT_POLL_MS)
   roomTimer = setInterval(() => { void refreshRoom() }, ROOM_REFRESH_MS)
   clockTimer = setInterval(() => { now.value = new Date() }, 1000)
 }
 
 function stop(): void {
+  visible.value = false
+  liveRooms = null
+  swipeStart = null
   for (const timer of [commentTimer, roomTimer, clockTimer]) {
     if (timer !== null) clearInterval(timer)
   }
@@ -220,7 +303,11 @@ function onKeyboardHeight(event: Event): void {
 onMounted(() => {
   stopKeyboardWatch = watchH5KeyboardViewport((viewport) => { keyboard.value = viewport })
 })
-onBeforeUnmount(() => stopKeyboardWatch())
+onBeforeUnmount(() => {
+  disposed = true
+  stop()
+  stopKeyboardWatch()
+})
 
 function needLogin(): boolean {
   if (token()) return false
@@ -315,10 +402,40 @@ async function report(comment: LiveComment): Promise<void> {
   }
 }
 
-function switchTo(roomId: string | null): void {
-  if (!roomId) return
-  bagOpen.value = false
-  emit('replace', buildLiveRoomUrl(roomId, props.cityCode))
+async function switchRoom(step: -1 | 1): Promise<void> {
+  if (!canSwitchRoom.value) return
+  const request = liveRooms ??= loadLiveRooms()
+  const ids = await request
+  if (request !== liveRooms || !canSwitchRoom.value) return
+  const index = ids.indexOf(props.roomId)
+  const target = index >= 0 ? ids[index + step] : null
+  if (target) {
+    emit('switchRoom', target)
+    return
+  }
+  liveRooms = null
+  const boundary = step < 0 ? '已经是第一场直播' : '已经是最后一场直播'
+  uni.showToast({ title: index < 0 ? '暂时无法切换直播，请稍后再试' : boundary, icon: 'none' })
+}
+
+function onSwipeStart(event: TouchEvent): void {
+  swipeStart = canSwitchRoom.value && event.touches.length === 1 ? event.touches[0] : null
+}
+
+function onSwipeEnd(event: TouchEvent): void {
+  const start = swipeStart
+  swipeStart = null
+  const end = event.changedTouches[0]
+  if (!start || !end || event.touches.length || start.identifier !== end.identifier) return
+  if (switchFromSwipe(end.clientX - start.clientX, end.clientY - start.clientY) && event.cancelable) {
+    event.preventDefault()
+  }
+}
+
+function switchFromSwipe(dx: number, dy: number): boolean {
+  if (!canSwitchRoom.value || Math.abs(dy) < 60 || Math.abs(dy) <= Math.abs(dx)) return false
+  void switchRoom(dy < 0 ? 1 : -1)
+  return true
 }
 
 function openItem(item: LiveItemView): void {
@@ -341,24 +458,34 @@ function openShare(): void {
 // Icons copied from the board LiveRoom.
 const ICONS = {
   close: 'M6 6l12 12M18 6L6 18',
-  up: 'M6 15l6-6 6 6',
-  down: 'M6 9l6 6 6-6',
   bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
   share: 'M14 4l8 7-8 7v-4.5C8 13.5 4.5 15.5 2 19c1-5 4-9.5 12-10.5z',
   heart: 'M12 20s-7-4.6-9-9.1C1.7 7.7 3.8 5 6.7 5c2 0 3.6 1 5.3 3 1.7-2 3.3-3 5.3-3 2.9 0 5 2.7 3.7 5.9-2 4.5-9 9.1-9 9.1z',
 }
 
-defineExpose({ start, stop })
+watch([() => props.shown, () => props.preparing], ([shown, preparing], previous) => {
+  if (!shown) stop()
+  else if (preparing) void load()
+  else start(previous?.[1] === true)
+}, { immediate: true })
+
+watch([bagOpen, shareTarget, keyboard], ([bag, share, input]) => {
+  if (visible.value && (bag || share || input)) emit('cancelSwitch')
+})
 </script>
 
 <template>
   <view
-    :class="['room', { 'room--keyboard': keyboard }]"
+    :class="['room', { 'room--keyboard': keyboard, 'room--swipe': canSwitchRoom }]"
     :style="roomStyle"
-    data-testid="live-room"
+    :data-testid="preparing ? 'live-room-pending' : 'live-room'"
+    :data-room="roomId"
     :data-state="status"
     :data-status="room?.status"
     :data-keyboard="keyboard ? 'open' : 'closed'"
+    @touchstart="onSwipeStart"
+    @touchend="onSwipeEnd"
+    @touchcancel="swipeStart = null"
   >
     <view v-if="status === 'loading'" class="room__state" aria-label="正在加载" />
 
@@ -370,15 +497,15 @@ defineExpose({ start, stop })
 
     <template v-else-if="room">
       <video
-        v-if="playUrl"
-        id="live-room-video"
+        v-if="shown && playUrl && !playbackFailed"
+        :id="playerId"
         class="room__video"
         data-testid="live-room-video"
         :src="playUrl"
         :poster="picture ?? ''"
         :autoplay="true"
         :loop="sample"
-        :muted="true"
+        :muted="preparing || muted"
         :controls="false"
         :show-center-play-btn="false"
         :show-play-btn="false"
@@ -386,9 +513,18 @@ defineExpose({ start, stop })
         :show-fullscreen-btn="false"
         :enable-progress-gesture="false"
         object-fit="cover"
+        @timeupdate="onPictureProgress"
+        @error="onPlaybackError"
       />
       <image v-else-if="picture" class="room__video room__video--still" :src="picture" mode="aspectFill" />
-      <view class="room__shade" />
+      <view
+        class="room__shade"
+        :tabindex="live ? 0 : -1"
+        role="group"
+        aria-label="直播画面，上滑看下一场，下滑看上一场"
+        @keydown.down.prevent="switchRoom(1)"
+        @keydown.up.prevent="switchRoom(-1)"
+      />
 
       <view v-if="!live" class="room__over" data-testid="live-room-over">
         <text class="room__over-title">{{ room.status === 'ENDED' ? '直播已结束' : '直播还没开始' }}</text>
@@ -398,6 +534,10 @@ defineExpose({ start, stop })
       </view>
       <view v-else-if="room.streamInterrupted" class="room__over room__over--soft" data-testid="live-room-interrupted">
         <text class="room__over-title">主播暂时离开，画面马上回来</text>
+      </view>
+      <view v-else-if="playbackFailed || !playUrl" class="room__over">
+        <text class="room__over-title">{{ playUrl ? '直播画面加载失败' : '暂时没有直播播放地址' }}</text>
+        <button class="room__over-action" role="button" @click="retryPlayback">重试播放</button>
       </view>
 
       <view class="room__top">
@@ -426,14 +566,8 @@ defineExpose({ start, stop })
       <view v-if="live" class="room__pills">
         <text class="room__pill" data-testid="live-room-elapsed">已播 {{ formatElapsed(room.startedAt, now) }}</text>
         <text v-if="sample" class="room__pill">示例画面</text>
-      </view>
-
-      <view class="room__switch">
-        <button class="room__switch-button" aria-label="上一个直播间" :disabled="!prevRoom" :style="{ opacity: prevRoom ? 1 : 0.35 }" data-testid="live-room-prev" @click="switchTo(prevRoom)">
-          <LineIcon :d="ICONS.up" :size="20" color="#fff" :stroke-width="2.2" />
-        </button>
-        <button class="room__switch-button" aria-label="下一个直播间" :disabled="!nextRoom" :style="{ opacity: nextRoom ? 1 : 0.35 }" data-testid="live-room-next" @click="switchTo(nextRoom)">
-          <LineIcon :d="ICONS.down" :size="20" color="#fff" :stroke-width="2.2" />
+        <button v-if="playUrl && !playbackFailed" class="room__pill room__sound" role="button" @click="emit('sound')">
+          {{ muted ? '打开声音' : '静音' }}
         </button>
       </view>
 
@@ -479,7 +613,7 @@ defineExpose({ start, stop })
         </button>
       </view>
 
-      <view class="room__input">
+      <view class="room__input" @touchstart.stop>
         <input
           class="room__field"
           :value="draft"
@@ -586,7 +720,10 @@ button::after {
   position: absolute;
   inset: 0;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 25%, rgba(0, 0, 0, 0) 50%, rgba(0, 0, 0, 0.8) 100%);
-  pointer-events: none;
+}
+
+.room--swipe {
+  touch-action: pan-x pinch-zoom;
 }
 
 .room__over {
@@ -602,6 +739,7 @@ button::after {
   padding: 20px 16px;
   border-radius: 16px;
   background: rgba(0, 0, 0, 0.55);
+  pointer-events: none;
 }
 
 .room__over--soft {
@@ -615,6 +753,7 @@ button::after {
 }
 
 .room__over-action {
+  pointer-events: auto;
   height: 40px;
   padding: 0 20px;
   border-radius: 999px;
@@ -746,25 +885,11 @@ button::after {
   white-space: nowrap;
 }
 
-.room__switch {
-  position: absolute;
-  z-index: 4;
-  top: 50%;
-  left: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: -48px;
-}
-
-.room__switch-button {
-  display: flex;
-  width: 44px;
-  height: 44px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.35);
+.room__sound {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+  line-height: 36px;
 }
 
 .room__side {
@@ -801,8 +926,8 @@ button::after {
 
 .room__side-count {
   position: absolute;
-  top: -2px;
-  right: -2px;
+  top: 0;
+  right: 0;
   min-width: 18px;
   height: 18px;
   padding: 0 4px;

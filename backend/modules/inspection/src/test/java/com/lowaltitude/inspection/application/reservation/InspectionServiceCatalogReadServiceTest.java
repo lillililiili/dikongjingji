@@ -233,7 +233,7 @@ class InspectionServiceCatalogReadServiceTest {
     @Test
     void buildsThePortalFromConfiguredContent() {
         InspectionPortalView portal = new InspectionServiceCatalogReadService(
-                new PortalCatalogStore(true, true)).findPortal("370500");
+                new PortalCatalogStore(true, true)).findPortal("370500", false);
 
         assertThat(portal.city()).isEqualTo(new CitySummaryView("370500", "东营市", "370000"));
         assertThat(portal.configVersion()).isEqualTo("1794700800");
@@ -261,17 +261,17 @@ class InspectionServiceCatalogReadServiceTest {
     void portalAndFiltersRefuseCitiesThatAreNotOpenAndMissingHeadlines() {
         InspectionServiceCatalogReadService closed =
                 new InspectionServiceCatalogReadService(new PortalCatalogStore(false, true));
-        assertThatThrownBy(() -> closed.findPortal("370700"))
+        assertThatThrownBy(() -> closed.findPortal("370700", false))
                 .isInstanceOf(InspectionCatalogCityNotEnabledException.class);
         assertThatThrownBy(() -> closed.findFilterOptions("370700"))
                 .isInstanceOf(InspectionCatalogCityNotEnabledException.class);
-        assertThatThrownBy(() -> closed.findPortal(null))
+        assertThatThrownBy(() -> closed.findPortal(null, false))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> closed.findFilterOptions("bad code"))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThatThrownBy(() -> new InspectionServiceCatalogReadService(
-                new PortalCatalogStore(true, false)).findPortal("370500"))
+                new PortalCatalogStore(true, false)).findPortal("370500", false))
                 .isInstanceOf(InspectionPortalConfigUnavailableException.class);
     }
 

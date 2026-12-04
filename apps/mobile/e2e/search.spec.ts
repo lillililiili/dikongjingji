@@ -211,6 +211,44 @@ test.describe('搜索前置页与结果页', () => {
   })
 })
 
+test('ORDS-002 搜索读到第 1001 笔历史订单，进入空搜索时不加载历史', async ({ page }) => {
+  const requested: number[] = []
+  let failLastPage = true
+  await page.addInitScript(() => localStorage.setItem('inspection.accessToken', 'order-search-test'))
+  await page.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.pathname !== '/api/v1/inspection/reservations') {
+      await route.fulfill({ json: { items: [], total: 0, hasMore: false } })
+      return
+    }
+    const number = Number(url.searchParams.get('page'))
+    const size = Number(url.searchParams.get('size'))
+    requested.push(number)
+    const offset = (number - 1) * size
+    if (offset === 1000 && failLastPage) {
+      await route.fulfill({ status: 503, json: { code: 'SERVICE_UNAVAILABLE' } })
+      return
+    }
+    const items = Array.from({ length: Math.min(size, 1001 - offset) }, (_, index) => ({
+      reservationId: `res-${offset + index}`, reservationNo: `IR-${offset + index}`,
+      serviceId: 'service-1', serviceTitle: offset + index === 1000 ? '旧单巡检' : '日常巡检',
+      cityCode: '370500', locationSummary: '东营', preferredServiceDate: '2026-11-25',
+      submittedAt: '2026-11-17T01:00:00Z', stage: 'AWAITING_PLAN', reservationStatus: 'SUBMITTED', currency: 'CNY',
+    }))
+    await route.fulfill({ json: { items, total: 1001, hasMore: offset + items.length < 1001 } })
+  })
+  await page.goto('/#/pages/mine/order-search')
+  await expect(page.getByTestId('order-search-recent-none')).toBeVisible()
+  expect(requested).toEqual([])
+  await page.getByTestId('order-search-input').locator('input').fill('旧单巡检')
+  await expect(page.getByTestId('order-search-error')).toBeVisible()
+  await expect(page.getByTestId('order-search-empty')).toHaveCount(0)
+  failLastPage = false
+  await page.getByTestId('order-search-retry').click()
+  await expect(page.getByTestId('order-search-hit-inspection-res-1000')).toContainText('旧单巡检')
+  expect(requested.filter((number) => number === 21)).toHaveLength(2)
+})
+
 test.describe('订单搜索', () => {
   test.describe.configure({ mode: 'serial' })
 

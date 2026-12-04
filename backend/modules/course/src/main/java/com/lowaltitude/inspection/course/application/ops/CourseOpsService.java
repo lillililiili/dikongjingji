@@ -133,6 +133,124 @@ public class CourseOpsService {
         return new OpsCoursePageView(page, size, total, (long) page * size < total, items);
     }
 
+    // ---- 机构工作台（仅限本机构课程） ----
+
+    @Transactional(readOnly = true)
+    public OpsCoursePageView coursesForOrg(UUID organizationId, String keywordText, String modeCode, String topicCode,
+                                           String statusCode, int page, int size) {
+        UUID orgId = Objects.requireNonNull(organizationId, "organizationId");
+        OpsText.page(page, size, MAX_PAGE_SIZE);
+        String keyword = OpsText.keyword(keywordText, 30);
+        OpsCourseMode mode = OpsText.optionalEnum(OpsCourseMode.class, modeCode, "mode");
+        OpsCourseTopic topic = OpsText.optionalEnum(OpsCourseTopic.class, topicCode, "topic");
+        OpsCourseStatus status = OpsText.optionalEnum(OpsCourseStatus.class, statusCode, "status");
+        String modeName = mode == null ? null : mode.name();
+        String topicName = topic == null ? null : topic.name();
+        String statusName = status == null ? null : status.name();
+        long total = mapper.countCoursesByOrg(orgId, keyword, modeName, topicName, statusName);
+        List<SummaryRow> rows = mapper.findCoursePageByOrg(orgId, keyword, modeName, topicName, statusName, size,
+                (long) (page - 1) * size);
+        Map<UUID, String> names = organizations.names(Set.of(orgId));
+        List<OpsCourseSummaryView> items = rows.stream().map(row -> new OpsCourseSummaryView(
+                row.id(),
+                OpsCourseMode.valueOf(row.deliveryMode()),
+                OpsCourseTopic.valueOf(row.topic()),
+                OpsCourseStatus.valueOf(row.status()),
+                row.title(),
+                names.getOrDefault(row.organizationId(), ""),
+                row.priceAmountMinor(),
+                row.lessonCount(),
+                row.activityId(),
+                row.sortOrder(),
+                row.updatedAt(), row.version(), row.deletable())).toList();
+        return new OpsCoursePageView(page, size, total, (long) page * size < total, items);
+    }
+
+    @Transactional(readOnly = true)
+    public OpsCourseView courseForOrg(UUID organizationId, UUID courseId) {
+        return view(requireOwnedCourse(organizationId, courseId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<OpsChangeView> changesForOrg(UUID organizationId, UUID courseId) {
+        requireOwnedCourse(organizationId, courseId);
+        return changes(courseId);
+    }
+
+    @Transactional
+    public OpsCourseView createForOrg(UUID organizationId, CreateCommand command, Operator operator) {
+        UUID orgId = Objects.requireNonNull(organizationId, "organizationId");
+        if (command == null) {
+            throw new IllegalArgumentException("course is required");
+        }
+        if (command.activityId() != null && !mapper.activityBelongsToOrg(command.activityId(), orgId)) {
+            throw new IllegalArgumentException("只能关联本机构主办或承办的活动");
+        }
+        return create(new CreateCommand(command.mode(), command.topic(), command.title(), orgId,
+                command.activityId(), null), operator);
+    }
+
+    @Transactional
+    public OpsCourseView updateForOrg(UUID organizationId, UUID courseId, CourseDraft draft, Integer version,
+                                      Operator operator) {
+        CourseRow current = requireOwnedCourse(organizationId, courseId);
+        if (draft == null || version == null) {
+            throw new IllegalArgumentException("course is required");
+        }
+        if (draft.activityId() != null && !Objects.equals(draft.activityId(), current.activityId())
+                && !mapper.activityBelongsToOrg(draft.activityId(), current.organizationId())) {
+            throw new IllegalArgumentException("只能关联本机构主办或承办的活动");
+        }
+        if (draft.bundledProductIds() != null && !draft.bundledProductIds().isEmpty()) {
+            Set<UUID> added = new HashSet<>(draft.bundledProductIds());
+            added.removeAll(mapper.findBundledProducts(courseId));
+            if (!added.isEmpty() && mapper.countProductsOwnedByOrg(added, current.organizationId()) != added.size()) {
+                throw new IllegalArgumentException("只能附带本机构自建的商品");
+            }
+        }
+        CourseDraft scoped = new CourseDraft(
+                draft.topic(), draft.title(), draft.subtitle(), current.organizationId(),
+                draft.coverUrl(), draft.galleryUrls(), draft.priceAmountMinor(), draft.validityDays(),
+                draft.ageNote(), draft.instructorName(), draft.instructorTitle(), draft.includes(),
+                draft.extraSpecs(), draft.intro(), current.experienceItemId(), current.simulationItemId(), false,
+                draft.bundledProductIds(), draft.activityId(), draft.scheduleLabel(), current.sortOrder());
+        return update(courseId, scoped, version, operator);
+    }
+
+    @Transactional
+    public void deleteDraftForOrg(UUID organizationId, UUID courseId, int version, Operator operator) {
+        requireOwnedCourse(organizationId, courseId);
+        deleteDraft(courseId, version, operator);
+    }
+
+    @Transactional
+    public OpsCourseView outlineForOrg(UUID organizationId, UUID courseId, Integer version,
+                                       List<ChapterDraft> chapters, Operator operator) {
+        requireOwnedCourse(organizationId, courseId);
+        return outline(courseId, version, chapters, operator);
+    }
+
+    @Transactional
+    public OpsCourseView listForOrg(UUID organizationId, UUID courseId, Integer version, Operator operator) {
+        requireOwnedCourse(organizationId, courseId);
+        return list(courseId, version, operator);
+    }
+
+    @Transactional
+    public OpsCourseView unlistForOrg(UUID organizationId, UUID courseId, Integer version, Operator operator) {
+        requireOwnedCourse(organizationId, courseId);
+        return unlist(courseId, version, operator);
+    }
+
+    private CourseRow requireOwnedCourse(UUID organizationId, UUID courseId) {
+        UUID orgId = Objects.requireNonNull(organizationId, "organizationId");
+        CourseRow row = found(courseId);
+        if (!orgId.equals(row.organizationId())) {
+            throw new OpsException(CourseOpsError.NOT_FOUND);
+        }
+        return row;
+    }
+
     @Transactional(readOnly = true)
     public OpsCourseView course(UUID courseId) {
         return view(found(courseId));

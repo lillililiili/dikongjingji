@@ -449,6 +449,8 @@ button::after {
 
 .notice__speaker {
   display: flex;
+  width: 100%;
+  min-width: 0;
   min-height: 60px;
   align-items: center;
   gap: 10px;
@@ -476,9 +478,11 @@ button::after {
 }
 
 .notice__speaker-name {
+  overflow: hidden;
   font-size: 14px;
   font-weight: 500;
   line-height: 20px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

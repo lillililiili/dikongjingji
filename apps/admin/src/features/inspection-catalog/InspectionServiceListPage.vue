@@ -13,6 +13,8 @@ import { usePagedList } from '@/core/ui/use-paged-list'
 
 import {
   createInspectionCatalogApi,
+  OPS_INSPECTION_BASE,
+  PROVIDER_INSPECTION_BASE,
   type InspectionServiceFilters,
   type OpsInspectionCategory,
   type OpsInspectionServiceRow,
@@ -21,8 +23,12 @@ import { priceModeLabel, serviceStatus, SERVICE_STATUS_OPTIONS } from './inspect
 import InspectionCategoryPanel from './InspectionCategoryPanel.vue'
 import PortalContentPanel from '@/features/page-content/PortalContentPanel.vue'
 
+const props = defineProps<{
+  merchant?: boolean
+}>()
+
 const router = useRouter()
-const api = createInspectionCatalogApi(http)
+const api = createInspectionCatalogApi(http, props.merchant ? PROVIDER_INSPECTION_BASE : OPS_INSPECTION_BASE)
 const tab = ref<'services' | 'categories' | 'portal'>('services')
 const categories = ref<OpsInspectionCategory[]>([])
 const removing = ref(false)
@@ -38,7 +44,7 @@ async function loadCategories(): Promise<void> {
 }
 
 function open(serviceId: string): void {
-  void router.push({ name: 'inspection-service', params: { serviceId } })
+  void router.push({ name: props.merchant ? 'workbench-inspection-service' : 'inspection-service', params: { serviceId } })
 }
 
 async function removeDraft(row: OpsInspectionServiceRow): Promise<void> {
@@ -73,10 +79,14 @@ onMounted(() => {
 <template>
   <PageSection
     title="巡检服务"
-    description="管理智能机器人巡检与无人机巡检服务目录、场景分类及覆盖城市。"
+    :description="merchant ? '管理本机构的智能机器人巡检与无人机巡检服务目录及覆盖城市。' : '管理智能机器人巡检与无人机巡检服务目录、场景分类及覆盖城市。'"
   >
     <template #actions>
-      <el-button v-if="tab === 'services'" type="primary" @click="router.push({ name: 'inspection-service-new' })">
+      <el-button
+        v-if="tab === 'services'"
+        type="primary"
+        @click="router.push({ name: merchant ? 'workbench-inspection-service-new' : 'inspection-service-new' })"
+      >
         新建服务
       </el-button>
     </template>
@@ -115,7 +125,7 @@ onMounted(() => {
           :loading="list.loading.value"
           :error="list.error.value"
           row-key="serviceId"
-          origin-resource="INSPECTION"
+          :origin-resource="merchant ? undefined : 'INSPECTION'"
           empty-text="没有符合条件的巡检服务"
           @change-page="list.changePage"
           @change-size="list.changeSize"
@@ -132,7 +142,7 @@ onMounted(() => {
           <el-table-column label="类目" width="100">
             <template #default="{ row }">{{ (row as OpsInspectionServiceRow).categoryName ?? '未填' }}</template>
           </el-table-column>
-          <el-table-column label="服务商" min-width="160">
+          <el-table-column v-if="!merchant" label="服务商" min-width="160">
             <template #default="{ row }">{{ (row as OpsInspectionServiceRow).providerName ?? '机构已停用' }}</template>
           </el-table-column>
           <el-table-column label="价格" width="160">
@@ -161,10 +171,10 @@ onMounted(() => {
         </PagedTable>
       </el-tab-pane>
 
-      <el-tab-pane label="类目" name="categories">
+      <el-tab-pane v-if="!merchant" label="类目" name="categories">
         <InspectionCategoryPanel :api="api" :categories="categories" @changed="loadCategories" />
       </el-tab-pane>
-      <el-tab-pane label="入口配置" name="portal" lazy>
+      <el-tab-pane v-if="!merchant" label="入口配置" name="portal" lazy>
         <PortalContentPanel :categories="categories" />
       </el-tab-pane>
     </el-tabs>

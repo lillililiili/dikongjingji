@@ -866,9 +866,12 @@ button::after {
 }
 
 .participants__toast-link {
+  display: inline-flex;
   min-height: 44px;
   flex: none;
   padding: 0 10px;
+  align-items: center;
+  justify-content: center;
   color: #ba470b;
   font-size: 14px;
   white-space: nowrap;

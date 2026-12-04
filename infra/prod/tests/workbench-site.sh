@@ -46,6 +46,7 @@ cat > /etc/nginx/conf.d/upstream.conf <<'NGINX'
 server {
     listen 127.0.0.1:8080;
     location = /api/v1/auth/me { return 401; }
+    location = /api/v1/platform/map/regeo { return 204; }
     location = /api/v1/trade/aftersale-images { client_max_body_size 6m; return 401; }
     location = /api/v1/organization-signups { return 200 "$request_method:$request_uri:$http_host:$http_x_forwarded_proto"; }
     location / { return 404; }
@@ -60,6 +61,13 @@ request() {
 }
 test "$(request m.test /)" = mobile
 test "$(request api.test /api/v1/auth/me -o /dev/null -w '%{http_code}')" = 401
+test "$(request api.test '/api/v1/platform/map/regeo?longitude=118.67&latitude=37.43' -o /dev/null -w '%{http_code}')" = 204
+throttled=0
+for _ in $(seq 1 20); do
+    code="$(request api.test '/api/v1/platform/map/regeo?longitude=118.67&latitude=37.43' -o /dev/null -w '%{http_code}')"
+    if [ "$code" = 429 ]; then throttled=1; break; fi
+done
+test "$throttled" = 1
 # A valid-size proof of purchase must reach the backend's authentication check.
 dd if=/dev/zero of=/tmp/proof.jpg bs=1M count=3 2>/dev/null
 test "$(request api.test /api/v1/trade/aftersale-images -F file=@/tmp/proof.jpg -o /dev/null -w '%{http_code}')" = 401

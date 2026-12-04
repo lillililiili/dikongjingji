@@ -236,9 +236,9 @@ test.describe('专业服务目录、详情和服务商主页', () => {
     expect(pages).toEqual(['1', '2'])
   })
 
-  test('PRO-004 城市未开通：说明并可切换城市，换到东营后列出服务', async ({ page }) => {
+  test('PRO-004 本市未上架航拍服务时可切换到有服务的城市', async ({ page }) => {
     await openCatalog(page, 'type=AERIAL&cityCode=370700')
-    await expect(page.getByTestId('pro-catalog-closed')).toContainText('潍坊还没有开通航拍服务')
+    await expect(page.getByTestId('pro-catalog-closed')).toContainText('潍坊市暂未上架航拍服务')
     await expect(cards(page)).toHaveCount(0)
     await expect(page.getByTestId('pro-catalog-city')).toContainText('潍坊')
     await assertNoHorizontalOverflow(page)

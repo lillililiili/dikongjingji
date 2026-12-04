@@ -46,9 +46,9 @@ describe('菜单', () => {
     expect(operator.map((group) => group.key)).toEqual(['WB_MALL', 'WB_SERVICE', 'WB_ENGAGE', 'WB_PROFILE'])
     expect(operator.map((group) => group.title)).toEqual(['商品与租赁', '巡检与服务', '活动与互动', '店铺与账户'])
     expect(operator.flatMap((group) => group.items.map((item) => item.title))).toEqual([
-      '商品管理', '商城订单', '售后管理', '采购询价', '租赁订单', '租赁询价',
-      '巡检预约', '服务订单', '需求报价', '飞手管理',
-      '客户咨询', '活动成绩',
+      '商品管理', '课程管理', '商城订单', '售后管理', '采购询价', '租赁订单', '租赁询价',
+      '巡检服务', '巡检预约', '专业服务', '服务订单', '需求报价', '飞手管理',
+      '客户咨询', '体验场馆', '场馆预约', '赛事研学', '活动报名', '活动成绩',
       '店铺资料', '服务商资料', '主体与资质', '收款账户',
     ])
     expect(operator.flatMap((group) => group.items).every((item) => item.path.startsWith('/workbench/'))).toBe(true)

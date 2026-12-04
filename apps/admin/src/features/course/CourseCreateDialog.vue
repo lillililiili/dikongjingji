@@ -3,7 +3,7 @@
  * 新建课程草稿：先选线上课或线下班（建好后不能改）、子类目、名称、开课机构；线下班还要选挂靠的活动。
  */
 import type { FormInstance } from 'element-plus'
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 
@@ -24,6 +24,7 @@ import { createRules } from './course-rules'
 const props = defineProps<{
   api: CourseApi
   open: boolean
+  merchant?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -33,7 +34,7 @@ const emit = defineEmits<{
 
 const formRef = ref<FormInstance>()
 const form = reactive<CourseCreateForm>(emptyCreateForm())
-const rules = createRules(() => form)
+const rules = computed(() => createRules(() => form, Boolean(props.merchant)))
 const submitting = ref(false)
 
 watch(() => props.open, (open) => {
@@ -88,11 +89,11 @@ async function submit(): Promise<void> {
         <el-input v-model="form.title" :maxlength="LIMITS.title" show-word-limit
                   :placeholder="form.mode === 'OFFLINE' ? '运营端识别用；App 上显示活动的标题' : 'App 上显示的名称'" />
       </el-form-item>
-      <el-form-item label="开课机构" prop="organizationId">
+      <el-form-item v-if="!merchant" label="开课机构" prop="organizationId">
         <OrganizationSelect v-model="form.organizationId" />
       </el-form-item>
       <el-form-item v-if="form.mode === 'OFFLINE'" label="挂靠的活动" prop="activityId">
-        <ActivitySelect v-model="form.activityId" />
+        <ActivitySelect v-model="form.activityId" :merchant="merchant" />
       </el-form-item>
     </el-form>
     <template #footer>

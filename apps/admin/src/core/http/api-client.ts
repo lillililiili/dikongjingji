@@ -27,6 +27,7 @@ export interface RenewedLogin {
 
 /** 访问令牌过期时怎么续期：用刷新令牌换一次新的两个令牌。不给就不续期，401 直接算登录失效。 */
 export interface LoginRenewal {
+  getSessionGeneration: () => number
   /** 现在的刷新令牌；没有时不续期。 */
   getRefreshToken: () => string | null
   /** 续期成功：存新的访问令牌和新的刷新令牌（旧的刷新令牌已作废）。 */
@@ -155,18 +156,23 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   }
 
   // 一起过期的几个请求共用同一次续期：刷新令牌只能用一次，同一个令牌交两次后端会当作被盗、整次登录撤销。
-  let renewalInFlight: Promise<RenewalOutcome> | null = null
+  const renewals = new Map<number, Promise<RenewalOutcome>>()
 
-  function renewOnce(): Promise<RenewalOutcome> {
-    if (!renewalInFlight) {
-      renewalInFlight = renew().finally(() => {
-        renewalInFlight = null
-      })
+  function assertSession(generation: number | undefined): void {
+    if (generation !== options.renewal?.getSessionGeneration()) {
+      throw new DOMException('本次登录已变更', 'AbortError')
     }
-    return renewalInFlight
   }
 
-  async function renew(): Promise<RenewalOutcome> {
+  function renewOnce(generation: number): Promise<RenewalOutcome> {
+    const pending = renewals.get(generation)
+    if (pending) return pending
+    const next = renew(generation).finally(() => renewals.delete(generation))
+    renewals.set(generation, next)
+    return next
+  }
+
+  async function renew(generation: number): Promise<RenewalOutcome> {
     const renewal = options.renewal
     const refreshToken = renewal?.getRefreshToken()
     if (!renewal || !refreshToken) return 'REJECTED'
@@ -183,6 +189,7 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     try {
       const renewed = await response.json() as RenewedLogin
       if (!renewed || typeof renewed.accessToken !== 'string' || !renewed.accessToken) return 'REJECTED'
+      assertSession(generation)
       renewal.onRenewed(renewed)
       return 'RENEWED'
     } catch {
@@ -196,22 +203,29 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
    */
   async function send(method: HttpMethod, path: string, request: RequestOptions, accept: string): Promise<Response> {
     const usedToken = options.getToken()
+    const generation = options.renewal?.getSessionGeneration()
     let response = await sendOnce(method, path, request, accept, usedToken)
-    if (response.status === 401 && !AUTH_PATHS.has(path) && options.renewal) {
+    assertSession(generation)
+    if (response.status === 401 && !AUTH_PATHS.has(path) && generation !== undefined) {
       const current = options.getToken()
       let retryToken: string | null = null
       if (current && current !== usedToken) {
         retryToken = current
       } else {
-        const outcome = await renewOnce()
+        const outcome = await renewOnce(generation)
+        assertSession(generation)
         if (outcome === 'OFFLINE') throw new ApiRequestError(0, CLIENT_ERROR_CODES.network, '', null)
         if (outcome === 'UNAVAILABLE') throw new ApiRequestError(503, 'COMMON_SERVICE_UNAVAILABLE', '', null)
         if (outcome === 'RENEWED') retryToken = options.getToken()
       }
-      if (retryToken) response = await sendOnce(method, path, request, accept, retryToken)
+      if (retryToken) {
+        response = await sendOnce(method, path, request, accept, retryToken)
+        assertSession(generation)
+      }
     }
     if (!response.ok) {
       const error = await toError(response)
+      assertSession(generation)
       if (response.status === 401) options.onUnauthorized()
       throw error
     }

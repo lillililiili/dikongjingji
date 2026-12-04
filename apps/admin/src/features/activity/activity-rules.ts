@@ -54,14 +54,20 @@ function differentFrom(form: () => ActivityForm): FormItemRule {
   }
 }
 
-export function activityRules(form: () => ActivityForm, existingCover: () => string | null | undefined = () => null): FormRules {
+export function activityRules(
+  form: () => ActivityForm,
+  existingCover: () => string | null | undefined = () => null,
+  merchant = false,
+): FormRules {
   return {
     type: [required('活动类型', 'change')],
     title: [required('活动名称'), maxChars('活动名称', LIMITS.title)],
     subtitle: [maxChars('一句话介绍', LIMITS.subtitle)],
     coverUrl: [httpsOrEmpty('封面', existingCover)],
-    organizerId: [required('主办机构', 'change')],
-    coOrganizerId: [differentFrom(form)],
+    ...(merchant ? {} : {
+      organizerId: [required('主办机构', 'change')],
+      coOrganizerId: [differentFrom(form)],
+    }),
     cityCode: [required('城市', 'change')],
     venueName: [required('地点名称'), maxChars('地点名称', LIMITS.venueName)],
     venueAddress: [required('详细地址'), maxChars('详细地址', LIMITS.venueAddress)],

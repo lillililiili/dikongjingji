@@ -41,7 +41,7 @@ export interface MyOrderApis {
 // A paged source is read this many at a time; a complete one with the servers' largest page.
 export const MY_ORDER_PAGE_SIZE = 10
 export const COMPLETE_PAGE_SIZE = 50
-// A complete source stops here (1,000 records) even if the server has more.
+// Limit how much the ordinary list preloads to sort sources by the order date.
 export const COMPLETE_MAX_PAGES = 20
 
 async function fetchOne(apis: MyOrderApis, token: string, source: MyOrderSource, page: number, size: number): Promise<Page<MyOrderItem>> {
@@ -73,53 +73,78 @@ async function fetchOne(apis: MyOrderApis, token: string, source: MyOrderSource,
   }
 }
 
-// Every page of a complete source, then nothing more to load.
-async function fetchComplete(apis: MyOrderApis, token: string, source: MyOrderSource): Promise<Page<MyOrderItem>> {
-  const items: MyOrderItem[] = []
-  for (let page = 1; page <= COMPLETE_MAX_PAGES; page += 1) {
-    const loaded = await fetchOne(apis, token, source, page, COMPLETE_PAGE_SIZE)
-    items.push(...loaded.items)
-    if (!loaded.hasMore || loaded.items.length === 0) break
+/** Search reads the history only after the user types, including orders older than the regular list preload. */
+export async function loadEveryMyOrder(
+  apis: MyOrderApis,
+  token: string,
+  sources: MyOrderSource[],
+  isCurrent: () => boolean = () => true,
+): Promise<MyOrderItem[]> {
+  let active = true
+  async function readSource(source: MyOrderSource): Promise<MyOrderItem[]> {
+    const items = new Map<string, MyOrderItem>()
+    for (let page = 1; active && isCurrent(); page += 1) {
+      const loaded = await fetchOne(apis, token, source, page, COMPLETE_PAGE_SIZE)
+      const previousCount = items.size
+      for (const item of loaded.items) {
+        if (!items.has(item.id)) items.set(item.id, item)
+      }
+      if (!loaded.hasMore) break
+      // A stalled or empty non-final page cannot establish that an older order does not exist.
+      if (items.size === previousCount) throw new Error('ORDER_SEARCH_PAGINATION_STALLED')
+    }
+    return Array.from(items.values())
   }
-  return { items, hasMore: false }
+  try {
+    const pages = await Promise.all(sources.map(readSource))
+    const orders = new Map<string, MyOrderItem>()
+    for (const page of pages) {
+      for (const item of page) {
+        if (!orders.has(item.id)) orders.set(item.id, item)
+      }
+    }
+    return Array.from(orders.values())
+  } finally {
+    active = false
+  }
 }
 
-/**
- * Every order of the given lists, each read to its end (at most 1,000 records a list), for 订单搜索
- * (board OrderSearch), which looks through all of them on this device: there is no order search on
- * the server (plan 06 R6-1: no new aggregate API).
- */
-export async function loadEveryMyOrder(apis: MyOrderApis, token: string, sources: MyOrderSource[]): Promise<MyOrderItem[]> {
-  const pages = await Promise.all(sources.map((source) => fetchComplete(apis, token, source)))
-  const seen = new Set<string>()
-  return pages.flatMap((page) => page.items).filter((item) => {
-    if (seen.has(item.id)) return false
-    seen.add(item.id)
-    return true
-  })
+export async function fetchMyOrderPage(apis: MyOrderApis, token: string, source: MyOrderSource, page: number): Promise<MergedSource<MyOrderItem>> {
+  const history = isCompleteSource(source)
+  const size = history ? COMPLETE_PAGE_SIZE : MY_ORDER_PAGE_SIZE
+  // Only the first load prefetches history. Later loads resume at the next actual server page.
+  const lastPage = history && page === 1 ? COMPLETE_MAX_PAGES : page
+  const items: MyOrderItem[] = []
+  for (let current = page; ; current += 1) {
+    const loaded = await fetchOne(apis, token, source, current, size)
+    if (loaded.hasMore && !loaded.items.length) throw new Error('ORDER_PAGINATION_STALLED')
+    items.push(...loaded.items)
+    if (!loaded.hasMore || current === lastPage) return { items, hasMore: loaded.hasMore, page: current }
+  }
 }
 
-export function fetchMyOrderPage(apis: MyOrderApis, token: string, source: MyOrderSource, page: number): Promise<Page<MyOrderItem>> {
-  return isCompleteSource(source)
-    ? fetchComplete(apis, token, source)
-    : fetchOne(apis, token, source, page, MY_ORDER_PAGE_SIZE)
+// The merge uses each unfinished source's oldest loaded order as its boundary.
+function sortPendingHistory(sources: MyOrderSource[], pages: MergedSource<MyOrderItem>[]) {
+  return pages.map((page, index) => page.hasMore && isCompleteSource(sources[index])
+    ? { ...page, items: [...page.items].sort((a, b) => Date.parse(b.time) - Date.parse(a.time)) }
+    : page)
 }
 
-// The first page of every source (all of a complete one), read together.
 export async function loadFirstMyOrderPages(
   apis: MyOrderApis,
   token: string,
   sources: MyOrderSource[],
 ): Promise<MergedSource<MyOrderItem>[]> {
   const pages = await Promise.all(sources.map((source) => fetchMyOrderPage(apis, token, source, 1)))
-  return pages.map((page) => ({ items: page.items, hasMore: page.hasMore && page.items.length > 0, page: 1 }))
+  return sortPendingHistory(sources, pages)
 }
 
-export function loadMoreMyOrders(
+export async function loadMoreMyOrders(
   apis: MyOrderApis,
   token: string,
   sources: MyOrderSource[],
   loaded: MergedSource<MyOrderItem>[],
 ): Promise<MergedSource<MyOrderItem>[]> {
-  return loadMoreMerged(loaded, MY_ORDER_KEYS, (index, page) => fetchMyOrderPage(apis, token, sources[index], page))
+  const pages = await loadMoreMerged(loaded, MY_ORDER_KEYS, (index, page) => fetchMyOrderPage(apis, token, sources[index], page))
+  return sortPendingHistory(sources, pages)
 }

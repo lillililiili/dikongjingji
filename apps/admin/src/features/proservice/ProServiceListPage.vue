@@ -11,16 +11,26 @@ import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
 import { usePagedList } from '@/core/ui/use-paged-list'
 
-import { createProServiceApi, type OpsProServiceRow, type ProServiceFilters } from './proservice-api'
+import {
+  createProServiceApi,
+  OPS_PROSERVICE_BASE,
+  PROVIDER_PROSERVICE_BASE,
+  type OpsProServiceRow,
+  type ProServiceFilters,
+} from './proservice-api'
 import { CATEGORY_OPTIONS, statusOption, STATUS_OPTIONS, TYPE_OPTIONS, typeOption } from './proservice-rules'
 
+const props = defineProps<{
+  merchant?: boolean
+}>()
+
 const router = useRouter()
-const api = createProServiceApi(http)
+const api = createProServiceApi(http, props.merchant ? PROVIDER_PROSERVICE_BASE : OPS_PROSERVICE_BASE)
 const list = usePagedList<OpsProServiceRow, ProServiceFilters>((filters, page, size) => api.list(filters, page, size),
   { keyword: '', type: '', status: '' })
 
 function open(serviceId: string): void {
-  void router.push({ name: 'pro-service', params: { serviceId } })
+  void router.push({ name: props.merchant ? 'workbench-pro-service' : 'pro-service', params: { serviceId } })
 }
 
 const removing = ref(false)
@@ -57,10 +67,10 @@ onMounted(() => {
 <template>
   <PageSection
     title="专业服务"
-    description="管理设备维护、技术支持、测绘与航拍服务目录及上架城市。"
+    :description="merchant ? '管理本机构的设备维护、技术支持、测绘与航拍服务目录及上架城市。' : '管理设备维护、技术支持、测绘与航拍服务目录及上架城市。'"
   >
     <template #actions>
-      <el-button type="primary" @click="router.push({ name: 'pro-service-new' })">新建服务</el-button>
+      <el-button type="primary" @click="router.push({ name: merchant ? 'workbench-pro-service-new' : 'pro-service-new' })">新建服务</el-button>
     </template>
 
     <el-form class="filters" inline @submit.prevent="list.search()">
@@ -92,7 +102,7 @@ onMounted(() => {
       :loading="list.loading.value"
       :error="list.error.value"
       row-key="serviceId"
-      origin-resource="PRO_SERVICE"
+      :origin-resource="merchant ? undefined : 'PRO_SERVICE'"
       empty-text="没有符合条件的专业服务"
       @change-page="list.changePage"
       @change-size="list.changeSize"
@@ -113,7 +123,7 @@ onMounted(() => {
           {{ CATEGORY_OPTIONS.find((option) => option.value === (row as OpsProServiceRow).categoryCode)?.label }}
         </template>
       </el-table-column>
-      <el-table-column label="服务商" min-width="160">
+      <el-table-column v-if="!merchant" label="服务商" min-width="160">
         <template #default="{ row }">{{ (row as OpsProServiceRow).providerName ?? '机构已停用' }}</template>
       </el-table-column>
       <el-table-column label="价格" width="130">
@@ -122,7 +132,7 @@ onMounted(() => {
       <el-table-column label="上架城市" width="90">
         <template #default="{ row }">{{ (row as OpsProServiceRow).cityCount }} 个</template>
       </el-table-column>
-      <el-table-column prop="sortOrder" label="排序" width="70" />
+      <el-table-column v-if="!merchant" prop="sortOrder" label="排序" width="70" />
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <el-tag :type="statusOption((row as OpsProServiceRow).status).tag">

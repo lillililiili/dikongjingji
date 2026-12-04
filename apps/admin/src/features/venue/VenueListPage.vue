@@ -11,16 +11,28 @@ import { useCityNames } from '@/core/ui/use-city-names'
 import { usePagedList } from '@/core/ui/use-paged-list'
 import CityPicker from '@/features/content/components/CityPicker.vue'
 
-import { createVenueApi, VENUE_STATUS_OPTIONS, venueStatus, type OpsVenueSummary, type VenueFilters } from './venue-api'
+import {
+  createVenueApi,
+  OPS_VENUE_BASE,
+  PROVIDER_VENUE_BASE,
+  VENUE_STATUS_OPTIONS,
+  venueStatus,
+  type OpsVenueSummary,
+  type VenueFilters,
+} from './venue-api'
+
+const props = defineProps<{
+  merchant?: boolean
+}>()
 
 const router = useRouter()
-const api = createVenueApi(http)
+const api = createVenueApi(http, props.merchant ? PROVIDER_VENUE_BASE : OPS_VENUE_BASE)
 const { cityName } = useCityNames()
 const list = usePagedList<OpsVenueSummary, VenueFilters>((filters, page, size) => api.list(filters, page, size),
   { keyword: '', cityCode: '', status: '' })
 
 function open(venueId: string): void {
-  void router.push({ name: 'venue-detail', params: { venueId } })
+  void router.push({ name: props.merchant ? 'workbench-venue-detail' : 'venue-detail', params: { venueId } })
 }
 
 onMounted(() => {
@@ -31,11 +43,12 @@ onMounted(() => {
 <template>
   <PageSection
     title="体验场馆"
-    description="管理线下体验场馆、预约项目、场次排期与馆内展示设备。"
+    :description="merchant ? '管理本机构名下的线下体验场馆、预约项目、场次排期与馆内展示设备。' : '管理线下体验场馆、预约项目、场次排期与馆内展示设备。'"
   >
     <template #actions>
-      <el-button @click="router.push({ name: 'online-experiences' })">线上体验项目</el-button>
-      <el-button type="primary" @click="router.push({ name: 'venue-new' })">新建场馆</el-button>
+      <el-button v-if="!merchant" @click="router.push({ name: 'online-experiences' })">线上体验项目</el-button>
+      <el-button v-if="merchant" @click="router.push({ name: 'workbench-venue-bookings' })">预约与核销</el-button>
+      <el-button type="primary" @click="router.push({ name: merchant ? 'workbench-venue-new' : 'venue-new' })">新建场馆</el-button>
     </template>
 
     <el-form inline @submit.prevent="list.search()">
@@ -65,7 +78,7 @@ onMounted(() => {
       :loading="list.loading.value"
       :error="list.error.value"
       row-key="venueId"
-      origin-resource="VENUE"
+      :origin-resource="merchant ? undefined : 'VENUE'"
       empty-text="没有符合条件的场馆"
       @change-page="list.changePage"
       @change-size="list.changeSize"
@@ -81,7 +94,7 @@ onMounted(() => {
       <el-table-column label="所在城市" width="120">
         <template #default="{ row }">{{ cityName((row as OpsVenueSummary).cityCode) }}</template>
       </el-table-column>
-      <el-table-column prop="operatorName" label="运营机构" min-width="180" />
+      <el-table-column v-if="!merchant" prop="operatorName" label="运营机构" min-width="180" />
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <el-tag :type="venueStatus((row as OpsVenueSummary).status).tag">
@@ -91,7 +104,7 @@ onMounted(() => {
       </el-table-column>
       <el-table-column prop="projectCount" label="启用项目" width="90" />
       <el-table-column prop="upcomingSessionCount" label="未来场次" width="90" />
-      <el-table-column prop="sortOrder" label="排序" width="70" />
+      <el-table-column v-if="!merchant" prop="sortOrder" label="排序" width="70" />
       <el-table-column label="最后修改" width="160">
         <template #default="{ row }">{{ formatDateTime((row as OpsVenueSummary).updatedAt) }}</template>
       </el-table-column>

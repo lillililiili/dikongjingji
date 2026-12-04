@@ -122,19 +122,28 @@ describe('useCitySheet', () => {
     expect(api.recordSearchSelection).toHaveBeenCalledWith('370100')
   })
 
-  it('asks for a reload before relocating without a directory', async () => {
+  it('shows the device city even with no directory and keeps the selected city', async () => {
+    vi.stubGlobal('uni', {
+      getStorageSync: () => '',
+      getAppBaseInfo: () => ({ uniPlatform: 'app' }),
+      getLocation: ({ success }: { success(value: unknown): void }) => success({ address: { city: '厦门市' } }),
+    })
+    const store = useCurrentCityStore()
+    store.setCurrentCity(jinan)
     const sheet = useCitySheet(createApi(), () => undefined)
 
     await sheet.relocate()
 
-    expect(showToast).toHaveBeenCalledWith({
-      title: '请先重新加载城市目录',
-      icon: 'none',
-    })
+    expect(store.locatedCityName).toBe('厦门市')
+    expect(store.currentCity?.code).toBe(jinan.code)
+    expect(showToast).not.toHaveBeenCalled()
     expect(sheet.isRelocating.value).toBe(false)
   })
 
   it('keeps the current city when location is unavailable', async () => {
+    const store = useCurrentCityStore()
+    store.setCurrentCity(jinan)
+    store.finishLocation(store.beginLocation(), '厦门市')
     const api = createApi()
     const onCitySelected = vi.fn()
     const sheet = useCitySheet(api, onCitySelected)
@@ -147,6 +156,8 @@ describe('useCitySheet', () => {
       icon: 'none',
     })
     expect(onCitySelected).not.toHaveBeenCalled()
+    expect(store.currentCity?.code).toBe(jinan.code)
+    expect(store.locatedCityName).toBeNull()
     expect(sheet.isRelocating.value).toBe(false)
   })
 })

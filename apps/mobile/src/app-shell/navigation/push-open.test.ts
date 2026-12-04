@@ -1,27 +1,38 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import appSource from '../../App.vue?raw'
 import { pushPayloadMessageId, pushPayloadTarget } from '../../features/message/application/push-payload'
 import { createPushOpener, PUSH_TAP_DEDUPE_MS } from './push-open'
+import { navigateFromPush } from './push-open-client'
+
+vi.mock('../../features/message/data/message-api-client', () => ({ messageApi: {} }))
+vi.mock('../../features/inspection/application/service-flow/booking-auth-context', () => ({ getBookingAuthContext: vi.fn() }))
+vi.mock('../state/root-tab-badges', () => ({ refreshMessageUnread: vi.fn() }))
 
 const ORDER = 'c2000000-0000-4000-8000-000000000501'
 const SERVICE_ORDER = 'c2000000-0000-4000-8000-000000000601'
 const VISIT = 'c2000000-0000-4000-8000-000000000602'
 
 const MESSAGE = 'c2000000-0000-4000-8000-0000000000aa'
+const OTHER_MESSAGE = 'c2000000-0000-4000-8000-0000000000bb'
 
 function payload(targetType: string, targetId: string | null, targetSubId: string | null = null,
   messageId: string | null = null): string {
   return JSON.stringify({ targetType, targetId, targetSubId, messageId, category: 'TRADE_LOGISTICS' })
 }
 
-function opener() {
+function opener(waitForNavigation = false) {
   const opened: string[] = []
   const read: string[] = []
   const deferred: Array<() => void> = []
+  const navigations: Array<(opened: boolean) => void> = []
   let clock = 1_000
   const subject = createPushOpener({
-    navigate: (url) => opened.push(url),
+    navigate: (url, complete) => {
+      opened.push(url)
+      if (waitForNavigation) navigations.push(complete)
+      else complete(true)
+    },
     now: () => clock,
     defer: (run) => deferred.push(run),
     markRead: (id) => read.push(id),
@@ -30,6 +41,7 @@ function opener() {
     subject,
     opened,
     read,
+    finishNavigation: (opened: boolean) => navigations.shift()?.(opened),
     runDeferred: () => deferred.splice(0).forEach((run) => run()),
     advance: (ms: number) => {
       clock += ms
@@ -81,6 +93,50 @@ describe('the in-app message a push was sent for', () => {
     expect(read).toEqual([MESSAGE])
   })
 
+  it('opens one page for distinct messages and marks each once after navigation succeeds', () => {
+    const { subject, opened, read, finishNavigation } = opener(true)
+    subject.ready()
+    const tap = (id: string) => subject.handle({
+      type: 'click', data: { payload: payload('TRADE_ORDER', ORDER, null, id) },
+    })
+    tap(MESSAGE)
+    tap(OTHER_MESSAGE)
+    tap(MESSAGE)
+    expect(opened).toHaveLength(1)
+    expect(read).toEqual([])
+    finishNavigation(true)
+    tap(OTHER_MESSAGE)
+    expect(read).toEqual([MESSAGE, OTHER_MESSAGE])
+    const third = 'c2000000-0000-4000-8000-0000000000cc'
+    tap(third)
+    expect(read).toEqual([MESSAGE, OTHER_MESSAGE, third])
+    expect(opened).toHaveLength(1)
+  })
+
+  it('leaves failed navigation unread and allows the user to open it again immediately', () => {
+    const { subject, opened, read, finishNavigation } = opener(true)
+    subject.ready()
+    const tap = { type: 'click' as const, data: { payload: payload('TRADE_ORDER', ORDER, null, MESSAGE) } }
+    subject.handle(tap)
+    finishNavigation(false)
+    expect(read).toEqual([])
+    subject.handle(tap)
+    expect(opened).toHaveLength(2)
+    finishNavigation(true)
+    expect(read).toEqual([MESSAGE])
+  })
+
+  it('keeps distinct messages for the same destination while the cold start is pending', () => {
+    const { subject, opened, read, runDeferred } = opener()
+    subject.handle({ type: 'click', data: { payload: payload('TRADE_ORDER', ORDER, null, MESSAGE) } })
+    subject.ready()
+    subject.handle({ type: 'click', data: { payload: payload('TRADE_ORDER', ORDER, null, OTHER_MESSAGE) } })
+    expect(opened).toHaveLength(0)
+    runDeferred()
+    expect(opened).toHaveLength(1)
+    expect(read).toEqual([MESSAGE, OTHER_MESSAGE])
+  })
+
   it('a message the app cannot open is not marked read either', () => {
     const { subject, read } = opener()
     subject.ready()
@@ -91,6 +147,24 @@ describe('the in-app message a push was sent for', () => {
 })
 
 describe('tapping a push', () => {
+  it.each([true, false])('reports the actual result of a full-stack redirect (%s)', (redirectOpened) => {
+    const complete = vi.fn()
+    const navigateTo = vi.fn()
+    const redirectTo = vi.fn()
+    vi.stubGlobal('uni', { navigateTo, redirectTo })
+    try {
+      const url = `/pages/mine/goods-order?orderId=${ORDER}`
+      navigateFromPush(url, complete)
+      navigateTo.mock.calls[0][0].fail()
+      expect(complete).not.toHaveBeenCalled()
+      expect(redirectTo.mock.calls[0][0].url).toBe(url)
+      redirectTo.mock.calls[0][0][redirectOpened ? 'success' : 'fail']()
+      expect(complete.mock.calls).toEqual([[redirectOpened]])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('opens the page its in-app message would open', () => {
     const { subject, opened } = opener()
     subject.ready()

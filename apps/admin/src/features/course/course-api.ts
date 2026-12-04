@@ -195,7 +195,7 @@ export interface CourseCreateRequest {
   mode: CourseMode
   topic: CourseTopic
   title: string
-  organizationId: string
+  organizationId: string | null
   activityId: string | null
 }
 
@@ -229,7 +229,7 @@ export interface CourseRequest {
   topic: CourseTopic
   title: string
   subtitle: string | null
-  organizationId: string
+  organizationId: string | null
   coverUrl: string | null
   galleryUrls: string[]
   priceAmountMinor: number | null
@@ -263,7 +263,7 @@ export function createRequestOf(form: CourseCreateForm): CourseCreateRequest {
     mode: form.mode,
     topic: form.topic,
     title: form.title.trim(),
-    organizationId: form.organizationId,
+    organizationId: blankToNull(form.organizationId),
     activityId: form.mode === 'OFFLINE' ? blankToNull(form.activityId) : null,
   }
 }
@@ -307,7 +307,7 @@ export function courseRequestOf(mode: CourseMode, form: CourseForm, version: num
     version,
     topic: form.topic,
     title: form.title.trim(),
-    organizationId: form.organizationId,
+    organizationId: blankToNull(form.organizationId),
     coverUrl: blankToNull(form.coverUrl),
     sortOrder: form.sortOrder,
   }
@@ -461,8 +461,10 @@ export function outlineRequestOf(chapters: readonly ChapterForm[], version: numb
 
 // ---- 接口 ----
 
-export function createCourseApi(http: ApiClient) {
-  const base = '/api/v1/ops/courses'
+export const OPS_COURSE_BASE = '/api/v1/ops/courses'
+export const PROVIDER_COURSE_BASE = '/api/v1/provider/courses'
+
+export function createCourseApi(http: ApiClient, base: string = OPS_COURSE_BASE) {
   const one = (id: string) => `${base}/${encodeURIComponent(id)}`
   return {
     list(filters: CourseFilters, page: number, size: number): Promise<Page<OpsCourseSummary>> {

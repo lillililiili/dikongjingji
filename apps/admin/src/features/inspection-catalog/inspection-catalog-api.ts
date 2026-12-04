@@ -89,7 +89,7 @@ export interface InspectionItemRequest {
 }
 
 export interface InspectionServiceRequest {
-  providerId: string
+  providerId: string | null
   title: string
   summary: string | null
   categoryCode: string | null
@@ -128,9 +128,12 @@ export interface CategoryCreateRequest {
   sortOrder: number
 }
 
-export function createInspectionCatalogApi(http: ApiClient) {
-  const categories = '/api/v1/ops/inspection/categories'
-  const services = '/api/v1/ops/inspection/services'
+export const OPS_INSPECTION_BASE = '/api/v1/ops/inspection'
+export const PROVIDER_INSPECTION_BASE = '/api/v1/provider/inspection'
+
+export function createInspectionCatalogApi(http: ApiClient, base: string = OPS_INSPECTION_BASE) {
+  const categories = `${base}/categories`
+  const services = `${base}/services`
   const category = (code: string) => `${categories}/${encodeURIComponent(code)}`
   const service = (id: string) => `${services}/${encodeURIComponent(id)}`
   return {

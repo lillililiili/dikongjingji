@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, ref } from 'vue'
+import { computed, getCurrentInstance, nextTick, ref } from 'vue'
 
 import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
 import FavoriteButton from '@/features/favorite/presentation/FavoriteButton.vue'
@@ -51,6 +51,7 @@ const currentCityStore = useCurrentCityStore()
 const state = ref<VideoState>({ kind: 'loading' })
 const refs = ref<ContentRefView[] | null>(null)
 const playing = ref(false)
+const playbackFailed = ref(false)
 const position = ref(0)
 const length = ref(0)
 const liking = ref(false)
@@ -122,6 +123,14 @@ function togglePlay(): void {
   if (!source.value) return
   if (playing.value) player().pause()
   else player().play()
+}
+
+async function retryPlayback(): Promise<void> {
+  playbackFailed.value = false
+  playing.value = false
+  position.value = 0
+  await nextTick()
+  player().play()
 }
 
 function onTime(event: Event): void {
@@ -207,7 +216,7 @@ void load()
       <AppHeadBacking top="calc(100vw * 9 / 16 + var(--status-bar-height))" />
       <view class="video__player" data-testid="content-video-player">
         <video
-          v-if="source"
+          v-if="source && !playbackFailed"
           :id="PLAYER_ID"
           class="video__media"
           :src="source"
@@ -220,11 +229,12 @@ void load()
           @play="playing = true"
           @pause="playing = false"
           @ended="playing = false"
+          @error="playbackFailed = true"
           @timeupdate="onTime"
         />
         <image v-else-if="poster" class="video__media" :src="poster.url" mode="aspectFill" :aria-label="poster.alt" />
         <button
-          v-if="source"
+          v-if="source && !playbackFailed"
           class="video__play"
           data-testid="content-video-play"
           :aria-label="playing ? '暂停' : '播放'"
@@ -233,6 +243,7 @@ void load()
         >
           <LineIcon :d="playing ? ICONS.pause : ICONS.play" :size="28" fill="#ffffff" color="#ffffff" />
         </button>
+        <button v-else-if="playbackFailed" class="video__no-source video__retry" role="button" @click="retryPlayback">视频播放失败，重试播放</button>
         <text v-else class="video__no-source" data-testid="content-video-no-source">暂时没有可播放的视频</text>
         <view class="video__bar">
           <text class="video__clock">{{ formatPlayerClock(position) }}</text>
@@ -434,6 +445,15 @@ button::after {
   color: rgba(255, 255, 255, 0.85);
   font-size: 13px;
   text-align: center;
+}
+
+.video__retry {
+  width: fit-content;
+  margin: -22px auto 0;
+  padding: 0 16px;
+  border-radius: 22px;
+  background: rgba(0, 0, 0, 0.75);
+  line-height: 44px;
 }
 
 .video__bar {

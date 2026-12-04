@@ -27,6 +27,8 @@ import SessionsDrawer from './SessionsDrawer.vue'
 import {
   createVenueApi,
   deviceCategoryLabel,
+  OPS_VENUE_BASE,
+  PROVIDER_VENUE_BASE,
   PUBLISH_FIELD_LABELS,
   SUBJECT_LABELS,
   trialModeLabel,
@@ -44,13 +46,18 @@ import {
   projectSummaryPreview,
   VENUE_LIMITS,
   venueDraftOf,
-  venueRules,
+  venueRulesFor,
 } from './venue-rules'
+
+const props = defineProps<{
+  merchant?: boolean
+}>()
 
 const route = useRoute()
 const router = useRouter()
-const api = createVenueApi(http)
+const api = createVenueApi(http, props.merchant ? PROVIDER_VENUE_BASE : OPS_VENUE_BASE)
 const organizationApi = createOrganizationApi(http)
+const rules = computed(() => venueRulesFor(Boolean(props.merchant)))
 
 const venueId = computed(() => (typeof route.params.venueId === 'string' ? route.params.venueId : ''))
 const detail = shallowRef<OpsVenueDetail | null>(null)
@@ -156,7 +163,10 @@ async function save(): Promise<void> {
     } else {
       const created = await api.create(draft, createKey)
       notifyRecorded('新建场馆草稿', '改动记录')
-      await router.replace({ name: 'venue-detail', params: { venueId: created.venueId } })
+      await router.replace({
+        name: props.merchant ? 'workbench-venue-detail' : 'venue-detail',
+        params: { venueId: created.venueId },
+      })
     }
   } catch (failure) {
     const missing = describeMissing(failure, PUBLISH_FIELD_LABELS)
@@ -252,7 +262,7 @@ watch(venueId, () => {
 
 onMounted(() => {
   void load()
-  void searchOperators('')
+  if (!props.merchant) void searchOperators('')
 })
 </script>
 
@@ -263,7 +273,7 @@ onMounted(() => {
     traced
   >
     <template #actions>
-      <el-button @click="router.push({ name: 'venues' })">返回列表</el-button>
+      <el-button @click="router.push({ name: merchant ? 'workbench-venues' : 'venues' })">返回列表</el-button>
       <template v-if="detail">
         <el-button v-if="detail.status !== 'PUBLISHED'" type="primary" :disabled="busy || dirty" @click="transition('publish')">
           上线
@@ -288,8 +298,8 @@ onMounted(() => {
       </div>
 
       <h2 class="venue__heading">场馆资料</h2>
-      <el-form ref="formRef" :disabled="loading || busy" :model="form" :rules="venueRules" label-width="120px" class="venue__form">
-        <el-form-item label="运营机构" prop="operatorId">
+      <el-form ref="formRef" :disabled="loading || busy" :model="form" :rules="rules" label-width="120px" class="venue__form">
+        <el-form-item v-if="!merchant" label="运营机构" prop="operatorId">
           <el-select v-model="form.operatorId" filterable remote :remote-method="searchOperators" placeholder="搜索服务商机构"
                      style="width: 320px">
             <el-option v-for="option in operatorOptions" :key="option.value" :label="option.label" :value="option.value" />
@@ -373,7 +383,7 @@ onMounted(() => {
             </el-button>
           </div>
         </el-form-item>
-        <el-form-item label="排序">
+        <el-form-item v-if="!merchant" label="排序">
           <el-input-number v-model="form.sortOrder" :min="0" :max="VENUE_LIMITS.sortOrder" />
           <span class="hint">同城场馆里小的在前</span>
         </el-form-item>

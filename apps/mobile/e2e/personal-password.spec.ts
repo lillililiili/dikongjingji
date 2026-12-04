@@ -231,6 +231,34 @@ test.describe('个人密码修改、找回和换号', () => {
     expect((await passwordLogin(request, me.phone, next)).status()).toBe(200)
   })
 
+  test('新密码的小眼睛切换两个密码框的可见性并保留输入', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.goto('/#/pages/service/inspection/login')
+    await page.getByTestId('login-switch-mode').click()
+    await page.getByTestId('login-forgot').click()
+
+    const inputs = [field(page, 'password-new'), field(page, 'password-confirm')]
+    const sample = 'T3-' + randomUUID()
+    for (const input of inputs) {
+      await expect(input).toHaveAttribute('type', 'password')
+      await input.fill(sample)
+    }
+    const show = page.getByRole('button', { name: '显示密码', exact: true })
+    const hide = page.getByRole('button', { name: '隐藏密码', exact: true })
+    await expect(show.locator('.uniui-eye-slash')).toBeVisible()
+    await expect(show).toHaveText('')
+    await show.click()
+    await expect(hide.locator('.uniui-eye')).toBeVisible()
+    await expect(hide).toHaveText('')
+    for (const input of inputs) await expect(input).toHaveAttribute('type', 'text')
+    await hide.press('Space')
+    await expect(show.locator('.uniui-eye-slash')).toBeVisible()
+    for (const input of inputs) {
+      await expect(input).toHaveAttribute('type', 'password')
+      await expect(input).toHaveValue(sample)
+    }
+  })
+
   test('PWD-009 找回不开户，未知号码、未设置密码和已禁用账号无法重设', async ({ request }) => {
     const unknown = randomPhone()
     const disabled = await personalAccount(request)

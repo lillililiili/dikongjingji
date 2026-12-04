@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onPageScroll } from '@dcloudio/uni-app'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import { useHomeChannelStore } from '@/app-shell/state/home-channel'
+import { DEMAND_PREVIEW_ENABLED } from '@/features/demand/application/demand-preview'
 import { buildDemandPublishUrl } from '@/features/demand/navigation/demand-routes'
 import type { DemandType } from '@/features/demand/domain/demand'
 import { InspectionPortalPage } from '@/features/inspection/presentation/public'
@@ -26,6 +27,7 @@ import PlatformServiceChannelContent, {
   type PlatformServiceListState,
 } from '@/features/platform/presentation/service/PlatformServiceChannelContent.vue'
 import { proServiceApi } from '@/features/proservice/data/proservice-api-client'
+import { PROSERVICE_PREVIEW_ENABLED } from '@/features/proservice/application/proservice-preview'
 import {
   buildProServiceCatalogUrl,
   buildProServiceDetailUrl,
@@ -64,17 +66,10 @@ const activeChannelLabel = computed(() =>
 // The copy of the open type; null on inspection, which has its own portal.
 const channelContent = computed<PlatformServiceChannelViewContent | null>(() =>
   activeChannel.value === 'INSPECTION' ? null : PLATFORM_SERVICE_CHANNEL_CONTENT[activeChannel.value])
-// The four types (their lists, the catalog and publishing a demand) are open in preview builds;
-// public builds keep them hidden.
-const featureGateway = createPlatformFeatureGateway(PLATFORM_PREVIEW_ENABLED
-  ? {
-      SEARCH: 'ENABLED',
-      PUBLISH_DEMAND: 'ENABLED',
-    }
-  : {
-      SEARCH: 'HIDDEN',
-      PUBLISH_DEMAND: 'HIDDEN',
-    })
+const featureGateway = createPlatformFeatureGateway({
+  SEARCH: PROSERVICE_PREVIEW_ENABLED ? 'ENABLED' : 'HIDDEN',
+  PUBLISH_DEMAND: DEMAND_PREVIEW_ENABLED ? 'ENABLED' : 'HIDDEN',
+})
 
 // The first few services of the open type in the App's city (查看全部服务 opens the catalog).
 async function loadChannelContent(): Promise<boolean> {
@@ -128,9 +123,6 @@ const DEMAND_TYPE_OF_CHANNEL: Record<PlatformChannelCode, DemandType> = {
   MAINTENANCE: 'MAINTENANCE',
   SUPPORT: 'TECH_SUPPORT',
 }
-
-const inspectionRequestShown =
-  featureGateway.resolve({ type: 'PUBLISH_DEMAND', channel: 'INSPECTION' }).action === 'EXECUTE'
 
 function openCatalog(channel: PlatformChannelCode, keyword = ''): void {
   if (channel === 'INSPECTION') return
@@ -198,25 +190,15 @@ function finishContentSwipe(event: TouchEvent): void {
   if (targetChannel) void selectChannel(targetChannel)
 }
 
-// A catalog or sign-in return can remount the home page while the same type is still selected.
-onMounted(() => {
-  if (props.active && activeChannel.value !== DEFAULT_PLATFORM_CHANNEL) {
-    reportSearchPlaceholder()
+watch([() => props.active, () => props.cityCode], ([active]) => {
+  reportSearchPlaceholder()
+  if (!active) {
+    ++channelRequestVersion
+    channelList.value = { kind: 'loading' }
+  } else if (activeChannel.value !== DEFAULT_PLATFORM_CHANNEL) {
     void loadChannelContent()
   }
-})
-
-watch(() => props.active, (active) => {
-  if (active) return
-  ++channelRequestVersion
-  channelList.value = { kind: 'loading' }
-  reportSearchPlaceholder()
-})
-
-// A new city reads the open type's services again.
-watch(() => props.cityCode, () => {
-  if (activeChannel.value !== 'INSPECTION') void loadChannelContent()
-})
+}, { immediate: true })
 
 // The channel stays mounted behind v-show, so scrolling on other home channels must not count here.
 onPageScroll(({ scrollTop }) => {
@@ -255,12 +237,13 @@ onPageScroll(({ scrollTop }) => {
     >
       <InspectionPortalPage
         v-if="activeChannel === 'INSPECTION'"
-        :show-request-action="inspectionRequestShown"
+        :show-request-action="DEMAND_PREVIEW_ENABLED"
         @publish-demand="handleIntent({ type: 'PUBLISH_DEMAND', channel: 'INSPECTION' })"
       />
       <PlatformServiceChannelContent
         v-else-if="channelContent"
         :content="channelContent"
+        :can-publish="DEMAND_PREVIEW_ENABLED"
         :type-label="activeChannelLabel"
         :list="channelList"
         @intent="handleIntent"

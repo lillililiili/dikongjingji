@@ -241,7 +241,7 @@ export function toRequest(form: InspectionServiceForm): { request: InspectionSer
       iconKey: blank(row.iconKey) }))
   }
   const request: InspectionServiceRequest = {
-    providerId: form.providerId,
+    providerId: blank(form.providerId),
     title: form.title.trim(),
     summary: blank(form.summary),
     categoryCode: blank(form.categoryCode),
@@ -276,6 +276,12 @@ export const serviceRules: FormRules = {
   unitLabel: [maxChars('单位名称', LIMITS.unitLabel)],
   startingYuan: [matches(/^\d{1,8}(\.\d{1,2})?$/, '起步价写成元，最多两位小数')],
   cityCodes: [required('覆盖城市', 'change')],
+}
+
+export function serviceRulesFor(merchant = false): FormRules {
+  if (!merchant) return serviceRules
+  const { providerId: _providerId, ...rest } = serviceRules
+  return rest
 }
 
 export const categoryRules: FormRules = {

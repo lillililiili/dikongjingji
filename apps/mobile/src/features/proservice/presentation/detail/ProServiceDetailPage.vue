@@ -608,6 +608,7 @@ button::after {
 
 .pro-detail__provider-meta {
   display: flex;
+  width: 100%;
   min-width: 0;
   align-items: center;
   gap: 6px;
@@ -615,13 +616,21 @@ button::after {
 
 .pro-detail__certification {
   flex: none;
+  max-width: calc(100% - 64px);
+  min-width: 0;
+  overflow: hidden;
   padding: 1px 6px;
   border-radius: 6px;
   color: #11804a;
   background: #e2f6ed;
   font-size: 12px;
   line-height: 16px;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pro-detail__certification:only-child {
+  max-width: 100%;
 }
 
 .pro-detail__cities {

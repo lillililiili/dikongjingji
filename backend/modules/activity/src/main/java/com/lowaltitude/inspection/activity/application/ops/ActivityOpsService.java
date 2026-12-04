@@ -144,6 +144,150 @@ public class ActivityOpsService {
         return new OpsActivityPageView(page, size, total, (long) page * size < total, items);
     }
 
+    // ---- 机构工作台（仅限本机构主办活动及主办/承办报名名单） ----
+
+    @Transactional(readOnly = true)
+    public OpsActivityPageView activitiesForOrganizer(UUID organizerId, String keyword, String cityCode, String type,
+                                                      String status, int page, int size) {
+        UUID orgId = Objects.requireNonNull(organizerId, "organizerId");
+        OpsText.page(page, size, MAX_PAGE_SIZE);
+        String filterKeyword = OpsText.keyword(keyword, MAX_KEYWORD);
+        String filterCity = cityCode == null || cityCode.isBlank() ? null : cityCode(cityCode);
+        ActivityType filterType = OpsText.optionalEnum(ActivityType.class, type, "type");
+        OpsActivityStatus filterStatus = OpsText.optionalEnum(OpsActivityStatus.class, status, "status");
+        String typeCode = filterType == null ? null : filterType.name();
+        String statusCode = filterStatus == null ? null : filterStatus.name();
+        long total = mapper.countByOrganizer(orgId, filterKeyword, filterCity, typeCode, statusCode);
+        OpsOrganizationRefView orgRef = organizationRef(orgId);
+        Map<String, String> cityNames = new HashMap<>();
+        List<OpsActivitySummaryView> items = mapper.pageByOrganizer(orgId, filterKeyword, filterCity, typeCode,
+                        statusCode, now(), size, Math.multiplyExact(page - 1, size)).stream()
+                .map(row -> new OpsActivitySummaryView(row.id(), ActivityType.valueOf(row.type()), row.title(),
+                        row.cityCode(), cityNames.computeIfAbsent(row.cityCode(), this::cityNameOrNull),
+                        orgRef, OpsActivityStatus.valueOf(row.status()), ActivityPriceMode.valueOf(row.priceMode()),
+                        row.priceAmountMinor(), row.sessionCount(), row.nextStartsAt(), row.enrolledCount(),
+                        row.updatedAt(), row.version(), row.deletable()))
+                .toList();
+        return new OpsActivityPageView(page, size, total, (long) page * size < total, items);
+    }
+
+    @Transactional(readOnly = true)
+    public OpsActivityView activityForOrganizer(UUID organizerId, UUID activityId) {
+        return view(requireOwnedActivity(organizerId, activityId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<OpsChangeView> changesForOrganizer(UUID organizerId, UUID activityId) {
+        requireOwnedActivity(organizerId, activityId);
+        return changes(activityId);
+    }
+
+    @Transactional
+    public OpsActivityView createForOrganizer(UUID organizerId, ActivityDraft draft, Operator operator) {
+        UUID orgId = Objects.requireNonNull(organizerId, "organizerId");
+        Objects.requireNonNull(draft, "draft");
+        return create(scopedActivityDraft(draft, orgId, null), operator);
+    }
+
+    @Transactional
+    public OpsActivityView updateForOrganizer(UUID organizerId, UUID activityId, ActivityDraft draft, Integer version,
+                                              Operator operator) {
+        ActivityRow current = requireOwnedActivity(organizerId, activityId);
+        Objects.requireNonNull(draft, "draft");
+        return update(activityId, scopedActivityDraft(draft, current.organizerId(), current.coOrganizerId()), version,
+                operator);
+    }
+
+    @Transactional
+    public void deleteForOrganizer(UUID organizerId, UUID activityId, Integer version, Operator operator) {
+        requireOwnedActivity(organizerId, activityId);
+        delete(activityId, version, operator);
+    }
+
+    @Transactional
+    public OpsActivityView publishForOrganizer(UUID organizerId, UUID activityId, Integer version, Operator operator) {
+        requireOwnedActivity(organizerId, activityId);
+        return publish(activityId, version, operator);
+    }
+
+    @Transactional
+    public OpsActivityView offlineForOrganizer(UUID organizerId, UUID activityId, Integer version, Operator operator) {
+        requireOwnedActivity(organizerId, activityId);
+        return offline(activityId, version, operator);
+    }
+
+    @Transactional
+    public OpsActivityView addSessionForOrganizer(UUID organizerId, UUID activityId, SessionDraft draft,
+                                                  Operator operator) {
+        requireOwnedActivity(organizerId, activityId);
+        return addSession(activityId, draft, operator);
+    }
+
+    @Transactional
+    public OpsActivityView updateSessionForOrganizer(UUID organizerId, UUID activityId, UUID sessionId,
+                                                     SessionDraft draft, Integer version, Operator operator) {
+        requireOwnedActivity(organizerId, activityId);
+        return updateSession(activityId, sessionId, draft, version, operator);
+    }
+
+    @Transactional
+    public OpsActivityView deleteSessionForOrganizer(UUID organizerId, UUID activityId, UUID sessionId, Integer version,
+                                                     Operator operator) {
+        requireOwnedActivity(organizerId, activityId);
+        return deleteSession(activityId, sessionId, version, operator);
+    }
+
+    @Transactional
+    public OpsActivityView stopSaleForOrganizer(UUID organizerId, UUID activityId, UUID sessionId, Integer version,
+                                                Operator operator) {
+        requireOwnedActivity(organizerId, activityId);
+        return stopSale(activityId, sessionId, version, operator);
+    }
+
+    @Transactional
+    public OpsActivityView resumeSaleForOrganizer(UUID organizerId, UUID activityId, UUID sessionId, Integer version,
+                                                  Operator operator) {
+        requireOwnedActivity(organizerId, activityId);
+        return resumeSale(activityId, sessionId, version, operator);
+    }
+
+    @Transactional(readOnly = true)
+    public ActivityOpsViews.ProviderActivityTicketPage organizerTickets(UUID organizationId, UUID activityId,
+                                                                        String status, String keyword, int page,
+                                                                        int size) {
+        UUID orgId = Objects.requireNonNull(organizationId, "organizationId");
+        OpsText.page(page, size, MAX_PAGE_SIZE);
+        String filterKeyword = OpsText.keyword(keyword, 40);
+        String filterStatus = status == null || status.isBlank() ? null : status.strip().toUpperCase(java.util.Locale.ROOT);
+        long total = mapper.countOrganizerTickets(orgId, activityId, filterStatus, filterKeyword);
+        var items = mapper.findOrganizerTickets(orgId, activityId, filterStatus, filterKeyword, size,
+                        Math.multiplyExact(page - 1, size)).stream()
+                .map(row -> new ActivityOpsViews.ProviderActivityTicketItem(
+                        row.ticketId(), row.enrollmentId(), row.ticketCode(), row.status(), row.enrollmentStatus(),
+                        row.participantName(), row.participantRelation(), row.participantAge(), row.unitAmountMinor(),
+                        row.activityId(), row.activityTitle(), row.sessionId(), row.sessionLabel(),
+                        row.startsAt(), row.endsAt(), row.checkedInAt(), row.cancelledAt(), row.createdAt()))
+                .toList();
+        return new ActivityOpsViews.ProviderActivityTicketPage(page, size, total, (long) page * size < total, items);
+    }
+
+    private ActivityRow requireOwnedActivity(UUID organizerId, UUID activityId) {
+        UUID orgId = Objects.requireNonNull(organizerId, "organizerId");
+        ActivityRow row = require(activityId);
+        if (!orgId.equals(row.organizerId())) {
+            throw new OpsException(ActivityOpsError.NOT_FOUND);
+        }
+        return row;
+    }
+
+    private static ActivityDraft scopedActivityDraft(ActivityDraft draft, UUID organizerId, UUID coOrganizerId) {
+        return new ActivityDraft(draft.type(), draft.title(), draft.subtitle(), draft.coverUrl(), draft.galleryUrls(),
+                organizerId, coOrganizerId, draft.cityCode(), draft.venueName(), draft.venueAddress(),
+                draft.scheduleNote(), draft.priceMode(), draft.priceAmountMinor(), draft.minAge(), draft.maxAge(),
+                draft.eligibilityNote(), draft.seatNote(), draft.refundNote(), draft.enrollmentNotice(),
+                draft.waitlistAllowed(), draft.teamEnrollmentAllowed());
+    }
+
     @Transactional(readOnly = true)
     public OpsActivityView activity(UUID activityId) {
         return view(require(activityId));

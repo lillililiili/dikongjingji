@@ -218,6 +218,55 @@ public interface InspectionServiceCatalogMapper {
             @Param("limit") int limit
     );
 
+    /**
+     * Rank verified completions where the work took place. A multi-city service's orders in
+     * other cities do not prevent a new city from featuring its newly published services.
+     * Both branches use the same visible set and database snapshot. The card itself keeps
+     * the service-wide completion count used on the detail page.
+     * Older IMPORT events record the resulting status in their summary. Reimporting an
+     * active service is an edit; only a transition back to ACTIVE refreshes its listing date.
+     * Directly imported or older listings without a transition use their creation date.
+     */
+    @Select("WITH visible AS (SELECT service.id, service.created_at\n" + FROM_SERVICE + VISIBLE_IN_CITY + """
+            ), local_popular AS (
+                SELECT visible.id, count(*) AS local_completed
+                FROM visible
+                JOIN inspection_reservation reservation ON reservation.service_id = visible.id
+                    AND reservation.city_code = #{cityCode}
+                JOIN inspection_service_order orders ON orders.reservation_id = reservation.id
+                JOIN inspection_fulfilled_order fulfilled ON fulfilled.service_order_id = orders.id
+                GROUP BY visible.id
+            ), selected AS (
+                SELECT id, local_completed, NULL::timestamptz AS published_at FROM local_popular
+                UNION ALL
+                SELECT visible.id, 0, coalesce((
+                    SELECT max(changed_at)
+                    FROM (
+                        SELECT events.*, lag(active) OVER (ORDER BY changed_at, id) AS was_active
+                        FROM (
+                            SELECT id, action, changed_at,
+                                   (action = 'PUBLISH' OR (action = 'IMPORT' AND summary LIKE '%，状态 ACTIVE')) AS active
+                            FROM inspection_catalog_change
+                            WHERE subject_type = 'SERVICE' AND subject_id = visible.id
+                              AND (action IN ('CREATE', 'PUBLISH', 'OFFLINE') OR
+                                   (action = 'IMPORT' AND summary ~ '，状态 (ACTIVE|DISABLED|DELETED)$'))
+                        ) events
+                    ) history
+                    WHERE action = 'PUBLISH' OR (active AND was_active = false)
+                ), visible.created_at)
+                FROM visible
+                WHERE NOT EXISTS (SELECT 1 FROM local_popular)
+            )
+            """ + CARD_COLUMNS + "NULL::double precision distance_meters\n" + FROM_SERVICE + JOIN_METRICS + """
+            JOIN selected ON selected.id = service.id
+            ORDER BY selected.local_completed DESC, selected.published_at DESC, service.id ASC
+            LIMIT #{limit}
+            """)
+    List<ServiceCardRow> findHomeFeatured(
+            @Param("cityCode") String cityCode,
+            @Param("limit") int limit
+    );
+
     @Select("""
             SELECT code, name, subtitle, sort_order
             FROM inspection_category

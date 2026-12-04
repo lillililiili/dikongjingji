@@ -253,6 +253,7 @@ test.describe('线上体验：仿真、结果与记录', () => {
 
   test('SIM-006 我的 → 体验记录：线上体验列表和到馆预约页签', async ({ page, request }) => {
     await signIn(page, session)
+    await page.route('**/api/v1/venue-bookings?**', route => route.fulfill({ status: 503, json: {} }), { times: 1 })
     await request.post(`${API}/api/v1/experience/trials`, { headers: session.headers, data: { experienceId: SOFTWARE } })
 
     await page.goto('/#/pages/mine/index')
@@ -260,6 +261,9 @@ test.describe('线上体验：仿真、结果与记录', () => {
     await expect(page.getByTestId('experience-records')).toBeVisible()
     await expect(page.getByTestId('experience-record-line').first()).toHaveText(/^试用中 · 剩余 2[45]:\d\d$/)
     await page.getByTestId('experience-records-tab-venue').click()
+    await expect(page.getByText('还没有待到馆的预约')).toHaveCount(0)
+    await page.getByTestId('experience-records-venue-retry').click()
+    await expect(page.getByTestId('experience-records-venue-retry')).toHaveCount(0)
     await expect(page.getByTestId('experience-records-all-bookings')).toBeVisible()
     await page.getByTestId('experience-records-tab-online').click()
     await expect(page.locator('[data-testid^="experience-record-"]').filter({ hasText: '图形化编程软件试用' })).toHaveCount(1)
