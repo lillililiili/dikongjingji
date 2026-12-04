@@ -165,7 +165,8 @@ class TradeOpenApiContractTest {
         // 0.10.1：没有应对账商户的历史账期可读取空报告，没有账单导入时间。
         // 0.11.0：标价实物购买按供给预占可售数。
         // 0.12.0（2026-12-02）：退款到账回补库存、收回赠课、业务来源订单完结（接口不变）。
-        assertThat(map(root.get("info")).get("version")).isEqualTo("0.12.0");
+        // 0.12.1（2026-12-03）：普通商户直连模式，只加自检项 MODE。
+        assertThat(map(root.get("info")).get("version")).isEqualTo("0.12.1");
         Map<?, ?> report = map(map(map(root.get("components")).get("schemas")).get("Reconciliation"));
         assertThat(map(map(report.get("properties")).get("importedAt")).get("type"))
                 .isEqualTo(List.of("string", "null"));
