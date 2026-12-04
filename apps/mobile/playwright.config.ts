@@ -29,7 +29,13 @@ export default defineConfig({
   },
   webServer: publicBuild ? undefined : {
     command: 'npm run dev:h5 -- --host 127.0.0.1 --port ' + (new URL(baseURL).port || '80') + ' --strictPort',
-    env: { VITE_INSPECTION_API_BASE_URL: testApi },
+    // 默认城市和 .env.example 一致：用例直接用链接打开的页面（发布需求、搜索、发现、收藏等）在还没有
+    // 页面选过城市时靠它取城市；不带的话这些页面没有城市。
+    env: {
+      VITE_INSPECTION_API_BASE_URL: testApi,
+      VITE_INSPECTION_DEFAULT_CITY_CODE: '370500',
+      VITE_INSPECTION_DEFAULT_CITY_NAME: '东营市',
+    },
     url: baseURL,
     reuseExistingServer: true,
     timeout: 60_000,
