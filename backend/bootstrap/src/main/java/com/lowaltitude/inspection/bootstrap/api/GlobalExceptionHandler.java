@@ -1434,7 +1434,7 @@ public class GlobalExceptionHandler {
             case QUALIFICATION_SELF_REVIEW -> {
                 status = HttpStatus.FORBIDDEN;
                 code = "OPS_QUALIFICATION_SELF_REVIEW";
-                message = "本版材料的经办人不能审核，请交由其他平台运营复核";
+                message = "本版申请由当前账号提交，请由另一位平台运营人员审核";
             }
             case ATTACHMENT_LIMIT -> {
                 status = HttpStatus.CONFLICT;

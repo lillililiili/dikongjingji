@@ -3,7 +3,7 @@ info:
   title: "Organization Signup API"
   version: "1.1.0"
   description: |-
-    2026-12-04：保存草稿、提交、撤回与重审分开。营业执照在提交时必传。提交后材料冻结，平台只读复核，本版经办人须回避。下列早期版本说明以本次变更为准。
+    2026-12-04：保存草稿、提交、撤回与重审分开。营业执照在提交时必传。提交后材料冻结，平台只读复核，由本版正式提交人以外的平台运营审核，协助填报或上传的运营可审核。下列早期版本说明以本次变更为准。
     1.0.1：同键并发重放、原申请内容匹配与首次响应，补齐验证码限频和锁定的 429 应答。
     1.0.0（2026-11-24 商家自助入驻）：商家在 Web 工作台登录页“申请入驻”自己提交机构和资质，拿到账号后登录工作台补附件；
     平台运营仍在运营端“机构与资质”（openapi-ops-organization.yaml）里审核。身份迁移 V012。
@@ -296,7 +296,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/OwnOrganization" }
-        "403": {description: "经办人不能自审或无此权限"}
+        "403": {description: "需要本机构办理资质的权限"}
         "409": {description: "材料缺失、状态已变化或版本冲突"}
   /api/v1/provider/organization/qualification/withdraw:
     post:
@@ -314,7 +314,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/OwnOrganization" }
-        "403": {description: "经办人不能自审或无此权限"}
+        "403": {description: "需要本机构办理资质的权限"}
         "409": {description: "材料缺失、状态已变化或版本冲突"}
   /api/v1/provider/organization/qualification/change:
     post:
@@ -332,7 +332,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/OwnOrganization" }
-        "403": {description: "经办人不能自审或无此权限"}
+        "403": {description: "需要本机构办理资质的权限"}
         "409": {description: "材料缺失、状态已变化或版本冲突"}
   /api/v1/provider/organization/attachments/{attachmentId}/purpose:
     put:
@@ -352,7 +352,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/OwnOrganization" }
-        "403": {description: "经办人不能自审或无此权限"}
+        "403": {description: "需要本机构办理资质的权限"}
         "409": {description: "材料缺失、状态已变化或版本冲突"}
 components:
   securitySchemes:

@@ -3,7 +3,7 @@ info:
   title: "Ops Organization API"
   version: "1.4.0"
   description: |-
-    2026-12-04：保存草稿、提交、撤回与重审分开。营业执照在提交时必传。提交后材料冻结，平台只读复核，本版经办人须回避。下列早期版本说明以本次变更为准。
+    2026-12-04：保存草稿、提交、撤回与重审分开。营业执照在提交时必传。提交后材料冻结，平台只读复核，由本版正式提交人以外的平台运营审核，协助填报或上传的运营可审核。下列早期版本说明以本次变更为准。
     1.3.0（2026-11-24，接口和字段不变）：资质没审核通过的经营机构，商品和服务在 App 不可见（身份迁移 V013 的 listing_suspended）。
     - 运营端新建、商家自助入驻的经营机构一开始就不能上架；资料或附件改动后回到待审核、审核驳回，也不能上架；审核通过就放开。
       批量导入的按有没有资质审核时间。没有资质记录的旧机构不受影响；企业客户不上架，不涉及。
@@ -39,7 +39,7 @@ info:
     - 资质资料只存文字：营业执照上的主体名称（1–160 字）、统一社会信用代码（18 位数字或大写字母，不含 I、O、Z、S、V；
       只校验格式）、经营范围和行业资质说明（各 ≤500 字，可空）。附件只存元数据，文件在对象存储（开发环境是本机目录）。
     - 企业或平台代录可保存草稿；主体名称、统一社会信用代码及标明为营业执照的附件齐备后才能提交。变更草稿期间保留原审核时间；正式提交时清空审核时间并暂停展示。
-    - 提交后材料及附件冻结。审批只针对所见版本；本版经办人不可审批。通过前须核对营业执照，退回须写原因（1–200 字）。
+    - 提交后材料及附件冻结。审批只针对所见版本；由本版正式提交人以外的平台运营审批。通过前须核对营业执照，退回须写原因（1–200 字）。
     - 附件：PDF、JPEG、PNG（按文件头判断，不信客户端类型），≤10 MB，每家最多 10 份（409 OPS_ATTACHMENT_LIMIT）。只经
       …/content 下载（不缓存、按附件下载），不给存储地址。存储没配置时 503 OPS_FILE_STORE_UNAVAILABLE。移除只做标记。
     - 账号：给机构建账号（默认机构就是这家），登录名 4–32 位（小写字母开头，小写字母、数字、_、-），被占用 409
@@ -208,7 +208,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/QualificationReviewPage" }
         "401": {description: "请登录"}
-        "403": {description: "经办人不能自审或无此权限"}
+        "403": {description: "需要平台运营权限"}
         "404": {description: "机构或附件不存在"}
         "409":
           description: "OPS_QUALIFICATION_LOCKED、OPS_VERSION_CONFLICT：仅允许在指定资质状态和版本操作。"
@@ -237,7 +237,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: "OPS_QUALIFICATION_SELF_REVIEW：此版本的填报或提交账号不能审批。"
+          description: "OPS_QUALIFICATION_SELF_REVIEW：当前平台运营账号正式提交了本版申请，须由另一位平台运营审核。"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ApiError" }
@@ -499,7 +499,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/OpsOrganizationDetail" }
         "401": {description: "请登录"}
-        "403": {description: "经办人不能自审或无此权限"}
+        "403": {description: "需要平台运营权限"}
         "404": {description: "机构或附件不存在"}
         "409":
           description: "OPS_QUALIFICATION_LOCKED、OPS_VERSION_CONFLICT：仅允许在指定资质状态和版本操作。"
@@ -522,7 +522,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/OpsOrganizationDetail" }
         "401": {description: "请登录"}
-        "403": {description: "经办人不能自审或无此权限"}
+        "403": {description: "需要平台运营权限"}
         "404": {description: "机构或附件不存在"}
         "409":
           description: "OPS_QUALIFICATION_LOCKED、OPS_VERSION_CONFLICT：仅允许在指定资质状态和版本操作。"
@@ -545,7 +545,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/OpsOrganizationDetail" }
         "401": {description: "请登录"}
-        "403": {description: "经办人不能自审或无此权限"}
+        "403": {description: "需要平台运营权限"}
         "404": {description: "机构或附件不存在"}
         "409":
           description: "OPS_QUALIFICATION_LOCKED、OPS_VERSION_CONFLICT：仅允许在指定资质状态和版本操作。"
@@ -569,7 +569,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/OpsOrganizationDetail" }
         "401": {description: "请登录"}
-        "403": {description: "经办人不能自审或无此权限"}
+        "403": {description: "需要平台运营权限"}
         "404": {description: "机构或附件不存在"}
         "409":
           description: "OPS_QUALIFICATION_LOCKED、OPS_VERSION_CONFLICT：仅允许在指定资质状态和版本操作。"
@@ -678,7 +678,7 @@ components:
       required: [detail, canReview]
       properties:
         detail: {$ref: "#/components/schemas/OpsOrganizationDetail"}
-        canReview: {type: boolean}
+        canReview: {type: boolean, description: "本版待审核且当前平台运营账号与正式提交账号不同时为 true。"}
     QualificationHistory:
       type: object
       additionalProperties: false

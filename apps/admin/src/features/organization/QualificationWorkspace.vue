@@ -156,10 +156,10 @@ onBeforeUnmount(() => { generation++ })
           <span v-if="q?.submittedAt">提交人 {{ q.submittedByName || '—' }} · {{ formatDateTime(q.submittedAt) }}</span>
           <span v-if="data.organization.qualificationReviewedAt">资质审核通过时间 {{ formatDateTime(data.organization.qualificationReviewedAt) }}</span>
         </div>
-        <el-alert v-if="assisting" title="代填、上传附件或代交材料后，本账号须回避审核。如果由你负责审核，请让企业账号自行填报和上传。" type="warning" :closable="false" />
+        <el-alert v-if="assisting && editable" title="你可以代填资料、上传附件。如果由你审核，请让企业账号点击“提交审核”。" type="info" :closable="false" />
         <el-alert v-if="q?.rejectReason" :title="'退回原因：' + q.rejectReason" type="warning" :closable="false" />
         <template v-if="reviewPage && state === 'SUBMITTED'">
-          <el-alert v-if="!canReview" id="qualification-review-restriction" title="当前账号参与过本版材料的办理，不能审核。请由未参与填报、上传或提交的平台运营人员复核。" type="warning" :closable="false" />
+          <el-alert v-if="!canReview" id="qualification-review-restriction" title="本版申请由当前账号提交，请由另一位平台运营人员审核。" type="warning" :closable="false" />
           <el-alert v-else title="请对照营业执照核对企业名称和统一社会信用代码。" type="info" :closable="false" />
           <div class="tools" role="group" aria-label="资质审核操作" :aria-describedby="canReview ? undefined : 'qualification-review-restriction'">
             <el-button type="primary" :disabled="busy || !canReview" @click="beginDecision('APPROVE')">审核通过</el-button>

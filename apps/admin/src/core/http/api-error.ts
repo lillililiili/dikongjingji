@@ -48,7 +48,7 @@ const MESSAGES: Record<string, string> = {
   OPS_QUALIFICATION_NOT_PENDING: '资质资料不是待审核状态，请刷新后再看',
   OPS_QUALIFICATION_INCOMPLETE: '请先上传营业执照，再提交审核',
   OPS_QUALIFICATION_LOCKED: '此版本只读，请刷新后按当前状态办理',
-  OPS_QUALIFICATION_SELF_REVIEW: '本版材料的经办人不能审核，请交由其他平台运营复核',
+  OPS_QUALIFICATION_SELF_REVIEW: '本版申请由当前账号提交，请由另一位平台运营人员审核',
   OPS_ATTACHMENT_LIMIT: '附件数量已到上限（10 份）',
   OPS_FILE_STORE_UNAVAILABLE: '附件存储暂不可用，请稍后再试',
   OPS_QUALIFICATION_NOT_APPROVED: '资质审核通过后才能开通服务商资料',

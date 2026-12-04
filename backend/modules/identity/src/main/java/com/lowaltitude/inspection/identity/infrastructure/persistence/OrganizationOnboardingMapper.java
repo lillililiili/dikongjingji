@@ -216,10 +216,6 @@ public interface OrganizationOnboardingMapper {
     @Select("SELECT EXISTS (SELECT 1 FROM identity_organization_qualification WHERE organization_id=#{id} AND submitted_by=#{actor})")
     boolean submittedBy(@Param("id") UUID id, @Param("actor") UUID actor);
 
-    @Select("SELECT EXISTS (SELECT 1 FROM identity_qualification_editor WHERE organization_id=#{id} AND account_id=#{actor} AND active"
-            + " UNION ALL SELECT 1 FROM identity_organization_qualification WHERE organization_id=#{id} AND submitted_by=#{actor})")
-    boolean contributed(@Param("id") UUID id, @Param("actor") UUID actor);
-
     @Select("SELECT identity_record_qualification(#{id},CAST(#{event} AS varchar),#{actor},#{at})")
     @Options(flushCache = Options.FlushCachePolicy.TRUE)
     Integer snapshot(@Param("id") UUID id, @Param("event") String event, @Param("actor") UUID actor,

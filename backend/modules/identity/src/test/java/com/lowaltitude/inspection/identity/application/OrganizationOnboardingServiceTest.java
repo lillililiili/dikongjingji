@@ -148,10 +148,12 @@ class OrganizationOnboardingServiceTest {
         when(mapper.findQualification(ORG)).thenReturn(qualification("SUBMITTED", 2));
         assertRejected(() -> service.saveDraft(ORG, draft, OPERATOR), Error.QUALIFICATION_LOCKED);
         assertRejected(() -> service.removeAttachment(ORG, UUID.randomUUID(), OPERATOR), Error.QUALIFICATION_LOCKED);
-        when(mapper.contributed(ORG, OPERATOR_ID)).thenReturn(true);
+        when(mapper.submittedBy(ORG, OPERATOR_ID)).thenReturn(true);
+        assertThat(service.qualificationReviewPage(ORG, OPERATOR).canReview()).isFalse();
         assertRejected(() -> service.review(ORG, "APPROVE", null, 2, OPERATOR), Error.QUALIFICATION_SELF_REVIEW);
         assertRejected(() -> service.review(ORG, "REJECT", "请补正", 2, OPERATOR), Error.QUALIFICATION_SELF_REVIEW);
         when(mapper.findQualification(ORG)).thenReturn(qualification("NOT_SUBMITTED", 2));
+        assertThat(service.qualificationReviewPage(ORG, OPERATOR).canReview()).isFalse();
         assertRejected(() -> service.submitQualification(ORG, draft, OPERATOR), Error.VERSION_CONFLICT);
         // 统一社会信用代码只认 18 位数字和大写字母（不含 I、O、Z、S、V）。
         for (String bad : List.of("12345", "0000000000000000O0", "00000000000000000Z", "0000000000000000000")) {
@@ -166,6 +168,7 @@ class OrganizationOnboardingServiceTest {
         when(mapper.findQualification(ORG)).thenReturn(qualification("SUBMITTED", 3));
         when(mapper.findAttachments(ORG)).thenReturn(List.of());
 
+        assertThat(service.qualificationReviewPage(ORG, OPERATOR).canReview()).isTrue();
         assertRejected(() -> service.review(ORG, "APPROVE", null, 3, OPERATOR), Error.QUALIFICATION_INCOMPLETE);
         assertRejected(() -> service.review(ORG, "APPROVE", null, 2, OPERATOR), Error.VERSION_CONFLICT);
 

@@ -129,8 +129,7 @@ public final class OpsOrganizationController {
 
     @GetMapping(ORGANIZATION + "/qualification/review")
     public OpsQualificationReviewPage reviewPage(Authentication authentication, @PathVariable UUID organizationId) {
-        var actor = operator(authentication);
-        return new OpsQualificationReviewPage(service.organization(organizationId), service.mayReview(organizationId, actor));
+        return service.qualificationReviewPage(organizationId, operator(authentication));
     }
 
 

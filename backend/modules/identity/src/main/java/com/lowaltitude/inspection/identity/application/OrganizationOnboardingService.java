@@ -29,6 +29,7 @@ import com.lowaltitude.inspection.identity.infrastructure.persistence.Organizati
 import com.lowaltitude.inspection.identity.infrastructure.persistence.OrganizationOnboardingMapper.AttachmentRow;
 import com.lowaltitude.inspection.identity.infrastructure.persistence.OrganizationOnboardingMapper.OrganizationRow;
 import com.lowaltitude.inspection.identity.infrastructure.persistence.OrganizationOnboardingMapper.QualificationRow;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -262,11 +263,14 @@ public class OrganizationOnboardingService {
         return reopenMaterials(id, version, true, actor);
     }
 
-    @Transactional(readOnly = true)
-    public boolean mayReview(UUID organizationId, Operator actor) {
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public OpsQualificationReviewPage qualificationReviewPage(UUID organizationId, Operator actor) {
         requireOperator(actor);
-        QualificationRow row = mapper.findQualification(organizationId);
-        return row != null && "SUBMITTED".equals(row.status()) && !mapper.contributed(organizationId, actor.accountId());
+        OpsOrganizationDetailView detail = detail(organizationId);
+        boolean canReview = detail.qualification() != null
+                && detail.qualification().status() == OpsQualificationStatus.SUBMITTED
+                && !mapper.submittedBy(organizationId, actor.accountId());
+        return new OpsQualificationReviewPage(detail, canReview);
     }
 
     /** 对已提交的版本核对营业执照或写明退回原因。 */
@@ -295,7 +299,7 @@ public class OrganizationOnboardingService {
         if (current.version() != version) {
             throw new OnboardingException(Error.VERSION_CONFLICT);
         }
-        if (mapper.contributed(id, operator.accountId())) throw new OnboardingException(Error.QUALIFICATION_SELF_REVIEW);
+        if (mapper.submittedBy(id, operator.accountId())) throw new OnboardingException(Error.QUALIFICATION_SELF_REVIEW);
         if (decision == OpsReviewDecision.APPROVE && !hasLicense(id)) {
             AttachmentRow legacy = confirmedLegacyLicense == null ? null : mapper.findAttachment(id, confirmedLegacyLicense);
             if (legacy == null || !"LEGACY".equals(legacy.purpose())) throw new OnboardingException(Error.QUALIFICATION_INCOMPLETE);
