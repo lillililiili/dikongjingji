@@ -217,3 +217,82 @@ test('已有上线活动缺少报名须知，表单在保存前和接口拒绝�
   await expect(page.locator('.activity-edit__status')).toContainText('上线前还差：报名须知')
   expect((await json(request,path,headers)).version).toBe(before.version)
 })
+
+test('活动草稿在保存时提示封面、报名须知和选填图集，补齐必填项后可上线', async ({page, request}) => {
+  test.setTimeout(90_000)
+  for (const origin of [API, admin]) expect(['localhost', '127.0.0.1']).toContain(new URL(origin).hostname)
+  const headers = await operator(request)
+  const base = '/ops/activities'
+  const sample = await json(request, base + '/a2000000-0000-4000-8000-000000000004', headers)
+  const title = '草稿提示验收' + randomUUID().slice(0, 8)
+  const field = (label: string) => page.locator('.el-form-item').filter({
+    has: page.locator('.el-form-item__label', { hasText: new RegExp('^' + label + '$') }),
+  })
+  const box = page.locator('.el-message-box:visible')
+  const both = '上线前请补充封面、报名须知。图集尚未添加（选填）。'
+  const galleryOnly = '图集尚未添加（选填）。'
+  await signIn(page, '/activities/new')
+  await page.getByLabel('活动名称', { exact: true }).fill(title)
+  const organizer = field('主办机构').getByRole('combobox')
+  await organizer.fill(sample.organizer.name)
+  await page.getByRole('option', { name: sample.organizer.name, exact: true }).click()
+  await page.getByPlaceholder('请选择省份 / 城市').fill('东营市')
+  await page.locator('.el-cascader__suggestion-item').filter({ hasText: '东营市' }).click()
+  await page.getByLabel('地点名称').fill('体验馆')
+  await page.getByLabel('详细地址').fill('体验路 1 号')
+  const create = page.getByRole('button', { name: '存为草稿', exact: true })
+  await create.click()
+  await expect(box).toContainText(both)
+  await box.getByRole('button', { name: '取消' }).click()
+  await expect(page.getByLabel('活动名称', { exact: true })).toHaveValue(title)
+  await create.click()
+  const posted = page.waitForResponse(r => r.url().endsWith(base) && r.request().method() === 'POST')
+  await box.getByRole('button', { name: '保存草稿' }).click()
+  const response = await posted
+  expect(response.ok()).toBe(true)
+  const { activityId: id } = await response.json()
+  expect(id).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+  const path = base + '/' + id
+  try {
+    await expect(page.locator('.activity-edit__status .el-tag').first()).toHaveText('草稿')
+    const save = page.getByRole('button', { name: '保存活动信息', exact: true })
+    await save.click()
+    await expect(box).toContainText(both)
+    await box.getByRole('button', { name: '取消' }).click()
+
+    const image = 'https://activity.example.test/cover.png'
+    await page.route(image, route => route.fulfill({ contentType: 'image/png', body: png }))
+    for (const label of ['封面', '图集']) {
+      await field(label).getByPlaceholder('或粘贴受控 https 地址').fill(image)
+      await field(label).getByRole('button', { name: '使用', exact: true }).click()
+    }
+    await page.getByLabel('报名须知').fill('请提前十分钟到场。')
+    await save.click()
+    await expect(box).toBeVisible()
+    await expect(box).not.toContainText('上线前请补充')
+    await expect(box).not.toContainText(galleryOnly)
+    await box.getByRole('button', { name: '取消' }).click()
+    await field('图集').getByRole('button', { name: '删除' }).click()
+    await save.click()
+    await expect(box).toContainText(galleryOnly)
+    await expect(box).not.toContainText('上线前请补充')
+    const updated = page.waitForResponse(r => r.url().endsWith(path) && r.request().method() === 'PUT')
+    await box.getByRole('button', { name: '保存', exact: true }).click()
+    expect((await updated).ok()).toBe(true)
+    const inDays = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString()
+    const session = await request.post(API + '/api/v1' + path + '/sessions', {
+      headers, data: { startsAt: inDays(2), enrollmentClosesAt: inDays(1), capacity: 5 },
+    })
+    expect(session.ok()).toBe(true)
+    await page.reload()
+    await page.getByRole('button', { name: '上线', exact: true }).click()
+    await box.getByRole('button', { name: '上线', exact: true }).click()
+    await expect(page.locator('.activity-edit__status .el-tag').first()).toHaveText('已上线')
+  } finally {
+    psql(`BEGIN;
+      DELETE FROM activity_ops_change WHERE activity_id='${id}';
+      DELETE FROM activity_session WHERE activity_id='${id}';
+      DELETE FROM activity WHERE id='${id}';
+      COMMIT;`)
+  }
+})

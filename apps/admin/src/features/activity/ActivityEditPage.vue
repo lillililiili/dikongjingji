@@ -75,6 +75,14 @@ const locked = computed(() => activity.value?.hasEnrollments ?? false)
 const switchesAvailable = computed(() => enrollmentSwitchesAvailable(form.priceMode))
 const missingText = computed(() => (activity.value?.publishMissing ?? [])
   .map((key) => PUBLISH_FIELD_LABELS[key] ?? key).join('、'))
+const draftReminder = computed(() => {
+  if (!creating.value && activity.value?.status !== 'DRAFT') return ''
+  const missing = (['coverUrl', 'enrollmentNotice'] as const)
+    .filter(key => !form[key].trim()).map(key => PUBLISH_FIELD_LABELS[key])
+  const required = missing.length ? `上线前请补充${missing.join('、')}。` : ''
+  const gallery = form.galleryUrls.some(url => url.trim()) ? '' : '图集尚未添加（选填）。'
+  return required + gallery
+})
 
 function remember(id: string, name: string | null): void {
   if (!id || organizerOptions.value.some((option) => option.id === id)) return
@@ -145,7 +153,11 @@ async function save(): Promise<void> {
   if (!(await formRef.value.validate().catch(() => false))) return
   const current = activity.value
   if (!current) {
-    const confirmed = await confirmAction({ title: '确认新建活动', message: '新建后是草稿，App 上看不到；加好场次、填齐必填项后再上线。', confirmText: '新建' })
+    const confirmed = await confirmAction({
+      title: '确认新建活动',
+      message: `保存后可继续编辑草稿、添加场次。活动上线后才会在 App 展示。${draftReminder.value}`,
+      confirmText: '保存草稿',
+    })
     if (!confirmed) return
     busy.value = true
     try {
@@ -166,9 +178,10 @@ async function save(): Promise<void> {
   const confirmed = await confirmAction({
     title: '确认保存活动信息',
     message: [
-      current.status === 'PUBLISHED' ? '活动已上线，保存后 App 上立刻显示新的内容。' : '保存后在草稿 / 已下线状态，App 上看不到。',
+      current.status === 'PUBLISHED' ? '活动已上线，保存后 App 上立刻显示新的内容。' : '保存后可继续编辑，活动上线后才会在 App 展示。',
+      draftReminder.value,
       ...closing,
-    ].join(' '),
+    ].filter(Boolean).join(' '),
     confirmText: '保存',
   })
   if (!confirmed) return
@@ -282,7 +295,7 @@ onMounted(() => {
         <el-tag :type="statusTag(activity.status)">{{ labelOf(ACTIVITY_STATUS_OPTIONS, activity.status) }}</el-tag>
         <span>第一次上线：{{ formatDateTime(activity.firstPublishedAt) }}</span>
         <span>最后修改：{{ formatDateTime(activity.updatedAt) }}</span>
-        <el-alert v-if="rejectedMissing || missingText" type="warning" :closable="false" show-icon
+        <el-alert v-if="(rejectedMissing || missingText) && (activity.status !== 'DRAFT' || !dirty)" type="warning" :closable="false" show-icon
                   :title="rejectedMissing || `请补全活动资料：${missingText}`" />
         <el-alert v-if="locked" type="info" :closable="false" show-icon
                   title="已有报名：收费方式、主办机构、城市不能再改；单价改了只影响以后的报名。" />
@@ -391,6 +404,7 @@ onMounted(() => {
                     show-word-limit placeholder="App 报名页“报名须知”，一行一段" />
         </el-form-item>
         <el-form-item>
+          <p v-if="draftReminder" class="activity-edit__hint" aria-live="polite">{{ draftReminder }}</p>
           <el-button type="primary" :loading="busy" @click="save">{{ creating ? '存为草稿' : '保存活动信息' }}</el-button>
         </el-form-item>
       </el-form>
