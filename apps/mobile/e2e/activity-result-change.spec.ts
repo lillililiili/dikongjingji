@@ -34,8 +34,9 @@ const T4 = 't5300000-0000-4000-8000-000000000004'
 
 // 10:12 on 3 November (board EnrollRefund / EnrollRefundDetail).
 const BEFORE = new Date('2026-11-03T10:12:00+08:00')
-// 08:45 on the day: signing in (board EnrollResult 已签到).
-const DURING = new Date('2026-11-15T08:45:00+08:00')
+// 09:15 on the day: signed in and the session (09:00–11:30) under way (board EnrollResult 已签到).
+// A check-in before the start no longer starts the day (F09), so the clock has to be past 09:00.
+const DURING = new Date('2026-11-15T09:15:00+08:00')
 // 16:30 on the day: over (已完成 / 未到场).
 const AFTER = new Date('2026-11-15T16:30:00+08:00')
 
