@@ -48,6 +48,13 @@ test('both-platform release includes the native offline push SDK, payment return
   assert.ok(!JSON.stringify(distribute).includes('server-only-sentinel'))
 })
 
+test('APP_NATIVE_PUSH_VERSION=1 selects uni-push 1.0 without a version field', () => {
+  const { modules, distribute } = build({ SYSTEM_NOTICE: true }, { APP_NATIVE_TARGET: 'android', APP_NATIVE_PUSH_VERSION: '1' }, false)
+  assert.deepEqual(modules.Push, {})
+  assert.deepEqual(distribute.sdkConfigs.push.unipush, { offline: true })
+  assert.throws(() => build({ SYSTEM_NOTICE: true }, { APP_NATIVE_TARGET: 'android', APP_NATIVE_PUSH_VERSION: '3' }, false), /APP_NATIVE_PUSH_VERSION/)
+})
+
 test('rejects missing SDK inputs, a development map key and malformed iOS return links', () => {
   assert.throws(() => build({}, { APP_NATIVE_TARGET: 'android' }), /APP_NATIVE_AMAP_ANDROID_KEY/)
   const developmentKey = JSON.parse(readFileSync(source, 'utf8'))['app-plus'].distribute.sdkConfigs.maps.amap.appkey_android

@@ -57,7 +57,12 @@ export function configureCustomerManifest(manifest, features, env, signingReleas
   }
   if (features.SYSTEM_NOTICE) {
     modules.Push = {}
-    sdk.push = { unipush: { version: '2', offline: true } }
+    // uni-push 2.0 is the default. APP_NATIVE_PUSH_VERSION=1 selects the old uni-push 1.0 (the
+    // developer's own Getui application, pushed to from the backend's Getui adapter); HBuilderX
+    // writes that selection without a version field.
+    const pushVersion = env.APP_NATIVE_PUSH_VERSION?.trim() || '2'
+    if (!['1', '2'].includes(pushVersion)) throw new Error('APP_NATIVE_PUSH_VERSION must be 1 or 2.')
+    sdk.push = { unipush: pushVersion === '1' ? { offline: true } : { version: '2', offline: true } }
   }
   return manifest
 }
