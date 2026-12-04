@@ -141,6 +141,12 @@ function selectSession(session: ActivitySession): void {
   askedForSession.value = false
 }
 
+function previewGallery(url: string): void {
+  if (activity.value) {
+    uni.previewImage({ current: url, urls: activity.value.gallery.map((image) => image.url) })
+  }
+}
+
 function runIntent(intent: ActivityIntent): void {
   // 团队报名 (S5-3, preview builds): the team form, on the session picked here or the first one open.
   if (intent.type === 'TEAM_ENROLL' && ACTIVITY_PREVIEW_ENABLED && activity.value
@@ -418,6 +424,22 @@ onShow(() => {
             <view v-if="activity.refundNote" class="activity-detail__row activity-detail__row--top">
               <text class="activity-detail__row-label">退改规则</text>
               <text class="activity-detail__row-value">{{ activity.refundNote }}</text>
+            </view>
+          </view>
+
+          <view v-if="activity.gallery.length" class="activity-detail__card" data-testid="activity-detail-gallery">
+            <text class="activity-detail__section-title">活动图集</text>
+            <view class="activity-detail__gallery">
+              <button
+                v-for="(photo, index) in activity.gallery"
+                :key="photo.url"
+                class="activity-detail__photo"
+                role="button"
+                :aria-label="`查看活动图集第 ${index + 1} 张`"
+                @click="previewGallery(photo.url)"
+              >
+                <image class="activity-detail__photo-image" :src="photo.url" :alt="photo.alt" mode="aspectFill" />
+              </button>
             </view>
           </view>
         </view>
@@ -857,6 +879,27 @@ button::after {
   color: #627187;
   font-size: 12px;
   line-height: 17px;
+}
+
+.activity-detail__gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.activity-detail__photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #eef2f8;
+}
+
+.activity-detail__photo-image {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 /* Board ActDetail: 6px more after 收藏 before the main button. */

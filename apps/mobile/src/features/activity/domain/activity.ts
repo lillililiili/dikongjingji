@@ -93,6 +93,7 @@ export interface ActivityDetail {
   title: string
   subtitle: string | null
   coverImage: ActivityImage | null
+  gallery: ActivityImage[]
   price: ActivityPrice
   ageRange: ActivityAgeRange
   enrollmentStatus: ActivityEnrollmentStatus

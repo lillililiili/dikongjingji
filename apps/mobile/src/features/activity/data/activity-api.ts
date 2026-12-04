@@ -64,6 +64,7 @@ interface ActivityDetailDto {
   title: string
   subtitle: string | null
   coverImage: MediaAssetDto | null
+  gallery?: (MediaAssetDto | null)[]
   price: ActivityPriceDto
   ageRange: ActivityAgeRange
   enrollmentStatus: ActivityEnrollmentStatus
@@ -130,6 +131,7 @@ function toDetail(dto: ActivityDetailDto): ActivityDetail {
     title: dto.title,
     subtitle: dto.subtitle,
     coverImage: toImage(dto.coverImage),
+    gallery: (dto.gallery ?? []).map(toImage).filter((image): image is ActivityImage => image !== null),
     price: toPrice(dto.price),
     ageRange: { minAge: dto.ageRange.minAge, maxAge: dto.ageRange.maxAge },
     enrollmentStatus: dto.enrollmentStatus,

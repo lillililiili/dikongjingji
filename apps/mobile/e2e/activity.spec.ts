@@ -351,6 +351,39 @@ test.describe('活动详情', () => {
     await page.getByTestId('activity-detail-back').click()
     await expect(page.getByTestId('activity-channel')).toBeVisible()
   })
+
+  test('ACT-107 活动图集按后台顺序显示，可点开指定大图，空图集不占位', async ({ page }) => {
+    const photos = ['field', 'tree'].map((name) => ({
+      url: `https://gallery.example.test/${name}.png`, alt: name,
+    }))
+    let gallery = photos
+    await page.route('https://gallery.example.test/**', (route) => route.fulfill({
+      path: resolve(__dirname, '../src/static/app-icons/zhixiang-hdpi.png'),
+      contentType: 'image/png',
+    }))
+    await page.route(`**${ACTIVITIES_PATH}/${OPEN_DAY_ID}?**`, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...await response.json(), gallery } })
+    })
+    await page.goto(`/#/pages/activity/detail?activityId=${OPEN_DAY_ID}&cityCode=370500`)
+    const album = page.getByTestId('activity-detail-gallery')
+    const pictures = album.locator('uni-image > div')
+    await expect(pictures).toHaveCount(2)
+    for (const [index, photo] of photos.entries()) {
+      await expect(pictures.nth(index)).toHaveCSS('background-image', `url("${photo.url}")`)
+    }
+    await album.getByRole('button', { name: '查看活动图集第 2 张' }).click()
+    const enlarged = page.locator('#u-a-p img').nth(1)
+    await expect(enlarged).toHaveAttribute('src', photos[1].url)
+    await expect(enlarged).toBeInViewport({ ratio: 0.9 })
+    await enlarged.click()
+    await expect(enlarged).toHaveCount(0)
+
+    gallery = []
+    await page.reload()
+    await expect(page.getByTestId('activity-detail-title')).toBeVisible()
+    await expect(album).toHaveCount(0)
+  })
 })
 
 test('VIS-ACT 频道与详情在 320/375/430 无横向溢出并留存截图', async ({ page }) => {
