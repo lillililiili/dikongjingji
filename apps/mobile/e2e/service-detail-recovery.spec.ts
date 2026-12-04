@@ -1,5 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { signInAsCustomer } from './support/customer-session'
+
 const SERVICE_ID = '33333333-3333-3333-3333-333333333333'
 const MISSING_SERVICE_ID = '12345678-1234-4234-8234-123456789012'
 const DETAIL_PATH = `/api/v1/inspection/services/${SERVICE_ID}`
@@ -92,7 +94,8 @@ test.describe('M03 不可用时的恢复', () => {
     expect(page.url()).toContain('source=CATEGORY')
   })
 
-  test('SDR-104 断网恢复后重新加载，详情和预约都可用', async ({ page }) => {
+  test('SDR-104 断网恢复后重新加载，详情和预约都可用', async ({ page, request }) => {
+    await signInAsCustomer(page, request)
     let offline = true
     await page.route(`**${DETAIL_PATH}?*`, async (route) => {
       if (offline) await route.abort('internetdisconnected')

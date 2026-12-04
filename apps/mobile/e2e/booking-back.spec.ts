@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
+import { signInAsCustomer } from './support/customer-session'
+
 const SERVICE_ID = '33333333-3333-3333-3333-333333333333'
 const SERVICES_PATH = '/api/v1/inspection/services'
 const DETAIL_PATH = `${SERVICES_PATH}/${SERVICE_ID}`
@@ -97,7 +99,8 @@ test.describe('M04 返回', () => {
     await expectDetail(page, details)
   })
 
-  test('BKB-103 正常路径进入后刷新，返回到详情且不重载', async ({ page }) => {
+  test('BKB-103 正常路径进入后刷新，返回到详情且不重载', async ({ page, request }) => {
+    await signInAsCustomer(page, request)
     const details = collectRequests(page, DETAIL_PATH)
 
     await openBookingFromHome(page)
@@ -107,7 +110,8 @@ test.describe('M04 返回', () => {
     await expectDetail(page, details)
   })
 
-  test('BKB-104 正常路径不刷新，走页面栈返回', async ({ page }) => {
+  test('BKB-104 正常路径不刷新，走页面栈返回', async ({ page, request }) => {
+    await signInAsCustomer(page, request)
     const details = collectRequests(page, DETAIL_PATH)
 
     await openBookingFromHome(page)

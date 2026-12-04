@@ -1,5 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { signInAsCustomer } from './support/customer-session'
+
 const SERVICE_ID = '33333333-3333-3333-3333-333333333333'
 const SERVICES_PATH = '/api/v1/inspection/services'
 const DETAIL_PATH = `${SERVICES_PATH}/${SERVICE_ID}`
@@ -43,7 +45,8 @@ test.describe('M04 查服务', () => {
     await expect(page.locator('.booking-state')).toHaveCount(0)
   })
 
-  test('BKL-102 从 M03 进入时，排名靠后的服务也能预约', async ({ page }) => {
+  test('BKL-102 从 M03 进入时，排名靠后的服务也能预约', async ({ page, request }) => {
+    await signInAsCustomer(page, request)
     await hideServiceFromList(page)
     await page.goto(DETAIL_URL)
     await expect(page.locator('.inspection-service-detail__content')).toBeVisible()
@@ -66,7 +69,8 @@ test.describe('M04 查服务', () => {
     expect(lists).toHaveLength(0)
   })
 
-  test('BKL-104 M04 的巡检项目和 M03 的服务内容一致', async ({ page }) => {
+  test('BKL-104 M04 的巡检项目和 M03 的服务内容一致', async ({ page, request }) => {
+    await signInAsCustomer(page, request)
     await page.goto(DETAIL_URL)
     await expect(page.locator('.inspection-scope__name').first()).toBeVisible()
     const offered = await page.locator('.inspection-scope__name').allInnerTexts()
@@ -105,7 +109,8 @@ test.describe('M04 查服务', () => {
     await expect(page.locator('.inspection-booking__footer')).toHaveCount(0)
   })
 
-  test('BKL-107 M03 打开后项目才被停用，M04 仍拦得住', async ({ page }) => {
+  test('BKL-107 M03 打开后项目才被停用，M04 仍拦得住', async ({ page, request }) => {
+    await signInAsCustomer(page, request)
     await page.goto(DETAIL_URL)
     await expect(page.locator('.inspection-service-detail__content')).toBeVisible()
     await page.route(`**${DETAIL_PATH}?*`, withoutBookableItems)

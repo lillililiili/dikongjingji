@@ -1,5 +1,7 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { signInAsCustomer } from './support/customer-session'
+
 const SERVICE_ID = '33333333-3333-3333-3333-333333333333'
 const MISSING_SERVICE_ID = '12345678-1234-4234-8234-123456789012'
 const DETAIL_PATH = `/api/v1/inspection/services/${SERVICE_ID}`
@@ -94,7 +96,8 @@ test.describe('M04 不可用时的恢复', () => {
     await expect(page.locator('[data-testid^="catalog-service-"]').first()).toBeVisible()
   })
 
-  test('BKR-102 城市没有这项服务时，能换城市完成预约入口', async ({ page }) => {
+  test('BKR-102 城市没有这项服务时，能换城市完成预约入口', async ({ page, request }) => {
+    await signInAsCustomer(page, request)
     await page.goto(bookingUrl(`?serviceId=${SERVICE_ID}&cityCode=370200`))
     await expectUnavailable(page)
 
@@ -108,7 +111,8 @@ test.describe('M04 不可用时的恢复', () => {
     expect(new URL(page.url()).hash).toContain('cityCode=370500')
   })
 
-  test('BKR-103 从目录进来时跳过详情，回到原来的目录', async ({ page }) => {
+  test('BKR-103 从目录进来时跳过详情，回到原来的目录', async ({ page, request }) => {
+    await signInAsCustomer(page, request)
     await openCatalogFromHome(page)
     await page.getByTestId(`catalog-service-${SERVICE_ID}`).click()
     await reserveAfterServiceIsGone(page)
@@ -128,7 +132,8 @@ test.describe('M04 不可用时的恢复', () => {
     await expect.poll(() => page.evaluate(() => getCurrentPages().length)).toBe(2)
   })
 
-  test('BKR-104 从首页精选进来时回到首页', async ({ page }) => {
+  test('BKR-104 从首页精选进来时回到首页', async ({ page, request }) => {
+    await signInAsCustomer(page, request)
     await page.goto('/#/pages/home/index')
     await expect(page.getByTestId('home-city')).toContainText('东营')
     await page.evaluate((id) => {
@@ -145,7 +150,8 @@ test.describe('M04 不可用时的恢复', () => {
     await expect(page.getByTestId('inspection-detail')).toHaveCount(0)
   })
 
-  test('BKR-105 只打开了详情就预约时，打开目录而不是回详情', async ({ page }) => {
+  test('BKR-105 只打开了详情就预约时，打开目录而不是回详情', async ({ page, request }) => {
+    await signInAsCustomer(page, request)
     await page.goto(`/#/pages/service/inspection/detail?serviceId=${SERVICE_ID}&cityCode=370500`)
     await reserveAfterServiceIsGone(page)
     await expectUnavailable(page)
