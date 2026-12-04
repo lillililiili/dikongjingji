@@ -98,6 +98,9 @@ test('SET-002 同一账号真实续期时，原请求仍可显示设置和注销
   try {
     await openSignedIn(page, account.token, settings)
     await received.wait
+    // The access token carries its issue time in whole seconds: renewed within the second it was
+    // issued, the "new" token is the same string. Let that second pass first.
+    await page.waitForTimeout(1100)
     const refreshed = await request.post(API + '/api/v1/auth/refresh', { data: { refreshToken: account.refreshToken } })
     expect(refreshed.ok()).toBe(true)
     const { accessToken } = await refreshed.json()

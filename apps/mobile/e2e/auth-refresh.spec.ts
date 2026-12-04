@@ -188,6 +188,8 @@ test.describe('登录续期', () => {
     page.on('response', (response) => {
       if (response.url().endsWith('/api/v1/auth/refresh')) refreshes.push(response.status())
     })
+    // 访问令牌的签发时间只到秒：登录后同一秒内续期，换回来的是同一个字符串，上面的拦截会把它也当成过期的。
+    await page.waitForTimeout(1100)
     await page.reload()
 
     // 续期前卡片先显示“已登录”，所以等续期回来、读到账号名字后再看。

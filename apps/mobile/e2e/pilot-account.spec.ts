@@ -10,9 +10,16 @@ test.skip(!process.env.E2E_PILOT_URL, '需要单独启动飞手 H5，并指定 E
 test.use({ trace: 'off', screenshot: 'off' })
 test.describe.configure({ timeout: 90_000 })
 
+// uni-app H5 passes an input's value to v-model at most once per 100 ms, so a click straight after
+// fill() can still read the previous value. Wait out that window before submitting.
+async function inputSettled(page: Page) {
+  await page.waitForTimeout(150)
+}
+
 async function fillLogin(page: Page, phone: string, password: string) {
   await page.locator('#phone input').fill(phone)
   await page.locator('#password input').fill(password)
+  await inputSettled(page)
 }
 
 async function createPilot(request: APIRequestContext, licensed = false) {
@@ -42,6 +49,7 @@ async function fillPasswords(page: Page, current: string, next: string, repeat =
   await page.locator('#current input').fill(current)
   await page.locator('#next input').fill(next)
   await page.locator('#repeat input').fill(repeat)
+  await inputSettled(page)
   await page.getByRole('button', { name: '保存新密码' }).click()
 }
 
@@ -294,11 +302,13 @@ test('登录需主动同意，资料与提醒来自后台，改密码注销旧�
   await expect(page.getByText('请先阅读并勾选用户协议与隐私政策')).toBeVisible()
   await page.getByText('我已阅读并同意', { exact: true }).click()
   await page.locator('#password input').fill(randomUUID())
+  await inputSettled(page)
   const rejected = page.waitForResponse(r => r.url().endsWith('/api/v1/auth/login'))
   await login.click()
   expect((await rejected).ok()).toBe(false)
   await expect(page.getByRole('alert')).toHaveText(/\S/)
   await page.locator('#password input').fill(initialPassword)
+  await inputSettled(page)
   await page.getByText('登录飞手端', { exact: true }).click()
   await expect(page).toHaveURL(/pages\/hall/)
   const refresh = page.getByRole('button', { name: '刷新', exact: true })
@@ -323,9 +333,11 @@ test('登录需主动同意，资料与提醒来自后台，改密码注销旧�
   await page.locator('#current input').fill('wrong-' + randomUUID())
   await page.locator('#next input').fill(next)
   await page.locator('#repeat input').fill(next)
+  await inputSettled(page)
   await page.getByText('保存新密码', { exact: true }).click()
   await expect(page.getByRole('alert')).toHaveText('当前密码不正确')
   await page.locator('#current input').fill(initialPassword)
+  await inputSettled(page)
   await page.getByText('保存新密码', { exact: true }).click()
   await expect(page.getByText('登录飞手端', { exact: true })).toBeVisible()
   expect(

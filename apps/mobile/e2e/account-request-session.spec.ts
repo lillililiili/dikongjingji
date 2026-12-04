@@ -75,9 +75,13 @@ for (const change of ['switch', 'renew'] as const) {
       await expect.poll(() => owners.length).toBe(1)
       let next = other?.token
       if (!next) {
+        // The access token carries its issue time in whole seconds: renewed within the second it was
+        // issued, the "new" token is the same string and the page has nothing to switch to.
+        await page.waitForTimeout(1100)
         const rotated = await request.post(API + '/api/v1/auth/refresh', { data: { refreshToken: first.refreshToken } })
         expect(rotated.ok()).toBe(true)
         next = (await rotated.json()).accessToken as string
+        expect(next).not.toBe(first.token)
       }
       await page.evaluate(value => localStorage.setItem('inspection.accessToken', value), next)
       const response = page.waitForResponse(r => r.url().endsWith(preferences) && r.status() === 401)

@@ -66,6 +66,9 @@ async function pullToRefresh(page: Page, visitId: string) {
   const response = page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith('/' + visitId))
   // Real touch events travel through the same uni-app H5 pull-down hook as a handheld browser.
   await page.evaluate(() => window.scrollTo(0, 0))
+  // uni-app H5 ignores a pull that starts while the previous refresh is still closing (about 350 ms
+  // after the page stops it), so wait until the refresher is idle again.
+  await expect(page.locator('[class*="uni-page-refresh--"]')).toHaveCount(0)
   const session = await page.context().newCDPSession(page)
   try {
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 160, y: 100 }] })
