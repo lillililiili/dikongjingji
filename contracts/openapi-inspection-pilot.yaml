@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
   title: 飞手与本机构巡检、通用服务飞行作业
-  version: 1.1.0
+  version: 1.1.1
   description: >
     飞手和服务商操作员各自使用已有的账号密码登录接口签发的访问令牌。飞手工作账号只归一个服务商。
     巡检服务单在客户确认方案时保存飞手派工资格。之后修改目录中的作业方式只影响新确认的服务单。
     新确认的纯地面机器人服务不进入飞手大厅；既有飞行服务单仍按付款、排期、机构及任务归属判断可见性和操作权限。
     所有操作均在服务端校验当前机构。每次写操作使用同一个 UUID 重试。需要 If-Match 的操作取巡检次、飞行作业或飞手资料的当前版本。
+    1.1.1（2026-12-03）写明只有航拍、测绘订单能发布飞行作业，接口没有变。
     返回 401 表示需重新登录，403 表示身份或权限不符，404 表示资源不可见，409/412 表示状态或版本已变化。
 security: [{bearer: []}]
 paths:
@@ -158,6 +159,7 @@ paths:
     post:
       operationId: createServiceOrderFlightTask
       summary: 付款后发布一项作业，可同时指定本机构在职飞手
+      description: 只有航拍（AERIAL）、测绘（SURVEY）订单能发布飞行作业；设备维护、技术支持订单回 409 PILOT_STATE_CONFLICT。
       parameters: [{$ref: '#/components/parameters/key'}]
       requestBody:
         required: true
@@ -170,7 +172,7 @@ paths:
                 title: {type: string, minLength: 1, maxLength: 80, description: 大厅可公开展示的作业内容}
                 plannedStartAt: {type: string, format: date-time}
                 pilotId: {type: [string,'null'], format: uuid}
-      responses: {'201': {$ref: '#/components/responses/FlightTask'}, '409': {description: 服务订单状态不支持派工}}
+      responses: {'201': {$ref: '#/components/responses/FlightTask'}, '409': {description: 服务订单的类型或状态不支持派工}}
   /api/v1/provider/service-orders/{orderId}/flight-tasks/{id}/pilot:
     parameters: [{$ref: '#/components/parameters/order'}, {$ref: '#/components/parameters/id'}]
     put:
