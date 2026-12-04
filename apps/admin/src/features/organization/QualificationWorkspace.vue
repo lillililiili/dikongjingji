@@ -163,13 +163,11 @@ watch(() => route.fullPath, load, { immediate: true })
         </el-descriptions>
         <section ref="licenseField" tabindex="-1" aria-label="营业执照" :aria-invalid="!!fileError">
           <h3>{{ editable ? '营业执照（提交必传）' : '资质附件' }}</h3>
-          <template v-if="editable">
-            <div class="tools">
-              <el-upload :disabled="busy" :show-file-list="false" accept="application/pdf,image/jpeg,image/png" :before-upload="(f: UploadRawFile) => upload(f, 'BUSINESS_LICENSE')"><el-button :disabled="busy">上传营业执照</el-button></el-upload>
-              <el-upload :disabled="busy" :show-file-list="false" accept="application/pdf,image/jpeg,image/png" :before-upload="(f: UploadRawFile) => upload(f, 'SUPPORTING')"><el-button :disabled="busy">上传其他附件</el-button></el-upload>
-            </div>
-            <p>支持 PDF、JPG、PNG，单份不超过 10 MB，最多 10 份。</p>
-          </template>
+          <div v-if="editable" class="tools">
+            <el-upload :disabled="busy" :show-file-list="false" accept="application/pdf,image/jpeg,image/png" :before-upload="(f: UploadRawFile) => upload(f, 'BUSINESS_LICENSE')"><el-button :disabled="busy">上传营业执照</el-button></el-upload>
+            <el-upload :disabled="busy" :show-file-list="false" accept="application/pdf,image/jpeg,image/png" :before-upload="(f: UploadRawFile) => upload(f, 'SUPPORTING')"><el-button :disabled="busy">上传其他附件</el-button></el-upload>
+          </div>
+          <p>支持 PDF、JPG、PNG，单份不超过 10 MB。至少上传一份，最多 10 份。</p>
           <p v-if="fileError" role="alert" class="field-error">{{ fileError }}</p>
           <el-table :data="data.attachments" empty-text="还没有附件" size="small" border>
             <el-table-column label="文件"><template #default="{row}"><el-button link type="primary" @click="download(row as OpsAttachment)">{{ row.fileName }}</el-button></template></el-table-column>
