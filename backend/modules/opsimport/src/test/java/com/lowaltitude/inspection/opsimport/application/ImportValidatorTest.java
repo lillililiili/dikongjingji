@@ -155,6 +155,8 @@ class ImportValidatorTest {
                 tuple("03e-mall-offers.csv", 6, "sku_ref"),
                 tuple("03e-mall-offers.csv", 6, "stock_quantity"),
                 tuple("03e-mall-offers.csv", 6, "shipping_fee_minor"));
+        assertThat(ImportTemplates.OFFERS.column("price_amount_minor").orElseThrow().rule().check("0"))
+                .contains("大于 0");
     }
 
     @Test

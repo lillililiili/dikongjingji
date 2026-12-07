@@ -238,6 +238,12 @@ class MallCatalogOpsServiceTest {
         given(product("BUY", "DRAFT", null), List.of(sku("ACTIVE")), List.of(offer("DISABLED", null, "ITEM")));
         assertRejected(() -> service.changeOfferStatus(PRODUCT, OFFER, "ACTIVATE", 2, OPERATOR), Error.OFFER_INCOMPLETE);
 
+        given(product("BUY", "DRAFT", null), List.of(sku("ACTIVE")), List.of(offer("DISABLED", 0L, "ITEM")));
+        assertRejected(() -> service.changeOfferStatus(PRODUCT, OFFER, "ACTIVATE", 2, OPERATOR), Error.OFFER_INCOMPLETE);
+        assertThatThrownBy(() -> service.createOffer(PRODUCT, UUID.randomUUID(), draft(0L, "ITEM", true, null), OPERATOR))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("price is invalid");
+
         given(product("BUY", "DRAFT", null), List.of(sku("DISABLED")), List.of(offer("DISABLED", 100L, "ITEM")));
         assertRejected(() -> service.changeOfferStatus(PRODUCT, OFFER, "ACTIVATE", 2, OPERATOR), Error.OFFER_INCOMPLETE);
 

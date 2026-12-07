@@ -54,4 +54,69 @@ describe('可售库存编辑', () => {
       page.unmount()
     }
   })
+
+  it('允许输入 0 元且失焦不拦截，点击保存时阻止提交并显示红色提示，改为有效价格后可正常保存', async () => {
+    confirmAction.mockClear()
+    confirmAction.mockResolvedValue(true)
+    const offer: OpsOffer = {
+      offerId: 'o1', skuId: 's1', skuName: '标准版', merchantId: 'm1', merchantName: '商家',
+      merchantKind: 'LOCAL_STORE', cityCode: null, cityName: null, priceAmountMinor: 100,
+      priceUnit: 'ITEM', stockQuantity: 2, expressAvailable: true, shippingFeeMinor: 0, pickupPoint: null,
+      deliveryNote: null, shippingNote: null, fulfilledFrom: null, status: 'ACTIVE',
+      merchantCollecting: true, updatedAt: '2026-11-27T00:00:00Z', version: 3,
+    }
+    const detail: OpsProductDetail = {
+      product: {
+        productId: 'p1', category: 'ROBOT', name: '机器人', saleMode: 'BUY', status: 'PUBLISHED',
+        summary: '测试商品', coverUrl: null, experienceBadge: null, sortOrder: 1, createdAt: offer.updatedAt,
+        updatedAt: offer.updatedAt, version: 1, ownerOrganizationId: offer.merchantId, ownerName: offer.merchantName, deletable: false,
+      },
+      sellingPoints: [], specs: [], packItems: [], gallery: [], introBlocks: [], publishBlockers: [],
+      skus: [{ skuId: offer.skuId, name: offer.skuName, sortOrder: 1, status: 'ACTIVE', version: 1 }], offers: [offer],
+    }
+    const updateOffer = vi.fn().mockResolvedValue(detail)
+    const page = mount(OfferDialog, {
+      props: { api: { ...createCatalogApi(recordingClient().http), updateOffer }, detail, target: offer, merchant: true },
+      global: { plugins: [ElementPlus] }, attachTo: document.body,
+    })
+    try {
+      await vi.waitFor(() => expect(document.querySelector('input[placeholder="启用前必填"]')).toBeTruthy())
+      await flushPromises()
+      const priceInput = document.querySelector<HTMLInputElement>('input[placeholder="启用前必填"]')!
+
+      // 1. 输入 0 并失焦：值保持 0（不被自动改回 0.01），且失焦时不弹红色错误提示。
+      priceInput.value = '0'
+      priceInput.dispatchEvent(new Event('input', { bubbles: true }))
+      priceInput.dispatchEvent(new Event('change', { bubbles: true }))
+      priceInput.dispatchEvent(new FocusEvent('blur'))
+      await flushPromises()
+      expect(Number(priceInput.value)).toBe(0)
+      expect(document.body.querySelector('.el-form-item__error')).toBeNull()
+
+      // 2. 点击保存：阻止提交并在价格输入框下方显示指定红色提示文案。
+      const save = [...document.body.querySelectorAll<HTMLButtonElement>('.el-dialog__footer button')]
+        .find(button => button.textContent?.trim() === '保存')!
+      save.click()
+      await vi.waitFor(() => {
+        expect(document.body.querySelector('.el-form-item__error')?.textContent?.trim())
+          .toBe('价格输入错误，商品价格不能是0元，最少是0.01元。')
+      })
+      expect(confirmAction).not.toHaveBeenCalled()
+      expect(updateOffer).not.toHaveBeenCalled()
+
+      // 3. 重新输入非 0 有效价格（如 19.9）：红色提示清除，点击保存可正常提交。
+      priceInput.value = '19.9'
+      priceInput.dispatchEvent(new Event('input', { bubbles: true }))
+      priceInput.dispatchEvent(new Event('change', { bubbles: true }))
+      priceInput.dispatchEvent(new FocusEvent('blur'))
+      await vi.waitFor(() => expect(document.body.querySelector('.el-form-item__error')).toBeNull())
+
+      save.click()
+      await vi.waitFor(() => expect(updateOffer).toHaveBeenCalledWith(
+        'p1', 'o1', expect.objectContaining({ priceAmountMinor: 1990 }), 3,
+      ))
+    } finally {
+      page.unmount()
+    }
+  })
 })

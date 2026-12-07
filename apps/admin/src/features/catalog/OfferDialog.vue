@@ -23,7 +23,7 @@ import {
   type OpsOffer,
   type OpsProductDetail,
 } from './catalog-api'
-import { offerRules } from './catalog-rules'
+import { offerRules, priceProblem } from './catalog-rules'
 import { emptyOfferForm, offerFormFrom, toOfferDraft, type OfferForm } from './offer-form'
 
 const props = defineProps<{
@@ -67,6 +67,12 @@ watch(() => props.target, (target) => {
   formRef.value?.clearValidate()
   if (target === 'new' && !props.merchant) void searchMerchants('')
 }, { immediate: true })
+
+watch(() => form.priceYuan, () => {
+  if (!priceProblem(saleMode.value, form.priceYuan)) {
+    formRef.value?.clearValidate('priceYuan')
+  }
+})
 
 async function searchMerchants(keyword: string): Promise<void> {
   merchantsLoading.value = true

@@ -669,7 +669,7 @@ public class MallCatalogOpsService {
         if (!OpsSkuStatus.ACTIVE.name().equals(skuStatus)) {
             throw new MallOpsException(Error.OFFER_INCOMPLETE);
         }
-        if (saleMode != MallSaleMode.INQUIRY && priceAmountMinor == null) {
+        if (saleMode != MallSaleMode.INQUIRY && (priceAmountMinor == null || priceAmountMinor < 1)) {
             throw new MallOpsException(Error.OFFER_INCOMPLETE);
         }
         if (saleMode == MallSaleMode.BUY && !payments.canCollect(merchantId)) {
@@ -694,7 +694,7 @@ public class MallCatalogOpsService {
             throw new IllegalArgumentException("price unit does not fit the sale mode");
         }
         Long price = draft.priceAmountMinor();
-        if (price != null && (price < 0 || price > MAX_PRICE_MINOR)) {
+        if (price != null && (price < 1 || price > MAX_PRICE_MINOR)) {
             throw new IllegalArgumentException("price is invalid");
         }
         if (saleMode == MallSaleMode.INQUIRY && price != null) {

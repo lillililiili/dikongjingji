@@ -1164,9 +1164,9 @@ components:
           description: "不填表示全国可售"
         priceAmountMinor:
           type: ["integer", "null"]
-          minimum: 0
+          minimum: 1
           maximum: 10000000000
-          description: "分；询价商品必须不填，购买和租赁启用前必须填"
+          description: "分（至少 1 分，即 0.01 元）；询价商品必须不填，购买和租赁启用前必须填"
         priceUnit:
           $ref: "#/components/schemas/MallPriceUnit"
         stockQuantity:
@@ -1204,7 +1204,7 @@ components:
           pattern: "^[0-9]{6}$"
         priceAmountMinor:
           type: ["integer", "null"]
-          minimum: 0
+          minimum: 1
           maximum: 10000000000
         priceUnit:
           $ref: "#/components/schemas/MallPriceUnit"

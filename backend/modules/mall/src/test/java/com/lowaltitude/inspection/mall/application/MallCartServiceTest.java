@@ -134,9 +134,10 @@ class MallCartServiceTest {
         Offer halfDay = mapper.offer(buy(FACTORY, 20000).saleMode("RENT").unit("HALF_DAY"));
         Offer inquiry = mapper.offer(buy(FACTORY, null).saleMode("INQUIRY"));
         Offer unpriced = mapper.offer(buy(FACTORY, null));
+        Offer zeroPriced = mapper.offer(buy(FACTORY, 0));
         Offer perDay = mapper.offer(buy(FACTORY, 9900).unit("DAY"));
 
-        for (Offer offer : List.of(rental, halfDay, inquiry, unpriced, perDay)) {
+        for (Offer offer : List.of(rental, halfDay, inquiry, unpriced, zeroPriced, perDay)) {
             assertRejected(() -> service.add(ACCOUNT, offer.id, 1, DONGYING), Error.NOT_PURCHASABLE);
         }
         assertThat(mapper.lines).isEmpty();

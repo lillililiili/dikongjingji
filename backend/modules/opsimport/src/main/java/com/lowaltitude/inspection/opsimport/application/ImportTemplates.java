@@ -143,6 +143,17 @@ final class ImportTemplates {
         };
     }
 
+    /** 商品供给单价：正整数，单位分，至少 1 分（0.01 元）。 */
+    static Rule positiveMoney() {
+        return value -> {
+            String problem = money().check(value);
+            if (problem != null) {
+                return problem;
+            }
+            return Long.parseLong(value) < 1 ? "价格要大于 0（至少 1 分，即 0.01 元）" : null;
+        };
+    }
+
     static Rule bool() {
         return oneOf("true", "false");
     }
@@ -291,7 +302,7 @@ final class ImportTemplates {
             req("merchant_organization_code", ORG_CODE),
             req("merchant_kind", oneOf("FACTORY_DIRECT", "AUTHORIZED_DEALER", "LOCAL_STORE")),
             opt("city_code", CITY),
-            opt("price_amount_minor", money()),
+            opt("price_amount_minor", positiveMoney()),
             req("price_unit", oneOf("ITEM", "DAY", "HALF_DAY")),
             opt("stock_quantity", integer(0, 999_999)),
             req("express_available", bool()),

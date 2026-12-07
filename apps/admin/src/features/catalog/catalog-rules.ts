@@ -51,12 +51,13 @@ export function imageUrlProblem(url: string, existing?: string | null): string |
   return '只能填上传得到的地址或 https 图片地址'
 }
 
-/** 价格（元）输入：询价商品不能填；购买和租赁可以先空着（启用前再填）；两位小数以内的非负数。 */
+/** 价格（元）输入：询价商品不能填；购买和租赁可以先空着（启用前再填）；填写时不能是 0 元（最少 0.01 元）、最多两位小数。 */
 export function priceProblem(saleMode: MallSaleMode, yuan: number | null | undefined): string | null {
   if (yuan === null || yuan === undefined || String(yuan).trim() === '') return null
   if (!priceAllowed(saleMode)) return '询价商品不标价'
   const minor = yuanToMinor(yuan)
   if (minor === null) return '价格是非负数，最多两位小数'
+  if (minor < 1) return '价格输入错误，商品价格不能是0元，最少是0.01元。'
   if (minor > L.priceMinor) return '价格太大了'
   return null
 }
@@ -74,9 +75,9 @@ export function pickupProblem(expressAvailable: boolean, pickupPoint: string | n
   return null
 }
 
-function fromProblem(problem: () => string | null): FormItemRule {
+function fromProblem(problem: () => string | null, trigger: FormItemRule['trigger'] = 'blur'): FormItemRule {
   return {
-    trigger: 'blur',
+    trigger,
     validator: (_rule, _value, callback) => {
       const message = problem()
       callback(message ? new Error(message) : undefined)
@@ -84,13 +85,13 @@ function fromProblem(problem: () => string | null): FormItemRule {
   }
 }
 
-/** 供给弹窗的规则：依赖表单里的交易方式和是否快递，所以按当前表单造。 */
+/** 供给弹窗的规则：依赖表单里的交易方式和是否快递，所以按当前表单造。价格在点击保存时统一校验，输入与失焦时不拦截。 */
 export function offerRules(form: { expressAvailable: boolean, pickupPoint: string, priceYuan: number | null,
   priceUnit: string }, saleMode: () => MallSaleMode, creating: boolean, merchantFixed = false): FormRules {
   const rules: FormRules = {
     merchantKind: [required('商家类型', 'change')],
     priceUnit: [required('价格单位', 'change'), fromProblem(() => priceUnitProblem(saleMode(), form.priceUnit))],
-    priceYuan: [fromProblem(() => priceProblem(saleMode(), form.priceYuan))],
+    priceYuan: [fromProblem(() => priceProblem(saleMode(), form.priceYuan), [])],
     pickupPoint: [fromProblem(() => pickupProblem(form.expressAvailable, form.pickupPoint))],
     deliveryNote: [maxChars('供给说明', L.note)],
     shippingNote: [maxChars('配送说明', L.note)],

@@ -33,7 +33,7 @@ public interface MallInventoryMapper {
             JOIN mall_sku s ON s.id = o.sku_id
             JOIN mall_product p ON p.id = s.product_id
             JOIN identity_organization m ON m.id = o.merchant_id
-            WHERE o.id = #{offerId} AND o.status = 'ACTIVE' AND o.price_amount_minor IS NOT NULL AND o.price_unit = 'ITEM'
+            WHERE o.id = #{offerId} AND o.status = 'ACTIVE' AND o.price_amount_minor > 0 AND o.price_unit = 'ITEM'
               AND s.status = 'ACTIVE' AND p.status = 'PUBLISHED' AND p.sale_mode = 'BUY'
               AND m.status = 'ACTIVE' AND NOT m.listing_suspended
             FOR UPDATE OF o
