@@ -9,13 +9,10 @@ import {
   EXPERIENCE_RECORDS_TABS,
   buildCourseTrialUrl,
   buildExperienceRecordsUrl,
-  buildSimulationResultUrl,
-  buildSimulationUrl,
   buildSoftwareTrialUrl,
   buildVenueBookingUrl,
   buildVenueBookingsUrl,
   type ExperienceRecordsTab,
-  type SimulationResultTarget,
 } from '@/features/experience/navigation/experience-routes'
 import ExperienceRecordsPage from '@/features/experience/presentation/records/ExperienceRecordsPage.vue'
 import OnlineExperienceUnavailable from '@/features/experience/presentation/shared/OnlineExperienceUnavailable.vue'
@@ -43,17 +40,9 @@ function openLogin(): void {
   uni.redirectTo({ url: buildInspectionLoginUrl(buildExperienceRecordsUrl(initialTab.value)) })
 }
 
-function openResult(target: SimulationResultTarget): void {
-  uni.navigateTo({ url: buildSimulationResultUrl(target) })
-}
-
 function openTrial(type: ExperienceType, experienceId: string, recordId: string | null): void {
   const url = type === 'COURSE_TRIAL' ? buildCourseTrialUrl(experienceId, recordId) : buildSoftwareTrialUrl(experienceId, recordId)
   uni.navigateTo({ url })
-}
-
-function retry(experienceId: string): void {
-  uni.navigateTo({ url: buildSimulationUrl(experienceId) })
 }
 
 function openProduct(productId: string): void {
@@ -93,8 +82,6 @@ onReachBottom(() => {
     :initial-tab="initialTab"
     @back="goBack"
     @login="openLogin"
-    @open-result="openResult"
-    @retry="retry"
     @open-trial="openTrial"
     @open-product="openProduct"
     @open-booking="openBooking"

@@ -20,11 +20,11 @@ public class OnlineExperienceOpsService {
     private static final String DELETABLE = """
             i.status = 'DRAFT' AND i.draft_only_since_creation AND i.product_id IS NULL
             AND NOT EXISTS (SELECT 1 FROM experience_record r WHERE r.experience_id = i.id)
-            AND NOT EXISTS (SELECT 1 FROM course c WHERE c.experience_item_id = i.id OR c.simulation_item_id = i.id)
+            AND NOT EXISTS (SELECT 1 FROM course c WHERE c.experience_item_id = i.id)
             """;
     private static final String COLUMNS = """
             SELECT i.id, i.type, i.title, i.summary, i.cover_url, i.login_required, i.sort_order, i.status,
-                   i.version, i.product_id, p.name AS product_name, i.simulation_template, i.trial_minutes,
+                   i.version, i.product_id, p.name AS product_name, i.trial_minutes,
                    i.video_url, c.id AS course_id, c.title AS course_name,
                    (""" + DELETABLE + ") AS deletable " + """
             FROM experience_item i
@@ -34,14 +34,14 @@ public class OnlineExperienceOpsService {
     private final JdbcClient db;
     public OnlineExperienceOpsService(JdbcClient db) { this.db = db; }
 
-    public enum Type { SIMULATION, RECORDED_DEMO, SOFTWARE_TRIAL, COURSE_TRIAL }
+    public enum Type { RECORDED_DEMO, SOFTWARE_TRIAL, COURSE_TRIAL }
     public enum Status { DRAFT, PUBLISHED, OFFLINE }
     public enum Target { PRODUCT, COURSE, VIDEO }
     public record Item(UUID id, Type type, String title, String summary, String coverUrl, boolean loginRequired,
                        int sortOrder, Status status, int version, UUID productId, String productName,
-                       String simulationTemplate, Integer trialMinutes, String videoUrl, UUID courseId, String courseName, boolean deletable) {}
+                       Integer trialMinutes, String videoUrl, UUID courseId, String courseName, boolean deletable) {}
     public record Input(Type type, String title, String summary, String coverUrl, Boolean loginRequired,
-                        Integer sortOrder, Status status, Integer version, UUID productId, String simulationTemplate,
+                        Integer sortOrder, Status status, Integer version, UUID productId,
                         Integer trialMinutes, String videoUrl, UUID courseId, UUID previousCourseId) {}
     public record Page(List<Item> items, long total, int page, int size, boolean hasMore) {}
     public record Choice(UUID id, String name, String mediaUrl) {}
@@ -119,17 +119,14 @@ public class OnlineExperienceOpsService {
         String summary = OpsText.multiline(input.summary(),200,"summary");
         String cover = OpsText.mediaUrl(input.coverUrl(),old==null ? null : old.coverUrl(),"coverUrl");
         String video = OpsText.mediaUrl(input.videoUrl(),old==null ? null : old.videoUrl(),"videoUrl");
-        String template = OpsText.optional(input.simulationTemplate(),24,"simulationTemplate");
-        if (template!=null && (input.type()!=Type.SIMULATION || !List.of("ROBOT_OBSTACLE","DRONE_HOVER").contains(template))
-                || input.trialMinutes()!=null && (input.type()!=Type.COURSE_TRIAL && input.type()!=Type.SOFTWARE_TRIAL
+        if (input.trialMinutes()!=null && (input.type()!=Type.COURSE_TRIAL && input.type()!=Type.SOFTWARE_TRIAL
                 || input.trialMinutes()<1 || input.trialMinutes()>43200)
                 || video!=null && input.type()!=Type.RECORDED_DEMO || input.courseId()!=null && input.type()!=Type.COURSE_TRIAL) {
             throw new IllegalArgumentException("fields do not match experience type");
         }
         if (old!=null && input.type()!=old.type() && (old.status()!=Status.DRAFT || db.sql("""
-                SELECT EXISTS(SELECT 1 FROM experience_record WHERE experience_id=?) OR
-                       EXISTS(SELECT 1 FROM course WHERE simulation_item_id=?)
-                """).params(id,id).query(Boolean.class).single())) throw new OpsException(VenueOpsError.STATUS_CONFLICT);
+                SELECT EXISTS(SELECT 1 FROM experience_record WHERE experience_id=?)
+                """).param(id).query(Boolean.class).single())) throw new OpsException(VenueOpsError.STATUS_CONFLICT);
         if (input.productId()!=null && (old==null || !Objects.equals(input.productId(),old.productId()) || input.status()==Status.PUBLISHED)
                 && !db.sql("SELECT EXISTS(SELECT 1 FROM mall_product WHERE id=? AND status='PUBLISHED')")
                     .param(input.productId()).query(Boolean.class).single()) throw new OpsException(VenueOpsError.PRODUCT_UNKNOWN);
@@ -138,7 +135,6 @@ public class OnlineExperienceOpsService {
             var missing = new java.util.ArrayList<String>();
             if (cover==null) missing.add("coverUrl");
             if (summary==null) missing.add("summary");
-            if (input.type()==Type.SIMULATION && template==null) missing.add("simulationTemplate");
             if (input.type()==Type.RECORDED_DEMO && video==null) missing.add("videoUrl");
             if ((input.type()==Type.SOFTWARE_TRIAL || input.type()==Type.COURSE_TRIAL) && input.trialMinutes()==null) missing.add("trialMinutes");
             if (input.type()==Type.COURSE_TRIAL && (input.courseId()==null || !db.sql("""
@@ -149,19 +145,19 @@ public class OnlineExperienceOpsService {
         }
         String mutation = old==null ? """
                 INSERT INTO experience_item(id,type,title,summary,cover_url,login_required,sort_order,status,
-                    product_id,simulation_template,trial_minutes,video_url)
-                VALUES(:id,:type,:title,:summary,:cover,:login,:sort,:status,:product,:template,:minutes,:video)
+                    product_id,trial_minutes,video_url)
+                VALUES(:id,:type,:title,:summary,:cover,:login,:sort,:status,:product,:minutes,:video)
                 ON CONFLICT (id) DO NOTHING
                 """ : """
                 UPDATE experience_item SET type=:type,title=:title,summary=:summary,cover_url=:cover,
                     login_required=:login,sort_order=:sort,status=:status,product_id=:product,
-                    simulation_template=:template,trial_minutes=:minutes,video_url=:video,
+                    trial_minutes=:minutes,video_url=:video,
                     version=version+1,updated_at=now() WHERE id=:id
                 """;
         int written = db.sql(mutation).param("id",id).param("type",input.type().name()).param("title",title)
                 .param("summary",summary).param("cover",cover).param("login",input.loginRequired())
                 .param("sort",input.sortOrder()).param("status",input.status().name()).param("product",input.productId())
-                .param("template",template).param("minutes",input.trialMinutes()).param("video",video).update();
+                .param("minutes",input.trialMinutes()).param("video",video).update();
         if (written!=1) throw new OpsException(VenueOpsError.VERSION_CONFLICT);
         if (!Objects.equals(input.previousCourseId(),input.courseId())) {
             if (input.previousCourseId()!=null) changeCourse(input.previousCourseId(),id,false,actor);
@@ -189,8 +185,8 @@ public class OnlineExperienceOpsService {
     /**
      * 线上体验项目没有编号，按标题对：去掉首尾空白后和库里没删除的项目标题完全相同就是同一个（几个同名时取最早建的），
      * 对上的更新，否则新建。只写模板有的列（type、title、summary、cover_url、login_required、product_id、sort_order、
-     * status）：仿真模板、试听分钟、演示视频新建时用表默认值，更新时不动；状态按给的写，不做上线必填项检查。
-     * 已有项目的类型不能由导入改（和页面一样回 STATUS_CONFLICT，免得撞上仿真模板等按类型的约束）。
+     * status）：试听分钟、演示视频新建时用表默认值，更新时不动；状态按给的写，不做上线必填项检查。
+     * 已有项目的类型不能由导入改（和页面一样回 STATUS_CONFLICT，免得撞上试听分钟等按类型的约束）。
      * 每个项目在 experience_item_change 记一条 IMPORT（版本号跟着行走）。
      */
     @Transactional

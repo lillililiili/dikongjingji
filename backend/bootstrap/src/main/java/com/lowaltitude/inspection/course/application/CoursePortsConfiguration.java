@@ -39,9 +39,8 @@ public class CoursePortsConfiguration {
     }
 
     @Bean
-    CoursePorts.Simulations courseSimulations(ExperienceCatalogReadService catalog) {
-        return new CoursePorts.Simulations() {
-            public boolean isPlayable(UUID id) { return catalog.isPlayableSimulation(id); }
+    CoursePorts.ExperienceItems courseExperienceItems(ExperienceCatalogReadService catalog) {
+        return new CoursePorts.ExperienceItems() {
             public boolean isPublishedCourseTrial(UUID id) { return catalog.isPublishedCourseTrial(id); }
         };
     }

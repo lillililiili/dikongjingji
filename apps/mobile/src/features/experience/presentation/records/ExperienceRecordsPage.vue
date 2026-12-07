@@ -4,24 +4,18 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { padTwo, toBeijingParts } from '@/shared/time/beijing-time'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 
-import {
-  outcomeOfLocal,
-  outcomeOfRecord,
-  summariseSimulationOutcome,
-} from '../../application/simulation-result-view'
-import { isUnauthorizedError, uploadPendingResults } from '../../application/simulation-sync'
 import { trialRecordLine, trialStage } from '../../application/trial-view'
+import { isUnauthorizedError } from '../../application/unauthorized-error'
 import { describeVenueBookingCard } from '../../application/venue-booking-view'
 import { experienceRecordApi } from '../../data/experience-record-api-client'
-import { localSimulationResults } from '../../data/local-simulation-results'
 import { venueBookingApi } from '../../data/venue-booking-api-client'
 import { EXPERIENCE_RECORD_PAGE_SIZE, type ExperienceRecord } from '../../domain/experience-record'
 import type { ExperienceType } from '../../domain/experience'
 import type { VenueBooking } from '../../domain/venue-booking'
-import type { ExperienceRecordsTab, SimulationResultTarget } from '../../navigation/experience-routes'
+import type { ExperienceRecordsTab } from '../../navigation/experience-routes'
 
 // Board ExpRecords (390 wide): 全部 / 线上体验 / 到馆预约. Online records are the signed-in account's
-// own; a guest sees the results kept on this device. Venue bookings need a login.
+// own trials. Venue bookings need a login.
 const props = defineProps<{
   accessToken: string | null
   refreshKey: number
@@ -32,8 +26,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   back: []
   login: []
-  openResult: [target: SimulationResultTarget]
-  retry: [experienceId: string]
   openTrial: [type: ExperienceType, experienceId: string, recordId: string | null]
   openProduct: [productId: string]
   openBooking: [bookingId: string]
@@ -47,7 +39,6 @@ const TABS: ReadonlyArray<{ code: ExperienceRecordsTab; label: string }> = [
 ]
 
 const LABELS: Record<ExperienceType, { label: string; tone: 'green' | 'blue' }> = {
-  SIMULATION: { label: '虚拟仿真', tone: 'green' },
   RECORDED_DEMO: { label: '录播演示', tone: 'blue' },
   SOFTWARE_TRIAL: { label: '软件试用', tone: 'blue' },
   COURSE_TRIAL: { label: '课程试听', tone: 'green' },
@@ -61,7 +52,7 @@ interface Row {
   line: string
   picture: string | null
   productId: string | null
-  // 查看结果 / 查看 and the second action.
+  // 查看 and the second action.
   primary: { label: string; run: () => void } | null
   secondary: { label: string; run: () => void }
 }
@@ -76,7 +67,6 @@ const hasMore = ref(false)
 const loadingMore = ref(false)
 const bookings = ref<VenueBooking[]>([])
 const bookingLoadFailed = ref(false)
-const localVersion = ref(0)
 const now = ref(Date.now())
 let requestVersion = 0
 let timer: ReturnType<typeof setInterval> | null = null
@@ -99,18 +89,6 @@ function recordRow(record: ExperienceRecord): Row {
     picture,
     productId: experience.productId,
   }
-  const outcome = outcomeOfRecord(record)
-  if (outcome) {
-    return {
-      ...base,
-      line: summariseSimulationOutcome(outcome),
-      primary: {
-        label: '查看结果',
-        run: () => emit('openResult', { experienceId: experience.experienceId, recordId: record.recordId }),
-      },
-      secondary: { label: '再试一次', run: () => emit('retry', experience.experienceId) },
-    }
-  }
   const active = trialStage(record) === 'ACTIVE'
   const course = experience.type === 'COURSE_TRIAL'
   return {
@@ -126,31 +104,7 @@ function recordRow(record: ExperienceRecord): Row {
   }
 }
 
-// Results kept on this device that the server does not have (a guest's, or not sent yet).
-const localRows = computed<Row[]>(() => {
-  void localVersion.value
-  return localSimulationResults.all()
-    .filter((result) => !signedIn.value || !result.recordId)
-    .map((result) => {
-      const outcome = outcomeOfLocal(result)
-      return {
-        key: result.localId,
-        type: 'SIMULATION' as const,
-        title: result.title,
-        when: day(result.endedAt),
-        line: summariseSimulationOutcome(outcome),
-        picture: null,
-        productId: result.productId,
-        primary: {
-          label: '查看结果',
-          run: () => emit('openResult', { experienceId: result.experienceId, localId: result.localId }),
-        },
-        secondary: { label: '再试一次', run: () => emit('retry', result.experienceId) },
-      }
-    })
-})
-
-const onlineRows = computed<Row[]>(() => [...localRows.value, ...records.value.map(recordRow)])
+const onlineRows = computed<Row[]>(() => records.value.map(recordRow))
 const venueCards = computed(() => bookings.value.map((booking) => ({
   booking,
   view: describeVenueBookingCard(booking, now.value),
@@ -164,7 +118,6 @@ async function load(): Promise<void> {
   const requested = ++requestVersion
   const token = props.accessToken
   now.value = Date.now()
-  localVersion.value += 1
   if (!token) {
     records.value = []
     bookings.value = []
@@ -174,14 +127,6 @@ async function load(): Promise<void> {
     return
   }
   state.value = { kind: 'loading' }
-  // Results played before signing in go to the account first, so they show once.
-  const synced = await uploadPendingResults(experienceRecordApi, localSimulationResults, token)
-  if (requested !== requestVersion) return
-  localVersion.value += 1
-  if (synced.kind === 'UNAUTHORIZED') {
-    emit('login')
-    return
-  }
   try {
     const [loaded, upcoming] = await Promise.all([
       experienceRecordApi.list(token, { page: 1, size: EXPERIENCE_RECORD_PAGE_SIZE }),
@@ -259,7 +204,7 @@ onBeforeUnmount(() => {
       <view v-if="!signedIn" class="records__guest" data-testid="experience-records-guest">
         <view class="records__guest-copy">
           <text class="records__guest-title">登录后查看全部体验记录</text>
-          <text class="records__guest-note">到馆预约和已归档的记录要登录后才能看</text>
+          <text class="records__guest-note">线上体验记录和到馆预约要登录后才能看</text>
         </view>
         <button class="records__guest-login" data-testid="experience-records-login" @click="emit('login')">去登录</button>
       </view>
@@ -336,7 +281,6 @@ onBeforeUnmount(() => {
           <text class="records__state-title">还没有线上体验记录</text>
         </view>
         <text v-if="loadingMore" class="records__more">正在加载…</text>
-        <text class="records__foot">未登录时的体验结果只保存在本机，登录后可归档到账户</text>
       </view>
     </view>
   </view>

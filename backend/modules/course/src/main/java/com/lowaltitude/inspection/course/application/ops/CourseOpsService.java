@@ -80,7 +80,7 @@ public class CourseOpsService {
     private final CoursePorts.Organizations organizations;
     private final CoursePorts.Payments payments;
     private final CoursePorts.Activities activities;
-    private final CoursePorts.Simulations simulations;
+    private final CoursePorts.ExperienceItems experienceItems;
     private final Clock clock;
 
     public CourseOpsService(
@@ -89,7 +89,7 @@ public class CourseOpsService {
             CoursePorts.Organizations organizations,
             CoursePorts.Payments payments,
             CoursePorts.Activities activities,
-            CoursePorts.Simulations simulations,
+            CoursePorts.ExperienceItems experienceItems,
             Clock clock
     ) {
         this.courses = courses;
@@ -97,7 +97,7 @@ public class CourseOpsService {
         this.organizations = organizations;
         this.payments = payments;
         this.activities = activities;
-        this.simulations = simulations;
+        this.experienceItems = experienceItems;
         this.clock = clock;
     }
 
@@ -187,7 +187,7 @@ public class CourseOpsService {
             throw new IllegalArgumentException("只能关联本机构主办或承办的活动");
         }
         return create(new CreateCommand(command.mode(), command.topic(), command.title(), orgId,
-                command.activityId(), null), operator);
+                command.activityId()), operator);
     }
 
     @Transactional
@@ -212,7 +212,7 @@ public class CourseOpsService {
                 draft.topic(), draft.title(), draft.subtitle(), current.organizationId(),
                 draft.coverUrl(), draft.galleryUrls(), draft.priceAmountMinor(), draft.validityDays(),
                 draft.ageNote(), draft.instructorName(), draft.instructorTitle(), draft.includes(),
-                draft.extraSpecs(), draft.intro(), current.experienceItemId(), current.simulationItemId(), false,
+                draft.extraSpecs(), draft.intro(), current.experienceItemId(),
                 draft.bundledProductIds(), draft.activityId(), draft.scheduleLabel(), current.sortOrder());
         return update(courseId, scoped, version, operator);
     }
@@ -279,12 +279,10 @@ public class CourseOpsService {
         if ((mode == OpsCourseMode.OFFLINE) != (command.activityId() != null)) {
             throw new IllegalArgumentException("activityId is required for an offline course only");
         }
-        validateSimulation(mode == OpsCourseMode.ONLINE, command.simulationItemId());
         requireAvailableActivity(command.activityId());
         OffsetDateTime now = now();
         UUID id = UUID.randomUUID();
-        mapper.insertCourse(id, command.organizationId(), mode.name(), topic.name(), title, command.activityId(),
-                command.simulationItemId(), now);
+        mapper.insertCourse(id, command.organizationId(), mode.name(), topic.name(), title, command.activityId(), now);
         record(id, "CREATE", "新建" + (mode == OpsCourseMode.ONLINE ? "线上课" : "线下班") + "草稿“" + title + "”",
                 operator, now);
         return view(found(id));
@@ -323,11 +321,6 @@ public class CourseOpsService {
         }
         Long price = draft.priceAmountMinor();
         Integer validity = draft.validityDays();
-        UUID simulation = row.simulationItemId();
-        if (draft.simulationItemSpecified()) {
-            simulation = draft.simulationItemId();
-            validateSimulation(online, simulation);
-        }
         UUID activity = draft.activityId();
         String schedule = OpsText.optional(draft.scheduleLabel(), MAX_SCHEDULE_LABEL, "scheduleLabel");
         if (online) {
@@ -372,7 +365,7 @@ public class CourseOpsService {
         if (mapper.updateCourse(courseId, version, topic.name(), title, subtitle, draft.organizationId(), cover,
                 CourseJson.writeStrings(gallery), price, validity, ageNote, instructorName, instructorTitle,
                 CourseJson.writeIncludes(includes), CourseJson.writeSpecs(specs), CourseJson.writeStrings(intro),
-                experience, simulation, activity, schedule, sortOrder, now) == 0) {
+                experience, activity, schedule, sortOrder, now) == 0) {
             throw new OpsException(CourseOpsError.VERSION_CONFLICT);
         }
         mapper.deleteBundles(courseId);
@@ -715,7 +708,6 @@ public class CourseOpsService {
                         .map(item -> new OpsCourseSpecView(item.label(), item.value())).toList(),
                 CourseJson.strings(row.intro()),
                 row.experienceItemId(),
-                row.simulationItemId(),
                 mapper.findBundledProducts(row.id()),
                 row.activityId(),
                 row.scheduleLabel(),
@@ -763,12 +755,6 @@ public class CourseOpsService {
             throw new OpsException(CourseOpsError.NOT_FOUND);
         }
         return row;
-    }
-
-    private void validateSimulation(boolean online, UUID itemId) {
-        if (itemId != null && (!online || !simulations.isPlayable(itemId))) {
-            throw new IllegalArgumentException("simulationItemId requires an online course and a published playable simulation");
-        }
     }
 
     private static boolean isOnline(CourseRow row) {

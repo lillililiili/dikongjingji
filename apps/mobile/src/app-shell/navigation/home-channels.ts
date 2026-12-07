@@ -65,7 +65,7 @@ export const HOME_CHANNELS: readonly HomeChannelDefinition[] = [
 
 const HOME_CHANNEL_CARDS: readonly (HomeChannelCard & { publicSubtitle?: string })[] = [
   { channel: 'SERVICE', title: '找专业服务', subtitle: '机器人巡检 · 维保 · 测绘', publicSubtitle: '机器人巡检', icon: 'service' },
-  { channel: 'EXPERIENCE', title: '去体验', subtitle: '机器人仿真 · 演示 · 到馆', icon: 'screenPlay' },
+  { channel: 'EXPERIENCE', title: '去体验', subtitle: '录播演示 · 试用 · 到馆', icon: 'screenPlay' },
 ]
 
 const toChannel = (channel: HomeChannelCode): HomeEntryTarget => ({ type: 'CHANNEL', channel })

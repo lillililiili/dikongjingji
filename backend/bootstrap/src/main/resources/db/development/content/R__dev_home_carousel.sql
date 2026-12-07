@@ -9,7 +9,7 @@ VALUES
  '查看赛事 · 去报名', '/api/v1/dev-media/images/home/hero-world.jpg', '人形服务机器人与四足机器狗科技广场', 'SKY', 'ACTIVITY', 'PUBLISHED', 20),
 ('370500', 'games', '趣玩挑战 · 随时开玩', '动动脑筋', '一起闯关', '机器人迷宫 · 智能路径闯关', '虚拟小游戏 · 无需设备',
  '开始趣玩挑战', '/api/v1/dev-media/images/home/robot-rover.jpg', '可爱的编程探索机器人', 'VIOLET', 'PLAY_GAMES', 'PUBLISHED', 30),
-('370500', 'experience', '体验精选 · 先试再选', '先体验', '再决定', '四足机器狗 · 机械臂虚拟仿真', '也可预约智能机器人体验馆',
+('370500', 'experience', '体验精选 · 先试再选', '先体验', '再决定', '四足机器狗 · 机械臂录播演示', '也可预约智能机器人体验馆',
  '探索体验 · 去预约', '/api/v1/dev-media/images/home/hero-world.jpg', '智能机器人互动体验空间', 'MINT', 'EXPERIENCE', 'PUBLISHED', 40)
 ON CONFLICT (city_code, id) DO UPDATE
 SET tag = EXCLUDED.tag,

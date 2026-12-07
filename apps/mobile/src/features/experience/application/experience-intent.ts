@@ -1,7 +1,6 @@
 import type { ExperienceType } from '../domain/experience'
 import {
   buildCourseTrialUrl,
-  buildSimulationUrl,
   buildSoftwareTrialUrl,
 } from '../navigation/experience-routes'
 
@@ -13,7 +12,6 @@ export type ExperienceIntentResolution =
   | { action: 'HIDE' }
 
 const PAGES: Record<ExperienceType, (experienceId: string) => string> = {
-  SIMULATION: buildSimulationUrl,
   RECORDED_DEMO: id => '/pages/experience/recorded?experienceId=' + encodeURIComponent(id),
   SOFTWARE_TRIAL: (experienceId) => buildSoftwareTrialUrl(experienceId),
   COURSE_TRIAL: (experienceId) => buildCourseTrialUrl(experienceId),

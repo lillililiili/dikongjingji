@@ -47,12 +47,12 @@ class ExperienceCatalogControllerTest {
         when(service.listExperienceItems(null, 1, 20)).thenReturn(new ExperienceItemPageView(
                 1, 20, 1, false,
                 List.of(new ExperienceItemView(
-                        UUID.randomUUID(), ExperienceType.SIMULATION, "机器人避障模拟", null, null, false))));
+                        UUID.randomUUID(), ExperienceType.RECORDED_DEMO, "3 分钟看懂编程机器人", null, null, false))));
 
         mockMvc.perform(get("/api/v1/experiences"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].type").value("SIMULATION"))
+                .andExpect(jsonPath("$.items[0].type").value("RECORDED_DEMO"))
                 .andExpect(jsonPath("$.items[0].summary").value(nullValue()))
                 .andExpect(jsonPath("$.items[0].coverImage").value(nullValue()))
                 .andExpect(jsonPath("$.items[0].loginRequired").value(false));
@@ -146,7 +146,7 @@ class ExperienceCatalogControllerTest {
         UUID item = UUID.fromString("b1000000-0000-4000-8000-000000000001");
         when(service.findProductExperiences(product, "370500")).thenReturn(new ProductExperiencesView(
                 product,
-                List.of(new ProductExperienceItemView(item, ExperienceType.SIMULATION, "机器人避障模拟", null)),
+                List.of(new ProductExperienceItemView(item, ExperienceType.RECORDED_DEMO, "3 分钟看懂编程机器人", null)),
                 List.of(new ProductExperienceVenueView(VENUE_ID, "东营低空与机器人体验馆", "编程机器人探索套装"))));
         UUID other = UUID.fromString("c2000000-0000-4000-8000-000000000301");
         when(service.findProductExperiences(other, "370500"))
@@ -158,7 +158,7 @@ class ExperienceCatalogControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.productId").value(product.toString()))
                 .andExpect(jsonPath("$.experiences[0].experienceId").value(item.toString()))
-                .andExpect(jsonPath("$.experiences[0].type").value("SIMULATION"))
+                .andExpect(jsonPath("$.experiences[0].type").value("RECORDED_DEMO"))
                 .andExpect(jsonPath("$.experiences[0].summary").value(nullValue()))
                 .andExpect(jsonPath("$.venues[0].venueId").value(VENUE_ID.toString()))
                 .andExpect(jsonPath("$.venues[0].name").value("东营低空与机器人体验馆"))

@@ -386,7 +386,7 @@ final class ImportTemplates {
             req("status", oneOf("ACTIVE", "DISABLED")));
 
     static final FileTemplate EXPERIENCE_ITEMS = file("05f-experience-items", "线上体验项目", false,
-            req("type", oneOf("SIMULATION", "RECORDED_DEMO", "SOFTWARE_TRIAL", "COURSE_TRIAL")),
+            req("type", oneOf("RECORDED_DEMO", "SOFTWARE_TRIAL", "COURSE_TRIAL")),
             req("title", text(120)),
             opt("summary", text(200)),
             opt("cover_url", https()),

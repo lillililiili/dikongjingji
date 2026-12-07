@@ -37,7 +37,6 @@ const props = defineProps<{
 
 const TYPE_TABS: readonly { code: ExperienceType | null; label: string }[] = [
   { code: null, label: '全部' },
-  { code: 'SIMULATION', label: EXPERIENCE_TYPE_LABELS.SIMULATION },
   { code: 'RECORDED_DEMO', label: EXPERIENCE_TYPE_LABELS.RECORDED_DEMO },
   { code: 'SOFTWARE_TRIAL', label: EXPERIENCE_TYPE_LABELS.SOFTWARE_TRIAL },
   { code: 'COURSE_TRIAL', label: EXPERIENCE_TYPE_LABELS.COURSE_TRIAL },
@@ -582,7 +581,6 @@ button::after {
   background: #eef0f3;
 }
 
-.experience-card__cover--simulation,
 .experience-card__cover--course_trial {
   background: #e2f6ed;
 }

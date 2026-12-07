@@ -13,7 +13,6 @@ const VENUE_ID = 'b2000000-0000-4000-8000-000000000001'
 const OFFLINE_VENUE_ID = 'b2000000-0000-4000-8000-000000000003'
 const ROBOT_PROJECT_ID = 'b4000000-0000-4000-8000-000000000101'
 const CODING_PROJECT_ID = 'b4000000-0000-4000-8000-000000000103'
-const SIMULATION_ID = 'b1000000-0000-4000-8000-000000000001'
 const RECORDED_DEMO_ID = 'b1000000-0000-4000-8000-000000000003'
 
 async function openHome(page: Page): Promise<void> {
@@ -68,24 +67,22 @@ test.describe('体验频道', () => {
     await expect(page.getByTestId('home-channel-placeholder')).toHaveCount(0)
     await expect(page.getByTestId('experience-mode-online')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('.experience-card__title')).toHaveText([
-      '机器人避障模拟',
       '3 分钟看懂编程机器人',
       '图形化编程软件试用',
-      '无人机起降与悬停',
       '无人机飞行原理（试听）',
     ])
-    await expect(page.getByText('未发布的示例仿真')).toHaveCount(0)
+    await expect(page.getByTestId('experience-type-simulation')).toHaveCount(0)
     await expect(page.getByTestId('home-search-input')).toContainText('搜索机器人体验项目或场馆')
 
-    await page.getByTestId('experience-type-simulation').click()
-    await expect(page.locator('.experience-card')).toHaveCount(2)
-    await expect(page.locator('.experience-card__tag').first()).toHaveText('虚拟仿真 · 不连接真实设备')
+    await page.getByTestId('experience-type-recorded_demo').click()
+    await expect(page.locator('.experience-card__title')).toHaveText(['3 分钟看懂编程机器人'])
+    await expect(page.locator('.experience-card__tag').first()).toHaveText('录播演示')
 
     await page.getByTestId('experience-type-course_trial').click()
     await expect(page.locator('.experience-card__title')).toHaveText(['无人机飞行原理（试听）'])
 
     await page.getByTestId('experience-type-all').click()
-    await expect(page.locator('.experience-card')).toHaveCount(5)
+    await expect(page.locator('.experience-card')).toHaveCount(3)
   })
 
   test('EXP-002 首页轮播“探索体验” → 体验频道', async ({ page }) => {
@@ -98,14 +95,10 @@ test.describe('体验频道', () => {
     await expect(page.getByTestId('root-tab-home')).toHaveClass(/root-tab-bar__item--active/)
   })
 
-  test('EXP-003 录播和虚拟仿真分别进入项目页', async ({ page }) => {
+  test('EXP-003 录播进入项目页', async ({ page }) => {
     await openExperienceChannel(page)
     await page.getByTestId(`experience-item-${RECORDED_DEMO_ID}`).click()
     await expect(page.getByTestId('recorded-page')).toContainText('该项目尚未配置录播视频')
-    await page.goBack()
-
-    await page.getByTestId(`experience-item-${SIMULATION_ID}`).click()
-    await expect(page.getByTestId('simulation-page')).toBeVisible()
   })
 
   test('EXP-004 线下体验列出本城场馆，已下线的不出现', async ({ page }) => {
@@ -149,7 +142,7 @@ test.describe('体验频道', () => {
 
     failing = false
     await page.getByTestId('experience-list-retry').click()
-    await expect(page.locator('.experience-card')).toHaveCount(5)
+    await expect(page.locator('.experience-card')).toHaveCount(3)
   })
 })
 

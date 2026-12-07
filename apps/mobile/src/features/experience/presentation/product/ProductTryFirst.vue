@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 
-import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
 import IconTile from '@/shared/ui/IconTile.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { EXPERIENCE_PREVIEW_ENABLED } from '../../application/experience-preview'
-import { loadLastSimulationNote } from '../../application/product-last-experience'
 import {
   pillOpensPicker,
   productExperienceVenueDevicesUrl,
@@ -14,12 +12,9 @@ import {
   type ProductExperiencePill,
   type ProductExperienceView,
 } from '../../application/product-experience'
-import { experienceRecordApi } from '../../data/experience-record-api-client'
-import { localSimulationResults } from '../../data/local-simulation-results'
-import { buildExperienceRecordsUrl } from '../../navigation/experience-routes'
 
 // 先体验，再决定 on a product page (R6-2). Sizes and colours follow the boards PdFull and PdRental.
-// 虚拟仿真 opens the task; 录播演示, 到馆体验 and the bar's 先体验 open 选择体验方式 (board ExpPick).
+// 录播演示, 到馆体验 and the bar's 先体验 open 选择体验方式 (board ExpPick).
 const props = defineProps<{
   view: ProductExperienceView
   cityCode: string
@@ -28,17 +23,14 @@ const props = defineProps<{
 }>()
 
 const pickerOpen = ref(false)
-const lastNote = ref<string | null>(null)
 
 // Board ExpPick `ways`: what each way is, its colours and its line icon.
 const WAY_STYLES = {
-  SIMULATION: { bg: '#e2f6ed', ink: '#11804a', d: 'M4 5h16v11H4zM8 20h8M12 16v4M10 8.5l4 2.5-4 2.5z' },
   RECORDED_DEMO: { bg: '#e6f0ff', ink: '#1d63c4', d: 'M5 5h14v14H5zM10 9l5 3-5 3z' },
   VENUE: { bg: '#fff0e3', ink: '#ba470b', d: 'M4 20h16M6 20V9l6-4 6 4v11M10 20v-5h4v5' },
 } as const
 
 const ways = computed(() => props.view.pills.map((pill) => ({ pill, style: WAY_STYLES[pill.way] })))
-const simulation = computed(() => props.view.pills.find((pill) => pill.way === 'SIMULATION') ?? null)
 
 function go(pill: ProductExperiencePill): void {
   const action = resolveProductExperiencePill(pill, props.cityCode, EXPERIENCE_PREVIEW_ENABLED)
@@ -62,23 +54,6 @@ function openVenueDevices(): void {
   if (url) uni.navigateTo({ url })
 }
 
-function openRecords(): void {
-  uni.navigateTo({ url: buildExperienceRecordsUrl('ONLINE') })
-}
-
-watch(simulation, (pill) => {
-  lastNote.value = null
-  if (!EXPERIENCE_PREVIEW_ENABLED || !pill) return
-  void loadLastSimulationNote(
-    experienceRecordApi,
-    localSimulationResults,
-    getBookingAuthContext().getAccessToken(),
-    pill.targetId,
-  ).then((note) => {
-    if (simulation.value === pill) lastNote.value = note
-  })
-}, { immediate: true })
-
 defineExpose({ openPicker })
 </script>
 
@@ -98,10 +73,6 @@ defineExpose({ openPicker })
       >
         {{ pill.label }}
       </button>
-    </view>
-    <view v-if="lastNote" class="try-first__venue" data-testid="product-try-first-last">
-      <text>{{ lastNote }} · </text>
-      <text class="try-first__link" data-testid="product-try-first-records" @click="openRecords">查看记录</text>
     </view>
     <view v-if="view.venueNote" class="try-first__venue" data-testid="product-try-first-venue">
       <text>{{ view.venueNote }} · </text>

@@ -79,7 +79,6 @@ class ExperienceOpenApiContractTest {
             Map.entry("ProductExperiences", ProductExperiencesView.class),
             Map.entry("ExperienceItemDetail", ExperienceItemDetailView.class),
             Map.entry("ExperienceRecordItem", ExperienceRecordItemView.class),
-            Map.entry("SimulationResult", SimulationResultView.class),
             Map.entry("ExperienceRecord", ExperienceRecordView.class),
             Map.entry("ExperienceRecordPage", ExperienceRecordPageView.class));
 
@@ -88,15 +87,12 @@ class ExperienceOpenApiContractTest {
             "VenueBookRequest", VenueBookingController.BookRequest.class,
             "VenueRescheduleRequest", VenueBookingController.RescheduleRequest.class,
             "VenueCheckinRequest", VenueBookingController.CheckinRequest.class,
-            "SimulationResultRequest", ExperienceRecordController.SimulationResultRequest.class,
             "TrialStartRequest", ExperienceRecordController.TrialStartRequest.class);
 
     private static final Map<String, List<String>> REQUEST_REQUIRED = Map.of(
             "VenueBookRequest", List.of("sessionId", "participantIds", "expectedAmountMinor", "noticeAgreed"),
             "VenueRescheduleRequest", List.of("sessionId"),
             "VenueCheckinRequest", List.of("code"),
-            "SimulationResultRequest", List.of("experienceId", "startedAt", "endedAt", "durationSeconds",
-                    "levelsCompleted", "levelsTotal", "mistakes"),
             "TrialStartRequest", List.of("experienceId"));
 
     private static final Map<String, Class<? extends Enum<?>>> SCHEMA_ENUMS = Map.ofEntries(
@@ -112,16 +108,15 @@ class ExperienceOpenApiContractTest {
             Map.entry("VenueRefundStatus", VenueRefundStatus.class),
             Map.entry("VenueParticipantRelation", VenueParticipantRelation.class),
             Map.entry("VenueEligibilityReason", VenueEligibilityReason.class),
-            Map.entry("SimulationTemplate", SimulationTemplate.class),
             Map.entry("ExperienceRecordStatus", ExperienceRecordStatus.class));
 
     @Test
-    void contractIsVersionOnePointFiveAndDeclaresBearerJwt() {
+    void contractIsVersionOnePointSixAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
         // 1.3.0：核销工作台（S3-3）的登记放行，路由和字段不变；1.4.0：线上体验记录（S5-4）；
-        // 1.5.0（S4-4）：场馆卡的项目摘要、馆内设备的商品价格和在售家数。
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.5.1");
+        // 1.5.0（S4-4）：场馆卡的项目摘要、馆内设备的商品价格和在售家数；1.6.0（2026-12-06）删掉线上仿真。
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.6.0");
         assertThat(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth"))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         assertThat(root).doesNotContainKey("security");
@@ -167,13 +162,12 @@ class ExperienceOpenApiContractTest {
         });
     }
 
-    // S5-4：体验记录的五个路由都要登录，并且都写了 400、401、403。
+    // S5-4：体验记录的四个路由都要登录，并且都写了 400、401、403（交仿真成绩的 POST 于 1.6.0 删掉）。
     @Test
     void everyRecordRouteIsDeclaredWithItsMethodAndNeedsALogin() {
         List<Operation> records = operations(ExperienceRecordController.class);
 
         assertThat(records).extracting(Operation::key).containsExactlyInAnyOrder(
-                "POST /api/v1/experience/records",
                 "GET /api/v1/experience/records",
                 "GET /api/v1/experience/records/{recordId}",
                 "POST /api/v1/experience/records/{recordId}/end",
@@ -188,7 +182,6 @@ class ExperienceOpenApiContractTest {
                     .as(operation.key() + " responses")
                     .contains("400", "401", "403");
         });
-        assertThat(successCodes("post", "/api/v1/experience/records")).containsExactlyInAnyOrder("201", "200");
         assertThat(successCodes("post", "/api/v1/experience/trials")).containsExactlyInAnyOrder("201", "200");
     }
 
@@ -226,7 +219,7 @@ class ExperienceOpenApiContractTest {
         map(root().get("paths")).forEach((path, item) -> map(item).keySet()
                 .forEach(method -> declared.add(method.toUpperCase() + " " + path)));
 
-        assertThat(implemented).hasSize(19);
+        assertThat(implemented).hasSize(18);
         assertThat(declared).containsExactlyElementsOf(implemented);
     }
 
@@ -286,9 +279,8 @@ class ExperienceOpenApiContractTest {
                     .toList());
         }
         assertThat(headers).containsEntry("POST /api/v1/venue-bookings", List.of("Idempotency-Key"))
-                .containsEntry("POST /api/v1/venue-bookings/{bookingId}/reschedule", List.of("If-Match"))
-                .containsEntry("POST /api/v1/experience/records", List.of("Idempotency-Key"));
-        assertThat(headers.values().stream().filter(names -> !names.isEmpty())).hasSize(3);
+                .containsEntry("POST /api/v1/venue-bookings/{bookingId}/reschedule", List.of("If-Match"));
+        assertThat(headers.values().stream().filter(names -> !names.isEmpty())).hasSize(2);
         for (String[] response : new String[][] {
                 {"/api/v1/venue-bookings", "post", "201"},
                 {"/api/v1/venue-bookings", "post", "200"},

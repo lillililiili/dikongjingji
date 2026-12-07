@@ -1,13 +1,11 @@
 package com.lowaltitude.inspection.experience.application;
 
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.experience.application.ExperienceRecordException.Error;
 import com.lowaltitude.inspection.experience.application.ExperienceRecordService.RecordResult;
-import com.lowaltitude.inspection.experience.application.ExperienceRecordService.SimulationResultCommand;
 import com.lowaltitude.inspection.identity.domain.CurrentSubject;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -17,14 +15,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 线上体验记录（S5-4，契约 contracts/openapi-experience.yaml 1.4.0）。都要登录并且有客户角色。
+ * 线上体验记录（S5-4，契约 contracts/openapi-experience.yaml 1.6.0）：软件试用和课程试听。都要登录并且有客户角色。
  * 账号只从令牌里取，没有任何指定别人的参数；不是自己的记录一律当作不存在。
- * 没登录的人照样能玩仿真，只是不记录：App 把成绩存在本机，登录后再用同一个幂等键补交。
  */
 @RestController
 public final class ExperienceRecordController {
@@ -35,25 +31,6 @@ public final class ExperienceRecordController {
 
     public ExperienceRecordController(ExperienceRecordService service) {
         this.service = service;
-    }
-
-    /** 交一次仿真成绩。第一次 201；同一个幂等键重放 200 和同一条记录。 */
-    @PostMapping("/api/v1/experience/records")
-    public ResponseEntity<ExperienceRecordView> recordSimulation(
-            Authentication authentication,
-            @RequestHeader("Idempotency-Key") UUID idempotencyKey,
-            @RequestBody SimulationResultRequest request
-    ) {
-        RecordResult result = service.recordSimulation(customer(authentication), idempotencyKey,
-                new SimulationResultCommand(
-                        request.experienceId(),
-                        request.startedAt(),
-                        request.endedAt(),
-                        request.durationSeconds(),
-                        request.levelsCompleted(),
-                        request.levelsTotal(),
-                        request.mistakes()));
-        return ResponseEntity.status(result.created() ? 201 : 200).body(result.record());
     }
 
     @GetMapping("/api/v1/experience/records")
@@ -111,22 +88,6 @@ public final class ExperienceRecordController {
             throw new ExperienceRecordException(Error.FORBIDDEN);
         }
         return subjectId;
-    }
-
-    /**
-     * 一次仿真的成绩。分数由服务端按关卡和失误算，不收 App 算的分。
-     *
-     * @param durationSeconds 在任务页面上的用时（秒），不超过起止时间
-     */
-    record SimulationResultRequest(
-            UUID experienceId,
-            OffsetDateTime startedAt,
-            OffsetDateTime endedAt,
-            Integer durationSeconds,
-            Integer levelsCompleted,
-            Integer levelsTotal,
-            Integer mistakes
-    ) {
     }
 
     record TrialStartRequest(UUID experienceId) {

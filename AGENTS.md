@@ -121,7 +121,7 @@ Codex 不得一次性完成所有任务。`docs/07-codex-task-plan.md` 只约束
 
 用户 2026-12-06 澄清客户对“体验”的本意：客户买机器人以前，先在 App 里用手机操控商家（厂家）园区里的真机试一试，再决定买不买。据此作出三条决定：
 
-- 线上仿真（App 内的无人机起降、机器人避障两个仿真任务，概要设计 §14 D7 的一期做法）从范围里删掉。线下的场馆与到馆预约保留。课程试听原来挂的仿真项（课程迁移 `V002` 的 `simulationItemId`）随之失去目标，试听改为只看录播，处理办法待定。
+- 线上仿真（App 内的无人机起降、机器人避障两个仿真任务，概要设计 §14 D7 的一期做法）从范围里删掉。线下的场馆与到馆预约保留。课程试听原来挂的仿真项（课程迁移 `V002` 的 `simulationItemId`）一并删掉，试听只看录播（用户 2026-12-06 确认“删，试听改录播”）。删除落地：体验类型只剩录播演示、软件试用、课程试听，体验记录只剩试用一类；体验契约、运营端体验项目契约、课程契约、运营端课程契约各升一版，迁移为课程 `V006`、体验 `V015`；App 删仿真任务页和体验结果页，工作台删仿真模板和课程配套仿真。
 - 一期只做地面机器人的远程真机试用，无人机不做（§3 不做飞行控制与图传的规定不变，无人机买前体验留给线下场馆）。
 - 机器人品牌、型号和厂家提供的远程控制接口要向客户确认，确认前不写契约、不选适配方式。
 
@@ -234,8 +234,8 @@ Codex 不得一次性完成所有任务。`docs/07-codex-task-plan.md` 只约束
 - 后端补字段（S4-4）与商家主页（S5-2，契约 `contracts/openapi-mall-merchant.yaml`，路由 `/pages/mall/merchant`）：商家、服务商资料由机构在工作台填，平台在运营端审核。
 - 搜索（S5-1，模块 `search`，契约 `contracts/openapi-search.yaml`，路由 `/pages/search/*`、`/pages/mine/order-search`）。
 - 活动候补、团队报名、改期、结果记录（S5-3，活动契约 1.4.0、迁移 `V006`、`V007`，路由 `/pages/activity/waitlist|team-signup|team-order|result|change|calendar`）：候补按排队转正、15 分钟内付款；领队代报 2–20 人；只改到同一活动的其它场次。
-- 线上体验（S5-4、D7，体验契约 1.5.0，路由 `/pages/experience/*`、`/pages/mine/experience-records`）：两个 App 内仿真任务模板，不接外部仿真平台；体验记录只记本账号。
-- 课程（S5-5、D15、D12，模块 `course`，契约 `contracts/openapi-course.yaml`，交易来源 `COURSE`，路由 `/pages/course/*`、`/pages/mine/courses`）：只卖线上录播课，未开始学习 7 天内可全额退。按入库修订原型，运营可在课程中关联一个已发布的仿真项目（课程迁移 V002）。试听页使用服务端的 `simulationItemId` 进入对应任务，体验中心打开试听继续使用独立的 `experienceItemId`。
+- 线上体验（S5-4、D7，体验契约 1.5.0，路由 `/pages/experience/*`、`/pages/mine/experience-records`）：原做的两个 App 内仿真任务模板已于 2026-12-06 删掉（见“体验模块改向”一节），剩录播演示、软件试用、课程试听；体验记录只记本账号。
+- 课程（S5-5、D15、D12，模块 `course`，契约 `contracts/openapi-course.yaml`，交易来源 `COURSE`，路由 `/pages/course/*`、`/pages/mine/courses`）：只卖线上录播课，未开始学习 7 天内可全额退。按入库修订原型，课程关联仿真项目（课程迁移 V002）已于 2026-12-06 随线上仿真一起删掉（课程迁移 `V006`），试听只看录播；体验中心打开试听继续使用独立的 `experienceItemId`。
 - 收藏与对比（S5-6、D10，模块 `favorite`，契约 `contracts/openapi-favorite.yaml`，路由 `/pages/mine/favorites`、`/pages/mall/compare`）。
 - 企业组织与账号（S5-7、S5-8，契约 `contracts/openapi-identity-account.yaml`，身份迁移 `V009`、`V010`，交易迁移 `V013` 记付款主体，路由 `/pages/mine/org*`、`/pages/mine/phone|devices|data|permissions`、`/pages/onboarding/index`）：企业身份下单只记付款主体，不做企业结算；短信经端口，开发用模拟服务；注销 15 天冷静期后匿名化；个人信息导出受控下载。
 - 系统通知、通知详情、通知设置（S5-9，站内信契约 1.5.0 起，路由 `/pages/message/notice`）：推送经端口，开发用模拟服务，不接厂商 SDK。

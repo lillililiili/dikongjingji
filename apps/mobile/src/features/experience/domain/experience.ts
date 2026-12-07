@@ -1,7 +1,6 @@
 // Mirrors contracts/openapi-experience.yaml. Session statuses are worked out by the server.
 
 export type ExperienceType =
-  | 'SIMULATION'
   | 'RECORDED_DEMO'
   | 'SOFTWARE_TRIAL'
   | 'COURSE_TRIAL'

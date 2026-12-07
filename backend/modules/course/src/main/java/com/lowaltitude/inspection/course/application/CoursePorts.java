@@ -72,10 +72,9 @@ public final class CoursePorts {
         }
     }
 
-    public interface Simulations {
+    public interface ExperienceItems {
 
-        /** 体验目录中已发布且配有可运行模板的仿真项目。 */
-        boolean isPlayable(UUID itemId);
+        /** 体验目录中已发布的“课程试听”项目。 */
         boolean isPublishedCourseTrial(UUID itemId);
     }
 

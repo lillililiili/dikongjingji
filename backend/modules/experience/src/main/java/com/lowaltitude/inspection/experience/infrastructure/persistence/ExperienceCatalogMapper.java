@@ -60,7 +60,6 @@ public interface ExperienceCatalogMapper {
                    cover_url,
                    login_required,
                    product_id,
-                   simulation_template,
                    trial_minutes,
                    video_url
             FROM experience_item

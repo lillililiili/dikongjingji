@@ -531,18 +531,9 @@ public class GlobalExceptionHandler {
                 code = "COMMON_FORBIDDEN";
                 message = "无权限访问";
             }
-            case IDEMPOTENCY_CONFLICT -> {
-                code = "EXPERIENCE_IDEMPOTENCY_KEY_REUSED";
-                message = "幂等键已用于不同请求";
-            }
             case NOT_RECORDABLE -> {
                 code = "EXPERIENCE_NOT_RECORDABLE";
                 message = "这个体验项目暂时不能记录";
-            }
-            case RESULT_INVALID -> {
-                status = HttpStatus.UNPROCESSABLE_ENTITY;
-                code = "EXPERIENCE_RESULT_INVALID";
-                message = "体验成绩不符合规则";
             }
             case NOT_TRIAL -> {
                 code = "EXPERIENCE_NOT_TRIAL";

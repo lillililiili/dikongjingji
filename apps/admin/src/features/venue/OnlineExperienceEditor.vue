@@ -24,7 +24,7 @@ const courses = ref<Choice[]>([])
 const videos = ref<Choice[]>([])
 const trial = computed(() => ['SOFTWARE_TRIAL','COURSE_TRIAL'].includes(form.value.type))
 const versions = { PRODUCT: 0, COURSE: 0, VIDEO: 0 }
-const missingLabels: Record<string,string> = { coverUrl:'封面',summary:'介绍',simulationTemplate:'仿真模板',videoUrl:'录播视频',trialMinutes:'试用时长',courseId:'含可播放试听课节的已上架课程' }
+const missingLabels: Record<string,string> = { coverUrl:'封面',summary:'介绍',videoUrl:'录播视频',trialMinutes:'试用时长',courseId:'含可播放试听课节的已上架课程' }
 
 async function choices(kind: 'PRODUCT'|'COURSE'|'VIDEO', keyword: string) {
   const seq = ++versions[kind]
@@ -50,7 +50,6 @@ async function reload() {
   catch(e) { error.value=errorMessageWithTrace(e) } finally { busy.value=false }
 }
 function setType() {
-  form.value.simulationTemplate=null
   form.value.trialMinutes=null
   form.value.courseId=null
   form.value.videoUrl=''
@@ -86,9 +85,6 @@ onMounted(() => { void choices('PRODUCT',''); void choices('COURSE',''); void re
       <el-form-item label="项目类型"><el-select v-model="form.type" :disabled="!!saved && saved.status!=='DRAFT'" @change="setType"><el-option v-for="(name,k) in types" :key="k" :value="k" :label="name" /></el-select></el-form-item>
       <el-form-item label="介绍"><el-input v-model="form.summary" type="textarea" maxlength="200" show-word-limit /></el-form-item>
       <el-form-item label="封面"><MediaField v-model="form.coverUrl" :disabled="busy" /></el-form-item>
-      <el-form-item v-if="form.type==='SIMULATION'" label="仿真模板"><el-select v-model="form.simulationTemplate" clearable placeholder="选择已有模板">
-        <el-option label="机器人避障" value="ROBOT_OBSTACLE" /><el-option label="无人机定点悬停" value="DRONE_HOVER" />
-      </el-select></el-form-item>
       <el-form-item v-if="form.type==='RECORDED_DEMO'" label="录播视频">
         <MediaField v-model="form.videoUrl" kind="VIDEO" :disabled="busy" />
         <el-select :model-value="null" filterable remote placeholder="从已发布视频选用素材" :remote-method="(q:string)=>choices('VIDEO',q)"

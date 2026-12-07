@@ -55,18 +55,18 @@ class OnlineExperienceOpsServiceImportTest {
 
     @Test
     void unknownTitlesAreInsertedAndKnownTitlesUpdatedWithAnImportRecordEach() {
-        when(lookup.optional()).thenReturn(Optional.empty(), Optional.of(new ExistingItem(EXISTING, 2, "SIMULATION")));
+        when(lookup.optional()).thenReturn(Optional.empty(), Optional.of(new ExistingItem(EXISTING, 2, "RECORDED_DEMO")));
 
         List<Imported> written = service.importItems(List.of(
                 new ImportItem("RECORDED_DEMO", " 无人机巡检演示 ", "三分钟看完", "https://cdn.example.com/demo.jpg", false,
                         null, 10, "PUBLISHED"),
-                new ImportItem("SIMULATION", "机器人避障仿真", null, null, true, PRODUCT, 20, "DRAFT")), "批次 abcd1234",
+                new ImportItem("RECORDED_DEMO", "机器人避障演示", null, null, true, PRODUCT, 20, "DRAFT")), "批次 abcd1234",
                 ACTOR);
 
         assertThat(written).hasSize(2);
         assertThat(written.get(0).title()).isEqualTo("无人机巡检演示");
         assertThat(written.get(0).created()).isTrue();
-        assertThat(written.get(1)).isEqualTo(new Imported("机器人避障仿真", EXISTING, false));
+        assertThat(written.get(1)).isEqualTo(new Imported("机器人避障演示", EXISTING, false));
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(db, times(6)).sql(sql.capture());
@@ -90,7 +90,7 @@ class OnlineExperienceOpsServiceImportTest {
         verify(spec).param("sort", 10);
         verify(spec).param("status", "PUBLISHED");
         verify(spec).param("version", 0);
-        verify(spec, times(2)).param("title", "机器人避障仿真");
+        verify(spec, times(2)).param("title", "机器人避障演示");
         verify(spec).param("product", PRODUCT);
         verify(spec, times(2)).param("id", EXISTING);
         verify(spec).param("version", 2);
@@ -124,17 +124,17 @@ class OnlineExperienceOpsServiceImportTest {
 
     @Test
     void anExistingItemKeepsItsTypeAndAVersionRaceIsReported() {
-        when(lookup.optional()).thenReturn(Optional.of(new ExistingItem(EXISTING, 2, "SIMULATION")));
+        when(lookup.optional()).thenReturn(Optional.of(new ExistingItem(EXISTING, 2, "SOFTWARE_TRIAL")));
 
         Throwable retyped = catchThrowable(() -> service.importItems(List.of(
-                new ImportItem("RECORDED_DEMO", "机器人避障仿真", null, null, true, null, 0, "DRAFT")), "批次", ACTOR));
+                new ImportItem("RECORDED_DEMO", "机器人避障演示", null, null, true, null, 0, "DRAFT")), "批次", ACTOR));
         assertThat(retyped).isInstanceOf(OpsException.class);
         assertThat(((OpsException) retyped).error()).isEqualTo(VenueOpsError.STATUS_CONFLICT);
         verify(spec, never()).update();
 
         when(spec.update()).thenReturn(0);
         Throwable raced = catchThrowable(() -> service.importItems(List.of(
-                new ImportItem("SIMULATION", "机器人避障仿真", null, null, true, null, 0, "DRAFT")), "批次", ACTOR));
+                new ImportItem("SOFTWARE_TRIAL", "机器人避障演示", null, null, true, null, 0, "DRAFT")), "批次", ACTOR));
         assertThat(raced).isInstanceOf(OpsException.class);
         assertThat(((OpsException) raced).error()).isEqualTo(VenueOpsError.VERSION_CONFLICT);
     }
@@ -143,10 +143,10 @@ class OnlineExperienceOpsServiceImportTest {
     void inputsAreCheckedBeforeAnythingIsWritten() {
         for (ImportItem bad : List.of(
                 new ImportItem("GAME", "标题", null, null, true, null, 0, "DRAFT"),
-                new ImportItem("SIMULATION", " ", null, null, true, null, 0, "DRAFT"),
-                new ImportItem("SIMULATION", "标题", null, "http://cdn.example.com/a.jpg", true, null, 0, "DRAFT"),
-                new ImportItem("SIMULATION", "标题", null, null, true, null, -1, "DRAFT"),
-                new ImportItem("SIMULATION", "标题", null, null, true, null, 0, "DELETED"))) {
+                new ImportItem("RECORDED_DEMO", " ", null, null, true, null, 0, "DRAFT"),
+                new ImportItem("RECORDED_DEMO", "标题", null, "http://cdn.example.com/a.jpg", true, null, 0, "DRAFT"),
+                new ImportItem("RECORDED_DEMO", "标题", null, null, true, null, -1, "DRAFT"),
+                new ImportItem("RECORDED_DEMO", "标题", null, null, true, null, 0, "DELETED"))) {
             assertThat(catchThrowable(() -> service.importItems(List.of(bad), "批次", ACTOR))).as(bad.toString())
                     .isInstanceOf(IllegalArgumentException.class);
         }

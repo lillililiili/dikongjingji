@@ -14,7 +14,6 @@ public final class ExperienceRecordRows {
             String type,
             String title,
             String status,
-            String simulationTemplate,
             Integer trialMinutes
     ) {
     }
@@ -26,18 +25,10 @@ public final class ExperienceRecordRows {
             String title,
             String coverUrl,
             UUID productId,
-            String simulationTemplate,
             String kind,
             OffsetDateTime startedAt,
             OffsetDateTime endedAt,
-            OffsetDateTime expiresAt,
-            String outcome,
-            Integer score,
-            Integer durationSeconds,
-            Integer levelsCompleted,
-            Integer levelsTotal,
-            Integer mistakes,
-            String requestHash
+            OffsetDateTime expiresAt
     ) {
     }
 }

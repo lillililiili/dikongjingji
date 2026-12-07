@@ -6,7 +6,7 @@ const courseId = 'd7c00000-0000-4000-8000-000000000001'
 const media = 'https://course-media.example.test'
 const sample = resolve(__dirname, '../src/static/videos/preview/course-flight-principle.mp4')
 
-test('游客从体验频道进入真实课程试听，切换课时并进入对应的无人机仿真', async ({ page }, testInfo) => {
+test('游客从体验频道进入真实课程试听，切换课时并播放', async ({ page }, testInfo) => {
   await page.goto('/#/pages/home/index')
   await page.getByTestId('home-channel-experience').click()
   await page.getByTestId('experience-type-course_trial').click()
@@ -20,16 +20,13 @@ test('游客从体验频道进入真实课程试听，切换课时并进入对�
   await page.screenshot({ path: testInfo.outputPath('trial-from-experience.png') })
   await page.getByTestId('course-trial-play').click()
   await expect.poll(() => page.locator('video').evaluate((v) => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
-  await page.getByTestId('course-trial-simulation').click()
-  await expect(page).toHaveURL(/\/pages\/experience\/simulation\?experienceId=b1000000-0000-4000-8000-000000000002/)
-  await expect(page.getByTestId('simulation-status')).toContainText('悬停')
-  await page.screenshot({ path: testInfo.outputPath('drone-from-trial.png') })
+  await expect(page.getByTestId('course-trial-simulation')).toHaveCount(0)
 })
 
-async function openTrial(page: Page, simulationItemId: string | null = null) {
+async function openTrial(page: Page) {
   // 测试课程与视频故障由请求桩提供，页面使用实际的 H5 路由、接口映射和播放器。
   await page.route('**/api/v1/course-trials?**', (route) => route.fulfill({ json: {
-    courseId, simulationItemId, title: '无人机飞行原理线上课', organization: { name: '课程测试机构' },
+    courseId, title: '无人机飞行原理线上课', organization: { name: '课程测试机构' },
     lessonCount: 3, purchasable: true, price: { mode: 'FIXED', amountMinor: 9900 },
     lessons: ['升力从哪里来', '四旋翼怎样保持平衡'].map((title, i) => ({
       lessonId: String(i + 1), no: i + 1, chapterTitle: '飞行原理', title, durationSeconds: 90,
@@ -40,23 +37,10 @@ async function openTrial(page: Page, simulationItemId: string | null = null) {
   await expect(page.getByTestId('course-trial-play')).toBeVisible()
 }
 
-test('试听按配置进入对应机器人仿真，返回仍是同一课时', async ({ page }, testInfo) => {
-  const robot = 'b1000000-0000-4000-8000-000000000001'
-  await openTrial(page, robot)
-  await page.getByTestId('course-trial-lesson-2').click()
-  await page.getByTestId('course-trial-simulation').click()
-  await expect(page).toHaveURL(new RegExp('/pages/experience/simulation\\?experienceId=' + robot))
-  await expect(page.getByTestId('simulation-add-forward')).toBeVisible()
-  await page.getByTestId('simulation-exit').click()
-  await expect(page.getByTestId('course-trial-lesson-2')).toHaveAttribute('aria-pressed', 'true')
-  await page.screenshot({ path: testInfo.outputPath('trial-with-simulation.png') })
-})
-
-test('没有配套仿真时仍可试听并查看课程详情', async ({ page }, testInfo) => {
+test('试听页可查看课程详情', async ({ page }, testInfo) => {
   await openTrial(page)
-  await expect(page.getByTestId('course-trial-simulation')).toHaveCount(0)
   await expect(page.getByTestId('course-trial-buy')).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('trial-without-simulation.png') })
+  await page.screenshot({ path: testInfo.outputPath('trial-detail-entry.png') })
   await page.getByTestId('course-trial-course').click()
   await expect(page).toHaveURL(new RegExp('/pages/course/detail\\?courseId=' + courseId))
 })

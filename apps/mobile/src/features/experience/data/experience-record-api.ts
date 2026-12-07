@@ -1,7 +1,6 @@
 import { businessImage } from '../../../shared/http/business-media'
 import type { ExperienceImage } from '../domain/experience'
 import type { ExperienceRecord, ExperienceRecordPage } from '../domain/experience-record'
-import type { SimulationResult } from '../domain/simulation'
 
 type RecordRequest = <T>(input: {
   url: string
@@ -21,8 +20,6 @@ interface RecordPageDto {
 }
 
 export interface ExperienceRecordApi {
-  // The same key for the same run: a retry, or a guest's result sent after signing in.
-  recordSimulation(accessToken: string, idempotencyKey: string, result: SimulationResult): Promise<ExperienceRecord>
   list(
     accessToken: string,
     input: { experienceId?: string | null; page: number; size: number },
@@ -45,13 +42,11 @@ export function toExperienceRecord(dto: RecordDto): ExperienceRecord {
       title: dto.experience.title,
       coverImage: toImage(dto.experience.coverImage),
       productId: dto.experience.productId ?? null,
-      simulationTemplate: dto.experience.simulationTemplate ?? null,
     },
     status: dto.status,
     startedAt: dto.startedAt,
     endedAt: dto.endedAt ?? null,
     expiresAt: dto.expiresAt ?? null,
-    result: dto.result ?? null,
   }
 }
 
@@ -62,22 +57,6 @@ export function createExperienceRecordApi(request: RecordRequest): ExperienceRec
   const recordUrl = (recordId: string) => `/api/v1/experience/records/${encodeURIComponent(recordId)}`
 
   return {
-    async recordSimulation(accessToken, idempotencyKey, result) {
-      return toExperienceRecord(await request<RecordDto>({
-        url: '/api/v1/experience/records',
-        method: 'POST',
-        data: {
-          experienceId: result.experienceId,
-          startedAt: result.startedAt,
-          endedAt: result.endedAt,
-          durationSeconds: result.durationSeconds,
-          levelsCompleted: result.levelsCompleted,
-          levelsTotal: result.levelsTotal,
-          mistakes: result.mistakes,
-        },
-        headers: { ...auth(accessToken), 'Idempotency-Key': idempotencyKey },
-      }))
-    },
     async list(accessToken, input) {
       const query = [
         ...(input.experienceId ? [`experienceId=${encodeURIComponent(input.experienceId)}`] : []),

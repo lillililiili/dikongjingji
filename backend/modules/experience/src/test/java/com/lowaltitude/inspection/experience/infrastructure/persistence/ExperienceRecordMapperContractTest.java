@@ -15,7 +15,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 import org.junit.jupiter.api.Test;
 
-/** 体验记录（S5-4）的 SQL 文本和 V004 迁移；真实执行由 dev 环境启动和接口联调覆盖。 */
+/** 体验记录（S5-4）的 SQL 文本和 V004、V015 迁移；真实执行由 dev 环境启动和接口联调覆盖。 */
 class ExperienceRecordMapperContractTest {
 
     @Test
@@ -25,14 +25,14 @@ class ExperienceRecordMapperContractTest {
                 .filter(text -> text != null)
                 .toList();
 
-        assertThat(statements).hasSize(11);
+        assertThat(statements).hasSize(9);
         assertThat(statements).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
     }
 
     // 别人的记录当作不存在：每一条读写记录的语句都以账号为条件，并且只给行状态为 ACTIVE 的。
     @Test
     void everyRecordStatementIsScopedToTheAccount() throws Exception {
-        for (String name : List.of("findRecordByKey", "findActiveTrial", "findRecord", "lockRecord",
+        for (String name : List.of("findActiveTrial", "findRecord", "lockRecord",
                 "countRecords", "findRecords")) {
             assertThat(sql(name)).as(name).contains("r.account_id = #{accountId}").contains("r.status = 'ACTIVE'");
         }
@@ -43,7 +43,6 @@ class ExperienceRecordMapperContractTest {
                 .contains("ended_at IS NULL")
                 .contains("expires_at > #{at}");
         assertThat(sql("lockRecord")).contains("FOR UPDATE OF r");
-        assertThat(sql("insertSimulationRecord")).contains("ON CONFLICT (account_id, idempotency_key) DO NOTHING");
         assertThat(sql("lockTrialStart")).contains("pg_advisory_xact_lock(hashtextextended(#{lockKey}, 0))");
         assertThat(sql("findRecords"))
                 .contains("ORDER BY r.started_at DESC, r.id DESC")
@@ -94,6 +93,36 @@ class ExperienceRecordMapperContractTest {
                 .contains("updated_at timestamptz NOT NULL DEFAULT now()");
         String upper = migration.toUpperCase();
         assertThat(upper).doesNotContain("INSERT INTO").doesNotContain("DROP ");
+    }
+
+    /** 2026-12-06 删掉线上仿真：V015 删仿真项目和成绩，收窄类型和 kind，记录的 SQL 不再碰成绩列。 */
+    @Test
+    void theV015MigrationRemovesSimulationsAndTheMapperNoLongerReadsScoreColumns() throws Exception {
+        String migration;
+        try (var stream = getClass().getResourceAsStream(
+                "/db/migration/experience/V015__drop_simulation.sql")) {
+            assertThat(stream).isNotNull();
+            migration = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+        }
+
+        assertThat(migration)
+                .contains("DELETE FROM experience_record")
+                .contains("DELETE FROM experience_item_change")
+                .contains("DELETE FROM experience_item WHERE type = 'SIMULATION'")
+                .contains("DROP COLUMN simulation_template")
+                .contains("CHECK (type IN ('RECORDED_DEMO', 'SOFTWARE_TRIAL', 'COURSE_TRIAL'))")
+                .contains("CHECK (kind = 'TRIAL')")
+                .contains("CREATE OR REPLACE FUNCTION experience_item_snapshot(i experience_item)")
+                .doesNotContain("simulation_template)");
+        assertThat(migration.toUpperCase()).doesNotContain("INSERT INTO");
+        for (String column : List.of("simulation_template", "outcome", "score", "duration_seconds", "levels_",
+                "mistakes", "idempotency_key", "request_hash", "SIMULATION")) {
+            Arrays.stream(ExperienceRecordMapper.class.getDeclaredMethods())
+                    .map(ExperienceRecordMapperContractTest::text)
+                    .filter(text -> text != null)
+                    .forEach(sql -> assertThat(sql).as(column).doesNotContain(column));
+            assertThat(ExperienceRecordMapper.RECORD_COLUMNS).doesNotContain(column);
+        }
     }
 
     private static String sql(String methodName) {

@@ -69,8 +69,8 @@ class CourseServiceTest {
     private final CoursePorts.Payments payments = mock(CoursePorts.Payments.class);
     private final CoursePorts.Activities activities = mock(CoursePorts.Activities.class);
     private final CoursePorts.Organizations organizations = mock(CoursePorts.Organizations.class);
-    private final CoursePorts.Simulations simulations = mock(CoursePorts.Simulations.class);
-    private final CourseService service = new CourseService(mapper, payments, activities, organizations, simulations,
+    private final CoursePorts.ExperienceItems experienceItems = mock(CoursePorts.ExperienceItems.class);
+    private final CourseService service = new CourseService(mapper, payments, activities, organizations, experienceItems,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -108,28 +108,21 @@ class CourseServiceTest {
     }
 
     @Test
-    void trialAndDetailOnlyExposeTheCoursesCurrentPlayableSimulation() {
+    void trialOpensByCourseOrByItsPublishedCourseTrialEntry() {
         UUID trialEntry = UUID.randomUUID();
-        UUID simulation = UUID.randomUUID();
-        CourseRow linked = online(FLY, 19900L, "LISTED", trialEntry, simulation);
+        CourseRow linked = online(FLY, 19900L, "LISTED", trialEntry);
         when(mapper.findCourse(FLY)).thenReturn(linked);
         when(mapper.findCourseByExperience(trialEntry)).thenReturn(linked);
-        when(simulations.isPlayable(simulation)).thenReturn(true);
-        when(simulations.isPublishedCourseTrial(trialEntry)).thenReturn(true);
-        assertThat(service.trial(FLY, null).simulationItemId()).isEqualTo(simulation);
-        assertThat(service.trial(null, trialEntry).simulationItemId()).isEqualTo(simulation);
-        assertThat(service.detail(FLY).simulationItemId()).isEqualTo(simulation);
-
-        when(simulations.isPlayable(simulation)).thenReturn(false);
-        assertThat(service.trial(null, trialEntry).simulationItemId()).isNull();
+        when(experienceItems.isPublishedCourseTrial(trialEntry)).thenReturn(true);
+        assertThat(service.trial(FLY, null).courseId()).isEqualTo(FLY);
+        assertThat(service.trial(null, trialEntry).courseId()).isEqualTo(FLY);
         assertThat(service.detail(FLY).experienceItemId()).isEqualTo(trialEntry);
-        assertThat(service.detail(FLY).simulationItemId()).isNull();
 
-        when(mapper.findCourse(FLY)).thenReturn(online(FLY, 19900L, "LISTED", trialEntry, null));
-        assertThat(service.trial(FLY, null).simulationItemId()).isNull();
-        verify(simulations, never()).isPlayable(trialEntry);
+        when(mapper.findCourse(FLY)).thenReturn(online(FLY, 19900L, "LISTED", null));
+        assertThat(service.detail(FLY).experienceItemId()).isNull();
+        verify(experienceItems, never()).isPublishedCourseTrial(FLY);
 
-        when(simulations.isPublishedCourseTrial(trialEntry)).thenReturn(false);
+        when(experienceItems.isPublishedCourseTrial(trialEntry)).thenReturn(false);
         assertThatThrownBy(() -> service.trial(null, trialEntry)).isInstanceOf(CourseException.class);
         assertThat(service.trial(FLY, null).courseId()).isEqualTo(FLY);
     }
@@ -138,12 +131,12 @@ class CourseServiceTest {
     void onlineCourseUpdatesLockNewTrialEntriesBeforeBindingThem() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
         CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
-                simulations, Clock.fixed(NOW, ZoneOffset.UTC));
+                experienceItems, Clock.fixed(NOW, ZoneOffset.UTC));
         UUID trial = UUID.randomUUID();
         when(organizations.canHostCourses(ORG)).thenReturn(true);
         when(mapper.lockCourse(FLY)).thenReturn(online(FLY, 19900L, "DRAFT"));
         CourseDraft edit = new CourseDraft("DRONE", "录播课", null, ORG, null, List.of(), 19900L, 365,
-                null, null, null, List.of(), List.of(), List.of(), trial, null, false, List.of(), null, null, 0);
+                null, null, null, List.of(), List.of(), List.of(), trial, List.of(), null, null, 0);
         Operator operator = new Operator(ACCOUNT, "课程运营");
         assertThatThrownBy(() -> operations.update(FLY, edit, 1, operator))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("试听项目");
@@ -159,11 +152,11 @@ class CourseServiceTest {
     void newCourseLinksRejectDeletedActivitiesAndBundledProducts() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
         CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
-                simulations, Clock.fixed(NOW, ZoneOffset.UTC));
+                experienceItems, Clock.fixed(NOW, ZoneOffset.UTC));
         when(organizations.canHostCourses(ORG)).thenReturn(true);
         when(writes.lockActivityStatus(ACTIVITY)).thenReturn("DELETED");
         Operator operator = new Operator(ACCOUNT, "课程运营");
-        CreateCommand offline = new CreateCommand("OFFLINE", "DRONE", "线下班", ORG, ACTIVITY, null);
+        CreateCommand offline = new CreateCommand("OFFLINE", "DRONE", "线下班", ORG, ACTIVITY);
         assertThatThrownBy(() -> operations.create(offline, operator))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("挂靠活动已删除");
 
@@ -173,7 +166,7 @@ class CourseServiceTest {
         when(writes.findBundledProducts(FLY)).thenReturn(List.of(existing));
         when(writes.lockProductStatuses(Set.of(added))).thenReturn(List.of("DELETED"));
         CourseDraft edit = new CourseDraft("DRONE", "录播课", null, ORG, null, List.of(), 19900L, 365,
-                null, null, null, List.of(), List.of(), List.of(), null, null, false,
+                null, null, null, List.of(), List.of(), List.of(), null,
                 List.of(existing, added), null, null, 0);
         assertThatThrownBy(() -> operations.update(FLY, edit, 1, operator))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("附带商品已删除");
@@ -181,34 +174,10 @@ class CourseServiceTest {
     }
 
     @Test
-    void operationsRejectInvalidSimulationTargetsOnCreationAndUpdate() {
-        CourseOpsMapper writes = mock(CourseOpsMapper.class);
-        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
-                simulations, Clock.fixed(NOW, ZoneOffset.UTC));
-        UUID item = UUID.randomUUID();
-        Operator operator = new Operator(ACCOUNT, "课程运营");
-        when(organizations.canHostCourses(ORG)).thenReturn(true);
-        when(mapper.lockCourse(FLY)).thenReturn(online(FLY, 19900L, "DRAFT"));
-        CreateCommand online = new CreateCommand("ONLINE", "DRONE", "录播课", ORG, null, item);
-        CourseDraft edit = new CourseDraft("DRONE", "录播课", null, ORG, null, List.of(), 19900L, 365,
-                null, null, null, List.of(), List.of(), List.of(), null, item, true, List.of(), null, null, 0);
-        assertThatThrownBy(() -> operations.create(online, operator)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("simulationItemId");
-        assertThatThrownBy(() -> operations.update(FLY, edit, 1, operator)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("simulationItemId");
-
-        when(simulations.isPlayable(item)).thenReturn(true);
-        CreateCommand offline = new CreateCommand("OFFLINE", "DRONE", "线下班", ORG, ACTIVITY, item);
-        assertThatThrownBy(() -> operations.create(offline, operator)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("simulationItemId");
-        org.mockito.Mockito.verifyNoInteractions(writes);
-    }
-
-    @Test
     void listedCoursesRetainTheirRequiredFieldsAndOnlyUnlistOnce() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
         CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
-                simulations, Clock.fixed(NOW, ZoneOffset.UTC));
+                experienceItems, Clock.fixed(NOW, ZoneOffset.UTC));
         CourseRow listed = online(FLY, 19900L, "LISTED");
         when(mapper.lockCourse(FLY)).thenReturn(listed);
         when(mapper.findCourse(FLY)).thenReturn(listed);
@@ -236,7 +205,7 @@ class CourseServiceTest {
     void anUnlistedCourseGoesBackUpWithoutTheFirstListingChecks() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
         CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
-                simulations, Clock.fixed(NOW, ZoneOffset.UTC));
+                experienceItems, Clock.fixed(NOW, ZoneOffset.UTC));
         Operator operator = new Operator(ACCOUNT, "课程运营");
         // 没封面、没课时的种子课：草稿第一次上架要补齐。
         when(mapper.lockCourse(FLY)).thenReturn(online(FLY, 19900L, "DRAFT"));
@@ -435,7 +404,7 @@ class CourseServiceTest {
     void draftRemovalChecksTheDisplayedVersionAndAuditsOnlySuccessfulWrites() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
         CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
-                simulations, Clock.fixed(NOW, ZoneOffset.UTC));
+                experienceItems, Clock.fixed(NOW, ZoneOffset.UTC));
         Operator operator = new Operator(ACCOUNT, "课程运营");
         when(mapper.lockCourse(FLY)).thenReturn(online(FLY, null, "DRAFT"));
 
@@ -452,17 +421,17 @@ class CourseServiceTest {
     }
 
     private static CourseRow online(UUID id, Long price, String status) {
-        return online(id, price, status, null, null);
+        return online(id, price, status, null);
     }
 
-    private static CourseRow online(UUID id, Long price, String status, UUID trialEntry, UUID simulation) {
+    private static CourseRow online(UUID id, Long price, String status, UUID trialEntry) {
         return new CourseRow(id, ORG, "ONLINE", "DRONE", "无人机飞行原理 线上课", "从升力到航线规划", null, "[]", price, 365,
-                null, null, null, "[]", "[]", "[]", trialEntry, simulation, null, null, 30, status, AT, 1, AT, AT);
+                null, null, null, "[]", "[]", "[]", trialEntry, null, null, 30, status, AT, 1, AT, AT);
     }
 
     private static CourseRow offline(UUID id, UUID activityId) {
         return new CourseRow(id, ORG, "OFFLINE", "ROBOT", "线下班", null, null, "[]", null, null, null, null, null, "[]",
-                "[]", "[]", null, null, activityId, "按场次", 20, "LISTED", AT, 1, AT, AT);
+                "[]", "[]", null, activityId, "按场次", 20, "LISTED", AT, 1, AT, AT);
     }
 
     private static LessonRow lesson(UUID id, boolean trial, int no) {

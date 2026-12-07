@@ -61,7 +61,7 @@ class OpsCourseOpenApiContractTest {
 
     @Test
     void everyRouteIsDeclaredAndNeedsALogin() {
-        assertThat(CourseContract.map(contract.root().get("info")).get("version")).isEqualTo("1.2.0");
+        assertThat(CourseContract.map(contract.root().get("info")).get("version")).isEqualTo("1.3.0");
         List<Operation> operations = contract.operations();
         assertThat(operations).extracting(Operation::key).containsExactlyInAnyOrder(
                 "GET /api/v1/ops/courses",
@@ -110,24 +110,6 @@ class OpsCourseOpenApiContractTest {
         Map<String, Object> change = CourseContract.map(CourseContract.map(contract.schemas().get("OpsChange")).get("properties"));
         assertThat(CourseContract.strings(CourseContract.map(change.get("action")).get("enum")))
                 .containsExactly("CREATE", "UPDATE", "OUTLINE", "LIST", "UNLIST", "DELETE");
-    }
-
-    @Test
-    void optionalSimulationIdDistinguishesAnOlderClientFromExplicitClear() throws Exception {
-        ObjectMapper json = new ObjectMapper();
-        var omitted = json.readValue("{}", OpsCourseController.CourseRequest.class).draft();
-        assertThat(omitted.simulationItemSpecified()).isFalse();
-        var clear = json.readValue("{\"simulationItemId\":null}", OpsCourseController.CourseRequest.class).draft();
-        assertThat(clear.simulationItemSpecified()).isTrue();
-        assertThat(clear.simulationItemId()).isNull();
-        var id = java.util.UUID.randomUUID();
-        var selected = json.readValue("{\"simulationItemId\":\"" + id + "\"}", OpsCourseController.CourseRequest.class).draft();
-        assertThat(selected.simulationItemSpecified()).isTrue();
-        assertThat(selected.simulationItemId()).isEqualTo(id);
-        for (String invalid : List.of("7", "[]", "\"x\"")) {
-            var body = json.readValue("{\"simulationItemId\":" + invalid + "}", OpsCourseController.CourseRequest.class);
-            assertThatThrownBy(body::draft).isInstanceOf(IllegalArgumentException.class);
-        }
     }
 
     @Test

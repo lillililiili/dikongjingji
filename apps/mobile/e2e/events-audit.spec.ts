@@ -6,7 +6,7 @@ const recordedId = 'b1000000-0000-4000-8000-000000000003'
 const softwareId = 'b1000000-0000-4000-8000-000000000004'
 const courseId = 'b1000000-0000-4000-8000-000000000005'
 
-for (const [index, route] of ['simulation', 'result', 'software-trial', 'course-trial'].entries()) {
+for (const [index, route] of ['software-trial', 'course-trial'].entries()) {
   test(`LINK-00${index + 1} 无参数打开 ${route} 后可回到体验频道`, async ({ page }) => {
     await page.goto(`/#/pages/experience/${route}`)
     await expect(page.getByTestId('experience-link-missing')).toContainText('链接缺少')

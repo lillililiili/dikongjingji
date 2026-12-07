@@ -450,20 +450,6 @@
       "style": { "navigationBarTitleText": "录播演示" }
     },
     {
-      "path": "pages/experience/simulation",
-      "style": {
-        "navigationBarTitleText": "虚拟仿真",
-        "navigationStyle": "custom"
-      }
-    },
-    {
-      "path": "pages/experience/result",
-      "style": {
-        "navigationBarTitleText": "体验结果",
-        "navigationStyle": "custom"
-      }
-    },
-    {
       "path": "pages/experience/software-trial",
       "style": {
         "navigationBarTitleText": "软件试用",

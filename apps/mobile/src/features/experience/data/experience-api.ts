@@ -39,7 +39,6 @@ interface ExperienceItemDetailDto {
   coverImage: MediaAssetDto | null
   loginRequired: boolean
   productId?: string | null
-  simulationTemplate?: ExperienceItemDetail['simulationTemplate']
   trialMinutes?: number | null
   video?: MediaAssetDto | null
 }
@@ -121,7 +120,7 @@ interface ProductExperiencesDto {
   }[]
 }
 
-const EXPERIENCE_TYPES: readonly ExperienceType[] = ['SIMULATION', 'RECORDED_DEMO', 'SOFTWARE_TRIAL', 'COURSE_TRIAL']
+const EXPERIENCE_TYPES: readonly ExperienceType[] = ['RECORDED_DEMO', 'SOFTWARE_TRIAL', 'COURSE_TRIAL']
 
 export interface ExperienceApi {
   loadExperienceItems(type: ExperienceType | null, page: number, size: number): Promise<Paged<ExperienceItem>>
@@ -140,7 +139,7 @@ export interface ExperienceApi {
   }, page: number, size: number): Promise<Paged<VenueDevice>>
   // 1.2.0 (R6-2): the product's online experience items and the city's venues that have it on show.
   loadProductExperiences(productId: string, cityCode: string): Promise<ProductExperiences>
-  // 1.4.0 (S5-4): one item with its simulation template and trial length (the task and trial pages).
+  // 1.4.0 (S5-4): one item with its trial length (the trial pages).
   loadExperienceItem(experienceId: string): Promise<ExperienceItemDetail>
 }
 
@@ -280,7 +279,6 @@ export function createExperienceApi(http: PublicApiHttpClient): ExperienceApi {
         coverImage: toImage(dto.coverImage),
         loginRequired: dto.loginRequired,
         productId: dto.productId ?? null,
-        simulationTemplate: dto.simulationTemplate ?? null,
         trialMinutes: dto.trialMinutes ?? null,
         videoUrl: resolveDiscoveryVideoUrl(dto.video?.url),
       }

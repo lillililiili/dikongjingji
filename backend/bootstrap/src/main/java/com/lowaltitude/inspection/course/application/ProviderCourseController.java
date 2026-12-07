@@ -65,7 +65,7 @@ public final class ProviderCourseController {
         ProviderActor actor = actors.provider(authentication);
         return ResponseEntity.status(201).body(service.createForOrg(actor.organizationId(),
                 new CreateCommand(request.mode(), request.topic(), request.title(), actor.organizationId(),
-                        request.activityId(), null),
+                        request.activityId()),
                 operator(actor)));
     }
 

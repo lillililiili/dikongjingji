@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import { EXPERIENCE_PREVIEW_ENABLED } from '@/features/experience/application/experience-preview'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { formatCoursePrice, formatLessonLength } from '../../application/course-format'
 import { useCourseTrialState } from '../../application/course-trial-state'
 import { courseApi } from '../../data/course-api-client'
-import { courseTrialSimulationUrl } from '../../navigation/course-routes'
 
 // 课程试听 (board CourseTrial, opened from 体验中心 “课程试听”, the course detail's 先试听 and
 // 我的课程): the trial lessons of one course, playable without buying or signing in. Watching a
@@ -21,7 +19,6 @@ const emit = defineEmits<{
   back: []
   buy: [courseId: string]
   detail: [courseId: string]
-  simulation: [url: string]
 }>()
 
 const { state, load } = useCourseTrialState(courseApi.loadTrial)
@@ -29,7 +26,6 @@ const currentId = ref<string | null>(null)
 const playback = ref<'idle' | 'playing' | 'failed'>('idle')
 
 const trial = computed(() => (state.value.kind === 'ready' ? state.value.trial : null))
-const simulationUrl = computed(() => courseTrialSimulationUrl(trial.value?.simulationItemId ?? null, EXPERIENCE_PREVIEW_ENABLED))
 const current = computed(() => trial.value?.lessons.find((lesson) => lesson.lessonId === currentId.value) ?? trial.value?.lessons[0] ?? null)
 const source = computed(() => (trial.value && current.value
   ? current.value.playUrl
@@ -127,19 +123,12 @@ watch(() => props.target, target => { void load(target) }, { immediate: true })
       <view class="course-trial__bar">
         <button
           class="course-trial__buy"
-          :class="{ 'course-trial__buy--secondary': simulationUrl }"
           data-testid="course-trial-buy"
           :disabled="!trial.purchasable"
           @click="emit('buy', trial.courseId)"
         >
           {{ trial.purchasable ? `立即报名 ${formatCoursePrice(trial.price)}` : '暂未开通在线报名' }}
         </button>
-        <button
-          v-if="simulationUrl"
-          class="course-trial__buy"
-          data-testid="course-trial-simulation"
-          @click="emit('simulation', simulationUrl)"
-        >试试配套仿真</button>
       </view>
     </template>
   </view>
@@ -393,10 +382,5 @@ button::after {
 .course-trial__buy[disabled] {
   color: #738096;
   background: #eef2f8;
-}
-
-.course-trial__buy--secondary:not([disabled]) {
-  color: #a74500;
-  background: #fff0e3;
 }
 </style>

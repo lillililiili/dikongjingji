@@ -11,7 +11,6 @@ import type {
 } from '../../domain/experience'
 
 export const EXPERIENCE_TYPE_LABELS: Record<ExperienceType, string> = {
-  SIMULATION: '虚拟仿真',
   RECORDED_DEMO: '录播演示',
   SOFTWARE_TRIAL: '软件试用',
   COURSE_TRIAL: '课程试听',
@@ -19,7 +18,6 @@ export const EXPERIENCE_TYPE_LABELS: Record<ExperienceType, string> = {
 
 // The tag on each card says what kind of experience it is, so nobody mistakes it for a real device.
 export const EXPERIENCE_TYPE_TAGS: Record<ExperienceType, string> = {
-  SIMULATION: '虚拟仿真 · 不连接真实设备',
   RECORDED_DEMO: '录播演示',
   SOFTWARE_TRIAL: '软件试用',
   COURSE_TRIAL: '课程试听',
