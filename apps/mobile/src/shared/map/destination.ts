@@ -22,17 +22,6 @@ export function positionOf(place: Destination) {
   return wgs84ToGcj02({ latitude, longitude })
 }
 
-export function markerUrl(place: Destination, mobile: boolean): string | null {
-  const point = positionOf(place)
-  if (!point) return null
-  const name = encodeURIComponent(place.name)
-  const address = encodeURIComponent(place.address)
-  // The mobile embed is compact. Desktop AMap's official marker URI opens a map centred at the same pin.
-  return mobile
-    ? `https://www.amap.com/ssr/embed/place?lng=${point.longitude}&lat=${point.latitude}&name=${name}&address=${address}&zoom=16&maptype=roadmap&platform=pc&src=zhixiang`
-    : `https://uri.amap.com/marker?position=${point.longitude},${point.latitude}&name=${name}&coordinate=gaode&src=zhixiang&callnative=0`
-}
-
 export function routeUrl(app: MapApp, place: Destination, native: boolean, ios = false, webOnly = false): string | null {
   const point = positionOf(place)
   if (!point) return null

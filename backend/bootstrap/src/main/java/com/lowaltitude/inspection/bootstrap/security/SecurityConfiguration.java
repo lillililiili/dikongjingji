@@ -112,7 +112,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/platform/cities",
                                 "/api/v1/platform/map-places",
-                                "/api/v1/platform/map/regeo",
+                                "/api/v1/platform/map/regeo", "/api/v1/platform/map/preview",
                                 "/api/v1/platform/agreements/*",
                                 "/api/v1/experience/play-games").permitAll()
                         .requestMatchers(HttpMethod.GET,

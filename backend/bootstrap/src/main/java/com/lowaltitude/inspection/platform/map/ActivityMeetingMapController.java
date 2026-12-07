@@ -46,7 +46,7 @@ public class ActivityMeetingMapController {
                                  @RequestParam double latitude, @RequestParam int zoom) {
         authorize(scope, auth);
         if (!ActivityMeetingMap.valid(longitude, latitude) || zoom < 3 || zoom > 17) throw new IllegalArgumentException("invalid map");
-        return map.image(longitude, latitude, zoom)
+        return map.image(longitude, latitude, zoom, 600, 300)
                 .map(bytes -> ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG).body(bytes))
                 .orElseGet(() -> ResponseEntity.status(503).build());
     }

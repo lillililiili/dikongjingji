@@ -1,5 +1,7 @@
+import { drawRaster } from './destination-raster'
+
 interface MapSdk {
-  Map: new (element: HTMLElement, options: {center: number[]; zoom: number; viewMode: string}) => MapView
+  Map: new (element: HTMLElement, options: {center: number[]; zoom: number; viewMode: string; isHotspot: boolean}) => MapView
   Marker: new (options: {position: number[]; title: string}) => object
 }
 interface MapView {
@@ -17,10 +19,9 @@ interface ViewInstance {
   releaseMap(): void
   mapRequest?: number
   mapTimeout?: ReturnType<typeof setTimeout>
-  stopProbe?: AbortController
+  stopRaster?: () => void
   offline?: () => void
   mapInstance?: MapView | null
-  frame?: HTMLIFrameElement | null
   host?: HTMLElement | null
 }
 declare module '@vue/runtime-core' {
@@ -59,10 +60,9 @@ export default {
     releaseMap(this: ViewInstance) {
       this.mapRequest = (this.mapRequest || 0) + 1
       clearTimeout(this.mapTimeout)
-      if (this.stopProbe) this.stopProbe.abort()
+      if (this.stopRaster) { this.stopRaster(); this.stopRaster = undefined }
       if (this.offline) window.removeEventListener('offline', this.offline)
       if (this.mapInstance) { this.mapInstance.destroy(); this.mapInstance = null }
-      if (this.frame) { this.frame.onload = null; this.frame.onerror = null; this.frame.remove(); this.frame = null }
       if (this.host) { this.host.remove(); this.host = null }
     },
     draw(this: ViewInstance, input: MapInput | null, _previous: unknown, owner: Owner) {
@@ -91,29 +91,14 @@ export default {
           this.host.style.cssText = 'width:100%;height:100%'
           container.appendChild(this.host)
           const center = [input.longitude, input.latitude]
-          const map = this.mapInstance = new sdk.Map(this.host, {center, zoom:16, viewMode:'2D'})
+          const map = this.mapInstance = new sdk.Map(this.host, {center, zoom:16, viewMode:'2D', isHotspot:false})
           map.on('complete', () => tell('ready'))
           map.on('error', fail)
           map.add(new sdk.Marker({position:center, title:input.title}))
         }).catch(fail)
         return
       }
-      const frame = this.frame = document.createElement('iframe')
-      frame.title = input.title
-      frame.style.cssText = 'width:100%;height:100%;border:0;display:block'
-      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin')
-      frame.referrerPolicy = 'strict-origin-when-cross-origin'
-      frame.onerror = fail
-      frame.onload = () => {
-        if (token !== this.mapRequest) return
-        // Browsers also fire iframe.load for a DNS error page. An opaque HEAD checks
-        // reachability without trying to inspect the provider's cross-origin document.
-        this.stopProbe = typeof AbortController === 'function' ? new AbortController() : undefined
-        fetch(input.source, {method:'HEAD', mode:'no-cors', credentials:'omit',
-          signal:this.stopProbe ? this.stopProbe.signal : undefined}).then(() => tell('ready'), fail)
-      }
-      frame.src = input.source
-      container.appendChild(frame)
+      this.stopRaster = drawRaster(container, input.source, input, input.title, () => tell('ready'), fail)
     },
   },
 }

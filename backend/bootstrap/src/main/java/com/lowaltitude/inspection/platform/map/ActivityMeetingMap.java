@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** Only the workbench uses these paid search and map-image requests. The key stays on the server. */
+/** Workbench place search and shared map preview. The provider key stays on the server. */
 @Service
 public class ActivityMeetingMap {
     record Place(String name, String address, String source, Gcj02Transform.LngLat mapPoint,
@@ -67,12 +67,12 @@ public class ActivityMeetingMap {
         return new Results(List.copyOf(result), result.isEmpty() ? center : result.get(0).mapPoint(), available);
     }
 
-    Optional<byte[]> image(double longitude, double latitude, int zoom) {
+    Optional<byte[]> image(double longitude, double latitude, int zoom, int width, int height) {
         if (properties.provider() != PlatformMapProperties.Provider.AMAP) return Optional.empty();
         try {
             ResponseEntity<byte[]> response = client.get().uri(b -> b.path("/v3/staticmap")
                     .queryParam("location", longitude + "," + latitude).queryParam("zoom", zoom)
-                    .queryParam("size", "600*300").queryParam("scale", 1)
+                    .queryParam("size", width + "*" + height).queryParam("scale", 1)
                     .queryParam("key", properties.amap().apiKey()).build()).retrieve().toEntity(byte[].class);
             byte[] bytes = response.getBody();
             if (response.getHeaders().getContentType() != null
