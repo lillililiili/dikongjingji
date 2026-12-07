@@ -65,6 +65,12 @@ function rulesOf(rules: FormRules, field: string): FormItemRule[] {
 }
 
 describe('活动表单 → 请求体', () => {
+  it('keeps the confirmed point and trims the arrival note when saving an activity', () => {
+    const point = { cityCode: '370500', longitude: 118.5823, latitude: 37.4487 }
+    expect(activityRequestOf(form({ meetingPoint: point, arrivalNote: ' 北门大厅 ' }), 2))
+      .toMatchObject({ meetingPoint: point, arrivalNote: '北门大厅', version: 2 })
+  })
+
   it('空白变 null，只有按人收费才带单价（元换成分）', () => {
     const free = activityRequestOf(form({ priceMode: 'FREE', priceYuan: '99', subtitle: '  ', galleryUrls: [' https://a.example.com/1.jpg ', ''] }))
     expect(free.title).toBe('无人机编程挑战赛')

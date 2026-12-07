@@ -189,7 +189,7 @@ public interface ActivityCatalogMapper {
                    a.refund_note,
                    a.waitlist_allowed,
                    a.team_enrollment_allowed,
-                   a.enrollment_notice
+                   a.enrollment_notice, a.arrival_note
             FROM activity a
             JOIN identity_organization organizer ON organizer.id = a.organizer_id
             LEFT JOIN identity_organization co_organizer ON co_organizer.id = a.co_organizer_id
@@ -278,7 +278,8 @@ public interface ActivityCatalogMapper {
             String refundNote,
             boolean waitlistAllowed,
             boolean teamEnrollmentAllowed,
-            String enrollmentNotice
+            String enrollmentNotice,
+            String arrivalNote
     ) {
     }
 

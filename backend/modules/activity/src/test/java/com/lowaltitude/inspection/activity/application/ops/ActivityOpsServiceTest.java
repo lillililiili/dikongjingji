@@ -70,7 +70,7 @@ class ActivityOpsServiceTest {
         assertThat(created.organizer().name()).isEqualTo("示例青少年科技机构");
         assertThat(created.coOrganizer().name()).isEqualTo("东营城市运营中心");
         assertThat(created.deletable()).isTrue();
-        assertThat(created.publishMissing()).containsExactly("coverUrl", "enrollmentNotice", "refundNote", "sessions");
+        assertThat(created.publishMissing()).containsExactly("coverUrl", "enrollmentNotice", "refundNote", "meetingPoint", "sessions");
         assertThat(service.changes(created.activityId())).singleElement().satisfies(change -> {
             assertThat(change.action()).isEqualTo("CREATE");
             assertThat(change.subjectType()).isEqualTo("ACTIVITY");
@@ -110,7 +110,7 @@ class ActivityOpsServiceTest {
         OpsException incomplete = assertRejected(ActivityOpsError.PUBLISH_INCOMPLETE,
                 () -> service.publish(id, 0, OPERATOR));
         assertThat(incomplete.details()).isEqualTo(Map.of("missing",
-                List.of("coverUrl", "enrollmentNotice", "refundNote", "sessions")));
+                List.of("coverUrl", "enrollmentNotice", "refundNote", "meetingPoint", "sessions")));
 
         OpsActivityView filled = service.update(id, complete(), 0, OPERATOR);
         assertThat(filled.publishMissing()).containsExactly("sessions");
@@ -136,7 +136,7 @@ class ActivityOpsServiceTest {
         // 已上线的活动不能把必填项改没了。
         ActivityDraft noCover = new ActivityDraft("CONTEST", "挑战赛", null, null, List.of(), ORGANIZER, null,
                 "370500", "体验馆", "示例路 1 号", null, "PER_PERSON", 12000L, null, null, null, null, "开始前 48 小时可退",
-                "到场出示凭证", null, null);
+                "到场出示凭证", null, null, null, null);
         OpsException stillIncomplete = assertRejected(ActivityOpsError.PUBLISH_INCOMPLETE,
                 () -> service.update(id, noCover, published.version(), OPERATOR));
         assertThat(stillIncomplete.details()).isEqualTo(Map.of("missing", List.of("coverUrl")));
@@ -169,15 +169,15 @@ class ActivityOpsServiceTest {
 
         assertRejected(ActivityOpsError.LOCKED_BY_ENROLLMENTS, () -> service.update(id,
                 new ActivityDraft("CONTEST", "挑战赛", null, COVER, List.of(), ORGANIZER, null, "370500", "体验馆",
-                        "示例路 1 号", null, "FREE", null, null, null, null, null, null, "到场出示凭证", null, null), 0, OPERATOR));
+                        "示例路 1 号", null, "FREE", null, null, null, null, null, null, "到场出示凭证", null, null, null, null), 0, OPERATOR));
         assertRejected(ActivityOpsError.LOCKED_BY_ENROLLMENTS, () -> service.update(id,
                 new ActivityDraft("CONTEST", "挑战赛", null, COVER, List.of(), CO_ORGANIZER, null, "370500", "体验馆",
-                        "示例路 1 号", null, "PER_PERSON", 12000L, null, null, null, null, "可退", "到场出示凭证", null, null),
+                        "示例路 1 号", null, "PER_PERSON", 12000L, null, null, null, null, "可退", "到场出示凭证", null, null, null, null),
                 0, OPERATOR));
         // 单价能改。
         assertThat(service.update(id, new ActivityDraft("CONTEST", "挑战赛", null, COVER, List.of(), ORGANIZER, null,
                 "370500", "体验馆", "示例路 1 号", null, "PER_PERSON", 15000L, null, null, null, null, "可退",
-                "到场出示凭证", null, null), 0, OPERATOR).priceAmountMinor()).isEqualTo(15000L);
+                "到场出示凭证", null, null, null, null), 0, OPERATOR).priceAmountMinor()).isEqualTo(15000L);
     }
 
     @Test
@@ -331,34 +331,34 @@ class ActivityOpsServiceTest {
 
     private static ActivityDraft draft(String cover, List<String> gallery, String priceMode, Long amount) {
         return new ActivityDraft("CONTEST", "挑战赛", null, cover, gallery, ORGANIZER, CO_ORGANIZER, "370500", "体验馆",
-                "示例路 1 号", null, priceMode, amount, 8, 15, null, null, null, null, null, null);
+                "示例路 1 号", null, priceMode, amount, 8, 15, null, null, null, null, null, null, null, null);
     }
 
     private static ActivityDraft complete() {
         return new ActivityDraft("CONTEST", "挑战赛", "图形化编程", COVER, List.of(), ORGANIZER, null, "370500",
                 "体验馆", "示例路 1 号", null, "PER_PERSON", 12000L, 8, 15, null, null, "开始前 48 小时可退",
-                "到场出示凭证\n提前 15 分钟签到", null, null);
+                "到场出示凭证\n提前 15 分钟签到", null, null, new ActivityOpsViews.MeetingPoint("370500", 118.58, 37.44), "一楼集合");
     }
 
     private static ActivityDraft withSwitches(String priceMode, Long amount, Boolean waitlist, Boolean team) {
         return new ActivityDraft("CONTEST", "挑战赛", "图形化编程", COVER, List.of(), ORGANIZER, null, "370500",
                 "体验馆", "示例路 1 号", null, priceMode, amount, 8, 15, null, null, "开始前 48 小时可退",
-                "到场出示凭证\n提前 15 分钟签到", waitlist, team);
+                "到场出示凭证\n提前 15 分钟签到", waitlist, team, new ActivityOpsViews.MeetingPoint("370500", 118.58, 37.44), "一楼集合");
     }
 
     private static ActivityDraft withAges(int min, int max) {
         return new ActivityDraft("CONTEST", "挑战赛", null, null, List.of(), ORGANIZER, null, "370500", "体验馆",
-                "示例路 1 号", null, "FREE", null, min, max, null, null, null, null, null, null);
+                "示例路 1 号", null, "FREE", null, min, max, null, null, null, null, null, null, null, null);
     }
 
     private static ActivityDraft withCity(String city) {
         return new ActivityDraft("CONTEST", "挑战赛", null, null, List.of(), ORGANIZER, null, city, "体验馆",
-                "示例路 1 号", null, "FREE", null, null, null, null, null, null, null, null, null);
+                "示例路 1 号", null, "FREE", null, null, null, null, null, null, null, null, null, null, null);
     }
 
     private static ActivityDraft withOrganizer(UUID organizer) {
         return new ActivityDraft("CONTEST", "挑战赛", null, null, List.of(), organizer, null, "370500", "体验馆",
-                "示例路 1 号", null, "FREE", null, null, null, null, null, null, null, null, null);
+                "示例路 1 号", null, "FREE", null, null, null, null, null, null, null, null, null, null, null);
     }
 
     @Test
@@ -501,7 +501,7 @@ class ActivityOpsServiceTest {
                     v.priceAmountMinor(), v.minAge(), v.maxAge(), v.eligibilityNote(), v.seatNote(), v.refundNote(),
                     v.enrollmentNotice(), a.status, a.firstPublishedAt, a.version, a.updatedAt, a.updatedAt,
                     a.hasEnrollments, v.waitlistAllowed(), v.teamEnrollmentAllowed(), a.activeWaitlists,
-                    "DRAFT".equals(a.status) && a.firstPublishedAt == null && !a.hasEnrollments);
+                    "DRAFT".equals(a.status) && a.firstPublishedAt == null && !a.hasEnrollments, v.venueLongitude(), v.venueLatitude(), v.arrivalNote());
         }
 
         @Override
@@ -653,7 +653,9 @@ class ActivityOpsServiceTest {
                         values.venueAddress(), values.scheduleNote(), values.priceMode(), values.priceAmountMinor(),
                         values.minAge(), values.maxAge(), values.eligibilityNote(), values.seatNote(),
                         values.refundNote(), a.values.enrollmentNotice(), a.values.waitlistAllowed(),
-                        a.values.teamEnrollmentAllowed());
+                        a.values.teamEnrollmentAllowed(), longitude, latitude,
+                        a.values.cityCode().equals(values.cityCode()) && a.values.venueName().equals(values.venueName())
+                                && a.values.venueAddress().equals(values.venueAddress()) ? a.values.arrivalNote() : null);
                 a.version++;
             }
             a.longitude = latitude == null ? null : longitude;

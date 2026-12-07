@@ -344,7 +344,7 @@ public interface ActivityEnrollmentMapper {
                    e.unit_amount_minor,
                    e.amount_minor,
                    e.trade_order_id,
-                   e.pay_before
+                   e.pay_before, a.arrival_note
             FROM activity_enrollment e
             JOIN activity a ON a.id = e.activity_id
             JOIN activity_session s ON s.id = e.session_id
@@ -737,7 +737,8 @@ public interface ActivityEnrollmentMapper {
             Long unitAmountMinor,
             Long amountMinor,
             UUID tradeOrderId,
-            OffsetDateTime payBefore
+            OffsetDateTime payBefore,
+            String arrivalNote
     ) {
     }
 

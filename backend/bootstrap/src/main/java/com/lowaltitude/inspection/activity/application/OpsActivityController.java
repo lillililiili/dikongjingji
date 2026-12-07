@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsService;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.ActivityDraft;
+import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.MeetingPoint;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.OpsActivityDeletedView;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.OpsActivityPageView;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.OpsActivityView;
@@ -169,13 +170,15 @@ public final class OpsActivityController {
             String enrollmentNotice,
             Boolean waitlistAllowed,
             Boolean teamEnrollmentAllowed,
+            MeetingPoint meetingPoint,
+            String arrivalNote,
             Integer version
     ) {
 
         ActivityDraft draft() {
             return new ActivityDraft(type, title, subtitle, coverUrl, galleryUrls, organizerId, coOrganizerId,
                     cityCode, venueName, venueAddress, scheduleNote, priceMode, priceAmountMinor, minAge, maxAge,
-                    eligibilityNote, seatNote, refundNote, enrollmentNotice, waitlistAllowed, teamEnrollmentAllowed);
+                    eligibilityNote, seatNote, refundNote, enrollmentNotice, waitlistAllowed, teamEnrollmentAllowed, meetingPoint, arrivalNote);
         }
     }
 

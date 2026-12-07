@@ -75,6 +75,7 @@ interface ActivityDetailDto {
     address: string
     latitude: number | null
     longitude: number | null
+    arrivalNote?: string | null
   }
   scheduleNote: string | null
   eligibilityNote: string | null

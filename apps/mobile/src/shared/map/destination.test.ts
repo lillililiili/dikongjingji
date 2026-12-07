@@ -13,6 +13,8 @@ describe('destination maps and routes', () => {
   })
 
   it('uses one GCJ-02 conversion for Chinese providers in their documented argument order', () => {
+    const browser = new URL(routeUrl('amap', place, false, false, true)!)
+    expect(browser.searchParams.get('callnative')).toBe('0')
     const point = positionOf(place)!
     expect(point.longitude).toBeGreaterThan(place.longitude)
     for (const mobile of [true, false]) {

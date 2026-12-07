@@ -33,7 +33,7 @@ export function markerUrl(place: Destination, mobile: boolean): string | null {
     : `https://uri.amap.com/marker?position=${point.longitude},${point.latitude}&name=${name}&coordinate=gaode&src=zhixiang&callnative=0`
 }
 
-export function routeUrl(app: MapApp, place: Destination, native: boolean, ios = false): string | null {
+export function routeUrl(app: MapApp, place: Destination, native: boolean, ios = false, webOnly = false): string | null {
   const point = positionOf(place)
   if (!point) return null
   const latLng = `${point.latitude},${point.longitude}`
@@ -50,7 +50,7 @@ export function routeUrl(app: MapApp, place: Destination, native: boolean, ios =
   if (native) {
     return `${ios ? 'iosamap' : 'androidamap'}://route/plan/?sourceApplication=zhixiang&dlat=${point.latitude}&dlon=${point.longitude}&dname=${name}&dev=0&t=0`
   }
-  return `https://uri.amap.com/navigation?to=${point.longitude},${point.latitude},${name}&mode=car&coordinate=gaode&src=zhixiang&callnative=1`
+  return `https://uri.amap.com/navigation?to=${point.longitude},${point.latitude},${name}&mode=car&coordinate=gaode&src=zhixiang&callnative=${webOnly ? 0 : 1}`
 }
 
 export function destinationPageUrl(place: Destination): string {

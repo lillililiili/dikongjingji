@@ -408,6 +408,7 @@ function toEnrollment(dto: EnrollmentDto): Enrollment {
       address: dto.location.address,
       latitude: dto.location.latitude ?? null,
       longitude: dto.location.longitude ?? null,
+      arrivalNote: dto.location.arrivalNote ?? null,
     },
     createdAt: dto.createdAt,
     cancellableUntil: dto.cancellableUntil,

@@ -32,6 +32,21 @@ public final class Gcj02Transform {
         return new LngLat(longitude + dLng, latitude + dLat);
     }
 
+    /** Invert the same projection used by our clients, to keep a picked pin round-trip stable. */
+    public static LngLat toWgs84(double longitude, double latitude) {
+        double lng = longitude;
+        double lat = latitude;
+        for (int i = 0; i < 6; i++) {
+            LngLat projected = fromWgs84(lng, lat);
+            double dx = longitude - projected.longitude();
+            double dy = latitude - projected.latitude();
+            lng += dx;
+            lat += dy;
+            if (Math.max(Math.abs(dx), Math.abs(dy)) < 0.0000001) break;
+        }
+        return new LngLat(lng, lat);
+    }
+
     static boolean outOfChina(double longitude, double latitude) {
         return longitude < 72.004 || longitude > 137.8347 || latitude < 0.8293 || latitude > 55.8271;
     }

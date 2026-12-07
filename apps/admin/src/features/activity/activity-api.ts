@@ -9,7 +9,7 @@ export type ActivityType = 'CONTEST' | 'TRAINING' | 'STUDY_TOUR' | 'OPEN_DAY'
 export type ActivityPriceMode = 'PER_PERSON' | 'FREE' | 'INQUIRY'
 export type OpsActivityStatus = 'DRAFT' | 'PUBLISHED' | 'OFFLINE'
 export type OpsSessionSaleStatus = 'ON_SALE' | 'STOPPED'
-export type OpsActivityPublishField = 'coverUrl' | 'enrollmentNotice' | 'refundNote' | 'organizer' | 'sessions'
+export type OpsActivityPublishField = 'coverUrl' | 'enrollmentNotice' | 'refundNote' | 'organizer' | 'sessions' | 'meetingPoint'
 
 export const ACTIVITY_TYPE_OPTIONS: ReadonlyArray<{ value: ActivityType, label: string }> = [
   { value: 'CONTEST', label: '赛事' },
@@ -32,6 +32,7 @@ export const ACTIVITY_STATUS_OPTIONS: ReadonlyArray<{ value: OpsActivityStatus, 
 
 /** 上线必填项的中文（422 的 details.missing 和详情的 publishMissing）。 */
 export const PUBLISH_FIELD_LABELS: Readonly<Record<OpsActivityPublishField, string>> = {
+  meetingPoint: '地图集合点',
   coverUrl: '封面',
   enrollmentNotice: '报名须知',
   refundNote: '退改说明（按人收费时）',
@@ -87,6 +88,12 @@ export interface OpsActivitySession {
   version: number
 }
 
+export interface MeetingPoint {
+  cityCode: string
+  longitude: number
+  latitude: number
+}
+
 export interface OpsActivity {
   activityId: string
   type: ActivityType
@@ -100,6 +107,8 @@ export interface OpsActivity {
   cityName: string | null
   venueName: string
   venueAddress: string
+  meetingPoint?: MeetingPoint | null
+  arrivalNote?: string | null
   scheduleNote: string | null
   priceMode: ActivityPriceMode
   priceAmountMinor: number | null
@@ -161,6 +170,8 @@ export interface ActivityForm {
   cityCode: string
   venueName: string
   venueAddress: string
+  meetingPoint: MeetingPoint | null
+  arrivalNote: string
   scheduleNote: string
   priceMode: ActivityPriceMode
   priceYuan: string
@@ -195,6 +206,8 @@ export interface ActivityRequest {
   cityCode: string
   venueName: string
   venueAddress: string
+  meetingPoint?: MeetingPoint | null
+  arrivalNote?: string
   scheduleNote: string | null
   priceMode: ActivityPriceMode
   priceAmountMinor: number | null
@@ -236,6 +249,8 @@ export function emptyActivityForm(): ActivityForm {
     cityCode: '',
     venueName: '',
     venueAddress: '',
+    meetingPoint: null,
+    arrivalNote: '',
     scheduleNote: '',
     priceMode: 'FREE',
     priceYuan: '',
@@ -262,6 +277,8 @@ export function activityFormOf(activity: OpsActivity): ActivityForm {
     cityCode: activity.cityCode,
     venueName: activity.venueName,
     venueAddress: activity.venueAddress,
+    meetingPoint: activity.meetingPoint ?? null,
+    arrivalNote: activity.arrivalNote ?? '',
     scheduleNote: activity.scheduleNote ?? '',
     priceMode: activity.priceMode,
     priceYuan: minorToYuanText(activity.priceAmountMinor),
@@ -312,6 +329,8 @@ export function activityRequestOf(form: ActivityForm, version?: number): Activit
     cityCode: form.cityCode,
     venueName: form.venueName.trim(),
     venueAddress: form.venueAddress.trim(),
+    meetingPoint: form.meetingPoint,
+    arrivalNote: form.arrivalNote.trim(),
     scheduleNote: blankToNull(form.scheduleNote),
     priceMode: form.priceMode,
     priceAmountMinor: form.priceMode === 'PER_PERSON' ? yuanToMinor(form.priceYuan) : null,

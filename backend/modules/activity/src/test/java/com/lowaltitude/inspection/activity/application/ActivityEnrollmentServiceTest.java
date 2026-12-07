@@ -401,7 +401,7 @@ class ActivityEnrollmentServiceTest {
         assertThat(view.session())
                 .isEqualTo(new EnrollmentSessionView(SESSION_ID, "上午场", STARTS_AT, ENDS_AT, null));
         assertThat(view.location())
-                .isEqualTo(new ActivityLocationView("体验馆一层大厅", "东营市东营区示例路 1 号", 37.43, 118.67));
+                .isEqualTo(new ActivityLocationView("体验馆一层大厅", "东营市东营区示例路 1 号", 37.43, 118.67, null));
         assertThat(view.tickets())
                 .extracting(
                         TicketView::participantId,
@@ -2218,7 +2218,7 @@ class ActivityEnrollmentServiceTest {
                     row.unitAmountMinor,
                     row.amountMinor,
                     row.tradeOrderId,
-                    row.payBefore);
+                    row.payBefore, null);
         }
 
         @Override

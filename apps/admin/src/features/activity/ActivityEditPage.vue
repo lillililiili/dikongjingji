@@ -45,6 +45,8 @@ import {
 } from './activity-api'
 import { activityRules } from './activity-rules'
 import SessionDialog from './SessionDialog.vue'
+import ActivityMeetingPicker from './ActivityMeetingPicker.vue'
+import type { MeetingPoint } from './activity-api'
 
 const props = defineProps<{
   merchant?: boolean
@@ -81,8 +83,20 @@ const draftReminder = computed(() => {
     .filter(key => !form[key].trim()).map(key => PUBLISH_FIELD_LABELS[key])
   const required = missing.length ? `上线前请补充${missing.join('、')}。` : ''
   const gallery = form.galleryUrls.some(url => url.trim()) ? '' : '图集尚未添加（选填）。'
-  return required + gallery
+  return required + gallery + (form.meetingPoint ? '' : '上线前请在地图上确认集合点。')
 })
+
+function changeLocationField(field: 'cityCode' | 'venueName' | 'venueAddress', value: string) {
+  if (form[field] === value) return
+  form[field] = value
+  form.meetingPoint = null
+}
+
+function applyMeetingPoint(selection: { name: string, address: string, point: MeetingPoint }) {
+  form.venueName = selection.name
+  form.venueAddress = selection.address
+  form.meetingPoint = selection.point
+}
 
 function remember(id: string, name: string | null): void {
   if (!id || organizerOptions.value.some((option) => option.id === id)) return
@@ -330,7 +344,7 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="城市" prop="cityCode">
           <CityPicker
-            v-model="form.cityCode"
+            :model-value="form.cityCode" @update:model-value="changeLocationField('cityCode', $event)"
             :known-name="activity?.cityName"
             :disabled="locked"
             :clearable="false"
@@ -338,11 +352,18 @@ onMounted(() => {
             width="240px"
           />
         </el-form-item>
+        <el-form-item label="集合点">
+          <ActivityMeetingPicker :city-code="form.cityCode" :name="form.venueName" :address="form.venueAddress"
+                                 :point="form.meetingPoint" :merchant="merchant" @confirm="applyMeetingPoint" />
+        </el-form-item>
         <el-form-item label="地点名称" prop="venueName">
-          <el-input v-model="form.venueName" :maxlength="LIMITS.venueName" show-word-limit />
+          <el-input :model-value="form.venueName" @update:model-value="changeLocationField('venueName', $event)" :maxlength="LIMITS.venueName" show-word-limit />
         </el-form-item>
         <el-form-item label="详细地址" prop="venueAddress">
-          <el-input v-model="form.venueAddress" :maxlength="LIMITS.venueAddress" show-word-limit />
+          <el-input :model-value="form.venueAddress" @update:model-value="changeLocationField('venueAddress', $event)" :maxlength="LIMITS.venueAddress" show-word-limit />
+        </el-form-item>
+        <el-form-item label="到达说明">
+          <el-input v-model="form.arrivalNote" maxlength="240" show-word-limit placeholder="选填，例如从南门进入，在一楼大厅集合" />
         </el-form-item>
         <el-form-item label="时间说明" prop="scheduleNote">
           <el-input v-model="form.scheduleNote" :maxlength="LIMITS.scheduleNote" show-word-limit

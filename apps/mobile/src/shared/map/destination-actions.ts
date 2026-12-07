@@ -19,32 +19,28 @@ export function chooseNavigation(place: Destination) {
     return
   }
   const ios = uni.getSystemInfoSync().platform === 'ios'
-  const choices = mapApps.filter(app => app.id !== 'apple' || ios).map(app => {
-    let installed = false
+  const choices = mapApps.filter(app => {
+    if (app.id === 'apple' && !ios) return false
     // #ifdef APP-PLUS
-    try { installed = plus.runtime.isApplicationExist({ pname: app.pkg, action: app.ios }) } catch { /* system restricts detection */ }
-    // #endif
-    return { ...app, installed }
-  }).sort((a, b) => Number(b.installed) - Number(a.installed))
-  const items = choices.map(app => {
-    // #ifdef APP-PLUS
-    return app.label + (app.installed ? '' : '（网页版）')
+    try { return plus.runtime.isApplicationExist({ pname: app.pkg, action: app.ios }) }
+    catch { return false }
     // #endif
     // #ifndef APP-PLUS
-    return app.label
+    return true
     // #endif
   })
-  uni.showActionSheet({ title: '选择导航地图 · ' + place.name, itemList: [...items, '复制地址'],
+  const items = [...choices.map(app => app.label), '网页版地图', '复制地址']
+  uni.showActionSheet({ title: '选择导航地图 · ' + place.name, itemList: items,
     success: ({ tapIndex }) => {
+      if (tapIndex === items.length - 1) { copyDestination(place); return }
       const app = choices[tapIndex]
-      if (!app) { copyDestination(place); return }
-      const web = routeUrl(app.id, place, false, ios)!
+      const web = routeUrl(app?.id ?? 'amap', place, false, ios, !app)!
       // #ifdef APP-PLUS
-      const openWeb = () => plus.runtime.openURL(web, () => uni.showModal({
+      const openWeb = () => plus.runtime.openURL(routeUrl('amap', place, false, ios, true)!, () => uni.showModal({
         title: '未能打开地图', content: place.address, confirmText: '复制地址',
         success: ({ confirm }) => { if (confirm) copyDestination(place) },
       }))
-      if (app.installed) plus.runtime.openURL(routeUrl(app.id, place, true, ios)!, openWeb, ios ? undefined : app.pkg)
+      if (app) plus.runtime.openURL(routeUrl(app.id, place, true, ios)!, openWeb, ios ? undefined : app.pkg)
       else openWeb()
       // #endif
       // #ifdef H5

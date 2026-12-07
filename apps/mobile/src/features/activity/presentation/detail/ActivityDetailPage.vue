@@ -409,9 +409,10 @@ onShow(() => {
               <button class="activity-detail__row-value destination-address" data-testid="activity-detail-map" @click="openMap">
                 <text class="activity-detail__location-name">{{ activity.location.name }}</text>
                 <text class="activity-detail__location-address">{{ activity.location.address }}</text>
+                <text v-if="activity.location.arrivalNote" class="activity-detail__location-address">{{ activity.location.arrivalNote }}</text>
               </button>
               <button class="destination-icon" data-testid="activity-detail-navigate" aria-label="导航到活动地点" @click="openNavigation">
-                <LineIcon name="navigate" :size="18" color="#738096" />
+                <LineIcon name="navigate" :size="16" color="#738096" /><text>导航</text>
               </button>
             </view>
             <view v-if="activity.eligibilityNote || activity.seatNote" class="activity-detail__row activity-detail__row--top">
@@ -958,6 +959,6 @@ button::after {
   box-shadow: none;
 }
 .destination-address, .destination-icon { margin: 0; padding: 0; background: transparent; line-height: inherit; text-align: left; }
-.destination-icon { display: flex; align-items: center; justify-content: center; min-width: 72rpx; min-height: 72rpx; }
+.destination-icon { color: #435670; font-size: 24rpx; gap: 4rpx; display: flex; align-items: center; justify-content: center; min-width: 72rpx; min-height: 72rpx; }
 .destination-address::after,.destination-icon::after { border: 0; }
 </style>

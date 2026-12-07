@@ -168,7 +168,7 @@ public final class ActivityCatalogReadService {
                         row.venueName(),
                         row.venueAddress(),
                         row.latitude(),
-                        row.longitude()),
+                        row.longitude(), row.arrivalNote()),
                 blankToNull(row.scheduleNote()),
                 blankToNull(row.eligibilityNote()),
                 blankToNull(row.seatNote()),
@@ -367,5 +367,5 @@ record ActivityAgeRangeView(Integer minAge, Integer maxAge) {
 record ActivityOrganizerView(UUID organizationId, String name) {
 }
 
-record ActivityLocationView(String name, String address, Double latitude, Double longitude) {
+record ActivityLocationView(String name, String address, Double latitude, Double longitude, String arrivalNote) {
 }

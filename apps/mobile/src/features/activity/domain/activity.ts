@@ -85,6 +85,7 @@ export interface ActivityLocation {
   address: string
   latitude: number | null
   longitude: number | null
+  arrivalNote?: string | null
 }
 
 export interface ActivityDetail {

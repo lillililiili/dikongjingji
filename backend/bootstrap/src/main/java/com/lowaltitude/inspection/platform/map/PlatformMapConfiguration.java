@@ -42,15 +42,18 @@ class PlatformMapConfiguration {
             throw new IllegalStateException(
                     "platform.map.amap.api-key must be configured when platform.map.provider is amap");
         }
+        return new AmapMapGeocoder(client(amap), amap.apiKey().trim(), cityCodes);
+    }
+
+    static RestClient client(PlatformMapProperties.Amap amap) {
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(amap.connectTimeout())
                 .build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(amap.readTimeout());
-        RestClient restClient = RestClient.builder()
+        return RestClient.builder()
                 .baseUrl(amap.baseUrl().toString())
                 .requestFactory(requestFactory)
                 .build();
-        return new AmapMapGeocoder(restClient, amap.apiKey().trim(), cityCodes);
     }
 }

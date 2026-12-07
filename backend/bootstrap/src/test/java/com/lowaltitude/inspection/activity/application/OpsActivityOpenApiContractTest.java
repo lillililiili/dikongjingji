@@ -18,6 +18,7 @@ class OpsActivityOpenApiContractTest {
             OpsActivityController.class)
             .response("OpsActivityPage", ActivityOpsViews.OpsActivityPageView.class)
             .response("OpsActivitySummary", ActivityOpsViews.OpsActivitySummaryView.class)
+            .response("MeetingPoint", ActivityOpsViews.MeetingPoint.class)
             .response("OpsActivity", ActivityOpsViews.OpsActivityView.class)
             .response("OpsActivitySession", ActivityOpsViews.OpsActivitySessionView.class)
             .response("OpsOrganizationRef", ActivityOpsViews.OpsOrganizationRefView.class)
@@ -38,7 +39,7 @@ class OpsActivityOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.4.0");
+        checker.verifyAll("1.5.0");
         checker.verifyOpsErrors("OpsActivityErrorCode", ActivityOpsError.values());
     }
 
@@ -47,7 +48,7 @@ class OpsActivityOpenApiContractTest {
         assertThat(OpsContractChecker.strings(OpsContractChecker.map(checker.schemas()
                 .get("OpsActivityPublishField")).get("enum"))).containsExactly(ActivityOpsService.FIELD_COVER,
                 ActivityOpsService.FIELD_NOTICE, ActivityOpsService.FIELD_REFUND, ActivityOpsService.FIELD_ORGANIZER,
-                ActivityOpsService.FIELD_SESSIONS);
+                ActivityOpsService.FIELD_SESSIONS, ActivityOpsService.FIELD_MEETING_POINT);
         var request = OpsContractChecker.map(OpsContractChecker.map(checker.schemas()
                 .get("OpsActivityRequest")).get("properties"));
         assertThat(OpsContractChecker.map(request.get("title")).get("maxLength")).isEqualTo(ActivityOpsService.MAX_TITLE);

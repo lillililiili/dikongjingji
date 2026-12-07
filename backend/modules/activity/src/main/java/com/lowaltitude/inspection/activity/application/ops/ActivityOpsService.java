@@ -19,6 +19,7 @@ import com.lowaltitude.inspection.activity.application.ActivityPriceMode;
 import com.lowaltitude.inspection.activity.application.ActivitySeatsReleased;
 import com.lowaltitude.inspection.activity.application.ActivityType;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.ActivityDraft;
+import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.MeetingPoint;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.OpsActivityPageView;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.OpsActivitySessionView;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.OpsActivityStatus;
@@ -81,6 +82,7 @@ public class ActivityOpsService {
     public static final String FIELD_NOTICE = "enrollmentNotice";
     public static final String FIELD_REFUND = "refundNote";
     public static final String FIELD_ORGANIZER = "organizer";
+    public static final String FIELD_MEETING_POINT = "meetingPoint";
     public static final String FIELD_SESSIONS = "sessions";
 
     private static final Set<String> ORGANIZER_TYPES = Set.of("PROVIDER", "PLATFORM");
@@ -285,7 +287,7 @@ public class ActivityOpsService {
                 organizerId, coOrganizerId, draft.cityCode(), draft.venueName(), draft.venueAddress(),
                 draft.scheduleNote(), draft.priceMode(), draft.priceAmountMinor(), draft.minAge(), draft.maxAge(),
                 draft.eligibilityNote(), draft.seatNote(), draft.refundNote(), draft.enrollmentNotice(),
-                draft.waitlistAllowed(), draft.teamEnrollmentAllowed());
+                draft.waitlistAllowed(), draft.teamEnrollmentAllowed(), draft.meetingPoint(), draft.arrivalNote());
     }
 
     @Transactional(readOnly = true)
@@ -333,6 +335,11 @@ public class ActivityOpsService {
         if (OpsActivityStatus.PUBLISHED.name().equals(current.status())) {
             // 已上线的活动改完也要齐全（场次另外管；机构在 prepare 里已经查过）。
             List<String> missing = missing(values, true);
+            if (values.venueLongitude() == null && (current.venueLongitude() != null
+                    || !current.cityCode().equals(values.cityCode()) || !current.venueName().equals(values.venueName())
+                    || !current.venueAddress().equals(values.venueAddress()))) {
+                missing.add(FIELD_MEETING_POINT);
+            }
             if (!missing.isEmpty()) {
                 throw OpsException.incomplete(ActivityOpsError.PUBLISH_INCOMPLETE, missing);
             }
@@ -539,11 +546,25 @@ public class ActivityOpsService {
             if (activity.sessions().size() > MAX_SESSIONS) {
                 throw new OpsException(ActivityOpsError.SESSION_LIMIT);
             }
-            boolean created = !mapper.activityExists(activity.activityId());
+            ActivityRow old = mapper.find(activity.activityId());
+            boolean created = old == null;
             ActivityValues values = importedValues(activity);
             String status = OpsText.enumValue(OpsActivityStatus.class, activity.status(), "status").name();
-            if (mapper.upsertActivity(activity.activityId(), values, activity.venueLongitude(),
-                    activity.venueLatitude(), status, at) < 1) {
+            boolean samePlace = old != null && old.cityCode().equals(values.cityCode())
+                    && old.venueName().equals(values.venueName()) && old.venueAddress().equals(values.venueAddress());
+            Double longitude = activity.venueLongitude();
+            Double latitude = activity.venueLatitude();
+            if (longitude != null) {
+                new MeetingPoint(values.cityCode(), longitude, latitude);
+            } else if (samePlace) {
+                longitude = old.venueLongitude();
+                latitude = old.venueLatitude();
+            }
+            if ("PUBLISHED".equals(status) && longitude == null
+                    && (old == null || old.firstPublishedAt() == null || !samePlace)) {
+                throw OpsException.incomplete(ActivityOpsError.PUBLISH_INCOMPLETE, List.of(FIELD_MEETING_POINT));
+            }
+            if (mapper.upsertActivity(activity.activityId(), values, longitude, latitude, status, at) < 1) {
                 throw new OpsException(ActivityOpsError.STATUS_CONFLICT);
             }
             SessionAlignment aligned = alignSessions(activity.activityId(), activity.sessions(), at);
@@ -664,7 +685,8 @@ public class ActivityOpsService {
                 blank(activity.coverUrl()), activity.organizerId(), activity.coOrganizerId(), activity.cityCode().strip(),
                 activity.venueName().strip(), activity.venueAddress().strip(), blank(activity.scheduleNote()),
                 priceMode.name(), amount, activity.minAge(), activity.maxAge(), blank(activity.eligibilityNote()),
-                blank(activity.seatNote()), blank(activity.refundNote()), null, false, false);
+                blank(activity.seatNote()), blank(activity.refundNote()), null, false, false,
+                activity.venueLongitude(), activity.venueLatitude(), null);
     }
 
     /** 改场次、恢复售卖：锁住、版本对、没取消、还没开始。 */
@@ -702,6 +724,7 @@ public class ActivityOpsService {
         List<String> missing = missing(values, organizations.find(row.organizerId())
                 .filter(found -> ORGANIZER_TYPES.contains(found.type())).isPresent());
         OffsetDateTime now = now();
+        if (row.firstPublishedAt() == null && values.venueLongitude() == null) missing.add(FIELD_MEETING_POINT);
         boolean hasOpen = sessions.stream().anyMatch(session -> "ACTIVE".equals(session.status())
                 && OpsSessionSaleStatus.ON_SALE.name().equals(session.saleStatus())
                 && session.enrollmentClosesAt().isAfter(now));
@@ -766,6 +789,15 @@ public class ActivityOpsService {
         if (draft.coOrganizerId() != null) {
             requireOrganizer(draft.coOrganizerId());
         }
+        boolean samePlace = current != null && current.cityCode().equals(draft.cityCode())
+                && current.venueName().equals(draft.venueName()) && current.venueAddress().equals(draft.venueAddress());
+        MeetingPoint point = draft.meetingPoint();
+        if (point != null && !point.cityCode().equals(draft.cityCode())) {
+            throw new IllegalArgumentException("meeting point belongs to a different city");
+        }
+        if (point == null && samePlace) point = meetingPoint(current);
+        String note = draft.arrivalNote() == null && samePlace ? current.arrivalNote()
+                : OpsText.optional(draft.arrivalNote(), 240, "arrivalNote");
         ActivityValues values = new ActivityValues(
                 type.name(),
                 OpsText.required(draft.title(), MAX_TITLE, "title"),
@@ -788,7 +820,8 @@ public class ActivityOpsService {
                 enrollmentSwitch(draft.waitlistAllowed(), current != null && current.waitlistAllowed(), priceMode,
                         "waitlistAllowed"),
                 enrollmentSwitch(draft.teamEnrollmentAllowed(), current != null && current.teamEnrollmentAllowed(),
-                        priceMode, "teamEnrollmentAllowed"));
+                        priceMode, "teamEnrollmentAllowed"),
+                point == null ? null : point.longitude(), point == null ? null : point.latitude(), note);
         return new Prepared(values, gallery(draft.galleryUrls()));
     }
 
@@ -897,7 +930,12 @@ public class ActivityOpsService {
                 row.waitlistAllowed(), row.teamEnrollmentAllowed(), row.activeWaitlists(),
                 OpsActivityStatus.valueOf(row.status()), row.firstPublishedAt(), row.hasEnrollments(),
                 row.deletable(), publishMissing(row, sessions), sessionViews, row.createdAt(), row.updatedAt(),
-                row.version());
+                row.version(), meetingPoint(row), row.arrivalNote());
+    }
+
+    private static MeetingPoint meetingPoint(ActivityRow row) {
+        return row.venueLongitude() == null || row.venueLatitude() == null ? null
+                : new MeetingPoint(row.cityCode(), row.venueLongitude(), row.venueLatitude());
     }
 
     private static ActivityValues values(ActivityRow row) {
@@ -905,7 +943,7 @@ public class ActivityOpsService {
                 row.coOrganizerId(), row.cityCode(), row.venueName(), row.venueAddress(), row.scheduleNote(),
                 row.priceMode(), row.priceAmountMinor(), row.minAge(), row.maxAge(), row.eligibilityNote(),
                 row.seatNote(), blank(row.refundNote()), blank(row.enrollmentNotice()), row.waitlistAllowed(),
-                row.teamEnrollmentAllowed());
+                row.teamEnrollmentAllowed(), row.venueLongitude(), row.venueLatitude(), row.arrivalNote());
     }
 
     private OpsOrganizationRefView organizationRef(UUID organizationId) {

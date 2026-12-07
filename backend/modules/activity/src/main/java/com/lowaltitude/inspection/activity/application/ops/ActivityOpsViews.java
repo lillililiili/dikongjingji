@@ -89,7 +89,9 @@ public final class ActivityOpsViews {
             List<OpsActivitySessionView> sessions,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt,
-            int version
+            int version,
+            MeetingPoint meetingPoint,
+            String arrivalNote
     ) {
     }
 
@@ -120,6 +122,17 @@ public final class ActivityOpsViews {
     public record OpsActivityDeletedView(UUID activityId, boolean deleted) {
     }
 
+    /** Confirmed activity meeting point, in the same WGS84 system as venue_location. */
+    public record MeetingPoint(String cityCode, Double longitude, Double latitude) {
+        public MeetingPoint {
+            if (cityCode == null || !cityCode.matches("[0-9]{6}") || longitude == null || latitude == null
+                    || !Double.isFinite(longitude) || !Double.isFinite(latitude)
+                    || Math.abs(longitude) > 180 || Math.abs(latitude) > 90) {
+                throw new IllegalArgumentException("invalid activity meeting point");
+            }
+        }
+    }
+
     /** 活动表单（新建、修改共用；校验在服务里）。 */
     public record ActivityDraft(
             String type,
@@ -144,7 +157,9 @@ public final class ActivityOpsViews {
             /** 1.1.0：null 时新建为 false、修改时保持原值。 */
             Boolean waitlistAllowed,
             /** 1.1.0：null 时新建为 false、修改时保持原值。 */
-            Boolean teamEnrollmentAllowed
+            Boolean teamEnrollmentAllowed,
+            MeetingPoint meetingPoint,
+            String arrivalNote
     ) {
     }
 

@@ -56,6 +56,8 @@ public interface ActivityOpsMapper {
                    (SELECT count(*) FROM activity_waitlist w
                     WHERE w.activity_id = a.id AND w.status IN ('WAITING', 'OFFERED'))::integer active_waitlists,
             """ + DELETABLE + """
+                   , ST_X(a.venue_location::geometry) venue_longitude, ST_Y(a.venue_location::geometry) venue_latitude,
+                   a.arrival_note
             FROM activity a
             """;
 
@@ -227,16 +229,23 @@ public interface ActivityOpsMapper {
             """)
     SessionRow lockSession(@Param("activityId") UUID activityId, @Param("sessionId") UUID sessionId);
 
+    String MEETING_POINT_SQL = """
+            CASE WHEN CAST(#{d.venueLongitude} AS float8) IS NULL THEN NULL
+                 ELSE ST_SetSRID(ST_MakePoint(CAST(#{d.venueLongitude} AS float8), CAST(#{d.venueLatitude} AS float8)), 4326)::geography END
+            """;
+
     @Insert("""
             INSERT INTO activity (id, organizer_id, co_organizer_id, type, title, subtitle, cover_url, city_code,
                                   venue_name, venue_address, schedule_note, price_mode, price_amount_minor, currency,
                                   min_age, max_age, eligibility_note, seat_note, refund_note, enrollment_notice,
-                                  waitlist_allowed, team_enrollment_allowed, status, version, created_at, updated_at)
+                                  waitlist_allowed, team_enrollment_allowed, status, version, created_at, updated_at, venue_location, arrival_note)
             VALUES (#{id}, #{d.organizerId}, #{d.coOrganizerId}, #{d.type}, #{d.title}, #{d.subtitle}, #{d.coverUrl},
                     #{d.cityCode}, #{d.venueName}, #{d.venueAddress}, #{d.scheduleNote}, #{d.priceMode},
                     #{d.priceAmountMinor}, 'CNY', #{d.minAge}, #{d.maxAge}, #{d.eligibilityNote}, #{d.seatNote},
                     #{d.refundNote}, #{d.enrollmentNotice}, #{d.waitlistAllowed}, #{d.teamEnrollmentAllowed}, 'DRAFT', 0,
-                    #{at}, #{at})
+                    #{at}, #{at},
+            """ + MEETING_POINT_SQL + """
+                    , #{d.arrivalNote})
             """)
     int insert(@Param("id") UUID id, @Param("d") ActivityValues values, @Param("at") OffsetDateTime at);
 
@@ -249,7 +258,9 @@ public interface ActivityOpsMapper {
                 max_age = #{d.maxAge}, eligibility_note = #{d.eligibilityNote}, seat_note = #{d.seatNote},
                 refund_note = #{d.refundNote}, enrollment_notice = #{d.enrollmentNotice},
                 waitlist_allowed = #{d.waitlistAllowed}, team_enrollment_allowed = #{d.teamEnrollmentAllowed},
-                version = version + 1, updated_at = #{at}
+                venue_location =
+            """ + MEETING_POINT_SQL + """
+                , arrival_note = #{d.arrivalNote}, version = version + 1, updated_at = #{at}
             WHERE id = #{id}
               AND version = #{version}
               AND status <> 'DELETED'
@@ -334,7 +345,7 @@ public interface ActivityOpsMapper {
 
     /**
      * 按 ID 写活动的模板列和状态。候补、团队报名两个开关和报名须知不在模板里：新建按 d 里给的（false、null），
-     * 更新保持原值。位置两个坐标都给才写，否则清空。第一次上线的时间只在 PUBLISHED 时补上，以后不改。
+     * 更新保持原值。同址省略坐标保留集合点，换址后清除旧到达说明。第一次上线的时间只在 PUBLISHED 时补上，以后不改。
      */
     @Insert("""
             INSERT INTO activity (id, organizer_id, co_organizer_id, type, title, subtitle, cover_url, city_code,
@@ -362,6 +373,10 @@ public interface ActivityOpsMapper {
                 venue_name = EXCLUDED.venue_name,
                 venue_address = EXCLUDED.venue_address,
                 venue_location = EXCLUDED.venue_location,
+                arrival_note = CASE WHEN activity.city_code = EXCLUDED.city_code
+                                    AND activity.venue_name = EXCLUDED.venue_name
+                                    AND activity.venue_address = EXCLUDED.venue_address
+                                    THEN activity.arrival_note END,
                 schedule_note = EXCLUDED.schedule_note,
                 price_mode = EXCLUDED.price_mode,
                 price_amount_minor = EXCLUDED.price_amount_minor,
@@ -457,7 +472,10 @@ public interface ActivityOpsMapper {
             /** 场次满员后能排候补（S5-3）。 */
             boolean waitlistAllowed,
             /** 能团队报名（领队代报 2–20 人，S5-3）。 */
-            boolean teamEnrollmentAllowed
+            boolean teamEnrollmentAllowed,
+            Double venueLongitude,
+            Double venueLatitude,
+            String arrivalNote
     ) {
     }
 
@@ -502,7 +520,10 @@ public interface ActivityOpsMapper {
             boolean teamEnrollmentAllowed,
             /** 还在排队或已转正（待确认、待付款前）的候补条数。 */
             int activeWaitlists,
-            boolean deletable
+            boolean deletable,
+            Double venueLongitude,
+            Double venueLatitude,
+            String arrivalNote
     ) {
     }
 

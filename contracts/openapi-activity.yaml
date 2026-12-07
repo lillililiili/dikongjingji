@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Activity API
-  version: 1.4.2
+  version: 1.5.0
   description: |-
     1.4.2 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
 
@@ -1500,11 +1500,16 @@ components:
         - address
         - latitude
         - longitude
+        - arrivalNote
       properties:
         name:
           type: string
         address:
           type: string
+        arrivalNote:
+          type: [string, "null"]
+          maxLength: 240
+          description: 主办方填写的到达说明，详情和已有报名凭证读取活动的当前集合点。
         latitude:
           type:
             - number

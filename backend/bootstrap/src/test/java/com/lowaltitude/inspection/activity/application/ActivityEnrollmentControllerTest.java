@@ -758,7 +758,7 @@ class ActivityEnrollmentControllerTest {
                 new EnrollmentActivityView(
                         ACTIVITY, ActivityType.OPEN_DAY, "无人机开放体验日", null, "370500", "东营低空与机器人体验馆"),
                 new EnrollmentSessionView(SESSION, "上午场", STARTS_AT, null, null),
-                new ActivityLocationView("体验馆一层大厅", "东营市东营区示例路 1 号", 37.43, 118.67),
+                new ActivityLocationView("体验馆一层大厅", "东营市东营区示例路 1 号", 37.43, 118.67, null),
                 CREATED_AT,
                 STARTS_AT,
                 true,
