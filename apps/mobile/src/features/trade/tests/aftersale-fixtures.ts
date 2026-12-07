@@ -10,6 +10,7 @@ export const LINE = {
   unitAmountMinor: 129900,
   quantity: 1,
   subtotalMinor: 129900,
+  returnableQuantity: 1,
 }
 
 export function event(action: AftersaleEvent['action'], status: AftersaleEvent['status'], occurredAt: string): AftersaleEvent {
@@ -39,6 +40,7 @@ export function aftersale(overrides: Partial<Aftersale> = {}): Aftersale {
     status: 'PENDING_REVIEW',
     merchant: { organizationId: 'm-1', name: '示例机器人商家', aftersaleParty: null },
     lines: [LINE],
+    returnLines: [{ lineId: LINE.lineId, returnQuantity: 1, restockQuantity: null }],
     paidMinor: 129900,
     requestedMinor: 129900,
     refundMinor: null,

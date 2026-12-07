@@ -28,6 +28,7 @@ import com.lowaltitude.inspection.trade.application.TradeAftersaleRules.OrderFac
 import com.lowaltitude.inspection.trade.application.TradeAftersaleRules.Reason;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleActionsView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleCountsView;
+import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleEligibilityLineView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleEligibilityView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleEventView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleImageUploadView;
@@ -38,6 +39,7 @@ import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.Aftersal
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleReasonOptionView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleRefundView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleReturnAddressView;
+import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleReturnLineView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleWaybillView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.ReturnAddressView;
@@ -45,12 +47,14 @@ import com.lowaltitude.inspection.trade.application.TradeViews.TradeMediaView;
 import com.lowaltitude.inspection.trade.application.TradeViews.TradeOrderLineView;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.AftersaleRow;
+import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.CommittedLineRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.DueRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.ImageRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.LineRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.OrderFactsRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.RefundStateRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.ReturnAddressRow;
+import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.ReturnLineRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.StatusCountRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeRefundMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeRefundMapper.RefundOrderRow;
@@ -126,7 +130,11 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
             if (row == null || !TradeSourceEvents.MALL.equals(row.source())) {
                 throw new OpsException(TradeAftersaleError.NOT_FOUND);
             }
-            OrderFacts facts = facts(order, row);
+            List<LineRow> orderLines = mapper.findLines(List.of(orderId));
+            Map<UUID, Integer> returnable = returnableByLine(orderId, orderLines);
+            boolean hasReturnableGoods = orderLines.isEmpty()
+                    || returnable.values().stream().anyMatch(qty -> qty > 0);
+            OrderFacts facts = facts(order, row, hasReturnableGoods);
             Instant now = clock.instant();
             List<AftersaleOptionView> kinds = new ArrayList<>();
             for (Kind kind : Kind.values()) {
@@ -146,11 +154,24 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
                             .orElse(null)
                     : null;
             OrderHead head = orderHead(orderId);
+            List<AftersaleEligibilityLineView> eligibilityLines = orderLines.stream()
+                    .map(line -> new AftersaleEligibilityLineView(
+                            line.id(),
+                            line.productId(),
+                            line.offerId(),
+                            line.productName(),
+                            line.skuName(),
+                            secureMedia(line.coverUrl(), line.productName()),
+                            line.unitAmountMinor(),
+                            line.quantity(),
+                            line.subtotalMinor(),
+                            returnable.getOrDefault(line.id(), 0)))
+                    .toList();
             return new AftersaleEligibilityView(
                     orderId,
                     head.orderNo(),
                     order.status(),
-                    lines(List.of(orderId)).getOrDefault(orderId, List.of()),
+                    eligibilityLines,
                     order.paidMinor(),
                     Math.max(0, facts.refundableMinor()),
                     head.merchant(),
@@ -229,7 +250,23 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
 
     // ---- 买家：申请 ----
 
-    public record ApplyCommand(String kind, String reason, String description, Long requestedMinor, List<UUID> imageIds) {
+    public record ReturnLineCommand(UUID lineId, int quantity) {
+    }
+
+    public record ApplyCommand(
+            String kind,
+            String reason,
+            String description,
+            Long requestedMinor,
+            List<UUID> imageIds,
+            List<ReturnLineCommand> returnLines
+    ) {
+        public ApplyCommand(String kind, String reason, String description, Long requestedMinor, List<UUID> imageIds) {
+            this(kind, reason, description, requestedMinor, imageIds, null);
+        }
+    }
+
+    public record RestockLineCommand(UUID lineId, int restockQuantity) {
     }
 
     public record ApplyResult(AftersaleView aftersale, boolean created) {
@@ -257,9 +294,18 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
         if (kind == Kind.REFUND_ONLY && !refundService.channelReady()) {
             throw new OpsException(TradeAftersaleError.CHANNEL_UNAVAILABLE);
         }
+        if (kind == Kind.REFUND_ONLY && command.returnLines() != null && !command.returnLines().isEmpty()) {
+            throw new OpsException(TradeAftersaleError.QUANTITY_INVALID);
+        }
+        String returnLinesPart = command.returnLines() == null
+                ? ""
+                : "|" + command.returnLines().stream()
+                        .map(item -> item == null ? "null" : item.lineId() + ":" + item.quantity())
+                        .collect(Collectors.joining(","));
         String hash = sha256((kind + "|" + reason + "|" + Objects.toString(description, "") + "|"
                 + Objects.toString(command.requestedMinor(), "") + "|"
-                + imageIds.stream().map(UUID::toString).collect(Collectors.joining(","))).getBytes(StandardCharsets.UTF_8));
+                + imageIds.stream().map(UUID::toString).collect(Collectors.joining(","))
+                + returnLinesPart).getBytes(StandardCharsets.UTF_8));
 
         Applied applied = tx.execute(status -> {
             RefundOrderRow order = refunds.lockBuyerOrder(buyerId, orderId);
@@ -277,7 +323,11 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
             if (row == null || !TradeSourceEvents.MALL.equals(row.source())) {
                 throw new OpsException(TradeAftersaleError.NOT_FOUND);
             }
-            OrderFacts facts = facts(order, row);
+            List<LineRow> orderLines = mapper.findLines(List.of(orderId));
+            Map<UUID, Integer> returnable = returnableByLine(orderId, orderLines);
+            boolean hasReturnableGoods = orderLines.isEmpty()
+                    || returnable.values().stream().anyMatch(qty -> qty > 0);
+            OrderFacts facts = facts(order, row, hasReturnableGoods);
             Instant now = clock.instant();
             String block = TradeAftersaleRules.reasonBlock(facts, reason, now);
             if ("OPEN_AFTERSALE".equals(block)) {
@@ -287,8 +337,19 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
                 throw new OpsException(TradeAftersaleError.NOT_ELIGIBLE, Map.of("reason", block));
             }
             long refundable = facts.refundableMinor();
-            long requested = command.requestedMinor() == null ? refundable : command.requestedMinor();
-            if (requested > refundable) {
+            List<ResolvedReturnLine> resolvedReturnLines = kind == Kind.RETURN_REFUND
+                    ? resolveReturnLines(orderLines, returnable, command.returnLines())
+                    : List.of();
+            long maxAllowed = refundable;
+            if (kind == Kind.RETURN_REFUND && !resolvedReturnLines.isEmpty()) {
+                // 已发货订单快递费已实际产生，退货退款按所选退货商品货款（单价 × 件数）计算，不自动并入发货运费。
+                long selectedGoodsMinor = resolvedReturnLines.stream()
+                        .mapToLong(line -> Math.multiplyExact(line.unitAmountMinor(), (long) line.quantity()))
+                        .sum();
+                maxAllowed = Math.min(refundable, selectedGoodsMinor);
+            }
+            long requested = command.requestedMinor() == null ? maxAllowed : command.requestedMinor();
+            if (requested < 1 || requested > maxAllowed) {
                 throw new OpsException(TradeAftersaleError.AMOUNT_EXCEEDS);
             }
             if (kind == Kind.REFUND_ONLY && requested != refundable) {
@@ -309,6 +370,9 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
             UUID id = mapper.insertAftersale(number, orderId, buyerId, order.merchantId(), kind.name(), reason.name(),
                     description, requested, "PENDING_REVIEW", now.plus(TradeAftersaleRules.REVIEW_WINDOW),
                     idempotencyKey, hash, now);
+            for (ResolvedReturnLine returnLine : resolvedReturnLines) {
+                mapper.insertReturnLine(id, returnLine.lineId(), returnLine.offerId(), returnLine.quantity(), now);
+            }
             int sort = 0;
             for (UUID imageId : imageIds) {
                 mapper.attachImage(imageId, id, sort);
@@ -498,6 +562,15 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
      */
     public AftersaleView confirmReceipt(UUID merchantId, UUID operatorId, UUID aftersaleId, int version,
                                         Long refundMinor, String note, boolean restock) {
+        return confirmReceipt(merchantId, operatorId, aftersaleId, version, refundMinor, note, null, restock);
+    }
+
+    /**
+     * 确认收货并按退货行保存完好可入库件数（restockLines 不传时按 fallbackRestock 整单填充 returnQuantity 或 0）。
+     */
+    public AftersaleView confirmReceipt(UUID merchantId, UUID operatorId, UUID aftersaleId, int version,
+                                        Long refundMinor, String note, List<RestockLineCommand> restockLines,
+                                        boolean fallbackRestock) {
         requireId(merchantId, aftersaleId);
         requireOperator(operatorId);
         String more = text(note, MAX_NOTE, true);
@@ -512,6 +585,8 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
             if (!"RETURN_SHIPPED".equals(row.status()) && !"AWAITING_RETURN".equals(row.status())) {
                 throw new OpsException(TradeAftersaleError.STATE_INVALID);
             }
+            List<ReturnLineRow> returnLines = mapper.findReturnLines(List.of(row.id()));
+            Map<UUID, Integer> resolvedRestock = resolveRestockLines(returnLines, restockLines, fallbackRestock);
             long amount = refundMinor == null ? row.requestedMinor() : refundMinor;
             if (amount > row.requestedMinor()) {
                 throw new OpsException(TradeAftersaleError.AMOUNT_EXCEEDS);
@@ -527,7 +602,13 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
             } catch (TradeException exception) {
                 throw translate(exception);
             }
-            mapper.saveRefund(row.id(), created, amount, more, true, restock, now);
+            for (var entry : resolvedRestock.entrySet()) {
+                mapper.saveLineRestock(row.id(), entry.getKey(), entry.getValue(), now);
+            }
+            boolean anyRestock = returnLines.isEmpty()
+                    ? fallbackRestock
+                    : resolvedRestock.values().stream().anyMatch(qty -> qty > 0);
+            mapper.saveRefund(row.id(), created, amount, more, true, anyRestock, now);
             mapper.changeStatus(row.id(), row.status(), "REFUNDING", null, now);
             mapper.insertEvent(row.id(), "CONFIRM_RECEIPT", row.status(), "REFUNDING", operatorId, now);
             return created;
@@ -647,7 +728,9 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
                 if (!refundService.channelReady()) {
                     return null;
                 }
-                long refundable = refundService.refundableNow(row.orderId());
+                OrderFactsRow factsRow = mapper.findOrderFacts(row.orderId());
+                long nonRefundableShipping = factsRow == null ? 0L : Math.max(0L, factsRow.shippingMinor());
+                long refundable = refundService.refundableNow(row.orderId()) - nonRefundableShipping;
                 long amount = Math.min(row.requestedMinor(), refundable);
                 if (amount < 1) {
                     // 商家已经另外把钱退完了：没有可退的，留给人工，一天后再看。
@@ -658,7 +741,7 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
                 }
                 UUID refundId = refundService.createAftersaleRefund(row.orderId(), amount,
                         "售后超时自动退款 " + row.aftersaleNo(), "SOURCE", null, refundKey(row.id()));
-                mapper.saveRefund(row.id(), refundId, amount, null, false, true, now);
+                mapper.saveRefund(row.id(), refundId, amount, null, false, false, now);
                 mapper.changeStatus(row.id(), "RETURN_SHIPPED", "REFUNDING", null, now);
                 mapper.insertEvent(row.id(), "AUTO_REFUND", "RETURN_SHIPPED", "REFUNDING", null, now);
                 return refundId;
@@ -673,8 +756,14 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
 
     static boolean applicable(String source, String status, Instant completedAt, boolean noReasonReturn,
                               boolean open, long count, long refundableMinor, Instant now) {
+        return applicable(source, status, completedAt, noReasonReturn, open, count, refundableMinor, true, now);
+    }
+
+    static boolean applicable(String source, String status, Instant completedAt, boolean noReasonReturn,
+                              boolean open, long count, long refundableMinor, boolean hasReturnableGoods,
+                              Instant now) {
         OrderFacts facts = new OrderFacts(TradeSourceEvents.MALL.equals(source), TradeOrderStatus.valueOf(status),
-                completedAt, noReasonReturn, open, count, refundableMinor);
+                completedAt, noReasonReturn, open, count, refundableMinor, hasReturnableGoods);
         return TradeAftersaleRules.applicable(facts, now);
     }
 
@@ -691,7 +780,10 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
             reapply = tx.execute(status -> {
                 RefundOrderRow order = refunds.lockBuyerOrder(row.buyerId(), row.orderId());
                 OrderFactsRow facts = order == null ? null : mapper.findOrderFacts(row.orderId());
-                return facts != null && TradeAftersaleRules.applicable(facts(order, facts), clock.instant());
+                List<LineRow> orderLines = order == null ? List.of() : mapper.findLines(List.of(row.orderId()));
+                boolean hasGoods = orderLines.isEmpty()
+                        || returnableByLine(row.orderId(), orderLines).values().stream().anyMatch(qty -> qty > 0);
+                return facts != null && TradeAftersaleRules.applicable(facts(order, facts, hasGoods), clock.instant());
             });
         }
         return assemble(List.of(row), perspective, Map.of(row.id(), timeline), Map.of(row.id(), reapply)).getFirst();
@@ -710,8 +802,14 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
         if (rows.isEmpty()) {
             return List.of();
         }
+        List<UUID> aftersaleIds = rows.stream().map(AftersaleRow::id).toList();
         Map<UUID, List<TradeOrderLineView>> lines = lines(rows.stream().map(AftersaleRow::orderId).distinct().toList());
-        Map<UUID, List<AftersaleImageView>> pictures = mapper.findImages(rows.stream().map(AftersaleRow::id).toList())
+        Map<UUID, List<AftersaleReturnLineView>> returnLines = mapper.findReturnLines(aftersaleIds).stream()
+                .collect(Collectors.groupingBy(ReturnLineRow::aftersaleId,
+                        Collectors.mapping(line -> new AftersaleReturnLineView(
+                                line.orderLineId(), line.returnQuantity(), line.restockQuantity()),
+                                Collectors.toList())));
+        Map<UUID, List<AftersaleImageView>> pictures = mapper.findImages(aftersaleIds)
                 .stream()
                 .collect(Collectors.groupingBy(TradeAftersaleMapper.ImageRefRow::aftersaleId,
                         Collectors.mapping(image -> new AftersaleImageView(image.id(), image.slot()),
@@ -753,6 +851,7 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
                     status,
                     new AftersaleMerchantView(row.merchantId(), row.merchantName(), blankToNull(row.aftersaleParty())),
                     lines.getOrDefault(row.orderId(), List.of()),
+                    returnLines.getOrDefault(row.id(), List.of()),
                     row.paidMinor(),
                     row.requestedMinor(),
                     row.refundMinor(),
@@ -819,15 +918,100 @@ public class TradeAftersaleService implements TradeRefundService.RefundSettlemen
         return new AftersaleCountsView(doing, done, closed);
     }
 
-    private OrderFacts facts(RefundOrderRow order, OrderFactsRow row) {
+    private OrderFacts facts(RefundOrderRow order, OrderFactsRow row, boolean hasReturnableGoods) {
+        TradeOrderStatus status = TradeOrderStatus.valueOf(order.status());
+        // 已发货/已完成订单只走退货退款且不退首程运费：售后可退上限按商品货款池计算，避免运费额度垫高上限或掩盖直退记录。
+        long nonRefundableShipping = (status == TradeOrderStatus.SHIPPED || status == TradeOrderStatus.COMPLETED)
+                ? Math.max(0L, row.shippingMinor())
+                : 0L;
         return new OrderFacts(
                 TradeSourceEvents.MALL.equals(row.source()),
-                TradeOrderStatus.valueOf(order.status()),
+                status,
                 row.completedAt(),
                 row.noReasonReturn(),
                 mapper.countOpenForOrder(order.id()) > 0,
                 mapper.countForOrder(order.id()),
-                order.paidMinor() - order.refundedMinor() - refunds.sumReservedRefunds(order.id()));
+                order.paidMinor() - nonRefundableShipping - order.refundedMinor() - refunds.sumReservedRefunds(order.id()),
+                hasReturnableGoods);
+    }
+
+    private record ResolvedReturnLine(UUID lineId, UUID offerId, long unitAmountMinor, int quantity) {
+    }
+
+    private Map<UUID, Integer> returnableByLine(UUID orderId, List<LineRow> orderLines) {
+        if (orderLines.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Integer> committed = mapper.findCommittedReturnQuantities(orderId).stream()
+                .collect(Collectors.toMap(CommittedLineRow::orderLineId, CommittedLineRow::quantity));
+        Map<UUID, Integer> result = new HashMap<>();
+        for (LineRow line : orderLines) {
+            result.put(line.id(), Math.max(0, line.quantity() - committed.getOrDefault(line.id(), 0)));
+        }
+        return result;
+    }
+
+    private static List<ResolvedReturnLine> resolveReturnLines(
+            List<LineRow> orderLines,
+            Map<UUID, Integer> returnable,
+            List<ReturnLineCommand> requested
+    ) {
+        if (requested == null) {
+            return orderLines.stream()
+                    .filter(line -> returnable.getOrDefault(line.id(), 0) > 0)
+                    .map(line -> new ResolvedReturnLine(
+                            line.id(), line.offerId(), line.unitAmountMinor(), returnable.get(line.id())))
+                    .toList();
+        }
+        if (requested.isEmpty()) {
+            throw new OpsException(TradeAftersaleError.QUANTITY_INVALID);
+        }
+        Map<UUID, LineRow> byId = orderLines.stream().collect(Collectors.toMap(LineRow::id, line -> line));
+        Set<UUID> seen = new LinkedHashSet<>();
+        List<ResolvedReturnLine> resolved = new ArrayList<>(requested.size());
+        for (ReturnLineCommand item : requested) {
+            if (item == null || item.lineId() == null || !seen.add(item.lineId())) {
+                throw new OpsException(TradeAftersaleError.QUANTITY_INVALID);
+            }
+            LineRow orderLine = byId.get(item.lineId());
+            int maxQty = returnable.getOrDefault(item.lineId(), 0);
+            if (orderLine == null || item.quantity() < 1 || item.quantity() > maxQty) {
+                throw new OpsException(TradeAftersaleError.QUANTITY_INVALID);
+            }
+            resolved.add(new ResolvedReturnLine(
+                    orderLine.id(), orderLine.offerId(), orderLine.unitAmountMinor(), item.quantity()));
+        }
+        return resolved;
+    }
+
+    private static Map<UUID, Integer> resolveRestockLines(
+            List<ReturnLineRow> returnLines,
+            List<RestockLineCommand> restockLines,
+            boolean fallbackRestock
+    ) {
+        Map<UUID, Integer> resolved = new HashMap<>();
+        if (restockLines == null) {
+            for (ReturnLineRow line : returnLines) {
+                resolved.put(line.orderLineId(), fallbackRestock ? line.returnQuantity() : 0);
+            }
+            return resolved;
+        }
+        if (restockLines.isEmpty() || restockLines.size() != returnLines.size()) {
+            throw new OpsException(TradeAftersaleError.QUANTITY_INVALID);
+        }
+        Map<UUID, ReturnLineRow> byLineId = returnLines.stream()
+                .collect(Collectors.toMap(ReturnLineRow::orderLineId, line -> line));
+        for (RestockLineCommand item : restockLines) {
+            if (item == null || item.lineId() == null || resolved.containsKey(item.lineId())) {
+                throw new OpsException(TradeAftersaleError.QUANTITY_INVALID);
+            }
+            ReturnLineRow returnLine = byLineId.get(item.lineId());
+            if (returnLine == null || item.restockQuantity() < 0 || item.restockQuantity() > returnLine.returnQuantity()) {
+                throw new OpsException(TradeAftersaleError.QUANTITY_INVALID);
+            }
+            resolved.put(item.lineId(), item.restockQuantity());
+        }
+        return resolved;
     }
 
     private AftersaleRow lockForBuyer(UUID buyerId, UUID aftersaleId, int version) {

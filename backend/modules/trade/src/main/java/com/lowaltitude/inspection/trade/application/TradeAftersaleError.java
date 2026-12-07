@@ -23,6 +23,8 @@ public enum TradeAftersaleError implements OpsError {
     RETURN_ADDRESS_REQUIRED(422, "TRADE_AFTERSALE_RETURN_ADDRESS_REQUIRED", "请填写寄回地址"),
     /** 凭证图片不是自己上传的、已经用过、类型或大小不对、数量超过上限。 */
     IMAGE_INVALID(422, "TRADE_AFTERSALE_IMAGE_INVALID", "凭证图片无效"),
+    /** 退货件数或验收入库件数无效、超出可退或可入库上限。 */
+    QUANTITY_INVALID(422, "TRADE_AFTERSALE_QUANTITY_INVALID", "退货或入库件数无效"),
     /** 一小时内上传太多。 */
     UPLOAD_LIMITED(429, "TRADE_AFTERSALE_UPLOAD_LIMITED", "上传太频繁，请稍后再试"),
     /** 对象存储暂时不可用。 */

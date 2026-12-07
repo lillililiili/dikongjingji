@@ -238,15 +238,24 @@ class MallTradeCheckoutConfigurationTest {
         verify(inventory).release(orderId);
     }
 
-    // 2026-12-02：退款到账时只有“退完了、货还在商家手里”才回补库存；部分退款、货在买家手里（收货后商家退款、报废）不回补。
+    // 2026-12-07：未发货全额退整单回补；退货退款按商家验收的完好件数逐笔回补（无需等整单退满）；已发货商家直退不回补。
     @Test
-    void inventoryIsRestockedOnlyWhenEverythingIsRefundedAndTheGoodsCameBack() {
+    void inventoryIsRestockedInFullWhenUnshippedOrPerInspectedLineWhenReturned() {
         UUID orderId = UUID.randomUUID();
         var listener = new MallTradeCheckoutConfiguration().mallInventoryEvents(inventory);
-        java.time.Instant at = java.time.Instant.parse("2026-12-02T02:00:00Z");
+        java.time.Instant at = java.time.Instant.parse("2026-12-07T02:00:00Z");
         listener.onRefunded(orderId, null, new TradeSourceListener.Refunded(UUID.randomUUID(), 1_000, false, true, at));
         listener.onRefunded(orderId, null, new TradeSourceListener.Refunded(UUID.randomUUID(), 1_000, true, false, at));
         verify(inventory, never()).restock(any());
+        verify(inventory, never()).restockLines(any(), any());
+
+        // 退货退款第 1 笔（部分退 1 件）到账：立即按件回补 1 件，不调全单回补。
+        listener.onRefunded(orderId, null,
+                new TradeSourceListener.Refunded(UUID.randomUUID(), 1_000, false, false, Map.of(OFFER_A, 1), at));
+        verify(inventory).restockLines(orderId, Map.of(OFFER_A, 1));
+        verify(inventory, never()).restock(any());
+
+        // 未发货全额退款：调全单回补。
         listener.onRefunded(orderId, null, new TradeSourceListener.Refunded(UUID.randomUUID(), 1_000, true, true, at));
         verify(inventory).restock(orderId);
     }

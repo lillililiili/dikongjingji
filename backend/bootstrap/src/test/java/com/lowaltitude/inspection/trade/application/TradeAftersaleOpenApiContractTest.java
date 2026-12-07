@@ -10,6 +10,7 @@ import java.util.TreeSet;
 import com.lowaltitude.inspection.ops.OpsContractChecker;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleActionsView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleCountsView;
+import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleEligibilityLineView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleEligibilityView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleEventView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleImageUploadView;
@@ -20,6 +21,7 @@ import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.Aftersal
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleReasonOptionView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleRefundView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleReturnAddressView;
+import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleReturnLineView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleWaybillView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.ReturnAddressView;
@@ -46,17 +48,22 @@ class TradeAftersaleOpenApiContractTest {
             .response("AftersalePage", AftersalePageView.class)
             .response("AftersaleCounts", AftersaleCountsView.class)
             .response("AftersaleEligibility", AftersaleEligibilityView.class)
+            .response("AftersaleEligibilityLine", AftersaleEligibilityLineView.class)
+            .response("AftersaleReturnLine", AftersaleReturnLineView.class)
             .response("AftersaleOption", AftersaleOptionView.class)
             .response("AftersaleReasonOption", AftersaleReasonOptionView.class)
             .response("AftersaleImageUpload", AftersaleImageUploadView.class)
             .response("ReturnAddress", ReturnAddressView.class)
             .response("TradeOrderLine", TradeOrderLineView.class)
             .response("MediaAsset", TradeMediaView.class)
+            .request("AftersaleApplyLine", TradeAftersaleController.ApplyLineRequest.class, "lineId", "quantity")
             .request("ApplyAftersaleRequest", TradeAftersaleController.ApplyAftersaleRequest.class, "kind", "reason")
             .request("ReturnShipmentRequest", TradeAftersaleController.ReturnShipmentRequest.class,
                     "carrierName", "trackingNo")
             .request("ApproveAftersaleRequest", TradeAftersaleMerchantController.AgreeRequest.class)
             .request("RejectAftersaleRequest", TradeAftersaleMerchantController.RejectRequest.class, "reason")
+            .request("AftersaleReceiptLine", TradeAftersaleMerchantController.ReceiptLineRequest.class,
+                    "lineId", "restockQuantity")
             .request("AftersaleReceiptRequest", TradeAftersaleMerchantController.ReceiptRequest.class)
             .request("ReturnAddressRequest", TradeAftersaleMerchantController.ReturnAddressRequest.class,
                     "contactName", "phone", "address")
@@ -77,7 +84,7 @@ class TradeAftersaleOpenApiContractTest {
 
     @Test
     void contractMatchesTheControllers() {
-        assertThat(OpsContractChecker.map(checker.root().get("info")).get("version")).isEqualTo("1.0.1");
+        assertThat(OpsContractChecker.map(checker.root().get("info")).get("version")).isEqualTo("1.1.0");
         checker.verifyParameters();
         checker.verifyBodies();
         checker.verifyResponseObjects();

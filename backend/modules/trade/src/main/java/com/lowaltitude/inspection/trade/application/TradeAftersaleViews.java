@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.lowaltitude.inspection.trade.application.TradeViews.TradeMediaView;
 import com.lowaltitude.inspection.trade.application.TradeViews.TradeOrderLineView;
 
 /** 商品售后（S4-2）对外的形状，字段与契约 contracts/openapi-trade-aftersale.yaml 逐个对应。 */
@@ -26,6 +27,7 @@ public final class TradeAftersaleViews {
             String status,
             AftersaleMerchantView merchant,
             List<TradeOrderLineView> lines,
+            List<AftersaleReturnLineView> returnLines,
             long paidMinor,
             long requestedMinor,
             Long refundMinor,
@@ -94,6 +96,23 @@ public final class TradeAftersaleViews {
     public record AftersaleCountsView(long doing, long done, long closed) {
     }
 
+    public record AftersaleReturnLineView(UUID lineId, int returnQuantity, Integer restockQuantity) {
+    }
+
+    public record AftersaleEligibilityLineView(
+            UUID lineId,
+            UUID productId,
+            UUID offerId,
+            String productName,
+            String skuName,
+            TradeMediaView coverImage,
+            long unitAmountMinor,
+            int quantity,
+            long subtotalMinor,
+            int returnableQuantity
+    ) {
+    }
+
     /**
      * 售后申请页要的：这张单能选哪类、哪个原因（不能选的带 unavailableReason），最多能退多少、默认申请多少，谁处理。
      * openAftersaleId：有没结束的售后单时是它（页面去它的详情）。
@@ -102,7 +121,7 @@ public final class TradeAftersaleViews {
             UUID orderId,
             String orderNo,
             String orderStatus,
-            List<TradeOrderLineView> lines,
+            List<AftersaleEligibilityLineView> lines,
             long paidMinor,
             long maxRefundMinor,
             AftersaleMerchantView merchant,

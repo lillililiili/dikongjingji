@@ -1,8 +1,11 @@
 openapi: 3.1.0
 info:
   title: Trade Aftersale API
-  version: 1.0.1
+  version: 1.1.0
   description: |-
+    1.1.0（2026-12-07，交易迁移 V015、商城 V010）：退货退款支持按订单商品行选择退货件数（ApplyAftersaleRequest.returnLines、
+    AftersaleEligibilityLine.returnableQuantity），商家确认收货时按退货行填写完好入库件数（AftersaleReceiptRequest.restockLines、
+    Aftersale.returnLines），退款到账后按实际完好入库件数精准回补可售库存，不再要求整单全额退完才回整单库存。
     1.0.1（2026-12-02，交易迁移 V014）：confirmAftersaleReceipt 加可选 restock（默认 true）：商家验货勾了“商品损坏报废”传 false，
     退款到账后商城不把这批货加回可售数；其余退货退款到账后，成交的预占按原件数回到可售库存（contracts/openapi-trade.yaml 0.12.0）。
     1.0.0（2026-11-23，S4-2，docs/redesign/08-后续开发计划.md §5 A1）：商品售后，统一交易模块（M14）的一部分，只针对商城订单
@@ -470,6 +473,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "412":
           $ref: "#/components/responses/VersionConflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
         "503":
           $ref: "#/components/responses/Unavailable"
   /api/v1/provider/trade/aftersales/{aftersaleId}/receipt-rejection:
@@ -723,6 +728,7 @@ components:
         - TRADE_IDEMPOTENCY_KEY_REUSED
         - TRADE_AFTERSALE_RETURN_ADDRESS_REQUIRED
         - TRADE_AFTERSALE_IMAGE_INVALID
+        - TRADE_AFTERSALE_QUANTITY_INVALID
         - TRADE_AFTERSALE_UPLOAD_LIMITED
         - TRADE_AFTERSALE_STORAGE_UNAVAILABLE
         - TRADE_CHANNEL_UNAVAILABLE
@@ -761,9 +767,22 @@ components:
       description: |-
         ORDER_NOT_ELIGIBLE 不是商城订单；ORDER_NOT_PAID 订单没付款或已关闭；ORDER_REFUNDED 订单已在退款中或已退款；
         ALREADY_SHIPPED 已发货，不能仅退款；NOT_SHIPPED 还没发货，不能退货退款（可以仅退款）；NO_REASON_NOT_SUPPORTED 订单里有商品不支持七天无理由；
-        WINDOW_PASSED 过了申请时限；OPEN_AFTERSALE 有没结束的售后单；LIMIT_REACHED 这张订单已申请过 3 次；NOTHING_TO_REFUND 没有可退的钱
+        WINDOW_PASSED 过了申请时限；OPEN_AFTERSALE 有没结束的售后单；LIMIT_REACHED 这张订单已申请过 3 次；NOTHING_TO_REFUND 没有可退的钱；
+        NO_GOODS_TO_RETURN 订单里的商品件数已全部申请过退货
       enum: [ORDER_NOT_ELIGIBLE, ORDER_NOT_PAID, ORDER_REFUNDED, ALREADY_SHIPPED, NOT_SHIPPED, NO_REASON_NOT_SUPPORTED,
-             WINDOW_PASSED, OPEN_AFTERSALE, LIMIT_REACHED, NOTHING_TO_REFUND]
+             WINDOW_PASSED, OPEN_AFTERSALE, LIMIT_REACHED, NOTHING_TO_REFUND, NO_GOODS_TO_RETURN]
+    AftersaleApplyLine:
+      type: object
+      additionalProperties: false
+      required: [lineId, quantity]
+      properties:
+        lineId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 99
     ApplyAftersaleRequest:
       type: object
       additionalProperties: false
@@ -781,7 +800,7 @@ components:
           type: [integer, "null"]
           format: int64
           minimum: 1
-          description: 申请金额；不传是还能退的全部。仅退款只能是全部
+          description: 申请金额；不传是所选退货件数的默认可退金额（仅退款只能是全部）
         imageIds:
           type: [array, "null"]
           maxItems: 9
@@ -789,6 +808,12 @@ components:
           items:
             type: string
             format: uuid
+        returnLines:
+          type: [array, "null"]
+          minItems: 1
+          description: 1.1.0：退货退款本次申请退回的商品行与件数；不传默认退全部剩余可退件数
+          items:
+            $ref: "#/components/schemas/AftersaleApplyLine"
     ReturnShipmentRequest:
       type: object
       additionalProperties: false
@@ -834,6 +859,18 @@ components:
           type: [string, "null"]
           maxLength: 200
           description: 商家说明；验货不通过时必填（寄回的商品怎么处理）
+    AftersaleReceiptLine:
+      type: object
+      additionalProperties: false
+      required: [lineId, restockQuantity]
+      properties:
+        lineId:
+          type: string
+          format: uuid
+        restockQuantity:
+          type: integer
+          minimum: 0
+          maximum: 99
     AftersaleReceiptRequest:
       type: object
       additionalProperties: false
@@ -850,7 +887,13 @@ components:
           description: 少于申请金额时必填（比如少了配件）
         restock:
           type: [boolean, "null"]
-          description: 1.0.1：寄回的商品回到可售库存（不传按 true）；商家验货勾了“商品损坏报废”传 false，退款到账后不回库
+          description: 1.0.1 兼容保留：未传 restockLines 时生效（true=按 returnQuantity 入库，false=0 件入库）
+        restockLines:
+          type: [array, "null"]
+          minItems: 1
+          description: 1.1.0：按退货商品行录入完好可入库件数（0..returnQuantity）
+          items:
+            $ref: "#/components/schemas/AftersaleReceiptLine"
     ReturnAddressRequest:
       type: object
       additionalProperties: false
@@ -1032,13 +1075,63 @@ components:
           type: boolean
         canRejectReceipt:
           type: boolean
+    AftersaleEligibilityLine:
+      type: object
+      additionalProperties: false
+      description: 售后申请页的订单行（带当前剩余可申请退货件数 returnableQuantity）
+      required: [lineId, productId, offerId, productName, skuName, coverImage, unitAmountMinor, quantity, subtotalMinor,
+                 returnableQuantity]
+      properties:
+        lineId:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        offerId:
+          type: string
+          format: uuid
+        productName:
+          type: string
+        skuName:
+          type: string
+        coverImage:
+          anyOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
+        unitAmountMinor:
+          type: integer
+          format: int64
+        quantity:
+          type: integer
+        subtotalMinor:
+          type: integer
+          format: int64
+        returnableQuantity:
+          type: integer
+          minimum: 0
+    AftersaleReturnLine:
+      type: object
+      additionalProperties: false
+      description: 退货退款单关联的商品行件数（申请退回件数与商家验收完好入库件数）
+      required: [lineId, returnQuantity, restockQuantity]
+      properties:
+        lineId:
+          type: string
+          format: uuid
+        returnQuantity:
+          type: integer
+          minimum: 1
+        restockQuantity:
+          type: [integer, "null"]
+          minimum: 0
     Aftersale:
       type: object
       additionalProperties: false
       required: [aftersaleId, aftersaleNo, orderId, orderNo, kind, reason, description, status, merchant, lines,
-                 paidMinor, requestedMinor, refundMinor, returnAddress, returnWaybill, rejectReason, merchantNote,
-                 refund, images, dueAt, submittedAt, reviewedAt, returnShippedAt, receivedAt, refundedAt, closedAt,
-                 timeline, actions, version]
+                 returnLines, paidMinor, requestedMinor, refundMinor, returnAddress, returnWaybill, rejectReason,
+                 merchantNote, refund, images, dueAt, submittedAt, reviewedAt, returnShippedAt, receivedAt, refundedAt,
+                 closedAt, timeline, actions, version]
       properties:
         aftersaleId:
           type: string
@@ -1065,6 +1158,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TradeOrderLine"
+        returnLines:
+          type: array
+          description: 退货退款单的商品行件数；仅退款时为空数组
+          items:
+            $ref: "#/components/schemas/AftersaleReturnLine"
         paidMinor:
           type: integer
           format: int64
@@ -1174,7 +1272,8 @@ components:
         unavailableReason:
           type: [string, "null"]
           enum: [ORDER_NOT_ELIGIBLE, ORDER_NOT_PAID, ORDER_REFUNDED, ALREADY_SHIPPED, NOT_SHIPPED,
-                 NO_REASON_NOT_SUPPORTED, WINDOW_PASSED, OPEN_AFTERSALE, LIMIT_REACHED, NOTHING_TO_REFUND, null]
+                 NO_REASON_NOT_SUPPORTED, WINDOW_PASSED, OPEN_AFTERSALE, LIMIT_REACHED, NOTHING_TO_REFUND,
+                 NO_GOODS_TO_RETURN, null]
           description: 取值同 AftersaleUnavailableReason；能选时为 null
     AftersaleReasonOption:
       type: object
@@ -1190,7 +1289,8 @@ components:
         unavailableReason:
           type: [string, "null"]
           enum: [ORDER_NOT_ELIGIBLE, ORDER_NOT_PAID, ORDER_REFUNDED, ALREADY_SHIPPED, NOT_SHIPPED,
-                 NO_REASON_NOT_SUPPORTED, WINDOW_PASSED, OPEN_AFTERSALE, LIMIT_REACHED, NOTHING_TO_REFUND, null]
+                 NO_REASON_NOT_SUPPORTED, WINDOW_PASSED, OPEN_AFTERSALE, LIMIT_REACHED, NOTHING_TO_REFUND,
+                 NO_GOODS_TO_RETURN, null]
           description: 取值同 AftersaleUnavailableReason；能选时为 null
     AftersaleEligibility:
       type: object
@@ -1209,7 +1309,7 @@ components:
         lines:
           type: array
           items:
-            $ref: "#/components/schemas/TradeOrderLine"
+            $ref: "#/components/schemas/AftersaleEligibilityLine"
         paidMinor:
           type: integer
           format: int64

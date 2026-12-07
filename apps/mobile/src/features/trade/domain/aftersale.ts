@@ -59,6 +59,7 @@ export const AFTERSALE_UNAVAILABLE_REASONS = [
   'OPEN_AFTERSALE',
   'LIMIT_REACHED',
   'NOTHING_TO_REFUND',
+  'NO_GOODS_TO_RETURN',
 ] as const
 export type AftersaleUnavailableReason = (typeof AFTERSALE_UNAVAILABLE_REASONS)[number]
 
@@ -125,6 +126,16 @@ export interface AftersaleActions {
   canReapply: boolean
 }
 
+export interface AftersaleReturnLine {
+  lineId: string
+  returnQuantity: number
+  restockQuantity: number | null
+}
+
+export interface AftersaleEligibilityLine extends TradeOrderLine {
+  returnableQuantity: number
+}
+
 export interface Aftersale {
   aftersaleId: string
   aftersaleNo: string
@@ -136,6 +147,7 @@ export interface Aftersale {
   status: AftersaleStatus
   merchant: AftersaleMerchant
   lines: TradeOrderLine[]
+  returnLines: AftersaleReturnLine[]
   paidMinor: number
   requestedMinor: number
   // 实际退款金额（商家确认收货时定）；还没发起退款时为 null。
@@ -191,7 +203,7 @@ export interface AftersaleEligibility {
   orderId: string
   orderNo: string
   orderStatus: string
-  lines: TradeOrderLine[]
+  lines: AftersaleEligibilityLine[]
   paidMinor: number
   // 现在最多能申请多少（实付减已退减在路上的）。
   maxRefundMinor: number
@@ -204,13 +216,19 @@ export interface AftersaleEligibility {
   completedAt: string | null
 }
 
+export interface ApplyAftersaleLineInput {
+  lineId: string
+  quantity: number
+}
+
 export interface ApplyAftersaleInput {
   kind: AftersaleKind
   reason: AftersaleReason
   description: string
-  // null：还能退的全部。
+  // null：所选件数的默认可退金额（仅退款为全部可退金额）。
   requestedMinor: number | null
   imageIds: string[]
+  returnLines?: ApplyAftersaleLineInput[] | null
 }
 
 export interface ReturnShipmentInput {

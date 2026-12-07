@@ -22,11 +22,16 @@ import java.util.UUID;
 
 import com.lowaltitude.inspection.ops.common.OpsException;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleService.ApplyCommand;
+import com.lowaltitude.inspection.trade.application.TradeAftersaleService.RestockLineCommand;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleService.ReturnAddress;
+import com.lowaltitude.inspection.trade.application.TradeAftersaleService.ReturnLineCommand;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.AftersaleRow;
+import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.CommittedLineRow;
+import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.LineRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.OrderFactsRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.OrderHeadRow;
+import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeAftersaleMapper.ReturnLineRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeRefundMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeRefundMapper.RefundOrderRow;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,7 +69,7 @@ class TradeAftersaleServiceTest {
                 NOW.minusSeconds(86_400), 3);
         when(refunds.lockBuyerOrder(BUYER, ORDER)).thenReturn(row);
         when(refunds.lockOrder(ORDER)).thenReturn(row);
-        when(mapper.findOrderFacts(ORDER)).thenReturn(new OrderFactsRow("MALL", completedAt, NOW.minusSeconds(3600), true));
+        when(mapper.findOrderFacts(ORDER)).thenReturn(new OrderFactsRow("MALL", completedAt, NOW.minusSeconds(3600), 0L, true));
     }
 
     private AftersaleRow row(String kind, String status, long requested, UUID refundId) {
@@ -244,5 +249,104 @@ class TradeAftersaleServiceTest {
         verify(mapper, never()).saveRefund(any(), any(), anyLong(), any(), anyBoolean(), anyBoolean(), any());
         verify(mapper, never()).changeStatus(eq(AFTERSALE), eq("AWAITING_RETURN"), anyString(), any(), any());
         verify(mapper, never()).attachImage(any(), any(), anyInt());
+    }
+
+    @Test
+    void partialReturnLinesCalculateGoodsAmountAndBlockWhenAllUnitsAlreadyReturned() {
+        UUID lineA = UUID.fromString("10000000-0000-4000-8000-000000000001");
+        UUID offerA = UUID.fromString("20000000-0000-4000-8000-000000000001");
+        UUID productA = UUID.fromString("30000000-0000-4000-8000-000000000001");
+        RefundOrderRow orderRow = new RefundOrderRow(ORDER, BUYER, MERCHANT, "COMPLETED", "1900000109", 41_000, 0,
+                NOW.minusSeconds(86_400), 3);
+        when(refunds.lockBuyerOrder(BUYER, ORDER)).thenReturn(orderRow);
+        when(refunds.lockOrder(ORDER)).thenReturn(orderRow);
+        when(mapper.findOrderFacts(ORDER)).thenReturn(new OrderFactsRow("MALL", NOW.minusSeconds(3600), NOW.minusSeconds(7200), 1_000L, true));
+        when(mapper.findLines(List.of(ORDER))).thenReturn(List.of(
+                new LineRow(ORDER, lineA, productA, offerA, "巡检无人机", "标准版", null, 20_000, 2, 40_000)));
+        when(mapper.findCommittedReturnQuantities(ORDER)).thenReturn(List.of());
+        when(mapper.insertAftersale(anyString(), eq(ORDER), eq(BUYER), eq(MERCHANT), eq("RETURN_REFUND"),
+                eq("NO_REASON_7D"), isNull(), eq(20_000L), eq("PENDING_REVIEW"), any(), eq(KEY), anyString(), eq(NOW)))
+                .thenReturn(AFTERSALE);
+        when(mapper.findBuyerAftersale(BUYER, AFTERSALE)).thenReturn(row("RETURN_REFUND", "PENDING_REVIEW", 20_000, null));
+
+        // 买 2 件含 1000 分运费，买家只退 1 件：默认申请金额只算 1 件货款 20_000 分，并记录退货明细行。
+        var applied = service.apply(BUYER, ORDER, KEY, new ApplyCommand("RETURN_REFUND", "NO_REASON_7D", null, null,
+                List.of(), List.of(new ReturnLineCommand(lineA, 1))));
+        assertThat(applied.created()).isTrue();
+        verify(mapper).insertReturnLine(AFTERSALE, lineA, offerA, 1, NOW);
+
+        // 问题 3 验证：第 1 次已退 1 件（20_000），账面还剩 21_000（含 1_000 发货运费）；第 2 次退最后 1 件时上限仍只算货款 20_000，传 21_000 拒绝。
+        RefundOrderRow afterFirst = new RefundOrderRow(ORDER, BUYER, MERCHANT, "COMPLETED", "1900000109", 41_000, 20_000,
+                NOW.minusSeconds(86_400), 4);
+        when(refunds.lockBuyerOrder(BUYER, ORDER)).thenReturn(afterFirst);
+        when(mapper.findCommittedReturnQuantities(ORDER)).thenReturn(List.of(new CommittedLineRow(lineA, 1)));
+        assertThatThrownBy(() -> service.apply(BUYER, ORDER, UUID.randomUUID(),
+                new ApplyCommand("RETURN_REFUND", "NO_REASON_7D", null, 21_000L, List.of(),
+                        List.of(new ReturnLineCommand(lineA, 1)))))
+                .isInstanceOfSatisfying(OpsException.class,
+                        refused -> assertThat(refused.error()).isEqualTo(TradeAftersaleError.AMOUNT_EXCEEDS));
+
+        // 2 件均已进入退货退款后：订单页售后入口 applicable 为 false（即使还有 1_000 运费差额未退，问题 1 验证），再调申请也会被 NO_GOODS_TO_RETURN 拒绝。
+        assertThat(TradeAftersaleService.applicable("MALL", "COMPLETED", NOW.minusSeconds(3600), true, false, 1, 1_000L,
+                false, NOW)).isFalse();
+        when(mapper.findCommittedReturnQuantities(ORDER)).thenReturn(List.of(new CommittedLineRow(lineA, 2)));
+        assertThatThrownBy(() -> service.apply(BUYER, ORDER, UUID.randomUUID(),
+                new ApplyCommand("RETURN_REFUND", "NO_REASON_7D", null, null, List.of())))
+                .isInstanceOfSatisfying(OpsException.class, refused -> {
+                    assertThat(refused.error()).isEqualTo(TradeAftersaleError.NOT_ELIGIBLE);
+                    assertThat(refused.details()).containsEntry("reason", "NO_GOODS_TO_RETURN");
+                });
+    }
+
+    @Test
+    void confirmReceiptValidatesAndPersistsRestockQuantityPerReturnLine() {
+        UUID lineA = UUID.fromString("10000000-0000-4000-8000-000000000001");
+        UUID offerA = UUID.fromString("20000000-0000-4000-8000-000000000001");
+        when(mapper.findMerchantAftersale(MERCHANT, AFTERSALE)).thenReturn(row("RETURN_REFUND", "RETURN_SHIPPED", 40_000, null));
+        when(mapper.lockAftersale(AFTERSALE)).thenReturn(row("RETURN_REFUND", "RETURN_SHIPPED", 40_000, null));
+        when(mapper.findReturnLines(List.of(AFTERSALE))).thenReturn(List.of(
+                new ReturnLineRow(AFTERSALE, lineA, offerA, 2, null)));
+        when(refundService.createAftersaleRefund(eq(ORDER), eq(40_000L), anyString(), eq("MERCHANT"), eq(OPERATOR), any()))
+                .thenReturn(REFUND);
+
+        // 入库件数超过买家申请退回件数（3 > 2）拒绝。
+        assertThatThrownBy(() -> service.confirmReceipt(MERCHANT, OPERATOR, AFTERSALE, 2, null, null,
+                List.of(new RestockLineCommand(lineA, 3)), true))
+                .isInstanceOfSatisfying(OpsException.class,
+                        refused -> assertThat(refused.error()).isEqualTo(TradeAftersaleError.QUANTITY_INVALID));
+
+        // 寄回 2 件，其中 1 件完好入库、1 件报废：保存 restock_quantity = 1。
+        service.confirmReceipt(MERCHANT, OPERATOR, AFTERSALE, 2, null, "1 件外壳破损不入库",
+                List.of(new RestockLineCommand(lineA, 1)), true);
+        verify(mapper).saveLineRestock(AFTERSALE, lineA, 1, NOW);
+        verify(mapper).saveRefund(AFTERSALE, REFUND, 40_000L, "1 件外壳破损不入库", true, true, NOW);
+    }
+
+    @Test
+    void shippedOrderExcludesShippingFromAftersaleRefundablePoolWhenShippingExceedsUnitPrice() {
+        UUID lineA = UUID.fromString("10000000-0000-4000-8000-000000000001");
+        UUID offerA = UUID.fromString("20000000-0000-4000-8000-000000000001");
+        UUID productA = UUID.fromString("30000000-0000-4000-8000-000000000001");
+        // 2 件 × 10 元配件 = 20 元货款 + 12 元运费 = 实付 32 元；商家已直退 1 件 10 元（refundedMinor = 1_000）。
+        RefundOrderRow orderRow = new RefundOrderRow(ORDER, BUYER, MERCHANT, "COMPLETED", "1900000109", 3_200, 1_000,
+                NOW.minusSeconds(86_400), 4);
+        when(refunds.lockBuyerOrder(BUYER, ORDER)).thenReturn(orderRow);
+        when(refunds.lockOrder(ORDER)).thenReturn(orderRow);
+        when(mapper.findOrderFacts(ORDER)).thenReturn(
+                new OrderFactsRow("MALL", NOW.minusSeconds(3600), NOW.minusSeconds(7200), 1_200L, true));
+        when(mapper.findLines(List.of(ORDER))).thenReturn(List.of(
+                new LineRow(ORDER, lineA, productA, offerA, "桨叶配件", "一对装", null, 1_000, 2, 2_000)));
+        when(mapper.findCommittedReturnQuantities(ORDER)).thenReturn(List.of());
+
+        // 1. 售后资格返回 maxRefundMinor = 10 元（1_000 分），而不是含运费的 22 元，前端方案一防呆可准确识别曾发生直退。
+        var eligibility = service.eligibility(BUYER, ORDER);
+        assertThat(eligibility.maxRefundMinor()).isEqualTo(1_000L);
+
+        // 2. 买家若强行按 2 件申请 20 元（2_000 分），后端直接拦截，绝不动用 12 元首程运费去多退货款。
+        assertThatThrownBy(() -> service.apply(BUYER, ORDER, KEY,
+                new ApplyCommand("RETURN_REFUND", "NO_REASON_7D", null, 2_000L, List.of(),
+                        List.of(new ReturnLineCommand(lineA, 2)))))
+                .isInstanceOfSatisfying(OpsException.class,
+                        refused -> assertThat(refused.error()).isEqualTo(TradeAftersaleError.AMOUNT_EXCEEDS));
     }
 }

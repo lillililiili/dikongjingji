@@ -115,4 +115,26 @@ class MallInventoryServiceTest {
         verify(mapper, times(1)).restock(ORDER);
         verify(mapper, never()).settle(any(), anyString());
     }
+
+    @Test
+    void restockLinesRestoresPartialInspectQuantitiesAndCapsAtPurchasedQuantity() {
+        when(mapper.lockHolds(ORDER)).thenReturn(
+                List.of(new Hold(FIRST, 2, 0, "SOLD"), new Hold(LAST, 1, 0, "SOLD")),
+                List.of(new Hold(FIRST, 2, 1, "SOLD"), new Hold(LAST, 1, 0, "SOLD")),
+                List.of(new Hold(FIRST, 2, 2, "RESTOCKED"), new Hold(LAST, 1, 0, "SOLD")));
+
+        // 第 1 次只退回 1 件完好货：只加 1 件，状态保持 SOLD。
+        inventory.restockLines(ORDER, Map.of(FIRST, 1));
+        verify(mapper).restore(FIRST, 1);
+        verify(mapper).updateHoldRestocked(ORDER, FIRST, 1, "SOLD");
+
+        // 第 2 次即使传入 3 件，也按剩余上限 1 件截断，累计满 2 件转 RESTOCKED。
+        inventory.restockLines(ORDER, Map.of(FIRST, 3));
+        verify(mapper, times(2)).restore(FIRST, 1);
+        verify(mapper).updateHoldRestocked(ORDER, FIRST, 2, "RESTOCKED");
+
+        // 已是 RESTOCKED 的行不再重复加回。
+        inventory.restockLines(ORDER, Map.of(FIRST, 1));
+        verify(mapper, times(2)).restore(eq(FIRST), anyInt());
+    }
 }

@@ -83,8 +83,20 @@ final class TradeAftersaleRules {
             boolean everyLineNoReasonReturn,
             boolean openAftersale,
             long aftersaleCount,
-            long refundableMinor
+            long refundableMinor,
+            boolean hasReturnableGoods
     ) {
+        OrderFacts(
+                boolean mall,
+                TradeOrderStatus status,
+                Instant completedAt,
+                boolean everyLineNoReasonReturn,
+                boolean openAftersale,
+                long aftersaleCount,
+                long refundableMinor
+        ) {
+            this(mall, status, completedAt, everyLineNoReasonReturn, openAftersale, aftersaleCount, refundableMinor, true);
+        }
     }
 
     private TradeAftersaleRules() {
@@ -98,8 +110,9 @@ final class TradeAftersaleRules {
         }
         return switch (kind) {
             case REFUND_ONLY -> facts.status() == TradeOrderStatus.PAID ? null : "ALREADY_SHIPPED";
-            case RETURN_REFUND -> facts.status() == TradeOrderStatus.SHIPPED || facts.status() == TradeOrderStatus.COMPLETED
-                    ? null : "NOT_SHIPPED";
+            case RETURN_REFUND -> (facts.status() != TradeOrderStatus.SHIPPED && facts.status() != TradeOrderStatus.COMPLETED)
+                    ? "NOT_SHIPPED"
+                    : !facts.hasReturnableGoods() ? "NO_GOODS_TO_RETURN" : null;
         };
     }
 

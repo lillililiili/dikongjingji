@@ -30,22 +30,35 @@ class TradeRefundMapperContractTest {
         Map<String, String> statements = statements();
 
         assertThat(statements).hasSize(TradeRefundMapper.class.getDeclaredMethods().length);
-        assertThat(statements).hasSize(22);
+        assertThat(statements).hasSize(24);
         assertThat(statements.values()).allSatisfy(sql -> assertThat(sql)
                 .doesNotContain("${")
                 .doesNotContain("<script>"));
     }
 
-    // 2026-12-02：货能不能回库——订单没发过货、没自提过（状态变化里没有 SHIPPED、COMPLETED），或退货验收没勾“报废”。
+    // 2026-12-07：未发货整单全退与已发货退货按完好验收件数回库拆开查询。
     @Test
-    void goodsAreRestockableWhenNeverHandedOverOrReturnedWithoutWriteOff() {
-        String sql = statements().get("goodsRestockable").replaceAll("\\s+", " ");
+    void unshippedAndInspectedReturnRestockQueriesCheckHandoverAndConfirmedReceipt() {
+        String unshipped = statements().get("unshippedOrder").replaceAll("\\s+", " ");
+        String inspected = statements().get("findAftersaleRestockOffers").replaceAll("\\s+", " ");
 
-        assertThat(sql)
+        assertThat(unshipped)
                 .contains("FROM trade_state_transition t")
-                .contains("t.to_status IN ('SHIPPED', 'COMPLETED')")
+                .contains("t.to_status IN ('SHIPPED', 'COMPLETED')");
+        assertThat(inspected)
                 .contains("FROM trade_aftersale a")
-                .contains("a.refund_id = #{refundId} AND a.kind = 'RETURN_REFUND' AND a.restock");
+                .contains("JOIN trade_aftersale_line l ON l.aftersale_id = a.id")
+                .contains("a.refund_id = #{refundId}")
+                .contains("a.kind = 'RETURN_REFUND'")
+                .contains("a.received_at IS NOT NULL")
+                .contains("l.restock_quantity > 0");
+        String allReturned = statements().get("allOrderGoodsReturned").replaceAll("\\s+", " ");
+        assertThat(allReturned)
+                .contains("FROM trade_order_line l")
+                .contains("FROM trade_aftersale_line al")
+                .contains("JOIN trade_aftersale a ON a.id = al.aftersale_id")
+                .contains("a.kind = 'RETURN_REFUND'")
+                .contains("a.status = 'REFUNDED'");
     }
 
     @Test
@@ -85,7 +98,8 @@ class TradeRefundMapperContractTest {
             assertThat(normalized(sql(method))).as(method).doesNotContain("JOIN").endsWith("FOR UPDATE");
         }
         for (String method : List.of("findSucceededPayment", "sumOpenRefunds", "sumReservedRefunds", "countRefunds", "findRefundByKey",
-                "findRefundByOutRefundNo", "countOutRefundNo", "findRefundsToSubmit", "findRefundsToQuery")) {
+                "findRefundByOutRefundNo", "countOutRefundNo", "findRefundsToSubmit", "findRefundsToQuery",
+                "unshippedOrder", "findAftersaleRestockOffers", "allOrderGoodsReturned")) {
             assertThat(sql(method)).as(method).doesNotContain("FOR UPDATE");
         }
         assertThat(where("findRefundByKey"))
@@ -144,6 +158,7 @@ class TradeRefundMapperContractTest {
         // 到账累加；不超过实付由表上的 CHECK (refunded_minor <= paid_minor) 兜底。
         assertThat(normalized(sql("addRefunded")))
                 .isEqualTo("UPDATE trade_order SET refunded_minor = refunded_minor + #{amountMinor}, status = #{status},"
+                        + " completed_at = CASE WHEN #{status} = 'COMPLETED' THEN COALESCE(completed_at, #{at}) ELSE completed_at END,"
                         + " version = version + 1, updated_at = #{at} WHERE id = #{orderId}");
         assertThat(normalized(sql("changeOrderStatus")))
                 .isEqualTo("UPDATE trade_order SET status = #{status}, version = version + 1, updated_at = #{at}"

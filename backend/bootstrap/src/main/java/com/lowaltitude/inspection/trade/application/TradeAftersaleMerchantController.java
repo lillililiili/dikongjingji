@@ -1,7 +1,9 @@
 package com.lowaltitude.inspection.trade.application;
 
+import java.util.List;
 import java.util.UUID;
 
+import com.lowaltitude.inspection.trade.application.TradeAftersaleService.RestockLineCommand;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleService.ReturnAddress;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersalePageView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleView;
@@ -85,8 +87,15 @@ public final class TradeAftersaleMerchantController {
             @RequestBody ReceiptRequest request
     ) {
         TradeAftersaleSubjects.Subject operator = TradeAftersaleSubjects.providerOperator(authentication);
+        List<RestockLineCommand> restockLines = request.restockLines() == null
+                ? null
+                : request.restockLines().stream()
+                        .map(line -> line == null || line.restockQuantity() == null
+                                ? new RestockLineCommand(null, -1)
+                                : new RestockLineCommand(line.lineId(), line.restockQuantity()))
+                        .toList();
         AftersaleView view = aftersales.confirmReceipt(operator.organizationId(), operator.subjectId(), aftersaleId,
-                TradeOrderController.version(ifMatch), request.refundMinor(), request.note(),
+                TradeOrderController.version(ifMatch), request.refundMinor(), request.note(), restockLines,
                 !Boolean.FALSE.equals(request.restock()));
         return ResponseEntity.ok().eTag(Integer.toString(view.version())).body(view);
     }
@@ -129,8 +138,11 @@ public final class TradeAftersaleMerchantController {
     record RejectRequest(String reason, String note) {
     }
 
-    /** restock 不传按 true：寄回的商品回到可售库存；商家验货勾了“商品损坏报废”时传 false。 */
-    record ReceiptRequest(Long refundMinor, String note, Boolean restock) {
+    record ReceiptLineRequest(UUID lineId, Integer restockQuantity) {
+    }
+
+    /** restockLines 按退货行给出完好入库件数；未传时兼容旧 restock（不传按 true）。 */
+    record ReceiptRequest(Long refundMinor, String note, Boolean restock, List<ReceiptLineRequest> restockLines) {
     }
 
     record ReturnAddressRequest(String contactName, String phone, String address, String note) {

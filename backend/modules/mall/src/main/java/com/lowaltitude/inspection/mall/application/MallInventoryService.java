@@ -99,9 +99,45 @@ public class MallInventoryService {
             return;
         }
         for (var hold : sold) {
-            mapper.restore(hold.offerId(), hold.quantity());
+            int remaining = hold.quantity() - hold.restockedQuantity();
+            if (remaining > 0) {
+                mapper.restore(hold.offerId(), remaining);
+            }
         }
         mapper.restock(orderId);
+    }
+
+    /**
+     * 退货退款按商家验收的完好件数回补可售库存（2026-12-07，V010）：单笔退款到账即按供给加回，无需等整单金额退满。
+     * 累计已回补数达到原购买数时转为 RESTOCKED，未满时保持 SOLD 支持后续串行退货。
+     */
+    public void restockLines(UUID orderId, Map<UUID, Integer> quantitiesByOffer) {
+        if (quantitiesByOffer == null || quantitiesByOffer.isEmpty()) {
+            return;
+        }
+        var holds = mapper.lockHolds(orderId).stream()
+                .collect(Collectors.toMap(MallInventoryMapper.Hold::offerId, hold -> hold));
+        for (var entry : quantitiesByOffer.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey(Comparator.comparing(UUID::toString)))
+                .toList()) {
+            Integer requested = entry.getValue();
+            if (entry.getKey() == null || requested == null || requested <= 0) {
+                continue;
+            }
+            var hold = holds.get(entry.getKey());
+            if (hold == null || !"SOLD".equals(hold.status())) {
+                continue;
+            }
+            int remaining = hold.quantity() - hold.restockedQuantity();
+            int add = Math.min(requested, remaining);
+            if (add <= 0) {
+                continue;
+            }
+            mapper.restore(hold.offerId(), add);
+            int nextRestocked = hold.restockedQuantity() + add;
+            mapper.updateHoldRestocked(orderId, hold.offerId(), nextRestocked,
+                    nextRestocked >= hold.quantity() ? "RESTOCKED" : "SOLD");
+        }
     }
 
     public void release(UUID orderId) {

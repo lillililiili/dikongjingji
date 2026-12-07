@@ -1271,9 +1271,19 @@ class TradeSourceOrdersTest {
 
         final class RefundMapper implements TradeRefundMapper {
             @Override
-            public boolean goodsRestockable(UUID orderId, UUID refundId) {
+            public boolean unshippedOrder(UUID orderId) {
                 return transitions.stream().noneMatch(transition -> transition.orderId().equals(orderId)
                         && Set.of("SHIPPED", "COMPLETED").contains(transition.toStatus()));
+            }
+
+            @Override
+            public List<RestockOfferRow> findAftersaleRestockOffers(UUID refundId) {
+                return List.of();
+            }
+
+            @Override
+            public boolean allOrderGoodsReturned(UUID orderId) {
+                return false;
             }
 
             @Override

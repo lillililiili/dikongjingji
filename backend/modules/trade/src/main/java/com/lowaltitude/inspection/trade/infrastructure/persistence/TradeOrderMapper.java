@@ -574,7 +574,17 @@ public interface TradeOrderMapper {
                              AND a.status IN ('PENDING_REVIEW', 'AWAITING_RETURN', 'RETURN_SHIPPED', 'REFUNDING'))
                        aftersale_open,
                    (SELECT COALESCE(sum(r.amount_minor), 0) FROM trade_refund r
-                    WHERE r.order_id = o.id AND r.status IN ('REQUESTED', 'PROCESSING', 'ABNORMAL')) reserved_minor
+                    WHERE r.order_id = o.id AND r.status IN ('REQUESTED', 'PROCESSING', 'ABNORMAL')) reserved_minor,
+                   EXISTS (SELECT 1 FROM trade_order_line l
+                           WHERE l.order_id = o.id
+                             AND l.quantity > COALESCE((
+                                 SELECT sum(al.return_quantity)
+                                 FROM trade_aftersale_line al
+                                 JOIN trade_aftersale a ON a.id = al.aftersale_id
+                                 WHERE al.order_line_id = l.id
+                                   AND a.kind = 'RETURN_REFUND'
+                                   AND a.status IN ('REFUNDING', 'REFUNDED', 'REFUND_FAILED')), 0))
+                       has_returnable_goods
             FROM trade_order o
             LEFT JOIN LATERAL (
                 SELECT a.id, a.status FROM trade_aftersale a
@@ -600,7 +610,8 @@ public interface TradeOrderMapper {
             String latestAftersaleStatus,
             long aftersaleCount,
             boolean aftersaleOpen,
-            long reservedMinor
+            long reservedMinor,
+            boolean hasReturnableGoods
     ) {
     }
 

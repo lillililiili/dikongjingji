@@ -15,6 +15,7 @@ import {
   aftersaleBarButtons,
   aftersaleGoods,
   aftersaleHandler,
+  aftersaleReturnSummary,
   canRefreshAftersale,
   classifyAftersaleFailure,
   describeAftersaleHead,
@@ -78,6 +79,7 @@ let waybillOpened = false
 const aftersale = computed(() => (state.value.kind === 'ready' ? state.value.aftersale : null))
 const head = computed(() => (aftersale.value ? describeAftersaleHead(aftersale.value) : null))
 const info = computed(() => (aftersale.value ? describeAftersaleInfo(aftersale.value) : []))
+const returnSummary = computed(() => (aftersale.value ? aftersaleReturnSummary(aftersale.value) : null))
 const steps = computed(() => (aftersale.value ? describeAftersaleSteps(aftersale.value) : []))
 const buttons = computed(() => (aftersale.value ? aftersaleBarButtons(aftersale.value, SUPPORT_PREVIEW_ENABLED) : []))
 const goods = computed(() => (aftersale.value ? aftersaleGoods(aftersale.value.lines) : null))
@@ -387,6 +389,9 @@ watch(() => [props.refreshKey, props.accessToken, props.aftersaleId], () => { vo
           </view>
           <view class="aftersale__grid">
             <text class="aftersale__grid-label">售后类型</text><text class="aftersale__grid-value" data-testid="aftersale-kind">{{ AFTERSALE_KIND_LABELS[aftersale.kind] }}</text>
+            <template v-if="returnSummary">
+              <text class="aftersale__grid-label">退货商品</text><text class="aftersale__grid-value" data-testid="aftersale-return-summary">{{ returnSummary }}</text>
+            </template>
             <text class="aftersale__grid-label">申请原因</text><text class="aftersale__grid-value" data-testid="aftersale-reason">{{ AFTERSALE_REASON_LABELS[aftersale.reason] }}</text>
             <text class="aftersale__grid-label">申请金额</text><text class="aftersale__grid-value" data-testid="aftersale-requested">{{ formatTradeAmount(aftersale.requestedMinor) }}</text>
             <text class="aftersale__grid-label">处理方</text><text class="aftersale__grid-value" data-testid="aftersale-handler">{{ aftersaleHandler(aftersale.merchant) }} · 平台协助沟通</text>

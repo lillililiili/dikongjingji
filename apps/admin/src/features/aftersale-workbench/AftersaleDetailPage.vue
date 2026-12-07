@@ -67,6 +67,14 @@ const imageGroups = computed(() => {
 const timeline = computed(() => [...(aftersale.value?.timeline ?? [])]
   .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt)))
 
+const returnLineMap = computed(() => {
+  const map = new Map<string, { returnQuantity: number, restockQuantity: number | null }>()
+  for (const item of aftersale.value?.returnLines ?? []) {
+    map.set(item.lineId, item)
+  }
+  return map
+})
+
 function changed(next: Aftersale): void {
   dialog.value = null
   aftersale.value = next
@@ -150,8 +158,19 @@ onMounted(() => {
         <el-table-column label="单价" width="120" align="right">
           <template #default="{ row }">{{ formatYuan(row.unitAmountMinor) }}</template>
         </el-table-column>
-        <el-table-column label="数量" width="80" align="right">
+        <el-table-column label="原购数量" width="96" align="right">
           <template #default="{ row }">{{ row.quantity }}</template>
+        </el-table-column>
+        <el-table-column v-if="aftersale.kind === 'RETURN_REFUND'" label="申请退回" width="96" align="right">
+          <template #default="{ row }">{{ returnLineMap.get(row.lineId)?.returnQuantity ?? '—' }}</template>
+        </el-table-column>
+        <el-table-column v-if="aftersale.kind === 'RETURN_REFUND'" label="完好入库" width="96" align="right">
+          <template #default="{ row }">
+            <template v-if="returnLineMap.has(row.lineId)">
+              {{ returnLineMap.get(row.lineId)?.restockQuantity ?? '待验收' }}
+            </template>
+            <template v-else>—</template>
+          </template>
         </el-table-column>
         <el-table-column label="小计" width="120" align="right">
           <template #default="{ row }">{{ formatYuan(row.subtotalMinor) }}</template>
