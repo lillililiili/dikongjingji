@@ -9,7 +9,6 @@ import PageSection from '@/core/ui/PageSection.vue'
 
 import AccountsPanel from './AccountsPanel.vue'
 import {
-  ACTION_LABELS,
   createOrganizationApi,
   organizationTypeLabel,
   qualificationStatus,
@@ -102,21 +101,6 @@ onMounted(() => {
           <el-tab-pane :label="`账号与角色（${detail.accounts.length}）`" name="accounts">
             <AccountsPanel :api="api" :detail="detail" @changed="load" @reload="load" />
           </el-tab-pane>
-          <el-tab-pane label="操作记录" name="operations">
-            <el-empty v-if="detail.operations.length === 0" description="还没有操作记录" />
-            <el-timeline v-else>
-              <el-timeline-item
-                v-for="operation in detail.operations"
-                :key="operation.operationId"
-                :timestamp="`${formatDateTime(operation.occurredAt)} · ${operation.operatorName}`"
-                placement="top"
-              >
-                <strong>{{ ACTION_LABELS[operation.action] }}</strong>
-                <p class="operation__detail">{{ operation.detail }}</p>
-              </el-timeline-item>
-            </el-timeline>
-            <p class="hint">显示最近 50 条。</p>
-          </el-tab-pane>
         </el-tabs>
       </template>
     </div>
@@ -130,16 +114,6 @@ onMounted(() => {
   gap: 16px;
   margin-bottom: 8px;
   font-size: 13px;
-  color: var(--admin-text-secondary);
-}
-
-.operation__detail {
-  margin: 4px 0 0;
-  color: var(--admin-text-secondary);
-}
-
-.hint {
-  font-size: 12px;
   color: var(--admin-text-secondary);
 }
 </style>

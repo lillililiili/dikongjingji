@@ -724,11 +724,6 @@ components:
     OpsReviewDecision:
       type: "string"
       enum: [APPROVE, REJECT]
-    OpsOrganizationAction:
-      type: "string"
-      enum: [CREATE, QUALIFICATION_SUBMIT, QUALIFICATION_DRAFT, QUALIFICATION_CHANGE, QUALIFICATION_WITHDRAW,
-             QUALIFICATION_APPROVE, QUALIFICATION_REJECT, ATTACHMENT_ADD, ATTACHMENT_REMOVE, ACCOUNT_CREATE,
-             ROLES_CHANGE, PROVIDER_PROFILE_OPEN, SIGNUP]
     OpsProviderProfileStatus:
       type: "string"
       description: "服务商资料：NOT_OPENED 未开通；ACTIVE 已开通；DISABLED 已停用"
@@ -867,28 +862,10 @@ components:
         createdAt:
           type: "string"
           format: "date-time"
-    OpsOperation:
-      type: "object"
-      additionalProperties: false
-      required: [operationId, action, detail, operatorName, occurredAt]
-      properties:
-        operationId:
-          type: "string"
-          format: "uuid"
-        action:
-          $ref: "#/components/schemas/OpsOrganizationAction"
-        detail:
-          type: "string"
-          maxLength: 500
-        operatorName:
-          type: "string"
-        occurredAt:
-          type: "string"
-          format: "date-time"
     OpsOrganizationDetail:
       type: "object"
       additionalProperties: false
-      required: [organization, qualification, attachments, accounts, grantableRoles, providerProfileStatus, operations]
+      required: [organization, qualification, attachments, accounts, grantableRoles, providerProfileStatus]
       properties:
         organization:
           $ref: "#/components/schemas/OpsOrganization"
@@ -914,11 +891,6 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/OpsGrantableRole"
-        operations:
-          type: "array"
-          maxItems: 50
-          items:
-            $ref: "#/components/schemas/OpsOperation"
     OpsAccountCreated:
       type: "object"
       additionalProperties: false

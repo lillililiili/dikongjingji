@@ -853,7 +853,6 @@ class AuthenticationSecurityIntegrationTest {
         String venuePath = "/api/v1/ops/venues/b2000000-0000-4000-8000-000000000001";
         return List.of(
                 get("/api/v1/ops/cities"), put("/api/v1/ops/cities/370500/service-status"),
-                get("/api/v1/ops/cities/370500/service-status-changes"),
                 get("/api/v1/ops/organizations"), post("/api/v1/ops/organizations"), get(orgPath),
                 put(orgPath + "/qualification"), post(orgPath + "/qualification/review"),
                 post(orgPath + "/attachments"), get(orgPath + "/attachments/" + attachment + "/content"),
@@ -870,7 +869,6 @@ class AuthenticationSecurityIntegrationTest {
                 post("/api/v1/ops/catalog/products/" + attachment + "/offers/" + attachment + "/status"),
                 post("/api/v1/ops/catalog/media"),
                 get("/api/v1/ops/merchant-accounts"), put("/api/v1/ops/merchant-accounts/" + organization),
-                get("/api/v1/ops/merchant-accounts/" + organization + "/operations"),
                 get("/api/v1/ops/imports/kinds"), post("/api/v1/ops/imports/MALL/checks"),
                 get("/api/v1/ops/imports/batches"), get("/api/v1/ops/imports/batches/" + attachment),
                 post("/api/v1/ops/imports/batches/" + attachment + "/run"),
@@ -882,7 +880,6 @@ class AuthenticationSecurityIntegrationTest {
                 delete("/api/v1/ops/activities/" + attachment + "?version=0"),
                 post("/api/v1/ops/activities/" + attachment + "/publish"),
                 post("/api/v1/ops/activities/" + attachment + "/offline"),
-                get("/api/v1/ops/activities/" + attachment + "/changes"),
                 post("/api/v1/ops/activities/" + attachment + "/sessions"),
                 put("/api/v1/ops/activities/" + attachment + "/sessions/" + attachment),
                 delete("/api/v1/ops/activities/" + attachment + "/sessions/" + attachment + "?version=0"),
@@ -890,7 +887,7 @@ class AuthenticationSecurityIntegrationTest {
                 post("/api/v1/ops/activities/" + attachment + "/sessions/" + attachment + "/resume-sale"),
                 // S3-1 第三部分：场馆与设备
                 get("/api/v1/ops/venues"), post("/api/v1/ops/venues"), get(venuePath), put(venuePath),
-                post(venuePath + "/publish"), post(venuePath + "/offline"), get(venuePath + "/changes"),
+                post(venuePath + "/publish"), post(venuePath + "/offline"),
                 post(venuePath + "/projects"), put(venuePath + "/projects/" + attachment),
                 put(venuePath + "/projects/" + attachment + "/status"),
                 get(venuePath + "/projects/" + attachment + "/sessions"),
@@ -905,38 +902,31 @@ class AuthenticationSecurityIntegrationTest {
                 get("/api/v1/ops/content/articles/" + attachment), put("/api/v1/ops/content/articles/" + attachment),
                 post("/api/v1/ops/content/articles/" + attachment + "/publish"),
                 post("/api/v1/ops/content/articles/" + attachment + "/offline"),
-                get("/api/v1/ops/content/articles/" + attachment + "/changes"),
                 get("/api/v1/ops/content/videos"), post("/api/v1/ops/content/videos"),
                 get("/api/v1/ops/content/videos/" + attachment), put("/api/v1/ops/content/videos/" + attachment),
                 post("/api/v1/ops/content/videos/" + attachment + "/publish"),
                 post("/api/v1/ops/content/videos/" + attachment + "/offline"),
-                get("/api/v1/ops/content/videos/" + attachment + "/changes"),
                 get("/api/v1/ops/content/topics"), post("/api/v1/ops/content/topics"),
                 get("/api/v1/ops/content/topics/" + attachment), put("/api/v1/ops/content/topics/" + attachment),
                 post("/api/v1/ops/content/topics/" + attachment + "/publish"),
                 post("/api/v1/ops/content/topics/" + attachment + "/offline"),
-                get("/api/v1/ops/content/topics/" + attachment + "/changes"),
                 // S3-1 第三部分：巡检和专业服务目录
                 get("/api/v1/ops/inspection/categories"), post("/api/v1/ops/inspection/categories"),
                 put("/api/v1/ops/inspection/categories/POWER"), put("/api/v1/ops/inspection/categories/POWER/status"),
-                get("/api/v1/ops/inspection/categories/POWER/changes"),
                 get("/api/v1/ops/inspection/services"), post("/api/v1/ops/inspection/services"),
                 get("/api/v1/ops/inspection/services/" + attachment),
                 put("/api/v1/ops/inspection/services/" + attachment),
                 post("/api/v1/ops/inspection/services/" + attachment + "/publish"),
                 post("/api/v1/ops/inspection/services/" + attachment + "/offline"),
-                get("/api/v1/ops/inspection/services/" + attachment + "/changes"),
                 get("/api/v1/ops/pro-services"), post("/api/v1/ops/pro-services"),
                 get("/api/v1/ops/pro-services/" + attachment), put("/api/v1/ops/pro-services/" + attachment),
                 post("/api/v1/ops/pro-services/" + attachment + "/publish"),
                 post("/api/v1/ops/pro-services/" + attachment + "/offline"),
-                get("/api/v1/ops/pro-services/" + attachment + "/changes"),
                 // S3-1 第三部分：直播间
                 get("/api/v1/ops/live/hosts"), get("/api/v1/ops/live/rooms"),
                 get("/api/v1/ops/live/rooms/" + attachment),
                 post("/api/v1/ops/live/rooms/" + attachment + "/end"),
-                put("/api/v1/ops/live/rooms/" + attachment + "/replay"),
-                get("/api/v1/ops/live/rooms/" + attachment + "/changes"));
+                put("/api/v1/ops/live/rooms/" + attachment + "/replay"));
     }
 
     private static List<org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder> opsSupportRoutes() {

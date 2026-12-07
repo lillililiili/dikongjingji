@@ -6,7 +6,6 @@ import { createApiClient } from '@/core/http/api-client'
 import { ApiRequestError, errorMessage } from '@/core/http/api-error'
 
 import {
-  ACTION_LABELS,
   createOrganizationApi,
   providerProfileOpening,
   type OpsOrganizationDetail,
@@ -48,7 +47,6 @@ function detail(overrides: {
     accounts: [],
     grantableRoles: ['PROVIDER_OPERATOR', 'LIVE_HOST'],
     providerProfileStatus: overrides.profile === undefined ? 'NOT_OPENED' : overrides.profile,
-    operations: [],
   }
 }
 
@@ -86,8 +84,7 @@ describe('开通服务商资料：能不能开', () => {
     expect(providerProfileOpening(detail({ type: 'CUSTOMER', profile: null })).visible).toBe(false)
   })
 
-  it('操作记录和错误码有中文说明', () => {
-    expect(ACTION_LABELS.PROVIDER_PROFILE_OPEN).toBe('开通服务商资料')
+  it('错误码有中文说明', () => {
     expect(errorMessage(new ApiRequestError(409, 'OPS_QUALIFICATION_NOT_APPROVED', '', null)))
       .toBe('资质审核通过后才能开通服务商资料')
     expect(errorMessage(new ApiRequestError(422, 'OPS_PROVIDER_PROFILE_NOT_APPLICABLE', '', null)))
@@ -123,7 +120,7 @@ describe('机构详情的“服务商资料”面板', () => {
     })
   }
 
-  it('确认后开通，把新的机构详情交给页面，并提示记了操作记录', async () => {
+  it('确认后开通，把新的机构详情交给页面，并给出完成提示', async () => {
     const opened = detail({ profile: 'ACTIVE' })
     openProviderProfile.mockResolvedValue(opened)
     confirmAction.mockResolvedValue(true)

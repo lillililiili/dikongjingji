@@ -39,7 +39,7 @@ test('运营开通专职客服，回复 App 平台会话，停用后旧会话与
   await page.getByRole('button', { name: '开通客服账号' }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('textbox', { name: '显示名' }).fill(draft.displayName)
-  await dialog.getByRole('textbox', { name: '登录名' }).fill(draft.loginName)
+  await dialog.getByRole('textbox', { name: '用户名' }).fill(draft.loginName)
   await dialog.locator('input[type=password]').fill(draft.password)
   await dialog.getByRole('button', { name: '确认开通' }).click()
   const row = page.locator('.el-table__row').filter({ hasText: draft.loginName })

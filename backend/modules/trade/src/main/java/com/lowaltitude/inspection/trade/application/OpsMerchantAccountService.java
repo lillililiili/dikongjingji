@@ -51,16 +51,6 @@ public class OpsMerchantAccountService {
         return new OpsMerchantAccountPageView(page, size, total, (long) page * size < total, items);
     }
 
-    @Transactional(readOnly = true)
-    public List<OpsMerchantAccountOperationView> operations(UUID organizationId) {
-        requireProvider(organizationId);
-        return mapper.findOperations(organizationId, OPERATION_HISTORY_LIMIT).stream()
-                .map(row -> new OpsMerchantAccountOperationView(row.id(),
-                        OpsMerchantAccountAction.valueOf(row.action()), row.detail(), row.operatorName(),
-                        row.occurredAt()))
-                .toList();
-    }
-
     /** 登记（第一次，不带 version）或修改（带列表里读到的 version）。 */
     @Transactional
     public OpsMerchantAccountView save(UUID organizationId, String subMchid, Boolean active, Integer version,
@@ -221,9 +211,5 @@ public class OpsMerchantAccountService {
 
     public record OpsMerchantAccountPageView(int page, int size, long total, boolean hasMore,
                                              List<OpsMerchantAccountView> items) {
-    }
-
-    public record OpsMerchantAccountOperationView(UUID operationId, OpsMerchantAccountAction action, String detail,
-                                                  String operatorName, OffsetDateTime occurredAt) {
     }
 }

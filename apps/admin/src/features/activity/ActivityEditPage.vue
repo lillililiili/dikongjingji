@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 活动编辑页：新建（/activities/new）和已有活动（/activities/:activityId）共用。
- * 已有活动另外有状态操作（上线、下线、删除）、场次表格（新增、修改、停售 / 恢复售卖、删除）和改动记录。
+ * 已有活动另外有状态操作（上线、下线、删除）和场次表格（新增、修改、停售 / 恢复售卖、删除）。
  * 上线前必填项后端会再校验一次（422 带缺的字段），这里先按详情的 publishMissing 提示。
  * 候补、团队报名两个开关（契约 1.1.0）：询价活动不能打开；关掉时已有的候补、团队报名照常，保存前提示。
  */
@@ -10,11 +10,9 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
-import ChangeLogTable from '@/core/ops/ChangeLogTable.vue'
 import MediaField from '@/core/ops/MediaField.vue'
 import MediaListField from '@/core/ops/MediaListField.vue'
 import { describeMissing } from '@/core/ops/ops-common'
-import { useChangeHistory } from '@/core/ops/use-change-history'
 import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
@@ -26,7 +24,6 @@ import {
   ACTIVITY_STATUS_OPTIONS,
   ACTIVITY_TYPE_OPTIONS,
   activityFormOf,
-  CHANGE_SUBJECT_LABELS,
   createActivityApi,
   emptyActivityForm,
   enrollmentSwitchesAvailable,
@@ -59,7 +56,6 @@ const organizationApi = createOrganizationApi(http)
 
 const activityId = computed(() => (typeof route.params.activityId === 'string' ? route.params.activityId : ''))
 const activity = ref<OpsActivity | null>(null)
-const { changes, loading: changesLoading, error: changesError, load: loadChanges } = useChangeHistory(api.changes)
 const rejectedMissing = ref('')
 const loading = ref(false)
 const loadError = ref('')
@@ -122,7 +118,6 @@ async function load(): Promise<void> {
   loadError.value = ''
   try {
     show(await api.detail(activityId.value))
-    void loadChanges(activityId.value)
   } catch (failure) {
     loadError.value = errorMessage(failure)
   } finally {
@@ -144,13 +139,12 @@ async function searchOrganizers(keyword: string): Promise<void> {
   }
 }
 
-/** 保存后再刷新改动记录；失败统一提示（上线前缺必填时说清楚缺什么）。 */
+/** 写操作执行；失败统一提示（上线前缺必填时说清楚缺什么）。 */
 async function run(action: () => Promise<OpsActivity>, done: string): Promise<boolean> {
   busy.value = true
   try {
     show(await action())
     notifyRecorded(done, '改动记录')
-    void loadChanges(activityId.value)
     return true
   } catch (failure) {
     const missing = describeMissing(failure, PUBLISH_FIELD_LABELS)
@@ -224,7 +218,7 @@ async function offline(): Promise<void> {
 async function remove(): Promise<void> {
   const current = activity.value
   if (!current || busy.value) return
-  const confirmed = await confirmAction({ title: '确认删除草稿', message: `删除“${current.title}”后不能恢复（改动记录还在）。`, confirmText: '删除', danger: true })
+  const confirmed = await confirmAction({ title: '确认删除草稿', message: `删除“${current.title}”后不能恢复。`, confirmText: '删除', danger: true })
   if (!confirmed) return
   busy.value = true
   try {
@@ -246,7 +240,6 @@ function editSession(session: OpsActivitySession | null): void {
 async function sessionSaved(next: OpsActivity): Promise<void> {
   sessionDialog.open = false
   show(next)
-  void loadChanges(next.activityId)
 }
 
 async function toggleSale(session: OpsActivitySession): Promise<void> {
@@ -287,7 +280,7 @@ onMounted(() => {
 <template>
   <PageSection
     :title="creating ? '新建活动' : (activity?.title ?? '活动')"
-    :description="creating ? '先存成草稿，再加场次、上线。' : '改动都会记进下面的改动记录。'"
+    :description="creating ? '先存成草稿，再加场次、上线。' : undefined"
     traced
   >
     <template #actions>
@@ -474,10 +467,6 @@ onMounted(() => {
             </template>
           </el-table-column>
         </el-table>
-
-        <h2 class="activity-edit__heading">改动记录</h2>
-        <ChangeLogTable :changes="changes" :loading="changesLoading" :error="changesError" :subject-labels="CHANGE_SUBJECT_LABELS" />
-        <el-button v-if="changesError" size="small" @click="loadChanges(activityId)">重试改动记录</el-button>
       </template>
     </div>
   </PageSection>

@@ -44,9 +44,4 @@ public class PlayGameOpsController {
     public PlayGameOpsService.Game offline(Authentication auth,@PathVariable String id,@RequestBody Version input) {
         return games.offline(id,input.version(),actors.operator(auth));
     }
-    @GetMapping("/{id}/changes")
-    public List<PlayGameOpsService.Change> changes(Authentication auth,@PathVariable String id) {
-        actors.operator(auth);
-        return games.changes(id);
-    }
 }

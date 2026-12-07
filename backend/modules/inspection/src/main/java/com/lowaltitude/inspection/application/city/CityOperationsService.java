@@ -60,18 +60,6 @@ public class CityOperationsService {
         return store.find(cityCode).map(Row::cityName);
     }
 
-    @Transactional(readOnly = true)
-    public List<OpsCityStatusChangeView> changes(String cityCode) {
-        String code = cityCode(cityCode);
-        if (store.find(code).isEmpty()) {
-            throw new CityOperationException(CityOperationException.Error.NOT_FOUND);
-        }
-        return store.changes(code, CHANGE_HISTORY_LIMIT).stream()
-                .map(row -> new OpsCityStatusChangeView(row.id(), CityServiceStatus.valueOf(row.fromStatus()),
-                        CityServiceStatus.valueOf(row.toStatus()), row.note(), row.operatorName(), row.changedAt()))
-                .toList();
-    }
-
     /**
      * 改开通状态。version 是页面读到的版本，和当前不一致时拒绝（别人刚改过）；状态没变也拒绝，免得留一条空记录。
      * 说明必填（1–200 字），和操作人一起写进改动记录。
@@ -190,9 +178,5 @@ public class CityOperationsService {
     }
 
     public record OpsCityPageView(int page, int size, long total, boolean hasMore, List<OpsCityView> items) {
-    }
-
-    public record OpsCityStatusChangeView(UUID changeId, CityServiceStatus fromStatus, CityServiceStatus toStatus,
-                                          String note, String operatorName, OffsetDateTime changedAt) {
     }
 }

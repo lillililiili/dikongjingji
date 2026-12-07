@@ -43,7 +43,7 @@ class OpsOrganizationControllerTest {
         return new OpsOrganizationDetailView(new OpsOrganizationView(ORG, "ORG-20261122-ABCDEF01", "黄河口教育装备（示例）",
                 OpsOrganizationType.PROVIDER, "370500", "东营市", "ACTIVE", OpsQualificationStatus.SUBMITTED, null, AT),
                 null, List.of(), List.of(), List.of(OpsGrantableRole.PROVIDER_OPERATOR, OpsGrantableRole.LIVE_HOST),
-                OnboardingPorts.ProviderProfileStatus.NOT_OPENED, List.of());
+                OnboardingPorts.ProviderProfileStatus.NOT_OPENED);
     }
 
     @Test
@@ -131,7 +131,7 @@ class OpsOrganizationControllerTest {
     void opensTheProviderProfileAndAnswersTheDetail() throws Exception {
         OpsOrganizationDetailView before = detail();
         OpsOrganizationDetailView opened = new OpsOrganizationDetailView(before.organization(), null, List.of(),
-                List.of(), before.grantableRoles(), OnboardingPorts.ProviderProfileStatus.ACTIVE, List.of());
+                List.of(), before.grantableRoles(), OnboardingPorts.ProviderProfileStatus.ACTIVE);
         when(service.openProviderProfile(ORG, OPERATOR)).thenReturn(opened);
 
         mockMvc.perform(post("/api/v1/ops/organizations/" + ORG + "/provider-profile")

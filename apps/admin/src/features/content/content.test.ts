@@ -188,14 +188,12 @@ describe('接口拼法', () => {
     await api.publishArticle(ARTICLE.articleId, 2, '2026-11-25T09:30:00+08:00')
     await api.offlineVideo('v/1', 4)
     await api.publishTopic('t1', 0)
-    await api.topicChanges('t1')
     await api.deleteDraft('topics', 't/1', 3)
     expect(calls).toEqual([
       ['GET', '/api/v1/ops/content/articles', { keyword: '机器狗', kind: 'CASE', cityCode: '370500', status: '', page: 2, size: 10 }],
       ['POST', `/api/v1/ops/content/articles/${ARTICLE.articleId}/publish`, { version: 2, publishAt: '2026-11-25T09:30:00+08:00' }],
       ['POST', '/api/v1/ops/content/videos/v%2F1/offline', { version: 4 }],
       ['POST', '/api/v1/ops/content/topics/t1/publish', { version: 0 }],
-      ['GET', '/api/v1/ops/content/topics/t1/changes', undefined],
       ['DELETE', '/api/v1/ops/content/topics/t%2F1', { query: { version: 3 } }],
     ])
   })

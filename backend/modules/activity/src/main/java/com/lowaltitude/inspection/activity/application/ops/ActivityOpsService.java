@@ -178,12 +178,6 @@ public class ActivityOpsService {
         return view(requireOwnedActivity(organizerId, activityId));
     }
 
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> changesForOrganizer(UUID organizerId, UUID activityId) {
-        requireOwnedActivity(organizerId, activityId);
-        return changes(activityId);
-    }
-
     @Transactional
     public OpsActivityView createForOrganizer(UUID organizerId, ActivityDraft draft, Operator operator) {
         UUID orgId = Objects.requireNonNull(organizerId, "organizerId");

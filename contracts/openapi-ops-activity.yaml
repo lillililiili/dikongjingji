@@ -60,8 +60,8 @@ info:
       入口，服务端 409 ACT_ENROLLMENT_UNSUPPORTED），已有的团队报名单照常按人取消、退款、改期、核销。
     - 改了开关的那次修改，改动记录的说明里写明（例如“修改活动信息；关闭候补（3 条排队中的照常转正）”）。
 
-    留痕：每个写操作在活动的改动记录里记一条（对象 ACTIVITY / SESSION、动作、一句话说明、操作人显示名、时间），只追加；
-    GET …/changes 给最近 100 条。动作：CREATE、UPDATE、PUBLISH、OFFLINE、DELETE、STOP_SALE、RESUME_SALE。
+    留痕：每个写操作在活动的改动记录里记一条（对象 ACTIVITY / SESSION、动作、一句话说明、操作人显示名、时间），只追加。
+    动作：CREATE、UPDATE、PUBLISH、OFFLINE、DELETE、STOP_SALE、RESUME_SALE。
 
     首次上线须确认地图集合点。已上线活动可直接补点，已有报名凭证同步读取。
     不在这一版：新建时的幂等键（页面在提交中禁用按钮）、
@@ -310,32 +310,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
-  /api/v1/ops/activities/{activityId}/changes:
-    get:
-      operationId: "listOpsActivityChanges"
-      summary: "活动和它的场次最近 100 条改动记录，新的在前"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/ActivityId"
-      responses:
-        "200":
-          description: "改动记录"
-          content:
-            application/json:
-              schema:
-                type: "array"
-                maxItems: 100
-                items:
-                  $ref: "#/components/schemas/OpsChange"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
   /api/v1/ops/activities/{activityId}/sessions:
     post:
       operationId: "addOpsActivitySession"
@@ -1033,29 +1007,3 @@ components:
         version:
           type: "integer"
           minimum: 0
-    OpsChange:
-      type: "object"
-      additionalProperties: false
-      required: [changeId, subjectType, subjectId, action, summary, operatorName, changedAt]
-      properties:
-        changeId:
-          type: "string"
-          format: "uuid"
-        subjectType:
-          type: "string"
-          enum: [ACTIVITY, SESSION]
-        subjectId:
-          type: "string"
-          format: "uuid"
-        action:
-          type: "string"
-          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, DELETE, STOP_SALE, RESUME_SALE, IMPORT]
-        summary:
-          type: "string"
-          maxLength: 200
-        operatorName:
-          type: "string"
-          description: "操作时运营账号的显示名"
-        changedAt:
-          type: "string"
-          format: "date-time"

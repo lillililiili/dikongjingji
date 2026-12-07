@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 一项巡检服务的编辑：新建（/inspection-services/new，保存后是未上架）或修改；上架、下架；改动记录。
+ * 一项巡检服务的编辑：新建（/inspection-services/new，保存后是未上架）或修改；上架、下架。
  * 整份提交（带版本号），已上架的服务改完也要齐全；缺必填项时后端回 OPS_PUBLISH_INCOMPLETE，这里翻成“还差：…”。
  */
 import type { FormInstance } from 'element-plus'
@@ -10,8 +10,6 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
 import { errorMessage } from '@/core/http/api-error'
-import { useChangeHistory } from '@/core/ops/use-change-history'
-import ChangeLogTable from '@/core/ops/ChangeLogTable.vue'
 import MediaField from '@/core/ops/MediaField.vue'
 import DeliverableImages from '@/features/page-content/DeliverableImages.vue'
 import { describeMissing } from '@/core/ops/ops-common'
@@ -31,8 +29,6 @@ import {
 } from './inspection-catalog-api'
 import {
   AVAILABILITY_OPTIONS,
-  CHANGE_ACTION_LABELS,
-  CHANGE_SUBJECT_LABELS,
   emptyForm,
   formFromDetail,
   ITEM_SECTIONS,
@@ -61,7 +57,6 @@ const formRef = ref<FormInstance>()
 const form = reactive<InspectionServiceForm>(emptyForm())
 const detail = shallowRef<OpsInspectionService | null>(null)
 const categories = ref<OpsInspectionCategory[]>([])
-const { changes, loading: changesLoading, error: changesError, load: loadChanges } = useChangeHistory(api.changes)
 const loading = ref(false)
 const loadError = ref('')
 const busy = ref(false)
@@ -97,7 +92,6 @@ async function load(): Promise<void> {
     categories.value = await api.categories()
     if (!creating.value) {
       show(await api.detail(serviceId.value))
-      void loadChanges(serviceId.value)
     } else {
       detail.value = null
       Object.assign(form, emptyForm())
@@ -152,7 +146,6 @@ async function save(): Promise<void> {
       })
       return
     }
-    void loadChanges(current.serviceId)
   } catch (failure) {
     explain(failure)
   } finally {
@@ -182,7 +175,6 @@ async function changeStatus(publish: boolean): Promise<void> {
     show(publish ? await api.publish(current.serviceId, current.version)
       : await api.offline(current.serviceId, current.version))
     notifyRecorded(publish ? '上架' : '下架', '改动记录')
-    void loadChanges(current.serviceId)
   } catch (failure) {
     explain(failure)
   } finally {
@@ -311,14 +303,9 @@ onMounted(() => {
       </el-form-item>
     </el-form>
 
-    <template v-if="detail">
-      <template v-if="!merchant">
-        <h2 class="group">交付样图</h2>
-        <DeliverableImages :service-id="detail.serviceId" :version="detail.version" :disabled="dirty || busy" @saved="load" />
-      </template>
-      <h2 class="group">改动记录</h2>
-      <el-button v-if="changesError" size="small" @click="loadChanges(serviceId)">重试改动记录</el-button>
-      <ChangeLogTable :changes="changes" :error="changesError" :loading="changesLoading" :subject-labels="CHANGE_SUBJECT_LABELS" :action-labels="CHANGE_ACTION_LABELS" />
+    <template v-if="detail && !merchant">
+      <h2 class="group">交付样图</h2>
+      <DeliverableImages :service-id="detail.serviceId" :version="detail.version" :disabled="dirty || busy" @saved="load" />
     </template>
   </PageSection>
 </template>

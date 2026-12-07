@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 课程详情：基本资料（线上课、线下班的字段不同）、目录（只有线上课）、上架 / 下架、改动记录。
+ * 课程详情：基本资料（线上课、线下班的字段不同）、目录（只有线上课）、上架 / 下架。
  * 资料和目录各自整份保存，都带页面读到的 version；别人刚改过（OPS_VERSION_CONFLICT）时提示刷新。
  * 上架前按详情的 listMissing 列出还差什么并禁用按钮；后端回 OPS_PUBLISH_INCOMPLETE 时把 details.missing 翻成中文。
  */
@@ -10,10 +10,8 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
 import { errorMessage, isApiError } from '@/core/http/api-error'
-import ChangeLogTable from '@/core/ops/ChangeLogTable.vue'
 import MediaField from '@/core/ops/MediaField.vue'
 import MediaListField from '@/core/ops/MediaListField.vue'
-import { useChangeHistory } from '@/core/ops/use-change-history'
 import RowListEditor from '@/core/ops/RowListEditor.vue'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
@@ -26,8 +24,6 @@ import ProductMultiSelect from './components/ProductMultiSelect.vue'
 import SimulationSelect from './components/SimulationSelect.vue'
 import CourseOutlineEditor from './CourseOutlineEditor.vue'
 import {
-  CHANGE_ACTION_LABELS,
-  CHANGE_SUBJECT_LABELS,
   canList,
   courseFormOf,
   createCourseApi,
@@ -59,11 +55,10 @@ const api = createCourseApi(http, props.merchant ? PROVIDER_COURSE_BASE : OPS_CO
 
 const courseId = computed(() => (typeof route.params.courseId === 'string' ? route.params.courseId : ''))
 const course = ref<OpsCourse | null>(null)
-const { changes, loading: changesLoading, error: changesError, load: loadChanges } = useChangeHistory(api.changes)
 const loading = ref(false)
 const loadError = ref('')
 const busy = ref(false)
-const tab = ref<'info' | 'outline' | 'changes'>('info')
+const tab = ref<'info' | 'outline'>('info')
 const formRef = ref<FormInstance>()
 const form = reactive<CourseForm>(courseFormOf(placeholderCourse()))
 const outline = ref<ChapterForm[]>([])
@@ -125,7 +120,6 @@ async function load(): Promise<void> {
   try {
     show(await api.detail(courseId.value), { info: true, outline: true })
     if (course.value?.mode !== 'ONLINE' && tab.value === 'outline') tab.value = 'info'
-    void loadChanges(courseId.value)
   } catch (failure) {
     loadError.value = errorMessage(failure)
   } finally {
@@ -143,14 +137,13 @@ async function offerReload(): Promise<void> {
   if (confirmed) await load()
 }
 
-/** 写操作：成功后提示已留痕、刷新改动记录；失败时按错误码说清楚。 */
+/** 写操作：成功后提示已完成；失败时按错误码说清楚。 */
 async function run(action: () => Promise<OpsCourse>, done: string, reset: { info: boolean, outline: boolean },
   missingPrefix: string): Promise<boolean> {
   busy.value = true
   try {
     show(await action(), reset)
     notifyRecorded(done, '改动记录')
-    void loadChanges(courseId.value)
     return true
   } catch (failure) {
     if (isApiError(failure, 'OPS_VERSION_CONFLICT')) {
@@ -413,12 +406,6 @@ onMounted(() => {
             <el-button type="primary" :loading="busy" data-test="save-outline" @click="saveOutline">保存目录</el-button>
             <el-button :disabled="busy || !outlineDirty" @click="resetOutline">放弃修改</el-button>
           </div>
-        </el-tab-pane>
-
-        <el-tab-pane label="改动记录" name="changes">
-          <ChangeLogTable :changes="changes" :error="changesError" :loading="changesLoading" :subject-labels="CHANGE_SUBJECT_LABELS"
-                          :action-labels="CHANGE_ACTION_LABELS" />
-          <el-button v-if="changesError" size="small" @click="loadChanges(courseId)">重试改动记录</el-button>
         </el-tab-pane>
       </el-tabs>
     </div>

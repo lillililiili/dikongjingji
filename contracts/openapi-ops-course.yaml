@@ -35,7 +35,7 @@ info:
       已上架的课程改完也不能缺必填项。下架只是暂停售卖：重新上架（UNLISTED → LISTED）不重复校验必填项，沿用上架时的内容，
       listMissing 仍照实列出现在还差的，供运营补齐。
     - 下架（LISTED → UNLISTED）后 App 列表和详情都看不到、不能再买；已经开通的照常能学、能按规则退款。
-    - 留痕：每个写操作在课程的改动记录里记一条（动作、一句话说明、操作人显示名、时间），只追加；GET …/changes 给最近 100 条。
+    - 留痕：每个写操作在课程的改动记录里记一条（动作、一句话说明、操作人显示名、时间），只追加。
       动作：CREATE、UPDATE、OUTLINE、LIST、UNLIST、DELETE。
 
     不在这一版：讲师资料页、课程证书、家庭账号等多人规格、课程评价。
@@ -325,32 +325,6 @@ paths:
             "application/json":
               schema:
                 $ref: "#/components/schemas/ApiError"
-  /api/v1/ops/courses/{courseId}/changes:
-    get:
-      operationId: "listOpsCourseChanges"
-      summary: "课程最近 100 条改动记录，新的在前"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/CourseId"
-      responses:
-        "200":
-          description: "改动记录"
-          content:
-            "application/json":
-              schema:
-                type: "array"
-                maxItems: 100
-                items:
-                  $ref: "#/components/schemas/OpsChange"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     bearerAuth:
@@ -824,46 +798,6 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/OpsCourseSummary"
-    OpsChange:
-      type: "object"
-      additionalProperties: false
-      required:
-        - "changeId"
-        - "subjectType"
-        - "subjectId"
-        - "action"
-        - "summary"
-        - "operatorName"
-        - "changedAt"
-      properties:
-        changeId:
-          type: "string"
-          format: "uuid"
-        subjectType:
-          type: "string"
-          enum:
-            - "COURSE"
-        subjectId:
-          type: "string"
-          format: "uuid"
-        action:
-          type: "string"
-          enum:
-            - "CREATE"
-            - "UPDATE"
-            - "OUTLINE"
-            - "LIST"
-            - "UNLIST"
-            - "DELETE"
-        summary:
-          type: "string"
-          maxLength: 200
-        operatorName:
-          type: "string"
-          description: "操作时运营账号的显示名"
-        changedAt:
-          type: "string"
-          format: "date-time"
     OpsCourseCreateRequest:
       type: "object"
       additionalProperties: false

@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
 import { errorMessage } from '@/core/http/api-error'
-import ChangeLogTable from '@/core/ops/ChangeLogTable.vue'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
@@ -12,8 +11,6 @@ import { PROFILE_FIELDS, profileValue } from '@/features/provider-profile/provid
 
 import {
   canReview,
-  CHANGE_ACTION_LABELS,
-  CHANGE_SUBJECT_LABELS,
   createProviderProfileReviewApi,
   REJECT_REASON_MAX,
   rejectReasonError,
@@ -126,10 +123,6 @@ onMounted(() => {
           <el-table-column prop="submitted"
                            :label="profile.status === 'PENDING' ? '待审核的' : '最近提交的'" min-width="260" />
         </el-table>
-
-        <h3 class="title">改动记录</h3>
-        <ChangeLogTable :changes="profile.changes" :subject-labels="CHANGE_SUBJECT_LABELS"
-                        :action-labels="CHANGE_ACTION_LABELS" />
       </template>
     </div>
   </PageSection>
@@ -156,11 +149,6 @@ onMounted(() => {
 
 .alert {
   margin-bottom: 12px;
-}
-
-.title {
-  margin: 20px 0 10px;
-  font-size: 15px;
 }
 
 .problem {

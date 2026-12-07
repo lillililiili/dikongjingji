@@ -13,7 +13,7 @@ info:
     - 开通状态三种：OPEN 已开通、PREPARING 筹备中（App 上可以先浏览全国商品与线上体验）、CLOSED 未开通（App 城市面板不列，
       只能搜索到）。和城市是否可选（行政区划 status）是两回事；这里只列可选城市。
     - 改状态要带页面读到的 version（乐观锁），版本不对 409 OPS_VERSION_CONFLICT；状态没变 409 OPS_CITY_STATUS_UNCHANGED。
-    - 每次改动都记一条改动记录（从什么改成什么、说明、操作人显示名、时间），只追加，详情里能看到最近 50 条。
+    - 每次改动都记一条改动记录（从什么改成什么、说明、操作人显示名、时间），只追加。
     - App 读开通状态走公开接口 GET /api/v1/platform/cities（openapi-platform-city.yaml 1.1.0）。
 
     Bodies are returned bare, errors use the shared ApiError, like the other contracts.
@@ -99,32 +99,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
-  /api/v1/ops/cities/{cityCode}/service-status-changes:
-    get:
-      operationId: "listOpsCityServiceStatusChanges"
-      summary: "这个城市最近 50 条开通状态改动记录，新的在前"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/CityCode"
-      responses:
-        "200":
-          description: "改动记录"
-          content:
-            application/json:
-              schema:
-                type: "array"
-                maxItems: 50
-                items:
-                  $ref: "#/components/schemas/OpsCityStatusChange"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     bearerAuth:
@@ -261,24 +235,3 @@ components:
         version:
           type: "integer"
           minimum: 0
-    OpsCityStatusChange:
-      type: "object"
-      additionalProperties: false
-      required: [changeId, fromStatus, toStatus, note, operatorName, changedAt]
-      properties:
-        changeId:
-          type: "string"
-          format: "uuid"
-        fromStatus:
-          $ref: "#/components/schemas/CityServiceStatus"
-        toStatus:
-          $ref: "#/components/schemas/CityServiceStatus"
-        note:
-          type: "string"
-          maxLength: 200
-        operatorName:
-          type: "string"
-          description: "改的时候运营账号的显示名"
-        changedAt:
-          type: "string"
-          format: "date-time"

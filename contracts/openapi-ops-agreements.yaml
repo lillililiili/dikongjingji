@@ -92,25 +92,15 @@ components:
               sections: { type: array, maxItems: 80, items: { $ref: '#/components/schemas/Section' } }
   responses:
     Detail:
-      description: 版本、依次排列的章节和最新优先的操作记录
+      description: 版本和依次排列的章节
       content:
         application/json:
           schema:
             type: object
-            required: [document, sections, history]
+            required: [document, sections]
             properties:
               document: { $ref: '#/components/schemas/Header' }
               sections: { type: array, items: { $ref: '#/components/schemas/Section' } }
-              history:
-                type: array
-                items:
-                  type: object
-                  required: [revision, action, operatorName, changedAt]
-                  properties:
-                    revision: { type: integer }
-                    action: { enum: [CREATE, UPDATE, PUBLISH, DELETE] }
-                    operatorName: { type: string }
-                    changedAt: { type: string, format: date-time }
     Failure:
       description: 400 参数错误，401 未登录，403 非平台运营，404 版本不存在，409 编辑版本、已发布版本或唯一键冲突，422 发布所需信息不全
       content:

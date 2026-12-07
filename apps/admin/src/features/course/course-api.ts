@@ -1,5 +1,5 @@
 import type { ApiClient } from '@/core/http/api-client'
-import { missingFields, type OpsChange } from '@/core/ops/ops-common'
+import { missingFields } from '@/core/ops/ops-common'
 import { minorToYuan, yuanToMinor } from '@/core/ui/money'
 import type { Page } from '@/core/ui/use-paged-list'
 
@@ -37,16 +37,6 @@ export const LIST_FIELD_LABELS: Readonly<Record<CourseListField, string>> = {
   merchantAccount: '开课机构登记在线收款账户',
   scheduleLabel: '卡片文字',
   activity: '挂靠的活动',
-}
-
-export const CHANGE_SUBJECT_LABELS: Readonly<Record<string, string>> = { COURSE: '课程' }
-export const CHANGE_ACTION_LABELS: Readonly<Record<string, string>> = {
-  CREATE: '新建',
-  UPDATE: '修改资料',
-  OUTLINE: '修改目录',
-  LIST: '上架',
-  UNLIST: '下架',
-  DELETE: '删除草稿',
 }
 
 export const LIMITS = {
@@ -499,9 +489,6 @@ export function createCourseApi(http: ApiClient, base: string = OPS_COURSE_BASE)
     /** 下架（POST …/unlist）：已上架 → 已下架。 */
     unlist(id: string, version: number): Promise<OpsCourse> {
       return http.post<OpsCourse>(`${one(id)}/unlist`, { version })
-    },
-    changes(id: string): Promise<OpsChange[]> {
-      return http.get<OpsChange[]>(`${one(id)}/changes`)
     },
   }
 }

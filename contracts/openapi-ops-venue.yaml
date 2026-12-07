@@ -44,7 +44,7 @@ info:
     - 并发：改场馆带场馆的 version，改项目、设备、场次带各自的 version；不一致 409 OPS_VERSION_CONFLICT。
     - 新建场馆、项目、设备带 Idempotency-Key：第一次 201，同一个键再提交 200 返回第一次建的（不比较请求内容）。
     - 图片地址只收带主机名的 https 地址（运营端素材上传 openapi-ops-media.yaml 给出，或受控 CDN 地址），其余输入不合格 400。
-    - 留痕：每个写操作在场馆的改动记录里记一条（对象、动作、说明、操作人显示名、时间），只追加，GET …/changes 给最近 100 条。
+    - 留痕：每个写操作在场馆的改动记录里记一条（对象、动作、说明、操作人显示名、时间），只追加。
 
     Bodies are returned bare, errors use the shared ApiError, like the other contracts.
 servers:
@@ -287,32 +287,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
-  /api/v1/ops/venues/{venueId}/changes:
-    get:
-      operationId: "listOpsVenueChanges"
-      summary: "这个场馆（含项目、场次、设备）最近 100 条改动记录，新的在前"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/VenueId"
-      responses:
-        "200":
-          description: "成功"
-          content:
-            application/json:
-              schema:
-                type: "array"
-                maxItems: 100
-                items:
-                  $ref: "#/components/schemas/OpsChange"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
   /api/v1/ops/venues/{venueId}/projects:
     post:
       operationId: "createOpsVenueProject"
@@ -1116,32 +1090,6 @@ components:
         skippedPastCount:
           type: "integer"
           description: "开始时间已过"
-    OpsChange:
-      type: "object"
-      additionalProperties: false
-      required: [changeId, subjectType, subjectId, action, summary, operatorName, changedAt]
-      properties:
-        changeId:
-          type: "string"
-          format: "uuid"
-        subjectType:
-          type: "string"
-          enum: [VENUE, PROJECT, SESSION, DEVICE]
-        subjectId:
-          type: "string"
-          format: "uuid"
-        action:
-          type: "string"
-          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, ENABLE, DISABLE, GENERATE, STOP_SALE, RESUME_SALE, CANCEL, IMPORT, DELETE]
-        summary:
-          type: "string"
-          maxLength: 300
-        operatorName:
-          type: "string"
-          description: "操作时运营账号的显示名"
-        changedAt:
-          type: "string"
-          format: "date-time"
     OpsVenueRequest:
       type: "object"
       additionalProperties: false

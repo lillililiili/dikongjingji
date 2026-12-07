@@ -150,11 +150,10 @@ async function main() {
   r = await call('GET', `/api/v1/pro-services/${svc.serviceId}?cityCode=${CITY}`);
   step('没开通服务商资料：服务详情没有服务商行', { req: 'GET /api/v1/pro-services/{id}', expect: 'provider=null' }, r.status === 200 && r.json.provider === null, r.json?.provider);
   const opened = await fx.openProviderProfile(op, org.orgId);
-  const openRecords = (opened.again.json?.operations ?? []).filter((o) => o.action === 'PROVIDER_PROFILE_OPEN').length;
-  step('运营端开通服务商资料，重复调用幂等', { req: 'POST /api/v1/ops/organizations/{org}/provider-profile ×2', expect: '都是 200、ACTIVE；操作记录只有一条 PROVIDER_PROFILE_OPEN' },
+  step('运营端开通服务商资料，重复调用幂等', { req: 'POST /api/v1/ops/organizations/{org}/provider-profile ×2', expect: '都是 200、ACTIVE' },
     opened.first.status === 200 && opened.again.status === 200 && opened.detail.providerProfileStatus === 'ACTIVE'
-      && opened.again.json?.providerProfileStatus === 'ACTIVE' && openRecords === 1,
-    { first: opened.first.status, again: opened.again.status, status: opened.again.json?.providerProfileStatus, openRecords });
+      && opened.again.json?.providerProfileStatus === 'ACTIVE',
+    { first: opened.first.status, again: opened.again.status, status: opened.again.json?.providerProfileStatus });
 
   r = await call('GET', `/api/v1/pro-services/${svc.serviceId}?cityCode=${CITY}`);
   let page = await call('GET', `/api/v1/providers/${org.orgId}?cityCode=${CITY}`);
@@ -235,14 +234,6 @@ async function main() {
   const venueDetail = await call('GET', `/api/v1/venues/${venue.venueId}?cityCode=${CITY}`);
   step('下线的场馆列表和详情都看不到', { req: 'offline 后 GET 列表和详情', expect: '列表不含，详情 404' }, !has(items(r), 'venueId', venue.venueId) && venueDetail.status === 404, [items(r).length, venueDetail.status]);
 
-  // ---- 留痕 ----
-  const orgDetail = fx.must(await call('GET', `/api/v1/ops/organizations/${org.orgId}`, { token: op }), '读机构');
-  const actions = orgDetail.operations.map((o) => o.action);
-  step('机构的每一步都有操作记录', { req: `GET /api/v1/ops/organizations/{org}`, expect: '新建、资质、附件、审核、账号都有记录' }, actions.length >= 6, actions);
-  p = fx.must(await call('GET', `/api/v1/ops/catalog/products/${product.productId}`, { token: op }), '读商品');
-  const pActions = p.operations.map((o) => o.action);
-  step('商品的上下架、启用供给都有操作记录', { req: 'GET /api/v1/ops/catalog/products/{id}', expect: '含 PRODUCT_PUBLISH、PRODUCT_UNPUBLISH、OFFER_ACTIVATE' },
-    ['PRODUCT_PUBLISH', 'PRODUCT_UNPUBLISH', 'OFFER_ACTIVATE'].every((a) => pActions.includes(a)), pActions);
   note(`演练机构 ${org.orgId}，商品 ${product.productId}，服务 ${svc.serviceId}，活动 ${activity.activityId}，场馆 ${venue.venueId}`);
 }
 

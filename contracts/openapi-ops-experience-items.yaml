@@ -94,28 +94,6 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {description: 版本、课程绑定或状态冲突，重新获取项目。}
         '422': {description: 发布缺少介绍、封面或类型必需字段，见 details.missing；或关联商品无效。}
-  /api/v1/ops/experience-items/{id}/changes:
-    parameters:
-      - {$ref: '#/components/parameters/ItemId'}
-    get:
-      operationId: getOpsExperienceItemChanges
-      responses:
-        '200':
-          description: 运营操作按项目版本倒序。
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    version: {type: integer}
-                    action: {type: string, enum: [CREATE, UPDATE, PUBLISH, OFFLINE, IMPORT, DELETE]}
-                    operatorName: {type: string}
-                    changedAt: {type: string, format: date-time}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}

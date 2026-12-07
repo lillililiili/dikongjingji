@@ -9,7 +9,6 @@ import com.lowaltitude.inspection.application.catalog.InspectionCatalogOpsServic
 import com.lowaltitude.inspection.application.catalog.InspectionCatalogOpsService.ServiceMethod;
 import com.lowaltitude.inspection.application.catalog.InspectionCatalogOpsService.ServiceStatus;
 import com.lowaltitude.inspection.ops.OpsContractChecker;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.junit.jupiter.api.Test;
 
 /** 契约 contracts/openapi-ops-inspection-catalog.yaml 和 OpsInspectionCatalogController 逐项对照（S3-1 第三部分）。 */
@@ -23,7 +22,6 @@ class OpsInspectionCatalogOpenApiContractTest {
             .response("OpsInspectionService", InspectionCatalogOpsService.ServiceDetailView.class)
             .response("OpsInspectionCity", InspectionCatalogOpsService.OpsCityView.class)
             .response("OpsInspectionItem", InspectionCatalogOpsService.OpsItemView.class)
-            .response("OpsChange", OpsChangeView.class)
             .request("OpsInspectionCategoryCreateRequest", OpsInspectionCatalogController.CategoryCreateRequest.class,
                     "code", "name")
             .request("OpsInspectionCategoryUpdateRequest", OpsInspectionCatalogController.CategoryUpdateRequest.class,
@@ -64,7 +62,6 @@ class OpsInspectionCatalogOpenApiContractTest {
         assertThat(checker.text())
                 .contains("maximum: " + InspectionCatalogOpsService.MAX_PAGE_SIZE)
                 .contains("maxLength: " + InspectionCatalogOpsService.MAX_KEYWORD)
-                .contains("maxItems: " + InspectionCatalogOpsService.CHANGE_HISTORY_LIMIT)
                 .contains("maxLength: " + InspectionCatalogOpsService.MAX_TITLE)
                 .contains("maxItems: " + InspectionCatalogOpsService.MAX_CITIES)
                 .contains("maxItems: " + InspectionCatalogOpsService.MAX_BOOKING_ITEMS)

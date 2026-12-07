@@ -72,16 +72,6 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {description: 关卡不存在}
         '409': {description: 版本冲突或已经下架}
-  /api/v1/ops/experience/play-games/{id}/changes:
-    parameters: [{$ref: '#/components/parameters/Id'}]
-    get:
-      operationId: readPlayGameHistory
-      responses:
-        '200':
-          description: 按版本倒序返回改动记录
-          content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/Change'}}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer}
@@ -126,11 +116,3 @@ components:
             published: {type: boolean}
             deletable: {type: boolean, description: 从未生成发布版本的草稿可删除}
             publishedVersion: {type: [integer,'null'], description: 最近发布时的版本}
-    Change:
-      type: object
-      required: [version,action,operatorName,changedAt]
-      properties:
-        version: {type: integer}
-        action: {type: string,enum: [CREATE,EDIT,PUBLISH,OFFLINE,DELETE]}
-        operatorName: {type: string}
-        changedAt: {type: string,format: date-time}

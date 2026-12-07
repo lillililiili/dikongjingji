@@ -29,15 +29,6 @@ export interface OpsCity {
   version: number
 }
 
-export interface OpsCityStatusChange {
-  changeId: string
-  fromStatus: CityServiceStatus
-  toStatus: CityServiceStatus
-  note: string
-  operatorName: string
-  changedAt: string
-}
-
 export interface CityFilters {
   keyword: string
   serviceStatus: CityServiceStatus | ''
@@ -58,9 +49,6 @@ export function createCityApi(http: ApiClient) {
     changeStatus(cityCode: string, serviceStatus: CityServiceStatus, note: string, version: number): Promise<OpsCity> {
       return http.put<OpsCity>(`/api/v1/ops/cities/${encodeURIComponent(cityCode)}/service-status`,
         { serviceStatus, note: note.trim(), version })
-    },
-    changes(cityCode: string): Promise<OpsCityStatusChange[]> {
-      return http.get<OpsCityStatusChange[]>(`/api/v1/ops/cities/${encodeURIComponent(cityCode)}/service-status-changes`)
     },
   }
 }

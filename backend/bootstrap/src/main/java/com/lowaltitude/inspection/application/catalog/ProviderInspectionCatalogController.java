@@ -10,7 +10,6 @@ import com.lowaltitude.inspection.application.catalog.OpsInspectionCatalogContro
 import com.lowaltitude.inspection.application.catalog.OpsInspectionCatalogController.VersionRequest;
 import com.lowaltitude.inspection.ops.OpsActors;
 import com.lowaltitude.inspection.ops.ProviderActor;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -106,11 +105,5 @@ public final class ProviderInspectionCatalogController {
         ProviderActor actor = actors.provider(authentication);
         return service.offlineForProvider(actor.organizationId(), serviceId, request.version(), actor.accountId(),
                 actor.displayName());
-    }
-
-    @GetMapping(SERVICE + "/changes")
-    public List<OpsChangeView> serviceChanges(Authentication authentication, @PathVariable UUID serviceId) {
-        ProviderActor actor = actors.provider(authentication);
-        return service.serviceChangesForProvider(actor.organizationId(), serviceId);
     }
 }

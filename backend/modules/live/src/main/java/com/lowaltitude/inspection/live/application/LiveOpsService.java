@@ -13,7 +13,6 @@ import java.util.regex.Pattern;
 
 import com.lowaltitude.inspection.live.infrastructure.persistence.LiveOpsMapper;
 import com.lowaltitude.inspection.live.infrastructure.persistence.LiveOpsMapper.OpsRoomRow;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.ops.common.OpsError;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import com.lowaltitude.inspection.ops.common.OpsText;
@@ -127,15 +126,6 @@ public class LiveOpsService {
             record(room.id(), "SET_REPLAY", "回看：" + name + " " + url, operatorId, operator, at);
         }
         return view(mapper.findRoom(room.id()));
-    }
-
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> changes(UUID roomId) {
-        existing(mapper.findRoom(requireId(roomId)));
-        return mapper.findChanges(roomId, CHANGE_LIMIT).stream()
-                .map(row -> new OpsChangeView(row.id(), "LIVE_ROOM", row.roomId(), row.action(), row.summary(),
-                        row.operatorName(), row.changedAt()))
-                .toList();
     }
 
     /** 这些主办机构的直播间数（全部、直播中、预告）；没有直播间的给 0。 */

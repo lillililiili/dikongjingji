@@ -89,7 +89,6 @@ function buttonsByText(text: string): HTMLButtonElement[] {
 function serve(current: OpsCourse): void {
   get.mockImplementation(async (path: string) => {
     if (path === '/api/v1/ops/courses/course-1') return current
-    if (path === '/api/v1/ops/courses/course-1/changes') return []
     if (path === `/api/v1/ops/catalog/products/${PRODUCT}`) {
       return { product: { name: '航拍无人机套装', category: 'DRONE', status: 'PUBLISHED' } }
     }
@@ -153,7 +152,6 @@ describe('课程详情', () => {
     const current = { experienceId: simulationItemId, title: '第二页的仿真项目' }
     get.mockImplementation(async (path, query) => {
       if (path === '/api/v1/ops/courses/course-1') return course({ simulationItemId, bundledProductIds: [] })
-      if (path === '/api/v1/ops/courses/course-1/changes') return []
       if (path === '/api/v1/experiences/' + simulationItemId) return current
       if (path === '/api/v1/experiences') return query.page === 1
         ? { items: [listed], hasMore: true }

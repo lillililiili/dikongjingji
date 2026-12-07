@@ -1,13 +1,11 @@
 <script setup lang="ts">
 /**
- * 直播间（契约 openapi-ops-live.yaml）：全部直播间、强制结束（写原因）、已结束的维护回看链接、改动记录；
+ * 直播间（契约 openapi-ops-live.yaml）：全部直播间、强制结束（写原因）、已结束的维护回看链接；
  * 另一个标签页是开通了直播主办的机构（开通、收回在“机构与资质”里给账号改角色）。
  */
 import { onMounted, reactive, ref } from 'vue'
 
 import { http } from '@/core/http'
-import ChangeLogTable from '@/core/ops/ChangeLogTable.vue'
-import { useChangeHistory } from '@/core/ops/use-change-history'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { charCount, formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
@@ -19,10 +17,8 @@ import LiveHostsPanel from './LiveHostsPanel.vue'
 import {
   createLiveApi,
   END_REASON_LABELS,
-  LIVE_ACTION_LABELS,
   LIVE_LIMITS,
   LIVE_STATUS_OPTIONS,
-  LIVE_SUBJECT_LABELS,
   liveStatusLabel,
   liveStatusTag,
   replayProblem,
@@ -40,8 +36,6 @@ const ending = reactive({ open: false, room: null as OpsLiveRoom | null, note: '
 const replayForm = reactive({
   open: false, room: null as OpsLiveRoom | null, replayUrl: '', replayPlatformName: '', error: '', busy: false,
 })
-const changeLog = reactive({ open: false, room: null as OpsLiveRoom | null })
-const { changes, loading: changesLoading, error: changesError, load: loadChanges } = useChangeHistory(api.changes)
 
 function openEnd(room: OpsLiveRoom): void {
   Object.assign(ending, { open: true, room, note: '', error: '', busy: false })
@@ -118,12 +112,6 @@ async function submitReplay(): Promise<void> {
   } finally {
     replayForm.busy = false
   }
-}
-
-function openHistory(room: OpsLiveRoom): void {
-  changeLog.room = room
-  changeLog.open = true
-  void loadChanges(room.roomId)
 }
 
 /** 从主办机构标签页点“看直播间”：按这家机构筛。 */
@@ -215,7 +203,7 @@ onMounted(() => {
               <span v-else class="live-sub">—</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="220" fixed="right">
+          <el-table-column label="操作" width="150" fixed="right">
             <template #default="{ row }">
               <el-button
                 link
@@ -228,7 +216,6 @@ onMounted(() => {
               <el-button link type="primary" :disabled="(row as OpsLiveRoom).status !== 'ENDED'" @click="openReplay(row as OpsLiveRoom)">
                 回看
               </el-button>
-              <el-button link @click="openHistory(row as OpsLiveRoom)">改动记录</el-button>
             </template>
           </el-table-column>
         </PagedTable>
@@ -246,7 +233,7 @@ onMounted(() => {
         :rows="3"
         :maxlength="LIVE_LIMITS.note"
         show-word-limit
-        placeholder="原因（写进改动记录），比如：画面违规、主办方要求取消"
+        placeholder="原因，比如：画面违规、主办方要求取消"
       />
       <p v-if="ending.error" class="live-error">{{ ending.error }}</p>
       <template #footer>
@@ -273,17 +260,6 @@ onMounted(() => {
         <el-button type="primary" :loading="replayForm.busy" @click="submitReplay">保存</el-button>
       </template>
     </el-dialog>
-
-    <el-drawer v-model="changeLog.open" :title="`改动记录 · ${changeLog.room?.title ?? ''}`" size="640px">
-      <el-button v-if="changesError && changeLog.room" size="small" @click="loadChanges(changeLog.room.roomId)">重试改动记录</el-button>
-      <ChangeLogTable
-        :changes="changes"
-        :error="changesError"
-        :loading="changesLoading"
-        :subject-labels="LIVE_SUBJECT_LABELS"
-        :action-labels="LIVE_ACTION_LABELS"
-      />
-    </el-drawer>
   </PageSection>
 </template>
 

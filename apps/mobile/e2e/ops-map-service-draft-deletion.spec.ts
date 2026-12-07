@@ -79,9 +79,6 @@ test('地图地点只可删除从未启用的自建记录，取消和版本冲�
   expect((await confirmDeletion(page, url)).status()).toBe(204)
   await expect(row).toHaveCount(0)
   await expect(retained).toBeVisible()
-  const history = await request.get(url + '/changes', { headers })
-  expect(history.status()).toBe(200)
-  expect((await history.json())[0]).toMatchObject({ version: 2, previous: { name: input.name }, current: null })
   expect((await request.put(url, { headers, data: input })).status()).toBe(404)
 })
 

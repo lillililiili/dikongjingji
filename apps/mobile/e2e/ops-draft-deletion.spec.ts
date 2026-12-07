@@ -38,7 +38,7 @@ const resources = [
     ({ title, subtitle: '测试介绍', skillLabel: '寻路', tone: 'SKY', avatar: 'DRONE', board: '.SG' + '.'.repeat(22), sortOrder: 0 }) },
 ]
 
-test('首页轮播保留发布历史，草稿删除留痕，旧版本无法覆盖', async ({ page, request }) => {
+test('首页轮播已发布不可删草稿，草稿删除后旧版本无法覆盖', async ({ page, request }) => {
   test.skip(!process.env.DEV_OPERATOR_PASSWORD, '需独立测试库运营账号')
   const headers = await operator(request)
   const media = await request.post(API + '/api/v1/ops/media', {
@@ -73,8 +73,6 @@ test('首页轮播保留发布历史，草稿删除留痕，旧版本无法覆�
   await page.locator('.el-message-box').getByRole('button', { name: '删除', exact: true }).click()
   expect((await response).status()).toBe(204)
   await expect(row).toHaveCount(0)
-  const history = await request.get(draftUrl + '/changes', { headers })
-  expect((await history.json())[0]).toMatchObject({ version: 1, status: 'DELETED' })
   expect((await request.put(draftUrl, { headers, data: { ...data, version: 1 } })).status()).toBe(404)
 })
 

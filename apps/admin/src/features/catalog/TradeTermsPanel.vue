@@ -19,7 +19,6 @@ import {
 
 /**
  * 交易条款：七天无理由开关，每个供给的开票方、售后责任方（留空按商家资料，再没有就是商家自己）。
- * 改动记在本商品的操作记录里；保存后通知详情页重新读一次，操作记录页签就能看到。
  */
 const props = defineProps<{
   api: TradeTermsApi
@@ -172,7 +171,7 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
-      <p class="hint">改动记在“操作记录”页签里。已经下的订单用下单时的快照，不受影响。</p>
+      <p class="hint">已经下的订单用下单时的快照，不受影响。</p>
     </template>
   </div>
 </template>

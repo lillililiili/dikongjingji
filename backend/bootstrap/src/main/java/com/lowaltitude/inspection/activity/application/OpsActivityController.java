@@ -14,7 +14,6 @@ import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.Oper
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.SessionDraft;
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -99,12 +98,6 @@ public final class OpsActivityController {
                                    @RequestBody VersionRequest request) {
         Operator operator = operator(authentication);
         return service.offline(activityId, request.version(), operator);
-    }
-
-    @GetMapping(ACTIVITY + "/changes")
-    public List<OpsChangeView> changes(Authentication authentication, @PathVariable UUID activityId) {
-        actors.operator(authentication);
-        return service.changes(activityId);
     }
 
     @PostMapping(ACTIVITY + "/sessions")

@@ -156,30 +156,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
-  /api/v1/ops/inspection/categories/{categoryCode}/changes:
-    get:
-      operationId: "listOpsInspectionCategoryChanges"
-      summary: "这个类目最近 50 条改动记录，新的在前"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/CategoryCode"
-      responses:
-        "200":
-          description: "改动记录"
-          content:
-            application/json:
-              schema:
-                type: "array"
-                maxItems: 50
-                items:
-                  $ref: "#/components/schemas/OpsChange"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
   /api/v1/ops/inspection/services:
     get:
       operationId: "listOpsInspectionServices"
@@ -395,30 +371,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/StatusConflict"
-  /api/v1/ops/inspection/services/{serviceId}/changes:
-    get:
-      operationId: "listOpsInspectionServiceChanges"
-      summary: "这项服务最近 50 条改动记录，新的在前"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/ServiceId"
-      responses:
-        "200":
-          description: "改动记录"
-          content:
-            application/json:
-              schema:
-                type: "array"
-                maxItems: 50
-                items:
-                  $ref: "#/components/schemas/OpsChange"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     bearerAuth:
@@ -564,35 +516,6 @@ components:
       type: "string"
       description: "UAV 无人机；ROBOT 机器人（目录筛选用）"
       enum: [UAV, ROBOT]
-    OpsChange:
-      type: "object"
-      additionalProperties: false
-      required: [changeId, subjectType, subjectId, action, summary, operatorName, changedAt]
-      properties:
-        changeId:
-          type: "string"
-          format: "uuid"
-        subjectType:
-          type: "string"
-          enum: [CATEGORY, SERVICE]
-        subjectId:
-          type: "string"
-          format: "uuid"
-          description: "服务 ID；类目是由编码算出的固定 UUID"
-        action:
-          type: "string"
-          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, ENABLE, DISABLE, IMPORT, DELETE]
-          description: "IMPORT 批量导入新建或更新的服务（1.2.0）"
-        summary:
-          type: "string"
-          maxLength: 300
-          description: "一句话说明改了什么"
-        operatorName:
-          type: "string"
-          description: "改的时候运营账号的显示名"
-        changedAt:
-          type: "string"
-          format: "date-time"
     OpsInspectionCategory:
       type: "object"
       additionalProperties: false

@@ -42,7 +42,7 @@ test('App 买家下单，客服按买家和订单号查询，并能核对留言�
   const amount = (await page.getByTestId('cashier-amount').innerText()).trim().replace(/[¥￥,]/g, '')
   const desk = await context.newPage()
   await signIn(desk, '/lookup/users')
-  await desk.getByPlaceholder('手机号 / 账号 ID / 登录名 / 显示名').fill(phone)
+  await desk.getByPlaceholder('手机号 / 账号 ID / 用户名 / 显示名').fill(phone)
   await desk.getByTestId('user-lookup-search').click()
   const user = desk.locator('.el-table__row').filter({ hasText: mask(phone) })
   await user.getByRole('button').first().click()
@@ -150,7 +150,7 @@ test('旧数字用户名与另一个用户的绑定号码重合时两者均可�
         FROM identity_user WHERE mobile='${phone}'`)
   try {
     await signIn(page, '/lookup/users')
-    await page.getByPlaceholder('手机号 / 账号 ID / 登录名 / 显示名').fill(phone)
+    await page.getByPlaceholder('手机号 / 账号 ID / 用户名 / 显示名').fill(phone)
     await page.getByTestId('user-lookup-search').click()
     const rows = page.locator('.el-table__row')
     await expect(rows).toHaveCount(2)
@@ -184,7 +184,7 @@ test('无经营活动的历史账期显示空态，可重跑并下载带表头�
   expect(csv).toContain('商户订单号,商户退款单号')
 })
 
-test('运营预检、替换并导入机构资料，登记收款账户、重试查询记录并为该商户导入账单', async ({ page }) => {
+test('运营预检、替换并导入机构资料，登记收款账户并为该商户导入账单', async ({ page }) => {
   test.skip(!process.env.DEV_OPERATOR_PASSWORD, '需要隔离测试栈运营口令')
   const code = 'QA-' + randomUUID().slice(0, 8).toUpperCase()
   const org = '联调商家' + code
@@ -264,13 +264,6 @@ test('运营预检、替换并导入机构资料，登记收款账户、重试�
   await editor.getByRole('button', { name: '保存' }).click()
   await page.locator('.el-message-box').getByRole('button', { name: '保存' }).click()
   await expect(row).toContainText(merchantNumber)
-  const operationsUrl = '**/merchant-accounts/*/operations'
-  await page.route(operationsUrl, route => route.abort('connectionfailed'), { times: 1 })
-  await row.getByRole('button', { name: '记录' }).click()
-  await expect(page.getByText('登记记录加载失败')).toBeVisible()
-  await expect(page.getByText('还没有登记记录')).toHaveCount(0)
-  await page.locator('.el-drawer').getByRole('button', { name: '重新加载' }).click()
-  await expect(page.locator('.el-drawer .el-timeline-item').first()).toContainText('登记')
 
   // 将本用例刚登记的商户放到历史账期，实际调用隔离的微信账单服务。
   const original = psql(`SELECT created_at FROM trade_merchant_account WHERE sub_mchid = '${merchantNumber}'`)

@@ -601,30 +601,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
-  /api/v1/ops/merchant-accounts/{organizationId}/operations:
-    get:
-      operationId: "listOpsMerchantAccountOperations"
-      summary: "这家机构收款账户的最近 50 条登记记录，新的在前"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/OrganizationId"
-      responses:
-        "200":
-          description: "登记记录"
-          content:
-            application/json:
-              schema:
-                type: "array"
-                maxItems: 50
-                items:
-                  $ref: "#/components/schemas/OpsMerchantAccountOperation"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     bearerAuth:
@@ -776,14 +752,6 @@ components:
       type: "string"
       description: "SUMMARY_MISSING 没有一句话介绍；NO_ACTIVE_SKU 没有启用的规格；NO_ACTIVE_OFFER 没有启用的供给"
       enum: [SUMMARY_MISSING, NO_ACTIVE_SKU, NO_ACTIVE_OFFER]
-    OpsCatalogAction:
-      type: "string"
-      enum: [PRODUCT_CREATE, PRODUCT_UPDATE, PRODUCT_PUBLISH, PRODUCT_UNPUBLISH, PRODUCT_DELETE, SKU_CREATE, SKU_UPDATE,
-             OFFER_CREATE, OFFER_UPDATE, OFFER_PRICE_CHANGE, OFFER_ACTIVATE, OFFER_DEACTIVATE, IMPORT]
-    OpsMerchantAccountAction:
-      type: "string"
-      description: "REGISTER 第一次登记；CHANGE 改商户号或收款开关；IMPORT 批量导入写的"
-      enum: [REGISTER, CHANGE, IMPORT]
     OpsProductSummary:
       type: "object"
       additionalProperties: false
@@ -1005,27 +973,10 @@ components:
           format: "date-time"
         version:
           type: "integer"
-    OpsCatalogOperation:
-      type: "object"
-      additionalProperties: false
-      required: [operationId, action, detail, operatorName, occurredAt]
-      properties:
-        operationId:
-          type: "string"
-          format: "uuid"
-        action:
-          $ref: "#/components/schemas/OpsCatalogAction"
-        detail:
-          type: "string"
-        operatorName:
-          type: "string"
-        occurredAt:
-          type: "string"
-          format: "date-time"
     OpsProductDetail:
       type: "object"
       additionalProperties: false
-      required: [product, sellingPoints, specs, packItems, gallery, introBlocks, skus, offers, publishBlockers, operations]
+      required: [product, sellingPoints, specs, packItems, gallery, introBlocks, skus, offers, publishBlockers]
       properties:
         product:
           $ref: "#/components/schemas/OpsProduct"
@@ -1070,11 +1021,6 @@ components:
           description: "现在上架还缺什么；空数组表示可以上架"
           items:
             $ref: "#/components/schemas/OpsPublishBlocker"
-        operations:
-          type: "array"
-          maxItems: 50
-          items:
-            $ref: "#/components/schemas/OpsCatalogOperation"
     OpsMedia:
       type: "object"
       additionalProperties: false
@@ -1343,23 +1289,6 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/OpsMerchantAccount"
-    OpsMerchantAccountOperation:
-      type: "object"
-      additionalProperties: false
-      required: [operationId, action, detail, operatorName, occurredAt]
-      properties:
-        operationId:
-          type: "string"
-          format: "uuid"
-        action:
-          $ref: "#/components/schemas/OpsMerchantAccountAction"
-        detail:
-          type: "string"
-        operatorName:
-          type: "string"
-        occurredAt:
-          type: "string"
-          format: "date-time"
     OpsMerchantAccountRequest:
       type: "object"
       additionalProperties: false

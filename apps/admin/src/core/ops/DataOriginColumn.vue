@@ -4,7 +4,7 @@ import { http } from '@/core/http'
 
 const props = defineProps<{ resource: string; items: T[]; rowKey: string }>()
 type Origin = 'DEVELOPMENT_SEED' | 'RECORDED_CREATION' | 'UNVERIFIED'
-type Evidence = { id: string; origin: Origin; hasRecordedChanges: boolean }
+type Evidence = { id: string; origin: Origin }
 const labels: Record<Origin, string> = {
   DEVELOPMENT_SEED: '预置示例', RECORDED_CREATION: '业务录入', UNVERIFIED: '来源待核实',
 }
@@ -36,16 +36,9 @@ watch([pageIds, () => props.resource, retry], async ([ids, resource], _, onClean
 <template>
   <el-table-column label="数据来源" min-width="135">
     <template #default="{ row }">
-      <template v-if="evidence[row[rowKey]]">
-        <span>{{ originLabel(row[rowKey]) }}</span>
-        <small v-if="evidence[row[rowKey]]?.hasRecordedChanges" class="changes">有变更记录</small>
-      </template>
+      <span v-if="evidence[row[rowKey]]">{{ originLabel(row[rowKey]) }}</span>
       <el-button v-else-if="failed" link type="primary" @click="retry++">读取失败，重试</el-button>
       <span v-else>—</span>
     </template>
   </el-table-column>
 </template>
-
-<style scoped>
-.changes { display: block; color: var(--el-text-color-secondary); }
-</style>

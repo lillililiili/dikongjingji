@@ -23,7 +23,6 @@ import java.util.regex.Pattern;
 
 import com.lowaltitude.inspection.media.DevelopmentMediaPath;
 import com.lowaltitude.inspection.mall.application.MallOpsException.Error;
-import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsCatalogOperationView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsIntroBlockView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsMediaView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsOfferView;
@@ -600,11 +599,6 @@ public class MallCatalogOpsService {
                         collecting.computeIfAbsent(offer.merchantId(), payments::canCollect), offer.updatedAt(),
                         offer.version()))
                 .toList();
-        List<OpsCatalogOperationView> operations = mapper.findOperations(id, OPERATION_HISTORY_LIMIT).stream()
-                .map(operation -> new OpsCatalogOperationView(operation.id(),
-                        OpsCatalogAction.valueOf(operation.action()), operation.detail(), operation.operatorName(),
-                        operation.occurredAt()))
-                .toList();
         return new OpsProductDetailView(
                 new OpsProductView(row.productId(), MallCategory.valueOf(row.category()), row.name(), row.summary(),
                         row.coverUrl(), MallSaleMode.valueOf(row.saleMode()),
@@ -623,8 +617,7 @@ public class MallCatalogOpsService {
                 skus.stream().map(sku -> new OpsSkuView(sku.skuId(), sku.name(), sku.sortOrder(),
                         OpsSkuStatus.valueOf(sku.status()), sku.version())).toList(),
                 offerViews,
-                publishBlockers(row, skus, offers),
-                operations);
+                publishBlockers(row, skus, offers));
     }
 
     static List<OpsPublishBlocker> publishBlockers(ProductRow row, List<SkuRow> skus, List<OfferRow> offers) {

@@ -1,5 +1,4 @@
 import type { ApiClient } from '@/core/http/api-client'
-import type { OpsChange } from '@/core/ops/ops-common'
 import type { Page } from '@/core/ui/use-paged-list'
 
 // 契约 contracts/openapi-ops-inspection-catalog.yaml 1.0.0。
@@ -150,9 +149,6 @@ export function createInspectionCatalogApi(http: ApiClient, base: string = OPS_I
     changeCategoryStatus(code: string, status: InspectionCategoryStatus, version: number): Promise<OpsInspectionCategory> {
       return http.put<OpsInspectionCategory>(`${category(code)}/status`, { status, version })
     },
-    categoryChanges(code: string): Promise<OpsChange[]> {
-      return http.get<OpsChange[]>(`${category(code)}/changes`)
-    },
     list(filters: InspectionServiceFilters, page: number, size: number): Promise<Page<OpsInspectionServiceRow>> {
       return http.get<Page<OpsInspectionServiceRow>>(services, {
         keyword: filters.keyword.trim(),
@@ -179,9 +175,6 @@ export function createInspectionCatalogApi(http: ApiClient, base: string = OPS_I
     },
     offline(id: string, version: number): Promise<OpsInspectionService> {
       return http.post<OpsInspectionService>(`${service(id)}/offline`, { version })
-    },
-    changes(id: string): Promise<OpsChange[]> {
-      return http.get<OpsChange[]>(`${service(id)}/changes`)
     },
   }
 }

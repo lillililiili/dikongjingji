@@ -16,7 +16,6 @@ import com.lowaltitude.inspection.course.application.ops.CourseOpsViews.Operator
 import com.lowaltitude.inspection.course.application.ops.CourseOpsViews.SpecDraft;
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -111,12 +110,6 @@ public final class OpsCourseController {
     public OpsCourseView unlist(Authentication authentication, @PathVariable UUID courseId,
                                 @RequestBody VersionRequest request) {
         return service.unlist(courseId, request.version(), operator(authentication));
-    }
-
-    @GetMapping(COURSE + "/changes")
-    public List<OpsChangeView> changes(Authentication authentication, @PathVariable UUID courseId) {
-        actors.operator(authentication);
-        return service.changes(courseId);
     }
 
     private Operator operator(Authentication authentication) {

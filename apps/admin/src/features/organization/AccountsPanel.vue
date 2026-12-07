@@ -56,7 +56,7 @@ async function submitCreate(): Promise<void> {
     title: '确认新建账号',
     message: `给“${props.detail.organization.name}”建账号 ${create.loginName.trim()}，角色：`
       + `${create.roles.map((role) => GRANTABLE_ROLE_LABELS[role].label).join('、')}？`
-      + '初始口令只显示一次，请当场转告机构。',
+      + '初始密码只显示一次，请当场转告机构。',
     confirmText: '新建',
   })
   if (!confirmed) return
@@ -121,7 +121,7 @@ async function copyPassword(): Promise<void> {
       <el-button type="primary" :disabled="detail.grantableRoles.length === 0" @click="openCreate">新建账号</el-button>
     </div>
     <el-table :data="detail.accounts" row-key="accountId" empty-text="还没有账号" border>
-      <el-table-column prop="loginName" label="登录名" min-width="140" />
+      <el-table-column prop="loginName" label="用户名" min-width="140" />
       <el-table-column prop="displayName" label="显示名" min-width="140" />
       <el-table-column label="角色" min-width="200">
         <template #default="{ row }">
@@ -146,7 +146,7 @@ async function copyPassword(): Promise<void> {
 
     <el-dialog v-model="create.open" title="新建账号" width="520px" :close-on-click-modal="false">
       <el-form ref="createRef" :model="create" :rules="accountRules" label-width="80px">
-        <el-form-item label="登录名" prop="loginName">
+        <el-form-item label="用户名" prop="loginName">
           <el-input v-model="create.loginName" maxlength="32" placeholder="小写字母开头，比如 hhk-ops" />
         </el-form-item>
         <el-form-item label="显示名" prop="displayName">
@@ -196,10 +196,10 @@ async function copyPassword(): Promise<void> {
     >
       <template v-if="created">
         <el-alert type="warning" :closable="false" show-icon
-                  title="初始口令只显示这一次，关掉后查不到。请当场转告机构，并提醒登录后妥善保管。" />
+                  title="初始密码只显示这一次，关掉后查不到。请当场转告机构，并提醒登录后妥善保管。" />
         <el-descriptions :column="1" border class="created">
-          <el-descriptions-item label="登录名">{{ created.account.loginName }}</el-descriptions-item>
-          <el-descriptions-item label="初始口令">
+          <el-descriptions-item label="用户名">{{ created.account.loginName }}</el-descriptions-item>
+          <el-descriptions-item label="初始密码">
             <code class="created__password">{{ created.initialPassword }}</code>
             <el-button link type="primary" @click="copyPassword">复制</el-button>
           </el-descriptions-item>

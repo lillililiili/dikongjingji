@@ -43,7 +43,7 @@ const MESSAGES: Record<string, string> = {
   OPS_IDEMPOTENCY_KEY_REUSED: '重复提交的内容不一致，请关闭弹窗重新填写',
   OPS_CITY_STATUS_UNCHANGED: '城市已经是这个状态了',
   OPS_CITY_UNKNOWN: '城市不在平台城市目录里',
-  OPS_LOGIN_NAME_TAKEN: '登录名已被占用，换一个试试',
+  OPS_LOGIN_NAME_TAKEN: '用户名已被占用，换一个试试',
   OPS_ROLE_NOT_GRANTABLE: '这类机构不能授这个角色',
   OPS_QUALIFICATION_NOT_PENDING: '资质资料不是待审核状态，请刷新后再看',
   OPS_QUALIFICATION_INCOMPLETE: '请先上传营业执照，再提交审核',

@@ -550,11 +550,6 @@ public class OrganizationOnboardingService {
                 .map(attachment -> new OpsAttachmentView(attachment.id(), attachment.fileName(),
                         attachment.contentType(), attachment.sizeBytes(), attachment.uploadedAt(), attachment.purpose()))
                 .toList();
-        List<OpsOperationView> operations = mapper.findOperations(id, OPERATION_HISTORY_LIMIT).stream()
-                .map(operation -> new OpsOperationView(operation.id(),
-                        OpsOrganizationAction.valueOf(operation.action()), operation.detail(),
-                        operation.operatorName(), operation.occurredAt()))
-                .toList();
         OpsOrganizationType type = OpsOrganizationType.valueOf(row.organizationType());
         OnboardingPorts.ProviderProfileStatus providerProfile = type == OpsOrganizationType.PROVIDER
                 ? providerProfiles.status(id) : null;
@@ -564,7 +559,7 @@ public class OrganizationOnboardingService {
                         qualification.qualificationNote(), OpsQualificationStatus.valueOf(qualification.status()),
                         qualification.submittedAt(), qualification.reviewedAt(), qualification.rejectReason(),
                         qualification.submittedByName(), mapper.qualificationHistory(id), qualification.version()),
-                attachments, accounts(id), OpsGrantableRole.forType(type), providerProfile, operations);
+                attachments, accounts(id), OpsGrantableRole.forType(type), providerProfile);
     }
 
     private List<OpsAccountView> accounts(UUID organizationId) {

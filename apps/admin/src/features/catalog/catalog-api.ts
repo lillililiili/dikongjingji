@@ -17,9 +17,6 @@ export type OpsProductStatusAction = 'PUBLISH' | 'UNPUBLISH'
 export type OpsOfferStatusAction = 'ACTIVATE' | 'DEACTIVATE'
 export type OpsIntroBlockType = 'TEXT' | 'IMAGE'
 export type OpsPublishBlocker = 'SUMMARY_MISSING' | 'NO_ACTIVE_SKU' | 'NO_ACTIVE_OFFER'
-export type OpsCatalogAction =
-  | 'PRODUCT_CREATE' | 'PRODUCT_UPDATE' | 'PRODUCT_PUBLISH' | 'PRODUCT_UNPUBLISH' | 'PRODUCT_DELETE'
-  | 'SKU_CREATE' | 'SKU_UPDATE' | 'OFFER_CREATE' | 'OFFER_UPDATE' | 'OFFER_PRICE_CHANGE' | 'OFFER_ACTIVATE' | 'OFFER_DEACTIVATE' | 'IMPORT'
 
 type Option<T extends string> = { value: T, label: string }
 
@@ -64,22 +61,6 @@ export const BLOCKER_LABELS: Record<OpsPublishBlocker, string> = {
   SUMMARY_MISSING: '缺一句话介绍',
   NO_ACTIVE_SKU: '没有启用的规格',
   NO_ACTIVE_OFFER: '没有启用的供给',
-}
-
-export const ACTION_LABELS: Record<OpsCatalogAction, string> = {
-  PRODUCT_CREATE: '新建商品',
-  PRODUCT_UPDATE: '修改商品资料',
-  PRODUCT_PUBLISH: '上架',
-  PRODUCT_UNPUBLISH: '下架',
-  PRODUCT_DELETE: '删除草稿',
-  SKU_CREATE: '新建规格',
-  SKU_UPDATE: '修改规格',
-  OFFER_CREATE: '新建供给',
-  OFFER_UPDATE: '修改供给',
-  OFFER_PRICE_CHANGE: '改价',
-  OFFER_ACTIVATE: '启用供给',
-  OFFER_DEACTIVATE: '停用供给',
-  IMPORT: '批量导入',
 }
 
 function labelOf<T extends string>(options: ReadonlyArray<Option<T>>, value: T | null | undefined): string {
@@ -224,14 +205,6 @@ export interface OpsOffer {
   version: number
 }
 
-export interface OpsCatalogOperation {
-  operationId: string
-  action: OpsCatalogAction
-  detail: string
-  operatorName: string
-  occurredAt: string
-}
-
 export interface OpsProductDetail {
   product: OpsProduct
   sellingPoints: string[]
@@ -242,7 +215,6 @@ export interface OpsProductDetail {
   skus: OpsSku[]
   offers: OpsOffer[]
   publishBlockers: OpsPublishBlocker[]
-  operations: OpsCatalogOperation[]
 }
 
 export interface OpsMedia {

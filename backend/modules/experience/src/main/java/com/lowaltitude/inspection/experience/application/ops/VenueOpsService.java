@@ -46,7 +46,6 @@ import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueOps
 import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueOpsMapper.SessionRow;
 import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueOpsMapper.VenueRow;
 import com.lowaltitude.inspection.ops.common.CatalogServiceReferences;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import com.lowaltitude.inspection.ops.common.OpsText;
 import org.springframework.transaction.annotation.Transactional;
@@ -245,12 +244,6 @@ public class VenueOpsService {
                                                  Operator operator) {
         requireOwnedVenue(operatorId, venueId);
         return offline(venueId, version, note, operator);
-    }
-
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> changesForOperator(UUID operatorId, UUID venueId) {
-        requireOwnedVenue(operatorId, venueId);
-        return changes(venueId);
     }
 
     @Transactional
@@ -478,15 +471,6 @@ public class VenueOpsService {
             throw new OpsException(VenueOpsError.DRAFT_NOT_DELETABLE);
         }
         record(venueId, "VENUE", venueId, "DELETE", "删除场馆草稿“" + current.name() + "”", operator, at);
-    }
-
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> changes(UUID venueId) {
-        requireVenue(mapper.findVenue(require(venueId)));
-        return mapper.findChanges(venueId, CHANGE_HISTORY_LIMIT).stream()
-                .map(row -> new OpsChangeView(row.changeId(), row.subjectType(), row.subjectId(), row.action(),
-                        row.summary(), row.operatorName(), row.changedAt()))
-                .toList();
     }
 
     // ---- 项目 ----

@@ -40,7 +40,6 @@ function detail(overrides: Partial<OpsProductDetail> = {}): OpsProductDetail {
     skus: [],
     offers: [],
     publishBlockers: ['SUMMARY_MISSING', 'NO_ACTIVE_OFFER'],
-    operations: [],
     ...overrides,
   }
 }

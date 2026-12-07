@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
  * 图文（案例、知识）的新建和编辑：标题、作者、城市、封面、示例标记、正文块（含正文配图）、内容中提到；
- * 上线（立即或定时）、下线；改动记录。新建保存后跳到详情地址继续编辑。
+ * 上线（立即或定时）、下线。新建保存后跳到详情地址继续编辑。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
-import ChangeLogTable from '@/core/ops/ChangeLogTable.vue'
 import MediaField from '@/core/ops/MediaField.vue'
 import { publishStatusLabel, publishStatusTag } from '@/core/ops/ops-common'
 import { confirmAction, showError } from '@/core/ui/feedback'
@@ -24,7 +23,6 @@ import {
   ARTICLE_KIND_LABELS,
   LIMITS,
   MISSING_LABELS,
-  SUBJECT_LABELS,
   articleForm,
   articleProblems,
   articleRequest,
@@ -36,7 +34,7 @@ const route = useRoute()
 const router = useRouter()
 const api = createContentOpsApi(http)
 const form = reactive<ArticleForm>(articleForm())
-const editor = useContentEditor<OpsArticle>(api.article, api.articleChanges, form)
+const editor = useContentEditor<OpsArticle>(api.article, form)
 const publishing = ref(false)
 
 const articleId = computed(() => (route.params.articleId ? String(route.params.articleId) : null))
@@ -75,7 +73,6 @@ async function save(): Promise<void> {
       ? api.updateArticle(current.articleId, articleRequest(form, current.version))
       : api.createArticle(articleRequest(form, null))),
     current ? '保存修改' : '新建草稿',
-    (entity) => entity.articleId,
   )
   if (saved && !current) await router.replace({ name: 'content-article', params: { articleId: saved.articleId } })
 }
@@ -83,8 +80,7 @@ async function save(): Promise<void> {
 async function publish(publishAt: string | null): Promise<void> {
   const current = article.value
   if (!current || editor.dirty.value) return
-  const done = await editor.run(() => api.publishArticle(current.articleId, current.version, publishAt), '上线',
-    (entity) => entity.articleId)
+  const done = await editor.run(() => api.publishArticle(current.articleId, current.version, publishAt), '上线')
   if (done) publishing.value = false
 }
 
@@ -98,7 +94,7 @@ async function offline(): Promise<void> {
     danger: true,
   })
   if (!confirmed) return
-  await editor.run(() => api.offlineArticle(current.articleId, current.version), '下线', (entity) => entity.articleId)
+  await editor.run(() => api.offlineArticle(current.articleId, current.version), '下线')
 }
 
 onMounted(() => {
@@ -165,11 +161,6 @@ onMounted(() => {
           <RefsEditor :refs="form.refs" />
         </el-form-item>
       </el-form>
-
-      <template v-if="article">
-        <h3 class="article-edit__section">改动记录</h3>
-        <ChangeLogTable :changes="editor.changes.value" :error="editor.changesError.value" :loading="editor.changesLoading.value" :subject-labels="SUBJECT_LABELS" />
-      </template>
     </div>
   </PageSection>
 
@@ -206,10 +197,5 @@ onMounted(() => {
   margin-left: 8px;
   font-size: 12px;
   color: var(--admin-text-secondary);
-}
-
-.article-edit__section {
-  margin: 8px 0 0;
-  font-size: 15px;
 }
 </style>

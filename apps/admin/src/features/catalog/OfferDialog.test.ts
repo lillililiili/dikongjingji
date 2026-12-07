@@ -26,7 +26,7 @@ describe('可售库存编辑', () => {
         summary: '测试商品', coverUrl: null, experienceBadge: null, sortOrder: 1, createdAt: offer.updatedAt,
         updatedAt: offer.updatedAt, version: 1, ownerOrganizationId: offer.merchantId, ownerName: offer.merchantName, deletable: false,
       },
-      sellingPoints: [], specs: [], packItems: [], gallery: [], introBlocks: [], operations: [], publishBlockers: [],
+      sellingPoints: [], specs: [], packItems: [], gallery: [], introBlocks: [], publishBlockers: [],
       skus: [{ skuId: offer.skuId, name: offer.skuName, sortOrder: 1, status: 'ACTIVE', version: 1 }], offers: [offer],
     }
     const latest = { ...offer, stockQuantity: 1, version: 4 }

@@ -83,21 +83,6 @@ paths:
         '403': { description: 需要平台运营角色 }
         '400': { description: 参数错误 }
         '409': { description: 版本冲突或条目已存在 }
-  /api/v1/ops/home/carousel/{city}/{id}/changes:
-    get:
-      operationId: listOpsHomeSlideChanges
-      summary: 轮播操作记录
-      parameters:
-        - { name: city, in: path, required: true, schema: { type: string, pattern: '^[0-9]{6}$' } }
-        - { name: id, in: path, required: true, schema: { type: string } }
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/Change' } }
-        '401': { description: 未登录 }
-        '403': { description: 需要平台运营角色 }
   /api/v1/ops/inspection/portal-content:
     get:
       operationId: listOpsInspectionPortalContent
@@ -151,20 +136,6 @@ paths:
         '403': { description: 需要平台运营角色 }
         '400': { description: 参数错误 }
         '409': { description: 版本冲突或条目已存在 }
-  /api/v1/ops/inspection/portal-content/{id}/changes:
-    get:
-      operationId: listOpsInspectionPortalChanges
-      summary: 入口改动记录
-      parameters:
-        - { name: id, in: path, required: true, schema: { type: string } }
-      responses:
-        '200':
-          description: 成功
-          content:
-            application/json:
-              schema: { type: array, items: { $ref: '#/components/schemas/Change' } }
-        '401': { description: 未登录 }
-        '403': { description: 需要平台运营角色 }
   /api/v1/ops/inspection/services/{id}/deliverable-images:
     get:
       operationId: listOpsInspectionDeliverableImages
@@ -282,14 +253,6 @@ components:
         status: { type: string, enum: [ACTIVE, INACTIVE] }
         sortOrder: { type: integer, minimum: 0 }
         version: { type: integer, minimum: 0 }
-    Change:
-      type: object
-      required: [version, operatorName, status, changedAt]
-      properties:
-        version: { type: integer, minimum: 0 }
-        operatorName: { type: string }
-        status: { type: string }
-        changedAt: { type: string, format: date-time }
     Deliverable:
       type: object
       required: [code, title, imageUrl]

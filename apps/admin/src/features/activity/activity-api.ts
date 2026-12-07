@@ -1,5 +1,4 @@
 import type { ApiClient } from '@/core/http/api-client'
-import type { OpsChange } from '@/core/ops/ops-common'
 import { yuanToMinor, minorToYuanText } from '@/core/ops/ops-common'
 import type { Page } from '@/core/ui/use-paged-list'
 
@@ -39,8 +38,6 @@ export const PUBLISH_FIELD_LABELS: Readonly<Record<OpsActivityPublishField, stri
   organizer: '在用的主办机构',
   sessions: '至少一个在售、报名没截止的场次',
 }
-
-export const CHANGE_SUBJECT_LABELS: Readonly<Record<string, string>> = { ACTIVITY: '活动', SESSION: '场次' }
 
 export const LIMITS = {
   title: 60,
@@ -451,9 +448,6 @@ export function createActivityApi(http: ApiClient, base: string = OPS_ACTIVITY_B
     },
     remove(id: string, version: number): Promise<{ activityId: string, deleted: boolean }> {
       return http.request('DELETE', one(id), { query: { version } })
-    },
-    changes(id: string): Promise<OpsChange[]> {
-      return http.get<OpsChange[]>(`${one(id)}/changes`)
     },
     addSession(id: string, form: SessionForm): Promise<OpsActivity> {
       return http.post<OpsActivity>(`${one(id)}/sessions`, sessionRequestOf(form))

@@ -116,10 +116,6 @@ async function main() {
   r = await setCity(op, 'OPEN', 'S6 演练：验收用例前开通');
   lists = await cityLists();
   step('运营端把淄博改为已开通，App 城市面板列在“已开通”', { req: 'PUT …/service-status OPEN；GET /api/v1/platform/cities', expect: 'openCities 含 370300' }, r.status === 200 && lists.open.includes(CITY_B), lists);
-  r = await call('GET', `/api/v1/ops/cities/${CITY_B}/service-status-changes`, { token: op });
-  const changes = (r.json || []).filter((c) => c.note?.startsWith('S6 演练'));
-  changes.forEach((c) => track(c.changeId));
-  step('城市改动记录多了两条', { req: `GET /api/v1/ops/cities/${CITY_B}/service-status-changes`, expect: '≥2 条 S6 演练记录' }, changes.length >= 2, changes.map((c) => `${c.fromStatus}→${c.toStatus}`));
 
   // ---- C1：列表互不串数据 ----
   r = await call('GET', `/api/v1/mall/products?cityCode=${CITY_B}&keyword=${encodeURIComponent(TAG)}&size=20`);
@@ -242,8 +238,6 @@ async function main() {
   r = await setCity(op, 'CLOSED', 'S6 演练：结束，关城');
   lists = await cityLists();
   step('运营关城后 App 城市面板不再显示淄博', { req: 'PUT …/service-status CLOSED；GET /api/v1/platform/cities', expect: '两组都不含 370300' }, r.status === 200 && !lists.open.includes(CITY_B) && !lists.preparing.includes(CITY_B), lists);
-  r = await call('GET', `/api/v1/ops/cities/${CITY_B}/service-status-changes`, { token: op });
-  (r.json || []).filter((x) => x.note?.startsWith('S6 演练')).forEach((x) => track(x.changeId));
 }
 
 function restoreCity() {

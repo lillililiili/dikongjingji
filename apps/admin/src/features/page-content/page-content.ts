@@ -12,7 +12,6 @@ export interface Portal {
   contentType: string; itemCode: string; title: string; subtitle: string | null
   highlightedText: string | null; imageUrl: string | null; status: string
 }
-export interface Change { version: number; operatorName: string; changedAt: string; status: string }
 export interface Deliverable { code: string; title: string; imageUrl: string | null }
 
 const slides = '/api/v1/ops/home/carousel'
@@ -23,10 +22,8 @@ export const pageContent = {
   slides: (cityCode: string, page: number, size: number) => http.get<Page<Slide>>(slides, { cityCode, page, size }),
   saveSlide: (s: Slide) => s.id ? http.put(slidePath(s), s) : http.post(slides+'/'+encodeURIComponent(s.cityCode), s),
   removeSlide: (s: Slide) => http.delete<void>(slidePath(s), {query: {version: s.version}}),
-  slideChanges: (s: Slide) => http.get<Change[]>(slidePath(s)+'/changes'),
   portal: (cityCode: string) => http.get<Portal[]>(portal, {cityCode}),
   savePortal: (p: Portal) => p.id ? http.put(portal+'/'+p.id,p) : http.post(portal,p),
-  portalChanges: (p: Portal) => http.get<Change[]>(portal+'/'+p.id+'/changes'),
   deliverables: (id: string) => http.get<Deliverable[]>(imagePath(id)),
   saveImage: (id: string, code: string, imageUrl: string, version: number) =>
     http.put<void>(imagePath(id)+'/'+encodeURIComponent(code), {imageUrl, version}),

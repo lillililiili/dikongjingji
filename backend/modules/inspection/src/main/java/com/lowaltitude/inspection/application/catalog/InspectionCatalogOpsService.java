@@ -25,7 +25,6 @@ import com.lowaltitude.inspection.infrastructure.persistence.InspectionCatalogOp
 import com.lowaltitude.inspection.infrastructure.persistence.InspectionCatalogOpsMapper.ItemRow;
 import com.lowaltitude.inspection.infrastructure.persistence.InspectionCatalogOpsMapper.ServiceDetailRow;
 import com.lowaltitude.inspection.infrastructure.persistence.InspectionCatalogOpsMapper.ServiceFields;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.ops.common.CatalogServiceReferences;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import com.lowaltitude.inspection.ops.common.OpsText;
@@ -186,12 +185,6 @@ public class InspectionCatalogOpsService {
         return category(mapper.findCategory(current.code()));
     }
 
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> categoryChanges(String code) {
-        CategoryRow category = requireCategory(code);
-        return changes(CATEGORY, categorySubject(category.code()));
-    }
-
     /** 类目改动记录的对象 ID：由编码算出的固定 UUID（类目的主键是编码）。 */
     public static UUID categorySubject(String code) {
         return UUID.nameUUIDFromBytes(("inspection-category:" + code).getBytes(StandardCharsets.UTF_8));
@@ -291,12 +284,6 @@ public class InspectionCatalogOpsService {
         return offline(serviceId, version, operatorId, operatorName);
     }
 
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> serviceChangesForProvider(UUID providerId, UUID serviceId) {
-        requireOwnedService(providerId, serviceId);
-        return serviceChanges(serviceId);
-    }
-
     private ServiceDetailRow requireOwnedService(UUID providerId, UUID serviceId) {
         UUID orgId = Objects.requireNonNull(providerId, "providerId");
         ServiceDetailRow row = requireService(serviceId);
@@ -373,12 +360,6 @@ public class InspectionCatalogOpsService {
     @Transactional
     public ServiceDetailView offline(UUID serviceId, Integer version, UUID operatorId, String operatorName) {
         return changeStatus(serviceId, version, ServiceStatus.DISABLED, operatorId, operatorName);
-    }
-
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> serviceChanges(UUID serviceId) {
-        requireService(serviceId);
-        return changes(SERVICE, serviceId);
     }
 
     // ---- 批量导入（S2-3，模板 06b–06f） ----
@@ -842,13 +823,6 @@ public class InspectionCatalogOpsService {
     private static CategoryView category(CategoryRow row) {
         return new CategoryView(row.code(), row.name(), row.subtitle(), row.parentCode(), row.sortOrder(),
                 CategoryStatus.valueOf(row.status()), row.activeServiceCount(), row.version(), row.updatedAt());
-    }
-
-    private List<OpsChangeView> changes(String subjectType, UUID subjectId) {
-        return mapper.findChanges(subjectType, subjectId, CHANGE_HISTORY_LIMIT).stream()
-                .map(row -> new OpsChangeView(row.changeId(), row.subjectType(), row.subjectId(), row.action(),
-                        row.summary(), row.operatorName(), row.changedAt()))
-                .toList();
     }
 
     private void record(String subjectType, UUID subjectId, String action, String summary, UUID operatorId,

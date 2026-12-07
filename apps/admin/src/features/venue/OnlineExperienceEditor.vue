@@ -5,8 +5,7 @@ import { ApiRequestError, errorMessageWithTrace } from '@/core/http/api-error'
 import { newIdempotencyKey } from '@/core/http/api-client'
 import MediaField from '@/core/ops/MediaField.vue'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
-import { formatDateTime } from '@/core/ui/format'
-import { actions, formFor, onlineExperienceApi, types, type Change, type Choice, type ItemStatus, type OnlineItem } from './online-experience-api'
+import { formFor, onlineExperienceApi, types, type Choice, type ItemStatus, type OnlineItem } from './online-experience-api'
 
 const props = defineProps<{ item: OnlineItem|null }>()
 const emit = defineEmits<{ close: [], saved: [] }>()
@@ -17,8 +16,6 @@ const form = ref(formFor(props.item))
 const error = ref('')
 const busy = ref(false)
 const stale = ref(false)
-const history = ref<Change[]>([])
-const historyError = ref('')
 const products = ref<Choice[]>([])
 const courses = ref<Choice[]>([])
 const videos = ref<Choice[]>([])
@@ -39,14 +36,9 @@ async function choices(kind: 'PRODUCT'|'COURSE'|'VIDEO', keyword: string) {
     else courses.value = options
   } catch (e) { if (seq === versions[kind]) showError(e) }
 }
-async function readChanges() {
-  if (!saved.value) return
-  historyError.value=''
-  try { history.value=await api.changes(id) } catch (e) { historyError.value=errorMessageWithTrace(e) }
-}
 async function reload() {
   busy.value=true
-  try { saved.value=await api.get(id); form.value=formFor(saved.value); stale.value=false; error.value=''; await readChanges() }
+  try { saved.value=await api.get(id); form.value=formFor(saved.value); stale.value=false; error.value='' }
   catch(e) { error.value=errorMessageWithTrace(e) } finally { busy.value=false }
 }
 function setType() {
@@ -70,14 +62,13 @@ async function submit(status: ItemStatus) {
     form.value=formFor(saved.value)
     notifyRecorded('保存','项目修改记录')
     emit('saved')
-    await readChanges()
   } catch(e) {
     const missing = e instanceof ApiRequestError && Array.isArray(e.details?.missing) ? e.details.missing as string[] : []
     error.value=missing.length ? '发布前请补齐'+missing.map(k=>missingLabels[k]??k).join('、') : errorMessageWithTrace(e)
     if (e instanceof ApiRequestError && e.code.includes('VERSION_CONFLICT')) stale.value=true
   } finally { busy.value=false }
 }
-onMounted(() => { void choices('PRODUCT',''); void choices('COURSE',''); void readChanges() })
+onMounted(() => { void choices('PRODUCT',''); void choices('COURSE','') })
 </script>
 <template>
   <el-dialog :model-value="true" :title="saved ? '编辑线上体验' : '新建线上体验'" width="min(720px, 95vw)" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" @close="emit('close')">
@@ -103,11 +94,6 @@ onMounted(() => { void choices('PRODUCT',''); void choices('COURSE',''); void re
         <el-option v-for="o in products" :key="o.id" :value="o.id" :label="o.name" /></el-select></el-form-item>
       <el-form-item label="展示顺序"><el-input-number v-model="form.sortOrder" :min="0" :max="100000" :precision="0" /></el-form-item>
     </el-form>
-    <section v-if="saved"><h3>项目修改记录</h3><el-alert v-if="historyError" type="error" :title="historyError" :closable="false"><el-button @click="readChanges">重试</el-button></el-alert>
-      <el-table v-else :data="history" empty-text="暂无运营修改记录" max-height="220">
-        <el-table-column prop="version" label="版本" width="70" /><el-table-column label="操作"><template #default="{row}">{{actions[row.action]??row.action}}</template></el-table-column>
-        <el-table-column prop="operatorName" label="操作人" /><el-table-column label="操作时间" min-width="155"><template #default="{row}">{{formatDateTime(row.changedAt)}}</template></el-table-column>
-      </el-table></section>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon><el-button v-if="stale" @click="reload">读取最新版本</el-button></el-alert>
     <template #footer><el-button :disabled="busy" @click="emit('close')">关闭</el-button>
       <el-button v-if="saved?.status==='PUBLISHED'" type="danger" plain :disabled="busy||stale" @click="submit('OFFLINE')">下架</el-button>

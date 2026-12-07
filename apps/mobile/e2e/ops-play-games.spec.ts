@@ -86,7 +86,5 @@ test('关卡草稿、发布与撤回在真实后台和 App 生效，已发布版
   await app.goto('/#/pages/play/game?game='+id)
   await app.reload()
   await expect(app.getByTestId('play-game-missing')).toBeVisible()
-  const log=await request.get(url+'/changes',{headers})
-  expect((await log.json()).map((c:{action:string})=>c.action)).toEqual(['OFFLINE','PUBLISH','EDIT','EDIT','PUBLISH','CREATE'])
   expect((await published()).filter(g=>['robot-maze','drone-route'].includes(g.id))).toEqual(before.filter(g=>['robot-maze','drone-route'].includes(g.id)))
 })

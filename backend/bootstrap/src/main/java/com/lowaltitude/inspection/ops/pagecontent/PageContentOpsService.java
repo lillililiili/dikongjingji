@@ -3,7 +3,6 @@ package com.lowaltitude.inspection.ops.pagecontent;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.time.OffsetDateTime;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,7 +46,6 @@ public class PageContentOpsService {
     }
 
     public record Page<T>(List<T> items, int total, int page, int size, boolean hasMore) {}
-    public record Change(int version, String operatorName, String status, OffsetDateTime changedAt) {}
     public record SlideInput(String tag, String titleFirst, String titleSecond, String descriptionFirst,
                              String descriptionSecond, String actionLabel, String imageUrl, String imageAlt,
                              String tone, String target, String status, Integer sortOrder, Integer version) {}
@@ -145,13 +143,6 @@ public class PageContentOpsService {
                 """).params(city, id, revision, actor.accountId(), actor.displayName(), status).update();
     }
 
-    public List<Change> slideChanges(String city, String id) {
-        return db.sql("""
-                SELECT version,operator_name,status,changed_at FROM content_home_slide_change
-                WHERE city_code=? AND slide_id=? ORDER BY version DESC
-                """).params(cityCode(city), id).query(Change.class).list();
-    }
-
     public List<Portal> portal(String city) {
         String scope = city == null || city.isBlank() ? null : cityCode(city);
         return db.sql(PORTAL + " WHERE city_code IS NOT DISTINCT FROM CAST(? AS varchar) ORDER BY content_type,sort_order,item_code")
@@ -200,11 +191,6 @@ public class PageContentOpsService {
         db.sql("INSERT INTO inspection_portal_change(content_id,version,operator_id,operator_name,status) VALUES(?,?,?,?,?)")
                 .params(contentId,adding ? 0 : input.version()+1,actor.accountId(),actor.displayName(),status).update();
         return contentId;
-    }
-
-    public List<Change> portalChanges(UUID id) {
-        return db.sql("SELECT version,operator_name,status,changed_at FROM inspection_portal_change WHERE content_id=? ORDER BY version DESC")
-                .param(id).query(Change.class).list();
     }
 
     public record Deliverable(String code, String title, String imageUrl) {}

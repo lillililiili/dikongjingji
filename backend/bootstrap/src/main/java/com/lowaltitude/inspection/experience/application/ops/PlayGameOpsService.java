@@ -1,6 +1,5 @@
 package com.lowaltitude.inspection.experience.application.ops;
 
-import java.time.OffsetDateTime;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +32,6 @@ public class PlayGameOpsService {
                         String board, Integer sortOrder, Integer version) {}
     public record Game(String id, String title, String subtitle, String skillLabel, String tone, String avatar,
                        String board, int sortOrder, int version, Integer publishedVersion, boolean published, boolean deletable) {}
-    public record Change(int version, String action, String operatorName, OffsetDateTime changedAt) {}
 
     enum Failure implements OpsError {
         ABSENT(404, OpsError.NOT_FOUND, "关卡不存在"),
@@ -52,12 +50,6 @@ public class PlayGameOpsService {
 
     public List<Game> list() {
         return database.sql(SELECT + " WHERE d.deleted_at IS NULL ORDER BY d.sort_order,d.id").query(Game.class).list();
-    }
-    public List<Change> changes(String id) {
-        return database.sql("""
-                SELECT version,action,operator_name,changed_at FROM experience_play_game_change
-                WHERE game_id=? ORDER BY version DESC
-                """).param(id).query(Change.class).list();
     }
 
     @Transactional

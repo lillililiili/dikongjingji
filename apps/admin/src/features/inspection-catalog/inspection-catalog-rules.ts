@@ -89,14 +89,6 @@ export const PUBLISH_FIELD_LABELS: Readonly<Record<string, string>> = {
   deliverables: '交付物',
 }
 
-export const CHANGE_SUBJECT_LABELS: Readonly<Record<string, string>> = { SERVICE: '服务', CATEGORY: '类目' }
-export const CHANGE_ACTION_LABELS: Readonly<Record<string, string>> = {
-  PUBLISH: '上架',
-  OFFLINE: '下架',
-  ENABLE: '启用',
-  DISABLE: '停用',
-}
-
 /** 页面上编辑的一项（服务项目、详情项）。code 为空是新项，保存后服务端生成编码。 */
 export interface ItemRow extends Record<string, string> {
   code: string

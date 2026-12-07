@@ -1,7 +1,6 @@
 package com.lowaltitude.inspection.support.application;
 
 import java.time.LocalDate;
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -37,8 +36,7 @@ public class AgreementOpsService {
 
     public record Header(UUID id, String doc, String version, String title, LocalDate effectiveOn, int revision, String status) {}
     public record Section(String title, String body) {}
-    public record Change(int revision, String action, String operatorName, OffsetDateTime changedAt) {}
-    public record Detail(Header document, List<Section> sections, List<Change> history) {}
+    public record Detail(Header document, List<Section> sections) {}
     public record Page(List<Header> items, int total, int page, int size, boolean hasMore) {}
     public record Draft(String doc, String version, String title, LocalDate effectiveOn, Integer revision, List<Section> sections) {}
 
@@ -58,9 +56,7 @@ public class AgreementOpsService {
                 .orElseThrow(() -> new OpsException(Error.MISSING));
         List<Section> sections = db.sql("SELECT title, body FROM platform_agreement_section WHERE agreement_id=? ORDER BY position")
                 .param(id).query(Section.class).list();
-        List<Change> history = db.sql("SELECT revision, action, operator_name, changed_at FROM platform_agreement_change WHERE agreement_id=? ORDER BY revision DESC")
-                .param(id).query(Change.class).list();
-        return new Detail(document, sections, history);
+        return new Detail(document, sections);
     }
 
     @Transactional

@@ -7,7 +7,6 @@ export const agreementTypes = {
 } as const
 export type AgreementType = keyof typeof agreementTypes
 export const statusLabels = { DRAFT: '草稿', SCHEDULED: '待生效', EFFECTIVE: '已生效', ARCHIVED: '历史版本' } as const
-export const actionLabels = { CREATE: '新建草稿', UPDATE: '保存草稿', PUBLISH: '发布版本', DELETE: '删除草稿' } as const
 export interface AgreementHeader {
   id: string
   doc: AgreementType
@@ -29,7 +28,6 @@ export interface Draft {
 export interface Agreement {
   document: AgreementHeader
   sections: Section[]
-  history: {revision: number; action: keyof typeof actionLabels; operatorName: string; changedAt: string}[]
 }
 const base = '/api/v1/ops/agreements'
 export const agreements = {

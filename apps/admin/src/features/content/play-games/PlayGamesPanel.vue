@@ -5,7 +5,6 @@ import DeleteDraftButton from '@/core/ops/DeleteDraftButton.vue'
 import { http } from '@/core/http'
 import { ApiRequestError, errorMessage } from '@/core/http/api-error'
 import { confirmAction } from '@/core/ui/feedback'
-import { formatDateTime } from '@/core/ui/format'
 
 interface Game {
   id: string
@@ -21,9 +20,7 @@ interface Game {
   deletable: boolean
   published: boolean
 }
-interface Change { version: number; action: string; operatorName: string; changedAt: string }
 const api = '/api/v1/ops/experience/play-games'
-const actions: Record<string,string> = {CREATE:'创建', EDIT:'保存草稿', PUBLISH:'发布', OFFLINE:'下架', DELETE:'删除草稿'}
 const palette = [
   { value:'.', name:'空地', symbol:'·' },
   { value:'W', name:'障碍', symbol:'■' },
@@ -32,8 +29,6 @@ const palette = [
 ]
 const rows = ref<Game[]>([])
 const form = ref<Game>()
-const history = ref<Change[]>([])
-const historyError = ref('')
 const brush = ref('S')
 const loading = ref(false)
 const busy = ref(false)
@@ -54,22 +49,12 @@ async function load() {
     if (request === revision) loading.value = false
   }
 }
-async function edit(game?: Game) {
+function edit(game?: Game) {
   formError.value = ''
-  historyError.value = ''
-  history.value = []
   brush.value = 'S'
   form.value = game ? {...game} : {
     id:'', title:'', subtitle:'', skillLabel:'', tone:'VIOLET', avatar:'ROBOT', board:'.'.repeat(25),
     sortOrder:0, version:0, publishedVersion:null, published:false, deletable:false,
-  }
-  if (game) {
-    try {
-      const changes = await http.get<Change[]>(api+'/'+game.id+'/changes')
-      if (form.value?.id === game.id) history.value = changes
-    } catch (failure) {
-      if (form.value?.id === game.id) historyError.value = errorMessage(failure)
-    }
   }
 }
 function paint(index: number) {
@@ -166,13 +151,7 @@ onMounted(load)
         </div>
       </el-form-item>
     </el-form>
-    <el-alert v-if="formError || historyError" type="error" :closable="false" :title="formError || historyError" />
-    <el-table v-if="form?.id" :data="history" size="small" empty-text="尚无运营改动">
-      <el-table-column prop="version" label="版本" width="65" />
-      <el-table-column label="操作"><template #default="{row}">{{ actions[row.action] }}</template></el-table-column>
-      <el-table-column prop="operatorName" label="操作人" />
-      <el-table-column label="时间"><template #default="{row}">{{ formatDateTime(row.changedAt) }}</template></el-table-column>
-    </el-table>
+    <el-alert v-if="formError" type="error" :closable="false" :title="formError" />
     <template #footer><el-button :disabled="busy" @click="form=undefined">取消</el-button>
       <el-button type="primary" :loading="busy" @click="save">保存草稿</el-button></template>
   </el-dialog>

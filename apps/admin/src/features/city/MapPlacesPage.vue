@@ -4,12 +4,11 @@ import { ElMessage } from 'element-plus'
 import { http } from '@/core/http'
 import { errorMessage, isApiError } from '@/core/http/api-error'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
-import { formatDateTime } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import { usePagedList } from '@/core/ui/use-paged-list'
 import CityPicker from '@/features/content/components/CityPicker.vue'
-import { createMapPlacesApi, newPlaceId, type Place, type PlaceChange, type PlaceFilters, type PlaceInput } from './map-places-api'
+import { createMapPlacesApi, newPlaceId, type Place, type PlaceFilters, type PlaceInput } from './map-places-api'
 
 const api = createMapPlacesApi(http)
 const list = usePagedList<Place, PlaceFilters>(api.list, { cityCode: '', keyword: '', status: '' })
@@ -17,10 +16,6 @@ const editing = ref<{ id: string; form: PlaceInput } | null>(null)
 const saving = ref(false)
 const conflict = ref(false)
 const error = ref('')
-const history = ref<Place | null>(null)
-const changes = ref<PlaceChange[]>([])
-const loadingHistory = ref(false)
-const historyError = ref('')
 onMounted(list.load)
 
 function edit(row?: Place) {
@@ -70,17 +65,6 @@ async function toggle(row: Place) {
   } catch (failure) { showError(failure); await list.load() }
   finally { saving.value = false }
 }
-async function showChanges(row: Place) {
-  history.value = row
-  changes.value = []
-  historyError.value = ''
-  loadingHistory.value = true
-  try {
-    const result = await api.changes(row.id)
-    if (history.value?.id === row.id) changes.value = result
-  } catch (failure) { if (history.value?.id === row.id) historyError.value = errorMessage(failure) }
-  finally { if (history.value?.id === row.id) loadingHistory.value = false }
-}
 async function remove(row: Place) {
   if (saving.value || !row.deletable) return
   saving.value = true
@@ -92,10 +76,6 @@ async function remove(row: Place) {
     await list.load()
   } catch (failure) { showError(failure); await list.load() }
   finally { saving.value = false }
-}
-function summary(place: Place) {
-  return [place.cityName, place.name, place.address, place.longitude + ' / ' + place.latitude,
-    '排序 ' + place.sortOrder, place.published ? '启用' : '停用'].join(' · ')
 }
 </script>
 
@@ -119,10 +99,9 @@ function summary(place: Place) {
       <el-table-column label="经纬度" min-width="170"><template #default="{row}">{{ row.longitude }} / {{ row.latitude }}</template></el-table-column>
       <el-table-column prop="sortOrder" label="排序" width="76" />
       <el-table-column label="状态" width="78"><template #default="{row}"><el-tag :type="row.published ? 'success' : 'info'">{{ row.published ? '启用' : '停用' }}</el-tag></template></el-table-column>
-      <el-table-column label="操作" width="220" fixed="right"><template #default="{row}">
+      <el-table-column label="操作" width="160" fixed="right"><template #default="{row}">
         <el-button link type="primary" @click="edit(row as Place)">编辑</el-button>
         <el-button link :disabled="saving" @click="toggle(row as Place)">{{ row.published ? '停用' : '启用' }}</el-button>
-        <el-button link @click="showChanges(row as Place)">改动记录</el-button>
         <el-button v-if="row.deletable" link type="danger" :disabled="saving" @click="remove(row as Place)">删除</el-button>
       </template></el-table-column>
     </PagedTable>
@@ -142,16 +121,4 @@ function summary(place: Place) {
     <template #footer><el-button :disabled="saving" @click="editing = null">{{ conflict ? '返回最新列表' : '取消' }}</el-button>
       <el-button type="primary" :loading="saving" :disabled="conflict" @click="save">保存</el-button></template>
   </el-dialog>
-  <el-drawer :model-value="!!history" :title="(history?.name ?? '') + ' · 改动记录'" size="min(520px, 94vw)" @close="history = null">
-    <div v-loading="loadingHistory">
-      <el-alert v-if="historyError" :title="historyError" type="error" :closable="false"><el-button v-if="history" @click="showChanges(history)">重试</el-button></el-alert>
-      <el-empty v-else-if="!loadingHistory && !changes.length" description="暂无改动记录" />
-      <el-timeline v-else><el-timeline-item v-for="entry in changes" :key="entry.version" :timestamp="formatDateTime(entry.changedAt)">
-        <strong>{{ entry.operatorName }} · 版本 {{ entry.version }}</strong>
-        <p v-if="entry.previous">修改前　{{ summary(entry.previous) }}</p>
-        <p v-if="entry.current">{{ entry.previous ? '修改后' : '新增' }}　{{ summary(entry.current) }}</p>
-        <p v-else>已删除</p>
-      </el-timeline-item></el-timeline>
-    </div>
-  </el-drawer>
 </template>

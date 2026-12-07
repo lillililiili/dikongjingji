@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
  * 专题的新建和编辑：标题、副标题、发布方、城市、起止日期、封面、示例标记；挂的活动、场馆、图文（填稳定 ID，一行一个，
- * App 按 ID 到各自模块读）和商家内容（商家的商品，App 标“广告”，照画板 Topic）；上线、下线；改动记录。
+ * App 按 ID 到各自模块读）和商家内容（商家的商品，App 标“广告”，照画板 Topic）；上线、下线。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
-import ChangeLogTable from '@/core/ops/ChangeLogTable.vue'
 import MediaField from '@/core/ops/MediaField.vue'
 import { publishStatusLabel, publishStatusTag } from '@/core/ops/ops-common'
 import { confirmAction, showError } from '@/core/ui/feedback'
@@ -21,7 +20,6 @@ import { createContentOpsApi, type OpsTopic } from './content-api'
 import {
   LIMITS,
   MISSING_LABELS,
-  SUBJECT_LABELS,
   idsFromText,
   newKey,
   topicForm,
@@ -35,7 +33,7 @@ const route = useRoute()
 const router = useRouter()
 const api = createContentOpsApi(http)
 const form = reactive<TopicForm>(topicForm())
-const editor = useContentEditor<OpsTopic>(api.topic, api.topicChanges, form)
+const editor = useContentEditor<OpsTopic>(api.topic, form)
 const dates = ref<[string, string] | null>(null)
 
 const topicId = computed(() => (route.params.topicId ? String(route.params.topicId) : null))
@@ -89,7 +87,6 @@ async function save(): Promise<void> {
       ? api.updateTopic(current.topicId, topicRequest(form, current.version))
       : api.createTopic(topicRequest(form, null))),
     current ? '保存修改' : '新建草稿',
-    (entity) => entity.topicId,
   )
   if (saved && !current) await router.replace({ name: 'content-topic', params: { topicId: saved.topicId } })
 }
@@ -103,7 +100,7 @@ async function publish(): Promise<void> {
     confirmText: '上线',
   })
   if (!confirmed) return
-  await editor.run(() => api.publishTopic(current.topicId, current.version), '上线', (entity) => entity.topicId)
+  await editor.run(() => api.publishTopic(current.topicId, current.version), '上线')
 }
 
 async function offline(): Promise<void> {
@@ -116,7 +113,7 @@ async function offline(): Promise<void> {
     danger: true,
   })
   if (!confirmed) return
-  await editor.run(() => api.offlineTopic(current.topicId, current.version), '下线', (entity) => entity.topicId)
+  await editor.run(() => api.offlineTopic(current.topicId, current.version), '下线')
 }
 
 onMounted(() => {
@@ -213,11 +210,6 @@ onMounted(() => {
         </el-form-item>
       </el-form>
       <el-alert v-if="problems.length" type="warning" :title="problems.join('；')" :closable="false" show-icon />
-
-      <template v-if="topic">
-        <h3 class="topic-edit__section">改动记录</h3>
-        <ChangeLogTable :changes="editor.changes.value" :error="editor.changesError.value" :loading="editor.changesLoading.value" :subject-labels="SUBJECT_LABELS" />
-      </template>
     </div>
   </PageSection>
 </template>
@@ -258,10 +250,5 @@ onMounted(() => {
 .topic-edit__hint {
   font-size: 12px;
   color: var(--admin-text-secondary);
-}
-
-.topic-edit__section {
-  margin: 8px 0 0;
-  font-size: 15px;
 }
 </style>

@@ -3,7 +3,6 @@ package com.lowaltitude.inspection.proservice.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.lowaltitude.inspection.ops.OpsContractChecker;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.junit.jupiter.api.Test;
 
 /** 契约 contracts/openapi-ops-proservice.yaml 和 OpsProServiceController 逐项对照（S3-1 第三部分）。 */
@@ -24,7 +23,6 @@ class OpsProServiceOpenApiContractTest {
             .response("OpsProServiceCity", ProServiceOpsService.CityView.class)
             .response("OpsProServiceLine", ProServiceOpsService.LineView.class)
             .response("DeletedDraft", ProServiceOpsService.DeletedDraft.class)
-            .response("OpsChange", OpsChangeView.class)
             .request("OpsVersionRequest", OpsProServiceController.VersionRequest.class, "version")
             .request("OpsProServiceLineRequest", OpsProServiceController.LineRequest.class, "label", "detail")
             .request("OpsProServiceRequest", OpsProServiceController.ServiceRequest.class,
@@ -62,7 +60,6 @@ class OpsProServiceOpenApiContractTest {
                 .contains("maxLength: " + ProServiceOpsService.MAX_DETAIL)
                 .contains("maxItems: " + ProServiceOpsService.MAX_ITEMS)
                 .contains("maxItems: " + ProServiceOpsService.MAX_CITIES)
-                .contains("maxItems: " + ProServiceOpsService.CHANGE_HISTORY_LIMIT)
                 .contains("maximum: " + ProServiceOpsService.MAX_AMOUNT_MINOR);
     }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { errorMessage } from '@/core/http/api-error'
 import DeleteDraftButton from '@/core/ops/DeleteDraftButton.vue'
@@ -10,15 +10,13 @@ import PagedTable from '@/core/ui/PagedTable.vue'
 import { useCityNames } from '@/core/ui/use-city-names'
 import { usePagedList } from '@/core/ui/use-paged-list'
 import CityPicker from '@/features/content/components/CityPicker.vue'
-import PageContentHistory from './PageContentHistory.vue'
-import { pageContent, stateLabels, toneLabels, targetLabels, type Slide, type Change } from './page-content'
+import { pageContent, stateLabels, toneLabels, targetLabels, type Slide } from './page-content'
 
 const { cityName } = useCityNames()
 const list = usePagedList((f: {cityCode: string}, page, size) => pageContent.slides(f.cityCode,page,size), {cityCode:''})
 const form = ref<Slide>()
 const busy = ref(false)
 const problem = ref('')
-const history = shallowRef<() => Promise<Change[]>>()
 const fields = [
   ['tag','标签',60], ['titleFirst','标题第一行',60], ['titleSecond','标题第二行',60],
   ['descriptionFirst','说明第一行',120], ['descriptionSecond','说明第二行',120],
@@ -29,7 +27,6 @@ const ready = computed(() => form.value && form.value.cityCode && form.value.ima
 const backgrounds: Record<string,string> = {SKY:'#dceefa',SUN:'#ffe9cb',VIOLET:'#ede3fc',MINT:'#d9f2eb'}
 function edit(row?: Slide) {
   problem.value = ''
-  history.value = row ? () => pageContent.slideChanges(row) : undefined
   form.value = row ? {...row} : {id:'',version:0,deletable:false,cityCode:list.filters.cityCode,sortOrder:0,tag:'',titleFirst:'',
     titleSecond:'',descriptionFirst:'',descriptionSecond:'',actionLabel:'',imageUrl:'',imageAlt:'',
     tone:'SKY',target:'ACTIVITY',status:'DRAFT'}
@@ -89,7 +86,6 @@ onMounted(() => list.load())
           </div>
         </el-form-item>
       </el-form>
-      <PageContentHistory v-if="history" :load="history" />
       <el-alert v-if="problem" type="error" :title="problem" :closable="false" />
       <template #footer>
         <el-button :disabled="busy" @click="form=undefined">取消</el-button>

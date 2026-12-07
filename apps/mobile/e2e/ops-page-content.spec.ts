@@ -90,9 +90,6 @@ test('轮播草稿在运营后台编辑并发布，App 按城市和顺序展示�
     expect((await refreshed).status()).toBe(200)
     await expect(app.getByTestId('home-carousel-slide-'+id)).toHaveCount(0)
     expect((await request.get(image)).status()).toBe(404)
-    const history=await json(request,item+'/changes',headers)
-    expect(history.map((h: {status:string})=>h.status)).toEqual(['OFFLINE','PUBLISHED','DRAFT'])
-    expect(history[0].operatorName).toBeTruthy()
     expect((await request.get(API+'/api/v1'+slides)).status()).toBe(401)
     const buyer=await apiLogin(request,BUYER)
     expect(buyer).toBeTruthy()
@@ -156,7 +153,6 @@ test('巡检入口在后台编辑全国默认，城市覆盖场景与横幅，�
       if(type==='HERO') expect(current.hero.title).toBe('全国巡检'+marker)
       else if(type==='SCENE') expect(current.categories.find((c:{code:string})=>c.code===code)).toMatchObject({name:initial.name})
       else expect(current[type==='PROCESS'?'processSteps':'guarantees']).not.toContainEqual(expect.objectContaining({code}))
-      expect((await json(request,path+'/'+id+'/changes',headers))[0].status).toBe('INACTIVE')
     }
   }finally{
     expect((await request.put(API+'/api/v1'+path+'/'+global.id,{headers,data:{...global,version:global.version+1}})).status()).toBe(200)
@@ -197,8 +193,6 @@ test('运营上传并绑定巡检交付样图，详情同步显示，冲突与�
   expect((await request.put(API+'/api/v1'+path,{headers,data:{imageUrl:sample.imageUrl,version:service.version+1}})).status()).toBe(204)
   expect((await read()).image?.url??null).toBe(sample.imageUrl)
   expect((await request.get(guest)).status()).toBe(404)
-  const changes=await json(request,base+'/changes',headers)
-  expect(JSON.stringify(changes)).toContain('更新交付样图')
 })
 
 test('已有上线活动缺少报名须知，表单在保存前和接口拒绝后都显示中文字段名', async ({page, request}) => {

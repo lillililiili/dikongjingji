@@ -47,7 +47,6 @@ function detail(status: OpsProductStatus) {
     skus: [],
     offers: [],
     publishBlockers: ['SUMMARY_MISSING'],
-    operations: [],
   }
 }
 
@@ -122,18 +121,19 @@ describe('商品的编辑和删除', () => {
     http.get.mockResolvedValueOnce({ items: [summary('p-1', 'DRAFT'), summary('p-2', 'PUBLISHED'), summary('p-3', 'OFFLINE')],
       page: 1, size: 20, total: 3 })
       .mockResolvedValueOnce([
-        { id: 'p-1', origin: 'RECORDED_CREATION', hasRecordedChanges: false },
-        { id: 'p-2', origin: 'DEVELOPMENT_SEED', hasRecordedChanges: true },
-        { id: 'p-3', origin: 'UNVERIFIED', hasRecordedChanges: false },
+        { id: 'p-1', origin: 'RECORDED_CREATION' },
+        { id: 'p-2', origin: 'DEVELOPMENT_SEED' },
+        { id: 'p-3', origin: 'UNVERIFIED' },
       ])
     const { wrapper } = await mountPage(ProductListPage, false)
     expect(wrapper.findAll('[data-testid="product-edit"]')).toHaveLength(3)
     expect(wrapper.find('[data-testid="product-remove"]').exists()).toBe(false)
     expect(http.get).toHaveBeenCalledWith('/api/v1/ops/data-origins/PRODUCT', { ids: 'p-1,p-2,p-3' }, expect.any(AbortSignal))
     expect(wrapper.text()).toContain('数据来源')
-    for (const label of ['业务录入', '预置示例', '有变更记录', '来源待核实']) {
+    for (const label of ['业务录入', '预置示例', '来源待核实']) {
       expect(wrapper.text()).toContain(label)
     }
+    expect(wrapper.text()).not.toContain('有变更记录')
   })
 
   it('商家删除自己草稿后返回列表，已上架过的商品及运营查看的商家商品保留', async () => {

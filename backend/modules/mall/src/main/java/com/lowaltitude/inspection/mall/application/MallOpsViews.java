@@ -47,15 +47,10 @@ public final class MallOpsViews {
                                OffsetDateTime updatedAt, int version) {
     }
 
-    public record OpsCatalogOperationView(UUID operationId, OpsCatalogAction action, String detail,
-                                          String operatorName, OffsetDateTime occurredAt) {
-    }
-
     public record OpsProductDetailView(OpsProductView product, List<String> sellingPoints, List<OpsSpecView> specs,
                                        List<OpsPackItemView> packItems, List<String> gallery,
                                        List<OpsIntroBlockView> introBlocks, List<OpsSkuView> skus,
-                                       List<OpsOfferView> offers, List<OpsPublishBlocker> publishBlockers,
-                                       List<OpsCatalogOperationView> operations) {
+                                       List<OpsOfferView> offers, List<OpsPublishBlocker> publishBlockers) {
     }
 
     /** created 为 false 表示同一个幂等键重放。 */

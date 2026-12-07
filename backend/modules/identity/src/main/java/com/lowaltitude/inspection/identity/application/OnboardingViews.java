@@ -50,12 +50,8 @@ record OpsAccountView(UUID accountId, String loginName, String displayName, Stri
                       OffsetDateTime createdAt) {
 }
 
-record OpsOperationView(UUID operationId, OpsOrganizationAction action, String detail, String operatorName,
-                        OffsetDateTime occurredAt) {
-}
-
 /**
- * 机构详情：资料、附件、账号、能授的角色、服务商资料的状态（1.1.0，企业客户为 null）和最近 50 条操作记录。
+ * 机构详情：资料、附件、账号、能授的角色和服务商资料的状态（1.1.0，企业客户为 null）。
  */
 record OpsOrganizationDetailView(
         OpsOrganizationView organization,
@@ -63,8 +59,7 @@ record OpsOrganizationDetailView(
         List<OpsAttachmentView> attachments,
         List<OpsAccountView> accounts,
         List<OpsGrantableRole> grantableRoles,
-        OnboardingPorts.ProviderProfileStatus providerProfileStatus,
-        List<OpsOperationView> operations
+        OnboardingPorts.ProviderProfileStatus providerProfileStatus
 ) {
 }
 

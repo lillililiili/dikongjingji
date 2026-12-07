@@ -36,7 +36,6 @@ import com.lowaltitude.inspection.course.infrastructure.persistence.CourseOpsMap
 import com.lowaltitude.inspection.course.infrastructure.persistence.CourseOpsMapper.ChapterRow;
 import com.lowaltitude.inspection.course.infrastructure.persistence.CourseOpsMapper.LearnerRow;
 import com.lowaltitude.inspection.course.infrastructure.persistence.CourseOpsMapper.SummaryRow;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import com.lowaltitude.inspection.ops.common.OpsText;
 import org.springframework.transaction.annotation.Transactional;
@@ -171,12 +170,6 @@ public class CourseOpsService {
         return view(requireOwnedCourse(organizationId, courseId));
     }
 
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> changesForOrg(UUID organizationId, UUID courseId) {
-        requireOwnedCourse(organizationId, courseId);
-        return changes(courseId);
-    }
-
     @Transactional
     public OpsCourseView createForOrg(UUID organizationId, CreateCommand command, Operator operator) {
         UUID orgId = Objects.requireNonNull(organizationId, "organizationId");
@@ -254,15 +247,6 @@ public class CourseOpsService {
     @Transactional(readOnly = true)
     public OpsCourseView course(UUID courseId) {
         return view(found(courseId));
-    }
-
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> changes(UUID courseId) {
-        found(courseId);
-        return mapper.findChanges(courseId, MAX_CHANGES).stream()
-                .map(row -> new OpsChangeView(row.id(), "COURSE", row.courseId(), row.action(), row.summary(),
-                        row.operatorName(), row.changedAt()))
-                .toList();
     }
 
     // ---- 写 ----

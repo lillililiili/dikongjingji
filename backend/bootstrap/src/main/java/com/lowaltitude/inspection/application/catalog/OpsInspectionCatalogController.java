@@ -11,7 +11,6 @@ import com.lowaltitude.inspection.application.catalog.InspectionCatalogOpsServic
 import com.lowaltitude.inspection.application.catalog.InspectionCatalogOpsService.ServicePageView;
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -76,12 +75,6 @@ public final class OpsInspectionCatalogController {
                 actor.displayName());
     }
 
-    @GetMapping(CATEGORY + "/changes")
-    public List<OpsChangeView> categoryChanges(Authentication authentication, @PathVariable String categoryCode) {
-        actors.operator(authentication);
-        return service.categoryChanges(categoryCode);
-    }
-
     // ---- 服务 ----
 
     @GetMapping(SERVICES)
@@ -140,12 +133,6 @@ public final class OpsInspectionCatalogController {
                                      @RequestBody VersionRequest request) {
         OpsActor actor = actors.operator(authentication);
         return service.offline(serviceId, request.version(), actor.accountId(), actor.displayName());
-    }
-
-    @GetMapping(SERVICE + "/changes")
-    public List<OpsChangeView> serviceChanges(Authentication authentication, @PathVariable UUID serviceId) {
-        actors.operator(authentication);
-        return service.serviceChanges(serviceId);
     }
 
     record CategoryCreateRequest(String code, String name, String subtitle, String parentCode, Integer sortOrder) {

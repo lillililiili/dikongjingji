@@ -1,5 +1,4 @@
 import type { ApiClient } from '@/core/http/api-client'
-import type { OpsChange } from '@/core/ops/ops-common'
 import { charCount } from '@/core/ui/format'
 import type { Page } from '@/core/ui/use-paged-list'
 import type { ProviderProfile, TagType } from '@/features/provider-profile/provider-profile-api'
@@ -7,7 +6,7 @@ import type { ProviderProfile, TagType } from '@/features/provider-profile/provi
 // 契约 contracts/openapi-ops-proservice.yaml 1.1.0 的“服务商资料审核”（/api/v1/ops/provider-profiles…，只给平台运营）：
 // 服务商在工作台提交主页资料，这里看待审核的、通过或驳回（驳回写原因）。通过后 App 服务商主页显示这一份；驳回后主页
 // 仍显示上一份通过的。审核带详情里读到的 version，不对 409 OPS_VERSION_CONFLICT（服务商又提交了一份）；没有待审核的
-// 409 OPS_STATUS_UNCHANGED。每次审核记一条改动记录。
+// 409 OPS_STATUS_UNCHANGED。
 
 export type OpsProviderProfileStatus = 'PENDING' | 'APPROVED' | 'REJECTED'
 export type ReviewDecision = 'APPROVE' | 'REJECT'
@@ -32,7 +31,6 @@ export interface OpsProviderProfile {
   submittedAt: string
   reviewedAt: string | null
   version: number
-  changes: OpsChange[]
 }
 
 export interface ProviderProfileFilters {
@@ -47,17 +45,6 @@ export const OPS_REVIEW_STATUS: ReadonlyArray<{ value: OpsProviderProfileStatus,
 
 export function reviewStatus(status: OpsProviderProfileStatus) {
   return OPS_REVIEW_STATUS.find((option) => option.value === status) ?? OPS_REVIEW_STATUS[0]!
-}
-
-/** 改动记录的对象和动作（契约的 OpsChange 枚举里还没有这两样，后端给什么编码就按这里翻，没登记的原样显示）。 */
-export const CHANGE_SUBJECT_LABELS: Readonly<Record<string, string>> = {
-  PROVIDER_PROFILE: '服务商资料',
-  PROFILE: '服务商资料',
-}
-export const CHANGE_ACTION_LABELS: Readonly<Record<string, string>> = {
-  APPROVE: '通过',
-  REJECT: '驳回',
-  SUBMIT: '提交',
 }
 
 export const REJECT_REASON_MAX = 200

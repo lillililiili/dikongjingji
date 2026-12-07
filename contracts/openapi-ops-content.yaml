@@ -36,8 +36,8 @@ info:
       OPS_CONTENT_PRODUCT_UNKNOWN；App 上标“广告”，显示“<商家名>发布”。
     - 视频：时长 1–3600 秒、横竖屏、一句话说明 ≤200 字、话题最多 5 个（每个 ≤20 字，不带空白，# 会去掉）、运营排序 rank
       0–9999（大的在前，再按发布时间）。图文没有运营排序：发现页按发布时间排，运营用发布时间控制先后。
-    - 每次新建、修改、上线、下线都记一条改动记录（OpsChange：对象类型 ARTICLE / VIDEO / TOPIC、动作 CREATE / UPDATE /
-      PUBLISH / OFFLINE、说明、操作人显示名、时间），只追加，详情里能看到最近 50 条。
+    - 每次新建、修改、上线、下线都记一条改动记录（对象类型 ARTICLE / VIDEO / TOPIC、动作 CREATE / UPDATE /
+      PUBLISH / OFFLINE、说明、操作人显示名、时间），只追加。
     - 列表按最近修改排，关键词搜标题和作者（最多 20 字，% 和 _ 会被去掉）。
 
     Bodies are returned bare, errors use the shared ApiError, like the other contracts.
@@ -245,32 +245,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-  /api/v1/ops/content/articles/{articleId}/changes:
-    get:
-      operationId: "listOpsContentArticleChanges"
-      summary: "这篇图文最近 50 条改动记录，新的在前"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/ArticleId"
-      responses:
-        "200":
-          description: "改动记录"
-          content:
-            application/json:
-              schema:
-                type: "array"
-                maxItems: 50
-                items:
-                  $ref: "#/components/schemas/OpsChange"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
   /api/v1/ops/content/videos:
     get:
       operationId: "listOpsContentVideos"
@@ -467,32 +441,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-  /api/v1/ops/content/videos/{videoId}/changes:
-    get:
-      operationId: "listOpsContentVideoChanges"
-      summary: "这条视频最近 50 条改动记录，新的在前"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/VideoId"
-      responses:
-        "200":
-          description: "改动记录"
-          content:
-            application/json:
-              schema:
-                type: "array"
-                maxItems: 50
-                items:
-                  $ref: "#/components/schemas/OpsChange"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
   /api/v1/ops/content/topics:
     get:
       operationId: "listOpsContentTopics"
@@ -689,32 +637,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
-  /api/v1/ops/content/topics/{topicId}/changes:
-    get:
-      operationId: "listOpsContentTopicChanges"
-      summary: "这个专题最近 50 条改动记录，新的在前"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/TopicId"
-      responses:
-        "200":
-          description: "改动记录"
-          content:
-            application/json:
-              schema:
-                type: "array"
-                maxItems: 50
-                items:
-                  $ref: "#/components/schemas/OpsChange"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     bearerAuth:
@@ -1262,32 +1184,6 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/OpsTopicSummary"
-    OpsChange:
-      type: "object"
-      additionalProperties: false
-      required: [changeId, subjectType, subjectId, action, summary, operatorName, changedAt]
-      properties:
-        changeId:
-          type: "string"
-          format: "uuid"
-        subjectType:
-          type: "string"
-          enum: [ARTICLE, VIDEO, TOPIC]
-        subjectId:
-          type: "string"
-          format: "uuid"
-        action:
-          type: "string"
-          enum: [CREATE, UPDATE, PUBLISH, OFFLINE, IMPORT, DELETE]
-        summary:
-          type: "string"
-          maxLength: 200
-        operatorName:
-          type: "string"
-          description: "操作时运营账号的显示名"
-        changedAt:
-          type: "string"
-          format: "date-time"
     OpsArticleRequest:
       type: "object"
       additionalProperties: false

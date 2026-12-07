@@ -19,7 +19,6 @@ import java.util.UUID;
 import com.lowaltitude.inspection.identity.application.OrganizationOnboardingService;
 import com.lowaltitude.inspection.ops.OpsContractChecker;
 import com.lowaltitude.inspection.ops.OpsTestSupport;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -41,7 +40,6 @@ class OpsLiveTest {
             .response("OpsLiveHost", OpsLiveHostView.class)
             .response("OpsLiveRoom", LiveOpsService.OpsLiveRoomView.class)
             .response("OpsLiveRoomPage", LiveOpsService.OpsLiveRoomPageView.class)
-            .response("OpsChange", OpsChangeView.class)
             .request("OpsLiveEndRequest", OpsLiveController.EndRequest.class, "note", "version")
             .request("OpsLiveReplayRequest", OpsLiveController.ReplayRequest.class,
                     "replayUrl", "replayPlatformName", "version")
@@ -54,7 +52,6 @@ class OpsLiveTest {
         checker.verifyOpsErrors("OpsLiveErrorCode", LiveOpsService.Error.values());
         assertThat(checker.text()).contains("maximum: " + LiveOpsService.MAX_PAGE_SIZE)
                 .contains("maxLength: " + LiveOpsService.MAX_NOTE)
-                .contains("maxItems: " + LiveOpsService.CHANGE_LIMIT)
                 .contains("maxItems: " + OrganizationOnboardingService.MAX_LIVE_HOSTS);
     }
 
@@ -109,7 +106,7 @@ class OpsLiveTest {
                 .thenThrow(new OpsException(LiveOpsService.Error.ROOM_ENDED));
         when(service.setReplay(ROOM, "https://replay.example.com/1", "示例", 1, OpsTestSupport.OPERATOR_ID,
                 OpsTestSupport.OPERATOR_NAME)).thenThrow(new OpsException(LiveOpsService.Error.ROOM_NOT_ENDED));
-        when(service.changes(ROOM)).thenThrow(new OpsException(LiveOpsService.Error.NOT_FOUND));
+        when(service.room(ROOM)).thenThrow(new OpsException(LiveOpsService.Error.NOT_FOUND));
 
         mockMvc.perform(post("/api/v1/ops/live/rooms/" + ROOM + "/end").principal(OpsTestSupport.operator())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"x\",\"version\":1}"))
@@ -120,7 +117,7 @@ class OpsLiveTest {
                                 "{\"replayUrl\":\"https://replay.example.com/1\",\"replayPlatformName\":\"示例\",\"version\":1}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OPS_LIVE_ROOM_NOT_ENDED"));
-        mockMvc.perform(get("/api/v1/ops/live/rooms/" + ROOM + "/changes").principal(OpsTestSupport.operator()))
+        mockMvc.perform(get("/api/v1/ops/live/rooms/" + ROOM).principal(OpsTestSupport.operator()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_NOT_FOUND"));
     }

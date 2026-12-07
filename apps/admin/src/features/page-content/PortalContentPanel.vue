@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { ref, shallowRef, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { errorMessage } from '@/core/http/api-error'
 import MediaField from '@/core/ops/MediaField.vue'
 import { useCityNames } from '@/core/ui/use-city-names'
 import CityPicker from '@/features/content/components/CityPicker.vue'
 import type { OpsInspectionCategory } from '@/features/inspection-catalog/inspection-catalog-api'
-import PageContentHistory from './PageContentHistory.vue'
-import { pageContent, typeLabels, stateLabels, type Portal, type Change } from './page-content'
+import { pageContent, typeLabels, stateLabels, type Portal } from './page-content'
 
 defineProps<{categories: OpsInspectionCategory[]}>()
 const { cityName } = useCityNames()
@@ -18,7 +17,6 @@ const error = ref('')
 const problem = ref('')
 const loading = ref(false)
 const saving = ref(false)
-const history = shallowRef<() => Promise<Change[]>>()
 let loadId = 0
 async function load() {
   const seq = ++loadId; loading.value=true; error.value=''; rows.value=[]
@@ -30,7 +28,6 @@ async function load() {
 }
 function edit(p?: Portal) {
   problem.value=''
-  history.value=p ? () => pageContent.portalChanges(p) : undefined
   form.value=p ? {...p} : {id:'',cityCode:city.value||null,contentType:'HERO',itemCode:'DEFAULT',title:'',
     subtitle:'',highlightedText:'',imageUrl:'',sortOrder:10,status:'ACTIVE',version:0}
 }
@@ -81,7 +78,6 @@ watch(city,load,{immediate:true})
       <el-form-item label="状态"><el-select v-model="form.status" :disabled="form.contentType==='HERO' && !form.cityCode">
         <el-option value="ACTIVE" label="启用" /><el-option value="INACTIVE" label="停用" /></el-select></el-form-item>
     </el-form>
-    <PageContentHistory v-if="history" :load="history" />
     <el-alert v-if="problem" type="error" :title="problem" :closable="false" />
     <template #footer><el-button :disabled="saving" @click="form=undefined">取消</el-button><el-button type="primary" :loading="saving" @click="save">保存</el-button></template>
   </el-dialog>

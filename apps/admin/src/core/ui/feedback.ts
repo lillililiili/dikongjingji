@@ -28,16 +28,12 @@ export async function confirmAction(options: ConfirmOptions): Promise<boolean> {
   }
 }
 
-/**
- * 操作留痕提示：写操作成功后告诉操作人“已记录”——后端每个运营写接口都把操作人、时间和说明写进对应的记录
- * （城市改动记录、机构操作记录、反馈的处理人），这里提示去哪儿看。
- */
-export function notifyRecorded(action: string, where: string): void {
+/** 写操作成功提示。 */
+export function notifyRecorded(action: string, _where?: string): void {
   ElNotification({
     type: 'success',
     title: `已${action}`,
-    message: `操作人和时间已记录，可在“${where}”里查看。`,
-    duration: 4000,
+    duration: 3000,
   })
 }
 

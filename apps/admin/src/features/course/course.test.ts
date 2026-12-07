@@ -252,7 +252,7 @@ describe('目录', () => {
 })
 
 describe('接口请求形状', () => {
-  it('列表、详情、新建、改资料、改目录、上架、下架、改动记录', async () => {
+  it('列表、详情、新建、改资料、改目录、上架、下架', async () => {
     const { http, calls } = fakeHttp()
     const api = createCourseApi(http)
     const course = onlineCourse()
@@ -264,7 +264,6 @@ describe('接口请求形状', () => {
     await api.saveOutline(course.courseId, outlineFormOf(course.chapters), course.version)
     await api.publish(course.courseId, 4)
     await api.unlist(course.courseId, 5)
-    await api.changes(course.courseId)
     await api.removeDraft(course.courseId, 6)
 
     const one = `/api/v1/ops/courses/${course.courseId}`
@@ -281,7 +280,6 @@ describe('接口请求形状', () => {
     expect(calls[4]!.body).toMatchObject({ version: 4, chapters: [{ chapterId: 'f1000000-0000-4000-8000-000000000001' }] })
     expect(calls[5]).toEqual({ method: 'POST', path: `${one}/list`, body: { version: 4 } })
     expect(calls[6]).toEqual({ method: 'POST', path: `${one}/unlist`, body: { version: 5 } })
-    expect(calls[7]).toEqual({ method: 'GET', path: `${one}/changes`, query: undefined })
     expect(http.delete).toHaveBeenCalledWith(one, { query: { version: 6 } })
   })
 })

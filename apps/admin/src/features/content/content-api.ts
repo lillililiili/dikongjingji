@@ -1,5 +1,5 @@
 import type { ApiClient } from '@/core/http/api-client'
-import type { OpsChange, PublishStatus } from '@/core/ops/ops-common'
+import type { PublishStatus } from '@/core/ops/ops-common'
 import type { Page } from '@/core/ui/use-paged-list'
 
 // 契约 contracts/openapi-ops-content.yaml 1.0.0：运营端“发现内容”（图文、视频、专题）。
@@ -230,7 +230,6 @@ export function createContentOpsApi(http: ApiClient) {
       http.post<OpsArticle>(`${articles}/${id(articleId)}/publish`, { version, publishAt }),
     offlineArticle: (articleId: string, version: number) =>
       http.post<OpsArticle>(`${articles}/${id(articleId)}/offline`, { version }),
-    articleChanges: (articleId: string) => http.get<OpsChange[]>(`${articles}/${id(articleId)}/changes`),
 
     videos(filters: Omit<ContentFilters, 'kind'>, page: number, size: number): Promise<Page<OpsContentSummary>> {
       return http.get<Page<OpsContentSummary>>(videos, {
@@ -244,7 +243,6 @@ export function createContentOpsApi(http: ApiClient) {
       http.post<OpsVideo>(`${videos}/${id(videoId)}/publish`, { version, publishAt }),
     offlineVideo: (videoId: string, version: number) =>
       http.post<OpsVideo>(`${videos}/${id(videoId)}/offline`, { version }),
-    videoChanges: (videoId: string) => http.get<OpsChange[]>(`${videos}/${id(videoId)}/changes`),
 
     topics(filters: TopicFilters, page: number, size: number): Promise<Page<OpsTopicSummary>> {
       return http.get<Page<OpsTopicSummary>>(topics, {
@@ -258,7 +256,6 @@ export function createContentOpsApi(http: ApiClient) {
       http.post<OpsTopic>(`${topics}/${id(topicId)}/publish`, { version }),
     offlineTopic: (topicId: string, version: number) =>
       http.post<OpsTopic>(`${topics}/${id(topicId)}/offline`, { version }),
-    topicChanges: (topicId: string) => http.get<OpsChange[]>(`${topics}/${id(topicId)}/changes`),
   }
 }
 

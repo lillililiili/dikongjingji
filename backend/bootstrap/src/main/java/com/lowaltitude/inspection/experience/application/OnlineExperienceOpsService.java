@@ -1,6 +1,5 @@
 package com.lowaltitude.inspection.experience.application;
 
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -45,7 +44,6 @@ public class OnlineExperienceOpsService {
                         Integer trialMinutes, String videoUrl, UUID courseId, UUID previousCourseId) {}
     public record Page(List<Item> items, long total, int page, int size, boolean hasMore) {}
     public record Choice(UUID id, String name, String mediaUrl) {}
-    public record Change(int version, String action, String operatorName, OffsetDateTime changedAt) {}
 
     public Page list(String keyword, Status status, Type type, int page, int size) {
         OpsText.page(page, size, 50);
@@ -75,11 +73,6 @@ public class OnlineExperienceOpsService {
         return db.sql(sql+" LIMIT 40").param("q","%"+q+"%").query(Choice.class).list();
     }
 
-    public List<Change> changes(UUID id) {
-        item(id);
-        return db.sql("SELECT version,action,operator_name,changed_at FROM experience_item_change WHERE experience_id=? ORDER BY version DESC")
-                .param(id).query(Change.class).list();
-    }
     public Item item(UUID id) {
         return db.sql(COLUMNS+" WHERE i.id=? AND i.status <> 'DELETED'").param(id)
                 .query(Item.class).optional().orElseThrow(() -> new OpsException(VenueOpsError.NOT_FOUND));

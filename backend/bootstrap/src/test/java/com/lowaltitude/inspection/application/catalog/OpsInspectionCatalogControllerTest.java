@@ -81,7 +81,7 @@ class OpsInspectionCatalogControllerTest {
                 .thenThrow(new OpsException(InspectionCatalogOpsError.VERSION_CONFLICT));
         when(service.changeCategoryStatus("POWER", "INACTIVE", 0, OpsTestSupport.OPERATOR_ID,
                 OpsTestSupport.OPERATOR_NAME)).thenThrow(new OpsException(InspectionCatalogOpsError.CATEGORY_IN_USE));
-        when(service.serviceChanges(SERVICE_ID)).thenThrow(new OpsException(InspectionCatalogOpsError.NOT_FOUND));
+        when(service.service(SERVICE_ID)).thenThrow(new OpsException(InspectionCatalogOpsError.NOT_FOUND));
         when(service.updateService(eq(SERVICE_ID), any(), eq(5), eq(OpsTestSupport.OPERATOR_ID),
                 eq(OpsTestSupport.OPERATOR_NAME))).thenThrow(new IllegalArgumentException("title is required"));
 
@@ -101,7 +101,7 @@ class OpsInspectionCatalogControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"INACTIVE\",\"version\":0}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OPS_INSPECTION_CATEGORY_IN_USE"));
-        mockMvc.perform(get("/api/v1/ops/inspection/services/" + SERVICE_ID + "/changes")
+        mockMvc.perform(get("/api/v1/ops/inspection/services/" + SERVICE_ID)
                         .principal(OpsTestSupport.operator()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_NOT_FOUND"));

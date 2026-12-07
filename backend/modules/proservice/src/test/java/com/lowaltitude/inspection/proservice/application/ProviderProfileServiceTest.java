@@ -70,8 +70,8 @@ class ProviderProfileServiceTest {
         assertThat(service.mine(EAGLE).status()).isEqualTo(ReviewStatus.REJECTED);
         assertThat(service.published(EAGLE)).get().extracting(ProviderProfileService.ProfileView::legalEntity)
                 .isEqualTo("示例鹰眼智能科技有限公司");
-        assertThat(service.detail(EAGLE).changes()).extracting(change -> change.action())
-                .containsExactly("REJECT", "SUBMIT", "APPROVE", "SUBMIT");
+        assertThat(mapper.changes).extracting(ProviderProfileMapper.ChangeRow::action)
+                .containsExactly("SUBMIT", "APPROVE", "SUBMIT", "REJECT");
         assertThat(service.list("REJECTED", 1, 20).items()).singleElement()
                 .satisfies(row -> assertThat(row.providerName()).isEqualTo("鹰眼智能巡检"));
     }
