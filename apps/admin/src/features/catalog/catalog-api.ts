@@ -379,6 +379,11 @@ export function createCatalogApi(http: ApiClient, base: string = OPS_CATALOG_BAS
       return http.post<OpsProductDetail>(`${one(productId)}/offers/${encodeURIComponent(offerId)}/status`,
         { action, version })
     },
+    /** 平台运营删除未使用的停用供给（仅运营端接口提供）。 */
+    removeOffer(productId: string, offerId: string, version: number): Promise<OpsProductDetail> {
+      return http.delete<OpsProductDetail>(`${one(productId)}/offers/${encodeURIComponent(offerId)}`,
+        { query: { version } })
+    },
     uploadMedia(file: File): Promise<OpsMedia> {
       const form = new FormData()
       form.append('file', file, file.name)

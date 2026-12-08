@@ -59,6 +59,17 @@ class OpsCatalogControllerTest {
     }
 
     @Test
+    void deletesUnusedDisabledOfferWithDisplayedVersion() throws Exception {
+        UUID offerId = UUID.randomUUID();
+        when(catalog.deleteOffer(PRODUCT, offerId, 2, OPERATOR)).thenReturn(detail());
+        mockMvc.perform(delete("/api/v1/ops/catalog/products/{id}/offers/{offerId}", PRODUCT, offerId)
+                        .param("version", "2").principal(OpsTestSupport.operator()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.product.productId").value(PRODUCT.toString()));
+        verify(catalog).deleteOffer(PRODUCT, offerId, 2, OPERATOR);
+    }
+
+    @Test
     void createAnswers201ThenReplays200AndNeedsTheIdempotencyKey() throws Exception {
         UUID key = UUID.randomUUID();
         when(catalog.create(key, "ROBOT", "编程机器人", "BUY", OPERATOR))

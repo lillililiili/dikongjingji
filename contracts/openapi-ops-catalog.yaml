@@ -1,8 +1,11 @@
 openapi: "3.1.0"
 info:
   title: "Ops Catalog API"
-  version: "1.5.0"
+  version: "1.6.0"
   description: |-
+    1.6.0（2026-12-08）：平台运营可删除未使用的停用供给（DELETE /api/v1/ops/catalog/products/{productId}/offers/{offerId}，商城迁移 V012，
+    OpsCatalogAction 加 OFFER_DELETE，错误码加 OPS_OFFER_NOT_DELETABLE）。仅 status 为 DISABLED 且未被订单、售后、库存预占、购物车、
+    商品询价或租赁询价引用的供给可删除；商家自建草稿上的共售商家供给被运营停用并移除后，草稿恢复为可由原商家自行删除。
     1.5.0（2026-12-01）：平台运营可删除平台自行创建的未使用商品草稿。列表与详情的 deletable 给出创建方能否删除。
     已上架过、有导入记录、不能核实创建来源、被订单询价或其他业务引用的商品保留。删除后资料及审计记录保留，再次导入同一 ID 不会恢复。
     1.4.0：供给库存 stockQuantity 表示当时可售件数。待付款订单预占时减少，未付款关闭时归还。
@@ -438,6 +441,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: "deleteOpsOffer"
+      summary: "删除一条未使用的停用供给（启用中或已有业务引用的回 409 OPS_OFFER_NOT_DELETABLE）"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ProductId"
+        - $ref: "#/components/parameters/OfferId"
+        - name: "version"
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            minimum: 0
+      responses:
+        "200":
+          description: "删除后的商品详情（不再含这条供给）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsProductDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "OPS_VERSION_CONFLICT：供给版本变化；OPS_OFFER_NOT_DELETABLE：供给处于启用中，或已被订单、购物车、询价、库存预占引用。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/ops/catalog/products/{productId}/offers/{offerId}/status:
     post:
       operationId: "changeOpsOfferStatus"
@@ -707,7 +745,7 @@ components:
       enum: [OPS_VERSION_CONFLICT, OPS_IDEMPOTENCY_KEY_REUSED, OPS_STATUS_UNCHANGED, OPS_PRODUCT_INCOMPLETE,
              OPS_OFFER_INCOMPLETE, OPS_OFFER_DUPLICATE, OPS_SKU_LIMIT, OPS_MERCHANT_UNKNOWN, OPS_MERCHANT_NOT_COLLECTING,
              OPS_CITY_UNKNOWN, OPS_MEDIA_URL_UNCONTROLLED, OPS_FILE_STORE_UNAVAILABLE, OPS_SUB_MCHID_PLACEHOLDER,
-             OPS_MERCHANT_NOT_QUALIFIED, OPS_PRODUCT_NOT_DELETABLE]
+             OPS_MERCHANT_NOT_QUALIFIED, OPS_PRODUCT_NOT_DELETABLE, OPS_OFFER_NOT_DELETABLE]
     MallCategory:
       type: "string"
       description: "DRONE 无人机；ROBOT 机器人；PARTS 配件；RENTAL 租赁；COURSE 课程"

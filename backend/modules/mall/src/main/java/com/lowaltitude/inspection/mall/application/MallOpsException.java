@@ -35,7 +35,9 @@ public final class MallOpsException extends RuntimeException {
         /** 机构资质还没审核通过，不能上架（商家工作台和平台运营代上架都拦）。 */
         MERCHANT_NOT_QUALIFIED,
         /** 不是草稿，不能删除（上架过的只能下架）。 */
-        PRODUCT_NOT_DELETABLE
+        PRODUCT_NOT_DELETABLE,
+        /** 供给正在启用或已被订单、购物车、询价、库存预占引用，不能删除。 */
+        OFFER_NOT_DELETABLE
     }
 
     private final Error error;
