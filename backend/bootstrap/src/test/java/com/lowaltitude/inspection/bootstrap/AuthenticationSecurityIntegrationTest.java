@@ -73,7 +73,6 @@ import org.springframework.test.web.servlet.MockMvc;
         com.lowaltitude.inspection.application.reservation.InspectionDemandBookingService.class,
         com.lowaltitude.inspection.infrastructure.persistence.PlatformMapPlaceMapper.class,
         com.lowaltitude.inspection.support.infrastructure.persistence.AgreementMapper.class,
-        com.lowaltitude.inspection.experience.infrastructure.persistence.PlayGameMapper.class,
         // S3-1 运营端
         com.lowaltitude.inspection.application.city.CityOperationsService.class,
         com.lowaltitude.inspection.identity.application.OrganizationOnboardingService.class,
@@ -540,13 +539,12 @@ class AuthenticationSecurityIntegrationTest {
         }
     }
 
-    // 线上体验记录（S5-4）的五个接口全部要登录；只有 GET /api/v1/experiences/{experienceId} 公开。
+    // 线上体验记录的四个接口全部要登录；只有 GET /api/v1/experiences/{experienceId} 公开。
     @Test
     void experienceRecordRoutesRequireALogin() throws Exception {
         String record = "/api/v1/experience/records/b7000000-0000-4000-8000-000000000001";
 
         for (var request : List.of(
-                post("/api/v1/experience/records"),
                 get("/api/v1/experience/records"),
                 get(record),
                 post(record + "/end"),
@@ -555,7 +553,7 @@ class AuthenticationSecurityIntegrationTest {
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
         }
-        mockMvc.perform(post("/api/v1/experiences/b1000000-0000-4000-8000-000000000001"))
+        mockMvc.perform(post("/api/v1/experiences/b1000000-0000-4000-8000-000000000003"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -1201,7 +1199,7 @@ class AuthenticationSecurityIntegrationTest {
     void anonymousExperienceAndVenueReadsArePublicButOtherMethodsRequireAuthentication() throws Exception {
         String venue = "/api/v1/venues/b2000000-0000-4000-8000-000000000001";
         mockMvc.perform(get("/api/v1/experiences")).andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/experiences/b1000000-0000-4000-8000-000000000001")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/experiences/b1000000-0000-4000-8000-000000000003")).andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/venues").param("cityCode", "370500")).andExpect(status().isOk());
         mockMvc.perform(get(venue).param("cityCode", "370500")).andExpect(status().isOk());
         mockMvc.perform(get(venue + "/sessions")

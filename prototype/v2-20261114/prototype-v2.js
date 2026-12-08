@@ -10,8 +10,7 @@
   const slides=[
     {tag:'热门精选 · 赛事报名',title:'小小飞行家<br>挑战大舞台',desc:'青少年无人机编程挑战赛<br>东营站 · 8–15 岁',button:'查看赛事 · 去报名',href:'ActDetail.html',img:'theme-assets/hero-world.png',alt:'无人机与机器人探索场景',bg:'#e9f5ff'},
     {tag:'周末精选 · 研学报名',title:'把好奇心<br>变成创造力',desc:'机器人研学体验<br>动手编程 · 避障闯关',button:'查看研学 · 去报名',href:'ActStudyRobot.html',img:'theme-assets/robot-workshop.png',alt:'孩子们在明亮课堂探索机器人',bg:'#fff3df'},
-    {tag:'趣玩挑战 · 随时开玩',title:'动动脑筋<br>一起闯关',desc:'机器人迷宫 · 无人机寻星<br>虚拟小游戏 · 无需设备',button:'开始趣玩挑战',href:'Games.html',img:'theme-assets/robot-rover.png',alt:'可爱的编程机器人',bg:'#eee6fa'},
-    {tag:'体验精选 · 先试再选',title:'先体验<br>再决定',desc:'线上虚拟仿真 · 录播演示<br>也可预约线下场馆',button:'探索体验 · 去预约',href:'ExpCenter.html',img:'theme-assets/hero-world.png',alt:'机器人与无人机的探索乐园',bg:'#e3f7ee'}
+    {tag:'体验精选 · 先试再选',title:'先体验<br>再决定',desc:'录播演示 · 软件试用<br>也可预约线下场馆',button:'探索体验 · 去预约',href:'ExpCenter.html',img:'theme-assets/hero-world.png',alt:'机器人与无人机的探索乐园',bg:'#e3f7ee'}
   ];
   let carouselIndex=0,carouselTimer=null,userPaused=matchMedia('(prefers-reduced-motion: reduce)').matches;
   function initCarousel(){
@@ -46,47 +45,11 @@
     carouselTimer=setInterval(()=>{if(host.isConnected&&!userPaused&&!hover&&!document.hidden&&!host.contains(document.activeElement)&&!start)move(1)},5500);
     paint();
   }
-  function renderGames(){
-    root().innerHTML=shell('趣玩挑战','ExpCenter.html',`<section class="v2-game-intro"><span class="v2-tag">PLAY & EXPLORE</span><h2>小小挑战<br>大大好奇心</h2><p>规划路线、收集星星<br>和机器人、无人机一起闯关</p><img src="theme-assets/robot-rover.png" alt="趣玩机器人"></section><p class="v2-note">虚拟小游戏 · 无需登录 · 不连接真实设备</p>${Object.values(D.games).map(g=>`<a class="v2-game-card ${g.tone}" href="GamePlay.html?game=${g.id}"><div class="v2-game-cover"><img src="${g.img}" alt="${g.title}"><span class="v2-tag">${g.avatar==='robot'?'逻辑启蒙 · 避障闯关':'路线规划 · 寻星挑战'}</span></div><div class="v2-game-body"><div><h3>${g.title}</h3><p>${g.subtitle}</p></div><span class="v2-play-pill">开始玩 →</span></div></a>`).join('')}<div class="v2-card"><h3>想把挑战搬到现实？</h3><p>在老师陪伴下，试试真正的机器人编程。</p><a class="v2-button secondary" href="ActStudyRobot.html">看看机器人研学</a></div>`);
-  }
-  function renderGame(){
-    const g=D.games[D.param('game')];if(!g){unavailable('没有找到这个关卡','Games.html');return}
-    let pos=0,moves=0,collected=new Set(),started=0,elapsed=0,won=false;
-    root().innerHTML=shell(g.title,'Games.html',`<span class="v2-tag">虚拟闯关 · 不连接真实设备</span><div class="v2-score"><div><strong data-score="stars">0 / 3</strong><small>收集星星</small></div><div><strong data-score="moves">0</strong><small>移动步数</small></div><div><strong data-score="time">00:00</strong><small>本局用时</small></div></div><div class="v2-board ${g.tone}" role="group" tabindex="0" aria-label="5 行 5 列游戏地图，可用方向键移动"></div><p class="v2-game-status" role="status" aria-live="polite">收集 3 颗星星，再到达右下角终点。深色格是障碍。</p><div class="v2-pad" aria-label="方向控制"><button data-move="up" aria-label="向上">↑</button><button data-move="left" aria-label="向左">←</button><button data-move="down" aria-label="向下">↓</button><button data-move="right" aria-label="向右">→</button></div><div class="v2-success" hidden tabindex="-1"><h2>挑战成功！</h2><p data-result></p><p>路线由你规划，星星都收集到了。</p></div><p class="v2-note">点方向按钮或使用键盘方向键移动。成绩仅在本局显示，不上传。</p>`,`<footer class="v2-actions"><a class="v2-button secondary" href="Games.html">换个挑战</a><button type="button" class="v2-button violet" data-restart>重新开始</button></footer>`);
-    const board=root().querySelector('.v2-board'),status=root().querySelector('[role="status"]');
-    const avatar=g.avatar==='robot'?'<img src="theme-assets/robot-rover.png" alt="机器人当前位置">':'<svg viewBox="0 0 60 60" aria-label="无人机当前位置" role="img"><g fill="#e9f5ff" stroke="#4486a4" stroke-width="3"><circle cx="13" cy="13" r="10"/><circle cx="47" cy="13" r="10"/><circle cx="13" cy="47" r="10"/><circle cx="47" cy="47" r="10"/><path d="M14 14l32 32M46 14L14 46"/><rect x="22" y="22" width="16" height="16" rx="5" fill="#ff9f56"/></g></svg>';
-    const draw=()=>{
-      board.innerHTML=Array.from({length:25},(_,i)=>`<div class="v2-cell${g.walls.includes(i)?' wall':''}${i===g.goal?' goal':''}${i===pos?' current':''}" data-cell="${i}" aria-label="第 ${Math.floor(i/5)+1} 行第 ${i%5+1} 列${g.walls.includes(i)?'，障碍':i===g.goal?'，终点':''}${i===pos?'，当前位置':''}">${i===pos?avatar:g.walls.includes(i)?'◆':g.stars.includes(i)&&!collected.has(i)?'★':i===g.goal?'终点':''}</div>`).join('');
-      root().querySelector('[data-score="stars"]').textContent=collected.size+' / 3';root().querySelector('[data-score="moves"]').textContent=moves;
-      root().querySelectorAll('[data-move]').forEach(b=>b.disabled=won);
-    };
-    const clock=()=>{const secs=started?Math.floor(((won?elapsed:performance.now())-started)/1000):0;root().querySelector('[data-score="time"]').textContent=String(Math.floor(secs/60)).padStart(2,'0')+':'+String(secs%60).padStart(2,'0')};
-    const timer=setInterval(clock,300);window.addEventListener('pagehide',()=>clearInterval(timer),{once:true});
-    const move=dir=>{
-      if(won)return;
-      const dx={left:-1,right:1,up:0,down:0}[dir],dy={left:0,right:0,up:-1,down:1}[dir];
-      const x=pos%5+dx,y=Math.floor(pos/5)+dy,next=y*5+x;
-      if(x<0||x>=5||y<0||y>=5){status.textContent='到边界啦，试试其他方向。';return}
-      if(g.walls.includes(next)){status.textContent='前方有障碍，换条路线吧！';return}
-      if(!started)started=performance.now();pos=next;moves++;
-      const fresh=g.stars.includes(pos)&&!collected.has(pos);if(fresh)collected.add(pos);
-      status.textContent=fresh?'找到一颗星星！已收集 '+collected.size+' / 3。':'继续规划路线，收集沿途的星星。';
-      if(pos===g.goal){
-        if(collected.size===g.stars.length){won=true;elapsed=performance.now();clock();const result=root().querySelector('.v2-success');result.hidden=false;result.querySelector('[data-result]').textContent='3 颗星星 · '+moves+' 步 · '+root().querySelector('[data-score="time"]').textContent;status.textContent='全部星星收集完成，成功到达终点！';result.focus({preventScroll:true});result.scrollIntoView({behavior:'auto',block:'nearest'})}
-        else status.textContent='到达终点啦，还差 '+(3-collected.size)+' 颗星星。回去找找吧！';
-      }
-      draw();
-    };
-    root().querySelectorAll('[data-move]').forEach(b=>b.addEventListener('click',()=>move(b.dataset.move)));
-    document.addEventListener('keydown',e=>{const dirs={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'};if(dirs[e.key]&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();move(dirs[e.key])}});
-    root().querySelector('[data-restart]').addEventListener('click',()=>{pos=0;moves=0;collected=new Set();started=0;elapsed=0;won=false;root().querySelector('.v2-success').hidden=true;status.textContent='新的挑战开始！收集 3 颗星星，再到达终点。';draw();clock();board.focus({preventScroll:true});board.scrollIntoView({block:'nearest'})});
-    draw();
-  }
   function renderCourse(){
     if(D.param('course')!=='flight-basics'){unavailable('没有找到这门试听课程','ExpCenter.html');return}
     let lesson=0,step=0;
-    const chapters=[{title:'第 1 课 · 无人机为什么能飞',steps:[['先认识四个旋翼','旋翼转动带动空气向下流动，机体获得向上的推力。'],['让推力与重力平衡','稳定悬停时，向上的总推力与向下的重力大致平衡。'],['推力变化，运动也变化','总推力增大，飞行器开始上升；减小则下降。实际飞行仍需专业指导。']]},{title:'第 2 课 · 起降与悬停',steps:[['起飞前先观察','确认周围没有人员和障碍物，按设备要求完成检查。'],['理解悬停控制','飞控会持续调整旋翼转速，帮助维持姿态和位置。'],['把知识放进模拟任务','进入无人机起降与悬停，体验图形化任务流程。']]}];
-    root().innerHTML=shell('无人机飞行原理（试听）','ExpCenter.html',`<span class="v2-tag">图文试学预览 · 录播素材待接入</span><div class="v2-lessons">${chapters.map((c,i)=>`<button data-lesson="${i}" aria-pressed="false">${c.title.split(' · ')[0]} · ${i?'起降与悬停':'飞行原理'}</button>`).join('')}</div><section class="v2-course-stage"><strong data-chapter></strong><img src="_blob/b41e3fb34601d5b9b3c9e40e84d2a489.jpg" alt="无人机课程场景"></section><div class="v2-card"><span class="v2-tag" data-progress></span><h2 data-heading style="margin-top:12px"></h2><p data-copy></p></div><div style="display:flex;gap:8px"><button class="v2-button secondary" data-previous style="flex:1">上一步</button><button class="v2-button" data-next-step style="flex:1">下一步</button></div><p class="v2-note">当前为课程内容与操作预览，未提供录播音视频，不是实机飞行指导。</p>`,`<footer class="v2-actions"><a class="v2-button secondary" href="CourseFly.html">课程详情</a><a class="v2-button" href="ExpSim.html?experience=drone-hover">试试无人机仿真</a></footer>`);
+    const chapters=[{title:'第 1 课 · 无人机为什么能飞',steps:[['先认识四个旋翼','旋翼转动带动空气向下流动，机体获得向上的推力。'],['让推力与重力平衡','稳定悬停时，向上的总推力与向下的重力大致平衡。'],['推力变化，运动也变化','总推力增大，飞行器开始上升；减小则下降。实际飞行仍需专业指导。']]},{title:'第 2 课 · 起降与悬停',steps:[['起飞前先观察','确认周围没有人员和障碍物，按设备要求完成检查。'],['理解悬停控制','飞控会持续调整旋翼转速，帮助维持姿态和位置。'],['回顾本课内容','复习升力、姿态和位置控制，再选择下一门课程。']]}];
+    root().innerHTML=shell('无人机飞行原理（试听）','ExpCenter.html',`<span class="v2-tag">图文试学预览 · 录播素材待接入</span><div class="v2-lessons">${chapters.map((c,i)=>`<button data-lesson="${i}" aria-pressed="false">${c.title.split(' · ')[0]} · ${i?'起降与悬停':'飞行原理'}</button>`).join('')}</div><section class="v2-course-stage"><strong data-chapter></strong><img src="_blob/b41e3fb34601d5b9b3c9e40e84d2a489.jpg" alt="无人机课程场景"></section><div class="v2-card"><span class="v2-tag" data-progress></span><h2 data-heading style="margin-top:12px"></h2><p data-copy></p></div><div style="display:flex;gap:8px"><button class="v2-button secondary" data-previous style="flex:1">上一步</button><button class="v2-button" data-next-step style="flex:1">下一步</button></div><p class="v2-note">当前为课程内容与操作预览，未提供录播音视频，不是实机飞行指导。</p>`,`<footer class="v2-actions"><a class="v2-button secondary" href="CourseFly.html">课程详情</a><a class="v2-button" href="PdSkuCourseFly.html">立即报名</a></footer>`);
     const draw=()=>{const c=chapters[lesson];root().querySelector('[data-chapter]').textContent=c.title;root().querySelector('[data-progress]').textContent=(step+1)+' / 3';root().querySelector('[data-heading]').textContent=c.steps[step][0];root().querySelector('[data-copy]').textContent=c.steps[step][1];root().querySelectorAll('[data-lesson]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.lesson)===lesson)));root().querySelector('[data-previous]').disabled=lesson===0&&step===0;root().querySelector('[data-next-step]').textContent=lesson===1&&step===2?'重新试学':'下一步'};
     root().querySelectorAll('[data-lesson]').forEach(b=>b.addEventListener('click',()=>{lesson=Number(b.dataset.lesson);step=0;draw()}));
     root().querySelector('[data-next-step]').onclick=()=>{step++;if(step===3){step=0;lesson=(lesson+1)%2}draw()};
@@ -119,12 +82,9 @@
   const originalEnhance=window.applyLightDesign;
   if(originalEnhance)window.applyLightDesign=function(r){originalEnhance(r);initCarousel()};
   document.addEventListener('DOMContentLoaded',()=>{
-    if(page==='Games.html')renderGames();
-    else if(page==='GamePlay.html')renderGame();
-    else if(page==='CourseTrial.html')renderCourse();
+    if(page==='CourseTrial.html')renderCourse();
     else if(page==='QuoteConfirm.html')renderQuote();
     else if(page==='EventSignup.html')renderSignup();
-    else if(['ExpSim.html','ExpResult.html'].includes(page)&&!D.getExperience())unavailable('没有找到这个仿真任务','ExpCenter.html');
     initCarousel();
   });
 })();

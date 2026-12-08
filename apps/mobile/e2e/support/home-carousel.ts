@@ -1,5 +1,25 @@
 import { expect, type Page } from '@playwright/test'
 
+export async function swipeKingEntries(page: Page): Promise<void> {
+  const swiper = page.locator('.home-entries__swiper')
+  await swiper.scrollIntoViewIfNeeded()
+  const box = await swiper.boundingBox()
+  if (!box) throw new Error('滑动区域尚未就绪')
+  const y = box.y + box.height / 2
+  const x = (step: number) => box.x + box.width * (0.85 - 0.7 * step / 8)
+  // uni-swiper handles a touch gesture even when it starts over a category button.
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x(0), y }] })
+    for (let step = 1; step <= 8; step++) {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x(step), y }] })
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } finally {
+    await session.detach()
+  }
+}
+
 // The home carousel has no arrows, dots or pause button (user 2026-11-23): slides change by
 // swiping only. Specs that need one slide swipe left until it shows; they run with reduced
 // motion so auto-play does not move the slide away before the click.

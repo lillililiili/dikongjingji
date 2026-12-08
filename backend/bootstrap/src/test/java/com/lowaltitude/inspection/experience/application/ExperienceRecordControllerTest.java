@@ -1,10 +1,8 @@
 package com.lowaltitude.inspection.experience.application;
 
-import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -21,7 +19,6 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.lowaltitude.inspection.bootstrap.api.GlobalExceptionHandler;
 import com.lowaltitude.inspection.experience.application.ExperienceRecordException.Error;
 import com.lowaltitude.inspection.experience.application.ExperienceRecordService.RecordResult;
-import com.lowaltitude.inspection.experience.application.ExperienceRecordService.SimulationResultCommand;
 import com.lowaltitude.inspection.identity.domain.CurrentSubject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,10 +36,9 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class ExperienceRecordControllerTest {
 
     private static final UUID SUBJECT = UUID.fromString("11111111-1111-1111-1111-111111111111");
-    private static final UUID ROBOT = UUID.fromString("b1000000-0000-4000-8000-000000000001");
+    private static final UUID DEMO = UUID.fromString("b1000000-0000-4000-8000-000000000003");
     private static final UUID SOFTWARE = UUID.fromString("b1000000-0000-4000-8000-000000000004");
     private static final UUID RECORD = UUID.fromString("b7000000-0000-4000-8000-000000000001");
-    private static final UUID KEY = UUID.fromString("e0000000-0000-4000-8000-000000000001");
     private static final OffsetDateTime STARTED = OffsetDateTime.parse("2026-11-22T01:56:00Z");
     private static final OffsetDateTime ENDED = OffsetDateTime.parse("2026-11-22T01:59:00Z");
 
@@ -63,32 +59,6 @@ class ExperienceRecordControllerTest {
     }
 
     @Test
-    void aNewResultIs201AndAReplayIs200() throws Exception {
-        SimulationResultCommand command = new SimulationResultCommand(ROBOT, STARTED, ENDED, 156, 3, 3, 1);
-        when(service.recordSimulation(SUBJECT, KEY, command))
-                .thenReturn(new RecordResult(simulation(), true))
-                .thenReturn(new RecordResult(simulation(), false));
-
-        for (int expected : new int[] {201, 200}) {
-            mockMvc.perform(post("/api/v1/experience/records")
-                            .principal(customer)
-                            .header("Idempotency-Key", KEY.toString())
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content("""
-                                    {"experienceId":"%s","startedAt":"2026-11-22T09:56:00+08:00",
-                                     "endedAt":"2026-11-22T09:59:00+08:00","durationSeconds":156,
-                                     "levelsCompleted":3,"levelsTotal":3,"mistakes":1}
-                                    """.formatted(ROBOT)))
-                    .andExpect(status().is(expected))
-                    .andExpect(jsonPath("$.recordId").value(RECORD.toString()))
-                    .andExpect(jsonPath("$.status").value("COMPLETED"))
-                    .andExpect(jsonPath("$.result.score").value(95))
-                    .andExpect(jsonPath("$.expiresAt").value(nullValue()))
-                    .andExpect(jsonPath("$.experience.simulationTemplate").value("ROBOT_OBSTACLE"));
-        }
-    }
-
-    @Test
     void aTrialStartIs201ThenTheActiveOneIs200AndEndingReturnsTheRecord() throws Exception {
         when(service.startTrial(SUBJECT, SOFTWARE))
                 .thenReturn(new RecordResult(trial(ExperienceRecordStatus.ACTIVE), true))
@@ -102,7 +72,7 @@ class ExperienceRecordControllerTest {
                             .content("{\"experienceId\":\"" + SOFTWARE + "\"}"))
                     .andExpect(status().is(expected))
                     .andExpect(jsonPath("$.status").value("ACTIVE"))
-                    .andExpect(jsonPath("$.result").value(nullValue()));
+                    .andExpect(jsonPath("$.result").doesNotHaveJsonPath());
         }
         mockMvc.perform(post("/api/v1/experience/records/" + RECORD + "/end").principal(customer))
                 .andExpect(status().isOk())
@@ -112,7 +82,7 @@ class ExperienceRecordControllerTest {
     @Test
     void myRecordsUseTheContractDefaults() throws Exception {
         when(service.listRecords(SUBJECT, null, 1, 20))
-                .thenReturn(new ExperienceRecordPageView(1, 20, 1, false, List.of(simulation())));
+                .thenReturn(new ExperienceRecordPageView(1, 20, 1, false, List.of(trial(ExperienceRecordStatus.ACTIVE))));
         when(service.listRecords(SUBJECT, SOFTWARE, 1, 1))
                 .thenReturn(new ExperienceRecordPageView(1, 1, 0, false, List.of()));
 
@@ -130,30 +100,16 @@ class ExperienceRecordControllerTest {
     @Test
     void rejectionsUseTheContractCodes() throws Exception {
         when(service.readRecord(eq(SUBJECT), any())).thenThrow(new ExperienceRecordException(Error.NOT_FOUND));
-        when(service.endTrial(SUBJECT, RECORD)).thenThrow(new ExperienceRecordException(Error.NOT_TRIAL));
-        when(service.startTrial(SUBJECT, ROBOT)).thenThrow(new ExperienceRecordException(Error.NOT_RECORDABLE));
-        when(service.recordSimulation(eq(SUBJECT), eq(KEY), any()))
-                .thenThrow(new ExperienceRecordException(Error.RESULT_INVALID));
-
+        when(service.startTrial(SUBJECT, DEMO)).thenThrow(new ExperienceRecordException(Error.NOT_RECORDABLE));
         mockMvc.perform(get("/api/v1/experience/records/" + RECORD).principal(customer))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_NOT_FOUND"));
-        mockMvc.perform(post("/api/v1/experience/records/" + RECORD + "/end").principal(customer))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("EXPERIENCE_NOT_TRIAL"));
         mockMvc.perform(post("/api/v1/experience/trials")
                         .principal(customer)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"experienceId\":\"" + ROBOT + "\"}"))
+                        .content("{\"experienceId\":\"" + DEMO + "\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("EXPERIENCE_NOT_RECORDABLE"));
-        mockMvc.perform(post("/api/v1/experience/records")
-                        .principal(customer)
-                        .header("Idempotency-Key", KEY.toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"experienceId\":\"" + ROBOT + "\"}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("EXPERIENCE_RESULT_INVALID"));
     }
 
     @Test
@@ -173,28 +129,20 @@ class ExperienceRecordControllerTest {
     }
 
     @Test
-    void aMissingIdempotencyKeyIsABadRequest() throws Exception {
+    void recordsDoNotAcceptDirectSubmissions() throws Exception {
         mockMvc.perform(post("/api/v1/experience/records")
                         .principal(customer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isMethodNotAllowed());
 
         verifyNoInteractions(service);
     }
 
-    private static ExperienceRecordView simulation() {
-        return new ExperienceRecordView(RECORD,
-                new ExperienceRecordItemView(ROBOT, ExperienceType.SIMULATION, "机器人避障模拟", null, null,
-                        SimulationTemplate.ROBOT_OBSTACLE),
-                ExperienceRecordStatus.COMPLETED, STARTED, ENDED, null,
-                new SimulationResultView(95, 156, 3, 3, 1));
-    }
-
     private static ExperienceRecordView trial(ExperienceRecordStatus status) {
         return new ExperienceRecordView(RECORD,
-                new ExperienceRecordItemView(SOFTWARE, ExperienceType.SOFTWARE_TRIAL, "图形化编程软件试用", null, null, null),
-                status, STARTED, status == ExperienceRecordStatus.ENDED ? ENDED : null, STARTED.plusMinutes(25), null);
+                new ExperienceRecordItemView(SOFTWARE, ExperienceType.SOFTWARE_TRIAL, "图形化编程软件试用", null, null),
+                status, STARTED, status == ExperienceRecordStatus.ENDED ? ENDED : null, STARTED.plusMinutes(25));
     }
 
     private static TestingAuthenticationToken signedIn(String role) {

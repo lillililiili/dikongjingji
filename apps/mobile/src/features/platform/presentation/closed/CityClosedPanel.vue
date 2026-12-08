@@ -24,7 +24,7 @@ const emit = defineEmits<{
 const HOUSE_ICON = 'M4 20h16M6 20V9l6-4 6 4v11M10 20v-5h4v5'
 
 const NATIONWIDE = [
-  { key: 'EXPERIENCE', title: '线上体验', text: '虚拟仿真、录播演示，无需到场', background: '#e2f6ed', color: '#159a70', icon: 'M4 5h16v11H4zM8 20h8M12 16v4M10 8.5l4 2.5-4 2.5z' },
+  { key: 'EXPERIENCE', title: '线上体验', text: '录播演示、软件试用、课程试听', background: '#e2f6ed', color: '#159a70', icon: 'M4 5h16v11H4zM8 20h8M12 16v4M10 8.5l4 2.5-4 2.5z' },
   { key: 'MALL', title: '全国发货商品', text: '厂家或授权经销商直发', background: '#fff0e3', color: '#ff6a00', icon: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.5 1.5 0 1 0 0-.1M17 19a1.5 1.5 0 1 0 0-.1' },
   { key: 'COURSE', title: '线上课程', text: '理论课与编程课，可跨城学习', background: '#e6f0ff', color: '#2f80ed', icon: 'M4 6l8-3 8 3-8 3zM7 8v5c0 1.5 2.5 3 5 3s5-1.5 5-3V8' },
 ] as const

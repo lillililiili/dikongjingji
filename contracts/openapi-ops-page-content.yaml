@@ -191,7 +191,7 @@ components:
         imageUrl: { type: string }
         imageAlt: { type: string }
         tone: { type: string, enum: [SKY, SUN, VIOLET, MINT] }
-        target: { type: string, enum: [ACTIVITY, PLAY_GAMES, EXPERIENCE] }
+        target: { type: string, enum: [ACTIVITY, EXPERIENCE] }
         status: { type: string, enum: [DRAFT, PUBLISHED, OFFLINE] }
         sortOrder: { type: integer, minimum: 0 }
         version: { type: integer, minimum: 0 }
@@ -208,7 +208,7 @@ components:
         imageUrl: { type: string }
         imageAlt: { type: string }
         tone: { type: string, enum: [SKY, SUN, VIOLET, MINT] }
-        target: { type: string, enum: [ACTIVITY, PLAY_GAMES, EXPERIENCE] }
+        target: { type: string, enum: [ACTIVITY, EXPERIENCE] }
         status: { type: string, enum: [DRAFT, PUBLISHED, OFFLINE] }
         sortOrder: { type: integer, minimum: 0 }
         version: { type: integer, minimum: 0 }

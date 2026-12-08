@@ -174,7 +174,7 @@ components:
           description: Controlled operations-media HTTPS URL or a same-origin development image.
         imageAlt: {type: string}
         tone: {type: string, enum: [SKY, SUN, VIOLET, MINT]}
-        target: {type: string, enum: [ACTIVITY, PLAY_GAMES, EXPERIENCE]}
+        target: {type: string, enum: [ACTIVITY, EXPERIENCE]}
     HomeRecommend:
       type: object
       additionalProperties: false

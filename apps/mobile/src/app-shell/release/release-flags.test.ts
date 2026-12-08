@@ -112,7 +112,7 @@ describe('release switches (S2-5)', () => {
       {},
       { VITE_PLATFORM_PREVIEW_ENABLED: 'true' },
       { VITE_PLATFORM_PREVIEW_ENABLED: 'false', VITE_FEATURE_ACTIVITY: 'true', VITE_FEATURE_LIVE: 'false' },
-      { VITE_FEATURE_PLAY: ' true ', VITE_FEATURE_CONTENT: '' },
+      { VITE_FEATURE_EXPERIENCE: ' true ', VITE_FEATURE_CONTENT: '' },
     ]
     for (const env of cases) expect(script.resolveReleaseFlags(env)).toEqual(resolveReleaseFlags(env))
     expect(() => script.resolveReleaseFlags({ VITE_FEATURE_MALL: '1' })).toThrow('VITE_FEATURE_MALL must be true or false')

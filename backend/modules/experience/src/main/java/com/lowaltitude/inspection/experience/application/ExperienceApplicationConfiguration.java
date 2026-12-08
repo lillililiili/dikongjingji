@@ -64,7 +64,7 @@ public class ExperienceApplicationConfiguration {
                 notifier.getIfAvailable(VenueBookingNotifier::none));
     }
 
-    /** S5-4 线上体验记录：仿真成绩、软件试用和课程试听。只记登录账号自己的。 */
+    /** S5-4 线上体验记录：软件试用和课程试听。只记登录账号自己的。 */
     @Bean
     ExperienceRecordService experienceRecordService(
             ExperienceRecordMapper mapper,

@@ -16,7 +16,7 @@ onMounted(list.load)
 </script>
 
 <template>
-  <PageSection title="线上体验项目" description="维护 App 体验频道中的仿真、录播、软件试用和课程试听。" traced>
+  <PageSection title="线上体验项目" description="维护 App 体验频道中的录播演示、软件试用和课程试听。" traced>
     <template #actions><el-button type="primary" @click="edit={item:null}">新建项目</el-button></template>
     <el-form inline @submit.prevent="list.search()">
       <el-form-item label="标题"><el-input v-model="list.filters.keyword" clearable maxlength="60" @clear="list.search()" /></el-form-item>

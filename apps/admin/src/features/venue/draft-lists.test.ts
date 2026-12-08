@@ -19,7 +19,7 @@ describe('场馆和线上体验列表', () => {
     http.get.mockImplementation(async (url: string) => {
       if (url !== path) return []
       const row = { venueId: 'ready', id: 'ready', name: '新草稿', title: '新草稿',
-        type: 'SIMULATION', status: 'DRAFT', version: 2, updatedAt: '2026-12-01T00:00:00Z' }
+        type: 'RECORDED_DEMO', status: 'DRAFT', version: 2, updatedAt: '2026-12-01T00:00:00Z' }
       return { page: 1, size: 20, total: 3, hasMore: false, items: [
         { ...row, deletable: true },
         { ...row, venueId: 'linked', id: 'linked', deletable: false },

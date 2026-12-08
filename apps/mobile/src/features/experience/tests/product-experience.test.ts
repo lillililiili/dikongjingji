@@ -14,14 +14,12 @@ import mallProductPageSource from '../../mall/presentation/product/MallProductPa
 const KIT = 'c2000000-0000-4000-8000-000000000101'
 const VENUE = 'b2000000-0000-4000-8000-000000000001'
 const CAMP = 'b2000000-0000-4000-8000-000000000002'
-const SIMULATION = 'b1000000-0000-4000-8000-000000000001'
 const DEMO = 'b1000000-0000-4000-8000-000000000003'
 
 function data(overrides: Partial<ProductExperiences> = {}): ProductExperiences {
   return {
     productId: KIT,
     experiences: [
-      { experienceId: SIMULATION, type: 'SIMULATION', title: '机器人避障模拟', summary: '约 3 分钟 · 免登录可试' },
       { experienceId: DEMO, type: 'RECORDED_DEMO', title: '3 分钟看懂编程机器人', summary: null },
       { experienceId: 'b1000000-0000-4000-8000-000000000004', type: 'SOFTWARE_TRIAL', title: '图形化编程软件试用', summary: null },
     ],
@@ -35,7 +33,7 @@ describe('product experience API (1.2.0)', () => {
     const request = vi.fn().mockResolvedValue({
       productId: KIT,
       experiences: [
-        { experienceId: SIMULATION, type: 'SIMULATION', title: '机器人避障模拟', summary: ' ' },
+        { experienceId: DEMO, type: 'RECORDED_DEMO', title: '编程机器人演示', summary: ' ' },
         { experienceId: 'x', type: 'GAME', title: '不认识的类型', summary: null },
       ],
       venues: [
@@ -51,7 +49,7 @@ describe('product experience API (1.2.0)', () => {
       url: `/api/v1/experience/product-experiences?productId=${KIT}&cityCode=370500`,
     })
     expect(loaded.experiences).toEqual([
-      { experienceId: SIMULATION, type: 'SIMULATION', title: '机器人避障模拟', summary: null },
+      { experienceId: DEMO, type: 'RECORDED_DEMO', title: '编程机器人演示', summary: null },
     ])
     expect(loaded.venues).toHaveLength(1)
   })
@@ -62,8 +60,7 @@ describe('先体验，再决定', () => {
     const view = toProductExperienceView(data())
 
     expect(view?.pills.map((pill) => [pill.way, pill.label, pill.targetId, pill.highlighted])).toEqual([
-      ['SIMULATION', '虚拟仿真', SIMULATION, true],
-      ['RECORDED_DEMO', '录播演示', DEMO, false],
+      ['RECORDED_DEMO', '录播演示', DEMO, true],
       ['VENUE', '到馆体验', VENUE, false],
     ])
     expect(view?.venueNote).toBe('东营低空与机器人体验馆有这款设备')
@@ -82,7 +79,7 @@ describe('先体验，再决定', () => {
     expect(rental?.venueNote).toBe('东营低空与机器人体验馆等 2 处有这款设备')
 
     const online = toProductExperienceView(data({ venues: [] }))
-    expect(online?.pills.map((pill) => pill.way)).toEqual(['SIMULATION', 'RECORDED_DEMO'])
+    expect(online?.pills.map((pill) => pill.way)).toEqual(['RECORDED_DEMO'])
     expect(online?.venueNote).toBeNull()
     expect(online && productExperienceVenueDevicesUrl(online, '370500')).toBeNull()
   })
@@ -95,16 +92,14 @@ describe('先体验，再决定', () => {
     }))).toBeNull()
   })
 
-  it('opens a venue page or the simulation, and the recorded demo through the experience gate', () => {
+  it('opens the venue and the recorded demo', () => {
     const view = toProductExperienceView(data())!
 
-    expect(resolveProductExperiencePill(view.pills[2], '370500', true)).toEqual({
+    expect(resolveProductExperiencePill(view.pills[1], '370500', true)).toEqual({
       kind: 'NAVIGATE',
       url: `/pages/venue/detail?venueId=${VENUE}&cityCode=370500`,
     })
     expect(resolveProductExperiencePill(view.pills[0], '370500', true))
-      .toEqual({ kind: 'NAVIGATE', url: `/pages/experience/simulation?experienceId=${view.pills[0].targetId}` })
-    expect(resolveProductExperiencePill(view.pills[1], '370500', true))
       .toEqual({ kind: 'NAVIGATE', url: `/pages/experience/recorded?experienceId=${DEMO}` })
     expect(resolveProductExperiencePill(view.pills[0], '370500', false)).toEqual({ kind: 'NONE' })
     expect(productExperienceVenueDevicesUrl(view, '370500'))
@@ -118,7 +113,7 @@ describe('先体验，再决定', () => {
     const api = { loadProductExperiences: vi.fn().mockResolvedValue(data()) }
     expect(await loadProductExperienceView(api, '', '370500')).toBeNull()
     expect(api.loadProductExperiences).not.toHaveBeenCalled()
-    expect((await loadProductExperienceView(api, KIT, '370500'))?.pills).toHaveLength(3)
+    expect((await loadProductExperienceView(api, KIT, '370500'))?.pills).toHaveLength(2)
   })
 })
 

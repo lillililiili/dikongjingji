@@ -46,7 +46,7 @@ img{color:#999;font-size:11px}
 
   <div style="flex-grow: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 14px; padding: 2px 0 16px;">
 
-    <section class="v2-carousel" data-carousel role="region" aria-roledescription="轮播图" aria-label="热门精选：赛事、研学、趣玩与体验"></section>
+    <section class="v2-carousel" data-carousel role="region" aria-roledescription="轮播图" aria-label="热门精选：赛事、研学与体验"></section>
 
     <div style="margin: 0 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;">
       <div style="position: relative; height: 104px; border-radius: 14px; background: linear-gradient(135deg, #fff0e3 0%, #fff 100%); overflow: hidden;">
@@ -61,7 +61,7 @@ img{color:#999;font-size:11px}
       </div>
       <a href="ExpCenter.dc.html" style="position: relative; display: flex; flex-direction: column; gap: 3px; height: 104px; box-sizing: border-box; padding: 14px; border-radius: 14px; background: linear-gradient(135deg, #e2f6ed 0%, #fff 100%); overflow: hidden; text-decoration: none; color: #202c42;">
         <span style="font-size: 18px; line-height: 25px; font-weight: 700; color: #11804a; white-space: nowrap;">去体验</span>
-        <span style="font-size: 12px; line-height: 17px; color: #627187; white-space: nowrap;">仿真 · 演示 · 到馆</span>
+        <span style="font-size: 12px; line-height: 17px; color: #627187; white-space: nowrap;">录播演示 · 试用 · 到馆</span>
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#159a70" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 12px; bottom: 12px;"><path d="M4 5h16v11H4zM8 20h8M12 16v4M10 8.5l4 2.5-4 2.5z"></path></svg>
       </a>
     </div>
@@ -266,7 +266,7 @@ class Component extends DCLogic {
     const openChannels = () => this.setState({ channelSheet: true });
     const closeChannels = () => this.setState({ channelSheet: false });
 
-    // 金刚区两页，点分页点切换。第 1 页：无人机、机器人、专业服务、设备租赁、培训课程；
+    // 金刚区两页，点分页点切换。第 1 页：无人机、机器人、设备租赁、培训课程；
     // 第 2 页：赛事活动、研学体验、线下场馆，最后是“全部频道”（模板里单独一个按钮，打开全部频道面板）。第 2 页图标与色调同导航规格板
     const o = { bg: '#fff0e3', fg: '#ff6a00' }, g = { bg: '#e2f6ed', fg: '#159a70' }, b = { bg: '#e6f0ff', fg: '#2f80ed' };
     const drone = 'M10 10h4v4h-4zM10 10L7.3 7.3M14 10l2.7-2.7M14 14l2.7 2.7M10 14l-2.7 2.7M3 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M16 5.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M16 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M3 18.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0';
@@ -281,7 +281,6 @@ class Component extends DCLogic {
     const kingPage1 = [
       ['无人机', 'MallDrone.dc.html', o, drone],
       ['机器人', 'Mall2.dc.html', b, robot],
-      ['趣玩挑战', 'Games.dc.html', b, 'M7 8h10l3 10-3 2-4-4h-2l-4 4-3-2zM7 11v4M5 13h4M15 12h.01M17 14h.01'],
       ['设备租赁', 'MallRental.dc.html', b, rental],
       ['培训课程', 'MallCourse.dc.html', g, course]
     ].map(toEntry);

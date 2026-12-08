@@ -25,14 +25,14 @@ class ExperienceRecordMapperContractTest {
                 .filter(text -> text != null)
                 .toList();
 
-        assertThat(statements).hasSize(11);
+        assertThat(statements).hasSize(9);
         assertThat(statements).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
     }
 
     // 别人的记录当作不存在：每一条读写记录的语句都以账号为条件，并且只给行状态为 ACTIVE 的。
     @Test
     void everyRecordStatementIsScopedToTheAccount() throws Exception {
-        for (String name : List.of("findRecordByKey", "findActiveTrial", "findRecord", "lockRecord",
+        for (String name : List.of("findActiveTrial", "findRecord", "lockRecord",
                 "countRecords", "findRecords")) {
             assertThat(sql(name)).as(name).contains("r.account_id = #{accountId}").contains("r.status = 'ACTIVE'");
         }
@@ -43,7 +43,6 @@ class ExperienceRecordMapperContractTest {
                 .contains("ended_at IS NULL")
                 .contains("expires_at > #{at}");
         assertThat(sql("lockRecord")).contains("FOR UPDATE OF r");
-        assertThat(sql("insertSimulationRecord")).contains("ON CONFLICT (account_id, idempotency_key) DO NOTHING");
         assertThat(sql("lockTrialStart")).contains("pg_advisory_xact_lock(hashtextextended(#{lockKey}, 0))");
         assertThat(sql("findRecords"))
                 .contains("ORDER BY r.started_at DESC, r.id DESC")
@@ -83,11 +82,9 @@ class ExperienceRecordMapperContractTest {
         }
 
         assertThat(migration)
-                .contains("ADD COLUMN simulation_template varchar(24)")
                 .contains("ADD COLUMN trial_minutes integer")
                 .contains("CREATE TABLE experience_record (")
                 .contains("account_id uuid NOT NULL REFERENCES identity_user(id)")
-                .contains("UNIQUE (account_id, idempotency_key)")
                 .contains("status varchar(16) NOT NULL DEFAULT 'ACTIVE'")
                 .contains("version integer NOT NULL DEFAULT 0")
                 .contains("created_at timestamptz NOT NULL DEFAULT now()")

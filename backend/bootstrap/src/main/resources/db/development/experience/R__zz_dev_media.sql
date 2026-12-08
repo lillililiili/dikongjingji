@@ -4,8 +4,6 @@
 UPDATE experience_item AS t
 SET cover_url = '/api/v1/dev-media/images/preview/' || sample.file_name
 FROM (VALUES
-    ('b1000000-0000-4000-8000-000000000001', 'sim-drone.jpg'),
-    ('b1000000-0000-4000-8000-000000000002', 'drone-edu.jpg'),
     ('b1000000-0000-4000-8000-000000000003', 'demo-video.jpg'),
     ('b1000000-0000-4000-8000-000000000004', 'robot-classroom.jpg'),
     ('b1000000-0000-4000-8000-000000000005', 'drone-edu.jpg')) AS sample(id, file_name)

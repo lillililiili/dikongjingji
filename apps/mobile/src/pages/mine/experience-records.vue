@@ -2,6 +2,7 @@
 import { onLoad, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
+import { buildCourseTrialUrl as buildCoursePlaybackUrl } from '@/features/course/navigation/course-routes'
 import { experienceCityCode } from '@/features/experience/application/experience-city'
 import { EXPERIENCE_PREVIEW_ENABLED } from '@/features/experience/application/experience-preview'
 import type { ExperienceType } from '@/features/experience/domain/experience'
@@ -9,13 +10,10 @@ import {
   EXPERIENCE_RECORDS_TABS,
   buildCourseTrialUrl,
   buildExperienceRecordsUrl,
-  buildSimulationResultUrl,
-  buildSimulationUrl,
   buildSoftwareTrialUrl,
   buildVenueBookingUrl,
   buildVenueBookingsUrl,
   type ExperienceRecordsTab,
-  type SimulationResultTarget,
 } from '@/features/experience/navigation/experience-routes'
 import ExperienceRecordsPage from '@/features/experience/presentation/records/ExperienceRecordsPage.vue'
 import OnlineExperienceUnavailable from '@/features/experience/presentation/shared/OnlineExperienceUnavailable.vue'
@@ -43,17 +41,13 @@ function openLogin(): void {
   uni.redirectTo({ url: buildInspectionLoginUrl(buildExperienceRecordsUrl(initialTab.value)) })
 }
 
-function openResult(target: SimulationResultTarget): void {
-  uni.navigateTo({ url: buildSimulationResultUrl(target) })
-}
-
 function openTrial(type: ExperienceType, experienceId: string, recordId: string | null): void {
   const url = type === 'COURSE_TRIAL' ? buildCourseTrialUrl(experienceId, recordId) : buildSoftwareTrialUrl(experienceId, recordId)
   uni.navigateTo({ url })
 }
 
-function retry(experienceId: string): void {
-  uni.navigateTo({ url: buildSimulationUrl(experienceId) })
+function playCourse(experienceItemId: string): void {
+  uni.navigateTo({ url: buildCoursePlaybackUrl({ experienceItemId }) })
 }
 
 function openProduct(productId: string): void {
@@ -93,9 +87,8 @@ onReachBottom(() => {
     :initial-tab="initialTab"
     @back="goBack"
     @login="openLogin"
-    @open-result="openResult"
-    @retry="retry"
     @open-trial="openTrial"
+    @play-course="playCourse"
     @open-product="openProduct"
     @open-booking="openBooking"
     @open-all-bookings="openAllBookings"

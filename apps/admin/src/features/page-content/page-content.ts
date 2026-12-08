@@ -31,6 +31,6 @@ export const pageContent = {
 export const stateLabels: Record<string,string> = {
   DELETED:'已删除', DRAFT:'草稿', PUBLISHED:'已发布', OFFLINE:'已下架', ACTIVE:'已启用', INACTIVE:'已停用',
 }
-export const targetLabels: Record<string,string> = { ACTIVITY:'赛事研学', PLAY_GAMES:'趣玩挑战', EXPERIENCE:'体验' }
+export const targetLabels: Record<string,string> = { ACTIVITY:'赛事研学', EXPERIENCE:'体验' }
 export const toneLabels: Record<string,string> = { SKY:'天蓝', SUN:'暖橙', VIOLET:'浅紫', MINT:'薄荷绿' }
 export const typeLabels: Record<string,string> = { HERO:'横幅', SCENE:'场景说明', GUARANTEE:'服务保障', PROCESS:'服务流程' }

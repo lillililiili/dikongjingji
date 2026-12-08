@@ -337,19 +337,6 @@ test.describe('公开构建：账号（S5-8）', () => {
   })
 })
 
-test('PUB-PLAY 关闭趣玩挑战时，从分享或历史链接打开列表和关卡都不会加载游戏', async ({ page }) => {
-  const reads: string[] = []
-  page.on('request', request => {
-    if (new URL(request.url()).pathname === '/api/v1/experience/play-games') reads.push(request.url())
-  })
-  for (const path of ['/pages/play/index', '/pages/play/game?game=robot-maze']) {
-    await page.goto(`/?direct=${encodeURIComponent(path)}#${path}`)
-    await expect(page.getByText('趣玩挑战尚未开通', { exact: true })).toBeVisible()
-    await expect(page.getByTestId('play-games')).toHaveCount(0)
-  }
-  expect(reads).toEqual([])
-})
-
 test('PUB-LEGAL 游客能在登录前逐份读取协议并返回，协议内容与接口一致', async ({ page }) => {
   await page.goto('/#/pages/service/inspection/login')
   for (const [name, doc] of [

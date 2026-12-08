@@ -61,7 +61,7 @@
   }
   if(['HomeFull.html','Home.html'].includes(page)){
    const hero=root.querySelector('img[alt="无人机飞行场景"]');
-   if(hero){hero.src=asset('hero-world');hero.alt='无人机与机器人探索场景插画';hero.parentElement.classList.add('theme-hero');hero.nextElementSibling?.classList.add('theme-hero-copy');const desc=hero.nextElementSibling?.children[2];if(desc&&desc.textContent.includes('虚拟仿真'))desc.innerHTML='<span>虚拟仿真 · 机器人闯关</span><br><span>录播演示</span>';}
+   if(hero){hero.src=asset('hero-world');hero.alt='无人机与机器人探索场景插画';hero.parentElement.classList.add('theme-hero');hero.nextElementSibling?.classList.add('theme-hero-copy');}
    for(const a of root.querySelectorAll('a')){
     const txt=a.textContent.trim();
     if(txt.startsWith('找专业服务'))a.parentElement.classList.add('theme-entry-service');
@@ -88,7 +88,7 @@
  window.applyLightDesign=enhance;
  function previewTools(){
   const sidebar=document.createElement('aside');sidebar.className='theme-preview';
-  sidebar.innerHTML='<div class="eyebrow">低空产业平台 · 原型预览</div><h1>轻盈、多彩<br>探索更有趣</h1><p>浅色界面 / 生动场景 / 清晰操作</p><div class="swatches"><i style="background:#ff6a00"></i><i style="background:#9ddfcb"></i><i style="background:#92bff4"></i><i style="background:#c9aff1"></i><i style="background:#f4d36e"></i></div><nav><a href="HomeFull.html">首页推荐</a><a href="HomeSvc.html">专业服务</a><a href="MallHome.html">商城精选</a><a href="Discover.html">发现内容</a><a href="ExpCenter.html">线上与线下体验</a><a href="Games.html">趣玩挑战</a><a href="HomeAct.html">赛事研学</a><a href="Mine.html">我的</a></nav><a class="open-index" href="页面目录.html">查看全部页面 ›</a><p class="fine">视觉演示原型<br>商品、订单及活动均为示例<br>新增场景与产品图为生成示意素材</p>';
+  sidebar.innerHTML='<div class="eyebrow">低空产业平台 · 原型预览</div><h1>轻盈、多彩<br>探索更有趣</h1><p>浅色界面 / 生动场景 / 清晰操作</p><div class="swatches"><i style="background:#ff6a00"></i><i style="background:#9ddfcb"></i><i style="background:#92bff4"></i><i style="background:#c9aff1"></i><i style="background:#f4d36e"></i></div><nav><a href="HomeFull.html">首页推荐</a><a href="HomeSvc.html">专业服务</a><a href="MallHome.html">商城精选</a><a href="Discover.html">发现内容</a><a href="ExpCenter.html">线上与线下体验</a><a href="HomeAct.html">赛事研学</a><a href="Mine.html">我的</a></nav><a class="open-index" href="页面目录.html">查看全部页面 ›</a><p class="fine">视觉演示原型<br>商品、订单及活动均为示例<br>新增场景与产品图为生成示意素材</p>';
   sidebar.querySelectorAll('nav a').forEach(a=>{if(a.getAttribute('href')===page)a.setAttribute('aria-current','page');});const overview=document.createElement('a');overview.href='优化总览.html';overview.className='open-index';overview.textContent='查看主要页面效果总览 ›';overview.style.display='block';overview.style.marginTop='8px';sidebar.querySelector('.fine').before(overview);document.body.append(sidebar);
   function fitMobile(){document.documentElement.style.setProperty('--phone-height',innerWidth<=600?innerHeight+'px':'844px');}
   fitMobile();window.addEventListener('resize',fitMobile);

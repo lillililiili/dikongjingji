@@ -1,8 +1,9 @@
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { expect, test, type Page, type Route } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page, type Route } from '@playwright/test'
 
+import { API, BUYER, CITY, apiLogin, type Session } from './support/trade-fixtures'
 import { swipeCarouselTo } from './support/home-carousel'
 
 // 体验频道与场馆（只读）：线上体验列表、场馆列表、场馆详情与场次、馆内设备。
@@ -13,7 +14,9 @@ const VENUE_ID = 'b2000000-0000-4000-8000-000000000001'
 const OFFLINE_VENUE_ID = 'b2000000-0000-4000-8000-000000000003'
 const ROBOT_PROJECT_ID = 'b4000000-0000-4000-8000-000000000101'
 const CODING_PROJECT_ID = 'b4000000-0000-4000-8000-000000000103'
-const SIMULATION_ID = 'b1000000-0000-4000-8000-000000000001'
+const SOFTWARE = 'b1000000-0000-4000-8000-000000000004'
+const COURSE = 'b1000000-0000-4000-8000-000000000005'
+const KIT = 'c2000000-0000-4000-8000-000000000101'
 const RECORDED_DEMO_ID = 'b1000000-0000-4000-8000-000000000003'
 
 async function openHome(page: Page): Promise<void> {
@@ -68,24 +71,21 @@ test.describe('体验频道', () => {
     await expect(page.getByTestId('home-channel-placeholder')).toHaveCount(0)
     await expect(page.getByTestId('experience-mode-online')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('.experience-card__title')).toHaveText([
-      '机器人避障模拟',
       '3 分钟看懂编程机器人',
       '图形化编程软件试用',
-      '无人机起降与悬停',
       '无人机飞行原理（试听）',
     ])
-    await expect(page.getByText('未发布的示例仿真')).toHaveCount(0)
     await expect(page.getByTestId('home-search-input')).toContainText('搜索机器人体验项目或场馆')
 
-    await page.getByTestId('experience-type-simulation').click()
-    await expect(page.locator('.experience-card')).toHaveCount(2)
-    await expect(page.locator('.experience-card__tag').first()).toHaveText('虚拟仿真 · 不连接真实设备')
+    await page.getByTestId('experience-type-software_trial').click()
+    await expect(page.locator('.experience-card')).toHaveCount(1)
+    await expect(page.locator('.experience-card__tag').first()).toHaveText('软件试用')
 
     await page.getByTestId('experience-type-course_trial').click()
     await expect(page.locator('.experience-card__title')).toHaveText(['无人机飞行原理（试听）'])
 
     await page.getByTestId('experience-type-all').click()
-    await expect(page.locator('.experience-card')).toHaveCount(5)
+    await expect(page.locator('.experience-card')).toHaveCount(3)
   })
 
   test('EXP-002 首页轮播“探索体验” → 体验频道', async ({ page }) => {
@@ -98,14 +98,13 @@ test.describe('体验频道', () => {
     await expect(page.getByTestId('root-tab-home')).toHaveClass(/root-tab-bar__item--active/)
   })
 
-  test('EXP-003 录播和虚拟仿真分别进入项目页', async ({ page }) => {
+  test('EXP-003 录播项目可进入详情并返回体验频道', async ({ page }) => {
     await openExperienceChannel(page)
     await page.getByTestId(`experience-item-${RECORDED_DEMO_ID}`).click()
     await expect(page.getByTestId('recorded-page')).toContainText('该项目尚未配置录播视频')
     await page.goBack()
 
-    await page.getByTestId(`experience-item-${SIMULATION_ID}`).click()
-    await expect(page.getByTestId('simulation-page')).toBeVisible()
+    await expect(page.getByTestId('experience-channel')).toBeVisible()
   })
 
   test('EXP-004 线下体验列出本城场馆，已下线的不出现', async ({ page }) => {
@@ -129,15 +128,6 @@ test.describe('体验频道', () => {
     await expect(page.locator('.venue-card')).toHaveCount(2)
   })
 
-  test('EXP-005 频道里的“趣玩挑战”进到趣玩，返回回到体验频道', async ({ page }) => {
-    await openExperienceChannel(page)
-    await page.getByTestId('experience-games').click()
-    await expect(page.getByTestId('play-games')).toBeVisible()
-
-    await page.getByTestId('play-back').click()
-    await expect(page.getByTestId('experience-channel')).toBeVisible()
-  })
-
   test('EXP-006 线上体验加载失败可重试', async ({ page }) => {
     let failing = true
     await page.route('**/api/v1/experiences?**', (route: Route) =>
@@ -149,7 +139,7 @@ test.describe('体验频道', () => {
 
     failing = false
     await page.getByTestId('experience-list-retry').click()
-    await expect(page.locator('.experience-card')).toHaveCount(5)
+    await expect(page.locator('.experience-card')).toHaveCount(3)
   })
 })
 
@@ -371,4 +361,151 @@ test('VIS-EXP 体验频道、场馆详情、馆内设备在 320/375/430 无横�
     // Leave the channel on the online list for the next width.
     await page.getByTestId('experience-mode-online').click()
   }
+})
+
+test.describe('商品先体验与体验记录', () => {
+  test('EXP-007 商品先体验可选择录播和到馆并打开对应页面', async ({ page }) => {
+    await page.goto(`/#/pages/mall/product?productId=${KIT}&cityCode=${CITY}`)
+    await page.getByTestId('mall-product-try-first').click()
+    const picker = page.getByTestId('experience-pick')
+    await expect(picker.locator('.pick__name')).toHaveText(['录播演示', '到馆体验'])
+    await picker.getByTestId('experience-pick-RECORDED_DEMO').click()
+    await expect(page.getByTestId('recorded-page')).toBeVisible()
+    await page.goBack()
+    await page.getByTestId('product-try-first-VENUE').click()
+    await page.getByTestId('experience-pick-VENUE').click()
+    await expect(page.getByTestId('venue-detail-name')).toBeVisible()
+  })
+
+  test('EXP-008 体验频道的“我的体验记录 ›”', async ({ page }) => {
+    await page.goto('/#/pages/home/index')
+    await page.getByTestId('home-channel-experience').click()
+    await expect(page.locator('.experience-channel__type')).toHaveText(['全部', '录播演示', '软件试用', '课程试听'])
+    await page.getByTestId('experience-records-link').click()
+    await expect(page.getByTestId('experience-records')).toBeVisible()
+    await expect(page.getByTestId('experience-records-guest')).toBeVisible()
+  })
+})
+
+async function signIn(page: Page, session: Session): Promise<void> {
+  await page.addInitScript((token) => {
+    localStorage.setItem('inspection.accessToken', token)
+  }, session.token)
+}
+
+async function records(request: APIRequestContext, session: Session, experienceId: string) {
+  const query = '?experienceId=' + experienceId
+  const response = await request.get(`${API}/api/v1/experience/records${query}`, { headers: session.headers })
+  expect(response.ok()).toBe(true)
+  return (await response.json()) as {
+    total: number
+    items: Array<{ recordId: string; status: string }>
+  }
+}
+
+test.describe('试用、试听与体验记录', () => {
+  let session: Session
+
+  test.beforeEach(async ({ request }) => {
+    const signedIn = await apiLogin(request, BUYER)
+    expect(signedIn).toBeTruthy()
+    session = signedIn!
+    for (const id of [SOFTWARE, COURSE]) {
+      const active = (await records(request, session, id)).items.find(item => item.status === 'ACTIVE')
+      if (active) {
+        const ended = await request.post(`${API}/api/v1/experience/records/${active.recordId}/end`, { headers: session.headers })
+        expect(ended.ok()).toBe(true)
+      }
+    }
+  })
+
+  test('TRIAL-001 软件试用：启动、试用中倒计时、提前结束；记录为已结束', async ({ page, request }) => {
+    await page.goto(`/#/pages/experience/software-trial?experienceId=${SOFTWARE}`)
+    await expect(page.getByTestId('trial-guest')).toContainText('登录后开始试用')
+
+    await signIn(page, session)
+    // 同一个地址再 goto 只是同文档的锚点跳转，不重新加载，登录令牌的初始化脚本不会跑；要重新加载。
+    await page.reload()
+    await expect(page.getByTestId('trial-booting')).toHaveCount(0)
+    await expect(page.getByTestId('trial-remaining')).toHaveText(/^剩余 2[45]:\d\d$/, { timeout: 15_000 })
+    await expect(page.getByTestId('trial-screen')).toContainText('当前仅记录试用时间')
+
+    const active = await records(request, session, SOFTWARE)
+    // 再打开回到同一次试用，不另开。
+    await page.reload()
+    await expect(page.getByTestId('trial-remaining')).toBeVisible({ timeout: 15_000 })
+    expect((await records(request, session, SOFTWARE)).items[0].recordId).toBe(active.items[0].recordId)
+
+    await page.getByTestId('trial-end').click()
+    await expect(page.getByTestId('trial-end-sheet')).toContainText('结束这次试用？')
+    await page.getByTestId('trial-end-confirm').click()
+    await expect(page.getByTestId('trial-over-title')).toHaveText('试用已结束')
+    const saved = await records(request, session, SOFTWARE)
+    expect(saved.items[0].status).toBe('ENDED')
+  })
+
+  test('TRIAL-002 课程试听：开始即记，到期时间来自服务端', async ({ page, request }) => {
+    await signIn(page, session)
+    await page.goto(`/#/pages/experience/course-trial?experienceId=${COURSE}`)
+    await expect(page.getByTestId('trial-course-running')).toContainText('试听中 · 剩余 7 天')
+    await expect(page.getByTestId('trial-remaining')).toHaveText('剩余 7 天')
+    const saved = await records(request, session, COURSE)
+    expect(saved.items[0].status).toBe('ACTIVE')
+  })
+
+  test('TRIAL-004 体验频道试听、继续播放和再次试听与账号记录一致', async ({ page, request }) => {
+    await signIn(page, session)
+    await openExperienceChannel(page)
+    await page.getByTestId('experience-type-course_trial').click()
+    await page.getByTestId(`experience-item-${COURSE}`).click()
+    const playAndRead = async () => {
+      const created = page.waitForResponse(response => response.url().endsWith('/api/v1/experience/trials') &&
+        response.request().method() === 'POST' && response.ok())
+      await page.getByTestId('course-trial-play').click()
+      const record = await (await created).json()
+      await expect.poll(() => page.locator('video').evaluate(video => (video as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
+      return record.recordId as string
+    }
+    const first = await playAndRead()
+    const list = '/#/pages/mine/experience-records?tab=ONLINE'
+    await page.goto(list)
+    const row = page.getByTestId(`experience-record-${first}`)
+    await row.getByText('继续试听').click()
+    await expect(page).toHaveURL(new RegExp('/pages/course/trial\\?experienceItemId=' + COURSE))
+    await expect(page.getByTestId('course-trial-buy')).toContainText('立即报名')
+    expect(await playAndRead()).toBe(first)
+
+    await page.goto(list)
+    await row.getByText('查看', { exact: true }).click()
+    await expect(page.getByTestId('trial-course-running')).toBeVisible()
+    await page.getByTestId('trial-end').click()
+    await page.getByTestId('trial-end-confirm').click()
+    await expect(page.getByTestId('trial-over-title')).toHaveText('试听已结束')
+    await page.goto(list)
+    await row.getByText('再次试听').click()
+    const next = await playAndRead()
+    expect(next).not.toBe(first)
+    expect((await records(request, session, COURSE)).items[0]).toMatchObject({ recordId: next, status: 'ACTIVE' })
+  })
+
+  test('TRIAL-003 我的 → 体验记录：线上体验列表和到馆预约页签', async ({ page, request }) => {
+    await signIn(page, session)
+    await page.route('**/api/v1/venue-bookings?**', route => route.fulfill({ status: 503, json: {} }), { times: 1 })
+    const started = await request.post(`${API}/api/v1/experience/trials`, { headers: session.headers, data: { experienceId: SOFTWARE } })
+    expect(started.ok()).toBe(true)
+    const { recordId } = await started.json()
+
+    await page.goto('/#/pages/mine/index')
+    await page.getByTestId('mine-link-experience_records').click()
+    await expect(page.getByTestId('experience-records')).toBeVisible()
+    await expect(page.getByTestId('experience-record-line').first()).toHaveText(/^试用中 · 剩余 2[45]:\d\d$/)
+    await page.getByTestId('experience-records-tab-venue').click()
+    await expect(page.getByText('还没有待到馆的预约')).toHaveCount(0)
+    await page.getByTestId('experience-records-venue-retry').click()
+    await expect(page.getByTestId('experience-records-venue-retry')).toHaveCount(0)
+    await expect(page.getByTestId('experience-records-all-bookings')).toBeVisible()
+    await page.getByTestId('experience-records-tab-online').click()
+    await expect(page.getByTestId(`experience-record-${recordId}`).filter({ hasText: '图形化编程软件试用' })).toHaveCount(1)
+    await assertNoHorizontalOverflow(page)
+  })
 })

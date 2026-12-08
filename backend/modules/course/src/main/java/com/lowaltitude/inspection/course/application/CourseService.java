@@ -74,7 +74,7 @@ public class CourseService {
     private final CoursePorts.Payments payments;
     private final CoursePorts.Activities activities;
     private final CoursePorts.Organizations organizations;
-    private final CoursePorts.Simulations simulations;
+    private final CoursePorts.TrialEntries trialEntries;
     private final Clock clock;
 
     CourseService(
@@ -82,14 +82,14 @@ public class CourseService {
             CoursePorts.Payments payments,
             CoursePorts.Activities activities,
             CoursePorts.Organizations organizations,
-            CoursePorts.Simulations simulations,
+            CoursePorts.TrialEntries trialEntries,
             Clock clock
     ) {
         this.mapper = mapper;
         this.payments = payments;
         this.activities = activities;
         this.organizations = organizations;
-        this.simulations = simulations;
+        this.trialEntries = trialEntries;
         this.clock = clock;
     }
 
@@ -209,7 +209,7 @@ public class CourseService {
                 CourseJson.strings(row.intro()),
                 row.priceAmountMinor() != null && collecting && !lessons.isEmpty(),
                 collecting,
-                row.experienceItemId(), playableSimulation(row));
+                row.experienceItemId());
     }
 
     /** 这个账号和这门课的关系：开通着（没过期）或待付款的那一条。 */
@@ -239,7 +239,7 @@ public class CourseService {
             throw new IllegalArgumentException("exactly one of courseId and experienceItemId is required");
         }
         CourseRow row = courseId != null ? mapper.findCourse(courseId) : mapper.findCourseByExperience(experienceItemId);
-        if (experienceItemId != null && !simulations.isPublishedCourseTrial(experienceItemId)) {
+        if (experienceItemId != null && !trialEntries.isPublishedCourseTrial(experienceItemId)) {
             throw new CourseException(Error.NOT_FOUND);
         }
         if (row == null || !isOnline(row) || !isOpen(row)) {
@@ -260,12 +260,7 @@ public class CourseService {
         boolean collecting = payments.merchantCanCollect(row.organizationId());
         return new CourseTrialView(row.id(), row.title(), cover(row), organization(row.organizationId()), lessons.size(),
                 row.priceAmountMinor() == null ? null : new CoursePriceView(CoursePriceMode.FIXED, row.priceAmountMinor()),
-                row.priceAmountMinor() != null && collecting, playableSimulation(row), List.copyOf(trial));
-    }
-
-    private UUID playableSimulation(CourseRow course) {
-        UUID itemId = course.simulationItemId();
-        return itemId != null && simulations.isPlayable(itemId) ? itemId : null;
+                row.priceAmountMinor() != null && collecting, List.copyOf(trial));
     }
 
     // ---- 购买 ----

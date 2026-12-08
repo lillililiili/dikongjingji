@@ -85,8 +85,7 @@ describe('菜单', () => {
 describe('功能块登记', () => {
   const routes = ADMIN_MODULES.flatMap((module) => module.routes)
 
-  it('地点、协议、线上体验和趣玩关卡的管理入口仅向平台运营开放', () => {
-    // 趣玩关卡在发现内容页的 games 标签中维护。
+  it('地点、协议、线上体验和发现内容的管理入口仅向平台运营开放', () => {
     for (const path of ['/cities/map-places', '/content/agreements', '/venues/online-experiences', '/content']) {
       expect(routes.find(route => route.path === path)?.meta?.roles, path).toEqual(['PLATFORM_OPERATOR'])
     }

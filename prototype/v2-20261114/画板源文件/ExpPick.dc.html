@@ -28,7 +28,7 @@ a{color:#d94f00}a:hover{color:#a63c00}
     </div>
 
     <div style="flex-grow: 1; padding: 10px 16px; display: flex; flex-direction: column; gap: 10px;">
-      <sc-for list="{{ways}}" as="w" hint-placeholder-count="3">
+      <sc-for list="{{ways}}" as="w" hint-placeholder-count="2">
         <a href="{{w.href}}" style="display: flex; gap: 12px; padding: 14px; border-radius: 12px; border: 1.5px solid {{w.bd}}; text-decoration: none; color: #191919;">
           <div style="width: 44px; height: 44px; border-radius: 12px; background: {{w.ibg}}; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{w.ifg}}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{w.d}}"></path></svg>
@@ -45,7 +45,7 @@ a{color:#d94f00}a:hover{color:#a63c00}
         </a>
       </sc-for>
       <div style="padding: 12px; border-radius: 10px; background: #f7f8fa; font-size: 12px; color: #555a62; line-height: 1.7;">
-        三种方式在页面和记录中分别标注，不混称“真机体验”。<br>到馆体验按场馆标价单独付费，与商品订单分开。
+        录播演示可在线观看。<br>到馆体验按场馆标价单独付费，与商品订单分开。
       </div>
     </div>
   </div>
@@ -55,7 +55,6 @@ a{color:#d94f00}a:hover{color:#a63c00}
 class Component extends DCLogic {
   renderVals() {
     const ways = [
-      { t: '虚拟仿真', kind: '不连接真实设备', desc: '在手机上完成避障小任务，了解编程方式', meta: '约 3 分钟 · 免登录可试', price: '免费', pc: '#11804a', href: 'ExpSim.dc.html', bd: '#ff6a00', ibg: '#e8f7ef', ifg: '#11804a', d: 'M4 5h16v11H4zM8 20h8M12 16v4M10 8.5l4 2.5-4 2.5z' },
       { t: '录播演示', kind: '厂家录制视频', desc: '真机实拍的功能演示，可拖动查看', meta: '3:12 · 示例机器人商家', price: '免费', pc: '#11804a', href: 'ContentVideo.dc.html', bd: '#ebedf0', ibg: '#eaf2fd', ifg: '#1d63c4', d: 'M5 5h14v14H5zM10 9l5 3-5 3z' },
       { t: '到馆体验', kind: '真机 · 工作人员陪同', desc: '示例体验馆 · 机器人避障闯关', meta: '今天 14:00 余 5 · 3.2km', price: '¥39', pc: '#e85400', href: 'VenueDetail.dc.html', bd: '#ebedf0', ibg: '#fff3e8', ifg: '#d94f00', d: 'M4 20h16M6 20V9l6-4 6 4v11M10 20v-5h4v5' }
     ];

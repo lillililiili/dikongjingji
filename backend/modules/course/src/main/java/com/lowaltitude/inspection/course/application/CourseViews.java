@@ -74,8 +74,7 @@ record CourseDetailView(
         List<String> intro,
         boolean purchasable,
         boolean onlinePayment,
-        UUID experienceItemId,
-        UUID simulationItemId
+        UUID experienceItemId
 ) {
 }
 
@@ -94,7 +93,6 @@ record CourseTrialView(
         int lessonCount,
         CoursePriceView price,
         boolean purchasable,
-        UUID simulationItemId,
         List<CourseTrialLessonView> lessons
 ) {
 }

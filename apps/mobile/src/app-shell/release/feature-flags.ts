@@ -38,7 +38,6 @@ export type ReleaseFeatureKey =
   | 'SYSTEM_NOTICE'
   | 'SEARCH'
   | 'PLACES'
-  | 'PLAY'
 
 export interface ReleaseFeature {
   key: ReleaseFeatureKey
