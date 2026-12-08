@@ -1,7 +1,6 @@
 package com.lowaltitude.inspection.course.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -12,7 +11,6 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lowaltitude.inspection.course.application.CourseContract.Operation;
 import com.lowaltitude.inspection.course.application.ops.CourseOpsError;
 import com.lowaltitude.inspection.course.application.ops.CourseOpsViews;
@@ -59,7 +57,7 @@ class OpsCourseOpenApiContractTest {
 
     @Test
     void everyRouteIsDeclaredAndNeedsALogin() {
-        assertThat(CourseContract.map(contract.root().get("info")).get("version")).isEqualTo("1.2.0");
+        assertThat(CourseContract.map(contract.root().get("info")).get("version")).isEqualTo("2.0.0");
         List<Operation> operations = contract.operations();
         assertThat(operations).extracting(Operation::key).containsExactlyInAnyOrder(
                 "GET /api/v1/ops/courses",
@@ -101,24 +99,6 @@ class OpsCourseOpenApiContractTest {
                 "OpsCourseVersionRequest", List.of("version")));
         contract.assertTypes(all);
         contract.assertEnums();
-    }
-
-    @Test
-    void optionalSimulationIdDistinguishesAnOlderClientFromExplicitClear() throws Exception {
-        ObjectMapper json = new ObjectMapper();
-        var omitted = json.readValue("{}", OpsCourseController.CourseRequest.class).draft();
-        assertThat(omitted.simulationItemSpecified()).isFalse();
-        var clear = json.readValue("{\"simulationItemId\":null}", OpsCourseController.CourseRequest.class).draft();
-        assertThat(clear.simulationItemSpecified()).isTrue();
-        assertThat(clear.simulationItemId()).isNull();
-        var id = java.util.UUID.randomUUID();
-        var selected = json.readValue("{\"simulationItemId\":\"" + id + "\"}", OpsCourseController.CourseRequest.class).draft();
-        assertThat(selected.simulationItemSpecified()).isTrue();
-        assertThat(selected.simulationItemId()).isEqualTo(id);
-        for (String invalid : List.of("7", "[]", "\"x\"")) {
-            var body = json.readValue("{\"simulationItemId\":" + invalid + "}", OpsCourseController.CourseRequest.class);
-            assertThatThrownBy(body::draft).isInstanceOf(IllegalArgumentException.class);
-        }
     }
 
     @Test

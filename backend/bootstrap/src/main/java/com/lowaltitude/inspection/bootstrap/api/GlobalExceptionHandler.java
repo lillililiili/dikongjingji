@@ -62,6 +62,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
@@ -531,22 +532,9 @@ public class GlobalExceptionHandler {
                 code = "COMMON_FORBIDDEN";
                 message = "无权限访问";
             }
-            case IDEMPOTENCY_CONFLICT -> {
-                code = "EXPERIENCE_IDEMPOTENCY_KEY_REUSED";
-                message = "幂等键已用于不同请求";
-            }
             case NOT_RECORDABLE -> {
                 code = "EXPERIENCE_NOT_RECORDABLE";
                 message = "这个体验项目暂时不能记录";
-            }
-            case RESULT_INVALID -> {
-                status = HttpStatus.UNPROCESSABLE_ENTITY;
-                code = "EXPERIENCE_RESULT_INVALID";
-                message = "体验成绩不符合规则";
-            }
-            case NOT_TRIAL -> {
-                code = "EXPERIENCE_NOT_TRIAL";
-                message = "只有试用和试听可以结束";
             }
             default -> throw new IllegalStateException("unhandled experience record error " + exception.error());
         }
@@ -1286,6 +1274,15 @@ public class GlobalExceptionHandler {
         }
         return ResponseEntity.status(status)
                 .body(new ApiError(code, message, traceId(request)));
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiError> handleUnsupportedMethod(
+            HttpRequestMethodNotSupportedException exception,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(exception.getStatusCode()).headers(exception.getHeaders())
+                .body(new ApiError("COMMON_METHOD_NOT_ALLOWED", "不支持该请求方法", traceId(request)));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)

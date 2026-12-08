@@ -3,6 +3,8 @@ import { resolve } from 'node:path'
 
 import { expect, test, type Page, type Response } from '@playwright/test'
 
+import { swipeKingEntries } from './support/home-carousel'
+
 const visualOutput = resolve(
   __dirname,
   '../../../.planning/nav-plan-c/visual',
@@ -285,7 +287,6 @@ test.describe('巡检入口', () => {
     await expectRootBar(page, 'home')
   })
 
-  // The king entry “专业服务” gave way to “趣玩挑战” (概要设计 §14 D21), so the big card is the second way in.
   test('GOLD-002 推荐频道大卡“找专业服务” → 巡检 → 搜索 → 目录', async ({
     page,
   }) => {
@@ -413,11 +414,13 @@ test.describe('推荐频道', () => {
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
 
     await page.getByTestId('home-channel-recommend').click()
-    await expect(page.getByTestId('home-king-games')).toBeInViewport()
+    await expect(page.getByTestId('home-king-contest')).toBeInViewport()
     await expect(page.locator('.home-entries__dot')).toHaveCount(2)
 
-    await page.getByTestId('home-king-games').click()
-    await expect(page.getByTestId('play-games')).toBeVisible()
+    await swipeKingEntries(page)
+    await expect(page.locator('.home-entries__dot').nth(1)).toHaveClass(/home-entries__dot--active/)
+    await page.getByTestId('home-king-venue').click()
+    await expect(page.getByTestId('experience-channel')).toBeVisible()
   })
 
   test('NAV-019 内容加载失败时入口仍然可用', async ({ page }) => {
@@ -427,7 +430,7 @@ test.describe('推荐频道', () => {
     await page.goto('/#/pages/home/index')
 
     await expect(page.getByText('首页内容加载失败，请稍后重试')).toBeVisible()
-    await expect(page.getByTestId('home-king-games')).toBeVisible()
+    await expect(page.getByTestId('home-king-contest')).toBeVisible()
     await expect(page.getByTestId('home-card-service')).toBeVisible()
   })
 })
@@ -560,7 +563,7 @@ test('VIS-001 320/375/430 视口无横向溢出并留存截图', async ({ page }
     await page.setViewportSize({ width, height: 844 })
     await openHome(page)
     await page.getByTestId('home-channel-recommend').click()
-    await expect(page.getByTestId('home-king-games')).toBeVisible()
+    await expect(page.getByTestId('home-king-contest')).toBeVisible()
     await assertNoHorizontalOverflow(page)
     await page.screenshot({
       path: resolve(visualOutput, `home-recommend-${width}.png`),

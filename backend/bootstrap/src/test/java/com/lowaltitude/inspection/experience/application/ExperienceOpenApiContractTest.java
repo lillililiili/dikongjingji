@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.yaml.snakeyaml.Yaml;
 
 /**
- * 契约和实现逐项对照（1.1.0）：两个控制器的每个路由和方法都在契约里（目录五个公开，到馆预约七个要登录），
+ * 核对体验目录、到馆预约和试用记录控制器的公开契约。
  * 参数、请求头、请求体、返回对象都指向对应的 schema；每个对象的字段与 schema 的 properties、required、类型一致，
  * 枚举取值一致，业务错误码与全局异常处理给出的一致。改了一边忘了另一边会立刻失败。
  */
@@ -79,7 +79,6 @@ class ExperienceOpenApiContractTest {
             Map.entry("ProductExperiences", ProductExperiencesView.class),
             Map.entry("ExperienceItemDetail", ExperienceItemDetailView.class),
             Map.entry("ExperienceRecordItem", ExperienceRecordItemView.class),
-            Map.entry("SimulationResult", SimulationResultView.class),
             Map.entry("ExperienceRecord", ExperienceRecordView.class),
             Map.entry("ExperienceRecordPage", ExperienceRecordPageView.class));
 
@@ -88,15 +87,12 @@ class ExperienceOpenApiContractTest {
             "VenueBookRequest", VenueBookingController.BookRequest.class,
             "VenueRescheduleRequest", VenueBookingController.RescheduleRequest.class,
             "VenueCheckinRequest", VenueBookingController.CheckinRequest.class,
-            "SimulationResultRequest", ExperienceRecordController.SimulationResultRequest.class,
             "TrialStartRequest", ExperienceRecordController.TrialStartRequest.class);
 
     private static final Map<String, List<String>> REQUEST_REQUIRED = Map.of(
             "VenueBookRequest", List.of("sessionId", "participantIds", "expectedAmountMinor", "noticeAgreed"),
             "VenueRescheduleRequest", List.of("sessionId"),
             "VenueCheckinRequest", List.of("code"),
-            "SimulationResultRequest", List.of("experienceId", "startedAt", "endedAt", "durationSeconds",
-                    "levelsCompleted", "levelsTotal", "mistakes"),
             "TrialStartRequest", List.of("experienceId"));
 
     private static final Map<String, Class<? extends Enum<?>>> SCHEMA_ENUMS = Map.ofEntries(
@@ -112,16 +108,13 @@ class ExperienceOpenApiContractTest {
             Map.entry("VenueRefundStatus", VenueRefundStatus.class),
             Map.entry("VenueParticipantRelation", VenueParticipantRelation.class),
             Map.entry("VenueEligibilityReason", VenueEligibilityReason.class),
-            Map.entry("SimulationTemplate", SimulationTemplate.class),
             Map.entry("ExperienceRecordStatus", ExperienceRecordStatus.class));
 
     @Test
-    void contractIsVersionOnePointFiveAndDeclaresBearerJwt() {
+    void contractIsVersionTwoAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
-        // 1.3.0：核销工作台（S3-3）的登记放行，路由和字段不变；1.4.0：线上体验记录（S5-4）；
-        // 1.5.0（S4-4）：场馆卡的项目摘要、馆内设备的商品价格和在售家数。
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.5.1");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("2.0.0");
         assertThat(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth"))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         assertThat(root).doesNotContainKey("security");
@@ -167,13 +160,12 @@ class ExperienceOpenApiContractTest {
         });
     }
 
-    // S5-4：体验记录的五个路由都要登录，并且都写了 400、401、403。
+    // S5-4：体验记录的四个路由都要登录，并且都写了 400、401、403。
     @Test
     void everyRecordRouteIsDeclaredWithItsMethodAndNeedsALogin() {
         List<Operation> records = operations(ExperienceRecordController.class);
 
         assertThat(records).extracting(Operation::key).containsExactlyInAnyOrder(
-                "POST /api/v1/experience/records",
                 "GET /api/v1/experience/records",
                 "GET /api/v1/experience/records/{recordId}",
                 "POST /api/v1/experience/records/{recordId}/end",
@@ -188,7 +180,6 @@ class ExperienceOpenApiContractTest {
                     .as(operation.key() + " responses")
                     .contains("400", "401", "403");
         });
-        assertThat(successCodes("post", "/api/v1/experience/records")).containsExactlyInAnyOrder("201", "200");
         assertThat(successCodes("post", "/api/v1/experience/trials")).containsExactlyInAnyOrder("201", "200");
     }
 
@@ -226,7 +217,7 @@ class ExperienceOpenApiContractTest {
         map(root().get("paths")).forEach((path, item) -> map(item).keySet()
                 .forEach(method -> declared.add(method.toUpperCase() + " " + path)));
 
-        assertThat(implemented).hasSize(19);
+        assertThat(implemented).hasSize(18);
         assertThat(declared).containsExactlyElementsOf(implemented);
     }
 
@@ -267,7 +258,7 @@ class ExperienceOpenApiContractTest {
         });
     }
 
-    // 幂等键只在提交预约和交仿真成绩时要；If-Match 只在改期时要。返回预约的接口都带 ETag。
+    // 幂等键只在提交预约时要；If-Match 只在改期时要。返回预约的接口都带 ETag。
     @Test
     void onlyBookingTakesTheIdempotencyKeyAndOnlyReschedulingTakesIfMatch() {
         Map<String, Object> parameters = map(map(root().get("components")).get("parameters"));
@@ -286,9 +277,8 @@ class ExperienceOpenApiContractTest {
                     .toList());
         }
         assertThat(headers).containsEntry("POST /api/v1/venue-bookings", List.of("Idempotency-Key"))
-                .containsEntry("POST /api/v1/venue-bookings/{bookingId}/reschedule", List.of("If-Match"))
-                .containsEntry("POST /api/v1/experience/records", List.of("Idempotency-Key"));
-        assertThat(headers.values().stream().filter(names -> !names.isEmpty())).hasSize(3);
+                .containsEntry("POST /api/v1/venue-bookings/{bookingId}/reschedule", List.of("If-Match"));
+        assertThat(headers.values().stream().filter(names -> !names.isEmpty())).hasSize(2);
         for (String[] response : new String[][] {
                 {"/api/v1/venue-bookings", "post", "201"},
                 {"/api/v1/venue-bookings", "post", "200"},
@@ -397,6 +387,11 @@ class ExperienceOpenApiContractTest {
                 Map<String, Object> property = map(properties.get(component.getName()));
                 Class<?> type = component.getType();
 
+                if (type == ProductExperienceType.class) {
+                    assertThat(strings(property.get("enum"))).as(field)
+                            .containsExactlyElementsOf(Arrays.stream(ProductExperienceType.values()).map(Enum::name).toList());
+                    continue;
+                }
                 if (type.isRecord() || type.isEnum()) {
                     String expected = SCHEMA_PREFIX + (type.isRecord()
                             ? schemaOf(SCHEMA_RECORDS, type)

@@ -77,18 +77,11 @@ public final class ExperienceCatalogReadService {
         return new ExperienceItemPageView(page, size, total, hasMore(page, size, total), items);
     }
 
-    /** 只从公开目录核对课程选用的仿真项目，模板为空的项目不能进入仿真。 */
-    public boolean isPlayableSimulation(UUID itemId) {
-        return store.findExperienceItem(itemId)
-                .filter(row -> ExperienceType.SIMULATION.name().equals(row.type()) && row.simulationTemplate() != null)
-                .isPresent();
-    }
-
     public boolean isPublishedCourseTrial(UUID itemId) {
         return store.findExperienceItem(itemId).filter(item -> "COURSE_TRIAL".equals(item.type())).isPresent();
     }
 
-    /** S5-4：一个已发布的线上体验项目，带仿真模板和试用时长；没有或没发布时 404。 */
+    /** S5-4：一个已发布的线上体验项目，带试用时长；没有或没发布时 404。 */
     public ExperienceItemDetailView findExperienceItem(UUID experienceId) {
         if (experienceId == null) {
             throw new IllegalArgumentException("experience id is required");
@@ -102,7 +95,6 @@ public final class ExperienceCatalogReadService {
                 secureMedia(row.coverUrl(), row.title()),
                 row.loginRequired(),
                 row.productId(),
-                row.simulationTemplate() == null ? null : SimulationTemplate.valueOf(row.simulationTemplate()),
                 row.trialMinutes(),
                 secureMedia(row.videoUrl(), row.title()));
     }
@@ -249,7 +241,7 @@ public final class ExperienceCatalogReadService {
                 .stream()
                 .map(row -> new ProductExperienceItemView(
                         row.experienceId(),
-                        ExperienceType.valueOf(row.type()),
+                        ProductExperienceType.valueOf(row.type()),
                         row.title(),
                         blankToNull(row.summary())))
                 .toList();
@@ -352,7 +344,7 @@ record ExperienceItemView(
 ) {
 }
 
-/** S5-4：仿真页、试用页用的项目详情。simulationTemplate 只有仿真有，trialMinutes 只有试用和试听有。 */
+/** S5-4：线上项目详情。trialMinutes 只有试用和试听有。 */
 record ExperienceItemDetailView(
         UUID experienceId,
         ExperienceType type,
@@ -361,7 +353,6 @@ record ExperienceItemDetailView(
         ExperienceMediaView coverImage,
         boolean loginRequired,
         UUID productId,
-        SimulationTemplate simulationTemplate,
         Integer trialMinutes,
         ExperienceMediaView video
 ) {
@@ -480,10 +471,12 @@ record VenueDevicePageView(
 ) {
 }
 
-/** R6-2：商品详情“先体验”里的一个线上体验项目。summary 是运营写的时长说明，如“约 3 分钟 · 免登录可试”。 */
+enum ProductExperienceType { RECORDED_DEMO }
+
+/** 商品详情“先体验”中已发布的录播演示。 */
 record ProductExperienceItemView(
         UUID experienceId,
-        ExperienceType type,
+        ProductExperienceType type,
         String title,
         String summary
 ) {

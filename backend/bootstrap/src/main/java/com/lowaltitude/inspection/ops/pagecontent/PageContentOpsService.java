@@ -106,7 +106,7 @@ public class PageContentOpsService {
                 .param("image", slideImage(input.imageUrl(), currentImage))
                 .param("alt", OpsText.required(input.imageAlt(), 120, "imageAlt"))
                 .param("tone", choice(input.tone(), Set.of("SKY","SUN","VIOLET","MINT"), "tone"))
-                .param("target", choice(input.target(), Set.of("ACTIVITY","EXPERIENCE","PLAY_GAMES"), "target"))
+                .param("target", choice(input.target(), Set.of("ACTIVITY","EXPERIENCE"), "target"))
                 .param("status", status).param("sort", sort(input.sortOrder()));
         if (!adding) statement.param("version", version(input.version()));
         if (statement.update() != 1) throw conflict();

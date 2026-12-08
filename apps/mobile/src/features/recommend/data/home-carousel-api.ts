@@ -1,9 +1,9 @@
 import type { HomeCarouselSlide } from '@/app-shell/navigation/home-carousel'
-import { isHomeEntryTargetVisible, PLAY_GAMES_TARGET, type HomeEntryTarget } from '@/app-shell/navigation/home-channels'
+import { isHomeEntryTargetVisible, type HomeEntryTarget } from '@/app-shell/navigation/home-channels'
 import { resolveBusinessMediaUrl } from '../../../shared/http/business-media'
 import { publicRequest } from '@/shared/http/public-api-request'
 
-type CarouselTarget = 'ACTIVITY' | 'EXPERIENCE' | 'PLAY_GAMES'
+type CarouselTarget = 'ACTIVITY' | 'EXPERIENCE'
 interface CarouselItem extends Omit<HomeCarouselSlide, 'target'> {
   target: CarouselTarget
 }
@@ -11,7 +11,6 @@ interface CarouselItem extends Omit<HomeCarouselSlide, 'target'> {
 const targets: Record<CarouselTarget, HomeEntryTarget> = {
   ACTIVITY: { type: 'CHANNEL', channel: 'ACTIVITY' },
   EXPERIENCE: { type: 'CHANNEL', channel: 'EXPERIENCE' },
-  PLAY_GAMES: PLAY_GAMES_TARGET,
 }
 
 export async function loadHomeCarousel(cityCode: string, preview: boolean): Promise<HomeCarouselSlide[]> {

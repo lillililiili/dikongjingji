@@ -23,50 +23,12 @@ public interface ExperienceRecordMapper {
                    type,
                    title,
                    status,
-                   simulation_template,
                    trial_minutes
             FROM experience_item
             WHERE id = #{experienceId}
             FOR SHARE
             """)
     RecordableItemRow findItem(@Param("experienceId") UUID experienceId);
-
-    @Select(RECORD_COLUMNS + """
-            WHERE r.account_id = #{accountId}
-              AND r.status = 'ACTIVE'
-              AND r.idempotency_key = #{idempotencyKey}
-            """)
-    RecordRow findRecordByKey(@Param("accountId") UUID accountId, @Param("idempotencyKey") UUID idempotencyKey);
-
-    /** 同一个账号的同一个幂等键只插一次；并发重放时由唯一约束挡住，调用方再按键读回。 */
-    @Insert("""
-            INSERT INTO experience_record (
-                id, account_id, experience_id, kind, started_at, ended_at,
-                outcome, score, duration_seconds, levels_completed, levels_total, mistakes,
-                idempotency_key, request_hash, created_at, updated_at
-            ) VALUES (
-                #{id}, #{accountId}, #{experienceId}, 'SIMULATION', #{startedAt}, #{endedAt},
-                #{outcome}, #{score}, #{durationSeconds}, #{levelsCompleted}, #{levelsTotal}, #{mistakes},
-                #{idempotencyKey}, #{requestHash}, #{at}, #{at}
-            )
-            ON CONFLICT (account_id, idempotency_key) DO NOTHING
-            """)
-    int insertSimulationRecord(
-            @Param("id") UUID id,
-            @Param("accountId") UUID accountId,
-            @Param("experienceId") UUID experienceId,
-            @Param("startedAt") OffsetDateTime startedAt,
-            @Param("endedAt") OffsetDateTime endedAt,
-            @Param("outcome") String outcome,
-            @Param("score") int score,
-            @Param("durationSeconds") int durationSeconds,
-            @Param("levelsCompleted") int levelsCompleted,
-            @Param("levelsTotal") int levelsTotal,
-            @Param("mistakes") int mistakes,
-            @Param("idempotencyKey") UUID idempotencyKey,
-            @Param("requestHash") String requestHash,
-            @Param("at") OffsetDateTime at
-    );
 
     /** 同一个账号同一个项目开始试用时排队，免得两台手机同时点出两条试用中的记录。事务结束自动释放。 */
     @Select("""
@@ -172,18 +134,9 @@ public interface ExperienceRecordMapper {
                    r.item_snapshot->>'title' AS title,
                    r.item_snapshot->>'coverUrl' AS cover_url,
                    (r.item_snapshot->>'productId')::uuid AS product_id,
-                   r.item_snapshot->>'simulationTemplate' AS simulation_template,
-                   r.kind,
                    r.started_at,
                    r.ended_at,
-                   r.expires_at,
-                   r.outcome,
-                   r.score,
-                   r.duration_seconds,
-                   r.levels_completed,
-                   r.levels_total,
-                   r.mistakes,
-                   r.request_hash
+                   r.expires_at
             FROM experience_record r
             """;
 }

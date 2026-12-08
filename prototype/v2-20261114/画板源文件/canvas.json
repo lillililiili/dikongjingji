@@ -236,22 +236,6 @@
    "title": "EX2 选择体验方式",
    "is_interactive": true
   },
-  "ExpSim.dc.html": {
-   "x": 470,
-   "y": 10430,
-   "w": 390,
-   "h": 844,
-   "title": "EX3 仿真任务进行中",
-   "is_interactive": true
-  },
-  "Experience.dc.html": {
-   "x": 940,
-   "y": 10430,
-   "w": 390,
-   "h": 844,
-   "title": "D 体验结果（早期稿，定稿见 09）",
-   "is_interactive": true
-  },
   "ExpRecords.dc.html": {
    "x": 1410,
    "y": 10430,
@@ -771,14 +755,6 @@
    "w": 390,
    "h": 1040,
    "title": "馆内展示设备列表",
-   "is_interactive": true
-  },
-  "ExpResult.dc.html": {
-   "x": 2350,
-   "y": 21805,
-   "w": 390,
-   "h": 806,
-   "title": "体验结果（定稿 09）",
    "is_interactive": true
   },
   "Demand.dc.html": {
@@ -1764,8 +1740,6 @@
   "Ref20Demand.dc.html",
   "Ref24Org.dc.html",
   "ExpPick.dc.html",
-  "ExpSim.dc.html",
-  "Experience.dc.html",
   "ExpRecords.dc.html",
   "Ref10Venue.dc.html",
   "Ref06ActDetail.dc.html",
@@ -1825,7 +1799,6 @@
   "CashierVenue.dc.html",
   "VenueCode.dc.html",
   "VenueDevices.dc.html",
-  "ExpResult.dc.html",
   "Demand.dc.html",
   "DemandList.dc.html",
   "QuoteGoods.dc.html",
@@ -1995,7 +1968,7 @@
    "x": 4700,
    "y": 10430,
    "w": 360,
-   "text": "“沿用定稿”画板直接展示 docs/redesign/ui 里已确认的定稿图（04、06、08、10、19、20、22、24），作为链接落点，不在画布上重画。体验结果的定稿为 09。"
+   "text": "“沿用定稿”画板直接展示 docs/redesign/ui 里已确认的定稿图（04、06、08、10、19、20、22、24），作为链接落点，不在画布上重画。"
   },
   "n4": {
    "x": 5180,
@@ -2084,7 +2057,7 @@
   "t11": {
    "x": 0,
    "y": 21505,
-   "text": "到馆与体验（场馆 · 预约 · 支付 · 核销码 · 体验结果）",
+   "text": "到馆与体验（场馆 · 预约 · 支付 · 核销码 · 体验记录）",
    "kind": "title1",
    "maxW": 2740
   },

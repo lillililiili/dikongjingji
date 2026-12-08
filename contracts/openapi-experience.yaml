@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Experience and Venue Catalog API
-  version: 1.5.1
+  version: 2.0.0
   description: |-
+    2.0.0：线上项目包括录播演示、软件试用和课程试听。商品关联体验只返回录播项目和本城场馆。
+
     1.5.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
 
     2026-11-24（接口和字段不变）：场馆运营机构资质没审核通过（身份迁移 V013）时，场馆列表里没有、详情 404、不能再约；已有的预约、改期、退款、核销照常。
@@ -36,7 +38,7 @@ info:
     1.2.0 (2026-11-20, docs/redesign/06-原型对齐修正计划.md §3 R6-2 “先体验”): online experience items and venue
     devices may name one mall product (stored as the product's stable id only; this module does not read the mall's
     tables). New public route GET /api/v1/experience/product-experiences answers where a product can be tried before
-    buying: its published online experience items (the same in every city) and the published venues of the city
+    buying: its published recorded demos (the same in every city) and the published venues of the city
     with an active device linked to it, one row per venue. Both lists are empty when nothing is linked (not 404);
     whether the product exists is the mall's business. At most 10 of each.
     1.3.0 (2026-11-23, docs/redesign/08-后续开发计划.md §5 D8, step S3-3): no route or field changes here. Venue operators
@@ -55,19 +57,11 @@ info:
 
     1.4.0 (2026-11-23, docs/redesign/08-后续开发计划.md S5-4, default decision D7; written as 1.3.0 on its branch and
     renumbered when merged after main's 1.3.0): online experience records.
-    Simulations run in two in-App task templates (SimulationTemplate ROBOT_OBSTACLE and DRONE_HOVER, 3 levels each);
-    no external simulation platform. Software trials and course previews record a start and an end time; the trial length
-    is set on the item (trialMinutes). New public route GET /api/v1/experiences/{experienceId} (an item with its template,
-    trial length and linked product). Five new routes need a login with the CUSTOMER role: submit a simulation result,
-    start a trial, end a trial early, my records, one record. The account is always the subject of the access token;
-    a record of another account is answered as not found.
+    Software trials and course previews record a start and end time. GET /api/v1/experiences/{experienceId}
+    returns the published item with its trial length and linked product. Starting and ending a trial and reading
+    its record require the CUSTOMER role. Customers can only read their own records.
 
     体验记录规则：
-    - 不登录也能玩仿真，但不记录；App 把成绩存在本机，登录后用同一个 Idempotency-Key 补交（30 天内的）。
-    - 成绩由 App 报关卡、失误和起止时间；服务端校验：levelsTotal 等于模板关卡数，0 ≤ levelsCompleted ≤ levelsTotal，
-      0 ≤ mistakes ≤ 999，1 ≤ durationSeconds ≤ 7200 且不超过起止时间（留 5 秒余量），结束时间不晚于服务器时间 5 分钟，
-      开始时间不早于 30 天前。分数由服务端算：round(90 × levelsCompleted / levelsTotal)，全部完成再加 10，
-      每次失误扣 5，最低 0 分。全部完成为 COMPLETED，否则 UNFINISHED。
     - 试用、试听：开始即记，expiresAt = startedAt + trialMinutes；还在试用中的再开始返回同一条（200）。
       可以提前结束（ENDED）；到期读成 EXPIRED（按时间算，不落库）。到期或结束后可以再次开始。
     - 体验结束不会自动下单。
@@ -115,7 +109,7 @@ paths:
   /api/v1/experiences/{experienceId}:
     get:
       operationId: getExperienceItem
-      summary: One published online experience item with its simulation template and trial length
+      summary: One published online experience item with its media or trial length
       security: []
       parameters:
         - $ref: "#/components/parameters/ExperienceId"
@@ -610,61 +604,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
   /api/v1/experience/records:
-    post:
-      operationId: recordSimulationResult
-      summary: 交一次虚拟仿真的成绩
-      description: >-
-        只收配了模板（simulationTemplate）的已发布仿真项目。App 报关卡、失误和起止时间，服务端按规则校验并算分。
-        同一个账号同一个 Idempotency-Key 只记一次：内容相同的重放返回同一条（200），内容不同回 409。
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SimulationResultRequest"
-      responses:
-        "201":
-          description: 记下了
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ExperienceRecord"
-        "200":
-          description: 同一个幂等键的重放，返回第一次记下的那条
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ExperienceRecord"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          description: 没有这个体验项目（COMMON_NOT_FOUND）
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
-        "409":
-          description: >-
-            EXPERIENCE_IDEMPOTENCY_KEY_REUSED：这个幂等键已经用于内容不同的成绩。
-            EXPERIENCE_NOT_RECORDABLE：项目没发布，或不是配了模板的仿真。
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
-        "422":
-          description: EXPERIENCE_RESULT_INVALID：关卡数和模板不符、用时和起止时间对不上，或时间不合理。
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
     get:
       operationId: listMyExperienceRecords
       summary: 我的体验记录，最近开始的在前
@@ -696,7 +635,7 @@ paths:
   /api/v1/experience/records/{recordId}:
     get:
       operationId: getMyExperienceRecord
-      summary: 我的一条体验记录（结果页、试用页读它）
+      summary: 我的一条体验记录（试用、试听）
       security:
         - bearerAuth: []
       parameters:
@@ -740,12 +679,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "409":
-          description: EXPERIENCE_NOT_TRIAL：这是一条仿真成绩，不能“结束”。
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
   /api/v1/experience/trials:
     post:
       operationId: startExperienceTrial
@@ -861,7 +794,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: 客户端为这一次提交生成的 UUID；按账号隔离（到馆预约、仿真成绩）
+      description: 客户端为这一次提交生成的 UUID；按账号隔离（到馆预约）
       schema:
         type: string
         format: uuid
@@ -941,11 +874,10 @@ components:
     ExperienceType:
       type: string
       enum:
-        - SIMULATION
         - RECORDED_DEMO
         - SOFTWARE_TRIAL
         - COURSE_TRIAL
-      description: 虚拟仿真 / 录播演示 / 软件试用 / 课程试听
+      description: 录播演示 / 软件试用 / 课程试听
     ExperienceItem:
       type: object
       additionalProperties: false
@@ -1396,7 +1328,8 @@ components:
           type: string
           format: uuid
         type:
-          $ref: "#/components/schemas/ExperienceType"
+          type: string
+          enum: [RECORDED_DEMO]
         title:
           type: string
         summary:
@@ -1878,12 +1811,6 @@ components:
         repeated:
           type: boolean
           description: 这个码之前已经核销过
-    SimulationTemplate:
-      type: string
-      enum:
-        - ROBOT_OBSTACLE
-        - DRONE_HOVER
-      description: App 内的仿真任务模板：机器人避障 / 无人机起降与悬停，都是 3 关
     ExperienceItemDetail:
       type: object
       additionalProperties: false
@@ -1895,7 +1822,6 @@ components:
         - coverImage
         - loginRequired
         - productId
-        - simulationTemplate
         - trialMinutes
         - video
       properties:
@@ -1921,12 +1847,7 @@ components:
             - string
             - "null"
           format: uuid
-          description: 关联的商城商品（结果页“看商品”）；没有关联为 null
-        simulationTemplate:
-          anyOf:
-            - $ref: "#/components/schemas/SimulationTemplate"
-            - type: "null"
-          description: 只有仿真有；没配模板的仿真不能玩
+          description: 关联的商城商品；没有关联为 null
         video:
           description: 录播项目配置的媒体，缺少媒体时为空。
           anyOf:
@@ -1941,12 +1862,10 @@ components:
     ExperienceRecordStatus:
       type: string
       enum:
-        - COMPLETED
-        - UNFINISHED
         - ACTIVE
         - ENDED
         - EXPIRED
-      description: 仿真：全部完成 / 中途退出；试用、试听：试用中 / 主动结束 / 已到期（按时间算）
+      description: 试用、试听：试用中 / 主动结束 / 已到期（按时间算）
     ExperienceRecordItem:
       type: object
       additionalProperties: false
@@ -1956,7 +1875,6 @@ components:
         - title
         - coverImage
         - productId
-        - simulationTemplate
       properties:
         experienceId:
           type: string
@@ -1974,39 +1892,6 @@ components:
             - string
             - "null"
           format: uuid
-        simulationTemplate:
-          anyOf:
-            - $ref: "#/components/schemas/SimulationTemplate"
-            - type: "null"
-    SimulationResult:
-      type: object
-      additionalProperties: false
-      required:
-        - score
-        - durationSeconds
-        - levelsCompleted
-        - levelsTotal
-        - mistakes
-      properties:
-        score:
-          type: integer
-          minimum: 0
-          maximum: 100
-          description: 服务端按规则算的分
-        durationSeconds:
-          type: integer
-          minimum: 1
-          maximum: 7200
-        levelsCompleted:
-          type: integer
-          minimum: 0
-        levelsTotal:
-          type: integer
-          minimum: 1
-        mistakes:
-          type: integer
-          minimum: 0
-          description: 机器人碰撞次数，或无人机操作失误次数
     ExperienceRecord:
       type: object
       additionalProperties: false
@@ -2017,7 +1902,6 @@ components:
         - startedAt
         - endedAt
         - expiresAt
-        - result
       properties:
         recordId:
           type: string
@@ -2034,18 +1918,13 @@ components:
             - string
             - "null"
           format: date-time
-          description: 仿真的结束时间；试用、试听只有主动结束时才有
+          description: 主动结束试用、试听的时间
         expiresAt:
           type:
             - string
             - "null"
           format: date-time
           description: 只有试用、试听有
-        result:
-          anyOf:
-            - $ref: "#/components/schemas/SimulationResult"
-            - type: "null"
-          description: 只有仿真有
     ExperienceRecordPage:
       type: object
       additionalProperties: false
@@ -2071,36 +1950,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/ExperienceRecord"
-    SimulationResultRequest:
-      type: object
-      additionalProperties: false
-      required:
-        - experienceId
-        - startedAt
-        - endedAt
-        - durationSeconds
-        - levelsCompleted
-        - levelsTotal
-        - mistakes
-      properties:
-        experienceId:
-          type: string
-          format: uuid
-        startedAt:
-          type: string
-          format: date-time
-        endedAt:
-          type: string
-          format: date-time
-        durationSeconds:
-          type: integer
-          description: 在任务页面上的用时（秒）
-        levelsCompleted:
-          type: integer
-        levelsTotal:
-          type: integer
-        mistakes:
-          type: integer
     TrialStartRequest:
       type: object
       additionalProperties: false
@@ -2113,9 +1962,6 @@ components:
     ExperienceErrorCode:
       type: string
       enum:
-        - EXPERIENCE_IDEMPOTENCY_KEY_REUSED
         - EXPERIENCE_NOT_RECORDABLE
-        - EXPERIENCE_RESULT_INVALID
-        - EXPERIENCE_NOT_TRIAL
       description: >-
-        体验记录接口在 ApiError.code 里用到的业务错误码。EXPERIENCE_RESULT_INVALID 是 422，其余都是 409。
+        体验记录接口在 ApiError.code 里用到的业务错误码。项目不可试用时返回 409。

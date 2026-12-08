@@ -22,9 +22,9 @@ public class CourseApplicationConfiguration {
             CoursePorts.Payments payments,
             CoursePorts.Activities activities,
             CoursePorts.Organizations organizations,
-            CoursePorts.Simulations simulations
+            CoursePorts.TrialEntries trialEntries
     ) {
-        return new CourseService(mapper, payments, activities, organizations, simulations, Clock.systemUTC());
+        return new CourseService(mapper, payments, activities, organizations, trialEntries, Clock.systemUTC());
     }
 
     @Bean
@@ -33,10 +33,9 @@ public class CourseApplicationConfiguration {
             CourseOpsMapper mapper,
             CoursePorts.Organizations organizations,
             CoursePorts.Payments payments,
-            CoursePorts.Activities activities,
-            CoursePorts.Simulations simulations
+            CoursePorts.Activities activities
     ) {
-        return new CourseOpsService(courses, mapper, organizations, payments, activities, simulations, Clock.systemUTC());
+        return new CourseOpsService(courses, mapper, organizations, payments, activities, Clock.systemUTC());
     }
 
     /** 运营端首页“经营概览”的汇总数（只读）。 */

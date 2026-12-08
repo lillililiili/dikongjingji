@@ -29,7 +29,7 @@ public final class ExperienceCatalogController {
         return service.listExperienceItems(type, page, size);
     }
 
-    /** S5-4：仿真页、试用页读一个项目的模板和试用时长。 */
+    /** S5-4：读取项目详情和试用时长。 */
     @GetMapping("/api/v1/experiences/{experienceId}")
     public ExperienceItemDetailView experience(@PathVariable UUID experienceId) {
         return service.findExperienceItem(experienceId);

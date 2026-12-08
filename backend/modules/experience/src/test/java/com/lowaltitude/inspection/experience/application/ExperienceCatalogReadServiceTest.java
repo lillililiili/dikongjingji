@@ -39,15 +39,15 @@ class ExperienceCatalogReadServiceTest {
     void experienceItemsArePagedAndFilteredByType() {
         store.experienceTotal = 5;
         store.experienceItems = List.of(new ExperienceItemRow(
-                UUID.randomUUID(), "SIMULATION", "机器人避障模拟", " ", "http://insecure.example/a.jpg", false));
+                UUID.randomUUID(), "RECORDED_DEMO", "机器人录播演示", " ", "http://insecure.example/a.jpg", false));
 
-        ExperienceItemPageView page = service.listExperienceItems(" SIMULATION ", 2, 2);
+        ExperienceItemPageView page = service.listExperienceItems(" RECORDED_DEMO ", 2, 2);
 
         assertThat(page.hasMore()).isTrue();
-        assertThat(store.type).isEqualTo("SIMULATION");
+        assertThat(store.type).isEqualTo("RECORDED_DEMO");
         assertThat(store.limit).isEqualTo(2);
         assertThat(store.offset).isEqualTo(2);
-        assertThat(page.items().get(0).type()).isEqualTo(ExperienceType.SIMULATION);
+        assertThat(page.items().get(0).type()).isEqualTo(ExperienceType.RECORDED_DEMO);
         assertThat(page.items().get(0).summary()).isNull();
         assertThat(page.items().get(0).coverImage()).isNull();
 
@@ -55,17 +55,16 @@ class ExperienceCatalogReadServiceTest {
         assertThat(store.type).isEqualTo("ALL");
     }
 
-    // S5-4：仿真页、试用页读一个项目的模板和试用时长；没有或没发布（mapper 只查已发布的）时 404。
+    // S5-4：读取线上体验项目和试用时长；没有或没发布（mapper 只查已发布的）时 404。
     @Test
-    void oneExperienceItemCarriesItsTemplateAndTrialLength() {
-        UUID simulation = UUID.fromString("b1000000-0000-4000-8000-000000000001");
+    void experienceDetailsIncludeTheProductAndTrialLength() {
+        UUID itemId = UUID.fromString("b1000000-0000-4000-8000-000000000003");
         UUID product = UUID.fromString("c2000000-0000-4000-8000-000000000101");
         store.itemDetail = new ExperienceItemDetailRow(
-                simulation, "SIMULATION", "机器人避障模拟", "约 3 分钟", null, false, product, "ROBOT_OBSTACLE", null, null);
+                itemId, "RECORDED_DEMO", "机器人录播演示", "约 3 分钟", null, false, product, null, null);
 
-        ExperienceItemDetailView item = service.findExperienceItem(simulation);
+        ExperienceItemDetailView item = service.findExperienceItem(itemId);
 
-        assertThat(item.simulationTemplate()).isEqualTo(SimulationTemplate.ROBOT_OBSTACLE);
         assertThat(item.trialMinutes()).isNull();
         assertThat(item.productId()).isEqualTo(product);
         assertThatThrownBy(() -> service.findExperienceItem(UUID.randomUUID()))
@@ -73,21 +72,8 @@ class ExperienceCatalogReadServiceTest {
         assertInvalid(() -> service.findExperienceItem(null));
 
         store.itemDetail = new ExperienceItemDetailRow(
-                simulation, "SOFTWARE_TRIAL", "图形化编程软件试用", null, null, true, null, null, 25, null);
-        assertThat(service.findExperienceItem(simulation).trialMinutes()).isEqualTo(25);
-        assertThat(service.findExperienceItem(simulation).simulationTemplate()).isNull();
-    }
-
-    @Test
-    void courseLinksRequireAPublishedSimulationWithATemplate() {
-        UUID id = UUID.randomUUID();
-        assertThat(service.isPlayableSimulation(id)).isFalse();
-        store.itemDetail = new ExperienceItemDetailRow(id, "SIMULATION", "仿真", null, null, false, null, null, null, null);
-        assertThat(service.isPlayableSimulation(id)).isFalse();
-        store.itemDetail = new ExperienceItemDetailRow(id, "COURSE_TRIAL", "试听", null, null, false, null, null, 10, null);
-        assertThat(service.isPlayableSimulation(id)).isFalse();
-        store.itemDetail = new ExperienceItemDetailRow(id, "SIMULATION", "仿真", null, null, false, null, "DRONE_HOVER", null, null);
-        assertThat(service.isPlayableSimulation(id)).isTrue();
+                itemId, "SOFTWARE_TRIAL", "图形化编程软件试用", null, null, true, null, 25, null);
+        assertThat(service.findExperienceItem(itemId).trialMinutes()).isEqualTo(25);
     }
 
     @Test
@@ -278,20 +264,18 @@ class ExperienceCatalogReadServiceTest {
     @Test
     void productExperiencesListTheItemsAndTheVenuesOfTheCity() {
         UUID product = UUID.fromString("c2000000-0000-4000-8000-000000000101");
-        UUID item = UUID.fromString("b1000000-0000-4000-8000-000000000001");
+        UUID item = UUID.fromString("b1000000-0000-4000-8000-000000000003");
         store.productExperiences = List.of(
-                new ProductExperienceRow(item, "SIMULATION", "机器人避障模拟", "约 3 分钟 · 免登录可试"),
-                new ProductExperienceRow(UUID.randomUUID(), "RECORDED_DEMO", "3 分钟看懂编程机器人", " "));
+                new ProductExperienceRow(item, "RECORDED_DEMO", "3 分钟看懂编程机器人", " "));
         store.productVenues = List.of(new ProductVenueRow(VENUE_ID, "东营低空与机器人体验馆", "编程机器人探索套装"));
 
         ProductExperiencesView view = service.findProductExperiences(product, "370500");
 
         assertThat(view.productId()).isEqualTo(product);
         assertThat(view.experiences()).extracting(ProductExperienceItemView::type)
-                .containsExactly(ExperienceType.SIMULATION, ExperienceType.RECORDED_DEMO);
+                .containsExactly(ProductExperienceType.RECORDED_DEMO);
         assertThat(view.experiences().get(0)).isEqualTo(
-                new ProductExperienceItemView(item, ExperienceType.SIMULATION, "机器人避障模拟", "约 3 分钟 · 免登录可试"));
-        assertThat(view.experiences().get(1).summary()).isNull();
+                new ProductExperienceItemView(item, ProductExperienceType.RECORDED_DEMO, "3 分钟看懂编程机器人", null));
         assertThat(view.venues()).containsExactly(
                 new ProductExperienceVenueView(VENUE_ID, "东营低空与机器人体验馆", "编程机器人探索套装"));
         assertThat(store.productId).isEqualTo(product);

@@ -2,7 +2,7 @@ import type { ApiClient } from '@/core/http/api-client'
 import type { Page } from '@/core/ui/use-paged-list'
 import type { VenueStatus } from './venue-api'
 
-export const types = { SIMULATION: '虚拟仿真', RECORDED_DEMO: '录播演示', SOFTWARE_TRIAL: '软件试用', COURSE_TRIAL: '课程试听' } as const
+export const types = { RECORDED_DEMO: '录播演示', SOFTWARE_TRIAL: '软件试用', COURSE_TRIAL: '课程试听' } as const
 export type ItemType = keyof typeof types
 export type ItemStatus = VenueStatus
 export type Choice = { id: string, name: string, mediaUrl?: string|null }
@@ -16,7 +16,6 @@ export interface ExperienceForm {
   status: ItemStatus
   version: number | null
   productId: string | null
-  simulationTemplate: string | null
   trialMinutes: number | null
   videoUrl: string
   courseId: string | null
@@ -32,10 +31,10 @@ export interface OnlineItem extends Omit<ExperienceForm, 'summary'|'coverUrl'|'v
   deletable: boolean
 }
 export function formFor(item: OnlineItem | null): ExperienceForm {
-  return { type: item?.type ?? 'SIMULATION', title: item?.title ?? '', summary: item?.summary ?? '',
+  return { type: item?.type ?? 'RECORDED_DEMO', title: item?.title ?? '', summary: item?.summary ?? '',
     coverUrl: item?.coverUrl ?? '', loginRequired: item?.loginRequired ?? false, sortOrder: item?.sortOrder ?? 0,
     status: item?.status ?? 'DRAFT', version: item?.version ?? null, productId: item?.productId ?? null,
-    simulationTemplate: item?.simulationTemplate ?? null, trialMinutes: item?.trialMinutes ?? null,
+    trialMinutes: item?.trialMinutes ?? null,
     videoUrl: item?.videoUrl ?? '', courseId: item?.courseId ?? null }
 }
 export function onlineExperienceApi(http: ApiClient) {

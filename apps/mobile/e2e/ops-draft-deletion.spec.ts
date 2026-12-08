@@ -34,8 +34,6 @@ const resources = [
     ({ title, publisherKind: 'PLATFORM', publisherName: '测试运营', cityCode: CITY, startsOn: '2026-12-01', endsOn: '2026-12-30' }) },
   { page: '/content/agreements', api: '/agreements', id: 'id', body: (title: string) =>
     ({ title, doc: 'USER_AGREEMENT', version: randomUUID(), sections: [] }) },
-  { page: '/content?tab=games', api: '/experience/play-games', id: 'id', body: (title: string) =>
-    ({ title, subtitle: '测试介绍', skillLabel: '寻路', tone: 'SKY', avatar: 'DRONE', board: '.SG' + '.'.repeat(22), sortOrder: 0 }) },
 ]
 
 test('首页轮播已发布不可删草稿，草稿删除后旧版本无法覆盖', async ({ page, request }) => {

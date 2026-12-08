@@ -60,7 +60,6 @@ public interface ExperienceCatalogMapper {
                    cover_url,
                    login_required,
                    product_id,
-                   simulation_template,
                    trial_minutes,
                    video_url
             FROM experience_item
@@ -260,6 +259,7 @@ public interface ExperienceCatalogMapper {
                    summary
             FROM experience_item
             WHERE product_id = #{productId}
+              AND type = 'RECORDED_DEMO'
               AND status = 'PUBLISHED'
             ORDER BY sort_order ASC, id ASC
             LIMIT #{limit}

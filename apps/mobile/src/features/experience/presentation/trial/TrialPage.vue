@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { ApiRequestError } from '@/shared/http/public-api-request'
 
-import { isUnauthorizedError } from '../../application/simulation-sync'
+import { isUnauthorizedError } from '../../data/experience-record-api'
 import {
   formatTrialLength,
   formatTrialMoment,
