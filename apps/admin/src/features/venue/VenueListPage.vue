@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
-import DeleteDraftButton from '@/core/ops/DeleteDraftButton.vue'
+import { describeMissing } from '@/core/ops/ops-common'
+import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
@@ -15,6 +16,7 @@ import {
   createVenueApi,
   OPS_VENUE_BASE,
   PROVIDER_VENUE_BASE,
+  PUBLISH_FIELD_LABELS,
   VENUE_STATUS_OPTIONS,
   venueStatus,
   type OpsVenueSummary,
@@ -30,6 +32,35 @@ const api = createVenueApi(http, props.merchant ? PROVIDER_VENUE_BASE : OPS_VENU
 const { cityName } = useCityNames()
 const list = usePagedList<OpsVenueSummary, VenueFilters>((filters, page, size) => api.list(filters, page, size),
   { keyword: '', cityCode: '', status: '' })
+const busy = ref(false)
+
+async function operate(row: OpsVenueSummary, action: 'publish' | 'offline' | 'remove'): Promise<void> {
+  if (busy.value) return
+  const settings = {
+    publish: { label: '上线', message: '上线后，客户可在 App 查看场馆并预约开放的场次。' },
+    offline: { label: '下线', message: '下线后将停止新预约，已有预约仍可履约。' },
+    remove: { label: '删除', message: '删除后将从场馆列表移除，无法恢复。历史预约记录会保留。' },
+  }[action]
+  busy.value = true
+  try {
+    if (!(await confirmAction({
+      title: `确认${settings.label}场馆`,
+      message: `“${row.name}”${settings.message}`,
+      confirmText: settings.label,
+      danger: action !== 'publish',
+    }))) return
+    if (action === 'remove') await api.remove(row.venueId, row.version)
+    else await api[action](row.venueId, row.version, '')
+    notifyRecorded(`${settings.label}场馆`)
+    await list.load()
+  } catch (failure) {
+    const missing = describeMissing(failure, PUBLISH_FIELD_LABELS)
+    showError(missing ? new Error(`${missing}。请点击场馆名称进入详情，补齐后再上线。`) : failure)
+    await list.load()
+  } finally {
+    busy.value = false
+  }
+}
 
 function open(venueId: string): void {
   void router.push({ name: props.merchant ? 'workbench-venue-detail' : 'venue-detail', params: { venueId } })
@@ -108,10 +139,11 @@ onMounted(() => {
       <el-table-column label="最后修改" width="160">
         <template #default="{ row }">{{ formatDateTime((row as OpsVenueSummary).updatedAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="100" fixed="right">
+      <el-table-column label="操作" width="138" fixed="right">
         <template #default="{ row }">
-          <DeleteDraftButton v-if="row.deletable" :name="row.name" :remove="() => api.removeDraft(row.venueId, row.version)"
-                             @refresh="list.load()" />
+          <el-button v-if="row.status === 'PUBLISHED'" link type="primary" :disabled="busy" @click="operate(row as OpsVenueSummary, 'offline')">下线</el-button>
+          <el-button v-else link type="primary" :disabled="busy" @click="operate(row as OpsVenueSummary, 'publish')">上线</el-button>
+          <el-button link type="danger" :disabled="busy" @click="operate(row as OpsVenueSummary, 'remove')">删除</el-button>
         </template>
       </el-table-column>
     </PagedTable>

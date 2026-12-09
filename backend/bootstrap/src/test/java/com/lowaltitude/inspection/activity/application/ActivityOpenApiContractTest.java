@@ -99,7 +99,7 @@ class ActivityOpenApiContractTest {
 
     /** 请求体：字段名与控制器的请求对象一致；哪些必填由服务的校验决定，这里逐个写明。 */
     private static final Map<String, Class<? extends Record>> REQUEST_RECORDS = Map.ofEntries(
-            Map.entry("AddChildRequest", ActivityEnrollmentController.AddChildRequest.class),
+            Map.entry("AddParticipantRequest", ActivityEnrollmentController.AddParticipantRequest.class),
             Map.entry("RenameParticipantRequest", ActivityEnrollmentController.RenameParticipantRequest.class),
             Map.entry("PhotoUseRequest", ActivityEnrollmentController.PhotoUseRequest.class),
             Map.entry("EnrollRequest", ActivityEnrollmentController.EnrollRequest.class),
@@ -114,7 +114,7 @@ class ActivityOpenApiContractTest {
             Map.entry("RecordResultRequest", ActivityResultWorkbenchController.RecordResultRequest.class));
 
     private static final Map<String, List<String>> REQUEST_REQUIRED = Map.ofEntries(
-            Map.entry("AddChildRequest", List.of("name", "birthMonth", "guardianConfirmed")),
+            Map.entry("AddParticipantRequest", List.of("name", "birthMonth")),
             Map.entry("RenameParticipantRequest", List.of("name")),
             Map.entry("PhotoUseRequest", List.of("authorized")),
             Map.entry("EnrollRequest", List.of("activityId", "sessionId", "participantIds", "noticeAgreed")),
@@ -154,7 +154,7 @@ class ActivityOpenApiContractTest {
 
         // 1.2.0：收费报名（E09）；1.3.0：核销工作台（S3-3）的登记放行，路由和字段不变；
         // 1.4.0：候补、团队报名、改期、退改记录、结果记录（S5-3）。
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.5.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.6.0");
         assertThat(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth"))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         // 没有全局的 security：每个操作自己写明公开还是要登录，漏写会被下面的用例发现。

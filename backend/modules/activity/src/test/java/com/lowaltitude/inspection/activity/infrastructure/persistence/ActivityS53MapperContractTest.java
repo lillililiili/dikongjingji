@@ -67,7 +67,7 @@ class ActivityS53MapperContractTest {
     void teamAndChangeStatementsAreLimitedToTheAccount() {
         assertThat(sql(ActivityChangeMapper.class, "findParticipantByIdentity"))
                 .contains("p.owner_id = #{ownerId}")
-                .contains("p.relation IN ('CHILD', 'MEMBER')")
+                .contains("p.relation IN ('CHILD', 'ADULT_COMPANION', 'MEMBER')")
                 .contains("p.status = 'ACTIVE'");
         assertThat(sql(ActivityChangeMapper.class, "insertMember"))
                 .contains("VALUES (#{ownerId}, 'MEMBER'")

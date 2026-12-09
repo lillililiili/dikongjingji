@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 一个场馆：资料（运营机构、城市、封面、地址、电话、营业时间、检票与迟到规则、信息条目、排序）、上线与下线、项目与场次、
- * 馆内设备。/venues/new 是新建草稿（保存后才能加项目和设备）。
+ * 新建时场馆资料、项目排期和设备一次提交，已有场馆按各自版本维护。
  */
 import type { FormInstance } from 'element-plus'
 import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
@@ -22,6 +22,7 @@ import DeviceDialog from './DeviceDialog.vue'
 import ProjectDialog from './ProjectDialog.vue'
 import SessionGenerateDialog from './SessionGenerateDialog.vue'
 import SessionsDrawer from './SessionsDrawer.vue'
+import VenueCreateContents from './VenueCreateContents.vue'
 import {
   createVenueApi,
   deviceCategoryLabel,
@@ -33,6 +34,7 @@ import {
   type OpsVenueDetail,
   type OpsVenueDevice,
   type OpsVenueProject,
+  type VenueContents,
 } from './venue-api'
 import {
   emptyVenueDraft,
@@ -62,6 +64,7 @@ const loadError = ref('')
 const busy = ref(false)
 const formRef = ref<FormInstance>()
 const form = reactive(emptyVenueDraft())
+const contents = ref<VenueContents>({ projects: [], devices: [] })
 const lateEntryLimited = ref(false)
 let createKey = newIdempotencyKey()
 
@@ -76,7 +79,8 @@ const dirty = computed(() => detail.value !== null && (lateEntryLimited.value !=
   || JSON.stringify(form) !== JSON.stringify(venueDraftOf(detail.value))))
 const hoursProblem = computed(() => openingHoursProblem(form.opensAt, form.closesAt))
 const notePreview = computed(() => openingNotePreview(form.opensAt, form.closesAt, form.closedNote))
-const summaryPreview = computed(() => projectSummaryPreview(form.projectSummary, detail.value?.projects ?? []))
+const summaryPreview = computed(() => projectSummaryPreview(form.projectSummary, detail.value?.projects ??
+  contents.value.projects.map(({ project }) => ({ ...project, status: 'ACTIVE' as const }))))
 const missingText = computed(() => (detail.value?.publishMissing ?? [])
   .map((key) => PUBLISH_FIELD_LABELS[key] ?? key).join('、'))
 
@@ -89,20 +93,26 @@ function fill(next: OpsVenueDetail): void {
 }
 
 async function load(): Promise<void> {
-  if (!venueId.value) {
+  const id = venueId.value
+  loadError.value = ''
+  if (!id) {
     detail.value = null
     Object.assign(form, emptyVenueDraft())
+    contents.value = { projects: [], devices: [] }
+    lateEntryLimited.value = false
+    loading.value = false
+    formRef.value?.clearValidate()
     createKey = newIdempotencyKey()
     return
   }
   loading.value = true
-  loadError.value = ''
   try {
-    fill(await api.get(venueId.value))
+    const next = await api.get(id)
+    if (venueId.value === id) fill(next)
   } catch (failure) {
-    loadError.value = errorMessage(failure)
+    if (venueId.value === id) loadError.value = errorMessage(failure)
   } finally {
-    loading.value = false
+    if (venueId.value === id) loading.value = false
   }
 }
 
@@ -140,26 +150,21 @@ async function save(): Promise<void> {
   }
   const draft = { ...form, lateEntryMinutes: lateEntryLimited.value ? form.lateEntryMinutes ?? 0 : null }
   const current = detail.value
-  const confirmed = await confirmAction({
-    title: current ? '确认保存场馆资料' : '确认新建场馆',
-    message: current
-      ? (current.status === 'PUBLISHED' ? '场馆已上线，保存后 App 立即显示新的资料。' : '保存后还是当前状态。')
-      : '新建的场馆是草稿，App 上看不到；加好项目和场次后再上线。',
-    confirmText: '保存',
-  })
-  if (!confirmed) return
+  if (busy.value) return
   busy.value = true
   try {
     if (current) {
+      if (!(await confirmAction({
+        title: '确认保存场馆资料',
+        message: current.status === 'PUBLISHED' ? '保存后，客户 App 将展示新的场馆资料。' : '保存后可在场馆列表上线。',
+        confirmText: '保存',
+      }))) return
       fill(await api.update(current.venueId, draft, current.version))
       notifyRecorded('保存场馆资料', '改动记录')
     } else {
-      const created = await api.create(draft, createKey)
-      notifyRecorded('新建场馆草稿', '改动记录')
-      await router.replace({
-        name: props.merchant ? 'workbench-venue-detail' : 'venue-detail',
-        params: { venueId: created.venueId },
-      })
+      await api.create(draft, createKey, contents.value)
+      notifyRecorded('新建场馆')
+      await router.replace({ name: props.merchant ? 'workbench-venues' : 'venues' })
     }
   } catch (failure) {
     const missing = describeMissing(failure, PUBLISH_FIELD_LABELS)
@@ -258,7 +263,7 @@ onMounted(() => {
 <template>
   <PageSection
     :title="detail?.name ?? (venueId ? '场馆详情' : '新建场馆')"
-    :description="detail ? `${detail.operatorName} · ${detail.cityName ?? detail.cityCode}` : '先保存场馆资料（草稿），再加项目、场次和设备。'"
+    :description="detail ? `${detail.operatorName} · ${detail.cityName ?? detail.cityCode}` : venueId ? '' : '填写场馆资料、项目排期和馆内设备。新建后为未上线，可在列表上线。'"
     traced
   >
     <template #actions>
@@ -287,7 +292,7 @@ onMounted(() => {
       </div>
 
       <h2 class="venue__heading">场馆资料</h2>
-      <el-form ref="formRef" :disabled="loading || busy" :model="form" :rules="rules" label-width="120px" class="venue__form">
+      <el-form ref="formRef" :disabled="loading || busy" :model="form" :rules="rules" label-width="120px" scroll-to-error class="venue__form">
         <el-form-item v-if="!merchant" label="运营机构" prop="operatorId">
           <el-select v-model="form.operatorId" filterable remote :remote-method="searchOperators" placeholder="搜索服务商机构"
                      style="width: 320px">
@@ -376,10 +381,17 @@ onMounted(() => {
           <el-input-number v-model="form.sortOrder" :min="0" :max="VENUE_LIMITS.sortOrder" />
           <span class="hint">同城场馆里小的在前</span>
         </el-form-item>
-        <el-form-item>
-          <el-button type="primary" :loading="busy" @click="save">{{ detail ? '保存资料' : '新建草稿' }}</el-button>
+        <el-form-item v-if="detail">
+          <el-button type="primary" :loading="busy" @click="save">保存资料</el-button>
         </el-form-item>
       </el-form>
+
+      <template v-if="!venueId">
+        <VenueCreateContents v-model="contents" />
+        <div class="venue__submit">
+          <el-button type="primary" :loading="busy" @click="save">新建场馆</el-button>
+        </div>
+      </template>
 
       <template v-if="detail">
         <div class="venue__bar">
@@ -505,6 +517,11 @@ onMounted(() => {
 
 .venue__form {
   max-width: 960px;
+}
+
+.venue__submit {
+  padding: 16px 0;
+  border-top: 1px solid var(--el-border-color-lighter);
 }
 
 .info-items {

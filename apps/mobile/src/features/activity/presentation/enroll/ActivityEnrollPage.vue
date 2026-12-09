@@ -26,7 +26,7 @@ import {
 import { activityApi } from '../../data/activity-api-client'
 import { enrollmentApi } from '../../data/enrollment-api-client'
 import type { ActivityDetail, ActivitySession } from '../../domain/activity'
-import { MAX_ENROLLMENT_PARTICIPANTS, type Participant } from '../../domain/enrollment'
+import { MAX_ENROLLMENT_PARTICIPANTS, PARTICIPANT_RELATION_LABELS, type Participant } from '../../domain/enrollment'
 import {
   ACTIVITY_STATUS_LABELS,
   ACTIVITY_TYPE_LABELS,
@@ -112,7 +112,7 @@ const rows = computed(() => (activity.value
           stateText: personState.text,
           ageText,
           label: ageText ? `${person.name} · ${ageText}` : person.name,
-          relationText: person.relation === 'SELF' ? '本人' : '子女',
+          relationText: PARTICIPANT_RELATION_LABELS[person.relation],
           // On a children's activity the account holder only comes along; the note under the list
           // says so (board EventSignup), so that row is left out.
           escortOnly: person.relation === 'SELF' && person.eligibility?.reason === 'OVER_MAX_AGE',
@@ -127,6 +127,7 @@ const forChildren = computed(() => {
   return maxAge !== null && maxAge < 18
 })
 const noticeLead = computed(() => enrollmentNoticeLead(picked.value))
+watch(noticeLead, () => { agreed.value = false })
 // A waitlist joins a full session on purpose, so free seats do not limit it.
 const tooMany = computed(() =>
   !waitlistMode.value && selectedSession.value !== null && picked.value.length > selectedSession.value.seatsLeft)

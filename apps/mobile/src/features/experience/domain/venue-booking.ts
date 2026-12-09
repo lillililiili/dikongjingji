@@ -1,6 +1,8 @@
 // 契约 contracts/openapi-experience.yaml 1.1.0：到馆预约（E10，计划 §21）。预约和付款的状态都以服务端为准。
 
-export type VenueParticipantRelation = 'SELF' | 'CHILD'
+import type { CompanionRelation } from '@/features/activity/domain/enrollment'
+
+export type VenueParticipantRelation = 'SELF' | CompanionRelation
 
 // 可以约 / 场次当天不满最低年龄 / 这一场已有有效（或待付款）的预约。
 export type VenueEligibilityReason = 'ELIGIBLE' | 'UNDER_MIN_AGE' | 'ALREADY_BOOKED'

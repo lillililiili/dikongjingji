@@ -279,7 +279,7 @@ watch(() => [props.refreshKey, props.accessToken, props.enrollmentId], () => { v
             <LineIcon name="person" :size="18" color="#738096" />
           </view>
           <text class="enroll-order__person-name">{{ item.participantName }}</text>
-          <text v-if="item.relation === 'CHILD' && item.age !== null" class="enroll-order__person-age">{{ item.age }} 岁</text>
+          <text v-if="item.relation !== 'SELF' && item.age !== null" class="enroll-order__person-age">{{ item.age }} 岁</text>
           <text v-else-if="item.relation === 'SELF'" class="enroll-order__person-age">本人</text>
         </view>
       </view>

@@ -4,7 +4,15 @@ import type { ActivityImage, ActivityLocation, ActivityType } from './activity'
 // 1.4.0（S5-3）：团队报名、改期、退改记录、结果记录、候补。
 
 // MEMBER (1.4.0): a team member the leader typed in; only shows on a team sign-up's tickets.
-export type ParticipantRelation = 'SELF' | 'CHILD' | 'MEMBER'
+export type CompanionRelation = 'CHILD' | 'ADULT_COMPANION'
+export type ParticipantRelation = 'SELF' | CompanionRelation | 'MEMBER'
+
+export const PARTICIPANT_RELATION_LABELS: Record<ParticipantRelation, string> = {
+  SELF: '本人',
+  ADULT_COMPANION: '成年同行人',
+  CHILD: '未成年子女',
+  MEMBER: '队员',
+}
 
 export type ParticipantEligibilityReason =
   | 'ELIGIBLE'
@@ -22,7 +30,7 @@ export interface Participant {
   participantId: string
   relation: ParticipantRelation
   name: string
-  // "2015-01"; only children have one.
+  // YYYY-MM for participants with a recorded birth month.
   birthMonth: string | null
   age: number | null
   photoUseAuthorized: boolean

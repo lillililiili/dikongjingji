@@ -15,7 +15,6 @@ public final class VenueOpsViews {
 
     /** 场馆状态：草稿、已上线（App 可见）、已下线。 */
     public enum VenueOpsStatus {
-        DRAFT,
         PUBLISHED,
         OFFLINE
     }
@@ -89,7 +88,16 @@ public final class VenueOpsViews {
     public record VenueDraft(UUID operatorId, String name, String cityCode, String coverUrl, String address,
                              String phone, String opensAt, String closesAt, String closedNote,
                              Integer checkinOpensMinutes, Integer lateEntryMinutes, Integer sortOrder,
-                             List<InfoItemDraft> infoItems, String projectSummary) {
+                             List<InfoItemDraft> infoItems, String projectSummary,
+                             List<InitialProject> projects, List<DeviceDraft> devices) {
+
+        public VenueDraft(UUID operatorId, String name, String cityCode, String coverUrl, String address,
+                          String phone, String opensAt, String closesAt, String closedNote,
+                          Integer checkinOpensMinutes, Integer lateEntryMinutes, Integer sortOrder,
+                          List<InfoItemDraft> infoItems, String projectSummary) {
+            this(operatorId, name, cityCode, coverUrl, address, phone, opensAt, closesAt, closedNote,
+                    checkinOpensMinutes, lateEntryMinutes, sortOrder, infoItems, projectSummary, null, null);
+        }
 
         /** 1.1.0 以前的请求没有项目摘要。 */
         public VenueDraft(UUID operatorId, String name, String cityCode, String coverUrl, String address,
@@ -99,6 +107,9 @@ public final class VenueOpsViews {
             this(operatorId, name, cityCode, coverUrl, address, phone, opensAt, closesAt, closedNote,
                     checkinOpensMinutes, lateEntryMinutes, sortOrder, infoItems, null);
         }
+    }
+
+    public record InitialProject(ProjectDraft project, List<SessionPlan> sessionPlans) {
     }
 
     public record ProjectDraft(String name, Integer durationMinutes, Long priceAmountMinor, Integer minAge,

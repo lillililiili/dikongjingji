@@ -245,7 +245,9 @@ export function describeResult(enrollment: Enrollment, now: number): ResultView 
     noticeTitle = '现场须知'
     notices = [
       '活动开始后不再支持退改',
-      '中途离场请告诉现场工作人员，由监护人接走',
+      tickets.some((ticket) => ticket.age !== null && ticket.age < 18)
+        ? '中途离场请告知现场工作人员，未成年人由监护人接走'
+        : '中途离场请告知现场工作人员',
       '结果记录由主办方在活动结束后发布，发布后通过“消息”通知你',
     ]
   } else if (phase === 'ABSENT') {

@@ -74,13 +74,15 @@ export interface JoinWaitlistInput {
 
 export interface EnrollmentApi {
   loadParticipants(accessToken: string, sessionId?: string): Promise<Participant[]>
-  addChild(
+  addParticipant(
     accessToken: string,
-    input: { name: string; birthMonth: string; guardianConfirmed: boolean },
+    input: { name: string; birthMonth: string } & (
+      { relation: 'CHILD'; guardianConfirmed: boolean } | { relation: 'ADULT_COMPANION' }
+    ),
   ): Promise<Participant>
   renameParticipant(accessToken: string, participantId: string, name: string): Promise<Participant>
   setPhotoUse(accessToken: string, participantId: string, authorized: boolean): Promise<Participant>
-  deleteChild(accessToken: string, participantId: string): Promise<void>
+  deleteParticipant(accessToken: string, participantId: string): Promise<void>
   enroll(
     accessToken: string,
     idempotencyKey: string,
@@ -136,7 +138,7 @@ export function createEnrollmentApi(request: EnrollmentRequest): EnrollmentApi {
       })
       return dto.items.map(toParticipant)
     },
-    async addChild(accessToken, input) {
+    async addParticipant(accessToken, input) {
       return toParticipant(await request<Participant>({
         url: '/api/v1/activity-participants',
         method: 'POST',
@@ -160,7 +162,7 @@ export function createEnrollmentApi(request: EnrollmentRequest): EnrollmentApi {
         headers: auth(accessToken),
       }))
     },
-    async deleteChild(accessToken, participantId) {
+    async deleteParticipant(accessToken, participantId) {
       await request<void>({
         url: participantUrl(participantId),
         method: 'DELETE',

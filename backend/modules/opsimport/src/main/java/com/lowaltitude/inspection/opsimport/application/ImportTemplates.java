@@ -358,7 +358,10 @@ final class ImportTemplates {
             opt("phone", pattern("^[0-9+\\- ]{5,32}$", "对外咨询电话，数字、+、- 和空格，5–32 位")),
             opt("opening_note", text(120)),
             opt("sort_order", SORT),
-            req("status", oneOf("DRAFT", "PUBLISHED", "OFFLINE")));
+            req("status", value -> switch (value) {
+                case "OFFLINE", "PUBLISHED", "DRAFT" -> null; // DRAFT 兼容历史导入文件，写入时转成 OFFLINE。
+                default -> "场馆状态只能填 OFFLINE（未上线）或 PUBLISHED（已上线）";
+            }));
 
     static final FileTemplate VENUE_INFO = file("05b-venue-info-items", "到馆须知等条目", false,
             req("venue_ref", REF),

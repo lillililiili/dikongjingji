@@ -36,7 +36,7 @@ async function checkCourseAndVenueReferences(request: APIRequestContext, fileNam
       INSERT INTO course_lesson(course_id, chapter_id, title, duration_seconds, trial, video_url, sort_order)
         VALUES ('${id}', '${id}', '付费课时', 60, false, '${stored}', 1);
       INSERT INTO venue(id, operator_id, name, city_code, address, status)
-        VALUES ('${id}', '${organization}', '运营图片场馆验收', '370500', '测试场馆', 'DRAFT');
+        VALUES ('${id}', '${organization}', '运营图片场馆验收', '370500', '测试场馆', 'OFFLINE');
       INSERT INTO venue_device(id, venue_id, category, name, image_url, trial_mode, status)
         VALUES ('${id}', '${id}', 'DRONE', '验收设备', '${stored}', 'DISPLAY_ONLY', 'ACTIVE');
       COMMIT;`)

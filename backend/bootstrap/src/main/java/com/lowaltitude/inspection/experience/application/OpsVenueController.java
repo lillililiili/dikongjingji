@@ -12,6 +12,7 @@ import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVe
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVenueSessionsGeneratedView;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.ProjectDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.SessionPlan;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.InitialProject;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.VenueDraft;
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
@@ -86,7 +87,7 @@ public final class OpsVenueController {
     @DeleteMapping(VENUE)
     public ResponseEntity<Void> delete(Authentication authentication, @PathVariable UUID venueId,
                                        @RequestParam int version) {
-        service.deleteDraft(venueId, version, operator(authentication));
+        service.deleteVenue(venueId, version, operator(authentication));
         return ResponseEntity.noContent().build();
     }
 
@@ -146,8 +147,7 @@ public final class OpsVenueController {
     public OpsVenueSessionsGeneratedView generate(Authentication authentication, @PathVariable UUID venueId,
                                                   @PathVariable UUID projectId,
                                                   @RequestBody GenerateSessionsRequest request) {
-        return service.generateSessions(venueId, projectId, new SessionPlan(request.fromDate(), request.toDate(),
-                request.weekdays(), request.startTimes(), request.capacity()), operator(authentication));
+        return service.generateSessions(venueId, projectId, request.plan(), operator(authentication));
     }
 
     @PostMapping(VENUE + "/sessions/{sessionId}/stop-sale")
@@ -206,17 +206,26 @@ public final class OpsVenueController {
     record VenueRequest(UUID operatorId, String name, String cityCode, String coverUrl, String address, String phone,
                         String opensAt, String closesAt, String closedNote, Integer checkinOpensMinutes,
                         Integer lateEntryMinutes, Integer sortOrder, List<InfoItemRequest> infoItems,
-                        Integer version, String projectSummary) {
+                        Integer version, String projectSummary, List<InitialProjectRequest> projects, List<DeviceRequest> devices) {
 
         VenueDraft draft() {
             return new VenueDraft(operatorId, name, cityCode, coverUrl, address, phone, opensAt, closesAt,
                     closedNote, checkinOpensMinutes, lateEntryMinutes, sortOrder, infoItems == null ? null
                     : infoItems.stream().map(item -> item == null ? null
-                            : new InfoItemDraft(item.label(), item.content())).toList(), projectSummary);
+                            : new InfoItemDraft(item.label(), item.content())).toList(), projectSummary,
+                    projects == null ? null : projects.stream().map(item -> item == null ? null : item.draft()).toList(),
+                    devices == null ? null : devices.stream().map(item -> item == null ? null : item.draft()).toList());
         }
     }
 
     record InfoItemRequest(String label, String content) {
+    }
+
+    record InitialProjectRequest(ProjectRequest project, List<GenerateSessionsRequest> sessionPlans) {
+        InitialProject draft() {
+            return new InitialProject(project == null ? null : project.draft(), sessionPlans == null ? null
+                    : sessionPlans.stream().map(plan -> plan == null ? null : plan.plan()).toList());
+        }
     }
 
     record ProjectRequest(String name, Integer durationMinutes, Long priceAmountMinor, Integer minAge,
@@ -244,5 +253,8 @@ public final class OpsVenueController {
 
     record GenerateSessionsRequest(String fromDate, String toDate, List<String> weekdays, List<String> startTimes,
                                    Integer capacity) {
+        SessionPlan plan() {
+            return new SessionPlan(fromDate, toDate, weekdays, startTimes, capacity);
+        }
     }
 }

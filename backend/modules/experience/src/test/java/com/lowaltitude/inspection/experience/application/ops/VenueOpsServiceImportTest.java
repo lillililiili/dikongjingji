@@ -181,6 +181,15 @@ class VenueOpsServiceImportTest {
     }
 
     @Test
+    void legacyDraftImportCreatesAnOfflineVenue() {
+        var legacy = new VenueImport.Venue(VENUE, "V1", OPERATOR_ORG, "体验馆", null, "370500", "北一路", null,
+                null, null, null, 0, "DRAFT", null, List.of(), null);
+        service.importVenues(List.of(legacy), "历史模板", OPERATOR);
+        verify(mapper).upsertVenue(VENUE, OPERATOR_ORG, "体验馆", null, "370500", "北一路", null, null, null,
+                null, 0, "OFFLINE", AT);
+    }
+
+    @Test
     void inputsAreCheckedAgainstTheTableConstraints() {
         when(mapper.venueExists(VENUE)).thenReturn(false);
         for (VenueImport.Venue bad : List.of(

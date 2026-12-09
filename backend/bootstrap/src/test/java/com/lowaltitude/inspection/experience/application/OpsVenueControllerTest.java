@@ -61,7 +61,7 @@ class OpsVenueControllerTest {
                         .header("Idempotency-Key", KEY.toString())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.status").value("OFFLINE"))
                 .andExpect(jsonPath("$.publishMissing[0]").value("coverUrl"));
         mockMvc.perform(post("/api/v1/ops/venues").principal(OpsTestSupport.operator())
                         .header("Idempotency-Key", KEY.toString())
@@ -112,7 +112,7 @@ class OpsVenueControllerTest {
         verifyNoInteractions(service);
         mockMvc.perform(delete(path).principal(OpsTestSupport.operator()).param("version", "3"))
                 .andExpect(status().isNoContent());
-        verify(service).deleteDraft(VENUE, 3, OPERATOR);
+        verify(service).deleteVenue(VENUE, 3, OPERATOR);
     }
 
     @Test
@@ -162,7 +162,7 @@ class OpsVenueControllerTest {
         return new OpsVenueDetailView(VENUE, "东营低空与机器人体验馆",
                 UUID.fromString("a1000000-0000-4000-8000-000000000004"), "东营低空与机器人体验馆", "370500", "东营市",
                 null, "东营区示例路 66 号", null, "09:30", "18:00", "周一闭馆", "09:30–18:00 · 周一闭馆", 30, 10, 0,
-                VenueOpsStatus.DRAFT, null, List.of(), List.of(), List.of(), List.of("coverUrl", "projects", "sessions"),
+                VenueOpsStatus.OFFLINE, null, List.of(), List.of(), List.of(), List.of("coverUrl", "projects", "sessions"),
                 OffsetDateTime.parse("2026-11-23T02:00:00Z"), 0, "模拟飞行 · 机器人编程 · 厂家展区");
     }
 }

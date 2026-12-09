@@ -49,6 +49,14 @@ public interface VenueBookingMapper {
             WHERE s.id = #{sessionId}
             """;
 
+    /** 先取得场馆共享锁，再读取最新的场馆状态并锁场次，与后台下线、删除互斥。 */
+    @Select("""
+            SELECT v.id FROM venue v JOIN venue_project p ON p.venue_id = v.id
+            JOIN venue_session s ON s.project_id = p.id WHERE s.id = #{sessionId}
+            FOR SHARE OF v
+            """)
+    UUID lockVenueForReservation(@Param("sessionId") UUID sessionId);
+
     /** 预约、改期、取消、付款结果都先锁住场次这一行，名额增减在锁内完成。 */
     @Select(SESSION_COLUMNS + """
             FOR UPDATE OF s

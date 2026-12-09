@@ -37,9 +37,9 @@ public interface ActivityEnrollmentMapper {
               AND p.status = 'ACTIVE'
             """;
 
-    /** “参与人”页的名单：本人和子女。团队队员（MEMBER，S5-3）只在团队报名时用，不列在这里。 */
+    /** “参与人”页的名单：本人、子女和成年同行人。团队队员（MEMBER，S5-3）只在团队报名时用，不列在这里。 */
     @Select(PARTICIPANT_COLUMNS + """
-              AND p.relation IN ('SELF', 'CHILD')
+              AND p.relation IN ('SELF', 'CHILD', 'ADULT_COMPANION')
             ORDER BY (p.relation = 'SELF') DESC, p.created_at ASC, p.id ASC
             """)
     List<ParticipantRow> findParticipants(@Param("ownerId") UUID ownerId);
@@ -52,26 +52,32 @@ public interface ActivityEnrollmentMapper {
             @Param("participantId") UUID participantId
     );
 
+    /** 同账号的参与人写操作串行，修改姓名和检查人数上限都在同一事务内。 */
     @Select("""
-            SELECT count(*)
-            FROM activity_participant
-            WHERE owner_id = #{ownerId}
-              AND relation = 'CHILD'
-              AND status = 'ACTIVE'
+            SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('activity:participants:' || CAST(#{ownerId} AS text), 0))
             """)
-    int countChildren(@Param("ownerId") UUID ownerId);
+    int lockParticipantOwner(@Param("ownerId") UUID ownerId);
 
     @Select("""
             SELECT count(*)
             FROM activity_participant
             WHERE owner_id = #{ownerId}
-              AND relation = 'CHILD'
+              AND relation = #{relation}
+              AND status = 'ACTIVE'
+            """)
+    int countByRelation(@Param("ownerId") UUID ownerId, @Param("relation") String relation);
+
+    @Select("""
+            SELECT count(*)
+            FROM activity_participant
+            WHERE owner_id = #{ownerId}
+              AND relation IN ('CHILD', 'ADULT_COMPANION')
               AND status = 'ACTIVE'
               AND name = #{name}
               AND birth_month = #{birthMonth}
               AND id <> #{exceptId}
             """)
-    int countSameChild(
+    int countSameCompanion(
             @Param("ownerId") UUID ownerId,
             @Param("name") String name,
             @Param("birthMonth") LocalDate birthMonth,
@@ -83,16 +89,17 @@ public interface ActivityEnrollmentMapper {
             INSERT INTO activity_participant (
                 owner_id, relation, name, birth_month, guardian_confirmed_at
             )
-            VALUES (#{ownerId}, 'CHILD', #{name}, #{birthMonth}, #{at})
+            VALUES (#{ownerId}, #{relation}, #{name}, #{birthMonth}, #{guardianConfirmedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})
             ON CONFLICT (owner_id, name, birth_month)
-                WHERE relation = 'CHILD' AND status = 'ACTIVE' DO NOTHING
+                WHERE relation IN ('CHILD', 'ADULT_COMPANION') AND status = 'ACTIVE' DO NOTHING
             RETURNING id
             """)
-    UUID insertChild(
+    UUID insertCompanion(
             @Param("ownerId") UUID ownerId,
+            @Param("relation") String relation,
             @Param("name") String name,
             @Param("birthMonth") LocalDate birthMonth,
-            @Param("at") OffsetDateTime at
+            @Param("guardianConfirmedAt") OffsetDateTime guardianConfirmedAt
     );
 
     @Update("""
@@ -138,10 +145,10 @@ public interface ActivityEnrollmentMapper {
                 updated_at = #{at}
             WHERE id = #{participantId}
               AND owner_id = #{ownerId}
-              AND relation = 'CHILD'
+              AND relation IN ('CHILD', 'ADULT_COMPANION')
               AND status = 'ACTIVE'
             """)
-    int deleteChild(
+    int deleteCompanion(
             @Param("ownerId") UUID ownerId,
             @Param("participantId") UUID participantId,
             @Param("at") OffsetDateTime at

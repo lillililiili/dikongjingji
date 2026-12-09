@@ -60,6 +60,7 @@ class VenueBookingServiceTest {
     private static final UUID OTHER_PROJECT_SESSION = UUID.fromString("b5000000-0000-4000-8000-000000000003");
     private static final UUID FREE_SESSION = UUID.fromString("b5000000-0000-4000-8000-000000000004");
     private static final UUID SELF = UUID.fromString("c0000000-0000-4000-8000-000000000001");
+    private static final UUID ADULT = UUID.fromString("c0000000-0000-4000-8000-000000000010");
     private static final UUID MING = UUID.fromString("c0000000-0000-4000-8000-000000000002");
     private static final UUID BAO = UUID.fromString("c0000000-0000-4000-8000-000000000003");
     private static final UUID KEY = UUID.fromString("e0000000-0000-4000-8000-000000000001");
@@ -94,7 +95,8 @@ class VenueBookingServiceTest {
                 .containsExactly(
                         tuple(SELF, VenueParticipantRelation.SELF, null, true, VenueEligibilityReason.ELIGIBLE),
                         tuple(MING, VenueParticipantRelation.CHILD, 10, true, VenueEligibilityReason.ELIGIBLE),
-                        tuple(BAO, VenueParticipantRelation.CHILD, 5, false, VenueEligibilityReason.UNDER_MIN_AGE));
+                        tuple(BAO, VenueParticipantRelation.CHILD, 5, false, VenueEligibilityReason.UNDER_MIN_AGE),
+                        tuple(ADULT, VenueParticipantRelation.ADULT_COMPANION, 30, true, VenueEligibilityReason.ELIGIBLE));
 
         book(KEY, SELF);
 
@@ -148,6 +150,13 @@ class VenueBookingServiceTest {
                 payBefore.toInstant()));
         assertThat(mapper.events).containsExactly(
                 new InMemoryMapper.Event(view.bookingId(), "BOOKED", ACCOUNT, null, null));
+    }
+
+    @Test
+    void adultCompanionKeepsTheirOwnRelationAndAgeOnTheBooking() {
+        VenueBookingView booking = service.book(ACCOUNT, "王女士", KEY, freeCommand(0, ADULT)).booking();
+        assertThat(booking.participants()).containsExactly(
+                new BookedParticipantView(ADULT, "王宁", VenueParticipantRelation.ADULT_COMPANION, 30));
     }
 
     @Test
@@ -745,9 +754,10 @@ class VenueBookingServiceTest {
                 return List.of();
             }
             return List.of(
-                    new VenueParticipant(SELF, true, "王女士", null),
-                    new VenueParticipant(MING, false, "小明", LocalDate.parse("2016-05-01")),
-                    new VenueParticipant(BAO, false, "小宝", LocalDate.parse("2021-03-01")));
+                    new VenueParticipant(SELF, VenueParticipantRelation.SELF, "王女士", null),
+                    new VenueParticipant(MING, VenueParticipantRelation.CHILD, "小明", LocalDate.parse("2016-05-01")),
+                    new VenueParticipant(BAO, VenueParticipantRelation.CHILD, "小宝", LocalDate.parse("2021-03-01")),
+                    new VenueParticipant(ADULT, VenueParticipantRelation.ADULT_COMPANION, "王宁", LocalDate.parse("1996-11-01")));
         }
     }
 
@@ -866,6 +876,11 @@ class VenueBookingServiceTest {
         }
 
         // ---- 场次 ----
+
+        @Override
+        public UUID lockVenueForReservation(UUID sessionId) {
+            return sessions.containsKey(sessionId) ? VENUE : null;
+        }
 
         @Override
         public SessionRow lockSession(UUID sessionId) {

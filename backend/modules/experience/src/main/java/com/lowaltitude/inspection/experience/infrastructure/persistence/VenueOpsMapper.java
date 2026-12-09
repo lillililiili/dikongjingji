@@ -17,13 +17,16 @@ import org.apache.ibatis.annotations.Update;
  */
 public interface VenueOpsMapper {
 
-    // 列表和删除共用条件。已有项目的场馆包括所有排期，不区分项目、预约或关联内容的当前状态。
+    // 列表和删除共用未结预约条件，已结束场次与历史单据保留。
     String DELETABLE = """
-            v.status = 'DRAFT' AND v.published_at IS NULL AND v.draft_only_since_creation
-            AND NOT EXISTS (SELECT 1 FROM venue_project p WHERE p.venue_id = v.id)
-            AND NOT EXISTS (SELECT 1 FROM venue_device d WHERE d.venue_id = v.id)
-            AND NOT EXISTS (SELECT 1 FROM venue_booking b WHERE b.venue_id = v.id)
+            v.status IN ('OFFLINE', 'PUBLISHED')
+            AND NOT EXISTS (SELECT 1 FROM venue_booking b JOIN venue_session s ON s.id = b.session_id
+                WHERE b.venue_id = v.id AND (b.status = 'PENDING_PAYMENT'
+                    OR (b.status = 'CONFIRMED' AND s.ends_at > #{now})))
             """;
+
+    @Select("SELECT operator_id FROM venue WHERE id = #{venueId}")
+    UUID findBookingVenueOwner(@Param("venueId") UUID venueId);
 
     // ---- 场馆列表 ----
 
@@ -67,7 +70,7 @@ public interface VenueOpsMapper {
               AND (CAST(#{cityCode} AS varchar) IS NULL OR v.city_code = #{cityCode})
               AND (CAST(#{keyword} AS varchar) IS NULL OR v.name ILIKE '%' || CAST(#{keyword} AS varchar) || '%'
                    OR v.address ILIKE '%' || CAST(#{keyword} AS varchar) || '%')
-            ORDER BY CASE v.status WHEN 'DRAFT' THEN 0 WHEN 'PUBLISHED' THEN 1 ELSE 2 END,
+            ORDER BY CASE v.status WHEN 'OFFLINE' THEN 0 ELSE 1 END,
                      v.sort_order ASC, v.id ASC
             LIMIT #{limit} OFFSET #{offset}
             """)
@@ -117,7 +120,7 @@ public interface VenueOpsMapper {
               AND (CAST(#{cityCode} AS varchar) IS NULL OR v.city_code = #{cityCode})
               AND (CAST(#{keyword} AS varchar) IS NULL OR v.name ILIKE '%' || CAST(#{keyword} AS varchar) || '%'
                    OR v.address ILIKE '%' || CAST(#{keyword} AS varchar) || '%')
-            ORDER BY CASE v.status WHEN 'DRAFT' THEN 0 WHEN 'PUBLISHED' THEN 1 ELSE 2 END,
+            ORDER BY CASE v.status WHEN 'OFFLINE' THEN 0 ELSE 1 END,
                      v.updated_at DESC, v.id ASC
             LIMIT #{limit} OFFSET #{offset}
             """)
@@ -235,6 +238,9 @@ public interface VenueOpsMapper {
             """)
     VenueRow lockVenue(@Param("venueId") UUID venueId);
 
+    @Select("SELECT 1 FROM pg_advisory_xact_lock(hashtextextended('venue-create:' || CAST(#{key} AS text), 0))")
+    int lockVenueCreateKey(@Param("key") UUID key);
+
     @Select("SELECT id FROM venue WHERE ops_create_key = #{key}")
     UUID findVenueByCreateKey(@Param("key") UUID key);
 
@@ -247,7 +253,7 @@ public interface VenueOpsMapper {
             VALUES (
                 #{venueId}, #{operatorId}, #{name}, #{coverUrl}, #{cityCode}, #{address}, #{phone},
                 CAST(#{opensAt} AS time), CAST(#{closesAt} AS time), #{closedNote}, #{openingNote},
-                #{checkinOpensMinutes}, #{lateEntryMinutes}, #{sortOrder}, 'DRAFT', #{createKey},
+                #{checkinOpensMinutes}, #{lateEntryMinutes}, #{sortOrder}, 'OFFLINE', #{createKey},
                 #{projectSummary}, #{at}, #{at}
             )
             """)
@@ -309,10 +315,10 @@ public interface VenueOpsMapper {
                           @Param("version") int version, @Param("at") OffsetDateTime at);
 
     @Update("""
-            UPDATE venue v SET status = 'DELETED', version = version + 1, updated_at = #{at}
+            UPDATE venue v SET status = 'DELETED', version = version + 1, updated_at = #{now}
             WHERE v.id = #{venueId} AND v.version = #{version} AND
             """ + DELETABLE)
-    int deleteDraft(@Param("venueId") UUID venueId, @Param("version") int version, @Param("at") OffsetDateTime at);
+    int deleteVenue(@Param("venueId") UUID venueId, @Param("version") int version, @Param("now") OffsetDateTime now);
 
     /** 场馆里加了项目、设备或场次（详情里显示的东西变了）：只更新时间，不动版本号（版本号管场馆资料本身）。 */
     @Update("UPDATE venue SET updated_at = #{at} WHERE id = #{venueId}")

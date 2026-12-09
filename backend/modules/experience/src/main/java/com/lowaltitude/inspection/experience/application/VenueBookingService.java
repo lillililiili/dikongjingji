@@ -135,9 +135,9 @@ public class VenueBookingService {
                     VenueEligibilityReason reason = eligibility(person, session, booked);
                     return new VenueParticipantView(
                             person.participantId(),
-                            person.self() ? VenueParticipantRelation.SELF : VenueParticipantRelation.CHILD,
+                            person.relation(),
                             person.name(),
-                            person.self() ? null : ageOn(person.birthMonth(), sessionDay),
+                            person.relation() == VenueParticipantRelation.SELF ? null : ageOn(person.birthMonth(), sessionDay),
                             reason == VenueEligibilityReason.ELIGIBLE,
                             reason);
                 })
@@ -172,6 +172,7 @@ public class VenueBookingService {
         String requestHash = hash(command.sessionId() + "|"
                 + participantIds.stream().map(UUID::toString).collect(Collectors.joining(",")));
 
+        mapper.lockVenueForReservation(command.sessionId());
         SessionRow session = mapper.lockSession(command.sessionId());
         if (session == null) {
             throw new VenueBookingException(Error.NOT_FOUND);
@@ -258,8 +259,8 @@ public class VenueBookingService {
         LocalDate sessionDay = dateOf(session.startsAt());
         for (VenueParticipant person : chosen) {
             mapper.insertParticipant(bookingId, session.sessionId(), person.participantId(), person.name(),
-                    person.self() ? VenueParticipantRelation.SELF.name() : VenueParticipantRelation.CHILD.name(),
-                    person.self() ? null : ageOn(person.birthMonth(), sessionDay), now);
+                    person.relation().name(),
+                    person.relation() == VenueParticipantRelation.SELF ? null : ageOn(person.birthMonth(), sessionDay), now);
         }
         mapper.addBooked(session.sessionId(), chosen.size(), now);
         mapper.insertEvent(bookingId, "BOOKED", accountId, null, null, now);
@@ -390,6 +391,7 @@ public class VenueBookingService {
         // 两个场次按 ID 从小到大锁，两个人同时在这两场之间对调也不会互相等死。
         UUID first = found.sessionId().compareTo(targetSessionId) < 0 ? found.sessionId() : targetSessionId;
         UUID second = first.equals(found.sessionId()) ? targetSessionId : found.sessionId();
+        mapper.lockVenueForReservation(targetSessionId);
         SessionRow firstSession = mapper.lockSession(first);
         SessionRow secondSession = mapper.lockSession(second);
         SessionRow current = first.equals(found.sessionId()) ? firstSession : secondSession;
@@ -449,6 +451,7 @@ public class VenueBookingService {
             log.error("trade order {} was paid for an unknown venue booking {}", tradeOrderId, bookingId);
             return false;
         }
+        mapper.lockVenueForReservation(found.sessionId());
         SessionRow session = mapper.lockSession(found.sessionId());
         StateRow booking = mapper.lockPaidBooking(bookingId, tradeOrderId);
         OffsetDateTime now = now();
@@ -574,7 +577,7 @@ public class VenueBookingService {
     }
 
     /**
-     * 这个人能不能约这一场：这一场已有有效预约的优先；子女按场次当天的周岁和项目的最低年龄比；
+     * 这个人能不能约这一场：这一场已有有效预约的优先；有出生年月的参与人按场次当天的周岁和项目的最低年龄比；
      * “本人”按成年人处理，只有最低年龄高于 18 岁时不能约（确认不了）。
      */
     private static VenueEligibilityReason eligibility(VenueParticipant person, SessionRow session, Set<UUID> booked) {
@@ -585,7 +588,7 @@ public class VenueBookingService {
         if (minAge == null) {
             return VenueEligibilityReason.ELIGIBLE;
         }
-        int age = person.self() ? ADULT_AGE : ageOn(person.birthMonth(), dateOf(session.startsAt()));
+        int age = person.relation() == VenueParticipantRelation.SELF ? ADULT_AGE : ageOn(person.birthMonth(), dateOf(session.startsAt()));
         return age < minAge ? VenueEligibilityReason.UNDER_MIN_AGE : VenueEligibilityReason.ELIGIBLE;
     }
 
@@ -770,11 +773,6 @@ enum VenueRefundStatus {
     SUCCEEDED,
     CLOSED,
     ABNORMAL
-}
-
-enum VenueParticipantRelation {
-    SELF,
-    CHILD
 }
 
 enum VenueEligibilityReason {

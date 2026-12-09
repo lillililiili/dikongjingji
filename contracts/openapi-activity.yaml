@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Activity API
-  version: 1.5.0
+  version: 1.6.0
   description: |-
+    1.6.0 支持保存成年同行人，供个人报名和到馆预约共用。
+
     1.4.2 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
 
     2026-11-24（接口和字段不变）：主办机构资质没审核通过（身份迁移 V013）时，它的活动列表里没有、详情 404、不能再报名和候补；已有的报名、改期、退款、核销照常。
@@ -19,8 +21,8 @@ info:
     role and an organisation in the token.
 
     报名规则：
-    - 未成年人由监护人账号添加为“子女”后代为报名；添加时监护人必须勾选确认。每个账号最多 10 个子女。
-    - 子女只收出生年月（YYYY-MM），不收证件号码和手机号；年龄按月份算周岁（到了出生的那个月就算满一岁）。
+    - 未成年人由监护人账号添加为“子女”后代为报名；添加时监护人必须勾选确认。每个账号最多保存 10 个子女和 10 个成年同行人，两类分别计数。
+    - 成年同行人须在添加当月已满 18 周岁，无须监护人确认。子女和成年同行人均填写姓名与出生年月（YYYY-MM），不收证件号码和手机号；年龄按月份算周岁（到了出生的那个月就算满一岁）。
       列表里的 age 按今天算，能不能报这一场、凭证上的年龄按场次当天算。日期都按北京时间（Asia/Shanghai）。
     - “本人”是账号持有人，第一次读取参与人时按账号显示名自动建立，不能删除；不收出生年月，按成年人处理，
       所以只有活动的年龄上限低于 18 岁时不能报。
@@ -241,7 +243,7 @@ paths:
   /api/v1/activity-participants:
     get:
       operationId: listMyActivityParticipants
-      summary: 当前账号的参与人，“本人”在最前，子女按添加先后
+      summary: 当前账号的参与人，“本人”在最前，子女和成年同行人按添加先后
       description: >-
         第一次读取时按账号显示名补上“本人”（读不到显示名时叫“本人”）。
         带 sessionId 时，每个参与人附上能不能报这一场以及原因（eligibility）；不带时 eligibility 为 null。
@@ -275,8 +277,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
     post:
-      operationId: addMyChildParticipant
-      summary: 监护人添加一个未成年子女
+      operationId: addActivityParticipant
+      summary: 添加未成年子女或成年同行人
       security:
         - bearerAuth: []
       requestBody:
@@ -284,17 +286,17 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/AddChildRequest"
+              $ref: "#/components/schemas/AddParticipantRequest"
       responses:
         "201":
-          description: 新添加的子女
+          description: 新添加的参与人
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Participant"
         "400":
           description: >-
-            姓名或出生年月无效、出生年月在将来、已满 18 周岁，或没有勾选监护人确认（COMMON_INVALID_ARGUMENT）
+            姓名、关系或出生年月无效，年龄与关系不符，或添加子女时没有确认监护人身份（COMMON_INVALID_ARGUMENT）
           content:
             application/json:
               schema:
@@ -305,8 +307,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "409":
           description: >-
-            ACT_PARTICIPANT_LIMIT：这个账号已有 10 个子女。
-            ACT_PARTICIPANT_DUPLICATE：同名同出生年月的子女已在列表中。
+            ACT_PARTICIPANT_LIMIT：所选关系的常用参与人已达 10 人。
+            ACT_PARTICIPANT_DUPLICATE：相同姓名和出生年月的参与人已在个人名单中。
           content:
             application/json:
               schema:
@@ -314,7 +316,7 @@ paths:
   /api/v1/activity-participants/{participantId}:
     put:
       operationId: renameMyActivityParticipant
-      summary: 修改参与人的姓名（“本人”和子女都可以）
+      summary: 修改本人、子女或成年同行人的姓名
       description: 已经生成的凭证保留报名时的姓名，不随之改变。
       security:
         - bearerAuth: []
@@ -342,14 +344,14 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: ACT_PARTICIPANT_DUPLICATE：改名后与另一个同出生年月的子女重复。
+          description: ACT_PARTICIPANT_DUPLICATE：改名后与个人名单中另一位同出生年月的参与人重复。
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
     delete:
       operationId: deleteMyChildParticipant
-      summary: 删除一个子女
+      summary: 删除一个子女或成年同行人
       description: 删除后已有凭证保留报名时的快照，照片授权一并收回。“本人”不能删除。
       security:
         - bearerAuth: []
@@ -393,7 +395,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Participant"
         "400":
-          description: 没有给出 authorized，或对象是“本人”（COMMON_INVALID_ARGUMENT）
+          description: 没有给出 authorized，或对象不是未成年子女（COMMON_INVALID_ARGUMENT）
           content:
             application/json:
               schema:
@@ -726,7 +728,7 @@ paths:
       summary: 团队报名提交前核对名单（1.4.0），不写任何数据
       description: >-
         每一行按场次当天算年龄、看是不是已经报过这一场、名单里有没有重复。已有的参与人带 participantId；
-        现填的带姓名和出生年月，和领队名下同名同出生年月的子女或队员算同一个人。最多 40 行。
+        现填的带姓名和出生年月，和领队名下同名同出生年月的常用同行人或队员算同一个人。最多 40 行。
       security:
         - bearerAuth: []
       requestBody:
@@ -1648,9 +1650,10 @@ components:
       enum:
         - SELF
         - CHILD
+        - ADULT_COMPANION
         - MEMBER
       description: >-
-        本人（账号持有人，按成年人处理） / 子女（由监护人账号维护的未成年人） /
+        本人（账号持有人，按成年人处理） / 子女（由监护人账号维护的未成年人） / 成年同行人 /
         1.4.0 团队队员（领队在团队报名时现填，只在团队报名单的凭证上出现，不出现在参与人页）
     ParticipantEligibilityReason:
       type: string
@@ -1736,7 +1739,7 @@ components:
           description: 今天的周岁，按月份算；“本人”为 null
         photoUseAuthorized:
           type: boolean
-          description: 活动照片可公开使用的单独授权；“本人”恒为 false
+          description: 活动照片可公开使用的单独授权；仅子女可以授权
         eligibility:
           anyOf:
             - $ref: "#/components/schemas/ParticipantEligibility"
@@ -1771,14 +1774,26 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Participant"
-    AddChildRequest:
+    AddParticipantRequest:
       type: object
       additionalProperties: false
       required:
         - name
         - birthMonth
-        - guardianConfirmed
+      allOf:
+        - if:
+            properties:
+              relation: {const: CHILD}
+          then:
+            required: [guardianConfirmed]
+            properties:
+              guardianConfirmed: {const: true}
       properties:
+        relation:
+          type: string
+          enum: [CHILD, ADULT_COMPANION]
+          default: CHILD
+          description: 旧版客户端省略此字段时沿用添加子女的规则
         name:
           type: string
           minLength: 1
@@ -1787,11 +1802,10 @@ components:
         birthMonth:
           type: string
           pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
-          description: 出生年月 YYYY-MM；不能在将来，按今天算必须未满 18 周岁
+          description: 出生年月 YYYY-MM；按北京时间当前月份计算，子女须未满 18 周岁，成年同行人须已满 18 周岁
         guardianConfirmed:
           type: boolean
-          const: true
-          description: 监护人勾选“我是该未成年人的监护人”；不是 true 一律 400
+          description: 添加子女时必须为 true。添加成年同行人时可省略。
     RenameParticipantRequest:
       type: object
       additionalProperties: false

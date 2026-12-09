@@ -10,9 +10,10 @@ import java.util.UUID;
 
 import com.lowaltitude.inspection.experience.application.VenueParticipantPort;
 import com.lowaltitude.inspection.experience.application.VenueParticipantPort.VenueParticipant;
+import com.lowaltitude.inspection.experience.application.VenueParticipantRelation;
 import org.junit.jupiter.api.Test;
 
-/** 到馆预约的参与人就是活动报名的“本人和子女”（E10）：本人没有出生年月，子女的出生年月是当月 1 日。 */
+/** 到馆预约的参与人就是个人报名和到馆预约共用名单与出生年月；团队临时队员不进入个人名单。 */
 class VenueParticipantsConfigurationTest {
 
     private static final UUID ACCOUNT = UUID.fromString("11111111-1111-1111-1111-111111111111");
@@ -22,13 +23,17 @@ class VenueParticipantsConfigurationTest {
     @Test
     void theActivityParticipantListIsHandedOverWithBirthMonthsAsDates() {
         ActivityEnrollmentService enrollments = mock(ActivityEnrollmentService.class);
+        UUID adult = UUID.randomUUID();
         when(enrollments.listParticipants(ACCOUNT, "王女士", null)).thenReturn(new ParticipantListView(List.of(
                 new ParticipantView(SELF, ParticipantRelation.SELF, "王女士", null, null, false, null),
-                new ParticipantView(CHILD, ParticipantRelation.CHILD, "小明", "2016-05", 10, true, null))));
+                new ParticipantView(CHILD, ParticipantRelation.CHILD, "小明", "2016-05", 10, true, null),
+                new ParticipantView(adult, ParticipantRelation.ADULT_COMPANION, "王宁", "1996-11", 30, false, null),
+                new ParticipantView(UUID.randomUUID(), ParticipantRelation.MEMBER, "队员", "2000-01", 26, false, null))));
         VenueParticipantPort port = new VenueParticipantsConfiguration().venueParticipantPort(enrollments);
 
         assertThat(port.participants(ACCOUNT, "王女士")).containsExactly(
-                new VenueParticipant(SELF, true, "王女士", null),
-                new VenueParticipant(CHILD, false, "小明", LocalDate.parse("2016-05-01")));
+                new VenueParticipant(SELF, VenueParticipantRelation.SELF, "王女士", null),
+                new VenueParticipant(CHILD, VenueParticipantRelation.CHILD, "小明", LocalDate.parse("2016-05-01")),
+                new VenueParticipant(adult, VenueParticipantRelation.ADULT_COMPANION, "王宁", LocalDate.parse("1996-11-01")));
     }
 }

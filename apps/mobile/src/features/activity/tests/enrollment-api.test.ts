@@ -70,18 +70,27 @@ describe('enrolment api', () => {
     const child = { participantId: 'p 2', relation: 'CHILD', name: '王小禾', birthMonth: '2015-01', age: 11, photoUseAuthorized: true }
     const { api, request } = apiReturning(child)
 
-    await api.addChild(TOKEN, { name: '王小禾', birthMonth: '2015-01', guardianConfirmed: true })
+    await api.addParticipant(TOKEN, { relation: 'CHILD', name: '王小禾', birthMonth: '2015-01', guardianConfirmed: true })
     await api.renameParticipant(TOKEN, 'p 2', '王小和')
     await api.setPhotoUse(TOKEN, 'p 2', true)
-    await api.deleteChild(TOKEN, 'p 2')
+    await api.deleteParticipant(TOKEN, 'p 2')
 
     expect(request.mock.calls.map(([input]) => [input.method, input.url, input.data])).toEqual([
-      ['POST', '/api/v1/activity-participants', { name: '王小禾', birthMonth: '2015-01', guardianConfirmed: true }],
+      ['POST', '/api/v1/activity-participants', { relation: 'CHILD', name: '王小禾', birthMonth: '2015-01', guardianConfirmed: true }],
       ['PUT', '/api/v1/activity-participants/p%202', { name: '王小和' }],
       ['PUT', '/api/v1/activity-participants/p%202/photo-use', { authorized: true }],
       ['DELETE', '/api/v1/activity-participants/p%202', undefined],
     ])
     expect(request.mock.calls.every(([input]) => input.headers.Authorization === AUTH.Authorization)).toBe(true)
+  })
+
+  it('saves an adult companion without claiming guardianship', async () => {
+    const input = { relation: 'ADULT_COMPANION', name: '王海', birthMonth: '1998-06' } as const
+    const { api, request } = apiReturning({ ...input, participantId: 'adult', age: 28, photoUseAuthorized: false })
+    expect(await api.addParticipant(TOKEN, input)).toMatchObject(input)
+    expect(request).toHaveBeenCalledWith({
+      method: 'POST', url: '/api/v1/activity-participants', headers: AUTH, data: input,
+    })
   })
 
   it('submits an enrolment with its idempotency key', async () => {

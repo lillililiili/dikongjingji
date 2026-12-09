@@ -7,12 +7,13 @@ import { newIdempotencyKey } from '@/core/http/api-client'
 import { minorToYuanText, yuanToMinor } from '@/core/ops/ops-common'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 
-import type { OpsVenueDetail, OpsVenueProject, VenueApi } from './venue-api'
+import type { ProjectDraft, OpsVenueDetail, OpsVenueProject, VenueApi } from './venue-api'
 import { projectDraftOf, projectRules, VENUE_LIMITS } from './venue-rules'
 
 const props = defineProps<{
-  api: VenueApi
-  venueId: string
+  api?: VenueApi
+  venueId?: string
+  initial?: ProjectDraft | null
   open: boolean
   /** 为空是新建。 */
   project: OpsVenueProject | null
@@ -20,6 +21,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
+  staged: [draft: ProjectDraft]
   saved: [detail: OpsVenueDetail]
 }>()
 
@@ -27,13 +29,13 @@ const formRef = ref<FormInstance>()
 const form = reactive({ ...projectDraftOf(null), priceYuan: '0', hasMinAge: false })
 const busy = ref(false)
 let idempotencyKey = newIdempotencyKey()
-const editing = computed(() => props.project !== null)
+const editing = computed(() => Boolean(props.project || props.initial))
 
 watch(() => props.open, (open) => {
   if (!open) return
-  Object.assign(form, projectDraftOf(props.project))
-  form.priceYuan = minorToYuanText(props.project?.priceAmountMinor ?? 0) || '0'
-  form.hasMinAge = props.project?.minAge !== null && props.project?.minAge !== undefined
+  Object.assign(form, props.initial ?? projectDraftOf(props.project))
+  form.priceYuan = minorToYuanText(form.priceAmountMinor) || '0'
+  form.hasMinAge = form.minAge !== null
   idempotencyKey = newIdempotencyKey()
   formRef.value?.clearValidate()
 })
@@ -54,6 +56,10 @@ async function save(): Promise<void> {
     capacity: form.capacity,
     limitNote: form.limitNote,
     sortOrder: form.sortOrder,
+  }
+  if (!props.venueId || !props.api) {
+    emit('staged', draft)
+    return
   }
   const confirmed = await confirmAction({
     title: editing.value ? '确认修改项目' : '确认新建项目',

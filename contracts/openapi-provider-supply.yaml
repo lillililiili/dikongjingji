@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Provider Supply & Bookings Workbench API"
-  version: "1.0.0"
+  version: "2.0.0"
   description: |-
+    2.0.0（2026-12-09）：机构场馆支持一次提交资料、项目、排期和设备，初始状态为 OFFLINE。机构可从列表上下线或删除场馆。
     1.0.0（2026-12-02 商家/服务商工作台五类供给自助管理与预约报名核销）：
     在 Web 工作台（apps/admin）向机构操作员（PROVIDER_OPERATOR）开放与现有商城“我的商品”（openapi-merchant-catalog.yaml）
     一致的轻量级自助供给管理及预约/报名核销能力：
@@ -17,7 +18,7 @@ info:
 
     统一权限与轻量模式规则：
     - 所有接口要求登录令牌具备 `PROVIDER_OPERATOR` 角色且携带 `organizationId`；非本机构资源一律返回 404 `COMMON_NOT_FOUND`。
-    - 新建与编辑时自动归属本机构（忽略请求体中的机构 ID）；草稿删除仅限本机构创建且从未上架、无业务引用的草稿。
+    - 新建与编辑时自动归属本机构（忽略请求体中的机构 ID）；其他模块的草稿删除沿用各自规则。场馆初始为未上线，可在本机构场馆列表进行上下线和删除。
     - 上架（publish / list）沿用轻量模式：机构资质审核通过（`listing_suspended = false`）且收费业务满足收款账户条件即可自助上下架；
       平台运营端保留全量查看、推荐排序调整与强制下架权限。
 servers:
@@ -79,10 +80,20 @@ paths:
                 $ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenuePage"
     post:
       operationId: "createProviderVenue"
-      summary: "新建本机构体验场馆草稿"
+      summary: "新建本机构线下场馆，保存为未上线"
+      description: "资料、项目及其场次计划、设备可一次提交。运营机构由当前账号确定。"
       security:
         - bearerAuth: []
+      parameters:
+        - $ref: "openapi-ops-venue.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderVenueCreateRequest"
       responses:
+        "200": {description: "同一幂等键的已建场馆"}
         "201":
           description: "新建成功"
           content:
@@ -130,8 +141,8 @@ paths:
               schema:
                 $ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueDetail"
     delete:
-      operationId: "deleteProviderVenueDraft"
-      summary: "删除本机构从未上架的场馆草稿"
+      operationId: "deleteProviderVenue"
+      summary: "删除本机构场馆，保留历史预约与核销记录"
       security:
         - bearerAuth: []
       parameters:
@@ -149,6 +160,54 @@ paths:
       responses:
         "204":
           description: "已删除"
+
+        "404": {description: "场馆不存在或不属于本机构"}
+        "409": {description: "版本冲突、有未结预约或仍有内容关联"}
+
+  /api/v1/provider/venues/{venueId}/publish:
+    post:
+      operationId: "publishProviderVenue"
+      summary: "上线本机构场馆"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "openapi-ops-venue.yaml#/components/parameters/VenueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueTransitionRequest"}
+      responses:
+        "200":
+          description: "已更新场馆状态"
+          content:
+            application/json:
+              schema: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueDetail"}
+        "404": {description: "场馆不存在或不属于本机构"}
+        "409": {description: "状态、版本或机构资质不符合操作条件"}
+        "422": {description: "上线条件不完整，details.missing 列出具体缺项"}
+
+  /api/v1/provider/venues/{venueId}/offline:
+    post:
+      operationId: "offlineProviderVenue"
+      summary: "下线本机构场馆"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "openapi-ops-venue.yaml#/components/parameters/VenueId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueTransitionRequest"}
+      responses:
+        "200":
+          description: "已更新场馆状态"
+          content:
+            application/json:
+              schema: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueDetail"}
+        "404": {description: "场馆不存在或不属于本机构"}
+        "409": {description: "状态、版本或机构资质不符合操作条件"}
 
   /api/v1/provider/venue-bookings:
     get:
@@ -366,6 +425,28 @@ components:
       scheme: "bearer"
       bearerFormat: "JWT"
   schemas:
+    ProviderVenueCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, cityCode, address]
+      description: "所属机构取自登录账号，平台排序由运营端维护。"
+      properties:
+        operatorId: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/operatorId"}
+        name: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/name"}
+        cityCode: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/cityCode"}
+        coverUrl: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/coverUrl"}
+        address: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/address"}
+        phone: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/phone"}
+        opensAt: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/opensAt"}
+        closesAt: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/closesAt"}
+        closedNote: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/closedNote"}
+        checkinOpensMinutes: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/checkinOpensMinutes"}
+        lateEntryMinutes: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/lateEntryMinutes"}
+        sortOrder: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/sortOrder"}
+        infoItems: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/infoItems"}
+        projectSummary: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/projectSummary"}
+        projects: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/projects"}
+        devices: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/devices"}
     ProviderVenueBookingItem:
       type: "object"
       required:

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PARTICIPANT_RELATION_LABELS } from '@/features/activity/domain/enrollment'
 import { computed, ref, watch } from 'vue'
 
 import { ApiRequestError } from '@/shared/http/public-api-request'
@@ -68,8 +69,8 @@ const rows = computed(() => people.value.map((person) => {
   return { person, ...row, picked: row.selectable && pickedIds.value.includes(person.participantId) }
 }))
 const picked = computed(() => rows.value.filter((row) => row.picked).map((row) => row.person))
-const hasChildren = computed(() => people.value.some((person) => person.relation === 'CHILD'))
 const pickedChild = computed(() => picked.value.some((person) => person.relation === 'CHILD'))
+watch(pickedChild, () => { agreed.value = false })
 const maxPeople = computed(() => Math.min(MAX_VENUE_BOOKING_PEOPLE, seatsLeft.value ?? MAX_VENUE_BOOKING_PEOPLE))
 const tooMany = computed(() => picked.value.length > maxPeople.value)
 const total = computed(() => venueTotalMinor(unitAmount.value, picked.value.length))
@@ -293,7 +294,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
       <view class="venue-book__card venue-book__card--people">
         <view class="venue-book__heading-row">
           <text class="venue-book__heading">参与人</text>
-          <text v-if="hasChildren" class="venue-book__side-note">由监护人代为预约</text>
+          <text v-if="pickedChild" class="venue-book__side-note">子女由监护人代为预约</text>
           <text v-if="seatsLeft !== null" class="venue-book__seats" data-testid="venue-book-seats">本场余 {{ seatsLeft }} 位</text>
         </view>
         <view v-if="peopleFailed" class="venue-book__people-error">
@@ -316,7 +317,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
             <LineIcon v-if="row.picked" name="check" :size="14" color="#ffffff" :stroke-width="2.6" />
           </view>
           <text class="venue-book__person-name">{{ row.person.name }}</text>
-          <text v-if="row.person.relation === 'SELF'" class="venue-book__tag">本人</text>
+          <text class="venue-book__tag">{{ PARTICIPANT_RELATION_LABELS[row.person.relation] }}</text>
           <text v-if="row.ageText" class="venue-book__person-age">{{ row.ageText }}</text>
           <text :class="['venue-book__person-state', { 'venue-book__person-state--ok': row.selectable }]">
             {{ row.stateText }}

@@ -1,10 +1,10 @@
 import type { ApiClient } from '@/core/http/api-client'
 import type { Page } from '@/core/ui/use-paged-list'
-import type { VenueStatus } from './venue-api'
+import type { PublishStatus } from '@/core/ops/ops-common'
 
 export const types = { RECORDED_DEMO: '录播演示', SOFTWARE_TRIAL: '软件试用', COURSE_TRIAL: '课程试听' } as const
 export type ItemType = keyof typeof types
-export type ItemStatus = VenueStatus
+export type ItemStatus = PublishStatus
 export type Choice = { id: string, name: string, mediaUrl?: string|null }
 export interface ExperienceForm {
   type: ItemType

@@ -15,6 +15,7 @@ import { databaseAvailable } from './support/trade-fixtures'
 // 从数据库清掉（有本地开发数据库容器时），所以可以反复跑，也不会在“已取消”里越积越多。
 
 const visualOutput = resolve(__dirname, '../../../.planning/activity-enroll/visual')
+const ADULT_TEST_NAME = '同行表单验收'
 const OPEN_DAY_ID = 'a2000000-0000-4000-8000-000000000005'
 const OPEN_DAY_SESSION = 'a3000000-0000-4000-8000-000000000502'
 const INQUIRY_ID = 'a2000000-0000-4000-8000-000000000004'
@@ -56,7 +57,7 @@ async function resetAccount(request: APIRequestContext, session: Session): Promi
   const people = await (await request.get(
     `${API}/api/v1/activity-participants`, { headers: session.headers })).json()
   for (const person of people.items) {
-    if (person.relation === 'CHILD') {
+    if (person.relation === 'CHILD' || (person.relation === 'ADULT_COMPANION' && person.name === ADULT_TEST_NAME)) {
       await request.delete(`${API}/api/v1/activity-participants/${person.participantId}`, {
         headers: session.headers,
       })
@@ -220,20 +221,28 @@ test.describe('免费活动报名', () => {
     await expect(page.locator('.enrollments__card').first()).toContainText('已取消')
   })
 
-  test('ENR-002 参与人：添加子女、重复添加被拒、照片授权、改名、删除', async ({ page }) => {
+  test('ENR-002 参与人：添加子女、重复添加被拒、照片授权、改名、删除', async ({ page, request }) => {
+    const initialResponse = await request.get(`${API}/api/v1/activity-participants`, { headers: session.headers })
+    expect(initialResponse.ok()).toBe(true)
+    const initialPeople = (await initialResponse.json()).items as { relation: string }[]
+    const startingCount = initialPeople.filter((person) => person.relation === 'CHILD' || person.relation === 'ADULT_COMPANION').length
     await signIn(page, session)
     await page.goto('/#/pages/mine/index')
     await page.getByTestId('mine-link-activity_participants').click()
 
     await expect(page.getByTestId('participants-self')).toContainText('王女士')
     await expect(page.getByTestId('participants-self')).toContainText('本人')
-    await expect(page.getByTestId('participants-children-title')).toHaveText('子女 · 0 人')
-    await expect(page.getByTestId('participants-no-children')).toBeVisible()
+    const countTitle = page.getByTestId('participants-companions-title')
+    await expect(countTitle).toHaveText(`同行参与人 · ${startingCount} 人`)
+    await expect(page.getByTestId('participants-no-companions')).toHaveCount(startingCount === 0 ? 1 : 0)
 
     const saveOff = page.locator('[data-testid="participant-save"][disabled]')
     const saveOn = page.locator('[data-testid="participant-save"]:not([disabled])')
     const addChildFromSheet = async (name: string) => {
       await page.getByTestId('participants-add').click()
+      await expect(page.getByTestId('participant-relation-ADULT_COMPANION')).toHaveAttribute('aria-checked', 'true')
+      await expect(page.getByTestId('participant-consent')).toHaveCount(0)
+      await page.getByTestId('participant-relation-CHILD').click()
       await expect(page.getByTestId('participant-sheet')).toBeVisible()
       await page.getByTestId('participant-name').locator('input').fill(name)
       // 出生年月用选择器，直接确认取默认值（本月）。
@@ -246,12 +255,22 @@ test.describe('免费活动报名', () => {
     // 没勾监护人确认不能保存。
     await expect(saveOff).toHaveCount(1)
     await page.getByTestId('participant-consent').click()
+    await page.getByTestId('participant-relation-ADULT_COMPANION').click()
+    await expect(page.getByTestId('participant-birth')).toContainText('请选择')
+    await expect(page.getByTestId('participant-consent')).toHaveCount(0)
+    await page.getByTestId('participant-relation-CHILD').click()
+    await expect(page.getByTestId('participant-consent')).toHaveAttribute('aria-checked', 'false')
+    await page.getByTestId('participant-birth').click()
+    await page.locator('.uni-picker-action-confirm').click()
+    await page.getByTestId('participant-consent').click()
     await saveOn.click()
     await expect(page.getByTestId('participants-toast')).toContainText('已添加 王小安')
-    await expect(page.getByTestId('participants-children-title')).toHaveText('子女 · 1 人')
-    const child = page.locator('.participants__card--child')
+    await expect(countTitle).toHaveText(`同行参与人 · ${startingCount + 1} 人`)
+    const childCardId = await page.locator('.participants__card--child[data-name="王小安"]').getAttribute('data-testid')
+    expect(childCardId).toBeTruthy()
+    const child = page.getByTestId(childCardId!)
     await expect(child).toContainText('王小安')
-    await expect(child).toContainText('未成年 · 0 岁')
+    await expect(child).toContainText('未成年子女 · 0 岁')
     await expect(child).toContainText('监护人确认')
 
     // 同名同出生年月再加一次：服务端拒绝，面板里说明原因。
@@ -279,18 +298,40 @@ test.describe('免费活动报名', () => {
 
     // 刷新后仍在：数据来自服务端。
     await page.reload()
-    await expect(page.locator('.participants__card--child')).toContainText('王小安安')
-    await expect(page.locator('.participants__switch')).toHaveAttribute('aria-checked', 'true')
+    await expect(child).toContainText('王小安安')
+    await expect(photo).toHaveAttribute('aria-checked', 'true')
 
-    await page.locator('.participants__card--child .participants__edit').click()
+    await child.locator('.participants__edit').click()
     await page.getByTestId('participant-delete').click()
     await page.getByTestId('participant-delete-confirm').click()
     await expect(page.getByTestId('participants-toast')).toContainText('已删除 王小安安')
-    await expect(page.getByTestId('participants-children-title')).toHaveText('子女 · 0 人')
+    await expect(countTitle).toHaveText(`同行参与人 · ${startingCount} 人`)
     // 本人没有删除入口。
     await page.getByTestId('participants-self').locator('.participants__edit').click()
     await expect(page.getByTestId('participant-sheet')).toContainText('编辑本人信息')
     await expect(page.getByTestId('participant-delete')).toHaveCount(0)
+  })
+
+  test('参与人表单可保存成年同行人，不需要监护人确认', async ({ page }) => {
+    await signIn(page, session)
+    await page.goto('/#/pages/activity/participants')
+    await page.getByTestId('participants-add').click()
+    await expect(page.getByTestId('participant-relation-ADULT_COMPANION')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('participant-consent')).toHaveCount(0)
+    await page.getByTestId('participant-name').locator('input').fill(ADULT_TEST_NAME)
+    await page.getByTestId('participant-birth').click()
+    await page.locator('.uni-picker-action-confirm').click()
+    await page.getByTestId('participant-save').click()
+    const adult = page.locator('[data-name]').filter({ hasText: ADULT_TEST_NAME })
+    await expect(adult).toContainText('成年同行人 · 18 岁')
+    await expect(adult).not.toContainText('监护人')
+    await page.reload()
+    await expect(adult).toBeVisible()
+    await adult.getByText('编辑', { exact: true }).click()
+    await expect(page.getByTestId('participant-sheet')).toContainText('成年同行人')
+    await page.getByTestId('participant-delete').click()
+    await page.getByTestId('participant-delete-confirm').click()
+    await expect(adult).toHaveCount(0)
   })
 
   test('ENR-003 监护人给本人和孩子一起报名，一人一码，可以只取消其中一张', async ({ page, request }) => {

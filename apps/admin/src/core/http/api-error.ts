@@ -91,6 +91,8 @@ const MESSAGES: Record<string, string> = {
   OPS_ACTIVITY_SESSION_LIMIT: '一个活动最多 50 个场次',
   // 场馆与设备（openapi-ops-venue.yaml）
   OPS_VENUE_STATUS_CONFLICT: '当前状态不能做这个操作，请刷新后再看',
+  OPS_VENUE_HAS_ACTIVE_BOOKINGS: '场馆还有待付款或未结束的预约。请在“预约与核销”查看，待预约结束或取消后再删除。',
+  OPS_VENUE_REFERENCED: '还有业务内容关联了这家场馆。请联系平台运营解除关联后再删除。',
   OPS_VENUE_OPERATOR_NOT_QUALIFIED: '场馆运营机构的资质还没审核通过，暂时不能上线；请先在“机构与资质”里审核',
   OPS_VENUE_OPERATOR_INVALID: '运营机构不存在、已停用或不是服务商机构',
   OPS_VENUE_PRODUCT_UNKNOWN: '关联的商品不存在，或在场馆所在城市没有在售',

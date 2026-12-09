@@ -3,6 +3,7 @@ import type {
   Enrollment,
   EnrollmentStatus,
   EnrollmentTicket,
+  CompanionRelation,
   Participant,
   ParticipantEligibilityReason,
   TicketRefund,
@@ -31,11 +32,12 @@ export function formatBirthMonth(birthMonth: string): string {
   return `${year} 年 ${Number(month)} 月`
 }
 
-// The birth months a child can have today (in Beijing): under 18, not in the future.
-export function childBirthMonthRange(now: Date): { start: string; end: string } {
+// Match the server's month-based age calculation in Beijing.
+export function participantBirthMonthRange(relation: CompanionRelation, now: Date): { start: string; end: string } {
   const { year, month } = toBeijingParts(now)
   const pad = (value: number) => String(value).padStart(2, '0')
   // Someone born 18 years ago this month has already turned 18 by the server's month rule.
+  if (relation === 'ADULT_COMPANION') return { start: '1900-01', end: `${year - 18}-${pad(month)}` }
   const startMonth = month === 12 ? 1 : month + 1
   const startYear = month === 12 ? year - 17 : year - 18
   return { start: `${startYear}-${pad(startMonth)}`, end: `${year}-${pad(month)}` }
@@ -70,10 +72,10 @@ export function describeParticipantState(
   }
 }
 
-// "11 岁" for a child on the day of the session, nothing for the account holder.
+// Show the recorded age on the day of the session.
 export function describeParticipantAge(participant: Participant): string {
   const age = participant.eligibility?.ageAtSession ?? participant.age
-  return participant.relation === 'CHILD' && age !== null ? `${age} 岁` : ''
+  return participant.relation !== 'SELF' && age !== null ? `${age} 岁` : ''
 }
 
 // The consent line follows who is being signed up: a guardian speaks for a child.

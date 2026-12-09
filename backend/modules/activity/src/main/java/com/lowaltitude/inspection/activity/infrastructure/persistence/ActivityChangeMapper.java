@@ -19,16 +19,16 @@ public interface ActivityChangeMapper {
 
     // ---- 团队队员 ----
 
-    /** 领队名下同名同出生年月的子女或队员（子女在前），团队报名时直接用它，不另建。 */
+    /** 领队名下同名同出生年月的参与人（常用参与人在前），团队报名时直接用它，不另建。 */
     @Select("""
             SELECT p.id
             FROM activity_participant p
             WHERE p.owner_id = #{ownerId}
               AND p.status = 'ACTIVE'
-              AND p.relation IN ('CHILD', 'MEMBER')
+              AND p.relation IN ('CHILD', 'ADULT_COMPANION', 'MEMBER')
               AND p.name = #{name}
               AND p.birth_month = #{birthMonth}
-            ORDER BY (p.relation = 'CHILD') DESC, p.created_at ASC, p.id ASC
+            ORDER BY (p.relation <> 'MEMBER') DESC, p.created_at ASC, p.id ASC
             LIMIT 1
             """)
     UUID findParticipantByIdentity(

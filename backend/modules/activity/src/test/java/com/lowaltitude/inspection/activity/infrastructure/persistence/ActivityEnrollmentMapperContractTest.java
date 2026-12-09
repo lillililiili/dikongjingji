@@ -28,8 +28,8 @@ class ActivityEnrollmentMapperContractTest {
 
         // 接口里每个方法都带着一条语句，没有漏掉注解的。
         assertThat(statements).hasSize(ActivityEnrollmentMapper.class.getDeclaredMethods().length);
-        // V002 的 25 条，加上 E09 收费报名的 11 条，S5-8 注销去标识的 2 条。
-        assertThat(statements).hasSize(38);
+        // V002 的 25 条，加上 E09 收费报名的 11 条，S5-8 注销去标识的 2 条，以及参与人额度锁。
+        assertThat(statements).hasSize(39);
         assertThat(statements.values()).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
     }
 
@@ -49,11 +49,11 @@ class ActivityEnrollmentMapperContractTest {
         for (String method : List.of(
                 "findParticipants",
                 "findParticipant",
-                "countChildren",
-                "countSameChild",
+                "countByRelation",
+                "countSameCompanion",
                 "renameParticipant",
                 "setPhotoUse",
-                "deleteChild")) {
+                "deleteCompanion")) {
             assertThat(sql(method))
                     .as(method)
                     .contains("owner_id = #{ownerId}")
@@ -63,10 +63,10 @@ class ActivityEnrollmentMapperContractTest {
         assertThat(sql("ensureSelf"))
                 .contains("VALUES (#{ownerId}, 'SELF', #{name})")
                 .contains("ON CONFLICT (owner_id) WHERE relation = 'SELF' AND status = 'ACTIVE' DO NOTHING");
-        assertThat(sql("insertChild"))
-                .contains("VALUES (#{ownerId}, 'CHILD', #{name}, #{birthMonth}, #{at})")
+        assertThat(sql("insertCompanion"))
+                .contains("VALUES (#{ownerId}, #{relation}, #{name}, #{birthMonth}, #{guardianConfirmedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})")
                 .contains("ON CONFLICT (owner_id, name, birth_month)")
-                .contains("WHERE relation = 'CHILD' AND status = 'ACTIVE' DO NOTHING")
+                .contains("WHERE relation IN ('CHILD', 'ADULT_COMPANION') AND status = 'ACTIVE' DO NOTHING")
                 .contains("RETURNING id");
         assertThat(sql("findEnrolledParticipantIds"))
                 .contains("p.owner_id = #{ownerId}")
@@ -76,13 +76,14 @@ class ActivityEnrollmentMapperContractTest {
 
     @Test
     void selfCanNeitherBeDeletedNorGivenPhotoUse() {
-        assertThat(sql("deleteChild"))
-                .contains("relation = 'CHILD'")
+        assertThat(sql("deleteCompanion"))
+                .contains("relation IN ('CHILD', 'ADULT_COMPANION')")
                 .contains("SET status = 'DELETED'")
                 .contains("photo_use_authorized = false");
         assertThat(sql("setPhotoUse")).contains("relation = 'CHILD'");
-        assertThat(sql("countChildren")).contains("relation = 'CHILD'");
-        assertThat(sql("countSameChild"))
+        assertThat(sql("countByRelation")).contains("relation = #{relation}");
+        assertThat(sql("lockParticipantOwner")).contains("pg_advisory_xact_lock", "#{ownerId}");
+        assertThat(sql("countSameCompanion"))
                 .contains("name = #{name}")
                 .contains("birth_month = #{birthMonth}")
                 .contains("id <> #{exceptId}");
