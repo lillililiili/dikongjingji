@@ -41,6 +41,8 @@ describe('venue booking confirm page', () => {
   it('disables people who cannot come and says why', () => {
     const base = { participantId: 'x', relation: 'CHILD' as const, name: '王小禾', ageAtSession: 11, eligible: true, reason: 'ELIGIBLE' as const }
     expect(describeVenueParticipant(base)).toEqual({ selectable: true, ageText: '11 岁', stateText: '符合年龄' })
+    expect(describeVenueParticipant({ ...base, relation: 'ADULT_COMPANION', ageAtSession: 35 }))
+      .toEqual({ selectable: true, ageText: '35 岁', stateText: '符合年龄' })
     expect(describeVenueParticipant({ ...base, relation: 'SELF', ageAtSession: null }))
       .toEqual({ selectable: true, ageText: '', stateText: '可以预约' })
     expect(describeVenueParticipant({ ...base, ageAtSession: 5, eligible: false, reason: 'UNDER_MIN_AGE' }))

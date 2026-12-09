@@ -7,19 +7,21 @@ import { computed, reactive, ref, watch } from 'vue'
 
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 
-import type { OpsVenueProject, OpsVenueSessionsGenerated, VenueApi, Weekday } from './venue-api'
+import type { OpsVenueProject, OpsVenueSessionsGenerated, SessionTemplate, VenueApi, Weekday } from './venue-api'
 import { addDays, beijingToday, expandWeekTemplate, HHMM, VENUE_LIMITS, WEEKDAY_OPTIONS } from './venue-rules'
 
 const props = defineProps<{
-  api: VenueApi
-  venueId: string
+  api?: VenueApi
+  venueId?: string
+  initial?: SessionTemplate | null
   open: boolean
-  project: OpsVenueProject | null
+  project: Pick<OpsVenueProject, 'name' | 'durationMinutes' | 'capacity'> & { projectId?: string } | null
 }>()
 
 const emit = defineEmits<{
   close: []
   generated: [result: OpsVenueSessionsGenerated]
+  staged: [plan: SessionTemplate]
 }>()
 
 const form = reactive({
@@ -34,8 +36,12 @@ const busy = ref(false)
 
 watch(() => props.open, (open) => {
   if (!open || !props.project) return
-  form.capacity = props.project.capacity
-  form.useProjectCapacity = true
+  const existing = props.initial
+  form.range = existing ? [existing.fromDate, existing.toDate] : [beijingToday(), addDays(beijingToday(), 13)]
+  form.weekdays = existing ? [...existing.weekdays] : ['SATURDAY', 'SUNDAY']
+  form.startTimes = existing ? [...existing.startTimes] : ['10:00', '14:00']
+  form.capacity = existing?.capacity ?? props.project.capacity
+  form.useProjectCapacity = existing?.capacity == null
   form.newTime = ''
 })
 
@@ -43,6 +49,7 @@ const plan = computed(() => expandWeekTemplate(form.range[0], form.range[1], for
 const slots = computed(() => ('slots' in plan.value ? plan.value.slots : []))
 const problem = computed(() => {
   if ('problem' in plan.value) return plan.value.problem
+  if (slots.value.length === 0) return '日期范围内没有选中的星期'
   if (slots.value.length > VENUE_LIMITS.sessionsPerBatch) {
     return `一次最多 ${VENUE_LIMITS.sessionsPerBatch} 场，现在是 ${slots.value.length} 场，请缩短日期或减少时间`
   }
@@ -63,6 +70,14 @@ function removeTime(time: string): void {
 async function generate(): Promise<void> {
   if (!props.project || problem.value || busy.value) return
   const project = props.project
+  const template: SessionTemplate = {
+    fromDate: form.range[0], toDate: form.range[1], weekdays: [...form.weekdays], startTimes: [...form.startTimes],
+    capacity: form.useProjectCapacity ? null : form.capacity,
+  }
+  if (!props.api || !props.venueId || !project.projectId) {
+    emit('staged', template)
+    return
+  }
   const confirmed = await confirmAction({
     title: '确认生成场次',
     message: `给“${project.name}”最多生成 ${slots.value.length} 场（每场 ${project.durationMinutes} 分钟、`
@@ -73,13 +88,7 @@ async function generate(): Promise<void> {
   if (!confirmed) return
   busy.value = true
   try {
-    const result = await props.api.generateSessions(props.venueId, project.projectId, {
-      fromDate: form.range[0],
-      toDate: form.range[1],
-      weekdays: [...form.weekdays],
-      startTimes: [...form.startTimes],
-      capacity: form.useProjectCapacity ? null : form.capacity,
-    })
+    const result = await props.api.generateSessions(props.venueId, project.projectId, template)
     notifyRecorded(`生成 ${result.createdCount} 场（跳过已有 ${result.skippedExistingCount}、已过 ${result.skippedPastCount}）`,
       '改动记录')
     emit('generated', result)
@@ -92,7 +101,7 @@ async function generate(): Promise<void> {
 </script>
 
 <template>
-  <el-dialog :model-value="open" :title="`按周生成场次 · ${project?.name ?? ''}`" width="620px" @close="emit('close')">
+  <el-dialog :model-value="open" :title="`${venueId ? '按周生成场次' : '场次排期'} · ${project?.name ?? ''}`" width="620px" @close="emit('close')">
     <el-form label-width="96px">
       <el-form-item label="日期范围">
         <el-date-picker v-model="form.range" type="daterange" value-format="YYYY-MM-DD" range-separator="至"
@@ -124,7 +133,7 @@ async function generate(): Promise<void> {
               :title="`最多生成 ${slots.length} 场：${slots.slice(0, 4).join('、')}${slots.length > 4 ? ' …' : ''}`" />
     <template #footer>
       <el-button @click="emit('close')">取消</el-button>
-      <el-button type="primary" :loading="busy" :disabled="!!problem" @click="generate">生成</el-button>
+      <el-button type="primary" :loading="busy" :disabled="!!problem" @click="generate">{{ venueId ? '生成' : '保存排期' }}</el-button>
     </template>
   </el-dialog>
 </template>

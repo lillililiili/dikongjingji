@@ -26,7 +26,7 @@ class VenueBookingMapperContractTest {
     void everyMethodCarriesOneStatementThatOnlyBindsParameters() {
         Map<String, String> statements = statements();
 
-        assertThat(statements).hasSize(VenueBookingMapper.class.getDeclaredMethods().length).hasSize(27);
+        assertThat(statements).hasSize(VenueBookingMapper.class.getDeclaredMethods().length).hasSize(28);
         assertThat(statements.values()).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
         assertThat(statements).allSatisfy((method, sql) -> {
             if (sql.contains("<foreach")) {
@@ -37,6 +37,7 @@ class VenueBookingMapperContractTest {
 
     @Test
     void seatsOnlyMoveAfterTheSessionRowIsLocked() {
+        assertThat(normalized(sql("lockVenueForReservation"))).endsWith("WHERE s.id = #{sessionId} FOR SHARE OF v");
         assertThat(normalized(sql("lockSession"))).endsWith("WHERE s.id = #{sessionId} FOR UPDATE OF s");
         assertThat(sql("findSession")).isEqualTo(VenueBookingMapper.SESSION_COLUMNS.strip());
         assertThat(columns(VenueBookingMapper.SESSION_COLUMNS))

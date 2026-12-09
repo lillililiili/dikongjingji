@@ -35,6 +35,7 @@ public final class CatalogReferenceGuard implements CatalogServiceReferences {
     @Override
     public Set<UUID> referencedServiceIds(String type, List<UUID> ids) {
         if (ids.isEmpty()) return Set.of();
+        // 场馆删除后，个人收藏和既有客服卡片保留历史记录；运营仍可解除内容、专题和直播的入口。
         return Set.copyOf(db.sql("""
                 SELECT r.ref_id FROM content_article_ref r JOIN content_article a ON a.id = r.article_id
                 WHERE r.ref_type = :type AND r.ref_id IN (:ids) AND a.deleted_at IS NULL
@@ -44,9 +45,9 @@ public final class CatalogReferenceGuard implements CatalogServiceReferences {
                 UNION
                 SELECT ref_id FROM live_room_item WHERE item_type = :type AND ref_id IN (:ids)
                 UNION
-                SELECT card_ref_id FROM support_message WHERE card_type = :type AND card_ref_id IN (:ids)
+                SELECT card_ref_id FROM support_message WHERE :type <> 'VENUE' AND card_type = :type AND card_ref_id IN (:ids)
                 UNION
-                SELECT target_id FROM favorite_item WHERE target_type = :type AND target_id IN (:ids)
+                SELECT target_id FROM favorite_item WHERE :type <> 'VENUE' AND target_type = :type AND target_id IN (:ids)
                 """).param("type", type).param("ids", ids).query(UUID.class).list());
     }
 }

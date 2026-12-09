@@ -3,7 +3,7 @@ import type { Page } from '@/core/ui/use-paged-list'
 
 // 契约 contracts/openapi-ops-venue.yaml 1.0.0：场馆与设备。
 
-export type VenueStatus = 'DRAFT' | 'PUBLISHED' | 'OFFLINE'
+export type VenueStatus = 'PUBLISHED' | 'OFFLINE'
 export type VenueItemStatus = 'ACTIVE' | 'DISABLED'
 export type VenueSessionStatus = 'ACTIVE' | 'STOPPED' | 'CANCELLED'
 export type DeviceCategory = 'ROBOT' | 'DRONE' | 'PARTS'
@@ -12,9 +12,8 @@ export type Weekday = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY'
 export type VenuePublishField = 'coverUrl' | 'openingHours' | 'projects' | 'sessions'
 
 export const VENUE_STATUS_OPTIONS: ReadonlyArray<{ value: VenueStatus, label: string, tag: 'info' | 'success' | 'warning' }> = [
-  { value: 'DRAFT', label: '草稿', tag: 'info' },
   { value: 'PUBLISHED', label: '已上线', tag: 'success' },
-  { value: 'OFFLINE', label: '已下线', tag: 'warning' },
+  { value: 'OFFLINE', label: '未上线', tag: 'info' },
 ]
 
 export const SESSION_STATUS_OPTIONS: ReadonlyArray<{ value: VenueSessionStatus, label: string, tag: 'success' | 'warning' | 'info' }> = [
@@ -43,7 +42,7 @@ export const PUBLISH_FIELD_LABELS: Readonly<Record<VenuePublishField, string>> =
 }
 
 export function venueStatus(status: VenueStatus) {
-  return VENUE_STATUS_OPTIONS.find((option) => option.value === status) ?? VENUE_STATUS_OPTIONS[0]!
+  return VENUE_STATUS_OPTIONS.find((option) => option.value === status) ?? { value: status, label: '未知状态', tag: 'info' as const }
 }
 
 export function sessionStatus(status: VenueSessionStatus) {
@@ -200,6 +199,16 @@ export interface SessionTemplate {
   capacity: number | null
 }
 
+export interface NewVenueProject {
+  project: ProjectDraft
+  sessionPlans: SessionTemplate[]
+}
+
+export interface VenueContents {
+  projects: NewVenueProject[]
+  devices: DeviceDraft[]
+}
+
 export interface VenueFilters {
   keyword: string
   cityCode: string
@@ -275,8 +284,14 @@ export function createVenueApi(http: ApiClient, base: string = OPS_VENUE_BASE) {
     get(venueId: string): Promise<OpsVenueDetail> {
       return http.get<OpsVenueDetail>(one(venueId))
     },
-    create(draft: VenueDraft, idempotencyKey: string = newIdempotencyKey()): Promise<OpsVenueDetail> {
-      return http.post<OpsVenueDetail>(base, venueBody(draft, null), { idempotencyKey })
+    create(draft: VenueDraft, idempotencyKey: string, contents: VenueContents): Promise<OpsVenueDetail> {
+      return http.post<OpsVenueDetail>(base, {
+        ...venueBody(draft, null),
+        projects: contents.projects.map(({ project, sessionPlans }) => ({
+          project: projectBody(project, null), sessionPlans,
+        })),
+        devices: contents.devices.map((device) => deviceBody(device, null)),
+      }, { idempotencyKey })
     },
     update(venueId: string, draft: VenueDraft, version: number): Promise<OpsVenueDetail> {
       return http.put<OpsVenueDetail>(one(venueId), venueBody(draft, version))
@@ -284,7 +299,7 @@ export function createVenueApi(http: ApiClient, base: string = OPS_VENUE_BASE) {
     publish(venueId: string, version: number, note: string): Promise<OpsVenueDetail> {
       return http.post<OpsVenueDetail>(`${one(venueId)}/publish`, { version, note: blank(note) })
     },
-    removeDraft(venueId: string, version: number): Promise<void> {
+    remove(venueId: string, version: number): Promise<void> {
       return http.delete<void>(one(venueId), { query: { version } })
     },
     offline(venueId: string, version: number, note: string): Promise<OpsVenueDetail> {

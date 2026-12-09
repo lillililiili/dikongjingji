@@ -317,6 +317,18 @@ public class OrganizationOnboardingService {
         if (decision == OpsReviewDecision.APPROVE) {
             record(id, OpsOrganizationAction.QUALIFICATION_APPROVE,
                     "资质审核通过" + (rejectReason == null ? "" : "：" + rejectReason), operator, at);
+            OrganizationRow org = mapper.findOrganization(id);
+            if (org != null
+                    && OpsOrganizationType.PROVIDER.name().equals(org.organizationType())
+                    && "ACTIVE".equals(org.status())
+                    && providerProfiles.status(id) == OnboardingPorts.ProviderProfileStatus.NOT_OPENED) {
+                OnboardingPorts.ProviderProfileStatus before = providerProfiles.open(id);
+                if (before != OnboardingPorts.ProviderProfileStatus.ACTIVE) {
+                    record(id, OpsOrganizationAction.PROVIDER_PROFILE_OPEN,
+                            "开通服务商资料：服务商主页、需求邀请和工作台“服务商资料”可用，主页资料待机构提交、平台审核",
+                            operator, at);
+                }
+            }
         } else {
             record(id, OpsOrganizationAction.QUALIFICATION_REJECT, "资质审核驳回：" + rejectReason, operator, at);
         }

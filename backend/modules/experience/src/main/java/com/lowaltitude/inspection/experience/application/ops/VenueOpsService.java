@@ -51,10 +51,11 @@ import com.lowaltitude.inspection.ops.common.OpsText;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 运营端“场馆与设备”（S3-1，契约 contracts/openapi-ops-venue.yaml 1.0.0）：场馆（运营机构、城市、地址、营业时间、
+ * 运营端“场馆与设备”（契约 contracts/openapi-ops-venue.yaml 2.0.0）：场馆（运营机构、城市、地址、营业时间、
  * 检票与迟到规则、信息条目）、项目、按周模板批量生成场次、停售与取消场次、馆内设备及关联商品、上线与下线。
- * 只有平台运营能调（控制器检查角色）；每个写操作都在 venue_ops_change 里记一条（操作人显示名、时间、说明）。
+ * 平台运营可管理全部场馆，机构操作员仅可管理本机构场馆。变更写入 venue_ops_change。
  * <ul>
+ *   <li>新建默认为未上线，项目、场次和设备与场馆一起提交。删除保留历史预约与审计。</li>
  *   <li>上线前必填：封面、营业时间、至少一个启用的项目、至少一场没开始的在售场次（缺的键放在 details.missing）。
  *       已上线的场馆改资料时封面和营业时间不能清掉，最后一个启用的项目不能停用。</li>
  *   <li>场次：有有效预约（待付款、待到馆、已核销）的只能停售，不能取消；开始后都不能再改。</li>
@@ -201,69 +202,64 @@ public class VenueOpsService {
         if (draft == null) {
             throw new IllegalArgumentException("venue is required");
         }
-        UUID existing = mapper.findVenueByCreateKey(idempotencyKey);
-        if (existing != null) {
-            VenueRow owned = requireOwnedVenue(orgId, existing);
-            return new Created(detail(owned), false);
-        }
         VenueDraft scoped = new VenueDraft(orgId, draft.name(), draft.cityCode(), draft.coverUrl(), draft.address(),
                 draft.phone(), draft.opensAt(), draft.closesAt(), draft.closedNote(), draft.checkinOpensMinutes(),
-                draft.lateEntryMinutes(), 100, draft.infoItems(), draft.projectSummary());
-        return createVenue(idempotencyKey, scoped, operator);
+                draft.lateEntryMinutes(), 100, draft.infoItems(), draft.projectSummary(), draft.projects(), draft.devices());
+        return createVenue(idempotencyKey, scoped, operator, orgId);
     }
 
     @Transactional
     public OpsVenueDetailView updateVenueForOperator(UUID operatorId, UUID venueId, VenueDraft draft, Integer version,
                                                      Operator operator) {
-        VenueRow current = requireOwnedVenue(operatorId, venueId);
+        VenueRow current = lockOwnedVenue(operatorId, venueId);
         if (draft == null) {
             throw new IllegalArgumentException("venue is required");
         }
         VenueDraft scoped = new VenueDraft(current.operatorId(), draft.name(), draft.cityCode(), draft.coverUrl(),
                 draft.address(), draft.phone(), draft.opensAt(), draft.closesAt(), draft.closedNote(),
                 draft.checkinOpensMinutes(), draft.lateEntryMinutes(), current.sortOrder(), draft.infoItems(),
-                draft.projectSummary());
+                draft.projectSummary(), draft.projects(), draft.devices());
         return updateVenue(venueId, scoped, version, operator);
     }
 
     @Transactional
-    public void deleteDraftForOperator(UUID operatorId, UUID venueId, Integer version, Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
-        deleteDraft(venueId, version, operator);
+    public void deleteVenueForOperator(UUID operatorId, UUID venueId, Integer version, Operator operator) {
+        lockOwnedVenue(operatorId, venueId);
+        deleteVenue(venueId, version, operator);
     }
 
     @Transactional
     public OpsVenueDetailView publishForOperator(UUID operatorId, UUID venueId, Integer version, String note,
                                                  Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
+        lockOwnedVenue(operatorId, venueId);
         return publish(venueId, version, note, operator);
     }
 
     @Transactional
     public OpsVenueDetailView offlineForOperator(UUID operatorId, UUID venueId, Integer version, String note,
                                                  Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
+        lockOwnedVenue(operatorId, venueId);
         return offline(venueId, version, note, operator);
     }
 
     @Transactional
     public Created createProjectForOperator(UUID operatorId, UUID venueId, UUID idempotencyKey, ProjectDraft draft,
                                             Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
+        lockOwnedVenue(operatorId, venueId);
         return createProject(venueId, idempotencyKey, draft, operator);
     }
 
     @Transactional
     public OpsVenueDetailView updateProjectForOperator(UUID operatorId, UUID venueId, UUID projectId, ProjectDraft draft,
                                                        Integer version, Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
+        lockOwnedVenue(operatorId, venueId);
         return updateProject(venueId, projectId, draft, version, operator);
     }
 
     @Transactional
     public OpsVenueDetailView changeProjectStatusForOperator(UUID operatorId, UUID venueId, UUID projectId,
                                                              String status, Integer version, Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
+        lockOwnedVenue(operatorId, venueId);
         return changeProjectStatus(venueId, projectId, status, version, operator);
     }
 
@@ -277,49 +273,49 @@ public class VenueOpsService {
     @Transactional
     public OpsVenueSessionsGeneratedView generateSessionsForOperator(UUID operatorId, UUID venueId, UUID projectId,
                                                                      SessionPlan plan, Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
+        lockOwnedVenue(operatorId, venueId);
         return generateSessions(venueId, projectId, plan, operator);
     }
 
     @Transactional
     public OpsVenueSessionView stopSaleForOperator(UUID operatorId, UUID venueId, UUID sessionId, Integer version,
                                                    Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
+        lockOwnedVenue(operatorId, venueId);
         return stopSale(venueId, sessionId, version, operator);
     }
 
     @Transactional
     public OpsVenueSessionView resumeSaleForOperator(UUID operatorId, UUID venueId, UUID sessionId, Integer version,
                                                      Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
+        lockOwnedVenue(operatorId, venueId);
         return resumeSale(venueId, sessionId, version, operator);
     }
 
     @Transactional
     public OpsVenueSessionView cancelSessionForOperator(UUID operatorId, UUID venueId, UUID sessionId, Integer version,
                                                         Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
+        lockOwnedVenue(operatorId, venueId);
         return cancelSession(venueId, sessionId, version, operator);
     }
 
     @Transactional
     public Created createDeviceForOperator(UUID operatorId, UUID venueId, UUID idempotencyKey, DeviceDraft draft,
                                            Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
+        lockOwnedVenue(operatorId, venueId);
         return createDevice(venueId, idempotencyKey, draft, operator);
     }
 
     @Transactional
     public OpsVenueDetailView updateDeviceForOperator(UUID operatorId, UUID venueId, UUID deviceId, DeviceDraft draft,
                                                       Integer version, Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
+        lockOwnedVenue(operatorId, venueId);
         return updateDevice(venueId, deviceId, draft, version, operator);
     }
 
     @Transactional
     public OpsVenueDetailView changeDeviceStatusForOperator(UUID operatorId, UUID venueId, UUID deviceId, String status,
                                                             Integer version, Operator operator) {
-        requireOwnedVenue(operatorId, venueId);
+        lockOwnedVenue(operatorId, venueId);
         return changeDeviceStatus(venueId, deviceId, status, version, operator);
     }
 
@@ -330,8 +326,8 @@ public class VenueOpsService {
         OpsText.page(page, size, MAX_PAGE_SIZE);
         String filterKeyword = OpsText.keyword(keyword, 40);
         String filterStatus = status == null || status.isBlank() ? null : status.strip().toUpperCase(java.util.Locale.ROOT);
-        if (venueId != null) {
-            requireOwnedVenue(orgId, venueId);
+        if (venueId != null && !orgId.equals(mapper.findBookingVenueOwner(venueId))) {
+            throw new OpsException(VenueOpsError.NOT_FOUND);
         }
         long total = mapper.countOperatorBookings(orgId, venueId, filterStatus, filterKeyword);
         var rows = mapper.findOperatorBookings(orgId, venueId, filterStatus, filterKeyword, size,
@@ -355,8 +351,15 @@ public class VenueOpsService {
     }
 
     private VenueRow requireOwnedVenue(UUID operatorId, UUID venueId) {
+        return checkOwner(operatorId, mapper.findVenue(require(venueId)));
+    }
+
+    private VenueRow lockOwnedVenue(UUID operatorId, UUID venueId) {
+        return checkOwner(operatorId, mapper.lockVenue(require(venueId)));
+    }
+
+    private VenueRow checkOwner(UUID operatorId, VenueRow row) {
         UUID orgId = require(operatorId);
-        VenueRow row = mapper.findVenue(require(venueId));
         if (row == null || !orgId.equals(row.operatorId())) {
             throw new OpsException(VenueOpsError.NOT_FOUND);
         }
@@ -370,10 +373,15 @@ public class VenueOpsService {
 
     @Transactional
     public Created createVenue(UUID idempotencyKey, VenueDraft draft, Operator operator) {
+        return createVenue(idempotencyKey, draft, operator, null);
+    }
+
+    private Created createVenue(UUID idempotencyKey, VenueDraft draft, Operator operator, UUID scopedOperator) {
         requireKey(idempotencyKey);
+        mapper.lockVenueCreateKey(idempotencyKey);
         UUID existing = mapper.findVenueByCreateKey(idempotencyKey);
         if (existing != null) {
-            return new Created(venue(existing), false);
+            return new Created(scopedOperator == null ? venue(existing) : venueForOperator(scopedOperator, existing), false);
         }
         CleanVenue clean = cleanVenue(draft, null);
         UUID venueId = UUID.randomUUID();
@@ -383,13 +391,34 @@ public class VenueOpsService {
                 clean.checkinOpensMinutes, clean.lateEntryMinutes, clean.sortOrder, idempotencyKey,
                 clean.projectSummary, at);
         replaceInfoItems(venueId, clean.infoItems, at);
-        record(venueId, "VENUE", venueId, "CREATE", "新建场馆草稿“" + clean.name + "”", operator, at);
+        record(venueId, "VENUE", venueId, "CREATE", "新建场馆“" + clean.name + "”", operator, at);
+        if (draft.projects() != null) {
+            for (var item : draft.projects()) {
+                if (item == null) {
+                    throw new IllegalArgumentException("project is required");
+                }
+                UUID projectId = insertProject(venueId, UUID.randomUUID(), item.project(), operator);
+                if (item.sessionPlans() != null) {
+                    for (SessionPlan plan : item.sessionPlans()) {
+                        generateSessions(venueId, projectId, plan, operator);
+                    }
+                }
+            }
+        }
+        if (draft.devices() != null) {
+            for (DeviceDraft device : draft.devices()) {
+                insertDevice(venueId, clean.cityCode, UUID.randomUUID(), device, operator);
+            }
+        }
         return new Created(venue(venueId), true);
     }
 
     @Transactional
     public OpsVenueDetailView updateVenue(UUID venueId, VenueDraft draft, Integer version, Operator operator) {
         VenueRow current = lockVersioned(venueId, version);
+        if (draft != null && (draft.projects() != null || draft.devices() != null)) {
+            throw new IllegalArgumentException("编辑场馆时请在项目或设备页修改关联资料");
+        }
         CleanVenue clean = cleanVenue(draft, current);
         if (VenueOpsStatus.PUBLISHED.name().equals(current.status())) {
             List<String> missing = new ArrayList<>();
@@ -463,14 +492,16 @@ public class VenueOpsService {
     }
 
     @Transactional
-    public void deleteDraft(UUID venueId, Integer version, Operator operator) {
+    public void deleteVenue(UUID venueId, Integer version, Operator operator) {
         VenueRow current = lockVersioned(venueId, version);
         OffsetDateTime at = now();
-        if (!references.referencedServiceIds("VENUE", List.of(venueId)).isEmpty()
-                || mapper.deleteDraft(venueId, version, at) != 1) {
-            throw new OpsException(VenueOpsError.DRAFT_NOT_DELETABLE);
+        if (!references.referencedServiceIds("VENUE", List.of(venueId)).isEmpty()) {
+            throw new OpsException(VenueOpsError.REFERENCED);
         }
-        record(venueId, "VENUE", venueId, "DELETE", "删除场馆草稿“" + current.name() + "”", operator, at);
+        if (mapper.deleteVenue(venueId, version, at) != 1) {
+            throw new OpsException(VenueOpsError.HAS_ACTIVE_BOOKINGS);
+        }
+        record(venueId, "VENUE", venueId, "DELETE", "删除场馆“" + current.name() + "”", operator, at);
     }
 
     // ---- 项目 ----
@@ -483,6 +514,11 @@ public class VenueOpsService {
         if (existing != null) {
             return new Created(venue(venueId), false);
         }
+        insertProject(venueId, idempotencyKey, draft, operator);
+        return new Created(venue(venueId), true);
+    }
+
+    private UUID insertProject(UUID venueId, UUID idempotencyKey, ProjectDraft draft, Operator operator) {
         CleanProject clean = cleanProject(draft);
         UUID projectId = UUID.randomUUID();
         OffsetDateTime at = now();
@@ -491,7 +527,7 @@ public class VenueOpsService {
         mapper.touchVenue(venueId, at);
         record(venueId, "PROJECT", projectId, "CREATE", "新建项目“" + clean.name + "”（" + describe(clean) + "）",
                 operator, at);
-        return new Created(venue(venueId), true);
+        return projectId;
     }
 
     @Transactional
@@ -644,7 +680,7 @@ public class VenueOpsService {
     private OpsVenueSessionView changeSession(UUID venueId, UUID sessionId, Integer version, Operator operator,
                                               SessionAction action) {
         requireVersion(version);
-        require(venueId);
+        requireVenue(mapper.lockVenue(require(venueId)));
         require(sessionId);
         SessionRow session = mapper.lockSession(venueId, sessionId);
         if (session == null) {
@@ -697,7 +733,12 @@ public class VenueOpsService {
         if (existing != null) {
             return new Created(venue(venueId), false);
         }
-        CleanDevice clean = cleanDevice(draft, venue.cityCode(), null);
+        insertDevice(venueId, venue.cityCode(), idempotencyKey, draft, operator);
+        return new Created(venue(venueId), true);
+    }
+
+    private void insertDevice(UUID venueId, String cityCode, UUID idempotencyKey, DeviceDraft draft, Operator operator) {
+        CleanDevice clean = cleanDevice(draft, cityCode, null);
         UUID deviceId = UUID.randomUUID();
         OffsetDateTime at = now();
         mapper.insertDevice(deviceId, venueId, clean.category.name(), clean.name, clean.summary, clean.imageUrl,
@@ -705,7 +746,6 @@ public class VenueOpsService {
         mapper.touchVenue(venueId, at);
         record(venueId, "DEVICE", deviceId, "CREATE", "新增设备“" + clean.name + "”"
                 + (clean.productId == null ? "" : "，关联商品 " + clean.productId), operator, at);
-        return new Created(venue(venueId), true);
     }
 
     @Transactional
@@ -775,7 +815,9 @@ public class VenueOpsService {
                 requireVenue(mapper.lockVenue(venueId));
             }
             String name = OpsText.required(venue.name(), MAX_NAME, "name");
-            VenueOpsStatus status = OpsText.enumValue(VenueOpsStatus.class, venue.status(), "status");
+            String importedStatus = venue.status() == null ? null : venue.status().strip();
+            VenueOpsStatus status = "DRAFT".equalsIgnoreCase(importedStatus) ? VenueOpsStatus.OFFLINE
+                    : OpsText.enumValue(VenueOpsStatus.class, importedStatus, "status");
             int saved = mapper.upsertVenue(venueId, venue.operatorId(), name, OpsText.httpsUrl(venue.coverUrl(), "coverUrl"),
                     cityCode(venue.cityCode()), OpsText.required(venue.address(), MAX_ADDRESS, "address"),
                     venue.longitude(), venue.latitude(), OpsText.optional(venue.phone(), MAX_PHONE, "phone"),

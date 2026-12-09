@@ -116,6 +116,15 @@ class ImportValidatorTest {
                 tuple("products.csv", 0),
                 tuple("03d-mall-skus.csv", 1),
                 tuple("03-mall-products.csv", 0));
+
+        byte[] gbkColliding = (ORG_HEADER + "\r\nORG-GBK,前途,PROVIDER,MERCHANT,91370500MA3C00000X,,ACTIVE\r\n")
+                .getBytes(java.nio.charset.Charset.forName("GBK"));
+        var gbkResult = validate(OpsImportKind.ORGANIZATIONS, new Upload("01-organizations.csv", gbkColliding));
+        assertThat(gbkResult.issues()).singleElement().satisfies(issue -> {
+            assertThat(issue.fileName()).isEqualTo("01-organizations.csv");
+            assertThat(issue.line()).isZero();
+            assertThat(issue.message()).contains("GBK").contains("CSV UTF-8");
+        });
     }
 
     private static final String PRODUCT_HEADER =

@@ -4,7 +4,7 @@ import type { AdminModule } from '@/core/navigation/module'
 
 const ROLES = ['PROVIDER_OPERATOR'] as const
 
-/** 机构工作台·体验场馆与到馆预约核销（契约 openapi-provider-supply.yaml 1.0.0）：只管本机构场馆及预约单。 */
+/** 机构工作台·体验场馆与到馆预约核销。场馆权限和状态见 openapi-provider-supply.yaml。 */
 export const providerVenueModule: AdminModule = {
   key: 'provider-venue',
   menu: [

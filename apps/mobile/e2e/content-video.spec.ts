@@ -215,7 +215,7 @@ test.describe('发现页视频', () => {
     await openFeed(page, DOG)
     await page.getByTestId('video-feed-comments').click()
     await expect(page.getByTestId('video-comments')).toHaveAttribute('data-state', 'ready')
-    await page.getByTestId('video-comment-input').locator('input').fill('好看')
+    await page.getByTestId('video-comment-input').locator('textarea').fill('好看')
     // uni H5 passes input events on every 100 ms: wait until 发送 is enabled before the click.
     await expect(page.getByTestId('video-comment-send')).not.toHaveAttribute('disabled', 'true')
     await page.getByTestId('video-comment-send').click()
@@ -283,11 +283,19 @@ test.describe('发现页视频', () => {
     await expect(authorReply).toContainText('示例机器人商家')
     await expect(authorReply.getByTestId('video-comment-author')).toHaveText('作者')
 
-    const text = `看完就想带孩子去试试 ${Date.now() % 10000}`
-    await page.getByTestId('video-comment-input').locator('input').fill(text)
+    const suffix = String(Date.now() % 10000)
+    const text = `看完就想带孩子去试试 ${suffix}`
+    const commentInput = page.getByTestId('video-comment-input').locator('textarea')
+    await commentInput.click()
+    await commentInput.pressSequentially('看完就想带孩子去试试')
+    await commentInput.press('Enter')
+    await commentInput.pressSequentially(suffix)
+    await expect(commentInput).toHaveValue(`看完就想带孩子去试试\n${suffix}`)
+    await expect(sheet.locator('[data-testid^="video-comment-"]').filter({ hasText: suffix })).toHaveCount(0)
     // uni H5 passes input events on every 100 ms: wait until 发送 is enabled before the click.
     await expect(page.getByTestId('video-comment-send')).not.toHaveAttribute('disabled', 'true')
     await page.getByTestId('video-comment-send').click()
+    await expect(commentInput).toHaveValue('')
     const mine = sheet.locator('[data-testid^="video-comment-"]').filter({ hasText: text })
     await expect(mine).toHaveCount(1)
     await expect(mine).toContainText('我')
@@ -295,7 +303,7 @@ test.describe('发现页视频', () => {
     await expect(page.getByTestId('video-comments-count')).toHaveText(`${before + 1} 条评论`)
 
     // 关键词过滤：写了手机号，不发，说明原因。
-    await page.getByTestId('video-comment-input').locator('input').fill('详聊加微信 13800001234')
+    await page.getByTestId('video-comment-input').locator('textarea').fill('详聊加微信 13800001234')
     // uni H5 passes input events on every 100 ms: wait until 发送 is enabled before the click.
     await expect(page.getByTestId('video-comment-send')).not.toHaveAttribute('disabled', 'true')
     await page.getByTestId('video-comment-send').click()

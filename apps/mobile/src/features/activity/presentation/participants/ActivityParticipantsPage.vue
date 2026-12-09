@@ -9,9 +9,9 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { resolveActivityIntent } from '../../application/activity-intent'
 import { ACTIVITY_PREVIEW_ENABLED } from '../../application/activity-preview'
-import { childBirthMonthRange, formatBirthMonth } from '../../application/enrollment-view'
+import { participantBirthMonthRange, formatBirthMonth } from '../../application/enrollment-view'
 import { enrollmentApi } from '../../data/enrollment-api-client'
-import type { Participant } from '../../domain/enrollment'
+import { PARTICIPANT_RELATION_LABELS, type CompanionRelation, type Participant } from '../../domain/enrollment'
 
 // Board Participants: the shield with a tick on the green note.
 const SHIELD_ICON = 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4'
@@ -47,6 +47,8 @@ const toastOffersReturn = ref(false)
 const sheetMode = ref<SheetMode>('closed')
 const editing = ref<Participant | null>(null)
 const formName = ref('')
+const formRelation = ref<CompanionRelation>('ADULT_COMPANION')
+const relationOptions: readonly CompanionRelation[] = ['ADULT_COMPANION', 'CHILD']
 const formBirthMonth = ref('')
 const formConsent = ref(false)
 const deleteAsked = ref(false)
@@ -55,16 +57,21 @@ const saving = ref(false)
 let requestVersion = 0
 
 const self = computed(() => people.value.find((person) => person.relation === 'SELF') ?? null)
-const children = computed(() => people.value.filter((person) => person.relation === 'CHILD'))
-const birthRange = computed(() => childBirthMonthRange(new Date()))
+const companions = computed(() => people.value.filter((person) =>
+  person.relation === 'ADULT_COMPANION' || person.relation === 'CHILD'))
+const hasChildren = computed(() => companions.value.some((person) => person.relation === 'CHILD'))
+const birthRange = computed(() => participantBirthMonthRange(formRelation.value, new Date()))
 const sheetTitle = computed(() => {
   if (sheetMode.value === 'add') return '添加参与人'
   return editing.value?.relation === 'SELF' ? '编辑本人信息' : '编辑参与人'
 })
-const editingChild = computed(() => sheetMode.value === 'edit' && editing.value?.relation === 'CHILD')
+const editingCompanion = computed(() => sheetMode.value === 'edit'
+  && (editing.value?.relation === 'CHILD' || editing.value?.relation === 'ADULT_COMPANION'))
 const canSave = computed(() => {
   if (saving.value || formName.value.trim() === '') return false
-  return sheetMode.value !== 'add' || (formBirthMonth.value !== '' && formConsent.value)
+  return sheetMode.value !== 'add' || (formBirthMonth.value >= birthRange.value.start
+    && formBirthMonth.value <= birthRange.value.end
+    && (formRelation.value !== 'CHILD' || formConsent.value))
 })
 
 function isUnauthorized(error: unknown): boolean {
@@ -112,11 +119,20 @@ function openAdd(): void {
   sheetMode.value = 'add'
   editing.value = null
   formName.value = ''
+  formRelation.value = 'ADULT_COMPANION'
   formBirthMonth.value = ''
   formConsent.value = false
   deleteAsked.value = false
   sheetError.value = ''
   toast.value = ''
+}
+
+function chooseRelation(relation: CompanionRelation): void {
+  if (saving.value || relation === formRelation.value) return
+  formRelation.value = relation
+  formBirthMonth.value = ''
+  formConsent.value = false
+  sheetError.value = ''
 }
 
 function openEdit(person: Participant): void {
@@ -148,10 +164,12 @@ async function save(): Promise<void> {
   sheetError.value = ''
   try {
     if (sheetMode.value === 'add') {
-      const added = await enrollmentApi.addChild(token, {
+      const added = await enrollmentApi.addParticipant(token, {
         name,
         birthMonth: formBirthMonth.value,
-        guardianConfirmed: true,
+        ...(formRelation.value === 'CHILD'
+          ? { relation: 'CHILD', guardianConfirmed: formConsent.value } as const
+          : { relation: 'ADULT_COMPANION' } as const),
       })
       people.value = [...people.value, added]
       showToast(`已添加 ${added.name}`, true)
@@ -177,7 +195,7 @@ async function confirmDelete(): Promise<void> {
   if (!token || !target || saving.value) return
   saving.value = true
   try {
-    await enrollmentApi.deleteChild(token, target.participantId)
+    await enrollmentApi.deleteParticipant(token, target.participantId)
     people.value = people.value.filter((person) => person.participantId !== target.participantId)
     sheetMode.value = 'closed'
     showToast(`已删除 ${target.name}`)
@@ -255,7 +273,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
     <view v-else class="participants__body">
       <view class="participants__intro">
         <LineIcon class="participants__intro-icon" :d="SHIELD_ICON" :size="18" color="#159a70" :stroke-width="2" />
-        <text class="participants__intro-text">参与人用于活动报名，与登录账号分开管理；未成年人由监护人维护。</text>
+        <text class="participants__intro-text">活动报名和到馆预约共用这份名单，可为本人、成年同行人或未成年子女选择场次。</text>
       </view>
 
       <view v-if="self" class="participants__card" data-testid="participants-self">
@@ -282,71 +300,73 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
       </view>
 
       <view class="participants__section">
-        <text class="participants__section-title" data-testid="participants-children-title">
-          子女 · {{ children.length }} 人
+        <text class="participants__section-title" data-testid="participants-companions-title">
+          同行参与人 · {{ companions.length }} 人
         </text>
-        <text class="participants__section-note">监护人：本人</text>
       </view>
 
       <view
-        v-for="(child, index) in children"
-        :key="child.participantId"
-        class="participants__card participants__card--child"
-        :data-testid="`participant-${child.participantId}`"
-        :data-name="child.name"
+        v-for="(person, index) in companions"
+        :key="person.participantId"
+        class="participants__card"
+        :class="{ 'participants__card--child': person.relation === 'CHILD' }"
+        :data-testid="`participant-${person.participantId}`"
+        :data-name="person.name"
       >
         <view class="participants__row">
           <text
             :class="['participants__avatar', index % 2 === 0 ? 'participants__avatar--blue' : 'participants__avatar--green']"
             aria-hidden="true"
           >
-            {{ child.name.slice(-1) }}
+            {{ person.name.slice(-1) }}
           </text>
           <view class="participants__who">
             <view class="participants__name-line">
-              <text class="participants__name">{{ child.name }}</text>
-              <text class="participants__tag participants__tag--minor">未成年 · {{ child.age }} 岁</text>
+              <text class="participants__name">{{ person.name }}</text>
+              <text class="participants__tag" :class="{ 'participants__tag--minor': person.relation === 'CHILD' }">
+                {{ PARTICIPANT_RELATION_LABELS[person.relation] }}<text v-if="person.age !== null"> · {{ person.age }} 岁</text>
+              </text>
             </view>
-            <view class="participants__confirmed">
+            <view v-if="person.relation === 'CHILD'" class="participants__confirmed">
               <text>监护人确认</text>
               <LineIcon name="check" :size="12" color="#159a70" :stroke-width="3" />
             </view>
           </view>
           <button
             class="participants__edit"
-            :data-testid="`participant-edit-${child.participantId}`"
-            :aria-label="`编辑${child.name}`"
-            @click="openEdit(child)"
+            :data-testid="`participant-edit-${person.participantId}`"
+            :aria-label="`编辑${person.name}`"
+            @click="openEdit(person)"
           >
             编辑
           </button>
         </view>
-        <view class="participants__photo">
+        <view v-if="person.relation === 'CHILD'" class="participants__photo">
           <text class="participants__photo-label">活动照片可公开使用</text>
           <text
-            :class="['participants__photo-state', { 'participants__photo-state--on': child.photoUseAuthorized }]"
+            :class="['participants__photo-state', { 'participants__photo-state--on': person.photoUseAuthorized }]"
           >
-            {{ child.photoUseAuthorized ? '已授权' : '未授权' }}
+            {{ person.photoUseAuthorized ? '已授权' : '未授权' }}
           </text>
           <button
             class="participants__switch"
-            :data-testid="`participant-photo-${child.participantId}`"
+            :data-testid="`participant-photo-${person.participantId}`"
             role="switch"
-            :aria-checked="child.photoUseAuthorized"
-            :aria-label="`${child.name}的活动照片可公开使用`"
-            @click="togglePhotoUse(child)"
+            :aria-checked="person.photoUseAuthorized"
+            :aria-label="`${person.name}的活动照片可公开使用`"
+            @click="togglePhotoUse(person)"
           >
-            <view :class="['participants__track', { 'participants__track--on': child.photoUseAuthorized }]">
+            <view :class="['participants__track', { 'participants__track--on': person.photoUseAuthorized }]">
               <view class="participants__knob" />
             </view>
           </button>
         </view>
       </view>
 
-      <text v-if="children.length === 0" class="participants__empty" data-testid="participants-no-children">
-        还没有添加子女。给未成年人报名前，先在这里添加。
+      <text v-if="companions.length === 0" class="participants__empty" data-testid="participants-no-companions">
+        还没有添加同行参与人。可以在下方添加成年同行人或未成年子女。
       </text>
-      <text v-else class="participants__footnote">照片公开使用需单独授权，可随时撤回</text>
+      <text v-if="hasChildren" class="participants__footnote">子女的活动照片需单独授权才可公开使用，可随时撤回。</text>
 
       <view class="participants__card participants__card--notes">
         <text class="participants__notes-title">资料使用说明</text>
@@ -409,12 +429,21 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
           </view>
           <view class="participants__field">
             <text class="participants__field-label">关系</text>
-            <text class="participants__field-value">
-              {{ sheetMode === 'edit' && editing?.relation === 'SELF' ? '本人' : '子女' }}
+            <view v-if="sheetMode === 'add'" class="participants__relations" role="radiogroup" aria-label="关系">
+              <button v-for="relation in relationOptions" :key="relation" role="radio"
+                :aria-checked="formRelation === relation"
+                :data-testid="`participant-relation-${relation}`"
+                class="participants__relation" :class="{ 'participants__relation--on': formRelation === relation }"
+                :disabled="saving" @click="chooseRelation(relation)"
+              >{{ PARTICIPANT_RELATION_LABELS[relation] }}</button>
+            </view>
+            <text v-else-if="editing" class="participants__field-value">
+              {{ PARTICIPANT_RELATION_LABELS[editing.relation] }}
             </text>
           </view>
           <picker
             v-if="sheetMode === 'add'"
+            :key="formRelation"
             mode="date"
             fields="month"
             :value="formBirthMonth || birthRange.end"
@@ -432,7 +461,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
               <LineIcon name="forward" :size="14" color="#91a0b4" :stroke-width="2" />
             </view>
           </picker>
-          <view v-else-if="editingChild && editing?.birthMonth" class="participants__field participants__field--last">
+          <view v-else-if="editingCompanion && editing?.birthMonth" class="participants__field participants__field--last">
             <text class="participants__field-label">出生年月</text>
             <text class="participants__field-value">
               {{ formatBirthMonth(editing.birthMonth) }}（{{ editing.age }} 岁）
@@ -444,7 +473,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
           {{ sheetError }}
         </text>
 
-        <view v-if="sheetMode === 'add'" class="participants__consent">
+        <view v-if="sheetMode === 'add' && formRelation === 'CHILD'" class="participants__consent">
           <button
             class="participants__consent-toggle"
             data-testid="participant-consent"
@@ -466,15 +495,15 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
         </view>
 
         <button
-          v-if="editingChild && !deleteAsked"
+          v-if="editingCompanion && !deleteAsked"
           class="participants__delete"
           data-testid="participant-delete"
           @click="deleteAsked = true"
         >
           删除参与人
         </button>
-        <view v-if="editingChild && deleteAsked" class="participants__delete-ask" role="status">
-          <text class="participants__delete-text">确定删除 {{ editing?.name }}？删除后报名时不能再选择</text>
+        <view v-if="editingCompanion && deleteAsked" class="participants__delete-ask" role="status">
+          <text class="participants__delete-text">确定删除 {{ editing?.name }}？删除后，报名和预约时都无法再选择此人。</text>
           <button class="participants__keep" @click="deleteAsked = false">保留</button>
           <button
             class="participants__delete-confirm"
@@ -750,14 +779,9 @@ button::after {
   line-height: 21px;
 }
 
-.participants__section-note,
 .participants__footnote {
-  color: #627187;
   font-size: 12px;
   line-height: 17px;
-}
-
-.participants__footnote {
   padding: 0 4px;
   color: #738096;
 }
@@ -945,6 +969,27 @@ button::after {
 
 .participants__field--last {
   border-bottom: 0;
+}
+
+.participants__relations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.participants__relation {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #dbe1eb;
+  border-radius: 8px;
+  color: #536178;
+  font-size: 14px;
+}
+
+.participants__relation--on {
+  border-color: #ff6a00;
+  color: #a34000;
+  background: #fff3e8;
 }
 
 .participants__field-label {

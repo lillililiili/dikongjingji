@@ -174,11 +174,15 @@ class OrganizationOnboardingServiceTest {
 
         when(mapper.findAttachments(ORG)).thenReturn(List.of(attachment()));
         when(mapper.reviewQualification(ORG, "APPROVED", null, OPERATOR_ID, 3, AT)).thenReturn(1);
-        service.review(ORG, "approve", "营业执照与行业资质已核对", 3, OPERATOR);
+        OpsOrganizationDetailView detail = service.review(ORG, "approve", "营业执照与行业资质已核对", 3, OPERATOR);
 
+        assertThat(detail.providerProfileStatus()).isEqualTo(OnboardingPorts.ProviderProfileStatus.ACTIVE);
+        assertThat(opened).containsExactly(ORG);
         verify(mapper).updateQualificationReviewedAt(ORG, AT, AT);
         verify(mapper).insertOperation(ORG, "QUALIFICATION_APPROVE", "资质审核通过：营业执照与行业资质已核对", OPERATOR_ID,
                 "平台运营（示例）", AT);
+        verify(mapper).insertOperation(eq(ORG), eq("PROVIDER_PROFILE_OPEN"), org.mockito.ArgumentMatchers.startsWith(
+                "开通服务商资料"), eq(OPERATOR_ID), eq("平台运营（示例）"), eq(AT));
     }
 
     @Test

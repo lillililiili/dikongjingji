@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from '@/core/http/api-client'
 
 import { onlineExperienceApi } from './online-experience-api'
-import { createVenueApi, deviceBody, projectBody, venueBody } from './venue-api'
+import { createVenueApi, deviceBody, projectBody, venueBody, type VenueContents } from './venue-api'
 import {
   addDays,
   beijingToday,
@@ -98,12 +98,24 @@ describe('接口拼法', () => {
       name: '体验馆', address: '示例路 66 号', coverUrl: null, phone: null, closedNote: null, projectSummary: null,
       checkinOpensMinutes: 30, lateEntryMinutes: null, infoItems: [{ label: '入口', content: '东门' }], version: 3,
     })
-    await api.create(draft, 'key-1')
-    expect(http.post).toHaveBeenCalledWith('/api/v1/ops/venues', expect.objectContaining({ version: null }),
+    const contents: VenueContents = {
+      projects: [{
+        project: { name: ' 机器人体验 ', durationMinutes: 45, priceAmountMinor: 0, minAge: null, capacity: 6, limitNote: '', sortOrder: 0 },
+        sessionPlans: [{ fromDate: '2026-12-12', toDate: '2026-12-13', weekdays: ['SATURDAY', 'SUNDAY'], startTimes: ['09:00'], capacity: null }],
+      }],
+      devices: [{ category: 'ROBOT', name: '巡检机器人', summary: '', imageUrl: '', trialMode: 'DISPLAY_ONLY', productId: '', sortOrder: 0 }],
+    }
+    await api.create(draft, 'key-1', contents)
+    expect(http.post).toHaveBeenCalledTimes(1)
+    expect(http.post).toHaveBeenCalledWith('/api/v1/ops/venues', expect.objectContaining({
+      version: null,
+      projects: [{ project: projectBody(contents.projects[0]!.project, null), sessionPlans: contents.projects[0]!.sessionPlans }],
+      devices: [deviceBody(contents.devices[0]!, null)],
+    }),
       { idempotencyKey: 'key-1' })
     await onlineExperienceApi(http as unknown as ApiClient).removeDraft('i-1', 3)
     expect(http.delete).toHaveBeenCalledWith('/api/v1/ops/experience-items/i-1', { query: { version: 3 } })
-    await api.removeDraft('v 1', 4)
+    await api.remove('v 1', 4)
     expect(http.delete).toHaveBeenCalledWith('/api/v1/ops/venues/v%201', { query: { version: 4 } })
     await api.publish('v 1', 4, '')
     expect(http.post).toHaveBeenLastCalledWith('/api/v1/ops/venues/v%201/publish', { version: 4, note: null })

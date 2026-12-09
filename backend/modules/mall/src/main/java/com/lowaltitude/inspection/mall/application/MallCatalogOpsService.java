@@ -350,6 +350,9 @@ public class MallCatalogOpsService {
         }
         UUID id = lock(productId);
         ProductRow product = mapper.findProduct(id);
+        if (product.ownerOrganizationId() != null && !product.ownerOrganizationId().equals(draft.merchantId())) {
+            throw new MallOpsException(Error.OFFER_OWNER_MISMATCH);
+        }
         OfferFields fields = offerFields(MallSaleMode.valueOf(product.saleMode()), draft);
         UUID existing = mapper.findOfferByCreateKey(idempotencyKey);
         if (existing != null) {
@@ -484,42 +487,6 @@ public class MallCatalogOpsService {
                 + " · " + priceLabel(current.priceAmountMinor(), current.priceUnit());
         record(id, target == OpsOfferStatus.ACTIVE ? OpsCatalogAction.OFFER_ACTIVATE : OpsCatalogAction.OFFER_DEACTIVATE,
                 (target == OpsOfferStatus.ACTIVE ? "启用供给：" : "停用供给：") + subject, operator, at);
-        return detail(id);
-    }
-
-    /** 删除一条未使用的停用供给；启用中或已被订单、购物车、询价、库存预占引用的不能删。 */
-    @Transactional
-    public OpsProductDetailView deleteOffer(UUID productId, UUID offerId, Integer version, Operator operator) {
-        requireOperator(operator);
-        if (offerId == null || version == null || version < 0) {
-            throw new IllegalArgumentException("offer and non-negative version are required");
-        }
-        UUID id = lock(productId);
-        OfferRow current = mapper.findOffer(id, offerId);
-        if (current == null) {
-            throw new MallOpsException(Error.NOT_FOUND);
-        }
-        if (current.version() != version) {
-            throw new MallOpsException(Error.VERSION_CONFLICT);
-        }
-        if (!OpsOfferStatus.DISABLED.name().equals(current.status())) {
-            throw new MallOpsException(Error.OFFER_NOT_DELETABLE);
-        }
-        if (mapper.deleteUnusedDisabledOffer(offerId, version) != 1) {
-            OfferRow latest = mapper.findOffer(id, offerId);
-            if (latest == null) {
-                throw new MallOpsException(Error.NOT_FOUND);
-            }
-            if (latest.version() != version) {
-                throw new MallOpsException(Error.VERSION_CONFLICT);
-            }
-            throw new MallOpsException(Error.OFFER_NOT_DELETABLE);
-        }
-        OffsetDateTime at = now();
-        mapper.touchProduct(id, at);
-        String subject = current.merchantName() + " · 规格“" + current.skuName() + "” · " + cityLabel(current.cityCode())
-                + " · " + priceLabel(current.priceAmountMinor(), current.priceUnit());
-        record(id, OpsCatalogAction.OFFER_DELETE, "删除停用供给：" + subject, operator, at);
         return detail(id);
     }
 

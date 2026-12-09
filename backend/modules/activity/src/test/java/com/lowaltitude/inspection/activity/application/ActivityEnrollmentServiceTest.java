@@ -178,6 +178,46 @@ class ActivityEnrollmentServiceTest {
     }
 
     @Test
+    void adultCompanionsUseTheirOwnAgeAndNeverAcquireGuardianOrPhotoConsent() {
+        ParticipantRelation adult = ParticipantRelation.ADULT_COMPANION;
+        assertInvalid(() -> service.addParticipant(ACCOUNT, adult, "未满十八", "2008-12", false));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, adult, "无效年份", "0000-01", false));
+        ParticipantView companion = service.addParticipant(ACCOUNT, adult, "同行人", "2008-11", false);
+        assertThat(companion.age()).isEqualTo(18);
+        assertThat(companion.relation()).isEqualTo(adult);
+        assertThat(mapper.owned(ACCOUNT, companion.participantId()).guardianConfirmedAt).isNull();
+        assertInvalid(() -> service.setPhotoUse(ACCOUNT, companion.participantId(), true));
+        assertRejected(Error.PARTICIPANT_DUPLICATE,
+                () -> service.addParticipant(ACCOUNT, adult, "同行人", "2008-11", false));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.MEMBER, "队员", "2000-01", true));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.SELF, "本人", "2000-01", true));
+
+        mapper.session.maxAge = 17;
+        assertThat(service.listParticipants(ACCOUNT, "本人", SESSION_ID).items().get(1).eligibility().reason())
+                .isEqualTo(ParticipantEligibilityReason.OVER_MAX_AGE);
+        assertRejected(Error.PARTICIPANT_NOT_ELIGIBLE, () -> enroll(KEY, companion.participantId()));
+        mapper.session.maxAge = null;
+        EnrollmentView enrollment = enroll(KEY, companion.participantId());
+        assertThat(enrollment.tickets().getFirst().relation()).isEqualTo(adult);
+        assertThat(enrollment.tickets().getFirst().age()).isEqualTo(18);
+        service.renameParticipant(ACCOUNT, companion.participantId(), "新名字");
+        service.deleteCompanion(ACCOUNT, companion.participantId());
+        assertThat(service.listParticipants(ACCOUNT, "本人", null).items())
+                .extracting(ParticipantView::relation).containsExactly(ParticipantRelation.SELF);
+        assertThat(enrollment.tickets().getFirst().participantName()).isEqualTo("同行人");
+    }
+
+    @Test
+    void adultLimitLeavesTheChildQuotaAvailable() {
+        for (int i = 0; i < 10; i++) {
+            service.addParticipant(ACCOUNT, ParticipantRelation.ADULT_COMPANION, "同行" + i, "1980-03", false);
+        }
+        assertRejected(Error.PARTICIPANT_LIMIT,
+                () -> service.addParticipant(ACCOUNT, ParticipantRelation.ADULT_COMPANION, "第十一人", "1980-03", false));
+        assertThat(child("孩子", "2017-03")).isNotNull();
+    }
+
+    @Test
     void alreadyEnrolledWinsOverTheAgeRules() {
         UUID child = child("小明", "2018-05");
         enroll(KEY, self(), child);
@@ -212,14 +252,14 @@ class ActivityEnrollmentServiceTest {
     @Test
     void addChildRejectsAFutureMonthAnAdultAndAMissingGuardianConfirmation() {
         // 今天是北京时间 2026-11-17：本月出生的可以添加，下个月的不行。
-        assertInvalid(() -> service.addChild(ACCOUNT, "未出生", "2026-12", true));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "未出生", "2026-12", true));
         // 2008-11 出生的已满 18 周岁，2008-12 的还差一个月。
-        assertInvalid(() -> service.addChild(ACCOUNT, "已成年", "2008-11", true));
-        assertInvalid(() -> service.addChild(ACCOUNT, "没勾确认", "2018-05", false));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "已成年", "2008-11", true));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "没勾确认", "2018-05", false));
         assertThat(mapper.participants).isEmpty();
 
-        ParticipantView newborn = service.addChild(ACCOUNT, " 小宝 ", " 2026-11 ", true);
-        ParticipantView almostAdult = service.addChild(ACCOUNT, "大宝", "2008-12", true);
+        ParticipantView newborn = service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, " 小宝 ", " 2026-11 ", true);
+        ParticipantView almostAdult = service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "大宝", "2008-12", true);
 
         assertThat(newborn)
                 .isEqualTo(new ParticipantView(
@@ -238,24 +278,24 @@ class ActivityEnrollmentServiceTest {
     void theMonthOfTodayFollowsTheBeijingDate() {
         ActivityEnrollmentService decemberFirst = at(Instant.parse("2026-11-30T16:30:00Z"));
 
-        assertThat(decemberFirst.addChild(ACCOUNT, "小宝", "2026-12", true).age()).isZero();
-        assertInvalid(() -> decemberFirst.addChild(ACCOUNT, "已成年", "2008-12", true));
+        assertThat(decemberFirst.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "小宝", "2026-12", true).age()).isZero();
+        assertInvalid(() -> decemberFirst.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "已成年", "2008-12", true));
     }
 
     @Test
     void addChildRejectsBadNamesAndBirthMonths() {
-        assertInvalid(() -> service.addChild(ACCOUNT, null, "2018-05", true));
-        assertInvalid(() -> service.addChild(ACCOUNT, "   ", "2018-05", true));
-        assertInvalid(() -> service.addChild(ACCOUNT, "名".repeat(21), "2018-05", true));
-        assertInvalid(() -> service.addChild(ACCOUNT, "小\t明", "2018-05", true));
-        assertInvalid(() -> service.addChild(ACCOUNT, "小明", null, true));
-        assertInvalid(() -> service.addChild(ACCOUNT, "小明", " ", true));
-        assertInvalid(() -> service.addChild(ACCOUNT, "小明", "2018-13", true));
-        assertInvalid(() -> service.addChild(ACCOUNT, "小明", "2018-05-20", true));
-        assertInvalid(() -> service.addChild(null, "小明", "2018-05", true));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, null, "2018-05", true));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "   ", "2018-05", true));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "名".repeat(21), "2018-05", true));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "小\t明", "2018-05", true));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "小明", null, true));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "小明", " ", true));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "小明", "2018-13", true));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "小明", "2018-05-20", true));
+        assertInvalid(() -> service.addParticipant(null, ParticipantRelation.CHILD, "小明", "2018-05", true));
         assertThat(mapper.participants).isEmpty();
 
-        assertThat(service.addChild(ACCOUNT, "名".repeat(20), "2018-05", true).name()).isEqualTo("名".repeat(20));
+        assertThat(service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "名".repeat(20), "2018-05", true).name()).isEqualTo("名".repeat(20));
     }
 
     @Test
@@ -264,16 +304,16 @@ class ActivityEnrollmentServiceTest {
             child("孩子" + index, "2018-05");
         }
 
-        assertRejected(Error.PARTICIPANT_LIMIT, () -> service.addChild(ACCOUNT, "孩子11", "2018-05", true));
+        assertRejected(Error.PARTICIPANT_LIMIT, () -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "孩子11", "2018-05", true));
         // 上限按账号算，别的账号不受影响；同名同出生年月算重复，同名不同月不算。
-        UUID first = service.addChild(OTHER_ACCOUNT, "小明", "2018-05", true).participantId();
+        UUID first = service.addParticipant(OTHER_ACCOUNT, ParticipantRelation.CHILD, "小明", "2018-05", true).participantId();
         assertRejected(
-                Error.PARTICIPANT_DUPLICATE, () -> service.addChild(OTHER_ACCOUNT, " 小明 ", "2018-05", true));
-        UUID sameNameOtherMonth = service.addChild(OTHER_ACCOUNT, "小明", "2018-06", true).participantId();
+                Error.PARTICIPANT_DUPLICATE, () -> service.addParticipant(OTHER_ACCOUNT, ParticipantRelation.CHILD, " 小明 ", "2018-05", true));
+        UUID sameNameOtherMonth = service.addParticipant(OTHER_ACCOUNT, ParticipantRelation.CHILD, "小明", "2018-06", true).participantId();
 
         assertThat(sameNameOtherMonth).isNotEqualTo(first);
-        assertThat(mapper.countChildren(ACCOUNT)).isEqualTo(10);
-        assertThat(mapper.countChildren(OTHER_ACCOUNT)).isEqualTo(2);
+        assertThat(mapper.countByRelation(ACCOUNT, "CHILD")).isEqualTo(10);
+        assertThat(mapper.countByRelation(OTHER_ACCOUNT, "CHILD")).isEqualTo(2);
     }
 
     @Test
@@ -315,8 +355,8 @@ class ActivityEnrollmentServiceTest {
         UUID child = child("小明", "2018-05");
         service.setPhotoUse(ACCOUNT, child, true);
 
-        assertInvalid(() -> service.deleteChild(ACCOUNT, self));
-        service.deleteChild(ACCOUNT, child);
+        assertInvalid(() -> service.deleteCompanion(ACCOUNT, self));
+        service.deleteCompanion(ACCOUNT, child);
 
         assertThat(service.listParticipants(ACCOUNT, "王女士", null).items())
                 .extracting(ParticipantView::participantId)
@@ -324,7 +364,7 @@ class ActivityEnrollmentServiceTest {
         // 软删除，照片授权一并收回；删掉之后再操作就是不存在，名字也可以重新添加。
         assertThat(mapper.participant(child).status).isEqualTo("DELETED");
         assertThat(mapper.participant(child).photoUseAuthorized).isFalse();
-        assertRejected(Error.NOT_FOUND, () -> service.deleteChild(ACCOUNT, child));
+        assertRejected(Error.NOT_FOUND, () -> service.deleteCompanion(ACCOUNT, child));
         assertRejected(Error.NOT_FOUND, () -> service.renameParticipant(ACCOUNT, child, "小明明"));
         assertThat(child("小明", "2018-05")).isNotEqualTo(child);
     }
@@ -335,7 +375,7 @@ class ActivityEnrollmentServiceTest {
         EnrollmentView enrolled = enroll(KEY, child);
 
         service.renameParticipant(ACCOUNT, child, "小明明");
-        service.deleteChild(ACCOUNT, child);
+        service.deleteCompanion(ACCOUNT, child);
 
         assertThat(service.readEnrollment(ACCOUNT, enrolled.enrollmentId()).tickets())
                 .extracting(TicketView::participantId, TicketView::participantName, TicketView::age)
@@ -349,7 +389,7 @@ class ActivityEnrollmentServiceTest {
 
         assertRejected(Error.NOT_FOUND, () -> service.renameParticipant(OTHER_ACCOUNT, child, "小红"));
         assertRejected(Error.NOT_FOUND, () -> service.setPhotoUse(OTHER_ACCOUNT, child, true));
-        assertRejected(Error.NOT_FOUND, () -> service.deleteChild(OTHER_ACCOUNT, child));
+        assertRejected(Error.NOT_FOUND, () -> service.deleteCompanion(OTHER_ACCOUNT, child));
         assertRejected(Error.NOT_FOUND, () -> service.renameParticipant(OTHER_ACCOUNT, self, "小红"));
         assertRejected(Error.NOT_FOUND, () -> service.renameParticipant(ACCOUNT, UUID.randomUUID(), "小红"));
 
@@ -367,7 +407,7 @@ class ActivityEnrollmentServiceTest {
         assertInvalid(() -> service.listParticipants(null, "王女士", null));
         assertInvalid(() -> service.renameParticipant(null, any, "小明"));
         assertInvalid(() -> service.setPhotoUse(null, any, true));
-        assertInvalid(() -> service.deleteChild(null, any));
+        assertInvalid(() -> service.deleteCompanion(null, any));
         assertInvalid(() -> service.readEnrollment(null, any));
         assertInvalid(() -> service.listEnrollments(null, null, 1, 20));
         assertInvalid(() -> service.cancel(null, any, null));
@@ -600,7 +640,7 @@ class ActivityEnrollmentServiceTest {
     @Test
     void someoneElsesParticipantIsNotFoundAndNothingIsWritten() {
         UUID self = self();
-        UUID theirChild = service.addChild(OTHER_ACCOUNT, "小红", "2018-05", true).participantId();
+        UUID theirChild = service.addParticipant(OTHER_ACCOUNT, ParticipantRelation.CHILD, "小红", "2018-05", true).participantId();
 
         assertRejected(Error.NOT_FOUND, () -> service.enroll(ACCOUNT, KEY, command(self, theirChild)));
         assertRejected(Error.NOT_FOUND, () -> service.enroll(ACCOUNT, KEY, command(UUID.randomUUID())));
@@ -1781,7 +1821,7 @@ class ActivityEnrollmentServiceTest {
     }
 
     private UUID child(String name, String birthMonth) {
-        return service.addChild(ACCOUNT, name, birthMonth, true).participantId();
+        return service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, name, birthMonth, true).participantId();
     }
 
     private ParticipantEligibilityView selfEligibility() {
@@ -1888,6 +1928,7 @@ class ActivityEnrollmentServiceTest {
         public List<ParticipantRow> findParticipants(UUID ownerId) {
             return participants.stream()
                     .filter(row -> row.ownerId.equals(ownerId) && row.status.equals("ACTIVE"))
+                    .filter(row -> !row.relation.equals("MEMBER"))
                     .sorted(Comparator.comparing((Participant row) -> !row.relation.equals("SELF")))
                     .map(Participant::toRow)
                     .toList();
@@ -1904,29 +1945,34 @@ class ActivityEnrollmentServiceTest {
         }
 
         @Override
-        public int countChildren(UUID ownerId) {
-            return (int) activeChildren(ownerId).size();
+        public int lockParticipantOwner(UUID ownerId) {
+            return 1;
         }
 
         @Override
-        public int countSameChild(UUID ownerId, String name, LocalDate birthMonth, UUID exceptId) {
-            return (int) activeChildren(ownerId).stream()
+        public int countByRelation(UUID ownerId, String relation) {
+            return (int) activeCompanions(ownerId).stream().filter(row -> row.relation.equals(relation)).count();
+        }
+
+        @Override
+        public int countSameCompanion(UUID ownerId, String name, LocalDate birthMonth, UUID exceptId) {
+            return (int) activeCompanions(ownerId).stream()
                     .filter(row -> row.name.equals(name) && row.birthMonth.equals(birthMonth))
                     .filter(row -> !row.id.equals(exceptId))
                     .count();
         }
 
         @Override
-        public UUID insertChild(UUID ownerId, String name, LocalDate birthMonth, OffsetDateTime at) {
-            boolean duplicate = activeChildren(ownerId).stream()
+        public UUID insertCompanion(UUID ownerId, String relation, String name, LocalDate birthMonth, OffsetDateTime at) {
+            boolean duplicate = activeCompanions(ownerId).stream()
                     .anyMatch(row -> row.name.equals(name) && row.birthMonth.equals(birthMonth));
             if (duplicate) {
                 return null;
             }
-            if (birthMonth.getDayOfMonth() != 1 || at == null) {
+            if (birthMonth.getDayOfMonth() != 1 || relation.equals("CHILD") != (at != null)) {
                 throw new IllegalStateException("activity_participant check constraint");
             }
-            Participant row = new Participant(nextId(), ownerId, "CHILD", name, birthMonth, at);
+            Participant row = new Participant(nextId(), ownerId, relation, name, birthMonth, at);
             participants.add(row);
             return row.id;
         }
@@ -1937,7 +1983,7 @@ class ActivityEnrollmentServiceTest {
             if (row == null) {
                 return 0;
             }
-            boolean duplicate = row.relation.equals("CHILD") && activeChildren(ownerId).stream()
+            boolean duplicate = row.birthMonth != null && activeCompanions(ownerId).stream()
                     .anyMatch(other -> other != row
                             && other.name.equals(name)
                             && other.birthMonth.equals(row.birthMonth));
@@ -1959,9 +2005,9 @@ class ActivityEnrollmentServiceTest {
         }
 
         @Override
-        public int deleteChild(UUID ownerId, UUID participantId, OffsetDateTime at) {
+        public int deleteCompanion(UUID ownerId, UUID participantId, OffsetDateTime at) {
             Participant row = owned(ownerId, participantId);
-            if (row == null || !row.relation.equals("CHILD")) {
+            if (row == null || row.relation.equals("SELF") || row.relation.equals("MEMBER")) {
                 return 0;
             }
             row.status = "DELETED";
@@ -1969,10 +2015,10 @@ class ActivityEnrollmentServiceTest {
             return 1;
         }
 
-        private List<Participant> activeChildren(UUID ownerId) {
+        private List<Participant> activeCompanions(UUID ownerId) {
             return participants.stream()
                     .filter(row -> row.ownerId.equals(ownerId))
-                    .filter(row -> row.relation.equals("CHILD") && row.status.equals("ACTIVE"))
+                    .filter(row -> !row.relation.equals("SELF") && !row.relation.equals("MEMBER") && row.status.equals("ACTIVE"))
                     .toList();
         }
 

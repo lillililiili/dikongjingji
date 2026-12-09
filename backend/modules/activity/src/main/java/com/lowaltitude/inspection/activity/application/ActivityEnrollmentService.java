@@ -68,7 +68,7 @@ public class ActivityEnrollmentService {
     private static final Logger log = LoggerFactory.getLogger(ActivityEnrollmentService.class);
     private static final DateTimeFormatter SESSION_TIME = DateTimeFormatter.ofPattern("M月d日 HH:mm");
 
-    static final int MAX_CHILDREN = 10;
+    static final int MAX_PER_COMPANION_RELATION = 10;
     static final int MAX_PARTICIPANTS_PER_ENROLLMENT = 10;
     static final int MAX_NAME_LENGTH = 20;
     /** “本人”按成年人处理；“子女”必须未满这个年龄。 */
@@ -211,8 +211,9 @@ public class ActivityEnrollmentService {
     }
 
     @Transactional
-    public ParticipantView addChild(
+    public ParticipantView addParticipant(
             UUID accountId,
+            ParticipantRelation relation,
             String nameText,
             String birthMonthText,
             boolean guardianConfirmed
@@ -221,16 +222,22 @@ public class ActivityEnrollmentService {
         String name = requireName(nameText);
         LocalDate birthMonth = parseBirthMonth(birthMonthText);
         LocalDate today = today();
-        if (birthMonth.isAfter(today) || ageOn(birthMonth, today) >= ADULT_AGE) {
-            throw new IllegalArgumentException("child must be a minor");
+        if (relation != ParticipantRelation.CHILD && relation != ParticipantRelation.ADULT_COMPANION) {
+            throw new IllegalArgumentException("invalid relation for a personal participant");
         }
-        if (!guardianConfirmed) {
+        boolean child = relation == ParticipantRelation.CHILD;
+        boolean minor = ageOn(birthMonth, today) < ADULT_AGE;
+        if (birthMonth.isAfter(today) || child != minor) {
+            throw new IllegalArgumentException("birth month must match participant relation");
+        }
+        if (child && !guardianConfirmed) {
             throw new IllegalArgumentException("guardian confirmation is required");
         }
-        if (mapper.countChildren(accountId) >= MAX_CHILDREN) {
+        mapper.lockParticipantOwner(accountId);
+        if (mapper.countByRelation(accountId, relation.name()) >= MAX_PER_COMPANION_RELATION) {
             throw new ActivityEnrollmentException(Error.PARTICIPANT_LIMIT);
         }
-        UUID participantId = mapper.insertChild(accountId, name, birthMonth, now());
+        UUID participantId = mapper.insertCompanion(accountId, relation.name(), name, birthMonth, child ? now() : null);
         if (participantId == null) {
             throw new ActivityEnrollmentException(Error.PARTICIPANT_DUPLICATE);
         }
@@ -241,9 +248,10 @@ public class ActivityEnrollmentService {
     public ParticipantView renameParticipant(UUID accountId, UUID participantId, String nameText) {
         requireAccount(accountId);
         String name = requireName(nameText);
-        ParticipantRow row = requireParticipant(accountId, participantId);
+        mapper.lockParticipantOwner(accountId);
+        ParticipantRow row = requirePersonalParticipant(accountId, participantId);
         if (row.birthMonth() != null
-                && mapper.countSameChild(accountId, name, row.birthMonth(), participantId) > 0) {
+                && mapper.countSameCompanion(accountId, name, row.birthMonth(), participantId) > 0) {
             throw new ActivityEnrollmentException(Error.PARTICIPANT_DUPLICATE);
         }
         mapper.renameParticipant(accountId, participantId, name, now());
@@ -263,13 +271,13 @@ public class ActivityEnrollmentService {
     }
 
     @Transactional
-    public void deleteChild(UUID accountId, UUID participantId) {
+    public void deleteCompanion(UUID accountId, UUID participantId) {
         requireAccount(accountId);
         ParticipantRow row = requireParticipant(accountId, participantId);
-        if (!isChild(row)) {
-            throw new IllegalArgumentException("the account holder cannot be removed");
+        if (!isChild(row) && !ParticipantRelation.ADULT_COMPANION.name().equals(row.relation())) {
+            throw new IllegalArgumentException("only children and adult companions can be removed");
         }
-        mapper.deleteChild(accountId, participantId, now());
+        mapper.deleteCompanion(accountId, participantId, now());
     }
 
     // ---- 报名 ----
@@ -338,7 +346,7 @@ public class ActivityEnrollmentService {
                 mapper.findEnrolledParticipantIds(session.sessionId(), accountId));
         List<ParticipantRow> participants = new ArrayList<>();
         for (UUID participantId : participantIds) {
-            ParticipantRow row = requireParticipant(accountId, participantId);
+            ParticipantRow row = requirePersonalParticipant(accountId, participantId);
             ParticipantEligibilityReason reason = eligibility(row, session, enrolled);
             if (reason == ParticipantEligibilityReason.ALREADY_ENROLLED) {
                 throw new ActivityEnrollmentException(Error.PARTICIPANT_ALREADY_ENROLLED);
@@ -808,7 +816,7 @@ public class ActivityEnrollmentService {
 
     /**
      * 提交前核对团队名单：每一行按场次当天算年龄、看是不是已经报过这一场、名单里有没有重复，不写任何数据。
-     * 已有的参与人用 participantId；现填的给姓名和出生年月，和领队名下同名同出生年月的子女或队员算同一个人。
+     * 已有的参与人用 participantId；现填的给姓名和出生年月，和领队名下同名同出生年月的常用同行人或队员算同一个人。
      */
     @Transactional(readOnly = true)
     public TeamCheckView checkTeam(UUID accountId, UUID sessionId, List<TeamMemberInput> members) {
@@ -939,7 +947,7 @@ public class ActivityEnrollmentService {
     }
 
     /**
-     * 名单里的一行：给了 participantId 的读领队名下的参与人；现填的按姓名和出生年月找领队名下的子女或队员，
+     * 名单里的一行：给了 participantId 的读领队名下的参与人；现填的按姓名和出生年月找领队名下的常用同行人或队员，
      * 找不到时 create 为 true 就建一个队员（只在提交时），否则返回一个还没有 ID 的临时参与人。
      */
     private ResolvedMember resolveMember(UUID accountId, TeamMemberInput input, boolean create, OffsetDateTime now) {
@@ -1289,7 +1297,7 @@ public class ActivityEnrollmentService {
         return ParticipantRelation.CHILD.name().equals(row.relation());
     }
 
-    /** 子女和团队队员有出生年月，按场次当天算周岁；“本人”没有，按成年人处理。 */
+    /** 子女、成年同行人和团队队员有出生年月，按场次当天算周岁；“本人”没有，按成年人处理。 */
     private static boolean hasBirthMonth(ParticipantRow row) {
         return row.birthMonth() != null;
     }
@@ -1310,21 +1318,21 @@ public class ActivityEnrollmentService {
             SessionRow session,
             Set<UUID> enrolled
     ) {
-        boolean child = hasBirthMonth(row);
+        boolean knownAge = hasBirthMonth(row);
         ParticipantEligibilityView eligibility = null;
         if (session != null) {
             ParticipantEligibilityReason reason = eligibility(row, session, enrolled);
             eligibility = new ParticipantEligibilityView(
                     reason == ParticipantEligibilityReason.ELIGIBLE,
                     reason,
-                    child ? ageOn(row.birthMonth(), dateOf(session.startsAt())) : null);
+                    knownAge ? ageOn(row.birthMonth(), dateOf(session.startsAt())) : null);
         }
         return new ParticipantView(
                 row.id(),
                 ParticipantRelation.valueOf(row.relation()),
                 row.name(),
-                child ? YearMonth.from(row.birthMonth()).toString() : null,
-                child ? ageOn(row.birthMonth(), today) : null,
+                knownAge ? YearMonth.from(row.birthMonth()).toString() : null,
+                knownAge ? ageOn(row.birthMonth(), today) : null,
                 row.photoUseAuthorized(),
                 eligibility);
     }
@@ -1536,6 +1544,14 @@ public class ActivityEnrollmentService {
 
     // ---- 校验与工具 ----
 
+    private ParticipantRow requirePersonalParticipant(UUID accountId, UUID participantId) {
+        ParticipantRow row = requireParticipant(accountId, participantId);
+        if (ParticipantRelation.MEMBER.name().equals(row.relation())) {
+            throw new ActivityEnrollmentException(Error.NOT_FOUND);
+        }
+        return row;
+    }
+
     private ParticipantRow requireParticipant(UUID accountId, UUID participantId) {
         if (participantId == null) {
             throw new IllegalArgumentException("participant id is required");
@@ -1600,8 +1616,8 @@ public class ActivityEnrollmentService {
     }
 
     private static LocalDate parseBirthMonth(String text) {
-        if (text == null || text.isBlank()) {
-            throw new IllegalArgumentException("birth month is required");
+        if (text == null || !text.trim().matches("[0-9]{4}-[0-9]{2}") || text.trim().startsWith("0000")) {
+            throw new IllegalArgumentException("birth month is invalid");
         }
         try {
             return YearMonth.parse(text.trim()).atDay(1);
@@ -1647,6 +1663,7 @@ public class ActivityEnrollmentService {
 enum ParticipantRelation {
     SELF,
     CHILD,
+    ADULT_COMPANION,
     MEMBER
 }
 

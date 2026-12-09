@@ -12,6 +12,12 @@ const signed = (name: string, at: string, extra = {}) =>
   s53Ticket(name, { status: 'CHECKED_IN', checkedInAt: at, ...extra })
 
 describe('result page phases', () => {
+  it('does not ask adult companions to leave with a guardian', () => {
+    const adult = s53Ticket('成年同行人', { relation: 'ADULT_COMPANION', age: 30 })
+    const view = describeResult(s53Enrollment({ tickets: [adult] }), DURING)
+    expect(view.notices.join(' ')).not.toContain('监护人')
+  })
+
   it('follows the session time and the check-ins', () => {
     expect(resultPhase(s53Enrollment(), BEFORE)).toBe('UPCOMING')
     expect(resultPhase(s53Enrollment(), DURING)).toBe('IN_PROGRESS')

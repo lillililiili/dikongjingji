@@ -28,6 +28,7 @@ import java.util.UUID;
 
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.DeviceDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.InfoItemDraft;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.InitialProject;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.ProjectDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.SessionPlan;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.VenueDraft;
@@ -81,27 +82,27 @@ class VenueOpsServiceTest {
 
     @Test
     void removalChecksTheVersionAndRecordsOnlyTheSuccessfulSoftDelete() {
-        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "DRAFT", null, null, 2));
-        assertRejected(VenueOpsError.VERSION_CONFLICT, () -> service.deleteDraft(VENUE, 1, OPERATOR));
-        verify(mapper, never()).deleteDraft(any(), anyInt(), any());
+        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "OFFLINE", null, null, 2));
+        assertRejected(VenueOpsError.VERSION_CONFLICT, () -> service.deleteVenue(VENUE, 1, OPERATOR));
+        verify(mapper, never()).deleteVenue(any(), anyInt(), any());
 
         when(references.referencedServiceIds("VENUE", List.of(VENUE))).thenReturn(Set.of(VENUE), Set.of());
-        assertRejected(VenueOpsError.DRAFT_NOT_DELETABLE, () -> service.deleteDraft(VENUE, 2, OPERATOR));
-        verify(mapper, never()).deleteDraft(any(), anyInt(), any());
-        assertRejected(VenueOpsError.DRAFT_NOT_DELETABLE, () -> service.deleteDraft(VENUE, 2, OPERATOR));
+        assertRejected(VenueOpsError.REFERENCED, () -> service.deleteVenue(VENUE, 2, OPERATOR));
+        verify(mapper, never()).deleteVenue(any(), anyInt(), any());
+        assertRejected(VenueOpsError.HAS_ACTIVE_BOOKINGS, () -> service.deleteVenue(VENUE, 2, OPERATOR));
         verify(mapper, never()).insertChange(any(), any(), any(), any(), any(), any(), any(), any());
-        when(mapper.deleteDraft(eq(VENUE), eq(2), any())).thenReturn(1);
-        service.deleteDraft(VENUE, 2, OPERATOR);
+        when(mapper.deleteVenue(eq(VENUE), eq(2), any())).thenReturn(1);
+        service.deleteVenue(VENUE, 2, OPERATOR);
         verify(mapper).insertChange(eq(VENUE), eq("VENUE"), eq(VENUE), eq("DELETE"), any(),
                 eq(OPERATOR.accountId()), eq(OPERATOR.displayName()), any());
 
         when(mapper.lockVenue(VENUE)).thenReturn(null);
-        assertRejected(VenueOpsError.NOT_FOUND, () -> service.deleteDraft(VENUE, 2, OPERATOR));
+        assertRejected(VenueOpsError.NOT_FOUND, () -> service.deleteVenue(VENUE, 2, OPERATOR));
     }
 
     @Test
-    void newVenuesAreDraftsWithGeneratedOpeningHoursAndARecord() {
-        when(mapper.findVenue(any())).thenAnswer(call -> venue(call.getArgument(0), "DRAFT", null, "09:30", 0));
+    void newVenuesAreOfflineWithGeneratedOpeningHoursAndARecord() {
+        when(mapper.findVenue(any())).thenAnswer(call -> venue(call.getArgument(0), "OFFLINE", null, "09:30", 0));
 
         var created = service.createVenue(KEY, draft(null, "09:30", "18:00"), OPERATOR);
 
@@ -113,15 +114,39 @@ class VenueOpsServiceTest {
         verify(mapper).insertInfoItem(id.getValue(), "入口", "东门入场，西门离场", 10, OffsetDateTime.ofInstant(NOW,
                 ZoneOffset.UTC));
         verify(mapper).insertChange(eq(id.getValue()), eq("VENUE"), eq(id.getValue()), eq("CREATE"),
-                eq("新建场馆草稿“东营低空与机器人体验馆”"), eq(OPERATOR.accountId()), eq("平台运营（示例）"), any());
+                eq("新建场馆“东营低空与机器人体验馆”"), eq(OPERATOR.accountId()), eq("平台运营（示例）"), any());
         assertThat(created.venue().publishMissing()).containsExactly("coverUrl", "projects", "sessions");
         assertThat(created.venue().cityName()).isEqualTo("东营市");
     }
 
     @Test
+    void operatorCreatesProjectsSessionsAndDevicesWithTheVenue() {
+        when(mapper.findVenue(any())).thenAnswer(call -> venue(call.getArgument(0), "OFFLINE", null, null, 0));
+        when(mapper.lockVenue(any())).thenAnswer(call -> venue(call.getArgument(0), "OFFLINE", null, null, 0));
+        when(mapper.lockProject(any(), any(), any())).thenReturn(project("ACTIVE", 0));
+        var newProject = new ProjectDraft("机器人体验", 30, 0L, null, 8, null, 10);
+        var plan = new SessionPlan("2026-11-24", "2026-11-24", List.of("TUESDAY"), List.of("09:00"), 6);
+        var newDevice = new DeviceDraft("ROBOT", "编程机器人", null, null, "ACCOMPANIED_TRIAL", PRODUCT, 20);
+        var form = new VenueDraft(UUID.randomUUID(), "体验馆", "370500", null, "北一路", null, null, null, null,
+                null, null, 0, null, null, List.of(new InitialProject(newProject, List.of(plan))), List.of(newDevice));
+
+        var result = service.createVenueForOperator(OPERATOR_ORG, KEY, form, OPERATOR);
+        UUID venueId = result.venue().venueId();
+        assertThat(result.venue().status().name()).isEqualTo("OFFLINE");
+        verify(mapper).insertVenue(eq(venueId), eq(OPERATOR_ORG), eq("体验馆"), isNull(), eq("370500"), eq("北一路"),
+                isNull(), isNull(), isNull(), isNull(), isNull(), eq(30), isNull(), eq(100), eq(KEY), isNull(), any());
+        var projectId = ArgumentCaptor.forClass(UUID.class);
+        verify(mapper).insertProject(projectId.capture(), eq(venueId), eq("机器人体验"), eq(30), isNull(), eq(8),
+                isNull(), eq(0L), eq(10), any(), any());
+        verify(mapper).insertSession(eq(projectId.getValue()), any(), any(), eq(6), any());
+        verify(mapper).insertDevice(any(), eq(venueId), eq("ROBOT"), eq("编程机器人"), isNull(), isNull(),
+                eq("ACCOMPANIED_TRIAL"), eq(PRODUCT), eq(20), any(), any());
+    }
+
+    @Test
     void theSameKeyAgainReturnsTheFirstVenue() {
         when(mapper.findVenueByCreateKey(KEY)).thenReturn(VENUE);
-        when(mapper.findVenue(VENUE)).thenReturn(venue(VENUE, "DRAFT", null, null, 0));
+        when(mapper.findVenue(VENUE)).thenReturn(venue(VENUE, "OFFLINE", null, null, 0));
 
         var replay = service.createVenue(KEY, draft(null, "09:30", "18:00"), OPERATOR);
 
@@ -161,7 +186,7 @@ class VenueOpsServiceTest {
 
     @Test
     void publishNeedsCoverHoursAProjectAndAFutureSession() {
-        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "DRAFT", null, null, 4));
+        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "OFFLINE", null, null, 4));
         when(mapper.countActiveProjects(VENUE)).thenReturn(0L);
         when(mapper.countUpcomingSessions(eq(VENUE), any())).thenReturn(0L);
 
@@ -171,11 +196,11 @@ class VenueOpsServiceTest {
                 List.of("coverUrl", "openingHours", "projects", "sessions")));
         assertRejected(VenueOpsError.VERSION_CONFLICT, () -> service.publish(VENUE, 3, null, OPERATOR));
 
-        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "DRAFT", "https://cdn.example.com/v.jpg", "09:30", 4));
+        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "OFFLINE", "https://cdn.example.com/v.jpg", "09:30", 4));
         when(mapper.findVenue(VENUE)).thenReturn(venue(VENUE, "PUBLISHED", "https://cdn.example.com/v.jpg", "09:30", 5));
         when(mapper.countActiveProjects(VENUE)).thenReturn(1L);
         when(mapper.countUpcomingSessions(eq(VENUE), any())).thenReturn(3L);
-        when(mapper.updateVenueStatus(eq(VENUE), eq("DRAFT"), eq("PUBLISHED"), any(), eq(4), any())).thenReturn(1);
+        when(mapper.updateVenueStatus(eq(VENUE), eq("OFFLINE"), eq("PUBLISHED"), any(), eq(4), any())).thenReturn(1);
 
         // 身份 V013：运营机构资质没审核通过时不能上线。
         operatorSuspended = true;
@@ -250,7 +275,7 @@ class VenueOpsServiceTest {
 
     @Test
     void tooManySessionsAreRefusedBeforeAnythingIsWritten() {
-        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "DRAFT", null, null, 1));
+        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "OFFLINE", null, null, 1));
         when(mapper.lockProject(eq(VENUE), eq(PROJECT), any())).thenReturn(project("ACTIVE", 1));
         when(mapper.findSessionStarts(eq(PROJECT), any(), any())).thenReturn(List.of());
 
@@ -265,6 +290,7 @@ class VenueOpsServiceTest {
 
     @Test
     void sessionsWithBookingsCanOnlyStopSelling() {
+        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "PUBLISHED", null, null, 1));
         OffsetDateTime starts = OffsetDateTime.parse("2026-11-24T02:00:00Z");
         when(mapper.lockSession(VENUE, SESSION)).thenReturn(session("ACTIVE", starts, 3, 2, 5));
         assertRejected(VenueOpsError.SESSION_HAS_BOOKINGS, () -> service.cancelSession(VENUE, SESSION, 5, OPERATOR));
@@ -292,8 +318,8 @@ class VenueOpsServiceTest {
 
     @Test
     void devicesLinkOnlyProductsSoldInTheVenueCity() {
-        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "DRAFT", null, null, 1));
-        when(mapper.findVenue(VENUE)).thenReturn(venue(VENUE, "DRAFT", null, null, 1));
+        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "OFFLINE", null, null, 1));
+        when(mapper.findVenue(VENUE)).thenReturn(venue(VENUE, "OFFLINE", null, null, 1));
         assertRejected(VenueOpsError.PRODUCT_UNKNOWN, () -> service.createDevice(VENUE, KEY, new DeviceDraft("ROBOT",
                 "编程机器人", null, null, "ACCOMPANIED_TRIAL", UUID.randomUUID(), null), OPERATOR));
         assertThatThrownBy(() -> service.createDevice(VENUE, KEY, new DeviceDraft("CAR", "车", null, null,
@@ -309,8 +335,8 @@ class VenueOpsServiceTest {
 
     @Test
     void projectsAreValidatedAndPriceChangesAreNoted() {
-        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "DRAFT", null, null, 1));
-        when(mapper.findVenue(VENUE)).thenReturn(venue(VENUE, "DRAFT", null, null, 1));
+        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "OFFLINE", null, null, 1));
+        when(mapper.findVenue(VENUE)).thenReturn(venue(VENUE, "OFFLINE", null, null, 1));
         for (ProjectDraft bad : List.of(new ProjectDraft("项目", 4, 0L, null, 8, null, null),
                 new ProjectDraft("项目", 30, -1L, null, 8, null, null),
                 new ProjectDraft("项目", 30, 3900L, null, 0, null, null),

@@ -15,7 +15,6 @@ import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVe
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVenueSessionView;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVenueSessionsGeneratedView;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.ProviderVenueBookingPage;
-import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.SessionPlan;
 import com.lowaltitude.inspection.ops.OpsActors;
 import com.lowaltitude.inspection.ops.ProviderActor;
 import org.springframework.http.ResponseEntity;
@@ -91,7 +90,7 @@ public final class ProviderVenueController {
     public ResponseEntity<Void> delete(Authentication authentication, @PathVariable UUID venueId,
                                        @RequestParam int version) {
         ProviderActor actor = actors.provider(authentication);
-        service.deleteDraftForOperator(actor.organizationId(), venueId, version, operator(actor));
+        service.deleteVenueForOperator(actor.organizationId(), venueId, version, operator(actor));
         return ResponseEntity.noContent().build();
     }
 
@@ -158,8 +157,7 @@ public final class ProviderVenueController {
                                                   @RequestBody GenerateSessionsRequest request) {
         ProviderActor actor = actors.provider(authentication);
         return service.generateSessionsForOperator(actor.organizationId(), venueId, projectId,
-                new SessionPlan(request.fromDate(), request.toDate(), request.weekdays(), request.startTimes(),
-                        request.capacity()),
+                request.plan(),
                 operator(actor));
     }
 

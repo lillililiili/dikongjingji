@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   cancelRefundMinor,
-  childBirthMonthRange,
+  participantBirthMonthRange,
   createEnrollmentKey,
   createEnrollmentKeyHolder,
   describeCancelConfirm,
@@ -151,11 +151,13 @@ describe('participant wording', () => {
   it('shows the age on the day of the session, and none for the account holder', () => {
     expect(describeParticipantAge(person('CHILD', 'ELIGIBLE', 12))).toBe('12 岁')
     expect(describeParticipantAge(person('CHILD', null))).toBe('11 岁')
+    expect(describeParticipantAge(person('ADULT_COMPANION', 'ELIGIBLE', 31))).toBe('31 岁')
     expect(describeParticipantAge(person('SELF', 'ELIGIBLE'))).toBe('')
   })
 
   it('lets a guardian speak only when a child is signed up', () => {
     expect(enrollmentNoticeLead([person('SELF', 'ELIGIBLE')])).toBe('我已阅读并同意')
+    expect(enrollmentNoticeLead([person('ADULT_COMPANION', 'ELIGIBLE')])).toBe('我已阅读并同意')
     expect(enrollmentNoticeLead([person('SELF', 'ELIGIBLE'), person('CHILD', 'ELIGIBLE')]))
       .toBe('我是参与人监护人，已阅读并同意')
   })
@@ -166,10 +168,12 @@ describe('participant wording', () => {
   })
 
   it('offers only the months of someone under 18', () => {
-    expect(childBirthMonthRange(new Date(2026, 10, 17))).toEqual({ start: '2008-12', end: '2026-11' })
-    expect(childBirthMonthRange(new Date(2026, 11, 5))).toEqual({ start: '2009-01', end: '2026-12' })
+    expect(participantBirthMonthRange('CHILD', new Date(2026, 10, 17))).toEqual({ start: '2008-12', end: '2026-11' })
+    expect(participantBirthMonthRange('CHILD', new Date(2026, 11, 5))).toEqual({ start: '2009-01', end: '2026-12' })
     // 11/30 20:00 UTC is still November on the device (New York) but already December in Beijing.
-    expect(childBirthMonthRange(new Date('2026-11-30T20:00:00Z'))).toEqual({ start: '2009-01', end: '2026-12' })
+    const beijingDecember = new Date('2026-11-30T20:00:00Z')
+    expect(participantBirthMonthRange('CHILD', beijingDecember)).toEqual({ start: '2009-01', end: '2026-12' })
+    expect(participantBirthMonthRange('ADULT_COMPANION', beijingDecember).end).toBe('2008-12')
   })
 })
 

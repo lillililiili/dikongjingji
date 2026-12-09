@@ -58,12 +58,13 @@ public final class ActivityEnrollmentController {
     }
 
     @PostMapping("/api/v1/activity-participants")
-    public ResponseEntity<ParticipantView> addChild(
+    public ResponseEntity<ParticipantView> addParticipant(
             Authentication authentication,
-            @RequestBody AddChildRequest request
+            @RequestBody AddParticipantRequest request
     ) {
-        ParticipantView created = service.addChild(
+        ParticipantView created = service.addParticipant(
                 customer(authentication),
+                request.relation() == null ? ParticipantRelation.CHILD : ParticipantRelation.valueOf(request.relation()),
                 request.name(),
                 request.birthMonth(),
                 Boolean.TRUE.equals(request.guardianConfirmed()));
@@ -93,11 +94,11 @@ public final class ActivityEnrollmentController {
     }
 
     @DeleteMapping("/api/v1/activity-participants/{participantId}")
-    public ResponseEntity<Void> deleteChild(
+    public ResponseEntity<Void> deleteCompanion(
             Authentication authentication,
             @PathVariable UUID participantId
     ) {
-        service.deleteChild(customer(authentication), participantId);
+        service.deleteCompanion(customer(authentication), participantId);
         return ResponseEntity.noContent().build();
     }
 
@@ -197,7 +198,7 @@ public final class ActivityEnrollmentController {
     private record Subject(UUID subjectId, Set<String> roles, UUID organizationId) {
     }
 
-    record AddChildRequest(String name, String birthMonth, Boolean guardianConfirmed) {
+    record AddParticipantRequest(String relation, String name, String birthMonth, Boolean guardianConfirmed) {
     }
 
     record RenameParticipantRequest(String name) {

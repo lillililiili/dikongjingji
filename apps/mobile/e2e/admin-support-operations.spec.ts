@@ -87,7 +87,7 @@ test('App 反馈进入待处理列表，平台客服回复会话后客户能看�
   const question = '预约记录在哪里 ' + tag
   const answer = '请在我的参与中查看体验预约 ' + tag
   await page.getByTestId('help-contact-platform').click()
-  await page.getByTestId('support-chat-input').locator('input').fill(question)
+  await page.getByTestId('support-chat-input').locator('textarea').fill(question)
   await page.getByTestId('support-chat-send').click()
   await expect(page.getByTestId('support-chat')).toContainText(question)
   await desk.goto(admin + '/')

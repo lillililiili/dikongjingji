@@ -5,7 +5,7 @@ import PageSection from '@/core/ui/PageSection.vue'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import { usePagedList } from '@/core/ui/use-paged-list'
 import { onlineExperienceApi, types, type ItemType, type OnlineItem } from './online-experience-api'
-import { VENUE_STATUS_OPTIONS, venueStatus } from './venue-api'
+import { PUBLISH_STATUS_OPTIONS, publishStatusTag, publishStatusLabel } from '@/core/ops/ops-common'
 import DeleteDraftButton from '@/core/ops/DeleteDraftButton.vue'
 import OnlineExperienceEditor from './OnlineExperienceEditor.vue'
 
@@ -24,7 +24,7 @@ onMounted(list.load)
         <el-option v-for="(name,key) in types" :key="key" :label="name" :value="key" />
       </el-select></el-form-item>
       <el-form-item label="状态"><el-select v-model="list.filters.status" clearable placeholder="全部" style="width:120px" @change="list.search()">
-        <el-option v-for="s in VENUE_STATUS_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
+        <el-option v-for="s in PUBLISH_STATUS_OPTIONS" :key="s.value" :label="s.label" :value="s.value" />
       </el-select></el-form-item>
       <el-button type="primary" native-type="submit">查询</el-button><el-button @click="list.reset()">重置</el-button>
     </el-form>
@@ -32,7 +32,7 @@ onMounted(list.load)
       :error="list.error.value" row-key="id" empty-text="没有符合条件的体验项目" @change-page="list.changePage" @change-size="list.changeSize" @retry="list.load()">
       <el-table-column label="项目名称" min-width="210"><template #default="{row}"><el-button link type="primary" @click="edit={item:row as OnlineItem}">{{ row.title }}</el-button></template></el-table-column>
       <el-table-column label="类型" width="110"><template #default="{row}">{{ types[row.type as ItemType] }}</template></el-table-column>
-      <el-table-column label="状态" width="95"><template #default="{row}"><el-tag :type="venueStatus(row.status).tag">{{ venueStatus(row.status).label }}</el-tag></template></el-table-column>
+      <el-table-column label="状态" width="95"><template #default="{row}"><el-tag :type="publishStatusTag(row.status)">{{ publishStatusLabel(row.status) }}</el-tag></template></el-table-column>
       <el-table-column prop="productName" label="关联商品" min-width="140" />
       <el-table-column prop="courseName" label="试听课程" min-width="140" />
       <el-table-column prop="sortOrder" label="排序" width="76" />

@@ -177,7 +177,7 @@ class ActivityEnrollmentControllerTest {
                 .andExpect(status().isCreated());
 
         verify(service).listEnrollments(SUBJECT, null, 1, 20);
-        verify(service).addChild(SUBJECT, "小明", "2018-05", true);
+        verify(service).addParticipant(SUBJECT, ParticipantRelation.CHILD, "小明", "2018-05", true);
     }
 
     // 生产里登录主体是 JWT：账号、角色、机构都从它的声明里取。
@@ -269,7 +269,7 @@ class ActivityEnrollmentControllerTest {
 
     @Test
     void addingAChildAnswersCreatedWithTheNewParticipant() throws Exception {
-        when(service.addChild(SUBJECT, "小明", "2018-05", true)).thenReturn(child("小明", false));
+        when(service.addParticipant(SUBJECT, ParticipantRelation.CHILD, "小明", "2018-05", true)).thenReturn(child("小明", false));
 
         mockMvc.perform(post("/api/v1/activity-participants")
                         .principal(customer)
@@ -285,10 +285,27 @@ class ActivityEnrollmentControllerTest {
                 .andExpect(jsonPath("$.eligibility").value(nullValue()));
     }
 
+    @Test
+    void adultCompanionCreationNeedsNoGuardianField() throws Exception {
+        ParticipantRelation adult = ParticipantRelation.ADULT_COMPANION;
+        when(service.addParticipant(SUBJECT, adult, "王女士", "1980-05", false))
+                .thenReturn(new ParticipantView(CHILD, adult, "王女士", "1980-05", 46, false, null));
+
+        mockMvc.perform(post("/api/v1/activity-participants")
+                        .principal(customer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"relation":"ADULT_COMPANION","name":"王女士","birthMonth":"1980-05"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.relation").value("ADULT_COMPANION"))
+                .andExpect(jsonPath("$.photoUseAuthorized").value(false));
+    }
+
     // 没写或写成 null 的“监护人确认”按没确认交给服务，由服务拒绝。
     @Test
     void aMissingGuardianConfirmationReachesTheServiceAsFalse() throws Exception {
-        when(service.addChild(SUBJECT, "小明", "2018-05", false))
+        when(service.addParticipant(SUBJECT, ParticipantRelation.CHILD, "小明", "2018-05", false))
                 .thenThrow(new IllegalArgumentException("guardian confirmation is required"));
 
         for (String body : List.of(
@@ -303,7 +320,7 @@ class ActivityEnrollmentControllerTest {
                     .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"));
         }
 
-        verify(service, never()).addChild(any(), any(), any(), eq(true));
+        verify(service, never()).addParticipant(any(), any(), any(), any(), eq(true));
     }
 
     @Test
@@ -348,7 +365,7 @@ class ActivityEnrollmentControllerTest {
                 .andExpect(status().isNoContent())
                 .andExpect(content().string(""));
 
-        verify(service).deleteChild(SUBJECT, CHILD);
+        verify(service).deleteCompanion(SUBJECT, CHILD);
     }
 
     // ---- 报名 ----

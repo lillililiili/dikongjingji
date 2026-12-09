@@ -29,13 +29,6 @@ const target = ref<OpsOffer | 'new' | null>(null)
 const busy = ref(false)
 const noSku = computed(() => props.detail.skus.length === 0)
 
-function isOwnOffer(offer: OpsOffer): boolean {
-  const ownerId = props.detail.product.ownerOrganizationId
-  return !props.merchant || !ownerId || offer.merchantId === ownerId
-}
-
-const visibleOffers = computed(() => props.detail.offers.filter(isOwnOffer))
-
 function changed(detail: OpsProductDetail): void {
   target.value = null
   emit('changed', detail)
@@ -69,26 +62,6 @@ async function toggle(offer: OpsOffer): Promise<void> {
     busy.value = false
   }
 }
-
-async function remove(offer: OpsOffer): Promise<void> {
-  const where = offer.cityName ?? '全国'
-  const confirmed = await confirmAction({
-    title: '确认删除停用供给',
-    message: `删除“${offer.merchantName} · ${offer.skuName} · ${where}”？仅未被订单、购物车或询价引用的停用供给可删除，删除后不可恢复。`,
-    confirmText: '删除',
-    danger: true,
-  })
-  if (!confirmed) return
-  busy.value = true
-  try {
-    emit('changed', await props.api.removeOffer(props.detail.product.productId, offer.offerId, offer.version))
-    notifyRecorded('删除供给', '操作记录')
-  } catch (failure) {
-    showError(failure)
-  } finally {
-    busy.value = false
-  }
-}
 </script>
 
 <template>
@@ -97,7 +70,7 @@ async function remove(offer: OpsOffer): Promise<void> {
     <el-button type="primary" :disabled="noSku" @click="target = 'new'">新建供给</el-button>
   </div>
   <el-alert v-if="noSku" type="info" :closable="false" title="先在“规格”里建一个规格，再加供给。" class="notice" />
-  <el-table :data="visibleOffers" row-key="offerId" border empty-text="还没有供给">
+  <el-table :data="detail.offers" row-key="offerId" border empty-text="还没有供给">
     <el-table-column label="规格" min-width="150">
       <template #default="{ row }">{{ (row as OpsOffer).skuName }}</template>
     </el-table-column>
@@ -140,17 +113,13 @@ async function remove(offer: OpsOffer): Promise<void> {
         </el-tag>
       </template>
     </el-table-column>
-    <el-table-column label="操作" width="170" fixed="right">
+    <el-table-column label="操作" width="130" fixed="right">
       <template #default="{ row }">
-        <template v-if="isOwnOffer(row as OpsOffer)">
-          <el-button link type="primary" :disabled="busy" @click="target = row as OpsOffer">编辑</el-button>
-          <el-button link :type="(row as OpsOffer).status === 'ACTIVE' ? 'danger' : 'primary'" :disabled="busy"
-                     @click="toggle(row as OpsOffer)">
-            {{ (row as OpsOffer).status === 'ACTIVE' ? '停用' : '启用' }}
-          </el-button>
-          <el-button v-if="!merchant && (row as OpsOffer).status === 'DISABLED'" link type="danger" :disabled="busy"
-                     :data-testid="`offer-remove-${row.offerId}`" @click="remove(row as OpsOffer)">删除</el-button>
-        </template>
+        <el-button link type="primary" :disabled="busy" @click="target = row as OpsOffer">编辑</el-button>
+        <el-button link :type="(row as OpsOffer).status === 'ACTIVE' ? 'danger' : 'primary'" :disabled="busy"
+                   @click="toggle(row as OpsOffer)">
+          {{ (row as OpsOffer).status === 'ACTIVE' ? '停用' : '启用' }}
+        </el-button>
       </template>
     </el-table-column>
   </el-table>

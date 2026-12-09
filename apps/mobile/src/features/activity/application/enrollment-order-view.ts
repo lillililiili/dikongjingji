@@ -68,7 +68,7 @@ export function describeRefundRows(enrollment: Enrollment): RefundRow[] {
     return {
       ticketId: ticket.ticketId,
       name: ticket.participantName,
-      ageText: ticket.relation === 'CHILD' && ticket.age !== null ? `${ticket.age} 岁` : '',
+      ageText: ticket.relation !== 'SELF' && ticket.age !== null ? `${ticket.age} 岁` : '',
       sideText,
       selectable,
     }

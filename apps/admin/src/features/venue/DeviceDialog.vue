@@ -10,6 +10,7 @@ import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import {
   DEVICE_CATEGORY_OPTIONS,
   TRIAL_MODE_OPTIONS,
+  type DeviceDraft,
   type OpsVenueDetail,
   type OpsVenueDevice,
   type VenueApi,
@@ -17,14 +18,16 @@ import {
 import { deviceDraftOf, deviceRules, VENUE_LIMITS } from './venue-rules'
 
 const props = defineProps<{
-  api: VenueApi
-  venueId: string
+  api?: VenueApi
+  venueId?: string
+  initial?: DeviceDraft | null
   open: boolean
   device: OpsVenueDevice | null
 }>()
 
 const emit = defineEmits<{
   close: []
+  staged: [draft: DeviceDraft]
   saved: [detail: OpsVenueDetail]
 }>()
 
@@ -32,11 +35,11 @@ const formRef = ref<FormInstance>()
 const form = reactive(deviceDraftOf(null))
 const busy = ref(false)
 let idempotencyKey = newIdempotencyKey()
-const editing = computed(() => props.device !== null)
+const editing = computed(() => Boolean(props.device || props.initial))
 
 watch(() => props.open, (open) => {
   if (!open) return
-  Object.assign(form, deviceDraftOf(props.device))
+  Object.assign(form, props.initial ?? deviceDraftOf(props.device))
   idempotencyKey = newIdempotencyKey()
   formRef.value?.clearValidate()
 })
@@ -44,6 +47,10 @@ watch(() => props.open, (open) => {
 async function save(): Promise<void> {
   if (!formRef.value || busy.value) return
   if (!(await formRef.value.validate().catch(() => false))) return
+  if (!props.venueId || !props.api) {
+    emit('staged', { ...form })
+    return
+  }
   const confirmed = await confirmAction({
     title: editing.value ? '确认修改设备' : '确认新增设备',
     message: form.productId.trim()

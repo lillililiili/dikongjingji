@@ -49,16 +49,17 @@ class VenueOpsMapperSqlTest {
             assertThat(sql(name)).as(name).contains("FOR UPDATE OF");
         }
         assertThat(sql("lockSession")).contains("p.venue_id = #{venueId}").contains("s.id = #{sessionId}");
-        assertThat(sql("insertVenue")).contains("'DRAFT'").contains("CAST(#{opensAt} AS time)");
+        assertThat(sql("insertVenue")).contains("'OFFLINE'").contains("CAST(#{opensAt} AS time)");
     }
 
     @Test
-    void deletesOnlyUnusedNeverPublishedDraftsAndUsesTheSameRuleForTheList() {
-        for (String query : List.of("findVenues", "deleteDraft")) {
-            assertThat(sql(query)).contains("v.status = 'DRAFT'", "v.published_at IS NULL",
-                    "v.draft_only_since_creation", "FROM venue_booking", "FROM venue_project", "FROM venue_device");
+    void deletionAndBothListsUseTheSameUnsettledBookingRule() {
+        for (String query : List.of("findVenues", "findVenuesByOperator", "deleteVenue")) {
+            assertThat(sql(query)).contains(VenueOpsMapper.DELETABLE);
+            assertThat(VenueOpsMapper.DELETABLE).contains("b.status = 'PENDING_PAYMENT'", "b.status = 'CONFIRMED'",
+                    "s.ends_at > #{now}").doesNotContain("draft_only_since_creation");
         }
-        assertThat(sql("deleteDraft")).contains("status = 'DELETED'", "v.version = #{version}");
+        assertThat(sql("deleteVenue")).contains("status = 'DELETED'", "v.version = #{version}");
     }
 
     @Test

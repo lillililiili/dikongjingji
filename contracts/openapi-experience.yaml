@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Experience and Venue Catalog API
-  version: 2.0.0
+  version: 2.1.0
   description: |-
+    2.1.0 到馆预约支持成年同行人，名单和预约凭证返回其关系及场次年龄。
+
     2.0.0：线上项目包括录播演示、软件试用和课程试听。商品关联体验只返回录播项目和本城场馆。
 
     1.5.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
@@ -24,7 +26,7 @@ info:
     - 能约：场馆已发布、项目启用、场次没开始且有余位。标价大于 0 的要付款，场馆运营机构登记了微信收款账户时
       项目的 onlinePayment 为 true；为 false 时确认页写“场馆暂未开通在线支付”，不能提交（提交回 VENUE_PAYMENT_UNAVAILABLE）。
       标价为 0 的项目 onlinePayment 为 false，提交即预约成功，不用付款。
-    - 参与人复用活动报名的“本人和子女”（参与人接口见 contracts/openapi-activity.yaml），按项目最低年龄在场次当天算周岁，
+    - 参与人复用活动报名的“本人、成年同行人和子女”（参与人接口见 contracts/openapi-activity.yaml），按项目最低年龄在场次当天算周岁，
       “本人”按成年人处理；一单最多 10 人，不超过余位；同一个人同一场次只能有一张有效预约（待付款也算）。
     - 一单一码：付款成功（免费的提交即）生成一个核销码（VEN- 加 12 位随机字符），一单几个人共用。
     - 付款时限 15 分钟，不晚于场次开始；超时或取消 → 预约关闭（CLOSED）、名额释放。关闭之后才到账的付款：
@@ -287,7 +289,7 @@ paths:
   /api/v1/venue-sessions/{sessionId}/participants:
     get:
       operationId: listParticipantsForVenueSession
-      summary: 我的参与人（本人和子女，和活动报名同一份名单），附上这一场能不能约和原因
+      summary: 我的参与人（本人、成年同行人和子女，和活动报名同一份名单），附上这一场能不能约和原因
       description: >-
         参与人的增删改用活动的参与人接口（contracts/openapi-activity.yaml）。年龄按场次当天（北京时间）、按出生年月算周岁；
         “本人”按成年人处理，只有项目最低年龄高于 18 岁时不能约。已经在这一场有有效（待付款也算）预约的人是 ALREADY_BOOKED。
@@ -1434,7 +1436,8 @@ components:
       enum:
         - SELF
         - CHILD
-      description: 本人（账号持有人，按成年人处理） / 子女
+        - ADULT_COMPANION
+      description: 本人（账号持有人，按成年人处理） / 未成年子女 / 成年同行人
     VenueEligibilityReason:
       type: string
       enum:

@@ -25,6 +25,7 @@ class OpsVenueOpenApiContractTest {
             .response("OpsVenueSessionsGenerated", VenueOpsViews.OpsVenueSessionsGeneratedView.class)
             .request("OpsVenueRequest", OpsVenueController.VenueRequest.class,
                     "operatorId", "name", "cityCode", "address")
+            .request("OpsVenueInitialProject", OpsVenueController.InitialProjectRequest.class, "project")
             .request("OpsVenueInfoItemRequest", OpsVenueController.InfoItemRequest.class, "label", "content")
             .request("OpsVenueProjectRequest", OpsVenueController.ProjectRequest.class,
                     "name", "durationMinutes", "priceAmountMinor", "capacity")
@@ -46,7 +47,7 @@ class OpsVenueOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.4.0");
+        checker.verifyAll("2.0.0");
     }
 
     @Test

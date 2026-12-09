@@ -19,11 +19,12 @@ class InspectionProviderDirectoryMapperSqlTest {
     private static final UUID SERVICE = UUID.fromString("33333333-3333-3333-3333-333333333333");
 
     @Test
-    void onlyActiveProviderProfilesOfActiveProviderOrganizationsAreListed() throws Exception {
+    void activeProviderOrganizationsWithoutOrWithActiveProviderProfilesAreListed() throws Exception {
         for (String name : List.of("findProvidersIn", "findProviders")) {
             assertThat(sql(name))
                     .doesNotContain("${")
-                    .contains("p.status = 'ACTIVE'")
+                    .contains("LEFT JOIN inspection_provider_profile p ON p.provider_id = o.id")
+                    .contains("(p.provider_id IS NULL OR p.status = 'ACTIVE')")
                     .contains("o.status = 'ACTIVE'")
                     .contains("o.organization_type = 'PROVIDER'")
                     .contains("ORDER BY o.organization_name ASC, o.id ASC")
@@ -34,7 +35,7 @@ class InspectionProviderDirectoryMapperSqlTest {
                 .contains("s.status = 'ACTIVE'")
                 .contains("c.status = 'ACTIVE'")
                 .contains("c.city_code = #{cityCode}");
-        assertThat(sql("findProviders")).startsWith("<script>").contains("p.provider_id IN");
+        assertThat(sql("findProviders")).startsWith("<script>").contains("o.id IN");
         // R6-4：资质审核只读机构上的审核通过时间，和名称同一个查询。
         for (String name : List.of("findProvidersIn", "findProviders")) {
             assertThat(sql(name)).contains("o.qualification_reviewed_at IS NOT NULL qualification_reviewed");
@@ -44,7 +45,7 @@ class InspectionProviderDirectoryMapperSqlTest {
                 .contains("s.provider_id = #{providerId}")
                 .contains("s.status = 'ACTIVE'")
                 .contains("c.status = 'ACTIVE'")
-                .contains("p.status = 'ACTIVE'")
+                .contains("(p.provider_id IS NULL OR p.status = 'ACTIVE')")
                 .contains("o.status = 'ACTIVE'");
     }
 

@@ -26,12 +26,17 @@ const emit = defineEmits<{
 }>()
 
 const draft = ref('')
-watch(() => props.state.videoId, () => { draft.value = '' })
+const composerKey = ref(0)
+let staleDraft: { value: string; until: number } | null = null
+watch(() => props.state.videoId, () => {
+  draft.value = ''
+  staleDraft = null
+})
 
 // Any text makes the button live: tapping it with a draft that cannot go, or while the last one is
 // still going out, says why instead of doing nothing (F06, F08).
 const canSend = computed(() => draft.value.trim().length > 0)
-const tooLong = computed(() => Array.from(draft.value.trim()).length > CONTENT_COMMENT_LIMIT)
+const tooLong = computed(() => Array.from(draft.value.replace(/[\r\n]+/g, ' ').trim()).length > CONTENT_COMMENT_LIMIT)
 // The panel shows the server's total once it has one; the stream's count before that.
 const total = computed(() => (props.state.status === 'ready' ? props.state.total : props.count))
 
@@ -41,25 +46,36 @@ function avatarColor(comment: ContentComment, index: number): string {
   return comment.byAuthor ? '#11804a' : COLORS[index % COLORS.length]
 }
 
-// uni-app H5 throttles input events: send what the confirm event carries when there is one.
+// uni-h5 throttles input events by 100ms; ignore a trailing input that echoes a just-cleared draft.
 function onInput(event: Event): void {
-  draft.value = String((event as Event & { detail?: { value?: string } }).detail?.value ?? '')
+  const value = String((event as Event & { detail?: { value?: string } }).detail?.value ?? '')
+  if (event.type === 'input' && staleDraft && value === staleDraft.value && Date.now() <= staleDraft.until) {
+    staleDraft = null
+    draft.value = ''
+    composerKey.value += 1
+    return
+  }
+  staleDraft = null
+  draft.value = value
 }
 
-function onConfirm(event: Event): void {
-  send(String((event as Event & { detail?: { value?: string } }).detail?.value ?? draft.value))
+function onFocus(): void {
+  staleDraft = null
 }
 
-function send(value?: string): void {
-  if (typeof value === 'string') draft.value = value
-  const text = sendableComment(draft.value)
+function send(): void {
+  const raw = draft.value
+  const text = sendableComment(raw)
   if (!text) {
-    const reason = commentDraftRefusal(draft.value)
+    const reason = commentDraftRefusal(raw)
     if (reason) uni.showToast({ title: reason, icon: 'none' })
     return
   }
   emit('send', text, (sent) => {
-    if (sent) draft.value = ''
+    if (sent) {
+      staleDraft = { value: raw, until: Date.now() + 250 }
+      draft.value = ''
+    }
   })
 }
 
@@ -126,18 +142,19 @@ function report(comment: ContentComment): void {
       <text v-if="state.sendError" class="comments__error" role="alert" data-testid="video-comment-error">{{ state.sendError }}</text>
       <text v-else-if="tooLong" class="comments__error" role="alert">评论最多 {{ CONTENT_COMMENT_LIMIT }} 字</text>
       <view class="comments__input-row">
-        <input
+        <textarea
+          :key="composerKey"
           class="comments__input"
           data-testid="video-comment-input"
           :value="draft"
           placeholder="说点什么…"
           aria-label="写评论"
-          confirm-type="send"
+          auto-height
           :maxlength="-1"
+          @focus="onFocus"
           @input="onInput"
           @blur="onInput"
-          @confirm="onConfirm"
-        >
+        />
         <button
           class="comments__send"
           data-testid="video-comment-send"
@@ -343,22 +360,25 @@ button::after {
 .comments__input-row {
   display: flex;
   flex-shrink: 0;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
   padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
   border-top: 1px solid #f0f1f3;
 }
 
 .comments__input {
+  width: auto;
   flex: 1;
   min-width: 0;
-  height: 40px;
-  padding: 0 14px;
-  border-radius: 999px;
+  max-height: 120px;
+  padding: 10px 14px;
+  overflow-y: auto;
+  border-radius: 20px;
   box-sizing: border-box;
   color: #202c42;
   background: #eef2f8;
   font-size: 14px;
+  line-height: 20px;
 }
 
 .comments__send {
