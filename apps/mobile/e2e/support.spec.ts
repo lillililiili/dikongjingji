@@ -194,7 +194,8 @@ test.describe('客服会话、设置与公共页', () => {
     await expect(page.getByTestId('support-message-1')).toHaveCount(0)
     await page.getByTestId('support-chat-send').click()
     await expect(input).toHaveValue('')
-    await expect(page.getByTestId('support-message-1')).toHaveText('我要投诉\n订单异常')
+    // uni H5 draws each line of a <text> with a <br> between, which only innerText reads as a line break.
+    await expect(page.getByTestId('support-message-1')).toHaveText('我要投诉\n订单异常', { useInnerText: true })
 
     await setTestReception(request, support.headers, true)
     const desk = await (await request.get(`${API}${PLATFORM_DESK}`, { headers: support.headers })).json()

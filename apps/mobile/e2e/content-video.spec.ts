@@ -312,12 +312,14 @@ test.describe('发现页视频', () => {
     await commentInput.press('Enter')
     await commentInput.pressSequentially(suffix)
     await expect(commentInput).toHaveValue(`看完就想带孩子去试试\n${suffix}`)
-    await expect(sheet.locator('[data-testid^="video-comment-"]').filter({ hasText: suffix })).toHaveCount(0)
+    // The H5 textarea mirrors its own lines in the page, so leave the input out when looking for a sent comment.
+    const sent = sheet.locator('[data-testid^="video-comment-"]:not([data-testid="video-comment-input"])')
+    await expect(sent.filter({ hasText: suffix })).toHaveCount(0)
     // uni H5 passes input events on every 100 ms: wait until 发送 is enabled before the click.
     await expect(page.getByTestId('video-comment-send')).not.toHaveAttribute('disabled', 'true')
     await page.getByTestId('video-comment-send').click()
     await expect(commentInput).toHaveValue('')
-    const mine = sheet.locator('[data-testid^="video-comment-"]').filter({ hasText: text })
+    const mine = sent.filter({ hasText: text })
     await expect(mine).toHaveCount(1)
     await expect(mine).toContainText('我')
     await expect(mine).toContainText('刚刚')
@@ -329,7 +331,7 @@ test.describe('发现页视频', () => {
     await expect(page.getByTestId('video-comment-send')).not.toHaveAttribute('disabled', 'true')
     await page.getByTestId('video-comment-send').click()
     await expect(page.getByTestId('video-comment-error')).toContainText('不允许发布')
-    await expect(sheet.locator('[data-testid^="video-comment-"]').filter({ hasText: '13800001234' })).toHaveCount(0)
+    await expect(sent.filter({ hasText: '13800001234' })).toHaveCount(0)
 
     // 举报商家那条：选原因，记进客服反馈。
     await page.getByTestId(`video-comment-report-${reply}`).click()
@@ -347,7 +349,7 @@ test.describe('发现页视频', () => {
     await page.getByTestId('video-feed-comments').click()
     await expect(sheet).toHaveAttribute('data-state', 'ready')
     await expect(page.getByTestId(`video-comment-${reply}`)).toHaveCount(0)
-    await expect(sheet.locator('[data-testid^="video-comment-"]').filter({ hasText: text })).toHaveCount(1)
+    await expect(sent.filter({ hasText: text })).toHaveCount(1)
     // 客户不能隐藏。
     const refused = await request.post(`${API}/api/v1/content/comments/${reply}/hide`, { headers: (buyer as Session).headers })
     expect(refused.status()).toBe(403)
