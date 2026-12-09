@@ -33,7 +33,7 @@ public interface MallInventoryMapper {
             JOIN mall_sku s ON s.id = o.sku_id
             JOIN mall_product p ON p.id = s.product_id
             JOIN identity_organization m ON m.id = o.merchant_id
-            WHERE o.id = #{offerId} AND o.status = 'ACTIVE' AND o.price_amount_minor IS NOT NULL AND o.price_unit = 'ITEM'
+            WHERE o.id = #{offerId} AND o.status = 'ACTIVE' AND o.price_amount_minor > 0 AND o.price_unit = 'ITEM'
               AND s.status = 'ACTIVE' AND p.status = 'PUBLISHED' AND p.sale_mode = 'BUY'
               AND m.status = 'ACTIVE' AND NOT m.listing_suspended
             FOR UPDATE OF o
@@ -54,7 +54,7 @@ public interface MallInventoryMapper {
     void hold(@Param("orderId") UUID orderId, @Param("offerId") UUID offerId, @Param("qty") int quantity);
 
     @Select("""
-            SELECT offer_id, quantity, status FROM mall_stock_hold
+            SELECT offer_id, quantity, restocked_quantity, status FROM mall_stock_hold
             WHERE order_id = #{orderId} ORDER BY offer_id FOR UPDATE
             """)
     List<Hold> lockHolds(@Param("orderId") UUID orderId);
@@ -74,11 +74,28 @@ public interface MallInventoryMapper {
 
     /** 退款到账后已成交的预占回到可售数（2026-12-02）：SOLD → RESTOCKED，只处理一次。 */
     @Update("""
-            UPDATE mall_stock_hold SET status = 'RESTOCKED', updated_at = CURRENT_TIMESTAMP
+            UPDATE mall_stock_hold
+            SET status = 'RESTOCKED', restocked_quantity = quantity, updated_at = CURRENT_TIMESTAMP
             WHERE order_id = #{orderId} AND status = 'SOLD'
             """)
     void restock(@Param("orderId") UUID orderId);
 
+    @Update("""
+            UPDATE mall_stock_hold
+            SET restocked_quantity = #{restockedQuantity}, status = #{status}, updated_at = CURRENT_TIMESTAMP
+            WHERE order_id = #{orderId} AND offer_id = #{offerId} AND status = 'SOLD'
+            """)
+    void updateHoldRestocked(
+            @Param("orderId") UUID orderId,
+            @Param("offerId") UUID offerId,
+            @Param("restockedQuantity") int restockedQuantity,
+            @Param("status") String status
+    );
+
     record Offer(UUID offerId, Integer stockQuantity) { }
-    record Hold(UUID offerId, int quantity, String status) { }
+    record Hold(UUID offerId, int quantity, int restockedQuantity, String status) {
+        public Hold(UUID offerId, int quantity, String status) {
+            this(offerId, quantity, 0, status);
+        }
+    }
 }

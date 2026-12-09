@@ -82,7 +82,7 @@ class ActivityOpsServiceImportTest {
         service.update(ACTIVITY, new ActivityOpsViews.ActivityDraft("CONTEST", before.title(), before.subtitle(),
                 before.coverUrl(), List.of(), ORGANIZER, CO_ORGANIZER, "370500", before.venueName(),
                 before.venueAddress(), null, "PER_PERSON", 12000L, null, null, null, null, "开始前 48 小时可退",
-                "到场出示凭证", true, null), before.version(), OPERATOR);
+                "到场出示凭证", true, null, null, null), before.version(), OPERATOR);
 
         List<ActivityImport.Written> written = service.importActivities(List.of(new ActivityImport.Activity(ACTIVITY,
                 "ACT-1", ORGANIZER, null, "TRAINING", "无人机操控训练营", null, null, "370500", "东营体验馆",
@@ -101,7 +101,8 @@ class ActivityOpsServiceImportTest {
         assertThat(view.firstPublishedAt()).isEqualTo(AT);
         assertThat(view.waitlistAllowed()).isTrue();
         assertThat(view.enrollmentNotice()).isEqualTo("到场出示凭证");
-        assertThat(mapper.activities.get(ACTIVITY).longitude).isNull();
+        assertThat(view.meetingPoint()).isEqualTo(before.meetingPoint());
+        assertThat(mapper.activities.get(ACTIVITY).longitude).isEqualTo(118.5823);
         assertThat(view.sessions()).singleElement().satisfies(session -> {
             assertThat(session.capacity()).isEqualTo(40);
             assertThat(session.version()).isEqualTo(1);

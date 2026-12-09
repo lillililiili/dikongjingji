@@ -45,7 +45,7 @@ class VenueImportWriterTest {
                 new VenueImport.Written(VenueImport.Kind.VENUE, "V1", VENUE, true),
                 new VenueImport.Written(VenueImport.Kind.PROJECT, "P1", PROJECT, false)));
         when(experiences.importItems(any(), eq("批次 abcd1234"), any())).thenReturn(List.of(
-                new OnlineExperienceOpsService.Imported("机器人避障演示", ITEM, true)));
+                new OnlineExperienceOpsService.Imported("图形化编程软件试用", ITEM, true)));
 
         List<OpsImportPorts.Written> written = writer.write(new VenueImportRecords.Batch(
                 List.of(new VenueImportRecords.Venue(VENUE, "V1", OPERATOR_ORG, "体验馆", null, "370500", "示例路 66 号",
@@ -55,13 +55,13 @@ class VenueImportWriterTest {
                                 10, "ACTIVE", List.of(new VenueImportRecords.Session(starts, starts.plusMinutes(30), 8,
                                 "ACTIVE")))),
                         null)),
-                List.of(new VenueImportRecords.ExperienceItem("RECORDED_DEMO", "机器人避障演示", "摘要", null, true, PRODUCT,
+                List.of(new VenueImportRecords.ExperienceItem("SOFTWARE_TRIAL", "图形化编程软件试用", "摘要", null, true, PRODUCT,
                         20, "DRAFT"))), "批次 abcd1234", ACTOR);
 
         assertThat(written).containsExactly(
                 new OpsImportPorts.Written(OpsImportRefKind.VENUE, "V1", VENUE, true),
                 new OpsImportPorts.Written(OpsImportRefKind.VENUE_PROJECT, "P1", PROJECT, false),
-                new OpsImportPorts.Written(OpsImportRefKind.EXPERIENCE_ITEM, "机器人避障演示", ITEM, true));
+                new OpsImportPorts.Written(OpsImportRefKind.EXPERIENCE_ITEM, "图形化编程软件试用", ITEM, true));
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<VenueImport.Venue>> venueRecords = ArgumentCaptor.forClass(List.class);
@@ -81,8 +81,8 @@ class VenueImportWriterTest {
         ArgumentCaptor<List<OnlineExperienceOpsService.ImportItem>> items = ArgumentCaptor.forClass(List.class);
         verify(experiences).importItems(items.capture(), eq("批次 abcd1234"),
                 eq(new OpsActor(OpsTestSupport.OPERATOR_ID, OpsTestSupport.OPERATOR_NAME)));
-        assertThat(items.getValue()).containsExactly(new OnlineExperienceOpsService.ImportItem("RECORDED_DEMO",
-                "机器人避障演示", "摘要", null, true, PRODUCT, 20, "DRAFT"));
+        assertThat(items.getValue()).containsExactly(new OnlineExperienceOpsService.ImportItem("SOFTWARE_TRIAL",
+                "图形化编程软件试用", "摘要", null, true, PRODUCT, 20, "DRAFT"));
     }
 
     @Test

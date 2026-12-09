@@ -112,16 +112,7 @@ class LiveOpsServiceTest {
     }
 
     @Test
-    void listsChangesAndCountsRoomsPerHost() {
-        when(mapper.findRoom(ROOM)).thenReturn(room("ENDED", 3, null));
-        when(mapper.findChanges(ROOM, LiveOpsService.CHANGE_LIMIT)).thenReturn(List.of(new LiveOpsMapper.ChangeRow(
-                UUID.randomUUID(), ROOM, "FORCE_END", "强制结束：画面违规", "平台运营", AT)));
-        assertThat(service.changes(ROOM)).singleElement().satisfies(change -> {
-            assertThat(change.subjectType()).isEqualTo("LIVE_ROOM");
-            assertThat(change.subjectId()).isEqualTo(ROOM);
-            assertThat(change.operatorName()).isEqualTo("平台运营");
-        });
-
+    void countsRoomsPerHost() {
         UUID other = UUID.fromString("c1000000-0000-4000-8000-000000000002");
         when(mapper.countByHost(List.of(HOST, other))).thenReturn(List.of(new LiveOpsMapper.HostCountRow(HOST, 3, 1, 1)));
         assertThat(service.roomCounts(List.of(HOST, other, HOST))).isEqualTo(Map.of(

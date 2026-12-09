@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 线上体验记录（S5-4，契约 contracts/openapi-experience.yaml 1.6.0）：软件试用和课程试听。都要登录并且有客户角色。
+ * 线上体验记录（S5-4，契约 contracts/openapi-experience.yaml 2.0.0）。都要登录并且有客户角色。
  * 账号只从令牌里取，没有任何指定别人的参数；不是自己的记录一律当作不存在。
  */
 @RestController

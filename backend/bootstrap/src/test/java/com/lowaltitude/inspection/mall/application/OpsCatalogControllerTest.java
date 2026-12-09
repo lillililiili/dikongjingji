@@ -48,7 +48,7 @@ class OpsCatalogControllerTest {
         return new OpsProductDetailView(new OpsProductView(PRODUCT, MallCategory.ROBOT, "编程机器人", null, null,
                 MallSaleMode.BUY, null, 0, OpsProductStatus.DRAFT, AT, AT, 0, null, null, true), List.of(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), List.of(),
-                List.of(OpsPublishBlocker.SUMMARY_MISSING, OpsPublishBlocker.NO_ACTIVE_SKU), List.of());
+                List.of(OpsPublishBlocker.SUMMARY_MISSING, OpsPublishBlocker.NO_ACTIVE_SKU));
     }
 
     @Test
@@ -56,6 +56,17 @@ class OpsCatalogControllerTest {
         mockMvc.perform(delete("/api/v1/ops/catalog/products/{id}", PRODUCT).param("version", "3")
                         .principal(OpsTestSupport.operator())).andExpect(status().isNoContent());
         verify(catalog).deleteDraft(PRODUCT, 3, OPERATOR, null);
+    }
+
+    @Test
+    void deletesUnusedDisabledOfferWithDisplayedVersion() throws Exception {
+        UUID offerId = UUID.randomUUID();
+        when(catalog.deleteOffer(PRODUCT, offerId, 2, OPERATOR)).thenReturn(detail());
+        mockMvc.perform(delete("/api/v1/ops/catalog/products/{id}/offers/{offerId}", PRODUCT, offerId)
+                        .param("version", "2").principal(OpsTestSupport.operator()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.product.productId").value(PRODUCT.toString()));
+        verify(catalog).deleteOffer(PRODUCT, offerId, 2, OPERATOR);
     }
 
     @Test

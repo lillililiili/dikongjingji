@@ -99,7 +99,7 @@ describe('enrolment api', () => {
     expect(enrollment.session).toEqual({
       sessionId: 's1', label: null, startsAt: '2026-11-29T06:00:00Z', endsAt: null, checkInOpensAt: null,
     })
-    expect(enrollment.location).toEqual({ name: '体验馆', address: '示例路 66 号', latitude: null, longitude: null })
+    expect(enrollment.location).toEqual({ name: '体验馆', address: '示例路 66 号', latitude: null, longitude: null, arrivalNote: null })
     expect(enrollment.activity.coverImage).toBeNull()
     expect(enrollment.tickets[0]).toMatchObject({ age: null, checkedInAt: null, cancelledAt: null })
   })

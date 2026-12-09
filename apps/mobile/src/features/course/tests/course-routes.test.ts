@@ -23,6 +23,7 @@ const ENROLLMENT = 'd7c90000-0000-4000-8000-000000000001'
 const EXPERIENCE = 'b1000000-0000-4000-8000-000000000005'
 
 describe('course routes', () => {
+
   it('carry only stable ids', () => {
     expect(buildCourseDetailUrl(COURSE)).toBe(`/pages/course/detail?courseId=${COURSE}`)
     expect(buildCourseDetailUrl(COURSE, { buy: true })).toBe(`/pages/course/detail?courseId=${COURSE}&buy=1`)

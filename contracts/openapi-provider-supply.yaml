@@ -9,7 +9,7 @@ info:
     1. 素材与视频上传预览：`/api/v1/provider/media`（支持封面图、图集与 MP4 课程视频，与 `/api/v1/ops/media` 同规格）。
     2. 体验场馆与排期设备：`/api/v1/provider/venues/**`（仅限本机构 `operator_id` 名下场馆，平台排序字段锁定由运营维护）。
     3. 场馆预约单列表：`/api/v1/provider/venue-bookings`（查看本机构场馆预约单，配合 `/api/v1/checkin-workbench/verifications` 网页输码核销）。
-    4. 课程与章节视频：`/api/v1/provider/courses/**`（仅限本机构 `organization_id` 名下线上课与线下班，锁定平台排序）。
+    4. 课程与章节视频：`/api/v1/provider/courses/**`（仅限本机构 `organization_id` 名下线上课与线下班，锁定平台试听入口与排序）。
     5. 巡检服务目录：`/api/v1/provider/inspection/categories`（只读类目）与 `/api/v1/provider/inspection/services/**`（仅限本机构 `provider_id`）。
     6. 专业服务目录：`/api/v1/provider/pro-services/**`（航拍、测绘、设备维护、技术支持，仅限本机构 `provider_id`，锁定平台排序）。
     7. 赛事研学活动与场次：`/api/v1/provider/activities/**`（仅限本机构 `organizer_id` 主办的活动）。

@@ -94,9 +94,6 @@ class OpsMerchantAccountServiceTest {
         assertThatThrownBy(() -> service.save(customer, "1612345678", true, null, OPERATOR))
                 .isInstanceOfSatisfying(OpsMerchantAccountException.class, rejected ->
                         assertThat(rejected.error()).isEqualTo(OpsMerchantAccountException.Error.MERCHANT_UNKNOWN));
-        assertThatThrownBy(() -> service.operations(UUID.randomUUID()))
-                .isInstanceOfSatisfying(OpsMerchantAccountException.class, rejected ->
-                        assertThat(rejected.error()).isEqualTo(OpsMerchantAccountException.Error.NOT_FOUND));
         verify(mapper, never()).insertOperation(any(), anyString(), anyString(), any(), any(), any());
     }
 }

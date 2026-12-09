@@ -72,9 +72,7 @@ public final class CoursePorts {
         }
     }
 
-    public interface ExperienceItems {
-
-        /** 体验目录中已发布的“课程试听”项目。 */
+    public interface TrialEntries {
         boolean isPublishedCourseTrial(UUID itemId);
     }
 

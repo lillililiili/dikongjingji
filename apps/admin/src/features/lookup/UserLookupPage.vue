@@ -49,7 +49,7 @@ onMounted(() => {
 <template>
   <PageSection
     title="用户查询"
-    description="按手机号、账号 ID 或登录名精确查，按显示名模糊查。只能看，不能改资料或停用账号。手机号已打码；打开用户详情会记录查看人和时间。"
+    description="按手机号、账号 ID 或用户名精确查，按显示名模糊查。只能看，不能改资料或停用账号。手机号已打码；打开用户详情会记录查看人和时间。"
   >
     <div class="toolbar">
       <el-input
@@ -57,7 +57,7 @@ onMounted(() => {
         data-testid="user-lookup-q"
         clearable
         :maxlength="USER_QUERY_MAX"
-        placeholder="手机号 / 账号 ID / 登录名 / 显示名"
+        placeholder="手机号 / 账号 ID / 用户名 / 显示名"
         style="width: 320px"
         @keyup.enter="list.search()"
         @clear="list.search()"
@@ -86,7 +86,7 @@ onMounted(() => {
       <el-table-column label="手机号" width="130">
         <template #default="{ row }">{{ (row as UserSummary).maskedPhone ?? '—' }}</template>
       </el-table-column>
-      <el-table-column label="登录名" min-width="150" prop="loginName" />
+      <el-table-column label="用户名" min-width="150" prop="loginName" />
       <el-table-column label="角色" min-width="160">
         <template #default="{ row }">
           <el-tag v-for="role in (row as UserSummary).roles" :key="role" class="role" effect="plain" size="small">

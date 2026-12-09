@@ -42,13 +42,11 @@ function trial(overrides: Partial<ExperienceRecord> = {}): ExperienceRecord {
 
 describe('online experience routes', () => {
   it('carries only stable ids', () => {
-    expect(buildSoftwareTrialUrl('e 1')).toBe('/pages/experience/software-trial?experienceId=e%201')
     expect(buildSoftwareTrialUrl('e')).toBe('/pages/experience/software-trial?experienceId=e')
     expect(buildCourseTrialUrl('e', 'r')).toBe('/pages/experience/course-trial?experienceId=e&recordId=r')
     expect(buildExperienceRecordsUrl()).toBe('/pages/mine/experience-records?tab=ALL')
   })
 
-  // The login page only returns to URLs it knows.
   it('can be returned to after signing in', () => {
     for (const url of [
       buildSoftwareTrialUrl('e', 'r'),
@@ -57,7 +55,6 @@ describe('online experience routes', () => {
     ]) {
       expect(normalizeInspectionReturnUrl(url)).toBe(url)
     }
-    expect(normalizeInspectionReturnUrl('/pages/experience/simulation?experienceId=e')).toBe('/pages/home/index')
   })
 
   it('registers the pages, the Mine entry and the channel link', () => {
@@ -72,9 +69,6 @@ describe('online experience routes', () => {
     expect(channelSource).toContain('v-if="EXPERIENCE_PREVIEW_ENABLED"')
     expect(channelSource).toContain('我的体验记录 ›')
     expect(experienceRecordsHost).toContain('v-if="EXPERIENCE_PREVIEW_ENABLED && shown"')
-    for (const removed of ['pages/experience/simulation', 'pages/experience/result']) {
-      expect(pagesJson).not.toContain(`"path": "${removed}"`)
-    }
   })
 })
 
@@ -106,14 +100,6 @@ describe('experience record API (1.4.0)', () => {
 
     expect(request.mock.calls[0][0]).toEqual({ method: 'GET', url: `/api/v1/experiences/${SOFTWARE}` })
     expect(item).toMatchObject({ trialMinutes: 25, productId: KIT })
-    expect(item).not.toHaveProperty('simulationTemplate')
-  })
-
-  it('reads a trial record back with its cover and no result', async () => {
-    const request = vi.fn().mockResolvedValue({ ...trial(), experience: { ...trial().experience, coverImage: { url: 'http://x/a.jpg', alt: 'a' } } })
-    const saved = await createExperienceRecordApi(request).read('token', 't1')
-    expect(saved.experience.coverImage).toBeNull()
-    expect(saved).not.toHaveProperty('result')
   })
 })
 

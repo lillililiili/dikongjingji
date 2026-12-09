@@ -84,8 +84,6 @@ export const MISSING_LABELS: Readonly<Record<string, string>> = {
   items: '至少挂一个活动、场馆、图文或商家内容',
 }
 
-export const SUBJECT_LABELS: Readonly<Record<string, string>> = { ARTICLE: '图文', VIDEO: '视频', TOPIC: '专题' }
-
 export function hasText(type: BlockType): boolean {
   return type === 'PARAGRAPH' || type === 'HEADING' || type === 'TIP' || type === 'NOTICE'
 }

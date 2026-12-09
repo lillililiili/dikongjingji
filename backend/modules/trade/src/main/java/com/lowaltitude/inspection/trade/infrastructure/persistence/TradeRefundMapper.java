@@ -48,21 +48,44 @@ public interface TradeRefundMapper {
             """)
     RefundOrderRow lockOrder(@Param("orderId") UUID orderId);
 
-    /**
-     * 这笔退款到账后商品能不能回到可售库存（2026-12-02）：订单从没发过货也没自提过（状态变化里没有 SHIPPED、COMPLETED），
-     * 或者这笔退款是售后退货验收的、商家没有勾“商品损坏报废”（trade_aftersale.restock）。
-     */
+    /** 订单是否从未发过货或自提过（状态变化里没有 SHIPPED、COMPLETED）：未发货整单全额退完时回到可售库存。 */
     @Select("""
             SELECT NOT EXISTS (
                        SELECT 1 FROM trade_state_transition t
                        WHERE t.order_id = #{orderId} AND t.to_status IN ('SHIPPED', 'COMPLETED')
                    )
-                OR EXISTS (
-                       SELECT 1 FROM trade_aftersale a
-                       WHERE a.refund_id = #{refundId} AND a.kind = 'RETURN_REFUND' AND a.restock
-                   )
             """)
-    boolean goodsRestockable(@Param("orderId") UUID orderId, @Param("refundId") UUID refundId);
+    boolean unshippedOrder(@Param("orderId") UUID orderId);
+
+    /** 退货退款经商家人工确认收货（received_at 不为空）后，按供给汇总完好可入库件数（2026-12-07，V015）。 */
+    @Select("""
+            SELECT l.offer_id, COALESCE(sum(l.restock_quantity), 0)::integer AS quantity
+            FROM trade_aftersale a
+            JOIN trade_aftersale_line l ON l.aftersale_id = a.id
+            WHERE a.refund_id = #{refundId}
+              AND a.kind = 'RETURN_REFUND'
+              AND a.received_at IS NOT NULL
+              AND l.restock_quantity > 0
+            GROUP BY l.offer_id
+            """)
+    List<RestockOfferRow> findAftersaleRestockOffers(@Param("refundId") UUID refundId);
+
+    /** 订单上的每一行商品件数是否都已通过已退款的退货退款单退完：含运费的待收货订单整单退货后自动收尾为已完成。 */
+    @Select("""
+            SELECT EXISTS (SELECT 1 FROM trade_order_line l WHERE l.order_id = #{orderId})
+               AND NOT EXISTS (
+                   SELECT 1 FROM trade_order_line l
+                   WHERE l.order_id = #{orderId}
+                     AND l.quantity > COALESCE((
+                         SELECT sum(al.return_quantity)
+                         FROM trade_aftersale_line al
+                         JOIN trade_aftersale a ON a.id = al.aftersale_id
+                         WHERE al.order_line_id = l.id
+                           AND a.kind = 'RETURN_REFUND'
+                           AND a.status = 'REFUNDED'), 0)
+               )
+            """)
+    boolean allOrderGoodsReturned(@Param("orderId") UUID orderId);
 
     /** 全额退款开始：已付款、已发货、已完成或上次退款失败的订单 → 退款中。 */
     @Update("""
@@ -75,11 +98,12 @@ public interface TradeRefundMapper {
             """)
     int markOrderRefunding(@Param("orderId") UUID orderId, @Param("at") Instant at);
 
-    /** 一笔退款到账：累加已退金额（表上的约束保证不超过实付），状态由调用方按规则给出。 */
+    /** 一笔退款到账：累加已退金额（表上的约束保证不超过实付），状态由调用方按规则给出；进入已完成时补上完成时间。 */
     @Update("""
             UPDATE trade_order
             SET refunded_minor = refunded_minor + #{amountMinor},
                 status = #{status},
+                completed_at = CASE WHEN #{status} = 'COMPLETED' THEN COALESCE(completed_at, #{at}) ELSE completed_at END,
                 version = version + 1,
                 updated_at = #{at}
             WHERE id = #{orderId}
@@ -267,6 +291,9 @@ public interface TradeRefundMapper {
     }
 
     record PaidPaymentRow(UUID id, String outTradeNo, String subMchid, long amountMinor) {
+    }
+
+    record RestockOfferRow(UUID offerId, int quantity) {
     }
 
     record RefundRow(

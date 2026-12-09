@@ -1,5 +1,4 @@
 import type { ApiClient } from '@/core/http/api-client'
-import type { OpsChange } from '@/core/ops/ops-common'
 import type { Page } from '@/core/ui/use-paged-list'
 
 // 契约 contracts/openapi-ops-proservice.yaml 1.1.0（1.1.0 加质保期 warrantyText；服务商资料审核在 provider-profile-review）。
@@ -134,9 +133,6 @@ export function createProServiceApi(http: ApiClient, base: string = OPS_PROSERVI
     },
     offline(id: string, version: number): Promise<OpsProService> {
       return http.post<OpsProService>(`${one(id)}/offline`, { version })
-    },
-    changes(id: string): Promise<OpsChange[]> {
-      return http.get<OpsChange[]>(`${one(id)}/changes`)
     },
   }
 }

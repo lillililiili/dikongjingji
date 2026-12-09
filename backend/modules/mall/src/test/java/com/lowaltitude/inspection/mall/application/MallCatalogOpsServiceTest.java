@@ -238,6 +238,12 @@ class MallCatalogOpsServiceTest {
         given(product("BUY", "DRAFT", null), List.of(sku("ACTIVE")), List.of(offer("DISABLED", null, "ITEM")));
         assertRejected(() -> service.changeOfferStatus(PRODUCT, OFFER, "ACTIVATE", 2, OPERATOR), Error.OFFER_INCOMPLETE);
 
+        given(product("BUY", "DRAFT", null), List.of(sku("ACTIVE")), List.of(offer("DISABLED", 0L, "ITEM")));
+        assertRejected(() -> service.changeOfferStatus(PRODUCT, OFFER, "ACTIVATE", 2, OPERATOR), Error.OFFER_INCOMPLETE);
+        assertThatThrownBy(() -> service.createOffer(PRODUCT, UUID.randomUUID(), draft(0L, "ITEM", true, null), OPERATOR))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("price is invalid");
+
         given(product("BUY", "DRAFT", null), List.of(sku("DISABLED")), List.of(offer("DISABLED", 100L, "ITEM")));
         assertRejected(() -> service.changeOfferStatus(PRODUCT, OFFER, "ACTIVATE", 2, OPERATOR), Error.OFFER_INCOMPLETE);
 
@@ -251,6 +257,24 @@ class MallCatalogOpsServiceTest {
         when(mapper.updateOfferStatus(OFFER, "ACTIVE", 2, AT)).thenReturn(1);
         service.changeOfferStatus(PRODUCT, OFFER, "ACTIVATE", 2, OPERATOR);
         verify(mapper).insertOperation(eq(PRODUCT), eq("OFFER_ACTIVATE"), anyString(), any(), any(), eq(AT));
+    }
+
+    @Test
+    void deletesOnlyUnusedDisabledOffersAndRecordsTheDeletion() {
+        given(product("BUY", "DRAFT", null), List.of(sku("ACTIVE")), List.of(offer("ACTIVE", 129900L, "ITEM")));
+        assertRejected(() -> service.deleteOffer(PRODUCT, OFFER, 2, OPERATOR), Error.OFFER_NOT_DELETABLE);
+        assertRejected(() -> service.deleteOffer(PRODUCT, OFFER, 1, OPERATOR), Error.VERSION_CONFLICT);
+        assertRejected(() -> service.deleteOffer(PRODUCT, UUID.randomUUID(), 2, OPERATOR), Error.NOT_FOUND);
+        verify(mapper, never()).deleteUnusedDisabledOffer(any(), anyInt());
+
+        given(product("BUY", "DRAFT", null), List.of(sku("ACTIVE")), List.of(offer("DISABLED", 129900L, "ITEM")));
+        when(mapper.deleteUnusedDisabledOffer(OFFER, 2)).thenReturn(0, 1);
+        assertRejected(() -> service.deleteOffer(PRODUCT, OFFER, 2, OPERATOR), Error.OFFER_NOT_DELETABLE);
+
+        service.deleteOffer(PRODUCT, OFFER, 2, OPERATOR);
+        verify(mapper).touchProduct(PRODUCT, AT);
+        verify(mapper).insertOperation(eq(PRODUCT), eq("OFFER_DELETE"),
+                org.mockito.ArgumentMatchers.contains("删除停用供给："), eq(OPERATOR.accountId()), anyString(), eq(AT));
     }
 
     @Test

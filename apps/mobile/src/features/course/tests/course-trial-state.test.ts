@@ -4,11 +4,11 @@ import { useCourseTrialState } from '../application/course-trial-state'
 import { createCourseApi } from '../data/course-api'
 
 describe('试听页切换入口', () => {
-  it.each(['success', 'error'])('前一次读取 %s 晚到时仍显示新课程', async outcome => {
+  it.each(['success', 'error'])('前一次读取 %s 晚到时仍显示新课程的试听内容', async outcome => {
     let finish!: () => void
     const first = new Promise((resolve, reject) => {
       finish = () => outcome === 'success'
-        ? resolve({ courseId: 'old-course', title: '旧课程' })
+        ? resolve({ courseId: 'old-course', title: '原课程' })
         : reject({ status: 404 })
     })
     const request = vi.fn().mockReturnValueOnce(first)

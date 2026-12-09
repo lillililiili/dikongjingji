@@ -42,15 +42,6 @@ export interface HomeKingEntry {
 
 const INSPECTION_SEARCH_PLACEHOLDER = '搜索机器人巡检服务、场景或关键词'
 
-export const PLAY_GAMES_PATH = '/pages/play/index'
-
-// Both this entry and the direct game routes follow the PLAY release switch.
-export const PLAY_GAMES_TARGET: HomeEntryTarget = {
-  type: 'PAGE',
-  url: PLAY_GAMES_PATH,
-  publiclyAvailable: __RELEASE_FEATURE_PLAY__,
-}
-
 export const DEFAULT_HOME_CHANNEL: HomeChannelCode = 'RECOMMEND'
 
 // publiclyAvailable of the three preview channels is their feature's release switch
@@ -80,7 +71,6 @@ const HOME_KING_ENTRIES: readonly HomeKingEntry[] = [
   { code: 'robot', label: '机器人', target: toMall('ROBOT'), icon: 'robot' },
   { code: 'rental', label: '设备租赁', target: toMall('RENTAL'), icon: 'rental' },
   { code: 'course', label: '培训课程', target: toMall('COURSE'), icon: 'course' },
-  { code: 'games', label: '趣玩挑战', target: PLAY_GAMES_TARGET, icon: 'game' },
   { code: 'contest', label: '赛事报名', target: toChannel('ACTIVITY'), icon: 'trophy' },
   { code: 'study-tour', label: '研学体验', target: toChannel('ACTIVITY'), icon: 'studyTour' },
   { code: 'venue', label: '线下场馆', target: toChannel('EXPERIENCE'), icon: 'venue' },

@@ -124,9 +124,6 @@ test('App 举报弹幕，客服核查并隐藏，运营强制结束直播、发�
     await expect(row).not.toContainText(url)
     await liveChannel(viewer)
     await expect(card).toHaveCount(0)
-    await row.getByRole('button', { name: '改动记录' }).click()
-    const history = ops.getByRole('dialog', { name: '改动记录 · ' + title })
-    for (const update of [reason, '设回看', '去掉回看']) await expect(history).toContainText(update)
   } finally {
     // 测试中途退出也要关闭自己新建的房间，不影响平台内的其他直播和回看。
     const state = await request.get(testApi + '/api/v1/live/rooms/' + roomId + '?cityCode=' + CITY)

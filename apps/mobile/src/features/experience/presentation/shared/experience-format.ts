@@ -16,13 +16,6 @@ export const EXPERIENCE_TYPE_LABELS: Record<ExperienceType, string> = {
   COURSE_TRIAL: '课程试听',
 }
 
-// The tag on each card says what kind of experience it is, so nobody mistakes it for a real device.
-export const EXPERIENCE_TYPE_TAGS: Record<ExperienceType, string> = {
-  RECORDED_DEMO: '录播演示',
-  SOFTWARE_TRIAL: '软件试用',
-  COURSE_TRIAL: '课程试听',
-}
-
 export const VENUE_DEVICE_CATEGORY_LABELS: Record<VenueDeviceCategory, string> = {
   ROBOT: '机器人',
   DRONE: '无人机',

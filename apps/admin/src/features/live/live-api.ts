@@ -1,6 +1,5 @@
 import type { ApiClient } from '@/core/http/api-client'
 import { isHttpsUrl } from '@/core/ops/media-api'
-import type { OpsChange } from '@/core/ops/ops-common'
 import { charCount } from '@/core/ui/format'
 import type { Page } from '@/core/ui/use-paged-list'
 
@@ -20,14 +19,6 @@ export const END_REASON_LABELS: Record<LiveEndReason, string> = {
   STREAM: '主播结束（服务商回调）',
   PLATFORM: '平台强制结束',
 }
-
-export const LIVE_ACTION_LABELS: Readonly<Record<string, string>> = {
-  FORCE_END: '强制结束',
-  SET_REPLAY: '设回看',
-  CLEAR_REPLAY: '去掉回看',
-}
-
-export const LIVE_SUBJECT_LABELS: Readonly<Record<string, string>> = { LIVE_ROOM: '直播间' }
 
 export const LIVE_LIMITS = { note: 200, platformName: 20 } as const
 
@@ -124,9 +115,6 @@ export function createLiveApi(http: ApiClient) {
         replayPlatformName: name || null,
         version,
       })
-    },
-    changes(roomId: string): Promise<OpsChange[]> {
-      return http.get<OpsChange[]>(`/api/v1/ops/live/rooms/${encodeURIComponent(roomId)}/changes`)
     },
   }
 }

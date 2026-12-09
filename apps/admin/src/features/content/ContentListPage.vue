@@ -14,7 +14,6 @@ import { useCityNames } from '@/core/ui/use-city-names'
 import { usePagedList } from '@/core/ui/use-paged-list'
 
 import CityPicker from './components/CityPicker.vue'
-import PlayGamesPanel from './play-games/PlayGamesPanel.vue'
 import {
   createContentOpsApi,
   type ContentFilters,
@@ -24,13 +23,13 @@ import {
 } from './content-api'
 import { CONTENT_KIND_LABELS } from './content-rules'
 
-type Tab = 'articles' | 'videos' | 'topics' | 'games'
+type Tab = 'articles' | 'videos' | 'topics'
 
 const route = useRoute()
 const router = useRouter()
 const api = createContentOpsApi(http)
 const { cityName } = useCityNames()
-const initialTab = (['articles', 'videos', 'topics', 'games'] as const).find((tab) => tab === route.query.tab) ?? 'articles'
+const initialTab = (['articles', 'videos', 'topics'] as const).find((tab) => tab === route.query.tab) ?? 'articles'
 const tab = ref<Tab>(initialTab)
 
 const articles = usePagedList<OpsContentSummary, ContentFilters>((filters, page, size) => api.articles(filters, page, size),
@@ -65,7 +64,7 @@ function openContent(row: OpsContentSummary): void {
 
 const removing = ref(false)
 
-async function removeDraft(collection: Exclude<Tab, 'games'>, row: OpsContentSummary | OpsTopicSummary): Promise<void> {
+async function removeDraft(collection: Tab, row: OpsContentSummary | OpsTopicSummary): Promise<void> {
   if (!row.deletable || removing.value) return
   removing.value = true
   try {
@@ -96,11 +95,11 @@ onMounted(() => show(tab.value))
 <template>
   <PageSection
     title="图文与视频"
-    description="管理发现频道的案例文章、科普知识、短视频、专题与趣玩关卡。"
+    description="管理发现频道的案例文章、科普知识、短视频和专题。"
   >
     <template #actions>
       <el-button @click="router.push('/content/agreements')">平台协议</el-button>
-      <el-button v-if="tab!=='games'" type="primary" data-testid="content-create" @click="create">
+      <el-button type="primary" data-testid="content-create" @click="create">
         新建{{ tab === 'articles' ? '图文' : tab === 'videos' ? '视频' : '专题' }}
       </el-button>
     </template>
@@ -301,7 +300,6 @@ onMounted(() => show(tab.value))
           </el-table-column>
         </PagedTable>
       </el-tab-pane>
-      <el-tab-pane label="趣玩关卡" name="games" lazy><PlayGamesPanel /></el-tab-pane>
     </el-tabs>
   </PageSection>
 </template>

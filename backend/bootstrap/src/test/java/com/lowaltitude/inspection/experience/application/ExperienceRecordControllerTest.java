@@ -3,7 +3,6 @@ package com.lowaltitude.inspection.experience.application;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -31,7 +30,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * 体验记录控制器（S5-4；2026-12-06 起只有试用和试听）：从令牌里取账号和角色，把请求转成服务的参数，把结果和业务拒绝转成契约里的状态码。
+ * 体验记录控制器（S5-4）：从令牌里取账号和角色，把请求转成服务的参数，把结果和业务拒绝转成契约里的状态码。
  * 没带令牌时的 401 由安全过滤器给出（AuthenticationSecurityIntegrationTest）。
  */
 class ExperienceRecordControllerTest {
@@ -73,7 +72,7 @@ class ExperienceRecordControllerTest {
                             .content("{\"experienceId\":\"" + SOFTWARE + "\"}"))
                     .andExpect(status().is(expected))
                     .andExpect(jsonPath("$.status").value("ACTIVE"))
-                    .andExpect(jsonPath("$.expiresAt").value("2026-11-22T02:21:00Z"));
+                    .andExpect(jsonPath("$.result").doesNotHaveJsonPath());
         }
         mockMvc.perform(post("/api/v1/experience/records/" + RECORD + "/end").principal(customer))
                 .andExpect(status().isOk())
@@ -83,7 +82,7 @@ class ExperienceRecordControllerTest {
     @Test
     void myRecordsUseTheContractDefaults() throws Exception {
         when(service.listRecords(SUBJECT, null, 1, 20))
-                .thenReturn(new ExperienceRecordPageView(1, 20, 1, false, List.of(trial(ExperienceRecordStatus.ENDED))));
+                .thenReturn(new ExperienceRecordPageView(1, 20, 1, false, List.of(trial(ExperienceRecordStatus.ACTIVE))));
         when(service.listRecords(SUBJECT, SOFTWARE, 1, 1))
                 .thenReturn(new ExperienceRecordPageView(1, 1, 0, false, List.of()));
 
@@ -101,15 +100,10 @@ class ExperienceRecordControllerTest {
     @Test
     void rejectionsUseTheContractCodes() throws Exception {
         when(service.readRecord(eq(SUBJECT), any())).thenThrow(new ExperienceRecordException(Error.NOT_FOUND));
-        when(service.endTrial(SUBJECT, RECORD)).thenThrow(new ExperienceRecordException(Error.NOT_TRIAL));
         when(service.startTrial(SUBJECT, DEMO)).thenThrow(new ExperienceRecordException(Error.NOT_RECORDABLE));
-
         mockMvc.perform(get("/api/v1/experience/records/" + RECORD).principal(customer))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_NOT_FOUND"));
-        mockMvc.perform(post("/api/v1/experience/records/" + RECORD + "/end").principal(customer))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("EXPERIENCE_NOT_TRIAL"));
         mockMvc.perform(post("/api/v1/experience/trials")
                         .principal(customer)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -130,6 +124,17 @@ class ExperienceRecordControllerTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/experience/records"))
                 .andExpect(status().isForbidden());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void recordsDoNotAcceptDirectSubmissions() throws Exception {
+        mockMvc.perform(post("/api/v1/experience/records")
+                        .principal(customer)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isMethodNotAllowed());
 
         verifyNoInteractions(service);
     }

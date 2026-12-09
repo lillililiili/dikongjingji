@@ -7,7 +7,7 @@ import { confirmAction, showError } from '@/core/ui/feedback'
 import PageSection from '@/core/ui/PageSection.vue'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import { usePagedList } from '@/core/ui/use-paged-list'
-import { actionLabels, agreements, agreementTypes, statusLabels, type Agreement, type AgreementHeader, type Draft } from './agreements'
+import { agreements, agreementTypes, statusLabels, type Agreement, type AgreementHeader, type Draft } from './agreements'
 
 const list = usePagedList((f: {doc: string}, page, size) => agreements.list(f.doc, page, size), {doc:''})
 const saved = ref<Agreement>()
@@ -115,9 +115,6 @@ onMounted(list.load)
           <p v-if="!draft.sections.length">尚未录入正文</p>
           <section v-for="(section,index) in draft.sections" :key="index"><h3>{{ section.title }}</h3><p>{{ section.body }}</p></section>
         </article>
-        <details v-if="saved?.history.length"><summary>操作记录</summary>
-          <p v-for="entry in saved.history" :key="entry.revision">{{ new Date(entry.changedAt).toLocaleString('zh-CN') }} · {{ entry.operatorName }} · {{ actionLabels[entry.action] }}</p>
-        </details>
         <el-alert v-if="problem" :title="problem" type="error" :closable="false" />
       </template>
       <template #footer><el-button :disabled="busy" @click="draft=undefined">关闭</el-button>
@@ -134,5 +131,4 @@ onMounted(list.load)
 fieldset { border:1px solid var(--el-border-color); border-radius:6px; margin:0 0 16px; padding:12px; }
 .agreement-preview { overflow-wrap:anywhere; }
 .agreement-preview p { white-space:pre-wrap; line-height:1.7; }
-details { margin:16px 0; }
 </style>

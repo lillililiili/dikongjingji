@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.lowaltitude.inspection.trade.application.TradeAftersaleService.ApplyCommand;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleService.ApplyResult;
+import com.lowaltitude.inspection.trade.application.TradeAftersaleService.ReturnLineCommand;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleService.StoredImage;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleEligibilityView;
 import com.lowaltitude.inspection.trade.application.TradeAftersaleViews.AftersaleImageUploadView;
@@ -51,9 +52,16 @@ public final class TradeAftersaleController {
             @RequestHeader("Idempotency-Key") UUID idempotencyKey,
             @RequestBody ApplyAftersaleRequest request
     ) {
+        List<ReturnLineCommand> returnLines = request.returnLines() == null
+                ? null
+                : request.returnLines().stream()
+                        .map(line -> line == null || line.quantity() == null
+                                ? new ReturnLineCommand(null, 0)
+                                : new ReturnLineCommand(line.lineId(), line.quantity()))
+                        .toList();
         ApplyResult result = aftersales.apply(TradeAftersaleSubjects.customer(authentication), orderId, idempotencyKey,
                 new ApplyCommand(request.kind(), request.reason(), request.description(), request.requestedMinor(),
-                        request.imageIds()));
+                        request.imageIds(), returnLines));
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .eTag(Integer.toString(result.aftersale().version()))
                 .body(result.aftersale());
@@ -122,8 +130,11 @@ public final class TradeAftersaleController {
                 .body(image.content());
     }
 
+    record ApplyLineRequest(UUID lineId, Integer quantity) {
+    }
+
     record ApplyAftersaleRequest(String kind, String reason, String description, Long requestedMinor,
-                                 List<UUID> imageIds) {
+                                 List<UUID> imageIds, List<ApplyLineRequest> returnLines) {
     }
 
     record ReturnShipmentRequest(String carrierName, String trackingNo) {

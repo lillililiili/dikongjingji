@@ -16,7 +16,6 @@ describe('商家收款账户', () => {
     await api.list({ keyword: '', registered: '' }, 1, 20)
     await api.save(ORG, ' 1900000101 ', true, null)
     await api.save(ORG, '1900000101', false, 3)
-    await api.operations(ORG)
 
     expect(requests[0]?.url).toBe('/api/v1/ops/merchant-accounts?keyword=%E6%9C%BA%E5%99%A8%E4%BA%BA'
       + '&registered=false&page=1&size=20')
@@ -25,7 +24,7 @@ describe('商家收款账户', () => {
     expect(requests[2]?.url).toBe(`/api/v1/ops/merchant-accounts/${ORG}`)
     expect(jsonBody(requests[2])).toEqual({ subMchid: '1900000101', active: true, version: null })
     expect(jsonBody(requests[3])).toEqual({ subMchid: '1900000101', active: false, version: 3 })
-    expect(requests[4]?.url).toBe(`/api/v1/ops/merchant-accounts/${ORG}/operations`)
+    expect(requests).toHaveLength(4)
   })
 
   it('二级商户号 8–32 位数字；占位号段只在开发环境能用（页面提示，后端拒绝）', async () => {

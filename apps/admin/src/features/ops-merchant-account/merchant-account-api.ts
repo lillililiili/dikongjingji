@@ -6,14 +6,6 @@ import type { Page } from '@/core/ui/use-paged-list'
 
 // 契约 contracts/openapi-ops-catalog.yaml 1.0.0 的商家收款账户部分（交易模块，二级商户号）。
 
-export type OpsMerchantAccountAction = 'REGISTER' | 'CHANGE' | 'IMPORT'
-
-export const MERCHANT_ACCOUNT_ACTION_LABELS: Record<OpsMerchantAccountAction, string> = {
-  REGISTER: '登记',
-  CHANGE: '修改',
-  IMPORT: '批量导入',
-}
-
 export interface OpsMerchantAccount {
   organizationId: string
   organizationCode: string
@@ -24,14 +16,6 @@ export interface OpsMerchantAccount {
   active: boolean
   updatedAt: string | null
   version: number | null
-}
-
-export interface OpsMerchantAccountOperation {
-  operationId: string
-  action: OpsMerchantAccountAction
-  detail: string
-  operatorName: string
-  occurredAt: string
 }
 
 export interface MerchantAccountFilters {
@@ -64,9 +48,6 @@ export function createMerchantAccountApi(http: ApiClient) {
     save(organizationId: string, subMchid: string, active: boolean, version: number | null):
     Promise<OpsMerchantAccount> {
       return http.put<OpsMerchantAccount>(one(organizationId), { subMchid: subMchid.trim(), active, version })
-    },
-    operations(organizationId: string): Promise<OpsMerchantAccountOperation[]> {
-      return http.get<OpsMerchantAccountOperation[]>(`${one(organizationId)}/operations`)
     },
   }
 }

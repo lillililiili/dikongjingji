@@ -287,8 +287,6 @@ async function ops() {
   check('its trial lesson plays the https video', trial.json?.lessons?.[0]?.playUrl === 'https://cdn.example.com/1.mp4', trial.json);
   r = await call('POST', `/api/v1/ops/courses/${id}/unlist`, { token: operator, body: { version: r.json.version } });
   check('ops unlists the course', r.json?.status === 'UNLISTED' && !(await call('GET', '/api/v1/courses?cityCode=370500')).json.items.some((c) => c.courseId === id), r.json);
-  r = await call('GET', `/api/v1/ops/courses/${id}/changes`, { token: operator });
-  check('every change is recorded', r.json?.map((c) => c.action).join() === 'UNLIST,UPDATE,LIST,OUTLINE,UPDATE,OUTLINE,UPDATE,CREATE', r.json?.map((c) => c.action));
   check('a customer cannot use ops', (await call('GET', '/api/v1/ops/courses', { token: await login('dev-customer') })).status === 403);
 }
 

@@ -55,15 +55,47 @@ public final class ProviderOrganizationController {
                 request.version()), member.operator());
     }
 
+    @PutMapping(ORGANIZATION + "/qualification/draft")
+    public OwnOrganizationView saveDraft(Authentication authentication,
+                                                   @RequestBody DraftRequest request) {
+        Member member = member(authentication);
+        return service.saveDraft(member.organizationId(), new OrganizationOnboardingService.QualificationDraft(
+                request.subjectName(), request.licenseNumber(), request.businessScope(), request.qualificationNote(),
+                request.version()), member.operator());
+    }
+
+    @PostMapping(ORGANIZATION + "/qualification/withdraw")
+    public OwnOrganizationView withdraw(Authentication authentication, @RequestBody RevisionRequest request) {
+        Member member = member(authentication);
+        return service.reopenMaterials(member.organizationId(), request.version(), true, member.operator());
+    }
+
+    @PostMapping(ORGANIZATION + "/qualification/change")
+    public OwnOrganizationView change(Authentication authentication, @RequestBody RevisionRequest request) {
+        Member member = member(authentication);
+        return service.reopenMaterials(member.organizationId(), request.version(), false, member.operator());
+    }
+
+    @PutMapping(ORGANIZATION + "/attachments/{attachmentId}/purpose")
+    public OwnOrganizationView classify(Authentication authentication, @PathVariable UUID attachmentId, @RequestBody PurposeRequest request) {
+        Member member = member(authentication);
+        return service.classifyAttachment(member.organizationId(), attachmentId, request.purpose(), member.operator());
+    }
+
+    record DraftRequest(String subjectName, String licenseNumber, String businessScope, String qualificationNote,
+                        Integer version) { }
+    record RevisionRequest(Integer version) { }
+    record PurposeRequest(String purpose) { }
+
     @PostMapping(path = ORGANIZATION + "/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<OwnOrganizationView> addAttachment(Authentication authentication,
-                                                             @RequestPart("file") MultipartFile file) throws IOException {
+                                                             @RequestPart(value = "purpose", required = false) String purpose, @RequestPart("file") MultipartFile file) throws IOException {
         Member member = member(authentication);
         if (file.isEmpty() || file.getSize() > OrganizationOnboardingService.MAX_FILE_BYTES) {
             throw new IllegalArgumentException("file size is invalid");
         }
         return ResponseEntity.status(201).body(service.addAttachment(member.organizationId(),
-                file.getOriginalFilename(), file.getBytes(), member.operator()));
+                file.getOriginalFilename(), file.getBytes(), purpose == null ? "SUPPORTING" : purpose, member.operator()));
     }
 
     @DeleteMapping(ORGANIZATION + "/attachments/{attachmentId}")

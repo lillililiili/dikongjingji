@@ -1,6 +1,5 @@
 package com.lowaltitude.inspection.activity.application;
 
-import java.util.List;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.activity.application.OpsActivityController.ActivityRequest;
@@ -14,7 +13,6 @@ import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.Oper
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.ProviderActivityTicketPage;
 import com.lowaltitude.inspection.ops.OpsActors;
 import com.lowaltitude.inspection.ops.ProviderActor;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -101,12 +99,6 @@ public final class ProviderActivityController {
                                    @RequestBody VersionRequest request) {
         ProviderActor actor = actors.provider(authentication);
         return service.offlineForOrganizer(actor.organizationId(), activityId, request.version(), operator(actor));
-    }
-
-    @GetMapping(ACTIVITY + "/changes")
-    public List<OpsChangeView> changes(Authentication authentication, @PathVariable UUID activityId) {
-        ProviderActor actor = actors.provider(authentication);
-        return service.changesForOrganizer(actor.organizationId(), activityId);
     }
 
     @PostMapping(ACTIVITY + "/sessions")

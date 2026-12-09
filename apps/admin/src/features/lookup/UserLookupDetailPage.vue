@@ -77,7 +77,7 @@ onMounted(() => {
     <template v-else-if="user">
       <el-descriptions :column="3" border data-testid="user-lookup-basics">
         <el-descriptions-item label="账号 ID">{{ user.id }}</el-descriptions-item>
-        <el-descriptions-item label="登录名">{{ user.loginName }}</el-descriptions-item>
+        <el-descriptions-item label="用户名">{{ user.loginName }}</el-descriptions-item>
         <el-descriptions-item label="手机号">{{ user.maskedPhone ?? '未绑定' }}</el-descriptions-item>
         <el-descriptions-item label="注册方式">{{ label(REGISTERED_VIA_LABELS, user.registeredVia) }}</el-descriptions-item>
         <el-descriptions-item label="角色">

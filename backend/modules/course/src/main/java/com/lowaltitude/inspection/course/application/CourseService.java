@@ -74,7 +74,7 @@ public class CourseService {
     private final CoursePorts.Payments payments;
     private final CoursePorts.Activities activities;
     private final CoursePorts.Organizations organizations;
-    private final CoursePorts.ExperienceItems experienceItems;
+    private final CoursePorts.TrialEntries trialEntries;
     private final Clock clock;
 
     CourseService(
@@ -82,14 +82,14 @@ public class CourseService {
             CoursePorts.Payments payments,
             CoursePorts.Activities activities,
             CoursePorts.Organizations organizations,
-            CoursePorts.ExperienceItems experienceItems,
+            CoursePorts.TrialEntries trialEntries,
             Clock clock
     ) {
         this.mapper = mapper;
         this.payments = payments;
         this.activities = activities;
         this.organizations = organizations;
-        this.experienceItems = experienceItems;
+        this.trialEntries = trialEntries;
         this.clock = clock;
     }
 
@@ -239,7 +239,7 @@ public class CourseService {
             throw new IllegalArgumentException("exactly one of courseId and experienceItemId is required");
         }
         CourseRow row = courseId != null ? mapper.findCourse(courseId) : mapper.findCourseByExperience(experienceItemId);
-        if (experienceItemId != null && !experienceItems.isPublishedCourseTrial(experienceItemId)) {
+        if (experienceItemId != null && !trialEntries.isPublishedCourseTrial(experienceItemId)) {
             throw new CourseException(Error.NOT_FOUND);
         }
         if (row == null || !isOnline(row) || !isOpen(row)) {

@@ -16,7 +16,7 @@ export interface ExperienceItemDetail {
   videoUrl?: string | null
 }
 
-export type ExperienceRecordStatus = 'COMPLETED' | 'UNFINISHED' | 'ACTIVE' | 'ENDED' | 'EXPIRED'
+export type ExperienceRecordStatus = 'ACTIVE' | 'ENDED' | 'EXPIRED'
 
 export interface ExperienceRecordItem {
   experienceId: string

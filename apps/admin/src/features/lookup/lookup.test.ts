@@ -146,6 +146,8 @@ describe('订单查询、用户查询', () => {
   it('用户详情能跳到这个人的订单', async () => {
     const { wrapper, router } = await mountAt('/lookup/users/u-1')
 
+    expect(wrapper.text()).toContain('用户名')
+    expect(wrapper.text()).not.toContain('登录名')
     expect(wrapper.text()).toContain('注销冷静期')
     expect(wrapper.text()).toContain('东营示例物流公司')
     await wrapper.get('[data-testid="user-lookup-orders"]').trigger('click')

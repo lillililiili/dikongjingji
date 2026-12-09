@@ -2,6 +2,7 @@
 import { onLoad, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
+import { buildCourseTrialUrl as buildCoursePlaybackUrl } from '@/features/course/navigation/course-routes'
 import { experienceCityCode } from '@/features/experience/application/experience-city'
 import { EXPERIENCE_PREVIEW_ENABLED } from '@/features/experience/application/experience-preview'
 import type { ExperienceType } from '@/features/experience/domain/experience'
@@ -45,6 +46,10 @@ function openTrial(type: ExperienceType, experienceId: string, recordId: string 
   uni.navigateTo({ url })
 }
 
+function playCourse(experienceItemId: string): void {
+  uni.navigateTo({ url: buildCoursePlaybackUrl({ experienceItemId }) })
+}
+
 function openProduct(productId: string): void {
   uni.navigateTo({ url: buildMallProductUrl(productId, experienceCityCode(cityStore.currentCity)) })
 }
@@ -83,6 +88,7 @@ onReachBottom(() => {
     @back="goBack"
     @login="openLogin"
     @open-trial="openTrial"
+    @play-course="playCourse"
     @open-product="openProduct"
     @open-booking="openBooking"
     @open-all-bookings="openAllBookings"

@@ -11,7 +11,6 @@ import com.lowaltitude.inspection.live.application.LiveOpsService.OpsLiveRoomPag
 import com.lowaltitude.inspection.live.application.LiveOpsService.OpsLiveRoomView;
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -86,12 +85,6 @@ public final class OpsLiveController {
         OpsActor actor = actors.operator(authentication);
         return service.setReplay(roomId, request.replayUrl(), request.replayPlatformName(), request.version(),
                 actor.accountId(), actor.displayName());
-    }
-
-    @GetMapping(ROOMS + "/{roomId}/changes")
-    public List<OpsChangeView> changes(Authentication authentication, @PathVariable UUID roomId) {
-        actors.operator(authentication);
-        return service.changes(roomId);
     }
 
     /**

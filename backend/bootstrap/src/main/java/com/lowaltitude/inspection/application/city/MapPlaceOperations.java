@@ -7,7 +7,6 @@ import com.lowaltitude.inspection.ops.common.OpsError;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -23,7 +22,6 @@ public class MapPlaceOperations {
     public record Place(UUID id, String cityCode, String cityName, String name, String address, double latitude,
                         double longitude, int sortOrder, boolean published, boolean sample, int version, boolean deletable) {}
     public record Page(int page, int size, long total, boolean hasMore, List<Place> items) {}
-    public record Change(int version, String operatorName, OffsetDateTime changedAt, Place previous, Place current) {}
 
     // 预置和历史地点可能没有新建快照。只有能逐版本证明从未启用的运营自建地点才可清理。
     private static final String DELETABLE = """
@@ -130,18 +128,6 @@ public class MapPlaceOperations {
         public String message() { return "只能删除运营新建且从未启用的地点"; }
     }
 
-    @Transactional(readOnly = true)
-    public List<Change> changes(UUID id) {
-        if (!Boolean.TRUE.equals(db.queryForObject("SELECT EXISTS (SELECT 1 FROM platform_map_place WHERE management_id=?)",
-                Boolean.class, id))) throw new CityOperationException(CityOperationException.Error.NOT_FOUND);
-        return db.query("""
-                SELECT version,operator_name,changed_at,previous_value,current_value FROM platform_map_place_change
-                WHERE management_id=? ORDER BY version DESC LIMIT 50
-                """, (r,n) -> new Change(r.getInt("version"), r.getString("operator_name"),
-                r.getObject("changed_at",OffsetDateTime.class), decoded(r.getString("previous_value")),
-                decoded(r.getString("current_value"))), id);
-    }
-
     private Place get(UUID id, boolean lock) {
         return db.query(FIELDS + FROM + " WHERE p.management_id=? AND p.deleted_at IS NULL" + (lock ? " FOR UPDATE OF p" : ""),
                 MapPlaceOperations::row, id).stream().findFirst()
@@ -171,10 +157,5 @@ public class MapPlaceOperations {
     private String encoded(Place place) {
         try { return json.writeValueAsString(place); }
         catch (JsonProcessingException e) { throw new IllegalStateException("Unable to encode place history", e); }
-    }
-    private Place decoded(String value) {
-        if (value == null) return null;
-        try { return json.readValue(value, Place.class); }
-        catch (JsonProcessingException e) { throw new IllegalStateException("Invalid place history", e); }
     }
 }

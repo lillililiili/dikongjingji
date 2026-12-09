@@ -898,7 +898,8 @@ class TradeRefundServiceTest {
             @Override
             public void onRefunded(UUID orderId, UUID sourceRef, Refunded refund) {
                 told.add("refunded " + orderId + " " + refund.amountMinor() + " full=" + refund.fullyRefunded()
-                        + " restock=" + refund.goodsRestockable());
+                        + " unshipped=" + refund.goodsRestockable()
+                        + " lines=" + refund.restockQuantities());
             }
         };
         TradeSourceMapper sources = mock(TradeSourceMapper.class);
@@ -927,26 +928,27 @@ class TradeRefundServiceTest {
         service.apply(result(cancel, RefundState.SUCCESS), "REFUND_NOTIFIED");
         service.apply(result(cancel, RefundState.SUCCESS), "REFUND_QUERIED");
         assertThat(told).containsExactly(
-                "refunded " + unshipped + " " + PAID + " full=true restock=true",
+                "refunded " + unshipped + " " + PAID + " full=true unshipped=true lines={}",
                 "fully refunded " + unshipped + " " + BUYER);
         told.clear();
 
-        // 收货后商家部分退款：货在买家手里，不回库，也没退完。
+        // 收货后商家部分退款（保留 1 件不退货）：不回库，也没退完。
         UUID completed = store.order(BUYER, "COMPLETED");
+        UUID offerA = UUID.fromString("c4000000-0000-4000-8000-000000000001");
         service.merchantRefund(MERCHANT, OPERATOR, completed, KEY_2, 41_000L, "少发一件");
         service.apply(result(store.refundByKey(completed, KEY_2), RefundState.SUCCESS), "REFUND_NOTIFIED");
-        assertThat(told).containsExactly("refunded " + completed + " 41000 full=false restock=false");
+        assertThat(told).containsExactly("refunded " + completed + " 41000 full=false unshipped=false lines={}");
         told.clear();
 
-        // 退货退款验收、没勾“报废”：剩下的全退完，货回来了，能回库。
+        // 随后退货退款剩下 1 件并验收完好入库 1 件：即使此时整单金额退满，unshipped 仍为 false，只按验收件数回补 1 件（修复 RSK-H06）。
         Refund returned = store.refundByKey(completed, KEY_2);
         service.merchantRefund(MERCHANT, OPERATOR, completed, KEY_3, PAID - 41_000L, "退货退款");
         Refund rest = store.refundByKey(completed, KEY_3);
-        store.aftersaleRestock.add(rest.id);
+        store.aftersaleRestock.put(rest.id, Map.of(offerA, 1));
         service.apply(result(rest, RefundState.SUCCESS), "REFUND_NOTIFIED");
         assertThat(returned.status).isEqualTo("SUCCEEDED");
         assertThat(told).containsExactly(
-                "refunded " + completed + " " + (PAID - 41_000L) + " full=true restock=true",
+                "refunded " + completed + " " + (PAID - 41_000L) + " full=true unshipped=false lines={" + offerA + "=1}",
                 "fully refunded " + completed + " " + BUYER);
         // 没接监听者时什么都不做。
         new TradeRefundService(store.refundMapper, store.orderMapper, orderService, () -> channel,
@@ -965,6 +967,49 @@ class TradeRefundServiceTest {
 
         assertThat(store.order(orderId).refundedMinor).isEqualTo(41_000);
         assertThat(store.order(orderId).status).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void shippedOrderWithUnrefundedShippingCompletesWhenAllGoodsAreReturned() {
+        List<String> completionEvents = new ArrayList<>();
+        service.useCompletions(new TradeCompletionEvents(store.orderMapper, () -> List.of(new TradeOrderCompletionListener() {
+            @Override
+            public void onCompleted(CompletedOrder order) {
+                completionEvents.add("completed:" + order.orderId());
+            }
+
+            @Override
+            public void onFullyRefunded(UUID orderId, UUID buyerId, Instant at) {
+                completionEvents.add("fullyRefunded:" + orderId);
+            }
+        })));
+        UUID orderId = store.order(BUYER, "SHIPPED");
+        // 第一笔部分退货（600 元，还有剩余商品未退）：订单保持待收货 SHIPPED。
+        service.merchantRefund(MERCHANT, OPERATOR, orderId, KEY, 60_000L, "售后退货退款 AS01");
+        Refund first = store.refundByKey(orderId, KEY);
+        clock.now = NOW.plusSeconds(60);
+        assertThat(service.apply(result(first, RefundState.SUCCESS), "REFUND_NOTIFIED")).isEqualTo(Applied.APPLIED);
+        assertThat(store.order(orderId).status).isEqualTo("SHIPPED");
+        assertThat(store.order(orderId).completedAt).isNull();
+
+        // 最后一笔商品退货（690 元，首程运费 120 元不退，售后单结算为已退款后整单商品件数全部退完）：订单从 SHIPPED 自动收尾为 COMPLETED，且不误发赠课。
+        service.merchantRefund(MERCHANT, OPERATOR, orderId, KEY_2, 69_000L, "售后退货退款 AS02");
+        Refund second = store.refundByKey(orderId, KEY_2);
+        service.useSettlements(() -> (refundId, succeeded, at) -> {
+            if (succeeded && second.id.equals(refundId)) {
+                store.ordersWithAllGoodsReturned.add(orderId);
+            }
+        });
+        clock.now = NOW.plusSeconds(120);
+        assertThat(service.apply(result(second, RefundState.SUCCESS), "REFUND_NOTIFIED")).isEqualTo(Applied.APPLIED);
+
+        Order finished = store.order(orderId);
+        assertThat(finished.status).isEqualTo("COMPLETED");
+        assertThat(finished.refundedMinor).isEqualTo(129_000L);
+        assertThat(finished.completedAt).isEqualTo(NOW.plusSeconds(120));
+        assertThat(store.transitions).last().isEqualTo(
+                new Transition(orderId, "SHIPPED", "COMPLETED", "REFUND_NOTIFIED", null, NOW.plusSeconds(120)));
+        assertThat(completionEvents).isEmpty();
     }
 
     // 子商户号、支付单号、金额对不上：不改退款单和订单，等人工核对；之后对得上的结果照常处理。
@@ -1421,6 +1466,7 @@ class TradeRefundServiceTest {
         long refundedMinor;
         Instant payBefore;
         Instant paidAt;
+        Instant completedAt;
         Instant closedAt;
         Instant createdAt;
         int version;
@@ -1442,7 +1488,7 @@ class TradeRefundServiceTest {
         TradeOrderMapper.OrderRow toOrderRow() {
             return new TradeOrderMapper.OrderRow(id, orderNo, buyerId, merchantId, "LOCAL_STORE", "示例机器人商家",
                     "MALL", null, status, "EXPRESS", payableMinor, 0, payableMinor, paidMinor, refundedMinor, "CNY", null,
-                    payBefore, paidAt, null, null, closedAt, createdAt, version);
+                    payBefore, paidAt, null, completedAt, closedAt, createdAt, version);
         }
 
         TradeRefundMapper.RefundOrderRow toRefundOrderRow() {
@@ -1492,7 +1538,8 @@ class TradeRefundServiceTest {
      */
     private final class Store {
         /** 售后退货验收、商家没勾“报废”的退款（真实库里是 trade_aftersale.restock）。 */
-        final Set<UUID> aftersaleRestock = new java.util.HashSet<>();
+        final Map<UUID, Map<UUID, Integer>> aftersaleRestock = new LinkedHashMap<>();
+        final Set<UUID> ordersWithAllGoodsReturned = new HashSet<>();
 
         final Map<UUID, Order> orders = new LinkedHashMap<>();
         final List<Payment> payments = new ArrayList<>();
@@ -1625,11 +1672,24 @@ class TradeRefundServiceTest {
         private final class RefundMapper implements TradeRefundMapper {
 
             @Override
-            public boolean goodsRestockable(UUID orderId, UUID refundId) {
+            public boolean unshippedOrder(UUID orderId) {
                 Order order = orders.get(orderId);
                 boolean handedOver = order.handedOver || transitions.stream().anyMatch(transition ->
                         transition.orderId().equals(orderId) && Set.of("SHIPPED", "COMPLETED").contains(transition.to()));
-                return !handedOver || aftersaleRestock.contains(refundId);
+                return !handedOver;
+            }
+
+            @Override
+            public List<RestockOfferRow> findAftersaleRestockOffers(UUID refundId) {
+                Map<UUID, Integer> offers = aftersaleRestock.getOrDefault(refundId, Map.of());
+                return offers.entrySet().stream()
+                        .map(entry -> new RestockOfferRow(entry.getKey(), entry.getValue()))
+                        .toList();
+            }
+
+            @Override
+            public boolean allOrderGoodsReturned(UUID orderId) {
+                return ordersWithAllGoodsReturned.contains(orderId);
             }
 
             @Override
@@ -1670,6 +1730,9 @@ class TradeRefundServiceTest {
                 Order order = order(orderId);
                 order.refundedMinor += amountMinor;
                 order.status = status;
+                if ("COMPLETED".equals(status) && order.completedAt == null) {
+                    order.completedAt = at;
+                }
                 order.version++;
                 // refunded_minor <= paid_minor：多记一次就违反约束。
                 order.check();

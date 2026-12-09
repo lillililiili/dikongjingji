@@ -1,5 +1,5 @@
 import type { ExperienceApi } from '../data/experience-api'
-import type { ExperienceType, ProductExperiences } from '../domain/experience'
+import type { ProductExperiences } from '../domain/experience'
 import { buildVenueDetailUrl, buildVenueDevicesUrl } from '../navigation/experience-routes'
 
 import { resolveExperienceIntent } from './experience-intent'
@@ -8,8 +8,6 @@ import { resolveExperienceIntent } from './experience-intent'
 // tried before buying, read from the experience module by the product's stable id. The mall page
 // only shows what this returns; it does not know experience items or venues.
 
-// The two ways of the board, in its order. Software trials and course previews are not 先体验
-// of a product on the board, so they get no pill.
 export type ProductExperienceWay = 'RECORDED_DEMO' | 'VENUE'
 
 const WAY_LABELS: Record<ProductExperienceWay, string> = {
@@ -40,8 +38,7 @@ export interface ProductExperienceView {
 
 /** The block of a product, or null when there is no way to try it here (block and button hidden). */
 export function toProductExperienceView(data: ProductExperiences): ProductExperienceView | null {
-  const firstOf = (type: ExperienceType) => data.experiences.find((item) => item.type === type) ?? null
-  const demo = firstOf('RECORDED_DEMO')
+  const demo = data.experiences.find((item) => item.type === 'RECORDED_DEMO')
   const venue = data.venues[0] ?? null
   const targets: Array<[ProductExperienceWay, string | null, string, string | null]> = [
     ['RECORDED_DEMO', demo?.experienceId ?? null, demo?.title ?? '', demo?.summary ?? null],
@@ -66,13 +63,8 @@ function venueNoteOf(firstName: string, count: number): string {
 
 export type ProductExperienceAction =
   | { kind: 'NAVIGATE'; url: string }
-  | { kind: 'NOTICE'; message: string }
   | { kind: 'NONE' }
 
-/**
- * What a way does: a venue opens its page (到馆预约 is built); an online experience goes through the
- * experience gate, which opens the recorded demo on preview builds.
- */
 export function resolveProductExperiencePill(
   pill: Pick<ProductExperiencePill, 'way' | 'targetId'>,
   cityCode: string,
@@ -85,14 +77,6 @@ export function resolveProductExperiencePill(
   )
   if (resolution.action === 'NAVIGATE') return { kind: 'NAVIGATE', url: resolution.url }
   return { kind: 'NONE' }
-}
-
-/**
- * Board PdFull: 录播演示 and 到馆体验 open the 选择体验方式 sheet (board ExpPick), which says what each
- * way is before the user goes.
- */
-export function pillOpensPicker(_pill: Pick<ProductExperiencePill, 'way'>): boolean {
-  return true
 }
 
 /** 馆内展示设备 of the venue in the note. */

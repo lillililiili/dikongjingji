@@ -294,7 +294,7 @@ class ActivityCatalogReadServiceTest {
                 null, null,
                 "东营低空与机器人体验馆", "东营区示例路 66 号", 37.4487, 118.5823,
                 null, "8–15 岁，由监护人代报名并到场", "陪同家长不用报名", " ",
-                waitlistAllowed, true, "到场请出示报名凭证\n请提前 15 分钟签到");
+                waitlistAllowed, true, "到场请出示报名凭证\n请提前 15 分钟签到", "三栋集合");
     }
 
     private static StoredActivitySession session(

@@ -62,6 +62,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
@@ -534,10 +535,6 @@ public class GlobalExceptionHandler {
             case NOT_RECORDABLE -> {
                 code = "EXPERIENCE_NOT_RECORDABLE";
                 message = "这个体验项目暂时不能记录";
-            }
-            case NOT_TRIAL -> {
-                code = "EXPERIENCE_NOT_TRIAL";
-                message = "只有试用和试听可以结束";
             }
             default -> throw new IllegalStateException("unhandled experience record error " + exception.error());
         }
@@ -1279,6 +1276,15 @@ public class GlobalExceptionHandler {
                 .body(new ApiError(code, message, traceId(request)));
     }
 
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiError> handleUnsupportedMethod(
+            HttpRequestMethodNotSupportedException exception,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(exception.getStatusCode()).headers(exception.getHeaders())
+                .body(new ApiError("COMMON_METHOD_NOT_ALLOWED", "不支持该请求方法", traceId(request)));
+    }
+
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<ApiError> handleNoResource(
             NoResourceFoundException exception,
@@ -1415,7 +1421,17 @@ public class GlobalExceptionHandler {
             case QUALIFICATION_INCOMPLETE -> {
                 status = HttpStatus.CONFLICT;
                 code = "OPS_QUALIFICATION_INCOMPLETE";
-                message = "审核通过前至少要上传一份资质附件";
+                message = "请先上传营业执照，再提交审核";
+            }
+            case QUALIFICATION_LOCKED -> {
+                status = HttpStatus.CONFLICT;
+                code = "OPS_QUALIFICATION_LOCKED";
+                message = "此版本只读，请刷新后按当前状态办理";
+            }
+            case QUALIFICATION_SELF_REVIEW -> {
+                status = HttpStatus.FORBIDDEN;
+                code = "OPS_QUALIFICATION_SELF_REVIEW";
+                message = "本版申请由当前账号提交，请由另一位平台运营人员审核";
             }
             case ATTACHMENT_LIMIT -> {
                 status = HttpStatus.CONFLICT;
@@ -1525,7 +1541,12 @@ public class GlobalExceptionHandler {
             case PRODUCT_NOT_DELETABLE -> {
                 status = HttpStatus.CONFLICT;
                 code = "OPS_PRODUCT_NOT_DELETABLE";
-                message = "仅可删除自行创建、从未上架且没有业务引用或导入记录的商品草稿";
+                message = "仅可删除自行创建、从未上架且无共售供给、业务引用或导入记录的商品草稿";
+            }
+            case OFFER_NOT_DELETABLE -> {
+                status = HttpStatus.CONFLICT;
+                code = "OPS_OFFER_NOT_DELETABLE";
+                message = "仅可删除已停用且未被订单、购物车或询价引用的供给";
             }
             default -> throw new IllegalStateException("unmapped mall ops error " + exception.error());
         }

@@ -287,7 +287,7 @@ async function main() {
     const operator = await login('dev-operator', process.env.DEV_OPERATOR_PASSWORD);
     const detail = (await call('GET', `/api/v1/ops/provider-profiles/${YUNYI}`, { token: operator })).json;
     r = await call('POST', `/api/v1/ops/provider-profiles/${YUNYI}/review`, { token: operator, body: { decision: 'APPROVE', version: detail.version } });
-    check('the operator approves it', r.status === 200 && r.json.status === 'APPROVED' && r.json.changes.length === 2, r.json);
+    check('the operator approves it', r.status === 200 && r.json.status === 'APPROVED', r.json);
     r = await call('GET', `/api/v1/providers/${YUNYI}?cityCode=370500`);
     check('the approved profile is on the provider page', r.json.profile?.legalEntity === '示例云翼科技有限公司', r.json.profile);
   } else {

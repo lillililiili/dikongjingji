@@ -82,9 +82,6 @@ export const PUBLISH_FIELD_LABELS: Readonly<Record<string, string>> = {
   steps: '服务流程',
 }
 
-export const CHANGE_ACTION_LABELS: Readonly<Record<string, string>> = { PUBLISH: '上架', OFFLINE: '下架' }
-export const CHANGE_SUBJECT_LABELS: Readonly<Record<string, string>> = { SERVICE: '服务' }
-
 export type LabelList = 'tags' | 'capabilities' | 'scopes' | 'steps' | 'guarantees'
 export type LineList = 'priceRows' | 'outputs' | 'serviceModes' | 'terms'
 

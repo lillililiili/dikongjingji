@@ -94,46 +94,6 @@ test('商品基本资料的未保存输入会保护规格和上架状态，可�
   await expect(page.getByRole('tab', { name: /^规格/ })).toHaveAttribute('aria-selected', 'true')
 })
 
-for (const resource of [
-  { name: '巡检', route: '/inspection-services', api: '/inspection/services' },
-  { name: '专业服务', route: '/pro-services', api: '/pro-services' },
-]) {
-  test(resource.name + '改动记录断网不影响详情与保存入口，重试可恢复', async ({ page }) => {
-    const base = '/api/v1/ops' + resource.api
-    const id = await firstResourceId(page, base, 'serviceId')
-    const history = '**' + base + '/' + id + '/changes'
-    await page.route(history, route => route.abort('connectionreset'))
-    await signIn(page, resource.route + '/' + id)
-    const retry = page.getByRole('button', { name: '重试改动记录' })
-    await expect(retry).toBeVisible()
-    await expect(page.getByRole('button', { name: '保存', exact: true })).toBeEnabled()
-    await page.unroute(history)
-    const ok = page.waitForResponse(res => new URL(res.url()).pathname === base + '/' + id + '/changes')
-    await retry.click()
-    expect((await ok).status()).toBe(200)
-    await expect(retry).toHaveCount(0)
-  })
-}
-
-for (const records of [
-  { name: '城市', path: '/cities', history: '/api/v1/ops/cities/*/service-status-changes' },
-  { name: '直播', path: '/live', history: '/api/v1/ops/live/rooms/*/changes' },
-]) {
-  test(records.name + '审计抽屉加载失败可独立重试', async ({ page }) => {
-    const history = '**' + records.history
-    await page.route(history, route => route.abort('connectionreset'))
-    await signIn(page, records.path)
-    await page.getByRole('button', { name: '改动记录', exact: true }).first().click()
-    const retry = page.getByRole('button', { name: '重试改动记录' })
-    await expect(retry).toBeVisible()
-    await page.unroute(history)
-    const ok = page.waitForResponse(response => response.url().endsWith(records.history.split('*')[1]) && response.ok())
-    await retry.click()
-    expect((await ok).status()).toBe(200)
-    await expect(retry).toHaveCount(0)
-  })
-}
-
 test('后台发布系统通知，App 收件并显示正文，后台撤回后原详情失效', async ({ page, context, request }) => {
   const title = '运营联动验收' + randomUUID().slice(0, 8)
   const resource = '/api/v1/ops/notifications/system-notices'
@@ -288,11 +248,6 @@ test('活动场次新增、停售、恢复与无报名删除，App 显示相应�
     await expect(row).toHaveCount(0)
   }
   await expect(await readActivity(4)).toHaveCount(0)
-  const auditRows = page.getByRole('row').filter({ hasText: title })
-    .filter({ has: page.getByRole('cell', { name: '场次', exact: true }) })
-  for (const action of ['新建', '停售', '恢复售卖', '删除']) {
-    await expect(auditRows.getByRole('cell', { name: action, exact: true })).toHaveCount(1)
-  }
 })
 
 test('城市服务状态由运营明确选择，App 城市面板展示更新并可恢复', async ({ page, context }) => {
@@ -328,8 +283,6 @@ test('城市服务状态由运营明确选择，App 城市面板展示更新并�
     await update('未开通')
   }
   await expect(await searchCity(2)).toHaveText('烟台市未开通')
-  await row.getByRole('button', { name: '改动记录' }).click()
-  await expect(page.getByRole('dialog').getByText(note, { exact: true })).toHaveCount(2)
 })
 
 for (const config of [

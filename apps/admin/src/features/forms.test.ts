@@ -48,10 +48,11 @@ describe('资质资料表单', () => {
 })
 
 describe('新建账号表单', () => {
-  it('登录名小写字母开头 4–32 位；至少一个角色', async () => {
+  it('用户名小写字母开头 4–32 位；至少一个角色', async () => {
     const login = rulesOf(accountRules, 'loginName')
+    expect(await firstError(login, '')).toBe('请填写用户名')
     expect(await firstError(login, 'hhk-ops')).toBeNull()
-    expect(await firstError(login, 'Hhk')).toContain('小写字母开头')
+    expect(await firstError(login, 'Hhk')).toBe('用户名要以小写字母开头，4–32 位小写字母、数字、_ 或 -')
     expect(await firstError(login, '1abc')).toContain('小写字母开头')
     expect(await firstError(rulesOf(accountRules, 'roles'), [])).toBe('请填写角色')
   })

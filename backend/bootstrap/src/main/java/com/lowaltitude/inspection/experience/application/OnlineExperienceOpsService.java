@@ -1,6 +1,5 @@
 package com.lowaltitude.inspection.experience.application;
 
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -45,7 +44,6 @@ public class OnlineExperienceOpsService {
                         Integer trialMinutes, String videoUrl, UUID courseId, UUID previousCourseId) {}
     public record Page(List<Item> items, long total, int page, int size, boolean hasMore) {}
     public record Choice(UUID id, String name, String mediaUrl) {}
-    public record Change(int version, String action, String operatorName, OffsetDateTime changedAt) {}
 
     public Page list(String keyword, Status status, Type type, int page, int size) {
         OpsText.page(page, size, 50);
@@ -75,11 +73,6 @@ public class OnlineExperienceOpsService {
         return db.sql(sql+" LIMIT 40").param("q","%"+q+"%").query(Choice.class).list();
     }
 
-    public List<Change> changes(UUID id) {
-        item(id);
-        return db.sql("SELECT version,action,operator_name,changed_at FROM experience_item_change WHERE experience_id=? ORDER BY version DESC")
-                .param(id).query(Change.class).list();
-    }
     public Item item(UUID id) {
         return db.sql(COLUMNS+" WHERE i.id=? AND i.status <> 'DELETED'").param(id)
                 .query(Item.class).optional().orElseThrow(() -> new OpsException(VenueOpsError.NOT_FOUND));
@@ -186,7 +179,7 @@ public class OnlineExperienceOpsService {
      * 线上体验项目没有编号，按标题对：去掉首尾空白后和库里没删除的项目标题完全相同就是同一个（几个同名时取最早建的），
      * 对上的更新，否则新建。只写模板有的列（type、title、summary、cover_url、login_required、product_id、sort_order、
      * status）：试听分钟、演示视频新建时用表默认值，更新时不动；状态按给的写，不做上线必填项检查。
-     * 已有项目的类型不能由导入改（和页面一样回 STATUS_CONFLICT，免得撞上试听分钟等按类型的约束）。
+     * 已有项目的类型不能由导入改（和页面一样回 STATUS_CONFLICT，免得撞上按类型的约束）。
      * 每个项目在 experience_item_change 记一条 IMPORT（版本号跟着行走）。
      */
     @Transactional

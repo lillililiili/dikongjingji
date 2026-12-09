@@ -241,7 +241,7 @@ public final class ExperienceCatalogReadService {
                 .stream()
                 .map(row -> new ProductExperienceItemView(
                         row.experienceId(),
-                        ExperienceType.valueOf(row.type()),
+                        ProductExperienceType.valueOf(row.type()),
                         row.title(),
                         blankToNull(row.summary())))
                 .toList();
@@ -344,7 +344,7 @@ record ExperienceItemView(
 ) {
 }
 
-/** S5-4：试用页用的项目详情。trialMinutes 只有试用和试听有。 */
+/** S5-4：线上项目详情。trialMinutes 只有试用和试听有。 */
 record ExperienceItemDetailView(
         UUID experienceId,
         ExperienceType type,
@@ -471,10 +471,12 @@ record VenueDevicePageView(
 ) {
 }
 
-/** R6-2：商品详情“先体验”里的一个线上体验项目。summary 是运营写的时长说明，如“约 3 分钟 · 免登录可试”。 */
+enum ProductExperienceType { RECORDED_DEMO }
+
+/** 商品详情“先体验”中已发布的录播演示。 */
 record ProductExperienceItemView(
         UUID experienceId,
-        ExperienceType type,
+        ProductExperienceType type,
         String title,
         String summary
 ) {

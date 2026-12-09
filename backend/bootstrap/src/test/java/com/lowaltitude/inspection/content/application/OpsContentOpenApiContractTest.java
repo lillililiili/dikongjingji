@@ -2,7 +2,6 @@ package com.lowaltitude.inspection.content.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.List;
 import java.util.Map;
 
 import com.lowaltitude.inspection.content.application.ops.ContentOpsCodes;
@@ -10,7 +9,6 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsError;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsService;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews;
 import com.lowaltitude.inspection.ops.OpsContractChecker;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.junit.jupiter.api.Test;
 
 /** 契约 contracts/openapi-ops-content.yaml 和 OpsContentController 逐项对照（S3-1 运营端“发现内容”）。 */
@@ -32,7 +30,6 @@ class OpsContentOpenApiContractTest {
             .response("OpsTopicSummary", ContentOpsViews.OpsTopicSummaryView.class)
             .response("OpsTopicPage", ContentOpsViews.OpsTopicPageView.class)
             .response("DeletedDraft", ContentOpsViews.DeletedDraft.class)
-            .response("OpsChange", OpsChangeView.class)
             .request("OpsArticleRequest", OpsContentController.ArticleRequest.class, "kind", "title", "authorKind")
             .request("OpsBlockRequest", OpsContentController.BlockRequest.class, "type")
             .request("OpsBlockItemRequest", OpsContentController.BlockItemRequest.class, "title")
@@ -67,17 +64,11 @@ class OpsContentOpenApiContractTest {
     }
 
     @Test
-    void missingFieldsAndChangeCodesAreTheOnesTheServiceUses() {
+    void missingFieldsAreTheOnesTheServiceUses() {
         assertThat(OpsContractChecker.strings(OpsContractChecker.map(checker.schemas().get("OpsContentMissingField"))
                 .get("enum"))).containsExactlyInAnyOrder(ContentOpsService.MISSING_AUTHOR,
                 ContentOpsService.MISSING_PUBLISHER, ContentOpsService.MISSING_COVER, ContentOpsService.MISSING_BLOCKS,
                 ContentOpsService.MISSING_IMAGE, ContentOpsService.MISSING_PLAY_URL, ContentOpsService.MISSING_ITEMS);
-        Map<String, Object> change = OpsContractChecker.map(OpsContractChecker.map(checker.schemas().get("OpsChange"))
-                .get("properties"));
-        assertThat(OpsContractChecker.strings(OpsContractChecker.map(change.get("subjectType")).get("enum")))
-                .containsExactlyElementsOf(names(ContentOpsCodes.OpsContentSubject.values()));
-        assertThat(OpsContractChecker.strings(OpsContractChecker.map(change.get("action")).get("enum")))
-                .containsExactlyElementsOf(names(ContentOpsCodes.OpsContentAction.values()));
     }
 
     @Test
@@ -112,11 +103,6 @@ class OpsContentOpenApiContractTest {
         assertThat(OpsContractChecker.map(topic.get("articleIds")).get("maxItems"))
                 .isEqualTo(ContentOpsService.MAX_TOPIC_ARTICLES);
         assertThat(checker.text()).contains("maximum: " + ContentOpsService.MAX_PAGE_SIZE)
-                .contains("maxLength: " + ContentOpsService.MAX_KEYWORD)
-                .contains("maxItems: " + ContentOpsService.CHANGE_LIMIT);
-    }
-
-    private static List<String> names(Enum<?>[] values) {
-        return java.util.Arrays.stream(values).map(Enum::name).toList();
+                .contains("maxLength: " + ContentOpsService.MAX_KEYWORD);
     }
 }

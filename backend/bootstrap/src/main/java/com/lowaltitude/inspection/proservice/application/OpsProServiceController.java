@@ -5,7 +5,6 @@ import java.util.UUID;
 
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.proservice.application.ProServiceOpsService.DetailView;
 import com.lowaltitude.inspection.proservice.application.ProServiceOpsService.LineDraft;
 import com.lowaltitude.inspection.proservice.application.ProServiceOpsService.PageView;
@@ -92,12 +91,6 @@ public final class OpsProServiceController {
                               @RequestBody VersionRequest request) {
         OpsActor actor = actors.operator(authentication);
         return service.offline(serviceId, request.version(), actor.accountId(), actor.displayName());
-    }
-
-    @GetMapping(SERVICE + "/changes")
-    public List<OpsChangeView> changes(Authentication authentication, @PathVariable UUID serviceId) {
-        actors.operator(authentication);
-        return service.changes(serviceId);
     }
 
     record VersionRequest(Integer version) {

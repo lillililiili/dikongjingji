@@ -8,7 +8,6 @@ import com.lowaltitude.inspection.experience.application.ops.VenueOpsError;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsService;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews;
 import com.lowaltitude.inspection.ops.OpsContractChecker;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.junit.jupiter.api.Test;
 
 /** 契约 contracts/openapi-ops-venue.yaml 和 OpsVenueController 逐项对照（S3-1 第三部分）。 */
@@ -24,7 +23,6 @@ class OpsVenueOpenApiContractTest {
             .response("OpsVenueDetail", VenueOpsViews.OpsVenueDetailView.class)
             .response("OpsVenueSession", VenueOpsViews.OpsVenueSessionView.class)
             .response("OpsVenueSessionsGenerated", VenueOpsViews.OpsVenueSessionsGeneratedView.class)
-            .response("OpsChange", OpsChangeView.class)
             .request("OpsVenueRequest", OpsVenueController.VenueRequest.class,
                     "operatorId", "name", "cityCode", "address")
             .request("OpsVenueInfoItemRequest", OpsVenueController.InfoItemRequest.class, "label", "content")
@@ -63,7 +61,6 @@ class OpsVenueOpenApiContractTest {
         assertThat(checker.text())
                 .contains("maximum: " + VenueOpsService.MAX_PAGE_SIZE)
                 .contains("maxLength: " + VenueOpsService.MAX_KEYWORD)
-                .contains("maxItems: " + VenueOpsService.CHANGE_HISTORY_LIMIT)
                 .contains("maxItems: " + VenueOpsService.SESSION_LIST_LIMIT)
                 .contains("maxItems: " + VenueOpsService.MAX_INFO_ITEMS)
                 .contains("maxItems: " + VenueOpsService.MAX_START_TIMES)

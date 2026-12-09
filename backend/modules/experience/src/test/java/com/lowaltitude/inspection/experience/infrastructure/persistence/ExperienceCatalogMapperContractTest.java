@@ -68,6 +68,7 @@ class ExperienceCatalogMapperContractTest {
     void productExperiencesOnlyShowPublishedItemsAndTheCitysVenues() throws Exception {
         assertThat(sql("findProductExperiences"))
                 .contains("WHERE product_id = #{productId}")
+                .contains("type = 'RECORDED_DEMO'")
                 .contains("status = 'PUBLISHED'")
                 .contains("ORDER BY sort_order ASC, id ASC")
                 .contains("LIMIT #{limit}");

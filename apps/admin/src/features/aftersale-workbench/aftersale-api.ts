@@ -98,6 +98,17 @@ export interface AftersaleActions {
   canRejectReceipt: boolean
 }
 
+export interface AftersaleReturnLine {
+  lineId: string
+  returnQuantity: number
+  restockQuantity: number | null
+}
+
+export interface ReceiptRestockLine {
+  lineId: string
+  restockQuantity: number
+}
+
 export interface Aftersale {
   aftersaleId: string
   aftersaleNo: string
@@ -109,6 +120,7 @@ export interface Aftersale {
   status: AftersaleStatus
   merchant: AftersaleMerchant
   lines: AftersaleOrderLine[]
+  returnLines: AftersaleReturnLine[]
   paidMinor: number
   requestedMinor: number
   refundMinor: number | null
@@ -355,6 +367,7 @@ registerErrorMessages({
   // 交易模块的渠道错误（openapi-trade.yaml 也有），确认收货退款时可能遇到
   TRADE_CHANNEL_UNAVAILABLE: '微信支付暂时连不上，请稍后再试',
   TRADE_IDEMPOTENCY_KEY_REUSED: '重复提交的内容不一致，请关闭弹窗重新填写',
+  TRADE_AFTERSALE_QUANTITY_INVALID: '退货或验收入库件数超出允许范围，请刷新后重填',
 })
 
 export function createAftersaleApi(http: ApiClient) {
@@ -376,10 +389,19 @@ export function createAftersaleApi(http: ApiClient) {
       return http.post<Aftersale>(`${one(target.aftersaleId)}/rejection`,
         { reason: reason.trim(), note: blankToNull(note) }, { ifMatch: target.version })
     },
-    /** restock：寄回的商品回到可售库存（默认）；勾了“商品损坏报废”传 false，退款到账后不回库（2026-12-02）。 */
-    confirmReceipt(target: Target, refundMinor: number, note: string, restock = true): Promise<Aftersale> {
-      return http.post<Aftersale>(`${one(target.aftersaleId)}/receipt`,
-        { refundMinor, note: blankToNull(note), restock }, { ifMatch: target.version })
+    /** restockLines 按退货行给出完好入库件数；未传时兼容 restock 布尔值。 */
+    confirmReceipt(
+      target: Target,
+      refundMinor: number,
+      note: string,
+      restock = true,
+      restockLines?: ReceiptRestockLine[],
+    ): Promise<Aftersale> {
+      const body: Record<string, unknown> = { refundMinor, note: blankToNull(note), restock }
+      if (restockLines && restockLines.length > 0) {
+        body.restockLines = restockLines
+      }
+      return http.post<Aftersale>(`${one(target.aftersaleId)}/receipt`, body, { ifMatch: target.version })
     },
     rejectReceipt(target: Target, reason: string, note: string): Promise<Aftersale> {
       return http.post<Aftersale>(`${one(target.aftersaleId)}/receipt-rejection`,

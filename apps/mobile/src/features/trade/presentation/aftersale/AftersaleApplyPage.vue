@@ -7,11 +7,13 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 import {
   applicationInput,
   applyAmountMinor,
+  canAdjustReturnQuantities,
   canChooseReason,
   canSubmitApplication,
   createApplyKeyHolder,
   firstReason,
   initialChoice,
+  initialReturnQuantities,
   kindChoices,
   reasonChoices,
   slotCount,
@@ -68,6 +70,7 @@ const TICK = 'M5 12l5 5 9-10'
 const state = ref<ApplyState>({ kind: 'loading' })
 const kind = ref<AftersaleKind | null>(null)
 const reason = ref<AftersaleReason | null>(null)
+const returnQuantities = ref<Record<string, number>>({})
 const description = ref('')
 const images = ref<UploadedEvidence[]>([])
 const uploading = ref<AftersaleImageSlot | null>(null)
@@ -95,7 +98,24 @@ const canSubmit = computed(() => Boolean(eligibility.value) && canSubmitApplicat
   kind: kind.value,
   reason: reason.value,
   uploading: uploading.value !== null,
+  quantities: returnQuantities.value,
 }))
+const showQuantityStepper = computed(() =>
+  Boolean(eligibility.value) && canAdjustReturnQuantities(eligibility.value as AftersaleEligibility, kind.value))
+const returnableLines = computed(() =>
+  eligibility.value ? eligibility.value.lines.filter((line) => line.returnableQuantity > 0) : [])
+const currentAmountMinor = computed(() =>
+  eligibility.value ? applyAmountMinor(eligibility.value, kind.value, returnQuantities.value) : 0)
+
+function lineReturnQty(lineId: string, maxQty: number): number {
+  const current = returnQuantities.value[lineId]
+  return typeof current === 'number' ? Math.min(maxQty, Math.max(0, current)) : maxQty
+}
+
+function stepReturnQty(lineId: string, maxQty: number, delta: number): void {
+  const next = Math.min(maxQty, Math.max(0, lineReturnQty(lineId, maxQty) + delta))
+  returnQuantities.value = { ...returnQuantities.value, [lineId]: next }
+}
 
 async function load(): Promise<void> {
   const token = props.accessToken
@@ -118,6 +138,7 @@ async function load(): Promise<void> {
       return
     }
     state.value = { kind: 'ready', eligibility: loaded }
+    returnQuantities.value = initialReturnQuantities(loaded)
     // 还能选的话保留用户已选的；不能选了才换成第一个能选的。
     const stillKind = kind.value && loaded.kinds.some((option) => option.kind === kind.value && option.available)
     if (!stillKind) {
@@ -211,7 +232,14 @@ async function submit(): Promise<void> {
   const token = props.accessToken
   const loaded = eligibility.value
   if (!token || !loaded || !kind.value || !reason.value || submitting.value || !canSubmit.value) return
-  const input = applicationInput({ kind: kind.value, reason: reason.value, description: description.value, images: images.value })
+  const input = applicationInput({
+    kind: kind.value,
+    reason: reason.value,
+    description: description.value,
+    images: images.value,
+    eligibility: loaded,
+    quantities: returnQuantities.value,
+  })
   submitting.value = true
   try {
     const created = await aftersaleApi.apply(token, props.orderId, input, keys.keyFor(props.orderId, input))
@@ -299,6 +327,37 @@ watch(() => [props.refreshKey, props.accessToken, props.orderId], () => { void l
           </view>
         </view>
 
+        <view v-if="showQuantityStepper" class="aftersale-apply__card aftersale-apply__section" data-testid="aftersale-apply-quantities">
+          <text class="aftersale-apply__title">选择退货件数</text>
+          <view v-for="line in returnableLines" :key="line.lineId" class="aftersale-apply__qty-row" :data-testid="`aftersale-qty-line-${line.lineId}`">
+            <view class="aftersale-apply__qty-info">
+              <text class="aftersale-apply__qty-name">{{ line.productName }}</text>
+              <text class="aftersale-apply__qty-sub">{{ line.skuName }} · 单价 {{ formatTradeAmount(line.unitAmountMinor) }} · 最多可退 {{ line.returnableQuantity }} 件</text>
+            </view>
+            <view class="aftersale-apply__stepper">
+              <button
+                class="aftersale-apply__step-btn"
+                :data-testid="`aftersale-qty-dec-${line.lineId}`"
+                :disabled="lineReturnQty(line.lineId, line.returnableQuantity) <= 0"
+                @click="stepReturnQty(line.lineId, line.returnableQuantity, -1)"
+              >
+                -
+              </button>
+              <text class="aftersale-apply__step-val" :data-testid="`aftersale-qty-val-${line.lineId}`">
+                {{ lineReturnQty(line.lineId, line.returnableQuantity) }}
+              </text>
+              <button
+                class="aftersale-apply__step-btn"
+                :data-testid="`aftersale-qty-inc-${line.lineId}`"
+                :disabled="lineReturnQty(line.lineId, line.returnableQuantity) >= line.returnableQuantity"
+                @click="stepReturnQty(line.lineId, line.returnableQuantity, 1)"
+              >
+                +
+              </button>
+            </view>
+          </view>
+        </view>
+
         <view class="aftersale-apply__card aftersale-apply__rows">
           <button
             class="aftersale-apply__row aftersale-apply__row--line"
@@ -313,7 +372,7 @@ watch(() => [props.refreshKey, props.accessToken, props.orderId], () => { void l
           </button>
           <view class="aftersale-apply__row">
             <text class="aftersale-apply__row-label">申请金额</text>
-            <text class="aftersale-apply__amount" data-testid="aftersale-apply-amount">{{ formatTradeAmount(applyAmountMinor(eligibility)) }}</text>
+            <text class="aftersale-apply__amount" data-testid="aftersale-apply-amount">{{ formatTradeAmount(currentAmountMinor) }}</text>
             <text class="aftersale-apply__amount-note">不超过实付金额</text>
           </view>
         </view>
@@ -612,6 +671,65 @@ button::after {
   display: flex;
   flex-direction: column;
   padding: 0 14px;
+}
+
+.aftersale-apply__qty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid #eef2f8;
+}
+
+.aftersale-apply__qty-info {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.aftersale-apply__qty-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.aftersale-apply__qty-sub {
+  color: #627187;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.aftersale-apply__stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.aftersale-apply__step-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #d5deeb;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #243042;
+  font-size: 16px;
+  line-height: 26px;
+  text-align: center;
+}
+
+.aftersale-apply__step-btn[disabled] {
+  opacity: 0.4;
+}
+
+.aftersale-apply__step-val {
+  min-width: 24px;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
 }
 
 .aftersale-apply__row {

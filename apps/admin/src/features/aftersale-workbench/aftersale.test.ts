@@ -66,6 +66,7 @@ function aftersale(overrides: Partial<Aftersale> = {}): Aftersale {
     status: 'RETURN_SHIPPED',
     merchant: { organizationId: 'm-1', name: '示例机器人商家', aftersaleParty: null },
     lines: [],
+    returnLines: [],
     paidMinor: 99800,
     requestedMinor: 49900,
     refundMinor: null,
@@ -165,8 +166,8 @@ describe('售后接口拼法', () => {
     expect(needsRefresh(new ApiRequestError(503, 'TRADE_CHANNEL_UNAVAILABLE', '', 't'))).toBe(false)
     for (const code of ['TRADE_AFTERSALE_NOT_ELIGIBLE', 'TRADE_AFTERSALE_ALREADY_OPEN', 'TRADE_AFTERSALE_AMOUNT_EXCEEDS',
       'TRADE_AFTERSALE_STATE_INVALID', 'TRADE_AFTERSALE_VERSION_CONFLICT', 'TRADE_AFTERSALE_RETURN_ADDRESS_REQUIRED',
-      'TRADE_AFTERSALE_IMAGE_INVALID', 'TRADE_AFTERSALE_UPLOAD_LIMITED', 'TRADE_AFTERSALE_STORAGE_UNAVAILABLE',
-      'TRADE_CHANNEL_UNAVAILABLE']) {
+      'TRADE_AFTERSALE_IMAGE_INVALID', 'TRADE_AFTERSALE_QUANTITY_INVALID', 'TRADE_AFTERSALE_UPLOAD_LIMITED',
+      'TRADE_AFTERSALE_STORAGE_UNAVAILABLE', 'TRADE_CHANNEL_UNAVAILABLE']) {
       expect(errorMessage(new ApiRequestError(409, code, 'server text', 't')), code).not.toBe('server text')
     }
   })
@@ -293,7 +294,7 @@ describe('确认收货并退款弹窗', () => {
     expect(confirmAction).toHaveBeenCalledTimes(1)
     // 没勾“商品损坏报废”：退款到账后回库（restock true）。
     expect(confirmReceipt).toHaveBeenCalledWith(expect.objectContaining({ aftersaleId: ID, version: 4 }), 41500,
-      '缺少充电器', true)
+      '缺少充电器', true, undefined)
     expect(wrapper.emitted('done')?.[0]).toEqual([next])
     wrapper.unmount()
   })
@@ -318,7 +319,103 @@ describe('确认收货并退款弹窗', () => {
     expect(confirmAction).toHaveBeenCalledWith(expect.objectContaining({
       message: expect.stringContaining('按损坏报废处理，退款后不加回可售库存'),
     }))
-    expect(confirmReceipt).toHaveBeenCalledWith(expect.objectContaining({ aftersaleId: ID, version: 4 }), 49900, '', false)
+    expect(confirmReceipt).toHaveBeenCalledWith(expect.objectContaining({ aftersaleId: ID, version: 4 }), 49900, '', false, undefined)
+    wrapper.unmount()
+  })
+
+  it('带退货行（returnLines）时展示按行完好入库件数，提交 restockLines（2026-12-07）', async () => {
+    const withLines = aftersale({
+      lines: [{
+        lineId: 'line-1',
+        productId: 'p-1',
+        offerId: 'o-1',
+        productName: '巡检无人机',
+        skuName: '标准版',
+        coverImage: null,
+        unitAmountMinor: 24950,
+        quantity: 2,
+        subtotalMinor: 49900,
+      }],
+      returnLines: [{ lineId: 'line-1', returnQuantity: 2, restockQuantity: null }],
+    })
+    const next = aftersale({ status: 'REFUNDING' })
+    const confirmReceipt = vi.fn().mockResolvedValue(next)
+    confirmAction.mockResolvedValue(true)
+    const wrapper = mount(ReceiptDialog, {
+      props: { api: { confirmReceipt } as unknown as AftersaleApi, aftersale: withLines },
+      global: { plugins: [ElementPlus] },
+      attachTo: document.body,
+    })
+    await settle()
+    expect(document.body.textContent).toContain('申请退回 2 件')
+
+    type('.receipt-restock-qty', '1')
+    await settle()
+    footerButton('确认收货并退款').click()
+    await settle()
+
+    expect(confirmAction).toHaveBeenCalledWith(expect.objectContaining({
+      message: expect.stringContaining('加回可售库存 1 件（另有 1 件按报废不入库）'),
+    }))
+    expect(confirmReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({ aftersaleId: ID, version: 4 }),
+      49900,
+      '',
+      true,
+      [{ lineId: 'line-1', restockQuantity: 1 }],
+    )
+    wrapper.unmount()
+  })
+
+  it('订单此前有过部分退款（申请金额低于退货原货款）时清空默认入库数，未手填拦截，手填后放行', async () => {
+    const priorRefunded = aftersale({
+      paidMinor: 49900,
+      requestedMinor: 24950,
+      lines: [{
+        lineId: 'line-1',
+        productId: 'p-1',
+        offerId: 'o-1',
+        productName: '巡检无人机',
+        skuName: '标准版',
+        coverImage: null,
+        unitAmountMinor: 24950,
+        quantity: 2,
+        subtotalMinor: 49900,
+      }],
+      returnLines: [{ lineId: 'line-1', returnQuantity: 2, restockQuantity: null }],
+    })
+    const next = aftersale({ status: 'REFUNDING' })
+    const confirmReceipt = vi.fn().mockResolvedValue(next)
+    confirmAction.mockResolvedValue(true)
+    const wrapper = mount(ReceiptDialog, {
+      props: { api: { confirmReceipt } as unknown as AftersaleApi, aftersale: priorRefunded },
+      global: { plugins: [ElementPlus] },
+      attachTo: document.body,
+    })
+    await settle()
+
+    expect(document.body.textContent).toContain('此前已发生过部分退款')
+    expect(document.body.querySelector<HTMLInputElement>('.receipt-restock-qty input')!.value).toBe('')
+
+    // 不手填直接点确认：表单报错拦截，不弹确认框、不发请求。
+    footerButton('确认收货并退款').click()
+    await settle()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('请清点包裹后手动填写每项商品的完好入库件数'), { timeout: 2000 })
+    expect(confirmReceipt).not.toHaveBeenCalled()
+
+    // 清点后手填实际收到的 1 件：放行并按 1 件提交。
+    type('.receipt-restock-qty', '1')
+    await settle()
+    footerButton('确认收货并退款').click()
+    await settle()
+
+    expect(confirmReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({ aftersaleId: ID, version: 4 }),
+      24950,
+      '',
+      true,
+      [{ lineId: 'line-1', restockQuantity: 1 }],
+    )
     wrapper.unmount()
   })
 

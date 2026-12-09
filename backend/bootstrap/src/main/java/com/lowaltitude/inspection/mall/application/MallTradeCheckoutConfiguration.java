@@ -127,10 +127,12 @@ public class MallTradeCheckoutConfiguration {
                 inventory.release(orderId);
             }
 
-            /** 实付全部退回、货还在商家手里（没发过货，或退货验收没勾“报废”）：成交的预占回到可售数。部分退款不回补。 */
+            /** 退货退款按商家验收完好件数逐笔回补；未发过货的订单在实付全部退回时整单回补；已发货商家直退不回补。 */
             @Override
             public void onRefunded(UUID orderId, UUID sourceRef, Refunded refund) {
-                if (refund.fullyRefunded() && refund.goodsRestockable()) {
+                if (!refund.restockQuantities().isEmpty()) {
+                    inventory.restockLines(orderId, refund.restockQuantities());
+                } else if (refund.fullyRefunded() && refund.goodsRestockable()) {
                     inventory.restock(orderId);
                 }
             }

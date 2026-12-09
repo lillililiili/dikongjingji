@@ -9,6 +9,14 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 class AmapGcj02TransformTest {
 
+    @Test
+    void keepsTheSelectedBuildingOnRoundTrip() {
+        var saved = Gcj02Transform.toWgs84(117.086995, 36.655167);
+        var map = Gcj02Transform.fromWgs84(saved.longitude(), saved.latitude());
+        org.junit.jupiter.api.Assertions.assertEquals(117.086995, map.longitude(), 0.000001);
+        org.junit.jupiter.api.Assertions.assertEquals(36.655167, map.latitude(), 0.000001);
+    }
+
     /** 公开的 WGS84 → GCJ-02 对照点（eviltransform 项目的测试数据：北京、上海、深圳）。 */
     @ParameterizedTest
     @CsvSource({

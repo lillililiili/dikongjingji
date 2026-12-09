@@ -16,7 +16,6 @@ import java.util.regex.Pattern;
 
 import com.lowaltitude.inspection.identity.domain.IdentityOrganization;
 import com.lowaltitude.inspection.identity.domain.IdentityOrganizationPort;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.ops.common.CatalogServiceReferences;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import com.lowaltitude.inspection.ops.common.OpsText;
@@ -177,12 +176,6 @@ public class ProServiceOpsService {
         return offline(serviceId, version, operatorId, operatorName);
     }
 
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> changesForProvider(UUID providerId, UUID serviceId) {
-        requireOwned(providerId, serviceId);
-        return changes(serviceId);
-    }
-
     private DetailRow requireOwned(UUID providerId, UUID serviceId) {
         UUID orgId = Objects.requireNonNull(providerId, "providerId");
         DetailRow row = require(serviceId);
@@ -270,15 +263,6 @@ public class ProServiceOpsService {
     @Transactional
     public DetailView offline(UUID serviceId, Integer version, UUID operatorId, String operatorName) {
         return changeStatus(serviceId, version, Status.UNPUBLISHED, operatorId, operatorName);
-    }
-
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> changes(UUID serviceId) {
-        require(serviceId);
-        return mapper.findChanges(serviceId, CHANGE_HISTORY_LIMIT).stream()
-                .map(row -> new OpsChangeView(row.changeId(), "SERVICE", row.serviceId(), row.action(), row.summary(),
-                        row.operatorName(), row.changedAt()))
-                .toList();
     }
 
     // ---- 批量导入（S2-3，模板 06g–06i） ----

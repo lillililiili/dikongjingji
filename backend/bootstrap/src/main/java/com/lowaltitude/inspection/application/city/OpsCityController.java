@@ -1,9 +1,6 @@
 package com.lowaltitude.inspection.application.city;
 
-import java.util.List;
-
 import com.lowaltitude.inspection.application.city.CityOperationsService.OpsCityPageView;
-import com.lowaltitude.inspection.application.city.CityOperationsService.OpsCityStatusChangeView;
 import com.lowaltitude.inspection.application.city.CityOperationsService.OpsCityView;
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
@@ -54,12 +51,6 @@ public final class OpsCityController {
         OpsActor actor = actors.operator(authentication);
         return service.changeStatus(cityCode, request.serviceStatus(), request.note(), request.version(),
                 actor.accountId(), actor.displayName());
-    }
-
-    @GetMapping(CITIES + "/{cityCode}/service-status-changes")
-    public List<OpsCityStatusChangeView> changes(Authentication authentication, @PathVariable String cityCode) {
-        actors.operator(authentication);
-        return service.changes(cityCode);
     }
 
     /**

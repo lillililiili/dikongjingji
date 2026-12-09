@@ -43,10 +43,12 @@ const MESSAGES: Record<string, string> = {
   OPS_IDEMPOTENCY_KEY_REUSED: '重复提交的内容不一致，请关闭弹窗重新填写',
   OPS_CITY_STATUS_UNCHANGED: '城市已经是这个状态了',
   OPS_CITY_UNKNOWN: '城市不在平台城市目录里',
-  OPS_LOGIN_NAME_TAKEN: '登录名已被占用，换一个试试',
+  OPS_LOGIN_NAME_TAKEN: '用户名已被占用，换一个试试',
   OPS_ROLE_NOT_GRANTABLE: '这类机构不能授这个角色',
   OPS_QUALIFICATION_NOT_PENDING: '资质资料不是待审核状态，请刷新后再看',
-  OPS_QUALIFICATION_INCOMPLETE: '审核通过前至少要上传一份资质附件（营业执照等）',
+  OPS_QUALIFICATION_INCOMPLETE: '请先上传营业执照，再提交审核',
+  OPS_QUALIFICATION_LOCKED: '此版本只读，请刷新后按当前状态办理',
+  OPS_QUALIFICATION_SELF_REVIEW: '本版申请由当前账号提交，请由另一位平台运营人员审核',
   OPS_ATTACHMENT_LIMIT: '附件数量已到上限（10 份）',
   OPS_FILE_STORE_UNAVAILABLE: '附件存储暂不可用，请稍后再试',
   OPS_QUALIFICATION_NOT_APPROVED: '资质审核通过后才能开通服务商资料',
@@ -60,7 +62,8 @@ const MESSAGES: Record<string, string> = {
   OPS_MERCHANT_UNKNOWN: '选的商家不是在用的经营机构',
   OPS_MERCHANT_NOT_COLLECTING: '这家商家还没有有效的收款账户，标价商品不能启用；请先在“收款账户”里登记',
   OPS_MERCHANT_NOT_QUALIFIED: '商家的资质还没审核通过，暂时不能上架：商家在“入驻资料”里补齐资质附件，平台在“机构与资质”里审核通过后再上架',
-  OPS_PRODUCT_NOT_DELETABLE: '仅可删除自行创建、从未上架且没有业务引用或导入记录的商品草稿',
+  OPS_PRODUCT_NOT_DELETABLE: '仅可删除自行创建、从未上架且无共售供给、业务引用或导入记录的商品草稿',
+  OPS_OFFER_NOT_DELETABLE: '仅可删除已停用且未被订单、购物车或询价引用的供给',
   // 账号模块（手机号、验证码）的码不带前缀：自助入驻的发码和申请会答这些。
   SMS_TOO_FREQUENT: '验证码发送太频繁，请稍后再试',
   PHONE_LOCKED: '验证码错误次数太多，请 30 分钟后再试',
@@ -165,11 +168,8 @@ export function errorMessage(error: unknown): string {
   return '操作失败，请稍后再试'
 }
 
-/** 带上追踪号，方便对日志。 */
-export function errorMessageWithTrace(error: unknown): string {
-  const message = errorMessage(error)
-  return error instanceof ApiRequestError && error.traceId ? `${message}（追踪号 ${error.traceId}）` : message
-}
+/** @deprecated 页面展示错误时统一使用 errorMessage。 */
+export { errorMessage as errorMessageWithTrace }
 
 export function isApiError(error: unknown, code: string): boolean {
   return error instanceof ApiRequestError && error.code === code

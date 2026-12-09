@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 活动编辑页：新建（/activities/new）和已有活动（/activities/:activityId）共用。
- * 已有活动另外有状态操作（上线、下线、删除）、场次表格（新增、修改、停售 / 恢复售卖、删除）和改动记录。
+ * 已有活动另外有状态操作（上线、下线、删除）和场次表格（新增、修改、停售 / 恢复售卖、删除）。
  * 上线前必填项后端会再校验一次（422 带缺的字段），这里先按详情的 publishMissing 提示。
  * 候补、团队报名两个开关（契约 1.1.0）：询价活动不能打开；关掉时已有的候补、团队报名照常，保存前提示。
  */
@@ -10,11 +10,9 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
-import ChangeLogTable from '@/core/ops/ChangeLogTable.vue'
 import MediaField from '@/core/ops/MediaField.vue'
 import MediaListField from '@/core/ops/MediaListField.vue'
 import { describeMissing } from '@/core/ops/ops-common'
-import { useChangeHistory } from '@/core/ops/use-change-history'
 import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
@@ -26,7 +24,6 @@ import {
   ACTIVITY_STATUS_OPTIONS,
   ACTIVITY_TYPE_OPTIONS,
   activityFormOf,
-  CHANGE_SUBJECT_LABELS,
   createActivityApi,
   emptyActivityForm,
   enrollmentSwitchesAvailable,
@@ -45,6 +42,8 @@ import {
 } from './activity-api'
 import { activityRules } from './activity-rules'
 import SessionDialog from './SessionDialog.vue'
+import ActivityMeetingPicker from './ActivityMeetingPicker.vue'
+import type { MeetingPoint } from './activity-api'
 
 const props = defineProps<{
   merchant?: boolean
@@ -57,7 +56,6 @@ const organizationApi = createOrganizationApi(http)
 
 const activityId = computed(() => (typeof route.params.activityId === 'string' ? route.params.activityId : ''))
 const activity = ref<OpsActivity | null>(null)
-const { changes, loading: changesLoading, error: changesError, load: loadChanges } = useChangeHistory(api.changes)
 const rejectedMissing = ref('')
 const loading = ref(false)
 const loadError = ref('')
@@ -75,6 +73,26 @@ const locked = computed(() => activity.value?.hasEnrollments ?? false)
 const switchesAvailable = computed(() => enrollmentSwitchesAvailable(form.priceMode))
 const missingText = computed(() => (activity.value?.publishMissing ?? [])
   .map((key) => PUBLISH_FIELD_LABELS[key] ?? key).join('、'))
+const draftReminder = computed(() => {
+  if (!creating.value && activity.value?.status !== 'DRAFT') return ''
+  const missing = (['coverUrl', 'enrollmentNotice'] as const)
+    .filter(key => !form[key].trim()).map(key => PUBLISH_FIELD_LABELS[key])
+  const required = missing.length ? `上线前请补充${missing.join('、')}。` : ''
+  const gallery = form.galleryUrls.some(url => url.trim()) ? '' : '图集尚未添加（选填）。'
+  return required + gallery + (form.meetingPoint ? '' : '上线前请在地图上确认集合点。')
+})
+
+function changeLocationField(field: 'cityCode' | 'venueName' | 'venueAddress', value: string) {
+  if (form[field] === value) return
+  form[field] = value
+  form.meetingPoint = null
+}
+
+function applyMeetingPoint(selection: { name: string, address: string, point: MeetingPoint }) {
+  form.venueName = selection.name
+  form.venueAddress = selection.address
+  form.meetingPoint = selection.point
+}
 
 function remember(id: string, name: string | null): void {
   if (!id || organizerOptions.value.some((option) => option.id === id)) return
@@ -100,7 +118,6 @@ async function load(): Promise<void> {
   loadError.value = ''
   try {
     show(await api.detail(activityId.value))
-    void loadChanges(activityId.value)
   } catch (failure) {
     loadError.value = errorMessage(failure)
   } finally {
@@ -122,13 +139,12 @@ async function searchOrganizers(keyword: string): Promise<void> {
   }
 }
 
-/** 保存后再刷新改动记录；失败统一提示（上线前缺必填时说清楚缺什么）。 */
+/** 写操作执行；失败统一提示（上线前缺必填时说清楚缺什么）。 */
 async function run(action: () => Promise<OpsActivity>, done: string): Promise<boolean> {
   busy.value = true
   try {
     show(await action())
     notifyRecorded(done, '改动记录')
-    void loadChanges(activityId.value)
     return true
   } catch (failure) {
     const missing = describeMissing(failure, PUBLISH_FIELD_LABELS)
@@ -145,7 +161,11 @@ async function save(): Promise<void> {
   if (!(await formRef.value.validate().catch(() => false))) return
   const current = activity.value
   if (!current) {
-    const confirmed = await confirmAction({ title: '确认新建活动', message: '新建后是草稿，App 上看不到；加好场次、填齐必填项后再上线。', confirmText: '新建' })
+    const confirmed = await confirmAction({
+      title: '确认新建活动',
+      message: `保存后可继续编辑草稿、添加场次。活动上线后才会在 App 展示。${draftReminder.value}`,
+      confirmText: '保存草稿',
+    })
     if (!confirmed) return
     busy.value = true
     try {
@@ -166,9 +186,10 @@ async function save(): Promise<void> {
   const confirmed = await confirmAction({
     title: '确认保存活动信息',
     message: [
-      current.status === 'PUBLISHED' ? '活动已上线，保存后 App 上立刻显示新的内容。' : '保存后在草稿 / 已下线状态，App 上看不到。',
+      current.status === 'PUBLISHED' ? '活动已上线，保存后 App 上立刻显示新的内容。' : '保存后可继续编辑，活动上线后才会在 App 展示。',
+      draftReminder.value,
       ...closing,
-    ].join(' '),
+    ].filter(Boolean).join(' '),
     confirmText: '保存',
   })
   if (!confirmed) return
@@ -197,7 +218,7 @@ async function offline(): Promise<void> {
 async function remove(): Promise<void> {
   const current = activity.value
   if (!current || busy.value) return
-  const confirmed = await confirmAction({ title: '确认删除草稿', message: `删除“${current.title}”后不能恢复（改动记录还在）。`, confirmText: '删除', danger: true })
+  const confirmed = await confirmAction({ title: '确认删除草稿', message: `删除“${current.title}”后不能恢复。`, confirmText: '删除', danger: true })
   if (!confirmed) return
   busy.value = true
   try {
@@ -219,7 +240,6 @@ function editSession(session: OpsActivitySession | null): void {
 async function sessionSaved(next: OpsActivity): Promise<void> {
   sessionDialog.open = false
   show(next)
-  void loadChanges(next.activityId)
 }
 
 async function toggleSale(session: OpsActivitySession): Promise<void> {
@@ -260,7 +280,7 @@ onMounted(() => {
 <template>
   <PageSection
     :title="creating ? '新建活动' : (activity?.title ?? '活动')"
-    :description="creating ? '先存成草稿，再加场次、上线。' : '改动都会记进下面的改动记录。'"
+    :description="creating ? '先存成草稿，再加场次、上线。' : undefined"
     traced
   >
     <template #actions>
@@ -282,7 +302,7 @@ onMounted(() => {
         <el-tag :type="statusTag(activity.status)">{{ labelOf(ACTIVITY_STATUS_OPTIONS, activity.status) }}</el-tag>
         <span>第一次上线：{{ formatDateTime(activity.firstPublishedAt) }}</span>
         <span>最后修改：{{ formatDateTime(activity.updatedAt) }}</span>
-        <el-alert v-if="rejectedMissing || missingText" type="warning" :closable="false" show-icon
+        <el-alert v-if="(rejectedMissing || missingText) && (activity.status !== 'DRAFT' || !dirty)" type="warning" :closable="false" show-icon
                   :title="rejectedMissing || `请补全活动资料：${missingText}`" />
         <el-alert v-if="locked" type="info" :closable="false" show-icon
                   title="已有报名：收费方式、主办机构、城市不能再改；单价改了只影响以后的报名。" />
@@ -317,7 +337,7 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="城市" prop="cityCode">
           <CityPicker
-            v-model="form.cityCode"
+            :model-value="form.cityCode" @update:model-value="changeLocationField('cityCode', $event)"
             :known-name="activity?.cityName"
             :disabled="locked"
             :clearable="false"
@@ -325,11 +345,18 @@ onMounted(() => {
             width="240px"
           />
         </el-form-item>
+        <el-form-item label="集合点">
+          <ActivityMeetingPicker :city-code="form.cityCode" :name="form.venueName" :address="form.venueAddress"
+                                 :point="form.meetingPoint" :merchant="merchant" @confirm="applyMeetingPoint" />
+        </el-form-item>
         <el-form-item label="地点名称" prop="venueName">
-          <el-input v-model="form.venueName" :maxlength="LIMITS.venueName" show-word-limit />
+          <el-input :model-value="form.venueName" @update:model-value="changeLocationField('venueName', $event)" :maxlength="LIMITS.venueName" show-word-limit />
         </el-form-item>
         <el-form-item label="详细地址" prop="venueAddress">
-          <el-input v-model="form.venueAddress" :maxlength="LIMITS.venueAddress" show-word-limit />
+          <el-input :model-value="form.venueAddress" @update:model-value="changeLocationField('venueAddress', $event)" :maxlength="LIMITS.venueAddress" show-word-limit />
+        </el-form-item>
+        <el-form-item label="到达说明">
+          <el-input v-model="form.arrivalNote" maxlength="240" show-word-limit placeholder="选填，例如从南门进入，在一楼大厅集合" />
         </el-form-item>
         <el-form-item label="时间说明" prop="scheduleNote">
           <el-input v-model="form.scheduleNote" :maxlength="LIMITS.scheduleNote" show-word-limit
@@ -391,6 +418,7 @@ onMounted(() => {
                     show-word-limit placeholder="App 报名页“报名须知”，一行一段" />
         </el-form-item>
         <el-form-item>
+          <p v-if="draftReminder" class="activity-edit__hint" aria-live="polite">{{ draftReminder }}</p>
           <el-button type="primary" :loading="busy" @click="save">{{ creating ? '存为草稿' : '保存活动信息' }}</el-button>
         </el-form-item>
       </el-form>
@@ -439,10 +467,6 @@ onMounted(() => {
             </template>
           </el-table-column>
         </el-table>
-
-        <h2 class="activity-edit__heading">改动记录</h2>
-        <ChangeLogTable :changes="changes" :loading="changesLoading" :error="changesError" :subject-labels="CHANGE_SUBJECT_LABELS" />
-        <el-button v-if="changesError" size="small" @click="loadChanges(activityId)">重试改动记录</el-button>
       </template>
     </div>
   </PageSection>

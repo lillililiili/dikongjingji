@@ -32,11 +32,25 @@ public interface TradeSourceListener {
     /**
      * 一笔到账的退款。
      *
-     * @param fullyRefunded   这笔退完后实付已全部退回，订单已是“已退款”
-     * @param goodsRestockable 商品还在商家手里，可以回到可售库存：订单从没发过货、没自提过，或者售后验货时商家没有勾
-     *                         “商品损坏报废”。部分退款时也会给出，由业务模块决定怎么用
+     * @param fullyRefunded     这笔退完后实付已全部退回，订单已是“已退款”
+     * @param goodsRestockable  订单从没发过货、没自提过：全额退回时整单预占可回到可售库存
+     * @param restockQuantities 售后退货验收确认完好可入库的件数（offerId → 件数）；非空时按件回补，无需等整单退满
      */
-    record Refunded(UUID refundId, long amountMinor, boolean fullyRefunded, boolean goodsRestockable,
-                    java.time.Instant at) {
+    record Refunded(
+            UUID refundId,
+            long amountMinor,
+            boolean fullyRefunded,
+            boolean goodsRestockable,
+            java.util.Map<UUID, Integer> restockQuantities,
+            java.time.Instant at
+    ) {
+        public Refunded {
+            restockQuantities = restockQuantities == null ? java.util.Map.of() : java.util.Map.copyOf(restockQuantities);
+        }
+
+        public Refunded(UUID refundId, long amountMinor, boolean fullyRefunded, boolean goodsRestockable,
+                        java.time.Instant at) {
+            this(refundId, amountMinor, fullyRefunded, goodsRestockable, java.util.Map.of(), at);
+        }
     }
 }

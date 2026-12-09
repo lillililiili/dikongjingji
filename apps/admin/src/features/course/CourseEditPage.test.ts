@@ -87,7 +87,6 @@ function buttonsByText(text: string): HTMLButtonElement[] {
 function serve(current: OpsCourse): void {
   get.mockImplementation(async (path: string) => {
     if (path === '/api/v1/ops/courses/course-1') return current
-    if (path === '/api/v1/ops/courses/course-1/changes') return []
     if (path === `/api/v1/ops/catalog/products/${PRODUCT}`) {
       return { product: { name: '航拍无人机套装', category: 'DRONE', status: 'PUBLISHED' } }
     }
@@ -114,6 +113,18 @@ describe('课程详情', () => {
     expect(document.body.querySelector('[data-test="missing"]')?.textContent).toContain('上架前还差：封面、每节课时都有视频')
     expect(button('publish').disabled).toBe(true)
     expect(document.body.textContent).toContain('航拍无人机套装（无人机 · 已上架）')
+  })
+
+  it('保存线上课程时保留关联试听项目', async () => {
+    const experienceItemId = 'b1000000-0000-4000-8000-000000000005'
+    serve(course({ experienceItemId }))
+    confirmAction.mockResolvedValue(true)
+    put.mockResolvedValue(course({ experienceItemId, version: 4 }))
+    mount(CourseEditPage, { global: { plugins: [ElementPlus] }, attachTo: document.body })
+    await settle()
+    button('save-info').click()
+    await settle()
+    expect(put).toHaveBeenCalledWith('/api/v1/ops/courses/course-1', expect.objectContaining({ experienceItemId }))
   })
 
   it('有人学过的课时“删除”按钮禁用；保存目录带章节和课时 ID、版本号', async () => {

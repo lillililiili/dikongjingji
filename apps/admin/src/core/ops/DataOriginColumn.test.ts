@@ -13,10 +13,10 @@ const global = { stubs: {
 } }
 
 describe('运营资源来源列', () => {
-  it('按页读取来源，已被修改的示例同时保留两项证据', async () => {
+  it('按页读取数据来源并展示标签', async () => {
     get.mockReset().mockResolvedValue([
-      { id: '1', origin: 'DEVELOPMENT_SEED', hasRecordedChanges: true },
-      { id: '2', origin: 'UNVERIFIED', hasRecordedChanges: false },
+      { id: '1', origin: 'DEVELOPMENT_SEED' },
+      { id: '2', origin: 'UNVERIFIED' },
     ])
     const view = mount(DataOriginColumn, {
       global, props: { resource: 'PRODUCT', rowKey: 'id', items: [{ id: 1 }, { id: 2 }] },
@@ -24,14 +24,14 @@ describe('运营资源来源列', () => {
     await flushPromises()
     expect(get).toHaveBeenCalledWith('/api/v1/ops/data-origins/PRODUCT', { ids: '1,2' }, expect.any(AbortSignal))
     expect(view.text()).toContain('预置示例')
-    expect(view.text()).toContain('有变更记录')
+    expect(view.text()).not.toContain('有变更记录')
     expect(view.text()).toContain('来源待核实')
     view.unmount()
   })
 
   it('请求失败后可重试，空列表清空原页来源，不再发请求', async () => {
     get.mockReset().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([
-      { id: '1', origin: 'RECORDED_CREATION', hasRecordedChanges: false },
+      { id: '1', origin: 'RECORDED_CREATION' },
     ])
     const view = mount(DataOriginColumn, {
       global, props: { resource: 'LIVE', rowKey: 'id', items: [{ id: 1 }] },

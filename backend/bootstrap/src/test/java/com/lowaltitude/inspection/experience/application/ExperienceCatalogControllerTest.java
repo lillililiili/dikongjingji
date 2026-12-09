@@ -47,7 +47,7 @@ class ExperienceCatalogControllerTest {
         when(service.listExperienceItems(null, 1, 20)).thenReturn(new ExperienceItemPageView(
                 1, 20, 1, false,
                 List.of(new ExperienceItemView(
-                        UUID.randomUUID(), ExperienceType.RECORDED_DEMO, "3 分钟看懂编程机器人", null, null, false))));
+                        UUID.randomUUID(), ExperienceType.RECORDED_DEMO, "机器人录播演示", null, null, false))));
 
         mockMvc.perform(get("/api/v1/experiences"))
                 .andExpect(status().isOk())
@@ -143,10 +143,10 @@ class ExperienceCatalogControllerTest {
     @Test
     void productExperiencesReturnTheItemsAndTheVenuesOfTheCity() throws Exception {
         UUID product = UUID.fromString("c2000000-0000-4000-8000-000000000101");
-        UUID item = UUID.fromString("b1000000-0000-4000-8000-000000000001");
+        UUID item = UUID.fromString("b1000000-0000-4000-8000-000000000003");
         when(service.findProductExperiences(product, "370500")).thenReturn(new ProductExperiencesView(
                 product,
-                List.of(new ProductExperienceItemView(item, ExperienceType.RECORDED_DEMO, "3 分钟看懂编程机器人", null)),
+                List.of(new ProductExperienceItemView(item, ProductExperienceType.RECORDED_DEMO, "机器人录播演示", null)),
                 List.of(new ProductExperienceVenueView(VENUE_ID, "东营低空与机器人体验馆", "编程机器人探索套装"))));
         UUID other = UUID.fromString("c2000000-0000-4000-8000-000000000301");
         when(service.findProductExperiences(other, "370500"))

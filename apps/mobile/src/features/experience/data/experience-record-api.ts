@@ -29,6 +29,12 @@ export interface ExperienceRecordApi {
   endTrial(accessToken: string, recordId: string): Promise<ExperienceRecord>
 }
 
+export function isUnauthorizedError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false
+  const { status, code } = error as { status?: unknown; code?: unknown }
+  return status === 401 || code === 'COMMON_UNAUTHORIZED'
+}
+
 function toImage(asset: ExperienceImage | null | undefined): ExperienceImage | null {
   return businessImage(asset)
 }

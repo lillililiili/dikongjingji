@@ -200,7 +200,7 @@ test.describe('机构工作台（运营端）', () => {
     const order = await submitOrderByApi(request, buyer, { offer: KIT_FACTORY, mode: 'EXPRESS', payableMinor: KIT_PRICE, addressId })
 
     await adminSignIn(page, 'dev-support', '/lookup/users')
-    await page.getByPlaceholder('手机号 / 账号 ID / 登录名 / 显示名').fill(BUYER)
+    await page.getByPlaceholder('手机号 / 账号 ID / 用户名 / 显示名').fill(BUYER)
     await page.getByTestId('user-lookup-search').click()
     await page.locator('.el-table__row').first().getByRole('button').first().click()
     await expect(page.getByTestId('user-lookup-basics')).toContainText(BUYER)

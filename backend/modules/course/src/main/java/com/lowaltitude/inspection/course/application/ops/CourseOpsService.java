@@ -36,7 +36,6 @@ import com.lowaltitude.inspection.course.infrastructure.persistence.CourseOpsMap
 import com.lowaltitude.inspection.course.infrastructure.persistence.CourseOpsMapper.ChapterRow;
 import com.lowaltitude.inspection.course.infrastructure.persistence.CourseOpsMapper.LearnerRow;
 import com.lowaltitude.inspection.course.infrastructure.persistence.CourseOpsMapper.SummaryRow;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import com.lowaltitude.inspection.ops.common.OpsText;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,7 +79,6 @@ public class CourseOpsService {
     private final CoursePorts.Organizations organizations;
     private final CoursePorts.Payments payments;
     private final CoursePorts.Activities activities;
-    private final CoursePorts.ExperienceItems experienceItems;
     private final Clock clock;
 
     public CourseOpsService(
@@ -89,7 +87,6 @@ public class CourseOpsService {
             CoursePorts.Organizations organizations,
             CoursePorts.Payments payments,
             CoursePorts.Activities activities,
-            CoursePorts.ExperienceItems experienceItems,
             Clock clock
     ) {
         this.courses = courses;
@@ -97,7 +94,6 @@ public class CourseOpsService {
         this.organizations = organizations;
         this.payments = payments;
         this.activities = activities;
-        this.experienceItems = experienceItems;
         this.clock = clock;
     }
 
@@ -169,12 +165,6 @@ public class CourseOpsService {
     @Transactional(readOnly = true)
     public OpsCourseView courseForOrg(UUID organizationId, UUID courseId) {
         return view(requireOwnedCourse(organizationId, courseId));
-    }
-
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> changesForOrg(UUID organizationId, UUID courseId) {
-        requireOwnedCourse(organizationId, courseId);
-        return changes(courseId);
     }
 
     @Transactional
@@ -254,15 +244,6 @@ public class CourseOpsService {
     @Transactional(readOnly = true)
     public OpsCourseView course(UUID courseId) {
         return view(found(courseId));
-    }
-
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> changes(UUID courseId) {
-        found(courseId);
-        return mapper.findChanges(courseId, MAX_CHANGES).stream()
-                .map(row -> new OpsChangeView(row.id(), "COURSE", row.courseId(), row.action(), row.summary(),
-                        row.operatorName(), row.changedAt()))
-                .toList();
     }
 
     // ---- 写 ----

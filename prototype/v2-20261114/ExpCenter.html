@@ -50,10 +50,9 @@ img{color:#999;font-size:11px}
       <button type="button" onClick="{{offline.pick}}" aria-pressed="{{offline.on}}" style="flex: 1 1 0; height: 40px; margin: 0; padding: 0; box-sizing: border-box; border-radius: 10px; border: 1px solid {{offline.bd}}; background: {{offline.bg}}; color: {{offline.fg}}; font: inherit; font-size: 15px; font-weight: {{offline.w}}; display: flex; align-items: center; justify-content: center; white-space: nowrap; cursor: pointer;">线下体验 · 到场馆</button>
     </div>
 
-    <a class="v2-game-entry" href="Games.html"><img src="theme-assets/robot-rover.png" alt="趣玩机器人"><span><b>趣玩挑战</b><small>机器人迷宫 · 无人机寻星</small></span><strong>去闯关 ›</strong></a>
     <sc-if value="{{isOnline}}" hint-placeholder-val="{{true}}">
     <div style="flex-shrink: 0; display: flex; gap: 6px;">
-      <sc-for list="{{types}}" as="t" hint-placeholder-count="5">
+      <sc-for list="{{types}}" as="t" hint-placeholder-count="4">
         <button type="button" onClick="{{t.pick}}" aria-pressed="{{t.on}}" style="flex-shrink: 0; position: relative; height: 30px; margin: 0; padding: 0 9px; box-sizing: border-box; border: 0; border-radius: 999px; font: inherit; font-size: 13px; background: {{t.bg}}; color: {{t.fg}}; display: flex; align-items: center; white-space: nowrap; cursor: pointer;">{{t.l}}<span aria-hidden="true" style="position: absolute; left: -3px; right: -3px; top: -5px; bottom: -5px;"></span></button>
       </sc-for>
     </div>
@@ -160,19 +159,16 @@ class Component extends DCLogic {
     const offline = modeStyle(!isOnline, 'offline');
 
     // 线上：按体验形式筛选卡片；没有该类卡片时显示“暂无该类体验”
-    const types = ['全部', '虚拟仿真', '录播演示', '软件试用', '课程试听'].map((l) => {
+    const types = ['全部', '录播演示', '软件试用', '课程试听'].map((l) => {
       const on = l === type;
       return { l, on, bg: on ? '#202c42' : '#fff', fg: on ? '#fff' : '#202c42', pick: () => this.setState({ type: l }) };
     });
     const allItems = [
-      { type: '虚拟仿真', label: '虚拟仿真 · 不连接真实设备', lc: '#11804a', t: '机器人避障模拟', meta: '约 3 分钟 · 免登录可试 · 手机即可', rel: '编程机器人探索套装', img: '_blob/192fc8acf4d61dc58d9c5109a1cad0da.jpg', pos: 'center 45%', href: 'ExpSim.dc.html?experience=robot-obstacle' },
-      { type: '虚拟仿真', label: '虚拟仿真 · 不连接真实设备', lc: '#11804a', t: '无人机起降与悬停', meta: '约 4 分钟 · 免登录可试', rel: '教育编程无人机套装', img: '_blob/b41e3fb34601d5b9b3c9e40e84d2a489.jpg', pos: 'center 25%', href: 'ExpSim.dc.html?experience=drone-hover' },
       { type: '录播演示', label: '录播演示 · 厂家录制', lc: '#1d63c4', t: '3 分钟看懂编程机器人', meta: '视频 3:12 · 示例机器人商家', rel: '编程机器人探索套装', img: '_blob/d7f749aa0af5b1d1784040d2a816e2f0.jpg', pos: 'center 40%', href: 'ContentVideo.dc.html' },
       { type: '软件试用', label: '软件试用 · 隔离环境', lc: '#1d63c4', t: '图形化编程软件试用', meta: '单次 25 分钟 · 登录后可试 · 手机即可', rel: '编程机器人探索套装', img: '_blob/85dbe79468bbacd46343cf281dfb4e4b.jpg', pos: 'center 40%', href: 'SoftwareTrial.dc.html' },
       { type: '课程试听', label: '课程试听 · 图文预览', lc: '#11804a', t: '无人机飞行原理（试听）', meta: '试听 2 课 · 录播素材待接入', rel: '教育编程无人机套装', img: '_blob/b41e3fb34601d5b9b3c9e40e84d2a489.jpg', pos: 'center 60%', href: 'CourseTrial.dc.html?course=flight-basics' }
     ];
-    // “全部”在这张 844 高的画板上只放得下前 3 张，软件试用和试听卡在正式页面里向下滑动可见；点“软件试用”“课程试听”能直接筛到
-    const items = type === '全部' ? allItems.slice(0, 3) : allItems.filter((e) => e.type === type);
+    const items = type === '全部' ? allItems : allItems.filter((e) => e.type === type);
     const noItems = items.length === 0;
 
     // 线下：到馆体验场馆，点击进入场馆详情与场次预约

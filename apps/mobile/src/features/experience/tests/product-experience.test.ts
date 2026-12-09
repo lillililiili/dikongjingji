@@ -33,9 +33,8 @@ describe('product experience API (1.2.0)', () => {
     const request = vi.fn().mockResolvedValue({
       productId: KIT,
       experiences: [
-        { experienceId: DEMO, type: 'RECORDED_DEMO', title: '3 分钟看懂编程机器人', summary: ' ' },
-        { experienceId: 'x', type: 'SIMULATION', title: '已下线的类型', summary: null },
-        { experienceId: 'y', type: 'GAME', title: '不认识的类型', summary: null },
+        { experienceId: DEMO, type: 'RECORDED_DEMO', title: '编程机器人演示', summary: ' ' },
+        { experienceId: 'x', type: 'GAME', title: '不认识的类型', summary: null },
       ],
       venues: [
         { venueId: VENUE, name: '东营低空与机器人体验馆', deviceName: '编程机器人探索套装' },
@@ -50,7 +49,7 @@ describe('product experience API (1.2.0)', () => {
       url: `/api/v1/experience/product-experiences?productId=${KIT}&cityCode=370500`,
     })
     expect(loaded.experiences).toEqual([
-      { experienceId: DEMO, type: 'RECORDED_DEMO', title: '3 分钟看懂编程机器人', summary: null },
+      { experienceId: DEMO, type: 'RECORDED_DEMO', title: '编程机器人演示', summary: null },
     ])
     expect(loaded.venues).toHaveLength(1)
   })
@@ -93,7 +92,7 @@ describe('先体验，再决定', () => {
     }))).toBeNull()
   })
 
-  it('opens a venue page, and the recorded demo through the experience gate', () => {
+  it('opens the venue and the recorded demo', () => {
     const view = toProductExperienceView(data())!
 
     expect(resolveProductExperiencePill(view.pills[1], '370500', true)).toEqual({

@@ -79,7 +79,7 @@ class ActivityEnrollmentChangesTest {
     private static EnrollmentRow enrollment(String status, UUID sessionId, OffsetDateTime startsAt) {
         return new EnrollmentRow(ENROLLMENT, status, NOW.minusDays(2), ACTIVITY, "STUDY_TOUR", "机器人研学体验", null,
                 "370500", "示例研学机构", "体验馆", "示例路 66 号", null, null, sessionId, "上午", startsAt,
-                startsAt.plusHours(3), null, UNIT, UNIT * 2, ORDER, NOW.minusDays(2));
+                startsAt.plusHours(3), null, UNIT, UNIT * 2, ORDER, NOW.minusDays(2), null);
     }
 
     private static TicketRow ticket(UUID id, String status, String cause) {

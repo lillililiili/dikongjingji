@@ -20,6 +20,8 @@ public final class OnboardingException extends RuntimeException {
         QUALIFICATION_NOT_PENDING,
         /** 审核通过前至少要有一份资质附件（营业执照等）。 */
         QUALIFICATION_INCOMPLETE,
+        QUALIFICATION_LOCKED,
+        QUALIFICATION_SELF_REVIEW,
         /** 附件数已到上限。 */
         ATTACHMENT_LIMIT,
         /** 附件存储没有配置（开发环境之外还没接对象存储）。 */

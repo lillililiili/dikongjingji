@@ -14,7 +14,7 @@ export const organizationSelfModule: AdminModule = {
     {
       path: '/workbench/organization',
       name: 'workbench-organization',
-      component: () => import('./OrganizationSelfPage.vue'),
+      component: () => import('../organization/QualificationWorkspace.vue'),
       meta: { title: '主体与资质', roles: ROLES },
     },
   ],

@@ -22,9 +22,9 @@ describe('experience api', () => {
   })
   it('lists online items, with the type only when one is chosen', async () => {
     const { api, request } = apiReturning(page([{
-      experienceId: 'b1000000-0000-4000-8000-000000000001',
+      experienceId: 'b1000000-0000-4000-8000-000000000003',
       type: 'RECORDED_DEMO',
-      title: '3 分钟看懂编程机器人',
+      title: '编程机器人演示',
       summary: '约 3 分钟',
       coverImage: { url: 'http://insecure.example/a.jpg', alt: '封面' },
       loginRequired: false,
@@ -36,9 +36,9 @@ describe('experience api', () => {
     expect(request.mock.calls[0][0]).toEqual({ method: 'GET', url: '/api/v1/experiences?page=1&size=20' })
     expect(request.mock.calls[1][0].url).toBe('/api/v1/experiences?type=RECORDED_DEMO&page=2&size=20')
     expect(all.items[0]).toEqual({
-      experienceId: 'b1000000-0000-4000-8000-000000000001',
+      experienceId: 'b1000000-0000-4000-8000-000000000003',
       type: 'RECORDED_DEMO',
-      title: '3 分钟看懂编程机器人',
+      title: '编程机器人演示',
       summary: '约 3 分钟',
       coverImage: null,
       loginRequired: false,

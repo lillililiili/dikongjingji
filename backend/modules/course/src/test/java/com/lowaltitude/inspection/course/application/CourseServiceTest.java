@@ -69,8 +69,8 @@ class CourseServiceTest {
     private final CoursePorts.Payments payments = mock(CoursePorts.Payments.class);
     private final CoursePorts.Activities activities = mock(CoursePorts.Activities.class);
     private final CoursePorts.Organizations organizations = mock(CoursePorts.Organizations.class);
-    private final CoursePorts.ExperienceItems experienceItems = mock(CoursePorts.ExperienceItems.class);
-    private final CourseService service = new CourseService(mapper, payments, activities, organizations, experienceItems,
+    private final CoursePorts.TrialEntries trialEntries = mock(CoursePorts.TrialEntries.class);
+    private final CourseService service = new CourseService(mapper, payments, activities, organizations, trialEntries,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -108,21 +108,16 @@ class CourseServiceTest {
     }
 
     @Test
-    void trialOpensByCourseOrByItsPublishedCourseTrialEntry() {
+    void onlyPublishedTrialEntriesOpenTheirLinkedCourse() {
         UUID trialEntry = UUID.randomUUID();
         CourseRow linked = online(FLY, 19900L, "LISTED", trialEntry);
         when(mapper.findCourse(FLY)).thenReturn(linked);
         when(mapper.findCourseByExperience(trialEntry)).thenReturn(linked);
-        when(experienceItems.isPublishedCourseTrial(trialEntry)).thenReturn(true);
-        assertThat(service.trial(FLY, null).courseId()).isEqualTo(FLY);
+        when(trialEntries.isPublishedCourseTrial(trialEntry)).thenReturn(true);
         assertThat(service.trial(null, trialEntry).courseId()).isEqualTo(FLY);
         assertThat(service.detail(FLY).experienceItemId()).isEqualTo(trialEntry);
 
-        when(mapper.findCourse(FLY)).thenReturn(online(FLY, 19900L, "LISTED", null));
-        assertThat(service.detail(FLY).experienceItemId()).isNull();
-        verify(experienceItems, never()).isPublishedCourseTrial(FLY);
-
-        when(experienceItems.isPublishedCourseTrial(trialEntry)).thenReturn(false);
+        when(trialEntries.isPublishedCourseTrial(trialEntry)).thenReturn(false);
         assertThatThrownBy(() -> service.trial(null, trialEntry)).isInstanceOf(CourseException.class);
         assertThat(service.trial(FLY, null).courseId()).isEqualTo(FLY);
     }
@@ -131,7 +126,7 @@ class CourseServiceTest {
     void onlineCourseUpdatesLockNewTrialEntriesBeforeBindingThem() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
         CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
-                experienceItems, Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC));
         UUID trial = UUID.randomUUID();
         when(organizations.canHostCourses(ORG)).thenReturn(true);
         when(mapper.lockCourse(FLY)).thenReturn(online(FLY, 19900L, "DRAFT"));
@@ -152,7 +147,7 @@ class CourseServiceTest {
     void newCourseLinksRejectDeletedActivitiesAndBundledProducts() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
         CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
-                experienceItems, Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC));
         when(organizations.canHostCourses(ORG)).thenReturn(true);
         when(writes.lockActivityStatus(ACTIVITY)).thenReturn("DELETED");
         Operator operator = new Operator(ACCOUNT, "课程运营");
@@ -177,7 +172,7 @@ class CourseServiceTest {
     void listedCoursesRetainTheirRequiredFieldsAndOnlyUnlistOnce() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
         CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
-                experienceItems, Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC));
         CourseRow listed = online(FLY, 19900L, "LISTED");
         when(mapper.lockCourse(FLY)).thenReturn(listed);
         when(mapper.findCourse(FLY)).thenReturn(listed);
@@ -205,7 +200,7 @@ class CourseServiceTest {
     void anUnlistedCourseGoesBackUpWithoutTheFirstListingChecks() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
         CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
-                experienceItems, Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC));
         Operator operator = new Operator(ACCOUNT, "课程运营");
         // 没封面、没课时的种子课：草稿第一次上架要补齐。
         when(mapper.lockCourse(FLY)).thenReturn(online(FLY, 19900L, "DRAFT"));
@@ -404,7 +399,7 @@ class CourseServiceTest {
     void draftRemovalChecksTheDisplayedVersionAndAuditsOnlySuccessfulWrites() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
         CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
-                experienceItems, Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC));
         Operator operator = new Operator(ACCOUNT, "课程运营");
         when(mapper.lockCourse(FLY)).thenReturn(online(FLY, null, "DRAFT"));
 

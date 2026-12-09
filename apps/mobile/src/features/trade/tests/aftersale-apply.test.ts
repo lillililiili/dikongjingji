@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest'
 import {
   applicationInput,
   applyAmountMinor,
+  canAdjustReturnQuantities,
   canChooseReason,
   canSubmitApplication,
   createApplyKeyHolder,
   initialChoice,
+  initialReturnQuantities,
   kindChoices,
   reasonChoices,
   slotCount,
@@ -94,6 +96,68 @@ describe('aftersale application (board AftersaleApply)', () => {
     expect(keys.keyFor('o-1', input)).toBe('k1')
     expect(keys.keyFor('o-1', { ...input, description: '未拆封' })).toBe('k2')
     expect(keys.keyFor('o-1', { ...input, description: '未拆封', imageIds: ['i'] })).toBe('k3')
+  })
+
+  it('supports partial return quantity selection on multi-unit orders and recalculates goods amount', () => {
+    const twoUnits = eligibility({
+      paidMinor: 41000,
+      maxRefundMinor: 41000,
+      lines: [{
+        lineId: 'l-1',
+        productId: 'p-1',
+        offerId: 'f-1',
+        productName: '巡检无人机',
+        skuName: '标准版',
+        coverImage: null,
+        unitAmountMinor: 20000,
+        quantity: 2,
+        subtotalMinor: 40000,
+        returnableQuantity: 2,
+      }],
+    })
+    expect(canAdjustReturnQuantities(eligibility(), 'RETURN_REFUND')).toBe(false)
+    expect(canAdjustReturnQuantities(twoUnits, 'RETURN_REFUND')).toBe(true)
+    expect(initialReturnQuantities(twoUnits)).toEqual({ 'l-1': 2 })
+
+    // 已发货退货退款统一只算退货商品货款（不含已发出的 1000 分运费）：退 2 件为 40000，退 1 件为 20000；未发货仅退款仍退全额 41000。
+    expect(applyAmountMinor(twoUnits, 'REFUND_ONLY', { 'l-1': 2 })).toBe(41000)
+    expect(applyAmountMinor(twoUnits, 'RETURN_REFUND', { 'l-1': 2 })).toBe(40000)
+    expect(applyAmountMinor(twoUnits, 'RETURN_REFUND', { 'l-1': 1 })).toBe(20000)
+    // 第 2 次退最后 1 件时（账面剩 21000 含 1000 运费），申请金额仍只算这 1 件货款 20000。
+    const secondReturn = eligibility({
+      ...twoUnits,
+      maxRefundMinor: 21000,
+      lines: [{ ...twoUnits.lines[0]!, returnableQuantity: 1 }],
+    })
+    expect(applyAmountMinor(secondReturn, 'RETURN_REFUND', { 'l-1': 1 })).toBe(20000)
+    expect(canSubmitApplication({
+      eligibility: twoUnits,
+      kind: 'RETURN_REFUND',
+      reason: 'NO_REASON_7D',
+      uploading: false,
+      quantities: { 'l-1': 0 },
+    })).toBe(false)
+
+    const partialInput = applicationInput({
+      kind: 'RETURN_REFUND',
+      reason: 'NO_REASON_7D',
+      description: '',
+      images: [],
+      eligibility: twoUnits,
+      quantities: { 'l-1': 1 },
+    })
+    expect(partialInput).toEqual({
+      kind: 'RETURN_REFUND',
+      reason: 'NO_REASON_7D',
+      description: '',
+      requestedMinor: 20000,
+      imageIds: [],
+      returnLines: [{ lineId: 'l-1', quantity: 1 }],
+    })
+
+    // 此前商家已直接退过 1 件的钱（maxRefundMinor 只剩 20000 < 2 * 20000）：打开页面默认预填 1 件，避免盲交 2 件。
+    const afterPriorDirectRefund = eligibility({ ...twoUnits, maxRefundMinor: 20000 })
+    expect(initialReturnQuantities(afterPriorDirectRefund)).toEqual({ 'l-1': 1 })
   })
 })
 

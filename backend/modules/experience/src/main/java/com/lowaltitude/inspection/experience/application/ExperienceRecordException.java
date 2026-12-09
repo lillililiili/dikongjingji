@@ -6,10 +6,7 @@ public final class ExperienceRecordException extends RuntimeException {
     public enum Error {
         NOT_FOUND,
         FORBIDDEN,
-        /** 项目没发布，或者不是能试用的类型（只给配了时长的软件试用和课程试听）。 */
-        NOT_RECORDABLE,
-        /** 只有试用和试听的记录能“结束”。 */
-        NOT_TRIAL
+        NOT_RECORDABLE
     }
 
     private final Error error;

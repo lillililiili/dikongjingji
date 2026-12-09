@@ -6,7 +6,7 @@ import { matches, maxChars, required } from '@/core/ui/form-rules'
 
 /** 统一社会信用代码：18 位数字或大写字母（不含 I、O、Z、S、V）。只校验格式。 */
 export const LICENSE_NUMBER = /^[0-9A-HJ-NPQRTUWXY]{18}$/
-/** 登录名：小写字母开头，4–32 位小写字母、数字、_、-。 */
+/** 用户名：小写字母开头，4–32 位小写字母、数字、_、-。 */
 export const LOGIN_NAME = /^[a-z][a-z0-9_-]{3,31}$/
 
 export const LIMITS = {
@@ -44,7 +44,7 @@ export const rejectRules: FormRules = {
 }
 
 export const accountRules: FormRules = {
-  loginName: [required('登录名'), matches(LOGIN_NAME, '登录名要以小写字母开头，4–32 位小写字母、数字、_ 或 -')],
+  loginName: [required('用户名'), matches(LOGIN_NAME, '用户名要以小写字母开头，4–32 位小写字母、数字、_ 或 -')],
   displayName: [required('显示名'), maxChars('显示名', LIMITS.displayName)],
   roles: [required('角色', 'change')],
 }

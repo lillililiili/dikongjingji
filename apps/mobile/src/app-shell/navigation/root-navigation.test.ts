@@ -146,19 +146,16 @@ describe('home channels', () => {
     ])
   })
 
-  it('puts the play games where professional services used to be', () => {
+  it('shows the seven category entries in display order', () => {
     expect(resolveHomeKingEntries(true).map((entry) => entry.label)).toEqual([
       '机器人',
       '设备租赁',
       '培训课程',
-      '趣玩挑战',
       '赛事报名',
       '研学体验',
       '线下场馆',
       '无人机',
     ])
-    expect(resolveHomeKingEntries(true).find((entry) => entry.code === 'games')?.target)
-      .toEqual({ type: 'PAGE', url: '/pages/play/index', publiclyAvailable: false })
   })
 
   it('sends the product entries to the mall channel', () => {
@@ -178,7 +175,7 @@ describe('home channels', () => {
     expect(isHomeEntryTargetVisible({ type: 'CHANNEL', channel: 'SERVICE' }, false)).toBe(true)
     expect(isHomeEntryTargetVisible({ type: 'CHANNEL', channel: 'MALL' }, false)).toBe(false)
     expect(isHomeEntryTargetVisible(
-      { type: 'PAGE', url: '/pages/play/index', publiclyAvailable: true },
+      { type: 'PAGE', url: '/pages/service/inspection/catalog', publiclyAvailable: true },
       false,
     )).toBe(true)
   })

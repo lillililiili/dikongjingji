@@ -1385,7 +1385,7 @@ public class ActivityEnrollmentService {
                         row.endsAt(),
                         row.checkInOpensAt()),
                 new ActivityLocationView(
-                        row.venueName(), row.venueAddress(), row.latitude(), row.longitude()),
+                        row.venueName(), row.venueAddress(), row.latitude(), row.longitude(), row.arrivalNote()),
                 row.createdAt(),
                 row.startsAt(),
                 cancellable,

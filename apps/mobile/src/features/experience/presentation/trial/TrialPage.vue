@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { ApiRequestError } from '@/shared/http/public-api-request'
 
+import { isUnauthorizedError } from '../../data/experience-record-api'
 import {
   formatTrialLength,
   formatTrialMoment,
@@ -12,7 +13,6 @@ import {
   trialRemainingMs,
   trialStage,
 } from '../../application/trial-view'
-import { isUnauthorizedError } from '../../application/unauthorized-error'
 import { experienceApi } from '../../data/experience-api-client'
 import { experienceRecordApi } from '../../data/experience-record-api-client'
 import type { ExperienceItemDetail, ExperienceRecord } from '../../domain/experience-record'

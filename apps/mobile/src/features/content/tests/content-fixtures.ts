@@ -56,6 +56,7 @@ export function activityDetail(overrides: Partial<ActivityDetail> = {}): Activit
     title: '青少年无人机编程挑战赛（东营站）',
     subtitle: null,
     coverImage: null,
+    gallery: [],
     price: { mode: 'PER_PERSON', amountMinor: 12000 },
     ageRange: { minAge: 8, maxAge: 16 },
     enrollmentStatus: 'OPEN',

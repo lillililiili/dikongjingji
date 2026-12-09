@@ -1,11 +1,9 @@
 package com.lowaltitude.inspection.proservice.application;
 
-import java.util.List;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.ops.OpsActors;
 import com.lowaltitude.inspection.ops.ProviderActor;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.proservice.application.OpsProServiceController.ServiceRequest;
 import com.lowaltitude.inspection.proservice.application.OpsProServiceController.VersionRequest;
 import com.lowaltitude.inspection.proservice.application.ProServiceOpsService.DetailView;
@@ -97,11 +95,5 @@ public final class ProviderProServiceController {
         ProviderActor actor = actors.provider(authentication);
         return service.offlineForProvider(actor.organizationId(), serviceId, request.version(), actor.accountId(),
                 actor.displayName());
-    }
-
-    @GetMapping(SERVICE + "/changes")
-    public List<OpsChangeView> changes(Authentication authentication, @PathVariable UUID serviceId) {
-        ProviderActor actor = actors.provider(authentication);
-        return service.changesForProvider(actor.organizationId(), serviceId);
     }
 }

@@ -404,6 +404,9 @@ public final class OpsContractChecker {
         if (type == boolean.class || type == Boolean.class) {
             return "boolean";
         }
+        if (type == double.class || type == Double.class) {
+            return "number";
+        }
         if (type == int.class || type == Integer.class || type == long.class || type == Long.class) {
             return "integer";
         }

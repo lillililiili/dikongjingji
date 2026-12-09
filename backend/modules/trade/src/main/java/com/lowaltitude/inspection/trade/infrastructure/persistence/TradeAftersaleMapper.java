@@ -44,11 +44,12 @@ public interface TradeAftersaleMapper {
             """)
     int countOpenForOrder(@Param("orderId") UUID orderId);
 
-    /** 订单完成（确认收货、自提核销）时间和是否每件都支持七天无理由：判断能不能申请用。 */
+    /** 订单完成（确认收货、自提核销）时间、首程运费和是否每件都支持七天无理由：判断能不能申请及售后货款池用。 */
     @Select("""
             SELECT o.source,
                    o.completed_at,
                    o.shipped_at,
+                   o.shipping_minor,
                    NOT EXISTS (SELECT 1 FROM trade_order_line l WHERE l.order_id = o.id AND NOT l.no_reason_return)
                        no_reason_return
             FROM trade_order o
@@ -172,6 +173,55 @@ public interface TradeAftersaleMapper {
             </script>
             """)
     List<LineRow> findLines(@Param("orderIds") List<UUID> orderIds);
+
+    @Select("""
+            SELECT l.order_line_id, COALESCE(sum(l.return_quantity), 0)::integer AS quantity
+            FROM trade_aftersale_line l
+            JOIN trade_aftersale a ON a.id = l.aftersale_id
+            WHERE a.order_id = #{orderId}
+              AND a.kind = 'RETURN_REFUND'
+              AND a.status IN ('REFUNDING', 'REFUNDED', 'REFUND_FAILED')
+            GROUP BY l.order_line_id
+            """)
+    List<CommittedLineRow> findCommittedReturnQuantities(@Param("orderId") UUID orderId);
+
+    @Update("""
+            INSERT INTO trade_aftersale_line (
+                aftersale_id, order_line_id, offer_id, return_quantity, created_at, updated_at
+            )
+            VALUES (#{aftersaleId}, #{orderLineId}, #{offerId}, #{returnQuantity}, #{at}, #{at})
+            """)
+    int insertReturnLine(
+            @Param("aftersaleId") UUID aftersaleId,
+            @Param("orderLineId") UUID orderLineId,
+            @Param("offerId") UUID offerId,
+            @Param("returnQuantity") int returnQuantity,
+            @Param("at") Instant at
+    );
+
+    @Select("""
+            <script>
+            SELECT al.aftersale_id, al.order_line_id, al.offer_id, al.return_quantity, al.restock_quantity
+            FROM trade_aftersale_line al
+            JOIN trade_order_line ol ON ol.id = al.order_line_id
+            WHERE al.aftersale_id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY al.aftersale_id, ol.sort_order, al.order_line_id
+            </script>
+            """)
+    List<ReturnLineRow> findReturnLines(@Param("ids") List<UUID> aftersaleIds);
+
+    @Update("""
+            UPDATE trade_aftersale_line
+            SET restock_quantity = #{restockQuantity}, updated_at = #{at}
+            WHERE aftersale_id = #{aftersaleId} AND order_line_id = #{orderLineId}
+            """)
+    int saveLineRestock(
+            @Param("aftersaleId") UUID aftersaleId,
+            @Param("orderLineId") UUID orderLineId,
+            @Param("restockQuantity") int restockQuantity,
+            @Param("at") Instant at
+    );
 
     @Select("""
             <script>
@@ -457,7 +507,8 @@ public interface TradeAftersaleMapper {
     record OrderHeadRow(String orderNo, UUID merchantId, String merchantName, String aftersaleParty) {
     }
 
-    record OrderFactsRow(String source, Instant completedAt, Instant shippedAt, boolean noReasonReturn) {
+    record OrderFactsRow(String source, Instant completedAt, Instant shippedAt, long shippingMinor,
+                         boolean noReasonReturn) {
     }
 
     record StatusCountRow(String status, long total) {
@@ -478,6 +529,12 @@ public interface TradeAftersaleMapper {
     }
 
     record ImageRefRow(UUID id, UUID aftersaleId, String slot) {
+    }
+
+    record CommittedLineRow(UUID orderLineId, int quantity) {
+    }
+
+    record ReturnLineRow(UUID aftersaleId, UUID orderLineId, UUID offerId, int returnQuantity, Integer restockQuantity) {
     }
 
     record ImageRow(UUID id, UUID uploadedBy, UUID aftersaleId, String slot, String contentType, String storageKey) {

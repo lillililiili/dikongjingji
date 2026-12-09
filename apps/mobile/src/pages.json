@@ -535,20 +535,6 @@
       }
     },
     {
-      "path": "pages/play/index",
-      "style": {
-        "navigationBarTitleText": "趣玩挑战",
-        "navigationStyle": "custom"
-      }
-    },
-    {
-      "path": "pages/play/game",
-      "style": {
-        "navigationBarTitleText": "趣玩挑战",
-        "navigationStyle": "custom"
-      }
-    },
-    {
       "path": "pages/support/chat",
       "style": {
         "navigationBarTitleText": "客服会话",

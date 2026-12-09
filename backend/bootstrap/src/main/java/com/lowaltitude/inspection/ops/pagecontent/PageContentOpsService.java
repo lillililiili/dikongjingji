@@ -3,7 +3,6 @@ package com.lowaltitude.inspection.ops.pagecontent;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.time.OffsetDateTime;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -47,7 +46,6 @@ public class PageContentOpsService {
     }
 
     public record Page<T>(List<T> items, int total, int page, int size, boolean hasMore) {}
-    public record Change(int version, String operatorName, String status, OffsetDateTime changedAt) {}
     public record SlideInput(String tag, String titleFirst, String titleSecond, String descriptionFirst,
                              String descriptionSecond, String actionLabel, String imageUrl, String imageAlt,
                              String tone, String target, String status, Integer sortOrder, Integer version) {}
@@ -108,7 +106,7 @@ public class PageContentOpsService {
                 .param("image", slideImage(input.imageUrl(), currentImage))
                 .param("alt", OpsText.required(input.imageAlt(), 120, "imageAlt"))
                 .param("tone", choice(input.tone(), Set.of("SKY","SUN","VIOLET","MINT"), "tone"))
-                .param("target", choice(input.target(), Set.of("ACTIVITY","EXPERIENCE","PLAY_GAMES"), "target"))
+                .param("target", choice(input.target(), Set.of("ACTIVITY","EXPERIENCE"), "target"))
                 .param("status", status).param("sort", sort(input.sortOrder()));
         if (!adding) statement.param("version", version(input.version()));
         if (statement.update() != 1) throw conflict();
@@ -143,13 +141,6 @@ public class PageContentOpsService {
                 INSERT INTO content_home_slide_change(city_code,slide_id,version,operator_id,operator_name,status)
                 VALUES(?,?,?,?,?,?)
                 """).params(city, id, revision, actor.accountId(), actor.displayName(), status).update();
-    }
-
-    public List<Change> slideChanges(String city, String id) {
-        return db.sql("""
-                SELECT version,operator_name,status,changed_at FROM content_home_slide_change
-                WHERE city_code=? AND slide_id=? ORDER BY version DESC
-                """).params(cityCode(city), id).query(Change.class).list();
     }
 
     public List<Portal> portal(String city) {
@@ -200,11 +191,6 @@ public class PageContentOpsService {
         db.sql("INSERT INTO inspection_portal_change(content_id,version,operator_id,operator_name,status) VALUES(?,?,?,?,?)")
                 .params(contentId,adding ? 0 : input.version()+1,actor.accountId(),actor.displayName(),status).update();
         return contentId;
-    }
-
-    public List<Change> portalChanges(UUID id) {
-        return db.sql("SELECT version,operator_name,status,changed_at FROM inspection_portal_change WHERE content_id=? ORDER BY version DESC")
-                .param(id).query(Change.class).list();
     }
 
     public record Deliverable(String code, String title, String imageUrl) {}

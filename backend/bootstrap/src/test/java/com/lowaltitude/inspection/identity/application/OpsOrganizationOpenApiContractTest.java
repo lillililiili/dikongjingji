@@ -23,9 +23,13 @@ class OpsOrganizationOpenApiContractTest {
             .response("OpsQualification", OpsQualificationView.class)
             .response("OpsAttachment", OpsAttachmentView.class)
             .response("OpsAccount", OpsAccountView.class)
-            .response("OpsOperation", OpsOperationView.class)
             .response("OpsOrganizationDetail", OpsOrganizationDetailView.class)
             .response("OpsAccountCreated", OpsAccountCreatedView.class)
+            .response("QualificationReviewPage", OpsQualificationReviewPage.class)
+            .response("QualificationHistory", com.lowaltitude.inspection.identity.infrastructure.persistence.OrganizationOnboardingMapper.QualificationHistory.class)
+            .request("QualificationDraft", OpsOrganizationController.DraftRequest.class)
+            .request("QualificationVersion", OpsOrganizationController.RevisionRequest.class, "version")
+            .request("QualificationPurpose", OpsOrganizationController.PurposeRequest.class, "purpose")
             .request("OpsOrganizationCreateRequest", OpsOrganizationController.CreateRequest.class,
                     "type", "name", "cityCode")
             .request("OpsQualificationRequest", OpsOrganizationController.QualificationRequest.class,
@@ -39,14 +43,13 @@ class OpsOrganizationOpenApiContractTest {
             .enumeration("OpsOrganizationType", OpsOrganizationType.class)
             .enumeration("OpsQualificationStatus", OpsQualificationStatus.class)
             .enumeration("OpsReviewDecision", OpsReviewDecision.class)
-            .enumeration("OpsOrganizationAction", OpsOrganizationAction.class)
             .enumeration("OpsGrantableRole", OpsGrantableRole.class)
             .enumeration("OpsProviderProfileStatus", OnboardingPorts.ProviderProfileStatus.class)
             .other("ApiError", "OpsOrganizationErrorCode");
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.3.0");
+        checker.verifyAll("1.4.0");
     }
 
     @Test
@@ -72,8 +75,6 @@ class OpsOrganizationOpenApiContractTest {
                 .isEqualTo(OrganizationOnboardingService.INITIAL_PASSWORD_LENGTH);
         assertThat(property(schemas, "OpsOrganizationDetail", "attachments").get("maxItems"))
                 .isEqualTo(OrganizationOnboardingService.MAX_ATTACHMENTS);
-        assertThat(property(schemas, "OpsOrganizationDetail", "operations").get("maxItems"))
-                .isEqualTo(OrganizationOnboardingService.OPERATION_HISTORY_LIMIT);
     }
 
     @Test

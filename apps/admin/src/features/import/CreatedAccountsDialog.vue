@@ -3,7 +3,7 @@ import { ElMessage } from 'element-plus'
 
 import type { OpsImportCreatedAccount } from './import-api'
 
-/** 导入新建的操作员账号和一次性初始口令：只在这一次显示，关掉就看不到了。 */
+/** 导入新建的操作员账号和一次性初始密码：只在这一次显示，关掉就看不到了。 */
 const props = defineProps<{
   accounts: OpsImportCreatedAccount[]
 }>()
@@ -28,11 +28,11 @@ async function copy(): Promise<void> {
   <el-dialog :model-value="accounts.length > 0" title="新建的操作员账号" width="640px" :close-on-click-modal="false"
              :close-on-press-escape="false" @close="emit('close')">
     <el-alert type="warning" :closable="false" show-icon
-              title="初始口令只显示这一次，关掉后再也看不到。请现在复制，经安全渠道发给各机构，首次登录后让他们改掉。" />
+              title="初始密码只显示这一次，关掉后再也看不到。请现在复制，经安全渠道发给各机构，首次登录后让他们改掉。" />
     <el-table :data="accounts" border size="small" class="table" data-testid="created-accounts">
       <el-table-column prop="organizationCode" label="经营主体" min-width="160" />
-      <el-table-column prop="loginName" label="登录名" min-width="140" />
-      <el-table-column prop="initialPassword" label="初始口令" min-width="160" />
+      <el-table-column prop="loginName" label="用户名" min-width="140" />
+      <el-table-column prop="initialPassword" label="初始密码" min-width="160" />
     </el-table>
     <template #footer>
       <el-button @click="copy">复制全部</el-button>

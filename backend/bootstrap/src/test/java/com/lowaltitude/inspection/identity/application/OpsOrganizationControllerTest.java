@@ -43,7 +43,7 @@ class OpsOrganizationControllerTest {
         return new OpsOrganizationDetailView(new OpsOrganizationView(ORG, "ORG-20261122-ABCDEF01", "黄河口教育装备（示例）",
                 OpsOrganizationType.PROVIDER, "370500", "东营市", "ACTIVE", OpsQualificationStatus.SUBMITTED, null, AT),
                 null, List.of(), List.of(), List.of(OpsGrantableRole.PROVIDER_OPERATOR, OpsGrantableRole.LIVE_HOST),
-                OnboardingPorts.ProviderProfileStatus.NOT_OPENED, List.of());
+                OnboardingPorts.ProviderProfileStatus.NOT_OPENED);
     }
 
     @Test
@@ -71,7 +71,7 @@ class OpsOrganizationControllerTest {
 
     @Test
     void qualificationReviewAccountsAndRolesPassTheOperator() throws Exception {
-        when(service.review(ORG, "REJECT", "照片不清", 2, OPERATOR)).thenReturn(detail());
+        when(service.review(ORG, "REJECT", "照片不清", 2, null, OPERATOR)).thenReturn(detail());
         when(service.createAccount(ORG, "hhk-ops", "黄河口操作员", List.of("PROVIDER_OPERATOR"), OPERATOR))
                 .thenReturn(new OpsAccountCreatedView(new OpsAccountView(UUID.randomUUID(), "hhk-ops", "黄河口操作员",
                         "ACTIVE", List.of("PROVIDER_OPERATOR"), AT), "Ab3defGh5jKm"));
@@ -103,7 +103,7 @@ class OpsOrganizationControllerTest {
     @Test
     void attachmentsAreUploadedAsMultipartAndDownloadedAsAttachments() throws Exception {
         byte[] pdf = "%PDF-1.7".getBytes(StandardCharsets.UTF_8);
-        when(service.addAttachment(ORG, "营业执照.pdf", pdf, OPERATOR)).thenReturn(detail());
+        when(service.addAttachment(ORG, "营业执照.pdf", pdf, "SUPPORTING", OPERATOR)).thenReturn(detail());
         when(service.attachmentContent(ORG, ATTACHMENT))
                 .thenReturn(new OpsAttachmentContent("营业执照 副本.pdf", "application/pdf", pdf));
 
@@ -131,7 +131,7 @@ class OpsOrganizationControllerTest {
     void opensTheProviderProfileAndAnswersTheDetail() throws Exception {
         OpsOrganizationDetailView before = detail();
         OpsOrganizationDetailView opened = new OpsOrganizationDetailView(before.organization(), null, List.of(),
-                List.of(), before.grantableRoles(), OnboardingPorts.ProviderProfileStatus.ACTIVE, List.of());
+                List.of(), before.grantableRoles(), OnboardingPorts.ProviderProfileStatus.ACTIVE);
         when(service.openProviderProfile(ORG, OPERATOR)).thenReturn(opened);
 
         mockMvc.perform(post("/api/v1/ops/organizations/" + ORG + "/provider-profile")
@@ -158,7 +158,7 @@ class OpsOrganizationControllerTest {
     @Test
     void rejectionsFollowTheContract() throws Exception {
         when(service.organization(ORG)).thenThrow(new OnboardingException(OnboardingException.Error.NOT_FOUND));
-        when(service.review(ORG, "APPROVE", null, 0, OPERATOR))
+        when(service.review(ORG, "APPROVE", null, 0, null, OPERATOR))
                 .thenThrow(new OnboardingException(OnboardingException.Error.QUALIFICATION_INCOMPLETE));
         when(service.createAccount(ORG, "taken", "某人", List.of("CUSTOMER"), OPERATOR))
                 .thenThrow(new OnboardingException(OnboardingException.Error.ROLE_NOT_GRANTABLE));

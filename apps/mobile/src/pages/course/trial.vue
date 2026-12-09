@@ -2,6 +2,9 @@
 import { onLoad } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
+import { EXPERIENCE_PREVIEW_ENABLED } from '@/features/experience/application/experience-preview'
+import { experienceRecordApi } from '@/features/experience/data/experience-record-api-client'
+import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
 import { openHomeChannel } from '@/app-shell/navigation/home-entry'
 import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
 import { buildCourseDetailUrl, parseTrialTarget } from '@/features/course/navigation/course-routes'
@@ -10,6 +13,24 @@ import CourseTrialPage from '@/features/course/presentation/trial/CourseTrialPag
 
 const target = ref<{ courseId: string } | { experienceItemId: string } | null>(null)
 const loaded = ref(false)
+
+let recording = false
+
+async function recordExperiencePlay(): Promise<void> {
+  const entry = target.value
+  if (!EXPERIENCE_PREVIEW_ENABLED || !entry || !('experienceItemId' in entry) || recording) return
+  const token = getBookingAuthContext().getAccessToken()
+  if (!token) return
+  recording = true
+  try {
+    // The server reuses an active trial on subsequent plays.
+    await experienceRecordApi.startTrial(token, entry.experienceItemId)
+  } catch {
+    uni.showToast({ title: '试听记录未保存，重新播放可重试', icon: 'none' })
+  } finally {
+    recording = false
+  }
+}
 
 function goBack(): void {
   if (getCurrentPages().length > 1) uni.navigateBack()
@@ -36,6 +57,7 @@ onLoad((query) => {
     :target="target"
     @back="goBack"
     @buy="openBuy"
+    @play="recordExperiencePlay"
     @detail="openDetail"
   />
   <CourseUnavailable v-else-if="!COURSE_PREVIEW_ENABLED" />

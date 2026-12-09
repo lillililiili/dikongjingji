@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ApiRequestError } from '@/core/http/api-error'
 
 import { isHttpsUrl, isRetainedMediaUrl, mediaProblem, uploadedFileName } from './media-api'
-import { actionLabel, describeMissing, missingFields, minorToYuanText, yuanToMinor } from './ops-common'
+import { describeMissing, missingFields, minorToYuanText, yuanToMinor } from './ops-common'
 
 describe('上线前必填项', () => {
   const incomplete = new ApiRequestError(422, 'OPS_PUBLISH_INCOMPLETE', '', 't-1', { missing: ['coverUrl', 'sessions', 'x'] })
@@ -60,11 +60,5 @@ describe('素材', () => {
     expect(mediaProblem({ type: 'image/gif', size: 10 }, 'IMAGE')).toContain('JPEG')
     expect(mediaProblem({ type: 'image/png', size: 6 * 1024 * 1024 }, 'IMAGE')).toContain('5 MB')
     expect(mediaProblem({ type: 'video/mp4', size: 10 }, 'VIDEO')).toBeNull()
-  })
-
-  it('动作编码翻成中文，块里自己的动作可以补', () => {
-    expect(actionLabel('STOP_SALE')).toBe('停售')
-    expect(actionLabel('FORCE_END', { FORCE_END: '强制结束' })).toBe('强制结束')
-    expect(actionLabel('UNKNOWN')).toBe('UNKNOWN')
   })
 })

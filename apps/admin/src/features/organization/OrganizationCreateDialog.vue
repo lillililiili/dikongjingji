@@ -52,7 +52,7 @@ async function submit(): Promise<void> {
   const confirmed = await confirmAction({
     title: '确认新建机构',
     message: `新建${organizationTypeLabel(form.type)}“${form.name.trim()}”，所在城市 ${cityName(form.cityCode)}？`
-      + '建好后在详情里录入资质、上传附件、建账号。',
+      + '建档后请先开通机构账号，再由企业登录工作台上传营业执照并提交审核。',
     confirmText: '新建',
   })
   if (!confirmed) return

@@ -8,7 +8,7 @@ import SignupPage from './SignupPage.vue'
 import type { DirectoryProvince, SignupApi, SignupForm, SignupResult } from './signup-api'
 
 const result: SignupResult = {
-  organizationId: 'org-1', organizationName: '东营翼飞', loginName: 'yifei-shop', qualificationStatus: 'SUBMITTED',
+  organizationId: 'org-1', organizationName: '东营翼飞', loginName: 'yifei-shop', qualificationStatus: 'NOT_SUBMITTED',
 }
 
 const sampleProvinces: DirectoryProvince[] = [
@@ -66,7 +66,7 @@ describe('入驻页重试', () => {
     form.licenseNumber = form.licenseNumber.toLowerCase()
     await submit()
     expect(signUp.mock.calls[1]?.[1]).toBe(createdKey)
-    expect(wrapper.get('[data-testid="signup-result"]').text()).toContain('申请已提交')
+    expect(wrapper.get('[data-testid="signup-result"]').text()).toContain('机构账号已创建')
     wrapper.unmount()
   })
 

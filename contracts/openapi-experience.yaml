@@ -1,14 +1,9 @@
 openapi: 3.1.0
 info:
   title: Experience and Venue Catalog API
-  version: 1.6.0
+  version: 2.0.0
   description: |-
-    1.6.0（2026-12-06，用户决定删掉“线上仿真”）：ExperienceType 去掉 SIMULATION；删掉交仿真成绩的
-    POST /api/v1/experience/records 和 SimulationTemplate、SimulationResult、SimulationResultRequest；
-    ExperienceItemDetail、ExperienceRecordItem 去掉 simulationTemplate，ExperienceRecord 去掉 result；
-    ExperienceRecordStatus 只剩试用、试听的 ACTIVE / ENDED / EXPIRED；ExperienceErrorCode 去掉幂等键重用、成绩不合规
-    两个只为仿真成绩服务的错误码。体验记录只剩软件试用和课程试听（迁移 V015 删掉仿真项目、成绩和相关列）。
-    录播演示、软件试用、课程试听、场馆与到馆预约不变。
+    2.0.0：线上项目包括录播演示、软件试用和课程试听。商品关联体验只返回录播项目和本城场馆。
 
     1.5.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
 
@@ -43,7 +38,7 @@ info:
     1.2.0 (2026-11-20, docs/redesign/06-原型对齐修正计划.md §3 R6-2 “先体验”): online experience items and venue
     devices may name one mall product (stored as the product's stable id only; this module does not read the mall's
     tables). New public route GET /api/v1/experience/product-experiences answers where a product can be tried before
-    buying: its published online experience items (the same in every city) and the published venues of the city
+    buying: its published recorded demos (the same in every city) and the published venues of the city
     with an active device linked to it, one row per venue. Both lists are empty when nothing is linked (not 404);
     whether the product exists is the mall's business. At most 10 of each.
     1.3.0 (2026-11-23, docs/redesign/08-后续开发计划.md §5 D8, step S3-3): no route or field changes here. Venue operators
@@ -62,12 +57,9 @@ info:
 
     1.4.0 (2026-11-23, docs/redesign/08-后续开发计划.md S5-4, default decision D7; written as 1.3.0 on its branch and
     renumbered when merged after main's 1.3.0): online experience records.
-    Software trials and course previews record a start and an end time; the trial length
-    is set on the item (trialMinutes). New public route GET /api/v1/experiences/{experienceId} (an item with its
-    trial length and linked product). Four routes need a login with the CUSTOMER role:
-    start a trial, end a trial early, my records, one record. The account is always the subject of the access token;
-    a record of another account is answered as not found. (1.4.0 also had in-App simulations with a submitted score;
-    removed in 1.6.0.)
+    Software trials and course previews record a start and end time. GET /api/v1/experiences/{experienceId}
+    returns the published item with its trial length and linked product. Starting and ending a trial and reading
+    its record require the CUSTOMER role. Customers can only read their own records.
 
     体验记录规则：
     - 试用、试听：开始即记，expiresAt = startedAt + trialMinutes；还在试用中的再开始返回同一条（200）。
@@ -117,7 +109,7 @@ paths:
   /api/v1/experiences/{experienceId}:
     get:
       operationId: getExperienceItem
-      summary: One published online experience item with its trial length
+      summary: One published online experience item with its media or trial length
       security: []
       parameters:
         - $ref: "#/components/parameters/ExperienceId"
@@ -643,7 +635,7 @@ paths:
   /api/v1/experience/records/{recordId}:
     get:
       operationId: getMyExperienceRecord
-      summary: 我的一条体验记录（结果页、试用页读它）
+      summary: 我的一条体验记录（试用、试听）
       security:
         - bearerAuth: []
       parameters:
@@ -687,12 +679,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-        "409":
-          description: EXPERIENCE_NOT_TRIAL：这条记录不是试用、试听，不能“结束”。
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
   /api/v1/experience/trials:
     post:
       operationId: startExperienceTrial
@@ -891,7 +877,7 @@ components:
         - RECORDED_DEMO
         - SOFTWARE_TRIAL
         - COURSE_TRIAL
-      description: 录播演示 / 软件试用 / 课程试听（1.6.0 起没有虚拟仿真）
+      description: 录播演示 / 软件试用 / 课程试听
     ExperienceItem:
       type: object
       additionalProperties: false
@@ -1342,7 +1328,8 @@ components:
           type: string
           format: uuid
         type:
-          $ref: "#/components/schemas/ExperienceType"
+          type: string
+          enum: [RECORDED_DEMO]
         title:
           type: string
         summary:
@@ -1860,7 +1847,7 @@ components:
             - string
             - "null"
           format: uuid
-          description: 关联的商城商品（结果页“看商品”）；没有关联为 null
+          description: 关联的商城商品；没有关联为 null
         video:
           description: 录播项目配置的媒体，缺少媒体时为空。
           anyOf:
@@ -1931,11 +1918,13 @@ components:
             - string
             - "null"
           format: date-time
-          description: 用户主动结束的时间；到期结束不落库
+          description: 主动结束试用、试听的时间
         expiresAt:
-          type: string
+          type:
+            - string
+            - "null"
           format: date-time
-          description: 开始时间加上项目的试用时长
+          description: 只有试用、试听有
     ExperienceRecordPage:
       type: object
       additionalProperties: false
@@ -1974,6 +1963,5 @@ components:
       type: string
       enum:
         - EXPERIENCE_NOT_RECORDABLE
-        - EXPERIENCE_NOT_TRIAL
       description: >-
-        体验记录接口在 ApiError.code 里用到的业务错误码，都是 409。
+        体验记录接口在 ApiError.code 里用到的业务错误码。项目不可试用时返回 409。

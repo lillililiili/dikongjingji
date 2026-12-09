@@ -3,7 +3,6 @@ import type { FormInstance } from 'element-plus'
 import { onMounted, reactive, ref, shallowRef } from 'vue'
 
 import { http } from '@/core/http'
-import { errorMessageWithTrace } from '@/core/http/api-error'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
@@ -12,12 +11,10 @@ import { usePagedList } from '@/core/ui/use-paged-list'
 
 import {
   createMerchantAccountApi,
-  MERCHANT_ACCOUNT_ACTION_LABELS,
   merchantAccountRules,
   PLACEHOLDER_SUB_MCHID,
   type MerchantAccountFilters,
   type OpsMerchantAccount,
-  type OpsMerchantAccountOperation,
 } from './merchant-account-api'
 
 const api = createMerchantAccountApi(http)
@@ -28,15 +25,6 @@ const formRef = ref<FormInstance>()
 const editing = shallowRef<OpsMerchantAccount | null>(null)
 const form = reactive({ subMchid: '', active: true })
 const saving = ref(false)
-
-const history = reactive<{ open: boolean, account: OpsMerchantAccount | null, loading: boolean, error: string }>({
-  open: false,
-  account: null,
-  loading: false,
-  error: '',
-})
-const operations = shallowRef<OpsMerchantAccountOperation[]>([])
-let historyRequest = 0
 
 function openEdit(account: OpsMerchantAccount): void {
   editing.value = account
@@ -70,23 +58,6 @@ async function save(): Promise<void> {
     showError(failure)
   } finally {
     saving.value = false
-  }
-}
-
-async function openHistory(account: OpsMerchantAccount): Promise<void> {
-  const request = ++historyRequest
-  history.account = account
-  history.open = true
-  history.loading = true
-  history.error = ''
-  operations.value = []
-  try {
-    const loaded = await api.operations(account.organizationId)
-    if (request === historyRequest) operations.value = loaded
-  } catch (failure) {
-    if (request === historyRequest) history.error = errorMessageWithTrace(failure)
-  } finally {
-    if (request === historyRequest) history.loading = false
   }
 }
 
@@ -156,12 +127,11 @@ onMounted(() => {
       <el-table-column label="更新时间" width="160">
         <template #default="{ row }">{{ formatDateTime((row as OpsMerchantAccount).updatedAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="140">
+      <el-table-column label="操作" width="90">
         <template #default="{ row }">
           <el-button link type="primary" @click="openEdit(row as OpsMerchantAccount)">
             {{ (row as OpsMerchantAccount).registered ? '修改' : '登记' }}
           </el-button>
-          <el-button link @click="openHistory(row as OpsMerchantAccount)">记录</el-button>
         </template>
       </el-table-column>
     </PagedTable>
@@ -185,30 +155,6 @@ onMounted(() => {
       <el-button type="primary" :loading="saving" @click="save">保存</el-button>
     </template>
   </el-dialog>
-
-  <el-drawer v-model="history.open" :title="history.account ? `登记记录：${history.account.organizationName}` : ''"
-             size="420px">
-    <div v-loading="history.loading">
-      <el-result v-if="history.error" icon="error" title="登记记录加载失败" :sub-title="history.error">
-        <template #extra>
-          <el-button v-if="history.account" @click="openHistory(history.account)">重新加载</el-button>
-        </template>
-      </el-result>
-      <el-empty v-else-if="!history.loading && operations.length === 0" description="还没有登记记录" />
-      <el-timeline v-else>
-        <el-timeline-item
-          v-for="operation in operations"
-          :key="operation.operationId"
-          :timestamp="`${formatDateTime(operation.occurredAt)} · ${operation.operatorName}`"
-          placement="top"
-        >
-          <strong>{{ MERCHANT_ACCOUNT_ACTION_LABELS[operation.action] }}</strong>
-          <p class="sub">{{ operation.detail }}</p>
-        </el-timeline-item>
-      </el-timeline>
-      <p class="sub">显示最近 50 条。</p>
-    </div>
-  </el-drawer>
 </template>
 
 <style scoped>

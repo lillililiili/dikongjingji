@@ -39,10 +39,8 @@ public class CoursePortsConfiguration {
     }
 
     @Bean
-    CoursePorts.ExperienceItems courseExperienceItems(ExperienceCatalogReadService catalog) {
-        return new CoursePorts.ExperienceItems() {
-            public boolean isPublishedCourseTrial(UUID id) { return catalog.isPublishedCourseTrial(id); }
-        };
+    CoursePorts.TrialEntries courseTrialEntries(ExperienceCatalogReadService catalog) {
+        return catalog::isPublishedCourseTrial;
     }
 
     @Bean

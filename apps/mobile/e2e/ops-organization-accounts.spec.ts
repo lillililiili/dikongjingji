@@ -38,7 +38,7 @@ test('运营新建机构账号并更换角色，同一账号重新登录后菜�
     await ops.getByRole('tab', { name: /账号与角色/ }).click()
     await ops.getByRole('button', { name: '新建账号' }).click()
     const create = ops.getByRole('dialog', { name: '新建账号', exact: true })
-    await create.getByRole('textbox', { name: '登录名' }).fill(loginName)
+    await create.getByRole('textbox', { name: '用户名' }).fill(loginName)
     await create.getByRole('textbox', { name: '显示名' }).fill('机构测试操作员')
     await expect(create.getByRole('checkbox', { name: /^服务商操作员/ })).toBeChecked()
     await expect(create.getByRole('checkbox', { name: /^直播主办/ })).not.toBeChecked()

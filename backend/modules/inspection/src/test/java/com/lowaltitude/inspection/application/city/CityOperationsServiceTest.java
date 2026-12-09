@@ -41,8 +41,6 @@ class CityOperationsServiceTest {
             assertThat(change.note()).isEqualTo("首批商家已入驻");
             assertThat(change.operatorName()).isEqualTo("平台运营（示例）");
         });
-        assertThat(service.changes("370100")).singleElement()
-                .satisfies(view -> assertThat(view.toStatus()).isEqualTo(CityServiceStatus.OPEN));
     }
 
     @Test

@@ -34,11 +34,6 @@ public class OnlineExperienceOpsController {
         actors.operator(auth);
         return service.item(id);
     }
-    @GetMapping("/{id}/changes")
-    List<Change> history(Authentication auth, @PathVariable UUID id) {
-        actors.operator(auth);
-        return service.changes(id);
-    }
     @DeleteMapping("/{id}")
     @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
     void delete(Authentication auth, @PathVariable UUID id, @RequestParam int version) {

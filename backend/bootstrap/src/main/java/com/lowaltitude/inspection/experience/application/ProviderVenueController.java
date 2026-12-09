@@ -18,7 +18,6 @@ import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.Provi
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.SessionPlan;
 import com.lowaltitude.inspection.ops.OpsActors;
 import com.lowaltitude.inspection.ops.ProviderActor;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -110,12 +109,6 @@ public final class ProviderVenueController {
         ProviderActor actor = actors.provider(authentication);
         return service.offlineForOperator(actor.organizationId(), venueId, request.version(), request.note(),
                 operator(actor));
-    }
-
-    @GetMapping(VENUE + "/changes")
-    public List<OpsChangeView> changes(Authentication authentication, @PathVariable UUID venueId) {
-        ProviderActor actor = actors.provider(authentication);
-        return service.changesForOperator(actor.organizationId(), venueId);
     }
 
     @PostMapping(VENUE + "/projects")

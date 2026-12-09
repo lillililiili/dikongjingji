@@ -15,7 +15,6 @@ import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.Sessi
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.VenueDraft;
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -101,12 +100,6 @@ public final class OpsVenueController {
     public OpsVenueDetailView offline(Authentication authentication, @PathVariable UUID venueId,
                                       @RequestBody TransitionRequest request) {
         return service.offline(venueId, request.version(), request.note(), operator(authentication));
-    }
-
-    @GetMapping(VENUE + "/changes")
-    public List<OpsChangeView> changes(Authentication authentication, @PathVariable UUID venueId) {
-        actors.operator(authentication);
-        return service.changes(venueId);
     }
 
     // ---- 项目与场次 ----

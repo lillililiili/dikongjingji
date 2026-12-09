@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, shallowRef } from 'vue'
+import { onMounted, reactive, ref, shallowRef, watch } from 'vue'
 
 import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
@@ -19,7 +19,6 @@ import {
 
 /**
  * 交易条款：七天无理由开关，每个供给的开票方、售后责任方（留空按商家资料，再没有就是商家自己）。
- * 改动记在本商品的操作记录里；保存后通知详情页重新读一次，操作记录页签就能看到。
  */
 const props = defineProps<{
   api: TradeTermsApi
@@ -113,6 +112,15 @@ async function saveOffer(offer: MallOfferTerms): Promise<void> {
   }
 }
 
+watch(
+  () => props.offers.map((offer) => `${offer.offerId}:${offer.status}`).join(','),
+  () => {
+    if (terms.value && !loading.value && !busy.value) {
+      void load()
+    }
+  },
+)
+
 onMounted(() => {
   void load()
 })
@@ -172,7 +180,7 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
-      <p class="hint">改动记在“操作记录”页签里。已经下的订单用下单时的快照，不受影响。</p>
+      <p class="hint">已经下的订单用下单时的快照，不受影响。</p>
     </template>
   </div>
 </template>

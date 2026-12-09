@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Organization API"
-  version: "1.3.0"
+  version: "1.4.0"
   description: |-
+    2026-12-04：保存草稿、提交、撤回与重审分开。营业执照在提交时必传。提交后材料冻结，平台只读复核，由本版正式提交人以外的平台运营审核，协助填报或上传的运营可审核。下列早期版本说明以本次变更为准。
     1.3.0（2026-11-24，接口和字段不变）：资质没审核通过的经营机构，商品和服务在 App 不可见（身份迁移 V013 的 listing_suspended）。
     - 运营端新建、商家自助入驻的经营机构一开始就不能上架；资料或附件改动后回到待审核、审核驳回，也不能上架；审核通过就放开。
       批量导入的按有没有资质审核时间。没有资质记录的旧机构不受影响；企业客户不上架，不涉及。
@@ -37,10 +38,8 @@ info:
       返回第一次那家（200），内容不同 409 OPS_IDEMPOTENCY_KEY_REUSED。
     - 资质资料只存文字：营业执照上的主体名称（1–160 字）、统一社会信用代码（18 位数字或大写字母，不含 I、O、Z、S、V；
       只校验格式）、经营范围和行业资质说明（各 ≤500 字，可空）。附件只存元数据，文件在对象存储（开发环境是本机目录）。
-    - 资料或附件有任何改动，资质回到 SUBMITTED（待审核），上一次的审核结果作废，identity_organization.qualification_reviewed_at
-      清空——App 上的“资质已审核”只看这个时间，所以会先撤下，审核通过后再出现。
-    - 审核只能审待审核的那一版（带 version）：APPROVE 要至少一份附件（否则 409 OPS_QUALIFICATION_INCOMPLETE），写审核时间；
-      REJECT 要写原因（1–200 字），审核时间保持为空。不是待审核 409 OPS_QUALIFICATION_NOT_PENDING。
+    - 企业或平台代录可保存草稿；主体名称、统一社会信用代码及标明为营业执照的附件齐备后才能提交。变更草稿期间保留原审核时间；正式提交时清空审核时间并暂停展示。
+    - 提交后材料及附件冻结。审批只针对所见版本；由本版正式提交人以外的平台运营审批。通过前须核对营业执照，退回须写原因（1–200 字）。
     - 附件：PDF、JPEG、PNG（按文件头判断，不信客户端类型），≤10 MB，每家最多 10 份（409 OPS_ATTACHMENT_LIMIT）。只经
       …/content 下载（不缓存、按附件下载），不给存储地址。存储没配置时 503 OPS_FILE_STORE_UNAVAILABLE。移除只做标记。
     - 账号：给机构建账号（默认机构就是这家），登录名 4–32 位（小写字母开头，小写字母、数字、_、-），被占用 409
@@ -163,7 +162,7 @@ paths:
   /api/v1/ops/organizations/{organizationId}/qualification:
     put:
       operationId: "submitOpsOrganizationQualification"
-      summary: "录入或修改资质资料（保存后待审核）"
+      summary: "提交已备齐执照的资质材料"
       security:
         - bearerAuth: []
       parameters:
@@ -190,12 +189,29 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "OPS_VERSION_CONFLICT：第一次录入带了版本号、修改没带或版本不对。"
+          description: "OPS_VERSION_CONFLICT：版本不符；OPS_QUALIFICATION_INCOMPLETE：缺营业执照；OPS_QUALIFICATION_LOCKED：当前资料只读。"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
   /api/v1/ops/organizations/{organizationId}/qualification/review:
+    get:
+      operationId: getQualificationReview
+      summary: "审核材料及当前审核人资格"
+      security: [{bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/OrganizationId" }
+      responses:
+        "200":
+          description: "当前资料及状态"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QualificationReviewPage" }
+        "401": {description: "请登录"}
+        "403": {description: "需要平台运营权限"}
+        "404": {description: "机构或附件不存在"}
+        "409":
+          description: "OPS_QUALIFICATION_LOCKED、OPS_VERSION_CONFLICT：仅允许在指定资质状态和版本操作。"
     post:
       operationId: "reviewOpsOrganizationQualification"
       summary: "审核待审核的资质资料：通过或驳回"
@@ -221,11 +237,14 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          description: "OPS_QUALIFICATION_SELF_REVIEW：当前平台运营账号正式提交了本版申请，须由另一位平台运营审核。"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "OPS_QUALIFICATION_NOT_PENDING：没有资料或不是待审核；OPS_QUALIFICATION_INCOMPLETE：通过前至少要一份附件；OPS_VERSION_CONFLICT：版本不对。"
+          description: "OPS_QUALIFICATION_NOT_PENDING：没有资料或不是待审核；OPS_QUALIFICATION_INCOMPLETE：请核对营业执照；OPS_VERSION_CONFLICT：版本不对。"
           content:
             application/json:
               schema:
@@ -247,6 +266,10 @@ paths:
               additionalProperties: false
               required: ["file"]
               properties:
+                purpose:
+                  type: string
+                  enum: [BUSINESS_LICENSE, SUPPORTING]
+                  default: SUPPORTING
                 file:
                   type: "string"
                   format: "binary"
@@ -457,6 +480,99 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/ops/organizations/{organizationId}/qualification/draft:
+    put:
+      operationId: saveOpsMaterials
+      summary: "保存草稿（允许缺项）"
+      security: [{bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/OrganizationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QualificationDraft" }
+      responses:
+        "200":
+          description: "当前资料及状态"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpsOrganizationDetail" }
+        "401": {description: "请登录"}
+        "403": {description: "需要平台运营权限"}
+        "404": {description: "机构或附件不存在"}
+        "409":
+          description: "OPS_QUALIFICATION_LOCKED、OPS_VERSION_CONFLICT：仅允许在指定资质状态和版本操作。"
+  /api/v1/ops/organizations/{organizationId}/qualification/withdraw:
+    post:
+      operationId: withdrawOpsMaterials
+      summary: "撤回待审核申请"
+      security: [{bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/OrganizationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QualificationVersion" }
+      responses:
+        "200":
+          description: "当前资料及状态"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpsOrganizationDetail" }
+        "401": {description: "请登录"}
+        "403": {description: "需要平台运营权限"}
+        "404": {description: "机构或附件不存在"}
+        "409":
+          description: "OPS_QUALIFICATION_LOCKED、OPS_VERSION_CONFLICT：仅允许在指定资质状态和版本操作。"
+  /api/v1/ops/organizations/{organizationId}/qualification/change:
+    post:
+      operationId: changeOpsMaterials
+      summary: "开始补正或变更"
+      security: [{bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/OrganizationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QualificationVersion" }
+      responses:
+        "200":
+          description: "当前资料及状态"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpsOrganizationDetail" }
+        "401": {description: "请登录"}
+        "403": {description: "需要平台运营权限"}
+        "404": {description: "机构或附件不存在"}
+        "409":
+          description: "OPS_QUALIFICATION_LOCKED、OPS_VERSION_CONFLICT：仅允许在指定资质状态和版本操作。"
+  /api/v1/ops/organizations/{organizationId}/attachments/{attachmentId}/purpose:
+    put:
+      operationId: classifyOpsMaterials
+      summary: "确认草稿附件的用途"
+      security: [{bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/OrganizationId" }
+        - { $ref: "#/components/parameters/AttachmentId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QualificationPurpose" }
+      responses:
+        "200":
+          description: "当前资料及状态"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpsOrganizationDetail" }
+        "401": {description: "请登录"}
+        "403": {description: "需要平台运营权限"}
+        "404": {description: "机构或附件不存在"}
+        "409":
+          description: "OPS_QUALIFICATION_LOCKED、OPS_VERSION_CONFLICT：仅允许在指定资质状态和版本操作。"
 components:
   securitySchemes:
     bearerAuth:
@@ -535,6 +651,47 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    QualificationVersion:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {type: [integer, "null"], minimum: 0}
+    QualificationPurpose:
+      type: object
+      additionalProperties: false
+      required: [purpose]
+      properties:
+        purpose: {type: string, enum: [BUSINESS_LICENSE, SUPPORTING]}
+    QualificationDraft:
+      type: object
+      additionalProperties: false
+      properties:
+        subjectName: {type: ["string", "null"], maxLength: 160}
+        licenseNumber: {type: ["string", "null"], maxLength: 18}
+        businessScope: {type: ["string", "null"], maxLength: 500}
+        qualificationNote: {type: ["string", "null"], maxLength: 500}
+        version: {type: ["integer", "null"], minimum: 0}
+    QualificationReviewPage:
+      type: object
+      additionalProperties: false
+      required: [detail, canReview]
+      properties:
+        detail: {$ref: "#/components/schemas/OpsOrganizationDetail"}
+        canReview: {type: boolean, description: "本版待审核且当前平台运营账号与正式提交账号不同时为 true。"}
+    QualificationHistory:
+      type: object
+      additionalProperties: false
+      required: [version, event, actorName, occurredAt, reason, subjectName, licenseNumber, fileNames]
+      properties:
+        version: {type: integer}
+        event: {type: string, enum: [SUBMITTED, APPROVED, REJECTED, WITHDRAWN]}
+        actorName: {type: ["string","null"]}
+        occurredAt: {type: string, format: date-time}
+        reason: {type: ["string","null"]}
+        subjectName: {type: ["string","null"]}
+        licenseNumber: {type: ["string","null"]}
+        fileNames: {type: ["string","null"]}
     ApiError:
       type: "object"
       additionalProperties: false
@@ -555,7 +712,7 @@ components:
       enum: [OPS_VERSION_CONFLICT, OPS_IDEMPOTENCY_KEY_REUSED, OPS_CITY_UNKNOWN, OPS_LOGIN_NAME_TAKEN,
              OPS_ROLE_NOT_GRANTABLE, OPS_QUALIFICATION_NOT_PENDING, OPS_QUALIFICATION_INCOMPLETE,
              OPS_ATTACHMENT_LIMIT, OPS_FILE_STORE_UNAVAILABLE, OPS_QUALIFICATION_NOT_APPROVED,
-             OPS_PROVIDER_PROFILE_NOT_APPLICABLE]
+             OPS_PROVIDER_PROFILE_NOT_APPLICABLE, OPS_QUALIFICATION_SELF_REVIEW, OPS_QUALIFICATION_LOCKED]
     OpsOrganizationType:
       type: "string"
       description: "PROVIDER 经营机构；CUSTOMER 企业客户"
@@ -567,10 +724,6 @@ components:
     OpsReviewDecision:
       type: "string"
       enum: [APPROVE, REJECT]
-    OpsOrganizationAction:
-      type: "string"
-      enum: [CREATE, QUALIFICATION_SUBMIT, QUALIFICATION_APPROVE, QUALIFICATION_REJECT, ATTACHMENT_ADD,
-             ATTACHMENT_REMOVE, ACCOUNT_CREATE, ROLES_CHANGE, PROVIDER_PROFILE_OPEN, SIGNUP]
     OpsProviderProfileStatus:
       type: "string"
       description: "服务商资料：NOT_OPENED 未开通；ACTIVE 已开通；DISABLED 已停用"
@@ -633,14 +786,13 @@ components:
       type: "object"
       additionalProperties: false
       required: [subjectName, licenseNumber, businessScope, qualificationNote, status, submittedAt, reviewedAt,
-                 rejectReason, version]
+                 rejectReason, submittedByName, history, version]
       properties:
         subjectName:
-          type: "string"
+          type: ["string", "null"]
           maxLength: 160
         licenseNumber:
-          type: "string"
-          pattern: "^[0-9A-HJ-NPQRTUWXY]{18}$"
+          type: ["string", "null"]
         businessScope:
           type: ["string", "null"]
           maxLength: 500
@@ -650,7 +802,7 @@ components:
         status:
           $ref: "#/components/schemas/OpsQualificationStatus"
         submittedAt:
-          type: "string"
+          type: ["string", "null"]
           format: "date-time"
         reviewedAt:
           type: ["string", "null"]
@@ -658,13 +810,17 @@ components:
         rejectReason:
           type: ["string", "null"]
           maxLength: 200
+        submittedByName: {type: ["string", "null"]}
+        history:
+          type: array
+          items: { $ref: "#/components/schemas/QualificationHistory" }
         version:
           type: "integer"
           minimum: 0
     OpsAttachment:
       type: "object"
       additionalProperties: false
-      required: [attachmentId, fileName, contentType, sizeBytes, uploadedAt]
+      required: [attachmentId, fileName, contentType, sizeBytes, uploadedAt, purpose]
       properties:
         attachmentId:
           type: "string"
@@ -682,6 +838,7 @@ components:
         uploadedAt:
           type: "string"
           format: "date-time"
+        purpose: {type: string, enum: [BUSINESS_LICENSE, SUPPORTING, LEGACY]}
     OpsAccount:
       type: "object"
       additionalProperties: false
@@ -705,28 +862,10 @@ components:
         createdAt:
           type: "string"
           format: "date-time"
-    OpsOperation:
-      type: "object"
-      additionalProperties: false
-      required: [operationId, action, detail, operatorName, occurredAt]
-      properties:
-        operationId:
-          type: "string"
-          format: "uuid"
-        action:
-          $ref: "#/components/schemas/OpsOrganizationAction"
-        detail:
-          type: "string"
-          maxLength: 500
-        operatorName:
-          type: "string"
-        occurredAt:
-          type: "string"
-          format: "date-time"
     OpsOrganizationDetail:
       type: "object"
       additionalProperties: false
-      required: [organization, qualification, attachments, accounts, grantableRoles, providerProfileStatus, operations]
+      required: [organization, qualification, attachments, accounts, grantableRoles, providerProfileStatus]
       properties:
         organization:
           $ref: "#/components/schemas/OpsOrganization"
@@ -752,11 +891,6 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/OpsGrantableRole"
-        operations:
-          type: "array"
-          maxItems: 50
-          items:
-            $ref: "#/components/schemas/OpsOperation"
     OpsAccountCreated:
       type: "object"
       additionalProperties: false
@@ -819,6 +953,7 @@ components:
         version:
           type: "integer"
           minimum: 0
+        confirmedLegacyLicense: {type: ["string", "null"], format: uuid, description: "仅用于已冻结的历史申请，审核人对照原附件指定营业执照。"}
     OpsAccountRequest:
       type: "object"
       additionalProperties: false

@@ -23,7 +23,6 @@ import java.util.regex.Pattern;
 
 import com.lowaltitude.inspection.media.DevelopmentMediaPath;
 import com.lowaltitude.inspection.mall.application.MallOpsException.Error;
-import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsCatalogOperationView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsIntroBlockView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsMediaView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsOfferView;
@@ -488,6 +487,42 @@ public class MallCatalogOpsService {
         return detail(id);
     }
 
+    /** 删除一条未使用的停用供给；启用中或已被订单、购物车、询价、库存预占引用的不能删。 */
+    @Transactional
+    public OpsProductDetailView deleteOffer(UUID productId, UUID offerId, Integer version, Operator operator) {
+        requireOperator(operator);
+        if (offerId == null || version == null || version < 0) {
+            throw new IllegalArgumentException("offer and non-negative version are required");
+        }
+        UUID id = lock(productId);
+        OfferRow current = mapper.findOffer(id, offerId);
+        if (current == null) {
+            throw new MallOpsException(Error.NOT_FOUND);
+        }
+        if (current.version() != version) {
+            throw new MallOpsException(Error.VERSION_CONFLICT);
+        }
+        if (!OpsOfferStatus.DISABLED.name().equals(current.status())) {
+            throw new MallOpsException(Error.OFFER_NOT_DELETABLE);
+        }
+        if (mapper.deleteUnusedDisabledOffer(offerId, version) != 1) {
+            OfferRow latest = mapper.findOffer(id, offerId);
+            if (latest == null) {
+                throw new MallOpsException(Error.NOT_FOUND);
+            }
+            if (latest.version() != version) {
+                throw new MallOpsException(Error.VERSION_CONFLICT);
+            }
+            throw new MallOpsException(Error.OFFER_NOT_DELETABLE);
+        }
+        OffsetDateTime at = now();
+        mapper.touchProduct(id, at);
+        String subject = current.merchantName() + " · 规格“" + current.skuName() + "” · " + cityLabel(current.cityCode())
+                + " · " + priceLabel(current.priceAmountMinor(), current.priceUnit());
+        record(id, OpsCatalogAction.OFFER_DELETE, "删除停用供给：" + subject, operator, at);
+        return detail(id);
+    }
+
     // ---- 图片 ----
 
     /** 上传一张商品图片（JPEG、PNG、WebP，≤5 MB）。类型按文件头判断，不信客户端给的类型。 */
@@ -600,11 +635,6 @@ public class MallCatalogOpsService {
                         collecting.computeIfAbsent(offer.merchantId(), payments::canCollect), offer.updatedAt(),
                         offer.version()))
                 .toList();
-        List<OpsCatalogOperationView> operations = mapper.findOperations(id, OPERATION_HISTORY_LIMIT).stream()
-                .map(operation -> new OpsCatalogOperationView(operation.id(),
-                        OpsCatalogAction.valueOf(operation.action()), operation.detail(), operation.operatorName(),
-                        operation.occurredAt()))
-                .toList();
         return new OpsProductDetailView(
                 new OpsProductView(row.productId(), MallCategory.valueOf(row.category()), row.name(), row.summary(),
                         row.coverUrl(), MallSaleMode.valueOf(row.saleMode()),
@@ -623,8 +653,7 @@ public class MallCatalogOpsService {
                 skus.stream().map(sku -> new OpsSkuView(sku.skuId(), sku.name(), sku.sortOrder(),
                         OpsSkuStatus.valueOf(sku.status()), sku.version())).toList(),
                 offerViews,
-                publishBlockers(row, skus, offers),
-                operations);
+                publishBlockers(row, skus, offers));
     }
 
     static List<OpsPublishBlocker> publishBlockers(ProductRow row, List<SkuRow> skus, List<OfferRow> offers) {
@@ -676,7 +705,7 @@ public class MallCatalogOpsService {
         if (!OpsSkuStatus.ACTIVE.name().equals(skuStatus)) {
             throw new MallOpsException(Error.OFFER_INCOMPLETE);
         }
-        if (saleMode != MallSaleMode.INQUIRY && priceAmountMinor == null) {
+        if (saleMode != MallSaleMode.INQUIRY && (priceAmountMinor == null || priceAmountMinor < 1)) {
             throw new MallOpsException(Error.OFFER_INCOMPLETE);
         }
         if (saleMode == MallSaleMode.BUY && !payments.canCollect(merchantId)) {
@@ -701,7 +730,7 @@ public class MallCatalogOpsService {
             throw new IllegalArgumentException("price unit does not fit the sale mode");
         }
         Long price = draft.priceAmountMinor();
-        if (price != null && (price < 0 || price > MAX_PRICE_MINOR)) {
+        if (price != null && (price < 1 || price > MAX_PRICE_MINOR)) {
             throw new IllegalArgumentException("price is invalid");
         }
         if (saleMode == MallSaleMode.INQUIRY && price != null) {

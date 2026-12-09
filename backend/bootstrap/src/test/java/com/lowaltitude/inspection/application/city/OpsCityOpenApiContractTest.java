@@ -18,7 +18,6 @@ class OpsCityOpenApiContractTest {
     private final OpsContractChecker checker = new OpsContractChecker("openapi-ops-city.yaml", OpsCityController.class)
             .response("OpsCity", CityOperationsService.OpsCityView.class)
             .response("OpsCityPage", CityOperationsService.OpsCityPageView.class)
-            .response("OpsCityStatusChange", CityOperationsService.OpsCityStatusChangeView.class)
             .request("OpsCityStatusRequest", OpsCityController.ChangeStatusRequest.class,
                     "serviceStatus", "note", "version")
             .requestEnumField("OpsCityStatusRequest.serviceStatus", "CityServiceStatus")
@@ -37,8 +36,7 @@ class OpsCityOpenApiContractTest {
         assertThat(OpsContractChecker.map(properties.get("note")).get("maxLength"))
                 .isEqualTo(CityOperationsService.MAX_NOTE);
         assertThat(checker.text()).contains("maximum: " + CityOperationsService.MAX_PAGE_SIZE)
-                .contains("maxLength: " + CityOperationsService.MAX_KEYWORD)
-                .contains("maxItems: " + CityOperationsService.CHANGE_HISTORY_LIMIT);
+                .contains("maxLength: " + CityOperationsService.MAX_KEYWORD);
     }
 
     @Test

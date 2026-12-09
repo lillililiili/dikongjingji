@@ -22,7 +22,6 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.TopicD
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.VideoDraft;
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -113,12 +112,6 @@ public final class OpsContentController {
         return service.offlineArticle(articleId, request.version(), operator);
     }
 
-    @GetMapping(ARTICLE + "/changes")
-    public List<OpsChangeView> articleChanges(Authentication authentication, @PathVariable UUID articleId) {
-        actors.operator(authentication);
-        return service.articleChanges(articleId);
-    }
-
     // ---- 视频 ----
 
     @GetMapping(VIDEOS)
@@ -174,12 +167,6 @@ public final class OpsContentController {
         return service.offlineVideo(videoId, request.version(), operator);
     }
 
-    @GetMapping(VIDEO + "/changes")
-    public List<OpsChangeView> videoChanges(Authentication authentication, @PathVariable UUID videoId) {
-        actors.operator(authentication);
-        return service.videoChanges(videoId);
-    }
-
     // ---- 专题 ----
 
     @GetMapping(TOPICS)
@@ -233,12 +220,6 @@ public final class OpsContentController {
                                      @RequestBody VersionRequest request) {
         Operator operator = operator(authentication);
         return service.offlineTopic(topicId, request.version(), operator);
-    }
-
-    @GetMapping(TOPIC + "/changes")
-    public List<OpsChangeView> topicChanges(Authentication authentication, @PathVariable UUID topicId) {
-        actors.operator(authentication);
-        return service.topicChanges(topicId);
     }
 
     private Operator operator(Authentication authentication) {

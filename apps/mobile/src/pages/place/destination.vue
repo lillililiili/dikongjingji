@@ -4,8 +4,10 @@ import { onLoad, onUnload } from '@dcloudio/uni-app'
 import { locateWithUni } from '@/features/place/data/device-location'
 import type { MapPoint } from '@/features/place/domain/map-place'
 import PlaceUnavailable from '@/features/place/presentation/PlaceUnavailable.vue'
+import { resolveInspectionApiRequestUrl } from '@/features/inspection/data/service-flow/uni-booking-http-client'
+import LineIcon from '@/shared/ui/LineIcon.vue'
 import DestinationMap from '@/shared/map/DestinationMap.vue'
-import { markerUrl, positionOf, readDestination, type Destination } from '@/shared/map/destination'
+import { positionOf, readDestination, type Destination } from '@/shared/map/destination'
 import { chooseNavigation, copyDestination } from '@/shared/map/destination-actions'
 
 const place = ref<Destination | null>(null)
@@ -15,13 +17,24 @@ const currentLocation = ref<Destination | null>(null)
 const locating = ref(false)
 const locationMessage = ref('')
 let active = true
-const mobile = ['ios', 'android'].includes(uni.getSystemInfoSync().platform)
+const source = ref('')
 const display = computed(() => currentLocation.value ?? place.value)
-const source = computed(() => display.value ? markerUrl(display.value, mobile) : null)
 const point = computed(() => display.value && positionOf(display.value))
-onLoad(query => { place.value = readDestination(query?.place) })
+onLoad(query => {
+  place.value = readDestination(query?.place)
+  if (point.value) retry()
+})
 onUnload(() => { active = false })
-function retry() { state.value = 'loading'; attempt.value++ }
+async function retry() {
+  state.value = 'loading'
+  if (source.value) { attempt.value++; return }
+  try {
+    const url = await resolveInspectionApiRequestUrl('/api/v1/platform/map/preview')
+    if (active) source.value = url
+  } catch {
+    if (active) state.value = 'error'
+  }
+}
 
 async function locate() {
   if (locating.value) return
@@ -64,17 +77,20 @@ async function locate() {
         <button v-if="point" class="destination__secondary" data-testid="destination-retry" @click="retry">重新加载</button>
       </view>
       <text v-else-if="state === 'loading'" class="destination__loading" role="status">地图加载中…</text>
+      <button role="button" v-if="place && positionOf(place)" class="destination__locate" data-testid="destination-locate"
+        :aria-label="currentLocation ? '返回集合点' : '定位到我'" :title="currentLocation ? '返回集合点' : '定位到我'"
+        :disabled="locating" @click="locate">
+        <LineIcon v-if="currentLocation" name="pin" :size="22" />
+        <LineIcon v-else d="M12 2v3m0 14v3M2 12h3m14 0h3M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0" :size="22" />
+      </button>
+      <text v-if="locationMessage" role="status" data-testid="destination-location-message" class="destination__message">{{ locationMessage }}</text>
     </view>
-    <view class="destination__details">
+    <view class="destination__details" data-testid="destination-details">
       <text class="destination__name">{{ place.name }}</text>
       <text class="destination__address">{{ place.address }}</text>
-      <text v-if="locationMessage" role="status" data-testid="destination-location-message" class="destination__address">{{ locationMessage }}</text>
       <view class="destination__actions">
-        <button class="destination__navigate" data-testid="destination-navigate" @click="chooseNavigation(place)">导航</button>
-        <button class="destination__secondary" @click="copyDestination(place)">复制地址</button>
-        <button v-if="point && state === 'ready'" class="destination__secondary" @click="retry">刷新地图</button>
-        <button v-if="positionOf(place)" class="destination__secondary" data-testid="destination-locate"
-          :loading="locating" :disabled="locating" @click="locate">{{ currentLocation ? '返回目的地' : '定位到我' }}</button>
+        <button role="button" class="destination__navigate" data-testid="destination-navigate" @click="chooseNavigation(place)">导航</button>
+        <button role="button" class="destination__secondary" @click="copyDestination(place)">复制地址</button>
       </view>
     </view>
   </view>
@@ -87,6 +103,8 @@ async function locate() {
 .destination__map > :first-child { position: absolute; inset: 0; }
 .destination__status { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20rpx; background: #f2f5f9; }
 .destination__loading { position: absolute; left: 24rpx; top: 24rpx; padding: 8rpx 16rpx; border-radius: 8rpx; background: #fff; pointer-events: none; }
+.destination__locate { position: absolute; right: 12px; bottom: 32px; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; border-radius: 8px; background: #fff; box-shadow: 0 1px 5px #2343; }
+.destination__message { position: absolute; left: 12px; bottom: 32px; right: 66px; width: fit-content; padding: 6px 10px; border-radius: 6px; background: #fff; font-size: 14px; }
 .destination__details { padding: 24rpx 30rpx; padding-bottom: calc(24rpx + env(safe-area-inset-bottom)); }
 .destination__name, .destination__address { display: block; }
 .destination__name { font-size: 34rpx; font-weight: 600; }

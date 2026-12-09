@@ -93,7 +93,7 @@ describe('接口客户端', () => {
     expect(failure).toBeInstanceOf(ApiRequestError)
     expect(failure).toMatchObject({ status: 409, code: 'OPS_VERSION_CONFLICT', traceId: 'trace-9' })
     expect(errorMessage(failure)).toBe('数据刚被别人修改过，请刷新后重试')
-    expect(errorMessageWithTrace(failure)).toBe('数据刚被别人修改过，请刷新后重试（追踪号 trace-9）')
+    expect(errorMessageWithTrace(failure)).toBe('数据刚被别人修改过，请刷新后重试')
     expect(onUnauthorized).not.toHaveBeenCalled()
   })
 

@@ -258,7 +258,6 @@ class Component extends DCLogic {
         ['CashierVenue', '到馆收银台与结果', 'VenueBook「提交并支付」'],
         ['VenueCode', '到馆核销码', 'CashierVenue「查看核销码」；ExpRecords「出示核销码」；Messages 到馆提醒'],
         ['VenueDevices', '馆内展示设备列表', 'VenueDetail 馆内展示设备；VenueCode 已核销帧「看馆内设备」；PdRental'],
-        ['ExpResult', '体验结果（定稿 09）', 'ExpSim「运行程序」；ExpRecords「查看结果」']
       ]),
       pageGroup('询价需求与合同', [
         ['Demand', '需求发布（定稿 20）', 'HomeFull、HomeSvc、Mall2、MallSearch 的发布入口；各服务详情「发布需求」'],
@@ -394,7 +393,6 @@ class Component extends DCLogic {
       ['EnrollWaitlist', '转正待付款、转正已超时、候补未成功'],
       ['EnrollResult', '已签到、未到场、活动延期、活动取消'],
       ['VenueCode', '已核销、已过期'],
-      ['ExpResult', '未完成、游客'],
       ['OrderRental', '待交接'],
       ['AftersaleFlow', '商家拒绝、验货未通过'],
       ['PdStates', '本城不可售、已下架'],
@@ -531,7 +529,6 @@ class Component extends DCLogic {
         ['RentalInquiry', '「添加其他设备」从提示按钮改为链到 DevicePick（同一虚线框样式），删掉只为它服务的提示块。', 'PdRental、Mall2 机器狗卡「联系询价」→ 设备清单下'],
         ['OrgMembers', '发送邀请后的提示改为“邀请已发送，对方登录后在“消息”里确认加入”，面板说明加“邀请 [协议约定时间] 内有效”。', 'OrgDetail「邀请成员」'],
         ['ExpCenter', '加「软件试用」卡“图形化编程软件试用 · 单次 25 分钟 · 登录后可试 · 关联 编程机器人探索套装”→ SoftwareTrial，插在录播演示后；“全部”仍只显示前 3 张，「软件试用」Tab 不再是空态。', '体验频道列表和「软件试用」Tab'],
-        ['ExpSim', 'Tweaks 加帧：机器人避障模拟（默认）/ 无人机起降与悬停。无人机帧有标题、关卡 1 / 3、模拟图、“高度 1.2 m · 目标 1.5 m”“偏移 0.3 m”，积木 油门 / 起飞 / 悬停 / 降落，默认程序 起飞 → 油门 +10% → 悬停 3 秒 → 降落，加入 / 删除 / 重置 / 12 块上限同机器人帧。', 'ExpCenter 模拟体验卡；无人机帧在 Tweaks 切'],
         ['EnrollResult', '已完成帧的完赛证明改成 Delivery 式受控下载行：初始“2 份 PDF · 主办方签发”+「下载」，点后变绿色对勾“已生成 · 16:30 前有效（示例）”，按钮变「重新生成」（幂等）。', 'EnrollList「查看结果」→ 已完成帧'],
         ['CashierEnroll', 'Tweaks 加帧「候补转正」（待支付 / 候补转正 / 已超时）：场次 11/15 下午场 14:00，金额卡提示“候补转正 · 名额保留 14:45 · 超时释放给下一位”，加“来源 候补转正”行；该帧的返回、取消支付、失败后「返回候补记录」都回 EnrollWaitlist；根高度 844 → 852。', 'EnrollWaitlist「去付款」落默认帧；候补转正帧在 Tweaks 切'],
         ['EnrollList', '各卡接上去向：团队卡和「团队名单」→ TeamOrder，体验日卡和「查看记录」、研学未到场卡 → EnrollResult，退款中卡和「查看进度」→ EnrollRefundDetail，已改期卡和「查看凭证」→ EnrollTicket；删掉不再用的 stub。', 'Mine「活动报名」'],
@@ -589,7 +586,6 @@ class Component extends DCLogic {
         'PhotoViewer 只画了交接 / 归还两帧，没画 Delivery 影像存档、售后凭证、Chat 图片的来源帧；CalendarPick 只画 11 月，「上个月」禁用，「下个月」只提示“12 月尚未开放预约（示例）”。',
         'EnrollWaitlist「去付款」→ CashierEnroll 已接，但链接指定不了帧，看候补转正来源要在 Tweaks 切，建议画布便签注明。',
         '设计假设：软件试用跑在平台隔离环境、手机只看远程串流、单次 25 分钟、登录后可试、作品不保存、再试间隔 [协议约定时间]；候补转正名额保留 15 分钟沿用原假设；巡检不可约 / 已满和到馆周一闭馆 / 已满都是示例。',
-        'ExpSim 退出按钮不是“返回”、ExpCenter 是 Tab 页（有底栏、没返回键、横滑溢出），都是原有检查项，没动。'
       ]],
       ['团队与接线', [
         'PlanConfirm 没加黄河口飞服、东营安巡科技的服务商帧（不在分配内），PlanCompare 三家「确认选择」都落到鹰眼样例；EnrollResult 没补“开放体验日”帧，EnrollList 体验日「查看记录」落到挑战赛样例。',

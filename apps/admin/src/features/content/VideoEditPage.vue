@@ -1,13 +1,12 @@
 <script setup lang="ts">
 /**
  * 视频的新建和编辑：标题、作者、城市、封面、播放地址（经 /api/v1/ops/media 上传 MP4 或粘贴受控 https 地址）、时长、
- * 横竖屏、一句话说明、话题、运营排序、内容中提到（第一项是视频挂的入口）；上线、下线；改动记录。
+ * 横竖屏、一句话说明、话题、运营排序、内容中提到（第一项是视频挂的入口）；上线、下线。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
-import ChangeLogTable from '@/core/ops/ChangeLogTable.vue'
 import MediaField from '@/core/ops/MediaField.vue'
 import { publishStatusLabel, publishStatusTag } from '@/core/ops/ops-common'
 import { confirmAction, showError } from '@/core/ui/feedback'
@@ -23,7 +22,6 @@ import {
   LIMITS,
   MISSING_LABELS,
   ORIENTATION_LABELS,
-  SUBJECT_LABELS,
   formatDuration,
   tagsFromText,
   videoForm,
@@ -37,7 +35,7 @@ const route = useRoute()
 const router = useRouter()
 const api = createContentOpsApi(http)
 const form = reactive<VideoForm>(videoForm())
-const editor = useContentEditor<OpsVideo>(api.video, api.videoChanges, form)
+const editor = useContentEditor<OpsVideo>(api.video, form)
 const publishing = ref(false)
 
 const videoId = computed(() => (route.params.videoId ? String(route.params.videoId) : null))
@@ -77,7 +75,6 @@ async function save(): Promise<void> {
       ? api.updateVideo(current.videoId, videoRequest(form, current.version))
       : api.createVideo(videoRequest(form, null))),
     current ? '保存修改' : '新建草稿',
-    (entity) => entity.videoId,
   )
   if (saved && !current) await router.replace({ name: 'content-video', params: { videoId: saved.videoId } })
 }
@@ -85,8 +82,7 @@ async function save(): Promise<void> {
 async function publish(publishAt: string | null): Promise<void> {
   const current = video.value
   if (!current || editor.dirty.value) return
-  const done = await editor.run(() => api.publishVideo(current.videoId, current.version, publishAt), '上线',
-    (entity) => entity.videoId)
+  const done = await editor.run(() => api.publishVideo(current.videoId, current.version, publishAt), '上线')
   if (done) publishing.value = false
 }
 
@@ -100,7 +96,7 @@ async function offline(): Promise<void> {
     danger: true,
   })
   if (!confirmed) return
-  await editor.run(() => api.offlineVideo(current.videoId, current.version), '下线', (entity) => entity.videoId)
+  await editor.run(() => api.offlineVideo(current.videoId, current.version), '下线')
 }
 
 onMounted(() => {
@@ -182,11 +178,6 @@ onMounted(() => {
           <RefsEditor :refs="form.refs" first-hint="第一项是视频挂的入口" />
         </el-form-item>
       </el-form>
-
-      <template v-if="video">
-        <h3 class="video-edit__section">改动记录</h3>
-        <ChangeLogTable :changes="editor.changes.value" :error="editor.changesError.value" :loading="editor.changesLoading.value" :subject-labels="SUBJECT_LABELS" />
-      </template>
     </div>
   </PageSection>
 
@@ -223,10 +214,5 @@ onMounted(() => {
   margin-left: 8px;
   font-size: 12px;
   color: var(--admin-text-secondary);
-}
-
-.video-edit__section {
-  margin: 8px 0 0;
-  font-size: 15px;
 }
 </style>

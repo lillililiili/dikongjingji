@@ -85,6 +85,7 @@ export interface ActivityLocation {
   address: string
   latitude: number | null
   longitude: number | null
+  arrivalNote?: string | null
 }
 
 export interface ActivityDetail {
@@ -93,6 +94,7 @@ export interface ActivityDetail {
   title: string
   subtitle: string | null
   coverImage: ActivityImage | null
+  gallery: ActivityImage[]
   price: ActivityPrice
   ageRange: ActivityAgeRange
   enrollmentStatus: ActivityEnrollmentStatus

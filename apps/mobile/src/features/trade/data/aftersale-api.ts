@@ -9,6 +9,7 @@ import {
   type Aftersale,
   type AftersaleAction,
   type AftersaleEligibility,
+  type AftersaleEligibilityLine,
   type AftersaleImageSlot,
   type AftersaleImageUpload,
   type AftersaleKind,
@@ -16,6 +17,7 @@ import {
   type AftersalePage,
   type AftersaleReason,
   type AftersaleRefundStatus,
+  type AftersaleReturnLine,
   type AftersaleStatus,
   type AftersaleTab,
   type AftersaleUnavailableReason,
@@ -63,6 +65,13 @@ interface LineDto {
   unitAmountMinor: number
   quantity: number
   subtotalMinor: number
+  returnableQuantity?: number
+}
+
+interface ReturnLineDto {
+  lineId: string
+  returnQuantity: number
+  restockQuantity?: number | null
 }
 
 interface MerchantDto {
@@ -82,6 +91,7 @@ interface AftersaleDto {
   status: string
   merchant: MerchantDto
   lines: LineDto[]
+  returnLines?: ReturnLineDto[]
   paidMinor: number
   requestedMinor: number
   refundMinor?: number | null
@@ -158,6 +168,23 @@ function toLine(line: LineDto): TradeOrderLine {
   }
 }
 
+function toEligibilityLine(line: LineDto): AftersaleEligibilityLine {
+  return {
+    ...toLine(line),
+    returnableQuantity: typeof line.returnableQuantity === 'number'
+      ? Math.max(0, Math.trunc(line.returnableQuantity))
+      : line.quantity,
+  }
+}
+
+function toReturnLine(line: ReturnLineDto): AftersaleReturnLine {
+  return {
+    lineId: line.lineId,
+    returnQuantity: line.returnQuantity,
+    restockQuantity: typeof line.restockQuantity === 'number' ? line.restockQuantity : null,
+  }
+}
+
 function toMerchant(merchant: MerchantDto): AftersaleMerchant {
   return { organizationId: merchant.organizationId, name: merchant.name, aftersaleParty: text(merchant.aftersaleParty) }
 }
@@ -178,6 +205,7 @@ export function toAftersale(dto: AftersaleDto): Aftersale {
     status: required(AFTERSALE_STATUSES, dto.status, 'STATUS'),
     merchant: toMerchant(dto.merchant),
     lines: dto.lines.map(toLine),
+    returnLines: (dto.returnLines ?? []).map(toReturnLine),
     paidMinor: dto.paidMinor,
     requestedMinor: dto.requestedMinor,
     refundMinor: dto.refundMinor ?? null,
@@ -239,7 +267,7 @@ export function toAftersaleEligibility(dto: EligibilityDto): AftersaleEligibilit
     orderId: dto.orderId,
     orderNo: dto.orderNo,
     orderStatus: dto.orderStatus,
-    lines: dto.lines.map(toLine),
+    lines: dto.lines.map(toEligibilityLine),
     paidMinor: dto.paidMinor,
     maxRefundMinor: dto.maxRefundMinor,
     merchant: toMerchant(dto.merchant),
@@ -281,6 +309,7 @@ export function createAftersaleApi(request: AftersaleRequest, binary: AftersaleB
       if (description) body.description = description
       if (input.requestedMinor !== null) body.requestedMinor = input.requestedMinor
       if (input.imageIds.length > 0) body.imageIds = input.imageIds
+      if (input.returnLines && input.returnLines.length > 0) body.returnLines = input.returnLines
       return toAftersale(await request<AftersaleDto>({
         url: `/api/v1/trade/orders/${encodeURIComponent(orderId)}/aftersales`,
         method: 'POST',

@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Organization Signup API"
-  version: "1.0.1"
+  version: "1.1.0"
   description: |-
+    2026-12-04：保存草稿、提交、撤回与重审分开。营业执照在提交时必传。提交后材料冻结，平台只读复核，由本版正式提交人以外的平台运营审核，协助填报或上传的运营可审核。下列早期版本说明以本次变更为准。
     1.0.1：同键并发重放、原申请内容匹配与首次响应，补齐验证码限频和锁定的 429 应答。
     1.0.0（2026-11-24 商家自助入驻）：商家在 Web 工作台登录页“申请入驻”自己提交机构和资质，拿到账号后登录工作台补附件；
     平台运营仍在运营端“机构与资质”（openapi-ops-organization.yaml）里审核。身份迁移 V012。
@@ -12,7 +13,7 @@ info:
       规则（openapi-identity-account.yaml：60 秒一条、每天 10 条、1 小时错 10 次锁 30 分钟），错了答 SMS_TOO_FREQUENT、
       PHONE_LOCKED、SMS_UNAVAILABLE。
     - POST /api/v1/organization-signups：申请入驻。带 Idempotency-Key：同一个键重放返回第一次建的（200）；同一个键、不同
-      内容 409 OPS_IDEMPOTENCY_KEY_REUSED。一次建齐：经营机构（type PROVIDER、status ACTIVE、所在城市）、待审核的资质资料
+      内容 409 OPS_IDEMPOTENCY_KEY_REUSED。一次建齐：经营机构（type PROVIDER、status ACTIVE、所在城市）、待补资料的资质草稿
       （主体名称、统一社会信用代码、经营范围）、一个账号（登录名和口令由申请人自己设，显示名是联系人姓名，手机号是验证过的
       联系人手机号，默认机构就是这家），并授服务商操作员（PROVIDER_OPERATOR）。
     - 校验：机构名称 1–60 字；城市是平台城市目录里的（否则 422 OPS_CITY_UNKNOWN）；主体名称 1–160 字；统一社会信用代码
@@ -22,9 +23,9 @@ info:
       验证码不会白白用掉。
     - 申请成功后没有自动登录：用这个登录名在同一个登录页（POST /api/v1/auth/login）登录。审核通过前账号已能登录工作台、
       建草稿商品；商品上架要等资质审核通过（openapi-merchant-catalog.yaml）。
-    - 每次申请在机构的操作记录里记 SIGNUP 和 QUALIFICATION_SUBMIT 两条，操作人是申请人自己的账号。
+    - 每次申请在机构的操作记录里记 SIGNUP 和 QUALIFICATION_DRAFT 两条，操作人是申请人自己的账号。
     - 身份迁移 V014 起，同键请求在同一事务内排队；字段按首次提交时的规则规范化后比较，包含原口令和验证码。
-      服务端只保存专用密钥生成的请求签名。相同请求可在验证码消费或过期后重放，返回首次申请时的 SUBMITTED；
+      服务端只保存专用密钥生成的请求签名。相同请求可在验证码消费或过期后重放，返回首次申请的回执；
       后续审核状态从工作台读取。V012 旧申请没有签名，仅按可核实的原机构、资质、联系人及登录名匹配；
       旧资料已修改且无法核实时返回 409，已建账号仍可登录。
 
@@ -32,9 +33,9 @@ info:
     - GET /api/v1/provider/organization：本机构的资料、资质（含审核结果和驳回原因）、附件、服务商资料状态。不给账号列表和
       操作记录。
     - PUT …/qualification：改资质资料（第一次不带 version，修改带读到的 version，否则 409 OPS_VERSION_CONFLICT）；
-      保存后回到待审核，上一次的审核结果作废（和运营端录入同一套规则）。
+      保存草稿可缺项；正式提交时核验营业执照、暂停展示，并冻结待审材料。
     - POST …/attachments（multipart file）、DELETE …/attachments/{attachmentId}：PDF、JPEG、PNG，≤10 MB，每家最多 10 份
-      （409 OPS_ATTACHMENT_LIMIT）；附件一动资质回到待审核；存储没配置 503 OPS_FILE_STORE_UNAVAILABLE。
+      （409 OPS_ATTACHMENT_LIMIT）；草稿可以维护附件，待审期间锁定；存储没配置 503 OPS_FILE_STORE_UNAVAILABLE。
     - GET …/attachments/{attachmentId}/content：自己上传的附件，不缓存、按附件下载。
     - 这些改动在机构的操作记录里沿用 QUALIFICATION_SUBMIT、ATTACHMENT_ADD、ATTACHMENT_REMOVE，操作人是商家自己的账号。
 
@@ -74,7 +75,7 @@ paths:
   /api/v1/organization-signups:
     post:
       operationId: "signUpOrganization"
-      summary: "申请入驻：建经营机构、待审核的资质资料和第一个服务商操作员账号"
+      summary: "申请入驻：建经营机构、待补材料草稿和第一个服务商操作员账号"
       security: []
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -143,7 +144,7 @@ paths:
   /api/v1/provider/organization/qualification:
     put:
       operationId: "submitMyQualification"
-      summary: "工作台：录入或修改资质资料（保存后待审核）"
+      summary: "工作台：提交已备齐执照的资质材料"
       security:
         - bearerAuth: []
       requestBody:
@@ -154,7 +155,7 @@ paths:
               $ref: "#/components/schemas/MyQualificationRequest"
       responses:
         "200":
-          description: "已保存，资质为 SUBMITTED"
+          description: "已提交，资质为 SUBMITTED"
           content:
             application/json:
               schema:
@@ -187,13 +188,17 @@ paths:
               type: "object"
               required: [file]
               properties:
+                purpose:
+                  type: string
+                  enum: [BUSINESS_LICENSE, SUPPORTING]
+                  default: SUPPORTING
                 file:
                   type: "string"
                   format: "binary"
                   description: "PDF、JPEG、PNG，≤10 MB，按文件头判断类型"
       responses:
         "201":
-          description: "已上传，资质回到待审核"
+          description: "已上传到草稿，待正式提交"
           content:
             application/json:
               schema:
@@ -275,6 +280,80 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/provider/organization/qualification/draft:
+    put:
+      operationId: saveMyMaterials
+      summary: "保存草稿（允许缺项）"
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QualificationDraft" }
+      responses:
+        "200":
+          description: "当前资料及状态"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OwnOrganization" }
+        "403": {description: "需要本机构办理资质的权限"}
+        "409": {description: "材料缺失、状态已变化或版本冲突"}
+  /api/v1/provider/organization/qualification/withdraw:
+    post:
+      operationId: withdrawMyMaterials
+      summary: "撤回待审核申请"
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QualificationVersion" }
+      responses:
+        "200":
+          description: "当前资料及状态"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OwnOrganization" }
+        "403": {description: "需要本机构办理资质的权限"}
+        "409": {description: "材料缺失、状态已变化或版本冲突"}
+  /api/v1/provider/organization/qualification/change:
+    post:
+      operationId: changeMyMaterials
+      summary: "开始补正或变更"
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QualificationVersion" }
+      responses:
+        "200":
+          description: "当前资料及状态"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OwnOrganization" }
+        "403": {description: "需要本机构办理资质的权限"}
+        "409": {description: "材料缺失、状态已变化或版本冲突"}
+  /api/v1/provider/organization/attachments/{attachmentId}/purpose:
+    put:
+      operationId: classifyMyMaterials
+      summary: "确认草稿附件的用途"
+      security: [{bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/AttachmentId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QualificationPurpose" }
+      responses:
+        "200":
+          description: "当前资料及状态"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OwnOrganization" }
+        "403": {description: "需要本机构办理资质的权限"}
+        "409": {description: "材料缺失、状态已变化或版本冲突"}
 components:
   securitySchemes:
     bearerAuth:
@@ -322,6 +401,27 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    QualificationVersion:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {type: [integer, "null"], minimum: 0}
+    QualificationPurpose:
+      type: object
+      additionalProperties: false
+      required: [purpose]
+      properties:
+        purpose: {type: string, enum: [BUSINESS_LICENSE, SUPPORTING]}
+    QualificationDraft:
+      type: object
+      additionalProperties: false
+      properties:
+        subjectName: {type: ["string", "null"], maxLength: 160}
+        licenseNumber: {type: ["string", "null"], maxLength: 18}
+        businessScope: {type: ["string", "null"], maxLength: 500}
+        qualificationNote: {type: ["string", "null"], maxLength: 500}
+        version: {type: ["integer", "null"], minimum: 0}
     ApiError:
       type: "object"
       additionalProperties: false

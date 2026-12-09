@@ -154,8 +154,6 @@ class OpsVenueControllerTest {
             mockMvc.perform(put("/api/v1/ops/venues/" + VENUE + "/projects/" + PROJECT + "/status").principal(who)
                             .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DISABLED\",\"version\":1}"))
                     .andExpect(status().isForbidden());
-            mockMvc.perform(get("/api/v1/ops/venues/" + VENUE + "/changes").principal(who))
-                    .andExpect(status().isForbidden());
         }
         verifyNoInteractions(service);
     }

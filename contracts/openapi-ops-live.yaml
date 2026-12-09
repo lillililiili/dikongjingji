@@ -191,30 +191,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
-  /api/v1/ops/live/rooms/{roomId}/changes:
-    get:
-      operationId: "listOpsLiveRoomChanges"
-      summary: "这个直播间最近 50 条运营改动记录，新的在前"
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: "#/components/parameters/RoomId"
-      responses:
-        "200":
-          description: "改动记录"
-          content:
-            application/json:
-              schema:
-                type: "array"
-                maxItems: 50
-                items:
-                  $ref: "#/components/schemas/OpsChange"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     bearerAuth:
@@ -443,29 +419,3 @@ components:
         version:
           type: "integer"
           minimum: 0
-    OpsChange:
-      type: "object"
-      additionalProperties: false
-      required: [changeId, subjectType, subjectId, action, summary, operatorName, changedAt]
-      properties:
-        changeId:
-          type: "string"
-          format: "uuid"
-        subjectType:
-          type: "string"
-          enum: [LIVE_ROOM]
-        subjectId:
-          type: "string"
-          format: "uuid"
-        action:
-          type: "string"
-          enum: [FORCE_END, SET_REPLAY, CLEAR_REPLAY]
-        summary:
-          type: "string"
-          maxLength: 600
-        operatorName:
-          type: "string"
-          description: "改的时候运营账号的显示名"
-        changedAt:
-          type: "string"
-          format: "date-time"

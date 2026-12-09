@@ -1,0 +1,91 @@
+openapi: 3.1.0
+info:
+  title: 活动工作台集合点地图
+  version: 1.0.0
+  description: 运营和机构操作员按所属工作台登录。底图和点选坐标为 GCJ-02，保存业务集合点使用 WGS84。底图沿用高德署名。
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/{scope}/activity-map/search:
+    parameters:
+      - { in: path, name: scope, required: true, schema: { type: string, enum: [ops, provider] } }
+    get:
+      summary: "按城市搜索集合点及常用地点"
+      parameters:
+        - { in: query, name: cityCode, required: true, schema: { type: string } }
+        - { in: query, name: keyword, required: false, schema: { type: string } }
+        - { in: query, name: longitude, required: false, schema: { type: number } }
+        - { in: query, name: latitude, required: false, schema: { type: number } }
+      responses:
+        "200":
+          description: 搜索结果及当前城市底图状态。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [places, center, mapAvailable]
+                properties:
+                  mapAvailable: { type: boolean }
+                  center: { $ref: "#/components/schemas/NullablePoint" }
+                  places:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, address, source, point, mapPoint]
+                      properties:
+                        name: { type: string }
+                        address: { type: string }
+                        source: { type: string, enum: [常用地点, 高德地图] }
+                        point: { $ref: "#/components/schemas/Point", description: WGS84 }
+                        mapPoint: { $ref: "#/components/schemas/Point", description: GCJ-02 }
+  /api/v1/{scope}/activity-map/image:
+    parameters:
+      - { in: path, name: scope, required: true, schema: { type: string, enum: [ops, provider] } }
+    get:
+      summary: "读取工作台选点底图（600 × 300）"
+      parameters:
+        - { in: query, name: longitude, required: true, schema: { type: number } }
+        - { in: query, name: latitude, required: true, schema: { type: number } }
+        - { in: query, name: zoom, required: true, schema: { type: integer } }
+      responses:
+        "200":
+          description: 高德坐标底图
+          content: { image/png: { schema: { type: string, format: binary } } }
+        "503": { description: 底图暂不可用 }
+  /api/v1/{scope}/activity-map/resolve:
+    parameters:
+      - { in: path, name: scope, required: true, schema: { type: string, enum: [ops, provider] } }
+    get:
+      summary: "将手动所选高德点位解析为当前城市的集合点"
+      parameters:
+        - { in: query, name: cityCode, required: true, schema: { type: string } }
+        - { in: query, name: longitude, required: true, schema: { type: number } }
+        - { in: query, name: latitude, required: true, schema: { type: number } }
+      responses:
+        "200":
+          description: 解析出的城市、地址与 WGS84 集合点。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cityCode, address, point]
+                properties:
+                  cityCode: { type: string }
+                  address: { type: string }
+                  point: { $ref: "#/components/schemas/Point" }
+        "422": { description: 所选点位属于其他城市 }
+        "503": { description: 逆地理编码暂不可用 }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Point:
+      type: object
+      required: [longitude, latitude]
+      properties:
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        latitude: { type: number, minimum: -85, maximum: 85 }
+    NullablePoint:
+      oneOf:
+        - { $ref: "#/components/schemas/Point" }
+        - { type: "null" }

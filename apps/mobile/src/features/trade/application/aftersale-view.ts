@@ -47,6 +47,7 @@ export const AFTERSALE_UNAVAILABLE_LABELS: Record<AftersaleUnavailableReason, st
   OPEN_AFTERSALE: '已有一张售后单在处理中',
   LIMIT_REACHED: '这笔订单已申请过 3 次售后',
   NOTHING_TO_REFUND: '没有可退的金额',
+  NO_GOODS_TO_RETURN: '订单里的商品已全部申请过退货',
 }
 
 export const AFTERSALE_TAB_LABELS: Record<AftersaleTab, string> = {
@@ -488,6 +489,16 @@ export function aftersaleGoods(lines: Aftersale['lines']): { name: string; spec:
   return { name: `${first.productName} 等 ${lines.length} 种商品`, spec: `共 ${pieces} 件` }
 }
 
+export function aftersaleReturnSummary(aftersale: Aftersale): string | null {
+  if (aftersale.kind !== 'RETURN_REFUND' || !aftersale.returnLines || aftersale.returnLines.length === 0) return null
+  const byId = new Map(aftersale.lines.map((line) => [line.lineId, line]))
+  const parts = aftersale.returnLines.map((item) => {
+    const line = byId.get(item.lineId)
+    return line ? `${line.productName}（${line.skuName}）× ${item.returnQuantity}` : `× ${item.returnQuantity}`
+  })
+  return parts.join('；')
+}
+
 /** 售后接口的错误翻成中文。 */
 export type AftersaleFailure =
   | { kind: 'UNAUTHORIZED' }
@@ -502,6 +513,7 @@ const AFTERSALE_ERROR_TEXTS: Record<string, string> = {
   TRADE_AFTERSALE_VERSION_CONFLICT: '售后单已更新，请查看最新进度',
   TRADE_IDEMPOTENCY_KEY_REUSED: '申请内容有变化，请重新提交',
   TRADE_AFTERSALE_IMAGE_INVALID: '凭证图片无效或已用过，请重新上传',
+  TRADE_AFTERSALE_QUANTITY_INVALID: '退货数量超出可退上限，请重新选择',
   TRADE_AFTERSALE_UPLOAD_LIMITED: '上传太频繁，请稍后再试',
   TRADE_AFTERSALE_STORAGE_UNAVAILABLE: '图片服务暂不可用，请稍后再试',
   TRADE_CHANNEL_UNAVAILABLE: '微信支付暂不可用，请稍后再试',

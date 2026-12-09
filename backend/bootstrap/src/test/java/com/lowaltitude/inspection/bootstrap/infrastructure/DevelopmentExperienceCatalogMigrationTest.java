@@ -52,8 +52,6 @@ class DevelopmentExperienceCatalogMigrationTest {
         }
 
         assertThat(sql)
-                .doesNotContain("'SIMULATION'")
-                .doesNotContain("simulation_template")
                 .contains("'RECORDED_DEMO'")
                 .contains("'SOFTWARE_TRIAL'")
                 .contains("'COURSE_TRIAL'")
@@ -63,7 +61,6 @@ class DevelopmentExperienceCatalogMigrationTest {
                 .contains("'ACCOMPANIED_TRIAL'")
                 .contains("'DISPLAY_ONLY'")
                 .contains("'OFFLINE'")
-                .contains("'DRAFT'")
                 .contains("'370500'");
         assertThat(sql.split("ON CONFLICT \\(id\\) DO UPDATE", -1)).hasSize(8);
         assertThat(sql).doesNotContain("DELETE FROM").doesNotContain("TRUNCATE");
@@ -82,16 +79,13 @@ class DevelopmentExperienceCatalogMigrationTest {
                 .contains("INSERT INTO experience_item (id, type, title, summary, login_required, sort_order, status, product_id, trial_minutes)")
                 .contains("INSERT INTO venue_device (id, venue_id, category, name, summary, trial_mode, sort_order, product_id)")
                 .contains("'3 分钟看懂编程机器人', '视频 3:12 · 示例机器人商家', false, 15, 'PUBLISHED', 'c2000000-0000-4000-8000-000000000101'")
-                .contains("'图形化编程软件试用', '单次 25 分钟 · 登录后可试 · 手机即可', true, 20, 'PUBLISHED', 'c2000000-0000-4000-8000-000000000101'")
                 .contains("'巡检机器狗', '园区巡逻与巡检演示', 'DISPLAY_ONLY', 30, 'c2000000-0000-4000-8000-000000000401'");
         assertThat(sql.split("product_id = EXCLUDED.product_id", -1)).hasSize(3);
-        // S5-4：软件试用和课程试听配了试用时长，重跑时跟着更新；2026-12-06 起没有仿真模板。
+        // S5-4：软件试用和课程试听配了试用时长，重跑时跟着更新。
         assertThat(sql)
                 .contains("'PUBLISHED', 'c2000000-0000-4000-8000-000000000101', 25)")
                 .contains("'PUBLISHED', 'c2000000-0000-4000-8000-000000000201', 10080)")
-                .contains("trial_minutes = EXCLUDED.trial_minutes")
-                .doesNotContain("ROBOT_OBSTACLE")
-                .doesNotContain("DRONE_HOVER");
+                .contains("trial_minutes = EXCLUDED.trial_minutes");
         // 不碰商城的表。
         assertThat(sql).doesNotContain("mall_product");
     }

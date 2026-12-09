@@ -1,5 +1,4 @@
 import { newIdempotencyKey, type ApiClient } from '@/core/http/api-client'
-import type { OpsChange } from '@/core/ops/ops-common'
 import type { Page } from '@/core/ui/use-paged-list'
 
 // 契约 contracts/openapi-ops-venue.yaml 1.0.0：场馆与设备。
@@ -41,20 +40,6 @@ export const PUBLISH_FIELD_LABELS: Readonly<Record<VenuePublishField, string>> =
   openingHours: '营业时间',
   projects: '至少一个启用的项目',
   sessions: '至少一场没开始的在售场次',
-}
-
-export const SUBJECT_LABELS: Readonly<Record<string, string>> = {
-  VENUE: '场馆',
-  PROJECT: '项目',
-  SESSION: '场次',
-  DEVICE: '设备',
-}
-
-export const VENUE_ACTION_LABELS: Readonly<Record<string, string>> = {
-  ENABLE: '启用',
-  DISABLE: '停用',
-  CANCEL: '取消',
-  DELETE: '删除草稿',
 }
 
 export function venueStatus(status: VenueStatus) {
@@ -304,9 +289,6 @@ export function createVenueApi(http: ApiClient, base: string = OPS_VENUE_BASE) {
     },
     offline(venueId: string, version: number, note: string): Promise<OpsVenueDetail> {
       return http.post<OpsVenueDetail>(`${one(venueId)}/offline`, { version, note: blank(note) })
-    },
-    changes(venueId: string): Promise<OpsChange[]> {
-      return http.get<OpsChange[]>(`${one(venueId)}/changes`)
     },
     createProject(venueId: string, draft: ProjectDraft, idempotencyKey: string = newIdempotencyKey()):
     Promise<OpsVenueDetail> {

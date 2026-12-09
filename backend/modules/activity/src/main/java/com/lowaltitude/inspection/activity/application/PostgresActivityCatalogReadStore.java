@@ -106,7 +106,7 @@ final class PostgresActivityCatalogReadStore implements ActivityCatalogReadStore
                         row.refundNote(),
                         row.waitlistAllowed(),
                         row.teamEnrollmentAllowed(),
-                        row.enrollmentNotice()));
+                        row.enrollmentNotice(), row.arrivalNote()));
     }
 
     @Override

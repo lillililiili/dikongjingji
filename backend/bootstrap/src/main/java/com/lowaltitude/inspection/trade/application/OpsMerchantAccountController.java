@@ -1,11 +1,9 @@
 package com.lowaltitude.inspection.trade.application;
 
-import java.util.List;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
-import com.lowaltitude.inspection.trade.application.OpsMerchantAccountService.OpsMerchantAccountOperationView;
 import com.lowaltitude.inspection.trade.application.OpsMerchantAccountService.OpsMerchantAccountPageView;
 import com.lowaltitude.inspection.trade.application.OpsMerchantAccountService.OpsMerchantAccountView;
 import org.springframework.security.core.Authentication;
@@ -54,13 +52,6 @@ public final class OpsMerchantAccountController {
         OpsActor actor = actors.operator(authentication);
         return service.save(organizationId, request.subMchid(), request.active(), request.version(),
                 new OpsMerchantAccountService.Operator(actor.accountId(), actor.displayName()));
-    }
-
-    @GetMapping(ACCOUNTS + "/{organizationId}/operations")
-    public List<OpsMerchantAccountOperationView> operations(Authentication authentication,
-                                                            @PathVariable UUID organizationId) {
-        actors.operator(authentication);
-        return service.operations(organizationId);
     }
 
     /** version：第一次登记不带，修改时带列表里读到的版本号。 */

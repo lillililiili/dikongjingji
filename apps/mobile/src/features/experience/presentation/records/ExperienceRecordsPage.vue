@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
+import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
 import { padTwo, toBeijingParts } from '@/shared/time/beijing-time'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 
+import { isUnauthorizedError } from '../../data/experience-record-api'
 import { trialRecordLine, trialStage } from '../../application/trial-view'
-import { isUnauthorizedError } from '../../application/unauthorized-error'
 import { describeVenueBookingCard } from '../../application/venue-booking-view'
 import { experienceRecordApi } from '../../data/experience-record-api-client'
 import { venueBookingApi } from '../../data/venue-booking-api-client'
@@ -14,8 +15,6 @@ import type { ExperienceType } from '../../domain/experience'
 import type { VenueBooking } from '../../domain/venue-booking'
 import type { ExperienceRecordsTab } from '../../navigation/experience-routes'
 
-// Board ExpRecords (390 wide): 全部 / 线上体验 / 到馆预约. Online records are the signed-in account's
-// own trials. Venue bookings need a login.
 const props = defineProps<{
   accessToken: string | null
   refreshKey: number
@@ -26,6 +25,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   back: []
   login: []
+  playCourse: [experienceId: string]
   openTrial: [type: ExperienceType, experienceId: string, recordId: string | null]
   openProduct: [productId: string]
   openBooking: [bookingId: string]
@@ -52,7 +52,6 @@ interface Row {
   line: string
   picture: string | null
   productId: string | null
-  // 查看 and the second action.
   primary: { label: string; run: () => void } | null
   secondary: { label: string; run: () => void }
 }
@@ -81,25 +80,25 @@ function day(iso: string): string {
 function recordRow(record: ExperienceRecord): Row {
   const experience = record.experience
   const picture = experience.coverImage?.url ?? null
-  const base = {
+  const active = trialStage(record) === 'ACTIVE'
+  const course = experience.type === 'COURSE_TRIAL'
+  const canPlay = course && COURSE_PREVIEW_ENABLED
+  return {
     key: record.recordId,
     type: experience.type,
     title: experience.title,
     when: day(record.startedAt),
     picture,
     productId: experience.productId,
-  }
-  const active = trialStage(record) === 'ACTIVE'
-  const course = experience.type === 'COURSE_TRIAL'
-  return {
-    ...base,
     line: trialRecordLine(record, now.value),
-    primary: active
+    primary: active && !canPlay
       ? null
       : { label: '查看', run: () => emit('openTrial', experience.type, experience.experienceId, record.recordId) },
     secondary: {
       label: active ? (course ? '继续试听' : '继续试用') : (course ? '再次试听' : '再次试用'),
-      run: () => emit('openTrial', experience.type, experience.experienceId, active ? record.recordId : null),
+      run: () => canPlay
+        ? emit('playCourse', experience.experienceId)
+        : emit('openTrial', experience.type, experience.experienceId, active ? record.recordId : null),
     },
   }
 }
@@ -204,7 +203,7 @@ onBeforeUnmount(() => {
       <view v-if="!signedIn" class="records__guest" data-testid="experience-records-guest">
         <view class="records__guest-copy">
           <text class="records__guest-title">登录后查看全部体验记录</text>
-          <text class="records__guest-note">线上体验记录和到馆预约要登录后才能看</text>
+          <text class="records__guest-note">可查看软件试用、课程试听和到馆预约</text>
         </view>
         <button class="records__guest-login" data-testid="experience-records-login" @click="emit('login')">去登录</button>
       </view>
@@ -274,7 +273,7 @@ onBeforeUnmount(() => {
         </view>
 
         <view
-          v-if="tab !== 'VENUE' && shownRows.length === 0"
+          v-if="signedIn && tab !== 'VENUE' && shownRows.length === 0"
           class="records__state"
           data-testid="experience-records-empty"
         >
@@ -584,13 +583,6 @@ button::after {
   padding: 8px 0;
   color: #738096;
   font-size: 12px;
-  text-align: center;
-}
-
-.records__foot {
-  color: #738096;
-  font-size: 12px;
-  line-height: 1.6;
   text-align: center;
 }
 </style>

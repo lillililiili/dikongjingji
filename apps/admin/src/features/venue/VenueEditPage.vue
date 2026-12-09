@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 一个场馆：资料（运营机构、城市、封面、地址、电话、营业时间、检票与迟到规则、信息条目、排序）、上线与下线、项目与场次、
- * 馆内设备、改动记录。/venues/new 是新建草稿（保存后才能加项目和设备）。
+ * 馆内设备。/venues/new 是新建草稿（保存后才能加项目和设备）。
  */
 import type { FormInstance } from 'element-plus'
 import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
@@ -10,8 +10,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { http } from '@/core/http'
 import { newIdempotencyKey } from '@/core/http/api-client'
 import { errorMessage } from '@/core/http/api-error'
-import { useChangeHistory } from '@/core/ops/use-change-history'
-import ChangeLogTable from '@/core/ops/ChangeLogTable.vue'
 import MediaField from '@/core/ops/MediaField.vue'
 import { describeMissing, formatYuan } from '@/core/ops/ops-common'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
@@ -30,9 +28,7 @@ import {
   OPS_VENUE_BASE,
   PROVIDER_VENUE_BASE,
   PUBLISH_FIELD_LABELS,
-  SUBJECT_LABELS,
   trialModeLabel,
-  VENUE_ACTION_LABELS,
   venueStatus,
   type OpsVenueDetail,
   type OpsVenueDevice,
@@ -70,7 +66,6 @@ const lateEntryLimited = ref(false)
 let createKey = newIdempotencyKey()
 
 const operatorOptions = ref<Array<{ value: string, label: string }>>([])
-const { changes, loading: changesLoading, error: changesError, load: loadChanges } = useChangeHistory(api.changes)
 
 const projectDialog = reactive({ open: false, project: null as OpsVenueProject | null })
 const generateDialog = reactive({ open: false, project: null as OpsVenueProject | null })
@@ -104,7 +99,6 @@ async function load(): Promise<void> {
   loadError.value = ''
   try {
     fill(await api.get(venueId.value))
-    void loadChanges(venueId.value)
   } catch (failure) {
     loadError.value = errorMessage(failure)
   } finally {
@@ -159,7 +153,6 @@ async function save(): Promise<void> {
     if (current) {
       fill(await api.update(current.venueId, draft, current.version))
       notifyRecorded('保存场馆资料', '改动记录')
-      void loadChanges(venueId.value)
     } else {
       const created = await api.create(draft, createKey)
       notifyRecorded('新建场馆草稿', '改动记录')
@@ -194,7 +187,6 @@ async function transition(kind: 'publish' | 'offline'): Promise<void> {
       ? await api.publish(current.venueId, current.version, '')
       : await api.offline(current.venueId, current.version, ''))
     notifyRecorded(kind === 'publish' ? '上线' : '下线', '改动记录')
-    void loadChanges(venueId.value)
   } catch (failure) {
     const missing = describeMissing(failure, PUBLISH_FIELD_LABELS)
     showError(missing ? new Error(missing) : failure)
@@ -217,7 +209,6 @@ async function toggleProject(project: OpsVenueProject): Promise<void> {
   try {
     fill(await api.projectStatus(current.venueId, project.projectId, disabling ? 'DISABLED' : 'ACTIVE', project.version))
     notifyRecorded(disabling ? '停用项目' : '启用项目', '改动记录')
-    void loadChanges(venueId.value)
   } catch (failure) {
     const missing = describeMissing(failure, PUBLISH_FIELD_LABELS)
     showError(missing ? new Error('场馆已上线，不能停用最后一个启用的项目') : failure)
@@ -238,7 +229,6 @@ async function toggleDevice(device: OpsVenueDevice): Promise<void> {
   try {
     fill(await api.deviceStatus(current.venueId, device.deviceId, disabling ? 'DISABLED' : 'ACTIVE', device.version))
     notifyRecorded(disabling ? '停用设备' : '启用设备', '改动记录')
-    void loadChanges(venueId.value)
   } catch (failure) {
     showError(failure)
   }
@@ -248,7 +238,6 @@ function saved(next: OpsVenueDetail): void {
   projectDialog.open = false
   deviceDialog.open = false
   fill(next)
-  void loadChanges(venueId.value)
 }
 
 async function refreshAfterSessions(): Promise<void> {
@@ -471,11 +460,6 @@ onMounted(() => {
             </template>
           </el-table-column>
         </el-table>
-
-        <h2 class="venue__heading">改动记录</h2>
-        <el-button v-if="changesError" size="small" @click="loadChanges(venueId)">重试改动记录</el-button>
-        <ChangeLogTable :changes="changes" :error="changesError" :loading="changesLoading" :subject-labels="SUBJECT_LABELS"
-                        :action-labels="VENUE_ACTION_LABELS" />
       </template>
     </div>
   </PageSection>

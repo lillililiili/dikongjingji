@@ -19,6 +19,7 @@ const emit = defineEmits<{
   back: []
   buy: [courseId: string]
   detail: [courseId: string]
+  play: []
 }>()
 
 const { state, load } = useCourseTrialState(courseApi.loadTrial)
@@ -69,6 +70,7 @@ watch(() => props.target, target => { void load(target) }, { immediate: true })
           :autoplay="true"
           controls
           data-testid="course-trial-video"
+          @play="emit('play')"
           @error="playback = 'failed'"
         />
         <template v-else>

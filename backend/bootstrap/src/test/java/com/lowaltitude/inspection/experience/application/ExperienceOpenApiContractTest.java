@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.yaml.snakeyaml.Yaml;
 
 /**
- * 契约和实现逐项对照（1.1.0）：两个控制器的每个路由和方法都在契约里（目录五个公开，到馆预约七个要登录），
+ * 核对体验目录、到馆预约和试用记录控制器的公开契约。
  * 参数、请求头、请求体、返回对象都指向对应的 schema；每个对象的字段与 schema 的 properties、required、类型一致，
  * 枚举取值一致，业务错误码与全局异常处理给出的一致。改了一边忘了另一边会立刻失败。
  */
@@ -111,12 +111,10 @@ class ExperienceOpenApiContractTest {
             Map.entry("ExperienceRecordStatus", ExperienceRecordStatus.class));
 
     @Test
-    void contractIsVersionOnePointSixAndDeclaresBearerJwt() {
+    void contractIsVersionTwoAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
-        // 1.3.0：核销工作台（S3-3）的登记放行，路由和字段不变；1.4.0：线上体验记录（S5-4）；
-        // 1.5.0（S4-4）：场馆卡的项目摘要、馆内设备的商品价格和在售家数；1.6.0（2026-12-06）删掉线上仿真。
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.6.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("2.0.0");
         assertThat(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth"))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         assertThat(root).doesNotContainKey("security");
@@ -162,7 +160,7 @@ class ExperienceOpenApiContractTest {
         });
     }
 
-    // S5-4：体验记录的四个路由都要登录，并且都写了 400、401、403（交仿真成绩的 POST 于 1.6.0 删掉）。
+    // S5-4：体验记录的四个路由都要登录，并且都写了 400、401、403。
     @Test
     void everyRecordRouteIsDeclaredWithItsMethodAndNeedsALogin() {
         List<Operation> records = operations(ExperienceRecordController.class);
@@ -260,7 +258,7 @@ class ExperienceOpenApiContractTest {
         });
     }
 
-    // 幂等键只在提交预约和交仿真成绩时要；If-Match 只在改期时要。返回预约的接口都带 ETag。
+    // 幂等键只在提交预约时要；If-Match 只在改期时要。返回预约的接口都带 ETag。
     @Test
     void onlyBookingTakesTheIdempotencyKeyAndOnlyReschedulingTakesIfMatch() {
         Map<String, Object> parameters = map(map(root().get("components")).get("parameters"));
@@ -389,6 +387,11 @@ class ExperienceOpenApiContractTest {
                 Map<String, Object> property = map(properties.get(component.getName()));
                 Class<?> type = component.getType();
 
+                if (type == ProductExperienceType.class) {
+                    assertThat(strings(property.get("enum"))).as(field)
+                            .containsExactlyElementsOf(Arrays.stream(ProductExperienceType.values()).map(Enum::name).toList());
+                    continue;
+                }
                 if (type.isRecord() || type.isEnum()) {
                     String expected = SCHEMA_PREFIX + (type.isRecord()
                             ? schemaOf(SCHEMA_RECORDS, type)

@@ -1,7 +1,6 @@
 package com.lowaltitude.inspection.course.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -12,7 +11,6 @@ import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lowaltitude.inspection.course.application.CourseContract.Operation;
 import com.lowaltitude.inspection.course.application.ops.CourseOpsError;
 import com.lowaltitude.inspection.course.application.ops.CourseOpsViews;
@@ -20,7 +18,6 @@ import com.lowaltitude.inspection.course.application.ops.OpsCourseListField;
 import com.lowaltitude.inspection.course.application.ops.OpsCourseMode;
 import com.lowaltitude.inspection.course.application.ops.OpsCourseStatus;
 import com.lowaltitude.inspection.course.application.ops.OpsCourseTopic;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -37,8 +34,7 @@ class OpsCourseOpenApiContractTest {
             Map.entry("OpsCourseChapter", CourseOpsViews.OpsCourseChapterView.class),
             Map.entry("OpsCourse", CourseOpsViews.OpsCourseView.class),
             Map.entry("OpsCourseSummary", CourseOpsViews.OpsCourseSummaryView.class),
-            Map.entry("OpsCoursePage", CourseOpsViews.OpsCoursePageView.class),
-            Map.entry("OpsChange", OpsChangeView.class));
+            Map.entry("OpsCoursePage", CourseOpsViews.OpsCoursePageView.class));
 
     private static final Map<String, Class<?>> REQUESTS = Map.of(
             "OpsCourseCreateRequest", OpsCourseController.CreateRequest.class,
@@ -61,7 +57,7 @@ class OpsCourseOpenApiContractTest {
 
     @Test
     void everyRouteIsDeclaredAndNeedsALogin() {
-        assertThat(CourseContract.map(contract.root().get("info")).get("version")).isEqualTo("1.3.0");
+        assertThat(CourseContract.map(contract.root().get("info")).get("version")).isEqualTo("2.0.0");
         List<Operation> operations = contract.operations();
         assertThat(operations).extracting(Operation::key).containsExactlyInAnyOrder(
                 "GET /api/v1/ops/courses",
@@ -71,8 +67,7 @@ class OpsCourseOpenApiContractTest {
                 "DELETE /api/v1/ops/courses/{courseId}",
                 "PUT /api/v1/ops/courses/{courseId}/outline",
                 "POST /api/v1/ops/courses/{courseId}/list",
-                "POST /api/v1/ops/courses/{courseId}/unlist",
-                "GET /api/v1/ops/courses/{courseId}/changes");
+                "POST /api/v1/ops/courses/{courseId}/unlist");
         assertThat(contract.declaredKeys()).containsExactlyInAnyOrderElementsOf(
                 operations.stream().map(Operation::key).toList());
         assertThat(operations).allSatisfy(operation -> {
@@ -102,14 +97,8 @@ class OpsCourseOpenApiContractTest {
                 "OpsCourseChapterRequest", List.of("title", "lessons"),
                 "OpsCourseLessonRequest", List.of("title", "durationSeconds", "trial"),
                 "OpsCourseVersionRequest", List.of("version")));
-        // OpsChange 的 subjectType、action 是内联枚举（和活动的写法一样），这里单独核对。
-        Map<String, Class<?>> typed = new LinkedHashMap<>(all);
-        typed.remove("OpsChange");
-        contract.assertTypes(typed);
+        contract.assertTypes(all);
         contract.assertEnums();
-        Map<String, Object> change = CourseContract.map(CourseContract.map(contract.schemas().get("OpsChange")).get("properties"));
-        assertThat(CourseContract.strings(CourseContract.map(change.get("action")).get("enum")))
-                .containsExactly("CREATE", "UPDATE", "OUTLINE", "LIST", "UNLIST", "DELETE");
     }
 
     @Test

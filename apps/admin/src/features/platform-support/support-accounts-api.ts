@@ -17,11 +17,11 @@ export interface SupportAccountDraft {
 
 export function draftError({ loginName, displayName, password }: SupportAccountDraft): string {
   const login = loginName.trim()
-  if (!/^[a-z][a-z0-9_-]{3,31}$/.test(login)) return '登录名为 4–32 位，以小写字母开头，可使用数字、下划线和短横线'
+  if (!/^[a-z][a-z0-9_-]{3,31}$/.test(login)) return '用户名为 4–32 位，以小写字母开头，可使用数字、下划线和短横线'
   if (!displayName.trim() || displayName.trim().length > 40) return '请输入 1–40 个字符的显示名'
   const classes = [/[A-Z]/, /[a-z]/, /[0-9]/, /[^A-Za-z0-9]/].filter(re => re.test(password)).length
   if (!/^[!-~]{12,64}$/.test(password) || classes < 3 || password.toLowerCase().includes(login)) {
-    return '口令需为 12–64 位英文字符，大小写字母、数字和符号至少包含三类，且不能包含登录名或空格'
+    return '密码需为 12–64 位英文字符，大小写字母、数字和符号至少包含三类，且不能包含用户名或空格'
   }
   return ''
 }

@@ -15,7 +15,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.ops.common.OpsError;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import com.lowaltitude.inspection.ops.common.OpsText;
@@ -123,7 +122,7 @@ public class ProviderProfileService {
     /** 运营端详情（契约 OpsProviderProfile）。 */
     public record OpsDetailView(UUID providerId, String providerName, OpsStatus status, ProfileView published,
                                 ProfileView submitted, String rejectReason, OffsetDateTime submittedAt,
-                                OffsetDateTime reviewedAt, int version, List<OpsChangeView> changes) {
+                                OffsetDateTime reviewedAt, int version) {
     }
 
     public record ProfileDraft(String legalEntity, String serviceModes, String authorizationUntil,
@@ -243,12 +242,8 @@ public class ProviderProfileService {
 
     private OpsDetailView opsDetail(ProfileRow row) {
         String name = names(List.of(row.providerId())).getOrDefault(row.providerId(), "服务商");
-        List<OpsChangeView> changes = mapper.findChanges(row.providerId(), CHANGE_HISTORY_LIMIT).stream()
-                .map(change -> new OpsChangeView(change.changeId(), "PROVIDER_PROFILE", change.providerId(),
-                        change.action(), change.summary(), change.operatorName(), change.changedAt()))
-                .toList();
         return new OpsDetailView(row.providerId(), name, OpsStatus.valueOf(row.status()), published(row),
-                submitted(row), row.rejectReason(), row.submittedAt(), row.reviewedAt(), row.version(), changes);
+                submitted(row), row.rejectReason(), row.submittedAt(), row.reviewedAt(), row.version());
     }
 
     private static ReviewView review(ProServicePorts.Provider provider, ProfileRow row) {

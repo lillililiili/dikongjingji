@@ -2,7 +2,7 @@
 'use strict';
 
 // S6 场景 1 资源与授权：运营端经 ops 接口开机构、录资质并审核、登记收款账户、建机构账号、上传素材、上架商品 / 专业服务 /
-// 活动 / 场馆；资质审核前上架一律被拒、App 看不到，审核通过后上架可见，撤回（改资料回到待审核）和驳回后不可见，再审核通过自动恢复
+// 活动 / 场馆；资质审核前上架一律被拒、App 看不到，审核通过后上架可见，正式提交变更和驳回后不可见，再审核通过自动恢复
 // （身份迁移 V013）；草稿和下架的看不到；资质审核通过后开通服务商资料（S6-01）、机构在工作台提交主页资料并由平台审核；
 // 客户、平台客服不能用运营接口。
 // 无授权素材不进公开构建由 apps/mobile 的 verify:public-production-preview 检查（见测试报告，不在这个脚本里跑）。
@@ -45,10 +45,12 @@ async function main() {
   r = await call('POST', '/api/v1/ops/organizations', { token: op, headers: { 'Idempotency-Key': crypto.randomUUID() }, body: { type: 'PROVIDER', name: `${TAG}错城`, cityCode: '999999' } });
   step('不认识的城市拒绝建机构', { req: 'POST /api/v1/ops/organizations cityCode=999999', expect: '422 OPS_CITY_UNKNOWN' }, r.status === 422 && r.json.code === 'OPS_CITY_UNKNOWN', r.json);
 
+  r = await call('PUT', '/api/v1/ops/organizations/' + org.orgId + '/qualification', { token: op,
+    body: { subjectName: '演练主体', licenseNumber: '00000000000000000X', version: null } });
+  step('缺少营业执照时不能提交审核', { req: 'PUT …/qualification', expect: '409 OPS_QUALIFICATION_INCOMPLETE' },
+    r.status === 409 && r.json.code === 'OPS_QUALIFICATION_INCOMPLETE', r.json);
   const qual = await fx.submitQualification(op, org.orgId);
-  step('录入资质资料后待审核', { req: 'PUT …/qualification', expect: 'SUBMITTED' }, qual.qualification?.status === 'SUBMITTED', qual.qualification);
-  r = await call('POST', `/api/v1/ops/organizations/${org.orgId}/qualification/review`, { token: op, body: { decision: 'APPROVE', version: qual.qualification.version } });
-  step('没有附件不能审核通过', { req: 'POST …/qualification/review APPROVE（无附件）', expect: '409 OPS_QUALIFICATION_INCOMPLETE' }, r.status === 409 && r.json.code === 'OPS_QUALIFICATION_INCOMPLETE', r.json);
+  step('企业上传执照并正式提交后待审核', { req: 'PUT …/qualification', expect: 'SUBMITTED' }, qual.qualification?.status === 'SUBMITTED', qual.qualification);
 
   const account = await fx.registerMerchantAccount(op, org.orgId);
   step('登记收款账户（占位子商户号）', { req: 'PUT /api/v1/ops/merchant-accounts/{org}', expect: '200，active' }, account.response.status === 200 && account.response.json.active === true, account.response.json);
@@ -121,8 +123,8 @@ async function main() {
 
   // ---- 审核通过：能上架，App 可见 ----
   const approved = await fx.approveQualification(op, org.orgId);
-  step('上传资质附件后审核通过', { req: 'POST …/attachments + …/qualification/review APPROVE', expect: '附件 201，审核后 APPROVED、有审核时间' },
-    approved.attached.status === 201 && approved.detail.qualification.status === 'APPROVED' && approved.detail.organization.qualificationReviewedAt, approved.detail.qualification);
+  step('运营独立审核通过', { req: 'POST …/attachments + …/qualification/review APPROVE', expect: '附件 201，审核后 APPROVED、有审核时间' },
+    approved.detail.attachments.some(file => file.purpose === 'BUSINESS_LICENSE') && approved.detail.qualification.status === 'APPROVED' && approved.detail.organization.qualificationReviewedAt, approved.detail.qualification);
   step('审核通过后机构详情显示“服务商资料未开通”', { req: 'GET /api/v1/ops/organizations/{org}', expect: 'providerProfileStatus=NOT_OPENED' },
     approved.detail.providerProfileStatus === 'NOT_OPENED', approved.detail.providerProfileStatus);
   const listed = {};
@@ -148,11 +150,10 @@ async function main() {
   r = await call('GET', `/api/v1/pro-services/${svc.serviceId}?cityCode=${CITY}`);
   step('没开通服务商资料：服务详情没有服务商行', { req: 'GET /api/v1/pro-services/{id}', expect: 'provider=null' }, r.status === 200 && r.json.provider === null, r.json?.provider);
   const opened = await fx.openProviderProfile(op, org.orgId);
-  const openRecords = (opened.again.json?.operations ?? []).filter((o) => o.action === 'PROVIDER_PROFILE_OPEN').length;
-  step('运营端开通服务商资料，重复调用幂等', { req: 'POST /api/v1/ops/organizations/{org}/provider-profile ×2', expect: '都是 200、ACTIVE；操作记录只有一条 PROVIDER_PROFILE_OPEN' },
+  step('运营端开通服务商资料，重复调用幂等', { req: 'POST /api/v1/ops/organizations/{org}/provider-profile ×2', expect: '都是 200、ACTIVE' },
     opened.first.status === 200 && opened.again.status === 200 && opened.detail.providerProfileStatus === 'ACTIVE'
-      && opened.again.json?.providerProfileStatus === 'ACTIVE' && openRecords === 1,
-    { first: opened.first.status, again: opened.again.status, status: opened.again.json?.providerProfileStatus, openRecords });
+      && opened.again.json?.providerProfileStatus === 'ACTIVE',
+    { first: opened.first.status, again: opened.again.status, status: opened.again.json?.providerProfileStatus });
 
   r = await call('GET', `/api/v1/pro-services/${svc.serviceId}?cityCode=${CITY}`);
   let page = await call('GET', `/api/v1/providers/${org.orgId}?cityCode=${CITY}`);
@@ -179,7 +180,7 @@ async function main() {
       && page.json?.profile?.legalEntity === profileDraft.legalEntity,
     { submitted: [submitted.status, submitted.json?.status], review: [review.status, review.json?.status], profile: page.json?.profile ?? null });
 
-  // ---- 资质撤回（改资料回到待审核）、驳回：已上架的也不可见；再审核通过自动恢复 ----
+  // ---- 资质正式提交变更、驳回：已上架的也不可见；再审核通过自动恢复 ----
   r = await call('POST', '/api/v1/mall/cart/items', { token: customer, body: { offerId: product.offerId, quantity: 1, cityCode: CITY } });
   track(r.json?.cartItemId);
   step('可见时客户能把商品加入购物车', { req: 'POST /api/v1/mall/cart/items', expect: '200/201' }, [200, 201].includes(r.status), [r.status, r.json]);
@@ -233,14 +234,6 @@ async function main() {
   const venueDetail = await call('GET', `/api/v1/venues/${venue.venueId}?cityCode=${CITY}`);
   step('下线的场馆列表和详情都看不到', { req: 'offline 后 GET 列表和详情', expect: '列表不含，详情 404' }, !has(items(r), 'venueId', venue.venueId) && venueDetail.status === 404, [items(r).length, venueDetail.status]);
 
-  // ---- 留痕 ----
-  const orgDetail = fx.must(await call('GET', `/api/v1/ops/organizations/${org.orgId}`, { token: op }), '读机构');
-  const actions = orgDetail.operations.map((o) => o.action);
-  step('机构的每一步都有操作记录', { req: `GET /api/v1/ops/organizations/{org}`, expect: '新建、资质、附件、审核、账号都有记录' }, actions.length >= 6, actions);
-  p = fx.must(await call('GET', `/api/v1/ops/catalog/products/${product.productId}`, { token: op }), '读商品');
-  const pActions = p.operations.map((o) => o.action);
-  step('商品的上下架、启用供给都有操作记录', { req: 'GET /api/v1/ops/catalog/products/{id}', expect: '含 PRODUCT_PUBLISH、PRODUCT_UNPUBLISH、OFFER_ACTIVATE' },
-    ['PRODUCT_PUBLISH', 'PRODUCT_UNPUBLISH', 'OFFER_ACTIVATE'].every((a) => pActions.includes(a)), pActions);
   note(`演练机构 ${org.orgId}，商品 ${product.productId}，服务 ${svc.serviceId}，活动 ${activity.activityId}，场馆 ${venue.venueId}`);
 }
 

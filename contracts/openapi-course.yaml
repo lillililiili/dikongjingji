@@ -1,13 +1,11 @@
 openapi: "3.1.0"
 info:
   title: "Course API"
-  version: "1.2.0"
+  version: "2.0.0"
   description: |-
-    1.2.0（2026-12-06，用户决定删掉“线上仿真”）：课程详情和试听去掉 simulationItemId，试听只看录播课时（课程迁移 V006 删列）。
-
+    2.0.0：课程试听通过 courseId 或 experienceItemId 打开，播放可试听的课节。
     1.1.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
 
-    1.1.0：课程详情和试听曾新增可空 simulationItemId，供试听后进入对应的仿真（1.2.0 删掉）。
 
     2026-11-24（接口和字段不变）：开课机构资质没审核通过（身份迁移 V013）时，课程列表里没有、详情和试听 404、不能再买；已经开通的照常能学、能退款。
 

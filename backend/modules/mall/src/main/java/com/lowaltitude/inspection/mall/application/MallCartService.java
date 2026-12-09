@@ -326,10 +326,11 @@ public class MallCartService {
         return null;
     }
 
-    /** 只有按件标价的“购买”商品能进购物车；租赁按天计价、询价没有价格，都不进。 */
+    /** 只有按件标价（单价 > 0）的“购买”商品能进购物车；租赁按天计价、询价没有价格、0 元脏数据，都不进。 */
     private static boolean isPurchasable(OfferRow offer) {
         return MallSaleMode.BUY.name().equals(offer.saleMode())
                 && offer.unitAmountMinor() != null
+                && offer.unitAmountMinor() > 0
                 && MallPriceUnit.ITEM.name().equals(offer.priceUnit());
     }
 

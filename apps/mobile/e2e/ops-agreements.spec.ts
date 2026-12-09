@@ -66,7 +66,7 @@ test('协议草稿、发布、生效与历史留档经工作台和 App 读取', 
   await page.getByRole('button',{name:'确认发布'}).click()
   const published = await publishing
   expect(published.status()).toBe(200)
-  expect((await published.json()).history.map((h:{action:string})=>h.action)).toEqual(['PUBLISH','CREATE'])
+  expect((await published.json()).document).toMatchObject({ id: document.id, status: 'EFFECTIVE' })
   expect((await request.get(publicUrl)).status()).toBe(200)
   expect(await (await request.get(publicUrl)).json()).toMatchObject({version,sections:apiDraft.sections})
   expect((await request.put(base+'/'+document.id,{headers,data:{...apiDraft,revision:1}})).status()).toBe(409)

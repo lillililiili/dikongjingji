@@ -139,7 +139,7 @@ export interface ExperienceApi {
   }, page: number, size: number): Promise<Paged<VenueDevice>>
   // 1.2.0 (R6-2): the product's online experience items and the city's venues that have it on show.
   loadProductExperiences(productId: string, cityCode: string): Promise<ProductExperiences>
-  // 1.4.0 (S5-4): one item with its trial length (the trial pages).
+  // Published detail for playback and timed trials.
   loadExperienceItem(experienceId: string): Promise<ExperienceItemDetail>
 }
 

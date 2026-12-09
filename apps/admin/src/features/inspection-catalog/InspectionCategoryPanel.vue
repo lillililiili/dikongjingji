@@ -1,18 +1,16 @@
 <script setup lang="ts">
 /**
- * 巡检类目：新建（编码定了不改）、改名称 / 副标题 / 排序、启用 / 停用、看改动记录。
+ * 巡检类目：新建（编码定了不改）、改名称 / 副标题 / 排序、启用 / 停用。
  * 停用前类目下（含子类目）不能有上架的服务，后端会拒绝并说明。
  */
 import type { FormInstance } from 'element-plus'
 import { computed, reactive, ref } from 'vue'
 
-import ChangeLogTable from '@/core/ops/ChangeLogTable.vue'
-import type { OpsChange } from '@/core/ops/ops-common'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 
 import type { InspectionCatalogApi, OpsInspectionCategory } from './inspection-catalog-api'
-import { CHANGE_ACTION_LABELS, CHANGE_SUBJECT_LABELS, categoryRules, LIMITS } from './inspection-catalog-rules'
+import { categoryRules, LIMITS } from './inspection-catalog-rules'
 
 const props = defineProps<{
   api: InspectionCatalogApi
@@ -27,7 +25,6 @@ const formRef = ref<FormInstance>()
 const dialog = reactive({ open: false, editing: null as OpsInspectionCategory | null })
 const form = reactive({ code: '', name: '', subtitle: '', parentCode: '', sortOrder: 0 })
 const busy = ref(false)
-const history = reactive({ open: false, title: '', loading: false, changes: [] as OpsChange[] })
 
 const topLevel = computed(() => props.categories.filter((category) => !category.parentCode))
 
@@ -95,17 +92,6 @@ async function toggle(category: OpsInspectionCategory): Promise<void> {
     showError(failure)
   }
 }
-
-async function openHistory(category: OpsInspectionCategory): Promise<void> {
-  Object.assign(history, { open: true, title: `${category.name}（${category.code}）`, loading: true, changes: [] })
-  try {
-    history.changes = await props.api.categoryChanges(category.code)
-  } catch (failure) {
-    showError(failure)
-  } finally {
-    history.loading = false
-  }
-}
 </script>
 
 <template>
@@ -137,14 +123,13 @@ async function openHistory(category: OpsInspectionCategory): Promise<void> {
     <el-table-column label="最后修改" width="150">
       <template #default="{ row }">{{ formatDateTime((row as OpsInspectionCategory).updatedAt) }}</template>
     </el-table-column>
-    <el-table-column label="操作" width="190">
+    <el-table-column label="操作" width="130">
       <template #default="{ row }">
         <el-button link type="primary" @click="openEdit(row as OpsInspectionCategory)">修改</el-button>
         <el-button link :type="(row as OpsInspectionCategory).status === 'ACTIVE' ? 'danger' : 'success'"
                    @click="toggle(row as OpsInspectionCategory)">
           {{ (row as OpsInspectionCategory).status === 'ACTIVE' ? '停用' : '启用' }}
         </el-button>
-        <el-button link @click="openHistory(row as OpsInspectionCategory)">改动记录</el-button>
       </template>
     </el-table-column>
   </el-table>
@@ -175,11 +160,6 @@ async function openHistory(category: OpsInspectionCategory): Promise<void> {
       <el-button type="primary" :loading="busy" @click="save">保存</el-button>
     </template>
   </el-dialog>
-
-  <el-drawer v-model="history.open" :title="`改动记录 · ${history.title}`" size="640px">
-    <ChangeLogTable :changes="history.changes" :loading="history.loading" :subject-labels="CHANGE_SUBJECT_LABELS"
-                    :action-labels="CHANGE_ACTION_LABELS" />
-  </el-drawer>
 </template>
 
 <style scoped>

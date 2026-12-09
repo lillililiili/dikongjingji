@@ -2,12 +2,13 @@ import { expect, test } from '@playwright/test'
 import { s53Enrollment } from '../src/features/activity/tests/result-change-fixtures'
 import { venueBooking } from '../src/features/experience/tests/venue-booking-fixtures'
 
+const preview = '**/api/v1/platform/map/preview?**'
+const mapPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a06kAAAAASUVORK5CYII=', 'base64')
 const venue = '/#/pages/venue/detail?venueId=b2000000-0000-4000-8000-000000000001&cityCode=370500'
 const activity = '/#/pages/activity/detail?activityId=a2000000-0000-4000-8000-000000000001&cityCode=370500'
 
 test('场馆位置在第三方网络错误时保留地址与导航，可重新加载', async ({ page }) => {
-  const provider = /https:\/\/(?:uri\.amap\.com\/marker|www\.amap\.com\/ssr\/embed\/place)\?/
-  await page.route(provider, route => route.abort('failed'))
+  await page.route(preview, route => route.abort('failed'))
   await page.goto(venue)
   const address = await page.getByTestId('venue-detail-map').innerText()
   await page.getByTestId('venue-detail-map').click()
@@ -18,10 +19,22 @@ test('场馆位置在第三方网络错误时保留地址与导航，可重新�
     await expect(page.getByText(providerName, { exact: true })).toBeVisible()
   }
   await page.getByText(/^(取消|Cancel)$/).click()
-  await page.unroute(provider)
-  await page.route(provider, route => route.fulfill({ contentType: 'text/html', body: '<title>test map provider</title>' }))
+  await page.unroute(preview)
+  await page.route(preview, route => route.fulfill({ contentType: 'image/png', body: mapPng }))
   await page.getByTestId('destination-retry').click()
-  await expect(page.getByText('刷新地图', { exact: true })).toBeVisible()
+  const raster = page.getByAltText('高德地图底图')
+  await expect(raster).toBeVisible()
+  await expect(page.locator('iframe')).toHaveCount(0)
+  await expect(page.getByTestId('destination-details').getByRole('button')).toHaveText(['导航', '复制地址'])
+  await page.getByRole('button', { name: '放大地图' }).click()
+  await expect(raster).toHaveAttribute('src', /zoom=17/)
+  const original = await raster.getAttribute('src')
+  const box = (await raster.boundingBox())!
+  await page.mouse.move(box.x + 80, box.y + 100)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 140, box.y + 120, { steps: 4 })
+  await page.mouse.up()
+  await expect(raster).not.toHaveAttribute('src', original!)
 })
 
 test('活动导航将对应活动的目的地交给用户选择的地图', async ({ page }) => {
@@ -46,19 +59,20 @@ test('手动定位切换地图中心并保留导航目的地，定位失败可�
       acquire(...args)
     }
   })
-  await page.route(/https:\/\/(?:uri\.amap\.com\/marker|www\.amap\.com\/ssr\/embed\/place)\?/, route =>
-    route.fulfill({ contentType: 'text/html', body: '<title>test map provider</title>' }))
+  await page.route(preview, route => route.fulfill({ contentType: 'image/png', body: mapPng }))
   await page.goto(venue)
   const address = await page.getByTestId('venue-detail-map').innerText()
   await page.getByTestId('venue-detail-map').click()
-  await expect(page.locator('iframe')).toHaveCount(1)
+  const raster = page.getByAltText('高德地图底图')
+  await expect(raster).toBeVisible()
   expect(await page.locator('html').getAttribute('data-location-requests')).toBeNull()
-  const originalMap = await page.locator('iframe').getAttribute('src')
+  const originalMap = await raster.getAttribute('src')
   await page.getByTestId('destination-locate').click()
-  await expect(page.locator('iframe')).toHaveAttribute('title', '我的位置')
+  await expect(page.getByRole('img', { name: '我的位置', exact: true })).toBeVisible()
+  await expect(raster).not.toHaveAttribute('src', originalMap!)
   await expect(page.getByTestId('destination-page')).toContainText(address)
   await page.getByTestId('destination-locate').click()
-  await expect(page.locator('iframe')).toHaveAttribute('src', originalMap!)
+  await expect(raster).toHaveAttribute('src', originalMap!)
   await page.evaluate(() => {
     navigator.geolocation.getCurrentPosition = (_, failure) => failure?.({
       code: 1, message: 'permission denied', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3,
@@ -92,4 +106,17 @@ test('到馆预约凭证从场馆读取坐标，报名凭证缺坐标时仍可�
   await expect(page.getByTestId('destination-error')).toHaveText('暂无精确位置')
   await expect(page.getByTestId('destination-page')).toContainText(enrollment.location.address)
   await expect(page.locator('iframe')).toHaveCount(0)
+
+  enrollment.location.latitude = 36.65
+  enrollment.location.longitude = 117.08
+  await page.route(preview, route => route.fulfill({ contentType: 'image/png', body: mapPng }))
+  await page.goto('/#/pages/activity/ticket?enrollmentId=map-test')
+  await page.getByTestId('ticket-map').click()
+  await expect(page.getByAltText('高德地图底图')).toBeVisible()
+  const details = page.getByTestId('destination-details')
+  await expect(details.getByRole('button')).toHaveText(['导航', '复制地址'])
+  await expect(details).toContainText(enrollment.location.name)
+  await expect(details).toContainText(enrollment.location.address)
+  await details.getByText('导航', { exact: true }).click()
+  await expect(page.getByText('高德地图', { exact: true })).toBeVisible()
 })

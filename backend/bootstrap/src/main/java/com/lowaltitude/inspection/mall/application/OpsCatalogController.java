@@ -169,6 +169,16 @@ public final class OpsCatalogController {
                 operator(authentication));
     }
 
+    @DeleteMapping(PRODUCT + "/offers/{offerId}")
+    public OpsProductDetailView deleteOffer(
+            Authentication authentication,
+            @PathVariable UUID productId,
+            @PathVariable UUID offerId,
+            @RequestParam int version
+    ) {
+        return service.deleteOffer(productId, offerId, version, operator(authentication));
+    }
+
     @PostMapping(path = "/api/v1/ops/catalog/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<OpsMediaView> uploadMedia(
             Authentication authentication,

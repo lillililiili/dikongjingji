@@ -171,6 +171,14 @@ describe('activity api', () => {
     expect(detail.coOrganizer).toBeNull()
     expect(detail.sessions[0]).toEqual(detailDto.sessions[0])
     expect(detail.price).toEqual({ mode: 'PER_PERSON', amountMinor: 12000 })
+    expect(detail.gallery).toEqual([])
+    const first = { url: 'https://media.example.com/field.jpg', alt: '油菜花田' }
+    const second = { url: 'https://media.example.com/tree.jpg', alt: '花树' }
+    const withGallery = await apiReturning({
+      ...detailDto,
+      gallery: [first, null, { url: 'http://media.example.com/unsafe.jpg', alt: '' }, second],
+    }).api.loadDetail(CARD_DTO.activityId, '370500')
+    expect(withGallery.gallery).toEqual([first, second])
     // A server before 1.2.0 says nothing about online payment: none.
     expect(detail.onlinePayment).toBe(false)
 

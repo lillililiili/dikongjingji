@@ -7,9 +7,6 @@ export type OrganizationType = 'PROVIDER' | 'CUSTOMER'
 export type QualificationStatus = 'NOT_SUBMITTED' | 'SUBMITTED' | 'APPROVED' | 'REJECTED'
 export type ReviewDecision = 'APPROVE' | 'REJECT'
 export type GrantableRole = 'PROVIDER_OPERATOR' | 'LIVE_HOST' | 'CUSTOMER'
-export type OrganizationAction =
-  | 'CREATE' | 'QUALIFICATION_SUBMIT' | 'QUALIFICATION_APPROVE' | 'QUALIFICATION_REJECT'
-  | 'ATTACHMENT_ADD' | 'ATTACHMENT_REMOVE' | 'ACCOUNT_CREATE' | 'ROLES_CHANGE' | 'PROVIDER_PROFILE_OPEN'
 /** 服务商资料（巡检模块的 inspection_provider_profile）：未开通 / 已开通 / 已停用。企业客户没有这一项。 */
 export type ProviderProfileStatus = 'NOT_OPENED' | 'ACTIVE' | 'DISABLED'
 
@@ -23,23 +20,11 @@ export const QUALIFICATION_STATUS_OPTIONS: ReadonlyArray<{
   label: string
   tag: 'info' | 'warning' | 'success' | 'danger'
 }> = [
-  { value: 'NOT_SUBMITTED', label: '未提交', tag: 'info' },
+  { value: 'NOT_SUBMITTED', label: '待补资料', tag: 'info' },
   { value: 'SUBMITTED', label: '待审核', tag: 'warning' },
   { value: 'APPROVED', label: '已通过', tag: 'success' },
-  { value: 'REJECTED', label: '已驳回', tag: 'danger' },
+  { value: 'REJECTED', label: '退回补正', tag: 'danger' },
 ]
-
-export const ACTION_LABELS: Record<OrganizationAction, string> = {
-  CREATE: '新建机构',
-  QUALIFICATION_SUBMIT: '提交资料',
-  QUALIFICATION_APPROVE: '审核通过',
-  QUALIFICATION_REJECT: '审核驳回',
-  ATTACHMENT_ADD: '上传附件',
-  ATTACHMENT_REMOVE: '移除附件',
-  ACCOUNT_CREATE: '新建账号',
-  ROLES_CHANGE: '修改角色',
-  PROVIDER_PROFILE_OPEN: '开通服务商资料',
-}
 
 export const PROVIDER_PROFILE_STATUS_LABELS: Record<ProviderProfileStatus, { label: string, tag: 'info' | 'success' | 'warning' }> = {
   NOT_OPENED: { label: '未开通', tag: 'info' },
@@ -96,13 +81,26 @@ export interface OpsOrganization {
   createdAt: string
 }
 
+export interface QualificationHistory {
+  version: number
+  event: string
+  actorName: string | null
+  occurredAt: string
+  reason: string | null
+  subjectName: string | null
+  licenseNumber: string | null
+  fileNames: string | null
+}
+export type AttachmentPurpose = 'BUSINESS_LICENSE' | 'SUPPORTING' | 'LEGACY'
 export interface OpsQualification {
   subjectName: string
   licenseNumber: string
   businessScope: string | null
   qualificationNote: string | null
   status: QualificationStatus
-  submittedAt: string
+  submittedAt: string | null
+  submittedByName?: string | null
+  history?: QualificationHistory[]
   reviewedAt: string | null
   rejectReason: string | null
   version: number
@@ -110,6 +108,7 @@ export interface OpsQualification {
 
 export interface OpsAttachment {
   attachmentId: string
+  purpose?: AttachmentPurpose
   fileName: string
   contentType: string
   sizeBytes: number
@@ -125,14 +124,6 @@ export interface OpsAccount {
   createdAt: string
 }
 
-export interface OpsOperation {
-  operationId: string
-  action: OrganizationAction
-  detail: string
-  operatorName: string
-  occurredAt: string
-}
-
 export interface OpsOrganizationDetail {
   organization: OpsOrganization
   qualification: OpsQualification | null
@@ -141,7 +132,6 @@ export interface OpsOrganizationDetail {
   grantableRoles: GrantableRole[]
   /** 服务商资料的状态；企业客户为 null（1.1.0）。 */
   providerProfileStatus: ProviderProfileStatus | null
-  operations: OpsOperation[]
 }
 
 export interface OpsAccountCreated {

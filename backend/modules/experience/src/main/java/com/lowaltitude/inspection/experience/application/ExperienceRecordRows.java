@@ -25,7 +25,6 @@ public final class ExperienceRecordRows {
             String title,
             String coverUrl,
             UUID productId,
-            String kind,
             OffsetDateTime startedAt,
             OffsetDateTime endedAt,
             OffsetDateTime expiresAt

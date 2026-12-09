@@ -74,8 +74,6 @@
 | `proservice/catalog` | 四类服务、价格排序、筛选、搜索和分页 | proservice |
 | `proservice/detail` | 按城市读取与下架、进入需求发布和服务商 | proservice |
 | `provider/detail` | 服务商资料、在售服务与仅邀请该机构 | proservice |
-| `play/index` | 从首页或直链进游戏列表、已关闭构建直链 | home-revamp、public-build |
-| `play/game` | 两款游戏的移动、收集、通关、重开及无效关卡 | home-revamp、public-build |
 | `search/index` | 关键词、联想、纠错、搜索范围、最近搜索 | search |
 | `search/results` | 分组、查看更多、零结果及搜索商品 | search |
 | `mine/order-search` | 商品名和订单号尾号搜索、空状态 | search |
@@ -167,14 +165,12 @@
 | `venue/booking` | 核销码、改期、取消、退款 | venue-booking |
 | `mine/venue-bookings` | 状态筛选、详情回跳 | venue-booking |
 | `experience/recorded` | 已发布媒体播放、断网重试和下架后回访 | experience、events-audit |
-| `experience/simulation` | 选择仿真任务、交互、提交及缺参恢复 | experience-sim、events-audit |
-| `experience/result` | 任务成绩、记录与仿真项目匹配、缺参恢复 | simulation-result-context、events-audit |
-| `experience/software-trial` | 软件体验与缺参返回 | experience-sim、events-audit |
-| `experience/course-trial` | 历史链接按体验项目读取试听期限、缺参返回 | experience-sim、events-audit |
-| `mine/experience-records` | 切换记录分组、查看记录状态 | experience-sim |
+| `experience/software-trial` | 软件体验与缺参返回 | experience、events-audit |
+| `experience/course-trial` | 历史链接按体验项目读取试听期限、缺参返回 | experience、events-audit |
+| `mine/experience-records` | 切换记录分组、查看记录状态 | experience |
 | `course/detail` | 课程内容、购买与退款条件 | course |
 | `course/learn` | 开始学习、课时进度、退款条件和退款操作 | course |
-| `course/trial` | 从体验中心试听、关联仿真项目和失败恢复 | course、course-trial-recovery、admin-course-simulation |
+| `course/trial` | 从体验中心试听、切换课时和播放失败恢复 | course、course-trial-recovery |
 | `mine/courses` | 已购及附赠课程分组、进入学习 | course |
 | `staff/verify` | 浏览器手输凭证、取消和错误提示，真实接口核销、重复码和跨机构拦截 | staff-verify、S6 跨端演练 |
 | `staff/records` | 核销记录和关联对象 | staff-verify |

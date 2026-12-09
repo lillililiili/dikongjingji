@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { destinationPageUrl, markerUrl, positionOf, readDestination, routeUrl } from './destination'
+import { destinationPageUrl, positionOf, readDestination, routeUrl } from './destination'
 
 const place = {name:'体验馆 & A', address:'示例路 66 号', latitude:37.4487, longitude:118.5823}
 
@@ -13,13 +13,10 @@ describe('destination maps and routes', () => {
   })
 
   it('uses one GCJ-02 conversion for Chinese providers in their documented argument order', () => {
+    const browser = new URL(routeUrl('amap', place, false, false, true)!)
+    expect(browser.searchParams.get('callnative')).toBe('0')
     const point = positionOf(place)!
     expect(point.longitude).toBeGreaterThan(place.longitude)
-    for (const mobile of [true, false]) {
-      const marker = new URL(markerUrl(place, mobile)!)
-      expect(mobile ? marker.searchParams.get('lng') : marker.searchParams.get('position')?.split(',')[0]).toBe(String(point.longitude))
-      expect(marker.searchParams.get('name')).toBe(place.name)
-    }
     for (const native of [true, false]) {
       const baidu = new URL(routeUrl('baidu', place, native)!)
       expect(baidu.searchParams.get('coord_type')).toBe('gcj02')
@@ -38,7 +35,6 @@ describe('destination maps and routes', () => {
     for (const latitude of [null, NaN, 120]) {
       const incomplete = {...place, latitude}
       expect(positionOf(incomplete)).toBeNull()
-      expect(markerUrl(incomplete, true)).toBeNull()
       expect(routeUrl('amap', incomplete, false)).toBeNull()
     }
   })

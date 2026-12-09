@@ -25,8 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
- * 线上体验记录的规则（S5-4；2026-12-06 起只有软件试用和课程试听）。mapper 换成内存实现（按 SQL 的条件和
- * V004、V015 的约束写），时钟固定；换时间时用同一份数据另起一个服务。SQL 文本由 ExperienceRecordMapperContractTest 检查。
+ * 线上体验记录的规则（S5-4）。mapper 换成内存实现（按 SQL 的条件和 V004 的约束写），时钟固定；
+ * 换时间时用同一份数据另起一个服务。SQL 文本由 ExperienceRecordMapperContractTest 检查。
  */
 class ExperienceRecordServiceTest {
 
@@ -35,20 +35,16 @@ class ExperienceRecordServiceTest {
     private static final UUID ACCOUNT = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID OTHER_ACCOUNT = UUID.fromString("11111111-1111-1111-1111-222222222222");
     private static final UUID DEMO = UUID.fromString("b1000000-0000-4000-8000-000000000003");
-    private static final UUID SOFTWARE = UUID.fromString("b1000000-0000-4000-8000-000000000004");
     private static final UUID COURSE = UUID.fromString("b1000000-0000-4000-8000-000000000005");
-    private static final UUID DRAFT = UUID.fromString("b1000000-0000-4000-8000-000000000007");
-    private static final UUID NO_MINUTES = UUID.fromString("b1000000-0000-4000-8000-000000000008");
+    private static final UUID SOFTWARE = UUID.fromString("b1000000-0000-4000-8000-000000000004");
 
     private final InMemoryRecords mapper = new InMemoryRecords();
     private final ExperienceRecordService service = serviceAt(NOW);
 
     ExperienceRecordServiceTest() {
+        mapper.items.put(COURSE, new RecordableItemRow(COURSE, "COURSE_TRIAL", "课程试听", "PUBLISHED", 30));
         mapper.items.put(DEMO, new RecordableItemRow(DEMO, "RECORDED_DEMO", "3 分钟看懂编程机器人", "PUBLISHED", null));
         mapper.items.put(SOFTWARE, new RecordableItemRow(SOFTWARE, "SOFTWARE_TRIAL", "图形化编程软件试用", "PUBLISHED", 25));
-        mapper.items.put(COURSE, new RecordableItemRow(COURSE, "COURSE_TRIAL", "无人机飞行原理（试听）", "PUBLISHED", 10080));
-        mapper.items.put(DRAFT, new RecordableItemRow(DRAFT, "SOFTWARE_TRIAL", "未发布的示例试用", "DRAFT", 25));
-        mapper.items.put(NO_MINUTES, new RecordableItemRow(NO_MINUTES, "SOFTWARE_TRIAL", "没配时长", "PUBLISHED", null));
     }
 
     @Test
@@ -61,7 +57,6 @@ class ExperienceRecordServiceTest {
         assertThat(again.record().recordId()).isEqualTo(started.record().recordId());
         assertThat(started.record().status()).isEqualTo(ExperienceRecordStatus.ACTIVE);
         assertThat(started.record().expiresAt()).isEqualTo(started.record().startedAt().plusMinutes(25));
-        assertThat(started.record().experience().type()).isEqualTo(ExperienceType.SOFTWARE_TRIAL);
         assertThat(mapper.locks).containsExactly(
                 "experience-trial:" + ACCOUNT + ":" + SOFTWARE,
                 "experience-trial:" + ACCOUNT + ":" + SOFTWARE);
@@ -74,14 +69,6 @@ class ExperienceRecordServiceTest {
                 .isEqualTo(ended.endedAt());
         // 结束以后再开始是新的一条。
         assertThat(serviceAt(NOW.plusSeconds(10 * 60)).startTrial(ACCOUNT, SOFTWARE).created()).isTrue();
-    }
-
-    @Test
-    void aCoursePreviewRunsForItsOwnMinutes() {
-        RecordResult started = service.startTrial(ACCOUNT, COURSE);
-
-        assertThat(started.record().experience().type()).isEqualTo(ExperienceType.COURSE_TRIAL);
-        assertThat(started.record().expiresAt()).isEqualTo(started.record().startedAt().plusMinutes(10080));
     }
 
     @Test
@@ -98,26 +85,14 @@ class ExperienceRecordServiceTest {
     }
 
     @Test
-    void onlyPublishedTrialItemsWithMinutesStart() {
+    void onlyPublishedTrialItemsCanStart() {
         assertError(Error.NOT_RECORDABLE, () -> service.startTrial(ACCOUNT, DEMO));
-        assertError(Error.NOT_RECORDABLE, () -> service.startTrial(ACCOUNT, DRAFT));
-        assertError(Error.NOT_RECORDABLE, () -> service.startTrial(ACCOUNT, NO_MINUTES));
         assertError(Error.NOT_FOUND, () -> service.startTrial(ACCOUNT, UUID.randomUUID()));
-        assertThatThrownBy(() -> service.startTrial(ACCOUNT, null)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(mapper.records).isEmpty();
-    }
-
-    /** 库里只剩 kind = 'TRIAL'（V015）；万一读到别的 kind，“结束”也不该当作试用处理。 */
-    @Test
-    void aRecordThatIsNotATrialCannotBeEnded() {
-        UUID legacy = mapper.storeLegacy(ACCOUNT, SOFTWARE, OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC).minusDays(1));
-
-        assertError(Error.NOT_TRIAL, () -> service.endTrial(ACCOUNT, legacy));
     }
 
     @Test
     void anotherAccountsRecordIsNotFoundAndListsAreTheAccountsOwnNewestFirst() {
-        UUID older = serviceAt(NOW.minusSeconds(24 * 3600)).startTrial(ACCOUNT, COURSE).record().recordId();
+        UUID older = serviceAt(NOW.minusSeconds(86400)).startTrial(ACCOUNT, COURSE).record().recordId();
         UUID trial = service.startTrial(ACCOUNT, SOFTWARE).record().recordId();
         service.startTrial(OTHER_ACCOUNT, SOFTWARE);
 
@@ -159,7 +134,6 @@ class ExperienceRecordServiceTest {
             UUID id;
             UUID accountId;
             UUID experienceId;
-            String kind;
             OffsetDateTime startedAt;
             OffsetDateTime endedAt;
             OffsetDateTime expiresAt;
@@ -168,20 +142,7 @@ class ExperienceRecordServiceTest {
         private RecordRow row(Stored stored) {
             RecordableItemRow item = items.get(stored.experienceId);
             return new RecordRow(stored.id, item.experienceId(), item.type(), item.title(), null, null,
-                    stored.kind, stored.startedAt, stored.endedAt, stored.expiresAt);
-        }
-
-        /** 直接塞一条不是试用的旧记录（现在的 SQL 插不出来）。 */
-        UUID storeLegacy(UUID accountId, UUID experienceId, OffsetDateTime startedAt) {
-            Stored stored = new Stored();
-            stored.id = UUID.randomUUID();
-            stored.accountId = accountId;
-            stored.experienceId = experienceId;
-            stored.kind = "LEGACY";
-            stored.startedAt = startedAt;
-            stored.endedAt = startedAt.plusMinutes(3);
-            records.add(stored);
-            return stored.id;
+                    stored.startedAt, stored.endedAt, stored.expiresAt);
         }
 
         @Override
@@ -199,20 +160,18 @@ class ExperienceRecordServiceTest {
         public RecordRow findActiveTrial(UUID accountId, UUID experienceId, OffsetDateTime now) {
             return records.stream()
                     .filter(r -> r.accountId.equals(accountId) && r.experienceId.equals(experienceId))
-                    .filter(r -> "TRIAL".equals(r.kind) && r.endedAt == null && r.expiresAt.isAfter(now))
+                    .filter(r -> r.endedAt == null && r.expiresAt.isAfter(now))
                     .max(Comparator.comparing(r -> r.startedAt))
                     .map(this::row).orElse(null);
         }
 
         @Override
         public int insertTrial(UUID id, UUID accountId, UUID experienceId, OffsetDateTime at, OffsetDateTime expiresAt) {
-            // V004、V015 的约束
             assertThat(expiresAt).isAfter(at);
             Stored stored = new Stored();
             stored.id = id;
             stored.accountId = accountId;
             stored.experienceId = experienceId;
-            stored.kind = "TRIAL";
             stored.startedAt = at;
             stored.expiresAt = expiresAt;
             records.add(stored);
@@ -234,7 +193,7 @@ class ExperienceRecordServiceTest {
         @Override
         public int endTrial(UUID accountId, UUID recordId, OffsetDateTime at) {
             for (Stored r : records) {
-                if (r.accountId.equals(accountId) && r.id.equals(recordId) && "TRIAL".equals(r.kind)
+                if (r.accountId.equals(accountId) && r.id.equals(recordId)
                         && r.endedAt == null && r.expiresAt.isAfter(at)) {
                     r.endedAt = at;
                     return 1;

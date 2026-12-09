@@ -1,7 +1,6 @@
 package com.lowaltitude.inspection.application.city;
 
 import com.lowaltitude.inspection.ops.OpsActors;
-import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.Authentication;
@@ -37,11 +36,5 @@ public class OpsMapPlaceController {
     @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
     public void delete(Authentication auth, @PathVariable UUID id, @RequestParam int version) {
         places.deleteUnused(actors.operator(auth), id, version);
-    }
-
-    @GetMapping("/{id}/changes")
-    public List<MapPlaceOperations.Change> changes(Authentication auth, @PathVariable UUID id) {
-        actors.operator(auth);
-        return places.changes(id);
     }
 }

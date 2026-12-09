@@ -51,7 +51,8 @@ class OpsCityControllerTest {
                 .thenThrow(new CityOperationException(CityOperationException.Error.VERSION_CONFLICT));
         when(service.changeStatus("370500", "OPEN", "x", 1, OpsTestSupport.OPERATOR_ID, OpsTestSupport.OPERATOR_NAME))
                 .thenThrow(new CityOperationException(CityOperationException.Error.STATUS_UNCHANGED));
-        when(service.changes("999999")).thenThrow(new CityOperationException(CityOperationException.Error.NOT_FOUND));
+        when(service.changeStatus("999999", "OPEN", "x", 0, OpsTestSupport.OPERATOR_ID, OpsTestSupport.OPERATOR_NAME))
+                .thenThrow(new CityOperationException(CityOperationException.Error.NOT_FOUND));
 
         mockMvc.perform(put("/api/v1/ops/cities/370500/service-status").principal(OpsTestSupport.operator())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -63,7 +64,9 @@ class OpsCityControllerTest {
                         .content("{\"serviceStatus\":\"OPEN\",\"note\":\"x\",\"version\":1}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OPS_CITY_STATUS_UNCHANGED"));
-        mockMvc.perform(get("/api/v1/ops/cities/999999/service-status-changes").principal(OpsTestSupport.operator()))
+        mockMvc.perform(put("/api/v1/ops/cities/999999/service-status").principal(OpsTestSupport.operator())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"serviceStatus\":\"OPEN\",\"note\":\"x\",\"version\":0}"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_NOT_FOUND"));
     }

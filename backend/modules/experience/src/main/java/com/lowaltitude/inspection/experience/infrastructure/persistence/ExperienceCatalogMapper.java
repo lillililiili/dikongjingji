@@ -259,6 +259,7 @@ public interface ExperienceCatalogMapper {
                    summary
             FROM experience_item
             WHERE product_id = #{productId}
+              AND type = 'RECORDED_DEMO'
               AND status = 'PUBLISHED'
             ORDER BY sort_order ASC, id ASC
             LIMIT #{limit}

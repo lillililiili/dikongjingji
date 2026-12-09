@@ -2,8 +2,6 @@
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 import { computed, ref, watch } from 'vue'
 
-import { PLAY_GAMES_PATH } from '@/app-shell/navigation/home-channels'
-import { robotArtwork } from '@/app-shell/navigation/home-artwork'
 import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
 import { buildCourseTrialUrl } from '@/features/course/navigation/course-routes'
 import {
@@ -24,7 +22,6 @@ import {
 import { buildExperienceRecordsUrl, buildVenueDetailUrl } from '../../navigation/experience-routes'
 import {
   EXPERIENCE_TYPE_LABELS,
-  EXPERIENCE_TYPE_TAGS,
 } from '../shared/experience-format'
 
 type Mode = 'ONLINE' | 'OFFLINE'
@@ -98,21 +95,13 @@ function openExperience(item: ExperienceItem): void {
   if (resolution.action === 'NAVIGATE') uni.navigateTo({ url: resolution.url })
 }
 
-// 我的体验记录 › (board ExpCenter): the page asks for a login itself; a guest sees the results kept here.
+// 我的体验记录 includes online trials and venue bookings for the signed-in account.
 function openRecords(): void {
   uni.navigateTo({ url: buildExperienceRecordsUrl() })
 }
 
 function openVenue(venue: VenueCard): void {
   uni.navigateTo({ url: buildVenueDetailUrl(venue.venueId, props.cityCode) })
-}
-
-
-// The games are built into the App, so their picture ships with it (the same one the games page uses).
-const GAMES_PICTURE = robotArtwork
-
-function openGames(): void {
-  uni.navigateTo({ url: PLAY_GAMES_PATH })
 }
 
 // Seats change while the user is elsewhere, so every return to the channel reads the list again.
@@ -153,21 +142,6 @@ defineExpose({
         <text class="experience-channel__mode-note">到场馆</text>
       </button>
     </view>
-
-    <button class="experience-channel__games" data-testid="experience-games" @click="openGames">
-      <image
-        v-if="GAMES_PICTURE"
-        class="experience-channel__games-picture"
-        :src="GAMES_PICTURE"
-        alt="趣玩机器人"
-        mode="aspectFill"
-      />
-      <view class="experience-channel__games-copy">
-        <text class="experience-channel__games-title">趣玩挑战</text>
-        <text class="experience-channel__games-note">机器人迷宫 · 智能编程闯关</text>
-      </view>
-      <text class="experience-channel__games-action">去闯关 ›</text>
-    </button>
 
     <template v-if="mode === 'ONLINE'">
       <scroll-view class="experience-channel__types" scroll-x :show-scrollbar="false">
@@ -234,7 +208,7 @@ defineExpose({
               lazy-load
             />
             <text :class="['experience-card__tag', `experience-card__tag--${item.type.toLowerCase()}`]">
-              {{ EXPERIENCE_TYPE_TAGS[item.type] }}
+              {{ EXPERIENCE_TYPE_LABELS[item.type] }}
             </text>
           </view>
           <view class="experience-card__body">
@@ -379,51 +353,6 @@ button::after {
   color: #ba470b;
   background: #fff0e3;
   font-weight: 700;
-}
-
-.experience-channel__games {
-  display: flex;
-  padding: 10px 12px;
-  align-items: center;
-  gap: 10px;
-  border: 1px solid #ffffff;
-  border-radius: 16px;
-  color: #28364b;
-  background: linear-gradient(110deg, #eee5ff, #e3f5ff);
-  box-sizing: border-box;
-}
-
-.experience-channel__games-picture {
-  width: 58px;
-  height: 58px;
-  flex: 0 0 auto;
-  border-radius: 15px;
-}
-
-.experience-channel__games-copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.experience-channel__games-title {
-  font-size: 17px;
-  font-weight: 700;
-}
-
-.experience-channel__games-note {
-  color: #60708d;
-  font-size: 11px;
-}
-
-.experience-channel__games-action {
-  flex: 0 0 auto;
-  color: #7150b6;
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
 }
 
 .experience-channel__types {

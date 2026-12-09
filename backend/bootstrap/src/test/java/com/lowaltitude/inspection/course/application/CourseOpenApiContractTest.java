@@ -74,8 +74,8 @@ class CourseOpenApiContractTest {
             List.of(CourseController.class));
 
     @Test
-    void contractIsVersionOneAndDeclaresBearerJwt() {
-        assertThat(CourseContract.map(contract.root().get("info")).get("version")).isEqualTo("1.2.0");
+    void contractIsVersionTwoAndDeclaresBearerJwt() {
+        assertThat(CourseContract.map(contract.root().get("info")).get("version")).isEqualTo("2.0.0");
         assertThat(CourseContract.map(CourseContract.map(contract.root().get("components")).get("securitySchemes"))
                 .get("bearerAuth")).isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         assertThat(contract.root()).doesNotContainKey("security");

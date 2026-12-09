@@ -6,7 +6,6 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { EXPERIENCE_PREVIEW_ENABLED } from '../../application/experience-preview'
 import {
-  pillOpensPicker,
   productExperienceVenueDevicesUrl,
   resolveProductExperiencePill,
   type ProductExperiencePill,
@@ -14,7 +13,6 @@ import {
 } from '../../application/product-experience'
 
 // 先体验，再决定 on a product page (R6-2). Sizes and colours follow the boards PdFull and PdRental.
-// 录播演示, 到馆体验 and the bar's 先体验 open 选择体验方式 (board ExpPick).
 const props = defineProps<{
   view: ProductExperienceView
   cityCode: string
@@ -37,11 +35,11 @@ function go(pill: ProductExperiencePill): void {
   if (action.kind === 'NAVIGATE') {
     pickerOpen.value = false
     uni.navigateTo({ url: action.url })
-  } else if (action.kind === 'NOTICE') uni.showToast({ title: action.message, icon: 'none' })
+  }
 }
 
 function openPill(pill: ProductExperiencePill): void {
-  if (EXPERIENCE_PREVIEW_ENABLED && pillOpensPicker(pill)) openPicker()
+  if (EXPERIENCE_PREVIEW_ENABLED) openPicker()
   else go(pill)
 }
 

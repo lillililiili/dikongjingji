@@ -134,7 +134,6 @@ public interface ExperienceRecordMapper {
                    r.item_snapshot->>'title' AS title,
                    r.item_snapshot->>'coverUrl' AS cover_url,
                    (r.item_snapshot->>'productId')::uuid AS product_id,
-                   r.kind,
                    r.started_at,
                    r.ended_at,
                    r.expires_at

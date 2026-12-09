@@ -77,7 +77,7 @@ onBeforeUnmount(() => { revision++ })
 <template>
   <PageSection
     :title="batch ? `导入批次：${KIND_LABELS[batch.kind]}` : '导入批次'"
-    description="批次的文件、问题和改动。初始口令只在导入那一次显示，核对列只在预检时显示，这里都没有。"
+    description="批次的文件、问题和改动。初始密码只在导入那一次显示，核对列只在预检时显示，这里都没有。"
     traced
   >
     <template #actions>

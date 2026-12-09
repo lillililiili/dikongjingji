@@ -176,7 +176,7 @@ class ActivityCatalogControllerTest {
                 ActivityEnrollmentStatus.FULL_WAITLIST,
                 new ActivityOrganizerView(UUID.fromString("a1000000-0000-4000-8000-000000000001"), "示例青少年科技机构"),
                 null,
-                new ActivityLocationView("东营低空与机器人体验馆", "东营区示例路 66 号", 37.4487, 118.5823),
+                new ActivityLocationView("东营低空与机器人体验馆", "东营区示例路 66 号", 37.4487, 118.5823, null),
                 null,
                 "8–15 岁，由监护人代报名并到场",
                 "陪同家长不用报名",

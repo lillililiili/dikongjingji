@@ -141,6 +141,12 @@ function selectSession(session: ActivitySession): void {
   askedForSession.value = false
 }
 
+function previewGallery(url: string): void {
+  if (activity.value) {
+    uni.previewImage({ current: url, urls: activity.value.gallery.map((image) => image.url) })
+  }
+}
+
 function runIntent(intent: ActivityIntent): void {
   // 团队报名 (S5-3, preview builds): the team form, on the session picked here or the first one open.
   if (intent.type === 'TEAM_ENROLL' && ACTIVITY_PREVIEW_ENABLED && activity.value
@@ -403,9 +409,10 @@ onShow(() => {
               <button class="activity-detail__row-value destination-address" data-testid="activity-detail-map" @click="openMap">
                 <text class="activity-detail__location-name">{{ activity.location.name }}</text>
                 <text class="activity-detail__location-address">{{ activity.location.address }}</text>
+                <text v-if="activity.location.arrivalNote" class="activity-detail__location-address">{{ activity.location.arrivalNote }}</text>
               </button>
               <button class="destination-icon" data-testid="activity-detail-navigate" aria-label="导航到活动地点" @click="openNavigation">
-                <LineIcon name="navigate" :size="18" color="#738096" />
+                <LineIcon name="navigate" :size="16" color="#738096" /><text>导航</text>
               </button>
             </view>
             <view v-if="activity.eligibilityNote || activity.seatNote" class="activity-detail__row activity-detail__row--top">
@@ -418,6 +425,22 @@ onShow(() => {
             <view v-if="activity.refundNote" class="activity-detail__row activity-detail__row--top">
               <text class="activity-detail__row-label">退改规则</text>
               <text class="activity-detail__row-value">{{ activity.refundNote }}</text>
+            </view>
+          </view>
+
+          <view v-if="activity.gallery.length" class="activity-detail__card" data-testid="activity-detail-gallery">
+            <text class="activity-detail__section-title">活动图集</text>
+            <view class="activity-detail__gallery">
+              <button
+                v-for="(photo, index) in activity.gallery"
+                :key="photo.url"
+                class="activity-detail__photo"
+                role="button"
+                :aria-label="`查看活动图集第 ${index + 1} 张`"
+                @click="previewGallery(photo.url)"
+              >
+                <image class="activity-detail__photo-image" :src="photo.url" :alt="photo.alt" mode="aspectFill" />
+              </button>
             </view>
           </view>
         </view>
@@ -859,6 +882,27 @@ button::after {
   line-height: 17px;
 }
 
+.activity-detail__gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.activity-detail__photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 8px;
+  background: #eef2f8;
+}
+
+.activity-detail__photo-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 /* Board ActDetail: 6px more after 收藏 before the main button. */
 .activity-detail__favorite {
   margin-right: 6px;
@@ -915,6 +959,6 @@ button::after {
   box-shadow: none;
 }
 .destination-address, .destination-icon { margin: 0; padding: 0; background: transparent; line-height: inherit; text-align: left; }
-.destination-icon { display: flex; align-items: center; justify-content: center; min-width: 72rpx; min-height: 72rpx; }
+.destination-icon { color: #435670; font-size: 24rpx; gap: 4rpx; display: flex; align-items: center; justify-content: center; min-width: 72rpx; min-height: 72rpx; }
 .destination-address::after,.destination-icon::after { border: 0; }
 </style>

@@ -84,7 +84,12 @@ public interface OrganizationOnboardingMapper {
             """)
     Integer lockSignupKey(@Param("key") UUID key);
 
-    @Select("SELECT id, signup_request_signature AS signature FROM identity_organization WHERE ops_create_key = #{key}")
+    @Select("""
+            SELECT o.id, o.signup_request_signature AS signature, EXISTS (
+                SELECT 1 FROM identity_organization_operation op WHERE op.organization_id=o.id
+                AND op.action='QUALIFICATION_DRAFT' AND op.occurred_at=o.created_at) AS created_as_draft
+            FROM identity_organization o WHERE o.ops_create_key=#{key}
+            """)
     SignupReceipt findSignupReceipt(@Param("key") UUID key);
 
     @Update("UPDATE identity_organization SET signup_request_signature = #{signature} WHERE id = #{id}")
@@ -112,7 +117,7 @@ public interface OrganizationOnboardingMapper {
                                 @Param("scope") String scope, @Param("contact") String contact,
                                 @Param("phone") String phone, @Param("login") String login);
 
-    record SignupReceipt(UUID id, String signature) { }
+    record SignupReceipt(UUID id, String signature, boolean createdAsDraft) { }
 
     /** 新建机构；经营机构在资质审核通过前不能上架（V013）。同一个幂等键已经建过时什么都不写，返回 null。 */
     @Select("""
@@ -164,7 +169,8 @@ public interface OrganizationOnboardingMapper {
 
     @Select("""
             SELECT organization_id, subject_name, license_number, business_scope, qualification_note, status,
-                   submitted_at, reviewed_at, reject_reason, version
+                   submitted_at, reviewed_at, reject_reason, version,
+                   (SELECT u.display_name FROM identity_user u WHERE u.id = submitted_by) AS submitted_by_name
               FROM identity_organization_qualification
              WHERE organization_id = #{organizationId}
             """)
@@ -176,7 +182,7 @@ public interface OrganizationOnboardingMapper {
                 submitted_at, submitted_by, created_at, updated_at
             )
             VALUES (#{organizationId}, #{subjectName}, #{licenseNumber}, #{businessScope}, #{qualificationNote},
-                    'SUBMITTED', #{at}, #{operatorId}, #{at}, #{at})
+                    'NOT_SUBMITTED', NULL, NULL, #{at}, #{at})
             """)
     int insertQualification(@Param("organizationId") UUID organizationId, @Param("subjectName") String subjectName,
                             @Param("licenseNumber") String licenseNumber,
@@ -184,47 +190,48 @@ public interface OrganizationOnboardingMapper {
                             @Param("qualificationNote") String qualificationNote,
                             @Param("operatorId") UUID operatorId, @Param("at") OffsetDateTime at);
 
-    /** 改资料：回到待审核，清掉上一次的审核结果；版本不对时一行也不改。 */
-    @Update("""
-            UPDATE identity_organization_qualification
-            SET subject_name = #{subjectName},
-                license_number = #{licenseNumber},
-                business_scope = #{businessScope},
-                qualification_note = #{qualificationNote},
-                status = 'SUBMITTED',
-                submitted_at = #{at},
-                submitted_by = #{operatorId},
-                reviewed_at = NULL,
-                reviewed_by = NULL,
-                reject_reason = NULL,
-                version = version + 1,
-                updated_at = #{at}
-            WHERE organization_id = #{organizationId}
-              AND version = #{version}
+    @Insert("""
+            INSERT INTO identity_organization_qualification AS q
+                (organization_id, subject_name, license_number, business_scope, qualification_note, status,
+                 submitted_at, submitted_by, created_at, updated_at)
+            VALUES (#{id}, #{subject}, #{license}, #{scope}, #{note}, #{status},
+                    CASE WHEN #{status}='SUBMITTED' THEN CAST(#{at} AS timestamptz) END,
+                    CASE WHEN #{status}='SUBMITTED' THEN CAST(#{actor} AS uuid) END, #{at}, #{at})
+            ON CONFLICT (organization_id) DO UPDATE SET subject_name=excluded.subject_name,
+                license_number=excluded.license_number, business_scope=excluded.business_scope,
+                qualification_note=excluded.qualification_note, status=excluded.status,
+                submitted_at=excluded.submitted_at, submitted_by=excluded.submitted_by,
+                reviewed_at=NULL, reviewed_by=NULL, reject_reason=NULL, version=q.version+1, updated_at=excluded.updated_at
             """)
-    int updateQualification(@Param("organizationId") UUID organizationId, @Param("subjectName") String subjectName,
-                            @Param("licenseNumber") String licenseNumber,
-                            @Param("businessScope") String businessScope,
-                            @Param("qualificationNote") String qualificationNote,
-                            @Param("operatorId") UUID operatorId, @Param("version") int version,
-                            @Param("at") OffsetDateTime at);
+    int writeQualification(@Param("id") UUID id, @Param("subject") String subject, @Param("license") String license,
+                           @Param("scope") String scope, @Param("note") String note, @Param("status") String status,
+                           @Param("actor") UUID actor, @Param("at") OffsetDateTime at);
 
-    /** 附件有改动：已审核或已驳回的资料回到待审核（文字不变）。 */
-    @Update("""
-            UPDATE identity_organization_qualification
-            SET status = 'SUBMITTED',
-                submitted_at = #{at},
-                submitted_by = #{operatorId},
-                reviewed_at = NULL,
-                reviewed_by = NULL,
-                reject_reason = NULL,
-                version = version + 1,
-                updated_at = #{at}
-            WHERE organization_id = #{organizationId}
-              AND status <> 'SUBMITTED'
+    @Insert("INSERT INTO identity_qualification_editor (organization_id,account_id) VALUES (#{id},#{actor}) ON CONFLICT (organization_id,account_id) DO UPDATE SET active=true")
+    int markEditor(@Param("id") UUID id, @Param("actor") UUID actor);
+
+    @Update("UPDATE identity_qualification_editor SET active=false WHERE organization_id=#{id}")
+    int clearEditors(@Param("id") UUID id);
+
+    @Select("SELECT EXISTS (SELECT 1 FROM identity_organization_qualification WHERE organization_id=#{id} AND submitted_by=#{actor})")
+    boolean submittedBy(@Param("id") UUID id, @Param("actor") UUID actor);
+
+    @Select("SELECT identity_record_qualification(#{id},CAST(#{event} AS varchar),#{actor},#{at})")
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
+    Integer snapshot(@Param("id") UUID id, @Param("event") String event, @Param("actor") UUID actor,
+                     @Param("at") OffsetDateTime at);
+
+    @Select("""
+            SELECT version, event, actor_name, occurred_at, materials->>'reason' AS reason,
+                   materials->>'subjectName' AS subject_name, materials->>'licenseNumber' AS license_number,
+                   (SELECT string_agg(f->>'name', '、' ORDER BY f->>'name')
+                    FROM jsonb_array_elements(materials->'attachments') f) AS file_names
+            FROM identity_qualification_history WHERE organization_id=#{id} ORDER BY version DESC
             """)
-    int reopenQualification(@Param("organizationId") UUID organizationId, @Param("operatorId") UUID operatorId,
-                            @Param("at") OffsetDateTime at);
+    List<QualificationHistory> qualificationHistory(@Param("id") UUID id);
+
+    record QualificationHistory(int version, String event, String actorName, OffsetDateTime occurredAt, String reason,
+                                String subjectName, String licenseNumber, String fileNames) { }
 
     /** 审核：只能审待审核的那一版（版本号对得上）。 */
     @Update("""
@@ -246,7 +253,7 @@ public interface OrganizationOnboardingMapper {
     // ---- 附件 ----
 
     @Select("""
-            SELECT id, organization_id, file_name, content_type, size_bytes, sha256, storage_key, uploaded_at
+            SELECT id, organization_id, file_name, content_type, size_bytes, sha256, storage_key, uploaded_at, purpose
               FROM identity_organization_attachment
              WHERE organization_id = #{organizationId}
                AND removed_at IS NULL
@@ -255,7 +262,7 @@ public interface OrganizationOnboardingMapper {
     List<AttachmentRow> findAttachments(@Param("organizationId") UUID organizationId);
 
     @Select("""
-            SELECT id, organization_id, file_name, content_type, size_bytes, sha256, storage_key, uploaded_at
+            SELECT id, organization_id, file_name, content_type, size_bytes, sha256, storage_key, uploaded_at, purpose
               FROM identity_organization_attachment
              WHERE organization_id = #{organizationId}
                AND id = #{attachmentId}
@@ -266,17 +273,17 @@ public interface OrganizationOnboardingMapper {
 
     @Select("""
             INSERT INTO identity_organization_attachment (
-                id, organization_id, file_name, content_type, size_bytes, sha256, storage_key, uploaded_by, uploaded_at
+                id, organization_id, file_name, content_type, size_bytes, sha256, storage_key, uploaded_by, uploaded_at, purpose
             )
             VALUES (#{id}, #{organizationId}, #{fileName}, #{contentType}, #{sizeBytes}, #{sha256}, #{storageKey},
-                    #{operatorId}, #{at})
+                    #{operatorId}, #{at}, #{purpose})
             RETURNING id
             """)
     @Options(flushCache = Options.FlushCachePolicy.TRUE)
     UUID insertAttachment(@Param("id") UUID id, @Param("organizationId") UUID organizationId,
                           @Param("fileName") String fileName, @Param("contentType") String contentType,
                           @Param("sizeBytes") long sizeBytes, @Param("sha256") String sha256,
-                          @Param("storageKey") String storageKey, @Param("operatorId") UUID operatorId,
+                          @Param("storageKey") String storageKey, @Param("purpose") String purpose, @Param("operatorId") UUID operatorId,
                           @Param("at") OffsetDateTime at);
 
     @Update("""
@@ -289,6 +296,9 @@ public interface OrganizationOnboardingMapper {
             """)
     int removeAttachment(@Param("organizationId") UUID organizationId, @Param("attachmentId") UUID attachmentId,
                          @Param("operatorId") UUID operatorId, @Param("at") OffsetDateTime at);
+
+    @Update("UPDATE identity_organization_attachment SET purpose=#{purpose} WHERE organization_id=#{id} AND id=#{file} AND removed_at IS NULL")
+    int setAttachmentPurpose(@Param("id") UUID id, @Param("file") UUID file, @Param("purpose") String purpose);
 
     // ---- 账号与角色 ----
 
@@ -477,11 +487,11 @@ public interface OrganizationOnboardingMapper {
 
     record QualificationRow(UUID organizationId, String subjectName, String licenseNumber, String businessScope,
                             String qualificationNote, String status, OffsetDateTime submittedAt,
-                            OffsetDateTime reviewedAt, String rejectReason, int version) {
+                            OffsetDateTime reviewedAt, String rejectReason, int version, String submittedByName) {
     }
 
     record AttachmentRow(UUID id, UUID organizationId, String fileName, String contentType, long sizeBytes,
-                         String sha256, String storageKey, OffsetDateTime uploadedAt) {
+                         String sha256, String storageKey, OffsetDateTime uploadedAt, String purpose) {
     }
 
     record AccountRow(UUID accountId, String loginName, String displayName, String status,

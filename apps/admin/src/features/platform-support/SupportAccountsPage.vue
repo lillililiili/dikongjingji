@@ -74,7 +74,7 @@ onMounted(list.load)
       :loading="list.loading.value" :error="list.error.value" row-key="accountId" empty-text="尚未开通专职客服账号"
       @change-page="list.changePage" @change-size="list.changeSize" @retry="list.load()">
       <el-table-column prop="displayName" label="显示名" min-width="140" />
-      <el-table-column prop="loginName" label="登录名" min-width="140" />
+      <el-table-column prop="loginName" label="用户名" min-width="140" />
       <el-table-column label="状态" width="90">
         <template #default="{ row }">{{ statusLabels[(row as SupportAccount).status] }}</template>
       </el-table-column>
@@ -91,9 +91,9 @@ onMounted(list.load)
       :show-close="!saving" :close-on-press-escape="!saving" @closed="draft.password = ''">
       <el-form label-position="top" @submit.prevent="submit">
         <el-form-item label="显示名"><el-input v-model="draft.displayName" aria-label="显示名" maxlength="40" :disabled="saving" /></el-form-item>
-        <el-form-item label="登录名"><el-input v-model="draft.loginName" aria-label="登录名" maxlength="32" autocomplete="off" :disabled="saving" /></el-form-item>
-        <el-form-item label="登录口令"><el-input v-model="draft.password" aria-label="登录口令" maxlength="64" type="password" autocomplete="new-password" show-password :disabled="saving" /></el-form-item>
-        <p>12–64 位，大小写字母、数字和英文符号至少包含三类。请将登录名和口令单独交给客服本人。</p>
+        <el-form-item label="用户名"><el-input v-model="draft.loginName" aria-label="用户名" maxlength="32" autocomplete="off" :disabled="saving" /></el-form-item>
+        <el-form-item label="登录密码"><el-input v-model="draft.password" aria-label="登录密码" maxlength="64" type="password" autocomplete="new-password" show-password :disabled="saving" /></el-form-item>
+        <p>12–64 位，大小写字母、数字和英文符号至少包含三类。请将用户名和密码单独交给客服本人。</p>
         <el-alert v-if="issue" :title="issue" type="error" :closable="false" role="alert" />
       </el-form>
       <template #footer><el-button :disabled="saving" @click="opened = false">取消</el-button>

@@ -20,7 +20,6 @@ class OpsMapPlaceControllerTest {
             api.perform(get(base).principal(who)).andExpect(status().isForbidden());
             api.perform(put(base + "/" + id).principal(who).contentType(MediaType.APPLICATION_JSON)
                     .content("{}")).andExpect(status().isForbidden());
-            api.perform(get(base + "/" + id + "/changes").principal(who)).andExpect(status().isForbidden());
             api.perform(delete(base + "/" + id).param("version", "1").principal(who)).andExpect(status().isForbidden());
         }
         verifyNoInteractions(places);

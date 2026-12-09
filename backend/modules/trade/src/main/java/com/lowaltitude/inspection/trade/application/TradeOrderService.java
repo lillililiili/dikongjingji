@@ -708,9 +708,13 @@ public class TradeOrderService {
         if (extra == null) {
             return view;
         }
-        long refundable = row.paidMinor() - row.refundedMinor() - extra.reservedMinor();
+        long nonRefundableShipping = ("SHIPPED".equals(row.status()) || "COMPLETED".equals(row.status()))
+                ? Math.max(0L, row.shippingMinor())
+                : 0L;
+        long refundable = row.paidMinor() - nonRefundableShipping - row.refundedMinor() - extra.reservedMinor();
         boolean applicable = TradeAftersaleService.applicable(row.source(), row.status(), row.completedAt(),
-                extra.noReasonReturn(), extra.aftersaleOpen(), extra.aftersaleCount(), refundable, now);
+                extra.noReasonReturn(), extra.aftersaleOpen(), extra.aftersaleCount(), refundable,
+                extra.hasReturnableGoods(), now);
         return new TradeOrderView(view.orderId(), view.orderNo(), view.source(), view.sourceRef(), view.status(),
                 view.merchant(), view.lines(), view.delivery(), view.amounts(), view.buyerNote(), view.createdAt(),
                 view.payBefore(), view.paidAt(), view.completedAt(), view.closedAt(), view.closeReason(),

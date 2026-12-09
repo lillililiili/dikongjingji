@@ -19,7 +19,7 @@ public final class ExperienceRows {
     ) {
     }
 
-    /** 一个已发布的线上体验项目（S5-4 试用页读它的试用时长）。 */
+    /** 一个已发布的线上体验项目（S5-4 试用页读取时长）。 */
     public record ExperienceItemDetailRow(
             UUID experienceId,
             String type,

@@ -6,7 +6,11 @@ const courseId = 'd7c00000-0000-4000-8000-000000000001'
 const media = 'https://course-media.example.test'
 const sample = resolve(__dirname, '../src/static/videos/preview/course-flight-principle.mp4')
 
-test('游客从体验频道进入真实课程试听，切换课时并播放', async ({ page }, testInfo) => {
+test('游客从体验频道进入真实课程试听，切换课时、播放视频并进入报名', async ({ page }, testInfo) => {
+  const starts: string[] = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/v1/experience/trials')) starts.push(request.url())
+  })
   await page.goto('/#/pages/home/index')
   await page.getByTestId('home-channel-experience').click()
   await page.getByTestId('experience-type-course_trial').click()
@@ -20,7 +24,9 @@ test('游客从体验频道进入真实课程试听，切换课时并播放', as
   await page.screenshot({ path: testInfo.outputPath('trial-from-experience.png') })
   await page.getByTestId('course-trial-play').click()
   await expect.poll(() => page.locator('video').evaluate((v) => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
-  await expect(page.getByTestId('course-trial-simulation')).toHaveCount(0)
+  expect(starts).toEqual([])
+  await page.getByTestId('course-trial-buy').click()
+  await expect(page).toHaveURL(new RegExp('/pages/course/detail\\?courseId=' + courseId + '&buy=1'))
 })
 
 async function openTrial(page: Page) {
@@ -37,10 +43,11 @@ async function openTrial(page: Page) {
   await expect(page.getByTestId('course-trial-play')).toBeVisible()
 }
 
-test('试听页可查看课程详情', async ({ page }, testInfo) => {
+test('试听页可进入课程详情', async ({ page }, testInfo) => {
   await openTrial(page)
-  await expect(page.getByTestId('course-trial-buy')).toBeVisible()
-  await page.screenshot({ path: testInfo.outputPath('trial-detail-entry.png') })
+  await expect(page.locator('.course-trial__bar .course-trial__buy')).toHaveCount(1)
+  await expect(page.getByTestId('course-trial-buy')).toContainText('立即报名')
+  await page.screenshot({ path: testInfo.outputPath('trial-course-detail.png') })
   await page.getByTestId('course-trial-course').click()
   await expect(page).toHaveURL(new RegExp('/pages/course/detail\\?courseId=' + courseId))
 })

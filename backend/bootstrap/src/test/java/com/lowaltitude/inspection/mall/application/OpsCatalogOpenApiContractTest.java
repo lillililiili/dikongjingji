@@ -9,7 +9,6 @@ import java.util.TreeSet;
 
 import com.lowaltitude.inspection.bootstrap.api.ApiError;
 import com.lowaltitude.inspection.bootstrap.api.GlobalExceptionHandler;
-import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsCatalogOperationView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsIntroBlockView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsMediaView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsOfferView;
@@ -41,12 +40,10 @@ class OpsCatalogOpenApiContractTest {
             .response("OpsIntroBlock", OpsIntroBlockView.class)
             .response("OpsSku", OpsSkuView.class)
             .response("OpsOffer", OpsOfferView.class)
-            .response("OpsCatalogOperation", OpsCatalogOperationView.class)
             .response("OpsProductDetail", OpsProductDetailView.class)
             .response("OpsMedia", OpsMediaView.class)
             .response("OpsMerchantAccount", OpsMerchantAccountService.OpsMerchantAccountView.class)
             .response("OpsMerchantAccountPage", OpsMerchantAccountService.OpsMerchantAccountPageView.class)
-            .response("OpsMerchantAccountOperation", OpsMerchantAccountService.OpsMerchantAccountOperationView.class)
             .request("OpsProductCreateRequest", OpsCatalogController.CreateProductRequest.class,
                     "category", "name", "saleMode")
             .request("OpsProductUpdateRequest", OpsCatalogController.UpdateProductRequest.class,
@@ -83,13 +80,11 @@ class OpsCatalogOpenApiContractTest {
             .enumeration("OpsOfferStatusAction", OpsOfferStatusAction.class)
             .enumeration("OpsIntroBlockType", OpsIntroBlockType.class)
             .enumeration("OpsPublishBlocker", OpsPublishBlocker.class)
-            .enumeration("OpsCatalogAction", OpsCatalogAction.class)
-            .enumeration("OpsMerchantAccountAction", OpsMerchantAccountService.OpsMerchantAccountAction.class)
             .other("ApiError", "OpsCatalogErrorCode");
 
     @Test
     void contractMatchesTheControllers() {
-        checker.verifyAll("1.5.0");
+        checker.verifyAll("1.6.0");
     }
 
     @Test
@@ -113,9 +108,7 @@ class OpsCatalogOpenApiContractTest {
                 .contains("maximum: " + MallCatalogOpsService.MAX_PRICE_MINOR)
                 .contains("maximum: " + MallCatalogOpsService.MAX_SHIPPING_FEE_MINOR)
                 .contains("maximum: " + MallCatalogOpsService.MAX_PAGE_SIZE)
-                .contains("maxLength: " + MallCatalogOpsService.MAX_KEYWORD)
-                .contains("maxItems: " + MallCatalogOpsService.OPERATION_HISTORY_LIMIT)
-                .contains("maxItems: " + OpsMerchantAccountService.OPERATION_HISTORY_LIMIT);
+                .contains("maxLength: " + MallCatalogOpsService.MAX_KEYWORD);
     }
 
     @Test

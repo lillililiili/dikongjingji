@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsService;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.ActivityDraft;
+import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.MeetingPoint;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.OpsActivityDeletedView;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.OpsActivityPageView;
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.OpsActivityView;
@@ -13,7 +14,6 @@ import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.Oper
 import com.lowaltitude.inspection.activity.application.ops.ActivityOpsViews.SessionDraft;
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
-import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -100,12 +100,6 @@ public final class OpsActivityController {
         return service.offline(activityId, request.version(), operator);
     }
 
-    @GetMapping(ACTIVITY + "/changes")
-    public List<OpsChangeView> changes(Authentication authentication, @PathVariable UUID activityId) {
-        actors.operator(authentication);
-        return service.changes(activityId);
-    }
-
     @PostMapping(ACTIVITY + "/sessions")
     public ResponseEntity<OpsActivityView> addSession(Authentication authentication, @PathVariable UUID activityId,
                                                       @RequestBody SessionRequest request) {
@@ -169,13 +163,15 @@ public final class OpsActivityController {
             String enrollmentNotice,
             Boolean waitlistAllowed,
             Boolean teamEnrollmentAllowed,
+            MeetingPoint meetingPoint,
+            String arrivalNote,
             Integer version
     ) {
 
         ActivityDraft draft() {
             return new ActivityDraft(type, title, subtitle, coverUrl, galleryUrls, organizerId, coOrganizerId,
                     cityCode, venueName, venueAddress, scheduleNote, priceMode, priceAmountMinor, minAge, maxAge,
-                    eligibilityNote, seatNote, refundNote, enrollmentNotice, waitlistAllowed, teamEnrollmentAllowed);
+                    eligibilityNote, seatNote, refundNote, enrollmentNotice, waitlistAllowed, teamEnrollmentAllowed, meetingPoint, arrivalNote);
         }
     }
 

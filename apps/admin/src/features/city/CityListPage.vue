@@ -5,7 +5,6 @@ import { http } from '@/core/http'
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
-import { useChangeHistory } from '@/core/ops/use-change-history'
 import { usePagedList } from '@/core/ui/use-paged-list'
 
 import {
@@ -23,13 +22,6 @@ const list = usePagedList<OpsCity, CityFilters>((filters, page, size) => api.lis
   { keyword: '', serviceStatus: '' })
 
 const editing = ref<OpsCity | null>(null)
-const historyCity = ref<OpsCity | null>(null)
-const { changes: history, loading: historyLoading, error: historyError, load: loadHistory } = useChangeHistory(api.changes)
-
-function openHistory(city: OpsCity): void {
-  historyCity.value = city
-  void loadHistory(city.cityCode)
-}
 
 function changed(): void {
   editing.value = null
@@ -96,65 +88,19 @@ onMounted(() => {
       <el-table-column label="最后改动" width="160">
         <template #default="{ row }">{{ formatDateTime((row as OpsCity).serviceStatusChangedAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="180" fixed="right">
+      <el-table-column label="操作" width="100" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="editing = row as OpsCity">改状态</el-button>
-          <el-button link @click="openHistory(row as OpsCity)">改动记录</el-button>
         </template>
       </el-table-column>
     </PagedTable>
   </PageSection>
 
   <CityStatusDialog :api="api" :city="editing" @close="editing = null" @changed="changed" />
-
-  <el-drawer
-    :model-value="historyCity !== null"
-    :title="historyCity ? `改动记录：${historyCity.cityName}` : ''"
-    size="420px"
-    @close="historyCity = null"
-  >
-    <div v-loading="historyLoading">
-      <el-alert v-if="historyError" type="error" :title="historyError" :closable="false">
-        <el-button v-if="historyCity" size="small" @click="loadHistory(historyCity.cityCode)">重试改动记录</el-button>
-      </el-alert>
-      <el-empty v-else-if="!historyLoading && history.length === 0" description="还没有改过开通状态" />
-      <el-timeline v-else>
-        <el-timeline-item
-          v-for="change in history"
-          :key="change.changeId"
-          :timestamp="formatDateTime(change.changedAt)"
-          placement="top"
-        >
-          <p class="history__title">
-            {{ cityStatusLabel(change.fromStatus) }} → {{ cityStatusLabel(change.toStatus) }}
-            <span class="history__who">{{ change.operatorName }}</span>
-          </p>
-          <p class="history__note">{{ change.note }}</p>
-        </el-timeline-item>
-      </el-timeline>
-    </div>
-  </el-drawer>
 </template>
 
 <style scoped>
 .filters {
   margin-bottom: 4px;
-}
-
-.history__title {
-  margin: 0;
-  font-weight: 500;
-}
-
-.history__who {
-  margin-left: 8px;
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--admin-text-secondary);
-}
-
-.history__note {
-  margin: 4px 0 0;
-  color: var(--admin-text-secondary);
 }
 </style>

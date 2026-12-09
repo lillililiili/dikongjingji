@@ -1,5 +1,8 @@
 package com.lowaltitude.inspection.mall.application;
 
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -8,11 +11,16 @@ import com.lowaltitude.inspection.mall.application.MallCatalogOpsService.Operato
 import com.lowaltitude.inspection.mall.application.MallCatalogOpsService.ProductDraft;
 import com.lowaltitude.inspection.mall.application.MallOpsException.Error;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsMediaView;
+import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsOfferView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsProductCreated;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsProductDetailView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsProductPageView;
+import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsProductView;
+import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsSkuView;
 import com.lowaltitude.inspection.mall.infrastructure.persistence.MallCatalogOpsMapper;
+import com.lowaltitude.inspection.mall.infrastructure.persistence.MallCatalogOpsMapper.OfferRow;
 import com.lowaltitude.inspection.mall.infrastructure.persistence.MallCatalogOpsMapper.ProductRow;
+import com.lowaltitude.inspection.mall.infrastructure.persistence.MallCatalogOpsMapper.SkuRow;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -49,47 +57,57 @@ public class MerchantCatalogService {
     @Transactional
     public OpsProductCreated create(UUID merchantId, UUID idempotencyKey, String category, String name,
                                     String saleMode, Operator operator) {
-        return catalog.create(idempotencyKey, category, name, saleMode, operator, requireMerchant(merchantId));
+        UUID owner = requireMerchant(merchantId);
+        return ownCreated(owner, catalog.create(idempotencyKey, category, name, saleMode, operator, owner));
     }
 
     @Transactional(readOnly = true)
     public OpsProductDetailView product(UUID merchantId, UUID productId) {
-        return catalog.product(requireOwned(merchantId, productId));
+        return ownDetail(merchantId, catalog.product(requireOwned(merchantId, productId)));
     }
 
     @Transactional
     public OpsProductDetailView update(UUID merchantId, UUID productId, ProductDraft draft, Operator operator) {
-        return catalog.update(requireOwned(merchantId, productId), draft, operator);
+        return ownDetail(merchantId, catalog.update(requireOwned(merchantId, productId), draft, operator));
     }
 
-    /** 上架要资质审核通过；下架随时可以。 */
+    /** 上架要资质审核通过且本机构有启用供给；下架随时可以。 */
     @Transactional
     public OpsProductDetailView changeStatus(UUID merchantId, UUID productId, String action, Integer version,
                                              Operator operator) {
         UUID id = requireOwned(merchantId, productId);
-        if ("PUBLISH".equals(action) && !qualifications.reviewed(Set.of(merchantId)).contains(merchantId)) {
-            throw new MallOpsException(Error.MERCHANT_NOT_QUALIFIED);
+        if ("PUBLISH".equals(action)) {
+            if (!qualifications.reviewed(Set.of(merchantId)).contains(merchantId)) {
+                throw new MallOpsException(Error.MERCHANT_NOT_QUALIFIED);
+            }
+            requireOwnPublishableOffer(merchantId, id, version);
         }
-        return catalog.changeStatus(id, action, version, operator);
+        return ownDetail(merchantId, catalog.changeStatus(id, action, version, operator));
     }
 
-    /** 删除自己的草稿；上架过的只能下架。 */
+    /** 删除自己的草稿；上架过的或已有其他共售商家供给的不能单方删除。 */
     @Transactional
     public void delete(UUID merchantId, UUID productId, Integer version, Operator operator) {
-        catalog.deleteDraft(requireOwned(merchantId, productId), version, operator, merchantId);
+        ProductRow row = requireOwnedRow(merchantId, productId);
+        if (version != null && version >= 0 && row.version() == version
+                && (!row.deletable() || mapper.findOffers(row.productId()).stream()
+                        .anyMatch(offer -> !merchantId.equals(offer.merchantId())))) {
+            throw new MallOpsException(Error.PRODUCT_NOT_DELETABLE);
+        }
+        catalog.deleteDraft(row.productId(), version, operator, merchantId);
     }
 
     @Transactional
     public OpsProductDetailView createSku(UUID merchantId, UUID productId, String name, Integer sortOrder,
                                           Operator operator) {
-        return catalog.createSku(requireOwned(merchantId, productId), name, sortOrder, operator);
+        return ownDetail(merchantId, catalog.createSku(requireOwned(merchantId, productId), name, sortOrder, operator));
     }
 
     @Transactional
     public OpsProductDetailView updateSku(UUID merchantId, UUID productId, UUID skuId, String name,
                                           Integer sortOrder, String status, Integer version, Operator operator) {
-        return catalog.updateSku(requireOwned(merchantId, productId), skuId, name, sortOrder, status, version,
-                operator);
+        return ownDetail(merchantId, catalog.updateSku(requireOwned(merchantId, productId), skuId, name, sortOrder,
+                status, version, operator));
     }
 
     /** 供给的商家一律是本机构，不认请求里填的。 */
@@ -104,19 +122,23 @@ public class MerchantCatalogService {
                 draft.priceAmountMinor(), draft.priceUnit(), draft.stockQuantity(), draft.expressAvailable(),
                 draft.shippingFeeMinor(), draft.pickupPoint(), draft.deliveryNote(), draft.shippingNote(),
                 draft.fulfilledFrom());
-        return catalog.createOffer(id, idempotencyKey, own, operator);
+        return ownCreated(merchantId, catalog.createOffer(id, idempotencyKey, own, operator));
     }
 
     @Transactional
     public OpsProductDetailView updateOffer(UUID merchantId, UUID productId, UUID offerId, OfferDraft draft,
                                             Integer version, Operator operator) {
-        return catalog.updateOffer(requireOwned(merchantId, productId), offerId, draft, version, operator);
+        UUID id = requireOwned(merchantId, productId);
+        requireOwnOffer(merchantId, id, offerId);
+        return ownDetail(merchantId, catalog.updateOffer(id, offerId, draft, version, operator));
     }
 
     @Transactional
     public OpsProductDetailView changeOfferStatus(UUID merchantId, UUID productId, UUID offerId, String action,
                                                   Integer version, Operator operator) {
-        return catalog.changeOfferStatus(requireOwned(merchantId, productId), offerId, action, version, operator);
+        UUID id = requireOwned(merchantId, productId);
+        requireOwnOffer(merchantId, id, offerId);
+        return ownDetail(merchantId, catalog.changeOfferStatus(id, offerId, action, version, operator));
     }
 
     @Transactional
@@ -134,11 +156,92 @@ public class MerchantCatalogService {
 
     /** 不是自己建的商品（含平台建的、别家的、已删除的）一律当作不存在。 */
     private UUID requireOwned(UUID merchantId, UUID productId) {
+        return requireOwnedRow(merchantId, productId).productId();
+    }
+
+    private ProductRow requireOwnedRow(UUID merchantId, UUID productId) {
         requireMerchant(merchantId);
         ProductRow row = productId == null ? null : mapper.findProduct(productId);
         if (row == null || !merchantId.equals(row.ownerOrganizationId())) {
             throw new MallOpsException(Error.NOT_FOUND);
         }
-        return row.productId();
+        return row;
+    }
+
+    /** 不是本机构的供给（含运营挂载的共售商家供给）一律当作不存在。 */
+    private void requireOwnOffer(UUID merchantId, UUID productId, UUID offerId) {
+        if (offerId == null) {
+            throw new IllegalArgumentException("offer is invalid");
+        }
+        OfferRow offer = mapper.findOffer(productId, offerId);
+        if (offer == null || !merchantId.equals(offer.merchantId())) {
+            throw new MallOpsException(Error.NOT_FOUND);
+        }
+    }
+
+    private void requireOwnPublishableOffer(UUID merchantId, UUID productId, Integer version) {
+        if (version == null) {
+            return;
+        }
+        List<OfferRow> offers = mapper.findOffers(productId);
+        if (offers.isEmpty()) {
+            return;
+        }
+        ProductRow row = mapper.findProduct(productId);
+        if (row == null || OpsProductStatus.PUBLISHED.name().equals(row.status()) || row.version() != version) {
+            return;
+        }
+        List<SkuRow> skus = mapper.findSkus(productId);
+        List<OfferRow> ownOffers = offers.stream().filter(offer -> merchantId.equals(offer.merchantId())).toList();
+        List<OpsPublishBlocker> blockers = MallCatalogOpsService.publishBlockers(row, skus, ownOffers);
+        if (!blockers.isEmpty()) {
+            throw new MallOpsException(Error.PRODUCT_INCOMPLETE, blockers.stream().map(Enum::name).toList());
+        }
+    }
+
+    private static OpsProductCreated ownCreated(UUID merchantId, OpsProductCreated created) {
+        if (created == null) {
+            return null;
+        }
+        return new OpsProductCreated(ownDetail(merchantId, created.detail()), created.created());
+    }
+
+    /** 商家工作台只返回本机构自己的供给，并按本机构供给重算上架缺项，不暴露他店库存与价格。 */
+    private static OpsProductDetailView ownDetail(UUID merchantId, OpsProductDetailView detail) {
+        if (detail == null) {
+            return null;
+        }
+        List<OpsOfferView> ownOffers = detail.offers().stream()
+                .filter(offer -> merchantId.equals(offer.merchantId()))
+                .toList();
+        if (ownOffers.size() == detail.offers().size()) {
+            return detail;
+        }
+        return new OpsProductDetailView(detail.product(), detail.sellingPoints(), detail.specs(),
+                detail.packItems(), detail.gallery(), detail.introBlocks(), detail.skus(), ownOffers,
+                ownPublishBlockers(detail.product(), detail.skus(), ownOffers));
+    }
+
+    private static List<OpsPublishBlocker> ownPublishBlockers(OpsProductView product, List<OpsSkuView> skus,
+                                                              List<OpsOfferView> ownOffers) {
+        Set<OpsPublishBlocker> blockers = EnumSet.noneOf(OpsPublishBlocker.class);
+        if (product.summary() == null || product.summary().isBlank()) {
+            blockers.add(OpsPublishBlocker.SUMMARY_MISSING);
+        }
+        Set<UUID> activeSkus = new HashSet<>();
+        for (OpsSkuView sku : skus) {
+            if (sku.status() == OpsSkuStatus.ACTIVE) {
+                activeSkus.add(sku.skuId());
+            }
+        }
+        if (activeSkus.isEmpty()) {
+            blockers.add(OpsPublishBlocker.NO_ACTIVE_SKU);
+        }
+        boolean activeOffer = ownOffers.stream()
+                .anyMatch(offer -> offer.status() == OpsOfferStatus.ACTIVE && activeSkus.contains(offer.skuId()));
+        if (!activeOffer) {
+            blockers.add(OpsPublishBlocker.NO_ACTIVE_OFFER);
+        }
+        return List.copyOf(blockers);
     }
 }

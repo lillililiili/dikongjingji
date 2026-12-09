@@ -372,9 +372,13 @@ onBeforeUnmount(() => {
             <text class="ticket__place-label">原时间</text>
             <text class="ticket__place-text ticket__place-text--old">{{ previousTime }}（已改期）</text>
           </view>
+          <view v-if="enrollment.location.arrivalNote" class="ticket__place">
+            <text class="ticket__place-label">到达说明</text><text class="ticket__place-text">{{ enrollment.location.arrivalNote }}</text>
+          </view>
           <view class="ticket__place" role="button" data-testid="ticket-map" @click="openMap">
             <text class="ticket__place-label">地点</text>
             <text class="ticket__place-text">{{ enrollment.location.name }} · {{ enrollment.location.address }}</text>
+            <button v-if="!live" class="ticket__action" data-testid="ticket-navigate" @click.stop="openNavigation">导航</button>
           </view>
           <view v-if="refund" class="ticket__place">
             <text class="ticket__place-label">退款</text>
@@ -442,7 +446,7 @@ onBeforeUnmount(() => {
       <view v-else-if="live" class="ticket__actions">
         <button class="ticket__action" data-testid="ticket-navigate" @click="openNavigation">
           <LineIcon name="navigate" :size="22" color="#ff6a00" />
-          <text>导航到场馆</text>
+          <text>导航</text>
         </button>
         <button
           :class="['ticket__action', { 'ticket__action--off': !canCancel }]"

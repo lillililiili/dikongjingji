@@ -474,6 +474,7 @@ public class TradeRefundService {
                     }
                     refunds.markSucceeded(refund.id(), result.refundId(),
                             result.succeededAt() != null ? result.succeededAt() : now, now);
+                    settlements.get().settled(refund.id(), true, now);
                     String next = order.status();
                     if (refunded == order.paidMinor()) {
                         next = TradeOrderStatus.REFUNDED.name();
@@ -481,17 +482,27 @@ public class TradeRefundService {
                             && refunds.sumOpenRefunds(order.id()) == 0) {
                         // 全额退款里有一笔没退成：没退完，人工处理。
                         next = TradeOrderStatus.REFUND_FAILED.name();
+                    } else if (TradeOrderStatus.SHIPPED.name().equals(order.status())
+                            && refunds.allOrderGoodsReturned(order.id())) {
+                        // 已发货订单不退首程运费：整单全部商品都已退货退款到账时，不再停在待收货，自动收尾为已完成。
+                        next = TradeOrderStatus.COMPLETED.name();
                     }
                     refunds.addRefunded(order.id(), refund.amountMinor(), next, now);
                     if (!next.equals(order.status())) {
                         orders.insertTransition(order.id(), order.status(), next, cause, null, now);
                     }
                     buyerEvents.refunded(order.id(), refund.id(), refund.amountMinor(), now);
-                    settlements.get().settled(refund.id(), true, now);
-                    // 先推进售后单，再告诉业务来源：商城据此判断货能不能回库（售后验货勾了“报废”就不回）。
+                    // 售后单已推进为已退款，再告诉业务来源：未发货全额退整单回库，已发货退货退款按商家验收的完好件数回库。
                     boolean fullyRefunded = TradeOrderStatus.REFUNDED.name().equals(next);
+                    boolean unshipped = refunds.unshippedOrder(order.id());
+                    java.util.Map<UUID, Integer> restockQuantities = unshipped
+                            ? java.util.Map.of()
+                            : refunds.findAftersaleRestockOffers(refund.id()).stream()
+                                    .collect(java.util.stream.Collectors.toMap(
+                                            TradeRefundMapper.RestockOfferRow::offerId,
+                                            TradeRefundMapper.RestockOfferRow::quantity));
                     sourceEvents.refunded(order.id(), new TradeSourceListener.Refunded(refund.id(), refund.amountMinor(),
-                            fullyRefunded, refunds.goodsRestockable(order.id(), refund.id()), now));
+                            fullyRefunded, unshipped, restockQuantities, now));
                     if (fullyRefunded) {
                         completions.fullyRefunded(order.id(), now);
                     }

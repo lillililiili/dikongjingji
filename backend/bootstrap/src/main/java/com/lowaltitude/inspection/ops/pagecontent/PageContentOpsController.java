@@ -46,11 +46,6 @@ public class PageContentOpsController {
                            @RequestBody SlideInput input) {
         return new Saved(service.saveSlide(city, id, input, actors.operator(auth)));
     }
-    @GetMapping("/home/carousel/{city}/{id}/changes")
-    public List<Change> slideChanges(Authentication auth, @PathVariable String city, @PathVariable String id) {
-        actors.operator(auth);
-        return service.slideChanges(city,id);
-    }
     @GetMapping("/inspection/portal-content")
     public List<Portal> portal(Authentication auth, @RequestParam(required=false) String cityCode) {
         actors.operator(auth);
@@ -64,11 +59,6 @@ public class PageContentOpsController {
     @PutMapping("/inspection/portal-content/{id}")
     public Saved savePortal(Authentication auth, @PathVariable UUID id, @RequestBody PortalInput input) {
         return new Saved(service.savePortal(id, input, actors.operator(auth)).toString());
-    }
-    @GetMapping("/inspection/portal-content/{id}/changes")
-    public List<Change> portalChanges(Authentication auth, @PathVariable UUID id) {
-        actors.operator(auth);
-        return service.portalChanges(id);
     }
     @GetMapping("/inspection/services/{id}/deliverable-images")
     public List<Deliverable> deliverables(Authentication auth, @PathVariable UUID id) {

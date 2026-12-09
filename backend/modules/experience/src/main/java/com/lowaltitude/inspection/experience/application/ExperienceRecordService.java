@@ -15,15 +15,13 @@ import com.lowaltitude.inspection.experience.infrastructure.persistence.Experien
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
- * 线上体验记录（S5-4，契约 contracts/openapi-experience.yaml 1.6.0）。只记登录账号自己的。
+ * 软件试用与课程试听记录，仅供所属账号访问。
  *
- * 试用、试听：开始即记，到期时间 = 开始 + 项目的试用时长；还在试用中的再点开始返回同一条。
- * 可以提前结束；到期按时间算，不落库。（2026-12-06 起没有仿真成绩。）
+ * 开始即记录，在有效期内再次开始会返回同一条记录。用户可以提前结束，到期按时间计算。
  */
 public final class ExperienceRecordService {
 
     private static final int MAX_PAGE_SIZE = 50;
-
     private final ExperienceRecordMapper mapper;
     private final TransactionOperations transactions;
     private final Clock clock;
@@ -63,9 +61,6 @@ public final class ExperienceRecordService {
             RecordRow row = mapper.lockRecord(accountId, recordId);
             if (row == null) {
                 throw new ExperienceRecordException(Error.NOT_FOUND);
-            }
-            if (!"TRIAL".equals(row.kind())) {
-                throw new ExperienceRecordException(Error.NOT_TRIAL);
             }
             OffsetDateTime now = OffsetDateTime.now(clock);
             if (mapper.endTrial(accountId, recordId, now) == 0) {
@@ -152,6 +147,7 @@ public final class ExperienceRecordService {
     /** created：这一次新建了记录（201）；否则是已有的试用（200）。 */
     public record RecordResult(ExperienceRecordView record, boolean created) {
     }
+
 }
 
 record ExperienceRecordItemView(

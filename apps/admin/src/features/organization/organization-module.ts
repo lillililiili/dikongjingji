@@ -18,6 +18,18 @@ export const organizationModule: AdminModule = {
       meta: { title: '入驻机构', roles: ROLES },
     },
     {
+      path: '/organizations/:organizationId/qualification/review',
+      name: 'organization-review',
+      redirect: { name: 'organization-detail' },
+      meta: { title: '资质审核详情', roles: ROLES },
+    },
+    {
+      path: '/organizations/:organizationId/qualification/assist',
+      name: 'organization-assist',
+      component: () => import('./QualificationWorkspace.vue'),
+      meta: { title: '代企业填报', roles: ROLES },
+    },
+    {
       path: '/organizations/:organizationId',
       name: 'organization-detail',
       component: () => import('./OrganizationDetailPage.vue'),

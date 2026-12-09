@@ -49,13 +49,11 @@ class OrganizationOnboardingMapperSqlTest {
 
     @Test
     void qualificationChangesGoBackToPendingAndReviewsNeedTheCurrentVersion() {
-        assertThat(normalized(sql("updateQualification")))
-                .contains("status = 'SUBMITTED'")
-                .contains("reviewed_at = NULL, reviewed_by = NULL, reject_reason = NULL")
-                .endsWith("WHERE organization_id = #{organizationId} AND version = #{version}");
+        assertThat(normalized(sql("writeQualification"))).contains("version=q.version+1");
         assertThat(normalized(sql("reviewQualification")))
                 .endsWith("WHERE organization_id = #{organizationId} AND status = 'SUBMITTED' AND version = #{version}");
-        assertThat(normalized(sql("reopenQualification"))).endsWith("AND status <> 'SUBMITTED'");
+        assertThat(normalized(sql("submittedBy"))).contains("organization_id=#{id} AND submitted_by=#{actor}")
+                .doesNotContain("identity_qualification_editor");
         assertThat(normalized(sql("updateQualificationReviewedAt")))
                 .contains("SET qualification_reviewed_at = CAST(#{reviewedAt} AS timestamptz)")
                 // V013：审核通过放开上架，驳回、重新提交挂起；只管经营机构。

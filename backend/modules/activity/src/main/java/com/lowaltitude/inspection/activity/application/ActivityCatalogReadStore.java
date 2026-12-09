@@ -89,7 +89,8 @@ record StoredActivityDetail(
         String refundNote,
         boolean waitlistAllowed,
         boolean teamEnrollmentAllowed,
-        String enrollmentNotice
+        String enrollmentNotice,
+        String arrivalNote
 ) {
 }
 

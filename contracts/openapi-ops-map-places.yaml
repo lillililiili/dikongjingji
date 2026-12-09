@@ -64,29 +64,6 @@ paths:
         '409':
           description: OPS_VERSION_CONFLICT，刷新记录后重新编辑。
           content: { application/json: { schema: { $ref: 'openapi-ops-city.yaml#/components/schemas/ApiError' } } }
-  /api/v1/ops/map-places/{id}/changes:
-    parameters: [{ $ref: '#/components/parameters/Id' }]
-    get:
-      operationId: getOpsMapPlaceChanges
-      responses:
-        '200':
-          description: 最近 50 次改动，版本倒序。
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  type: object
-                  required: [version, operatorName, changedAt, previous, current]
-                  properties:
-                    version: { type: integer }
-                    operatorName: { type: string }
-                    changedAt: { type: string, format: date-time }
-                    previous: { anyOf: [{ $ref: '#/components/schemas/Place' }, { type: 'null' }] }
-                    current: { anyOf: [{ $ref: '#/components/schemas/Place' }, { type: 'null' }], description: 删除后为空 }
-        '401': { $ref: 'openapi-ops-city.yaml#/components/responses/Unauthorized' }
-        '403': { $ref: 'openapi-ops-city.yaml#/components/responses/Forbidden' }
-        '404': { $ref: 'openapi-ops-city.yaml#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
