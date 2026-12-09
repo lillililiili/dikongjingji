@@ -54,8 +54,10 @@ let idempotencyKey = newIdempotencyKey()
 const saleMode = computed(() => props.detail.product.saleMode)
 const creating = computed(() => props.target === 'new')
 const editing = computed(() => (props.target && props.target !== 'new' ? props.target : null))
+const ownerMerchantId = computed(() => props.detail.product.ownerOrganizationId)
+const ownerLocked = computed(() => !props.merchant && ownerMerchantId.value !== null)
 const units = computed(() => PRICE_UNIT_OPTIONS.filter((option) => priceUnitsFor(saleMode.value).includes(option.value)))
-const rules = computed(() => offerRules(form, () => saleMode.value, creating.value, props.merchant === true))
+const rules = computed(() => offerRules(form, () => saleMode.value, creating.value, props.merchant === true || ownerLocked.value))
 const chosenMerchant = computed(() => merchants.value.find((merchant) => merchant.organizationId === form.merchantId))
 
 watch(() => props.target, (target) => {
@@ -64,8 +66,11 @@ watch(() => props.target, (target) => {
   idempotencyKey = newIdempotencyKey()
   const activeSku = props.detail.skus.find((sku) => sku.status === 'ACTIVE')
   Object.assign(form, target === 'new' ? emptyOfferForm(saleMode.value, activeSku?.skuId ?? '') : offerFormFrom(target))
+  if (target === 'new' && ownerLocked.value && ownerMerchantId.value) {
+    form.merchantId = ownerMerchantId.value
+  }
   formRef.value?.clearValidate()
-  if (target === 'new' && !props.merchant) void searchMerchants('')
+  if (target === 'new' && !props.merchant && !ownerLocked.value) void searchMerchants('')
 }, { immediate: true })
 
 watch(() => form.priceYuan, () => {
@@ -161,7 +166,7 @@ const pricePreview = computed(() => {
         <span v-else>{{ editing?.skuName }}</span>
       </el-form-item>
       <el-form-item v-if="!merchant" label="商家" prop="merchantId">
-        <template v-if="creating">
+        <template v-if="creating && !ownerLocked">
           <el-select v-model="form.merchantId" filterable remote :remote-method="searchMerchants"
                      :loading="merchantsLoading" placeholder="输入机构名称或编码搜索" style="width: 100%">
             <el-option v-for="merchant in merchants" :key="merchant.organizationId" :value="merchant.organizationId"
@@ -176,6 +181,10 @@ const pricePreview = computed(() => {
             这家还没有有效的收款账户：标价的购买商品启用前要先在“收款账户”里登记。
           </div>
         </template>
+        <div v-else-if="creating" data-testid="offer-owner-locked">
+          <span>{{ detail.product.ownerName ?? detail.product.ownerOrganizationId }}</span>
+          <span class="field-hint">（商家自建商品仅可配置本商家供给，不允许其他商家合售）</span>
+        </div>
         <span v-else>{{ editing?.merchantName }}</span>
       </el-form-item>
       <el-form-item label="商家类型" prop="merchantKind">

@@ -68,9 +68,6 @@ class MallCatalogOpsMapperContractTest {
         assertThat(sql(MallCatalogOpsMapper.class.getMethod("findProduct", java.util.UUID.class)))
                 .contains("status <> 'DELETED'");
         assertThat(MallCatalogOpsMapper.LIST_FILTER).contains("p.status != 'DELETED'");
-        assertThat(sql(MallCatalogOpsMapper.class.getMethod("findProducts", String.class, String.class, String.class,
-                String.class, java.util.UUID.class, int.class, int.class)))
-                .contains("o.merchant_id = CAST(#{ownerId} AS uuid)");
     }
 
     @Test
@@ -78,19 +75,10 @@ class MallCatalogOpsMapperContractTest {
         assertThat(sql(MallCatalogOpsMapper.class.getMethod("deleteDraft", java.util.UUID.class, int.class,
                 java.time.OffsetDateTime.class)))
                 .contains("SET status = 'DELETED'", "version = #{version}", "p.status = 'DRAFT'", "p.ops_create_key IS NOT NULL",
-                        "PRODUCT_PUBLISH", "PRODUCT_UNPUBLISH", "IMPORT", "trade_order_line", "mall_inquiry", "course_bundle",
-                        "o.merchant_id != p.owner_organization_id");
+                        "PRODUCT_PUBLISH", "PRODUCT_UNPUBLISH", "IMPORT", "trade_order_line", "mall_inquiry", "course_bundle");
         try (var stream = getClass().getResourceAsStream("/db/migration/mall/V007__mall_product_delete.sql")) {
             assertThat(stream).isNotNull();
             assertThat(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).contains("'PRODUCT_DELETE'");
-        }
-        assertThat(sql(MallCatalogOpsMapper.class.getMethod("deleteUnusedDisabledOffer", java.util.UUID.class, int.class)))
-                .contains("DELETE FROM mall_offer o", "o.status = 'DISABLED'", "o.version = #{version}",
-                        "mall_cart_item", "mall_inquiry_invitation", "mall_inquiry_quote", "mall_stock_hold",
-                        "trade_order_line", "trade_aftersale_line", "rental_inquiry");
-        try (var stream = getClass().getResourceAsStream("/db/migration/mall/V012__mall_offer_delete.sql")) {
-            assertThat(stream).isNotNull();
-            assertThat(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).contains("'OFFER_DELETE'");
         }
     }
 

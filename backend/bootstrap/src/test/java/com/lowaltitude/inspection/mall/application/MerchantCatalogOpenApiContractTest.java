@@ -21,7 +21,7 @@ class MerchantCatalogOpenApiContractTest {
 
     @Test
     void everyRouteIsDeclaredUnderTheProviderPrefixAndNeedsALogin() {
-        assertThat(OpsContractChecker.map(checker.root().get("info")).get("version")).isEqualTo("1.3.1");
+        assertThat(OpsContractChecker.map(checker.root().get("info")).get("version")).isEqualTo("1.3.0");
         Map<String, Object> paths = OpsContractChecker.map(checker.root().get("paths"));
         Set<String> declared = new TreeSet<>();
         paths.forEach((path, item) -> OpsContractChecker.map(item).forEach((method, operation) -> {
@@ -42,7 +42,6 @@ class MerchantCatalogOpenApiContractTest {
             }
         });
         mirrored.add("DELETE /api/v1/provider/catalog/products/{productId}");
-        mirrored.remove("DELETE /api/v1/provider/catalog/products/{productId}/offers/{offerId}");
         assertThat(declared).isEqualTo(mirrored);
         assertThat(checker.text()).contains("OPS_MERCHANT_NOT_QUALIFIED").contains("owner_organization_id");
     }

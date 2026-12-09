@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { onMounted, reactive, ref, shallowRef } from 'vue'
 
 import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
@@ -111,15 +111,6 @@ async function saveOffer(offer: MallOfferTerms): Promise<void> {
     busy.value = false
   }
 }
-
-watch(
-  () => props.offers.map((offer) => `${offer.offerId}:${offer.status}`).join(','),
-  () => {
-    if (terms.value && !loading.value && !busy.value) {
-      void load()
-    }
-  },
-)
 
 onMounted(() => {
   void load()
