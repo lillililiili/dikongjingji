@@ -18,11 +18,11 @@ public interface InspectionProviderDirectoryMapper {
                    p.certification_label,
                    p.team_description description,
                    o.qualification_reviewed_at IS NOT NULL qualification_reviewed
-            FROM inspection_provider_profile p
-            JOIN identity_organization o ON o.id = p.provider_id
-            WHERE p.status = 'ACTIVE'
-              AND o.status = 'ACTIVE'
+            FROM identity_organization o
+            LEFT JOIN inspection_provider_profile p ON p.provider_id = o.id
+            WHERE o.status = 'ACTIVE'
               AND o.organization_type = 'PROVIDER'
+              AND (p.provider_id IS NULL OR p.status = 'ACTIVE')
             """;
 
     /** 服务这个城市的服务商：至少有一项在用的服务覆盖它；被挂起上架（身份迁移 V013）的不算。 */
@@ -32,7 +32,7 @@ public interface InspectionProviderDirectoryMapper {
                   SELECT 1
                   FROM inspection_service s
                   JOIN inspection_service_city c ON c.service_id = s.id
-                  WHERE s.provider_id = p.provider_id
+                  WHERE s.provider_id = o.id
                     AND s.status = 'ACTIVE'
                     AND c.status = 'ACTIVE'
                     AND c.city_code = #{cityCode}
@@ -42,24 +42,24 @@ public interface InspectionProviderDirectoryMapper {
     List<ProviderRow> findProvidersIn(@Param("cityCode") String cityCode);
 
     @Select("<script>" + PROVIDER_COLUMNS + """
-              AND p.provider_id IN
+              AND o.id IN
             <foreach collection="providerIds" item="id" open="(" separator="," close=")">#{id}</foreach>
             ORDER BY o.organization_name ASC, o.id ASC
             </script>
             """)
     List<ProviderRow> findProviders(@Param("providerIds") List<UUID> providerIds);
 
-    /** 这家服务商在用的服务覆盖的城市；没有在用的服务商资料时为空。 */
+    /** 这家服务商在用的服务覆盖的城市；服务商资料已停用时为空。 */
     @Select("""
             SELECT DISTINCT c.city_code
             FROM inspection_service s
             JOIN inspection_service_city c ON c.service_id = s.id
-            JOIN inspection_provider_profile p ON p.provider_id = s.provider_id
             JOIN identity_organization o ON o.id = s.provider_id
+            LEFT JOIN inspection_provider_profile p ON p.provider_id = s.provider_id
             WHERE s.provider_id = #{providerId}
               AND s.status = 'ACTIVE'
               AND c.status = 'ACTIVE'
-              AND p.status = 'ACTIVE'
+              AND (p.provider_id IS NULL OR p.status = 'ACTIVE')
               AND o.status = 'ACTIVE'
             ORDER BY c.city_code
             """)

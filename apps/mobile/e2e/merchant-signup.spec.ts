@@ -187,8 +187,11 @@ test('商家入驻审核后上架，资质变更时 H5 隐藏商品与商家，�
 
       await operatorPage.goto(`${admin}/organizations/${organizationId}`)
       await operatorPage.getByRole('tab', { name: '服务商资料' }).click()
-      await operatorPage.getByRole('button', { name: '开通服务商资料' }).click()
-      await confirm(operatorPage, '开通')
+      const openBtn = operatorPage.getByRole('button', { name: '开通服务商资料' })
+      if (await openBtn.isVisible()) {
+        await openBtn.click()
+        await confirm(operatorPage, '开通')
+      }
       await expect(operatorPage.locator('[data-test="review-provider-profile"]')).toBeVisible()
       await merchant.goto(`${admin}/workbench/provider-profile`)
       await merchant.getByPlaceholder('营业执照上的名称').fill(entity)

@@ -13,12 +13,12 @@ public interface InspectionDemandServiceMapper {
             FROM inspection_service service
             JOIN inspection_service_metrics metrics ON metrics.service_id = service.id
             JOIN inspection_service_city city ON city.service_id = service.id AND city.city_code = #{cityCode}
-            JOIN inspection_provider_profile profile ON profile.provider_id = service.provider_id
+            LEFT JOIN inspection_provider_profile profile ON profile.provider_id = service.provider_id
             JOIN identity_organization org ON org.id = service.provider_id
             """ + InspectionServiceCatalogMapper.VISIBLE_IN_CITY + """
               AND service.provider_id = #{providerId}
               AND org.organization_type = 'PROVIDER' AND org.status = 'ACTIVE' AND NOT org.listing_suspended
-              AND profile.status = 'ACTIVE' AND city.status = 'ACTIVE'
+              AND (profile.provider_id IS NULL OR profile.status = 'ACTIVE') AND city.status = 'ACTIVE'
               AND service.availability IN ('RESERVABLE', 'AVAILABLE') AND service.primary_action = 'RESERVE'
             """;
     @Select(BOOKABLE_SERVICES + "ORDER BY service.title, service.id")
@@ -26,7 +26,7 @@ public interface InspectionDemandServiceMapper {
 
     @Select(BOOKABLE_SERVICES + """
               AND service.id = #{serviceId}
-            FOR UPDATE OF service, city FOR SHARE OF org, profile
+            FOR UPDATE OF service, city FOR SHARE OF org
             """)
     BookableService lockBookable(@Param("providerId") UUID providerId, @Param("cityCode") String cityCode,
                                  @Param("serviceId") UUID serviceId);
