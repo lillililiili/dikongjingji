@@ -267,6 +267,12 @@ test('活动草稿在保存时提示封面、报名须知和选填图集，补�
     await expect(box).not.toContainText(galleryOnly)
     await box.getByRole('button', { name: '取消' }).click()
     await field('图集').getByRole('button', { name: '删除' }).click()
+    // 2026-12-07 起上线前还要在地图上确认集合点；选开发库里已维护的常用地点。
+    await page.getByRole('button', { name: '地图选点', exact: true }).click()
+    const picker = page.getByRole('dialog', { name: '选择集合点' })
+    await picker.locator('.place-list button').first().click()
+    await picker.getByRole('button', { name: '使用此集合点', exact: true }).click()
+    await expect(field('集合点')).toContainText('已确认集合点')
     await save.click()
     await expect(box).toContainText(galleryOnly)
     await expect(box).not.toContainText('上线前请补充')
