@@ -80,6 +80,13 @@ export function purgeBuyerOrders(): void {
     DELETE FROM trade_aftersale_image
       WHERE aftersale_id IN (SELECT id FROM trade_aftersale WHERE order_id IN (SELECT id FROM e2e_orders))
          OR uploaded_by = (SELECT id FROM identity_user WHERE login_name = '${BUYER}');
+    -- Per-item returns (trade V015) list the order lines of each after-sale; they go before both parents.
+    DO $$ BEGIN
+      IF to_regclass('trade_aftersale_line') IS NOT NULL THEN
+        DELETE FROM trade_aftersale_line
+          WHERE aftersale_id IN (SELECT id FROM trade_aftersale WHERE order_id IN (SELECT id FROM e2e_orders));
+      END IF;
+    END $$;
     DELETE FROM trade_aftersale WHERE order_id IN (SELECT id FROM e2e_orders);
     DELETE FROM trade_channel_notification
       WHERE out_trade_no IN (SELECT out_trade_no FROM trade_payment WHERE order_id IN (SELECT id FROM e2e_orders))
