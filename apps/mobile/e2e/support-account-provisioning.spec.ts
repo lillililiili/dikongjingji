@@ -49,7 +49,7 @@ test('运营开通专职客服，回复 App 平台会话，停用后旧会话与
   await openSignedIn(customerPage, customer.token, '/pages/mine/help')
   await customerPage.getByTestId('help-contact-platform').click()
   const question = '请查询我的预约 ' + draft.loginName
-  await customerPage.getByTestId('support-chat-input').locator('input').fill(question)
+  await customerPage.getByTestId('support-chat-input').locator('textarea').fill(question)
   await customerPage.getByTestId('support-chat-send').click()
   const support = await browser.newPage()
   await loginPage(support, '/support/conversations', draft.loginName, draft.password)

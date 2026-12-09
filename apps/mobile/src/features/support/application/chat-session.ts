@@ -71,15 +71,15 @@ export function mergeSupportMessages(current: SupportMessage[], incoming: Suppor
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq)
 }
 
-/** Text the input may send: trimmed, not empty, at most 500 characters. */
+/** Text the input may send: normalized newlines, trimmed, not empty, at most 500 characters. */
 export function sendableSupportText(draft: string): string | null {
-  const text = draft.trim()
+  const text = draft.replace(/\r\n?/g, '\n').trim()
   return text && text.length <= SUPPORT_TEXT_LIMIT ? text : null
 }
 
 /** Why the draft cannot be sent, for a toast; null when it can. Over the limit is said with the count, never cut down. */
 export function supportTextRefusal(draft: string): string | null {
-  const text = draft.trim()
+  const text = draft.replace(/\r\n?/g, '\n').trim()
   if (!text) return '消息不能为空'
   if (text.length > SUPPORT_TEXT_LIMIT) return `最多 ${SUPPORT_TEXT_LIMIT} 字，现在 ${text.length} 字`
   return null

@@ -31,7 +31,9 @@ const emit = defineEmits<{
 }>()
 
 const draft = ref('')
+const composerKey = ref(0)
 const scrollTarget = ref('')
+let staleDraft: { value: string; until: number } | null = null
 
 const ready = computed(() => (props.state.kind === 'ready' ? props.state : null))
 const peer = computed(() => (ready.value ? describeChatPeer(ready.value.conversation.counterpart) : null))
@@ -67,12 +69,24 @@ const ICONS = {
 
 // Over-long text is not cut down here: send() refuses it and says how long it is (F05).
 function onInput(event: Event): void {
-  const value = (event as Event & { detail?: { value?: string } }).detail?.value ?? ''
-  draft.value = String(value)
+  const value = String((event as Event & { detail?: { value?: string } }).detail?.value ?? '')
+  // uni-h5 throttles input by 100ms; a trailing input after send can restore the cleared draft and cancel value sync.
+  if (event.type === 'input' && staleDraft && value === staleDraft.value && Date.now() <= staleDraft.until) {
+    staleDraft = null
+    draft.value = ''
+    composerKey.value += 1
+    return
+  }
+  staleDraft = null
+  draft.value = value
 }
 
-function send(value?: string): void {
-  const raw = value ?? draft.value
+function onFocus(): void {
+  staleDraft = null
+}
+
+function send(): void {
+  const raw = draft.value
   const text = sendableSupportText(raw)
   if (!text) {
     const reason = supportTextRefusal(raw)
@@ -80,14 +94,13 @@ function send(value?: string): void {
     return
   }
   emit('sendText', text, (accepted) => {
-    if (accepted) draft.value = ''
-    else uni.showToast({ title: '会话还没打开，请稍后再发', icon: 'none' })
+    if (accepted) {
+      staleDraft = { value: raw, until: Date.now() + 250 }
+      draft.value = ''
+    } else {
+      uni.showToast({ title: '会话还没打开，请稍后再发', icon: 'none' })
+    }
   })
-}
-
-// The input's confirm event carries the value: v-model can lag behind on H5 (input is throttled).
-function onConfirm(event: Event): void {
-  send((event as Event & { detail?: { value?: string } }).detail?.value ?? draft.value)
 }
 
 function cardOf(message: SupportMessage): SupportCard | null {
@@ -263,19 +276,19 @@ watch(lines, async (next) => {
       </view>
 
       <view class="support-chat__composer">
-        <input
+        <textarea
+          :key="composerKey"
           class="support-chat__input"
           data-testid="support-chat-input"
-          type="text"
-          confirm-type="send"
           aria-label="输入消息"
           :value="draft"
           :maxlength="-1"
+          auto-height
           :placeholder="peer.placeholder"
           placeholder-class="support-chat__placeholder"
+          @focus="onFocus"
           @input="onInput"
           @blur="onInput"
-          @confirm="onConfirm"
         />
         <button
           :class="['support-chat__send', { 'support-chat__send--off': !canSend }]"
@@ -604,22 +617,25 @@ button::after {
   display: flex;
   flex-shrink: 0;
   padding: 8px 16px calc(24px + env(safe-area-inset-bottom)) 16px;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
   border-top: 1px solid #e5ebf3;
   background: #ffffff;
 }
 
 .support-chat__input {
+  width: auto;
   min-width: 0;
-  height: 40px;
+  max-height: 120px;
   flex: 1;
-  padding: 0 14px;
+  padding: 10px 14px;
+  overflow-y: auto;
   box-sizing: border-box;
-  border-radius: 999px;
+  border-radius: 20px;
   color: #202c42;
   background: #eef2f8;
   font-size: 14px;
+  line-height: 20px;
 }
 
 .support-chat__send {
