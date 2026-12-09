@@ -75,7 +75,9 @@ describe('chat helpers', () => {
 
   it('sends trimmed text of 1–500 characters only', () => {
     expect(sendableSupportText('  你好 ')).toBe('你好')
+    expect(sendableSupportText('第一行\r\n第二行\r第三行')).toBe('第一行\n第二行\n第三行')
     expect(sendableSupportText('   ')).toBeNull()
+    expect(sendableSupportText('\n  \r\n')).toBeNull()
     expect(sendableSupportText('字'.repeat(501))).toBeNull()
   })
 
@@ -83,6 +85,7 @@ describe('chat helpers', () => {
     expect(supportTextRefusal('字'.repeat(501))).toBe('最多 500 字，现在 501 字')
     expect(supportTextRefusal('字'.repeat(500))).toBeNull()
     expect(supportTextRefusal('   ')).toBe('消息不能为空')
+    expect(supportTextRefusal('\n  ')).toBe('消息不能为空')
   })
 })
 

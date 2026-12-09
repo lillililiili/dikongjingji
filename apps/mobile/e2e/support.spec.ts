@@ -72,9 +72,11 @@ async function tallShot(page: Page, path: string): Promise<void> {
 }
 
 async function typeAndSend(page: Page, text: string): Promise<void> {
-  await page.getByTestId('support-chat-input').locator('input').fill(text)
+  const textarea = page.getByTestId('support-chat-input').locator('textarea')
+  await textarea.fill(text)
   await expect(page.locator('[data-testid="support-chat-send"]:not([disabled])')).toHaveCount(1)
   await page.getByTestId('support-chat-send').click()
+  await expect(textarea).toHaveValue('')
 }
 
 async function unreadOf(conversationId: string): Promise<{ unread: number; notices: string }> {
@@ -183,8 +185,16 @@ test.describe('客服会话、设置与公共页', () => {
     await expect(page.getByTestId('support-chat')).toContainText('平台只协助沟通，不裁决')
     await expect(page.getByTestId('support-chat-pending-card')).toHaveCount(0)
     const conversationId = conversationIdFromUrl(page)
-    await typeAndSend(page, '我要投诉')
-    await expect(page.getByTestId('support-message-1')).toHaveText('我要投诉')
+    const input = page.getByTestId('support-chat-input').locator('textarea')
+    await input.click()
+    await input.pressSequentially('我要投诉')
+    await input.press('Enter')
+    await input.pressSequentially('订单异常')
+    await expect(input).toHaveValue('我要投诉\n订单异常')
+    await expect(page.getByTestId('support-message-1')).toHaveCount(0)
+    await page.getByTestId('support-chat-send').click()
+    await expect(input).toHaveValue('')
+    await expect(page.getByTestId('support-message-1')).toHaveText('我要投诉\n订单异常')
 
     const desk = await (await request.get(`${API}${PLATFORM_DESK}`, { headers: support.headers })).json()
     expect(desk.items.some((item: { conversationId: string }) => item.conversationId === conversationId)).toBe(true)

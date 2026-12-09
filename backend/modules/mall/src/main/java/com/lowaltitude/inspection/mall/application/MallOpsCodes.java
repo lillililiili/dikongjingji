@@ -60,7 +60,5 @@ enum OpsCatalogAction {
     OFFER_PRICE_CHANGE,
     OFFER_ACTIVATE,
     OFFER_DEACTIVATE,
-    /** 平台运营删除未使用的停用供给（V012）。 */
-    OFFER_DELETE,
     IMPORT
 }

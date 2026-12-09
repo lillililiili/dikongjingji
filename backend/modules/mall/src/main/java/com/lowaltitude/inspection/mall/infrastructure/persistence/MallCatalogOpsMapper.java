@@ -57,9 +57,6 @@ public interface MallCatalogOpsMapper {
             AND NOT EXISTS (SELECT 1 FROM live_room_item l WHERE l.item_type = 'PRODUCT' AND l.ref_id = p.id)
             AND NOT EXISTS (SELECT 1 FROM support_message m WHERE m.card_type = 'PRODUCT' AND m.card_ref_id = p.id)
             AND NOT EXISTS (SELECT 1 FROM favorite_item f WHERE f.target_type = 'PRODUCT' AND f.target_id = p.id)
-            AND (p.owner_organization_id IS NULL
-                 OR NOT EXISTS (SELECT 1 FROM mall_sku s JOIN mall_offer o ON o.sku_id = s.id
-                                WHERE s.product_id = p.id AND o.merchant_id != p.owner_organization_id))
             """;
 
     /** 建这件商品的商家（V006）；平台建的为空。名称取自身份模块的机构表（只读）。 */
@@ -84,9 +81,7 @@ public interface MallCatalogOpsMapper {
                    (SELECT count(*)
                       FROM mall_sku s
                       JOIN mall_offer o ON o.sku_id = s.id
-                     WHERE s.product_id = p.id
-                       AND o.status = 'ACTIVE'
-                       AND (CAST(#{ownerId} AS uuid) IS NULL OR o.merchant_id = CAST(#{ownerId} AS uuid))) active_offer_count,
+                     WHERE s.product_id = p.id AND o.status = 'ACTIVE') active_offer_count,
                    p.updated_at,
                    p.version,
                    """ + OWNER_COLUMNS + LIST_FILTER + """
@@ -413,26 +408,6 @@ public interface MallCatalogOpsMapper {
             """)
     int updateOfferStatus(@Param("offerId") UUID offerId, @Param("status") String status,
                           @Param("version") int version, @Param("at") OffsetDateTime at);
-
-    /** 未使用的停用供给：已停用，且未被购物车、询价单、报价、库存预占、交易订单与售后或租赁询价引用。 */
-    String OFFER_DELETABLE = """
-            o.status = 'DISABLED'
-            AND NOT EXISTS (SELECT 1 FROM mall_cart_item i WHERE i.offer_id = o.id)
-            AND NOT EXISTS (SELECT 1 FROM mall_inquiry_invitation i WHERE i.offer_id = o.id)
-            AND NOT EXISTS (SELECT 1 FROM mall_inquiry_quote q WHERE q.offer_id = o.id)
-            AND NOT EXISTS (SELECT 1 FROM mall_stock_hold h WHERE h.offer_id = o.id)
-            AND NOT EXISTS (SELECT 1 FROM trade_order_line t WHERE t.offer_id = o.id)
-            AND NOT EXISTS (SELECT 1 FROM trade_aftersale_line a WHERE a.offer_id = o.id)
-            AND NOT EXISTS (SELECT 1 FROM rental_inquiry r WHERE r.offer_id = o.id)
-            """;
-
-    @Delete("""
-            DELETE FROM mall_offer o
-            WHERE o.id = #{offerId}
-              AND o.version = #{version}
-              AND
-            """ + OFFER_DELETABLE)
-    int deleteUnusedDisabledOffer(@Param("offerId") UUID offerId, @Param("version") int version);
 
     // ---- 批量导入：按导入工具给出的 ID 新建或更新（ID 由导入的对照表决定） ----
 
