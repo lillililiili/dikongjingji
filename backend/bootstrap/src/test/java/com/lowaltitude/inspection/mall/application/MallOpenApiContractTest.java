@@ -96,12 +96,27 @@ class MallOpenApiContractTest {
     void eachOfferAlwaysSaysWhetherItsMerchantTakesPaymentOnline() {
         Map<String, Object> offer = map(schemas().get("MallOffer"));
 
-        assertThat(map(root().get("info")).get("version")).isEqualTo("1.5.0");
         assertThat(map(map(offer.get("properties")).get("onlinePayment")).get("type")).isEqualTo("boolean");
         assertThat(strings(offer.get("required"))).contains("onlinePayment");
         assertThat(Arrays.stream(MallOfferView.class.getRecordComponents())
                 .filter(component -> component.getName().equals("onlinePayment"))
                 .map(RecordComponent::getType)).containsExactly(boolean.class);
+    }
+
+    @Test
+    void productListDeclaresTheOptionalRecommendationShelf() {
+        Map<String, Object> contract = root();
+        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.6.0");
+        Map<String, Object> path = map(map(contract.get("paths")).get("/api/v1/mall/products"));
+        List<?> parameters = (List<?>) map(path.get("get")).get("parameters");
+        assertThat(parameters.stream().map(MallOpenApiContractTest::map)
+                .filter(parameter -> "shelf".equals(parameter.get("name"))).toList())
+                .singleElement().satisfies(shelf -> {
+                    assertThat(shelf.get("in")).isEqualTo("query");
+                    assertThat(shelf.get("required")).isEqualTo(false);
+                    assertThat(strings(map(shelf.get("schema")).get("enum")))
+                            .containsExactly("CITY", "LOCAL", "NATIONWIDE");
+                });
     }
 
     // 1.3.0（S3-1 / S4-4）：库存可空（不跟踪），卖点、规格、图集、图文总是给出（可以是空数组）。
