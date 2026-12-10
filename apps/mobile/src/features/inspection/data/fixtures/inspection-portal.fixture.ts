@@ -4,7 +4,7 @@ export const DEVELOPMENT_PORTAL_CONTENT: InspectionPortalContent = {
   hero: {
     title: '专业巡检',
     accent: '隐患早发现',
-    description: '无人机与智能设备，为您提供安全高效的巡检服务',
+    description: '智能巡检机器人与专业设备，为您提供安全高效的巡检服务',
     highlights: ['专业团队', '安全合规', '报告清晰'],
     imageUrl: '/static/images/inspection/inspection-hero-v1.png',
   },

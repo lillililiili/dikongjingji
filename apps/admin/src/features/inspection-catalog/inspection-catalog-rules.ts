@@ -94,23 +94,83 @@ export interface ItemRow extends Record<string, string> {
   code: string
   title: string
   description: string
+  /** 旧条目的图标配置随行保存，后台只编辑名称和说明。 */
   iconKey: string
 }
 
-export type ItemSection = 'bookingItems' | 'priceFactors' | 'capabilities' | 'processSteps' | 'deliverables' | 'guarantees'
+export type ItemSection = 'bookingItems' | 'processSteps' | 'deliverables' | 'priceFactors' | 'capabilities' | 'guarantees'
 
-export const ITEM_SECTIONS: ReadonlyArray<{ key: ItemSection, label: string, max: number, titleMax: number, hint: string }> = [
-  { key: 'bookingItems', label: '服务项目', max: LIMITS.bookingItems, titleMax: LIMITS.bookingItemTitle,
-    hint: '预约页“巡检项目”的选项，也是卡片上的标签' },
-  { key: 'priceFactors', label: '价格因素', max: LIMITS.priceFactors, titleMax: LIMITS.detailItemTitle,
-    hint: '详情页“影响价格的因素”，如线路长度、杆塔数量' },
-  { key: 'capabilities', label: '服务能力', max: LIMITS.sectionItems, titleMax: LIMITS.detailItemTitle,
-    hint: '详情页的能力标签' },
-  { key: 'processSteps', label: '服务流程', max: LIMITS.sectionItems, titleMax: LIMITS.detailItemTitle,
-    hint: '按顺序，上架前至少一步' },
-  { key: 'deliverables', label: '交付物', max: LIMITS.sectionItems, titleMax: LIMITS.detailItemTitle,
-    hint: '上架前至少一项' },
-  { key: 'guarantees', label: '服务保障', max: LIMITS.sectionItems, titleMax: LIMITS.detailItemTitle, hint: '' },
+export interface ItemSectionMeta {
+  key: ItemSection
+  label: string
+  max: number
+  titleMax: number
+  hint: string
+  placeholder: string
+  requiredForPublish?: boolean
+  ordered?: boolean
+  presets: readonly string[]
+}
+
+export const ITEM_SECTIONS: ReadonlyArray<ItemSectionMeta> = [
+  {
+    key: 'bookingItems',
+    label: '服务项目',
+    max: LIMITS.bookingItems,
+    titleMax: LIMITS.bookingItemTitle,
+    requiredForPublish: true,
+    hint: '展示在 App 详情页「服务内容」卡片与预约页「巡检项目」多选项',
+    placeholder: '输入项目名称后回车添加（支持用“、”批量输入）',
+    presets: ['设备外观巡检', '红外测温检测', '仪表读数识别', '通道隐患排查', '杆塔与绝缘子'],
+  },
+  {
+    key: 'processSteps',
+    label: '服务流程',
+    max: LIMITS.sectionItems,
+    titleMax: LIMITS.detailItemTitle,
+    requiredForPublish: true,
+    ordered: true,
+    hint: '按先后顺序展示在 App 详情页「服务流程」横向步骤条',
+    placeholder: '输入步骤名称后回车添加，如“现场勘察”',
+    presets: ['提交预约', '现场勘察', '方案确认', '智能巡检', '报告交付'],
+  },
+  {
+    key: 'deliverables',
+    label: '交付物',
+    max: LIMITS.sectionItems,
+    titleMax: LIMITS.detailItemTitle,
+    requiredForPublish: true,
+    hint: '展示在 App 详情页「交付成果」卡片（保存后可在下方绑定交付样图）',
+    placeholder: '输入交付物名称后回车添加，如“巡检分析报告”',
+    presets: ['巡检分析报告', '缺陷定位清单', '高清巡检原图', '热成像测温图'],
+  },
+  {
+    key: 'priceFactors',
+    label: '价格因素',
+    max: LIMITS.priceFactors,
+    titleMax: LIMITS.detailItemTitle,
+    hint: '展示在 App 详情页「价格与取消 → 影响价格」（多项以顿号拼接）',
+    placeholder: '输入影响价格的因素，如“巡检里程”',
+    presets: ['巡检里程', '点位数量', '作业频次', '环境复杂度'],
+  },
+  {
+    key: 'capabilities',
+    label: '服务能力',
+    max: LIMITS.sectionItems,
+    titleMax: LIMITS.detailItemTitle,
+    hint: '展示在 App 详情页顶部主卡内的绿色能力勾选标签',
+    placeholder: '输入能力标签，如“AI 缺陷识别”',
+    presets: ['自主导航避障', '红外热成像', 'AI 缺陷识别', '全天候巡检'],
+  },
+  {
+    key: 'guarantees',
+    label: '服务保障',
+    max: LIMITS.sectionItems,
+    titleMax: LIMITS.detailItemTitle,
+    hint: '展示在 App 详情页底部「服务保障」绿色胶囊标签',
+    placeholder: '输入保障承诺短语，如“报告人工复核”',
+    presets: ['认证作业团队', '安全责任保险', '报告人工复核', '异常及时响应'],
+  },
 ]
 
 export interface InspectionServiceForm {
@@ -225,9 +285,6 @@ export function toRequest(form: InspectionServiceForm): { request: InspectionSer
       if (row.title.trim() === '') problems[section] = `${meta.label}有一项没写名称`
       else if (charCount(row.title.trim()) > meta.titleMax) problems[section] = `${meta.label}的名称最多 ${meta.titleMax} 字`
       if (charCount(row.description.trim()) > LIMITS.itemDescription) problems[section] = `${meta.label}的说明最多 ${LIMITS.itemDescription} 字`
-      if (row.iconKey.trim() !== '' && !/^[a-z][a-z0-9_-]{0,63}$/.test(row.iconKey.trim())) {
-        problems[section] = `${meta.label}的图标键用小写字母、数字、- 和 _`
-      }
     }
     return list.map((row) => ({ code: blank(row.code), title: row.title.trim(), description: blank(row.description),
       iconKey: blank(row.iconKey) }))

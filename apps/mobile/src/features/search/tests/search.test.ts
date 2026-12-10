@@ -7,6 +7,7 @@ import { articleCardDto } from '../../content/tests/content-fixtures'
 import { cardDto as proServiceCardDto } from '../../proservice/tests/proservice-fixtures'
 import searchFlagSource from '../application/search-preview.ts?raw'
 import { SEARCH_CATEGORY_ENTRIES } from '../application/search-categories'
+import { loadSearchSuggestions } from '../application/search-suggestions'
 import {
   describeSearchGroups,
   describeSearchSuggestions,
@@ -184,6 +185,23 @@ describe('search view (board MallSearch)', () => {
     expect(describeSearchSuggestions(result, 'VENUE')).toEqual([])
   })
 
+  it('suggests a corrected product term only when the current city has matching goods', async () => {
+    const urls: string[] = []
+    const api = createSearchApi({
+      async request<T>({ url }: { url: string }): Promise<T> {
+        urls.push(url)
+        const typo = new URL(url, 'https://example.test').searchParams.get('keyword') === '巡简'
+        return resultDto({ correction: typo ? { keyword: '巡检' } : null, products: { total: 0, items: [] } }) as T
+      },
+    })
+    const result = await loadSearchSuggestions(api, { cityCode: CITY, scope: 'PRODUCT', keyword: '巡简' })
+    expect(result.correction).toBe(null)
+    expect(urls.map(url => {
+      const params = new URL(url, 'https://example.test').searchParams
+      return [params.get('cityCode'), params.get('scope'), params.get('keyword'), params.get('size')]
+    })).toEqual([[CITY, 'PRODUCT', '巡简', '6'], [CITY, 'PRODUCT', '巡检', '1']])
+  })
+
   it('writes the city line with the short city name', () => {
     expect(searchCityLine('东营市')).toBe('东营 · 结果按本城可用范围显示')
     expect(searchCityLine(null)).toBe('结果按本城可用范围显示')
@@ -196,7 +214,10 @@ describe('search routes', () => {
     expect(buildSearchPreUrl({ scope: 'ALL' })).toBe('/pages/search/index')
     expect(buildSearchPreUrl({ scope: 'PRODUCT', keyword: ' 测绘 ' })).toBe(`/pages/search/index?scope=PRODUCT&keyword=${encodeURIComponent('测绘')}`)
     expect(buildSearchResultsUrl(' 机器狗 ', 'VENUE')).toBe(`/pages/search/results?keyword=${encodeURIComponent('机器狗')}&scope=VENUE`)
-    expect(parseSearchTarget({ scope: 'CONTENT', keyword: encodeURIComponent('测绘') })).toEqual({ scope: 'CONTENT', keyword: '测绘' })
+    expect(buildSearchResultsUrl(' 机器狗 ', 'PRODUCT', true)).toBe(`/pages/mall/index?keyword=${encodeURIComponent('机器狗')}`)
+    expect(buildSearchResultsUrl('机器狗', 'PRODUCT', false)).toBe(`/pages/search/results?keyword=${encodeURIComponent('机器狗')}&scope=PRODUCT`)
+    expect(parseSearchTarget({ scope: 'CONTENT', keyword: '测绘' })).toEqual({ scope: 'CONTENT', keyword: '测绘' })
+    expect(parseSearchTarget({ scope: 'PRODUCT', keyword: '型号%20A' })).toEqual({ scope: 'PRODUCT', keyword: '型号%20A' })
     expect(parseSearchTarget({ scope: 'PEOPLE', keyword: '测'.repeat(60) })).toEqual({ scope: 'ALL', keyword: '测'.repeat(40) })
     expect(parseSearchTarget(undefined)).toEqual({ scope: 'ALL', keyword: '' })
   })
@@ -204,7 +225,9 @@ describe('search routes', () => {
   it('lands each home channel on its scope (Batch3Spec §4 从频道进入)', () => {
     expect(searchScopeOfHomeChannel('ACTIVITY')).toBe('ACTIVITY')
     expect(searchScopeOfHomeChannel('MALL')).toBe('PRODUCT')
-    expect(searchScopeOfHomeChannel('RECOMMEND')).toBe('ALL')
+    expect(buildSearchPreUrl({ scope: searchScopeOfHomeChannel('SERVICE') })).toBe('/pages/search/index?scope=SERVICE')
+    expect(searchScopeOfHomeChannel('RECOMMEND', true)).toBe('PRODUCT')
+    expect(searchScopeOfHomeChannel('RECOMMEND', false)).toBe('ALL')
     expect(searchScopeOfHomeChannel('EXPERIENCE')).toBe('ALL')
   })
 
@@ -220,8 +243,7 @@ describe('search routes', () => {
     // Release switch SEARCH (app-shell/release/release-features.json).
     expect(flagExpression(searchFlagSource, 'SEARCH_PREVIEW_ENABLED'))
       .toBe('import.meta.env.DEV || __RELEASE_FEATURE_SEARCH__')
-    // The 专业服务 box keeps going to the inspection catalog (AGENTS §9).
-    expect(homeSource).toContain("SEARCH_PREVIEW_ENABLED && activeChannel.value !== 'SERVICE'")
+    expect(homeSource).toContain(':search-entry="SEARCH_PREVIEW_ENABLED"')
     expect(discoverSource).toContain('@search="openSearch"')
   })
 })

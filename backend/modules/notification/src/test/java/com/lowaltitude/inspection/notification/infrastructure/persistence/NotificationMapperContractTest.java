@@ -36,8 +36,11 @@ class NotificationMapperContractTest {
         }
         assertThat(sql(method("markRead"))).contains("id = #{id}").contains("read_at IS NULL");
         assertThat(sql(method("markAllRead"))).contains("read_at IS NULL");
+        assertThat(sql(method("count"))).contains("category != 'CUSTOMER_SERVICE'");
+        assertThat(sql(method("countUnread"))).doesNotContain("category != 'CUSTOMER_SERVICE'");
         assertThat(sql(method("findPage")))
-                // 同一时刻的几条按写入先后排，写入顺序就是事件顺序。
+                // 同一时刻的几条按写入先后排，写入顺序就是事件顺序；客服消息归属会话列表，不在通知流重复渲染。
+                .contains("category != 'CUSTOMER_SERVICE'")
                 .contains("ORDER BY occurred_at DESC, created_at DESC, id DESC")
                 .contains("LIMIT #{limit} OFFSET #{offset}")
                 .doesNotContain("recipient_id,");

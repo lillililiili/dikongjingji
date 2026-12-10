@@ -1,4 +1,6 @@
 import type { HomeChannelCode } from '@/app-shell/navigation/home-channels'
+import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
+import { buildMallCatalogUrl } from '@/features/mall/navigation/mall-routes'
 
 import { SEARCH_KEYWORD_MAX, isSearchScope, type SearchScope } from '../domain/search'
 
@@ -14,18 +16,14 @@ export function buildSearchPreUrl(target: { scope?: SearchScope; keyword?: strin
   return parameters.length ? `${SEARCH_PRE_PATH}?${parameters.join('&')}` : SEARCH_PRE_PATH
 }
 
-export function buildSearchResultsUrl(keyword: string, scope: SearchScope = 'ALL'): string {
+export function buildSearchResultsUrl(keyword: string, scope: SearchScope = 'ALL', mallEnabled = MALL_PREVIEW_ENABLED): string {
+  if (scope === 'PRODUCT' && mallEnabled) return buildMallCatalogUrl({ keyword })
   return `${SEARCH_RESULTS_PATH}?keyword=${encodeURIComponent(keyword.trim())}&scope=${scope}`
 }
 
 function read(query: Record<string, unknown> | undefined, key: string): string {
   const value = query?.[key]
-  if (typeof value !== 'string') return ''
-  try {
-    return decodeURIComponent(value).trim()
-  } catch {
-    return value.trim()
-  }
+  return typeof value === 'string' ? value.trim() : ''
 }
 
 export interface SearchTarget {
@@ -41,13 +39,11 @@ export function parseSearchTarget(query: Record<string, unknown> | undefined): S
   }
 }
 
-/**
- * Where a home channel's search box lands (Batch3Spec §4 从频道进入): 赛事研学 searches 活动,
- * 商城 (the product categories) searches 商品, the others 综合. 专业服务 keeps its own box, which
- * goes straight to the inspection catalog (AGENTS §9), so it never comes here.
- */
-export function searchScopeOfHomeChannel(channel: HomeChannelCode): SearchScope {
+/** Default scope when entering the shared search page from a home channel. */
+export function searchScopeOfHomeChannel(channel: HomeChannelCode, mallEnabled = MALL_PREVIEW_ENABLED): SearchScope {
+  if (channel === 'SERVICE') return 'SERVICE'
   if (channel === 'ACTIVITY') return 'ACTIVITY'
   if (channel === 'MALL') return 'PRODUCT'
+  if (channel === 'RECOMMEND' && mallEnabled) return 'PRODUCT'
   return 'ALL'
 }

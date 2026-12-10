@@ -157,4 +157,22 @@ describe('one list of notifications and conversations', () => {
     )
     expect(rows.map((row) => row.key)).toEqual(['n-a'])
   })
+
+  it('omits CUSTOMER_SERVICE reply notices so each conversation renders as a single row', () => {
+    const replyNotice: MessageItem = {
+      id: 'reply-1',
+      category: 'CUSTOMER_SERVICE',
+      title: '平台客服回复了你',
+      body: '平台客服回复了你的消息，点开查看。',
+      target: { type: 'CONVERSATION', id: 'c', subId: null },
+      occurredAt: '2026-11-17T10:00:00Z',
+      read: false,
+    }
+    const rows = mergeMessageRows(
+      [replyNotice, notice('a', '2026-11-17T03:00:00Z')],
+      [conversation('c', '2026-11-17T13:30:00Z')],
+      false,
+    )
+    expect(rows.map((row) => row.key)).toEqual(['c-c', 'n-a'])
+  })
 })

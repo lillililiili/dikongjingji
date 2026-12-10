@@ -3,6 +3,8 @@ import { resolve } from 'node:path'
 
 import { expect, test, type Page, type Route } from '@playwright/test'
 
+import { testApi } from './support/test-stack'
+import type { CityDirectory } from '../src/shared/city/domain/city-directory'
 import {
   BUYER,
   apiLogin,
@@ -75,7 +77,8 @@ test.describe('搜索前置页与结果页', () => {
     await openHome(page)
 
     await page.getByTestId('home-search-input').click()
-    await expect(page).toHaveURL(/pages\/search\/index$/)
+    await expect(page).toHaveURL(/pages\/search\/index\?scope=PRODUCT$/)
+    await page.getByTestId('search-scope-all').click()
     await expect(page.getByTestId('search-scope-all')).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('search-pre-city')).toHaveText('东营 · 结果按本城可用范围显示')
     await expect(page.getByTestId('search-recent-none')).toHaveText('还没有搜索记录')
@@ -132,11 +135,9 @@ test.describe('搜索前置页与结果页', () => {
     await expect(page.getByTestId('search-recent-none')).toBeVisible()
   })
 
-  test('SRCH-002 频道进前置页落到对应范围；专业服务频道的搜索框仍直达巡检目录', async ({ page }) => {
+  test('SRCH-002 推荐和赛事研学进入搜索时分别选中商品和活动', async ({ page }) => {
     await openHome(page)
 
-    await page.getByTestId('home-channel-mall').click()
-    await expect(page.getByTestId('mall-channel')).toBeVisible()
     await page.getByTestId('home-search-input').click()
     await expect(page).toHaveURL(/pages\/search\/index\?scope=PRODUCT/)
     await expect(page.getByTestId('search-scope-product')).toHaveAttribute('aria-selected', 'true')
@@ -145,14 +146,70 @@ test.describe('搜索前置页与结果页', () => {
     await page.getByTestId('home-channel-activity').click()
     await page.getByTestId('home-search-submit').click()
     await expect(page).toHaveURL(/pages\/search\/index\?scope=ACTIVITY/)
-    await page.getByTestId('search-pre-back').click()
+    await expect(page.getByTestId('search-scope-activity')).toHaveAttribute('aria-selected', 'true')
+  })
 
+  test('SRCH-007 五个专业服务子类共用服务搜索，取消后保留当前子类', async ({ page }) => {
+    await openHome(page)
     await page.getByTestId('home-channel-service').click()
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
-    const input = page.getByTestId('home-search-input').locator('input')
-    await input.fill('电力')
-    await input.press('Enter')
-    await expect(page).toHaveURL(/pages\/service\/inspection\/catalog\?.*keyword=/)
+    for (const type of ['inspection', 'aerial', 'survey', 'maintenance', 'support']) {
+      const tab = page.getByTestId(`service-type-${type}`)
+      await tab.click()
+      const entry = page.getByTestId('home-search-input')
+      await expect(entry).toContainText('搜索巡检、航拍等服务')
+      await entry.click()
+      await expect(page).toHaveURL(/pages\/search\/index\?scope=SERVICE$/)
+      await expect(page.getByTestId('search-scope-service')).toHaveAttribute('aria-selected', 'true')
+      await page.getByTestId('search-pre-back').click()
+      await expect(page.getByTestId('home-channel-service')).toHaveClass(/home-header__channel--active/)
+      await expect(tab).toHaveClass(/service-channel__type--active/)
+    }
+  })
+
+  test('SRCH-008 济南已开通时从设备维护搜本市航拍服务，逐级返回保留搜索词和页签', async ({ page, request }) => {
+    // 开发库已给济南上架航拍服务，城市站仍在筹备；只给本次浏览器设置已开通的城市目录。
+    const response = await request.get(testApi + '/api/v1/platform/cities')
+    expect(response.ok()).toBe(true)
+    const directory: CityDirectory = await response.json()
+    const cities = directory.provinces.flatMap((province) => province.cities)
+    const jinan = cities.find((city) => city.code === '370100')
+    if (!jinan) throw new Error('测试城市目录缺少济南')
+    jinan.serviceStatus = 'OPEN'
+    directory.openCities = cities.filter((city) => city.serviceStatus === 'OPEN')
+    directory.preparingCities = cities.filter((city) => city.serviceStatus === 'PREPARING')
+    directory.hotCities = directory.hotCities.map((city) => city.code === jinan.code ? jinan : city)
+    await page.route('**/api/v1/platform/cities', route => route.fulfill({ json: directory }))
+    await openHome(page)
+    await page.getByTestId('home-city').click()
+    await page.locator('.city-sheet__city', { hasText: '济南市' }).first().click()
+    await expect(page.getByTestId('home-city')).toContainText('济南')
+    await page.getByTestId('home-channel-service').click()
+    await page.getByTestId('service-type-maintenance').click()
+    await page.getByTestId('home-search-submit').click()
+    await expect(page.getByTestId('search-pre-city')).toHaveText('济南 · 结果按本城可用范围显示')
+
+    await typeKeyword(page, '航拍')
+    await page.getByTestId('search-pre-submit').click()
+    await expect(page).toHaveURL(/pages\/search\/results\?keyword=.*&scope=SERVICE$/)
+    const services = page.getByTestId('search-group-service')
+    const park = services.getByTestId('search-row-pro-f2100000-0000-4000-8000-000000000001')
+    await expect(park).toContainText('园区与工程航拍')
+    // 能源设施航拍只在东营上架。
+    await expect(services).not.toContainText('能源设施航拍')
+    await park.click()
+    await expect(page).toHaveURL(/pages\/proservice\/detail\?serviceId=.*&cityCode=370100$/)
+    await expect(page.getByTestId('pro-detail-title')).toHaveText('园区与工程航拍')
+
+    await page.getByTestId('pro-detail-back').click()
+    await expect(page.getByTestId('search-results-keyword')).toHaveText('航拍')
+    await expect(park).toBeVisible()
+    await page.getByTestId('search-results-back').click()
+    await expect(page.getByTestId('search-pre-input').locator('input')).toHaveValue('航拍')
+    await page.getByTestId('search-pre-back').click()
+    await expect(page.getByTestId('home-channel-service')).toHaveClass(/home-header__channel--active/)
+    await expect(page.getByTestId('service-type-maintenance')).toHaveClass(/service-channel__type--active/)
+    await expect(page.getByTestId('home-city')).toContainText('济南')
   })
 
   test('SRCH-003 输入常见错字出现纠错，点它改成正确的词', async ({ page }) => {
@@ -188,18 +245,25 @@ test.describe('搜索前置页与结果页', () => {
     await expect(page.getByTestId('search-results-scope-empty')).toHaveText('没有找到相关内容')
   })
 
-  test('SRCH-005 商品页签到商城频道里带关键词筛选、排序（保留频道内搜索）', async ({ page }) => {
+  test('SRCH-005 推荐页提交商品关键词直接进入商城，可筛选、排序并返回原搜索', async ({ page }) => {
     await openHome(page)
-    await page.getByTestId('home-channel-mall').click()
     await page.getByTestId('home-search-input').click()
+    const suggestions = page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.pathname === '/api/v1/search' && url.searchParams.get('scope') === 'PRODUCT'
+        && url.searchParams.get('keyword') === '无人机' && response.ok()
+    })
     await typeKeyword(page, '无人机')
+    await suggestions
     await page.getByTestId('search-pre-input').locator('input').press('Enter')
-    await expect(page).toHaveURL(/pages\/search\/results\?keyword=.*&scope=PRODUCT/)
-    await expect(page.getByTestId('search-group-product')).toBeVisible()
-    await page.getByTestId('search-group-product-channel').click()
-    await expect(page.getByTestId('mall-channel')).toBeVisible()
-    await expect(page.getByTestId('home-channel-mall')).toHaveClass(/home-header__channel--active/)
+    await expect(page).toHaveURL(/pages\/mall\/index\?.*keyword=/)
     await expect(page.getByTestId('mall-chip-keyword')).toContainText('“无人机”')
+    await expect(page.getByTestId('mall-filter-open')).toBeVisible()
+    await page.getByTestId('mall-sort-price').click()
+    await expect(page.getByTestId('mall-sort-price')).toHaveAttribute('data-sort', 'PRICE_ASC')
+    await expect(page.locator('.mall-card').first()).toBeVisible()
+    await page.getByTestId('mall-catalog-back').click()
+    await expect(page.getByTestId('search-pre-input').locator('input')).toHaveValue('无人机')
   })
 
   test('SRCH-006 发现页和视频流的搜索图标进前置页', async ({ page }) => {

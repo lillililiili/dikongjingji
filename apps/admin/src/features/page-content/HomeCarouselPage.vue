@@ -45,7 +45,7 @@ async function save() {
 onMounted(() => list.load())
 </script>
 <template>
-  <PageSection title="首页轮播" description="按城市管理推荐频道的轮播，按顺序从小到大显示。">
+  <PageSection title="首页轮播" description="按城市统一管理首页顶部的轮播横幅（支持跳转商城、专业服务、赛事研学、体验），按顺序从小到大显示。">
     <template #actions><el-button type="primary" @click="edit()">新增轮播</el-button></template>
     <div class="filter"><CityPicker v-model="list.filters.cityCode" placeholder="全部城市" @update:model-value="list.search()" /></div>
     <PagedTable :items="list.items.value.map(s => ({...s,rowKey:s.cityCode+'/'+s.id}))" :total="list.total.value" :page="list.page.value" :size="list.size.value"

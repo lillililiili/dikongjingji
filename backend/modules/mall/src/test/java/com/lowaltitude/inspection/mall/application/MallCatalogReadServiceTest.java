@@ -98,6 +98,8 @@ class MallCatalogReadServiceTest {
 
     @Test
     void rejectsInvalidSearchAndFilterValues() {
+        assertInvalid(() -> service.listProducts(new MallProductSearch(
+                "370500", null, null, null, null, null, null, null, null, 1, 10, null, "UNKNOWN")));
         assertInvalid(() -> search("x".repeat(51), null, null, null, null, null));
         assertInvalid(() -> search(null, List.of("GIFT"), null, null, null, null));
         assertInvalid(() -> search(null, null, List.of(" "), null, null, null));

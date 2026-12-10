@@ -68,6 +68,7 @@ describe('online experience routes', () => {
     expect(mineSource).toContain("EXPERIENCE_PREVIEW_ENABLED ? [{ code: 'EXPERIENCE_RECORDS', title: '体验记录' }]")
     expect(channelSource).toContain('v-if="EXPERIENCE_PREVIEW_ENABLED"')
     expect(channelSource).toContain('我的体验记录 ›')
+    expect(channelSource).not.toContain('experience-venue-strip')
     expect(experienceRecordsHost).toContain('v-if="EXPERIENCE_PREVIEW_ENABLED && shown"')
   })
 })

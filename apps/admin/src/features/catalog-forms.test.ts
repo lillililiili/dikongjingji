@@ -37,8 +37,8 @@ describe('巡检服务表单', () => {
     Object.assign(form, {
       providerId: 'p-1', title: ' 光伏巡检 ', priceMode: 'PER_VISIT', startingYuan: '999.5', unitCode: 'visit',
       unitLabel: '次', cityCodes: ['370500'],
-      processSteps: [{ code: 'BOOK', title: ' 预约 ', description: '', iconKey: '' },
-        { code: '', title: '勘察', description: '看现场', iconKey: 'map' }],
+      processSteps: [{ code: 'BOOK', title: ' 预约 ', description: '', iconKey: 'list' },
+        { code: '', title: '勘察', description: '看现场', iconKey: '' }],
     })
     const { request, problems } = inspectionRequest(form)
     expect(problems).toEqual({})
@@ -46,8 +46,8 @@ describe('巡检服务表单', () => {
     expect(request.startingAmountMinor).toBe(99950)
     expect(request.unitCode).toBe('VISIT')
     expect(request.processSteps).toEqual([
-      { code: 'BOOK', title: '预约', description: null, iconKey: null },
-      { code: null, title: '勘察', description: '看现场', iconKey: 'map' },
+      { code: 'BOOK', title: '预约', description: null, iconKey: 'list' },
+      { code: null, title: '勘察', description: '看现场', iconKey: null },
     ])
 
     form.priceMode = 'PROJECT_QUOTE'

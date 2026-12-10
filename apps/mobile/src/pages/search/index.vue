@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 
 import { openHomeChannel, openHomeMall } from '@/app-shell/navigation/home-entry'
@@ -9,10 +9,11 @@ import { SEARCH_PREVIEW_ENABLED } from '@/features/search/application/search-pre
 import { searchCityOrDefault } from '@/features/search/application/search-city'
 import { searchApi } from '@/features/search/data/search-api-client'
 import type { SearchScope } from '@/features/search/domain/search'
-import { buildSearchResultsUrl, parseSearchTarget } from '@/features/search/navigation/search-routes'
+import { SEARCH_PRE_PATH, buildSearchResultsUrl, parseSearchTarget } from '@/features/search/navigation/search-routes'
 import SearchPrePage from '@/features/search/presentation/SearchPrePage.vue'
 import SearchUnavailable from '@/features/search/presentation/SearchUnavailable.vue'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
+import { pageSearchKeyword } from '@/shared/search/page-search-keyword'
 import {
   GLOBAL_RECENT_SEARCH_KEY,
   createRecentSearches,
@@ -28,12 +29,13 @@ const recent = ref<string[]>([])
 const city = computed(() => searchCityOrDefault(cityStore.currentCity))
 
 onLoad((query) => {
-  const target = parseSearchTarget(query)
+  const target = parseSearchTarget({ ...query, keyword: pageSearchKeyword(query, SEARCH_PRE_PATH) })
   scope.value = target.scope
   keyword.value = target.keyword
-  recent.value = recentSearches.load()
   loaded.value = true
 })
+
+onShow(() => { recent.value = recentSearches.load() })
 
 // Board SearchPre: 返回 → HomeFull.
 function goBack(): void {

@@ -14,7 +14,7 @@ import {
 } from './support/trade-fixtures'
 
 // 四类专业服务的目录、详情和服务商主页（F2，计划 §23）：专业服务频道的航拍 / 测绘 / 设备维护 / 技术支持页签读真实目录，
-// “查看全部服务”和搜索框进服务目录（类型、综合 / 价格排序、筛选、关键词、分页、城市未开通），服务详情（价格、各类型段落、
+// “查看全部服务”进服务目录（类型、综合 / 价格排序、筛选、关键词、分页、城市未开通），服务详情（价格、各类型段落、
 // 服务商行），服务商主页（服务范围、可服务城市），“发布需求”带上类型并预选“仅邀请这家”。真实后端；只有分页（开发库每类
 // 只有 4 项）用桩数据。发布需求的用例前后把 dev-customer 的需求从数据库删掉。
 const CITY = '370500'
@@ -100,10 +100,9 @@ async function searchCatalog(page: Page, keyword: string): Promise<void> {
 }
 
 test.describe('专业服务目录、详情和服务商主页', () => {
-  test('PRO-001 频道页签读真实服务：前三项、查看全部服务进目录，搜索框带关键词进目录', async ({ page }) => {
+  test('PRO-001 频道展示前三项服务，从查看全部服务进航拍目录后按关键词筛选', async ({ page }) => {
     await openServiceChannel(page)
     await page.getByTestId('service-type-aerial').click()
-    await expect(page.getByTestId('home-search-input')).toContainText('搜索航拍服务、场景或关键词')
     const entry = page.getByTestId('service-entry-list')
     await expect(entry.locator('[data-testid^="pro-service-card-"]')).toHaveCount(3)
     await expect(entry.locator('.pro-card__title')).toHaveText(['园区与工程航拍', '能源设施航拍', '文旅风光航拍'])
@@ -116,17 +115,11 @@ test.describe('专业服务目录、详情和服务商主页', () => {
     await expect(cards(page)).toHaveCount(4)
     await expect(page.getByTestId('pro-catalog-no-more')).toHaveText('没有更多服务了')
     await expect(page.getByTestId('pro-catalog-city')).toContainText('东营')
-    await page.getByTestId('pro-catalog-back').click()
-
-    // Back on the channel, still on aerial: the home search box goes to the aerial catalog.
-    await expect(page.getByTestId('service-type-aerial')).toHaveClass(/service-channel__type--active/)
-    const input = page.getByTestId('home-search-input').locator('input')
-    await input.fill('文旅')
-    await input.press('Enter')
-    await expect(page).toHaveURL(/proservice\/catalog\?type=AERIAL&cityCode=370500&keyword=/)
+    await searchCatalog(page, '文旅')
     await expect(page.getByTestId('pro-catalog-search').locator('input')).toHaveValue('文旅')
     await expect(titles(page)).toHaveText(['文旅风光航拍'])
     await page.getByTestId('pro-catalog-back').click()
+    await expect(page.getByTestId('service-type-aerial')).toHaveClass(/service-channel__type--active/)
 
     // Support is filed as TECH_SUPPORT; a card opens its service page.
     await page.getByTestId('service-type-support').click()

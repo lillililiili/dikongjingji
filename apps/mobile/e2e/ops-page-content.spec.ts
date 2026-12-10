@@ -99,66 +99,6 @@ test('轮播草稿在运营后台编辑并发布，App 按城市和顺序展示�
   }
 })
 
-test('巡检入口在后台编辑全国默认，城市覆盖场景与横幅，停用后继承默认',async({page,request,context})=>{
-  const headers=await operator(request)
-  const path='/ops/inspection/portal-content'
-  const marker=randomUUID().slice(0,8)
-  const read=async(city:string)=>json(request,'/inspection/portal?cityCode='+city)
-  const global=(await json(request,path,headers)).find((row:{contentType:string})=>row.contentType==='HERO')
-  expect(global).toBeTruthy()
-  await signIn(page,'/inspection-services')
-  await page.getByRole('tab',{name:'入口配置'}).click()
-  await page.getByRole('row').filter({hasText:global.title}).getByRole('button',{name:'编辑'}).click()
-  const dialog=page.getByRole('dialog')
-  await dialog.getByLabel('标题',{exact:true}).fill('全国巡检'+marker)
-  const write=page.waitForResponse(r=>r.url().endsWith(path+'/'+global.id)&&r.request().method()==='PUT')
-  await dialog.getByRole('button',{name:'保存',exact:true}).click()
-  expect((await write).status()).toBe(200)
-  try {
-    expect((await read(secondCity)).hero.title).toBe('全国巡检'+marker)
-    const media=await upload(request,headers)
-    const initial=(await read(CITY)).categories.find((c:{code:string})=>c.code==='POWER')
-    for(const [type,code] of [['HERO','DEFAULT'],['SCENE','POWER'],['GUARANTEE','QA_GUARANTEE'],['PROCESS','QA_PROCESS']]){
-      const scoped=(await json(request,path+'?cityCode='+CITY,headers)).find((p:{contentType:string;itemCode:string})=>p.contentType===type&&p.itemCode===code)
-      const data={cityCode:CITY,contentType:type,itemCode:code,title:'东营巡检'+marker,subtitle:'本城说明',
-        highlightedText:null,imageUrl:type==='HERO'?media.url:null,status:'ACTIVE',sortOrder:0,version:scoped?.version??0}
-      const target=API+'/api/v1'+path
-      const changed=scoped?await request.put(target+'/'+scoped.id,{headers,data}):await request.post(target,{headers,data})
-      expect(changed.status()).toBe(scoped?200:201)
-      const {id}=await changed.json()
-      const version=scoped?scoped.version+1:0
-      const view=await read(CITY)
-      if(type==='HERO'){
-        expect(view.hero.title).toBe(data.title)
-        expect((await read(secondCity)).hero.title).toBe('全国巡检'+marker)
-        const app=await context.newPage()
-        await app.goto('/#/pages/service/inspection/index?cityCode='+CITY)
-        await expect(app.getByTestId('inspection-portal')).toContainText(data.title)
-        await app.close()
-      } else if(type==='SCENE') {
-        expect(view.categories.find((c:{code:string})=>c.code===code)).toMatchObject({name:data.title,subtitle:data.subtitle})
-        expect((await read(secondCity)).categories.find((c:{code:string})=>c.code===code).name).not.toBe(data.title)
-      } else {
-        const section=type==='PROCESS'?'processSteps':'guarantees'
-        expect(view[section]).toEqual([expect.objectContaining({code,title:data.title,subtitle:data.subtitle})])
-        expect((await read(secondCity))[section]).not.toContainEqual(expect.objectContaining({code}))
-        const app=await context.newPage()
-        await app.goto('/#/pages/service/inspection/index?cityCode='+CITY)
-        await expect(app.getByTestId('inspection-portal')).toContainText(data.subtitle)
-        await app.close()
-      }
-      expect((await request.put(target+'/'+id,{headers,data:{...data,version,status:'INACTIVE'}})).status()).toBe(200)
-      expect((await request.put(target+'/'+id,{headers,data:{...data,version}})).status()).toBe(409)
-      const current=await read(CITY)
-      if(type==='HERO') expect(current.hero.title).toBe('全国巡检'+marker)
-      else if(type==='SCENE') expect(current.categories.find((c:{code:string})=>c.code===code)).toMatchObject({name:initial.name})
-      else expect(current[type==='PROCESS'?'processSteps':'guarantees']).not.toContainEqual(expect.objectContaining({code}))
-    }
-  }finally{
-    expect((await request.put(API+'/api/v1'+path+'/'+global.id,{headers,data:{...global,version:global.version+1}})).status()).toBe(200)
-  }
-})
-
 test('运营上传并绑定巡检交付样图，详情同步显示，冲突与清除受服务版本保护',async({page,request,context})=>{
   const headers=await operator(request)
   const base='/ops/inspection/services/'+serviceId

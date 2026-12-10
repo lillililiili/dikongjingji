@@ -9,12 +9,10 @@ import {
   HOME_CHANNELS,
   isHomeChannelSearchable,
   isHomeEntryTargetVisible,
-  resolveHomeChannelCards,
-  resolveHomeKingEntries,
   resolveHomeSearchPlaceholder,
   resolveVisibleHomeChannels,
 } from './home-channels'
-import { openHomeChannel } from './home-entry'
+import { openHomeChannel, openHomeMall } from './home-entry'
 import { ROOT_TABS, formatRootTabBadge } from './root-tabs'
 
 const vueSources = import.meta.glob('../../**/*.vue', {
@@ -102,10 +100,9 @@ describe('root tab bar', () => {
 })
 
 describe('home channels', () => {
-  it('lists the five resident channels in the approved order', () => {
+  it('keeps the four browsing channels on home', () => {
     expect(HOME_CHANNELS.map((channel) => channel.label)).toEqual([
       '推荐',
-      '商城',
       '专业服务',
       '赛事研学',
       '体验',
@@ -114,17 +111,16 @@ describe('home channels', () => {
   })
 
   it('shows unfinished channels only in preview builds', () => {
-    expect(resolveVisibleHomeChannels(true)).toHaveLength(5)
+    expect(resolveVisibleHomeChannels(true)).toHaveLength(4)
     expect(resolveVisibleHomeChannels(false).map((channel) => channel.code))
       .toEqual(['RECOMMEND', 'SERVICE'])
   })
 
   it('swaps the search placeholder with the channel', () => {
-    expect(resolveHomeSearchPlaceholder('RECOMMEND', true)).toBe('搜索智能机器人、巡检服务或研学')
+    expect(resolveHomeSearchPlaceholder('RECOMMEND', true)).toBe('搜索无人机、机器人、配件')
     expect(resolveHomeSearchPlaceholder('SERVICE', true)).toBe('搜索机器人巡检服务、场景或关键词')
     expect(resolveHomeSearchPlaceholder('ACTIVITY', true)).toBe('搜索机器人赛事、培训、研学')
     expect(resolveHomeSearchPlaceholder('EXPERIENCE', true)).toBe('搜索机器人体验项目或场馆')
-    expect(resolveHomeSearchPlaceholder('MALL', true)).toBe('搜索机器人、配件或课程')
   })
 
   it('does not promise device or activity search in public builds', () => {
@@ -138,40 +134,8 @@ describe('home channels', () => {
     expect(isHomeChannelSearchable('ACTIVITY')).toBe(false)
   })
 
-  it('leaves one full-width card when only professional services are open', () => {
-    expect(resolveHomeChannelCards(true).map((card) => card.title))
-      .toEqual(['找专业服务', '去体验'])
-    expect(resolveHomeChannelCards(false)).toEqual([
-      { channel: 'SERVICE', title: '找专业服务', subtitle: '机器人巡检', icon: 'service' },
-    ])
-  })
-
-  it('shows the seven category entries in display order', () => {
-    expect(resolveHomeKingEntries(true).map((entry) => entry.label)).toEqual([
-      '机器人',
-      '设备租赁',
-      '培训课程',
-      '赛事报名',
-      '研学体验',
-      '线下场馆',
-      '无人机',
-    ])
-  })
-
-  it('sends the product entries to the mall channel', () => {
-    const targets = Object.fromEntries(
-      resolveHomeKingEntries(true).map((entry) => [entry.code, entry.target]),
-    )
-    expect(targets.drone).toEqual({ type: 'CHANNEL', channel: 'MALL', mallCategory: 'DRONE' })
-    expect(targets.robot).toEqual({ type: 'CHANNEL', channel: 'MALL', mallCategory: 'ROBOT' })
-    expect(targets.rental).toEqual({ type: 'CHANNEL', channel: 'MALL', mallCategory: 'RENTAL' })
-    expect(targets.course).toEqual({ type: 'CHANNEL', channel: 'MALL', mallCategory: 'COURSE' })
-    expect(targets.contest).toEqual({ type: 'CHANNEL', channel: 'ACTIVITY' })
-    expect(targets.venue).toEqual({ type: 'CHANNEL', channel: 'EXPERIENCE' })
-  })
-
-  it('leaves no king entry in public builds, where the big card is the way in', () => {
-    expect(resolveHomeKingEntries(false)).toEqual([])
+  it('respects release switches when opening carousel destinations', () => {
+    expect(isHomeEntryTargetVisible({ type: 'CHANNEL', channel: 'MALL' }, true)).toBe(true)
     expect(isHomeEntryTargetVisible({ type: 'CHANNEL', channel: 'SERVICE' }, false)).toBe(true)
     expect(isHomeEntryTargetVisible({ type: 'CHANNEL', channel: 'MALL' }, false)).toBe(false)
     expect(isHomeEntryTargetVisible(
@@ -183,11 +147,13 @@ describe('home channels', () => {
 
 describe('home channel entry', () => {
   const switchTab = vi.fn()
+  const navigateTo = vi.fn()
 
   beforeEach(() => {
     setActivePinia(createPinia())
     switchTab.mockReset()
-    vi.stubGlobal('uni', { switchTab })
+    navigateTo.mockReset()
+    vi.stubGlobal('uni', { switchTab, navigateTo })
   })
 
   afterEach(() => {
@@ -217,9 +183,16 @@ describe('home channel entry', () => {
     home.selectChannel('RECOMMEND')
     openHomeChannel('SERVICE')
     expect(home.activeServiceType).toBe('INSPECTION')
-    home.activeServiceType = 'SURVEY'
-    home.requestMall({ category: 'DRONE', keyword: '' })
+  })
+
+  it('opens shopping links on their own page and preserves the previous home channel', () => {
     openHomeChannel('SERVICE')
-    expect(home.activeServiceType).toBe('INSPECTION')
+    openHomeChannel('MALL')
+    expect(navigateTo).toHaveBeenLastCalledWith({ url: '/pages/mall/index' })
+    openHomeMall({ category: 'DRONE', keyword: '  航拍  ' })
+    expect(navigateTo).toHaveBeenLastCalledWith({
+      url: `/pages/mall/index?keyword=${encodeURIComponent('航拍')}&category=DRONE`,
+    })
+    expect(useHomeChannelStore().activeChannel).toBe('SERVICE')
   })
 })

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 
 import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
 import { buildCourseTrialUrl } from '@/features/course/navigation/course-routes'
@@ -60,15 +60,12 @@ const venueLoader = createPagedListLoader<string, VenueCard>({
 })
 
 function reloadCurrent(): void {
-  if (mode.value === 'ONLINE') void itemLoader.reload(selectedType.value)
-  // The online list ends with the city's first venue (ExpCenter board), so both read the venues.
+  if (mode.value === 'ONLINE') {
+    void itemLoader.reload(selectedType.value)
+    return
+  }
   void venueLoader.reload(props.cityCode)
 }
-
-// The strip under the online list: the first venue of the city and how many sessions it has today.
-const featuredVenue = computed(() =>
-  venues.value.status === 'ready' ? venues.value.items[0] ?? null : null,
-)
 
 function selectMode(next: Mode): void {
   if (mode.value === next) return
@@ -110,7 +107,7 @@ watch(() => props.active, (active) => {
 }, { immediate: true })
 
 watch(() => props.cityCode, () => {
-  if (props.active) void venueLoader.reload(props.cityCode)
+  if (props.active && mode.value === 'OFFLINE') void venueLoader.reload(props.cityCode)
 })
 
 // The home page owns the scroll and forwards its reach-bottom event (see ActivityChannel).
@@ -218,28 +215,6 @@ defineExpose({
         </button>
         <text v-if="items.loadingMore" class="experience-channel__more">正在加载…</text>
       </view>
-
-      <button
-        v-if="featuredVenue"
-        class="experience-channel__venue-strip"
-        data-testid="experience-venue-strip"
-        @click="openVenue(featuredVenue)"
-      >
-        <image
-          v-if="featuredVenue.coverImage?.url"
-          class="experience-channel__venue-strip-picture"
-          :src="featuredVenue.coverImage?.url ?? ''"
-          :alt="featuredVenue.name"
-          mode="aspectFill"
-        />
-        <text class="experience-channel__venue-strip-copy">
-          <text class="experience-channel__venue-strip-name">{{ featuredVenue.name }}</text>
-          <text v-if="featuredVenue.openSessionsToday > 0" class="experience-channel__venue-strip-seats">
-            · 今日 {{ featuredVenue.openSessionsToday }} 场可约
-          </text>
-        </text>
-        <UniIcons type="right" size="14" color="#91a0b4" />
-      </button>
     </template>
 
     <template v-else>
@@ -635,45 +610,5 @@ button::after {
   font-size: 12px;
   line-height: 17px;
   white-space: nowrap;
-}
-
-/* ExpCenter board: the venue strip under the online list. */
-.experience-channel__venue-strip {
-  display: flex;
-  width: 100%;
-  padding: 8px 12px 8px 8px;
-  align-items: center;
-  gap: 10px;
-  border-radius: 12px;
-  background: #ffffff;
-  box-shadow: 0 3px 12px rgba(38, 60, 101, 0.06);
-  outline: 1px solid rgba(232, 237, 244, 0.5);
-  outline-offset: -1px;
-  box-sizing: border-box;
-}
-
-.experience-channel__venue-strip-picture {
-  width: 36px;
-  height: 36px;
-  flex: 0 0 auto;
-  border-radius: 8px;
-}
-
-.experience-channel__venue-strip-copy {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  font-size: 14px;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.experience-channel__venue-strip-name {
-  font-weight: 500;
-}
-
-.experience-channel__venue-strip-seats {
-  color: #11804a;
 }
 </style>

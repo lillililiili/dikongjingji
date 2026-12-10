@@ -27,14 +27,14 @@ test.describe('公开构建', () => {
     ])
     await expect(page.getByTestId('home-scan')).toHaveCount(0)
     await expect(page.getByTestId('home-card-experience')).toHaveCount(0)
-    await expect(page.locator('.home-entries__card')).toHaveCount(1)
+    await expect(page.locator('.home-entries__card')).toHaveCount(0)
     // No king entry is open to the public yet, so the whole block and the sample carousel stay away.
     await expect(page.locator('.home-entries__king')).toHaveCount(0)
     await expect(page.getByTestId('home-carousel')).toHaveCount(0)
     // The blocks that read the activity, mall and venue channels stay away with those channels;
     // the public home keeps its inspection section.
     await expect(page.getByTestId('home-recommend')).toHaveCount(0)
-    await expect(page.locator('.platform-home__section-title', { hasText: '精选服务' })).toBeVisible()
+    await expect(page.getByTestId('home-product-feed')).toHaveCount(0)
     await expect(page.getByTestId('home-search-input')).toContainText(
       '搜索机器人巡检服务、场景或关键词',
     )
@@ -46,7 +46,7 @@ test.describe('公开构建', () => {
       page.locator('.root-tab-bar .root-tab-bar__label'),
     ).toHaveText(['首页', '发现', '消息', '购物车', '我的'])
 
-    await page.getByTestId('home-card-service').click()
+    await page.getByTestId('home-channel-service').click()
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
     await expect(page.locator('.service-channel__type')).toHaveText(['巡检'])
   })
@@ -71,33 +71,20 @@ test.describe('公开构建', () => {
     await expect(page.locator('uni-tabbar .uni-tabbar')).toBeHidden()
   })
 
-  // Was NAV-018. Needs the back end: the banner comes from the portal content of the city.
-  test('PUB-006 Banner 按钮不带走未提交的搜索词', async ({ page }) => {
-    await page.goto('/#/pages/home/index')
-    await expect(page.getByTestId('home-city')).toContainText('东营')
-    await page.getByTestId('home-search-input').locator('input').fill('未提交')
+  for (const channel of ['推荐', '专业服务']) {
+    test(`PUB-005 关闭统一搜索时从${channel}频道按关键词进入巡检目录`, async ({ page }) => {
+      await page.goto('/#/pages/home/index')
+      await expect(page.getByTestId('home-city')).toContainText('东营')
+      if (channel === '专业服务') await page.getByTestId('home-channel-service').click()
 
-    await page.locator('.platform-hero-banner__action').click()
+      await page.getByTestId('home-search-input').locator('input').fill('电力')
+      await page.getByTestId('home-search-submit').click()
 
-    await expect(page.getByTestId('inspection-catalog')).toBeVisible()
-    await expect(
-      page.getByTestId('catalog-search-input').locator('input'),
-    ).toHaveValue('')
-  })
-
-  test('PUB-005 推荐频道搜索进入巡检目录', async ({ page }) => {
-    await page.goto('/#/pages/home/index')
-    await expect(page.getByTestId('home-city')).toContainText('东营')
-
-    const input = page.getByTestId('home-search-input').locator('input')
-    await input.fill('电力')
-    await page.getByTestId('home-search-submit').click()
-
-    await expect(page.getByTestId('inspection-catalog')).toBeVisible()
-    await expect(
-      page.getByTestId('catalog-search-input').locator('input'),
-    ).toHaveValue('电力')
-  })
+      await expect(page.getByTestId('inspection-catalog')).toBeVisible()
+      await expect(page.getByTestId('catalog-search-input').locator('input')).toHaveValue('电力')
+      await expect(page).toHaveURL(/pages\/service\/inspection\/catalog\?.*cityCode=370500/)
+    })
+  }
 
   test('PUB-007 “我的”里没有活动报名和参与人管理，收费前的报名入口也不露出', async ({ page }) => {
     await page.goto('/#/pages/mine/index')
@@ -133,7 +120,7 @@ test.describe('公开构建', () => {
 
   test('PUB-011 需求发布未开通：专业服务没有发布入口，“我的”里没有需求与报价，需求页面只有说明', async ({ page }) => {
     await page.goto('/#/pages/home/index')
-    await page.getByTestId('home-card-service').click()
+    await page.getByTestId('home-channel-service').click()
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
     await expect(page.getByTestId('portal-request')).toHaveCount(0)
     await expect(page.getByTestId('service-entry-publish')).toHaveCount(0)

@@ -44,7 +44,7 @@ test('专业服务五个标签区分当地未上架和加载失败，切换到�
     }
     await openLocalRelease(page, forwarded)
     await selectOpenCity(page, cityName)
-    await expect(page.getByTestId('home-inspection-empty')).toBeVisible()
+    await expect(page.getByTestId('home-product-feed')).toBeVisible()
     const channel = page.getByTestId('service-channel')
     const temporaryFailure = { status: 503, contentType: 'application/json', body: '{}' }
     await page.route(url => url.pathname === '/api/v1/inspection/portal'
@@ -84,10 +84,12 @@ test('专业服务五个标签区分当地未上架和加载失败，切换到�
         && line.includes('type=' + tab.type))).toBe(true)
     }
     await page.getByTestId('service-type-inspection').click()
-    await expect(channel.getByTestId('portal-hero')).toBeVisible()
+    await expect(channel.getByTestId('portal-category-more')).toBeVisible()
+    await expect(channel.getByTestId('portal-hero')).toHaveCount(0)
     await page.getByTestId('home-channel-recommend').click()
     await page.getByTestId('home-channel-service').click()
-    await expect(channel.getByTestId('portal-hero')).toBeVisible()
+    await expect(channel.getByTestId('portal-category-more')).toBeVisible()
+    await expect(channel.getByTestId('portal-hero')).toHaveCount(0)
     await page.getByTestId('service-type-maintenance').click()
     const buyer = await apiLogin(request, BUYER)
     if (!buyer) throw new Error('独立库客户登录失败')

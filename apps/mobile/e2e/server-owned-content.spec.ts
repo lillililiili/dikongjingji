@@ -4,7 +4,7 @@ test('旧商城链接进入本城的真实商品列表', async ({ page }) => {
   const products = page.waitForResponse(r =>
     new URL(r.url()).pathname === '/api/v1/mall/products' && r.request().method() === 'GET')
   await page.goto('/#/pages/mall/index')
-  await expect(page.getByTestId('home-channel-mall')).toHaveClass(/--active/)
+  await expect(page.getByTestId('mall-channel')).toBeVisible()
   const response = await products
   expect(response.ok()).toBe(true)
   const { items } = await response.json()
@@ -31,7 +31,7 @@ test('首页按城市发布的轮播显示，发布列表清空或不可用时�
     const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/home/carousel')
     await page.reload()
     expect((await response).status()).toBe(status)
-    await expect(page.getByTestId('home-card-service')).toBeVisible()
+    await expect(page.getByTestId('home-channel-service')).toBeVisible()
     await expect(page.getByTestId('home-carousel')).toHaveCount(0)
     await expect(page.getByText('无人机足球赛')).toHaveCount(0)
   }

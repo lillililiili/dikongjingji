@@ -124,6 +124,7 @@ public interface NotificationMapper {
             FROM notification_message
             WHERE recipient_id = #{recipientId}
               AND status = 'ACTIVE'
+              AND category != 'CUSTOMER_SERVICE'
               AND (#{systemNotices} OR category != 'SYSTEM_NOTICE')
             """)
     long count(@Param("recipientId") UUID recipientId, @Param("systemNotices") boolean systemNotices);
@@ -152,6 +153,7 @@ public interface NotificationMapper {
             FROM notification_message
             WHERE recipient_id = #{recipientId}
               AND status = 'ACTIVE'
+              AND category != 'CUSTOMER_SERVICE'
               AND (#{systemNotices} OR category != 'SYSTEM_NOTICE')
             ORDER BY occurred_at DESC, created_at DESC, id DESC
             LIMIT #{limit} OFFSET #{offset}

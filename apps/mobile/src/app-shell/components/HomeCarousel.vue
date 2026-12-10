@@ -227,7 +227,7 @@ button::after {
 }
 
 .home-carousel__swiper {
-  height: 228px;
+  height: clamp(188px, 52vw, 228px);
 }
 
 .home-carousel__slide {
@@ -236,7 +236,7 @@ button::after {
   width: 100%;
   border-radius: 0;
   text-align: left;
-  height: 228px;
+  height: 100%;
   overflow: hidden;
   background: var(--home-carousel-bg);
 }
@@ -301,10 +301,10 @@ button::after {
   display: flex;
   width: 75%;
   height: 100%;
-  padding: 18px 16px;
+  padding: 12px 16px;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 5px;
   box-sizing: border-box;
 }
 
@@ -328,12 +328,12 @@ button::after {
 .home-carousel__title {
   display: -webkit-box;
   max-width: 100%;
-  max-height: 62px;
+  max-height: 56px;
   overflow: hidden;
   color: #213b4a;
   font-size: 25px;
   font-weight: 700;
-  line-height: 31px;
+  line-height: 28px;
   word-break: break-all;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -345,7 +345,7 @@ button::after {
   color: #213b4a;
   font-size: 25px;
   font-weight: 700;
-  line-height: 31px;
+  line-height: 28px;
   white-space: normal;
 }
 
@@ -357,11 +357,11 @@ button::after {
 .home-carousel__description {
   display: -webkit-box;
   max-width: 100%;
-  max-height: 38px;
+  max-height: 34px;
   overflow: hidden;
   color: #4e6472;
   font-size: 12px;
-  line-height: 19px;
+  line-height: 17px;
   word-break: break-all;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -372,7 +372,7 @@ button::after {
   display: inline;
   color: #4e6472;
   font-size: 12px;
-  line-height: 19px;
+  line-height: 17px;
   white-space: normal;
 }
 
@@ -384,8 +384,8 @@ button::after {
 .home-carousel__action {
   display: flex;
   max-width: 100%;
-  height: 44px;
-  min-height: 44px;
+  height: 34px;
+  min-height: 34px;
   margin-top: auto;
   padding: 0 15px;
   align-items: center;

@@ -164,11 +164,12 @@ export function mergeMessageRows(
   conversations: MessageConversationRow[],
   hasMore: boolean,
 ): MessageRow[] {
-  const oldestNotice = notices.length ? Math.min(...notices.map((item) => timeOf(item.occurredAt))) : 0
+  const visibleNotices = notices.filter((item) => item.category !== 'CUSTOMER_SERVICE')
+  const oldestNotice = visibleNotices.length ? Math.min(...visibleNotices.map((item) => timeOf(item.occurredAt))) : 0
   const rows: Array<MessageRow & { at: number }> = [
-    ...notices.map((message) => ({ kind: 'notice' as const, key: `n-${message.id}`, message, at: timeOf(message.occurredAt) })),
+    ...visibleNotices.map((message) => ({ kind: 'notice' as const, key: `n-${message.id}`, message, at: timeOf(message.occurredAt) })),
     ...conversations
-      .filter((row) => !hasMore || timeOf(row.at) >= oldestNotice)
+      .filter((row) => !hasMore || !visibleNotices.length || timeOf(row.at) >= oldestNotice)
       .map((row) => ({ kind: 'conversation' as const, key: `c-${row.conversationId}`, row, at: timeOf(row.at) })),
   ]
   // A stable sort keeps the server's order among items of the same time.

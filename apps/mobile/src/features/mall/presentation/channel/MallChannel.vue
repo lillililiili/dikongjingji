@@ -48,22 +48,16 @@ import {
 } from '../shared/mall-format'
 
 const props = defineProps<{
-  // False while another home channel is showing; the component stays mounted to keep its list.
   active: boolean
   cityCode: string
-  // A category asked for from outside (a home king entry). The token changes on every request so
-  // asking for the same category twice still selects it.
-  requestedCategory: { category: MallCategory; token: number } | null
-  // A search submitted in the home search box while this channel is showing; an empty keyword
-  // ends the search. The token makes a repeated keyword count.
-  requestedKeyword: { keyword: string; token: number } | null
+  initialCategory: MallCategory | null
+  searchKeyword: string
 }>()
 
 const emit = defineEmits<{
-  // The channel ended or changed the search itself, so the home search box must follow.
+  // Removing a keyword chip also clears the header's text.
   keywordChange: [keyword: string]
-  // The home search box's words for the category tab now showing (boards MallHome, MallDrone, …).
-  searchPlaceholderChange: [placeholder: string]
+  categoryChange: [category: MallCategory | null, placeholder: string]
 }>()
 
 // Search words per category tab, copied from the boards.
@@ -101,9 +95,9 @@ const CATEGORY_TABS: readonly { code: MallCategory | null; label: string }[] = [
   { code: 'DRONE', label: MALL_CATEGORY_LABELS.DRONE },
 ]
 
-const selectedCategory = ref<MallCategory | null>(props.requestedCategory?.category ?? null)
+const selectedCategory = ref<MallCategory | null>(props.initialCategory)
 const sort = ref<MallProductSort>('DEFAULT')
-const keyword = ref(props.requestedKeyword?.keyword.trim() ?? '')
+const keyword = ref(props.searchKeyword)
 const filters = ref<MallFilters>(cloneMallFilters(EMPTY_MALL_FILTERS))
 const filterSheetOpen = ref(false)
 const list = ref<PagedListState<MallProductCard>>(emptyPagedList())
@@ -129,19 +123,17 @@ const loader = createPagedListLoader<MallProductQuery, MallProductCard>({
   pageSize: MALL_PAGE_SIZE,
 })
 
-function currentQuery(): MallProductQuery {
-  return {
-    cityCode: props.cityCode,
-    category: selectedCategory.value,
-    sort: sort.value,
-    keyword: keyword.value,
-    filters: filters.value,
-  }
-}
+const currentQuery = computed<MallProductQuery>(() => ({
+  cityCode: props.cityCode,
+  category: selectedCategory.value,
+  sort: sort.value,
+  keyword: keyword.value,
+  filters: filters.value,
+}))
 
 function reload(): void {
   if (showsCourses.value) return
-  void loader.reload(currentQuery())
+  void loader.reload(currentQuery.value)
 }
 
 function endSearch(): void {
@@ -170,7 +162,7 @@ function applyFilters(next: MallFilters): void {
 
 // What the sheet's confirm button would show for a draft, with the category and search as they are.
 async function countProducts(draft: MallFilters): Promise<number> {
-  return (await mallApi.loadProducts({ ...currentQuery(), filters: draft }, 1, 1)).total
+  return (await mallApi.loadProducts({ ...currentQuery.value, filters: draft }, 1, 1)).total
 }
 
 function selectCategory(category: MallCategory | null): void {
@@ -221,34 +213,30 @@ function openProduct(product: MallProductCard): void {
   uni.navigateTo({ url: buildMallProductUrl(product.productId, props.cityCode) })
 }
 
-// Prices and sellers change while the user is elsewhere, so every return reads the list again.
+// Recheck prices on return without collapsing already loaded pages or losing scroll position.
 watch(() => props.active, (active) => {
-  if (active) reload()
+  if (active && !showsCourses.value) {
+    void loader.reload(currentQuery.value, true).catch(() => {
+      uni.showToast({ title: '商品更新失败，请稍后重试', icon: 'none' })
+    })
+  }
 }, { immediate: true })
 
 watch(() => props.cityCode, () => {
   if (props.active) reload()
 })
 
-watch(() => props.requestedCategory, (requested) => {
-  if (!requested) return
-  selectedCategory.value = requested.category
-  if (props.active) reload()
-})
-
-watch(() => props.requestedKeyword, (requested) => {
-  if (!requested) return
-  const next = requested.keyword.trim()
+watch(() => props.searchKeyword, (next) => {
   if (next === keyword.value) return
   keyword.value = next
   if (props.active) reload()
 })
 
 watch(selectedCategory, (category) => {
-  emit('searchPlaceholderChange', SEARCH_PLACEHOLDERS[category ?? 'ALL'])
+  emit('categoryChange', category, SEARCH_PLACEHOLDERS[category ?? 'ALL'])
 }, { immediate: true })
 
-// The home page owns the scroll and forwards its reach-bottom event (see ActivityChannel).
+// The catalog page owns the scroll and forwards its reach-bottom event.
 defineExpose({
   loadMore: (): Promise<void> => (showsCourses.value ? courseList.value?.loadMore() ?? Promise.resolve() : loader.loadMore()),
 })
@@ -833,6 +821,12 @@ button::after {
   white-space: nowrap;
 }
 
+.mall-card__amount,
+.mall-card__unit {
+  flex: none;
+  white-space: nowrap;
+}
+
 .mall-card__amount {
   color: #e85400;
   font-size: 17px;
@@ -886,11 +880,10 @@ button::after {
   height: 64px;
 }
 
-/* Above the root tab bar (60 high), 12px clear of it, as on the boards. */
 .mall-channel__compare {
   position: fixed;
   right: var(--app-page-horizontal-gutter);
-  bottom: calc(72px + env(safe-area-inset-bottom));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   left: var(--app-page-horizontal-gutter);
   z-index: 30;
 }

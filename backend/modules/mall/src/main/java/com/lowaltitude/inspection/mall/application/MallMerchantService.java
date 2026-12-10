@@ -92,7 +92,7 @@ public final class MallMerchantService {
             }
         }
         long productCount = catalog.countProducts(city, "ALL", null, List.of(), List.of(), List.of(), null, null,
-                merchantId);
+                merchantId, null);
         MallMerchantPorts.Slice<MallMerchantPorts.ActivityItem> acts = activities.upcoming(merchantId, city,
                 PAGE_TABS_LIMIT);
         MallMerchantPorts.Slice<MallMerchantPorts.ContentItem> posts = contents.published(merchantId, city,

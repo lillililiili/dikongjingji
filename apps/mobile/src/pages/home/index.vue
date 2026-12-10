@@ -9,35 +9,23 @@ import { prefersManualHomeCity, shouldOpenOnboardingNow, takeManualHomeCityReque
 import { ONBOARDING_PATH } from '@/features/account/navigation/account-routes'
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
 import type { HomeCarouselSlide } from '@/app-shell/navigation/home-carousel'
+import { openHomeMall } from '@/app-shell/navigation/home-entry'
 import { loadHomeCarousel } from '@/features/recommend/data/home-carousel-api'
 import {
   isHomeChannelSearchable,
-  resolveHomeChannelCards,
-  resolveHomeKingEntries,
   resolveHomeSearchPlaceholder,
   resolveVisibleHomeChannels,
   type HomeChannelCode,
   type HomeEntryTarget,
-  type HomeMallCategory,
 } from '@/app-shell/navigation/home-channels'
 import { useHomeChannelStore } from '@/app-shell/state/home-channel'
 import ActivityChannel from '@/features/activity/presentation/channel/ActivityChannel.vue'
 import ExperienceChannel from '@/features/experience/presentation/channel/ExperienceChannel.vue'
-import MallChannel from '@/features/mall/presentation/channel/MallChannel.vue'
-import { buildPortalHotServiceUrl, buildPortalSearchUrl } from '@/features/inspection/application/portal/build-portal-navigation'
-import {
-  inspectionCatalogApi,
-  platformCityApi,
-} from '@/features/inspection/data/service-flow/uni-booking-http-client'
+import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
+import { buildPortalSearchUrl } from '@/features/inspection/application/portal/build-portal-navigation'
+import { platformCityApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
 import PlatformHomePage from '@/features/inspection/presentation/platform/home/PlatformHomePage.vue'
-import {
-  createPlatformHomeContentFromPortal,
-  resolvePlatformHomeState,
-  type PlatformHomeFeaturedService,
-  type PlatformHomeViewState,
-} from '@/features/inspection/presentation/platform/home/platform-home'
 import { createPlatformFeatureGateway } from '@/features/platform/application/platform-feature-gateway'
-import HomeRecommendBlocks from '@/features/recommend/presentation/HomeRecommendBlocks.vue'
 import { PLATFORM_PREVIEW_ENABLED } from '@/features/platform/application/platform-preview'
 import type { PlatformFeatureIntent } from '@/features/platform/domain/platform-feature-intent'
 import PlatformServiceChannel from '@/features/platform/presentation/service/PlatformServiceChannel.vue'
@@ -53,6 +41,7 @@ import type { CityDirectory } from '@/shared/city/domain/city-directory'
 import CityClosedPanel from '@/features/platform/presentation/closed/CityClosedPanel.vue'
 import { SCAN_PATH } from '@/features/scan/navigation/scan-routes'
 import { SEARCH_PREVIEW_ENABLED } from '@/features/search/application/search-preview'
+import { SERVICE_SEARCH_PLACEHOLDER } from '@/features/search/domain/search'
 import {
   buildSearchPreUrl,
   searchScopeOfHomeChannel,
@@ -69,19 +58,15 @@ import {
 const currentCityStore = useCurrentCityStore()
 const channelStore = useHomeChannelStore()
 const { activeChannel } = storeToRefs(channelStore)
-const state = ref<PlatformHomeViewState>({ kind: 'loading' })
+const cityError = ref('')
 const keyword = ref('')
 const serviceSearchPlaceholder = ref<string | null>(null)
-// The mall channel's words follow its category tab (MallDrone: 搜索无人机型号或品牌, …).
-const mallSearchPlaceholder = ref<string | null>(null)
+const recommendPage = ref<{ loadMore(): Promise<void> } | null>(null)
 const scrollPositions = new Map<HomeChannelCode, number>()
 let currentScrollTop = 0
 let contentRequestVersion = 0
-let loadedHomeCityCode: string | undefined
 
 const visibleChannels = resolveVisibleHomeChannels(PLATFORM_PREVIEW_ENABLED)
-const channelCards = resolveHomeChannelCards(PLATFORM_PREVIEW_ENABLED)
-const kingEntries = resolveHomeKingEntries(PLATFORM_PREVIEW_ENABLED)
 const carouselSlides = ref<HomeCarouselSlide[]>([])
 const carouselError = ref(false)
 const pageVisible = ref(false)
@@ -110,34 +95,7 @@ const activityChannelOpened = ref(activeChannel.value === 'ACTIVITY')
 const activityChannel = ref<{ loadMore(): Promise<void> } | null>(null)
 const experienceChannelOpened = ref(activeChannel.value === 'EXPERIENCE')
 const experienceChannel = ref<{ loadMore(): Promise<void> } | null>(null)
-const mallChannelOpened = ref(activeChannel.value === 'MALL')
-const mallChannel = ref<{ loadMore(): Promise<void> } | null>(null)
 const serviceChannel = ref<{ searchServices(keyword: string): boolean } | null>(null)
-// Set when a home entry asks for one mall category; the token makes a repeated request count.
-const requestedMallCategory = ref<{ category: HomeMallCategory; token: number } | null>(null)
-// The search box searches the mall while the mall channel is showing; an empty keyword ends it.
-const requestedMallKeyword = ref<{ keyword: string; token: number } | null>(null)
-
-function searchMall(searchKeyword: string): void {
-  requestedMallKeyword.value = {
-    keyword: searchKeyword.trim(),
-    token: (requestedMallKeyword.value?.token ?? 0) + 1,
-  }
-}
-const activeChannelLabel = computed(() =>
-  visibleChannels.find((channel) => channel.code === activeChannel.value)?.label ?? '',
-)
-// Every channel now has its own content; kept so a channel added later shows a clear placeholder.
-const CHANNELS_WITH_CONTENT: readonly HomeChannelCode[] = [
-  'RECOMMEND',
-  'SERVICE',
-  'ACTIVITY',
-  'EXPERIENCE',
-  'MALL',
-]
-const isPlaceholderChannel = computed(() =>
-  !CHANNELS_WITH_CONTENT.includes(activeChannel.value),
-)
 // Board CityClosed (preview builds, plan 08 S5-10): a city the directory marks 筹备中 or 未开通
 // keeps only the nationwide channels and shows the closed card on 推荐 (features/platform/application/city-opening.ts).
 const cityDirectoryForOpening = ref<CityDirectory | null>(null)
@@ -146,6 +104,11 @@ const cityOpening = computed(() => resolveCityOpening(
   currentCityStore.currentCity?.code ?? '',
 ))
 const cityClosed = computed(() => PLACE_PREVIEW_ENABLED && isCityClosed(cityOpening.value))
+const localShoppingAvailable = computed(() => !PLACE_PREVIEW_ENABLED || cityOpening.value === 'OPEN')
+const visibleCarousel = computed(() => cityClosed.value
+  ? carouselSlides.value.filter(({ target }) => target.type === 'CHANNEL' &&
+    (CLOSED_CITY_CHANNELS as readonly string[]).includes(target.channel))
+  : carouselSlides.value)
 const headerChannels = computed(() => (cityClosed.value
   ? visibleChannels.filter((channel) => (CLOSED_CITY_CHANNELS as readonly string[]).includes(channel.code))
   : visibleChannels))
@@ -178,15 +141,15 @@ function openNationwide(target: 'EXPERIENCE' | 'MALL' | 'COURSE'): void {
   selectChannel(target)
 }
 
-const searchPlaceholder = computed(() =>
-  (cityClosed.value && activeChannel.value === 'RECOMMEND' ? '搜索全国发货商品与线上体验' : null)
-    ?? (activeChannel.value === 'MALL' ? mallSearchPlaceholder.value : null)
-    ?? serviceSearchPlaceholder.value
-    ?? resolveHomeSearchPlaceholder(activeChannel.value, PLATFORM_PREVIEW_ENABLED),
-)
-// Preview builds (S5-1): every channel's box opens the search page except 专业服务, whose box
-// keeps going straight to the inspection catalog (AGENTS §9).
-const searchEntry = computed(() => SEARCH_PREVIEW_ENABLED && activeChannel.value !== 'SERVICE')
+const searchPlaceholder = computed(() => {
+  const channel = activeChannel.value
+  if (channel === 'SERVICE') {
+    if (SEARCH_PREVIEW_ENABLED) return SERVICE_SEARCH_PLACEHOLDER
+    if (serviceSearchPlaceholder.value) return serviceSearchPlaceholder.value
+  }
+  if (channel === 'RECOMMEND' && cityClosed.value && MALL_PREVIEW_ENABLED) return '搜索全国发货商品'
+  return resolveHomeSearchPlaceholder(channel, PLATFORM_PREVIEW_ENABLED)
+})
 
 function openSearchPage(): void {
   uni.navigateTo({ url: buildSearchPreUrl({ scope: searchScopeOfHomeChannel(activeChannel.value) }) })
@@ -198,19 +161,6 @@ function openScan(): void {
     return
   }
   handleIntent({ type: 'SCAN' })
-}
-
-// A mall tab or keyword asked for by the search pages (按类目找, 在商城里筛选).
-function takePendingMall(): void {
-  const request = channelStore.takePendingMall()
-  if (!request) return
-  if (request.category) {
-    requestedMallCategory.value = {
-      category: request.category,
-      token: (requestedMallCategory.value?.token ?? 0) + 1,
-    }
-  }
-  searchMall(request.keyword)
 }
 
 const cityName = computed(
@@ -277,11 +227,10 @@ function resolveHomeCity(): Promise<CurrentCity> {
 
 async function loadHomeContent(): Promise<void> {
   const requestVersion = ++contentRequestVersion
-  if (state.value.kind !== 'ready' || loadedHomeCityCode !== currentCityStore.currentCity?.code) {
-    state.value = { kind: 'loading' }
-  }
+  cityError.value = ''
   try {
-    const city = await resolveHomeCity()
+    await resolveHomeCity()
+    if (requestVersion !== contentRequestVersion) return
     if (PLACE_PREVIEW_ENABLED) {
       // The status is read with the directory every time the page is shown, so an operator's
       // change shows up without restarting the App. A failed read leaves the page as it is.
@@ -291,18 +240,10 @@ async function loadHomeContent(): Promise<void> {
         })
         .catch(() => undefined)
     }
-    const portal = await inspectionCatalogApi.loadPortal(city.code, { homeFeatured: !PLATFORM_PREVIEW_ENABLED })
-    if (requestVersion !== contentRequestVersion) return
-    loadedHomeCityCode = city.code
-    state.value = resolvePlatformHomeState({
-      status: 'ready',
-      content: createPlatformHomeContentFromPortal(portal),
-    })
   } catch (error) {
     if (requestVersion !== contentRequestVersion) return
-    const message = error instanceof Error && error.message === 'CITY_NOT_SELECTED'
-      ? '请选择服务城市' : '首页内容加载失败，请稍后重试'
-    state.value = { kind: 'error', message }
+    cityError.value = error instanceof Error && error.message === 'CITY_NOT_SELECTED'
+      ? '请选择城市后查看推荐商品' : '城市信息暂时无法加载'
   }
 }
 
@@ -316,16 +257,6 @@ function openCatalog(searchKeyword = ''): void {
   uni.navigateTo({ url: buildPortalSearchUrl(cityCode, searchKeyword) })
 }
 
-function selectFeatured(service: PlatformHomeFeaturedService): void {
-  uni.navigateTo({
-    url: buildPortalHotServiceUrl(currentCityStore.currentCity?.code, service.id),
-  })
-}
-
-function showUnavailable(): void {
-  uni.showToast({ title: '该能力将在下一阶段接入', icon: 'none' })
-}
-
 function handleIntent(intent: PlatformFeatureIntent): void {
   const resolution = featureGateway.resolve(intent)
   if (resolution.action === 'SHOW_NEXT_PHASE') {
@@ -333,12 +264,12 @@ function handleIntent(intent: PlatformFeatureIntent): void {
   }
 }
 
+// Inline search is used only in builds with unified search disabled.
 function submitSearch(): void {
-  if (activeChannel.value === 'MALL') {
-    searchMall(keyword.value)
+  if (activeChannel.value === 'RECOMMEND' && MALL_PREVIEW_ENABLED) {
+    openHomeMall({ keyword: keyword.value })
     return
   }
-  // Aerial, survey, maintenance and support search their own catalog (F2, preview builds).
   if (activeChannel.value === 'SERVICE' && serviceChannel.value?.searchServices(keyword.value)) return
   if (
     isHomeChannelSearchable(activeChannel.value)
@@ -351,16 +282,18 @@ function submitSearch(): void {
 }
 
 function selectChannel(channel: HomeChannelCode): void {
+  if (channel === 'MALL') {
+    openHomeMall({})
+    return
+  }
   channelStore.selectChannel(channel)
 }
 
 function openEntry(target: HomeEntryTarget): void {
   if (target.type === 'CHANNEL') {
-    if (target.mallCategory) {
-      requestedMallCategory.value = {
-        category: target.mallCategory,
-        token: (requestedMallCategory.value?.token ?? 0) + 1,
-      }
+    if (target.channel === 'MALL') {
+      openHomeMall({ category: target.mallCategory })
+      return
     }
     selectChannel(target.channel)
     return
@@ -387,12 +320,9 @@ watch(activeChannel, async (channel, previousChannel) => {
   // #endif
   scrollPositions.set(previousChannel, previousTop)
   keyword.value = ''
-  // The box is emptied on every channel change, so a mall search ends with it.
-  if (previousChannel === 'MALL' && requestedMallKeyword.value?.keyword) searchMall('')
   if (channel === 'SERVICE') serviceChannelOpened.value = true
   if (channel === 'ACTIVITY') activityChannelOpened.value = true
   if (channel === 'EXPERIENCE') experienceChannelOpened.value = true
-  if (channel === 'MALL') mallChannelOpened.value = true
   await nextTick()
   if (channel === activeChannel.value) restoreChannelScroll(channel)
 })
@@ -401,11 +331,10 @@ onPageScroll(({ scrollTop }) => {
   currentScrollTop = scrollTop
 })
 
-// The activity, experience and mall channels page through lists; the others have nothing to load at the bottom.
 onReachBottom(() => {
+  if (activeChannel.value === 'RECOMMEND') void recommendPage.value?.loadMore()
   if (activeChannel.value === 'ACTIVITY') void activityChannel.value?.loadMore()
   if (activeChannel.value === 'EXPERIENCE') void experienceChannel.value?.loadMore()
-  if (activeChannel.value === 'MALL') void mallChannel.value?.loadMore()
 })
 
 onShow(() => {
@@ -415,7 +344,6 @@ onShow(() => {
     return
   }
   pageVisible.value = true
-  takePendingMall()
   if (takeManualHomeCityRequest()) void citySheet.open()
   void loadHomeContent()
   void nextTick(() => restoreChannelScroll(activeChannel.value))
@@ -439,7 +367,8 @@ onHide(() => {
       :active-channel="activeChannel"
       :search-placeholder="searchPlaceholder"
       :show-scan="PLACE_PREVIEW_ENABLED"
-      :search-entry="searchEntry"
+      :show-cart="MALL_PREVIEW_ENABLED && activeChannel === 'RECOMMEND'"
+      :search-entry="SEARCH_PREVIEW_ENABLED"
       @select-city="citySheet.open"
       @select-channel="selectChannel"
       @search="submitSearch"
@@ -449,6 +378,7 @@ onHide(() => {
 
     <view v-if="cityClosed" v-show="activeChannel === 'RECOMMEND'">
       <CityClosedPanel
+        :compact="MALL_PREVIEW_ENABLED"
         :city-name="currentCityStore.currentCity?.name ?? ''"
         :opening="cityOpening"
         :open-city-name="openCity?.name ?? null"
@@ -457,30 +387,23 @@ onHide(() => {
         @open="openNationwide"
       />
     </view>
-    <view v-else v-show="activeChannel === 'RECOMMEND'">
+    <view v-show="activeChannel === 'RECOMMEND'">
       <PlatformHomePage
-        :state="state"
-        :city-name="currentCityStore.currentCity?.name"
-        :cards="channelCards"
-        :king-entries="kingEntries"
-        :carousel-slides="carouselSlides"
-        :carousel-error="carouselError"
-        :carousel-active="pageVisible && activeChannel === 'RECOMMEND'"
-        :show-sections="!PLATFORM_PREVIEW_ENABLED"
-        @retry="loadHomeContent"
-        @retry-carousel="refreshCarousel"
-        @search="openCatalog"
-        @select-entry="openEntry"
-        @select-featured-service="selectFeatured"
-        @select-activity="showUnavailable"
-        @select-enterprise-solution="showUnavailable"
-      />
-      <HomeRecommendBlocks
         v-if="currentCityStore.currentCity"
+        ref="recommendPage"
         :city-code="currentCityStore.currentCity.code"
         :city-name="currentCityStore.currentCity.name"
+        :show-local="localShoppingAvailable"
+        :carousel-slides="visibleCarousel"
+        :carousel-error="carouselError"
+        :carousel-active="pageVisible && activeChannel === 'RECOMMEND'"
+        @retry-carousel="refreshCarousel"
         @select-entry="openEntry"
       />
+      <view v-else class="home-page__placeholder">
+        <text>{{ cityError || '正在确定所在城市' }}</text>
+        <button v-if="cityError" class="home-page__retry" @click="loadHomeContent">重试</button>
+      </view>
     </view>
 
     <!-- Stays mounted behind v-show so returning to the channel does not refetch M01. -->
@@ -540,36 +463,6 @@ onHide(() => {
       <text>正在确定所在城市</text>
     </view>
 
-    <view
-      v-if="mallChannelOpened && currentCityStore.currentCity"
-      v-show="activeChannel === 'MALL'"
-    >
-      <MallChannel
-        ref="mallChannel"
-        :active="pageVisible && activeChannel === 'MALL'"
-        :city-code="currentCityStore.currentCity.code"
-        :requested-category="requestedMallCategory"
-        :requested-keyword="requestedMallKeyword"
-        @keyword-change="keyword = $event"
-        @search-placeholder-change="mallSearchPlaceholder = $event"
-      />
-    </view>
-    <view
-      v-else-if="activeChannel === 'MALL'"
-      class="home-page__placeholder"
-      data-testid="home-city-pending"
-    >
-      <text>正在确定所在城市</text>
-    </view>
-
-    <view
-      v-if="isPlaceholderChannel"
-      class="home-page__placeholder"
-      data-testid="home-channel-placeholder"
-    >
-      <text>{{ activeChannelLabel }}频道建设中</text>
-    </view>
-
     <CitySelectionSheet
       v-if="citySheetOpen"
       :directory="cityDirectory"
@@ -608,6 +501,8 @@ onHide(() => {
 
 .home-page__placeholder {
   display: flex;
+  flex-direction: column;
+  gap: 10px;
   min-height: 360px;
   margin: 4px var(--app-page-horizontal-gutter) 0;
   align-items: center;
@@ -615,6 +510,12 @@ onHide(() => {
   border-radius: 16px;
   color: #8a929b;
   background: #ffffff;
+  font-size: 14px;
+}
+.home-page__retry {
+  padding: 6px 18px;
+  color: #b34400;
+  background: #fff4e8;
   font-size: 14px;
 }
 </style>

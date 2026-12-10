@@ -52,6 +52,13 @@ describe('mall api', () => {
       .toBe('/api/v1/mall/products?cityCode=370500&category=RENTAL&sort=PRICE_DESC&page=2&size=10')
   })
 
+  it.each(['CITY', 'LOCAL', 'NATIONWIDE'] as const)('asks the server for the %s shelf in the selected city', async (shelf) => {
+    const { api, request } = apiReturning({ page: 1, size: 4, total: 0, hasMore: false, items: [] })
+    await api.loadProducts({ cityCode: '370100', category: 'PARTS', sort: 'DEFAULT', shelf }, 1, 4)
+    expect(request.mock.calls[0][0].url)
+      .toBe(`/api/v1/mall/products?cityCode=370100&shelf=${shelf}&category=PARTS&page=1&size=4`)
+  })
+
   it('loads a product by stable ids and flattens each offer merchant', async () => {
     const { api, request } = apiReturning({
       productId: PRODUCT_ID,

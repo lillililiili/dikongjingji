@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { SEARCH_CATEGORY_ENTRIES, SEARCH_TONES, type SearchCategoryEntry } from '../application/search-categories'
-import { describeSearchSuggestions, searchCityLine, type SearchRow } from '../application/search-view'
+import { loadSearchSuggestions } from '../application/search-suggestions'
+import { describeSearchSuggestions, searchCityLine } from '../application/search-view'
 import type { SearchApi } from '../data/search-api'
-import { SEARCH_KEYWORD_MAX, type SearchResult, type SearchScope } from '../domain/search'
+import { SEARCH_KEYWORD_MAX, SERVICE_SEARCH_PLACEHOLDER, type SearchResult, type SearchScope } from '../domain/search'
 import SearchHighlight from './SearchHighlight.vue'
 import SearchScopeTabs from './SearchScopeTabs.vue'
 
@@ -38,41 +39,38 @@ const SEARCH_ICON = 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM20 20l-4-4'
 const keyword = ref(props.initialKeyword)
 const scope = ref<SearchScope>(props.initialScope)
 const suggestion = ref<SearchResult | null>(null)
-let timer: ReturnType<typeof setTimeout> | null = null
-let revision = 0
 
 // Only spaces show the clear button but the page stays as with nothing typed (board).
 const typed = computed(() => keyword.value.trim())
 const typing = computed(() => typed.value !== '')
-const hits = computed<SearchRow[]>(() =>
-  suggestion.value && suggestion.value.keyword === typed.value
-    ? describeSearchSuggestions(suggestion.value, scope.value)
-    : [])
-const correction = computed(() =>
-  suggestion.value && suggestion.value.keyword === typed.value ? suggestion.value.correction : null)
+const hits = computed(() => suggestion.value ? describeSearchSuggestions(suggestion.value, scope.value) : [])
+const correction = computed(() => suggestion.value?.correction ?? null)
 const cityLine = computed(() => searchCityLine(props.cityName))
+const placeholder = computed(() => {
+  if (scope.value === 'PRODUCT') return '搜索无人机、机器人、配件'
+  if (scope.value === 'SERVICE') return SERVICE_SEARCH_PLACEHOLDER
+  return '搜索设备、赛事研学或服务'
+})
 
-function schedule(): void {
-  if (timer) clearTimeout(timer)
-  const word = typed.value
-  if (!word || !props.cityCode) {
-    revision += 1
-    suggestion.value = null
-    return
-  }
-  const cityCode = props.cityCode
-  timer = setTimeout(() => {
-    const requested = ++revision
-    props.api.search({ cityCode, keyword: word, scope: 'ALL' })
+watch([typed, scope, () => props.cityCode], ([word, selected, cityCode], _, onCleanup) => {
+  suggestion.value = null
+  if (!word || !cityCode) return
+  let current = true
+  const timer = setTimeout(() => {
+    loadSearchSuggestions(props.api, { cityCode, keyword: word, scope: selected })
       .then((result) => {
-        if (requested === revision) suggestion.value = result
+        if (current) suggestion.value = result
       })
       .catch(() => {
         // The names are a shortcut only; 搜索 still works.
-        if (requested === revision) suggestion.value = null
+        if (current) suggestion.value = null
       })
   }, SUGGEST_DELAY_MS)
-}
+  onCleanup(() => {
+    clearTimeout(timer)
+    current = false
+  })
+}, { immediate: true })
 
 function readValue(event: Event): string {
   return ((event as Event & { detail?: { value?: string } }).detail?.value ?? '').toString()
@@ -80,7 +78,6 @@ function readValue(event: Event): string {
 
 function onInput(event: Event): void {
   keyword.value = readValue(event).slice(0, SEARCH_KEYWORD_MAX)
-  schedule()
 }
 
 // uni-app reports typing at most once every 100ms; the confirm event carries what the box holds.
@@ -91,7 +88,6 @@ function onConfirm(event: Event): void {
 
 function clearKeyword(): void {
   keyword.value = ''
-  schedule()
 }
 
 function submit(word = typed.value): void {
@@ -105,14 +101,7 @@ function submit(word = typed.value): void {
 function applyCorrection(): void {
   if (!correction.value) return
   keyword.value = correction.value
-  schedule()
 }
-
-if (typed.value) schedule()
-
-onBeforeUnmount(() => {
-  if (timer) clearTimeout(timer)
-})
 </script>
 
 <template>
@@ -132,7 +121,7 @@ onBeforeUnmount(() => {
             :focus="true"
             :maxlength="SEARCH_KEYWORD_MAX"
             :value="keyword"
-            placeholder="搜索设备、赛事研学或服务"
+            :placeholder="placeholder"
             placeholder-class="search-pre__placeholder"
             aria-label="搜索"
             @input="onInput"

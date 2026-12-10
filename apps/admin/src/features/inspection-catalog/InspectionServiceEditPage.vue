@@ -13,7 +13,6 @@ import { errorMessage } from '@/core/http/api-error'
 import MediaField from '@/core/ops/MediaField.vue'
 import DeliverableImages from '@/features/page-content/DeliverableImages.vue'
 import { describeMissing } from '@/core/ops/ops-common'
-import RowListEditor from '@/core/ops/RowListEditor.vue'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
@@ -41,8 +40,8 @@ import {
   serviceStatus,
   toRequest,
   type InspectionServiceForm,
-  type ItemRow,
 } from './inspection-catalog-rules'
+import InspectionItemTagEditor from './InspectionItemTagEditor.vue'
 
 const props = defineProps<{
   merchant?: boolean
@@ -69,15 +68,6 @@ const dirty = computed(() => detail.value !== null
   && JSON.stringify(formFromDetail(detail.value)) !== JSON.stringify(form))
 const cityNames = computed(() => Object.fromEntries((detail.value?.cities ?? [])
   .map((city) => [city.cityCode, city.cityName])))
-const itemFields = (titleMax: number) => [
-  { key: 'title', label: '名称', max: titleMax, grow: 2 },
-  { key: 'description', label: '说明（选填）', max: LIMITS.itemDescription, grow: 3 },
-  { key: 'iconKey', label: '图标键（选填）', grow: 1 },
-] as const
-
-function newItem(): ItemRow {
-  return { code: '', title: '', description: '', iconKey: '' }
-}
 
 function show(next: OpsInspectionService): void {
   detail.value = next
@@ -290,17 +280,19 @@ onMounted(() => {
         <span class="hint">第一个是主城市；只到城市级，距离排序用已有的中心点</span>
       </el-form-item>
 
-      <h2 class="group">服务项目与详情</h2>
-      <el-form-item v-for="section in ITEM_SECTIONS" :key="section.key" :label="section.label">
-        <RowListEditor
-          :model-value="form[section.key]"
-          :fields="itemFields(section.titleMax)"
-          @update:model-value="(value: Record<string, string>[]) => (form[section.key] = value as ItemRow[])"
-          :max="section.max"
-          :new-row="newItem"
+      <div class="group-heading">
+        <h2 class="group group--inline">服务项目与详情</h2>
+        <span class="group-sub">App 端均以短标签或步骤条展示名称；支持顿号分隔批量添加，点击已添加标签可直接修改名称</span>
+      </div>
+      <div class="item-sections-grid">
+        <InspectionItemTagEditor
+          v-for="section in ITEM_SECTIONS"
+          :key="section.key"
+          v-model="form[section.key]"
+          :section="section"
+          :disabled="loading || busy"
         />
-        <span v-if="section.hint" class="hint">{{ section.hint }}</span>
-      </el-form-item>
+      </div>
     </el-form>
 
     <template v-if="detail && !merchant">
@@ -320,6 +312,35 @@ onMounted(() => {
 
 .group:first-of-type {
   margin-top: 0;
+}
+
+.group-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin: 22px 0 12px;
+}
+
+.group--inline {
+  margin: 0;
+}
+
+.group-sub {
+  font-size: 12px;
+  color: var(--admin-text-secondary);
+}
+
+.item-sections-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1080px) {
+  .item-sections-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .hint {

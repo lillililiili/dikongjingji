@@ -89,10 +89,7 @@ async function favoriteHere(page: Page): Promise<void> {
 }
 
 async function openMallChannel(page: Page): Promise<void> {
-  await page.goto('/#/pages/home/index')
-  await expect(page.getByTestId('home-page')).toBeVisible()
-  await expect(page.getByTestId('home-city')).toContainText('东营')
-  await page.getByTestId('home-channel-mall').click()
+  await page.goto('/#/pages/mall/index')
   await expect(page.getByTestId('mall-channel')).toBeVisible()
   await expect(page.locator('.mall-card').first()).toBeVisible()
 }
@@ -314,8 +311,7 @@ test.describe('收藏与对比', () => {
       await assertNoHorizontalOverflow(page)
       await tallShot(page, shot('MallCompare'))
 
-      await page.goto(at('#/pages/home/index'))
-      await page.getByTestId('home-channel-mall').click()
+      await page.goto(at('#/pages/mall/index'))
       await page.getByTestId('mall-category-robot').click()
       await expect(page.getByTestId('mall-compare-bar')).toBeVisible()
       await page.waitForTimeout(300)

@@ -67,6 +67,10 @@ public final class MallCatalogReadService {
                 || (minPrice != null && maxPrice != null && minPrice > maxPrice)) {
             throw new IllegalArgumentException("price range is invalid");
         }
+        String shelf = blankToNull(search.shelf());
+        if (shelf != null && !List.of("CITY", "LOCAL", "NATIONWIDE").contains(shelf)) {
+            throw new IllegalArgumentException("shelf is invalid");
+        }
         MallProductCriteria criteria = new MallProductCriteria(
                 search.cityCode(),
                 category,
@@ -76,7 +80,8 @@ public final class MallCatalogReadService {
                 codes(search.merchantKinds(), MallMerchantKind::valueOf),
                 minPrice,
                 maxPrice,
-                search.merchantId());
+                search.merchantId(),
+                shelf);
 
         long total = store.countProducts(criteria);
         List<MallProductCardView> items = store

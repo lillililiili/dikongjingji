@@ -7,7 +7,6 @@ import homePageSource from '../presentation/platform/home/PlatformHomePage.vue?r
 import {
   resolvePlatformHomeState,
   type PlatformHomeContent,
-  type PlatformHomeViewState,
 } from '../presentation/platform/home/platform-home'
 import * as homeModel from '../presentation/platform/home/platform-home'
 import { DEVELOPMENT_PORTAL_CONTENT } from '../data/fixtures/inspection-portal.fixture'
@@ -51,7 +50,7 @@ describe('platform home presentation state', () => {
       ...DEVELOPMENT_PORTAL_CONTENT, hotServices: [], hero: null,
     })
     expect(empty).toEqual({ featuredServices: [], activities: [] })
-    expect(homeRouteSource).toContain('createPlatformHomeContentFromPortal(portal)')
+    expect(homeRouteSource).not.toContain('createPlatformHomeContentFromPortal(portal)')
   })
 
   it('resolves the city through the shared rule that protects a hand-picked city', () => {
@@ -66,7 +65,7 @@ describe('platform home presentation state', () => {
     expect(homeRouteSource).toContain('restoreHomeCity(previousCode, defaultCity(), () => platformCityApi.load())')
     expect(homeRouteSource).not.toContain('isNativeAppRuntime')
     expect(homeRouteSource).not.toContain('无法获取当前位置，请开启定位权限后重试')
-    expect(homeRouteSource).toContain('首页内容加载失败，请稍后重试')
+    expect(homeRouteSource).toContain('城市信息暂时无法加载')
   })
 
   it('never reaches M01 or the catalog without a city', () => {
@@ -106,75 +105,41 @@ describe('platform home presentation state', () => {
   })
 })
 
-describe('platform home component contract', () => {
-  it('renders the city-specific inspection state independently of the hero and of request failures', async () => {
+describe('shopping home', () => {
+  async function renderHome(shopping: boolean, carouselError = false, slides: unknown[] = []) {
     const template = parse(homePageSource).descriptor.template!.content
-    function renderHome(state: PlatformHomeViewState, showSections = true) {
-      const app = createSSRApp({
-        template,
-        setup: () => ({
-          props: { state, cityName: '东营市', showSections, cards: [], kingEntries: [], carouselSlides: [] },
-          unavailableDialogVisible: false,
-        }),
-      })
-      app.config.compilerOptions.isCustomElement = () => true
-      return renderToString(app)
-    }
-    const empty = '东营市暂未上架巡检服务'
-    const heroOnly = { ...content(), featuredServices: [], enterpriseSolution: undefined }
-    expect(await renderHome({ kind: 'empty' })).toContain(empty)
-    expect(await renderHome({ kind: 'ready', content: heroOnly })).toContain(empty)
-    const featured = await renderHome({ kind: 'ready', content: content() })
-    expect(featured).toContain('热力巡检')
-    expect(featured).not.toContain(empty)
-    expect(await renderHome({ kind: 'empty' }, false)).not.toContain(empty)
-    const failed = await renderHome({ kind: 'error', message: '网络连接失败' })
-    expect(failed).not.toContain(empty)
-    expect(failed).toContain('重新加载')
+    const app = createSSRApp({
+      template,
+      setup: () => ({
+        MALL_PREVIEW_ENABLED: shopping, carouselSlides: slides, carouselError, carouselActive: true,
+        cityName: '东营市', cityCode: '370500', showLocal: true, shelves: null,
+      }),
+    })
+    app.config.compilerOptions.isCustomElement = () => true
+    return renderToString(app)
+  }
+
+  it('keeps the product feed available when banners are missing or fail', async () => {
+    expect(await renderHome(true)).toContain('HomeProductShelves')
+    const failed = await renderHome(true, true)
+    expect(failed).toContain('重新加载轮播')
+    expect(failed).toContain('HomeProductShelves')
+    expect(failed).not.toContain('巡检服务')
   })
 
-  it('shows approved raster assets and the code-built unavailable dialog', () => {
-    expect(homePageSource).toContain('defineProps')
-    expect(homePageSource).toContain('defineEmits')
-    expect(homePageSource).toContain("import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'")
-    expect(homePageSource).toContain('<HomeChannelEntries')
-    expect(homePageSource).toContain('<PlatformUnavailableDialog')
-    expect(homePageSource).toContain('resolvePlatformAvailabilityAction')
-    expect(homePageSource).not.toContain('platform-home__unavailable')
-    expect(homePageSource).not.toContain('platform-home__search-icon::after')
-    expect(homePageSource).not.toContain('fixture')
-    expect(homePageSource).not.toContain('uni.request')
-    expect(homePageSource).not.toContain('navigateTo')
-  })
-
-  it('routes unavailable entries to the prompt instead of their original event', () => {
-    const resolveAction = Reflect.get(homeModel, 'resolvePlatformAvailabilityAction')
-    expect(typeof resolveAction).toBe('function')
-    if (typeof resolveAction !== 'function') return
-
-    expect(resolveAction('AVAILABLE')).toBe('PROCEED')
-    expect(resolveAction('UNAVAILABLE')).toBe('SHOW_UNAVAILABLE')
-  })
-
-  it('uses the structured enterprise solution hierarchy from the approved reference', () => {
-    expect(homePageSource).toContain('enterpriseSolution.benefits')
-    expect(homePageSource).toContain('platform-home__enterprise-benefit-description')
-    expect(homePageSource).toContain('platform-home__enterprise-illustration')
-  })
-
-  it('renders the three approved hero trust points with library icons', () => {
-    expect(homePageSource).toContain('<PlatformHeroBanner')
-    expect(homePageSource).toContain(':highlights="props.state.content.hero.highlights"')
-    expect(homePageSource).toContain("@action=\"emit('search')\"")
-    expect(homePageSource).not.toContain('platform-home__hero-action')
-  })
-
-  it('contains narrow-width protection and safe-area spacing', () => {
+  it('places the managed carousel above merchandise and removes the two shortcut rows', async () => {
+    const html = await renderHome(true, false, [{ id: 'a' }])
+    expect(html).toContain('HomeCarousel')
+    expect(html.indexOf('HomeCarousel')).toBeLessThan(html.indexOf('HomeProductShelves'))
+    expect(homePageSource).not.toContain('HomeChannelEntries')
+    expect(homeRouteSource).not.toContain('<HomeRecommendBlocks')
     expect(homePageSource).toContain('var(--app-page-horizontal-gutter)')
     expect(homeRouteSource).toContain('var(--app-root-tabbar-content-offset)')
-    expect(homePageSource).toContain('@media (min-width:420px)')
-    expect(homePageSource).toContain('font-family:system-ui,-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif')
-    expect(homePageSource).toContain('button{margin:0;padding:0;border:0;background:transparent;font-family:inherit')
-    expect(homePageSource).toContain('.platform-home__featured-image-wrap{position:relative;height:108px')
+  })
+
+  it('offers the service channel when a build has neither a mall nor a published banner', async () => {
+    const html = await renderHome(false)
+    expect(html).not.toContain('HomeProductShelves')
+    expect(html).toContain('浏览专业服务')
   })
 })

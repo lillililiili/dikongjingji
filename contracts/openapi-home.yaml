@@ -1,8 +1,9 @@
 openapi: 3.1.0
 info:
   title: Home Recommend API
-  version: 1.2.2
+  version: 1.3.0
   description: >-
+    1.3.0 expands HomeSlide.target to include MALL and SERVICE alongside ACTIVITY and EXPERIENCE.
     1.2.2 adds guest reads for operator images used in published records and streaming for published discovery videos in local development.
     1.2.1 adds the inspection image directory to the local development media route.
     1.2.0 adds the published city carousel, independent of the four recommendation blocks.
@@ -174,7 +175,7 @@ components:
           description: Controlled operations-media HTTPS URL or a same-origin development image.
         imageAlt: {type: string}
         tone: {type: string, enum: [SKY, SUN, VIOLET, MINT]}
-        target: {type: string, enum: [ACTIVITY, EXPERIENCE]}
+        target: {type: string, enum: [MALL, SERVICE, ACTIVITY, EXPERIENCE]}
     HomeRecommend:
       type: object
       additionalProperties: false

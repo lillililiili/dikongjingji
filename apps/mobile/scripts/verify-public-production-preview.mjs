@@ -26,7 +26,7 @@ if (process.argv.length > (nativeRelease ? 4 : 3) || !['h5', 'app'].includes(pla
 }
 const outputPath = resolve(mobileRoot, process.env.UNI_OUTPUT_DIR || `dist/build/${platform}`)
 // Home channels that open with a release switch, by the label the bundle carries.
-const homeChannels = { ACTIVITY: '赛事研学', EXPERIENCE: '体验', MALL: '商城' }
+const homeChannels = { ACTIVITY: '赛事研学', EXPERIENCE: '体验' }
 const textExtensions = new Set(['.css', '.html', '.js', '.json'])
 
 function readProductionPreviewFlag() {
@@ -92,6 +92,7 @@ function buildPublicProductionBundle(flags) {
 
 function checkHomeChannels(output, flags) {
   const problems = []
+  if (/code:"MALL",label:"商城",searchPlaceholder:/.test(output)) problems.push('The old mall home tab is still present.')
   for (const [key, label] of Object.entries(homeChannels)) {
     const pattern = new RegExp(`code:"${key}",label:"${label}",searchPlaceholder:"[^"]*",publiclyAvailable:(!0|!1|true|false)`)
     const match = pattern.exec(output)

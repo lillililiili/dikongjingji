@@ -113,10 +113,7 @@ function viewAllServices(): void {
   <view class="inspection-portal" data-testid="inspection-portal">
     <view class="inspection-portal__surface">
       <main class="inspection-portal__content">
-        <view v-if="isLoading" class="portal-skeleton" aria-label="正在加载巡检入口">
-          <view class="portal-skeleton__hero" />
-          <view class="portal-skeleton__grid" />
-        </view>
+        <view v-if="isLoading" class="portal-skeleton__grid" aria-label="正在加载巡检入口" />
 
         <view v-else-if="loadError" class="portal-state">
           <text class="portal-state__title">{{ loadError }}</text>
@@ -129,16 +126,7 @@ function viewAllServices(): void {
           </button>
         </view>
 
-        <template v-else-if="content.hero">
-          <view class="portal-hero" data-testid="portal-hero">
-            <view class="portal-hero__copy">
-              <text class="portal-hero__title">{{ content.hero.title }}</text>
-              <text v-if="content.hero.accent" class="portal-hero__accent">{{ content.hero.accent }}</text>
-              <text v-if="content.hero.description" class="portal-hero__description">{{ content.hero.description }}</text>
-            </view>
-            <image v-if="content.hero.imageUrl" class="portal-hero__image"
-              :src="content.hero.imageUrl" mode="aspectFill" :aria-label="content.hero.title" />
-          </view>
+        <template v-else-if="content.categories.length || content.guarantees.length || content.hotServices.length || content.processSteps.length">
           <InspectionGuaranteeStrip :guarantees="content.guarantees" />
           <InspectionCategoryGrid
             v-if="content.categories.length"
@@ -206,31 +194,6 @@ function viewAllServices(): void {
   box-sizing: border-box;
 }
 
-.portal-hero {
-  display: flex;
-  align-items: stretch;
-  overflow: hidden;
-  border-radius: 14px;
-  background: #edf4fc;
-}
-
-.portal-hero__copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-  padding: 16px;
-  overflow-wrap: anywhere;
-}
-
-.portal-hero__title,
-.portal-hero__accent { color: #172941; font-size: 19px; font-weight: 700; line-height: 1.3; }
-.portal-hero__accent { color: #be4800; }
-.portal-hero__description { color: #465973; font-size: 12px; line-height: 1.5; }
-.portal-hero__image { flex: 0 0 38%; width: 38%; height: auto; min-height: 108px; }
-
 .portal-request {
   display: flex;
   padding: 12px 12px 12px 14px;
@@ -283,16 +246,10 @@ function viewAllServices(): void {
   border: 0;
 }
 
-.portal-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: clamp(7px, 1.7vw, 10px);
-}
-
-.portal-skeleton__hero,
 .portal-skeleton__grid {
+  height: clamp(152px, 40.5vw, 243px);
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 12px;
   background: linear-gradient(
     100deg,
     #eef0f3 20%,
@@ -301,15 +258,6 @@ function viewAllServices(): void {
   );
   background-size: 200% 100%;
   animation: portal-shimmer 1.2s ease-in-out infinite;
-}
-
-.portal-skeleton__hero {
-  height: 248rpx;
-}
-
-.portal-skeleton__grid {
-  height: clamp(152px, 40.5vw, 243px);
-  border-radius: 12px;
 }
 
 .portal-state {
@@ -362,7 +310,6 @@ function viewAllServices(): void {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .portal-skeleton__hero,
   .portal-skeleton__grid {
     animation: none;
   }

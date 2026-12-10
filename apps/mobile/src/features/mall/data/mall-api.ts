@@ -153,6 +153,7 @@ export function createMallApi(http: PublicApiHttpClient): MallApi {
         method: 'GET',
         url: `/api/v1/mall/products?${toQueryString({
           cityCode: query.cityCode,
+          shelf: query.shelf ?? null,
           category: query.category,
           merchantId: query.merchantId?.trim() || null,
           keyword: query.keyword?.trim() || null,

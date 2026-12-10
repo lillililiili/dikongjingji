@@ -3,12 +3,12 @@ import { resolve } from 'node:path'
 
 import { expect, test, type Page } from '@playwright/test'
 
-import { swipeCarouselOnce, swipeCarouselTo, swipeKingEntries } from './support/home-carousel'
+import { swipeCarouselOnce, swipeCarouselTo } from './support/home-carousel'
 
 // Home revamp from the 2026-11-14 revised prototype: carousel, channel names and entry points.
-const visualOutput = resolve(__dirname, '../../../.planning/home-revamp/visual')
+const visualOutput = resolve(__dirname, '../../../.runtime/shopping-qa-visual')
 
-type Slide = { id: string; target: 'ACTIVITY' | 'EXPERIENCE' }
+type Slide = { id: string; target: 'ACTIVITY' | 'EXPERIENCE' | 'SERVICE' | 'MALL' }
 
 async function openCarousel(page: Page): Promise<Slide[]> {
   const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/home/carousel' && r.ok())
@@ -19,6 +19,10 @@ async function openCarousel(page: Page): Promise<Slide[]> {
 }
 
 async function expectSlideDestination(page: Page, slide: Slide): Promise<void> {
+  if (slide.target === 'MALL') {
+    await expect(page.getByTestId('mall-channel')).toBeVisible()
+    return
+  }
   await expect(page.getByTestId('home-channel-' + slide.target.toLowerCase())).toHaveClass(/home-header__channel--active/)
 }
 
@@ -37,30 +41,24 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 test.describe('首页改版', () => {
-  test('HOME-001 频道行为五个，“活动”改名“赛事研学”', async ({ page }) => {
+  test('HOME-001 频道行显示推荐和三个业务频道', async ({ page }) => {
     await openHome(page)
 
     await expect(page.locator('.home-header__channel')).toHaveText([
       '推荐',
-      '商城',
       '专业服务',
       '赛事研学',
       '体验',
     ])
     await expect(page.getByTestId('home-search-input')).toContainText(
-      '搜索智能机器人、巡检服务或研学',
+      '搜索无人机、机器人、配件',
     )
 
     // Every channel has its own content now, so no placeholder is left.
     await page.getByTestId('home-channel-activity').click()
     await expect(page.getByTestId('activity-channel')).toBeVisible()
     await expect(page.getByTestId('home-channel-placeholder')).toHaveCount(0)
-    await page.getByTestId('home-channel-mall').click()
-    await expect(page.getByTestId('mall-channel')).toBeVisible()
-    await expect(page.getByTestId('home-channel-placeholder')).toHaveCount(0)
-    await expect(page.getByTestId('home-search-input')).toContainText(
-      '搜索机器人、配件或课程',
-    )
+    await expect(page.getByTestId('home-channel-mall')).toHaveCount(0)
   })
 
   test.describe('轮播只靠左右滑动', () => {
@@ -140,38 +138,22 @@ test.describe('首页改版', () => {
     await expectSlideDestination(page, slides[0])
   })
 
-  test('HOME-005 金刚位按顺序显示，商品入口进商城频道', async ({
-    page,
-  }) => {
-    await page.goto('/#/pages/home/index')
-
-    await expect(page.locator('.home-entries__king-label')).toHaveText([
-      '机器人',
-      '设备租赁',
-      '培训课程',
-      '赛事报名',
-      '研学体验',
-      '线下场馆',
-      '无人机',
-    ])
-    await expect(page.getByTestId('home-king-service')).toHaveCount(0)
-
-    await swipeKingEntries(page)
-    await expect(page.getByTestId('home-king-drone')).toBeInViewport()
-    await page.getByTestId('home-king-drone').click()
-    await expect(page.getByTestId('home-channel-mall')).toHaveClass(
-      /home-header__channel--active/,
-    )
-    await expect(page.getByTestId('mall-category-drone')).toHaveAttribute('aria-pressed', 'true')
+  test('HOME-005 推荐页移除旧分类入口和两张服务卡，商品流切换类目', async ({ page }) => {
+    await openHome(page)
+    await expect(page.locator('.home-entries__king, .home-entries__card')).toHaveCount(0)
+    await page.getByTestId('home-feed-tab-DRONE').click()
+    await expect(page.locator('[data-testid^="home-feed-product-"]').first()).toBeVisible()
   })
 
-  test('HOME-006 大卡“找专业服务”仍进专业服务频道', async ({ page }) => {
+  test('HOME-006 从顶部仍可进入巡检和体验频道', async ({ page }) => {
     await openHome(page)
-
-    await page.getByTestId('home-card-service').click()
-    await expect(page.getByTestId('home-channel-service')).toHaveClass(
-      /home-header__channel--active/,
-    )
+    await page.getByTestId('home-channel-service').click()
+    await expect(page.getByTestId('inspection-portal')).toBeVisible()
+    await page.getByTestId('home-channel-experience').click()
+    await expect(page.getByTestId('experience-channel')).toBeVisible()
+    await page.getByTestId('home-channel-recommend').click()
+    await page.getByTestId('home-cart').click()
+    await expect(page).toHaveURL(/pages\/cart\/index$/)
   })
 })
 
@@ -183,9 +165,26 @@ test('VIS-HOME 首页在 320/375/430 无横向溢出并留存截图', async ({ p
   for (const width of [320, 375, 430]) {
     await page.setViewportSize({ width, height: 844 })
     await openHome(page)
-    await swipeCarouselTo(page, 'contest')
+    await expect(page.locator('[data-testid^="home-feed-product-"]').first()).toBeVisible()
     await assertNoHorizontalOverflow(page)
+    const cards = page.locator('[data-testid^="home-feed-product-"]')
+    const first = await cards.nth(0).boundingBox()
+    const second = await cards.nth(1).boundingBox()
+    expect(first).not.toBeNull()
+    expect(second).not.toBeNull()
+    expect(Math.abs(first!.y - second!.y)).toBeLessThan(2)
+    expect(second!.x).toBeGreaterThan(first!.x + first!.width - 1)
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await expect(page.getByTestId('home-search-input')).toBeInViewport()
     await page.screenshot({ path: resolve(visualOutput, `home-${width}.png`) })
+    if (width === 375) {
+      await swipeCarouselTo(page, 'study-tour')
+      const slide = page.getByTestId('home-carousel-slide-study-tour')
+      await expect.poll(() => slide.evaluate(el => Math.abs(el.getBoundingClientRect().left - el.closest('uni-swiper')!.getBoundingClientRect().left))).toBeLessThan(1)
+      await page.screenshot({ path: resolve(visualOutput, 'study-tour-375.png') })
+    }
+    await cards.first().evaluate(card => card.scrollIntoView({ block: 'start' }))
+    await page.screenshot({ path: resolve(visualOutput, `feed-${width}.png`) })
   }
 })
 

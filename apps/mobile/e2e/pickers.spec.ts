@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 
 import { BUYER, apiLogin, clearAddresses, type Session } from './support/trade-fixtures'
+import { testApi } from './support/test-stack'
 
 // 公共页面（计划 08 S5-10，画板 MapPick、RegionPick、PhotoViewer、Scan、CityClosed），开发版（预览构建）。
 // uni-button 的禁用在 H5 上只看 disabled 属性（toBeDisabled 读不出来）。
@@ -247,26 +248,26 @@ test.describe('扫一扫（Scan）', () => {
 })
 
 test.describe('城市未开通（CityClosed）', () => {
-  test('PICK-007 城市目录标“筹备中”时首页只留推荐、体验、商城，显示筹备中和全国可用', async ({ page }) => {
+  test('PICK-007 城市目录标“筹备中”时首页只留推荐和体验，显示筹备中和全国可用', async ({ page, request }) => {
     // The operators' status (openapi-platform-city 1.1.0): 东营 marked 筹备中 for this test only.
-    await page.route('**/api/v1/platform/cities', async (route) => {
-      const response = await route.fetch()
-      const body = await response.json()
-      const mark = (city: { code: string; serviceStatus?: string }) => {
-        if (city.code === '370500') city.serviceStatus = 'PREPARING'
-      }
-      body.hotCities.forEach(mark)
-      body.provinces.forEach((province: { cities: { code: string }[] }) => province.cities.forEach(mark))
-      body.openCities = (body.openCities ?? []).filter((city: { code: string }) => city.code !== '370500')
-      await route.fulfill({ response, json: body })
-    })
+    const response = await request.get(testApi + '/api/v1/platform/cities')
+    expect(response.ok()).toBe(true)
+    const body = await response.json()
+    const mark = (city: { code: string; serviceStatus?: string }) => {
+      if (city.code === '370500') city.serviceStatus = 'PREPARING'
+    }
+    body.hotCities.forEach(mark)
+    body.provinces.forEach((province: { cities: { code: string }[] }) => province.cities.forEach(mark))
+    body.openCities = body.openCities.filter((city: { code: string }) => city.code !== '370500')
+    await page.route('**/api/v1/platform/cities', route => route.fulfill({ json: body }))
     await page.goto('/#/pages/home/index')
     const closed = page.getByTestId('city-closed')
     await expect(closed).toBeVisible()
-    await expect(page.getByTestId('city-closed-title')).toHaveText('东营城市站筹备中')
+    await expect(page.getByTestId('city-closed-title')).toContainText('东营城市站筹备中')
+    await page.getByTestId('city-closed-summary').click()
     await expect(closed).toContainText('全国发货商品和线上体验可以正常使用。')
-    await expect(page.locator('.home-header__channel')).toHaveText(['推荐', '商城', '体验'])
-    await expect(page.getByTestId('home-search-input')).toContainText('搜索全国发货商品与线上体验')
+    await expect(page.locator('.home-header__channel')).toHaveText(['推荐', '体验'])
+    await expect(page.getByTestId('home-search-input')).toContainText('搜索全国发货商品')
     await shot(page, 'city-closed')
 
     await page.getByTestId('city-closed-notify').click()
@@ -277,7 +278,7 @@ test.describe('城市未开通（CityClosed）', () => {
     await expect(page.getByTestId('mall-category-course')).toHaveAttribute('aria-pressed', 'true')
 
     // 切换到另一个已开通的城市（开发种子里有已开通城市时）：首页回到完整的频道。
-    await page.getByTestId('home-channel-recommend').click()
+    await page.getByTestId('mall-catalog-back').click()
     const switchButton = page.getByTestId('city-closed-switch')
     if (await switchButton.count()) {
       await switchButton.click()

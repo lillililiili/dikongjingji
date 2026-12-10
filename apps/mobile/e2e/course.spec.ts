@@ -22,7 +22,7 @@ import {
   type Session,
 } from './support/trade-fixtures'
 
-// S5-5 课程（docs/redesign/09-课程实现说明.md）：首页金刚位“培训课程” → 商城“课程”页（子类目、价格排序、线下班进活动）→
+// S5-5 课程（docs/redesign/09-课程实现说明.md）：商城结果的课程类目 → 商城“课程”页（子类目、价格排序、线下班进活动）→
 // 课程详情（先试听、报名弹层）→ 登录 → 收银台 → 支付结果 → 课程学习（播放、播完记进度）→ 申请退款；体验中心“课程试听”；
 // 我的 → 我的课程（附带课程随商城订单完成开通）。真实后端 + 本机模拟微信（FAKE_WECHAT=1）。
 // 示例数据：R__dev_course.sql（无人机飞行原理 线上课 ¥199，试听 2 课；编程机器人入门课随“编程机器人探索套装”附带）。
@@ -136,9 +136,8 @@ test.describe('课程', () => {
     if (buyer) cleanup()
   })
 
-  test('金刚位“培训课程”进商城课程页：线上课、线下班、子类目和价格排序', async ({ page }) => {
-    await open(page, '/pages/home/index')
-    await page.getByTestId('home-king-course').click()
+  test('商城类目链接进课程页：线上课、线下班、子类目和价格排序', async ({ page }) => {
+    await open(page, '/pages/mall/index?category=COURSE')
     await expect(page.getByTestId('course-list')).toBeVisible()
     await expect(page.getByTestId('mall-category-course')).toHaveAttribute('aria-pressed', 'true')
     const fly = page.getByTestId(`course-card-${FLY}`)

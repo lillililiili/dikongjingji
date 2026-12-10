@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
@@ -13,6 +13,7 @@ const props = defineProps<{
   opening: CityOpening
   // An open city to switch to; null hides the button.
   openCityName: string | null
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -31,16 +32,24 @@ const NATIONWIDE = [
 
 const shortName = (name: string): string => (name.length > 2 && name.endsWith('市') ? name.slice(0, -1) : name)
 const title = computed(() => cityClosedTitle(props.cityName, props.opening))
+const expanded = ref(false)
 const switchLabel = computed(() => (props.openCityName ? `切换到${shortName(props.openCityName)}` : ''))
 </script>
 
 <template>
-  <view class="city-closed" data-testid="city-closed">
+  <view class="city-closed" :class="{ 'city-closed--compact': compact }" data-testid="city-closed">
+    <button v-if="compact" class="city-closed__summary" data-testid="city-closed-summary"
+      :aria-expanded="expanded" @click="expanded = !expanded">
+      <LineIcon name="pin" :size="16" color="#b24d14" />
+      <text data-testid="city-closed-title">{{ title }} · 可选全国发货商品</text>
+      <text class="city-closed__toggle">{{ expanded ? '收起' : '查看' }}</text>
+    </button>
+    <template v-if="!compact || expanded">
     <view class="city-closed__card">
       <view class="city-closed__icon">
         <LineIcon :d="HOUSE_ICON" :size="32" color="#ff6a00" :stroke-width="1.8" />
       </view>
-      <text class="city-closed__title" data-testid="city-closed-title">{{ title }}</text>
+      <text v-if="!compact" class="city-closed__title" data-testid="city-closed-title">{{ title }}</text>
       <text class="city-closed__text">本地活动、场馆和本地现货暂未上线。</text>
       <text class="city-closed__text">全国发货商品和线上体验可以正常使用。</text>
       <view class="city-closed__actions">
@@ -65,6 +74,7 @@ const switchLabel = computed(() => (props.openCityName ? `切换到${shortName(p
       </view>
       <LineIcon name="forward" :size="14" color="#91a0b4" :stroke-width="2" />
     </button>
+    </template>
   </view>
 </template>
 
@@ -77,6 +87,13 @@ const switchLabel = computed(() => (props.openCityName ? `切换到${shortName(p
   padding: 2px var(--app-page-horizontal-gutter) 16px;
   color: #202c42;
 }
+.city-closed--compact { padding-bottom: 6px; }
+.city-closed .city-closed__summary {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  min-height: 38px; padding: 7px 12px; box-sizing: border-box;
+  border-radius: 10px; background: #fff7ec; color: #6d462c; font-size: 12px; text-align: left;
+}
+.city-closed__toggle { margin-left: auto; color: #9d430e; white-space: nowrap; }
 
 button {
   margin: 0;

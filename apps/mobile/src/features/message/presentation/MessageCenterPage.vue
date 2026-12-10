@@ -24,6 +24,7 @@ const props = withDefaults(defineProps<{
   state: MessageCenterState
   // null leaves conversations out (public builds, guests).
   conversations?: MessageConversationRow[] | null
+  conversationLoading?: boolean
   conversationError?: boolean
   conversationPagination?: Pick<PagedListState<MessageConversationRow>, 'hasMore' | 'loadingMore' | 'loadMoreFailed'>
   // The category squares to show. Public builds only have 服务进度; 交易物流 and 活动提醒 come with
@@ -59,6 +60,8 @@ function pick(square: MessageSquare): void {
 const ready = computed(() => (props.state.kind === 'ready' ? props.state : null))
 const chatPage = computed(() => filter.value ? null : props.conversationPagination)
 const hasMore = computed(() => ready.value?.hasMore || chatPage.value?.hasMore)
+const hasUnreadConversations = computed(() => (props.conversations ?? []).some((row) => row.unreadCount > 0))
+const canMarkAllRead = computed(() => Boolean(ready.value && (ready.value.unreadCount > 0 || hasUnreadConversations.value)))
 const unreadOf = (square: MessageSquare): number => {
   const current = ready.value
   return current ? squareUnread(current.items, current.hasMore, square) : 0
@@ -80,7 +83,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
       <view class="message-center__header">
         <text class="message-center__title">消息</text>
         <button
-          v-if="state.kind === 'ready' && state.unreadCount > 0"
+          v-if="canMarkAllRead"
           class="message-center__read-all"
           data-testid="message-read-all"
           @click="emit('markAllRead')"
@@ -152,7 +155,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
       </button>
     </view>
 
-    <view v-else-if="state.kind === 'loading'" class="message-center__list" data-testid="message-loading" aria-label="正在加载">
+    <view v-else-if="state.kind === 'loading' || (conversationLoading && rows.length === 0 && !filter)" class="message-center__list" data-testid="message-loading" aria-label="正在加载">
       <view v-for="index in 4" :key="index" class="message-center__skeleton" />
     </view>
 

@@ -61,9 +61,9 @@ async function selectDayWhere(
 }
 
 test.describe('体验频道', () => {
-  test('EXP-001 首页大卡“去体验” → 体验频道，列出线上体验并可按形式筛选', async ({ page }) => {
+  test('EXP-001 首页体验页签 → 体验频道，列出线上体验并可按形式筛选', async ({ page }) => {
     await openHome(page)
-    await page.getByTestId('home-card-experience').click()
+    await page.getByTestId('home-channel-experience').click()
 
     await expect(page.getByTestId('home-channel-experience')).toHaveClass(
       /home-header__channel--active/,

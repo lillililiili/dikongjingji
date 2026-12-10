@@ -8,6 +8,7 @@ import {
   type HomeRecommendContent,
 } from '../application/home-recommend'
 import { createHomeRecommendApi } from '../data/home-recommend-api'
+import { loadHomeCarousel } from '../data/home-carousel-api'
 
 const venueDto = {
   venueId: 'b2000000-0000-4000-8000-000000000001',
@@ -145,5 +146,40 @@ describe('today slot labels', () => {
   it('formats the start time in Beijing time and the seats left', () => {
     expect(formatTodaySlotTime({ ...slot, startsAt: '2026-11-17T06:00:00Z' })).toBe('14:00 场')
     expect(formatTodaySeats(slot)).toBe('余 6 位')
+  })
+})
+
+describe('home carousel api', () => {
+  it('maps MALL, SERVICE, ACTIVITY and EXPERIENCE targets and drops hidden channels on public builds', async () => {
+    const base = {
+      tag: '精选',
+      titleLines: ['智能巡检', '隐患早发现'] as const,
+      descriptionLines: ['巡检机器人', '安全高效'] as const,
+      actionLabel: '立即查看',
+      imageUrl: 'https://media.example.com/ops-media/00000000-0000-4000-8000-000000000001.jpg',
+      imageAlt: '横幅',
+      tone: 'SKY' as const,
+    }
+    const request = vi.fn().mockResolvedValue({
+      items: [
+        { ...base, id: 'mall', target: 'MALL' as const },
+        { ...base, id: 'service', target: 'SERVICE' as const },
+        { ...base, id: 'activity', target: 'ACTIVITY' as const },
+        { ...base, id: 'experience', target: 'EXPERIENCE' as const },
+      ],
+    })
+
+    const previewSlides = await loadHomeCarousel('370100', true, request)
+    expect(previewSlides.map((item) => [item.id, item.target])).toEqual([
+      ['mall', { type: 'CHANNEL', channel: 'MALL' }],
+      ['service', { type: 'CHANNEL', channel: 'SERVICE' }],
+      ['activity', { type: 'CHANNEL', channel: 'ACTIVITY' }],
+      ['experience', { type: 'CHANNEL', channel: 'EXPERIENCE' }],
+    ])
+
+    const publicSlides = await loadHomeCarousel('370100', false, request)
+    expect(publicSlides.map((item) => [item.id, item.target])).toEqual([
+      ['service', { type: 'CHANNEL', channel: 'SERVICE' }],
+    ])
   })
 })

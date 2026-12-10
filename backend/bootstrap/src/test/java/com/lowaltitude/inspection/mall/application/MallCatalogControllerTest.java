@@ -35,7 +35,7 @@ class MallCatalogControllerTest {
         when(service.listProducts(new MallProductSearch(
                 "370500", "ROBOT", "编程", List.of("BUY", "RENT"), List.of("ONLINE_EXPERIENCE"),
                 List.of("LOCAL_STORE"), 10000L, 500000L, "PRICE_ASC", 2, 10,
-                UUID.fromString("c1000000-0000-4000-8000-000000000001")))).thenReturn(new MallProductPageView(
+                UUID.fromString("c1000000-0000-4000-8000-000000000001"), "LOCAL"))).thenReturn(new MallProductPageView(
                 2, 10, 11, false,
                 List.of(new MallProductCardView(
                         PRODUCT_ID, MallCategory.ROBOT, "编程机器人探索套装", null, MallSaleMode.BUY,
@@ -49,6 +49,7 @@ class MallCatalogControllerTest {
                         .param("saleModes", "BUY", "RENT")
                         .param("experienceBadges", "ONLINE_EXPERIENCE")
                         .param("merchantKinds", "LOCAL_STORE")
+                        .param("shelf", "LOCAL")
                         .param("minPriceMinor", "10000")
                         .param("maxPriceMinor", "500000")
                         .param("merchantId", "c1000000-0000-4000-8000-000000000001")

@@ -2,7 +2,8 @@
 import { onLoad } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 
-import { openHomeMall } from '@/app-shell/navigation/home-entry'
+import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
+import { buildMallCatalogUrl } from '@/features/mall/navigation/mall-routes'
 import { buildDemandPublishUrl } from '@/features/demand/navigation/demand-routes'
 import { buildPortalSearchUrl } from '@/features/inspection/application/portal/build-portal-navigation'
 import { SEARCH_PREVIEW_ENABLED } from '@/features/search/application/search-preview'
@@ -11,6 +12,7 @@ import { searchApi } from '@/features/search/data/search-api-client'
 import type { SearchScope } from '@/features/search/domain/search'
 import {
   SEARCH_PRE_PATH,
+  SEARCH_RESULTS_PATH,
   buildSearchPreUrl,
   buildSearchResultsUrl,
   parseSearchTarget,
@@ -19,6 +21,7 @@ import SearchResultsPage from '@/features/search/presentation/SearchResultsPage.
 import SearchUnavailable from '@/features/search/presentation/SearchUnavailable.vue'
 import { buildSupportOpenUrl } from '@/features/support/navigation/support-routes'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
+import { pageSearchKeyword } from '@/shared/search/page-search-keyword'
 import {
   GLOBAL_RECENT_SEARCH_KEY,
   createRecentSearches,
@@ -32,7 +35,11 @@ const scope = ref<SearchScope>('ALL')
 const cityCode = computed(() => searchCityOrDefault(cityStore.currentCity)?.code ?? null)
 
 onLoad((query) => {
-  const target = parseSearchTarget(query)
+  const target = parseSearchTarget({ ...query, keyword: pageSearchKeyword(query, SEARCH_RESULTS_PATH) })
+  if (SEARCH_PREVIEW_ENABLED && MALL_PREVIEW_ENABLED && target.scope === 'PRODUCT') {
+    uni.redirectTo({ url: buildMallCatalogUrl({ keyword: target.keyword }) })
+    return
+  }
   keyword.value = target.keyword
   scope.value = target.scope
   loaded.value = true
@@ -65,7 +72,7 @@ function open(url: string): void {
 // The channel's own list, with its filters, sorting and paging.
 function openChannel(target: 'PRODUCT' | 'SERVICE'): void {
   if (target === 'PRODUCT') {
-    openHomeMall({ keyword: keyword.value })
+    open(buildMallCatalogUrl({ keyword: keyword.value }))
     return
   }
   uni.navigateTo({ url: buildPortalSearchUrl(cityCode.value ?? undefined, keyword.value) })

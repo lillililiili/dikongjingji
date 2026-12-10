@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { describeSearchGroups, hasSearchResults, type SearchGroupView, type SearchRow } from '../application/search-view'
@@ -9,10 +10,6 @@ import { SEARCH_SCOPE_LABELS, type SearchResult, type SearchScope } from '../dom
 import SearchHighlight from './SearchHighlight.vue'
 import SearchScopeTabs from './SearchScopeTabs.vue'
 
-// Board MallSearch (结果页, same number as SearchPre): the keyword box that leads back to change
-// it, the scope tabs, then one white card per group. 综合 shows a few of each with 查看全部 to that
-// tab; one tab shows up to twenty and, for products and inspection services, a link to the
-// channel's own list to filter, sort and page (the channels' 在本频道搜). Nothing found offers 发布采购需求 and 联系客服.
 const props = defineProps<{
   api: SearchApi
   cityCode: string
@@ -60,6 +57,10 @@ async function load(): Promise<void> {
 
 function selectScope(next: SearchScope): void {
   if (next === scope.value) return
+  if (next === 'PRODUCT' && MALL_PREVIEW_ENABLED) {
+    emit('channel', 'PRODUCT')
+    return
+  }
   scope.value = next
   emit('scopeChange', next)
 }
@@ -67,12 +68,6 @@ function selectScope(next: SearchScope): void {
 // 查看全部 on a group of 综合 switches to that tab (board MallSearch).
 function showAll(group: SearchGroupView): void {
   selectScope(group.scope)
-}
-
-// On the 商品 and 服务 tabs the channel's own list can filter, sort and page the same words.
-function moreInChannel(group: SearchGroupView): 'PRODUCT' | 'SERVICE' | null {
-  if (scope.value === 'ALL' || group.rows.length === 0) return null
-  return group.scope === 'PRODUCT' || group.scope === 'SERVICE' ? group.scope : null
 }
 
 function openRow(row: SearchRow): void {
@@ -248,12 +243,12 @@ void load()
           </template>
 
           <button
-            v-if="moreInChannel(group)"
+            v-if="scope === 'SERVICE' && group.scope === 'SERVICE'"
             class="search-results__channel"
-            :data-testid="`search-group-${group.scope.toLowerCase()}-channel`"
-            @click="emit('channel', group.scope as 'PRODUCT' | 'SERVICE')"
+            data-testid="search-group-service-channel"
+            @click="emit('channel', 'SERVICE')"
           >
-            {{ group.scope === 'PRODUCT' ? '到商城里筛选、排序' : '到巡检服务目录里筛选' }} ›
+            到巡检服务目录里筛选 ›
           </button>
         </view>
         <text v-if="scope !== 'ALL'" class="search-results__end" data-testid="search-results-end">

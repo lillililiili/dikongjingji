@@ -3,7 +3,6 @@ import { resolve } from 'node:path'
 
 import { expect, test, type Page, type Response } from '@playwright/test'
 
-import { swipeKingEntries } from './support/home-carousel'
 
 const visualOutput = resolve(
   __dirname,
@@ -156,12 +155,11 @@ test.describe('底栏', () => {
 })
 
 test.describe('首页频道', () => {
-  test('NAV-005 九个频道按序显示，冷启动停在推荐', async ({ page }) => {
+  test('NAV-005 四个频道按序显示，冷启动停在推荐', async ({ page }) => {
     await openHome(page)
 
     await expect(page.locator('.home-header__channel')).toHaveText([
       '推荐',
-      '商城',
       '专业服务',
       '赛事研学',
       '体验',
@@ -173,13 +171,13 @@ test.describe('首页频道', () => {
 
   test('NAV-006 切频道换占位词和内容，底栏停在首页', async ({ page }) => {
     await openHome(page)
-    const input = page.getByTestId('home-search-input').locator('input')
     const placeholder = page.getByTestId('home-search-input')
-    await expect(placeholder).toContainText('搜索智能机器人、巡检服务或研学')
+    await expect(placeholder).toContainText('搜索无人机、机器人、配件')
 
     await page.getByTestId('home-channel-service').click()
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
-    await expect(placeholder).toContainText('搜索机器人巡检服务、场景或关键词')
+    await expect(placeholder).toContainText('搜索巡检、航拍等服务')
+    await expect(placeholder.locator('input')).toHaveCount(0)
     await expectRootBar(page, 'home')
 
     await page.getByTestId('home-channel-activity').click()
@@ -188,10 +186,8 @@ test.describe('首页频道', () => {
     await expect(placeholder).toContainText('搜索机器人赛事、培训、研学')
     await expectRootBar(page, 'home')
 
-    // 预览构建里除专业服务以外的搜索框是去搜索页的入口（计划 08 S5-1），没有可输入的框。
-    await expect(input).toHaveCount(0)
-    await page.getByTestId('home-channel-mall').click()
-    await expect(placeholder).toContainText('搜索机器人、配件或课程')
+    await expect(placeholder.locator('input')).toHaveCount(0)
+    await expect(page.getByTestId('home-channel-mall')).toHaveCount(0)
   })
 
   test('NAV-007 选中靠前的频道时频道行不跳动', async ({ page }) => {
@@ -287,30 +283,30 @@ test.describe('巡检入口', () => {
     await expectRootBar(page, 'home')
   })
 
-  test('GOLD-002 推荐频道大卡“找专业服务” → 巡检 → 搜索 → 目录', async ({
+  test('GOLD-002 首页专业服务页签 → 查看全部巡检服务 → 目录内搜索', async ({
     page,
   }) => {
     await openHome(page)
-    await page.getByTestId('home-card-service').click()
+    await page.getByTestId('home-channel-service').click()
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
     await expect(page.getByTestId('home-channel-service')).toHaveClass(
       /home-header__channel--active/,
     )
 
-    const input = page.getByTestId('home-search-input').locator('input')
-    await input.fill(' 电力 ')
-    await input.press('Enter')
-
+    await page.getByTestId('portal-view-all').click()
     await expect(page.getByTestId('inspection-catalog')).toBeVisible()
     await expect(page).toHaveURL(/cityCode=370500/)
-    await expect(
-      page.getByTestId('catalog-search-input').locator('input'),
-    ).toHaveValue('电力')
+    const input = page.getByTestId('catalog-search-input').locator('input')
+    await input.fill(' 电力 ')
+    const searched = page.waitForResponse(servicesResponse({ cityCode: '370500', keyword: '电力' }))
+    await input.press('Enter')
+    expect((await searched).status()).toBe(200)
+    await expect(input).toHaveValue('电力')
   })
 
-  test('GOLD-003 推荐频道大卡“找专业服务”直达频道', async ({ page }) => {
+  test('GOLD-003 首页专业服务页签直达频道', async ({ page }) => {
     await openHome(page)
-    await page.getByTestId('home-card-service').click()
+    await page.getByTestId('home-channel-service').click()
 
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
     await expect(page.getByTestId('home-channel-service')).toHaveClass(
@@ -359,12 +355,12 @@ test.describe('巡检入口', () => {
     await page.setViewportSize(SHORT_SCREEN)
     await enterServiceChannel(page)
     await expect(page.getByTestId('portal-view-all')).toBeVisible()
-    await page.getByTestId('home-channel-mall').evaluate((button: HTMLElement) => {
+    await page.getByTestId('home-channel-activity').evaluate((button: HTMLElement) => {
       window.scrollTo(0, 300)
       if (window.scrollY !== 300) throw new Error('巡检内容尚不足一屏')
       button.click()
     })
-    await expect(page.getByTestId('mall-channel')).toBeVisible()
+    await expect(page.getByTestId('activity-channel')).toBeVisible()
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
     await page.getByTestId('home-channel-service').click()
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(300)
@@ -409,29 +405,21 @@ test.describe('推荐频道', () => {
   // NAV-018 (Banner 按钮不带走未提交的搜索词) moved to public-build.spec.ts as PUB-006:
   // preview builds show the carousel in the banner's place, public builds still show the banner.
 
-  test('NAV-020 金刚区在隐藏状态挂载后切回推荐仍可翻页和点击', async ({ page }) => {
+  test('NAV-020 从巡检返回推荐后可切换商品类目并进入详情', async ({ page }) => {
     await page.goto('/#/pages/service/index')
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
-
     await page.getByTestId('home-channel-recommend').click()
-    await expect(page.getByTestId('home-king-contest')).toBeInViewport()
-    await expect(page.locator('.home-entries__dot')).toHaveCount(2)
-
-    await swipeKingEntries(page)
-    await expect(page.locator('.home-entries__dot').nth(1)).toHaveClass(/home-entries__dot--active/)
-    await page.getByTestId('home-king-venue').click()
-    await expect(page.getByTestId('experience-channel')).toBeVisible()
+    await page.getByTestId('home-feed-tab-ROBOT').click()
+    await page.locator('[data-testid^="home-feed-product-"]').first().click()
+    await expect(page.getByTestId('mall-product-name')).toBeVisible()
   })
 
-  test('NAV-019 内容加载失败时入口仍然可用', async ({ page }) => {
-    await page.route(`**${PORTAL_PATH}?**`, (route) =>
-      route.abort('internetdisconnected'),
-    )
+  test('NAV-019 商品接口异常时仍可从顶部进入赛事研学', async ({ page }) => {
+    await page.route('**/api/v1/mall/products?**', route => route.abort('internetdisconnected'))
     await page.goto('/#/pages/home/index')
-
-    await expect(page.getByText('首页内容加载失败，请稍后重试')).toBeVisible()
-    await expect(page.getByTestId('home-king-contest')).toBeVisible()
-    await expect(page.getByTestId('home-card-service')).toBeVisible()
+    await expect(page.getByTestId('home-feed-retry')).toBeVisible()
+    await page.getByTestId('home-channel-activity').click()
+    await expect(page.getByTestId('activity-channel')).toBeVisible()
   })
 })
 
@@ -466,7 +454,7 @@ test.describe('旧路由', () => {
     )
   })
 
-  test('NAV-021 定位未完成时先等城市，不把 M01 和目录带进错误态', async ({ page }) => {
+  test('NAV-021 定位期间可以进入服务搜索，返回后巡检入口按已确定的城市加载', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'geolocation', {
         value: {
@@ -484,8 +472,8 @@ test.describe('旧路由', () => {
     await expect(page.getByTestId('home-city-pending')).toBeVisible()
     await expect(page.getByTestId('portal-retry')).toHaveCount(0)
     await page.getByTestId('home-search-submit').click()
-    await expect(page.locator('.city-sheet')).toBeVisible()
-    await page.locator('.city-sheet__close').click()
+    await expect(page).toHaveURL(/pages\/search\/index\?scope=SERVICE$/)
+    await page.getByTestId('search-pre-back').click()
 
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
     await expect(page.getByTestId('portal-category-power')).toBeVisible()
@@ -494,12 +482,11 @@ test.describe('旧路由', () => {
 })
 
 test.describe('专业服务子类型', () => {
-  test('NAV-022 非巡检类型接管搜索框，离开频道后回到巡检', async ({ page }) => {
+  test('NAV-022 航拍页签从统一搜索返回后仍在航拍，离开专业服务频道再进入回到巡检', async ({ page }) => {
     await enterServiceChannel(page)
     const placeholder = page.getByTestId('home-search-input')
 
     await page.getByTestId('service-type-aerial').click()
-    await expect(placeholder).toContainText('搜索航拍服务、场景或关键词')
     await expect(page.getByTestId('service-entry-aerial')).toBeVisible()
     // 发布需求 opens the demand form with the type picked (F1, preview builds); a guest signs in
     // first and comes back to it. demand.spec.ts follows the form itself.
@@ -507,27 +494,24 @@ test.describe('专业服务子类型', () => {
     await expect(page).toHaveURL(/login\?returnUrl=.*demand.*publish.*AERIAL/)
     await page.goBack()
     await expect(page.getByTestId('service-type-aerial')).toHaveClass(/service-channel__type--active/)
-    // The search box of a type opens that type's catalog (F2); proservice.spec.ts follows it.
     await page.getByTestId('home-search-submit').click()
-    await expect(page).toHaveURL(/proservice\/catalog\?type=AERIAL&cityCode=/)
-    await page.getByTestId('pro-catalog-back').click()
+    await expect(page).toHaveURL(/pages\/search\/index\?scope=SERVICE$/)
+    await expect(page.getByTestId('search-scope-service')).toHaveAttribute('aria-selected', 'true')
+    await page.getByTestId('search-pre-back').click()
     await expect(page.getByTestId('service-type-aerial')).toHaveClass(/service-channel__type--active/)
-    await expect(placeholder).toContainText('搜索航拍服务、场景或关键词')
     await expect(page.getByTestId('service-entry-aerial')).toBeVisible()
 
     await page.getByTestId('service-type-survey').click()
     await expect(page.getByTestId('service-entry-survey')).toBeVisible()
-    await expect(placeholder).toContainText('搜索测绘服务')
 
     await page.getByTestId('home-channel-recommend').click()
-    await expect(placeholder).toContainText('搜索智能机器人、巡检服务或研学')
+    await expect(placeholder).toContainText('搜索无人机、机器人、配件')
 
-    await page.getByTestId('home-card-service').click()
+    await page.getByTestId('home-channel-service').click()
     await expect(page.getByTestId('service-type-inspection')).toHaveClass(
       /service-channel__type--active/,
     )
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
-    await expect(placeholder).toContainText('搜索机器人巡检服务、场景或关键词')
   })
 })
 
@@ -563,7 +547,7 @@ test('VIS-001 320/375/430 视口无横向溢出并留存截图', async ({ page }
     await page.setViewportSize({ width, height: 844 })
     await openHome(page)
     await page.getByTestId('home-channel-recommend').click()
-    await expect(page.getByTestId('home-king-contest')).toBeVisible()
+    await expect(page.getByTestId('home-product-feed')).toBeVisible()
     await assertNoHorizontalOverflow(page)
     await page.screenshot({
       path: resolve(visualOutput, `home-recommend-${width}.png`),

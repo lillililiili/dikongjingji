@@ -124,6 +124,10 @@ class NotificationServiceTest {
         assertThat(service.unreadCount(SOMEONE_ELSE).count()).isEqualTo(1);
         assertThat(service.recordUnlessUnread(reply(ME, "support-message:5", NOW, "商家回复了你"))).isTrue();
         assertThat(service.unreadCount(ME).count()).isEqualTo(1);
+        // 客服回复提醒仅用于推送与总未读角标，不在站内信分页列表里重复展示。
+        assertThat(service.list(ME, 1, 20).total()).isZero();
+        assertThat(service.list(ME, 1, 20).items()).isEmpty();
+        assertThat(service.list(ME, 1, 20).unreadCount()).isEqualTo(1);
         // 客服消息只能走这条路。
         assertThatThrownBy(() -> service.record(reply(ME, "support-message:6", NOW, "商家回复了你")))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -287,7 +291,7 @@ class NotificationServiceTest {
 
         @Override
         public long count(UUID recipientId, boolean systemNotices) {
-            return visible(recipientId, systemNotices).size();
+            return listed(recipientId, systemNotices).size();
         }
 
         @Override
@@ -297,7 +301,7 @@ class NotificationServiceTest {
 
         @Override
         public List<MessageRow> findPage(UUID recipientId, int limit, int offset, boolean systemNotices) {
-            return visible(recipientId, systemNotices).stream()
+            return listed(recipientId, systemNotices).stream()
                     .sorted((left, right) -> Integer.compare(right.order, left.order))
                     .skip(offset)
                     .limit(limit)
@@ -342,6 +346,12 @@ class NotificationServiceTest {
                 }
             }
             return updated;
+        }
+
+        private List<Stored> listed(UUID recipientId, boolean systemNotices) {
+            return visible(recipientId, systemNotices).stream()
+                    .filter(row -> row.notification.category() != NotificationCategory.CUSTOMER_SERVICE)
+                    .toList();
         }
 
         private List<Stored> visible(UUID recipientId, boolean systemNotices) {

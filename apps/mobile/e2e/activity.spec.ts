@@ -92,10 +92,9 @@ test.describe('赛事研学频道', () => {
     await expect(page.getByTestId('root-tab-home')).toHaveClass(/root-tab-bar__item--active/)
   })
 
-  test('ACT-002 金刚位“赛事报名” → 赛事研学频道', async ({ page }) => {
+  test('ACT-002 首页赛事研学入口 → 赛事研学频道', async ({ page }) => {
     await openHome(page)
-    // The entry sits on the second page of the king area, off screen until swiped to.
-    await page.getByTestId('home-king-contest').dispatchEvent('click')
+    await page.getByTestId('home-channel-activity').click()
 
     await expect(page.getByTestId('activity-channel')).toBeVisible()
     await expect(page.locator('.activity-card').first()).toBeVisible()

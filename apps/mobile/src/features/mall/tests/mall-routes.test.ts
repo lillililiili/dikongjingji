@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
+import { pageSearchKeyword } from '@/shared/search/page-search-keyword'
 import {
   isRootTabReturnUrl,
   normalizeInspectionReturnUrl,
@@ -10,15 +11,53 @@ import {
   buildAddressBookUrl,
   buildBuyNowCheckoutUrl,
   buildCartCheckoutUrl,
+  buildMallCatalogUrl,
   buildMallInquiryQuotesUrl,
   buildMallInquiryUrl,
   buildMallProductUrl,
   buildQuoteCheckoutUrl,
+  parseMallCatalogTarget,
   parseMallInquiryTarget,
 } from '../navigation/mall-routes'
 import pagesJson from '../../../pages.json?raw'
 
 describe('mall routes', () => {
+  it('links to the original mall page with a keyword or a category and accepts legacy links', () => {
+    expect(buildMallCatalogUrl()).toBe('/pages/mall/index')
+    expect(buildMallCatalogUrl({ keyword: ' 机器人 & 配件 ', category: 'ROBOT' }))
+      .toBe('/pages/mall/index?keyword=' + encodeURIComponent('机器人 & 配件') + '&category=ROBOT')
+    expect(parseMallCatalogTarget({ keyword: '机器人 & 配件', category: 'ROBOT' }))
+      .toEqual({ keyword: '机器人 & 配件', category: 'ROBOT' })
+    expect(parseMallCatalogTarget({ keyword: 'X%20', category: 'invalid' })).toEqual({ keyword: 'X%20', category: null })
+    expect(parseMallCatalogTarget(undefined)).toEqual({ keyword: '', category: null })
+  })
+  it('preserves percent escapes in H5 product model searches', () => {
+    const path = '/pages/mall/index'
+    vi.stubGlobal('window', { location: { hash: '#' + buildMallCatalogUrl({ keyword: 'X%20A&B' }) } })
+    try {
+      expect(pageSearchKeyword({ keyword: 'X A&B' }, path)).toBe('X%20A&B')
+      expect(pageSearchKeyword({ keyword: '原文' }, '/pages/search/index')).toBe('原文')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+  it('reads a uni-app navigation correctly and canonicalizes its shareable H5 URL', () => {
+    const path = '/pages/mall/index'
+    const word = '测绘 %20 配件'
+    const route = path + '?keyword=' + encodeURIComponent(encodeURIComponent(word))
+    const state = { __type__: 'navigateTo', current: route }
+    const replaceState = vi.fn()
+    vi.stubGlobal('window', {
+      location: new URL('https://example.test/#' + route),
+      history: { state, replaceState },
+    })
+    try {
+      expect(pageSearchKeyword({ keyword: word }, path)).toBe(word)
+      expect(replaceState.mock.calls[0][2].hash).toBe('#' + buildMallCatalogUrl({ keyword: word }))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
   it('carries only stable ids', () => {
     expect(buildCartCheckoutUrl(['c1', 'c2'], '370500')).toBe('/pages/cart/checkout?items=c1,c2&cityCode=370500')
     expect(buildBuyNowCheckoutUrl('o 1', 2, '370500')).toBe('/pages/cart/checkout?offerId=o%201&quantity=2&cityCode=370500')

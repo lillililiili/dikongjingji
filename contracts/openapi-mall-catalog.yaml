@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Mall Catalog API
-  version: 1.5.0
+  version: 1.6.0
   description: >-
     1.4.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
 
@@ -80,6 +80,17 @@ paths:
             maxItems: 8
             items:
               $ref: "#/components/schemas/MallMerchantKind"
+        - name: shelf
+          in: query
+          required: false
+          description: >-
+            Recommendation shelf. LOCAL counts offers explicitly supplied in the selected city;
+            NATIONWIDE counts nationwide offers with express delivery; CITY includes both.
+            Price and seller count use matching offers only. BUY offers with zero stock are
+            excluded. Omit to browse the full catalog.
+          schema:
+            type: string
+            enum: [CITY, LOCAL, NATIONWIDE]
         - name: merchantId
           in: query
           required: false
@@ -276,6 +287,7 @@ components:
           minimum: 0
           description: Lowest listed price in the city in the minor unit; null when every offer is by inquiry
         unit:
+          description: The pricing period of the offer that supplies fromAmountMinor.
           $ref: "#/components/schemas/MallPriceUnit"
         multiplePrices:
           type: boolean

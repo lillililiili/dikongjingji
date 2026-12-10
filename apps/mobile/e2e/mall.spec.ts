@@ -19,8 +19,7 @@ async function openHome(page: Page): Promise<void> {
 }
 
 async function openMallChannel(page: Page): Promise<void> {
-  await openHome(page)
-  await page.getByTestId('home-channel-mall').click()
+  await page.goto('/#/pages/mall/index')
   await expect(page.getByTestId('mall-channel')).toBeVisible()
   await expect(page.locator('.mall-card').first()).toBeVisible()
 }
@@ -55,9 +54,9 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 test.describe('商城频道', () => {
-  test('MALL-000 商城旧链接打开首页商城频道', async ({ page }) => {
+  test('MALL-000 商城旧链接打开独立商品列表', async ({ page }) => {
     await page.goto('/#/pages/mall/index')
-    await expect(page.getByTestId('home-channel-mall')).toHaveClass(/home-header__channel--active/)
+    await expect(page.getByTestId('mall-channel')).toBeVisible()
     await expect(page.locator('.mall-card').first()).toBeVisible()
   })
 
@@ -71,7 +70,7 @@ test.describe('商城频道', () => {
     expect(errors).toEqual([])
   })
 
-  test('MALL-001 首页频道“商城”列出本城在售商品，滚到底加载下一页', async ({ page }) => {
+  test('MALL-001 商品目录列出本城在售商品，滚到底加载下一页', async ({ page }) => {
     await openMallChannel(page)
 
     await expect(page.getByTestId('home-channel-placeholder')).toHaveCount(0)
@@ -85,8 +84,7 @@ test.describe('商城频道', () => {
       '无人机',
     ])
     await expect(page.locator('.mall-card')).toHaveCount(10)
-    await expect(page.getByTestId('home-search-input')).toContainText('搜索机器人、配件或课程')
-    await expect(page.getByTestId('root-tab-home')).toHaveClass(/root-tab-bar__item--active/)
+    await expect(page.getByTestId('mall-catalog-search')).toBeVisible()
 
     await scrollToBottom(page)
     await expect(page.locator('.mall-card')).toHaveCount(12)
@@ -161,24 +159,12 @@ test.describe('商城频道', () => {
     await expect(page.locator('.mall-card__name').first()).toHaveText('编程机器人探索套装')
   })
 
-  test('MALL-005 金刚位“机器人”“培训课程”直接进到商城的对应类目', async ({ page }) => {
-    await openHome(page)
-    await page.getByTestId('home-king-robot').click()
-
-    await expect(page.getByTestId('home-channel-mall')).toHaveClass(/home-header__channel--active/)
+  test('MALL-005 类目链接打开原商城对应类目，列表允许继续切换', async ({ page }) => {
+    await page.goto('/#/pages/mall/index?category=ROBOT')
     await expect(page.getByTestId('mall-category-robot')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('.mall-card')).toHaveCount(2)
-
-    await page.getByTestId('home-channel-recommend').click()
-    await page.getByTestId('home-king-course').click()
-    await expect(page.getByTestId('mall-category-course')).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('mall-category-course').click()
     await expect(page.getByTestId('course-list')).toBeVisible()
-
-    // Asking for the same category again still selects it after the user moved to another tab.
-    await page.getByTestId('mall-category-all').click()
-    await page.getByTestId('home-channel-recommend').click()
-    await page.getByTestId('home-king-course').click()
-    await expect(page.getByTestId('mall-category-course')).toHaveAttribute('aria-pressed', 'true')
   })
 
   test('MALL-006 列表加载失败可重试', async ({ page }) => {
@@ -186,8 +172,7 @@ test.describe('商城频道', () => {
     await page.route('**/api/v1/mall/products?**', (route: Route) =>
       failing ? route.abort('internetdisconnected') : route.continue())
 
-    await openHome(page)
-    await page.getByTestId('home-channel-mall').click()
+    await page.goto('/#/pages/mall/index')
     await expect(page.getByTestId('mall-list-error')).toContainText('商品加载失败')
 
     failing = false
@@ -196,8 +181,7 @@ test.describe('商城频道', () => {
   })
 })
 
-// 搜索和筛选（计划 §15.2）。预览构建里商城频道的搜索框先进搜索前置页（计划 08 S5-1，落在“商品”范围），
-// 结果页的“到商城里筛选、排序”回到商城频道按关键词搜；筛选在页内面板里选。
+// 从推荐页提交搜索后，在原商城列表操作关键词、筛选及排序。
 test.describe('商城搜索与筛选', () => {
   const names = (page: Page) => page.locator('.mall-card__name')
 
@@ -207,12 +191,11 @@ test.describe('商城搜索与筛选', () => {
     const input = page.getByTestId('search-pre-input').locator('input')
     await input.fill(keyword)
     await input.press('Enter')
-    await page.getByTestId('search-group-product-channel').click()
     await expect(page.getByTestId('mall-channel')).toBeVisible()
   }
 
-  test('MALL-201 商城频道的搜索经搜索页回到频道按名称和简介搜，标签可单独移除', async ({ page }) => {
-    await openMallChannel(page)
+  test('MALL-201 推荐页搜索直达商城按名称和简介搜，标签可单独移除', async ({ page }) => {
+    await openHome(page)
     const requests: URL[] = []
     page.on('request', (request) => {
       const url = new URL(request.url())
@@ -231,18 +214,14 @@ test.describe('商城搜索与筛选', () => {
     // 移除标签：搜索结束，搜索框回到占位词，类目保留。
     await page.getByTestId('mall-chip-keyword').click()
     await expect(page.getByTestId('mall-chips')).toHaveCount(0)
-    await expect(page.getByTestId('home-search-input')).toContainText('搜索')
     await expect(names(page)).toHaveCount(4)
   })
 
-  test('MALL-202 % 按字面搜：搜索页的商品页签说没有相关商品', async ({ page }) => {
-    await openMallChannel(page)
-
-    await page.getByTestId('home-search-input').click()
-    const input = page.getByTestId('search-pre-input').locator('input')
-    await input.fill('%')
-    await input.press('Enter')
-    await expect(page.getByTestId('search-results-scope-empty')).toHaveText('没有找到相关商品')
+  test('MALL-202 百分号按字面搜索，在商品结果页显示空状态', async ({ page }) => {
+    await openHome(page)
+    await searchFromHome(page, '%')
+    await expect(page.getByTestId('mall-search-empty')).toBeVisible()
+    await expect(page.getByTestId('mall-chip-keyword')).toContainText('%')
   })
 
   test('MALL-203 筛选面板：多选、按钮上的件数、应用后出标签和计数', async ({ page }) => {
@@ -307,20 +286,19 @@ test.describe('商城搜索与筛选', () => {
     await expect(names(page)).toHaveCount(10)
   })
 
-  test('MALL-205 切到别的频道，搜索结束，筛选保留', async ({ page }) => {
-    await openMallChannel(page)
+  test('MALL-205 搜索后筛选租赁商品，详情返回保留关键词与筛选', async ({ page }) => {
+    await openHome(page)
+    await searchFromHome(page, '无人机')
     await page.getByTestId('mall-filter-open').click()
     await page.getByTestId('mall-filter-rent').click()
     await page.getByTestId('mall-filter-apply').click()
-    await searchFromHome(page, '无人机')
     await expect(names(page)).toHaveCount(2)
-
-    await page.getByTestId('home-channel-recommend').click()
-    await page.getByTestId('home-channel-mall').click()
-
-    await expect(page.getByTestId('mall-chip-keyword')).toHaveCount(0)
+    await page.locator('.mall-card').first().click()
+    await expect(page.getByTestId('mall-product-name')).toBeVisible()
+    await page.getByTestId('mall-product-back').click()
+    await expect(page.getByTestId('mall-chip-keyword')).toContainText('无人机')
     await expect(page.getByTestId('mall-chip-salemodes-rent')).toBeVisible()
-    await expect(names(page)).toHaveCount(4)
+    await expect(names(page)).toHaveCount(2)
   })
 
   test('MALL-206 筛选面板在 320 宽不溢出，选项不折成竖排', async ({ page }) => {

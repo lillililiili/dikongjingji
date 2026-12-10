@@ -63,13 +63,13 @@ describe('root page AppHeader consistency', () => {
     expect(appHeaderSource).not.toContain('margin-left: calc((100% - 100vw) / 2)')
   })
 
-  it('uses one primary Banner height token on Home and Mall', () => {
+  it('uses HomeCarousel on Home and the primary Banner height token on Mall', () => {
     expect(appSource).toContain('--app-primary-banner-height: 248rpx')
     expect(heroBannerSource).toMatch(/height:\s*var\(--app-primary-banner-height\)/)
 
-    for (const source of [homePageSource, mallPageSource]) {
-      expect(source).toContain('<PlatformHeroBanner')
-    }
+    expect(homePageSource).toContain('<HomeCarousel')
+    expect(homePageSource).not.toContain('<PlatformHeroBanner')
+    expect(mallPageSource).toContain('<PlatformHeroBanner')
   })
 
   it('keeps the fixed tab bar clear of content and marks selection without relying on color alone', () => {

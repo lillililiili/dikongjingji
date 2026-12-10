@@ -25,7 +25,7 @@ const fixtureContent: InspectionPortalContent = {
   hero: {
     title: '专业巡检',
     accent: '隐患早发现',
-    description: '无人机与智能设备，为您提供安全高效的巡检服务',
+    description: '智能巡检机器人与专业设备，为您提供安全高效的巡检服务',
     highlights: ['专业团队', '安全合规', '报告清晰'],
     imageUrl: '/static/images/inspection/inspection-hero-v1.png',
   },
@@ -254,17 +254,18 @@ describe('inspection portal layout from the 2026-11-14 prototype (HomeSvc)', () 
     expect(failed).not.toContain('暂未上架')
   })
 
-  it('shows the managed portal banner, followed by guarantees, categories and the service flow', () => {
-    const order = ['data-testid="portal-hero"', '<InspectionGuaranteeStrip', '<InspectionCategoryGrid', 'portal-request', '<HotInspectionServices', '<InspectionProcess']
+  it('shows guarantees, categories and the service flow without a banner or its loading placeholder', () => {
+    const order = ['<InspectionGuaranteeStrip', '<InspectionCategoryGrid', 'portal-request', '<HotInspectionServices', '<InspectionProcess']
       .map((marker) => portalPageSource.indexOf(marker))
 
     expect(order.every((index) => index > 0)).toBe(true)
     expect([...order].sort((left, right) => left - right)).toEqual(order)
-    expect(portalPageSource).toContain('{{ content.hero.title }}')
-    expect(portalPageSource).toContain(':src="content.hero.imageUrl"')
+    expect(portalPageSource).not.toContain('content.hero')
+    expect(portalPageSource).not.toContain('portal-skeleton__hero')
     expect(portalPageSource).not.toContain('PlatformHeroBanner')
-    // The home page keeps its own banner.
-    expect(platformHomePageSource).toContain('<PlatformHeroBanner')
+    // The home page uses HomeCarousel exclusively rather than falling back to PlatformHeroBanner.
+    expect(platformHomePageSource).toContain('<HomeCarousel')
+    expect(platformHomePageSource).not.toContain('<PlatformHeroBanner')
   })
 
   // Publishing a demand (F1) opens in preview builds only; the service channel decides and handles the tap.

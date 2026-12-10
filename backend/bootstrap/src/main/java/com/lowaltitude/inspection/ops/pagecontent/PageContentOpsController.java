@@ -46,20 +46,6 @@ public class PageContentOpsController {
                            @RequestBody SlideInput input) {
         return new Saved(service.saveSlide(city, id, input, actors.operator(auth)));
     }
-    @GetMapping("/inspection/portal-content")
-    public List<Portal> portal(Authentication auth, @RequestParam(required=false) String cityCode) {
-        actors.operator(auth);
-        return service.portal(cityCode);
-    }
-    @PostMapping("/inspection/portal-content")
-    @ResponseStatus(HttpStatus.CREATED)
-    public Saved addPortal(Authentication auth, @RequestBody PortalInput input) {
-        return new Saved(service.savePortal(null, input, actors.operator(auth)).toString());
-    }
-    @PutMapping("/inspection/portal-content/{id}")
-    public Saved savePortal(Authentication auth, @PathVariable UUID id, @RequestBody PortalInput input) {
-        return new Saved(service.savePortal(id, input, actors.operator(auth)).toString());
-    }
     @GetMapping("/inspection/services/{id}/deliverable-images")
     public List<Deliverable> deliverables(Authentication auth, @PathVariable UUID id) {
         actors.operator(auth);

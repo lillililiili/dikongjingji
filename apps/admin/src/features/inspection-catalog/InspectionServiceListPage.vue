@@ -21,7 +21,6 @@ import {
 } from './inspection-catalog-api'
 import { priceModeLabel, serviceStatus, SERVICE_STATUS_OPTIONS } from './inspection-catalog-rules'
 import InspectionCategoryPanel from './InspectionCategoryPanel.vue'
-import PortalContentPanel from '@/features/page-content/PortalContentPanel.vue'
 
 const props = defineProps<{
   merchant?: boolean
@@ -29,7 +28,7 @@ const props = defineProps<{
 
 const router = useRouter()
 const api = createInspectionCatalogApi(http, props.merchant ? PROVIDER_INSPECTION_BASE : OPS_INSPECTION_BASE)
-const tab = ref<'services' | 'categories' | 'portal'>('services')
+const tab = ref<'services' | 'categories'>('services')
 const categories = ref<OpsInspectionCategory[]>([])
 const removing = ref(false)
 const list = usePagedList<OpsInspectionServiceRow, InspectionServiceFilters>(
@@ -173,9 +172,6 @@ onMounted(() => {
 
       <el-tab-pane v-if="!merchant" label="类目" name="categories">
         <InspectionCategoryPanel :api="api" :categories="categories" @changed="loadCategories" />
-      </el-tab-pane>
-      <el-tab-pane v-if="!merchant" label="入口配置" name="portal" lazy>
-        <PortalContentPanel :categories="categories" />
       </el-tab-pane>
     </el-tabs>
   </PageSection>

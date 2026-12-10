@@ -30,7 +30,8 @@ final class PostgresMallCatalogReadStore implements MallCatalogReadStore {
                 criteria.merchantKinds(),
                 criteria.minPriceMinor(),
                 criteria.maxPriceMinor(),
-                criteria.merchantId());
+                criteria.merchantId(),
+                criteria.shelf());
     }
 
     @Override
@@ -47,6 +48,7 @@ final class PostgresMallCatalogReadStore implements MallCatalogReadStore {
                 criteria.minPriceMinor(),
                 criteria.maxPriceMinor(),
                 criteria.merchantId(),
+                criteria.shelf(),
                 sort,
                 limit,
                 offset);

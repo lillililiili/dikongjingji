@@ -13,12 +13,13 @@ public record MallProductCriteria(
         Long minPriceMinor,
         Long maxPriceMinor,
         /** 1.4.0：只看这家商家的供给；null 是不限。 */
-        java.util.UUID merchantId
+        java.util.UUID merchantId,
+        String shelf
 ) {
     public MallProductCriteria(String cityCode, String category, String keyword, List<String> saleModes,
                                List<String> experienceBadges, List<String> merchantKinds, Long minPriceMinor,
                                Long maxPriceMinor) {
         this(cityCode, category, keyword, saleModes, experienceBadges, merchantKinds, minPriceMinor, maxPriceMinor,
-                null);
+                null, null);
     }
 }

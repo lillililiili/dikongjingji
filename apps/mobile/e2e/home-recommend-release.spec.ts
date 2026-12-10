@@ -3,39 +3,46 @@ import { openLocalRelease, selectOpenCity } from './support/public-home'
 
 test.use({ serviceWorkers: 'block' })
 test.skip(process.env.E2E_PUBLIC_BUILD !== '1' || process.env.E2E_HOME_RECOMMEND_RELEASE !== '1',
-  '需要开放内容及业务频道的公开 H5 和独立本机 API')
+  '需要启用商城、城市选择和引导页的公开 H5 和独立本机 API')
 
-test('公开首页展示全国知识，资讯单独重试时不重复获取商城、活动和场馆', async ({ page }) => {
-  let catalogReads = 0
-  let newsAvailable = false
-  const national = {
-    articleId: '2bbbd779-7daa-4199-8587-000000000001', kind: 'KNOWLEDGE', title: '全国机器人入门',
-    author: { kind: 'PLATFORM', name: '平台编辑部', organizationId: null }, cityCode: null, sample: false,
-    sponsored: false, video: null, coverImage: null, publishedAt: '2026-01-01T00:00:00Z',
-  }
-  await page.route('**/api/v1/home/recommend?**', route => {
-    catalogReads++
-    return route.fulfill({ json: { today: null, activities: [], products: [], venues: [] } })
-  })
-  await page.route('**/api/v1/content/feed?**', route => newsAvailable
-    ? route.fulfill({ json: { items: [{ ...national, articleId: 'sample', sample: true, title: '开发资料' }, national],
-      topics: [], total: 2, hasMore: false } })
-    : route.fulfill({ status: 503, json: {} }))
-
+test('公开商城首页读取当前城市的商品，不加载旧活动、场馆和资讯聚合', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', request => requests.push(new URL(request.url()).pathname))
   await openLocalRelease(page, [])
   await selectOpenCity(page, '东营市')
-  await expect(page.getByText('资讯加载失败', { exact: true })).toBeVisible()
-  await expect.poll(() => catalogReads).toBeGreaterThan(0)
-  const readsBeforeRetry = catalogReads
-  newsAvailable = true
-  await page.getByText('重新加载资讯', { exact: true }).click()
-  const section = page.getByTestId('home-city-news')
-  await expect(section).toContainText('平台知识')
-  await expect(section).toContainText('全国 · 平台编辑部')
-  await expect(section).toContainText(national.title)
-  await expect(section).not.toContainText('开发资料')
-  for (const name of ['home-products', 'home-activities', 'home-venues', 'home-today']) {
-    await expect(page.getByTestId(name)).toHaveCount(0)
-  }
-  expect(catalogReads).toBe(readsBeforeRetry)
+  await expect(page.locator('[data-testid^="home-feed-product-"]').first()).toBeVisible()
+  await expect(page.getByTestId('home-city-news')).toHaveCount(0)
+  expect(requests).toContain('/api/v1/mall/products')
+  expect(requests).not.toContain('/api/v1/content/feed')
+  expect(requests).not.toContain('/api/v1/home/recommend')
+
+  await page.getByTestId('home-search-input').click()
+  await expect(page.getByTestId('search-scope-product')).toHaveAttribute('aria-selected', 'true')
+  await page.getByTestId('search-pre-input').locator('input').fill('机器人')
+  await page.getByTestId('search-pre-submit').click()
+  await expect(page.getByTestId('mall-catalog-search').locator('input')).toHaveValue('机器人')
+  await expect(page.locator('.mall-card').first()).toContainText('机器人')
+})
+
+test('推荐商品失败后可单独重试，本地好物仍可浏览', async ({ page }) => {
+  let failFeed = true
+  let localReads = 0
+  await page.route('**/api/v1/mall/products?**', async route => {
+    const shelf = new URL(route.request().url()).searchParams.get('shelf')
+    if (shelf === 'LOCAL') localReads++
+    if (shelf === 'CITY' && failFeed) {
+      await route.fulfill({ status: 503, json: {} })
+      return
+    }
+    await route.fallback()
+  })
+  await openLocalRelease(page, [])
+  await selectOpenCity(page, '东营市')
+  await expect(page.locator('[data-testid^="home-local-product-"]').first()).toBeVisible()
+  await expect(page.getByTestId('home-feed-retry')).toBeVisible()
+  const readsBeforeRetry = localReads
+  failFeed = false
+  await page.getByTestId('home-feed-retry').click()
+  await expect(page.locator('[data-testid^="home-feed-product-"]').first()).toBeVisible()
+  expect(localReads).toBe(readsBeforeRetry)
 })

@@ -1,6 +1,8 @@
 // Mirrors contracts/openapi-mall-catalog.yaml. Prices and seller counts are worked out by the server for the city.
 
-export type MallCategory = 'DRONE' | 'ROBOT' | 'PARTS' | 'RENTAL' | 'COURSE'
+export const MALL_CATEGORIES = ['DRONE', 'ROBOT', 'PARTS', 'RENTAL', 'COURSE'] as const
+export type MallCategory = typeof MALL_CATEGORIES[number]
+export const MALL_KEYWORD_MAX = 50
 
 export type MallProductSort = 'DEFAULT' | 'PRICE_ASC' | 'PRICE_DESC'
 
@@ -46,6 +48,7 @@ export interface MallFilters {
 
 export interface MallProductQuery {
   cityCode: string
+  shelf?: 'CITY' | 'LOCAL' | 'NATIONWIDE'
   category: MallCategory | null
   sort: MallProductSort
   /** Trimmed; empty for no search. */

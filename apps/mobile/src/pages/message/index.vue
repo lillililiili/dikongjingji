@@ -117,6 +117,20 @@ function openMessage(message: MessageItem): void {
   if (url) uni.navigateTo({ url })
 }
 
+async function markAllRead(): Promise<void> {
+  const token = getBookingAuthContext().getAccessToken()
+  const unreadIds = SUPPORT_PREVIEW_ENABLED && token
+    ? conversations.value.items.filter((row) => row.unreadCount > 0).map((row) => row.conversationId)
+    : []
+  await Promise.all([
+    center.markAllRead(),
+    ...(token ? unreadIds.map((id) => supportApi.markRead(token, id).catch(() => undefined)) : []),
+  ])
+  if (unreadIds.length) {
+    await Promise.all([center.load(true), loadConversations()])
+  }
+}
+
 function openLogin(): void {
   uni.navigateTo({ url: buildInspectionLoginUrl(MESSAGE_PATH) })
 }
@@ -143,7 +157,8 @@ onReachBottom(loadMore)
   <view>
     <MessageCenterPage
       :state="state"
-      :conversations="SUPPORT_PREVIEW_ENABLED && currentAccount() && conversations.status === 'ready' ? conversations.items : null"
+      :conversations="SUPPORT_PREVIEW_ENABLED && currentAccount() ? conversations.items : null"
+      :conversation-loading="SUPPORT_PREVIEW_ENABLED && !!currentAccount() && (conversations.status === 'idle' || conversations.status === 'loading')"
       :conversation-error="conversations.status === 'error'"
       :conversation-pagination="conversations"
       :squares="squares"
@@ -151,7 +166,7 @@ onReachBottom(loadMore)
       @retry="center.load()"
       @retry-conversations="loadConversations"
       @open="openMessage"
-      @mark-all-read="center.markAllRead()"
+      @mark-all-read="markAllRead"
       @load-more="loadMore"
       @open-conversation="openConversation"
       @contact-platform="contactPlatform"

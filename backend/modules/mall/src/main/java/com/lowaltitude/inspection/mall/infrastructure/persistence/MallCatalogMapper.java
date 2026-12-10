@@ -27,6 +27,14 @@ public interface MallCatalogMapper {
               AND sku.status = 'ACTIVE'
               AND offer.status = 'ACTIVE'
               AND (offer.city_code IS NULL OR offer.city_code = #{cityCode})
+            <if test="shelf != null">
+              AND (p.sale_mode != 'BUY' OR offer.stock_quantity IS NULL OR offer.stock_quantity &gt; 0)
+              <choose>
+                <when test="shelf == 'LOCAL'">AND offer.city_code = #{cityCode}</when>
+                <when test="shelf == 'NATIONWIDE'">AND offer.city_code IS NULL AND offer.express_available</when>
+                <otherwise>AND (offer.city_code = #{cityCode} OR offer.express_available)</otherwise>
+              </choose>
+            </if>
               AND NOT EXISTS (
                   SELECT 1
                   FROM identity_organization suspended
@@ -40,7 +48,8 @@ public interface MallCatalogMapper {
             FROM mall_product p
             JOIN LATERAL (
                 SELECT min(offer.price_amount_minor) from_amount_minor,
-                       min(offer.price_unit) price_unit,
+                       (array_agg(offer.price_unit ORDER BY offer.price_amount_minor NULLS LAST,
+                                  offer.price_unit, offer.id))[1] price_unit,
                        count(DISTINCT offer.price_amount_minor) distinct_price_count,
                        count(DISTINCT offer.merchant_id) seller_count
             """ + CITY_OFFERS + """
@@ -98,7 +107,8 @@ public interface MallCatalogMapper {
             @Param("merchantKinds") List<String> merchantKinds,
             @Param("minPriceMinor") Long minPriceMinor,
             @Param("maxPriceMinor") Long maxPriceMinor,
-            @Param("merchantId") UUID merchantId
+            @Param("merchantId") UUID merchantId,
+            @Param("shelf") String shelf
     );
 
     @Select("<script>" + """
@@ -131,6 +141,7 @@ public interface MallCatalogMapper {
             @Param("minPriceMinor") Long minPriceMinor,
             @Param("maxPriceMinor") Long maxPriceMinor,
             @Param("merchantId") UUID merchantId,
+            @Param("shelf") String shelf,
             @Param("sort") String sort,
             @Param("limit") int limit,
             @Param("offset") int offset

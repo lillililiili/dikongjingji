@@ -19,7 +19,7 @@ async function changeListing(page: Page, id: string, publish: boolean) {
   await expect(page.locator('.status')).toHaveText(publish ? '已上架' : '未上架')
 }
 
-test('公开首页在新开城市展示后台刚上架的首项巡检服务，下架后恢复巡检空状态', async ({ page, browser, request }, testInfo) => {
+test('后台新上架巡检进入本城目录与精选接口，下架后目录回到空状态', async ({ page, browser, request }, testInfo) => {
   test.setTimeout(120_000)
   expect(testDatabase).toMatch(/^inspection_e2e_home_[a-z0-9_]+$/)
   for (const origin of [testApi, testAdmin, testMobile]) {
@@ -27,7 +27,6 @@ test('公开首页在新开城市展示后台刚上架的首项巡检服务，�
   }
   const city = '370300'
   const cityName = '淄博市'
-  const otherCity = '东营市'
   const ops = testApi + '/api/v1/ops'
   await page.setViewportSize({ width: 1366, height: 900 })
   await page.goto(testAdmin + '/inspection-services')
@@ -80,19 +79,29 @@ test('公开首页在新开城市展示后台刚上架的首项巡检服务，�
     }
     await openLocalRelease(app, forwarded)
     await selectOpenCity(app, cityName)
-    const empty = app.getByTestId('home-inspection-empty')
-    const card = app.getByTestId('home-featured-' + serviceId)
-    await expect(empty.getByText(cityName + '暂未上架巡检服务', { exact: true })).toBeVisible()
-    await expect(app.getByTestId('home-channel-mall')).toBeVisible()
-    await expect(app.getByTestId('home-scan')).toHaveCount(0)
-    await expect(card).toHaveCount(0)
+    await expect(app.getByTestId('home-channel-mall')).toHaveCount(0)
+    await expect(app.getByTestId('home-product-feed')).toBeVisible()
+    await app.getByTestId('home-channel-service').click()
+    await expect(app.getByTestId('portal-empty')).toContainText(cityName + '暂未上架巡检服务')
 
+    async function checkFeatured(expectedTitles: string[]) {
+      const response = await request.get(testApi + '/api/v1/inspection/portal', {
+        params: { cityCode: city, homeFeatured: true },
+      })
+      expect(response.status()).toBe(200)
+      const listing = await response.json()
+      expect(listing.hotServices.map((item: { name: string }) => item.name)).toEqual(expectedTitles)
+    }
+    async function openDirectory(cityCode: string) {
+      await app.goto(new URL('/#/pages/service/inspection/catalog?cityCode=' + cityCode, app.url()).href)
+      await expect(app.getByTestId('inspection-catalog')).toBeVisible()
+    }
+    const card = app.getByTestId('catalog-service-' + serviceId)
     await page.goto(testAdmin + '/inspection-services/' + serviceId)
     await changeListing(page, serviceId, true)
-    await app.reload()
-    await expect(app.getByTestId('home-featured-inspections')).toContainText('精选服务')
+    await checkFeatured([title])
+    await openDirectory(city)
     await expect(card).toContainText(title)
-    await expect(empty).toHaveCount(0)
     await card.click()
     await expect(app).toHaveURL(url => {
       const detail = new URL(url.hash.slice(1), url.origin)
@@ -104,35 +113,28 @@ test('公开首页在新开城市展示后台刚上架的首项巡检服务，�
     await expect(app.getByTestId('inspection-detail')).toContainText(title)
     await app.goBack()
     await expect(card).toBeVisible()
-    await app.getByTestId('home-city').click()
-    await selectOpenCity(app, otherCity)
-    await expect(app.getByTestId('home-featured-inspections')).toBeVisible()
+    await openDirectory('370500')
+    await expect(app.locator('[data-testid^="catalog-service-"]').first()).toBeVisible()
     await expect(card).toHaveCount(0)
-    await app.getByTestId('home-city').click()
-    await selectOpenCity(app, cityName)
-    await expect(card).toContainText(title)
+    await openDirectory(city)
+    await expect(card).toBeVisible()
+
     await page.goto(testAdmin + '/inspection-services/' + second.serviceId)
     await changeListing(page, second.serviceId, true)
-    const names = app.locator('.platform-home__featured-title')
-    await app.reload()
-    await expect(names).toHaveText([second.title, first.title])
-
+    await checkFeatured([second.title, first.title])
     await page.goto(testAdmin + '/inspection-services/' + first.serviceId)
     await changeListing(page, first.serviceId, false)
-    await app.reload()
-    await expect(names).toHaveText([second.title])
+    await checkFeatured([second.title])
     await changeListing(page, first.serviceId, true)
-    await app.reload()
-    await expect(names).toHaveText([first.title, second.title])
+    await checkFeatured([first.title, second.title])
     await changeListing(page, serviceId, false)
     await page.goto(testAdmin + '/inspection-services/' + second.serviceId)
     await changeListing(page, second.serviceId, false)
     await app.reload()
-    await expect(empty.getByText(cityName + '暂未上架巡检服务', { exact: true })).toBeVisible()
+    await expect(app.getByTestId('catalog-empty')).toBeVisible()
     await expect(card).toHaveCount(0)
+    await checkFeatured([])
     expect(psql("SELECT status FROM inspection_service WHERE id='" + serviceId + "'")).toBe('DISABLED')
-    expect(forwarded.some(row => row.startsWith('200 ') && row.includes('cityCode=' + city)
-      && row.includes('homeFeatured=true'))).toBe(true)
   } finally {
     await testInfo.attach('本机首页接口与独立数据库', { contentType: 'application/json',
       body: JSON.stringify({ testDatabase, first, second, forwarded }, null, 2) })

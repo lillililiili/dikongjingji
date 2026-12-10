@@ -33,10 +33,6 @@ public class PageContentOpsService {
             SELECT city_code, id, tag, title_first, title_second, description_first, description_second, action_label,
                    image_ref, image_alt, tone, target, status, sort_order, version,
             """ + DELETABLE_SLIDE + " AS deletable FROM content_home_slide s ";
-    private static final String PORTAL = """
-            SELECT id, city_code, content_type, item_code, title, subtitle, highlighted_text, image_url, status,
-                   sort_order, version FROM inspection_portal_content
-            """;
     private final JdbcClient db;
     private final OpsMediaStore media;
 
@@ -52,10 +48,6 @@ public class PageContentOpsService {
     public record Slide(String cityCode, String id, String tag, String titleFirst, String titleSecond,
                         String descriptionFirst, String descriptionSecond, String actionLabel, String imageUrl,
                         String imageAlt, String tone, String target, String status, int sortOrder, int version, boolean deletable) {}
-    public record PortalInput(String cityCode, String contentType, String itemCode, String title, String subtitle,
-                              String highlightedText, String imageUrl, String status, Integer sortOrder, Integer version) {}
-    public record Portal(UUID id, String cityCode, String contentType, String itemCode, String title, String subtitle,
-                         String highlightedText, String imageUrl, String status, int sortOrder, int version) {}
 
     public Page<Slide> slides(String city, int page, int size) {
         OpsText.page(page, size, 100);
@@ -106,7 +98,7 @@ public class PageContentOpsService {
                 .param("image", slideImage(input.imageUrl(), currentImage))
                 .param("alt", OpsText.required(input.imageAlt(), 120, "imageAlt"))
                 .param("tone", choice(input.tone(), Set.of("SKY","SUN","VIOLET","MINT"), "tone"))
-                .param("target", choice(input.target(), Set.of("ACTIVITY","EXPERIENCE"), "target"))
+                .param("target", choice(input.target(), Set.of("MALL","SERVICE","ACTIVITY","EXPERIENCE"), "target"))
                 .param("status", status).param("sort", sort(input.sortOrder()));
         if (!adding) statement.param("version", version(input.version()));
         if (statement.update() != 1) throw conflict();
@@ -141,56 +133,6 @@ public class PageContentOpsService {
                 INSERT INTO content_home_slide_change(city_code,slide_id,version,operator_id,operator_name,status)
                 VALUES(?,?,?,?,?,?)
                 """).params(city, id, revision, actor.accountId(), actor.displayName(), status).update();
-    }
-
-    public List<Portal> portal(String city) {
-        String scope = city == null || city.isBlank() ? null : cityCode(city);
-        return db.sql(PORTAL + " WHERE city_code IS NOT DISTINCT FROM CAST(? AS varchar) ORDER BY content_type,sort_order,item_code")
-                .param(scope).query(Portal.class).list();
-    }
-
-    @Transactional
-    public UUID savePortal(UUID id, PortalInput input, OpsActor actor) {
-        boolean adding = id == null;
-        Portal original = adding ? null : db.sql(PORTAL + " WHERE id=? FOR UPDATE").param(id).query(Portal.class)
-                .optional().orElseThrow(PageContentOpsService::missing);
-        String city = adding ? OpsText.optional(input.cityCode(), 16, "cityCode") : original.cityCode();
-        if (city != null) lockCity(city);
-        String type = adding ? choice(input.contentType(), Set.of("HERO","GUARANTEE","PROCESS","SCENE"), "contentType")
-                : original.contentType();
-        String code = adding ? "HERO".equals(type) ? "DEFAULT" : OpsText.required(input.itemCode(),64,"itemCode")
-                : original.itemCode();
-        if (!code.matches("[A-Za-z0-9_-]{1,64}")) throw new IllegalArgumentException("itemCode is invalid");
-        if ("SCENE".equals(type) && !db.sql("""
-                SELECT EXISTS(SELECT 1 FROM inspection_category WHERE code=? AND status='ACTIVE' AND parent_code IS NULL)
-                """).param(code).query(Boolean.class).single()) throw new OpsException(InspectionCatalogOpsError.CATEGORY_UNKNOWN);
-        String status = choice(input.status(), Set.of("ACTIVE","INACTIVE"), "status");
-        if (city == null && "HERO".equals(type) && !"ACTIVE".equals(status)) {
-            throw new IllegalArgumentException("全国默认横幅须保持启用");
-        }
-        String image = OpsText.mediaUrl(input.imageUrl(), adding ? null : original.imageUrl(), "imageUrl");
-        if (image != null && !"HERO".equals(type)) throw new IllegalArgumentException("只有入口横幅使用图片");
-        String highlight = OpsText.optional(input.highlightedText(),64,"highlightedText");
-        if (highlight != null && !"HERO".equals(type)) throw new IllegalArgumentException("只有入口横幅使用强调文字");
-        UUID contentId = adding ? UUID.randomUUID() : id;
-        String sql = adding ? """
-                INSERT INTO inspection_portal_content(id,city_code,content_type,item_code,title,subtitle,
-                    highlighted_text,image_url,sort_order,status)
-                VALUES(:id,:city,:type,:code,:title,:subtitle,:highlight,:image,:sort,:status)
-                ON CONFLICT DO NOTHING
-                """ : """
-                UPDATE inspection_portal_content SET title=:title,subtitle=:subtitle,highlighted_text=:highlight,
-                    image_url=:image,sort_order=:sort,status=:status,version=version+1,updated_at=now()
-                WHERE id=:id AND version=:version
-                """;
-        var statement = db.sql(sql).param("id",contentId).param("city",city).param("type",type).param("code",code)
-                .param("title",OpsText.required(input.title(),128,"title")).param("subtitle",OpsText.optional(input.subtitle(),256,"subtitle"))
-                .param("highlight",highlight).param("image",image).param("sort",sort(input.sortOrder())).param("status",status);
-        if (!adding) statement.param("version",version(input.version()));
-        if (statement.update() != 1) throw conflict();
-        db.sql("INSERT INTO inspection_portal_change(content_id,version,operator_id,operator_name,status) VALUES(?,?,?,?,?)")
-                .params(contentId,adding ? 0 : input.version()+1,actor.accountId(),actor.displayName(),status).update();
-        return contentId;
     }
 
     public record Deliverable(String code, String title, String imageUrl) {}
