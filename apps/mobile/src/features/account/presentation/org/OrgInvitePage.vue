@@ -11,7 +11,7 @@ import type { ReceivedInvitation } from '../../domain/identity-account'
 import { ROLE_LABELS } from '../../domain/identity-account'
 import ConfirmSheet from '../shared/ConfirmSheet.vue'
 
-// 加入组织邀请 (board OrgInvite, 390 wide): the invited person's side. A phone invitation is only for
+// 加入企业采购邀请 (board OrgInvite, 390 wide): the invited person's side. A phone invitation is only for
 // the signed-in number; a link invitation carries its code. 同意加入 opens the enterprise.
 const props = defineProps<{ accessToken: string; invitationId: string; code: string | null }>()
 const emit = defineEmits<{ back: []; joined: [enterpriseId: string]; unauthorized: [] }>()
@@ -21,7 +21,7 @@ const CHECK = 'M5 12l5 5 9-10'
 const CROSS = 'M6 6l12 12M18 6L6 18'
 const INFO = 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 11v5M12 7.5h.01'
 // What a 成员 may do (the board's 经办人 powers, for the two roles of the default decision).
-const POWERS = ['以企业身份下单、付款', '查看企业的订单', '邀请成员加入']
+const POWERS = ['代表企业采购、付款', '查看企业采购订单', '邀请成员加入']
 
 const invitation = ref<ReceivedInvitation | null>(null)
 const error = ref('')
@@ -46,9 +46,9 @@ const rows = computed(() => {
 })
 
 const notes = [
-  '以企业身份下的订单记在企业名下，企业成员都能看到',
+  '采购订单记在企业名下，采购成员可以查看订单摘要',
   '管理员可以调整你的角色或把你移出企业',
-  '加入后可以在“我的 → 企业组织”退出',
+  '加入后可以在“我的 → 企业采购”退出',
 ]
 
 async function load(): Promise<void> {
@@ -95,7 +95,7 @@ onMounted(load)
 
 <template>
   <view class="invite" data-testid="org-invite-page">
-    <AppPageHeader title="加入组织邀请" test-id="org-invite" @back="emit('back')" />
+    <AppPageHeader title="加入企业采购邀请" test-id="org-invite" @back="emit('back')" />
     <view class="invite__body">
       <text v-if="error" class="invite__error" data-testid="org-invite-error">{{ error }}</text>
       <template v-if="invitation">
@@ -105,12 +105,12 @@ onMounted(load)
             <view class="invite__hero-copy">
               <text class="invite__name">{{ invitation.enterpriseName }}</text>
               <view class="invite__tags">
-                <text :class="['invite__tag', { 'invite__tag--ok': invitation.qualificationReviewed }]">{{ invitation.qualificationReviewed ? '资料已认证' : '资料待审核' }}</text>
+                <text :class="['invite__tag', { 'invite__tag--ok': invitation.qualificationReviewed }]">{{ invitation.qualificationReviewed ? '资料已认证' : '资料未认证' }}</text>
                 <text class="invite__tag invite__tag--blue">企业</text>
               </view>
             </view>
           </view>
-          <text class="invite__lead">{{ invitation.invitedByName }}邀请你加入这个企业，加入后你可以用企业身份下单、付款，查看企业订单。</text>
+          <text class="invite__lead">{{ invitation.invitedByName }}邀请你加入企业采购。确认后，你可以代表这家企业下单并查看采购订单。</text>
           <view class="invite__grid">
             <template v-for="row in rows" :key="row.k">
               <text class="invite__k">{{ row.k }}</text>

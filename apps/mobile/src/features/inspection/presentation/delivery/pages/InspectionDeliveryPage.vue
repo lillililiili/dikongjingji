@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { openSupportChat } from '@/features/support/application/support-entry'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
 import { computed, ref } from 'vue'
@@ -115,6 +116,7 @@ const visitFee = computed(() => {
   const amount = formatPlanPrice(node.amountMinor)
   return {
     nodeNo: node.nodeNo,
+    tradeOrderId: node.tradeOrderId,
     payable: node.payable,
     paid: Boolean(node.paidAt),
     note: visits > 1 ? `按次结算：本次验收后支付 ${amount}，共 ${visits} 次` : '验收后付款：方案总价的 70%',
@@ -558,6 +560,7 @@ function messageOf(error: unknown, fallback: string): string {
         <text class="delivery__fee-paid" data-testid="delivery-fee-paid">{{ visitFee.paidLine }}</text>
       </template>
       <template v-else>
+        <OrderOwnerRow :order-id="visitFee.tradeOrderId" />
         <text class="delivery__fee-note">{{ visitFee.note }}</text>
         <button class="delivery__pay" data-testid="delivery-pay" :disabled="paying" @click="payVisitFee">{{ visitFee.payLabel }}</button>
       </template>

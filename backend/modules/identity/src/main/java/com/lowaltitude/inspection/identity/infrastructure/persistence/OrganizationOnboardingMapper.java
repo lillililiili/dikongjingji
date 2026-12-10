@@ -14,7 +14,7 @@ import org.apache.ibatis.annotations.Update;
  * 运营端“机构入驻与资质审核”（S3-1，迁移 V007）的读写。全部用绑定参数；只碰商家/服务商类（PROVIDER）和企业客户类
  * （CUSTOMER）机构，平台机构不在运营端管理范围内。“当前时间”由调用方传入。
  */
-public interface OrganizationOnboardingMapper {
+public interface OrganizationOnboardingMapper extends OrganizationCreditMapper {
 
     /** 资质状态：有资质记录看记录；没有记录但有审核时间（V005 时代由种子或线下写入）算已通过；都没有是未提交。 */
     String QUALIFICATION_STATUS = """
@@ -34,25 +34,33 @@ public interface OrganizationOnboardingMapper {
                    o.created_at,
                    o.version,
             """ + QUALIFICATION_STATUS + """
-                   AS qualification_status
+                   AS qualification_status,
+                   COALESCE(o.credit_code, e.credit_code,
+                       CASE WHEN q.license_number ~ '^[0-9A-HJ-NPQRTUWXY]{18}$' THEN q.license_number END) AS credit_code,
+                   (e.status IS NOT DISTINCT FROM 'ACTIVE' AND o.status = 'ACTIVE') AS procurement_enabled
               FROM identity_organization o
               LEFT JOIN identity_organization_qualification q ON q.organization_id = o.id
+              LEFT JOIN identity_enterprise e ON e.organization_id = o.id
             """;
 
-    String MANAGED = "o.organization_type IN ('PROVIDER', 'CUSTOMER')";
+    String MANAGED = "o.organization_type IN ('PROVIDER', 'CUSTOMER') AND o.organization_code NOT LIKE 'PERSONAL-%'";
 
-    String LIST_FILTER = """
-             WHERE o.organization_type IN ('PROVIDER', 'CUSTOMER')
-               AND (CAST(#{type} AS varchar) IS NULL OR o.organization_type = #{type})
+    String LIST_FILTER = " WHERE " + MANAGED + """
+               AND (CAST(#{type} AS varchar) IS NULL OR o.organization_type = #{type}
+                    OR (#{type} = 'PROCUREMENT' AND e.status = 'ACTIVE' AND o.status = 'ACTIVE'))
                AND (CAST(#{keyword} AS varchar) IS NULL
-                    OR o.organization_name LIKE '%' || #{keyword} || '%'
-                    OR o.organization_code = #{keyword})
+                    OR o.organization_name ILIKE '%' || #{keyword} || '%'
+                    OR lower(btrim(q.subject_name)) = lower(#{keyword})
+                    OR o.organization_code = #{keyword}
+                    OR EXISTS (SELECT 1 FROM identity_organization_credit_candidate c
+                               WHERE c.organization_id = o.id AND c.credit_code = upper(#{keyword})))
                AND (CAST(#{qualificationStatus} AS varchar) IS NULL OR (""" + QUALIFICATION_STATUS + """
                    ) = #{qualificationStatus})
             """;
 
     @Select("SELECT count(*) FROM identity_organization o "
-            + "LEFT JOIN identity_organization_qualification q ON q.organization_id = o.id " + LIST_FILTER)
+            + "LEFT JOIN identity_organization_qualification q ON q.organization_id = o.id "
+            + "LEFT JOIN identity_enterprise e ON e.organization_id = o.id " + LIST_FILTER)
     long countOrganizations(@Param("keyword") String keyword, @Param("type") String type,
                             @Param("qualificationStatus") String qualificationStatus);
 
@@ -68,10 +76,19 @@ public interface OrganizationOnboardingMapper {
     @Select(ORGANIZATION_COLUMNS + " WHERE o.id = #{organizationId} AND " + MANAGED)
     OrganizationRow findOrganization(@Param("organizationId") UUID organizationId);
 
+    @Select("""
+            SELECT EXISTS (SELECT 1 FROM identity_organization WHERE id=#{id} AND credit_code != #{code}
+                UNION ALL SELECT 1 FROM identity_enterprise WHERE organization_id=#{id} AND credit_code != #{code})
+            """)
+    boolean hasConflictingSubjectIdentity(@Param("id") UUID id, @Param("code") String code);
+
     /** 同一机构的运营操作排队：资料、审核、附件、账号、角色的改动不会交错。 */
     @Select("SELECT o.id FROM identity_organization o WHERE o.id = #{organizationId} AND " + MANAGED
-            + " FOR UPDATE")
+            + " FOR NO KEY UPDATE")
     UUID lockOrganization(@Param("organizationId") UUID organizationId);
+
+    @Select("SELECT COALESCE(ops_initial_type, organization_type) FROM identity_organization WHERE id = #{id}")
+    String findInitialType(@Param("id") UUID id);
 
     @Select("SELECT id FROM identity_organization WHERE ops_create_key = #{createKey}")
     UUID findOrganizationByCreateKey(@Param("createKey") UUID createKey);
@@ -123,9 +140,9 @@ public interface OrganizationOnboardingMapper {
     @Select("""
             INSERT INTO identity_organization (
                 organization_code, organization_name, organization_type, city_code, ops_create_key,
-                listing_suspended, created_at, updated_at
+                listing_suspended, created_at, updated_at, ops_initial_type
             )
-            VALUES (#{code}, #{name}, #{type}, #{cityCode}, #{createKey}, #{type} = 'PROVIDER', #{at}, #{at})
+            VALUES (#{code}, #{name}, #{type}, #{cityCode}, #{createKey}, #{type} = 'PROVIDER', #{at}, #{at}, #{type})
             ON CONFLICT (ops_create_key) WHERE ops_create_key IS NOT NULL DO NOTHING
             RETURNING id
             """)
@@ -404,6 +421,14 @@ public interface OrganizationOnboardingMapper {
     int grantRole(@Param("accountId") UUID accountId, @Param("roleCode") String roleCode,
                   @Param("organizationId") UUID organizationId);
 
+    @Select("""
+            SELECT EXISTS (SELECT 1 FROM identity_enterprise_member m
+                           JOIN identity_enterprise e ON e.organization_id=m.organization_id AND e.status='ACTIVE'
+                           JOIN identity_organization o ON o.id=e.organization_id AND o.status='ACTIVE'
+                           WHERE m.user_id=#{accountId} AND m.status='ACTIVE')
+            """)
+    boolean hasProcurementMembership(@Param("accountId") UUID accountId);
+
     /** 收回一个角色：只标结束时间，记录保留。 */
     @Update("""
             UPDATE identity_user_role ur
@@ -482,7 +507,7 @@ public interface OrganizationOnboardingMapper {
     record OrganizationRow(UUID organizationId, String organizationCode, String organizationName,
                            String organizationType, String cityCode, String status,
                            OffsetDateTime qualificationReviewedAt, OffsetDateTime createdAt, int version,
-                           String qualificationStatus) {
+                           String qualificationStatus, String creditCode, boolean procurementEnabled) {
     }
 
     record QualificationRow(UUID organizationId, String subjectName, String licenseNumber, String businessScope,

@@ -59,7 +59,6 @@ let requestVersion = 0
 const self = computed(() => people.value.find((person) => person.relation === 'SELF') ?? null)
 const companions = computed(() => people.value.filter((person) =>
   person.relation === 'ADULT_COMPANION' || person.relation === 'CHILD'))
-const hasChildren = computed(() => companions.value.some((person) => person.relation === 'CHILD'))
 const birthRange = computed(() => participantBirthMonthRange(formRelation.value, new Date()))
 const sheetTitle = computed(() => {
   if (sheetMode.value === 'add') return '添加参与人'
@@ -366,19 +365,6 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
       <text v-if="companions.length === 0" class="participants__empty" data-testid="participants-no-companions">
         还没有添加同行参与人。可以在下方添加成年同行人或未成年子女。
       </text>
-      <text v-if="hasChildren" class="participants__footnote">子女的活动照片需单独授权才可公开使用，可随时撤回。</text>
-
-      <view class="participants__card participants__card--notes">
-        <text class="participants__notes-title">资料使用说明</text>
-        <view class="participants__note">
-          <text class="participants__note-dot">·</text>
-          <text class="participants__note-text">只保存姓名和出生年月，不收集证件号码；未成年人信息仅监护人可见</text>
-        </view>
-        <view class="participants__note">
-          <text class="participants__note-dot">·</text>
-          <text class="participants__note-text">主办方仅在报名的活动中查看签到所需的姓名</text>
-        </view>
-      </view>
     </view>
 
     <view v-if="state.kind === 'ready'" class="participants__bar">
@@ -427,7 +413,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
               @blur="formName = valueOf($event)"
             />
           </view>
-          <view class="participants__field">
+          <view class="participants__field" :class="{ 'participants__field--choose-relation': sheetMode === 'add' }">
             <text class="participants__field-label">关系</text>
             <view v-if="sheetMode === 'add'" class="participants__relations" role="radiogroup" aria-label="关系">
               <button v-for="relation in relationOptions" :key="relation" role="radio"
@@ -435,7 +421,12 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
                 :data-testid="`participant-relation-${relation}`"
                 class="participants__relation" :class="{ 'participants__relation--on': formRelation === relation }"
                 :disabled="saving" @click="chooseRelation(relation)"
-              >{{ PARTICIPANT_RELATION_LABELS[relation] }}</button>
+              >
+                <view class="participants__relation-mark" aria-hidden="true">
+                  <LineIcon v-if="formRelation === relation" name="check" :size="12" color="#ffffff" :stroke-width="3" />
+                </view>
+                <text>{{ PARTICIPANT_RELATION_LABELS[relation] }}</text>
+              </button>
             </view>
             <text v-else-if="editing" class="participants__field-value">
               {{ PARTICIPANT_RELATION_LABELS[editing.relation] }}
@@ -593,11 +584,6 @@ button::after {
 
 .participants__card--child {
   padding-bottom: 0;
-}
-
-.participants__card--notes {
-  gap: 8px;
-  padding: 14px;
 }
 
 .participants__row {
@@ -779,13 +765,6 @@ button::after {
   line-height: 21px;
 }
 
-.participants__footnote {
-  font-size: 12px;
-  line-height: 17px;
-  padding: 0 4px;
-  color: #738096;
-}
-
 .participants__empty {
   padding: 16px 14px;
   border-radius: 14px;
@@ -793,29 +772,6 @@ button::after {
   background: #ffffff;
   font-size: 13px;
   line-height: 19px;
-}
-
-.participants__notes-title {
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 21px;
-}
-
-.participants__note {
-  display: flex;
-  gap: 4px;
-  color: #536178;
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.participants__note-dot {
-  width: 8px;
-  flex: none;
-}
-
-.participants__note-text {
-  min-width: 0;
 }
 
 .participants__skeleton {
@@ -971,25 +927,73 @@ button::after {
   border-bottom: 0;
 }
 
+.participants__field--choose-relation {
+  padding: 8px 0;
+}
+
 .participants__relations {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: #f3f5f8;
 }
 
 .participants__relation {
-  min-height: 36px;
-  padding: 0 10px;
-  border: 1px solid #dbe1eb;
-  border-radius: 8px;
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 9px;
   color: #536178;
   font-size: 14px;
+  line-height: 20px;
 }
 
 .participants__relation--on {
-  border-color: #ff6a00;
-  color: #a34000;
-  background: #fff3e8;
+  border-color: #efac77;
+  color: #913d0b;
+  background: #fff5eb;
+  font-weight: 600;
+}
+
+.participants__relation-mark {
+  display: flex;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 1px solid #93a0b2;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.participants__relation--on .participants__relation-mark {
+  border-color: #ae4b0c;
+  background: #ae4b0c;
+}
+
+.participants__relation:focus-visible {
+  outline: 2px solid #ae4b0c;
+  outline-offset: -2px;
+}
+
+@media (max-width: 360px) {
+  .participants__field--choose-relation {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
 }
 
 .participants__field-label {

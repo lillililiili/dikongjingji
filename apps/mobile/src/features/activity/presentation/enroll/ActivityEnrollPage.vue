@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { SETTINGS_PREVIEW_ENABLED } from '@/features/settings/application/settings-preview'
 import { buildAgreementUrl } from '@/features/settings/navigation/settings-routes'
 import { computed, ref, watch } from 'vue'
@@ -502,6 +503,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
         </view>
       </view>
 
+      <OrderOwnerRow v-if="!waitlistMode && payMode === 'ONLINE_PAYMENT'" :access-token="accessToken" :refresh-key="refreshKey" />
       <view class="activity-enroll__agree">
         <button
           class="activity-enroll__agree-toggle"

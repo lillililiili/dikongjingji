@@ -5,6 +5,19 @@ import { ApiRequestError } from '@/core/http/api-error'
  * com.lowaltitude.inspection.ops.common 一致。
  */
 
+/** 活动集合点和场馆导航点均保存 WGS84 坐标。 */
+export interface MapPoint {
+  cityCode: string
+  longitude: number
+  latitude: number
+}
+
+export interface PickedPlace {
+  name: string
+  address: string
+  point: MapPoint
+}
+
 /** 上线前必填项没齐（422 OPS_PUBLISH_INCOMPLETE）时，后端在 details.missing 里给缺的字段键。 */
 export const PUBLISH_INCOMPLETE = 'OPS_PUBLISH_INCOMPLETE'
 

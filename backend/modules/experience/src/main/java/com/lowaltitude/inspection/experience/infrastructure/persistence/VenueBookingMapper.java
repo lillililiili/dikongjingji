@@ -37,6 +37,7 @@ public interface VenueBookingMapper {
                    p.name project_name,
                    v.city_code,
                    v.cover_url,
+                   p.cover_url project_cover_url,
                    EXISTS (
                        SELECT 1
                        FROM identity_organization suspended
@@ -191,11 +192,13 @@ public interface VenueBookingMapper {
                    b.version,
                    v.id venue_id,
                    v.name venue_name,
+                   v.cover_url venue_cover_url,
                    v.city_code venue_city_code,
                    v.address venue_address,
                    v.phone venue_phone,
                    p.id project_id,
                    p.name project_name,
+                   p.cover_url project_cover_url,
                    p.duration_minutes,
                    s.id session_id,
                    s.starts_at,
@@ -497,6 +500,7 @@ public interface VenueBookingMapper {
             String projectName,
             String cityCode,
             String coverUrl,
+            String projectCoverUrl,
             /** 场馆运营机构资质没审核通过、被挂起上架（身份迁移 V013）：不能再约，已有预约照常。 */
             boolean listingSuspended
     ) {
@@ -521,11 +525,13 @@ public interface VenueBookingMapper {
             int version,
             UUID venueId,
             String venueName,
+            String venueCoverUrl,
             String venueCityCode,
             String venueAddress,
             String venuePhone,
             UUID projectId,
             String projectName,
+            String projectCoverUrl,
             int durationMinutes,
             UUID sessionId,
             OffsetDateTime startsAt,

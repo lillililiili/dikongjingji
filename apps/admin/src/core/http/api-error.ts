@@ -97,7 +97,9 @@ const MESSAGES: Record<string, string> = {
   OPS_VENUE_OPERATOR_INVALID: '运营机构不存在、已停用或不是服务商机构',
   OPS_VENUE_PRODUCT_UNKNOWN: '关联的商品不存在，或在场馆所在城市没有在售',
   OPS_VENUE_SESSION_STARTED: '场次已经开始，不能再改',
-  OPS_VENUE_SESSION_HAS_BOOKINGS: '这一场已有预约，不能取消，只能停售',
+  OPS_VENUE_SESSION_HAS_BOOKINGS: '这一场已有预约：不能取消，也不能改开始、结束时间，只能停售或调名额',
+  OPS_VENUE_SESSION_DUPLICATE: '同一项目在这个开始时间已经有一场了',
+  OPS_VENUE_CAPACITY_BELOW_BOOKED: '名额不能少于已约人数',
   OPS_VENUE_TOO_MANY_SESSIONS: '一次最多生成 200 场，请缩短日期范围或减少开始时间',
   // 发现内容（openapi-ops-content.yaml）
   OPS_CONTENT_AUTHOR_INVALID: '作者、发布方或发布商家要是在用的服务商或商家；案例不能由平台发布',

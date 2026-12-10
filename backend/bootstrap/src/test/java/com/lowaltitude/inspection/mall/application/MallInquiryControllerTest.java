@@ -25,6 +25,8 @@ import java.util.stream.Stream;
 
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.lowaltitude.inspection.bootstrap.api.GlobalExceptionHandler;
+import com.lowaltitude.inspection.identity.domain.AccountStatePort;
+import com.lowaltitude.inspection.identity.domain.CurrentIdentity;
 import com.lowaltitude.inspection.identity.domain.CurrentSubject;
 import com.lowaltitude.inspection.identity.domain.IdentityProfile;
 import com.lowaltitude.inspection.identity.domain.IdentityProfilePort;
@@ -79,13 +81,15 @@ class MallInquiryControllerTest {
 
     private final MallInquiryService service = mock(MallInquiryService.class);
     private final IdentityProfilePort profiles = mock(IdentityProfilePort.class);
+    private final AccountStatePort accountState = mock(AccountStatePort.class);
     private final TestingAuthenticationToken customer = signedIn(SUBJECT, CUSTOMER_ORG, "CUSTOMER");
     private final TestingAuthenticationToken operator = signedIn(OPERATOR, MERCHANT, "PROVIDER_OPERATOR");
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(new MallInquiryController(service, profiles),
+        when(accountState.currentIdentity(SUBJECT)).thenReturn(CurrentIdentity.personal());
+        mockMvc = MockMvcBuilders.standaloneSetup(new MallInquiryController(service, profiles, accountState),
                         new MallInquiryMerchantController(service))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(
@@ -148,11 +152,14 @@ class MallInquiryControllerTest {
 
     @Test
     void submittingRecordsTheBuyerAndAnswers201WithAnETag() throws Exception {
+        UUID selectedEnterprise = UUID.randomUUID();
+        when(accountState.currentIdentity(SUBJECT)).thenReturn(new CurrentIdentity(
+                CurrentIdentity.ENTERPRISE, selectedEnterprise, "东营港务物流", "MEMBER"));
         when(profiles.findProfile(SUBJECT)).thenReturn(Optional.of(
-                new IdentityProfile(SUBJECT, "王女士", "东营港务物流", "CUSTOMER")));
+                new IdentityProfile(SUBJECT, "王女士", "另一家经营机构", "PROVIDER")));
         MallInquiryDraft draft = new MallInquiryDraft(PRODUCT, "测绘版 · RTK", 2, "370500", "2026-12-15",
                 List.of(OFFER, OTHER_OFFER));
-        when(service.submit(SUBJECT, new MallInquiryBuyer(CUSTOMER_ORG, "东营港务物流", "王女士"), KEY, draft))
+        when(service.submit(SUBJECT, new MallInquiryBuyer(selectedEnterprise, "东营港务物流", "王女士"), KEY, draft))
                 .thenReturn(new MallInquiryCreated(inquiry(MallInquiryStatus.OPEN, 0, null), true));
 
         mockMvc.perform(post("/api/v1/mall/inquiries").principal(customer)
@@ -179,7 +186,7 @@ class MallInquiryControllerTest {
     @Test
     void aPersonalAccountAsksAsItselfAndAReplayAnswers200() throws Exception {
         when(profiles.findProfile(SUBJECT)).thenReturn(Optional.of(
-                new IdentityProfile(SUBJECT, "王女士", "云翼科技", "PROVIDER")));
+                new IdentityProfile(SUBJECT, "王女士", "一家企业客户", "CUSTOMER")));
         when(service.submit(eq(SUBJECT), eq(new MallInquiryBuyer(null, null, "王女士")), eq(KEY), any()))
                 .thenReturn(new MallInquiryCreated(inquiry(MallInquiryStatus.OPEN, 0, null), false));
         String body = "{\"productId\":\"" + PRODUCT + "\"}";

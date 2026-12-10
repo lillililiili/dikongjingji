@@ -110,10 +110,12 @@ class ExperienceCatalogReadServiceTest {
     void venueDetailCarriesProjectsAndInformationRows() {
         store.venue = Optional.of(venue());
         store.projects = List.of(new VenueProjectRow(
-                PROJECT_ID, "机器人避障闯关", 30, 6, 8, "未满 8 岁需 1 名成人陪同", 3900, "CNY"));
+                PROJECT_ID, "机器人避障闯关", "https://media.example.com/p.jpg", 30, 6, 8, "未满 8 岁需 1 名成人陪同", 3900, "CNY"));
         store.infoItems = List.of(new VenueInfoRow("到馆须知", "请提前 10 分钟到馆，出示核销码入场"));
 
         VenueDetailView view = service.findVenue(VENUE_ID, "370500");
+        assertThat(view.locationName()).isEqualTo("东门");
+        assertThat(view.arrivalNote()).isEqualTo("一楼集合");
 
         assertThat(view.operator().name()).isEqualTo("东营低空与机器人体验馆");
         assertThat(view.latitude()).isEqualTo(37.4487);
@@ -121,6 +123,8 @@ class ExperienceCatalogReadServiceTest {
         assertThat(view.deviceCount()).isEqualTo(6);
         assertThat(view.checkIn()).isEqualTo(new VenueCheckInRuleView(15, 10));
         assertThat(view.projects()).singleElement().satisfies(project -> {
+            assertThat(project.coverImage())
+                    .isEqualTo(new ExperienceMediaView("https://media.example.com/p.jpg", "机器人避障闯关"));
             assertThat(project.priceAmountMinor()).isEqualTo(3900);
             assertThat(project.minAge()).isEqualTo(6);
             assertThat(project.currency()).isEqualTo("CNY");
@@ -135,9 +139,9 @@ class ExperienceCatalogReadServiceTest {
     void projectsSayWhetherTheyCanBePaidOnline() {
         store.venue = Optional.of(venue());
         store.projects = List.of(
-                new VenueProjectRow(PROJECT_ID, "机器人避障闯关", 30, 6, 8, null, 3900, "CNY"),
-                new VenueProjectRow(UUID.randomUUID(), "无人机模拟飞行", 30, 8, 8, null, 3900, "CNY"),
-                new VenueProjectRow(UUID.randomUUID(), "免费参观", 20, null, 30, null, 0, "CNY"));
+                new VenueProjectRow(PROJECT_ID, "机器人避障闯关", null, 30, 6, 8, null, 3900, "CNY"),
+                new VenueProjectRow(UUID.randomUUID(), "无人机模拟飞行", null, 30, 8, 8, null, 3900, "CNY"),
+                new VenueProjectRow(UUID.randomUUID(), "免费参观", null, 20, null, 30, null, 0, "CNY"));
         java.util.List<UUID> asked = new java.util.ArrayList<>();
         ExperienceCatalogReadService paying = new ExperienceCatalogReadService(store, CLOCK, operator -> {
             asked.add(operator);
@@ -153,7 +157,7 @@ class ExperienceCatalogReadServiceTest {
                 .containsOnly(false);
 
         asked.clear();
-        store.projects = List.of(new VenueProjectRow(UUID.randomUUID(), "免费参观", 20, null, 30, null, 0, "CNY"));
+        store.projects = List.of(new VenueProjectRow(UUID.randomUUID(), "免费参观", null, 20, null, 30, null, 0, "CNY"));
         paying.findVenue(VENUE_ID, "370500");
         assertThat(asked).isEmpty();
     }
@@ -305,7 +309,7 @@ class ExperienceCatalogReadServiceTest {
         return new VenueRow(
                 VENUE_ID, "东营低空与机器人体验馆", null, "09:30–18:00 · 周一闭馆", "东营区示例路 66 号",
                 37.4487, 118.5823, "0546-8000 0000",
-                UUID.fromString("a1000000-0000-4000-8000-000000000004"), "东营低空与机器人体验馆", 6, 15, 10);
+                UUID.fromString("a1000000-0000-4000-8000-000000000004"), "东营低空与机器人体验馆", 6, 15, 10, "东门", "一楼集合");
     }
 
     private static VenueSessionRow session(OffsetDateTime startsAt, int capacity, int booked) {

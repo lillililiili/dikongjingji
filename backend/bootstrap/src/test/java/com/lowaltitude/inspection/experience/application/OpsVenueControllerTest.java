@@ -1,5 +1,6 @@
 package com.lowaltitude.inspection.experience.application;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -23,6 +24,7 @@ import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVe
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVenuePageView;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVenueSessionView;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVenueSessionsGeneratedView;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.SessionDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.SessionPlan;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.VenueDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.VenueOpsStatus;
@@ -75,6 +77,30 @@ class OpsVenueControllerTest {
     }
 
     @Test
+    void mapFieldsDistinguishOmissionFromAnExplicitClear() throws Exception {
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var omitted = json.readValue("{}", OpsVenueController.VenueRequest.class).draft();
+        assertThat(omitted.navigation()).isNull();
+
+        var clear = json.readValue("""
+                {"meetingPoint":null,"locationName":null,"arrivalNote":null}
+                """, OpsVenueController.VenueRequest.class).draft().navigation();
+        assertThat(clear.pointSpecified()).isTrue();
+        assertThat(clear.meetingPoint()).isNull();
+        assertThat(clear.locationName()).isEmpty();
+        assertThat(clear.arrivalNote()).isEmpty();
+
+        var selected = json.readValue("""
+                {"meetingPoint":{"cityCode":"370500","longitude":118.582321,"latitude":37.448765},"locationName":"东门"}
+                """, OpsVenueController.VenueRequest.class).draft().navigation();
+        assertThat(selected.pointSpecified()).isTrue();
+        assertThat(selected.meetingPoint().longitude()).isEqualTo(118.582321);
+        assertThat(selected.meetingPoint().latitude()).isEqualTo(37.448765);
+        assertThat(selected.locationName()).isEqualTo("东门");
+        assertThat(selected.arrivalNote()).isNull();
+    }
+
+    @Test
     void listsGeneratesAndChangesSessions() throws Exception {
         when(service.venues("体验", "370500", "PUBLISHED", 2, 10)).thenReturn(new OpsVenuePageView(2, 10, 11, false,
                 List.of()));
@@ -84,11 +110,32 @@ class OpsVenueControllerTest {
         when(service.stopSale(VENUE, SESSION, 2, OPERATOR)).thenReturn(new OpsVenueSessionView(SESSION, PROJECT,
                 OffsetDateTime.parse("2026-11-24T02:00:00Z"), OffsetDateTime.parse("2026-11-24T02:30:00Z"), 8, 3, 2,
                 VenueSessionOpsStatus.STOPPED, 3));
+        OffsetDateTime customStarts = OffsetDateTime.parse("2026-11-25T02:00:00Z");
+        OffsetDateTime customEnds = OffsetDateTime.parse("2026-11-25T03:30:00Z");
+        when(service.createSession(VENUE, PROJECT, new SessionDraft(customStarts, customEnds, 12), OPERATOR))
+                .thenReturn(new OpsVenueSessionView(SESSION, PROJECT, customStarts, customEnds, 12, 0, 0,
+                        VenueSessionOpsStatus.ACTIVE, 0));
+        when(service.updateSession(VENUE, SESSION, new SessionDraft(customStarts, customEnds, 16), 3, OPERATOR))
+                .thenReturn(new OpsVenueSessionView(SESSION, PROJECT, customStarts, customEnds, 16, 3, 2,
+                        VenueSessionOpsStatus.STOPPED, 4));
 
         mockMvc.perform(get("/api/v1/ops/venues?keyword=体验&cityCode=370500&status=PUBLISHED&page=2&size=10")
                         .principal(OpsTestSupport.operator()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.total").value(11));
+        mockMvc.perform(post("/api/v1/ops/venues/" + VENUE + "/projects/" + PROJECT + "/sessions")
+                        .principal(OpsTestSupport.operator()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"startsAt\":\"2026-11-25T10:00:00+08:00\","
+                                + "\"endsAt\":\"2026-11-25T11:30:00+08:00\",\"capacity\":12}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.capacity").value(12));
+        mockMvc.perform(put("/api/v1/ops/venues/" + VENUE + "/sessions/" + SESSION)
+                        .principal(OpsTestSupport.operator()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"startsAt\":\"2026-11-25T10:00:00+08:00\","
+                                + "\"endsAt\":\"2026-11-25T11:30:00+08:00\",\"capacity\":16,\"version\":3}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.capacity").value(16))
+                .andExpect(jsonPath("$.version").value(4));
         mockMvc.perform(post("/api/v1/ops/venues/" + VENUE + "/projects/" + PROJECT + "/sessions/generate")
                         .principal(OpsTestSupport.operator()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fromDate\":\"2026-11-24\",\"toDate\":\"2026-12-07\","
@@ -163,6 +210,6 @@ class OpsVenueControllerTest {
                 UUID.fromString("a1000000-0000-4000-8000-000000000004"), "东营低空与机器人体验馆", "370500", "东营市",
                 null, "东营区示例路 66 号", null, "09:30", "18:00", "周一闭馆", "09:30–18:00 · 周一闭馆", 30, 10, 0,
                 VenueOpsStatus.OFFLINE, null, List.of(), List.of(), List.of(), List.of("coverUrl", "projects", "sessions"),
-                OffsetDateTime.parse("2026-11-23T02:00:00Z"), 0, "模拟飞行 · 机器人编程 · 厂家展区");
+                OffsetDateTime.parse("2026-11-23T02:00:00Z"), 0, "模拟飞行 · 机器人编程 · 厂家展区", null, null, null);
     }
 }

@@ -1,18 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import type { ChatState } from '../../application/chat-session'
+import type { ConnectionState } from '../../application/support-realtime'
 import { sendableSupportText, supportTextRefusal } from '../../application/chat-session'
 import { SUPPORT_CARD_LABELS } from '../../application/support-card'
 import { PLATFORM_WELCOME_TEXT, buildChatLines, describeChatPeer, type ChatLine } from '../../application/chat-view'
 import type { SupportCard, SupportMessage } from '../../domain/support'
 
-// One conversation (board Chat, 390 wide). The page host owns the session: it loads, polls,
-// sends and marks read; this page draws the thread and forwards what the customer does.
 const props = defineProps<{
   state: ChatState
+  connection: ConnectionState
   // The "关于什么" card the page was opened with; sent only when the customer taps 发送.
   card: SupportCard | null
 }>()
@@ -25,6 +25,7 @@ const emit = defineEmits<{
   sendCard: [card: SupportCard]
   retrySend: [localId: string]
   loadOlder: []
+  followLatest: [value: boolean]
   openCard: [card: SupportCard]
   peerAction: [kind: 'HELP' | 'PROVIDER']
   openPlatform: []
@@ -33,6 +34,10 @@ const emit = defineEmits<{
 const draft = ref('')
 const composerKey = ref(0)
 const scrollTarget = ref('')
+const showNewMessages = ref(false)
+const instance = getCurrentInstance()
+let viewportHeight = 0
+let following = true
 let staleDraft: { value: string; until: number } | null = null
 
 const ready = computed(() => (props.state.kind === 'ready' ? props.state : null))
@@ -107,19 +112,48 @@ function cardOf(message: SupportMessage): SupportCard | null {
   return message.kind === 'CARD' ? message.card : null
 }
 
-// Stay at the newest line when lines are added at the end; when older ones come in on top, keep
-// the line that was first in view.
-let lastKey = ''
-let firstKey = ''
-watch(lines, async (next) => {
-  const newLast = next.length ? next[next.length - 1].key : ''
-  const newFirst = next.length ? next[0].key : ''
-  const target = firstKey && newFirst !== firstKey && newLast === lastKey ? firstKey : newLast
-  lastKey = newLast
-  firstKey = newFirst
+watch(ready, async (current, previous) => {
+  if (!current || previous || !instance?.proxy) return
+  await nextTick()
+  uni.createSelectorQuery().in(instance.proxy).select('.support-chat__log').boundingClientRect(rect => {
+    if (rect && !Array.isArray(rect)) viewportHeight = rect.height ?? 0
+  }).exec()
+})
+
+function onScroll(event: { detail: { scrollHeight: number; scrollTop: number } }) {
+  if (!viewportHeight) return
+  const atBottom = event.detail.scrollHeight - event.detail.scrollTop - viewportHeight < 48
+  if (following !== atBottom) emit('followLatest', atBottom)
+  following = atBottom
+  if (following) showNewMessages.value = false
+}
+
+async function scrollTo(key: string) {
   scrollTarget.value = ''
   await nextTick()
-  scrollTarget.value = target
+  scrollTarget.value = key
+}
+
+function jumpToLatest() {
+  void scrollTo(lastKey)
+}
+
+let lastKey = ''
+let firstKey = ''
+watch(lines, (next) => {
+  const newLast = next.length ? next[next.length - 1].key : ''
+  const newFirst = next.length ? next[0].key : ''
+  if (newLast === lastKey && newFirst === firstKey) return
+  if (firstKey && newFirst !== firstKey && newLast === lastKey) {
+    void scrollTo(firstKey)
+  } else if (newLast !== lastKey) {
+    if (following || !lastKey || next[next.length - 1]?.kind === 'OUTGOING') {
+      showNewMessages.value = false
+      void scrollTo(newLast)
+    } else showNewMessages.value = true
+  }
+  lastKey = newLast
+  firstKey = newFirst
 })
 </script>
 
@@ -131,7 +165,7 @@ watch(lines, async (next) => {
       </button>
       <view class="support-chat__peer">
         <text class="support-chat__title" data-testid="support-chat-title">{{ peer?.title ?? '客服' }}</text>
-        <text v-if="peer" class="support-chat__sub">{{ peer.sub }}</text>
+        <text v-if="peer" class="support-chat__sub">{{ connection === 'reconnecting' ? '连接中断，正在重连…' : peer.sub }}</text>
       </view>
       <button
         v-if="peer?.action"
@@ -172,6 +206,7 @@ watch(lines, async (next) => {
         aria-label="会话记录"
         :scroll-into-view="scrollTarget"
         data-testid="support-chat-log"
+        @scroll="onScroll"
         @scrolltoupper="emit('loadOlder')"
       >
         <view class="support-chat__thread">
@@ -223,10 +258,10 @@ watch(lines, async (next) => {
                   </text>
                 </view>
               </button>
-              <text
+              <view
                 v-else
                 :class="['support-chat__bubble', line.message.mine ? 'support-chat__bubble--mine' : 'support-chat__bubble--theirs']"
-              >{{ line.message.text }}</text>
+              >{{ line.message.text }}</view>
             </view>
             <view
               v-else
@@ -254,11 +289,13 @@ watch(lines, async (next) => {
                   <text class="support-chat__card-sub">{{ SUPPORT_CARD_LABELS[line.outgoing.body.card.type] }}</text>
                 </view>
               </view>
-              <text v-else class="support-chat__bubble support-chat__bubble--mine">{{ line.outgoing.body.text }}</text>
+              <view v-else class="support-chat__bubble support-chat__bubble--mine">{{ line.outgoing.body.text }}</view>
             </view>
           </template>
         </view>
       </scroll-view>
+
+      <button v-if="showNewMessages" class="support-chat__latest" role="button" aria-label="查看新消息" @click="jumpToLatest">查看新消息 ↓</button>
 
       <view v-if="pendingCard" class="support-chat__pin" data-testid="support-chat-pending-card">
         <button class="support-chat__pin-copy" @click="emit('openCard', pendingCard)">
@@ -398,6 +435,15 @@ button::after {
 .support-chat__log {
   min-height: 0;
   flex: 1;
+}
+
+.support-chat__latest {
+  align-self: center;
+  padding: 8px 16px;
+  color: #9b4200;
+  background: #fff0df;
+  border-radius: 20px;
+  font-size: 13px;
 }
 
 .support-chat__thread {

@@ -59,7 +59,7 @@ class AccountOpenApiContractTest {
     void contractIsVersionOneAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.0.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.1.0");
         assertThat(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth"))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         // 没有全局的 security：每个操作自己写明要登录，漏写会被下面的用例发现。
@@ -259,6 +259,10 @@ class AccountOpenApiContractTest {
                     .as(schemaName).isEqualTo(AccountAddressService.MAX_NAME_LENGTH);
             assertThat(map(properties.get("detail")).get("maxLength"))
                     .as(schemaName).isEqualTo(AccountAddressService.MAX_DETAIL_LENGTH);
+            assertThat(map(properties.get("locationName")).get("maxLength"))
+                    .as(schemaName).isEqualTo(AccountAddressService.MAX_LOCATION_NAME_LENGTH);
+            assertThat(map(properties.get("tag")).get("maxLength"))
+                    .as(schemaName).isEqualTo(AccountAddressService.MAX_TAG_LENGTH);
             assertThat(map(properties.get("phone")).get("pattern")).as(schemaName).isEqualTo("^1[3-9][0-9]{9}$");
         }
         assertThat(map(map(map(schemas.get("AddressList")).get("properties")).get("items")).get("maxItems"))
@@ -358,6 +362,9 @@ class AccountOpenApiContractTest {
         }
         if (type == int.class || type == Integer.class || type == long.class || type == Long.class) {
             return "integer";
+        }
+        if (type == double.class || type == Double.class) {
+            return "number";
         }
         if (type == String.class || type == UUID.class) {
             return "string";

@@ -11,6 +11,7 @@ import {
   CITY,
   MERCHANT,
   apiLogin,
+  purchaseIdentity,
   databaseAvailable,
   fakeWechatAvailable,
   fakeWechatPays,
@@ -229,7 +230,8 @@ test.describe('询价商品', () => {
     await expect(page.getByTestId('mall-inquiry-name')).toHaveText('行业测绘无人机')
     await expect(page.getByTestId('mall-inquiry-meta')).toHaveText('2 家可报价 · 东营可售')
     await expect(page.getByTestId('mall-inquiry-city')).toHaveText('东营市')
-    await expect(page.getByTestId('mall-inquiry-buyer')).toHaveText('企业 · 东营示例物流公司')
+    const actor = await purchaseIdentity(request, buyer)
+    await expect(page.getByTestId('mall-inquiry-buyer')).toHaveText(actor.enterpriseName ? actor.badge : `个人 · ${actor.displayName}`)
     await expect(page.getByTestId(`mall-inquiry-offer-${ROBOT_OFFER}`)).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId(`mall-inquiry-offer-${AGENT_OFFER}`)).toHaveAttribute('aria-checked', 'true')
     const maker = page.getByTestId(`mall-inquiry-offer-${MAKER_OFFER}`)
@@ -263,7 +265,7 @@ test.describe('询价商品', () => {
     const quotes = page.getByTestId('inquiry-quotes')
     await expect(quotes).toHaveAttribute('data-status', 'OPEN')
     const inquiryId = queryOf(page, 'inquiryId')
-    await expect(page.getByTestId('inquiry-header-badge')).toHaveText('企业 · 东营示例物流公司')
+    await expect(page.getByTestId('inquiry-header-badge')).toHaveText(actor.badge)
     await expect(page.getByTestId('inquiry-quotes-title')).toHaveText('行业测绘无人机')
     await expect(page.getByTestId('inquiry-quotes-spec')).toHaveText(`${MODEL} · 2 台`)
     await expect(page.getByTestId('inquiry-quotes-requirement')).toHaveText('需要正射影像与三维建模')

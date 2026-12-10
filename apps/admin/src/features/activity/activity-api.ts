@@ -1,5 +1,5 @@
 import type { ApiClient } from '@/core/http/api-client'
-import { yuanToMinor, minorToYuanText } from '@/core/ops/ops-common'
+import { yuanToMinor, minorToYuanText, type MapPoint } from '@/core/ops/ops-common'
 import type { Page } from '@/core/ui/use-paged-list'
 
 // 契约 contracts/openapi-ops-activity.yaml 1.1.0（1.1.0 加候补、团队报名两个开关）。
@@ -85,11 +85,7 @@ export interface OpsActivitySession {
   version: number
 }
 
-export interface MeetingPoint {
-  cityCode: string
-  longitude: number
-  latitude: number
-}
+export type MeetingPoint = MapPoint
 
 export interface OpsActivity {
   activityId: string

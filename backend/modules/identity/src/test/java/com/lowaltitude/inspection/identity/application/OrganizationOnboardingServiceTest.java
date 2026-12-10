@@ -92,7 +92,7 @@ class OrganizationOnboardingServiceTest {
 
     private OrganizationRow organization(String type, String status) {
         return new OrganizationRow(ORG, "ORG-20261122-ABCDEF01", "黄河口教育装备（示例）", type, "370500", "ACTIVE", null, AT,
-                0, status);
+                0, status, LICENSE, false);
     }
 
     private void existing(String type, String qualificationStatus) {
@@ -114,7 +114,7 @@ class OrganizationOnboardingServiceTest {
                 eq(AT))).thenReturn(ORG);
         when(mapper.findOrganization(ORG)).thenReturn(organization("PROVIDER", "NOT_SUBMITTED"));
 
-        OpsOrganizationCreated created = service.create(key, "provider", " 黄河口教育装备（示例） ", "370500", OPERATOR);
+        OpsOrganizationCreated created = service.create(key, "provider", " 黄河口教育装备（示例） ", "370500", LICENSE, OPERATOR);
 
         assertThat(created.created()).isTrue();
         assertThat(created.detail().organization().cityName()).isEqualTo("东营市");
@@ -124,12 +124,26 @@ class OrganizationOnboardingServiceTest {
                 "平台运营（示例）", AT);
 
         when(mapper.findOrganizationByCreateKey(key)).thenReturn(ORG);
-        assertThat(service.create(key, "PROVIDER", "黄河口教育装备（示例）", "370500", OPERATOR).created()).isFalse();
-        assertRejected(() -> service.create(key, "PROVIDER", "别的名字", "370500", OPERATOR), Error.IDEMPOTENCY_CONFLICT);
-        assertRejected(() -> service.create(UUID.randomUUID(), "PROVIDER", "名", "370100", OPERATOR), Error.CITY_UNKNOWN);
-        assertInvalid(() -> service.create(UUID.randomUUID(), "PLATFORM", "名", "370500", OPERATOR));
-        assertInvalid(() -> service.create(UUID.randomUUID(), "PROVIDER", "长".repeat(61), "370500", OPERATOR));
-        assertInvalid(() -> service.create(null, "PROVIDER", "名", "370500", OPERATOR));
+        when(mapper.findInitialType(ORG)).thenReturn("PROVIDER");
+        assertThat(service.create(key, "PROVIDER", "黄河口教育装备（示例）", "370500", LICENSE, OPERATOR).created()).isFalse();
+        assertRejected(() -> service.create(key, "PROVIDER", "别的名字", "370500", LICENSE, OPERATOR), Error.IDEMPOTENCY_CONFLICT);
+        assertRejected(() -> service.create(UUID.randomUUID(), "PROVIDER", "名", "370100", LICENSE, OPERATOR), Error.CITY_UNKNOWN);
+        assertInvalid(() -> service.create(UUID.randomUUID(), "PLATFORM", "名", "370500", LICENSE, OPERATOR));
+        assertInvalid(() -> service.create(UUID.randomUUID(), "PROVIDER", "长".repeat(61), "370500", LICENSE, OPERATOR));
+        assertInvalid(() -> service.create(null, "PROVIDER", "名", "370500", LICENSE, OPERATOR));
+    }
+
+    @Test
+    void duplicateSubjectCannotBeCreatedOrAssignedToAnotherSubject() {
+        when(mapper.hasOtherSubject(LICENSE, null)).thenReturn(true);
+        assertRejected(() -> service.create(UUID.randomUUID(), "CUSTOMER", "同一主体", "370500", LICENSE, OPERATOR),
+                Error.SUBJECT_EXISTS);
+        verify(mapper, never()).insertOrganization(any(), any(), any(), any(), any(), any());
+        existing("PROVIDER", "NOT_SUBMITTED");
+        when(mapper.hasConflictingSubjectIdentity(ORG, LICENSE)).thenReturn(true);
+        assertRejected(() -> service.saveDraft(ORG,
+                new OrganizationOnboardingService.QualificationDraft("其他主体", LICENSE, null, null, null), OPERATOR),
+                Error.SUBJECT_MISMATCH);
     }
 
     // ---- 资料与审核 ----
@@ -249,13 +263,13 @@ class OrganizationOnboardingServiceTest {
     void onlyActiveProviderOrganizationsCanOpenAProviderProfile() {
         when(mapper.lockOrganization(ORG)).thenReturn(ORG);
         when(mapper.findOrganization(ORG)).thenReturn(new OrganizationRow(ORG, "ORG-20261122-ABCDEF01", "企业客户（示例）",
-                "CUSTOMER", "370500", "ACTIVE", AT, AT, 0, "APPROVED"));
+                "CUSTOMER", "370500", "ACTIVE", AT, AT, 0, "APPROVED", LICENSE, false));
         assertRejected(() -> service.openProviderProfile(ORG, OPERATOR), Error.PROVIDER_PROFILE_NOT_APPLICABLE);
         // 企业客户的详情里没有服务商资料这一项。
         assertThat(service.organization(ORG).providerProfileStatus()).isNull();
 
         when(mapper.findOrganization(ORG)).thenReturn(new OrganizationRow(ORG, "ORG-20261122-ABCDEF01", "停用机构（示例）",
-                "PROVIDER", "370500", "DISABLED", AT, AT, 0, "APPROVED"));
+                "PROVIDER", "370500", "DISABLED", AT, AT, 0, "APPROVED", LICENSE, false));
         assertRejected(() -> service.openProviderProfile(ORG, OPERATOR), Error.PROVIDER_PROFILE_NOT_APPLICABLE);
 
         when(mapper.lockOrganization(ORG)).thenReturn(null);
@@ -272,7 +286,7 @@ class OrganizationOnboardingServiceTest {
     void everyOperationActionIsAllowedByTheLatestMigration() throws Exception {
         String migration;
         try (var stream = getClass().getResourceAsStream(
-                "/db/migration/identity/V019__qualification_submission_review.sql")) {
+                "/db/migration/identity/V020__organization_procurement.sql")) {
             assertThat(stream).isNotNull();
             migration = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         }
@@ -285,7 +299,7 @@ class OrganizationOnboardingServiceTest {
     private void reviewed() {
         when(mapper.lockOrganization(ORG)).thenReturn(ORG);
         when(mapper.findOrganization(ORG)).thenReturn(new OrganizationRow(ORG, "ORG-20261122-ABCDEF01",
-                "黄河口教育装备（示例）", "PROVIDER", "370500", "ACTIVE", AT, AT, 0, "APPROVED"));
+                "黄河口教育装备（示例）", "PROVIDER", "370500", "ACTIVE", AT, AT, 0, "APPROVED", LICENSE, false));
     }
 
     // ---- 附件 ----
@@ -398,6 +412,17 @@ class OrganizationOnboardingServiceTest {
         when(mapper.revokeRole(ACCOUNT, "LIVE_HOST", ORG)).thenReturn(0);
 
         assertRejected(() -> service.replaceRoles(ORG, ACCOUNT, List.of(), OPERATOR), Error.VERSION_CONFLICT);
+        verify(mapper, never()).bumpTokenVersion(any(), any());
+    }
+
+    @Test
+    void legacyAccountRoleEditorCannotDisableAnActiveProcurementMembership() {
+        existing("CUSTOMER", "APPROVED");
+        when(mapper.lockAccount(ORG, ACCOUNT)).thenReturn(new AccountRow(ACCOUNT, "corp-buyer", "采购", "ACTIVE", AT));
+        when(mapper.findAccountRoles(ORG, List.of(ACCOUNT))).thenReturn(List.of(new AccountRoleRow(ACCOUNT, "CUSTOMER")));
+        when(mapper.hasProcurementMembership(ACCOUNT)).thenReturn(true);
+        assertRejected(() -> service.replaceRoles(ORG, ACCOUNT, List.of(), OPERATOR), Error.CUSTOMER_ROLE_IN_USE);
+        verify(mapper, never()).revokeRole(any(), any(), any());
         verify(mapper, never()).bumpTokenVersion(any(), any());
     }
 

@@ -16,7 +16,9 @@ public enum VenueOpsError implements OpsError {
     CITY_UNKNOWN(422, "OPS_CITY_UNKNOWN", "城市不在平台城市目录里"),
     PRODUCT_UNKNOWN(422, "OPS_VENUE_PRODUCT_UNKNOWN", "关联的商品不存在，或在场馆所在城市没有在售"),
     SESSION_STARTED(409, "OPS_VENUE_SESSION_STARTED", "场次已经开始，不能再改"),
-    SESSION_HAS_BOOKINGS(409, "OPS_VENUE_SESSION_HAS_BOOKINGS", "场次已有预约，不能取消，只能停售"),
+    SESSION_HAS_BOOKINGS(409, "OPS_VENUE_SESSION_HAS_BOOKINGS", "场次已有预约，不能取消或修改起止时间"),
+    SESSION_DUPLICATE(409, "OPS_VENUE_SESSION_DUPLICATE", "同一项目在这个开始时间已有场次"),
+    SESSION_CAPACITY_BELOW_BOOKED(409, "OPS_VENUE_CAPACITY_BELOW_BOOKED", "场次名额不能小于已占名额"),
     TOO_MANY_SESSIONS(422, "OPS_VENUE_TOO_MANY_SESSIONS", "一次最多生成 200 场");
 
     private final int status;

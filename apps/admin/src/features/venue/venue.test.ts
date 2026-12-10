@@ -3,9 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from '@/core/http/api-client'
 
 import { onlineExperienceApi } from './online-experience-api'
-import { createVenueApi, deviceBody, projectBody, venueBody, type VenueContents } from './venue-api'
+import { createVenueApi, deviceBody, projectBody, sessionBody, venueBody, type VenueContents } from './venue-api'
 import {
+  addBeijingMinutes,
   addDays,
+  beijingDateTimeOf,
   beijingToday,
   emptyVenueDraft,
   entryRuleText,
@@ -13,6 +15,7 @@ import {
   openingHoursProblem,
   openingNotePreview,
   projectSummaryPreview,
+  venueSessionProblem,
 } from './venue-rules'
 
 describe('周模板展开', () => {
@@ -40,6 +43,21 @@ describe('周模板展开', () => {
     expect(beijingToday(new Date('2026-11-23T17:00:00Z'))).toBe('2026-11-24')
     expect(beijingToday(new Date('2026-11-23T15:59:00Z'))).toBe('2026-11-23')
     expect(addDays('2026-11-30', 2)).toBe('2026-12-02')
+    expect(beijingDateTimeOf('2026-12-25T02:30:00Z')).toBe('2026-12-25 10:30')
+    expect(addBeijingMinutes('2026-12-25 10:30', 90)).toBe('2026-12-25 12:00')
+  })
+
+  it('单场排期校验起止时间、时长与最低已约名额', () => {
+    const nowMs = new Date('2026-12-09T02:00:00Z').getTime()
+    expect(venueSessionProblem({ startsAt: '2026-12-10 10:00', endsAt: '2026-12-10 11:30', capacity: 12 }, { nowMs })).toBeNull()
+    expect(venueSessionProblem({ startsAt: '2026-12-09 09:00', endsAt: '2026-12-09 10:00', capacity: 8 }, { nowMs }))
+      .toBe('开始时间必须晚于当前时间')
+    expect(venueSessionProblem({ startsAt: '2026-12-09 09:00', endsAt: '2026-12-09 10:00', capacity: 8 }, { nowMs, timesLocked: true }))
+      .toBeNull()
+    expect(venueSessionProblem({ startsAt: '2026-12-10 10:00', endsAt: '2026-12-10 10:03', capacity: 8 }, { nowMs }))
+      .toContain('单场时长须在')
+    expect(venueSessionProblem({ startsAt: '2026-12-10 10:00', endsAt: '2026-12-10 11:00', capacity: 2 }, { nowMs, minCapacity: 3 }))
+      .toBe('名额不能少于 3 人')
   })
 })
 
@@ -124,11 +142,22 @@ describe('接口拼法', () => {
   it('项目、设备、场次的路由和请求体', async () => {
     const { http, api } = client()
     expect(projectBody({ name: ' 闯关 ', durationMinutes: 30, priceAmountMinor: 3900, minAge: null, capacity: 8,
-      limitNote: ' ', sortOrder: 10 }, null)).toEqual({ name: '闯关', durationMinutes: 30, priceAmountMinor: 3900,
+      limitNote: ' ', sortOrder: 10 }, null)).toEqual({ name: '闯关', coverUrl: null, durationMinutes: 30, priceAmountMinor: 3900,
       minAge: null, capacity: 8, limitNote: null, sortOrder: 10, version: null })
+    expect(projectBody({ name: '机器狗巡逻', coverUrl: ' https://cdn.example.com/dog.jpg ', durationMinutes: 30,
+      priceAmountMinor: 0, minAge: null, capacity: 8, limitNote: '', sortOrder: 0 }, 1)).toMatchObject({
+      name: '机器狗巡逻', coverUrl: 'https://cdn.example.com/dog.jpg', version: 1,
+    })
     expect(deviceBody({ category: 'ROBOT', name: '机器狗', summary: '', imageUrl: '', trialMode: 'DISPLAY_ONLY',
       productId: ' ', sortOrder: 0 }, 2)).toMatchObject({ summary: null, imageUrl: null, productId: null, version: 2 })
 
+    await api.createSession('v1', 'p1', { startsAt: '2026-12-25 10:00', endsAt: '2026-12-25 11:30', capacity: 12 })
+    expect(http.post).toHaveBeenLastCalledWith('/api/v1/ops/venues/v1/projects/p1/sessions',
+      sessionBody({ startsAt: '2026-12-25 10:00', endsAt: '2026-12-25 11:30', capacity: 12 }, null))
+    await api.updateSession('v1', 's1', { startsAt: '2026-12-25 10:00', endsAt: '2026-12-25 11:30', capacity: 16 }, 4)
+    expect(http.put).toHaveBeenLastCalledWith('/api/v1/ops/venues/v1/sessions/s1', {
+      startsAt: '2026-12-25T10:00:00+08:00', endsAt: '2026-12-25T11:30:00+08:00', capacity: 16, version: 4,
+    })
     await api.generateSessions('v1', 'p1', { fromDate: '2026-11-24', toDate: '2026-12-07', weekdays: ['SATURDAY'],
       startTimes: ['10:00'], capacity: null })
     expect(http.post).toHaveBeenLastCalledWith('/api/v1/ops/venues/v1/projects/p1/sessions/generate',

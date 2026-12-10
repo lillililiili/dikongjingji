@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
+import DeskConnectionStatus from '@/features/support-desk/DeskConnectionStatus.vue'
+import { useDeskRealtime } from '@/features/support-desk/use-desk-realtime'
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
@@ -25,9 +27,7 @@ function open(row: DeskConversation): void {
   void router.push({ name: 'workbench-conversation', params: { conversationId: row.conversationId } })
 }
 
-onMounted(() => {
-  void list.load()
-})
+const { state } = useDeskRealtime(api, list.refresh, () => true)
 </script>
 
 <template>
@@ -36,7 +36,7 @@ onMounted(() => {
     :description="`管理客户在线咨询消息，当前共有 ${unread} 条未读。`"
   >
     <template #actions>
-      <el-button @click="list.load()">刷新</el-button>
+      <DeskConnectionStatus :state="state" />
     </template>
     <PagedTable
       :items="list.items.value"

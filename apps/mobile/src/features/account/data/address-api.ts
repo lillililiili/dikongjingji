@@ -63,5 +63,9 @@ export function toAddress(dto: Address): Address {
     },
     detail: dto.detail,
     isDefault: Boolean(dto.isDefault),
+    locationName: dto.locationName ?? null,
+    latitude: typeof dto.latitude === 'number' ? dto.latitude : null,
+    longitude: typeof dto.longitude === 'number' ? dto.longitude : null,
+    tag: dto.tag ?? null,
   }
 }

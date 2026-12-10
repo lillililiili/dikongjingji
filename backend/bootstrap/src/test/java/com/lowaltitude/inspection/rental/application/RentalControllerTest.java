@@ -25,6 +25,8 @@ import java.util.stream.Stream;
 
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.lowaltitude.inspection.bootstrap.api.GlobalExceptionHandler;
+import com.lowaltitude.inspection.identity.domain.AccountStatePort;
+import com.lowaltitude.inspection.identity.domain.CurrentIdentity;
 import com.lowaltitude.inspection.identity.domain.CurrentSubject;
 import com.lowaltitude.inspection.identity.domain.IdentityProfile;
 import com.lowaltitude.inspection.identity.domain.IdentityProfilePort;
@@ -80,13 +82,15 @@ class RentalControllerTest {
 
     private final RentalService service = mock(RentalService.class);
     private final IdentityProfilePort profiles = mock(IdentityProfilePort.class);
+    private final AccountStatePort accountState = mock(AccountStatePort.class);
     private final TestingAuthenticationToken customer = signedIn(SUBJECT, CUSTOMER_ORG, "CUSTOMER");
     private final TestingAuthenticationToken operator = signedIn(OPERATOR, MERCHANT, "PROVIDER_OPERATOR");
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(new RentalController(service, profiles),
+        when(accountState.currentIdentity(SUBJECT)).thenReturn(CurrentIdentity.personal());
+        mockMvc = MockMvcBuilders.standaloneSetup(new RentalController(service, profiles, accountState),
                         new RentalMerchantController(service))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(
@@ -133,11 +137,14 @@ class RentalControllerTest {
 
     @Test
     void submittingRecordsTheLesseeAndAnswers201WithAnETag() throws Exception {
+        UUID selectedEnterprise = UUID.randomUUID();
+        when(accountState.currentIdentity(SUBJECT)).thenReturn(new CurrentIdentity(
+                CurrentIdentity.ENTERPRISE, selectedEnterprise, "东营港务物流", "MEMBER"));
         when(profiles.findProfile(SUBJECT)).thenReturn(Optional.of(
-                new IdentityProfile(SUBJECT, "王女士", "东营港务物流", "CUSTOMER")));
+                new IdentityProfile(SUBJECT, "王女士", "另一家经营机构", "PROVIDER")));
         RentalInquiryDraft draft = new RentalInquiryDraft(OFFER, 1, "2026-11-22", 5, "DELIVERY", "COLLECT", ADDRESS,
                 "夜间巡逻");
-        when(service.submit(SUBJECT, new RentalLessee(CUSTOMER_ORG, "东营港务物流", "王女士"), KEY, draft))
+        when(service.submit(SUBJECT, new RentalLessee(selectedEnterprise, "东营港务物流", "王女士"), KEY, draft))
                 .thenReturn(new RentalInquiryCreated(inquiry(RentalInquiryStatus.PENDING, 0, false), true));
 
         mockMvc.perform(post("/api/v1/rental-inquiries").principal(customer)
@@ -163,7 +170,7 @@ class RentalControllerTest {
     @Test
     void aPersonalAccountRentsAsItselfAndAReplayAnswers200() throws Exception {
         when(profiles.findProfile(SUBJECT)).thenReturn(Optional.of(
-                new IdentityProfile(SUBJECT, "王女士", "云翼科技", "PROVIDER")));
+                new IdentityProfile(SUBJECT, "王女士", "一家企业客户", "CUSTOMER")));
         when(service.submit(eq(SUBJECT), eq(new RentalLessee(null, null, "王女士")), eq(KEY), any()))
                 .thenReturn(new RentalInquiryCreated(inquiry(RentalInquiryStatus.PENDING, 0, false), false));
 

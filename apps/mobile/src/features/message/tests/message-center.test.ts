@@ -47,6 +47,21 @@ function setup(overrides: Partial<MessageApi> = {}, token: string | null = 'toke
 }
 
 describe('message center', () => {
+  it('reconciles all visible pages and the badge when a chat notification arrives', async () => {
+    let finished = false
+    const loadPage = vi.fn(async (_token: string, page: number) => ({
+      hasMore: page === 1, unreadCount: finished ? 1 : 0,
+      items: page === 1 ? (finished ? [item('new'), item('a', true)] : [item('a', true)]) : [item('b', true)],
+    }))
+    const { center, state, unread } = setup({ loadPage })
+    await center.load()
+    await center.loadMore()
+    finished = true
+    await center.load(true)
+    const ready = state()
+    expect(ready.kind === 'ready' && ready.items.map(row => row.id)).toEqual(['new', 'a', 'b'])
+    expect(unread.at(-1)).toBe(1)
+  })
   it('asks nothing of the server for a guest and shows no badge', async () => {
     const { api, center, state, unread } = setup({}, null)
 

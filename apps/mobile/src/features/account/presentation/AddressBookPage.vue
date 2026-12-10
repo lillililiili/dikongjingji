@@ -1,21 +1,26 @@
 <script setup lang="ts">
-import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
-import LineIcon from '@/shared/ui/LineIcon.vue'
 import { computed, ref, watch } from 'vue'
 
-import type { PlatformProvince } from '@/shared/city/domain/city-directory'
+import type { MapPoint } from '@/features/place/domain/map-place'
 import { currentOrDefaultCity } from '@/shared/city/application/current-or-default-city'
+import type { PlatformProvince } from '@/shared/city/domain/city-directory'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import { ApiRequestError } from '@/shared/http/public-api-request'
 import RegionPickSheet from '@/shared/region/RegionPickSheet.vue'
+import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
+import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { describeRegion, regionOfCity } from '../application/address-book'
 import {
   EMPTY_ADDRESS_FORM,
+  composeAddressDetail,
   findAddressFormProblems,
   formFromAddress,
   formatAddressLine,
   maskPhone,
+  parseSmartAddressText,
+  splitAddressDetail,
+  stripRegionPrefix,
   trimAddressForm,
 } from '../application/address-form'
 import { addressApi } from '../data/address-api-client'
@@ -23,10 +28,14 @@ import { regionDirectoryApi } from '../data/region-api-client'
 import {
   ADDRESS_DETAIL_MAX_LENGTH,
   ADDRESS_LIMIT,
+  ADDRESS_LOCATION_NAME_MAX_LENGTH,
   ADDRESS_NAME_MAX_LENGTH,
+  ADDRESS_PRESET_TAGS,
+  ADDRESS_TAG_MAX_LENGTH,
   type Address,
   type AddressForm,
 } from '../domain/address'
+import AddressMapCard, { type AddressMapPickPayload } from './AddressMapCard.vue'
 
 const props = defineProps<{
   // Null for a guest. The page host reads it again every time the page is shown.
@@ -46,25 +55,72 @@ const emit = defineEmits<{
 type ListState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error' }
 type SheetMode = 'closed' | 'add' | 'edit'
 
+const PIN_ICON = 'M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5a2.5 2.5 0 0 0 0 5z'
+const PASTE_ICON = 'M9 4h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2V5a1 1 0 0 1 1-1zm0 2v1h6V6H9z'
+
 const state = ref<ListState>({ kind: 'loading' })
 const addresses = ref<Address[]>([])
 const sheet = ref<SheetMode>('closed')
 const editingId = ref<string | null>(null)
 const form = ref<AddressForm>({ ...EMPTY_ADDRESS_FORM })
+const streetAddress = ref('')
+const houseNo = ref('')
+const smartOpen = ref(false)
+const smartText = ref('')
+const smartFeedback = ref('')
+const customTagOpen = ref(false)
+const customTagInput = ref('')
 const sheetError = ref('')
 const saving = ref(false)
 const deleteAsked = ref(false)
-// The region picker (board RegionPick, shared/region) opens over the form.
 const pickingRegion = ref(false)
 const provinces = ref<PlatformProvince[]>([])
 const currentCityStore = useCurrentCityStore()
 let requestVersion = 0
 
-const canSave = computed(() => !saving.value && findAddressFormProblems(form.value).length === 0)
-const regionText = computed(() =>
-  describeRegion(provinces.value, regionOfCity(provinces.value, form.value.cityCode)))
+const composedDetail = computed(() => composeAddressDetail(streetAddress.value, houseNo.value))
+const detailTooLong = computed(() => composedDetail.value.length > ADDRESS_DETAIL_MAX_LENGTH)
+const phoneInvalidHint = computed(() => {
+  const digits = form.value.phone.trim()
+  return digits.length === 11 && !/^1[3-9]\d{9}$/.test(digits)
+})
+
+const currentRegionPair = computed(() => regionOfCity(provinces.value, form.value.cityCode))
+const regionText = computed(() => describeRegion(provinces.value, currentRegionPair.value))
+
+const selectedRegionNames = computed<{ provinceName: string | null; cityName: string | null }>(() => {
+  const province = provinces.value.find((item) => item.code === currentRegionPair.value.provinceCode)
+  const city = province?.cities.find((item) => item.code === currentRegionPair.value.cityCode)
+  if (city) {
+    return { provinceName: province?.name ?? null, cityName: city.name }
+  }
+  const fallback = currentOrDefaultCity(currentCityStore.currentCity)
+  if (fallback && fallback.code === form.value.cityCode) {
+    return { provinceName: null, cityName: fallback.name }
+  }
+  return { provinceName: null, cityName: null }
+})
+
+const effectiveMapCityCode = computed(() =>
+  form.value.cityCode || currentOrDefaultCity(currentCityStore.currentCity)?.code || '370500')
+
+const currentPoint = computed<MapPoint | null>(() => {
+  const { latitude, longitude } = form.value
+  if (typeof latitude === 'number' && typeof longitude === 'number'
+    && Number.isFinite(latitude) && Number.isFinite(longitude)) {
+    return { latitude, longitude }
+  }
+  return null
+})
+
 const editingDefault = computed(() =>
   sheet.value === 'edit' && addresses.value.find((item) => item.addressId === editingId.value)?.isDefault === true)
+
+const problems = computed(() => findAddressFormProblems({
+  ...form.value,
+  detail: composedDetail.value,
+}))
+const canSave = computed(() => !saving.value && problems.value.length === 0)
 
 function isUnauthorized(error: unknown): boolean {
   return error instanceof ApiRequestError
@@ -73,6 +129,56 @@ function isUnauthorized(error: unknown): boolean {
 
 function valueOf(event: Event): string {
   return (event as Event & { detail?: { value?: string } }).detail?.value?.toString() ?? ''
+}
+
+function syncDetail(): void {
+  form.value = {
+    ...form.value,
+    detail: composeAddressDetail(streetAddress.value, houseNo.value),
+  }
+}
+
+function setStreetAddress(value: string): void {
+  streetAddress.value = value
+  syncDetail()
+}
+
+function setHouseNo(value: string): void {
+  houseNo.value = value
+  syncDetail()
+}
+
+function setField(key: 'recipientName' | 'phone', value: string): void {
+  form.value = { ...form.value, [key]: value }
+}
+
+function tagToneClass(tag: string | null | undefined): string {
+  if (tag === '家') return 'addresses__tag--home'
+  if (tag === '公司') return 'addresses__tag--work'
+  if (tag === '学校') return 'addresses__tag--school'
+  return 'addresses__tag--custom'
+}
+
+function toggleTag(tag: string): void {
+  const next = form.value.tag === tag ? null : tag
+  form.value = { ...form.value, tag: next }
+  if (next && (ADDRESS_PRESET_TAGS as readonly string[]).includes(next)) {
+    customTagOpen.value = false
+  }
+}
+
+function openCustomTag(): void {
+  const existing = form.value.tag && !(ADDRESS_PRESET_TAGS as readonly string[]).includes(form.value.tag)
+    ? form.value.tag
+    : ''
+  customTagInput.value = existing
+  customTagOpen.value = true
+}
+
+function applyCustomTag(): void {
+  const trimmed = customTagInput.value.trim().slice(0, ADDRESS_TAG_MAX_LENGTH)
+  form.value = { ...form.value, tag: trimmed || null }
+  customTagOpen.value = false
 }
 
 async function load(): Promise<void> {
@@ -108,9 +214,25 @@ async function ensureProvinces(): Promise<void> {
 }
 
 function openAdd(): void {
+  const defaultCity = currentOrDefaultCity(currentCityStore.currentCity)?.code ?? ''
   sheet.value = 'add'
   editingId.value = null
-  form.value = { ...EMPTY_ADDRESS_FORM, isDefault: addresses.value.length === 0 }
+  form.value = {
+    ...EMPTY_ADDRESS_FORM,
+    cityCode: defaultCity,
+    isDefault: addresses.value.length === 0,
+    locationName: null,
+    latitude: null,
+    longitude: null,
+    tag: null,
+  }
+  streetAddress.value = ''
+  houseNo.value = ''
+  smartOpen.value = false
+  smartText.value = ''
+  smartFeedback.value = ''
+  customTagOpen.value = false
+  customTagInput.value = ''
   sheetError.value = ''
   deleteAsked.value = false
   pickingRegion.value = false
@@ -120,7 +242,22 @@ function openAdd(): void {
 function openEdit(address: Address): void {
   sheet.value = 'edit'
   editingId.value = address.addressId
-  form.value = formFromAddress(address)
+  const initial = formFromAddress(address)
+  form.value = {
+    ...initial,
+    locationName: address.locationName ?? null,
+    latitude: address.latitude ?? null,
+    longitude: address.longitude ?? null,
+    tag: address.tag ?? null,
+  }
+  const split = splitAddressDetail(address.detail, address.locationName)
+  streetAddress.value = split.streetAddress
+  houseNo.value = split.houseNo
+  smartOpen.value = false
+  smartText.value = ''
+  smartFeedback.value = ''
+  customTagOpen.value = false
+  customTagInput.value = ''
   sheetError.value = ''
   deleteAsked.value = false
   pickingRegion.value = false
@@ -138,21 +275,110 @@ async function openRegionPicker(): Promise<void> {
 }
 
 function pickCity(cityCode: string): void {
-  form.value = { ...form.value, cityCode }
+  const changed = cityCode !== form.value.cityCode
+  form.value = {
+    ...form.value,
+    cityCode,
+    ...(changed ? { locationName: null, latitude: null, longitude: null } : {}),
+  }
   pickingRegion.value = false
 }
 
-function setField(key: 'recipientName' | 'phone' | 'detail', value: string): void {
-  form.value = { ...form.value, [key]: value }
+function cityExistsInDirectory(cityCode: string | null): boolean {
+  if (!cityCode) return false
+  if (provinces.value.length === 0) return /^[0-9]{6}$/.test(cityCode)
+  return provinces.value.some((province) => province.cities.some((city) => city.code === cityCode))
+}
+
+function applyMapPick(payload: AddressMapPickPayload): void {
+  let nextCityCode = form.value.cityCode
+  if (payload.cityCode && cityExistsInDirectory(payload.cityCode)) {
+    nextCityCode = payload.cityCode
+  }
+  const nextLocationName = payload.locationName.trim()
+    ? payload.locationName.trim().slice(0, ADDRESS_LOCATION_NAME_MAX_LENGTH)
+    : (form.value.locationName ?? null)
+
+  form.value = {
+    ...form.value,
+    cityCode: nextCityCode,
+    locationName: nextLocationName,
+    latitude: payload.point.latitude,
+    longitude: payload.point.longitude,
+  }
+
+  if (payload.streetAddress.trim()) {
+    const regionPair = regionOfCity(provinces.value, nextCityCode)
+    const province = provinces.value.find((item) => item.code === regionPair.provinceCode)
+    const city = province?.cities.find((item) => item.code === regionPair.cityCode)
+    const stripped = stripRegionPrefix(
+      payload.streetAddress,
+      province?.name ?? selectedRegionNames.value.provinceName,
+      city?.name ?? selectedRegionNames.value.cityName,
+    )
+    streetAddress.value = stripped.slice(0, ADDRESS_DETAIL_MAX_LENGTH)
+    syncDetail()
+  }
+}
+
+async function runSmartParse(): Promise<void> {
+  const raw = smartText.value.trim()
+  if (!raw) {
+    smartFeedback.value = '请先粘贴包含姓名、电话或地址的文本'
+    return
+  }
+  await ensureProvinces()
+  const parsed = parseSmartAddressText(raw, provinces.value)
+  const recognized: string[] = []
+
+  if (parsed.recipientName) {
+    form.value = { ...form.value, recipientName: parsed.recipientName.slice(0, ADDRESS_NAME_MAX_LENGTH) }
+    recognized.push('收货人')
+  }
+  if (parsed.phone) {
+    form.value = { ...form.value, phone: parsed.phone }
+    recognized.push('手机号')
+  }
+  if (parsed.cityCode && parsed.cityCode !== form.value.cityCode) {
+    form.value = {
+      ...form.value,
+      cityCode: parsed.cityCode,
+      locationName: null,
+      latitude: null,
+      longitude: null,
+    }
+    recognized.push('所在地区')
+  } else if (parsed.cityCode) {
+    recognized.push('所在地区')
+  }
+  if (parsed.streetAddress) {
+    streetAddress.value = parsed.streetAddress
+    recognized.push('收货地址')
+  }
+  if (parsed.houseNo) {
+    houseNo.value = parsed.houseNo
+    recognized.push('门牌号')
+  }
+  syncDetail()
+
+  if (recognized.length === 0) {
+    smartFeedback.value = '未能自动拆分，请检查粘贴内容或手动填写'
+    return
+  }
+  smartFeedback.value = `已智能填入：${recognized.join('、')}`
 }
 
 async function save(): Promise<void> {
   const token = props.accessToken
+  syncDetail()
   if (!token || !canSave.value) return
   saving.value = true
   sheetError.value = ''
   try {
-    const body = trimAddressForm(form.value)
+    const body = trimAddressForm({
+      ...form.value,
+      detail: composedDetail.value,
+    })
     const saved = sheet.value === 'edit' && editingId.value
       ? await addressApi.update(token, editingId.value, body)
       : await addressApi.create(token, body)
@@ -200,124 +426,304 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
 
 <template>
   <view class="addresses" data-testid="address-book">
-    <AppPageHeader title="地址管理" test-id="address-book" @back="emit('back')" />
+    <!-- ==================== 模式一：收货地址列表页 ==================== -->
+    <template v-if="sheet === 'closed'">
+      <AppPageHeader title="地址管理" test-id="address-book" @back="emit('back')" />
 
-    <view v-if="state.kind === 'loading'" class="addresses__body" aria-label="正在加载">
-      <view class="addresses__skeleton" />
-    </view>
-
-    <view v-else-if="state.kind === 'error'" class="addresses__state" data-testid="address-book-error">
-      <text class="addresses__state-title">加载失败</text>
-      <button class="addresses__state-button" data-testid="address-book-retry" @click="load">重试</button>
-    </view>
-
-    <view v-else class="addresses__body">
-      <view v-if="selecting && addresses.length > 0" class="addresses__hint">
-        <LineIcon name="info" :size="16" color="#ff6a00" :stroke-width="2" />
-        <text>从确认订单进入时，点选地址即用于本单</text>
+      <view v-if="state.kind === 'loading'" class="addresses__body" aria-label="正在加载">
+        <view class="addresses__skeleton" />
+        <view class="addresses__skeleton" />
       </view>
-      <view
-        v-for="address in addresses"
-        :key="address.addressId"
-        :class="[
-          'addresses__card',
-          { 'addresses__card--chosen': selecting && address.addressId === selectedAddressId },
-        ]"
-        :data-testid="`address-${address.addressId}`"
-        :data-name="address.recipientName"
-      >
-        <button class="addresses__main" :data-testid="`address-pick-${address.addressId}`" @click="tapAddress(address)">
-          <view class="addresses__name-line">
-            <text class="addresses__name">{{ address.recipientName }}</text>
-            <text class="addresses__phone">{{ maskPhone(address.phone) }}</text>
-            <text v-if="address.isDefault" class="addresses__default">默认</text>
-          </view>
-          <text class="addresses__line">{{ formatAddressLine(address) }}</text>
-        </button>
-        <button
-          class="addresses__edit"
-          :data-testid="`address-edit-${address.addressId}`"
-          :aria-label="`编辑${address.recipientName}的地址`"
-          @click="openEdit(address)"
+
+      <view v-else-if="state.kind === 'error'" class="addresses__state" data-testid="address-book-error">
+        <text class="addresses__state-title">加载失败</text>
+        <button class="addresses__state-button" data-testid="address-book-retry" @click="load">重试</button>
+      </view>
+
+      <view v-else class="addresses__body">
+        <view v-if="selecting && addresses.length > 0" class="addresses__hint">
+          <LineIcon name="info" :size="16" color="#ff6a00" :stroke-width="2" />
+          <text>从确认订单进入时，点选地址即用于本单</text>
+        </view>
+
+        <view
+          v-for="address in addresses"
+          :key="address.addressId"
+          :class="[
+            'addresses__card',
+            { 'addresses__card--chosen': selecting && address.addressId === selectedAddressId },
+          ]"
+          :data-testid="`address-${address.addressId}`"
+          :data-name="address.recipientName"
         >
-          <LineIcon d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17zM13.5 7.5l3 3" :size="18" color="#536178" />
-          <text>编辑</text>
-        </button>
-      </view>
-      <view v-if="addresses.length === 0" class="addresses__empty" data-testid="address-book-empty">
-        <text>还没有收货地址</text>
-      </view>
-      <text class="addresses__note">手机号仅用于配送联系，页面展示时打码</text>
-    </view>
+          <button class="addresses__main" :data-testid="`address-pick-${address.addressId}`" @click="tapAddress(address)">
+            <view class="addresses__top-badges" v-if="address.isDefault || address.tag || address.locationName">
+              <text v-if="address.isDefault" class="addresses__default">默认</text>
+              <text v-if="address.tag" :class="['addresses__tag', tagToneClass(address.tag)]">{{ address.tag }}</text>
+              <view v-if="address.locationName" class="addresses__landmark">
+                <LineIcon :d="PIN_ICON" :size="13" color="#ff6a00" :stroke-width="2.1" />
+                <text class="addresses__landmark-text">{{ address.locationName }}</text>
+              </view>
+            </view>
 
-    <view v-if="state.kind === 'ready'" class="addresses__bar">
-      <button
-        :class="['addresses__add', { 'addresses__add--off': addresses.length >= ADDRESS_LIMIT }]"
-        data-testid="address-add"
-        :disabled="addresses.length >= ADDRESS_LIMIT"
-        @click="openAdd"
-      >
-        ＋ 新增收货地址
-      </button>
-    </view>
+            <text class="addresses__line">{{ formatAddressLine(address) }}</text>
 
-    <view v-if="sheet !== 'closed'" class="addresses__mask" @click.self="closeSheet">
-      <view class="addresses__sheet" role="dialog" data-testid="address-sheet">
-        <view class="addresses__sheet-head">
-          <text class="addresses__sheet-title">
-            {{ sheet === 'edit' ? '编辑收货地址' : '新增收货地址' }}
-          </text>
-          <button class="addresses__sheet-close addresses__sheet-close--right" aria-label="关闭" @click="closeSheet">
-            <LineIcon name="close" :size="20" color="#536178" :stroke-width="2" />
+            <view class="addresses__name-line">
+              <text class="addresses__name">{{ address.recipientName }}</text>
+              <text class="addresses__phone">{{ maskPhone(address.phone) }}</text>
+            </view>
+          </button>
+
+          <button
+            class="addresses__edit"
+            :data-testid="`address-edit-${address.addressId}`"
+            :aria-label="`编辑${address.recipientName}的地址`"
+            @click="openEdit(address)"
+          >
+            <LineIcon d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17zM13.5 7.5l3 3" :size="18" color="#536178" />
+            <text>编辑</text>
           </button>
         </view>
 
-        <view class="addresses__fields">
-          <view class="addresses__field">
-            <text class="addresses__label">收货人</text>
+        <view v-if="addresses.length === 0" class="addresses__empty" data-testid="address-book-empty">
+          <view class="addresses__empty-icon">
+            <LineIcon :d="PIN_ICON" :size="28" color="#ff6a00" :stroke-width="1.9" />
+          </view>
+          <text class="addresses__empty-title">还没有收货地址</text>
+          <text class="addresses__empty-sub">支持地图标点选址与智能粘贴识别，快速录入收货信息</text>
+        </view>
+
+        <text class="addresses__note">手机号仅用于配送联系，页面展示时打码</text>
+      </view>
+
+      <view v-if="state.kind === 'ready'" class="addresses__bar">
+        <button
+          :class="['addresses__add', { 'addresses__add--off': addresses.length >= ADDRESS_LIMIT }]"
+          data-testid="address-add"
+          :disabled="addresses.length >= ADDRESS_LIMIT"
+          @click="openAdd"
+        >
+          ＋ 新增收货地址
+        </button>
+      </view>
+    </template>
+
+    <!-- ==================== 模式二：京东/美团式全屏地图选点编辑页 ==================== -->
+    <view v-else class="editor" data-testid="address-sheet">
+      <AppPageHeader
+        :title="sheet === 'edit' ? '编辑收货地址' : '新增收货地址'"
+        test-id="address-editor"
+        @back="closeSheet"
+      >
+        <template #right>
+          <button
+            v-if="sheet === 'edit' && !deleteAsked"
+            class="editor__head-delete"
+            data-testid="address-delete"
+            @click="deleteAsked = true"
+          >
+            删除
+          </button>
+        </template>
+      </AppPageHeader>
+
+      <view class="editor__scroll">
+        <!-- 删除二次确认条 -->
+        <view v-if="sheet === 'edit' && deleteAsked" class="editor__delete-ask" role="status">
+          <text class="editor__delete-text">确定删除这条收货地址吗？</text>
+          <button class="editor__keep" @click="deleteAsked = false">保留</button>
+          <button class="editor__delete-confirm" data-testid="address-delete-confirm" @click="confirmDelete">
+            确认删除
+          </button>
+        </view>
+
+        <!-- 1. 顶部交互式地图标点选点卡片 -->
+        <AddressMapCard
+          :city-code="effectiveMapCityCode"
+          :city-name="selectedRegionNames.cityName ?? regionText"
+          :location-name="form.locationName ?? ''"
+          :point="currentPoint"
+          @pick="applyMapPick"
+          @open-region="openRegionPicker"
+        />
+
+        <!-- 2. 粘贴文本智能识别卡片 -->
+        <view class="editor__card editor__smart-card">
+          <button class="editor__smart-toggle" data-testid="address-smart-toggle" @click="smartOpen = !smartOpen">
+            <view class="editor__smart-badge">
+              <LineIcon :d="PASTE_ICON" :size="15" color="#ff6a00" :stroke-width="2" />
+            </view>
+            <view class="editor__smart-copy">
+              <text class="editor__smart-title">智能粘贴填写</text>
+              <text class="editor__smart-desc">粘贴收件人姓名、手机号、省市街道自动拆分填入</text>
+            </view>
+            <text class="editor__smart-link">{{ smartOpen ? '收起' : '粘贴识别' }}</text>
+          </button>
+
+          <view v-if="smartOpen" class="editor__smart-panel">
+            <textarea
+              class="editor__smart-textarea"
+              data-testid="address-smart-input"
+              :maxlength="240"
+              :value="smartText"
+              placeholder="试试粘贴或输入整段地址，例如：张伟 13800138000 山东省济南市历下区工业北路71号龙湖星耀广场 3号楼2单元501室"
+              placeholder-class="editor__placeholder"
+              @input="smartText = valueOf($event)"
+            />
+            <view class="editor__smart-footer">
+              <text v-if="smartFeedback" class="editor__smart-feedback">{{ smartFeedback }}</text>
+              <view class="editor__smart-btns">
+                <button v-if="smartText" class="editor__smart-clear" @click="smartText = ''; smartFeedback = ''">
+                  清空
+                </button>
+                <button class="editor__smart-run" data-testid="address-smart-parse" @click="runSmartParse">
+                  智能识别
+                </button>
+              </view>
+            </view>
+          </view>
+        </view>
+
+        <!-- 3. 收货地址卡片（地区 + 小区街道 + 门牌号） -->
+        <view class="editor__card">
+          <view class="editor__section-head">
+            <text class="editor__section-title">收货地址</text>
+            <text v-if="currentPoint" class="editor__pin-pill">已关联地图标点</text>
+          </view>
+
+          <button class="editor__field editor__field--tap" data-testid="address-region" @click="openRegionPicker">
+            <text class="editor__label">所在地区</text>
+            <text :class="['editor__value', { 'editor__value--empty': !regionText }]">
+              {{ regionText ?? '请选择省份 / 城市' }}
+            </text>
+            <LineIcon name="forward" :size="15" color="#91a0b4" :stroke-width="2" />
+          </button>
+
+          <view class="editor__field">
+            <text class="editor__label">收货地址</text>
             <input
-              class="addresses__input"
+              class="editor__input"
+              data-testid="address-detail"
+              type="text"
+              placeholder="小区、写字楼、学校或街道（上方地图选点自动带入）"
+              placeholder-class="editor__placeholder"
+              :maxlength="ADDRESS_DETAIL_MAX_LENGTH"
+              :value="streetAddress"
+              @input="setStreetAddress(valueOf($event))"
+            />
+          </view>
+
+          <view class="editor__field editor__field--last">
+            <text class="editor__label">门牌号</text>
+            <input
+              class="editor__input"
+              data-testid="address-house-no"
+              type="text"
+              placeholder="例：3号楼 2单元 501室（选填）"
+              placeholder-class="editor__placeholder"
+              :maxlength="40"
+              :value="houseNo"
+              @input="setHouseNo(valueOf($event))"
+            />
+          </view>
+
+          <text v-if="detailTooLong" class="editor__field-warn">
+            收货地址与门牌号合计最多 {{ ADDRESS_DETAIL_MAX_LENGTH }} 个字（当前 {{ composedDetail.length }} 字）
+          </text>
+        </view>
+
+        <!-- 4. 收货人信息卡片 -->
+        <view class="editor__card">
+          <view class="editor__section-head">
+            <text class="editor__section-title">收货人信息</text>
+          </view>
+
+          <view class="editor__field">
+            <text class="editor__label">收货人</text>
+            <input
+              class="editor__input"
               data-testid="address-name"
               type="text"
-              placeholder="姓名"
+              placeholder="请填写收货人姓名"
+              placeholder-class="editor__placeholder"
               :maxlength="ADDRESS_NAME_MAX_LENGTH"
               :value="form.recipientName"
               @input="setField('recipientName', valueOf($event))"
             />
           </view>
-          <view class="addresses__field">
-            <text class="addresses__label">手机号</text>
+
+          <view class="editor__field editor__field--last">
+            <text class="editor__label">手机号</text>
             <input
-              class="addresses__input"
+              class="editor__input"
               data-testid="address-phone"
               type="number"
-              placeholder="11 位手机号"
+              placeholder="请填写 11 位手机号码"
+              placeholder-class="editor__placeholder"
               :maxlength="11"
               :value="form.phone"
               @input="setField('phone', valueOf($event))"
             />
           </view>
-          <button class="addresses__field addresses__field--button" data-testid="address-region" @click="openRegionPicker">
-            <text class="addresses__label">所在地区</text>
-            <text :class="['addresses__value', { 'addresses__value--empty': !regionText }]">
-              {{ regionText ?? '请选择省、市' }}
-            </text>
-            <LineIcon name="forward" :size="14" color="#91a0b4" :stroke-width="2" />
-          </button>
-          <view class="addresses__field">
-            <text class="addresses__label">详细地址</text>
-            <input
-              class="addresses__input"
-              data-testid="address-detail"
-              type="text"
-              placeholder="区县、街道、门牌号"
-              :maxlength="ADDRESS_DETAIL_MAX_LENGTH"
-              :value="form.detail"
-              @input="setField('detail', valueOf($event))"
-            />
+
+          <text v-if="phoneInvalidHint" class="editor__field-warn">
+            请输入以 13–19 开头的 11 位中国大陆手机号
+          </text>
+        </view>
+
+        <!-- 5. 地址标签与默认设置卡片 -->
+        <view class="editor__card">
+          <view class="editor__field editor__field--tags">
+            <text class="editor__label">地址标签</text>
+            <view class="editor__tags">
+              <button
+                v-for="preset in ADDRESS_PRESET_TAGS"
+                :key="preset"
+                :class="['editor__tag-pill', { 'editor__tag-pill--active': form.tag === preset }]"
+                :data-testid="`address-tag-${preset}`"
+                @click="toggleTag(preset)"
+              >
+                {{ preset }}
+              </button>
+
+              <button
+                v-if="form.tag && !(ADDRESS_PRESET_TAGS as readonly string[]).includes(form.tag) && !customTagOpen"
+                class="editor__tag-pill editor__tag-pill--active"
+                @click="openCustomTag"
+              >
+                {{ form.tag }}
+              </button>
+              <button
+                v-else-if="!customTagOpen"
+                class="editor__tag-pill editor__tag-pill--add"
+                @click="openCustomTag"
+              >
+                ＋ 自定义
+              </button>
+            </view>
           </view>
-          <view class="addresses__field addresses__field--last">
-            <text class="addresses__label addresses__label--wide">设为默认</text>
+
+          <view v-if="customTagOpen" class="editor__custom-tag-row">
+            <input
+              class="editor__custom-tag-input"
+              type="text"
+              placeholder="输入标签，如：仓库、父母家"
+              placeholder-class="editor__placeholder"
+              :maxlength="ADDRESS_TAG_MAX_LENGTH"
+              :value="customTagInput"
+              @input="customTagInput = valueOf($event)"
+            />
+            <button class="editor__custom-tag-btn" @click="applyCustomTag">确定</button>
+            <button class="editor__custom-tag-cancel" @click="customTagOpen = false">取消</button>
+          </view>
+
+          <view class="editor__field editor__field--last editor__field--switch">
+            <view class="editor__switch-copy">
+              <text class="editor__switch-title">设为默认收货地址</text>
+              <text class="editor__switch-sub">
+                {{ editingDefault ? '当前已是默认收货地址' : '开启后每次下单默认优先填入该地址' }}
+              </text>
+            </view>
             <button
               class="addresses__switch"
               data-testid="address-default"
@@ -334,36 +740,22 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
         </view>
 
         <text v-if="sheetError" class="addresses__error" data-testid="address-sheet-error">{{ sheetError }}</text>
+      </view>
 
+      <!-- 底部吸底保存栏 -->
+      <view class="editor__bar">
         <button
-          v-if="sheet === 'edit' && !deleteAsked"
-          class="addresses__delete"
-          data-testid="address-delete"
-          @click="deleteAsked = true"
+          :class="['editor__save', { 'editor__save--off': !canSave }]"
+          data-testid="address-save"
+          :disabled="!canSave"
+          @click="save"
         >
-          删除地址
+          {{ saving ? '正在保存…' : (selecting && sheet === 'add' ? '保存并使用' : '保存收货地址') }}
         </button>
-        <view v-if="sheet === 'edit' && deleteAsked" class="addresses__delete-ask" role="status">
-          <text class="addresses__delete-text">确定删除这条地址？</text>
-          <button class="addresses__keep" @click="deleteAsked = false">保留</button>
-          <button class="addresses__delete-confirm" data-testid="address-delete-confirm" @click="confirmDelete">
-            确认删除
-          </button>
-        </view>
-
-        <view class="addresses__actions">
-          <button class="addresses__cancel" @click="closeSheet">取消</button>
-          <button
-            :class="['addresses__save', { 'addresses__save--off': !canSave }]"
-            data-testid="address-save"
-            :disabled="!canSave"
-            @click="save"
-          >
-            {{ selecting && sheet === 'add' ? '保存并使用' : '保存' }}
-          </button>
-        </view>
       </view>
     </view>
+
+    <!-- 省份 / 城市级联选择器 -->
     <RegionPickSheet
       v-if="sheet !== 'closed' && pickingRegion"
       :provinces="provinces"
@@ -377,7 +769,6 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
 </template>
 
 <style scoped>
-/* Sizes and colours follow the 2026-11-14 prototype boards AddressList and RegionPick (390 wide). */
 .addresses {
   display: flex;
   min-height: 100vh;
@@ -399,15 +790,13 @@ button::after {
   border: 0;
 }
 
-
-
-
+/* ==================== 列表态样式 ==================== */
 .addresses__body {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 16px 16px;
+  padding: 12px 16px 20px;
 }
 
 .addresses__hint {
@@ -423,7 +812,7 @@ button::after {
 }
 
 .addresses__note {
-  padding: 0 4px;
+  padding: 4px 4px 0;
   color: #738096;
   font-size: 12px;
   line-height: 17px;
@@ -452,8 +841,82 @@ button::after {
   flex: 1;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 5px;
   text-align: left;
+}
+
+.addresses__top-badges {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.addresses__default {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: #ba470b;
+  background: #fff0e3;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.addresses__tag {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.addresses__tag--home {
+  color: #1d63c4;
+  background: #eaf2ff;
+}
+
+.addresses__tag--work {
+  color: #4f46e5;
+  background: #eef0ff;
+}
+
+.addresses__tag--school {
+  color: #11804a;
+  background: #e4f7ed;
+}
+
+.addresses__tag--custom {
+  color: #536178;
+  background: #eef2f8;
+}
+
+.addresses__landmark {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+}
+
+.addresses__landmark-text {
+  overflow: hidden;
+  color: #202c42;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.addresses__line {
+  color: #202c42;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
 }
 
 .addresses__name-line {
@@ -467,35 +930,18 @@ button::after {
 .addresses__name {
   min-width: 0;
   overflow: hidden;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 22px;
+  color: #627187;
+  font-size: 13px;
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .addresses__phone {
   flex: none;
-  color: #536178;
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.addresses__default {
-  flex: none;
-  padding: 0 6px;
-  border-radius: 6px;
-  color: #ba470b;
-  background: #fff0e3;
-  font-size: 12px;
-  line-height: 18px;
-  white-space: nowrap;
-}
-
-.addresses__line {
-  color: #536178;
+  color: #627187;
   font-size: 13px;
-  line-height: 19px;
+  white-space: nowrap;
 }
 
 .addresses__edit {
@@ -514,17 +960,42 @@ button::after {
 }
 
 .addresses__empty {
-  padding: 24px;
-  border-radius: 14px;
-  color: #738096;
+  display: flex;
+  padding: 36px 24px;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border-radius: 16px;
   background: #ffffff;
-  font-size: 14px;
   text-align: center;
   box-shadow: var(--app-card-shadow);
 }
 
+.addresses__empty-icon {
+  display: flex;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 4px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fff2e6;
+}
+
+.addresses__empty-title {
+  color: #202c42;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.addresses__empty-sub {
+  color: #738096;
+  font-size: 13px;
+  line-height: 19px;
+}
+
 .addresses__skeleton {
-  height: 120px;
+  height: 112px;
   border-radius: 14px;
   background: linear-gradient(90deg, #edf0f3 25%, #f7f8fa 37%, #edf0f3 63%);
 }
@@ -553,110 +1024,292 @@ button::after {
   line-height: 40px;
 }
 
-.addresses__bar {
+.addresses__bar,
+.editor__bar {
   position: sticky;
   bottom: 0;
-  padding: 10px 16px calc(24px + env(safe-area-inset-bottom));
+  z-index: 20;
+  padding: 10px 16px calc(20px + env(safe-area-inset-bottom));
   border-top: 1px solid #e5ebf3;
   background: #ffffff;
   box-shadow: var(--app-bar-shadow);
 }
 
-.addresses__add {
+.addresses__add,
+.editor__save {
   width: 100%;
   height: 46px;
   border-radius: 999px;
   color: #ffffff;
-  background: #ff6a00;
+  background: linear-gradient(135deg, #ff7a18 0%, #ff5e00 100%);
   font-size: 16px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 46px;
   box-shadow: var(--app-primary-shadow);
 }
 
 .addresses__add--off,
-.addresses__add[disabled] {
-  background: #c9d3e1;
+.addresses__add[disabled],
+.editor__save--off,
+.editor__save[disabled] {
+  color: #91a0b4;
+  background: #e9edf3;
+  box-shadow: none;
 }
 
-/* Below 999, like the participants sheet, so system pickers can still open above it. */
-.addresses__mask {
-  position: fixed;
-  z-index: 900;
-  inset: 0;
+/* ==================== 全屏编辑态样式 ==================== */
+.editor {
   display: flex;
-  align-items: flex-end;
-  background: rgba(0, 0, 0, 0.45);
-}
-
-.addresses__sheet {
-  display: flex;
-  width: 100%;
-  max-height: 86vh;
+  min-height: 100vh;
   flex-direction: column;
-  gap: 10px;
-  padding: 8px 16px calc(24px + env(safe-area-inset-bottom));
-  border-radius: 20px 20px 0 0;
-  background: #ffffff;
+  background: #f5f7fc;
+}
+
+.editor__head-delete {
+  display: inline-flex;
+  min-width: 44px;
+  height: 36px;
+  padding: 0 8px;
+  align-items: center;
+  justify-content: center;
+  color: #d64f67;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.editor__scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px 20px;
+}
+
+.editor__delete-ask {
+  display: flex;
+  padding: 10px 12px;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #ffd5dc;
+  border-radius: 12px;
+  background: #fff5f7;
+}
+
+.editor__delete-text {
+  min-width: 0;
+  flex: 1;
+  color: #202c42;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.editor__keep,
+.editor__delete-confirm {
+  height: 34px;
+  flex: none;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  line-height: 32px;
+  white-space: nowrap;
   box-sizing: border-box;
 }
 
-.addresses__sheet-head {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
+.editor__keep {
+  border: 1px solid #c9d3e1;
+  color: #202c42;
+  background: #ffffff;
 }
 
-.addresses__sheet-title {
-  font-size: 17px;
+.editor__delete-confirm {
+  color: #ffffff;
+  background: #d64f67;
+}
+
+.editor__card {
+  display: flex;
+  padding: 4px 14px;
+  flex-direction: column;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 2px 10px rgba(32, 44, 66, 0.04);
+}
+
+.editor__section-head {
+  display: flex;
+  padding: 10px 0 4px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.editor__section-title {
+  color: #202c42;
+  font-size: 14px;
   font-weight: 700;
 }
 
-.addresses__sheet-close {
-  display: flex;
-  width: 44px;
-  height: 44px;
-  align-items: center;
-  justify-content: center;
+.editor__pin-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: #11804a;
+  background: #e4f7ed;
+  font-size: 11px;
+  font-weight: 600;
 }
 
-.addresses__sheet-close--right {
-  margin-left: auto;
+.editor__smart-card {
+  padding: 0;
+  overflow: hidden;
 }
 
-.addresses__fields {
-  display: flex;
-  flex-direction: column;
-}
-
-.addresses__field {
+.editor__smart-toggle {
   display: flex;
   width: 100%;
-  min-height: 48px;
+  min-height: 54px;
+  padding: 10px 14px;
   align-items: center;
-  gap: 12px;
-  border-bottom: 1px solid #f0f1f3;
+  gap: 10px;
   text-align: left;
+  box-sizing: border-box;
 }
 
-.addresses__field--last {
+.editor__smart-badge {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #fff2e6;
+}
+
+.editor__smart-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.editor__smart-title {
+  color: #202c42;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.editor__smart-desc {
+  overflow: hidden;
+  color: #738096;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor__smart-link {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 999px;
+  color: #ba470b;
+  background: #fff2e6;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.editor__smart-panel {
+  display: flex;
+  padding: 0 14px 12px;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editor__smart-textarea {
+  width: 100%;
+  height: 76px;
+  padding: 10px 12px;
+  border: 1px solid #e4ebf4;
+  border-radius: 12px;
+  color: #202c42;
+  background: #f7f9fc;
+  font-size: 13px;
+  line-height: 19px;
+  box-sizing: border-box;
+}
+
+.editor__smart-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.editor__smart-feedback {
+  min-width: 0;
+  flex: 1;
+  color: #11804a;
+  font-size: 12px;
+}
+
+.editor__smart-btns {
+  display: flex;
+  margin-left: auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor__smart-clear {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid #d5deeb;
+  border-radius: 999px;
+  color: #536178;
+  font-size: 12px;
+}
+
+.editor__smart-run {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  color: #ffffff;
+  background: #ff6a00;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.editor__field {
+  display: flex;
+  width: 100%;
+  min-height: 50px;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #f0f3f8;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.editor__field--last {
   border-bottom: 0;
 }
 
-.addresses__label {
-  width: 64px;
+.editor__field--tags {
+  padding: 8px 0;
+}
+
+.editor__field--switch {
+  padding: 10px 0;
+}
+
+.editor__label {
+  width: 68px;
   flex: none;
-  color: #627187;
+  color: #536178;
   font-size: 14px;
+  font-weight: 500;
   line-height: 20px;
   white-space: nowrap;
 }
 
-.addresses__label--wide {
-  flex: 1;
-}
-
-.addresses__input {
+.editor__input {
   min-width: 0;
   height: 44px;
   flex: 1;
@@ -664,15 +1317,118 @@ button::after {
   font-size: 15px;
 }
 
-.addresses__value {
+.editor__placeholder {
+  color: #97a3b6;
+}
+
+.editor__value {
   min-width: 0;
   flex: 1;
+  color: #202c42;
   font-size: 15px;
+  font-weight: 500;
   line-height: 21px;
 }
 
-.addresses__value--empty {
-  color: #91a0b4;
+.editor__value--empty {
+  color: #97a3b6;
+  font-weight: 400;
+}
+
+.editor__field-warn {
+  padding: 4px 0 10px;
+  color: #d64f67;
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.editor__tags {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor__tag-pill {
+  display: inline-flex;
+  min-width: 52px;
+  height: 32px;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dfe6f0;
+  border-radius: 999px;
+  color: #536178;
+  background: #f8fafd;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+.editor__tag-pill--active {
+  border-color: #ff6a00;
+  color: #ba470b;
+  background: #fff1e5;
+  font-weight: 600;
+}
+
+.editor__tag-pill--add {
+  border-style: dashed;
+  color: #627187;
+}
+
+.editor__custom-tag-row {
+  display: flex;
+  padding: 0 0 10px 80px;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid #f0f3f8;
+}
+
+.editor__custom-tag-input {
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  flex: 1;
+  border: 1px solid #dce4f0;
+  border-radius: 8px;
+  background: #f7f9fc;
+  font-size: 13px;
+}
+
+.editor__custom-tag-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: #ffffff;
+  background: #ff6a00;
+  font-size: 13px;
+}
+
+.editor__custom-tag-cancel {
+  height: 34px;
+  padding: 0 8px;
+  color: #738096;
+  font-size: 13px;
+}
+
+.editor__switch-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.editor__switch-title {
+  color: #202c42;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.editor__switch-sub {
+  color: #8492a6;
+  font-size: 12px;
 }
 
 .addresses__switch {
@@ -686,12 +1442,13 @@ button::after {
 
 .addresses__track {
   display: flex;
-  width: 44px;
+  width: 46px;
   height: 26px;
   padding: 2px;
   justify-content: flex-start;
   border-radius: 999px;
   background: #c9d3e1;
+  transition: background-color 0.18s ease;
   box-sizing: border-box;
 }
 
@@ -705,102 +1462,13 @@ button::after {
   height: 22px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
 }
 
 .addresses__error {
-  color: #d64f67;
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.addresses__delete {
-  min-height: 44px;
-  align-self: flex-start;
-  margin: -4px 0;
   padding: 0 4px;
   color: #d64f67;
-  font-size: 14px;
-}
-
-.addresses__delete-ask {
-  display: flex;
-  padding: 8px 10px;
-  align-items: center;
-  gap: 8px;
-  border-radius: 10px;
-  background: #fff0e3;
-}
-
-.addresses__delete-text {
-  min-width: 0;
-  flex: 1;
-  color: #536178;
   font-size: 13px;
+  line-height: 18px;
 }
-
-.addresses__keep,
-.addresses__delete-confirm {
-  height: 36px;
-  flex: none;
-  padding: 0 12px;
-  border-radius: 999px;
-  font-size: 13px;
-  line-height: 34px;
-  white-space: nowrap;
-  box-sizing: border-box;
-}
-
-.addresses__keep {
-  border: 1px solid #c9d3e1;
-  color: #202c42;
-  background: #ffffff;
-}
-
-.addresses__delete-confirm {
-  color: #ffffff;
-  background: #d64f67;
-}
-
-.addresses__actions {
-  display: flex;
-  gap: 10px;
-}
-
-.addresses__cancel,
-.addresses__save {
-  height: 44px;
-  flex: 1 1 0;
-  border-radius: 999px;
-  font-size: 15px;
-  line-height: 44px;
-  box-sizing: border-box;
-}
-
-.addresses__cancel {
-  border: 1px solid #c9d3e1;
-  color: #202c42;
-  background: #ffffff;
-  line-height: 42px;
-}
-
-.addresses__save {
-  color: #ffffff;
-  background: #ff6a00;
-  font-weight: 500;
-}
-
-.addresses__save--off,
-.addresses__save[disabled] {
-  color: #91a0b4;
-  background: #eef0f3;
-}
-
-
-
-
-
-
-
-
 </style>

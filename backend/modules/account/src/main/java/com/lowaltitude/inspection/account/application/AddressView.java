@@ -9,6 +9,20 @@ public record AddressView(
         String phone,
         AddressRegionView region,
         String detail,
-        boolean isDefault
+        boolean isDefault,
+        String locationName,
+        Double latitude,
+        Double longitude,
+        String tag
 ) {
+    public AddressView(
+            UUID addressId,
+            String recipientName,
+            String phone,
+            AddressRegionView region,
+            String detail,
+            boolean isDefault
+    ) {
+        this(addressId, recipientName, phone, region, detail, isDefault, null, null, null, null);
+    }
 }

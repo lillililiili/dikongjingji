@@ -2,6 +2,9 @@ package com.lowaltitude.inspection.ops;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JavaType;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.ParameterizedType;
@@ -45,6 +48,7 @@ import org.yaml.snakeyaml.Yaml;
  */
 public final class OpsContractChecker {
 
+    private static final ObjectMapper JSON = new ObjectMapper();
     private static final String SCHEMA_PREFIX = "#/components/schemas/";
 
     private final Path contract;
@@ -243,7 +247,8 @@ public final class OpsContractChecker {
         });
         List<Class<?>> requestTypes = new ArrayList<>();
         for (Class<?> controller : controllers) {
-            Arrays.stream(controller.getDeclaredClasses()).filter(Class::isRecord)
+            Arrays.stream(controller.getDeclaredClasses())
+                    .filter(type -> type.isRecord() || requestRecords.containsValue(type))
                     .filter(type -> !java.lang.reflect.Modifier.isPrivate(type.getModifiers()))
                     .forEach(requestTypes::add);
         }
@@ -255,10 +260,10 @@ public final class OpsContractChecker {
         records.putAll(requestRecords);
         assertThat(records).allSatisfy((schemaName, recordType) -> {
             Map<String, Object> properties = map(map(schemas().get(schemaName)).get("properties"));
-            for (RecordComponent component : recordType.getRecordComponents()) {
-                String field = schemaName + "." + component.getName();
-                Map<String, Object> property = map(properties.get(component.getName()));
-                Class<?> type = component.getType();
+            for (var component : wireProperties(recordType).entrySet()) {
+                String field = schemaName + "." + component.getKey();
+                Map<String, Object> property = map(properties.get(component.getKey()));
+                Class<?> type = component.getValue().getRawClass();
                 if (requestEnumFields.containsKey(field)) {
                     assertThat(type).as(field).isEqualTo(String.class);
                     assertThat(refOf(property)).as(field).isEqualTo(SCHEMA_PREFIX + requestEnumFields.get(field));
@@ -284,19 +289,19 @@ public final class OpsContractChecker {
                     assertThat(property.get("format")).as(field).isEqualTo("date");
                 }
                 if (type == List.class) {
-                    Type element = ((ParameterizedType) component.getGenericType()).getActualTypeArguments()[0];
+                    Class<?> element = component.getValue().getContentType().getRawClass();
                     Map<String, Object> items = map(property.get("items"));
                     if (element == String.class) {
                         assertThat(items.get("type") != null || items.get("$ref") != null).as(field).isTrue();
                     } else if (element == UUID.class) {
                         assertThat(items.get("type")).as(field + " items").isEqualTo("string");
                         assertThat(items.get("format")).as(field + " items").isEqualTo("uuid");
-                    } else if (element instanceof Class<?> elementType && elementType.isEnum()) {
+                    } else if (element.isEnum()) {
                         assertThat(items.get("$ref")).as(field + " items")
-                                .isEqualTo(SCHEMA_PREFIX + schemaOf(enums, elementType));
+                                .isEqualTo(SCHEMA_PREFIX + schemaOf(enums, element));
                     } else {
                         assertThat(items.get("$ref")).as(field + " items")
-                                .isEqualTo(SCHEMA_PREFIX + schemaOf(records, (Class<?>) element));
+                                .isEqualTo(SCHEMA_PREFIX + schemaOf(records, element));
                     }
                 }
             }
@@ -389,7 +394,22 @@ public final class OpsContractChecker {
     }
 
     private static List<String> fields(Class<?> type) {
-        return Arrays.stream(type.getRecordComponents()).map(RecordComponent::getName).toList();
+        return List.copyOf(wireProperties(type).keySet());
+    }
+
+    private static Map<String, JavaType> wireProperties(Class<?> type) {
+        Map<String, JavaType> properties = new LinkedHashMap<>();
+        if (type.isRecord()) {
+            for (RecordComponent component : type.getRecordComponents()) {
+                properties.put(component.getName(), JSON.constructType(component.getGenericType()));
+            }
+        } else {
+            // A setter-based request can distinguish an omitted legacy field from explicit JSON null.
+            JSON.getDeserializationConfig().introspect(JSON.constructType(type)).findProperties().stream()
+                    .filter(property -> property.couldDeserialize())
+                    .forEach(property -> properties.put(property.getName(), property.getPrimaryType()));
+        }
+        return properties;
     }
 
     private static String schemaOf(Map<String, ? extends Class<?>> registered, Class<?> type) {

@@ -41,6 +41,10 @@ class AccountAddressMapperContractTest {
         assertThat(normalized(sql("eraseAll")))
                 .contains("recipient_name = '已注销用户'")
                 .contains("phone = '13000000000'")
+                .contains("location_name = NULL")
+                .contains("latitude = NULL")
+                .contains("longitude = NULL")
+                .contains("tag = NULL")
                 .endsWith("WHERE owner_id = #{ownerId}");
 
         assertThat(conditioned).hasSize(8);
@@ -76,7 +80,7 @@ class AccountAddressMapperContractTest {
         assertThat(normalized(sql("insert")))
                 .contains("INSERT INTO account_address ( owner_id, recipient_name, phone,")
                 .contains("VALUES ( #{ownerId}, #{recipientName}, #{phone},")
-                .contains("#{detail}, #{isDefault}, #{at}, #{at} )")
+                .contains("#{detail}, #{isDefault}, #{locationName}, #{latitude}, #{longitude}, #{tag}, #{at}, #{at} )")
                 .contains("RETURNING id");
         // 所属账号只有绑定参数一个来源，不从别的行里复制。
         assertThat(sql("insert")).doesNotContain("SELECT");

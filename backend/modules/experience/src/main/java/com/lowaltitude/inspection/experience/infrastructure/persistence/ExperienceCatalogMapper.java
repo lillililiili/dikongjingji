@@ -148,7 +148,7 @@ public interface ExperienceCatalogMapper {
                          AND d.status = 'ACTIVE'
                    ) device_count,
                    v.checkin_opens_minutes,
-                   v.late_entry_minutes
+                   v.late_entry_minutes, v.location_name, v.arrival_note
             FROM venue v
             JOIN identity_organization operator ON operator.id = v.operator_id
             WHERE v.id = #{venueId}
@@ -173,6 +173,7 @@ public interface ExperienceCatalogMapper {
     @Select("""
             SELECT id project_id,
                    name,
+                   cover_url,
                    duration_minutes,
                    min_age,
                    capacity,

@@ -65,7 +65,7 @@ public final class OpsOrganizationController {
     ) {
         OrganizationOnboardingService.Operator operator = operator(authentication);
         OpsOrganizationCreated created = service.create(idempotencyKey, request.type(), request.name(),
-                request.cityCode(), operator);
+                request.cityCode(), request.creditCode(), operator);
         return ResponseEntity.status(created.created() ? 201 : 200).body(created.detail());
     }
 
@@ -214,7 +214,7 @@ public final class OpsOrganizationController {
      * @param name     机构名称（1–60 字）
      * @param cityCode 所在城市（平台城市目录的编码）
      */
-    record CreateRequest(String type, String name, String cityCode) {
+    record CreateRequest(String type, String name, String cityCode, String creditCode) {
     }
 
     /** version：第一次录入不带，修改时带详情里读到的版本号。 */

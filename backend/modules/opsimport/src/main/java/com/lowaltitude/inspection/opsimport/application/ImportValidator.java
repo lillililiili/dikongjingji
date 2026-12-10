@@ -181,8 +181,22 @@ final class ImportValidator {
         List<Row> operators = tables.rows(ImportTemplates.OPERATORS);
         loadOrganizations(column(rows, "organization_code"), column(operators, "organization_code"));
         Map<String, Row> defined = unique(rows, "organization_code", "经营主体编码");
+        List<OpsImportPorts.SubjectKey> keys = defined.values().stream()
+                .filter(row -> ok(row, "credit_code") && ok(row, "organization_name"))
+                .map(row -> new OpsImportPorts.SubjectKey(row.get("organization_code"), row.get("organization_name"),
+                        row.get("credit_code"))).toList();
+        Map<String, String> identityIssues = keys.isEmpty() ? Map.of() : lookups.organizationIdentityIssues(keys);
+        Map<String, String> creditOwners = new HashMap<>();
         for (Row row : rows) {
             String code = row.get("organization_code");
+            if (ok(row, "credit_code") && ok(row, "organization_code")) {
+                String prior = creditOwners.putIfAbsent(row.get("credit_code"), code);
+                if (prior != null && !prior.equals(code)) {
+                    cell(row, "credit_code", "同一信用代码不能对应多个机构编号，已用于 " + prior);
+                } else if (identityIssues.containsKey(code)) {
+                    cell(row, "credit_code", identityIssues.get(code));
+                }
+            }
             Organization existing = organizations.get(code);
             if (ok(row, "organization_code") && existing != null && !"PROVIDER".equals(existing.organizationType())) {
                 cell(row, "organization_code", "这个编码在库里已经是别的类型的机构，不能用");

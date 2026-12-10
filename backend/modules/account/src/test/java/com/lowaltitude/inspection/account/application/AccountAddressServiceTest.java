@@ -104,7 +104,7 @@ class AccountAddressServiceTest {
 
     @Test
     void valuesAreTrimmedAndTheBoundaryLengthsAreAccepted() {
-        AddressView view = service.create(OWNER, new AddressForm(
+        AddressView view = service.create(OWNER, AddressForm.basic(
                 "  " + "名".repeat(20) + " ", " 13912345678 ", " 370100 ", " " + "址".repeat(80) + "  ", null));
 
         assertThat(view.recipientName()).isEqualTo("名".repeat(20));
@@ -147,25 +147,34 @@ class AccountAddressServiceTest {
     @ValueSource(strings = {"", "   ", "12345678901", "138001380000", "12800138000", "23800138000",
             "1380013800a", "138 0013 8000", "+8613800138000"})
     void aPhoneThatIsNotAMainlandMobileNumberIsRefused(String phone) {
-        assertInvalid(new AddressForm("王女士", phone, "370500", "东营区示例路 18 号", null));
+        assertInvalid(AddressForm.basic("王女士", phone, "370500", "东营区示例路 18 号", null));
     }
 
     @Test
     void aMissingOrMalformedFieldIsRefusedBeforeAnythingIsWritten() {
         assertInvalid(null);
-        assertInvalid(new AddressForm(null, "13800138000", "370500", "示例路", null));
-        assertInvalid(new AddressForm("  ", "13800138000", "370500", "示例路", null));
-        assertInvalid(new AddressForm("名".repeat(21), "13800138000", "370500", "示例路", null));
-        assertInvalid(new AddressForm("王\n女士", "13800138000", "370500", "示例路", null));
-        assertInvalid(new AddressForm("王女士", null, "370500", "示例路", null));
-        assertInvalid(new AddressForm("王女士", "13800138000", "370500", null, null));
-        assertInvalid(new AddressForm("王女士", "13800138000", "370500", " ", null));
-        assertInvalid(new AddressForm("王女士", "13800138000", "370500", "址".repeat(81), null));
-        assertInvalid(new AddressForm("王女士", "13800138000", "370500", "示例路\t18 号", null));
+        assertInvalid(AddressForm.basic(null, "13800138000", "370500", "示例路", null));
+        assertInvalid(AddressForm.basic("  ", "13800138000", "370500", "示例路", null));
+        assertInvalid(AddressForm.basic("名".repeat(21), "13800138000", "370500", "示例路", null));
+        assertInvalid(AddressForm.basic("王\n女士", "13800138000", "370500", "示例路", null));
+        assertInvalid(AddressForm.basic("王女士", null, "370500", "示例路", null));
+        assertInvalid(AddressForm.basic("王女士", "13800138000", "370500", null, null));
+        assertInvalid(AddressForm.basic("王女士", "13800138000", "370500", " ", null));
+        assertInvalid(AddressForm.basic("王女士", "13800138000", "370500", "址".repeat(81), null));
+        assertInvalid(AddressForm.basic("王女士", "13800138000", "370500", "示例路\t18 号", null));
         // 城市只认平台目录里的地级市；区县编码和未知编码都不行。
-        assertInvalid(new AddressForm("王女士", "13800138000", null, "示例路", null));
-        assertInvalid(new AddressForm("王女士", "13800138000", "370502", "示例路", null));
-        assertInvalid(new AddressForm("王女士", "13800138000", "", "示例路", null));
+        assertInvalid(AddressForm.basic("王女士", "13800138000", null, "示例路", null));
+        assertInvalid(AddressForm.basic("王女士", "13800138000", "370502", "示例路", null));
+        assertInvalid(AddressForm.basic("王女士", "13800138000", "", "示例路", null));
+        // 地图标点和标签：经纬度成对出现且在有效范围，文字不能超长或含控制字符。
+        assertInvalid(new AddressForm("王女士", "13800138000", "370500", "示例路", null, "点".repeat(61), 37.4, 118.6, null));
+        assertInvalid(new AddressForm("王女士", "13800138000", "370500", "示例路", null, "点\n名", 37.4, 118.6, null));
+        assertInvalid(new AddressForm("王女士", "13800138000", "370500", "示例路", null, null, 37.4, null, null));
+        assertInvalid(new AddressForm("王女士", "13800138000", "370500", "示例路", null, null, null, 118.6, null));
+        assertInvalid(new AddressForm("王女士", "13800138000", "370500", "示例路", null, null, 91.0, 118.6, null));
+        assertInvalid(new AddressForm("王女士", "13800138000", "370500", "示例路", null, null, 37.4, 181.0, null));
+        assertInvalid(new AddressForm("王女士", "13800138000", "370500", "示例路", null, null, Double.NaN, 118.6, null));
+        assertInvalid(new AddressForm("王女士", "13800138000", "370500", "示例路", null, null, null, null, "标".repeat(13)));
 
         assertThat(mapper.rows).isEmpty();
     }
@@ -192,7 +201,7 @@ class AccountAddressServiceTest {
         AddressView saved = service.create(OWNER, form("王女士", null));
 
         assertThatThrownBy(() -> service.update(
-                OWNER, saved.addressId(), new AddressForm("王女士", "1380013800", "370100", "新地址", null)))
+                OWNER, saved.addressId(), AddressForm.basic("王女士", "1380013800", "370100", "新地址", null)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(service.list(OWNER).items()).containsExactly(saved);
     }
@@ -204,12 +213,17 @@ class AccountAddressServiceTest {
         AddressView saved = service.create(OWNER, form("王女士", null));
 
         AddressView updated = service.update(OWNER, saved.addressId(),
-                new AddressForm("李先生", "15912345678", "370100", "历下区示例路 1 号", null));
+                new AddressForm("李先生", "15912345678", "370100", "历下区示例路 1 号 3号楼501", null,
+                        " 龙湖星耀广场 ", 36.6978, 117.1365, " 公司 "));
 
         assertThat(updated.addressId()).isEqualTo(saved.addressId());
         assertThat(updated.recipientName()).isEqualTo("李先生");
         assertThat(updated.phone()).isEqualTo("15912345678");
-        assertThat(updated.detail()).isEqualTo("历下区示例路 1 号");
+        assertThat(updated.detail()).isEqualTo("历下区示例路 1 号 3号楼501");
+        assertThat(updated.locationName()).isEqualTo("龙湖星耀广场");
+        assertThat(updated.latitude()).isEqualTo(36.6978);
+        assertThat(updated.longitude()).isEqualTo(117.1365);
+        assertThat(updated.tag()).isEqualTo("公司");
         assertThat(updated.region()).isEqualTo(new AddressRegionView("370000", "山东省", "370100", "济南市"));
         assertThat(mapper.find(saved.addressId()).version).isEqualTo(1);
     }
@@ -353,7 +367,7 @@ class AccountAddressServiceTest {
     }
 
     private static AddressForm form(String name, Boolean isDefault) {
-        return new AddressForm(name, "13800138000", "370500", "东营区示例路 18 号", isDefault);
+        return AddressForm.basic(name, "13800138000", "370500", "东营区示例路 18 号", isDefault);
     }
 
     /** 平台城市目录里只有两个地级市。 */
@@ -444,6 +458,10 @@ class AccountAddressServiceTest {
                 String cityName,
                 String detail,
                 boolean isDefault,
+                String locationName,
+                Double latitude,
+                Double longitude,
+                String tag,
                 Instant at
         ) {
             Row row = new Row();
@@ -452,7 +470,8 @@ class AccountAddressServiceTest {
             row.sequence = ++sequence;
             row.createdAt = at;
             row.updatedAt = at;
-            row.set(recipientName, phone, provinceCode, provinceName, cityCode, cityName, detail, isDefault);
+            row.set(recipientName, phone, provinceCode, provinceName, cityCode, cityName, detail, isDefault,
+                    locationName, latitude, longitude, tag);
             rows.add(row);
             checkConstraints(ownerId);
             return row.id;
@@ -470,12 +489,17 @@ class AccountAddressServiceTest {
                 String cityName,
                 String detail,
                 boolean isDefault,
+                String locationName,
+                Double latitude,
+                Double longitude,
+                String tag,
                 Instant at
         ) {
             int changed = 0;
             for (Row row : active(ownerId)) {
                 if (row.id.equals(addressId)) {
-                    row.set(recipientName, phone, provinceCode, provinceName, cityCode, cityName, detail, isDefault);
+                    row.set(recipientName, phone, provinceCode, provinceName, cityCode, cityName, detail, isDefault,
+                            locationName, latitude, longitude, tag);
                     row.touch(at);
                     changed++;
                 }
@@ -538,6 +562,10 @@ class AccountAddressServiceTest {
         String cityName;
         String detail;
         boolean isDefault;
+        String locationName;
+        Double latitude;
+        Double longitude;
+        String tag;
         String status = "ACTIVE";
         int version;
         Instant createdAt;
@@ -555,7 +583,11 @@ class AccountAddressServiceTest {
                 String cityCode,
                 String cityName,
                 String detail,
-                boolean isDefault
+                boolean isDefault,
+                String locationName,
+                Double latitude,
+                Double longitude,
+                String tag
         ) {
             this.recipientName = recipientName;
             this.phone = phone;
@@ -565,6 +597,10 @@ class AccountAddressServiceTest {
             this.cityName = cityName;
             this.detail = detail;
             this.isDefault = isDefault;
+            this.locationName = locationName;
+            this.latitude = latitude;
+            this.longitude = longitude;
+            this.tag = tag;
         }
 
         void touch(Instant at) {
@@ -574,7 +610,8 @@ class AccountAddressServiceTest {
 
         AddressRow toRow() {
             return new AddressRow(
-                    id, recipientName, phone, provinceCode, provinceName, cityCode, cityName, detail, isDefault);
+                    id, recipientName, phone, provinceCode, provinceName, cityCode, cityName, detail, isDefault,
+                    locationName, latitude, longitude, tag);
         }
     }
 }

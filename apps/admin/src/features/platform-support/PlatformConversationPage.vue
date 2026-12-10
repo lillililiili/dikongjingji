@@ -16,7 +16,7 @@ const conversationId = computed(() => String(route.params.conversationId ?? ''))
 <template>
   <PageSection
     title="回复客户"
-    description="以“平台客服”的名义回复，客户看不到是哪个人回的；进来即标为已读。“关于什么”的卡片只显示客户发送时的文字摘要。平台只协助沟通，不裁决。"
+    description="客户在 App 中看到的回复方为「平台客服」。"
   >
     <template #actions>
       <el-button @click="router.push({ name: 'support-conversations' })">返回会话列表</el-button>

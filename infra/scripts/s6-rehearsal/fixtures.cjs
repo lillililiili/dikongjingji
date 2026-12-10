@@ -14,7 +14,7 @@ function must(r, what, statuses = [200, 201]) {
 /** 运营端新建经营机构（PROVIDER）。 */
 async function createOrg(op, { name, cityCode }) {
   const key = idem();
-  const body = { type: 'PROVIDER', name, cityCode };
+  const body = { type: 'PROVIDER', name, cityCode, creditCode: fakeCreditCode() };
   const r = await call('POST', '/api/v1/ops/organizations', { token: op, headers: key, body });
   const detail = must(r, '新建机构', [201]);
   track(detail.organization.organizationId);
@@ -42,7 +42,7 @@ async function submitQualification(op, orgId, version = null) {
       { purpose: 'BUSINESS_LICENSE' }), '上传营业执照', [201]);
   }
   return must(await call('PUT', root + '/qualification', { token, body: {
-    subjectName: 'S6 演练经营主体（示例，不是真实企业）', licenseNumber: fakeCreditCode(),
+    subjectName: 'S6 演练经营主体（示例，不是真实企业）', licenseNumber: detail.organization.creditCode,
     businessScope: '无人机及机器人销售、租赁、技术服务（演练）', qualificationNote: '演练用',
     version: detail.qualification.version } }), '企业提交资质');
 }

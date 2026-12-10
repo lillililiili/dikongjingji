@@ -12,6 +12,7 @@ import {
   CITY,
   MERCHANT,
   apiLogin,
+  purchaseIdentity,
   databaseAvailable,
   fakeWechatAvailable,
   fakeWechatPays,
@@ -286,7 +287,9 @@ test.describe('设备租赁', () => {
     await expect(page.getByTestId('rental-handover-note')).toContainText('示例机器人商家 东营仓取机')
     await page.getByTestId('rental-handover-delivery').click()
     await expect(page.getByTestId('rental-return-collect')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByTestId('rental-lessee')).toContainText('东营示例物流公司（经办人 王女士（示例））')
+    const actor = await purchaseIdentity(request, buyer)
+    await expect(page.getByTestId('rental-lessee')).toContainText(actor.enterpriseName
+      ? `${actor.enterpriseName}（经办人 ${actor.displayName}）` : actor.displayName)
     await page.getByTestId('rental-note').locator('textarea').fill('夜间巡逻，需要现场讲解')
     await expect(page.getByTestId('rental-inquiry')).toContainText('提交询价不产生费用，确认合同后才付款')
     await expect(page.getByTestId('rental-inquiry')).toContainText('押金和赔付以合同约定为准')
@@ -295,7 +298,7 @@ test.describe('设备租赁', () => {
 
     // 租赁报价单：还没报价。
     await expect(page.getByTestId('rental-quote')).toHaveAttribute('data-frame', 'WAITING')
-    await expect(page.getByTestId('rental-header-badge')).toHaveText('企业 · 东营示例物流公司')
+    await expect(page.getByTestId('rental-header-badge')).toHaveText(actor.badge)
     await expect(page.getByTestId('rental-quote-status')).toContainText('等待商家报价')
     await expect(page.getByTestId('rental-quote-row-period')).toHaveText(`${monthDay(start)}–${monthDay(beijingDay(6))} · 共 4 天`)
     await expect(page.getByTestId('rental-quote-row-note')).toHaveText('夜间巡逻，需要现场讲解')
@@ -405,7 +408,7 @@ test.describe('设备租赁', () => {
     await expect(page.getByTestId('rental-contract-tag')).toHaveText('已履行完毕')
     await expect(page.getByTestId('rental-contract-no')).toHaveText(/^RC\d{14}$/)
     await expect(page.getByTestId('rental-contract-amount')).toHaveText('¥1,490')
-    await expect(page.getByTestId('rental-contract-parties')).toContainText('东营示例物流公司')
+    await expect(page.getByTestId('rental-contract-parties')).toContainText(`甲方${actor.enterpriseName ?? actor.displayName}`)
     await expect(page.getByTestId('rental-contract-parties')).toContainText('示例机器人商家（出租方）')
     await expect(page.getByTestId('rental-contract-terms')).toContainText('当前不在线收取')
     await expect(page.getByTestId('rental-contract-files')).toContainText('暂不提供在线下载')

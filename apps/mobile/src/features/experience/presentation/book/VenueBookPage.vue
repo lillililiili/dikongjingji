@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { PARTICIPANT_RELATION_LABELS } from '@/features/activity/domain/enrollment'
 import { computed, ref, watch } from 'vue'
 
@@ -87,7 +88,7 @@ const projectMeta = computed(() => {
     project.minAge !== null ? `${project.minAge} 岁以上` : null,
   ].filter((part): part is string => Boolean(part)).join(' · ')
 })
-const coverUrl = computed(() => ready.value?.venue.coverImage?.url ?? null)
+const coverUrl = computed(() => ready.value?.project.coverImage?.url ?? ready.value?.venue.coverImage?.url ?? null)
 // The venue's own arrival notes come first, then what this step actually does.
 const venueNotice = computed(() =>
   ready.value?.venue.infoItems.find((item) => item.label === '到馆须知')?.content ?? null)
@@ -287,7 +288,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
           <text class="venue-book__fact-label">场馆</text>
           <text data-testid="venue-book-venue">{{ ready.venue.name }}</text>
           <text class="venue-book__fact-label">地址</text>
-          <text>{{ ready.venue.address }}</text>
+          <text>{{ ready.venue.location.address }}</text>
         </view>
       </view>
 
@@ -339,6 +340,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
           <text class="venue-book__fee-total" data-testid="venue-book-total">{{ totalText }}</text>
         </view>
         <template v-if="payMode !== 'FREE'">
+          <OrderOwnerRow v-if="payMode === 'ONLINE_PAYMENT'" :access-token="accessToken" :refresh-key="refreshKey" />
           <view class="venue-book__divider" />
           <view class="venue-book__fee-row">
             <text class="venue-book__muted venue-book__nowrap">收款方</text>

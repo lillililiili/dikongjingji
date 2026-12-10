@@ -20,7 +20,6 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -29,8 +28,8 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.lowaltitude.inspection.bootstrap.api.GlobalExceptionHandler;
 import com.lowaltitude.inspection.demand.application.DemandException.Error;
 import com.lowaltitude.inspection.identity.domain.CurrentSubject;
-import com.lowaltitude.inspection.identity.domain.IdentityProfile;
-import com.lowaltitude.inspection.identity.domain.IdentityProfilePort;
+import com.lowaltitude.inspection.identity.domain.CurrentIdentity;
+import com.lowaltitude.inspection.identity.domain.AccountStatePort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -76,15 +75,16 @@ class DemandControllerTest {
             Map.entry(Error.QUOTE_LOCKED, new Rejection(409, "DEMAND_QUOTE_LOCKED")));
 
     private final DemandService service = mock(DemandService.class);
-    private final IdentityProfilePort profiles = mock(IdentityProfilePort.class);
+    private final AccountStatePort accountState = mock(AccountStatePort.class);
     private final TestingAuthenticationToken customer = signedIn(SUBJECT, CUSTOMER_ORG, "CUSTOMER");
     private final TestingAuthenticationToken operator = signedIn(OPERATOR, PROVIDER, "PROVIDER_OPERATOR");
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
+        when(accountState.currentIdentity(SUBJECT)).thenReturn(CurrentIdentity.personal());
         mockMvc = MockMvcBuilders.standaloneSetup(
-                        new DemandController(service, profiles), new DemandProviderController(service))
+                        new DemandController(service, accountState), new DemandProviderController(service))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(
                         Jackson2ObjectMapperBuilder.json()
@@ -103,7 +103,7 @@ class DemandControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
 
-        verifyNoInteractions(service, profiles);
+        verifyNoInteractions(service, accountState);
     }
 
     @ParameterizedTest(name = "{0}")
@@ -128,7 +128,7 @@ class DemandControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
 
-        verifyNoInteractions(service, profiles);
+        verifyNoInteractions(service, accountState);
     }
 
     // 可以邀请的服务商只要登录：服务商操作员也能读（没有个人信息）。
@@ -150,13 +150,14 @@ class DemandControllerTest {
     // ---- 客户 ----
 
     @Test
-    void creatingRecordsTheDemandUnderTheCustomerOrganizationAndAnswers201WithAnETag() throws Exception {
-        when(profiles.findProfile(SUBJECT)).thenReturn(Optional.of(
-                new IdentityProfile(SUBJECT, "王女士（示例）", "东营示例物流公司", "CUSTOMER")));
+    void creatingRecordsTheSelectedProcurementIdentityAndAnswers201WithAnETag() throws Exception {
+        UUID selectedBuyer = UUID.randomUUID();
+        when(accountState.currentIdentity(SUBJECT)).thenReturn(
+                new CurrentIdentity("ENTERPRISE", selectedBuyer, "东营示例物流公司", "MEMBER"));
         DemandDraft expected = new DemandDraft("INSPECTION", "370500", "东营经济技术开发区", "约 1.2 平方公里",
                 "2026-11-30", 1_000_000L, 2_000_000L, List.of("INSPECTION_REPORT", "HAZARD_LIST"), "夜间不作业",
                 "INVITE", List.of(PROVIDER));
-        when(service.create(SUBJECT, new DemandPublisher(CUSTOMER_ORG, "东营示例物流公司"), KEY, expected, true))
+        when(service.create(SUBJECT, new DemandPublisher(selectedBuyer, "东营示例物流公司"), KEY, expected, true))
                 .thenReturn(new DemandCreated(demand(DemandStatus.OPEN, 1), true));
 
         mockMvc.perform(post("/api/v1/demands").principal(customer)
@@ -189,9 +190,8 @@ class DemandControllerTest {
     }
 
     @Test
-    void anAccountWithoutACustomerOrganizationPublishesPersonallyAndAReplayAnswers200() throws Exception {
-        when(profiles.findProfile(SUBJECT)).thenReturn(Optional.of(
-                new IdentityProfile(SUBJECT, "王女士（示例）", "云翼科技", "PROVIDER")));
+    void aPersonalSelectionPublishesPersonallyEvenWithADefaultOrganization() throws Exception {
+        when(accountState.currentIdentity(SUBJECT)).thenReturn(CurrentIdentity.personal());
         when(service.create(eq(SUBJECT), eq(DemandPublisher.personal()), eq(KEY), any(), eq(false)))
                 .thenReturn(new DemandCreated(demand(DemandStatus.DRAFT, 0), false));
 
@@ -201,13 +201,13 @@ class DemandControllerTest {
                         .content("{\"type\":\"AERIAL\"}"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("ETag", "\"0\""));
-        // 令牌里没有机构：不查资料，直接是个人。
+        // 默认机构的存在与否不改变本次选择。
         mockMvc.perform(post("/api/v1/demands").principal(signedIn(SUBJECT, null, "CUSTOMER"))
                         .header("Idempotency-Key", KEY.toString())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"type\":\"AERIAL\"}"))
                 .andExpect(status().isOk());
-        verify(profiles).findProfile(SUBJECT);
+        verify(accountState, org.mockito.Mockito.times(2)).currentIdentity(SUBJECT);
     }
 
     @Test

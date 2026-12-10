@@ -28,9 +28,10 @@ export function usePagedList<T, F extends object>(loader: PageLoader<T, F>, init
   const last = shallowRef<Page<T> | null>(null)
   let revision = 0
 
-  async function load(): Promise<void> {
+  async function fetchPage(realtime: boolean): Promise<void> {
     const mine = ++revision
-    loading.value = true
+    const background = realtime && !!last.value
+    if (!background) loading.value = true
     error.value = ''
     try {
       const result = await loader({ ...filters } as F, page.value, size.value)
@@ -42,18 +43,26 @@ export function usePagedList<T, F extends object>(loader: PageLoader<T, F>, init
       const lastPage = Math.max(1, Math.ceil(result.total / size.value))
       if (result.items.length === 0 && page.value > lastPage) {
         page.value = lastPage
-        if (result.total > 0) await load()
+        if (result.total > 0) return fetchPage(realtime)
       }
     } catch (failure) {
       if (mine !== revision) return
-      last.value = null
-      items.value = []
-      total.value = 0
+      if (!background) {
+        last.value = null
+        items.value = []
+        total.value = 0
+      }
       error.value = errorMessage(failure)
+      if (realtime) throw failure
     } finally {
       if (mine === revision) loading.value = false
     }
   }
+
+  function load(): Promise<void> { return fetchPage(false) }
+
+  /** Live updates keep the current page visible while newer rows are fetched. */
+  function refresh(): Promise<void> { return fetchPage(true) }
 
   /** 筛选条件变了：回到第一页再查。 */
   function search(): Promise<void> {
@@ -77,7 +86,7 @@ export function usePagedList<T, F extends object>(loader: PageLoader<T, F>, init
     return load()
   }
 
-  return { filters, items, total, page, size, loading, error, last, load, search, reset, changePage, changeSize }
+  return { filters, items, total, page, size, loading, error, last, load, refresh, search, reset, changePage, changeSize }
 }
 
 export type PagedList<T, F extends object> = ReturnType<typeof usePagedList<T, F>>

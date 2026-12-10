@@ -446,9 +446,41 @@ describe('我的订单 cards', () => {
       { key: 'pay', label: '去付款', style: 'PRIMARY', target: { kind: 'URL', url: '/pages/trade/cashier?orderId=o-1' } },
     ])
     const confirmed = describeMyOrderCard(venueItem(venueBooking()), now)
+    expect(confirmed?.cover).toBeNull()
     expect(confirmed?.lines[0].text).toBe('参与人：王小禾、王小川')
     expect(confirmed?.actions.map((action) => action.label)).toEqual(['出示核销码'])
     expect(confirmed?.url).toBe('/pages/venue/booking?bookingId=b-1')
+
+    const withProjectCover = describeMyOrderCard(venueItem(venueBooking({
+      venue: {
+        venueId: 'v-1',
+        name: '岩石体验馆',
+        cityCode: '370500',
+        address: '东营区示例路 66 号',
+        phone: null,
+        coverImage: { url: 'https://media.example.com/venue.jpg', alt: '岩石体验馆' },
+      },
+      project: {
+        projectId: 'p-1',
+        name: '机器狗巡逻',
+        durationMinutes: 30,
+        coverImage: { url: 'https://media.example.com/dog-patrol.jpg', alt: '机器狗巡逻' },
+      },
+    })), now)
+    expect(withProjectCover?.cover).toBe('https://media.example.com/dog-patrol.jpg')
+
+    const fallbackToVenueCover = describeMyOrderCard(venueItem(venueBooking({
+      venue: {
+        venueId: 'v-1',
+        name: '岩石体验馆',
+        cityCode: '370500',
+        address: '东营区示例路 66 号',
+        phone: null,
+        coverImage: { url: 'https://media.example.com/venue.jpg', alt: '岩石体验馆' },
+      },
+      project: { projectId: 'p-1', name: '机器狗巡逻', durationMinutes: 30, coverImage: null },
+    })), now)
+    expect(fallbackToVenueCover?.cover).toBe('https://media.example.com/venue.jpg')
   })
 
   it('leaves inspection orders to their own card', () => {

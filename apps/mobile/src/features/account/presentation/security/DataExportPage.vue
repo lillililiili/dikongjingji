@@ -154,7 +154,7 @@ onUnmounted(() => {
           <text class="data__key">姓名</text><text>{{ profile.displayName }}</text>
           <text class="data__key">手机号</text><text data-testid="data-phone">{{ profile.maskedPhone || '未绑定' }}</text>
           <text class="data__key">常用城市</text><text>{{ profile.cityName || '未设置' }}</text>
-          <text class="data__key">企业身份</text><text>{{ profile.identityText }}</text>
+          <text class="data__key">采购身份</text><text>{{ profile.identityText }}</text>
         </view>
       </view>
 

@@ -129,7 +129,7 @@ class AccountAddressControllerTest {
         mockMvc.perform(get("/api/v1/account/addresses").principal(customer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$.items[0].length()").value(6))
+                .andExpect(jsonPath("$.items[0].length()").value(10))
                 .andExpect(jsonPath("$.items[0].addressId").value(ADDRESS.toString()))
                 .andExpect(jsonPath("$.items[0].recipientName").value("王女士"))
                 .andExpect(jsonPath("$.items[0].phone").value("13800138000"))
@@ -156,7 +156,7 @@ class AccountAddressControllerTest {
 
     @Test
     void aMissingIsDefaultReachesTheServiceAsNull() throws Exception {
-        AddressForm withoutDefault = new AddressForm("王女士", "13800138000", "370500", "东营区示例路 18 号", null);
+        AddressForm withoutDefault = AddressForm.basic("王女士", "13800138000", "370500", "东营区示例路 18 号", null);
         when(service.create(SUBJECT, withoutDefault)).thenReturn(address(false));
 
         mockMvc.perform(post("/api/v1/account/addresses")
@@ -277,7 +277,7 @@ class AccountAddressControllerTest {
     }
 
     private static AddressForm form(Boolean isDefault) {
-        return new AddressForm("王女士", "13800138000", "370500", "东营区示例路 18 号", isDefault);
+        return AddressForm.basic("王女士", "13800138000", "370500", "东营区示例路 18 号", isDefault);
     }
 
     private static AddressView address(boolean isDefault) {

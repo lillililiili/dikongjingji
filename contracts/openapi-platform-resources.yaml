@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Platform places and published agreements
-  version: 1.2.0
+  version: 1.3.0
   description: |
+    1.3.0（2026-12-09）：加 GET /api/v1/platform/map/search 按城市与关键词检索地图地点并返回城市中心坐标与底图可用状态（供收货地址等地图选点使用）。
     1.2.0（2026-12-07）：地点预览可读取高德 PNG 底图。
     1.1.0（2026-11-30）：加 GET /api/v1/platform/map/regeo 逆地理编码，给地图选点拖动图钉后预填地址。
     坐标系：除地图预览的绘图坐标外，经纬度都是 WGS84（SRID 4326，和平台存的一致）；服务端在高德适配器里换算成 GCJ-02 再查高德，
@@ -35,6 +36,57 @@ paths:
                     latitude: { type: number }
                     longitude: { type: number }
                     sample: { type: boolean }
+        '400': { description: 参数无效 }
+  /api/v1/platform/map/search:
+    get:
+      operationId: searchPlatformMapPlaces
+      summary: 按城市与关键词搜索地图地点（含平台常用地点与高德 POI）并返回底图起点
+      parameters:
+        - { in: query, name: cityCode, required: true, schema: { type: string, pattern: '^[0-9]{6}$' } }
+        - { in: query, name: keyword, required: false, schema: { type: string, maxLength: 80 } }
+        - { in: query, name: longitude, required: false, description: 已保存的 WGS84 经度（与 latitude 一起传）, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { in: query, name: latitude, required: false, description: 已保存的 WGS84 纬度（与 longitude 一起传）, schema: { type: number, minimum: -85, maximum: 85 } }
+      responses:
+        '200':
+          description: 匹配地点列表、GCJ-02 底图中心与高德服务可用状态
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [places, center, mapAvailable]
+                properties:
+                  mapAvailable: { type: boolean }
+                  center:
+                    nullable: true
+                    type: object
+                    required: [longitude, latitude]
+                    properties:
+                      longitude: { type: number }
+                      latitude: { type: number }
+                  places:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, address, source, point, mapPoint]
+                      properties:
+                        name: { type: string }
+                        address: { type: string }
+                        source: { type: string }
+                        point:
+                          type: object
+                          description: WGS84 坐标
+                          required: [longitude, latitude]
+                          properties:
+                            longitude: { type: number }
+                            latitude: { type: number }
+                        mapPoint:
+                          type: object
+                          description: GCJ-02 绘图坐标
+                          required: [longitude, latitude]
+                          properties:
+                            longitude: { type: number }
+                            latitude: { type: number }
         '400': { description: 参数无效 }
   /api/v1/platform/map/preview:
     get:

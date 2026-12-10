@@ -22,19 +22,22 @@ export const LIMITS = {
 
 export const ATTACHMENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png'] as const
 
+const creditCodeRules = [
+  required('统一社会信用代码'),
+  matches(LICENSE_NUMBER, '统一社会信用代码是 18 位数字或大写字母（不含 I、O、Z、S、V）',
+    (value) => value.trim().toUpperCase()),
+]
+
 export const createOrganizationRules: FormRules = {
   type: [required('机构类型', 'change')],
   name: [required('机构名称'), maxChars('机构名称', LIMITS.name)],
   cityCode: [required('所在城市', 'change')],
+  creditCode: creditCodeRules,
 }
 
 export const qualificationRules: FormRules = {
   subjectName: [required('主体名称'), maxChars('主体名称', LIMITS.subjectName)],
-  licenseNumber: [
-    required('统一社会信用代码'),
-    matches(LICENSE_NUMBER, '统一社会信用代码是 18 位数字或大写字母（不含 I、O、Z、S、V）',
-      (value) => value.trim().toUpperCase()),
-  ],
+  licenseNumber: creditCodeRules,
   businessScope: [maxChars('经营范围', LIMITS.businessScope)],
   qualificationNote: [maxChars('行业资质说明', LIMITS.qualificationNote)],
 }

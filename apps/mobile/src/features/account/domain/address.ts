@@ -15,6 +15,10 @@ export interface Address {
   region: AddressRegion
   detail: string
   isDefault: boolean
+  locationName?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  tag?: string | null
 }
 
 export interface AddressForm {
@@ -23,8 +27,15 @@ export interface AddressForm {
   cityCode: string
   detail: string
   isDefault: boolean
+  locationName?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  tag?: string | null
 }
 
 export const ADDRESS_NAME_MAX_LENGTH = 20
 export const ADDRESS_DETAIL_MAX_LENGTH = 80
+export const ADDRESS_LOCATION_NAME_MAX_LENGTH = 60
+export const ADDRESS_TAG_MAX_LENGTH = 12
 export const ADDRESS_LIMIT = 20
+export const ADDRESS_PRESET_TAGS = ['家', '公司', '学校'] as const

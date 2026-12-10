@@ -618,21 +618,21 @@
     {
       "path": "pages/mine/org",
       "style": {
-        "navigationBarTitleText": "企业组织",
+        "navigationBarTitleText": "企业采购",
         "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/mine/org-members",
       "style": {
-        "navigationBarTitleText": "成员与角色",
+        "navigationBarTitleText": "采购成员与角色",
         "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/mine/org-invite",
       "style": {
-        "navigationBarTitleText": "加入组织邀请",
+        "navigationBarTitleText": "加入企业采购邀请",
         "navigationStyle": "custom"
       }
     },

@@ -34,13 +34,14 @@ test('企业补证、撤回、退回重提、独立复核和变更草稿', async
   const other = await browser.newContext()
   const enterprise = await other.newPage()
   const unique = randomUUID().slice(0, 8)
+  const creditCode = '9137050000' + unique.toUpperCase()
   const name = '资质验收机构' + unique
   const username = 'qual-' + unique
   const status = enterprise.getByTestId('qualification-status')
   try {
     const platform = await login(page, 'dev-operator', process.env.DEV_OPERATOR_PASSWORD!)
     const detail = await ok(await request.post(testApi + '/api/v1/ops/organizations', {
-      headers: {...platform, 'Idempotency-Key': randomUUID()}, data: {name, type:'PROVIDER',cityCode:'370100'},
+      headers: {...platform, 'Idempotency-Key': randomUUID()}, data: {name, type:'PROVIDER',cityCode:'370100',creditCode},
     }))
     const id = detail.organization.organizationId
     ids.add(id)
@@ -52,13 +53,13 @@ test('企业补证、撤回、退回重提、独立复核和变更草稿', async
     const mine = testApi + '/api/v1/provider/organization'
     await enterprise.goto(testAdmin + '/workbench/organization')
     await expect(status).toHaveText('待补资料')
-    await enterprise.getByLabel('统一社会信用代码').fill('00000000000000000X')
+    await enterprise.getByLabel('统一社会信用代码').fill(creditCode)
     await enterprise.getByRole('button',{name:'保存草稿',exact:true}).click()
     await expect(enterprise.getByText('草稿已保存',{exact:true})).toBeVisible()
     await enterprise.getByRole('button',{name:'提交审核',exact:true}).click()
     await expect(enterprise.getByText('请上传营业执照后再提交',{exact:true})).toBeVisible()
     const draft = await ok(await request.get(mine, {headers:member}))
-    const incomplete = await request.put(mine + '/qualification',{headers:member,data:{subjectName:name,licenseNumber:'00000000000000000X',version:draft.qualification.version}})
+    const incomplete = await request.put(mine + '/qualification',{headers:member,data:{subjectName:name,licenseNumber:creditCode,version:draft.qualification.version}})
     expect(incomplete.status()).toBe(409)
     expect((await incomplete.json()).code).toBe('OPS_QUALIFICATION_INCOMPLETE')
     await enterprise.locator('input[type=file]').first().setInputFiles({name:'执照.pdf',mimeType:'application/pdf',buffer:fx.PDF})

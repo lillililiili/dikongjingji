@@ -10,7 +10,7 @@ const activity = '/#/pages/activity/detail?activityId=a2000000-0000-4000-8000-00
 test('场馆位置在第三方网络错误时保留地址与导航，可重新加载', async ({ page }) => {
   await page.route(preview, route => route.abort('failed'))
   await page.goto(venue)
-  const address = await page.getByTestId('venue-detail-map').innerText()
+  const address = await page.getByTestId('venue-detail-address').innerText()
   await page.getByTestId('venue-detail-map').click()
   await expect(page.getByTestId('destination-error')).toHaveText('地图加载失败')
   await expect(page.getByTestId('destination-page')).toContainText(address)
@@ -61,7 +61,7 @@ test('手动定位切换地图中心并保留导航目的地，定位失败可�
   })
   await page.route(preview, route => route.fulfill({ contentType: 'image/png', body: mapPng }))
   await page.goto(venue)
-  const address = await page.getByTestId('venue-detail-map').innerText()
+  const address = await page.getByTestId('venue-detail-address').innerText()
   await page.getByTestId('venue-detail-map').click()
   const raster = page.getByAltText('高德地图底图')
   await expect(raster).toBeVisible()
@@ -83,19 +83,39 @@ test('手动定位切换地图中心并保留导航目的地，定位失败可�
   await expect(page.getByTestId('destination-locate')).toBeEnabled()
 })
 
-test('到馆预约凭证从场馆读取坐标，报名凭证缺坐标时仍可查看、复制地址', async ({ page }) => {
+test('到馆预约凭证展示和导航使用同一组地点，下线后仍可查看、复制预约地址', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('inspection.accessToken', 'map-test-fixture'))
-  const booking = venueBooking()
-  booking.venue.venueId = 'b2000000-0000-4000-8000-000000000001'
+  const booking = venueBooking({ bookingId: 'map-test' })
+  const current = {
+    venueId: booking.venue.venueId, name: booking.venue.name, locationName: '科技园北门', address: '北一路 124 号',
+    latitude: 37.426, longitude: 118.671, arrivalNote: '请从北门进入', operator: { name: '科技园' },
+    projects: [], infoItems: [], deviceCount: 0,
+  }
+  const venueUrl = `**/api/v1/venues/${booking.venue.venueId}?**`
+  await page.route(venueUrl, route => route.fulfill({ json: current }))
   await page.route('**/api/v1/venue-bookings/map-test', route => route.fulfill({ json: booking }))
   await page.route('**/api/v1/trade/**', route => route.fulfill({ status: 404, json: {} }))
   await page.goto('/#/pages/venue/booking?bookingId=map-test')
+  const place = page.getByTestId('venue-booking-map')
+  await expect(place).toContainText(current.locationName)
+  await expect(place).toContainText(current.address)
+  await expect(place).toContainText(current.arrivalNote)
   await page.getByTestId('venue-booking-navigate').click()
   await expect(page.getByText('腾讯地图', { exact: true })).toBeVisible()
   await page.getByText(/^(取消|Cancel)$/).click()
-  await page.getByTestId('venue-booking-map').click()
+  await place.click()
+  await expect(page.getByTestId('destination-details')).toContainText(current.locationName)
+  await expect(page.getByTestId('destination-details')).toContainText(current.address)
+  await page.route(venueUrl, route => route.fulfill({ status: 404, json: {} }))
+  await page.goto('/#/pages/venue/booking?bookingId=map-test')
+  await place.click()
+  await expect(page.getByTestId('destination-error')).toHaveText('暂无精确位置')
   await expect(page.getByTestId('destination-page')).toContainText(booking.venue.address)
+  await expect(page.getByTestId('destination-details').getByText('复制地址')).toBeVisible()
+})
 
+test('报名凭证支持缺坐标的地址与已选地点导航', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('inspection.accessToken', 'map-test-fixture'))
   const enrollment = s53Enrollment()
   await page.route('**/api/v1/activity-enrollments/map-test', route => route.fulfill({ json: enrollment }))
   await page.goto('/#/pages/activity/ticket?enrollmentId=map-test')

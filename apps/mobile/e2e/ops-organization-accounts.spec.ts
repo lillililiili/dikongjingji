@@ -24,7 +24,7 @@ test('运营新建机构账号并更换角色，同一账号重新登录后菜�
   const suffix = randomUUID().slice(0, 8)
   const base = testApi + '/api/v1/ops/organizations'
   const organization = await request.post(base, { headers: { ...headers, 'Idempotency-Key': randomUUID() },
-    data: { type: 'PROVIDER', name: '机构账号验收' + suffix, cityCode: '370500' } })
+    data: { type: 'PROVIDER', name: '机构账号验收' + suffix, cityCode: '370500', creditCode: '9137050000' + suffix.toUpperCase() } })
   expect(organization.ok()).toBe(true)
   const orgId = (await organization.json()).organization.organizationId
   const loginName = 'opsroles-' + suffix
@@ -35,7 +35,7 @@ test('运营新建机构账号并更换角色，同一账号重新登录后菜�
     const ops = await admin.newPage()
     await ops.goto(testAdmin + '/organizations/' + orgId)
     await login(ops, 'dev-operator', operatorPassword!)
-    await ops.getByRole('tab', { name: /账号与角色/ }).click()
+    await ops.getByRole('tab', { name: /经营账号/ }).click()
     await ops.getByRole('button', { name: '新建账号' }).click()
     const create = ops.getByRole('dialog', { name: '新建账号', exact: true })
     await create.getByRole('textbox', { name: '用户名' }).fill(loginName)

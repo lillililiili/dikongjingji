@@ -13,7 +13,7 @@ import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import ShareSheet from '@/shared/share/ShareSheet.vue'
 import type { ShareTarget } from '@/shared/share/share-link'
-import { chooseNavigation, viewDestination } from '@/shared/map/destination-actions'
+import DestinationRow from '@/shared/map/DestinationRow.vue'
 
 import {
   CHOOSE_SESSION_PROMPT,
@@ -219,14 +219,6 @@ function runPrimaryAction(): void {
   })
 }
 
-function openNavigation(): void {
-  if (activity.value?.location) chooseNavigation(activity.value.location)
-}
-
-function openMap(): void {
-  if (activity.value?.location) viewDestination(activity.value.location)
-}
-
 function goBack(): void {
   if (getCurrentPages().length > 1) {
     uni.navigateBack()
@@ -404,17 +396,7 @@ onShow(() => {
               <text class="activity-detail__row-label">承办/交付</text>
               <text class="activity-detail__row-value">{{ activity.coOrganizer.name }}</text>
             </view>
-            <view class="activity-detail__row activity-detail__row--location">
-              <text class="activity-detail__row-label">活动地点</text>
-              <button class="activity-detail__row-value destination-address" data-testid="activity-detail-map" @click="openMap">
-                <text class="activity-detail__location-name">{{ activity.location.name }}</text>
-                <text class="activity-detail__location-address">{{ activity.location.address }}</text>
-                <text v-if="activity.location.arrivalNote" class="activity-detail__location-address">{{ activity.location.arrivalNote }}</text>
-              </button>
-              <button class="destination-icon" data-testid="activity-detail-navigate" aria-label="导航到活动地点" @click="openNavigation">
-                <LineIcon name="navigate" :size="16" color="#738096" /><text>导航</text>
-              </button>
-            </view>
+            <DestinationRow class="activity-detail__location" label="活动地点" :place="activity.location" test-id="activity-detail" />
             <view v-if="activity.eligibilityNote || activity.seatNote" class="activity-detail__row activity-detail__row--top">
               <text class="activity-detail__row-label">参与条件</text>
               <view class="activity-detail__row-value">
@@ -846,13 +828,10 @@ button::after {
   box-sizing: border-box;
 }
 
-.activity-detail__row + .activity-detail__row {
+.activity-detail__row + .activity-detail__row,
+.activity-detail__location,
+.activity-detail__location + .activity-detail__row {
   border-top: 1px solid #f0f1f3;
-}
-
-.activity-detail__row--location {
-  min-height: 62px;
-  padding: 8px 0;
 }
 
 .activity-detail__row--top {
@@ -875,7 +854,6 @@ button::after {
   gap: 2px;
 }
 
-.activity-detail__location-address,
 .activity-detail__row-note {
   color: #627187;
   font-size: 12px;
@@ -958,7 +936,4 @@ button::after {
   background: #eef0f3;
   box-shadow: none;
 }
-.destination-address, .destination-icon { margin: 0; padding: 0; background: transparent; line-height: inherit; text-align: left; }
-.destination-icon { color: #435670; font-size: 24rpx; gap: 4rpx; display: flex; align-items: center; justify-content: center; min-width: 72rpx; min-height: 72rpx; }
-.destination-address::after,.destination-icon::after { border: 0; }
 </style>

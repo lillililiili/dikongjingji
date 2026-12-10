@@ -193,6 +193,10 @@ class VenueOpsServiceImportTest {
     void inputsAreCheckedAgainstTheTableConstraints() {
         when(mapper.venueExists(VENUE)).thenReturn(false);
         for (VenueImport.Venue bad : List.of(
+                new VenueImport.Venue(VENUE, "V1", OPERATOR_ORG, "馆", null, "370500", "地址", 118.5, null,
+                        null, null, 0, "OFFLINE", null, List.of(), null),
+                new VenueImport.Venue(VENUE, "V1", OPERATOR_ORG, "馆", null, "370500", "地址", 118.5, 91.0,
+                        null, null, 0, "OFFLINE", null, List.of(), null),
                 new VenueImport.Venue(VENUE, "V1", OPERATOR_ORG, "馆", null, "370500", "地址", null, null, null, null, 0,
                         "LIVE", null, List.of(), null),
                 new VenueImport.Venue(VENUE, "V1", OPERATOR_ORG, "馆", "http://cdn.example.com/a.jpg", "370500", "地址",
@@ -221,6 +225,6 @@ class VenueOpsServiceImportTest {
 
     private static VenueRow venueRow() {
         return new VenueRow(VENUE, "东营低空与机器人体验馆", OPERATOR_ORG, "东营低空与机器人体验馆", "370500", null,
-                "东营区示例路 66 号", null, null, null, null, null, 30, null, 0, "PUBLISHED", null, AT, 3, null);
+                "东营区示例路 66 号", null, null, null, null, null, 30, null, 0, "PUBLISHED", null, AT, 3, null, null, null, null, null);
     }
 }

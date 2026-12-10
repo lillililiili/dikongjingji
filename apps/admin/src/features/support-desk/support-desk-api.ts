@@ -139,6 +139,9 @@ export function createSupportDeskApi(http: ApiClient, side: DeskSide = 'provider
   const one = (id: string) => `${base}/${encodeURIComponent(id)}`
   return {
     side,
+    ticket(signal?: AbortSignal): Promise<{ ticket: string; expiresInSeconds: number }> {
+      return http.post('/api/v1/support/realtime/ticket', { scope: side === 'platform' ? 'PLATFORM' : 'PROVIDER' }, { signal })
+    },
     conversations(filters: DeskConversationFilters, page: number, size: number): Promise<DeskConversationPage> {
       // 机构一侧的列表没有 sort 参数（契约只给平台一侧加了），不发。
       const sort = side === 'platform' ? filters.sort : undefined

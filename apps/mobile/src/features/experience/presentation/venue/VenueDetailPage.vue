@@ -12,7 +12,7 @@ import type { ShareTarget } from '@/shared/share/share-link'
 import { buildBeijingDayOptions, type BeijingDayOption } from '@/shared/time/beijing-time'
 import AppHeadBacking from '@/shared/ui/AppHeadBacking.vue'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
-import IconTile from '@/shared/ui/IconTile.vue'
+import DestinationRow from '@/shared/map/DestinationRow.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { EXPERIENCE_PREVIEW_ENABLED } from '../../application/experience-preview'
@@ -26,11 +26,9 @@ import {
   formatVenueSessionTime,
   toDialNumber,
 } from '../shared/experience-format'
-import { chooseNavigation, viewDestination } from '@/shared/map/destination-actions'
 
-// Board VenueDetail's marks: the share box with an arrow, and the address pin.
+// Board VenueDetail's share box with an arrow.
 const SHARE_ICON = 'M12 15V4M8 8l4-4 4 4M5 13v6h14v-6'
-const PIN_ICON = 'M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5a2.5 2.5 0 1 0 0 5z'
 const SAMPLE_SUFFIX = '（示例）'
 
 type DetailState =
@@ -230,10 +228,6 @@ function book(): void {
   })
 }
 
-function openNavigation(): void {
-  if (venue.value) chooseNavigation(venue.value)
-}
-
 function callVenue(): void {
   const phone = venue.value?.phone
   if (!phone) return
@@ -335,17 +329,7 @@ onShow(() => {
         <view class="venue-detail__card venue-detail__card--lead">
           <text class="venue-detail__name" data-testid="venue-detail-name">{{ venue.name }}</text>
           <text v-if="venue.openingNote" class="venue-detail__opening">{{ venue.openingNote }}</text>
-          <view class="venue-detail__contact">
-            <LineIcon :d="PIN_ICON" :size="16" color="#738096" />
-            <text class="venue-detail__address" role="button" data-testid="venue-detail-map" @click="viewDestination(venue)">{{ venue.address }}</text>
-            <button
-              class="venue-detail__icon-button"
-              data-testid="venue-detail-navigate"
-              aria-label="导航"
-              @click="openNavigation"
-            >
-              <IconTile tone="blue" name="navigate" :size="40" :icon-size="22" />
-            </button>
+          <DestinationRow class="venue-detail__contact" label="场馆地点" :place="venue.location" test-id="venue-detail">
             <button
               v-if="venue.phone"
               class="venue-detail__icon-button"
@@ -353,9 +337,9 @@ onShow(() => {
               :aria-label="`拨打 ${venue.phone}`"
               @click="callVenue"
             >
-              <IconTile tone="violet" name="phone" :size="40" :icon-size="22" />
+              <LineIcon name="phone" :size="16" color="#536178" /><text>电话</text>
             </button>
-          </view>
+          </DestinationRow>
         </view>
 
         <view class="venue-detail__section">
@@ -386,6 +370,14 @@ onShow(() => {
 
           <view v-if="selectedProject" class="venue-detail__card" data-testid="venue-project-detail">
             <view class="venue-detail__project-head">
+              <image
+                v-if="selectedProject.coverImage"
+                class="venue-detail__project-cover"
+                data-testid="venue-project-cover"
+                :src="selectedProject.coverImage.url"
+                :alt="selectedProject.coverImage.alt || selectedProject.name"
+                mode="aspectFill"
+              />
               <view class="venue-detail__project-copy">
                 <text class="venue-detail__project-title">{{ selectedProject.name }}</text>
                 <text class="venue-detail__project-meta">{{ formatVenueProjectMeta(selectedProject) }}</text>
@@ -705,28 +697,20 @@ button::after {
 }
 
 .venue-detail__contact {
-  display: flex;
   margin-top: 10px;
-  align-items: center;
-  gap: 4px;
   border-top: 1px solid #f0f1f3;
-}
-
-.venue-detail__address {
-  min-width: 0;
-  flex: 1;
-  color: #536178;
-  font-size: 13px;
-  line-height: 18px;
 }
 
 .venue-detail__icon-button {
   display: flex;
-  width: 46px;
-  height: 52px;
+  min-width: 44px;
+  min-height: 44px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
+  gap: 2px;
+  color: #435670;
+  font-size: 12px;
 }
 
 .venue-detail__section {
@@ -826,6 +810,14 @@ button::after {
   display: flex;
   align-items: flex-start;
   gap: 12px;
+}
+
+.venue-detail__project-cover {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: #eef2f8;
 }
 
 .venue-detail__project-copy {

@@ -18,7 +18,9 @@ record OpsOrganizationView(
         String status,
         OpsQualificationStatus qualificationStatus,
         OffsetDateTime qualificationReviewedAt,
-        OffsetDateTime createdAt
+        OffsetDateTime createdAt,
+        String creditCode,
+        boolean procurementEnabled
 ) {
 }
 

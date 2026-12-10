@@ -43,9 +43,9 @@ public final class VenueOpsViews {
     public record OpsVenueInfoItemView(String label, String content) {
     }
 
-    public record OpsVenueProjectView(UUID projectId, String name, int durationMinutes, long priceAmountMinor,
-                                      Integer minAge, int capacity, String limitNote, int sortOrder,
-                                      VenueItemStatus status, long upcomingSessionCount,
+    public record OpsVenueProjectView(UUID projectId, String name, String coverUrl, int durationMinutes,
+                                      long priceAmountMinor, Integer minAge, int capacity, String limitNote,
+                                      int sortOrder, VenueItemStatus status, long upcomingSessionCount,
                                       OffsetDateTime nextSessionAt, int version) {
     }
 
@@ -64,7 +64,8 @@ public final class VenueOpsViews {
                                      int sortOrder, VenueOpsStatus status, OffsetDateTime publishedAt,
                                      List<OpsVenueInfoItemView> infoItems, List<OpsVenueProjectView> projects,
                                      List<OpsVenueDeviceView> devices, List<String> publishMissing,
-                                     OffsetDateTime updatedAt, int version, String projectSummary) {
+                                     OffsetDateTime updatedAt, int version, String projectSummary,
+                                     MeetingPoint meetingPoint, String locationName, String arrivalNote) {
     }
 
     public record OpsVenueSessionView(UUID sessionId, UUID projectId, OffsetDateTime startsAt,
@@ -85,11 +86,35 @@ public final class VenueOpsViews {
     public record InfoItemDraft(String label, String content) {
     }
 
+    /** WGS84 point confirmed in the city-scoped map picker. */
+    public record MeetingPoint(String cityCode, Double longitude, Double latitude) {
+        public MeetingPoint {
+            if (cityCode == null || !cityCode.matches("[0-9]{6}") || longitude == null || latitude == null
+                    || !Double.isFinite(longitude) || !Double.isFinite(latitude)
+                    || Math.abs(longitude) > 180 || Math.abs(latitude) > 90) {
+                throw new IllegalArgumentException("invalid venue meeting point");
+            }
+        }
+    }
+
+    /** Absent fields keep earlier map metadata on old clients; explicitly cleared fields do not. */
+    public record NavigationDraft(boolean pointSpecified, MeetingPoint meetingPoint, String locationName, String arrivalNote) {
+    }
+
     public record VenueDraft(UUID operatorId, String name, String cityCode, String coverUrl, String address,
                              String phone, String opensAt, String closesAt, String closedNote,
                              Integer checkinOpensMinutes, Integer lateEntryMinutes, Integer sortOrder,
                              List<InfoItemDraft> infoItems, String projectSummary,
-                             List<InitialProject> projects, List<DeviceDraft> devices) {
+                             List<InitialProject> projects, List<DeviceDraft> devices, NavigationDraft navigation) {
+
+        public VenueDraft(UUID operatorId, String name, String cityCode, String coverUrl, String address,
+                          String phone, String opensAt, String closesAt, String closedNote,
+                          Integer checkinOpensMinutes, Integer lateEntryMinutes, Integer sortOrder,
+                          List<InfoItemDraft> infoItems, String projectSummary,
+                          List<InitialProject> projects, List<DeviceDraft> devices) {
+            this(operatorId, name, cityCode, coverUrl, address, phone, opensAt, closesAt, closedNote,
+                    checkinOpensMinutes, lateEntryMinutes, sortOrder, infoItems, projectSummary, projects, devices, null);
+        }
 
         public VenueDraft(UUID operatorId, String name, String cityCode, String coverUrl, String address,
                           String phone, String opensAt, String closesAt, String closedNote,
@@ -109,11 +134,18 @@ public final class VenueOpsViews {
         }
     }
 
-    public record InitialProject(ProjectDraft project, List<SessionPlan> sessionPlans) {
+    public record InitialProject(ProjectDraft project, List<SessionPlan> sessionPlans, List<SessionDraft> sessions) {
+        public InitialProject(ProjectDraft project, List<SessionPlan> sessionPlans) {
+            this(project, sessionPlans, null);
+        }
     }
 
-    public record ProjectDraft(String name, Integer durationMinutes, Long priceAmountMinor, Integer minAge,
-                               Integer capacity, String limitNote, Integer sortOrder) {
+    public record ProjectDraft(String name, String coverUrl, Integer durationMinutes, Long priceAmountMinor,
+                               Integer minAge, Integer capacity, String limitNote, Integer sortOrder) {
+        public ProjectDraft(String name, Integer durationMinutes, Long priceAmountMinor, Integer minAge,
+                            Integer capacity, String limitNote, Integer sortOrder) {
+            this(name, null, durationMinutes, priceAmountMinor, minAge, capacity, limitNote, sortOrder);
+        }
     }
 
     public record DeviceDraft(String category, String name, String summary, String imageUrl, String trialMode,
@@ -126,6 +158,10 @@ public final class VenueOpsViews {
      */
     public record SessionPlan(String fromDate, String toDate, List<String> weekdays, List<String> startTimes,
                               Integer capacity) {
+    }
+
+    /** 单场新增或修改：起止时间与本场名额。 */
+    public record SessionDraft(OffsetDateTime startsAt, OffsetDateTime endsAt, Integer capacity) {
     }
 
     public record ProviderVenueBookingItem(

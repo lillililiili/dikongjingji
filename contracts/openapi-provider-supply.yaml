@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Provider Supply & Bookings Workbench API"
-  version: "2.0.0"
+  version: "2.1.0"
   description: |-
+    2.1.0：机构可为本机构场馆选择导航位置并填写到达说明。
     2.0.0（2026-12-09）：机构场馆支持一次提交资料、项目、排期和设备，初始状态为 OFFLINE。机构可从列表上下线或删除场馆。
     1.0.0（2026-12-02 商家/服务商工作台五类供给自助管理与预约报名核销）：
     在 Web 工作台（apps/admin）向机构操作员（PROVIDER_OPERATOR）开放与现有商城“我的商品”（openapi-merchant-catalog.yaml）
@@ -133,6 +134,17 @@ paths:
           schema:
             type: "string"
             format: "uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ProviderVenueCreateRequest"
+                - type: object
+                  required: [version]
+                  properties:
+                    version: { type: integer, minimum: 0 }
       responses:
         "200":
           description: "修改后的场馆详情"
@@ -431,11 +443,17 @@ components:
       required: [name, cityCode, address]
       description: "所属机构取自登录账号，平台排序由运营端维护。"
       properties:
-        operatorId: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/operatorId"}
+        operatorId:
+          anyOf:
+            - $ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/operatorId"
+            - type: "null"
         name: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/name"}
         cityCode: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/cityCode"}
         coverUrl: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/coverUrl"}
         address: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/address"}
+        locationName: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/locationName"}
+        arrivalNote: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/arrivalNote"}
+        meetingPoint: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/meetingPoint"}
         phone: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/phone"}
         opensAt: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/opensAt"}
         closesAt: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/closesAt"}
@@ -445,6 +463,7 @@ components:
         sortOrder: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/sortOrder"}
         infoItems: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/infoItems"}
         projectSummary: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/projectSummary"}
+        version: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/version"}
         projects: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/projects"}
         devices: {$ref: "openapi-ops-venue.yaml#/components/schemas/OpsVenueRequest/properties/devices"}
     ProviderVenueBookingItem:

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onReachBottom, onShow } from '@dcloudio/uni-app'
+import { onHide, onReachBottom, onShow, onUnload } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
@@ -23,6 +23,7 @@ import type { MessageConversationRow, MessageSquare } from '@/features/message/p
 import { toConversationRow } from '@/features/support/application/chat-view'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
 import { supportApi } from '@/features/support/data/support-api-client'
+import { customerRealtime } from '@/features/support/data/support-realtime-client'
 import { buildSupportChatUrl, buildSupportOpenUrl } from '@/features/support/navigation/support-routes'
 import { TRADE_PREVIEW_ENABLED } from '@/features/trade/application/trade-preview'
 import { createPagedListLoader, emptyPagedList } from '@/shared/list/paged-list-loader'
@@ -89,6 +90,12 @@ function loadConversations(): Promise<void> {
   return conversationPager.reload(currentAccount())
 }
 
+const realtime = customerRealtime({
+  async sync() {
+    await Promise.all([center.load(true), conversationPager.reload(currentAccount(), true)])
+  },
+})
+
 function loadMore(): void {
   void center.loadMore()
   void conversationPager.loadMore()
@@ -123,8 +130,12 @@ onShow(() => {
   }
   void center.load()
   void loadConversations()
+  if (SUPPORT_PREVIEW_ENABLED && account) realtime.start()
+  else realtime.stop()
 })
 
+onHide(realtime.stop)
+onUnload(realtime.stop)
 onReachBottom(loadMore)
 </script>
 

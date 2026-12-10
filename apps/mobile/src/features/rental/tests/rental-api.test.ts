@@ -60,8 +60,8 @@ describe('rental api', () => {
 
   it('reads the lessee as the server will record it', async () => {
     const { api } = recorder([
-      { displayName: '王女士', organizationName: '东营港务物流', organizationType: 'CUSTOMER' },
-      { displayName: '李先生', organizationName: '某服务商', organizationType: 'PROVIDER' },
+      { displayName: '王女士', organizationName: '默认服务商', organizationType: 'PROVIDER', identity: { type: 'ENTERPRISE', enterpriseName: '东营港务物流' } },
+      { displayName: '李先生', organizationName: '默认企业客户', organizationType: 'CUSTOMER', identity: { type: 'PERSONAL' } },
     ])
     expect(await api.readLessee('tok')).toEqual({ kind: 'ORGANIZATION', organizationName: '东营港务物流', contactName: '王女士' })
     expect(await api.readLessee('tok')).toEqual({ kind: 'PERSONAL', organizationName: null, contactName: '李先生' })

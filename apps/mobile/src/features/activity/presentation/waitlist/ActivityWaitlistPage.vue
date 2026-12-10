@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { ApiRequestError } from '@/shared/http/public-api-request'
@@ -303,6 +304,7 @@ onBeforeUnmount(() => {
           </text>
         </view>
         <template v-if="paid">
+          <OrderOwnerRow v-if="view.bar === 'OFFERED'" :access-token="accessToken" :refresh-key="refreshKey" :order-id="waitlist.tradeOrderId" />
           <view class="waitlist__rule-line" />
           <view class="waitlist__row">
             <text class="waitlist__row-key waitlist__row-key--fixed">收款方</text>

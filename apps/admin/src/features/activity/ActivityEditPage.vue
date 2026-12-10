@@ -10,9 +10,10 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
+import MapPointPicker from '@/core/ops/MapPointPicker.vue'
 import MediaField from '@/core/ops/MediaField.vue'
 import MediaListField from '@/core/ops/MediaListField.vue'
-import { describeMissing } from '@/core/ops/ops-common'
+import { describeMissing, type PickedPlace } from '@/core/ops/ops-common'
 import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
@@ -42,8 +43,6 @@ import {
 } from './activity-api'
 import { activityRules } from './activity-rules'
 import SessionDialog from './SessionDialog.vue'
-import ActivityMeetingPicker from './ActivityMeetingPicker.vue'
-import type { MeetingPoint } from './activity-api'
 
 const props = defineProps<{
   merchant?: boolean
@@ -88,7 +87,7 @@ function changeLocationField(field: 'cityCode' | 'venueName' | 'venueAddress', v
   form.meetingPoint = null
 }
 
-function applyMeetingPoint(selection: { name: string, address: string, point: MeetingPoint }) {
+function applyMeetingPoint(selection: PickedPlace) {
   form.venueName = selection.name
   form.venueAddress = selection.address
   form.meetingPoint = selection.point
@@ -346,8 +345,8 @@ onMounted(() => {
           />
         </el-form-item>
         <el-form-item label="集合点">
-          <ActivityMeetingPicker :city-code="form.cityCode" :name="form.venueName" :address="form.venueAddress"
-                                 :point="form.meetingPoint" :merchant="merchant" @confirm="applyMeetingPoint" />
+          <MapPointPicker point-label="集合点" :city-code="form.cityCode" :name="form.venueName" :address="form.venueAddress"
+                          :point="form.meetingPoint" :merchant="merchant" @confirm="applyMeetingPoint" />
         </el-form-item>
         <el-form-item label="地点名称" prop="venueName">
           <el-input :model-value="form.venueName" @update:model-value="changeLocationField('venueName', $event)" :maxlength="LIMITS.venueName" show-word-limit />

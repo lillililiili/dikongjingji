@@ -3,6 +3,8 @@ package com.lowaltitude.inspection.mall.application;
 import java.util.List;
 import java.util.UUID;
 
+import com.lowaltitude.inspection.identity.domain.AccountStatePort;
+import com.lowaltitude.inspection.identity.domain.CurrentIdentity;
 import com.lowaltitude.inspection.identity.domain.IdentityProfile;
 import com.lowaltitude.inspection.identity.domain.IdentityProfilePort;
 import org.springframework.http.ResponseEntity;
@@ -23,14 +25,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public final class MallInquiryController {
 
-    private static final String CUSTOMER_ORGANIZATION = "CUSTOMER";
-
     private final MallInquiryService service;
     private final IdentityProfilePort profiles;
+    private final AccountStatePort accountState;
 
-    public MallInquiryController(MallInquiryService service, IdentityProfilePort profiles) {
+    public MallInquiryController(MallInquiryService service, IdentityProfilePort profiles, AccountStatePort accountState) {
         this.service = service;
         this.profiles = profiles;
+        this.accountState = accountState;
     }
 
     /** 询价商品在这个城市可以发询价的商家（填写询价单时选）。 */
@@ -99,15 +101,12 @@ public final class MallInquiryController {
                 service.close(MallInquirySubjects.customer(authentication).subjectId(), inquiryId));
     }
 
-    /** 询价身份（只给客户自己看）：账号的默认组织是客户组织时记在组织名下；经办人是账号的显示名。 */
+    /** 新询价按本次选择的采购身份留存快照，经办人取账号显示名。 */
     private MallInquiryBuyer buyer(MallInquirySubjects.Subject subject) {
         IdentityProfile profile = profiles.findProfile(subject.subjectId())
                 .orElseThrow(() -> new MallInquiryException(MallInquiryException.Error.FORBIDDEN));
-        boolean organization = subject.organizationId() != null
-                && CUSTOMER_ORGANIZATION.equals(profile.organizationType())
-                && profile.organizationName() != null && !profile.organizationName().isBlank();
-        return new MallInquiryBuyer(organization ? subject.organizationId() : null,
-                organization ? profile.organizationName() : null, profile.displayName());
+        CurrentIdentity identity = accountState.currentIdentity(subject.subjectId());
+        return new MallInquiryBuyer(identity.enterpriseId(), identity.enterpriseName(), profile.displayName());
     }
 
     private static ResponseEntity<MallInquiryView> withVersion(ResponseEntity.BodyBuilder builder,

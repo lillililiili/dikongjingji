@@ -147,6 +147,7 @@ export function createPlanCancellationController<Reservation extends PlanCancell
 </script>
 
 <script setup lang="ts">
+import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { openSupportChat } from '@/features/support/application/support-entry'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
 import { computed, ref } from 'vue'
@@ -505,6 +506,7 @@ function showCustomerService(title: string): void {
         :arrangement="describeServiceArrangement(plan, reservation.lineLengthMeters)"
       />
       <PlanTermsCard :terms="describeDeliveryTerms(plan)" />
+      <OrderOwnerRow v-if="downPaymentDue" :order-id="downPaymentDue.tradeOrderId" />
       <PlanPaymentCard v-if="paymentRows.length" :rows="paymentRows" />
       <button
         v-if="!isConfirmed && canCancel"

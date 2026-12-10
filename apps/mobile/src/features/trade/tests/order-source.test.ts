@@ -245,14 +245,14 @@ describe('payer (contract 0.10.0, S5-7)', () => {
     expect(toTradeOrder(olderDto as never).payer).toEqual({ type: 'PERSONAL', name: null })
   })
 
-  it('shows 付款主体 after the payee only for an enterprise order', () => {
+  it('shows the original purchaser for both corporate and personal orders', () => {
     const enterprise = { type: 'ENTERPRISE' as const, name: '东营港务物流' }
     expect(cashierLayout(tradeOrder({ payer: enterprise })).map((line) => line.key)).toEqual(['order-no', 'payee', 'payer', 'goods'])
     expect(cashierLayout(rentalTradeOrder({ payer: enterprise })).map((line) => line.key))
       .toEqual(['rental-contract', 'payee', 'payer', 'rental-node', 'order-no'])
     expect(cashierLayout(tradeOrder({ payer: { type: 'PERSONAL', name: null } })).map((line) => line.key))
-      .toEqual(['order-no', 'payee', 'goods'])
-    expect(payerRow(tradeOrder({ payer: enterprise }))).toEqual({ key: 'payer', label: '付款主体', value: '东营港务物流（企业身份）' })
+      .toEqual(['order-no', 'payee', 'payer', 'goods'])
+    expect(payerRow(tradeOrder({ payer: enterprise }))).toEqual({ key: 'payer', label: '本单归属', value: '东营港务物流' })
     expect(cashierLayout(inspectionTradeOrder({ payer: enterprise })).map((line) => line.key))
       .toEqual(['inspection-order', 'payee', 'payer', 'inspection-node'])
   })

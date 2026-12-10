@@ -79,13 +79,15 @@ class ExperienceCatalogControllerTest {
                 VENUE_ID, "东营低空与机器人体验馆", null, "09:30–18:00 · 周一闭馆", "东营区示例路 66 号",
                 37.4487, 118.5823, "0546-8000 0000",
                 new VenueOperatorView(UUID.randomUUID(), "东营低空与机器人体验馆"),
-                List.of(new VenueProjectView(PROJECT_ID, "机器人避障闯关", 30, 6, 8, null, 3900, "CNY", true)),
+                List.of(new VenueProjectView(PROJECT_ID, "机器人避障闯关", null, 30, 6, 8, null, 3900, "CNY", true)),
                 List.of(new VenueInfoItemView("到馆须知", "请提前 10 分钟到馆")),
-                6, new VenueCheckInRuleView(15, 10)));
+                6, new VenueCheckInRuleView(15, 10), "东门", "一楼集合"));
 
         mockMvc.perform(get("/api/v1/venues/{venueId}", VENUE_ID).param("cityCode", "370500"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.phone").value("0546-8000 0000"))
+                .andExpect(jsonPath("$.locationName").value("东门"))
+                .andExpect(jsonPath("$.arrivalNote").value("一楼集合"))
                 .andExpect(jsonPath("$.checkIn.opensMinutesBeforeStart").value(15))
                 .andExpect(jsonPath("$.checkIn.lateEntryMinutes").value(10))
                 .andExpect(jsonPath("$.projects[0].priceAmountMinor").value(3900))

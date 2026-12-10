@@ -22,6 +22,8 @@ public class AccountAddressService {
     private static final String LOCK_NAME = "account-address:";
     static final int MAX_NAME_LENGTH = 20;
     static final int MAX_DETAIL_LENGTH = 80;
+    static final int MAX_LOCATION_NAME_LENGTH = 60;
+    static final int MAX_TAG_LENGTH = 12;
     private static final Pattern PHONE = Pattern.compile("^1[3-9][0-9]{9}$");
 
     private final AccountAddressMapper mapper;
@@ -78,6 +80,10 @@ public class AccountAddressService {
                 values.cityName(),
                 values.detail(),
                 values.isDefault(),
+                values.locationName(),
+                values.latitude(),
+                values.longitude(),
+                values.tag(),
                 now);
         return toView(mapper.findOne(ownerId, id));
     }
@@ -104,6 +110,10 @@ public class AccountAddressService {
                 values.cityName(),
                 values.detail(),
                 values.isDefault(),
+                values.locationName(),
+                values.latitude(),
+                values.longitude(),
+                values.tag(),
                 now);
         return toView(mapper.findOne(ownerId, addressId));
     }
@@ -137,6 +147,17 @@ public class AccountAddressService {
         String cityCode = form.cityCode() == null ? "" : form.cityCode().trim();
         Region region = regions.findCity(cityCode)
                 .orElseThrow(() -> new IllegalArgumentException("city is unknown"));
+        String locationName = optionalText(form.locationName(), MAX_LOCATION_NAME_LENGTH, "locationName");
+        String tag = optionalText(form.tag(), MAX_TAG_LENGTH, "tag");
+        Double latitude = form.latitude();
+        Double longitude = form.longitude();
+        if ((latitude == null) != (longitude == null)) {
+            throw new IllegalArgumentException("coordinates must be provided together");
+        }
+        if (latitude != null && (!Double.isFinite(latitude) || Math.abs(latitude) > 90
+                || !Double.isFinite(longitude) || Math.abs(longitude) > 180)) {
+            throw new IllegalArgumentException("coordinates are out of range");
+        }
         return new AddressValues(
                 name,
                 phone,
@@ -145,7 +166,11 @@ public class AccountAddressService {
                 region.cityCode(),
                 region.cityName(),
                 detail,
-                isDefault);
+                isDefault,
+                locationName,
+                latitude,
+                longitude,
+                tag);
     }
 
     private AddressRow requireAddress(UUID ownerId, UUID addressId) {
@@ -167,6 +192,20 @@ public class AccountAddressService {
         return text;
     }
 
+    private static String optionalText(String value, int maxLength, String field) {
+        if (value == null) {
+            return null;
+        }
+        String text = value.trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        if (text.length() > maxLength || text.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException(field + " is invalid");
+        }
+        return text;
+    }
+
     private static void requireOwner(UUID ownerId) {
         if (ownerId == null) {
             throw new IllegalArgumentException("owner is required");
@@ -180,7 +219,11 @@ public class AccountAddressService {
                 row.phone(),
                 new AddressRegionView(row.provinceCode(), row.provinceName(), row.cityCode(), row.cityName()),
                 row.detail(),
-                row.isDefault());
+                row.isDefault(),
+                row.locationName(),
+                row.latitude(),
+                row.longitude(),
+                row.tag());
     }
 }
 
@@ -193,6 +236,10 @@ record AddressValues(
         String cityCode,
         String cityName,
         String detail,
-        boolean isDefault
+        boolean isDefault,
+        String locationName,
+        Double latitude,
+        Double longitude,
+        String tag
 ) {
 }

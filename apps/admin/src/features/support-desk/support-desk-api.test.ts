@@ -15,7 +15,7 @@ function fakeHttp() {
   const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () =>
     new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }))
   const http = createApiClient({ getToken: () => 't', onUnauthorized: vi.fn(), fetchImpl, newRequestId: () => 'r' })
-  return { api: createSupportDeskApi(http), fetchImpl }
+  return { http, api: createSupportDeskApi(http), fetchImpl }
 }
 
 function message(seq: number, overrides: Partial<SupportMessage> = {}): SupportMessage {
@@ -26,6 +26,17 @@ function message(seq: number, overrides: Partial<SupportMessage> = {}): SupportM
 }
 
 describe('客服会话接口', () => {
+  it('用当前登录身份领取本端需要的票据', async () => {
+    const { api, http, fetchImpl } = fakeHttp()
+    await api.ticket()
+    await createSupportDeskApi(http, 'platform').ticket()
+    const scopes = fetchImpl.mock.calls.map(([url, init]) => {
+      expect(url).toBe('/api/v1/support/realtime/ticket')
+      expect(init).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer t' } })
+      return JSON.parse(String(init?.body)).scope
+    })
+    expect(scopes).toEqual(['PROVIDER', 'PLATFORM'])
+  })
   it('会话分页、消息按 before 往前翻、回复带幂等键、标已读', async () => {
     const { api, fetchImpl } = fakeHttp()
     await api.conversations({}, 2, 20)

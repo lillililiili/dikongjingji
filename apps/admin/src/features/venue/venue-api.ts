@@ -1,4 +1,5 @@
 import { newIdempotencyKey, type ApiClient } from '@/core/http/api-client'
+import type { MapPoint } from '@/core/ops/ops-common'
 import type { Page } from '@/core/ui/use-paged-list'
 
 // 契约 contracts/openapi-ops-venue.yaml 1.0.0：场馆与设备。
@@ -80,6 +81,7 @@ export interface OpsVenueInfoItem {
 export interface OpsVenueProject {
   projectId: string
   name: string
+  coverUrl: string | null
   durationMinutes: number
   priceAmountMinor: number
   minAge: number | null
@@ -114,6 +116,9 @@ export interface OpsVenueDetail {
   cityName: string | null
   coverUrl: string | null
   address: string
+  locationName?: string | null
+  arrivalNote?: string | null
+  meetingPoint?: MapPoint | null
   phone: string | null
   opensAt: string | null
   closesAt: string | null
@@ -158,6 +163,9 @@ export interface VenueDraft {
   cityCode: string
   coverUrl: string
   address: string
+  locationName: string
+  arrivalNote: string
+  meetingPoint: MapPoint | null
   phone: string
   opensAt: string
   closesAt: string
@@ -172,6 +180,7 @@ export interface VenueDraft {
 
 export interface ProjectDraft {
   name: string
+  coverUrl?: string
   durationMinutes: number
   priceAmountMinor: number
   minAge: number | null
@@ -199,9 +208,17 @@ export interface SessionTemplate {
   capacity: number | null
 }
 
+export interface VenueSessionDraft {
+  /** 北京时间 “YYYY-MM-DD HH:mm” 或 ISO 时间戳。 */
+  startsAt: string
+  endsAt: string
+  capacity: number
+}
+
 export interface NewVenueProject {
   project: ProjectDraft
   sessionPlans: SessionTemplate[]
+  sessions?: VenueSessionDraft[]
 }
 
 export interface VenueContents {
@@ -225,6 +242,9 @@ export function venueBody(draft: VenueDraft, version: number | null) {
     cityCode: draft.cityCode,
     coverUrl: blank(draft.coverUrl),
     address: draft.address.trim(),
+    locationName: draft.locationName.trim(),
+    arrivalNote: draft.arrivalNote.trim(),
+    meetingPoint: draft.meetingPoint,
     phone: blank(draft.phone),
     opensAt: blank(draft.opensAt),
     closesAt: blank(draft.closesAt),
@@ -243,6 +263,7 @@ export function venueBody(draft: VenueDraft, version: number | null) {
 export function projectBody(draft: ProjectDraft, version: number | null) {
   return {
     name: draft.name.trim(),
+    coverUrl: blank(draft.coverUrl ?? ''),
     durationMinutes: draft.durationMinutes,
     priceAmountMinor: draft.priceAmountMinor,
     minAge: draft.minAge,
@@ -262,6 +283,21 @@ export function deviceBody(draft: DeviceDraft, version: number | null) {
     trialMode: draft.trialMode,
     productId: blank(draft.productId),
     sortOrder: draft.sortOrder,
+    version,
+  }
+}
+
+function toBeijingIso(value: string): string {
+  const trimmed = value.trim()
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})$/.exec(trimmed)
+  return match ? `${match[1]}T${match[2]}:00+08:00` : trimmed
+}
+
+export function sessionBody(draft: VenueSessionDraft, version: number | null) {
+  return {
+    startsAt: toBeijingIso(draft.startsAt),
+    endsAt: toBeijingIso(draft.endsAt),
+    capacity: draft.capacity,
     version,
   }
 }
@@ -287,8 +323,10 @@ export function createVenueApi(http: ApiClient, base: string = OPS_VENUE_BASE) {
     create(draft: VenueDraft, idempotencyKey: string, contents: VenueContents): Promise<OpsVenueDetail> {
       return http.post<OpsVenueDetail>(base, {
         ...venueBody(draft, null),
-        projects: contents.projects.map(({ project, sessionPlans }) => ({
-          project: projectBody(project, null), sessionPlans,
+        projects: contents.projects.map(({ project, sessionPlans, sessions }) => ({
+          project: projectBody(project, null),
+          sessionPlans,
+          ...(sessions && sessions.length > 0 ? { sessions: sessions.map((item) => sessionBody(item, null)) } : {}),
         })),
         devices: contents.devices.map((device) => deviceBody(device, null)),
       }, { idempotencyKey })
@@ -321,6 +359,14 @@ export function createVenueApi(http: ApiClient, base: string = OPS_VENUE_BASE) {
     sessions(venueId: string, projectId: string, from: string, to: string): Promise<OpsVenueSession[]> {
       return http.get<OpsVenueSession[]>(`${one(venueId)}/projects/${encodeURIComponent(projectId)}/sessions`,
         { from, to })
+    },
+    createSession(venueId: string, projectId: string, draft: VenueSessionDraft): Promise<OpsVenueSession> {
+      return http.post<OpsVenueSession>(`${one(venueId)}/projects/${encodeURIComponent(projectId)}/sessions`,
+        sessionBody(draft, null))
+    },
+    updateSession(venueId: string, sessionId: string, draft: VenueSessionDraft, version: number): Promise<OpsVenueSession> {
+      return http.put<OpsVenueSession>(`${one(venueId)}/sessions/${encodeURIComponent(sessionId)}`,
+        sessionBody(draft, version))
     },
     generateSessions(venueId: string, projectId: string, template: SessionTemplate):
     Promise<OpsVenueSessionsGenerated> {

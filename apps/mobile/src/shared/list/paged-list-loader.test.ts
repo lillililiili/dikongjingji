@@ -24,6 +24,25 @@ function setup(loadPage: (query: string, page: number, size: number) => Promise<
 }
 
 describe('paged list loader', () => {
+  it('keeps visible pages on a background refresh and preserves them if the connection drops', async () => {
+    let updated = false
+    let fail = false
+    const { loader, state } = setup(async (_query, page) => {
+      if (fail) throw new Error('offline')
+      const ids = updated ? ['new', 'a', 'b', 'c'] : ['a', 'b', 'c']
+      return { items: rows(...ids.slice((page - 1) * 2, page * 2)), hasMore: page * 2 < ids.length }
+    })
+    await loader.reload('q')
+    await loader.loadMore()
+    updated = true
+    const updating = loader.reload('q', true)
+    expect(state()).toMatchObject({ status: 'ready', items: rows('a', 'b', 'c') })
+    await updating
+    expect(state().items).toEqual(rows('new', 'a', 'b', 'c'))
+    fail = true
+    await expect(loader.reload('q', true)).rejects.toThrow()
+    expect(state()).toMatchObject({status: 'ready', items: rows('new', 'a', 'b', 'c')})
+  })
   it('loads the first page, appends the next one and keeps one copy of a repeated row', async () => {
     const calls: [string, number, number][] = []
     const { loader, state } = setup(async (query, page, size) => {

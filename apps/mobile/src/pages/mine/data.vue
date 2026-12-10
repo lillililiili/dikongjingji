@@ -42,7 +42,7 @@ onLoad(async () => {
       identityText: account.identity ? identityLine(account.identity) ?? '个人' : '个人',
     }
   } catch {
-    profile.value = { displayName: '已登录', maskedPhone: null, cityName: null, identityText: '个人' }
+    profile.value = { displayName: '已登录', maskedPhone: null, cityName: null, identityText: '未能读取' }
   }
 })
 

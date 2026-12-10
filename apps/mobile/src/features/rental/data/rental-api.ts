@@ -1,3 +1,4 @@
+import { readProcurementBuyer } from '@/features/account/data/procurement-buyer'
 import { resolveBusinessMediaUrl } from '../../../shared/http/business-media'
 import {
   RENTAL_INQUIRY_STATUSES,
@@ -81,17 +82,11 @@ interface MallProductDto {
   }>
 }
 
-interface CurrentAccountDto {
-  displayName?: string | null
-  organizationName?: string | null
-  organizationType?: string | null
-}
-
 export interface RentalApi {
   // The rental offer of a mall product in a city; null when the product is not a rental product or
   // the offer is not sold there any more.
   readOffer(productId: string, offerId: string, cityCode: string): Promise<RentalOfferView | null>
-  // Who an inquiry is recorded under, as the server will decide it (the account's customer organization).
+  // The lessee recorded when the account submits a new rental inquiry.
   readLessee(accessToken: string): Promise<RentalLessee>
   submitInquiry(accessToken: string, idempotencyKey: string, input: RentalInquiryInput): Promise<RentalInquiry>
   listInquiries(accessToken: string, status: RentalInquiryStatus | null, page: number, size: number): Promise<RentalInquiryPage>
@@ -120,13 +115,7 @@ export function createRentalApi(request: RentalRequest): RentalApi {
       })
       return toOfferView(dto, offerId)
     },
-    async readLessee(accessToken) {
-      const dto = await request<CurrentAccountDto>({ url: '/api/v1/auth/me', method: 'GET', headers: auth(accessToken) })
-      const organizationName = dto.organizationName?.trim() || null
-      return dto.organizationType === 'CUSTOMER' && organizationName
-        ? { kind: 'ORGANIZATION', organizationName, contactName: dto.displayName ?? '' }
-        : { kind: 'PERSONAL', organizationName: null, contactName: dto.displayName ?? '' }
-    },
+    readLessee: (accessToken) => readProcurementBuyer(request, accessToken),
     async submitInquiry(accessToken, idempotencyKey, input) {
       return toRentalInquiry(await request<RentalInquiryDto>({
         url: '/api/v1/rental-inquiries',

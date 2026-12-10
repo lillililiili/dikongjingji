@@ -1408,10 +1408,30 @@ public class GlobalExceptionHandler {
                 code = "OPS_LOGIN_NAME_TAKEN";
                 message = "登录名已被占用";
             }
+            case SUBJECT_EXISTS -> {
+                status = HttpStatus.CONFLICT;
+                code = "OPS_SUBJECT_EXISTS";
+                message = "该信用代码已有机构档案，请联系平台在原档案办理";
+            }
+            case SUBJECT_UNVERIFIED -> {
+                status = HttpStatus.CONFLICT;
+                code = "OPS_SUBJECT_UNVERIFIED";
+                message = "存在尚未登记信用代码的同名机构，请先在原档核实主体";
+            }
+            case SUBJECT_MISMATCH -> {
+                status = HttpStatus.CONFLICT;
+                code = "OPS_SUBJECT_MISMATCH";
+                message = "信用代码与该机构已有主体不一致，请核对营业执照";
+            }
             case ROLE_NOT_GRANTABLE -> {
                 status = HttpStatus.UNPROCESSABLE_ENTITY;
                 code = "OPS_ROLE_NOT_GRANTABLE";
                 message = "这类机构不能授这个角色";
+            }
+            case CUSTOMER_ROLE_IN_USE -> {
+                status = HttpStatus.CONFLICT;
+                code = "OPS_CUSTOMER_ROLE_IN_USE";
+                message = "此账号仍是企业采购成员，请先移除采购授权，再收回客户角色";
             }
             case QUALIFICATION_NOT_PENDING -> {
                 status = HttpStatus.CONFLICT;
@@ -1640,7 +1660,7 @@ public class GlobalExceptionHandler {
             case EXPORT_NOT_READY -> "副本还没生成或已过期";
             case EXPORT_UNAVAILABLE -> "导出文件存储暂不可用";
             case ENTERPRISE_ADMIN_REQUIRED -> "只有企业管理员可以操作";
-            case ENTERPRISE_CREDIT_CODE_TAKEN -> "这个统一社会信用代码已创建过企业";
+            case ENTERPRISE_CREDIT_CODE_TAKEN -> "平台已有匹配的机构档案，请由采购管理员邀请加入，或联系平台运营核实";
             case ENTERPRISE_LIMIT -> "最多加入 5 家企业";
             case ENTERPRISE_MEMBER_LIMIT -> "企业成员已满 50 人";
             case ENTERPRISE_LAST_ADMIN -> "企业至少要保留一名管理员";

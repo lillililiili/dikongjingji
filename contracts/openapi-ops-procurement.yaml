@@ -1,0 +1,197 @@
+openapi: "3.1.0"
+info:
+  title: 机构采购授权
+  version: "1.0.0"
+  description: |
+    平台运营在原主体档案明确指定首位采购管理员；已有账号保留原登录归属，新建账号使用独立的个人登录归属。
+    每个账号最多加入五家采购企业，每家最多五十人且至少保留一位管理员。已存在的采购授权同角色重试返回当前状态。
+    申请经营沿用该机构的资质档案与审核流程，审核通过后才可上架。平台职员身份与采购成员资格单独授权。
+paths:
+  /api/v1/ops/organizations/{organizationId}/procurement:
+    get:
+      operationId: readOrganizationProcurement
+      summary: 查看采购开通情况及成员
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/OrganizationId" }
+      responses:
+        "200":
+          description: 当前采购状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Procurement" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      operationId: openOrganizationProcurement
+      summary: 开通采购并指定首位管理员
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/OrganizationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OpenRequest" }
+      responses:
+        "200":
+          description: 仅新建账号时一次返回初始密码，禁止缓存
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GrantResult" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/ops/organizations/{organizationId}/procurement/members:
+    post:
+      operationId: grantProcurementMembership
+      summary: 添加采购成员
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/OrganizationId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemberRequest" }
+      responses:
+        "200":
+          description: 仅新建账号时一次返回初始密码，禁止缓存
+          headers:
+            Cache-Control: { schema: { type: string, const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GrantResult" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/ops/organizations/{organizationId}/procurement/members/{accountId}:
+    put:
+      operationId: changeProcurementRole
+      summary: 调整采购角色
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/OrganizationId" }
+        - { $ref: "#/components/parameters/AccountId" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RoleRequest" }
+      responses:
+        "200":
+          description: 当前采购状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Procurement" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      operationId: revokeProcurementMembership
+      summary: 撤销采购成员授权
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/OrganizationId" }
+        - { $ref: "#/components/parameters/AccountId" }
+      responses:
+        "200":
+          description: 当前采购状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Procurement" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/ops/organizations/{organizationId}/operating:
+    post:
+      operationId: startOrganizationOperating
+      summary: 申请开通经营
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/OrganizationId" }
+      responses:
+        "200":
+          description: 当前采购状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Procurement" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    OrganizationId: { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+    AccountId: { name: accountId, in: path, required: true, schema: { type: string, format: uuid } }
+  responses:
+    Invalid: { description: 参数无效 }
+    Unauthorized: { description: 请登录 }
+    Forbidden: { description: 仅平台运营可办理 }
+    NotFound: { description: 机构、账号或采购成员不存在 }
+    Conflict: { description: 机构停用、采购状态或信用代码冲突、已存在的账号或成员、成员上限或最后一名管理员 }
+  schemas:
+    Procurement:
+      type: object
+      additionalProperties: false
+      required: [operating, procurementEnabled, creditCode, members]
+      properties:
+        operating: { type: boolean, description: 已进入经营流程，是否可上架另看资质审核状态 }
+        procurementEnabled: { type: boolean }
+        creditCode: { type: [string, "null"] }
+        members: { type: array, items: { $ref: "#/components/schemas/Member" } }
+    Member:
+      type: object
+      additionalProperties: false
+      required: [accountId, loginName, displayName, role]
+      properties:
+        accountId: { type: string, format: uuid }
+        loginName: { type: string }
+        displayName: { type: string }
+        role: { type: string, enum: [ADMIN, MEMBER] }
+    GrantResult:
+      type: object
+      additionalProperties: false
+      required: [procurement, initialPassword]
+      properties:
+        procurement: { $ref: "#/components/schemas/Procurement" }
+        initialPassword: { type: [string, "null"], description: 仅新建成功的这次返回 }
+    OpenRequest:
+      type: object
+      additionalProperties: false
+      required: [creditCode, loginName, createAccount]
+      properties:
+        creditCode: { type: string, pattern: "^[0-9A-HJ-NPQRTUWXY]{18}$" }
+        loginName: { type: string, maxLength: 80 }
+        createAccount: { type: boolean }
+        displayName: { type: [string, "null"], maxLength: 40, description: 新建账号时必填 }
+    MemberRequest:
+      type: object
+      additionalProperties: false
+      required: [loginName, createAccount, role]
+      properties:
+        loginName: { type: string, maxLength: 80 }
+        createAccount: { type: boolean }
+        displayName: { type: [string, "null"], maxLength: 40, description: 新建账号时必填 }
+        role: { type: string, enum: [ADMIN, MEMBER] }
+    RoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role: { type: string, enum: [ADMIN, MEMBER] }

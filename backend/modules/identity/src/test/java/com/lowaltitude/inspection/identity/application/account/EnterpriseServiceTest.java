@@ -75,6 +75,7 @@ class EnterpriseServiceTest {
 
         AccountViews.EnterpriseView view = service.create(ME, KEY, " 东营港务物流 ", "91370500example26x", "370500");
 
+        verify(mapper).bindCreditCode(ENT, "91370500EXAMPLE26X");
         verify(mapper).insertEnterprise(ENT, "91370500EXAMPLE26X", ME, KEY, AT);
         verify(mapper).insertEnterpriseMember(ENT, ME, "ADMIN", AT);
         assertThat(view.maskedCreditCode()).isEqualTo("9137************6X");
@@ -83,12 +84,20 @@ class EnterpriseServiceTest {
 
     @Test
     void aCreditCodeInUseOrTooManyEnterprisesIsRefused() {
-        when(mapper.isCreditCodeTaken("91370500EXAMPLE26X")).thenReturn(true);
+        when(mapper.hasOtherSubject("91370500EXAMPLE26X", null)).thenReturn(true);
         assertThatThrownBy(() -> service.create(ME, KEY, "东营港务", "91370500EXAMPLE26X", null))
                 .extracting(e -> ((AccountException) e).error()).isEqualTo(Error.ENTERPRISE_CREDIT_CODE_TAKEN);
         when(mapper.countMyMemberships(ME)).thenReturn(5);
         assertThatThrownBy(() -> service.create(ME, KEY, "东营港务", "91370500EXAMPLE26X", null))
                 .extracting(e -> ((AccountException) e).error()).isEqualTo(Error.ENTERPRISE_LIMIT);
+    }
+
+    @Test
+    void aMatchingLegacyCompanyWithoutACodeNeedsOperatorConfirmation() {
+        when(mapper.hasUnidentifiedName("东营港务")).thenReturn(true);
+        assertThatThrownBy(() -> service.create(ME, KEY, "东营港务", "91370500EXAMPLE26X", null))
+                .extracting(e -> ((AccountException) e).error()).isEqualTo(Error.ENTERPRISE_CREDIT_CODE_TAKEN);
+        verify(mapper, never()).insertEnterpriseMember(any(), any(), any(), any());
     }
 
     @Test
@@ -150,7 +159,6 @@ class EnterpriseServiceTest {
 
         verify(mapper).endMembership(ENT, ME, "LEFT", ME, AT);
         verify(mapper).dissolveEnterprise(ENT, AT);
-        verify(mapper).disableOrganization(ENT, AT);
         verify(mapper).revokeAllInvitations(ENT);
         verify(mapper).clearActingOrganization(ENT, null, AT);
     }
@@ -171,7 +179,7 @@ class EnterpriseServiceTest {
     void aPhoneInvitationIsOnlyForThatNumber() {
         InvitationRow invite = invitation("PHONE", "13900002222", "PENDING", AT.plusDays(3));
         when(mapper.lockUser(ME)).thenReturn(user(ME, "13900003333"));
-        when(mapper.lockInvitation(invite.id())).thenReturn(invite);
+        when(mapper.findInvitation(invite.id())).thenReturn(invite);
 
         assertThatThrownBy(() -> service.accept(ME, invite.id(), null))
                 .extracting(e -> ((AccountException) e).error()).isEqualTo(Error.NOT_FOUND);
@@ -182,7 +190,7 @@ class EnterpriseServiceTest {
     void aLinkInvitationNeedsItsCode() {
         InvitationRow invite = invitation("LINK", null, "PENDING", AT.plusDays(3));
         when(mapper.lockUser(ME)).thenReturn(user(ME, null));
-        when(mapper.lockInvitation(invite.id())).thenReturn(invite);
+        when(mapper.findInvitation(invite.id())).thenReturn(invite);
 
         assertThatThrownBy(() -> service.accept(ME, invite.id(), "wrong-code-wrong-code"))
                 .extracting(e -> ((AccountException) e).error()).isEqualTo(Error.NOT_FOUND);
@@ -194,12 +202,12 @@ class EnterpriseServiceTest {
     void expiredOrAnsweredInvitationsCannotBeAccepted() {
         InvitationRow expired = invitation("PHONE", "13900002222", "PENDING", AT.minusSeconds(1));
         when(mapper.lockUser(ME)).thenReturn(user(ME, "13900002222"));
-        when(mapper.lockInvitation(expired.id())).thenReturn(expired);
+        when(mapper.findInvitation(expired.id())).thenReturn(expired);
         assertThatThrownBy(() -> service.accept(ME, expired.id(), null))
                 .extracting(e -> ((AccountException) e).error()).isEqualTo(Error.INVITATION_EXPIRED);
 
         InvitationRow declined = invitation("PHONE", "13900002222", "DECLINED", AT.plusDays(1));
-        when(mapper.lockInvitation(declined.id())).thenReturn(declined);
+        when(mapper.findInvitation(declined.id())).thenReturn(declined);
         assertThatThrownBy(() -> service.accept(ME, declined.id(), null))
                 .extracting(e -> ((AccountException) e).error()).isEqualTo(Error.INVITATION_NOT_PENDING);
     }
@@ -208,6 +216,7 @@ class EnterpriseServiceTest {
     void acceptingJoinsAsAMember() {
         InvitationRow invite = invitation("PHONE", "13900002222", "PENDING", AT.plusDays(3));
         when(mapper.lockUser(ME)).thenReturn(user(ME, "13900002222"));
+        when(mapper.findInvitation(invite.id())).thenReturn(invite);
         when(mapper.lockInvitation(invite.id())).thenReturn(invite);
         when(mapper.lockEnterprise(ENT)).thenReturn(ENT);
         when(mapper.findMyEnterprise(ME, ENT)).thenReturn(row("MEMBER", 2));
@@ -216,6 +225,19 @@ class EnterpriseServiceTest {
 
         verify(mapper).respondInvitation(invite.id(), "ACCEPTED", ME, AT);
         verify(mapper).insertEnterpriseMember(ENT, ME, "MEMBER", AT);
+    }
+
+    @Test
+    void acceptanceRechecksAnInvitationRevokedWhileWaitingForTheEnterprise() {
+        InvitationRow pending = invitation("PHONE", "13900002222", "PENDING", AT.plusDays(3));
+        InvitationRow revoked = invitation("PHONE", "13900002222", "REVOKED", AT.plusDays(3));
+        when(mapper.lockUser(ME)).thenReturn(user(ME, "13900002222"));
+        when(mapper.findInvitation(pending.id())).thenReturn(pending);
+        when(mapper.lockEnterprise(ENT)).thenReturn(ENT);
+        when(mapper.lockInvitation(pending.id())).thenReturn(revoked);
+        assertThatThrownBy(() -> service.accept(ME, pending.id(), null))
+                .extracting(e -> ((AccountException) e).error()).isEqualTo(Error.INVITATION_NOT_PENDING);
+        verify(mapper, never()).insertEnterpriseMember(any(), any(), anyString(), any());
     }
 
     @Test

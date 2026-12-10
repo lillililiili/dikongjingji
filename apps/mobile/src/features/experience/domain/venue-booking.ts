@@ -1,6 +1,7 @@
 // 契约 contracts/openapi-experience.yaml 1.1.0：到馆预约（E10，计划 §21）。预约和付款的状态都以服务端为准。
 
 import type { CompanionRelation } from '@/features/activity/domain/enrollment'
+import type { ExperienceImage } from './experience'
 
 export type VenueParticipantRelation = 'SELF' | CompanionRelation
 
@@ -70,8 +71,20 @@ export interface VenueBooking {
   bookingId: string
   status: VenueBookingStatus
   // cityCode: the venue's city; its sessions (reschedule) and coordinates (map) are read with it.
-  venue: { venueId: string; name: string; cityCode: string; address: string; phone: string | null }
-  project: { projectId: string; name: string; durationMinutes: number }
+  venue: {
+    venueId: string
+    name: string
+    cityCode: string
+    address: string
+    phone: string | null
+    coverImage?: ExperienceImage | null
+  }
+  project: {
+    projectId: string
+    name: string
+    durationMinutes: number
+    coverImage?: ExperienceImage | null
+  }
   // The current session (the new one after a reschedule).
   session: { sessionId: string; startsAt: string; endsAt: string }
   people: number
@@ -113,3 +126,7 @@ export const VENUE_BOOKING_PAGE_SIZE = 10
 
 // The server takes at most this many people on one booking.
 export const MAX_VENUE_BOOKING_PEOPLE = 10
+
+export function venueBookingCoverUrl(booking: VenueBooking): string | null {
+  return booking.project.coverImage?.url ?? booking.venue.coverImage?.url ?? null
+}

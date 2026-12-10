@@ -71,6 +71,7 @@ function tradeOrder(orderId: string, skuName: string, amount: number, status = '
     orderId,
     orderNo: 'IO2026110300000001',
     source: 'INSPECTION',
+    payer: { type: 'ENTERPRISE', name: '东营采购公司' },
     sourceRef: `attempt-${orderId}`,
     status,
     merchant: { organizationId: 'p1', name: '鹰眼智能巡检', kind: null },
@@ -169,7 +170,7 @@ test.describe('plan confirmation with payment nodes (boards PlanConfirm, PlanExp
     await expect(page.getByTestId('cashier-countdown')).toHaveText('付款节点 1 · 首付 30%（方案 v2 已确认）')
     await expect(page.getByTestId('cashier-inspection-order')).toHaveText('物流园区季度安防巡检 · 方案 v2')
     await expect(page.getByTestId('cashier-payee')).toHaveText('鹰眼智能巡检')
-    await expect(page.getByTestId('cashier-inspection-payer')).toHaveText('东营港务物流（企业身份）')
+    await expect(page.getByTestId('cashier-inspection-payer')).toHaveText('东营采购公司')
     await expect(page.getByTestId('cashier-inspection-node')).toHaveText('首付 30% ¥5,580 · 其余按次结算')
     await expect(page.getByTestId('cashier-pay')).toHaveText('确认支付 ¥5,580')
     expect(payments).toHaveLength(1)
@@ -315,7 +316,7 @@ test.describe('the result of a visit fee (board CashierFinal) and a one-visit or
     await expect(page.getByTestId('pay-result-paid-note')).toHaveText('其余 5 次在每次验收后支付')
     await expect(page.getByTestId('pay-result-next')).toHaveText('返回服务订单')
     await expect(page.getByTestId('pay-result-other')).toHaveText('查看后续巡检进度')
-    await expect(page.getByTestId('pay-result-inspection-payer')).toHaveText('东营港务物流（企业身份）')
+    await expect(page.getByTestId('pay-result-inspection-payer')).toHaveText('东营采购公司')
     await shoot(page, 'pay-result-final')
   })
 })
@@ -342,7 +343,7 @@ test.describe('a one-visit order (boards CashierOneFirst, CashierOneFinal)', () 
     let paid = false
     await answerApi(page, (path): Answer | null => {
       if (path === `/api/v1/trade/orders/${DOWN_TRADE}`) {
-        return { body: { ...tradeOrder(DOWN_TRADE, '首付 30%', ONE_DOWN), lines: [{ ...tradeOrder(DOWN_TRADE, '首付 30%', ONE_DOWN).lines[0], productName: '电力线路巡检 · 方案 v1' }] } }
+        return { body: { ...tradeOrder(DOWN_TRADE, '首付 30%', ONE_DOWN), payer: { type: 'PERSONAL', name: null }, lines: [{ ...tradeOrder(DOWN_TRADE, '首付 30%', ONE_DOWN).lines[0], productName: '电力线路巡检 · 方案 v1' }] } }
       }
       if (path.startsWith(`/api/v1/trade/orders/${FEE_TRADE}`)) {
         return { body: { ...tradeOrder(FEE_TRADE, '验收后付款 70%', ONE_REST, 'PAID'), lines: [{ ...tradeOrder(FEE_TRADE, '验收后付款 70%', ONE_REST).lines[0], productName: '电力线路巡检 · 方案 v1' }] } }
@@ -353,7 +354,7 @@ test.describe('a one-visit order (boards CashierOneFirst, CashierOneFinal)', () 
     await page.goto(`/#/pages/trade/cashier?orderId=${DOWN_TRADE}`)
     await expect(page.getByTestId('cashier-amount')).toHaveText('¥1,800')
     await expect(page.getByTestId('cashier-countdown')).toHaveText('付款节点 1 · 首付 30%（方案 v1 已确认）')
-    await expect(page.getByTestId('cashier-inspection-payer')).toHaveText('王女士（个人身份）')
+    await expect(page.getByTestId('cashier-inspection-payer')).toHaveText('个人')
     await expect(page.getByTestId('cashier-inspection-node')).toHaveText('首付 ¥1,800 · 验收后付 ¥4,200')
     await shoot(page, 'cashier-one-first')
 

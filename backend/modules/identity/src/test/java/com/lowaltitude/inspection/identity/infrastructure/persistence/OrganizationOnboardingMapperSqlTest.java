@@ -42,7 +42,7 @@ class OrganizationOnboardingMapperSqlTest {
             assertThat(normalized(sql(method))).as(method)
                     .contains("o.organization_type IN ('PROVIDER', 'CUSTOMER')");
         }
-        assertThat(normalized(sql("lockOrganization"))).endsWith("FOR UPDATE");
+        assertThat(normalized(sql("lockOrganization"))).endsWith("FOR NO KEY UPDATE");
         assertThat(normalized(sql("insertOrganization")))
                 .contains("ON CONFLICT (ops_create_key) WHERE ops_create_key IS NOT NULL DO NOTHING RETURNING id");
     }

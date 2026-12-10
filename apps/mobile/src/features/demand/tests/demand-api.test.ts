@@ -177,13 +177,13 @@ describe('demand api (contract 1.0.0)', () => {
     expect(providers).toEqual([{ providerId: 'p1', name: '云翼科技', certificationLabel: '企业认证', description: '专业飞手团队', qualificationReviewed: true }])
   })
 
-  it('records a customer organization as the publisher, anything else as personal', async () => {
-    const organization = apiReturning({ displayName: '王女士', organizationName: '东营示例物流公司', organizationType: 'CUSTOMER' })
+  it('uses the selected procurement identity, independently of the default organization', async () => {
+    const organization = apiReturning({ organizationName: '默认经营机构', organizationType: 'PROVIDER', identity: { type: 'ENTERPRISE', enterpriseName: '东营示例物流公司' } })
     expect(await organization.api.loadPublisher(TOKEN)).toEqual({ kind: 'ORGANIZATION', organizationName: '东营示例物流公司' })
     expect(organization.request).toHaveBeenCalledWith({ url: '/api/v1/auth/me', method: 'GET', headers: AUTH })
 
-    const provider = apiReturning({ displayName: '操作员', organizationName: '云翼科技', organizationType: 'PROVIDER' })
-    expect(await provider.api.loadPublisher(TOKEN)).toEqual({ kind: 'PERSONAL', organizationName: null })
+    const personal = apiReturning({ organizationName: '默认企业客户', organizationType: 'CUSTOMER', identity: { type: 'PERSONAL' } })
+    expect(await personal.api.loadPublisher(TOKEN)).toEqual({ kind: 'PERSONAL', organizationName: null })
     const nobody = apiReturning({ displayName: '个人', organizationName: null, organizationType: null })
     expect(await nobody.api.loadPublisher(TOKEN)).toEqual({ kind: 'PERSONAL', organizationName: null })
   })

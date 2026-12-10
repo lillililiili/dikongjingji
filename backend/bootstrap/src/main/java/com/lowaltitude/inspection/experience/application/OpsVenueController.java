@@ -1,5 +1,9 @@
 package com.lowaltitude.inspection.experience.application;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
+
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -11,8 +15,11 @@ import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVe
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVenueSessionView;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVenueSessionsGeneratedView;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.ProjectDraft;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.SessionDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.SessionPlan;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.InitialProject;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.MeetingPoint;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.NavigationDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.VenueDraft;
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
@@ -143,11 +150,25 @@ public final class OpsVenueController {
         return service.sessions(venueId, projectId, from, to);
     }
 
+    @PostMapping(VENUE + "/projects/{projectId}/sessions")
+    public ResponseEntity<OpsVenueSessionView> createSession(Authentication authentication, @PathVariable UUID venueId,
+                                                             @PathVariable UUID projectId,
+                                                             @RequestBody SessionRequest request) {
+        return ResponseEntity.status(201).body(service.createSession(venueId, projectId, request.draft(),
+                operator(authentication)));
+    }
+
     @PostMapping(VENUE + "/projects/{projectId}/sessions/generate")
     public OpsVenueSessionsGeneratedView generate(Authentication authentication, @PathVariable UUID venueId,
                                                   @PathVariable UUID projectId,
                                                   @RequestBody GenerateSessionsRequest request) {
         return service.generateSessions(venueId, projectId, request.plan(), operator(authentication));
+    }
+
+    @PutMapping(VENUE + "/sessions/{sessionId}")
+    public OpsVenueSessionView updateSession(Authentication authentication, @PathVariable UUID venueId,
+                                             @PathVariable UUID sessionId, @RequestBody SessionRequest request) {
+        return service.updateSession(venueId, sessionId, request.draft(), request.version(), operator(authentication));
     }
 
     @PostMapping(VENUE + "/sessions/{sessionId}/stop-sale")
@@ -203,10 +224,40 @@ public final class OpsVenueController {
     // ---- 请求体 ----
 
     /** 新建和修改共用；修改时 version 必填。 */
-    record VenueRequest(UUID operatorId, String name, String cityCode, String coverUrl, String address, String phone,
-                        String opensAt, String closesAt, String closedNote, Integer checkinOpensMinutes,
-                        Integer lateEntryMinutes, Integer sortOrder, List<InfoItemRequest> infoItems,
-                        Integer version, String projectSummary, List<InitialProjectRequest> projects, List<DeviceRequest> devices) {
+    static final class VenueRequest {
+        public UUID operatorId;
+        public String name;
+        public String cityCode;
+        public String coverUrl;
+        public String address;
+        public String phone;
+        public String opensAt;
+        public String closesAt;
+        public String closedNote;
+        public Integer checkinOpensMinutes;
+        public Integer lateEntryMinutes;
+        public Integer sortOrder;
+        public List<InfoItemRequest> infoItems;
+        public Integer version;
+        public String projectSummary;
+        public List<InitialProjectRequest> projects;
+        public List<DeviceRequest> devices;
+        @JsonSetter(nulls = Nulls.AS_EMPTY)
+        public String locationName;
+        @JsonSetter(nulls = Nulls.AS_EMPTY)
+        public String arrivalNote;
+        private MeetingPoint meetingPoint;
+        private boolean pointSpecified;
+
+        @JsonSetter("meetingPoint")
+        void setMeetingPoint(MeetingPoint point) {
+            meetingPoint = point;
+            pointSpecified = true;
+        }
+
+        Integer version() {
+            return version;
+        }
 
         VenueDraft draft() {
             return new VenueDraft(operatorId, name, cityCode, coverUrl, address, phone, opensAt, closesAt,
@@ -214,25 +265,31 @@ public final class OpsVenueController {
                     : infoItems.stream().map(item -> item == null ? null
                             : new InfoItemDraft(item.label(), item.content())).toList(), projectSummary,
                     projects == null ? null : projects.stream().map(item -> item == null ? null : item.draft()).toList(),
-                    devices == null ? null : devices.stream().map(item -> item == null ? null : item.draft()).toList());
+                    devices == null ? null : devices.stream().map(item -> item == null ? null : item.draft()).toList(),
+                    !pointSpecified && locationName == null && arrivalNote == null ? null
+                            : new NavigationDraft(pointSpecified, meetingPoint, locationName, arrivalNote));
         }
     }
 
     record InfoItemRequest(String label, String content) {
     }
 
-    record InitialProjectRequest(ProjectRequest project, List<GenerateSessionsRequest> sessionPlans) {
+    record InitialProjectRequest(ProjectRequest project, List<GenerateSessionsRequest> sessionPlans,
+                                 List<SessionRequest> sessions) {
         InitialProject draft() {
-            return new InitialProject(project == null ? null : project.draft(), sessionPlans == null ? null
-                    : sessionPlans.stream().map(plan -> plan == null ? null : plan.plan()).toList());
+            return new InitialProject(project == null ? null : project.draft(),
+                    sessionPlans == null ? null
+                            : sessionPlans.stream().map(plan -> plan == null ? null : plan.plan()).toList(),
+                    sessions == null ? null
+                            : sessions.stream().map(item -> item == null ? null : item.draft()).toList());
         }
     }
 
-    record ProjectRequest(String name, Integer durationMinutes, Long priceAmountMinor, Integer minAge,
+    record ProjectRequest(String name, String coverUrl, Integer durationMinutes, Long priceAmountMinor, Integer minAge,
                           Integer capacity, String limitNote, Integer sortOrder, Integer version) {
 
         ProjectDraft draft() {
-            return new ProjectDraft(name, durationMinutes, priceAmountMinor, minAge, capacity, limitNote, sortOrder);
+            return new ProjectDraft(name, coverUrl, durationMinutes, priceAmountMinor, minAge, capacity, limitNote, sortOrder);
         }
     }
 
@@ -255,6 +312,12 @@ public final class OpsVenueController {
                                    Integer capacity) {
         SessionPlan plan() {
             return new SessionPlan(fromDate, toDate, weekdays, startTimes, capacity);
+        }
+    }
+
+    record SessionRequest(OffsetDateTime startsAt, OffsetDateTime endsAt, Integer capacity, Integer version) {
+        SessionDraft draft() {
+            return new SessionDraft(startsAt, endsAt, capacity);
         }
     }
 }

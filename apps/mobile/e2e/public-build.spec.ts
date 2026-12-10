@@ -333,7 +333,7 @@ test.describe('公开构建：账号（S5-8）', () => {
     await expect(page.getByTestId('login-phone-form')).toHaveCount(0)
     await expect(page.getByTestId('login-switch-mode')).toHaveCount(0)
     await page.goto('/#/pages/mine/org')
-    await expect(page.getByText('企业组织尚未开通')).toBeVisible()
+    await expect(page.getByText('企业采购尚未开通')).toBeVisible()
   })
 })
 

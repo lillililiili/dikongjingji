@@ -78,6 +78,7 @@ describe('experience api', () => {
       projects: [{
         projectId: PROJECT_ID,
         name: '机器人避障闯关',
+        coverImage: { url: 'https://media.example.com/project-dog.jpg', alt: '机器人避障闯关' },
         durationMinutes: 30,
         minAge: 6,
         capacity: 8,
@@ -94,9 +95,14 @@ describe('experience api', () => {
 
     expect(request).toHaveBeenCalledWith({ method: 'GET', url: `/api/v1/venues/${VENUE_ID}?cityCode=370500` })
     expect(venue.operatorName).toBe('东营低空与机器人体验馆')
+    expect(venue.location).toEqual({
+      name: '东营低空与机器人体验馆', address: '东营区示例路 66 号',
+      latitude: 37.4487, longitude: 118.5823, arrivalNote: null,
+    })
     expect(venue.projects[0]).toEqual({
       projectId: PROJECT_ID,
       name: '机器人避障闯关',
+      coverImage: { url: 'https://media.example.com/project-dog.jpg', alt: '机器人避障闯关' },
       durationMinutes: 30,
       minAge: 6,
       capacity: 8,
@@ -105,6 +111,19 @@ describe('experience api', () => {
       onlinePayment: true,
     })
     expect(venue.deviceCount).toBe(6)
+  })
+
+  it('keeps the selected map place and arrival instructions separate from the venue name', async () => {
+    const { api } = apiReturning({
+      venueId: VENUE_ID, name: '科技体验馆', locationName: ' 科技园西门 ', address: '北一路 124 号',
+      latitude: null, longitude: null, arrivalNote: ' 到西门服务台集合 ',
+      operator: { name: '科技园' }, projects: [], infoItems: [],
+    })
+    const venue = await api.loadVenue(VENUE_ID, '370500')
+    expect(venue.name).toBe('科技体验馆')
+    expect(venue.location).toEqual({
+      name: '科技园西门', address: '北一路 124 号', latitude: null, longitude: null, arrivalNote: '到西门服务台集合',
+    })
   })
 
   it('loads the sessions of one project on one day', async () => {

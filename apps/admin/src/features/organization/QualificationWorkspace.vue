@@ -48,7 +48,7 @@ function apply(next: OwnOrganization, keepFields = false) {
   filing.value = next
   if (!keepFields) {
     form.subjectName = next.qualification ? next.qualification.subjectName ?? '' : next.organization.name
-    form.licenseNumber = next.qualification?.licenseNumber ?? ''
+    form.licenseNumber = next.qualification?.licenseNumber ?? next.organization.creditCode ?? ''
     form.businessScope = next.qualification?.businessScope ?? ''
     form.qualificationNote = next.qualification?.qualificationNote ?? ''
   }

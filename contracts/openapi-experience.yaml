@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Experience and Venue Catalog API
-  version: 2.1.0
+  version: 2.3.0
   description: |-
+    2.3.0 场馆可预约项目与到馆预约返回项目封面（coverImage）及场馆封面，供场馆详情和我的订单卡片展示。
+    2.2.0 场馆详情提供导航地点名称和到达说明，与场馆地址及 WGS84 经纬度一同读取。
     2.1.0 到馆预约支持成年同行人，名单和预约凭证返回其关系及场次年龄。
 
     2.0.0：线上项目包括录播演示、软件试用和课程试听。商品关联体验只返回录播项目和本城场馆。
@@ -1016,6 +1018,7 @@ components:
       required:
         - projectId
         - name
+        - coverImage
         - durationMinutes
         - minAge
         - capacity
@@ -1029,6 +1032,10 @@ components:
           format: uuid
         name:
           type: string
+        coverImage:
+          anyOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
         durationMinutes:
           type: integer
           minimum: 1
@@ -1078,6 +1085,8 @@ components:
         - coverImage
         - openingNote
         - address
+        - locationName
+        - arrivalNote
         - latitude
         - longitude
         - phone
@@ -1102,6 +1111,14 @@ components:
             - "null"
         address:
           type: string
+        locationName:
+          type: [string, "null"]
+          maxLength: 120
+          description: 运营维护的地点或入口名称，为空时使用场馆名称。
+        arrivalNote:
+          type: [string, "null"]
+          maxLength: 240
+          description: 选填的到馆指引。
         latitude:
           type:
             - number
@@ -1556,6 +1573,7 @@ components:
       required:
         - venueId
         - name
+        - coverImage
         - cityCode
         - address
         - phone
@@ -1565,6 +1583,10 @@ components:
           format: uuid
         name:
           type: string
+        coverImage:
+          anyOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
         cityCode:
           type: string
           minLength: 4
@@ -1584,6 +1606,7 @@ components:
       required:
         - projectId
         - name
+        - coverImage
         - durationMinutes
       properties:
         projectId:
@@ -1591,6 +1614,10 @@ components:
           format: uuid
         name:
           type: string
+        coverImage:
+          anyOf:
+            - $ref: "#/components/schemas/MediaAsset"
+            - type: "null"
         durationMinutes:
           type: integer
           minimum: 1

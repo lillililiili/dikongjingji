@@ -26,6 +26,9 @@ public final class OpsImportPorts {
         /** 这些 organization_code 在库里的机构；不认识的不在结果里。 */
         Map<String, Organization> organizations(Collection<String> codes);
 
+        /** 以机构编号和信用代码核对主体，返回有冲突的机构编号及原因。 */
+        Map<String, String> organizationIdentityIssues(List<SubjectKey> subjects);
+
         /** 平台城市目录里有这个可选城市。 */
         boolean cityExists(String cityCode);
 
@@ -41,6 +44,8 @@ public final class OpsImportPorts {
 
     public record Organization(UUID id, String organizationType, String status) {
     }
+
+    public record SubjectKey(String code, String name, String creditCode) {}
 
     /** 写入端口：每类一个方法，在导入工具的事务里调。 */
     public interface Writers {
@@ -65,7 +70,8 @@ public final class OpsImportPorts {
         List<Written> content(ContentImportRecords.Batch batch, String batchLabel, Actor actor);
     }
 
-    public record OrganizationRecord(String code, String name, String status, LocalDate qualificationReviewedOn) {
+    public record OrganizationRecord(String code, String name, String status, LocalDate qualificationReviewedOn,
+                                     String creditCode) {
     }
 
     /** 一个操作员账号（同一登录名的几行合在一起）和要授的角色。 */

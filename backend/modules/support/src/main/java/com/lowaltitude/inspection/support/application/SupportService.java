@@ -224,13 +224,14 @@ public class SupportService {
         String hash = hash(conversationId + "|" + body.fingerprint());
 
         mapper.lockSender(operatorId);
-        SupportMessageSent replayed = replay(operatorId, idempotencyKey, hash, SupportSenderSide.COUNTERPART);
-        if (replayed != null) {
-            return replayed;
-        }
         ConversationRow row = mapper.lockDeskConversation(desk.platform(), desk.organizationId(), conversationId);
         if (row == null) {
             throw new SupportException(Error.NOT_FOUND);
+        }
+        // The operator may now represent a different organization. Replay only within today's desk scope.
+        SupportMessageSent replayed = replay(operatorId, idempotencyKey, hash, SupportSenderSide.COUNTERPART);
+        if (replayed != null) {
+            return replayed;
         }
         OffsetDateTime at = now();
         int seq = row.messageCount() + 1;

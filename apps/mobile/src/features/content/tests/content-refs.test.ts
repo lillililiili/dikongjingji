@@ -64,9 +64,7 @@ function venue(overrides: Partial<VenueDetail> = {}): VenueDetail {
     name: '东营低空与机器人体验馆',
     coverImage: null,
     openingNote: '09:30–18:00',
-    address: '东营区',
-    latitude: null,
-    longitude: null,
+    location: { name: '东营低空与机器人体验馆', address: '东营区', latitude: null, longitude: null, arrivalNote: null },
     phone: null,
     operatorName: '示例运营',
     projects: [

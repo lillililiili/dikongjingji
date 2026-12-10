@@ -104,7 +104,7 @@ const parties = computed(() => {
   })
   // S5-7: an order placed as an enterprise names it as the payer.
   const payer = payerRow(current)
-  return payer ? [...rows, { label: '付款主体', value: payer.value, testId: 'goods-order-payer' }] : rows
+  return payer ? [...rows, { label: payer.label, value: payer.value, testId: 'goods-order-payer' }] : rows
 })
 // 售后条款 (board OrderGoods): the order does not carry the products' 七天无理由 mark, so the first
 // term says it follows the seller's rules, as the board does.

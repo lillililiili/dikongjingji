@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { computed, ref, watch } from 'vue'
 
@@ -307,6 +308,7 @@ watch(() => [props.refreshKey, props.accessToken, props.inquiryId], () => { void
 
           <view class="rental-quote__card rental-quote__pay">
             <text class="rental-quote__card-title rental-quote__card-title--rows">付款节点</text>
+            <OrderOwnerRow v-if="frame === 'OPEN' && confirmable" :access-token="accessToken" :refresh-key="refreshKey" />
             <view class="rental-quote__pay-row">
               <view class="rental-quote__pay-copy">
                 <text class="rental-quote__pay-name">租金</text>

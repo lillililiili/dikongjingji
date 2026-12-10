@@ -23,6 +23,7 @@ export default defineConfig({
       '/api': {
         target: backend,
         changeOrigin: false,
+        ws: true,
       },
     },
   },
@@ -30,7 +31,7 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 17431,
     strictPort: true,
-    proxy: { '/api': { target: backend, changeOrigin: false } },
+    proxy: { '/api': { target: backend, changeOrigin: false, ws: true } },
   },
   build: {
     chunkSizeWarningLimit: 1600,

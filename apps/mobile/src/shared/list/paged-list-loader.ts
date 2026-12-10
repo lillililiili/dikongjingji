@@ -19,7 +19,7 @@ export function emptyPagedList<Item>(): PagedListState<Item> {
 }
 
 export interface PagedListLoader<Query> {
-  reload(query: Query): Promise<void>
+  reload(query: Query, keepVisiblePages?: boolean): Promise<void>
   loadMore(): Promise<void>
 }
 
@@ -37,33 +37,50 @@ export function createPagedListLoader<Query, Item>(options: {
   let revision = 0
   let currentQuery: { value: Query } | null = null
   let nextPage = 1
+  let refreshing: number | null = null
 
   return {
-    async reload(query) {
+    async reload(query, keepVisiblePages = false) {
       const requested = ++revision
+      const current = options.getState()
+      const keep = keepVisiblePages && current.status === 'ready' && currentQuery?.value === query
+      const pagesToRead = keep ? Math.max(1, nextPage - (current.loadingMore ? 0 : 1)) : 1
+      refreshing = requested
       currentQuery = { value: query }
-      nextPage = 1
-      options.setState({ ...emptyPagedList<Item>(), status: 'loading' })
+      if (!keep) {
+        nextPage = 1
+        options.setState({ ...emptyPagedList<Item>(), status: 'loading' })
+      }
       try {
-        const page = await options.loadPage(query, 1, options.pageSize)
-        if (requested !== revision) return
-        nextPage = 2
+        const items = new Map<string, Item>()
+        let hasMore = true
+        let pageNumber = 1
+        for (; pageNumber <= pagesToRead && hasMore; pageNumber++) {
+          const page = await options.loadPage(query, pageNumber, options.pageSize)
+          if (requested !== revision) return
+          for (const item of page.items) items.set(options.keyOf(item), item)
+          hasMore = page.hasMore
+        }
+        nextPage = pageNumber
         options.setState({
           status: 'ready',
-          items: page.items,
-          hasMore: page.hasMore,
+          items: [...items.values()],
+          hasMore,
           loadingMore: false,
           loadMoreFailed: false,
         })
       } catch {
         if (requested !== revision) return
+        if (keep) { options.setState({ ...current, loadingMore: false }); throw new Error('列表同步失败') }
         options.setState({ ...emptyPagedList<Item>(), status: 'error' })
+      } finally {
+        if (refreshing === requested) refreshing = null
       }
     },
 
     async loadMore() {
       const state = options.getState()
-      if (!currentQuery || state.status !== 'ready' || !state.hasMore || state.loadingMore) return
+      if (!currentQuery || state.status !== 'ready' || !state.hasMore || state.loadingMore || refreshing === revision) return
 
       const requested = revision
       const query = currentQuery.value

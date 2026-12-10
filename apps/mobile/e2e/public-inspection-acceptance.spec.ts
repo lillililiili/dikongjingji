@@ -23,7 +23,7 @@ async function fillInspectionBooking(page: Page, request: APIRequestContext) {
   const orgs = testApi + '/api/v1/ops/organizations'
   const org = await request.post(orgs, {
     headers: { ...headers, 'Idempotency-Key': randomUUID() },
-    data: { type: 'CUSTOMER', name: '巡检验收客户' + suffix, cityCode: '370500' },
+    data: { type: 'CUSTOMER', name: '巡检验收客户' + suffix, cityCode: '370500', creditCode: '9137050000' + suffix.toUpperCase() },
   })
   expect(org.ok()).toBe(true)
   const id = (await org.json()).organization.organizationId

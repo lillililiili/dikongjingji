@@ -82,6 +82,18 @@ public class OrganizationImportService {
         return owners;
     }
 
+    public record SubjectKey(String code, String name, String creditCode) {}
+
+    @Transactional(readOnly = true)
+    public Map<String, String> identityIssues(List<SubjectKey> subjects) {
+        Map<String, String> issues = new LinkedHashMap<>();
+        for (int start = 0; start < subjects.size(); start += 500) {
+            List<SubjectKey> group = subjects.subList(start, Math.min(start + 500, subjects.size()));
+            imports.identityIssues(group).forEach(issue -> issues.put(issue.code(), issue.message()));
+        }
+        return issues;
+    }
+
     // ---- 写入 ----
 
     @Transactional
@@ -94,6 +106,7 @@ public class OrganizationImportService {
         OffsetDateTime at = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         List<Written> written = new ArrayList<>();
         Map<String, UUID> ids = new LinkedHashMap<>();
+        checkAndLockSubjects(organizations);
         for (OrganizationInput input : organizations) {
             OffsetDateTime reviewedAt = input.qualificationReviewedOn() == null ? null
                     : input.qualificationReviewedOn().atStartOfDay(BEIJING).toOffsetDateTime()
@@ -102,6 +115,7 @@ public class OrganizationImportService {
             if (existing == null) {
                 UUID id = imports.insertOrganization(input.code(), input.name(), "PROVIDER", input.status(),
                         reviewedAt, at);
+                if (id == null) throw new OnboardingException(Error.VERSION_CONFLICT);
                 ids.put(input.code(), id);
                 written.add(new Written(WrittenKind.ORGANIZATION, input.code(), id, true));
                 record(id, "CREATE", "批量导入（" + batchLabel + "）新建经营机构“" + input.name() + "”（"
@@ -114,6 +128,9 @@ public class OrganizationImportService {
                 imports.updateOrganization(existing.id(), input.name(), input.status(), reviewedAt, at);
                 ids.put(input.code(), existing.id());
                 written.add(new Written(WrittenKind.ORGANIZATION, input.code(), existing.id(), false));
+            }
+            if (onboarding.bindCreditCode(ids.get(input.code()), input.creditCode()) != 1) {
+                throw new OnboardingException(Error.SUBJECT_MISMATCH);
             }
         }
 
@@ -132,6 +149,7 @@ public class OrganizationImportService {
                 if (existing == null) {
                     throw new OnboardingException(Error.NOT_FOUND);
                 }
+                if (!"PROVIDER".equals(existing.organizationType())) throw new OnboardingException(Error.ROLE_NOT_GRANTABLE);
                 organizationId = existing.id();
             }
             Set<OpsGrantableRole> wanted = new LinkedHashSet<>();
@@ -182,6 +200,26 @@ public class OrganizationImportService {
         return new Result(written, created);
     }
 
+    private void checkAndLockSubjects(List<OrganizationInput> organizations) {
+        if (organizations.isEmpty()) return;
+        List<SubjectKey> keys = organizations.stream().map(row -> new SubjectKey(row.code(), row.name(), row.creditCode())).toList();
+        Set<String> creditCodes = new java.util.TreeSet<>();
+        for (SubjectKey row : keys) {
+            if (row.creditCode() == null || !OrganizationOnboardingService.LICENSE_NUMBER.matcher(row.creditCode()).matches()) {
+                throw new IllegalArgumentException("invalid organization credit code");
+            }
+            if (!creditCodes.add(row.creditCode())) throw new OnboardingException(Error.SUBJECT_EXISTS);
+        }
+        List<String> codes = keys.stream().map(SubjectKey::code).distinct().sorted().toList();
+        if (codes.size() != keys.size()) throw new OnboardingException(Error.SUBJECT_MISMATCH);
+        // 所有现有机构先按相同次序加锁，再与 App、机构建档共用信用代码锁。
+        for (int start = 0; start < codes.size(); start += 500) {
+            imports.lockByCodes(codes.subList(start, Math.min(start + 500, codes.size())));
+        }
+        creditCodes.forEach(onboarding::lockCreditCode);
+        if (!identityIssues(keys).isEmpty()) throw new OnboardingException(Error.SUBJECT_MISMATCH);
+    }
+
     private void record(UUID organizationId, String action, String detail,
                         OrganizationOnboardingService.Operator operator, OffsetDateTime at) {
         String text = detail.codePointCount(0, detail.length()) <= 500
@@ -198,7 +236,8 @@ public class OrganizationImportService {
     }
 
     /** 一家经营主体（模板 01）。status：ACTIVE / DISABLED；qualificationReviewedOn 可空。 */
-    public record OrganizationInput(String code, String name, String status, LocalDate qualificationReviewedOn) {
+    public record OrganizationInput(String code, String name, String status, LocalDate qualificationReviewedOn,
+                                    String creditCode) {
     }
 
     /** 一行操作员（模板 01b），一行一个角色；同一个登录名的几行会合在一起。 */

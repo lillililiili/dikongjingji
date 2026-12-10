@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { ElMessage } from 'element-plus'
-import { onMounted, ref, shallowRef, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 
-import { newIdempotencyKey } from '@/core/http/api-client'
+import { newRequestUuid } from '@/core/http/request-id'
 import { errorMessage } from '@/core/http/api-error'
 import { showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
+import DeskConnectionStatus from './DeskConnectionStatus.vue'
+import { useDeskRealtime } from './use-desk-realtime'
 
 import {
   CARD_TYPE_LABELS,
@@ -36,34 +37,86 @@ const error = ref('')
 const draft = ref('')
 const problem = ref('')
 const sending = ref(false)
+const viewport = ref<HTMLElement | null>(null)
+const newMessagesBelow = ref(false)
+let latestFetched = 0
+let active = true
 let replyAttempt: { text: string; key: string } | undefined
+onBeforeUnmount(() => { active = false })
+
+function nearBottom(): boolean {
+  const box = viewport.value
+  return !box || box.scrollHeight - box.scrollTop - box.clientHeight < 48
+}
+
+function scrollToLatest() {
+  if (viewport.value) viewport.value.scrollTop = viewport.value.scrollHeight
+  newMessagesBelow.value = false
+}
+
+function reachedLatest(): void {
+  if (!nearBottom() || !newMessagesBelow.value) return
+  newMessagesBelow.value = false
+  void live.refresh()
+}
+
+function showLatest(): void {
+  const hadNew = newMessagesBelow.value
+  scrollToLatest()
+  if (hadNew) void live.refresh()
+}
 
 async function load(): Promise<void> {
-  if (loading.value || loadingEarlier.value || sending.value) return
-  loading.value = true
+  const first = !conversation.value
+  loading.value = first
   error.value = ''
   try {
-    const page = await props.api.messages(props.conversationId)
-    conversation.value = page.conversation
-    messages.value = page.items
-    nextBefore.value = page.hasMore ? page.nextBefore : null
-    if (page.conversation.unreadCount > 0) {
+    const latest = await props.api.messages(props.conversationId)
+    let page = latest
+    const incoming = [...latest.items]
+    // Fill every missed page after a disconnection, even if a later reply was
+    // already appended locally from its send acknowledgement.
+    while (active && latestFetched > 0 && page.hasMore && page.nextBefore !== null
+      && page.nextBefore > latestFetched + 1) {
+      const before = page.nextBefore
+      page = await props.api.messages(props.conversationId, before)
+      incoming.push(...page.items)
+      if (page.nextBefore !== null && page.nextBefore >= before) throw new Error('消息分页异常，请重试')
+    }
+    if (!active) return
+    const follow = first || nearBottom()
+    const hasNew = incoming.some(item => item.seq > latestFetched)
+    conversation.value = latest.conversation
+    messages.value = mergeMessages(messages.value, incoming)
+    if (first || !latestFetched) nextBefore.value = latest.hasMore ? latest.nextBefore : null
+    latestFetched = latest.items.at(-1)?.seq ?? latestFetched
+    await nextTick()
+    if (follow) scrollToLatest()
+    else if (hasNew) newMessagesBelow.value = true
+    if (follow && active && !document.hidden && latest.conversation.unreadCount > 0) {
       conversation.value = await props.api.read(props.conversationId)
     }
   } catch (failure) {
     error.value = errorMessage(failure)
+    throw failure
   } finally {
     loading.value = false
   }
 }
+
+const live = useDeskRealtime(props.api, load, change => change.reason === 'message' && change.conversationId === props.conversationId)
 
 async function loadEarlier(): Promise<void> {
   if (nextBefore.value === null || loadingEarlier.value || loading.value) return
   loadingEarlier.value = true
   try {
     const page = await props.api.messages(props.conversationId, nextBefore.value)
+    if (!active) return
+    const height = viewport.value?.scrollHeight ?? 0
     messages.value = mergeMessages(messages.value, page.items)
     nextBefore.value = page.hasMore ? page.nextBefore : null
+    await nextTick()
+    if (viewport.value) viewport.value.scrollTop += viewport.value.scrollHeight - height
   } catch (failure) {
     showError(failure)
   } finally {
@@ -77,16 +130,18 @@ async function send(): Promise<void> {
   problem.value = message ?? ''
   if (message) return
   const text = draft.value.trim()
-  if (replyAttempt?.text !== text) replyAttempt = { text, key: newIdempotencyKey() }
+  if (replyAttempt?.text !== text) replyAttempt = { text, key: newRequestUuid() }
   sending.value = true
   try {
-    const sent = await props.api.reply(props.conversationId, text, replyAttempt.key)
+    const sent = await live.reply(props.conversationId, text, replyAttempt.key)
+    if (!active) return
     messages.value = mergeMessages(messages.value, [sent])
     if (draft.value.trim() === text) draft.value = ''
     replyAttempt = undefined
-    ElMessage.success('已回复，客户会在 App 的“消息”里看到')
+    await nextTick()
+    showLatest()
   } catch (failure) {
-    showError(failure)
+    if (active) showError(failure)
   } finally {
     sending.value = false
   }
@@ -96,31 +151,27 @@ watch(draft, () => {
   if (problem.value) problem.value = ''
 })
 
-onMounted(() => {
-  void load()
-})
-
-defineExpose({ load })
+defineExpose({ load: live.refresh })
 </script>
 
 <template>
   <div v-loading="loading" class="thread">
     <el-result v-if="error && !conversation" icon="error" :title="error">
-      <template #extra><el-button type="primary" @click="load">重新加载</el-button></template>
+      <template #extra><el-button type="primary" @click="live.refresh">重新加载</el-button></template>
     </el-result>
 
     <template v-if="conversation">
       <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon>
-        <el-button size="small" @click="load">重新加载</el-button>
+        <el-button size="small" @click="live.refresh">重新加载</el-button>
       </el-alert>
       <div class="thread__head">
         <strong>{{ conversation.customer.name }}</strong>
         <el-tag size="small" effect="plain">{{ COUNTERPART_LABELS[conversation.counterpartKind] }}</el-tag>
         <span class="muted">会话开始于 {{ formatDateTime(conversation.createdAt) }}</span>
-        <el-button size="small" :disabled="loading || loadingEarlier || sending" @click="load">刷新</el-button>
+        <DeskConnectionStatus :state="live.state.value" />
       </div>
 
-      <div class="thread__messages">
+      <div ref="viewport" class="thread__messages" @scroll="reachedLatest">
         <div class="thread__earlier">
           <el-button v-if="nextBefore !== null" link type="primary" :loading="loadingEarlier" @click="loadEarlier">
             更早的消息
@@ -144,6 +195,7 @@ defineExpose({ load })
           <div v-else class="message__text">{{ message.text }}</div>
         </div>
       </div>
+      <el-button v-if="newMessagesBelow" class="thread__latest" link type="primary" @click="showLatest">有新消息，回到最新</el-button>
 
       <div class="thread__reply">
         <el-input
@@ -188,10 +240,12 @@ defineExpose({ load })
   max-height: 520px;
   padding: 16px;
   overflow-y: auto;
+  overflow-anchor: none;
   border: 1px solid var(--admin-border);
   border-radius: 10px;
   background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
 }
+.thread__latest { align-self: center; }
 
 .thread__earlier {
   text-align: center;

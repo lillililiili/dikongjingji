@@ -25,6 +25,7 @@ class ImportValidatorTest {
     private static final UUID CUSTOMER = UUID.fromString("c1000000-0000-4000-8000-000000000099");
 
     private final Map<String, Optional<UUID>> logins = new HashMap<>();
+    private final Map<String, String> subjectIssues = new HashMap<>();
     private final OpsImportPorts.Lookups lookups = new OpsImportPorts.Lookups() {
         @Override
         public Map<String, OpsImportPorts.Organization> organizations(Collection<String> codes) {
@@ -35,6 +36,11 @@ class ImportValidatorTest {
             Map<String, OpsImportPorts.Organization> found = new HashMap<>();
             codes.forEach(code -> { if (all.containsKey(code)) found.put(code, all.get(code)); });
             return found;
+        }
+
+        @Override
+        public Map<String, String> organizationIdentityIssues(List<OpsImportPorts.SubjectKey> subjects) {
+            return subjectIssues;
         }
 
         @Override
@@ -92,6 +98,7 @@ class ImportValidatorTest {
         assertThat(result.issues()).extracting(Issue::fileName, Issue::line, Issue::column).containsExactlyInAnyOrder(
                 tuple("01-organizations.csv", 3, "organization_code"),
                 tuple("01-organizations.csv", 4, "organization_code"),
+                tuple("01-organizations.csv", 4, "credit_code"),
                 tuple("01-organizations.csv", 4, "qualification_reviewed_on"),
                 tuple("01-organizations.csv", 5, "organization_code"),
                 tuple("01-organizations.csv", 5, "organization_type"),
@@ -100,10 +107,24 @@ class ImportValidatorTest {
                 tuple("01b-organization-operators.csv", 3, "role_code"),
                 tuple("01b-organization-operators.csv", 4, "login_name"),
                 tuple("01b-organization-operators.csv", 5, "organization_code"));
-        // 核对列只在预检结果里，不进库。
+        // 预检仍显示核对依据。
         assertThat(result.reviewItems()).extracting(ImportValidator.ReviewItem::label)
                 .contains("统一社会信用代码", "平台角色");
         assertThat(result.rowCount()).isEqualTo(8);
+    }
+
+    @Test
+    void originalOrganizationCodesAreAcceptedAndCrossSubjectClaimsAreReportedBeforeImport() {
+        String oldCode = "ORG-20261204+0800-43820DE8";
+        subjectIssues.put("OTHER", "该信用代码已有其他机构档案，请核对并使用原机构编号");
+        var result = validate(OpsImportKind.ORGANIZATIONS, csv("01-organizations.csv", ORG_HEADER,
+                oldCode + ",原机构,PROVIDER,MERCHANT,91370500MA3C00000X,,ACTIVE",
+                "OTHER,另一机构,PROVIDER,MERCHANT,91370500MA3C000001,,ACTIVE"));
+        assertThat(result.issues()).singleElement().satisfies(issue -> {
+            assertThat(issue.line()).isEqualTo(3);
+            assertThat(issue.column()).isEqualTo("credit_code");
+            assertThat(issue.message()).contains("原机构编号");
+        });
     }
 
     @Test

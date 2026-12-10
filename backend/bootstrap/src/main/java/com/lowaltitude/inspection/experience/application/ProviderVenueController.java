@@ -6,6 +6,7 @@ import java.util.UUID;
 import com.lowaltitude.inspection.experience.application.OpsVenueController.DeviceRequest;
 import com.lowaltitude.inspection.experience.application.OpsVenueController.GenerateSessionsRequest;
 import com.lowaltitude.inspection.experience.application.OpsVenueController.ProjectRequest;
+import com.lowaltitude.inspection.experience.application.OpsVenueController.SessionRequest;
 import com.lowaltitude.inspection.experience.application.OpsVenueController.StatusRequest;
 import com.lowaltitude.inspection.experience.application.OpsVenueController.TransitionRequest;
 import com.lowaltitude.inspection.experience.application.OpsVenueController.VenueRequest;
@@ -151,6 +152,15 @@ public final class ProviderVenueController {
         return service.sessionsForOperator(actor.organizationId(), venueId, projectId, from, to);
     }
 
+    @PostMapping(VENUE + "/projects/{projectId}/sessions")
+    public ResponseEntity<OpsVenueSessionView> createSession(Authentication authentication, @PathVariable UUID venueId,
+                                                             @PathVariable UUID projectId,
+                                                             @RequestBody SessionRequest request) {
+        ProviderActor actor = actors.provider(authentication);
+        return ResponseEntity.status(201).body(service.createSessionForOperator(actor.organizationId(), venueId,
+                projectId, request.draft(), operator(actor)));
+    }
+
     @PostMapping(VENUE + "/projects/{projectId}/sessions/generate")
     public OpsVenueSessionsGeneratedView generate(Authentication authentication, @PathVariable UUID venueId,
                                                   @PathVariable UUID projectId,
@@ -159,6 +169,14 @@ public final class ProviderVenueController {
         return service.generateSessionsForOperator(actor.organizationId(), venueId, projectId,
                 request.plan(),
                 operator(actor));
+    }
+
+    @PutMapping(VENUE + "/sessions/{sessionId}")
+    public OpsVenueSessionView updateSession(Authentication authentication, @PathVariable UUID venueId,
+                                             @PathVariable UUID sessionId, @RequestBody SessionRequest request) {
+        ProviderActor actor = actors.provider(authentication);
+        return service.updateSessionForOperator(actor.organizationId(), venueId, sessionId, request.draft(),
+                request.version(), operator(actor));
     }
 
     @PostMapping(VENUE + "/sessions/{sessionId}/stop-sale")

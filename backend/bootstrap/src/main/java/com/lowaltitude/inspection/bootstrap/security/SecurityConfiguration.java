@@ -84,6 +84,8 @@ public class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/api/v1/auth/login", "/actuator/health").permitAll()
+                        // The upgrade atomically redeems a short-lived ticket issued by the authenticated POST.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/support/realtime/ws").permitAll()
                         // 续期和退出登录凭刷新令牌，不要访问令牌（续期时它通常已过期）。
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/refresh",
@@ -112,7 +114,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/platform/cities",
                                 "/api/v1/platform/map-places",
-                                "/api/v1/platform/map/regeo", "/api/v1/platform/map/preview",
+                                "/api/v1/platform/map/search", "/api/v1/platform/map/regeo", "/api/v1/platform/map/preview",
                                 "/api/v1/platform/agreements/*").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/activities",

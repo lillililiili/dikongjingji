@@ -222,6 +222,8 @@ final class ImportTemplates {
     // ---- 常用列 ----
 
     static final Rule ORG_CODE = pattern("^[A-Z0-9-]{1,64}$", "大写字母、数字和 -，最多 64 位");
+    private static final Rule IMPORT_ORG_CODE = pattern("^(?:[A-Z0-9-]{1,64}|ORG-[0-9]{8}\\+0800-[0-9A-F]{8})$",
+            "请填写原机构编号，或使用最多 64 位的大写字母、数字和 -");
     static final Rule REF = pattern("^[A-Za-z0-9_.-]{1,64}$", "编号用字母、数字、_ . -，最多 64 位");
     static final Rule CITY = pattern("^[0-9]{6}$", "城市编码是 6 位数字（东营 370500）");
     static final Rule SORT = integer(0, 9999);
@@ -244,7 +246,7 @@ final class ImportTemplates {
     // ---- 31 张表 ----
 
     static final FileTemplate ORGANIZATIONS = file("01-organizations", "经营主体", true,
-            req("organization_code", ORG_CODE),
+            req("organization_code", IMPORT_ORG_CODE),
             req("organization_name", text(160)),
             req("organization_type", oneOf("PROVIDER")),
             req("business_roles", listOf(5, "MERCHANT", "ORGANIZER", "VENUE_OPERATOR", "INSPECTION_PROVIDER",
@@ -255,7 +257,7 @@ final class ImportTemplates {
             req("status", oneOf("ACTIVE", "DISABLED")));
 
     static final FileTemplate OPERATORS = file("01b-organization-operators", "经营主体的操作员账号", false,
-            req("organization_code", ORG_CODE),
+            req("organization_code", IMPORT_ORG_CODE),
             req("login_name", pattern("^[a-z][a-z0-9_-]{3,31}$",
                     "登录名小写字母开头，4–32 位小写字母、数字、_ 或 -")),
             req("display_name", text(40)),

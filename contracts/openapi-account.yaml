@@ -1,8 +1,9 @@
 openapi: 3.1.0
 info:
   title: Account API
-  version: 1.0.0
+  version: 1.1.0
   description: |-
+    1.1.0（2026-12-09）：收货地址支持可选的地图标点（locationName、WGS84 latitude / longitude）与地址标签（tag，如 家 / 公司 / 学校）。
     1.0.0（用户 2026-11-17 确认“按原型做”）：登录账号自己的收货地址簿，商城确认订单时选一条用于本单。
     Every route needs a login (bearer JWT) and the CUSTOMER role. The owner is always the subject of
     the access token: no parameter names another account, and an address of another account is
@@ -226,6 +227,10 @@ components:
         - region
         - detail
         - isDefault
+        - locationName
+        - latitude
+        - longitude
+        - tag
       properties:
         addressId:
           type: string
@@ -244,9 +249,35 @@ components:
           type: string
           minLength: 1
           maxLength: 80
-          description: 区县、街道、门牌号
+          description: 区县、街道、小区大厦与门牌号
         isDefault:
           type: boolean
+        locationName:
+          type:
+            - string
+            - "null"
+          maxLength: 60
+          description: 地图标点对应的小区、大厦或地点简称；未选点时为 null
+        latitude:
+          type:
+            - number
+            - "null"
+          minimum: -90
+          maximum: 90
+          description: 地图标点 WGS84 纬度；与 longitude 成对出现，未选点时为 null
+        longitude:
+          type:
+            - number
+            - "null"
+          minimum: -180
+          maximum: 180
+          description: 地图标点 WGS84 经度；与 latitude 成对出现，未选点时为 null
+        tag:
+          type:
+            - string
+            - "null"
+          maxLength: 12
+          description: 地址标签（如 家、公司、学校）；未设置时为 null
     AddressList:
       type: object
       additionalProperties: false
@@ -287,3 +318,29 @@ components:
             - boolean
             - "null"
           description: true 时设为默认；不传或 false 时不改变默认（第一条地址和原来的默认地址总是默认）
+        locationName:
+          type:
+            - string
+            - "null"
+          maxLength: 60
+          description: 地图选点的地点简称，空白按 null 处理
+        latitude:
+          type:
+            - number
+            - "null"
+          minimum: -90
+          maximum: 90
+          description: 地图标点 WGS84 纬度，须与 longitude 同时传入或同时为空
+        longitude:
+          type:
+            - number
+            - "null"
+          minimum: -180
+          maximum: 180
+          description: 地图标点 WGS84 经度，须与 latitude 同时传入或同时为空
+        tag:
+          type:
+            - string
+            - "null"
+          maxLength: 12
+          description: 地址标签（如 家、公司、学校），空白按 null 处理

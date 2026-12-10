@@ -1,14 +1,22 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { http } from '@/core/http'
-import type { MeetingPoint } from './activity-api'
+import type { MapPoint, PickedPlace } from './ops-common'
 
 interface Coordinates { longitude: number, latitude: number }
 interface Place { name: string, address: string, source: string, mapPoint: Coordinates, point: Coordinates }
 interface Results { places: Place[], center: Coordinates | null, mapAvailable: boolean }
 
-const props = defineProps<{ cityCode: string, name: string, address: string, point: MeetingPoint | null, merchant?: boolean }>()
-const emit = defineEmits<{ confirm: [value: { name: string, address: string, point: MeetingPoint }] }>()
+const props = withDefaults(defineProps<{
+  cityCode: string
+  name: string
+  address: string
+  point: MapPoint | null
+  pointLabel: string
+  optionalName?: boolean
+  merchant?: boolean
+}>(), { optionalName: false })
+const emit = defineEmits<{ confirm: [value: PickedPlace] }>()
 const base = computed(() => '/api/v1/' + (props.merchant ? 'provider' : 'ops') + '/activity-map')
 const open = ref(false)
 const keyword = ref('')
@@ -25,8 +33,8 @@ const imageError = ref('')
 const searching = ref(false)
 const resolving = ref(false)
 const available = ref(false)
-const canSave = computed(() => pinSet.value && name.value.trim() && address.value.trim() && !resolving.value &&
-  (selected.value || image.value))
+const canSave = computed(() => pinSet.value && !!selected.value && (props.optionalName || !!name.value.trim())
+  && !!address.value.trim() && !resolving.value)
 let searchRequest = 0
 let imageRequest = 0
 let selectionRequest = 0
@@ -83,7 +91,10 @@ async function search(initial = false) {
       }
       await loadImage()
     }
-    if (!result.mapAvailable) hint.value = '高德地图暂不可用，可以选择已维护的常用地点。'
+    if (request !== searchRequest) return
+    if (!result.mapAvailable && !result.places.length) {
+      hint.value = keyword.value.trim() ? '高德地图暂不可用，未找到匹配的常用地点，请更换关键词。' : '高德地图暂不可用，当前城市暂无常用地点。'
+    } else if (!result.mapAvailable) hint.value = '高德地图暂不可用，可以选择已维护的常用地点。'
     else if (!result.places.length && keyword.value.trim()) hint.value = '没有找到地点，请更换关键词或在地图上点选。'
   } catch {
     if (request === searchRequest) hint.value = '地点搜索失败，请重试。'
@@ -175,12 +186,12 @@ function confirm() {
 <template>
   <div class="picker-entry">
     <el-button :disabled="!cityCode" @click="show">地图选点</el-button>
-    <span>{{ point ? '已确认集合点' : cityCode ? '尚未选点' : '请先选择城市' }}</span>
+    <span>{{ point ? `已确认${pointLabel}` : cityCode ? '尚未选点' : '请先选择城市' }}</span>
   </div>
-  <el-dialog v-model="open" title="选择集合点" width="min(680px, 94vw)" append-to-body destroy-on-close>
+  <el-dialog v-model="open" :title="`选择${pointLabel}`" width="min(680px, 94vw)" append-to-body destroy-on-close>
     <div class="search-line">
       <el-input v-model="keyword" placeholder="搜索园区、楼栋、入口或常用地点" maxlength="120" clearable
-                aria-label="搜索集合点" @keyup.enter="search()" />
+                :aria-label="`搜索${pointLabel}`" @keyup.enter="search()" />
       <el-button :loading="searching" @click="search()">搜索</el-button>
     </div>
     <p v-if="hint" role="status">{{ hint }}</p>
@@ -192,13 +203,13 @@ function confirm() {
       </li>
     </ul>
     <template v-if="center && available">
-      <div class="toolbar"><span>点击地图或拖动，将标记对准集合点</span>
+      <div class="toolbar"><span>点击地图或拖动，将标记对准{{ pointLabel }}</span>
         <el-button-group>
           <el-button aria-label="缩小地图" :disabled="zoom <= 3" @click="changeZoom(-1)">−</el-button>
           <el-button aria-label="放大地图" :disabled="zoom >= 17" @click="changeZoom(1)">＋</el-button>
         </el-button-group>
       </div>
-      <div class="meeting-map" tabindex="0" role="group" aria-label="集合点地图，可用方向键移动标记"
+      <div class="meeting-map" tabindex="0" role="group" :aria-label="`${pointLabel}地图，可用方向键移动标记`"
            @pointerdown="down" @pointerup="up" @pointercancel="drag = null"
            @keydown.left.prevent="move(-12, 0)" @keydown.right.prevent="move(12, 0)"
            @keydown.up.prevent="move(0, -12)" @keydown.down.prevent="move(0, 12)">
@@ -208,12 +219,12 @@ function confirm() {
       <el-button v-if="imageError" link @click="loadImage">重试加载底图</el-button>
     </template>
     <div v-if="pinSet || resolving" class="selected-fields">
-      <label>集合点名称<el-input v-model="name" maxlength="120" placeholder="例如园区 3 栋" /></label>
+      <label>{{ pointLabel }}名称<el-input v-model="name" maxlength="120" placeholder="例如园区 3 栋" /></label>
       <label>详细地址<el-input v-model="address" maxlength="240" /></label>
     </div>
     <template #footer>
       <el-button @click="open = false">取消</el-button>
-      <el-button type="primary" :disabled="!canSave" :loading="resolving" @click="confirm">使用此集合点</el-button>
+      <el-button type="primary" :disabled="!canSave" :loading="resolving" @click="confirm">使用此{{ pointLabel }}</el-button>
     </template>
   </el-dialog>
 </template>

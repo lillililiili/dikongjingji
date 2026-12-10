@@ -2,6 +2,7 @@ package com.lowaltitude.inspection.experience.application.ops;
 
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -35,7 +36,10 @@ import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVe
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVenueSessionsGeneratedView;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.OpsVenueSummaryView;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.ProjectDraft;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.SessionDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.SessionPlan;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.MeetingPoint;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.NavigationDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.VenueDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.VenueItemStatus;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.VenueOpsStatus;
@@ -79,6 +83,7 @@ public class VenueOpsService {
     public static final int DEFAULT_CHECKIN_MINUTES = 30;
     public static final int MIN_DURATION = 5;
     public static final int MAX_DURATION = 480;
+    public static final int MAX_SESSION_DURATION = 1440;
     public static final long MAX_PRICE_MINOR = 10_000_000L;
     public static final int MAX_AGE = 99;
     public static final int MAX_CAPACITY = 999;
@@ -204,7 +209,7 @@ public class VenueOpsService {
         }
         VenueDraft scoped = new VenueDraft(orgId, draft.name(), draft.cityCode(), draft.coverUrl(), draft.address(),
                 draft.phone(), draft.opensAt(), draft.closesAt(), draft.closedNote(), draft.checkinOpensMinutes(),
-                draft.lateEntryMinutes(), 100, draft.infoItems(), draft.projectSummary(), draft.projects(), draft.devices());
+                draft.lateEntryMinutes(), 100, draft.infoItems(), draft.projectSummary(), draft.projects(), draft.devices(), draft.navigation());
         return createVenue(idempotencyKey, scoped, operator, orgId);
     }
 
@@ -218,7 +223,7 @@ public class VenueOpsService {
         VenueDraft scoped = new VenueDraft(current.operatorId(), draft.name(), draft.cityCode(), draft.coverUrl(),
                 draft.address(), draft.phone(), draft.opensAt(), draft.closesAt(), draft.closedNote(),
                 draft.checkinOpensMinutes(), draft.lateEntryMinutes(), current.sortOrder(), draft.infoItems(),
-                draft.projectSummary(), draft.projects(), draft.devices());
+                draft.projectSummary(), draft.projects(), draft.devices(), draft.navigation());
         return updateVenue(venueId, scoped, version, operator);
     }
 
@@ -275,6 +280,20 @@ public class VenueOpsService {
                                                                      SessionPlan plan, Operator operator) {
         lockOwnedVenue(operatorId, venueId);
         return generateSessions(venueId, projectId, plan, operator);
+    }
+
+    @Transactional
+    public OpsVenueSessionView createSessionForOperator(UUID operatorId, UUID venueId, UUID projectId,
+                                                        SessionDraft draft, Operator operator) {
+        lockOwnedVenue(operatorId, venueId);
+        return createSession(venueId, projectId, draft, operator);
+    }
+
+    @Transactional
+    public OpsVenueSessionView updateSessionForOperator(UUID operatorId, UUID venueId, UUID sessionId,
+                                                        SessionDraft draft, Integer version, Operator operator) {
+        lockOwnedVenue(operatorId, venueId);
+        return updateSession(venueId, sessionId, draft, version, operator);
     }
 
     @Transactional
@@ -389,7 +408,7 @@ public class VenueOpsService {
         mapper.insertVenue(venueId, clean.operatorId, clean.name, clean.coverUrl, clean.cityCode, clean.address,
                 clean.phone, clean.opensAt, clean.closesAt, clean.closedNote, clean.openingNote,
                 clean.checkinOpensMinutes, clean.lateEntryMinutes, clean.sortOrder, idempotencyKey,
-                clean.projectSummary, at);
+                clean.projectSummary, clean.longitude, clean.latitude, clean.locationName, clean.arrivalNote, at);
         replaceInfoItems(venueId, clean.infoItems, at);
         record(venueId, "VENUE", venueId, "CREATE", "新建场馆“" + clean.name + "”", operator, at);
         if (draft.projects() != null) {
@@ -401,6 +420,11 @@ public class VenueOpsService {
                 if (item.sessionPlans() != null) {
                     for (SessionPlan plan : item.sessionPlans()) {
                         generateSessions(venueId, projectId, plan, operator);
+                    }
+                }
+                if (item.sessions() != null) {
+                    for (SessionDraft single : item.sessions()) {
+                        createSession(venueId, projectId, single, operator);
                     }
                 }
             }
@@ -436,7 +460,7 @@ public class VenueOpsService {
         if (mapper.updateVenue(venueId, clean.operatorId, clean.name, clean.coverUrl, clean.cityCode, clean.address,
                 clean.phone, clean.opensAt, clean.closesAt, clean.closedNote, clean.openingNote,
                 clean.checkinOpensMinutes, clean.lateEntryMinutes, clean.sortOrder, clean.projectSummary,
-                version, at) != 1) {
+                clean.longitude, clean.latitude, clean.locationName, clean.arrivalNote, version, at) != 1) {
             throw new OpsException(VenueOpsError.VERSION_CONFLICT);
         }
         replaceInfoItems(venueId, clean.infoItems, at);
@@ -519,11 +543,11 @@ public class VenueOpsService {
     }
 
     private UUID insertProject(UUID venueId, UUID idempotencyKey, ProjectDraft draft, Operator operator) {
-        CleanProject clean = cleanProject(draft);
+        CleanProject clean = cleanProject(draft, null);
         UUID projectId = UUID.randomUUID();
         OffsetDateTime at = now();
-        mapper.insertProject(projectId, venueId, clean.name, clean.durationMinutes, clean.minAge, clean.capacity,
-                clean.limitNote, clean.priceAmountMinor, clean.sortOrder, idempotencyKey, at);
+        mapper.insertProject(projectId, venueId, clean.name, clean.coverUrl, clean.durationMinutes, clean.minAge,
+                clean.capacity, clean.limitNote, clean.priceAmountMinor, clean.sortOrder, idempotencyKey, at);
         mapper.touchVenue(venueId, at);
         record(venueId, "PROJECT", projectId, "CREATE", "新建项目“" + clean.name + "”（" + describe(clean) + "）",
                 operator, at);
@@ -535,10 +559,10 @@ public class VenueOpsService {
                                             Operator operator) {
         requireVenue(mapper.lockVenue(require(venueId)));
         ProjectRow current = lockProject(venueId, projectId, version);
-        CleanProject clean = cleanProject(draft);
+        CleanProject clean = cleanProject(draft, current.coverUrl());
         OffsetDateTime at = now();
-        if (mapper.updateProject(venueId, projectId, clean.name, clean.durationMinutes, clean.minAge, clean.capacity,
-                clean.limitNote, clean.priceAmountMinor, clean.sortOrder, version, at) != 1) {
+        if (mapper.updateProject(venueId, projectId, clean.name, clean.coverUrl, clean.durationMinutes, clean.minAge,
+                clean.capacity, clean.limitNote, clean.priceAmountMinor, clean.sortOrder, version, at) != 1) {
             throw new OpsException(VenueOpsError.VERSION_CONFLICT);
         }
         mapper.touchVenue(venueId, at);
@@ -575,7 +599,7 @@ public class VenueOpsService {
 
     // ---- 场次 ----
 
-    /** 一个项目在 from–to（北京时间日期，含两端；不传时从今天起 14 天）里的场次，含停售和已取消的。 */
+    /** 一个项目在 from–to（北京时间日期，含两端；不传时从今天起 14 天）里的场次，含停售、不含已取消。 */
     @Transactional(readOnly = true)
     public List<OpsVenueSessionView> sessions(UUID venueId, UUID projectId, String from, String to) {
         requireVenue(mapper.findVenue(require(venueId)));
@@ -648,6 +672,104 @@ public class VenueOpsService {
             record(venueId, "PROJECT", projectId, "GENERATE", summary, operator, now);
         }
         return new OpsVenueSessionsGeneratedView(toCreate.size(), skippedExisting, skippedPast);
+    }
+
+    @Transactional
+    public OpsVenueSessionView createSession(UUID venueId, UUID projectId, SessionDraft draft, Operator operator) {
+        requireVenue(mapper.lockVenue(require(venueId)));
+        require(projectId);
+        OffsetDateTime now = now();
+        ProjectRow project = mapper.lockProject(venueId, projectId, now);
+        if (project == null) {
+            throw new OpsException(VenueOpsError.NOT_FOUND);
+        }
+        CleanSession clean = cleanSession(draft);
+        if (!now.isBefore(clean.startsAt)) {
+            throw new IllegalArgumentException("场次开始时间必须晚于当前时间");
+        }
+        if (mapper.existsSessionAt(projectId, clean.startsAt, null)) {
+            throw new OpsException(VenueOpsError.SESSION_DUPLICATE);
+        }
+        UUID sessionId = UUID.randomUUID();
+        mapper.insertSessionWithId(sessionId, projectId, clean.startsAt, clean.endsAt, clean.capacity, now);
+        mapper.touchVenue(venueId, now);
+        String summary = "给“" + project.name() + "”新增场次 "
+                + WHEN.format(clean.startsAt.atZoneSameInstant(VENUE_ZONE)) + "–"
+                + WHEN.format(clean.endsAt.atZoneSameInstant(VENUE_ZONE)) + "，名额 " + clean.capacity + " 人";
+        record(venueId, "SESSION", sessionId, "CREATE", summary, operator, now);
+        return session(mapper.lockSession(venueId, sessionId));
+    }
+
+    @Transactional
+    public OpsVenueSessionView updateSession(UUID venueId, UUID sessionId, SessionDraft draft, Integer version,
+                                             Operator operator) {
+        requireVersion(version);
+        requireVenue(mapper.lockVenue(require(venueId)));
+        require(sessionId);
+        SessionRow current = mapper.lockSession(venueId, sessionId);
+        if (current == null) {
+            throw new OpsException(VenueOpsError.NOT_FOUND);
+        }
+        OffsetDateTime now = now();
+        ProjectRow project = mapper.lockProject(venueId, current.projectId(), now);
+        if (project == null) {
+            throw new OpsException(VenueOpsError.NOT_FOUND);
+        }
+        if (current.version() != version) {
+            throw new OpsException(VenueOpsError.VERSION_CONFLICT);
+        }
+        VenueSessionOpsStatus status = VenueSessionOpsStatus.valueOf(current.status());
+        requireStatus(status != VenueSessionOpsStatus.CANCELLED);
+        if (!now.isBefore(current.startsAt())) {
+            throw new OpsException(VenueOpsError.SESSION_STARTED);
+        }
+        CleanSession clean = cleanSession(draft);
+        boolean timeChanged = !clean.startsAt.toInstant().equals(current.startsAt().toInstant())
+                || !clean.endsAt.toInstant().equals(current.endsAt().toInstant());
+        if ((current.activeBookingCount() > 0 || current.bookedCount() > 0) && timeChanged) {
+            throw new OpsException(VenueOpsError.SESSION_HAS_BOOKINGS);
+        }
+        if (clean.capacity < current.bookedCount()) {
+            throw new OpsException(VenueOpsError.SESSION_CAPACITY_BELOW_BOOKED);
+        }
+        if (timeChanged) {
+            if (!now.isBefore(clean.startsAt)) {
+                throw new IllegalArgumentException("场次开始时间必须晚于当前时间");
+            }
+            if (!clean.startsAt.toInstant().equals(current.startsAt().toInstant())
+                    && mapper.existsSessionAt(current.projectId(), clean.startsAt, sessionId)) {
+                throw new OpsException(VenueOpsError.SESSION_DUPLICATE);
+            }
+        }
+        if (mapper.updateSession(sessionId, clean.startsAt, clean.endsAt, clean.capacity, version, now) != 1) {
+            throw new OpsException(VenueOpsError.VERSION_CONFLICT);
+        }
+        mapper.touchVenue(venueId, now);
+        String summary = "修改“" + project.name() + "”场次为 "
+                + WHEN.format(clean.startsAt.atZoneSameInstant(VENUE_ZONE)) + "–"
+                + WHEN.format(clean.endsAt.atZoneSameInstant(VENUE_ZONE)) + "，名额 " + clean.capacity + " 人";
+        record(venueId, "SESSION", sessionId, "UPDATE", summary, operator, now);
+        return session(mapper.lockSession(venueId, sessionId));
+    }
+
+    private record CleanSession(OffsetDateTime startsAt, OffsetDateTime endsAt, int capacity) {
+    }
+
+    private static CleanSession cleanSession(SessionDraft draft) {
+        if (draft == null || draft.startsAt() == null || draft.endsAt() == null || draft.capacity() == null) {
+            throw new IllegalArgumentException("场次起止时间和名额必填");
+        }
+        OffsetDateTime startsAt = draft.startsAt().truncatedTo(ChronoUnit.MINUTES);
+        OffsetDateTime endsAt = draft.endsAt().truncatedTo(ChronoUnit.MINUTES);
+        if (!endsAt.isAfter(startsAt)) {
+            throw new IllegalArgumentException("结束时间必须晚于开始时间");
+        }
+        long minutes = Duration.between(startsAt, endsAt).toMinutes();
+        if (minutes < MIN_DURATION || minutes > MAX_SESSION_DURATION) {
+            throw new IllegalArgumentException("场次时长须在 " + MIN_DURATION + " 分钟到 " + MAX_SESSION_DURATION + " 分钟之间");
+        }
+        int capacity = bounded(draft.capacity(), 1, MAX_CAPACITY, "capacity");
+        return new CleanSession(startsAt, endsAt, capacity);
     }
 
     @Transactional
@@ -818,8 +940,12 @@ public class VenueOpsService {
             String importedStatus = venue.status() == null ? null : venue.status().strip();
             VenueOpsStatus status = "DRAFT".equalsIgnoreCase(importedStatus) ? VenueOpsStatus.OFFLINE
                     : OpsText.enumValue(VenueOpsStatus.class, importedStatus, "status");
+            String city = cityCode(venue.cityCode());
+            if (venue.longitude() != null || venue.latitude() != null) {
+                new MeetingPoint(city, venue.longitude(), venue.latitude());
+            }
             int saved = mapper.upsertVenue(venueId, venue.operatorId(), name, OpsText.httpsUrl(venue.coverUrl(), "coverUrl"),
-                    cityCode(venue.cityCode()), OpsText.required(venue.address(), MAX_ADDRESS, "address"),
+                    city, OpsText.required(venue.address(), MAX_ADDRESS, "address"),
                     venue.longitude(), venue.latitude(), OpsText.optional(venue.phone(), MAX_PHONE, "phone"),
                     OpsText.optional(venue.openingNote(), 120, "openingNote"), venue.sortOrder(), status.name(), at);
             if (saved != 1) throw new OpsException(VenueOpsError.NOT_FOUND);
@@ -985,7 +1111,7 @@ public class VenueOpsService {
                               String coverUrl, String address, String phone, String opensAt, String closesAt,
                               String closedNote, String openingNote, int checkinOpensMinutes,
                               Integer lateEntryMinutes, int sortOrder, List<InfoItemDraft> infoItems,
-                              String projectSummary) {
+                              String projectSummary, Double longitude, Double latitude, String locationName, String arrivalNote) {
     }
 
     private CleanVenue cleanVenue(VenueDraft draft, VenueRow current) {
@@ -1036,9 +1162,31 @@ public class VenueOpsService {
                 .toList();
         // S4-4：首页“附近场馆”卡片的项目摘要；不填时 App 用启用的前三个项目名。
         String projectSummary = OpsText.optional(draft.projectSummary(), MAX_PROJECT_SUMMARY, "projectSummary");
+        NavigationDraft navigation = draft.navigation();
+        boolean sameAddress = current != null && cityCode.equals(current.cityCode()) && address.equals(current.address());
+        MeetingPoint previousPoint = sameAddress ? meetingPoint(current) : null;
+        boolean pointSpecified = navigation != null && navigation.pointSpecified();
+        boolean samePoint = !pointSpecified || Objects.equals(navigation.meetingPoint(), previousPoint);
+        String locationName = navigation == null || navigation.locationName() == null
+                ? (sameAddress && samePoint ? current.locationName() : null)
+                : OpsText.optional(navigation.locationName(), MAX_NAME, "locationName");
+        boolean samePlace = sameAddress && samePoint && Objects.equals(locationName, current.locationName());
+        MeetingPoint point = pointSpecified ? navigation.meetingPoint() : (samePlace ? previousPoint : null);
+        if (point != null && !cityCode.equals(point.cityCode())) {
+            throw new IllegalArgumentException("meeting point belongs to a different city");
+        }
+        String arrivalNote = navigation == null || navigation.arrivalNote() == null
+                ? (samePlace ? current.arrivalNote() : null)
+                : OpsText.optional(navigation.arrivalNote(), 240, "arrivalNote");
         return new CleanVenue(draft.operatorId(), operatorName, name, cityCode, cityName, coverUrl, address, phone,
                 opensAt, closesAt, closedNote, openingNote, checkinOpens, lateEntry, sortOrder, infoItems,
-                projectSummary);
+                projectSummary, point == null ? null : point.longitude(), point == null ? null : point.latitude(),
+                locationName, arrivalNote);
+    }
+
+    private static MeetingPoint meetingPoint(VenueRow venue) {
+        return venue.longitude() == null || venue.latitude() == null ? null
+                : new MeetingPoint(venue.cityCode(), venue.longitude(), venue.latitude());
     }
 
     /** “09:30–18:00 · 周一闭馆”。 */
@@ -1046,11 +1194,11 @@ public class VenueOpsService {
         return opensAt + "–" + closesAt + (closedNote == null ? "" : " · " + closedNote);
     }
 
-    private record CleanProject(String name, int durationMinutes, long priceAmountMinor, Integer minAge,
-                                int capacity, String limitNote, int sortOrder) {
+    private record CleanProject(String name, String coverUrl, int durationMinutes, long priceAmountMinor,
+                                Integer minAge, int capacity, String limitNote, int sortOrder) {
     }
 
-    private static CleanProject cleanProject(ProjectDraft draft) {
+    private static CleanProject cleanProject(ProjectDraft draft, String existingCover) {
         if (draft == null) {
             throw new IllegalArgumentException("project is required");
         }
@@ -1063,6 +1211,7 @@ public class VenueOpsService {
         }
         return new CleanProject(
                 OpsText.required(draft.name(), MAX_NAME, "name"),
+                OpsText.mediaUrl(draft.coverUrl(), existingCover, "coverUrl"),
                 bounded(draft.durationMinutes(), MIN_DURATION, MAX_DURATION, "durationMinutes"),
                 price,
                 draft.minAge() == null ? null : bounded(draft.minAge(), 0, MAX_AGE, "minAge"),
@@ -1103,7 +1252,7 @@ public class VenueOpsService {
     private OpsVenueDetailView detail(VenueRow row) {
         OffsetDateTime now = now();
         List<OpsVenueProjectView> projects = mapper.findProjects(row.venueId(), now).stream()
-                .map(project -> new OpsVenueProjectView(project.projectId(), project.name(),
+                .map(project -> new OpsVenueProjectView(project.projectId(), project.name(), project.coverUrl(),
                         project.durationMinutes(), project.priceAmountMinor(), project.minAge(), project.capacity(),
                         project.limitNote(), project.sortOrder(), VenueItemStatus.valueOf(project.status()),
                         project.upcomingSessionCount(), project.nextSessionAt(), project.version()))
@@ -1122,7 +1271,8 @@ public class VenueOpsService {
                 mapper.findInfoItems(row.venueId()).stream()
                         .map(item -> new OpsVenueInfoItemView(item.label(), item.content()))
                         .toList(),
-                projects, devices, publishMissing(row, now), row.updatedAt(), row.version(), row.projectSummary());
+                projects, devices, publishMissing(row, now), row.updatedAt(), row.version(), row.projectSummary(),
+                meetingPoint(row), row.locationName(), row.arrivalNote());
     }
 
     /** 现在上线还差哪些：封面、营业时间、启用的项目、没开始的在售场次。 */

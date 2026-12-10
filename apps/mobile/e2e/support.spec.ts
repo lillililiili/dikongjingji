@@ -28,7 +28,7 @@ import {
 } from './support/trade-fixtures'
 
 // 客服会话、设置与公共页（G1，计划 §26）：商品“咨询”进商家会话、带商品卡片、发卡片和文字、商家用受权接口回复、
-// 轮询看到回复、“消息”里的会话未读和客服消息、点开即已读；帮助页进平台客服，dev-support 回复；专业服务详情进
+// 实时收到回复、“消息”里的会话未读和客服消息、点开即已读；帮助页进平台客服，dev-support 回复；专业服务详情进
 // 服务商会话，dev-provider 回复；提交反馈；设置 → 退出登录 → 游客“我的”；协议与规则、关于；分享复制链接；
 // 商品详情不预选不能在线收款的商家。真实后端；跑完删掉 dev-customer 这次建的会话、消息、客服消息和反馈。
 const BUY_PRODUCT = 'c2000000-0000-4000-8000-000000000101'
@@ -38,8 +38,8 @@ const UNPAID_DOG_OFFER = offerId('401', '6')
 const AERIAL_PARK = 'f2100000-0000-4000-8000-000000000001'
 const visualOutput = resolve(PLANNING, 'support/visual')
 const compareOutput = resolve(PLANNING, 'style-compare/support')
-// Replies arrive through polling every 10 seconds.
-const POLL_WAIT = 25_000
+// Allow time for reconnect on slower test hosts.
+const REPLY_TIMEOUT = 25_000
 
 let buyer: Session
 let merchant: Session
@@ -103,7 +103,7 @@ test.describe('客服会话、设置与公共页', () => {
     if (since && databaseAvailable()) purgeBuyerSupport(since)
   })
 
-  test('SUP-001 商品“咨询”进商家会话：发商品卡片和文字，商家回复后轮询看到；“消息”里有未读和客服消息，点开即已读', async ({ page, request }) => {
+  test('SUP-001 商品“咨询”进商家会话：发商品卡片和文字，收到商家工作台回复；“消息”里有未读和客服消息，点开即已读', async ({ page, request }) => {
     test.setTimeout(120_000)
     await signIn(page, buyer)
     await page.goto(`/#/pages/mall/product?productId=${BUY_PRODUCT}&cityCode=${CITY}`)
@@ -129,7 +129,7 @@ test.describe('客服会话、设置与公共页', () => {
     await expect(page.getByTestId('support-message-2')).toHaveText('物流到哪了？')
     await expect(page.getByTestId('support-message-2')).toHaveAttribute('data-mine', 'true')
 
-    // The merchant answers from its desk; the open page picks it up by polling and reads it.
+    // The merchant answers from its desk; the open page receives the change and marks it read.
     const merchantList = await (await request.get(`${API}${PROVIDER_DESK}`, { headers: merchant.headers })).json()
     expect(merchantList.items.find((item: { conversationId: string }) => item.conversationId === conversationId).unreadCount).toBe(2)
     const merchantPage = await page.context().newPage()
@@ -138,7 +138,7 @@ test.describe('客服会话、设置与公共页', () => {
     await merchantPage.getByRole('button', {name:'发送', exact:true}).click()
     await expect(merchantPage.locator('.thread__messages')).toContainText('今天 10:24 已从东营仓发出')
     await merchantPage.close()
-    await expect(page.getByTestId('support-message-3')).toContainText('今天 10:24 已从东营仓发出', { timeout: POLL_WAIT })
+    await expect(page.getByTestId('support-message-3')).toContainText('今天 10:24 已从东营仓发出', { timeout: REPLY_TIMEOUT })
     await expect(page.getByTestId('support-message-3')).toHaveAttribute('data-mine', 'false')
     await expect.poll(async () => (await unreadOf(conversationId)).unread).toBe(0)
     await expect.poll(async () => (await unreadOf(conversationId)).notices).toBe('R')
@@ -199,7 +199,7 @@ test.describe('客服会话、设置与公共页', () => {
     const desk = await (await request.get(`${API}${PLATFORM_DESK}`, { headers: support.headers })).json()
     expect(desk.items.some((item: { conversationId: string }) => item.conversationId === conversationId)).toBe(true)
     await deskReply(request, support, PLATFORM_DESK, conversationId, '请写明投诉对象和经过')
-    await expect(page.getByTestId('support-message-2')).toContainText('请写明投诉对象和经过', { timeout: POLL_WAIT })
+    await expect(page.getByTestId('support-message-2')).toContainText('请写明投诉对象和经过', { timeout: REPLY_TIMEOUT })
 
     await page.getByTestId('support-chat-peer-action').click()
     await expect(page.getByTestId('help-page')).toBeVisible()
@@ -221,7 +221,7 @@ test.describe('客服会话、设置与公共页', () => {
     await expect(page.getByTestId('support-card-1')).toContainText('专业服务')
 
     await deskReply(request, provider, PROVIDER_DESK, conversationId, '可以，周三上午有档期')
-    await expect(page.getByTestId('support-message-2')).toContainText('可以，周三上午有档期', { timeout: POLL_WAIT })
+    await expect(page.getByTestId('support-message-2')).toContainText('可以，周三上午有档期', { timeout: REPLY_TIMEOUT })
     // Another provider's desk does not see it.
     const merchantDesk = await request.get(`${API}${PROVIDER_DESK}/${conversationId}/messages`, { headers: merchant.headers })
     expect(merchantDesk.status()).toBe(404)

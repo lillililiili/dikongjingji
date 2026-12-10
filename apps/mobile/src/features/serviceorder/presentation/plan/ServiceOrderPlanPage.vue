@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { computed, ref, watch } from 'vue'
 
 import { openSupportChat } from '@/features/support/application/support-entry'
@@ -162,6 +163,7 @@ function openProvider(providerId: string): void {
 
         <view class="so-plan__card so-plan__pay" data-testid="service-order-plan-payment">
           <text class="so-plan__card-title so-plan__card-title--tight">付款</text>
+          <OrderOwnerRow v-if="bar.kind === 'PAY'" :access-token="accessToken" :refresh-key="refreshKey" :order-id="order.payment.pendingTradeOrderId" />
           <view class="so-plan__pay-row">
             <view class="so-plan__pay-copy">
               <text class="so-plan__pay-name">{{ view.payment.name }}</text>

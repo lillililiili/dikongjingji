@@ -17,7 +17,7 @@ public final class VenueImport {
 
     /**
      * 一个场馆。infoItems、devices 为 null 表示这一批没带那张表，原有的不动；给了（可以是空的）就整份替换。
-     * longitude、latitude 都给了才写位置，否则位置清空。
+     * 经纬度必须成对提供；未提供时，地址及城市保持不变的已有场馆沿用原坐标。
      */
     public record Venue(UUID venueId, String reference, UUID operatorId, String name, String coverUrl, String cityCode,
                         String address, Double longitude, Double latitude, String phone, String openingNote,

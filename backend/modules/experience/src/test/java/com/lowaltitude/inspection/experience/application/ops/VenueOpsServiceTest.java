@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -25,11 +26,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.DeviceDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.InfoItemDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.InitialProject;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.MeetingPoint;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.NavigationDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.ProjectDraft;
+import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.SessionDraft;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.SessionPlan;
 import com.lowaltitude.inspection.experience.application.ops.VenueOpsViews.VenueDraft;
 import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueOpsMapper;
@@ -40,6 +45,9 @@ import com.lowaltitude.inspection.ops.common.CatalogServiceReferences;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 
 /** 运营端“场馆与设备”的规则：上线前必填、版本号、幂等新建、周模板展开与跳过、场次停售与取消、关联商品、留痕。 */
@@ -100,6 +108,50 @@ class VenueOpsServiceTest {
         assertRejected(VenueOpsError.NOT_FOUND, () -> service.deleteVenue(VENUE, 2, OPERATOR));
     }
 
+    static Stream<Arguments> navigationEdits() {
+        String address = "东营区示例路 66 号";
+        return Stream.of(
+                arguments(address, null, 118.5823, 37.4487, "东门", "一楼集合"),
+                arguments("北一路 124 号", null, null, null, null, null),
+                arguments(address, new NavigationDraft(false, null, "西门", null), null, null, "西门", null),
+                arguments(address, new NavigationDraft(true, null, "", ""), null, null, null, null),
+                arguments(address, new NavigationDraft(true, new MeetingPoint("370500", 118.59, 37.45), "东门", null),
+                        118.59, 37.45, "东门", null),
+                arguments(address, new NavigationDraft(true, new MeetingPoint("370500", 118.59, 37.45), null, null),
+                        118.59, 37.45, null, null),
+                arguments(address, new NavigationDraft(true, new MeetingPoint("370500", 118.5823, 37.4487), null, null),
+                        118.5823, 37.4487, "东门", "一楼集合"),
+                arguments("北一路 124 号", new NavigationDraft(true,
+                                new MeetingPoint("370500", 118.582321, 37.448765), "南门", "前台登记"),
+                        118.582321, 37.448765, "南门", "前台登记"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("navigationEdits")
+    void editsKeepOrReplaceNavigationAccordingToTheSelectedPlace(String address, NavigationDraft navigation,
+                                         Double longitude, Double latitude, String locationName, String arrivalNote) {
+        var existing = venue(VENUE, "OFFLINE", null, null, 2);
+        when(mapper.lockVenue(VENUE)).thenReturn(existing);
+        when(mapper.findVenue(VENUE)).thenReturn(existing);
+        when(mapper.updateVenue(eq(VENUE), eq(OPERATOR_ORG), eq("场馆"), isNull(), eq("370500"), eq(address),
+                isNull(), isNull(), isNull(), isNull(), isNull(), eq(30), isNull(), eq(0), isNull(),
+                eq(longitude), eq(latitude), eq(locationName), eq(arrivalNote), eq(2), any())).thenReturn(1);
+        var draft = new VenueDraft(OPERATOR_ORG, "场馆", "370500", null, address, null, null, null, null,
+                null, null, null, null, null, null, null, navigation);
+        service.updateVenue(VENUE, draft, 2, OPERATOR);
+    }
+
+    @Test
+    void rejectsPointsInAnotherCityAndMalformedCoordinates() {
+        var draft = new VenueDraft(OPERATOR_ORG, "场馆", "370500", null, "北一路", null, null, null, null,
+                null, null, null, null, null, null, null,
+                new NavigationDraft(true, new MeetingPoint("370100", 117.1, 36.6), null, null));
+        assertThatThrownBy(() -> service.createVenue(KEY, draft, OPERATOR)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MeetingPoint("370500", null, 37.4)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MeetingPoint("370500", 181.0, 37.4)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MeetingPoint("370500", 118.5, Double.NaN)).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void newVenuesAreOfflineWithGeneratedOpeningHoursAndARecord() {
         when(mapper.findVenue(any())).thenAnswer(call -> venue(call.getArgument(0), "OFFLINE", null, "09:30", 0));
@@ -110,7 +162,8 @@ class VenueOpsServiceTest {
         ArgumentCaptor<UUID> id = ArgumentCaptor.forClass(UUID.class);
         verify(mapper).insertVenue(id.capture(), eq(OPERATOR_ORG), eq("东营低空与机器人体验馆"), isNull(), eq("370500"),
                 eq("东营区示例路 66 号"), eq("0546-8000 0000"), eq("09:30"), eq("18:00"), eq("周一闭馆"),
-                eq("09:30–18:00 · 周一闭馆"), eq(30), eq(10), eq(0), eq(KEY), eq("模拟飞行 · 机器人编程"), any());
+                eq("09:30–18:00 · 周一闭馆"), eq(30), eq(10), eq(0), eq(KEY), eq("模拟飞行 · 机器人编程"),
+                isNull(), isNull(), isNull(), isNull(), any());
         verify(mapper).insertInfoItem(id.getValue(), "入口", "东门入场，西门离场", 10, OffsetDateTime.ofInstant(NOW,
                 ZoneOffset.UTC));
         verify(mapper).insertChange(eq(id.getValue()), eq("VENUE"), eq(id.getValue()), eq("CREATE"),
@@ -134,9 +187,10 @@ class VenueOpsServiceTest {
         UUID venueId = result.venue().venueId();
         assertThat(result.venue().status().name()).isEqualTo("OFFLINE");
         verify(mapper).insertVenue(eq(venueId), eq(OPERATOR_ORG), eq("体验馆"), isNull(), eq("370500"), eq("北一路"),
-                isNull(), isNull(), isNull(), isNull(), isNull(), eq(30), isNull(), eq(100), eq(KEY), isNull(), any());
+                isNull(), isNull(), isNull(), isNull(), isNull(), eq(30), isNull(), eq(100), eq(KEY), isNull(),
+                isNull(), isNull(), isNull(), isNull(), any());
         var projectId = ArgumentCaptor.forClass(UUID.class);
-        verify(mapper).insertProject(projectId.capture(), eq(venueId), eq("机器人体验"), eq(30), isNull(), eq(8),
+        verify(mapper).insertProject(projectId.capture(), eq(venueId), eq("机器人体验"), isNull(), eq(30), isNull(), eq(8),
                 isNull(), eq(0L), eq(10), any(), any());
         verify(mapper).insertSession(eq(projectId.getValue()), any(), any(), eq(6), any());
         verify(mapper).insertDevice(any(), eq(venueId), eq("ROBOT"), eq("编程机器人"), isNull(), isNull(),
@@ -153,7 +207,7 @@ class VenueOpsServiceTest {
         assertThat(replay.created()).isFalse();
         assertThat(replay.venue().venueId()).isEqualTo(VENUE);
         verify(mapper, never()).insertVenue(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                anyInt(), any(), anyInt(), any(), any(), any());
+                anyInt(), any(), anyInt(), any(), any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -317,6 +371,60 @@ class VenueOpsServiceTest {
     }
 
     @Test
+    void customSessionsCanBeCreatedAndEditedWhileProtectingBookedTimesAndSeats() {
+        when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "PUBLISHED", "https://cdn.example.com/v.jpg", "09:30", 1));
+        when(mapper.lockProject(eq(VENUE), eq(PROJECT), any())).thenReturn(project("ACTIVE", 1));
+
+        OffsetDateTime starts = OffsetDateTime.parse("2026-11-25T10:00:00+08:00");
+        OffsetDateTime ends = OffsetDateTime.parse("2026-11-25T11:30:00+08:00");
+        when(mapper.existsSessionAt(PROJECT, starts.truncatedTo(java.time.temporal.ChronoUnit.MINUTES), null))
+                .thenReturn(false)
+                .thenReturn(true);
+        when(mapper.lockSession(eq(VENUE), any())).thenAnswer(inv -> new SessionRow(inv.getArgument(1), PROJECT,
+                starts.withOffsetSameInstant(ZoneOffset.UTC), ends.withOffsetSameInstant(ZoneOffset.UTC),
+                12, 0, 0, "ACTIVE", 0));
+
+        var created = service.createSession(VENUE, PROJECT, new SessionDraft(starts, ends, 12), OPERATOR);
+        assertThat(created.capacity()).isEqualTo(12);
+        verify(mapper).insertSessionWithId(any(), eq(PROJECT), any(), any(), eq(12), any());
+        verify(mapper).insertChange(eq(VENUE), eq("SESSION"), any(), eq("CREATE"),
+                eq("给“机器人避障闯关”新增场次 2026-11-25 10:00–2026-11-25 11:30，名额 12 人"), any(), any(), any());
+
+        assertRejected(VenueOpsError.SESSION_DUPLICATE,
+                () -> service.createSession(VENUE, PROJECT, new SessionDraft(starts, ends, 12), OPERATOR));
+        assertThatThrownBy(() -> service.createSession(VENUE, PROJECT,
+                new SessionDraft(OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC), ends, 8), OPERATOR))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.createSession(VENUE, PROJECT,
+                new SessionDraft(starts, starts.plusMinutes(3), 8), OPERATOR))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // 已有预约（3 人）：不能改时间、名额不能降到 2，但可以保持时间不变把名额调到 10。
+        OffsetDateTime bookedStart = OffsetDateTime.parse("2026-11-26T02:00:00Z");
+        OffsetDateTime bookedEnd = OffsetDateTime.parse("2026-11-26T02:30:00Z");
+        when(mapper.lockSession(VENUE, SESSION)).thenReturn(new SessionRow(SESSION, PROJECT, bookedStart, bookedEnd,
+                8, 3, 2, "ACTIVE", 2));
+        assertRejected(VenueOpsError.SESSION_HAS_BOOKINGS, () -> service.updateSession(VENUE, SESSION,
+                new SessionDraft(bookedStart.plusHours(1), bookedEnd.plusHours(1), 8), 2, OPERATOR));
+        assertRejected(VenueOpsError.SESSION_CAPACITY_BELOW_BOOKED, () -> service.updateSession(VENUE, SESSION,
+                new SessionDraft(bookedStart, bookedEnd, 2), 2, OPERATOR));
+
+        when(mapper.updateSession(eq(SESSION), eq(bookedStart), eq(bookedEnd), eq(10), eq(2), any())).thenReturn(1);
+        service.updateSession(VENUE, SESSION, new SessionDraft(bookedStart, bookedEnd, 10), 2, OPERATOR);
+        verify(mapper).updateSession(eq(SESSION), eq(bookedStart), eq(bookedEnd), eq(10), eq(2), any());
+
+        // 无预约：可同时改起止时间与名额。
+        when(mapper.lockSession(VENUE, SESSION)).thenReturn(new SessionRow(SESSION, PROJECT, bookedStart, bookedEnd,
+                8, 0, 0, "STOPPED", 3));
+        OffsetDateTime movedStart = OffsetDateTime.parse("2026-11-27T06:00:00Z");
+        OffsetDateTime movedEnd = OffsetDateTime.parse("2026-11-27T07:00:00Z");
+        when(mapper.existsSessionAt(PROJECT, movedStart, SESSION)).thenReturn(false);
+        when(mapper.updateSession(eq(SESSION), eq(movedStart), eq(movedEnd), eq(6), eq(3), any())).thenReturn(1);
+        service.updateSession(VENUE, SESSION, new SessionDraft(movedStart, movedEnd, 6), 3, OPERATOR);
+        verify(mapper).updateSession(eq(SESSION), eq(movedStart), eq(movedEnd), eq(6), eq(3), any());
+    }
+
+    @Test
     void devicesLinkOnlyProductsSoldInTheVenueCity() {
         when(mapper.lockVenue(VENUE)).thenReturn(venue(VENUE, "OFFLINE", null, null, 1));
         when(mapper.findVenue(VENUE)).thenReturn(venue(VENUE, "OFFLINE", null, null, 1));
@@ -346,10 +454,10 @@ class VenueOpsServiceTest {
                     .isInstanceOf(IllegalArgumentException.class);
         }
         when(mapper.lockProject(eq(VENUE), eq(PROJECT), any())).thenReturn(project("ACTIVE", 2));
-        when(mapper.updateProject(eq(VENUE), eq(PROJECT), anyString(), anyInt(), any(), anyInt(), any(),
-                eq(4900L), anyInt(), eq(2), any())).thenReturn(1);
-        service.updateProject(VENUE, PROJECT, new ProjectDraft("机器人避障闯关", 30, 4900L, 6, 8, null, 10), 2,
-                OPERATOR);
+        when(mapper.updateProject(eq(VENUE), eq(PROJECT), anyString(), eq("https://cdn.example.com/project.jpg"),
+                anyInt(), any(), anyInt(), any(), eq(4900L), anyInt(), eq(2), any())).thenReturn(1);
+        service.updateProject(VENUE, PROJECT, new ProjectDraft("机器人避障闯关", "https://cdn.example.com/project.jpg",
+                30, 4900L, 6, 8, null, 10), 2, OPERATOR);
         verify(mapper).insertChange(eq(VENUE), eq("PROJECT"), eq(PROJECT), eq("UPDATE"),
                 eq("修改项目“机器人避障闯关”（30 分钟 · ¥49.00 · 每场 8 人），价格改动只影响之后的新预约"),
                 any(), any(), any());
@@ -367,11 +475,11 @@ class VenueOpsServiceTest {
         return new VenueRow(id, "东营低空与机器人体验馆", OPERATOR_ORG, "东营低空与机器人体验馆", "370500", coverUrl,
                 "东营区示例路 66 号", "0546-8000 0000", opensAt, opensAt == null ? null : "18:00", "周一闭馆",
                 opensAt == null ? null : opensAt + "–18:00 · 周一闭馆", 30, 10, 0, status, null,
-                OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC), version, null);
+                OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC), version, null, 118.5823, 37.4487, "东门", "一楼集合");
     }
 
     private static ProjectRow project(String status, int version) {
-        return new ProjectRow(PROJECT, "机器人避障闯关", 30, 3900, 6, 8, null, 10, status, 3, null, version);
+        return new ProjectRow(PROJECT, "机器人避障闯关", null, 30, 3900, 6, 8, null, 10, status, 3, null, version);
     }
 
     private static SessionRow session(String status, OffsetDateTime startsAt, int booked, long bookings, int version) {

@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { TRADE_PREVIEW_ENABLED } from '@/features/trade/application/trade-preview'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { providerCredentialLabel } from '@/shared/ui/qualification'
+import { findDueNode } from '../../shared/payment-view'
 import { openNodePayment } from '../../../application/service-flow/node-payment'
 import { resolveBusinessMediaUrl } from '../../../../../shared/http/business-media'
 import type {
@@ -195,6 +197,7 @@ async function runAction(): Promise<void> {
       </view>
 
       <view v-if="paymentCard" class="order-detail__card order-detail__payment" data-testid="order-detail-payment">
+        <OrderOwnerRow v-if="action?.kind === 'PAY'" :order-id="findDueNode(order)?.tradeOrderId" />
         <view class="order-detail__payment-head">
           <text class="order-detail__card-title">付款节点</text>
           <text class="order-detail__payment-total">合同金额 <text class="order-detail__payment-total-value">{{ paymentCard.totalText }}</text></text>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { computed } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
@@ -12,7 +13,7 @@ import type { CourseDetail } from '../../domain/course'
 const props = defineProps<{
   detail: CourseDetail
   coverUrl: string | null
-  signedIn: boolean
+  accessToken: string | null
   submitting: boolean
   // A refusal the server gave, already in words.
   message: string | null
@@ -61,12 +62,13 @@ const amountText = computed(() => formatCourseAmount(amount.value))
           </view>
         </view>
 
+        <OrderOwnerRow v-if="amount > 0" :access-token="accessToken" />
         <view class="buy-sheet__sum">
           <view class="buy-sheet__sum-row"><text class="buy-sheet__sum-key">课程金额</text><text>{{ amountText }}</text></view>
           <view class="buy-sheet__sum-row"><text class="buy-sheet__sum-key">运费</text><text>¥0</text></view>
         </view>
         <text class="buy-sheet__note">付款后 7 天内、还没开始学习付费课时，可在课程学习页申请全额退款。</text>
-        <view v-if="!signedIn" class="buy-sheet__guest" data-testid="course-buy-guest">
+        <view v-if="!accessToken" class="buy-sheet__guest" data-testid="course-buy-guest">
           <LineIcon name="person" :size="16" :stroke-width="2" color="#ba470b" />
           <text>未登录 · 点「去报名」先登录，登录后回到这里继续</text>
         </view>

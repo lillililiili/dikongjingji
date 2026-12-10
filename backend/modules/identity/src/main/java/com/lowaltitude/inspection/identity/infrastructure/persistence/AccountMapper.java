@@ -15,7 +15,7 @@ import org.apache.ibatis.annotations.Update;
  * 全部用绑定参数；“当前时间”由调用方传入；不删除任何行（作废、撤销、退出都只改状态）。
  * 读账号不读口令摘要；手机号只在本人相关的语句里读，给别人看时由服务打码。
  */
-public interface AccountMapper {
+public interface AccountMapper extends OrganizationCreditMapper {
 
     // ---------------------------------------------------------------- 短信验证码
 
@@ -131,7 +131,7 @@ public interface AccountMapper {
     @Select(USER_COLUMNS + " WHERE u.id = #{userId}")
     UserRow findUser(@Param("userId") UUID userId);
 
-    @Select(USER_COLUMNS + " WHERE u.id = #{userId} FOR UPDATE")
+    @Select(USER_COLUMNS + " WHERE u.id = #{userId} FOR NO KEY UPDATE")
     UserRow lockUser(@Param("userId") UUID userId);
 
     record PersonalRegistration(UUID userId, UUID organizationId) {}
@@ -406,20 +406,12 @@ public interface AccountMapper {
     UUID findEnterpriseByCreateKey(@Param("userId") UUID userId, @Param("createKey") UUID createKey);
 
     @Select("""
-            SELECT credit_code, o.organization_name
+            SELECT e.credit_code, o.organization_name
               FROM identity_enterprise e
               JOIN identity_organization o ON o.id = e.organization_id
              WHERE e.organization_id = #{organizationId}
             """)
     EnterpriseCreateRow findEnterpriseCreateFacts(@Param("organizationId") UUID organizationId);
-
-    @Select("""
-            SELECT count(*) > 0
-              FROM identity_enterprise
-             WHERE credit_code = #{creditCode}
-               AND status = 'ACTIVE'
-            """)
-    boolean isCreditCodeTaken(@Param("creditCode") String creditCode);
 
     @Select("""
             SELECT count(*)
@@ -514,7 +506,7 @@ public interface AccountMapper {
     int endMembership(@Param("organizationId") UUID organizationId, @Param("userId") UUID userId,
                       @Param("status") String status, @Param("endedBy") UUID endedBy, @Param("at") OffsetDateTime at);
 
-    /** 企业只剩本人时退出即解散：企业和它的机构都停用，待确认的邀请撤销。 */
+    /** 最后一位成员退出时关闭采购，保留共同主体。 */
     @Update("""
             UPDATE identity_enterprise
                SET status = 'DISSOLVED', version = version + 1, updated_at = #{at}
@@ -522,14 +514,6 @@ public interface AccountMapper {
                AND status = 'ACTIVE'
             """)
     int dissolveEnterprise(@Param("organizationId") UUID organizationId, @Param("at") OffsetDateTime at);
-
-    @Update("""
-            UPDATE identity_organization
-               SET status = 'DISABLED', version = version + 1, updated_at = #{at}
-             WHERE id = #{organizationId}
-               AND organization_type = 'CUSTOMER'
-            """)
-    int disableOrganization(@Param("organizationId") UUID organizationId, @Param("at") OffsetDateTime at);
 
     @Update("""
             UPDATE identity_enterprise_invitation

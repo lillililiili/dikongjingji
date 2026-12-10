@@ -2,6 +2,8 @@ package com.lowaltitude.inspection.rental.application;
 
 import java.util.UUID;
 
+import com.lowaltitude.inspection.identity.domain.AccountStatePort;
+import com.lowaltitude.inspection.identity.domain.CurrentIdentity;
 import com.lowaltitude.inspection.identity.domain.IdentityProfile;
 import com.lowaltitude.inspection.identity.domain.IdentityProfilePort;
 import org.springframework.http.ResponseEntity;
@@ -21,14 +23,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public final class RentalController {
 
-    private static final String CUSTOMER_ORGANIZATION = "CUSTOMER";
-
     private final RentalService service;
     private final IdentityProfilePort profiles;
+    private final AccountStatePort accountState;
 
-    public RentalController(RentalService service, IdentityProfilePort profiles) {
+    public RentalController(RentalService service, IdentityProfilePort profiles, AccountStatePort accountState) {
         this.service = service;
         this.profiles = profiles;
+        this.accountState = accountState;
     }
 
     /** 提交询价单。第一次 201，同一个幂等键重放 200。 */
@@ -105,17 +107,12 @@ public final class RentalController {
         return service.confirmReturn(RentalSubjects.customer(authentication).subjectId(), orderId);
     }
 
-    /** 询价身份：账号的默认组织是客户组织时记在组织名下（页面显示“企业 · 组织名”）；经办人是账号的显示名。 */
+    /** 新询价按本次选择的采购身份留存快照，经办人取账号显示名。 */
     private RentalLessee lessee(RentalSubjects.Subject subject) {
         IdentityProfile profile = profiles.findProfile(subject.subjectId())
                 .orElseThrow(() -> new RentalException(RentalException.Error.FORBIDDEN));
-        boolean organization = subject.organizationId() != null
-                && CUSTOMER_ORGANIZATION.equals(profile.organizationType())
-                && profile.organizationName() != null && !profile.organizationName().isBlank();
-        return new RentalLessee(
-                organization ? subject.organizationId() : null,
-                organization ? profile.organizationName() : null,
-                profile.displayName());
+        CurrentIdentity identity = accountState.currentIdentity(subject.subjectId());
+        return new RentalLessee(identity.enterpriseId(), identity.enterpriseName(), profile.displayName());
     }
 
     private static ResponseEntity<RentalInquiryView> withVersion(ResponseEntity.BodyBuilder builder,

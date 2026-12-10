@@ -90,12 +90,12 @@ class ExperienceHomeFeedTest {
     }
 
     private static VenueProjectView project(int number, String name) {
-        return new VenueProjectView(projectId(number), name, 30, 6, 8, null, 3900L, "CNY", true);
+        return new VenueProjectView(projectId(number), name, null, 30, 6, 8, null, 3900L, "CNY", true);
     }
 
     private static VenueDetailView detail(UUID id, List<VenueProjectView> projects) {
         return new VenueDetailView(id, "有场次的馆", null, "09:30–18:00", "示例路 66 号", null, null, null,
-                null, projects, List.of(), 0, new VenueCheckInRuleView(30, null));
+                null, projects, List.of(), 0, new VenueCheckInRuleView(30, null), null, null);
     }
 
     private static VenueSessionView session(String time, int capacity, int seatsLeft, VenueSessionStatus status) {

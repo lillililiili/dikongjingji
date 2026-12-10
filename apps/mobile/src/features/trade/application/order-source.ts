@@ -181,8 +181,7 @@ export function cashierLayout(order: TradeOrder): CashierLine[] {
   const rows = cashierRows(order)
   const orderNo = { key: 'order-no' } as const
   const payee = { key: 'payee' } as const
-  // S5-7 (boards CashierRental, CashierFirst and the enterprise frames): 付款主体 right after the
-  // payee, only when the order was placed as an enterprise.
+  // Show the owner captured on this order alongside its payee.
   const payer = payerRow(order)
   const afterPayee = payer ? [payee, payer] : [payee]
   if (isRentalOrder(order) && rows.length === 2) return [rows[0], ...afterPayee, rows[1], orderNo]
@@ -193,10 +192,10 @@ export function cashierLayout(order: TradeOrder): CashierLine[] {
   return [orderNo, ...afterPayee, ...rows]
 }
 
-/** 付款主体: 东营港务物流（企业身份）; nothing for a person, as the boards draw it. */
+/** Read the payer captured when the order was created, including when the user has since switched. */
 export function payerRow(order: TradeOrder): CashierRow | null {
-  if (order.payer?.type !== 'ENTERPRISE' || !order.payer.name) return null
-  return { key: 'payer', label: '付款主体', value: `${order.payer.name}（企业身份）` }
+  if (!order.payer) return null
+  return { key: 'payer', label: '本单归属', value: order.payer.type === 'ENTERPRISE' ? order.payer.name || '企业采购' : '个人' }
 }
 
 // The money of a business order goes to the organization through the platform's channel (C2); the

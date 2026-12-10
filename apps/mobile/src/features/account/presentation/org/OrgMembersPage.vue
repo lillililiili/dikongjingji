@@ -98,7 +98,7 @@ function sendInvite(): void {
   void run(async () => {
     if (inviteKind.value === 'PHONE') {
       const created = await identityAccountApi.invite(props.accessToken, props.enterpriseId, 'PHONE', phone.value)
-      return `已向 ${created.invitation.maskedPhone} 发送邀请，对方用这个手机号登录后在“我的 → 企业组织”确认`
+      return `已向 ${created.invitation.maskedPhone} 发送邀请，对方用这个手机号登录后在“我的 → 企业采购”确认`
     }
     const created = await identityAccountApi.invite(props.accessToken, props.enterpriseId, 'LINK')
     const link = invitationLinkPath(created.invitation.invitationId, created.inviteCode ?? '')
@@ -150,7 +150,7 @@ onMounted(load)
 
 <template>
   <view class="members" data-testid="org-members-page">
-    <AppPageHeader title="成员与角色" test-id="org-members" @back="emit('back')">
+    <AppPageHeader title="采购成员与角色" test-id="org-members" @back="emit('back')">
       <template #actions>
         <text class="members__head-name">{{ enterprise?.name }}</text>
       </template>
@@ -209,7 +209,7 @@ onMounted(load)
             <text :class="['members__role', { 'members__role--admin': role === 'ADMIN' }]">{{ ROLE_LABELS[role] }}</text>
             <text class="members__guide-text">{{ ROLE_GUIDE[role] }}</text>
           </view>
-          <text class="members__fine">企业至少保留一名管理员；被移除或退出后不能再以企业身份下单，已有的订单仍归企业所有。</text>
+          <text class="members__fine">企业至少保留一名管理员；被移除或退出后不能再代表企业下单，已有的订单仍归企业所有。</text>
         </view>
       </template>
     </view>
@@ -234,7 +234,7 @@ onMounted(load)
         <view class="members__field-label">加入后的角色</view>
         <view class="members__kinds"><text class="members__kind members__kind--on">成员</text></view>
         <text class="members__fine">{{ inviteKind === 'PHONE'
-          ? '对方用这个手机号登录后，在“我的 → 企业组织”确认加入；邀请 7 天内有效。管理员不能通过邀请设置。'
+          ? '对方用这个手机号登录后，在“我的 → 企业采购”确认加入；邀请 7 天内有效。管理员不能通过邀请设置。'
           : '生成一条只能用一次的邀请链接并复制，7 天内有效；拿到链接的人登录后确认加入。' }}</text>
         <view class="members__actions">
           <button class="members__ghost" @click="sheet = ''">取消</button>
@@ -276,7 +276,7 @@ onMounted(load)
     <ConfirmSheet
       v-if="sheet === 'remove' && current"
       :title="`确认移除 ${current.displayName}？`"
-      text="移除后对方不能再以企业身份下单和查看企业订单，已有的订单仍归企业所有。"
+      text="移除后对方不能再代表企业下单和查看企业订单，已有的订单仍归企业所有。"
       cancel-text="暂不移除"
       confirm-text="确认移除"
       :busy="busy"

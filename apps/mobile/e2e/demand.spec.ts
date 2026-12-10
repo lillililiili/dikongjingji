@@ -11,6 +11,7 @@ import {
   apiLogin,
   databaseAvailable,
   psql,
+  purchaseIdentity,
   type Session,
 } from './support/trade-fixtures'
 
@@ -197,7 +198,7 @@ test.describe('需求发布与报价比选', () => {
     if (databaseAvailable()) cleanup()
   })
 
-  test('DEM-001 入口：航拍“发布需求”、巡检“发布巡检需求”带上类型，“我的”里有需求与报价', async ({ page }) => {
+  test('DEM-001 入口：航拍“发布需求”、巡检“发布巡检需求”带上类型，“我的”里有需求与报价', async ({ page, request }) => {
     await signIn(page, buyer)
     await page.goto('/#/pages/home/index')
     await page.getByTestId('home-channel-service').click()
@@ -207,7 +208,8 @@ test.describe('需求发布与报价比选', () => {
     await expect(page.getByTestId('demand-publish')).toBeVisible()
     await expect(page.getByTestId('demand-type-value')).toHaveText('巡检')
     await expect(page.getByTestId('demand-deliverable-inspection_report')).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByTestId('demand-publisher')).toHaveText('以 东营示例物流公司 身份提交')
+    const actor = await purchaseIdentity(request, buyer)
+    await expect(page.getByTestId('demand-publisher')).toHaveText(`以 ${actor.enterpriseName ?? '个人'} 身份提交`)
     await page.getByTestId('demand-back').click()
 
     await page.getByTestId('service-type-aerial').click()
@@ -353,7 +355,7 @@ test.describe('需求发布与报价比选', () => {
     await expect(quoteCard.getByTestId('demand-quote-price')).toHaveText('¥18,600')
     await expect(quoteCard).toContainText('90 天')
     await expect(page.getByTestId('demand-summary')).toContainText('1 家已报价')
-    await expect(page.getByTestId('demand-header-badge')).toHaveText('企业 · 东营示例物流公司')
+    await expect(page.getByTestId('demand-header-badge')).toHaveText((await purchaseIdentity(request, buyer)).badge)
 
     const sorted = page.waitForRequest((sent) => sent.url().includes('/quotes?sort=PRICE'))
     await page.getByTestId('demand-sort-price').click()

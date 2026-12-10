@@ -10,7 +10,6 @@ import { usePagedList } from '@/core/ui/use-paged-list'
 
 import {
   createOrganizationApi,
-  ORGANIZATION_TYPE_OPTIONS,
   organizationTypeLabel,
   QUALIFICATION_STATUS_OPTIONS,
   qualificationStatus,
@@ -35,6 +34,12 @@ function created(detail: OpsOrganizationDetail): void {
   open(detail.organization.organizationId)
 }
 
+function searchExisting(keyword: string): void {
+  creating.value = false
+  Object.assign(list.filters, { keyword, type: '', qualificationStatus: '' })
+  void list.search()
+}
+
 onMounted(() => {
   void list.load()
 })
@@ -42,8 +47,8 @@ onMounted(() => {
 
 <template>
   <PageSection
-    title="入驻机构"
-    description="管理入驻商家、服务商、赛事主办方与场馆运营机构的档案、资质审核与操作员账号。"
+    title="机构管理"
+    description="同一家企业共用一份档案，在机构详情中分别管理经营业务和采购成员。"
   >
     <template #actions>
       <el-button type="primary" @click="creating = true">新建机构</el-button>
@@ -51,13 +56,14 @@ onMounted(() => {
 
     <el-form inline @submit.prevent="list.search()">
       <el-form-item label="机构">
-        <el-input v-model="list.filters.keyword" clearable maxlength="60" placeholder="名称或机构编码"
+        <el-input v-model="list.filters.keyword" clearable maxlength="60" placeholder="名称、机构编码或信用代码"
                   @clear="list.search()" />
       </el-form-item>
-      <el-form-item label="类型">
-        <el-select v-model="list.filters.type" clearable placeholder="全部" style="width: 130px" @change="list.search()">
-          <el-option v-for="option in ORGANIZATION_TYPE_OPTIONS" :key="option.value" :label="option.label"
-                     :value="option.value" />
+      <el-form-item label="业务">
+        <el-select v-model="list.filters.type" clearable placeholder="全部业务" style="width: 220px" @change="list.search()">
+          <el-option label="经营机构" value="PROVIDER" />
+          <el-option label="企业客户（未申请经营）" value="CUSTOMER" />
+          <el-option label="已开通采购（含经营机构）" value="PROCUREMENT" />
         </el-select>
       </el-form-item>
       <el-form-item label="资质">
@@ -94,8 +100,12 @@ onMounted(() => {
           <div class="code">{{ (row as OpsOrganization).organizationCode }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="类型" width="110">
-        <template #default="{ row }">{{ organizationTypeLabel((row as OpsOrganization).type) }}</template>
+      <el-table-column label="机构业务" min-width="180">
+        <template #default="{ row }">
+          {{ organizationTypeLabel(row.type) }}
+          <el-tag v-if="row.procurementEnabled" size="small" effect="plain">已开通采购</el-tag>
+          <span v-else-if="row.type === 'CUSTOMER'" class="code">待开通采购</span>
+        </template>
       </el-table-column>
       <el-table-column label="城市" width="110">
         <template #default="{ row }">{{ (row as OpsOrganization).cityName ?? '—' }}</template>
@@ -126,7 +136,8 @@ onMounted(() => {
     </PagedTable>
   </PageSection>
 
-  <OrganizationCreateDialog :api="api" :open="creating" @close="creating = false" @created="created" />
+  <OrganizationCreateDialog :api="api" :open="creating" @close="creating = false" @created="created"
+                            @existing="open" @search="searchExisting" />
 </template>
 
 <style scoped>

@@ -226,7 +226,7 @@ export function maskPhone(phone: string): string {
 export const ROLE_LABELS: Record<MemberRole, string> = { ADMIN: '管理员', MEMBER: '成员' }
 export const ROLE_GUIDE: Record<MemberRole, string> = {
   ADMIN: '管理成员和角色，可以移除成员',
-  MEMBER: '以企业身份下单、付款，查看企业订单，邀请成员',
+  MEMBER: '代表企业下单和付款，查看采购订单，邀请采购成员',
 }
 
 /** The grey line under a device: 东营 · 当前在线, or 东营 · 11/01 09:12 登录. */

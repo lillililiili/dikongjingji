@@ -31,5 +31,5 @@ onLoad((query?: Record<string, string | undefined>) => {
     @back="leaveAccountPage('mine')"
     @unauthorized="onAccountUnauthorized"
   />
-  <SupportUnavailable v-else-if="!ACCOUNT_PREVIEW_ENABLED" text="企业组织尚未开通" />
+  <SupportUnavailable v-else-if="!ACCOUNT_PREVIEW_ENABLED" text="企业采购尚未开通" />
 </template>

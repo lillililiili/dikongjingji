@@ -115,7 +115,7 @@ const people = computed<Kpi[]>(() => {
       label: '注册客户',
       value: formatCount(d.customers.total),
       change: null,
-      hint: `企业组织 ${formatCount(d.customers.enterprises)} 个`,
+      hint: `开通采购的企业 ${formatCount(d.customers.enterprises)} 家`,
     },
     {
       key: 'new',
@@ -133,7 +133,7 @@ const people = computed<Kpi[]>(() => {
     },
     {
       key: 'providers',
-      label: '入驻机构',
+      label: '经营机构',
       value: formatCount(d.organizations.providers),
       change: null,
       hint: `资质已审核 ${formatCount(d.organizations.qualificationReviewed)}，本期新增 ${formatCount(d.organizations.newInPeriod)}`,

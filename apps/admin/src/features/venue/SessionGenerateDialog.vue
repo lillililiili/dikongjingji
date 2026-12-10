@@ -101,7 +101,7 @@ async function generate(): Promise<void> {
 </script>
 
 <template>
-  <el-dialog :model-value="open" :title="`${venueId ? '按周生成场次' : '场次排期'} · ${project?.name ?? ''}`" width="620px" @close="emit('close')">
+  <el-dialog :model-value="open" :title="`${venueId ? '按周生成场次' : '场次排期'} · ${project?.name ?? ''}`" width="620px" append-to-body @close="emit('close')">
     <el-form label-width="96px">
       <el-form-item label="日期范围">
         <el-date-picker v-model="form.range" type="daterange" value-format="YYYY-MM-DD" range-separator="至"

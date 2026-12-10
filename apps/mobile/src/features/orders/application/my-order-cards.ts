@@ -14,7 +14,7 @@ import {
   formatVenueAmount,
   venuePaymentRemainingMs,
 } from '../../experience/application/venue-booking-view'
-import type { VenueBooking } from '../../experience/domain/venue-booking'
+import { venueBookingCoverUrl, type VenueBooking } from '../../experience/domain/venue-booking'
 import { buildVenueBookingUrl } from '../../experience/navigation/experience-routes'
 import {
   beijingToday,
@@ -299,8 +299,8 @@ function venueCard(booking: VenueBooking, now: number): MyOrderCardView {
     tag: { label: '体验', tone: 'PURPLE' },
     head: booking.venue.name,
     status: { text: view.statusText, tone: VENUE_STATUS_TONES[view.statusTone] },
-    cover: null,
-    coverAlt: booking.project.name,
+    cover: venueBookingCoverUrl(booking),
+    coverAlt: booking.project.coverImage?.alt || booking.project.name,
     title: view.title,
     titleTail: '',
     amount: booking.payment.status === 'FREE' ? '免费' : formatVenueAmount(booking.payment.amountMinor),

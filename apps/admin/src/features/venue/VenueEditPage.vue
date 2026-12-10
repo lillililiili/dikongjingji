@@ -11,6 +11,8 @@ import { http } from '@/core/http'
 import { newIdempotencyKey } from '@/core/http/api-client'
 import { errorMessage } from '@/core/http/api-error'
 import MediaField from '@/core/ops/MediaField.vue'
+import MediaPreview from '@/core/ops/MediaPreview.vue'
+import MapPointPicker from '@/core/ops/MapPointPicker.vue'
 import { describeMissing, formatYuan } from '@/core/ops/ops-common'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
@@ -20,7 +22,6 @@ import { createOrganizationApi } from '@/features/organization/organization-api'
 
 import DeviceDialog from './DeviceDialog.vue'
 import ProjectDialog from './ProjectDialog.vue'
-import SessionGenerateDialog from './SessionGenerateDialog.vue'
 import SessionsDrawer from './SessionsDrawer.vue'
 import VenueCreateContents from './VenueCreateContents.vue'
 import {
@@ -37,6 +38,8 @@ import {
   type VenueContents,
 } from './venue-api'
 import {
+  applyVenuePlace,
+  changeVenueLocationField,
   emptyVenueDraft,
   entryRuleText,
   openingHoursProblem,
@@ -71,7 +74,6 @@ let createKey = newIdempotencyKey()
 const operatorOptions = ref<Array<{ value: string, label: string }>>([])
 
 const projectDialog = reactive({ open: false, project: null as OpsVenueProject | null })
-const generateDialog = reactive({ open: false, project: null as OpsVenueProject | null })
 const sessionsDrawer = reactive({ open: false, project: null as OpsVenueProject | null })
 const deviceDialog = reactive({ open: false, device: null as OpsVenueDevice | null })
 
@@ -89,6 +91,10 @@ function fill(next: OpsVenueDetail): void {
   Object.assign(form, venueDraftOf(next))
   lateEntryLimited.value = next.lateEntryMinutes !== null
   operatorOptions.value = [{ value: next.operatorId, label: next.operatorName }]
+  if (sessionsDrawer.project) {
+    sessionsDrawer.project = next.projects.find((item) => item.projectId === sessionsDrawer.project?.projectId)
+      ?? sessionsDrawer.project
+  }
   formRef.value?.clearValidate()
 }
 
@@ -245,11 +251,6 @@ function saved(next: OpsVenueDetail): void {
   fill(next)
 }
 
-async function refreshAfterSessions(): Promise<void> {
-  generateDialog.open = false
-  await load()
-}
-
 watch(venueId, () => {
   void load()
 })
@@ -305,7 +306,8 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="城市" prop="cityCode">
           <CityPicker
-            v-model="form.cityCode"
+            :model-value="form.cityCode"
+            @update:model-value="changeVenueLocationField(form, 'cityCode', $event)"
             :known-name="detail?.cityName"
             :clearable="false"
             placeholder="请选择省份 / 城市"
@@ -315,8 +317,23 @@ onMounted(() => {
         <el-form-item label="封面">
           <MediaField v-model="form.coverUrl" kind="IMAGE" />
         </el-form-item>
-        <el-form-item label="地址" prop="address">
-          <el-input v-model="form.address" :maxlength="VENUE_LIMITS.address" show-word-limit style="width: 420px" />
+        <el-form-item label="导航地点">
+          <MapPointPicker point-label="导航点" optional-name :city-code="form.cityCode" :name="form.locationName"
+                          :address="form.address" :point="form.meetingPoint" :merchant="merchant"
+                          @confirm="applyVenuePlace(form, $event)" />
+        </el-form-item>
+        <el-form-item label="详细地址" prop="address">
+          <el-input :model-value="form.address" @update:model-value="changeVenueLocationField(form, 'address', $event)"
+                    :maxlength="VENUE_LIMITS.address" show-word-limit style="width: 420px" />
+        </el-form-item>
+        <el-form-item label="地点名称" prop="locationName">
+          <el-input :model-value="form.locationName" @update:model-value="changeVenueLocationField(form, 'locationName', $event)"
+                    :maxlength="VENUE_LIMITS.locationName" placeholder="选填，例如园区南门；留空显示场馆名称"
+                    show-word-limit style="width: 420px" />
+        </el-form-item>
+        <el-form-item label="到达说明" prop="arrivalNote">
+          <el-input v-model="form.arrivalNote" :maxlength="VENUE_LIMITS.arrivalNote"
+                    placeholder="选填，例如从南门进入，在一楼前台签到" show-word-limit style="width: 420px" />
         </el-form-item>
         <el-form-item label="服务电话" prop="phone">
           <el-input v-model="form.phone" :maxlength="VENUE_LIMITS.phone" style="width: 220px" />
@@ -401,7 +418,14 @@ onMounted(() => {
           </el-button>
         </div>
         <el-table :data="detail.projects" row-key="projectId" border size="small" empty-text="还没有项目">
-          <el-table-column prop="name" label="项目" min-width="160" />
+          <el-table-column label="项目" min-width="200">
+            <template #default="{ row }">
+              <div class="venue__project-cell">
+                <MediaPreview v-if="(row as OpsVenueProject).coverUrl" :url="(row as OpsVenueProject).coverUrl!" :width="44" :height="32" />
+                <span>{{ (row as OpsVenueProject).name }}</span>
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column label="时长" width="80">
             <template #default="{ row }">{{ (row as OpsVenueProject).durationMinutes }} 分钟</template>
           </el-table-column>
@@ -425,11 +449,10 @@ onMounted(() => {
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" min-width="250">
+          <el-table-column label="操作" min-width="180">
             <template #default="{ row }">
               <el-button link type="primary" :disabled="dirty || busy" @click="projectDialog.project = row as OpsVenueProject; projectDialog.open = true">编辑</el-button>
-              <el-button link type="primary" :disabled="dirty || busy" @click="generateDialog.project = row as OpsVenueProject; generateDialog.open = true">按周生成场次</el-button>
-              <el-button link type="primary" :disabled="dirty || busy" @click="sessionsDrawer.project = row as OpsVenueProject; sessionsDrawer.open = true">场次</el-button>
+              <el-button link type="primary" :disabled="dirty || busy" @click="sessionsDrawer.project = row as OpsVenueProject; sessionsDrawer.open = true">场次管理</el-button>
               <el-button link :type="(row as OpsVenueProject).status === 'ACTIVE' ? 'danger' : 'primary'"
                          :disabled="dirty || busy" @click="toggleProject(row as OpsVenueProject)">
                 {{ (row as OpsVenueProject).status === 'ACTIVE' ? '停用' : '启用' }}
@@ -479,9 +502,6 @@ onMounted(() => {
   <template v-if="detail">
     <ProjectDialog :api="api" :venue-id="detail.venueId" :open="projectDialog.open" :project="projectDialog.project"
                    @close="projectDialog.open = false" @saved="saved" />
-    <SessionGenerateDialog :api="api" :venue-id="detail.venueId" :open="generateDialog.open"
-                           :project="generateDialog.project" @close="generateDialog.open = false"
-                           @generated="refreshAfterSessions" />
     <SessionsDrawer :api="api" :venue-id="detail.venueId" :open="sessionsDrawer.open" :project="sessionsDrawer.project"
                     @close="sessionsDrawer.open = false" @changed="load" />
     <DeviceDialog :api="api" :venue-id="detail.venueId" :open="deviceDialog.open" :device="deviceDialog.device"
@@ -513,6 +533,12 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+.venue__project-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .venue__form {

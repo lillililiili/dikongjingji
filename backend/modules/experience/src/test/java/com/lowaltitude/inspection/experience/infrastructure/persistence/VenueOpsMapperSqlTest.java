@@ -45,6 +45,9 @@ class VenueOpsMapperSqlTest {
             assertThat(sql(name)).as(name).contains("AND venue_id = #{venueId}").contains("AND version = #{version}");
         }
         assertThat(sql("updateSessionStatus")).contains("AND status = #{fromStatus}").contains("AND version = #{version}");
+        assertThat(sql("updateSession")).contains("status <> 'CANCELLED'")
+                .contains("#{capacity} >= booked_count")
+                .contains("AND version = #{version}");
         for (String name : List.of("lockVenue", "lockProject", "lockSession", "lockDevice")) {
             assertThat(sql(name)).as(name).contains("FOR UPDATE OF");
         }
@@ -65,7 +68,10 @@ class VenueOpsMapperSqlTest {
     @Test
     void sessionRulesCountTheRightBookings() {
         assertThat(sql("lockSession")).contains("b.status IN ('PENDING_PAYMENT', 'CONFIRMED', 'CHECKED_IN')");
+        assertThat(sql("findSessions")).contains("s.status <> 'CANCELLED'");
         assertThat(sql("findSessionStarts")).contains("status <> 'CANCELLED'");
+        assertThat(sql("existsSessionAt")).contains("status <> 'CANCELLED'")
+                .contains("CAST(#{excludeSessionId} AS uuid) IS NULL");
         assertThat(sql("countUpcomingSessions")).contains("p.status = 'ACTIVE'").contains("s.status = 'ACTIVE'")
                 .contains("s.starts_at > #{now}");
         assertThat(sql("findChanges")).contains("ORDER BY changed_at DESC, id DESC").contains("LIMIT #{limit}");

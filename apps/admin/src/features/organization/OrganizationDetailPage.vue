@@ -4,10 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
 import { errorMessage } from '@/core/http/api-error'
+import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
 
 import AccountsPanel from './AccountsPanel.vue'
+import ProcurementMembersPanel from './ProcurementMembersPanel.vue'
+import { createProcurementApi } from './procurement-api'
 import {
   createOrganizationApi,
   organizationTypeLabel,
@@ -23,11 +26,14 @@ const router = useRouter()
 const api = createOrganizationApi(http)
 const review = shallowRef<QualificationReviewPage | null>(null)
 const detail = computed(() => review.value?.detail)
+const hasOperator = computed(() => detail.value?.accounts.some(a => a.status === 'ACTIVE' && a.roles.includes('PROVIDER_OPERATOR')))
 const loading = ref(false)
 const error = ref('')
 const tab = ref('qualification')
 
 const organizationId = computed(() => String(route.params.organizationId ?? ''))
+const procurementApi = computed(() => createProcurementApi(http, organizationId.value))
+const openingOperating = ref(false)
 let latestRead = 0
 
 async function load(): Promise<void> {
@@ -36,7 +42,11 @@ async function load(): Promise<void> {
   error.value = ''
   try {
     const result = await qualificationWorkflow(http, organizationId.value).reviewPage()
-    if (read === latestRead) review.value = result
+    if (read === latestRead) {
+      if (!review.value && result.detail.organization.type === 'CUSTOMER'
+          && result.detail.organization.qualificationStatus !== 'SUBMITTED') tab.value = 'procurement'
+      review.value = result
+    }
   } catch (failure) {
     if (read === latestRead) {
       review.value = null
@@ -45,6 +55,23 @@ async function load(): Promise<void> {
   } finally {
     if (read === latestRead) loading.value = false
   }
+}
+
+async function applyOperating(): Promise<void> {
+  if (openingOperating.value || !detail.value) return
+  openingOperating.value = true
+  try {
+    if (!await confirmAction({
+      title: '申请开通经营',
+      message: `在「${detail.value.organization.name}」原档案上办理经营业务，继续按现有流程审核经营资质。采购成员另行管理。`,
+      confirmText: '申请开通经营',
+    })) return
+    await procurementApi.value.openOperating()
+    notifyRecorded('登记经营申请')
+    tab.value = 'qualification'
+    await load()
+  } catch (failure) { showError(failure) }
+  finally { openingOperating.value = false }
 }
 
 function reviewed(next: OpsOrganizationDetail): void {
@@ -83,13 +110,19 @@ onMounted(() => {
           </el-tag>
           <span>新建于 {{ formatDateTime(detail.organization.createdAt) }}</span>
           <span>{{ detail.organization.status === 'ACTIVE' ? '在用' : '已停用' }}</span>
+          <el-tag v-if="detail.organization.procurementEnabled" effect="plain">已开通采购</el-tag>
+          <span v-if="detail.organization.creditCode">统一社会信用代码 {{ detail.organization.creditCode }}</span>
+          <el-button v-if="detail.organization.type === 'CUSTOMER'" link type="primary"
+                     :disabled="detail.organization.status !== 'ACTIVE'" :loading="openingOperating"
+                     @click="applyOperating">申请开通经营</el-button>
         </div>
         <el-tabs v-model="tab">
           <el-tab-pane label="资质状态" name="qualification">
-            <p v-if="detail.organization.qualificationStatus === 'NOT_SUBMITTED'">
-              {{ detail.accounts.length ? '请企业操作员登录工作台，在“店铺与账户 → 主体与资质”提交材料。' : '请先为企业开通操作员账号，再由企业登录工作台提交资质。' }}
+            <p v-if="detail.organization.type === 'PROVIDER' && detail.organization.qualificationStatus === 'NOT_SUBMITTED'">
+              {{ hasOperator ? '请企业操作员登录工作台，在“店铺与账户 → 主体与资质”提交材料。' : '请先为企业开通操作员账号，再由企业登录工作台提交资质。' }}
             </p>
-            <el-button v-if="!detail.accounts.length" type="primary" @click="tab = 'accounts'">去开通机构账号</el-button>
+            <el-button v-if="detail.organization.type === 'PROVIDER' && !hasOperator"
+                       type="primary" @click="tab = 'accounts'">去开通经营账号</el-button>
             <el-button v-if="detail.organization.qualificationStatus !== 'SUBMITTED'" link
                        @click="router.push({ name: 'organization-assist', params: { organizationId } })">代企业填报</el-button>
             <QualificationWorkspace v-if="review && (detail.qualification || detail.attachments.length || detail.organization.qualificationStatus !== 'NOT_SUBMITTED')"
@@ -98,8 +131,12 @@ onMounted(() => {
           <el-tab-pane v-if="detail.organization.type === 'PROVIDER'" label="服务商资料" name="provider-profile">
             <ProviderProfilePanel :api="api" :detail="detail" @changed="load" />
           </el-tab-pane>
-          <el-tab-pane :label="`账号与角色（${detail.accounts.length}）`" name="accounts">
+          <el-tab-pane v-if="detail.organization.type === 'PROVIDER' || detail.accounts.length"
+                       :label="detail.organization.type === 'PROVIDER' ? '经营账号' : `已有客户账号（${detail.accounts.length}）`" name="accounts">
             <AccountsPanel :api="api" :detail="detail" @changed="load" @reload="load" />
+          </el-tab-pane>
+          <el-tab-pane label="采购成员" name="procurement">
+            <ProcurementMembersPanel v-if="tab === 'procurement'" :api="procurementApi" :detail="detail" @changed="load" />
           </el-tab-pane>
         </el-tabs>
       </template>

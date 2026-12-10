@@ -121,8 +121,11 @@ public class OrganizationOnboardingService {
             throw new IllegalArgumentException("page is invalid");
         }
         String filterKeyword = keyword(keyword);
-        String type = typeCode == null || typeCode.isBlank()
-                ? null : parse(OpsOrganizationType.class, typeCode, "type").name();
+        String type = null;
+        if (typeCode != null && !typeCode.isBlank()) {
+            type = "PROCUREMENT".equalsIgnoreCase(typeCode) ? "PROCUREMENT"
+                    : parse(OpsOrganizationType.class, typeCode, "type").name();
+        }
         String status = qualificationStatusCode == null || qualificationStatusCode.isBlank()
                 ? null : parse(OpsQualificationStatus.class, qualificationStatusCode, "qualification status").name();
         long total = mapper.countOrganizations(filterKeyword, type, status);
@@ -136,7 +139,7 @@ public class OrganizationOnboardingService {
     /** 新建机构。同一个幂等键、同样的内容再提交，返回第一次建的那家（created 为 false）；内容不同时拒绝。 */
     @Transactional
     public OpsOrganizationCreated create(UUID idempotencyKey, String typeCode, String name, String cityCode,
-                                         Operator operator) {
+                                         String rawCreditCode, Operator operator) {
         requireOperator(operator);
         if (idempotencyKey == null) {
             throw new IllegalArgumentException("idempotency key is required");
@@ -144,22 +147,30 @@ public class OrganizationOnboardingService {
         OpsOrganizationType type = parse(OpsOrganizationType.class, typeCode, "type");
         String organizationName = text(name, MAX_NAME, "name");
         String city = city(cityCode);
+        String creditCode = rawCreditCode == null ? null : rawCreditCode.strip().toUpperCase(Locale.ROOT);
+        mapper.lockSignupKey(idempotencyKey);
         UUID existing = mapper.findOrganizationByCreateKey(idempotencyKey);
         if (existing != null) {
             OrganizationRow row = mapper.findOrganization(existing);
-            if (row == null || !row.organizationType().equals(type.name())
-                    || !row.organizationName().equals(organizationName) || !city.equals(row.cityCode())) {
+            if (row == null || !type.name().equals(mapper.findInitialType(existing))
+                    || !row.organizationName().equals(organizationName) || !city.equals(row.cityCode())
+                    || (creditCode != null && !creditCode.equals(row.creditCode()))) {
                 throw new OnboardingException(Error.IDEMPOTENCY_CONFLICT);
             }
             return new OpsOrganizationCreated(detail(existing), false);
         }
+        if (creditCode == null || !LICENSE_NUMBER.matcher(creditCode).matches()) {
+            throw new IllegalArgumentException("license number is invalid");
+        }
+        requireAvailableCredit(null, creditCode);
+        if (mapper.hasUnidentifiedName(organizationName)) throw new OnboardingException(Error.SUBJECT_UNVERIFIED);
         OffsetDateTime at = now();
         UUID id = mapper.insertOrganization(organizationCode(at), organizationName, type.name(), city, idempotencyKey,
                 at);
         if (id == null) {
-            // 同一个键的另一次提交刚刚写进去了。
-            return create(idempotencyKey, typeCode, name, cityCode, operator);
+            throw new OnboardingException(Error.IDEMPOTENCY_CONFLICT);
         }
+        mapper.bindCreditCode(id, creditCode);
         record(id, OpsOrganizationAction.CREATE,
                 "新建" + typeLabel(type) + "“" + organizationName + "”，城市 " + cityLabel(city), operator, at);
         return new OpsOrganizationCreated(detail(id), true);
@@ -197,6 +208,9 @@ public class OrganizationOnboardingService {
         if (submit && (license == null || !LICENSE_NUMBER.matcher(license).matches())) {
             throw new IllegalArgumentException("license number is invalid");
         }
+        if (license != null && LICENSE_NUMBER.matcher(license).matches()) {
+            requireMatchingCredit(id, license);
+        }
         if (submit && !hasLicense(id)) throw new OnboardingException(Error.QUALIFICATION_INCOMPLETE);
         OffsetDateTime at = now();
         mapper.writeQualification(id, subject, license, optionalText(draft.businessScope(), MAX_SCOPE, "business scope"),
@@ -210,6 +224,16 @@ public class OrganizationOnboardingService {
         record(id, submit ? OpsOrganizationAction.QUALIFICATION_SUBMIT : OpsOrganizationAction.QUALIFICATION_DRAFT,
                 submit ? "提交资质审核" : "保存资质草稿", actor, at);
         return detail(id);
+    }
+
+    private void requireAvailableCredit(UUID id, String code) {
+        mapper.lockCreditCode(code);
+        if (mapper.hasOtherSubject(code, id)) throw new OnboardingException(Error.SUBJECT_EXISTS);
+    }
+
+    private void requireMatchingCredit(UUID id, String code) {
+        requireAvailableCredit(id, code);
+        if (mapper.hasConflictingSubjectIdentity(id, code)) throw new OnboardingException(Error.SUBJECT_MISMATCH);
     }
 
     private boolean hasLicense(UUID id) {
@@ -308,6 +332,10 @@ public class OrganizationOnboardingService {
         OffsetDateTime at = now();
         String status = decision == OpsReviewDecision.APPROVE
                 ? OpsQualificationStatus.APPROVED.name() : OpsQualificationStatus.REJECTED.name();
+        if (decision == OpsReviewDecision.APPROVE) {
+            requireMatchingCredit(id, current.licenseNumber());
+            mapper.bindCreditCode(id, current.licenseNumber());
+        }
         if (mapper.reviewQualification(id, status, decision == OpsReviewDecision.REJECT ? rejectReason : null,
                 operator.accountId(), version, at) != 1) {
             throw new OnboardingException(Error.VERSION_CONFLICT);
@@ -496,6 +524,9 @@ public class OrganizationOnboardingService {
                 }
                 granted.add(role);
             } else if (!wanted.contains(role) && current.contains(role.name())) {
+                if (role == OpsGrantableRole.CUSTOMER && mapper.hasProcurementMembership(accountId)) {
+                    throw new OnboardingException(Error.CUSTOMER_ROLE_IN_USE);
+                }
                 if (mapper.revokeRole(accountId, role.name(), scope) != 1) {
                     throw new OnboardingException(Error.VERSION_CONFLICT);
                 }
@@ -595,7 +626,7 @@ public class OrganizationOnboardingService {
                 OpsOrganizationType.valueOf(row.organizationType()), row.cityCode(),
                 row.cityCode() == null ? null : cities.cityName(row.cityCode()).orElse(null), row.status(),
                 OpsQualificationStatus.valueOf(row.qualificationStatus()), row.qualificationReviewedAt(),
-                row.createdAt());
+                row.createdAt(), row.creditCode(), row.procurementEnabled());
     }
 
     private OrganizationRow requireOrganization(UUID organizationId) {

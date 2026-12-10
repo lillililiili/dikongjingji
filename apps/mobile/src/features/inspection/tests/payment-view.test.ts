@@ -180,7 +180,6 @@ describe('cashier wording (boards CashierFirst, CashierFinal, CashierOneFirst, C
     expect(describeInspectionCashier(awaiting, 2, 1)).toEqual({
       dueChip: '付款节点 1 · 首付 30%（方案 v2 已确认）',
       nodeRow: '首付 30% ¥5,580 · 其余按次结算',
-      payer: '东营港务物流（企业身份）',
       paidTitle: '首付已支付',
       paidNote: '服务商将按约定开始履约',
       failedNote: '首付仍为待支付',
@@ -211,7 +210,6 @@ describe('cashier wording (boards CashierFirst, CashierFinal, CashierOneFirst, C
     expect(describeInspectionCashier(single, 1, 1)).toEqual(expect.objectContaining({
       dueChip: '付款节点 1 · 首付 30%（方案 v1 已确认）',
       nodeRow: '首付 ¥1,800 · 验收后付 ¥4,200',
-      payer: '王女士（个人身份）',
     }))
     expect(describeInspectionCashier(single, 1, 2)).toEqual(expect.objectContaining({
       dueChip: '付款节点 2 · 验收后付款 70%（已验收）',
@@ -234,11 +232,11 @@ describe('cashier wording (boards CashierFirst, CashierFinal, CashierOneFirst, C
   })
 
   it('turns the wording into the trade pages’ source view with inspection destinations', () => {
-    const trade = { orderId: 'trade-down', lines: [{ productName: '物流园区季度安防巡检 · 方案 v2', productId: 'order-1' }] } as unknown as TradeOrder
+    const trade = { orderId: 'trade-down', payer: { type: 'PERSONAL', name: null }, lines: [{ productName: '物流园区季度安防巡检 · 方案 v2', productId: 'order-1' }] } as unknown as TradeOrder
     const awaiting = order({ status: 'AWAITING_PAYMENT', paymentNodes: [node(1, { payable: true, tradeOrderId: 'trade-down' }), node(2)] })
     const view = toSourceView(trade, awaiting)
     expect(view?.rows).toEqual([
-      { key: 'inspection-payer', label: '付款主体', value: '东营港务物流（企业身份）' },
+      { key: 'inspection-payer', label: '本单归属', value: '个人' },
       { key: 'inspection-node', label: '付款节点', value: '首付 30% ¥5,580 · 其余按次结算' },
     ])
     expect(view?.next).toEqual({ label: '查看履约安排', destination: { kind: 'INSPECTION_FULFILLMENT', serviceOrderId: 'order-1' } })

@@ -111,12 +111,15 @@ export function createMessageCenter(options: MessageCenterOptions) {
   }
 
   const center = {
-    async load(): Promise<void> {
+    async load(keepVisiblePages = false): Promise<void> {
       const requested = ++revision
       const readsAtStart = readVersion
       const token = options.getAccessToken()
       const source = inbox()
       const changed = source.key !== displayedInbox
+      const current = ready()
+      const keep = keepVisiblePages && !changed && current !== null
+      const pagesToRead = keep ? Math.max(1, nextPage - (current.loadingMore ? 0 : 1)) : 1
       displayedInbox = source.key
       if (!token) {
         publish({ kind: 'guest' })
@@ -131,18 +134,32 @@ export function createMessageCenter(options: MessageCenterOptions) {
         if (requested !== revision) return
         if (source.key !== inbox().key) return center.load()
         if (readsAtStart !== readVersion) return center.load()
-        nextPage = 2
+        const messages = new Map(page.items.map(item => [item.id, item]))
+        let hasMore = page.hasMore
+        let pageNumber = 2
+        for (; pageNumber <= pagesToRead && hasMore; pageNumber++) {
+          const older = await options.api.loadPage(token, pageNumber, MESSAGE_PAGE_SIZE, source.scope)
+          if (requested !== revision) return
+          if (source.key !== inbox().key || readsAtStart !== readVersion) return center.load(keepVisiblePages)
+          for (const item of older.items) messages.set(item.id, item)
+          hasMore = older.hasMore
+        }
+        nextPage = pageNumber
         publish({
           kind: 'ready',
-          items: page.items,
+          items: [...messages.values()],
           unreadCount: page.unreadCount,
-          hasMore: page.hasMore,
+          hasMore,
           loadingMore: false,
           loadMoreFailed: false,
         })
       } catch (error) {
         if (requested !== revision) return
         if (source.key !== inbox().key) return center.load()
+        if (keep && !isRejectedLogin(error)) {
+          publish({ ...current, loadingMore: false })
+          throw error
+        }
         publish({ kind: isRejectedLogin(error) ? 'expired' : 'error' })
       } finally {
         if (refreshing === requested) refreshing = null

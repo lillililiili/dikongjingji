@@ -31,7 +31,7 @@ class OpsOrganizationOpenApiContractTest {
             .request("QualificationVersion", OpsOrganizationController.RevisionRequest.class, "version")
             .request("QualificationPurpose", OpsOrganizationController.PurposeRequest.class, "purpose")
             .request("OpsOrganizationCreateRequest", OpsOrganizationController.CreateRequest.class,
-                    "type", "name", "cityCode")
+                    "type", "name", "cityCode", "creditCode")
             .request("OpsQualificationRequest", OpsOrganizationController.QualificationRequest.class,
                     "subjectName", "licenseNumber")
             .request("OpsReviewRequest", OpsOrganizationController.ReviewRequest.class, "decision", "version")
@@ -49,7 +49,7 @@ class OpsOrganizationOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.4.0");
+        checker.verifyAll("2.0.0");
     }
 
     @Test

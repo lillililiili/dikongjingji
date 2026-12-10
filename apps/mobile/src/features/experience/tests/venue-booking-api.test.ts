@@ -69,7 +69,8 @@ describe('venue booking api (contract 1.1.0)', () => {
       refund: null,
       checkedInAt: null,
       cancelledAt: null,
-      venue: { cityCode: '370500', phone: null },
+      venue: { cityCode: '370500', phone: null, coverImage: null },
+      project: { projectId: 'p1', coverImage: null },
       payment: { tradeOrderId: 'o1', payBefore: '2026-11-20T02:15:00Z' },
     })
   })
@@ -85,9 +86,15 @@ describe('venue booking api (contract 1.1.0)', () => {
     expect(page).toMatchObject({ total: 1, hasMore: false })
     expect(page.items[0].bookingId).toBe('b1')
 
-    request.mockResolvedValue(BOOKING_DTO)
-    await api.read(TOKEN, 'b 1')
+    request.mockResolvedValue({
+      ...BOOKING_DTO,
+      venue: { ...BOOKING_DTO.venue, coverImage: { url: 'https://media.example.com/venue.jpg', alt: '场馆' } },
+      project: { ...BOOKING_DTO.project, coverImage: { url: 'https://media.example.com/project.jpg', alt: '项目' } },
+    })
+    const withCover = await api.read(TOKEN, 'b 1')
     expect(request).toHaveBeenLastCalledWith({ url: '/api/v1/venue-bookings/b%201', method: 'GET', headers: AUTH })
+    expect(withCover.venue.coverImage).toEqual({ url: 'https://media.example.com/venue.jpg', alt: '场馆' })
+    expect(withCover.project.coverImage).toEqual({ url: 'https://media.example.com/project.jpg', alt: '项目' })
 
     request.mockResolvedValue({ ...BOOKING_DTO, status: 'CLOSED' })
     expect((await api.cancel(TOKEN, 'b1')).status).toBe('CLOSED')

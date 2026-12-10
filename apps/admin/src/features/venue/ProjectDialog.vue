@@ -1,9 +1,10 @@
 <script setup lang="ts">
-/** 新建或修改一个项目：名称、时长、价格（元，存成分）、年龄限制、每场人数、限制说明、排序。 */
+/** 新建或修改一个项目：名称、项目封面、时长、价格（元，存成分）、年龄限制、每场人数、限制说明、排序。 */
 import type { FormInstance } from 'element-plus'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { newIdempotencyKey } from '@/core/http/api-client'
+import MediaField from '@/core/ops/MediaField.vue'
 import { minorToYuanText, yuanToMinor } from '@/core/ops/ops-common'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 
@@ -26,14 +27,15 @@ const emit = defineEmits<{
 }>()
 
 const formRef = ref<FormInstance>()
-const form = reactive({ ...projectDraftOf(null), priceYuan: '0', hasMinAge: false })
+const form = reactive({ ...projectDraftOf(null), coverUrl: '', priceYuan: '0', hasMinAge: false })
 const busy = ref(false)
 let idempotencyKey = newIdempotencyKey()
 const editing = computed(() => Boolean(props.project || props.initial))
 
 watch(() => props.open, (open) => {
   if (!open) return
-  Object.assign(form, props.initial ?? projectDraftOf(props.project))
+  const source = props.initial ?? projectDraftOf(props.project)
+  Object.assign(form, source, { coverUrl: source.coverUrl ?? '' })
   form.priceYuan = minorToYuanText(form.priceAmountMinor) || '0'
   form.hasMinAge = form.minAge !== null
   idempotencyKey = newIdempotencyKey()
@@ -48,8 +50,9 @@ async function save(): Promise<void> {
     showError(new Error(`价格要在 0–${VENUE_LIMITS.maxPriceYuan} 元之间`))
     return
   }
-  const draft = {
+  const draft: ProjectDraft = {
     name: form.name,
+    coverUrl: form.coverUrl,
     durationMinutes: form.durationMinutes,
     priceAmountMinor,
     minAge: form.hasMinAge ? form.minAge ?? 0 : null,
@@ -85,10 +88,13 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <el-dialog :model-value="open" :title="editing ? '修改项目' : '新建项目'" width="560px" @close="emit('close')">
-    <el-form ref="formRef" :model="form" :rules="projectRules" label-width="96px">
+  <el-dialog :model-value="open" :title="editing ? '修改项目' : '新建项目'" width="580px" @close="emit('close')">
+    <el-form ref="formRef" :model="form" :rules="projectRules" label-width="116px">
       <el-form-item label="项目名称" prop="name">
         <el-input v-model="form.name" :maxlength="VENUE_LIMITS.name" show-word-limit />
+      </el-form-item>
+      <el-form-item label="项目封面">
+        <MediaField v-model="form.coverUrl" kind="IMAGE" />
       </el-form-item>
       <el-form-item label="时长（分钟）">
         <el-input-number v-model="form.durationMinutes" :min="VENUE_LIMITS.minDuration" :max="VENUE_LIMITS.maxDuration"

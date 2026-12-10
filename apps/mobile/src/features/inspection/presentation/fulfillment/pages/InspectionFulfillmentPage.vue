@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { openSupportChat } from '@/features/support/application/support-entry'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
 import { computed, ref } from 'vue'
@@ -272,6 +273,7 @@ function showCustomerService(): void {
         @open-delivery="openDelivery"
         @reschedule="openReschedule"
       />
+      <OrderOwnerRow v-if="duePayment" :order-id="duePayment.tradeOrderId" />
       <view v-if="duePayment" class="fulfillment__due" data-testid="fulfillment-due">
         <view class="fulfillment__due-copy">
           <text class="fulfillment__due-title">{{ duePayment.title }}</text>

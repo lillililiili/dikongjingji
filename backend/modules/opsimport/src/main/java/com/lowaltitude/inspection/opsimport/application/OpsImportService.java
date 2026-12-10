@@ -246,7 +246,7 @@ public class OpsImportService {
                         row.get("organization_name"), row.get("status"),
                         row.has("qualification_reviewed_on")
                                 ? LocalDate.parse(row.get("qualification_reviewed_on"), ImportTemplates.DATE)
-                                : null))
+                                : null, row.get("credit_code")))
                 .toList();
     }
 

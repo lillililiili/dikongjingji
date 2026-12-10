@@ -392,7 +392,7 @@ watch(() => [props.courseId, props.accessToken, props.refreshKey], () => { void 
         v-if="sheetOpen"
         :detail="detail"
         :cover-url="coverUrl"
-        :signed-in="Boolean(accessToken)"
+        :access-token="accessToken"
         :submitting="submitting"
         :message="buyMessage"
         @close="sheetOpen = false"

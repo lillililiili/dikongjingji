@@ -1,0 +1,55 @@
+openapi: 3.1.0
+info:
+  title: 客服会话实时通信
+  version: 1.0.0
+  description: >
+    客户 App、平台客服和机构工作台分别以自己的身份领取一次性票据。
+    消息存储、卡片校验、分页、未读和发送幂等性沿用 openapi-support.yaml。
+paths:
+  /api/v1/support/realtime/ticket:
+    post:
+      operationId: issueSupportRealtimeTicket
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope]
+              properties:
+                scope: { type: string, enum: [CUSTOMER, PLATFORM, PROVIDER] }
+      responses:
+        '200':
+          description: 握手时使用一次。新连接需要重新领取。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, expiresInSeconds]
+                properties:
+                  ticket: { type: string, minLength: 1 }
+                  expiresInSeconds: { type: integer, const: 30 }
+        '400': { description: 无效的请求 }
+        '401': { description: 需要重新登录 }
+        '403': { description: 当前账号没有对应工作台权限 }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+x-websocket:
+  path: /api/v1/support/realtime/ws
+  handshake: 查询参数 ticket。使用与 API 对应的 ws 或 wss 来源，生产使用 wss。
+  client:
+    ping: 心跳。
+    send: >
+      type 为 send，conversationId 为会话 UUID，requestId 为本次消息的幂等 UUID。
+      text 或 card 的校验规则与 SupportMessageRequest 相同。工作台的回复框发送文字。
+      未收到回执时，同一条消息的后续 WebSocket 或 REST 尝试继续使用这个 UUID。
+  server:
+    ready: 连接已通过认证，客户端读取当前会话或列表以补齐断线期间的变化。
+    pong: 心跳应答。
+    changed: >
+      带 conversationId 和 reason（message 或 read）。仅路由至会话客户和有权处理它的工作台。
+      客户端读取原有接口获取最新记录和未读数，按消息稳定 ID 或序号合并历史。
+    ack: 带 requestId、conversationId 和原 SupportMessage 结构的 message，表示已提交。
+    error: 与发送对应的错误带 requestId、status、code、message。

@@ -69,6 +69,8 @@ interface VenueDetailDto {
   coverImage: MediaAssetDto | null
   openingNote: string | null
   address: string
+  locationName?: string | null
+  arrivalNote?: string | null
   latitude: number | null
   longitude: number | null
   phone: string | null
@@ -76,6 +78,7 @@ interface VenueDetailDto {
   projects: {
     projectId: string
     name: string
+    coverImage?: MediaAssetDto | null
     durationMinutes: number
     minAge: number | null
     capacity: number
@@ -213,14 +216,19 @@ export function createExperienceApi(http: PublicApiHttpClient): ExperienceApi {
         name: dto.name,
         coverImage: toImage(dto.coverImage),
         openingNote: dto.openingNote,
-        address: dto.address,
-        latitude: dto.latitude,
-        longitude: dto.longitude,
+        location: {
+          name: dto.locationName?.trim() || dto.name,
+          address: dto.address,
+          latitude: dto.latitude ?? null,
+          longitude: dto.longitude ?? null,
+          arrivalNote: dto.arrivalNote?.trim() || null,
+        },
         phone: dto.phone,
         operatorName: dto.operator.name,
         projects: dto.projects.map((project) => ({
           projectId: project.projectId,
           name: project.name,
+          coverImage: toImage(project.coverImage ?? null),
           durationMinutes: project.durationMinutes,
           minAge: project.minAge,
           capacity: project.capacity,

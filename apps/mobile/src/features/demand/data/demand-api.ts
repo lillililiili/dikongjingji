@@ -1,3 +1,4 @@
+import { readProcurementBuyer } from '@/features/account/data/procurement-buyer'
 import {
   DEMAND_DELIVERABLE_LABELS,
   type Demand,
@@ -42,13 +43,8 @@ interface DemandQuoteListDto {
   items: DemandQuoteDto[]
 }
 
-interface CurrentAccountDto {
-  organizationName?: string | null
-  organizationType?: string | null
-}
-
 export interface DemandApi {
-  // Who a new demand is recorded under: the account's own organization when it is a customer one.
+  // The active purchasing identity applies to new demands. Existing drafts carry their own publisher.
   loadPublisher(accessToken: string): Promise<DemandPublisher>
   create(accessToken: string, idempotencyKey: string, input: DemandDraftInput, submit: boolean): Promise<Demand>
   updateDraft(accessToken: string, demandId: string, input: DemandDraftInput): Promise<Demand>
@@ -73,11 +69,8 @@ export function createDemandApi(request: DemandRequest): DemandApi {
 
   return {
     async loadPublisher(accessToken) {
-      const dto = await request<CurrentAccountDto>({ url: '/api/v1/auth/me', method: 'GET', headers: auth(accessToken) })
-      const organizationName = dto.organizationName?.trim() || null
-      return dto.organizationType === 'CUSTOMER' && organizationName
-        ? { kind: 'ORGANIZATION', organizationName }
-        : { kind: 'PERSONAL', organizationName: null }
+      const { kind, organizationName } = await readProcurementBuyer(request, accessToken)
+      return { kind, organizationName }
     },
     async create(accessToken, idempotencyKey, input, submit) {
       return toDemand(await request<DemandDto>({

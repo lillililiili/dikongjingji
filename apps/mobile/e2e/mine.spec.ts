@@ -79,7 +79,7 @@ test.describe('我的', () => {
     await expect(page.locator('.platform-mine__name')).toHaveText('王女士')
     // S5-7 (board Mine): preview builds show the phone line and the identity switch, not the organization.
     await expect(page.locator('.platform-mine__certification')).toHaveCount(0)
-    await expect(page.getByTestId('mine-switch-identity')).toHaveText('切换企业身份')
+    await expect(page.getByTestId('mine-switch-identity')).toHaveCount(0)
     await expect(page.locator('.platform-mine__level')).toHaveCount(0)
     // Only 待验收 has a number here: the other stages' APIs reject the stub token, so they show none.
     await expect(page.locator('.platform-mine__status-count')).toHaveText(['99+'])
@@ -138,6 +138,10 @@ test('MINE-005 不同屏宽下个人和企业资料完整可见，切换按钮�
     ['ENTERPRISE', '东营港务物流与低空智能装备技术服务有限公司'],
   ]) {
     const enterprise = identity === 'ENTERPRISE'
+    await page.route('**/api/v1/account/enterprises', (route) => route.fulfill({ json: {
+      identity: { type: identity, enterpriseId: enterprise ? 'ent' : null, enterpriseName: enterprise ? name : null, role: enterprise ? 'ADMIN' : null },
+      items: [{ enterpriseId: 'ent', name: enterprise ? name : '东营港务物流', role: 'ADMIN' }], invitations: [],
+    } }))
     await page.route('**/api/v1/auth/me', (route) => route.fulfill({ json: {
       displayName: enterprise ? '王女士' : name,
       maskedPhone: '138****2026',
@@ -147,7 +151,7 @@ test('MINE-005 不同屏宽下个人和企业资料完整可见，切换按钮�
     const card = page.getByTestId('mine-profile')
     await expect(card.locator('.platform-mine__name')).toHaveText(name)
     const switchButton = card.getByTestId('mine-switch-identity')
-    await expect(switchButton).toHaveText(enterprise ? '切换个人身份' : '切换企业身份')
+    await expect(switchButton).toHaveText(enterprise ? '切换个人身份' : '切换采购身份')
 
     for (const width of [320, 360, 375, 390, 430]) {
       await page.setViewportSize({ width, height: 844 })
@@ -178,8 +182,33 @@ test('MINE-005 不同屏宽下个人和企业资料完整可见，切换按钮�
       expect(issues, `${width}px · ${name}`).toEqual([])
     }
     await page.unroute('**/api/v1/auth/me')
+    await page.unroute('**/api/v1/account/enterprises')
     await page.goto('about:blank')
   }
+})
+
+test('MINE-006 已登记机构的普通客户通过采购邀请加入，信用代码不能用来自行认领', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('inspection.accessToken', 'mine-procurement'))
+  await page.route('**/api/v1/**', (route) => route.abort())
+  await page.route('**/api/v1/auth/me', (route) => route.fulfill({ json: {
+    displayName: '机构客户', organizationName: '后台已建机构', organizationType: 'CUSTOMER',
+    identity: { type: 'PERSONAL', enterpriseId: null, enterpriseName: null, role: null },
+  } }))
+  await page.route('**/api/v1/account/enterprises', (route) => route.request().method() === 'POST'
+    ? route.fulfill({ status: 409, json: { code: 'ENTERPRISE_CREDIT_CODE_TAKEN', message: '该企业已有档案' } })
+    : route.fulfill({ json: { identity: { type: 'PERSONAL' }, items: [], invitations: [] } }))
+  await page.goto('/#/pages/mine/index')
+  await expect(page.getByTestId('mine-profile')).toContainText('机构客户')
+  await expect(page.getByTestId('mine-switch-identity')).toHaveCount(0)
+  await page.getByTestId('mine-link-enterprise').click()
+  await expect(page.getByTestId('org-join')).toBeVisible()
+  await expect(page.getByTestId('org-create')).toHaveCount(0)
+  await page.getByTestId('org-create-open').click()
+  await page.getByTestId('org-create-name').locator('input').fill('后台已建机构')
+  await page.getByTestId('org-create-code').locator('input').fill('91370000MA1234567X')
+  await page.getByTestId('org-create-submit').click()
+  await expect(page.getByTestId('org-create-error')).toContainText('采购管理员邀请你')
+  await expect(page.getByTestId('org-name')).toHaveCount(0)
 })
 
 test.describe('我的：当前事项与数值', () => {

@@ -31,6 +31,16 @@ export interface Session {
   headers: { Authorization: string }
 }
 
+export async function purchaseIdentity(request: APIRequestContext, session: Session) {
+  const response = await request.get(`${API}/api/v1/auth/me`, { headers: session.headers })
+  expect(response.ok()).toBeTruthy()
+  const { displayName, identity } = await response.json()
+  expect(identity.type).toMatch(/^(PERSONAL|ENTERPRISE)$/)
+  const enterpriseName: string | null = identity.type === 'ENTERPRISE' ? identity.enterpriseName : null
+  if (identity.type === 'ENTERPRISE') expect(enterpriseName).toBeTruthy()
+  return { displayName: String(displayName), enterpriseName, badge: enterpriseName ? `企业 · ${enterpriseName}` : '个人' }
+}
+
 export async function apiLogin(request: APIRequestContext, loginName: string): Promise<Session | null> {
   const login = await request.post(`${API}/api/v1/auth/login`, {
     data: { loginName, password: devPassword() },

@@ -39,7 +39,7 @@ class OrganizationSignupControllersTest {
 
     private static OwnOrganizationView own() {
         return new OwnOrganizationView(new OpsOrganizationView(ORG, "ORG-20261124-ABCD1234", "东营翼飞科技",
-                OpsOrganizationType.PROVIDER, "370500", "东营市", "ACTIVE", OpsQualificationStatus.SUBMITTED, null, AT),
+                OpsOrganizationType.PROVIDER, "370500", "东营市", "ACTIVE", OpsQualificationStatus.SUBMITTED, null, AT, null, false),
                 null, List.of(), OnboardingPorts.ProviderProfileStatus.NOT_OPENED);
     }
 

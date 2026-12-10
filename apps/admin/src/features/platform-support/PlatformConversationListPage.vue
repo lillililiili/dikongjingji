@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
+import DeskConnectionStatus from '@/features/support-desk/DeskConnectionStatus.vue'
+import { useDeskRealtime } from '@/features/support-desk/use-desk-realtime'
 import { formatDateTime } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
@@ -32,18 +34,16 @@ function open(row: DeskConversation): void {
   void router.push({ name: 'support-conversation', params: { conversationId: row.conversationId } })
 }
 
-onMounted(() => {
-  void list.load()
-})
+const { state } = useDeskRealtime(api, list.refresh, () => true)
 </script>
 
 <template>
   <PageSection
     title="客服会话"
-    description="客户在 App 里找“平台客服”发来的消息（找商家、服务商的会话在机构工作台，不在这里）。客户只看到“平台客服”，看不到是谁回的；平台只协助沟通，不裁决。"
+    description="处理客户发给平台客服的咨询。商家和服务商的咨询由所属机构在工作台处理。"
   >
     <template #actions>
-      <el-button @click="list.load()">刷新</el-button>
+      <DeskConnectionStatus :state="state" />
     </template>
     <div class="toolbar">
       <el-radio-group :model-value="list.filters.sort" @change="setSort">

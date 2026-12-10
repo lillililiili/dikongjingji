@@ -94,7 +94,7 @@ onMounted(() => {
         <el-descriptions-item v-if="user.closedAt" label="注销时间">{{ formatDateTime(user.closedAt) }}</el-descriptions-item>
       </el-descriptions>
 
-      <h2 class="block-title">所属机构</h2>
+      <h2 class="block-title">账号所属机构</h2>
       <el-table :data="user.organizations" row-key="id" border empty-text="不属于任何机构">
         <el-table-column label="机构" min-width="220" prop="name" />
         <el-table-column label="类型" width="140">
@@ -102,10 +102,10 @@ onMounted(() => {
         </el-table-column>
       </el-table>
 
-      <h2 class="block-title">企业组织</h2>
-      <el-table :data="user.enterprises" row-key="id" border empty-text="没有加入企业组织">
+      <h2 class="block-title">企业采购成员记录</h2>
+      <el-table :data="user.enterprises" row-key="id" border empty-text="没有企业采购成员记录">
         <el-table-column label="企业" min-width="220" prop="name" />
-        <el-table-column label="身份" width="120">
+        <el-table-column label="采购角色" width="120">
           <template #default="{ row }">{{ label(ENTERPRISE_ROLE_LABELS, row.memberRole) }}</template>
         </el-table-column>
         <el-table-column label="状态" width="120">

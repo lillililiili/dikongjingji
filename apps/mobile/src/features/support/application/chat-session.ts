@@ -48,6 +48,8 @@ export interface ChatSessionOptions {
   getAccessToken(): string | null
   getState(): ChatState
   setState(state: ChatState): void
+  visible?(): boolean
+  readingLatest?(): boolean
   createKey(): string
   /** Told after the conversation was marked read, so the message tab badge can follow. */
   onRead?(): void
@@ -86,7 +88,7 @@ export function supportTextRefusal(draft: string): string | null {
 }
 
 /**
- * One conversation on screen: the latest page, older pages on demand, polling for replies, sending
+ * One conversation on screen: the latest page, older pages on demand, synchronising committed replies, sending
  * text and the offered card with a key per message, and marking read when the customer has seen the
  * counterpart's messages. Answers that arrive after the page moved to another conversation are
  * dropped.
@@ -94,7 +96,10 @@ export function supportTextRefusal(draft: string): string | null {
 export function createChatSession(options: ChatSessionOptions) {
   let conversationId: string | null = null
   let revision = 0
+  // Only a complete read can advance this cursor; an outgoing acknowledgement can arrive ahead of missing messages.
+  let syncedSeq = 0
   let localCounter = 0
+  let unreadOffscreen = false
   // Texts the customer sent while the conversation was still loading; they go out once it is ready.
   let waiting: SupportMessageBody[] = []
 
@@ -111,15 +116,23 @@ export function createChatSession(options: ChatSessionOptions) {
   }
 
   async function markRead(token: string): Promise<void> {
-    if (!conversationId) return
+    if (!conversationId || options.visible?.() === false) return
+    if (options.readingLatest?.() === false) {
+      unreadOffscreen = true
+      return
+    }
     const asked = conversationId
+    const requested = revision
+    unreadOffscreen = false
     try {
       const conversation = await options.api.markRead(token, asked)
       const current = ready()
-      if (current && asked === conversationId) options.setState({ ...current, conversation })
-      options.onRead?.()
+      if (current && requested === revision && asked === conversationId) {
+        options.setState({ ...current, conversation })
+        options.onRead?.()
+      }
     } catch {
-      // The next visit marks it again; the server keeps the count.
+      if (requested === revision) unreadOffscreen = true
     }
   }
 
@@ -133,10 +146,11 @@ export function createChatSession(options: ChatSessionOptions) {
     const others = current.outgoing.filter((entry) => entry.localId !== item.localId)
     options.setState({ ...current, outgoing: [...others, item], cardSent: current.cardSent || 'card' in body })
     const asked = conversationId
+    const requested = revision
     try {
       const message = await options.api.sendMessage(token, asked, item.key, body)
       const latest = ready()
-      if (!latest || asked !== conversationId) return
+      if (!latest || requested !== revision || asked !== conversationId) return
       options.setState({
         ...latest,
         messages: mergeSupportMessages(latest.messages, [message]),
@@ -144,7 +158,7 @@ export function createChatSession(options: ChatSessionOptions) {
       })
     } catch (error) {
       const latest = ready()
-      if (!latest || asked !== conversationId) return
+      if (!latest || requested !== revision || asked !== conversationId) return
       if (statusOf(error) === 401) {
         options.setState({ kind: 'login' })
         return
@@ -158,7 +172,56 @@ export function createChatSession(options: ChatSessionOptions) {
     }
   }
 
+  async function refresh(): Promise<void> {
+    const token = options.getAccessToken()
+    const asked = conversationId
+    if (!ready() || !token || !asked || options.visible?.() === false) return
+    const requested = revision
+    const cursor = syncedSeq
+    const stillHere = () => requested === revision && asked === conversationId && options.visible?.() !== false
+    try {
+      const first = await options.api.loadMessages(token, asked, null, SUPPORT_MESSAGE_PAGE_SIZE)
+      if (!stillHere()) return
+      let page = first
+      const incoming = [...first.items]
+      while (page.hasMore && page.nextBefore !== null && page.items.length && page.items[0].seq > cursor + 1) {
+        const before = page.nextBefore
+        page = await options.api.loadMessages(token, asked, before, SUPPORT_MESSAGE_PAGE_SIZE)
+        if (!stillHere()) return
+        if (page.nextBefore !== null && page.nextBefore >= before) throw new Error('客服历史分页游标未前进')
+        incoming.push(...page.items)
+      }
+      const latest = ready()
+      const newest = first.items[first.items.length - 1]?.seq ?? cursor
+      if (!latest || !stillHere() || newest < syncedSeq) return
+      syncedSeq = newest
+      options.setState({
+        ...latest,
+        conversation: first.conversation,
+        messages: mergeSupportMessages(latest.messages, incoming),
+      })
+      if (unreadOffscreen || first.conversation.unreadCount > 0 || incoming.some(msg => msg.seq > cursor && !msg.mine)) await markRead(token)
+    } catch (error) {
+      if (stillHere() && [401, 403, 404].includes(statusOf(error) ?? 0)) options.setState(fail(error))
+      // The foreground connection can retry an interrupted database read without erasing the thread.
+      else if (stillHere()) throw error
+    }
+  }
+
   return {
+    reset() {
+      ++revision
+      syncedSeq = 0
+      unreadOffscreen = false
+      conversationId = null
+      waiting = []
+      options.setState({ kind: 'loading' })
+    },
+    async readVisible() {
+      const token = options.getAccessToken()
+      const current = ready()
+      if (token && current && (unreadOffscreen || current.conversation.unreadCount > 0)) await markRead(token)
+    },
     /** Opens (or makes) the conversation with a counterpart; null when it cannot be opened. */
     async open(target: SupportTarget): Promise<string | null> {
       const token = options.getAccessToken()
@@ -183,7 +246,9 @@ export function createChatSession(options: ChatSessionOptions) {
     },
 
     async load(id: string): Promise<void> {
+      if (conversationId === id && ready()) { await refresh(); return }
       conversationId = id
+      syncedSeq = 0
       const requested = ++revision
       const token = options.getAccessToken()
       if (!token) {
@@ -195,6 +260,7 @@ export function createChatSession(options: ChatSessionOptions) {
         const page = await options.api.loadMessages(token, id, null, SUPPORT_MESSAGE_PAGE_SIZE)
         if (requested !== revision) return
         const current = ready()
+        syncedSeq = page.items[page.items.length - 1]?.seq ?? 0
         options.setState({
           kind: 'ready',
           conversation: page.conversation,
@@ -215,34 +281,7 @@ export function createChatSession(options: ChatSessionOptions) {
       }
     },
 
-    /** Polling: the newest page again. A reply that came in is marked read at once. */
-    async refresh(): Promise<void> {
-      const current = ready()
-      const token = options.getAccessToken()
-      if (!current || !token || !conversationId) return
-      const requested = revision
-      const asked = conversationId
-      try {
-        const page = await options.api.loadMessages(token, asked, null, SUPPORT_MESSAGE_PAGE_SIZE)
-        const latest = ready()
-        if (requested !== revision || !latest || asked !== conversationId) return
-        const newest = latest.messages.length ? latest.messages[latest.messages.length - 1].seq : 0
-        // More came in than one page holds: start again from this page rather than leave a hole.
-        const gap = page.items.length > 0 && page.items[0].seq > newest + 1 && page.hasMore
-        const arrived = page.items.some((message) => message.seq > newest && !message.mine)
-        options.setState({
-          ...latest,
-          conversation: page.conversation,
-          messages: gap ? page.items : mergeSupportMessages(latest.messages, page.items),
-          hasOlder: gap ? page.hasMore : latest.hasOlder,
-          nextBefore: gap ? page.nextBefore : latest.nextBefore,
-        })
-        if (arrived || page.conversation.unreadCount > 0) await markRead(token)
-      } catch (error) {
-        if (statusOf(error) === 401) options.setState({ kind: 'login' })
-        // Otherwise the next poll tries again; what is on screen stays.
-      }
-    },
+    refresh,
 
     async loadOlder(): Promise<void> {
       const current = ready()

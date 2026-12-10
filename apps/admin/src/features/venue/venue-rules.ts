@@ -1,14 +1,26 @@
 import type { FormItemRule } from 'element-plus'
 
 import { maxChars, matches, required } from '@/core/ui/form-rules'
+import type { PickedPlace } from '@/core/ops/ops-common'
 
-import type { DeviceDraft, OpsVenueDetail, OpsVenueDevice, OpsVenueProject, ProjectDraft, VenueDraft, Weekday }
-  from './venue-api'
+import type {
+  DeviceDraft,
+  OpsVenueDetail,
+  OpsVenueDevice,
+  OpsVenueProject,
+  OpsVenueSession,
+  ProjectDraft,
+  VenueDraft,
+  VenueSessionDraft,
+  Weekday,
+} from './venue-api'
 
 /** 和后端 VenueOpsService 的限制一致。 */
 export const VENUE_LIMITS = {
   name: 120,
   address: 240,
+  locationName: 120,
+  arrivalNote: 240,
   phone: 32,
   closedNote: 40,
   /** S4-4（运营场馆契约 1.1.0）：首页场馆卡的项目摘要。 */
@@ -19,6 +31,7 @@ export const VENUE_LIMITS = {
   checkinMinutes: 240,
   minDuration: 5,
   maxDuration: 480,
+  maxSessionDuration: 1440,
   maxPriceYuan: 100000,
   maxAge: 99,
   maxCapacity: 999,
@@ -49,6 +62,8 @@ export const venueRules: Record<string, FormItemRule[]> = {
   name: [required('场馆名称'), maxChars('场馆名称', VENUE_LIMITS.name)],
   cityCode: [required('城市', 'change')],
   address: [required('地址'), maxChars('地址', VENUE_LIMITS.address)],
+  locationName: [maxChars('地点名称', VENUE_LIMITS.locationName)],
+  arrivalNote: [maxChars('到达说明', VENUE_LIMITS.arrivalNote)],
   phone: [matches(PHONE, '电话只能有数字、空格、+ 和 -，5–32 位')],
   opensAt: [matches(HHMM, '开门时间写成 09:30 这样')],
   closesAt: [matches(HHMM, '关门时间写成 18:00 这样')],
@@ -147,6 +162,9 @@ export function emptyVenueDraft(): VenueDraft {
     cityCode: '',
     coverUrl: '',
     address: '',
+    locationName: '',
+    arrivalNote: '',
+    meetingPoint: null,
     phone: '',
     opensAt: '',
     closesAt: '',
@@ -166,6 +184,9 @@ export function venueDraftOf(detail: OpsVenueDetail): VenueDraft {
     cityCode: detail.cityCode,
     coverUrl: detail.coverUrl ?? '',
     address: detail.address,
+    locationName: detail.locationName ?? '',
+    arrivalNote: detail.arrivalNote ?? '',
+    meetingPoint: detail.meetingPoint ?? null,
     phone: detail.phone ?? '',
     opensAt: detail.opensAt ?? '',
     closesAt: detail.closesAt ?? '',
@@ -178,10 +199,34 @@ export function venueDraftOf(detail: OpsVenueDetail): VenueDraft {
   }
 }
 
+export function changeVenueLocationField(form: VenueDraft, field: 'cityCode' | 'address' | 'locationName', value: string): void {
+  const previous = form[field].trim()
+  form[field] = value
+  if (previous === value.trim()) return
+  form.meetingPoint = null
+  if (previous) {
+    if (field === 'cityCode') form.address = ''
+    if (field !== 'locationName') form.locationName = ''
+    form.arrivalNote = ''
+  }
+}
+
+export function applyVenuePlace(form: VenueDraft, place: PickedPlace): void {
+  const point = form.meetingPoint
+  if (form.address.trim() !== place.address || form.locationName.trim() !== place.name || (point &&
+    (point.longitude !== place.point.longitude || point.latitude !== place.point.latitude))) {
+    form.arrivalNote = ''
+  }
+  form.address = place.address
+  form.locationName = place.name
+  form.meetingPoint = place.point
+}
+
 export function projectDraftOf(project: OpsVenueProject | null): ProjectDraft {
   return project
     ? {
         name: project.name,
+        coverUrl: project.coverUrl ?? '',
         durationMinutes: project.durationMinutes,
         priceAmountMinor: project.priceAmountMinor,
         minAge: project.minAge,
@@ -189,7 +234,7 @@ export function projectDraftOf(project: OpsVenueProject | null): ProjectDraft {
         limitNote: project.limitNote ?? '',
         sortOrder: project.sortOrder,
       }
-    : { name: '', durationMinutes: 30, priceAmountMinor: 0, minAge: null, capacity: 8, limitNote: '', sortOrder: 0 }
+    : { name: '', coverUrl: '', durationMinutes: 30, priceAmountMinor: 0, minAge: null, capacity: 8, limitNote: '', sortOrder: 0 }
 }
 
 export function deviceDraftOf(device: OpsVenueDevice | null): DeviceDraft {
@@ -214,6 +259,76 @@ export function beijingToday(now: Date = new Date()): string {
 export function addDays(date: string, days: number): string {
   const parsed = parseDate(date)
   return parsed ? new Date(parsed.getTime() + days * 86_400_000).toISOString().slice(0, 10) : date
+}
+
+const BEIJING_PARTS = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Shanghai',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+})
+
+/** ISO 或日期时间文本 → 北京时间 “YYYY-MM-DD HH:mm”。 */
+export function beijingDateTimeOf(value: string | null | undefined): string {
+  if (!value) return ''
+  const trimmed = value.trim()
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(trimmed)) return trimmed
+  const date = new Date(trimmed)
+  if (Number.isNaN(date.getTime())) return ''
+  const parts = Object.fromEntries(BEIJING_PARTS.formatToParts(date).map((part) => [part.type, part.value]))
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`
+}
+
+/** 北京时间 “YYYY-MM-DD HH:mm” → 带 +08:00 的 ISO 字符串；格式不对返回 null。 */
+export function isoOfBeijingDateTime(text: string): string | null {
+  const match = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})$/.exec(text.trim())
+  if (!match) return null
+  const iso = `${match[1]}T${match[2]}:00+08:00`
+  return Number.isNaN(new Date(iso).getTime()) ? null : iso
+}
+
+/** 在北京时间 “YYYY-MM-DD HH:mm” 上加指定分钟数，返回新的 “YYYY-MM-DD HH:mm”。 */
+export function addBeijingMinutes(beijingText: string, minutes: number): string {
+  const iso = isoOfBeijingDateTime(beijingText)
+  if (!iso) return ''
+  return beijingDateTimeOf(new Date(new Date(iso).getTime() + minutes * 60_000).toISOString())
+}
+
+export function sessionDraftOf(session: OpsVenueSession | VenueSessionDraft | null, defaultCapacity = 8): VenueSessionDraft {
+  if (!session) return { startsAt: '', endsAt: '', capacity: defaultCapacity }
+  return {
+    startsAt: beijingDateTimeOf(session.startsAt),
+    endsAt: beijingDateTimeOf(session.endsAt),
+    capacity: session.capacity,
+  }
+}
+
+export function venueSessionProblem(
+  draft: { startsAt: string, endsAt: string, capacity: number | null },
+  options: { minCapacity?: number, timesLocked?: boolean, nowMs?: number } = {},
+): string | null {
+  const minCapacity = Math.max(1, options.minCapacity ?? 1)
+  const startsIso = isoOfBeijingDateTime(draft.startsAt)
+  const endsIso = isoOfBeijingDateTime(draft.endsAt)
+  if (!startsIso) return '请选择开始时间'
+  if (!endsIso) return '请选择结束时间'
+  const startsMs = new Date(startsIso).getTime()
+  const endsMs = new Date(endsIso).getTime()
+  if (!options.timesLocked && startsMs <= (options.nowMs ?? Date.now())) {
+    return '开始时间必须晚于当前时间'
+  }
+  if (endsMs <= startsMs) return '结束时间必须晚于开始时间'
+  const durationMinutes = Math.round((endsMs - startsMs) / 60_000)
+  if (durationMinutes < VENUE_LIMITS.minDuration || durationMinutes > VENUE_LIMITS.maxSessionDuration) {
+    return `单场时长须在 ${VENUE_LIMITS.minDuration} 分钟到 ${VENUE_LIMITS.maxSessionDuration} 分钟之间`
+  }
+  if (draft.capacity === null || !Number.isInteger(draft.capacity)) return '请填写每场名额'
+  if (draft.capacity < minCapacity) return `名额不能少于 ${minCapacity} 人`
+  if (draft.capacity > VENUE_LIMITS.maxCapacity) return `名额最多 ${VENUE_LIMITS.maxCapacity} 人`
+  return null
 }
 
 /** App 首页场馆卡第一行会显示什么：填了用填的，没填用启用的前三个项目名（和后端一样拼）。 */

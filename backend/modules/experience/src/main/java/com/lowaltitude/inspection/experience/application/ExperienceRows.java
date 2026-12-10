@@ -59,7 +59,9 @@ public final class ExperienceRows {
             long deviceCount,
             // S3-1：入口检票与迟到规则（迁移 V005）。
             int checkinOpensMinutes,
-            Integer lateEntryMinutes
+            Integer lateEntryMinutes,
+            String locationName,
+            String arrivalNote
     ) {
     }
 
@@ -69,6 +71,7 @@ public final class ExperienceRows {
     public record VenueProjectRow(
             UUID projectId,
             String name,
+            String coverUrl,
             int durationMinutes,
             Integer minAge,
             int capacity,

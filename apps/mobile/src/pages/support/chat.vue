@@ -11,6 +11,9 @@ import { createSupportKey } from '@/features/support/application/chat-view'
 import { supportCardTargetUrl } from '@/features/support/application/support-card'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
 import { supportApi } from '@/features/support/data/support-api-client'
+import { customerRealtime } from '@/features/support/data/support-realtime-client'
+import type { ConnectionState } from '@/features/support/application/support-realtime'
+import type { SupportApi } from '@/features/support/data/support-api'
 import type { SupportCard } from '@/features/support/domain/support'
 import {
   buildSupportChatUrl,
@@ -23,22 +26,37 @@ import SupportChatPage from '@/features/support/presentation/chat/SupportChatPag
 import SupportUnavailable from '@/features/support/presentation/shared/SupportUnavailable.vue'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 
-// Replies come in through polling while the page is in front; there is no push channel.
-const POLL_MS = 10_000
-
 const state = ref<ChatState>({ kind: 'loading' })
 const query = ref<SupportChatQuery | null>(null)
 const cityStore = useCurrentCityStore()
-let timer: ReturnType<typeof setInterval> | null = null
 let leaving = false
+let visible = false
+let readingLatest = true
+let owner: string | null = null
+const connection = ref<ConnectionState>('connecting')
+
+const realtime = customerRealtime({
+  accepts: change => change.conversationId === stateConversationId(),
+  sync: async () => { await session.refresh() },
+  onState: value => { connection.value = value },
+})
+
+function stateConversationId(): string | null {
+  return state.value.kind === 'ready' ? state.value.conversation.conversationId : null
+}
+
+const sendMessage: SupportApi['sendMessage'] = (token, id, key, body) =>
+  realtime.send(id, key, body, () => supportApi.sendMessage(token, id, key, body))
 
 const session = createChatSession({
-  api: supportApi,
+  api: { ...supportApi, sendMessage },
+  visible: () => visible && !leaving,
+  readingLatest: () => readingLatest,
   getAccessToken: () => getBookingAuthContext().getAccessToken(),
   getState: () => state.value,
   setState: (next) => {
     state.value = next
-    if (next.kind === 'login') openLogin()
+    if (next.kind === 'login' && visible) openLogin()
   },
   createKey: createSupportKey,
   onRead: () => { void refreshMessageUnread() },
@@ -59,18 +77,13 @@ function currentUrl(): string {
 function openLogin(): void {
   if (leaving) return
   leaving = true
-  stopPolling()
+  realtime.stop()
   uni.redirectTo({ url: buildInspectionLoginUrl(currentUrl()) })
 }
 
-function stopPolling(): void {
-  if (timer !== null) clearInterval(timer)
-  timer = null
-}
-
-function startPolling(): void {
-  stopPolling()
-  timer = setInterval(() => { void session.refresh() }, POLL_MS)
+function suspend(): void {
+  visible = false
+  realtime.stop()
 }
 
 async function start(): Promise<void> {
@@ -80,14 +93,14 @@ async function start(): Promise<void> {
     return
   }
   if (!value.target) {
-    await session.load(value.conversationId)
-    if (!leaving) startPolling()
+    if (stateConversationId() !== value.conversationId) await session.load(value.conversationId)
+    if (visible && !leaving && state.value.kind === 'ready') realtime.start()
     return
   }
   // Opened by counterpart: open (or make) the conversation, then stand on its id so back, reload
   // and the login return all come to the same conversation.
   const conversationId = await session.open(value.target)
-  if (conversationId && !leaving) {
+  if (conversationId && visible && !leaving) {
     leaving = true
     uni.redirectTo({ url: buildSupportChatUrl(conversationId, value.card) })
   }
@@ -97,6 +110,11 @@ async function start(): Promise<void> {
 // conversation to open); otherwise it says so and keeps the draft.
 function sendText(text: string, done: (accepted: boolean) => void): void {
   done(session.sendText(text))
+}
+
+function followLatest(value: boolean): void {
+  readingLatest = value
+  if (value) void session.readVisible()
 }
 
 function goBack(): void {
@@ -126,7 +144,7 @@ function peerAction(kind: 'HELP' | 'PROVIDER'): void {
 // The merchant or provider cannot be reached: the platform support takes the same card.
 function openPlatform(): void {
   leaving = true
-  stopPolling()
+  realtime.stop()
   uni.redirectTo({ url: buildSupportOpenUrl({ kind: 'PLATFORM' }, query.value?.card ?? null) })
 }
 
@@ -137,13 +155,20 @@ onLoad((options) => {
 onShow(() => {
   if (!SUPPORT_PREVIEW_ENABLED) return
   leaving = false
+  visible = true
+  const account = getBookingAuthContext().getPrincipalId()
+  if (account !== owner) {
+    owner = account
+    readingLatest = true
+    session.reset()
+  }
   void start()
 })
 
-onHide(stopPolling)
+onHide(suspend)
 onUnload(() => {
   leaving = true
-  stopPolling()
+  suspend()
 })
 </script>
 
@@ -151,6 +176,7 @@ onUnload(() => {
   <SupportChatPage
     v-if="SUPPORT_PREVIEW_ENABLED"
     :state="state"
+    :connection="connection"
     :card="query?.card ?? null"
     @back="goBack"
     @retry-load="start"
@@ -158,6 +184,7 @@ onUnload(() => {
     @send-card="session.sendCard"
     @retry-send="session.retry"
     @load-older="session.loadOlder"
+    @follow-latest="followLatest"
     @open-card="openCard"
     @peer-action="peerAction"
     @open-platform="openPlatform"

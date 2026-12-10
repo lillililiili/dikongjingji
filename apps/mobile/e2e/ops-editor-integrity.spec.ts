@@ -372,23 +372,28 @@ test('场馆按周生成场次可重复提交且不增场，取消后 App 移除
   const venue = await response.json()
   const projectId = venue.projects.find((p: { name: string }) => p.name === name).projectId
   const row = page.getByRole('row').filter({ hasText: name })
+  const initialLoad = page.waitForResponse(res => new URL(res.url()).pathname.endsWith('/projects/' + projectId + '/sessions'))
+  await row.getByRole('button', { name: '场次管理', exact: true }).click()
+  await initialLoad
+  const drawer = page.getByRole('dialog', { name: '场次 · ' + name })
   async function generate() {
-    await row.getByRole('button', { name: '按周生成场次' }).click()
+    await drawer.getByRole('button', { name: '按周生成', exact: true }).click()
     await page.getByRole('dialog', { name: /按周生成场次/ }).getByRole('button', { name: '生成', exact: true }).click()
     const save = page.waitForResponse(res => res.url().endsWith('/sessions/generate') && res.request().method() === 'POST')
+    const reload = page.waitForResponse(res => new URL(res.url()).pathname.endsWith('/projects/' + projectId + '/sessions'))
     await page.locator('.el-message-box').getByRole('button', { name: '生成' }).click()
     const result = await save
     expect(result.ok(), await result.text()).toBe(true)
-    return result.json()
+    const sessions = await (await reload).json()
+    return { generated: await result.json(), sessions }
   }
   const mobile = await context.newPage()
   try {
     const first = await generate()
-    expect(first.createdCount).toBeGreaterThan(0)
-    expect(await generate()).toMatchObject({ createdCount: 0, skippedExistingCount: first.createdCount })
-    const load = page.waitForResponse(res => new URL(res.url()).pathname.endsWith('/projects/' + projectId + '/sessions'))
-    await row.getByRole('button', { name: '场次', exact: true }).click()
-    const sessions = await (await load).json()
+    expect(first.generated.createdCount).toBeGreaterThan(0)
+    const second = await generate()
+    expect(second.generated).toMatchObject({ createdCount: 0, skippedExistingCount: first.generated.createdCount })
+    const sessions = second.sessions
     const session = sessions.find((s: { status: string }) => s.status === 'ACTIVE')
     expect(session).toBeTruthy()
     const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -401,7 +406,6 @@ test('场馆按周生成场次可重复提交且不增场，取消后 App 移除
       return mobile.getByTestId('venue-session-' + session.sessionId)
     }
     await expect(await viewSession(1)).toBeVisible()
-    const drawer = page.getByRole('dialog', { name: '场次 · ' + name })
     await drawer.getByRole('button', { name: '取消', exact: true }).first().click()
     const cancel = page.waitForResponse(res => res.url().endsWith('/sessions/' + session.sessionId + '/cancel'))
     await page.locator('.el-message-box').getByRole('button', { name: '取消场次' }).click()

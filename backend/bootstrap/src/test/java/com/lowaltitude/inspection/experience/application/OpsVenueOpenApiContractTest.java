@@ -20,6 +20,7 @@ class OpsVenueOpenApiContractTest {
             .response("OpsVenueInfoItem", VenueOpsViews.OpsVenueInfoItemView.class)
             .response("OpsVenueProject", VenueOpsViews.OpsVenueProjectView.class)
             .response("OpsVenueDevice", VenueOpsViews.OpsVenueDeviceView.class)
+            .response("OpsVenueMeetingPoint", VenueOpsViews.MeetingPoint.class)
             .response("OpsVenueDetail", VenueOpsViews.OpsVenueDetailView.class)
             .response("OpsVenueSession", VenueOpsViews.OpsVenueSessionView.class)
             .response("OpsVenueSessionsGenerated", VenueOpsViews.OpsVenueSessionsGeneratedView.class)
@@ -34,6 +35,8 @@ class OpsVenueOpenApiContractTest {
             .request("OpsVenueTransitionRequest", OpsVenueController.TransitionRequest.class, "version")
             .request("OpsVenueGenerateSessionsRequest", OpsVenueController.GenerateSessionsRequest.class,
                     "fromDate", "toDate", "weekdays", "startTimes")
+            .request("OpsVenueSessionRequest", OpsVenueController.SessionRequest.class,
+                    "startsAt", "endsAt", "capacity")
             .requestEnumField("OpsVenueDeviceRequest.category", "OpsVenueDeviceCategory")
             .requestEnumField("OpsVenueDeviceRequest.trialMode", "OpsVenueTrialMode")
             .requestEnumField("OpsVenueStatusRequest.status", "OpsVenueItemStatus")
@@ -47,7 +50,7 @@ class OpsVenueOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("2.0.0");
+        checker.verifyAll("2.1.0");
     }
 
     @Test
@@ -70,6 +73,7 @@ class OpsVenueOpenApiContractTest {
                 .contains("maximum: " + VenueOpsService.MAX_PRICE_MINOR)
                 .contains("minimum: " + VenueOpsService.MIN_DURATION)
                 .contains("maximum: " + VenueOpsService.MAX_DURATION)
+                .contains("5–" + VenueOpsService.MAX_SESSION_DURATION + " 分钟")
                 .contains("maximum: " + VenueOpsService.MAX_CAPACITY)
                 .contains("不超过 " + VenueOpsService.MAX_RANGE_DAYS + " 天");
     }

@@ -242,7 +242,7 @@ public class VenueBookingService {
                     session.sessionId(),
                     session.venueName() + " " + session.projectName(),
                     SESSION_TIME.format(session.startsAt().atZoneSameInstant(ExperienceCatalogReadService.VENUE_ZONE)),
-                    session.coverUrl(),
+                    blankToNull(session.projectCoverUrl()) != null ? session.projectCoverUrl().trim() : session.coverUrl(),
                     unit,
                     chosen.size(),
                     payBefore.toInstant()));
@@ -646,9 +646,12 @@ public class VenueBookingService {
         return new VenueBookingView(
                 row.bookingId(),
                 status,
-                new BookingVenueView(row.venueId(), row.venueName(), row.venueCityCode(), row.venueAddress(),
-                        blankToNull(row.venuePhone())),
-                new BookingProjectView(row.projectId(), row.projectName(), row.durationMinutes()),
+                new BookingVenueView(row.venueId(), row.venueName(),
+                        ExperienceCatalogReadService.secureMedia(row.venueCoverUrl(), row.venueName()),
+                        row.venueCityCode(), row.venueAddress(), blankToNull(row.venuePhone())),
+                new BookingProjectView(row.projectId(), row.projectName(),
+                        ExperienceCatalogReadService.secureMedia(row.projectCoverUrl(), row.projectName()),
+                        row.durationMinutes()),
                 new BookingSessionView(row.sessionId(), row.startsAt(), row.endsAt()),
                 row.people(),
                 people.stream()
@@ -804,10 +807,22 @@ record VenueParticipantListView(UUID sessionId, int seatsLeft, int maxPeople, Li
 }
 
 // cityCode (E10 review): the App reads the venue's sessions and coordinates with it (reschedule, map).
-record BookingVenueView(UUID venueId, String name, String cityCode, String address, String phone) {
+record BookingVenueView(
+        UUID venueId,
+        String name,
+        ExperienceMediaView coverImage,
+        String cityCode,
+        String address,
+        String phone
+) {
 }
 
-record BookingProjectView(UUID projectId, String name, int durationMinutes) {
+record BookingProjectView(
+        UUID projectId,
+        String name,
+        ExperienceMediaView coverImage,
+        int durationMinutes
+) {
 }
 
 record BookingSessionView(UUID sessionId, OffsetDateTime startsAt, OffsetDateTime endsAt) {

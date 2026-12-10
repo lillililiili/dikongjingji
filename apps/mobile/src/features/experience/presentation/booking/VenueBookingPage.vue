@@ -19,7 +19,7 @@ import {
 } from '../../application/venue-booking-view'
 import { experienceApi } from '../../data/experience-api-client'
 import { venueBookingApi } from '../../data/venue-booking-api-client'
-import type { VenueSession } from '../../domain/experience'
+import type { VenueDetail, VenueSession } from '../../domain/experience'
 import type { VenueBooking, VenueOrderInfo } from '../../domain/venue-booking'
 import { formatVenueSessionTime } from '../shared/experience-format'
 import { chooseNavigation, viewDestination } from '@/shared/map/destination-actions'
@@ -80,9 +80,15 @@ let slotsVersion = 0
 let timer: ReturnType<typeof setInterval> | null = null
 let lastOverdueReload = 0
 let overdueReloads = 0
-let place: { latitude: number | null; longitude: number | null } | null = null
+const currentLocation = ref<VenueDetail['location'] | null>(null)
+let locationRequest: Promise<void> | null = null
 
 const booking = computed(() => (state.value.kind === 'ready' ? state.value.booking : null))
+const destination = computed(() => {
+  const venue = booking.value?.venue
+  if (!venue) return null
+  return currentLocation.value ?? { name: venue.name, address: venue.address, latitude: null, longitude: null, arrivalNote: null }
+})
 const view = computed(() => (booking.value ? describeVenueBooking(booking.value, now.value, rescheduledHere.value) : null))
 const tone = computed(() => view.value?.tone ?? null)
 const live = computed(() => tone.value === 'LIVE')
@@ -138,6 +144,9 @@ async function loadOrderInfo(loaded: VenueBooking): Promise<void> {
 }
 
 async function load(): Promise<void> {
+  const requested = ++requestVersion
+  currentLocation.value = null
+  locationRequest = null
   const token = props.accessToken
   if (!token) {
     emit('login')
@@ -147,13 +156,13 @@ async function load(): Promise<void> {
     state.value = { kind: 'missing' }
     return
   }
-  const requested = ++requestVersion
-  if (state.value.kind !== 'ready') state.value = { kind: 'loading' }
+  if (booking.value?.bookingId !== props.bookingId) state.value = { kind: 'loading' }
   try {
     const loaded = await venueBookingApi.read(token, props.bookingId)
     if (requested !== requestVersion) return
     now.value = Date.now()
     show(loaded)
+    locationRequest = loadLocation(loaded, requested)
   } catch (error) {
     if (requested !== requestVersion) return
     if (isUnauthorized(error)) {
@@ -273,23 +282,19 @@ async function confirmMove(): Promise<void> {
   }
 }
 
-async function openLocation(action: typeof chooseNavigation): Promise<void> {
-  const current = booking.value
-  if (!current) return
-  if (!place) {
-    try {
-      const venue = await experienceApi.loadVenue(current.venue.venueId, current.venue.cityCode)
-      place = { latitude: venue.latitude, longitude: venue.longitude }
-    } catch {
-      // Keep the booked address available even when the venue is offline.
-    }
+async function loadLocation(current: VenueBooking, requested: number): Promise<void> {
+  try {
+    const venue = await experienceApi.loadVenue(current.venue.venueId, current.venue.cityCode)
+    if (requested === requestVersion) currentLocation.value = venue.location
+  } catch {
+    // An unpublished venue still has a usable address on the booking.
   }
-  action({
-    name: current.venue.name,
-    address: current.venue.address,
-    latitude: place?.latitude ?? null,
-    longitude: place?.longitude ?? null,
-  })
+}
+
+async function openLocation(action: typeof chooseNavigation): Promise<void> {
+  const requested = requestVersion
+  await locationRequest
+  if (requested === requestVersion && destination.value) action(destination.value)
 }
 
 function pay(): void {
@@ -323,6 +328,7 @@ onMounted(() => {
   timer = setInterval(tick, 1000)
 })
 onBeforeUnmount(() => {
+  ++requestVersion
   if (timer) clearInterval(timer)
 })
 </script>
@@ -380,9 +386,10 @@ onBeforeUnmount(() => {
               <text class="venue-code__fact-label">参与人</text>
               <text data-testid="venue-booking-people">{{ peopleLine }}</text>
               <text class="venue-code__fact-label">地点</text>
-              <view class="venue-code__place" role="button" data-testid="venue-booking-map" @click="openLocation(viewDestination)">
-                <text>{{ booking.venue.name }}</text>
-                <text class="venue-code__muted">{{ booking.venue.address }}</text>
+              <view v-if="destination" class="venue-code__place" role="button" data-testid="venue-booking-map" @click="openLocation(viewDestination)">
+                <text>{{ destination.name }}</text>
+                <text class="venue-code__muted">{{ destination.address }}</text>
+                <text v-if="destination.arrivalNote" class="venue-code__muted">{{ destination.arrivalNote }}</text>
               </view>
             </view>
           </view>

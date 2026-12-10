@@ -1,3 +1,4 @@
+import { payerRow } from '../../../trade/application/order-source'
 import type {
   SourceOrderView,
   TradeOrderDestination,
@@ -31,15 +32,17 @@ export function toSourceView(order: TradeOrder, serviceOrder: InspectionServiceO
   const destination = (target: 'FULFILLMENT' | 'ORDER'): TradeOrderDestination => target === 'FULFILLMENT'
     ? { kind: 'INSPECTION_FULFILLMENT', serviceOrderId: serviceOrder.id }
     : { kind: 'INSPECTION_ORDER', serviceOrderId: serviceOrder.id }
+  const payer = payerRow(order)
+  const owner = payer ? [{ ...payer, key: 'inspection-payer' }] : []
   return {
     dueChip: view.dueChip,
     rows: [
-      ...(view.payer ? [{ key: 'inspection-payer', label: '付款主体', value: view.payer }] : []),
+      ...owner,
       { key: 'inspection-node', label: '付款节点', value: view.nodeRow },
     ],
     resultRows: [
       { key: 'inspection-order', label: '服务订单', value: order.lines[0]?.productName ?? '' },
-      ...(view.payer ? [{ key: 'inspection-payer', label: '付款主体', value: view.payer }] : []),
+      ...owner,
     ],
     paidTitle: view.paidTitle,
     paidNote: view.paidNote,

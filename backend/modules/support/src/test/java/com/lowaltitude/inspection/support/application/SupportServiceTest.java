@@ -83,6 +83,17 @@ class SupportServiceTest {
         names.put(OTHER_CUSTOMER, "李先生");
     }
 
+    @Test
+    void movingToAnotherDeskCannotReplayTheOriginalDesksReply() {
+        UUID id = service.open(CUSTOMER, "MERCHANT", ROBOT).conversation().conversationId();
+        UUID key = UUID.randomUUID();
+        SupportMessageDraft draft = new SupportMessageDraft("已收到咨询", null);
+        service.deskSend(SupportDesk.organization(ROBOT), SUPPORT_AGENT, id, key, draft);
+        assertRejected(Error.NOT_FOUND, () -> service.deskSend(SupportDesk.organization(EAGLE), SUPPORT_AGENT, id, key, draft));
+        assertRejected(Error.NOT_FOUND, () -> service.deskSend(SupportDesk.platformSupport(), SUPPORT_AGENT, id, key, draft));
+        assertThat(service.deskSend(SupportDesk.organization(ROBOT), SUPPORT_AGENT, id, key, draft).created()).isFalse();
+    }
+
     // ---- 打开会话 ----
 
     @Test

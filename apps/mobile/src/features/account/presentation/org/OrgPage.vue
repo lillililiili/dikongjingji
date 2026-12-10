@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { formatTradeAmount } from '@/features/trade/application/order-view'
 import { createTradeKey as createIdempotencyKey } from '@/features/trade/application/trade-keys'
@@ -15,7 +15,7 @@ import ConfirmSheet from '../shared/ConfirmSheet.vue'
 // 企业组织 (board OrgDetail, 390 wide; Ref24Org is its finished look). One enterprise the account is
 // in: its card and profile, the orders paid as the enterprise, the first members. Without an
 // enterprise the page offers the invitations sent to this number and a form to create one.
-const props = defineProps<{ accessToken: string; enterpriseId: string | null; cityCode: string | null; cityName: string | null }>()
+const props = defineProps<{ accessToken: string; enterpriseId: string | null; cityCode: string | null; cityName: string | null; refreshKey: number }>()
 const emit = defineEmits<{ back: []; members: [enterpriseId: string]; invitation: [invitationId: string]; changed: []; unauthorized: [] }>()
 
 const BACK = 'M15 5l-7 7 7 7'
@@ -35,12 +35,18 @@ const chosenId = ref<string | null>(props.enterpriseId)
 const members = ref<EnterpriseMembers | null>(null)
 const orders = ref<EnterpriseOrderPage | null>(null)
 const error = ref('')
+const detailError = ref('')
+let listVersion = 0
+let detailVersion = 0
+let listToken: string | null = null
 const profileOpen = ref(false)
 const leaving = ref(false)
 const busy = ref(false)
 // The create form (no enterprise yet).
 const name = ref('')
 const creditCode = ref('')
+const showCreate = ref(false)
+const createError = ref('')
 const createKey = ref(createIdempotencyKey())
 
 const enterprise = computed<Enterprise | null>(() => {
@@ -63,7 +69,7 @@ const profileRows = computed(() => {
   const created = toBeijingParts(new Date(item.createdAt))
   return [
     { k: '组织名称', v: item.name, c: '#202c42' },
-    { k: '认证状态', v: item.qualificationReviewed ? '资料已认证' : '资料待平台审核', c: item.qualificationReviewed ? '#11804a' : '#ba470b' },
+    { k: '认证状态', v: item.qualificationReviewed ? '资料已认证' : '资料未认证', c: item.qualificationReviewed ? '#11804a' : '#ba470b' },
     { k: '信用代码', v: item.maskedCreditCode, c: '#202c42' },
     { k: '所在城市', v: item.cityName?.replace(/市$/, '') ?? '未填写', c: '#202c42' },
     { k: '成员', v: `${item.memberCount} 人`, c: '#202c42' },
@@ -84,24 +90,39 @@ function failure(reason: unknown): void {
 }
 
 async function loadDetail(): Promise<void> {
+  const request = ++detailVersion
   const item = enterprise.value
   members.value = null
   orders.value = null
+  detailError.value = ''
   if (!item) return
   const [memberResult, orderResult] = await Promise.allSettled([
     identityAccountApi.listMembers(props.accessToken, item.enterpriseId),
     identityAccountApi.listEnterpriseOrders(props.accessToken, item.enterpriseId, 1, 5),
   ])
+  if (request !== detailVersion || enterprise.value?.enterpriseId !== item.enterpriseId) return
   if (memberResult.status === 'fulfilled') members.value = memberResult.value
   if (orderResult.status === 'fulfilled') orders.value = orderResult.value
+  if (memberResult.status === 'rejected' || orderResult.status === 'rejected') {
+    detailError.value = '采购成员或订单未能加载'
+  }
 }
 
 async function load(): Promise<void> {
+  const request = ++listVersion
+  if (listToken !== props.accessToken) {
+    list.value = null
+    listToken = props.accessToken
+  }
   error.value = ''
   try {
-    list.value = await identityAccountApi.listEnterprises(props.accessToken)
+    const current = await identityAccountApi.listEnterprises(props.accessToken)
+    if (request !== listVersion) return
+    list.value = current
     await loadDetail()
   } catch (reason) {
+    if (request !== listVersion) return
+    list.value = null
     failure(reason)
   }
 }
@@ -113,6 +134,7 @@ async function choose(enterpriseId: string): Promise<void> {
 
 async function create(): Promise<void> {
   if (!canCreate.value) return
+  createError.value = ''
   busy.value = true
   try {
     const created = await identityAccountApi.createEnterprise(props.accessToken, createKey.value, {
@@ -122,11 +144,15 @@ async function create(): Promise<void> {
     })
     chosenId.value = created.enterpriseId
     createKey.value = createIdempotencyKey()
-    uni.showToast({ title: '企业已创建，你是管理员', icon: 'none' })
+    showCreate.value = false
+    uni.showToast({ title: '企业采购已开通，你是采购管理员', icon: 'none' })
     emit('changed')
     await load()
   } catch (reason) {
-    uni.showToast({ title: reason instanceof Error ? reason.message : '创建失败，请重试', icon: 'none' })
+    if ((reason as { status?: number }).status === 401) emit('unauthorized')
+    createError.value = (reason as { code?: string }).code === 'ENTERPRISE_CREDIT_CODE_TAKEN'
+      ? '平台已有匹配的机构档案。请让采购管理员邀请你，或联系平台运营核实并添加你的采购权限。'
+      : reason instanceof Error ? reason.message : '创建失败，请重试'
   } finally {
     busy.value = false
   }
@@ -155,11 +181,11 @@ const leaveText = computed(() => {
   const item = enterprise.value
   if (!item) return ''
   return item.memberCount <= 1
-    ? '你是这家企业唯一的成员，退出后企业解散，待确认的邀请一并撤销。以企业身份下的订单记录仍保留。'
-    : '退出后不能再以企业身份下单和查看企业订单，已有的订单仍归企业所有。'
+    ? '你是最后一名采购成员。退出后将关闭这家企业的采购权限并撤销待确认的邀请。历史采购订单保留。'
+    : '退出后，你将失去这家企业的采购和订单查看权限。已有采购订单仍归企业所有。'
 })
 
-onMounted(load)
+watch(() => [props.accessToken, props.refreshKey], load, { immediate: true })
 </script>
 
 <template>
@@ -169,7 +195,7 @@ onMounted(load)
         <button class="org__icon-btn" aria-label="返回" data-testid="org-back" @click="emit('back')">
           <LineIcon :d="BACK" :size="22" color="#202c42" :stroke-width="2" />
         </button>
-        <text class="org__title">企业组织</text>
+        <text class="org__title">企业采购</text>
         <button v-if="enterprise" class="org__icon-btn org__icon-btn--right" aria-label="成员与角色" data-testid="org-members-icon"
                 @click="emit('members', enterprise.enterpriseId)">
           <LineIcon :d="PEOPLE" :size="22" color="#202c42" :stroke-width="1.8" />
@@ -177,7 +203,7 @@ onMounted(load)
       </view>
 
       <view class="org__body">
-        <text v-if="error" class="org__error">{{ error }}</text>
+        <view v-if="error" class="org__create"><text class="org__error">{{ error }}</text><button class="org__chip" @click="load">重试</button></view>
 
         <view v-if="list && list.items.length > 1" class="org__chips">
           <button
@@ -195,7 +221,7 @@ onMounted(load)
               <text class="org__name" data-testid="org-name">{{ enterprise.name }}</text>
               <view class="org__tags">
                 <text :class="['org__tag', enterprise.qualificationReviewed ? 'org__tag--ok' : 'org__tag--wait']">
-                  {{ enterprise.qualificationReviewed ? '资料已认证' : '资料待审核' }}
+                  {{ enterprise.qualificationReviewed ? '资料已认证' : '资料未认证' }}
                 </text>
                 <text class="org__tag" data-testid="org-my-role">我是{{ ROLE_LABELS[enterprise.role] }}</text>
               </view>
@@ -206,7 +232,8 @@ onMounted(load)
             </view>
           </button>
 
-          <view class="org__stats" data-testid="org-stats">
+          <view v-if="detailError" class="org__create"><text>{{ detailError }}</text><button class="org__chip" @click="load">重试</button></view>
+          <view v-if="orders" class="org__stats" data-testid="org-stats">
             <view v-for="(stat, index) in stats" :key="stat.t" class="org__stat" :style="{ borderLeftColor: index === 0 ? 'transparent' : '#e5ebf3' }">
               <text class="org__stat-n">{{ stat.n }}</text>
               <text class="org__stat-t">{{ stat.t }}</text>
@@ -214,10 +241,10 @@ onMounted(load)
           </view>
 
           <view class="org__section-head">
-            <text class="org__section-title"><text class="org__bar" />企业订单</text>
+            <text class="org__section-title"><text class="org__bar" />企业采购订单</text>
           </view>
           <view class="org__list" data-testid="org-orders">
-            <view v-if="orders && orders.items.length === 0" class="org__empty">还没有以企业身份付款的订单。在“我的”切换到企业身份后下单，订单会记在企业名下。</view>
+            <view v-if="orders && orders.items.length === 0" class="org__empty">还没有采购订单。在“我的”切换采购身份，选择这家企业后再下单。</view>
             <view v-for="(order, index) in orders?.items ?? []" :key="order.orderId" class="org__deal" :style="{ borderTopColor: index === 0 ? 'transparent' : '#f0f1f3' }">
               <view class="org__deal-line">
                 <text class="org__deal-title">{{ order.title }}</text>
@@ -228,7 +255,7 @@ onMounted(load)
           </view>
 
           <view class="org__section-head">
-            <text class="org__section-title"><text class="org__bar" />成员</text>
+            <text class="org__section-title"><text class="org__bar" />采购成员</text>
             <button class="org__invite" data-testid="org-invite" @click="emit('members', enterprise.enterpriseId)">
               <text>邀请成员</text>
               <LineIcon :d="PLUS" :size="14" color="#ba470b" :stroke-width="2" />
@@ -249,12 +276,16 @@ onMounted(load)
             </button>
           </view>
 
-          <button class="org__leave" data-testid="org-leave" @click="leaving = true">退出企业</button>
+          <button class="org__leave" data-testid="org-leave" @click="leaving = true">退出企业采购</button>
         </template>
 
-        <template v-else-if="list">
+        <template v-if="list">
+          <view v-if="!enterprise" class="org__create" data-testid="org-join">
+            <text class="org__create-title">加入已有企业</text>
+            <text class="org__create-text">请采购管理员邀请你，或由平台运营在机构档案中添加你的账号。获得采购权限后，就能代表企业下单。</text>
+          </view>
           <view v-if="list.invitations.length" class="org__list org__invites">
-            <text class="org__invites-title">待你确认的邀请</text>
+            <text class="org__invites-title">待确认的采购邀请</text>
             <button
               v-for="invitation in list.invitations"
               :key="invitation.invitationId"
@@ -267,9 +298,10 @@ onMounted(load)
               <LineIcon :d="CHEVRON" :size="14" color="#91a0b4" :stroke-width="2" />
             </button>
           </view>
-          <view class="org__create" data-testid="org-create">
-            <text class="org__create-title">创建企业</text>
-            <text class="org__create-text">创建后你是管理员，可以邀请同事加入；成员可以切换到企业身份下单，订单记在企业名下。资质由平台审核后显示“资料已认证”。</text>
+          <button v-if="!enterprise && !showCreate" class="org__chip" data-testid="org-create-open" @click="showCreate = true">为新企业开通采购</button>
+          <view v-if="!enterprise && showCreate" class="org__create" data-testid="org-create">
+            <text class="org__create-title">为新企业开通采购</text>
+            <text class="org__create-text">首次建档后，你将成为该企业的采购管理员，可以邀请同事代企业下单。</text>
             <view class="org__field">
               <text class="org__field-label">企业名称</text>
               <input class="org__input" :value="name" maxlength="40" placeholder="与营业执照一致" placeholder-class="org__placeholder"
@@ -285,7 +317,8 @@ onMounted(load)
               <text class="org__input org__input--static">{{ cityName || '未选择（可不填）' }}</text>
             </view>
             <text v-if="creditCode && !isCreditCode(creditCode)" class="org__error">信用代码是 18 位数字或大写字母（不含 I、O、Z、S、V）</text>
-            <button :class="['org__primary', { 'org__primary--off': !canCreate }]" :disabled="!canCreate" data-testid="org-create-submit" @click="create">创建企业</button>
+            <text v-if="createError" class="org__error" role="alert" data-testid="org-create-error">{{ createError }}</text>
+            <button :class="['org__primary', { 'org__primary--off': !canCreate }]" :disabled="!canCreate" data-testid="org-create-submit" @click="create">创建并开通采购</button>
           </view>
         </template>
       </view>

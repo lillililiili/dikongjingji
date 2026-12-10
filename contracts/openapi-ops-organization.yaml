@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Organization API"
-  version: "1.4.0"
+  version: "2.0.0"
   description: |-
+    2.0.0：新建机构须提供统一社会信用代码。已有同码主体应在原档案增开经营或采购；采购成员见 openapi-ops-procurement.yaml。
     2026-12-04：保存草稿、提交、撤回与重审分开。营业执照在提交时必传。提交后材料冻结，平台只读复核，由本版正式提交人以外的平台运营审核，协助填报或上传的运营可审核。下列早期版本说明以本次变更为准。
     1.3.0（2026-11-24，接口和字段不变）：资质没审核通过的经营机构，商品和服务在 App 不可见（身份迁移 V013 的 listing_suspended）。
     - 运营端新建、商家自助入驻的经营机构一开始就不能上架；资料或附件改动后回到待审核、审核驳回，也不能上架；审核通过就放开。
@@ -63,7 +64,7 @@ paths:
         - name: "keyword"
           in: "query"
           required: false
-          description: "名称包含，或机构编码等于；最多 60 字"
+          description: "名称包含，或机构编码、统一社会信用代码等于；最多 60 字"
           schema:
             type: "string"
             maxLength: 60
@@ -71,7 +72,8 @@ paths:
           in: "query"
           required: false
           schema:
-            $ref: "#/components/schemas/OpsOrganizationType"
+            type: string
+            enum: [PROVIDER, CUSTOMER, PROCUREMENT]
         - name: "qualificationStatus"
           in: "query"
           required: false
@@ -125,7 +127,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
-          description: "OPS_IDEMPOTENCY_KEY_REUSED：同一个幂等键用在了内容不同的新建上。"
+          description: "OPS_SUBJECT_EXISTS、OPS_SUBJECT_UNVERIFIED、OPS_IDEMPOTENCY_KEY_REUSED：信用代码已有档案或同一个幂等键用在了内容不同的新建上。"
           content:
             application/json:
               schema:
@@ -189,7 +191,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "OPS_VERSION_CONFLICT：版本不符；OPS_QUALIFICATION_INCOMPLETE：缺营业执照；OPS_QUALIFICATION_LOCKED：当前资料只读。"
+          description: "OPS_SUBJECT_EXISTS、OPS_SUBJECT_MISMATCH：信用代码须与原档一致且不能属于其他机构。OPS_VERSION_CONFLICT：版本不符；OPS_QUALIFICATION_INCOMPLETE：缺营业执照；OPS_QUALIFICATION_LOCKED：当前资料只读。"
           content:
             application/json:
               schema:
@@ -460,6 +462,11 @@ paths:
             schema:
               $ref: "#/components/schemas/OpsRolesRequest"
       responses:
+        "409":
+          description: "OPS_CUSTOMER_ROLE_IN_USE：账号仍有企业采购成员授权，需保留客户角色。"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
         "200":
           description: "机构详情"
           content:
@@ -709,8 +716,8 @@ components:
           additionalProperties: true
     OpsOrganizationErrorCode:
       type: "string"
-      enum: [OPS_VERSION_CONFLICT, OPS_IDEMPOTENCY_KEY_REUSED, OPS_CITY_UNKNOWN, OPS_LOGIN_NAME_TAKEN,
-             OPS_ROLE_NOT_GRANTABLE, OPS_QUALIFICATION_NOT_PENDING, OPS_QUALIFICATION_INCOMPLETE,
+      enum: [OPS_SUBJECT_EXISTS, OPS_SUBJECT_UNVERIFIED, OPS_SUBJECT_MISMATCH, OPS_VERSION_CONFLICT, OPS_IDEMPOTENCY_KEY_REUSED, OPS_CITY_UNKNOWN, OPS_LOGIN_NAME_TAKEN,
+             OPS_ROLE_NOT_GRANTABLE, OPS_CUSTOMER_ROLE_IN_USE, OPS_QUALIFICATION_NOT_PENDING, OPS_QUALIFICATION_INCOMPLETE,
              OPS_ATTACHMENT_LIMIT, OPS_FILE_STORE_UNAVAILABLE, OPS_QUALIFICATION_NOT_APPROVED,
              OPS_PROVIDER_PROFILE_NOT_APPLICABLE, OPS_QUALIFICATION_SELF_REVIEW, OPS_QUALIFICATION_LOCKED]
     OpsOrganizationType:
@@ -736,11 +743,13 @@ components:
       type: "object"
       additionalProperties: false
       required: [organizationId, organizationCode, name, type, cityCode, cityName, status, qualificationStatus,
-                 qualificationReviewedAt, createdAt]
+                 qualificationReviewedAt, createdAt, creditCode, procurementEnabled]
       properties:
         organizationId:
           type: "string"
           format: "uuid"
+        creditCode: {type: ["string", "null"]}
+        procurementEnabled: {type: boolean}
         organizationCode:
           type: "string"
           description: "机构编码（运营端新建的是 ORG-北京日期-8 位十六进制），只给人看"
@@ -906,8 +915,9 @@ components:
     OpsOrganizationCreateRequest:
       type: "object"
       additionalProperties: false
-      required: [type, name, cityCode]
+      required: [type, name, cityCode, creditCode]
       properties:
+        creditCode: {type: string, pattern: "^[0-9A-HJ-NPQRTUWXY]{18}$"}
         type:
           $ref: "#/components/schemas/OpsOrganizationType"
         name:

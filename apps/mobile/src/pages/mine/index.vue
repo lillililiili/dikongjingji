@@ -87,7 +87,6 @@ const joinEntries: PlatformMineLinkEntry[] = [
   ...(RENTAL_PREVIEW_ENABLED ? [{ code: 'RENTAL_ORDERS', title: '租赁订单' }] : []),
 ]
 
-// The rows of the board that exist: 企业组织 and 权限管理 are not built.
 // A signed-in account has 联系客服, a guest 关于 (boards Mine and MineGuest). 工作模式 (S3-3) is last and
 // only for an operator of an organization that hosts activities or runs venues, as the server says.
 interface RowValues {
@@ -101,9 +100,8 @@ function resolveLinkRows(signedIn: boolean, values: RowValues): PlatformMineLink
     ...(ACTIVITY_PREVIEW_ENABLED
       ? [{ code: 'ACTIVITY_PARTICIPANTS', title: '参与人管理', ...(signedIn && values.participants ? { valueText: values.participants } : {}) }]
       : []),
-    // S5-7 企业组织 (board Mine rows, between 参与人管理 and 需求与报价).
     ...(ACCOUNT_PREVIEW_ENABLED
-      ? [{ code: 'ENTERPRISE', title: '企业组织', ...(signedIn && values.enterprise ? { valueText: values.enterprise } : {}) }]
+      ? [{ code: 'ENTERPRISE', title: '企业采购', ...(signedIn && values.enterprise ? { valueText: values.enterprise } : {}) }]
       : []),
     ...(DEMAND_PREVIEW_ENABLED
       ? [{ code: 'DEMANDS', title: '需求与报价', ...(signedIn && values.demands ? { valueText: values.demands } : {}) }]
@@ -143,9 +141,9 @@ function resolveMineUser() {
   const own = token && token === accountToken ? account.value : null
   const user = resolveAuthenticatedMineUser(Boolean(token), currentCityStore.currentCity?.name, own)
   if (!user || !ACCOUNT_PREVIEW_ENABLED || !own) return user
-  const identity = own.identity
+  const identity = enterprises.value?.identity
   const acting = identity?.type === 'ENTERPRISE' && identity.enterpriseName
-    ? { name: identity.enterpriseName, roleLabel: identity.role ? ROLE_LABELS[identity.role] : '企业身份' }
+    ? { name: identity.enterpriseName, roleLabel: identity.role ? `企业采购 · ${ROLE_LABELS[identity.role]}` : '企业采购' }
     : undefined
   // Board Mine: the phone line replaces the organization line, and the switch sits on the right.
   const { certificationLabel: _organization, ...personal } = user
@@ -153,7 +151,7 @@ function resolveMineUser() {
     ...personal,
     ...(own.maskedPhone ? { maskedPhone: own.maskedPhone } : {}),
     ...(acting ? { enterpriseIdentity: acting } : {}),
-    switchLabel: acting ? '切换个人身份' : '切换企业身份',
+    switchLabel: acting ? '切换个人身份' : enterprises.value?.items.length ? '切换采购身份' : undefined,
   }
 }
 
@@ -210,6 +208,7 @@ function restoreDefaultCity(): void {
 function resetForToken(token: string | null): boolean {
   if (token === loadedFor) return false
   loadedFor = token
+  enterprises.value = null
   orderCounts.value = {}
   enrollment.value = null
   acceptanceOrder.value = null
@@ -321,8 +320,14 @@ async function loadRowValues(token: string): Promise<void> {
       enterprises.value = list
       const text = list.invitations.length > 0
         ? `${list.invitations.length} 个邀请待确认`
-        : undefined
+        : list.items.length === 1 ? list.items[0].name : list.items.length > 1 ? `${list.items.length} 家企业` : undefined
       rowValues.value = { ...rowValues.value, enterprise: text }
+      refresh()
+    }).catch(() => {
+      if (accessToken() !== token) return
+      enterprises.value = null
+      rowValues.value = { ...rowValues.value, enterprise: undefined }
+      refresh()
     }))
   }
   if (STAFF_WORK_MODE_ENABLED) {
@@ -385,7 +390,7 @@ function openLink(code: string): void {
   if (code === 'VENUE_BOOKINGS') uni.navigateTo({ url: buildVenueBookingsUrl() })
   if (code === 'EXPERIENCE_RECORDS') uni.navigateTo({ url: buildExperienceRecordsUrl() })
   if (code === 'DEMANDS') uni.navigateTo({ url: buildMyDemandsUrl() })
-  if (code === 'ENTERPRISE') uni.navigateTo({ url: buildOrgUrl(account.value?.identity?.enterpriseId ?? null) })
+  if (code === 'ENTERPRISE') uni.navigateTo({ url: buildOrgUrl(enterprises.value?.identity.enterpriseId ?? null) })
   if (code === 'FAVORITES') uni.navigateTo({ url: buildFavoritesUrl() })
   if (code === 'RENTAL_ORDERS') uni.navigateTo({ url: buildMyRentalOrdersUrl() })
   if (code === 'MY_COURSES') uni.navigateTo({ url: buildMyCoursesUrl() })
@@ -436,9 +441,6 @@ function openStage(stage: MineOrderStage): void {
   showUnavailable()
 }
 
-// 切换企业身份 / 切换个人身份 (board Mine, S5-7): the server reissues the token with the new identity;
-// orders placed afterwards record the enterprise as the payer. Without an enterprise the button opens
-// 企业组织 (create or confirm an invitation); with several the user picks one.
 async function switchTo(enterpriseId: string | null): Promise<void> {
   const token = authContext().getAccessToken()
   if (!token) return
@@ -456,15 +458,12 @@ async function switchTo(enterpriseId: string | null): Promise<void> {
 }
 
 function switchIdentity(): void {
-  if (account.value?.identity?.type === 'ENTERPRISE') {
+  if (enterprises.value?.identity.type === 'ENTERPRISE') {
     void switchTo(null)
     return
   }
   const items = enterprises.value?.items ?? []
-  if (items.length === 0) {
-    uni.navigateTo({ url: buildOrgUrl() })
-    return
-  }
+  if (items.length === 0) return
   if (items.length === 1) {
     void switchTo(items[0].enterpriseId)
     return

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { SETTINGS_PREVIEW_ENABLED } from '@/features/settings/application/settings-preview'
 import { buildAgreementUrl } from '@/features/settings/navigation/settings-routes'
 import { computed, ref, watch } from 'vue'
@@ -427,6 +428,7 @@ watch(
       />
 
       <view class="checkout__card">
+        <OrderOwnerRow :access-token="accessToken" :refresh-key="refreshKey" />
         <view class="checkout__amount-row">
           <text class="checkout__amount-label">商品金额</text>
           <text data-testid="checkout-goods">{{ formatMallAmount(preview.amounts.goodsMinor) }}</text>

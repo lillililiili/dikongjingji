@@ -14,6 +14,7 @@ const { default: SessionGenerateDialog } = await import('./SessionGenerateDialog
 const PROJECT: OpsVenueProject = {
   projectId: 'b4000000-0000-4000-8000-000000000101',
   name: '机器人避障闯关',
+  coverUrl: null,
   durationMinutes: 30,
   priceAmountMinor: 3900,
   minAge: 6,

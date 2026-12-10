@@ -119,6 +119,12 @@ public class OrganizationSignupService {
             // 手机号被占沿用账号模块的码（ACCOUNT_PHONE_TAKEN），和手机号登录、换号一致。
             throw new AccountException(AccountException.Error.PHONE_TAKEN);
         }
+        mapper.lockCreditCode(licenseNumber);
+        if (mapper.hasOtherSubject(licenseNumber, null)) throw new OnboardingException(Error.SUBJECT_EXISTS);
+        if (mapper.hasUnidentifiedName(organizationName)
+                || (!organizationName.equals(subjectName) && mapper.hasUnidentifiedName(subjectName))) {
+            throw new OnboardingException(Error.SUBJECT_UNVERIFIED);
+        }
         smsCodes.verify(phone, SmsCodeService.SIGNUP, draft.smsCode(), null);
 
         OffsetDateTime at = now();

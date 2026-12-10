@@ -117,18 +117,22 @@ async function copyPassword(): Promise<void> {
 <template>
   <div>
     <div class="accounts__head">
-      <span class="hint">账号的默认机构是这家；机构角色只在这家机构下生效。角色改动后账号要重新登录。</span>
-      <el-button type="primary" :disabled="detail.grantableRoles.length === 0" @click="openCreate">新建账号</el-button>
+      <span v-if="detail.organization.type === 'PROVIDER'" class="hint">在这里为机构账号授予工作台经营角色。代表企业下单请到「采购成员」授权。</span>
+      <span v-else class="hint">这里保留原机构创建的客户账号。请在「采购成员」中选择已有用户名，授权后即可代表企业下单。</span>
+      <el-button v-if="detail.organization.type === 'PROVIDER'" type="primary" :disabled="detail.grantableRoles.length === 0"
+                 @click="openCreate">新建账号</el-button>
     </div>
     <el-table :data="detail.accounts" row-key="accountId" empty-text="还没有账号" border>
       <el-table-column prop="loginName" label="用户名" min-width="140" />
       <el-table-column prop="displayName" label="显示名" min-width="140" />
-      <el-table-column label="角色" min-width="200">
+      <el-table-column :label="detail.organization.type === 'PROVIDER' ? '经营角色' : '账号角色'" min-width="200">
         <template #default="{ row }">
-          <el-tag v-for="role in (row as OpsAccount).roles" :key="role" class="accounts__role" effect="plain">
+          <el-tag v-for="role in grantable((row as OpsAccount).roles)" :key="role" class="accounts__role" effect="plain">
             {{ roleLabel(role) }}
           </el-tag>
-          <span v-if="(row as OpsAccount).roles.length === 0" class="hint">无</span>
+          <span v-if="grantable((row as OpsAccount).roles).length === 0" class="hint">
+            {{ detail.organization.type === 'PROVIDER' ? '尚无经营角色' : '无' }}
+          </span>
         </template>
       </el-table-column>
       <el-table-column label="状态" width="80">
@@ -137,7 +141,7 @@ async function copyPassword(): Promise<void> {
       <el-table-column label="新建时间" width="160">
         <template #default="{ row }">{{ formatDateTime((row as OpsAccount).createdAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="100">
+      <el-table-column v-if="detail.organization.type === 'PROVIDER'" label="操作" width="100">
         <template #default="{ row }">
           <el-button link type="primary" @click="openRoles(row as OpsAccount)">改角色</el-button>
         </template>

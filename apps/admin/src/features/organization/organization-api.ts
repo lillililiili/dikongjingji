@@ -11,8 +11,8 @@ export type GrantableRole = 'PROVIDER_OPERATOR' | 'LIVE_HOST' | 'CUSTOMER'
 export type ProviderProfileStatus = 'NOT_OPENED' | 'ACTIVE' | 'DISABLED'
 
 export const ORGANIZATION_TYPE_OPTIONS: ReadonlyArray<{ value: OrganizationType, label: string, hint: string }> = [
-  { value: 'PROVIDER', label: '经营机构', hint: '商家、服务商、活动主办、场馆运营' },
-  { value: 'CUSTOMER', label: '企业客户', hint: '以企业身份下单、预约的客户' },
+  { value: 'PROVIDER', label: '经营机构', hint: '销售商品、提供服务或主办活动。建档后可在本机构开通企业采购。' },
+  { value: 'CUSTOMER', label: '企业客户', hint: '员工可代表企业下单。建档后请到「采购成员」指定首位管理员。' },
 ]
 
 export const QUALIFICATION_STATUS_OPTIONS: ReadonlyArray<{
@@ -57,7 +57,7 @@ export function providerProfileOpening(detail: OpsOrganizationDetail):
 export const GRANTABLE_ROLE_LABELS: Record<GrantableRole, { label: string, hint: string }> = {
   PROVIDER_OPERATOR: { label: '服务商操作员', hint: '报价、发货、核销、回复客服等日常操作' },
   LIVE_HOST: { label: '直播主办', hint: '开通直播：建直播间、改预告、隐藏本机构弹幕' },
-  CUSTOMER: { label: '客户', hint: '企业客户的下单、预约账号' },
+  CUSTOMER: { label: '客户', hint: 'App 客户账号，代表企业下单需另行授权采购成员' },
 }
 
 export function organizationTypeLabel(type: OrganizationType): string {
@@ -73,6 +73,8 @@ export interface OpsOrganization {
   organizationCode: string
   name: string
   type: OrganizationType
+  creditCode?: string | null
+  procurementEnabled?: boolean
   cityCode: string | null
   cityName: string | null
   status: string
@@ -141,7 +143,7 @@ export interface OpsAccountCreated {
 
 export interface OrganizationFilters {
   keyword: string
-  type: OrganizationType | ''
+  type: OrganizationType | 'PROCUREMENT' | ''
   qualificationStatus: QualificationStatus | ''
 }
 
@@ -182,9 +184,10 @@ export function createOrganizationApi(http: ApiClient) {
         size,
       })
     },
-    create(idempotencyKey: string, type: OrganizationType, name: string, cityCode: string):
+    create(idempotencyKey: string, type: OrganizationType, name: string, cityCode: string, creditCode: string):
     Promise<OpsOrganizationDetail> {
-      return http.post<OpsOrganizationDetail>(base, { type, name: name.trim(), cityCode }, { idempotencyKey })
+      return http.post<OpsOrganizationDetail>(base,
+        { type, name: name.trim(), cityCode, creditCode: creditCode.trim().toUpperCase() }, { idempotencyKey })
     },
     detail(id: string): Promise<OpsOrganizationDetail> {
       return http.get<OpsOrganizationDetail>(one(id))

@@ -89,6 +89,15 @@ class OrganizationSignupServiceTest {
     }
 
     @Test
+    void aCustomerWithThisCodeMustAddOperatingCapabilityOnTheExistingRecord() {
+        when(mapper.hasOtherSubject(LICENSE, null)).thenReturn(true);
+        assertThatThrownBy(() -> service.signUp(KEY, draft()))
+                .extracting(e -> ((OnboardingException) e).error()).isEqualTo(OnboardingException.Error.SUBJECT_EXISTS);
+        verify(smsCodes, never()).verify(anyString(), anyString(), anyString(), isNull());
+        verify(mapper, never()).insertOrganization(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void takenLoginNameOrPhoneIsRefusedBeforeTheCodeIsSpent() {
         when(mapper.countAccountsByLoginName("yifei-shop")).thenReturn(1L);
         assertThatThrownBy(() -> service.signUp(KEY, draft()))

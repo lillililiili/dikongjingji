@@ -12,6 +12,7 @@ import {
 import { venueBookingApi } from '../../data/venue-booking-api-client'
 import {
   VENUE_BOOKING_PAGE_SIZE,
+  venueBookingCoverUrl,
   type VenueBooking,
   type VenueBookingBucket,
 } from '../../domain/venue-booking'
@@ -48,6 +49,7 @@ let timer: ReturnType<typeof setInterval> | null = null
 
 const cards = computed(() => items.value.map((booking) => ({
   booking,
+  coverUrl: venueBookingCoverUrl(booking),
   view: describeVenueBookingCard(booking, now.value),
 })))
 const emptyText = computed(() => ({
@@ -202,10 +204,21 @@ onBeforeUnmount(() => {
             </text>
             <text class="venue-bookings__when">{{ card.view.when }}</text>
           </view>
-          <text class="venue-bookings__name">{{ card.view.title }}</text>
-          <text class="venue-bookings__sub" data-testid="venue-booking-card-money">
-            {{ card.booking.venue.name }} · {{ card.view.money }}
-          </text>
+          <view class="venue-bookings__body">
+            <image
+              v-if="card.coverUrl"
+              class="venue-bookings__cover"
+              :src="card.coverUrl"
+              :alt="card.booking.project.name"
+              mode="aspectFill"
+            />
+            <view class="venue-bookings__copy">
+              <text class="venue-bookings__name">{{ card.view.title }}</text>
+              <text class="venue-bookings__sub" data-testid="venue-booking-card-money">
+                {{ card.booking.venue.name }} · {{ card.view.money }}
+              </text>
+            </view>
+          </view>
         </button>
         <view class="venue-bookings__actions">
           <template v-if="card.booking.status === 'PENDING_PAYMENT'">
@@ -381,6 +394,28 @@ button::after {
   font-size: 12px;
   line-height: 17px;
   white-space: nowrap;
+}
+
+.venue-bookings__body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.venue-bookings__cover {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: #eef2f8;
+}
+
+.venue-bookings__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .venue-bookings__name {

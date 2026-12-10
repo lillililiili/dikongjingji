@@ -82,7 +82,7 @@ const truncated = computed(() => props.batch.issueCount > props.batch.issues.len
 
     <template v-if="batch.reviewItems.length > 0">
       <h3 class="title">核对列</h3>
-      <p class="sub">只在这里显示、不存库，请和线下材料（营业执照等）核对。</p>
+      <p class="sub">请与营业执照等材料核对。导入成功后，统一社会信用代码将记入对应的机构档案。</p>
       <el-table :data="batch.reviewItems" border size="small" data-testid="import-review">
         <el-table-column prop="fileName" label="文件" min-width="200" />
         <el-table-column prop="line" label="行" width="70" />

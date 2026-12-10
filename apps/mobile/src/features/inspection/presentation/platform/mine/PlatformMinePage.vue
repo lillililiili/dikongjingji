@@ -709,8 +709,12 @@ button::after {
 }
 
 .platform-mine__link-value {
+  min-width: 0;
+  max-width: 58%;
+  overflow: hidden;
   color: #627187;
   font-size: 12px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

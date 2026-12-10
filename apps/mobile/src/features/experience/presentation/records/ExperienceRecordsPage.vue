@@ -12,7 +12,7 @@ import { experienceRecordApi } from '../../data/experience-record-api-client'
 import { venueBookingApi } from '../../data/venue-booking-api-client'
 import { EXPERIENCE_RECORD_PAGE_SIZE, type ExperienceRecord } from '../../domain/experience-record'
 import type { ExperienceType } from '../../domain/experience'
-import type { VenueBooking } from '../../domain/venue-booking'
+import { venueBookingCoverUrl, type VenueBooking } from '../../domain/venue-booking'
 import type { ExperienceRecordsTab } from '../../navigation/experience-routes'
 
 const props = defineProps<{
@@ -106,6 +106,7 @@ function recordRow(record: ExperienceRecord): Row {
 const onlineRows = computed<Row[]>(() => records.value.map(recordRow))
 const venueCards = computed(() => bookings.value.map((booking) => ({
   booking,
+  coverUrl: venueBookingCoverUrl(booking),
   view: describeVenueBookingCard(booking, now.value),
 })))
 // 全部 shows the next booking on top, as the board does; 到馆预约 shows every upcoming one.
@@ -232,8 +233,19 @@ onBeforeUnmount(() => {
             <text :class="['records__venue-status', `records__venue-status--${card.view.statusTone.toLowerCase()}`]">{{ card.view.statusText }}</text>
             <text class="records__when">{{ card.view.when }}</text>
           </view>
-          <text class="records__venue-title">{{ card.view.title }}</text>
-          <text class="records__venue-money">{{ card.booking.venue.name }} · {{ card.view.money }}</text>
+          <view class="records__venue-body">
+            <image
+              v-if="card.coverUrl"
+              class="records__venue-cover"
+              :src="card.coverUrl"
+              :alt="card.booking.project.name"
+              mode="aspectFill"
+            />
+            <view class="records__venue-copy">
+              <text class="records__venue-title">{{ card.view.title }}</text>
+              <text class="records__venue-money">{{ card.booking.venue.name }} · {{ card.view.money }}</text>
+            </view>
+          </view>
           <view class="records__venue-actions">
             <button class="records__venue-secondary" @click="emit('openBooking', card.booking.bookingId)">改期 / 取消</button>
             <button class="records__venue-primary" @click="emit('openBooking', card.booking.bookingId)">出示核销码</button>
@@ -471,6 +483,28 @@ button::after {
   color: #627187;
   font-size: 12px;
   white-space: nowrap;
+}
+
+.records__venue-body {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.records__venue-cover {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: #eef2f8;
+}
+
+.records__venue-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .records__venue-title {

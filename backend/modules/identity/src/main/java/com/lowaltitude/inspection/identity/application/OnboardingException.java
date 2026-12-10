@@ -16,6 +16,10 @@ public final class OnboardingException extends RuntimeException {
         LOGIN_NAME_TAKEN,
         /** 这家机构的类型不能授这个角色。 */
         ROLE_NOT_GRANTABLE,
+        CUSTOMER_ROLE_IN_USE,
+        SUBJECT_EXISTS,
+        SUBJECT_MISMATCH,
+        SUBJECT_UNVERIFIED,
         /** 资质资料还没提交，或不是待审核状态，不能审核。 */
         QUALIFICATION_NOT_PENDING,
         /** 审核通过前至少要有一份资质附件（营业执照等）。 */

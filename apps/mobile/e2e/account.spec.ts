@@ -42,7 +42,7 @@ test.describe('手机号验证码登录（Login）', () => {
 
     await expect(page.getByTestId('mine-page')).toBeVisible()
     await expect(page.getByTestId('mine-phone-line')).toContainText(mask(phone))
-    await expect(page.getByTestId('mine-switch-identity')).toHaveText('切换企业身份')
+    await expect(page.getByTestId('mine-switch-identity')).toHaveCount(0)
   })
 
   test('ACC-002 验证码不对时留在登录页并提示；账号密码登录仍可切换', async ({ page, request }) => {
@@ -200,6 +200,7 @@ test.describe('企业组织（OrgDetail, OrgMembers, OrgInvite, Mine）', () => 
 
     // The admin creates the enterprise from 我的 → 企业组织.
     await openSignedIn(page, admin.token, '/pages/mine/org')
+    await page.getByTestId('org-create-open').click()
     await field(page, 'org-create-name').fill('E2E 示例物流')
     await field(page, 'org-create-code').fill(creditCode)
     await page.waitForTimeout(150)
@@ -231,16 +232,17 @@ test.describe('企业组织（OrgDetail, OrgMembers, OrgInvite, Mine）', () => 
     await memberPage.getByTestId('mine-switch-identity').click()
     await expect(memberPage.getByTestId('mine-enterprise-identity')).toContainText('E2E 示例物流')
     await expect(memberPage.getByTestId('mine-switch-identity')).toHaveText('切换个人身份')
-    const token = await memberPage.evaluate(() => localStorage.getItem('inspection.accessToken'))
-    const submitted = await request.post(`${API}/api/v1/trade/orders`, {
-      headers: { Authorization: `Bearer ${String(token).replace(/^"|"$/g, '')}`, 'Idempotency-Key': randomUUID() },
-      data: { cityCode: CITY, offerId: KIT_STORE, quantity: 1, deliveryMode: 'PICKUP', expectedPayableMinor: 138000, agreementAccepted: true },
-    })
+    await memberPage.goto(`/#/pages/cart/checkout?offerId=${KIT_STORE}&quantity=1&cityCode=${CITY}&delivery=PICKUP`)
+    await expect(memberPage.getByTestId('order-owner')).toContainText('E2E 示例物流')
+    await memberPage.getByTestId('checkout-agree').click()
+    const submittedResponse = memberPage.waitForResponse((response) =>
+      response.url().endsWith('/api/v1/trade/orders') && response.request().method() === 'POST')
+    await memberPage.getByTestId('checkout-submit').click()
+    const submitted = await submittedResponse
     expect(submitted.status()).toBe(201)
     const order = await submitted.json()
     expect(order.payer).toEqual({ type: 'ENTERPRISE', name: 'E2E 示例物流' })
-    await memberPage.goto(`/#/pages/trade/cashier?orderId=${order.orderId}`)
-    await expect(memberPage.getByTestId('cashier-payer')).toHaveText('E2E 示例物流（企业身份）')
+    await expect(memberPage.getByTestId('cashier-payer')).toHaveText('E2E 示例物流')
     await memberContext.close()
 
     // The admin sees the order under 企业订单 with its operator.

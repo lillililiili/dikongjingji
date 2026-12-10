@@ -3,8 +3,8 @@ package com.lowaltitude.inspection.demand.application;
 import java.util.List;
 import java.util.UUID;
 
-import com.lowaltitude.inspection.identity.domain.IdentityProfile;
-import com.lowaltitude.inspection.identity.domain.IdentityProfilePort;
+import com.lowaltitude.inspection.identity.domain.AccountStatePort;
+import com.lowaltitude.inspection.identity.domain.CurrentIdentity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -24,14 +24,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public final class DemandController {
 
-    private static final String CUSTOMER_ORGANIZATION = "CUSTOMER";
-
     private final DemandService service;
-    private final IdentityProfilePort profiles;
+    private final AccountStatePort accountState;
 
-    public DemandController(DemandService service, IdentityProfilePort profiles) {
+    public DemandController(DemandService service, AccountStatePort accountState) {
         this.service = service;
-        this.profiles = profiles;
+        this.accountState = accountState;
     }
 
     /** 新建需求（草稿）；submit 为 true 时同一步提交。第一次 201，同一个幂等键重放 200。 */
@@ -143,17 +141,12 @@ public final class DemandController {
         return service.invitableProviders(cityCode, type);
     }
 
-    /** 账号的默认组织是客户组织时，需求记在组织名下（页面显示“企业 · 组织名”）；否则是个人。 */
+    /** Snapshot the effective purchase identity when the draft is first created. */
     private DemandPublisher publisher(DemandSubjects.Subject subject) {
-        if (subject.organizationId() == null) {
-            return DemandPublisher.personal();
-        }
-        return profiles.findProfile(subject.subjectId())
-                .filter(profile -> CUSTOMER_ORGANIZATION.equals(profile.organizationType()))
-                .map(IdentityProfile::organizationName)
-                .filter(name -> name != null && !name.isBlank())
-                .map(name -> new DemandPublisher(subject.organizationId(), name))
-                .orElse(DemandPublisher.personal());
+        CurrentIdentity identity = accountState.currentIdentity(subject.subjectId());
+        return identity.isEnterprise()
+                ? new DemandPublisher(identity.enterpriseId(), identity.enterpriseName())
+                : DemandPublisher.personal();
     }
 
     private static ResponseEntity<DemandView> withVersion(ResponseEntity.BodyBuilder builder, DemandView demand) {

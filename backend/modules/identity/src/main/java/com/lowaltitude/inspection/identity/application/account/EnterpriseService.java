@@ -126,11 +126,13 @@ public class EnterpriseService {
         if (mapper.countMyMemberships(userId) >= MAX_ENTERPRISES_PER_ACCOUNT) {
             throw new AccountException(Error.ENTERPRISE_LIMIT);
         }
-        if (mapper.isCreditCodeTaken(creditCode)) {
+        mapper.lockCreditCode(creditCode);
+        if (mapper.hasOtherSubject(creditCode, null) || mapper.hasUnidentifiedName(name)) {
             throw new AccountException(Error.ENTERPRISE_CREDIT_CODE_TAKEN);
         }
         OffsetDateTime now = now();
         UUID organizationId = mapper.insertEnterpriseOrganization("ENT-" + randomCode(12), name, cityCode, now);
+        mapper.bindCreditCode(organizationId, creditCode);
         try {
             mapper.insertEnterprise(organizationId, creditCode, userId, createKey, now);
         } catch (DuplicateKeyException sameCodeMeanwhile) {
@@ -183,6 +185,7 @@ public class EnterpriseService {
 
     @Transactional
     public void remove(UUID userId, UUID enterpriseId, UUID memberId) {
+        mapper.lockUser(memberId);
         lockMine(userId, enterpriseId);
         requireAdmin(userId, enterpriseId);
         if (memberId.equals(userId)) {
@@ -199,6 +202,7 @@ public class EnterpriseService {
 
     @Transactional
     public void leave(UUID userId, UUID enterpriseId) {
+        mapper.lockUser(userId);
         EnterpriseRow mine = lockMine(userId, enterpriseId);
         OffsetDateTime now = now();
         int members = mapper.countMembers(enterpriseId, null);
@@ -220,7 +224,9 @@ public class EnterpriseService {
      */
     public void leaveAllForClosure(UUID userId) {
         OffsetDateTime now = now();
-        for (EnterpriseRow row : mapper.findMyEnterprises(userId)) {
+        List<EnterpriseRow> enterprises = mapper.findMyEnterprises(userId).stream()
+                .sorted(java.util.Comparator.comparing(EnterpriseRow::organizationId)).toList();
+        for (EnterpriseRow row : enterprises) {
             UUID enterpriseId = row.organizationId();
             mapper.lockEnterprise(enterpriseId);
             int members = mapper.countMembers(enterpriseId, null);
@@ -328,12 +334,16 @@ public class EnterpriseService {
     @Transactional
     public EnterpriseView accept(UUID userId, UUID invitationId, String code) {
         UserRow user = mapper.lockUser(userId);
-        InvitationRow row = visibleInvitation(user, invitationId, code, true);
+        InvitationRow visible = visibleInvitation(user, invitationId, code, false);
         OffsetDateTime now = now();
-        requirePendingAndFresh(row, now);
-        if (mapper.lockEnterprise(row.organizationId()) == null) {
+        requirePendingAndFresh(visible, now);
+        // 与撤销、续期、关停采购沿用同样的锁顺序。排队后重新检查邀请的最新状态。
+        if (mapper.lockEnterprise(visible.organizationId()) == null) {
             throw new AccountException(Error.INVITATION_NOT_PENDING);
         }
+        InvitationRow row = visibleInvitation(user, invitationId, code, true);
+        now = now();
+        requirePendingAndFresh(row, now);
         if (mapper.findMemberRole(row.organizationId(), userId) != null) {
             throw new AccountException(Error.ENTERPRISE_ALREADY_MEMBER);
         }
@@ -412,7 +422,6 @@ public class EnterpriseService {
 
     private void dissolve(UUID enterpriseId, OffsetDateTime now) {
         mapper.dissolveEnterprise(enterpriseId, now);
-        mapper.disableOrganization(enterpriseId, now);
         mapper.revokeAllInvitations(enterpriseId);
         mapper.clearActingOrganization(enterpriseId, null, now);
     }

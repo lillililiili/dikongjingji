@@ -219,7 +219,9 @@ public interface VenueOpsMapper {
                    v.published_at,
                    v.updated_at,
                    v.version,
-                   v.project_summary
+                   v.project_summary,
+                   ST_X(v.location::geometry) longitude, ST_Y(v.location::geometry) latitude,
+                   v.location_name, v.arrival_note
             FROM venue v
             JOIN identity_organization operator ON operator.id = v.operator_id
             """;
@@ -248,13 +250,14 @@ public interface VenueOpsMapper {
             INSERT INTO venue (
                 id, operator_id, name, cover_url, city_code, address, phone, opens_at, closes_at, closed_note,
                 opening_note, checkin_opens_minutes, late_entry_minutes, sort_order, status, ops_create_key,
-                project_summary, created_at, updated_at
+                project_summary, location, location_name, arrival_note, created_at, updated_at
             )
             VALUES (
                 #{venueId}, #{operatorId}, #{name}, #{coverUrl}, #{cityCode}, #{address}, #{phone},
                 CAST(#{opensAt} AS time), CAST(#{closesAt} AS time), #{closedNote}, #{openingNote},
                 #{checkinOpensMinutes}, #{lateEntryMinutes}, #{sortOrder}, 'OFFLINE', #{createKey},
-                #{projectSummary}, #{at}, #{at}
+                #{projectSummary}, ST_SetSRID(ST_MakePoint(CAST(#{longitude} AS float8), CAST(#{latitude} AS float8)), 4326)::geography,
+                #{locationName}, #{arrivalNote}, #{at}, #{at}
             )
             """)
     int insertVenue(@Param("venueId") UUID venueId, @Param("operatorId") UUID operatorId, @Param("name") String name,
@@ -265,6 +268,8 @@ public interface VenueOpsMapper {
                     @Param("checkinOpensMinutes") int checkinOpensMinutes,
                     @Param("lateEntryMinutes") Integer lateEntryMinutes, @Param("sortOrder") int sortOrder,
                     @Param("createKey") UUID createKey, @Param("projectSummary") String projectSummary,
+                    @Param("longitude") Double longitude, @Param("latitude") Double latitude,
+                    @Param("locationName") String locationName, @Param("arrivalNote") String arrivalNote,
                     @Param("at") OffsetDateTime at);
 
     @Update("""
@@ -283,6 +288,9 @@ public interface VenueOpsMapper {
                 late_entry_minutes = #{lateEntryMinutes},
                 sort_order = #{sortOrder},
                 project_summary = #{projectSummary},
+                location = ST_SetSRID(ST_MakePoint(CAST(#{longitude} AS float8), CAST(#{latitude} AS float8)), 4326)::geography,
+                location_name = #{locationName},
+                arrival_note = #{arrivalNote},
                 version = version + 1,
                 updated_at = #{at}
             WHERE id = #{venueId}
@@ -297,6 +305,8 @@ public interface VenueOpsMapper {
                     @Param("checkinOpensMinutes") int checkinOpensMinutes,
                     @Param("lateEntryMinutes") Integer lateEntryMinutes, @Param("sortOrder") int sortOrder,
                     @Param("projectSummary") String projectSummary,
+                    @Param("longitude") Double longitude, @Param("latitude") Double latitude,
+                    @Param("locationName") String locationName, @Param("arrivalNote") String arrivalNote,
                     @Param("version") int version, @Param("at") OffsetDateTime at);
 
     /** 上线写 published_at（第一次上线的时间不再改），下线保留。 */
@@ -351,6 +361,7 @@ public interface VenueOpsMapper {
     String PROJECT_COLUMNS = """
             SELECT p.id project_id,
                    p.name,
+                   p.cover_url,
                    p.duration_minutes,
                    p.price_amount_minor,
                    p.min_age,
@@ -395,23 +406,25 @@ public interface VenueOpsMapper {
 
     @Insert("""
             INSERT INTO venue_project (
-                id, venue_id, name, duration_minutes, min_age, capacity, limit_note, price_amount_minor, sort_order,
+                id, venue_id, name, cover_url, duration_minutes, min_age, capacity, limit_note, price_amount_minor, sort_order,
                 status, ops_create_key, created_at, updated_at
             )
             VALUES (
-                #{projectId}, #{venueId}, #{name}, #{durationMinutes}, #{minAge}, #{capacity}, #{limitNote},
+                #{projectId}, #{venueId}, #{name}, #{coverUrl}, #{durationMinutes}, #{minAge}, #{capacity}, #{limitNote},
                 #{priceAmountMinor}, #{sortOrder}, 'ACTIVE', #{createKey}, #{at}, #{at}
             )
             """)
     int insertProject(@Param("projectId") UUID projectId, @Param("venueId") UUID venueId, @Param("name") String name,
-                      @Param("durationMinutes") int durationMinutes, @Param("minAge") Integer minAge,
-                      @Param("capacity") int capacity, @Param("limitNote") String limitNote,
-                      @Param("priceAmountMinor") long priceAmountMinor, @Param("sortOrder") int sortOrder,
-                      @Param("createKey") UUID createKey, @Param("at") OffsetDateTime at);
+                      @Param("coverUrl") String coverUrl, @Param("durationMinutes") int durationMinutes,
+                      @Param("minAge") Integer minAge, @Param("capacity") int capacity,
+                      @Param("limitNote") String limitNote, @Param("priceAmountMinor") long priceAmountMinor,
+                      @Param("sortOrder") int sortOrder, @Param("createKey") UUID createKey,
+                      @Param("at") OffsetDateTime at);
 
     @Update("""
             UPDATE venue_project
             SET name = #{name},
+                cover_url = #{coverUrl},
                 duration_minutes = #{durationMinutes},
                 min_age = #{minAge},
                 capacity = #{capacity},
@@ -425,10 +438,11 @@ public interface VenueOpsMapper {
               AND version = #{version}
             """)
     int updateProject(@Param("venueId") UUID venueId, @Param("projectId") UUID projectId, @Param("name") String name,
-                      @Param("durationMinutes") int durationMinutes, @Param("minAge") Integer minAge,
-                      @Param("capacity") int capacity, @Param("limitNote") String limitNote,
-                      @Param("priceAmountMinor") long priceAmountMinor, @Param("sortOrder") int sortOrder,
-                      @Param("version") int version, @Param("at") OffsetDateTime at);
+                      @Param("coverUrl") String coverUrl, @Param("durationMinutes") int durationMinutes,
+                      @Param("minAge") Integer minAge, @Param("capacity") int capacity,
+                      @Param("limitNote") String limitNote, @Param("priceAmountMinor") long priceAmountMinor,
+                      @Param("sortOrder") int sortOrder, @Param("version") int version,
+                      @Param("at") OffsetDateTime at);
 
     @Update("""
             UPDATE venue_project
@@ -482,6 +496,7 @@ public interface VenueOpsMapper {
     @Select(SESSION_COLUMNS + """
             WHERE p.venue_id = #{venueId}
               AND s.project_id = #{projectId}
+              AND s.status <> 'CANCELLED'
               AND s.starts_at >= #{from}
               AND s.starts_at < #{to}
             ORDER BY s.starts_at ASC, s.id ASC
@@ -518,6 +533,43 @@ public interface VenueOpsMapper {
     int insertSession(@Param("projectId") UUID projectId, @Param("startsAt") OffsetDateTime startsAt,
                       @Param("endsAt") OffsetDateTime endsAt, @Param("capacity") int capacity,
                       @Param("at") OffsetDateTime at);
+
+    @Insert("""
+            INSERT INTO venue_session (id, project_id, starts_at, ends_at, capacity, created_at, updated_at)
+            VALUES (#{sessionId}, #{projectId}, #{startsAt}, #{endsAt}, #{capacity}, #{at}, #{at})
+            """)
+    int insertSessionWithId(@Param("sessionId") UUID sessionId, @Param("projectId") UUID projectId,
+                            @Param("startsAt") OffsetDateTime startsAt, @Param("endsAt") OffsetDateTime endsAt,
+                            @Param("capacity") int capacity, @Param("at") OffsetDateTime at);
+
+    @Select("""
+            SELECT EXISTS (
+                SELECT 1
+                FROM venue_session
+                WHERE project_id = #{projectId}
+                  AND status <> 'CANCELLED'
+                  AND starts_at = #{startsAt}
+                  AND (CAST(#{excludeSessionId} AS uuid) IS NULL OR id <> CAST(#{excludeSessionId} AS uuid))
+            )
+            """)
+    boolean existsSessionAt(@Param("projectId") UUID projectId, @Param("startsAt") OffsetDateTime startsAt,
+                            @Param("excludeSessionId") UUID excludeSessionId);
+
+    @Update("""
+            UPDATE venue_session
+            SET starts_at = #{startsAt},
+                ends_at = #{endsAt},
+                capacity = #{capacity},
+                version = version + 1,
+                updated_at = #{at}
+            WHERE id = #{sessionId}
+              AND status <> 'CANCELLED'
+              AND #{capacity} >= booked_count
+              AND version = #{version}
+            """)
+    int updateSession(@Param("sessionId") UUID sessionId, @Param("startsAt") OffsetDateTime startsAt,
+                      @Param("endsAt") OffsetDateTime endsAt, @Param("capacity") int capacity,
+                      @Param("version") int version, @Param("at") OffsetDateTime at);
 
     @Update("""
             UPDATE venue_session
@@ -666,7 +718,14 @@ public interface VenueOpsMapper {
                 cover_url = EXCLUDED.cover_url,
                 city_code = EXCLUDED.city_code,
                 address = EXCLUDED.address,
-                location = EXCLUDED.location,
+                location = COALESCE(EXCLUDED.location, CASE
+                    WHEN venue.city_code = EXCLUDED.city_code AND venue.address = EXCLUDED.address THEN venue.location END),
+                location_name = CASE WHEN venue.city_code = EXCLUDED.city_code AND venue.address = EXCLUDED.address
+                    AND (EXCLUDED.location IS NULL OR ST_Equals(EXCLUDED.location::geometry, venue.location::geometry))
+                    THEN venue.location_name END,
+                arrival_note = CASE WHEN venue.city_code = EXCLUDED.city_code AND venue.address = EXCLUDED.address
+                    AND (EXCLUDED.location IS NULL OR ST_Equals(EXCLUDED.location::geometry, venue.location::geometry))
+                    THEN venue.arrival_note END,
                 phone = EXCLUDED.phone,
                 opening_note = EXCLUDED.opening_note,
                 sort_order = EXCLUDED.sort_order,
@@ -796,15 +855,15 @@ public interface VenueOpsMapper {
                     String coverUrl, String address, String phone, String opensAt, String closesAt,
                     String closedNote, String openingNote, int checkinOpensMinutes, Integer lateEntryMinutes,
                     int sortOrder, String status, OffsetDateTime publishedAt, OffsetDateTime updatedAt, int version,
-                    String projectSummary) {
+                    String projectSummary, Double longitude, Double latitude, String locationName, String arrivalNote) {
     }
 
     record InfoItemRow(String label, String content) {
     }
 
-    record ProjectRow(UUID projectId, String name, int durationMinutes, long priceAmountMinor, Integer minAge,
-                      int capacity, String limitNote, int sortOrder, String status, long upcomingSessionCount,
-                      OffsetDateTime nextSessionAt, int version) {
+    record ProjectRow(UUID projectId, String name, String coverUrl, int durationMinutes, long priceAmountMinor,
+                      Integer minAge, int capacity, String limitNote, int sortOrder, String status,
+                      long upcomingSessionCount, OffsetDateTime nextSessionAt, int version) {
     }
 
     record SessionRow(UUID sessionId, UUID projectId, OffsetDateTime startsAt, OffsetDateTime endsAt, int capacity,

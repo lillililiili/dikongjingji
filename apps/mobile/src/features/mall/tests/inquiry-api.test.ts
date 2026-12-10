@@ -74,8 +74,8 @@ describe('mall inquiry api', () => {
 
   it('reads who the inquiry is recorded under from the account', async () => {
     const { request } = recorder([
-      { displayName: '王女士', organizationName: '东营示例物流公司', organizationType: 'CUSTOMER' },
-      { displayName: '李先生', organizationName: null, organizationType: null },
+      { displayName: '王女士', organizationName: '默认服务商', organizationType: 'PROVIDER', identity: { type: 'ENTERPRISE', enterpriseName: '东营示例物流公司' } },
+      { displayName: '李先生', organizationName: '默认企业客户', organizationType: 'CUSTOMER', identity: { type: 'PERSONAL' } },
     ])
     const api = createMallInquiryApi(request)
     expect(await api.readBuyer('tok')).toEqual({ kind: 'ORGANIZATION', organizationName: '东营示例物流公司', contactName: '王女士' })

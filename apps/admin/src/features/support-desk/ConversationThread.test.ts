@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiRequestError } from '@/core/http/api-error'
 
 import type { DeskConversation, DeskMessagePage, SupportDeskApi, SupportMessage } from './support-desk-api'
 
@@ -52,14 +53,14 @@ describe('客服会话', () => {
     showError.mockReset()
   })
 
-  it('已打开会话的刷新失败可见，可以重试且保留草稿', async () => {
+  it('回到已打开的会话会自动补消息，失败可重试且保留草稿', async () => {
     const page = { conversation: { ...CONVERSATION, unreadCount: 0 }, items: [message(1)], hasMore: false }
     const messages = vi.fn().mockResolvedValueOnce(page).mockRejectedValueOnce(new Error('网络中断'))
       .mockResolvedValueOnce({ ...page, items: [message(2)] })
     const wrapper = mountThread({ messages })
     await settle()
     await wrapper.get('textarea').setValue('尚未发送')
-    await button(wrapper, '刷新').trigger('click')
+    document.dispatchEvent(new Event('visibilitychange'))
     await settle()
     expect(wrapper.text()).toContain('网络中断')
     await button(wrapper, '重新加载').trigger('click')
@@ -85,6 +86,62 @@ describe('客服会话', () => {
     await settle()
     expect(reply.mock.calls[1]![2]).toBe(reply.mock.calls[0]![2])
     expect(reply.mock.calls[2]![2]).not.toBe(reply.mock.calls[1]![2])
+    wrapper.unmount()
+  })
+
+  it('最新一页读取遇到 503 会保留消息和草稿，恢复后自动补齐', async () => {
+    vi.useFakeTimers()
+    const page = (n: number) => ({
+      conversation: { ...CONVERSATION, unreadCount: 0 }, items: [message(n)], hasMore: false, nextBefore: null,
+    })
+    const messages = vi.fn().mockResolvedValueOnce(page(1))
+      .mockRejectedValueOnce(new ApiRequestError(503, 'COMMON_SERVICE_UNAVAILABLE', '', null)).mockResolvedValue(page(2))
+    const wrapper = mountThread({ messages })
+    try {
+      await flushPromises()
+      await wrapper.get('textarea').setValue('草稿仍在')
+      document.dispatchEvent(new Event('visibilitychange'))
+      await flushPromises()
+      expect(wrapper.text()).toContain('客户第1条')
+      expect(messages).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(1000)
+      await flushPromises()
+      expect(messages).toHaveBeenCalledTimes(3)
+      expect(wrapper.text()).toContain('客户第2条')
+      expect(wrapper.get('textarea').element.value).toBe('草稿仍在')
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
+  })
+
+  it('自动补齐断线期间多页消息并保留旧记录，浏览历史时不强制滚到底部', async () => {
+    const page = (from: number, to: number, before: number | null) => ({
+      conversation: { ...CONVERSATION, unreadCount: 0 },
+      items: Array.from({ length: to - from + 1 }, (_, i) => message(from + i)),
+      hasMore: before !== null, nextBefore: before,
+    })
+    const latest = { ...page(34, 63, 34), conversation: { ...CONVERSATION, unreadCount: 61 } }
+    const messages = vi.fn().mockResolvedValueOnce(page(1, 2, null))
+      .mockResolvedValueOnce(latest).mockResolvedValueOnce(page(4, 33, 4)).mockResolvedValueOnce(page(1, 3, null))
+      .mockResolvedValue(latest)
+    const read = vi.fn().mockResolvedValue({ ...CONVERSATION, unreadCount: 0 })
+    const wrapper = mountThread({ messages, read })
+    await settle()
+    const pane = wrapper.get('.thread__messages').element as HTMLElement
+    Object.defineProperties(pane, { scrollHeight: { get: () => 1600 }, clientHeight: { get: () => 300 } })
+    pane.scrollTop = 100
+    document.dispatchEvent(new Event('visibilitychange'))
+    await settle()
+    expect(messages.mock.calls.map(call => call[1])).toEqual([undefined, undefined, 34, 4])
+    expect(wrapper.findAll('.message')).toHaveLength(63)
+    expect(wrapper.text()).toContain('客户第3条')
+    expect(pane.scrollTop).toBe(100)
+    expect(read).not.toHaveBeenCalled()
+    await button(wrapper, '回到最新').trigger('click')
+    await settle()
+    expect(pane.scrollTop).toBe(1600)
+    expect(read).toHaveBeenCalledOnce()
     wrapper.unmount()
   })
 

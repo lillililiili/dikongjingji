@@ -1,4 +1,5 @@
 // Mirrors contracts/openapi-experience.yaml. Session statuses are worked out by the server.
+import type { Destination } from '@/shared/map/destination'
 
 export type ExperienceType =
   | 'RECORDED_DEMO'
@@ -33,6 +34,7 @@ export interface VenueCard {
 export interface VenueProject {
   projectId: string
   name: string
+  coverImage?: ExperienceImage | null
   durationMinutes: number
   minAge: number | null
   capacity: number
@@ -53,9 +55,7 @@ export interface VenueDetail {
   name: string
   coverImage: ExperienceImage | null
   openingNote: string | null
-  address: string
-  latitude: number | null
-  longitude: number | null
+  location: Destination & { arrivalNote: string | null }
   phone: string | null
   operatorName: string
   projects: VenueProject[]

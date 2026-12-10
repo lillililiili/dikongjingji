@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Venue API"
-  version: "2.0.0"
+  version: "2.1.0"
   description: |-
+    2.1.0：场馆支持地图选点。运营和机构可维护地点名称、详细地址、WGS84 导航点与到达说明。
     2.0.0：新建场馆可以一次提交资料、项目、场次计划和设备，保存为未上线。列表支持上线、下线和删除。
     1.3.0（2026-11-30）：改动记录的 action 加 IMPORT（批量导入 VENUES 类写入的场馆与项目，导入契约 1.1.0；体验迁移 V011）。
 
@@ -405,7 +406,7 @@ paths:
   /api/v1/ops/venues/{venueId}/projects/{projectId}/sessions:
     get:
       operationId: "listOpsVenueSessions"
-      summary: "一个项目在 from–to 的场次（含停售和已取消），按开始时间；最多 500 场"
+      summary: "一个项目在 from–to 的场次（含停售，不含已取消），按开始时间；最多 500 场"
       security:
         - bearerAuth: []
       parameters:
@@ -443,6 +444,41 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+    post:
+      operationId: "createOpsVenueSession"
+      summary: "单场新增场次（在售）"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/VenueId"
+        - $ref: "#/components/parameters/ProjectId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpsVenueSessionRequest"
+      responses:
+        "201":
+          description: "新场次"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsVenueSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "OPS_VENUE_SESSION_DUPLICATE：同一项目在这个开始时间已有场次"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/ops/venues/{venueId}/projects/{projectId}/sessions/generate:
     post:
       operationId: "generateOpsVenueSessions"
@@ -475,6 +511,42 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           description: "OPS_VENUE_TOO_MANY_SESSIONS：一次最多新生成 200 场"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/ops/venues/{venueId}/sessions/{sessionId}:
+    put:
+      operationId: "updateOpsVenueSession"
+      summary: "修改单场场次（带版本号；已有预约时仅允许调整名额且不小于已占名额）"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/VenueId"
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpsVenueSessionRequest"
+      responses:
+        "200":
+          description: "修改后的场次"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsVenueSession"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "OPS_VERSION_CONFLICT；OPS_VENUE_STATUS_CONFLICT：已取消；OPS_VENUE_SESSION_STARTED：场次已开始；OPS_VENUE_SESSION_HAS_BOOKINGS：已有预约不能修改起止时间；OPS_VENUE_CAPACITY_BELOW_BOOKED：名额小于已占名额；OPS_VENUE_SESSION_DUPLICATE：同一项目在这个开始时间已有场次"
           content:
             application/json:
               schema:
@@ -814,6 +886,7 @@ components:
       enum: [OPS_VERSION_CONFLICT, OPS_PUBLISH_INCOMPLETE, OPS_VENUE_STATUS_CONFLICT, OPS_VENUE_OPERATOR_INVALID,
              OPS_VENUE_OPERATOR_NOT_QUALIFIED,
              OPS_CITY_UNKNOWN, OPS_VENUE_PRODUCT_UNKNOWN, OPS_VENUE_SESSION_STARTED, OPS_VENUE_SESSION_HAS_BOOKINGS,
+             OPS_VENUE_SESSION_DUPLICATE, OPS_VENUE_CAPACITY_BELOW_BOOKED,
              OPS_VENUE_TOO_MANY_SESSIONS, OPS_EXPERIENCE_DRAFT_NOT_DELETABLE, OPS_VENUE_HAS_ACTIVE_BOOKINGS, OPS_VENUE_REFERENCED]
     OpsVenuePublishField:
       type: "string"
@@ -909,7 +982,7 @@ components:
     OpsVenueProject:
       type: "object"
       additionalProperties: false
-      required: [projectId, name, durationMinutes, priceAmountMinor, minAge, capacity, limitNote, sortOrder, status,
+      required: [projectId, name, coverUrl, durationMinutes, priceAmountMinor, minAge, capacity, limitNote, sortOrder, status,
                  upcomingSessionCount, nextSessionAt, version]
       properties:
         projectId:
@@ -917,6 +990,9 @@ components:
           format: "uuid"
         name:
           type: "string"
+        coverUrl:
+          type: ["string", "null"]
+          description: "项目封面 https 地址；未设置时为 null"
         durationMinutes:
           type: "integer"
         priceAmountMinor:
@@ -971,12 +1047,20 @@ components:
           $ref: "#/components/schemas/OpsVenueItemStatus"
         version:
           type: "integer"
+    OpsVenueMeetingPoint:
+      type: object
+      additionalProperties: false
+      required: [cityCode, longitude, latitude]
+      properties:
+        cityCode: { type: string, pattern: "^[0-9]{6}$", description: 须与场馆城市相同 }
+        longitude: { type: number, minimum: -180, maximum: 180, description: WGS84 经度 }
+        latitude: { type: number, minimum: -90, maximum: 90, description: WGS84 纬度 }
     OpsVenueDetail:
       type: "object"
       additionalProperties: false
       required: [venueId, name, operatorId, operatorName, cityCode, cityName, coverUrl, address, phone, opensAt, closesAt,
                  closedNote, openingNote, checkinOpensMinutes, lateEntryMinutes, sortOrder, status, publishedAt, infoItems,
-                 projects, devices, publishMissing, updatedAt, version, projectSummary]
+                 projects, devices, publishMissing, updatedAt, version, projectSummary, locationName, arrivalNote, meetingPoint]
       properties:
         projectSummary:
           type: ["string", "null"]
@@ -1000,6 +1084,16 @@ components:
           type: ["string", "null"]
         address:
           type: "string"
+        locationName:
+          type: ["string", "null"]
+          maxLength: 120
+        arrivalNote:
+          type: ["string", "null"]
+          maxLength: 240
+        meetingPoint:
+          anyOf:
+            - $ref: "#/components/schemas/OpsVenueMeetingPoint"
+            - type: "null"
         phone:
           type: ["string", "null"]
         opensAt:
@@ -1115,6 +1209,19 @@ components:
           type: "string"
           minLength: 1
           maxLength: 240
+        locationName:
+          type: ["string", "null"]
+          maxLength: 120
+          description: "可填写楼栋或入口名，与场馆名称分开维护；提交空字符串清空。"
+        arrivalNote:
+          type: ["string", "null"]
+          maxLength: 240
+          description: "选填，例如从南门进入，提交空字符串清空。"
+        meetingPoint:
+          description: "使用所选城市地图确认的导航点。旧请求仅修改其他资料时沿用原点，改动城市、地址或入口名时须重新选点才能保留精确导航。"
+          anyOf:
+            - $ref: "#/components/schemas/OpsVenueMeetingPoint"
+            - type: "null"
         phone:
           type: ["string", "null"]
           maxLength: 32
@@ -1180,6 +1287,10 @@ components:
           type: ["array", "null"]
           items:
             $ref: "#/components/schemas/OpsVenueGenerateSessionsRequest"
+        sessions:
+          type: ["array", "null"]
+          items:
+            $ref: "#/components/schemas/OpsVenueSessionRequest"
     OpsVenueInfoItemRequest:
       type: "object"
       additionalProperties: false
@@ -1202,6 +1313,10 @@ components:
           type: "string"
           minLength: 1
           maxLength: 120
+        coverUrl:
+          type: ["string", "null"]
+          maxLength: 500
+          description: "项目封面 https 地址，选填"
         durationMinutes:
           type: "integer"
           minimum: 5
@@ -1320,3 +1435,25 @@ components:
           minimum: 1
           maximum: 999
           description: "每场名额；不传取项目每场人数"
+    OpsVenueSessionRequest:
+      type: "object"
+      additionalProperties: false
+      required: [startsAt, endsAt, capacity]
+      properties:
+        startsAt:
+          type: "string"
+          format: "date-time"
+          description: "开始时间（新建或改时间时须晚于当前时间）"
+        endsAt:
+          type: "string"
+          format: "date-time"
+          description: "结束时间（晚于开始时间，时长 5–1440 分钟）"
+        capacity:
+          type: "integer"
+          minimum: 1
+          maximum: 999
+          description: "本场名额；修改时不能小于已占名额"
+        version:
+          type: ["integer", "null"]
+          minimum: 0
+          description: "修改时必填；新增不用"

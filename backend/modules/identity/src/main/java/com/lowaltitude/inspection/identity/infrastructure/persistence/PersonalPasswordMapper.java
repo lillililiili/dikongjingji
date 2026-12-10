@@ -20,7 +20,10 @@ public interface PersonalPasswordMapper {
                 (u.status = 'ACTIVE' AND u.registered_via = 'PHONE' AND u.mobile IS NOT NULL
                  AND EXISTS (SELECT 1 FROM identity_organization o JOIN identity_organization_member m
                              ON m.organization_id = o.id AND m.user_id = u.id AND m.member_status = 'ACTIVE'
-                             WHERE o.id = u.default_organization_id AND o.status = 'ACTIVE' AND o.organization_type = 'CUSTOMER')
+                             WHERE o.id = u.default_organization_id AND o.status = 'ACTIVE'
+                               AND (o.organization_type = 'CUSTOMER' OR (o.organization_type = 'PROVIDER' AND EXISTS (
+                                   SELECT 1 FROM identity_organization_operation op
+                                   WHERE op.organization_id=o.id AND op.action='OPERATING_OPEN'))))
                  AND COALESCE((SELECT bool_and(r.role_code = 'CUSTOMER' AND r.scope_type = 'GLOBAL' AND ur.organization_id IS NULL)
                                FROM identity_user_role ur JOIN identity_role r ON r.id = ur.role_id
                                WHERE ur.user_id = u.id AND r.status = 'ACTIVE' AND ur.valid_from <= statement_timestamp()

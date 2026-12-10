@@ -140,6 +140,7 @@ public final class ExperienceCatalogReadService {
                         .map(row -> new VenueProjectView(
                                 row.projectId(),
                                 row.name(),
+                                secureMedia(row.coverUrl(), row.name()),
                                 row.durationMinutes(),
                                 row.minAge(),
                                 row.capacity(),
@@ -153,7 +154,8 @@ public final class ExperienceCatalogReadService {
                         .map(row -> new VenueInfoItemView(row.label(), row.content()))
                         .toList(),
                 venue.deviceCount(),
-                new VenueCheckInRuleView(venue.checkinOpensMinutes(), venue.lateEntryMinutes()));
+                new VenueCheckInRuleView(venue.checkinOpensMinutes(), venue.lateEntryMinutes()),
+                blankToNull(venue.locationName()), blankToNull(venue.arrivalNote()));
     }
 
     public VenueSessionListView listSessions(
@@ -312,7 +314,7 @@ public final class ExperienceCatalogReadService {
     }
 
     /** 只放行带主机名的 HTTPS 地址（AGENTS.md §11）；其余当作没有图片。 */
-    private static ExperienceMediaView secureMedia(String url, String alt) {
+    static ExperienceMediaView secureMedia(String url, String alt) {
         if (DevelopmentMediaPath.matches(url)) {
             return new ExperienceMediaView(url, alt);
         }
@@ -388,6 +390,7 @@ record VenueOperatorView(UUID organizationId, String name) {
 record VenueProjectView(
         UUID projectId,
         String name,
+        ExperienceMediaView coverImage,
         int durationMinutes,
         Integer minAge,
         int capacity,
@@ -416,7 +419,9 @@ record VenueDetailView(
         List<VenueInfoItemView> infoItems,
         long deviceCount,
         /** 1.3.0（S3-1）：入口检票与迟到规则，运营端维护。 */
-        VenueCheckInRuleView checkIn
+        VenueCheckInRuleView checkIn,
+        String locationName,
+        String arrivalNote
 ) {
 }
 

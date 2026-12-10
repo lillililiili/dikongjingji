@@ -41,7 +41,7 @@ describe('account pages stay behind the ACCOUNT switch (S5-7, S5-8)', () => {
     expect(settingsHost).toContain(':account-pages="ACCOUNT_PREVIEW_ENABLED"')
     expect(settingsHost).toMatch(/ACCOUNT_PREVIEW_ENABLED\s*\?\s*readClosure\([^)]+\)\s*:\s*Promise\.resolve\(null\)/)
     expect(mineHost).toContain("if (!user || !ACCOUNT_PREVIEW_ENABLED || !own) return user")
-    expect(mineHost.replace(/\r\n/g, '\n')).toContain("...(ACCOUNT_PREVIEW_ENABLED\n      ? [{ code: 'ENTERPRISE', title: '企业组织'")
+    expect(mineHost.replace(/\r\n/g, '\n')).toContain("...(ACCOUNT_PREVIEW_ENABLED\n      ? [{ code: 'ENTERPRISE', title: '企业采购'")
     expect(homeHost).toContain('shouldOpenOnboardingNow(ACCOUNT_PREVIEW_ENABLED)')
   })
 })

@@ -50,6 +50,12 @@ public class OpsImportPortsConfiguration {
             }
 
             @Override
+            public Map<String, String> organizationIdentityIssues(List<OpsImportPorts.SubjectKey> subjects) {
+                return organizations.identityIssues(subjects.stream()
+                        .map(s -> new OrganizationImportService.SubjectKey(s.code(), s.name(), s.creditCode())).toList());
+            }
+
+            @Override
             public boolean cityExists(String cityCode) {
                 return cities.cityName(cityCode).isPresent();
             }
@@ -83,7 +89,7 @@ public class OpsImportPortsConfiguration {
                     String batchLabel, OpsImportPorts.Actor actor) {
                 OrganizationImportService.Result result = organizations.importOrganizations(
                         records.stream().map(record -> new OrganizationImportService.OrganizationInput(record.code(),
-                                record.name(), record.status(), record.qualificationReviewedOn())).toList(),
+                                record.name(), record.status(), record.qualificationReviewedOn(), record.creditCode())).toList(),
                         operators.stream().map(operator -> new OrganizationImportService.OperatorInput(
                                 operator.organizationCode(), operator.loginName(), operator.displayName(),
                                 operator.roles())).toList(),

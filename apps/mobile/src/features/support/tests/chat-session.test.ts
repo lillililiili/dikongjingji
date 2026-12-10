@@ -50,13 +50,14 @@ function fakeApi(overrides: Partial<SupportApi> = {}): SupportApi {
   }
 }
 
-function harness(api: SupportApi, token: string | null = 'token') {
+function harness(api: SupportApi, token: string | null = 'token', readingLatest?: () => boolean) {
   let state: ChatState = { kind: 'loading' }
   let keys = 0
   const onRead = vi.fn()
   const session = createChatSession({
     api,
     getAccessToken: () => token,
+    readingLatest,
     getState: () => state,
     setState: (next) => { state = next },
     createKey: () => `key-${++keys}`,
@@ -90,6 +91,22 @@ describe('chat helpers', () => {
 })
 
 describe('chat session', () => {
+  it('fetches new messages during history reading without clearing unread counts until the user returns to the bottom', async () => {
+    let following = true
+    const loadMessages = vi.fn().mockResolvedValueOnce(page([message(1)]))
+      .mockResolvedValueOnce(page([message(1), message(2, false)], {unread: 1}))
+    const api = fakeApi({ loadMessages })
+    const { session, state } = harness(api, 'token', () => following)
+    await session.load(ID)
+    following = false
+    await session.refresh()
+    expect(api.markRead).toHaveBeenCalledTimes(1)
+    expect(state()).toMatchObject({messages: [message(1), message(2, false)], conversation: {unreadCount: 1}})
+    following = true
+    await session.readVisible()
+    expect(api.markRead).toHaveBeenCalledTimes(2)
+    expect(state()).toMatchObject({conversation: {unreadCount: 0}})
+  })
   it('loads the newest page and marks the conversation read', async () => {
     const api = fakeApi({ loadMessages: vi.fn().mockResolvedValue(page([message(4), message(5, false)], { hasMore: true, nextBefore: 4, unread: 1 })) })
     const { session, state, onRead } = harness(api)
@@ -224,12 +241,14 @@ describe('chat session', () => {
     expect(ready.kind === 'ready' && ready.cardSent).toBe(true)
   })
 
-  it('polls: merges a reply and marks it read; restarts from the newest page after a gap', async () => {
+  it('merges a reply, then fills a disconnect gap across pages while preserving loaded history', async () => {
     const markRead = vi.fn().mockResolvedValue(conversation(0))
     const loadMessages = vi.fn()
       .mockResolvedValueOnce(page([message(1), message(2)]))
       .mockResolvedValueOnce(page([message(1), message(2), message(3, false, '已发货')], { unread: 1 }))
       .mockResolvedValueOnce(page([message(40, false), message(41, false)], { hasMore: true, nextBefore: 40, unread: 2 }))
+      .mockResolvedValueOnce(page(Array.from({ length: 20 }, (_, index) => message(index + 20)), { hasMore: true, nextBefore: 20 }))
+      .mockResolvedValueOnce(page(Array.from({ length: 19 }, (_, index) => message(index + 1))))
     const { session, state } = harness(fakeApi({ loadMessages, markRead }))
     await session.load(ID)
     expect(markRead).toHaveBeenCalledTimes(1)
@@ -241,8 +260,8 @@ describe('chat session', () => {
     await session.refresh()
     ready = state()
     if (ready.kind !== 'ready') throw new Error('not ready')
-    expect(ready.messages.map((m) => m.seq)).toEqual([40, 41])
-    expect(ready.nextBefore).toBe(40)
-    expect(ready.hasOlder).toBe(true)
+    expect(ready.messages.map((m) => m.seq)).toEqual(Array.from({ length: 41 }, (_, i) => i + 1))
+    expect(ready.nextBefore).toBeNull()
+    expect(ready.hasOlder).toBe(false)
   })
 })

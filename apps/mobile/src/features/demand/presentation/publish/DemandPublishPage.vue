@@ -136,7 +136,6 @@ const dueOptions = computed(() => buildDemandDueOptions(new Date()))
 const budgetText = computed(() => formatDemandBudget(form.value.budgetMinMinor, form.value.budgetMaxMinor))
 const cityShort = computed(() => form.value.city?.name.replace(/市$/, '') ?? '')
 const publisherText = computed(() => (publisher.value ? describeDemandPublisher(publisher.value) : ''))
-// The Demand board's identity line: 以 东营港务物流 身份提交 (switching identity is not built).
 const identityText = computed(() => {
   const current = publisher.value
   if (!current) return ''

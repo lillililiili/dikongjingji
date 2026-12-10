@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "Ops Import API"
-  version: "1.1.0"
+  version: "1.1.1"
   description: |-
     1.1.0（2026-11-30，30 天上线排期 docs/redesign/08-后续开发计划.md §7）：ACTIVITIES、VENUES、SERVICES、CONTENT 四类从只能预检
     改为可写入（kinds 里 writable 全为 true），写入经活动、体验、巡检、专业服务、内容五个模块各自的导入服务；编号对照表扩到
@@ -24,7 +24,8 @@ info:
       经营主体编码已在库里（先导入 ORGANIZATIONS）、表之间的编号能对上、同一类编号不重复，以及每类自己的规则（不能快递时
       要有自提点、收费活动要有价格、结束晚于开始、标价的购买商品上架时商家要有有效收款账户等）。有问题时批次是 REJECTED，
       issues 里逐条列出第几个文件第几行哪一列为什么（最多存 500 条），不能导入；全部通过是 CHECKED。
-    - 不进库的核对列（统一社会信用代码、business_roles）只在预检结果的 reviewItems 里显示，用来和线下材料核对，不存。
+    - ORGANIZATIONS 的 credit_code 是必填主体标识，须与原机构编号、既有资质和采购资料一致。同码异档或同名旧档待核实，整批退回。
+      同一机构原档缺码时按原编号补录，经核对的代码写入机构主体。预检的 reviewItems 继续显示信用代码和 business_roles 供运营核对。
     - 导入（run）把一个 CHECKED 批次在一个事务里写进去，失败不留半截数据。写之前按库里的当前数据再校验一次，不通过
       409 OPS_IMPORT_HAS_ISSUES。
     - 幂等：同一个批次再 run 一次，直接返回第一次的结果；同一类、内容完全相同（文件摘要一样）的文件再预检、再导入，批次标成
@@ -419,7 +420,7 @@ components:
             $ref: "#/components/schemas/OpsImportIssue"
         reviewItems:
           type: "array"
-          description: "不进库的核对列，只在预检的返回里有"
+          description: "本批核对列，只在预检的返回里有；导入成功后信用代码记入对应的机构档案"
           items:
             $ref: "#/components/schemas/OpsImportReviewItem"
         changes:

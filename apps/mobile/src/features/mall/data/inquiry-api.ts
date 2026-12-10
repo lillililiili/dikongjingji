@@ -1,3 +1,4 @@
+import { readProcurementBuyer } from '@/features/account/data/procurement-buyer'
 import { businessImage } from '../../../shared/http/business-media'
 import {
   MALL_INQUIRY_SORTS,
@@ -53,7 +54,7 @@ interface PageDto<T> {
 }
 
 export interface MallInquiryApi {
-  // Who an inquiry is recorded under, as the server will decide it (the account's customer organization).
+  // The buyer recorded when the account submits a new inquiry.
   readBuyer(accessToken: string): Promise<MallInquiryBuyer>
   // The merchants that sell this inquiry product in the city, for the form's merchant picker.
   listOffers(accessToken: string, productId: string, cityCode: string): Promise<MallInquiryOffer[]>
@@ -72,17 +73,7 @@ export function createMallInquiryApi(request: InquiryRequest): MallInquiryApi {
   const inquiryUrl = (inquiryId: string) => `/api/v1/mall/inquiries/${encodeURIComponent(inquiryId)}`
 
   return {
-    async readBuyer(accessToken) {
-      const dto = await request<{ displayName?: string | null; organizationName?: string | null; organizationType?: string | null }>({
-        url: '/api/v1/auth/me',
-        method: 'GET',
-        headers: auth(accessToken),
-      })
-      const organizationName = dto.organizationName?.trim() || null
-      return dto.organizationType === 'CUSTOMER' && organizationName
-        ? { kind: 'ORGANIZATION', organizationName, contactName: dto.displayName ?? '' }
-        : { kind: 'PERSONAL', organizationName: null, contactName: dto.displayName ?? '' }
-    },
+    readBuyer: (accessToken) => readProcurementBuyer(request, accessToken),
     async listOffers(accessToken, productId, cityCode) {
       const dto = await request<{ items?: Array<Loose<Omit<MallInquiryOffer, 'merchant'>> & { offerId: string; merchant?: MerchantDto | null }> }>({
         url: `/api/v1/mall/inquiry-offers?productId=${encodeURIComponent(productId)}&cityCode=${encodeURIComponent(cityCode)}`,

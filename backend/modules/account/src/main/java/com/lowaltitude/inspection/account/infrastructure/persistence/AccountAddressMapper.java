@@ -20,7 +20,11 @@ public interface AccountAddressMapper {
                    a.city_code,
                    a.city_name,
                    a.detail,
-                   a.is_default
+                   a.is_default,
+                   a.location_name,
+                   a.latitude,
+                   a.longitude,
+                   a.tag
             FROM account_address a
             WHERE a.owner_id = #{ownerId}
               AND a.status = 'ACTIVE'
@@ -77,12 +81,12 @@ public interface AccountAddressMapper {
             INSERT INTO account_address (
                 owner_id, recipient_name, phone,
                 province_code, province_name, city_code, city_name,
-                detail, is_default, created_at, updated_at
+                detail, is_default, location_name, latitude, longitude, tag, created_at, updated_at
             )
             VALUES (
                 #{ownerId}, #{recipientName}, #{phone},
                 #{provinceCode}, #{provinceName}, #{cityCode}, #{cityName},
-                #{detail}, #{isDefault}, #{at}, #{at}
+                #{detail}, #{isDefault}, #{locationName}, #{latitude}, #{longitude}, #{tag}, #{at}, #{at}
             )
             RETURNING id
             """)
@@ -96,6 +100,10 @@ public interface AccountAddressMapper {
             @Param("cityName") String cityName,
             @Param("detail") String detail,
             @Param("isDefault") boolean isDefault,
+            @Param("locationName") String locationName,
+            @Param("latitude") Double latitude,
+            @Param("longitude") Double longitude,
+            @Param("tag") String tag,
             @Param("at") Instant at
     );
 
@@ -109,6 +117,10 @@ public interface AccountAddressMapper {
                 city_name = #{cityName},
                 detail = #{detail},
                 is_default = #{isDefault},
+                location_name = #{locationName},
+                latitude = #{latitude},
+                longitude = #{longitude},
+                tag = #{tag},
                 version = version + 1,
                 updated_at = #{at}
             WHERE id = #{addressId}
@@ -126,6 +138,10 @@ public interface AccountAddressMapper {
             @Param("cityName") String cityName,
             @Param("detail") String detail,
             @Param("isDefault") boolean isDefault,
+            @Param("locationName") String locationName,
+            @Param("latitude") Double latitude,
+            @Param("longitude") Double longitude,
+            @Param("tag") String tag,
             @Param("at") Instant at
     );
 
@@ -156,6 +172,10 @@ public interface AccountAddressMapper {
                 recipient_name = '已注销用户',
                 phone = '13000000000',
                 detail = '已删除',
+                location_name = NULL,
+                latitude = NULL,
+                longitude = NULL,
+                tag = NULL,
                 version = version + 1,
                 updated_at = #{at}
             WHERE owner_id = #{ownerId}
@@ -195,7 +215,11 @@ public interface AccountAddressMapper {
             String cityCode,
             String cityName,
             String detail,
-            boolean isDefault
+            boolean isDefault,
+            String locationName,
+            Double latitude,
+            Double longitude,
+            String tag
     ) {
     }
 }

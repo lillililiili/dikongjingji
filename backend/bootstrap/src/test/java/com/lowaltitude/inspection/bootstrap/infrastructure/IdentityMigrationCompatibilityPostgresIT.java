@@ -97,7 +97,7 @@ class IdentityMigrationCompatibilityPostgresIT {
                 VALUES ('historical-shop','既有经营机构','PROVIDER')
                 """);
 
-        assertThat(startup().migrate().migrationsExecuted).isEqualTo(18 - through);
+        assertThat(startup().migrate().migrationsExecuted).isEqualTo(20 - through);
         assertThat(history(through)).isEqualTo(before);
         assertThat(db.queryForObject("SELECT listing_suspended FROM identity_organization WHERE id=?", Boolean.class, shop)).isTrue();
         assertThat(db.queryForObject("SELECT signup_request_signature FROM identity_organization WHERE id=?", String.class, shop))
@@ -121,6 +121,37 @@ class IdentityMigrationCompatibilityPostgresIT {
         assertThat(history(16)).isEqualTo(before);
     }
 
+    @Test void onlyUnambiguousLegacySubjectsGetACanonicalCode() {
+        Flyway.configure().dataSource(source).table("flyway_history_identity").target("19")
+                .locations("classpath:db/migration/identity").load().migrate();
+        UUID user = db.queryForObject("INSERT INTO identity_user(login_name,display_name,password_hash) "
+                + "VALUES ('legacy-buyer','旧成员','!') RETURNING id", UUID.class);
+        UUID buyer = oldBuyer("one", "911101000000000001", user);
+        UUID duplicate = oldBuyer("two", "911101000000000002", user);
+        UUID other = db.queryForObject("INSERT INTO identity_organization(organization_code,organization_name,organization_type)"
+                + " VALUES ('another','同名历史档','PROVIDER') RETURNING id", UUID.class);
+        db.update("INSERT INTO identity_organization_qualification(organization_id,subject_name,license_number,status)"
+                + " VALUES (?,'同名历史档','911101000000000002','NOT_SUBMITTED')", other);
+        startup().migrate();
+        assertThat(db.queryForObject("SELECT credit_code FROM identity_organization WHERE id=?",String.class,buyer))
+                .isEqualTo("911101000000000001");
+        assertThat(db.queryForList("SELECT id FROM identity_organization WHERE credit_code IS NULL",UUID.class))
+                .contains(duplicate, other);
+        assertThat(db.queryForList("SELECT organization_id FROM identity_organization_credit_candidate "
+                + "WHERE credit_code='911101000000000002'", UUID.class)).containsExactlyInAnyOrder(duplicate, other);
+        assertThat(db.queryForObject("SELECT count(*) FROM identity_enterprise_member", Integer.class)).isEqualTo(2);
+    }
+
+    private UUID oldBuyer(String code, String credit, UUID user) {
+        UUID org = db.queryForObject("INSERT INTO identity_organization(organization_code,organization_name,organization_type)"
+                + " VALUES (?, '历史采购档', 'CUSTOMER') RETURNING id", UUID.class, code);
+        db.update("INSERT INTO identity_enterprise(organization_id,credit_code,created_by,create_key) "
+                + "VALUES (?,?,?,gen_random_uuid())", org, credit, user);
+        db.update("INSERT INTO identity_enterprise_member(organization_id,user_id,member_role,joined_at) "
+                + "VALUES (?,?,'ADMIN',now())", org,user);
+        return org;
+    }
+
     @Test void unknownChecksumCannotSelectTheLegacyHistory() throws Exception {
         installOldRelease(13, true);
         var before = history(13);
@@ -138,21 +169,21 @@ class IdentityMigrationCompatibilityPostgresIT {
 
     @Test void laterSharedMigrationCanEvolveTheSchemaAndRestartOnTheLegacyLineage() throws Exception {
         installOldRelease(15, false);
-        assertThat(startup().migrate().migrationsExecuted).isEqualTo(3);
+        assertThat(startup().migrate().migrationsExecuted).isEqualTo(5);
         Path extraClasspath = scripts.resolve("shared-release");
         Path identity = Files.createDirectories(extraClasspath.resolve("db/migration/identity"));
-        Files.writeString(identity.resolve("V019__test_evolve_session.sql"),
+        Files.writeString(identity.resolve("V021__test_evolve_session.sql"),
                 "ALTER TABLE identity_login_session RENAME COLUMN password_setup_until TO setup_until_v19;");
         var thread = Thread.currentThread();
         ClassLoader original = thread.getContextClassLoader();
         try (var future = new URLClassLoader(new URL[] {extraClasspath.toUri().toURL()}, original)) {
             thread.setContextClassLoader(future);
             assertThat(startup().migrate().migrationsExecuted).isOne();
-            assertThat(db.queryForObject("SELECT script FROM flyway_history_identity WHERE version='019'", String.class))
-                    .isEqualTo("V019__test_evolve_session.sql");
-            var before = history(19);
+            assertThat(db.queryForObject("SELECT script FROM flyway_history_identity WHERE version='021'", String.class))
+                    .isEqualTo("V021__test_evolve_session.sql");
+            var before = history(21);
             assertThat(startup().migrate().migrationsExecuted).isZero();
-            assertThat(history(19)).isEqualTo(before);
+            assertThat(history(21)).isEqualTo(before);
         } finally {
             thread.setContextClassLoader(original);
         }

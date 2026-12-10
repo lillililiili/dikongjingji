@@ -30,6 +30,16 @@ class AccountMapperSqlTest {
     }
 
     @Test
+    void aCustomerFileAddingOperationsKeepsPersonalPasswordEligibilityOnlyForPhoneRegisteredCustomerOnlyUsers() {
+        assertThat(normalized(PersonalPasswordMapper.COLUMNS)).contains(
+                "u.status = 'ACTIVE' AND u.registered_via = 'PHONE' AND u.mobile IS NOT NULL",
+                "m.user_id = u.id AND m.member_status = 'ACTIVE'",
+                "o.organization_type = 'PROVIDER' AND EXISTS", "op.organization_id=o.id AND op.action='OPERATING_OPEN'",
+                "bool_and(r.role_code = 'CUSTOMER' AND r.scope_type = 'GLOBAL' AND ur.organization_id IS NULL)",
+                "ur.valid_from <= statement_timestamp()", "ur.valid_until > statement_timestamp()");
+    }
+
+    @Test
     void operatorLookupAndCustomerMetricsShareEffectiveRoleRules() {
         for (String query : new String[]{OpsUserLookupMapper.COLUMNS, IdentityOpsStatsMapper.CUSTOMER}) {
             assertThat(normalized(query)).contains("r.status = 'ACTIVE'", "statement_timestamp() >= ur.valid_from",
@@ -91,7 +101,7 @@ class AccountMapperSqlTest {
                 .contains("WHERE e.status = 'ACTIVE' AND o.status = 'ACTIVE'");
         assertThat(normalized(sql("findActingEnterprise")))
                 .contains("m.user_id = u.id AND m.status = 'ACTIVE'");
-        assertThat(normalized(sql("disableOrganization"))).contains("AND organization_type = 'CUSTOMER'");
+        assertThat(normalized(sql("dissolveEnterprise"))).contains("UPDATE identity_enterprise").doesNotContain("identity_organization");
     }
 
     @Test

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import { SETTINGS_PREVIEW_ENABLED } from '@/features/settings/application/settings-preview'
@@ -573,6 +574,7 @@ onBeforeUnmount(() => {
           <text class="team__fee-key">付款方式</text>
           <text class="team__fee-value">领队一次付清 · 微信支付</text>
         </view>
+        <OrderOwnerRow v-if="paid" :access-token="accessToken" :refresh-key="refreshKey" />
         <view class="team__fee-line" />
         <text class="team__rule-text">
           {{ paid

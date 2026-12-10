@@ -1,3 +1,4 @@
+import { businessImage } from '../../../shared/http/business-media'
 import type {
   VenueBookInput,
   VenueBooking,
@@ -14,8 +15,14 @@ type VenueBookingRequest = <T>(input: {
 }) => Promise<T>
 
 // The server sends null for empty fields; a field it leaves out reads the same.
-type VenueBookingDto = Omit<VenueBooking, 'refund' | 'code' | 'checkedInAt' | 'cancelledAt' | 'payment' | 'venue'> & {
-  venue: Omit<VenueBooking['venue'], 'phone'> & { phone?: string | null }
+type VenueBookingDto = Omit<VenueBooking, 'refund' | 'code' | 'checkedInAt' | 'cancelledAt' | 'payment' | 'venue' | 'project'> & {
+  venue: Omit<VenueBooking['venue'], 'phone' | 'coverImage'> & {
+    phone?: string | null
+    coverImage?: { url: string; alt: string } | null
+  }
+  project: Omit<VenueBooking['project'], 'coverImage'> & {
+    coverImage?: { url: string; alt: string } | null
+  }
   code?: string | null
   refund?: VenueBooking['refund'] | null
   checkedInAt?: string | null
@@ -126,11 +133,13 @@ export function toVenueBooking(dto: VenueBookingDto): VenueBooking {
       cityCode: dto.venue.cityCode,
       address: dto.venue.address,
       phone: dto.venue.phone ?? null,
+      coverImage: businessImage(dto.venue.coverImage ?? null),
     },
     project: {
       projectId: dto.project.projectId,
       name: dto.project.name,
       durationMinutes: dto.project.durationMinutes,
+      coverImage: businessImage(dto.project.coverImage ?? null),
     },
     session: {
       sessionId: dto.session.sessionId,

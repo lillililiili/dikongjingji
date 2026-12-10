@@ -206,6 +206,7 @@ Codex 不得一次性完成所有任务。`docs/07-codex-task-plan.md` 只约束
 
 ### M18：客服会话、设置与公共页
 
+- 客户聊天、消息页和 Web 客服会话使用 WebSocket 实时同步。双方通过各自登录身份换取一次性连接票据；历史、未读和消息幂等性以数据库为准。断线重连补齐记录，平台客服、机构工作台及客户沿用各自的会话权限。协议见 `contracts/openapi-support-realtime.yaml`。
 - 代码名：`support`（服务端独立模块、移动端 feature）、`features/settings`（移动端）
 - 路由：`/pages/support/chat`、`/pages/mine/settings`、`/pages/mine/agreement`、`/pages/mine/about`、`/pages/mine/help`
 - 契约：`contracts/openapi-support.yaml`；身份迁移 `V004` 加平台客服角色
@@ -247,6 +248,10 @@ Codex 不得一次性完成所有任务。`docs/07-codex-task-plan.md` 只约束
 - 系统通知、通知详情、通知设置（S5-9，站内信契约 1.5.0 起，路由 `/pages/message/notice`）：推送经端口，开发用模拟服务，不接厂商 SDK。
 - 地图选点、图片查看器、扫一扫、城市未开通页（S5-10，路由 `/pages/place/map-pick`、`/pages/common/photo-viewer`、`/pages/scan/index`）：地图经端口，开发用模拟服务，不接地图 SDK。
 - App 工作模式核销（D8，契约 `contracts/openapi-checkin-workbench.yaml`，路由 `/pages/staff/*`）：只做扫码 / 输码核销和本人核销记录，名单和权限在 Web。
+
+### 企业主体与采购身份（2026-12-09）
+
+后台机构管理和 App 企业采购共用法人主体。按统一社会信用代码核对旧档，无法确认的交运营人工核实。经营与采购分别开通，工作台角色和采购成员分别授予。采购成员在 App 选中的企业用于新需求和交易归属。最后一位采购成员退出只关闭采购。运营端采购契约见 `contracts/openapi-ops-procurement.yaml`，主体迁移为 identity V020。
 
 ### 个人客户注册与登录密码
 
