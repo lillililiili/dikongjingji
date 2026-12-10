@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import com.lowaltitude.inspection.activity.application.ActivityOpsStatsService;
 import com.lowaltitude.inspection.application.city.CityOperationsService;
@@ -113,6 +114,10 @@ public class OpsDashboardService {
     }
 
     public OpsDashboardView dashboard(int days) {
+        return dashboard(days, null);
+    }
+
+    public OpsDashboardView dashboard(int days, UUID supportOperatorId) {
         if (!ALLOWED_DAYS.contains(days)) {
             throw new IllegalArgumentException("days must be 7, 30 or 90");
         }
@@ -132,7 +137,7 @@ public class OpsDashboardService {
         ActivityOpsStatsService.Stats activities = activity.stats(from, to, excluded);
         ExperienceOpsStatsService.Stats venues = experience.stats(from, to, excluded);
         CourseOpsStatsService.Stats courses = course.stats(excluded);
-        SupportOpsStatsService.Stats desk = support.stats();
+        SupportOpsStatsService.Stats desk = supportOperatorId == null ? support.stats() : support.stats(supportOperatorId);
 
         OpsTradeStatsService.Period current = money.current();
         OpsTradeStatsService.Period previous = money.previous();

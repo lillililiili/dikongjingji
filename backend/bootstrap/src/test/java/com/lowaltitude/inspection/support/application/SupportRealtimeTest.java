@@ -49,10 +49,11 @@ class SupportRealtimeTest {
     void signalsContainOnlyTheConversationIdAndGoOnlyToTheMatchingParties() throws Exception {
         Peer customer = connect(grant(SupportSocketTickets.Scope.CUSTOMER, buyer, null));
         Peer otherCustomer = connect(grant(SupportSocketTickets.Scope.CUSTOMER, UUID.randomUUID(), null));
-        Peer platform = connect(grant(SupportSocketTickets.Scope.PLATFORM, UUID.randomUUID(), null));
+        UUID agent = UUID.randomUUID();
+        Peer platform = connect(grant(SupportSocketTickets.Scope.PLATFORM, agent, null));
         Peer operator = connect(grant(SupportSocketTickets.Scope.PROVIDER, UUID.randomUUID(), org));
         Peer otherOperator = connect(grant(SupportSocketTickets.Scope.PROVIDER, UUID.randomUUID(), UUID.randomUUID()));
-        hub.changed(new SupportSocketHub.Change(conversation, buyer, org, "message"));
+        hub.changed(new SupportSocketHub.Change(conversation, buyer, org, "message", null, null, false, false));
         assertThat(customer.frames).hasSize(2);
         assertThat(operator.frames).isEqualTo(customer.frames);
         assertThat(otherCustomer.frames).hasSize(1);
@@ -61,9 +62,37 @@ class SupportRealtimeTest {
         JsonNode frame = customer.frames.getLast();
         assertThat(frame.size()).isEqualTo(3);
         assertThat(frame.path("conversationId").asText()).isEqualTo(conversation.toString());
-        hub.changed(new SupportSocketHub.Change(conversation, buyer, null, "read"));
+        hub.changed(new SupportSocketHub.Change(conversation, buyer, null, "read", agent, agent, false, false));
         assertThat(platform.frames.getLast().path("reason").asText()).isEqualTo("read");
         assertThat(operator.frames).hasSize(2);
+    }
+
+    @Test
+    void agentsReceivePrivateEventsOnlyWhileTheyOwnTheConversation() throws Exception {
+        var a = grant(SupportSocketTickets.Scope.PLATFORM, UUID.randomUUID(), null);
+        var b = grant(SupportSocketTickets.Scope.PLATFORM, UUID.randomUUID(), null);
+        Peer first = connect(a), second = connect(b);
+        Peer third = connect(grant(SupportSocketTickets.Scope.PLATFORM, UUID.randomUUID(), null));
+        Peer customer = connect(grant(SupportSocketTickets.Scope.CUSTOMER, buyer, null));
+        hub.changed(new SupportSocketHub.Change(conversation, buyer, null, "assignment", a.subject(), null, false, true));
+        assertThat(first.frames.getLast().path("conversationId").asText()).isEqualTo(conversation.toString());
+        assertThat(second.frames.getLast()).isEqualTo(json.readTree("{\"type\":\"queueChanged\"}"));
+        hub.changed(new SupportSocketHub.Change(conversation, buyer, null, "assignment", b.subject(), a.subject(), false, false));
+        assertThat(first.frames.getLast().path("reason").asText()).isEqualTo("assignment");
+        assertThat(second.frames.getLast().path("reason").asText()).isEqualTo("assignment");
+        int formerCount = first.frames.size(), unrelatedCount = third.frames.size();
+        hub.changed(new SupportSocketHub.Change(conversation, buyer, null, "message", b.subject(), b.subject(), false, false));
+        assertThat(first.frames).hasSize(formerCount);
+        assertThat(third.frames).hasSize(unrelatedCount);
+        assertThat(second.frames.getLast().path("reason").asText()).isEqualTo("message");
+        assertThat(customer.frames.getLast().path("reason").asText()).isEqualTo("message");
+
+        var key = UUID.randomUUID();
+        var draft = new SupportMessageDraft("继续回复", null);
+        when(service.deskSend(SupportDesk.platformSupport(a.subject(), false), a.subject(), conversation, key, draft))
+                .thenThrow(new SupportException(SupportException.Error.FORBIDDEN));
+        first.receive.accept(json.writeValueAsString(new SupportSocketHub.Command("send", conversation, key, "继续回复", null)));
+        assertThat(first.frames.getLast().path("status").asInt()).isEqualTo(403);
     }
 
     @Test
@@ -90,7 +119,7 @@ class SupportRealtimeTest {
         var grant = grant(SupportSocketTickets.Scope.CUSTOMER, buyer, null);
         Peer client = connect(grant);
         when(accounts.isSessionActive(grant.sessionId(), buyer)).thenReturn(false);
-        hub.changed(new SupportSocketHub.Change(conversation, buyer, null, "message"));
+        hub.changed(new SupportSocketHub.Change(conversation, buyer, null, "message", null, null, true, true));
         verify(client.session).close(any(CloseReason.class));
         assertThat(client.frames).hasSize(1);
         client.receive.accept("{\"type\":\"ping\"}");
@@ -107,7 +136,7 @@ class SupportRealtimeTest {
         when(identities.findBySubjectId(grant.subject())).thenReturn(Optional.of(new IdentityAccount(
                 grant.subject(), "operator", null, IdentityAccountStatus.ACTIVE, Set.of("CUSTOMER"),
                 grant.organization(), Set.of(), grant.version())));
-        hub.changed(new SupportSocketHub.Change(conversation, buyer, null, "message"));
+        hub.changed(new SupportSocketHub.Change(conversation, buyer, null, "message", null, null, true, true));
         verify(client.session).close(any(CloseReason.class));
         assertThat(client.frames).hasSize(1);
     }

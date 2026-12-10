@@ -28,6 +28,7 @@ interface CounterpartDto { kind?: string; organizationId?: string | null; name?:
 interface LastMessageDto { senderSide?: string; kind?: string; preview?: string; sentAt?: string }
 interface ConversationDto {
   conversationId: string
+  receptionState?: string | null
   counterpart?: CounterpartDto
   lastMessage?: LastMessageDto | null
   unreadCount?: number
@@ -80,6 +81,8 @@ export function toSupportConversation(dto: ConversationDto): SupportConversation
   const kind = toKind(dto.counterpart?.kind)
   return {
     conversationId: dto.conversationId,
+    receptionState: dto.counterpart?.kind === 'PLATFORM' && (dto.receptionState === 'WAITING'
+      || dto.receptionState === 'ACTIVE' || dto.receptionState === 'ENDED') ? dto.receptionState : null,
     counterpart: {
       kind,
       organizationId: kind === 'PLATFORM' ? null : dto.counterpart?.organizationId ?? null,

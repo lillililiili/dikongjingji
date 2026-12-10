@@ -46,6 +46,10 @@ public class OpsActors {
         return require(authentication, OpsRoles.PLATFORM_OPERATOR, OpsRoles.PLATFORM_SUPPORT);
     }
 
+    public boolean isPlatformOperator(Authentication authentication) {
+        return subject(authentication).roles().contains(OpsRoles.PLATFORM_OPERATOR);
+    }
+
     /** 机构工作台操作员（PROVIDER_OPERATOR，必须隶属具体机构且账号在用）。 */
     public ProviderActor provider(Authentication authentication) {
         Subject subject = subject(authentication);

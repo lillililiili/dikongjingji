@@ -21,4 +21,9 @@ public class SupportOpsStatsService {
                 mapper.pendingFeedback(),
                 mapper.conversationsAwaitingReply());
     }
+
+    @Transactional(readOnly = true)
+    public Stats stats(java.util.UUID operatorId) {
+        return new Stats(mapper.pendingFeedback(), mapper.mineAwaitingReply(operatorId));
+    }
 }

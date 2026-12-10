@@ -42,6 +42,16 @@ let staleDraft: { value: string; until: number } | null = null
 
 const ready = computed(() => (props.state.kind === 'ready' ? props.state : null))
 const peer = computed(() => (ready.value ? describeChatPeer(ready.value.conversation.counterpart) : null))
+const receptionLabels = {
+  WAITING: '已收到消息，正在排队等候客服接入',
+  ACTIVE: '客服已接入',
+  ENDED: '本次接待已结束，发消息可继续咨询',
+}
+const subtitle = computed(() => {
+  if (props.connection === 'reconnecting') return '连接中断，正在重连…'
+  const state = ready.value?.conversation.receptionState
+  return state ? receptionLabels[state] : peer.value?.sub
+})
 const lines = computed<ChatLine[]>(() =>
   // "今天 / 昨天" are read against the moment the lines are drawn.
   ready.value ? buildChatLines(ready.value.messages, ready.value.outgoing, new Date()) : [],
@@ -165,7 +175,7 @@ watch(lines, (next) => {
       </button>
       <view class="support-chat__peer">
         <text class="support-chat__title" data-testid="support-chat-title">{{ peer?.title ?? '客服' }}</text>
-        <text v-if="peer" class="support-chat__sub">{{ connection === 'reconnecting' ? '连接中断，正在重连…' : peer.sub }}</text>
+        <text v-if="peer" class="support-chat__sub" data-testid="support-reception-status" aria-live="polite">{{ subtitle }}</text>
       </view>
       <button
         v-if="peer?.action"

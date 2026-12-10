@@ -89,6 +89,7 @@ class OpsDashboardTest {
         when(experience.stats(any(), any(), any())).thenReturn(new ExperienceOpsStatsService.Stats(2, 3, 7));
         when(course.stats(any())).thenReturn(new CourseOpsStatsService.Stats(5));
         when(support.stats()).thenReturn(new SupportOpsStatsService.Stats(4, 2));
+        when(support.stats(OpsTestSupport.SUPPORT_ID)).thenReturn(new SupportOpsStatsService.Stats(4, 1));
         when(cities.cityName("370500")).thenReturn(Optional.of("东营"));
         when(cities.cityName("999999")).thenReturn(Optional.empty());
     }
@@ -280,7 +281,8 @@ class OpsDashboardTest {
                 .andExpect(jsonPath("$.bySource[0].source").value("MALL"));
         mvc.perform(get("/api/v1/ops/dashboard").param("days", "7").principal(OpsTestSupport.support()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fromDate").value("2026-11-17"));
+                .andExpect(jsonPath("$.fromDate").value("2026-11-17"))
+                .andExpect(jsonPath("$.todo.conversationsAwaitingReply").value(1));
         mvc.perform(get("/api/v1/ops/dashboard").param("days", "14").principal(OpsTestSupport.operator()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"));

@@ -730,9 +730,13 @@ class AuthenticationSecurityIntegrationTest {
         org.mockito.Mockito.verify(support).conversations(SUBJECT_ID, 1, 20);
         org.mockito.Mockito.verify(support).deskConversations(
                 com.lowaltitude.inspection.support.application.SupportDesk.organization(ORGANIZATION_ID), 1, 20);
-        org.mockito.Mockito.verify(support, org.mockito.Mockito.times(2)).deskConversations(
-                com.lowaltitude.inspection.support.application.SupportDesk.platformSupport(), 1, 20,
-                com.lowaltitude.inspection.support.application.SupportDeskSort.LATEST);
+        for (boolean supervisor : List.of(false, true)) {
+            org.mockito.Mockito.verify(support).deskConversations(
+                    com.lowaltitude.inspection.support.application.SupportDesk.platformSupport(SUBJECT_ID, supervisor), 1, 20,
+                    com.lowaltitude.inspection.support.application.SupportDeskSort.LATEST,
+                    com.lowaltitude.inspection.support.application.SupportDeskQueue.ALL, null,
+                    com.lowaltitude.inspection.support.application.SupportDeskScope.MINE);
+        }
         for (var refused : List.of(
                 get("/api/v1/conversations").header("Authorization", "Bearer " + operatorToken),
                 get("/api/v1/conversations").header("Authorization", "Bearer " + supportToken),

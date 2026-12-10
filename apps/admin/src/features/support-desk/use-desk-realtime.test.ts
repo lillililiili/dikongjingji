@@ -1,9 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent } from 'vue'
+import { defineComponent, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError } from '@/core/http/api-error'
 import { usePagedList } from '@/core/ui/use-paged-list'
-import { useDeskRealtime } from './use-desk-realtime'
+import { provideDeskRealtime, useDeskRealtime } from './use-desk-realtime'
 import type { SupportDeskApi } from './support-desk-api'
 
 class Socket {
@@ -37,6 +37,72 @@ describe('工作台客服实时连接', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+
+  it('同一收件箱只建一条连接，两个面板按会话分别刷新，切换后不会读旧会话', async () => {
+    const api = { ticket: vi.fn().mockResolvedValue({ ticket: 'inbox' }) } as unknown as SupportDeskApi
+    const queue = vi.fn().mockResolvedValue(undefined)
+    const history = vi.fn().mockResolvedValue(undefined)
+    const selected = ref('a')
+    const Thread = defineComponent({
+      props: { id: { type: String, required: true } },
+      setup(props) {
+        const id = props.id
+        return useDeskRealtime(api, () => history(id), event => event.conversationId === id && event.reason === 'message')
+      },
+      template: '<span>{{ state }}</span>',
+    })
+    const wrapper = mount(defineComponent({
+      setup() {
+        provideDeskRealtime(api, queue, () => true)
+        return { selected }
+      },
+      components: { Thread }, template: '<Thread :key="selected" :id="selected" />',
+    }))
+    await flushPromises()
+    const socket = Socket.all[0]!
+    socket.emit({ type: 'ready' })
+    await flushPromises()
+    queue.mockClear()
+    history.mockClear().mockRejectedValueOnce(new ApiRequestError(503, 'COMMON_SERVICE_UNAVAILABLE', '', null))
+    socket.emit({ type: 'changed', conversationId: 'a', reason: 'message' })
+    await flushPromises()
+    socket.emit({ type: 'changed', conversationId: 'b', reason: 'read' })
+    await flushPromises()
+    expect(queue).toHaveBeenCalledTimes(2)
+    expect(history.mock.calls).toEqual([['a']])
+    selected.value = 'b'
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(history.mock.calls).toEqual([['a'], ['b']])
+    socket.emit({ type: 'changed', conversationId: 'a', reason: 'message' })
+    socket.emit({ type: 'changed', conversationId: 'b', reason: 'message' })
+    await flushPromises()
+    expect(history.mock.calls).toEqual([['a'], ['b'], ['b']])
+    const calls = queue.mock.calls.length
+    socket.emit({ type: 'queueChanged' })
+    await flushPromises()
+    expect(queue).toHaveBeenCalledTimes(calls + 1)
+    expect(history.mock.calls).toEqual([['a'], ['b'], ['b']])
+    expect(api.ticket).toHaveBeenCalledOnce()
+    expect(Socket.all).toHaveLength(1)
+    wrapper.unmount()
+  })
+
+  it('切换客户后允许另一条回复先确认，两个回执按请求分别归属', async () => {
+    const { wrapper, api } = createDesk()
+    await flushPromises()
+    const socket = Socket.all[0]!
+    socket.emit({ type: 'ready' })
+    const sendA = wrapper.vm.reply('a', '给甲', 'request-a')
+    const sendB = wrapper.vm.reply('b', '给乙', 'request-b')
+    socket.emit({ type: 'ack', conversationId: 'b', requestId: 'request-b', message: { text: '给乙' } })
+    expect(await sendB).toMatchObject({ text: '给乙' })
+    api.reply.mockResolvedValue({ text: '给甲' })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(await sendA).toMatchObject({ text: '给甲' })
+    expect(api.reply).toHaveBeenCalledExactlyOnceWith('a', '给甲', 'request-a')
+    wrapper.unmount()
   })
 
   it('票据建连，列表收到消息或已读都会更新；断线重连后再补齐', async () => {

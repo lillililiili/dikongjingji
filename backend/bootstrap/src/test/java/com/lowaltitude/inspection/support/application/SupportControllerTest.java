@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -65,6 +66,7 @@ class SupportControllerTest {
             Error.VERSION_CONFLICT, new Rejection(409, "OPS_VERSION_CONFLICT"));
 
     private final SupportService service = mock(SupportService.class);
+    private final PlatformReceptionService reception = mock(PlatformReceptionService.class);
     private final TestingAuthenticationToken customer = signedIn(SUBJECT, CUSTOMER_ORG, "CUSTOMER");
     private final TestingAuthenticationToken operator = signedIn(OPERATOR, MERCHANT, "PROVIDER_OPERATOR");
     private final TestingAuthenticationToken agent = signedIn(AGENT, PLATFORM_ORG, "PLATFORM_SUPPORT");
@@ -72,7 +74,7 @@ class SupportControllerTest {
 
     @BeforeEach
     void setUp() {
-        mockMvc = MockMvcBuilders.standaloneSetup(new SupportController(service), new SupportDeskController(service))
+        mockMvc = MockMvcBuilders.standaloneSetup(new SupportController(service), new SupportDeskController(service, reception))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(
                         Jackson2ObjectMapperBuilder.json()
@@ -142,7 +144,7 @@ class SupportControllerTest {
         mockMvc.perform(post("/api/v1/conversations").principal(customer)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$.length()").value(6))
                 .andExpect(jsonPath("$.conversationId").value(CONVERSATION.toString()))
                 .andExpect(jsonPath("$.counterpart.kind").value("MERCHANT"))
                 .andExpect(jsonPath("$.counterpart.organizationId").value(MERCHANT.toString()))
@@ -286,7 +288,7 @@ class SupportControllerTest {
         mockMvc.perform(get("/api/v1/provider/conversations").principal(operator))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.unreadCount").value(2))
-                .andExpect(jsonPath("$.items[0].length()").value(6))
+                .andExpect(jsonPath("$.items[0].length()").value(7))
                 .andExpect(jsonPath("$.items[0].customer.length()").value(1))
                 .andExpect(jsonPath("$.items[0].customer.name").value("王女士"))
                 .andExpect(jsonPath("$.items[0].counterpartKind").value("MERCHANT"));
@@ -308,8 +310,8 @@ class SupportControllerTest {
 
     @Test
     void thePlatformSupportWorksOnPlatformConversations() throws Exception {
-        SupportDesk desk = SupportDesk.platformSupport();
-        when(service.deskConversations(desk, 1, 20, SupportDeskSort.LATEST))
+        SupportDesk desk = SupportDesk.platformSupport(AGENT, false);
+        when(service.deskConversations(desk, 1, 20, SupportDeskSort.LATEST, SupportDeskQueue.ALL, null, SupportDeskScope.MINE))
                 .thenReturn(new SupportDeskConversationPageView(1, 20, 0, false, 0, List.of()));
         when(service.deskMessages(desk, CONVERSATION, 5, null)).thenThrow(new SupportException(Error.NOT_FOUND));
         when(service.deskSend(desk, AGENT, CONVERSATION, KEY, new SupportMessageDraft("收到", null)))
@@ -335,28 +337,54 @@ class SupportControllerTest {
     void thePlatformOperatorAlsoWorksOnPlatformConversationsAndCanSortUnreadFirst() throws Exception {
         UUID platformOperator = UUID.fromString("90000000-0000-4000-8000-0000000000b1");
         TestingAuthenticationToken ops = signedIn(platformOperator, PLATFORM_ORG, "PLATFORM_OPERATOR");
-        SupportDesk desk = SupportDesk.platformSupport();
-        when(service.deskConversations(desk, 2, 10, SupportDeskSort.UNREAD_FIRST))
+        SupportDesk desk = SupportDesk.platformSupport(platformOperator, true);
+        when(service.deskConversations(desk, 2, 10, SupportDeskSort.UNREAD_FIRST, SupportDeskQueue.AWAITING_REPLY, "王", SupportDeskScope.ALL))
                 .thenReturn(new SupportDeskConversationPageView(2, 10, 11, false, 3, List.of(deskConversation(3))));
         when(service.deskSend(desk, platformOperator, CONVERSATION, KEY, new SupportMessageDraft("已转给商家", null)))
-                .thenReturn(new SupportMessageSent(text(SupportSenderSide.COUNTERPART, true), true));
+                .thenThrow(new SupportException(Error.FORBIDDEN));
 
-        mockMvc.perform(get("/api/v1/platform/support/conversations?page=2&size=10&sort=UNREAD_FIRST").principal(ops))
+        mockMvc.perform(get("/api/v1/platform/support/conversations?page=2&size=10&sort=UNREAD_FIRST")
+                        .param("scope", "ALL").param("queue", "AWAITING_REPLY").param("keyword", "王").principal(ops))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.unreadCount").value(3))
                 .andExpect(jsonPath("$.items[0].unreadCount").value(3));
         mockMvc.perform(post("/api/v1/platform/support/conversations/" + CONVERSATION + "/messages").principal(ops)
                         .header("Idempotency-Key", KEY.toString())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"已转给商家\"}"))
-                .andExpect(status().isCreated());
-        // 回复记在这个平台运营账号名下（幂等键按发送人）。
+                .andExpect(status().isForbidden());
         verify(service).deskSend(desk, platformOperator, CONVERSATION, KEY, new SupportMessageDraft("已转给商家", null));
 
+        mockMvc.perform(get("/api/v1/platform/support/conversations").param("queue", "resolved").principal(agent))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"));
         for (String bad : List.of("unread_first", "OLDEST")) {
             mockMvc.perform(get("/api/v1/platform/support/conversations?sort=" + bad).principal(ops))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"));
         }
+    }
+
+    @Test
+    void receptionCommandsUseTheAuthenticatedActorAndRequireTheDisplayedVersion() throws Exception {
+        String path = "/api/v1/platform/support/reception";
+        String conversation = "/api/v1/platform/support/conversations/" + CONVERSATION;
+        var supervisor = signedIn(OPERATOR, PLATFORM_ORG, "PLATFORM_OPERATOR");
+        var online = new PlatformReceptionService.Presence(AGENT, true, 15);
+        when(reception.setAccepting(AGENT, true)).thenReturn(online);
+        when(reception.heartbeat(AGENT)).thenReturn(online);
+        mockMvc.perform(put(path).principal(agent).contentType(MediaType.APPLICATION_JSON).content("{\"accepting\":true}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.operatorId").value(AGENT.toString()));
+        mockMvc.perform(post(path + "/heartbeat").principal(agent)).andExpect(status().isOk()).andExpect(jsonPath("$.accepting").value(true));
+        mockMvc.perform(put(path).principal(supervisor).contentType(MediaType.APPLICATION_JSON).content("{\"accepting\":true}")).andExpect(status().isForbidden());
+        mockMvc.perform(put(path).principal(agent).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isBadRequest());
+        mockMvc.perform(post(conversation + "/transfer").principal(supervisor).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"operatorId\":\"" + AGENT + "\",\"version\":3}")).andExpect(status().isNoContent());
+        verify(reception).transfer(CONVERSATION, OPERATOR, true, AGENT, 3);
+        mockMvc.perform(post(conversation + "/end").principal(agent).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":4}")).andExpect(status().isNoContent());
+        verify(reception).end(CONVERSATION, AGENT, 4);
+        mockMvc.perform(post(conversation + "/end").principal(agent).contentType(MediaType.APPLICATION_JSON)
+                .content("{}")).andExpect(status().isBadRequest());
     }
 
     // ---- 数据 ----
@@ -391,7 +419,15 @@ class SupportControllerTest {
     }
 
     private static Stream<Arguments> platformRoutes() {
-        return deskRoutes("/api/v1/platform/support/conversations");
+        String reception = "/api/v1/platform/support/reception";
+        String conversation = "/api/v1/platform/support/conversations/" + CONVERSATION;
+        return Stream.concat(deskRoutes("/api/v1/platform/support/conversations"), Stream.of(
+                Arguments.of("读取接待状态", get(reception)), Arguments.of("切换接待状态", put(reception)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"accepting\":true}")),
+                Arguments.of("接待心跳", post(reception + "/heartbeat")), Arguments.of("可接手客服", get(reception + "/agents")),
+                Arguments.of("转交", post(conversation + "/transfer").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"operatorId\":\"" + AGENT + "\",\"version\":1}")),
+                Arguments.of("结束接待", post(conversation + "/end").contentType(MediaType.APPLICATION_JSON).content("{\"version\":1}"))));
     }
 
     private static Stream<Arguments> allRoutes() {

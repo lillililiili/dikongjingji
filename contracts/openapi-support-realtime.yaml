@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 客服会话实时通信
-  version: 1.0.0
+  version: 1.1.0
   description: >
     客户 App、平台客服和机构工作台分别以自己的身份领取一次性票据。
     消息存储、卡片校验、分页、未读和发送幂等性沿用 openapi-support.yaml。
@@ -49,7 +49,9 @@ x-websocket:
     ready: 连接已通过认证，客户端读取当前会话或列表以补齐断线期间的变化。
     pong: 心跳应答。
     changed: >
-      带 conversationId 和 reason（message 或 read）。仅路由至会话客户和有权处理它的工作台。
+      带 conversationId 和 reason（message、read 或 assignment）。客户接收本人的消息和接待状态变更。
+      平台工作台按等待与归属路由，转交时新旧负责人分别刷新自己的队列。机构按所属机构路由。
       客户端读取原有接口获取最新记录和未读数，按消息稳定 ID 或序号合并历史。
     ack: 带 requestId、conversationId 和原 SupportMessage 结构的 message，表示已提交。
+    queueChanged: 平台待接入队列发生变化，工作台重新读取所属队列。无会话标识或客户消息。
     error: 与发送对应的错误带 requestId、status、code、message。

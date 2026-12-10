@@ -1,9 +1,11 @@
 openapi: "3.1.0"
 info:
   title: "Support API"
-  version: "1.1.1"
+  version: "2.0.0"
   description: |-
     客服 WebSocket 连接票据和双向通信帧见 openapi-support-realtime.yaml。通过 HTTP 提交的消息也会通知在线会话。
+    2.0.0：平台接待采用排队、在线分配、转交与结束状态。普通客服默认处理归属自己的会话，平台运营可督导和转交。
+    1.2.0：平台客服列表支持按客户显示名和会话队列组合筛选。
     1.1.1：新发卡片引用已经删除的商品、活动、场馆或服务时返回 404 COMMON_NOT_FOUND。历史消息照常读取。
     1.0.0（步骤 G1，docs/redesign/03-App实现任务计划.md §26.1、§26.2、§26.3）：客服会话和意见反馈。
     1.1.0（2026-11-23，S6，docs/redesign/08-后续开发计划.md §5“工作台”与 D11、docs/delivery/交付清单.md §4 第 3 条）：
@@ -364,11 +366,86 @@ paths:
           $ref: "#/components/responses/ProviderForbidden"
         "404":
           $ref: "#/components/responses/ProviderNotFound"
+  /api/v1/platform/support/reception:
+    get:
+      operationId: getPlatformReception
+      summary: 当前登录账号的接待状态及心跳周期
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: 本人接待状态, content: {application/json: {schema: {$ref: "#/components/schemas/ReceptionPresence"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/PlatformForbidden"}
+    put:
+      operationId: setPlatformReception
+      summary: 专职客服开始或暂停接待
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ReceptionAvailabilityRequest"}}}
+      responses:
+        "200": {description: 操作后的本人接待状态, content: {application/json: {schema: {$ref: "#/components/schemas/ReceptionPresence"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/PlatformForbidden"}
+  /api/v1/platform/support/reception/heartbeat:
+    post:
+      operationId: renewPlatformReception
+      summary: 专职客服工作台续约接待心跳
+      description: 心跳续约服从已有接待开关。工作台关闭或持续断线后，仍等待回复的会话由调度重新分配。
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: 最近接待状态, content: {application/json: {schema: {$ref: "#/components/schemas/ReceptionPresence"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/PlatformForbidden"}
+  /api/v1/platform/support/reception/agents:
+    get:
+      operationId: listAvailableReceptionAgents
+      summary: 查看可以接手转交的在线客服及其当前接待数
+      security: [{bearerAuth: []}]
+      responses:
+        "200": {description: 可接待的同事, content: {application/json: {schema: {$ref: "#/components/schemas/ReceptionAgents"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/PlatformForbidden"}
+  /api/v1/platform/support/conversations/{conversationId}/transfer:
+    post:
+      operationId: transferReception
+      summary: 负责人或平台运营将接待转给在线客服
+      security: [{bearerAuth: []}]
+      parameters: [{$ref: "#/components/parameters/ConversationId"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ReceptionTransferRequest"}}}
+      responses:
+        "204": {description: 转交完成，原负责人失去回复权限}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/PlatformForbidden"}
+        "404": {$ref: "#/components/responses/PlatformNotFound"}
+        "409": {description: 当前版本已变化（OPS_VERSION_CONFLICT）或目标客服无法接待（SUPPORT_COUNTERPART_UNAVAILABLE）, content: {application/json: {schema: {$ref: "#/components/schemas/ApiError"}}}}
+  /api/v1/platform/support/conversations/{conversationId}/end:
+    post:
+      operationId: endReception
+      summary: 由当前负责人结束接待；客户再次发言会重新进入排队分配流程
+      security: [{bearerAuth: []}]
+      parameters: [{$ref: "#/components/parameters/ConversationId"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/ReceptionEndRequest"}}}
+      responses:
+        "204": {description: 接待已结束，保留对话历史}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/PlatformForbidden"}
+        "404": {$ref: "#/components/responses/PlatformNotFound"}
+        "409": {description: 当前版本已变化（OPS_VERSION_CONFLICT）, content: {application/json: {schema: {$ref: "#/components/schemas/ApiError"}}}}
   /api/v1/platform/support/conversations:
     get:
       operationId: "listPlatformSupportConversations"
       summary: "平台客服的会话（只列发过消息的），默认最后一条消息新的在前"
-      description: "sort=UNREAD_FIRST（1.1.0）时这一边有未读的在前，各自再按最后一条消息新的在前；运营端“客服会话”用它。"
+      description: "我的接待按登录身份查询；待接入只提供客户与最新咨询摘要。全部会话需要平台运营角色。各范围内按客户名称、队列筛选、排序及分页。"
       security:
         - bearerAuth: []
       parameters:
@@ -380,6 +457,22 @@ paths:
           description: "只认大写；别的值 400（COMMON_INVALID_ARGUMENT）"
           schema:
             $ref: "#/components/schemas/SupportDeskSort"
+        - name: "queue"
+          in: "query"
+          required: false
+          schema:
+            $ref: "#/components/schemas/SupportDeskQueue"
+        - name: "scope"
+          in: "query"
+          required: false
+          schema: {$ref: "#/components/schemas/SupportDeskScope"}
+        - name: "keyword"
+          in: "query"
+          required: false
+          description: "按会话中客户最近使用的显示名搜索，忽略首尾空白和大小写，按字面匹配连续子串。空值显示全部姓名。"
+          schema:
+            type: "string"
+            maxLength: 80
       responses:
         "200":
           description: "一页会话"
@@ -397,7 +490,7 @@ paths:
     get:
       operationId: "listPlatformSupportMessages"
       summary: "一页消息"
-      description: "不改未读；读过请调 read。"
+      description: "仅负责人和平台运营可读取正文。有权阅读的主管查看记录不会替负责人消除未读。"
       security:
         - bearerAuth: []
       parameters:
@@ -426,7 +519,7 @@ paths:
     post:
       operationId: "replyPlatformSupportMessage"
       summary: "回复一条"
-      description: "客户那边未读加一，并给客户记一条“客服消息”站内信（同一会话最多一条未读，contracts/openapi-notification.yaml 1.2.0）；这一边算读过。同一个 Idempotency-Key 带同样的内容重复提交，返回第一次那条（200）。"
+      description: "仅当前接待负责人可回复。客户未读加一并收到客服站内信；同一负责人用原幂等键、原文重试返回第一次的消息。"
       security:
         - bearerAuth: []
       parameters:
@@ -472,7 +565,7 @@ paths:
   /api/v1/platform/support/conversations/{conversationId}/read:
     post:
       operationId: "readPlatformSupportConversation"
-      summary: "这一边读过了：未读清零"
+      summary: "当前负责人阅读后清除未读；主管查看他人会话保留负责人未读数"
       security:
         - bearerAuth: []
       parameters:
@@ -524,7 +617,7 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
     PlatformForbidden:
-      description: "登录账号既没有平台客服角色、也没有平台运营角色（COMMON_FORBIDDEN）"
+      description: "账号未获对应工作台、接待范围或操作权限（COMMON_FORBIDDEN）。转交后的原负责人不能继续回复。"
       content:
         application/json:
           schema:
@@ -659,6 +752,69 @@ components:
         - "RENTAL_ORDER"
         - "DEMAND"
       description: "卡片关于什么，refId 是它的稳定 ID：PRODUCT 商品；MALL_ORDER 商城订单（交易订单）；MALL_INQUIRY 商品询价单；INSPECTION_SERVICE 巡检服务；INSPECTION_ORDER 巡检服务单；PRO_SERVICE 专业服务；ACTIVITY 活动；ACTIVITY_ENROLLMENT 活动报名；VENUE 场馆；VENUE_BOOKING 到馆预约；RENTAL_INQUIRY 租赁询价单；RENTAL_ORDER 租赁订单；DEMAND 需求。"
+    SupportDeskScope:
+      type: string
+      enum: [MINE, WAITING, ALL]
+      default: MINE
+    ReceptionAvailabilityRequest:
+      type: object
+      additionalProperties: false
+      required: [accepting]
+      properties:
+        accepting: {type: boolean}
+    ReceptionTransferRequest:
+      type: object
+      additionalProperties: false
+      required: [operatorId, version]
+      properties:
+        operatorId: {type: string, format: uuid}
+        version: {type: integer, minimum: 0}
+    ReceptionEndRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version: {type: integer, minimum: 0}
+    ReceptionPresence:
+      type: object
+      additionalProperties: false
+      required: [operatorId, accepting, heartbeatSeconds]
+      properties:
+        operatorId: {type: string, format: uuid}
+        accepting: {type: boolean}
+        heartbeatSeconds: {type: integer, minimum: 1}
+    ReceptionAgent:
+      type: object
+      additionalProperties: false
+      required: [operatorId, displayName, activeCount]
+      properties:
+        operatorId: {type: string, format: uuid}
+        displayName: {type: string}
+        activeCount: {type: integer, minimum: 0}
+    ReceptionAgents:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/ReceptionAgent"}}
+    SupportAssignment:
+      type: object
+      additionalProperties: false
+      required: [state, operatorId, operatorName, waitingSince, version, canReply, canTransfer, canEnd]
+      properties:
+        state: {type: string, enum: [WAITING, ACTIVE, ENDED]}
+        operatorId: {type: [string, "null"], format: uuid}
+        operatorName: {type: [string, "null"]}
+        waitingSince: {type: [string, "null"], format: date-time}
+        version: {type: integer, minimum: 0}
+        canReply: {type: boolean}
+        canTransfer: {type: boolean}
+        canEnd: {type: boolean}
+    SupportDeskQueue:
+      type: "string"
+      enum: ["ALL", "UNREAD", "AWAITING_REPLY"]
+      default: "ALL"
+      description: "ALL 包含全部会话，UNREAD 仅包含客服仍有未读客户消息的会话。AWAITING_REPLY 包含最后一条消息由客户发送的会话，客服读过后依然可见，客服回复后移出。"
     SupportDeskSort:
       type: "string"
       enum:
@@ -718,12 +874,14 @@ components:
       type: "object"
       additionalProperties: false
       required:
+        - "receptionState"
         - "conversationId"
         - "counterpart"
         - "lastMessage"
         - "unreadCount"
         - "createdAt"
       properties:
+        receptionState: {type: [string, "null"], enum: [WAITING, ACTIVE, ENDED, null], description: "平台接待状态；机构会话及尚未开始接待的会话可为空。"}
         conversationId:
           type: "string"
           format: "uuid"
@@ -785,6 +943,7 @@ components:
       type: "object"
       additionalProperties: false
       required:
+        - "assignment"
         - "conversationId"
         - "counterpartKind"
         - "customer"
@@ -792,6 +951,10 @@ components:
         - "unreadCount"
         - "createdAt"
       properties:
+        assignment:
+          anyOf:
+            - {$ref: "#/components/schemas/SupportAssignment"}
+            - {type: "null"}
         conversationId:
           type: "string"
           format: "uuid"
@@ -829,12 +992,14 @@ components:
         total:
           type: "integer"
           format: "int64"
+          description: "当前查询条件命中的会话总数，包含所有页。"
         hasMore:
           type: "boolean"
         unreadCount:
           type: "integer"
           format: "int64"
           minimum: 0
+          description: "接待范围 scope 内的未读消息总数，不受 queue 或关键词筛选影响。机构工作台统计本机构未读消息。"
         items:
           type: "array"
           items:

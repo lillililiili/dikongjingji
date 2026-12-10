@@ -3,6 +3,7 @@ import { expect, test, type Download, type Page } from '@playwright/test'
 
 import { mask, openSignedIn, randomPhone, signUpByApi } from './support/account-fixtures'
 import { testAdmin as admin } from './support/test-stack'
+import { startDeskReception } from './support/reception-fixtures'
 import { API, CITY, addAddressByApi, devPassword, offerId, psql } from './support/trade-fixtures'
 
 test.use({ viewport: { width: 1366, height: 900 }, trace: 'off' })
@@ -72,6 +73,9 @@ test('App 反馈进入待处理列表，平台客服回复会话后客户能看�
   await expect(page.getByTestId('help-feedback-sent')).toBeVisible()
   const desk = await context.newPage()
   await signIn(desk, '/')
+  await desk.goto(admin + '/support/conversations')
+  await startDeskReception(desk)
+  await desk.goto(admin + '/')
   await desk.getByTestId('dashboard-todo').getByRole('link', { name: '举报与反馈待处理' }).click()
   await expect(desk).toHaveURL(admin + '/feedback')
   const entry = desk.locator('.el-table__row').filter({ hasText: feedback })
@@ -92,8 +96,8 @@ test('App 反馈进入待处理列表，平台客服回复会话后客户能看�
   await expect(page.getByTestId('support-chat')).toContainText(question)
   await desk.goto(admin + '/')
   await desk.getByTestId('dashboard-todo').getByRole('link', { name: '客服会话待回复' }).click()
-  await expect(desk).toHaveURL(admin + '/support/conversations')
-  await desk.locator('.el-table__row').filter({ hasText: question }).getByRole('button', { name: '回复' }).click()
+  await expect(desk).toHaveURL(admin + '/support/conversations?scope=MINE&queue=AWAITING_REPLY')
+  await desk.locator('button[data-conversation-id]').filter({ hasText: question }).click()
   await expect(desk.locator('.thread__messages')).toContainText(question)
   await desk.locator('.thread textarea').fill(answer)
   await desk.getByRole('button', { name: '发送' }).click()

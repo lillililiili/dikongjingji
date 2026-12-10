@@ -355,6 +355,7 @@ components:
         conversationsAwaitingReply:
           type: "integer"
           format: "int64"
+          description: "客服看到由本人接待、仍待答复的会话数；平台运营看到全平台待答复的会话数。"
         refundFailedOrders:
           type: "integer"
           format: "int64"

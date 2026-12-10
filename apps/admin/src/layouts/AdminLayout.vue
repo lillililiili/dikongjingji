@@ -26,6 +26,7 @@ import { useLayoutStore } from '@/core/layout/layout-store'
 import { buildMenu, type MenuGroupKey } from '@/core/navigation/module'
 import { confirmAction } from '@/core/ui/feedback'
 import { useNarrowScreen } from '@/core/ui/use-narrow-screen'
+import { provideReception } from '@/features/support-desk/reception-presence'
 import { ADMIN_MODULES } from '@/modules'
 
 import MenuSearchDialog from './components/MenuSearchDialog.vue'
@@ -37,6 +38,7 @@ import ThemeSettingsDrawer from './components/ThemeSettingsDrawer.vue'
  * 左侧 #001529 深藏青可折叠菜单树 + 48px 白色顶栏 + 34px 矩形页签栏 + 紧凑灰底内容区。
  */
 const session = useSessionStore()
+provideReception(() => session.roles)
 const layout = useLayoutStore()
 const route = useRoute()
 const router = useRouter()
@@ -101,6 +103,17 @@ const userInitial = computed(() => {
   const name = session.account?.displayName?.trim()
   return name ? name.slice(0, 1).toUpperCase() : 'U'
 })
+
+watch(
+  () => session.account
+    ? `${session.account.displayName}|${session.account.organizationName ?? ''}|${session.account.roles.join(',')}`
+    : '',
+  (nextKey, prevKey) => {
+    if (prevKey && nextKey && nextKey !== prevKey) {
+      layout.closeAllTabs()
+    }
+  },
+)
 
 watch(
   () => route.fullPath,

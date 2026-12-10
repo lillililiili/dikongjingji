@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RouteLocationNormalized } from 'vue-router'
 
-import { createAuthGuard, loginRedirectFor, safeRedirect, type GuardSession } from './guard'
+import {
+  createAuthGuard,
+  loginRedirectFor,
+  resolvePostLoginRedirect,
+  safeRedirect,
+  type GuardSession,
+} from './guard'
 
 function route(fullPath: string, meta: RouteLocationNormalized['meta'] = {}, query = {}): RouteLocationNormalized {
   const path = fullPath.split('?')[0] ?? fullPath
@@ -54,19 +60,46 @@ describe('路由守卫', () => {
     await expect(support(route('/'))).resolves.toBe(true)
   })
 
-  it('只接受站内的回跳地址', () => {
+  it('只接受站内的业务回跳地址，排除外链、登录页与无权限页', () => {
     expect(safeRedirect('/organizations/1')).toBe('/organizations/1')
+    expect(safeRedirect('/forbidden?from=%2Fworkbench%2Fvenues')).toBe('/')
+    expect(safeRedirect('/login?redirect=%2Fcities')).toBe('/')
+    expect(safeRedirect('/signup')).toBe('/')
     expect(safeRedirect('https://evil.example')).toBe('/')
     expect(safeRedirect('//evil.example')).toBe('/')
     expect(safeRedirect(['/a'])).toBe('/')
   })
+
+  it('跨角色重新登录（例如服务商过期后换平台运营登录）时自动回首页，不跳无权限页', () => {
+    const resolveRoute = (fullPath: string) => {
+      if (fullPath.startsWith('/workbench/')) {
+        return { name: 'workbench-venues', meta: { roles: ['PROVIDER_OPERATOR'] } }
+      }
+      if (fullPath.startsWith('/cities')) {
+        return { name: 'cities', meta: { roles: ['PLATFORM_OPERATOR'] } }
+      }
+      return { name: 'home', meta: {} }
+    }
+
+    expect(resolvePostLoginRedirect(resolveRoute, '/workbench/venues', ['PLATFORM_OPERATOR'])).toBe('/')
+    expect(resolvePostLoginRedirect(resolveRoute, '/cities', ['PLATFORM_OPERATOR'])).toBe('/cities')
+    expect(resolvePostLoginRedirect(resolveRoute, '/cities', ['PROVIDER_OPERATOR'])).toBe('/')
+  })
 })
 
 describe('续不了期时回登录页', () => {
-  it('保留原来的页面（含查询参数），登录后回去；已在公开页时不动', () => {
+  it('保留原来的业务页面（含查询参数），无权限页与首页不记入 redirect；已在公开页时不动', () => {
     expect(loginRedirectFor(route('/platform/reconciliation?date=2026-11-20'))).toEqual({
       path: '/login',
       query: { redirect: '/platform/reconciliation?date=2026-11-20' },
+    })
+    expect(loginRedirectFor({ ...route('/forbidden'), name: 'forbidden' })).toEqual({
+      path: '/login',
+      query: {},
+    })
+    expect(loginRedirectFor(route('/'))).toEqual({
+      path: '/login',
+      query: {},
     })
     expect(loginRedirectFor(route('/login', { public: true }))).toBeNull()
   })

@@ -1,43 +1,29 @@
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { inject, onBeforeUnmount, onMounted, provide, ref, type InjectionKey } from 'vue'
 
 import { tokenStore } from '@/core/auth/token-store'
 import { ApiRequestError } from '@/core/http/api-error'
 import type { SupportDeskApi, SupportMessage } from './support-desk-api'
 
-type Change = { conversationId: string; reason: 'message' | 'read' }
+type Change = { conversationId: string; reason: 'message' | 'read' | 'assignment' }
 const accessDenied = (e: unknown) => e instanceof ApiRequestError && (e.status === 401 || e.status === 403)
 const retryable = (e: unknown) => e instanceof ApiRequestError
   && (e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500)
 type ServerFrame =
   | { type: 'ready' | 'pong' }
+  | { type: 'queueChanged' }
   | ({ type: 'changed' } & Change)
   | { type: 'ack'; requestId: string; conversationId: string; message: SupportMessage }
   | { type: 'error'; requestId: string; code: string; message: string; status: number }
 
-// A page owns one connection. Lists receive all changes in their desk scope; a
-// thread only rereads its own conversation. Payloads always come from the API.
-export function useDeskRealtime(api: SupportDeskApi, sync: () => Promise<void>, accepts: (event: Change) => boolean) {
-  const state = ref<'connecting' | 'online' | 'retrying' | 'restricted'>('connecting')
-  let mounted = false
-  let connection = 0
-  let socket: WebSocket | null = null
-  let ticketRequest: AbortController | null = null
-  let reconnectTimer: number | undefined
-  let maintenance: number | undefined
-  let nextDelay = 1000
-  let lastFrame = 0
-  let connectedAt: number | null = null
+type Sync = () => Promise<void>
+type Accepts = (event: Change) => boolean
+
+function createSubscriber(sync: Sync, accepts: Accepts, visible: () => boolean) {
   let syncing = false
   let dirty = false
   let syncDenied = false
-  let ticketDenied = false
   let syncRetry: number | undefined
   let syncDelay = 1000
-  let pending: {
-    id: string; conversationId: string; timer: number
-    resolve: (message: SupportMessage | null) => void; reject: (error: Error) => void
-  } | null = null
-  const visible = () => mounted && !document.hidden
 
   async function refresh(): Promise<void> {
     if (!visible() || syncDenied || syncRetry !== undefined) return
@@ -71,11 +57,45 @@ export function useDeskRealtime(api: SupportDeskApi, sync: () => Promise<void>, 
     syncRetry = undefined
   }
 
-  function releasePending(): void {
-    if (!pending) return
-    window.clearTimeout(pending.timer)
-    pending.resolve(null)
-    pending = null
+  return { accepts, refresh, cancelSyncRetry, retry: () => { cancelSyncRetry(); syncDenied = false; return refresh() } }
+}
+
+function createDeskChannel(api: SupportDeskApi) {
+  const state = ref<'connecting' | 'online' | 'retrying' | 'restricted'>('connecting')
+  const subscribers = new Set<ReturnType<typeof createSubscriber>>()
+  let mounted = false
+  let connection = 0
+  let socket: WebSocket | null = null
+  let ticketRequest: AbortController | null = null
+  let reconnectTimer: number | undefined
+  let maintenance: number | undefined
+  let nextDelay = 1000
+  let lastFrame = 0
+  let connectedAt: number | null = null
+  let ticketDenied = false
+  const pending = new Map<string, {
+    conversationId: string; timer: number
+    resolve: (message: SupportMessage | null) => void; reject: (error: Error) => void
+  }>()
+  const visible = () => mounted && !document.hidden
+
+  function refresh(change?: Change): void {
+    for (const subscriber of subscribers) {
+      if (!change || subscriber.accepts(change)) {
+        // A new owner can regain history access after an earlier denial.
+        if (change?.reason === 'assignment') void subscriber.retry()
+        else void subscriber.refresh()
+      }
+    }
+  }
+
+  function takePending(id: string) {
+    const request = pending.get(id)
+    if (request) {
+      window.clearTimeout(request.timer)
+      pending.delete(id)
+    }
+    return request
   }
 
   function disconnect(): void {
@@ -84,7 +104,7 @@ export function useDeskRealtime(api: SupportDeskApi, sync: () => Promise<void>, 
     ticketRequest?.abort()
     ticketRequest = null
     window.clearTimeout(reconnectTimer)
-    releasePending()
+    for (const id of pending.keys()) takePending(id)?.resolve(null)
     if (!socket) return
     socket.onclose = socket.onerror = socket.onmessage = null
     socket.close()
@@ -109,17 +129,15 @@ export function useDeskRealtime(api: SupportDeskApi, sync: () => Promise<void>, 
       state.value = 'online'
       nextDelay = 1000
       void refresh()
-    } else if (frame.type === 'changed' && accepts(frame)) {
-      void refresh()
-    } else if (frame.type === 'ack' && pending?.id === frame.requestId
-      && pending.conversationId === frame.conversationId) {
-      window.clearTimeout(pending.timer)
-      pending.resolve(frame.message)
-      pending = null
-    } else if (frame.type === 'error' && pending && pending.id === frame.requestId) {
-      window.clearTimeout(pending.timer)
-      pending.reject(new ApiRequestError(frame.status, frame.code, frame.message, null))
-      pending = null
+    } else if (frame.type === 'changed') {
+      refresh(frame)
+    } else if (frame.type === 'queueChanged') {
+      // The server deliberately omits identifiers when ownership belongs to someone else.
+      refresh({ conversationId: '', reason: 'assignment' })
+    } else if (frame.type === 'ack' && pending.get(frame.requestId)?.conversationId === frame.conversationId) {
+      takePending(frame.requestId)?.resolve(frame.message)
+    } else if (frame.type === 'error') {
+      takePending(frame.requestId)?.reject(new ApiRequestError(frame.status, frame.code, frame.message, null))
     }
   }
 
@@ -154,7 +172,8 @@ export function useDeskRealtime(api: SupportDeskApi, sync: () => Promise<void>, 
     if (state.value === 'online' && socket?.readyState === WebSocket.OPEN) {
       const active = socket
       const message = await new Promise<SupportMessage | null>((resolve, reject) => {
-        pending = { id: requestId, conversationId: id, resolve, reject, timer: window.setTimeout(releasePending, 5000) }
+        const timer = window.setTimeout(() => takePending(requestId)?.resolve(null), 5000)
+        pending.set(requestId, { conversationId: id, resolve, reject, timer })
         try { active.send(JSON.stringify({ type: 'send', conversationId: id, requestId, text })) }
         catch { retry() }
       })
@@ -180,10 +199,10 @@ export function useDeskRealtime(api: SupportDeskApi, sync: () => Promise<void>, 
 
   function resume(): void {
     disconnect()
-    cancelSyncRetry()
     state.value = ticketDenied ? 'restricted' : 'connecting'
+    // An assignment can change while this tab is hidden, including access that was previously denied.
+    for (const subscriber of subscribers) void subscriber.retry()
     if (visible()) {
-      void refresh()
       void connect()
     }
   }
@@ -198,13 +217,39 @@ export function useDeskRealtime(api: SupportDeskApi, sync: () => Promise<void>, 
   onBeforeUnmount(() => {
     mounted = false
     disconnect()
-    cancelSyncRetry()
     window.clearInterval(maintenance)
     document.removeEventListener('visibilitychange', resume)
     window.removeEventListener('online', resume)
   })
-  return {
-    refresh: () => { cancelSyncRetry(); syncDenied = false; return refresh() },
-    reply, state,
+  function subscribe(sync: Sync, accepts: Accepts) {
+    let attached = false
+    const subscriber = createSubscriber(sync, accepts, () => attached && visible())
+    onMounted(() => {
+      attached = true
+      subscribers.add(subscriber)
+      void subscriber.refresh()
+    })
+    onBeforeUnmount(() => {
+      attached = false
+      subscribers.delete(subscriber)
+      subscriber.cancelSyncRetry()
+    })
+    return { state, reply, refresh: subscriber.retry }
   }
+  return { api, subscribe }
+}
+
+const channelKey: InjectionKey<ReturnType<typeof createDeskChannel>> = Symbol('deskChannel')
+
+/** A platform inbox shares its socket with the selected conversation. */
+export function provideDeskRealtime(api: SupportDeskApi, sync: Sync, accepts: Accepts) {
+  const channel = createDeskChannel(api)
+  provide(channelKey, channel)
+  return channel.subscribe(sync, accepts)
+}
+
+export function useDeskRealtime(api: SupportDeskApi, sync: Sync, accepts: Accepts) {
+  const shared = inject(channelKey, null)
+  const channel = shared?.api === api ? shared : createDeskChannel(api)
+  return channel.subscribe(sync, accepts)
 }

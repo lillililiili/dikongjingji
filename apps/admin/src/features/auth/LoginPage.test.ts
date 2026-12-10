@@ -27,6 +27,7 @@ async function mountAt(path: string) {
       { path: '/login', component: LoginPage },
       { path: '/', component: { template: '<div>home</div>' } },
       { path: '/cities', component: { template: '<div>cities</div>' } },
+      { path: '/workbench/venues', component: { template: '<div>workbench</div>' }, meta: { roles: ['PROVIDER_OPERATOR'] } },
     ],
   })
   await router.push(path)
@@ -64,6 +65,19 @@ describe('登录页', () => {
 
     expect(login).toHaveBeenCalledWith('dev-operator', 'pw-123456789')
     expect(router.currentRoute.value.fullPath).toBe('/cities')
+    wrapper.unmount()
+  })
+
+  it('登录页带有服务商工作台 redirect 时，切换平台运营账号登录直接回首页而非无权限页', async () => {
+    login.mockResolvedValue({ roles: ['PLATFORM_OPERATOR'] })
+    const { wrapper, router } = await mountAt('/login?redirect=/workbench/venues')
+
+    await wrapper.find('input[autocomplete="username"]').setValue('dev-operator')
+    await wrapper.find('input[type="password"]').setValue('pw-123456789')
+    await wrapper.find('form').trigger('submit')
+    await settle()
+
+    expect(router.currentRoute.value.fullPath).toBe('/')
     wrapper.unmount()
   })
 

@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError } from '@/core/http/api-error'
+import { DESK_DRAFT_STORAGE_KEY, tokenStore } from '@/core/auth/token-store'
 
 import type { DeskConversation, DeskMessagePage, SupportDeskApi, SupportMessage } from './support-desk-api'
 
@@ -26,6 +27,12 @@ function message(seq: number, overrides: Partial<SupportMessage> = {}): SupportM
   }
 }
 
+function pendingReply() {
+  let resolve!: (message: SupportMessage) => void
+  const promise = new Promise<SupportMessage>(done => { resolve = done })
+  return { promise, resolve }
+}
+
 async function settle(): Promise<void> {
   for (let i = 0; i < 3; i++) {
     await flushPromises()
@@ -39,9 +46,9 @@ function button(wrapper: ReturnType<typeof mount>, text: string) {
   return found
 }
 
-function mountThread(api: Partial<SupportDeskApi>) {
+function mountThread(api: Partial<SupportDeskApi>, conversationId = 'c-1', embedded = false) {
   return mount(ConversationThread, {
-    props: { api: api as SupportDeskApi, conversationId: 'c-1' },
+    props: { api: api as SupportDeskApi, conversationId, embedded },
     global: { plugins: [ElementPlus] },
     attachTo: document.body,
   })
@@ -49,8 +56,101 @@ function mountThread(api: Partial<SupportDeskApi>) {
 
 describe('客服会话', () => {
   beforeEach(() => {
+    tokenStore.clear()
     document.body.innerHTML = ''
     showError.mockReset()
+  })
+
+  it('主管查看别人的平台接待只能读；当前负责人可回复，失去访问权限后立即清空历史和编辑区', async () => {
+    const assignment = { state: 'ACTIVE' as const, operatorId: 'agent-b', operatorName: '客服乙',
+      canEnd: false, canReply: false, canTransfer: true, version: 2, waitingSince: null }
+    const page = { conversation: { ...CONVERSATION, counterpartKind: 'PLATFORM', assignment }, items: [message(1)], hasMore: false }
+    const api = { side: 'platform' as const, messages: vi.fn().mockResolvedValue(page), read: vi.fn() }
+    const wrapper = mountThread(api)
+    await settle()
+    expect(wrapper.get('[data-testid=reception-owner]').text()).toContain('客服乙')
+    expect(wrapper.find('textarea').exists()).toBe(false)
+    expect(api.read).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid=reception-transfer]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid=reception-end]').exists()).toBe(false)
+    api.messages.mockResolvedValue({ ...page, conversation: { ...page.conversation, unreadCount: 0,
+      assignment: { ...assignment, canReply: true, canEnd: true } } })
+    await (wrapper.vm as unknown as { load(): Promise<void> }).load()
+    await settle()
+    expect(wrapper.find('textarea').exists()).toBe(true)
+    api.messages.mockRejectedValue(new ApiRequestError(404, 'COMMON_NOT_FOUND', '', null))
+    await (wrapper.vm as unknown as { load(): Promise<void> }).load()
+    await settle()
+    expect(wrapper.find('textarea').exists()).toBe(false)
+    expect(wrapper.find('.message__text').exists()).toBe(false)
+    expect(wrapper.get('[data-testid=reception-readonly]').text()).toContain('接待范围')
+    wrapper.unmount()
+  })
+
+  it('快捷键发送，普通回车和输入法确认不误发，发送中可继续编辑下一条', async () => {
+    const result = pendingReply()
+    const reply = vi.fn().mockReturnValue(result.promise)
+    const wrapper = mountThread({ messages: vi.fn().mockResolvedValue({
+      conversation: { ...CONVERSATION, unreadCount: 0 }, items: [], hasMore: false,
+    }), reply }, 'c-1', true)
+    await settle()
+    await wrapper.get('[data-testid="thread-back"]').trigger('click')
+    expect(wrapper.emitted('back')).toHaveLength(1)
+    const input = wrapper.get('textarea')
+    await input.setValue('第一行\n第二行')
+    await input.trigger('keydown', { key: 'Enter' })
+    await input.trigger('compositionstart')
+    await input.trigger('keydown', { key: 'Enter', ctrlKey: true })
+    await input.trigger('compositionend')
+    await input.trigger('keydown', { key: 'Enter', metaKey: true, isComposing: true })
+    expect(reply).not.toHaveBeenCalled()
+    await input.trigger('keydown', { key: 'Enter', metaKey: true })
+    await input.trigger('keydown', { key: 'Enter', ctrlKey: true })
+    expect(reply).toHaveBeenCalledExactlyOnceWith('c-1', '第一行\n第二行', expect.any(String))
+    await input.setValue('下一条')
+    result.resolve(message(2, { mine: true, senderSide: 'COUNTERPART', text: '第一行\n第二行' }))
+    await settle()
+    expect(input.element.value).toBe('下一条')
+    expect(wrapper.get('.message--mine .message__text').text()).toBe('第一行\n第二行')
+    wrapper.unmount()
+  })
+
+  it('按会话和本次登录恢复草稿，退出清除，迟到的回执不会覆盖另一位客户的输入', async () => {
+    tokenStore.set('operator-one', 3600)
+    const result = pendingReply()
+    const api = { side: 'platform' as const, messages: vi.fn().mockResolvedValue({
+      conversation: { ...CONVERSATION, unreadCount: 0 }, items: [], hasMore: false,
+    }), reply: vi.fn().mockReturnValue(result.promise) }
+    let wrapper = mountThread(api)
+    await settle()
+    await wrapper.get('textarea').setValue('回复甲')
+    await button(wrapper, '发送').trigger('click')
+    wrapper.unmount()
+    wrapper = mountThread(api, 'c-2')
+    await settle()
+    expect(wrapper.get('textarea').element.value).toBe('')
+    await wrapper.get('textarea').setValue('回复乙')
+    result.resolve(message(1, { mine: true, text: '回复甲' }))
+    await settle()
+    expect(wrapper.get('textarea').element.value).toBe('回复乙')
+    expect(wrapper.findAll('.message')).toHaveLength(0)
+    wrapper.unmount()
+    wrapper = mountThread(api, 'c-1')
+    await settle()
+    expect(wrapper.get('textarea').element.value).toBe('')
+    wrapper.unmount()
+    wrapper = mountThread(api, 'c-2')
+    await settle()
+    expect(wrapper.get('textarea').element.value).toBe('回复乙')
+    expect(sessionStorage.getItem(DESK_DRAFT_STORAGE_KEY)).toContain('回复乙')
+    wrapper.unmount()
+    tokenStore.clear()
+    expect(sessionStorage.getItem(DESK_DRAFT_STORAGE_KEY)).toBeNull()
+    tokenStore.set('operator-two', 3600)
+    wrapper = mountThread(api, 'c-2')
+    await settle()
+    expect(wrapper.get('textarea').element.value).toBe('')
+    wrapper.unmount()
   })
 
   it('回到已打开的会话会自动补消息，失败可重试且保留草稿', async () => {

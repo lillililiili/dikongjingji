@@ -7,7 +7,7 @@ import { useRoute, useRouter } from 'vue-router'
 import loginBg from '@/assets/images/login-bg.jpg'
 import { useSessionStore } from '@/core/auth/session'
 import { errorMessage, isApiError } from '@/core/http/api-error'
-import { safeRedirect } from '@/core/navigation/guard'
+import { resolvePostLoginRedirect } from '@/core/navigation/guard'
 import { required } from '@/core/ui/form-rules'
 import { organizationSignupEnabled } from '@/core/release/external-services'
 
@@ -25,7 +25,14 @@ async function retrySession(): Promise<void> {
   if (restoring.value) return
   restoring.value = true
   try {
-    if (await session.ensureAccount()) await router.replace(safeRedirect(route.query.redirect))
+    if (await session.ensureAccount()) {
+      const destination = resolvePostLoginRedirect(
+        (fullPath) => router.resolve(fullPath),
+        route.query.redirect,
+        session.roles ?? [],
+      )
+      await router.replace(destination)
+    }
   } finally {
     restoring.value = false
   }
@@ -42,8 +49,13 @@ async function submit(): Promise<void> {
   submitting.value = true
   error.value = ''
   try {
-    await session.login(form.loginName.trim(), form.password)
-    await router.replace(safeRedirect(route.query.redirect))
+    const account = await session.login(form.loginName.trim(), form.password)
+    const destination = resolvePostLoginRedirect(
+      (fullPath) => router.resolve(fullPath),
+      route.query.redirect,
+      account?.roles ?? session.roles ?? [],
+    )
+    await router.replace(destination)
   } catch (failure) {
     if (!session.restoreError) error.value = isApiError(failure, 'COMMON_UNAUTHORIZED') ? '用户名或密码错误' : errorMessage(failure)
     form.password = ''

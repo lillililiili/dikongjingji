@@ -30,6 +30,8 @@ export interface KeyValueStorage {
 }
 
 const STORAGE_KEY = 'lowaltitude.admin.token'
+/** 回复草稿只跟随本标签页的这一次登录。 */
+export const DESK_DRAFT_STORAGE_KEY = 'lowaltitude.admin.support-drafts'
 /** 提前 30 秒当作过期，免得请求发到一半令牌失效。 */
 const EXPIRY_MARGIN_MS = 30_000
 
@@ -94,6 +96,7 @@ export class TokenStore {
 
   save(issued: IssuedTokens): void {
     this.loginGeneration++
+    this.clearDeskDrafts()
     this.rotate(issued)
   }
 
@@ -120,10 +123,19 @@ export class TokenStore {
 
   private removeStoredTokens(): void {
     this.current = null
+    this.clearDeskDrafts()
     try {
       this.storage?.removeItem(STORAGE_KEY)
     } catch {
       // 同上。
+    }
+  }
+
+  private clearDeskDrafts(): void {
+    try {
+      this.storage?.removeItem(DESK_DRAFT_STORAGE_KEY)
+    } catch {
+      // 受限浏览器可能禁用标签页存储。
     }
   }
 

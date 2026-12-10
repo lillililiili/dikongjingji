@@ -1,5 +1,6 @@
 package com.lowaltitude.inspection.support.application;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
@@ -7,6 +8,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -24,11 +26,14 @@ public final class SupportDeskController {
 
     private static final String PROVIDER = "/api/v1/provider/conversations";
     private static final String PLATFORM = "/api/v1/platform/support/conversations";
+    private static final String RECEPTION = "/api/v1/platform/support/reception";
 
     private final SupportService service;
+    private final PlatformReceptionService reception;
 
-    public SupportDeskController(SupportService service) {
+    public SupportDeskController(SupportService service, PlatformReceptionService reception) {
         this.service = service;
+        this.reception = reception;
     }
 
     // ---- 商家、服务商 ----
@@ -77,10 +82,13 @@ public final class SupportDeskController {
             Authentication authentication,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
-            @RequestParam(defaultValue = "LATEST") String sort
+            @RequestParam(defaultValue = "LATEST") String sort,
+            @RequestParam(defaultValue = "ALL") String queue,
+            @RequestParam(defaultValue = "MINE") SupportDeskScope scope,
+            @RequestParam(required = false) String keyword
     ) {
         SupportDesk desk = platform(authentication).desk();
-        return service.deskConversations(desk, page, size, sort(sort));
+        return service.deskConversations(desk, page, size, sort(sort), SupportDeskQueue.valueOf(queue), keyword, scope);
     }
 
     private static SupportDeskSort sort(String value) {
@@ -119,13 +127,70 @@ public final class SupportDeskController {
         return service.deskRead(platform(authentication).desk(), conversationId);
     }
 
+    @GetMapping(RECEPTION)
+    public PlatformReceptionService.Presence presence(Authentication authentication) {
+        return reception.presence(SupportSubjects.platformSupport(authentication).subjectId());
+    }
+
+    public record AvailabilityRequest(Boolean accepting) {}
+
+    @PutMapping(RECEPTION)
+    public PlatformReceptionService.Presence availability(Authentication authentication, @RequestBody AvailabilityRequest body) {
+        UUID agent = receivingAgent(authentication);
+        if (body.accepting() == null) throw new IllegalArgumentException("accepting is required");
+        return reception.setAccepting(agent, body.accepting());
+    }
+
+    @PostMapping(RECEPTION + "/heartbeat")
+    public PlatformReceptionService.Presence heartbeat(Authentication authentication) {
+        return reception.heartbeat(receivingAgent(authentication));
+    }
+
+    public record AgentList(List<PlatformReceptionService.Agent> items) {}
+
+    @GetMapping(RECEPTION + "/agents")
+    public AgentList agents(Authentication authentication) {
+        return new AgentList(reception.targets(SupportSubjects.platformSupport(authentication).subjectId()));
+    }
+
+    public record TransferRequest(UUID operatorId, Integer version) {}
+    public record EndRequest(Integer version) {}
+
+    @PostMapping(PLATFORM + "/{conversationId}/transfer")
+    public ResponseEntity<Void> transfer(Authentication authentication, @PathVariable UUID conversationId,
+                                          @RequestBody TransferRequest body) {
+        var actor = SupportSubjects.platformSupport(authentication);
+        if (body.operatorId() == null) throw new IllegalArgumentException("operatorId is required");
+        reception.transfer(conversationId, actor.subjectId(), actor.roles().contains(SupportSubjects.PLATFORM_OPERATOR),
+                body.operatorId(), version(body.version()));
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping(PLATFORM + "/{conversationId}/end")
+    public ResponseEntity<Void> end(Authentication authentication, @PathVariable UUID conversationId, @RequestBody EndRequest body) {
+        reception.end(conversationId, receivingAgent(authentication), version(body.version()));
+        return ResponseEntity.noContent().build();
+    }
+
+    private static int version(Integer version) {
+        if (version == null || version < 0) throw new IllegalArgumentException("version is required");
+        return version;
+    }
+
+    private static UUID receivingAgent(Authentication authentication) {
+        var actor = SupportSubjects.platformSupport(authentication);
+        if (!actor.roles().contains(SupportSubjects.PLATFORM_SUPPORT)) throw new SupportException(SupportException.Error.FORBIDDEN);
+        return actor.subjectId();
+    }
+
     private static Desk organization(Authentication authentication) {
         SupportSubjects.Subject subject = SupportSubjects.providerOperator(authentication);
         return new Desk(SupportDesk.organization(subject.organizationId()), subject.subjectId());
     }
 
     private static Desk platform(Authentication authentication) {
-        return new Desk(SupportDesk.platformSupport(), SupportSubjects.platformSupport(authentication).subjectId());
+        var actor = SupportSubjects.platformSupport(authentication);
+        return new Desk(SupportDesk.platformSupport(actor.subjectId(), actor.roles().contains(SupportSubjects.PLATFORM_OPERATOR)), actor.subjectId());
     }
 
     private static ResponseEntity<SupportMessageView> sent(SupportMessageSent sent) {

@@ -8,6 +8,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.identity.domain.AccountStatePort;
@@ -96,9 +97,15 @@ public class SupportSocketTickets {
     }
 
     boolean active(Grant grant) {
-        return grant.expiresAt().isAfter(Instant.now())
-                && identities.findBySubjectId(grant.subject()).filter(grant::matchesAccount).isPresent()
-                && (grant.sessionId() == null || accounts.isSessionActive(grant.sessionId(), grant.subject()));
+        return activeAccount(grant).isPresent();
+    }
+
+    Optional<IdentityAccount> activeAccount(Grant grant) {
+        if (!grant.expiresAt().isAfter(Instant.now())
+                || (grant.sessionId() != null && !accounts.isSessionActive(grant.sessionId(), grant.subject()))) {
+            return Optional.empty();
+        }
+        return identities.findBySubjectId(grant.subject()).filter(grant::matchesAccount);
     }
 
     private static String hash(String ticket) {

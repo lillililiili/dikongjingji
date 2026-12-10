@@ -1,4 +1,5 @@
 import { pathToFileURL } from 'node:url'
+import { setTestReception } from './support/reception-fixtures'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -196,6 +197,7 @@ test.describe('客服会话、设置与公共页', () => {
     await expect(input).toHaveValue('')
     await expect(page.getByTestId('support-message-1')).toHaveText('我要投诉\n订单异常')
 
+    await setTestReception(request, support.headers, true)
     const desk = await (await request.get(`${API}${PLATFORM_DESK}`, { headers: support.headers })).json()
     expect(desk.items.some((item: { conversationId: string }) => item.conversationId === conversationId)).toBe(true)
     await deskReply(request, support, PLATFORM_DESK, conversationId, '请写明投诉对象和经过')

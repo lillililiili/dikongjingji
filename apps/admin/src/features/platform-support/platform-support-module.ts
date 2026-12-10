@@ -5,7 +5,7 @@ import type { AdminModule } from '@/core/navigation/module'
 const ROLES = ['PLATFORM_SUPPORT', 'PLATFORM_OPERATOR'] as const
 
 /**
- * 平台客服会话（契约 openapi-support.yaml 1.1.0 的 /api/v1/platform/support/conversations）：客户在 App 里找“平台客服”
+ * 平台客服会话（契约 openapi-support.yaml 的 /api/v1/platform/support/conversations）：客户在 App 里找“平台客服”
  * 发来的消息，平台客服和平台运营在这里看、回复、标已读。商家、服务商的会话在机构工作台的“客服会话”，不在这里。
  */
 export const platformSupportModule: AdminModule = {
@@ -44,7 +44,11 @@ export const platformSupportModule: AdminModule = {
     {
       path: '/support/conversations/:conversationId',
       name: 'support-conversation',
-      component: () => import('./PlatformConversationPage.vue'),
+      redirect: to => ({
+        name: 'support-conversations',
+        query: { ...to.query, conversationId: String(to.params.conversationId) },
+        hash: to.hash,
+      }),
       meta: { title: '回复客户', roles: ROLES },
     },
   ],

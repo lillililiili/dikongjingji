@@ -5,6 +5,7 @@ import { ApiRequestError, errorMessage } from '@/core/http/api-error'
 
 import {
   createSupportDeskApi,
+  createReceptionApi,
   lastMessageLabel,
   mergeMessages,
   replyError,
@@ -85,6 +86,36 @@ describe('客服会话接口', () => {
 
   it('业务错误码有中文说明', () => {
     expect(errorMessage(new ApiRequestError(409, 'SUPPORT_IDEMPOTENCY_KEY_REUSED', 'x', 't'))).toContain('重新发送')
+  })
+
+  it('按客户与队列在服务端分页筛选，机构请求沿用原有契约', async () => {
+    const { http, api, fetchImpl } = fakeHttp()
+    const filters = { keyword: '  小雨  ', scope: 'MINE', queue: 'AWAITING_REPLY', sort: 'LATEST' } as const
+    await createSupportDeskApi(http, 'platform').conversations(filters, 3, 20)
+    await api.conversations(filters, 2, 20)
+    const urls = fetchImpl.mock.calls.map(([url]) => new URL(String(url), 'http://localhost'))
+    expect(Object.fromEntries(urls[0]!.searchParams)).toEqual({
+      page: '3', size: '20', keyword: '小雨', scope: 'MINE', queue: 'AWAITING_REPLY', sort: 'LATEST',
+    })
+    expect(Object.fromEntries(urls[1]!.searchParams)).toEqual({ page: '2', size: '20' })
+  })
+
+  it('开启/续租接待与带原版本转交、结束接待均使用平台接口', async () => {
+    const { http, fetchImpl } = fakeHttp()
+    const api = createReceptionApi(http)
+    await api.status()
+    await api.setAccepting(true)
+    await api.heartbeat()
+    await api.agents()
+    await api.transfer('c-1', 's-2', 7)
+    await api.end('c-1', 8)
+    expect(fetchImpl.mock.calls.map(([url, init]) => [
+      init?.method, String(url).replace('/api/v1/platform/support', ''), init?.body ? JSON.parse(String(init.body)) : null,
+    ])).toEqual([
+      ['GET', '/reception', null], ['PUT', '/reception', { accepting: true }], ['POST', '/reception/heartbeat', null],
+      ['GET', '/reception/agents', null], ['POST', '/conversations/c-1/transfer', { operatorId: 's-2', version: 7 }],
+      ['POST', '/conversations/c-1/end', { version: 8 }],
+    ])
   })
 })
 

@@ -22,8 +22,13 @@ record SupportConversationView(
         SupportCounterpartView counterpart,
         SupportLastMessageView lastMessage,
         int unreadCount,
-        OffsetDateTime createdAt
+        OffsetDateTime createdAt,
+        String receptionState
 ) {
+    SupportConversationView(UUID id, SupportCounterpartView counterpart, SupportLastMessageView last,
+                            int unread, OffsetDateTime createdAt) {
+        this(id, counterpart, last, unread, createdAt, null);
+    }
 }
 
 record SupportConversationPageView(int page, int size, long total, boolean hasMore, long unreadCount,
@@ -37,6 +42,10 @@ record SupportConversationOpened(SupportConversationView conversation, boolean c
 record SupportCustomerView(String name) {
 }
 
+record SupportAssignmentView(String state, UUID operatorId, String operatorName, int version,
+                             OffsetDateTime waitingSince, boolean canReply, boolean canTransfer, boolean canEnd) {
+}
+
 /** 对方（商家、服务商的操作员，平台客服）看到的会话。unreadCount 是这一边还没读的客户消息条数。 */
 record SupportDeskConversationView(
         UUID conversationId,
@@ -44,8 +53,13 @@ record SupportDeskConversationView(
         SupportCustomerView customer,
         SupportLastMessageView lastMessage,
         int unreadCount,
-        OffsetDateTime createdAt
+        OffsetDateTime createdAt,
+        SupportAssignmentView assignment
 ) {
+    SupportDeskConversationView(UUID id, SupportCounterpartKind kind, SupportCustomerView customer,
+                                SupportLastMessageView last, int unread, OffsetDateTime createdAt) {
+        this(id, kind, customer, last, unread, createdAt, null);
+    }
 }
 
 record SupportDeskConversationPageView(int page, int size, long total, boolean hasMore, long unreadCount,

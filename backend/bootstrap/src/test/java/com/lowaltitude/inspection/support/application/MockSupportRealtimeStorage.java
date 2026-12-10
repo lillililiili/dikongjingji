@@ -10,5 +10,5 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 /** Replaces the PG notification connection and ticket repository in application tests without a database. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@MockitoBean(types = {SupportConversationListener.class, SupportSocketTickets.class})
+@MockitoBean(types = {SupportConversationListener.class, SupportSocketTickets.class, PlatformReceptionService.class})
 public @interface MockSupportRealtimeStorage {}

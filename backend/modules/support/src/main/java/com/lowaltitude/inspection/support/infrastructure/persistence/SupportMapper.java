@@ -43,6 +43,13 @@ public interface SupportMapper {
             @Param("at") OffsetDateTime at
     );
 
+    String CONVERSATION_FROM = """
+            FROM support_conversation c
+            LEFT JOIN support_message last_message
+              ON last_message.conversation_id = c.id AND last_message.seq = c.message_count
+            LEFT JOIN support_reception_agent owner_agent ON owner_agent.operator_id = c.reception_owner
+            """;
+
     String CONVERSATION_COLUMNS = """
             SELECT c.id,
                    c.customer_id,
@@ -59,11 +66,11 @@ public interface SupportMapper {
                    last_message.sender_side last_sender_side,
                    last_message.kind last_kind,
                    last_message.text_body last_text,
-                   last_message.card_title last_card_title
-            FROM support_conversation c
-            LEFT JOIN support_message last_message
-              ON last_message.conversation_id = c.id AND last_message.seq = c.message_count
-            """;
+                   last_message.card_title last_card_title,
+                   c.reception_state, c.reception_owner,
+                   owner_agent.display_name reception_owner_name,
+                   c.reception_version, c.waiting_since
+            """ + CONVERSATION_FROM;
 
     @Select(CONVERSATION_COLUMNS + """
             WHERE c.customer_id = #{customerId}
@@ -131,31 +138,59 @@ public interface SupportMapper {
             @Param("conversationId") UUID conversationId
     );
 
-    @Select("SELECT count(*) FROM support_conversation c WHERE c.message_count > 0 AND " + DESK)
-    long countDeskConversations(@Param("platform") boolean platform, @Param("organizationId") UUID organizationId);
+    String LAST_FROM_CUSTOMER = "last_message.sender_side = 'CUSTOMER' AND c.reception_state IS DISTINCT FROM 'ENDED'";
 
-    @Select("SELECT COALESCE(sum(c.counterpart_unread), 0) FROM support_conversation c WHERE " + DESK)
-    long sumDeskUnread(@Param("platform") boolean platform, @Param("organizationId") UUID organizationId);
+    String DESK_SCOPE = """
+            AND (#{scope} = 'ALL' OR (#{scope} = 'WAITING' AND c.reception_state = 'WAITING')
+                OR (#{scope} = 'MINE' AND c.reception_state = 'ACTIVE' AND c.reception_owner = CAST(#{operatorId} AS uuid)))
+            """;
+    String QUEUE_ORDER = """
+            ORDER BY CASE WHEN #{scope} = 'WAITING' THEN c.waiting_since END,
+                     CASE WHEN #{scope} = 'WAITING' THEN c.id END,
+            """;
 
-    @Select(CONVERSATION_COLUMNS + "WHERE c.message_count > 0 AND " + DESK + """
-            ORDER BY c.last_message_at DESC, c.id DESC
+    String DESK_LIST_FILTER = "WHERE c.message_count > 0 AND " + DESK + DESK_SCOPE + """
+            AND (#{keyword} = '' OR strpos(lower(c.customer_name), lower(#{keyword})) > 0)
+            AND (#{queue} = 'ALL'
+              OR (#{queue} = 'UNREAD' AND c.counterpart_unread > 0)
+            """ + "  OR (#{queue} = 'AWAITING_REPLY' AND " + LAST_FROM_CUSTOMER + ")) ";
+
+    @Select("SELECT count(*) " + CONVERSATION_FROM + DESK_LIST_FILTER)
+    long countDeskConversations(@Param("platform") boolean platform, @Param("organizationId") UUID organizationId,
+                                @Param("queue") String queue, @Param("keyword") String keyword,
+                                @Param("scope") String scope, @Param("operatorId") UUID operatorId);
+
+    @Select("SELECT COALESCE(sum(c.counterpart_unread), 0) FROM support_conversation c WHERE " + DESK + DESK_SCOPE)
+    long sumDeskUnread(@Param("platform") boolean platform, @Param("organizationId") UUID organizationId,
+                       @Param("scope") String scope, @Param("operatorId") UUID operatorId);
+
+    @Select(CONVERSATION_COLUMNS + DESK_LIST_FILTER + QUEUE_ORDER + """
+            c.last_message_at DESC, c.id DESC
             LIMIT #{limit} OFFSET #{offset}
             """)
     List<ConversationRow> findDeskPage(
             @Param("platform") boolean platform,
             @Param("organizationId") UUID organizationId,
+            @Param("queue") String queue,
+            @Param("keyword") String keyword,
+            @Param("scope") String scope,
+            @Param("operatorId") UUID operatorId,
             @Param("limit") int limit,
             @Param("offset") int offset
     );
 
     /** 同上，有未读（这一边还没读的客户消息）的在前；运营端“客服会话”用（契约 1.1.0 sort=UNREAD_FIRST）。 */
-    @Select(CONVERSATION_COLUMNS + "WHERE c.message_count > 0 AND " + DESK + """
-            ORDER BY (c.counterpart_unread > 0) DESC, c.last_message_at DESC, c.id DESC
+    @Select(CONVERSATION_COLUMNS + DESK_LIST_FILTER + QUEUE_ORDER + """
+            (c.counterpart_unread > 0) DESC, c.last_message_at DESC, c.id DESC
             LIMIT #{limit} OFFSET #{offset}
             """)
     List<ConversationRow> findDeskPageUnreadFirst(
             @Param("platform") boolean platform,
             @Param("organizationId") UUID organizationId,
+            @Param("queue") String queue,
+            @Param("keyword") String keyword,
+            @Param("scope") String scope,
+            @Param("operatorId") UUID operatorId,
             @Param("limit") int limit,
             @Param("offset") int offset
     );
@@ -189,6 +224,7 @@ public interface SupportMapper {
                 customer_unread = customer_unread + 1,
                 counterpart_unread = 0,
                 counterpart_read_at = #{at},
+                waiting_since = NULL,
                 version = version + 1,
                 updated_at = #{at}
             WHERE id = #{conversationId}
@@ -441,7 +477,12 @@ public interface SupportMapper {
             String lastSenderSide,
             String lastKind,
             String lastText,
-            String lastCardTitle
+            String lastCardTitle,
+            String receptionState,
+            UUID receptionOwner,
+            String receptionOwnerName,
+            int receptionVersion,
+            OffsetDateTime waitingSince
     ) {
     }
 

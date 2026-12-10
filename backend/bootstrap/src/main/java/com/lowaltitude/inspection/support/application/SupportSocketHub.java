@@ -9,6 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lowaltitude.inspection.identity.domain.IdentityAccount;
 import jakarta.websocket.CloseReason;
 import jakarta.websocket.Endpoint;
 import jakarta.websocket.EndpointConfig;
@@ -20,7 +21,8 @@ import org.springframework.stereotype.Component;
 @Component
 final class SupportSocketHub {
     private static final Logger LOG = LoggerFactory.getLogger(SupportSocketHub.class);
-    record Change(UUID conversationId, UUID customerId, UUID organizationId, String reason) {}
+    record Change(UUID conversationId, UUID customerId, UUID organizationId, String reason,
+                  UUID ownerId, UUID previousOwnerId, boolean waiting, boolean previousWaiting) {}
     record Command(String type, UUID conversationId, UUID requestId, String text, SupportController.CardRequest card) {}
     record Failure(String type, UUID requestId, String code, String message, int status) {}
     private final Set<Client> clients = ConcurrentHashMap.newKeySet();
@@ -44,9 +46,17 @@ final class SupportSocketHub {
 
     void changed(Change change) {
         for (Client client : clients) {
-            if (client.grant.allows(change) && client.authorized()) {
-                client.write(Map.of("type", "changed", "reason", change.reason(), "conversationId", change.conversationId()));
+            if (!client.grant.allows(change)) continue;
+            IdentityAccount account = client.authorizedAccount();
+            if (account == null) continue;
+            if (client.grant.scope() == SupportSocketTickets.Scope.PLATFORM
+                    && !account.roles().contains(SupportSubjects.PLATFORM_OPERATOR) && !change.waiting()
+                    && !client.grant.subject().equals(change.ownerId()) && !client.grant.subject().equals(change.previousOwnerId())) {
+                // Re-fetch the waiting queue without disclosing another agent's private conversation ID.
+                if (change.previousWaiting()) client.write(Map.of("type", "queueChanged"));
+                continue;
             }
+            client.write(Map.of("type", "changed", "reason", change.reason(), "conversationId", change.conversationId()));
         }
     }
 
@@ -65,7 +75,7 @@ final class SupportSocketHub {
                     client.close(1012, "Reconnect to sync");
                     return;
                 }
-                if (!client.authorized()) return;
+                if (client.authorizedAccount() == null) return;
                 session.addMessageHandler(String.class, client::receive);
                 client.write(Map.of("type", "ready"));
             }
@@ -94,18 +104,20 @@ final class SupportSocketHub {
             this.grant = grant;
         }
 
-        boolean authorized() {
+        IdentityAccount authorizedAccount() {
             try {
-                if (tickets.active(grant)) return true;
+                var account = tickets.activeAccount(grant);
+                if (account.isPresent()) return account.get();
                 close(1008, "Session expired");
             } catch (RuntimeException unavailable) {
                 close(1011, "Authorization unavailable");
             }
-            return false;
+            return null;
         }
 
         void receive(String raw) {
-            if (!authorized()) return;
+            IdentityAccount actor = authorizedAccount();
+            if (actor == null) return;
             Command c = null;
             try {
                 c = json.readValue(raw, Command.class);
@@ -119,8 +131,8 @@ final class SupportSocketHub {
                 var body = new SupportController.MessageRequest(c.text(), c.card()).draft();
                 var sent = switch (grant.scope()) {
                     case CUSTOMER -> service.send(grant.subject(), c.conversationId(), c.requestId(), body);
-                    case PLATFORM -> service.deskSend(SupportDesk.platformSupport(), grant.subject(),
-                            c.conversationId(), c.requestId(), body);
+                    case PLATFORM -> service.deskSend(SupportDesk.platformSupport(grant.subject(),
+                            actor.roles().contains(SupportSubjects.PLATFORM_OPERATOR)), grant.subject(), c.conversationId(), c.requestId(), body);
                     case PROVIDER -> service.deskSend(SupportDesk.organization(grant.organization()), grant.subject(),
                             c.conversationId(), c.requestId(), body);
                 };

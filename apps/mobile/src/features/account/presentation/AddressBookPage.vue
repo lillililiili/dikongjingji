@@ -672,49 +672,58 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
         </view>
 
         <!-- 5. 地址标签与默认设置卡片 -->
-        <view class="editor__card">
+        <view class="editor__card editor__card--prefs">
           <view class="editor__field editor__field--tags">
-            <text class="editor__label">地址标签</text>
-            <view class="editor__tags">
-              <button
-                v-for="preset in ADDRESS_PRESET_TAGS"
-                :key="preset"
-                :class="['editor__tag-pill', { 'editor__tag-pill--active': form.tag === preset }]"
-                :data-testid="`address-tag-${preset}`"
-                @click="toggleTag(preset)"
-              >
-                {{ preset }}
-              </button>
+            <text class="editor__label editor__label--tags">地址标签</text>
+            <view class="editor__tag-col">
+              <view class="editor__tags">
+                <button
+                  v-for="preset in ADDRESS_PRESET_TAGS"
+                  :key="preset"
+                  :class="['editor__tag-pill', { 'editor__tag-pill--active': form.tag === preset && !customTagOpen }]"
+                  :data-testid="`address-tag-${preset}`"
+                  @click="toggleTag(preset)"
+                >
+                  {{ preset }}
+                </button>
 
-              <button
-                v-if="form.tag && !(ADDRESS_PRESET_TAGS as readonly string[]).includes(form.tag) && !customTagOpen"
-                class="editor__tag-pill editor__tag-pill--active"
-                @click="openCustomTag"
-              >
-                {{ form.tag }}
-              </button>
-              <button
-                v-else-if="!customTagOpen"
-                class="editor__tag-pill editor__tag-pill--add"
-                @click="openCustomTag"
-              >
-                ＋ 自定义
-              </button>
+                <button
+                  v-if="form.tag && !(ADDRESS_PRESET_TAGS as readonly string[]).includes(form.tag) && !customTagOpen"
+                  class="editor__tag-pill editor__tag-pill--active"
+                  @click="openCustomTag"
+                >
+                  <text>{{ form.tag }}</text>
+                  <text class="editor__tag-edit-dot">修改</text>
+                </button>
+                <button
+                  v-else
+                  :class="['editor__tag-pill', customTagOpen ? 'editor__tag-pill--active' : 'editor__tag-pill--add']"
+                  @click="customTagOpen ? (customTagOpen = false) : openCustomTag()"
+                >
+                  {{ customTagOpen ? '自定义' : '＋ 自定义' }}
+                </button>
+              </view>
+
+              <view v-if="customTagOpen" class="editor__custom-composer">
+                <input
+                  class="editor__custom-tag-input"
+                  type="text"
+                  placeholder="输入自定义标签，如：仓库、父母家"
+                  placeholder-class="editor__placeholder"
+                  :maxlength="ADDRESS_TAG_MAX_LENGTH"
+                  :value="customTagInput"
+                  @input="customTagInput = valueOf($event)"
+                  @confirm="applyCustomTag"
+                />
+                <button class="editor__custom-tag-cancel" @click="customTagOpen = false">取消</button>
+                <button
+                  :class="['editor__custom-tag-btn', { 'editor__custom-tag-btn--off': !customTagInput.trim() && !form.tag }]"
+                  @click="applyCustomTag"
+                >
+                  确定
+                </button>
+              </view>
             </view>
-          </view>
-
-          <view v-if="customTagOpen" class="editor__custom-tag-row">
-            <input
-              class="editor__custom-tag-input"
-              type="text"
-              placeholder="输入标签，如：仓库、父母家"
-              placeholder-class="editor__placeholder"
-              :maxlength="ADDRESS_TAG_MAX_LENGTH"
-              :value="customTagInput"
-              @input="customTagInput = valueOf($event)"
-            />
-            <button class="editor__custom-tag-btn" @click="applyCustomTag">确定</button>
-            <button class="editor__custom-tag-cancel" @click="customTagOpen = false">取消</button>
           </view>
 
           <view class="editor__field editor__field--last editor__field--switch">
@@ -1015,13 +1024,15 @@ button::after {
 }
 
 .addresses__state-button {
+  display: inline-flex;
   min-width: 120px;
   height: 40px;
+  align-items: center;
+  justify-content: center;
   border-radius: 999px;
   color: #ffffff;
   background: #ff6a00;
   font-size: 15px;
-  line-height: 40px;
 }
 
 .addresses__bar,
@@ -1037,14 +1048,16 @@ button::after {
 
 .addresses__add,
 .editor__save {
+  display: flex;
   width: 100%;
   height: 46px;
+  align-items: center;
+  justify-content: center;
   border-radius: 999px;
   color: #ffffff;
   background: linear-gradient(135deg, #ff7a18 0%, #ff5e00 100%);
   font-size: 16px;
   font-weight: 600;
-  line-height: 46px;
   box-shadow: var(--app-primary-shadow);
 }
 
@@ -1105,12 +1118,14 @@ button::after {
 
 .editor__keep,
 .editor__delete-confirm {
+  display: inline-flex;
   height: 34px;
   flex: none;
   padding: 0 12px;
+  align-items: center;
+  justify-content: center;
   border-radius: 999px;
   font-size: 13px;
-  line-height: 32px;
   white-space: nowrap;
   box-sizing: border-box;
 }
@@ -1258,22 +1273,30 @@ button::after {
 }
 
 .editor__smart-clear {
+  display: inline-flex;
   height: 32px;
   padding: 0 12px;
+  align-items: center;
+  justify-content: center;
   border: 1px solid #d5deeb;
   border-radius: 999px;
   color: #536178;
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .editor__smart-run {
+  display: inline-flex;
   height: 32px;
   padding: 0 14px;
+  align-items: center;
+  justify-content: center;
   border-radius: 999px;
   color: #ffffff;
   background: #ff6a00;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .editor__field {
@@ -1291,12 +1314,29 @@ button::after {
   border-bottom: 0;
 }
 
+.editor__card--prefs {
+  padding: 6px 16px;
+}
+
 .editor__field--tags {
-  padding: 8px 0;
+  padding: 12px 0;
+  align-items: flex-start;
+}
+
+.editor__label--tags {
+  padding-top: 6px;
+}
+
+.editor__tag-col {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .editor__field--switch {
-  padding: 10px 0;
+  padding: 14px 0 12px;
 }
 
 .editor__label {
@@ -1344,7 +1384,6 @@ button::after {
 
 .editor__tags {
   display: flex;
-  flex: 1;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
@@ -1352,64 +1391,99 @@ button::after {
 
 .editor__tag-pill {
   display: inline-flex;
-  min-width: 52px;
+  min-width: 56px;
   height: 32px;
-  padding: 0 12px;
+  padding: 0 14px;
   align-items: center;
   justify-content: center;
-  border: 1px solid #dfe6f0;
+  gap: 4px;
+  border: 1px solid #e2e8f2;
   border-radius: 999px;
   color: #536178;
-  background: #f8fafd;
+  background: #f6f8fc;
   font-size: 13px;
+  white-space: nowrap;
+  transition: all 0.16s ease;
   box-sizing: border-box;
 }
 
 .editor__tag-pill--active {
   border-color: #ff6a00;
   color: #ba470b;
-  background: #fff1e5;
+  background: #fff2e6;
   font-weight: 600;
 }
 
 .editor__tag-pill--add {
+  border-color: #d3dce9;
   border-style: dashed;
   color: #627187;
+  background: #ffffff;
 }
 
-.editor__custom-tag-row {
+.editor__tag-edit-dot {
+  margin-left: 2px;
+  color: #ff6a00;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.editor__custom-composer {
   display: flex;
-  padding: 0 0 10px 80px;
+  width: 100%;
+  height: 38px;
+  padding: 0 4px 0 14px;
   align-items: center;
-  gap: 8px;
-  border-bottom: 1px solid #f0f3f8;
+  gap: 4px;
+  border: 1px solid #ffcca8;
+  border-radius: 999px;
+  background: #fffaf5;
+  box-sizing: border-box;
 }
 
 .editor__custom-tag-input {
   min-width: 0;
   height: 34px;
-  padding: 0 10px;
   flex: 1;
-  border: 1px solid #dce4f0;
-  border-radius: 8px;
-  background: #f7f9fc;
-  font-size: 13px;
-}
-
-.editor__custom-tag-btn {
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 8px;
-  color: #ffffff;
-  background: #ff6a00;
+  border: 0;
+  color: #202c42;
+  background: transparent;
   font-size: 13px;
 }
 
 .editor__custom-tag-cancel {
-  height: 34px;
-  padding: 0 8px;
-  color: #738096;
-  font-size: 13px;
+  display: inline-flex;
+  height: 30px;
+  padding: 0 10px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: #627187;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.editor__custom-tag-btn {
+  display: inline-flex;
+  height: 30px;
+  padding: 0 14px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: #ffffff;
+  background: linear-gradient(135deg, #ff7a18 0%, #ff5e00 100%);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(255, 106, 0, 0.22);
+}
+
+.editor__custom-tag-btn--off {
+  color: #91a0b4;
+  background: #e9edf3;
+  box-shadow: none;
 }
 
 .editor__switch-copy {
@@ -1417,18 +1491,20 @@ button::after {
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .editor__switch-title {
   color: #202c42;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 20px;
 }
 
 .editor__switch-sub {
   color: #8492a6;
   font-size: 12px;
+  line-height: 17px;
 }
 
 .addresses__switch {
@@ -1442,13 +1518,14 @@ button::after {
 
 .addresses__track {
   display: flex;
-  width: 46px;
-  height: 26px;
-  padding: 2px;
+  width: 48px;
+  height: 28px;
+  padding: 3px;
+  align-items: center;
   justify-content: flex-start;
   border-radius: 999px;
-  background: #c9d3e1;
-  transition: background-color 0.18s ease;
+  background: #d0d8e4;
+  transition: background-color 0.2s ease;
   box-sizing: border-box;
 }
 
@@ -1462,7 +1539,7 @@ button::after {
   height: 22px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  box-shadow: 0 1px 4px rgba(20, 30, 48, 0.22);
 }
 
 .addresses__error {

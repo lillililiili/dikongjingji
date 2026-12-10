@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -58,7 +59,7 @@ class SupportServiceTest {
                 public void read(UUID customerId, UUID conversationId) {
                     notices.add("read " + customerId + " " + conversationId);
                 }
-            }, (type, id) -> !DISABLED.equals(id), new Clock() {
+            }, (type, id) -> !DISABLED.equals(id), org.mockito.Mockito.mock(PlatformReceptionService.class), new Clock() {
                 @Override
                 public java.time.ZoneId getZone() {
                     return ZoneOffset.UTC;
@@ -90,7 +91,7 @@ class SupportServiceTest {
         SupportMessageDraft draft = new SupportMessageDraft("已收到咨询", null);
         service.deskSend(SupportDesk.organization(ROBOT), SUPPORT_AGENT, id, key, draft);
         assertRejected(Error.NOT_FOUND, () -> service.deskSend(SupportDesk.organization(EAGLE), SUPPORT_AGENT, id, key, draft));
-        assertRejected(Error.NOT_FOUND, () -> service.deskSend(SupportDesk.platformSupport(), SUPPORT_AGENT, id, key, draft));
+        assertRejected(Error.NOT_FOUND, () -> service.deskSend(SupportDesk.platformSupport(SUPPORT_AGENT, true), SUPPORT_AGENT, id, key, draft));
         assertThat(service.deskSend(SupportDesk.organization(ROBOT), SUPPORT_AGENT, id, key, draft).created()).isFalse();
     }
 
@@ -222,7 +223,7 @@ class SupportServiceTest {
         assertRejected(Error.IDEMPOTENCY_CONFLICT, () -> service.send(CUSTOMER, other, key,
                 new SupportMessageDraft("在吗", null)));
         // 幂等键按发送人：别人用同一个键不相干。
-        UUID desk = service.deskSend(SupportDesk.platformSupport(), SUPPORT_AGENT, id, key,
+        UUID desk = service.deskSend(SupportDesk.platformSupport(SUPPORT_AGENT, true), SUPPORT_AGENT, id, key,
                 new SupportMessageDraft("在的", null)).message().messageId();
         assertThat(desk).isNotEqualTo(first.message().messageId());
         assertThat(mapper.messages).hasSize(2);
@@ -259,7 +260,7 @@ class SupportServiceTest {
         assertThat(service.deskMessages(SupportDesk.organization(ROBOT), silent, null, null).items()).isEmpty();
         assertThat(service.deskConversations(SupportDesk.organization(EAGLE), 1, 20).items())
                 .extracting(SupportDeskConversationView::conversationId).containsExactly(eagle);
-        assertThat(service.deskConversations(SupportDesk.platformSupport(), 1, 20).items())
+        assertThat(service.deskConversations(SupportDesk.platformSupport(SUPPORT_AGENT, true), 1, 20).items())
                 .extracting(SupportDeskConversationView::conversationId, SupportDeskConversationView::counterpartKind)
                 .containsExactly(tuple(platform, SupportCounterpartKind.PLATFORM));
         for (UUID other : List.of(eagle, platform)) {
@@ -268,11 +269,33 @@ class SupportServiceTest {
                     UUID.randomUUID(), new SupportMessageDraft("你好", null)));
             assertRejected(Error.NOT_FOUND, () -> service.deskRead(SupportDesk.organization(ROBOT), other));
         }
-        assertRejected(Error.NOT_FOUND, () -> service.deskMessages(SupportDesk.platformSupport(), robot, null, null));
+        assertRejected(Error.NOT_FOUND, () -> service.deskMessages(SupportDesk.platformSupport(SUPPORT_AGENT, true), robot, null, null));
         assertThat(service.conversations(OTHER_CUSTOMER, 1, 20).total()).isZero();
-        assertInvalid(() -> new SupportDesk(true, ROBOT));
+        assertInvalid(() -> new SupportDesk(true, ROBOT, SUPPORT_AGENT, false));
         assertInvalid(() -> SupportDesk.organization(null));
         assertInvalid(() -> service.deskConversations(null, 1, 20));
+    }
+
+    @Test
+    void onlyTheOwnerReadsOrRepliesWhileASupervisorCanObserveWithoutClearingUnread() {
+        UUID id = service.open(CUSTOMER, "PLATFORM", null).conversation().conversationId();
+        service.send(CUSTOMER, id, UUID.randomUUID(), new SupportMessageDraft("预约问题", null));
+        var other = SupportDesk.platformSupport(ROBOT_OPERATOR, false);
+        var supervisor = SupportDesk.platformSupport(ROBOT_OPERATOR, true);
+        assertRejected(Error.FORBIDDEN, () -> service.deskMessages(other, id, null, 5));
+        assertRejected(Error.FORBIDDEN, () -> service.deskRead(other, id));
+        for (var actor : List.of(other, supervisor)) {
+            assertRejected(Error.FORBIDDEN, () -> service.deskSend(actor, ROBOT_OPERATOR, id,
+                    UUID.randomUUID(), new SupportMessageDraft("非负责人的回复", null)));
+        }
+        assertRejected(Error.FORBIDDEN, () -> service.deskConversations(other, 1, 5, SupportDeskSort.LATEST,
+                SupportDeskQueue.ALL, null, SupportDeskScope.ALL));
+        assertThat(service.deskConversations(other, 1, 5).total()).isZero();
+        assertThat(service.deskRead(supervisor, id).unreadCount()).isOne();
+        var observed = service.deskMessages(supervisor, id, null, 5);
+        assertThat(observed.conversation().assignment().canReply()).isFalse();
+        assertThat(observed.conversation().assignment().canTransfer()).isTrue();
+        assertThat(service.deskRead(SupportDesk.platformSupport(SUPPORT_AGENT, false), id).unreadCount()).isZero();
     }
 
     @Test
@@ -289,23 +312,63 @@ class SupportServiceTest {
         service.send(third, latest, UUID.randomUUID(), new SupportMessageDraft("第三个", null));
         now = NOW.plusSeconds(180);
         // 平台客服回了最新的那个：这一边算读过，它的最后一条也最新。
-        service.deskSend(SupportDesk.platformSupport(), SUPPORT_AGENT, latest, UUID.randomUUID(),
+        service.deskSend(SupportDesk.platformSupport(SUPPORT_AGENT, true), SUPPORT_AGENT, latest, UUID.randomUUID(),
                 new SupportMessageDraft("收到，马上处理", null));
 
-        assertThat(service.deskConversations(SupportDesk.platformSupport(), 1, 20, SupportDeskSort.LATEST).items())
+        assertThat(service.deskConversations(SupportDesk.platformSupport(SUPPORT_AGENT, true), 1, 20, SupportDeskSort.LATEST).items())
                 .extracting(SupportDeskConversationView::conversationId).containsExactly(latest, second, first);
-        SupportDeskConversationPageView unreadFirst = service.deskConversations(SupportDesk.platformSupport(), 1, 20,
+        SupportDeskConversationPageView unreadFirst = service.deskConversations(SupportDesk.platformSupport(SUPPORT_AGENT, true), 1, 20,
                 SupportDeskSort.UNREAD_FIRST);
         assertThat(unreadFirst.items())
                 .extracting(SupportDeskConversationView::conversationId, SupportDeskConversationView::unreadCount)
                 .containsExactly(tuple(second, 1), tuple(first, 1), tuple(latest, 0));
         assertThat(unreadFirst.unreadCount()).isEqualTo(2);
-        assertThat(service.deskConversations(SupportDesk.platformSupport(), 2, 2, SupportDeskSort.UNREAD_FIRST).items())
+        assertThat(service.deskConversations(SupportDesk.platformSupport(SUPPORT_AGENT, true), 2, 2, SupportDeskSort.UNREAD_FIRST).items())
                 .extracting(SupportDeskConversationView::conversationId).containsExactly(latest);
         // 不给排序和原来一样。
-        assertThat(service.deskConversations(SupportDesk.platformSupport(), 1, 20).items())
+        assertThat(service.deskConversations(SupportDesk.platformSupport(SUPPORT_AGENT, true), 1, 20).items())
                 .extracting(SupportDeskConversationView::conversationId).containsExactly(latest, second, first);
-        assertInvalid(() -> service.deskConversations(SupportDesk.platformSupport(), 1, 20, null));
+        assertInvalid(() -> service.deskConversations(SupportDesk.platformSupport(SUPPORT_AGENT, true), 1, 20, null));
+    }
+
+    @Test
+    void awaitingReplySurvivesReadingAndSearchFiltersBeforePaging() {
+        SupportDesk desk = SupportDesk.platformSupport(SUPPORT_AGENT, true);
+        names.put(CUSTOMER, "Alice%_王");
+        names.put(OTHER_CUSTOMER, "Alice王");
+        UUID first = service.open(CUSTOMER, "PLATFORM", null).conversation().conversationId();
+        UUID second = service.open(OTHER_CUSTOMER, "PLATFORM", null).conversation().conversationId();
+        UUID merchant = service.open(CUSTOMER, "MERCHANT", ROBOT).conversation().conversationId();
+        service.send(CUSTOMER, first, UUID.randomUUID(), new SupportMessageDraft("咨询活动", null));
+        service.send(CUSTOMER, merchant, UUID.randomUUID(), new SupportMessageDraft("产品咨询", null));
+        now = NOW.plusSeconds(30);
+        service.send(OTHER_CUSTOMER, second, UUID.randomUUID(), new SupportMessageDraft("咨询商品", null));
+        service.send(OTHER_CUSTOMER, second, UUID.randomUUID(), new SupportMessageDraft("想了解价格", null));
+        service.deskRead(desk, first);
+
+        var page = service.deskConversations(desk, 2, 1, SupportDeskSort.UNREAD_FIRST, SupportDeskQueue.AWAITING_REPLY,
+                "  ALiCE  ");
+        assertThat(page.total()).isEqualTo(2);
+        assertThat(page.hasMore()).isFalse();
+        assertThat(page.items()).extracting(SupportDeskConversationView::conversationId).containsExactly(first);
+        var literal = service.deskConversations(desk, 1, 20, SupportDeskSort.LATEST, SupportDeskQueue.AWAITING_REPLY,
+                "%_");
+        assertThat(literal.items()).extracting(SupportDeskConversationView::conversationId).containsExactly(first);
+        assertThat(literal.unreadCount()).isEqualTo(2);
+        assertThat(service.deskConversations(desk, 1, 20, SupportDeskSort.LATEST, SupportDeskQueue.UNREAD, "%_")
+                .total()).isZero();
+        assertThat(service.deskConversations(desk, 1, 20, SupportDeskSort.LATEST, SupportDeskQueue.ALL, "咨询商品")
+                .total()).isZero();
+
+        service.deskSend(desk, SUPPORT_AGENT, first, UUID.randomUUID(), new SupportMessageDraft("已收到", null));
+        assertThat(service.deskConversations(desk, 1, 20, SupportDeskSort.LATEST, SupportDeskQueue.AWAITING_REPLY,
+                "%_").total()).isZero();
+        service.send(CUSTOMER, first, UUID.randomUUID(), new SupportMessageDraft("还有个问题", null));
+        assertThat(service.deskConversations(desk, 1, 20, SupportDeskSort.LATEST, SupportDeskQueue.AWAITING_REPLY,
+                "%_").total()).isOne();
+        assertInvalid(() -> service.deskConversations(desk, 1, 20, SupportDeskSort.LATEST, SupportDeskQueue.ALL,
+                "王".repeat(81)));
+        assertInvalid(() -> service.deskConversations(desk, 1, 20, SupportDeskSort.LATEST, SupportDeskQueue.ALL, "\0"));
     }
 
     @Test
@@ -371,7 +434,7 @@ class SupportServiceTest {
         assertInvalid(() -> service.messages(CUSTOMER, id, 0, null));
         assertInvalid(() -> service.messages(CUSTOMER, id, null, 51));
         assertInvalid(() -> service.messages(CUSTOMER, id, null, 0));
-        assertThat(service.deskMessages(SupportDesk.platformSupport(), id, null, 50).items()).hasSize(25)
+        assertThat(service.deskMessages(SupportDesk.platformSupport(SUPPORT_AGENT, true), id, null, 50).items()).hasSize(25)
                 .allSatisfy(message -> assertThat(message.mine()).isFalse());
     }
 
@@ -550,7 +613,11 @@ class SupportServiceTest {
             return new ConversationRow(c.id, c.customerId, c.customerName, c.kind, c.orgId, c.name, c.messageCount,
                     c.customerUnread, c.counterpartUnread, c.lastMessageAt, c.createdAt, c.version,
                     last == null ? null : last.side, last == null ? null : last.kind,
-                    last == null ? null : last.text, last == null ? null : last.cardTitle);
+                    last == null ? null : last.text, last == null ? null : last.cardTitle,
+                    "PLATFORM".equals(c.kind) && last != null ? "ACTIVE" : null,
+                    "PLATFORM".equals(c.kind) && last != null ? SUPPORT_AGENT : null,
+                    "PLATFORM".equals(c.kind) && last != null ? "接待客服" : null, 1,
+                    last != null && "CUSTOMER".equals(last.side) ? c.lastMessageAt : null);
         }
 
         private ConversationRow find(Predicate<Conversation> where) {
@@ -611,26 +678,40 @@ class SupportServiceTest {
             return findDeskConversation(platform, organizationId, conversationId);
         }
 
-        @Override
-        public long countDeskConversations(boolean platform, UUID organizationId) {
-            return page(desk(platform, organizationId), Integer.MAX_VALUE, 0).size();
+        private Predicate<Conversation> deskList(boolean platform, UUID organizationId, String queue, String keyword, String scope, UUID operatorId) {
+            return desk(platform, organizationId)
+                    .and(c -> "ALL".equals(scope) || ("MINE".equals(scope) && operatorId.equals(row(c).receptionOwner()))
+                            || ("WAITING".equals(scope) && "WAITING".equals(row(c).receptionState())))
+                    .and(c -> c.customerName.toLowerCase(Locale.ROOT).contains(keyword.toLowerCase(Locale.ROOT)))
+                    .and(c -> switch (SupportDeskQueue.valueOf(queue)) {
+                        case ALL -> true;
+                        case UNREAD -> c.counterpartUnread > 0;
+                        case AWAITING_REPLY -> "CUSTOMER".equals(row(c).lastSenderSide());
+                    });
         }
 
         @Override
-        public long sumDeskUnread(boolean platform, UUID organizationId) {
-            return conversations.stream().filter(desk(platform, organizationId)).mapToLong(c -> c.counterpartUnread)
+        public long countDeskConversations(boolean platform, UUID organizationId, String queue, String keyword, String scope, UUID operatorId) {
+            return page(deskList(platform, organizationId, queue, keyword, scope, operatorId), Integer.MAX_VALUE, 0).size();
+        }
+
+        @Override
+        public long sumDeskUnread(boolean platform, UUID organizationId, String scope, UUID operatorId) {
+            return conversations.stream().filter(deskList(platform, organizationId, "ALL", "", scope, operatorId)).mapToLong(c -> c.counterpartUnread)
                     .sum();
         }
 
         @Override
-        public List<ConversationRow> findDeskPage(boolean platform, UUID organizationId, int limit, int offset) {
-            return page(desk(platform, organizationId), limit, offset);
+        public List<ConversationRow> findDeskPage(boolean platform, UUID organizationId, String queue, String keyword,
+                                                   String scope, UUID operatorId, int limit, int offset) {
+            return page(deskList(platform, organizationId, queue, keyword, scope, operatorId), limit, offset);
         }
 
         @Override
-        public List<ConversationRow> findDeskPageUnreadFirst(boolean platform, UUID organizationId, int limit,
-                                                             int offset) {
-            return conversations.stream().filter(desk(platform, organizationId)).filter(c -> c.messageCount > 0)
+        public List<ConversationRow> findDeskPageUnreadFirst(boolean platform, UUID organizationId, String queue,
+                                                             String keyword, String scope, UUID operatorId, int limit, int offset) {
+            return conversations.stream().filter(deskList(platform, organizationId, queue, keyword, scope, operatorId))
+                    .filter(c -> c.messageCount > 0)
                     .sorted(Comparator.comparing((Conversation c) -> c.counterpartUnread > 0).reversed()
                             .thenComparing(Comparator.comparing((Conversation c) -> c.lastMessageAt).reversed())
                             .thenComparing(c -> c.id, Comparator.reverseOrder()))

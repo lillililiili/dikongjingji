@@ -2,7 +2,7 @@ import { toSupportMessage } from '../data/support-api'
 import type { SupportMessage, SupportMessageBody } from '../domain/support'
 
 export type ConnectionState = 'connecting' | 'online' | 'reconnecting'
-export interface SupportChange { conversationId: string; reason: 'message' | 'read' }
+export interface SupportChange { conversationId: string; reason: 'message' | 'read' | 'assignment' }
 export interface ChatSocket {
   onMessage(listener: (event: { data: string | ArrayBuffer }) => void): void
   onClose(listener: () => void): void
@@ -123,7 +123,7 @@ export function createSupportRealtime(options: Options) {
         } else if (frame.type === 'pong') {
           awaitingPong = false
         } else if (frame.type === 'changed' && typeof frame.conversationId === 'string' &&
-          (frame.reason === 'message' || frame.reason === 'read')) {
+          (frame.reason === 'message' || frame.reason === 'read' || frame.reason === 'assignment')) {
           void sync({ conversationId: frame.conversationId, reason: frame.reason })
         } else if (frame.type === 'ack' || frame.type === 'error') {
           const item = pending.get(frame.requestId)

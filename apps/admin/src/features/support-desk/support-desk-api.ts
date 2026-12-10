@@ -35,10 +35,34 @@ export interface DeskConversation {
   lastMessage: LastMessage | null
   unreadCount: number
   createdAt: string
+  assignment?: DeskAssignment | null
+}
+
+export interface DeskAssignment {
+  state: 'WAITING' | 'ACTIVE' | 'ENDED'
+  operatorId: string | null
+  operatorName: string | null
+  waitingSince: string | null
+  version: number
+  canReply: boolean
+  canEnd: boolean
+  canTransfer: boolean
+}
+
+export interface ReceptionStatus {
+  operatorId: string
+  accepting: boolean
+  heartbeatSeconds: number
+}
+
+export interface AvailableAgent {
+  operatorId: string
+  displayName: string
+  activeCount: number
 }
 
 export interface DeskConversationPage extends Page<DeskConversation> {
-  /** 本机构所有会话的未读合计。 */
+  /** 当前平台或机构所有会话的未读消息总数，不受队列与搜索条件影响。 */
   unreadCount: number
 }
 
@@ -74,10 +98,15 @@ export type DeskSide = 'provider' | 'platform'
 
 /** 平台客服会话列表的排序（契约 1.1.0 SupportDeskSort）。 */
 export type DeskSort = 'LATEST' | 'UNREAD_FIRST'
+export type DeskQueue = 'ALL' | 'UNREAD' | 'AWAITING_REPLY'
+export type DeskScope = 'MINE' | 'WAITING' | 'ALL'
 
 export interface DeskConversationFilters {
   /** 只有 platform 一侧认；不给按后端默认（LATEST）。 */
   sort?: DeskSort
+  queue?: DeskQueue
+  scope?: DeskScope
+  keyword?: string
 }
 
 export const DESK_BASE: Record<DeskSide, string> = {
@@ -143,9 +172,10 @@ export function createSupportDeskApi(http: ApiClient, side: DeskSide = 'provider
       return http.post('/api/v1/support/realtime/ticket', { scope: side === 'platform' ? 'PLATFORM' : 'PROVIDER' }, { signal })
     },
     conversations(filters: DeskConversationFilters, page: number, size: number): Promise<DeskConversationPage> {
-      // 机构一侧的列表没有 sort 参数（契约只给平台一侧加了），不发。
-      const sort = side === 'platform' ? filters.sort : undefined
-      return http.get<DeskConversationPage>(base, { page, size, sort })
+      const query = side === 'platform'
+        ? { page, size, sort: filters.sort, queue: filters.queue, scope: filters.scope, keyword: filters.keyword?.trim() || undefined }
+        : { page, size }
+      return http.get<DeskConversationPage>(base, query)
     },
     /** 不带 before 是最新一页；往前翻带上一页的 nextBefore。不改未读，读过要调 read。 */
     messages(id: string, before: number | null = null, size = MESSAGE_PAGE_SIZE): Promise<DeskMessagePage> {
@@ -162,6 +192,20 @@ export function createSupportDeskApi(http: ApiClient, side: DeskSide = 'provider
 }
 
 export type SupportDeskApi = ReturnType<typeof createSupportDeskApi>
+
+/** 平台接待操作。机构工作台继续使用机构会话接口。 */
+export function createReceptionApi(http: ApiClient) {
+  const base = '/api/v1/platform/support'
+  const action = (id: string, verb: 'transfer' | 'end') => `${base}/conversations/${encodeURIComponent(id)}/${verb}`
+  return {
+    status: () => http.get<ReceptionStatus>(base + '/reception'),
+    setAccepting: (accepting: boolean) => http.put<ReceptionStatus>(base + '/reception', { accepting }),
+    heartbeat: () => http.post<ReceptionStatus>(base + '/reception/heartbeat'),
+    agents: () => http.get<{ items: AvailableAgent[] }>(base + '/reception/agents'),
+    transfer: (id: string, operatorId: string, version: number) => http.post<void>(action(id, 'transfer'), { operatorId, version }),
+    end: (id: string, version: number) => http.post<void>(action(id, 'end'), { version }),
+  }
+}
 
 /** 往前翻页拿到的更早消息接在前面，按 seq 去重、排序（同一条不会出现两次）。 */
 export function mergeMessages(current: SupportMessage[], incoming: SupportMessage[]): SupportMessage[] {

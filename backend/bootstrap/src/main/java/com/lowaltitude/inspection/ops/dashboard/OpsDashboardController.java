@@ -22,7 +22,7 @@ public final class OpsDashboardController {
     @GetMapping("/api/v1/ops/dashboard")
     public OpsDashboardView dashboard(Authentication authentication,
                                       @RequestParam(defaultValue = "30") int days) {
-        actors.staff(authentication);
-        return dashboard.dashboard(days);
+        var actor = actors.staff(authentication);
+        return actors.isPlatformOperator(authentication) ? dashboard.dashboard(days) : dashboard.dashboard(days, actor.accountId());
     }
 }

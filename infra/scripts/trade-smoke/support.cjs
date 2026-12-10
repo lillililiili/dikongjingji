@@ -149,6 +149,8 @@ async function main() {
 
   // ---- 平台客服 ----
   const platformId = platform.json.conversationId;
+  const reception = await call('PUT', '/api/v1/platform/support/reception', { token: support, body: { accepting: true } });
+  check('platform agent has started reception', reception.status === 200 && reception.json.accepting === true);
   await send(customer, `/api/v1/conversations/${platformId}/messages`, { text: '我要投诉' });
   const supportList = await call('GET', S, { token: support });
   check('the platform support sees the platform conversation only', supportList.status === 200
@@ -156,6 +158,8 @@ async function main() {
     && supportList.json.items.every((c) => c.counterpartKind === 'PLATFORM'), supportList.json);
   const supportReply = await send(support, `${S}/${platformId}/messages`, { text: '请写明投诉对象和经过' });
   check('the platform support replies', supportReply.status === 201, supportReply);
+  const paused = await call('PUT', '/api/v1/platform/support/reception', { token: support, body: { accepting: false } });
+  check('the test agent pauses reception', paused.status === 200 && paused.json.accepting === false);
   notices = await supportNotices(customer, platformId);
   check('the customer is told the platform support replied', notices.items.length === 1 && notices.items[0].title === '平台客服回复了你',
     notices.items);

@@ -10,7 +10,7 @@ const todos = [
   ['merchantProfileReviews', '商家资料待审核', '/merchant-profiles'],
   ['providerProfileReviews', '服务商资料待审核', '/provider-profiles'],
   ['pendingFeedback', '举报与反馈待处理', null], // 只有平台客服处理反馈
-  ['conversationsAwaitingReply', '客服会话待回复', '/support/conversations'],
+  ['conversationsAwaitingReply', '客服会话待回复', '/support/conversations?scope=ALL&queue=AWAITING_REPLY'],
   ['refundFailedOrders', '退款异常的订单', '/lookup/orders?status=REFUND_FAILED'],
 ] as const
 

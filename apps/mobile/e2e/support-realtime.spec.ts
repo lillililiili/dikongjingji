@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { openSignedIn, randomPhone, signUpByApi } from './support/account-fixtures'
 import { testAdmin, testApi } from './support/test-stack'
 import { apiLogin, devPassword } from './support/trade-fixtures'
+import { setTestReception, startDeskReception } from './support/reception-fixtures'
 
 test.use({ trace: 'off' })
 
@@ -52,6 +53,7 @@ test('客户和客服实时收发，断线后自动补齐，已发送消息仅�
     await desk.locator('input[autocomplete=username]').fill('dev-support')
     await desk.locator('input[autocomplete=current-password]').fill(devPassword())
     await desk.locator('form').getByRole('button', { name: '登录' }).click()
+    await startDeskReception(desk)
     await expect.poll(() => deskFrames.received.includes('ready')).toBe(true)
     await openSignedIn(page, customer.token, '/pages/support/chat?kind=PLATFORM')
     await expect.poll(() => clientFrames.received.includes('ready')).toBe(true)
@@ -59,11 +61,11 @@ test('客户和客服实时收发，断线后自动补齐，已发送消息仅�
     const tag = randomUUID().slice(0, 8)
     const question = '请问如何预约到馆 ' + tag
     await sendFromCustomer(page, question)
-    const entry = desk.locator('.el-table__row').filter({ hasText: question })
+    const entry = desk.locator('button[data-conversation-id]').filter({ hasText: question })
     await expect(entry).toBeVisible()
-    await entry.getByRole('button', { name: '回复' }).click()
+    await entry.click()
     await expect(desk.locator('.thread__messages')).toContainText(question)
-    await expect(desk.locator('.thread').getByText('实时接收中', { exact: true })).toBeVisible()
+    await expect(desk.getByTestId('desk-inbox').getByText('实时接收中', { exact: true })).toBeVisible()
     const answer = '可以在体验频道选择场次 ' + tag
     await sendFromDesk(desk, answer)
     await expect(page.getByTestId('support-chat')).toContainText(answer)
@@ -124,6 +126,7 @@ test('客户阅读历史时保留位置，回到最新消息后才清除新回�
   const customer = await signUpByApi(request, randomPhone())
   const staff = await apiLogin(request, 'dev-support')
   expect(staff).toBeTruthy()
+  await setTestReception(request, staff!.headers, true)
   const opened = await request.post(testApi + '/api/v1/conversations', {
     headers: customer.headers, data: { counterpartKind: 'PLATFORM' },
   })

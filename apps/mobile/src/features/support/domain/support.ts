@@ -45,6 +45,7 @@ export interface SupportLastMessage {
 
 export interface SupportConversation {
   conversationId: string
+  receptionState?: 'WAITING' | 'ACTIVE' | 'ENDED' | null
   counterpart: SupportCounterpart
   lastMessage: SupportLastMessage | null
   // Counterpart messages this customer has not read.

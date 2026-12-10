@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { openSignedIn, randomPhone, signUpByApi } from './support/account-fixtures'
 import { testAdmin } from './support/test-stack'
 import { API, apiLogin, psql } from './support/trade-fixtures'
+import { startDeskReception } from './support/reception-fixtures'
 
 const accounts = API + '/api/v1/ops/support-accounts'
 const menu = '/platform/support-accounts'
@@ -53,7 +54,8 @@ test('运营开通专职客服，回复 App 平台会话，停用后旧会话与
   await customerPage.getByTestId('support-chat-send').click()
   const support = await browser.newPage()
   await loginPage(support, '/support/conversations', draft.loginName, draft.password)
-  await support.locator('.el-table__row').filter({ hasText: question }).getByRole('button', { name: '回复' }).click()
+  await startDeskReception(support)
+  await support.locator('button[data-conversation-id]').filter({ hasText: question }).click()
   const answer = '请在我的预约中查看 ' + draft.loginName
   await support.locator('.thread textarea').fill(answer)
   await support.getByRole('button', { name: '发送' }).click()

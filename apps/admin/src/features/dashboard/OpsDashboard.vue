@@ -249,7 +249,9 @@ const todos = computed(() => {
       key: 'conversation',
       label: '客服会话待回复',
       count: d.todo.conversationsAwaitingReply,
-      to: '/support/conversations',
+      to: { path: '/support/conversations', query: {
+        scope: session.can(['PLATFORM_OPERATOR']) ? 'ALL' : 'MINE', queue: 'AWAITING_REPLY',
+      } },
     },
     {
       key: 'refund',

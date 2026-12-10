@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { buildChatLines, describeChatPeer, toConversationRow } from '../application/chat-view'
 import { HELP_CATEGORIES } from '../application/help-faq'
-import { createSupportApi } from '../data/support-api'
+import { createSupportApi, toSupportConversation } from '../data/support-api'
 
 const ID = '6f1b2c3d-1111-4222-8333-444455556666'
 const conversationDto = {
@@ -14,6 +14,15 @@ const conversationDto = {
 }
 
 describe('support api', () => {
+  it('shows a reception state only on platform conversations with a recognized server state', () => {
+    const dto = { ...conversationDto, counterpart: { kind: 'PLATFORM' } }
+    for (const receptionState of ['WAITING', 'ACTIVE', 'ENDED']) {
+      expect(toSupportConversation({ ...dto, receptionState }).receptionState).toBe(receptionState)
+    }
+    expect(toSupportConversation({ ...dto, receptionState: 'UNKNOWN' }).receptionState).toBeNull()
+    expect(toSupportConversation({ ...conversationDto, receptionState: 'ACTIVE' }).receptionState).toBeNull()
+  })
+
   it('lists conversations with the total unread', async () => {
     const request = vi.fn().mockResolvedValue({ page: 1, size: 20, total: 1, hasMore: false, unreadCount: 2, items: [conversationDto] })
     const page = await createSupportApi(request).listConversations('t', 1, 20)

@@ -19,6 +19,7 @@ import com.lowaltitude.inspection.support.infrastructure.persistence.SupportMapp
 import com.lowaltitude.inspection.support.infrastructure.persistence.SupportMapper.KeyRow;
 import com.lowaltitude.inspection.support.infrastructure.persistence.SupportMapper.MessageRow;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 
 /**
  * 客服会话和意见反馈（G1，docs/redesign/03-App实现任务计划.md §26.1、§26.2，契约 contracts/openapi-support.yaml）。
@@ -34,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SupportService {
 
     static final int MAX_TEXT = 500;
+    static final int MAX_CUSTOMER_KEYWORD = 80;
     static final int MAX_CARD_TITLE = 60;
     static final int MAX_CARD_SUBTITLE = 60;
     static final int MAX_FEEDBACK = 200;
@@ -50,17 +52,8 @@ public class SupportService {
     private final SupportPorts.Profiles profiles;
     private final SupportPorts.Notifier notifier;
     private final SupportPorts.CardTargets cardTargets;
+    private final PlatformReceptionService reception;
     private final Clock clock;
-
-    public SupportService(
-            SupportMapper mapper,
-            SupportPorts.Organizations organizations,
-            SupportPorts.Profiles profiles,
-            SupportPorts.Notifier notifier,
-            SupportPorts.CardTargets cardTargets
-    ) {
-        this(mapper, organizations, profiles, notifier, cardTargets, Clock.systemUTC());
-    }
 
     SupportService(
             SupportMapper mapper,
@@ -68,6 +61,7 @@ public class SupportService {
             SupportPorts.Profiles profiles,
             SupportPorts.Notifier notifier,
             SupportPorts.CardTargets cardTargets,
+            PlatformReceptionService reception,
             Clock clock
     ) {
         this.mapper = mapper;
@@ -75,6 +69,7 @@ public class SupportService {
         this.profiles = profiles;
         this.notifier = notifier;
         this.cardTargets = cardTargets;
+        this.reception = reception;
         this.clock = clock;
     }
 
@@ -148,6 +143,9 @@ public class SupportService {
         if (replayed != null) {
             return replayed;
         }
+        // All platform mutations acquire the dispatch lock before locking a conversation row.
+        boolean platform = "PLATFORM".equals(customerConversation(customerId, conversationId).counterpartKind());
+        if (platform) reception.lockDispatch();
         ConversationRow row = mapper.lockCustomerConversation(customerId, conversationId);
         if (row == null) {
             throw new SupportException(Error.NOT_FOUND);
@@ -156,6 +154,7 @@ public class SupportService {
         int seq = row.messageCount() + 1;
         UUID messageId = insert(row.id(), seq, SupportSenderSide.CUSTOMER, customerId, body, idempotencyKey, hash, at);
         requireOne(mapper.recordCustomerMessage(row.id(), seq, customerName(customerId), at));
+        if (platform) reception.customerArrived(row);
         // 客户在会话里发消息就是在看这个会话。
         notifier.read(customerId, row.id());
         return new SupportMessageSent(messageView(mapper.findMessage(messageId), SupportSenderSide.CUSTOMER), true);
@@ -184,31 +183,55 @@ public class SupportService {
     @Transactional(readOnly = true)
     public SupportDeskConversationPageView deskConversations(SupportDesk desk, int page, int size,
                                                              SupportDeskSort sort) {
-        requireDesk(desk);
-        requirePage(page, size);
-        if (sort == null) {
-            throw new IllegalArgumentException("sort is required");
-        }
-        long total = mapper.countDeskConversations(desk.platform(), desk.organizationId());
-        int offset = offset(page, size);
-        List<ConversationRow> rows = sort == SupportDeskSort.UNREAD_FIRST
-                ? mapper.findDeskPageUnreadFirst(desk.platform(), desk.organizationId(), size, offset)
-                : mapper.findDeskPage(desk.platform(), desk.organizationId(), size, offset);
-        List<SupportDeskConversationView> items = rows.stream()
-                .map(SupportService::deskView)
-                .toList();
-        return new SupportDeskConversationPageView(page, size, total, (long) page * size < total,
-                mapper.sumDeskUnread(desk.platform(), desk.organizationId()), items);
+        return deskConversations(desk, page, size, sort, SupportDeskQueue.ALL, null);
     }
 
     @Transactional(readOnly = true)
+    public SupportDeskConversationPageView deskConversations(SupportDesk desk, int page, int size,
+                                                             SupportDeskSort sort, SupportDeskQueue queue,
+                                                             String keyword) {
+        return deskConversations(desk, page, size, sort, queue, keyword,
+                desk != null && desk.platform() && !desk.supervisor() ? SupportDeskScope.MINE : SupportDeskScope.ALL);
+    }
+
+    @Transactional(readOnly = true)
+    public SupportDeskConversationPageView deskConversations(SupportDesk desk, int page, int size, SupportDeskSort sort,
+                                                             SupportDeskQueue queue, String keyword, SupportDeskScope scope) {
+        requireDesk(desk);
+        requirePage(page, size);
+        if (sort == null || queue == null || scope == null) {
+            throw new IllegalArgumentException("sort, queue and scope are required");
+        }
+        if (desk.platform() && scope == SupportDeskScope.ALL && !desk.supervisor()
+                || !desk.platform() && scope != SupportDeskScope.ALL) {
+            throw new SupportException(Error.FORBIDDEN);
+        }
+        if (keyword != null && (keyword.codePointCount(0, keyword.length()) > MAX_CUSTOMER_KEYWORD
+                || keyword.indexOf('\0') >= 0)) {
+            throw new IllegalArgumentException("keyword is invalid");
+        }
+        String search = keyword == null ? "" : keyword.strip();
+        long total = mapper.countDeskConversations(desk.platform(), desk.organizationId(), queue.name(), search, scope.name(), desk.operatorId());
+        int offset = offset(page, size);
+        List<ConversationRow> rows = sort == SupportDeskSort.UNREAD_FIRST
+                ? mapper.findDeskPageUnreadFirst(desk.platform(), desk.organizationId(), queue.name(), search, scope.name(), desk.operatorId(), size, offset)
+                : mapper.findDeskPage(desk.platform(), desk.organizationId(), queue.name(), search, scope.name(), desk.operatorId(), size, offset);
+        List<SupportDeskConversationView> items = rows.stream()
+                .map(row -> deskView(row, desk))
+                .toList();
+        return new SupportDeskConversationPageView(page, size, total, (long) page * size < total,
+                mapper.sumDeskUnread(desk.platform(), desk.organizationId(), scope.name(), desk.operatorId()), items);
+    }
+
+    // A concurrent transfer must not allow the previous owner to read later messages in a second SELECT.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public SupportDeskMessagePageView deskMessages(SupportDesk desk, UUID conversationId, Integer before,
                                                    Integer size) {
         requireDesk(desk);
         int limit = messagePage(before, size);
         ConversationRow row = deskConversation(desk, conversationId);
         List<MessageRow> rows = mapper.findMessages(row.id(), before, limit + 1);
-        return new SupportDeskMessagePageView(deskView(row), messageViews(rows, limit, SupportSenderSide.COUNTERPART),
+        return new SupportDeskMessagePageView(deskView(row, desk), messageViews(rows, limit, SupportSenderSide.COUNTERPART),
                 rows.size() > limit, nextBefore(rows, limit));
     }
 
@@ -224,9 +247,14 @@ public class SupportService {
         String hash = hash(conversationId + "|" + body.fingerprint());
 
         mapper.lockSender(operatorId);
+        if (desk.platform()) reception.lockDispatch();
         ConversationRow row = mapper.lockDeskConversation(desk.platform(), desk.organizationId(), conversationId);
         if (row == null) {
             throw new SupportException(Error.NOT_FOUND);
+        }
+        if (desk.platform() && (!operatorId.equals(desk.operatorId()) || !operatorId.equals(row.receptionOwner())
+                || !"ACTIVE".equals(row.receptionState()))) {
+            throw new SupportException(Error.FORBIDDEN);
         }
         // The operator may now represent a different organization. Replay only within today's desk scope.
         SupportMessageSent replayed = replay(operatorId, idempotencyKey, hash, SupportSenderSide.COUNTERPART);
@@ -247,10 +275,17 @@ public class SupportService {
     public SupportDeskConversationView deskRead(SupportDesk desk, UUID conversationId) {
         requireDesk(desk);
         requireId(conversationId);
+        if (desk.platform()) {
+            reception.lockDispatch();
+            ConversationRow row = deskConversation(desk, conversationId);
+            if (!desk.operatorId().equals(row.receptionOwner()) || !"ACTIVE".equals(row.receptionState())) {
+                return deskView(row, desk);
+            }
+        }
         if (mapper.markDeskRead(desk.platform(), desk.organizationId(), conversationId, now()) == 0) {
             throw new SupportException(Error.NOT_FOUND);
         }
-        return deskView(deskConversation(desk, conversationId));
+        return deskView(deskConversation(desk, conversationId), desk);
     }
 
     // ---- 反馈 ----
@@ -416,6 +451,9 @@ public class SupportService {
         if (row == null) {
             throw new SupportException(Error.NOT_FOUND);
         }
+        if (desk.platform() && !desk.supervisor() && !desk.operatorId().equals(row.receptionOwner())) {
+            throw new SupportException(Error.FORBIDDEN);
+        }
         return row;
     }
 
@@ -505,13 +543,18 @@ public class SupportService {
         return new SupportConversationView(row.id(),
                 new SupportCounterpartView(SupportCounterpartKind.valueOf(row.counterpartKind()), row.counterpartOrgId(),
                         row.counterpartName()),
-                lastMessage(row), row.customerUnread(), row.createdAt());
+                lastMessage(row), row.customerUnread(), row.createdAt(), row.receptionState());
     }
 
-    private static SupportDeskConversationView deskView(ConversationRow row) {
+    private static SupportDeskConversationView deskView(ConversationRow row, SupportDesk desk) {
+        boolean active = "ACTIVE".equals(row.receptionState());
+        boolean own = active && row.receptionOwner() != null && row.receptionOwner().equals(desk.operatorId());
+        SupportAssignmentView assignment = row.receptionState() == null ? null : new SupportAssignmentView(
+                row.receptionState(), row.receptionOwner(), row.receptionOwnerName(), row.receptionVersion(),
+                row.waitingSince(), own, active && (own || desk.supervisor()), own);
         return new SupportDeskConversationView(row.id(), SupportCounterpartKind.valueOf(row.counterpartKind()),
                 new SupportCustomerView(row.customerName()), lastMessage(row), row.counterpartUnread(),
-                row.createdAt());
+                row.createdAt(), assignment);
     }
 
     private static SupportLastMessageView lastMessage(ConversationRow row) {

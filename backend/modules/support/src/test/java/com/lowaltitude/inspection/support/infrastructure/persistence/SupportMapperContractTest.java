@@ -50,12 +50,13 @@ class SupportMapperContractTest {
         for (String method : List.of("findCustomerPage", "findDeskPage")) {
             assertThat(normalized(sql(method))).as(method)
                     .contains("c.message_count > 0")
-                    .endsWith("ORDER BY c.last_message_at DESC, c.id DESC LIMIT #{limit} OFFSET #{offset}");
+                    .endsWith("c.last_message_at DESC, c.id DESC LIMIT #{limit} OFFSET #{offset}");
         }
         // 运营端“客服会话”（1.1.0 sort=UNREAD_FIRST）：同样只列发过消息的，有未读的在前，再按最后一条消息。
         assertThat(normalized(sql("findDeskPageUnreadFirst")))
                 .contains("c.message_count > 0")
-                .endsWith("ORDER BY (c.counterpart_unread > 0) DESC, c.last_message_at DESC, c.id DESC"
+                .contains("ORDER BY CASE WHEN #{scope} = 'WAITING' THEN c.waiting_since END, CASE WHEN #{scope} = 'WAITING' THEN c.id END,")
+                .endsWith("(c.counterpart_unread > 0) DESC, c.last_message_at DESC, c.id DESC"
                         + " LIMIT #{limit} OFFSET #{offset}");
     }
 
@@ -69,6 +70,23 @@ class SupportMapperContractTest {
             assertThat(normalized(sql(method))).as(method).contains(desk);
         }
         assertThat(normalized(sql("lockDeskConversation"))).endsWith("FOR UPDATE OF c");
+    }
+
+    @Test
+    void countAndBothPageOrdersFilterByNameAndLatestSenderWithinTheDesk() throws Exception {
+        for (String method : List.of("countDeskConversations", "findDeskPage", "findDeskPageUnreadFirst")) {
+            assertThat(normalized(sql(method))).as(method)
+                    .contains("last_message.conversation_id = c.id AND last_message.seq = c.message_count",
+                            "strpos(lower(c.customer_name), lower(#{keyword}))",
+                            "#{queue} = 'UNREAD' AND c.counterpart_unread > 0",
+                            "#{queue} = 'AWAITING_REPLY' AND last_message.sender_side = 'CUSTOMER'");
+        }
+        assertThat(sql("sumDeskUnread")).doesNotContain("#{keyword}", "#{queue}");
+        String dashboard = SupportOpsStatsMapper.class.getMethod("conversationsAwaitingReply")
+                .getAnnotation(Select.class).value()[0];
+        assertThat(normalized(dashboard)).contains("c.counterpart_kind = 'PLATFORM'",
+                "last_message.conversation_id = c.id AND last_message.seq = c.message_count",
+                "last_message.sender_side = 'CUSTOMER'").doesNotContain("counterpart_unread");
     }
 
     @Test

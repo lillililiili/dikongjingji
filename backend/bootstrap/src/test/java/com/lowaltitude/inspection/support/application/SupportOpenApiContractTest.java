@@ -22,6 +22,7 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import com.lowaltitude.inspection.bootstrap.api.ApiError;
 import com.lowaltitude.inspection.bootstrap.api.GlobalExceptionHandler;
@@ -55,6 +56,10 @@ class SupportOpenApiContractTest {
             Map.entry("SupportConversationPage", SupportConversationPageView.class),
             Map.entry("SupportCustomer", SupportCustomerView.class),
             Map.entry("SupportDeskConversation", SupportDeskConversationView.class),
+            Map.entry("SupportAssignment", SupportAssignmentView.class),
+            Map.entry("ReceptionPresence", PlatformReceptionService.Presence.class),
+            Map.entry("ReceptionAgent", PlatformReceptionService.Agent.class),
+            Map.entry("ReceptionAgents", SupportDeskController.AgentList.class),
             Map.entry("SupportDeskConversationPage", SupportDeskConversationPageView.class),
             Map.entry("SupportCard", SupportCardView.class),
             Map.entry("SupportMessage", SupportMessageView.class),
@@ -63,12 +68,18 @@ class SupportOpenApiContractTest {
             Map.entry("SupportFeedback", SupportFeedbackView.class));
 
     private static final Map<String, Class<? extends Record>> REQUEST_RECORDS = Map.of(
+            "ReceptionTransferRequest", SupportDeskController.TransferRequest.class,
+            "ReceptionEndRequest", SupportDeskController.EndRequest.class,
+            "ReceptionAvailabilityRequest", SupportDeskController.AvailabilityRequest.class,
             "SupportOpenRequest", SupportController.OpenRequest.class,
             "SupportMessageRequest", SupportController.MessageRequest.class,
             "SupportCardRequest", SupportController.CardRequest.class,
             "SupportFeedbackRequest", SupportController.FeedbackRequest.class);
 
     private static final Map<String, List<String>> REQUEST_REQUIRED = Map.of(
+            "ReceptionTransferRequest", List.of("operatorId", "version"),
+            "ReceptionEndRequest", List.of("version"),
+            "ReceptionAvailabilityRequest", List.of("accepting"),
             "SupportOpenRequest", List.of("counterpartKind"),
             "SupportMessageRequest", List.of(),
             "SupportCardRequest", List.of("type", "refId", "title"),
@@ -86,6 +97,8 @@ class SupportOpenApiContractTest {
             "SupportMessageKind", SupportMessageKind.class,
             "SupportCardType", SupportCardType.class,
             "SupportFeedbackType", SupportFeedbackType.class,
+            "SupportDeskQueue", SupportDeskQueue.class,
+            "SupportDeskScope", SupportDeskScope.class,
             "SupportDeskSort", SupportDeskSort.class);
 
     private static final List<Class<?>> CONTROLLERS = List.of(SupportController.class, SupportDeskController.class);
@@ -94,7 +107,7 @@ class SupportOpenApiContractTest {
     void contractIsVersionOneAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.1.1");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("2.0.0");
         assertThat(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth"))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         assertThat(root).doesNotContainKey("security");
@@ -116,6 +129,12 @@ class SupportOpenApiContractTest {
                 "POST /api/v1/provider/conversations/{conversationId}/messages",
                 "POST /api/v1/provider/conversations/{conversationId}/read",
                 "GET /api/v1/platform/support/conversations",
+                "GET /api/v1/platform/support/reception",
+                "PUT /api/v1/platform/support/reception",
+                "POST /api/v1/platform/support/reception/heartbeat",
+                "GET /api/v1/platform/support/reception/agents",
+                "POST /api/v1/platform/support/conversations/{conversationId}/transfer",
+                "POST /api/v1/platform/support/conversations/{conversationId}/end",
                 "GET /api/v1/platform/support/conversations/{conversationId}/messages",
                 "POST /api/v1/platform/support/conversations/{conversationId}/messages",
                 "POST /api/v1/platform/support/conversations/{conversationId}/read");
@@ -132,7 +151,7 @@ class SupportOpenApiContractTest {
         Set<String> declaredKeys = new TreeSet<>();
         map(root().get("paths")).forEach((path, item) -> map(item).keySet()
                 .forEach(method -> declaredKeys.add(method.toUpperCase() + " " + path)));
-        assertThat(declaredKeys).hasSize(14);
+        assertThat(declaredKeys).containsExactlyInAnyOrderElementsOf(operations.stream().map(Operation::key).toList());
     }
 
     @Test
@@ -210,6 +229,11 @@ class SupportOpenApiContractTest {
             List<String> success = responses.keySet().stream().filter(code -> code.startsWith("2")).toList();
             Class<?> returned = returnedBody(operation.method());
             assertThat(success).as(operation.key()).isNotEmpty();
+            if (returned == Void.class) {
+                assertThat(success).containsExactly("204");
+                assertThat(map(responses.get("204"))).doesNotContainKey("content");
+                return;
+            }
             assertThat(success).allSatisfy(code -> assertThat(jsonSchemaRef(map(responses.get(code))))
                     .as(operation.key() + " " + code)
                     .isEqualTo(SCHEMA_PREFIX + schemaOf(SCHEMA_RECORDS, returned)));
@@ -252,6 +276,7 @@ class SupportOpenApiContractTest {
         for (Class<?> controller : CONTROLLERS) {
             Arrays.stream(controller.getDeclaredClasses()).filter(Class::isRecord)
                     .filter(type -> !java.lang.reflect.Modifier.isPrivate(type.getModifiers()))
+                    .filter(type -> !SCHEMA_RECORDS.containsValue(type))
                     .forEach(requestTypes::add);
         }
         assertThat(requestTypes).containsExactlyInAnyOrderElementsOf(REQUEST_RECORDS.values());
@@ -330,15 +355,21 @@ class SupportOpenApiContractTest {
     }
 
     @Test
-    void onlyThePlatformListTakesASortThatDefaultsToLatest() {
+    void thePlatformListDeclaresItsSortingQueueAndKeywordLimits() {
         Map<String, Object> paths = map(root().get("paths"));
-        Map<String, Object> sort = list(map(map(paths.get("/api/v1/platform/support/conversations")).get("get"))
+        var parameters = list(map(map(paths.get("/api/v1/platform/support/conversations")).get("get"))
                 .get("parameters")).stream().map(entry -> resolve(map(entry)))
-                .filter(parameter -> "sort".equals(parameter.get("name"))).findFirst().orElseThrow();
+                .collect(Collectors.toMap(parameter -> parameter.get("name"), parameter -> parameter));
+        Map<String, Object> sort = parameters.get("sort");
         assertThat(sort.get("in")).isEqualTo("query");
         assertThat(sort.get("required")).isEqualTo(false);
         assertThat(map(sort.get("schema")).get("$ref")).isEqualTo(SCHEMA_PREFIX + "SupportDeskSort");
         assertThat(map(schemas().get("SupportDeskSort")).get("default")).isEqualTo(SupportDeskSort.LATEST.name());
+        assertThat(map(parameters.get("queue").get("schema")).get("$ref")).isEqualTo(SCHEMA_PREFIX + "SupportDeskQueue");
+        assertThat(map(schemas().get("SupportDeskQueue")).get("default")).isEqualTo(SupportDeskQueue.ALL.name());
+        assertThat(map(parameters.get("scope").get("schema")).get("$ref")).isEqualTo(SCHEMA_PREFIX + "SupportDeskScope");
+        assertThat(map(schemas().get("SupportDeskScope")).get("default")).isEqualTo(SupportDeskScope.MINE.name());
+        assertThat(map(parameters.get("keyword").get("schema")).get("maxLength")).isEqualTo(SupportService.MAX_CUSTOMER_KEYWORD);
         // 1.1.0：平台运营也能用平台客服的接口；机构操作员和客户不行。
         assertThat(contractText()).contains("PLATFORM_SUPPORT or PLATFORM_OPERATOR role");
     }
