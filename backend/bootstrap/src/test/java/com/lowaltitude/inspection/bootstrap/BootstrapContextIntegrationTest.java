@@ -32,6 +32,7 @@ import com.lowaltitude.inspection.application.reservation.ReservationApplication
 import com.lowaltitude.inspection.application.serviceflow.DeliveryApplicationService;
 import com.lowaltitude.inspection.application.serviceflow.OrderApplicationService;
 import com.lowaltitude.inspection.application.serviceflow.PlanApplicationService;
+import com.lowaltitude.inspection.support.application.MockSupportRealtimeStorage;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
@@ -53,6 +54,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+@MockSupportRealtimeStorage
 @SpringBootTest
 @AutoConfigureMockMvc
 @MockBean({
@@ -104,6 +106,7 @@ import org.springframework.web.bind.annotation.RestController;
         com.lowaltitude.inspection.identity.application.account.AccountClosureService.class,
         com.lowaltitude.inspection.identity.application.account.PersonalDataExportService.class,
         com.lowaltitude.inspection.identity.application.account.EnterpriseService.class,
+        com.lowaltitude.inspection.identity.application.OpsProcurementService.class,
         com.lowaltitude.inspection.trade.application.TradeEnterpriseAccess.class,
         com.lowaltitude.inspection.live.application.LiveService.class,
         com.lowaltitude.inspection.course.application.CourseService.class,
