@@ -13,6 +13,7 @@ import { usePagedList } from '@/core/ui/use-paged-list'
 import {
   createFeedbackApi,
   FEEDBACK_TYPE_LABELS,
+  formatFeedbackText,
   HANDLE_NOTE_MAX,
   hideLabel,
   SOURCE_OPTIONS,
@@ -141,7 +142,7 @@ onMounted(() => {
       </el-table-column>
       <el-table-column label="内容" min-width="280">
         <template #default="{ row }">
-          <div class="text">{{ (row as OpsFeedback).text }}</div>
+          <div class="text">{{ formatFeedbackText(row as OpsFeedback) }}</div>
           <div v-if="(row as OpsFeedback).target?.text" class="text">被举报原文：{{ (row as OpsFeedback).target?.text }}</div>
         </template>
       </el-table-column>
@@ -183,7 +184,7 @@ onMounted(() => {
     @close="handling.feedback = null"
   >
     <template v-if="handling.feedback">
-      <p class="quote">{{ handling.feedback.text }}</p>
+      <p class="quote">{{ formatFeedbackText(handling.feedback) }}</p>
       <el-form ref="formRef" :model="handling" :rules="rules" label-width="80px">
         <el-form-item label="处理说明" prop="note">
           <el-input v-model="handling.note" type="textarea" :rows="3" :maxlength="HANDLE_NOTE_MAX" show-word-limit

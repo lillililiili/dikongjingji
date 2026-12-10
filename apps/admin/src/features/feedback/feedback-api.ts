@@ -49,6 +49,16 @@ export interface FeedbackFilters {
 
 export const HANDLE_NOTE_MAX = 200
 
+const VIDEO_COMMENT_UUID_SUFFIX = /，评论 [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(。)?$/i
+
+/** 兼容历史视频评论举报记录末尾拼接的评论 UUID，只展示可读业务摘要，不暴露内部主键。 */
+export function formatFeedbackText(feedback: Pick<OpsFeedback, 'source' | 'text'>): string {
+  const isVideoCommentReport = feedback.source === 'VIDEO_COMMENT_REPORT'
+    || (feedback.source === 'USER' && feedback.text.startsWith('举报视频评论（'))
+  if (!isVideoCommentReport) return feedback.text
+  return feedback.text.replace(VIDEO_COMMENT_UUID_SUFFIX, '$1')
+}
+
 /** 隐藏举报对象调哪个已有接口：视频评论按评论 ID；直播弹幕按直播间 + 弹幕 ID。用户反馈没有对象。 */
 export function hidePath(feedback: { source: FeedbackSource, target: { id: string, parentId: string } | null }): string | null {
   if (!feedback.target) return null

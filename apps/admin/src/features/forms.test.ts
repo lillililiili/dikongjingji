@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 
 import { firstError } from '@/core/ui/form-rules'
 
-import { hidePath } from './feedback/feedback-api'
+import { formatFeedbackText, hidePath } from './feedback/feedback-api'
 import {
   accountRules,
   attachmentProblem,
@@ -68,12 +68,26 @@ describe('附件', () => {
   })
 })
 
-describe('举报的隐藏接口', () => {
+describe('举报的隐藏接口与展示文本', () => {
   it('视频评论按评论 ID，直播弹幕按直播间加弹幕 ID，用户反馈没有', () => {
     const target = { id: 'c-1', parentId: 'r-1' }
     expect(hidePath({ source: 'VIDEO_COMMENT_REPORT', target })).toBe('/api/v1/content/comments/c-1/hide')
     expect(hidePath({ source: 'LIVE_COMMENT_REPORT', target }))
       .toBe('/api/v1/platform/live/rooms/r-1/comments/c-1/hide')
     expect(hidePath({ source: 'USER', target: null })).toBeNull()
+  })
+
+  it('视频评论举报展示文本兼容去掉历史记录末尾的评论 UUID，新记录与其他来源原样保留', () => {
+    const legacy = '举报视频评论（广告引流）：视频《4K 航拍黄河口》，评论 550e8400-e29b-41d4-a716-446655440000。'
+    expect(formatFeedbackText({ source: 'VIDEO_COMMENT_REPORT', text: legacy }))
+      .toBe('举报视频评论（广告引流）：视频《4K 航拍黄河口》。')
+    expect(formatFeedbackText({ source: 'USER', text: legacy }))
+      .toBe('举报视频评论（广告引流）：视频《4K 航拍黄河口》。')
+    expect(formatFeedbackText({ source: 'VIDEO_COMMENT_REPORT', text: '举报视频评论（广告引流）：视频《4K 航拍黄河口》。' }))
+      .toBe('举报视频评论（广告引流）：视频《4K 航拍黄河口》。')
+    const userNote = '我的订单页报错，评论 550e8400-e29b-41d4-a716-446655440000。'
+    expect(formatFeedbackText({ source: 'USER', text: userNote })).toBe(userNote)
+    const liveReport = '举报直播弹幕：《夜巡直播》第 3 条「加微详聊」'
+    expect(formatFeedbackText({ source: 'LIVE_COMMENT_REPORT', text: liveReport })).toBe(liveReport)
   })
 })

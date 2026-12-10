@@ -316,7 +316,7 @@ test.describe('发现页视频', () => {
     await expect(page.locator('uni-toast')).toContainText('已收到举报')
     if (databaseAvailable()) {
       expect(psql(`SELECT count(*) FROM content_comment_report WHERE comment_id = '${reply}';`)).toBe('1')
-      expect(psql(`SELECT count(*) FROM support_feedback WHERE feedback_type = 'CONTENT' AND body LIKE '%${reply}%';`)).toBe('1')
+      expect(psql(`SELECT count(*) FROM support_feedback WHERE source = 'VIDEO_COMMENT_REPORT' AND target_id = '${reply}';`)).toBe('1')
     }
 
     // 商家隐藏这条（受权接口，没有页面）；重新打开就看不到了。

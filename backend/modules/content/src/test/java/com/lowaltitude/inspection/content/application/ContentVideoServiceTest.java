@@ -306,7 +306,7 @@ class ContentVideoServiceTest {
         assertThat(first.report()).isEqualTo(new ContentCommentReportView(COMMENT, ContentCommentReportReason.AD_SPAM,
                 NOW_UTC));
         verify(reports).record(CUSTOMER, ContentVideoService.reportKey(COMMENT),
-                "举报视频评论（广告引流）：视频《3 分钟看懂编程机器人》，评论 " + COMMENT + "。", COMMENT,
+                "举报视频评论（广告引流）：视频《3 分钟看懂编程机器人》。", COMMENT,
                 target("VISIBLE", true).videoId());
 
         // 再举报：返回第一次那条，原因以第一次为准，不再记反馈。
