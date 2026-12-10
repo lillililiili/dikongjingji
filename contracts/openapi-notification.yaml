@@ -1,9 +1,11 @@
 openapi: 3.1.0
 info:
   title: Notification API
-  version: 1.8.0
+  version: 1.9.0
   description: >-
     The signed-in account's in-app notifications (docs/redesign/03-App实现任务计划.md §15.4).
+    1.9.0 adds SUPPORT_RECEPTION_ENDED when the platform closes a reception. It opens the original conversation
+    and shares its single unread CUSTOMER_SERVICE notification with replies.
     Every route needs a login. The recipient is always the subject of the access token: there is
     no parameter that names another account, and a notification of another account is answered
     as not found. 1.0.0 carries inspection service progress; 1.1.0 (2026-11-19, §22, step F1) adds the
@@ -484,7 +486,7 @@ components:
           type: string
           description: >-
             Stable code of what happened, for example INSPECTION_DELIVERY_PUBLISHED; for DEMAND_QUOTE it is
-            DEMAND_QUOTE_RECEIVED or DEMAND_CLOSED_NO_QUOTES; for CUSTOMER_SERVICE it is SUPPORT_REPLIED; for
+            DEMAND_QUOTE_RECEIVED or DEMAND_CLOSED_NO_QUOTES; for CUSTOMER_SERVICE it is SUPPORT_REPLIED or SUPPORT_RECEPTION_ENDED; for
             TRADE_LOGISTICS it is TRADE_ORDER_SHIPPED, TRADE_ORDER_READY_FOR_PICKUP or TRADE_REFUND_SUCCEEDED; for
             ACTIVITY_REMINDER it is ACTIVITY_ENROLLED, ACTIVITY_REFUNDED, VENUE_BOOKED or VENUE_RESCHEDULED; for
             LIVE_REMINDER it is LIVE_STARTED; for SYSTEM_NOTICE it is SYSTEM_NOTICE_PUBLISHED

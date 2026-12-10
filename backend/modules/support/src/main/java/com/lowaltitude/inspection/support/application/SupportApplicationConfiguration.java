@@ -31,10 +31,10 @@ public class SupportApplicationConfiguration {
 
     @Bean
     PlatformReceptionService platformReceptionService(PlatformReceptionMapper reception, SupportMapper conversations,
-            IdentityAccountPort identities, SupportPorts.Profiles profiles,
+            IdentityAccountPort identities, SupportPorts.Profiles profiles, SupportPorts.Notifier notifier,
             @Value("${support.reception.heartbeat-seconds:15}") int heartbeat,
             @Value("${support.reception.lease-seconds:90}") int lease) {
-        return new PlatformReceptionService(reception, conversations, identities, profiles, heartbeat, lease);
+        return new PlatformReceptionService(reception, conversations, identities, profiles, notifier, heartbeat, lease);
     }
 
     /** 运营端首页“经营概览”的汇总数（只读）。 */

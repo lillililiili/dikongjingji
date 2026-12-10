@@ -137,6 +137,8 @@ describe('回复规则', () => {
 describe('列表和消息', () => {
   it('最后一条写清谁说的，卡片标出来', () => {
     expect(lastMessageLabel(null)).toBe('—')
+    expect(lastMessageLabel({ senderSide: 'COUNTERPART', kind: 'TEXT', systemEvent: 'RECEPTION_ENDED', preview: '本次接待已结束。', sentAt: '' }))
+      .toBe('系统通知：本次接待已结束。')
     expect(lastMessageLabel({ senderSide: 'CUSTOMER', kind: 'TEXT', preview: '什么时候发货', sentAt: '' }))
       .toBe('客户：什么时候发货')
     expect(lastMessageLabel({ senderSide: 'COUNTERPART', kind: 'CARD', preview: '巡检机器狗', sentAt: '' }))

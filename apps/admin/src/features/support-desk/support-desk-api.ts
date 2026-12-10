@@ -17,6 +17,7 @@ registerErrorMessages({
 export type CounterpartKind = 'PLATFORM' | 'MERCHANT' | 'PROVIDER'
 export type SenderSide = 'CUSTOMER' | 'COUNTERPART'
 export type MessageKind = 'TEXT' | 'CARD'
+export type SupportSystemEvent = 'RECEPTION_ENDED'
 export type CardType = 'PRODUCT' | 'MALL_ORDER' | 'MALL_INQUIRY' | 'INSPECTION_SERVICE' | 'INSPECTION_ORDER'
   | 'PRO_SERVICE' | 'ACTIVITY' | 'ACTIVITY_ENROLLMENT' | 'VENUE' | 'VENUE_BOOKING' | 'RENTAL_INQUIRY'
   | 'RENTAL_ORDER' | 'DEMAND'
@@ -24,6 +25,7 @@ export type CardType = 'PRODUCT' | 'MALL_ORDER' | 'MALL_INQUIRY' | 'INSPECTION_S
 export interface LastMessage {
   senderSide: SenderSide
   kind: MessageKind
+  systemEvent?: SupportSystemEvent | null
   preview: string
   sentAt: string
 }
@@ -79,6 +81,7 @@ export interface SupportMessage {
   senderSide: SenderSide
   mine: boolean
   kind: MessageKind
+  systemEvent?: SupportSystemEvent | null
   text: string | null
   card: SupportCard | null
   sentAt: string
@@ -143,6 +146,7 @@ export const COUNTERPART_LABELS: Record<CounterpartKind, string> = {
 /** 列表里最后一条：谁说的 + 前 60 个字（卡片是标题）。 */
 export function lastMessageLabel(message: LastMessage | null): string {
   if (!message) return '—'
+  if (message.systemEvent === 'RECEPTION_ENDED') return `系统通知：${message.preview}`
   const who = message.senderSide === 'CUSTOMER' ? '客户' : '我方'
   const body = message.kind === 'CARD' ? `[卡片] ${message.preview}` : message.preview
   return `${who}：${body}`

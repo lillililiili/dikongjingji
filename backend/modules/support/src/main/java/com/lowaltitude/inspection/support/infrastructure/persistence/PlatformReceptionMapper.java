@@ -1,10 +1,12 @@
 package com.lowaltitude.inspection.support.infrastructure.persistence;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.support.application.PlatformReceptionService.Agent;
 import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -109,6 +111,19 @@ public interface PlatformReceptionMapper {
                     reception_version = reception_version + 1 WHERE id = #{id} AND reception_state = 'ACTIVE'
             """)
     int finish(UUID id);
+
+    @Select(value = """
+            INSERT INTO support_message (
+                conversation_id, seq, sender_side, sender_id, kind, system_event, text_body,
+                idempotency_key, request_hash, created_at
+            ) VALUES (
+                #{id}, #{seq}, 'COUNTERPART', #{operator}, 'TEXT', 'RECEPTION_ENDED', #{text},
+                gen_random_uuid(), encode(sha256(convert_to(#{text}, 'UTF8')), 'hex'), #{at}
+            ) RETURNING id
+            """, affectData = true)
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
+    UUID insertEndMessage(@Param("id") UUID id, @Param("seq") int seq, @Param("operator") UUID operator,
+                          @Param("text") String text, @Param("at") OffsetDateTime at);
 
     @Insert("""
             INSERT INTO support_reception_event(conversation_id, action, actor_id, previous_owner, new_owner)

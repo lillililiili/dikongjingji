@@ -1,5 +1,7 @@
 package com.lowaltitude.inspection.support.application;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,15 +16,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** 一个活动接待只有一个负责人。会话归属、分配顺序和审计在同一数据库事务中提交。 */
 public class PlatformReceptionService {
+    static final String END_MESSAGE = "本次接待已结束。如仍需帮助，可以在这里继续留言。";
     private final PlatformReceptionMapper reception;
     private final SupportMapper conversations;
     private final IdentityAccountPort identities;
     private final SupportPorts.Profiles profiles;
+    private final SupportPorts.Notifier notifier;
     private final int heartbeatSeconds;
     private final int leaseSeconds;
 
     PlatformReceptionService(PlatformReceptionMapper reception, SupportMapper conversations, IdentityAccountPort identities,
-                             SupportPorts.Profiles profiles, int heartbeatSeconds, int leaseSeconds) {
+                             SupportPorts.Profiles profiles, SupportPorts.Notifier notifier,
+                             int heartbeatSeconds, int leaseSeconds) {
         if (heartbeatSeconds < 1 || leaseSeconds <= heartbeatSeconds) {
             throw new IllegalArgumentException("reception lease must exceed a positive heartbeat interval");
         }
@@ -30,6 +35,7 @@ public class PlatformReceptionService {
         this.conversations = conversations;
         this.identities = identities;
         this.profiles = profiles;
+        this.notifier = notifier;
         this.heartbeatSeconds = heartbeatSeconds;
         this.leaseSeconds = leaseSeconds;
     }
@@ -89,7 +95,8 @@ public class PlatformReceptionService {
     @Transactional
     public void transfer(UUID conversationId, UUID actorId, boolean supervisor, UUID targetAgentId, int version) {
         lockDispatch();
-        ConversationRow current = active(conversationId, actorId, supervisor, version);
+        ConversationRow current = lockOwned(conversationId, actorId, supervisor);
+        requireActive(current, version);
         if (targetAgentId == null || targetAgentId.equals(current.receptionOwner())) {
             throw new IllegalArgumentException("a different target agent is required");
         }
@@ -104,19 +111,33 @@ public class PlatformReceptionService {
     @Transactional
     public void end(UUID conversationId, UUID actorId, int version) {
         lockDispatch();
-        ConversationRow current = active(conversationId, actorId, false, version);
-        reception.finish(conversationId);
+        ConversationRow current = lockOwned(conversationId, actorId, false);
+        if ("ENDED".equals(current.receptionState()) && version == current.receptionVersion() - 1
+                && "RECEPTION_ENDED".equals(current.lastSystemEvent())) {
+            return; // The first request committed but its response may not have reached the operator.
+        }
+        requireActive(current, version);
+        int seq = current.messageCount() + 1;
+        OffsetDateTime at = OffsetDateTime.now(ZoneOffset.UTC);
+        UUID message = reception.insertEndMessage(conversationId, seq, actorId, END_MESSAGE, at);
+        if (conversations.recordDeskMessage(conversationId, seq, at) != 1 || reception.finish(conversationId) != 1) {
+            throw new SupportException(Error.VERSION_CONFLICT);
+        }
         reception.audit(conversationId, "END", actorId, current.receptionOwner(), null);
+        notifier.receptionEnded(current.customerId(), conversationId, message, at.toInstant());
     }
 
-    private ConversationRow active(UUID conversationId, UUID actorId, boolean supervisor, int version) {
+    private ConversationRow lockOwned(UUID conversationId, UUID actorId, boolean supervisor) {
         ConversationRow row = conversations.lockDeskConversation(true, null, conversationId);
         if (row == null) throw new SupportException(Error.NOT_FOUND);
         if (!supervisor && !actorId.equals(row.receptionOwner())) throw new SupportException(Error.FORBIDDEN);
+        return row;
+    }
+
+    private static void requireActive(ConversationRow row, int version) {
         if (!"ACTIVE".equals(row.receptionState()) || row.receptionVersion() != version) {
             throw new SupportException(Error.VERSION_CONFLICT);
         }
-        return row;
     }
 
     @Scheduled(fixedDelayString = "${support.reception.sweep-ms:5000}")

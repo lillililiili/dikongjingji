@@ -7,6 +7,7 @@ import { psql } from './support/trade-fixtures'
 const platform = testApi + '/api/v1/platform/support'
 const inboxPath = '/support/conversations'
 const bearer = (token: string) => ({ Authorization: 'Bearer ' + token })
+const endNotice = '本次接待已结束。如仍需帮助，可以在这里继续留言。'
 test.use({ trace: 'off' })
 
 async function login(request: APIRequestContext, loginName: string, password: string) {
@@ -50,12 +51,27 @@ async function anotherInquiry(request: APIRequestContext) {
     headers: { ...user.headers, 'Idempotency-Key': randomUUID() }, data: { text: '想了解服务预约流程。' },
   })
   expect(sent.status()).toBe(201)
-  return conversationId as string
+  return { conversationId: conversationId as string, headers: user.headers }
+}
+
+interface ChatNotification {
+  eventCode: string
+  read: boolean
+  target: { type: string; id: string }
+}
+
+async function unreadChatNotices(request: APIRequestContext, headers: Record<string, string>, id: string) {
+  const res = await request.get(testApi + '/api/v1/notifications?page=1&size=50', { headers })
+  expect(res.ok()).toBe(true)
+  const { items } = await res.json() as { items: ChatNotification[] }
+  return items.filter(notice => !notice.read && notice.target.type === 'CONVERSATION' && notice.target.id === id)
 }
 
 async function reply(page: Page, text: string) {
-  await page.locator('.thread textarea').fill(text)
+  const input = page.locator('.thread textarea')
+  await input.fill(text)
   await page.getByRole('button', { name: '发送', exact: true }).click()
+  await expect(input).toHaveValue('')
 }
 
 async function rejectedSocketReply(page: Page, ticket: string, conversationId: string) {
@@ -78,7 +94,7 @@ async function rejectedSocketReply(page: Page, ticket: string, conversationId: s
   }), { ticket, conversationId })
 }
 
-test('双客服与客户：无人接待排队、转交收回原负责人权限、掉线重新分配、结束后再次咨询', async ({ browser, page, request }) => {
+test('双客服与客户：排队、转交、掉线重新分配、结束通知与再次咨询', async ({ browser, page, request }, testInfo) => {
   test.skip(!process.env.DEV_OPERATOR_PASSWORD || process.env.E2E_OPS_CONTENT_TEST !== '1', '需要独立客服验收库和运营测试凭据')
   test.setTimeout(190_000)
   const operator = await login(request, 'dev-operator', process.env.DEV_OPERATOR_PASSWORD!)
@@ -104,12 +120,16 @@ test('双客服与客户：无人接待排队、转交收回原负责人权限�
     headers: { ...headers, 'Idempotency-Key': randomUUID() }, data: { text },
   })
   const status = page.getByTestId('support-reception-status')
+  const notices = page.getByTestId('support-chat-system')
+  const replayEnd = (version: number) => request.post(platform + '/conversations/' + id + '/end', {
+    headers: a.headers, data: { version },
+  })
   try {
     await openSignedIn(page, customer.token, '/pages/support/chat?conversationId=' + id)
     await sendCustomer(page, '我想确认明天的到馆预约。')
     await expect(status).toContainText('排队')
     expect(await assignment()).toMatchObject({ state: 'WAITING', operatorId: null })
-    const second = await anotherInquiry(request)
+    const { conversationId: second, headers: secondCustomer } = await anotherInquiry(request)
     expect((await assignment(second)).state).toBe('WAITING')
     await a.page.locator('[data-scope=WAITING]').click()
     await expect(row(a.page)).toBeVisible()
@@ -127,7 +147,7 @@ test('双客服与客户：无人接待排队、转交收回原负责人权限�
     await expect(page.getByTestId('support-chat-log')).toContainText('已接到您的咨询。')
     await b.page.getByTestId('reception-toggle').click()
     await expect(b.page.getByTestId('reception-toggle')).toHaveAttribute('aria-pressed', 'true')
-    const third = await anotherInquiry(request)
+    const { conversationId: third } = await anotherInquiry(request)
     await expect.poll(async () => (await assignment(third)).operatorId).toBe(b.accountId)
     await sendCustomer(page, '请帮我核对入场时间。')
     const previous = await assignment()
@@ -162,22 +182,86 @@ test('双客服与客户：无人接待排队、转交收回原负责人权限�
     await reply(a.page, '到馆时出示预约凭证即可。')
     await expect(page.getByTestId('support-chat-log')).toContainText('到馆时出示预约凭证即可。')
     expect([403, 404, 409]).toContain((await publish(b.headers, '掉线转派后不应发送')).status())
+    const version = (await assignment()).version
     await a.page.getByTestId('reception-end').click()
+    const dialog = a.page.getByRole('dialog')
+    await expect(dialog).toContainText('系统')
+    await a.page.screenshot({ path: testInfo.outputPath('desk-confirm-end.png'), animations: 'disabled' })
+    await a.page.setViewportSize({ width: 430, height: 820 })
+    await expect(a.page.getByTestId('confirm-end')).toBeInViewport()
+    await a.page.screenshot({ path: testInfo.outputPath('desk-confirm-end-430.png'), animations: 'disabled' })
+    await a.page.setViewportSize({ width: 1440, height: 900 })
     await a.page.getByTestId('confirm-end').click()
     await expect(status).toContainText('本次接待已结束')
-    expect((await assignment()).state).toBe('ENDED')
+    await expect(notices).toHaveCount(1)
+    await expect(notices).toContainText(endNotice)
+    await expect(notices).toContainText('系统通知')
+    await expect(a.page.getByTestId('desk-system-message')).toHaveCount(1)
+    await expect(a.page.getByTestId('desk-system-message')).toContainText(endNotice)
+    expect((await replayEnd(version)).ok()).toBe(true)
+    await page.reload()
+    await expect(notices).toHaveCount(1)
+    await expect(notices).toContainText(endNotice)
+    for (const width of [320, 375, 430]) {
+      await page.setViewportSize({ width, height: 820 })
+      await notices.scrollIntoViewIfNeeded()
+      await expect(notices).toBeInViewport()
+      expect(await notices.evaluate(el => el.getBoundingClientRect().right)).toBeLessThanOrEqual(width)
+      await page.screenshot({ path: testInfo.outputPath('customer-ended-' + width + '.png') })
+    }
+    const ended = await assignment()
+    expect(ended).toMatchObject({ state: 'ENDED', canReply: false })
+    expect(psql(`SELECT action FROM support_reception_event WHERE conversation_id='${id}' ORDER BY id DESC LIMIT 1`)).toBe('END')
     expect([403, 404, 409]).toContain((await publish(a.headers, '已结束后不应发送')).status())
     await sendCustomer(page, '谢谢，还想再咨询一个问题。')
     await expect(status).toContainText('客服已接入')
     expect(await assignment()).toMatchObject({ state: 'ACTIVE', operatorId: a.accountId })
+    expect((await replayEnd(version)).ok()).toBe(false)
+    await expect(status).toContainText('客服已接入')
     const records = await request.get(customerHistory, { headers: customer.headers })
     const { conversation, items } = await records.json()
     expect(conversation).not.toHaveProperty('assignment')
     expect(conversation).not.toHaveProperty('operatorId')
     expect(items.map((m: { text: string }) => m.text)).toEqual([
       '我想确认明天的到馆预约。', '已接到您的咨询。', '请帮我核对入场时间。', '您的预约是明天上午九点。',
-      '请问入场时需要带什么？', '到馆时出示预约凭证即可。', '谢谢，还想再咨询一个问题。',
+      '请问入场时需要带什么？', '到馆时出示预约凭证即可。', endNotice, '谢谢，还想再咨询一个问题。',
     ])
+    expect(items.filter((m: { systemEvent?: string }) => m.systemEvent === 'RECEPTION_ENDED')).toEqual([
+      expect.objectContaining({ text: endNotice, mine: false, senderSide: 'COUNTERPART', kind: 'TEXT' }),
+    ])
+    // A customer who misses the real-time event gets one unread message, even if ending is retried.
+    await page.goto('about:blank')
+    const nextVersion = (await assignment()).version
+    const raced = await Promise.all([replayEnd(nextVersion), replayEnd(nextVersion)])
+    expect(raced.map(r => r.ok())).toEqual([true, true])
+    await expect.poll(async () => (await assignment()).state).toBe('ENDED')
+    const customerSummary = async () => {
+      const res = await request.get(testApi + '/api/v1/conversations', { headers: customer.headers })
+      expect(res.ok()).toBe(true)
+      return (await res.json()).items.find((item: { conversationId: string }) => item.conversationId === id)
+    }
+    expect(await customerSummary()).toMatchObject({
+      receptionState: 'ENDED', unreadCount: 1, lastMessage: { preview: endNotice },
+    })
+    await expect.poll(async () => (await unreadChatNotices(request, customer.headers, id)).map(n => n.eventCode))
+      .toEqual(['SUPPORT_RECEPTION_ENDED'])
+    await openSignedIn(page, customer.token, '/pages/support/chat?conversationId=' + id)
+    await expect(notices).toHaveCount(2)
+    await expect(notices.last()).toContainText(endNotice)
+    await expect.poll(async () => (await customerSummary()).unreadCount).toBe(0)
+    await expect.poll(async () => (await unreadChatNotices(request, customer.headers, id)).length).toBe(0)
+    expect((await assignment()).state).toBe('ENDED')
+
+    // A manual reply and the automatic closure share one inbox reminder for this offline customer.
+    const secondDesk = platform + '/conversations/' + second
+    expect((await request.post(secondDesk + '/messages', {
+      headers: { ...a.headers, 'Idempotency-Key': randomUUID() }, data: { text: '预约入口在场馆详情页。' },
+    })).ok()).toBe(true)
+    await expect.poll(async () => (await unreadChatNotices(request, secondCustomer, second)).length).toBe(1)
+    expect((await request.post(secondDesk + '/end', {
+      headers: a.headers, data: { version: (await assignment(second)).version },
+    })).ok()).toBe(true)
+    expect(await unreadChatNotices(request, secondCustomer, second)).toHaveLength(1)
   } finally {
     for (const agent of [a, b]) {
       await request.put(platform + '/reception', { headers: agent.headers, data: { accepting: false } })

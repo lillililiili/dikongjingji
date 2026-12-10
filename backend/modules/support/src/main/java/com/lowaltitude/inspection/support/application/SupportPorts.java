@@ -37,6 +37,8 @@ public final class SupportPorts {
         void replied(UUID customerId, UUID conversationId, String counterpartKind, String counterpartName,
                      UUID messageId, Instant at);
 
+        void receptionEnded(UUID customerId, UUID conversationId, UUID messageId, Instant at);
+
         void read(UUID customerId, UUID conversationId);
     }
 }

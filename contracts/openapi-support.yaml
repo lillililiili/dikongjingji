@@ -1,9 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Support API"
-  version: "2.0.0"
+  version: "2.1.0"
   description: |-
     客服 WebSocket 连接票据和双向通信帧见 openapi-support-realtime.yaml。通过 HTTP 提交的消息也会通知在线会话。
+    2.1.0：负责人结束本次接待时，服务端向原会话写入一条系统通知。仅当客户主动再次发消息时，才开始下一轮接待。
     2.0.0：平台接待采用排队、在线分配、转交与结束状态。普通客服默认处理归属自己的会话，平台运营可督导和转交。
     1.2.0：平台客服列表支持按客户显示名和会话队列组合筛选。
     1.1.1：新发卡片引用已经删除的商品、活动、场馆或服务时返回 404 COMMON_NOT_FOUND。历史消息照常读取。
@@ -428,14 +429,17 @@ paths:
   /api/v1/platform/support/conversations/{conversationId}/end:
     post:
       operationId: endReception
-      summary: 由当前负责人结束接待；客户再次发言会重新进入排队分配流程
+      summary: 负责人确认本次咨询已处理，结束接待并通知客户
+      description: >-
+        接待状态、结束审计和一条标有 RECEPTION_ENDED 的系统消息一起提交。当前会话退出接待队列，客户保留完整聊天记录。
+        客户主动再次留言会开启新一轮接待。同一负责人对刚结束的一轮使用原版本重试时返回成功，系统消息只写入一次。
       security: [{bearerAuth: []}]
       parameters: [{$ref: "#/components/parameters/ConversationId"}]
       requestBody:
         required: true
         content: {application/json: {schema: {$ref: "#/components/schemas/ReceptionEndRequest"}}}
       responses:
-        "204": {description: 接待已结束，保留对话历史}
+        "204": {description: 本轮已结束，客户可在聊天记录中查看结束通知}
         "400": {$ref: "#/components/responses/BadRequest"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/PlatformForbidden"}
@@ -855,12 +859,17 @@ components:
       additionalProperties: false
       required:
         - "senderSide"
+        - "systemEvent"
         - "kind"
         - "preview"
         - "sentAt"
       properties:
         senderSide:
           $ref: "#/components/schemas/SupportSenderSide"
+        systemEvent:
+          type: [string, "null"]
+          enum: [RECEPTION_ENDED, null]
+          description: "最后一条消息为结束接待通知时返回 RECEPTION_ENDED。"
         kind:
           $ref: "#/components/schemas/SupportMessageKind"
         preview:
@@ -1034,6 +1043,7 @@ components:
         - "messageId"
         - "seq"
         - "senderSide"
+        - "systemEvent"
         - "mine"
         - "kind"
         - "text"
@@ -1049,6 +1059,10 @@ components:
           description: "会话里的序号，从 1 开始"
         senderSide:
           $ref: "#/components/schemas/SupportSenderSide"
+        systemEvent:
+          type: [string, "null"]
+          enum: [RECEPTION_ENDED, null]
+          description: "服务端生成的接待结束通知。该消息使用 COUNTERPART、TEXT 并对双方返回 mine=false。普通消息返回 null。"
         mine:
           type: "boolean"
           description: "是不是看的这一边发的"

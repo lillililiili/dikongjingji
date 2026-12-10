@@ -23,19 +23,21 @@ class PlatformReceptionServiceTest {
     private final SupportMapper conversations = mock(SupportMapper.class);
     private final IdentityAccountPort users = mock(IdentityAccountPort.class);
     private final SupportPorts.Profiles profiles = mock(SupportPorts.Profiles.class);
-    private final PlatformReceptionService desk = new PlatformReceptionService(routing, conversations, users, profiles, 15, 90);
+    private final SupportPorts.Notifier notifier = mock(SupportPorts.Notifier.class);
+    private final PlatformReceptionService desk = new PlatformReceptionService(routing, conversations, users, profiles, notifier, 15, 90);
 
     private void eligible(UUID id) {
         when(users.findBySubjectId(id)).thenReturn(Optional.of(new IdentityAccount(id, "support", "unused",
                 IdentityAccountStatus.ACTIVE, Set.of("PLATFORM_SUPPORT"), null, Set.of(), 0)));
     }
 
-    private void active(UUID id, UUID owner) {
+    private ConversationRow active(UUID id, UUID owner) {
         var row = mock(ConversationRow.class);
         when(row.receptionState()).thenReturn("ACTIVE");
         when(row.receptionVersion()).thenReturn(2);
         when(row.receptionOwner()).thenReturn(owner);
         when(conversations.lockDeskConversation(true, null, id)).thenReturn(row);
+        return row;
     }
 
     @Test
@@ -83,12 +85,29 @@ class PlatformReceptionServiceTest {
 
     @Test
     void endRequiresTheCurrentOwnerAndRejectsStaleActions() {
-        active(c, b);
+        ConversationRow row = active(c, b);
+        UUID customer = UUID.randomUUID();
+        UUID message = UUID.randomUUID();
+        when(row.customerId()).thenReturn(customer);
+        when(row.messageCount()).thenReturn(4);
+        when(routing.insertEndMessage(eq(c), eq(5), eq(b), eq(PlatformReceptionService.END_MESSAGE), any()))
+                .thenReturn(message);
+        when(conversations.recordDeskMessage(eq(c), eq(5), any())).thenReturn(1);
+        when(routing.finish(c)).thenReturn(1);
         assertThatThrownBy(() -> desk.end(c, a, 2)).hasMessage("FORBIDDEN");
         assertThatThrownBy(() -> desk.end(c, b, 1)).hasMessage("VERSION_CONFLICT");
         verify(routing, never()).finish(any());
         desk.end(c, b, 2);
         verify(routing).finish(c);
         verify(routing).audit(c, "END", b, b, null);
+        verify(notifier).receptionEnded(eq(customer), eq(c), eq(message), any());
+        when(row.receptionState()).thenReturn("ENDED");
+        when(row.receptionVersion()).thenReturn(3);
+        when(row.lastSystemEvent()).thenReturn("RECEPTION_ENDED");
+        desk.end(c, b, 2);
+        assertThatThrownBy(() -> desk.end(c, b, 3)).hasMessage("VERSION_CONFLICT");
+        assertThatThrownBy(() -> desk.end(c, a, 2)).hasMessage("FORBIDDEN");
+        verify(routing).insertEndMessage(eq(c), eq(5), eq(b), eq(PlatformReceptionService.END_MESSAGE), any());
+        verifyNoMoreInteractions(notifier);
     }
 }

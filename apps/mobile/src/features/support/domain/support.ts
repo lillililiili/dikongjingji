@@ -7,6 +7,7 @@ export type SupportCounterpartKind = (typeof SUPPORT_COUNTERPART_KINDS)[number]
 
 export type SupportSenderSide = 'CUSTOMER' | 'COUNTERPART'
 export type SupportMessageKind = 'TEXT' | 'CARD'
+export type SupportSystemEvent = 'RECEPTION_ENDED'
 
 // What a "关于什么" card is about; refId is that thing's stable id.
 export const SUPPORT_CARD_TYPES = [
@@ -39,6 +40,7 @@ export interface SupportCounterpart {
 export interface SupportLastMessage {
   senderSide: SupportSenderSide
   kind: SupportMessageKind
+  systemEvent?: SupportSystemEvent | null
   preview: string
   sentAt: string
 }
@@ -76,6 +78,7 @@ export interface SupportMessage {
   // Sent by this customer.
   mine: boolean
   kind: SupportMessageKind
+  systemEvent?: SupportSystemEvent | null
   text: string | null
   card: SupportCard | null
   sentAt: string

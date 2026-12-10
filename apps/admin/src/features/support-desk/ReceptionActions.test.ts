@@ -39,6 +39,8 @@ describe('接待操作', () => {
     const wrapper = open()
     await wrapper.get('[data-testid=reception-end]').trigger('click')
     await flushPromises()
+    expect(wrapper.get('.el-dialog__body').text()).toContain('确认已处理完「王女士」的问题')
+    expect(wrapper.get('.el-dialog__body').text()).toContain('系统会在聊天中自动通知客户')
     await wrapper.get('.el-dialog__footer button').trigger('click')
     await flushPromises()
     expect(http.post).not.toHaveBeenCalled()

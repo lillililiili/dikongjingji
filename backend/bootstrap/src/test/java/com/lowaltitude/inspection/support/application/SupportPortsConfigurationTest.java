@@ -48,6 +48,15 @@ class SupportPortsConfigurationTest {
     }
 
     @Test
+    void endingReceptionUpdatesTheCustomersUnreadConversationReminder() {
+        NotificationService notifications = mock(NotificationService.class);
+        configuration.supportNotifier(notifications).receptionEnded(CUSTOMER, CONVERSATION, MESSAGE, AT);
+        verify(notifications).recordUnlessUnread(new NewNotification(CUSTOMER, NotificationCategory.CUSTOMER_SERVICE,
+                "SUPPORT_RECEPTION_ENDED", "本次接待已结束", PlatformReceptionService.END_MESSAGE,
+                NotificationTargetType.CONVERSATION, CONVERSATION, null, "support-message:" + MESSAGE, AT));
+    }
+
+    @Test
     void aReplyRecordsOneUnreadCustomerServiceNotificationWithoutTheMessage() {
         NotificationService notifications = mock(NotificationService.class);
         SupportPorts.Notifier notifier = configuration.supportNotifier(notifications);

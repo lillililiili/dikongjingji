@@ -530,13 +530,13 @@ public class SupportService {
     private static SupportMessageView messageView(MessageRow row, SupportSenderSide viewer) {
         SupportSenderSide side = SupportSenderSide.valueOf(row.senderSide());
         SupportMessageKind kind = SupportMessageKind.valueOf(row.kind());
-        return new SupportMessageView(row.id(), row.seq(), side, side == viewer, kind,
+        return new SupportMessageView(row.id(), row.seq(), side, side == viewer && row.systemEvent() == null, kind,
                 kind == SupportMessageKind.TEXT ? row.textBody() : null,
                 kind == SupportMessageKind.CARD
                         ? new SupportCardView(SupportCardType.valueOf(row.cardType()), row.cardRefId(), row.cardTitle(),
                                 row.cardSubtitle())
                         : null,
-                row.createdAt());
+                row.createdAt(), row.systemEvent());
     }
 
     private static SupportConversationView customerView(ConversationRow row) {
@@ -563,7 +563,8 @@ public class SupportService {
         }
         SupportMessageKind kind = SupportMessageKind.valueOf(row.lastKind());
         return new SupportLastMessageView(SupportSenderSide.valueOf(row.lastSenderSide()), kind,
-                kind == SupportMessageKind.TEXT ? preview(row.lastText()) : row.lastCardTitle(), row.lastMessageAt());
+                kind == SupportMessageKind.TEXT ? preview(row.lastText()) : row.lastCardTitle(), row.lastMessageAt(),
+                row.lastSystemEvent());
     }
 
     /** 文字的前 60 个字，换行换成空格。 */

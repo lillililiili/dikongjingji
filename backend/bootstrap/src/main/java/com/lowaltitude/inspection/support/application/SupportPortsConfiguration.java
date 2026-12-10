@@ -66,6 +66,13 @@ public class SupportPortsConfiguration {
             }
 
             @Override
+            public void receptionEnded(UUID customerId, UUID conversationId, UUID messageId, Instant at) {
+                notifications.recordUnlessUnread(new NewNotification(customerId, NotificationCategory.CUSTOMER_SERVICE,
+                        "SUPPORT_RECEPTION_ENDED", "本次接待已结束", PlatformReceptionService.END_MESSAGE,
+                        NotificationTargetType.CONVERSATION, conversationId, null, "support-message:" + messageId, at));
+            }
+
+            @Override
             public void read(UUID customerId, UUID conversationId) {
                 notifications.markTargetRead(customerId, NotificationCategory.CUSTOMER_SERVICE,
                         NotificationTargetType.CONVERSATION, conversationId);

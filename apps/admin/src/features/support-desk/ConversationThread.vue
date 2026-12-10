@@ -170,13 +170,14 @@ async function loadEarlier(): Promise<void> {
 }
 
 async function send(): Promise<void> {
-  if (sending.value || loading.value || !canReply.value) return
+  if (sending.value || !canReply.value) return
   const message = replyError(draft.value)
   problem.value = message ?? ''
   if (message) return
+  const current = revision
   try {
     const sent = await submit(live.reply)
-    if (!sent || !active) return
+    if (!sent || !active || current !== revision) return
     messages.value = mergeMessages(messages.value, [sent])
     await nextTick()
     showLatest()
@@ -259,7 +260,11 @@ defineExpose({ load: live.refresh })
           </div>
           <template v-for="{ message, date, firstOfDay, time } in displayMessages" :key="message.messageId">
             <div v-if="firstOfDay" class="message__day"><span>{{ date }}</span></div>
-            <div class="message" :class="message.mine ? 'message--mine' : 'message--customer'">
+            <div v-if="message.systemEvent === 'RECEPTION_ENDED'" class="system-message" data-testid="desk-system-message">
+              <div class="system-message__meta">系统通知 <time :datetime="message.sentAt">{{ time }}</time></div>
+              <span>{{ message.text }}</span>
+            </div>
+            <div v-else class="message" :class="message.mine ? 'message--mine' : 'message--customer'">
               <span class="message__avatar" aria-hidden="true">
                 <el-icon v-if="message.mine"><Headset /></el-icon>
                 <template v-else>{{ customerInitial }}</template>
@@ -366,6 +371,12 @@ defineExpose({ load: live.refresh })
   font-size: 11px; color: var(--admin-text-secondary); font-variant-numeric: tabular-nums;
 }
 .message__day::before, .message__day::after { content: ''; width: 25px; height: 1px; background: var(--admin-border); }
+.system-message {
+  align-self: center; max-width: min(90%, 540px); padding: 6px 12px;
+  color: var(--admin-text-secondary); text-align: center; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere;
+}
+.system-message__meta { font-size: 12px; font-weight: 600; }
+.system-message__meta time { margin-inline-start: 6px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .message { display: flex; align-items: flex-start; gap: 8px; max-width: min(86%, 640px); }
 .message--customer { align-self: flex-start; }
 .message--mine { align-self: flex-end; flex-direction: row-reverse; }

@@ -25,7 +25,7 @@ type SupportRequest = <T>(input: {
 // The DTOs as they arrive. Fields are read defensively: a row the page cannot draw is dropped
 // rather than drawn wrong.
 interface CounterpartDto { kind?: string; organizationId?: string | null; name?: string }
-interface LastMessageDto { senderSide?: string; kind?: string; preview?: string; sentAt?: string }
+interface LastMessageDto { senderSide?: string; kind?: string; systemEvent?: string | null; preview?: string; sentAt?: string }
 interface ConversationDto {
   conversationId: string
   receptionState?: string | null
@@ -41,6 +41,7 @@ interface MessageDto {
   senderSide?: string
   mine?: boolean
   kind?: string
+  systemEvent?: string | null
   text?: string | null
   card?: CardDto | null
   sentAt?: string
@@ -72,6 +73,7 @@ function toLastMessage(dto: LastMessageDto | null | undefined): SupportLastMessa
   return {
     senderSide: dto.senderSide === 'COUNTERPART' ? 'COUNTERPART' : 'CUSTOMER',
     kind: dto.kind === 'CARD' ? 'CARD' : 'TEXT',
+    systemEvent: dto.systemEvent === 'RECEPTION_ENDED' ? dto.systemEvent : undefined,
     preview: dto.preview ?? '',
     sentAt: dto.sentAt,
   }
@@ -110,6 +112,7 @@ export function toSupportMessage(dto: MessageDto): SupportMessage | null {
     senderSide: dto.senderSide === 'COUNTERPART' ? 'COUNTERPART' : 'CUSTOMER',
     mine: dto.mine === true,
     kind,
+    systemEvent: dto.systemEvent === 'RECEPTION_ENDED' ? dto.systemEvent : undefined,
     text: kind === 'TEXT' ? dto.text ?? '' : null,
     card: kind === 'CARD' ? card : null,
     sentAt: dto.sentAt ?? '',

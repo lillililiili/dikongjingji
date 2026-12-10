@@ -61,6 +61,23 @@ describe('客服会话', () => {
     showError.mockReset()
   })
 
+  it('结束通知按系统消息展示，同文的人工回复仍然显示在聊天气泡内', async () => {
+    const text = '本次接待已结束。如仍需帮助，可以在这里继续留言。'
+    const wrapper = mountThread({ side: 'platform', messages: vi.fn().mockResolvedValue({
+      conversation: { ...CONVERSATION, counterpartKind: 'PLATFORM', unreadCount: 0 },
+      items: [message(1, { senderSide: 'COUNTERPART', mine: true, text }),
+        message(2, { senderSide: 'COUNTERPART', systemEvent: 'RECEPTION_ENDED', text })],
+      hasMore: false,
+    }) })
+    await settle()
+    const notice = wrapper.get('[data-testid="desk-system-message"]')
+    expect(notice.text()).toContain('系统通知')
+    expect(notice.text()).toContain(text)
+    expect(wrapper.get('.message--mine .message__text').text()).toBe(text)
+    expect(wrapper.findAll('.message--customer')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
   it('主管查看别人的平台接待只能读；当前负责人可回复，失去访问权限后立即清空历史和编辑区', async () => {
     const assignment = { state: 'ACTIVE' as const, operatorId: 'agent-b', operatorName: '客服乙',
       canEnd: false, canReply: false, canTransfer: true, version: 2, waitingSince: null }
@@ -85,6 +102,37 @@ describe('客服会话', () => {
     expect(wrapper.find('.message__text').exists()).toBe(false)
     expect(wrapper.get('[data-testid=reception-readonly]').text()).toContain('接待范围')
     wrapper.unmount()
+  })
+
+  it('转交后首次加载已确认可回复，标读尚未完成时立即点击发送也只发送一次', async () => {
+    let finishRead!: (value: DeskConversation) => void
+    const conversation: DeskConversation = {
+      ...CONVERSATION, counterpartKind: 'PLATFORM',
+      assignment: { state: 'ACTIVE', operatorId: 'b', operatorName: '客服乙', canReply: true,
+        canTransfer: true, canEnd: true, waitingSince: null, version: 3 },
+    }
+    const read = vi.fn(() => new Promise<DeskConversation>(resolve => { finishRead = resolve }))
+    const reply = vi.fn().mockResolvedValue(message(2, { senderSide: 'COUNTERPART', mine: true, text: '我来处理' }))
+    const wrapper = mountThread({ side: 'platform', messages: vi.fn().mockResolvedValue({
+      conversation, items: [message(1)], hasMore: false,
+    }), read, reply })
+    try {
+      await settle()
+      expect(read).toHaveBeenCalledOnce()
+      await wrapper.get('textarea').setValue('我来处理')
+      const send = button(wrapper, '发送')
+      expect(send.attributes('disabled')).toBeUndefined()
+      await send.trigger('click')
+      await settle()
+      expect(reply).toHaveBeenCalledExactlyOnceWith('c-1', '我来处理', expect.any(String))
+      await wrapper.get('textarea').setValue('下一条草稿')
+      finishRead({ ...conversation, unreadCount: 0 })
+      await settle()
+      expect(wrapper.get('.message--mine .message__text').text()).toBe('我来处理')
+      expect(wrapper.get('textarea').element.value).toBe('下一条草稿')
+    } finally {
+      wrapper.unmount()
+    }
   })
 
   it('快捷键发送，普通回车和输入法确认不误发，发送中可继续编辑下一条', async () => {

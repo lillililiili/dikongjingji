@@ -101,7 +101,7 @@ class SupportRealtimeTest {
         UUID key = UUID.randomUUID();
         var body = new SupportMessageDraft("你好", null);
         var message = new SupportMessageView(UUID.randomUUID(), 3, SupportSenderSide.CUSTOMER, true,
-                SupportMessageKind.TEXT, "你好", null, OffsetDateTime.now());
+                SupportMessageKind.TEXT, "你好", null, OffsetDateTime.now(), null);
         when(service.send(buyer, conversation, key, body)).thenReturn(new SupportMessageSent(message, true))
                 .thenThrow(new SupportException(SupportException.Error.IDEMPOTENCY_CONFLICT));
         String command = json.writeValueAsString(new SupportSocketHub.Command("send", conversation, key, "你好", null));

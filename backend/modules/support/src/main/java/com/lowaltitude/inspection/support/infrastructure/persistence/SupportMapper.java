@@ -69,7 +69,7 @@ public interface SupportMapper {
                    last_message.card_title last_card_title,
                    c.reception_state, c.reception_owner,
                    owner_agent.display_name reception_owner_name,
-                   c.reception_version, c.waiting_since
+                   c.reception_version, c.waiting_since, last_message.system_event last_system_event
             """ + CONVERSATION_FROM;
 
     @Select(CONVERSATION_COLUMNS + """
@@ -276,7 +276,7 @@ public interface SupportMapper {
                    m.card_ref_id,
                    m.card_title,
                    m.card_subtitle,
-                   m.created_at
+                   m.created_at, m.system_event
             FROM support_message m
             """;
 
@@ -482,7 +482,8 @@ public interface SupportMapper {
             UUID receptionOwner,
             String receptionOwnerName,
             int receptionVersion,
-            OffsetDateTime waitingSince
+            OffsetDateTime waitingSince,
+            String lastSystemEvent
     ) {
     }
 
@@ -497,7 +498,8 @@ public interface SupportMapper {
             UUID cardRefId,
             String cardTitle,
             String cardSubtitle,
-            OffsetDateTime createdAt
+            OffsetDateTime createdAt,
+            String systemEvent
     ) {
     }
 

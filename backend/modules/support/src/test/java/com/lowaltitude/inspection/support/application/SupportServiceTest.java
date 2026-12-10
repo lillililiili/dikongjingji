@@ -56,6 +56,11 @@ class SupportServiceTest {
                 }
 
                 @Override
+                public void receptionEnded(UUID customerId, UUID conversationId, UUID messageId, Instant at) {
+                    notices.add("ended " + customerId + " " + conversationId);
+                }
+
+                @Override
                 public void read(UUID customerId, UUID conversationId) {
                     notices.add("read " + customerId + " " + conversationId);
                 }
@@ -173,7 +178,7 @@ class SupportServiceTest {
             assertThat(item.customer()).isEqualTo(new SupportCustomerView("王女士"));
             assertThat(item.unreadCount()).isEqualTo(2);
             assertThat(item.lastMessage()).isEqualTo(new SupportLastMessageView(SupportSenderSide.CUSTOMER,
-                    SupportMessageKind.TEXT, "物流到哪了？ 今天能到吗", OffsetDateTime.ofInstant(now, ZoneOffset.UTC)));
+                    SupportMessageKind.TEXT, "物流到哪了？ 今天能到吗", OffsetDateTime.ofInstant(now, ZoneOffset.UTC), null));
         });
         // 客户自己发消息不记站内信，只把自己这边算读过。
         assertThat(notices).containsExactly("read " + CUSTOMER + " " + id, "read " + CUSTOMER + " " + id);
@@ -617,7 +622,7 @@ class SupportServiceTest {
                     "PLATFORM".equals(c.kind) && last != null ? "ACTIVE" : null,
                     "PLATFORM".equals(c.kind) && last != null ? SUPPORT_AGENT : null,
                     "PLATFORM".equals(c.kind) && last != null ? "接待客服" : null, 1,
-                    last != null && "CUSTOMER".equals(last.side) ? c.lastMessageAt : null);
+                    last != null && "CUSTOMER".equals(last.side) ? c.lastMessageAt : null, null);
         }
 
         private ConversationRow find(Predicate<Conversation> where) {
@@ -771,7 +776,7 @@ class SupportServiceTest {
 
         private MessageRow messageRow(Message m) {
             return new MessageRow(m.id, m.conversationId, m.seq, m.side, m.kind, m.text, m.cardType, m.cardRefId,
-                    m.cardTitle, m.cardSubtitle, m.createdAt);
+                    m.cardTitle, m.cardSubtitle, m.createdAt, null);
         }
 
         @Override

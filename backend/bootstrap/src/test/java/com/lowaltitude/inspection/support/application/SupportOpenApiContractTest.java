@@ -107,7 +107,7 @@ class SupportOpenApiContractTest {
     void contractIsVersionOneAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("2.0.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("2.1.0");
         assertThat(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth"))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         assertThat(root).doesNotContainKey("security");
@@ -350,7 +350,7 @@ class SupportOpenApiContractTest {
         assertThat(read(NOTIFICATION_CONTRACT))
                 .contains("enum: [SERVICE_PROGRESS, DEMAND_QUOTE, CUSTOMER_SERVICE,")
                 .contains("enum: [INSPECTION_PLAN, INSPECTION_FULFILLMENT, INSPECTION_DELIVERY, DEMAND, CONVERSATION,")
-                .contains("for CUSTOMER_SERVICE it is SUPPORT_REPLIED");
+                .contains("SUPPORT_REPLIED", "SUPPORT_RECEPTION_ENDED");
         assertThat(SupportPortsConfiguration.EVENT_CODE).isEqualTo("SUPPORT_REPLIED");
     }
 

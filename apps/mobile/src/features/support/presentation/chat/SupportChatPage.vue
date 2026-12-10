@@ -45,7 +45,7 @@ const peer = computed(() => (ready.value ? describeChatPeer(ready.value.conversa
 const receptionLabels = {
   WAITING: '已收到消息，正在排队等候客服接入',
   ACTIVE: '客服已接入',
-  ENDED: '本次接待已结束，发消息可继续咨询',
+  ENDED: '本次接待已结束',
 }
 const subtitle = computed(() => {
   if (props.connection === 'reconnecting') return '连接中断，正在重连…'
@@ -241,6 +241,15 @@ watch(lines, (next) => {
           </view>
           <template v-for="line in lines" :key="line.key">
             <text v-if="line.kind === 'TIME'" :id="line.key" class="support-chat__time">{{ line.text }}</text>
+            <view
+              v-else-if="line.kind === 'MESSAGE' && line.message.systemEvent === 'RECEPTION_ENDED'"
+              :id="line.key"
+              class="support-chat__system"
+              data-testid="support-chat-system"
+            >
+              <text class="support-chat__system-label">系统通知</text>
+              <text>{{ line.message.text }}</text>
+            </view>
             <view
               v-else-if="line.kind === 'MESSAGE'"
               :id="line.key"
@@ -492,6 +501,24 @@ button::after {
   font-size: 12px;
   line-height: 17px;
   white-space: nowrap;
+}
+
+.support-chat__system {
+  display: flex;
+  max-width: 90%;
+  align-self: center;
+  flex-direction: column;
+  gap: 2px;
+  color: #536178;
+  text-align: center;
+  font-size: 13px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+
+.support-chat__system-label {
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .support-chat__row {

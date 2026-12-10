@@ -89,7 +89,10 @@ async function confirm() {
       </select>
       <el-button v-if="!loading && !agents.length" link type="primary" @click="loadAgents">重新查询</el-button>
     </template>
-    <p v-else>结束与「{{ customer }}」的本次接待？客户再次发来消息时，系统会重新安排客服。</p>
+    <div v-else class="end-confirmation">
+      <p>确认已处理完「{{ customer }}」的问题？</p>
+      <p>结束本次接待后，系统会在聊天中自动通知客户。</p>
+    </div>
     <p v-if="error" class="action-error" role="alert">{{ error }}</p>
     <template #footer>
       <el-button :disabled="busy" @click="close">取消</el-button>
@@ -103,6 +106,8 @@ async function confirm() {
 .reception-actions { display: flex; align-items: center; gap: 5px; }
 .reception-actions .el-button + .el-button { margin-left: 0; }
 .target-label { display: block; margin-bottom: 8px; }
+.end-confirmation p { margin: 0; line-height: 1.65; }
+.end-confirmation p + p { margin-top: 6px; color: var(--admin-text-secondary); }
 select { width: 100%; min-height: 38px; padding: 6px 10px; font: inherit; border: 1px solid var(--admin-border); border-radius: 5px; color: var(--admin-text); background: var(--admin-surface); }
 .action-error { color: var(--el-color-danger); }
 </style>

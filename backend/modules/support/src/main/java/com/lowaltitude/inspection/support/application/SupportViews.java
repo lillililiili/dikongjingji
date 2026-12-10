@@ -13,7 +13,7 @@ record SupportCounterpartView(SupportCounterpartKind kind, UUID organizationId, 
 
 /** 列表里的最后一条消息：preview 是文字的前 60 个字（换行换成空格）或卡片标题。 */
 record SupportLastMessageView(SupportSenderSide senderSide, SupportMessageKind kind, String preview,
-                              OffsetDateTime sentAt) {
+                              OffsetDateTime sentAt, String systemEvent) {
 }
 
 /** 客户看到的会话。unreadCount 是客户还没读的对方消息条数。 */
@@ -69,7 +69,7 @@ record SupportDeskConversationPageView(int page, int size, long total, boolean h
 record SupportCardView(SupportCardType type, UUID refId, String title, String subtitle) {
 }
 
-/** 一条消息。mine：是不是看的这一边发的。text 和 card 只有一个。 */
+/** 一条消息。系统通知带 systemEvent，双方看到的 mine 均为 false。text 和 card 只有一个。 */
 record SupportMessageView(
         UUID messageId,
         int seq,
@@ -78,7 +78,8 @@ record SupportMessageView(
         SupportMessageKind kind,
         String text,
         SupportCardView card,
-        OffsetDateTime sentAt
+        OffsetDateTime sentAt,
+        String systemEvent
 ) {
 }
 

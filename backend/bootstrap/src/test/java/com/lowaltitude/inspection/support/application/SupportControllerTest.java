@@ -164,7 +164,7 @@ class SupportControllerTest {
     @Test
     void conversationsMessagesAndReadingAreTheCustomersOwn() throws Exception {
         SupportLastMessageView last = new SupportLastMessageView(SupportSenderSide.COUNTERPART, SupportMessageKind.TEXT,
-                "收到订单，有什么可以帮你？", NOW);
+                "收到订单，有什么可以帮你？", NOW, null);
         when(service.conversations(SUBJECT, 2, 10)).thenReturn(new SupportConversationPageView(2, 10, 11, false, 3,
                 List.of(conversation(3, last))));
         when(service.messages(SUBJECT, CONVERSATION, 21, 10)).thenReturn(new SupportMessagePageView(conversation(3, last),
@@ -176,7 +176,7 @@ class SupportControllerTest {
         mockMvc.perform(get("/api/v1/conversations?page=2&size=10").principal(customer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.unreadCount").value(3))
-                .andExpect(jsonPath("$.items[0].lastMessage.length()").value(4))
+                .andExpect(jsonPath("$.items[0].lastMessage.length()").value(5))
                 .andExpect(jsonPath("$.items[0].lastMessage.senderSide").value("COUNTERPART"))
                 .andExpect(jsonPath("$.items[0].lastMessage.preview").value("收到订单，有什么可以帮你？"))
                 .andExpect(jsonPath("$.items[0].unreadCount").value(3));
@@ -185,7 +185,7 @@ class SupportControllerTest {
                 .andExpect(jsonPath("$.length()").value(4))
                 .andExpect(jsonPath("$.hasMore").value(true))
                 .andExpect(jsonPath("$.nextBefore").value(19))
-                .andExpect(jsonPath("$.items[0].length()").value(8))
+                .andExpect(jsonPath("$.items[0].length()").value(9))
                 .andExpect(jsonPath("$.items[0].kind").value("CARD"))
                 .andExpect(jsonPath("$.items[0].card.type").value("MALL_ORDER"))
                 .andExpect(jsonPath("$.items[0].card.refId").value(ORDER.toString()))
@@ -442,17 +442,17 @@ class SupportControllerTest {
     private static SupportDeskConversationView deskConversation(int unread) {
         return new SupportDeskConversationView(CONVERSATION, SupportCounterpartKind.MERCHANT,
                 new SupportCustomerView("王女士"),
-                new SupportLastMessageView(SupportSenderSide.CUSTOMER, SupportMessageKind.TEXT, "在吗", NOW), unread, NOW);
+                new SupportLastMessageView(SupportSenderSide.CUSTOMER, SupportMessageKind.TEXT, "在吗", NOW, null), unread, NOW);
     }
 
     private static SupportMessageView card(SupportSenderSide side, boolean mine) {
         return new SupportMessageView(MESSAGE, 20, side, mine, SupportMessageKind.CARD, null,
-                new SupportCardView(SupportCardType.MALL_ORDER, ORDER, "编程机器人探索套装", "已发货 · 实付 ¥1,299"), NOW);
+                new SupportCardView(SupportCardType.MALL_ORDER, ORDER, "编程机器人探索套装", "已发货 · 实付 ¥1,299"), NOW, null);
     }
 
     private static SupportMessageView text(SupportSenderSide side, boolean mine) {
         return new SupportMessageView(UUID.randomUUID(), 21, side, mine, SupportMessageKind.TEXT,
-                "收到订单，有什么可以帮你？", null, NOW);
+                "收到订单，有什么可以帮你？", null, NOW, null);
     }
 
     private static TestingAuthenticationToken signedIn(UUID subjectId, UUID organizationId, String role) {

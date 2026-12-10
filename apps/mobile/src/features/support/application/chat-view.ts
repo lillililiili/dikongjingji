@@ -95,11 +95,11 @@ export interface ConversationRow {
 
 export function toConversationRow(conversation: SupportConversation, now: Date): ConversationRow {
   const last = conversation.lastMessage
-  const mine = last?.senderSide === 'CUSTOMER'
+  const prefix = last?.systemEvent === 'RECEPTION_ENDED' ? '系统通知：' : last?.senderSide === 'CUSTOMER' ? '我：' : ''
   return {
     conversationId: conversation.conversationId,
     title: conversation.counterpart.name,
-    preview: last ? `${mine ? '我：' : ''}${last.kind === 'CARD' ? `[卡片] ${last.preview}` : last.preview}` : '',
+    preview: last ? `${prefix}${last.kind === 'CARD' ? `[卡片] ${last.preview}` : last.preview}` : '',
     time: last ? formatMessageTime(last.sentAt, now) : '',
     at: last?.sentAt ?? conversation.createdAt,
     unreadCount: conversation.unreadCount,

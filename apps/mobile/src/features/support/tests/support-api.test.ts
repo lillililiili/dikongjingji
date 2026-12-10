@@ -38,6 +38,22 @@ describe('support api', () => {
     expect(opened.counterpart.organizationId).toBeNull()
   })
 
+  it('keeps the server event on the history and inbox preview, even when a person sent identical text', async () => {
+    const text = '本次接待已结束。如仍需帮助，可以在这里继续留言。'
+    const sentAt = '2026-12-10T02:00:00Z'
+    const lastMessage = { senderSide: 'COUNTERPART', kind: 'TEXT', systemEvent: 'RECEPTION_ENDED', preview: text, sentAt }
+    const conversation = { ...conversationDto, counterpart: { kind: 'PLATFORM', name: '平台客服' }, receptionState: 'ENDED', lastMessage }
+    const message = { senderSide: 'COUNTERPART', mine: false, kind: 'TEXT', text, sentAt }
+    const api = createSupportApi(vi.fn().mockResolvedValue({ conversation, items: [
+      { ...message, messageId: 'manual', seq: 1 },
+      { ...message, messageId: 'automatic', seq: 2, systemEvent: 'RECEPTION_ENDED' },
+    ] }))
+    const page = await api.loadMessages('t', ID, null, 20)
+    expect(page.items[0]?.systemEvent).toBeUndefined()
+    expect(page.items[1]).toMatchObject({ mine: false, text, systemEvent: 'RECEPTION_ENDED' })
+    expect(toConversationRow(page.conversation, new Date(sentAt)).preview).toBe(`系统通知：${text}`)
+  })
+
   it('reads a page of messages and drops what it cannot draw', async () => {
     const request = vi.fn().mockResolvedValue({
       conversation: conversationDto,
