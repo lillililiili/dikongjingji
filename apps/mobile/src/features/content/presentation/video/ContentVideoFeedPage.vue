@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, ref, watch } from 'vue'
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import ShareSheet from '@/shared/share/ShareSheet.vue'
 import type { ShareTarget } from '@/shared/share/share-link'
@@ -18,10 +18,13 @@ import {
 import {
   VIDEO_AUTHOR_BADGES,
   VIDEO_AVATAR_COLOR,
+  VIDEO_CAPTION_LINE_HEIGHT_PX,
   formatVideoCount,
   formatVideoTags,
+  isVideoCaptionOverflow,
   nameInitial,
   videoEntry,
+  videoFeedMediaFit,
   type VideoEntryView,
 } from '../../application/video-view'
 import { contentLinkedApis } from '../../data/content-linked-apis'
@@ -61,6 +64,9 @@ const playbackFailed = ref(false)
 const muted = ref(true)
 const progress = ref(0)
 const shareTarget = ref<ShareTarget | null>(null)
+const captionExpanded = ref(false)
+const captionOverflow = ref(false)
+let unmounted = false
 // The entry card of each video, read once from its module (undefined while reading, null: none).
 const entries = ref<Record<string, VideoEntryView | null>>({})
 
@@ -95,6 +101,8 @@ const sheet = createCommentSheet({
 const current = computed<ContentVideo | null>(() => currentVideo(state.value))
 const source = computed(() => (current.value ? current.value.playUrl : null))
 const poster = computed(() => (current.value ? current.value.coverImage : null))
+const mediaFit = computed(() => videoFeedMediaFit(current.value?.orientation ?? 'PORTRAIT'))
+const captionText = computed(() => (current.value ? (current.value.caption ?? current.value.title).trim() : ''))
 const entry = computed(() => (current.value ? entries.value[current.value.videoId] : undefined))
 const canFollow = computed(() => Boolean(current.value?.author.organizationId))
 const atStart = computed(() => state.value.index === 0)
@@ -208,11 +216,58 @@ function share(): void {
   }
 }
 
-// Each new video starts playing from the beginning, and its entry card is read once.
+// Each new video starts playing from the beginning, resets caption expansion, and reads its entry card once.
+function measureCaptionOverflow(): void {
+  const video = current.value
+  if (unmounted || !video || typeof uni === 'undefined' || typeof uni.createSelectorQuery !== 'function') {
+    captionOverflow.value = false
+    return
+  }
+  const measuredVideoId = video.videoId
+  const query = uni.createSelectorQuery().in(instance?.proxy)
+  query.select('.feed__caption-measure').boundingClientRect()
+  query.select('.feed__caption-line-ref').boundingClientRect()
+  query.exec((rects) => {
+    if (unmounted || current.value?.videoId !== measuredVideoId) return
+    const [fullRect, lineRect] = Array.isArray(rects) ? rects : []
+    const fullHeight = typeof fullRect?.height === 'number' ? fullRect.height : 0
+    const singleLineHeight = typeof lineRect?.height === 'number' && lineRect.height > 0
+      ? lineRect.height
+      : VIDEO_CAPTION_LINE_HEIGHT_PX
+    captionOverflow.value = isVideoCaptionOverflow(fullHeight, singleLineHeight)
+  })
+}
+
+function scheduleCaptionMeasure(): void {
+  void nextTick(() => {
+    measureCaptionOverflow()
+  })
+}
+
+function onCaptionTouchStop(event: TouchEvent): void {
+  if (captionExpanded.value && captionOverflow.value) event.stopPropagation()
+}
+
+onMounted(() => {
+  if (typeof uni !== 'undefined' && typeof uni.onWindowResize === 'function') {
+    uni.onWindowResize(scheduleCaptionMeasure)
+  }
+  scheduleCaptionMeasure()
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+  if (typeof uni !== 'undefined' && typeof uni.offWindowResize === 'function') {
+    uni.offWindowResize(scheduleCaptionMeasure)
+  }
+})
+
 watch(() => current.value?.videoId, (videoId) => {
   progress.value = 0
   playing.value = false
   playbackFailed.value = false
+  captionExpanded.value = false
+  captionOverflow.value = false
   const video = current.value
   if (!videoId || !video || videoId in entries.value) return
   const first = video.refs[0]
@@ -224,6 +279,10 @@ watch(() => current.value?.videoId, (videoId) => {
     entries.value = { ...entries.value, [videoId]: videoEntry(views[0]) }
   })
 })
+
+watch([() => current.value?.videoId, captionText], () => {
+  scheduleCaptionMeasure()
+}, { immediate: true })
 
 load(props.startVideoId, props.feed)
 </script>
@@ -239,7 +298,7 @@ load(props.startVideoId, props.feed)
     @touchend="onTouchEnd"
   >
     <template v-if="current">
-      <!-- The board VideoFeed fills the screen; a landscape clip is cropped, not letterboxed. -->
+      <!-- Portrait clips fill the vertical screen; landscape clips fit width with top/bottom black bars. -->
       <video
         v-if="source && !playbackFailed"
         :id="PLAYER_ID"
@@ -255,13 +314,13 @@ load(props.startVideoId, props.feed)
         :show-center-play-btn="false"
         :show-fullscreen-btn="false"
         :enable-progress-gesture="false"
-        object-fit="cover"
+        :object-fit="mediaFit.videoObjectFit"
         @play="playing = true"
         @pause="playing = false"
         @error="playbackFailed = true"
         @timeupdate="onTime"
       />
-      <image v-else-if="poster" class="feed__media" :src="poster.url" mode="aspectFill" />
+      <image v-else-if="poster" class="feed__media" :src="poster.url" :mode="mediaFit.posterImageMode" />
       <view class="feed__shade" />
     </template>
 
@@ -361,16 +420,72 @@ load(props.startVideoId, props.feed)
       </view>
 
       <view class="feed__info">
+        <view class="feed__caption-line-ref" aria-hidden="true">
+          <text class="feed__caption-text">测</text>
+        </view>
+        <view class="feed__caption-measure" aria-hidden="true">
+          <text class="feed__caption-text">{{ captionText }}</text>
+        </view>
         <button class="feed__author" data-testid="video-feed-author-name" @click="openAuthor">
           <text>@{{ current.author.name }}</text>
           <text class="feed__badge">{{ VIDEO_AUTHOR_BADGES[current.author.kind] }}</text>
           <text v-if="current.sponsored" class="feed__badge" data-testid="content-sponsored">广告</text>
           <text v-if="current.sample" class="feed__badge" data-testid="content-sample">示例</text>
         </button>
-        <button class="feed__caption" data-testid="video-feed-caption" @click="openDetail">
-          <text class="feed__caption-text">{{ current.caption ?? current.title }}</text>
+        <view
+          class="feed__caption"
+          role="button"
+          tabindex="0"
+          data-testid="video-feed-caption"
+          @click="openDetail"
+          @keydown.enter.prevent="openDetail"
+          @keydown.space.prevent="openDetail"
+        >
+          <view
+            :class="[
+              'feed__caption-body',
+              {
+                'feed__caption-body--collapsed': captionOverflow && !captionExpanded,
+                'feed__caption-body--expanded': captionOverflow && captionExpanded,
+              },
+            ]"
+            @touchstart="onCaptionTouchStop"
+            @touchmove="onCaptionTouchStop"
+            @touchend="onCaptionTouchStop"
+          >
+            <template v-if="captionOverflow && !captionExpanded">
+              <view class="feed__caption-float-spacer" aria-hidden="true" />
+              <button
+                class="feed__caption-toggle feed__caption-toggle--expand"
+                hover-class="none"
+                data-testid="video-feed-caption-expand"
+                aria-label="展开简介"
+                aria-expanded="false"
+                @click.stop="captionExpanded = true"
+                @keydown.enter.stop
+                @keydown.space.stop
+              >
+                <text class="feed__caption-ellipsis" aria-hidden="true">… </text>
+                <text class="feed__caption-toggle-label">展开</text>
+              </button>
+            </template>
+            <text class="feed__caption-text">{{ captionText }}</text>
+            <button
+              v-if="captionOverflow && captionExpanded"
+              class="feed__caption-toggle feed__caption-toggle--collapse"
+              hover-class="none"
+              data-testid="video-feed-caption-collapse"
+              aria-label="收起简介"
+              aria-expanded="true"
+              @click.stop="captionExpanded = false"
+              @keydown.enter.stop
+              @keydown.space.stop
+            >
+              <text class="feed__caption-toggle-label">收起</text>
+            </button>
+          </view>
           <text v-if="current.tags.length" class="feed__tags">{{ formatVideoTags(current.tags) }}</text>
-        </button>
+        </view>
         <button v-if="entry" class="feed__entry" data-testid="video-feed-entry" @click="emit('open', entry.url)">
           <view class="feed__entry-icon"><LineIcon :d="entry.icon" :size="15" color="#ffffff" :stroke-width="2" /></view>
           <view class="feed__entry-copy">
@@ -694,10 +809,100 @@ button::after {
   flex-direction: column;
   gap: 8px;
   color: #ffffff;
+  cursor: pointer;
+}
+
+.feed__caption-measure,
+.feed__caption-line-ref {
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+  font-size: 14px;
+  line-height: 20px;
+  word-break: break-word;
+}
+
+.feed__caption-line-ref {
+  white-space: nowrap;
+}
+
+.feed__caption-body {
+  display: block;
+  font-size: 14px;
+  line-height: 20px;
+  word-break: break-word;
+}
+
+.feed__caption-body--collapsed {
+  max-height: 40px;
+  overflow: hidden;
+}
+
+.feed__caption-body--expanded {
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.feed__caption-float-spacer {
+  float: right;
+  width: 0;
+  height: 20px;
 }
 
 .feed__caption-text {
   font-size: 14px;
+  line-height: 20px;
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.feed__caption-toggle {
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.feed__caption-toggle::after {
+  border: 0;
+  content: none;
+}
+
+.feed__caption-toggle--expand {
+  float: right;
+  clear: both;
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  padding-left: 4px;
+}
+
+.feed__caption-toggle--collapse {
+  display: inline-block;
+  height: 20px;
+  margin-left: 6px;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.feed__caption-ellipsis {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.feed__caption-toggle-label {
+  color: #ffb27a;
+  font-size: 13px;
+  font-weight: 600;
   line-height: 20px;
 }
 

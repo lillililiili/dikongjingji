@@ -4,14 +4,19 @@ import type { ContentRefView } from '../application/content-refs'
 import { createDiscoverFeedSource } from '../application/discover-feed'
 import { isWaterfallChannel } from '../application/content-view'
 import {
+  VIDEO_CAPTION_COLLAPSED_LINES,
+  VIDEO_CAPTION_LINE_HEIGHT_PX,
   formatCommentTime,
   formatPlayerClock,
   formatVideoCount,
   formatVideoDuration,
   formatVideoTags,
+  isVideoCaptionOverflow,
   videoEntry,
+  videoFeedMediaFit,
 } from '../application/video-view'
 import type { ContentFeedPage } from '../domain/content'
+import videoFeedSource from '../presentation/video/ContentVideoFeedPage.vue?raw'
 import { CITY, articleCard } from './content-fixtures'
 
 function refView(overrides: Partial<ContentRefView> = {}): ContentRefView {
@@ -66,6 +71,48 @@ describe('video view', () => {
     expect(formatCommentTime('2026-11-20T09:15:00Z', now)).toBe('45 分钟前')
     expect(formatCommentTime('2026-11-20T08:00:00Z', now)).toBe('2 小时前')
     expect(formatCommentTime('2026-11-01T18:00:00Z', now)).toBe('11/02')
+  })
+
+  it('fills the vertical feed for portrait clips and letterboxes landscape clips without cropping', () => {
+    expect(videoFeedMediaFit('PORTRAIT')).toEqual({
+      videoObjectFit: 'cover',
+      posterImageMode: 'aspectFill',
+    })
+    expect(videoFeedMediaFit('LANDSCAPE')).toEqual({
+      videoObjectFit: 'contain',
+      posterImageMode: 'aspectFit',
+    })
+    expect(videoFeedSource).not.toContain('object-fit="cover"')
+    expect(videoFeedSource).not.toContain('mode="aspectFill"')
+    expect(videoFeedSource).toContain(':object-fit="mediaFit.videoObjectFit"')
+    expect(videoFeedSource).toContain(':mode="mediaFit.posterImageMode"')
+  })
+
+  it('detects captions longer than two lines and wires inline expand and collapse buttons without nested buttons', () => {
+    expect(VIDEO_CAPTION_LINE_HEIGHT_PX).toBe(20)
+    expect(VIDEO_CAPTION_COLLAPSED_LINES).toBe(2)
+    expect(isVideoCaptionOverflow(0)).toBe(false)
+    expect(isVideoCaptionOverflow(Number.NaN)).toBe(false)
+    expect(isVideoCaptionOverflow(20)).toBe(false)
+    expect(isVideoCaptionOverflow(40)).toBe(false)
+    expect(isVideoCaptionOverflow(43.5)).toBe(false)
+    expect(isVideoCaptionOverflow(60)).toBe(true)
+    // System font zoom (e.g. 24px per line): 2 lines (48px) must still not show 展开, 3 lines (72px) must.
+    expect(isVideoCaptionOverflow(48, 24)).toBe(false)
+    expect(isVideoCaptionOverflow(72, 24)).toBe(true)
+
+    const styleSection = videoFeedSource.slice(videoFeedSource.indexOf('<style'))
+    const measureStyleMatch = styleSection.match(/\.feed__caption-measure[^{]*\{([^}]*)\}/)
+    expect(measureStyleMatch?.[1] ?? '').toContain('font-size: 14px;')
+    expect(measureStyleMatch?.[1] ?? '').toContain('line-height: 20px;')
+    expect(videoFeedSource).toContain('feed__caption-line-ref')
+
+    expect(videoFeedSource).not.toContain('<button class="feed__caption"')
+    expect(videoFeedSource).toContain('data-testid="video-feed-caption"')
+    expect(videoFeedSource).toContain('data-testid="video-feed-caption-expand"')
+    expect(videoFeedSource).toContain('data-testid="video-feed-caption-collapse"')
+    expect(videoFeedSource).toContain('@click.stop="captionExpanded = true"')
+    expect(videoFeedSource).toContain('@click.stop="captionExpanded = false"')
   })
 })
 

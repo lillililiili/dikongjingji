@@ -1,6 +1,11 @@
 import { padTwo, toBeijingParts } from '../../../shared/time/beijing-time'
 
-import type { ContentAuthorKind, ContentCommentReportReason, ContentRefType } from '../domain/content'
+import type {
+  ContentAuthorKind,
+  ContentCommentReportReason,
+  ContentRefType,
+  ContentVideoOrientation,
+} from '../domain/content'
 import type { ContentRefView } from './content-refs'
 
 // What the video pages print (boards Discover, VideoFeed, ContentVideo).
@@ -94,4 +99,30 @@ export function nameInitial(name: string): string {
 /** "#编程机器人 #少儿编程". */
 export function formatVideoTags(tags: readonly string[]): string {
   return tags.map((tag) => `#${tag}`).join(' ')
+}
+
+export interface VideoFeedMediaFit {
+  videoObjectFit: 'contain' | 'cover'
+  posterImageMode: 'aspectFit' | 'aspectFill'
+}
+
+/** Portrait clips fill the vertical stream; landscape clips fit width with top/bottom black bars. */
+export function videoFeedMediaFit(orientation: ContentVideoOrientation): VideoFeedMediaFit {
+  return orientation === 'LANDSCAPE'
+    ? { videoObjectFit: 'contain', posterImageMode: 'aspectFit' }
+    : { videoObjectFit: 'cover', posterImageMode: 'aspectFill' }
+}
+
+export const VIDEO_CAPTION_LINE_HEIGHT_PX = 20
+export const VIDEO_CAPTION_COLLAPSED_LINES = 2
+const VIDEO_CAPTION_OVERFLOW_TOLERANCE_PX = 4
+
+/** True when a caption's full rendered height exceeds the 2-line collapsed box in VideoFeed. */
+export function isVideoCaptionOverflow(
+  measuredHeightPx: number,
+  lineHeightPx: number = VIDEO_CAPTION_LINE_HEIGHT_PX,
+  collapsedLines: number = VIDEO_CAPTION_COLLAPSED_LINES,
+): boolean {
+  if (!Number.isFinite(measuredHeightPx) || measuredHeightPx <= 0) return false
+  return measuredHeightPx > lineHeightPx * collapsedLines + VIDEO_CAPTION_OVERFLOW_TOLERANCE_PX
 }
