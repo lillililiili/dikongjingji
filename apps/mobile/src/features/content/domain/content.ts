@@ -180,6 +180,8 @@ export interface ContentVideo {
 export interface ContentVideoPage {
   feed: ContentVideoFeed
   items: ContentVideo[]
+  // null: nothing before these.
+  prevCursor?: string | null
   // null: nothing after these.
   nextCursor: string | null
 }

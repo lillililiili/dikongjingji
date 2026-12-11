@@ -46,7 +46,13 @@ interface VideoDto {
   followingAuthor?: boolean
 }
 
-interface VideoPageDto { cityCode: string; feed: ContentVideoFeed; items?: VideoDto[]; nextCursor?: string | null }
+interface VideoPageDto {
+  cityCode: string
+  feed: ContentVideoFeed
+  items?: VideoDto[]
+  prevCursor?: string | null
+  nextCursor?: string | null
+}
 interface LikeDto { videoId: string; liked: boolean; likeCount: number }
 interface FollowDto { organizationId: string; following: boolean }
 interface CommentDto {
@@ -64,9 +70,10 @@ interface ReportDto { commentId: string; reason: ContentCommentReportReason; rep
 export interface StreamQuery {
   cityCode: string
   feed: ContentVideoFeed
-  // Where the stream starts (the card tapped on 发现); ignored when a cursor is given.
+  // Where the stream starts (the card tapped on 发现); ignored when cursor or before is given.
   startVideoId: string | null
   cursor: string | null
+  before?: string | null
   size: number
 }
 
@@ -151,11 +158,13 @@ export function createContentVideoApi(request: VideoRequest): ContentVideoApi {
 
   return {
     async loadStream(stream, accessToken) {
+      const before = stream.before ?? null
       const parameters = query({
         cityCode: stream.cityCode,
         feed: stream.feed,
-        startVideoId: stream.cursor ? null : stream.startVideoId,
+        startVideoId: stream.cursor || before ? null : stream.startVideoId,
         cursor: stream.cursor,
+        before,
         size: stream.size,
       })
       // The following stream is the signed-in account's own: never retried without the token.
@@ -170,6 +179,7 @@ export function createContentVideoApi(request: VideoRequest): ContentVideoApi {
           seen.add(item.videoId)
           return true
         }).map(toContentVideo),
+        prevCursor: dto.prevCursor?.trim() || null,
         nextCursor: dto.nextCursor?.trim() || null,
       }
     },

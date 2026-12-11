@@ -92,6 +92,12 @@ describe('content video api', () => {
       .rejects.toMatchObject({ status: 401 })
     expect(request).toHaveBeenCalledTimes(1)
     expect(request.mock.calls[0][0].url).toBe(`/api/v1/content/videos?cityCode=${CITY}&feed=FOLLOWING&cursor=c1&size=5`)
+
+    request.mockResolvedValueOnce({ cityCode: CITY, feed: 'RECOMMEND', items: [videoDto()], prevCursor: ' p0 ', nextCursor: null })
+    const above = await api.loadStream({ cityCode: CITY, feed: 'RECOMMEND', startVideoId: VIDEO, cursor: null, before: 'p1', size: 5 }, null)
+    expect(request.mock.calls[1][0].url).toBe(`/api/v1/content/videos?cityCode=${CITY}&feed=RECOMMEND&before=p1&size=5`)
+    expect(above.prevCursor).toBe('p0')
+    expect(above.nextCursor).toBeNull()
   })
 
   it('likes, follows, comments and reports with the token and the idempotency key', async () => {

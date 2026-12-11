@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
@@ -102,12 +103,18 @@ public class ContentVideoService {
     }
 
     /**
-     * 视频流的一段。cursor 优先于 startVideoId；都没有时从头开始。startVideoId 不在这个流里（下线了、不是这个城市、
-     * 关注流里没关注它的机构）时是 404：页面说清楚，而不是悄悄从头放。
+     * 视频流的一段。cursor 与 before 互斥且优先于 startVideoId；都没有时从头开始。startVideoId 不在这个流里
+     * （下线了、不是这个城市、关注流里没关注它的机构）时是 404：页面说清楚，而不是悄悄从头放。
      */
     @Transactional(readOnly = true)
     public ContentVideoPageView stream(String cityCode, String feedCode, UUID startVideoId, String cursor, Integer size,
                                        ContentActor viewer) {
+        return stream(cityCode, feedCode, startVideoId, cursor, null, size, viewer);
+    }
+
+    @Transactional(readOnly = true)
+    public ContentVideoPageView stream(String cityCode, String feedCode, UUID startVideoId, String cursor,
+                                       String before, Integer size, ContentActor viewer) {
         String city = ContentReadService.requireCity(cityCode);
         ContentVideoFeed feed = feedCode == null || feedCode.isBlank()
                 ? ContentVideoFeed.RECOMMEND
@@ -116,6 +123,11 @@ public class ContentVideoService {
         if (limit < 1 || limit > MAX_STREAM_SIZE) {
             throw new IllegalArgumentException("size is invalid");
         }
+        boolean hasCursor = cursor != null && !cursor.isBlank();
+        boolean hasBefore = before != null && !before.isBlank();
+        if (hasCursor && hasBefore) {
+            throw new IllegalArgumentException("cursor and before cannot both be set");
+        }
         UUID viewerId = viewerId(viewer);
         if (feed == ContentVideoFeed.FOLLOWING && viewerId == null) {
             throw new ContentException(Error.UNAUTHORIZED);
@@ -123,16 +135,30 @@ public class ContentVideoService {
         UUID followerId = feed == ContentVideoFeed.FOLLOWING ? viewerId : null;
         OffsetDateTime now = now();
 
+        if (hasBefore) {
+            StreamKey anchor = StreamKey.decode(before);
+            List<VideoRow> asc = mapper.findStreamBefore(city, now, viewerId, followerId,
+                    anchor.rank(), anchor.publishedAt(), anchor.id(), limit + 1);
+            boolean morePrev = asc.size() > limit;
+            List<VideoRow> page = new ArrayList<>(morePrev ? asc.subList(0, limit) : asc);
+            Collections.reverse(page);
+            String prev = morePrev ? keyOf(page.get(0)).encode() : null;
+            String next = !page.isEmpty() && hasVideoAfter(city, now, viewerId, followerId, page.get(page.size() - 1))
+                    ? keyOf(page.get(page.size() - 1)).encode()
+                    : null;
+            return new ContentVideoPageView(city, feed, page.stream().map(this::view).toList(), prev, next);
+        }
+
         StreamKey after = null;
         boolean inclusive = false;
-        if (cursor != null && !cursor.isBlank()) {
+        if (hasCursor) {
             after = StreamKey.decode(cursor);
         } else if (startVideoId != null) {
             VideoRow start = mapper.findVideo(startVideoId, city, now, viewerId);
             if (start == null || (followerId != null && !start.followingAuthor())) {
                 throw new ContentNotFoundException();
             }
-            after = new StreamKey(start.videoRank(), start.publishedAt(), start.id());
+            after = keyOf(start);
             inclusive = true;
         }
 
@@ -143,12 +169,26 @@ public class ContentVideoService {
                 inclusive, limit + 1);
         boolean more = rows.size() > limit;
         List<VideoRow> page = more ? rows.subList(0, limit) : rows;
-        String next = null;
-        if (more) {
-            VideoRow last = page.get(page.size() - 1);
-            next = new StreamKey(last.videoRank(), last.publishedAt(), last.id()).encode();
-        }
-        return new ContentVideoPageView(city, feed, page.stream().map(this::view).toList(), next);
+        String prev = after != null && !page.isEmpty()
+                && hasVideoBefore(city, now, viewerId, followerId, page.get(0))
+                ? keyOf(page.get(0)).encode()
+                : null;
+        String next = more ? keyOf(page.get(page.size() - 1)).encode() : null;
+        return new ContentVideoPageView(city, feed, page.stream().map(this::view).toList(), prev, next);
+    }
+
+    private boolean hasVideoBefore(String city, OffsetDateTime now, UUID viewerId, UUID followerId, VideoRow first) {
+        return !mapper.findStreamBefore(city, now, viewerId, followerId,
+                first.videoRank(), first.publishedAt(), first.id(), 1).isEmpty();
+    }
+
+    private boolean hasVideoAfter(String city, OffsetDateTime now, UUID viewerId, UUID followerId, VideoRow last) {
+        return !mapper.findStream(city, now, viewerId, followerId,
+                last.videoRank(), last.publishedAt(), last.id(), false, 1).isEmpty();
+    }
+
+    private static StreamKey keyOf(VideoRow row) {
+        return new StreamKey(row.videoRank(), row.publishedAt(), row.id());
     }
 
     @Transactional(readOnly = true)

@@ -50,6 +50,8 @@ class ContentVideoMapperContractTest {
                 .contains("CAST(#{afterRank} AS integer)")
                 .contains("CAST(#{afterPublishedAt} AS timestamptz)")
                 .contains("CAST(#{inclusive} AS boolean)");
+        assertThat(normalized(sql("findStreamBefore")))
+                .contains("CAST(#{followerId} AS uuid) IS NULL");
         assertThat(normalized(ContentVideoMapper.VIDEO_COLUMNS)).contains("l.account_id = CAST(#{viewerId} AS uuid)")
                 .contains("f.account_id = CAST(#{viewerId} AS uuid)");
     }
@@ -64,6 +66,10 @@ class ContentVideoMapperContractTest {
                         + " CAST(#{afterPublishedAt} AS timestamptz), CAST(#{afterId} AS uuid))")
                 .contains("OR (CAST(#{inclusive} AS boolean) AND a.id = CAST(#{afterId} AS uuid))")
                 .endsWith(ORDER + " LIMIT #{limit}");
+        assertThat(normalized(sql("findStreamBefore")))
+                .contains("WHERE " + VISIBLE_VIDEO)
+                .contains("(a.video_rank, a.published_at, a.id) > (#{beforeRank}, #{beforePublishedAt}, #{beforeId})")
+                .endsWith("ORDER BY a.video_rank ASC, a.published_at ASC, a.id ASC LIMIT #{limit}");
         // 写操作和评论列表看的是“已发布的视频”，不看城市。
         assertThat(normalized(sql("findPublishedVideo"))).contains("a.kind = 'VIDEO' AND a.status = 'PUBLISHED'"
                 + " AND a.published_at <= #{now}").doesNotContain("city_code");

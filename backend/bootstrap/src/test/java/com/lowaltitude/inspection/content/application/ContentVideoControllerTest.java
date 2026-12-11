@@ -65,14 +65,15 @@ class ContentVideoControllerTest {
 
     @Test
     void theStreamPassesItsParametersAndTheViewer() throws Exception {
-        when(service.stream("370500", "FOLLOWING", VIDEO, "abc", 3, new ContentActor(SUBJECT, null)))
-                .thenReturn(new ContentVideoPageView("370500", ContentVideoFeed.FOLLOWING, List.of(video()), "next"));
+        when(service.stream("370500", "FOLLOWING", VIDEO, "abc", null, 3, new ContentActor(SUBJECT, null)))
+                .thenReturn(new ContentVideoPageView("370500", ContentVideoFeed.FOLLOWING, List.of(video()), "prev", "next"));
 
         mockMvc.perform(get("/api/v1/content/videos?cityCode=370500&feed=FOLLOWING&startVideoId=" + VIDEO
                         + "&cursor=abc&size=3").principal(customer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$.length()").value(5))
                 .andExpect(jsonPath("$.feed").value("FOLLOWING"))
+                .andExpect(jsonPath("$.prevCursor").value("prev"))
                 .andExpect(jsonPath("$.nextCursor").value("next"))
                 .andExpect(jsonPath("$.items[0].length()").value(18))
                 .andExpect(jsonPath("$.items[0].orientation").value("LANDSCAPE"))

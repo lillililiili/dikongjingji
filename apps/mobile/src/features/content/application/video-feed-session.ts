@@ -42,7 +42,9 @@ export interface VideoFeedState {
   startVideoId: string | null
   items: ContentVideo[]
   index: number
+  prevCursor: string | null
   nextCursor: string | null
+  loadingPrev: boolean
   loadingMore: boolean
 }
 
@@ -51,7 +53,18 @@ export function emptyVideoFeed(
   cityCode: string,
   startVideoId: string | null = null,
 ): VideoFeedState {
-  return { status: 'loading', feed, cityCode, startVideoId, items: [], index: 0, nextCursor: null, loadingMore: false }
+  return {
+    status: 'loading',
+    feed,
+    cityCode,
+    startVideoId,
+    items: [],
+    index: 0,
+    prevCursor: null,
+    nextCursor: null,
+    loadingPrev: false,
+    loadingMore: false,
+  }
 }
 
 export function currentVideo(state: VideoFeedState): ContentVideo | null {
@@ -78,19 +91,20 @@ export interface VideoFeedOptions {
 export interface VideoFeedSession {
   load(feed: ContentVideoFeed, cityCode: string, startVideoId: string | null): Promise<void>
   next(): Promise<void>
-  prev(): void
+  prev(): Promise<void>
   toggleLike(): Promise<void>
   toggleFollow(): Promise<void>
   /** A comment was posted from the sheet: the count on the side follows. */
   commentAdded(videoId: string): void
 }
 
-/** Loads more when the current one is this close to the end. */
+/** Loads more when the current one is this close to either end. */
 const PRELOAD_DISTANCE = 1
 
 export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSession {
   const size = options.pageSize ?? CONTENT_VIDEO_STREAM_SIZE
   let revision = 0
+  let pendingPrevPage: Promise<void> = Promise.resolve()
   let pendingPage: Promise<void> = Promise.resolve()
   const pendingLikes = new Set<string>()
   const pendingFollows = new Set<string>()
@@ -101,6 +115,44 @@ export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSess
 
   function mapVideos(change: (video: ContentVideo) => ContentVideo): void {
     patch((state) => ({ ...state, items: state.items.map(change) }))
+  }
+
+  async function loadPrev(): Promise<void> {
+    const state = options.getState()
+    if (state.status !== 'ready' || !state.prevCursor || state.loadingPrev) return
+    const requested = revision
+    options.setState({ ...state, loadingPrev: true })
+    try {
+      const page = await options.api.loadStream({
+        cityCode: state.cityCode,
+        feed: state.feed,
+        startVideoId: null,
+        cursor: null,
+        before: state.prevCursor,
+        size,
+      }, options.getAccessToken())
+      if (requested !== revision) return
+      patch((current) => {
+        const known = new Set(current.items.map((item) => item.videoId))
+        const prepended = page.items.filter((item) => !known.has(item.videoId))
+        return {
+          ...current,
+          items: [...prepended, ...current.items],
+          index: current.index + prepended.length,
+          prevCursor: page.prevCursor ?? null,
+          loadingPrev: false,
+        }
+      })
+    } catch {
+      if (requested !== revision) return
+      // The next swipe down tries again.
+      patch((current) => ({ ...current, loadingPrev: false }))
+    }
+  }
+
+  function requestPrev(): Promise<void> {
+    if (!options.getState().loadingPrev) pendingPrevPage = loadPrev()
+    return pendingPrevPage
   }
 
   async function loadMore(): Promise<void> {
@@ -163,12 +215,16 @@ export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSess
           }
         }
         if (requested !== revision) return
+        const hasItems = page.items.length > 0
+        const prevCursor = hasItems ? (page.prevCursor ?? null) : null
         options.setState({
           ...emptyVideoFeed(feed, cityCode, effectiveStartId),
-          status: page.items.length ? 'ready' : 'empty',
+          status: hasItems ? 'ready' : 'empty',
           items: page.items,
-          nextCursor: page.nextCursor,
+          prevCursor,
+          nextCursor: hasItems ? page.nextCursor : null,
         })
+        if (prevCursor) void requestPrev()
       } catch (error) {
         if (requested !== revision) return
         const status = statusOf(error)
@@ -186,10 +242,14 @@ export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSess
         options.setState({ ...state, index: state.index + 1 })
       } else if (state.nextCursor) {
         const requested = revision
+        const anchorId = state.items[state.index]?.videoId
         await requestMore()
         const after = options.getState()
-        if (requested === revision && after.index === state.index && after.index < after.items.length - 1) {
-          options.setState({ ...after, index: after.index + 1 })
+        const landed = anchorId ? after.items.findIndex((item) => item.videoId === anchorId) : -1
+        if (requested === revision && landed >= 0 && after.index === landed && landed < after.items.length - 1) {
+          const nextIndex = landed + 1
+          options.setState({ ...after, index: nextIndex })
+          if (after.items.length - 1 - nextIndex <= PRELOAD_DISTANCE && after.nextCursor) void requestMore()
         }
         return
       }
@@ -197,9 +257,26 @@ export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSess
       if (moved.items.length - 1 - moved.index <= PRELOAD_DISTANCE) void requestMore()
     },
 
-    prev() {
+    async prev() {
       const state = options.getState()
-      if (state.status === 'ready' && state.index > 0) options.setState({ ...state, index: state.index - 1 })
+      if (state.status !== 'ready') return
+      if (state.index > 0) {
+        options.setState({ ...state, index: state.index - 1 })
+      } else if (state.prevCursor) {
+        const requested = revision
+        const anchorId = state.items[0]?.videoId
+        await requestPrev()
+        const after = options.getState()
+        const landed = anchorId ? after.items.findIndex((item) => item.videoId === anchorId) : -1
+        if (requested === revision && landed > 0 && after.index === landed) {
+          const nextIndex = landed - 1
+          options.setState({ ...after, index: nextIndex })
+          if (nextIndex <= PRELOAD_DISTANCE && after.prevCursor) void requestPrev()
+        }
+        return
+      }
+      const moved = options.getState()
+      if (moved.index <= PRELOAD_DISTANCE && moved.prevCursor) void requestPrev()
     },
 
     async toggleLike() {

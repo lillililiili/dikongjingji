@@ -163,8 +163,13 @@ test.describe('发现页视频', () => {
     await expect(page.getByTestId('video-feed-author-name')).toContainText('服务商')
     await expect(page.getByTestId('video-feed-caption')).toContainText('机器狗沿着预设路线巡逻')
     await expect(page.getByTestId('video-feed-caption')).toContainText('#园区巡检')
-    // 从机器狗开始：它前面没有了。
+    // 从机器狗（第 2 条）开始：它前面还有编程机器人，可往上滑/切回第一条；到了第一条不能再往上。
+    await expect(page.getByTestId('video-feed-prev')).not.toHaveAttribute('disabled', 'true')
+    await page.getByTestId('video-feed-prev').click()
+    await expect(feed(page)).toHaveAttribute('data-video', ROBOT)
     await expect(page.getByTestId('video-feed-prev')).toHaveAttribute('disabled', 'true')
+    await page.getByTestId('video-feed-next').click()
+    await expect(feed(page)).toHaveAttribute('data-video', DOG)
     // 关联服务的名称由巡检模块维护。
     const service = await page.request.get(`${API}/api/v1/inspection/services/77777777-7777-7777-7777-777777777777?cityCode=${CITY}`)
     expect(service.ok()).toBe(true)

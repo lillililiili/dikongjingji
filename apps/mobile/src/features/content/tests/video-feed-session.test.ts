@@ -65,8 +65,8 @@ function feedHarness(api: Partial<ContentVideoApi>, token: string | null = 'toke
   return { session, state: () => state, login, notify }
 }
 
-function page(items: ContentVideo[], nextCursor: string | null = null): ContentVideoPage {
-  return { feed: 'RECOMMEND', items, nextCursor }
+function page(items: ContentVideo[], nextCursor: string | null = null, prevCursor: string | null = null): ContentVideoPage {
+  return { feed: 'RECOMMEND', items, prevCursor, nextCursor }
 }
 
 describe('video stream session', () => {
@@ -246,6 +246,70 @@ describe('video stream session', () => {
     expect(state().status).toBe('ready')
     expect(state().startVideoId).toBeNull()
     expect(state().items.map((item) => item.videoId)).toEqual(['f1'])
+  })
+
+  it('preloads videos above a middle start without jumping, and paginates upwards on swipe down', async () => {
+    let finishFirstPrev!: (result: ContentVideoPage) => void
+    const loadStream = vi.fn()
+      .mockResolvedValueOnce(page([video('v4'), video('v5')], 'c5', 'b4'))
+      .mockReturnValueOnce(new Promise<ContentVideoPage>((resolve) => { finishFirstPrev = resolve }))
+      .mockResolvedValueOnce(page([video('v1')], null, null))
+    const { session, state } = feedHarness({ loadStream })
+
+    await session.load('RECOMMEND', CITY, 'v4')
+    expect(state().items.map((item) => item.videoId)).toEqual(['v4', 'v5'])
+    expect(state().index).toBe(0)
+    expect(state().loadingPrev).toBe(true)
+    expect(loadStream).toHaveBeenNthCalledWith(2, {
+      cityCode: CITY,
+      feed: 'RECOMMEND',
+      startVideoId: null,
+      cursor: null,
+      before: 'b4',
+      size: 2,
+    }, 'token')
+
+    // Tapping prev twice while the upper page is still arriving steps back strictly once (v4 -> v3).
+    const firstPrev = session.prev()
+    const repeatedPrev = session.prev()
+    finishFirstPrev(page([video('v2'), video('v3')], 'c3', 'b2'))
+    await Promise.all([firstPrev, repeatedPrev])
+
+    expect(state().items.map((item) => item.videoId)).toEqual(['v2', 'v3', 'v4', 'v5'])
+    expect(state().items[state().index].videoId).toBe('v3')
+    // Index 1 is within PRELOAD_DISTANCE (1) of the top, so v1 is fetched in the background.
+    await vi.waitFor(() => expect(state().items).toHaveLength(5))
+    expect(state().items.map((item) => item.videoId)).toEqual(['v1', 'v2', 'v3', 'v4', 'v5'])
+    expect(state().items[state().index].videoId).toBe('v3')
+    expect(state().prevCursor).toBeNull()
+
+    await session.prev()
+    expect(state().items[state().index].videoId).toBe('v2')
+    await session.prev()
+    expect(state().items[state().index].videoId).toBe('v1')
+    expect(state().index).toBe(0)
+    await session.prev()
+    expect(state().index).toBe(0)
+  })
+
+  it('still advances next when an upper preload finishes while waiting for the next page', async () => {
+    let finishPrev!: (result: ContentVideoPage) => void
+    let finishNext!: (result: ContentVideoPage) => void
+    const loadStream = vi.fn()
+      .mockResolvedValueOnce(page([video('v3')], 'c3', 'b3'))
+      .mockReturnValueOnce(new Promise<ContentVideoPage>((resolve) => { finishPrev = resolve }))
+      .mockReturnValueOnce(new Promise<ContentVideoPage>((resolve) => { finishNext = resolve }))
+    const { session, state } = feedHarness({ loadStream })
+
+    await session.load('RECOMMEND', CITY, 'v3')
+    const advancing = session.next()
+    finishPrev(page([video('v1'), video('v2')], null, null))
+    await Promise.resolve()
+    finishNext(page([video('v4')], null, null))
+    await advancing
+
+    expect(state().items.map((item) => item.videoId)).toEqual(['v1', 'v2', 'v3', 'v4'])
+    expect(state().items[state().index].videoId).toBe('v4')
   })
 })
 

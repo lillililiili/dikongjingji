@@ -132,7 +132,33 @@ class ContentVideoServiceTest {
 
         // 从头开始：没有位置。
         when(mapper.findStream(DONGYING, NOW_UTC, null, null, null, null, null, false, 6)).thenReturn(List.of(start));
-        assertThat(service.stream(DONGYING, null, null, null, null, null).items()).hasSize(1);
+        ContentVideoPageView fromTop = service.stream(DONGYING, null, null, null, null, null);
+        assertThat(fromTop.items()).hasSize(1);
+        assertThat(fromTop.prevCursor()).isNull();
+
+        // 从中间（dog）进入：带出 prevCursor；拿 before 往上翻，按流顺序返回排在它前面的视频。
+        when(mapper.findVideo(DOG_VIDEO, DONGYING, NOW_UTC, null)).thenReturn(dog);
+        when(mapper.findStream(DONGYING, NOW_UTC, null, null, 50, dog.publishedAt(), DOG_VIDEO, true, 3))
+                .thenReturn(List.of(dog, third));
+        when(mapper.findStreamBefore(DONGYING, NOW_UTC, null, null, 50, dog.publishedAt(), DOG_VIDEO, 1))
+                .thenReturn(List.of(start));
+
+        ContentVideoPageView middle = service.stream(DONGYING, null, DOG_VIDEO, null, null, 2, null);
+        assertThat(middle.items()).extracting(ContentVideoView::videoId).containsExactly(DOG_VIDEO, third.id());
+        assertThat(middle.prevCursor()).isNotBlank();
+        assertThat(middle.nextCursor()).isNull();
+
+        VideoRow top = row(UUID.randomUUID(), 80, NOW_UTC.minusDays(25));
+        // findStreamBefore 按离锚点从近到远（ASC）返回 [start, top]，服务层翻回流顺序 [top, start]。
+        when(mapper.findStreamBefore(DONGYING, NOW_UTC, null, null, 50, dog.publishedAt(), DOG_VIDEO, 3))
+                .thenReturn(List.of(start, top));
+        when(mapper.findStream(DONGYING, NOW_UTC, null, null, 60, start.publishedAt(), ROBOT_VIDEO, false, 1))
+                .thenReturn(List.of(dog));
+
+        ContentVideoPageView above = service.stream(DONGYING, null, null, null, middle.prevCursor(), 2, null);
+        assertThat(above.items()).extracting(ContentVideoView::videoId).containsExactly(top.id(), ROBOT_VIDEO);
+        assertThat(above.prevCursor()).isNull();
+        assertThat(above.nextCursor()).isNotBlank();
     }
 
     @Test
@@ -141,6 +167,8 @@ class ContentVideoServiceTest {
         assertInvalid(() -> service.stream(DONGYING, null, null, null, 0, null));
         assertInvalid(() -> service.stream(DONGYING, null, null, null, ContentVideoService.MAX_STREAM_SIZE + 1, null));
         assertInvalid(() -> service.stream(DONGYING, null, null, "not-a-cursor", null, null));
+        assertInvalid(() -> service.stream(DONGYING, null, null, null, "not-a-cursor", null, null));
+        assertInvalid(() -> service.stream(DONGYING, null, null, "abc", "def", null, null));
         assertInvalid(() -> service.stream(DONGYING, null, null, "x".repeat(201), null, null));
         assertInvalid(() -> service.stream("", null, null, null, null, null));
         assertNotFound(() -> service.stream(DONGYING, null, DOG_VIDEO, null, null, null));

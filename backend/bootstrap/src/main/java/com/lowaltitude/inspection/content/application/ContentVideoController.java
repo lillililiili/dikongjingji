@@ -35,9 +35,10 @@ public final class ContentVideoController {
             @RequestParam(required = false) String feed,
             @RequestParam(required = false) UUID startVideoId,
             @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) String before,
             @RequestParam(required = false) Integer size
     ) {
-        return service.stream(cityCode, feed, startVideoId, cursor, size, ContentSubjects.viewer(authentication));
+        return service.stream(cityCode, feed, startVideoId, cursor, before, size, ContentSubjects.viewer(authentication));
     }
 
     @GetMapping("/api/v1/content/videos/{videoId}")

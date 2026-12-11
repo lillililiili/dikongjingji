@@ -106,10 +106,12 @@ const mediaFit = computed(() => videoFeedMediaFit(current.value?.orientation ?? 
 const captionText = computed(() => (current.value ? (current.value.caption ?? current.value.title).trim() : ''))
 const entry = computed(() => (current.value ? entries.value[current.value.videoId] : undefined))
 const canFollow = computed(() => Boolean(current.value?.author.organizationId))
-const atStart = computed(() => state.value.index === 0)
+const atStart = computed(() => state.value.index === 0 && !state.value.prevCursor)
 const atEnd = computed(() => state.value.index >= state.value.items.length - 1 && !state.value.nextCursor)
-// "3 / 6" once the whole stream is on hand; "第 3 条" while more can come.
-const position = computed(() => {
+// "3 / 6" once the whole stream is on hand; "第 3 条" once the head is on hand while more follow;
+// null while videos above the first loaded one are still to come.
+const position = computed<string | null>(() => {
+  if (state.value.prevCursor) return null
   const at = state.value.index + 1
   return state.value.nextCursor ? `第 ${at} 条` : `${at} / ${state.value.items.length}`
 })
@@ -149,7 +151,7 @@ function next(): void {
 
 function prev(): void {
   comments.value = null
-  session.prev()
+  void session.prev()
 }
 
 // A vertical swipe of more than 60 px steps through the stream (on top of the ↑ ↓ buttons).
@@ -507,7 +509,7 @@ load(props.startVideoId, props.feed)
             <LineIcon :d="muted ? ICONS.mute : ICONS.sound" :size="14" color="rgba(255,255,255,0.7)" :stroke-width="2" />
             <text>{{ muted ? '静音' : '有声' }}</text>
           </button>
-          <text class="feed__position" data-testid="video-feed-position">{{ position }} · 上滑看下一条</text>
+          <text class="feed__position" data-testid="video-feed-position">{{ position ? `${position} · ` : '' }}上滑看下一条</text>
         </view>
       </view>
 

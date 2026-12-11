@@ -160,8 +160,14 @@ record ContentVideoView(
 ) {
 }
 
-/** 视频流的一段：nextCursor 为 null 表示没有了。 */
-record ContentVideoPageView(String cityCode, ContentVideoFeed feed, List<ContentVideoView> items, String nextCursor) {
+/** 视频流的一段：prevCursor、nextCursor 为 null 表示那个方向没有了。 */
+record ContentVideoPageView(
+        String cityCode,
+        ContentVideoFeed feed,
+        List<ContentVideoView> items,
+        String prevCursor,
+        String nextCursor
+) {
 }
 
 record ContentVideoLikeView(UUID videoId, boolean liked, long likeCount) {

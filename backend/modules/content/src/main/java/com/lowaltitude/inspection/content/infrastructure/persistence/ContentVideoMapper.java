@@ -95,6 +95,32 @@ public interface ContentVideoMapper {
             @Param("limit") int limit
     );
 
+    /**
+     * 排在 (beforeRank, beforePublishedAt, beforeId) 之前的上一段：按离锚点从近到远（ASC）取，服务层再翻回流顺序（DESC）。
+     */
+    @Select(VIDEO_COLUMNS + "WHERE " + VISIBLE_VIDEO + """
+              AND (CAST(#{followerId} AS uuid) IS NULL OR EXISTS (
+                  SELECT 1
+                  FROM content_follow f
+                  WHERE f.account_id = CAST(#{followerId} AS uuid)
+                    AND f.organization_id = a.author_org_id
+              ))
+              AND (a.video_rank, a.published_at, a.id)
+                  > (#{beforeRank}, #{beforePublishedAt}, #{beforeId})
+            ORDER BY a.video_rank ASC, a.published_at ASC, a.id ASC
+            LIMIT #{limit}
+            """)
+    List<VideoRow> findStreamBefore(
+            @Param("cityCode") String cityCode,
+            @Param("now") OffsetDateTime now,
+            @Param("viewerId") UUID viewerId,
+            @Param("followerId") UUID followerId,
+            @Param("beforeRank") int beforeRank,
+            @Param("beforePublishedAt") OffsetDateTime beforePublishedAt,
+            @Param("beforeId") UUID beforeId,
+            @Param("limit") int limit
+    );
+
     /** 写操作和评论列表用：已发布的视频（不看城市）。 */
     @Select("""
             SELECT a.id, a.title, a.author_org_id, a.author_name

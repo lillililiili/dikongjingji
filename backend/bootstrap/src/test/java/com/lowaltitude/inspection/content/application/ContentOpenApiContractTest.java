@@ -88,7 +88,7 @@ class ContentOpenApiContractTest {
     void contractIsVersionOneTwoAndEveryRouteSaysWhoMayCallIt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.3.1");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.4.0");
         assertThat(root).doesNotContainKey("security");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .containsEntry("type", "http").containsEntry("scheme", "bearer");
@@ -145,6 +145,8 @@ class ContentOpenApiContractTest {
                 .containsEntry("default", ContentVideoService.DEFAULT_STREAM_SIZE);
         assertThat(map(parameters.get("feed").get("schema")).get("$ref")).isEqualTo(SCHEMA_PREFIX + "ContentVideoFeed");
         assertThat(map(parameters.get("cursor").get("schema"))).containsEntry("maxLength",
+                ContentVideoService.MAX_CURSOR_LENGTH);
+        assertThat(map(parameters.get("before").get("schema"))).containsEntry("maxLength",
                 ContentVideoService.MAX_CURSOR_LENGTH);
         assertThat(map(map(map(schemas().get("ContentVideoPage")).get("properties")).get("items")).get("maxItems"))
                 .isEqualTo(ContentVideoService.MAX_STREAM_SIZE);
