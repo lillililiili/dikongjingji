@@ -7,6 +7,7 @@ import {
   createVideoFeedSession,
   emptyCommentSheet,
   emptyVideoFeed,
+  loginVideoId,
   sendableComment,
   type CommentSheetState,
   type VideoFeedState,
@@ -209,6 +210,42 @@ describe('video stream session', () => {
     await session.load('RECOMMEND', CITY, null)
     session.commentAdded('v1')
     expect(state().items[0].commentCount).toBe(3)
+  })
+
+  it('clears the starting video when switching from recommend to anonymous following before signing in', async () => {
+    const loadStream = vi.fn().mockResolvedValueOnce(page([video('v1'), video('v2')]))
+    const anonymous = feedHarness({ loadStream }, null)
+
+    await anonymous.session.load('RECOMMEND', CITY, 'v1')
+    expect(loginVideoId(anonymous.state())).toBe('v1')
+    await anonymous.session.next()
+    expect(loginVideoId(anonymous.state())).toBe('v2')
+
+    // Switching to 关注 passes startVideoId = null; signing in from there must not carry v1/v2 back.
+    await anonymous.session.load('FOLLOWING', CITY, null)
+    expect(anonymous.state().status).toBe('login')
+    expect(anonymous.state().startVideoId).toBeNull()
+    expect(loginVideoId(anonymous.state())).toBeNull()
+  })
+
+  it('falls back to the top of the following stream when a startVideoId is not followed by the signed-in account', async () => {
+    const loadStream = vi.fn()
+      .mockRejectedValueOnce(new HttpError(404))
+      .mockResolvedValueOnce({ feed: 'FOLLOWING', items: [], nextCursor: null })
+      .mockRejectedValueOnce(new HttpError(404))
+      .mockResolvedValueOnce({ feed: 'FOLLOWING', items: [video('f1', { followingAuthor: true })], nextCursor: null })
+    const { session, state } = feedHarness({ loadStream })
+
+    await session.load('FOLLOWING', CITY, 'v1')
+    expect(loadStream).toHaveBeenNthCalledWith(1, { cityCode: CITY, feed: 'FOLLOWING', startVideoId: 'v1', cursor: null, size: 2 }, 'token')
+    expect(loadStream).toHaveBeenNthCalledWith(2, { cityCode: CITY, feed: 'FOLLOWING', startVideoId: null, cursor: null, size: 2 }, 'token')
+    expect(state().status).toBe('empty')
+    expect(state().startVideoId).toBeNull()
+
+    await session.load('FOLLOWING', CITY, 'v1')
+    expect(state().status).toBe('ready')
+    expect(state().startVideoId).toBeNull()
+    expect(state().items.map((item) => item.videoId)).toEqual(['f1'])
   })
 })
 

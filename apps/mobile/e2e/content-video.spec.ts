@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 
 import { PLANNING, boardUrl } from './support/board-compare'
-import { API, BUYER, MERCHANT, apiLogin, databaseAvailable, psql, type Session } from './support/trade-fixtures'
+import { API, BUYER, MERCHANT, apiLogin, databaseAvailable, devPassword, psql, type Session } from './support/trade-fixtures'
 
 // The login page carries the target as an encoded returnUrl inside the hash (see experience.spec).
 function loginReturnUrl(page: Page): string {
@@ -221,10 +221,26 @@ test.describe('发现页视频', () => {
     await page.getByTestId('video-comment-send').click()
     await expect(page).toHaveURL(/#\/pages\/service\/inspection\/login\?returnUrl=/)
 
-    // 关注流要登录。
-    await openFeed(page, null, '&feed=FOLLOWING')
+    // 关注流要登录：从推荐视频切到“关注”再去登录，回跳不带原推荐视频 ID，未关注任何人时直接显示“还没有关注的作者”。
+    await openFeed(page, DOG)
+    await page.getByTestId('video-feed-tab-following').click()
     await expect(feed(page)).toHaveAttribute('data-state', 'login')
     await expect(page.getByTestId('video-feed-state')).toContainText('登录后看关注的作者')
+    await page.getByTestId('video-feed-login').click()
+    await expect(page).toHaveURL(/#\/pages\/service\/inspection\/login\?returnUrl=/)
+    expect(loginReturnUrl(page)).toBe(`/pages/content/video-feed?cityCode=${CITY}&feed=FOLLOWING`)
+
+    await page.getByTestId('login-switch-mode').click()
+    await page.getByTestId('login-password-name').locator('input').fill(BUYER)
+    await page.getByTestId('login-password-value').locator('input').fill(devPassword())
+    await page.getByTestId('login-agreement').click()
+    await page.getByTestId('login-password-submit').click()
+
+    await expect(page).toHaveURL(new RegExp(`#/pages/content/video-feed\\?cityCode=${CITY}&feed=FOLLOWING`))
+    await expect(feed(page)).toHaveAttribute('data-feed', 'FOLLOWING')
+    await expect(feed(page)).toHaveAttribute('data-state', 'empty')
+    await expect(page.getByTestId('video-feed-state')).toContainText('还没有关注的作者')
+    await expect(page.getByTestId('video-feed-state')).not.toContainText('这条视频已下线')
   })
 
   test('CVD-004 登录后点赞和关注：马上变，刷新后还在；关注流只有关注的机构；取消后回到原样', async ({ page }) => {

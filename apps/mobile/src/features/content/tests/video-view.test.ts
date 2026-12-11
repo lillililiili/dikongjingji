@@ -114,6 +114,13 @@ describe('video view', () => {
     expect(videoFeedSource).toContain('@click.stop="captionExpanded = true"')
     expect(videoFeedSource).toContain('@click.stop="captionExpanded = false"')
   })
+
+  it('uses the active stream state rather than the initial prop for login return and error retry', () => {
+    expect(videoFeedSource).toContain('loginVideoId(state.value)')
+    expect(videoFeedSource).not.toContain('current.value?.videoId ?? props.startVideoId')
+    expect(videoFeedSource).toContain('@click="load(state.startVideoId, state.feed)"')
+    expect(videoFeedSource).not.toContain('@click="load(startVideoId, state.feed)"')
+  })
 })
 
 describe('discover video channel', () => {

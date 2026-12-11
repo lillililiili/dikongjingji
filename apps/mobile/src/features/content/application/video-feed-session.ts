@@ -7,6 +7,7 @@ import {
   type ContentCommentReportReason,
   type ContentVideo,
   type ContentVideoFeed,
+  type ContentVideoPage,
 } from '../domain/content'
 
 // The vertical stream (board VideoFeed) and its comment sheet, without the view: what is on
@@ -38,18 +39,28 @@ export interface VideoFeedState {
   status: VideoFeedStatus
   feed: ContentVideoFeed
   cityCode: string
+  startVideoId: string | null
   items: ContentVideo[]
   index: number
   nextCursor: string | null
   loadingMore: boolean
 }
 
-export function emptyVideoFeed(feed: ContentVideoFeed, cityCode: string): VideoFeedState {
-  return { status: 'loading', feed, cityCode, items: [], index: 0, nextCursor: null, loadingMore: false }
+export function emptyVideoFeed(
+  feed: ContentVideoFeed,
+  cityCode: string,
+  startVideoId: string | null = null,
+): VideoFeedState {
+  return { status: 'loading', feed, cityCode, startVideoId, items: [], index: 0, nextCursor: null, loadingMore: false }
 }
 
 export function currentVideo(state: VideoFeedState): ContentVideo | null {
   return state.status === 'ready' ? state.items[state.index] ?? null : null
+}
+
+/** Video to return to after signing in; null when the current stream was opened without a starting video. */
+export function loginVideoId(state: VideoFeedState): string | null {
+  return currentVideo(state)?.videoId ?? state.startVideoId
 }
 
 export interface VideoFeedOptions {
@@ -132,15 +143,28 @@ export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSess
       const requested = ++revision
       const token = options.getAccessToken()
       if (feed === 'FOLLOWING' && !token) {
-        options.setState({ ...emptyVideoFeed(feed, cityCode), status: 'login' })
+        options.setState({ ...emptyVideoFeed(feed, cityCode, startVideoId), status: 'login' })
         return
       }
-      options.setState(emptyVideoFeed(feed, cityCode))
+      let effectiveStartId = startVideoId
+      options.setState(emptyVideoFeed(feed, cityCode, effectiveStartId))
       try {
-        const page = await options.api.loadStream({ cityCode, feed, startVideoId, cursor: null, size }, token)
+        let page: ContentVideoPage
+        try {
+          page = await options.api.loadStream({ cityCode, feed, startVideoId: effectiveStartId, cursor: null, size }, token)
+        } catch (firstError) {
+          if (feed === 'FOLLOWING' && effectiveStartId && statusOf(firstError) === 404) {
+            if (requested !== revision) return
+            effectiveStartId = null
+            options.setState(emptyVideoFeed(feed, cityCode, null))
+            page = await options.api.loadStream({ cityCode, feed, startVideoId: null, cursor: null, size }, token)
+          } else {
+            throw firstError
+          }
+        }
         if (requested !== revision) return
         options.setState({
-          ...emptyVideoFeed(feed, cityCode),
+          ...emptyVideoFeed(feed, cityCode, effectiveStartId),
           status: page.items.length ? 'ready' : 'empty',
           items: page.items,
           nextCursor: page.nextCursor,
@@ -149,8 +173,8 @@ export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSess
         if (requested !== revision) return
         const status = statusOf(error)
         options.setState({
-          ...emptyVideoFeed(feed, cityCode),
-          status: status === 401 ? 'login' : status === 404 && startVideoId ? 'missing' : 'error',
+          ...emptyVideoFeed(feed, cityCode, effectiveStartId),
+          status: status === 401 ? 'login' : status === 404 && effectiveStartId ? 'missing' : 'error',
         })
       }
     },

@@ -12,6 +12,7 @@ import {
   currentVideo,
   emptyCommentSheet,
   emptyVideoFeed,
+  loginVideoId,
   type CommentSheetState,
   type VideoFeedState,
 } from '../../application/video-feed-session'
@@ -57,7 +58,7 @@ const emit = defineEmits<{
 
 const PLAYER_ID = 'content-video-feed-player'
 const instance = getCurrentInstance()
-const state = ref<VideoFeedState>(emptyVideoFeed(props.feed, props.cityCode))
+const state = ref<VideoFeedState>(emptyVideoFeed(props.feed, props.cityCode, props.startVideoId))
 const comments = ref<CommentSheetState | null>(null)
 const playing = ref(false)
 const playbackFailed = ref(false)
@@ -75,7 +76,7 @@ function notify(message: string): void {
 }
 
 function askLogin(): void {
-  emit('login', current.value?.videoId ?? props.startVideoId, state.value.feed)
+  emit('login', loginVideoId(state.value), state.value.feed)
 }
 
 const session = createVideoFeedSession({
@@ -539,7 +540,7 @@ load(props.startVideoId, props.feed)
       <template v-else>
         <text class="feed__state-title">视频加载失败</text>
         <text class="feed__state-copy">请检查网络后重试</text>
-        <button class="feed__state-action" data-testid="video-feed-retry" @click="load(startVideoId, state.feed)">重新加载</button>
+        <button class="feed__state-action" data-testid="video-feed-retry" @click="load(state.startVideoId, state.feed)">重新加载</button>
       </template>
     </view>
 
