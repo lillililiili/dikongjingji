@@ -40,12 +40,32 @@ async function dragMap(page: Page, dx: number, dy: number): Promise<void> {
 }
 
 test.describe('地图选点（MapPick）', () => {
+  test('选定城市没有坐标和底图时，巡检不能把手填地址与其他城市的坐标一起提交', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'geolocation', {
+        configurable: true,
+        value: { getCurrentPosition: (_ok: unknown, denied: (error: { code: number }) => void) => denied({ code: 1 }) },
+      })
+    })
+    await page.goto('/#/pages/place/map-pick?purpose=INSPECTION&requestId=emptyMap440500&cityCode=440500&cityName=汕头市')
+    await expect(page.getByTestId('map-pick-denied')).toBeVisible()
+    await expect(page.getByTestId('map-pick-map-unavailable')).toBeVisible()
+    await page.getByTestId('map-pick-manual-trigger').click()
+    await page.getByTestId('map-pick-manual').locator('input').fill('汕头市中山路巡检工地')
+    await expect(page.getByTestId('map-pick-chosen')).not.toContainText('23.12910')
+    await expect(page.getByTestId('map-pick-confirm')).toHaveAttribute('disabled', 'true')
+  })
+
   test('单独打开缺少参数的选点链接可返回首页', async ({ page }) => {
     await page.goto('/#/pages/place/map-pick')
     const missing = page.getByTestId('map-pick-missing')
     await expect(missing).toContainText('地图选点暂不可用')
     await expect(missing.getByTestId('place-unavailable-back')).toHaveText('返回首页')
     await missing.getByTestId('place-unavailable-back').click()
+    if (process.env.E2E_PUBLIC_BUILD === '1') {
+      await page.getByTestId('onboarding-agree').click()
+      await page.getByTestId('onboarding-manual-city').click()
+    }
     await expect(page.getByTestId('home-city')).toBeVisible()
     await page.goto('/#/pages/place/destination')
     await page.getByTestId('destination-missing').getByTestId('place-unavailable-back').click()
@@ -53,19 +73,18 @@ test.describe('地图选点（MapPick）', () => {
   })
 
   test('定位较慢时可先选本城地点，定位返回后保留已选地址', async ({ page }) => {
-    await page.goto(BOOKING_URL)
-    await expect(page.getByTestId('booking-location')).toBeVisible()
-    await page.evaluate(() => {
-      const runtime = window as unknown as {
-        uni: { getAppBaseInfo(): object; getLocation(options: { success(point: { latitude: number; longitude: number }): void }): void }
-        finishPickerLocation?: () => void
-      }
-      const base = runtime.uni.getAppBaseInfo()
-      runtime.uni.getAppBaseInfo = () => ({ ...base, uniPlatform: 'app' })
-      runtime.uni.getLocation = ({ success }) => {
-        runtime.finishPickerLocation = () => success({ latitude: 37.43, longitude: 118.67 })
-      }
+    await page.addInitScript(() => {
+      const runtime = window as unknown as { finishPickerLocation?: () => void }
+      Object.defineProperty(navigator, 'geolocation', {
+        configurable: true,
+        value: {
+          getCurrentPosition(success: (position: { coords: { latitude: number; longitude: number } }) => void) {
+            runtime.finishPickerLocation = () => success({ coords: { latitude: 37.43, longitude: 118.67 } })
+          },
+        },
+      })
     })
+    await page.goto(BOOKING_URL)
     await page.getByTestId('booking-location').click()
     await expect.poll(() => page.evaluate(() => 'finishPickerLocation' in window)).toBe(true)
     await page.getByTestId('map-pick-search').locator('input').fill('产业园')
@@ -78,6 +97,19 @@ test.describe('地图选点（MapPick）', () => {
     await expect(page.getByTestId('booking-location')).toContainText('东营市示例路 96 号')
   })
 
+  test('浏览器授权定位后，可在没有底图时明确选择设备坐标并补充巡检地址', async ({ page, context }) => {
+    await context.grantPermissions(['geolocation'])
+    await context.setGeolocation({ latitude: 37.43411, longitude: 118.66555 })
+    await page.goto(BOOKING_URL)
+    await page.getByTestId('booking-location').click()
+    await expect(page.getByTestId('map-pick')).toHaveAttribute('data-located', 'true')
+    await page.getByTestId('map-pick-relocate').click()
+    await expect(page.getByTestId('map-pick-chosen')).toContainText('37.43411, 118.66555')
+    await page.getByTestId('map-pick-manual').locator('input').fill('东营区已定位的园区入口')
+    await page.getByTestId('map-pick-confirm').click()
+    await expect(page.getByTestId('booking-location')).toContainText('东营区已定位的园区入口')
+  })
+
   test('PICK-001 巡检预约的“巡检地点”进地图选点：选示例地点、拖图钉手填地址、搜不到时用输入的文字', async ({ page }) => {
     await page.goto(BOOKING_URL)
     await expect(page.locator('.inspection-booking__content')).toBeVisible()
@@ -86,20 +118,28 @@ test.describe('地图选点（MapPick）', () => {
     await expect(page.getByTestId('map-pick')).toContainText('选择巡检地点')
     // 浏览器里没有定位：说明并从城市中心开始。
     await expect(page.getByTestId('map-pick-denied')).toContainText('未开启定位，可手动搜索')
-    await expect(page.getByTestId('map-pick-chosen')).toContainText('在地图上拖动选点，或搜索地址')
     await expect(page.getByTestId('map-pick-chosen')).toContainText('选中的位置将填入预约页的巡检地点')
     await expect(page.getByTestId('map-pick-confirm')).toHaveAttribute('disabled', 'true')
     await shot(page, 'map-pick-denied')
 
     // 选一个示例地点并确认，回到预约页。
     await page.getByTestId('map-pick-place-road-88').click()
-    await expect(page.getByTestId('map-pick-pin')).toContainText('示例路 88 号')
+    await expect(page.getByTestId('map-pick-chosen')).toContainText('示例路 88 号')
     await expect(page.getByTestId('map-pick-confirm')).not.toHaveAttribute('disabled', 'true')
     await page.getByTestId('map-pick-confirm').click()
     await expect(page.getByTestId('booking-location')).toContainText('东营市示例路 88 号（示例）')
 
-    // 再进一次：拖动地图，图钉位置要手填详细地址才能确认。
+    // 测试库没有高德凭据。此段仅替换地图供应商的可用状态和图片，常用地点仍读独立库。
+    await page.route('**/api/v1/platform/map/search?**', async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...await response.json(), mapAvailable: true } })
+    })
+    await page.route('**/api/v1/platform/map/preview?**', (route) => route.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a06kAAAAASUVORK5CYII=', 'base64'),
+    }))
     await page.getByTestId('booking-location').click()
+    await expect(page.getByTestId('map-pick-pin')).toBeVisible()
     await dragMap(page, 60, 40)
     await expect(page.getByTestId('map-pick-pin')).toContainText('图钉位置')
     await expect(page.getByTestId('map-pick-confirm')).toHaveAttribute('disabled', 'true')
@@ -134,6 +174,14 @@ test.describe('地图选点（MapPick）', () => {
     await page.getByTestId('map-pick-place-park-gate-3').click()
     await page.getByTestId('map-pick-confirm').click()
     await expect(page.getByTestId('demand-address').locator('input')).toHaveValue('东营市示例路 96 号（示例）')
+
+    await page.getByTestId('demand-map-pick').click()
+    await page.getByTestId('map-pick-manual-trigger').click()
+    const typedAddress = '东营区北一路工业园南门'
+    await page.getByTestId('map-pick-manual').locator('input').fill(typedAddress)
+    await expect(page.getByTestId('map-pick-chosen')).not.toContainText(/\d+\.\d+,\s*\d+\.\d+/)
+    await page.getByTestId('map-pick-confirm').click()
+    await expect(page.getByTestId('demand-address').locator('input')).toHaveValue(typedAddress)
   })
 })
 

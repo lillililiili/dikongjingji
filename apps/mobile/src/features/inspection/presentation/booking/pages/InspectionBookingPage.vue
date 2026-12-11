@@ -274,6 +274,10 @@ onShow(() => {
 })
 
 function usePickedPlace(place: PickedPlace): void {
+  if (!place.point) {
+    showLocationPickerError()
+    return
+  }
   try {
     const location = createBookingLocationSelection({
       name: place.address.includes(place.name) ? '' : place.name,

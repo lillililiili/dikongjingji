@@ -9,9 +9,24 @@ export interface MapPlace {
   name: string
   address: string
   point: MapPoint
+  /** GCJ-02 绘图坐标（与高德静态底图对齐；缺省时由客户端按 WGS84 换算） */
+  mapPoint?: MapPoint
+  /** 地点来源说明（如“常用地点”“高德地图”） */
+  source?: string
   // Supplied by the database for development examples.
   sample: boolean
 }
+
+export type LocationFailReason =
+  | 'permission_denied'
+  | 'insecure_context'
+  | 'position_unavailable'
+  | 'timeout'
+  | 'unsupported'
+
+export type LocationAttemptResult =
+  | { ok: true; point: MapPoint }
+  | { ok: false; reason: LocationFailReason }
 
 // The address of a dropped pin, from the server's reverse geocoding (the provider is behind the
 // server; cityCode only when the city is in the platform directory).
@@ -28,7 +43,7 @@ export interface MapAddress {
 export interface PickedPlace {
   name: string
   address: string
-  point: MapPoint
+  point: MapPoint | null
 }
 
 // Who opened the picker: the two forms with a 地图选点 (boards InspBooking, Demand).

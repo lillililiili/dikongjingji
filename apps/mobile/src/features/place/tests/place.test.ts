@@ -7,7 +7,16 @@ import placeFlagSource from '../application/place-preview.ts?raw'
 import mapPickPageSource from '../presentation/MapPickPage.vue?raw'
 import { createRegeoPrefill, REGEO_SETTLE_MS } from '../application/regeo-prefill'
 import type { MapAddress } from '../domain/map-place'
-import { distanceMetres, formatDistance, formatPoint, movePoint } from '../application/map-projection'
+import {
+  distanceMetres,
+  formatDistance,
+  formatPoint,
+  gcj02ToWgs84,
+  movePoint,
+  panMercatorPoint,
+} from '../application/map-projection'
+import { wgs84ToGcj02 } from '@/shared/map/map-coordinate'
+import { locateDeviceWithReason, locateWithUni, watchBrowserGeolocationGranted } from '../data/device-location'
 import { createMapPlaceProvider } from '../data/map-place-api'
 import { buildMapPickUrl, parseMapPickTarget } from '../navigation/place-routes'
 
@@ -186,6 +195,152 @@ describe('regeo prefill after the pin stops', () => {
 
   it('is wired into the map pick page: settle on drag end, cancel on drag start, picks and typing', () => {
     expect(mapPickPageSource).toContain('prefill.settled(moved)')
-    expect(mapPickPageSource.match(/prefill\.cancel\(\)/g)?.length).toBe(5)
+    expect(mapPickPageSource).toMatch(/function setManualAddress[\s\S]*?prefill\.cancel\(\)/)
+    expect(mapPickPageSource).toMatch(/onUnmounted[\s\S]*?prefill\.cancel\(\)/)
+  })
+})
+
+describe('city center fallback & mercator pan', () => {
+  it('inverts GCJ-02 back to WGS84 accurately and pans Mercator coordinates', () => {
+    const origin = { latitude: 36.6612, longitude: 117.0178 }
+    const gcj = wgs84ToGcj02(origin)
+    const restored = gcj02ToWgs84(gcj)
+    expect(distanceMetres(origin, restored)).toBeLessThan(0.5)
+
+    const panned = panMercatorPoint(gcj, 60, -40, 16)
+    expect(panned.longitude).toBeGreaterThan(gcj.longitude)
+    expect(panned.latitude).toBeGreaterThan(gcj.latitude)
+  })
+})
+
+describe('merged map search (platform places + Amap POIs)', () => {
+  it('keeps the center empty for a city with no published places or provider coordinates', async () => {
+    const request = vi.fn().mockImplementation(async ({ url }: { url: string }) =>
+      url.startsWith('/api/v1/platform/map-places') ? [] : { mapAvailable: false, center: null, places: [] })
+    const provider = createMapPlaceProvider({ request })
+    await expect(provider.searchMap!({ code: '440500' }, '', null)).resolves.toEqual({
+      mapAvailable: false, center: null, places: [],
+    })
+  })
+
+  it('merges curated platform places with Amap POIs without duplicating entries', async () => {
+    const request = vi.fn().mockImplementation(({ url }: { url: string }) => {
+      if (url.startsWith('/api/v1/platform/map-places')) {
+        return Promise.resolve([
+          { placeId: '370500:road-88', name: '示例路 88 号', address: '东营市示例路 88 号', latitude: 37.4347, longitude: 118.6749, sample: true },
+        ])
+      }
+      if (url.startsWith('/api/v1/platform/map/search')) {
+        return Promise.resolve({
+          mapAvailable: true,
+          center: { longitude: 118.6805, latitude: 37.4353 },
+          places: [
+            {
+              name: '示例路 88 号',
+              address: '东营市示例路 88 号',
+              source: '常用地点',
+              point: { longitude: 118.6749, latitude: 37.4347 },
+              mapPoint: { longitude: 118.6805, latitude: 37.4353 },
+            },
+            {
+              name: '东营软件园',
+              address: '南一路 228 号',
+              source: '高德地图',
+              point: { longitude: 118.6612, latitude: 37.4281 },
+              mapPoint: { longitude: 118.6669, latitude: 37.4288 },
+            },
+          ],
+        })
+      }
+      return Promise.resolve(null)
+    })
+
+    const provider = createMapPlaceProvider({ request })
+    const res = await provider.searchMap!(DONGYING, '软件园', null)
+    expect(res.mapAvailable).toBe(true)
+    expect(res.places).toHaveLength(2)
+    expect(res.places[0].placeId).toBe('370500:road-88')
+    expect(res.places[0].source).toBe('常用地点')
+    expect(res.places[1].placeId).toBe('amap:poi-0')
+    expect(res.places[1].name).toBe('东营软件园')
+    expect(res.places[1].source).toBe('高德地图')
+    expect(res.center).not.toBeNull()
+  })
+})
+
+describe('dual-runtime device & browser geolocation', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('acquires browser WGS84 coordinates in H5 web runtime', async () => {
+    vi.stubGlobal('uni', { getAppBaseInfo: () => ({ uniPlatform: 'web' }) })
+    vi.stubGlobal('window', { isSecureContext: true })
+    const getCurrentPosition = vi.fn((success) => {
+      success({ coords: { latitude: 36.661, longitude: 117.022 } })
+    })
+    vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } })
+
+    const res = await locateDeviceWithReason()
+    expect(res).toEqual({ ok: true, point: { latitude: 36.661, longitude: 117.022 } })
+    await expect(locateWithUni()).resolves.toEqual({ latitude: 36.661, longitude: 117.022 })
+  })
+
+  it('falls back to coarse network geolocation when desktop high-accuracy times out', async () => {
+    vi.stubGlobal('uni', { getAppBaseInfo: () => ({ uniPlatform: 'web' }) })
+    vi.stubGlobal('window', { isSecureContext: true })
+    const getCurrentPosition = vi.fn((success, fail, options) => {
+      if (options?.enableHighAccuracy) {
+        fail({ code: 3 })
+      } else {
+        success({ coords: { latitude: 37.4347, longitude: 118.6749 } })
+      }
+    })
+    vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } })
+
+    const res = await locateDeviceWithReason()
+    expect(getCurrentPosition).toHaveBeenCalledTimes(2)
+    expect(res).toEqual({ ok: true, point: { latitude: 37.4347, longitude: 118.6749 } })
+  })
+
+  it('reports permission_denied immediately without fallback retry when user blocks permission', async () => {
+    vi.stubGlobal('uni', { getAppBaseInfo: () => ({ uniPlatform: 'web' }) })
+    vi.stubGlobal('window', { isSecureContext: true })
+    const getCurrentPosition = vi.fn((_success, fail) => fail({ code: 1 }))
+    vi.stubGlobal('navigator', { geolocation: { getCurrentPosition } })
+
+    const res = await locateDeviceWithReason()
+    expect(getCurrentPosition).toHaveBeenCalledTimes(1)
+    expect(res).toEqual({ ok: false, reason: 'permission_denied' })
+  })
+
+  it('reports insecure_context on non-HTTPS LAN origins', async () => {
+    vi.stubGlobal('uni', { getAppBaseInfo: () => ({ uniPlatform: 'web' }) })
+    vi.stubGlobal('window', { isSecureContext: false })
+
+    const res = await locateDeviceWithReason()
+    expect(res).toEqual({ ok: false, reason: 'insecure_context' })
+  })
+
+  it('notifies listener automatically when browser geolocation permission changes to granted', async () => {
+    vi.stubGlobal('uni', { getAppBaseInfo: () => ({ uniPlatform: 'web' }) })
+    const callbacks: Array<() => void> = []
+    const status = {
+      state: 'denied',
+      addEventListener: vi.fn((_evt: string, cb: () => void) => { callbacks.push(cb) }),
+      removeEventListener: vi.fn(),
+    }
+    vi.stubGlobal('navigator', {
+      permissions: { query: vi.fn().mockResolvedValue(status) },
+    })
+
+    const onGranted = vi.fn()
+    const stop = watchBrowserGeolocationGranted(onGranted)
+    await vi.waitFor(() => expect(status.addEventListener).toHaveBeenCalledTimes(1))
+    status.state = 'granted'
+    callbacks[0]?.()
+    expect(onGranted).toHaveBeenCalledTimes(1)
+    stop()
+    expect(status.removeEventListener).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import { mapPlaceProvider } from '@/features/place/data/map-place-provider-client'
@@ -13,10 +13,15 @@ import { PLACE_PREVIEW_ENABLED } from '@/features/place/application/place-previe
 const results = useMapPickResultStore()
 const target = ref<MapPickTarget | null>(null)
 const loaded = ref(false)
+const pickerRef = ref<InstanceType<typeof MapPickPage> | null>(null)
 
 onLoad((query) => {
   target.value = parseMapPickTarget(query)
   loaded.value = true
+})
+
+onShow(() => {
+  pickerRef.value?.handlePageShow()
 })
 
 // The opening form takes the place when it is shown again (board MapPick: 确认地址 → back).
@@ -29,6 +34,7 @@ function confirm(place: PickedPlace): void {
 <template>
   <MapPickPage
     v-if="PLACE_PREVIEW_ENABLED && loaded && target"
+    ref="pickerRef"
     :provider="mapPlaceProvider"
     :purpose="target.purpose"
     :city="{ code: target.cityCode, name: target.cityName }"
