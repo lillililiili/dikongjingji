@@ -51,6 +51,10 @@ public interface MallCatalogMapper {
                        (array_agg(offer.price_unit ORDER BY offer.price_amount_minor NULLS LAST,
                                   offer.price_unit, offer.id))[1] price_unit,
                        count(DISTINCT offer.price_amount_minor) distinct_price_count,
+                <if test="shelf == 'LOCAL'">
+                       bool_or(NULLIF(btrim(offer.pickup_point), '') IS NOT NULL) has_pickup,
+                       min(offer.created_at) first_local_offer_at,
+                </if>
                        count(DISTINCT offer.merchant_id) seller_count
             """ + CITY_OFFERS + """
             <if test="merchantId != null">
@@ -111,6 +115,9 @@ public interface MallCatalogMapper {
             @Param("shelf") String shelf
     );
 
+    // 类目内及每一轮类目之间用相同的优先级，最后按商品 ID 固定并列顺序。
+    String LOCAL_PRIORITY = "city.has_pickup DESC, city.first_local_offer_at DESC, city.seller_count DESC, p.id ASC";
+
     @Select("<script>" + """
             SELECT p.id product_id,
                    p.category,
@@ -123,12 +130,22 @@ public interface MallCatalogMapper {
                    city.distinct_price_count,
                    city.seller_count
             """ + CITY_PRODUCTS + MATCHING_FILTERS + """
-            ORDER BY CASE WHEN #{sort} IN ('PRICE_ASC', 'PRICE_DESC')
+            ORDER BY
+            <choose>
+              <when test="shelf == 'LOCAL' and sort == 'DEFAULT'">
+                row_number() OVER (PARTITION BY p.category ORDER BY
+            """ + LOCAL_PRIORITY + "), " + LOCAL_PRIORITY + """
+
+              </when>
+              <otherwise>
+                     CASE WHEN #{sort} IN ('PRICE_ASC', 'PRICE_DESC')
                            AND city.from_amount_minor IS NULL THEN 1 ELSE 0 END ASC,
                      CASE WHEN #{sort} = 'PRICE_ASC' THEN city.from_amount_minor END ASC,
                      CASE WHEN #{sort} = 'PRICE_DESC' THEN city.from_amount_minor END DESC,
                      p.sort_order ASC,
                      p.id ASC
+              </otherwise>
+            </choose>
             LIMIT #{limit} OFFSET #{offset}
             """ + "</script>")
     List<ProductCardRow> findProducts(

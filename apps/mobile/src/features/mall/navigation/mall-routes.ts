@@ -3,8 +3,24 @@ import { MALL_CATEGORIES, MALL_KEYWORD_MAX, type MallCategory } from '../domain/
 export const MALL_CATALOG_PATH = '/pages/mall/index'
 export const MALL_PRODUCT_PATH = '/pages/mall/product'
 
-export function buildMallCatalogUrl(target: { keyword?: string; category?: MallCategory | null } = {}): string {
+interface MallCatalogTarget {
+  keyword?: string
+  category?: MallCategory | null
+  shelf?: 'LOCAL'
+  cityCode?: string
+}
+
+function catalogCityCode(value: unknown): string | undefined {
+  return typeof value === 'string' && /^\d{6}$/.test(value) ? value : undefined
+}
+
+export function buildMallCatalogUrl(target: MallCatalogTarget = {}): string {
   const params: string[] = []
+  if (target.shelf === 'LOCAL') {
+    params.push('shelf=LOCAL')
+    const code = catalogCityCode(target.cityCode)
+    if (code) params.push(`cityCode=${code}`)
+  }
   const word = target.keyword?.trim().slice(0, MALL_KEYWORD_MAX)
   if (word) params.push(`keyword=${encodeURIComponent(word)}`)
   if (target.category) params.push(`category=${target.category}`)
@@ -15,6 +31,9 @@ export function parseMallCatalogTarget(query: Record<string, unknown> | undefine
   const category = MALL_CATEGORIES.find(code => code === query?.category) ?? null
   // uni-app has already decoded onLoad options, including literal '%' in model numbers.
   const keyword = typeof query?.keyword === 'string' ? query.keyword.trim().slice(0, MALL_KEYWORD_MAX) : ''
+  if (query?.shelf === 'LOCAL') {
+    return { category, keyword, shelf: 'LOCAL' as const, cityCode: catalogCityCode(query.cityCode) }
+  }
   return { category, keyword }
 }
 

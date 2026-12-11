@@ -41,6 +41,15 @@ describe('mall routes', () => {
       vi.unstubAllGlobals()
     }
   })
+  it('keeps the local shelf and its city when a category or search term changes', () => {
+    const route = buildMallCatalogUrl({ shelf: 'LOCAL', cityCode: '370100' })
+    expect(route).toBe('/pages/mall/index?shelf=LOCAL&cityCode=370100')
+    const target = parseMallCatalogTarget({ shelf: 'LOCAL', cityCode: '370100', keyword: '机器人', category: 'ROBOT' })
+    expect(buildMallCatalogUrl(target)).toBe(route + '&keyword=' + encodeURIComponent('机器人') + '&category=ROBOT')
+    expect(parseMallCatalogTarget({ cityCode: '370500' })).toEqual({ category: null, keyword: '' })
+    expect(parseMallCatalogTarget({ shelf: 'LOCAL', cityCode: '../invalid' }))
+      .toMatchObject({ shelf: 'LOCAL', cityCode: undefined })
+  })
   it('reads a uni-app navigation correctly and canonicalizes its shareable H5 URL', () => {
     const path = '/pages/mall/index'
     const word = '测绘 %20 配件'

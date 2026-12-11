@@ -73,6 +73,44 @@ async function adminSignIn(page: Page, productId: string, operator = false) {
   await page.getByRole('tab', { name: /在售供给/ }).click()
 }
 
+test('HOME-R08 商家上架本地商品自动进入推荐，下架后由下一件补位', async ({ page, request }) => {
+  const merchant = await apiLogin(request, MERCHANT)
+  expect(merchant).toBeTruthy()
+  const item = await sell(request, merchant!, 1)
+  const managementUrl = catalog + '/products/' + item.productId
+  const auth = { headers: merchant!.headers }
+  const card = page.getByTestId('home-local-product-' + item.productId)
+  try {
+    await page.goto('/#/pages/home/index')
+    await expect(card).toBeVisible()
+    await expect(card).toContainText(item.name)
+    const before = await json(await request.get(API + '/api/v1/mall/products?cityCode=' + CITY + '&shelf=LOCAL&size=4'))
+    const detail = await json(await request.get(managementUrl, auth))
+    await json(await request.post(managementUrl + '/status', {
+      ...auth, data: { action: 'UNPUBLISH', version: detail.product.version },
+    }))
+    const refreshed = page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.pathname === '/api/v1/mall/products' && url.searchParams.get('shelf') === 'LOCAL' && response.ok()
+    })
+    await page.reload()
+    const after = await (await refreshed).json()
+    expect(after.total).toBe(before.total - 1)
+    await expect(card).toHaveCount(0)
+    expect(after.items).toHaveLength(Math.min(4, after.total))
+    if (before.total > 4) {
+      expect(after.items.some((p: { productId: string }) =>
+        !before.items.some((old: { productId: string }) => old.productId === p.productId))).toBe(true)
+    }
+    for (const product of after.items) await expect(page.getByTestId('home-local-product-' + product.productId)).toBeVisible()
+  } finally {
+    const detail = await json(await request.get(managementUrl, auth))
+    if (detail.product.status === 'PUBLISHED') await json(await request.post(managementUrl + '/status', {
+      ...auth, data: { action: 'UNPUBLISH', version: detail.product.version },
+    }))
+  }
+})
+
 test('库存最后一件：不同买家并发、重复提交、取消归还、再买成交及重复回执', async ({ page, context, request }) => {
   const merchant = await apiLogin(request, MERCHANT)
   expect(merchant).toBeTruthy()

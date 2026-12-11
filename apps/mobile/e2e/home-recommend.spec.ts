@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 
 interface CatalogPage {
-  items: { productId: string; name: string }[]
+  items: { productId: string; name: string; saleMode: string }[]
   total: number
   hasMore: boolean
 }
@@ -11,25 +11,48 @@ function listResponse(page: Page, shelf: string, category: string | null = null,
     const url = new URL(response.url())
     return url.pathname === '/api/v1/mall/products' && url.searchParams.get('shelf') === shelf
       && url.searchParams.get('cityCode') === city && url.searchParams.get('category') === category
+      && url.searchParams.get('size') !== '1' // The filter sheet requests one item for its count preview.
       && Number(url.searchParams.get('page') || 1) === number && response.ok()
   })
 }
 
 test.describe('首页推荐商品', () => {
-  test('HOME-R01 本地好物和双列商品读取各自的真实货架，详情返回保留列表', async ({ page }) => {
+  test('HOME-R01 本地好物最多四件，更多进入本市完整列表，详情和目录能返回', async ({ page }) => {
     const local = listResponse(page, 'LOCAL')
     const feed = listResponse(page, 'CITY')
     await page.goto('/#/pages/home/index')
     const nearby: CatalogPage = await (await local).json()
     const products: CatalogPage = await (await feed).json()
-    expect(nearby.items.length).toBeGreaterThan(0)
-    const nearbyCard = page.getByTestId('home-local-product-' + nearby.items[0].productId)
-    await expect(nearbyCard).toBeVisible()
-    expect(nearby.hasMore).toBe(true)
-    const nextLocal = listResponse(page, 'LOCAL', null, '370500', 2)
+    expect(nearby.total).toBeGreaterThan(4)
+    expect(nearby.items).toHaveLength(4)
+    const preview = page.locator('[data-testid^="home-local-product-"]')
+    await expect(preview).toHaveCount(4)
+    const localList = listResponse(page, 'LOCAL')
     await page.getByTestId('home-local-more').click()
-    const localPageTwo: CatalogPage = await (await nextLocal).json()
-    await expect(page.locator('[data-testid^="home-local-product-"]')).toHaveCount(nearby.items.length + localPageTwo.items.length)
+    const catalog: CatalogPage = await (await localList).json()
+    await expect(page.getByTestId('mall-channel')).toBeVisible()
+    const params = new URLSearchParams(new URL(page.url()).hash.split('?')[1])
+    expect(params.get('shelf')).toBe('LOCAL')
+    expect(params.get('cityCode')).toBe('370500')
+    expect(catalog.total).toBe(nearby.total)
+    expect(catalog.items.slice(0, 4).map(p => p.productId)).toEqual(nearby.items.map(p => p.productId))
+    const all = [...catalog.items]
+    if (catalog.hasMore) {
+      const second = listResponse(page, 'LOCAL', null, '370500', 2)
+      await page.getByTestId('mall-list-more').scrollIntoViewIfNeeded()
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      const next: CatalogPage = await (await second).json()
+      all.push(...next.items)
+    }
+    await expect(page.locator('.mall-card')).toHaveCount(all.length)
+    expect(new Set(all.map(p => p.productId)).size).toBe(all.length)
+    const last = all[all.length - 1]
+    await page.getByTestId('mall-product-' + last.productId).click()
+    await expect(page.getByTestId('mall-product-name')).toHaveText(last.name)
+    await page.getByTestId('mall-product-back').click()
+    await expect(page.getByTestId('mall-product-' + last.productId)).toBeVisible()
+    await page.getByTestId('mall-catalog-back').click()
+    await expect(preview).toHaveCount(4)
     const cards = page.locator('[data-testid^="home-feed-product-"]')
     await expect(cards).toHaveCount(products.items.length)
     const first = products.items[0]
@@ -38,6 +61,71 @@ test.describe('首页推荐商品', () => {
     await expect(page.getByTestId('mall-product-name')).toHaveText(first.name)
     await page.getByTestId('mall-product-back').click()
     await expect(cards.first()).toContainText(first.name)
+  })
+
+  test('HOME-R06 本地列表排序、筛选和切换类目保留本地范围', async ({ page, request }) => {
+    const local = listResponse(page, 'LOCAL')
+    const outside: string[] = []
+    page.on('request', request => {
+      const url = new URL(request.url())
+      if (url.pathname === '/api/v1/mall/products' && url.searchParams.get('shelf') !== 'LOCAL') {
+        outside.push(url.search)
+      }
+    })
+    await page.goto('/#/pages/mall/index?shelf=LOCAL&cityCode=370500')
+    const initial = await local
+    const allUrl = new URL(initial.url())
+    allUrl.searchParams.set('size', '50')
+    const allLocal: CatalogPage = await (await request.get(allUrl.toString())).json()
+    const allowed = allLocal.items.map(item => item.productId)
+    allUrl.searchParams.set('shelf', 'CITY')
+    const city: CatalogPage = await (await request.get(allUrl.toString())).json()
+    expect(city.items.some(item => !allowed.includes(item.productId))).toBe(true)
+    const sorted = listResponse(page, 'LOCAL')
+    await page.getByTestId('mall-sort-price').click()
+    const prices = await sorted
+    expect(new URL(prices.url()).searchParams.get('sort')).toBe('PRICE_ASC')
+    const sortedCards: CatalogPage = await prices.json()
+    expect(sortedCards.items.every(item => allowed.includes(item.productId))).toBe(true)
+    await page.getByTestId('mall-filter-open').click()
+    await page.getByTestId('mall-filter-buy').click()
+    const buying = listResponse(page, 'LOCAL')
+    await page.getByTestId('mall-filter-apply').click()
+    const applied = await buying
+    expect(new URL(applied.url()).searchParams.get('saleModes')).toBe('BUY')
+    const filtered: CatalogPage = await applied.json()
+    expect(filtered.items.length).toBeGreaterThan(0)
+    expect(filtered.items.every(item => allowed.includes(item.productId) && item.saleMode === 'BUY')).toBe(true)
+    await expect(page.locator('.mall-card')).toHaveCount(filtered.items.length)
+    const byCategory = listResponse(page, 'LOCAL', 'ROBOT')
+    await page.getByTestId('mall-category-robot').click()
+    const robots: CatalogPage = await (await byCategory).json()
+    expect(robots.items.length).toBeGreaterThan(0)
+    expect(robots.items.every(item => allowed.includes(item.productId))).toBe(true)
+    await expect(page.locator('.mall-card')).toHaveCount(robots.items.length)
+    const courses = listResponse(page, 'LOCAL', 'COURSE')
+    await page.getByTestId('mall-category-course').click()
+    const courseGoods: CatalogPage = await (await courses).json()
+    await expect(page.locator('.mall-card')).toHaveCount(courseGoods.items.length)
+    expect(outside).toEqual([])
+  })
+
+  test('HOME-R07 首页按本市实际件数展示，非空时都能进入完整本地商品列表', async ({ page }) => {
+    const local = listResponse(page, 'LOCAL')
+    await page.goto('/#/pages/home/index')
+    const catalog: CatalogPage = await (await local).json()
+    const preview = page.locator('[data-testid^="home-local-product-"]')
+    await expect(preview).toHaveCount(Math.min(4, catalog.total))
+    if (!catalog.total) {
+      await expect(page.getByTestId('home-local-goods')).toHaveCount(0)
+      await expect(page.getByTestId('home-local-more')).toHaveCount(0)
+      return
+    }
+    const refreshed = listResponse(page, 'LOCAL')
+    await page.getByTestId('home-local-more').click()
+    const list: CatalogPage = await (await refreshed).json()
+    expect(list.total).toBe(catalog.total)
+    await expect(page.locator('.mall-card')).toHaveCount(list.items.length)
   })
 
   test('HOME-R02 切换类目和加载下一页均按城市查询，列表没有重复卡片', async ({ page }) => {

@@ -50,6 +50,7 @@ import {
 const props = defineProps<{
   active: boolean
   cityCode: string
+  shelf?: 'LOCAL'
   initialCategory: MallCategory | null
   searchKeyword: string
 }>()
@@ -78,6 +79,7 @@ const PROCUREMENT_ICON = 'M4 20V8l6-4v16M10 20h10V10l-10-2M14 13h2M14 16h2'
 // neither exists yet, so those tabs show no strip.
 const procurementStripVisible = computed(() =>
   DEMAND_PREVIEW_ENABLED
+    && props.shelf !== 'LOCAL'
     && selectedCategory.value !== 'RENTAL'
     && selectedCategory.value !== 'COURSE',
 )
@@ -102,10 +104,9 @@ const filters = ref<MallFilters>(cloneMallFilters(EMPTY_MALL_FILTERS))
 const filterSheetOpen = ref(false)
 const list = ref<PagedListState<MallProductCard>>(emptyPagedList())
 
-// The 课程 tab lists courses (S5-5, board MallCourse) instead of goods: online courses sold by the
-// course module and offline classes that lead to their activity. Public builds without the COURSE
-// switch keep the goods list (which has no course goods) and its empty state.
-const showsCourses = computed(() => COURSE_PREVIEW_ENABLED && selectedCategory.value === 'COURSE')
+// The general catalog's 课程 tab opens the course channel. 本地好物 keeps listing mall products
+// in the selected city when the user filters its local offers by the COURSE category.
+const showsCourses = computed(() => COURSE_PREVIEW_ENABLED && selectedCategory.value === 'COURSE' && props.shelf !== 'LOCAL')
 const courseList = ref<InstanceType<typeof CourseChannelList> | null>(null)
 
 const filterCount = computed(() => countMallFilters(filters.value))
@@ -125,6 +126,7 @@ const loader = createPagedListLoader<MallProductQuery, MallProductCard>({
 
 const currentQuery = computed<MallProductQuery>(() => ({
   cityCode: props.cityCode,
+  shelf: props.shelf,
   category: selectedCategory.value,
   sort: sort.value,
   keyword: keyword.value,
@@ -222,7 +224,7 @@ watch(() => props.active, (active) => {
   }
 }, { immediate: true })
 
-watch(() => props.cityCode, () => {
+watch([() => props.cityCode, () => props.shelf], () => {
   if (props.active) reload()
 })
 
@@ -369,7 +371,7 @@ defineExpose({
 
     <view v-else-if="list.items.length === 0" class="mall-channel__state" data-testid="mall-list-empty">
       <text class="mall-channel__state-title">
-        {{ selectedCategory ? `暂无${MALL_CATEGORY_LABELS[selectedCategory]}商品` : '当前城市暂无在售商品' }}
+        {{ selectedCategory ? `暂无${MALL_CATEGORY_LABELS[selectedCategory]}商品` : shelf === 'LOCAL' ? '暂无本地商品' : '当前城市暂无在售商品' }}
       </text>
       <button
         v-if="selectedCategory"

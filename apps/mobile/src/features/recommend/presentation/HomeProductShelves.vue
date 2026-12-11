@@ -2,16 +2,19 @@
 import { computed, ref, watch } from 'vue'
 import { mallApi } from '@/features/mall/data/mall-api-client'
 import { MALL_PAGE_SIZE, type MallCategory, type MallProductCard, type MallProductQuery } from '@/features/mall/domain/mall'
-import { buildMallProductUrl } from '@/features/mall/navigation/mall-routes'
+import { buildMallCatalogUrl, buildMallProductUrl } from '@/features/mall/navigation/mall-routes'
 import { createPagedListLoader, emptyPagedList } from '@/shared/list/paged-list-loader'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import HomeProductCard from './HomeProductCard.vue'
 
 const props = defineProps<{ cityCode: string; cityName: string; showLocal: boolean; active: boolean }>()
+const LOCAL_PREVIEW_LIMIT = 4
 const tabs: readonly { category: MallCategory | null; label: string }[] = [
-  { category: null, label: '猜你喜欢' }, { category: 'DRONE', label: '无人机' },
-  { category: 'ROBOT', label: '机器人' }, { category: 'PARTS', label: '配件' },
+  { category: null, label: '猜你喜欢' },
+  { category: 'ROBOT', label: '机器人' },
+  { category: 'PARTS', label: '配件' },
   { category: 'RENTAL', label: '租赁' },
+  { category: 'DRONE', label: '无人机' },
 ]
 const tab = ref(tabs[0])
 const cityLabel = computed(() => props.cityName.replace(/市$/, ''))
@@ -45,14 +48,19 @@ function shelf(pageSize: number) {
   return { state, refreshFailed, reload, loadMore: loader.loadMore }
 }
 const { state: feed, refreshFailed: feedStale, reload: reloadFeed, loadMore } = shelf(MALL_PAGE_SIZE)
-const { state: local, refreshFailed: localStale, reload: reloadLocal, loadMore: loadMoreLocal } = shelf(4)
+const { state: local, refreshFailed: localStale, reload: reloadLocal } = shelf(LOCAL_PREVIEW_LIMIT)
+const localPreview = computed(() => local.value.items.slice(0, LOCAL_PREVIEW_LIMIT))
 
 watch([() => props.active, feedQuery], ([active, query]) => {
   if (active) void reloadFeed(query)
 }, { immediate: true })
-watch([() => props.active, localQuery], ([active, query]) => {
-  if (active && props.showLocal) void reloadLocal(query)
+watch([() => props.active && props.showLocal, localQuery], ([visible, query]) => {
+  if (visible) void reloadLocal(query)
 }, { immediate: true })
+
+function openLocalCatalog() {
+  uni.navigateTo({ url: buildMallCatalogUrl({ shelf: 'LOCAL', cityCode: props.cityCode }) })
+}
 
 function openProduct(product: MallProductCard) {
   uni.navigateTo({ url: buildMallProductUrl(product.productId, props.cityCode) })
@@ -68,15 +76,14 @@ defineExpose({ loadMore })
           <LineIcon name="pin" :size="17" color="#fff" :stroke-width="2" />
           <text>{{ cityLabel }}本地好物</text>
         </view>
-        <button v-if="local.hasMore" class="local__more" data-testid="home-local-more" :disabled="local.loadingMore" @click="loadMoreLocal">
-          {{ local.loadingMore ? '加载中' : '更多' }}<LineIcon name="chevronRight" :size="13" color="#fff" />
+        <button v-if="localPreview.length" class="local__more" data-testid="home-local-more" :aria-label="`查看更多${cityLabel}本地好物`" @click="openLocalCatalog">
+          更多<LineIcon name="chevronRight" :size="13" color="#fff" />
         </button>
       </view>
       <button v-if="local.status === 'error' || localStale" class="local__retry" @click="reloadLocal(localQuery)">本地商品加载失败，点此重试</button>
       <view v-if="local.items.length" class="local__items">
-        <HomeProductCard v-for="item in local.items" :key="item.productId" :product="item" compact @select="openProduct(item)" />
+        <HomeProductCard v-for="item in localPreview" :key="item.productId" :product="item" compact @select="openProduct(item)" />
       </view>
-      <button v-if="local.loadMoreFailed" class="local__retry" @click="loadMoreLocal">更多本地商品加载失败，点此重试</button>
     </view>
 
     <view class="feed" data-testid="home-product-feed">

@@ -16,6 +16,14 @@ test('公开商城首页读取当前城市的商品，不加载旧活动、场�
   expect(requests).not.toContain('/api/v1/content/feed')
   expect(requests).not.toContain('/api/v1/home/recommend')
 
+  const preview = page.locator('[data-testid^="home-local-product-"]')
+  await expect(preview).toHaveCount(4)
+  await page.getByTestId('home-local-more').click()
+  await expect(page.getByTestId('mall-local-title')).toHaveText('东营本地好物')
+  await expect(page.locator('.mall-card').first()).toBeVisible()
+  await page.getByTestId('mall-catalog-back').click()
+  await expect(preview).toHaveCount(4)
+
   await page.getByTestId('home-search-input').click()
   await expect(page.getByTestId('search-scope-product')).toHaveAttribute('aria-selected', 'true')
   await page.getByTestId('search-pre-input').locator('input').fill('机器人')

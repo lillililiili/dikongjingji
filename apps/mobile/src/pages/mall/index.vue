@@ -3,6 +3,7 @@ import { onHide, onLoad, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { computed, ref, watch } from 'vue'
 
 import { openHomeChannel } from '@/app-shell/navigation/home-entry'
+import { regionDirectoryApi } from '@/features/account/data/region-api-client'
 import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
 import { MALL_KEYWORD_MAX, type MallCategory } from '@/features/mall/domain/mall'
 import { MALL_CATALOG_PATH, buildMallCatalogUrl, parseMallCatalogTarget } from '@/features/mall/navigation/mall-routes'
@@ -15,6 +16,11 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 
 const cityStore = useCurrentCityStore()
 const city = computed(() => currentOrDefaultCity(cityStore.currentCity))
+const shelf = ref<'LOCAL'>()
+const localCityCode = ref<string>()
+const localCityName = ref('')
+const catalogCityCode = computed(() => localCityCode.value ?? city.value?.code)
+const localTitle = computed(() => `${localCityName.value.replace(/市$/, '')}本地好物`)
 const channel = ref<InstanceType<typeof MallChannel> | null>(null)
 const category = ref<MallCategory | null>(null)
 const appliedKeyword = ref('')
@@ -30,6 +36,18 @@ onLoad((query) => {
     return
   }
   const target = parseMallCatalogTarget({ ...query, keyword: pageSearchKeyword(query, MALL_CATALOG_PATH) })
+  shelf.value = target.shelf
+  if (target.shelf === 'LOCAL') {
+    localCityCode.value = target.cityCode ?? city.value?.code
+    if (city.value?.code === localCityCode.value) localCityName.value = city.value?.name ?? ''
+    else if (localCityCode.value) {
+      // Shared links may target a different city from the one selected on this device.
+      void regionDirectoryApi.load().then(directory => {
+        const match = directory.provinces.flatMap(province => province.cities).find(item => item.code === localCityCode.value)
+        localCityName.value = match?.name ?? ''
+      }).catch(() => { localCityName.value = '' })
+    }
+  }
   category.value = target.category
   setKeyword(target.keyword)
   ready.value = true
@@ -45,7 +63,7 @@ watch([ready, active, appliedKeyword, category], ([loaded, visible, word, select
   if (!loaded || !visible) return
   const url = new URL(window.location.href)
   const path = url.hash.slice(1).split('?')[0]
-  const next = buildMallCatalogUrl({ category: selected, keyword: word })
+  const next = buildMallCatalogUrl({ category: selected, keyword: word, shelf: shelf.value, cityCode: localCityCode.value })
   if (path !== MALL_CATALOG_PATH || url.hash.slice(1) === next) return
   url.hash = next
   window.history.replaceState(window.history.state, '', url)
@@ -89,17 +107,19 @@ function goBack(): void {
           aria-label="搜索商品"
           confirm-type="search"
           :maxlength="MALL_KEYWORD_MAX"
-          :placeholder="placeholder"
+          :placeholder="shelf === 'LOCAL' ? '搜索本地商品' : placeholder"
           @confirm="search($event.detail.value)"
         />
         <button class="mall-catalog__submit" data-testid="mall-catalog-submit" @click="search(input)">搜索</button>
       </view>
     </view>
+    <view v-if="shelf === 'LOCAL'" class="mall-catalog__local-title" data-testid="mall-local-title">{{ localTitle }}</view>
     <MallChannel
-      v-if="city"
+      v-if="catalogCityCode"
       ref="channel"
       :active="active"
-      :city-code="city.code"
+      :city-code="catalogCityCode"
+      :shelf="shelf"
       :initial-category="category"
       :search-keyword="appliedKeyword"
       @category-change="selectCategory"
@@ -127,6 +147,13 @@ function goBack(): void {
   align-items: center;
   padding: calc(6px + var(--status-bar-height, 0px)) var(--app-page-horizontal-gutter, 14px) 7px 4px;
   background: #fff;
+}
+.mall-catalog__local-title {
+  padding: 10px var(--app-page-horizontal-gutter, 14px) 4px;
+  background: #fff;
+  color: #182438;
+  font-size: 18px;
+  font-weight: 700;
 }
 button {
   margin: 0;

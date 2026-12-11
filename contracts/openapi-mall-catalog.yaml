@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Mall Catalog API
-  version: 1.6.0
+  version: 1.6.1
   description: >-
     1.4.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
 
@@ -26,6 +26,8 @@ info:
     takes an optional merchantId: only that merchant's offers in the city count (price, seller count, matching), for
     the merchant page's 在售 tab. Older clients ignore them.
     Bodies are returned bare, errors use the shared ApiError, like the other contracts.
+    1.6.1 automatically ranks the LOCAL shelf from current offers. The home preview and the full
+    local list share the same default order and differ only in page size.
 servers:
   - url: /
 paths:
@@ -141,8 +143,13 @@ paths:
       responses:
         "200":
           description: >-
-            One page. DEFAULT follows the operator's display order; the price sorts use the lowest
-            listed price in the city and always put products without a listed price last.
+            One page. With shelf=LOCAL, DEFAULT takes one product per available category per
+            round. Within each category and within each round, products with local pickup come
+            first, then those whose earliest currently eligible local offer was created most
+            recently, then those with more distinct eligible local sellers, then product ID.
+            Sales history is not required. For every other shelf, DEFAULT follows the catalog's
+            display order. Price sorts use the lowest eligible listed price and put unpriced
+            products last.
           content:
             application/json:
               schema:
