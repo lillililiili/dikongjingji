@@ -3,11 +3,8 @@
  * 素材缩略图：本平台上传的（地址末尾 /ops-media/<文件名>）带登录取回再显示，开发环境的地址打不开也能预览；
  * 别的受控地址直接显示。取不到时显示“预览不可用”，不影响保存。
  */
-import { onBeforeUnmount, ref, watch } from 'vue'
-
-import { http } from '@/core/http'
-
-import { createMediaApi, uploadedFileName, type MediaApi, type OpsMediaKind } from './media-api'
+import type { MediaApi, OpsMediaKind } from './media-api'
+import { useMediaPreview } from './use-media-preview'
 
 const props = withDefaults(defineProps<{
   url: string
@@ -17,36 +14,7 @@ const props = withDefaults(defineProps<{
   api?: MediaApi
 }>(), { kind: 'IMAGE', width: 120, height: 80, api: undefined })
 
-const source = ref('')
-const failed = ref(false)
-let objectUrl: string | null = null
-
-function release(): void {
-  if (objectUrl) URL.revokeObjectURL(objectUrl)
-  objectUrl = null
-}
-
-watch(() => props.url, async (url) => {
-  release()
-  failed.value = false
-  source.value = ''
-  if (!url) return
-  const fileName = uploadedFileName(url)
-  if (!fileName) {
-    source.value = url
-    return
-  }
-  try {
-    const { blob } = await (props.api ?? createMediaApi(http)).preview(fileName)
-    if (url !== props.url) return
-    objectUrl = URL.createObjectURL(blob)
-    source.value = objectUrl
-  } catch {
-    failed.value = true
-  }
-}, { immediate: true })
-
-onBeforeUnmount(release)
+const { source, failed } = useMediaPreview(() => props.url, () => props.api)
 </script>
 
 <template>

@@ -8,7 +8,7 @@ import { swipeCarouselOnce, swipeCarouselTo } from './support/home-carousel'
 // Home revamp from the 2026-11-14 revised prototype: carousel, channel names and entry points.
 const visualOutput = resolve(__dirname, '../../../.runtime/shopping-qa-visual')
 
-type Slide = { id: string; target: 'ACTIVITY' | 'EXPERIENCE' | 'SERVICE' | 'MALL' }
+type Slide = { id: string; targetType: string; targetId: string }
 
 async function openCarousel(page: Page): Promise<Slide[]> {
   const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/home/carousel' && r.ok())
@@ -19,11 +19,15 @@ async function openCarousel(page: Page): Promise<Slide[]> {
 }
 
 async function expectSlideDestination(page: Page, slide: Slide): Promise<void> {
-  if (slide.target === 'MALL') {
+  if (slide.targetType === 'CATEGORY' || (slide.targetType === 'CHANNEL' && slide.targetId === 'MALL')) {
     await expect(page.getByTestId('mall-channel')).toBeVisible()
     return
   }
-  await expect(page.getByTestId('home-channel-' + slide.target.toLowerCase())).toHaveClass(/home-header__channel--active/)
+  if (slide.targetType === 'CHANNEL') {
+    await expect(page.getByTestId('home-channel-' + slide.targetId.toLowerCase())).toHaveClass(/home-header__channel--active/)
+  } else {
+    await expect(page).toHaveURL(url => url.hash.includes(slide.targetId) && url.hash.includes('cityCode=370500'))
+  }
 }
 
 async function openHome(page: Page): Promise<void> {
@@ -82,17 +86,17 @@ test.describe('首页改版', () => {
     test('HOME-004 轮播按钮各到各的去处', async ({ page }) => {
       const slides = await openCarousel(page)
 
-      const activity = slides.find(slide => slide.target === 'ACTIVITY')!
-      const experience = slides.find(slide => slide.target === 'EXPERIENCE')!
+      const activity = slides.find(slide => slide.targetType === 'CHANNEL' && slide.targetId === 'ACTIVITY')!
+      const experience = slides.find(slide => slide.targetType === 'CHANNEL' && slide.targetId === 'EXPERIENCE')!
       await swipeCarouselTo(page, activity.id)
-      await page.getByTestId('home-carousel-action-' + activity.id).click()
+      await page.getByTestId('home-carousel-slide-' + activity.id).click()
       await expect(page.getByTestId('home-channel-activity')).toHaveClass(
         /home-header__channel--active/,
       )
 
       await page.getByTestId('home-channel-recommend').click()
       await swipeCarouselTo(page, experience.id)
-      await page.getByTestId('home-carousel-action-' + experience.id).click()
+      await page.getByTestId('home-carousel-slide-' + experience.id).click()
       await expect(page.getByTestId('home-channel-experience')).toHaveClass(
         /home-header__channel--active/,
       )

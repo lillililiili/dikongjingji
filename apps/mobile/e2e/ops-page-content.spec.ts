@@ -47,26 +47,25 @@ test('轮播草稿在运营后台编辑并发布，App 按城市和顺序展示�
   expect(draft.status()).toBe(201)
   const {id}=await draft.json()
   const item=slides+'/'+CITY+'/'+id
+  const promotion='/ops/home/promotions/'+CITY+'/'+id
   const image=API+'/api/v1/dev-media/ops/covers/'+media.fileName
   const publicSlides=async (city: string) => (await json(request,'/home/carousel?cityCode='+city)).items as {id:string;titleLines:string[]}[]
   expect((await publicSlides(CITY)).some(slide=>slide.id===id)).toBe(false)
   expect((await request.get(image)).status()).toBe(404)
 
-  await signIn(page,'/home-carousel')
+  await signIn(page,'/home-carousel?cityCode='+CITY+'&state=DRAFT')
   await page.getByRole('row').filter({hasText:title}).getByRole('button',{name:'编辑'}).click()
-  const dialog=page.getByRole('dialog')
-  await dialog.getByLabel('标题第二行').fill('已正式发布')
-  await dialog.locator('.el-form-item').filter({hasText:/^状态/}).locator('.el-select__wrapper').click()
-  await page.getByRole('option',{name:'已发布',exact:true}).click()
-  const write=page.waitForResponse(r=>r.url().endsWith(item)&&r.request().method()==='PUT')
-  await dialog.getByRole('button',{name:'保存',exact:true}).click()
+  await page.getByLabel('推广标题').fill(title+'\n已正式发布')
+  const write=page.waitForResponse(r=>r.url().endsWith(promotion)&&r.request().method()==='PUT')
+  await page.getByRole('button',{name:'立即发布',exact:true}).click()
   expect((await write).status()).toBe(200)
   let offlined=false
   try {
     const visible=await publicSlides(CITY)
     expect(visible.find(slide=>slide.id===id)).toMatchObject({id,titleLines:[title,'已正式发布']})
-    const expectedOrder = psql(`SELECT id FROM content_home_slide WHERE city_code='${CITY}'
-      AND status='PUBLISHED' ORDER BY sort_order, id LIMIT 12`).split(/\r?\n/)
+    const expectedOrder = psql(`SELECT id FROM content_home_promotion WHERE city_code='${CITY}'
+      AND state='LIVE' AND live->>'targetType'='CHANNEL' AND live->>'layout' IN ('LEGACY','CARD')
+      ORDER BY sort_order, id LIMIT 12`).split(/\r?\n/)
     expect(visible.map(s=>s.id)).toEqual(expectedOrder)
     expect((await publicSlides(secondCity)).some(s=>s.id===id)).toBe(false)
     const guest=await request.get(image)
@@ -82,7 +81,7 @@ test('轮播草稿在运营后台编辑并发布，App 按城市和顺序展示�
     await expect(app.getByTestId('home-carousel-slide-'+id)).toContainText(title)
     await app.getByTestId('root-tab-mine').click()
     expect((await request.put(API+'/api/v1'+item,{headers,data})).status()).toBe(409)
-    expect((await request.put(API+'/api/v1'+item,{headers,data:{...data,version:1,status:'OFFLINE'}})).status()).toBe(200)
+    expect((await request.post(API+'/api/v1'+promotion+'/offline',{headers,data:{version:1}})).status()).toBe(200)
     offlined=true
     expect((await publicSlides(CITY)).some(s=>s.id===id)).toBe(false)
     const refreshed=app.waitForResponse(r=>r.url().includes('/home/carousel?cityCode='+CITY))
@@ -95,7 +94,7 @@ test('轮播草稿在运营后台编辑并发布，App 按城市和顺序展示�
     expect(buyer).toBeTruthy()
     expect((await request.put(API+'/api/v1'+item,{headers:buyer!.headers,data:{...data,version:2}})).status()).toBe(403)
   } finally {
-    if (!offlined) expect((await request.put(API+'/api/v1'+item,{headers,data:{...data,version:1,status:'OFFLINE'}})).status()).toBe(200)
+    if (!offlined) expect((await request.post(API+'/api/v1'+promotion+'/offline',{headers,data:{version:1}})).status()).toBe(200)
   }
 })
 

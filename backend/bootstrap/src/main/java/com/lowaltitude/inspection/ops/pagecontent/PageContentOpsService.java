@@ -35,10 +35,12 @@ public class PageContentOpsService {
             """ + DELETABLE_SLIDE + " AS deletable FROM content_home_slide s ";
     private final JdbcClient db;
     private final OpsMediaStore media;
+    private final PromotionTargets targets;
 
-    public PageContentOpsService(JdbcClient db, OpsMediaStore media) {
+    public PageContentOpsService(JdbcClient db, OpsMediaStore media, PromotionTargets targets) {
         this.db = db;
         this.media = media;
+        this.targets = targets;
     }
 
     public record Page<T>(List<T> items, int total, int page, int size, boolean hasMore) {}
@@ -52,7 +54,7 @@ public class PageContentOpsService {
     public Page<Slide> slides(String city, int page, int size) {
         OpsText.page(page, size, 100);
         String code = city == null || city.isBlank() ? "" : cityCode(city);
-        String filter = " WHERE status <> 'DELETED'" + (code.isEmpty() ? "" : " AND city_code=:city");
+        String filter = " WHERE status <> 'DELETED' AND draft_content IS NULL" + (code.isEmpty() ? "" : " AND city_code=:city");
         int count = db.sql("SELECT count(*) FROM content_home_slide" + filter).param("city", code)
                 .query(Integer.class).single();
         var items = db.sql(SLIDES + filter + " ORDER BY city_code, sort_order, id LIMIT :limit OFFSET :start")
@@ -70,13 +72,14 @@ public class PageContentOpsService {
         lockCity(city);
         boolean adding = id == null;
         String slideId = adding ? UUID.randomUUID().toString() : id;
+        if (!adding) requireLegacyEditor(city, slideId);
         String currentImage = adding ? null : db.sql("SELECT image_ref FROM content_home_slide WHERE city_code=? AND id=? AND status<>'DELETED'")
                 .params(city, slideId).query(String.class).optional().orElseThrow(PageContentOpsService::missing);
         String status = adding ? "DRAFT" : choice(input.status(), Set.of("DRAFT", "PUBLISHED", "OFFLINE"), "status");
-        if ("PUBLISHED".equals(status) && db.sql("""
-                SELECT count(*) FROM content_home_slide WHERE city_code=? AND status='PUBLISHED' AND id<>?
-                """).params(city, slideId).query(Integer.class).single() >= 12) {
-            throw new IllegalArgumentException("每个城市最多同时发布 12 张轮播");
+        String channel = choice(input.target(), Set.of("MALL","SERVICE","ACTIVITY","EXPERIENCE"), "target");
+        if ("PUBLISHED".equals(status)) {
+            if (targets.find(city,"CHANNEL",channel)==null) throw new OpsException(PromotionError.TARGET);
+            PromotionService.checkCapacity(db, city, slideId, null, null);
         }
         var sql = adding ? """
                 INSERT INTO content_home_slide(city_code,id,tag,title_first,title_second,description_first,
@@ -98,19 +101,33 @@ public class PageContentOpsService {
                 .param("image", slideImage(input.imageUrl(), currentImage))
                 .param("alt", OpsText.required(input.imageAlt(), 120, "imageAlt"))
                 .param("tone", choice(input.tone(), Set.of("SKY","SUN","VIOLET","MINT"), "tone"))
-                .param("target", choice(input.target(), Set.of("MALL","SERVICE","ACTIVITY","EXPERIENCE"), "target"))
+                .param("target", channel)
                 .param("status", status).param("sort", sort(input.sortOrder()));
         if (!adding) statement.param("version", version(input.version()));
         if (statement.update() != 1) throw conflict();
-        recordSlideChange(city, slideId, adding ? 0 : input.version() + 1, status, actor);
+        int revision = adding ? 0 : input.version()+1;
+        recordSlideChange(city, slideId, revision, status, actor);
+        if ("PUBLISHED".equals(status)) {
+            db.sql("""
+                    INSERT INTO content_home_promotion_revision(city_code,slide_id,version,content,operator_name,published_at)
+                    SELECT city_code,id,version,live,?,CURRENT_TIMESTAMP FROM content_home_promotion WHERE city_code=? AND id=?
+                    """).params(actor.displayName(),city,slideId).update();
+        }
         return slideId;
     }
 
     private record SlideRevision(int version, boolean deletable) {}
 
+    private void requireLegacyEditor(String city, String id) {
+        boolean managed = db.sql("SELECT draft_content IS NOT NULL FROM content_home_slide WHERE city_code=? AND id=? AND status<>'DELETED'")
+                .params(city,id).query(Boolean.class).optional().orElseThrow(PageContentOpsService::missing);
+        if (managed) throw conflict();
+    }
+
     @Transactional
     public void deleteSlide(String city, String id, int expected, OpsActor actor) {
         lockCity(city);
+        requireLegacyEditor(city, id);
         SlideRevision current = db.sql("SELECT version, " + DELETABLE_SLIDE + " AS deletable FROM content_home_slide s "
                 + "WHERE city_code=? AND id=? AND status<>'DELETED' FOR UPDATE")
                 .params(city, id).query(SlideRevision.class).optional().orElseThrow(PageContentOpsService::missing);

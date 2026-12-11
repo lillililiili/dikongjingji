@@ -50,6 +50,11 @@ describe('mall routes', () => {
     expect(parseMallCatalogTarget({ shelf: 'LOCAL', cityCode: '../invalid' }))
       .toMatchObject({ shelf: 'LOCAL', cityCode: undefined })
   })
+  it.each(['CITY', 'NATIONWIDE'] as const)('preserves the %s shelf and selected city when a promotion opens the catalog', shelf => {
+    const target = parseMallCatalogTarget({ shelf, cityCode: '370100', category: 'ROBOT' })
+    expect(target).toEqual({ shelf, cityCode: '370100', category: 'ROBOT', keyword: '' })
+    expect(buildMallCatalogUrl({ ...target, category: 'PARTS' })).toBe(`/pages/mall/index?shelf=${shelf}&cityCode=370100&category=PARTS`)
+  })
   it('reads a uni-app navigation correctly and canonicalizes its shareable H5 URL', () => {
     const path = '/pages/mall/index'
     const word = '测绘 %20 配件'

@@ -27,5 +27,5 @@ export async function swipeCarouselTo(page: Page, slideId: string): Promise<void
   }
 
   await expect(carousel).toHaveAttribute('data-current-slide', slideId)
-  await expect(page.getByTestId(`home-carousel-action-${slideId}`)).toBeInViewport()
+  await expect(page.getByTestId(`home-carousel-slide-${slideId}`)).toBeInViewport()
 }

@@ -28,4 +28,5 @@ SET tag = EXCLUDED.tag,
     image_alt = EXCLUDED.image_alt,
     tone = EXCLUDED.tone,
     target = EXCLUDED.target,
-    sort_order = EXCLUDED.sort_order;
+    sort_order = EXCLUDED.sort_order
+WHERE content_home_slide.version = 0 AND content_home_slide.draft_content IS NULL;

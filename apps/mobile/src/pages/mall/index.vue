@@ -3,9 +3,10 @@ import { onHide, onLoad, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { computed, ref, watch } from 'vue'
 
 import { openHomeChannel } from '@/app-shell/navigation/home-entry'
+import { cityHomePath } from '../../../../../packages/home-carousel/destination'
 import { regionDirectoryApi } from '@/features/account/data/region-api-client'
 import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
-import { MALL_KEYWORD_MAX, type MallCategory } from '@/features/mall/domain/mall'
+import { MALL_KEYWORD_MAX, type MallCategory, type MallShelf } from '@/features/mall/domain/mall'
 import { MALL_CATALOG_PATH, buildMallCatalogUrl, parseMallCatalogTarget } from '@/features/mall/navigation/mall-routes'
 import MallChannel from '@/features/mall/presentation/channel/MallChannel.vue'
 import { currentOrDefaultCity } from '@/shared/city/application/current-or-default-city'
@@ -16,10 +17,10 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 
 const cityStore = useCurrentCityStore()
 const city = computed(() => currentOrDefaultCity(cityStore.currentCity))
-const shelf = ref<'LOCAL'>()
-const localCityCode = ref<string>()
+const shelf = ref<MallShelf>()
+const routeCityCode = ref<string>()
 const localCityName = ref('')
-const catalogCityCode = computed(() => localCityCode.value ?? city.value?.code)
+const catalogCityCode = computed(() => routeCityCode.value ?? city.value?.code)
 const localTitle = computed(() => `${localCityName.value.replace(/市$/, '')}本地好物`)
 const channel = ref<InstanceType<typeof MallChannel> | null>(null)
 const category = ref<MallCategory | null>(null)
@@ -37,13 +38,13 @@ onLoad((query) => {
   }
   const target = parseMallCatalogTarget({ ...query, keyword: pageSearchKeyword(query, MALL_CATALOG_PATH) })
   shelf.value = target.shelf
+  if (target.shelf) routeCityCode.value = target.cityCode ?? city.value?.code
   if (target.shelf === 'LOCAL') {
-    localCityCode.value = target.cityCode ?? city.value?.code
-    if (city.value?.code === localCityCode.value) localCityName.value = city.value?.name ?? ''
-    else if (localCityCode.value) {
+    if (city.value?.code === routeCityCode.value) localCityName.value = city.value?.name ?? ''
+    else if (routeCityCode.value) {
       // Shared links may target a different city from the one selected on this device.
       void regionDirectoryApi.load().then(directory => {
-        const match = directory.provinces.flatMap(province => province.cities).find(item => item.code === localCityCode.value)
+        const match = directory.provinces.flatMap(province => province.cities).find(item => item.code === routeCityCode.value)
         localCityName.value = match?.name ?? ''
       }).catch(() => { localCityName.value = '' })
     }
@@ -63,7 +64,7 @@ watch([ready, active, appliedKeyword, category], ([loaded, visible, word, select
   if (!loaded || !visible) return
   const url = new URL(window.location.href)
   const path = url.hash.slice(1).split('?')[0]
-  const next = buildMallCatalogUrl({ category: selected, keyword: word, shelf: shelf.value, cityCode: localCityCode.value })
+  const next = buildMallCatalogUrl({ category: selected, keyword: word, shelf: shelf.value, cityCode: routeCityCode.value })
   if (path !== MALL_CATALOG_PATH || url.hash.slice(1) === next) return
   url.hash = next
   window.history.replaceState(window.history.state, '', url)
@@ -87,6 +88,11 @@ function search(word: string): void {
 }
 
 function goBack(): void {
+  // A browser refresh can clear the in-memory city and page stack. Home restores the route city.
+  if (routeCityCode.value && cityStore.currentCity?.code !== routeCityCode.value) {
+    uni.reLaunch({ url: cityHomePath(routeCityCode.value) })
+    return
+  }
   if (getCurrentPages().length > 1) uni.navigateBack()
   else openHomeChannel('RECOMMEND')
 }

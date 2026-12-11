@@ -36,6 +36,7 @@ import {
   type MallProductCard,
   type MallProductQuery,
   type MallProductSort,
+  type MallShelf,
 } from '../../domain/mall'
 import { buildMallProductUrl } from '../../navigation/mall-routes'
 import MallFilterSheet from './MallFilterSheet.vue'
@@ -50,7 +51,7 @@ import {
 const props = defineProps<{
   active: boolean
   cityCode: string
-  shelf?: 'LOCAL'
+  shelf?: MallShelf
   initialCategory: MallCategory | null
   searchKeyword: string
 }>()
@@ -104,9 +105,9 @@ const filters = ref<MallFilters>(cloneMallFilters(EMPTY_MALL_FILTERS))
 const filterSheetOpen = ref(false)
 const list = ref<PagedListState<MallProductCard>>(emptyPagedList())
 
-// The general catalog's 课程 tab opens the course channel. 本地好物 keeps listing mall products
-// in the selected city when the user filters its local offers by the COURSE category.
-const showsCourses = computed(() => COURSE_PREVIEW_ENABLED && selectedCategory.value === 'COURSE' && props.shelf !== 'LOCAL')
+// A scoped shelf keeps filtering its shopping offers when the user selects the course category.
+const showsCourses = computed(() => COURSE_PREVIEW_ENABLED && selectedCategory.value === 'COURSE'
+  && (!props.shelf || props.shelf === 'CITY'))
 const courseList = ref<InstanceType<typeof CourseChannelList> | null>(null)
 
 const filterCount = computed(() => countMallFilters(filters.value))
@@ -371,7 +372,8 @@ defineExpose({
 
     <view v-else-if="list.items.length === 0" class="mall-channel__state" data-testid="mall-list-empty">
       <text class="mall-channel__state-title">
-        {{ selectedCategory ? `暂无${MALL_CATEGORY_LABELS[selectedCategory]}商品` : shelf === 'LOCAL' ? '暂无本地商品' : '当前城市暂无在售商品' }}
+        <template v-if="shelf === 'NATIONWIDE'">暂无支持全国配送的{{ selectedCategory ? MALL_CATEGORY_LABELS[selectedCategory] : '' }}商品</template>
+        <template v-else>{{ selectedCategory ? `暂无${MALL_CATEGORY_LABELS[selectedCategory]}商品` : shelf === 'LOCAL' ? '暂无本地商品' : '当前城市暂无在售商品' }}</template>
       </text>
       <button
         v-if="selectedCategory"

@@ -1,101 +1,149 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { errorMessage } from '@/core/http/api-error'
+import { Plus, Sort } from '@element-plus/icons-vue'
 import DeleteDraftButton from '@/core/ops/DeleteDraftButton.vue'
-import MediaField from '@/core/ops/MediaField.vue'
 import MediaPreview from '@/core/ops/MediaPreview.vue'
+import { confirmAction } from '@/core/ui/feedback'
+import { formatDateTime } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import { useCityNames } from '@/core/ui/use-city-names'
 import { usePagedList } from '@/core/ui/use-paged-list'
 import CityPicker from '@/features/content/components/CityPicker.vue'
-import { pageContent, stateLabels, toneLabels, targetLabels, type Slide } from './page-content'
+import PromotionOrder from './PromotionOrder.vue'
+import { displayTitle, promotionError, promotions, promotionStates, stateLabel, targetTypes, type Promotion, type PromotionFilters, type PromotionState } from './promotions'
 
 const { cityName } = useCityNames()
-const list = usePagedList((f: {cityCode: string}, page, size) => pageContent.slides(f.cityCode,page,size), {cityCode:''})
-const form = ref<Slide>()
+const router = useRouter()
+const route = useRoute()
+const list = usePagedList(promotions.list, { cityCode: '', state: '' } as PromotionFilters)
+const query = computed(() => ({ cityCode: list.filters.cityCode || undefined, state: list.filters.state || undefined }))
+const arrangement = ref(false)
+const copying = ref<Promotion | null>(null)
+const destination = ref('')
 const busy = ref(false)
-const problem = ref('')
-const fields = [
-  ['tag','标签',60], ['titleFirst','标题第一行',60], ['titleSecond','标题第二行',60],
-  ['descriptionFirst','说明第一行',120], ['descriptionSecond','说明第二行',120],
-  ['actionLabel','按钮文字',60], ['imageAlt','图片说明',120],
-] as const
-const ready = computed(() => form.value && form.value.cityCode && form.value.imageUrl
-  && fields.every(([key]) => form.value![key].trim()))
-const backgrounds: Record<string,string> = {SKY:'#dceefa',SUN:'#ffe9cb',VIOLET:'#ede3fc',MINT:'#d9f2eb'}
-function edit(row?: Slide) {
-  problem.value = ''
-  form.value = row ? {...row} : {id:'',version:0,deletable:false,cityCode:list.filters.cityCode,sortOrder:0,tag:'',titleFirst:'',
-    titleSecond:'',descriptionFirst:'',descriptionSecond:'',actionLabel:'',imageUrl:'',imageAlt:'',
-    tone:'SKY',target:'ACTIVITY',status:'DRAFT'}
+const error = ref('')
+const copyError = ref('')
+watch(() => [route.query.cityCode, route.query.state], ([city, state]) => {
+  list.filters.cityCode = typeof city === 'string' && /^\d{6}$/.test(city) ? city : ''
+  list.filters.state = typeof state === 'string' && Object.hasOwn(promotionStates, state) ? state as PromotionState : ''
+  void list.search()
+}, { immediate: true })
+function filter() { void router.replace({ name: 'home-carousel', query: query.value }) }
+function edit(row?: Promotion) {
+  return router.push(row ? { name: 'home-carousel-edit', params: { city: row.cityCode, id: row.id }, query: query.value }
+    : { name: 'home-carousel-new', query: query.value })
 }
-async function save() {
-  if (!form.value || busy.value || !ready.value) return
-  busy.value = true; problem.value = ''
+const tone = { DRAFT: 'info', SCHEDULED: 'primary', LIVE: 'success', EXPIRED: 'info', OFFLINE: 'warning' } as const
+function displayed(row: Promotion) { return row.state === 'DRAFT' || row.state === 'OFFLINE' ? row.draft : (row.live ?? row.draft) }
+function destinationName(row: Promotion) {
+  const c = displayed(row)
+  if (c === row.live && row.liveTargetName) return row.liveTargetName
+  if (c.targetType === row.draft.targetType && c.targetId === row.draft.targetId) return row.targetName
+  return c.title
+}
+const rows = computed(() => list.items.value.map(item => {
+  const content = displayed(item)
+  return {
+    ...item, key: item.cityCode+'/'+item.id, content, title: displayTitle(content),
+    destinationName: destinationName(item), destinationType: targetTypes[content.targetType],
+    statusText: stateLabel(item), statusTone: item.issue && item.state === 'LIVE' ? 'warning' : tone[item.state],
+  }
+}))
+function canPublish(row: Promotion) { return row.state === 'DRAFT' || row.state === 'OFFLINE' || row.hasDraft }
+function canOffline(row: Promotion) { return row.state === 'LIVE' || row.state === 'SCHEDULED' }
+async function changeState(row: Promotion, offline: boolean) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
   try {
-    await pageContent.saveSlide(form.value)
-    form.value = undefined
-    ElMessage.success('轮播已保存')
+    if (offline) {
+      if (!await confirmAction({ title: '下线轮播', message: `下线后，${cityName(row.cityCode)}首页会撤下「${displayTitle(row.live || row.draft)}」。`, confirmText: '确认下线', danger: true })) return
+      await promotions.offline(row)
+      ElMessage.success('轮播已下线')
+    } else {
+      const result = await promotions.save(row.cityCode, row, row.draft, 'PUBLISH')
+      ElMessage.success(result.state === 'SCHEDULED' ? '已按计划发布' : '轮播已发布')
+    }
     await list.load()
-  } catch (e) { problem.value = errorMessage(e) }
+  } catch (e) { error.value = promotionError(e) }
   finally { busy.value = false }
 }
-onMounted(() => list.load())
+function beginCopy(row: Promotion) { copying.value = row; destination.value = row.cityCode; copyError.value = '' }
+async function copy() {
+  if (!copying.value || !destination.value || busy.value) return
+  busy.value = true
+  copyError.value = ''
+  try {
+    const result = await promotions.copy(copying.value, destination.value)
+    copying.value = null
+    ElMessage.success('已复制为草稿')
+    await edit(result)
+  } catch (e) { copyError.value = promotionError(e) }
+  finally { busy.value = false }
+}
 </script>
+
 <template>
-  <PageSection title="首页轮播" description="按城市统一管理首页顶部的轮播横幅（支持跳转商城、专业服务、赛事研学、体验），按顺序从小到大显示。">
-    <template #actions><el-button type="primary" @click="edit()">新增轮播</el-button></template>
-    <div class="filter"><CityPicker v-model="list.filters.cityCode" placeholder="全部城市" @update:model-value="list.search()" /></div>
-    <PagedTable :items="list.items.value.map(s => ({...s,rowKey:s.cityCode+'/'+s.id}))" :total="list.total.value" :page="list.page.value" :size="list.size.value"
-      :loading="list.loading.value" :error="list.error.value" row-key="rowKey"
-      @retry="list.load" @change-page="list.changePage" @change-size="list.changeSize">
-      <el-table-column label="所属城市" width="120">
-        <template #default="{row}">{{ cityName(row.cityCode) }}</template>
-      </el-table-column>
-      <el-table-column label="标题"><template #default="{row}">{{ row.titleFirst }} · {{ row.titleSecond }}</template></el-table-column>
-      <el-table-column label="跳转"><template #default="{row}">{{ targetLabels[row.target] }}</template></el-table-column>
-      <el-table-column prop="sortOrder" label="顺序" width="80" />
-      <el-table-column label="状态" width="100"><template #default="{row}">{{ stateLabels[row.status] }}</template></el-table-column>
-      <el-table-column label="操作" width="150"><template #default="{row}">
-        <el-button link type="primary" @click="edit(row as Slide)">编辑</el-button>
-        <DeleteDraftButton v-if="row.deletable" :name="row.titleFirst + ' ' + row.titleSecond"
-                         :remove="() => pageContent.removeSlide(row as Slide)" @refresh="list.load()" />
+  <PageSection title="首页轮播" description="按城市管理客户首页展示的商品、活动和服务横幅。">
+    <template #actions>
+      <el-button :icon="Sort" :disabled="!list.filters.cityCode" :title="!list.filters.cityCode ? '先选择一个城市再调整播放顺序' : undefined" @click="arrangement = true">调整播放顺序</el-button>
+      <el-button type="primary" :icon="Plus" @click="edit()">新增轮播</el-button>
+    </template>
+    <div class="carousel-filters">
+      <CityPicker v-model="list.filters.cityCode" placeholder="全部城市" @update:model-value="filter" />
+      <el-select v-model="list.filters.state" clearable placeholder="全部状态" aria-label="筛选轮播状态" @change="filter">
+        <el-option v-for="(label, key) in promotionStates" :key="key" :value="key" :label="label" />
+      </el-select>
+    </div>
+    <el-alert v-if="error" type="error" class="list-error" :title="error" show-icon @close="error = ''"><el-button link type="primary" @click="list.load(); error = ''">重新加载</el-button></el-alert>
+    <PagedTable :items="rows" :total="list.total.value" :page="list.page.value" :size="list.size.value" :loading="list.loading.value" :error="list.error.value" row-key="key" empty-text="当前筛选条件下暂无轮播" @change-page="list.changePage" @change-size="list.changeSize" @retry="list.load">
+      <el-table-column label="推广内容" min-width="250"><template #default="{ row }">
+        <div class="slide-summary"><MediaPreview :url="row.content.imageUrl" :width="88" :height="50" />
+          <div><button type="button" class="slide-title" @click="edit(row as Promotion)">{{ row.title }}</button>
+          <small>{{ cityName(row.cityCode) }} · {{ row.content.layout === 'POSTER' ? '整张海报' : (row.content.layout === 'LEGACY' ? '原有版式' : '图文模板') }}</small></div>
+        </div>
       </template></el-table-column>
+      <el-table-column label="点击后前往" min-width="150"><template #default="{ row }"><div class="slide-cell">
+        <span>{{ row.destinationName || '待选择推广对象' }}</span><small>{{ row.destinationType }}</small>
+      </div></template></el-table-column>
+      <el-table-column label="状态与排期" min-width="176"><template #default="{ row }"><div class="slide-cell slide-status">
+        <div><el-tag size="small" :type="row.statusTone">{{ row.statusText }}</el-tag><small v-if="row.hasDraft" class="unpublished">待发布修改</small></div>
+        <small v-if="row.content.startsAt || row.content.endsAt">{{ row.content.startsAt ? formatDateTime(row.content.startsAt) : '立即开始' }} 至 {{ row.content.endsAt ? formatDateTime(row.content.endsAt) : '长期' }}</small>
+        <small v-if="row.issue" class="issue">{{ row.issue }}</small>
+      </div></template></el-table-column>
+      <el-table-column label="操作" min-width="195"><template #default="{ row }"><div class="row-actions">
+        <el-button link type="primary" :disabled="busy" @click="edit(row as Promotion)">编辑</el-button>
+        <el-button v-if="canPublish(row as Promotion)" link type="primary" :disabled="busy" @click="changeState(row as Promotion,false)">{{ row.hasDraft ? '发布更新' : '发布' }}</el-button>
+        <el-button v-if="canOffline(row as Promotion)" link :disabled="busy" @click="changeState(row as Promotion,true)">下线</el-button>
+        <el-button link :disabled="busy" @click="beginCopy(row as Promotion)">复制</el-button>
+        <DeleteDraftButton v-if="row.deletable" :name="displayTitle(row.draft)" :remove="() => promotions.remove(row as Promotion)" @refresh="list.load" />
+      </div></template></el-table-column>
     </PagedTable>
-    <el-dialog :model-value="!!form" :title="form?.id ? '编辑轮播' : '新增轮播'" width="700px" destroy-on-close
-      :close-on-click-modal="false" @close="form=undefined">
-      <el-form v-if="form" label-width="102px">
-        <el-form-item label="城市" required><CityPicker v-model="form.cityCode" :disabled="!!form.id" /></el-form-item>
-        <el-form-item v-for="[key,label,max] in fields" :key="key" :label="label" required>
-          <el-input v-model="form[key]" :maxlength="max" /></el-form-item>
-        <el-form-item label="轮播图片" required><MediaField v-model="form.imageUrl" upload-only /></el-form-item>
-        <el-form-item label="配色"><el-select v-model="form.tone">
-          <el-option v-for="(name,key) in toneLabels" :key="key" :value="key" :label="name" /></el-select></el-form-item>
-        <el-form-item label="点击后前往"><el-select v-model="form.target">
-          <el-option v-for="(name,key) in targetLabels" :key="key" :value="key" :label="name" /></el-select></el-form-item>
-        <el-form-item label="顺序"><el-input-number v-model="form.sortOrder" :min="0" :precision="0" /></el-form-item>
-        <el-form-item label="状态"><el-select v-model="form.status" :disabled="!form.id">
-          <el-option v-for="key in ['DRAFT','PUBLISHED','OFFLINE']" :key="key" :value="key" :label="stateLabels[key]" /></el-select></el-form-item>
-        <el-form-item label="预览">
-          <div class="preview" :style="{background:backgrounds[form.tone]}">
-            <div><small>{{ form.tag }}</small><strong>{{ form.titleFirst }}<br>{{ form.titleSecond }}</strong>
-              <div>{{ form.descriptionFirst }}<br>{{ form.descriptionSecond }}</div><b>{{ form.actionLabel }}</b></div>
-            <MediaPreview :url="form.imageUrl" :width="125" :height="100" />
-          </div>
-        </el-form-item>
-      </el-form>
-      <el-alert v-if="problem" type="error" :title="problem" :closable="false" />
-      <template #footer>
-        <el-button :disabled="busy" @click="form=undefined">取消</el-button>
-        <el-button type="primary" :disabled="!ready" :loading="busy" @click="save">保存</el-button>
-      </template>
+    <PromotionOrder v-if="arrangement && list.filters.cityCode" :city="list.filters.cityCode" :city-name="cityName(list.filters.cityCode)" @close="arrangement = false" @saved="arrangement = false; list.load()" />
+    <el-dialog :model-value="!!copying" title="复制轮播" width="min(400px, 95vw)" :show-close="!busy" :close-on-click-modal="false" :close-on-press-escape="!busy" @close="copying = null">
+      <el-form v-if="copying" label-position="top" @submit.prevent><el-form-item label="复制到城市"><CityPicker v-model="destination" width="100%" :disabled="busy" /></el-form-item></el-form>
+      <p class="copy-hint">复制后可在草稿里调整推广对象和排期。</p>
+      <el-alert v-if="copyError" type="error" :title="copyError" :closable="false" />
+      <template #footer><el-button :disabled="busy" @click="copying = null">取消</el-button><el-button type="primary" :disabled="!destination" :loading="busy" @click="copy">复制为草稿</el-button></template>
     </el-dialog>
   </PageSection>
 </template>
+
 <style scoped>
-.filter { margin-bottom: 16px }
-.preview { display:flex; justify-content:space-between; align-items:center; gap:20px; width:100%; padding:16px; border-radius:8px; }
-.preview strong,.preview b {display:block; margin:4px 0}
+.carousel-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+.carousel-filters > .el-select { width: 150px; }
+.list-error { margin-bottom: 12px; }
+.slide-summary { display: flex; align-items: center; gap: 12px; }
+.slide-summary > div:last-child, .slide-cell { display: grid; gap: 4px; min-width: 0; }
+.slide-summary small, .slide-cell small, .copy-hint { font-size: 12px; color: var(--admin-text-secondary); line-height: 1.5; }
+.slide-title { width: fit-content; padding: 0; border: 0; background: none; color: var(--admin-heading); font: inherit; font-weight: 600; line-height: 1.5; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.slide-title:hover { color: var(--el-color-primary); }
+.slide-status > div, .row-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
+.row-actions :deep(.el-button) { margin: 0; }
+.slide-cell .issue { color: #995b09; }
+.slide-cell .unpublished { color: var(--el-color-primary); }
+.copy-hint { margin: 0 0 12px; }
 </style>

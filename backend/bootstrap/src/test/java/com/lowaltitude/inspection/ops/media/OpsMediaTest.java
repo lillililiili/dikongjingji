@@ -22,6 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import com.lowaltitude.inspection.ops.OpsContractChecker;
 import com.lowaltitude.inspection.ops.OpsTestSupport;
 import com.lowaltitude.inspection.ops.common.OpsException;
+import com.lowaltitude.inspection.ops.pagecontent.PromotionService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
@@ -132,10 +133,10 @@ class OpsMediaTest {
         var uploaded = service.upload(PNG, new com.lowaltitude.inspection.ops.OpsActor(
                 OpsTestSupport.OPERATOR_ID, OpsTestSupport.OPERATOR_NAME));
         var database = mock(JdbcTemplate.class);
-        var controller = new DevelopmentOpsMediaController(store, database);
+        var controller = new DevelopmentOpsMediaController(store, database, mock(PromotionService.class));
         String key = "ops-media/" + uploaded.fileName();
         when(database.queryForObject(DevelopmentOpsMediaController.DISPLAYED, Boolean.class,
-                uploaded.url(), "https://media.dev.localhost/" + key, key)).thenReturn(false, true, false);
+                uploaded.url(), "https://media.dev.localhost/" + key)).thenReturn(false, true, false);
         assertThat(controller.cover(uploaded.fileName()).getStatusCode().value()).isEqualTo(404);
         var visible = controller.cover(uploaded.fileName());
         assertThat(visible.getBody().getContentAsByteArray()).containsExactly(PNG);
@@ -149,14 +150,14 @@ class OpsMediaTest {
     void guestRoutesRequireLocalStorageAndTheCorrespondingUploadType() throws Exception {
         var database = mock(JdbcTemplate.class);
         var store = new LocalOpsMediaStore(directory, "https://media.dev.localhost");
-        var controller = new DevelopmentOpsMediaController(store, database);
+        var controller = new DevelopmentOpsMediaController(store, database, mock(PromotionService.class));
         String id = "00000000-0000-4000-8000-000000000000";
         for (String name : List.of(id + ".mp4", id + ".pdf", id + ".PNG", "cover.png")) {
             assertThat(controller.cover(name).getStatusCode().value()).isEqualTo(404);
         }
         assertThat(controller.video(id + ".png").getStatusCode().value()).isEqualTo(404);
         var remote = mock(S3OpsMediaStore.class);
-        var other = new DevelopmentOpsMediaController(remote, database);
+        var other = new DevelopmentOpsMediaController(remote, database, mock(PromotionService.class));
         assertThat(other.cover(id + ".png").getStatusCode().value()).isEqualTo(404);
         assertThat(other.video(id + ".mp4").getStatusCode().value()).isEqualTo(404);
         verifyNoInteractions(database, remote);
@@ -171,7 +172,7 @@ class OpsMediaTest {
                 OpsTestSupport.OPERATOR_ID, OpsTestSupport.OPERATOR_NAME));
         when(database.queryForObject(DevelopmentOpsMediaController.PUBLISHED_VIDEO, Boolean.class,
                 uploaded.url(), uploaded.url())).thenReturn(false, true, true, false);
-        var mvc = MockMvcBuilders.standaloneSetup(new DevelopmentOpsMediaController(store, database)).build();
+        var mvc = MockMvcBuilders.standaloneSetup(new DevelopmentOpsMediaController(store, database, mock(PromotionService.class))).build();
         String path = "/api/v1/dev-media/ops/videos/" + uploaded.fileName();
         mvc.perform(get(path)).andExpect(status().isNotFound());
         mvc.perform(head(path)).andExpect(status().isOk()).andExpect(header().longValue("Content-Length", MP4.length));

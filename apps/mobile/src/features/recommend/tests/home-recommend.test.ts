@@ -169,7 +169,7 @@ describe('home carousel api', () => {
       ],
     })
 
-    const previewSlides = await loadHomeCarousel('370100', true, request)
+    const { slides: previewSlides } = await loadHomeCarousel('370100', true, request)
     expect(previewSlides.map((item) => [item.id, item.target])).toEqual([
       ['mall', { type: 'CHANNEL', channel: 'MALL' }],
       ['service', { type: 'CHANNEL', channel: 'SERVICE' }],
@@ -177,7 +177,7 @@ describe('home carousel api', () => {
       ['experience', { type: 'CHANNEL', channel: 'EXPERIENCE' }],
     ])
 
-    const publicSlides = await loadHomeCarousel('370100', false, request)
+    const { slides: publicSlides } = await loadHomeCarousel('370100', false, request)
     expect(publicSlides.map((item) => [item.id, item.target])).toEqual([
       ['service', { type: 'CHANNEL', channel: 'SERVICE' }],
     ])

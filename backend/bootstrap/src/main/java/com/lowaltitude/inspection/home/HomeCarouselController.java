@@ -42,7 +42,7 @@ public class HomeCarouselController {
     private Slide slide(SlideRow row) {
         String url;
         try {
-            url = DevelopmentMediaPath.matches(row.imageRef()) ? row.imageRef() : media.publicUrl(row.imageRef());
+            url = row.imageRef().startsWith("ops-media/") ? media.publicUrl(row.imageRef()) : row.imageRef();
         } catch (OpsMediaStore.UnavailableException unavailable) {
             throw new OpsException(OpsMediaService.Error.STORE_UNAVAILABLE);
         }

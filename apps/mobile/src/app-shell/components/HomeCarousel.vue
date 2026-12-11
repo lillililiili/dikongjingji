@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import {
@@ -154,55 +153,43 @@ watch(() => props.slides.length, (slideCount) => {
       <swiper-item v-for="(slide, index) in slides" :key="slide.id">
         <button
           :class="[
-            'home-carousel__slide',
-            `home-carousel__slide--${slide.tone.toLowerCase()}`,
+            'home-carousel__slide promotion-banner',
+            `promotion-banner--${slide.layout.toLowerCase()}`,
+            `promotion-banner--${slide.tone.toLowerCase()}`,
           ]"
           :data-testid="`home-carousel-slide-${slide.id}`"
           role="button"
-          :aria-label="slide.actionLabel"
+          :aria-label="slide.layout === 'POSTER' ? slide.imageAlt || slide.title : [slide.title, slide.actionLabel].join('，')"
           :tabindex="index === currentIndex ? 0 : -1"
           @click="emit('select', slide.target)"
         >
-          <image
-            class="home-carousel__image"
-            :src="slide.imageUrl"
-            :alt="slide.imageAlt"
-            mode="aspectFill"
+          <view
+            aria-hidden="true"
+            class="promotion-banner__image"
+            :style="{
+              backgroundImage: `url(${JSON.stringify(slide.imageUrl)})`,
+              backgroundPosition: slide.layout === 'LEGACY' ? undefined : `${slide.focusX}% ${slide.focusY}%`,
+            }"
           />
-          <view class="home-carousel__fade" />
-          <view class="home-carousel__copy">
-            <text class="home-carousel__tag">{{ slide.tag }}</text>
-            <view class="home-carousel__title">
+          <template v-if="slide.layout !== 'POSTER'">
+            <view class="promotion-banner__fade" />
+            <view class="promotion-banner__copy">
+              <text v-if="slide.tag" class="promotion-banner__tag">{{ slide.tag }}</text>
+              <text class="promotion-banner__title">{{ slide.title }}</text>
+              <text v-if="slide.description" class="promotion-banner__description">{{ slide.description }}</text>
               <text
-                v-for="line in slide.titleLines"
-                :key="line"
-                class="home-carousel__title-line"
-              >
-                {{ line }}
-              </text>
+                class="promotion-banner__action"
+                :data-testid="`home-carousel-action-${slide.id}`"
+              >{{ slide.actionLabel }}</text>
             </view>
-            <view class="home-carousel__description">
-              <text
-                v-for="line in slide.descriptionLines"
-                :key="line"
-                class="home-carousel__description-line"
-              >
-                {{ line }}
-              </text>
-            </view>
-            <view
-              class="home-carousel__action"
-              :data-testid="`home-carousel-action-${slide.id}`"
-            >
-              <text>{{ slide.actionLabel }}</text>
-              <UniIcons type="right" size="13" color="#ffffff" />
-            </view>
-          </view>
+          </template>
         </button>
       </swiper-item>
     </swiper>
   </view>
 </template>
+
+<style src="../../../../../packages/home-carousel/banner.css"></style>
 
 <style scoped>
 .home-carousel {
@@ -212,15 +199,6 @@ watch(() => props.slides.length, (slideCount) => {
   box-shadow: 0 7px 22px rgba(48, 74, 117, 0.07);
 }
 
-button {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-family: inherit;
-  line-height: 1.2;
-}
-
 button::after {
   pointer-events: none;
   border: 0;
@@ -228,188 +206,6 @@ button::after {
 
 .home-carousel__swiper {
   height: clamp(188px, 52vw, 228px);
-}
-
-.home-carousel__slide {
-  position: relative;
-  display: block;
-  width: 100%;
-  border-radius: 0;
-  text-align: left;
-  height: 100%;
-  overflow: hidden;
-  background: var(--home-carousel-bg);
-}
-
-.home-carousel__slide--sky {
-  --home-carousel-bg: #e9f5ff;
-}
-
-.home-carousel__slide--sun {
-  --home-carousel-bg: #fff3df;
-}
-
-.home-carousel__slide--violet {
-  --home-carousel-bg: #eee6fa;
-}
-
-.home-carousel__slide--mint {
-  --home-carousel-bg: #e3f7ee;
-}
-
-.home-carousel__image {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 67%;
-  height: 100%;
-}
-
-.home-carousel__slide--sky .home-carousel__image {
-  width: 100%;
-}
-
-.home-carousel__slide--violet .home-carousel__image {
-  width: 61%;
-}
-
-.home-carousel__slide--sky .home-carousel__image :deep(div:first-child),
-.home-carousel__slide--sun .home-carousel__image :deep(div:first-child) {
-  background-position: 60% center !important;
-}
-
-.home-carousel__slide--sky .home-carousel__image :deep(img),
-.home-carousel__slide--sun .home-carousel__image :deep(img) {
-  object-position: 60% center;
-}
-
-/* Keeps the copy readable where the picture runs under it. */
-.home-carousel__fade {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    var(--home-carousel-bg) 8%,
-    var(--home-carousel-bg) 30%,
-    rgba(255, 255, 255, 0) 89%
-  );
-}
-
-.home-carousel__copy {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  width: 75%;
-  height: 100%;
-  padding: 12px 16px;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  box-sizing: border-box;
-}
-
-.home-carousel__tag {
-  max-width: 100%;
-  padding: 4px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  border-radius: 20px;
-  color: #456b78;
-  background: rgba(255, 255, 255, 0.69);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 15px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  box-sizing: border-box;
-  flex-shrink: 0;
-}
-
-.home-carousel__title {
-  display: -webkit-box;
-  max-width: 100%;
-  max-height: 56px;
-  overflow: hidden;
-  color: #213b4a;
-  font-size: 25px;
-  font-weight: 700;
-  line-height: 28px;
-  word-break: break-all;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  flex-shrink: 0;
-}
-
-.home-carousel__title-line {
-  display: inline;
-  color: #213b4a;
-  font-size: 25px;
-  font-weight: 700;
-  line-height: 28px;
-  white-space: normal;
-}
-
-.home-carousel__title-line + .home-carousel__title-line::before {
-  content: "\A";
-  white-space: pre;
-}
-
-.home-carousel__description {
-  display: -webkit-box;
-  max-width: 100%;
-  max-height: 34px;
-  overflow: hidden;
-  color: #4e6472;
-  font-size: 12px;
-  line-height: 17px;
-  word-break: break-all;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  flex-shrink: 0;
-}
-
-.home-carousel__description-line {
-  display: inline;
-  color: #4e6472;
-  font-size: 12px;
-  line-height: 17px;
-  white-space: normal;
-}
-
-.home-carousel__description-line + .home-carousel__description-line::before {
-  content: "\A";
-  white-space: pre;
-}
-
-.home-carousel__action {
-  display: flex;
-  max-width: 100%;
-  height: 34px;
-  min-height: 34px;
-  margin-top: auto;
-  padding: 0 15px;
-  align-items: center;
-  gap: 6px;
-  border-radius: 24px;
-  color: #ffffff;
-  background: #ff6a00;
-  box-shadow: 0 5px 15px rgba(255, 106, 0, 0.19);
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-  box-sizing: border-box;
-  flex-shrink: 0;
-}
-
-.home-carousel__action > text:first-child {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.home-carousel__action :deep(.uni-icons) {
-  flex-shrink: 0;
 }
 
 </style>

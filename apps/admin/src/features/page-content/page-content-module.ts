@@ -10,6 +10,8 @@ export const pageContentModule: AdminModule = {
   ],
   routes:[
     {path:'/home-carousel',name:'home-carousel',component:()=>import('./HomeCarouselPage.vue'),meta:{title:'首页轮播',roles}},
+    {path:'/home-carousel/new',name:'home-carousel-new',component:()=>import('./CarouselEditor.vue'),meta:{title:'新增轮播',roles}},
+    {path:'/home-carousel/:city/:id',name:'home-carousel-edit',component:()=>import('./CarouselEditor.vue'),meta:{title:'编辑轮播',roles}},
     {path:'/content/agreements',name:'platform-agreements',component:()=>import('./AgreementsPage.vue'),meta:{title:'平台协议',roles}},
   ],
 }

@@ -17,10 +17,12 @@ const props = withDefaults(defineProps<{
   api?: MediaApi
   disabled?: boolean
   uploadOnly?: boolean
-}>(), { kind: 'IMAGE', api: undefined, disabled: false })
+  showUrl?: boolean
+}>(), { kind: 'IMAGE', api: undefined, disabled: false, showUrl: true })
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
+  uploading: [value: boolean]
 }>()
 
 const uploading = ref(false)
@@ -39,6 +41,7 @@ async function upload(event: Event): Promise<void> {
     return
   }
   uploading.value = true
+  emit('uploading', true)
   try {
     const media = await (props.api ?? createMediaApi(http)).upload(file, file.name)
     emit('update:modelValue', media.url)
@@ -46,6 +49,7 @@ async function upload(event: Event): Promise<void> {
     showError(failure)
   } finally {
     uploading.value = false
+    emit('uploading', false)
   }
 }
 
@@ -83,7 +87,7 @@ function useTyped(): void {
       </div>
       <span v-if="typedError" class="media-field__error">{{ typedError }}</span>
       <span v-else class="media-field__hint">
-        {{ kind === 'VIDEO' ? 'MP4，≤50 MB' : 'JPEG、PNG、WebP，≤5 MB' }}<template v-if="modelValue"> · {{ modelValue }}</template>
+        {{ kind === 'VIDEO' ? 'MP4，≤50 MB' : 'JPEG、PNG、WebP，≤5 MB' }}<template v-if="modelValue && showUrl"> · {{ modelValue }}</template>
       </span>
     </div>
   </div>

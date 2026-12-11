@@ -8,10 +8,17 @@ import org.apache.ibatis.annotations.Select;
 public interface HomeCarouselMapper {
 
     @Select("""
-            SELECT id, tag, title_first, title_second, description_first, description_second,
-                   action_label, image_ref, image_alt, tone, target
-            FROM content_home_slide
-            WHERE city_code = #{city} AND status = 'PUBLISHED'
+            SELECT id, live->>'tag' AS tag, split_part(live->>'title',chr(10),1) AS title_first,
+                   split_part(live->>'title',chr(10),2) AS title_second,
+                   split_part(live->>'description',chr(10),1) AS description_first,
+                   split_part(live->>'description',chr(10),2) AS description_second,
+                   live->>'actionLabel' AS action_label,live->>'imageUrl' AS image_ref,
+                   live->>'imageAlt' AS image_alt,live->>'tone' AS tone,live->>'targetId' AS target
+            FROM content_home_promotion p
+            WHERE city_code = #{city} AND state = 'LIVE' AND live->>'targetType'='CHANNEL'
+              AND live->>'layout' IN ('LEGACY','CARD')
+              AND EXISTS (SELECT 1 FROM platform_city c WHERE c.city_code=p.city_code AND c.status='ACTIVE'
+                          AND (c.service_status='OPEN' OR live->>'targetId' IN ('MALL','EXPERIENCE')))
             ORDER BY sort_order, id
             LIMIT 12
             """)

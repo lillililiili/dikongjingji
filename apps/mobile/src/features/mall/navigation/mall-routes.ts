@@ -1,12 +1,12 @@
-import { MALL_CATEGORIES, MALL_KEYWORD_MAX, type MallCategory } from '../domain/mall'
+import { MALL_CATEGORIES, MALL_KEYWORD_MAX, type MallCategory, type MallShelf } from '../domain/mall'
 
 export const MALL_CATALOG_PATH = '/pages/mall/index'
 export const MALL_PRODUCT_PATH = '/pages/mall/product'
 
-interface MallCatalogTarget {
+export interface MallCatalogTarget {
   keyword?: string
   category?: MallCategory | null
-  shelf?: 'LOCAL'
+  shelf?: MallShelf
   cityCode?: string
 }
 
@@ -16,8 +16,8 @@ function catalogCityCode(value: unknown): string | undefined {
 
 export function buildMallCatalogUrl(target: MallCatalogTarget = {}): string {
   const params: string[] = []
-  if (target.shelf === 'LOCAL') {
-    params.push('shelf=LOCAL')
+  if (target.shelf) {
+    params.push(`shelf=${target.shelf}`)
     const code = catalogCityCode(target.cityCode)
     if (code) params.push(`cityCode=${code}`)
   }
@@ -31,8 +31,9 @@ export function parseMallCatalogTarget(query: Record<string, unknown> | undefine
   const category = MALL_CATEGORIES.find(code => code === query?.category) ?? null
   // uni-app has already decoded onLoad options, including literal '%' in model numbers.
   const keyword = typeof query?.keyword === 'string' ? query.keyword.trim().slice(0, MALL_KEYWORD_MAX) : ''
-  if (query?.shelf === 'LOCAL') {
-    return { category, keyword, shelf: 'LOCAL' as const, cityCode: catalogCityCode(query.cityCode) }
+  const shelf = query?.shelf
+  if (shelf === 'LOCAL' || shelf === 'NATIONWIDE' || shelf === 'CITY') {
+    return { category, keyword, shelf: shelf as MallShelf, cityCode: catalogCityCode(query?.cityCode) }
   }
   return { category, keyword }
 }

@@ -1,18 +1,20 @@
 <script setup lang="ts">
-import { onHide, onPageScroll, onReachBottom, onShow } from '@dcloudio/uni-app'
+import { onHide, onLoad, onPageScroll, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import HomeHeader from '@/app-shell/components/HomeHeader.vue'
 import { ACCOUNT_PREVIEW_ENABLED } from '@/features/account/application/account-preview'
 import { prefersManualHomeCity, shouldOpenOnboardingNow, takeManualHomeCityRequest } from '@/features/account/application/onboarding-consent'
 import { ONBOARDING_PATH } from '@/features/account/navigation/account-routes'
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
-import type { HomeCarouselSlide } from '@/app-shell/navigation/home-carousel'
+import { availableInClosedCity, homeCarouselTarget, type HomeCarouselSlide } from '@/app-shell/navigation/home-carousel'
+import { cityHomePath, promotionPreviewPath, readHomeCityCode, readPromotionPreview } from '../../../../../packages/home-carousel/destination'
 import { openHomeMall } from '@/app-shell/navigation/home-entry'
 import { loadHomeCarousel } from '@/features/recommend/data/home-carousel-api'
 import {
   isHomeChannelSearchable,
+  isHomeEntryTargetVisible,
   resolveHomeSearchPlaceholder,
   resolveVisibleHomeChannels,
   type HomeChannelCode,
@@ -22,6 +24,7 @@ import { useHomeChannelStore } from '@/app-shell/state/home-channel'
 import ActivityChannel from '@/features/activity/presentation/channel/ActivityChannel.vue'
 import ExperienceChannel from '@/features/experience/presentation/channel/ExperienceChannel.vue'
 import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
+import type { MallCatalogTarget } from '@/features/mall/navigation/mall-routes'
 import { buildPortalSearchUrl } from '@/features/inspection/application/portal/build-portal-navigation'
 import { platformCityApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
 import PlatformHomePage from '@/features/inspection/presentation/platform/home/PlatformHomePage.vue'
@@ -70,15 +73,35 @@ const visibleChannels = resolveVisibleHomeChannels(PLATFORM_PREVIEW_ENABLED)
 const carouselSlides = ref<HomeCarouselSlide[]>([])
 const carouselError = ref(false)
 const pageVisible = ref(false)
+const browserVisible = ref(true)
 let carouselRequest = 0
+let carouselTimer: ReturnType<typeof setTimeout> | undefined
+function syncBrowserVisibility(): void { browserVisible.value = !document.hidden }
+function stopCarouselTimer(): void { clearTimeout(carouselTimer) }
+onMounted(() => {
+  if (typeof document === 'undefined') return
+  syncBrowserVisibility()
+  document.addEventListener('visibilitychange', syncBrowserVisibility)
+})
+onBeforeUnmount(() => {
+  ++carouselRequest
+  stopCarouselTimer()
+  if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', syncBrowserVisibility)
+})
 async function refreshCarousel(): Promise<void> {
+  stopCarouselTimer()
   const request = ++carouselRequest
   const city = currentCityStore.currentCity?.code
   carouselError.value = false
-  if (!city || !pageVisible.value) return
+  if (!city || !pageVisible.value || !browserVisible.value) return
   try {
-    const slides = await loadHomeCarousel(city, PLATFORM_PREVIEW_ENABLED)
-    if (request === carouselRequest) carouselSlides.value = slides
+    const { slides, refreshAfterMs } = await loadHomeCarousel(city, PLATFORM_PREVIEW_ENABLED)
+    if (request !== carouselRequest) return
+    carouselSlides.value = slides
+    if (refreshAfterMs !== null) {
+      // Browsers interpret values beyond a signed 32-bit delay as an immediate timer.
+      carouselTimer = setTimeout(refreshCarousel, Math.min(refreshAfterMs + 100, 2_147_483_647))
+    }
   } catch {
     if (request === carouselRequest) {
       carouselSlides.value = []
@@ -86,7 +109,7 @@ async function refreshCarousel(): Promise<void> {
     }
   }
 }
-watch([() => currentCityStore.currentCity?.code, pageVisible], ([city], [previousCity]) => {
+watch([() => currentCityStore.currentCity?.code, pageVisible, browserVisible], ([city], [previousCity]) => {
   if (city !== previousCity) carouselSlides.value = []
   void refreshCarousel()
 })
@@ -106,8 +129,7 @@ const cityOpening = computed(() => resolveCityOpening(
 const cityClosed = computed(() => PLACE_PREVIEW_ENABLED && isCityClosed(cityOpening.value))
 const localShoppingAvailable = computed(() => !PLACE_PREVIEW_ENABLED || cityOpening.value === 'OPEN')
 const visibleCarousel = computed(() => cityClosed.value
-  ? carouselSlides.value.filter(({ target }) => target.type === 'CHANNEL' &&
-    (CLOSED_CITY_CHANNELS as readonly string[]).includes(target.channel))
+  ? carouselSlides.value.filter(slide => slide.nationwide)
   : carouselSlides.value)
 const headerChannels = computed(() => (cityClosed.value
   ? visibleChannels.filter((channel) => (CLOSED_CITY_CHANNELS as readonly string[]).includes(channel.code))
@@ -126,6 +148,7 @@ watch(cityClosed, (closed) => {
 function switchToOpenCity(): void {
   if (!openCity.value) return
   currentCityStore.setCurrentCity(openCity.value)
+  rememberHomeCityInHistory(openCity.value.code)
   void loadHomeContent()
 }
 
@@ -135,7 +158,8 @@ function notifyWhenOpen(): void {
 
 function openNationwide(target: 'EXPERIENCE' | 'MALL' | 'COURSE'): void {
   if (target === 'COURSE') {
-    openEntry({ type: 'CHANNEL', channel: 'MALL', mallCategory: 'COURSE' })
+    // This entrance opens the existing online course channel, separate from shopping offers.
+    openHomeMall({ category: 'COURSE' })
     return
   }
   selectChannel(target)
@@ -170,6 +194,7 @@ const featureGateway = createPlatformFeatureGateway(PLATFORM_PREVIEW_ENABLED
   ? { HOME_SEARCH: 'NEXT_PHASE', SCAN: 'NEXT_PHASE' }
   : { HOME_SEARCH: 'HIDDEN', SCAN: 'HIDDEN' })
 const citySheet = useCitySheet(platformCityApi, () => {
+  if (currentCityStore.currentCity) rememberHomeCityInHistory(currentCityStore.currentCity.code)
   void loadHomeContent()
 })
 const {
@@ -225,10 +250,52 @@ function resolveHomeCity(): Promise<CurrentCity> {
   return resolvingCity
 }
 
+let promotionPreview: ReturnType<typeof readPromotionPreview> = null
+let requestedHomeCity: string | null = null
+onLoad(query => {
+  requestedHomeCity = readHomeCityCode(query)
+  promotionPreview = readPromotionPreview(query)
+})
+
+function rememberHomeCityInHistory(code: string): void {
+  // #ifdef H5
+  const url = new URL(window.location.href)
+  if (url.hash.split('?')[0] !== '#/pages/home/index') return
+  const path = cityHomePath(code)
+  url.hash = path
+  const state = window.history.state
+  // Vue Router also uses state.current when it writes the previous entry during navigateTo.
+  window.history.replaceState(state?.current ? { ...state, current: path } : state, '', url)
+  // #endif
+}
+
 async function loadHomeContent(): Promise<void> {
   const requestVersion = ++contentRequestVersion
   cityError.value = ''
   try {
+    if (requestedHomeCity) {
+      const cityCode = requestedHomeCity
+      const target = promotionPreview?.target
+      const directory = await platformCityApi.load()
+      if (!pageVisible.value || requestVersion !== contentRequestVersion) return
+      promotionPreview = null
+      requestedHomeCity = null
+      const city = directory.provinces.flatMap(province => province.cities).find(item => item.code === cityCode)
+      if (city) {
+        cityDirectoryForOpening.value = directory
+        currentCityStore.setCurrentCity(city)
+        rememberHomeCityInHistory(cityCode)
+        if (!target) return
+        const entry = homeCarouselTarget(target, cityCode)
+        if (isHomeEntryTargetVisible(entry, PLATFORM_PREVIEW_ENABLED) && (!cityClosed.value || availableInClosedCity(target))) {
+          openEntry(entry)
+        } else {
+          uni.showToast({ title: '此推广在当前城市或版本暂未开放', icon: 'none' })
+        }
+        return
+      }
+      uni.showToast({ title: '所选城市已不可用', icon: 'none' })
+    }
     await resolveHomeCity()
     if (requestVersion !== contentRequestVersion) return
     if (PLACE_PREVIEW_ENABLED) {
@@ -267,7 +334,7 @@ function handleIntent(intent: PlatformFeatureIntent): void {
 // Inline search is used only in builds with unified search disabled.
 function submitSearch(): void {
   if (activeChannel.value === 'RECOMMEND' && MALL_PREVIEW_ENABLED) {
-    openHomeMall({ keyword: keyword.value })
+    void openMallForCity({ keyword: keyword.value })
     return
   }
   if (activeChannel.value === 'SERVICE' && serviceChannel.value?.searchServices(keyword.value)) return
@@ -281,9 +348,26 @@ function submitSearch(): void {
   handleIntent({ type: 'HOME_SEARCH', channel: activeChannel.value })
 }
 
+async function openMallForCity(filter: Pick<MallCatalogTarget, 'category' | 'keyword'> = {}): Promise<void> {
+  const code = currentCityStore.currentCity?.code
+  if (!code) { void citySheet.open(); return }
+  if (PLACE_PREVIEW_ENABLED && cityOpening.value === 'UNKNOWN') {
+    try {
+      const directory = await platformCityApi.load()
+      if (currentCityStore.currentCity?.code !== code || !pageVisible.value) return
+      cityDirectoryForOpening.value = directory
+    } catch {
+      uni.showToast({ title: '城市信息暂时无法加载，请重试', icon: 'none' })
+      return
+    }
+  }
+  rememberHomeCityInHistory(code)
+  openHomeMall({ ...filter, shelf: localShoppingAvailable.value ? 'CITY' : 'NATIONWIDE', cityCode: code })
+}
+
 function selectChannel(channel: HomeChannelCode): void {
   if (channel === 'MALL') {
-    openHomeMall({})
+    void openMallForCity()
     return
   }
   channelStore.selectChannel(channel)
@@ -292,7 +376,7 @@ function selectChannel(channel: HomeChannelCode): void {
 function openEntry(target: HomeEntryTarget): void {
   if (target.type === 'CHANNEL') {
     if (target.channel === 'MALL') {
-      openHomeMall({ category: target.mallCategory })
+      void openMallForCity({ category: target.mallCategory })
       return
     }
     selectChannel(target.channel)
@@ -340,11 +424,14 @@ onReachBottom(() => {
 onShow(() => {
   // 首次启动 (S5-8): a built preview asks for the privacy consent once before anything else.
   if (shouldOpenOnboardingNow(ACCOUNT_PREVIEW_ENABLED)) {
-    uni.reLaunch({ url: ONBOARDING_PATH })
+    const previewPath = promotionPreview ? promotionPreviewPath(
+      promotionPreview.target.type, promotionPreview.target.id, promotionPreview.cityCode)
+      : requestedHomeCity ? cityHomePath(requestedHomeCity) : null
+    uni.reLaunch({ url: previewPath ? ONBOARDING_PATH + previewPath.slice(previewPath.indexOf('?')) : ONBOARDING_PATH })
     return
   }
   pageVisible.value = true
-  if (takeManualHomeCityRequest()) void citySheet.open()
+  if (takeManualHomeCityRequest() && !requestedHomeCity) void citySheet.open()
   void loadHomeContent()
   void nextTick(() => restoreChannelScroll(activeChannel.value))
 })

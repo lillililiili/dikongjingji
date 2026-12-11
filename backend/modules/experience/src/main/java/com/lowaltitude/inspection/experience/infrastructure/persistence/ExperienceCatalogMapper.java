@@ -68,9 +68,7 @@ public interface ExperienceCatalogMapper {
             """)
     Optional<ExperienceItemDetailRow> findExperienceItem(@Param("experienceId") UUID experienceId);
 
-    @Select("""
-            SELECT count(*)
-            FROM venue v
+    String PUBLISHED_VENUE_IN_CITY = """
             WHERE v.status = 'PUBLISHED'
               AND v.city_code = #{cityCode}
               AND NOT EXISTS (
@@ -79,7 +77,19 @@ public interface ExperienceCatalogMapper {
                   WHERE suspended.id = v.operator_id
                     AND suspended.listing_suspended
               )
-            """)
+            """;
+
+    String OPEN_VENUE_SESSIONS = """
+            FROM venue_session s
+            JOIN venue_project p ON p.id = s.project_id
+            WHERE p.venue_id = v.id
+              AND p.status = 'ACTIVE'
+              AND s.status = 'ACTIVE'
+              AND s.starts_at > #{now}
+              AND s.booked_count < s.capacity
+            """;
+
+    @Select("SELECT count(*) FROM venue v " + PUBLISHED_VENUE_IN_CITY)
     long countVenues(@Param("cityCode") String cityCode);
 
     @Select("""
@@ -90,14 +100,8 @@ public interface ExperienceCatalogMapper {
                    v.address,
                    (
                        SELECT count(*)
-                       FROM venue_session s
-                       JOIN venue_project p ON p.id = s.project_id
-                       WHERE p.venue_id = v.id
-                         AND p.status = 'ACTIVE'
-                         AND s.status = 'ACTIVE'
-                         AND s.starts_at > #{now}
+            """ + OPEN_VENUE_SESSIONS + """
                          AND s.starts_at < #{endOfToday}
-                         AND s.booked_count < s.capacity
                    ) open_sessions_today,
                    COALESCE(NULLIF(btrim(v.project_summary), ''), (
                        SELECT string_agg(top.name, ' · ' ORDER BY top.sort_order, top.id)
@@ -111,14 +115,7 @@ public interface ExperienceCatalogMapper {
                        ) top
                    )) project_summary
             FROM venue v
-            WHERE v.status = 'PUBLISHED'
-              AND v.city_code = #{cityCode}
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM identity_organization suspended
-                  WHERE suspended.id = v.operator_id
-                    AND suspended.listing_suspended
-              )
+            """ + PUBLISHED_VENUE_IN_CITY + """
             ORDER BY v.sort_order ASC, v.id ASC
             LIMIT #{limit} OFFSET #{offset}
             """)

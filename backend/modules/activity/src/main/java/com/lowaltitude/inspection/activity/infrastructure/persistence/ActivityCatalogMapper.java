@@ -15,8 +15,7 @@ import org.apache.ibatis.annotations.Select;
  */
 public interface ActivityCatalogMapper {
 
-    /** 列表和计数共用的条件：已发布、主办机构没被挂起、属于该城市、至少还有一场未开始。 */
-    String LISTED_ACTIVITY_FILTER = """
+    String PUBLISHED_IN_CITY = """
             WHERE a.status = 'PUBLISHED'
               AND NOT EXISTS (
                   SELECT 1
@@ -25,6 +24,20 @@ public interface ActivityCatalogMapper {
                     AND suspended.listing_suspended
               )
               AND a.city_code = #{cityCode}
+            """;
+
+    String OPEN_SESSION = """
+            SELECT 1
+            FROM activity_session open_session
+            WHERE open_session.activity_id = a.id
+              AND open_session.status = 'ACTIVE'
+              AND open_session.sale_status = 'ON_SALE'
+              AND open_session.enrollment_closes_at > #{now}
+              AND open_session.enrolled_count < open_session.capacity
+            """;
+
+    /** 列表和计数共用的条件：已发布、主办机构没被挂起、属于该城市、至少还有一场未开始。 */
+    String LISTED_ACTIVITY_FILTER = PUBLISHED_IN_CITY + """
               AND (#{type} = 'ALL' OR a.type = #{type})
               AND (#{freeOnly} = false OR a.price_mode = 'FREE')
               AND EXISTS (
@@ -35,13 +48,7 @@ public interface ActivityCatalogMapper {
                     AND upcoming.starts_at > #{now}
               )
               AND (#{enrollingOnly} = false OR EXISTS (
-                  SELECT 1
-                  FROM activity_session open_session
-                  WHERE open_session.activity_id = a.id
-                    AND open_session.status = 'ACTIVE'
-                    AND open_session.sale_status = 'ON_SALE'
-                    AND open_session.enrollment_closes_at > #{now}
-                    AND open_session.enrolled_count < open_session.capacity
+            """ + OPEN_SESSION + """
               ))
               AND (#{filterByDate} = false OR EXISTS (
                   SELECT 1
@@ -87,13 +94,7 @@ public interface ActivityCatalogMapper {
                    next_session.capacity next_capacity,
                    next_session.enrolled_count next_enrolled_count,
                    EXISTS (
-                       SELECT 1
-                       FROM activity_session open_session
-                       WHERE open_session.activity_id = a.id
-                         AND open_session.status = 'ACTIVE'
-                         AND open_session.sale_status = 'ON_SALE'
-                         AND open_session.enrollment_closes_at > #{now}
-                         AND open_session.enrolled_count < open_session.capacity
+            """ + OPEN_SESSION + """
                    ) has_open_session,
                    EXISTS (
                        SELECT 1

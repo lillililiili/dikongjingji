@@ -59,7 +59,7 @@ test('首页轮播已发布不可删草稿，草稿删除后旧版本无法覆�
   const draft = await request.post(base, { headers, data: { ...data, titleFirst: label } })
   expect(draft.status()).toBe(201)
   const draftUrl = base + '/' + (await draft.json()).id
-  await page.goto(testAdmin + '/home-carousel')
+  await page.goto(testAdmin + '/home-carousel?cityCode=' + CITY + '&state=DRAFT')
   await page.locator('input[autocomplete=username]').fill('dev-operator')
   await page.locator('input[autocomplete=current-password]').fill(process.env.DEV_OPERATOR_PASSWORD!)
   await page.locator('form').getByRole('button', { name: '登录' }).click()
@@ -67,7 +67,8 @@ test('首页轮播已发布不可删草稿，草稿删除后旧版本无法覆�
   await expect(page.getByRole('row').filter({ hasText: title }).getByRole('button', {name: '删除草稿'})).toHaveCount(0)
   const row = page.getByRole('row').filter({ hasText: label })
   await row.getByRole('button', { name: '删除草稿' }).click()
-  const response = page.waitForResponse(r => r.request().method() === 'DELETE' && new URL(r.url()).pathname === new URL(draftUrl).pathname)
+  const deletionPath = new URL(draftUrl).pathname.replace('/home/carousel/', '/home/promotions/')
+  const response = page.waitForResponse(r => r.request().method() === 'DELETE' && new URL(r.url()).pathname === deletionPath)
   await page.locator('.el-message-box').getByRole('button', { name: '删除', exact: true }).click()
   expect((await response).status()).toBe(204)
   await expect(row).toHaveCount(0)

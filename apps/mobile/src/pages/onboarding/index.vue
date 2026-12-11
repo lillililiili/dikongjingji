@@ -9,18 +9,24 @@ import type { AgreementDoc } from '@/features/settings/domain/agreement'
 import { buildAgreementUrl } from '@/features/settings/navigation/settings-routes'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import SupportUnavailable from '@/features/support/presentation/shared/SupportUnavailable.vue'
+import { cityHomePath, promotionPreviewPath, readHomeCityCode, readPromotionPreview } from '../../../../../packages/home-carousel/destination'
 
 // 首次启动 (S5-8): the privacy consent, then why location helps. Opened by the home page once on a
 // built preview, or from 设置 → 新手引导. Either way it ends on the home page.
 const HOME = '/pages/home/index'
 const fromSettings = ref(false)
+let returnHome = HOME
 
 onLoad((query?: Record<string, string | undefined>) => {
   fromSettings.value = query?.from === 'settings'
+  const preview = readPromotionPreview(query)
+  const cityCode = readHomeCityCode(query)
+  if (preview) returnHome = promotionPreviewPath(preview.target.type, preview.target.id, preview.cityCode) ?? HOME
+  else if (cityCode) returnHome = cityHomePath(cityCode)
 })
 
 function goHome(): void {
-  uni.reLaunch({ url: HOME })
+  uni.reLaunch({ url: returnHome })
 }
 
 function locate(): void {

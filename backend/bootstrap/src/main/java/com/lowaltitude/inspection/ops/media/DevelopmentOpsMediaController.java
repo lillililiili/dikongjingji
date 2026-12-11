@@ -1,6 +1,7 @@
 package com.lowaltitude.inspection.ops.media;
 
 import java.io.IOException;
+import com.lowaltitude.inspection.ops.pagecontent.PromotionService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.Resource;
@@ -22,8 +23,6 @@ public final class DevelopmentOpsMediaController {
     static final String DISPLAYED = """
             WITH urls(url) AS (VALUES (CAST(? AS text)), (CAST(? AS text)))
             SELECT EXISTS (
-                SELECT 1 FROM content_home_slide WHERE image_ref = ? AND status = 'PUBLISHED'
-                UNION ALL
                 SELECT 1 FROM content_article WHERE cover_url IN (SELECT url FROM urls)
                     AND status = 'PUBLISHED' AND published_at <= CURRENT_TIMESTAMP
                 UNION ALL
@@ -96,10 +95,12 @@ public final class DevelopmentOpsMediaController {
 
     private final OpsMediaStore store;
     private final JdbcTemplate database;
+    private final PromotionService promotions;
 
-    public DevelopmentOpsMediaController(OpsMediaStore store, JdbcTemplate database) {
+    public DevelopmentOpsMediaController(OpsMediaStore store, JdbcTemplate database, PromotionService promotions) {
         this.store = store;
         this.database = database;
+        this.promotions = promotions;
     }
 
     @GetMapping("/api/v1/dev-media/ops/covers/{fileName}")
@@ -122,8 +123,8 @@ public final class DevelopmentOpsMediaController {
         String configuredUrl = local.publicUrl(key);
         String originalUrl = "https://media.dev.localhost/" + key;
         Boolean visible = video ? database.queryForObject(PUBLISHED_VIDEO, Boolean.class, configuredUrl, originalUrl)
-                : database.queryForObject(DISPLAYED, Boolean.class, configuredUrl, originalUrl, key);
-        if (!Boolean.TRUE.equals(visible)) {
+                : database.queryForObject(DISPLAYED, Boolean.class, configuredUrl, originalUrl);
+        if (!Boolean.TRUE.equals(visible) && (video || !promotions.displaysImage(key))) {
             return missing();
         }
         Resource file = local.localResource(key);

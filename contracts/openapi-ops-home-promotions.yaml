@@ -1,0 +1,229 @@
+openapi: 3.1.0
+info:
+  title: 首页轮播运营
+  version: 1.0.0
+  description: 供平台运营使用。写入与操作记录同事务，同城发布和排序串行校验。客户接口见 openapi-home.yaml。
+security: [{bearerAuth: []}]
+paths:
+  /api/v1/ops/home/promotions:
+    get:
+      operationId: listHomePromotions
+      parameters:
+        - {name: cityCode, in: query, schema: {type: string}}
+        - {name: state, in: query, schema: {$ref: '#/components/schemas/State'}}
+        - {name: page, in: query, schema: {type: integer, default: 1, minimum: 1}}
+        - {name: size, in: query, schema: {type: integer, default: 20, minimum: 1, maximum: 100}}
+      responses:
+        '200':
+          description: 按城市、播放顺序和稳定标识分页
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/Item'}}
+                  total: {type: integer}
+                  page: {type: integer}
+                  size: {type: integer}
+                  hasMore: {type: boolean}
+  /api/v1/ops/home/promotions/targets:
+    get:
+      operationId: searchHomePromotionTargets
+      parameters:
+        - {name: cityCode, in: query, required: true, schema: {type: string}}
+        - {name: type, in: query, required: true, schema: {$ref: '#/components/schemas/TargetType'}}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: at, in: query, schema: {type: string, format: date-time}, description: 计划开始时间。过去或省略时按当前时刻校验。}
+      responses:
+        '200':
+          description: 该城市在查询时刻可用的目标及其业务主图
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}
+                        name: {type: string}
+                        imageUrl: {type: [string, 'null']}
+                        detail: {type: string}
+  /api/v1/ops/home/promotions/{city}:
+    parameters: [{$ref: '#/components/parameters/City'}]
+    post:
+      operationId: createHomePromotion
+      requestBody: {$ref: '#/components/requestBodies/Change'}
+      responses:
+        '201': {$ref: '#/components/responses/Item'}
+        '422': {$ref: '#/components/responses/Invalid'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/ops/home/promotions/{city}/{id}:
+    parameters: [{$ref: '#/components/parameters/City'}, {$ref: '#/components/parameters/Id'}]
+    get:
+      operationId: getHomePromotion
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+    put:
+      operationId: editHomePromotion
+      requestBody: {$ref: '#/components/requestBodies/Change'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+    delete:
+      operationId: deleteHomePromotionDraft
+      parameters: [{name: version, in: query, required: true, schema: {type: integer, minimum: 0}}]
+      responses:
+        '204': {description: 已删除从未发布的草稿}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/ops/home/promotions/{city}/{id}/offline:
+    parameters: [{$ref: '#/components/parameters/City'}, {$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: offlineHomePromotion
+      requestBody: {$ref: '#/components/requestBodies/Guard'}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/ops/home/promotions/{city}/{id}/copy:
+    parameters: [{$ref: '#/components/parameters/City'}, {$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: copyHomePromotion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, cityCode]
+              properties: {version: {type: integer}, cityCode: {type: string, pattern: '^[0-9]{6}$'}}
+      responses:
+        '201': {$ref: '#/components/responses/Item'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/ops/home/promotions/{city}/order:
+    parameters: [{$ref: '#/components/parameters/City'}]
+    get:
+      operationId: getHomePromotionOrder
+      responses:
+        '200':
+          description: 该城展示中和待开始轮播的完整有序列表
+          content:
+            application/json:
+              schema: {type: object, properties: {items: {type: array, items: {$ref: '#/components/schemas/Item'}}}}
+    put:
+      operationId: reorderHomePromotions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items: {type: object, required: [id, version], properties: {id: {type: string}, version: {type: integer}}}
+      responses:
+        '204': {description: 全城顺序已原子更新}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/ops/home/promotions/{city}/{id}/history:
+    parameters: [{$ref: '#/components/parameters/City'}, {$ref: '#/components/parameters/Id'}]
+    get:
+      operationId: getHomePromotionHistory
+      responses:
+        '200':
+          description: 可恢复的完整发布版本，历史导入缺少准确时间时 at 为空
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        version: {type: integer}
+                        at: {type: [string, 'null'], format: date-time}
+                        operatorName: {type: string}
+                        content: {$ref: '#/components/schemas/Content'}
+  /api/v1/ops/home/promotions/{city}/{id}/restore:
+    parameters: [{$ref: '#/components/parameters/City'}, {$ref: '#/components/parameters/Id'}]
+    post:
+      operationId: restoreHomePromotion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [version, revision], properties: {version: {type: integer}, revision: {type: integer}}}
+      responses:
+        '200': {$ref: '#/components/responses/Item'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Invalid'}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    City: {name: city, in: path, required: true, schema: {type: string, pattern: '^[0-9]{6}$'}}
+    Id: {name: id, in: path, required: true, schema: {type: string, maxLength: 48}}
+  responses:
+    Item:
+      description: 返回包含当前版本的轮播
+      content: {application/json: {schema: {$ref: '#/components/schemas/Item'}}}
+    Conflict: {description: 版本已变化、状态不允许此操作或同城排期重叠超过 12 张}
+    Invalid: {description: 素材、去向、时间或必填项尚未满足发布条件；字段缺项在 details.missing}
+  requestBodies:
+    Guard:
+      required: true
+      content: {application/json: {schema: {type: object, required: [version], properties: {version: {type: integer}}}}}
+    Change:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [action, content]
+            properties:
+              version: {type: integer, minimum: 0, description: 编辑已有条目必填}
+              action: {type: string, enum: [DRAFT, PUBLISH]}
+              content: {$ref: '#/components/schemas/Content'}
+  schemas:
+    TargetType: {type: string, enum: [PRODUCT, CATEGORY, CHANNEL, ACTIVITY, VENUE, INSPECTION, PRO_SERVICE]}
+    State: {type: string, enum: [DRAFT, SCHEDULED, LIVE, EXPIRED, OFFLINE]}
+    Content:
+      type: object
+      required: [layout, tone, targetType]
+      properties:
+        layout: {type: string, enum: [LEGACY, CARD, POSTER]}
+        title: {type: string, maxLength: 121}
+        description: {type: string, maxLength: 241}
+        tag: {type: string, maxLength: 60}
+        actionLabel: {type: string, maxLength: 60}
+        imageUrl: {type: string, description: 平台上传地址或所选业务对象可用的主图}
+        imageAlt: {type: string, maxLength: 180}
+        tone: {type: string, enum: [SKY, SUN, VIOLET, MINT]}
+        focusX: {type: integer, minimum: 0, maximum: 100, default: 50}
+        focusY: {type: integer, minimum: 0, maximum: 100, default: 50}
+        targetType: {$ref: '#/components/schemas/TargetType'}
+        targetId: {type: string, description: 业务对象稳定 ID 或原商城类目及频道代码}
+        startsAt: {type: [string, 'null'], format: date-time, description: 含此时刻，空表示立即}
+        endsAt: {type: [string, 'null'], format: date-time, description: 不含此时刻，空表示长期}
+    PublicSlide:
+      allOf: [{$ref: '#/components/schemas/Content'}, {type: object, required: [id], properties: {id: {type: string}}}]
+    Item:
+      type: object
+      properties:
+        id: {type: string}
+        cityCode: {type: string}
+        version: {type: integer}
+        sortOrder: {type: integer}
+        state: {$ref: '#/components/schemas/State'}
+        draft: {$ref: '#/components/schemas/Content'}
+        live: {oneOf: [{$ref: '#/components/schemas/Content'}, {type: 'null'}]}
+        hasDraft: {type: boolean}
+        deletable: {type: boolean}
+        issue: {type: [string, 'null']}
+        targetName: {type: string}
+        liveTargetName: {type: [string, 'null']}

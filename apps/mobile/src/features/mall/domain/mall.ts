@@ -46,9 +46,11 @@ export interface MallFilters {
   maxPriceYuan: number | null
 }
 
+export type MallShelf = 'CITY' | 'LOCAL' | 'NATIONWIDE'
+
 export interface MallProductQuery {
   cityCode: string
-  shelf?: 'CITY' | 'LOCAL' | 'NATIONWIDE'
+  shelf?: MallShelf
   category: MallCategory | null
   sort: MallProductSort
   /** Trimmed; empty for no search. */
