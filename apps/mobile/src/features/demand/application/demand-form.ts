@@ -8,6 +8,7 @@ import {
   type DemandDraftInput,
   type DemandFormField,
   type DemandProvider,
+  type DemandSourceService,
   type DemandQuoteScope,
   type DemandType,
 } from '../domain/demand'
@@ -19,9 +20,13 @@ export interface DemandFormCity {
 
 // What the publish page edits. Everything but the type may be empty in a draft.
 export interface DemandForm {
+  sourceService?: DemandSourceService | null
+  clearSourceService?: boolean
   type: DemandType
   city: DemandFormCity | null
   address: string
+  longitude?: number | null
+  latitude?: number | null
   scope: string
   dueDate: string | null
   budgetMinMinor: number | null
@@ -61,8 +66,11 @@ export function formFromDemand(demand: Demand): DemandForm {
   const allowed = new Set(DEMAND_TYPE_INFO[demand.type].deliverables)
   return {
     type: demand.type,
+    sourceService: demand.sourceService,
     city: demand.cityCode && demand.cityName ? { code: demand.cityCode, name: demand.cityName } : null,
     address: demand.address ?? '',
+    longitude: demand.longitude ?? null,
+    latitude: demand.latitude ?? null,
     scope: demand.scope ?? '',
     dueDate: demand.dueDate,
     budgetMinMinor: demand.budgetMinMinor,
@@ -98,7 +106,7 @@ export function toggleDemandDeliverable(form: DemandForm, code: DemandDeliverabl
 // Providers serve cities, so a new city drops the ones picked for the old one.
 export function changeDemandCity(form: DemandForm, city: DemandFormCity): DemandForm {
   if (form.city?.code === city.code) return { ...form, city }
-  return { ...form, city, invited: [] }
+  return { ...form, city, longitude: null, latitude: null, invited: [] }
 }
 
 export function toggleInvitedProvider(form: DemandForm, provider: DemandProvider): DemandForm {
@@ -126,7 +134,10 @@ export function toDemandDraftInput(form: DemandForm): DemandDraftInput {
   return {
     type: form.type,
     cityCode: form.city?.code ?? null,
+    ...(form.sourceService ? { sourceServiceId: form.sourceService.serviceId } : {}),
+    ...(form.clearSourceService ? { clearSourceService: true } : {}),
     address: form.address,
+    ...(form.longitude != null && form.latitude != null ? { longitude: form.longitude, latitude: form.latitude } : {}),
     scope: form.scope,
     dueDate: form.dueDate,
     budgetMinMinor: form.budgetMinMinor,

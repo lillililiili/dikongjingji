@@ -48,8 +48,8 @@ export interface DemandApi {
   loadPublisher(accessToken: string): Promise<DemandPublisher>
   create(accessToken: string, idempotencyKey: string, input: DemandDraftInput, submit: boolean): Promise<Demand>
   updateDraft(accessToken: string, demandId: string, input: DemandDraftInput): Promise<Demand>
-  submit(accessToken: string, demandId: string): Promise<Demand>
-  list(accessToken: string, status: DemandStatus | null, page: number, size: number): Promise<DemandPage>
+  submit(accessToken: string, demandId: string, version?: number): Promise<Demand>
+  list(accessToken: string, status: DemandStatus | null, page: number, size: number, serviceInquiry?: boolean): Promise<DemandPage>
   read(accessToken: string, demandId: string): Promise<Demand>
   cancel(accessToken: string, demandId: string): Promise<Demand>
   deleteDraft(accessToken: string, demandId: string): Promise<void>
@@ -88,17 +88,18 @@ export function createDemandApi(request: DemandRequest): DemandApi {
         headers: auth(accessToken),
       }))
     },
-    async submit(accessToken, demandId) {
+    async submit(accessToken, demandId, version) {
       return toDemand(await request<DemandDto>({
         url: `${demandUrl(demandId)}/submit`,
         method: 'POST',
-        headers: auth(accessToken),
+        headers: version === undefined ? auth(accessToken) : { ...auth(accessToken), 'If-Match': `"${version}"` },
       }))
     },
-    async list(accessToken, status, page, size) {
+    async list(accessToken, status, page, size, serviceInquiry) {
+      const audience = serviceInquiry === undefined ? '' : `serviceInquiry=${serviceInquiry}&`
       const filter = status ? `status=${status}&` : ''
       const dto = await request<DemandPageDto>({
-        url: `/api/v1/demands?${filter}page=${page}&size=${size}`,
+        url: `/api/v1/demands?${filter}${audience}page=${page}&size=${size}`,
         method: 'GET',
         headers: auth(accessToken),
       })
@@ -153,6 +154,7 @@ export function createDemandApi(request: DemandRequest): DemandApi {
       return {
         total: dto.total ?? 0,
         draft: dto.draft ?? 0,
+        serviceInquiries: dto.serviceInquiries ?? 0,
         open: dto.open ?? 0,
         quoted: dto.quoted ?? 0,
         chosen: dto.chosen ?? 0,
@@ -167,8 +169,11 @@ function toRequestBody(input: DemandDraftInput) {
   const text = (value: string | null) => (value?.trim() ? value.trim() : null)
   return {
     type: input.type,
+    ...(input.sourceServiceId ? { sourceServiceId: input.sourceServiceId } : {}),
+    ...(input.clearSourceService ? { clearSourceService: true } : {}),
     cityCode: input.cityCode,
     address: text(input.address),
+    ...(input.longitude != null && input.latitude != null ? { longitude: input.longitude, latitude: input.latitude } : {}),
     scope: text(input.scope),
     dueDate: input.dueDate,
     budgetMinMinor: input.budgetMinMinor,
@@ -194,6 +199,7 @@ function toDemandProvider(dto: Nullable<DemandProvider>): DemandProvider {
 export function toDemand(dto: DemandDto): Demand {
   return {
     demandId: dto.demandId,
+    sourceService: dto.sourceService ?? null,
     status: dto.status,
     closeReason: dto.closeReason ?? null,
     type: dto.type,
@@ -205,6 +211,8 @@ export function toDemand(dto: DemandDto): Demand {
     cityCode: dto.cityCode ?? null,
     cityName: dto.cityName ?? null,
     address: dto.address ?? null,
+    longitude: dto.longitude ?? null,
+    latitude: dto.latitude ?? null,
     scope: dto.scope ?? null,
     dueDate: dto.dueDate ?? null,
     budgetMinMinor: dto.budgetMinMinor ?? null,

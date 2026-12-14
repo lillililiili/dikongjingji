@@ -26,13 +26,13 @@ function handleReserve(intent: ReserveServiceIntent): void {
   })
 }
 
-// The demand form with 巡检 picked; it invites this provider only when the provider can be invited.
 function handlePublishDemand(intent: PublishInspectionDemandIntent): void {
   if (!demandPublishEnabled) return
   uni.navigateTo({
     url: buildDemandPublishUrl({
       type: 'INSPECTION',
-      ...(intent.providerId ? { providerId: intent.providerId } : {}),
+      sourceServiceId: intent.serviceId,
+      cityCode: intent.cityCode,
     }),
   })
 }

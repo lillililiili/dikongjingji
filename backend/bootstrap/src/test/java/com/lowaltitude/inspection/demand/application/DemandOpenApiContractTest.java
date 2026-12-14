@@ -50,6 +50,7 @@ class DemandOpenApiContractTest {
     /** 返回对象：字段全部必有（可空的写成 null）。 */
     private static final Map<String, Class<? extends Record>> SCHEMA_RECORDS = Map.ofEntries(
             Map.entry("Demand", DemandView.class),
+            Map.entry("DemandSourceService", DemandPorts.InquiryService.class),
             Map.entry("DemandPage", DemandPageView.class),
             Map.entry("DemandPublisher", DemandPublisherView.class),
             Map.entry("DemandDeliverable", DemandDeliverableView.class),
@@ -95,7 +96,7 @@ class DemandOpenApiContractTest {
     void contractIsVersionOneAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.4.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.7.0");
         assertThat(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth"))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         assertThat(root).doesNotContainKey("security");
@@ -189,7 +190,7 @@ class DemandOpenApiContractTest {
 
     // 幂等键只在新建时要；If-Match 只在选定时要。返回客户需求的接口都带 ETag。
     @Test
-    void onlyCreatingTakesTheIdempotencyKeyAndOnlyChoosingTakesIfMatch() {
+    void creationUsesIdempotencyAndOnlyDraftSubmissionAndChoiceTakeIfMatch() {
         Map<String, List<String>> headers = new LinkedHashMap<>();
         for (Operation operation : allOperations()) {
             headers.put(operation.key(), list(declared(operation).get("parameters")).stream()
@@ -199,8 +200,9 @@ class DemandOpenApiContractTest {
                     .toList());
         }
         assertThat(headers).containsEntry("POST /api/v1/demands", List.of("Idempotency-Key"))
+                .containsEntry("POST /api/v1/demands/{demandId}/submit", List.of("If-Match"))
                 .containsEntry("POST /api/v1/demands/{demandId}/choice", List.of("If-Match"));
-        assertThat(headers.values().stream().filter(names -> !names.isEmpty())).hasSize(2);
+        assertThat(headers.values().stream().filter(names -> !names.isEmpty())).hasSize(3);
 
         for (Operation operation : allOperations()) {
             Map<String, Object> responses = map(declared(operation).get("responses"));
@@ -546,6 +548,7 @@ class DemandOpenApiContractTest {
     }
 
     private static String jsonType(Class<?> type) {
+        if (type == Double.class) return "number";
         if (type == boolean.class || type == Boolean.class) {
             return "boolean";
         }

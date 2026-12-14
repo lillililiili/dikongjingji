@@ -62,7 +62,7 @@ export interface ServiceOrderRefund {
 }
 
 export interface ServiceOrderPayment {
-  amountMinor: number
+  amountMinor: number | null
   collectable: boolean
   paidAt: string | null
   pendingTradeOrderId: string | null
@@ -119,7 +119,8 @@ export interface ServiceOrder {
   status: ServiceOrderStatus
   type: ServiceOrderType
   title: string
-  demandId: string
+  demandId: string | null
+  sourceServiceId?: string | null
   customer: ServiceOrderCustomer
   provider: ServiceOrderProvider
   cityCode: string
@@ -127,9 +128,9 @@ export interface ServiceOrder {
   address: string
   scope: string
   dueDate: string | null
-  amountMinor: number
+  amountMinor: number | null
   lines: QuoteLine[]
-  quote: ServiceOrderQuote
+  quote: ServiceOrderQuote | null
   plan: ServiceOrderPlan | null
   payment: ServiceOrderPayment
   deliveries: ServiceOrderDelivery[]
@@ -145,6 +146,7 @@ export interface ServiceOrder {
   createdAt: string
   updatedAt: string
   version: number
+  requestedVisitAt?: string | null
 }
 
 export interface ServiceOrderSummary {
@@ -157,15 +159,17 @@ export interface ServiceOrderSummary {
   cityName: string
   customer: ServiceOrderCustomer
   provider: ServiceOrderProvider
-  amountMinor: number
+  amountMinor: number | null
   planVersion: number | null
   paidAt: string | null
   latestDeliveryAt: string | null
   createdAt: string
   updatedAt: string
+  requestedVisitAt?: string | null
 }
 
 export interface PlanRequest {
+  amountMinor?: number
   schedule: string
   terms: string[]
   note: string | null

@@ -98,7 +98,10 @@ record DemandView(
         OffsetDateTime updatedAt,
         int version,
         UUID serviceOrderId,
-        UUID inspectionReservationId
+        UUID inspectionReservationId,
+        Double longitude,
+        Double latitude,
+        DemandPorts.InquiryService sourceService
 ) {
 }
 
@@ -138,7 +141,7 @@ record DemandQuoteLineView(String name, Integer quantity, String unit, Long unit
 }
 
 /** 我发布的需求按状态的份数（1.3.0）；total 含草稿。 */
-record DemandCountsView(long total, long draft, long open, long quoted, long chosen, long closed) {
+record DemandCountsView(long total, long draft, long open, long quoted, long chosen, long closed, long serviceInquiries) {
 }
 
 record DemandQuoteListView(
@@ -195,7 +198,8 @@ record ProviderDemandView(
         OffsetDateTime quoteDeadline,
         boolean quotingOpen,
         ProviderQuoteView myQuote,
-        UUID inspectionReservationId
+        UUID inspectionReservationId,
+        DemandPorts.InquiryService sourceService
 ) {
 }
 
@@ -214,7 +218,11 @@ record DemandDraft(
         List<String> deliverables,
         String note,
         String quoteScope,
-        List<UUID> invitedProviderIds
+        List<UUID> invitedProviderIds,
+        Double longitude,
+        Double latitude,
+        UUID sourceServiceId,
+        boolean clearSourceService
 ) {
 }
 

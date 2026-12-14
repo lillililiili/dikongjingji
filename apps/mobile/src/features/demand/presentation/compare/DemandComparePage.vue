@@ -132,6 +132,7 @@ async function load(): Promise<void> {
     if (!list.items.some((quote) => quote.choosable && quote.quoteId === pickedId.value)) {
       pickedId.value = list.items.find((quote) => quote.choosable)?.quoteId ?? null
     }
+    if (loadedDemand.sourceService && list.items.length) tab.value = list.items[0].quoteId
     if (tab.value !== 'compare' && !list.items.some((quote) => quote.quoteId === tab.value)) tab.value = 'compare'
   } catch (error) {
     if (requested !== requestVersion) return
@@ -166,11 +167,11 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
   <view class="demand-compare" data-testid="demand-compare-page" :data-status="demand?.status">
     <view class="demand-compare__top">
       <DemandPageHeader
-        title="方案对比"
+        :title="demand?.sourceService ? '报价方案' : '方案对比'"
         :badge="demand ? describeDemandPublisher(demand.publisher) : null"
         @back="emit('back')"
       >
-        <template v-if="quotes.length" #bottom>
+        <template v-if="quotes.length && !demand?.sourceService" #bottom>
           <scroll-view class="demand-compare__tabs-scroll" scroll-x :show-scrollbar="false">
             <view class="demand-compare__tabs" role="tablist" aria-label="方案">
               <button
@@ -211,6 +212,7 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
     <template v-else-if="demand">
       <view v-if="tabQuote && tabView" class="demand-compare__body" :data-testid="`demand-compare-plan-${tabQuote.quoteId}`">
         <view class="demand-compare__plan">
+          <text v-if="demand.sourceService" class="demand-compare__plan-title">{{ demand.sourceService.title }}</text>
           <view class="demand-compare__plan-head">
             <text class="demand-compare__plan-name">{{ tabQuote.provider.name }}</text>
             <text v-if="tabView.credential" class="demand-compare__plan-cert" data-testid="demand-compare-credential">
@@ -335,7 +337,7 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
           <text class="demand-compare__chosen-label">已选</text>
           <text class="demand-compare__chosen-name">{{ demand.chosen?.providerName }} v{{ demand.chosen?.quoteVersion }}</text>
         </view>
-        <button v-if="followUp.kind === 'INSPECTION_BOOKING'" class="demand-compare__choose demand-compare__choose--order"
+        <button v-if="followUp.kind === 'INSPECTION_FULFILLMENT'" class="demand-compare__choose demand-compare__choose--order"
           data-testid="demand-inspection-booking" @click="emit('inspectionBooking', demand.demandId, demand.inspectionReservationId)">
           {{ followUp.label }}
         </button>

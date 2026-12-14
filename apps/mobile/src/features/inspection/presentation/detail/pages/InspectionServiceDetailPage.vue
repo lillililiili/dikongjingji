@@ -67,9 +67,12 @@ const emit = defineEmits<{
 }>()
 const primaryActionKind = computed(() =>
   resolveDetailPrimaryAction(detail.value.primaryAction, Boolean(props.demandPublishEnabled)))
-// 发布需求 needs no inspection items; 立即预约 needs at least one.
-const primaryActionDisabled = computed(() =>
-  primaryActionKind.value === 'PUBLISH_DEMAND' ? !routeServiceId.value : !canReserve.value)
+// 直接预约需要可选巡检项目。定向询价和咨询需要有效的服务商。
+const primaryActionDisabled = computed(() => {
+  if (primaryActionKind.value === 'RESERVE_SERVICE') return !canReserve.value
+  if (primaryActionKind.value === 'PUBLISH_DEMAND' && detail.value.availability === 'UNAVAILABLE') return true
+  return !hasDetail.value || !detail.value.provider?.id
+})
 
 onLoad((query: DetailRouteQuery | undefined) => {
   routeServiceId.value = resolveDetailServiceId(query?.serviceId)
@@ -191,17 +194,18 @@ function share(): void {
   }
 }
 
-// 立即预约 or, on a project-priced service, 发布需求 (named for the reservation it began as).
+// 提交目标只取当前详情的服务和城市。
 function reserveService(): void {
-  if (!routeServiceId.value) {
+  if (!routeServiceId.value || primaryActionDisabled.value) return
+  if (primaryActionKind.value === 'NONE') return
+  if (primaryActionKind.value === 'CONSULT') {
+    contactCustomerService()
     return
   }
-
   const intent = createDetailPrimaryIntent(
     primaryActionKind.value,
     routeServiceId.value,
     detailCityCode.value,
-    detail.value.provider?.id,
   )
   if (intent.type === 'PUBLISH_DEMAND') emit('publishDemand', intent)
   else emit('reserve', intent)
@@ -277,7 +281,7 @@ function reserveService(): void {
       :disabled="primaryActionDisabled"
       :label="DETAIL_PRIMARY_ACTION_LABELS[primaryActionKind]"
       :action-kind="primaryActionKind"
-      :unavailable="hasDetail && primaryActionKind !== 'PUBLISH_DEMAND' && !canReserve"
+      :unavailable="hasDetail && primaryActionKind === 'RESERVE_SERVICE' && !canReserve"
       @customer-service="contactCustomerService"
       @reserve="reserveService"
     >

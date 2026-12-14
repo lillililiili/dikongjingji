@@ -39,7 +39,7 @@ async function chooseDongying(page: Page) {
 }
 
 for (const scope of ['INVITE', 'MATCH'] as const) {
-  test('航拍服务详情补选城市后按客户选择提交报价范围 ' + scope, async ({ page, request }) => {
+  test('服务商主页的旧邀请链接补选城市后按客户选择提交报价范围 ' + scope, async ({ page, request }) => {
     const buyer = await signUpByApi(request, randomPhone())
     const serviceId = 'f2100000-0000-4000-8000-000000000001'
     const detail = await json(await request.get(API + '/api/v1/pro-services/' + serviceId, { params: { cityCode: CITY } }))
@@ -60,6 +60,328 @@ for (const scope of ['INVITE', 'MATCH'] as const) {
       .toEqual(scope === 'INVITE' ? [detail.provider.providerId] : [])
   })
 }
+
+type InquiryCategory = 'AERIAL' | 'SURVEY' | 'MAINTENANCE' | 'TECH_SUPPORT'
+
+// Each case owns its offers and can withdraw them without changing the seeded catalogue.
+function inquiryOffer(type: InquiryCategory, title: string): string {
+  const id = randomUUID()
+  psql(`INSERT INTO pro_service (id, provider_id, type, category_code, title, summary, price_mode)
+    VALUES ('${id}', '22222222-2222-2222-2222-222222222222', '${type}', 'GENERAL', '${title}', '受理本项服务询价', 'PROJECT');
+    INSERT INTO pro_service_city (service_id, city_code) VALUES ('${id}', '${CITY}');`)
+  return id
+}
+
+async function openOfferInquiry(page: Page, token: string, serviceId: string, title: string) {
+  await openSignedIn(page, token, '/pages/proservice/detail?serviceId=' + serviceId + '&cityCode=' + CITY)
+  await expect(page.getByTestId('pro-detail-title')).toHaveText(title)
+  await expect(page.getByTestId('pro-detail-publish')).toHaveText('向这家询价')
+  await page.getByTestId('pro-detail-publish').click()
+  await expect(page.getByTestId('inquiry-source')).toContainText(title)
+  await expect(page.getByTestId('demand-submit')).toHaveText('发送询价')
+  await expect(page.getByTestId('demand-scope-match')).toHaveCount(0)
+}
+
+test('四类服务均区分分类发布需求与针对具体服务询价', async ({ page, request }) => {
+  const buyer = await signUpByApi(request, randomPhone())
+  for (const type of ['AERIAL', 'SURVEY', 'MAINTENANCE', 'TECH_SUPPORT'] as const) {
+    const title = '定向服务 ' + type
+    const id = inquiryOffer(type, title)
+    try {
+      await openOfferInquiry(page, buyer.token, id, title)
+      await openSignedIn(page, buyer.token, '/pages/proservice/catalog?type=' + type + '&cityCode=' + CITY)
+      await page.getByTestId('pro-catalog-publish').click()
+      await expect(page.getByTestId('demand-scope-match')).toHaveAttribute('aria-checked', 'true')
+      await expect(page.getByTestId('inquiry-source')).toHaveCount(0)
+      await expect(page.getByTestId('demand-submit')).toHaveText('提交需求')
+    } finally {
+      psql(`DELETE FROM pro_service WHERE id = '${id}'`)
+    }
+  }
+})
+
+test('目录直接预约锁定这家服务，服务商回复时间费用后客户确认', async ({ page, context, request }) => {
+  test.setTimeout(150_000)
+  page.setDefaultTimeout(15_000)
+  const buyer = await signUpByApi(request, randomPhone())
+  const provider = (await apiLogin(request, 'dev-provider'))!
+  const other = (await apiLogin(request, MERCHANT))!
+  const id = inquiryOffer('MAINTENANCE', '设备定点检修')
+  const base = API + '/api/v1/service-orders'
+  const path = '/pages/proservice/detail?serviceId=' + id + '&cityCode=' + CITY
+  const listing = API + '/api/v1/provider/pro-services/' + id
+  const data = { type: 'MAINTENANCE', categoryCode: 'GENERAL', title: '设备定点检修', summary: '上门检修',
+    priceMode: 'PROJECT', cityCodes: [CITY], facets: ['ON_SITE'], steps: ['上门检修'], primaryAction: 'RESERVE' }
+  try {
+    const catalog = await json(await request.get(listing, { headers: provider.headers }))
+    await json(await request.put(listing, { headers: provider.headers, data: { ...data, version: catalog.version } }))
+    await openSignedIn(page, buyer.token, path)
+    await page.getByTestId('pro-detail-book').click()
+    await page.getByTestId('service-booking-address').locator('input').fill('东营试验中心东门')
+    await page.getByTestId('service-booking-scope').locator('textarea').fill('机器人电机检修')
+    await page.getByText('选择日期', { exact: true }).click()
+    await page.locator('.uni-picker-toggle .uni-picker-action-confirm').click()
+    await page.getByText('选择时间', { exact: true }).click()
+    await page.locator('.uni-picker-toggle .uni-picker-action-confirm').click()
+    const submission = page.waitForResponse(r => r.url().endsWith('/service-orders/bookings') && r.request().method() === 'POST')
+    await page.getByText('提交预约', { exact: true }).click()
+    const response = await submission
+    const saved = await json(response)
+    expect(response.status()).toBe(201)
+    expect(saved).toMatchObject({ status: 'AWAITING_PLAN', title: data.title, sourceServiceId: id,
+      amountMinor: null, quote: null, demandId: null, actions: { pay: false, confirmPlan: false } })
+    await expect(page.getByText('预约待受理', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('service-order-amount')).toHaveText('待服务商确认')
+    const headers = { ...buyer.headers, 'Idempotency-Key': response.request().headers()['idempotency-key'] }
+    const original = response.request().postDataJSON()
+    const retry = await request.post(base + '/bookings', { headers, data: original })
+    expect(retry.status()).toBe(200)
+    expect((await retry.json()).orderId).toBe(saved.orderId)
+    const changed = await request.post(base + '/bookings', { headers, data: { ...original, scope: '更改要求' } })
+    expect(changed.status()).toBe(409)
+    expect((await changed.json()).code).toBe('SERVICE_ORDER_BOOKING_KEY_REUSED')
+    expect((await request.get(API + '/api/v1/provider/service-orders/' + saved.orderId, { headers: other.headers })).status()).toBe(404)
+    const admin = await context.newPage()
+    admin.setDefaultTimeout(15_000)
+    await signIn(admin, '/workbench/service-orders/' + saved.orderId, 'dev-provider')
+    await expect(admin.getByText('直接预约', { exact: true })).toBeVisible()
+    await admin.getByRole('button', { name: '回复预约', exact: true }).click()
+    const dialog = admin.getByRole('dialog', { name: '回复预约', exact: true })
+    await dialog.getByPlaceholder('填写本次服务的总费用').fill('269.50')
+    await dialog.locator('.el-form-item').filter({ hasText: '交付约定' }).locator('input').fill('交付检修记录')
+    await dialog.getByRole('button', { name: '回复预约' }).click()
+    await confirm(admin, '回复预约')
+    await expect(dialog).toBeHidden()
+    await openSignedIn(page, buyer.token, '/pages/service-order/plan?orderId=' + saved.orderId)
+    await expect(page.getByTestId('service-order-plan-terms')).toContainText('交付检修记录')
+    await page.getByTestId('service-order-plan-agree').click()
+    const confirming = page.waitForResponse(r => r.url().endsWith('/plan-confirmation'))
+    await page.getByTestId('service-order-plan-confirm').click()
+    const accepted = await json(await confirming)
+    expect(accepted).toMatchObject({ status: 'AWAITING_PAYMENT', amountMinor: 26950, quote: null, plan: { amountMinor: 26950 } })
+    await expect(page.getByTestId('service-order-plan-pay')).toBeVisible()
+    await admin.goto(testAdmin + '/workbench/pro-services/' + id)
+    async function changeHandling(label: string) {
+      await admin.locator('.el-form-item').filter({ hasText: '客户办理方式' }).locator('.el-select__wrapper').click()
+      await admin.getByRole('option', { name: label, exact: true }).click()
+      const saving = admin.waitForResponse(r => r.url().endsWith('/pro-services/' + id) && r.request().method() === 'PUT')
+      await admin.getByRole('button', { name: '保存', exact: true }).click()
+      await confirm(admin, '保存')
+      await json(await saving)
+    }
+    await changeHandling('咨询服务商')
+    await openSignedIn(page, buyer.token, path)
+    await page.getByTestId('pro-detail-consult').click()
+    await expect(page).toHaveURL(/pages\/support\/chat/)
+    await changeHandling('不显示主按钮')
+    const stale = await request.post(base + '/bookings', { headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() }, data: original })
+    expect(stale.status()).toBe(409)
+    expect((await stale.json()).code).toBe('SERVICE_ORDER_BOOKING_UNAVAILABLE')
+    await openSignedIn(page, buyer.token, path)
+    await expect(page.getByTestId('pro-detail-title')).toHaveText(data.title)
+    await expect(page.getByTestId('pro-detail-book')).toHaveCount(0)
+    await expect(page.getByTestId('pro-detail-publish')).toHaveCount(0)
+    await expect(page.getByTestId('pro-detail-consult')).toHaveCount(0)
+
+    await openSignedIn(page, buyer.token, '/pages/service-order/plan?orderId=' + saved.orderId)
+    const paying = page.waitForResponse(r => r.url().endsWith('/' + saved.orderId + '/payments'))
+    await page.getByTestId('service-order-plan-pay').click()
+    const { tradeOrderId } = await json(await paying)
+    await json(await request.post(API + '/api/v1/trade/orders/' + tradeOrderId + '/payments', {
+      headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() }, data: { channel: 'WECHAT_APP' },
+    }))
+    await fakeWechatPays(request, openPaymentNo(tradeOrderId))
+    await admin.goto(testAdmin + '/workbench/service-orders/' + saved.orderId)
+    await admin.getByRole('button', { name: '标记开工', exact: true }).click()
+    await confirm(admin, '标记开工')
+    await admin.getByRole('button', { name: '提交交付', exact: true }).click()
+    const delivery = admin.getByRole('dialog', { name: '提交交付（第 1 次）' })
+    await delivery.getByPlaceholder(/做了什么/).fill('已完成检修并现场交付检修记录')
+    await delivery.getByRole('button', { name: '提交交付', exact: true }).click()
+    await confirm(admin, '提交交付')
+    await expect(delivery).toBeHidden()
+    await openSignedIn(page, buyer.token, '/pages/service-order/delivery?orderId=' + saved.orderId)
+    await page.getByTestId('service-order-accept').click()
+    await page.getByTestId('service-order-accept-sheet-go').click()
+    await expect(page.getByTestId('service-order-delivery-accepted')).toContainText('第 1 次已验收')
+    expect(await json(await request.get(base + '/' + saved.orderId, { headers: buyer.headers }))).toMatchObject({
+      status: 'COMPLETED', amountMinor: 26950, demandId: null, sourceServiceId: id,
+    })
+  } finally {
+    psql("UPDATE pro_service SET status = 'UNPUBLISHED' WHERE id = '" + id + "'")
+  }
+})
+
+test('航拍、测绘和技术支持按当前目录服务受理预约，重试与改价不重复建单', async ({ request }) => {
+  const customer = await signUpByApi(request, randomPhone())
+  const provider = (await apiLogin(request, 'dev-provider'))!
+  const base = API + '/api/v1/service-orders'
+  const requestedVisitAt = new Date(Date.now() + 72 * 3_600_000).toISOString()
+  const schedule = new Date(Date.now() + 80 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ')
+  for (const type of ['AERIAL', 'SURVEY', 'TECH_SUPPORT'] as const) {
+    const id = inquiryOffer(type, '专项服务 ' + type)
+    const data = { serviceId: id, cityCode: CITY, requestedVisitAt, address: '东营服务中心', scope: '现场服务' }
+    const headers = { ...customer.headers, 'Idempotency-Key': randomUUID() }
+    try {
+      const unavailable = await request.post(base + '/bookings', { headers, data })
+      expect(unavailable.status()).toBe(409)
+      psql("UPDATE pro_service SET primary_action = 'RESERVE' WHERE id = '" + id + "'")
+      const responses = await Promise.all([request.post(base + '/bookings', { headers, data }), request.post(base + '/bookings', { headers, data })])
+      expect(responses.map(r => r.status()).sort()).toEqual([200, 201])
+      const [order, retry] = await Promise.all(responses.map(json))
+      expect(order.orderId).toEqual(retry.orderId)
+      expect(order).toMatchObject({ type, sourceServiceId: id, amountMinor: null, requestedVisitAt: expect.any(String) })
+      const endpoint = API + '/api/v1/provider/service-orders/' + order.orderId + '/plan'
+      const offer = { schedule, terms: ['交付服务记录'], amountMinor: 19000 }
+      const issue = (version: number, amountMinor: number) => request.put(endpoint, {
+        headers: { ...provider.headers, 'If-Match': '"' + version + '"' }, data: { ...offer, amountMinor },
+      })
+      const first = await json(await issue(order.version, 19000))
+      const revised = await json(await issue(first.version, 24900))
+      expect(revised.plan.version).toBe(first.plan.version + 1)
+      expect(revised.lines[0].amountMinor).toBe(24900)
+      const stale = await request.post(base + '/' + order.orderId + '/plan-confirmation', {
+        headers: { ...customer.headers, 'If-Match': '"' + first.version + '"' }, data: { planVersion: first.plan.version, agreed: true },
+      })
+      expect(stale.status()).toBe(412)
+    } finally {
+      psql("UPDATE pro_service SET status = 'UNPUBLISHED' WHERE id = '" + id + "'")
+    }
+  }
+})
+
+test('巡检目录询价发送给该项服务商，咨询入口打开会话', async ({ page, request }) => {
+  const buyer = await signUpByApi(request, randomPhone())
+  const inquiry = '77777777-7777-7777-7777-777777777777'
+  const route = '/pages/service/inspection/detail?cityCode=' + CITY + '&serviceId='
+  await openSignedIn(page, buyer.token, route + inquiry)
+  await page.getByText('向这家询价', { exact: true }).click()
+  await expect(page.getByTestId('inquiry-source')).toContainText('智慧园区四足机器狗安防巡检')
+  await expect(page.getByTestId('demand-scope-match')).toHaveCount(0)
+  await page.getByTestId('demand-address').locator('input').fill('东营试验中心')
+  await page.getByTestId('demand-scope').locator('input').fill('门卫及围墙')
+  const sending = page.waitForResponse(r => r.url().endsWith('/api/v1/demands') && r.request().method() === 'POST')
+  await page.getByTestId('demand-submit').click()
+  const sent = await json(await sending)
+  expect(sent).toMatchObject({ type: 'INSPECTION', quoteScope: 'INVITE', sourceService: { serviceId: inquiry } })
+  expect(sent.invitedProviders.map((p: { providerId: string }) => p.providerId)).toEqual([sent.sourceService.providerId])
+  const provider = (await apiLogin(request, 'dev-provider'))!
+  const { myQuote } = await json(await request.put(API + '/api/v1/provider/demands/' + sent.demandId + '/quote', {
+    headers: provider.headers, data: { amountMinor: 16500, method: '门岗巡检', schedule: '预约进场',
+      durationDays: 1, deliverables: '巡检报告', validUntil: deadline() },
+  }))
+  await openSignedIn(page, buyer.token, '/pages/demand/quotes?demandId=' + sent.demandId)
+  await page.getByTestId('demand-quote-choose-' + myQuote.quoteId).click()
+  await page.getByTestId('demand-confirm-go').click()
+  await page.getByTestId('demand-inspection-booking').click()
+  await expect(page.getByTestId('fulfillment-chosen-quote')).toContainText('¥165')
+  await expect(page.locator('.booking-items')).toHaveCount(0)
+  const intake = await json(await request.get(API + '/api/v1/inspection/demand-fulfillments/' + sent.demandId, { headers: buyer.headers }))
+  expect(intake).toMatchObject({ quoteId: myQuote.quoteId, providerId: sent.sourceService.providerId, amountMinor: 16500 })
+  await openSignedIn(page, buyer.token, route + '55555555-5555-5555-5555-555555555555')
+  await page.getByText('咨询服务商', { exact: true }).click()
+  await expect(page).toHaveURL(/pages\/support\/chat/)
+})
+
+test('同一家两个航拍服务的询价、报价和订单各自保留来源', async ({ page, context, request }) => {
+  test.setTimeout(150_000)
+  const buyer = await signUpByApi(request, randomPhone())
+  const provider = await apiLogin(request, 'dev-provider')
+  const other = await apiLogin(request, MERCHANT)
+  const mobile = await context.newPage()
+  const titles = ['园区航拍素材', '工程航拍测量']
+  const serviceIds = titles.map(title => inquiryOffer('AERIAL', title))
+  try {
+    const ids: string[] = []
+    for (const [i, serviceId] of serviceIds.entries()) {
+      await openOfferInquiry(mobile, buyer.token, serviceId, titles[i])
+      await mobile.getByTestId('demand-address').locator('input').fill('东营园区')
+      await mobile.getByTestId('demand-scope').locator('input').fill('园区上空')
+      const created = mobile.waitForResponse(r => r.url().endsWith('/api/v1/demands') && r.request().method() === 'POST')
+      await mobile.getByTestId('demand-submit').click()
+      const demand = await json(await created)
+      expect(demand).toMatchObject({
+        title: titles[i], quoteScope: 'INVITE', sourceService: { serviceId, title: titles[i], providerId: '22222222-2222-2222-2222-222222222222' },
+      })
+      expect(demand.invitedProviders).toHaveLength(1)
+      ids.push(demand.demandId)
+      await expect(mobile.getByTestId('demand-list')).toBeVisible()
+    }
+    await mobile.getByTestId('demand-tab-inquiry').click()
+    for (const [i, id] of ids.entries()) await expect(mobile.getByTestId('demand-card-' + id)).toContainText(titles[i])
+    await expect(mobile.getByTestId('demand-tab-count-inquiry')).toHaveText('2')
+    await mobile.getByTestId('demand-tab-demand').click()
+    await expect(mobile.getByTestId('demand-tab-count-demand')).toHaveText('0')
+    await expect(mobile.getByTestId('demand-card-' + ids[0])).toHaveCount(0)
+    const path = '/api/v1/provider/demands/' + ids[0]
+    const otherView = await request.get(API + path, { headers: other!.headers })
+    expect(otherView.status()).toBe(404)
+    psql(`UPDATE pro_service SET title = '目录新名称', status = 'UNPUBLISHED' WHERE id = '${serviceIds[0]}'`)
+    await signIn(page, '/workbench/demands/' + ids[0], 'dev-provider')
+    await expect(page.getByText('客户向本机构单独询价')).toBeVisible()
+    await expect(page.getByRole('cell', { name: titles[0], exact: true })).toBeVisible()
+    const quoted = await json(await request.put(API + path + '/quote', { headers: provider!.headers, data: {
+      amountMinor: 123400, method: '现场拍摄', schedule: '下周进场', durationDays: 1, deliverables: '成片', validUntil: deadline(),
+    } }))
+    expect(quoted.sourceService.title).toBe(titles[0])
+    await openSignedIn(mobile, buyer.token, '/pages/demand/quotes?demandId=' + ids[0])
+    await expect(mobile.getByTestId('demand-summary')).toContainText(titles[0])
+    await expect(mobile.getByTestId('demand-compare')).toHaveCount(0)
+    const accept = mobile.getByTestId('demand-quote-choose-' + quoted.myQuote.quoteId)
+    await expect(accept).toHaveText('接受报价')
+    await accept.click()
+    await expect(mobile.getByTestId('demand-confirm')).toContainText(titles[0])
+    const choice = mobile.waitForResponse(r => r.url().endsWith('/' + ids[0] + '/choice') && r.request().method() === 'POST')
+    await mobile.getByTestId('demand-confirm-go').click()
+    const { serviceOrderId } = await json(await choice)
+    await expect(mobile).toHaveURL(new RegExp('/pages/service-order/detail.*' + serviceOrderId))
+    await expect(mobile.getByTestId('service-order-title')).toHaveText(titles[0])
+    const order = await json(await request.get(API + '/api/v1/service-orders/' + serviceOrderId, { headers: buyer.headers }))
+    expect(order).toMatchObject({ demandId: ids[0], sourceServiceId: serviceIds[0], title: titles[0], amountMinor: 123400 })
+    await page.goto(testAdmin + '/workbench/service-orders/' + serviceOrderId)
+    await expect(page.getByText('询价服务', { exact: true })).toBeVisible()
+    const second = await json(await request.get(API + '/api/v1/demands/' + ids[1], { headers: buyer.headers }))
+    expect(second).toMatchObject({ status: 'OPEN', title: titles[1], serviceOrderId: null })
+  } finally {
+    for (const id of serviceIds) psql(`DELETE FROM pro_service WHERE id = '${id}'`)
+  }
+})
+
+test('定向询价草稿下架后只在客户确认并提交时改为普通需求', async ({ page, request }) => {
+  const buyer = await signUpByApi(request, randomPhone())
+  const serviceId = inquiryOffer('AERIAL', '待确认的航拍')
+  try {
+    await openOfferInquiry(page, buyer.token, serviceId, '待确认的航拍')
+    await page.getByTestId('demand-address').locator('input').fill('东营保留地址')
+    await page.getByTestId('demand-scope').locator('input').fill('园区航拍')
+    const saved = page.waitForResponse(r => r.url().endsWith('/api/v1/demands') && r.request().method() === 'POST')
+    await page.getByTestId('demand-save-draft').click()
+    const draft = await json(await saved)
+    psql(`UPDATE pro_service SET status = 'UNPUBLISHED' WHERE id = '${serviceId}'`)
+    const path = API + '/api/v1/demands/' + draft.demandId
+    const refused = await request.post(path + '/submit', { headers: buyer.headers })
+    expect(refused.status()).toBe(409)
+    expect((await refused.json()).code).toBe('DEMAND_INQUIRY_SERVICE_UNAVAILABLE')
+    await openSignedIn(page, buyer.token, '/pages/demand/publish?demandId=' + draft.demandId)
+    await expect(page.getByTestId('inquiry-source')).toContainText('暂时不能受理询价')
+    await expect(page.getByTestId('demand-submit')).toBeDisabled()
+    await page.getByTestId('inquiry-find-others').click()
+    await page.getByTestId('demand-confirm-keep').click()
+    await expect(page.getByTestId('inquiry-source')).toBeVisible()
+    await page.getByTestId('inquiry-find-others').click()
+    await page.getByTestId('demand-confirm-go').click()
+    await expect(page.getByTestId('demand-address').locator('input')).toHaveValue('东营保留地址')
+    await expect(page.getByTestId('demand-scope-match')).toHaveAttribute('aria-checked', 'true')
+    expect((await json(await request.get(path, { headers: buyer.headers }))).status).toBe('DRAFT')
+    const sent = page.waitForResponse(r => r.url().endsWith('/demands/' + draft.demandId + '/submit') && r.request().method() === 'POST')
+    await page.getByTestId('demand-submit').click()
+    expect(await json(await sent)).toMatchObject({ demandId: draft.demandId, status: 'OPEN', sourceService: null, quoteScope: 'MATCH' })
+    const other = await apiLogin(request, MERCHANT)
+    expect((await request.get(API + '/api/v1/provider/demands/' + draft.demandId, { headers: other!.headers })).ok()).toBe(true)
+  } finally {
+    psql(`DELETE FROM pro_service WHERE id = '${serviceId}'`)
+  }
+})
 
 test('定向需求核对服务商遇到网络错误，可以重试且提交前仍要求选中邀请对象', async ({ page, request }) => {
   const buyer = await signUpByApi(request, randomPhone())
@@ -286,7 +608,7 @@ test('机构修改直播预告，App 预告页展示新的讲解主题', async (
   await expect(mobile.getByText(topic, { exact: true })).toBeVisible()
 })
 
-test('巡检需求两家真实报价，客户转预约后由选中机构出方案、履约并在 App 验收', async ({ page, context, request }) => {
+test('巡检需求两家真实报价，中选机构安排进场、履约并在 App 验收', async ({ page, context, request }) => {
   // 此用例串行覆盖两家报价、预约、两次支付和完整履约；每次页面操作仍限时 15 秒。
   test.setTimeout(300_000)
   const buyer = await signUpByApi(request, randomPhone())
@@ -315,6 +637,10 @@ test('巡检需求两家真实报价，客户转预约后由选中机构出方�
   await quoteForm.getByLabel('做法').fill('红外巡检')
   await quoteForm.getByPlaceholder(/3 天内进场/).fill('三天内')
   await quoteForm.getByPlaceholder(/巡检报告、隐患清单/).fill('巡检报告')
+  const firstVisitDate = new Date(Date.now() + 32 * 3_600_000).toISOString().slice(0, 10) // 北京时间明天
+  const firstVisit = quoteForm.getByLabel('首次进场', { exact: true })
+  await firstVisit.fill(firstVisitDate)
+  await firstVisit.press('Enter')
   await quoteForm.getByRole('button', { name: '提交报价' }).click()
   const quoted = page.waitForResponse(r => r.url().endsWith(quotePath) && r.request().method() === 'PUT')
   await confirm(page, '提交报价')
@@ -329,32 +655,26 @@ test('巡检需求两家真实报价，客户转预约后由选中机构出方�
   await mobile.getByTestId('demand-quote-choose-' + myQuote.quoteId).click()
   await mobile.getByTestId('demand-confirm-go').click()
   await mobile.getByTestId('demand-inspection-booking').click()
-  const path = '/api/v1/inspection/demand-bookings/' + demand.demandId
+  const path = '/api/v1/inspection/demand-fulfillments/' + demand.demandId
   const source = await json(await request.get(API + path, { headers: buyer.headers }))
   expect(source.quoteId).toBe(myQuote.quoteId)
   expect(source.amountMinor).toBe(20500)
+  expect(Number(psql("SELECT count(*) FROM inspection_service s JOIN inspection_service_city c ON c.service_id=s.id WHERE s.provider_id='" + source.providerId + "' AND s.status='ACTIVE' AND c.status='ACTIVE' AND c.city_code='" + CITY + "'"))).toBeGreaterThan(1)
   expect((await request.get(API + path, { headers: otherBuyer.headers })).status()).toBe(404)
-  const service = source.services.find((s: { serviceId: string }) => s.serviceId === '33333333-3333-3333-3333-333333333333')
-  expect(service).toBeTruthy()
-  await expect(mobile.getByTestId('booking-demand-services')).toContainText('东营园区架空线路')
-  if (source.services.length > 1) await mobile.getByTestId('booking-demand-service').filter({ hasText: service.title }).click()
-  await mobile.getByTestId('booking-location').click()
+  expect(source).not.toHaveProperty('services')
+  await expect(mobile.getByTestId('fulfillment-chosen-quote')).toContainText('红外巡检')
+  await expect(mobile.getByTestId('fulfillment-chosen-quote')).toContainText('¥205')
+  await expect(mobile.getByText('东营园区架空线路', { exact: true })).toBeVisible()
+  await expect(mobile.locator('.booking-items')).toHaveCount(0)
+  await mobile.getByTestId('fulfillment-location').click()
   await mobile.getByTestId('map-pick-place-road-88').click()
   await mobile.getByTestId('map-pick-confirm').click()
-  await expect(mobile.getByTestId('booking-location')).toContainText('示例路 88 号')
-  await mobile.locator('.booking-row').filter({ hasText: '线路长度' }).locator('input').fill('2')
-  await mobile.locator('.booking-row--time').click()
-  await mobile.locator('.inspection-time-sheet__date').nth(3).click()
-  await mobile.locator('.inspection-time-sheet__slot:not(.inspection-time-sheet__slot--full)').first().click()
-  await mobile.locator('.inspection-time-sheet__confirm').click()
-  if (await mobile.locator('.booking-items .booking-item--selected').count() === 0) {
-    await mobile.locator('.booking-items .booking-item').first().click()
-  }
-  await mobile.locator('.booking-row').filter({ has: mobile.getByText('联系人', { exact: true }) }).locator('input').fill('验收员')
-  await mobile.locator('.booking-row').filter({ has: mobile.getByText('手机号', { exact: true }) }).locator('input').fill('13800000000')
+  await expect(mobile.getByTestId('fulfillment-location')).toContainText('示例路 88 号')
+  await mobile.getByTestId('fulfillment-contact').locator('input').fill('验收员')
+  await mobile.getByTestId('fulfillment-mobile').locator('input').fill('13800000000')
   await expect(mobile.getByTestId('booking-agreement')).toHaveCount(0)
   const blocked = mobile.waitForResponse(r => r.url().endsWith(path) && r.request().method() === 'POST')
-  await mobile.locator('.inspection-booking__submit').click()
+  await mobile.getByTestId('fulfillment-submit').click()
   expect((await (await blocked).json()).code).toBe('ACCOUNT_AGREEMENTS_REQUIRED')
   await expect(mobile.getByTestId('account-consent-accept')).toBeVisible()
   // Race the actual App submission with an independent request carrying the same business data.
@@ -367,13 +687,16 @@ test('巡检需求两家真实报价，客户转预约后由选中机构出方�
   const submitted = await saved
   expect(submitted.ok(), await submitted.text()).toBe(true)
   const reservation = await submitted.json()
+  expect(reservation).toMatchObject({ serviceId: null, preferredServiceDate: null, inspectionItems: [] })
+  const queue = await json(await request.get(API + '/api/v1/provider/inspection/reservations', { headers: (await apiLogin(request, 'dev-provider'))!.headers }))
+  expect(queue.items.some((item: { reservationId: string }) => item.reservationId === reservation.id)).toBe(false)
   const second = await concurrent
   expect([submitted.status(), second.status()].sort()).toEqual([200, 201])
   expect((await json(second)).id).toBe(reservation.id)
   await expect(mobile.getByTestId('booking-submitted-status')).toBeVisible()
   const original = submitted.request().postDataJSON()
   const conflict = await request.post(API + path, {
-    headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() }, data: { ...original, note: '改动现场要求' },
+    headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() }, data: { ...original, contact: { ...original.contact, name: '更换联系人' } },
   })
   expect(conflict.status()).toBe(409)
   expect(psql("SELECT count(*) FROM demand_inspection_booking WHERE demand_id='" + demand.demandId + "'")).toBe('1')
@@ -382,23 +705,34 @@ test('巡检需求两家真实报价，客户转预约后由选中机构出方�
   expect((await request.get(API + '/api/v1/provider/inspection/reservations/' + reservation.id, { headers: otherProvider!.headers })).status()).toBe(404)
   expect((await request.post(API + path, { headers: { ...otherBuyer.headers, 'Idempotency-Key': randomUUID() }, data: submitted.request().postDataJSON() })).status()).toBe(404)
   await openSignedIn(mobile, buyer.token, '/pages/demand/quotes?demandId=' + demand.demandId)
-  await expect(mobile.getByTestId('demand-inspection-booking')).toHaveText('查看巡检预约')
+  await expect(mobile.getByTestId('demand-inspection-booking')).toHaveText('查看履约进度')
   await mobile.getByTestId('demand-inspection-booking').click()
   await expect(mobile).toHaveURL(new RegExp(reservation.id))
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await page.getByTestId('demand-linked-reservation').click()
   await expect(page.getByTestId('inspection-demand-source')).toContainText('205')
-  await page.getByRole('button', { name: '出方案', exact: true }).click()
-  const planForm = page.getByRole('dialog', { name: '出方案', exact: true })
-  await expect(planForm.getByPlaceholder('单价（元）').first()).toHaveValue('205.00')
-  const deliverables = planForm.locator('.el-form-item').filter({ has: page.getByText('交付物', { exact: true }) })
-  while (await deliverables.locator('.row').count() > 1) await deliverables.getByRole('button', { name: '删除' }).first().click()
-  await planForm.getByRole('button', { name: '发布方案' }).click()
+  await page.getByRole('button', { name: '安排进场', exact: true }).click()
+  const planForm = page.getByRole('dialog', { name: '安排进场', exact: true })
+  await expect(planForm.getByText('中选总价')).toBeVisible()
+  await expect(planForm.getByPlaceholder('单价（元）')).toHaveCount(0)
+  await planForm.getByLabel('进场时间').fill('09:30')
+  await planForm.getByRole('button', { name: '发送进场安排' }).click()
   const posted = page.waitForResponse(r => r.url().endsWith('/plans') && r.request().method() === 'POST')
-  await confirm(page, '发布')
+  await confirm(page, '发送')
   const plan = await (await posted).json()
+  const tampered = (await posted).request().postDataJSON()
+  tampered.changeNote = '验收金额校验'
+  tampered.planItems[0].unitPriceMinor += 1
+  const provider = (await apiLogin(request, 'dev-provider'))!
+  const currentExecution = await json(await request.get(API + '/api/v1/inspection/reservations/' + reservation.id, { headers: provider.headers }))
+  const mismatch = await request.post((await posted).url(), { headers: { ...provider.headers,
+    'If-Match': '"' + currentExecution.version + '"', 'Idempotency-Key': randomUUID() }, data: tampered })
+  expect((await mismatch.json()).code).toBe('INSPECTION_QUOTE_AMOUNT_MISMATCH')
   expect(plan.totalAmountMinor).toBe(20500)
+  expect(plan.visits[0].plannedDate).toBe(firstVisitDate)
+  expect(plan.visits[0].arrivalTime).toMatch(/^09:30/)
   await openSignedIn(mobile, buyer.token, '/pages/service/inspection/plan-confirmation?planId=' + plan.id)
+  await expect(mobile.getByText(/09:30/, { exact: false }).first()).toBeVisible()
   await mobile.locator('uni-button.plan-confirmation__agreement').click()
   const confirmed = mobile.waitForResponse(r => r.url().endsWith('/confirm') && r.request().method() === 'POST')
   await mobile.locator('uni-button.plan-confirmation__confirm').click()
@@ -407,15 +741,15 @@ test('巡检需求两家真实报价，客户转预约后由选中机构出方�
     fulfillInspectionVisit(request, page, mobile, buyer, order))
 })
 
-test('中选机构在本城无可预约服务时 App 说明原因，后端拒绝改约其他机构', async ({ page, request }) => {
+test('无目录服务的中选机构按报价完成现场资料，沿用需求发布时确认的地图点', async ({ page, request }) => {
   const buyer = await signUpByApi(request, randomPhone())
   const provider = await apiLogin(request, MERCHANT)
   expect(provider).toBeTruthy()
   const demand = await json(await request.post(API + '/api/v1/demands', {
     headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() },
-    data: { submit: true, type: 'INSPECTION', cityCode: CITY, address: '东营测试园区', scope: '设备巡检', deliverables: ['INSPECTION_REPORT'] },
+    data: { submit: true, type: 'INSPECTION', cityCode: CITY, address: '东营测试园区', longitude: 118.5, latitude: 37.4, scope: '设备巡检', deliverables: ['INSPECTION_REPORT'] },
   }))
-  const path = API + '/api/v1/inspection/demand-bookings/' + demand.demandId
+  const path = API + '/api/v1/inspection/demand-fulfillments/' + demand.demandId
   expect((await request.get(path)).status()).toBe(401)
   expect((await request.get(path, { headers: buyer.headers })).status()).toBe(409)
   const { myQuote } = await json(await request.put(API + '/api/v1/provider/demands/' + demand.demandId + '/quote', {
@@ -426,19 +760,62 @@ test('中选机构在本城无可预约服务时 App 说明原因，后端拒绝
   await json(await request.post(API + '/api/v1/demands/' + demand.demandId + '/choice', {
     headers: { ...buyer.headers, 'If-Match': '"' + current.version + '"' }, data: { quoteId: myQuote.quoteId, quoteVersion: myQuote.version },
   }))
-  expect((await json(await request.get(path, { headers: buyer.headers }))).services).toEqual([])
+  const source = await json(await request.get(path, { headers: buyer.headers }))
+  expect(source).toMatchObject({ amountMinor: 35000, longitude: 118.5, latitude: 37.4 })
+  expect(source).not.toHaveProperty('services')
+  expect(psql("SELECT count(*) FROM inspection_service WHERE status='ACTIVE' AND provider_id='" + source.providerId + "'")).toBe('0')
+  await acceptFixtureAgreements(request, buyer.headers)
   await openSignedIn(page, buyer.token, '/pages/service/inspection/booking?demandId=' + demand.demandId)
-  await expect(page.getByTestId('booking-demand-services')).toContainText('暂无可预约的巡检服务')
-  await expect(page.locator('.inspection-booking__submit')).toHaveCount(0)
-  const refused = await request.post(path, {
-    headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() },
-    data: { serviceId: '33333333-3333-3333-3333-333333333333', cityCode: CITY,
-      location: { address: '东营测试园区', longitude: 118.5, latitude: 37.4 }, lineLengthMeters: 500,
-      preferredServiceDate: deadline().slice(0, 10), preferredTimeSlotCode: 'AM', inspectionItemCodes: ['POWER_LINE'],
-      attachmentFileIds: [], contact: { name: '验收员', mobile: '13800000000' }, agreementVersion: '2026-07', agreementAccepted: true },
-  })
-  expect(refused.status()).toBe(409)
-  expect((await refused.json()).code).toBe('DEMAND_BOOKING_SERVICE_UNAVAILABLE')
+  await expect(page.getByTestId('fulfillment-location')).toContainText('东营测试园区')
+  await page.getByTestId('fulfillment-contact').locator('input').fill('验收员')
+  await page.getByTestId('fulfillment-mobile').locator('input').fill('13800000000')
+  const saved = page.waitForResponse(r => r.url().endsWith('/demand-fulfillments/' + demand.demandId) && r.request().method() === 'POST')
+  await page.getByTestId('fulfillment-submit').click()
+  const execution = await json(await saved)
+  expect(execution).toMatchObject({ serviceId: null, preferredServiceDate: null, serviceTitle: '巡查',
+    providerId: source.providerId, demandSource: { quoteId: source.quoteId, amountMinor: 35000 } })
+  await expect(page.getByTestId('booking-submitted-status')).toBeVisible()
+})
+
+test('服务商在指定城市仅上架一项目录服务，需求履约仍沿用独立报价', async ({ page, request }) => {
+  const buyer = await signUpByApi(request, randomPhone())
+  const provider = await apiLogin(request, 'dev-provider')
+  expect(provider).toBeTruthy()
+  // 给隔离库中的真实目录服务增加一条其他城市的覆盖，最后只移除本用例添加的覆盖行。
+  const serviceId = '33333333-3333-3333-3333-333333333333'
+  const city = psql("SELECT c.city_code FROM platform_city c WHERE c.status='ACTIVE' AND c.city_code NOT IN ('370100','370500') AND NOT EXISTS (SELECT 1 FROM inspection_service_city sc WHERE sc.city_code=c.city_code) ORDER BY c.city_code LIMIT 1")
+  expect(city).toMatch(/^[0-9]{6}$/)
+  psql("INSERT INTO inspection_service_city(service_id,city_code) VALUES ('" + serviceId + "','" + city + "')")
+  try {
+    const demand = await json(await request.post(API + '/api/v1/demands', {
+      headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() },
+      data: { submit: true, type: 'INSPECTION', cityCode: city, address: '验收作业点', scope: '独立报价', deliverables: ['INSPECTION_REPORT'] },
+    }))
+    const { myQuote } = await json(await request.put(API + '/api/v1/provider/demands/' + demand.demandId + '/quote', {
+      headers: provider!.headers,
+      data: { amountMinor: 669900, method: '机器狗巡检', schedule: '三天内进场', durationDays: 1, deliverables: '巡检报告', validUntil: deadline() },
+    }))
+    const current = await json(await request.get(API + '/api/v1/demands/' + demand.demandId, { headers: buyer.headers }))
+    await json(await request.post(API + '/api/v1/demands/' + demand.demandId + '/choice', {
+      headers: { ...buyer.headers, 'If-Match': '"' + current.version + '"' }, data: { quoteId: myQuote.quoteId, quoteVersion: myQuote.version },
+    }))
+    const path = API + '/api/v1/inspection/demand-fulfillments/' + demand.demandId
+    const source = await json(await request.get(path, { headers: buyer.headers }))
+    expect(source).toMatchObject({ amountMinor: 669900, summary: '机器狗巡检', reservationId: null })
+    expect(source).not.toHaveProperty('services')
+    await acceptFixtureAgreements(request, buyer.headers)
+    await openSignedIn(page, buyer.token, '/pages/demand/quotes?demandId=' + demand.demandId)
+    await page.getByTestId('demand-inspection-booking').click()
+    await expect(page.getByTestId('fulfillment-chosen-quote')).toContainText('机器狗巡检')
+    await expect(page.getByTestId('fulfillment-chosen-quote')).toContainText('¥6,699')
+    await expect(page.getByTestId('fulfillment-submit')).toBeVisible()
+    await expect(page.locator('.booking-items')).toHaveCount(0)
+    const execution = await json(await request.post(path, { headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() },
+      data: { location: { address: '验收作业点', longitude: 117, latitude: 36 }, contact: { name: '张工', mobile: '13800000000' } } }))
+    expect(execution).toMatchObject({ serviceId: null, serviceTitle: '机器狗巡检', inspectionItems: [], demandSource: { amountMinor: 669900 } })
+  } finally {
+    psql("DELETE FROM inspection_service_city WHERE service_id='" + serviceId + "' AND city_code='" + city + "'")
+  }
 })
 
 test('巡检方案修订、排班、现场进度，按已确认方案上传 PDF 后由客户在 App 验收', async ({ page, context, request }) => {

@@ -32,14 +32,14 @@ public interface ServiceOrderMapper {
                 customer_organization_name, contact_name, provider_id, provider_name, type, title, city_code, city_name,
                 address, scope_text, due_date, amount_minor, quote_method, quote_schedule, quote_duration_days,
                 quote_deliverables, quote_team, quote_night_work, quote_report_hours, quote_archive_days,
-                quote_first_visit_date, status, created_at, updated_at
+                quote_first_visit_date, status, created_at, updated_at, source_service_id
             )
             VALUES (
                 #{id}, #{orderNo}, #{demandId}, #{quoteId}, #{quoteVersion}, #{accountId}, #{customerKind},
                 #{customerOrganizationId}, #{customerOrganizationName}, #{contactName}, #{providerId}, #{providerName},
                 #{type}, #{title}, #{cityCode}, #{cityName}, #{address}, #{scope}, #{dueDate}, #{amountMinor},
                 #{method}, #{schedule}, #{durationDays}, #{deliverables}, #{team}, #{nightWork}, #{reportHours},
-                #{archiveDays}, #{firstVisitDate}, 'AWAITING_PLAN', #{at}, #{at}
+                #{archiveDays}, #{firstVisitDate}, 'AWAITING_PLAN', #{at}, #{at}, #{sourceServiceId}
             )
             """)
     int insertOrder(
@@ -72,7 +72,8 @@ public interface ServiceOrderMapper {
             @Param("reportHours") Integer reportHours,
             @Param("archiveDays") Integer archiveDays,
             @Param("firstVisitDate") LocalDate firstVisitDate,
-            @Param("at") OffsetDateTime at
+            @Param("at") OffsetDateTime at,
+            @Param("sourceServiceId") UUID sourceServiceId
     );
 
     String ORDER_COLUMNS = """
@@ -115,7 +116,7 @@ public interface ServiceOrderMapper {
                    (SELECT max(d.delivered_at) FROM service_order_delivery d WHERE d.order_id = o.id) AS latest_delivery_at,
                    o.created_at,
                    o.updated_at,
-                   o.version
+                   o.version, o.source_service_id, o.requested_visit_at
             FROM service_order o
             """;
 
@@ -197,7 +198,9 @@ public interface ServiceOrderMapper {
     /** 出方案或改方案：待出方案、待确认 → 待确认，指向最新一版。 */
     @Update("""
             UPDATE service_order
-            SET status = 'PLAN_PENDING', plan_version = #{planVersion}, version = version + 1, updated_at = #{at}
+            SET status = 'PLAN_PENDING', plan_version = #{planVersion}, version = version + 1, updated_at = #{at},
+                amount_minor = (SELECT amount_minor FROM service_order_plan
+                                WHERE order_id = #{orderId} AND plan_version = #{planVersion})
             WHERE id = #{orderId} AND status IN ('AWAITING_PLAN', 'PLAN_PENDING')
             """)
     int setPlan(@Param("orderId") UUID orderId, @Param("planVersion") int planVersion, @Param("at") OffsetDateTime at);
@@ -522,7 +525,7 @@ public interface ServiceOrderMapper {
             String orderNo,
             UUID demandId,
             UUID quoteId,
-            int quoteVersion,
+            Integer quoteVersion,
             UUID accountId,
             String customerKind,
             String customerOrganizationName,
@@ -536,10 +539,10 @@ public interface ServiceOrderMapper {
             String address,
             String scopeText,
             LocalDate dueDate,
-            long amountMinor,
+            Long amountMinor,
             String quoteMethod,
             String quoteSchedule,
-            int quoteDurationDays,
+            Integer quoteDurationDays,
             String quoteDeliverables,
             String quoteTeam,
             String quoteNightWork,
@@ -557,7 +560,9 @@ public interface ServiceOrderMapper {
             OffsetDateTime latestDeliveryAt,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt,
-            int version
+            int version,
+            UUID sourceServiceId,
+            OffsetDateTime requestedVisitAt
     ) {
     }
 

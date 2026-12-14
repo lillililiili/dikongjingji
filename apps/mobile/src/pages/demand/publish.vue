@@ -37,10 +37,10 @@ function openLogin(): void {
 }
 
 // The form gives way to the list, so back from the list does not land on a sent form.
-function openSubmitted(): void {
+function openSubmitted(_demandId: string, directed: boolean): void {
   uni.redirectTo({
     url: buildMyDemandsUrl('ALL'),
-    success: () => uni.showToast({ title: '需求已提交，等待服务商报价', icon: 'none' }),
+    success: () => uni.showToast({ title: directed ? '询价已发送给这家服务商' : '需求已提交，等待服务商报价', icon: 'none' }),
   })
 }
 

@@ -84,7 +84,7 @@ public interface ServiceFlowPersistenceMapper {
     List<PlanDeliverableRow> findPlanDeliverables(@Param("planId") UUID planId);
 
     @Select("""
-            SELECT visit_no, planned_date
+            SELECT visit_no, planned_date, arrival_time
             FROM inspection_plan_visit
             WHERE plan_id = #{planId}
             ORDER BY visit_no
@@ -472,13 +472,13 @@ public interface ServiceFlowPersistenceMapper {
             @Param("displayOrder") int displayOrder);
 
     @Insert("""
-            INSERT INTO inspection_plan_visit (id, plan_id, visit_no, planned_date)
-            VALUES (gen_random_uuid(), #{planId}, #{visitNo}, #{plannedDate})
+            INSERT INTO inspection_plan_visit (id, plan_id, visit_no, planned_date, arrival_time)
+            VALUES (gen_random_uuid(), #{planId}, #{visitNo}, #{plannedDate}, #{arrivalTime})
             """)
     void insertPlanVisit(
             @Param("planId") UUID planId,
             @Param("visitNo") int visitNo,
-            @Param("plannedDate") LocalDate plannedDate);
+            @Param("plannedDate") LocalDate plannedDate, @Param("arrivalTime") java.time.LocalTime arrivalTime);
 
     @Insert("""
             INSERT INTO inspection_plan_payment_node (
@@ -566,11 +566,11 @@ public interface ServiceFlowPersistenceMapper {
 
     @Insert("""
             INSERT INTO inspection_service_visit (
-                id, service_order_id, visit_no, planned_date, status, version,
+                id, service_order_id, visit_no, planned_date, planned_start_at, status, version,
                 created_by, updated_by, created_at, updated_at
             )
             VALUES (
-                #{id}, #{orderId}, #{visitNo}, #{plannedDate}, #{status}, 0,
+                #{id}, #{orderId}, #{visitNo}, #{plannedDate}, #{plannedStartAt}, #{status}, 0,
                 #{actorId}, #{actorId}, #{createdAt}, #{createdAt}
             )
             """)
@@ -579,6 +579,7 @@ public interface ServiceFlowPersistenceMapper {
             @Param("orderId") UUID orderId,
             @Param("visitNo") int visitNo,
             @Param("plannedDate") LocalDate plannedDate,
+            @Param("plannedStartAt") Instant plannedStartAt,
             @Param("status") String status,
             @Param("actorId") UUID actorId,
             @Param("createdAt") Instant createdAt);
@@ -964,7 +965,7 @@ public interface ServiceFlowPersistenceMapper {
     ) {
     }
 
-    record PlanVisitRow(int visitNo, LocalDate plannedDate) {
+    record PlanVisitRow(int visitNo, LocalDate plannedDate, java.time.LocalTime arrivalTime) {
     }
 
     record PlanDeliverableRow(String code, String label, String fileType) {

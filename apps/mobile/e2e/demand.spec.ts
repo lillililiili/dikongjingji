@@ -29,7 +29,11 @@ const buyerId = () => `(SELECT id FROM identity_user WHERE login_name = '${BUYER
 function cleanup(): void {
   psql(`
     BEGIN;
-    CREATE TEMP TABLE e2e_demands ON COMMIT DROP AS SELECT id FROM demand WHERE account_id = ${buyerId()};
+    CREATE TEMP TABLE e2e_demands ON COMMIT DROP AS
+      SELECT d.id FROM demand d WHERE d.account_id = ${buyerId()} AND NOT EXISTS (
+        SELECT 1 FROM demand_inspection_booking b WHERE b.demand_id = d.id AND b.reservation_id IS NOT NULL
+      );
+    DELETE FROM demand_inspection_booking WHERE demand_id IN (SELECT id FROM e2e_demands);
     DELETE FROM demand_event WHERE demand_id IN (SELECT id FROM e2e_demands);
     DELETE FROM demand_quote WHERE demand_id IN (SELECT id FROM e2e_demands);
     DELETE FROM demand_invitation WHERE demand_id IN (SELECT id FROM e2e_demands);
@@ -337,7 +341,7 @@ test.describe('需求发布与报价比选', () => {
     await expect(card(page, sent.demandId).getByTestId('demand-card-line')).toContainText('已邀请 1 家服务商')
   })
 
-  test('DEM-005 从消息进入比选，排序、比较、选定后可以填写巡检预约', async ({ page, request }) => {
+  test('DEM-005 从消息进入比选，排序、比较、选定后可以完善现场信息', async ({ page, request }) => {
     const demand = await createDemand(request, buyer, COMPLETE, true)
     const quote = await providerQuotes(request, provider, demand.demandId, 18_600)
     await signIn(page, buyer)
@@ -373,14 +377,14 @@ test.describe('需求发布与报价比选', () => {
 
     await expect(page.getByTestId('demand-quotes')).toHaveAttribute('data-status', 'CHOSEN')
     await expect(page.getByTestId('demand-chosen-name')).toHaveText('智联重工机器人 v1')
-    await expect(page.getByTestId('demand-inspection-booking')).toHaveText('填写巡检预约')
+    await expect(page.getByTestId('demand-inspection-booking')).toHaveText('完善现场信息')
     await expect(quoteCard.getByTestId('demand-quote-tag')).toHaveText('已选中')
     await expect(page.locator('[data-testid^="demand-quote-choose-"]')).toHaveCount(0)
     expect(await readDemand(request, buyer, demand.demandId)).toMatchObject({ status: 'CHOSEN', chosen: { quoteId: quote.quoteId } })
 
     await page.goto('/#/pages/mine/demands?status=CHOSEN')
     await expect(card(page, demand.demandId).getByTestId('demand-card-line')).toHaveText('已选定 智联重工机器人 · 方案 v1 · ¥18,600')
-    await expect(card(page, demand.demandId).getByText('填写巡检预约', { exact: true })).toBeVisible()
+    await expect(card(page, demand.demandId).getByText('完善现场信息', { exact: true })).toBeVisible()
   })
 
   test('DEM-006 过期的选择：报价改了版本或需求版本变了，选择被拒后重新读取并说明', async ({ page, request }) => {

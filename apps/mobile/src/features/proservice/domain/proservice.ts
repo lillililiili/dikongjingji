@@ -1,8 +1,4 @@
-// Mirrors contracts/openapi-proservice.yaml 1.2.0 (1.0.0 was step F2, docs/redesign/03-App实现任务计划.md §23;
-// 1.1.0 adds qualificationReviewed to the provider, R6-4; 1.2.0 adds the warranty of a service and the
-// reviewed profile of a provider page, S4-4, §28.3).
-// Aerial, survey, maintenance and tech support services: a catalog, a service page and a provider
-// page, all public reads. None of them is booked; the main action everywhere is 发布需求 (F1).
+// 航拍、测绘、设备维护、技术支持目录与办理方式，见 contracts/openapi-proservice.yaml。
 
 export type ProServiceType = 'AERIAL' | 'SURVEY' | 'MAINTENANCE' | 'TECH_SUPPORT'
 
@@ -127,6 +123,8 @@ export interface ProServiceProvider {
   qualificationReviewed: boolean
 }
 
+export type ServiceIntakeAction = 'RESERVE' | 'REQUEST_QUOTE' | 'CONSULT' | 'NONE'
+
 export interface ProServiceDetail extends Omit<ProServiceCard, 'tags'> {
   capabilities: string[]
   priceRows: ProServiceLine[]
@@ -139,6 +137,7 @@ export interface ProServiceDetail extends Omit<ProServiceCard, 'tags'> {
   provider: ProServiceProvider | null
   cities: ProServiceCity[]
   // 质保期 such as “维修后质保 90 天” (1.2.0); maintenance shows it under 保修与收费边界.
+  primaryAction?: ServiceIntakeAction
   warrantyText: string | null
 }
 

@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "Ops Pro Service API"
-  version: "1.5.0"
+  version: "1.6.0"
   description: |-
     1.5.0（2026-12-11）：未上架或已下架（UNPUBLISHED）且未被内容、专题、进行中直播关联的专业服务均支持软删除，保留审计记录。
     1.4.0（2026-12-01）：运营可删除有完整新建、编辑记录且无业务引用的未上架服务草稿。删除后列表和详情不可见，保留审计。
@@ -633,6 +633,10 @@ components:
         version:
           type: ["integer", "null"]
           minimum: 0
+        primaryAction:
+          type: string
+          enum: [RESERVE, REQUEST_QUOTE, CONSULT, NONE]
+          description: 该服务详情的办理方式。直接预约、向这家询价、联系服务商或隐藏主按钮。
         warrantyText:
           type: ["string", "null"]
           maxLength: 40
@@ -721,7 +725,7 @@ components:
       additionalProperties: false
       required: [serviceId, status, version, updatedAt, sample, providerId, providerName, type, categoryCode, title,
                  summary, priceMode, priceAmountMinor, priceUnit, priceNote, coverUrl, sortOrder, cities, tags, facets,
-                 capabilities, priceRows, scopes, outputs, serviceModes, terms, steps, guarantees, warrantyText]
+                 capabilities, priceRows, scopes, outputs, serviceModes, terms, steps, guarantees, warrantyText, primaryAction]
       properties:
         serviceId:
           type: "string"
@@ -805,6 +809,10 @@ components:
           type: "array"
           items:
             type: "string"
+        primaryAction:
+          type: string
+          enum: [RESERVE, REQUEST_QUOTE, CONSULT, NONE]
+          description: 该服务详情的办理方式。直接预约、向这家询价、联系服务商或隐藏主按钮。
         warrantyText:
           type: ["string", "null"]
           maxLength: 40

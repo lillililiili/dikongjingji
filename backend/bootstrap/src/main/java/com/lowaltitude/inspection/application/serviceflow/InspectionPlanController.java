@@ -208,7 +208,7 @@ public final class InspectionPlanController {
                     changeNote,
                     mapEntries(planItems, PlanItemRequest::toInput),
                     mapEntries(deliverables, DeliverableRequest::toInput),
-                    currency);
+                    currency, mapEntries(visits, PlanVisitRequest::arrivalTime));
         }
     }
 
@@ -224,7 +224,7 @@ public final class InspectionPlanController {
         }
     }
 
-    public record PlanVisitRequest(LocalDate plannedDate) {
+    public record PlanVisitRequest(LocalDate plannedDate, java.time.LocalTime arrivalTime) {
     }
 
     public record DeliverableRequest(String code, String name, DeliveryFileType fileType) {
@@ -292,9 +292,9 @@ public final class InspectionPlanController {
         }
     }
 
-    public record PlanVisitResponse(int visitNo, LocalDate plannedDate) {
+    public record PlanVisitResponse(int visitNo, LocalDate plannedDate, java.time.LocalTime arrivalTime) {
         static PlanVisitResponse from(PlanVisit visit) {
-            return new PlanVisitResponse(visit.visitNo(), visit.plannedDate());
+            return new PlanVisitResponse(visit.visitNo(), visit.plannedDate(), visit.arrivalTime());
         }
     }
 

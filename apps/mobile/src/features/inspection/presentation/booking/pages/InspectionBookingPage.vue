@@ -11,10 +11,7 @@ import AccountAgreementConfirmation from '@/features/settings/presentation/Accou
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { storeToRefs } from 'pinia'
-import { formatDemandAmount } from '@/features/demand/application/demand-view'
-import { buildDemandQuotesUrl } from '@/features/demand/navigation/demand-routes'
 import { DEMAND_PREVIEW_ENABLED } from '@/features/demand/application/demand-preview'
-import type { InspectionDemandBooking } from '../../../data/service-flow/inspection-booking-api'
 
 import { submitBookingReservation, createBookingSubmissionSession, uploadReservationAttachments } from '../../../application/service-flow/submit-booking-reservation'
 import { getBookingAuthContext, onBookingAuthenticationRecovery, sameBookingRequestOwner } from '../../../application/service-flow/booking-auth-context'
@@ -25,7 +22,7 @@ import { uniBookingFileAccessPort } from '../../../data/service-flow/booking-fil
 import { createUniBookingDocumentPicker, uniBookingDocumentPicker } from '../../../data/service-flow/uni-booking-document-picker'
 import { ApiRequestError, inspectionBookingApi, platformCityApi } from '../../../data/service-flow/uni-booking-http-client'
 import { bookingUsesLineLength, createBookingLocationSelection, createEmptyBookingDraft, validateBookingDraft, type BookingAttachment, type BookingServiceSnapshot, type BookingTimeSelection } from '../../../domain/service-flow/booking'
-import { buildDemandInspectionBookingUrl, buildInspectionBookingSubmittedUrl, buildInspectionCatalogUrl, buildInspectionDetailUrl, buildInspectionLoginUrl } from '../../../navigation/inspection-routes'
+import { buildDemandInspectionBookingUrl, buildInspectionBookingSubmittedUrl, buildInspectionCatalogUrl, buildInspectionDetailUrl } from '../../../navigation/inspection-routes'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import BookingServiceSnapshotCard from '../components/BookingServiceSnapshotCard.vue'
 import BookingCityPlaces from '../components/BookingCityPlaces.vue'
@@ -47,9 +44,6 @@ const SERVICE_UNAVAILABLE_TEXT = '当前城市暂无这项服务，或服务已�
 const currentCityStore = useCurrentCityStore()
 const { currentCity } = storeToRefs(currentCityStore)
 const service = ref<BookingServiceSnapshot | null>(null)
-const demandId = ref('')
-const demandBooking = ref<InspectionDemandBooking | null>(null)
-const isChangingService = ref(false)
 const draft = ref(createEmptyBookingDraft())
 const isLoading = ref(true)
 const isSubmitting = ref(false)
@@ -92,15 +86,8 @@ watch(
 
 onLoad((query: BookingRouteQuery | undefined) => {
   isPageActive = true
-  demandId.value = query?.demandId?.trim() ?? ''
-  if (demandId.value) {
-    if (!DEMAND_PREVIEW_ENABLED) {
-      isLoading.value = false
-      loadError.value = '当前版本未开放需求报价预约'
-      return
-    }
-    reloadService = () => void loadDemandBooking()
-    reloadService()
+  if (query?.demandId?.trim() && DEMAND_PREVIEW_ENABLED) {
+    uni.redirectTo({ url: buildDemandInspectionBookingUrl(query.demandId) })
     return
   }
   const serviceId = query?.serviceId?.trim() ?? ''
@@ -154,7 +141,7 @@ async function loadService(
 ): Promise<void> {
   // A city already in the store is the user's latest choice, so the route only
   // fills an empty store.
-  const cityCode = demandBooking.value?.cityCode ?? currentCity.value?.code ?? routeCityCode
+  const cityCode = currentCity.value?.code ?? routeCityCode
   if (!cityCode) {
     isLoading.value = false
     loadError.value = '请从巡检服务页面进入并选择服务城市'
@@ -182,60 +169,9 @@ async function loadService(
   }
 }
 
-async function loadDemandBooking(): Promise<void> {
-  isLoading.value = true
-  loadError.value = ''
-  service.value = null
-  try {
-    const context = await inspectionBookingApi.loadDemandBooking(demandId.value)
-    if (!isPageActive) return
-    if (context.reservationId) {
-      uni.redirectTo({ url: buildInspectionBookingSubmittedUrl(context.reservationId) })
-      return
-    }
-    if (!demandBooking.value) {
-      draft.value.locationAddress = context.address ?? ''
-      draft.value.note = context.note ?? ''
-    }
-    demandBooking.value = context
-    if (context.services.length === 1) await chooseDemandService(context.services[0].serviceId)
-  } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 401) {
-      uni.redirectTo({ url: buildInspectionLoginUrl(buildDemandInspectionBookingUrl(demandId.value)) })
-      return
-    }
-    canRetryLoad.value = !(error instanceof ApiRequestError && [400, 403, 404, 409].includes(error.status))
-    loadError.value = error instanceof Error ? error.message : '选定报价加载失败，请重试'
-  } finally {
-    isLoading.value = false
-  }
-}
-
-async function chooseDemandService(serviceId: string): Promise<void> {
-  const context = demandBooking.value
-  if (!context || isChangingService.value || isSubmitting.value || submission.reservationId || !context.services.some(item => item.serviceId === serviceId)) return
-  if (service.value?.serviceId === serviceId) return
-  service.value = null
-  draft.value.preferredServiceTime = null
-  draft.value.inspectionItemCodes = []
-  draft.value.lineLengthKm = ''
-  preferredServiceTimeText.value = ''
-  submitError.value = ''
-  isChangingService.value = true
-  try {
-    await loadService(serviceId, context.cityCode)
-  } finally {
-    isChangingService.value = false
-  }
-}
-
 function recoverFromLoadError(): void {
   if (canRetryLoad.value) {
     reloadService()
-    return
-  }
-  if (demandId.value) {
-    goBack()
     return
   }
 
@@ -258,7 +194,7 @@ const mapPickResults = useMapPickResultStore()
 let mapPickRequestId: string | null = null
 
 function openMapPick(): void {
-  const cityCode = demandBooking.value?.cityCode ?? currentCity.value?.code ?? service.value?.cityCode
+  const cityCode = currentCity.value?.code ?? service.value?.cityCode
   if (!cityCode) return
   mapPickRequestId = createMapPickRequestId()
   uni.navigateTo({
@@ -479,7 +415,6 @@ async function submit(): Promise<void> {
       submission,
       service.value,
       draft.value,
-      demandId.value || undefined,
     )
     const attachmentsReady = await uploadReservationAttachments(
       inspectionBookingApi,
@@ -517,18 +452,7 @@ async function submit(): Promise<void> {
       isTimePickerVisible.value = true
       return
     }
-    if (demandId.value && error instanceof ApiRequestError) {
-      if (error.code === 'DEMAND_BOOKING_CONFLICT' || error.code === 'DEMAND_BOOKING_SERVICE_UNAVAILABLE') {
-        uni.showToast({ title: error.message, icon: 'none' })
-        isSubmitting.value = false
-        await loadDemandBooking()
-        return
-      }
-      if (error.status === 401) {
-        uni.redirectTo({ url: buildInspectionLoginUrl(buildDemandInspectionBookingUrl(demandId.value)) })
-        return
-      }
-    }
+
     submitError.value = error instanceof Error ? error.message : '预约提交失败，请重试'
   } finally {
     isSubmitting.value = false
@@ -539,10 +463,6 @@ async function submit(): Promise<void> {
 function goBack(): void {
   if (getCurrentPages().length > 1) {
     uni.navigateBack()
-    return
-  }
-  if (demandId.value && DEMAND_PREVIEW_ENABLED) {
-    uni.redirectTo({ url: buildDemandQuotesUrl(demandId.value) })
     return
   }
 
@@ -561,14 +481,7 @@ function showCustomerService(): void {
     uni.showToast({ title: '客服能力由平台统一接入', icon: 'none' })
     return
   }
-  const source = demandBooking.value
-  if (source) {
-    openSupportChat({ kind: 'PROVIDER', organizationId: source.providerId }, {
-      type: 'DEMAND', refId: source.demandId, title: source.title, subtitle: `已选报价 v${source.quoteVersion}`,
-    })
-  } else {
-    openSupportChat({ kind: 'PLATFORM' })
-  }
+  openSupportChat({ kind: 'PLATFORM' })
 }
 
 // Board InspBooking: the 线路长度 ruler.
@@ -579,7 +492,7 @@ const RULER = 'M3.5 16.5l13-13 4 4-13 13zM7 13l2 2M10 10l2.5 2.5M13 7l2 2'
   <view class="inspection-booking">
     <AppPageHeader title="预约服务" test-id="inspection-booking" @back="goBack">
       <template #actions>
-        <button class="inspection-booking__customer" @click="showCustomerService"><LineIcon name="headset" :size="16" color="#536178" /><text>{{ demandBooking && SUPPORT_PREVIEW_ENABLED ? '联系服务商' : '客服' }}</text></button>
+        <button class="inspection-booking__customer" @click="showCustomerService"><LineIcon name="headset" :size="16" color="#536178" /><text>客服</text></button>
       </template>
     </AppPageHeader>
     <AccountAgreementConfirmation v-if="consentToken" :token="consentToken" @accepted="resumeAfterConsent"
@@ -589,32 +502,13 @@ const RULER = 'M3.5 16.5l13-13 4 4-13 13zM7 13l2 2M10 10l2.5 2.5M13 7l2 2'
       <view v-else-if="loadError" class="booking-state">
         <LineIcon name="info" :size="40" color="#b5bac1" />
         <text>{{ loadError }}</text>
-        <button class="booking-state__action" @click="recoverFromLoadError">{{ canRetryLoad ? '重新加载' : demandId ? '返回报价' : '看看其他服务' }}</button>
+        <button class="booking-state__action" @click="recoverFromLoadError">{{ canRetryLoad ? '重新加载' : '看看其他服务' }}</button>
       </view>
-      <main v-else-if="service || demandBooking" class="inspection-booking__content">
-        <view v-if="demandBooking" class="booking-section demand-booking-source" data-testid="booking-demand-services">
-          <text class="booking-section__title">{{ demandBooking.title }}</text>
-          <text>已选 {{ demandBooking.providerName }} · 报价 v{{ demandBooking.quoteVersion }} · {{ formatDemandAmount(demandBooking.amountMinor) }}</text>
-          <text v-if="demandBooking.scope">作业范围：{{ demandBooking.scope }}</text>
-          <text v-if="demandBooking.address">需求地点：{{ demandBooking.address }}</text>
-          <text v-if="demandBooking.dueDate">期望完成日期：{{ demandBooking.dueDate }}</text>
-          <template v-if="demandBooking.services.length > 1">
-            <text class="booking-section__title">选择本次预约的服务</text>
-            <button v-for="item in demandBooking.services" :key="item.serviceId" class="booking-item" :class="{ 'booking-item--selected': service?.serviceId === item.serviceId }"
-              data-testid="booking-demand-service" :aria-pressed="service?.serviceId === item.serviceId" :disabled="isSubmitting || !!submission.reservationId" @click="chooseDemandService(item.serviceId)">
-              <text>{{ item.title }}</text><LineIcon v-if="service?.serviceId === item.serviceId" name="check" :size="16" color="#ff6a00" />
-            </button>
-          </template>
-          <template v-if="!demandBooking.services.length">
-            <text>这家服务商在需求所在城市暂无可预约的巡检服务。可以联系服务商，或稍后重新查询。</text>
-            <button class="booking-state__action" @click="loadDemandBooking">重新查询</button>
-          </template>
-        </view>
-        <template v-if="service">
-        <BookingServiceSnapshotCard :service="service" :quoted="!!demandBooking" />
+      <main v-else-if="service" class="inspection-booking__content">
+        <BookingServiceSnapshotCard :service="service" />
         <view class="booking-section">
           <text class="booking-section__title">预约信息</text>
-          <text v-if="demandBooking && draft.locationLongitude === null" class="booking-location-tip">请在地图上确认实际巡检位置。</text>
+
           <view class="booking-row booking-row--selectable" data-testid="booking-location" @tap="chooseInspectionLocation">
             <LineIcon name="pin" :size="18" color="#ff6a00" />
             <text class="booking-row__label">巡检地点</text>
@@ -669,7 +563,6 @@ const RULER = 'M3.5 16.5l13-13 4 4-13 13zM7 13l2 2M10 10l2.5 2.5M13 7l2 2'
           <view class="booking-row"><LineIcon name="person" :size="18" color="#ff6a00" /><text class="booking-row__label">联系人</text><input v-model="draft.contactName" class="booking-row__input" placeholder="请输入联系人姓名" maxlength="40" /></view>
           <view class="booking-row"><LineIcon name="mobile" :size="18" color="#ff6a00" /><text class="booking-row__label">手机号</text><input v-model="draft.contactMobile" class="booking-row__input" type="number" placeholder="请输入联系人手机号" maxlength="11" /></view>
         </view>
-        </template>
       </main>
     </scroll-view>
     <view v-if="service && !isLoading && !loadError && !consentToken" class="inspection-booking__footer">
@@ -691,8 +584,6 @@ const RULER = 'M3.5 16.5l13-13 4 4-13 13zM7 13l2 2M10 10l2.5 2.5M13 7l2 2'
 </template>
 
 <style scoped>
-.demand-booking-source { display: flex; flex-direction: column; gap: 6px; color: #536178; font-size: 13px; overflow-wrap: anywhere; }
-.demand-booking-source .booking-section__title { margin: 0; }
 .booking-location-tip { color: #78522f; font-size: 13px; }
 .inspection-booking { min-height: 100vh; color: #25282d; background: #f7f8fa; box-sizing: border-box; }
 .inspection-booking__header { display: grid; min-height: calc(44px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); grid-template-columns: 44px 1fr 64px; align-items: center; background: #fff; box-sizing: border-box; }

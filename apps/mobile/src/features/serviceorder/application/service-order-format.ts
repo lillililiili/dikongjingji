@@ -10,7 +10,8 @@ export const SERVICE_ORDER_TYPE_LABELS: Record<ServiceOrderType, string> = {
 }
 
 // ¥1,900 / ¥1,900.50
-export function formatServiceAmount(amountMinor: number): string {
+export function formatServiceAmount(amountMinor: number | null): string {
+  if (amountMinor === null) return '待服务商确认'
   const yuan = amountMinor / 100
   const amount = Number.isInteger(yuan)
     ? yuan.toLocaleString('zh-CN')

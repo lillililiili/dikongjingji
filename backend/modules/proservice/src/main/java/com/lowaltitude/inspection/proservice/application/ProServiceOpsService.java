@@ -190,7 +190,7 @@ public class ProServiceOpsService {
                 draft.priceMode(), draft.priceAmountMinor(), draft.priceUnit(), draft.priceNote(), draft.coverUrl(),
                 sortOrder, draft.cityCodes(), draft.tags(), draft.facets(), draft.capabilities(), draft.priceRows(),
                 draft.scopes(), draft.outputs(), draft.serviceModes(), draft.terms(), draft.steps(),
-                draft.guarantees(), draft.warrantyText());
+                draft.guarantees(), draft.warrantyText(), draft.primaryAction());
     }
 
     @Transactional(readOnly = true)
@@ -201,7 +201,7 @@ public class ProServiceOpsService {
     @Transactional
     public DetailView create(ServiceDraft draft, UUID operatorId, String operatorName) {
         String operator = OpsText.operatorName(operatorName);
-        Normalized next = normalize(draft, null);
+        Normalized next = normalize(draft, null, "REQUEST_QUOTE");
         UUID id = UUID.randomUUID();
         OffsetDateTime at = now();
         if (mapper.insertService(id, next.fields(), at) != 1) {
@@ -223,7 +223,7 @@ public class ProServiceOpsService {
             throw new OpsException(ProServiceOpsError.VERSION_CONFLICT);
         }
         DetailView current = detail(row);
-        Normalized next = normalize(draft, row.coverUrl());
+        Normalized next = normalize(draft, row.coverUrl(), row.primaryAction());
         if (Status.valueOf(row.status()) == Status.PUBLISHED) {
             requireComplete(true, next.cities().size(), next.facets().size(), next.lists().get("STEP").size());
         }
@@ -298,7 +298,7 @@ public class ProServiceOpsService {
             ServiceFields fields = new ServiceFields(service.providerId(), type.name(), category.name(),
                     service.title(), service.summary(), mode.name(), priced ? service.priceAmountMinor() : null,
                     priced ? service.priceUnit() : null, service.priceNote(), service.coverUrl(), service.sortOrder(),
-                    null);
+                    null, "REQUEST_QUOTE");
             if (mapper.upsertService(service.serviceId(), status.name(), fields, at) != 1) {
                 throw new IllegalArgumentException("专业服务已删除，不能覆盖导入");
             }
@@ -378,7 +378,7 @@ public class ProServiceOpsService {
 
     // ---- 整理输入 ----
 
-    private Normalized normalize(ServiceDraft draft, String existingCover) {
+    private Normalized normalize(ServiceDraft draft, String existingCover, String currentAction) {
         Objects.requireNonNull(draft, "draft");
         if (draft.providerId() == null) {
             throw new IllegalArgumentException("provider is required");
@@ -428,8 +428,12 @@ public class ProServiceOpsService {
         lists.put("STEP", labels("STEP", draft.steps()));
         lists.put("GUARANTEE", labels("GUARANTEE", draft.guarantees()));
         String warranty = OpsText.optional(draft.warrantyText(), MAX_WARRANTY, "warrantyText");
+        String action = draft.primaryAction() == null ? currentAction : draft.primaryAction();
+        if (!Set.of("RESERVE", "REQUEST_QUOTE", "CONSULT", "NONE").contains(action)) {
+            throw new IllegalArgumentException("primaryAction is invalid");
+        }
         ServiceFields fields = new ServiceFields(provider.organizationId(), type.name(), category.name(), title, summary,
-                mode.name(), amount, unit, note, coverUrl, sortOrder, warranty);
+                mode.name(), amount, unit, note, coverUrl, sortOrder, warranty, action);
         return new Normalized(fields, type, cityCodes, facets, lists);
     }
 
@@ -525,6 +529,7 @@ public class ProServiceOpsService {
         if (current.sortOrder() != fields.sortOrder()) {
             changed.add("排序");
         }
+        if (!Objects.equals(current.primaryAction(), fields.primaryAction())) changed.add("客户办理方式");
         if (!Objects.equals(current.warrantyText(), fields.warrantyText())) {
             changed.add("质保期");
         }
@@ -574,7 +579,7 @@ public class ProServiceOpsService {
                         .toList(),
                 labelsOf(items, "CAPABILITY"), linesOf(items, "PRICE_ROW"), labelsOf(items, "SCOPE"),
                 linesOf(items, "OUTPUT"), linesOf(items, "SERVICE_MODE"), linesOf(items, "TERM"),
-                labelsOf(items, "STEP"), labelsOf(items, "GUARANTEE"), row.warrantyText());
+                labelsOf(items, "STEP"), labelsOf(items, "GUARANTEE"), row.warrantyText(), row.primaryAction());
     }
 
     private static List<String> labelsOf(Map<String, List<ItemRow>> items, String kind) {
@@ -658,7 +663,8 @@ public class ProServiceOpsService {
             List<LineDraft> terms,
             List<String> steps,
             List<String> guarantees,
-            String warrantyText
+            String warrantyText,
+            String primaryAction
     ) {
 
         /** 1.0.0 的写法：没有质保期。 */
@@ -670,7 +676,7 @@ public class ProServiceOpsService {
                             List<LineDraft> terms, List<String> steps, List<String> guarantees) {
             this(providerId, type, categoryCode, title, summary, priceMode, priceAmountMinor, priceUnit, priceNote,
                     coverUrl, sortOrder, cityCodes, tags, facets, capabilities, priceRows, scopes, outputs,
-                    serviceModes, terms, steps, guarantees, null);
+                    serviceModes, terms, steps, guarantees, null, null);
         }
     }
 
@@ -729,7 +735,8 @@ public class ProServiceOpsService {
             List<LineView> terms,
             List<String> steps,
             List<String> guarantees,
-            String warrantyText
+            String warrantyText,
+            String primaryAction
     ) {
     }
 }

@@ -433,6 +433,12 @@ class ProServiceReadServiceTest {
         }
 
         @Override
+        public InquiryOffer lockInquiryOffer(UUID serviceId, String cityCode) {
+            var row = findVisible(serviceId, cityCode);
+            return row == null ? null : new InquiryOffer(row.id(), row.title(), row.type(), row.providerId(), "服务商", row.primaryAction());
+        }
+
+        @Override
         public ServiceRow findVisible(UUID serviceId, String cityCode) {
             return visible(cityCode).stream().filter(service -> service.id.equals(serviceId))
                     .map(Service::row).findFirst().orElse(null);
@@ -503,7 +509,7 @@ class ProServiceReadServiceTest {
 
             ServiceRow row() {
                 return new ServiceRow(id, provider, type, category, title, summary, mode(), amount, unit, note, null,
-                        true);
+                        true, "REQUEST_QUOTE");
             }
         }
 

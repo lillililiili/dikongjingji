@@ -4,6 +4,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.infrastructure.persistence.InspectionProviderDirectoryMapper;
@@ -99,6 +100,10 @@ public class InspectionProviderDirectory {
     }
 
     /** qualificationReviewed：平台审核过这家服务商的资质（机构有资质审核通过时间，R6-4）。 */
+    public Optional<InspectionProviderDirectoryMapper.InquiryService> lockInquiryService(UUID id, String cityCode) {
+        return Optional.ofNullable(mapper.lockInquiryService(id, cityCode));
+    }
+
     public record ProviderCard(UUID providerId, String name, String certificationLabel, String description,
                                boolean qualificationReviewed) {
     }

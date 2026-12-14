@@ -313,7 +313,7 @@ class ServiceOrderServiceTest {
         return new ServiceOrderOpening(demand, UUID.randomUUID(), 1, CUSTOMER, ORG, "东营示例物流公司", PROVIDER,
                 "鹰眼智能巡检", "AERIAL", "航拍需求", "370500", "东营市", "黄河口景区", "景区宣传航拍",
                 LocalDate.parse("2026-11-30"), 300_000L, "无人机航拍", "半天", 1, "成片 1 条", "东营本地", null, 72,
-                30, null, lines);
+                30, null, lines, null);
     }
 
     private UUID confirmedOrder() {
@@ -449,12 +449,12 @@ class ServiceOrderServiceTest {
                                String cityCode, String cityName, String address, String scope, LocalDate dueDate,
                                long amountMinor, String method, String schedule, int durationDays,
                                String deliverables, String team, String nightWork, Integer reportHours,
-                               Integer archiveDays, LocalDate firstVisitDate, OffsetDateTime at) {
+                               Integer archiveDays, LocalDate firstVisitDate, OffsetDateTime at, UUID sourceServiceId) {
             orders.put(id, new OrderRow(id, orderNo, demandId, quoteId, quoteVersion, accountId, customerKind,
                     customerOrganizationName, contactName, providerId, providerName, type, title, cityCode, cityName,
                     address, scope, dueDate, amountMinor, method, schedule, durationDays, deliverables, team,
                     nightWork, reportHours, archiveDays, firstVisitDate, "AWAITING_PLAN", null, null, null, null, null,
-                    null, null, null, at, at, 0));
+                    null, null, null, at, at, 0, sourceServiceId, null));
             return 1;
         }
 
@@ -475,7 +475,7 @@ class ServiceOrderServiceTest {
                     r.amountMinor(), r.quoteMethod(), r.quoteSchedule(), r.quoteDurationDays(),
                     r.quoteDeliverables(), r.quoteTeam(), r.quoteNightWork(), r.quoteReportHours(),
                     r.quoteArchiveDays(), r.quoteFirstVisitDate(), status, planVersion, paidAt, startedAt,
-                    completedAt, closedAt, closedBy, closeReason, latest, r.createdAt(), updatedAt, version);
+                    completedAt, closedAt, closedBy, closeReason, latest, r.createdAt(), updatedAt, version, r.sourceServiceId(), r.requestedVisitAt());
         }
 
         private OrderRow ofAccount(UUID accountId, UUID orderId) {

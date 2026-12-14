@@ -89,7 +89,8 @@ record ProServiceDetailView(
         List<String> guarantees,
         ProServiceProviderView provider,
         List<ProServiceCityView> cities,
-        String warrantyText
+        String warrantyText,
+        String primaryAction
 ) {
 }
 

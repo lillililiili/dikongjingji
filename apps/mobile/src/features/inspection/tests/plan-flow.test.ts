@@ -279,8 +279,8 @@ describe('F05 plan page contract', () => {
     expect(planPageSource).toContain("plan.value?.status === 'WITHDRAWN'")
     expect(planPageSource).toContain('已过期')
     expect(planPageSource).toContain('报价有效期已结束，请申请更新方案后再确认')
-    expect(planPageSource).toContain('申请更新方案')
-    expect(planPageSource).toContain("showCustomerService('申请更新方案')")
+    expect(planPageSource).toContain("reservation.value?.demandSource ? '申请更新进场安排' : '申请更新方案'")
+    expect(planPageSource).toContain('showCustomerService(updatePlanLabel)')
   })
 
   it('allows cancellation only before plan confirmation and returns to cancelled detail', () => {

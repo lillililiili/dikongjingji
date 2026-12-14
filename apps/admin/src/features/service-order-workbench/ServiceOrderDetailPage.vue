@@ -52,7 +52,7 @@ const closeMode = ref<'cancel' | 'terminate'>('cancel')
 
 const orderId = computed(() => String(route.params.orderId ?? ''))
 const buttons = computed(() => (order.value ? orderButtons(order.value) : []))
-const extras = computed(() => (order.value ? extrasRows(order.value.quote) : []))
+const extras = computed(() => (order.value?.quote ? extrasRows(order.value.quote) : []))
 const events = computed(() => [...(order.value?.events ?? [])]
   .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)))
 
@@ -92,11 +92,11 @@ async function run(action: (current: ServiceOrder) => Promise<ServiceOrder>, don
 async function submitPlan(request: PlanRequest): Promise<void> {
   const revising = order.value?.plan !== null
   const confirmed = await confirmAction({
-    title: revising ? '确认改方案' : '确认出方案',
+    title: revising ? '确认改方案' : order.value?.requestedVisitAt ? '确认回复预约' : '确认出方案',
     message: revising
       ? '保存后方案版本加 1，客户要确认新的一版才能付款。'
-      : '方案金额就是选定的报价。出方案后客户在 App 里确认方案、再付款。',
-    confirmText: revising ? '保存新一版' : '出方案',
+      : order.value?.requestedVisitAt ? '将本次服务的时间、费用和交付约定发给客户确认。' : '方案金额就是选定的报价。出方案后客户在 App 里确认方案、再付款。',
+    confirmText: revising ? '保存新一版' : order.value?.requestedVisitAt ? '回复预约' : '出方案',
   })
   if (!confirmed) return
   if (await run((current) => api.issuePlan(current, request), revising ? '已改方案，等客户确认新的一版' : '已出方案，等客户确认')) {
@@ -182,7 +182,7 @@ onMounted(() => {
           协商终止
         </el-button>
         <el-button v-if="buttons.includes('issuePlan')" type="primary" :disabled="busy" @click="planning = order">
-          出方案
+          {{ order.requestedVisitAt ? '回复预约' : '出方案' }}
         </el-button>
         <el-button v-if="buttons.includes('revisePlan')" type="primary" plain :disabled="busy" @click="planning = order">
           改方案
@@ -206,7 +206,7 @@ onMounted(() => {
         </el-alert>
 
         <div class="status">
-          <el-tag :type="STATUS[order.status].tag" size="large">{{ STATUS[order.status].label }}</el-tag>
+          <el-tag :type="STATUS[order.status].tag" size="large">{{ order.requestedVisitAt && order.status === 'AWAITING_PLAN' ? '预约待受理' : STATUS[order.status].label }}</el-tag>
           <span v-if="order.startedAt">{{ formatDateTime(order.startedAt) }} 开工</span>
           <span v-if="order.completedAt">{{ formatDateTime(order.completedAt) }} 完成</span>
           <span v-if="order.closedAt">
@@ -214,15 +214,17 @@ onMounted(() => {
           </span>
         </div>
 
-        <h3 class="title">需求</h3>
+        <h3 class="title">{{ order.requestedVisitAt ? '直接预约' : '需求' }}</h3>
         <el-descriptions :column="2" border>
-          <el-descriptions-item label="类型">{{ TYPE_LABELS[order.type] }} · {{ order.title }}</el-descriptions-item>
+          <el-descriptions-item :label="order.requestedVisitAt ? '预约服务' : order.sourceServiceId ? '询价服务' : '类型'">{{ TYPE_LABELS[order.type] }} · {{ order.title }}</el-descriptions-item>
           <el-descriptions-item label="客户">{{ customerLabel(order.customer) }}</el-descriptions-item>
           <el-descriptions-item label="地点" :span="2">{{ order.cityName }}{{ order.address }}</el-descriptions-item>
           <el-descriptions-item label="范围" :span="2"><span class="pre">{{ order.scope }}</span></el-descriptions-item>
-          <el-descriptions-item label="期望完成" :span="2">{{ order.dueDate ?? '时间可协商' }}</el-descriptions-item>
+          <el-descriptions-item v-if="order.requestedVisitAt" label="期望服务时间" :span="2">{{ formatDateTime(order.requestedVisitAt) }}</el-descriptions-item>
+          <el-descriptions-item v-else label="期望完成" :span="2">{{ order.dueDate ?? '时间可协商' }}</el-descriptions-item>
         </el-descriptions>
 
+        <template v-if="order.quote">
         <h3 class="title">选定的报价（第 {{ order.quote.quoteVersion }} 版）</h3>
         <el-descriptions :column="2" border>
           <el-descriptions-item label="合同金额"><strong>{{ formatMoney(order.amountMinor) }}</strong></el-descriptions-item>
@@ -242,8 +244,9 @@ onMounted(() => {
           </el-table-column>
         </el-table>
 
+        </template>
         <h3 class="title">方案</h3>
-        <el-empty v-if="!order.plan" description="还没出方案" :image-size="60" />
+        <el-empty v-if="!order.plan" :description="order.requestedVisitAt && order.status === 'AWAITING_PLAN' ? '等待回复预约' : '还没出方案'" :image-size="60" />
         <el-descriptions v-else :column="2" border>
           <el-descriptions-item label="版本">
             v{{ order.plan.version }}
@@ -264,7 +267,7 @@ onMounted(() => {
 
         <h3 class="title">付款</h3>
         <el-descriptions :column="2" border>
-          <el-descriptions-item label="应付">{{ formatMoney(order.payment.amountMinor) }}（一次付清）</el-descriptions-item>
+          <el-descriptions-item label="应付">{{ order.payment.amountMinor == null ? '费用尚未确定' : formatMoney(order.payment.amountMinor) + '（一次付清）' }}</el-descriptions-item>
           <el-descriptions-item label="在线收款">
             <span v-if="order.payment.collectable">能（本机构登记了有效的收款账户，钱进本机构的子商户号）</span>
             <span v-else class="danger">不能：本机构还没有有效的收款账户，客户付不了款，请联系平台运营登记</span>
@@ -304,7 +307,7 @@ onMounted(() => {
         <el-timeline class="events">
           <el-timeline-item v-for="(event, index) in events" :key="`${event.type}-${event.occurredAt}-${index}`"
                             :timestamp="formatDateTime(event.occurredAt)">
-            {{ eventLabel(event) }}
+            {{ eventLabel(event, Boolean(order.requestedVisitAt)) }}
           </el-timeline-item>
         </el-timeline>
       </template>

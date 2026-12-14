@@ -272,6 +272,14 @@ onMounted(() => {
       </el-form-item>
 
       <h2 class="group">价格</h2>
+      <el-form-item label="客户办理方式">
+        <el-select v-model="form.primaryAction" style="width: 180px">
+          <el-option label="预约服务" value="RESERVE" />
+          <el-option label="向这家询价" value="REQUEST_QUOTE" />
+          <el-option label="咨询服务商" value="CONSULT" />
+          <el-option label="不显示主按钮" value="NONE" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="报价方式">
         <el-radio-group v-model="form.priceMode">
           <el-radio value="PRICE_FROM">起步价</el-radio>

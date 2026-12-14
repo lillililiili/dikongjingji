@@ -7,6 +7,8 @@ const SERVICE_ID = '33333333-3333-3333-3333-333333333333'
 function serviceDetail(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     serviceId: SERVICE_ID,
+    availability: 'RESERVABLE',
+    primaryAction: 'RESERVE',
     category: { code: 'POWER', name: '电力' },
     name: '输电线路无人机巡检',
     summary: '专业无人机电力巡检服务',
@@ -50,6 +52,8 @@ describe('M04 service lookup', () => {
 
   it.each([
     ['UNAVAILABLE', { availability: 'UNAVAILABLE', primaryAction: 'RESERVE' }],
+    ['consult', { availability: 'AVAILABLE', primaryAction: 'CONSULT' }],
+    ['quote', { availability: 'AVAILABLE', primaryAction: 'REQUEST_QUOTE' }],
     ['NONE', { availability: 'RESERVABLE', primaryAction: 'NONE' }],
   ])('treats a service marked %s as gone', async (_name, marks) => {
     const { api } = bookingApiAnswering(serviceDetail(marks))
@@ -58,8 +62,6 @@ describe('M04 service lookup', () => {
   })
 
   it.each([
-    ['consult', { availability: 'AVAILABLE', primaryAction: 'CONSULT' }],
-    ['quote', { availability: 'AVAILABLE', primaryAction: 'REQUEST_QUOTE' }],
     ['reserve', { availability: 'RESERVABLE', primaryAction: 'RESERVE' }],
   ])('keeps the booking form for a %s service', async (_name, marks) => {
     const { api } = bookingApiAnswering(serviceDetail(marks))

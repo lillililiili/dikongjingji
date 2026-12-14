@@ -112,7 +112,7 @@ export interface InspectionPlan {
   planVersion: number
   validUntil: string
   serviceDate: string
-  visits: Array<{ visitNo: number; plannedDate: string }>
+  visits: Array<{ visitNo: number; plannedDate: string; arrivalTime?: string | null }>
   summary: string | null
   scopeSummary?: string | null
   serviceMethods?: Array<{ code: string; label: string }>
@@ -207,7 +207,7 @@ export interface InspectionServiceOrder {
   provider?: InspectionProviderSummary | null
   customerParty?: InspectionCustomerParty | null
   serviceSnapshot: {
-    serviceId: string
+    serviceId: string | null
     serviceTitle: string
     serviceCoverUrl: string | null
     cityCode: string

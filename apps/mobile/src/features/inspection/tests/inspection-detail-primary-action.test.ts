@@ -11,26 +11,27 @@ import detailShellSource from '../../../pages/service/inspection/detail.vue?raw'
 import { serviceCitiesLabel } from '../presentation/detail/service-cities-label'
 
 describe('M03 primary action (InspDetailPark)', () => {
-  it('is 发布需求 on a project-priced service only while the demand form is open', () => {
+  it('uses the handling method of the selected listing', () => {
     expect(resolveDetailPrimaryAction('REQUEST_QUOTE', true)).toBe('PUBLISH_DEMAND')
-    expect(resolveDetailPrimaryAction('REQUEST_QUOTE', false)).toBe('RESERVE_SERVICE')
+    expect(resolveDetailPrimaryAction('REQUEST_QUOTE', false)).toBe('NONE')
     expect(resolveDetailPrimaryAction('RESERVE', true)).toBe('RESERVE_SERVICE')
-    expect(resolveDetailPrimaryAction('CONSULT', true)).toBe('RESERVE_SERVICE')
-    expect(DETAIL_PRIMARY_ACTION_LABELS.PUBLISH_DEMAND).toBe('发布需求')
+    expect(resolveDetailPrimaryAction('CONSULT', true)).toBe('CONSULT')
+    expect(resolveDetailPrimaryAction('NONE', true)).toBe('NONE')
+    expect(DETAIL_PRIMARY_ACTION_LABELS.PUBLISH_DEMAND).toBe('向这家询价')
     expect(DETAIL_PRIMARY_ACTION_LABELS.RESERVE_SERVICE).toBe('立即预约')
   })
 
   it('builds the typed intent for each action with stable ids only', () => {
-    expect(createDetailPrimaryIntent('PUBLISH_DEMAND', ' park-1 ', '370500', 'provider-1')).toEqual({
+    expect(createDetailPrimaryIntent('PUBLISH_DEMAND', ' park-1 ', '370500')).toEqual({
       type: 'PUBLISH_DEMAND',
       serviceId: 'park-1',
-      providerId: 'provider-1',
+      cityCode: '370500',
     })
-    expect(createDetailPrimaryIntent('PUBLISH_DEMAND', 'park-1', '370500')).toEqual({
+    expect(createDetailPrimaryIntent('PUBLISH_DEMAND', 'park-1')).toEqual({
       type: 'PUBLISH_DEMAND',
       serviceId: 'park-1',
     })
-    expect(createDetailPrimaryIntent('RESERVE_SERVICE', 'power-1', '370500', 'provider-1')).toEqual({
+    expect(createDetailPrimaryIntent('RESERVE_SERVICE', 'power-1', '370500')).toEqual({
       type: 'RESERVE_SERVICE',
       serviceId: 'power-1',
       cityCode: '370500',
@@ -51,6 +52,7 @@ describe('M03 primary action (InspDetailPark)', () => {
   it('lets the host open the demand form with 巡检 picked, behind the demand gateway', () => {
     expect(detailShellSource).toContain("PUBLISH_DEMAND: DEMAND_PREVIEW_ENABLED ? 'ENABLED' : 'HIDDEN'")
     expect(detailShellSource).toContain("type: 'INSPECTION'")
+    expect(detailShellSource).toContain('sourceServiceId: intent.serviceId')
     expect(detailShellSource).toContain('@publish-demand="handlePublishDemand"')
     expect(bottomBarSource).toContain("{{ unavailable ? '暂不可预约' : label }}")
   })

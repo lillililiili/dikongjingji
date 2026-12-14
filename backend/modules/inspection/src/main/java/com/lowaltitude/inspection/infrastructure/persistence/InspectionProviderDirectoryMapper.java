@@ -12,6 +12,24 @@ import org.apache.ibatis.annotations.Select;
  */
 public interface InspectionProviderDirectoryMapper {
 
+    @Select("""
+            SELECT s.id AS service_id, s.title, o.id AS provider_id, o.organization_name AS provider_name
+            FROM inspection_service s
+            JOIN inspection_service_city c ON c.service_id = s.id
+            JOIN identity_organization o ON o.id = s.provider_id
+            WHERE s.id = #{id} AND s.status = 'ACTIVE' AND s.primary_action = 'REQUEST_QUOTE'
+              AND s.availability IN ('AVAILABLE', 'RESERVABLE')
+              AND c.city_code = #{cityCode} AND c.status = 'ACTIVE'
+              AND o.organization_type = 'PROVIDER' AND o.status = 'ACTIVE'
+              AND NOT o.listing_suspended AND o.qualification_reviewed_at IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM inspection_provider_profile p
+                              WHERE p.provider_id = o.id AND p.status = 'DISABLED')
+            FOR SHARE OF s, c, o
+            """)
+    InquiryService lockInquiryService(@Param("id") UUID id, @Param("cityCode") String cityCode);
+
+    record InquiryService(UUID serviceId, String title, UUID providerId, String providerName) { }
+
     String PROVIDER_COLUMNS = """
             SELECT o.id provider_id,
                    o.organization_name name,

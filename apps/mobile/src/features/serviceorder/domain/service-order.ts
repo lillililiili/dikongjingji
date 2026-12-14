@@ -1,8 +1,5 @@
-// Mirrors contracts/openapi-service-order.yaml 1.0.0 (S4-3, docs/redesign/03-App实现任务计划.md §28).
-// A general service order: an aerial, survey, maintenance or tech-support demand after a quote was
-// chosen. One visit, paid at once after the plan is confirmed; the provider may deliver more than
-// once (第 N 次交付) when the customer sends the work back. The server is the source of truth: the
-// status, what this account may do (actions) and every amount come from it.
+// 通用服务订单来自中选报价或目录直接预约，金额、办理状态和可执行操作来自服务端。
+// 契约见 contracts/openapi-service-order.yaml。
 
 export const SERVICE_ORDER_STATUSES = [
   'AWAITING_PLAN',
@@ -88,7 +85,7 @@ export interface ServiceOrderRefund {
 }
 
 export interface ServiceOrderPayment {
-  amountMinor: number
+  amountMinor: number | null
   // The provider can take the payment online.
   collectable: boolean
   paidAt: string | null
@@ -134,7 +131,8 @@ export interface ServiceOrder {
   status: ServiceOrderStatus
   type: ServiceOrderType
   title: string
-  demandId: string
+  demandId: string | null
+  sourceServiceId?: string | null
   customer: ServiceOrderCustomer
   provider: ServiceOrderProvider
   cityCode: string
@@ -142,9 +140,9 @@ export interface ServiceOrder {
   address: string
   scope: string
   dueDate: string | null
-  amountMinor: number
+  amountMinor: number | null
   lines: ServiceOrderLine[]
-  quote: ServiceOrderQuote
+  quote: ServiceOrderQuote | null
   // The latest plan; null until the provider issues one.
   plan: ServiceOrderPlan | null
   payment: ServiceOrderPayment
@@ -160,6 +158,7 @@ export interface ServiceOrder {
   updatedAt: string
   // The ETag in quotes; sent back as If-Match.
   version: number
+  requestedVisitAt?: string | null
 }
 
 export interface ServiceOrderSummary {
@@ -172,12 +171,13 @@ export interface ServiceOrderSummary {
   cityName: string
   customer: ServiceOrderCustomer
   provider: ServiceOrderProvider
-  amountMinor: number
+  amountMinor: number | null
   planVersion: number | null
   paidAt: string | null
   latestDeliveryAt: string | null
   createdAt: string
   updatedAt: string
+  requestedVisitAt?: string | null
 }
 
 export interface ServiceOrderPage {

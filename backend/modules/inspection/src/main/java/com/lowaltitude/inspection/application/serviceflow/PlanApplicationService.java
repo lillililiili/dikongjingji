@@ -125,8 +125,16 @@ public class PlanApplicationService {
             throw new PlanFlowException(PlanFlowException.PlanFlowError.QUOTE_AMOUNT_MISMATCH);
         }
         List<PlanVisit> visits = new ArrayList<>();
+        if (!command.arrivalTimes().isEmpty() && command.arrivalTimes().size() != command.visits().size()) {
+            throw new PlanValidationException();
+        }
         for (LocalDate plannedDate : command.visits()) {
-            visits.add(new PlanVisit(visits.size() + 1, plannedDate));
+            var time = command.arrivalTimes().isEmpty() ? null : command.arrivalTimes().get(visits.size());
+            if (reservation.serviceId() == null && visits.isEmpty() && time == null) throw new PlanValidationException();
+            if (time != null && !plannedDate.atTime(time).atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant().isAfter(now)) {
+                throw new PlanValidationException();
+            }
+            visits.add(new PlanVisit(visits.size() + 1, plannedDate, time));
         }
         PlanTerms terms = new PlanTerms(
                 List.copyOf(visits),
@@ -548,7 +556,8 @@ public class PlanApplicationService {
                 reservationId,
                 command.providerId(),
                 command.validUntil(),
-                command.visits(),
+                command.arrivalTimes().stream().allMatch(java.util.Objects::isNull)
+                        ? command.visits() : List.of(command.visits(), command.arrivalTimes()),
                 String.valueOf(command.summary()),
                 String.valueOf(command.scopeSummary()),
                 command.serviceMethods(),
@@ -644,8 +653,17 @@ record PublishPlanCommand(
         String changeNote,
         List<PlanItemInput> planItems,
         List<DeliverableInput> deliverables,
-        String currency
+        String currency,
+        List<java.time.LocalTime> arrivalTimes
 ) {
+    PublishPlanCommand(UUID providerId, Instant validUntil, List<LocalDate> visits, String summary,
+                       String scopeSummary, List<CodeLabel> serviceMethods, DeliveryTerms deliveryTerms,
+                       String changeNote, List<PlanItemInput> planItems, List<DeliverableInput> deliverables,
+                       String currency) {
+        this(providerId, validUntil, visits, summary, scopeSummary, serviceMethods, deliveryTerms,
+                changeNote, planItems, deliverables, currency, List.of());
+    }
+
 }
 
 record ConfirmPlanCommand(String agreementVersion, boolean agreementAccepted) {
@@ -663,7 +681,8 @@ record PlanDeliverable(String code, String label, DeliveryFileType fileType) {
 record DeliveryTerms(Integer reportDueHours, Integer mediaRetentionDays) {
 }
 
-record PlanVisit(int visitNo, LocalDate plannedDate) {
+record PlanVisit(int visitNo, LocalDate plannedDate, java.time.LocalTime arrivalTime) {
+    PlanVisit(int visitNo, LocalDate plannedDate) { this(visitNo, plannedDate, null); }
 }
 
 enum PaymentMode {
@@ -1009,7 +1028,8 @@ record StoredServiceVisit(
                 serviceOrderId,
                 visit.visitNo(),
                 visit.plannedDate(),
-                null,
+                visit.arrivalTime() == null ? null : visit.plannedDate().atTime(visit.arrivalTime())
+                        .atZone(java.time.ZoneId.of("Asia/Shanghai")).toInstant(),
                 ServiceVisitStatus.PENDING_SCHEDULE,
                 List.of(),
                 null,

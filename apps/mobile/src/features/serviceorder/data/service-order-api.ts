@@ -34,6 +34,8 @@ interface ServiceOrderDto {
   type?: string | null
   title?: string | null
   demandId?: string | null
+  requestedVisitAt?: string | null
+  sourceServiceId?: string | null
   customer?: Loose<ServiceOrderCustomer> | null
   provider?: Loose<ServiceOrderProvider> | null
   cityCode?: string | null
@@ -43,7 +45,7 @@ interface ServiceOrderDto {
   dueDate?: string | null
   amountMinor?: number | null
   lines?: Array<Loose<ServiceOrderLine>> | null
-  quote?: Loose<ServiceOrder['quote']> | null
+  quote?: Loose<NonNullable<ServiceOrder['quote']>> | null
   plan?: (Loose<ServiceOrderPlan> & { terms?: string[] | null }) | null
   payment?: (Loose<ServiceOrder['payment']> & { refunds?: Array<Loose<ServiceOrderRefund>> | null }) | null
   deliveries?: Array<Loose<ServiceOrderDelivery> & { files?: Array<Loose<ServiceOrderFile>> | null }> | null
@@ -71,7 +73,16 @@ interface PageDto<T> {
   items: T[]
 }
 
+export interface ServiceBookingRequest {
+  serviceId: string
+  cityCode: string
+  address: string
+  scope: string
+  requestedVisitAt: string
+}
+
 export interface ServiceOrderApi {
+  book(accessToken: string, key: string, data: ServiceBookingRequest): Promise<ServiceOrder>
   list(accessToken: string, status: ServiceOrderStatus | null, page: number, size: number): Promise<ServiceOrderPage>
   read(accessToken: string, orderId: string): Promise<ServiceOrder>
   // `version` is the order version the page read (If-Match); `planVersion` the plan on screen.
@@ -95,6 +106,12 @@ export function createServiceOrderApi(request: ServiceOrderRequest): ServiceOrde
     toServiceOrder(await request<ServiceOrderDto>({ url, method: 'POST', data, headers: ifMatch(accessToken, version) }))
 
   return {
+    async book(accessToken, key, data) {
+      return toServiceOrder(await request<ServiceOrderDto>({
+        url: '/api/v1/service-orders/bookings', method: 'POST', data,
+        headers: { ...auth(accessToken), 'Idempotency-Key': key },
+      }))
+    },
     async list(accessToken, status, page, size) {
       const filter = status ? `status=${status}&` : ''
       const dto = await request<PageDto<ServiceOrderSummaryDto>>({
@@ -219,7 +236,8 @@ export function toServiceOrder(dto: ServiceOrderDto): ServiceOrder {
     status: toStatus(dto.status),
     type: toType(dto.type),
     title: dto.title ?? '',
-    demandId: dto.demandId ?? '',
+    demandId: dto.demandId ?? null,
+    sourceServiceId: dto.sourceServiceId ?? null,
     customer: toCustomer(dto.customer),
     provider: toProvider(dto.provider),
     cityCode: dto.cityCode ?? '',
@@ -227,9 +245,10 @@ export function toServiceOrder(dto: ServiceOrderDto): ServiceOrder {
     address: dto.address ?? '',
     scope: dto.scope ?? '',
     dueDate: dto.dueDate ?? null,
-    amountMinor: dto.amountMinor ?? 0,
+    amountMinor: dto.amountMinor ?? null,
+    requestedVisitAt: dto.requestedVisitAt ?? null,
     lines: (dto.lines ?? []).map(toServiceOrderLine),
-    quote: {
+    quote: quote ? {
       quoteId: quote?.quoteId ?? '',
       quoteVersion: quote?.quoteVersion ?? 1,
       method: quote?.method ?? '',
@@ -241,7 +260,7 @@ export function toServiceOrder(dto: ServiceOrderDto): ServiceOrder {
       reportHours: quote?.reportHours ?? null,
       archiveDays: quote?.archiveDays ?? null,
       firstVisitDate: quote?.firstVisitDate ?? null,
-    },
+    } : null,
     plan: plan?.version
       ? {
           version: plan.version,
@@ -255,7 +274,7 @@ export function toServiceOrder(dto: ServiceOrderDto): ServiceOrder {
         }
       : null,
     payment: {
-      amountMinor: payment?.amountMinor ?? dto.amountMinor ?? 0,
+      amountMinor: payment?.amountMinor ?? dto.amountMinor ?? null,
       collectable: payment?.collectable === true,
       paidAt: payment?.paidAt ?? null,
       pendingTradeOrderId: payment?.pendingTradeOrderId ?? null,
@@ -306,7 +325,8 @@ export function toServiceOrderSummary(dto: ServiceOrderSummaryDto): ServiceOrder
     cityName: dto.cityName ?? '',
     customer: toCustomer(dto.customer),
     provider: toProvider(dto.provider),
-    amountMinor: dto.amountMinor ?? 0,
+    amountMinor: dto.amountMinor ?? null,
+    requestedVisitAt: dto.requestedVisitAt ?? null,
     planVersion: dto.planVersion ?? null,
     paidAt: dto.paidAt ?? null,
     latestDeliveryAt: dto.latestDeliveryAt ?? null,

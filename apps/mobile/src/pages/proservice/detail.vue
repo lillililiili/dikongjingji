@@ -8,6 +8,7 @@ import { PROSERVICE_PREVIEW_ENABLED } from '@/features/proservice/application/pr
 import type { ProServiceType } from '@/features/proservice/domain/proservice'
 import {
   buildProviderPageUrl,
+  buildProServiceBookingUrl,
   parseProServiceDetailTarget,
 } from '@/features/proservice/navigation/proservice-routes'
 import ProServiceDetailPage from '@/features/proservice/presentation/detail/ProServiceDetailPage.vue'
@@ -28,9 +29,12 @@ function openProvider(providerId: string, cityCode: string): void {
   uni.navigateTo({ url: buildProviderPageUrl(providerId, cityCode) })
 }
 
-// The form opens with the type picked and 仅邀请这家 when the provider can be invited there.
-function publish(type: ProServiceType, providerId: string | null): void {
-  uni.navigateTo({ url: buildDemandPublishUrl({ type, ...(providerId ? { providerId } : {}) }) })
+function book(serviceId: string, cityCode: string): void {
+  uni.navigateTo({ url: buildProServiceBookingUrl(serviceId, cityCode) })
+}
+
+function publish(type: ProServiceType, sourceServiceId: string, cityCode: string): void {
+  uni.navigateTo({ url: buildDemandPublishUrl({ type, sourceServiceId, cityCode }) })
 }
 
 onLoad((query) => {
@@ -47,6 +51,7 @@ onLoad((query) => {
     @browse="goBack"
     @open-provider="openProvider"
     @publish="publish"
+    @book="book"
   />
   <ProServiceUnavailable v-else-if="!PROSERVICE_PREVIEW_ENABLED" />
 </template>

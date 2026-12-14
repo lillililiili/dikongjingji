@@ -50,6 +50,7 @@ export interface ProviderQuote extends QuoteExtras {
 }
 
 export interface ProviderDemand {
+  sourceService?: { serviceId: string; title: string; type: DemandType; providerId: string; providerName: string } | null
   inspectionReservationId?: string | null
   demandId: string
   status: DemandStatus

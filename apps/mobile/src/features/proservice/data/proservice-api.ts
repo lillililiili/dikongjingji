@@ -65,6 +65,7 @@ interface DetailDto extends Omit<CardDto, 'tags'> {
     qualificationReviewed?: boolean | null
   } | null
   cities: ProServiceCity[]
+  primaryAction?: ProServiceDetail['primaryAction']
   warrantyText?: string | null
 }
 
@@ -206,7 +207,8 @@ export function createProServiceApi(http: PublicApiHttpClient): ProServiceApi {
             }
           : null,
         cities: copyCities(dto.cities),
-        warrantyText: dto.warrantyText?.trim() || null,
+        primaryAction: dto.primaryAction ?? 'REQUEST_QUOTE',
+    warrantyText: dto.warrantyText?.trim() || null,
       }
     },
 

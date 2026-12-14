@@ -177,7 +177,8 @@ public interface DemandMapper {
                     WHERE b.demand_id = d.id) inspection_reservation_id,
                    d.created_at,
                    d.updated_at,
-                   d.version
+                   d.version, d.site_longitude AS longitude, d.site_latitude AS latitude,
+                   d.source_service_id, d.source_service_title, d.source_provider_id, d.source_provider_name
             FROM demand d
             """;
 
@@ -198,10 +199,13 @@ public interface DemandMapper {
     String ACCOUNT_FILTER = """
             WHERE d.account_id = #{accountId}
               AND (CAST(#{status} AS varchar) IS NULL OR d.status = #{status})
+              AND (CAST(#{serviceInquiry} AS boolean) IS NULL OR
+                   (d.status <> 'DRAFT' AND (d.source_service_id IS NOT NULL) = #{serviceInquiry}))
             """;
 
     @Select("SELECT count(*) FROM demand d " + ACCOUNT_FILTER)
-    long countDemands(@Param("accountId") UUID accountId, @Param("status") String status);
+    long countDemands(@Param("accountId") UUID accountId, @Param("status") String status,
+                      @Param("serviceInquiry") Boolean serviceInquiry);
 
     @Select(DEMAND_COLUMNS + ACCOUNT_FILTER + """
             ORDER BY d.updated_at DESC, d.id DESC
@@ -210,6 +214,7 @@ public interface DemandMapper {
     List<DemandRow> findDemandPage(
             @Param("accountId") UUID accountId,
             @Param("status") String status,
+            @Param("serviceInquiry") Boolean serviceInquiry,
             @Param("limit") int limit,
             @Param("offset") int offset
     );
@@ -298,6 +303,34 @@ public interface DemandMapper {
             """)
     List<DemandRow> lockExpiredOpen(@Param("now") OffsetDateTime now, @Param("limit") int limit);
 
+    @Update("""
+            UPDATE demand SET source_service_id = #{serviceId}, source_service_title = #{title},
+                source_provider_id = #{providerId}, source_provider_name = #{providerName}
+            WHERE id = #{id} AND status = 'DRAFT'
+            """)
+    int setInquirySource(@Param("id") UUID id, @Param("serviceId") UUID serviceId,
+                         @Param("title") String title, @Param("providerId") UUID providerId,
+                         @Param("providerName") String providerName);
+
+    @Update("UPDATE demand SET site_longitude = #{longitude}, site_latitude = #{latitude} WHERE id = #{id} AND status = 'DRAFT'")
+    void setSitePoint(@Param("id") UUID id, @Param("longitude") Double longitude, @Param("latitude") Double latitude);
+
+    @Insert("""
+            INSERT INTO demand_inspection_booking
+                (demand_id, quote_id, quote_version, provider_id, provider_name, amount_minor, summary, account_id, created_at)
+            SELECT d.id, q.id, q.quote_version, q.provider_id, org.organization_name,
+                   q.amount_minor, q.method, d.account_id, d.chosen_at
+            FROM demand d JOIN demand_quote q ON q.id = d.chosen_quote_id AND q.demand_id = d.id
+            JOIN identity_organization org ON org.id = q.provider_id
+            WHERE d.id = #{demandId} AND d.type = 'INSPECTION' AND q.status = 'CHOSEN'
+              AND q.quote_version = d.chosen_quote_version
+              AND org.organization_type = 'PROVIDER' AND org.status = 'ACTIVE'
+              AND NOT org.listing_suspended AND org.qualification_reviewed_at IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM inspection_provider_profile p WHERE p.provider_id = org.id AND p.status = 'DISABLED')
+            FOR SHARE OF org
+            """)
+    int openInspectionFulfillment(@Param("demandId") UUID demandId);
+
     @Insert("""
             INSERT INTO demand_event (demand_id, quote_id, event_type, actor_id, quote_version, amount_minor, occurred_at)
             VALUES (#{demandId}, #{quoteId}, #{eventType}, #{actorId}, #{quoteVersion}, #{amountMinor}, #{at})
@@ -336,6 +369,17 @@ public interface DemandMapper {
             """)
     int countInvitation(@Param("demandId") UUID demandId, @Param("providerId") UUID providerId);
 
+    // 没有目录服务的在用经营机构也可按入驻城市承接巡检需求。资质与服务商状态仍生效。
+    String LOCAL_INSPECTION_PROVIDERS = """
+            SELECT o.id FROM identity_organization o
+            LEFT JOIN inspection_provider_profile p ON p.provider_id = o.id
+            WHERE o.organization_type = 'PROVIDER' AND o.status = 'ACTIVE'
+              AND NOT o.listing_suspended AND o.qualification_reviewed_at IS NOT NULL
+              AND (p.provider_id IS NULL OR p.status = 'ACTIVE')
+            """;
+    @Select(LOCAL_INSPECTION_PROVIDERS + " AND o.city_code = #{cityCode}")
+    List<UUID> localInspectionProviders(@Param("cityCode") String cityCode);
+
     /**
      * 服务商能看到的需求：还在收报价的、平台匹配并且在它服务的城市，或者邀请了它的；以及它报过价的（看结果）。
      * 草稿永远看不到。在 &lt;script&gt; 里，所以不写小于号。
@@ -349,7 +393,10 @@ public interface DemandMapper {
                       <foreach collection="cities" item="city" open="(" separator="," close=")">#{city}</foreach>)
                       OR
                       </if>
-                      EXISTS (SELECT 1 FROM demand_invitation i
+                      (d.type = 'INSPECTION' AND d.quote_scope = 'MATCH' AND #{providerId} IN (
+            """ + LOCAL_INSPECTION_PROVIDERS + """
+                          AND o.city_code = d.city_code))
+                      OR EXISTS (SELECT 1 FROM demand_invitation i
                               WHERE i.demand_id = d.id AND i.provider_id = #{providerId})))
                   OR EXISTS (SELECT 1 FROM demand_quote q WHERE q.demand_id = d.id AND q.provider_id = #{providerId})
               )
@@ -600,7 +647,8 @@ public interface DemandMapper {
     int linkServiceOrder(@Param("demandId") UUID demandId, @Param("serviceOrderId") UUID serviceOrderId);
 
     @Select("""
-            SELECT status, count(*) AS count
+            SELECT status, count(*) AS count,
+                   count(source_service_id) FILTER (WHERE status <> 'DRAFT') AS service_inquiries
             FROM demand
             WHERE account_id = #{accountId}
             GROUP BY status
@@ -639,7 +687,8 @@ public interface DemandMapper {
             UUID inspectionReservationId,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt,
-            int version
+            int version, Double longitude, Double latitude,
+            UUID sourceServiceId, String sourceServiceTitle, UUID sourceProviderId, String sourceProviderName
     ) {
     }
 
@@ -682,6 +731,6 @@ public interface DemandMapper {
     ) {
     }
 
-    record StatusCountRow(String status, long count) {
+    record StatusCountRow(String status, long count, long serviceInquiries) {
     }
 }

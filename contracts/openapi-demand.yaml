@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Demand API
-  version: 1.4.0
+  version: 1.7.0
   description: |-
+    1.6.0：专业服务详情支持向该服务的所属机构单独询价。需求、报价和服务订单保留询价时的服务名称和机构。
+    1.5.0：巡检报价在选定时建立需求履约单，提交现场资料见 Inspection Service Flow API 的 demand-fulfillments。
     1.4.0：选定巡检报价后客户可补全并提交巡检预约，见 Inspection Service Flow API 的 demand-bookings。
     inspectionReservationId 指向已生成的预约，历史需求也可继续办理。
     1.3.0（2026-11-23，S4-3、S4-4，docs/redesign/08-后续开发计划.md §5）：
@@ -110,7 +112,10 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
-          description: DEMAND_IDEMPOTENCY_KEY_REUSED：这个幂等键已经用于内容不同的请求。
+          description: >-
+            DEMAND_IDEMPOTENCY_KEY_REUSED 表示相同幂等键对应不同内容；
+            DEMAND_INQUIRY_SERVICE_UNAVAILABLE 表示该服务当前无法受理本城询价；
+            DEMAND_INQUIRY_TARGET_CHANGED 表示接收机构、服务类型或范围与来源不一致。
           content:
             application/json:
               schema:
@@ -124,6 +129,11 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - name: serviceInquiry
+          in: query
+          required: false
+          description: true 仅返回已提交的服务定向询价，false 仅返回已提交的常规需求；省略时包含两者及草稿。
+          schema: { type: boolean }
         - name: status
           in: query
           required: false
@@ -207,7 +217,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: DEMAND_STATE_INVALID：需求已经提交，不能再改。
+          description: DEMAND_STATE_INVALID 表示需求已提交，DEMAND_INQUIRY_TARGET_CHANGED 表示尝试改变定向服务或未确认变更接收范围。
           content:
             application/json:
               schema:
@@ -246,7 +256,22 @@ paths:
         - bearerAuth: []
       parameters:
         - $ref: "#/components/parameters/DemandId"
+        - name: If-Match
+          in: header
+          required: false
+          description: 最近保存草稿的 ETag，防止提交另一窗口已修改了收件人的草稿。
+          schema: { type: string }
       responses:
+        "409":
+          description: DEMAND_INQUIRY_SERVICE_UNAVAILABLE 表示所选服务当前无法受理本城询价。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "412":
+          description: DEMAND_VERSION_CONFLICT 表示草稿已变更，重新读取后确认。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
         "200":
           description: 提交后的需求
           headers:
@@ -378,6 +403,7 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "409":
           description: >-
+            DEMAND_BOOKING_SERVICE_UNAVAILABLE：中选巡检需求暂无法建立履约单；
             DEMAND_STATE_INVALID：需求已选定别的报价、已关闭或还是草稿；
             DEMAND_QUOTE_CHANGED：这份报价已更新（版本不是最新）或已撤回，请刷新后再选；
             DEMAND_QUOTE_EXPIRED：这份报价已过有效期。
@@ -710,11 +736,14 @@ components:
         - DEMAND_IDEMPOTENCY_KEY_REUSED
         - DEMAND_INCOMPLETE
         - DEMAND_STATE_INVALID
+        - DEMAND_INQUIRY_TARGET_CHANGED
+        - DEMAND_INQUIRY_SERVICE_UNAVAILABLE
         - DEMAND_VERSION_CONFLICT
         - DEMAND_QUOTING_CLOSED
         - DEMAND_QUOTE_CHANGED
         - DEMAND_QUOTE_EXPIRED
         - DEMAND_QUOTE_LOCKED
+        - DEMAND_FULFILLMENT_CLIENT_OUTDATED
         - DEMAND_BOOKING_CONFLICT
         - DEMAND_BOOKING_SERVICE_UNAVAILABLE
       description: >-
@@ -903,6 +932,7 @@ components:
       type: object
       additionalProperties: false
       required:
+        - sourceService
         - demandId
         - status
         - closeReason
@@ -912,6 +942,8 @@ components:
         - cityCode
         - cityName
         - address
+        - longitude
+        - latitude
         - scope
         - dueDate
         - budgetMinMinor
@@ -935,6 +967,11 @@ components:
         - inspectionReservationId
       description: 客户看到的需求。草稿里没填的字段为 null。
       properties:
+        sourceService:
+          description: 定向询价保留发起时的服务与机构。普通需求及历史记录为 null。
+          anyOf:
+            - $ref: "#/components/schemas/DemandSourceService"
+            - { type: "null" }
         demandId:
           type: string
           format: uuid
@@ -960,6 +997,8 @@ components:
           type:
             - string
             - "null"
+        longitude: { type: [number, "null"], minimum: -180, maximum: 180, description: 客户确认的作业点经度 }
+        latitude: { type: [number, "null"], minimum: -90, maximum: 90, description: 客户确认的作业点纬度 }
         address:
           type:
             - string
@@ -1330,10 +1369,21 @@ components:
             - "null"
           format: date
           description: 首次进场日期（北京时间，1.3.0）
+    DemandSourceService:
+      type: object
+      additionalProperties: false
+      required: [serviceId, title, type, providerId, providerName]
+      properties:
+        serviceId: { type: string, format: uuid }
+        title: { type: string }
+        type: { type: string, enum: [INSPECTION, AERIAL, SURVEY, MAINTENANCE, TECH_SUPPORT] }
+        providerId: { type: string, format: uuid }
+        providerName: { type: string }
     ProviderDemand:
       type: object
       additionalProperties: false
       required:
+        - sourceService
         - demandId
         - status
         - type
@@ -1355,6 +1405,11 @@ components:
         - inspectionReservationId
       description: 服务商看到的需求：只有需求内容，没有发布人的账号、组织和联系方式。
       properties:
+        sourceService:
+          description: 定向询价保留发起时的服务与机构。普通需求及历史记录为 null。
+          anyOf:
+            - $ref: "#/components/schemas/DemandSourceService"
+            - { type: "null" }
         inspectionReservationId:
           type: [string, "null"]
           format: uuid
@@ -1446,6 +1501,10 @@ components:
         - type
       description: 草稿只要类型；submit 为 true 时按提交的规则检查必填项。
       properties:
+        sourceServiceId:
+          type: string
+          format: uuid
+          description: 从巡检或其他专业服务详情询价时填写。服务须支持询价并覆盖所选城市，报价范围为 INVITE，接收方为该服务所属机构。
         type:
           type: string
           enum:
@@ -1460,6 +1519,8 @@ components:
             - string
             - "null"
           description: 平台城市目录里的城市编码
+        longitude: { type: [number, "null"], minimum: -180, maximum: 180, description: 客户确认的作业点经度 }
+        latitude: { type: [number, "null"], minimum: -90, maximum: 90, description: 客户确认的作业点纬度 }
         address:
           type:
             - string
@@ -1555,6 +1616,13 @@ components:
         - type
       description: 整份替换草稿内容，字段规则同 CreateDemandRequest。
       properties:
+        sourceServiceId:
+          type: string
+          format: uuid
+          description: 从巡检或其他专业服务详情询价时填写。服务须支持询价并覆盖所选城市，报价范围为 INVITE，接收方为该服务所属机构。
+        clearSourceService:
+          type: boolean
+          description: 客户明确同意改找其他服务商时设为 true 并移除 sourceServiceId。
         type:
           type: string
           enum:
@@ -1567,6 +1635,8 @@ components:
           type:
             - string
             - "null"
+        longitude: { type: [number, "null"], minimum: -180, maximum: 180, description: 客户确认的作业点经度 }
+        latitude: { type: [number, "null"], minimum: -90, maximum: 90, description: 客户确认的作业点纬度 }
         address:
           type:
             - string
@@ -1808,6 +1878,7 @@ components:
       type: object
       additionalProperties: false
       required:
+        - serviceInquiries
         - total
         - draft
         - open
@@ -1816,6 +1887,7 @@ components:
         - closed
       description: 我发布的需求按状态的份数（1.3.0）；total 含草稿
       properties:
+        serviceInquiries: { type: integer, minimum: 0, description: 已提交的服务定向询价数 }
         total:
           type: integer
           minimum: 0

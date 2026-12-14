@@ -2,6 +2,7 @@ import { isProServiceType, type ProServiceType } from '../domain/proservice'
 
 export const PROSERVICE_CATALOG_PATH = '/pages/proservice/catalog'
 export const PROSERVICE_DETAIL_PATH = '/pages/proservice/detail'
+export const PROSERVICE_BOOKING_PATH = '/pages/proservice/booking'
 export const PROVIDER_PAGE_PATH = '/pages/provider/detail'
 
 const KEYWORD_MAX = 40
@@ -48,6 +49,11 @@ export function parseProServiceCatalogTarget(query: Record<string, unknown> | un
 
 export function buildProServiceDetailUrl(serviceId: string, cityCode: string): string {
   return `${PROSERVICE_DETAIL_PATH}?serviceId=${encodeURIComponent(serviceId)}`
+    + `&cityCode=${encodeURIComponent(cityCode)}`
+}
+
+export function buildProServiceBookingUrl(serviceId: string, cityCode: string): string {
+  return `${PROSERVICE_BOOKING_PATH}?serviceId=${encodeURIComponent(serviceId)}`
     + `&cityCode=${encodeURIComponent(cityCode)}`
 }
 

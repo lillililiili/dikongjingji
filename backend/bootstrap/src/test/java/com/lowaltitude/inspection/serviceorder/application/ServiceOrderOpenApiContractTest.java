@@ -91,6 +91,7 @@ class ServiceOrderOpenApiContractTest {
             Map.entry("DownloadIntent", DownloadIntentView.class));
 
     private static final Map<String, Class<? extends Record>> REQUEST_RECORDS = Map.of(
+            "ServiceBookingRequest", ServiceBookingService.Request.class,
             "PlanConfirmRequest", ServiceOrderController.PlanConfirmRequest.class,
             "CustomerCancelRequest", ServiceOrderController.CustomerCancelRequest.class,
             "AcceptRequest", ServiceOrderController.AcceptRequest.class,
@@ -101,6 +102,7 @@ class ServiceOrderOpenApiContractTest {
             "TerminateRequest", ServiceOrderProviderController.TerminateRequest.class);
 
     private static final Map<String, List<String>> REQUEST_REQUIRED = Map.of(
+            "ServiceBookingRequest", List.of("serviceId", "cityCode", "address", "scope", "requestedVisitAt"),
             "PlanConfirmRequest", List.of("planVersion", "agreed"),
             "CustomerCancelRequest", List.of(),
             "AcceptRequest", List.of("round"),
@@ -119,14 +121,14 @@ class ServiceOrderOpenApiContractTest {
             "ServiceOrderRefundKind", ServiceOrderRefundKind.class,
             "ServiceOrderEventType", ServiceOrderEventType.class);
 
-    private static final List<Class<?>> CONTROLLERS = List.of(ServiceOrderController.class,
+    private static final List<Class<?>> CONTROLLERS = List.of(ServiceOrderController.class, ServiceBookingController.class,
             ServiceOrderProviderController.class);
 
     @Test
     void contractIncludesFlightTaskDeliveryRuleAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.1.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.3.0");
         assertThat(map(root.get("info")).get("description").toString()).contains("openapi-inspection-pilot.yaml");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
@@ -137,6 +139,7 @@ class ServiceOrderOpenApiContractTest {
         List<Operation> operations = allOperations();
 
         assertThat(operations).extracting(Operation::key).containsExactlyInAnyOrder(
+                "POST /api/v1/service-orders/bookings",
                 "GET /api/v1/service-orders",
                 "GET /api/v1/service-orders/{orderId}",
                 "POST /api/v1/service-orders/{orderId}/plan-confirmation",
@@ -200,7 +203,7 @@ class ServiceOrderOpenApiContractTest {
                 if (header != null) {
                     String key = "header " + name(header.name(), header.value(), parameter);
                     implemented.add(key);
-                    assertThat(key).isEqualTo("header If-Match");
+                    assertThat(key).isEqualTo(operation.path().endsWith("/bookings") ? "header Idempotency-Key" : "header If-Match");
                     assertThat(declared.get(key).get("required")).isEqualTo(true);
                 }
             }
@@ -230,7 +233,12 @@ class ServiceOrderOpenApiContractTest {
             Map<String, Object> responses = map(declared.get("responses"));
             List<String> success = responses.keySet().stream().filter(code -> code.startsWith("2")).toList();
             Class<?> returned = returnedBody(operation.method());
-            assertThat(success).as(operation.key()).hasSize(1);
+            if (operation.path().endsWith("/bookings")) {
+                assertThat(success).containsExactlyInAnyOrder("200", "201");
+                assertThat(map(responses.get("200"))).containsEntry("content", map(responses.get("201")).get("content"));
+            } else {
+                assertThat(success).as(operation.key()).hasSize(1);
+            }
             Map<String, Object> response = map(responses.get(success.getFirst()));
             if (returned == byte[].class) {
                 assertThat(map(response.get("content"))).containsKey("application/octet-stream");

@@ -36,12 +36,20 @@ export interface InspectionDemandSource {
   cityCode: string
   address: string | null
   scope: string | null
+  scheduleText?: string
+  deliverablesText?: string
 }
 
 export interface InspectionDemandBooking extends InspectionDemandSource {
   note: string | null
   dueDate: string | null
-  services: Array<{ serviceId: string; title: string }>
+  cityName: string
+  longitude: number | null
+  latitude: number | null
+  scheduleText: string
+  durationDays: number
+  deliverablesText: string
+  firstVisitDate: string | null
   reservationId: string | null
 }
 
@@ -51,7 +59,7 @@ export interface BookingReservation {
   reservationNo: string
   customerId: string
   providerId: string | null
-  serviceId: string
+  serviceId: string | null
   serviceTitle: string
   serviceCoverUrl: string | null
   cityCode: string
@@ -62,8 +70,8 @@ export interface BookingReservation {
     latitude: number | null
   }
   lineLengthMeters: number | null
-  preferredServiceDate: string
-  preferredTimeSlotCode: BookingTimeSlotCode
+  preferredServiceDate: string | null
+  preferredTimeSlotCode: BookingTimeSlotCode | null
   inspectionItems: BookingCodeLabel[]
   note: string | null
   contact: { name: string; mobile: string }
@@ -105,8 +113,15 @@ interface CompletedFile {
   scanFailureReason: string | null
 }
 
+export interface InspectionSiteDetails {
+  location: { address: string; longitude: number; latitude: number }
+  contact: { name: string; mobile: string }
+}
+export interface InspectionDemandFulfillmentApi {
+  loadDemandFulfillment(id: string): Promise<InspectionDemandBooking>
+  submitDemandSite(id: string, site: InspectionSiteDetails, key: string): Promise<BookingReservation>
+}
 export interface InspectionBookingApi {
-  loadDemandBooking(demandId: string): Promise<InspectionDemandBooking>
   loadServiceSnapshot(serviceId: string, cityCode: string): Promise<BookingServiceSnapshot | null>
   loadAvailableTimeSlots(
     serviceId: string,
@@ -114,7 +129,7 @@ export interface InspectionBookingApi {
     startDate: string,
     days: number,
   ): Promise<BookingAvailableDate[]>
-  createReservation(payload: CreateReservationPayload, idempotencyKey: string, demandId?: string): Promise<BookingReservation>
+  createReservation(payload: CreateReservationPayload, idempotencyKey: string): Promise<BookingReservation>
   getReservation(reservationId: string): Promise<BookingReservation>
   cancelReservation(
     reservationId: string,
@@ -136,7 +151,7 @@ export function createInspectionBookingApi(
   http: BookingHttpClient,
   accessToken: AccessTokenPort = { getAccessToken: () => null },
   publicReadHttp: Pick<BookingHttpClient, 'request'> = http,
-): InspectionBookingApi {
+): InspectionBookingApi & InspectionDemandFulfillmentApi {
   const headers = (idempotencyKey?: string): Record<string, string> => {
     const token = accessToken.getAccessToken()
     return {
@@ -144,11 +159,14 @@ export function createInspectionBookingApi(
       ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
     }
   }
-  const demandBookingPath = (demandId: string) => `/api/v1/inspection/demand-bookings/${encodeURIComponent(demandId)}`
+  const fulfillmentPath = (id: string) => '/api/v1/inspection/demand-fulfillments/' + encodeURIComponent(id)
 
   return {
-    loadDemandBooking(demandId) {
-      return http.request<InspectionDemandBooking>({ url: demandBookingPath(demandId), method: 'GET', headers: headers() })
+    loadDemandFulfillment(id: string) {
+      return http.request<InspectionDemandBooking>({ url: fulfillmentPath(id), method: 'GET', headers: headers() })
+    },
+    submitDemandSite(id: string, site: InspectionSiteDetails, key: string) {
+      return http.request<BookingReservation>({ url: fulfillmentPath(id), method: 'POST', data: site, headers: headers(key) })
     },
     async loadServiceSnapshot(serviceId, cityCode) {
       const service = await publicReadHttp.request<{
@@ -214,9 +232,9 @@ export function createInspectionBookingApi(
         })),
       }))
     },
-    createReservation(payload, idempotencyKey, demandId) {
+    createReservation(payload, idempotencyKey) {
       return http.request<BookingReservation>({
-        url: demandId ? demandBookingPath(demandId) : '/api/v1/inspection/reservations',
+        url: '/api/v1/inspection/reservations',
         method: 'POST',
         data: payload,
         headers: headers(idempotencyKey),

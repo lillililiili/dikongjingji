@@ -226,6 +226,7 @@ const serviceOrder = ref<InspectionServiceOrder | null>(null)
 const paying = ref(false)
 
 const actionsReady = computed(() => !isLoading.value && !loadError.value)
+const updatePlanLabel = computed(() => reservation.value?.demandSource ? '申请更新进场安排' : '申请更新方案')
 const isExpired = computed(() =>
   plan.value?.status === 'WITHDRAWN'
   || plan.value?.status === 'EXPIRED'
@@ -362,7 +363,7 @@ async function confirmPlan(): Promise<void> {
   if (!plan.value) return
   if (isCancelling.value) return
   if (!agreementAccepted.value) {
-    uni.showToast({ title: '请先核对服务范围、报价与交付约定', icon: 'none' })
+    uni.showToast({ title: reservation.value?.demandSource ? '请先核对进场时间、服务范围和交付约定' : '请先核对服务范围、报价与交付约定', icon: 'none' })
     return
   }
   if (!confirmable.value || isSubmitting.value) return
@@ -452,13 +453,14 @@ function showCustomerService(title: string): void {
     const booked = reservation.value
     openSupportChat(
       { kind: 'PROVIDER', organizationId: current.providerId },
-      booked ? { type: 'INSPECTION_SERVICE', refId: booked.serviceId, title: booked.serviceTitle, subtitle: `方案 ${current.planNo}` } : null,
+      booked?.demandSource ? { type: 'DEMAND', refId: booked.demandSource.demandId, title: booked.demandSource.title, subtitle: booked.demandSource.summary }
+        : booked?.serviceId ? { type: 'INSPECTION_SERVICE', refId: booked.serviceId, title: booked.serviceTitle, subtitle: `方案 ${current.planNo}` } : null,
     )
     return
   }
   uni.showModal({
     title,
-    content: '如需调整服务日期、巡检范围或报价，请通过平台客服登记，方案调整后将生成新版本。',
+    content: reservation.value?.demandSource ? '请联系中选服务商更新进场安排，收到后可在这里确认。' : '如需调整服务日期、巡检范围或报价，请通过平台客服登记，方案调整后将生成新版本。',
     showCancel: false,
     confirmText: '我知道了',
   })
@@ -467,7 +469,7 @@ function showCustomerService(title: string): void {
 
 <template>
   <view class="plan-confirmation">
-    <AppPageHeader class="plan-confirmation__header" title="方案确认" test-id="plan-confirmation" @back="goBack" />
+    <AppPageHeader class="plan-confirmation__header" :title="reservation?.demandSource ? '确认进场安排' : '方案确认'" test-id="plan-confirmation" @back="goBack" />
 
     <view v-if="isLoading" class="plan-confirmation__state">
       正在恢复服务方案…
@@ -493,12 +495,13 @@ function showCustomerService(title: string): void {
         :plan-version="plan.planVersion"
         :status="statusChip"
         :updated-text="`${formatMonthDay(plan.publishedAt)} 更新`"
-        :valid-until-text="isPending || isExpired ? `报价有效期至 ${formatMonthDayTime(plan.validUntil)}` : ''"
+        :valid-until-text="isPending || isExpired ? `${reservation.demandSource ? '安排确认期限' : '报价有效期至'} ${formatMonthDayTime(plan.validUntil)}` : ''"
         :change="describePlanChange(plan, previousVersion)"
         :previous="previousVersion ? describePreviousVersion(previousVersion) : null"
         :previous-version="previousVersion?.planVersion ?? null"
       />
       <PlanQuoteCard
+        :title="reservation.demandSource ? '中选报价' : '报价明细'"
         :rows="toQuoteRows(plan, previousVersion)"
         :total-text="formatPlanPrice(plan.totalAmountMinor)"
       />
@@ -533,7 +536,8 @@ function showCustomerService(title: string): void {
         >
           <LineIcon v-if="agreementAccepted" name="check" :size="12" color="#ffffff" :stroke-width="3" />
         </view>
-        <text>我已核对方案 v{{ plan.planVersion }} 的服务范围、报价与交付约定</text>
+        <text v-if="reservation.demandSource">我已核对进场时间、服务范围和交付约定</text>
+        <text v-else>我已核对方案 v{{ plan.planVersion }} 的服务范围、报价与交付约定</text>
       </button>
 
       <view v-if="isConfirmed && confirmation" class="plan-confirmation__status plan-confirmation__status--confirmed">
@@ -559,8 +563,8 @@ function showCustomerService(title: string): void {
           mode="aspectFit"
         />
         <view class="plan-confirmation__status-copy">
-          <text class="plan-confirmation__status-title">方案 v{{ plan.planVersion }} 已过期</text>
-          <text class="plan-confirmation__status-text">报价有效期已结束，请申请更新方案后再确认</text>
+          <text class="plan-confirmation__status-title">{{ reservation.demandSource ? '进场安排' : '方案' }} v{{ plan.planVersion }} 已过期</text>
+          <text class="plan-confirmation__status-text">{{ reservation.demandSource ? '本次安排的确认期限已过，请联系服务商更新进场时间' : '报价有效期已结束，请申请更新方案后再确认' }}</text>
         </view>
       </view>
 
@@ -600,9 +604,9 @@ function showCustomerService(title: string): void {
         <button
           v-else-if="isExpired"
           class="plan-confirmation__primary"
-          @click="showCustomerService('申请更新方案')"
+          @click="showCustomerService(updatePlanLabel)"
         >
-          申请更新方案
+          {{ updatePlanLabel }}
         </button>
         <button
           v-else
@@ -610,7 +614,7 @@ function showCustomerService(title: string): void {
           :disabled="isSubmitting || !confirmable"
           @click="confirmPlan"
         >
-          {{ isSubmitting ? '正在确认…' : `确认方案 v${plan.planVersion}` }}
+          {{ isSubmitting ? '正在确认…' : reservation.demandSource ? '确认进场安排' : `确认方案 v${plan.planVersion}` }}
         </button>
       </view>
     </view>

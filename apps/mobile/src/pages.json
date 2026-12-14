@@ -355,6 +355,13 @@
       }
     },
     {
+      "path": "pages/demand/inspection-fulfillment",
+      "style": {
+        "navigationBarTitleText": "需求履约",
+        "navigationStyle": "custom"
+      }
+    },
+    {
       "path": "pages/demand/quotes",
       "style": {
         "navigationBarTitleText": "报价比选",
@@ -524,6 +531,13 @@
       "path": "pages/proservice/detail",
       "style": {
         "navigationBarTitleText": "服务详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/proservice/booking",
+      "style": {
+        "navigationBarTitleText": "预约服务",
         "navigationStyle": "custom"
       }
     },

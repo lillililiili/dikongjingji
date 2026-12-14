@@ -67,6 +67,7 @@ export function describeServiceOrderHead(order: ServiceOrder): ServiceOrderHead 
   const delivery = latestDelivery(order)
   switch (order.status) {
     case 'AWAITING_PLAN':
+      if (order.requestedVisitAt) return { title: '预约待受理', text: '服务商回复服务时间和费用后，由你确认', tone: 'ACTION' }
       return { title: '待出方案 · 服务商正在出方案', text: `出方案后由你确认，确认后一次付清 ${amount}`, tone: 'ACTION' }
     case 'PLAN_PENDING':
       return {
@@ -163,12 +164,12 @@ export interface ServiceOrderChainStep {
 }
 
 // 整改中 takes the place of 服务中 while the provider reworks the delivery.
-export function serviceOrderChain(status: ServiceOrderStatus): ServiceOrderChainStep[] | null {
+export function serviceOrderChain(status: ServiceOrderStatus, directBooking = false): ServiceOrderChainStep[] | null {
   const index = serviceOrderChainIndex(status)
   if (index === null) return null
   const completed = status === 'COMPLETED'
   return SERVICE_ORDER_CHAIN_STEPS.map((step, position) => ({
-    label: status === 'REWORK' && position === 4 ? '整改中' : step,
+    label: directBooking && position === 0 ? '待受理' : status === 'REWORK' && position === 4 ? '整改中' : step,
     done: position < index || completed,
     current: position === index && !completed,
     reached: position <= index,
@@ -189,7 +190,7 @@ function isClosed(status: ServiceOrderStatus): boolean {
 }
 
 export function servicePlanTag(order: ServiceOrder): { label: string; tone: ServiceOrderTone } {
-  if (!order.plan) return { label: isClosed(order.status) ? '未出方案' : '待出方案', tone: isClosed(order.status) ? 'MUTED' : 'ACTION' }
+  if (!order.plan) return { label: isClosed(order.status) ? '未出方案' : order.requestedVisitAt ? '待受理' : '待出方案', tone: isClosed(order.status) ? 'MUTED' : 'ACTION' }
   if (order.plan.confirmedAt) return { label: '已确认', tone: 'DONE' }
   return isClosed(order.status) ? { label: '已取消', tone: 'MUTED' } : { label: '待确认', tone: 'ACTION' }
 }
@@ -198,14 +199,21 @@ export function servicePlanTag(order: ServiceOrder): { label: string; tone: Serv
 export function describeServicePlanCard(order: ServiceOrder): ServicePlanCardView {
   const plan = order.plan
   const tag = servicePlanTag(order)
+  if (!plan && order.requestedVisitAt) {
+    return { title: '预约信息', tag, time: '', rows: [
+      { key: 'time', label: '期望时间', value: formatServiceInstant(order.requestedVisitAt) },
+      { key: 'place', label: '地点', value: [order.cityName, order.address].filter(Boolean).join(' ') },
+      { key: 'scope', label: '服务要求', value: order.scope },
+    ], note: null }
+  }
   if (!plan) {
     return {
       title: '服务方案',
       tag,
       time: '',
       rows: [
-        { key: 'method', label: '方式', value: order.quote.method },
-        { key: 'quote', label: '报价', value: `方案 v${order.quote.quoteVersion} · ${formatServiceAmount(order.amountMinor)}` },
+        { key: 'method', label: '方式', value: order.quote?.method ?? '' },
+        { key: 'quote', label: '报价', value: `方案 v${order.quote?.quoteVersion} · ${formatServiceAmount(order.amountMinor)}` },
       ].filter((row) => row.value),
       note: isClosed(order.status) ? null : '服务商出方案后在这里核对并确认',
     }
@@ -215,7 +223,7 @@ export function describeServicePlanCard(order: ServiceOrder): ServicePlanCardVie
     tag,
     time: formatServiceInstant(plan.confirmedAt ?? plan.issuedAt),
     rows: [
-      { key: 'method', label: '方式', value: order.quote.method },
+      { key: 'method', label: '方式', value: order.quote?.method ?? '' },
       { key: 'schedule', label: '安排', value: plan.schedule },
       { key: 'terms', label: '交付约定', value: plan.terms.join('、') },
     ].filter((row) => row.value),
@@ -396,8 +404,8 @@ export function describeServicePlanPage(order: ServiceOrder): ServicePlanPageVie
     total: formatServiceAmount(plan?.amountMinor ?? order.amountMinor),
     schedule: [
       { key: 'scope', label: '范围', value: order.scope },
-      { key: 'method', label: '方式', value: order.quote.method },
-      { key: 'schedule', label: '安排', value: plan?.schedule ?? order.quote.schedule },
+      { key: 'method', label: '方式', value: order.quote?.method ?? '' },
+      { key: 'schedule', label: '安排', value: plan?.schedule ?? order.quote?.schedule ?? '' },
       { key: 'place', label: '地点', value: [order.cityName, order.address].filter(Boolean).join(' ') },
       { key: 'note', label: '说明', value: plan?.note ?? '' },
     ].filter((row) => row.value),
@@ -486,7 +494,7 @@ export function serviceDeliveryHistory(order: ServiceOrder): ServiceDeliveryHist
 
 // "影像存档按交付约定保存 90 天": only when the chosen quote said so.
 export function serviceArchiveNote(order: ServiceOrder): string | null {
-  const days = order.quote.archiveDays
+  const days = order.quote?.archiveDays
   return days && days > 0 ? `影像存档按交付约定保存 ${days} 天` : null
 }
 
@@ -585,7 +593,7 @@ export interface ServiceOrderCardView {
 function summaryStateLine(order: ServiceOrderSummary): ServiceOrderCardLine {
   const plan = order.planVersion ? `方案 v${order.planVersion}` : ''
   switch (order.status) {
-    case 'AWAITING_PLAN': return { key: 'state', text: '等待服务商出方案', tone: 'PLAIN' }
+    case 'AWAITING_PLAN': return { key: 'state', text: order.requestedVisitAt ? '预约待受理' : '等待服务商出方案', tone: 'PLAIN' }
     case 'PLAN_PENDING': return { key: 'state', text: `${plan || '方案'} 待你确认`, tone: 'ORANGE' }
     case 'AWAITING_PAYMENT': return { key: 'state', text: `${plan || '方案'} 已确认 · 待一次付清`, tone: 'ORANGE' }
     case 'AWAITING_START':
@@ -611,7 +619,7 @@ export function describeServiceOrderCard(order: ServiceOrderSummary): ServiceOrd
   if (order.status === 'AWAITING_PAYMENT') buttons.push({ kind: 'PAY', label: '去付款' })
   if (order.status === 'DELIVERED') buttons.push({ kind: 'ACCEPT', label: '去验收' })
   return {
-    statusText: SERVICE_ORDER_STATUS_LABELS[order.status],
+    statusText: order.requestedVisitAt && order.status === 'AWAITING_PLAN' ? '预约待受理' : SERVICE_ORDER_STATUS_LABELS[order.status],
     tone: serviceOrderTone(order.status),
     lines: [
       { key: 'customer', text: describeServiceOrderCustomer(order.customer).badge, tone: 'MUTED' },

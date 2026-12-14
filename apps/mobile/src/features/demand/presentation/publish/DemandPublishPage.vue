@@ -8,6 +8,8 @@ import { PLACE_PREVIEW_ENABLED } from '@/features/place/application/place-previe
 import { buildMapPickUrl } from '@/features/place/navigation/place-routes'
 import { createMapPickRequestId, useMapPickResultStore } from '@/features/place/state/map-pick-result'
 
+import { inspectionServiceDetailApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
+import { proServiceApi } from '@/features/proservice/data/proservice-api-client'
 import { platformCityApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
 import CitySelectionSheet from '@/shared/city/presentation/CitySelectionSheet.vue'
 import { useCitySheet } from '@/shared/city/presentation/use-city-sheet'
@@ -71,7 +73,7 @@ const emit = defineEmits<{
   back: []
   login: []
   // A new demand went in (or a draft was submitted): the host shows the list.
-  submitted: [demandId: string]
+  submitted: [demandId: string, directed: boolean]
   openList: [filter: DemandListFilter]
   openQuotes: [demandId: string]
   republish: [demandId: string]
@@ -105,7 +107,12 @@ const sheet = ref<SheetKind | null>(null)
 const providers = ref<DemandProvider[]>([])
 const providersState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const saving = ref(false)
-const asking = ref<'cancel' | null>(null)
+const asking = ref<'cancel' | 'open-demand' | null>(null)
+const inquiryId = ref<string | null>(null)
+const inquiryCity = ref('')
+const inquiryProblem = ref('')
+const checkingInquiry = ref(false)
+const submissionBlocked = computed(() => saving.value || checkingInquiry.value || !!inquiryProblem.value)
 const cancelling = ref(false)
 const keys = createDemandKeyHolder()
 let requestVersion = 0
@@ -143,7 +150,8 @@ const identityText = computed(() => {
   return `以 ${name} 身份提交`
 })
 const title = computed(() => {
-  if (state.value.kind === 'view') return '需求详情'
+  if (state.value.kind === 'view') return state.value.demand.sourceService ? '询价详情' : '需求详情'
+  if (inquiryId.value) return '向这家询价'
   return demandId.value ? '继续填写需求' : '发布服务需求'
 })
 const view = computed(() => (state.value.kind === 'view' ? state.value.demand : null))
@@ -200,6 +208,62 @@ async function loadPublisher(token: string): Promise<void> {
   }
 }
 
+async function loadInquiryOffer(serviceId: string, cityCode: string) {
+  if (form.value.type !== 'INSPECTION') return proServiceApi.loadService(serviceId, cityCode)
+  const service = await inspectionServiceDetailApi.loadDetail(serviceId, cityCode)
+  const provider = service.provider
+  return {
+    serviceId: service.serviceId, type: 'INSPECTION' as const, title: service.title,
+    primaryAction: service.availability === 'UNAVAILABLE' ? 'NONE' : service.primaryAction,
+    provider: provider && { providerId: provider.id, name: provider.name, certificationLabel: provider.certificationLabel,
+      description: provider.teamDescription, qualificationReviewed: provider.qualificationReviewed },
+    cities: service.serviceCities.map(city => ({ cityCode: city.code, cityName: city.name })),
+  }
+}
+
+async function checkInquiry(serviceId: string, cityCode: string, requested: number): Promise<void> {
+  inquiryId.value = serviceId
+  inquiryCity.value = cityCode
+  checkingInquiry.value = true
+  inquiryProblem.value = ''
+  try {
+    const detail = await loadInquiryOffer(serviceId, cityCode)
+    if (requested !== requestVersion || inquiryId.value !== serviceId) return
+    const provider = detail.provider
+    const city = detail.cities.find(item => item.cityCode === cityCode)
+    const saved = form.value.sourceService
+    if (detail.primaryAction !== 'REQUEST_QUOTE' || !provider?.qualificationReviewed || !city || (saved && (saved.providerId !== provider.providerId || saved.type !== detail.type))) {
+      inquiryProblem.value = '这项服务在所选城市暂时不能受理询价'
+      return
+    }
+    form.value = {
+      ...switchDemandType(form.value, detail.type),
+      city: { code: city.cityCode, name: city.cityName },
+      sourceService: saved ?? { serviceId, title: detail.title, type: detail.type, providerId: provider.providerId, providerName: provider.name },
+      quoteScope: 'INVITE',
+      invited: [provider],
+    }
+  } catch (error) {
+    if (requested !== requestVersion || inquiryId.value !== serviceId) return
+    inquiryProblem.value = error instanceof ApiRequestError && (error.status === 404 || error.status === 400)
+      ? '这项服务在所选城市暂时不能受理询价'
+      : '未能核对询价对象，请重试'
+  } finally {
+    if (requested === requestVersion && inquiryId.value === serviceId) checkingInquiry.value = false
+  }
+}
+
+function switchToOpenDemand(): void {
+  asking.value = null
+  pendingProviderId = undefined
+  inquiryId.value = null
+  inquiryProblem.value = ''
+  checkingInquiry.value = false
+  form.value = { ...form.value, sourceService: null, clearSourceService: !!demandId.value, quoteScope: 'MATCH', invited: [] }
+  keys.reset()
+  clearError()
+}
+
 async function load(): Promise<void> {
   const token = props.accessToken
   if (!token) {
@@ -207,19 +271,28 @@ async function load(): Promise<void> {
     return
   }
   const requested = ++requestVersion
+  inquiryId.value = null
+  inquiryProblem.value = ''
+  checkingInquiry.value = false
+  keys.reset()
   state.value = { kind: 'loading' }
   notice.value = null
   fieldError.value = null
   try {
     const source = props.target.demandId ?? props.target.from
-    pendingProviderId = source ? undefined : props.target.providerId
+    pendingProviderId = source || props.target.sourceServiceId ? undefined : props.target.providerId
     if (!source) {
       form.value = createDemandForm(props.target.type ?? 'INSPECTION', currentFormCity())
       demandId.value = null
       await loadPublisher(token)
       if (requested !== requestVersion) return
       state.value = { kind: 'form' }
-      await preselectProvider(requested)
+      if (props.target.sourceServiceId) {
+        await checkInquiry(props.target.sourceServiceId, props.target.cityCode ?? '', requested)
+      } else {
+        if (pendingProviderId) form.value.quoteScope = 'INVITE'
+        await preselectProvider(requested)
+      }
       return
     }
     const demand = await demandApi.read(token, source)
@@ -234,7 +307,9 @@ async function load(): Promise<void> {
       }
       demandId.value = null
       await loadPublisher(token)
-      if (requested === requestVersion) state.value = { kind: 'form' }
+      if (requested !== requestVersion) return
+      state.value = { kind: 'form' }
+      if (demand.sourceService) await checkInquiry(demand.sourceService.serviceId, demand.cityCode ?? '', requested)
       return
     }
     if (demand.status === 'DRAFT' && demand.editable) {
@@ -243,6 +318,7 @@ async function load(): Promise<void> {
       demandId.value = demand.demandId
       publisher.value = demand.publisher
       state.value = { kind: 'form' }
+      if (demand.sourceService) await checkInquiry(demand.sourceService.serviceId, demand.cityCode ?? '', requested)
       return
     }
     publisher.value = demand.publisher
@@ -309,12 +385,12 @@ onShow(() => {
   const place = mapPickResults.take(mapPickRequestId)
   if (!place) return
   mapPickRequestId = null
-  form.value = { ...form.value, address: place.address.slice(0, DEMAND_ADDRESS_MAX) }
+  form.value = { ...form.value, address: place.address.slice(0, DEMAND_ADDRESS_MAX), longitude: place.point?.longitude ?? null, latitude: place.point?.latitude ?? null }
   if (fieldError.value?.field === 'address') clearError()
 })
 
 function setAddress(event: Event): void {
-  form.value = { ...form.value, address: readValue(event) }
+  form.value = { ...form.value, address: readValue(event), longitude: null, latitude: null }
   if (fieldError.value?.field === 'address') clearError()
 }
 
@@ -353,8 +429,7 @@ async function loadProviders(): Promise<void> {
   }
 }
 
-// Opened from a service or provider page: 仅邀请这家 when the provider can be invited for this
-// city and type, which the server's inviteable list decides; 平台匹配 otherwise, with a word why.
+// 旧的机构邀请入口在客户明确修改前保持定向。
 async function preselectProvider(requested: number): Promise<void> {
   const city = form.value.city
   const providerId = pendingProviderId
@@ -374,8 +449,9 @@ async function preselectProvider(requested: number): Promise<void> {
   }
   const picked = preselectInvitedProvider(form.value, providers.value, providerId)
   if (!picked.found) {
-    form.value = { ...form.value, quoteScope: 'MATCH' }
-    show(`这家服务商暂不接${cityShort.value}的${info.value.label}需求，报价范围先按平台匹配`, 'info')
+    pendingProviderId = providerId
+    form.value = { ...form.value, quoteScope: 'INVITE', invited: [] }
+    show(`这家服务商暂不接${cityShort.value}的${info.value.label}需求，请另选服务商或手动改为平台匹配`, 'info')
     return
   }
   clearError()
@@ -424,6 +500,13 @@ async function handleSaveFailure(error: unknown): Promise<void> {
     emit('login')
     return
   }
+  if (inquiryId.value && error instanceof ApiRequestError) {
+    if (error.code === 'DEMAND_INQUIRY_SERVICE_UNAVAILABLE' || error.code === 'DEMAND_INQUIRY_TARGET_CHANGED') {
+      inquiryProblem.value = error.code === 'DEMAND_INQUIRY_SERVICE_UNAVAILABLE'
+        ? '这项服务在所选城市暂时不能受理询价' : '询价对象已变更，请重新核对'
+      return
+    }
+  }
   const failure = describeDemandSaveFailure(failureOf(error), form.value.type)
   if (failure.newKey) keys.reset()
   if (failure.field) fieldError.value = { field: failure.field, message: failure.message }
@@ -437,7 +520,7 @@ async function handleSaveFailure(error: unknown): Promise<void> {
 
 async function saveDraft(): Promise<void> {
   const token = props.accessToken
-  if (saving.value) return
+  if (saving.value || checkingInquiry.value || inquiryProblem.value) return
   if (!token) {
     emit('login')
     return
@@ -451,6 +534,7 @@ async function saveDraft(): Promise<void> {
       : await demandApi.create(token, keys.keyFor(input, false), input, false)
     demandId.value = saved.demandId
     publisher.value = saved.publisher
+    form.value.clearSourceService = false
     keys.reset()
     show('已存为草稿，可在“我的 → 需求与报价”继续填写', 'info', true)
   } catch (error) {
@@ -462,7 +546,7 @@ async function saveDraft(): Promise<void> {
 
 async function submit(): Promise<void> {
   const token = props.accessToken
-  if (saving.value) return
+  if (saving.value || checkingInquiry.value || inquiryProblem.value) return
   if (!token) {
     emit('login')
     return
@@ -480,13 +564,13 @@ async function submit(): Promise<void> {
     let submitted: Demand
     if (demandId.value) {
       // The draft takes the content on screen first, then goes in.
-      await demandApi.updateDraft(token, demandId.value, input)
-      submitted = await demandApi.submit(token, demandId.value)
+      const saved = await demandApi.updateDraft(token, demandId.value, input)
+      submitted = await demandApi.submit(token, demandId.value, saved.version)
     } else {
       submitted = await demandApi.create(token, keys.keyFor(input, true), input, true)
     }
     keys.reset()
-    emit('submitted', submitted.demandId)
+    emit('submitted', submitted.demandId, !!submitted.sourceService)
   } catch (error) {
     await handleSaveFailure(error)
   } finally {
@@ -536,7 +620,7 @@ function providerLine(provider: DemandProvider): string {
     .join(' · ')
 }
 
-watch(() => [props.accessToken, props.target.demandId, props.target.from, props.target.type, props.target.providerId], () => {
+watch(() => [props.accessToken, props.target.demandId, props.target.from, props.target.type, props.target.providerId, props.target.sourceServiceId, props.target.cityCode], () => {
   void load()
 }, { immediate: true })
 </script>
@@ -577,6 +661,10 @@ watch(() => [props.accessToken, props.target.demandId, props.target.from, props.
             {{ DEMAND_STATUS_LABELS[view.status] }}
           </text>
         </view>
+        <view v-if="view.sourceService" class="demand-publish__card inquiry-target" data-testid="inquiry-source">
+          <text class="demand-publish__card-title">{{ view.sourceService.title }}</text>
+          <text>询价对象 · {{ view.sourceService.providerName }}</text>
+        </view>
         <text class="demand-view__line" data-testid="demand-view-line">{{ describeDemandLine(view) }}</text>
         <view class="demand-publish__group">
           <view v-for="fact in viewFacts" :key="fact.label" class="demand-view__row">
@@ -596,7 +684,7 @@ watch(() => [props.accessToken, props.target.demandId, props.target.from, props.
           data-testid="demand-view-cancel"
           @click="asking = 'cancel'"
         >
-          取消需求
+          {{ view.sourceService ? '取消询价' : '取消需求' }}
         </button>
         <button
           v-if="view.status === 'CLOSED'"
@@ -623,8 +711,18 @@ watch(() => [props.accessToken, props.target.demandId, props.target.from, props.
           <text class="demand-publish__publisher" data-testid="demand-publisher">{{ identityText }}</text>
         </view>
 
+        <view v-if="inquiryId" class="demand-publish__card inquiry-target" data-testid="inquiry-source">
+          <text class="demand-publish__card-title">{{ form.sourceService?.title ?? '所选服务' }}</text>
+          <text v-if="form.sourceService">询价对象 · {{ form.sourceService.providerName }}</text>
+          <text v-if="checkingInquiry">正在核对服务…</text>
+          <template v-else-if="inquiryProblem">
+            <text role="alert">{{ inquiryProblem }}</text>
+            <button class="demand-publish__state-button" @click="checkInquiry(inquiryId, inquiryCity, requestVersion)">重试</button>
+            <button class="demand-publish__state-button" data-testid="inquiry-find-others" @click="asking = 'open-demand'">改为找其他服务商</button>
+          </template>
+        </view>
         <view class="demand-publish__group">
-          <button class="demand-publish__row" data-testid="demand-type" aria-haspopup="dialog" @click="sheet = 'type'">
+          <button v-if="!inquiryId" class="demand-publish__row" data-testid="demand-type" aria-haspopup="dialog" @click="sheet = 'type'">
             <text class="demand-publish__label">服务类型</text>
             <text class="demand-publish__value" data-testid="demand-type-value">{{ info.label }}</text>
             <LineIcon name="chevronRight" :size="16" color="#91a0b4" :stroke-width="2" />
@@ -636,10 +734,11 @@ watch(() => [props.accessToken, props.target.demandId, props.target.from, props.
             <button
               :class="['demand-publish__city', { 'demand-publish__city--empty': !form.city }]"
               data-testid="demand-city"
+              :disabled="!!inquiryId"
               @click="citySheet.open()"
             >
               <text>{{ form.city?.name ?? '选城市' }}</text>
-              <LineIcon name="chevronDown" :size="12" color="#738096" :stroke-width="2.4" />
+              <LineIcon v-if="!inquiryId" name="chevronDown" :size="12" color="#738096" :stroke-width="2.4" />
             </button>
             <input
               class="demand-publish__input"
@@ -721,7 +820,7 @@ watch(() => [props.accessToken, props.target.demandId, props.target.from, props.
           />
         </view>
 
-        <view class="demand-publish__card demand-publish__card--scope">
+        <view v-if="!inquiryId" class="demand-publish__card demand-publish__card--scope">
           <text :class="['demand-publish__card-title', { 'demand-publish__label--invalid': invalid('invitedProviderIds') }]">报价范围</text>
           <view role="radiogroup" aria-label="报价范围">
             <button
@@ -753,15 +852,15 @@ watch(() => [props.accessToken, props.target.demandId, props.target.from, props.
           </view>
         </view>
 
-        <text class="demand-publish__notice-text">{{ DEMAND_NOTICE_TEXT }}</text>
+        <text class="demand-publish__notice-text">{{ inquiryId ? '询价只发给这家服务商，回复可在「我的 → 需求与报价」查看。' : DEMAND_NOTICE_TEXT }}</text>
       </view>
 
       <view class="demand-publish__bar">
-        <button class="demand-publish__draft" data-testid="demand-save-draft" :disabled="saving" @click="saveDraft">
+        <button class="demand-publish__draft" data-testid="demand-save-draft" :disabled="submissionBlocked" role="button" :aria-disabled="submissionBlocked" @click="saveDraft">
           存草稿
         </button>
-        <button class="demand-publish__primary" data-testid="demand-submit" :disabled="saving" @click="submit">
-          {{ saving ? '提交中…' : '提交需求' }}
+        <button class="demand-publish__primary" data-testid="demand-submit" :disabled="submissionBlocked" role="button" :aria-disabled="submissionBlocked" @click="submit">
+          {{ saving ? '提交中…' : inquiryId ? '发送询价' : '提交需求' }}
         </button>
       </view>
     </template>
@@ -900,6 +999,15 @@ watch(() => [props.accessToken, props.target.demandId, props.target.from, props.
     </view>
 
     <DemandConfirmSheet
+      v-if="asking === 'open-demand'"
+      title="改为发布需求？"
+      text="已填内容会保留。点击「提交需求」后，可服务本地的服务商都能看到并报价。"
+      keep-label="保留定向询价"
+      go-label="改为发布需求"
+      @keep="asking = null"
+      @go="switchToOpenDemand"
+    />
+    <DemandConfirmSheet
       v-if="asking === 'cancel'"
       title="确认取消这份需求？"
       text="取消后服务商不再报价，已收到的报价也会失效。"
@@ -928,6 +1036,8 @@ watch(() => [props.accessToken, props.target.demandId, props.target.from, props.
 </template>
 
 <style scoped>
+.inquiry-target { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+
 .demand-publish__map {
   display: flex;
   width: 44px;

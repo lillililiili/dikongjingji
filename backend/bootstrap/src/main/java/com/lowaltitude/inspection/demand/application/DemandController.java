@@ -46,7 +46,8 @@ public final class DemandController {
                 idempotencyKey,
                 new DemandDraft(request.type(), request.cityCode(), request.address(), request.scope(),
                         request.dueDate(), request.budgetMinMinor(), request.budgetMaxMinor(), request.deliverables(),
-                        request.note(), request.quoteScope(), request.invitedProviderIds()),
+                        request.note(), request.quoteScope(), request.invitedProviderIds(), request.longitude(), request.latitude(),
+                        request.sourceServiceId(), false),
                 Boolean.TRUE.equals(request.submit()));
         return withVersion(ResponseEntity.status(result.created() ? 201 : 200), result.demand());
     }
@@ -63,24 +64,28 @@ public final class DemandController {
                 demandId,
                 new DemandDraft(request.type(), request.cityCode(), request.address(), request.scope(),
                         request.dueDate(), request.budgetMinMinor(), request.budgetMaxMinor(), request.deliverables(),
-                        request.note(), request.quoteScope(), request.invitedProviderIds()));
+                        request.note(), request.quoteScope(), request.invitedProviderIds(), request.longitude(), request.latitude(),
+                        request.sourceServiceId(), Boolean.TRUE.equals(request.clearSourceService())));
         return withVersion(ResponseEntity.ok(), demand);
     }
 
     @PostMapping("/api/v1/demands/{demandId}/submit")
-    public ResponseEntity<DemandView> submit(Authentication authentication, @PathVariable UUID demandId) {
+    public ResponseEntity<DemandView> submit(Authentication authentication, @PathVariable UUID demandId,
+                                           @RequestHeader(value = "If-Match", required = false) String ifMatch) {
         return withVersion(ResponseEntity.ok(),
-                service.submit(DemandSubjects.customer(authentication).subjectId(), demandId));
+                service.submit(DemandSubjects.customer(authentication).subjectId(), demandId,
+                        ifMatch == null ? null : DemandSubjects.version(ifMatch)));
     }
 
     @GetMapping("/api/v1/demands")
     public DemandPageView demands(
             Authentication authentication,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) Boolean serviceInquiry,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
-        return service.list(DemandSubjects.customer(authentication).subjectId(), status, page, size);
+        return service.list(DemandSubjects.customer(authentication).subjectId(), status, serviceInquiry, page, size);
     }
 
     /** 1.3.0：“需求与报价”页签上的计数。 */
@@ -161,6 +166,8 @@ public final class DemandController {
             String type,
             String cityCode,
             String address,
+            Double longitude,
+            Double latitude,
             String scope,
             String dueDate,
             Long budgetMinMinor,
@@ -169,6 +176,7 @@ public final class DemandController {
             String note,
             String quoteScope,
             List<UUID> invitedProviderIds,
+            UUID sourceServiceId,
             Boolean submit
     ) {
     }
@@ -177,6 +185,8 @@ public final class DemandController {
             String type,
             String cityCode,
             String address,
+            Double longitude,
+            Double latitude,
             String scope,
             String dueDate,
             Long budgetMinMinor,
@@ -184,7 +194,9 @@ public final class DemandController {
             List<String> deliverables,
             String note,
             String quoteScope,
-            List<UUID> invitedProviderIds
+            List<UUID> invitedProviderIds,
+            UUID sourceServiceId,
+            Boolean clearSourceService
     ) {
     }
 

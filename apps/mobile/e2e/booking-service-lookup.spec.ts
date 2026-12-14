@@ -29,7 +29,7 @@ async function markedUnavailable(route: Route): Promise<void> {
   const response = await route.fetch()
   await route.fulfill({
     response,
-    json: { ...await response.json(), availability: 'UNAVAILABLE', primaryAction: 'NONE' },
+    json: { ...await response.json(), availability: 'UNAVAILABLE', primaryAction: 'RESERVE' },
   })
 }
 
@@ -135,6 +135,17 @@ test.describe('M04 查服务', () => {
     await page.waitForTimeout(500)
     await expect(page.getByTestId('inspection-detail')).toBeVisible()
     await expect(page.locator('.inspection-booking')).toHaveCount(0)
+  })
+
+  test('BKL-110 服务配置为不显示时，巡检详情隐藏主按钮', async ({ page }) => {
+    await page.route('**' + DETAIL_PATH + '?*', async route => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...await response.json(), primaryAction: 'NONE' } })
+    })
+    await page.goto(DETAIL_URL)
+    await expect(page.locator('.inspection-service-detail__content')).toBeVisible()
+    await expect(page.locator('.service-detail-bottom-bar__secondary')).toBeVisible()
+    await expect(page.locator('.service-detail-bottom-bar__primary')).toHaveCount(0)
   })
 
   test('BKL-109 直接打开 M04 时，标记不可用的服务不给表单', async ({ page, request }) => {

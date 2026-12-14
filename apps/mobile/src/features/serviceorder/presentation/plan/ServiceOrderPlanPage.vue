@@ -126,12 +126,12 @@ function openProvider(providerId: string): void {
           </view>
           <view v-if="!order.plan" class="so-plan__waiting" data-testid="service-order-plan-waiting">
             <LineIcon name="clock" :size="14" color="#ff6a00" :stroke-width="2.4" />
-            <text class="so-plan__waiting-text">服务商正在出方案，出方案后在这里核对并确认；下面是选定的报价</text>
+            <text class="so-plan__waiting-text">{{ order.requestedVisitAt ? '预约已提交，服务商回复后在这里核对时间和费用' : '服务商正在出方案，你可以先核对已选定的报价' }}</text>
           </view>
         </view>
 
         <view class="so-plan__card so-plan__lines" data-testid="service-order-plan-lines">
-          <text class="so-plan__card-title so-plan__card-title--tight">报价明细</text>
+          <text class="so-plan__card-title so-plan__card-title--tight">{{ order.requestedVisitAt ? '服务费用' : '报价明细' }}</text>
           <view v-for="line in view.lines" :key="line.key" class="so-plan__line" data-testid="service-order-plan-line">
             <text class="so-plan__line-name">{{ line.name }}</text>
             <text class="so-plan__line-qty">{{ line.quantity }}</text>
@@ -232,7 +232,7 @@ function openProvider(providerId: string): void {
 
         <view v-else class="so-plan__status" role="status" data-testid="service-order-plan-status">
           <text class="so-plan__status-title">订单已{{ order.status === 'TERMINATED' ? '终止' : '取消' }}</text>
-          <text class="so-plan__status-text">需要服务时请重新发布需求</text>
+          <text class="so-plan__status-text">{{ order.sourceServiceId ? '如需再次办理，可回到服务详情查看当前办理方式' : '需要服务时可重新发布需求' }}</text>
         </view>
 
         <view class="so-plan__actions">

@@ -14,8 +14,10 @@ import org.apache.ibatis.annotations.Update;
 public interface ReservationPersistenceMapper {
     @Select("""
             SELECT b.demand_id, '巡检需求' AS title, b.quote_id, b.quote_version, b.provider_id, b.provider_name,
-                   b.amount_minor, b.summary, d.city_code, d.address, d.scope_text AS scope
+                   b.amount_minor, b.summary, d.city_code, d.address, d.scope_text AS scope, q.schedule_text,
+                   q.duration_days, q.deliverables_text, q.report_hours, q.archive_days, q.first_visit_date
             FROM demand_inspection_booking b JOIN demand d ON d.id = b.demand_id
+            JOIN demand_quote q ON q.id = b.quote_id AND q.quote_version = b.quote_version
             WHERE b.reservation_id = #{reservationId}
             """)
     Optional<InspectionDemandSource> findDemandSource(
@@ -51,7 +53,7 @@ public interface ReservationPersistenceMapper {
               AND service.price_mode IS NOT NULL
               AND service.currency IS NOT NULL
               AND service.availability IN ('AVAILABLE', 'RESERVABLE')
-              AND service.primary_action IN ('CONSULT', 'RESERVE', 'REQUEST_QUOTE')
+              AND service.primary_action = 'RESERVE'
               AND (
                   service.price_mode = 'PROJECT_QUOTE'
                   OR service.starting_amount_minor IS NOT NULL
@@ -159,7 +161,7 @@ public interface ReservationPersistenceMapper {
                    p.id current_plan_id,
                    o.id service_order_id,
                    o.status service_order_status,
-                   p.total_amount_minor quote_amount_minor,
+                   COALESCE(p.total_amount_minor, source.amount_minor) quote_amount_minor,
                    COALESCE(v.visit_count, 0) visit_count,
                    COALESCE(v.accepted_visit_count, 0) accepted_visit_count,
                    v.next_visit_date,
@@ -178,6 +180,7 @@ public interface ReservationPersistenceMapper {
                     WHERE change.service_order_id = o.id
                       AND change.status = 'REQUESTED') pending_reschedule_count
             FROM inspection_reservation r
+            LEFT JOIN demand_inspection_booking source ON source.reservation_id = r.id
             -- S4-4：订单卡头行的服务商名和“资质已审核”；历史订单不按机构现在的状态隐藏。
             LEFT JOIN identity_organization provider
               ON provider.id = r.provider_id
@@ -310,7 +313,7 @@ public interface ReservationPersistenceMapper {
 
     /** S3-2 服务商工作台：分给本机构（provider_id）的巡检预约，阶段推导和客户订单相同。 */
     @Select(RESERVATION_SUMMARY_SELECT + """
-            WHERE r.provider_id = #{providerId}
+            WHERE r.provider_id = #{providerId} AND r.service_id IS NOT NULL
               AND (#{stage} = 'ALL' OR lifecycle.stage = #{stage})
             ORDER BY lifecycle_updated_at DESC, r.id DESC
             LIMIT #{limit} OFFSET #{offset}
@@ -330,7 +333,7 @@ public interface ReservationPersistenceMapper {
             @Param("reservationId") UUID reservationId);
 
     @Select(RESERVATION_STAGE_PROJECTION + """
-                WHERE r.provider_id = #{providerId}
+                WHERE r.provider_id = #{providerId} AND r.service_id IS NOT NULL
             """ + RESERVATION_STAGE_COUNTS)
     CustomerReservationCountsRow countProviderReservations(
             @Param("providerId") UUID providerId);

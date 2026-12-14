@@ -240,7 +240,7 @@ const isCancelled = computed(() => {
   return currentReservation !== null && currentReservation.status === 'CANCELLED'
 })
 const footerMode = computed(() => getSubmittedBookingFooterMode(reservation.value))
-const headerTitle = computed(() => getSubmittedBookingHeaderTitle(reservation.value, openedFromOrderList.value))
+const headerTitle = computed(() => reservation.value?.demandSource ? '需求履约进度' : getSubmittedBookingHeaderTitle(reservation.value, openedFromOrderList.value))
 const showCustomerContact = computed(() => footerMode.value === 'CONTACT_AND_PRIMARY')
 const canCancel = computed(() =>
   reservation.value !== null
@@ -340,7 +340,9 @@ function showCustomerService(): void {
     uni.showToast({ title: '客服能力由平台统一接入', icon: 'none' })
     return
   }
-  const card = { type: 'INSPECTION_SERVICE' as const, refId: current.serviceId, title: current.serviceTitle, subtitle: `预约单 ${current.reservationNo}` }
+  const card = current.demandSource
+    ? { type: 'DEMAND' as const, refId: current.demandSource.demandId, title: current.demandSource.title, subtitle: current.serviceTitle }
+    : current.serviceId ? { type: 'INSPECTION_SERVICE' as const, refId: current.serviceId, title: current.serviceTitle, subtitle: '预约单 ' + current.reservationNo } : null
   if (current.providerId) openSupportChat({ kind: 'PROVIDER', organizationId: current.providerId }, card)
   else openSupportChat({ kind: 'PLATFORM' }, card)
 }
@@ -358,22 +360,24 @@ const isPlanConfirmed = computed(() => isPlanPublished.value && plan.value?.stat
 const statusChip = computed(() => {
   if (isCancelled.value) return '已取消'
   if (isPlanConfirmed.value) return '已确认'
-  return isPlanPublished.value ? '待确认' : '待方案'
+  return isPlanPublished.value ? '待确认' : reservation.value?.demandSource ? '待安排进场' : '待方案'
 })
 const statusTitle = computed(() => {
   if (isCancelled.value) return '订单已取消'
-  if (isPlanConfirmed.value) return '方案已确认'
+  if (isPlanConfirmed.value) return reservation.value?.demandSource ? '进场安排已确认' : '方案已确认'
+  if (reservation.value?.demandSource) return isPlanPublished.value ? '进场安排已发布' : '现场信息已提交'
   return isPlanPublished.value ? '方案已发布' : '需求已提交'
 })
 const statusCopy = computed(() => {
   if (isCancelled.value) return '本次服务已停止安排，订单记录将继续保留'
   if (isPlanConfirmed.value) return '服务商正在安排巡检，进度可在服务履约中查看'
   if (isPlanPublished.value) {
+    const sent = reservation.value?.demandSource ? '服务商已发来进场安排' : '服务商已发布方案'
     return plan.value?.validUntil
-      ? `服务商已发布方案，请在 ${formatMonthDayTime(plan.value.validUntil)} 前确认`
-      : '服务商已发布方案，请尽快确认'
+      ? `${sent}，请在 ${formatMonthDayTime(plan.value.validUntil)} 前确认`
+      : `${sent}，请尽快确认`
   }
-  return '等待服务商确认，方案确认前不收费'
+  return reservation.value?.demandSource ? '现场信息已提交，等待中选服务商发来进场安排' : '等待服务商确认，方案确认前不收费'
 })
 const copied = ref(false)
 const SLOT_LABELS: Record<string, string> = { MORNING: '上午', AFTERNOON: '下午', EVENING: '晚上' }
@@ -383,12 +387,12 @@ const servicePicture = computed(() => reservation.value
 const detailRows = computed(() => {
   const current = reservation.value
   if (!current) return []
-  const date = current.preferredServiceDate.slice(5).replace('-', '/')
-  const slot = SLOT_LABELS[current.preferredTimeSlotCode] ?? ''
+  const date = current.preferredServiceDate?.slice(5).replace('-', '/')
+  const slot = current.preferredTimeSlotCode ? SLOT_LABELS[current.preferredTimeSlotCode] : ''
   return [
     { key: 'location', label: '巡检地点', value: current.location.address },
     ...(current.lineLengthMeters == null ? [] : [{ key: 'length', label: '线路长度', value: formatLength(current.lineLengthMeters) }]),
-    { key: 'time', label: '期望时间', value: slot ? `${date} ${slot}` : date },
+    ...(date ? [{ key: 'time', label: '期望时间', value: slot ? `${date} ${slot}` : date }] : []),
     ...(current.inspectionItems.length
       ? [{ key: 'items', label: '巡检项目', value: current.inspectionItems.map((item) => item.label).join('、') }]
       : []),
@@ -400,16 +404,18 @@ const progressSteps = computed(() => {
   const current = reservation.value
   if (!current) return []
   const published = isPlanPublished.value
+  const arrange = current.demandSource ? '服务商安排进场' : '服务商确认需求'
+  const confirm = current.demandSource ? '确认进场安排' : '确认方案与报价'
   const steps: Array<{ title: string; note: string; state: StepState }> = [
-    { title: '需求已提交', note: formatMonthDayTime(current.submittedAt), state: 'done' },
+    { title: current.demandSource ? '现场信息已提交' : '需求已提交', note: formatMonthDayTime(current.submittedAt), state: 'done' },
     published
-      ? { title: '服务商确认需求', note: plan.value?.publishedAt ? formatMonthDayTime(plan.value.publishedAt) : '', state: 'done' }
-      : { title: '服务商确认需求', note: '等待联系', state: 'current' },
+      ? { title: arrange, note: plan.value?.publishedAt ? formatMonthDayTime(plan.value.publishedAt) : '', state: 'done' }
+      : { title: arrange, note: '等待联系', state: 'current' },
     isPlanConfirmed.value
-      ? { title: '确认方案与报价', note: plan.value?.confirmedAt ? formatMonthDayTime(plan.value.confirmedAt) : '', state: 'done' }
+      ? { title: confirm, note: plan.value?.confirmedAt ? formatMonthDayTime(plan.value.confirmedAt) : '', state: 'done' }
       : published
-        ? { title: '确认方案与报价', note: '等待你确认', state: 'current' }
-        : { title: '确认方案与报价', note: '', state: 'todo' },
+        ? { title: confirm, note: '等待你确认', state: 'current' }
+        : { title: confirm, note: '', state: 'todo' },
     { title: '现场巡检与报告交付', note: '', state: isPlanConfirmed.value ? 'current' : 'todo' },
   ]
   return steps
@@ -431,7 +437,7 @@ function copyNumber(): void {
 const currentCityStore = useCurrentCityStore()
 function openService(): void {
   const current = reservation.value
-  if (!current) return
+  if (!current?.serviceId) return
   uni.navigateTo({ url: buildInspectionDetailUrl(current.serviceId, current.cityCode || currentCityStore.currentCity?.code || '') })
 }
 </script>
@@ -454,19 +460,22 @@ function openService(): void {
           </view>
         </view>
         <view class="booking-submitted__number">
-          <text class="booking-submitted__number-label">预约编号</text>
+          <text class="booking-submitted__number-label">{{ reservation.demandSource ? '履约编号' : '预约编号' }}</text>
           <text class="booking-submitted__number-value">{{ reservation.reservationNo }}</text>
           <button :class="['booking-submitted__copy-button', { 'booking-submitted__copy-button--done': copied }]" data-testid="booking-submitted-copy" @click="copyNumber">{{ copied ? '已复制' : '复制' }}</button>
         </view>
         <text class="booking-submitted__time">提交时间：{{ formatMonthDayTime(reservation.submittedAt) }}</text>
       </view>
       <view class="booking-submitted__card app-card">
-        <text class="booking-submitted__card-title">预约信息</text>
+        <text class="booking-submitted__card-title">{{ reservation.demandSource ? '需求与现场信息' : '预约信息' }}</text>
         <template v-if="reservation.demandSource">
           <view class="booking-submitted__detail-row"><text>来源需求</text><text>{{ reservation.demandSource.title }}</text></view>
           <view class="booking-submitted__detail-row"><text>选定报价</text><text>{{ reservation.demandSource.providerName }} · v{{ reservation.demandSource.quoteVersion }} · {{ formatDemandAmount(reservation.demandSource.amountMinor) }}</text></view>
+          <view class="booking-submitted__detail-row"><text>作业方式</text><text>{{ reservation.demandSource.summary }}</text></view>
+          <view v-if="reservation.demandSource.scheduleText" class="booking-submitted__detail-row"><text>进场承诺</text><text>{{ reservation.demandSource.scheduleText }}</text></view>
+          <view v-if="reservation.demandSource.deliverablesText" class="booking-submitted__detail-row"><text>交付物</text><text>{{ reservation.demandSource.deliverablesText }}</text></view>
         </template>
-        <view class="booking-submitted__service" data-testid="booking-submitted-service" @click="openService">
+        <view v-if="!reservation.demandSource && reservation.serviceId" class="booking-submitted__service" data-testid="booking-submitted-service" @click="openService">
           <image class="booking-submitted__service-picture" :src="servicePicture" mode="aspectFill" />
           <text class="booking-submitted__service-title">{{ reservation.serviceTitle }}</text>
           <LineIcon name="chevronRight" :size="16" color="#91a0b4" :stroke-width="2.4" />
@@ -503,7 +512,7 @@ function openService(): void {
     </main>
     <view class="booking-submitted__footer" :class="{ 'booking-submitted__footer--single': footerMode === 'RETURN_ORDERS_ONLY' }">
       <button v-if="showCustomerContact" class="booking-submitted__contact" @click="showCustomerService"><LineIcon name="chat" :size="22" color="#536178" /><text>联系服务商</text></button>
-      <button class="booking-submitted__primary" @click="handlePrimaryAction">{{ isCancelled ? '返回订单' : (reservation?.currentPlanId ? '查看服务方案' : '返回订单') }}</button>
+      <button class="booking-submitted__primary" @click="handlePrimaryAction">{{ isCancelled ? '返回订单' : (reservation?.currentPlanId ? (reservation.demandSource ? '查看进场安排' : '查看服务方案') : '返回订单') }}</button>
     </view>
   </view>
 </template>

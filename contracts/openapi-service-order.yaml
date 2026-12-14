@@ -1,11 +1,11 @@
 openapi: "3.1.0"
 info:
   title: "Service Order API"
-  version: "1.1.0"
+  version: "1.3.0"
   description: |-
     1.1.0：已付款订单可按次派发飞行作业（接口见 openapi-inspection-pilot.yaml）。服务商操作员确认整单开工后，飞手才能开始现场作业；交付前所有作业应已完成或撤销。
     1.0.0（2026-11-23，S4-3，docs/redesign/08-后续开发计划.md §5“S4-3”，规则见 docs/redesign/03-App实现任务计划.md §28）：
-    通用服务订单——航拍、测绘、设备维护、技术支持四类需求选定报价之后的方案确认、付款、履约、交付与验收。
+    通用服务订单覆盖航拍、测绘、设备维护、技术支持的中选报价和目录直接预约。客户确认方案后付款，服务商开工、交付，客户验收。
     巡检有自己的预约、方案和多次巡检流程（contracts/openapi-inspection-service-flow.yaml），不走这里。
 
     Every route needs a login (bearer JWT) except downloadServiceOrderFile, which is opened by the browser with the short-lived
@@ -36,6 +36,9 @@ info:
       （terminateServiceOrder），写退款金额（0 到实付）和原因 → TERMINATED，金额大于 0 时原路退款。
       关闭、取消之后才到账的付款，交易模块整笔自动原路退回。
     - 服务商看到的客户只有组织名（企业下单时）和经办人显示名，没有手机号和账号。
+
+    目录直接预约（四类专业服务）：客户指定服务、城市、地点、服务要求和期望服务时间。服务商回复确切时间、费用和交付约定，
+    客户确认后进入相同的付款及履约流程。直接预约没有需求、报价或初始合同金额；中选报价订单仍锁定报价总额。
 
     Bodies are returned bare, errors use the shared ApiError, like the other contracts.
 servers:
@@ -69,6 +72,41 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/v1/service-orders/bookings:
+    post:
+      operationId: createDirectServiceBooking
+      summary: 预约指定服务，由所属服务商回复时间和费用
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServiceBookingRequest" }
+      responses:
+        "201":
+          description: 已创建预约
+          headers:
+            ETag: { $ref: "#/components/headers/OrderETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceOrder" }
+        "200":
+          description: 同账号重试，返回原预约
+          headers:
+            ETag: { $ref: "#/components/headers/OrderETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServiceOrder" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/v1/service-orders/{orderId}:
     get:
       operationId: "getMyServiceOrder"
@@ -725,6 +763,7 @@ components:
             $ref: "#/components/schemas/ApiError"
     Conflict:
       description: >-
+        SERVICE_ORDER_BOOKING_UNAVAILABLE 表示服务已下架、超出覆盖城市或已调整办理方式。SERVICE_ORDER_BOOKING_KEY_REUSED 表示重复使用的预约键对应另一份申请。
         SERVICE_ORDER_STATE_INVALID：现在的状态不能做这个操作；SERVICE_ORDER_PLAN_CHANGED：确认的方案不是最新一版；
         SERVICE_ORDER_DELIVERY_CHANGED：验收或退回的不是最近一次待验收的交付；SERVICE_ORDER_PAYMENT_UNAVAILABLE：服务商不能在线收款；
         SERVICE_ORDER_REFUND_NOT_ALLOWED：交易模块不能为这张单退款（比如退款金额超过实付）。
@@ -807,6 +846,8 @@ components:
       type: "string"
       enum:
         - "SERVICE_ORDER_STATE_INVALID"
+        - "SERVICE_ORDER_BOOKING_UNAVAILABLE"
+        - "SERVICE_ORDER_BOOKING_KEY_REUSED"
         - "SERVICE_ORDER_VERSION_CONFLICT"
         - "SERVICE_ORDER_PLAN_CHANGED"
         - "SERVICE_ORDER_DELIVERY_CHANGED"
@@ -1094,7 +1135,7 @@ components:
         - "refunds"
       properties:
         amountMinor:
-          type: "integer"
+          type: ["integer", "null"]
           format: "int64"
           minimum: 1
           description: "应付金额（合同金额），一次付清"
@@ -1268,6 +1309,7 @@ components:
         - "status"
         - "type"
         - "title"
+        - "sourceServiceId"
         - "demandId"
         - "customer"
         - "provider"
@@ -1292,6 +1334,7 @@ components:
         - "actions"
         - "createdAt"
         - "updatedAt"
+        - "requestedVisitAt"
         - "version"
       properties:
         orderId:
@@ -1307,8 +1350,12 @@ components:
         title:
           type: "string"
           description: "需求标题，比如“航拍需求”"
+        sourceServiceId:
+          type: ["string", "null"]
+          format: uuid
+          description: 定向询价或目录直接预约的来源服务，title 与 provider 为当时的快照。常规需求订单为空。
         demandId:
-          type: "string"
+          type: ["string", "null"]
           format: "uuid"
         customer:
           $ref: "#/components/schemas/ServiceOrderCustomer"
@@ -1331,18 +1378,20 @@ components:
           format: "date"
           description: "期望完成日期；为空表示时间可协商"
         amountMinor:
-          type: "integer"
+          type: ["integer", "null"]
           format: "int64"
           minimum: 1
-          description: "合同金额（选定报价的总价）"
+          description: "合同金额（中选报价总价或预约回复金额，服务商回复预约前为空）"
         lines:
           type: "array"
-          minItems: 1
+          minItems: 0
           items:
             $ref: "#/components/schemas/ServiceOrderLine"
           description: "报价明细（方案明细同此）"
         quote:
-          $ref: "#/components/schemas/ServiceOrderQuote"
+          anyOf:
+            - $ref: "#/components/schemas/ServiceOrderQuote"
+            - type: "null"
         plan:
           anyOf:
             - $ref: "#/components/schemas/ServiceOrderPlan"
@@ -1394,6 +1443,10 @@ components:
         createdAt:
           type: "string"
           format: "date-time"
+        requestedVisitAt:
+          type: ["string", "null"]
+          format: date-time
+          description: 目录直接预约的期望时间。选定报价产生的订单为空。
         updatedAt:
           type: "string"
           format: "date-time"
@@ -1419,6 +1472,7 @@ components:
         - "latestDeliveryAt"
         - "createdAt"
         - "updatedAt"
+        - "requestedVisitAt"
       properties:
         orderId:
           type: "string"
@@ -1440,7 +1494,7 @@ components:
         provider:
           $ref: "#/components/schemas/ServiceOrderProvider"
         amountMinor:
-          type: "integer"
+          type: ["integer", "null"]
           format: "int64"
           minimum: 1
         planVersion:
@@ -1460,6 +1514,10 @@ components:
         createdAt:
           type: "string"
           format: "date-time"
+        requestedVisitAt:
+          type: ["string", "null"]
+          format: date-time
+          description: 目录直接预约的期望时间。选定报价产生的订单为空。
         updatedAt:
           type: "string"
           format: "date-time"
@@ -1572,6 +1630,16 @@ components:
           type: "string"
           minLength: 1
           maxLength: 200
+    ServiceBookingRequest:
+      type: object
+      additionalProperties: false
+      required: [serviceId, cityCode, address, scope, requestedVisitAt]
+      properties:
+        serviceId: { type: string, format: uuid }
+        cityCode: { type: string, maxLength: 16 }
+        address: { type: string, maxLength: 80 }
+        scope: { type: string, maxLength: 60 }
+        requestedVisitAt: { type: string, format: date-time }
     PlanRequest:
       type: "object"
       additionalProperties: false
@@ -1579,6 +1647,12 @@ components:
         - "schedule"
         - "terms"
       properties:
+        amountMinor:
+          type: ["integer", "null"]
+          format: int64
+          minimum: 1
+          maximum: 10000000000
+          description: 直接预约回复的总费用（分）。中选订单按选定报价计价。
         schedule:
           type: "string"
           minLength: 1

@@ -212,6 +212,7 @@ describe('delivery page (DeliveryOne)', () => {
     ])
     expect(serviceAcceptedLine(orderIn('COMPLETED').deliveries[0])).toBe('11/27 10:00 · 王女士 · 验收记录已留存')
     expect(serviceArchiveNote(order)).toBe('影像存档按交付约定保存 90 天')
+    if (!order.quote) throw new Error('Expected a quoted order')
     expect(serviceArchiveNote({ ...order, quote: { ...order.quote, archiveDays: 0 } })).toBeNull()
   })
 
