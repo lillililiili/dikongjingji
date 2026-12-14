@@ -24,8 +24,10 @@ import org.junit.jupiter.api.Test;
  */
 class ContentVideoMapperContractTest {
 
+    private static final String NOT_SUSPENDED_AUTHOR = "AND NOT EXISTS (SELECT 1 FROM identity_organization suspended"
+            + " WHERE suspended.id = a.author_org_id AND suspended.listing_suspended)";
     private static final String VISIBLE_VIDEO = "a.kind = 'VIDEO' AND a.status = 'PUBLISHED'"
-            + " AND a.published_at <= #{now} AND a.city_code = #{cityCode}";
+            + " AND a.published_at <= #{now} AND a.city_code = #{cityCode} " + NOT_SUSPENDED_AUTHOR;
     private static final String ORDER = "ORDER BY a.video_rank DESC, a.published_at DESC, a.id DESC";
 
     @Test
@@ -70,9 +72,10 @@ class ContentVideoMapperContractTest {
                 .contains("WHERE " + VISIBLE_VIDEO)
                 .contains("(a.video_rank, a.published_at, a.id) > (#{beforeRank}, #{beforePublishedAt}, #{beforeId})")
                 .endsWith("ORDER BY a.video_rank ASC, a.published_at ASC, a.id ASC LIMIT #{limit}");
-        // 写操作和评论列表看的是“已发布的视频”，不看城市。
+        // 写操作和评论列表看的是“已发布的视频”（不看城市，但排除挂起机构）；关注也排除挂起机构。
         assertThat(normalized(sql("findPublishedVideo"))).contains("a.kind = 'VIDEO' AND a.status = 'PUBLISHED'"
-                + " AND a.published_at <= #{now}").doesNotContain("city_code");
+                + " AND a.published_at <= #{now} " + NOT_SUSPENDED_AUTHOR).doesNotContain("city_code");
+        assertThat(normalized(sql("isPublishingOrganization"))).contains(NOT_SUSPENDED_AUTHOR);
         // 评论数只数没隐藏的；评论列表只给没隐藏的，新的在前。
         assertThat(normalized(ContentVideoMapper.VIDEO_COLUMNS)).contains("c.status = 'VISIBLE') AS comment_count");
         assertThat(normalized(sql("countVisibleComments"))).endsWith("AND c.status = 'VISIBLE'");

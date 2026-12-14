@@ -417,6 +417,34 @@ export function commentRefusal(error: unknown): string {
   return '发送失败，请检查网络后重试'
 }
 
+const PENDING_COMMENT_TTL_MS = 10 * 60_000
+let pendingCommentDraft: { videoId: string; draft: string; rejectedToken: string | null; expiresAt: number } | null = null
+
+export function stashPendingCommentDraft(
+  videoId: string,
+  draft: string,
+  rejectedToken: string | null = null,
+  now = Date.now(),
+): void {
+  const text = sendableComment(draft)
+  if (videoId && text) pendingCommentDraft = { videoId, draft: text, rejectedToken, expiresAt: now + PENDING_COMMENT_TTL_MS }
+}
+
+export function takePendingCommentDraft(
+  videoId: string,
+  accessToken: string | null,
+  now = Date.now(),
+): string | null {
+  const entry = pendingCommentDraft
+  if (!entry || now > entry.expiresAt) {
+    pendingCommentDraft = null
+    return null
+  }
+  if (!accessToken || accessToken === entry.rejectedToken) return null
+  pendingCommentDraft = null
+  return entry.videoId === videoId ? entry.draft : null
+}
+
 export interface CommentSheetOptions {
   api: Pick<ContentVideoApi, 'loadComments' | 'postComment' | 'reportComment'>
   getAccessToken(): string | null
@@ -441,22 +469,28 @@ export interface CommentSheet {
 export function createCommentSheet(options: CommentSheetOptions): CommentSheet {
   const size = options.pageSize ?? CONTENT_COMMENT_PAGE_SIZE
   let revision = 0
+  let opening: Promise<void> = Promise.resolve()
+  let sendingNow = false
   // A comment that failed keeps its key: sending the same text again cannot post it twice.
   let pending: { videoId: string; text: string; key: string } | null = null
 
   return {
-    async open(videoId) {
+    open(videoId) {
       const requested = ++revision
+      sendingNow = false
       options.setState(emptyCommentSheet(videoId))
-      try {
-        const page = await options.api.loadComments(videoId, 1, size, options.getAccessToken())
-        if (requested !== revision) return
-        options.setState({ ...emptyCommentSheet(videoId), status: 'ready', items: page.items, total: page.total,
-          hasMore: page.hasMore, page: 1 })
-      } catch {
-        if (requested !== revision) return
-        options.setState({ ...emptyCommentSheet(videoId), status: 'error' })
-      }
+      opening = (async () => {
+        try {
+          const page = await options.api.loadComments(videoId, 1, size, options.getAccessToken())
+          if (requested !== revision) return
+          options.setState({ ...emptyCommentSheet(videoId), status: 'ready', items: page.items, total: page.total,
+            hasMore: page.hasMore, page: 1, sending: sendingNow })
+        } catch {
+          if (requested !== revision) return
+          options.setState({ ...emptyCommentSheet(videoId), status: 'error', sending: sendingNow })
+        }
+      })()
+      return opening
     },
 
     async loadMore() {
@@ -483,50 +517,69 @@ export function createCommentSheet(options: CommentSheetOptions): CommentSheet {
     },
 
     async send(draft) {
-      const state = options.getState()
+      const initial = options.getState()
       const text = sendableComment(draft)
-      if (state.status !== 'ready' || !text) return false
+      if (!text || !initial.videoId) return false
       // The last one is still going out: say so rather than drop this one (the input keeps it).
-      if (state.sending) {
+      if (sendingNow || initial.sending) {
         options.notify('上一条还在发送，稍等一下再发')
         return false
       }
       const token = options.getAccessToken()
       if (!token) {
+        stashPendingCommentDraft(initial.videoId, text, null)
         options.onLoginRequired()
         return false
       }
-      if (!pending || pending.videoId !== state.videoId || pending.text !== text) {
-        pending = { videoId: state.videoId, text, key: options.createKey() }
-      }
       const requested = revision
-      options.setState({ ...state, sending: true, sendError: null })
+      sendingNow = true
       try {
-        const comment = await options.api.postComment(state.videoId, pending.key, text, token)
-        pending = null
-        if (requested !== revision) return true
-        const current = options.getState()
-        const fresh = !current.items.some((item) => item.commentId === comment.commentId)
-        options.setState({
-          ...current,
-          items: fresh ? [comment, ...current.items] : current.items,
-          total: current.total + (fresh ? 1 : 0),
-          sending: false,
-          sendError: null,
-        })
-        if (fresh) options.onPosted?.(state.videoId)
-        return true
-      } catch (error) {
-        // Refused for what it says: a new text gets a new key anyway; the same text is refused again.
-        if (codeOf(error) === 'CONTENT_COMMENT_BLOCKED') pending = null
-        if (requested !== revision) return false
-        if (statusOf(error) === 401) {
-          options.setState({ ...options.getState(), sending: false })
-          options.onLoginRequired()
+        if (initial.status === 'loading') {
+          options.setState({ ...initial, sending: true, sendError: null })
+          await opening
+          if (requested !== revision) return false
+        }
+        const state = options.getState()
+        if (!state.videoId || state.videoId !== initial.videoId) return false
+        if (state.status !== 'ready') {
+          if (state.sending) options.setState({ ...state, sending: false })
+          options.notify('评论加载失败，请先重新加载')
           return false
         }
-        options.setState({ ...options.getState(), sending: false, sendError: commentRefusal(error) })
-        return false
+        if (!pending || pending.videoId !== state.videoId || pending.text !== text) {
+          pending = { videoId: state.videoId, text, key: options.createKey() }
+        }
+        options.setState({ ...state, sending: true, sendError: null })
+        try {
+          const comment = await options.api.postComment(state.videoId, pending.key, text, token)
+          pending = null
+          if (requested !== revision) return true
+          const current = options.getState()
+          const fresh = !current.items.some((item) => item.commentId === comment.commentId)
+          options.setState({
+            ...current,
+            items: fresh ? [comment, ...current.items] : current.items,
+            total: current.total + (fresh ? 1 : 0),
+            sending: false,
+            sendError: null,
+          })
+          if (fresh) options.onPosted?.(state.videoId)
+          return true
+        } catch (error) {
+          // Refused for what it says: a new text gets a new key anyway; the same text is refused again.
+          if (codeOf(error) === 'CONTENT_COMMENT_BLOCKED') pending = null
+          if (requested !== revision) return false
+          if (statusOf(error) === 401) {
+            stashPendingCommentDraft(state.videoId, text, token)
+            options.setState({ ...options.getState(), sending: false })
+            options.onLoginRequired()
+            return false
+          }
+          options.setState({ ...options.getState(), sending: false, sendError: commentRefusal(error) })
+          return false
+        }
+      } finally {
+        if (requested === revision) sendingNow = false
       }
     },
 

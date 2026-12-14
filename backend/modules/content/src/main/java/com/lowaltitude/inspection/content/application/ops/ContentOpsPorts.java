@@ -13,7 +13,10 @@ public interface ContentOpsPorts {
         Optional<Organization> find(UUID organizationId);
     }
 
-    record Organization(UUID organizationId, String name, String type) {
+    record Organization(UUID organizationId, String name, String type, boolean listingSuspended) {
+        public Organization(UUID organizationId, String name, String type) {
+            this(organizationId, name, type, false);
+        }
     }
 
     /** 巡检模块的平台城市目录：可选城市的名称；编码不对、不存在或不可选时为空。 */

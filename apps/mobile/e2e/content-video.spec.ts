@@ -217,15 +217,26 @@ test.describe('发现页视频', () => {
     await expect(page).toHaveURL(/#\/pages\/service\/inspection\/login\?returnUrl=/)
     expect(loginReturnUrl(page)).toContain(`/pages/content/video-feed?cityCode=${CITY}&videoId=${DOG}`)
 
-    // 评论列表不登录也能看，发评论要登录。
+    // 评论列表不登录也能看，发评论要登录；登录回跳后自动重新展开评论面板并回填刚敲好的草稿。
+    const draftText = '机器狗夜间巡检续航多久？想了解具体参数'
     await openFeed(page, DOG)
     await page.getByTestId('video-feed-comments').click()
     await expect(page.getByTestId('video-comments')).toHaveAttribute('data-state', 'ready')
-    await page.getByTestId('video-comment-input').locator('textarea').fill('好看')
+    await page.getByTestId('video-comment-input').locator('textarea').fill(draftText)
     // uni H5 passes input events on every 100 ms: wait until 发送 is enabled before the click.
     await expect(page.getByTestId('video-comment-send')).not.toHaveAttribute('disabled', 'true')
     await page.getByTestId('video-comment-send').click()
     await expect(page).toHaveURL(/#\/pages\/service\/inspection\/login\?returnUrl=/)
+    await page.getByTestId('login-switch-mode').click()
+    await page.getByTestId('login-password-name').locator('input').fill(BUYER)
+    await page.getByTestId('login-password-value').locator('input').fill(devPassword())
+    await loginWithConsent(page, page.getByTestId('login-password-submit'))
+    await expect(page).toHaveURL(new RegExp(`#/pages/content/video-feed\\?cityCode=${CITY}&videoId=${DOG}`))
+    await expect(feed(page)).toHaveAttribute('data-video', DOG)
+    await expect(page.getByTestId('video-comments')).toHaveAttribute('data-state', 'ready')
+    await expect(page.getByTestId('video-comment-input').locator('textarea')).toHaveValue(draftText)
+    await expect(page.getByTestId('video-comment-send')).not.toHaveAttribute('disabled', 'true')
+    await page.evaluate(() => localStorage.clear())
 
     // 关注流要登录：从推荐视频切到“关注”再去登录，回跳不带原推荐视频 ID，未关注任何人时直接显示“还没有关注的作者”。
     await openFeed(page, DOG)

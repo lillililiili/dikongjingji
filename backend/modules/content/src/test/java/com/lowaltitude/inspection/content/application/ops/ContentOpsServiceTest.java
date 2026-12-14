@@ -101,6 +101,66 @@ class ContentOpsServiceTest {
     }
 
     @Test
+    void suspendedOrganizationsCanKeepDraftsAndOfflineExistingContentButCannotPublish() {
+        String playUrl = "https://media.example.com/ops-media/video.mp4";
+        UUID liveArticle = service.createArticle(caseDraft(COVER, COVER), OPERATOR).articleId();
+        service.publishArticle(liveArticle, 0, null, OPERATOR);
+        UUID liveVideo = service.createVideo(video(COVER, playUrl), OPERATOR).videoId();
+        service.publishVideo(liveVideo, 0, null, OPERATOR);
+        UUID livePlatformTopic = service.createTopic(topic(COVER, List.of(), List.of()), OPERATOR).topicId();
+        service.publishTopic(livePlatformTopic, 0, OPERATOR);
+
+        organizations.put(EAGLE, new ContentOpsPorts.Organization(EAGLE, "鹰眼智能巡检", "PROVIDER", true));
+        organizations.put(ROBOT, new ContentOpsPorts.Organization(ROBOT, "示例机器人商家", "PROVIDER", true));
+
+        // 已上线内容原机构不变时，资质复核挂起期间仍允许修正文案；但把已上线内容改挂到另一家挂起机构必须 409 拦截。
+        assertThat(service.updateVideo(liveVideo, video(COVER, playUrl), 1, OPERATOR).version()).isEqualTo(2);
+        VideoDraft switchedVideo = new VideoDraft("4K 航拍黄河口", new AuthorDraft("MERCHANT", ROBOT, null), DONGYING,
+                COVER, true, 95, "LANDSCAPE", playUrl, "一句话说明", List.of("航拍"), 60, List.of());
+        assertThat(rejected(() -> service.updateVideo(liveVideo, switchedVideo, 2, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
+        ArticleDraft switchedArticle = new ArticleDraft("CASE", "案例", new AuthorDraft("MERCHANT", ROBOT, null),
+                DONGYING, COVER, true, List.of(new BlockDraft("PARAGRAPH", "正文", null, null, null, null)), List.of());
+        assertThat(rejected(() -> service.updateArticle(liveArticle, switchedArticle, 1, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
+        assertThat(rejected(() -> service.updateTopic(livePlatformTopic,
+                topic(COVER, List.of(), List.of(new MerchantItemDraft(KIT, ROBOT))), 1, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
+        TopicDraft switchedPublisherTopic = new TopicDraft("服务商专题", null, provider(EAGLE), DONGYING,
+                "2026-11-01", "2026-11-30", COVER, true, List.of(ACTIVITY), List.of(), List.of(), List.of());
+        assertThat(rejected(() -> service.updateTopic(livePlatformTopic, switchedPublisherTopic, 1, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
+
+        UUID articleDraft = service.createArticle(caseDraft(COVER, COVER), OPERATOR).articleId();
+        UUID videoDraft = service.createVideo(video(COVER, playUrl), OPERATOR).videoId();
+        UUID merchantTopic = service.createTopic(
+                topic(COVER, List.of(), List.of(new MerchantItemDraft(KIT, ROBOT))), OPERATOR).topicId();
+        assertThat(service.topic(merchantTopic).merchantItems()).hasSize(1);
+        UUID publisherTopic = service.createTopic(new TopicDraft("服务商专题", null, provider(EAGLE), DONGYING,
+                "2026-11-01", "2026-11-30", COVER, true, List.of(ACTIVITY), List.of(), List.of(), List.of()),
+                OPERATOR).topicId();
+
+        assertThat(rejected(() -> service.publishArticle(articleDraft, 0, null, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
+        assertThat(rejected(() -> service.publishVideo(videoDraft, 0, null, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
+        assertThat(rejected(() -> service.publishTopic(merchantTopic, 0, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
+        assertThat(rejected(() -> service.publishTopic(publisherTopic, 0, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
+
+        // 已上线后才进入挂起状态的视频仍允许正常下线；资质复核通过后草稿即可上线。
+        assertThat(service.offlineVideo(liveVideo, 2, OPERATOR).status()).isEqualTo(OpsContentStatus.OFFLINE);
+
+        organizations.put(EAGLE, new ContentOpsPorts.Organization(EAGLE, "鹰眼智能巡检", "PROVIDER", false));
+        organizations.put(ROBOT, new ContentOpsPorts.Organization(ROBOT, "示例机器人商家", "PROVIDER", false));
+        assertThat(service.publishArticle(articleDraft, 0, null, OPERATOR).status()).isEqualTo(OpsContentStatus.PUBLISHED);
+        assertThat(service.publishVideo(videoDraft, 0, null, OPERATOR).status()).isEqualTo(OpsContentStatus.PUBLISHED);
+        assertThat(service.publishTopic(merchantTopic, 0, OPERATOR).status()).isEqualTo(OpsContentStatus.PUBLISHED);
+        assertThat(service.publishTopic(publisherTopic, 0, OPERATOR).status()).isEqualTo(OpsContentStatus.PUBLISHED);
+    }
+
+    @Test
     void aNewArticleIsADraftWithEveryBlockTypeAndTheAuthorsNameSnapshot() {
         OpsArticleView created = service.createArticle(caseDraft(null, null), OPERATOR);
 
@@ -710,8 +770,13 @@ class ContentOpsServiceTest {
         }
 
         @Override
-        public List<TopicItemRow> findTopicItems(UUID topicId) {
+        public List<TopicItemRow> findOpsTopicItems(UUID topicId) {
             return topicItems.getOrDefault(topicId, List.of());
+        }
+
+        @Override
+        public List<TopicItemRow> findTopicItems(UUID topicId) {
+            throw new UnsupportedOperationException();
         }
 
         @Override

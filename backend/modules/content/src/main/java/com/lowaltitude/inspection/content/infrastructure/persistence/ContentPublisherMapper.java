@@ -19,6 +19,12 @@ public interface ContentPublisherMapper {
               AND c.status = 'PUBLISHED'
               AND c.published_at <= #{now}
               AND (c.city_code IS NULL OR c.city_code = #{cityCode})
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM identity_organization suspended
+                  WHERE suspended.id = c.author_org_id
+                    AND suspended.listing_suspended
+              )
             """;
 
     @Select("SELECT count(*) " + PUBLISHED)

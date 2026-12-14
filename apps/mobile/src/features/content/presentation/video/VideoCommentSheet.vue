@@ -16,7 +16,7 @@ import {
 // The comment panel of the stream (board VideoFeed): how many, newest first, the author's replies
 // marked 作者, 举报 on others' comments, and the input. The board's per-comment likes are not in this
 // step; nothing here counts views.
-const props = defineProps<{ state: CommentSheetState; count: number }>()
+const props = defineProps<{ state: CommentSheetState; count: number; initialDraft?: string }>()
 const emit = defineEmits<{
   close: []
   send: [text: string, done: (sent: boolean) => void]
@@ -25,11 +25,11 @@ const emit = defineEmits<{
   report: [commentId: string, reason: ContentCommentReportReason]
 }>()
 
-const draft = ref('')
+const draft = ref(props.initialDraft ?? '')
 const composerKey = ref(0)
 let staleDraft: { value: string; until: number } | null = null
 watch(() => props.state.videoId, () => {
-  draft.value = ''
+  draft.value = props.initialDraft ?? ''
   staleDraft = null
 })
 
@@ -91,7 +91,7 @@ function report(comment: ContentComment): void {
 </script>
 
 <template>
-  <view class="comments">
+  <view class="comments" @touchstart.stop @touchend.stop>
     <button class="comments__scrim" aria-label="关闭评论" data-testid="video-comments-scrim" @click="emit('close')" />
     <view class="comments__panel" role="dialog" aria-label="评论" data-testid="video-comments" :data-state="state.status">
       <view class="comments__head">

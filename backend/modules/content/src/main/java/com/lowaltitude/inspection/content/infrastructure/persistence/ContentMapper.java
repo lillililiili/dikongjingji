@@ -35,6 +35,12 @@ public interface ContentMapper {
             a.status = 'PUBLISHED'
               AND a.published_at <= #{now}
               AND (a.city_code IS NULL OR a.city_code = #{cityCode})
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM identity_organization suspended
+                  WHERE suspended.id = a.author_org_id
+                    AND suspended.listing_suspended
+              )
             """;
 
     /** 1.2.0：图文详情、相关内容和专题只给图文。 */
@@ -149,12 +155,22 @@ public interface ContentMapper {
             FROM content_topic t
             """;
 
+    String NOT_SUSPENDED_PUBLISHER = """
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM identity_organization suspended
+                  WHERE suspended.id = t.publisher_org_id
+                    AND suspended.listing_suspended
+              )
+            """;
+
     /** 这个城市今天正在进行的专题（含起止两天），新开始的在前。 */
     @Select(TOPIC_COLUMNS + """
             WHERE t.status = 'PUBLISHED'
               AND t.city_code = #{cityCode}
               AND t.starts_on <= #{today}
               AND t.ends_on >= #{today}
+            """ + NOT_SUSPENDED_PUBLISHER + """
             ORDER BY t.starts_on DESC, t.id ASC
             """)
     List<TopicRow> findCurrentTopics(@Param("cityCode") String cityCode, @Param("today") LocalDate today);
@@ -164,13 +180,19 @@ public interface ContentMapper {
             WHERE t.id = #{topicId}
               AND t.status = 'PUBLISHED'
               AND t.city_code = #{cityCode}
-            """)
+            """ + NOT_SUSPENDED_PUBLISHER)
     TopicRow findTopic(@Param("topicId") UUID topicId, @Param("cityCode") String cityCode);
 
     @Select("""
             SELECT i.item_type, i.item_id, i.merchant_org_id, i.merchant_name
             FROM content_topic_item i
             WHERE i.topic_id = #{topicId}
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM identity_organization suspended
+                  WHERE suspended.id = i.merchant_org_id
+                    AND suspended.listing_suspended
+              )
             ORDER BY i.sort_order ASC
             """)
     List<TopicItemRow> findTopicItems(@Param("topicId") UUID topicId);

@@ -380,6 +380,15 @@ public interface ContentOpsMapper {
     @Delete("DELETE FROM content_topic_item WHERE topic_id = #{topicId}")
     int deleteTopicItems(@Param("topicId") UUID topicId);
 
+    /** 运营端读专题条目不过滤挂起商家，避免编辑页丢失草稿或漏掉上线时的商家资质校验。 */
+    @Select("""
+            SELECT i.item_type, i.item_id, i.merchant_org_id, i.merchant_name
+            FROM content_topic_item i
+            WHERE i.topic_id = #{topicId}
+            ORDER BY i.sort_order ASC
+            """)
+    List<ContentMapper.TopicItemRow> findOpsTopicItems(@Param("topicId") UUID topicId);
+
     @Insert("""
             INSERT INTO content_topic_item (topic_id, sort_order, item_type, item_id, merchant_org_id, merchant_name)
             VALUES (#{topicId}, #{sortOrder}, #{itemType}, #{itemId}, #{merchantOrgId}, #{merchantName})

@@ -14,6 +14,7 @@ import {
   emptyCommentSheet,
   emptyVideoFeed,
   loginVideoId,
+  takePendingCommentDraft,
   type CommentSheetState,
   type VideoFeedState,
 } from '../../application/video-feed-session'
@@ -61,6 +62,7 @@ const PLAYER_ID = 'content-video-feed-player'
 const instance = getCurrentInstance()
 const state = ref<VideoFeedState>(emptyVideoFeed(props.feed, props.cityCode, props.startVideoId))
 const comments = ref<CommentSheetState | null>(null)
+const commentDraft = ref('')
 const playing = ref(false)
 const playbackFailed = ref(false)
 const muted = ref(true)
@@ -160,9 +162,11 @@ function prev(): void {
 // A vertical swipe of more than 60 px steps through the stream (on top of the ↑ ↓ buttons).
 let touchStartY: number | null = null
 function onTouchStart(event: TouchEvent): void {
+  if (comments.value || shareTarget.value) { touchStartY = null; return }
   touchStartY = event.touches?.[0]?.clientY ?? null
 }
 function onTouchEnd(event: TouchEvent): void {
+  if (comments.value || shareTarget.value) { touchStartY = null; return }
   const endY = event.changedTouches?.[0]?.clientY
   if (touchStartY === null || endY === undefined) return
   const distance = endY - touchStartY
@@ -199,15 +203,16 @@ function openDetail(): void {
   if (current.value) emit('open', buildContentVideoUrl(current.value.videoId, props.cityCode))
 }
 
-function openComments(): void {
+function openComments(initialDraft?: string | Event): void {
   const video = current.value
   if (!video) return
+  commentDraft.value = typeof initialDraft === 'string' ? initialDraft : ''
   comments.value = emptyCommentSheet(video.videoId)
   void sheet.open(video.videoId)
 }
 
 function sendComment(text: string, done: (sent: boolean) => void): void {
-  void sheet.send(text).then(done)
+  void sheet.send(text).then((sent) => { if (sent) commentDraft.value = ''; done(sent) })
 }
 
 function share(): void {
@@ -277,7 +282,10 @@ watch(() => current.value?.videoId, (videoId) => {
   captionExpanded.value = false
   captionOverflow.value = false
   const video = current.value
-  if (!videoId || !video || videoId in entries.value) return
+  if (!videoId || !video) return
+  const restored = takePendingCommentDraft(videoId, props.getAccessToken())
+  if (restored) openComments(restored)
+  if (videoId in entries.value) return
   const first = video.refs[0]
   if (!first) {
     entries.value = { ...entries.value, [videoId]: null }
@@ -563,7 +571,8 @@ load(props.startVideoId, props.feed)
       v-if="comments && current"
       :state="comments"
       :count="current.commentCount"
-      @close="comments = null"
+      :initial-draft="commentDraft"
+      @close="comments = null; commentDraft = ''"
       @send="sendComment"
       @more="sheet.loadMore()"
       @retry="sheet.open(comments.videoId)"

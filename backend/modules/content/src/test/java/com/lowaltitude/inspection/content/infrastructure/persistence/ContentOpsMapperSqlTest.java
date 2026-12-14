@@ -101,6 +101,11 @@ class ContentOpsMapperSqlTest {
                 .containsExactlyElementsOf(fields(ContentOpsMapper.OpsArticleRow.class));
         assertThat(aliases(ContentOpsMapper.TOPIC_COLUMNS))
                 .containsExactlyElementsOf(fields(ContentOpsMapper.OpsTopicRow.class));
+        assertThat(aliases(sql("findOpsTopicItems")))
+                .containsExactlyElementsOf(fields(ContentMapper.TopicItemRow.class));
+        assertThat(normalized(sql("findOpsTopicItems")))
+                .doesNotContain("listing_suspended")
+                .endsWith("WHERE i.topic_id = #{topicId} ORDER BY i.sort_order ASC");
         assertThat(aliases(sql("findChanges"))).containsExactlyElementsOf(fields(ContentOpsMapper.ChangeRow.class));
     }
 
