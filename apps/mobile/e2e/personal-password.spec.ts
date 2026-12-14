@@ -4,7 +4,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test'
 
 import { field, forgetSentCodes, latestCode, mask, openSignedIn, randomPhone, signUpByApi } from './support/account-fixtures'
 import {
-  API, CITY, MERCHANT, addAddressByApi, apiLogin, databaseAvailable, offerId, psql,
+  API, BUYER, CITY, MERCHANT, addAddressByApi, apiLogin, databaseAvailable, devPassword, offerId, psql,
   readOrderByApi, submitOrderByApi,
 } from './support/trade-fixtures'
 
@@ -21,10 +21,10 @@ test.describe('个人账号两种登录方式', () => {
     await page.goto(loginRoute)
     await page.getByTestId('login-switch-mode').click()
     await page.getByTestId('login-register').click()
-    await field(page, 'login-phone').fill(phone)
+    await field(page, 'login-phone').fill('　' + phone + ' ')
     await page.getByTestId('login-send-code').click()
     await expect(page.getByTestId('login-send-code')).toContainText('秒后重新获取')
-    await field(page, 'login-code').fill(latestCode(phone))
+    await field(page, 'login-code').fill(' ' + latestCode(phone) + '\u00a0')
     await page.getByTestId('login-agreement').click()
     const signup = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/phone-login'))
     await page.getByTestId('login-phone-submit').click()
@@ -46,8 +46,8 @@ test.describe('个人账号两种登录方式', () => {
 
     await page.goto(loginRoute)
     await page.getByTestId('login-switch-mode').click()
-    await field(page, 'login-password-name').fill(phone)
-    await field(page, 'login-password-value').fill(password)
+    await field(page, 'login-password-name').fill('　' + phone + ' ')
+    await field(page, 'login-password-value').fill(' ' + password + '　')
     await page.getByTestId('login-agreement').click()
     const signed = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/phone-password-login'))
     await page.getByTestId('login-password-submit').click()
@@ -58,6 +58,57 @@ test.describe('个人账号两种登录方式', () => {
     expect(await readOrderByApi(request, nextSession, order.orderId)).toEqual(order)
     const addresses = await request.get(API + '/api/v1/account/addresses', { headers: nextSession.headers })
     expect((await addresses.json()).items.map((item: { addressId: string }) => item.addressId)).toContain(addressId)
+  })
+
+  test('用户名登录拒绝全空白密码，去掉首尾空白后回车也能登录', async ({ page }) => {
+    await page.goto('/#/pages/service/inspection/login?returnUrl=%2Fpages%2Fmine%2Findex')
+    await page.getByTestId('login-switch-mode').click()
+    await field(page, 'login-password-name').fill('　' + BUYER + ' ')
+    const password = field(page, 'login-password-value')
+    await password.fill('　\u00a0 ')
+    await page.getByTestId('login-agreement').click()
+    const requests: string[] = []
+    page.on('request', r => { if (r.url().endsWith('/api/v1/auth/login')) requests.push(r.method()) })
+    await page.getByTestId('login-password-submit').click()
+    await expect(page.getByText('请输入手机号或用户名和密码', { exact: true })).toBeVisible()
+    expect(requests).toHaveLength(0)
+    await password.fill('  ' + devPassword() + '\u00a0')
+    await password.press('Enter')
+    await expect(page.getByTestId('mine-page')).toBeVisible()
+    expect(requests).toEqual(['POST'])
+  })
+
+  test('手机号样式的用户名保留所选登录方式，密码中间的空格原样提交', async ({ page }) => {
+    const numericName = randomPhone()
+    await page.goto('/#/pages/service/inspection/login')
+    await page.getByTestId('login-switch-mode').click()
+    await field(page, 'login-password-name').fill('　' + numericName + ' ')
+    await page.getByTestId('login-numeric-username').click()
+    await field(page, 'login-password-value').fill('　Has Space1 ')
+    await page.getByTestId('login-agreement').click()
+    const response = page.waitForResponse(r => r.url().endsWith('/api/v1/auth/login'))
+    await page.getByTestId('login-password-submit').click()
+    const attempt = await response
+    expect(attempt.request().postDataJSON()).toMatchObject({ loginName: numericName, password: 'Has Space1' })
+    expect(attempt.status()).toBe(401)
+  })
+
+  test('短信登录在发送前拦下超长手机号、全空白或中间有空格的验证码', async ({ page }) => {
+    await page.goto('/#/pages/service/inspection/login')
+    const attempts: string[] = []
+    page.on('request', r => { if (/\/auth\/(sms-codes|phone-login)$/.test(r.url())) attempts.push(r.method()) })
+    const phone = randomPhone()
+    await field(page, 'login-phone').fill('　' + phone + '0 ')
+    await page.getByTestId('login-send-code').click()
+    await expect(page.getByText('请输入 11 位手机号', { exact: true })).toBeVisible()
+    await field(page, 'login-phone').fill('　' + phone + ' ')
+    await page.getByTestId('login-agreement').click()
+    for (const invalid of [' 　', ' 012 345　']) {
+      await field(page, 'login-code').fill(invalid)
+      await page.getByTestId('login-phone-submit').click()
+      await expect(page.getByText('请输入手机号和 6 位验证码', { exact: true })).toBeVisible()
+    }
+    expect(attempts).toEqual([])
   })
 
   test('PWD-002 在设置中补设密码，首次设置重复提交不会改写密码', async ({ page, request }) => {

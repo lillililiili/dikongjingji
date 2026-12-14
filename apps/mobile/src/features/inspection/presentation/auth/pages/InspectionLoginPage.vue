@@ -7,7 +7,7 @@ import { loginAfterPasswordUpdate } from '@/features/account/application/account
 import { currentLoginDevice } from '@/features/account/application/login-device'
 import { identityAccountApi } from '@/features/account/data/identity-account-api-client'
 import PersonalPasswordForm from '@/features/account/presentation/security/PersonalPasswordForm.vue'
-import { codeButtonText, digitsOnly, inputValue, isPhoneNumber, isSmsCode } from '@/features/account/domain/identity-account'
+import { codeButtonText, inputValue, isPhoneNumber, isSmsCode } from '@/features/account/domain/identity-account'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 
 import type { AgreementDoc } from '@/features/settings/domain/agreement'
@@ -32,7 +32,7 @@ interface LoginRouteQuery {
 const loginName = ref('')
 const password = ref('')
 const useNumericUsername = ref(false)
-watch(loginName, () => { useNumericUsername.value = false })
+watch(() => loginName.value.trim(), () => { useNumericUsername.value = false })
 const postSignup = ref<'offer' | 'setup' | null>(null)
 const setupSession = ref('')
 const recoveringPassword = ref(false)
@@ -53,14 +53,6 @@ const sendingCode = ref(false)
 let countdown: ReturnType<typeof setInterval> | null = null
 const cityStore = useCurrentCityStore()
 
-function onPhoneInput(event: Event): void {
-  phone.value = digitsOnly(inputValue(event), 11)
-}
-
-function onCodeInput(event: Event): void {
-  code.value = digitsOnly(inputValue(event), 6)
-}
-
 function startCountdown(seconds: number): void {
   secondsLeft.value = seconds
   if (countdown) clearInterval(countdown)
@@ -79,6 +71,7 @@ onUnmounted(() => {
 
 async function sendCode(): Promise<void> {
   if (sendingCode.value || secondsLeft.value > 0) return
+  phone.value = phone.value.trim()
   if (!isPhoneNumber(phone.value)) {
     errorMessage.value = '请输入 11 位手机号'
     return
@@ -96,8 +89,10 @@ async function sendCode(): Promise<void> {
   }
 }
 
-async function submitPhoneLogin(): Promise<void> {
+async function submitPhoneLogin(enteredCode = code.value): Promise<void> {
   if (isSubmitting.value || !agreementAccepted.value) return
+  phone.value = phone.value.trim()
+  code.value = enteredCode.trim()
   if (!isPhoneNumber(phone.value) || !isSmsCode(code.value)) {
     errorMessage.value = '请输入手机号和 6 位验证码'
     return
@@ -200,11 +195,16 @@ onBackPress(() => {
   return true
 })
 
-async function submitLogin(): Promise<void> {
+async function submitLogin(enteredPassword = password.value): Promise<void> {
   if (isSubmitting.value) return
-  const normalizedLoginName = loginName.value.trim()
-  if (!normalizedLoginName || !password.value) {
+  loginName.value = loginName.value.trim()
+  password.value = enteredPassword.trim()
+  if (!loginName.value || !password.value) {
     errorMessage.value = ACCOUNT_PREVIEW_ENABLED ? '请输入手机号或用户名和密码' : '请输入用户名和密码'
+    return
+  }
+  if (loginName.value.length > 80 || password.value.length > 256) {
+    errorMessage.value = loginName.value.length > 80 ? '用户名最多 80 个字符' : '密码最多 256 个字符'
     return
   }
   if (!agreementAccepted.value) {
@@ -216,9 +216,9 @@ async function submitLogin(): Promise<void> {
   errorMessage.value = ''
   try {
     const device = ACCOUNT_PREVIEW_ENABLED ? currentLoginDevice(cityStore.currentCity?.code ?? null) : undefined
-    const response = device && !useNumericUsername.value && isPhoneNumber(normalizedLoginName)
-      ? await identityAccountApi.loginWithPhonePassword(normalizedLoginName, password.value, device)
-      : await inspectionAuthApi.login(normalizedLoginName, password.value, device ? { ...device } : undefined)
+    const response = device && !useNumericUsername.value && isPhoneNumber(loginName.value)
+      ? await identityAccountApi.loginWithPhonePassword(loginName.value, password.value, device)
+      : await inspectionAuthApi.login(loginName.value, password.value, device ? { ...device } : undefined)
     saveBookingAuthSession(response)
     completeBookingAuthenticationRecovery()
     continueToProtectedPage()
@@ -296,27 +296,29 @@ function reauthenticate(): void {
           <text class="inspection-login__prefix">+86</text>
           <view class="inspection-login__divider" />
           <input
-            :value="phone"
-            type="number"
-            maxlength="11"
+            v-model="phone"
+            type="text"
+            inputmode="numeric"
+            :maxlength="-1"
             placeholder="请输入手机号"
             placeholder-class="inspection-login__placeholder"
             aria-label="手机号"
             data-testid="login-phone"
-            @input="onPhoneInput"
+            @blur="phone = inputValue($event).trim()"
           />
         </view>
         <view class="inspection-login__input inspection-login__input--soft inspection-login__input--code">
           <input
-            :value="code"
-            type="number"
-            maxlength="6"
+            v-model="code"
+            type="text"
+            inputmode="numeric"
+            :maxlength="-1"
             placeholder="请输入验证码"
             placeholder-class="inspection-login__placeholder"
             aria-label="验证码"
             data-testid="login-code"
-            @input="onCodeInput"
-            @confirm="submitPhoneLogin"
+            @blur="code = inputValue($event).trim()"
+            @confirm="submitPhoneLogin(inputValue($event))"
           />
           <button
             :class="['inspection-login__code', { 'inspection-login__code--wait': secondsLeft > 0 }]"
@@ -332,7 +334,7 @@ function reauthenticate(): void {
           :class="['inspection-login__submit', { 'inspection-login__submit--off': !agreementAccepted }]"
           :disabled="isSubmitting || !agreementAccepted"
           data-testid="login-phone-submit"
-          @click="submitPhoneLogin"
+          @click="submitPhoneLogin()"
         >
           {{ isSubmitting ? '正在登录…' : '登录' }}
         </button>
@@ -345,12 +347,13 @@ function reauthenticate(): void {
           <input
             v-model="loginName"
             type="text"
-            maxlength="80"
+            :maxlength="-1"
             :placeholder="ACCOUNT_PREVIEW_ENABLED ? '请输入手机号或用户名' : '请输入用户名'"
             placeholder-class="inspection-login__placeholder"
             :aria-label="ACCOUNT_PREVIEW_ENABLED ? '手机号或用户名' : '用户名'"
             data-testid="login-password-name"
             confirm-type="next"
+            @blur="loginName = inputValue($event).trim()"
           />
         </view>
         <view class="inspection-login__input">
@@ -359,13 +362,14 @@ function reauthenticate(): void {
             v-model="password"
             type="text"
             password
-            maxlength="256"
+            :maxlength="-1"
             placeholder="请输入密码"
             placeholder-class="inspection-login__placeholder"
             aria-label="密码"
             data-testid="login-password-value"
             confirm-type="done"
-            @confirm="submitLogin"
+            @blur="password = inputValue($event).trim()"
+            @confirm="submitLogin(inputValue($event))"
           />
         </view>
         <button v-if="ACCOUNT_PREVIEW_ENABLED && isPhoneNumber(loginName.trim())" class="inspection-login__other" data-testid="login-numeric-username" :disabled="isSubmitting" @click="useNumericUsername = !useNumericUsername">
@@ -376,7 +380,7 @@ function reauthenticate(): void {
           class="inspection-login__submit"
           data-testid="login-password-submit"
           :disabled="isSubmitting"
-          @click="submitLogin"
+          @click="submitLogin()"
         >
           {{ isSubmitting ? '正在登录…' : '登录' }}
         </button>

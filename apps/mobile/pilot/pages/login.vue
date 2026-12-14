@@ -2,6 +2,7 @@
 import { onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
+import { inputValue, isPhoneNumber } from '../../src/features/account/domain/identity-account'
 import { ApiRequestError } from '../../src/features/inspection/data/service-flow/uni-booking-http-client'
 import {
   getPilotProfile,
@@ -51,14 +52,20 @@ async function restore() {
   }
 }
 onShow(restore)
-async function submit() {
+async function submit(enteredPassword = password.value) {
   if (busy.value) return
-  if (!/^1[3-9]\d{9}$/.test(phone.value.trim())) {
+  phone.value = phone.value.trim()
+  password.value = enteredPassword.trim()
+  if (!isPhoneNumber(phone.value)) {
     error.value = '请输入服务商登记的 11 位手机号'
     return
   }
   if (!password.value) {
     error.value = '请输入密码'
+    return
+  }
+  if (password.value.length > 128) {
+    error.value = '密码最多 128 个字符'
     return
   }
   if (!agreed.value) {
@@ -109,14 +116,16 @@ const agreement = (doc: string) => uni.navigateTo({ url: '/pages/agreement?doc='
             <label for="phone" class="login-label">手机号</label>
             <view class="input-wrap">
               <text class="dial-code">+86</text>
-              <input id="phone" v-model="phone" class="login-input" type="number" maxlength="11"
+              <input id="phone" v-model="phone" class="login-input" type="text" inputmode="numeric" :maxlength="-1"
+                @blur="phone = inputValue($event).trim()"
                 placeholder="请输入服务商登记的手机号" placeholder-class="login-placeholder" />
             </view>
             <label for="password" class="login-label">密码</label>
             <view class="input-wrap">
               <view class="lock-mark" aria-hidden="true"><UniIcons type="locked" size="20" color="#58726d" /></view>
               <input id="password" v-model="password" class="login-input" :password="!visiblePassword"
-                maxlength="128" placeholder="请输入密码" placeholder-class="login-placeholder" @confirm="submit" />
+                :maxlength="-1" placeholder="请输入密码" placeholder-class="login-placeholder"
+                @blur="password = inputValue($event).trim()" @confirm="submit(inputValue($event))" />
               <button role="button" tabindex="0" class="eye-toggle" :aria-label="visiblePassword ? '隐藏密码' : '显示密码'"
                 :aria-pressed="visiblePassword" @click="visiblePassword = !visiblePassword">
                 <UniIcons :type="visiblePassword ? 'eye' : 'eye-slash'" size="21" color="#536d69" />
@@ -131,7 +140,7 @@ const agreement = (doc: string) => uni.navigateTo({ url: '/pages/agreement?doc='
               <button role="button" tabindex="0" class="terms-link" :disabled="busy" @click="agreement('PRIVACY_POLICY')">隐私政策</button>
             </view>
             <view v-if="error" class="error" role="alert">{{ error }}</view>
-            <button role="button" tabindex="0" class="primary enter-button" :disabled="busy" @click="submit">
+            <button role="button" tabindex="0" class="primary enter-button" :disabled="busy" @click="submit()">
               <text>{{ busy ? '正在验证…' : '登录飞手端' }}</text>
               <UniIcons type="arrowthinright" size="21" color="#ffffff" aria-hidden="true" />
             </button>

@@ -8,7 +8,7 @@ import loginBg from '@/assets/images/login-bg.jpg'
 import { useSessionStore } from '@/core/auth/session'
 import { errorMessage, isApiError } from '@/core/http/api-error'
 import { resolvePostLoginRedirect } from '@/core/navigation/guard'
-import { required } from '@/core/ui/form-rules'
+import { matches, required } from '@/core/ui/form-rules'
 import { organizationSignupEnabled } from '@/core/release/external-services'
 
 const session = useSessionStore()
@@ -39,17 +39,20 @@ async function retrySession(): Promise<void> {
 }
 
 const rules: FormRules = {
-  loginName: [required('用户名')],
-  password: [required('密码')],
+  loginName: [required('用户名'), matches(/^[\s\S]{1,80}$/, '用户名最多 80 个字符')],
+  password: [required('密码'), matches(/^[\s\S]{1,256}$/, '密码最多 256 个字符')],
 }
 
 async function submit(): Promise<void> {
   if (!formRef.value || submitting.value) return
-  if (!(await formRef.value.validate().catch(() => false))) return
+  form.loginName = form.loginName.trim()
+  form.password = form.password.trim()
+  const { loginName, password } = form
   submitting.value = true
   error.value = ''
   try {
-    const account = await session.login(form.loginName.trim(), form.password)
+    if (!(await formRef.value.validate().catch(() => false))) return
+    const account = await session.login(loginName, password)
     const destination = resolvePostLoginRedirect(
       (fullPath) => router.resolve(fullPath),
       route.query.redirect,
@@ -115,7 +118,7 @@ async function submit(): Promise<void> {
             <el-input
               v-model="form.loginName"
               autocomplete="username"
-              maxlength="80"
+              @blur="form.loginName = form.loginName.trim()"
               placeholder="请输入用户名"
               :prefix-icon="User"
             />
@@ -125,7 +128,7 @@ async function submit(): Promise<void> {
               v-model="form.password"
               type="password"
               autocomplete="current-password"
-              maxlength="256"
+              @blur="form.password = form.password.trim()"
               placeholder="请输入密码"
               :prefix-icon="Lock"
               show-password

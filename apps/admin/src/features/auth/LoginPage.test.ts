@@ -41,9 +41,11 @@ describe('登录页', () => {
     login.mockReset()
   })
 
-  it('没填就提交：显示必填提示，不调登录', async () => {
+  it.each(['', ' \u00a0　'])('未填写或只填空白时显示必填提示，不调登录 (%#)', async (blank) => {
     const { wrapper } = await mountAt('/login')
 
+    await wrapper.find('input[autocomplete="username"]').setValue(blank)
+    await wrapper.find('input[type="password"]').setValue(blank)
     await wrapper.find('form').trigger('submit')
     await settle()
 
@@ -58,13 +60,30 @@ describe('登录页', () => {
     login.mockResolvedValue({})
     const { wrapper, router } = await mountAt('/login?redirect=/cities')
 
-    await wrapper.find('input[autocomplete="username"]').setValue('  dev-operator ')
-    await wrapper.find('input[type="password"]').setValue('pw-123456789')
+    await wrapper.find('input[autocomplete="username"]').setValue('　dev operator ')
+    await wrapper.find('input[type="password"]').setValue('\u00a0pw 123456789　')
     await wrapper.find('form').trigger('submit')
     await settle()
 
-    expect(login).toHaveBeenCalledWith('dev-operator', 'pw-123456789')
+    expect(login).toHaveBeenCalledWith('dev operator', 'pw 123456789')
     expect(router.currentRoute.value.fullPath).toBe('/cities')
+    wrapper.unmount()
+  })
+
+  it('按去空白后的长度校验，超长账号不会被截成另一个账号', async () => {
+    login.mockResolvedValue({})
+    const { wrapper } = await mountAt('/login')
+    const name = wrapper.get('input[autocomplete="username"]')
+    const password = wrapper.get('input[type="password"]')
+    await name.setValue(' ' + 'a'.repeat(81) + ' ')
+    await password.setValue('　' + 'b'.repeat(256) + ' ')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('用户名最多 80 个字符'))
+    expect(login).not.toHaveBeenCalled()
+    await name.setValue('　' + 'a'.repeat(80) + ' ')
+    await wrapper.get('form').trigger('submit')
+    await settle()
+    expect(login).toHaveBeenCalledWith('a'.repeat(80), 'b'.repeat(256))
     wrapper.unmount()
   })
 
