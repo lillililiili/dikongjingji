@@ -22,7 +22,7 @@ public class ContentOpsPortsConfiguration {
     ContentOpsPorts.Organizations contentOpsOrganizations(IdentityOrganizationPort organizations) {
         return organizationId -> organizations.findActiveOrganization(organizationId)
                 .map(found -> new ContentOpsPorts.Organization(found.organizationId(), found.name(),
-                        found.organizationType()));
+                        found.organizationType(), found.listingSuspended()));
     }
 
     @Bean

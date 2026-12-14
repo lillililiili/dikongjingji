@@ -86,6 +86,8 @@ class OpsContentControllerTest {
     void rejectionsFollowTheContract() throws Exception {
         when(service.publishArticle(eq(ARTICLE), eq(3), any(), any())).thenThrow(
                 OpsException.incomplete(ContentOpsError.PUBLISH_INCOMPLETE, List.of("coverUrl", "imageUrl")));
+        when(service.publishVideo(eq(ARTICLE), eq(2), any(), any()))
+                .thenThrow(new OpsException(ContentOpsError.AUTHOR_NOT_QUALIFIED));
         when(service.offlineArticle(eq(ARTICLE), eq(3), any()))
                 .thenThrow(new OpsException(ContentOpsError.STATUS_CONFLICT));
         when(service.updateTopic(eq(ARTICLE), any(), eq(1), any()))
@@ -98,6 +100,10 @@ class OpsContentControllerTest {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("OPS_PUBLISH_INCOMPLETE"))
                 .andExpect(jsonPath("$.details.missing[1]").value("imageUrl"));
+        mockMvc.perform(post("/api/v1/ops/content/videos/{id}/publish", ARTICLE).principal(OpsTestSupport.operator())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":2}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("OPS_CONTENT_AUTHOR_NOT_QUALIFIED"));
         mockMvc.perform(post("/api/v1/ops/content/articles/{id}/offline", ARTICLE).principal(OpsTestSupport.operator())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"version\":3}"))
                 .andExpect(status().isConflict())

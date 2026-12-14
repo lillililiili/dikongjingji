@@ -11,6 +11,8 @@ public enum ContentOpsError implements OpsError {
     CITY_UNKNOWN(422, "OPS_CITY_UNKNOWN", "城市不在平台城市目录里"),
     /** 作者、发布方或发布商家不是在用的服务商类机构，或者案例写了平台署名。 */
     AUTHOR_INVALID(422, "OPS_CONTENT_AUTHOR_INVALID", "作者要是在用的服务商或商家；案例不能由平台发布"),
+    /** 作者、发布方或发布商家的资质没审核通过（身份迁移 V013 的 listing_suspended）。 */
+    AUTHOR_NOT_QUALIFIED(409, "OPS_CONTENT_AUTHOR_NOT_QUALIFIED", "作者、发布方或发布商家的资质还没审核通过，暂时不能上线"),
     /** 状态不允许这个操作（下线没上线的、上线已上线的）。 */
     STATUS_CONFLICT(409, "OPS_CONTENT_STATUS_CONFLICT", "内容当前的状态不能做这个操作"),
     NOT_DELETABLE(409, "OPS_CONTENT_NOT_DELETABLE", "请先下线内容，并确认未被未删除的专题引用后再删除"),

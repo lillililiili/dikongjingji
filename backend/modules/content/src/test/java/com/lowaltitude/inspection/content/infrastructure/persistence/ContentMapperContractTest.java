@@ -22,7 +22,11 @@ import org.junit.jupiter.api.Test;
 class ContentMapperContractTest {
 
     private static final String VISIBLE = "a.status = 'PUBLISHED' AND a.published_at <= #{now}"
-            + " AND (a.city_code IS NULL OR a.city_code = #{cityCode})";
+            + " AND (a.city_code IS NULL OR a.city_code = #{cityCode})"
+            + " AND NOT EXISTS ( SELECT 1 FROM identity_organization suspended"
+            + " WHERE suspended.id = a.author_org_id AND suspended.listing_suspended )";
+    private static final String NOT_SUSPENDED_PUBLISHER = "AND NOT EXISTS ( SELECT 1 FROM identity_organization suspended"
+            + " WHERE suspended.id = t.publisher_org_id AND suspended.listing_suspended )";
 
     @Test
     void everyStatementIsABoundSelect() {
@@ -141,17 +145,20 @@ class ContentMapperContractTest {
                 .contains("JOIN content_article_block b ON b.id = i.block_id")
                 .endsWith("ORDER BY b.sort_order ASC, i.sort_order ASC");
         assertThat(normalized(sql("findRefs"))).endsWith("WHERE r.article_id = #{articleId} ORDER BY r.sort_order ASC");
-        assertThat(normalized(sql("findTopicItems"))).endsWith("WHERE i.topic_id = #{topicId} ORDER BY i.sort_order ASC");
+        assertThat(normalized(sql("findTopicItems"))).endsWith("WHERE i.topic_id = #{topicId}"
+                + " AND NOT EXISTS ( SELECT 1 FROM identity_organization suspended"
+                + " WHERE suspended.id = i.merchant_org_id AND suspended.listing_suspended ) ORDER BY i.sort_order ASC");
     }
 
     @Test
     void topicsAreReadByCityAndTheFeedOnlyTakesCurrentOnes() {
         assertThat(normalized(sql("findCurrentTopics")))
                 .contains("WHERE t.status = 'PUBLISHED' AND t.city_code = #{cityCode}"
-                        + " AND t.starts_on <= #{today} AND t.ends_on >= #{today}")
+                        + " AND t.starts_on <= #{today} AND t.ends_on >= #{today} " + NOT_SUSPENDED_PUBLISHER)
                 .endsWith("ORDER BY t.starts_on DESC, t.id ASC");
         assertThat(normalized(sql("findTopic")))
-                .endsWith("WHERE t.id = #{topicId} AND t.status = 'PUBLISHED' AND t.city_code = #{cityCode}")
+                .endsWith("WHERE t.id = #{topicId} AND t.status = 'PUBLISHED' AND t.city_code = #{cityCode} "
+                        + NOT_SUSPENDED_PUBLISHER)
                 .doesNotContain("starts_on <=");
     }
 

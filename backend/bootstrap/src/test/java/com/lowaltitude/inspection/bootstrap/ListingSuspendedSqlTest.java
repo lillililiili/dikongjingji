@@ -11,6 +11,9 @@ import com.lowaltitude.inspection.activity.infrastructure.persistence.ActivityCa
 import com.lowaltitude.inspection.activity.infrastructure.persistence.ActivityEnrollmentMapper;
 import com.lowaltitude.inspection.activity.infrastructure.persistence.ActivityOrganizerMapper;
 import com.lowaltitude.inspection.activity.infrastructure.persistence.ActivityWaitlistMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentPublisherMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper;
 import com.lowaltitude.inspection.course.infrastructure.persistence.CourseMapper;
 import com.lowaltitude.inspection.experience.infrastructure.persistence.ExperienceCatalogMapper;
 import com.lowaltitude.inspection.experience.infrastructure.persistence.VenueBookingMapper;
@@ -52,7 +55,12 @@ class ListingSuspendedSqlTest {
             Map.entry(ExperienceCatalogMapper.class, List.of("countVenues", "findVenues", "findVenue",
                     "findProductVenues")),
             Map.entry(VenueBookingMapper.class, List.of("lockSession", "findSession")),
-            Map.entry(CourseMapper.class, List.of("findListedCourses", "isListingSuspended")));
+            Map.entry(CourseMapper.class, List.of("findListedCourses", "isListingSuspended")),
+            Map.entry(ContentMapper.class, List.of("countFeed", "findFeedPage", "findVideoFeedPage", "findArticle",
+                    "findMentioning", "findCurrentTopics", "findTopic", "findTopicItems")),
+            Map.entry(ContentVideoMapper.class, List.of("findVideo", "findStream", "findStreamBefore",
+                    "findPublishedVideo", "isPublishingOrganization")),
+            Map.entry(ContentPublisherMapper.class, List.of("countPublished", "findPublished")));
 
     /** 已成交之后的读取：机构被挂起也照常。 */
     private static final Map<Class<?>, List<String>> AFTER_THE_DEAL = Map.of(

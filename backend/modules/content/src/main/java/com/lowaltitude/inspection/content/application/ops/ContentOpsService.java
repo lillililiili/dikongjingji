@@ -182,6 +182,9 @@ public class ContentOpsService {
         ValidArticle valid = validArticle(draft, current);
         if (OpsContentStatus.valueOf(current.status()) == OpsContentStatus.PUBLISHED) {
             requireComplete(articleMissing(valid.coverUrl(), valid.blocks(), valid.author()));
+            if (!java.util.Objects.equals(current.authorOrgId(), valid.author().organizationId())) {
+                requireQualified(valid.author().organizationId());
+            }
         }
         OffsetDateTime at = now();
         if (mapper.updateArticle(valid.write(current.id()), expected, at) != 1) {
@@ -203,6 +206,7 @@ public class ContentOpsService {
         checkVersion(current.version(), expected);
         requireUnpublished(current.status());
         requireComplete(articleView(current).publishMissing());
+        requireQualified(current.authorOrgId());
         publish(OpsContentSubject.ARTICLE, current, expected, publishAt, who);
         return article(current.id());
     }
@@ -269,6 +273,9 @@ public class ContentOpsService {
         ValidVideo valid = validVideo(draft, current);
         if (OpsContentStatus.valueOf(current.status()) == OpsContentStatus.PUBLISHED) {
             requireComplete(videoMissing(valid.coverUrl(), valid.playUrl(), valid.author()));
+            if (!java.util.Objects.equals(current.authorOrgId(), valid.author().organizationId())) {
+                requireQualified(valid.author().organizationId());
+            }
         }
         OffsetDateTime at = now();
         if (mapper.updateArticle(valid.write(current.id()), expected, at) != 1) {
@@ -288,6 +295,7 @@ public class ContentOpsService {
         checkVersion(current.version(), expected);
         requireUnpublished(current.status());
         requireComplete(videoView(current).publishMissing());
+        requireQualified(current.authorOrgId());
         publish(OpsContentSubject.VIDEO, current, expected, publishAt, who);
         return video(current.id());
     }
@@ -351,6 +359,18 @@ public class ContentOpsService {
         ValidTopic valid = validTopic(draft, current);
         if (OpsContentStatus.valueOf(current.status()) == OpsContentStatus.PUBLISHED) {
             requireComplete(topicMissing(valid.coverUrl(), valid.itemCount(), valid.publisher()));
+            if (!java.util.Objects.equals(current.publisherOrgId(), valid.publisher().organizationId())) {
+                requireQualified(valid.publisher().organizationId());
+            }
+            Set<UUID> existingMerchants = mapper.findOpsTopicItems(current.id()).stream()
+                    .map(TopicItemRow::merchantOrgId)
+                    .filter(java.util.Objects::nonNull)
+                    .collect(java.util.stream.Collectors.toSet());
+            for (ValidMerchantItem item : valid.merchantItems()) {
+                if (!existingMerchants.contains(item.merchant().organizationId())) {
+                    requireQualified(item.merchant().organizationId());
+                }
+            }
         }
         OffsetDateTime at = now();
         if (mapper.updateTopic(valid.write(current.id()), expected, at) != 1) {
@@ -369,7 +389,12 @@ public class ContentOpsService {
         OpsTopicRow current = requireTopic(mapper.lockTopic(required(topicId)));
         checkVersion(current.version(), expected);
         requireUnpublished(current.status());
-        requireComplete(topicView(current).publishMissing());
+        OpsTopicView view = topicView(current);
+        requireComplete(view.publishMissing());
+        requireQualified(current.publisherOrgId());
+        for (OpsTopicMerchantItemView item : view.merchantItems()) {
+            requireQualified(item.merchant().organizationId());
+        }
         OffsetDateTime at = now();
         if (mapper.updateTopicStatus(current.id(), OpsContentStatus.PUBLISHED.name(), expected, at) != 1) {
             throw new OpsException(ContentOpsError.VERSION_CONFLICT);
@@ -717,7 +742,7 @@ public class ContentOpsService {
         List<UUID> venues = new ArrayList<>();
         List<UUID> articles = new ArrayList<>();
         List<OpsTopicMerchantItemView> merchantItems = new ArrayList<>();
-        for (TopicItemRow item : reads.findTopicItems(row.id())) {
+        for (TopicItemRow item : mapper.findOpsTopicItems(row.id())) {
             switch (item.itemType()) {
                 case "ACTIVITY" -> activities.add(item.itemId());
                 case "VENUE" -> venues.add(item.itemId());
@@ -806,6 +831,14 @@ public class ContentOpsService {
     private static void requireComplete(List<String> missing) {
         if (!missing.isEmpty()) {
             throw OpsException.incomplete(ContentOpsError.PUBLISH_INCOMPLETE, missing);
+        }
+    }
+
+    /** 资质没审核通过（身份迁移 V013 的 listing_suspended）的机构不能上线内容或作为专题发布商家上线。 */
+    private void requireQualified(UUID organizationId) {
+        if (organizationId != null && organizations.find(organizationId)
+                .filter(ContentOpsPorts.Organization::listingSuspended).isPresent()) {
+            throw new OpsException(ContentOpsError.AUTHOR_NOT_QUALIFIED);
         }
     }
 

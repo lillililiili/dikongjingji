@@ -1,8 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Ops Content API"
-  version: "1.2.0"
+  version: "1.3.0"
   description: |-
+    1.3.0（2026-12-14）：作者、专题发布方或专题商家内容的发布商家资质没审核通过（身份迁移 V013 的 listing_suspended）时不能上线：409
+    OPS_CONTENT_AUTHOR_NOT_QUALIFIED；已上线的内容、视频、专题及专题商家内容在挂起期间在 App 上不可见，审核通过后自动恢复。
     1.2.0（2026-12-01）：运营可删除从未上线、没有业务引用的草稿。列表返回 deletable，删除保留操作记录并阻止原 ID 再导入。
     1.1.0（2026-11-30）：改动记录的 action 加 IMPORT（批量导入 CONTENT 类写入的图文、视频、专题，导入契约 1.1.0）。
 
@@ -736,7 +738,7 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
     Conflict:
-      description: "OPS_VERSION_CONFLICT：别人刚改过，刷新后重试；OPS_CONTENT_STATUS_CONFLICT：已上线的不能再上线，没上线的不能下线。OPS_CONTENT_NOT_DELETABLE：仍在上线中，或仍被未删除的专题引用。"
+      description: "OPS_VERSION_CONFLICT：别人刚改过，刷新后重试；OPS_CONTENT_STATUS_CONFLICT：已上线的不能再上线，没上线的不能下线；OPS_CONTENT_AUTHOR_NOT_QUALIFIED：作者、发布方或发布商家的资质还没审核通过，暂时不能上线。OPS_CONTENT_NOT_DELETABLE：仍在上线中，或仍被未删除的专题引用。"
       content:
         application/json:
           schema:
@@ -778,7 +780,8 @@ components:
     OpsContentErrorCode:
       type: "string"
       enum: [OPS_VERSION_CONFLICT, OPS_PUBLISH_INCOMPLETE, OPS_CITY_UNKNOWN, OPS_CONTENT_AUTHOR_INVALID,
-             OPS_CONTENT_STATUS_CONFLICT, OPS_CONTENT_NOT_DELETABLE, OPS_CONTENT_TARGET_DELETED, OPS_CONTENT_ARTICLE_UNKNOWN, OPS_CONTENT_PRODUCT_UNKNOWN]
+             OPS_CONTENT_AUTHOR_NOT_QUALIFIED, OPS_CONTENT_STATUS_CONFLICT, OPS_CONTENT_NOT_DELETABLE,
+             OPS_CONTENT_TARGET_DELETED, OPS_CONTENT_ARTICLE_UNKNOWN, OPS_CONTENT_PRODUCT_UNKNOWN]
     OpsContentMissingField:
       type: "string"
       description: >-

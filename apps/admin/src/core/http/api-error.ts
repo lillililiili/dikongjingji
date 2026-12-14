@@ -109,6 +109,7 @@ const MESSAGES: Record<string, string> = {
   OPS_MAP_PLACE_NOT_DELETABLE: '请先停用常用地点后再删除',
   // 发现内容与首页轮播（openapi-ops-content.yaml、openapi-ops-home-promotions.yaml）
   OPS_CONTENT_AUTHOR_INVALID: '作者、发布方或发布商家要是在用的服务商或商家；案例不能由平台发布',
+  OPS_CONTENT_AUTHOR_NOT_QUALIFIED: '作者、发布方或发布商家的资质还没审核通过，暂时不能上线；请先在“机构与资质”里审核',
   OPS_CONTENT_STATUS_CONFLICT: '内容当前的状态不能做这个操作，请刷新后再看',
   OPS_CONTENT_NOT_DELETABLE: '请先下线内容，并确认未被未删除的专题引用后再删除',
   OPS_CONTENT_ARTICLE_UNKNOWN: '专题里挂的图文不存在（视频不能挂在相关内容里）',

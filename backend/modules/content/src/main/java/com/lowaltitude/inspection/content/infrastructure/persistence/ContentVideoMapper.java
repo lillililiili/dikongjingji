@@ -48,13 +48,22 @@ public interface ContentVideoMapper {
             FROM content_article a
             """;
 
+    String NOT_SUSPENDED_AUTHOR = """
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM identity_organization suspended
+                  WHERE suspended.id = a.author_org_id
+                    AND suspended.listing_suspended
+              )
+            """;
+
     /** 在这个城市能看到的已发布视频（和图文的可见规则一样，视频都有城市）。 */
     String VISIBLE_VIDEO = """
             a.kind = 'VIDEO'
               AND a.status = 'PUBLISHED'
               AND a.published_at <= #{now}
               AND a.city_code = #{cityCode}
-            """;
+            """ + NOT_SUSPENDED_AUTHOR;
 
     @Select(VIDEO_COLUMNS + "WHERE a.id = #{videoId} AND " + VISIBLE_VIDEO)
     VideoRow findVideo(
@@ -129,7 +138,7 @@ public interface ContentVideoMapper {
               AND a.kind = 'VIDEO'
               AND a.status = 'PUBLISHED'
               AND a.published_at <= #{now}
-            """)
+            """ + NOT_SUSPENDED_AUTHOR)
     VideoTargetRow findPublishedVideo(@Param("videoId") UUID videoId, @Param("now") OffsetDateTime now);
 
     // ---- 点赞 ----
@@ -161,6 +170,7 @@ public interface ContentVideoMapper {
                 WHERE a.author_org_id = #{organizationId}
                   AND a.status = 'PUBLISHED'
                   AND a.published_at <= #{now}
+            """ + NOT_SUSPENDED_AUTHOR + """
             )
             """)
     boolean isPublishingOrganization(@Param("organizationId") UUID organizationId, @Param("now") OffsetDateTime now);
