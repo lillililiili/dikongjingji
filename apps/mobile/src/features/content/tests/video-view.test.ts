@@ -17,6 +17,7 @@ import {
 } from '../application/video-view'
 import type { ContentFeedPage } from '../domain/content'
 import videoFeedSource from '../presentation/video/ContentVideoFeedPage.vue?raw'
+import commentSheetSource from '../presentation/video/VideoCommentSheet.vue?raw'
 import { CITY, articleCard } from './content-fixtures'
 
 function refView(overrides: Partial<ContentRefView> = {}): ContentRefView {
@@ -128,6 +129,18 @@ describe('video view', () => {
     expect(videoFeedSource).toContain('onShow(')
     expect(videoFeedSource).toContain('session.refreshCurrent()')
     expect(videoFeedSource).toContain('!pausedByUser')
+  })
+
+  it('restores a stashed comment draft on a fresh login token and isolates comment-sheet touch scrolling from stream swipe', () => {
+    expect(videoFeedSource).toContain('takePendingCommentDraft(videoId, props.getAccessToken())')
+    expect(videoFeedSource).toContain(':initial-draft="commentDraft"')
+    expect(videoFeedSource).toContain("typeof initialDraft === 'string'")
+    expect(videoFeedSource).toContain('if (sent) commentDraft.value = ')
+    expect(videoFeedSource).toContain('if (comments.value || shareTarget.value)')
+    expect(commentSheetSource).toContain('initialDraft?: string')
+    expect(commentSheetSource).toContain("ref(props.initialDraft ?? '')")
+    expect(commentSheetSource).toContain('@touchstart.stop')
+    expect(commentSheetSource).toContain('@touchend.stop')
   })
 })
 

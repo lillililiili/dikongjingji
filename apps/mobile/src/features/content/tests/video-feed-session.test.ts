@@ -9,6 +9,8 @@ import {
   emptyVideoFeed,
   loginVideoId,
   sendableComment,
+  stashPendingCommentDraft,
+  takePendingCommentDraft,
   type CommentSheetState,
   type VideoFeedState,
 } from '../application/video-feed-session'
@@ -445,6 +447,7 @@ describe('comment sheet', () => {
     }, null)
     await anonymous.sheet.open('v1')
     expect(await anonymous.sheet.send('好看')).toBe(false)
+    expect(takePendingCommentDraft('v1', 'token')).toBe('好看')
     await anonymous.sheet.report('c1', 'ABUSE')
     expect(anonymous.login).toHaveBeenCalledTimes(2)
     expect(reportComment).not.toHaveBeenCalled()
@@ -486,5 +489,96 @@ describe('comment sheet', () => {
     expect(await sheet.send('第二条')).toBe(true)
     expect(postComment).toHaveBeenCalledTimes(2)
     expect(state().items.map((item) => item.text)).toEqual(['第二条', '第一条'])
+  })
+
+  it('stashes an unsent comment draft across login redirect and consumes it once for a fresh token on the same video within TTL', async () => {
+    const loadComments = vi.fn().mockResolvedValue({ total: 0, hasMore: false, items: [] })
+    const anonymous = sheetHarness({ loadComments, postComment: vi.fn() }, null)
+    await anonymous.sheet.open('v1')
+
+    expect(await anonymous.sheet.send('  机器狗夜间巡检续航多久？\n想了解具体参数  ')).toBe(false)
+    expect(anonymous.login).toHaveBeenCalledTimes(1)
+    // Canceled login (still null token) must not consume or pop open the draft.
+    expect(takePendingCommentDraft('v1', null)).toBeNull()
+    expect(takePendingCommentDraft('v1', 'fresh-token')).toBe('机器狗夜间巡检续航多久？ 想了解具体参数')
+    expect(takePendingCommentDraft('v1', 'fresh-token')).toBeNull()
+
+    const expiredSession = sheetHarness({
+      loadComments,
+      postComment: vi.fn().mockRejectedValueOnce(new HttpError(401)),
+    }, 'expired-token')
+    await expiredSession.sheet.open('v1')
+    expect(await expiredSession.sheet.send('登录过期时敲好的长评论也不能丢')).toBe(false)
+    expect(expiredSession.login).toHaveBeenCalledTimes(1)
+    // Canceled login while localStorage still holds the rejected expired token must not misfire.
+    expect(takePendingCommentDraft('v1', 'expired-token')).toBeNull()
+    expect(takePendingCommentDraft('v1', 'renewed-token')).toBe('登录过期时敲好的长评论也不能丢')
+    expect(takePendingCommentDraft('v1', 'renewed-token')).toBeNull()
+
+    stashPendingCommentDraft('v1', '切走其他视频时清掉旧草稿', null, 1_000)
+    expect(takePendingCommentDraft('v2', 'fresh-token', 2_000)).toBeNull()
+    expect(takePendingCommentDraft('v1', 'fresh-token', 2_000)).toBeNull()
+
+    stashPendingCommentDraft('v1', '超过十分钟自动失效', null, 1_000)
+    expect(takePendingCommentDraft('v1', 'fresh-token', 1_000 + 10 * 60_000 + 1)).toBeNull()
+  })
+
+  it('queues a send tapped while comments are still loading and notifies on error instead of dropping the tap', async () => {
+    let finishLoad!: (value: { total: number; hasMore: boolean; items: ContentComment[] }) => void
+    const loadComments = vi.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => { finishLoad = resolve }))
+      .mockRejectedValueOnce(new Error('offline'))
+    const postComment = vi.fn().mockResolvedValueOnce(comment('c-queued', { mine: true, text: '回跳后立刻点发送' }))
+    const { sheet, state, notify, posted } = sheetHarness({ loadComments, postComment })
+
+    const opening = sheet.open('v1')
+    expect(state().status).toBe('loading')
+
+    const sending = sheet.send('回跳后立刻点发送')
+    expect(state().sending).toBe(true)
+    expect(await sheet.send('重复连点')).toBe(false)
+    expect(notify).toHaveBeenCalledWith('上一条还在发送，稍等一下再发')
+
+    finishLoad({ total: 1, hasMore: false, items: [comment('c1')] })
+    await opening
+    expect(await sending).toBe(true)
+    expect(postComment).toHaveBeenCalledTimes(1)
+    expect(state().items.map((item) => item.commentId)).toEqual(['c-queued', 'c1'])
+    expect(state().total).toBe(2)
+    expect(state().sending).toBe(false)
+    expect(posted).toHaveBeenCalledWith('v1')
+
+    await sheet.open('v1')
+    expect(state().status).toBe('error')
+    expect(await sheet.send('失败态点发送要有提示')).toBe(false)
+    expect(notify).toHaveBeenCalledWith('评论加载失败，请先重新加载')
+    expect(postComment).toHaveBeenCalledTimes(1)
+
+    // Closing the sheet (comments = null -> emptyCommentSheet('')) while open() is still loading cancels queued send silently.
+    let finishClosedLoad!: (value: { total: number; hasMore: boolean; items: ContentComment[] }) => void
+    let closedState: CommentSheetState | null = emptyCommentSheet('v1')
+    const closeNotify = vi.fn()
+    const closePost = vi.fn()
+    const closable = createCommentSheet({
+      api: {
+        loadComments: vi.fn().mockImplementationOnce(() => new Promise((resolve) => { finishClosedLoad = resolve })),
+        postComment: closePost,
+        reportComment: vi.fn(),
+      },
+      getAccessToken: () => 'token',
+      getState: () => closedState ?? emptyCommentSheet(''),
+      setState: (next) => { if (closedState) closedState = next },
+      createKey: () => 'key-close',
+      onLoginRequired: vi.fn(),
+      notify: closeNotify,
+    })
+    const closedOpening = closable.open('v1')
+    const canceledSend = closable.send('加载中关掉面板不再发也不误报失败')
+    closedState = null
+    finishClosedLoad({ total: 0, hasMore: false, items: [] })
+    await closedOpening
+    expect(await canceledSend).toBe(false)
+    expect(closePost).not.toHaveBeenCalled()
+    expect(closeNotify).not.toHaveBeenCalled()
   })
 })
