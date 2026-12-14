@@ -11,6 +11,17 @@ import { ApiRequestError } from '../data/service-flow/uni-booking-http-client'
 import type { BookingDraft, BookingServiceSnapshot, BookingTimeSelection } from '../domain/service-flow/booking'
 import * as bookingDomain from '../domain/service-flow/booking'
 import * as inspectionRoutes from '../navigation/inspection-routes'
+import * as supportEntry from '../../support/application/support-entry'
+import * as supportPreview from '../../support/application/support-preview'
+import * as placePreview from '../../place/application/place-preview'
+import * as placeRoutes from '../../place/navigation/place-routes'
+import * as mapPickResult from '../../place/state/map-pick-result'
+import * as settingsRoutes from '../../settings/navigation/settings-routes'
+import * as platformPreview from '../../platform/application/platform-preview'
+import * as demandView from '../../demand/application/demand-view'
+import * as demandRoutes from '../../demand/navigation/demand-routes'
+import * as demandPreview from '../../demand/application/demand-preview'
+import * as bookingDraftStore from '../application/service-flow/booking-draft-store'
 import bookingPageSource from '../presentation/booking/pages/InspectionBookingPage.vue?raw'
 
 interface BookingPageBindings {
@@ -59,7 +70,19 @@ function mountBookingPage(createReservation: () => Promise<{ id: string }>): Boo
   const dependencies: Record<string, unknown> = {
     vue: Vue,
     pinia: { storeToRefs },
-    '@dcloudio/uni-app': { onLoad: () => undefined, onUnload: () => undefined },
+    '@dcloudio/uni-app': { onLoad: () => undefined, onShow: () => undefined, onUnload: () => undefined },
+    '@/features/support/application/support-entry': supportEntry,
+    '@/features/support/application/support-preview': supportPreview,
+    '@/features/place/application/place-preview': placePreview,
+    '@/features/place/navigation/place-routes': placeRoutes,
+    '@/features/place/state/map-pick-result': mapPickResult,
+    '@/features/settings/navigation/settings-routes': settingsRoutes,
+    '@/features/platform/application/platform-preview': platformPreview,
+    '@/features/demand/application/demand-view': demandView,
+    '@/features/demand/navigation/demand-routes': demandRoutes,
+    '@/features/demand/application/demand-preview': demandPreview,
+    '../../../application/service-flow/booking-auth-context': { onBookingAuthenticationRecovery: () => () => undefined },
+    '../../../application/service-flow/booking-draft-store': bookingDraftStore,
     '@/shared/city/state/current-city': { useCurrentCityStore },
     '@/uni_modules/inspection-document-picker': {},
     '../../../application/service-flow/submit-booking-reservation': submitReservation,
@@ -76,6 +99,7 @@ function mountBookingPage(createReservation: () => Promise<{ id: string }>): Boo
       ApiRequestError,
       inspectionBookingApi: { createReservation },
       platformCityApi: { load: async () => ({ hotCities: [], provinces: [] }) },
+      publicRequest: async () => ({}),
     },
     '../../../domain/service-flow/booking': bookingDomain,
     '../../../navigation/inspection-routes': inspectionRoutes,

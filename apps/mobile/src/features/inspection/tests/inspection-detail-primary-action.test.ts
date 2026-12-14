@@ -52,7 +52,7 @@ describe('M03 primary action (InspDetailPark)', () => {
     expect(detailShellSource).toContain("PUBLISH_DEMAND: DEMAND_PREVIEW_ENABLED ? 'ENABLED' : 'HIDDEN'")
     expect(detailShellSource).toContain("type: 'INSPECTION'")
     expect(detailShellSource).toContain('@publish-demand="handlePublishDemand"')
-    expect(bottomBarSource).toContain('{{ label }}')
+    expect(bottomBarSource).toContain("{{ unavailable ? '暂不可预约' : label }}")
   })
 })
 
