@@ -1,8 +1,11 @@
 openapi: "3.1.0"
 info:
   title: "Ops Catalog API"
-  version: "1.5.1"
+  version: "1.6.0"
   description: |-
+    1.6.0（2026-12-11）：支持删除已下架商品（DRAFT / OFFLINE）、已停用规格（DELETE …/skus/{skuId}，错误码 OPS_SKU_NOT_DELETABLE）
+    与已停用供给（DELETE …/offers/{offerId}，错误码 OPS_OFFER_NOT_DELETABLE），采用软删除保留历史订单、询价与库存流水关联，
+    仅拦截在架/启用状态及未完结订单、售后、有效报价、库存预占或有效关联内容。
     1.5.1（2026-12-09）：商家自建商品（ownerOrganizationId 非空）不允许合售——新建供给的 merchantId 必须等于该商品的创建商家，
     否则返回 422 OPS_OFFER_OWNER_MISMATCH；平台自建商品（ownerOrganizationId 为空）保持不变。
     1.5.0（2026-12-01）：平台运营可删除平台自行创建的未使用商品草稿。列表与详情的 deletable 给出创建方能否删除。
@@ -143,7 +146,7 @@ paths:
   /api/v1/ops/catalog/products/{productId}:
     delete:
       operationId: "deleteOpsProductDraft"
-      summary: "删除平台自建且未使用的商品草稿"
+      summary: "删除平台草稿或已下架商品（保留历史订单、询价及审计记录）"
       security:
         - bearerAuth: []
       parameters:
@@ -156,7 +159,7 @@ paths:
             minimum: 0
       responses:
         "204":
-          description: "草稿已删除"
+          description: "商品已删除"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -170,7 +173,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "409":
-          description: "OPS_VERSION_CONFLICT：商品版本变化；OPS_PRODUCT_NOT_DELETABLE：商品已上架过、已有引用或不能核实历史。"
+          description: "OPS_VERSION_CONFLICT：商品版本变化；OPS_PRODUCT_NOT_DELETABLE：商品处于已上架状态，或仍有未完结订单、有效报价及关联内容。"
           content:
             application/json:
               schema:
@@ -347,6 +350,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: "deleteOpsSku"
+      summary: "删除一个已停用且无未删除供给的规格"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ProductId"
+        - $ref: "#/components/parameters/SkuId"
+        - name: "version"
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            minimum: 0
+      responses:
+        "200":
+          description: "删除后的商品详情"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsProductDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "OPS_VERSION_CONFLICT：规格版本变化；OPS_SKU_NOT_DELETABLE：规格未停用或名下仍有供给。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/ops/catalog/products/{productId}/offers:
     post:
       operationId: "createOpsOffer"
@@ -438,6 +476,41 @@ paths:
           description: >-
             OPS_OFFER_INCOMPLETE：启用中的购买或租赁供给不能去掉价格；OPS_MERCHANT_NOT_COLLECTING：启用中的标价购买供给，
             商家没有有效收款账户；OPS_CITY_UNKNOWN：城市不在目录里。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: "deleteOpsOffer"
+      summary: "删除一条已停用且无未完结订单、有效报价或库存预占的供给"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ProductId"
+        - $ref: "#/components/parameters/OfferId"
+        - name: "version"
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            minimum: 0
+      responses:
+        "200":
+          description: "删除后的商品详情"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsProductDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "OPS_VERSION_CONFLICT：供给版本变化；OPS_OFFER_NOT_DELETABLE：供给处于启用中，或仍有未完结订单、有效报价、库存预占。"
           content:
             application/json:
               schema:
@@ -711,7 +784,8 @@ components:
       enum: [OPS_VERSION_CONFLICT, OPS_IDEMPOTENCY_KEY_REUSED, OPS_STATUS_UNCHANGED, OPS_PRODUCT_INCOMPLETE,
              OPS_OFFER_INCOMPLETE, OPS_OFFER_DUPLICATE, OPS_SKU_LIMIT, OPS_MERCHANT_UNKNOWN, OPS_MERCHANT_NOT_COLLECTING,
              OPS_CITY_UNKNOWN, OPS_MEDIA_URL_UNCONTROLLED, OPS_FILE_STORE_UNAVAILABLE, OPS_SUB_MCHID_PLACEHOLDER,
-             OPS_MERCHANT_NOT_QUALIFIED, OPS_PRODUCT_NOT_DELETABLE, OPS_OFFER_OWNER_MISMATCH]
+             OPS_MERCHANT_NOT_QUALIFIED, OPS_PRODUCT_NOT_DELETABLE, OPS_SKU_NOT_DELETABLE, OPS_OFFER_NOT_DELETABLE,
+             OPS_OFFER_OWNER_MISMATCH]
     MallCategory:
       type: "string"
       description: "DRONE 无人机；ROBOT 机器人；PARTS 配件；RENTAL 租赁；COURSE 课程"

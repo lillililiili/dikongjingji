@@ -268,6 +268,13 @@ public class VenueOpsService {
         return changeProjectStatus(venueId, projectId, status, version, operator);
     }
 
+    @Transactional
+    public OpsVenueDetailView deleteProjectForOperator(UUID operatorId, UUID venueId, UUID projectId,
+                                                       Integer version, Operator operator) {
+        lockOwnedVenue(operatorId, venueId);
+        return deleteProject(venueId, projectId, version, operator);
+    }
+
     @Transactional(readOnly = true)
     public List<OpsVenueSessionView> sessionsForOperator(UUID operatorId, UUID venueId, UUID projectId,
                                                          String from, String to) {
@@ -336,6 +343,13 @@ public class VenueOpsService {
                                                             Integer version, Operator operator) {
         lockOwnedVenue(operatorId, venueId);
         return changeDeviceStatus(venueId, deviceId, status, version, operator);
+    }
+
+    @Transactional
+    public OpsVenueDetailView deleteDeviceForOperator(UUID operatorId, UUID venueId, UUID deviceId,
+                                                      Integer version, Operator operator) {
+        lockOwnedVenue(operatorId, venueId);
+        return deleteDevice(venueId, deviceId, version, operator);
     }
 
     @Transactional(readOnly = true)
@@ -594,6 +608,23 @@ public class VenueOpsService {
         record(venueId, "PROJECT", projectId, enable ? "ENABLE" : "DISABLE",
                 (enable ? "启用项目“" : "停用项目“") + current.name() + "”" + (enable ? "" : "（不再接新预约，已有预约照常）"),
                 operator, at);
+        return venue(venueId);
+    }
+
+    @Transactional
+    public OpsVenueDetailView deleteProject(UUID venueId, UUID projectId, Integer version, Operator operator) {
+        requireVenue(mapper.lockVenue(require(venueId)));
+        ProjectRow current = lockProject(venueId, projectId, version);
+        if (!VenueItemStatus.DISABLED.name().equals(current.status())) {
+            throw new OpsException(VenueOpsError.STATUS_CONFLICT);
+        }
+        OffsetDateTime at = now();
+        if (mapper.deleteProject(venueId, projectId, version, at) != 1) {
+            throw new OpsException(VenueOpsError.HAS_ACTIVE_BOOKINGS);
+        }
+        mapper.cancelFutureProjectSessions(projectId, at);
+        mapper.touchVenue(venueId, at);
+        record(venueId, "PROJECT", projectId, "DELETE", "删除项目“" + current.name() + "”", operator, at);
         return venue(venueId);
     }
 
@@ -906,6 +937,22 @@ public class VenueOpsService {
         boolean enable = target == VenueItemStatus.ACTIVE;
         record(venueId, "DEVICE", deviceId, enable ? "ENABLE" : "DISABLE",
                 (enable ? "启用设备“" : "停用设备“") + current.name() + "”", operator, at);
+        return venue(venueId);
+    }
+
+    @Transactional
+    public OpsVenueDetailView deleteDevice(UUID venueId, UUID deviceId, Integer version, Operator operator) {
+        requireVenue(mapper.lockVenue(require(venueId)));
+        DeviceRow current = lockDevice(venueId, deviceId, version);
+        if (!VenueItemStatus.DISABLED.name().equals(current.status())) {
+            throw new OpsException(VenueOpsError.STATUS_CONFLICT);
+        }
+        OffsetDateTime at = now();
+        if (mapper.deleteDevice(venueId, deviceId, version, at) != 1) {
+            throw new OpsException(VenueOpsError.STATUS_CONFLICT);
+        }
+        mapper.touchVenue(venueId, at);
+        record(venueId, "DEVICE", deviceId, "DELETE", "删除设备“" + current.name() + "”", operator, at);
         return venue(venueId);
     }
 

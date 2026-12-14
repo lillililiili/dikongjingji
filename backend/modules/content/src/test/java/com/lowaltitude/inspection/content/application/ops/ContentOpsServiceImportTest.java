@@ -102,13 +102,16 @@ class ContentOpsServiceImportTest {
     }
 
     @Test
-    void importingCannotMakeAPublishedDraftDeletableOrReuseADeletedId() {
+    void importingBlocksDeletingLiveItemsAllowsOfflineDeleteAndBlocksReusingDeletedIds() {
         var importedArticle = article(ARTICLE, "A1", "DRAFT", null, null, null);
         service.importContent(List.of(importedArticle), List.of(topic("PUBLISHED", null)), "第一批", OPERATOR);
-        service.importContent(List.of(), List.of(topic("DRAFT", null)), "第二批", OPERATOR);
-        assertThatThrownBy(() -> service.deleteTopic(TOPIC, 1, OPERATOR))
+        assertThatThrownBy(() -> service.deleteTopic(TOPIC, 0, OPERATOR))
                 .isInstanceOfSatisfying(OpsException.class,
                         failure -> assertThat(failure.error()).isEqualTo(ContentOpsError.NOT_DELETABLE));
+        service.importContent(List.of(), List.of(topic("OFFLINE", null)), "第二批", OPERATOR);
+        service.deleteTopic(TOPIC, 1, OPERATOR);
+        assertThatThrownBy(() -> service.importContent(List.of(), List.of(topic("DRAFT", null)), "重复导入已删除专题", OPERATOR))
+                .isInstanceOf(IllegalArgumentException.class);
         service.deleteArticle(ARTICLE, false, 0, OPERATOR);
         assertThatThrownBy(() -> service.importContent(List.of(importedArticle), List.of(), "第三批", OPERATOR))
                 .isInstanceOf(IllegalArgumentException.class);

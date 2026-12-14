@@ -1,8 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Ops Venue API"
-  version: "2.1.0"
+  version: "2.2.0"
   description: |-
+    2.2.0（2026-12-11）：支持软删除已停用的可预约项目（DELETE …/projects/{projectId}，自动取消未开始余场，拦截未完结预约）
+    与已停用的馆内展示设备（DELETE …/devices/{deviceId}，体验迁移 V022），保留历史预约与核销记录。
     2.1.0：场馆支持地图选点。运营和机构可维护地点名称、详细地址、WGS84 导航点与到达说明。
     2.0.0：新建场馆可以一次提交资料、项目、场次计划和设备，保存为未上线。列表支持上线、下线和删除。
     1.3.0（2026-11-30）：改动记录的 action 加 IMPORT（批量导入 VENUES 类写入的场馆与项目，导入契约 1.1.0；体验迁移 V011）。
@@ -357,6 +359,41 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: "OPS_VERSION_CONFLICT：别人刚改过，刷新后重试"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: "deleteOpsVenueProject"
+      summary: "删除一个已停用且无未完结预约的项目（自动取消未开始场次）"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/VenueId"
+        - $ref: "#/components/parameters/ProjectId"
+        - name: "version"
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            minimum: 0
+      responses:
+        "200":
+          description: "删除后的场馆详情"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsVenueDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "OPS_VERSION_CONFLICT：版本变化；OPS_VENUE_STATUS_CONFLICT：项目未停用；OPS_VENUE_HAS_ACTIVE_BOOKINGS：仍有待付款或未结束预约。"
           content:
             application/json:
               schema:
@@ -739,6 +776,41 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "422":
           description: "OPS_VENUE_PRODUCT_UNKNOWN：关联的商品不存在，或在场馆所在城市没有在售"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: "deleteOpsVenueDevice"
+      summary: "删除一台已停用的馆内展示设备"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/VenueId"
+        - $ref: "#/components/parameters/DeviceId"
+        - name: "version"
+          in: "query"
+          required: true
+          schema:
+            type: "integer"
+            minimum: 0
+      responses:
+        "200":
+          description: "删除后的场馆详情"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsVenueDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "OPS_VERSION_CONFLICT：版本变化；OPS_VENUE_STATUS_CONFLICT：设备未停用。"
           content:
             application/json:
               schema:

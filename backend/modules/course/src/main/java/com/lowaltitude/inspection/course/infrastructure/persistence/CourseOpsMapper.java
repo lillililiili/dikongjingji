@@ -27,9 +27,18 @@ public interface CourseOpsMapper {
             """;
 
     String DELETABLE = """
-            c.status = 'DRAFT' AND c.first_listed_at IS NULL AND c.experience_item_id IS NULL
-            AND NOT EXISTS (SELECT 1 FROM course_enrollment e WHERE e.course_id = c.id)
-            AND NOT EXISTS (SELECT 1 FROM course_bundle b WHERE b.course_id = c.id)
+            c.status IN ('DRAFT', 'UNLISTED')
+            AND NOT EXISTS (
+                SELECT 1 FROM course_enrollment e
+                WHERE e.course_id = c.id
+                  AND (e.status = 'PENDING_PAYMENT'
+                       OR (e.status = 'ACTIVE' AND (e.expires_at IS NULL OR e.expires_at > CURRENT_TIMESTAMP)))
+            )
+            AND NOT EXISTS (
+                SELECT 1 FROM experience_item i
+                WHERE i.id = c.experience_item_id
+                  AND i.status = 'PUBLISHED'
+            )
             """;
 
     @Select("SELECT count(*) " + SUMMARY_FILTER)
@@ -211,7 +220,7 @@ public interface CourseOpsMapper {
 
     @Update("""
             UPDATE course c
-            SET deleted_at = #{at}, updated_at = #{at}, version = version + 1
+            SET deleted_at = #{at}, experience_item_id = NULL, updated_at = #{at}, version = version + 1
             WHERE c.id = #{id} AND c.version = #{version} AND c.deleted_at IS NULL AND
             """ + DELETABLE)
     int deleteDraft(@Param("id") UUID id, @Param("version") int version, @Param("at") OffsetDateTime at);
@@ -219,7 +228,7 @@ public interface CourseOpsMapper {
     @Select("SELECT id FROM experience_item WHERE id = #{id} AND status <> 'DELETED' FOR SHARE")
     UUID lockExperienceItem(@Param("id") UUID id);
 
-    @Select("SELECT count(*) FROM course WHERE experience_item_id = #{experienceItemId} AND id <> #{courseId}")
+    @Select("SELECT count(*) FROM course WHERE experience_item_id = #{experienceItemId} AND id <> #{courseId} AND deleted_at IS NULL")
     long countExperienceTaken(@Param("experienceItemId") UUID experienceItemId, @Param("courseId") UUID courseId);
 
     @Select("SELECT count(*) FROM course_enrollment WHERE course_id = #{courseId} AND status IN ('ACTIVE', 'REFUNDED', 'EXPIRED')")

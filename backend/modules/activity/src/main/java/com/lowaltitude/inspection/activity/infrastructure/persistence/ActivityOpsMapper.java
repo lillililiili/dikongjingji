@@ -26,19 +26,30 @@ public interface ActivityOpsMapper {
               AND (CAST(#{status} AS varchar) IS NULL OR a.status = #{status})
             """;
 
-    // A draft may already be linked by another editor. Ignore links whose owning draft was also removed.
+    // A draft or offline activity can be soft-deleted when free of unsettled enrollments/waitlists and active content/live links.
     String DELETABLE = """
-            (a.status = 'DRAFT' AND a.draft_only_since_creation AND a.first_published_at IS NULL
-             AND NOT EXISTS (SELECT 1 FROM activity_enrollment e WHERE e.activity_id = a.id)
-             AND NOT EXISTS (SELECT 1 FROM activity_waitlist w WHERE w.activity_id = a.id)
+            (a.status IN ('DRAFT', 'OFFLINE')
+             AND NOT EXISTS (
+                 SELECT 1 FROM activity_enrollment e
+                 JOIN activity_session s ON s.id = e.session_id
+                 WHERE e.activity_id = a.id
+                   AND (e.status = 'PENDING_PAYMENT'
+                        OR (e.status = 'CONFIRMED' AND COALESCE(s.ends_at, s.starts_at) > #{now}))
+             )
+             AND NOT EXISTS (
+                 SELECT 1 FROM activity_waitlist w
+                 JOIN activity_session s ON s.id = w.session_id
+                 WHERE w.activity_id = a.id
+                   AND ((w.status = 'WAITING' AND s.starts_at > #{now})
+                        OR (w.status = 'OFFERED' AND w.offer_expires_at > #{now}))
+             )
              AND NOT EXISTS (SELECT 1 FROM course c WHERE c.activity_id = a.id AND c.deleted_at IS NULL)
-             AND NOT EXISTS (SELECT 1 FROM content_topic_item i JOIN content_topic t ON t.id=i.topic_id
-                             WHERE i.item_type='ACTIVITY' AND i.item_id=a.id AND t.deleted_at IS NULL)
-             AND NOT EXISTS (SELECT 1 FROM content_article_ref r JOIN content_article c ON c.id=r.article_id
-                             WHERE r.ref_type='ACTIVITY' AND r.ref_id=a.id AND c.deleted_at IS NULL)
-             AND NOT EXISTS (SELECT 1 FROM live_room_item i WHERE i.item_type='ACTIVITY' AND i.ref_id=a.id)
-             AND NOT EXISTS (SELECT 1 FROM favorite_item f WHERE f.target_type='ACTIVITY' AND f.target_id=a.id)
-             AND NOT EXISTS (SELECT 1 FROM support_message m WHERE m.card_type='ACTIVITY' AND m.card_ref_id=a.id)
+             AND NOT EXISTS (SELECT 1 FROM content_topic_item i JOIN content_topic t ON t.id = i.topic_id
+                             WHERE i.item_type = 'ACTIVITY' AND i.item_id = a.id AND t.deleted_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM content_article_ref r JOIN content_article c ON c.id = r.article_id
+                             WHERE r.ref_type = 'ACTIVITY' AND r.ref_id = a.id AND c.deleted_at IS NULL)
+             AND NOT EXISTS (SELECT 1 FROM live_room_item l JOIN live_room r ON r.id = l.room_id
+                             WHERE l.item_type = 'ACTIVITY' AND l.ref_id = a.id AND r.status <> 'ENDED')
             ) deletable
             """;
 
@@ -199,7 +210,7 @@ public interface ActivityOpsMapper {
             WHERE a.id = #{activityId}
               AND a.status <> 'DELETED'
             """)
-    ActivityRow find(@Param("activityId") UUID activityId);
+    ActivityRow find(@Param("activityId") UUID activityId, @Param("now") OffsetDateTime now);
 
     @Select("""
             SELECT g.url FROM activity_gallery_image g
@@ -208,10 +219,20 @@ public interface ActivityOpsMapper {
             """)
     List<String> gallery(@Param("activityId") UUID activityId);
 
+    String SESSION_REFERENCED = """
+            EXISTS (SELECT 1 FROM activity_enrollment e WHERE e.session_id = s.id OR e.previous_session_id = s.id)
+            OR EXISTS (SELECT 1 FROM activity_waitlist w WHERE w.session_id = s.id)
+            OR EXISTS (SELECT 1 FROM activity_enrollment_ticket t WHERE t.session_id = s.id)
+            OR EXISTS (SELECT 1 FROM activity_enrollment_change c WHERE c.from_session_id = s.id OR c.to_session_id = s.id)
+            OR EXISTS (SELECT 1 FROM activity_checkin_record r WHERE r.ticket_session_id = s.id OR r.admitted_session_id = s.id)
+            """;
+
     String SESSION_COLUMNS = """
             SELECT s.id, s.activity_id, s.label, s.starts_at, s.ends_at, s.check_in_opens_at, s.enrollment_closes_at,
                    s.capacity, s.enrolled_count, s.status, s.sale_status, s.version,
-                   (SELECT count(*) FROM activity_enrollment e WHERE e.session_id = s.id) enrollment_count
+                   CASE WHEN (""" + SESSION_REFERENCED + """
+                   ) THEN GREATEST((SELECT count(*) FROM activity_enrollment e WHERE e.session_id = s.id), 1)
+                     ELSE 0 END enrollment_count
             FROM activity_session s
             """;
 
@@ -324,12 +345,13 @@ public interface ActivityOpsMapper {
     int changeSaleStatus(@Param("id") UUID id, @Param("saleStatus") String saleStatus,
                          @Param("version") int version, @Param("at") OffsetDateTime at);
 
-    /** 只删没有任何报名单的场次（报名单对场次是 RESTRICT 外键，这里先按计数拦下）。 */
+    /** 只删没有任何报名、候补、改期或核销记录的场次（各表对场次是 RESTRICT 外键，这里统一拦下）。 */
     @Delete("""
             DELETE FROM activity_session s
             WHERE s.id = #{id}
               AND s.version = #{version}
-              AND NOT EXISTS (SELECT 1 FROM activity_enrollment e WHERE e.session_id = s.id)
+              AND NOT (""" + SESSION_REFERENCED + """
+              )
             """)
     int deleteSession(@Param("id") UUID id, @Param("version") int version);
 

@@ -141,11 +141,14 @@ class ActivityOpsServiceTest {
                 () -> service.update(id, noCover, published.version(), OPERATOR));
         assertThat(stillIncomplete.details()).isEqualTo(Map.of("missing", List.of("coverUrl")));
 
+        // 上线中的活动不能直接删；下线后若有未完结报名也不能删，无未完结报名可再上线或软删除。
+        assertRejected(ActivityOpsError.STATUS_CONFLICT, () -> service.delete(id, published.version(), OPERATOR));
         OpsActivityView offline = service.offline(id, published.version(), OPERATOR);
         assertThat(offline.status()).isEqualTo(ActivityOpsViews.OpsActivityStatus.OFFLINE);
         assertRejected(ActivityOpsError.STATUS_CONFLICT, () -> service.offline(id, offline.version(), OPERATOR));
-        // 上线过的不能删，只能下线；再上线照常。
+        mapper.activities.get(id).hasEnrollments = true;
         assertRejected(ActivityOpsError.STATUS_CONFLICT, () -> service.delete(id, offline.version(), OPERATOR));
+        mapper.activities.get(id).hasEnrollments = false;
         assertThat(service.publish(id, offline.version(), OPERATOR).firstPublishedAt()).isEqualTo(AT);
         assertThat(service.changes(id)).extracting(change -> change.action())
                 .containsExactly("PUBLISH", "OFFLINE", "PUBLISH", "CREATE", "UPDATE", "CREATE")
@@ -153,13 +156,21 @@ class ActivityOpsServiceTest {
     }
 
     @Test
-    void onlyNeverPublishedDraftsAreDeleted() {
+    void draftsAndUnencumberedOfflineActivitiesCanBeSoftDeleted() {
         UUID id = service.create(draft(null, List.of(), "FREE", null), OPERATOR).activityId();
         assertRejected(ActivityOpsError.VERSION_CONFLICT, () -> service.delete(id, 3, OPERATOR));
         service.delete(id, 0, OPERATOR);
         assertRejected(ActivityOpsError.NOT_FOUND, () -> service.activity(id));
         assertThat(mapper.activities.get(id).status).isEqualTo("DELETED");
         assertThat(mapper.changes).extracting(row -> row.action()).containsExactly("CREATE", "DELETE");
+
+        OpsActivityView created = service.create(complete(), OPERATOR);
+        OpsActivityView withSession = service.addSession(created.activityId(), session(AT.plusDays(5), AT.plusDays(4), 20), OPERATOR);
+        OpsActivityView live = service.publish(created.activityId(), withSession.version(), OPERATOR);
+        OpsActivityView down = service.offline(created.activityId(), live.version(), OPERATOR);
+        assertThat(down.deletable()).isTrue();
+        service.delete(created.activityId(), down.version(), OPERATOR);
+        assertRejected(ActivityOpsError.NOT_FOUND, () -> service.activity(created.activityId()));
     }
 
     @Test
@@ -450,7 +461,7 @@ class ActivityOpsServiceTest {
                     .map(a -> new SummaryRow(a.id, a.values.type(), a.values.title(), a.values.cityCode(),
                             a.values.organizerId(), a.status, a.values.priceMode(), a.values.priceAmountMinor(), 0,
                             null, 0, a.updatedAt, a.version,
-                            "DRAFT".equals(a.status) && a.firstPublishedAt == null && !a.hasEnrollments))
+                            ("DRAFT".equals(a.status) || "OFFLINE".equals(a.status)) && !a.hasEnrollments && a.activeWaitlists == 0))
                     .toList();
         }
 
@@ -469,7 +480,7 @@ class ActivityOpsServiceTest {
                     .map(a -> new SummaryRow(a.id, a.values.type(), a.values.title(), a.values.cityCode(),
                             a.values.organizerId(), a.status, a.values.priceMode(), a.values.priceAmountMinor(), 0,
                             null, 0, a.updatedAt, a.version,
-                            "DRAFT".equals(a.status) && a.firstPublishedAt == null && !a.hasEnrollments))
+                            ("DRAFT".equals(a.status) || "OFFLINE".equals(a.status)) && !a.hasEnrollments && a.activeWaitlists == 0))
                     .toList();
         }
 
@@ -486,11 +497,11 @@ class ActivityOpsServiceTest {
 
         @Override
         public UUID lockForDeletion(UUID activityId) {
-            return find(activityId) != null ? activityId : null;
+            return find(activityId, OffsetDateTime.now()) != null ? activityId : null;
         }
 
         @Override
-        public ActivityRow find(UUID activityId) {
+        public ActivityRow find(UUID activityId, OffsetDateTime now) {
             FakeActivity a = activities.get(activityId);
             if (a == null || "DELETED".equals(a.status)) {
                 return null;
@@ -501,7 +512,8 @@ class ActivityOpsServiceTest {
                     v.priceAmountMinor(), v.minAge(), v.maxAge(), v.eligibilityNote(), v.seatNote(), v.refundNote(),
                     v.enrollmentNotice(), a.status, a.firstPublishedAt, a.version, a.updatedAt, a.updatedAt,
                     a.hasEnrollments, v.waitlistAllowed(), v.teamEnrollmentAllowed(), a.activeWaitlists,
-                    "DRAFT".equals(a.status) && a.firstPublishedAt == null && !a.hasEnrollments, v.venueLongitude(), v.venueLatitude(), v.arrivalNote());
+                    ("DRAFT".equals(a.status) || "OFFLINE".equals(a.status)) && !a.hasEnrollments && a.activeWaitlists == 0,
+                    v.venueLongitude(), v.venueLatitude(), v.arrivalNote());
         }
 
         @Override

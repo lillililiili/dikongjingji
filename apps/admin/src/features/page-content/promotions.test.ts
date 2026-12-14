@@ -1,6 +1,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import PromotionOrder from './PromotionOrder.vue'
 import PromotionTargetPicker from './PromotionTargetPicker.vue'
 import {
   beijingInput, beijingInstant, blankPromotion, displayTitle, formProblems,
@@ -137,5 +138,84 @@ describe('排期和推广对象', () => {
     expect(wrapper.emitted('choose')).toBeUndefined()
     expect(wrapper.emitted('changeType')).toBeUndefined()
     wrapper.unmount()
+  })
+})
+
+describe('播放顺序弹窗（支持全部城市下直接打开并切换城市）', () => {
+  const stubs = {
+    ElDialog: { props: ['title'], template: '<div class="dialog-stub"><h2>{{ title }}</h2><slot /><slot name="footer" /></div>' },
+    CityPicker: { props: ['modelValue'], template: '<input class="city-picker-stub" :value="modelValue" />' },
+    MediaPreview: true,
+  }
+
+  it('未选筛选城市但列表已有城市时，默认载入首个城市轮播并支持快捷切城与保存顺序', async () => {
+    const first = existing()
+    const second: Promotion = { ...existing(), id: 'slide-2', version: 3, draft: { ...first.draft, title: '岩石体验馆' }, live: { ...first.draft, title: '岩石体验馆' } }
+    const dongyingSlide: Promotion = { ...existing(), cityCode: '370500', id: 'dy-1', version: 2 }
+
+    http.get.mockImplementation((url: string) => {
+      if (url === '/api/v1/ops/home/promotions/370100/order') return Promise.resolve({ items: [first, second] })
+      if (url === '/api/v1/ops/home/promotions/370500/order') return Promise.resolve({ items: [dongyingSlide] })
+      return Promise.resolve({ provinces: [] })
+    })
+    http.put.mockResolvedValue(undefined)
+
+    const wrapper = mount(PromotionOrder, {
+      props: {
+        city: '',
+        cityName: '',
+        suggestedCities: [
+          { code: '370100', name: '济南市' },
+          { code: '370500', name: '东营市' },
+        ],
+      },
+      global: { plugins: [ElementPlus], stubs },
+    })
+
+    try {
+      await flushPromises()
+      expect(http.get).toHaveBeenCalledWith('/api/v1/ops/home/promotions/370100/order')
+      expect(wrapper.get('h2').text()).toBe('济南市 · 播放顺序')
+      expect(wrapper.findAll('ol li')).toHaveLength(2)
+
+      // 点击快捷城市标签切换到东营市
+      const tags = wrapper.findAll('.order-city-tag')
+      expect(tags).toHaveLength(2)
+      await tags[1]!.trigger('click')
+      await flushPromises()
+      expect(http.get).toHaveBeenCalledWith('/api/v1/ops/home/promotions/370500/order')
+      expect(wrapper.get('h2').text()).toBe('东营市 · 播放顺序')
+      expect(wrapper.findAll('ol li')).toHaveLength(1)
+
+      // 切回济南市并调整顺序后保存
+      await tags[0]!.trigger('click')
+      await flushPromises()
+      const moveDownBtn = wrapper.findAll('ol li')[0]!.findAll('button').find(b => b.text() === '下移')!
+      await moveDownBtn.trigger('click')
+      const saveBtn = wrapper.findAll('button').find(b => b.text().includes('保存顺序'))!
+      await saveBtn.trigger('click')
+      await flushPromises()
+
+      expect(http.put).toHaveBeenCalledWith('/api/v1/ops/home/promotions/370100/order', {
+        items: [{ id: 'slide-2', version: 3 }, { id: 'slide-1', version: 7 }],
+      })
+      expect(wrapper.emitted('saved')).toHaveLength(1)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('无任何候选城市时提示先选择城市，不发起空城市接口请求', async () => {
+    const wrapper = mount(PromotionOrder, {
+      props: { city: '', cityName: '', suggestedCities: [] },
+      global: { plugins: [ElementPlus], stubs },
+    })
+    try {
+      await flushPromises()
+      expect(http.get).not.toHaveBeenCalledWith('/api/v1/ops/home/promotions//order')
+      expect(wrapper.text()).toContain('请先在上方选择一个城市')
+    } finally {
+      wrapper.unmount()
+    }
   })
 })

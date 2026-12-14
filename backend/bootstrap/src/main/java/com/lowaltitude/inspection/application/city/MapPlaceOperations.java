@@ -23,16 +23,8 @@ public class MapPlaceOperations {
                         double longitude, int sortOrder, boolean published, boolean sample, int version, boolean deletable) {}
     public record Page(int page, int size, long total, boolean hasMore, List<Place> items) {}
 
-    // 预置和历史地点可能没有新建快照。只有能逐版本证明从未启用的运营自建地点才可清理。
-    private static final String DELETABLE = """
-            NOT p.published AND NOT p.sample AND p.place_key = p.management_id::text AND (
-                SELECT count(*) = p.version::bigint + 1 AND min(h.version) = 0 AND max(h.version) = p.version
-                    AND bool_and((h.current_value->'published') IS NOT DISTINCT FROM 'false'::jsonb
-                        AND CASE WHEN h.version = 0 THEN h.previous_value IS NULL
-                                 ELSE (h.previous_value->'published') IS NOT DISTINCT FROM 'false'::jsonb END)
-                FROM platform_map_place_change h WHERE h.management_id = p.management_id
-            )
-            """;
+    // 已停用（published = false）的地点允许软删除，改动历史保留。
+    private static final String DELETABLE = "NOT p.published";
     private static final String FIELDS = """
             SELECT p.management_id, p.city_code, c.city_name, p.name, p.address,
                    ST_Y(p.location::geometry) AS latitude, ST_X(p.location::geometry) AS longitude,
@@ -125,7 +117,7 @@ public class MapPlaceOperations {
         NOT_DELETABLE;
         public int httpStatus() { return 409; }
         public String code() { return "OPS_MAP_PLACE_NOT_DELETABLE"; }
-        public String message() { return "只能删除运营新建且从未启用的地点"; }
+        public String message() { return "启用中的地点不能删除，请先停用"; }
     }
 
     private Place get(UUID id, boolean lock) {

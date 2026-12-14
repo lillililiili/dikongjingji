@@ -106,6 +106,14 @@ class MerchantCatalogServiceTest {
         verify(catalog).updateOffer(PRODUCT, ownOffer, asked, 1, OPERATOR);
         service.changeOfferStatus(MERCHANT, PRODUCT, ownOffer, "DEACTIVATE", 1, OPERATOR);
         verify(catalog).changeOfferStatus(PRODUCT, ownOffer, "DEACTIVATE", 1, OPERATOR);
+        assertThatThrownBy(() -> service.deleteOffer(MERCHANT, PRODUCT, foreignOffer, 1, OPERATOR))
+                .isInstanceOf(MallOpsException.class)
+                .extracting(e -> ((MallOpsException) e).error())
+                .isEqualTo(MallOpsException.Error.NOT_FOUND);
+        service.deleteOffer(MERCHANT, PRODUCT, ownOffer, 1, OPERATOR);
+        verify(catalog).deleteOffer(PRODUCT, ownOffer, 1, OPERATOR);
+        service.deleteSku(MERCHANT, PRODUCT, SKU, 1, OPERATOR);
+        verify(catalog).deleteSku(PRODUCT, SKU, 1, OPERATOR);
     }
 
     @Test

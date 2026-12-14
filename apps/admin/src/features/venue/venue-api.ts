@@ -356,6 +356,10 @@ export function createVenueApi(http: ApiClient, base: string = OPS_VENUE_BASE) {
       return http.put<OpsVenueDetail>(`${one(venueId)}/projects/${encodeURIComponent(projectId)}/status`,
         { status, version })
     },
+    removeProject(venueId: string, projectId: string, version: number): Promise<OpsVenueDetail> {
+      return http.delete<OpsVenueDetail>(`${one(venueId)}/projects/${encodeURIComponent(projectId)}`,
+        { query: { version } })
+    },
     sessions(venueId: string, projectId: string, from: string, to: string): Promise<OpsVenueSession[]> {
       return http.get<OpsVenueSession[]>(`${one(venueId)}/projects/${encodeURIComponent(projectId)}/sessions`,
         { from, to })
@@ -390,6 +394,10 @@ export function createVenueApi(http: ApiClient, base: string = OPS_VENUE_BASE) {
     Promise<OpsVenueDetail> {
       return http.put<OpsVenueDetail>(`${one(venueId)}/devices/${encodeURIComponent(deviceId)}/status`,
         { status, version })
+    },
+    removeDevice(venueId: string, deviceId: string, version: number): Promise<OpsVenueDetail> {
+      return http.delete<OpsVenueDetail>(`${one(venueId)}/devices/${encodeURIComponent(deviceId)}`,
+        { query: { version } })
     },
   }
 }

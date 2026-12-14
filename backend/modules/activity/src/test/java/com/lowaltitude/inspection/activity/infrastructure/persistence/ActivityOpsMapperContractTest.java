@@ -46,11 +46,12 @@ class ActivityOpsMapperContractTest {
     }
 
     @Test
-    void listAndDeleteEligibilityRequireUnbrokenDraftHistory() throws Exception {
+    void listAndDeleteEligibilityAllowDraftOrOfflineWithoutUnsettledEnrollments() throws Exception {
         assertThat(sql("page")).contains(ActivityOpsMapper.DELETABLE);
         assertThat(sql("find")).contains(ActivityOpsMapper.DELETABLE);
         assertThat(ActivityOpsMapper.DELETABLE)
-                .contains("a.status = 'DRAFT' AND a.draft_only_since_creation AND a.first_published_at IS NULL");
+                .contains("a.status IN ('DRAFT', 'OFFLINE')")
+                .contains("COALESCE(s.ends_at, s.starts_at) > #{now}");
         assertThat(sql("lockForDeletion")).contains("status <> 'DELETED' FOR UPDATE");
     }
 
@@ -73,7 +74,11 @@ class ActivityOpsMapperContractTest {
                 .contains("AND enrolled_count <= #{s.capacity}");
         assertThat(sql("changeSaleStatus")).contains("AND version = #{version}");
         assertThat(sql("deleteSession")).contains("AND s.version = #{version}")
-                .contains("NOT EXISTS (SELECT 1 FROM activity_enrollment e WHERE e.session_id = s.id)");
+                .contains("activity_enrollment e WHERE e.session_id = s.id OR e.previous_session_id = s.id")
+                .contains("activity_waitlist w WHERE w.session_id = s.id")
+                .contains("activity_enrollment_ticket t WHERE t.session_id = s.id")
+                .contains("activity_enrollment_change c WHERE c.from_session_id = s.id OR c.to_session_id = s.id")
+                .contains("activity_checkin_record r WHERE r.ticket_session_id = s.id OR r.admitted_session_id = s.id");
         assertThat(sql("insertSession")).contains("'ON_SALE'");
         assertThat(ActivityOpsMapper.SESSION_COLUMNS).contains("enrollment_count");
     }

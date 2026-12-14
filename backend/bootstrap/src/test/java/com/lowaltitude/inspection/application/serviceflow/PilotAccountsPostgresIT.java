@@ -150,6 +150,26 @@ class PilotAccountsPostgresIT {
                                 String.class,
                                 id))
                 .containsExactly("PILOT_CREATE", "PILOT_PASSWORD_RESET");
+
+        // Active pilots cannot be removed until disabled; after removal, roster is empty and number is reusable.
+        assertThatThrownBy(() -> inTx(() -> {
+            accounts.delete(provider, id, UUID.randomUUID(), reset.pilot().version(), "del-active");
+            return null;
+        })).isInstanceOf(PilotProblem.class);
+        var disabled = inTx(() -> accounts.changeStatus(provider, id, UUID.randomUUID(), reset.pilot().version(), "DISABLED", "disable"));
+        UUID deleteKey = UUID.randomUUID();
+        inTx(() -> {
+            accounts.delete(provider, id, deleteKey, disabled.version(), "delete");
+            return null;
+        });
+        // Idempotent replay returns cleanly without 404.
+        inTx(() -> {
+            accounts.delete(provider, id, deleteKey, disabled.version(), "delete-replay");
+            return null;
+        });
+        assertThat(accounts.list(provider)).isEmpty();
+        var recreated = inTx(() -> accounts.create(provider, UUID.randomUUID(), input, "recreate"));
+        assertThat(recreated.pilot().id()).isNotEqualTo(id);
     }
 
     @Test

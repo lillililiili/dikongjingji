@@ -36,6 +36,8 @@ export function createPilotApi(http: ApiClient) {
       http.put<PilotProfile>(pilots + '/' + encodeURIComponent(pilot.id), draft, { ifMatch: pilot.version, idempotencyKey: key }),
     status: (pilot: PilotProfile, status: PilotProfile['status'], key: string) =>
       http.put<PilotProfile>(pilots + '/' + encodeURIComponent(pilot.id) + '/status', { status }, { ifMatch: pilot.version, idempotencyKey: key }),
+    remove: (pilot: PilotProfile, key: string) =>
+      http.delete<void>(pilots + '/' + encodeURIComponent(pilot.id), { ifMatch: pilot.version, idempotencyKey: key }),
     assignments: (orderId: string) => http.get<{ items: VisitPilot[] }>(order(orderId) + '/visit-pilots'),
     assign: (orderId: string, visit: VisitPilot, pilotId: string, key: string) =>
       http.put<VisitPilot>(order(orderId) + '/visits/' + encodeURIComponent(visit.visitId) + '/pilot', { pilotId },

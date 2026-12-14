@@ -68,6 +68,26 @@ class InspectionCatalogOpsServiceTest {
         verify(mapper).insertChange(eq("SERVICE"), eq(SERVICE), eq("DELETE"), anyString(), eq(OPERATOR), eq("运营"), eq(NOW));
     }
 
+    @Test
+    void deletingCategoryRequiresInactiveStatusMatchingVersionAndNoChildrenOrServices() {
+        when(mapper.lockCategoryVersion("POWER")).thenReturn(3);
+        assertThatThrownBy(() -> service.deleteCategory("POWER", 2, OPERATOR, "运营"))
+                .isInstanceOfSatisfying(OpsException.class,
+                        e -> assertThat(e.error()).isEqualTo(InspectionCatalogOpsError.VERSION_CONFLICT));
+        assertThatThrownBy(() -> service.deleteCategory("POWER", 3, OPERATOR, "运营"))
+                .isInstanceOfSatisfying(OpsException.class,
+                        e -> assertThat(e.error()).isEqualTo(InspectionCatalogOpsError.CATEGORY_NOT_DELETABLE));
+
+        when(mapper.lockCategoryVersion("OLD")).thenReturn(0);
+        when(mapper.deleteCategory("OLD", 0, NOW)).thenReturn(0, 1);
+        assertThatThrownBy(() -> service.deleteCategory("OLD", 0, OPERATOR, "运营"))
+                .isInstanceOfSatisfying(OpsException.class,
+                        e -> assertThat(e.error()).isEqualTo(InspectionCatalogOpsError.CATEGORY_NOT_DELETABLE));
+        service.deleteCategory("OLD", 0, OPERATOR, "运营");
+        verify(mapper).insertChange(eq("CATEGORY"), eq(InspectionCatalogOpsService.categorySubject("OLD")),
+                eq("DELETE"), eq("删除类目 OLD（旧类目）"), eq(OPERATOR), eq("运营"), eq(NOW));
+    }
+
     @BeforeEach
     void setUp() {
         when(organizations.findActiveOrganization(PROVIDER)).thenReturn(Optional.of(

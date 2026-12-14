@@ -62,6 +62,27 @@ async function toggle(offer: OpsOffer): Promise<void> {
     busy.value = false
   }
 }
+
+async function remove(offer: OpsOffer): Promise<void> {
+  if (offer.status !== 'DISABLED' || busy.value) return
+  const where = offer.cityName ?? '全国'
+  const confirmed = await confirmAction({
+    title: '确认删除供给',
+    message: `删除“${offer.merchantName} · ${offer.skuName} · ${where}”？删除后不能恢复。`,
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!confirmed) return
+  busy.value = true
+  try {
+    emit('changed', await props.api.removeOffer(props.detail.product.productId, offer.offerId, offer.version))
+    notifyRecorded('删除供给', '操作记录')
+  } catch (failure) {
+    showError(failure)
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
@@ -113,13 +134,16 @@ async function toggle(offer: OpsOffer): Promise<void> {
         </el-tag>
       </template>
     </el-table-column>
-    <el-table-column label="操作" width="130" fixed="right">
+    <el-table-column label="操作" width="170" fixed="right">
       <template #default="{ row }">
         <el-button link type="primary" :disabled="busy" @click="target = row as OpsOffer">编辑</el-button>
         <el-button link :type="(row as OpsOffer).status === 'ACTIVE' ? 'danger' : 'primary'" :disabled="busy"
                    @click="toggle(row as OpsOffer)">
           {{ (row as OpsOffer).status === 'ACTIVE' ? '停用' : '启用' }}
         </el-button>
+        <el-button v-if="(row as OpsOffer).status === 'DISABLED'" link type="danger" :disabled="busy"
+                   :data-testid="`offer-remove-${(row as OpsOffer).offerId}`"
+                   @click="remove(row as OpsOffer)">删除</el-button>
       </template>
     </el-table-column>
   </el-table>

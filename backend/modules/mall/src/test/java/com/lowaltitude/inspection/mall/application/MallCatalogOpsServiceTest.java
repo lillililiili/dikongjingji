@@ -79,7 +79,7 @@ class MallCatalogOpsServiceTest {
 
     private static ProductRow product(String saleMode, String status, String summary) {
         return new ProductRow(PRODUCT, "ROBOT", "编程机器人探索套装", summary, null, saleMode, null, 0, status, AT, AT, 3,
-                null, null, null, "DRAFT".equals(status));
+                null, null, null, !"PUBLISHED".equals(status));
     }
 
     private static OfferRow offer(String status, Long price, String unit) {
@@ -139,7 +139,7 @@ class MallCatalogOpsServiceTest {
 
     // 身份 V013：平台运营代上架也一样，资质没审核通过的商家不能上架；别家合格的商家不受牵连。
     @Test
-    void onlyDraftsCanBeDeletedAndTheDeletionIsRecorded() {
+    void onlyDraftsAndOfflineProductsCanBeDeletedAndTheDeletionIsRecorded() {
         given(product("RENT", "DRAFT", null), List.of(), List.of());
         when(mapper.deleteDraft(PRODUCT, 3, AT)).thenReturn(1);
         assertRejected(() -> service.deleteDraft(PRODUCT, 3, OPERATOR, MERCHANT), Error.NOT_FOUND);
@@ -148,14 +148,37 @@ class MallCatalogOpsServiceTest {
         verify(mapper).insertOperation(eq(PRODUCT), eq("PRODUCT_DELETE"), eq("删除草稿“编程机器人探索套装”"),
                 eq(OPERATOR.accountId()), anyString(), eq(AT));
 
-        for (String status : List.of("PUBLISHED", "OFFLINE")) {
-            given(product("RENT", status, "一句话"), List.of(), List.of());
-            assertRejected(() -> service.deleteDraft(PRODUCT, 3, OPERATOR, null), Error.PRODUCT_NOT_DELETABLE);
-        }
-        verify(mapper).deleteDraft(PRODUCT, 3, AT);
+        given(product("RENT", "OFFLINE", "一句话"), List.of(), List.of());
+        service.deleteDraft(PRODUCT, 3, OPERATOR, null);
+        verify(mapper).insertOperation(eq(PRODUCT), eq("PRODUCT_DELETE"), eq("删除商品“编程机器人探索套装”"),
+                eq(OPERATOR.accountId()), anyString(), eq(AT));
+
+        given(product("RENT", "PUBLISHED", "一句话"), List.of(), List.of());
+        assertRejected(() -> service.deleteDraft(PRODUCT, 3, OPERATOR, null), Error.PRODUCT_NOT_DELETABLE);
 
         when(mapper.lockProduct(PRODUCT)).thenReturn(null);
         assertRejected(() -> service.deleteDraft(PRODUCT, 3, OPERATOR, null), Error.NOT_FOUND);
+    }
+
+    @Test
+    void deletesDisabledSkusAndOffersAndBlocksActiveOrReferencedOnes() {
+        given(product("BUY", "OFFLINE", "一句话"), List.of(sku("ACTIVE")), List.of(offer("ACTIVE", 129900L, "ITEM")));
+        assertRejected(() -> service.deleteSku(PRODUCT, SKU, 1, OPERATOR), Error.SKU_NOT_DELETABLE);
+        assertRejected(() -> service.deleteOffer(PRODUCT, OFFER, 2, OPERATOR), Error.OFFER_NOT_DELETABLE);
+
+        given(product("BUY", "OFFLINE", "一句话"), List.of(sku("DISABLED")), List.of(offer("DISABLED", 129900L, "ITEM")));
+        assertRejected(() -> service.deleteOffer(PRODUCT, OFFER, 1, OPERATOR), Error.VERSION_CONFLICT);
+        when(mapper.softDeleteOffer(OFFER, 2, AT)).thenReturn(0, 1);
+        assertRejected(() -> service.deleteOffer(PRODUCT, OFFER, 2, OPERATOR), Error.OFFER_NOT_DELETABLE);
+        service.deleteOffer(PRODUCT, OFFER, 2, OPERATOR);
+        verify(mapper).insertOperation(eq(PRODUCT), eq("OFFER_DELETE"), anyString(), eq(OPERATOR.accountId()),
+                anyString(), eq(AT));
+
+        when(mapper.softDeleteSku(PRODUCT, SKU, 1, AT)).thenReturn(0, 1);
+        assertRejected(() -> service.deleteSku(PRODUCT, SKU, 1, OPERATOR), Error.SKU_NOT_DELETABLE);
+        service.deleteSku(PRODUCT, SKU, 1, OPERATOR);
+        verify(mapper).insertOperation(eq(PRODUCT), eq("SKU_DELETE"), eq("删除规格“标准套装”"),
+                eq(OPERATOR.accountId()), anyString(), eq(AT));
     }
 
     @Test

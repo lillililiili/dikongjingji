@@ -1561,7 +1561,17 @@ public class GlobalExceptionHandler {
             case PRODUCT_NOT_DELETABLE -> {
                 status = HttpStatus.CONFLICT;
                 code = "OPS_PRODUCT_NOT_DELETABLE";
-                message = "仅可删除自行创建、从未上架且没有业务引用或导入记录的商品草稿";
+                message = "仅可删除草稿或已下架，且无未完结订单、有效报价及关联内容的商品";
+            }
+            case SKU_NOT_DELETABLE -> {
+                status = HttpStatus.CONFLICT;
+                code = "OPS_SKU_NOT_DELETABLE";
+                message = "请先停用该规格，并先删除该规格下的供给后再删除";
+            }
+            case OFFER_NOT_DELETABLE -> {
+                status = HttpStatus.CONFLICT;
+                code = "OPS_OFFER_NOT_DELETABLE";
+                message = "请先停用该供给，且确保无未完结订单、有效报价或库存预占后再删除";
             }
             case OFFER_OWNER_MISMATCH -> {
                 status = HttpStatus.UNPROCESSABLE_ENTITY;

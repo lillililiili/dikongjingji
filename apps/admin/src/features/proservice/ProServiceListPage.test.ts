@@ -30,14 +30,14 @@ it('两个未上架服务只给已核实的草稿显示删除，遇到版本冲�
   const wrapper = mount(ProServiceListPage, { global: { plugins: [router, ElementPlus], stubs: { DataOriginColumn: true } } })
   try {
     await flushPromises()
-    const buttons = wrapper.findAll('button').filter((button) => button.text() === '删除草稿')
+    const buttons = wrapper.findAll('button').filter((button) => button.text() === '删除')
     expect(buttons).toHaveLength(1)
     await buttons[0]!.trigger('click')
     await flushPromises()
     expect(remove).toHaveBeenCalledWith('/api/v1/ops/pro-services/unused', { query: { version: 2 } })
     expect(showError).toHaveBeenCalledWith(conflict)
     expect(wrapper.text()).toContain('曾上架的服务')
-    expect(wrapper.text()).not.toContain('删除草稿')
+    expect(wrapper.findAll('button').filter((button) => button.text() === '删除')).toHaveLength(0)
   } finally {
     wrapper.unmount()
   }

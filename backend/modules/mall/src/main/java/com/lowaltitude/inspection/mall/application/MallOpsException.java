@@ -34,8 +34,12 @@ public final class MallOpsException extends RuntimeException {
         FILE_STORE_UNAVAILABLE,
         /** 机构资质还没审核通过，不能上架（商家工作台和平台运营代上架都拦）。 */
         MERCHANT_NOT_QUALIFIED,
-        /** 不是草稿，不能删除（上架过的只能下架）。 */
+        /** 商品已上架或仍有未完结订单、报价、内容关联，不能删除。 */
         PRODUCT_NOT_DELETABLE,
+        /** 规格未停用或名下仍有未删除供给，不能删除。 */
+        SKU_NOT_DELETABLE,
+        /** 供给未停用或仍有未完结订单、有效报价、库存预占，不能删除。 */
+        OFFER_NOT_DELETABLE,
         /** 商家自建商品只能配置创建商家自身的供给，不允许其他商家合售。 */
         OFFER_OWNER_MISMATCH
     }

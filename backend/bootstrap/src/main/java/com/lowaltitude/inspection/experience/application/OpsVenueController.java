@@ -138,6 +138,12 @@ public final class OpsVenueController {
                 operator(authentication));
     }
 
+    @DeleteMapping(VENUE + "/projects/{projectId}")
+    public OpsVenueDetailView deleteProject(Authentication authentication, @PathVariable UUID venueId,
+                                            @PathVariable UUID projectId, @RequestParam int version) {
+        return service.deleteProject(venueId, projectId, version, operator(authentication));
+    }
+
     @GetMapping(VENUE + "/projects/{projectId}/sessions")
     public List<OpsVenueSessionView> sessions(
             Authentication authentication,
@@ -214,6 +220,12 @@ public final class OpsVenueController {
                                            @PathVariable UUID deviceId, @RequestBody StatusRequest request) {
         return service.changeDeviceStatus(venueId, deviceId, request.status(), request.version(),
                 operator(authentication));
+    }
+
+    @DeleteMapping(VENUE + "/devices/{deviceId}")
+    public OpsVenueDetailView deleteDevice(Authentication authentication, @PathVariable UUID venueId,
+                                           @PathVariable UUID deviceId, @RequestParam int version) {
+        return service.deleteDevice(venueId, deviceId, version, operator(authentication));
     }
 
     private VenueOpsService.Operator operator(Authentication authentication) {

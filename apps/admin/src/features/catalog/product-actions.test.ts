@@ -18,14 +18,14 @@ vi.mock('@/core/http', () => ({ http }))
 const { default: ProductListPage } = await import('./ProductListPage.vue')
 const { default: ProductDetailPage } = await import('./ProductDetailPage.vue')
 
-function summary(productId: string, status: OpsProductStatus) {
+function summary(productId: string, status: OpsProductStatus, deletable: boolean = status !== 'PUBLISHED') {
   return {
     productId,
     category: 'ROBOT',
     name: `商品 ${productId}`,
     saleMode: 'RENT',
     status,
-    deletable: status === 'DRAFT',
+    deletable,
     coverUrl: null,
     skuCount: 0,
     activeOfferCount: 0,
@@ -77,20 +77,26 @@ describe('商品的编辑和删除', () => {
     confirmAction.mockResolvedValue(true)
   })
 
-  it('删除请求按契约发出：DELETE 商家前缀，带版本号', async () => {
+  it('删除请求按契约发出：DELETE 商品、规格和供给均带版本号', async () => {
     const { http: client, requests } = recordingClient()
-    await createCatalogApi(client, MERCHANT_CATALOG_BASE).removeDraft('p-1', 4)
-    expect(requests.map((request) => `${request.method} ${request.url}`))
-      .toEqual(['DELETE /api/v1/provider/catalog/products/p-1?version=4'])
+    const api = createCatalogApi(client, MERCHANT_CATALOG_BASE)
+    await api.removeDraft('p-1', 4)
+    await api.removeSku('p-1', 's-1', 2)
+    await api.removeOffer('p-1', 'off-1', 3)
+    expect(requests.map((request) => `${request.method} ${request.url}`)).toEqual([
+      'DELETE /api/v1/provider/catalog/products/p-1?version=4',
+      'DELETE /api/v1/provider/catalog/products/p-1/skus/s-1?version=2',
+      'DELETE /api/v1/provider/catalog/products/p-1/offers/off-1?version=3',
+    ])
   })
 
-  it('列表每行有编辑；商家只有草稿能删，删完重新读列表', async () => {
+  it('列表每行有编辑；商家可删草稿和已下架且无占用的商品，已上架商品不能直接删', async () => {
     const { wrapper, router } = await mountPage(ProductListPage, true)
     expect(wrapper.text()).not.toContain('数据来源')
     expect(http.get.mock.calls.some(([path]) => path.startsWith('/api/v1/ops/data-origins/'))).toBe(false)
     expect(wrapper.findAll('[data-testid="product-edit"]')).toHaveLength(3)
     const removes = wrapper.findAll('[data-testid="product-remove"]')
-    expect(removes).toHaveLength(1)
+    expect(removes).toHaveLength(2)
 
     await removes[0]!.trigger('click')
     await flushPromises()
@@ -136,7 +142,7 @@ describe('商品的编辑和删除', () => {
     expect(wrapper.text()).not.toContain('有变更记录')
   })
 
-  it('商家删除自己草稿后返回列表，已上架过的商品及运营查看的商家商品保留', async () => {
+  it('商家删除自己草稿或已下架商品后返回列表，已上架商品及运营查看的商家商品不显示删除', async () => {
     http.get.mockResolvedValue(detail('DRAFT'))
     const { wrapper, router } = await mountPage(ProductDetailPage, true)
     await wrapper.get('[data-testid="product-remove"]').trigger('click')
@@ -145,8 +151,11 @@ describe('商品的编辑和删除', () => {
     expect(router.currentRoute.value.fullPath).toBe('/workbench/products')
 
     expect((await mountPage(ProductDetailPage, false)).wrapper.find('[data-testid="product-remove"]').exists()).toBe(false)
-    http.get.mockResolvedValue(detail('OFFLINE'))
+    http.get.mockResolvedValue(detail('PUBLISHED'))
     expect((await mountPage(ProductDetailPage, true)).wrapper.find('[data-testid="product-remove"]').exists()).toBe(false)
+    http.get.mockResolvedValue(detail('OFFLINE'))
+    const offlinePage = await mountPage(ProductDetailPage, true)
+    expect(offlinePage.wrapper.get('[data-testid="product-remove"]').text()).toBe('删除商品')
   })
 
   it('平台只删除平台自建且服务端确认可删的草稿，详情删除返回平台列表', async () => {

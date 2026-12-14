@@ -40,6 +40,14 @@ paths:
         required: true
         content: {application/json: {schema: {$ref: '#/components/schemas/ProfileInput'}}}
       responses: {'200': {$ref: '#/components/responses/Profile'}}
+    delete:
+      operationId: deleteProviderPilot
+      summary: 软移除已停用且无进行中巡检或飞行作业的飞手账号，并释放工作手机号供重新开通
+      parameters: [{$ref: '#/components/parameters/key'}, {$ref: '#/components/parameters/version'}]
+      responses:
+        '204': {description: 已从飞手名册移除，历史完工任务仍保留姓名快照}
+        '409': {description: 账号尚未停用，或仍有进行中的巡检/飞行作业}
+        '412': {description: 版本已变化}
   /api/v1/provider/pilots/{id}/status:
     parameters: [{$ref: '#/components/parameters/id'}]
     put:

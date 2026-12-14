@@ -13,7 +13,7 @@ public enum ContentOpsError implements OpsError {
     AUTHOR_INVALID(422, "OPS_CONTENT_AUTHOR_INVALID", "作者要是在用的服务商或商家；案例不能由平台发布"),
     /** 状态不允许这个操作（下线没上线的、上线已上线的）。 */
     STATUS_CONFLICT(409, "OPS_CONTENT_STATUS_CONFLICT", "内容当前的状态不能做这个操作"),
-    NOT_DELETABLE(409, "OPS_CONTENT_NOT_DELETABLE", "只能删除从未上线且无其他业务引用的草稿"),
+    NOT_DELETABLE(409, "OPS_CONTENT_NOT_DELETABLE", "请先下线内容，并确认未被未删除的专题引用后再删除"),
     TARGET_DELETED(422, "OPS_CONTENT_TARGET_DELETED", "关联的对象已删除，请移除该关联"),
     /** 专题挂的图文不存在或是视频。 */
     ARTICLE_UNKNOWN(422, "OPS_CONTENT_ARTICLE_UNKNOWN", "专题里挂的图文不存在"),

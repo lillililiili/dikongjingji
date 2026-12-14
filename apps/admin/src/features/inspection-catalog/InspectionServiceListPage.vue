@@ -50,10 +50,10 @@ async function removeDraft(row: OpsInspectionServiceRow): Promise<void> {
   if (!row.deletable || removing.value) return
   removing.value = true
   try {
-    if (!await confirmAction({ title: '删除巡检服务草稿', message: `确认删除“${row.title}”？删除后无法恢复。`,
+    if (!await confirmAction({ title: '确认删除巡检服务', message: `确认删除“${row.title}”？删除后无法恢复。`,
       confirmText: '删除', danger: true })) return
     await api.removeDraft(row.serviceId, row.version)
-    ElMessage.success('巡检服务草稿已删除')
+    ElMessage.success('巡检服务已删除')
     await list.load()
   } catch (failure) {
     showError(failure)
@@ -164,7 +164,7 @@ onMounted(() => {
             <template #default="{ row }">
               <el-button link type="primary" @click="open((row as OpsInspectionServiceRow).serviceId)">编辑</el-button>
               <el-button v-if="row.deletable" link type="danger" :disabled="removing"
-                         @click="removeDraft(row as OpsInspectionServiceRow)">删除草稿</el-button>
+                         @click="removeDraft(row as OpsInspectionServiceRow)">删除</el-button>
             </template>
           </el-table-column>
         </PagedTable>

@@ -92,6 +92,12 @@ public class MerchantCatalogService {
                 operator);
     }
 
+    @Transactional
+    public OpsProductDetailView deleteSku(UUID merchantId, UUID productId, UUID skuId, Integer version,
+                                          Operator operator) {
+        return catalog.deleteSku(requireOwned(merchantId, productId), skuId, version, operator);
+    }
+
     /** 供给的商家一律是本机构，不认请求里填的。 */
     @Transactional
     public OpsProductCreated createOffer(UUID merchantId, UUID productId, UUID idempotencyKey, OfferDraft draft,
@@ -121,6 +127,14 @@ public class MerchantCatalogService {
         UUID id = requireOwned(merchantId, productId);
         requireOwnOffer(merchantId, id, offerId);
         return catalog.changeOfferStatus(id, offerId, action, version, operator);
+    }
+
+    @Transactional
+    public OpsProductDetailView deleteOffer(UUID merchantId, UUID productId, UUID offerId, Integer version,
+                                            Operator operator) {
+        UUID id = requireOwned(merchantId, productId);
+        requireOwnOffer(merchantId, id, offerId);
+        return catalog.deleteOffer(id, offerId, version, operator);
     }
 
     @Transactional

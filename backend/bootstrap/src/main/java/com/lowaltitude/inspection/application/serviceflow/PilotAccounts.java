@@ -26,7 +26,7 @@ class PilotAccounts {
                    p.license_type,p.license_number_ciphertext,p.license_valid_until,
                    coalesce(p.license_valid_until >= (now() AT TIME ZONE 'Asia/Shanghai')::date,false) certified
             FROM identity_provider_pilot p JOIN identity_user u ON u.id=p.user_id
-            JOIN identity_organization o ON o.id=p.organization_id WHERE p.organization_id=?
+            JOIN identity_organization o ON o.id=p.organization_id WHERE p.organization_id=? AND p.removed_at IS NULL
             """;
     private final JdbcTemplate db;
     private final PilotCommands commands;
@@ -102,7 +102,7 @@ class PilotAccounts {
 
     private void lockProfile(UUID org, UUID id, boolean exclusive) {
         String mode = exclusive ? " FOR UPDATE" : " FOR SHARE";
-        if (db.queryForList("SELECT user_id FROM identity_provider_pilot WHERE organization_id=? AND user_id=?" + mode,
+        if (db.queryForList("SELECT user_id FROM identity_provider_pilot WHERE organization_id=? AND user_id=? AND removed_at IS NULL" + mode,
                 UUID.class, org, id).isEmpty()) throw new PlanResourceNotFoundException();
     }
 
@@ -202,31 +202,91 @@ class PilotAccounts {
                 id);
         if ("DISABLED".equals(status)) {
             revoke(id);
-            db.update("""
-                    WITH released AS (
-                        UPDATE service_order_flight_task SET pilot_id=NULL,status='AVAILABLE',version=version+1
-                        WHERE pilot_id=? AND status='ASSIGNED' RETURNING id
-                    )
-                    INSERT INTO service_order_flight_event(task_id,actor_id,pilot_id,event_code,message)
-                    SELECT id,?,?,'RECALLED','飞手账号停用，未开工作业已回到任务大厅' FROM released
-                    """, id, actor.subjectId(), id);
-            db.update(
-                    """
-                    WITH released AS (
-                      UPDATE inspection_service_visit SET pilot_id=NULL,pilot_source=NULL,pilot_assigned_at=NULL,
-                        pilot_schedule_changed=false,version=version+1,updated_by=?,updated_at=now()
-                      WHERE pilot_id=? AND status IN ('PENDING_SCHEDULE','SCHEDULED') RETURNING id
-                    ) INSERT INTO inspection_pilot_history(visit_id,pilot_id,actor_id,action,request_id)
-                      SELECT id,?,?,'DISABLE',? FROM released
-                    """,
-                    actor.subjectId(),
-                    id,
-                    id,
-                    actor.subjectId(),
-                    requestId);
+            if (tableExists("service_order_flight_task")) {
+                db.update("""
+                        WITH released AS (
+                            UPDATE service_order_flight_task SET pilot_id=NULL,status='AVAILABLE',version=version+1
+                            WHERE pilot_id=? AND status='ASSIGNED' RETURNING id
+                        )
+                        INSERT INTO service_order_flight_event(task_id,actor_id,pilot_id,event_code,message)
+                        SELECT id,?,?,'RECALLED','飞手账号停用，未开工作业已回到任务大厅' FROM released
+                        """, id, actor.subjectId(), id);
+            }
+            if (tableExists("inspection_service_visit")) {
+                db.update(
+                        """
+                        WITH released AS (
+                          UPDATE inspection_service_visit SET pilot_id=NULL,pilot_source=NULL,pilot_assigned_at=NULL,
+                            pilot_schedule_changed=false,version=version+1,updated_by=?,updated_at=now()
+                          WHERE pilot_id=? AND status IN ('PENDING_SCHEDULE','SCHEDULED') RETURNING id
+                        ) INSERT INTO inspection_pilot_history(visit_id,pilot_id,actor_id,action,request_id)
+                          SELECT id,?,?,'DISABLE',? FROM released
+                        """,
+                        actor.subjectId(),
+                        id,
+                        id,
+                        actor.subjectId(),
+                        requestId);
+            }
         }
         audit(actor, id, status, requestId);
         return find(actor.organizationId(), id);
+    }
+
+    @Transactional
+    public void delete(
+            CurrentSubject actor, UUID id, UUID key, int version, String requestId) {
+        commands.manage(actor);
+        if (commands.existing(actor, key, "DELETE", id, version) != null) return;
+        Profile current = lock(actor, id);
+        if (commands.prior(actor, key, id, "DELETE", id, version) != null) return;
+        if (current.version() != version) throw new PlanVersionConflictException();
+        if (!"DISABLED".equals(current.status())) {
+            throw PilotProblem.conflict("请先停用飞手账号，再执行删除");
+        }
+        if (hasActiveTasks(id)) {
+            throw PilotProblem.conflict("该飞手仍有进行中的巡检或飞行作业，暂不能删除");
+        }
+        revoke(id);
+        db.update("UPDATE identity_provider_pilot SET removed_at=now(),version=version+1 WHERE user_id=?", id);
+        db.update(
+                "UPDATE identity_organization_member SET member_status='DISABLED',updated_at=now() WHERE organization_id=? AND user_id=?",
+                actor.organizationId(),
+                id);
+        db.update(
+                "UPDATE identity_user SET login_name='removed:' || id,status='DISABLED',token_version=token_version+1,version=version+1,updated_at=now() WHERE id=?",
+                id);
+        audit(actor, id, "DELETE", requestId);
+    }
+
+    private boolean hasActiveTasks(UUID pilotId) {
+        if (tableExists("service_order_flight_task")
+                && Boolean.TRUE.equals(
+                        db.queryForObject(
+                                "SELECT EXISTS (SELECT 1 FROM service_order_flight_task WHERE pilot_id=? AND status IN ('ASSIGNED','IN_PROGRESS'))",
+                                Boolean.class,
+                                pilotId))) {
+            return true;
+        }
+        return tableExists("inspection_service_visit")
+                && Boolean.TRUE.equals(
+                        db.queryForObject(
+                                """
+                                SELECT EXISTS (
+                                    SELECT 1 FROM inspection_service_visit v
+                                    JOIN inspection_service_order o ON o.id = v.service_order_id
+                                    WHERE v.pilot_id = ?
+                                      AND v.status IN ('PENDING_SCHEDULE', 'SCHEDULED', 'IN_PROGRESS')
+                                      AND o.status NOT IN ('COMPLETED', 'CLOSED', 'CANCELLED')
+                                )
+                                """,
+                                Boolean.class,
+                                pilotId));
+    }
+
+    private boolean tableExists(String tableName) {
+        return Boolean.TRUE.equals(
+                db.queryForObject("SELECT to_regclass(?) IS NOT NULL", Boolean.class, tableName));
     }
 
     @Transactional

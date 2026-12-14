@@ -40,12 +40,12 @@ async function removeDraft(row: OpsProServiceRow): Promise<void> {
   removing.value = true
   try {
     const confirmed = await confirmAction({
-      title: '确认删除草稿', message: `删除服务“${row.title}”后无法恢复。`, confirmText: '删除', danger: true,
+      title: '确认删除专业服务', message: `删除服务“${row.title}”后无法恢复。`, confirmText: '删除', danger: true,
     })
     if (!confirmed) return
     try {
       await api.deleteDraft(row.serviceId, row.version)
-      ElMessage.success('服务草稿已删除')
+      ElMessage.success('专业服务已删除')
     } catch (failure) {
       showError(failure)
     }
@@ -143,10 +143,11 @@ onMounted(() => {
       <el-table-column label="最后修改" width="160">
         <template #default="{ row }">{{ formatDateTime((row as OpsProServiceRow).updatedAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="90" fixed="right">
+      <el-table-column label="操作" width="120" fixed="right">
         <template #default="{ row }">
+          <el-button link type="primary" @click="open((row as OpsProServiceRow).serviceId)">编辑</el-button>
           <el-button v-if="(row as OpsProServiceRow).deletable" link type="danger" :disabled="removing"
-                     @click="removeDraft(row as OpsProServiceRow)">删除草稿</el-button>
+                     @click="removeDraft(row as OpsProServiceRow)">删除</el-button>
         </template>
       </el-table-column>
     </PagedTable>

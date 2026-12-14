@@ -389,6 +389,7 @@ public interface VenueOpsMapper {
 
     @Select(PROJECT_COLUMNS + """
             WHERE p.venue_id = #{venueId}
+              AND p.status <> 'DELETED'
             ORDER BY p.sort_order ASC, p.id ASC
             """)
     List<ProjectRow> findProjects(@Param("venueId") UUID venueId, @Param("now") OffsetDateTime now);
@@ -396,6 +397,7 @@ public interface VenueOpsMapper {
     @Select(PROJECT_COLUMNS + """
             WHERE p.venue_id = #{venueId}
               AND p.id = #{projectId}
+              AND p.status <> 'DELETED'
             FOR UPDATE OF p
             """)
     ProjectRow lockProject(@Param("venueId") UUID venueId, @Param("projectId") UUID projectId,
@@ -436,6 +438,7 @@ public interface VenueOpsMapper {
             WHERE id = #{projectId}
               AND venue_id = #{venueId}
               AND version = #{version}
+              AND status <> 'DELETED'
             """)
     int updateProject(@Param("venueId") UUID venueId, @Param("projectId") UUID projectId, @Param("name") String name,
                       @Param("coverUrl") String coverUrl, @Param("durationMinutes") int durationMinutes,
@@ -452,10 +455,42 @@ public interface VenueOpsMapper {
             WHERE id = #{projectId}
               AND venue_id = #{venueId}
               AND version = #{version}
+              AND status <> 'DELETED'
             """)
     int updateProjectStatus(@Param("venueId") UUID venueId, @Param("projectId") UUID projectId,
                             @Param("status") String status, @Param("version") int version,
                             @Param("at") OffsetDateTime at);
+
+    @Update("""
+            UPDATE venue_project p
+            SET status = 'DELETED',
+                version = version + 1,
+                updated_at = #{now}
+            WHERE p.id = #{projectId}
+              AND p.venue_id = #{venueId}
+              AND p.version = #{version}
+              AND p.status = 'DISABLED'
+              AND NOT EXISTS (
+                  SELECT 1 FROM venue_booking b
+                  JOIN venue_session s ON s.id = b.session_id
+                  WHERE b.project_id = p.id
+                    AND (b.status = 'PENDING_PAYMENT'
+                         OR (b.status IN ('CONFIRMED', 'CHECKED_IN') AND s.ends_at > #{now}))
+              )
+            """)
+    int deleteProject(@Param("venueId") UUID venueId, @Param("projectId") UUID projectId,
+                      @Param("version") int version, @Param("now") OffsetDateTime now);
+
+    @Update("""
+            UPDATE venue_session
+            SET status = 'CANCELLED',
+                version = version + 1,
+                updated_at = #{now}
+            WHERE project_id = #{projectId}
+              AND status <> 'CANCELLED'
+              AND starts_at > #{now}
+            """)
+    int cancelFutureProjectSessions(@Param("projectId") UUID projectId, @Param("now") OffsetDateTime now);
 
     @Select("SELECT count(*) FROM venue_project WHERE venue_id = #{venueId} AND status = 'ACTIVE'")
     long countActiveProjects(@Param("venueId") UUID venueId);
@@ -495,6 +530,7 @@ public interface VenueOpsMapper {
 
     @Select(SESSION_COLUMNS + """
             WHERE p.venue_id = #{venueId}
+              AND p.status <> 'DELETED'
               AND s.project_id = #{projectId}
               AND s.status <> 'CANCELLED'
               AND s.starts_at >= #{from}
@@ -509,6 +545,7 @@ public interface VenueOpsMapper {
     /** 锁住场次（和到馆预约一样先锁场次，取消场次时数到的有效预约才可信）。 */
     @Select(SESSION_COLUMNS + """
             WHERE p.venue_id = #{venueId}
+              AND p.status <> 'DELETED'
               AND s.id = #{sessionId}
             FOR UPDATE OF s
             """)
@@ -602,6 +639,7 @@ public interface VenueOpsMapper {
 
     @Select(DEVICE_COLUMNS + """
             WHERE d.venue_id = #{venueId}
+              AND d.status <> 'DELETED'
             ORDER BY d.sort_order ASC, d.id ASC
             """)
     List<DeviceRow> findDevices(@Param("venueId") UUID venueId);
@@ -609,6 +647,7 @@ public interface VenueOpsMapper {
     @Select(DEVICE_COLUMNS + """
             WHERE d.venue_id = #{venueId}
               AND d.id = #{deviceId}
+              AND d.status <> 'DELETED'
             FOR UPDATE OF d
             """)
     DeviceRow lockDevice(@Param("venueId") UUID venueId, @Param("deviceId") UUID deviceId);
@@ -647,6 +686,7 @@ public interface VenueOpsMapper {
             WHERE id = #{deviceId}
               AND venue_id = #{venueId}
               AND version = #{version}
+              AND status <> 'DELETED'
             """)
     int updateDevice(@Param("venueId") UUID venueId, @Param("deviceId") UUID deviceId,
                      @Param("category") String category, @Param("name") String name,
@@ -663,10 +703,25 @@ public interface VenueOpsMapper {
             WHERE id = #{deviceId}
               AND venue_id = #{venueId}
               AND version = #{version}
+              AND status <> 'DELETED'
             """)
     int updateDeviceStatus(@Param("venueId") UUID venueId, @Param("deviceId") UUID deviceId,
                            @Param("status") String status, @Param("version") int version,
                            @Param("at") OffsetDateTime at);
+
+    @Update("""
+            UPDATE venue_device
+            SET status = 'DELETED',
+                product_id = NULL,
+                version = version + 1,
+                updated_at = #{at}
+            WHERE id = #{deviceId}
+              AND venue_id = #{venueId}
+              AND version = #{version}
+              AND status = 'DISABLED'
+            """)
+    int deleteDevice(@Param("venueId") UUID venueId, @Param("deviceId") UUID deviceId,
+                     @Param("version") int version, @Param("at") OffsetDateTime at);
 
     // ---- 改动记录（只追加） ----
 
@@ -767,6 +822,7 @@ public interface VenueOpsMapper {
                 status = EXCLUDED.status,
                 version = venue_project.version + 1,
                 updated_at = EXCLUDED.updated_at
+            WHERE venue_project.status <> 'DELETED'
             """)
     int upsertProject(@Param("projectId") UUID projectId, @Param("venueId") UUID venueId, @Param("name") String name,
                       @Param("durationMinutes") int durationMinutes, @Param("minAge") Integer minAge,

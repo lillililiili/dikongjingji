@@ -64,11 +64,11 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
     delete:
       operationId: deleteOpsExperienceDraft
-      description: 删除有完整未发布历史、无体验记录且未关联商品或课程的草稿。删除后保留项目和操作记录。
+      description: 删除草稿或已下线且未绑定在用课程试听入口的线上体验项目。删除后保留历史体验记录和操作记录。
       parameters:
         - {in: query, name: version, required: true, schema: {type: integer, minimum: 0}}
       responses:
-        '204': {description: 草稿已标记删除。}
+        '204': {description: 体验项目已标记删除。}
         '400': {description: 版本号无效。}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}

@@ -75,6 +75,14 @@ public final class OpsInspectionCatalogController {
                 actor.displayName());
     }
 
+    @DeleteMapping(CATEGORY)
+    public ResponseEntity<Void> deleteCategory(Authentication authentication, @PathVariable String categoryCode,
+                                               @RequestParam int version) {
+        OpsActor actor = actors.operator(authentication);
+        service.deleteCategory(categoryCode, version, actor.accountId(), actor.displayName());
+        return ResponseEntity.noContent().build();
+    }
+
     // ---- 服务 ----
 
     @GetMapping(SERVICES)

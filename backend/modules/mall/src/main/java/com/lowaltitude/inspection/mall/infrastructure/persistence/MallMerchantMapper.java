@@ -222,6 +222,8 @@ public interface MallMerchantMapper {
             JOIN identity_organization merchant ON merchant.id = offer.merchant_id
             LEFT JOIN mall_merchant_profile profile ON profile.organization_id = offer.merchant_id
             WHERE sku.product_id = #{productId}
+              AND sku.status != 'DELETED'
+              AND offer.status != 'DELETED'
             ORDER BY sku.sort_order, merchant.organization_name, offer.id
             """)
     List<OfferTermsRow> findOfferTerms(@Param("productId") UUID productId);
@@ -230,7 +232,10 @@ public interface MallMerchantMapper {
             SELECT offer.id
             FROM mall_offer offer
             JOIN mall_sku sku ON sku.id = offer.sku_id
-            WHERE offer.id = #{offerId} AND sku.product_id = #{productId}
+            WHERE offer.id = #{offerId}
+              AND sku.product_id = #{productId}
+              AND sku.status != 'DELETED'
+              AND offer.status != 'DELETED'
             FOR UPDATE OF offer
             """)
     UUID lockOffer(@Param("productId") UUID productId, @Param("offerId") UUID offerId);

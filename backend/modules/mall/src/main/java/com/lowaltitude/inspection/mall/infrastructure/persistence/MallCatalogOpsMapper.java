@@ -37,26 +37,39 @@ public interface MallCatalogOpsMapper {
             </if>
             """;
 
-    // 导入可直接设置商品状态，旧的导入记录没有完整上下架历史。只接受有工作台创建凭据的商品。
+    // 草稿或已下架商品在无未完结订单、售后、有效询价报价、库存预占及有效课程/体验/场馆/内容/直播引用时允许软删除。
     String DRAFT_DELETABLE = """
-            p.status = 'DRAFT' AND p.ops_create_key IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM mall_catalog_operation l WHERE l.product_id = p.id
-                            AND l.action IN ('PRODUCT_PUBLISH', 'PRODUCT_UNPUBLISH', 'IMPORT'))
-            AND NOT EXISTS (SELECT 1 FROM mall_inquiry i WHERE i.product_id = p.id)
-            AND NOT EXISTS (SELECT 1 FROM trade_order_line t WHERE t.product_id = p.id)
-            AND NOT EXISTS (SELECT 1 FROM rental_inquiry r WHERE r.product_id = p.id)
+            p.status IN ('DRAFT', 'OFFLINE')
+            AND NOT EXISTS (SELECT 1 FROM mall_inquiry i
+                            LEFT JOIN mall_inquiry_quote q ON q.id = i.chosen_quote_id
+                            WHERE i.product_id = p.id
+                              AND (i.status IN ('OPEN', 'QUOTED')
+                                   OR (i.status = 'CHOSEN' AND q.valid_until > CURRENT_TIMESTAMP)))
+            AND NOT EXISTS (SELECT 1 FROM trade_order_line tl JOIN trade_order ord ON ord.id = tl.order_id
+                            WHERE tl.product_id = p.id
+                              AND ord.status NOT IN ('COMPLETED', 'CLOSED', 'REFUNDED'))
+            AND NOT EXISTS (SELECT 1 FROM trade_order_line tl JOIN trade_aftersale a ON a.order_id = tl.order_id
+                            WHERE tl.product_id = p.id
+                              AND a.status NOT IN ('REFUNDED', 'REJECTED', 'RECEIPT_REJECTED', 'REVOKED', 'CLOSED'))
+            AND NOT EXISTS (SELECT 1 FROM rental_inquiry r LEFT JOIN rental_order ro ON ro.inquiry_id = r.id
+                            WHERE r.product_id = p.id
+                              AND (r.status IN ('PENDING', 'QUOTED')
+                                   OR (r.status = 'CONFIRMED'
+                                       AND (ro.id IS NULL OR ro.status NOT IN ('CLOSED', 'ENDED', 'CANCELLED')))))
             AND NOT EXISTS (SELECT 1 FROM mall_sku s JOIN mall_offer o ON o.sku_id = s.id
-                            JOIN mall_cart_item i ON i.offer_id = o.id WHERE s.product_id = p.id)
-            AND NOT EXISTS (SELECT 1 FROM course_bundle b WHERE b.product_id = p.id)
+                            JOIN mall_stock_hold h ON h.offer_id = o.id
+                            WHERE s.product_id = p.id AND h.status = 'HELD')
+            AND NOT EXISTS (SELECT 1 FROM course_bundle b JOIN course c ON c.id = b.course_id
+                            WHERE b.product_id = p.id AND c.deleted_at IS NULL)
             AND NOT EXISTS (SELECT 1 FROM experience_item i WHERE i.product_id = p.id AND i.status != 'DELETED')
-            AND NOT EXISTS (SELECT 1 FROM venue_device d WHERE d.product_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM venue_device d JOIN venue v ON v.id = d.venue_id
+                            WHERE d.product_id = p.id AND d.status != 'DELETED' AND v.status != 'DELETED')
             AND NOT EXISTS (SELECT 1 FROM content_article_ref r JOIN content_article a ON a.id = r.article_id
                             WHERE r.ref_type = 'PRODUCT' AND r.ref_id = p.id AND a.deleted_at IS NULL)
             AND NOT EXISTS (SELECT 1 FROM content_topic_item i JOIN content_topic t ON t.id = i.topic_id
                             WHERE i.item_type = 'PRODUCT' AND i.item_id = p.id AND t.deleted_at IS NULL)
-            AND NOT EXISTS (SELECT 1 FROM live_room_item l WHERE l.item_type = 'PRODUCT' AND l.ref_id = p.id)
-            AND NOT EXISTS (SELECT 1 FROM support_message m WHERE m.card_type = 'PRODUCT' AND m.card_ref_id = p.id)
-            AND NOT EXISTS (SELECT 1 FROM favorite_item f WHERE f.target_type = 'PRODUCT' AND f.target_id = p.id)
+            AND NOT EXISTS (SELECT 1 FROM live_room_item l JOIN live_room r ON r.id = l.room_id
+                            WHERE l.item_type = 'PRODUCT' AND l.ref_id = p.id AND r.status != 'ENDED')
             """;
 
     /** 建这件商品的商家（V006）；平台建的为空。名称取自身份模块的机构表（只读）。 */
@@ -275,6 +288,7 @@ public interface MallCatalogOpsMapper {
             SELECT id sku_id, product_id, name, sort_order, status, version
             FROM mall_sku
             WHERE product_id = #{productId}
+              AND status != 'DELETED'
             ORDER BY sort_order, id
             """)
     List<SkuRow> findSkus(@Param("productId") UUID productId);
@@ -298,10 +312,25 @@ public interface MallCatalogOpsMapper {
             WHERE id = #{skuId}
               AND product_id = #{productId}
               AND version = #{version}
+              AND status != 'DELETED'
             """)
     int updateSku(@Param("productId") UUID productId, @Param("skuId") UUID skuId, @Param("name") String name,
                   @Param("sortOrder") int sortOrder, @Param("status") String status, @Param("version") int version,
                   @Param("at") OffsetDateTime at);
+
+    @Update("""
+            UPDATE mall_sku s
+            SET status = 'DELETED',
+                version = version + 1,
+                updated_at = #{at}
+            WHERE s.id = #{skuId}
+              AND s.product_id = #{productId}
+              AND s.version = #{version}
+              AND s.status = 'DISABLED'
+              AND NOT EXISTS (SELECT 1 FROM mall_offer o WHERE o.sku_id = s.id AND o.status != 'DELETED')
+            """)
+    int softDeleteSku(@Param("productId") UUID productId, @Param("skuId") UUID skuId,
+                      @Param("version") int version, @Param("at") OffsetDateTime at);
 
     // ---- 供给 ----
 
@@ -333,11 +362,13 @@ public interface MallCatalogOpsMapper {
 
     @Select(OFFER_COLUMNS + """
             WHERE s.product_id = #{productId}
+              AND s.status != 'DELETED'
+              AND o.status != 'DELETED'
             ORDER BY s.sort_order, s.id, o.status, o.price_amount_minor NULLS LAST, o.id
             """)
     List<OfferRow> findOffers(@Param("productId") UUID productId);
 
-    @Select(OFFER_COLUMNS + " WHERE o.id = #{offerId} AND s.product_id = #{productId}")
+    @Select(OFFER_COLUMNS + " WHERE o.id = #{offerId} AND s.product_id = #{productId} AND s.status != 'DELETED' AND o.status != 'DELETED'")
     OfferRow findOffer(@Param("productId") UUID productId, @Param("offerId") UUID offerId);
 
     @Select("SELECT id FROM mall_offer WHERE ops_create_key = #{createKey}")
@@ -349,6 +380,7 @@ public interface MallCatalogOpsMapper {
             FROM mall_offer
             WHERE sku_id = #{skuId}
               AND merchant_id = #{merchantId}
+              AND status != 'DELETED'
               AND COALESCE(city_code, '*') = COALESCE(CAST(#{cityCode} AS varchar), '*')
               AND (CAST(#{exceptOfferId} AS uuid) IS NULL OR id <> CAST(#{exceptOfferId} AS uuid))
             """)
@@ -394,6 +426,7 @@ public interface MallCatalogOpsMapper {
                 updated_at = #{at}
             WHERE id = #{offerId}
               AND version = #{version}
+              AND status != 'DELETED'
             """)
     int updateOffer(@Param("offerId") UUID offerId, @Param("fields") OfferFields fields,
                     @Param("version") int version, @Param("at") OffsetDateTime at);
@@ -405,9 +438,45 @@ public interface MallCatalogOpsMapper {
                 updated_at = #{at}
             WHERE id = #{offerId}
               AND version = #{version}
+              AND status != 'DELETED'
             """)
     int updateOfferStatus(@Param("offerId") UUID offerId, @Param("status") String status,
                           @Param("version") int version, @Param("at") OffsetDateTime at);
+
+    String OFFER_DELETABLE = """
+            o.status = 'DISABLED'
+            AND NOT EXISTS (SELECT 1 FROM mall_stock_hold h WHERE h.offer_id = o.id AND h.status = 'HELD')
+            AND NOT EXISTS (SELECT 1 FROM trade_order_line tl JOIN trade_order ord ON ord.id = tl.order_id
+                            WHERE tl.offer_id = o.id
+                              AND ord.status NOT IN ('COMPLETED', 'CLOSED', 'REFUNDED'))
+            AND NOT EXISTS (SELECT 1 FROM trade_order_line tl JOIN trade_aftersale a ON a.order_id = tl.order_id
+                            WHERE tl.offer_id = o.id
+                              AND a.status NOT IN ('REFUNDED', 'REJECTED', 'RECEIPT_REJECTED', 'REVOKED', 'CLOSED'))
+            AND NOT EXISTS (SELECT 1 FROM mall_inquiry_invitation inv JOIN mall_inquiry inq ON inq.id = inv.inquiry_id
+                            WHERE inv.offer_id = o.id AND inq.status IN ('OPEN', 'QUOTED'))
+            AND NOT EXISTS (SELECT 1 FROM mall_inquiry_quote q JOIN mall_inquiry inq ON inq.id = q.inquiry_id
+                            WHERE q.offer_id = o.id
+                              AND (q.status = 'ACTIVE'
+                                   OR (inq.status = 'CHOSEN' AND inq.chosen_quote_id = q.id
+                                       AND q.valid_until > CURRENT_TIMESTAMP)))
+            AND NOT EXISTS (SELECT 1 FROM rental_inquiry r LEFT JOIN rental_order ro ON ro.inquiry_id = r.id
+                            WHERE r.offer_id = o.id
+                              AND (r.status IN ('PENDING', 'QUOTED')
+                                   OR (r.status = 'CONFIRMED'
+                                       AND (ro.id IS NULL OR ro.status NOT IN ('CLOSED', 'ENDED', 'CANCELLED')))))
+            """;
+
+    @Update("""
+            UPDATE mall_offer o
+            SET status = 'DELETED',
+                version = version + 1,
+                updated_at = #{at}
+            WHERE o.id = #{offerId}
+              AND o.version = #{version}
+              AND
+            """ + OFFER_DELETABLE)
+    int softDeleteOffer(@Param("offerId") UUID offerId, @Param("version") int version,
+                        @Param("at") OffsetDateTime at);
 
     // ---- 批量导入：按导入工具给出的 ID 新建或更新（ID 由导入的对照表决定） ----
 
@@ -464,6 +533,7 @@ public interface MallCatalogOpsMapper {
             FROM mall_offer
             WHERE sku_id = #{skuId}
               AND merchant_id = #{merchantId}
+              AND status != 'DELETED'
               AND COALESCE(city_code, '*') = COALESCE(CAST(#{cityCode} AS varchar), '*')
             """)
     UUID findSameOffer(@Param("skuId") UUID skuId, @Param("merchantId") UUID merchantId,

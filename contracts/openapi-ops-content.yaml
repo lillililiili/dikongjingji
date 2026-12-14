@@ -549,7 +549,7 @@ paths:
           $ref: "#/components/responses/Unprocessable"
     delete:
       operationId: "deleteOpsContentTopicDraft"
-      summary: "删除从未上线且无业务引用的专题草稿"
+      summary: "删除草稿或已下线专题"
       security:
         - bearerAuth: []
       parameters:
@@ -736,7 +736,7 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
     Conflict:
-      description: "OPS_VERSION_CONFLICT：别人刚改过，刷新后重试；OPS_CONTENT_STATUS_CONFLICT：已上线的不能再上线，没上线的不能下线。OPS_CONTENT_NOT_DELETABLE：曾上线或有其他业务引用。"
+      description: "OPS_VERSION_CONFLICT：别人刚改过，刷新后重试；OPS_CONTENT_STATUS_CONFLICT：已上线的不能再上线，没上线的不能下线。OPS_CONTENT_NOT_DELETABLE：仍在上线中，或仍被未删除的专题引用。"
       content:
         application/json:
           schema:

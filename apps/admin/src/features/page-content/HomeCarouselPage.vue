@@ -52,6 +52,20 @@ const rows = computed(() => list.items.value.map(item => {
     statusText: stateLabel(item), statusTone: item.issue && item.state === 'LIVE' ? 'warning' : tone[item.state],
   }
 }))
+const suggestedOrderCities = computed(() => {
+  const seen = new Set<string>()
+  const result: Array<{ code: string; name: string }> = []
+  const prioritized = [
+    ...list.items.value.filter(item => item.state === 'LIVE' || item.state === 'SCHEDULED'),
+    ...list.items.value,
+  ]
+  for (const item of prioritized) {
+    if (!item.cityCode || seen.has(item.cityCode)) continue
+    seen.add(item.cityCode)
+    result.push({ code: item.cityCode, name: cityName(item.cityCode) })
+  }
+  return result
+})
 function canPublish(row: Promotion) { return row.state === 'DRAFT' || row.state === 'OFFLINE' || row.hasDraft }
 function canOffline(row: Promotion) { return row.state === 'LIVE' || row.state === 'SCHEDULED' }
 async function changeState(row: Promotion, offline: boolean) {
@@ -89,7 +103,12 @@ async function copy() {
 <template>
   <PageSection title="首页轮播" description="按城市管理客户首页展示的商品、活动和服务横幅。">
     <template #actions>
-      <el-button :icon="Sort" :disabled="!list.filters.cityCode" :title="!list.filters.cityCode ? '先选择一个城市再调整播放顺序' : undefined" @click="arrangement = true">调整播放顺序</el-button>
+      <el-tooltip
+        :content="list.filters.cityCode ? `调整${cityName(list.filters.cityCode)}的轮播展示顺序` : '按城市查看并调整轮播播放顺序'"
+        placement="bottom"
+      >
+        <el-button :icon="Sort" @click="arrangement = true">调整播放顺序</el-button>
+      </el-tooltip>
       <el-button type="primary" :icon="Plus" @click="edit()">新增轮播</el-button>
     </template>
     <div class="carousel-filters">
@@ -119,10 +138,18 @@ async function copy() {
         <el-button v-if="canPublish(row as Promotion)" link type="primary" :disabled="busy" @click="changeState(row as Promotion,false)">{{ row.hasDraft ? '发布更新' : '发布' }}</el-button>
         <el-button v-if="canOffline(row as Promotion)" link :disabled="busy" @click="changeState(row as Promotion,true)">下线</el-button>
         <el-button link :disabled="busy" @click="beginCopy(row as Promotion)">复制</el-button>
-        <DeleteDraftButton v-if="row.deletable" :name="displayTitle(row.draft)" :remove="() => promotions.remove(row as Promotion)" @refresh="list.load" />
+        <DeleteDraftButton v-if="row.deletable" :name="displayTitle(row.draft)" :draft="row.state === 'DRAFT'"
+                           :remove="() => promotions.remove(row as Promotion)" @refresh="list.load" />
       </div></template></el-table-column>
     </PagedTable>
-    <PromotionOrder v-if="arrangement && list.filters.cityCode" :city="list.filters.cityCode" :city-name="cityName(list.filters.cityCode)" @close="arrangement = false" @saved="arrangement = false; list.load()" />
+    <PromotionOrder
+      v-if="arrangement"
+      :city="list.filters.cityCode"
+      :city-name="list.filters.cityCode ? cityName(list.filters.cityCode) : ''"
+      :suggested-cities="suggestedOrderCities"
+      @close="arrangement = false"
+      @saved="arrangement = false; list.load()"
+    />
     <el-dialog :model-value="!!copying" title="复制轮播" width="min(400px, 95vw)" :show-close="!busy" :close-on-click-modal="false" :close-on-press-escape="!busy" @close="copying = null">
       <el-form v-if="copying" label-position="top" @submit.prevent><el-form-item label="复制到城市"><CityPicker v-model="destination" width="100%" :disabled="busy" /></el-form-item></el-form>
       <p class="copy-hint">复制后可在草稿里调整推广对象和排期。</p>

@@ -74,11 +74,23 @@ class MallCatalogOpsMapperContractTest {
     void deletingOnlyMarksADraft() throws Exception {
         assertThat(sql(MallCatalogOpsMapper.class.getMethod("deleteDraft", java.util.UUID.class, int.class,
                 java.time.OffsetDateTime.class)))
-                .contains("SET status = 'DELETED'", "version = #{version}", "p.status = 'DRAFT'", "p.ops_create_key IS NOT NULL",
-                        "PRODUCT_PUBLISH", "PRODUCT_UNPUBLISH", "IMPORT", "trade_order_line", "mall_inquiry", "course_bundle");
+                .contains("SET status = 'DELETED'", "version = #{version}", "p.status IN ('DRAFT', 'OFFLINE')",
+                        "trade_order_line", "trade_aftersale", "mall_inquiry", "course_bundle", "mall_stock_hold");
+        assertThat(sql(MallCatalogOpsMapper.class.getMethod("softDeleteSku", java.util.UUID.class, java.util.UUID.class,
+                int.class, java.time.OffsetDateTime.class)))
+                .contains("SET status = 'DELETED'", "s.status = 'DISABLED'", "o.status != 'DELETED'");
+        assertThat(sql(MallCatalogOpsMapper.class.getMethod("softDeleteOffer", java.util.UUID.class, int.class,
+                java.time.OffsetDateTime.class)))
+                .contains("SET status = 'DELETED'", "o.status = 'DISABLED'", "mall_stock_hold", "trade_order_line",
+                        "trade_aftersale", "mall_inquiry_invitation", "mall_inquiry_quote", "rental_inquiry");
         try (var stream = getClass().getResourceAsStream("/db/migration/mall/V007__mall_product_delete.sql")) {
             assertThat(stream).isNotNull();
             assertThat(new String(stream.readAllBytes(), StandardCharsets.UTF_8)).contains("'PRODUCT_DELETE'");
+        }
+        try (var stream = getClass().getResourceAsStream("/db/migration/mall/V013__mall_sku_and_offer_soft_delete.sql")) {
+            assertThat(stream).isNotNull();
+            assertThat(new String(stream.readAllBytes(), StandardCharsets.UTF_8))
+                    .contains("'SKU_DELETE'", "'OFFER_DELETE'", "WHERE status <> 'DELETED'");
         }
     }
 

@@ -85,7 +85,9 @@ onMounted(() => {
     <template #actions>
       <ProductPublishBar v-if="detail" :api="api" :detail="detail" :disabled="infoDirty || removing" @changed="changed" />
       <el-button v-if="detail && mayDeleteDraft(detail.product, !!merchant)" type="danger" plain :loading="removing"
-                 :disabled="infoDirty" data-testid="product-remove" @click="remove">删除草稿</el-button>
+                 :disabled="infoDirty" data-testid="product-remove" @click="remove">
+        {{ detail.product.status === 'DRAFT' ? '删除草稿' : '删除商品' }}
+      </el-button>
       <el-button @click="router.push({ name: merchant ? 'workbench-products' : 'catalog-products' })">返回列表</el-button>
     </template>
 

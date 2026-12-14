@@ -63,6 +63,12 @@ class VenueOpsMapperSqlTest {
                     "s.ends_at > #{now}").doesNotContain("draft_only_since_creation");
         }
         assertThat(sql("deleteVenue")).contains("status = 'DELETED'", "v.version = #{version}");
+        assertThat(sql("deleteProject")).contains("status = 'DELETED'", "p.status = 'DISABLED'",
+                "p.version = #{version}", "venue_booking");
+        assertThat(sql("deleteDevice")).contains("status = 'DELETED'", "status = 'DISABLED'",
+                "product_id = NULL", "version = #{version}");
+        assertThat(sql("findProjects")).contains("p.status <> 'DELETED'");
+        assertThat(sql("findDevices")).contains("d.status <> 'DELETED'");
     }
 
     @Test

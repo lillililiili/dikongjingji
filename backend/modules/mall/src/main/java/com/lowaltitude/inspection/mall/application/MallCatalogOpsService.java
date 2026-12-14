@@ -284,7 +284,8 @@ public class MallCatalogOpsService {
         if (mapper.deleteDraft(id, version, at) != 1) {
             throw new MallOpsException(Error.PRODUCT_NOT_DELETABLE);
         }
-        record(id, OpsCatalogAction.PRODUCT_DELETE, "删除草稿“" + row.name() + "”", operator, at);
+        String label = OpsProductStatus.DRAFT.name().equals(row.status()) ? "删除草稿“" : "删除商品“";
+        record(id, OpsCatalogAction.PRODUCT_DELETE, label + row.name() + "”", operator, at);
     }
 
     // ---- 规格 ----
@@ -336,6 +337,31 @@ public class MallCatalogOpsService {
         }
         record(id, OpsCatalogAction.SKU_UPDATE, "规格“" + current.name() + "”："
                 + (changes.isEmpty() ? "没有改动" : String.join("，", changes)), operator, at);
+        return detail(id);
+    }
+
+    /** 软删除一条已停用且名下没有未删除供给的规格。 */
+    @Transactional
+    public OpsProductDetailView deleteSku(UUID productId, UUID skuId, Integer version, Operator operator) {
+        requireOperator(operator);
+        if (skuId == null || version == null || version < 0) {
+            throw new IllegalArgumentException("sku and non-negative version are required");
+        }
+        UUID id = lock(productId);
+        SkuRow current = mapper.findSkus(id).stream().filter(sku -> sku.skuId().equals(skuId)).findFirst()
+                .orElseThrow(() -> new MallOpsException(Error.NOT_FOUND));
+        if (current.version() != version) {
+            throw new MallOpsException(Error.VERSION_CONFLICT);
+        }
+        if (!OpsSkuStatus.DISABLED.name().equals(current.status())) {
+            throw new MallOpsException(Error.SKU_NOT_DELETABLE);
+        }
+        OffsetDateTime at = now();
+        if (mapper.softDeleteSku(id, skuId, version, at) != 1) {
+            throw new MallOpsException(Error.SKU_NOT_DELETABLE);
+        }
+        mapper.touchProduct(id, at);
+        record(id, OpsCatalogAction.SKU_DELETE, "删除规格“" + current.name() + "”", operator, at);
         return detail(id);
     }
 
@@ -487,6 +513,42 @@ public class MallCatalogOpsService {
                 + " · " + priceLabel(current.priceAmountMinor(), current.priceUnit());
         record(id, target == OpsOfferStatus.ACTIVE ? OpsCatalogAction.OFFER_ACTIVATE : OpsCatalogAction.OFFER_DEACTIVATE,
                 (target == OpsOfferStatus.ACTIVE ? "启用供给：" : "停用供给：") + subject, operator, at);
+        return detail(id);
+    }
+
+    /** 软删除一条已停用且没有未完结订单、售后、有效报价或库存预占的供给。 */
+    @Transactional
+    public OpsProductDetailView deleteOffer(UUID productId, UUID offerId, Integer version, Operator operator) {
+        requireOperator(operator);
+        if (offerId == null || version == null || version < 0) {
+            throw new IllegalArgumentException("offer and non-negative version are required");
+        }
+        UUID id = lock(productId);
+        OfferRow current = mapper.findOffer(id, offerId);
+        if (current == null) {
+            throw new MallOpsException(Error.NOT_FOUND);
+        }
+        if (current.version() != version) {
+            throw new MallOpsException(Error.VERSION_CONFLICT);
+        }
+        if (!OpsOfferStatus.DISABLED.name().equals(current.status())) {
+            throw new MallOpsException(Error.OFFER_NOT_DELETABLE);
+        }
+        OffsetDateTime at = now();
+        if (mapper.softDeleteOffer(offerId, version, at) != 1) {
+            OfferRow latest = mapper.findOffer(id, offerId);
+            if (latest == null) {
+                throw new MallOpsException(Error.NOT_FOUND);
+            }
+            if (latest.version() != version) {
+                throw new MallOpsException(Error.VERSION_CONFLICT);
+            }
+            throw new MallOpsException(Error.OFFER_NOT_DELETABLE);
+        }
+        mapper.touchProduct(id, at);
+        String subject = current.merchantName() + " · 规格“" + current.skuName() + "” · " + cityLabel(current.cityCode())
+                + " · " + priceLabel(current.priceAmountMinor(), current.priceUnit());
+        record(id, OpsCatalogAction.OFFER_DELETE, "删除停用供给：" + subject, operator, at);
         return detail(id);
     }
 

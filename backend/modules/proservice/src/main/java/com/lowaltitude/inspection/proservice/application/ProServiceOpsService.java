@@ -252,7 +252,7 @@ public class ProServiceOpsService {
                 || mapper.deleteDraft(id, expected, at) != 1) {
             throw new OpsException(ProServiceOpsError.NOT_DELETABLE);
         }
-        record(id, "DELETE", "删除未上架的服务草稿", operatorId, operator, at);
+        record(id, "DELETE", "删除未上架的专业服务", operatorId, operator, at);
     }
 
     @Transactional

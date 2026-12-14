@@ -113,6 +113,26 @@ async function resetPassword(row: PilotProfile) {
   } catch (failure) { showError(failure) }
   finally { await load(); saving.value = false }
 }
+
+async function removePilot(row: PilotProfile) {
+  if (saving.value || row.status !== 'DISABLED') return
+  saving.value = true
+  try {
+    if (!await confirmAction({
+      title: '确认删除飞手账号',
+      danger: true,
+      confirmText: '删除',
+      message: `确认从飞手名册移除已停用的“${row.displayName}”？移除后将释放手机号 ${row.mobile} 供重新开通，历史完工任务仍保留姓名记录。`,
+    })) return
+    await api.remove(row, newIdempotencyKey())
+    ElMessage.success('飞手账号已删除')
+  } catch (failure) {
+    showError(failure)
+  } finally {
+    await load()
+    saving.value = false
+  }
+}
 onMounted(load)
 </script>
 
@@ -139,11 +159,13 @@ onMounted(load)
       <el-table-column label="账号状态" min-width="90"><template #default="{ row }">
         <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">{{ row.status === 'ACTIVE' ? '在职' : '已停用' }}</el-tag>
       </template></el-table-column>
-      <el-table-column label="操作" width="200"><template #default="{ row }">
+      <el-table-column label="操作" width="210"><template #default="{ row }">
         <el-button link type="primary" :disabled="saving" @click="edit(row as PilotProfile)">编辑</el-button>
         <el-button v-if="row.status === 'ACTIVE'" link type="primary" :disabled="saving" @click="resetPassword(row as PilotProfile)">重置密码</el-button>
         <el-button link :type="row.status === 'ACTIVE' ? 'danger' : 'primary'" :disabled="saving" @click="changeStatus(row as PilotProfile)">
-          {{ row.status === 'ACTIVE' ? '停用' : '启用' }}</el-button></template></el-table-column>
+          {{ row.status === 'ACTIVE' ? '停用' : '启用' }}</el-button>
+        <el-button v-if="row.status === 'DISABLED'" link type="danger" :disabled="saving" @click="removePilot(row as PilotProfile)">删除</el-button>
+      </template></el-table-column>
     </el-table>
     <el-pagination v-if="filtered.length > pageSize" v-model:current-page="page" :page-size="pageSize" layout="total, prev, pager, next" :total="filtered.length" />
   </PageSection>

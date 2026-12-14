@@ -50,7 +50,7 @@ class OpsVenueOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("2.1.0");
+        checker.verifyAll("2.2.0");
     }
 
     @Test

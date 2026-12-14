@@ -217,12 +217,18 @@ async function offline(): Promise<void> {
 async function remove(): Promise<void> {
   const current = activity.value
   if (!current || busy.value) return
-  const confirmed = await confirmAction({ title: '确认删除草稿', message: `删除“${current.title}”后不能恢复。`, confirmText: '删除', danger: true })
+  const isDraft = current.status === 'DRAFT'
+  const confirmed = await confirmAction({
+    title: isDraft ? '确认删除草稿' : '确认删除活动',
+    message: `删除“${current.title}”后不能恢复。`,
+    confirmText: '删除',
+    danger: true,
+  })
   if (!confirmed) return
   busy.value = true
   try {
     await api.remove(current.activityId, current.version)
-    notifyRecorded('删除草稿', '改动记录')
+    notifyRecorded(isDraft ? '删除草稿' : '删除活动', '改动记录')
     await router.replace({ name: props.merchant ? 'workbench-activities' : 'activities' })
   } catch (failure) {
     showError(failure)
@@ -262,7 +268,7 @@ async function toggleSale(session: OpsActivitySession): Promise<void> {
 async function removeSession(session: OpsActivitySession): Promise<void> {
   const current = activity.value
   if (!current || busy.value) return
-  const confirmed = await confirmAction({ title: '确认删除场次', message: `删除 ${formatDateTime(session.startsAt)} 这一场（没有任何报名单）。`, confirmText: '删除', danger: true })
+  const confirmed = await confirmAction({ title: '确认删除场次', message: `删除 ${formatDateTime(session.startsAt)} 这一场（没有任何报名、候补或核销记录）。`, confirmText: '删除', danger: true })
   if (confirmed) await run(() => api.removeSession(current.activityId, session.sessionId, session.version), '删除场次')
 }
 
@@ -287,7 +293,9 @@ onMounted(() => {
       <template v-if="activity">
         <el-button v-if="activity.status !== 'PUBLISHED'" type="success" :disabled="dirty" :loading="busy" @click="publish">上线</el-button>
         <el-button v-else type="warning" :disabled="dirty" :loading="busy" @click="offline">下线</el-button>
-        <el-button v-if="activity.deletable" type="danger" plain :disabled="dirty" :loading="busy" @click="remove">删除草稿</el-button>
+        <el-button v-if="activity.deletable" type="danger" plain :disabled="dirty" :loading="busy" @click="remove">
+          {{ activity.status === 'DRAFT' ? '删除草稿' : '删除活动' }}
+        </el-button>
       </template>
     </template>
 

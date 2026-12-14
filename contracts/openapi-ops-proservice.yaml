@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Pro Service API"
-  version: "1.4.0"
+  version: "1.5.0"
   description: |-
+    1.5.0（2026-12-11）：未上架或已下架（UNPUBLISHED）且未被内容、专题、进行中直播关联的专业服务均支持软删除，保留审计记录。
     1.4.0（2026-12-01）：运营可删除有完整新建、编辑记录且无业务引用的未上架服务草稿。删除后列表和详情不可见，保留审计。
     1.3.0（2026-11-30）：运营端“批量导入”的 SERVICES 类（openapi-ops-import.yaml）可以写入专业服务了，导入的服务按 ID
     新建或整份更新，每个服务记一条改动记录，动作为 IMPORT（专业服务迁移 V005）。本契约的接口不变。
@@ -171,7 +172,7 @@ paths:
           $ref: "#/components/responses/Unprocessable"
     delete:
       operationId: "deleteOpsProServiceDraft"
-      summary: "删除运营自建且从未上架的闲置服务草稿"
+      summary: "删除未上架或已下架的专业服务（保留审计记录）"
       security:
         - bearerAuth: []
       parameters:
@@ -179,7 +180,7 @@ paths:
         - $ref: "#/components/parameters/Version"
       responses:
         "200":
-          description: "已删除的服务草稿"
+          description: "已删除的专业服务"
           content:
             application/json:
               schema:
@@ -422,7 +423,7 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
     StatusConflict:
-      description: "OPS_VERSION_CONFLICT；OPS_STATUS_UNCHANGED：已经是这个状态；OPS_PRO_SERVICE_NOT_DELETABLE：有使用记录或无法核实草稿来源；OPS_PROVIDER_NOT_QUALIFIED：服务商资质审核通过前不能上架"
+      description: "OPS_VERSION_CONFLICT；OPS_STATUS_UNCHANGED：已经是这个状态；OPS_PRO_SERVICE_NOT_DELETABLE：服务已上架或仍被内容、专题、直播关联；OPS_PROVIDER_NOT_QUALIFIED：服务商资质审核通过前不能上架"
       content:
         application/json:
           schema:
@@ -662,7 +663,7 @@ components:
       properties:
         deletable:
           type: "boolean"
-          description: "运营创建、未上架、未导入、没有业务引用，版本和改动记录一致"
+          description: "未上架或已下架（UNPUBLISHED），且未被有效内容、专题或未结束直播关联"
         serviceId:
           type: "string"
           format: "uuid"

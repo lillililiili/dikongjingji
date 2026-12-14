@@ -67,15 +67,19 @@ const removing = ref(false)
 async function removeDraft(collection: Tab, row: OpsContentSummary | OpsTopicSummary): Promise<void> {
   if (!row.deletable || removing.value) return
   removing.value = true
+  const isDraft = row.status === 'DRAFT'
   try {
     const confirmed = await confirmAction({
-      title: '确认删除草稿', message: `删除“${row.title}”后无法恢复。`, confirmText: '删除', danger: true,
+      title: isDraft ? '确认删除草稿' : '确认删除',
+      message: `删除“${row.title}”后无法恢复。`,
+      confirmText: '删除',
+      danger: true,
     })
     if (!confirmed) return
     const list = { articles, videos, topics }[collection]
     try {
       await api.deleteDraft(collection, 'topicId' in row ? row.topicId : row.contentId, row.version)
-      ElMessage.success('草稿已删除')
+      ElMessage.success(isDraft ? '草稿已删除' : '已删除')
       if (collection === 'topics') {
         if (tab.value === 'articles') await articles.load()
         else loaded.delete('articles')
@@ -170,7 +174,9 @@ onMounted(() => show(tab.value))
           <el-table-column label="操作" width="90" fixed="right">
             <template #default="{ row }">
               <el-button v-if="(row as OpsContentSummary).deletable" link type="danger" :disabled="removing"
-                         @click="removeDraft('articles', row as OpsContentSummary)">删除草稿</el-button>
+                         @click="removeDraft('articles', row as OpsContentSummary)">
+                {{ (row as OpsContentSummary).status === 'DRAFT' ? '删除草稿' : '删除' }}
+              </el-button>
             </template>
           </el-table-column>
         </PagedTable>
@@ -232,7 +238,9 @@ onMounted(() => show(tab.value))
           <el-table-column label="操作" width="90" fixed="right">
             <template #default="{ row }">
               <el-button v-if="(row as OpsContentSummary).deletable" link type="danger" :disabled="removing"
-                         @click="removeDraft('videos', row as OpsContentSummary)">删除草稿</el-button>
+                         @click="removeDraft('videos', row as OpsContentSummary)">
+                {{ (row as OpsContentSummary).status === 'DRAFT' ? '删除草稿' : '删除' }}
+              </el-button>
             </template>
           </el-table-column>
         </PagedTable>
@@ -295,7 +303,9 @@ onMounted(() => show(tab.value))
           <el-table-column label="操作" width="90" fixed="right">
             <template #default="{ row }">
               <el-button v-if="(row as OpsTopicSummary).deletable" link type="danger" :disabled="removing"
-                         @click="removeDraft('topics', row as OpsTopicSummary)">删除草稿</el-button>
+                         @click="removeDraft('topics', row as OpsTopicSummary)">
+                {{ (row as OpsTopicSummary).status === 'DRAFT' ? '删除草稿' : '删除' }}
+              </el-button>
             </template>
           </el-table-column>
         </PagedTable>

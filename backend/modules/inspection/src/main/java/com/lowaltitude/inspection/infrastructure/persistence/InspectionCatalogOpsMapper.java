@@ -25,8 +25,10 @@ public interface InspectionCatalogOpsMapper {
                    (SELECT count(*) FROM inspection_service service
                     WHERE service.category_code = category.code AND service.status = 'ACTIVE') active_service_count
             FROM inspection_category category
+            WHERE category.status IN ('ACTIVE', 'INACTIVE')
             ORDER BY COALESCE((SELECT parent.sort_order FROM inspection_category parent
-                               WHERE parent.code = category.parent_code), category.sort_order),
+                               WHERE parent.code = category.parent_code AND parent.status IN ('ACTIVE', 'INACTIVE')),
+                              category.sort_order),
                      category.parent_code NULLS FIRST, category.sort_order, category.code
             """)
     List<CategoryRow> findCategories();
@@ -38,8 +40,18 @@ public interface InspectionCatalogOpsMapper {
                     WHERE service.category_code = category.code AND service.status = 'ACTIVE') active_service_count
             FROM inspection_category category
             WHERE category.code = #{code}
+              AND category.status IN ('ACTIVE', 'INACTIVE')
             """)
     CategoryRow findCategory(@Param("code") String code);
+
+    @Select("""
+            SELECT version
+            FROM inspection_category
+            WHERE code = #{code}
+              AND status IN ('ACTIVE', 'INACTIVE')
+            FOR UPDATE
+            """)
+    Integer lockCategoryVersion(@Param("code") String code);
 
     /** 这个类目和它的子类目里已上架的服务数（停用类目前要为 0）。 */
     @Select("""
@@ -54,7 +66,15 @@ public interface InspectionCatalogOpsMapper {
     @Insert("""
             INSERT INTO inspection_category (code, name, subtitle, parent_code, sort_order, status, updated_at)
             VALUES (#{code}, #{name}, #{subtitle}, #{parentCode}, #{sortOrder}, 'ACTIVE', #{at})
-            ON CONFLICT (code) DO NOTHING
+            ON CONFLICT (code) DO UPDATE
+            SET name = EXCLUDED.name,
+                subtitle = EXCLUDED.subtitle,
+                parent_code = EXCLUDED.parent_code,
+                sort_order = EXCLUDED.sort_order,
+                status = 'ACTIVE',
+                version = inspection_category.version + 1,
+                updated_at = #{at}
+            WHERE inspection_category.status = 'DELETED'
             """)
     int insertCategory(
             @Param("code") String code,
@@ -69,7 +89,7 @@ public interface InspectionCatalogOpsMapper {
             UPDATE inspection_category
             SET name = #{name}, subtitle = #{subtitle}, sort_order = #{sortOrder},
                 version = version + 1, updated_at = #{at}
-            WHERE code = #{code} AND version = #{version}
+            WHERE code = #{code} AND version = #{version} AND status IN ('ACTIVE', 'INACTIVE')
             """)
     int updateCategory(
             @Param("code") String code,
@@ -83,7 +103,7 @@ public interface InspectionCatalogOpsMapper {
     @Update("""
             UPDATE inspection_category
             SET status = #{status}, version = version + 1, updated_at = #{at}
-            WHERE code = #{code} AND version = #{version}
+            WHERE code = #{code} AND version = #{version} AND status IN ('ACTIVE', 'INACTIVE')
             """)
     int updateCategoryStatus(
             @Param("code") String code,
@@ -91,6 +111,21 @@ public interface InspectionCatalogOpsMapper {
             @Param("version") int version,
             @Param("at") OffsetDateTime at
     );
+
+    @Update("""
+            UPDATE inspection_category category
+            SET status = 'DELETED', version = version + 1, updated_at = #{at}
+            WHERE category.code = #{code}
+              AND category.version = #{version}
+              AND category.status = 'INACTIVE'
+              AND NOT EXISTS (SELECT 1 FROM inspection_category child
+                              WHERE child.parent_code = category.code
+                                AND child.status IN ('ACTIVE', 'INACTIVE'))
+              AND NOT EXISTS (SELECT 1 FROM inspection_service service
+                              WHERE service.category_code = category.code
+                                AND service.status IN ('ACTIVE', 'DISABLED'))
+            """)
+    int deleteCategory(@Param("code") String code, @Param("version") int version, @Param("at") OffsetDateTime at);
 
     /** 类目改名后，服务上的类目名称快照（卡片、详情显示用）跟着改。 */
     @Update("""
@@ -104,12 +139,22 @@ public interface InspectionCatalogOpsMapper {
 
     String UNUSED_DRAFT = """
             service.status = 'DISABLED'
-            AND EXISTS (SELECT 1 FROM inspection_catalog_change h WHERE h.subject_type = 'SERVICE'
-                        AND h.subject_id = service.id AND h.action = 'CREATE')
-            AND NOT EXISTS (SELECT 1 FROM inspection_catalog_change h WHERE h.subject_type = 'SERVICE'
-                            AND h.subject_id = service.id AND h.action IN ('PUBLISH', 'OFFLINE', 'IMPORT'))
-            AND NOT EXISTS (SELECT 1 FROM inspection_reservation r WHERE r.service_id = service.id)
-            AND NOT EXISTS (SELECT 1 FROM inspection_service_review r WHERE r.service_id = service.id)
+            AND NOT EXISTS (
+                SELECT 1 FROM inspection_reservation r
+                LEFT JOIN inspection_service_order o ON o.reservation_id = r.id
+                WHERE r.service_id = service.id
+                  AND r.status != 'CANCELLED'
+                  AND (
+                      o.id IS NULL
+                      OR (o.status != 'CANCELLED' AND (
+                          o.status != 'ACCEPTED'
+                          OR (o.payment_mode = 'NODES' AND EXISTS (
+                              SELECT 1 FROM inspection_order_payment_node node
+                              WHERE node.service_order_id = o.id AND node.paid_at IS NULL
+                          ))
+                      ))
+                  )
+            )
             """;
 
     String SERVICE_ROW = """

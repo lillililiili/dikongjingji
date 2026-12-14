@@ -350,6 +350,13 @@ public class CourseService {
             // 已经按付款处理过（之后可能退款了）。
             return true;
         }
+        if (course == null) {
+            if (pending) {
+                mapper.closeUnpaid(enrollmentId, now);
+                mapper.insertEvent(enrollmentId, "PAYMENT_CLOSED", null, now);
+            }
+            return false;
+        }
         for (EnrollmentRow live : mapper.findLiveEnrollments(enrollment.accountId(), enrollment.courseId())) {
             if (!live.id().equals(enrollmentId) && CourseEnrollmentRecord.ACTIVE.equals(live.status())
                     && !expired(live, now)) {
@@ -617,6 +624,9 @@ public class CourseService {
 
     private CourseEnrollmentView view(EnrollmentRow row, OffsetDateTime now) {
         CourseRow course = mapper.findCourse(row.courseId());
+        if (course == null) {
+            course = mapper.findCourseAny(row.courseId());
+        }
         List<LessonRow> lessons = lessonsByCourse(List.of(row.courseId())).getOrDefault(row.courseId(), List.of());
         List<ProgressRow> learned = progressByEnrollment(List.of(row.id())).getOrDefault(row.id(), List.of());
         Map<UUID, ProgressRow> byLesson = learned.stream()
@@ -803,6 +813,9 @@ public class CourseService {
         Map<UUID, CourseRow> courses = new LinkedHashMap<>();
         for (UUID id : new LinkedHashSet<>(ids)) {
             CourseRow row = mapper.findCourse(id);
+            if (row == null) {
+                row = mapper.findCourseAny(id);
+            }
             if (row != null) {
                 courses.put(id, row);
             }

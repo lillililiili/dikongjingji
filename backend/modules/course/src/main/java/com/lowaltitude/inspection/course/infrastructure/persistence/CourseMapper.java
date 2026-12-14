@@ -79,10 +79,13 @@ public interface CourseMapper {
     @Select(COURSE_COLUMNS + "WHERE c.id = #{courseId} AND c.deleted_at IS NULL")
     CourseRow findCourse(@Param("courseId") UUID courseId);
 
+    @Select(COURSE_COLUMNS + "WHERE c.id = #{courseId}")
+    CourseRow findCourseAny(@Param("courseId") UUID courseId);
+
     @Select(COURSE_COLUMNS + "WHERE c.id = #{courseId} AND c.deleted_at IS NULL FOR UPDATE")
     CourseRow lockCourse(@Param("courseId") UUID courseId);
 
-    @Select(COURSE_COLUMNS + "WHERE c.experience_item_id = #{experienceItemId}")
+    @Select(COURSE_COLUMNS + "WHERE c.experience_item_id = #{experienceItemId} AND c.deleted_at IS NULL")
     CourseRow findCourseByExperience(@Param("experienceItemId") UUID experienceItemId);
 
     @Select("""
@@ -113,6 +116,7 @@ public interface CourseMapper {
             FROM course_bundle b
             JOIN course c ON c.id = b.course_id
             WHERE c.status IN ('LISTED', 'UNLISTED')
+              AND c.deleted_at IS NULL
               AND c.delivery_mode = 'ONLINE'
               AND b.product_id IN
             <foreach collection="productIds" item="productId" open="(" separator="," close=")">#{productId}</foreach>

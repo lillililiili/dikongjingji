@@ -49,16 +49,17 @@ function created(course: OpsCourse): void {
 async function removeDraft(row: OpsCourseSummary): Promise<void> {
   if (!row.deletable || removing.value) return
   removing.value = row.courseId
+  const isDraft = row.status === 'DRAFT'
   try {
     const confirmed = await confirmAction({
-      title: '删除课程草稿',
+      title: isDraft ? '删除课程草稿' : '删除课程',
       message: `确认删除“${row.title}”及其章节、课时？删除后无法恢复。`,
       confirmText: '删除',
       danger: true,
     })
     if (!confirmed) return
     await api.removeDraft(row.courseId, row.version)
-    ElMessage.success('课程草稿已删除')
+    ElMessage.success(isDraft ? '课程草稿已删除' : '课程已删除')
     await list.load()
   } catch (failure) {
     showError(failure)
@@ -164,7 +165,9 @@ onMounted(() => {
         <template #default="{ row }">
           <el-button link type="primary" @click="open((row as OpsCourseSummary).courseId)">编辑</el-button>
           <el-button v-if="(row as OpsCourseSummary).deletable" link type="danger"
-                     :disabled="removing !== null" @click="removeDraft(row as OpsCourseSummary)">删除草稿</el-button>
+                     :disabled="removing !== null" @click="removeDraft(row as OpsCourseSummary)">
+            {{ (row as OpsCourseSummary).status === 'DRAFT' ? '删除草稿' : '删除' }}
+          </el-button>
         </template>
       </el-table-column>
     </PagedTable>

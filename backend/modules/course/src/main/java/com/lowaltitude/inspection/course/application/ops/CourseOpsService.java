@@ -512,7 +512,9 @@ public class CourseOpsService {
         if (mapper.deleteDraft(courseId, version, now) == 0) {
             throw new OpsException(CourseOpsError.NOT_DELETABLE);
         }
-        record(courseId, "DELETE", "删除课程草稿“" + row.title() + "”", operator, now);
+        mapper.deleteBundles(courseId);
+        String prefix = "DRAFT".equals(row.status()) ? "删除课程草稿“" : "删除课程“";
+        record(courseId, "DELETE", prefix + row.title() + "”", operator, now);
     }
 
     // ---- 校验 ----

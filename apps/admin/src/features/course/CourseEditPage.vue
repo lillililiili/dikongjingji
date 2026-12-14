@@ -237,6 +237,30 @@ async function unlist(): Promise<void> {
   if (confirmed) await run(() => api.unlist(current.courseId, current.version), '下架', { info: false, outline: false }, '还差')
 }
 
+async function remove(): Promise<void> {
+  const current = course.value
+  if (!current || current.status === 'LISTED' || busy.value) return
+  const isDraft = current.status === 'DRAFT'
+  const confirmed = await confirmAction({
+    title: isDraft ? '删除课程草稿' : '删除课程',
+    message: `确认删除“${current.title}”及其章节、课时？删除后无法恢复。`,
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!confirmed) return
+  busy.value = true
+  try {
+    await api.removeDraft(current.courseId, current.version)
+    notifyRecorded(isDraft ? '删除课程草稿' : '删除课程', '改动记录')
+    await router.replace({ name: props.merchant ? 'workbench-courses' : 'courses' })
+  } catch (failure) {
+    if (isApiError(failure, 'OPS_VERSION_CONFLICT')) void offerReload()
+    else showError(failure)
+  } finally {
+    busy.value = false
+  }
+}
+
 function updateIncludes(rows: Record<string, string>[]): void {
   form.includes = rows.map((row) => ({ name: row.name ?? '', quantity: row.quantity ?? '' }))
 }
@@ -265,11 +289,17 @@ onMounted(() => {
     <template #actions>
       <el-button @click="router.push({ name: merchant ? 'workbench-courses' : 'courses' })">返回列表</el-button>
       <template v-if="course">
-        <el-tooltip v-if="course.status !== 'LISTED'" :disabled="canPublish" :content="`上架前还差：${missingText}`">
-          <span>
-            <el-button type="success" :loading="busy" :disabled="!canPublish" data-test="publish" @click="publish">上架</el-button>
-          </span>
-        </el-tooltip>
+        <template v-if="course.status !== 'LISTED'">
+          <el-tooltip :disabled="canPublish" :content="`上架前还差：${missingText}`">
+            <span>
+              <el-button type="success" :loading="busy" :disabled="!canPublish" data-test="publish" @click="publish">上架</el-button>
+            </span>
+          </el-tooltip>
+          <el-button type="danger" plain :loading="busy" :disabled="infoDirty || outlineDirty"
+                     data-test="remove" @click="remove">
+            {{ course.status === 'DRAFT' ? '删除草稿' : '删除课程' }}
+          </el-button>
+        </template>
         <el-button v-else type="warning" :loading="busy" data-test="unlist" @click="unlist">下架</el-button>
       </template>
     </template>

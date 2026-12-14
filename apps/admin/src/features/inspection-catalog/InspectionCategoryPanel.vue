@@ -92,6 +92,27 @@ async function toggle(category: OpsInspectionCategory): Promise<void> {
     showError(failure)
   }
 }
+
+async function remove(category: OpsInspectionCategory): Promise<void> {
+  if (category.status !== 'INACTIVE' || busy.value) return
+  const confirmed = await confirmAction({
+    title: '确认删除类目',
+    message: `删除已停用的类目“${category.name}（${category.code}）”？若仍有子类目或巡检服务引用将被阻止。`,
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!confirmed) return
+  busy.value = true
+  try {
+    await props.api.removeCategory(category.code, category.version)
+    notifyRecorded('删除类目', '类目 → 改动记录')
+    emit('changed')
+  } catch (failure) {
+    showError(failure)
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
@@ -123,13 +144,15 @@ async function toggle(category: OpsInspectionCategory): Promise<void> {
     <el-table-column label="最后修改" width="150">
       <template #default="{ row }">{{ formatDateTime((row as OpsInspectionCategory).updatedAt) }}</template>
     </el-table-column>
-    <el-table-column label="操作" width="130">
+    <el-table-column label="操作" width="170">
       <template #default="{ row }">
-        <el-button link type="primary" @click="openEdit(row as OpsInspectionCategory)">修改</el-button>
+        <el-button link type="primary" :disabled="busy" @click="openEdit(row as OpsInspectionCategory)">修改</el-button>
         <el-button link :type="(row as OpsInspectionCategory).status === 'ACTIVE' ? 'danger' : 'success'"
-                   @click="toggle(row as OpsInspectionCategory)">
+                   :disabled="busy" @click="toggle(row as OpsInspectionCategory)">
           {{ (row as OpsInspectionCategory).status === 'ACTIVE' ? '停用' : '启用' }}
         </el-button>
+        <el-button v-if="(row as OpsInspectionCategory).status === 'INACTIVE'" link type="danger"
+                   :disabled="busy" @click="remove(row as OpsInspectionCategory)">删除</el-button>
       </template>
     </el-table-column>
   </el-table>

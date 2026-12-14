@@ -37,7 +37,8 @@ onMounted(list.load)
       <el-table-column prop="courseName" label="试听课程" min-width="140" />
       <el-table-column prop="sortOrder" label="排序" width="76" />
       <el-table-column label="操作" width="100" fixed="right"><template #default="{row}">
-        <DeleteDraftButton v-if="row.deletable" :name="row.title" :remove="() => api.removeDraft(row.id, row.version)"
+        <DeleteDraftButton v-if="row.deletable" :name="row.title" :draft="row.status === 'DRAFT'"
+                           :remove="() => api.removeDraft(row.id, row.version)"
                            @refresh="list.load()" />
       </template></el-table-column>
     </PagedTable>

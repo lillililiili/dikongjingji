@@ -185,6 +185,28 @@ public class InspectionCatalogOpsService {
         return category(mapper.findCategory(current.code()));
     }
 
+    @Transactional
+    public void deleteCategory(String code, Integer version, UUID operatorId, String operatorName) {
+        String operator = OpsText.operatorName(operatorName);
+        int expected = version(version);
+        String normalized = code == null || code.isBlank() ? null : code.strip();
+        Integer locked = normalized == null ? null : mapper.lockCategoryVersion(normalized);
+        if (locked == null) {
+            throw new OpsException(InspectionCatalogOpsError.NOT_FOUND);
+        }
+        if (locked != expected) {
+            throw new OpsException(InspectionCatalogOpsError.VERSION_CONFLICT);
+        }
+        CategoryRow current = requireCategory(normalized);
+        OffsetDateTime at = now();
+        if (!CategoryStatus.INACTIVE.name().equals(current.status())
+                || mapper.deleteCategory(current.code(), expected, at) != 1) {
+            throw new OpsException(InspectionCatalogOpsError.CATEGORY_NOT_DELETABLE);
+        }
+        record(CATEGORY, categorySubject(current.code()), "DELETE",
+                "删除类目 " + current.code() + "（" + current.name() + "）", operatorId, operator, at);
+    }
+
     /** 类目改动记录的对象 ID：由编码算出的固定 UUID（类目的主键是编码）。 */
     public static UUID categorySubject(String code) {
         return UUID.nameUUIDFromBytes(("inspection-category:" + code).getBytes(StandardCharsets.UTF_8));
@@ -855,7 +877,7 @@ public class InspectionCatalogOpsService {
                 || mapper.deleteUnused(serviceId, expected, at) != 1) {
             throw new OpsException(InspectionCatalogOpsError.NOT_DELETABLE);
         }
-        record(SERVICE, serviceId, "DELETE", "删除未上架的巡检服务草稿", operatorId, OpsText.operatorName(operatorName), at);
+        record(SERVICE, serviceId, "DELETE", "删除未上架的巡检服务", operatorId, OpsText.operatorName(operatorName), at);
     }
 
     private ServiceDetailRow requireService(UUID serviceId) {

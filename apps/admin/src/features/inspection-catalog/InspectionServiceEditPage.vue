@@ -172,6 +172,33 @@ async function changeStatus(publish: boolean): Promise<void> {
   }
 }
 
+async function remove(): Promise<void> {
+  const current = detail.value
+  if (!current || current.status !== 'DISABLED' || busy.value) return
+  if (dirty.value) {
+    problem.value = '有未保存的修改，请先保存或刷新后再删除。'
+    return
+  }
+  const confirmed = await confirmAction({
+    title: '确认删除巡检服务',
+    message: `确认删除“${current.title}”？删除后无法恢复。`,
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!confirmed) return
+  busy.value = true
+  problem.value = ''
+  try {
+    await api.removeDraft(current.serviceId, current.version)
+    ElMessage.success('巡检服务已删除')
+    await router.replace({ name: props.merchant ? 'workbench-inspection-services' : 'inspection-services' })
+  } catch (failure) {
+    showError(failure)
+  } finally {
+    busy.value = false
+  }
+}
+
 watch(() => route.fullPath, () => {
   void load()
 })
@@ -196,7 +223,10 @@ onMounted(() => {
         <el-button v-if="detail.status === 'ACTIVE'" type="danger" plain :loading="busy" @click="changeStatus(false)">
           下架
         </el-button>
-        <el-button v-else type="success" plain :loading="busy" @click="changeStatus(true)">上架</el-button>
+        <template v-else>
+          <el-button type="success" plain :loading="busy" @click="changeStatus(true)">上架</el-button>
+          <el-button type="danger" plain :loading="busy" :disabled="dirty" @click="remove">删除</el-button>
+        </template>
       </template>
       <el-button type="primary" :loading="busy" :disabled="loading || !!loadError" @click="save">保存</el-button>
     </template>

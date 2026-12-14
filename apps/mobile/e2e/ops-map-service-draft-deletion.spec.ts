@@ -39,23 +39,22 @@ async function confirmDeletion(page: Page, url: string) {
   return response
 }
 
-test('地图地点只可删除从未启用的自建记录，取消和版本冲突均保留记录', async ({ page, request }) => {
+test('地图地点仅已停用记录可删除，启用中记录保留，取消和版本冲突均保留记录', async ({ page, request }) => {
   const headers = await openList(page, '/cities/map-places')
   const prefix = '地图清理' + randomUUID().slice(0, 8)
   const path = '/api/v1/ops/map-places'
   const url = API + path + '/' + randomUUID()
-  const previous = API + path + '/' + randomUUID()
-  const input = { cityCode: CITY, name: prefix + '草稿', address: '回归验收路', latitude: 37.46,
+  const activeUrl = API + path + '/' + randomUUID()
+  const input = { cityCode: CITY, name: prefix + '停用', address: '回归验收路', latitude: 37.46,
     longitude: 118.67, sortOrder: 0, published: false, version: null }
   const draft = await request.put(url, { headers, data: input })
   expect(draft.status(), await draft.text()).toBe(200)
   expect(await draft.json()).toMatchObject({ deletable: true, version: 0 })
-  const enabled = { ...input, name: prefix + '曾启用', published: true }
-  expect((await request.put(previous, { headers, data: enabled })).status()).toBe(200)
-  const disabled = await request.put(previous, { headers, data: { ...enabled, published: false, version: 0 } })
-  expect(disabled.status()).toBe(200)
-  expect(await disabled.json()).toMatchObject({ deletable: false, version: 1 })
-  const protectedRecord = await request.delete(previous, { headers, params: { version: 1 } })
+  const enabled = { ...input, name: prefix + '启用中', published: true }
+  const createdActive = await request.put(activeUrl, { headers, data: enabled })
+  expect(createdActive.status()).toBe(200)
+  expect(await createdActive.json()).toMatchObject({ deletable: false, version: 0 })
+  const protectedRecord = await request.delete(activeUrl, { headers, params: { version: 0 } })
   expect(protectedRecord.status()).toBe(409)
   expect(await protectedRecord.json()).toMatchObject({ code: 'OPS_MAP_PLACE_NOT_DELETABLE' })
   const customer = await apiLogin(request, BUYER)
@@ -98,7 +97,7 @@ test('巡检服务草稿确认时出现内容引用会被保留，移除引用�
   expect((await request.delete(url, { headers, params: { version: version + 1 } })).status()).toBe(409)
   await search(page, '标题或服务编号', title, path)
   const row = page.getByRole('row').filter({ hasText: title })
-  const remove = row.getByRole('button', { name: '删除草稿' })
+  const remove = row.getByRole('button', { name: '删除', exact: true })
   await remove.click()
   await page.locator('.el-message-box').getByRole('button', { name: '取消' }).click()
   await expect(row).toBeVisible()

@@ -245,6 +245,53 @@ async function toggleDevice(device: OpsVenueDevice): Promise<void> {
   }
 }
 
+async function removeProject(project: OpsVenueProject): Promise<void> {
+  const current = detail.value
+  if (!current || project.status !== 'DISABLED' || busy.value) return
+  const confirmed = await confirmAction({
+    title: '确认删除项目',
+    message: `删除已停用的项目“${project.name}”？该项目未来未预约的场次将一并取消，已有历史预约保留。`,
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!confirmed) return
+  busy.value = true
+  try {
+    const next = await api.removeProject(current.venueId, project.projectId, project.version)
+    if (sessionsDrawer.project?.projectId === project.projectId) {
+      sessionsDrawer.open = false
+      sessionsDrawer.project = null
+    }
+    fill(next)
+    notifyRecorded('删除项目', '改动记录')
+  } catch (failure) {
+    showError(failure)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function removeDevice(device: OpsVenueDevice): Promise<void> {
+  const current = detail.value
+  if (!current || device.status !== 'DISABLED' || busy.value) return
+  const confirmed = await confirmAction({
+    title: '确认删除设备',
+    message: `删除已停用的展示设备“${device.name}”？删除后不能恢复。`,
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!confirmed) return
+  busy.value = true
+  try {
+    fill(await api.removeDevice(current.venueId, device.deviceId, device.version))
+    notifyRecorded('删除设备', '改动记录')
+  } catch (failure) {
+    showError(failure)
+  } finally {
+    busy.value = false
+  }
+}
+
 function saved(next: OpsVenueDetail): void {
   projectDialog.open = false
   deviceDialog.open = false
@@ -449,7 +496,7 @@ onMounted(() => {
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" min-width="180">
+          <el-table-column label="操作" min-width="220">
             <template #default="{ row }">
               <el-button link type="primary" :disabled="dirty || busy" @click="projectDialog.project = row as OpsVenueProject; projectDialog.open = true">编辑</el-button>
               <el-button link type="primary" :disabled="dirty || busy" @click="sessionsDrawer.project = row as OpsVenueProject; sessionsDrawer.open = true">场次管理</el-button>
@@ -457,6 +504,8 @@ onMounted(() => {
                          :disabled="dirty || busy" @click="toggleProject(row as OpsVenueProject)">
                 {{ (row as OpsVenueProject).status === 'ACTIVE' ? '停用' : '启用' }}
               </el-button>
+              <el-button v-if="(row as OpsVenueProject).status === 'DISABLED'" link type="danger"
+                         :disabled="dirty || busy" @click="removeProject(row as OpsVenueProject)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -485,13 +534,15 @@ onMounted(() => {
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="130">
+          <el-table-column label="操作" width="170">
             <template #default="{ row }">
               <el-button link type="primary" :disabled="dirty || busy" @click="deviceDialog.device = row as OpsVenueDevice; deviceDialog.open = true">编辑</el-button>
               <el-button link :type="(row as OpsVenueDevice).status === 'ACTIVE' ? 'danger' : 'primary'"
                          :disabled="dirty || busy" @click="toggleDevice(row as OpsVenueDevice)">
                 {{ (row as OpsVenueDevice).status === 'ACTIVE' ? '停用' : '启用' }}
               </el-button>
+              <el-button v-if="(row as OpsVenueDevice).status === 'DISABLED'" link type="danger"
+                         :disabled="dirty || busy" @click="removeDevice(row as OpsVenueDevice)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>

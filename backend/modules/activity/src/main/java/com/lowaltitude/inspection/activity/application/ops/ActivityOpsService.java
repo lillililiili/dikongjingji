@@ -391,7 +391,7 @@ public class ActivityOpsService {
         return view(require(activityId));
     }
 
-    /** 只删从没上线过的草稿（标 DELETED，记录还在）。 */
+    /** 只删草稿或已下线且无未完结报名/候补/引用的活动（标 DELETED，记录还在）。 */
     @Transactional
     public void delete(UUID activityId, Integer version, Operator operator) {
         String name = operatorName(operator);
@@ -406,7 +406,8 @@ public class ActivityOpsService {
         if (mapper.changeStatus(activityId, "DELETED", expected, at) != 1) {
             throw new OpsException(ActivityOpsError.VERSION_CONFLICT);
         }
-        record(activityId, "ACTIVITY", activityId, "DELETE", "删除草稿“" + current.title() + "”", operator, name, at);
+        String prefix = OpsActivityStatus.DRAFT.name().equals(current.status()) ? "删除草稿“" : "删除活动“";
+        record(activityId, "ACTIVITY", activityId, "DELETE", prefix + current.title() + "”", operator, name, at);
     }
 
     // ---- 场次 ----
@@ -540,7 +541,7 @@ public class ActivityOpsService {
             if (activity.sessions().size() > MAX_SESSIONS) {
                 throw new OpsException(ActivityOpsError.SESSION_LIMIT);
             }
-            ActivityRow old = mapper.find(activity.activityId());
+            ActivityRow old = mapper.find(activity.activityId(), at);
             boolean created = old == null;
             ActivityValues values = importedValues(activity);
             String status = OpsText.enumValue(OpsActivityStatus.class, activity.status(), "status").name();
@@ -955,7 +956,7 @@ public class ActivityOpsService {
         if (activityId == null) {
             throw new IllegalArgumentException("activity id is required");
         }
-        ActivityRow row = mapper.find(activityId);
+        ActivityRow row = mapper.find(activityId, now());
         if (row == null) {
             throw new OpsException(ActivityOpsError.NOT_FOUND);
         }

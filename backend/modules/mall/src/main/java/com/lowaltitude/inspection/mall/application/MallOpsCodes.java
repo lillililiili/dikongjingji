@@ -55,10 +55,14 @@ enum OpsCatalogAction {
     PRODUCT_DELETE,
     SKU_CREATE,
     SKU_UPDATE,
+    /** 删除已停用且无有效供给的规格（V013）。 */
+    SKU_DELETE,
     OFFER_CREATE,
     OFFER_UPDATE,
     OFFER_PRICE_CHANGE,
     OFFER_ACTIVATE,
     OFFER_DEACTIVATE,
+    /** 删除已停用且无未完结订单、报价、库存预占的供给（V012、V013）。 */
+    OFFER_DELETE,
     IMPORT
 }

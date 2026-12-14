@@ -364,6 +364,10 @@ export function createCatalogApi(http: ApiClient, base: string = OPS_CATALOG_BAS
       return http.put<OpsProductDetail>(`${one(productId)}/skus/${encodeURIComponent(skuId)}`,
         { name: draft.name.trim(), sortOrder: draft.sortOrder ?? null, status, version })
     },
+    removeSku(productId: string, skuId: string, version: number): Promise<OpsProductDetail> {
+      return http.delete<OpsProductDetail>(`${one(productId)}/skus/${encodeURIComponent(skuId)}`,
+        { query: { version } })
+    },
     /** merchantId 为空表示商家工作台：供给的商家由后端按令牌里的机构记，不发这个字段。 */
     createOffer(productId: string, skuId: string, merchantId: string, draft: OfferDraft,
       idempotencyKey: string = newIdempotencyKey()): Promise<OpsProductDetail> {
@@ -378,6 +382,10 @@ export function createCatalogApi(http: ApiClient, base: string = OPS_CATALOG_BAS
     Promise<OpsProductDetail> {
       return http.post<OpsProductDetail>(`${one(productId)}/offers/${encodeURIComponent(offerId)}/status`,
         { action, version })
+    },
+    removeOffer(productId: string, offerId: string, version: number): Promise<OpsProductDetail> {
+      return http.delete<OpsProductDetail>(`${one(productId)}/offers/${encodeURIComponent(offerId)}`,
+        { query: { version } })
     },
     uploadMedia(file: File): Promise<OpsMedia> {
       const form = new FormData()

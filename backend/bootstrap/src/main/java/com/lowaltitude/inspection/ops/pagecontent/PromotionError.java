@@ -9,7 +9,7 @@ enum PromotionError implements OpsError {
     SCHEDULE(422,"请检查起止时间，结束时间应晚于开始时间且尚未到期"),
     LIMIT(409,"该时段已有 12 张轮播，请更换时间或下线其中一张"),
     ORDER(409,"轮播顺序或排期已变化，请刷新后重新排序"),
-    NOT_DELETABLE(409,"只有从未发布的草稿可以删除"),
+    NOT_DELETABLE(409,"展示中或待开始的轮播不能直接删除，请先下线"),
     OFFLINE(409,"该轮播当前未发布");
 
     private final int status;

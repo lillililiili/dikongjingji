@@ -32,6 +32,10 @@ function offersOf(skuId: string): number {
   return props.detail.offers.filter((offer) => offer.skuId === skuId && offer.status === 'ACTIVE').length
 }
 
+function totalOffersOf(skuId: string): number {
+  return props.detail.offers.filter((offer) => offer.skuId === skuId).length
+}
+
 function openCreate(): void {
   dialog.editing = null
   dialog.name = ''
@@ -88,6 +92,23 @@ async function toggle(sku: OpsSku): Promise<void> {
   await run(() => props.api.updateSku(productId.value, sku.skuId, { name: sku.name, sortOrder: sku.sortOrder },
     disabling ? 'DISABLED' : 'ACTIVE', sku.version), `${disabling ? '停用' : '启用'}规格“${sku.name}”`)
 }
+
+async function remove(sku: OpsSku): Promise<void> {
+  if (sku.status !== 'DISABLED' || busy.value) return
+  const count = totalOffersOf(sku.skuId)
+  if (count > 0) {
+    showError(new Error(`请先在“在售供给”里删除该规格下的 ${count} 条供给，再删除规格`))
+    return
+  }
+  const confirmed = await confirmAction({
+    title: '确认删除规格',
+    message: `删除规格“${sku.name}”？删除后不能恢复。`,
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!confirmed) return
+  await run(() => props.api.removeSku(productId.value, sku.skuId, sku.version), `删除规格“${sku.name}”`)
+}
 </script>
 
 <template>
@@ -108,13 +129,16 @@ async function toggle(sku: OpsSku): Promise<void> {
     <el-table-column label="启用供给" width="100">
       <template #default="{ row }">{{ offersOf((row as OpsSku).skuId) }}</template>
     </el-table-column>
-    <el-table-column label="操作" width="150">
+    <el-table-column label="操作" width="180">
       <template #default="{ row }">
         <el-button link type="primary" :disabled="busy" @click="openEdit(row as OpsSku)">编辑</el-button>
         <el-button link :type="(row as OpsSku).status === 'ACTIVE' ? 'danger' : 'primary'" :disabled="busy"
                    @click="toggle(row as OpsSku)">
           {{ (row as OpsSku).status === 'ACTIVE' ? '停用' : '启用' }}
         </el-button>
+        <el-button v-if="(row as OpsSku).status === 'DISABLED'" link type="danger" :disabled="busy"
+                   :data-testid="`sku-remove-${(row as OpsSku).skuId}`"
+                   @click="remove(row as OpsSku)">删除</el-button>
       </template>
     </el-table-column>
   </el-table>

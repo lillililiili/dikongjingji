@@ -38,7 +38,7 @@ test('运营新建的专业服务草稿可删除，内容引用期间保留，�
   const source = await article.json()
   await page.goto(testAdmin + '/pro-services')
   const row = page.getByRole('row').filter({ hasText: title })
-  const remove = row.getByRole('button', { name: '删除草稿' })
+  const remove = row.getByRole('button', { name: '删除', exact: true })
   await expect(row).toBeVisible()
   await expect(remove).toHaveCount(0)
   const blocked = await request.delete(url, { headers, params: { version } })

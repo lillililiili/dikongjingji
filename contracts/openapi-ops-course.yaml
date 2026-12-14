@@ -118,7 +118,7 @@ paths:
   /api/v1/ops/courses/{courseId}:
     delete:
       operationId: "deleteOpsCourseDraft"
-      summary: "删除未使用的课程草稿"
+      summary: "删除课程草稿或已下架课程"
       security:
         - bearerAuth: []
       parameters:
@@ -131,7 +131,7 @@ paths:
             minimum: 0
       responses:
         "204":
-          description: "草稿已删除。"
+          description: "课程已删除。"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -141,7 +141,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "OPS_VERSION_CONFLICT：版本变化；OPS_COURSE_NOT_DELETABLE：已上架过、有开通记录或关联商品、试听入口。"
+          description: "OPS_VERSION_CONFLICT：版本变化；OPS_COURSE_NOT_DELETABLE：仍在上架中，或存在未完结开通记录、上线中的试听入口。"
           content:
             "application/json":
               schema:

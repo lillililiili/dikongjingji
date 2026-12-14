@@ -139,7 +139,7 @@ onMounted(() => {
       <el-table-column label="操作" width="140" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="open(row.activityId)">编辑</el-button>
-          <DeleteDraftButton v-if="row.deletable" :name="row.title"
+          <DeleteDraftButton v-if="row.deletable" :name="row.title" :draft="row.status === 'DRAFT'"
                              :remove="() => api.remove(row.activityId, row.version)" @refresh="list.load()" />
         </template>
       </el-table-column>

@@ -46,7 +46,7 @@ class OpsInspectionCatalogOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.3.0");
+        checker.verifyAll("1.4.0");
     }
 
     @Test

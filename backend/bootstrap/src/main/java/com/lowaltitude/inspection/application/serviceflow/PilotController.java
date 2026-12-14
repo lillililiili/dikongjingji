@@ -78,6 +78,17 @@ public class PilotController {
                 currentSubject(auth), id, key, parseIfMatch(tag), input, requestId(req));
     }
 
+    @DeleteMapping("/provider/pilots/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void remove(
+            Authentication auth,
+            @PathVariable UUID id,
+            @RequestHeader("Idempotency-Key") UUID key,
+            @RequestHeader("If-Match") String tag,
+            @RequestHeader(name = "X-Request-Id", required = false) String req) {
+        accounts.delete(currentSubject(auth), id, key, parseIfMatch(tag), requestId(req));
+    }
+
     @PutMapping("/provider/pilots/{id}/status")
     PilotAccounts.Profile status(
             Authentication auth,

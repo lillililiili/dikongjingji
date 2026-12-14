@@ -17,9 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(prefix = "spring.datasource", name = "url")
 public class OnlineExperienceOpsService {
     private static final String DELETABLE = """
-            i.status = 'DRAFT' AND i.draft_only_since_creation AND i.product_id IS NULL
-            AND NOT EXISTS (SELECT 1 FROM experience_record r WHERE r.experience_id = i.id)
-            AND NOT EXISTS (SELECT 1 FROM course c WHERE c.experience_item_id = i.id)
+            i.status IN ('DRAFT', 'OFFLINE')
+            AND NOT EXISTS (SELECT 1 FROM course c WHERE c.experience_item_id = i.id AND c.deleted_at IS NULL)
             """;
     private static final String COLUMNS = """
             SELECT i.id, i.type, i.title, i.summary, i.cover_url, i.login_required, i.sort_order, i.status,
@@ -28,7 +27,7 @@ public class OnlineExperienceOpsService {
                    (""" + DELETABLE + ") AS deletable " + """
             FROM experience_item i
             LEFT JOIN mall_product p ON p.id=i.product_id
-            LEFT JOIN course c ON c.experience_item_id=i.id
+            LEFT JOIN course c ON c.experience_item_id=i.id AND c.deleted_at IS NULL
             """;
     private final JdbcClient db;
     public OnlineExperienceOpsService(JdbcClient db) { this.db = db; }

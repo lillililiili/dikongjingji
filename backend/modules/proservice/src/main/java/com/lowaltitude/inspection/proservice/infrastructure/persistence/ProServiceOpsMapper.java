@@ -17,13 +17,9 @@ import org.apache.ibatis.annotations.Update;
  */
 public interface ProServiceOpsMapper {
 
-    // 未上架与下架沿用同一状态。只接受有运营创建记录、版本由后续编辑逐次解释的服务。
+    // 未上架或已下架（UNPUBLISHED）的服务均可软删除（外部内容/专题/直播引用在服务层拦截）。
     String UNPUBLISHED_DRAFT = """
-            s.status = 'UNPUBLISHED' AND NOT s.sample
-            AND EXISTS (SELECT 1 FROM pro_service_change h WHERE h.service_id = s.id AND h.action = 'CREATE')
-            AND NOT EXISTS (SELECT 1 FROM pro_service_change h
-                            WHERE h.service_id = s.id AND h.action NOT IN ('CREATE', 'UPDATE'))
-            AND s.version = (SELECT count(*) FROM pro_service_change h WHERE h.service_id = s.id AND h.action = 'UPDATE')
+            s.status = 'UNPUBLISHED'
             """;
 
     String ROW_COLUMNS = """
@@ -130,7 +126,7 @@ public interface ProServiceOpsMapper {
                 price_unit = #{s.priceUnit}, price_note = #{s.priceNote}, cover_url = #{s.coverUrl},
                 sort_order = #{s.sortOrder}, warranty_text = #{s.warrantyText}, version = version + 1,
                 updated_at = #{at}
-            WHERE id = #{id} AND version = #{version}
+            WHERE id = #{id} AND version = #{version} AND status != 'DELETED'
             """)
     int updateService(@Param("id") UUID id, @Param("s") ServiceFields fields, @Param("version") int version,
                       @Param("at") OffsetDateTime at);
@@ -138,7 +134,7 @@ public interface ProServiceOpsMapper {
     @Update("""
             UPDATE pro_service
             SET status = #{status}, version = version + 1, updated_at = #{at}
-            WHERE id = #{id} AND version = #{version}
+            WHERE id = #{id} AND version = #{version} AND status != 'DELETED'
             """)
     int updateStatus(@Param("id") UUID id, @Param("status") String status, @Param("version") int version,
                      @Param("at") OffsetDateTime at);

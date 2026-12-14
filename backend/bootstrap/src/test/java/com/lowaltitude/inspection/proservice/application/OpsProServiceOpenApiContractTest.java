@@ -39,7 +39,7 @@ class OpsProServiceOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.4.0");
+        checker.verifyAll("1.5.0");
     }
 
     @Test

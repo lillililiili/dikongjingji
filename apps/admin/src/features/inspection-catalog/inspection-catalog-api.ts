@@ -149,6 +149,9 @@ export function createInspectionCatalogApi(http: ApiClient, base: string = OPS_I
     changeCategoryStatus(code: string, status: InspectionCategoryStatus, version: number): Promise<OpsInspectionCategory> {
       return http.put<OpsInspectionCategory>(`${category(code)}/status`, { status, version })
     },
+    removeCategory(code: string, version: number): Promise<void> {
+      return http.delete<void>(category(code), { query: { version } })
+    },
     list(filters: InspectionServiceFilters, page: number, size: number): Promise<Page<OpsInspectionServiceRow>> {
       return http.get<Page<OpsInspectionServiceRow>>(services, {
         keyword: filters.keyword.trim(),

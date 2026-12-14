@@ -54,6 +54,19 @@ async function noErrorAlert(page: Page): Promise<void> {
   await expect(page.locator('.el-alert--error')).toHaveCount(0)
 }
 
+test('后台登录自动清理用户名和密码首尾的空白', async ({ page }) => {
+  const operatorPassword = process.env.DEV_OPERATOR_PASSWORD
+  test.skip(!databaseAvailable() || !operatorPassword, '需要独立测试数据库和运营账号密码')
+  await page.goto(ADMIN + '/cities')
+  await expect(page).toHaveURL(/\/login\?redirect=/)
+  await page.getByPlaceholder('请输入用户名').fill('　dev-operator ')
+  const password = page.getByPlaceholder('请输入密码')
+  await password.fill('\u00a0' + operatorPassword + '　')
+  await password.press('Enter')
+  await expect(page).toHaveURL(url => url.pathname === '/cities')
+  await expect(page.locator('.layout__menu')).toBeVisible()
+})
+
 test.describe('机构工作台（运营端）', () => {
   test.describe.configure({ mode: 'serial' })
 

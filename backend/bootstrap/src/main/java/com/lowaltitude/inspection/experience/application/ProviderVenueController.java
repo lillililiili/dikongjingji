@@ -140,6 +140,13 @@ public final class ProviderVenueController {
                 request.version(), operator(actor));
     }
 
+    @DeleteMapping(VENUE + "/projects/{projectId}")
+    public OpsVenueDetailView deleteProject(Authentication authentication, @PathVariable UUID venueId,
+                                            @PathVariable UUID projectId, @RequestParam int version) {
+        ProviderActor actor = actors.provider(authentication);
+        return service.deleteProjectForOperator(actor.organizationId(), venueId, projectId, version, operator(actor));
+    }
+
     @GetMapping(VENUE + "/projects/{projectId}/sessions")
     public List<OpsVenueSessionView> sessions(
             Authentication authentication,
@@ -230,6 +237,13 @@ public final class ProviderVenueController {
         ProviderActor actor = actors.provider(authentication);
         return service.changeDeviceStatusForOperator(actor.organizationId(), venueId, deviceId, request.status(),
                 request.version(), operator(actor));
+    }
+
+    @DeleteMapping(VENUE + "/devices/{deviceId}")
+    public OpsVenueDetailView deleteDevice(Authentication authentication, @PathVariable UUID venueId,
+                                           @PathVariable UUID deviceId, @RequestParam int version) {
+        ProviderActor actor = actors.provider(authentication);
+        return service.deleteDeviceForOperator(actor.organizationId(), venueId, deviceId, version, operator(actor));
     }
 
     @GetMapping("/api/v1/provider/venue-bookings")

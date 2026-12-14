@@ -69,7 +69,7 @@ async function remove(row: Place) {
   if (saving.value || !row.deletable) return
   saving.value = true
   try {
-    if (!await confirmAction({ title: '删除地点', message: `确认删除从未启用的“${row.name}”？删除后无法恢复。`,
+    if (!await confirmAction({ title: '删除地点', message: `确认删除已停用的地点“${row.name}”？删除后无法恢复。`,
       confirmText: '删除', danger: true })) return
     await api.remove(row.id, row.version)
     ElMessage.success('地点已删除')

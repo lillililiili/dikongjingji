@@ -144,6 +144,17 @@ public final class MerchantCatalogController {
                 request.status(), request.version(), merchant.operator());
     }
 
+    @DeleteMapping(PRODUCT + "/skus/{skuId}")
+    public OpsProductDetailView deleteSku(
+            Authentication authentication,
+            @PathVariable UUID productId,
+            @PathVariable UUID skuId,
+            @RequestParam int version
+    ) {
+        Merchant merchant = merchant(authentication);
+        return service.deleteSku(merchant.organizationId(), productId, skuId, version, merchant.operator());
+    }
+
     /** 供给的商家一律是本机构；请求里的 merchantId 可以不填，填了也不认。 */
     @PostMapping(PRODUCT + "/offers")
     public ResponseEntity<OpsProductDetailView> createOffer(
@@ -187,6 +198,17 @@ public final class MerchantCatalogController {
         Merchant merchant = merchant(authentication);
         return service.changeOfferStatus(merchant.organizationId(), productId, offerId, request.action(),
                 request.version(), merchant.operator());
+    }
+
+    @DeleteMapping(PRODUCT + "/offers/{offerId}")
+    public OpsProductDetailView deleteOffer(
+            Authentication authentication,
+            @PathVariable UUID productId,
+            @PathVariable UUID offerId,
+            @RequestParam int version
+    ) {
+        Merchant merchant = merchant(authentication);
+        return service.deleteOffer(merchant.organizationId(), productId, offerId, version, merchant.operator());
     }
 
     @PostMapping(path = "/api/v1/provider/catalog/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

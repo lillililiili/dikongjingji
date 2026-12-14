@@ -128,6 +128,16 @@ public final class OpsCatalogController {
                 request.version(), operator(authentication));
     }
 
+    @DeleteMapping(PRODUCT + "/skus/{skuId}")
+    public OpsProductDetailView deleteSku(
+            Authentication authentication,
+            @PathVariable UUID productId,
+            @PathVariable UUID skuId,
+            @RequestParam int version
+    ) {
+        return service.deleteSku(productId, skuId, version, operator(authentication));
+    }
+
     @PostMapping(PRODUCT + "/offers")
     public ResponseEntity<OpsProductDetailView> createOffer(
             Authentication authentication,
@@ -167,6 +177,16 @@ public final class OpsCatalogController {
     ) {
         return service.changeOfferStatus(productId, offerId, request.action(), request.version(),
                 operator(authentication));
+    }
+
+    @DeleteMapping(PRODUCT + "/offers/{offerId}")
+    public OpsProductDetailView deleteOffer(
+            Authentication authentication,
+            @PathVariable UUID productId,
+            @PathVariable UUID offerId,
+            @RequestParam int version
+    ) {
+        return service.deleteOffer(productId, offerId, version, operator(authentication));
     }
 
     @PostMapping(path = "/api/v1/ops/catalog/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

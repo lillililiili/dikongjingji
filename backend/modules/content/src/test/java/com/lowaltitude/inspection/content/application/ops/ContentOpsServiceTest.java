@@ -507,7 +507,7 @@ class ContentOpsServiceTest {
             articles.put(id, new OpsArticleRow(c.id(), c.kind(), c.title(), c.authorKind(), c.authorOrgId(),
                     c.authorName(), c.sponsored(), c.cityCode(), c.coverUrl(), c.sample(), status, publishedAt,
                     c.videoDurationSeconds(), c.videoOrientation(), c.videoUrl(), c.videoCaption(), c.videoTags(),
-                    c.videoRank(), version + 1, at, false));
+                    c.videoRank(), version + 1, at, !"PUBLISHED".equals(status)));
             return 1;
         }
 
@@ -545,7 +545,7 @@ class ContentOpsServiceTest {
                     row.authorOrgId(), row.authorName(), row.sponsored(), row.cityCode(), row.coverUrl(), row.sample(),
                     status, publishedAt, row.videoDurationSeconds(), row.videoOrientation(), row.videoUrl(),
                     row.videoCaption(), row.videoTags(), row.videoRank(), current == null ? 0 : current.version() + 1,
-                    at, "DRAFT".equals(status) && (current == null || current.deletable())));
+                    at, !"PUBLISHED".equals(status)));
             return 1;
         }
 
@@ -561,7 +561,7 @@ class ContentOpsServiceTest {
             topics.put(row.id(), new OpsTopicRow(row.id(), row.title(), row.subtitle(), row.publisherKind(),
                     row.publisherOrgId(), row.publisherName(), row.cityCode(), row.startsOn(), row.endsOn(),
                     row.coverUrl(), row.sample(), status, current == null ? 0 : current.version() + 1, at,
-                    "DRAFT".equals(status) && (current == null || current.deletable())));
+                    !"PUBLISHED".equals(status)));
             return 1;
         }
 
@@ -657,7 +657,7 @@ class ContentOpsServiceTest {
             }
             topics.put(id, new OpsTopicRow(c.id(), c.title(), c.subtitle(), c.publisherKind(), c.publisherOrgId(),
                     c.publisherName(), c.cityCode(), c.startsOn(), c.endsOn(), c.coverUrl(), c.sample(), status,
-                    version + 1, at, false));
+                    version + 1, at, !"PUBLISHED".equals(status)));
             return 1;
         }
 

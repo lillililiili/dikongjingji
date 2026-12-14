@@ -225,8 +225,9 @@ public class ContentOpsService {
         if (mapper.deleteArticleDraft(id, current.version(), at) != 1) {
             throw new OpsException(ContentOpsError.NOT_DELETABLE);
         }
+        String prefix = "DRAFT".equals(current.status()) ? "删除草稿“" : (video ? "删除视频“" : "删除图文“");
         record(video ? OpsContentSubject.VIDEO : OpsContentSubject.ARTICLE, id, OpsContentAction.DELETE,
-                "删除草稿“" + current.title() + "”", who, at);
+                prefix + current.title() + "”", who, at);
     }
 
     @Transactional(readOnly = true)
@@ -404,7 +405,8 @@ public class ContentOpsService {
         if (mapper.deleteTopicDraft(id, current.version(), at) != 1) {
             throw new OpsException(ContentOpsError.NOT_DELETABLE);
         }
-        record(OpsContentSubject.TOPIC, id, OpsContentAction.DELETE, "删除草稿“" + current.title() + "”", who, at);
+        String prefix = "DRAFT".equals(current.status()) ? "删除草稿“" : "删除专题“";
+        record(OpsContentSubject.TOPIC, id, OpsContentAction.DELETE, prefix + current.title() + "”", who, at);
     }
 
     @Transactional(readOnly = true)

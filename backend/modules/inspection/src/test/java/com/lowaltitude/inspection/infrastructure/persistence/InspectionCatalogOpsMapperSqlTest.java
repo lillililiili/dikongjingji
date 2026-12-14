@@ -38,7 +38,9 @@ class InspectionCatalogOpsMapperSqlTest {
                         || entry.getValue().startsWith("<script> DELETE FROM"))
                 .extracting(Map.Entry::getKey).containsExactlyInAnyOrder("deleteMethods", "deleteOtherCoverageCenters");
         assertThat(statements.get("deleteUnused")).contains("status = 'DELETED'", "inspection_reservation",
-                "inspection_service_review", "'PUBLISH'", "'OFFLINE'", "'IMPORT'", "#{version}");
+                "inspection_service_order", "inspection_order_payment_node", "#{version}");
+        assertThat(statements.get("deleteCategory")).contains("status = 'DELETED'", "category.status = 'INACTIVE'",
+                "inspection_service", "#{version}");
         assertThat(statements.get("lockVersion")).contains("FOR UPDATE");
         // 批量导入：按 ID upsert、状态按给的写、没给 service_no 时保留库里的；中心点按 WGS84 写 geography。
         assertThat(statements.get("upsertService")).contains("ON CONFLICT (id) DO UPDATE").contains("status = EXCLUDED.status")

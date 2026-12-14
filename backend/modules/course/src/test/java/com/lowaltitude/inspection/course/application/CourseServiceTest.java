@@ -412,7 +412,25 @@ class CourseServiceTest {
 
         when(writes.deleteDraft(FLY, 1, AT)).thenReturn(1);
         operations.deleteDraft(FLY, 1, operator);
-        verify(writes).insertChange(eq(FLY), eq("DELETE"), any(), eq(ACCOUNT), eq("课程运营"), eq(AT));
+        verify(writes).deleteBundles(FLY);
+        verify(writes).insertChange(eq(FLY), eq("DELETE"), eq("删除课程草稿“无人机飞行原理 线上课”"), eq(ACCOUNT), eq("课程运营"), eq(AT));
+
+        when(mapper.lockCourse(FLY)).thenReturn(online(FLY, 19900L, "UNLISTED"));
+        when(writes.deleteDraft(FLY, 1, AT)).thenReturn(1);
+        operations.deleteDraft(FLY, 1, operator);
+        verify(writes).insertChange(eq(FLY), eq("DELETE"), eq("删除课程“无人机飞行原理 线上课”"), eq(ACCOUNT), eq("课程运营"), eq(AT));
+    }
+
+    @Test
+    void historicalEnrollmentsRemainReadableAfterSoftDelete() {
+        EnrollmentRow expired = enrollment("EXPIRED", "PURCHASE", AT.minusDays(400), AT.minusDays(35));
+        when(mapper.findEnrollment(ACCOUNT, expired.id())).thenReturn(expired);
+        when(mapper.findCourse(FLY)).thenReturn(null);
+        when(mapper.findCourseAny(FLY)).thenReturn(online(FLY, 19900L, "UNLISTED"));
+
+        CourseEnrollmentView detail = service.enrollment(ACCOUNT, expired.id());
+        assertThat(detail.title()).isEqualTo("无人机飞行原理 线上课");
+        assertThat(detail.status()).isEqualTo(CourseEnrollmentStatus.EXPIRED);
     }
 
     private static CourseRow online(UUID id, Long price, String status) {
