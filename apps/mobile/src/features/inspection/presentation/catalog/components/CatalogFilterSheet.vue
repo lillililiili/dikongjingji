@@ -45,11 +45,26 @@ watch(
 function apply(): void {
   emit('apply', { ...draft.value })
 }
+
+function reset(): void {
+  draft.value = {
+    method: 'ALL',
+    priceMode: 'ALL',
+    includesReport: false,
+  }
+  emit('reset')
+}
 </script>
 
 <template>
   <view class="catalog-sheet" @click.self="$emit('close')">
-    <section class="catalog-sheet__panel">
+    <section
+      class="catalog-sheet__panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="筛选巡检服务"
+    >
+      <view class="catalog-sheet__grabber" aria-hidden="true" />
       <view class="catalog-sheet__heading">
         <text class="catalog-sheet__title">筛选巡检服务</text>
         <button
@@ -105,6 +120,7 @@ function apply(): void {
       <button
         v-if="showReport"
         class="catalog-sheet__report"
+        :class="{ 'catalog-sheet__report--active': draft.includesReport }"
         data-testid="catalog-filter-report"
         :aria-pressed="draft.includesReport ? 'true' : 'false'"
         @click="draft.includesReport = !draft.includesReport"
@@ -124,7 +140,7 @@ function apply(): void {
         <button
           class="catalog-sheet__button catalog-sheet__button--secondary"
           data-testid="catalog-filter-reset"
-          @click="$emit('reset')"
+          @click="reset"
         >
           重置
         </button>
@@ -141,117 +157,167 @@ function apply(): void {
 </template>
 
 <style scoped>
+/* Sizes and colours align with the 2026-11-14 prototype board InspCatalog and ProServiceFilterSheet. */
 .catalog-sheet {
   position: fixed;
-  z-index: 50;
+  z-index: 900;
   inset: 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgba(18, 21, 25, 0.38);
+  background: rgba(15, 23, 42, 0.45);
+  animation: catalog-sheet-fade 0.18s ease-out;
+}
+
+button {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  line-height: 1.2;
+}
+
+button::after {
+  border: 0;
 }
 
 .catalog-sheet__panel {
   width: 100%;
   max-width: 600px;
   padding:
-    18px
-    18px
-    calc(18px + env(safe-area-inset-bottom));
-  border-radius: 18px 18px 0 0;
+    10px
+    16px
+    calc(22px + env(safe-area-inset-bottom));
+  border-radius: 20px 20px 0 0;
+  color: #202c42;
   background: #ffffff;
+  box-shadow: 0 -10px 32px rgba(15, 23, 42, 0.14);
   box-sizing: border-box;
+  animation: catalog-sheet-rise 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.catalog-sheet__grabber {
+  width: 36px;
+  height: 4px;
+  margin: 0 auto 4px;
+  border-radius: 999px;
+  background: #dfe5ee;
 }
 
 .catalog-sheet__heading {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  display: flex;
+  margin-right: -10px;
+  padding-bottom: 8px;
   align-items: center;
+  border-bottom: 1px solid #f1f4f9;
 }
 
 .catalog-sheet__title {
-  grid-column: 2;
-  color: #23262b;
+  color: #202c42;
   font-size: 18px;
-  font-weight: 750;
-  text-align: center;
+  font-weight: 700;
+  line-height: 25px;
 }
 
 .catalog-sheet__close {
-  grid-column: 3;
   display: flex;
   width: 44px;
   height: 44px;
+  margin: 0 0 0 auto;
   padding: 0;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border: 0;
-  background: transparent;
+  border-radius: 999px;
 }
 
-.catalog-sheet__close::after,
-.catalog-sheet__option::after,
-.catalog-sheet__report::after,
-.catalog-sheet__button::after {
-  border: 0;
+.catalog-sheet__close:active {
+  background: #f4f6fa;
 }
 
 .catalog-sheet__group {
-  margin-top: 20px;
+  display: flex;
+  margin-top: 16px;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .catalog-sheet__label {
-  color: #35393f;
+  color: #202c42;
   font-size: 14px;
-  font-weight: 650;
+  font-weight: 600;
+  line-height: 20px;
 }
 
 .catalog-sheet__options {
   display: grid;
-  margin-top: 10px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
+  gap: 10px;
 }
 
 .catalog-sheet__option {
   display: flex;
-  height: 40px;
-  padding: 0 8px;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  padding: 0 6px;
   align-items: center;
   justify-content: center;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  color: #4c5158;
-  background: #f5f6f7;
-  font-size: 13px;
+  border: 1px solid #eef2f7;
+  border-radius: 10px;
+  color: #2b364a;
+  background: #f4f6fa;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+.catalog-sheet__option:active {
+  transform: scale(0.98);
 }
 
 .catalog-sheet__option--active {
-  border-color: #ffb37c;
-  color: #ff5a00;
-  background: #fff5ed;
-  font-weight: 650;
+  border-color: #ff6a00;
+  color: #d94f00;
+  background: #fff6ef;
+  box-shadow: 0 2px 8px rgba(255, 106, 0, 0.08);
+  font-weight: 600;
 }
 
 .catalog-sheet__report {
   display: flex;
   width: 100%;
-  min-height: 44px;
-  margin-top: 16px;
-  padding: 0;
+  min-height: 48px;
+  margin: 16px 0 0;
+  padding: 10px 14px;
   align-items: center;
-  gap: 8px;
-  border: 0;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid #eef2f7;
+  border-radius: 12px;
   color: #202c42;
-  background: transparent;
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 21px;
+  background: #f7f9fc;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
   text-align: left;
+  box-sizing: border-box;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease;
 }
 
-.catalog-sheet__report::after {
-  border: 0;
+.catalog-sheet__report--active {
+  border-color: #ffd6b8;
+  background: #fffaf5;
 }
 
 .catalog-sheet__report-label {
@@ -269,6 +335,7 @@ function apply(): void {
   border-radius: 13px;
   background: #c9d3e1;
   box-sizing: border-box;
+  transition: background-color 0.18s ease;
 }
 
 .catalog-sheet__switch--on {
@@ -281,35 +348,81 @@ function apply(): void {
   height: 22px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
 }
 
 .catalog-sheet__actions {
-  display: grid;
-  margin-top: 16px;
-  grid-template-columns: 1fr 1.6fr;
-  gap: 10px;
+  display: flex;
+  margin-top: 22px;
+  padding-top: 14px;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid #f1f4f9;
 }
 
 .catalog-sheet__button {
   display: flex;
   height: 46px;
+  margin: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 24px;
+  border-radius: 999px;
   font-size: 15px;
-  font-weight: 650;
+  box-sizing: border-box;
+}
+
+.catalog-sheet__button:active {
+  opacity: 0.9;
+  transform: scale(0.99);
 }
 
 .catalog-sheet__button--secondary {
-  border: 1px solid #dfe2e6;
-  color: #4d5259;
+  width: 112px;
+  flex: 0 0 112px;
+  border: 1px solid #cfd7e3;
+  color: #202c42;
   background: #ffffff;
+  font-weight: 500;
 }
 
 .catalog-sheet__button--primary {
-  border: 1px solid #ff5a00;
+  width: auto;
+  flex: 1 1 auto;
+  border: 0;
   color: #ffffff;
-  background: #ff5a00;
+  background: linear-gradient(135deg, #ff7a1a 0%, #ff5a00 100%);
+  box-shadow: 0 6px 16px rgba(255, 90, 0, 0.22);
+  font-weight: 600;
+}
+
+@keyframes catalog-sheet-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes catalog-sheet-rise {
+  from {
+    transform: translateY(24px);
+  }
+
+  to {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .catalog-sheet,
+  .catalog-sheet__panel,
+  .catalog-sheet__option,
+  .catalog-sheet__report,
+  .catalog-sheet__switch {
+    animation: none;
+    transition: none;
+  }
 }
 </style>

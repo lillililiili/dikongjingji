@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import * as catalogModel from '../presentation/catalog/model/inspection-catalog'
 import type { InspectionCatalogService } from '../presentation/catalog/model/inspection-catalog'
 import cardSource from '../presentation/catalog/components/InspectionServiceCard.vue?raw'
+import filterSheetSource from '../presentation/catalog/components/CatalogFilterSheet.vue?raw'
 import headerSource from '../presentation/catalog/components/CatalogHeader.vue?raw'
 import pagesJson from '../../../pages.json'
 
@@ -204,5 +205,104 @@ describe('M02 header copy (T04)', () => {
     const catalog = (pagesJson as { pages: Array<{ path: string; style?: { navigationBarTitleText?: string } }> })
       .pages.find((page) => page.path === 'pages/service/inspection/catalog')
     expect(catalog?.style?.navigationBarTitleText).toBe('巡检服务')
+  })
+})
+
+describe('M02 filter sheet layout and interaction', () => {
+  function compileFilterSheet(): Component {
+    const parsed = parse(filterSheetSource, { filename: 'CatalogFilterSheet.vue' })
+    if (parsed.errors.length > 0) {
+      throw new Error(`SFC parse failed: ${String(parsed.errors[0])}`)
+    }
+    const compiled = compileScript(parsed.descriptor, {
+      id: 'catalog-filter-sheet-test',
+      inlineTemplate: true,
+      templateOptions: {
+        compilerOptions: {
+          isCustomElement: (tag) => tag === tag.toLocaleLowerCase(),
+        },
+      },
+    })
+    const output = transpileModule(compiled.content, {
+      compilerOptions: {
+        esModuleInterop: true,
+        module: ModuleKind.CommonJS,
+        target: ScriptTarget.ES2020,
+      },
+    }).outputText
+    const testModule: { exports: { default?: Component } } = { exports: {} }
+    const LineIconMock = defineComponent({
+      name: 'LineIconMock',
+      props: { name: String, size: Number, color: String, strokeWidth: Number },
+      setup(props) {
+        return () => h('line-icon-mock', { ...props })
+      },
+    })
+    const testRequire = (request: string): unknown => {
+      if (request === 'vue') return { ...VueRuntime, withModifiers: (handler: unknown) => handler }
+      if (request === '@/shared/ui/LineIcon.vue') return LineIconMock
+      throw new Error(`Unexpected SFC dependency: ${request}`)
+    }
+    new Function('require', 'module', 'exports', output)(testRequire, testModule, testModule.exports)
+    if (!testModule.exports.default) throw new Error('Compiled SFC did not export a component')
+    return testModule.exports.default
+  }
+
+  const CatalogFilterSheet = compileFilterSheet()
+
+  it('resets uni-button default auto margins and fills 3-column grid tracks', () => {
+    expect(filterSheetSource).toMatch(/button\s*\{[^}]*margin:\s*0;/)
+    expect(filterSheetSource).toMatch(/\.catalog-sheet__option\s*\{[^}]*width:\s*100%;/)
+  })
+
+  it('updates draft options on tap, resets draft immediately on 重置, and emits apply', async () => {
+    const applied: catalogModel.CatalogFilterValue[] = []
+    let resetCount = 0
+    const root = createHostNode('root')
+    const app = renderer.createApp(defineComponent({
+      setup() {
+        return () => h(CatalogFilterSheet, {
+          modelValue: catalogModel.DEFAULT_CATALOG_FILTERS,
+          methods: [
+            { code: 'UAV', label: '无人机' },
+            { code: 'ROBOT', label: '智能设备' },
+          ],
+          showReport: true,
+          onApply: (value: catalogModel.CatalogFilterValue) => applied.push(value),
+          onReset: () => {
+            resetCount += 1
+          },
+        })
+      },
+    }))
+    app.mount(root)
+    mountedApps.push(app)
+
+    const byTestId = (id: string): HostNode | undefined =>
+      descendants(root).find((node) => node.props['data-testid'] === id)
+
+    ;(byTestId('catalog-filter-method-robot')?.props.onClick as () => void)()
+    ;(byTestId('catalog-filter-price-project_quote')?.props.onClick as () => void)()
+    ;(byTestId('catalog-filter-report')?.props.onClick as () => void)()
+    await VueRuntime.nextTick()
+
+    expect(byTestId('catalog-filter-method-robot')?.props['aria-pressed']).toBe('true')
+    expect(byTestId('catalog-filter-price-project_quote')?.props['aria-pressed']).toBe('true')
+    expect(byTestId('catalog-filter-report')?.props['aria-pressed']).toBe('true')
+
+    ;(byTestId('catalog-filter-reset')?.props.onClick as () => void)()
+    await VueRuntime.nextTick()
+
+    expect(resetCount).toBe(1)
+    expect(byTestId('catalog-filter-method-all')?.props['aria-pressed']).toBe('true')
+    expect(byTestId('catalog-filter-price-all')?.props['aria-pressed']).toBe('true')
+    expect(byTestId('catalog-filter-report')?.props['aria-pressed']).toBe('false')
+
+    ;(byTestId('catalog-filter-method-uav')?.props.onClick as () => void)()
+    ;(byTestId('catalog-filter-apply')?.props.onClick as () => void)()
+
+    expect(applied).toEqual([
+      { method: 'UAV', priceMode: 'ALL', includesReport: false },
+    ])
   })
 })
