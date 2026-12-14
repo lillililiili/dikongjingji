@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onHide, onShow } from '@dcloudio/uni-app'
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import ShareSheet from '@/shared/share/ShareSheet.vue'
@@ -68,6 +69,8 @@ const shareTarget = ref<ShareTarget | null>(null)
 const captionExpanded = ref(false)
 const captionOverflow = ref(false)
 let unmounted = false
+let pausedByUser = false
+let refreshOnReturn = false
 // The entry card of each video, read once from its module (undefined while reading, null: none).
 const entries = ref<Record<string, VideoEntryView | null>>({})
 
@@ -174,6 +177,7 @@ function player() {
 
 function togglePlay(): void {
   if (!source.value) return
+  pausedByUser = playing.value
   if (playing.value) player().pause()
   else player().play()
 }
@@ -268,6 +272,7 @@ onBeforeUnmount(() => {
 watch(() => current.value?.videoId, (videoId) => {
   progress.value = 0
   playing.value = false
+  pausedByUser = false
   playbackFailed.value = false
   captionExpanded.value = false
   captionOverflow.value = false
@@ -286,6 +291,14 @@ watch(() => current.value?.videoId, (videoId) => {
 watch([() => current.value?.videoId, captionText], () => {
   scheduleCaptionMeasure()
 }, { immediate: true })
+
+onHide(() => { refreshOnReturn = true })
+onShow(() => {
+  if (!refreshOnReturn) return
+  refreshOnReturn = false
+  void session.refreshCurrent()
+  if (!pausedByUser && source.value && !playbackFailed.value) void nextTick(() => { if (!unmounted && !pausedByUser) player().play() })
+})
 
 load(props.startVideoId, props.feed)
 </script>

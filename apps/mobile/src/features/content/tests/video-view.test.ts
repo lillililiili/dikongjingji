@@ -121,6 +121,14 @@ describe('video view', () => {
     expect(videoFeedSource).toContain('@click="load(state.startVideoId, state.feed)"')
     expect(videoFeedSource).not.toContain('@click="load(startVideoId, state.feed)"')
   })
+
+  it('refreshes the active video and resumes playback when returning to the vertical stream from a subpage', () => {
+    expect(videoFeedSource).toContain("from '@dcloudio/uni-app'")
+    expect(videoFeedSource).toContain('onHide(')
+    expect(videoFeedSource).toContain('onShow(')
+    expect(videoFeedSource).toContain('session.refreshCurrent()')
+    expect(videoFeedSource).toContain('!pausedByUser')
+  })
 })
 
 describe('discover video channel', () => {

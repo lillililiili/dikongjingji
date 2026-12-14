@@ -311,6 +311,65 @@ describe('video stream session', () => {
     expect(state().items.map((item) => item.videoId)).toEqual(['v1', 'v2', 'v3', 'v4'])
     expect(state().items[state().index].videoId).toBe('v4')
   })
+
+  it('refreshes the active video on return from detail, syncs author follow, and drops stale or failed reads', async () => {
+    let finishStale!: (value: ContentVideo) => void
+    const loadStream = vi.fn()
+      .mockResolvedValueOnce(page([
+        video('v1'),
+        video('v2'),
+        video('v3', { author: { kind: 'MERCHANT', organizationId: 'org-2', name: '示例机器人商家' } }),
+      ]))
+      .mockResolvedValueOnce(page([video('v9')]))
+    const loadVideo = vi.fn()
+      .mockResolvedValueOnce(video('v1', { liked: true, likeCount: 18, commentCount: 7, followingAuthor: true }))
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(new Promise<ContentVideo>((resolve) => { finishStale = resolve }))
+    const { session, state } = feedHarness({ loadStream, loadVideo })
+
+    await session.load('RECOMMEND', CITY, 'v1')
+    await session.refreshCurrent()
+    expect(loadVideo).toHaveBeenCalledWith('v1', CITY, 'token')
+    expect(state().items[0]).toMatchObject({ liked: true, likeCount: 18, commentCount: 7, followingAuthor: true })
+    expect(state().items[1].followingAuthor).toBe(true)
+    expect(state().items[2].followingAuthor).toBe(false)
+
+    // Network blips on return keep the loaded stream intact.
+    await session.refreshCurrent()
+    expect(state().status).toBe('ready')
+    expect(state().items[0]).toMatchObject({ liked: true, likeCount: 18, commentCount: 7 })
+
+    // A refresh started before a stream switch must not write into the new stream.
+    const stale = session.refreshCurrent()
+    await session.load('FOLLOWING', CITY, null)
+    finishStale(video('v1', { liked: false, likeCount: 99 }))
+    await stale
+    expect(state().items.map((item) => item.videoId)).toEqual(['v9'])
+  })
+
+  it('keeps local like, follow, and comment writes that finish before an older refreshCurrent read returns', async () => {
+    let finishRefresh!: (value: ContentVideo) => void
+    const loadStream = vi.fn().mockResolvedValueOnce(page([video('v1'), video('v2')]))
+    const loadVideo = vi.fn().mockReturnValueOnce(new Promise<ContentVideo>((resolve) => { finishRefresh = resolve }))
+    const setLiked = vi.fn().mockResolvedValueOnce({ liked: true, likeCount: 11 })
+    const setFollowing = vi.fn().mockResolvedValueOnce(true)
+    const { session, state } = feedHarness({ loadStream, loadVideo, setLiked, setFollowing })
+
+    await session.load('RECOMMEND', CITY, 'v1')
+    const refreshing = session.refreshCurrent()
+
+    // Local writes start and complete while the earlier GET /videos/v1 is still in flight.
+    await session.toggleLike()
+    await session.toggleFollow()
+    session.commentAdded('v1')
+    expect(state().items[0]).toMatchObject({ liked: true, likeCount: 11, commentCount: 3, followingAuthor: true })
+
+    finishRefresh(video('v1', { liked: false, likeCount: 10, commentCount: 2, followingAuthor: false }))
+    await refreshing
+
+    expect(state().items[0]).toMatchObject({ liked: true, likeCount: 11, commentCount: 3, followingAuthor: true })
+    expect(state().items[1].followingAuthor).toBe(true)
+  })
 })
 
 function sheetHarness(api: Partial<ContentVideoApi>, token: string | null = 'token') {

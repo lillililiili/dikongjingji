@@ -77,7 +77,7 @@ export function loginVideoId(state: VideoFeedState): string | null {
 }
 
 export interface VideoFeedOptions {
-  api: Pick<ContentVideoApi, 'loadStream' | 'setLiked' | 'setFollowing'>
+  api: Pick<ContentVideoApi, 'loadStream' | 'loadVideo' | 'setLiked' | 'setFollowing'>
   getAccessToken(): string | null
   getState(): VideoFeedState
   setState(state: VideoFeedState): void
@@ -96,6 +96,8 @@ export interface VideoFeedSession {
   toggleFollow(): Promise<void>
   /** A comment was posted from the sheet: the count on the side follows. */
   commentAdded(videoId: string): void
+  /** Re-reads the active video from the server when returning from a subpage. */
+  refreshCurrent(): Promise<void>
 }
 
 /** Loads more when the current one is this close to either end. */
@@ -108,6 +110,7 @@ export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSess
   let pendingPage: Promise<void> = Promise.resolve()
   const pendingLikes = new Set<string>()
   const pendingFollows = new Set<string>()
+  const writeRevision = { like: 0, follow: 0, comment: 0 }
 
   function patch(change: (state: VideoFeedState) => VideoFeedState): void {
     options.setState(change(options.getState()))
@@ -302,6 +305,7 @@ export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSess
         else options.notify(statusOf(error) === 404 ? '视频已下线' : '操作失败，请稍后重试')
       } finally {
         pendingLikes.delete(id)
+        writeRevision.like++
       }
     },
 
@@ -329,11 +333,32 @@ export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSess
         else options.notify('操作失败，请稍后重试')
       } finally {
         pendingFollows.delete(organizationId)
+        writeRevision.follow++
       }
     },
 
     commentAdded(videoId) {
+      writeRevision.comment++
       mapVideos((item) => (item.videoId === videoId ? { ...item, commentCount: item.commentCount + 1 } : item))
+    },
+
+    async refreshCurrent() {
+      const video = currentVideo(options.getState())
+      if (!video) return
+      const requested = { stream: revision, ...writeRevision }
+      try {
+        const latest = await options.api.loadVideo(video.videoId, options.getState().cityCode, options.getAccessToken())
+        if (requested.stream !== revision) return
+        const orgId = latest.author.organizationId
+        const syncFollow = Boolean(orgId && !pendingFollows.has(orgId) && writeRevision.follow === requested.follow)
+        const keepLike = pendingLikes.has(latest.videoId) || writeRevision.like !== requested.like
+        mapVideos((item) => {
+          const followingAuthor = syncFollow && item.author.organizationId === orgId ? latest.followingAuthor : item.followingAuthor
+          if (item.videoId !== latest.videoId) return { ...item, followingAuthor }
+          const commentCount = writeRevision.comment === requested.comment ? latest.commentCount : item.commentCount
+          return { ...item, liked: keepLike ? item.liked : latest.liked, likeCount: keepLike ? item.likeCount : latest.likeCount, commentCount, followingAuthor }
+        })
+      } catch { /* Keep the loaded stream item when a background refresh fails. */ }
     },
   }
 }
