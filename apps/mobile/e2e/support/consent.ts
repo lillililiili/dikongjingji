@@ -3,12 +3,17 @@ import { testApi } from './test-stack'
 
 const path = '/api/v1/account/agreement-consent'
 
-export async function loginWithConsent(page: Page, button: Locator): Promise<void> {
+export async function loginWithConsent(page: Page, submit: Locator | (() => Promise<void>)): Promise<void> {
   const checked = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'GET')
-  await button.click()
+  if (typeof submit === 'function') await submit()
+  else await submit.click()
   const status = await checked
   expect(status.status()).toBe(200)
-  if (!(await status.json()).acceptedAt) await page.getByTestId('account-consent-accept').click()
+  if (!(await status.json()).acceptedAt) {
+    const saved = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'PUT')
+    await page.getByTestId('account-consent-accept').click()
+    expect((await saved).status()).toBe(200)
+  }
 }
 
 export async function acceptFixtureAgreements(request: APIRequestContext, headers: { Authorization: string }) {

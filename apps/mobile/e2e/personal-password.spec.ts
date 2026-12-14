@@ -76,7 +76,7 @@ test.describe('个人账号两种登录方式', () => {
     await expect(page.getByText('请输入手机号或用户名和密码', { exact: true })).toBeVisible()
     expect(requests).toHaveLength(0)
     await password.fill('  ' + devPassword() + '\u00a0')
-    await password.press('Enter')
+    await loginWithConsent(page, () => password.press('Enter'))
     await expect(page.getByTestId('mine-page')).toBeVisible()
     expect(requests).toEqual(['POST'])
   })
