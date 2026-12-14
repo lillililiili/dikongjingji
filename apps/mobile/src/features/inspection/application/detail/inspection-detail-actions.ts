@@ -19,45 +19,42 @@ export function resolveDetailServiceId(
     .join('')
 }
 
-// 发布需求 on a service the server prices by project (primaryAction REQUEST_QUOTE): the demand
-// form with 巡检 picked, inviting this service's provider when it can be invited.
 export interface PublishInspectionDemandIntent {
   type: 'PUBLISH_DEMAND'
   serviceId: string
-  providerId?: string
+  cityCode?: string
 }
 
 export type DetailPrimaryIntent = ReserveServiceIntent | PublishInspectionDemandIntent
 
-export type DetailPrimaryActionKind = DetailPrimaryIntent['type']
+export type DetailPrimaryActionKind = DetailPrimaryIntent['type'] | 'CONSULT' | 'NONE'
 
 export const DETAIL_PRIMARY_ACTION_LABELS: Record<DetailPrimaryActionKind, string> = {
   RESERVE_SERVICE: '立即预约',
-  PUBLISH_DEMAND: '发布需求',
+  PUBLISH_DEMAND: '向这家询价',
+  CONSULT: '咨询服务商',
+  NONE: '',
 }
 
-// The server's primaryAction picks the button; 发布需求 needs the demand form to be open (preview
-// builds). Without it, and for every other action, the button stays 立即预约 as before.
 export function resolveDetailPrimaryAction(
   primaryAction: string,
   demandPublishEnabled: boolean,
 ): DetailPrimaryActionKind {
-  return primaryAction === 'REQUEST_QUOTE' && demandPublishEnabled
-    ? 'PUBLISH_DEMAND'
-    : 'RESERVE_SERVICE'
+  if (primaryAction === 'REQUEST_QUOTE') return demandPublishEnabled ? 'PUBLISH_DEMAND' : 'NONE'
+  if (primaryAction === 'CONSULT') return 'CONSULT'
+  return primaryAction === 'RESERVE' ? 'RESERVE_SERVICE' : 'NONE'
 }
 
 export function createDetailPrimaryIntent(
-  kind: DetailPrimaryActionKind,
+  kind: DetailPrimaryIntent['type'],
   serviceId: string,
   cityCode?: string,
-  providerId?: string,
 ): DetailPrimaryIntent {
   if (kind === 'RESERVE_SERVICE') return createReservationIntent(serviceId, cityCode)
   return {
     type: 'PUBLISH_DEMAND',
     serviceId: resolveDetailServiceId(serviceId),
-    ...(providerId?.trim() ? { providerId: providerId.trim() } : {}),
+    ...(cityCode?.trim() ? { cityCode: cityCode.trim() } : {}),
   }
 }
 

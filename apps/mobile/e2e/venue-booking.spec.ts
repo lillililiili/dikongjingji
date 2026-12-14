@@ -222,15 +222,17 @@ test.describe('到馆预约', () => {
     if (databaseAvailable()) cleanup()
   })
 
-  test('VB-001 详情选场次 → 确认预约（不满年龄的孩子不能选）→ 收银台 → 模拟微信付款 → 查看核销码', async ({ page, request }) => {
+  test('VB-001 赛事研学选择场馆和场次 → 确认预约 → 模拟微信付款 → 查看核销码', async ({ page, request }) => {
     test.setTimeout(120_000)
     test.skip(!(await fakeWechatAvailable(request)), '本机模拟微信没有运行（FAKE_WECHAT=1）')
     const [slot] = await openSessions(request)
     const seatsBefore = await seatsLeft(request, slot)
     await signIn(page, buyer)
 
-    // 场馆详情：选这一天、这一场，“预约到馆”进确认页。
-    await page.goto(`/#/pages/venue/detail?venueId=${VENUE_ID}&cityCode=${CITY}`)
+    await page.goto('/#/pages/home/index')
+    await page.getByTestId('home-channel-activity').click()
+    await page.getByTestId('activity-section-venues').click()
+    await page.getByTestId(`venue-card-${VENUE_ID}`).click()
     await expect(page.getByTestId('venue-detail-name')).toHaveText(venueName)
     await page.getByTestId(`venue-day-${slot.date}`).click()
     await page.getByTestId(`venue-session-${slot.sessionId}`).click()

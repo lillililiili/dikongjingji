@@ -49,17 +49,17 @@ class ExperienceRecordServiceTest {
 
     @Test
     void aTrialStartsOnceRunsForItsMinutesAndCanBeEndedEarly() {
-        RecordResult started = service.startTrial(ACCOUNT, SOFTWARE);
-        RecordResult again = serviceAt(NOW.plusSeconds(60)).startTrial(ACCOUNT, SOFTWARE);
+        RecordResult started = service.startTrial(ACCOUNT, COURSE);
+        RecordResult again = serviceAt(NOW.plusSeconds(60)).startTrial(ACCOUNT, COURSE);
 
         assertThat(started.created()).isTrue();
         assertThat(again.created()).isFalse();
         assertThat(again.record().recordId()).isEqualTo(started.record().recordId());
         assertThat(started.record().status()).isEqualTo(ExperienceRecordStatus.ACTIVE);
-        assertThat(started.record().expiresAt()).isEqualTo(started.record().startedAt().plusMinutes(25));
+        assertThat(started.record().expiresAt()).isEqualTo(started.record().startedAt().plusMinutes(30));
         assertThat(mapper.locks).containsExactly(
-                "experience-trial:" + ACCOUNT + ":" + SOFTWARE,
-                "experience-trial:" + ACCOUNT + ":" + SOFTWARE);
+                "experience-trial:" + ACCOUNT + ":" + COURSE,
+                "experience-trial:" + ACCOUNT + ":" + COURSE);
 
         ExperienceRecordView ended = serviceAt(NOW.plusSeconds(7 * 60)).endTrial(ACCOUNT, started.record().recordId());
         assertThat(ended.status()).isEqualTo(ExperienceRecordStatus.ENDED);
@@ -68,33 +68,40 @@ class ExperienceRecordServiceTest {
         assertThat(serviceAt(NOW.plusSeconds(9 * 60)).endTrial(ACCOUNT, started.record().recordId()).endedAt())
                 .isEqualTo(ended.endedAt());
         // 结束以后再开始是新的一条。
-        assertThat(serviceAt(NOW.plusSeconds(10 * 60)).startTrial(ACCOUNT, SOFTWARE).created()).isTrue();
+        assertThat(serviceAt(NOW.plusSeconds(10 * 60)).startTrial(ACCOUNT, COURSE).created()).isTrue();
     }
 
     @Test
     void aTrialPastItsMinutesReadsExpiredAndStaysUnended() {
-        RecordResult started = service.startTrial(ACCOUNT, SOFTWARE);
-        ExperienceRecordService later = serviceAt(NOW.plusSeconds(26 * 60));
+        RecordResult started = service.startTrial(ACCOUNT, COURSE);
+        ExperienceRecordService later = serviceAt(NOW.plusSeconds(31 * 60));
 
         assertThat(later.readRecord(ACCOUNT, started.record().recordId()).status())
                 .isEqualTo(ExperienceRecordStatus.EXPIRED);
         ExperienceRecordView ended = later.endTrial(ACCOUNT, started.record().recordId());
         assertThat(ended.status()).isEqualTo(ExperienceRecordStatus.EXPIRED);
         assertThat(ended.endedAt()).isNull();
-        assertThat(later.startTrial(ACCOUNT, SOFTWARE).created()).isTrue();
+        assertThat(later.startTrial(ACCOUNT, COURSE).created()).isTrue();
     }
 
     @Test
     void onlyPublishedTrialItemsCanStart() {
         assertError(Error.NOT_RECORDABLE, () -> service.startTrial(ACCOUNT, DEMO));
+        assertError(Error.NOT_RECORDABLE, () -> service.startTrial(ACCOUNT, SOFTWARE));
         assertError(Error.NOT_FOUND, () -> service.startTrial(ACCOUNT, UUID.randomUUID()));
     }
 
     @Test
     void anotherAccountsRecordIsNotFoundAndListsAreTheAccountsOwnNewestFirst() {
         UUID older = serviceAt(NOW.minusSeconds(86400)).startTrial(ACCOUNT, COURSE).record().recordId();
-        UUID trial = service.startTrial(ACCOUNT, SOFTWARE).record().recordId();
-        service.startTrial(OTHER_ACCOUNT, SOFTWARE);
+        UUID trial = UUID.randomUUID();
+        var at = OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC);
+        mapper.insertTrial(trial, ACCOUNT, SOFTWARE, at, at.plusMinutes(25));
+        mapper.items.put(SOFTWARE, new RecordableItemRow(SOFTWARE, "SOFTWARE_TRIAL", "历史软件试用", "OFFLINE", 25));
+        assertThat(service.readRecord(ACCOUNT, trial).experience().type()).isEqualTo(ExperienceType.SOFTWARE_TRIAL);
+        assertThat(service.endTrial(ACCOUNT, trial).status()).isEqualTo(ExperienceRecordStatus.ENDED);
+        assertError(Error.NOT_RECORDABLE, () -> service.startTrial(ACCOUNT, SOFTWARE));
+        service.startTrial(OTHER_ACCOUNT, COURSE);
 
         assertError(Error.NOT_FOUND, () -> service.readRecord(OTHER_ACCOUNT, older));
         assertError(Error.NOT_FOUND, () -> service.endTrial(OTHER_ACCOUNT, trial));

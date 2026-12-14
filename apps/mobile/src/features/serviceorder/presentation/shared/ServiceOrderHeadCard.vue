@@ -24,6 +24,7 @@ const customer = describeServiceOrderCustomer(props.order.customer)
       <LineIcon name="doc" :size="28" color="#91a0b4" :stroke-width="1.6" />
     </view>
     <view class="so-head__copy">
+      <text class="so-head__customer">{{ order.requestedVisitAt ? '直接预约' : order.sourceServiceId ? '服务详情询价' : '需求选定报价' }}</text>
       <text class="so-head__title" data-testid="service-order-title">{{ order.title }}</text>
       <view class="so-head__line">
         <button

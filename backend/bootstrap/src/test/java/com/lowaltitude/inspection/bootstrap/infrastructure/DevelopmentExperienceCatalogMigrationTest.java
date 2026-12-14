@@ -81,9 +81,9 @@ class DevelopmentExperienceCatalogMigrationTest {
                 .contains("'3 分钟看懂编程机器人', '视频 3:12 · 示例机器人商家', false, 15, 'PUBLISHED', 'c2000000-0000-4000-8000-000000000101'")
                 .contains("'巡检机器狗', '园区巡逻与巡检演示', 'DISPLAY_ONLY', 30, 'c2000000-0000-4000-8000-000000000401'");
         assertThat(sql.split("product_id = EXCLUDED.product_id", -1)).hasSize(3);
-        // S5-4：软件试用和课程试听配了试用时长，重跑时跟着更新。
+        // 历史软件保留关联和时长，开发种子重跑后仍下线。课程试听可继续使用。
         assertThat(sql)
-                .contains("'PUBLISHED', 'c2000000-0000-4000-8000-000000000101', 25)")
+                .contains("'SOFTWARE_TRIAL', '图形化编程软件试用', '历史软件试用项目', true, 20, 'OFFLINE', 'c2000000-0000-4000-8000-000000000101', 25)")
                 .contains("'PUBLISHED', 'c2000000-0000-4000-8000-000000000201', 10080)")
                 .contains("trial_minutes = EXCLUDED.trial_minutes");
         // 不碰商城的表。

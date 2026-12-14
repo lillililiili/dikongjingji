@@ -12,6 +12,8 @@ export type ProServiceCategory =
   | 'ENGINEERING' | 'ENERGY' | 'TOURISM' | 'EVENT' | 'MODELING' | 'PARK' | 'TERRAIN' | 'CORRIDOR' | 'GENERAL'
   | 'DRONE' | 'ROBOT' | 'ROBOT_DOG' | 'FLIGHT' | 'SOFTWARE'
 
+export type ServiceIntakeAction = 'RESERVE' | 'REQUEST_QUOTE' | 'CONSULT' | 'NONE'
+
 export interface ProServiceLine {
   label: string
   detail: string | null
@@ -65,6 +67,7 @@ export interface OpsProService {
   steps: string[]
   guarantees: string[]
   /** 质保期（1.1.0），如“维修后质保 90 天”；App 设备维护详情的“保修与收费边界”里显示，没有时为 null。 */
+  primaryAction?: ServiceIntakeAction
   warrantyText: string | null
 }
 
@@ -91,6 +94,7 @@ export interface ProServiceRequest {
   terms: Array<{ label: string, detail: string }>
   steps: string[]
   guarantees: string[]
+  primaryAction?: ServiceIntakeAction
   warrantyText: string | null
   version?: number
 }

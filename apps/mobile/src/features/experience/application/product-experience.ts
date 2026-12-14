@@ -10,22 +10,16 @@ import { resolveExperienceIntent } from './experience-intent'
 
 export type ProductExperienceWay = 'RECORDED_DEMO' | 'VENUE'
 
-const WAY_LABELS: Record<ProductExperienceWay, string> = {
-  RECORDED_DEMO: '录播演示',
-  VENUE: '到馆体验',
+export interface ProductExperienceTarget {
+  targetId: string
+  title: string
+  meta: string | null
 }
 
 export interface ProductExperiencePill {
   way: ProductExperienceWay
   label: string
-  // The experience item or the venue the pill opens.
-  targetId: string
-  // The first pill is drawn green and bold, as on the board.
-  highlighted: boolean
-  // What the 选择体验方式 sheet (board ExpPick) says: the item's title or the venue and its device,
-  // and the item's short line.
-  title: string
-  meta: string | null
+  targets: ProductExperienceTarget[]
 }
 
 export interface ProductExperienceView {
@@ -38,17 +32,19 @@ export interface ProductExperienceView {
 
 /** The block of a product, or null when there is no way to try it here (block and button hidden). */
 export function toProductExperienceView(data: ProductExperiences): ProductExperienceView | null {
-  const demo = data.experiences.find((item) => item.type === 'RECORDED_DEMO')
   const venue = data.venues[0] ?? null
-  const targets: Array<[ProductExperienceWay, string | null, string, string | null]> = [
-    ['RECORDED_DEMO', demo?.experienceId ?? null, demo?.title ?? '', demo?.summary ?? null],
-    ['VENUE', venue?.venueId ?? null, venue ? `${venue.name} · ${venue.deviceName}` : '', null],
+  const groups: ProductExperiencePill[] = [
+    {
+      way: 'RECORDED_DEMO', label: '看演示',
+      targets: data.experiences.filter(item => item.type === 'RECORDED_DEMO')
+        .map(item => ({ targetId: item.experienceId, title: item.title, meta: item.summary })),
+    },
+    {
+      way: 'VENUE', label: '预约到馆',
+      targets: data.venues.map(place => ({ targetId: place.venueId, title: place.name, meta: place.deviceName })),
+    },
   ]
-  const pills = targets
-    .filter((entry): entry is [ProductExperienceWay, string, string, string | null] => entry[1] !== null)
-    .map(([way, targetId, title, meta], index) => ({
-      way, label: WAY_LABELS[way], targetId, highlighted: index === 0, title, meta,
-    }))
+  const pills = groups.filter(group => group.targets.length > 0)
   if (pills.length === 0) return null
   return {
     pills,
@@ -65,14 +61,15 @@ export type ProductExperienceAction =
   | { kind: 'NAVIGATE'; url: string }
   | { kind: 'NONE' }
 
-export function resolveProductExperiencePill(
-  pill: Pick<ProductExperiencePill, 'way' | 'targetId'>,
+export function resolveProductExperienceTarget(
+  way: ProductExperienceWay,
+  targetId: string,
   cityCode: string,
   previewEnabled: boolean,
 ): ProductExperienceAction {
-  if (pill.way === 'VENUE') return { kind: 'NAVIGATE', url: buildVenueDetailUrl(pill.targetId, cityCode) }
+  if (way === 'VENUE') return { kind: 'NAVIGATE', url: buildVenueDetailUrl(targetId, cityCode) }
   const resolution = resolveExperienceIntent(
-    { type: 'OPEN_EXPERIENCE', experienceId: pill.targetId, experienceType: pill.way },
+    { type: 'OPEN_EXPERIENCE', experienceId: targetId, experienceType: way },
     previewEnabled,
   )
   if (resolution.action === 'NAVIGATE') return { kind: 'NAVIGATE', url: resolution.url }

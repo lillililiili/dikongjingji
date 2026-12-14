@@ -69,7 +69,8 @@ describe('platform home presentation state', () => {
   })
 
   it('never reaches M01 or the catalog without a city', () => {
-    expect(homeRouteSource).toContain('v-if="serviceChannelOpened && currentCityStore.currentCity"')
+    expect(homeRouteSource).toContain('v-if="serviceChannelOpened && browseCity"')
+    expect(homeRouteSource).toContain('city?.code !== requestedHomeCity.value ? null : city')
     expect(homeRouteSource).toMatch(
       /if \(!cityCode\) \{\s*void citySheet\.open\(\)/,
     )

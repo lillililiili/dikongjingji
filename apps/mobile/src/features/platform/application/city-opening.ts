@@ -55,8 +55,8 @@ export async function restoreHomeCity(
   }
 }
 
-// The channels a closed city keeps (board CityClosed: 推荐、体验、商城, everything nationwide).
-export const CLOSED_CITY_CHANNELS = ['RECOMMEND', 'EXPERIENCE', 'MALL'] as const
+// Local activities and venue reservations are available in open cities.
+export const CLOSED_CITY_CHANNELS = ['RECOMMEND'] as const
 
 // "潍坊城市站筹备中" / "潍坊暂未开通"
 export function cityClosedTitle(cityName: string, opening: CityOpening): string {

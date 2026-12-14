@@ -46,10 +46,15 @@ function addDays(date: string, days: number): string {
 }
 
 const today = beijingToday()
-const firstDate = props.reservation.preferredServiceDate >= today ? props.reservation.preferredServiceDate : today
+const proposedDate = props.reservation.demandSource?.firstVisitDate ?? props.reservation.preferredServiceDate
+const firstDate = proposedDate && proposedDate >= today ? proposedDate : today
 const previous = props.previous
 const source = props.reservation.demandSource
-const priorMethods = previous?.serviceMethods ?? []
+const quoteOnly = !!source && !props.reservation.serviceId
+const arrangementTitle = previous ? '调整进场安排' : '安排进场'
+const quotedMethod = source?.summary ? SERVICE_METHOD_OPTIONS.find(item => item.label === source.summary)
+  ?? { code: 'QUOTED_METHOD', label: source.summary } : null
+const priorMethods = previous?.serviceMethods ?? (quoteOnly && quotedMethod ? [quotedMethod] : [])
 const methodOptions = [
   ...priorMethods,
   ...SERVICE_METHOD_OPTIONS.filter(option => !priorMethods.some(method => method.code === option.code)),
@@ -59,20 +64,26 @@ const items: PlanItemDraft[] = previous
     ({ code, name, quantity, unit, unitPrice: minorToYuanText(unitPriceMinor) }))
   : props.reservation.inspectionItems.map(({ code, label }) => ({ code, name: label, quantity: 1, unit: '项', unitPrice: '' }))
 if (source && !previous) {
-  items.splice(0, items.length, { code: 'ITEM-1', name: '巡检服务', quantity: 1, unit: '项', unitPrice: minorToYuanText(source.amountMinor) })
+  items.splice(0, items.length, { code: 'ITEM-1', name: quoteOnly ? source.summary || '巡检服务' : '巡检服务', quantity: 1, unit: '项', unitPrice: minorToYuanText(source.amountMinor) })
 }
 const deliverables: Array<{ code: string, name: string, fileType: DeliveryFileType | null }> = previous
   ? previous.deliverables.map(({ code, label, fileType }) => ({ code, name: label, fileType }))
-  : DEFAULT_DELIVERABLES.map(item => ({ ...item }))
+  : quoteOnly && source.deliverablesText
+    ? source.deliverablesText.split(/[、，,；;\n]+/).map(text => text.trim()).filter(Boolean).map((name, i) => ({
+      code: 'D-' + (i + 1), name,
+      fileType: ({ '巡检报告': 'INSPECTION_REPORT', '隐患清单': 'DEFECT_LIST', '正射影像': 'IMAGE_ARCHIVE' } as Record<string, DeliveryFileType>)[name] ?? null,
+    }))
+    : DEFAULT_DELIVERABLES.map(item => ({ ...item }))
 
 const form = reactive({
   validUntil: previous?.validUntil ?? new Date(Date.now() + 3 * 86_400_000).toISOString(),
   visits: previous?.visits.length ? previous.visits.map(visit => visit.plannedDate) : [previous?.serviceDate ?? firstDate],
+  arrivalTimes: previous?.visits.map(visit => visit.arrivalTime?.slice(0, 5) ?? '') ?? [''],
   summary: previous ? previous.summary ?? '' : source?.summary ?? '',
   scopeSummary: previous ? previous.scopeSummary ?? '' : (source?.scope && charCount(source.scope) <= 120 ? source.scope : ''),
-  serviceMethods: previous ? previous.serviceMethods.map(method => method.code) : ['DRONE'],
-  reportDueHours: previous ? previous.deliveryTerms?.reportDueHours ?? null : 48,
-  mediaRetentionDays: previous ? previous.deliveryTerms?.mediaRetentionDays ?? null : 90,
+  serviceMethods: previous ? previous.serviceMethods.map(method => method.code) : quoteOnly ? priorMethods.map(method => method.code) : ['DRONE'],
+  reportDueHours: previous ? previous.deliveryTerms?.reportDueHours ?? null : quoteOnly ? source.reportHours ?? null : 48,
+  mediaRetentionDays: previous ? previous.deliveryTerms?.mediaRetentionDays ?? null : quoteOnly ? source.archiveDays || null : 90,
   changeNote: '',
   items,
   deliverables,
@@ -88,6 +99,7 @@ const total = computed(() => planTotalMinor(form.items))
 function addVisit(): void {
   const last = form.visits[form.visits.length - 1] ?? firstDate
   form.visits.push(addDays(last, 7))
+  form.arrivalTimes.push('')
 }
 
 function addItem(): void {
@@ -109,6 +121,7 @@ function problem(): string | null {
   if (!form.validUntil || new Date(form.validUntil).getTime() <= Date.now()) return '有效期要晚于现在'
   const dates = visitDatesError(form.visits, today)
   if (dates) return dates
+  if (quoteOnly && !form.arrivalTimes[0]) return '请填写首次进场时间'
   if (charCount(form.summary.trim()) > 1000) return '方案概述最多 1000 个字'
   if (charCount(form.scopeSummary.trim()) > 120) return '巡检范围最多 120 个字'
   if (form.items.length === 0 || form.items.length > 50) return '明细要有 1–50 行'
@@ -132,7 +145,7 @@ function request(): PublishPlanRequest {
   return {
     providerId: props.reservation.providerId ?? '',
     validUntil: new Date(form.validUntil).toISOString(),
-    visits: form.visits.map((plannedDate) => ({ plannedDate })),
+    visits: form.visits.map((plannedDate, i) => ({ plannedDate, ...(form.arrivalTimes[i] ? { arrivalTime: form.arrivalTimes[i] } : {}) })),
     summary: text(form.summary),
     scopeSummary: text(form.scopeSummary),
     serviceMethods: methodOptions.filter((option) => form.serviceMethods.includes(option.code))
@@ -161,16 +174,16 @@ async function submit(): Promise<void> {
     return
   }
   const confirmed = await confirmAction({
-    title: previous ? '再发一版方案' : '发布方案',
-    message: `共 ${form.visits.length} 次巡检，合计 ${formatMoney(total.value)}。发布后客户在 App 里能看到并确认；客户确认后就不能再改。`,
-    confirmText: '发布',
+    title: quoteOnly ? arrangementTitle : previous ? '再发一版方案' : '发布方案',
+    message: quoteOnly ? `将向客户发送 ${form.visits.length} 次巡检的进场安排，中选总价 ${formatMoney(total.value)}。客户可在 App 里确认。` : `共 ${form.visits.length} 次巡检，合计 ${formatMoney(total.value)}。发布后客户在 App 里能看到并确认；客户确认后就不能再改。`,
+    confirmText: quoteOnly ? '发送' : '发布',
   })
   if (!confirmed) return
   busy.value = true
   try {
     const plan = await props.api.publishPlan(props.reservation, request(), key)
     key = newIdempotencyKey()
-    ElMessage.success(`已发布方案 ${plan.planNo}（第 ${plan.planVersion} 版）`)
+    ElMessage.success(quoteOnly ? `已发送进场安排（第 ${plan.planVersion} 版）` : `已发布方案 ${plan.planNo}（第 ${plan.planVersion} 版）`)
     emit('published', plan)
   } catch (failure) {
     showError(failure)
@@ -181,7 +194,7 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <el-dialog :model-value="true" :title="previous ? '再发一版方案' : '出方案'" width="860px"
+  <el-dialog :model-value="true" :title="quoteOnly ? arrangementTitle : previous ? '再发一版方案' : '出方案'" width="860px"
              :close-on-click-modal="false" @close="emit('close')">
     <el-form label-width="96px" class="plan-form">
       <el-form-item label="有效期至">
@@ -193,10 +206,11 @@ async function submit(): Promise<void> {
           <div v-for="(_, index) in form.visits" :key="`visit-${index}`" class="row">
             <span class="row__label">第 {{ index + 1 }} 次</span>
             <el-date-picker v-model="form.visits[index]" type="date" value-format="YYYY-MM-DD" :clearable="false" />
-            <el-button v-if="form.visits.length > 1" link type="danger" @click="form.visits.splice(index, 1)">删除</el-button>
+            <input v-if="quoteOnly" v-model="form.arrivalTimes[index]" type="time" aria-label="进场时间" />
+            <el-button v-if="form.visits.length > 1" link type="danger" @click="form.visits.splice(index, 1); form.arrivalTimes.splice(index, 1)">删除</el-button>
           </div>
           <el-button size="small" :disabled="form.visits.length >= 52" @click="addVisit">加一次（默认隔 7 天）</el-button>
-          <div class="hint">日期严格往后排，第 1 次是方案的服务日期。客户期望 {{ reservation.preferredServiceDate }}。</div>
+          <div class="hint">日期严格往后排，第 1 次是方案的服务日期。<template v-if="source">中选报价约定 {{ source.scheduleText }}。</template><template v-else>客户期望 {{ reservation.preferredServiceDate }}。</template></div>
         </div>
       </el-form-item>
       <el-form-item label="方案概述">
@@ -219,7 +233,8 @@ async function submit(): Promise<void> {
         <el-input-number v-model="form.mediaRetentionDays" :min="1" :max="3650" size="small" />
         天
       </el-form-item>
-      <el-form-item label="报价明细">
+      <el-form-item v-if="quoteOnly && source" label="中选总价"><strong>{{ formatMoney(source.amountMinor) }}</strong></el-form-item>
+      <el-form-item v-else label="报价明细">
         <div class="rows">
           <div v-if="source">客户已选定第 {{ source.quoteVersion }} 版报价，方案合计须为 {{ formatMoney(source.amountMinor) }}。</div>
           <div v-for="(item, index) in form.items" :key="item.code" class="row">
@@ -254,7 +269,7 @@ async function submit(): Promise<void> {
     </el-form>
     <template #footer>
       <el-button @click="emit('close')">取消</el-button>
-      <el-button type="primary" :loading="busy" @click="submit">发布方案</el-button>
+      <el-button type="primary" :loading="busy" @click="submit">{{ quoteOnly ? '发送进场安排' : '发布方案' }}</el-button>
     </template>
   </el-dialog>
 </template>

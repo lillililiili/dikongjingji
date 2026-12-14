@@ -7,7 +7,7 @@ import {
   type ActivityListState,
 } from '../../application/activity-list-loader'
 import { activityApi } from '../../data/activity-api-client'
-import type { ActivityCard, ActivityType } from '../../domain/activity'
+import type { ActivityCard, ActivityListQuery, ActivityType } from '../../domain/activity'
 import { buildActivityDetailUrl } from '../../navigation/activity-routes'
 import {
   ACTIVITY_TYPE_LABELS,
@@ -41,6 +41,7 @@ const selectedDate = ref<string | null>(null)
 const enrollingOnly = ref(false)
 const freeOnly = ref(false)
 const list = ref<ActivityListState>(EMPTY_ACTIVITY_LIST)
+const refreshFailed = ref(false)
 const dateOptions = ref<ActivityDateOption[]>(buildActivityDateOptions(new Date(), []))
 let datesRevision = 0
 
@@ -57,14 +58,18 @@ const hasFilters = computed(() =>
   || freeOnly.value,
 )
 
-function reloadList(): Promise<void> {
-  return loader.reload({
-    cityCode: props.cityCode,
-    type: selectedType.value,
-    date: selectedDate.value,
-    enrollingOnly: enrollingOnly.value,
-    freeOnly: freeOnly.value,
-  })
+const listQuery = computed<ActivityListQuery>(() => ({
+  cityCode: props.cityCode,
+  type: selectedType.value,
+  date: selectedDate.value,
+  enrollingOnly: enrollingOnly.value,
+  freeOnly: freeOnly.value,
+}))
+
+async function reloadList(): Promise<void> {
+  refreshFailed.value = false
+  try { await loader.reload(listQuery.value, true) }
+  catch { refreshFailed.value = true }
 }
 
 // The dots are a hint only: if this request fails the strip still works, just without dots.
@@ -229,6 +234,9 @@ defineExpose({
       </button>
     </view>
 
+    <button v-if="refreshFailed" class="activity-channel__more-retry" data-testid="activity-refresh-retry" @click="refresh">
+      活动信息更新失败，点击重试
+    </button>
     <view
       v-if="list.status === 'loading' || list.status === 'idle'"
       class="activity-channel__skeletons"

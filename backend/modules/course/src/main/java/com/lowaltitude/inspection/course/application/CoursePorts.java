@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 
@@ -73,7 +74,8 @@ public final class CoursePorts {
     }
 
     public interface TrialEntries {
-        boolean isPublishedCourseTrial(UUID itemId);
+        /** 未发布时为空；历史项目未配置记录时长时为 0。 */
+        OptionalInt publishedCourseTrialMinutes(UUID itemId);
     }
 
     public interface Activities {

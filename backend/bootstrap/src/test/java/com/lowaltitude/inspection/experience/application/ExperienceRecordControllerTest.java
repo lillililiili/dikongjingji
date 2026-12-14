@@ -37,7 +37,7 @@ class ExperienceRecordControllerTest {
 
     private static final UUID SUBJECT = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID DEMO = UUID.fromString("b1000000-0000-4000-8000-000000000003");
-    private static final UUID SOFTWARE = UUID.fromString("b1000000-0000-4000-8000-000000000004");
+    private static final UUID COURSE = UUID.fromString("b1000000-0000-4000-8000-000000000005");
     private static final UUID RECORD = UUID.fromString("b7000000-0000-4000-8000-000000000001");
     private static final OffsetDateTime STARTED = OffsetDateTime.parse("2026-11-22T01:56:00Z");
     private static final OffsetDateTime ENDED = OffsetDateTime.parse("2026-11-22T01:59:00Z");
@@ -60,7 +60,7 @@ class ExperienceRecordControllerTest {
 
     @Test
     void aTrialStartIs201ThenTheActiveOneIs200AndEndingReturnsTheRecord() throws Exception {
-        when(service.startTrial(SUBJECT, SOFTWARE))
+        when(service.startTrial(SUBJECT, COURSE))
                 .thenReturn(new RecordResult(trial(ExperienceRecordStatus.ACTIVE), true))
                 .thenReturn(new RecordResult(trial(ExperienceRecordStatus.ACTIVE), false));
         when(service.endTrial(SUBJECT, RECORD)).thenReturn(trial(ExperienceRecordStatus.ENDED));
@@ -69,7 +69,7 @@ class ExperienceRecordControllerTest {
             mockMvc.perform(post("/api/v1/experience/trials")
                             .principal(customer)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content("{\"experienceId\":\"" + SOFTWARE + "\"}"))
+                            .content("{\"experienceId\":\"" + COURSE + "\"}"))
                     .andExpect(status().is(expected))
                     .andExpect(jsonPath("$.status").value("ACTIVE"))
                     .andExpect(jsonPath("$.result").doesNotHaveJsonPath());
@@ -83,14 +83,14 @@ class ExperienceRecordControllerTest {
     void myRecordsUseTheContractDefaults() throws Exception {
         when(service.listRecords(SUBJECT, null, 1, 20))
                 .thenReturn(new ExperienceRecordPageView(1, 20, 1, false, List.of(trial(ExperienceRecordStatus.ACTIVE))));
-        when(service.listRecords(SUBJECT, SOFTWARE, 1, 1))
+        when(service.listRecords(SUBJECT, COURSE, 1, 1))
                 .thenReturn(new ExperienceRecordPageView(1, 1, 0, false, List.of()));
 
         mockMvc.perform(get("/api/v1/experience/records").principal(customer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].recordId").value(RECORD.toString()));
         mockMvc.perform(get("/api/v1/experience/records")
-                        .param("experienceId", SOFTWARE.toString())
+                        .param("experienceId", COURSE.toString())
                         .param("size", "1")
                         .principal(customer))
                 .andExpect(status().isOk())
@@ -120,7 +120,7 @@ class ExperienceRecordControllerTest {
         mockMvc.perform(post("/api/v1/experience/trials")
                         .principal(operator)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"experienceId\":\"" + SOFTWARE + "\"}"))
+                        .content("{\"experienceId\":\"" + COURSE + "\"}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/experience/records"))
                 .andExpect(status().isForbidden());
@@ -141,7 +141,7 @@ class ExperienceRecordControllerTest {
 
     private static ExperienceRecordView trial(ExperienceRecordStatus status) {
         return new ExperienceRecordView(RECORD,
-                new ExperienceRecordItemView(SOFTWARE, ExperienceType.SOFTWARE_TRIAL, "图形化编程软件试用", null, null),
+                new ExperienceRecordItemView(COURSE, ExperienceType.COURSE_TRIAL, "课程试听", null, null),
                 status, STARTED, status == ExperienceRecordStatus.ENDED ? ENDED : null, STARTED.plusMinutes(25));
     }
 

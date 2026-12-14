@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import pagesJson from '../../../pages.json?raw'
 import mallChannelSource from '../../mall/presentation/channel/MallChannel.vue?raw'
 import mineSource from '../../../pages/mine/index.vue?raw'
-import experienceSource from '../../experience/presentation/channel/ExperienceChannel.vue?raw'
+import legacyTrialSource from '../../../pages/experience/course-trial.vue?raw'
+import courseDetailSource from '../presentation/detail/CourseDetailPage.vue?raw'
 import { normalizeInspectionReturnUrl } from '../../inspection/navigation/inspection-routes'
 import { moduleFlagExpression } from '../../../app-shell/release/feature-flags'
 import flagSource from '../application/course-preview.ts?raw'
@@ -56,6 +57,8 @@ describe('course routes', () => {
     expect(flagSource.replace(/\r\n/g, '\n')).toContain(`export const COURSE_PREVIEW_ENABLED = ${moduleFlagExpression('COURSE')}\n`)
     expect(mallChannelSource).toContain("COURSE_PREVIEW_ENABLED && selectedCategory.value === 'COURSE'")
     expect(mineSource).toContain("COURSE_PREVIEW_ENABLED ? [{ code: 'MY_COURSES', title: '我的课程' }]")
-    expect(experienceSource).toContain("item.type === 'COURSE_TRIAL' && COURSE_PREVIEW_ENABLED")
+    expect(legacyTrialSource).toContain('if (!COURSE_PREVIEW_ENABLED')
+    expect(legacyTrialSource).toContain('buildCoursePlaybackUrl({ experienceItemId: experienceId.value })')
+    expect(courseDetailSource).toContain('免费试听')
   })
 })

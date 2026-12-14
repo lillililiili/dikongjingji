@@ -16,7 +16,7 @@ const mode = ref<'edit' | 'preview'>('edit')
 const busy = ref(false)
 const opening = ref(false)
 const problem = ref('')
-const valid = computed(() => draft.value && draft.value.title.trim() && draft.value.version.trim()
+const valid = computed(() => draft.value && draft.value.title.trim() && draft.value.version.trim() && draft.value.effectiveOn
   && draft.value.sections.every(s => s.title.trim() && s.body.trim()))
 
 function create() {
@@ -82,16 +82,16 @@ onMounted(list.load)
       <el-table-column label="生效日期"><template #default="{row}">{{ row.effectiveOn || '待填写' }}</template></el-table-column>
       <el-table-column label="状态"><template #default="{row}">{{ statusLabels[(row as AgreementHeader).status] }}</template></el-table-column>
       <el-table-column label="操作" width="200"><template #default="{row}">
-        <el-button link type="primary" @click="open(row as AgreementHeader,'preview')">预览</el-button>
+        <el-button link type="primary" @click="open(row as AgreementHeader,'preview')">{{ row.status === 'DRAFT' ? '预览发布' : '预览' }}</el-button>
         <el-button v-if="row.status==='DRAFT'" link type="primary" @click="open(row as AgreementHeader,'edit')">编辑</el-button>
-        <DeleteDraftButton v-if="row.status==='DRAFT'" :name="row.title + ' ' + row.version"
+        <DeleteDraftButton v-if="row.status==='DRAFT'" :draft="false" :name="row.title + ' ' + row.version"
                          :remove="() => agreements.remove(row as AgreementHeader)" @refresh="list.load()" />
       </template></el-table-column>
     </PagedTable>
     <el-dialog :model-value="!!draft" :title="mode==='preview'?'协议预览':'编辑协议草稿'" width="690px"
       destroy-on-close :close-on-click-modal="false" @close="draft=undefined">
       <template v-if="draft">
-        <el-form v-if="mode==='edit'" label-position="top">
+        <el-form v-if="mode==='edit'" :model="draft" label-position="top">
           <div class="agreement-fields">
             <el-form-item label="协议类型" required><el-select v-model="draft.doc" :disabled="!!saved">
               <el-option v-for="(label,key) in agreementTypes" :key="key" :label="label" :value="key" />
@@ -99,7 +99,9 @@ onMounted(list.load)
             <el-form-item label="版本号" required><el-input v-model="draft.version" maxlength="40" /></el-form-item>
           </div>
           <el-form-item label="协议标题" required><el-input v-model="draft.title" maxlength="160" /></el-form-item>
-          <el-form-item label="生效日期"><el-date-picker v-model="draft.effectiveOn" type="date" value-format="YYYY-MM-DD" placeholder="选择北京时间日期" /></el-form-item>
+          <el-form-item label="生效日期" prop="effectiveOn" :rules="{ required: true, message: '请选择生效日期', trigger: 'change' }">
+            <el-date-picker v-model="draft.effectiveOn" type="date" value-format="YYYY-MM-DD" placeholder="选择北京时间日期" />
+          </el-form-item>
           <fieldset v-for="(section,index) in draft.sections" :key="index">
             <legend>第 {{ index+1 }} 节</legend>
             <el-form-item label="章节标题" required><el-input v-model="section.title" maxlength="200" /></el-form-item>

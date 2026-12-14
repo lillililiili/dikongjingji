@@ -14,7 +14,7 @@ import {
 } from '../../application/service-flow/booking-auth-context'
 import { createInspectionCatalogApi } from '../catalog/inspection-catalog-api'
 import { createInspectionServiceDetailApi } from '../detail/inspection-service-detail-api'
-import type { BookingHttpClient, InspectionBookingApi } from './inspection-booking-api'
+import type { BookingHttpClient } from './inspection-booking-api'
 import { createInspectionBookingApi } from './inspection-booking-api'
 import { createInspectionOrderApi } from './inspection-order-api'
 import { createInspectionAccountApi } from './inspection-account-api'
@@ -365,7 +365,7 @@ export const inspectionCatalogApi = createInspectionCatalogApi({ request: public
 export const inspectionServiceDetailApi = createInspectionServiceDetailApi({ request: publicRequest })
 export const platformCityApi = createCityDirectoryApi({ request: publicRequest })
 export const inspectionAccountApi = createInspectionAccountApi(publicRequest)
-export const inspectionBookingApi: InspectionBookingApi = createInspectionBookingApi(http, {
+export const inspectionBookingApi = createInspectionBookingApi(http, {
   getAccessToken: () => getBookingAuthContext().getAccessToken(),
 }, { request: publicRequest })
 export const inspectionPlanApi = createInspectionPlanApi(http, {

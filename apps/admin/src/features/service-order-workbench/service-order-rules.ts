@@ -90,7 +90,8 @@ const EVENT_LABELS: Record<ServiceOrderEventType, string> = {
 }
 
 /** 订单记录的一行：“改方案（方案 v2）”“提交交付（第 2 次）”。 */
-export function eventLabel(event: ServiceOrderEvent): string {
+export function eventLabel(event: ServiceOrderEvent, directBooking = false): string {
+  if (directBooking && event.type === 'CREATED') return '客户提交预约'
   const label = EVENT_LABELS[event.type] ?? event.type
   if (event.round !== null) return `${label}（第 ${event.round} 次交付）`
   if (event.planVersion !== null) return `${label}（方案 v${event.planVersion}）`
@@ -152,7 +153,7 @@ export function isStale(error: unknown): boolean {
 
 /** 实付（分）：付了款才有，否则 0。 */
 export function paidMinor(order: Pick<ServiceOrder, 'payment'>): number {
-  return order.payment.paidAt ? order.payment.amountMinor : 0
+  return order.payment.paidAt ? (order.payment.amountMinor ?? 0) : 0
 }
 
 /** 协商终止最多退多少（分）：实付减去已经发起的退款。 */
@@ -198,7 +199,7 @@ export function initialPlanForm(order: Pick<ServiceOrder, 'plan' | 'quote'>): Pl
       note: order.plan.note ?? '',
     }
   }
-  const schedule = charCount(order.quote.schedule) <= LIMITS.schedule ? order.quote.schedule : ''
+  const schedule = order.quote && charCount(order.quote.schedule) <= LIMITS.schedule ? order.quote.schedule : ''
   return { schedule, terms: [{ label: '' }], note: '' }
 }
 

@@ -88,7 +88,7 @@ test.describe('赛事研学频道', () => {
       cards.map((card) => card.querySelector('.activity-card__schedule')?.textContent ?? ''))
     expect(starts.every((text) => text.trim().length > 0)).toBe(true)
     await expect(page.getByTestId('activity-list-more')).toContainText('没有更多活动了')
-    await expect(page.getByTestId('home-search-input')).toContainText('搜索机器人赛事、培训、研学')
+    await expect(page.getByTestId('home-search-input')).toContainText('搜索赛事、活动或研学')
     await expect(page.getByTestId('root-tab-home')).toHaveClass(/root-tab-bar__item--active/)
   })
 

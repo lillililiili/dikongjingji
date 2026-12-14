@@ -124,6 +124,7 @@ const stage = computed(() => summary.value?.stage ?? null)
 const planAllowed = computed(() => !!reservation.value && !order.value
   && canPublishPlan(stage.value, reservation.value.status))
 const republish = computed(() => !!reservation.value?.currentPlanId)
+const quotedFulfillment = computed(() => !!reservation.value?.demandSource && !reservation.value.serviceId)
 
 async function openPlan(): Promise<void> {
   if (!reservation.value || openingPlan.value) return
@@ -225,12 +226,12 @@ onMounted(() => {
 
 <template>
   <PageSection
-    :title="reservation ? `巡检预约 ${reservation.reservationNo}` : '巡检预约'"
+    :title="reservation ? `${reservation.demandSource ? '需求履约' : '巡检预约'} ${reservation.reservationNo}` : '巡检预约'"
     :description="reservation?.serviceTitle"
   >
     <template #actions>
       <el-button @click="load">刷新</el-button>
-      <el-button @click="router.push({ name: 'workbench-inspection' })">返回列表</el-button>
+      <el-button @click="router.push({ name: reservation?.demandSource ? 'workbench-demands' : 'workbench-inspection' })">返回列表</el-button>
     </template>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon>
@@ -249,9 +250,11 @@ onMounted(() => {
             <el-descriptions-item label="选定报价">{{ formatMoney(reservation.demandSource.amountMinor) }}（第 {{ reservation.demandSource.quoteVersion }} 版）</el-descriptions-item>
             <el-descriptions-item v-if="reservation.demandSource.scope" label="作业范围" :span="2">{{ reservation.demandSource.scope }}</el-descriptions-item>
             <el-descriptions-item v-if="reservation.demandSource.summary" label="报价说明" :span="2">{{ reservation.demandSource.summary }}</el-descriptions-item>
+            <el-descriptions-item v-if="reservation.demandSource.scheduleText" label="进场承诺">{{ reservation.demandSource.scheduleText }} · 工期 {{ reservation.demandSource.durationDays }} 天</el-descriptions-item>
+            <el-descriptions-item v-if="reservation.demandSource.deliverablesText" label="约定交付物">{{ reservation.demandSource.deliverablesText }}</el-descriptions-item>
           </el-descriptions>
         </template>
-        <h2 class="block-title">预约</h2>
+        <h2 class="block-title">{{ reservation.demandSource ? '现场信息' : '预约' }}</h2>
         <el-descriptions :column="2" border>
           <el-descriptions-item label="阶段">
             <el-tag effect="plain">
@@ -260,13 +263,13 @@ onMounted(() => {
           </el-descriptions-item>
           <el-descriptions-item label="提交时间">{{ formatDateTime(reservation.submittedAt) }}</el-descriptions-item>
           <el-descriptions-item label="巡检地点" :span="2">{{ reservation.location.address }}</el-descriptions-item>
-          <el-descriptions-item label="期望时间">
+          <el-descriptions-item v-if="reservation.preferredServiceDate && reservation.preferredTimeSlotCode" label="期望时间">
             {{ reservation.preferredServiceDate }} {{ TIME_SLOT_LABELS[reservation.preferredTimeSlotCode] }}
           </el-descriptions-item>
-          <el-descriptions-item label="线路长度">
+          <el-descriptions-item v-if="!reservation.demandSource || reservation.lineLengthMeters" label="线路长度">
             {{ reservation.lineLengthMeters ? `${reservation.lineLengthMeters} 米` : '—' }}
           </el-descriptions-item>
-          <el-descriptions-item label="巡检项目" :span="2">
+          <el-descriptions-item v-if="!reservation.demandSource" label="巡检项目" :span="2">
             {{ reservation.inspectionItems.map((item) => item.label).join('、') || '—' }}
           </el-descriptions-item>
           <el-descriptions-item label="联系人">
@@ -276,19 +279,19 @@ onMounted(() => {
           <el-descriptions-item label="备注" :span="2">{{ reservation.note || '—' }}</el-descriptions-item>
         </el-descriptions>
 
-        <h2 class="block-title">方案</h2>
+        <h2 class="block-title">{{ quotedFulfillment ? '进场安排' : '方案' }}</h2>
         <div class="plan">
           <span v-if="reservation.currentPlanId">
-            已发布方案，报价合计 <strong>{{ formatMoney(summary?.quoteAmountMinor) }}</strong>
+            {{ quotedFulfillment ? '已发送进场安排，中选总价' : '已发布方案，报价合计' }} <strong>{{ formatMoney(summary?.quoteAmountMinor) }}</strong>
             <template v-if="order">，客户已确认</template>
             <template v-else>，等客户在 App 里确认</template>
           </span>
-          <span v-else>还没有发方案。</span>
+          <span v-else>{{ quotedFulfillment ? '请按中选报价安排进场。' : '还没有发方案。' }}</span>
           <el-button v-if="planAllowed" type="primary" :loading="openingPlan" @click="openPlan">
-            {{ republish ? '再发一版方案' : '出方案' }}
+            {{ quotedFulfillment ? (republish ? '调整进场安排' : '安排进场') : (republish ? '再发一版方案' : '出方案') }}
           </el-button>
         </div>
-        <p v-if="republish && planAllowed" class="muted">新版本会带入当前方案的报价、日期与交付约定。填写变更说明并发布后，客户就能看到新版。</p>
+        <p v-if="republish && planAllowed" class="muted">{{ quotedFulfillment ? '调整时请说明原因，客户可以在 App 里确认新版安排。' : '新版本会带入当前方案的报价、日期与交付约定。填写变更说明并发布后，客户就能看到新版。' }}</p>
 
         <template v-if="order">
           <h2 class="block-title">服务单 {{ order.serviceOrderNo }}</h2>

@@ -101,12 +101,14 @@ onMounted(() => {
       <template v-if="demand">
         <div class="status">
           <el-tag :type="DEMAND_STATUS[demand.status].tag" size="large">{{ DEMAND_STATUS[demand.status].label }}</el-tag>
-          <span>{{ demand.invited ? '发布人邀请了本机构' : '平台按服务城市匹配' }}</span>
+          <span v-if="demand.sourceService">客户向本机构单独询价</span>
+          <span v-else>{{ demand.invited ? '发布人邀请了本机构' : '平台按服务城市匹配' }}</span>
           <span>报价截止 {{ formatDateTime(demand.quoteDeadline) }}{{ demand.quotingOpen ? '' : '（已截止）' }}</span>
         </div>
 
         <h3 class="title">需求内容</h3>
         <el-descriptions :column="2" border>
+          <el-descriptions-item v-if="demand.sourceService" label="询价服务" :span="2">{{ demand.sourceService.title }}</el-descriptions-item>
           <el-descriptions-item label="地点" :span="2">{{ demand.cityName }}{{ demand.address }}</el-descriptions-item>
           <el-descriptions-item label="范围" :span="2">{{ demand.scope }}</el-descriptions-item>
           <el-descriptions-item label="预算">{{ budgetLabel(demand) }}</el-descriptions-item>
@@ -122,11 +124,11 @@ onMounted(() => {
           <template v-if="demand.myQuote?.status === 'CHOSEN'">
             <el-button v-if="demand.inspectionReservationId" type="primary" data-testid="demand-linked-reservation"
               @click="router.push({ name: 'workbench-inspection-detail', params: { reservationId: demand.inspectionReservationId } })">
-              查看巡检预约
+              安排进场 / 查看履约
             </el-button>
-            <span v-else>客户已选定本机构的报价，正在等待客户提交巡检预约。</span>
+            <span v-else>中选报价已生成履约单，等待客户补齐现场信息。</span>
           </template>
-          <span v-else>客户选定报价并提交预约后，获选服务商可在巡检预约中安排服务。</span>
+          <span v-else>客户选定报价后，可从这里跟进现场信息和进场安排。</span>
         </p>
         <p v-else class="muted">
           报价被选定后，请到“服务订单”中为客户出方案。

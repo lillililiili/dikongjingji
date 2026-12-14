@@ -1,11 +1,18 @@
 <script setup lang="ts">
-import { openHomeChannel } from '@/app-shell/navigation/home-entry'
+import { openHomeChannel, openHomeVenues } from '@/app-shell/navigation/home-entry'
+
+const props = defineProps<{ venueCityCode?: string }>()
+
+function openEntry(): void {
+  if (props.venueCityCode !== undefined) openHomeVenues(props.venueCityCode)
+  else openHomeChannel('RECOMMEND')
+}
 </script>
 
 <template>
   <view class="missing" data-testid="experience-link-missing">
-    <text>链接缺少必要信息，请从体验频道重新进入</text>
-    <button class="missing__action" role="button" @click="openHomeChannel('EXPERIENCE')">去体验频道</button>
+    <text>链接缺少必要信息，请重新选择{{ venueCityCode !== undefined ? '场馆' : '内容' }}</text>
+    <button class="missing__action" role="button" @click="openEntry">{{ venueCityCode !== undefined ? '查看场馆' : '返回首页' }}</button>
   </view>
 </template>
 

@@ -1,8 +1,9 @@
 openapi: 3.1.0
 info:
   title: Experience and Venue Catalog API
-  version: 2.3.0
+  version: 2.4.0
   description: |-
+    2.4.0 商品页展示有关联、可播放的录播演示和本城未来七日内有余位的关联场馆。场馆预约并入赛事研学，课程试听从课程详情进入。仅计时的软件试用已下线，本人历史记录保留。
     2.3.0 场馆可预约项目与到馆预约返回项目封面（coverImage）及场馆封面，供场馆详情和我的订单卡片展示。
     2.2.0 场馆详情提供导航地点名称和到达说明，与场馆地址及 WGS84 经纬度一同读取。
     2.1.0 到馆预约支持成年同行人，名单和预约凭证返回其关系及场次年龄。
@@ -662,7 +663,7 @@ paths:
   /api/v1/experience/records/{recordId}/end:
     post:
       operationId: endExperienceTrial
-      summary: 提前结束一次软件试用或课程试听
+      summary: 提前结束本人试听或仍在有效期内的历史试用记录
       description: 还在试用中的改成 ENDED；已结束、已到期的原样返回（重复点不出错）。
       security:
         - bearerAuth: []
@@ -686,9 +687,9 @@ paths:
   /api/v1/experience/trials:
     post:
       operationId: startExperienceTrial
-      summary: 开始一次软件试用或课程试听
+      summary: 为一次课程试听创建本人记录
       description: >-
-        只收配了试用时长（trialMinutes）的已发布试用、试听项目。expiresAt = 开始 + trialMinutes。
+        仅接受有记录时长（trialMinutes）的已发布 COURSE_TRIAL。软件试用返回 409 EXPERIENCE_NOT_RECORDABLE。expiresAt = 开始 + trialMinutes。
         这个账号在这个项目上还有试用中的记录时返回那一条（200），不另开。
       security:
         - bearerAuth: []
@@ -881,7 +882,7 @@ components:
         - RECORDED_DEMO
         - SOFTWARE_TRIAL
         - COURSE_TRIAL
-      description: 录播演示 / 软件试用 / 课程试听
+      description: 录播演示、课程试听，及为读取既有记录保留的软件试用历史类型。
     ExperienceItem:
       type: object
       additionalProperties: false

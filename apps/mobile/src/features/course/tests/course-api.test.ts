@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { setMediaApiBase } from '../../../shared/http/business-media'
 import { createCourseApi, toCourseCard, toCourseDetail, toCourseEnrollment } from '../data/course-api'
 
 const COURSE = 'd7c00000-0000-4000-8000-000000000001'
@@ -28,13 +29,42 @@ describe('course api', () => {
     })
   })
 
-  it('finds a trial by course or by the experience entry', async () => {
-    const request = vi.fn().mockResolvedValue({ courseId: COURSE, lessons: [] })
+  it('resolves both entry routes and uses only the available experience link for playback history', async () => {
+    const experienceId = 'b1000000-0000-4000-8000-000000000005'
+    const request = vi.fn()
+      .mockResolvedValueOnce({ courseId: COURSE, lessons: [] })
+      .mockResolvedValueOnce({ courseId: COURSE, experienceItemId: experienceId })
+      .mockResolvedValueOnce({ courseId: COURSE, experienceItemId: null })
     const api = createCourseApi(request)
-    await api.loadTrial({ experienceItemId: 'b1000000-0000-4000-8000-000000000005' })
-    expect(request.mock.calls[0][0].url).toBe('/api/v1/course-trials?experienceItemId=b1000000-0000-4000-8000-000000000005')
-    await api.loadTrial({ courseId: COURSE })
+    expect((await api.loadTrial({ experienceItemId: experienceId })).experienceItemId).toBe(experienceId)
+    expect(request.mock.calls[0][0].url).toBe(`/api/v1/course-trials?experienceItemId=${experienceId}`)
+    expect((await api.loadTrial({ courseId: COURSE })).experienceItemId).toBe(experienceId)
     expect(request.mock.calls[1][0].url).toBe(`/api/v1/course-trials?courseId=${COURSE}`)
+    expect((await api.loadTrial({ experienceItemId: experienceId })).experienceItemId).toBeNull()
+  })
+
+  it('keeps only trial lessons that can be opened and have a valid video address', async () => {
+    const lessons = [
+      { lessonId: 'demo', no: 2, playUrl: 'https://cdn.example.com/lesson.mp4' },
+      { lessonId: 'empty', no: 3, playUrl: ' ' },
+      { lessonId: 'unsupported', no: 5, playUrl: 'file:///video.mp4' },
+    ]
+    const result = await createCourseApi(vi.fn().mockResolvedValue({ courseId: COURSE, lessons })).loadTrial({ courseId: COURSE })
+    expect(result.lessons.map(lesson => [lesson.lessonId, lesson.no])).toEqual([['demo', 2]])
+    expect(result.experienceItemId).toBeNull()
+  })
+
+  it('uses the published-video endpoint for an uploaded trial lesson', async () => {
+    const filename = '7890abcd-1234-4321-8899-123456789abc.mp4'
+    const lesson = { lessonId: 'intro', no: 1, playUrl: 'https://media.dev.localhost/ops-media/' + filename }
+    const api = createCourseApi(vi.fn().mockResolvedValue({ courseId: COURSE, lessons: [lesson] }))
+    setMediaApiBase('http://127.0.0.1:18180')
+    try {
+      const trial = await api.loadTrial({ courseId: COURSE })
+      expect(trial.lessons[0].playUrl).toBe('http://127.0.0.1:18180/api/v1/dev-media/ops/videos/' + filename)
+    } finally {
+      setMediaApiBase('')
+    }
   })
 
   it('reads cards defensively: an offline class keeps its activity, unknown prices become 面议', () => {

@@ -34,7 +34,7 @@ import {
 } from '../shared/proservice-board-icons'
 
 // One service of the four types (SvcAerial, SvcSurvey, SvcMaint, SvcTech boards share this
-// template): no booking and no time slots; the main action is 发布需求.
+// template). An inquiry here is addressed to the provider of this exact catalog service.
 const props = defineProps<{
   serviceId: string
   cityCode: string
@@ -45,7 +45,8 @@ const emit = defineEmits<{
   // Back to a list when the service cannot be shown here.
   browse: []
   openProvider: [providerId: string, cityCode: string]
-  publish: [type: ProServiceType, providerId: string | null]
+  book: [serviceId: string, cityCode: string]
+  publish: [type: ProServiceType, sourceServiceId: string, cityCode: string]
 }>()
 
 type DetailState =
@@ -130,7 +131,7 @@ function openProvider(): void {
 function publish(): void {
   const current = detail.value
   if (!current) return
-  emit('publish', current.type, current.provider?.providerId ?? null)
+  emit('publish', current.type, current.serviceId, props.cityCode)
 }
 
 void load()
@@ -359,7 +360,10 @@ void load()
           :return-url="buildProServiceDetailUrl(detail.serviceId, cityCode)"
           :width="44"
         />
-        <button class="pro-detail__publish" data-testid="pro-detail-publish" @click="publish">发布需求</button>
+        <button v-if="detail.primaryAction === 'RESERVE'" class="pro-detail__publish" data-testid="pro-detail-book"
+          @click="emit('book', detail.serviceId, cityCode)">预约服务</button>
+        <button v-else-if="detail.primaryAction === 'REQUEST_QUOTE'" class="pro-detail__publish" data-testid="pro-detail-publish" :disabled="!detail.provider" @click="publish">向这家询价</button>
+        <button v-else-if="detail.primaryAction === 'CONSULT'" class="pro-detail__publish" data-testid="pro-detail-consult" :disabled="!detail.provider" @click="contactCustomerService">咨询服务商</button>
       </view>
       <ShareSheet :target="shareTarget" @close="shareTarget = null" />
     </template>

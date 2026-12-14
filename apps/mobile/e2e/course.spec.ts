@@ -169,7 +169,7 @@ test.describe('课程', () => {
   test('课程详情 → 试听 → 报名弹层 → 登录 → 收银台 → 支付结果 → 课程学习，播完记进度，7 天内没开始学可退款', async ({ page, request }) => {
     await open(page, `/pages/course/detail?courseId=${FLY}`)
     await expect(page.getByTestId('course-detail-price')).toHaveText('¥199')
-    await expect(page.getByTestId('course-detail-try')).toContainText('先试听，再决定')
+    await expect(page.getByTestId('course-detail-try')).toContainText('免费试听')
     await noHorizontalOverflow(page)
     await tallShot(page, '.course-detail__scroll', `${compareOutput}/CourseFly-app.png`)
 
@@ -263,8 +263,8 @@ test.describe('课程', () => {
     await expect(page.getByTestId('course-learn-refund')).toHaveCount(0)
   })
 
-  test('体验中心“课程试听”进试听页；商城订单完成后附带课程出现在我的课程', async ({ page, request }) => {
-    await open(page, `/pages/course/trial?experienceItemId=${TRIAL_ENTRY}`)
+  test('旧课程试听链接可播放，商城订单完成后附带课程出现在我的课程', async ({ page, request }) => {
+    await open(page, `/pages/experience/course-trial?experienceId=${TRIAL_ENTRY}`)
     await expect(page.getByTestId('course-trial-header-back')).toBeVisible()
     await expect(page.getByTestId('course-trial-lesson-1')).toBeVisible()
 

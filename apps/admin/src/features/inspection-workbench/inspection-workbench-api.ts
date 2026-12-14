@@ -114,12 +114,12 @@ export interface CodeLabel {
 export interface ReservationSummary {
   reservationId: string
   reservationNo: string
-  serviceId: string
+  serviceId: string | null
   serviceTitle: string
   serviceCoverUrl?: string
   cityCode: string
   locationSummary: string
-  preferredServiceDate: string
+  preferredServiceDate: string | null
   submittedAt: string
   stage: ReservationStage
   reservationStatus: ReservationStatus
@@ -166,6 +166,12 @@ export interface Reservation {
     amountMinor: number
     summary: string | null
     scope: string | null
+    scheduleText?: string
+    firstVisitDate?: string | null
+    durationDays?: number
+    deliverablesText?: string
+    reportHours?: number | null
+    archiveDays?: number | null
     address: string | null
     cityCode: string
   } | null
@@ -173,15 +179,15 @@ export interface Reservation {
   reservationNo: string
   customerId: string
   providerId: string | null
-  serviceId: string
+  serviceId: string | null
   serviceTitle?: string
   serviceCoverUrl?: string | null
   cityCode: string
   status: ReservationStatus
   location: { address: string, longitude?: number | null, latitude?: number | null }
   lineLengthMeters?: number | null
-  preferredServiceDate: string
-  preferredTimeSlotCode: TimeSlotCode
+  preferredServiceDate: string | null
+  preferredTimeSlotCode: TimeSlotCode | null
   inspectionItems: CodeLabel[]
   note?: string | null
   contact: { name: string, mobile: string }
@@ -265,7 +271,7 @@ export interface ServiceOrder {
   provider?: { name?: string } | null
   customerParty?: { organizationName?: string | null, operatorName: string } | null
   serviceSnapshot: {
-    serviceId: string
+    serviceId: string | null
     serviceTitle: string
     cityCode: string
     location: { address: string }
@@ -299,7 +305,7 @@ export interface DeliverableInput {
 export interface PublishPlanRequest {
   providerId: string
   validUntil: string
-  visits: Array<{ plannedDate: string }>
+  visits: Array<{ plannedDate: string; arrivalTime?: string | null }>
   summary: string | null
   scopeSummary: string | null
   serviceMethods: CodeLabel[]

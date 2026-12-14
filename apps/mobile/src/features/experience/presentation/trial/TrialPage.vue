@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { ApiRequestError } from '@/shared/http/public-api-request'
@@ -13,15 +13,13 @@ import {
   trialRemainingMs,
   trialStage,
 } from '../../application/trial-view'
-import { experienceApi } from '../../data/experience-api-client'
 import { experienceRecordApi } from '../../data/experience-record-api-client'
-import type { ExperienceItemDetail, ExperienceRecord } from '../../domain/experience-record'
+import type { ExperienceRecord } from '../../domain/experience-record'
 
-// Starting, resuming and ending use the server's record and expiration time.
+// Legacy links with a record ID read the user's snapshot even after the project is taken offline.
 const props = defineProps<{
   trialType: 'SOFTWARE_TRIAL' | 'COURSE_TRIAL'
   experienceId: string
-  // A record to show (opened from 我的体验); otherwise the page starts or resumes one.
   recordId: string | null
   accessToken: string | null
   refreshKey: number
@@ -32,99 +30,75 @@ const emit = defineEmits<{
   login: []
   openRecords: []
   openProduct: [productId: string]
-  openChannel: []
 }>()
 
 type LoadState =
   | { kind: 'loading' }
+  | { kind: 'retired' }
   | { kind: 'guest' }
   | { kind: 'ready' }
   | { kind: 'error' }
   | { kind: 'unavailable' }
 
-
 const state = ref<LoadState>({ kind: 'loading' })
-const item = ref<ExperienceItemDetail | null>(null)
 const record = ref<ExperienceRecord | null>(null)
+const item = computed(() => record.value?.experience)
 const now = ref(Date.now())
 const sheetOpen = ref(false)
 const ending = ref(false)
-// The record this page is on, once known; a refresh reads it again instead of starting another.
-let currentRecordId: string | null = null
 let requestVersion = 0
-let clock: ReturnType<typeof setInterval> | null = null
 let expiryRead = false
 
 const course = computed(() => props.trialType === 'COURSE_TRIAL')
 const word = computed(() => (course.value ? '试听' : '试用'))
-const pageTitle = computed(() => (course.value ? '课程试听' : '软件试用'))
+const pageTitle = computed(() => props.recordId ? `${word.value}记录` : '软件试用')
 const stage = computed(() => (record.value ? trialStage(record.value) : null))
-const running = computed(() => stage.value === 'ACTIVE')
+const running = computed(() => state.value.kind === 'ready' && stage.value === 'ACTIVE')
 const over = computed(() => stage.value === 'ENDED' || stage.value === 'EXPIRED')
 const remaining = computed(() => (record.value ? trialRemainingMs(record.value, now.value) : 0))
 const summary = computed(() => (record.value ? summariseTrial(record.value, now.value) : null))
 const cardPicture = computed(() =>
   item.value?.coverImage?.url ?? null)
-const minutesText = computed(() => (item.value?.trialMinutes ? formatTrialLength(item.value.trialMinutes * 60000) : ''))
-const rules = computed(() => [
-  `单次${word.value}${minutesText.value}，到期自动结束`,
-  '体验结束不会自动下单',
-])
+const minutesText = computed(() => record.value?.expiresAt
+  ? formatTrialLength(Date.parse(record.value.expiresAt) - Date.parse(record.value.startedAt)) : '')
 const CLOCK = 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2'
 const CROSS = 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM9 9l6 6M15 9l-6 6'
 
-async function findOrStart(token: string): Promise<ExperienceRecord> {
-  const experienceId = props.experienceId
-  const target = currentRecordId ?? props.recordId
-  if (target) return experienceRecordApi.read(token, target)
-  const latest = (await experienceRecordApi.list(token, { experienceId, page: 1, size: 1 })).items[0]
-  if (latest?.status === 'ACTIVE') return latest
-  if (experienceId !== props.experienceId || token !== props.accessToken) throw new Error('TRIAL_CHANGED')
-  return experienceRecordApi.startTrial(token, experienceId)
-}
-
 async function load(): Promise<void> {
   const requested = ++requestVersion
+  const target = props.recordId
+  if (!target) {
+    state.value = { kind: 'retired' }
+    return
+  }
   if (!record.value) state.value = { kind: 'loading' }
   try {
     const token = props.accessToken
-    const target = currentRecordId ?? props.recordId
-    if (!target) {
-      const loaded = await experienceApi.loadExperienceItem(props.experienceId)
-      if (requested !== requestVersion) return
-      if (loaded.type !== props.trialType || !loaded.trialMinutes) {
-        state.value = { kind: 'unavailable' }
-        return
-      }
-      item.value = loaded
-    }
     if (!token) {
       state.value = { kind: 'guest' }
       return
     }
-    const found = await findOrStart(token)
+    const found = await experienceRecordApi.read(token, target)
     if (requested !== requestVersion) return
     if (found.experience.experienceId !== props.experienceId
       || found.experience.type !== props.trialType) {
       state.value = { kind: 'unavailable' }
       return
     }
-    if (target) {
-      const minutes = found.expiresAt ? (Date.parse(found.expiresAt) - Date.parse(found.startedAt)) / 60000 : null
-      item.value = { ...found.experience, loginRequired: true, summary: null, trialMinutes: minutes }
-    }
     record.value = found
-    currentRecordId = found.recordId
     expiryRead = false
     now.value = Date.now()
     state.value = { kind: 'ready' }
   } catch (error) {
     if (requested !== requestVersion) return
     if (isUnauthorizedError(error)) {
+      record.value = null
+      state.value = { kind: 'guest' }
       emit('login')
       return
     }
-    state.value = { kind: error instanceof ApiRequestError && error.status === 404 ? 'unavailable' : 'error' }
+    record.value = null
+    state.value = { kind: error instanceof ApiRequestError && [400, 403, 404, 410].includes(error.status) ? 'unavailable' : 'error' }
   }
 }
 
@@ -161,23 +135,19 @@ async function readAtExpiry(): Promise<void> {
 }
 
 watch(() => [props.experienceId, props.recordId, props.accessToken] as const, () => {
-  currentRecordId = null
-  item.value = null
   record.value = null
   sheetOpen.value = false
   void load()
 }, { immediate: true })
 watch(() => props.refreshKey, () => { void load() })
 
-onMounted(() => {
-  clock = setInterval(() => {
+watch(running, (active, _, onCleanup) => {
+  if (!active) return
+  const clock = setInterval(() => {
     now.value = Date.now()
-    if (stage.value === 'ACTIVE' && remaining.value <= 0) void readAtExpiry()
+    if (remaining.value <= 0) void readAtExpiry()
   }, 1000)
-})
-
-onBeforeUnmount(() => {
-  if (clock) clearInterval(clock)
+  onCleanup(() => clearInterval(clock))
 })
 </script>
 
@@ -197,7 +167,6 @@ onBeforeUnmount(() => {
         <view v-else class="trial__card-picture" />
         <view class="trial__card-copy">
           <text class="trial__card-title">{{ item.title }}</text>
-          <text v-if="item.summary" class="trial__card-note">{{ item.summary }}</text>
           <view class="trial__chips">
             <text class="trial__chip trial__chip--green">{{ pageTitle }}</text>
           </view>
@@ -212,30 +181,26 @@ onBeforeUnmount(() => {
         <button class="trial__outline" @click="load">重新加载</button>
       </view>
       <view v-else-if="state.kind === 'unavailable'" class="trial__panel trial__panel--center" data-testid="trial-unavailable">
-        <text class="trial__note">这个项目暂时不能{{ word }}</text>
+        <text class="trial__note">找不到这条{{ word }}记录</text>
+      </view>
+      <view v-else-if="state.kind === 'retired'" class="trial__panel trial__panel--center" data-testid="trial-retired">
+        <text class="trial__big">软件试用已下线</text>
+        <text class="trial__note">之前的试用可在「我的体验记录」中查看。</text>
       </view>
       <view v-else-if="state.kind === 'guest'" class="trial__panel trial__panel--center" data-testid="trial-guest">
-        <text class="trial__big">登录后开始{{ word }}</text>
-        <text class="trial__note">{{ word }}的开始和到期时间记在你的账户里</text>
+        <text class="trial__big">登录后查看{{ word }}记录</text>
         <button class="trial__primary trial__primary--inline" data-testid="trial-login" @click="emit('login')">去登录</button>
       </view>
 
       <template v-else-if="record">
         <template v-if="running">
           <view v-if="!course" class="trial__panel" data-testid="trial-screen">
-            <text class="trial__big">试用记录进行中</text>
-            <text class="trial__note">当前仅记录试用时间，暂未提供在线软件。</text>
+            <text class="trial__big">软件试用已下线</text>
+            <text class="trial__note">本次记录将于 {{ record.expiresAt ? formatTrialMoment(record.expiresAt) : '到期时' }} 结束。</text>
           </view>
           <view v-else class="trial__panel" data-testid="trial-course-running">
             <text class="trial__big">试听中 · {{ formatTrialRemaining(remaining) }}</text>
             <text class="trial__note">{{ record.expiresAt ? `${formatTrialMoment(record.expiresAt)} 到期` : '' }}</text>
-          </view>
-          <view class="trial__panel">
-            <text class="trial__heading">{{ word }}说明</text>
-            <view v-for="rule in rules" :key="rule" class="trial__rule">
-              <LineIcon name="check" :size="16" color="#159a70" :stroke-width="2.2" />
-              <text>{{ rule }}</text>
-            </view>
           </view>
         </template>
 
@@ -254,8 +219,7 @@ onBeforeUnmount(() => {
             <view class="trial__facts">
               <text class="trial__fact-key">开始</text><text>{{ formatTrialMoment(record.startedAt) }}</text>
               <text class="trial__fact-key">结束</text><text>{{ summary.endLine }}</text>
-              <text class="trial__fact-key">时长</text><text>{{ summary.lengthText }}</text>
-              <text class="trial__fact-key">再次{{ word }}</text><text>回到体验频道再点一次即可重新开始</text>
+              <text class="trial__fact-key">记录时长</text><text>{{ summary.lengthText }}</text>
             </view>
             <text class="trial__fine">体验结束不会自动下单</text>
           </view>
@@ -268,9 +232,9 @@ onBeforeUnmount(() => {
       </button>
     </view>
 
-    <view class="trial__actions">
+    <view v-if="running || item?.productId || state.kind === 'retired' || state.kind === 'unavailable'" class="trial__actions">
       <button v-if="running" class="trial__outline-wide" data-testid="trial-end" @click="sheetOpen = true">结束{{ word }}</button>
-      <button v-else class="trial__outline-wide" data-testid="trial-channel" @click="emit('openChannel')">返回体验频道</button>
+      <button v-else-if="state.kind === 'retired' || state.kind === 'unavailable'" class="trial__outline-wide" data-testid="trial-records" @click="emit('openRecords')">查看我的体验记录</button>
       <button
         v-if="item?.productId"
         class="trial__primary"
@@ -289,7 +253,7 @@ onBeforeUnmount(() => {
           结束后可在我的体验中查看记录，剩余时间不会保留。
         </text>
         <view class="trial__sheet-actions">
-          <button class="trial__outline-wide" @click="sheetOpen = false">继续{{ word }}</button>
+          <button class="trial__outline-wide" @click="sheetOpen = false">取消</button>
           <button class="trial__primary" data-testid="trial-end-confirm" :disabled="ending" @click="confirmEnd">结束{{ word }}</button>
         </view>
       </view>

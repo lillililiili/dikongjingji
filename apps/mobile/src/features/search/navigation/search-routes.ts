@@ -1,4 +1,4 @@
-import type { HomeChannelCode } from '@/app-shell/navigation/home-channels'
+import type { HomeBrowseView, HomeChannelCode } from '@/app-shell/navigation/home-channels'
 import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
 import { buildMallCatalogUrl } from '@/features/mall/navigation/mall-routes'
 
@@ -40,7 +40,8 @@ export function parseSearchTarget(query: Record<string, unknown> | undefined): S
 }
 
 /** Default scope when entering the shared search page from a home channel. */
-export function searchScopeOfHomeChannel(channel: HomeChannelCode, mallEnabled = MALL_PREVIEW_ENABLED): SearchScope {
+export function searchScopeOfHomeChannel(channel: HomeChannelCode | HomeBrowseView, mallEnabled = MALL_PREVIEW_ENABLED): SearchScope {
+  if (channel === 'EXPERIENCE' || channel === 'VENUE') return 'VENUE'
   if (channel === 'SERVICE') return 'SERVICE'
   if (channel === 'ACTIVITY') return 'ACTIVITY'
   if (channel === 'MALL') return 'PRODUCT'

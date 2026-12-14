@@ -1152,7 +1152,7 @@ class AuthenticationSecurityIntegrationTest {
                         .header("Authorization", "Bearer " + operatorToken))
                 .andExpect(status().isOk());
 
-        org.mockito.Mockito.verify(demands).list(SUBJECT_ID, null, 1, 20);
+        org.mockito.Mockito.verify(demands).list(SUBJECT_ID, null, null, 1, 20);
         org.mockito.Mockito.verify(demands).listForProvider(ORGANIZATION_ID, null, 1, 20);
         org.mockito.Mockito.verify(demands).invitableProviders("370500", null);
 

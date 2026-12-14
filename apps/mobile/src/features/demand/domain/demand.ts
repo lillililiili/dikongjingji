@@ -154,7 +154,16 @@ export interface DemandChosen {
   chosenAt: string
 }
 
+export interface DemandSourceService {
+  serviceId: string
+  title: string
+  type: DemandType
+  providerId: string
+  providerName: string
+}
+
 export interface Demand {
+  sourceService?: DemandSourceService | null
   demandId: string
   status: DemandStatus
   closeReason: DemandCloseReason | null
@@ -164,6 +173,8 @@ export interface Demand {
   cityCode: string | null
   cityName: string | null
   address: string | null
+  longitude?: number | null
+  latitude?: number | null
   scope: string | null
   // YYYY-MM-DD (Beijing); null means 时间可协商.
   dueDate: string | null
@@ -237,6 +248,7 @@ export interface DemandQuote {
 
 // How many demands of each status the account has (the list's tab numbers); total includes drafts.
 export interface DemandCounts {
+  serviceInquiries?: number
   total: number
   draft: number
   open: number
@@ -256,9 +268,13 @@ export interface DemandQuoteList {
 
 // What the page sends for a new demand or a draft (the contract's Create/UpdateDemandRequest).
 export interface DemandDraftInput {
+  sourceServiceId?: string
+  clearSourceService?: boolean
   type: DemandType
   cityCode: string | null
   address: string | null
+  longitude?: number | null
+  latitude?: number | null
   scope: string | null
   dueDate: string | null
   budgetMinMinor: number | null

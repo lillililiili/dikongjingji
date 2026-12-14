@@ -286,7 +286,7 @@ test.describe('从详情和服务商主页发布需求', () => {
     if (databaseAvailable()) cleanupDemands()
   })
 
-  test('PRO-101 详情 → 服务商主页 → 巡检详情的“查看服务商”回到主页；发布需求预选类型和“仅邀请这家”，提交成仅邀请', async ({ page, request }) => {
+  test('PRO-101 详情 → 服务商主页 → 巡检详情的“查看服务商”回到主页；专业服务详情向这项服务询价', async ({ page, request }) => {
     await signIn(page, buyer)
     await page.goto(`/#/pages/proservice/detail?serviceId=${AERIAL_PARK}&cityCode=${CITY}`)
     await expect(page.getByTestId('pro-detail')).toHaveAttribute('data-state', 'ready')
@@ -356,26 +356,27 @@ test.describe('从详情和服务商主页发布需求', () => {
     await expect(page.getByTestId('demand-scope-invite')).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('demand-scope-invite-sub')).toHaveText('已选 1 家 · 智联重工机器人')
 
-    // From the aerial service page: aerial, only this provider invited; submit it.
     await page.goto(`/?n=2#/pages/proservice/detail?serviceId=${AERIAL_PARK}&cityCode=${CITY}`)
     await page.getByTestId('pro-detail-publish').click()
-    await expect(page).toHaveURL(new RegExp(`demand/publish\\?type=AERIAL&providerId=${PROVIDER_ID}`))
-    await expect(page.getByTestId('demand-type-value')).toHaveText('航拍')
-    await expect(page.getByTestId('demand-scope-invite')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.getByTestId('demand-scope-invite-sub')).toHaveText('已选 1 家 · 智联重工机器人')
+    await expect(page).toHaveURL(new RegExp(`sourceServiceId=${AERIAL_PARK}&cityCode=${CITY}`))
+    await expect(page.getByTestId('inquiry-source')).toContainText('园区与工程航拍')
+    await expect(page.getByTestId('inquiry-source')).toContainText('智联重工机器人')
+    await expect(page.getByTestId('demand-scope-match')).toHaveCount(0)
     await page.getByTestId('demand-address').locator('input').fill('东营经济技术开发区')
     await page.getByTestId('demand-scope').locator('input').fill('园区全景 3 个点位')
     await page.getByTestId('demand-submit').click()
     await expect(page.getByTestId('demand-list')).toBeVisible()
     const [demand] = await listDemands(request, buyer)
-    expect(demand).toMatchObject({ type: 'AERIAL', status: 'OPEN', quoteScope: 'INVITE' })
+    expect(demand).toMatchObject({ type: 'AERIAL', status: 'OPEN', quoteScope: 'INVITE', sourceService: { serviceId: AERIAL_PARK } })
     expect(demand.invitedProviders.map((provider) => provider.providerId)).toEqual([PROVIDER_ID])
   })
 
-  test('PRO-102 预选的服务商不在本城可邀请名单里：说明原因，报价范围留在平台匹配', async ({ page }) => {
+  test('PRO-102 预选的服务商不在本城可邀请名单里：说明原因，保留邀请范围，由客户决定是否改为平台匹配', async ({ page }) => {
     await signIn(page, buyer)
     await page.goto(`/#/pages/demand/publish?type=AERIAL&providerId=00000000-0000-4000-8000-000000000000`)
-    await expect(page.getByTestId('demand-notice')).toContainText('这家服务商暂不接东营的航拍需求，报价范围先按平台匹配')
+    await expect(page.getByTestId('demand-notice')).toContainText('这家服务商暂不接东营的航拍需求')
+    await expect(page.getByTestId('demand-scope-invite')).toHaveAttribute('aria-checked', 'true')
+    await page.getByTestId('demand-scope-match').click()
     await expect(page.getByTestId('demand-scope-match')).toHaveAttribute('aria-checked', 'true')
   })
 })

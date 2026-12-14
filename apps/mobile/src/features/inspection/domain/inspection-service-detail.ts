@@ -78,13 +78,12 @@ export interface InspectionServiceDetail {
   reviews: readonly DetailReview[]
 }
 
-// CONSULT and REQUEST_QUOTE have no flow of their own yet, so they book through M04.
 export function canBookInspectionService(service: {
   availability: string
   primaryAction: string
   inspectionItems: readonly unknown[]
 }): boolean {
   return service.availability !== 'UNAVAILABLE'
-    && service.primaryAction !== 'NONE'
+    && service.primaryAction === 'RESERVE'
     && service.inspectionItems.length > 0
 }

@@ -390,10 +390,10 @@ onMounted(() => {
               <el-form-item label="图文介绍" prop="intro">
                 <ParagraphListEditor v-model="form.intro" :max="LIMITS.intro" :max-chars="LIMITS.introParagraph" />
               </el-form-item>
-              <el-form-item v-if="!merchant" label="体验中心试听入口" prop="experienceItemId">
+              <el-form-item v-if="!merchant" label="试听记录项目（选填）" prop="experienceItemId">
                 <el-input v-model="form.experienceItemId" clearable style="width: 360px"
                           placeholder="体验项目 ID（UUID），可不填" />
-                <div class="course-edit__hint">一门课一个；已经给了别的课程的不能再用。</div>
+                <div class="course-edit__hint">可在“线上体验项目”里选课绑定。课程详情会展示已配置视频的试听课节。</div>
               </el-form-item>
               <el-form-item label="附带于商品" prop="bundledProductIds">
                 <ProductMultiSelect v-model="form.bundledProductIds" :max="LIMITS.bundledProducts" :merchant="merchant" />

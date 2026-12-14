@@ -70,6 +70,7 @@ class ExperienceCatalogMapperContractTest {
                 .contains("WHERE product_id = #{productId}")
                 .contains("type = 'RECORDED_DEMO'")
                 .contains("status = 'PUBLISHED'")
+                .contains("video_url LIKE 'https://_%'")
                 .contains("ORDER BY sort_order ASC, id ASC")
                 .contains("LIMIT #{limit}");
         assertThat(sql("findProductVenues"))
@@ -77,6 +78,9 @@ class ExperienceCatalogMapperContractTest {
                 .contains("d.status = 'ACTIVE'")
                 .contains("v.status = 'PUBLISHED'")
                 .contains("v.city_code = #{cityCode}")
+                .contains("p.status = 'ACTIVE'", "s.status = 'ACTIVE'", "s.booked_count < s.capacity")
+                .contains("s.starts_at > #{now}", "s.starts_at < #{bookingWindowEnd}")
+                .contains("p.price_amount_minor = 0", "pay.organization_id = v.operator_id AND pay.active")
                 .contains("DISTINCT ON (v.id)")
                 .contains("ORDER BY shown.venue_sort ASC, shown.venue_id ASC")
                 .contains("LIMIT #{limit}")

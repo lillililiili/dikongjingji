@@ -1,8 +1,5 @@
 import type { ExperienceType } from '../domain/experience'
-import {
-  buildCourseTrialUrl,
-  buildSoftwareTrialUrl,
-} from '../navigation/experience-routes'
+import { buildCourseTrialUrl } from '@/features/course/navigation/course-routes'
 
 export type ExperienceIntent =
   | { type: 'OPEN_EXPERIENCE'; experienceId: string; experienceType: ExperienceType }
@@ -11,17 +8,13 @@ export type ExperienceIntentResolution =
   | { action: 'NAVIGATE'; url: string }
   | { action: 'HIDE' }
 
-const PAGES: Record<ExperienceType, (experienceId: string) => string> = {
-  RECORDED_DEMO: id => '/pages/experience/recorded?experienceId=' + encodeURIComponent(id),
-  SOFTWARE_TRIAL: (experienceId) => buildSoftwareTrialUrl(experienceId),
-  COURSE_TRIAL: (experienceId) => buildCourseTrialUrl(experienceId),
-}
-
 export function resolveExperienceIntent(
   intent: ExperienceIntent,
   previewEnabled: boolean,
 ): ExperienceIntentResolution {
-  if (!previewEnabled) return { action: 'HIDE' }
-  const page = PAGES[intent.experienceType]
-  return { action: 'NAVIGATE', url: page(intent.experienceId) }
+  if (!previewEnabled || intent.experienceType === 'SOFTWARE_TRIAL') return { action: 'HIDE' }
+  const url = intent.experienceType === 'COURSE_TRIAL'
+    ? buildCourseTrialUrl({ experienceItemId: intent.experienceId })
+    : '/pages/experience/recorded?experienceId=' + encodeURIComponent(intent.experienceId)
+  return { action: 'NAVIGATE', url }
 }

@@ -103,7 +103,7 @@ class PromotionTargetsPostgresTest {
             assertThat(targets.search(CITY, "PRODUCT", name)).isEmpty();
             assertThat(targets.find(CITY, "CATEGORY", "COURSE")).isEqualTo(originalNationwideCategory);
             assertThat(targets.search(CITY, "CHANNEL", null)).extracting(PromotionTargets.Option::id)
-                    .containsExactly("MALL", "EXPERIENCE");
+                    .containsExactly("MALL");
         }
         write("UPDATE mall_offer SET express_available = true WHERE sku_id = ?", sku);
         assertThat(targets.find(CITY, "PRODUCT", product.toString())).isNull(); // restricted to this city
@@ -272,7 +272,7 @@ class PromotionTargetsPostgresTest {
         assertThat(targets.find(CITY, "INSPECTION", inspection.toString())).isNull();
         assertThat(targets.find(CITY, "PRO_SERVICE", otherService.toString())).isNull();
         assertThat(targets.find(CITY, "CHANNEL", "MALL").name()).isEqualTo("商城");
-        assertThat(targets.search(CITY, "CHANNEL", "体验")).extracting(PromotionTargets.Option::id).containsExactly("EXPERIENCE");
+        assertThat(targets.search(CITY, "CHANNEL", "场馆")).extracting(PromotionTargets.Option::id).containsExactly("EXPERIENCE");
         assertThat(targets.find(CITY, "CATEGORY", "NONEXISTENT")).isNull();
         assertThat(targets.find(CITY, "PRODUCT", "1-2-3-4-5")).isNull();
     }

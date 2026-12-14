@@ -379,7 +379,8 @@ function openLogin(): void {
 
 function openLink(code: string): void {
   if (!signedIn() && !GUEST_LINKS.has(code)) {
-    openLogin()
+    if (code === 'EXPERIENCE_RECORDS') uni.navigateTo({ url: buildInspectionLoginUrl(buildExperienceRecordsUrl()) })
+    else openLogin()
     return
   }
   if (code === 'HELP') uni.navigateTo({ url: buildSupportHelpUrl() })

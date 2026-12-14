@@ -6,22 +6,20 @@ const courseId = 'd7c00000-0000-4000-8000-000000000001'
 const media = 'https://course-media.example.test'
 const sample = resolve(__dirname, '../src/static/videos/preview/course-flight-principle.mp4')
 
-test('游客从体验频道进入真实课程试听，切换课时、播放视频并进入报名', async ({ page }, testInfo) => {
+test('游客从课程详情免费试听，切换课时、播放视频并进入报名', async ({ page }, testInfo) => {
   const starts: string[] = []
   page.on('request', request => {
     if (request.method() === 'POST' && request.url().endsWith('/api/v1/experience/trials')) starts.push(request.url())
   })
-  await page.goto('/#/pages/home/index')
-  await page.getByTestId('home-channel-experience').click()
-  await page.getByTestId('experience-type-course_trial').click()
-  await page.locator('.experience-card[data-type="COURSE_TRIAL"]').first().click()
-  await expect(page).toHaveURL(/\/pages\/course\/trial\?experienceItemId=/)
+  await page.goto('/#/pages/course/detail?courseId=' + courseId)
+  await page.getByTestId('course-detail-trial').click()
+  await expect(page).toHaveURL(/\/pages\/course\/trial\?courseId=/)
   await expect(page.getByTestId('course-trial-slot')).toContainText('升力从哪里来')
   const secondLesson = page.getByTestId('course-trial-lesson-2')
   await secondLesson.click()
   await expect(secondLesson).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('course-trial-slot')).toContainText('四旋翼怎样保持平衡')
-  await page.screenshot({ path: testInfo.outputPath('trial-from-experience.png') })
+  await page.screenshot({ path: testInfo.outputPath('trial-from-course.png') })
   await page.getByTestId('course-trial-play').click()
   await expect.poll(() => page.locator('video').evaluate((v) => (v as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(2)
   expect(starts).toEqual([])

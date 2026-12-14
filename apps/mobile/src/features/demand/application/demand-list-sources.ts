@@ -80,12 +80,13 @@ export type DemandKindTab = 'ALL' | 'DEMAND' | 'INQUIRY' | 'DRAFT'
  * than showing a wrong one.
  */
 export function demandTabCounts(
-  demands: { total: number; draft: number } | null,
+  demands: { total: number; draft: number; serviceInquiries?: number } | null,
   rentalInquiries: number | null,
   mallInquiries: number | null,
 ): Record<DemandKindTab, number> | null {
   if (!demands || rentalInquiries === null || mallInquiries === null) return null
-  const sheets = Math.max(demands.total - demands.draft, 0)
-  const inquiries = rentalInquiries + mallInquiries
+  const directed = demands.serviceInquiries ?? 0
+  const sheets = Math.max(demands.total - demands.draft - directed, 0)
+  const inquiries = rentalInquiries + mallInquiries + directed
   return { ALL: sheets + inquiries + demands.draft, DEMAND: sheets, INQUIRY: inquiries, DRAFT: demands.draft }
 }

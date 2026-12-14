@@ -100,6 +100,8 @@ class InspectionProviderDirectoryMapperSqlTest {
     }
 
     private static final class RecordingMapper implements InspectionProviderDirectoryMapper {
+        @Override public InquiryService lockInquiryService(UUID id, String city) { return null; }
+
         final List<String> calls = new java.util.ArrayList<>();
 
         @Override

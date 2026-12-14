@@ -56,11 +56,8 @@ public interface PromotionTargetMapper {
     @Select(TARGETS + "<![CDATA[" + """
             SELECT v.id, v.name, v.cover_url, 'VENUE' AS kind FROM venue v
             """ + ExperienceCatalogMapper.PUBLISHED_VENUE_IN_CITY + " AND EXISTS (SELECT 1 "
-            + ExperienceCatalogMapper.OPEN_VENUE_SESSIONS + """
+            + ExperienceCatalogMapper.BOOKABLE_VENUE_SESSIONS + """
                 AND s.starts_at < #{venueEnd}
-                AND (p.price_amount_minor = 0 OR EXISTS (
-                    SELECT 1 FROM trade_merchant_account pay WHERE pay.organization_id = v.operator_id AND pay.active
-                ))
             )
             ]]>""" + FIND_OR_SEARCH)
     List<Row> venues(Query query);

@@ -152,7 +152,7 @@ public class ProServiceReadService {
                 labels(items, "GUARANTEE"),
                 provider,
                 cityViews(mapper.findCities(row.id())),
-                mapper.findWarranty(row.id()));
+                mapper.findWarranty(row.id()), row.primaryAction());
     }
 
     /**
@@ -194,6 +194,10 @@ public class ProServiceReadService {
             return List.of();
         }
         return mapper.findProviderIdsIn(cityCode.trim());
+    }
+
+    public Optional<ProServiceMapper.InquiryOffer> lockInquiryOffer(UUID serviceId, String cityCode) {
+        return Optional.ofNullable(mapper.lockInquiryOffer(serviceId, cityCode));
     }
 
     /** 这家服务商已上架的四类服务覆盖的城市。 */

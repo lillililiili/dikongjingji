@@ -171,7 +171,6 @@ watch(() => [props.accessToken, props.refreshKey], () => { void load() }, { imme
               </view>
               <text class="my-courses__title">{{ trial.title.replace(/\s*线上课$/, '') }}（试听）</text>
               <view class="my-courses__tag-row">
-                <text class="my-courses__source">来自体验中心“课程试听”</text>
                 <text class="my-courses__try">去试听 ›</text>
               </view>
             </view>

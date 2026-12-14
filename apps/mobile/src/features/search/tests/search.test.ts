@@ -228,12 +228,13 @@ describe('search routes', () => {
     expect(buildSearchPreUrl({ scope: searchScopeOfHomeChannel('SERVICE') })).toBe('/pages/search/index?scope=SERVICE')
     expect(searchScopeOfHomeChannel('RECOMMEND', true)).toBe('PRODUCT')
     expect(searchScopeOfHomeChannel('RECOMMEND', false)).toBe('ALL')
-    expect(searchScopeOfHomeChannel('EXPERIENCE')).toBe('ALL')
+    expect(searchScopeOfHomeChannel('EXPERIENCE')).toBe('VENUE')
+    expect(buildSearchPreUrl({ scope: searchScopeOfHomeChannel('VENUE') })).toBe('/pages/search/index?scope=VENUE')
   })
 
   it('has the six scope tabs and the eight category entries of the board', () => {
     expect(SEARCH_SCOPES.map((scope) => SEARCH_SCOPE_LABELS[scope])).toEqual(['综合', '商品', '服务', '活动', '内容', '场馆'])
-    expect(SEARCH_CATEGORY_ENTRIES.map((entry) => entry.label)).toEqual(['机器人', '专业服务', '赛事研学', '体验', '配件', '租赁', '课程', '无人机'])
+    expect(SEARCH_CATEGORY_ENTRIES.map((entry) => entry.label)).toEqual(['机器人', '专业服务', '赛事研学', '场馆预约', '配件', '租赁', '课程', '无人机'])
   })
 
   it('registers the pages and keeps them to preview builds', () => {

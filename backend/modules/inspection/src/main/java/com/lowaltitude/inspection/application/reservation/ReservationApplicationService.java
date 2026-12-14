@@ -133,6 +133,44 @@ public class ReservationApplicationService {
         return toView(reservation);
     }
 
+    /** 需求行已由调用方锁定，服务商与作业方式来自中选报价，日期在进场安排中确认。 */
+    @Transactional
+    public UUID createForChosenQuote(UUID customerId, UUID providerId, String method, String cityCode,
+                                     SiteDetails site, String note, String digest) {
+        if (!validText(site.address(), 2, MAX_ADDRESS_LENGTH) || site.longitude() == null
+                || !validCoordinates(site.longitude(), site.latitude())
+                || !validText(site.contactName(), 1, MAX_CONTACT_NAME_LENGTH)
+                || site.contactMobile() == null || !site.contactMobile().matches("^1[3-9][0-9]{9}$")) {
+            throw new ReservationValidationException("请确认现场位置，并填写联系人姓名和正确的手机号");
+        }
+        String accepted = agreements.requireAcceptedVersion(customerId);
+        Instant now = clock.instant();
+        UUID id = UUID.randomUUID();
+        var source = new InspectionServiceSnapshot(null, providerId, method, null, cityCode, List.of());
+        var execution = new StoredReservation(id, "IR" + now.toEpochMilli() + id.toString().substring(0, 8),
+                customerId, source, cityCode, cipher.encrypt(site.address().trim()), site.longitude(), site.latitude(),
+                null, null, null, cipher.encryptNullable(normalizeNullable(note)), cipher.encrypt(site.contactName().trim()),
+                cipher.encrypt(site.contactMobile()), List.of(), accepted, now, 0);
+        store.save(execution, new IdempotencyEntry(customerId, UUID.randomUUID(), digest, id));
+        return id;
+    }
+
+    public record SiteDetails(String address, Double longitude, Double latitude, String contactName, String contactMobile) {
+        String digest() {
+            try {
+                MessageDigest md = MessageDigest.getInstance("SHA-256");
+                updateDigest(md, address);
+                updateDigest(md, longitude);
+                updateDigest(md, latitude);
+                updateDigest(md, contactName);
+                updateDigest(md, contactMobile);
+                return java.util.HexFormat.of().formatHex(md.digest());
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
     public ReservationDetails read(
             com.lowaltitude.inspection.identity.domain.CurrentSubject subject,
             UUID id

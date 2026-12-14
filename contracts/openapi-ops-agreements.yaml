@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 平台协议运营
-  version: 1.1.0
+  version: 2.0.0
   description: 平台运营维护草稿。发布锁定正文，App 按北京时间展示已经生效的最新版本；操作、内容和版本同事务保存。
 security: [{ bearerAuth: [] }]
 paths:
@@ -82,12 +82,12 @@ components:
         application/json:
           schema:
             type: object
-            required: [doc, title, version, sections]
+            required: [doc, title, version, effectiveOn, sections]
             properties:
               doc: { $ref: '#/components/schemas/Type' }
               title: { type: string, minLength: 1, maxLength: 160 }
               version: { type: string, minLength: 1, maxLength: 40 }
-              effectiveOn: { type: [string, 'null'], format: date }
+              effectiveOn: { type: string, format: date, description: 保存草稿时必填，发布后按该日期（北京时间）生效 }
               revision: { type: integer, minimum: 0, description: 更新草稿时必填 }
               sections: { type: array, maxItems: 80, items: { $ref: '#/components/schemas/Section' } }
   responses:
@@ -102,7 +102,7 @@ components:
               document: { $ref: '#/components/schemas/Header' }
               sections: { type: array, items: { $ref: '#/components/schemas/Section' } }
     Failure:
-      description: 400 参数错误，401 未登录，403 非平台运营，404 版本不存在，409 编辑版本、已发布版本或唯一键冲突，422 发布所需信息不全
+      description: 400 参数错误（草稿缺少生效日期时为 OPS_AGREEMENT_DATE_REQUIRED），401 未登录，403 非平台运营，404 版本不存在，409 编辑版本、已发布版本或唯一键冲突，422 发布所需信息不全
       content:
         application/json:
           schema:

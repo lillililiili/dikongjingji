@@ -61,6 +61,16 @@ export interface MenuGroupView {
   items: AdminMenuItem[]
 }
 
+export interface MatchedMenuEntry {
+  group: MenuGroupView
+  item: AdminMenuItem
+}
+
+export interface BreadcrumbItem {
+  title: string
+  to?: string
+}
+
 /** 按账号角色出菜单：只留看得见的项，空的分组不显示。 */
 export function buildMenu(modules: readonly AdminModule[], accountRoles: readonly string[]): MenuGroupView[] {
   const visible = modules.flatMap((module) => module.menu)
@@ -72,4 +82,46 @@ export function buildMenu(modules: readonly AdminModule[], accountRoles: readonl
       items: visible.filter((item) => item.group === group.key).sort((a, b) => a.order - b.order),
     }))
     .filter((group) => group.items.length > 0)
+}
+
+/**
+ * 在全部可见分组里按最长路径前缀匹配当前路由所属的菜单项及其分组。
+ * 例如 `/content/agreements`（系统设置 · 平台协议）不能被排在前面的 `/content`（内容与直播 · 图文与视频）截胡。
+ */
+export function matchMenuEntry(
+  groups: readonly MenuGroupView[],
+  routePath: string,
+): MatchedMenuEntry | undefined {
+  let best: MatchedMenuEntry | undefined
+  for (const group of groups) {
+    for (const item of group.items) {
+      if (routePath === item.path || routePath.startsWith(`${item.path}/`)) {
+        if (!best || item.path.length > best.item.path.length) {
+          best = { group, item }
+        }
+      }
+    }
+  }
+  return best
+}
+
+/** 生成顶栏面包屑（不含固定首项“首页”）。 */
+export function buildBreadcrumbs(
+  groups: readonly MenuGroupView[],
+  routePath: string,
+  routeTitle?: string,
+): BreadcrumbItem[] {
+  const items: BreadcrumbItem[] = []
+  if (routePath === '/') return items
+  const matched = matchMenuEntry(groups, routePath)
+  if (matched) {
+    items.push({ title: matched.group.title })
+    if (matched.item.path !== routePath) {
+      items.push({ title: matched.item.title, to: matched.item.path })
+    }
+  }
+  if (routeTitle) {
+    items.push({ title: routeTitle })
+  }
+  return items
 }

@@ -406,13 +406,25 @@ public class GlobalExceptionHandler {
                 };
                 details = java.util.Map.of("field", field);
             }
+            case INQUIRY_SERVICE_UNAVAILABLE -> {
+                code = "DEMAND_INQUIRY_SERVICE_UNAVAILABLE";
+                message = "这项服务在所选城市暂时不能受理询价";
+            }
+            case INQUIRY_TARGET_CHANGED -> {
+                code = "DEMAND_INQUIRY_TARGET_CHANGED";
+                message = "询价只发送给所选服务的提供方，请核对询价对象";
+            }
+            case FULFILLMENT_CLIENT_OUTDATED -> {
+                code = "DEMAND_FULFILLMENT_CLIENT_OUTDATED";
+                message = "请刷新页面或更新客户端，从「需求与报价」进入「完善现场信息」";
+            }
             case BOOKING_CONFLICT -> {
                 code = "DEMAND_BOOKING_CONFLICT";
-                message = "这份报价已转为预约，请查看已有预约";
+                message = "已收到这份需求的现场资料，请查看履约进度";
             }
             case BOOKING_SERVICE_UNAVAILABLE -> {
                 code = "DEMAND_BOOKING_SERVICE_UNAVAILABLE";
-                message = "所选服务在需求城市不可预约，请刷新重选";
+                message = "中选机构暂不可承接巡检，请联系平台";
             }
             case STATE_INVALID -> {
                 code = "DEMAND_STATE_INVALID";
@@ -617,6 +629,14 @@ public class GlobalExceptionHandler {
                 status = HttpStatus.FORBIDDEN;
                 code = "COMMON_FORBIDDEN";
                 message = "无权限访问";
+            }
+            case BOOKING_UNAVAILABLE -> {
+                code = "SERVICE_ORDER_BOOKING_UNAVAILABLE";
+                message = "这项服务当前无法在所选城市直接预约，请返回服务详情";
+            }
+            case BOOKING_KEY_REUSED -> {
+                code = "SERVICE_ORDER_BOOKING_KEY_REUSED";
+                message = "本次预约内容已有变化，请重新提交";
             }
             case STATE_INVALID -> {
                 code = "SERVICE_ORDER_STATE_INVALID";

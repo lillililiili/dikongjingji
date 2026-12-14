@@ -56,12 +56,56 @@ class DemandServiceTest {
     private final RecordingNotifier notifier = new RecordingNotifier();
     private final DemandService service = at(NOW);
 
+    private DraftBuilder directed(UUID id, String title) {
+        providers.inquiryOffers.put(id, new DemandPorts.InquiryService(id, title, "AERIAL", YUNYI, "云翼科技"));
+        return with(complete(), draft -> {
+            draft.type = "AERIAL";
+            draft.deliverables = List.of("VIDEO_FOOTAGE");
+            draft.quoteScope = "INVITE";
+            draft.invited = List.of(YUNYI);
+            draft.sourceServiceId = id;
+        });
+    }
+
+    @Test
+    void aDirectedInquiryKeepsTheExactOfferThroughRenamingAndRetries() {
+        UUID id = UUID.randomUUID();
+        DraftBuilder form = directed(id, "园区航拍");
+        DraftBuilder other = directed(UUID.randomUUID(), "工地航拍");
+        var opened = service.create(ACCOUNT, COMPANY, KEY, form.build(), true).demand();
+        providers.inquiryOffers.remove(id);
+        assertThat(service.read(ACCOUNT, opened.demandId()).sourceService().title()).isEqualTo("园区航拍");
+        assertThat(service.create(ACCOUNT, COMPANY, KEY, form.build(), true).demand().demandId()).isEqualTo(opened.demandId());
+        assertRejected(Error.IDEMPOTENCY_CONFLICT, () -> service.create(ACCOUNT, COMPANY, KEY, other.build(), true));
+        assertRejected(Error.INQUIRY_SERVICE_UNAVAILABLE, () -> service.create(ACCOUNT, COMPANY, SECOND_KEY, form.build(), true));
+        other.invited = List.of(EAGLE);
+        assertRejected(Error.INQUIRY_TARGET_CHANGED, () -> service.create(ACCOUNT, COMPANY, SECOND_KEY, other.build(), true));
+    }
+
+    @Test
+    void anUnavailableDraftOnlyChangesAudienceByExplicitChoiceAndVersion() {
+        UUID serviceId = UUID.randomUUID();
+        DraftBuilder form = directed(serviceId, "园区航拍");
+        DemandView draft = service.create(ACCOUNT, COMPANY, KEY, form.build(), false).demand();
+        providers.inquiryOffers.remove(serviceId);
+        UUID id = draft.demandId();
+        assertRejected(Error.INQUIRY_SERVICE_UNAVAILABLE, () -> service.submit(ACCOUNT, id, draft.version()));
+        form.sourceServiceId = null;
+        form.quoteScope = "MATCH";
+        form.invited = List.of();
+        assertRejected(Error.INQUIRY_TARGET_CHANGED, () -> service.updateDraft(ACCOUNT, id, form.build()));
+        form.clearSourceService = true;
+        DemandView changed = service.updateDraft(ACCOUNT, id, form.build());
+        assertRejected(Error.VERSION_CONFLICT, () -> service.submit(ACCOUNT, id, draft.version()));
+        assertThat(service.submit(ACCOUNT, id, changed.version()).sourceService()).isNull();
+    }
+
     // ---- 草稿与提交 ----
 
     @Test
     void aDraftNeedsOnlyItsTypeAndIsRecordedUnderTheCustomerOrganization() {
         DemandCreated created = service.create(ACCOUNT, COMPANY, KEY, new DemandDraft(
-                " INSPECTION ", null, null, null, null, null, null, null, null, null, null), false);
+                " INSPECTION ", null, null, null, null, null, null, null, null, null, null, null, null, null, false), false);
 
         DemandView view = created.demand();
         assertThat(created.created()).isTrue();
@@ -214,12 +258,12 @@ class DemandServiceTest {
         DemandView open = submitted(SECOND_KEY, complete());
         service.create(OTHER_ACCOUNT, null, KEY, complete().build(), true);
 
-        assertThat(service.list(ACCOUNT, null, 1, 20).total()).isEqualTo(2);
-        assertThat(service.list(ACCOUNT, "OPEN", 1, 20).items()).extracting(DemandView::demandId)
+        assertThat(service.list(ACCOUNT, null, null, 1, 20).total()).isEqualTo(2);
+        assertThat(service.list(ACCOUNT, "OPEN", null, 1, 20).items()).extracting(DemandView::demandId)
                 .containsExactly(open.demandId());
-        assertThat(service.list(ACCOUNT, "DRAFT", 1, 1).hasMore()).isFalse();
-        assertInvalid(() -> service.list(ACCOUNT, "LATER", 1, 20));
-        assertInvalid(() -> service.list(ACCOUNT, null, 1, 51));
+        assertThat(service.list(ACCOUNT, "DRAFT", null, 1, 1).hasMore()).isFalse();
+        assertInvalid(() -> service.list(ACCOUNT, "LATER", null, 1, 20));
+        assertInvalid(() -> service.list(ACCOUNT, null, null, 1, 51));
     }
 
     // ---- 服务商：能看到什么 ----
@@ -481,7 +525,7 @@ class DemandServiceTest {
         assertRejected(Error.QUOTE_LOCKED, () -> quote(YUNYI, open.demandId(), 1_000_000));
         assertRejected(Error.NOT_FOUND, () -> quote(EAGLE, open.demandId(), 1_000_000));
         assertRejected(Error.STATE_INVALID, () -> service.cancel(ACCOUNT, create(complete()).demandId()));
-        assertThat(service.list(ACCOUNT, "CLOSED", 1, 20).total()).isEqualTo(1);
+        assertThat(service.list(ACCOUNT, "CLOSED", null, 1, 20).total()).isEqualTo(1);
     }
 
     @Test
@@ -627,8 +671,8 @@ class DemandServiceTest {
 
         DemandCountsView counts = service.counts(ACCOUNT);
 
-        assertThat(counts).isEqualTo(new DemandCountsView(3, 1, 1, 1, 0, 0));
-        assertThat(service.counts(UUID.randomUUID())).isEqualTo(new DemandCountsView(0, 0, 0, 0, 0, 0));
+        assertThat(counts).isEqualTo(new DemandCountsView(3, 1, 1, 1, 0, 0, 0));
+        assertThat(service.counts(UUID.randomUUID())).isEqualTo(new DemandCountsView(0, 0, 0, 0, 0, 0, 0));
     }
 
     // ---- 辅助 ----
@@ -722,10 +766,12 @@ class DemandServiceTest {
         String note;
         String quoteScope;
         List<UUID> invited;
+        UUID sourceServiceId;
+        boolean clearSourceService;
 
         DemandDraft build() {
             return new DemandDraft(type, cityCode, address, scope, dueDate, budgetMin, budgetMax, deliverables, note,
-                    quoteScope, invited);
+                    quoteScope, invited, null, null, sourceServiceId, clearSourceService);
         }
     }
 
@@ -751,6 +797,14 @@ class DemandServiceTest {
             all.put(EAGLE, new Provider(EAGLE, "鹰眼智能巡检", "企业认证", null, true));
             all.put(JINAN, new Provider(JINAN, "济南飞服", null, null, false));
             all.put(SECOND_PROVIDER, new Provider(SECOND_PROVIDER, "东营安巡科技", "企业认证", null, false));
+        }
+
+        final Map<UUID, DemandPorts.InquiryService> inquiryOffers = new LinkedHashMap<>();
+
+        @Override
+        public Optional<DemandPorts.InquiryService> inquiryService(UUID serviceId, String cityCode, String type) {
+            return Optional.ofNullable(inquiryOffers.get(serviceId))
+                    .filter(offer -> cities.get(offer.providerId()).contains(cityCode));
         }
 
         @Override
@@ -819,6 +873,32 @@ class DemandServiceTest {
                     .map(row -> new KeyRow(row.id, row.hash))
                     .findFirst()
                     .orElse(null);
+        }
+
+        @Override
+        public List<UUID> localInspectionProviders(String city) { return List.of(); }
+
+        final Set<UUID> inspectionFulfillments = new java.util.HashSet<>();
+        @Override
+        public int openInspectionFulfillment(UUID id) {
+            if (!inspectionFulfillments.add(id)) throw new IllegalStateException("duplicate fulfillment");
+            return 1;
+        }
+        @Override
+        public int setInquirySource(UUID id, UUID serviceId, String title, UUID providerId, String providerName) {
+            Demand row = demands.stream().filter(d -> d.id.equals(id)).findFirst().orElseThrow();
+            row.sourceServiceId = serviceId;
+            row.sourceTitle = title;
+            row.sourceProviderId = providerId;
+            row.sourceProviderName = providerName;
+            return 1;
+        }
+
+        @Override
+        public void setSitePoint(UUID id, Double longitude, Double latitude) {
+            Demand row = demands.stream().filter(item -> item.id.equals(id)).findFirst().orElseThrow();
+            row.longitude = longitude;
+            row.latitude = latitude;
         }
 
         @Override
@@ -951,18 +1031,19 @@ class DemandServiceTest {
         }
 
         @Override
-        public long countDemands(UUID accountId, String status) {
-            return mine(accountId, status).size();
+        public long countDemands(UUID accountId, String status, Boolean serviceInquiry) {
+            return mine(accountId, status, serviceInquiry).size();
         }
 
         @Override
-        public List<DemandRow> findDemandPage(UUID accountId, String status, int limit, int offset) {
-            return mine(accountId, status).stream().skip(offset).limit(limit).map(Demand::toRow).toList();
+        public List<DemandRow> findDemandPage(UUID accountId, String status, Boolean serviceInquiry, int limit, int offset) {
+            return mine(accountId, status, serviceInquiry).stream().skip(offset).limit(limit).map(Demand::toRow).toList();
         }
 
-        private List<Demand> mine(UUID accountId, String status) {
+        private List<Demand> mine(UUID accountId, String status, Boolean serviceInquiry) {
             return demands.stream()
                     .filter(row -> row.accountId.equals(accountId) && (status == null || row.status.equals(status)))
+                    .filter(row -> serviceInquiry == null || !row.status.equals("DRAFT") && (row.sourceServiceId != null) == serviceInquiry)
                     .sorted(Comparator.comparing((Demand row) -> row.updatedAt).reversed())
                     .toList();
         }
@@ -1208,7 +1289,8 @@ class DemandServiceTest {
             Map<String, Long> counts = new java.util.TreeMap<>();
             demands.stream().filter(row -> row.accountId.equals(accountId))
                     .forEach(row -> counts.merge(row.status, 1L, Long::sum));
-            return counts.entrySet().stream().map(entry -> new StatusCountRow(entry.getKey(), entry.getValue()))
+            return counts.entrySet().stream().map(entry -> new StatusCountRow(entry.getKey(), entry.getValue(),
+                    mine(accountId, entry.getKey(), true).size()))
                     .toList();
         }
 
@@ -1265,6 +1347,12 @@ class DemandServiceTest {
             String cityCode;
             String cityName;
             String address;
+            UUID sourceServiceId;
+            String sourceTitle;
+            UUID sourceProviderId;
+            String sourceProviderName;
+            Double longitude;
+            Double latitude;
             String scope;
             LocalDate dueDate;
             Long budgetMin;
@@ -1290,7 +1378,7 @@ class DemandServiceTest {
                 return new DemandRow(id, accountId, organizationId, organizationName, type, cityCode, cityName,
                         address, scope, dueDate, budgetMin, budgetMax, note, quoteScope, status, submittedAt, deadline,
                         chosenQuoteId, chosenQuoteVersion, chosenAt, closedAt, closeReason, serviceOrderId, null, createdAt,
-                        updatedAt, version);
+                        updatedAt, version, longitude, latitude, sourceServiceId, sourceTitle, sourceProviderId, sourceProviderName);
             }
         }
 

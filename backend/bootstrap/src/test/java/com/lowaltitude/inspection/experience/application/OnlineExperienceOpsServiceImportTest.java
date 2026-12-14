@@ -55,18 +55,18 @@ class OnlineExperienceOpsServiceImportTest {
 
     @Test
     void unknownTitlesAreInsertedAndKnownTitlesUpdatedWithAnImportRecordEach() {
-        when(lookup.optional()).thenReturn(Optional.empty(), Optional.of(new ExistingItem(EXISTING, 2, "SOFTWARE_TRIAL")));
+        when(lookup.optional()).thenReturn(Optional.empty(), Optional.of(new ExistingItem(EXISTING, 2, "COURSE_TRIAL")));
 
         List<Imported> written = service.importItems(List.of(
                 new ImportItem("RECORDED_DEMO", " 无人机巡检演示 ", "三分钟看完", "https://cdn.example.com/demo.jpg", false,
-                        null, 10, "PUBLISHED"),
-                new ImportItem("SOFTWARE_TRIAL", "图形化编程软件试用", null, null, true, PRODUCT, 20, "DRAFT")), "批次 abcd1234",
+                        null, 10, "DRAFT"),
+                new ImportItem("COURSE_TRIAL", "图形化编程课程试听", null, null, true, PRODUCT, 20, "OFFLINE")), "批次 abcd1234",
                 ACTOR);
 
         assertThat(written).hasSize(2);
         assertThat(written.get(0).title()).isEqualTo("无人机巡检演示");
         assertThat(written.get(0).created()).isTrue();
-        assertThat(written.get(1)).isEqualTo(new Imported("图形化编程软件试用", EXISTING, false));
+        assertThat(written.get(1)).isEqualTo(new Imported("图形化编程课程试听", EXISTING, false));
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(db, times(6)).sql(sql.capture());
@@ -88,9 +88,9 @@ class OnlineExperienceOpsServiceImportTest {
         verify(spec).param("summary", "三分钟看完");
         verify(spec).param("login", false);
         verify(spec).param("sort", 10);
-        verify(spec).param("status", "PUBLISHED");
+        verify(spec).param("status", "DRAFT");
         verify(spec).param("version", 0);
-        verify(spec, times(2)).param("title", "图形化编程软件试用");
+        verify(spec, times(2)).param("title", "图形化编程课程试听");
         verify(spec).param("product", PRODUCT);
         verify(spec, times(2)).param("id", EXISTING);
         verify(spec).param("version", 2);
@@ -124,19 +124,32 @@ class OnlineExperienceOpsServiceImportTest {
 
     @Test
     void anExistingItemKeepsItsTypeAndAVersionRaceIsReported() {
-        when(lookup.optional()).thenReturn(Optional.of(new ExistingItem(EXISTING, 2, "SOFTWARE_TRIAL")));
+        when(lookup.optional()).thenReturn(Optional.of(new ExistingItem(EXISTING, 2, "COURSE_TRIAL")));
 
         Throwable retyped = catchThrowable(() -> service.importItems(List.of(
-                new ImportItem("RECORDED_DEMO", "图形化编程软件试用", null, null, true, null, 0, "DRAFT")), "批次", ACTOR));
+                new ImportItem("RECORDED_DEMO", "图形化编程课程试听", null, null, true, null, 0, "DRAFT")), "批次", ACTOR));
         assertThat(retyped).isInstanceOf(OpsException.class);
         assertThat(((OpsException) retyped).error()).isEqualTo(VenueOpsError.STATUS_CONFLICT);
         verify(spec, never()).update();
 
         when(spec.update()).thenReturn(0);
         Throwable raced = catchThrowable(() -> service.importItems(List.of(
-                new ImportItem("SOFTWARE_TRIAL", "图形化编程软件试用", null, null, true, null, 0, "DRAFT")), "批次", ACTOR));
+                new ImportItem("COURSE_TRIAL", "图形化编程课程试听", null, null, true, null, 0, "DRAFT")), "批次", ACTOR));
         assertThat(raced).isInstanceOf(OpsException.class);
         assertThat(((OpsException) raced).error()).isEqualTo(VenueOpsError.VERSION_CONFLICT);
+    }
+
+    @Test
+    void retiredSoftwareAndRecordingsWithoutMediaCannotBePublishedByImport() {
+        Throwable retired = catchThrowable(() -> service.importItems(List.of(
+                new ImportItem("SOFTWARE_TRIAL", "旧软件", "说明", null, true, null, 1, "DRAFT")), "批次", ACTOR));
+        assertThat(((OpsException) retired).error()).isEqualTo(VenueOpsError.SOFTWARE_TRIAL_RETIRED);
+        when(lookup.optional()).thenReturn(Optional.empty());
+        Throwable incomplete = catchThrowable(() -> service.importItems(List.of(
+                new ImportItem("RECORDED_DEMO", "演示", "说明", "https://cdn.example.com/a.jpg", false,
+                        PRODUCT, 1, "PUBLISHED")), "批次", ACTOR));
+        assertThat(((OpsException) incomplete).error()).isEqualTo(VenueOpsError.PUBLISH_INCOMPLETE);
+        verify(spec, never()).update();
     }
 
     @Test
@@ -144,10 +157,10 @@ class OnlineExperienceOpsServiceImportTest {
         for (ImportItem bad : List.of(
                 new ImportItem("SIMULATION", "旧项目", null, null, true, null, 0, "DRAFT"),
                 new ImportItem("GAME", "标题", null, null, true, null, 0, "DRAFT"),
-                new ImportItem("SOFTWARE_TRIAL", " ", null, null, true, null, 0, "DRAFT"),
-                new ImportItem("SOFTWARE_TRIAL", "标题", null, "http://cdn.example.com/a.jpg", true, null, 0, "DRAFT"),
-                new ImportItem("SOFTWARE_TRIAL", "标题", null, null, true, null, -1, "DRAFT"),
-                new ImportItem("SOFTWARE_TRIAL", "标题", null, null, true, null, 0, "DELETED"))) {
+                new ImportItem("COURSE_TRIAL", " ", null, null, true, null, 0, "DRAFT"),
+                new ImportItem("COURSE_TRIAL", "标题", null, "http://cdn.example.com/a.jpg", true, null, 0, "DRAFT"),
+                new ImportItem("COURSE_TRIAL", "标题", null, null, true, null, -1, "DRAFT"),
+                new ImportItem("COURSE_TRIAL", "标题", null, null, true, null, 0, "DELETED"))) {
             assertThat(catchThrowable(() -> service.importItems(List.of(bad), "批次", ACTOR))).as(bad.toString())
                     .isInstanceOf(IllegalArgumentException.class);
         }

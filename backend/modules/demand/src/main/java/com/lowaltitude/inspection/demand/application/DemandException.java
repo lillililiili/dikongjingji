@@ -9,9 +9,12 @@ public final class DemandException extends RuntimeException {
         IDEMPOTENCY_CONFLICT,
         /** 提交时缺了必填项或填得不对；field 指出第一处（页面从上到下的顺序）。 */
         INCOMPLETE,
+        INQUIRY_SERVICE_UNAVAILABLE,
+        INQUIRY_TARGET_CHANGED,
         /** 需求现在的状态不能做这个操作（比如改已提交的需求、取消已选定的需求）。 */
         STATE_INVALID,
         BOOKING_CONFLICT,
+        FULFILLMENT_CLIENT_OUTDATED,
         BOOKING_SERVICE_UNAVAILABLE,
         /** 页面看到的需求版本已经过时。 */
         VERSION_CONFLICT,

@@ -16,6 +16,12 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnProperty(prefix = "spring.datasource", name = "url")
 public class OnlineExperienceOpsService {
+    private static final String PLAYABLE_COURSE = """
+            c.delivery_mode='ONLINE' AND c.status='LISTED'
+            AND NOT EXISTS (SELECT 1 FROM identity_organization o WHERE o.id=c.organization_id AND o.listing_suspended)
+            AND EXISTS (SELECT 1 FROM course_lesson l WHERE l.course_id=c.id AND l.trial
+                        AND (l.video_url LIKE 'https://_%' OR l.video_url LIKE '/api/v1/dev-media/videos/preview/%.mp4'))
+            """;
     private static final String DELETABLE = """
             i.status IN ('DRAFT', 'OFFLINE')
             AND NOT EXISTS (SELECT 1 FROM course c WHERE c.experience_item_id = i.id AND c.deleted_at IS NULL)
@@ -62,7 +68,8 @@ public class OnlineExperienceOpsService {
         String q = Objects.toString(OpsText.keyword(keyword, 60), "");
         String sql = switch (target) {
             case PRODUCT -> "SELECT id,name,NULL::text AS media_url FROM mall_product WHERE status='PUBLISHED' AND name ILIKE :q ORDER BY name,id";
-            case COURSE -> "SELECT id,title AS name,NULL::text AS media_url FROM course WHERE delivery_mode='ONLINE' AND status='LISTED' AND title ILIKE :q ORDER BY title,id";
+            case COURSE -> "SELECT c.id,c.title AS name,NULL::text AS media_url FROM course c WHERE "
+                    + PLAYABLE_COURSE + " AND c.title ILIKE :q ORDER BY c.title,c.id";
             case VIDEO -> """
                     SELECT id,title AS name,video_url AS media_url FROM content_article
                     WHERE kind='VIDEO' AND status='PUBLISHED' AND published_at <= CURRENT_TIMESTAMP
@@ -104,6 +111,9 @@ public class OnlineExperienceOpsService {
                 || !Objects.equals(old.courseId(),input.previousCourseId()))) {
             throw new OpsException(VenueOpsError.VERSION_CONFLICT);
         }
+        if (input.type()==Type.SOFTWARE_TRIAL && (old==null || old.type()!=Type.SOFTWARE_TRIAL || input.status()==Status.PUBLISHED)) {
+            throw new OpsException(VenueOpsError.SOFTWARE_TRIAL_RETIRED);
+        }
         if (old == null && input.status()!=Status.DRAFT || old!=null && old.status()!=Status.DRAFT && input.status()==Status.DRAFT) {
             throw new OpsException(VenueOpsError.STATUS_CONFLICT);
         }
@@ -119,22 +129,11 @@ public class OnlineExperienceOpsService {
         if (old!=null && input.type()!=old.type() && (old.status()!=Status.DRAFT || db.sql("""
                 SELECT EXISTS(SELECT 1 FROM experience_record WHERE experience_id=?)
                 """).param(id).query(Boolean.class).single())) throw new OpsException(VenueOpsError.STATUS_CONFLICT);
-        if (input.productId()!=null && (old==null || !Objects.equals(input.productId(),old.productId()) || input.status()==Status.PUBLISHED)
-                && !db.sql("SELECT EXISTS(SELECT 1 FROM mall_product WHERE id=? AND status='PUBLISHED')")
-                    .param(input.productId()).query(Boolean.class).single()) throw new OpsException(VenueOpsError.PRODUCT_UNKNOWN);
+        if (input.productId()!=null && (old==null || !Objects.equals(input.productId(),old.productId()) || input.status()==Status.PUBLISHED))
+            requirePublishedProduct(input.productId());
 
-        if (input.status()==Status.PUBLISHED) {
-            var missing = new java.util.ArrayList<String>();
-            if (cover==null) missing.add("coverUrl");
-            if (summary==null) missing.add("summary");
-            if (input.type()==Type.RECORDED_DEMO && video==null) missing.add("videoUrl");
-            if ((input.type()==Type.SOFTWARE_TRIAL || input.type()==Type.COURSE_TRIAL) && input.trialMinutes()==null) missing.add("trialMinutes");
-            if (input.type()==Type.COURSE_TRIAL && (input.courseId()==null || !db.sql("""
-                    SELECT EXISTS (SELECT 1 FROM course c JOIN course_lesson l ON l.course_id=c.id
-                      WHERE c.id=? AND c.status='LISTED' AND c.delivery_mode='ONLINE' AND l.trial AND l.video_url IS NOT NULL)
-                    """).param(input.courseId()).query(Boolean.class).single())) missing.add("courseId");
-            if (!missing.isEmpty()) throw OpsException.incomplete(VenueOpsError.PUBLISH_INCOMPLETE, missing);
-        }
+        if (input.status()==Status.PUBLISHED)
+            requirePublishable(input.type(), summary, cover, video, input.productId(), input.trialMinutes(), input.courseId());
         String mutation = old==null ? """
                 INSERT INTO experience_item(id,type,title,summary,cover_url,login_required,sort_order,status,
                     product_id,trial_minutes,video_url)
@@ -177,7 +176,7 @@ public class OnlineExperienceOpsService {
     /**
      * 线上体验项目没有编号，按标题对：去掉首尾空白后和库里没删除的项目标题完全相同就是同一个（几个同名时取最早建的），
      * 对上的更新，否则新建。只写模板有的列（type、title、summary、cover_url、login_required、product_id、sort_order、
-     * status）：试听分钟、演示视频新建时用表默认值，更新时不动；状态按给的写，不做上线必填项检查。
+     * status）。试听分钟、演示视频与课程绑定由编辑页维护；导入发布使用与编辑页相同的校验。
      * 已有项目的类型不能由导入改（和页面一样回 STATUS_CONFLICT，免得撞上按类型的约束）。
      * 每个项目在 experience_item_change 记一条 IMPORT（版本号跟着行走）。
      */
@@ -196,6 +195,7 @@ public class OnlineExperienceOpsService {
             if (item.sortOrder() < 0 || item.sortOrder() > 100_000) {
                 throw new IllegalArgumentException("sortOrder is invalid");
             }
+            if (type == Type.SOFTWARE_TRIAL) throw new OpsException(VenueOpsError.SOFTWARE_TRIAL_RETIRED);
             ExistingItem old = db.sql("""
                     SELECT id, version, type FROM experience_item
                     WHERE title = :title AND status <> 'DELETED'
@@ -203,6 +203,13 @@ public class OnlineExperienceOpsService {
                     """).param("title", title).query(ExistingItem.class).optional().orElse(null);
             if (old != null && !type.name().equals(old.type())) {
                 throw new OpsException(VenueOpsError.STATUS_CONFLICT);
+            }
+            if (status == Status.PUBLISHED) {
+                Item previous = old == null ? null : item(old.id());
+                requirePublishable(type, summary, cover, previous == null ? null : previous.videoUrl(),
+                        item.productId(), previous == null ? null : previous.trialMinutes(),
+                        previous == null ? null : previous.courseId());
+                if (item.productId() != null) requirePublishedProduct(item.productId());
             }
             UUID id = old == null ? UUID.randomUUID() : old.id();
             var mutation = db.sql(old == null ? """
@@ -231,6 +238,27 @@ public class OnlineExperienceOpsService {
             written.add(new Imported(title, id, old == null));
         }
         return written;
+    }
+
+    private void requirePublishable(Type type, String summary, String cover, String video, UUID product,
+                                    Integer minutes, UUID course) {
+        var missing = new java.util.ArrayList<String>();
+        if (cover == null) missing.add("coverUrl");
+        if (summary == null) missing.add("summary");
+        if (type == Type.RECORDED_DEMO) {
+            if (video == null || video.isBlank()) missing.add("videoUrl");
+            if (product == null) missing.add("productId");
+        } else if (type == Type.COURSE_TRIAL) {
+            if (minutes == null) missing.add("trialMinutes");
+            if (course == null || !db.sql("SELECT EXISTS (SELECT 1 FROM course c WHERE c.id=? AND " + PLAYABLE_COURSE + ")")
+                    .param(course).query(Boolean.class).single()) missing.add("courseId");
+        }
+        if (!missing.isEmpty()) throw OpsException.incomplete(VenueOpsError.PUBLISH_INCOMPLETE, missing);
+    }
+
+    private void requirePublishedProduct(UUID product) {
+        if (!db.sql("SELECT EXISTS(SELECT 1 FROM mall_product WHERE id=? AND status='PUBLISHED')")
+                .param(product).query(Boolean.class).single()) throw new OpsException(VenueOpsError.PRODUCT_UNKNOWN);
     }
 
     private void changeCourse(UUID course, UUID item, boolean link, OpsActor actor) {

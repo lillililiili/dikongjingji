@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
+import { isHomeEntryTargetVisible } from '@/app-shell/navigation/home-channels'
+import { PLATFORM_PREVIEW_ENABLED } from '@/features/platform/application/platform-preview'
 
 import { SEARCH_CATEGORY_ENTRIES, SEARCH_TONES, type SearchCategoryEntry } from '../application/search-categories'
 import { loadSearchSuggestions } from '../application/search-suggestions'
@@ -39,6 +41,9 @@ const SEARCH_ICON = 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM20 20l-4-4'
 const keyword = ref(props.initialKeyword)
 const scope = ref<SearchScope>(props.initialScope)
 const suggestion = ref<SearchResult | null>(null)
+const categories = SEARCH_CATEGORY_ENTRIES.filter(({ target }) => isHomeEntryTargetVisible({
+  type: 'CHANNEL', channel: 'channel' in target ? target.channel : 'MALL',
+}, PLATFORM_PREVIEW_ENABLED))
 
 // Only spaces show the clear button but the page stays as with nothing typed (board).
 const typed = computed(() => keyword.value.trim())
@@ -49,6 +54,8 @@ const cityLine = computed(() => searchCityLine(props.cityName))
 const placeholder = computed(() => {
   if (scope.value === 'PRODUCT') return '搜索无人机、机器人、配件'
   if (scope.value === 'SERVICE') return SERVICE_SEARCH_PLACEHOLDER
+  if (scope.value === 'ACTIVITY') return '搜索赛事、活动或研学'
+  if (scope.value === 'VENUE') return '搜索本市场馆'
   return '搜索设备、赛事研学或服务'
 })
 
@@ -169,7 +176,7 @@ function applyCorrection(): void {
           </view>
           <view class="search-pre__grid">
             <button
-              v-for="entry in SEARCH_CATEGORY_ENTRIES"
+              v-for="entry in categories"
               :key="entry.key"
               class="search-pre__entry"
               :data-testid="`search-category-${entry.key}`"

@@ -4,6 +4,7 @@ export const INSPECTION_PORTAL_PATH = '/pages/service/inspection/index'
 export const INSPECTION_CATALOG_PATH = '/pages/service/inspection/catalog'
 export const INSPECTION_DETAIL_PATH = '/pages/service/inspection/detail'
 export const INSPECTION_LOGIN_PATH = '/pages/service/inspection/login'
+export const DEMAND_INSPECTION_FULFILLMENT_PATH = '/pages/demand/inspection-fulfillment'
 export const INSPECTION_BOOKING_PATH = '/pages/service/inspection/booking'
 export const INSPECTION_BOOKING_SUBMITTED_PATH =
   '/pages/service/inspection/booking-submitted'
@@ -67,6 +68,7 @@ const INSPECTION_PROTECTED_RETURN_KEYS: Record<
   string,
   { required?: string; allowed: readonly string[] }
 > = {
+  [DEMAND_INSPECTION_FULFILLMENT_PATH]: { required: 'demandId', allowed: ['demandId'] },
   [INSPECTION_BOOKING_PATH]: {
     required: 'serviceId',
     allowed: ['serviceId', 'cityCode'],
@@ -161,7 +163,7 @@ const INSPECTION_PROTECTED_RETURN_KEYS: Record<
   '/pages/mine/experience-records': { allowed: ['tab'] },
   // Demand pages (features/demand/navigation/demand-routes.ts, F1), repeated for the same reason;
   // demand-routes.test.ts checks them.
-  '/pages/demand/publish': { allowed: ['demandId', 'type', 'from', 'providerId'] },
+  '/pages/demand/publish': { allowed: ['demandId', 'type', 'from', 'providerId', 'sourceServiceId', 'cityCode'] },
   '/pages/demand/quotes': { required: 'demandId', allowed: ['demandId'] },
   '/pages/demand/compare': { required: 'demandId', allowed: ['demandId'] },
   '/pages/mine/demands': { allowed: ['status'] },
@@ -195,6 +197,7 @@ const INSPECTION_PROTECTED_RETURN_KEYS: Record<
   '/pages/mall/compare': { allowed: ['ids', 'cityCode'] },
   '/pages/mine/favorites': { allowed: ['group'] },
   [INSPECTION_DETAIL_PATH]: { required: 'serviceId', allowed: ['serviceId', 'cityCode'] },
+  '/pages/proservice/booking': { required: 'serviceId', allowed: ['serviceId', 'cityCode'] },
   '/pages/proservice/detail': { required: 'serviceId', allowed: ['serviceId', 'cityCode'] },
   '/pages/activity/detail': { required: 'activityId', allowed: ['activityId', 'cityCode'] },
   '/pages/venue/detail': { required: 'venueId', allowed: ['venueId', 'cityCode'] },
@@ -288,7 +291,7 @@ export function buildInspectionBookingSubmittedUrl(
 /** A converted demand always reopens its existing reservation, including cancelled reservations. */
 export function buildDemandInspectionBookingUrl(demandId: string, reservationId?: string | null): string {
   if (reservationId) return buildInspectionBookingSubmittedUrl(reservationId)
-  return `${INSPECTION_BOOKING_PATH}?demandId=${encodeURIComponent(demandId.trim())}`
+  return `${DEMAND_INSPECTION_FULFILLMENT_PATH}?demandId=${encodeURIComponent(demandId.trim())}`
 }
 
 export function buildInspectionPlanConfirmationUrl(planId: string): string {

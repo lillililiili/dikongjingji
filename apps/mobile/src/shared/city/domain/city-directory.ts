@@ -1,6 +1,6 @@
 /**
  * 城市的开通状态（openapi-platform-city.yaml 1.1.0，由运营端维护）：OPEN 已开通；PREPARING 筹备中（可先浏览全国商品与
- * 线上体验）；CLOSED 未开通（城市面板不列，只能搜索到）。
+ * 线上课程）；CLOSED 未开通（城市面板不列，只能搜索到）。
  */
 export type CityServiceStatus = 'OPEN' | 'PREPARING' | 'CLOSED'
 

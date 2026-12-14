@@ -85,8 +85,8 @@ describe('choosing makes a service order (S4-3)', () => {
     expect(resolveDemandFollowUp(demandOf({ type: 'AERIAL', status: 'CHOSEN', serviceOrderId: 'so-1' }), false).kind).toBe('UNAVAILABLE')
     expect(resolveDemandFollowUp(demandOf({ status: 'QUOTED' }), true).kind).toBe('UNAVAILABLE')
     const chosen = demandOf({ status: 'CHOSEN', chosen: { quoteId: 'q1', quoteVersion: 1, providerName: '选定机构', chosenAt: '2026-11-24', amountMinor: 386000 } })
-    expect(resolveDemandFollowUp(chosen)).toEqual({ kind: 'INSPECTION_BOOKING', label: '填写巡检预约' })
-    expect(resolveDemandFollowUp({ ...chosen, inspectionReservationId: 'r1' })).toEqual({ kind: 'INSPECTION_BOOKING', label: '查看巡检预约' })
+    expect(resolveDemandFollowUp(chosen)).toEqual({ kind: 'INSPECTION_FULFILLMENT', label: '完善现场信息' })
+    expect(resolveDemandFollowUp({ ...chosen, inspectionReservationId: 'r1' })).toEqual({ kind: 'INSPECTION_FULFILLMENT', label: '查看履约进度' })
     expect(demandMakesServiceOrder({ type: 'MAINTENANCE' }, true)).toBe(true)
     expect(demandMakesServiceOrder({ type: 'INSPECTION' }, true)).toBe(false)
   })
@@ -96,7 +96,7 @@ describe('choosing makes a service order (S4-3)', () => {
     expect(demandChoiceText({ type: 'MAINTENANCE' }, quote, true)).toBe(
       '总价 ¥3,860（方案 v2）。选定后不能再选别家，其余报价会标为未选中。选定后生成服务订单，服务商出方案后由你确认并一次付清。')
     expect(demandChoiceText({ type: 'INSPECTION' }, quote, true)).toBe(
-      '总价 ¥3,860（方案 v2）。选定后不能再选别家，其余报价会标为未选中。选定后可填写巡检预约，提交预约时无需付款。')
+      '总价 ¥3,860（方案 v2）。选定后不能再选别家，其余报价会标为未选中。选定后按本报价建立履约单，补齐现场信息后由服务商安排进场。选定时无需付款。')
     expect(demandChoiceText({ type: 'AERIAL' }, quote, false)).toContain('方案确认和付款还没有开通')
   })
 
@@ -114,12 +114,13 @@ describe('需求与报价 tab counts (1.3.0)', () => {
     const request = vi.fn().mockResolvedValue({ total: 5, draft: 2, open: 1, quoted: 1, chosen: 1, closed: 0 })
     const counts = await createDemandApi(request).counts('tok')
     expect(request).toHaveBeenCalledWith({ url: '/api/v1/demand-counts', method: 'GET', headers: { Authorization: 'Bearer tok' } })
-    expect(counts).toEqual({ total: 5, draft: 2, open: 1, quoted: 1, chosen: 1, closed: 0 })
+    expect(counts).toEqual({ total: 5, draft: 2, open: 1, quoted: 1, chosen: 1, closed: 0, serviceInquiries: 0 })
   })
 
   it('needs every total: demand sheets without drafts, both inquiry lists, all three together', () => {
     expect(demandTabCounts({ total: 5, draft: 2 }, 1, 3)).toEqual({ ALL: 9, DEMAND: 3, INQUIRY: 4, DRAFT: 2 })
     expect(demandTabCounts({ total: 0, draft: 0 }, 0, 0)).toEqual({ ALL: 0, DEMAND: 0, INQUIRY: 0, DRAFT: 0 })
+    expect(demandTabCounts({ total: 5, draft: 2, serviceInquiries: 2 }, 1, 3)).toEqual({ ALL: 9, DEMAND: 1, INQUIRY: 6, DRAFT: 2 })
     expect(demandTabCounts(null, 1, 3)).toBeNull()
     expect(demandTabCounts({ total: 5, draft: 2 }, null, 3)).toBeNull()
   })

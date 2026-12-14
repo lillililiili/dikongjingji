@@ -74,9 +74,14 @@ const focusId = computed(() => chosenQuote.value?.quoteId
   ?? null)
 const followUp = computed(() => resolveDemandFollowUp(demand.value, SERVICE_ORDER_PREVIEW_ENABLED))
 // The board's foot: what choosing leads to, as this demand makes it.
-const demandChoiceFoot = computed(() => (demand.value && demand.value.type !== 'INSPECTION' && SERVICE_ORDER_PREVIEW_ENABLED
-  ? '选定一家后生成服务订单，服务商出方案后由你确认并一次付清；本平台不承担飞行审批与空中调度。'
-  : '选定一家后需求变为“已选定”，其余报价为“未选中”。选定报价不产生费用；本平台不承担飞行审批与空中调度。'))
+const demandChoiceFoot = computed(() => {
+  if (demand.value?.sourceService) return SERVICE_ORDER_PREVIEW_ENABLED
+    ? '这份询价仅发给该服务商。接受报价后生成服务订单，确认服务方案后付款。'
+    : '这份询价仅发给该服务商。接受报价时无需付款。'
+  return demand.value && demand.value.type !== 'INSPECTION' && SERVICE_ORDER_PREVIEW_ENABLED
+    ? '选定一家后生成服务订单，服务商出方案后由你确认并一次付清；本平台不承担飞行审批与空中调度。'
+    : '选定一家后需求变为“已选定”，其余报价为“未选中”。选定报价不产生费用；本平台不承担飞行审批与空中调度。'
+})
 const emptyCopy = computed(() => {
   const current = demand.value
   if (!current) return { title: '', text: '' }
@@ -152,7 +157,7 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
   <view class="demand-quotes" data-testid="demand-quotes" :data-status="demand?.status">
     <view class="demand-quotes__top">
       <DemandPageHeader
-        title="报价比选"
+        :title="demand?.sourceService ? '服务报价' : '报价比选'"
         :badge="demand ? describeDemandPublisher(demand.publisher) : null"
         @back="emit('back')"
       />
@@ -173,7 +178,7 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
       <view class="demand-quotes__body">
         <DemandSummaryCard :demand="demand" :quote-count="quotes.length" />
 
-        <view v-if="quotes.length" class="demand-quotes__tools">
+        <view v-if="quotes.length && !demand.sourceService" class="demand-quotes__tools">
           <view class="demand-quotes__sorts" role="group" aria-label="排序">
             <button
               v-for="code in DEMAND_QUOTE_SORTS"
@@ -245,7 +250,7 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
               :data-testid="`demand-quote-choose-${card.quote.quoteId}`"
               @click="choice.ask(card.quote)"
             >
-              选择此报价
+              {{ demand.sourceService ? '接受报价' : '选择此报价' }}
             </button>
           </view>
         </view>
@@ -292,7 +297,7 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
             <text class="demand-quotes__gate-text">{{ followUp.text }}</text>
           </view>
         </view>
-        <button v-else-if="followUp.kind === 'INSPECTION_BOOKING'" class="demand-quotes__order"
+        <button v-else-if="followUp.kind === 'INSPECTION_FULFILLMENT'" class="demand-quotes__order"
           data-testid="demand-inspection-booking" @click="emit('inspectionBooking', demand.demandId, demand.inspectionReservationId)">
           {{ followUp.label }}
         </button>

@@ -22,6 +22,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 
@@ -113,13 +114,17 @@ class CourseServiceTest {
         CourseRow linked = online(FLY, 19900L, "LISTED", trialEntry);
         when(mapper.findCourse(FLY)).thenReturn(linked);
         when(mapper.findCourseByExperience(trialEntry)).thenReturn(linked);
-        when(trialEntries.isPublishedCourseTrial(trialEntry)).thenReturn(true);
+        when(trialEntries.publishedCourseTrialMinutes(trialEntry)).thenReturn(OptionalInt.of(30));
         assertThat(service.trial(null, trialEntry).courseId()).isEqualTo(FLY);
+        assertThat(service.trial(FLY, null).experienceItemId()).isEqualTo(trialEntry);
         assertThat(service.detail(FLY).experienceItemId()).isEqualTo(trialEntry);
 
-        when(trialEntries.isPublishedCourseTrial(trialEntry)).thenReturn(false);
+        when(trialEntries.publishedCourseTrialMinutes(trialEntry)).thenReturn(OptionalInt.of(0));
+        assertThat(service.trial(null, trialEntry).experienceItemId()).isNull();
+        when(trialEntries.publishedCourseTrialMinutes(trialEntry)).thenReturn(OptionalInt.empty());
         assertThatThrownBy(() -> service.trial(null, trialEntry)).isInstanceOf(CourseException.class);
         assertThat(service.trial(FLY, null).courseId()).isEqualTo(FLY);
+        assertThat(service.trial(FLY, null).experienceItemId()).isNull();
     }
 
     @Test

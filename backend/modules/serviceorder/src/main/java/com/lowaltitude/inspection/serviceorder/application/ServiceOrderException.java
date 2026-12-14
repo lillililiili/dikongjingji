@@ -8,6 +8,8 @@ public final class ServiceOrderException extends RuntimeException {
         FORBIDDEN,
         /** 现在的状态不能做这个操作。 */
         STATE_INVALID,
+        BOOKING_UNAVAILABLE,
+        BOOKING_KEY_REUSED,
         /** If-Match 的订单版本已经过时。 */
         VERSION_CONFLICT,
         /** 确认的方案不是最新一版。 */

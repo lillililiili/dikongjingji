@@ -30,7 +30,7 @@ import type { CurrentCity } from '../state/current-city'
 
 /*
  * 照 2026-11-14 修订版原型画板 CitySheet：搜索框、当前定位（带开通状态）、“已开通城市”、
- * “筹备中（可先浏览全国商品与线上体验）”两组和底部说明。开通状态来自平台城市目录（运营端维护，
+ * “筹备中（可先浏览全国商品与线上课程）”两组和底部说明。开通状态来自平台城市目录（运营端维护，
  * openapi-platform-city.yaml 1.1.0）；未开通的城市不列，只能搜索到。筹备中的城市也能选（画板上点它进
  * “城市站筹备中”页，那一页还没做，选了就切过去）。
  * recentCities 是旧面板“最近使用”的数据，画板上没有这一组，不再显示；各页面照旧传，最近城市照旧记。
@@ -231,7 +231,7 @@ function currentStatus(city: PlatformCity): string {
               v-if="preparingCities.length > 0"
               class="city-sheet__section"
             >
-              <text class="city-sheet__section-title">筹备中（可先浏览全国商品与线上体验）</text>
+              <text class="city-sheet__section-title">筹备中（可先浏览全国商品与线上课程）</text>
               <view class="city-sheet__grid city-sheet__preparing">
                 <button
                   v-for="city in preparingCities"

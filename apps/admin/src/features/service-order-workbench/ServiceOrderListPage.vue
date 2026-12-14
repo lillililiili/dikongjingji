@@ -42,7 +42,7 @@ onMounted(() => {
 <template>
   <PageSection
     title="服务订单"
-    description="管理客户中选报价后生成的服务订单，推进方案出具、开工执行与成果交付。"
+    description="处理客户直接预约和中选报价的服务订单，回复方案、安排开工并交付成果。"
   >
     <template #actions>
       <el-button @click="list.load()">刷新</el-button>
@@ -74,7 +74,7 @@ onMounted(() => {
         <template #default="{ row }">{{ customerLabel((row as ServiceOrderSummary).customer) }}</template>
       </el-table-column>
       <el-table-column label="合同金额" width="130">
-        <template #default="{ row }">{{ formatMoney((row as ServiceOrderSummary).amountMinor) }}</template>
+        <template #default="{ row }">{{ row.amountMinor == null ? '待确认' : formatMoney(row.amountMinor) }}</template>
       </el-table-column>
       <el-table-column label="方案" width="90">
         <template #default="{ row }">
@@ -91,7 +91,7 @@ onMounted(() => {
       <el-table-column label="状态" width="140">
         <template #default="{ row }">
           <el-tag :type="STATUS[(row as ServiceOrderSummary).status].tag" effect="plain">
-            {{ STATUS[(row as ServiceOrderSummary).status].label }}
+            {{ row.requestedVisitAt && row.status === 'AWAITING_PLAN' ? '预约待受理' : STATUS[(row as ServiceOrderSummary).status].label }}
           </el-tag>
         </template>
       </el-table-column>

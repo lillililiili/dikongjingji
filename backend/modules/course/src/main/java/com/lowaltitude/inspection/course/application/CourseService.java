@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -200,7 +201,7 @@ public class CourseService {
                 organization(row.organizationId()),
                 lessons.size(),
                 lessons.stream().mapToInt(LessonRow::durationSeconds).sum(),
-                (int) lessons.stream().filter(LessonRow::trial).count(),
+                (int) lessons.stream().filter(CourseService::playableTrial).count(),
                 chapters(lessons),
                 CourseJson.includes(row.includes()).stream()
                         .map(item -> new CourseIncludeView(item.name(), item.quantity())).toList(),
@@ -209,7 +210,7 @@ public class CourseService {
                 CourseJson.strings(row.intro()),
                 row.priceAmountMinor() != null && collecting && !lessons.isEmpty(),
                 collecting,
-                row.experienceItemId());
+                publishedTrialMinutes(row).orElse(0) > 0 ? row.experienceItemId() : null);
     }
 
     /** 这个账号和这门课的关系：开通着（没过期）或待付款的那一条。 */
@@ -239,17 +240,18 @@ public class CourseService {
             throw new IllegalArgumentException("exactly one of courseId and experienceItemId is required");
         }
         CourseRow row = courseId != null ? mapper.findCourse(courseId) : mapper.findCourseByExperience(experienceItemId);
-        if (experienceItemId != null && !trialEntries.isPublishedCourseTrial(experienceItemId)) {
+        if (row == null || !isOnline(row) || !isOpen(row)) {
             throw new CourseException(Error.NOT_FOUND);
         }
-        if (row == null || !isOnline(row) || !isOpen(row)) {
+        OptionalInt minutes = publishedTrialMinutes(row);
+        if (experienceItemId != null && minutes.isEmpty()) {
             throw new CourseException(Error.NOT_FOUND);
         }
         List<LessonRow> lessons = lessonsByCourse(List.of(row.id())).getOrDefault(row.id(), List.of());
         List<CourseTrialLessonView> trial = new ArrayList<>();
         for (int index = 0; index < lessons.size(); index++) {
             LessonRow lesson = lessons.get(index);
-            if (lesson.trial()) {
+            if (playableTrial(lesson)) {
                 trial.add(new CourseTrialLessonView(lesson.id(), index + 1, lesson.chapterTitle(), lesson.title(),
                         lesson.durationSeconds(), secureUrl(lesson.videoUrl())));
             }
@@ -260,7 +262,13 @@ public class CourseService {
         boolean collecting = payments.merchantCanCollect(row.organizationId());
         return new CourseTrialView(row.id(), row.title(), cover(row), organization(row.organizationId()), lessons.size(),
                 row.priceAmountMinor() == null ? null : new CoursePriceView(CoursePriceMode.FIXED, row.priceAmountMinor()),
-                row.priceAmountMinor() != null && collecting, List.copyOf(trial));
+                row.priceAmountMinor() != null && collecting, List.copyOf(trial),
+                minutes.orElse(0) > 0 ? row.experienceItemId() : null);
+    }
+
+    private OptionalInt publishedTrialMinutes(CourseRow row) {
+        return row.experienceItemId() == null ? OptionalInt.empty()
+                : trialEntries.publishedCourseTrialMinutes(row.experienceItemId());
     }
 
     // ---- 购买 ----
@@ -503,17 +511,17 @@ public class CourseService {
         return new CourseEnrollmentPageView(page, size, total, (long) page * size < total, List.copyOf(items), trials);
     }
 
-    /** 体验中心“课程试听”的那些课程里，这个账号还没开通的。 */
+    /** 尚未开通、至少有一节可播放试听的在线课程。 */
     private List<CourseTrialCardView> trialCards(UUID accountId) {
         Set<UUID> owned = Set.copyOf(mapper.findActiveCourseIds(accountId));
         List<CourseRow> listed = mapper.findListedCourses(null, LISTED_LIMIT).stream()
                 .filter(CourseService::isOnline)
-                .filter(row -> row.experienceItemId() != null && !owned.contains(row.id()))
+                .filter(row -> !owned.contains(row.id()))
                 .toList();
         Map<UUID, List<LessonRow>> lessons = lessonsByCourse(listed.stream().map(CourseRow::id).toList());
         List<CourseTrialCardView> cards = new ArrayList<>();
         for (CourseRow row : listed) {
-            int trial = (int) lessons.getOrDefault(row.id(), List.of()).stream().filter(LessonRow::trial).count();
+            int trial = (int) lessons.getOrDefault(row.id(), List.of()).stream().filter(CourseService::playableTrial).count();
             if (trial > 0) {
                 cards.add(new CourseTrialCardView(row.id(), row.title(), cover(row), trial));
             }
@@ -772,7 +780,7 @@ public class CourseService {
             LessonRow lesson = lessons.get(index);
             titles.putIfAbsent(lesson.chapterId(), lesson.chapterTitle());
             grouped.computeIfAbsent(lesson.chapterId(), ignored -> new ArrayList<>()).add(new CourseLessonView(
-                    lesson.id(), index + 1, lesson.title(), lesson.durationSeconds(), lesson.trial()));
+                    lesson.id(), index + 1, lesson.title(), lesson.durationSeconds(), playableTrial(lesson)));
         }
         List<CourseChapterView> chapters = new ArrayList<>();
         grouped.forEach((chapterId, items) -> chapters.add(new CourseChapterView(chapterId, titles.get(chapterId),
@@ -854,6 +862,10 @@ public class CourseService {
 
     private static boolean isOnline(CourseRow row) {
         return CourseMode.ONLINE.name().equals(row.deliveryMode());
+    }
+
+    private static boolean playableTrial(LessonRow lesson) {
+        return lesson.trial() && isMediaUrl(lesson.videoUrl());
     }
 
     private static boolean isMediaUrl(String url) {

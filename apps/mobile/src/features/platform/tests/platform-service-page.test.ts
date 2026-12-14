@@ -47,7 +47,7 @@ describe('platform service page integration', () => {
     expect(servicePageSource).toContain('defineExpose({ searchServices, loadMore })')
     expect(servicePageSource).toContain("if (activeChannel.value === 'INSPECTION') return false")
     expect(homeRouteSource).toContain("serviceChannel.value?.searchServices(keyword.value)")
-    expect(homeRouteSource).toContain(':city-code="currentCityStore.currentCity.code"')
+    expect(homeRouteSource).toContain(':city-code="browseCity.code"')
   })
 
   it('preserves channel scroll while loading a type', () => {

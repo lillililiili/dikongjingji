@@ -77,6 +77,17 @@ public class DemandPortsConfiguration {
             }
 
             @Override
+            public Optional<DemandPorts.InquiryService> inquiryService(UUID serviceId, String cityCode, String type) {
+                if ("INSPECTION".equals(type)) {
+                    return directory.lockInquiryService(serviceId, cityCode).map(offer -> new DemandPorts.InquiryService(
+                            offer.serviceId(), offer.title(), type, offer.providerId(), offer.providerName()));
+                }
+                return proServices.lockInquiryOffer(serviceId, cityCode)
+                        .filter(offer -> "REQUEST_QUOTE".equals(offer.primaryAction())).map(offer -> new DemandPorts.InquiryService(
+                        offer.serviceId(), offer.title(), offer.type(), offer.providerId(), offer.providerName()));
+            }
+
+            @Override
             public Set<String> citiesServed(UUID providerId) {
                 Set<String> cities = new TreeSet<>(directory.citiesServed(providerId));
                 cities.addAll(proServices.citiesOf(providerId));
@@ -98,7 +109,7 @@ public class DemandPortsConfiguration {
                 chosen.lines().stream()
                         .map(line -> new ServiceOrderViews.OpeningLine(line.name(), line.quantity(), line.unit(),
                                 line.unitAmountMinor(), line.amountMinor()))
-                        .toList()));
+                        .toList(), chosen.sourceServiceId()));
     }
 
     @Bean

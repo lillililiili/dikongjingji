@@ -1,4 +1,4 @@
-import { resolveBusinessMediaUrl } from '../../../shared/http/business-media'
+import { resolveBusinessMediaUrl, resolveDiscoveryVideoUrl } from '../../../shared/http/business-media'
 import {
   COURSE_TOPICS,
   type CourseCard,
@@ -212,23 +212,27 @@ function toEnrollmentCard(dto: Dto): CourseEnrollmentCard {
   }
 }
 
-function toTrial(dto: Dto): CourseTrial {
+function toTrial(dto: Dto, legacyExperienceItemId: string | null): CourseTrial {
   return {
     courseId: String(dto.courseId),
+    experienceItemId: dto.experienceItemId === undefined ? legacyExperienceItemId : text(dto.experienceItemId),
     title: text(dto.title) ?? '课程',
     coverImage: toImage(dto.coverImage),
     organization: toOrganization(dto.organization),
     lessonCount: int(dto.lessonCount),
     price: toPrice(dto.price),
     purchasable: dto.purchasable === true,
-    lessons: list(dto.lessons).map((lesson) => ({
-      lessonId: String(lesson.lessonId),
-      no: int(lesson.no),
-      chapterTitle: text(lesson.chapterTitle) ?? '',
-      title: text(lesson.title) ?? '',
-      durationSeconds: int(lesson.durationSeconds),
-      playUrl: resolveBusinessMediaUrl(lesson.playUrl),
-    })),
+    lessons: list(dto.lessons).flatMap((lesson) => {
+      const playUrl = resolveDiscoveryVideoUrl(lesson.playUrl)
+      const lessonId = text(lesson.lessonId)
+      if (!playUrl || !lessonId) return []
+      return [{
+        lessonId, playUrl, no: int(lesson.no),
+        chapterTitle: text(lesson.chapterTitle) ?? '',
+        title: text(lesson.title) ?? '',
+        durationSeconds: int(lesson.durationSeconds),
+      }]
+    }),
   }
 }
 
@@ -276,7 +280,8 @@ export function createCourseApi(request: CourseRequest): CourseApi {
       const query = 'courseId' in target
         ? `courseId=${encodeURIComponent(target.courseId)}`
         : `experienceItemId=${encodeURIComponent(target.experienceItemId)}`
-      return toTrial(await request<Dto>({ url: `/api/v1/course-trials?${query}`, method: 'GET' }))
+      const trial = await request<Dto>({ url: `/api/v1/course-trials?${query}`, method: 'GET' })
+      return toTrial(trial, 'experienceItemId' in target ? target.experienceItemId : null)
     },
     async enroll(accessToken, idempotencyKey, courseId, expectedAmountMinor) {
       return toCourseEnrollment(await request<Dto>({

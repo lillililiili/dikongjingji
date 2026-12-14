@@ -263,7 +263,7 @@ final class PostgresPlanStore implements PlanStore {
                     index);
         }
         for (PlanVisit visit : plan.terms().visits()) {
-            mapper.insertPlanVisit(plan.id(), visit.visitNo(), visit.plannedDate());
+            mapper.insertPlanVisit(plan.id(), visit.visitNo(), visit.plannedDate(), visit.arrivalTime());
         }
         for (PlanPaymentNode node : plan.terms().paymentNodes()) {
             mapper.insertPlanPaymentNode(
@@ -340,6 +340,7 @@ final class PostgresPlanStore implements PlanStore {
                     order.id(),
                     visit.visitNo(),
                     visit.plannedDate(),
+                    visit.plannedStartAt(),
                     visit.status().name(),
                     actor.subjectId(),
                     confirmedAt);
@@ -659,7 +660,7 @@ final class PostgresPlanStore implements PlanStore {
     private PlanTerms toPlanTerms(ServiceFlowPersistenceMapper.PlanRow row) {
         return new PlanTerms(
                 mapper.findPlanVisits(row.id()).stream()
-                        .map(item -> new PlanVisit(item.visitNo(), item.plannedDate()))
+                        .map(item -> new PlanVisit(item.visitNo(), item.plannedDate(), item.arrivalTime()))
                         .toList(),
                 row.scopeSummary(),
                 mapper.findPlanServiceMethods(row.id()).stream()

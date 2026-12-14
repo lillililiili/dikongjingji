@@ -40,7 +40,7 @@ public class CoursePortsConfiguration {
 
     @Bean
     CoursePorts.TrialEntries courseTrialEntries(ExperienceCatalogReadService catalog) {
-        return catalog::isPublishedCourseTrial;
+        return catalog::publishedCourseTrialMinutes;
     }
 
     @Bean

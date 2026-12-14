@@ -158,8 +158,8 @@ export function describeServiceArrangement(
     ],
     visits: plan.visits.map((visit) => ({
       visitNo: visit.visitNo,
-      date: formatMonthDay(visit.plannedDate),
-      label: `第 ${visit.visitNo} 次 ${formatMonthDay(visit.plannedDate)}`,
+      date: formatMonthDay(visit.plannedDate) + (visit.arrivalTime ? ' ' + visit.arrivalTime.slice(0, 5) : ''),
+      label: `第 ${visit.visitNo} 次 ${formatMonthDay(visit.plannedDate)}${visit.arrivalTime ? ' ' + visit.arrivalTime.slice(0, 5) : ''}`,
     })),
   }
 }

@@ -166,7 +166,7 @@ class ReservationPersistenceMapperSqlTest {
 
         assertThat(reservable)
                 .contains("service.availability IN ('AVAILABLE', 'RESERVABLE')")
-                .contains("service.primary_action IN ('CONSULT', 'RESERVE', 'REQUEST_QUOTE')")
+                .contains("service.primary_action = 'RESERVE'")
                 .contains("inspection_service_booking_item item")
                 .contains("item.status = 'ACTIVE'");
     }

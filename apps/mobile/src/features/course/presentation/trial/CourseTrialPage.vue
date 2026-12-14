@@ -8,9 +8,7 @@ import { formatCoursePrice, formatLessonLength } from '../../application/course-
 import { useCourseTrialState } from '../../application/course-trial-state'
 import { courseApi } from '../../data/course-api-client'
 
-// 课程试听 (board CourseTrial, opened from 体验中心 “课程试听”, the course detail's 先试听 and
-// 我的课程): the trial lessons of one course, playable without buying or signing in. Watching a
-// trial is not recorded as progress. 报名 leads to the course detail with its 报名 sheet.
+// Course previews are public. Only a player event can record a signed-in user's visit.
 const props = defineProps<{
   target: { courseId: string } | { experienceItemId: string } | null
 }>()
@@ -19,7 +17,7 @@ const emit = defineEmits<{
   back: []
   buy: [courseId: string]
   detail: [courseId: string]
-  play: []
+  play: [experienceItemId: string | null]
 }>()
 
 const { state, load } = useCourseTrialState(courseApi.loadTrial)
@@ -28,12 +26,8 @@ const playback = ref<'idle' | 'playing' | 'failed'>('idle')
 
 const trial = computed(() => (state.value.kind === 'ready' ? state.value.trial : null))
 const current = computed(() => trial.value?.lessons.find((lesson) => lesson.lessonId === currentId.value) ?? trial.value?.lessons[0] ?? null)
-const source = computed(() => (trial.value && current.value
-  ? current.value.playUrl
-  : null))
-const poster = computed(() => (trial.value
-  ? trial.value.coverImage?.url ?? null
-  : null))
+const source = computed(() => current.value?.playUrl ?? null)
+const poster = computed(() => trial.value?.coverImage?.url ?? null)
 const title = computed(() => (trial.value ? `${trial.value.title.replace(/\s*线上课$/, '')}试听` : '课程试听'))
 
 watch(trial, loaded => {
@@ -70,7 +64,7 @@ watch(() => props.target, target => { void load(target) }, { immediate: true })
           :autoplay="true"
           controls
           data-testid="course-trial-video"
-          @play="emit('play')"
+          @play="emit('play', trial.experienceItemId)"
           @error="playback = 'failed'"
         />
         <template v-else>
@@ -83,7 +77,6 @@ watch(() => props.target, target => { void load(target) }, { immediate: true })
               <LineIcon name="play" :size="18" :stroke-width="2" color="#ffffff" />
               <text>{{ playback === 'failed' ? '重新播放' : '开始试听' }}</text>
             </button>
-            <text v-else class="course-trial__pending">课程视频待授权素材</text>
           </view>
         </template>
       </view>
@@ -239,14 +232,6 @@ button::after {
   background: #ff6a00;
   font-size: 14px;
   font-weight: 500;
-}
-
-.course-trial__pending {
-  margin-top: 6px;
-  padding: 2px 10px;
-  border: 1px dashed rgba(255, 255, 255, 0.6);
-  border-radius: 6px;
-  font-size: 12px;
 }
 
 .course-trial__scroll {

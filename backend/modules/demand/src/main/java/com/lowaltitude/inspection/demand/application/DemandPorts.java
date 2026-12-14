@@ -34,6 +34,12 @@ public final class DemandPorts {
 
         /** 这家服务商服务的城市；没有服务商资料时为空集。 */
         Set<String> citiesServed(UUID providerId);
+
+        /** 在当前写事务内核对在售服务、服务城市及接收机构。 */
+        Optional<InquiryService> inquiryService(UUID serviceId, String cityCode, String type);
+    }
+
+    public record InquiryService(UUID serviceId, String title, String type, UUID providerId, String providerName) {
     }
 
     /**
@@ -83,7 +89,8 @@ public final class DemandPorts {
             Integer reportHours,
             Integer archiveDays,
             java.time.LocalDate firstVisitDate,
-            List<ChosenLine> lines
+            List<ChosenLine> lines,
+            UUID sourceServiceId
     ) {
     }
 

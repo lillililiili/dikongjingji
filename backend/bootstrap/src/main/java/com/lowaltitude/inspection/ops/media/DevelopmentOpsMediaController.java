@@ -90,6 +90,12 @@ public final class DevelopmentOpsMediaController {
                 UNION ALL
                 SELECT 1 FROM experience_item WHERE type = 'RECORDED_DEMO' AND status = 'PUBLISHED'
                   AND video_url IN (SELECT url FROM urls)
+                UNION ALL
+                SELECT 1 FROM course_lesson l JOIN course c ON c.id = l.course_id
+                    WHERE l.trial AND l.video_url IN (SELECT url FROM urls)
+                      AND c.status = 'LISTED' AND c.delivery_mode = 'ONLINE'
+                      AND NOT EXISTS (SELECT 1 FROM identity_organization o
+                                      WHERE o.id = c.organization_id AND o.listing_suspended)
             )
             """;
 

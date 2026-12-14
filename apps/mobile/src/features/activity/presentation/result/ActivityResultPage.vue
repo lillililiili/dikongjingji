@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import { openHomeChannel } from '@/app-shell/navigation/home-entry'
+import { EXPERIENCE_PREVIEW_ENABLED } from '@/features/experience/application/experience-preview'
 import { ApiRequestError } from '@/shared/http/public-api-request'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
@@ -249,9 +250,9 @@ watch(() => [props.refreshKey, props.accessToken, props.enrollmentId], () => { v
           <text class="result__next-sub">想继续练习，可以看看这些</text>
         </view>
         <view class="result__next-grid">
-          <button class="result__next-link" data-testid="activity-result-experience" @click="openHomeChannel('EXPERIENCE')">
-            <LineIcon name="screenPlay" :size="20" color="#ff6a00" :stroke-width="1.8" />
-            <text>在线体验</text>
+          <button v-if="EXPERIENCE_PREVIEW_ENABLED" class="result__next-link" data-testid="activity-result-experience" @click="openHomeChannel('EXPERIENCE')">
+            <LineIcon name="pin" :size="20" color="#ff6a00" :stroke-width="1.8" />
+            <text>场馆预约</text>
           </button>
           <button class="result__next-link" data-testid="activity-result-mall" @click="openHomeChannel('MALL')">
             <LineIcon d="M6 8h12l-1 12H7zM9 8V6a3 3 0 0 1 6 0v2" :size="20" color="#ff6a00" :stroke-width="1.8" />

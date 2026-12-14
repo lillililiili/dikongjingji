@@ -256,15 +256,14 @@ watch(() => [props.courseId, props.accessToken, props.refreshKey], () => { void 
 
         <view v-if="detail.trialLessonCount > 0" class="course-detail__try" data-testid="course-detail-try">
           <view class="course-detail__try-head">
-            <text class="course-detail__try-title">先试听，再决定</text>
-            <text class="course-detail__try-note">试听不会自动下单</text>
+            <text class="course-detail__try-title">课程试听</text>
+            <text class="course-detail__try-note">{{ detail.trialLessonCount }} 节可试听</text>
           </view>
           <view class="course-detail__try-actions">
             <button class="course-detail__try-pill course-detail__try-pill--on" data-testid="course-detail-trial" @click="openTrial">
-              课程试听
+              免费试听
             </button>
           </view>
-          <text class="course-detail__try-copy">先试看前 {{ detail.trialLessonCount }} 节课程内容，再决定是否报名</text>
         </view>
 
         <view class="course-detail__card">
@@ -375,7 +374,7 @@ watch(() => [props.courseId, props.accessToken, props.refreshKey], () => { void 
           data-testid="course-detail-bar-trial"
           @click="openTrial"
         >
-          先试听
+          免费试听
         </button>
         <button
           :class="['course-detail__bar-main', { 'course-detail__bar-main--off': action.kind === 'none' }]"
@@ -670,8 +669,7 @@ button::after {
   font-weight: 700;
 }
 
-.course-detail__try-note,
-.course-detail__try-copy {
+.course-detail__try-note {
   color: #536178;
   font-size: 12px;
 }

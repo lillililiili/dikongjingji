@@ -24,7 +24,9 @@ async function expectSlideDestination(page: Page, slide: Slide): Promise<void> {
     return
   }
   if (slide.targetType === 'CHANNEL') {
-    await expect(page.getByTestId('home-channel-' + slide.targetId.toLowerCase())).toHaveClass(/home-header__channel--active/)
+    const channel = slide.targetId === 'EXPERIENCE' ? 'activity' : slide.targetId.toLowerCase()
+    await expect(page.getByTestId('home-channel-' + channel)).toHaveClass(/home-header__channel--active/)
+    if (slide.targetId === 'EXPERIENCE') await expect(page.getByTestId('venue-channel')).toBeVisible()
   } else {
     await expect(page).toHaveURL(url => url.hash.includes(slide.targetId) && url.hash.includes('cityCode=370500'))
   }
@@ -45,14 +47,13 @@ async function assertNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 test.describe('首页改版', () => {
-  test('HOME-001 频道行显示推荐和三个业务频道', async ({ page }) => {
+  test('HOME-001 首页显示三个频道，赛事研学默认进入活动报名', async ({ page }) => {
     await openHome(page)
 
     await expect(page.locator('.home-header__channel')).toHaveText([
       '推荐',
       '专业服务',
       '赛事研学',
-      '体验',
     ])
     await expect(page.getByTestId('home-search-input')).toContainText(
       '搜索无人机、机器人、配件',
@@ -61,6 +62,7 @@ test.describe('首页改版', () => {
     // Every channel has its own content now, so no placeholder is left.
     await page.getByTestId('home-channel-activity').click()
     await expect(page.getByTestId('activity-channel')).toBeVisible()
+    await expect(page.getByTestId('activity-section-venues')).toHaveText('场馆预约')
     await expect(page.getByTestId('home-channel-placeholder')).toHaveCount(0)
     await expect(page.getByTestId('home-channel-mall')).toHaveCount(0)
   })
@@ -97,9 +99,10 @@ test.describe('首页改版', () => {
       await page.getByTestId('home-channel-recommend').click()
       await swipeCarouselTo(page, experience.id)
       await page.getByTestId('home-carousel-slide-' + experience.id).click()
-      await expect(page.getByTestId('home-channel-experience')).toHaveClass(
+      await expect(page.getByTestId('home-channel-activity')).toHaveClass(
         /home-header__channel--active/,
       )
+      await expect(page.getByTestId('venue-channel')).toBeVisible()
     })
   })
 
@@ -149,12 +152,13 @@ test.describe('首页改版', () => {
     await expect(page.locator('[data-testid^="home-feed-product-"]').first()).toBeVisible()
   })
 
-  test('HOME-006 从顶部仍可进入巡检和体验频道', async ({ page }) => {
+  test('HOME-006 从顶部仍可进入巡检和赛事研学下的场馆预约', async ({ page }) => {
     await openHome(page)
     await page.getByTestId('home-channel-service').click()
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
-    await page.getByTestId('home-channel-experience').click()
-    await expect(page.getByTestId('experience-channel')).toBeVisible()
+    await page.getByTestId('home-channel-activity').click()
+    await page.getByTestId('activity-section-venues').click()
+    await expect(page.getByTestId('venue-channel')).toBeVisible()
     await page.getByTestId('home-channel-recommend').click()
     await page.getByTestId('home-cart').click()
     await expect(page).toHaveURL(/pages\/cart\/index$/)

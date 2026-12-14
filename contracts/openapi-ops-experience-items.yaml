@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: 线上体验运营
-  version: 2.0.0
-  description: 平台运营维护录播演示、软件试用和课程试听项目。1.2.0 增加无关联草稿删除；无法核实发布历史的旧草稿保留。1.1.0（2026-11-30）改动记录的 action 加 IMPORT（批量导入 05f 表写入）。公开读取、客户记录及试用见 openapi-experience.yaml，实际课程试听见 openapi-course.yaml。
+  version: 2.1.0
+  description: 平台运营维护商品录播演示和课程试听。录播发布需有视频和已上架商品；课程试听发布需有记录时长和可播放试听课节的已上架在线课程。05f 批量导入沿用同一发布条件，新项目先存草稿，再在编辑页补充媒体或课程。仅计时的软件试用保留历史维护，停止新建、发布与导入。客户历史记录见 openapi-experience.yaml，课程播放见 openapi-course.yaml。
 security:
   - bearerAuth: []
 paths:
@@ -39,7 +39,7 @@ paths:
         - {in: query, name: keyword, schema: {type: string, maxLength: 60}}
       responses:
         '200':
-          description: 最多 40 个已发布商品、已上架在线课程或带 HTTPS 素材的已发布视频；视频可选用其素材地址。
+          description: 最多 40 个已发布商品、有可播放试听课节的已上架在线课程或带 HTTPS 素材的已发布视频；视频可选用其素材地址。
           content:
             application/json:
               schema:
@@ -92,7 +92,7 @@ paths:
         '400': {description: 字段格式无效，或字段与项目类型不符。}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '409': {description: 版本、课程绑定或状态冲突，重新获取项目。}
+        '409': {description: 版本、课程绑定或状态冲突；新建或发布仅计时软件试用时返回 OPS_SOFTWARE_TRIAL_RETIRED。}
         '422': {description: 发布缺少介绍、封面或类型必需字段，见 details.missing；或关联商品无效。}
 components:
   securitySchemes:

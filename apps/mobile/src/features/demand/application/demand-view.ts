@@ -123,7 +123,7 @@ export function describeDemandLine(demand: Demand): string {
   }
 }
 
-export type DemandCardAction = 'EDIT' | 'DELETE' | 'CANCEL' | 'VIEW' | 'QUOTES' | 'REPUBLISH' | 'ORDER' | 'INSPECTION_BOOKING'
+export type DemandCardAction = 'EDIT' | 'DELETE' | 'CANCEL' | 'VIEW' | 'QUOTES' | 'REPUBLISH' | 'ORDER' | 'INSPECTION_FULFILLMENT'
 
 export interface DemandCardButton {
   action: DemandCardAction
@@ -132,7 +132,7 @@ export interface DemandCardButton {
 }
 
 export interface DemandCardView {
-  kind: '需求单' | '草稿'
+  kind: '需求单' | '服务询价' | '草稿'
   publisher: string
   statusText: string
   tone: DemandTone
@@ -157,24 +157,24 @@ export function describeDemandCard(demand: Demand, serviceOrdersOpen = false): D
     if (demand.deletable) buttons.push({ action: 'DELETE', label: '删除', primary: false })
     buttons.push({ action: open, label: demand.editable ? '继续填写' : '查看需求', primary: true })
   } else if (demand.status === 'OPEN') {
-    if (demand.cancellable) buttons.push({ action: 'CANCEL', label: '取消需求', primary: false })
-    buttons.push({ action: 'VIEW', label: '查看需求', primary: false })
+    if (demand.cancellable) buttons.push({ action: 'CANCEL', label: demand.sourceService ? '取消询价' : '取消需求', primary: false })
+    buttons.push({ action: 'VIEW', label: demand.sourceService ? '查看询价' : '查看需求', primary: false })
   } else if (demand.status === 'QUOTED') {
     open = 'QUOTES'
-    if (demand.cancellable) buttons.push({ action: 'CANCEL', label: '取消需求', primary: false })
-    buttons.push({ action: 'QUOTES', label: '比选报价', primary: true })
+    if (demand.cancellable) buttons.push({ action: 'CANCEL', label: demand.sourceService ? '取消询价' : '取消需求', primary: false })
+    buttons.push({ action: 'QUOTES', label: demand.sourceService ? '查看报价' : '比选报价', primary: true })
   } else if (demand.status === 'CHOSEN') {
     open = 'QUOTES'
     if (serviceOrdersOpen && demand.serviceOrderId) buttons.push({ action: 'ORDER', label: '查看订单', primary: false })
     buttons.push({ action: 'QUOTES', label: '查看报价', primary: false })
     const next = resolveDemandFollowUp(demand, serviceOrdersOpen)
-    if (next.kind === 'INSPECTION_BOOKING') buttons.push({ action: next.kind, label: next.label, primary: true })
+    if (next.kind === 'INSPECTION_FULFILLMENT') buttons.push({ action: next.kind, label: next.label, primary: true })
   } else {
-    buttons.push({ action: 'VIEW', label: '查看需求', primary: false })
+    buttons.push({ action: 'VIEW', label: demand.sourceService ? '查看询价' : '查看需求', primary: false })
     buttons.push({ action: 'REPUBLISH', label: '重新发布', primary: false })
   }
   return {
-    kind: demand.status === 'DRAFT' ? '草稿' : '需求单',
+    kind: demand.status === 'DRAFT' ? '草稿' : demand.sourceService ? '服务询价' : '需求单',
     publisher: describeDemandPublisher(demand.publisher),
     statusText: DEMAND_STATUS_LABELS[demand.status],
     tone: demandTone(demand.status),
@@ -388,12 +388,12 @@ export function describeDemandChoiceFailure(failure: DemandChoiceFailureInput | 
 
 export type DemandFollowUp =
   | { kind: 'ORDER'; serviceOrderId: string }
-  | { kind: 'INSPECTION_BOOKING'; label: string }
+  | { kind: 'INSPECTION_FULFILLMENT'; label: string }
   | { kind: 'UNAVAILABLE'; title: string; text: string }
 
 export function resolveDemandFollowUp(demand?: Demand | null, serviceOrdersOpen = false): DemandFollowUp {
   if (demand?.type === 'INSPECTION' && demand.status === 'CHOSEN' && (demand.chosen || demand.inspectionReservationId)) {
-    return { kind: 'INSPECTION_BOOKING', label: demand.inspectionReservationId ? '查看巡检预约' : '填写巡检预约' }
+    return { kind: 'INSPECTION_FULFILLMENT', label: demand.inspectionReservationId ? '查看履约进度' : '完善现场信息' }
   }
   if (serviceOrdersOpen && demand?.serviceOrderId) return { kind: 'ORDER', serviceOrderId: demand.serviceOrderId }
   return {
@@ -409,9 +409,14 @@ export function demandMakesServiceOrder(demand: Pick<Demand, 'type'>, serviceOrd
 }
 
 // The text of the 选择此报价 sheet.
-export function demandChoiceText(demand: Pick<Demand, 'type'>, quote: DemandQuote, serviceOrdersOpen: boolean): string {
+export function demandChoiceText(demand: Pick<Demand, 'type' | 'sourceService'>, quote: DemandQuote, serviceOrdersOpen: boolean): string {
+  if (demand.sourceService) {
+    const price = formatDemandAmount(quote.amountMinor)
+    const next = demandMakesServiceOrder(demand, serviceOrdersOpen) ? '接受后生成服务订单，确认服务方案后付款。' : '接受报价时无需付款。'
+    return `「${demand.sourceService.title}」报价 ${price}（方案 v${quote.version}）。${next}`
+  }
   const head = `总价 ${formatDemandAmount(quote.amountMinor)}（方案 v${quote.version}）。选定后不能再选别家，其余报价会标为未选中。`
-  if (demand.type === 'INSPECTION') return `${head}选定后可填写巡检预约，提交预约时无需付款。`
+  if (demand.type === 'INSPECTION') return `${head}选定后按本报价建立履约单，补齐现场信息后由服务商安排进场。选定时无需付款。`
   return demandMakesServiceOrder(demand, serviceOrdersOpen)
     ? `${head}选定后生成服务订单，服务商出方案后由你确认并一次付清。`
     : `${head}选定不产生费用，方案确认和付款还没有开通。`

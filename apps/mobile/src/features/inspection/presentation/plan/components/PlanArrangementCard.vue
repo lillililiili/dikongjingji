@@ -57,7 +57,7 @@ defineProps<{ arrangement: PlanArrangementView }>()
 
 .plan-arrangement__dates {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(76px, max-content));
   gap: 6px;
 }
 

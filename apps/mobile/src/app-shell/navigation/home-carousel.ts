@@ -39,5 +39,5 @@ export function homeCarouselTarget(destination: PromotionDestination, cityCode: 
 
 export function availableInClosedCity(destination: PromotionDestination): boolean {
   return destination.type === 'PRODUCT' || destination.type === 'CATEGORY'
-    || (destination.type === 'CHANNEL' && (destination.id === 'MALL' || destination.id === 'EXPERIENCE'))
+    || (destination.type === 'CHANNEL' && destination.id === 'MALL')
 }

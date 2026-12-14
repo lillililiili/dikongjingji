@@ -72,8 +72,9 @@ class ExperienceCatalogReadServiceTest {
         assertInvalid(() -> service.findExperienceItem(null));
 
         store.itemDetail = new ExperienceItemDetailRow(
-                itemId, "SOFTWARE_TRIAL", "图形化编程软件试用", null, null, true, null, 25, null);
+                itemId, "COURSE_TRIAL", "课程试听", null, null, true, null, 25, null);
         assertThat(service.findExperienceItem(itemId).trialMinutes()).isEqualTo(25);
+        assertThat(service.publishedCourseTrialMinutes(itemId)).hasValue(25);
     }
 
     @Test
@@ -426,7 +427,7 @@ class ExperienceCatalogReadServiceTest {
         }
 
         @Override
-        public List<ProductVenueRow> findProductVenues(UUID productId, String cityCode, int limit) {
+        public List<ProductVenueRow> findProductVenues(UUID productId, String cityCode, OffsetDateTime now, OffsetDateTime bookingWindowEnd, int limit) {
             this.productCity = cityCode;
             this.productVenueLimit = limit;
             return productVenues;

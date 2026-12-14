@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onLoad, onReady, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import { openHomeChannel } from '@/app-shell/navigation/home-entry'
+import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
+import { buildCourseTrialUrl as buildCoursePlaybackUrl } from '@/features/course/navigation/course-routes'
+import CourseUnavailable from '@/features/course/presentation/shared/CourseUnavailable.vue'
 import { experienceCityCode } from '@/features/experience/application/experience-city'
 import { EXPERIENCE_PREVIEW_ENABLED } from '@/features/experience/application/experience-preview'
 import {
@@ -23,13 +26,23 @@ const recordId = ref<string | null>(null)
 const accessToken = ref<string | null>(null)
 const refreshKey = ref(0)
 const shown = ref(false)
+const redirectFailed = ref(false)
+
+function openPlayer(): void {
+  if (!COURSE_PREVIEW_ENABLED || !experienceId.value || recordId.value) return
+  redirectFailed.value = false
+  uni.redirectTo({
+    url: buildCoursePlaybackUrl({ experienceItemId: experienceId.value }),
+    fail: () => { redirectFailed.value = true },
+  })
+}
 
 function goBack(): void {
   if (getCurrentPages().length > 1) {
     uni.navigateBack()
     return
   }
-  openHomeChannel('EXPERIENCE')
+  openHomeChannel('RECOMMEND')
 }
 
 function openLogin(): void {
@@ -54,11 +67,12 @@ onShow(() => {
   refreshKey.value += 1
   shown.value = true
 })
+onReady(openPlayer)
 </script>
 
 <template>
   <TrialPage
-    v-if="EXPERIENCE_PREVIEW_ENABLED && shown && experienceId"
+    v-if="EXPERIENCE_PREVIEW_ENABLED && shown && experienceId && recordId"
     trial-type="COURSE_TRIAL"
     :experience-id="experienceId"
     :record-id="recordId"
@@ -68,8 +82,16 @@ onShow(() => {
     @login="openLogin"
     @open-records="openRecords"
     @open-product="openProduct"
-    @open-channel="openHomeChannel('EXPERIENCE')"
   />
-  <OnlineExperienceUnavailable v-else-if="!EXPERIENCE_PREVIEW_ENABLED" />
-  <ExperienceLinkMissing v-else-if="shown" />
+  <OnlineExperienceUnavailable v-else-if="recordId && !EXPERIENCE_PREVIEW_ENABLED" />
+  <CourseUnavailable v-else-if="!recordId && !COURSE_PREVIEW_ENABLED" />
+  <ExperienceLinkMissing v-else-if="shown && !experienceId" />
+  <view v-else-if="shown && !recordId" class="trial-forward">
+    <text>{{ redirectFailed ? '暂时无法打开课程试听' : '正在打开课程试听…' }}</text>
+    <button v-if="redirectFailed" size="mini" @click="openPlayer">重新打开</button>
+  </view>
 </template>
+
+<style scoped>
+.trial-forward { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 64px 20px; color: #526275; }
+</style>

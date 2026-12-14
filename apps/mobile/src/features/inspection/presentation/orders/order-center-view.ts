@@ -252,7 +252,7 @@ export function getInspectionOrderStageText(order: InspectionOrderSummary): stri
 }
 
 export function getInspectionOrderScheduleText(order: InspectionOrderSummary): string {
-  if (!hasSeveralVisits(order)) return order.preferredServiceDate
+  if (!hasSeveralVisits(order)) return order.preferredServiceDate ?? (order.nextVisitDate ? formatMonthDay(order.nextVisitDate) : '进场日期由服务商安排')
   const progress = `${order.visitCount} 次中已验收 ${order.acceptedVisitCount ?? 0} 次`
   return order.nextVisitDate
     ? `${progress} · 下次 ${formatMonthDay(order.nextVisitDate)}`

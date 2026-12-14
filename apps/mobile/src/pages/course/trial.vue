@@ -16,15 +16,14 @@ const loaded = ref(false)
 
 let recording = false
 
-async function recordExperiencePlay(): Promise<void> {
-  const entry = target.value
-  if (!EXPERIENCE_PREVIEW_ENABLED || !entry || !('experienceItemId' in entry) || recording) return
+async function recordExperiencePlay(experienceItemId: string | null): Promise<void> {
+  if (!EXPERIENCE_PREVIEW_ENABLED || !experienceItemId || recording) return
   const token = getBookingAuthContext().getAccessToken()
   if (!token) return
   recording = true
   try {
     // The server reuses an active trial on subsequent plays.
-    await experienceRecordApi.startTrial(token, entry.experienceItemId)
+    await experienceRecordApi.startTrial(token, experienceItemId)
   } catch {
     uni.showToast({ title: '试听记录未保存，重新播放可重试', icon: 'none' })
   } finally {
@@ -34,7 +33,8 @@ async function recordExperiencePlay(): Promise<void> {
 
 function goBack(): void {
   if (getCurrentPages().length > 1) uni.navigateBack()
-  else openHomeChannel('EXPERIENCE')
+  else if (target.value && 'courseId' in target.value) uni.redirectTo({ url: buildCourseDetailUrl(target.value.courseId) })
+  else openHomeChannel('RECOMMEND')
 }
 
 function openBuy(courseId: string): void {

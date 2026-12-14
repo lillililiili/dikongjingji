@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import IconTile from '@/shared/ui/IconTile.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
@@ -7,44 +7,42 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 import { EXPERIENCE_PREVIEW_ENABLED } from '../../application/experience-preview'
 import {
   productExperienceVenueDevicesUrl,
-  resolveProductExperiencePill,
+  resolveProductExperienceTarget,
   type ProductExperiencePill,
+  type ProductExperienceWay,
   type ProductExperienceView,
 } from '../../application/product-experience'
 
-// 先体验，再决定 on a product page (R6-2). Sizes and colours follow the boards PdFull and PdRental.
 const props = defineProps<{
   view: ProductExperienceView
   cityCode: string
-  // The sheet's subtitle (board ExpPick: 编程机器人探索套装 · 体验结束不会自动下单).
   productName?: string
 }>()
 
-const pickerOpen = ref(false)
+const selected = ref<ProductExperiencePill | null>(null)
+const pickerTitle = computed(() => selected.value?.way === 'VENUE' ? '选择预约场馆' : '选择演示视频')
+watch(() => props.view, () => { selected.value = null })
 
-// Board ExpPick `ways`: what each way is, its colours and its line icon.
 const WAY_STYLES = {
   RECORDED_DEMO: { bg: '#e6f0ff', ink: '#1d63c4', d: 'M5 5h14v14H5zM10 9l5 3-5 3z' },
   VENUE: { bg: '#fff0e3', ink: '#ba470b', d: 'M4 20h16M6 20V9l6-4 6 4v11M10 20v-5h4v5' },
 } as const
 
-const ways = computed(() => props.view.pills.map((pill) => ({ pill, style: WAY_STYLES[pill.way] })))
-
-function go(pill: ProductExperiencePill): void {
-  const action = resolveProductExperiencePill(pill, props.cityCode, EXPERIENCE_PREVIEW_ENABLED)
+function go(way: ProductExperienceWay, targetId: string): void {
+  const action = resolveProductExperienceTarget(way, targetId, props.cityCode, EXPERIENCE_PREVIEW_ENABLED)
   if (action.kind === 'NAVIGATE') {
-    pickerOpen.value = false
+    selected.value = null
     uni.navigateTo({ url: action.url })
   }
 }
 
 function openPill(pill: ProductExperiencePill): void {
-  if (EXPERIENCE_PREVIEW_ENABLED) openPicker()
-  else go(pill)
+  if (pill.targets.length === 1) go(pill.way, pill.targets[0].targetId)
+  else selected.value = pill
 }
 
-function openPicker(): void {
-  pickerOpen.value = true
+function openPrimary(): void {
+  if (props.view.pills[0]) openPill(props.view.pills[0])
 }
 
 function openVenueDevices(): void {
@@ -52,20 +50,19 @@ function openVenueDevices(): void {
   if (url) uni.navigateTo({ url })
 }
 
-defineExpose({ openPicker })
+defineExpose({ openPrimary })
 </script>
 
 <template>
   <view class="try-first" data-testid="product-try-first">
     <view class="try-first__heading">
-      <text class="try-first__title">先体验，再决定</text>
-      <text class="try-first__note">体验结束不会自动下单</text>
+      <text class="try-first__title">商品体验</text>
     </view>
     <view class="try-first__ways">
       <button
-        v-for="pill in view.pills"
+        v-for="(pill, index) in view.pills"
         :key="pill.way"
-        :class="['try-first__way', { 'try-first__way--highlighted': pill.highlighted }]"
+        :class="['try-first__way', { 'try-first__way--highlighted': index === 0 }]"
         :data-testid="`product-try-first-${pill.way}`"
         @click="openPill(pill)"
       >
@@ -77,36 +74,34 @@ defineExpose({ openPicker })
       <text class="try-first__link" data-testid="product-try-first-devices" @click="openVenueDevices">馆内展示设备</text>
     </view>
 
-    <template v-if="pickerOpen">
-      <view class="pick__mask" aria-label="关闭" data-testid="experience-pick-mask" @click="pickerOpen = false" />
-      <view class="pick" role="dialog" aria-modal="true" aria-label="选择体验方式" data-testid="experience-pick">
+    <template v-if="selected">
+      <view class="pick__mask" aria-label="关闭" data-testid="experience-pick-mask" @click="selected = null" />
+      <view class="pick" role="dialog" aria-modal="true" :aria-label="pickerTitle" data-testid="experience-pick">
         <view class="pick__head">
           <view class="pick__titles">
-            <text class="pick__title">选择体验方式</text>
-            <text class="pick__subtitle">{{ productName ? `${productName} · ` : '' }}体验结束不会自动下单</text>
+            <text class="pick__title">{{ pickerTitle }}</text>
+            <text v-if="productName" class="pick__subtitle">{{ productName }}</text>
           </view>
-          <button class="pick__close" aria-label="关闭" data-testid="experience-pick-close" @click="pickerOpen = false">
+          <button class="pick__close" aria-label="关闭" data-testid="experience-pick-close" @click="selected = null">
             <LineIcon name="close" :size="20" color="#536178" :stroke-width="2" />
           </button>
         </view>
         <view class="pick__ways">
           <button
-            v-for="(way, index) in ways"
-            :key="way.pill.way"
+            v-for="(target, index) in selected.targets"
+            :key="target.targetId"
             :class="['pick__way', { 'pick__way--first': index === 0 }]"
-            :data-testid="`experience-pick-${way.pill.way}`"
-            @click="go(way.pill)"
+            :data-testid="`experience-pick-${target.targetId}`"
+            @click="go(selected.way, target.targetId)"
           >
-            <IconTile :bg="way.style.bg" :ink="way.style.ink" :d="way.style.d" :size="44" :icon-size="22" />
+            <IconTile v-bind="WAY_STYLES[selected.way]" :size="44" :icon-size="22" />
             <view class="pick__copy">
               <view class="pick__name-row">
-                <text class="pick__name">{{ way.pill.label }}</text>
+                <text class="pick__name">{{ target.title }}</text>
               </view>
-              <text class="pick__desc">{{ way.pill.title }}</text>
-              <text v-if="way.pill.meta" class="pick__meta">{{ way.pill.meta }}</text>
+              <text v-if="target.meta" class="pick__meta">{{ target.meta }}</text>
             </view>
           </button>
-          <text v-if="view.venueId" class="pick__fine">到馆场次和价格可在场馆页查看。</text>
         </view>
       </view>
     </template>
@@ -136,12 +131,6 @@ defineExpose({ openPicker })
   font-size: 16px;
   font-weight: 700;
   white-space: nowrap;
-}
-
-.try-first__note {
-  min-width: 0;
-  color: #536178;
-  font-size: 12px;
 }
 
 .try-first__ways {
@@ -297,34 +286,11 @@ defineExpose({ openPicker })
 .pick__name {
   font-size: 16px;
   font-weight: 700;
-  white-space: nowrap;
-}
-
-
-
-
-
-.pick__desc {
-  color: #536178;
-  font-size: 13px;
-  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
 .pick__meta {
   color: #627187;
   font-size: 12px;
-}
-
-
-
-.pick__fine {
-  display: flex;
-  padding: 12px;
-  flex-direction: column;
-  border-radius: 10px;
-  color: #536178;
-  background: #f5f7fc;
-  font-size: 12px;
-  line-height: 1.7;
 }
 </style>

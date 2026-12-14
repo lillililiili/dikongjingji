@@ -16,7 +16,7 @@ onMounted(list.load)
 </script>
 
 <template>
-  <PageSection title="线上体验项目" description="维护 App 体验频道中的录播演示、软件试用和课程试听。" traced>
+  <PageSection title="线上体验项目" description="商品录播演示在关联商品详情展示，课程试听从课程详情进入。" traced>
     <template #actions><el-button type="primary" @click="edit={item:null}">新建项目</el-button></template>
     <el-form inline @submit.prevent="list.search()">
       <el-form-item label="标题"><el-input v-model="list.filters.keyword" clearable maxlength="60" @clear="list.search()" /></el-form-item>
@@ -31,7 +31,7 @@ onMounted(list.load)
     <PagedTable :items="list.items.value" :total="list.total.value" :page="list.page.value" :size="list.size.value" :loading="list.loading.value"
       :error="list.error.value" row-key="id" empty-text="没有符合条件的体验项目" @change-page="list.changePage" @change-size="list.changeSize" @retry="list.load()">
       <el-table-column label="项目名称" min-width="210"><template #default="{row}"><el-button link type="primary" @click="edit={item:row as OnlineItem}">{{ row.title }}</el-button></template></el-table-column>
-      <el-table-column label="类型" width="110"><template #default="{row}">{{ types[row.type as ItemType] }}</template></el-table-column>
+      <el-table-column label="类型" width="148"><template #default="{row}">{{ types[row.type as ItemType] }}</template></el-table-column>
       <el-table-column label="状态" width="95"><template #default="{row}"><el-tag :type="publishStatusTag(row.status)">{{ publishStatusLabel(row.status) }}</el-tag></template></el-table-column>
       <el-table-column prop="productName" label="关联商品" min-width="140" />
       <el-table-column prop="courseName" label="试听课程" min-width="140" />

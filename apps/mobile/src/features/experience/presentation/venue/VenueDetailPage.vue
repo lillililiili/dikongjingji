@@ -2,7 +2,7 @@
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 
-import { openHomeChannel } from '@/app-shell/navigation/home-entry'
+import { openHomeVenues } from '@/app-shell/navigation/home-entry'
 import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
 import FavoriteButton from '@/features/favorite/presentation/FavoriteButton.vue'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
@@ -243,7 +243,7 @@ function goBack(): void {
     uni.navigateBack()
     return
   }
-  openHomeChannel('EXPERIENCE')
+  openHomeVenues(cityCode)
 }
 
 onLoad((query) => {
@@ -279,13 +279,13 @@ onShow(() => {
 
     <view v-else-if="state.kind === 'missing'" class="venue-detail__state" data-testid="venue-detail-missing">
       <text class="venue-detail__state-title">场馆不存在或已下线</text>
-      <text class="venue-detail__state-copy">可以回到体验频道看看其他场馆</text>
+      <text class="venue-detail__state-copy">可以查看本市的其他场馆</text>
       <button
         class="venue-detail__state-action"
         data-testid="venue-detail-to-channel"
-        @click="openHomeChannel('EXPERIENCE')"
+        @click="openHomeVenues(cityCode)"
       >
-        去体验频道
+        查看其他场馆
       </button>
     </view>
 

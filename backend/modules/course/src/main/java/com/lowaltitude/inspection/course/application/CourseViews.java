@@ -93,7 +93,8 @@ record CourseTrialView(
         int lessonCount,
         CoursePriceView price,
         boolean purchasable,
-        List<CourseTrialLessonView> lessons
+        List<CourseTrialLessonView> lessons,
+        UUID experienceItemId
 ) {
 }
 

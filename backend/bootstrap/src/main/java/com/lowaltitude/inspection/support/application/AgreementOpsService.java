@@ -64,6 +64,7 @@ public class AgreementOpsService {
         String doc = type(input.doc());
         String version = OpsText.required(input.version(), 40, "version");
         String title = OpsText.required(input.title(), 160, "title");
+        if (input.effectiveOn() == null) throw new OpsException(Error.DATE_REQUIRED);
         if (input.sections() == null || input.sections().size() > 80) throw new IllegalArgumentException("章节应在 80 项以内");
         boolean creating = id == null;
         UUID target = creating ? UUID.randomUUID() : id;
@@ -138,6 +139,7 @@ public class AgreementOpsService {
 
     enum Error implements OpsError {
         MISSING(404, OpsError.NOT_FOUND, "协议版本不存在"),
+        DATE_REQUIRED(400, "OPS_AGREEMENT_DATE_REQUIRED", "请选择生效日期后再保存草稿"),
         CONFLICT(409, OpsError.VERSION_CONFLICT, "协议已被修改，请刷新后重试"),
         PUBLISHED(409, "OPS_AGREEMENT_IMMUTABLE", "已发布版本已留档，请新建版本"),
         VERSION_TAKEN(409, "OPS_AGREEMENT_VERSION_TAKEN", "该类型已使用这个版本号"),

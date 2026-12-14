@@ -1,7 +1,6 @@
 package com.lowaltitude.inspection.application.reservation;
 
 import java.time.LocalDate;
-import java.util.List;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.demand.application.DemandException;
@@ -12,25 +11,21 @@ import com.lowaltitude.inspection.demand.infrastructure.persistence.DemandBookin
 import com.lowaltitude.inspection.demand.infrastructure.persistence.DemandMapper;
 import com.lowaltitude.inspection.demand.infrastructure.persistence.DemandMapper.DemandRow;
 import com.lowaltitude.inspection.identity.domain.CurrentSubject;
-import com.lowaltitude.inspection.infrastructure.persistence.InspectionDemandServiceMapper;
-import com.lowaltitude.inspection.infrastructure.persistence.InspectionDemandServiceMapper.BookableService;
+import com.lowaltitude.inspection.application.reservation.ReservationApplicationService.SiteDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 客户补齐作业位置、时段和联系人后，为已选巡检报价创建一笔标准 M04 预约。 */
+/** 选定报价时已建立需求履约单。补齐现场资料后进入巡检执行流程。 */
 @Service
 public class InspectionDemandBookingService {
     private final DemandMapper demands;
     private final DemandBookingMapper links;
-    private final InspectionDemandServiceMapper providers;
     private final ReservationApplicationService reservations;
 
     public InspectionDemandBookingService(DemandMapper demands, DemandBookingMapper links,
-                                         InspectionDemandServiceMapper providers,
                                          ReservationApplicationService reservations) {
         this.demands = demands;
         this.links = links;
-        this.providers = providers;
         this.reservations = reservations;
     }
 
@@ -40,12 +35,12 @@ public class InspectionDemandBookingService {
         Quote q = requireChosen(demand);
         return new Context(demand.id(), DemandType.INSPECTION.label() + "需求", demand.cityCode(), demand.address(),
                 demand.scopeText(), demand.note(), demand.dueDate(), q.quoteId(), q.quoteVersion(), q.providerId(),
-                q.providerName(), q.amountMinor(), q.summary(), providers.findBookable(q.providerId(), demand.cityCode()),
+                q.providerName(), q.amountMinor(), q.summary(), demand.cityName(), q.longitude(), q.latitude(), q.scheduleText(), q.durationDays(), q.deliverablesText(), q.firstVisitDate(),
                 demand.inspectionReservationId());
     }
 
     @Transactional
-    public Result book(CurrentSubject customer, UUID demandId, UUID key, CreateReservationCommand command) {
+    public Result book(CurrentSubject customer, UUID demandId, UUID key, SiteDetails site) {
         UUID accountId = customer.subjectId();
         demands.lockAccount(accountId);
         DemandRow demand = demands.lockDemand(accountId, demandId);
@@ -54,7 +49,7 @@ public class InspectionDemandBookingService {
         if (previousDemand != null && !previousDemand.equals(demandId)) {
             throw new DemandException(Error.IDEMPOTENCY_CONFLICT);
         }
-        String hash = ReservationApplicationService.digest(command);
+        String hash = site.digest();
         var existing = links.findLink(demandId);
         if (existing != null) {
             if (!hash.equals(existing.requestHash())) {
@@ -62,14 +57,28 @@ public class InspectionDemandBookingService {
             }
             return new Result(reservations.read(customer, existing.reservationId()), false);
         }
-        if (!demand.cityCode().equals(command.cityCode()) || command.serviceId() == null
-                || providers.lockBookable(q.providerId(), demand.cityCode(), command.serviceId()) == null) {
+        if (!links.lockEligibleProvider(q.providerId())) {
             throw new DemandException(Error.BOOKING_SERVICE_UNAVAILABLE);
         }
-        // 转预约键只作用于这个接口；标准预约另用内部键，防止误绑定同账号使用同一客户端键创建的普通预约。
-        UUID id = reservations.create(accountId, UUID.randomUUID(), command).id();
-        links.insert(demandId, id, q, accountId, key, hash);
+        UUID id = reservations.createForChosenQuote(accountId, q.providerId(), q.summary(), demand.cityCode(),
+                site, demand.note(), hash);
+        if (links.attachSite(demandId, id, accountId, key, hash) != 1) {
+            throw new DemandException(Error.BOOKING_CONFLICT);
+        }
         return new Result(reservations.read(customer, id), true);
+    }
+
+    @Transactional(readOnly = true)
+    public Result replayLegacy(CurrentSubject customer, UUID demandId, UUID key, CreateReservationCommand command) {
+        requireChosen(demands.findDemand(customer.subjectId(), demandId));
+        var owner = links.findDemandByKey(customer.subjectId(), key);
+        if (owner != null && !owner.equals(demandId)) throw new DemandException(Error.IDEMPOTENCY_CONFLICT);
+        var old = links.findLink(demandId);
+        if (old == null) throw new DemandException(Error.FULFILLMENT_CLIENT_OUTDATED);
+        if (!old.requestHash().equals(ReservationApplicationService.digest(command))) {
+            throw new DemandException(Error.BOOKING_CONFLICT);
+        }
+        return new Result(reservations.read(customer, old.reservationId()), false);
     }
 
     private Quote requireChosen(DemandRow demand) {
@@ -89,7 +98,9 @@ public class InspectionDemandBookingService {
 
     public record Context(UUID demandId, String title, String cityCode, String address, String scope, String note,
                           LocalDate dueDate, UUID quoteId, int quoteVersion, UUID providerId, String providerName,
-                          long amountMinor, String summary, List<BookableService> services, UUID reservationId) { }
+                          long amountMinor, String summary, String cityName, Double longitude, Double latitude,
+                          String scheduleText, int durationDays, String deliverablesText,
+                          LocalDate firstVisitDate, UUID reservationId) { }
 
     public record Result(ReservationDetails reservation, boolean created) { }
 }

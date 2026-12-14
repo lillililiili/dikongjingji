@@ -32,7 +32,7 @@ public class PromotionTargets {
     private static final int VENUE_DAY_COUNT = 7;
     private static final List<Option> CHANNELS = List.of(
             option("MALL", "商城", "商城商品列表"), option("SERVICE", "专业服务", "专业服务频道"),
-            option("ACTIVITY", "赛事研学", "赛事研学频道"), option("EXPERIENCE", "体验", "体验频道"));
+            option("ACTIVITY", "赛事研学", "活动报名"), option("EXPERIENCE", "场馆预约", "赛事研学 · 场馆预约"));
     private static final List<Option> CATEGORIES = List.of(
             option("ROBOT", "机器人", "商城分类"), option("PARTS", "配件", "商城分类"),
             option("RENTAL", "租赁", "商城分类"), option("DRONE", "无人机", "商城分类"),
@@ -92,7 +92,7 @@ public class PromotionTargets {
         boolean open = scope.localServicesOpen();
         if (type == Type.CHANNEL) {
             return matches(CHANNELS, id, keyword).stream()
-                    .filter(channel -> open || channel.id().equals("MALL") || channel.id().equals("EXPERIENCE"))
+                    .filter(channel -> open || channel.id().equals("MALL"))
                     .toList();
         }
         if (!open && type != Type.CATEGORY && type != Type.PRODUCT) return List.of();

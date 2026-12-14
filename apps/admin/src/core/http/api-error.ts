@@ -106,6 +106,7 @@ const MESSAGES: Record<string, string> = {
   OPS_VENUE_PROJECT_NOT_DELETABLE: '请先停用该项目，并确认没有待付款或未结束的预约后再删除',
   OPS_VENUE_DEVICE_NOT_DELETABLE: '请先停用该展示设备后再删除',
   OPS_EXPERIENCE_DRAFT_NOT_DELETABLE: '请先下线体验项目，并确认未被未删除的课程作为试听入口关联后再删除',
+  OPS_SOFTWARE_TRIAL_RETIRED: '仅计时的软件试用已停止开放，您可以查看历史项目。',
   OPS_MAP_PLACE_NOT_DELETABLE: '请先停用常用地点后再删除',
   // 发现内容与首页轮播（openapi-ops-content.yaml、openapi-ops-home-promotions.yaml）
   OPS_CONTENT_AUTHOR_INVALID: '作者、发布方或发布商家要是在用的服务商或商家；案例不能由平台发布',
@@ -131,7 +132,7 @@ const MESSAGES: Record<string, string> = {
   OPS_COURSE_NOT_DELETABLE: '请先下架课程，并确认没有未到期学习中的学员或上线中的试听入口后再删除',
   OPS_COURSE_ORGANIZATION_NOT_QUALIFIED: '开课机构的资质还没审核通过，暂时不能上架；请先在“机构与资质”里审核',
   OPS_COURSE_ORGANIZATION_UNKNOWN: '开课机构不存在、已停用，或不是服务商、平台机构',
-  OPS_COURSE_EXPERIENCE_TAKEN: '这个体验中心试听入口已经给了别的课程',
+  OPS_COURSE_EXPERIENCE_TAKEN: '这个试听记录项目已经绑定到其他课程',
   OPS_COURSE_LESSON_IN_USE: '要删的课时已经有人学过，不能删；可以改标题、时长和视频',
   // 商家资料审核（openapi-ops-merchant-profile.yaml）
   OPS_MERCHANT_PROFILE_REVIEW_CLOSED: '这一版已经审核过或被新提交的一版替换了，请刷新后再看',

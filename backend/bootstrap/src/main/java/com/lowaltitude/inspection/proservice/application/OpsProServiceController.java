@@ -124,14 +124,15 @@ public final class OpsProServiceController {
             List<String> steps,
             List<String> guarantees,
             Integer version,
-            String warrantyText
+            String warrantyText,
+            String primaryAction
     ) {
 
         ServiceDraft draft() {
             return new ServiceDraft(providerId, type, categoryCode, title, summary, priceMode, priceAmountMinor,
                     priceUnit, priceNote, coverUrl, sortOrder, cityCodes, tags, facets, capabilities,
                     lines(priceRows), scopes, lines(outputs), lines(serviceModes), lines(terms), steps, guarantees,
-                    warrantyText);
+                    warrantyText, primaryAction);
         }
 
         private static List<LineDraft> lines(List<LineRequest> requests) {

@@ -238,6 +238,21 @@ test('运营上传的发现视频发布后可在 App 播放、跳转，撤回后
     expect((await request.head(guest)).status()).toBe(404)
     expect((await request.get(guest, range)).status()).toBe(404)
     expect((await request.get(media + '/' + clip.fileName, { headers })).status()).toBe(200)
+
+    // The same upload becomes a guest-playable lesson only while this course offers it for free.
+    psql(`UPDATE course_lesson SET trial=true WHERE course_id='${course}'`)
+    expect((await request.get(guest, range)).status()).toBe(206)
+    await page.goto('/#/pages/course/detail?courseId=' + course)
+    await page.getByTestId('course-detail-trial').click()
+    await page.getByTestId('course-trial-play').click()
+    const preview = page.locator('video')
+    await expect(preview).toHaveAttribute('src', guest)
+    await expect.poll(() => preview.evaluate(el => (el as HTMLVideoElement).currentTime)).toBeGreaterThan(0)
+    psql(`UPDATE course_lesson SET trial=false WHERE course_id='${course}'`)
+    expect((await request.get(guest, range)).status()).toBe(404)
+    await page.goto('/#/pages/course/detail?courseId=' + course)
+    await expect(page.getByText('付费课程视频验收', { exact: true }).first()).toBeVisible()
+    await expect(page.getByTestId('course-detail-trial')).toHaveCount(0)
   } finally {
     psql(`DELETE FROM course WHERE id='${course}'`)
     if (id && uuid.test(id)) psql(`BEGIN; DELETE FROM content_ops_change WHERE subject_type='VIDEO' AND subject_id='${id}';

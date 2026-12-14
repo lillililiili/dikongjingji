@@ -5,7 +5,7 @@ import { ApiRequestError, errorMessageWithTrace } from '@/core/http/api-error'
 import { newIdempotencyKey } from '@/core/http/api-client'
 import MediaField from '@/core/ops/MediaField.vue'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
-import { formFor, onlineExperienceApi, types, type Choice, type ItemStatus, type OnlineItem } from './online-experience-api'
+import { formFor, onlineExperienceApi, publishableTypes, types, type Choice, type ItemStatus, type OnlineItem } from './online-experience-api'
 
 const props = defineProps<{ item: OnlineItem|null }>()
 const emit = defineEmits<{ close: [], saved: [] }>()
@@ -20,8 +20,9 @@ const products = ref<Choice[]>([])
 const courses = ref<Choice[]>([])
 const videos = ref<Choice[]>([])
 const trial = computed(() => ['SOFTWARE_TRIAL','COURSE_TRIAL'].includes(form.value.type))
+const legacySoftware = computed(() => form.value.type === 'SOFTWARE_TRIAL')
 const versions = { PRODUCT: 0, COURSE: 0, VIDEO: 0 }
-const missingLabels: Record<string,string> = { coverUrl:'封面',summary:'介绍',videoUrl:'录播视频',trialMinutes:'试用时长',courseId:'含可播放试听课节的已上架课程' }
+const missingLabels: Record<string,string> = { coverUrl:'封面',summary:'介绍',videoUrl:'录播视频',productId:'已上架的关联商品',trialMinutes:'试听时长',courseId:'含可播放试听课节的已上架课程' }
 
 async function choices(kind: 'PRODUCT'|'COURSE'|'VIDEO', keyword: string) {
   const seq = ++versions[kind]
@@ -73,7 +74,10 @@ onMounted(() => { void choices('PRODUCT',''); void choices('COURSE','') })
   <el-dialog :model-value="true" :title="saved ? '编辑线上体验' : '新建线上体验'" width="min(720px, 95vw)" :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy" @close="emit('close')">
     <el-form label-position="top" :disabled="busy" @submit.prevent>
       <el-form-item label="项目标题" required><el-input v-model="form.title" maxlength="120" show-word-limit /></el-form-item>
-      <el-form-item label="项目类型"><el-select v-model="form.type" :disabled="!!saved && saved.status!=='DRAFT'" @change="setType"><el-option v-for="(name,k) in types" :key="k" :value="k" :label="name" /></el-select></el-form-item>
+      <el-form-item label="项目类型"><el-select v-model="form.type" :disabled="!!saved && saved.status!=='DRAFT'" @change="setType">
+        <el-option v-for="(name,k) in publishableTypes" :key="k" :value="k" :label="name" />
+        <el-option v-if="legacySoftware" value="SOFTWARE_TRIAL" :label="types.SOFTWARE_TRIAL" disabled />
+      </el-select></el-form-item>
       <el-form-item label="介绍"><el-input v-model="form.summary" type="textarea" maxlength="200" show-word-limit /></el-form-item>
       <el-form-item label="封面"><MediaField v-model="form.coverUrl" :disabled="busy" /></el-form-item>
       <el-form-item v-if="form.type==='RECORDED_DEMO'" label="录播视频">
@@ -83,17 +87,17 @@ onMounted(() => { void choices('PRODUCT',''); void choices('COURSE','') })
           <el-option v-for="o in videos" :key="o.id" :value="o.mediaUrl!" :label="o.name" />
         </el-select>
       </el-form-item>
-      <el-form-item v-if="trial" label="试用时长（分钟）"><el-input-number v-model="form.trialMinutes" :min="1" :max="43200" :precision="0" /></el-form-item>
+      <el-form-item v-if="trial" :label="legacySoftware ? '历史试用时长（分钟）' : '试听时长（分钟）'"><el-input-number v-model="form.trialMinutes" :disabled="legacySoftware" :min="1" :max="43200" :precision="0" /></el-form-item>
       <el-form-item v-if="form.type==='COURSE_TRIAL'" label="试听课程"><el-select v-model="form.courseId" filterable remote clearable :empty-values="[null,undefined,'']" :value-on-clear="null"
         :remote-method="(q:string)=>choices('COURSE',q)" placeholder="搜索已上架的线上课程"><el-option v-for="o in courses" :key="o.id" :value="o.id" :label="o.name" /></el-select></el-form-item>
-      <el-form-item label="关联商品"><el-select v-model="form.productId" filterable remote clearable :empty-values="[null,undefined,'']" :value-on-clear="null" :remote-method="(q:string)=>choices('PRODUCT',q)" placeholder="搜索已发布商品">
+      <el-form-item :label="form.type==='RECORDED_DEMO' ? '展示演示的商品（发布必选）' : '关联商品'"><el-select v-model="form.productId" filterable remote clearable :empty-values="[null,undefined,'']" :value-on-clear="null" :remote-method="(q:string)=>choices('PRODUCT',q)" placeholder="搜索已发布商品">
         <el-option v-for="o in products" :key="o.id" :value="o.id" :label="o.name" /></el-select></el-form-item>
       <el-form-item label="展示顺序"><el-input-number v-model="form.sortOrder" :min="0" :max="100000" :precision="0" /></el-form-item>
     </el-form>
     <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon><el-button v-if="stale" @click="reload">读取最新版本</el-button></el-alert>
     <template #footer><el-button :disabled="busy" @click="emit('close')">关闭</el-button>
       <el-button v-if="saved?.status==='PUBLISHED'" type="danger" plain :disabled="busy||stale" @click="submit('OFFLINE')">下架</el-button>
-      <el-button v-if="saved && saved.status!=='PUBLISHED'" type="success" :disabled="busy||stale" @click="submit('PUBLISHED')">发布</el-button>
+      <el-button v-if="saved && saved.status!=='PUBLISHED' && !legacySoftware" type="success" :disabled="busy||stale" @click="submit('PUBLISHED')">发布</el-button>
       <el-button type="primary" :loading="busy" :disabled="stale" @click="submit(saved?.status??'DRAFT')">{{saved?'保存修改':'保存草稿'}}</el-button>
     </template>
   </el-dialog>

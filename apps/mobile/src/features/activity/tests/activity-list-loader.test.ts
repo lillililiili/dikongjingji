@@ -98,6 +98,22 @@ describe('activity list loader', () => {
     expect(state().items.map((item) => item.activityId)).toEqual(['a', 'b', 'c'])
   })
 
+  it('keeps the browsed pages while returning from venues but resets them for a different city', async () => {
+    const other = { ...QUERY, cityCode: '370100' }
+    const { loader, state } = setup(async (query, number) => page([query.cityCode + '-' + number], number === 1, number))
+    await loader.reload(QUERY)
+    await loader.loadMore()
+    const returning = loader.reload(QUERY, true)
+    expect(state().status).toBe('ready')
+    expect(state().items.map(item => item.activityId)).toEqual(['370500-1', '370500-2'])
+    await returning
+    expect(state().items).toHaveLength(2)
+    const changing = loader.reload(other, true)
+    expect(state().items).toEqual([])
+    await changing
+    expect(state().items.map(item => item.activityId)).toEqual(['370100-1'])
+  })
+
   it('lets only the latest reload write the list', async () => {
     const first = deferred<ActivityPage>()
     const second = deferred<ActivityPage>()

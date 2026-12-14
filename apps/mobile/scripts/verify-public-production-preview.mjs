@@ -25,8 +25,6 @@ if (process.argv.length > (nativeRelease ? 4 : 3) || !['h5', 'app'].includes(pla
   throw new Error('Expected h5, app or app --native')
 }
 const outputPath = resolve(mobileRoot, process.env.UNI_OUTPUT_DIR || `dist/build/${platform}`)
-// Home channels that open with a release switch, by the label the bundle carries.
-const homeChannels = { ACTIVITY: '赛事研学', EXPERIENCE: '体验' }
 const textExtensions = new Set(['.css', '.html', '.js', '.json'])
 
 function readProductionPreviewFlag() {
@@ -93,17 +91,11 @@ function buildPublicProductionBundle(flags) {
 function checkHomeChannels(output, flags) {
   const problems = []
   if (/code:"MALL",label:"商城",searchPlaceholder:/.test(output)) problems.push('The old mall home tab is still present.')
-  for (const [key, label] of Object.entries(homeChannels)) {
-    const pattern = new RegExp(`code:"${key}",label:"${label}",searchPlaceholder:"[^"]*",publiclyAvailable:(!0|!1|true|false)`)
-    const match = pattern.exec(output)
-    if (!match) {
-      problems.push(`home channel ${key} not found in the bundle (update homeChannels in this script)`)
-      continue
-    }
-    const shown = match[1] === '!0' || match[1] === 'true'
-    if (shown !== flags.features[key]) {
-      problems.push(`home channel ${key} is ${shown ? 'public' : 'hidden'} but its release switch is ${flags.features[key] ? 'on' : 'off'}`)
-    }
+  if (/code:"EXPERIENCE",label:"体验",searchPlaceholder:/.test(output)) problems.push('The old experience home tab is still present.')
+  const match = /code:"ACTIVITY",label:"赛事研学",searchPlaceholder:"[^"]*",publiclyAvailable:(!0|!1|true|false)/.exec(output)
+  if (!match) problems.push('The 赛事研学 home channel definition is missing from the bundle.')
+  else if ((match[1] === '!0' || match[1] === 'true') !== (flags.features.ACTIVITY || flags.features.EXPERIENCE)) {
+    problems.push('The 赛事研学 home channel must be available when either activities or venues are enabled.')
   }
   return problems
 }

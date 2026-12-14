@@ -383,6 +383,8 @@ describe('inspection authentication session', () => {
     }) => options.success({
       statusCode: 200,
       data: {
+        primaryAction: 'RESERVE',
+        availability: 'RESERVABLE',
         serviceId: 'service-id',
         category: { name: '电力巡检' },
         name: '输电线路无人机巡检',

@@ -6,7 +6,7 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 import { cityClosedTitle, type CityOpening } from '../../application/city-opening'
 
 // Board CityClosed, under the home head: the city's 筹备中 card with 切换到 a city that is open and
-// 开通后通知我, then 全国可用 — 线上体验, 全国发货商品, 线上课程 — which work in every city.
+// 开通后通知我, then nationwide products and courses.
 const props = defineProps<{
   cityName: string
   // PREPARING (筹备中) or CLOSED (未开通), from the city directory.
@@ -19,13 +19,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   switchCity: []
   notify: []
-  open: [target: 'EXPERIENCE' | 'MALL' | 'COURSE']
+  open: [target: 'MALL' | 'COURSE']
 }>()
 
 const HOUSE_ICON = 'M4 20h16M6 20V9l6-4 6 4v11M10 20v-5h4v5'
 
 const NATIONWIDE = [
-  { key: 'EXPERIENCE', title: '线上体验', text: '录播演示、软件试用、课程试听', background: '#e2f6ed', color: '#159a70', icon: 'M4 5h16v11H4zM8 20h8M12 16v4M10 8.5l4 2.5-4 2.5z' },
   { key: 'MALL', title: '全国发货商品', text: '厂家或授权经销商直发', background: '#fff0e3', color: '#ff6a00', icon: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.5 1.5 0 1 0 0-.1M17 19a1.5 1.5 0 1 0 0-.1' },
   { key: 'COURSE', title: '线上课程', text: '理论课与编程课，可跨城学习', background: '#e6f0ff', color: '#2f80ed', icon: 'M4 6l8-3 8 3-8 3zM7 8v5c0 1.5 2.5 3 5 3s5-1.5 5-3V8' },
 ] as const
@@ -51,7 +50,7 @@ const switchLabel = computed(() => (props.openCityName ? `切换到${shortName(p
       </view>
       <text v-if="!compact" class="city-closed__title" data-testid="city-closed-title">{{ title }}</text>
       <text class="city-closed__text">本地活动、场馆和本地现货暂未上线。</text>
-      <text class="city-closed__text">全国发货商品和线上体验可以正常使用。</text>
+      <text class="city-closed__text">你可以继续浏览全国发货商品和线上课程。</text>
       <view class="city-closed__actions">
         <button v-if="openCityName" class="city-closed__switch" data-testid="city-closed-switch" @click="emit('switchCity')">{{ switchLabel }}</button>
         <button class="city-closed__notify" data-testid="city-closed-notify" @click="emit('notify')">开通后通知我</button>

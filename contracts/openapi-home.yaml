@@ -4,6 +4,7 @@ info:
   version: 1.4.0
   description: >-
     1.4.0 adds format=2 for city-eligible, scheduled business destinations and poster layouts.
+    CHANNEL/EXPERIENCE keeps its legacy wire value and opens the venue booking section of 赛事研学 in an open city.
     1.3.0 expands HomeSlide.target to include MALL and SERVICE alongside ACTIVITY and EXPERIENCE.
     1.2.2 adds guest reads for operator images used in published records and streaming for published discovery videos in local development.
     1.2.1 adds the inspection image directory to the local development media route.

@@ -139,6 +139,8 @@ public class DemandService {
             }
             return new DemandCreated(read(accountId, replayed.id()), false);
         }
+        DemandPorts.InquiryService source = normalized.sourceServiceId() == null ? null
+                : requireInquiryService(normalized.sourceServiceId(), normalized.type().name(), normalized.cityCode(), normalized.invited());
         DemandPublisher who = publisher == null ? DemandPublisher.personal() : publisher;
         OffsetDateTime now = now();
         UUID demandId = UUID.randomUUID();
@@ -146,6 +148,9 @@ public class DemandService {
                 normalized.type().name(), normalized.cityCode(), normalized.cityName(), normalized.address(),
                 normalized.scope(), normalized.dueDate(), normalized.budgetMin(), normalized.budgetMax(),
                 normalized.note(), normalized.quoteScope().name(), idempotencyKey, requestHash, now);
+        if (source != null) {
+            mapper.setInquirySource(demandId, source.serviceId(), source.title(), source.providerId(), source.providerName());
+        }
         writeLists(demandId, normalized);
         mapper.insertEvent(demandId, null, "CREATED", accountId, null, null, now);
         if (submit) {
@@ -163,6 +168,15 @@ public class DemandService {
         if (!DemandStatus.DRAFT.name().equals(row.status())) {
             throw new DemandException(Error.STATE_INVALID);
         }
+        if (!Objects.equals(row.sourceServiceId(), normalized.sourceServiceId())) {
+            if (row.sourceServiceId() == null || normalized.sourceServiceId() != null || !draft.clearSourceService()) {
+                throw new DemandException(Error.INQUIRY_TARGET_CHANGED);
+            }
+            mapper.setInquirySource(demandId, null, null, null, null);
+        } else if (row.sourceServiceId() != null && (!row.type().equals(normalized.type().name())
+                || !row.sourceProviderId().equals(normalized.invited().get(0)))) {
+            throw new DemandException(Error.INQUIRY_TARGET_CHANGED);
+        }
         OffsetDateTime now = now();
         mapper.updateDraft(demandId, accountId, normalized.type().name(), normalized.cityCode(),
                 normalized.cityName(), normalized.address(), normalized.scope(), normalized.dueDate(),
@@ -177,9 +191,20 @@ public class DemandService {
     /** 提交草稿。已经提交过的再提交一次没有变化。 */
     @Transactional
     public DemandView submit(UUID accountId, UUID demandId) {
+        return submit(accountId, demandId, null);
+    }
+
+    @Transactional
+    public DemandView submit(UUID accountId, UUID demandId, Integer expectedVersion) {
         requireAccount(accountId);
         DemandRow row = requireOwn(mapper.lockDemand(accountId, demandId));
         if (DemandStatus.DRAFT.name().equals(row.status())) {
+            if (expectedVersion != null && expectedVersion != row.version()) {
+                throw new DemandException(Error.VERSION_CONFLICT);
+            }
+            if (row.sourceServiceId() != null) {
+                requireInquiryService(row.sourceServiceId(), row.type(), row.cityCode(), List.of(row.sourceProviderId()));
+            }
             submitLocked(accountId, row, now());
         }
         return read(accountId, demandId);
@@ -205,11 +230,11 @@ public class DemandService {
         if (mapper.findDeliverables(List.of(row.id())).isEmpty()) {
             throw new DemandException(Error.INCOMPLETE, "deliverables");
         }
-        if (DemandQuoteScope.INVITE.name().equals(row.quoteScope())) {
+        if (row.sourceServiceId() == null && DemandQuoteScope.INVITE.name().equals(row.quoteScope())) {
             List<UUID> invited = mapper.findInvitations(List.of(row.id())).stream()
                     .map(InvitationRow::providerId)
                     .toList();
-            Set<UUID> serving = providers.providersIn(row.cityCode()).stream()
+            Set<UUID> serving = providersIn(row.cityCode(), DemandType.valueOf(row.type())).stream()
                     .map(Provider::providerId)
                     .collect(Collectors.toSet());
             if (invited.isEmpty() || invited.size() > MAX_INVITATIONS || !serving.containsAll(invited)) {
@@ -263,12 +288,12 @@ public class DemandService {
 
     /** 我的需求：status 为空时全部（含草稿）。 */
     @Transactional(readOnly = true)
-    public DemandPageView list(UUID accountId, String statusCode, int page, int size) {
+    public DemandPageView list(UUID accountId, String statusCode, Boolean serviceInquiry, int page, int size) {
         requireAccount(accountId);
         requirePage(page, size);
         String status = parse(statusCode, DemandStatus::valueOf, "demand status").map(Enum::name).orElse(null);
-        long total = mapper.countDemands(accountId, status);
-        List<DemandRow> rows = mapper.findDemandPage(accountId, status, size, Math.multiplyExact(page - 1, size));
+        long total = mapper.countDemands(accountId, status, serviceInquiry);
+        List<DemandRow> rows = mapper.findDemandPage(accountId, status, serviceInquiry, size, Math.multiplyExact(page - 1, size));
         return new DemandPageView(page, size, total, (long) page * size < total, toViews(rows, now()));
     }
 
@@ -335,10 +360,22 @@ public class DemandService {
         if (!city.matches(CITY_CODE_PATTERN)) {
             throw new IllegalArgumentException("city code is invalid");
         }
-        parse(typeCode, DemandType::valueOf, "demand type");
-        return new DemandProviderListView(providers.providersIn(city).stream()
+        DemandType type = parse(typeCode, DemandType::valueOf, "demand type").orElse(null);
+        return new DemandProviderListView(providersIn(city, type).stream()
                 .map(DemandService::toProviderView)
                 .toList());
+    }
+
+    private List<Provider> providersIn(String city, DemandType type) {
+        List<Provider> listed = providers.providersIn(city);
+        if (type != DemandType.INSPECTION) return listed;
+        List<UUID> local = mapper.localInspectionProviders(city);
+        if (local.isEmpty()) return listed;
+        Map<UUID, Provider> byId = new java.util.LinkedHashMap<>();
+        for (Provider provider : listed) byId.put(provider.providerId(), provider);
+        for (Provider provider : providers.find(local)) byId.put(provider.providerId(), provider);
+        return byId.values().stream().sorted(java.util.Comparator.comparing(Provider::name)
+                .thenComparing(Provider::providerId)).toList();
     }
 
     // ---- 客户：选定 ----
@@ -379,8 +416,11 @@ public class DemandService {
         mapper.markChosen(demandId, quoteId, quoteVersion, now);
         mapper.endActiveQuotes(demandId, DemandQuoteStatus.NOT_CHOSEN.name(), now);
         mapper.insertEvent(demandId, quoteId, "CHOSEN", accountId, quoteVersion, quote.amountMinor(), now);
-        // 1.3.0：四类服务选定后在同一个事务里生成通用服务订单（S4-3）；巡检有自己的预约和方案流程，不生成。
-        if (DemandType.valueOf(demand.type()) != DemandType.INSPECTION) {
+        if (DemandType.valueOf(demand.type()) == DemandType.INSPECTION) {
+            if (mapper.openInspectionFulfillment(demandId) != 1) {
+                throw new DemandException(Error.BOOKING_SERVICE_UNAVAILABLE);
+            }
+        } else {
             UUID serviceOrderId = serviceOrders.open(chosenQuote(demand, quote));
             if (serviceOrderId != null) {
                 mapper.linkServiceOrder(demandId, serviceOrderId);
@@ -390,7 +430,8 @@ public class DemandService {
     }
 
     private DemandPorts.ChosenQuote chosenQuote(DemandRow demand, QuoteRow quote) {
-        String providerName = Optional.ofNullable(providerMap(List.of(quote.providerId())).get(quote.providerId()))
+        String providerName = demand.sourceServiceId() != null ? demand.sourceProviderName()
+                : Optional.ofNullable(providerMap(List.of(quote.providerId())).get(quote.providerId()))
                 .map(Provider::name).orElse("服务商");
         List<DemandPorts.ChosenLine> lines = mapper.findQuoteLines(List.of(quote.id())).stream()
                 .map(line -> new DemandPorts.ChosenLine(line.name(), line.quantity(), line.unit(),
@@ -401,7 +442,7 @@ public class DemandService {
                 title(demand), demand.cityCode(), demand.cityName(), demand.address(), demand.scopeText(),
                 demand.dueDate(), quote.amountMinor(), quote.method(), quote.scheduleText(), quote.durationDays(),
                 quote.deliverablesText(), quote.teamText(), quote.nightWorkText(), quote.reportHours(),
-                quote.archiveDays(), quote.firstVisitDate(), lines);
+                quote.archiveDays(), quote.firstVisitDate(), lines, demand.sourceServiceId());
     }
 
     /** 我发布的需求按状态的份数（1.3.0，“需求与报价”页签上的数字）。 */
@@ -409,14 +450,16 @@ public class DemandService {
     public DemandCountsView counts(UUID accountId) {
         requireAccount(accountId);
         Map<String, Long> byStatus = new java.util.HashMap<>();
-        mapper.countByStatus(accountId).forEach(row -> byStatus.put(row.status(), row.count()));
+        var counts = mapper.countByStatus(accountId);
+        counts.forEach(row -> byStatus.put(row.status(), row.count()));
         long total = byStatus.values().stream().mapToLong(Long::longValue).sum();
         return new DemandCountsView(total,
                 byStatus.getOrDefault(DemandStatus.DRAFT.name(), 0L),
                 byStatus.getOrDefault(DemandStatus.OPEN.name(), 0L),
                 byStatus.getOrDefault(DemandStatus.QUOTED.name(), 0L),
                 byStatus.getOrDefault(DemandStatus.CHOSEN.name(), 0L),
-                byStatus.getOrDefault(DemandStatus.CLOSED.name(), 0L));
+                byStatus.getOrDefault(DemandStatus.CLOSED.name(), 0L),
+                counts.stream().mapToLong(DemandMapper.StatusCountRow::serviceInquiries).sum());
     }
 
     // ---- 服务商 ----
@@ -603,7 +646,9 @@ public class DemandService {
             return true;
         }
         return DemandQuoteScope.MATCH.name().equals(demand.quoteScope())
-                && providers.citiesServed(providerId).contains(demand.cityCode());
+                && (providers.citiesServed(providerId).contains(demand.cityCode())
+                    || DemandType.INSPECTION.name().equals(demand.type())
+                       && mapper.localInspectionProviders(demand.cityCode()).contains(providerId));
     }
 
     private static DemandQuoteStatus quoteStatus(QuoteRow row, OffsetDateTime now) {
@@ -611,9 +656,13 @@ public class DemandService {
         return status == DemandQuoteStatus.ACTIVE && !row.validUntil().isAfter(now) ? DemandQuoteStatus.EXPIRED : status;
     }
 
-    /** 需求没有单独的标题字段：用“服务类型 + 需求”，如“巡检需求”。 */
+    private static DemandPorts.InquiryService sourceService(DemandRow row) {
+        return row.sourceServiceId() == null ? null : new DemandPorts.InquiryService(row.sourceServiceId(),
+                row.sourceServiceTitle(), row.type(), row.sourceProviderId(), row.sourceProviderName());
+    }
+
     static String title(DemandRow row) {
-        return DemandType.valueOf(row.type()).label() + "需求";
+        return row.sourceServiceId() == null ? DemandType.valueOf(row.type()).label() + "需求" : row.sourceServiceTitle();
     }
 
     // ---- 转换 ----
@@ -702,7 +751,7 @@ public class DemandService {
                 row.updatedAt(),
                 row.version(),
                 status == DemandStatus.CHOSEN ? row.serviceOrderId() : null,
-                row.inspectionReservationId());
+                row.inspectionReservationId(), row.longitude(), row.latitude(), sourceService(row));
     }
 
     private Map<UUID, List<DemandQuoteLineView>> lineViews(List<UUID> quoteIds) {
@@ -769,7 +818,7 @@ public class DemandService {
                                     quote.archiveDays(),
                                     quote.firstVisitDate()),
                             quote != null && quote.id().equals(row.chosenQuoteId())
-                                    ? row.inspectionReservationId() : null);
+                                    ? row.inspectionReservationId() : null, sourceService(row));
                 })
                 .toList();
     }
@@ -798,6 +847,15 @@ public class DemandService {
     // ---- 校验 ----
 
     /** 草稿的内容：长度、格式、交付物和类型对得上、邀请最多 3 家并且都是有服务商资料的服务商。 */
+    private DemandPorts.InquiryService requireInquiryService(UUID serviceId, String type, String cityCode, List<UUID> invited) {
+        var service = providers.inquiryService(serviceId, cityCode, type)
+                .orElseThrow(() -> new DemandException(Error.INQUIRY_SERVICE_UNAVAILABLE));
+        if (!type.equals(service.type()) || !invited.equals(List.of(service.providerId()))) {
+            throw new DemandException(Error.INQUIRY_TARGET_CHANGED);
+        }
+        return service;
+    }
+
     private Normalized normalize(DemandDraft draft) {
         if (draft == null) {
             throw new IllegalArgumentException("demand is required");
@@ -811,6 +869,12 @@ public class DemandService {
                     .orElseThrow(() -> new IllegalArgumentException("city is not in the platform directory"));
         }
         String address = text(draft.address(), MAX_ADDRESS, "address", false);
+        if ((draft.longitude() == null) != (draft.latitude() == null)
+                || draft.longitude() != null && (address == null || cityCode == null
+                || !Double.isFinite(draft.longitude()) || !Double.isFinite(draft.latitude())
+                || Math.abs(draft.longitude()) > 180 || Math.abs(draft.latitude()) > 90)) {
+            throw new IllegalArgumentException("site coordinates are invalid");
+        }
         String scope = text(draft.scope(), MAX_SCOPE, "scope", false);
         String note = text(draft.note(), MAX_NOTE, "note", true);
         LocalDate dueDate = null;
@@ -847,15 +911,20 @@ public class DemandService {
             if (invited.size() != draft.invitedProviderIds().size() || invited.size() > MAX_INVITATIONS) {
                 throw new IllegalArgumentException("invited providers are invalid");
             }
-            if (!invited.isEmpty() && providers.find(invited).size() != invited.size()) {
+            if (draft.sourceServiceId() == null && !invited.isEmpty() && providers.find(invited).size() != invited.size()) {
                 throw new IllegalArgumentException("invited provider is not a provider");
             }
         }
+        if (draft.sourceServiceId() != null && (cityCode == null
+                || scopeMode != DemandQuoteScope.INVITE || invited.size() != 1 || draft.clearSourceService())) {
+            throw new DemandException(Error.INQUIRY_TARGET_CHANGED);
+        }
         return new Normalized(type, cityCode, cityName, address, scope, dueDate, min, max, deliverables, note,
-                scopeMode, invited);
+                scopeMode, invited, draft.longitude(), draft.latitude(), draft.sourceServiceId());
     }
 
     private void writeLists(UUID demandId, Normalized normalized) {
+        mapper.setSitePoint(demandId, normalized.longitude(), normalized.latitude());
         int sort = 0;
         for (DemandDeliverable deliverable : normalized.deliverables()) {
             mapper.insertDeliverable(demandId, deliverable.name(), sort);
@@ -1022,6 +1091,10 @@ public class DemandService {
                 normalized.quoteScope().name(),
                 normalized.invited().stream().map(UUID::toString).collect(Collectors.joining(",")),
                 Boolean.toString(submit));
+        if (normalized.sourceServiceId() != null) text += "|service:" + normalized.sourceServiceId();
+        if (normalized.longitude() != null) {
+            text += "|" + normalized.longitude() + "|" + normalized.latitude();
+        }
         try {
             return HexFormat.of().formatHex(
                     MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
@@ -1046,7 +1119,10 @@ public class DemandService {
             List<DemandDeliverable> deliverables,
             String note,
             DemandQuoteScope quoteScope,
-            List<UUID> invited
+            List<UUID> invited,
+            Double longitude,
+            Double latitude,
+            UUID sourceServiceId
     ) {
     }
 

@@ -18,7 +18,7 @@ public interface HomeCarouselMapper {
             WHERE city_code = #{city} AND state = 'LIVE' AND live->>'targetType'='CHANNEL'
               AND live->>'layout' IN ('LEGACY','CARD')
               AND EXISTS (SELECT 1 FROM platform_city c WHERE c.city_code=p.city_code AND c.status='ACTIVE'
-                          AND (c.service_status='OPEN' OR live->>'targetId' IN ('MALL','EXPERIENCE')))
+                          AND (c.service_status='OPEN' OR live->>'targetId'='MALL'))
             ORDER BY sort_order, id
             LIMIT 12
             """)

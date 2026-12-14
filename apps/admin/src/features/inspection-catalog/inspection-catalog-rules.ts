@@ -61,9 +61,9 @@ export const AVAILABILITY_OPTIONS: ReadonlyArray<{ value: InspectionAvailability
 ]
 
 export const PRIMARY_ACTION_OPTIONS: ReadonlyArray<{ value: InspectionPrimaryAction, label: string }> = [
-  { value: 'RESERVE', label: '预约' },
-  { value: 'CONSULT', label: '咨询' },
-  { value: 'REQUEST_QUOTE', label: '获取报价' },
+  { value: 'RESERVE', label: '预约服务' },
+  { value: 'CONSULT', label: '咨询服务商' },
+  { value: 'REQUEST_QUOTE', label: '向这家询价' },
   { value: 'NONE', label: '不显示' },
 ]
 

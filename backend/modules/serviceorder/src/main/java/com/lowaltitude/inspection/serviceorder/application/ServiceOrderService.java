@@ -166,7 +166,7 @@ public class ServiceOrderService {
                 opening.title(), opening.cityCode(), opening.cityName(), opening.address(), opening.scope(),
                 opening.dueDate(), opening.amountMinor(), opening.method(), opening.schedule(), opening.durationDays(),
                 opening.deliverables(), opening.team(), opening.nightWork(), opening.reportHours(),
-                opening.archiveDays(), opening.firstVisitDate(), now);
+                opening.archiveDays(), opening.firstVisitDate(), now, opening.sourceServiceId());
         int sort = 0;
         for (OpeningLine line : lines) {
             mapper.insertLine(orderId, sort, line.name(), line.quantity(), line.unit(), line.unitAmountMinor(),
@@ -225,16 +225,29 @@ public class ServiceOrderService {
             throw new ServiceOrderException(Error.STATE_INVALID);
         }
         requireVersion(order, version);
+        long amount;
+        if (order.requestedVisitAt() != null) {
+            if (draft.amountMinor() == null || draft.amountMinor() < 1 || draft.amountMinor() > 10_000_000_000L) {
+                throw new IllegalArgumentException("请填写有效的预约服务费用");
+            }
+            requireFutureVisit(content.schedule());
+            amount = draft.amountMinor();
+        } else {
+            if (draft.amountMinor() != null && !draft.amountMinor().equals(order.amountMinor())) {
+                throw new IllegalArgumentException("服务费用须与已选定报价一致");
+            }
+            amount = order.amountMinor();
+        }
         Integer current = order.planVersion();
         if (current != null) {
             PlanRow latest = mapper.findPlan(orderId, current);
-            if (latest != null && content.sameAs(latest)) {
+            if (latest != null && content.sameAs(latest) && latest.amountMinor() == amount) {
                 return readForProvider(providerId, orderId);
             }
         }
         int next = current == null ? 1 : current + 1;
         OffsetDateTime now = now();
-        mapper.insertPlan(orderId, next, order.amountMinor(), content.schedule(), content.termsText(), content.note(),
+        mapper.insertPlan(orderId, next, amount, content.schedule(), content.termsText(), content.note(),
                 operatorId, now);
         if (mapper.setPlan(orderId, next, now) != 1) {
             throw new ServiceOrderException(Error.STATE_INVALID);
@@ -265,6 +278,9 @@ public class ServiceOrderService {
         requireVersion(order, version);
         if (!planVersion.equals(order.planVersion())) {
             throw new ServiceOrderException(Error.PLAN_CHANGED);
+        }
+        if (order.requestedVisitAt() != null) {
+            requireFutureVisit(mapper.findPlan(orderId, planVersion).scheduleText());
         }
         if (!agreed) {
             throw new ServiceOrderException(Error.TERMS_NOT_AGREED);
@@ -745,7 +761,7 @@ public class ServiceOrderService {
                         customer(row), new ServiceOrderProviderView(row.providerId(), row.providerName(),
                                 reviewed.contains(row.providerId())),
                         row.amountMinor(), row.planVersion(), row.paidAt(), row.latestDeliveryAt(), row.createdAt(),
-                        row.updatedAt()))
+                        row.updatedAt(), row.requestedVisitAt()))
                 .toList();
         return new ServiceOrderPageView(page, size, total, (long) page * size < total, items);
     }
@@ -756,6 +772,9 @@ public class ServiceOrderService {
         List<ServiceOrderLineView> lines = mapper.findLines(orderId).stream()
                 .map(ServiceOrderService::line)
                 .toList();
+        if (order.requestedVisitAt() != null && order.amountMinor() != null) {
+            lines = List.of(new ServiceOrderLineView(DEFAULT_LINE_NAME, null, null, null, order.amountMinor()));
+        }
         PlanRow planRow = order.planVersion() == null ? null : mapper.findPlan(orderId, order.planVersion());
         ServiceOrderPlanView plan = planRow == null ? null : new ServiceOrderPlanView(
                 planRow.planVersion(), planRow.amountMinor(), planRow.scheduleText(), terms(planRow.termsText()),
@@ -814,7 +833,7 @@ public class ServiceOrderService {
                 order.dueDate(),
                 order.amountMinor(),
                 lines,
-                new ServiceOrderQuoteView(order.quoteId(), order.quoteVersion(), order.quoteMethod(),
+                order.quoteId() == null ? null : new ServiceOrderQuoteView(order.quoteId(), order.quoteVersion(), order.quoteMethod(),
                         order.quoteSchedule(), order.quoteDurationDays(), order.quoteDeliverables(), order.quoteTeam(),
                         order.quoteNightWork(), order.quoteReportHours(), order.quoteArchiveDays(),
                         order.quoteFirstVisitDate()),
@@ -831,7 +850,7 @@ public class ServiceOrderService {
                 actions(orderId, status, forProvider, collectable),
                 order.createdAt(),
                 order.updatedAt(),
-                order.version());
+                order.version(), order.sourceServiceId(), order.requestedVisitAt());
     }
 
     private ServiceOrderActionsView actions(UUID orderId, ServiceOrderStatus status, boolean forProvider, boolean collectable) {
@@ -899,6 +918,19 @@ public class ServiceOrderService {
             return schedule.equals(row.scheduleText()) && termsText().equals(row.termsText())
                     && Objects.equals(note, row.note());
         }
+    }
+
+    private void requireFutureVisit(String schedule) {
+        try {
+            var format = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm")
+                    .withResolverStyle(java.time.format.ResolverStyle.STRICT);
+            if (java.time.LocalDateTime.parse(schedule, format).atZone(BEIJING).toInstant().isAfter(clock.instant())) {
+                return;
+            }
+        } catch (java.time.format.DateTimeParseException ignored) {
+            // All direct reservations need an agreed local date and time.
+        }
+        throw new IllegalArgumentException("请确认未来的服务时间（北京时间，年-月-日 时:分）");
     }
 
     static PlanContent normalizePlan(PlanDraft draft) {
@@ -998,11 +1030,11 @@ public class ServiceOrderService {
         }
     }
 
-    private String displayName(UUID accountId) {
+    String displayName(UUID accountId) {
         return truncate(people.displayName(accountId).filter(name -> !name.isBlank()).orElse("客户"), 80);
     }
 
-    private String newOrderNo(OffsetDateTime now) {
+    String newOrderNo(OffsetDateTime now) {
         String day = now.atZoneSameInstant(BEIJING).format(ORDER_NO_DATE);
         for (int attempt = 0; attempt < 5; attempt++) {
             String candidate = "SV" + day + String.format("%06d", random.nextInt(1_000_000));
@@ -1088,7 +1120,7 @@ public class ServiceOrderService {
         return value.length() > max ? value.substring(0, max) : value;
     }
 
-    private OffsetDateTime now() {
+    OffsetDateTime now() {
         return OffsetDateTime.ofInstant(Instant.now(clock), ZoneOffset.UTC);
     }
 }

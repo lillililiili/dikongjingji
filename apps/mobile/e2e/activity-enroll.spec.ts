@@ -145,6 +145,7 @@ test.describe('免费活动报名', () => {
     await page.goto('/#/pages/home/index')
     await expect(page.getByTestId('home-city')).toContainText('东营')
     await page.getByTestId('home-channel-activity').click()
+    await expect(page.getByTestId('activity-section-enrollments')).toHaveAttribute('aria-pressed', 'true')
     await page.getByTestId(`activity-card-${OPEN_DAY_ID}`).click()
     await expect(page.getByTestId('activity-detail-title')).toHaveText(activity.title)
     const seats = page.getByTestId(`activity-session-${OPEN_DAY_SESSION}`).locator('.activity-detail__session-seats')

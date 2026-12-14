@@ -9,7 +9,8 @@ import type { AgreementDoc } from '@/features/settings/domain/agreement'
 import { buildAgreementUrl } from '@/features/settings/navigation/settings-routes'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import SupportUnavailable from '@/features/support/presentation/shared/SupportUnavailable.vue'
-import { cityHomePath, promotionPreviewPath, readHomeCityCode, readPromotionPreview } from '../../../../../packages/home-carousel/destination'
+import { promotionPreviewPath, readHomeCityCode, readPromotionPreview } from '../../../../../packages/home-carousel/destination'
+import { homeBrowsePath, readHomeBrowseView } from '@/app-shell/navigation/home-channels'
 
 // 首次启动 (S5-8): the privacy consent, then why location helps. Opened by the home page once on a
 // built preview, or from 设置 → 新手引导. Either way it ends on the home page.
@@ -22,7 +23,7 @@ onLoad((query?: Record<string, string | undefined>) => {
   const preview = readPromotionPreview(query)
   const cityCode = readHomeCityCode(query)
   if (preview) returnHome = promotionPreviewPath(preview.target.type, preview.target.id, preview.cityCode) ?? HOME
-  else if (cityCode) returnHome = cityHomePath(cityCode)
+  else returnHome = homeBrowsePath(readHomeBrowseView(query) ?? 'RECOMMEND', cityCode)
 })
 
 function goHome(): void {

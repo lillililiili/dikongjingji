@@ -67,8 +67,7 @@ export const EXPERIENCE_RECORDS_PATH = '/pages/mine/experience-records'
 export type ExperienceRecordsTab = 'ALL' | 'ONLINE' | 'VENUE'
 export const EXPERIENCE_RECORDS_TABS: readonly ExperienceRecordsTab[] = ['ALL', 'ONLINE', 'VENUE']
 
-// Without a record the page starts a trial (or goes back to the one still running); with one it
-// shows that record, for example an expired trial opened from 我的体验.
+// Old links keep working. A record ID always opens history; a course link without one opens playback.
 export function buildSoftwareTrialUrl(experienceId: string, recordId?: string | null): string {
   return `${SOFTWARE_TRIAL_PATH}?experienceId=${encodeURIComponent(experienceId)}`
     + (recordId ? `&recordId=${encodeURIComponent(recordId)}` : '')

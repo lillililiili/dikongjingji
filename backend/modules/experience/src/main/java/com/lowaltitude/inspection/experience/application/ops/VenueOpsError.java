@@ -10,6 +10,7 @@ public enum VenueOpsError implements OpsError {
     HAS_ACTIVE_BOOKINGS(409, "OPS_VENUE_HAS_ACTIVE_BOOKINGS", "还有待付款或待到馆的预约，请先处理预约再删除"),
     REFERENCED(409, "OPS_VENUE_REFERENCED", "请先移除场馆在内容、专题或直播中的关联"),
     DRAFT_NOT_DELETABLE(409, "OPS_EXPERIENCE_DRAFT_NOT_DELETABLE", "请先下线该体验项目，并解除与未删除课程的试听绑定后再删除"),
+    SOFTWARE_TRIAL_RETIRED(409, "OPS_SOFTWARE_TRIAL_RETIRED", "仅计时的软件试用已停用，历史项目可在后台查看"),
     STATUS_CONFLICT(409, "OPS_VENUE_STATUS_CONFLICT", "当前状态不能做这个操作"),
     OPERATOR_INVALID(422, "OPS_VENUE_OPERATOR_INVALID", "运营机构不存在、已停用或不是服务商机构"),
     OPERATOR_NOT_QUALIFIED(409, "OPS_VENUE_OPERATOR_NOT_QUALIFIED", "场馆运营机构资质审核通过前不能上线"),

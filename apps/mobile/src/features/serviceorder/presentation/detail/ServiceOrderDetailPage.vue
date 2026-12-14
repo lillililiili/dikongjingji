@@ -49,7 +49,7 @@ const { state, order, busy, notice, load, run } = useServiceOrder({
 const cancelling = ref(false)
 
 const head = computed(() => (order.value ? describeServiceOrderHead(order.value) : null))
-const chain = computed(() => (order.value ? serviceOrderChain(order.value.status) : null))
+const chain = computed(() => (order.value ? serviceOrderChain(order.value.status, Boolean(order.value.requestedVisitAt)) : null))
 const planCard = computed(() => (order.value ? describeServicePlanCard(order.value) : null))
 const payments = computed(() => (order.value ? servicePaymentRows(order.value) : []))
 const fulfilment = computed(() => (order.value ? describeServiceFulfilment(order.value) : null))
@@ -182,7 +182,7 @@ function openProvider(providerId: string): void {
           <view class="so-detail__pay-head">
             <text class="so-detail__card-title">付款</text>
             <text class="so-detail__pay-total">
-              合同金额 <text class="so-detail__pay-amount" data-testid="service-order-amount">{{ formatServiceAmount(order.amountMinor) }}</text>
+              {{ order.requestedVisitAt && !order.plan ? '服务费用' : '合同金额' }} <text class="so-detail__pay-amount" data-testid="service-order-amount">{{ formatServiceAmount(order.amountMinor) }}</text>
             </text>
           </view>
           <view v-for="row in payments" :key="row.key" class="so-detail__pay-row" :data-testid="`service-order-pay-${row.key}`">

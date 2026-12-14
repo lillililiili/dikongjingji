@@ -13,12 +13,12 @@ export type InspectionOrderFilter =
 export interface InspectionOrderSummary {
   reservationId: string
   reservationNo: string
-  serviceId: string
+  serviceId: string | null
   serviceTitle: string
   serviceCoverUrl?: string
   cityCode: string
   locationSummary: string
-  preferredServiceDate: string
+  preferredServiceDate: string | null
   submittedAt: string
   stage: InspectionOrderStage
   reservationStatus: 'SUBMITTED' | 'PLAN_PUBLISHED' | 'CANCELLED'

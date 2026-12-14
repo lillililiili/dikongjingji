@@ -64,8 +64,11 @@ class DemandControllerTest {
             Map.entry(Error.NOT_FOUND, new Rejection(404, "COMMON_NOT_FOUND")),
             Map.entry(Error.FORBIDDEN, new Rejection(403, "COMMON_FORBIDDEN")),
             Map.entry(Error.IDEMPOTENCY_CONFLICT, new Rejection(409, "DEMAND_IDEMPOTENCY_KEY_REUSED")),
+            Map.entry(Error.INQUIRY_SERVICE_UNAVAILABLE, new Rejection(409, "DEMAND_INQUIRY_SERVICE_UNAVAILABLE")),
+            Map.entry(Error.INQUIRY_TARGET_CHANGED, new Rejection(409, "DEMAND_INQUIRY_TARGET_CHANGED")),
             Map.entry(Error.INCOMPLETE, new Rejection(422, "DEMAND_INCOMPLETE")),
             Map.entry(Error.BOOKING_CONFLICT, new Rejection(409, "DEMAND_BOOKING_CONFLICT")),
+            Map.entry(Error.FULFILLMENT_CLIENT_OUTDATED, new Rejection(409, "DEMAND_FULFILLMENT_CLIENT_OUTDATED")),
             Map.entry(Error.BOOKING_SERVICE_UNAVAILABLE, new Rejection(409, "DEMAND_BOOKING_SERVICE_UNAVAILABLE")),
             Map.entry(Error.STATE_INVALID, new Rejection(409, "DEMAND_STATE_INVALID")),
             Map.entry(Error.VERSION_CONFLICT, new Rejection(412, "DEMAND_VERSION_CONFLICT")),
@@ -156,7 +159,7 @@ class DemandControllerTest {
                 new CurrentIdentity("ENTERPRISE", selectedBuyer, "东营示例物流公司", "MEMBER"));
         DemandDraft expected = new DemandDraft("INSPECTION", "370500", "东营经济技术开发区", "约 1.2 平方公里",
                 "2026-11-30", 1_000_000L, 2_000_000L, List.of("INSPECTION_REPORT", "HAZARD_LIST"), "夜间不作业",
-                "INVITE", List.of(PROVIDER));
+                "INVITE", List.of(PROVIDER), null, null, null, false);
         when(service.create(SUBJECT, new DemandPublisher(selectedBuyer, "东营示例物流公司"), KEY, expected, true))
                 .thenReturn(new DemandCreated(demand(DemandStatus.OPEN, 1), true));
 
@@ -171,7 +174,8 @@ class DemandControllerTest {
                                 """.formatted(PROVIDER)))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("ETag", "\"1\""))
-                .andExpect(jsonPath("$.length()").value(30))
+                .andExpect(jsonPath("$.sourceService").isEmpty())
+                .andExpect(jsonPath("$.length()").value(33))
                 .andExpect(jsonPath("$.demandId").value(DEMAND.toString()))
                 .andExpect(jsonPath("$.status").value("OPEN"))
                 .andExpect(jsonPath("$.closeReason").doesNotExist())
@@ -239,7 +243,7 @@ class DemandControllerTest {
 
     @Test
     void anIncompleteSubmissionNamesTheFirstMissingField() throws Exception {
-        when(service.submit(SUBJECT, DEMAND)).thenThrow(new DemandException(Error.INCOMPLETE, "scope"));
+        when(service.submit(SUBJECT, DEMAND, null)).thenThrow(new DemandException(Error.INCOMPLETE, "scope"));
 
         mockMvc.perform(post("/api/v1/demands/" + DEMAND + "/submit").principal(customer))
                 .andExpect(status().isUnprocessableEntity())
@@ -251,12 +255,12 @@ class DemandControllerTest {
     @Test
     void draftsAreUpdatedSubmittedReadListedCancelledAndDeleted() throws Exception {
         when(service.updateDraft(eq(SUBJECT), eq(DEMAND), any())).thenReturn(demand(DemandStatus.DRAFT, 3));
-        when(service.submit(SUBJECT, DEMAND)).thenReturn(demand(DemandStatus.OPEN, 4));
+        when(service.submit(SUBJECT, DEMAND, null)).thenReturn(demand(DemandStatus.OPEN, 4));
         when(service.read(SUBJECT, DEMAND)).thenReturn(demand(DemandStatus.QUOTED, 5));
         when(service.cancel(SUBJECT, DEMAND)).thenReturn(demand(DemandStatus.CLOSED, 6));
-        when(service.list(SUBJECT, "QUOTED", 2, 10))
+        when(service.list(SUBJECT, "QUOTED", null, 2, 10))
                 .thenReturn(new DemandPageView(2, 10, 11, false, List.of(demand(DemandStatus.QUOTED, 5))));
-        when(service.list(SUBJECT, null, 1, 20)).thenReturn(new DemandPageView(1, 20, 0, false, List.of()));
+        when(service.list(SUBJECT, null, null, 1, 20)).thenReturn(new DemandPageView(1, 20, 0, false, List.of()));
 
         mockMvc.perform(put("/api/v1/demands/" + DEMAND).principal(customer)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -264,7 +268,7 @@ class DemandControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("ETag", "\"3\""));
         verify(service).updateDraft(SUBJECT, DEMAND, new DemandDraft("SURVEY", null, null, null, null, null, null,
-                List.of("POINT_CLOUD"), null, null, null));
+                List.of("POINT_CLOUD"), null, null, null, null, null, null, false));
         mockMvc.perform(post("/api/v1/demands/" + DEMAND + "/submit").principal(customer))
                 .andExpect(status().isOk())
                 .andExpect(header().string("ETag", "\"4\""));
@@ -372,7 +376,8 @@ class DemandControllerTest {
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("ETag"))
-                .andExpect(jsonPath("$.length()").value(19))
+                .andExpect(jsonPath("$.sourceService").isEmpty())
+                .andExpect(jsonPath("$.length()").value(20))
                 .andExpect(jsonPath("$.publisher").doesNotExist())
                 .andExpect(jsonPath("$.invited").value(false))
                 .andExpect(jsonPath("$.myQuote.version").value(2))
@@ -483,7 +488,7 @@ class DemandControllerTest {
                 NOW,
                 version,
                 null,
-                null);
+                null, null, null, null);
     }
 
     private static DemandQuoteView quote() {
@@ -502,7 +507,7 @@ class DemandControllerTest {
                 NOW, NOW.plusHours(72), true,
                 new ProviderQuoteView(QUOTE, 2, DemandQuoteStatus.ACTIVE, 1_860_000, "无人机 + 机器狗",
                         "共 6 次 · 11/02 首次进场", 90, "巡检报告、隐患清单", NOW.plusDays(7), NOW, NOW.plusHours(1),
-                        List.of(), null, null, null, null, null), null);
+                        List.of(), null, null, null, null, null), null, null);
     }
 
     private static TestingAuthenticationToken signedIn(UUID subjectId, UUID organizationId, String role) {

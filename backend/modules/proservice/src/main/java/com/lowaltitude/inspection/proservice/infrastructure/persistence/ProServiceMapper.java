@@ -25,7 +25,8 @@ public interface ProServiceMapper {
                    s.price_unit,
                    s.price_note,
                    s.cover_url,
-                   s.sample
+                   s.sample,
+                   s.primary_action
             FROM pro_service s
             """;
 
@@ -121,6 +122,24 @@ public interface ProServiceMapper {
     @Select(SERVICE_COLUMNS + VISIBLE_IN_CITY + " AND s.id = #{serviceId}")
     ServiceRow findVisible(@Param("serviceId") UUID serviceId, @Param("cityCode") String cityCode);
 
+    /** 受理目录预约或定向询价时锁定服务、在售城市及机构，防止与下架交错。 */
+    @Select("""
+            SELECT s.id AS service_id, s.title, s.type, o.id AS provider_id, o.organization_name AS provider_name, s.primary_action
+            FROM pro_service s
+            JOIN pro_service_city c ON c.service_id = s.id
+            JOIN identity_organization o ON o.id = s.provider_id
+            WHERE s.id = #{serviceId} AND s.status = 'PUBLISHED'
+              AND c.city_code = #{cityCode} AND c.status = 'ACTIVE'
+              AND o.organization_type = 'PROVIDER' AND o.status = 'ACTIVE'
+              AND NOT o.listing_suspended AND o.qualification_reviewed_at IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM inspection_provider_profile p
+                              WHERE p.provider_id = o.id AND p.status = 'DISABLED')
+            FOR SHARE OF s, c, o
+            """)
+    InquiryOffer lockInquiryOffer(@Param("serviceId") UUID serviceId, @Param("cityCode") String cityCode);
+
+    record InquiryOffer(UUID serviceId, String title, String type, UUID providerId, String providerName, String primaryAction) { }
+
     /** 服务商主页：这家在这个城市能被看到的服务，先按类型再按综合顺序。 */
     @Select(SERVICE_COLUMNS + VISIBLE_IN_CITY + """
               AND s.provider_id = #{providerId}
@@ -215,7 +234,8 @@ public interface ProServiceMapper {
             String priceUnit,
             String priceNote,
             String coverUrl,
-            boolean sample
+            boolean sample,
+            String primaryAction
     ) {
     }
 

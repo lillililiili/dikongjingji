@@ -532,7 +532,7 @@ describe('city selection sheet runtime behavior', () => {
     const { root } = mountSheet({ recentCities: [yantai] })
 
     expect(textOf(root)).toContain('已开通城市')
-    expect(textOf(root)).toContain('筹备中（可先浏览全国商品与线上体验）')
+    expect(textOf(root)).toContain('筹备中（可先浏览全国商品与线上课程）')
     // 未开通的、最近使用的、按省展开的都不再列（画板没有这些组）。
     expect(textOf(root)).not.toContain('热门城市')
     expect(textOf(root)).not.toContain('最近使用')

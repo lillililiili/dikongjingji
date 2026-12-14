@@ -7,6 +7,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -77,8 +78,9 @@ public final class ExperienceCatalogReadService {
         return new ExperienceItemPageView(page, size, total, hasMore(page, size, total), items);
     }
 
-    public boolean isPublishedCourseTrial(UUID itemId) {
-        return store.findExperienceItem(itemId).filter(item -> "COURSE_TRIAL".equals(item.type())).isPresent();
+    public OptionalInt publishedCourseTrialMinutes(UUID itemId) {
+        return store.findExperienceItem(itemId).filter(item -> "COURSE_TRIAL".equals(item.type())).stream()
+                .mapToInt(item -> item.trialMinutes() == null ? 0 : item.trialMinutes()).findFirst();
     }
 
     /** S5-4：一个已发布的线上体验项目，带试用时长；没有或没发布时 404。 */
@@ -247,8 +249,10 @@ public final class ExperienceCatalogReadService {
                         row.title(),
                         blankToNull(row.summary())))
                 .toList();
+        var now = clock.instant().atZone(VENUE_ZONE);
+        var bookingWindowEnd = now.toLocalDate().plusDays(7).atStartOfDay(VENUE_ZONE);
         List<ProductExperienceVenueView> venues = store
-                .findProductVenues(productId, cityCode, MAX_PRODUCT_VENUES)
+                .findProductVenues(productId, cityCode, now.toOffsetDateTime(), bookingWindowEnd.toOffsetDateTime(), MAX_PRODUCT_VENUES)
                 .stream()
                 .map(row -> new ProductExperienceVenueView(row.venueId(), row.venueName(), row.deviceName()))
                 .toList();

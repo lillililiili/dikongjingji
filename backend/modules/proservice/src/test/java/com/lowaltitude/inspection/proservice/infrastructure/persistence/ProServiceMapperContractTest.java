@@ -18,13 +18,15 @@ import org.junit.jupiter.api.Test;
 class ProServiceMapperContractTest {
 
     @Test
-    void everyStatementUsesBoundParametersOnlyAndOnlyReads() {
+    void everyStatementUsesBoundParametersOnlyAndOnlyReads() throws NoSuchMethodException {
         List<String> statements = Arrays.stream(ProServiceMapper.class.getDeclaredMethods())
                 .filter(method -> !method.isSynthetic())
                 .map(ProServiceMapperContractTest::sql)
                 .toList();
 
-        assertThat(statements).hasSize(11);
+        assertThat(statements).hasSize(12);
+        assertThat(sql(method("lockInquiryOffer"))).contains("c.city_code = #{cityCode}", "s.id = #{serviceId}",
+                "o.qualification_reviewed_at IS NOT NULL", "FOR SHARE OF s, c, o");
         assertThat(statements).allSatisfy(sql -> assertThat(sql)
                 .doesNotContain("${")
                 .doesNotContainIgnoringCase("insert ")

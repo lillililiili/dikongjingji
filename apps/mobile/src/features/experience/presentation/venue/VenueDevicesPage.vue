@@ -2,7 +2,7 @@
 import { onLoad, onReachBottom } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 
-import { openHomeChannel } from '@/app-shell/navigation/home-entry'
+import { openHomeVenues } from '@/app-shell/navigation/home-entry'
 import {
   createPagedListLoader,
   emptyPagedList,
@@ -15,7 +15,7 @@ import { MALL_PREVIEW_ENABLED } from '../../../mall/application/mall-preview'
 import { buildMallProductUrl } from '../../../mall/navigation/mall-routes'
 import { experienceApi } from '../../data/experience-api-client'
 import ExperienceLinkMissing from '../shared/ExperienceLinkMissing.vue'
-import { buildVenueDetailUrl } from '../../navigation/experience-routes'
+import { buildVenueDetailUrl, VENUE_DETAIL_PATH } from '../../navigation/experience-routes'
 import {
   EXPERIENCE_PAGE_SIZE,
   type VenueDevice,
@@ -91,13 +91,16 @@ function goBack(): void {
     uni.navigateBack()
     return
   }
-  openHomeChannel('EXPERIENCE')
+  openHomeVenues(cityCode)
 }
 
 // To the venue's page, where a visit is booked: back when this page was opened from it,
 // otherwise in place of this page, so the device list is not left under it twice.
 function openVenue(): void {
-  if (getCurrentPages().length > 1) {
+  const pages = getCurrentPages()
+  const previous = pages[pages.length - 2] as { route?: string; options?: Record<string, string> } | undefined
+  if (previous && `/${previous.route}` === VENUE_DETAIL_PATH
+    && previous.options?.venueId === venueId && previous.options?.cityCode === cityCode) {
     uni.navigateBack()
     return
   }
@@ -121,7 +124,7 @@ onReachBottom(() => {
 </script>
 
 <template>
-  <ExperienceLinkMissing v-if="missingLink" />
+  <ExperienceLinkMissing v-if="missingLink" :venue-city-code="cityCode" />
   <view v-else class="venue-devices" data-testid="venue-devices">
     <view class="venue-devices__top">
       <AppPageHeader title="馆内展示设备" :subtitle="subtitle" test-id="venue-devices" @back="goBack">

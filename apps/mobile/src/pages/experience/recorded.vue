@@ -8,40 +8,50 @@ import OnlineExperienceUnavailable from '@/features/experience/presentation/shar
 import { ApiRequestError } from '@/shared/http/public-api-request'
 
 const id = ref('')
-const item = ref<ExperienceItemDetail|null>(null)
-const state = ref<'loading'|'unavailable'|'error'|'ready'>('loading')
+const item = ref<ExperienceItemDetail | null>(null)
+const state = ref<'loading' | 'unavailable' | 'error' | 'ready'>('loading')
 const playbackError = ref(false)
 let revision = 0
-async function load() {
+async function load(): Promise<void> {
   if (!EXPERIENCE_PREVIEW_ENABLED) return
   const request = ++revision
-  item.value=null
-  playbackError.value=false
-  if (!id.value) { state.value='unavailable'; return }
-  state.value='loading'
+  item.value = null
+  playbackError.value = false
+  if (!id.value) {
+    state.value = 'unavailable'
+    return
+  }
+  state.value = 'loading'
   try {
     const result = await experienceApi.loadExperienceItem(id.value)
     if (request !== revision) return
-    if (result.type === 'RECORDED_DEMO') item.value=result
-    state.value=item.value ? 'ready' : 'unavailable'
+    if (result.type === 'RECORDED_DEMO' && result.videoUrl) item.value = result
+    state.value = item.value ? 'ready' : 'unavailable'
   } catch (error) {
-    if (request === revision) state.value=error instanceof ApiRequestError && error.status===404 ? 'unavailable' : 'error'
+    if (request === revision) state.value = error instanceof ApiRequestError && error.status === 404 ? 'unavailable' : 'error'
   }
 }
-onLoad(query => { id.value=typeof query?.experienceId === 'string' ? query.experienceId : '' })
+onLoad(query => { id.value = typeof query?.experienceId === 'string' ? query.experienceId : '' })
 onShow(load)
 </script>
 
 <template>
   <OnlineExperienceUnavailable v-if="!EXPERIENCE_PREVIEW_ENABLED" />
   <view v-else class="recorded" data-testid="recorded-page">
-    <text v-if="state==='loading'">正在加载录播…</text>
-    <text v-else-if="state==='unavailable'">该录播项目暂不可用</text>
-    <view v-else-if="state==='error'"><text>录播内容加载失败</text><button role="button" size="mini" @tap="load">重新加载</button></view>
+    <text v-if="state === 'loading'">正在加载录播…</text>
+    <text v-else-if="state === 'unavailable'">该录播项目暂不可用</text>
+    <view v-else-if="state === 'error'" class="empty" role="alert">
+      <text>录播内容加载失败</text>
+      <button size="mini" role="button" @click="load">重新加载</button>
+    </view>
     <view v-else-if="item">
-      <video v-if="item.videoUrl && !playbackError" class="player" controls :src="item.videoUrl" :poster="item.coverImage?.url" @error="playbackError=true" />
-      <view v-else class="empty"><text>{{playbackError?'视频播放失败':'该项目尚未配置录播视频'}}</text><button v-if="playbackError" size="mini" @tap="load">重试播放</button></view>
-      <text class="title">{{item.title}}</text><text v-if="item.summary" class="summary">{{item.summary}}</text>
+      <video v-if="item.videoUrl && !playbackError" class="player" data-testid="recorded-video" controls :src="item.videoUrl" :poster="item.coverImage?.url" @error="playbackError = true" />
+      <view v-else class="empty" role="alert">
+        <text>视频播放失败</text>
+        <button size="mini" role="button" @click="load">重试播放</button>
+      </view>
+      <text class="title">{{ item.title }}</text>
+      <text v-if="item.summary" class="summary">{{ item.summary }}</text>
     </view>
   </view>
 </template>

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
-// The label comes from the page (立即预约, or 发布需求 on a project-priced service); 立即预约 by default.
 withDefaults(defineProps<{
   disabled?: boolean
   label?: string
@@ -30,6 +29,7 @@ defineEmits<{
       <!-- 收藏 of a preview build (plan 08 S5-6); the page decides whether it is there. -->
       <slot name="extra" />
       <button
+        v-if="actionKind !== 'NONE'"
         class="service-detail-bottom-bar__primary"
         :disabled="disabled"
         data-testid="service-detail-primary"

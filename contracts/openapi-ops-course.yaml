@@ -22,7 +22,7 @@ info:
     - 开课机构只能是在用的服务商或平台机构（身份模块的机构），否则 422 OPS_COURSE_ORGANIZATION_UNKNOWN。
     - 封面、图集只收带主机名的 https 地址（运营端素材上传 openapi-ops-media.yaml 给的地址，或受控 CDN 地址）；图集最多 9 张、不能重复。
     - 线上课：价格按分（1 分到 10 万元），为空表示不单独出售、只随商品附带（bundledProductIds，商城商品 ID，最多 10 个，只存 ID）；
-      有效期 1–3650 天或长期有效；体验中心的“课程试听”入口 experienceItemId 一门课一个，新绑定的项目必须存在且未删除，已被别的课程用了 409 OPS_COURSE_EXPERIENCE_TAKEN。
+      有效期 1–3650 天或长期有效；用于保存本人试听记录的关联项目 experienceItemId 每门课最多一个，新绑定的项目必须存在且未删除，已被别的课程用了 409 OPS_COURSE_EXPERIENCE_TAKEN。
     - 线下班：只填挂靠的活动 activityId（赛事研学的活动，只存 ID）、卡片上的 scheduleLabel（如“8 次课”）和子类目、排序；
       价格、有效期、讲师、目录、附带商品、试听入口都不填（填了 400）。App 上标题、封面、价格、城市取自活动。
     - 目录（只有线上课）：整份保存，最多 20 章、每章最多 30 节、全课最多 200 节；带 chapterId / lessonId 的是改原来的，不带的是新建，

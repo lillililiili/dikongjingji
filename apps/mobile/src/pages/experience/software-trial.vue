@@ -29,7 +29,7 @@ function goBack(): void {
     uni.navigateBack()
     return
   }
-  openHomeChannel('EXPERIENCE')
+  openHomeChannel('RECOMMEND')
 }
 
 function openLogin(): void {
@@ -68,7 +68,6 @@ onShow(() => {
     @login="openLogin"
     @open-records="openRecords"
     @open-product="openProduct"
-    @open-channel="openHomeChannel('EXPERIENCE')"
   />
   <OnlineExperienceUnavailable v-else-if="!EXPERIENCE_PREVIEW_ENABLED" />
   <ExperienceLinkMissing v-else-if="shown" />

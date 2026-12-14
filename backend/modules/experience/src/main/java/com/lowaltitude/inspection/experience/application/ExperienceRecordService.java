@@ -15,7 +15,7 @@ import com.lowaltitude.inspection.experience.infrastructure.persistence.Experien
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
- * 软件试用与课程试听记录，仅供所属账号访问。
+ * 本人的课程试听及历史软件试用记录。新记录限课程试听。
  *
  * 开始即记录，在有效期内再次开始会返回同一条记录。用户可以提前结束，到期按时间计算。
  */
@@ -39,7 +39,7 @@ public final class ExperienceRecordService {
         return transactions.execute(status -> {
             RecordableItemRow item = requireItem(experienceId);
             ExperienceType type = ExperienceType.valueOf(item.type());
-            if (type != ExperienceType.SOFTWARE_TRIAL && type != ExperienceType.COURSE_TRIAL
+            if (type != ExperienceType.COURSE_TRIAL
                     || item.trialMinutes() == null || item.trialMinutes() <= 0) {
                 throw new ExperienceRecordException(Error.NOT_RECORDABLE);
             }

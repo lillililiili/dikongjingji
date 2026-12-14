@@ -296,7 +296,7 @@ test.describe('扫一扫（Scan）', () => {
 })
 
 test.describe('城市未开通（CityClosed）', () => {
-  test('PICK-007 城市目录标“筹备中”时首页只留推荐和体验，显示筹备中和全国可用', async ({ page, request }) => {
+  test('PICK-007 城市筹备中时保留全国商品和课程入口', async ({ page, request }) => {
     // The operators' status (openapi-platform-city 1.1.0): 东营 marked 筹备中 for this test only.
     const response = await request.get(testApi + '/api/v1/platform/cities')
     expect(response.ok()).toBe(true)
@@ -313,8 +313,9 @@ test.describe('城市未开通（CityClosed）', () => {
     await expect(closed).toBeVisible()
     await expect(page.getByTestId('city-closed-title')).toContainText('东营城市站筹备中')
     await page.getByTestId('city-closed-summary').click()
-    await expect(closed).toContainText('全国发货商品和线上体验可以正常使用。')
-    await expect(page.locator('.home-header__channel')).toHaveText(['推荐', '体验'])
+    await expect(closed).toContainText('全国发货商品')
+    await expect(closed).not.toContainText('线上体验')
+    await expect(page.locator('.home-header__channel')).toHaveText(['推荐'])
     await expect(page.getByTestId('home-search-input')).toContainText('搜索全国发货商品')
     await shot(page, 'city-closed')
 

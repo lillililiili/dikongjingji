@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Course API"
-  version: "2.0.0"
+  version: "2.1.0"
   description: |-
+    2.1.0：课程详情与试听列表仅展示可播放的试听课节。按课程或旧体验入口试听时返回可写入本人记录的 experienceItemId，未配置时为空，仍可观看。
     2.0.0：课程试听通过 courseId 或 experienceItemId 打开，播放可试听的课节。
     1.1.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
 
@@ -35,7 +36,7 @@ info:
     - 学习：要开通且没过期。拿播放地址（getCourseLessonPlayback）记“开始学这一节”；第一次开始一节非试听课时之后不能在线退款。
       播完（completeCourseLesson）记“学完这一节”，要先拿过这一节的播放地址；重看不重复计。播放地址只给受控 HTTPS 地址，
       没有时为 null（开发种子的课时从服务端返回可播放的本地媒体）。
-    - 试听：trial 为 true 的课时不买、不登录也能看（getCourseTrial），看试听不记进度。体验中心的“课程试听”入口按 experienceItemId 找到课程。
+    - 试听：trial 为 true 的课时不买、不登录也能看（getCourseTrial），看试听不记进度。已发布的旧试听链接可按 experienceItemId 找到课程。
     - 退款：自己买的、开通着、付款后 7 天内、还没开始学任何非试听课时，可以申请全额退款（提交即退，原路退回，进度见 refund）；
       退款后课程关闭（REFUNDED）。超过 7 天或已经开始学的不能在线退（refundability.blockedReason），联系客服协商。
 
@@ -131,7 +132,7 @@ paths:
     get:
       operationId: "getCourseTrial"
       summary: "课程试听：试听课时和播放地址"
-      description: "courseId 和 experienceItemId 二选一：体验中心的“课程试听”入口带 experienceItemId（体验项目 ID）。只给 trial 为 true 的课时。"
+      description: "课程详情传 courseId，旧试听链接可传 experienceItemId，二选一。只返回标记为试听且有可播放地址的课节。"
       parameters:
         - name: "courseId"
           in: "query"
@@ -200,7 +201,7 @@ paths:
     get:
       operationId: "listMyCourseEnrollments"
       summary: "我的课程（开通着和已过期的；退款、关闭、待付款的不列）"
-      description: "LEARNING 是开通着、没学完的；FINISHED 是全部课时学完的；ALL 是两者加上已过期的。trials 是能试听、我还没开通的课程（体验中心“课程试听”的那些），只在 ALL 的第一页给，其余为空数组。"
+      description: "LEARNING 是开通着、没学完的；FINISHED 是全部课时学完的；ALL 是两者加上已过期的。trials 是能试听、我还没开通的课程，只在 ALL 的第一页给，其余为空数组。"
       security:
         - bearerAuth: []
       parameters:
@@ -856,7 +857,7 @@ components:
             - "string"
             - "null"
           format: "uuid"
-          description: "体验中心里这门课的“课程试听”入口"
+          description: "可写本人试听记录的已发布关联项目 ID；无可用项目时为空。"
     CourseMine:
       type: "object"
       additionalProperties: false
@@ -928,6 +929,7 @@ components:
         - "price"
         - "purchasable"
         - "lessons"
+        - "experienceItemId"
       properties:
         courseId:
           type: "string"
@@ -954,6 +956,10 @@ components:
           items:
             $ref: "#/components/schemas/CourseTrialLesson"
           description: "试听课时，按课序"
+        experienceItemId:
+          type: ["string", "null"]
+          format: "uuid"
+          description: 已发布、已配置记录时长的试听项目。已登录客户开始实际播放后可用此 ID 记录试听。
     CoursePayment:
       type: "object"
       additionalProperties: false

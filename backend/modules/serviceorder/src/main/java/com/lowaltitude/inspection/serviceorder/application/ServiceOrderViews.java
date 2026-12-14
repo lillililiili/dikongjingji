@@ -68,7 +68,7 @@ public final class ServiceOrderViews {
     }
 
     public record ServiceOrderPaymentView(
-            long amountMinor,
+            Long amountMinor,
             boolean collectable,
             OffsetDateTime paidAt,
             UUID pendingTradeOrderId,
@@ -126,7 +126,7 @@ public final class ServiceOrderViews {
             String address,
             String scope,
             LocalDate dueDate,
-            long amountMinor,
+            Long amountMinor,
             List<ServiceOrderLineView> lines,
             ServiceOrderQuoteView quote,
             ServiceOrderPlanView plan,
@@ -142,7 +142,9 @@ public final class ServiceOrderViews {
             ServiceOrderActionsView actions,
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt,
-            int version
+            int version,
+            UUID sourceServiceId,
+            OffsetDateTime requestedVisitAt
     ) {
     }
 
@@ -156,12 +158,13 @@ public final class ServiceOrderViews {
             String cityName,
             ServiceOrderCustomerView customer,
             ServiceOrderProviderView provider,
-            long amountMinor,
+            Long amountMinor,
             Integer planVersion,
             OffsetDateTime paidAt,
             OffsetDateTime latestDeliveryAt,
             OffsetDateTime createdAt,
-            OffsetDateTime updatedAt
+            OffsetDateTime updatedAt,
+            OffsetDateTime requestedVisitAt
     ) {
     }
 
@@ -212,7 +215,8 @@ public final class ServiceOrderViews {
             Integer reportHours,
             Integer archiveDays,
             LocalDate firstVisitDate,
-            List<OpeningLine> lines
+            List<OpeningLine> lines,
+            UUID sourceServiceId
     ) {
     }
 
@@ -220,6 +224,9 @@ public final class ServiceOrderViews {
     }
 
     /** 服务商出方案的内容。 */
-    public record PlanDraft(String schedule, List<String> terms, String note) {
+    public record PlanDraft(String schedule, List<String> terms, String note, Long amountMinor) {
+        public PlanDraft(String schedule, List<String> terms, String note) {
+            this(schedule, terms, note, null);
+        }
     }
 }

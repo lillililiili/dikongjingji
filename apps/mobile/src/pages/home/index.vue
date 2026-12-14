@@ -9,20 +9,22 @@ import { prefersManualHomeCity, shouldOpenOnboardingNow, takeManualHomeCityReque
 import { ONBOARDING_PATH } from '@/features/account/navigation/account-routes'
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
 import { availableInClosedCity, homeCarouselTarget, type HomeCarouselSlide } from '@/app-shell/navigation/home-carousel'
-import { cityHomePath, promotionPreviewPath, readHomeCityCode, readPromotionPreview } from '../../../../../packages/home-carousel/destination'
+import { promotionPreviewPath, readHomeCityCode, readPromotionPreview } from '../../../../../packages/home-carousel/destination'
 import { openHomeMall } from '@/app-shell/navigation/home-entry'
 import { loadHomeCarousel } from '@/features/recommend/data/home-carousel-api'
 import {
   isHomeChannelSearchable,
   isHomeEntryTargetVisible,
+  homeBrowsePath,
+  readHomeBrowseView,
   resolveHomeSearchPlaceholder,
   resolveVisibleHomeChannels,
   type HomeChannelCode,
+  type HomeBrowseView,
   type HomeEntryTarget,
 } from '@/app-shell/navigation/home-channels'
 import { useHomeChannelStore } from '@/app-shell/state/home-channel'
-import ActivityChannel from '@/features/activity/presentation/channel/ActivityChannel.vue'
-import ExperienceChannel from '@/features/experience/presentation/channel/ExperienceChannel.vue'
+import ActivityBrowseChannel from '@/features/activity/presentation/channel/ActivityBrowseChannel.vue'
 import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
 import type { MallCatalogTarget } from '@/features/mall/navigation/mall-routes'
 import { buildPortalSearchUrl } from '@/features/inspection/application/portal/build-portal-navigation'
@@ -60,12 +62,17 @@ import {
 
 const currentCityStore = useCurrentCityStore()
 const channelStore = useHomeChannelStore()
-const { activeChannel } = storeToRefs(channelStore)
+const { activeChannel, activeView } = storeToRefs(channelStore)
 const cityError = ref('')
+const requestedHomeCity = ref<string | null>(null)
+const browseCity = computed(() => {
+  const city = currentCityStore.currentCity
+  return requestedHomeCity.value && city?.code !== requestedHomeCity.value ? null : city
+})
 const keyword = ref('')
 const serviceSearchPlaceholder = ref<string | null>(null)
 const recommendPage = ref<{ loadMore(): Promise<void> } | null>(null)
-const scrollPositions = new Map<HomeChannelCode, number>()
+const scrollPositions = new Map<HomeBrowseView, number>()
 let currentScrollTop = 0
 let contentRequestVersion = 0
 
@@ -115,16 +122,14 @@ watch([() => currentCityStore.currentCity?.code, pageVisible, browserVisible], (
 })
 const serviceChannelOpened = ref(activeChannel.value === 'SERVICE')
 const activityChannelOpened = ref(activeChannel.value === 'ACTIVITY')
-const activityChannel = ref<{ loadMore(): Promise<void> } | null>(null)
-const experienceChannelOpened = ref(activeChannel.value === 'EXPERIENCE')
-const experienceChannel = ref<{ loadMore(): Promise<void> } | null>(null)
+const activityChannel = ref<InstanceType<typeof ActivityBrowseChannel> | null>(null)
 const serviceChannel = ref<{ searchServices(keyword: string): boolean; loadMore(): void } | null>(null)
 // Board CityClosed (preview builds, plan 08 S5-10): a city the directory marks 筹备中 or 未开通
 // keeps only the nationwide channels and shows the closed card on 推荐 (features/platform/application/city-opening.ts).
 const cityDirectoryForOpening = ref<CityDirectory | null>(null)
 const cityOpening = computed(() => resolveCityOpening(
   cityDirectoryForOpening.value,
-  currentCityStore.currentCity?.code ?? '',
+  browseCity.value?.code ?? '',
 ))
 const cityClosed = computed(() => PLACE_PREVIEW_ENABLED && isCityClosed(cityOpening.value))
 const localShoppingAvailable = computed(() => !PLACE_PREVIEW_ENABLED || cityOpening.value === 'OPEN')
@@ -141,7 +146,7 @@ const openCity = computed<CurrentCity | null>(() => openCityToSwitchTo(
   defaultCity(),
 ))
 
-watch(cityClosed, (closed) => {
+watch([cityClosed, activeChannel], ([closed]) => {
   if (closed && !(CLOSED_CITY_CHANNELS as readonly string[]).includes(activeChannel.value)) selectChannel('RECOMMEND')
 })
 
@@ -156,7 +161,7 @@ function notifyWhenOpen(): void {
   uni.showToast({ title: '城市开通提醒尚未上线，开通后首页会直接显示本地内容', icon: 'none' })
 }
 
-function openNationwide(target: 'EXPERIENCE' | 'MALL' | 'COURSE'): void {
+function openNationwide(target: 'MALL' | 'COURSE'): void {
   if (target === 'COURSE') {
     // This entrance opens the existing online course channel, separate from shopping offers.
     openHomeMall({ category: 'COURSE' })
@@ -166,7 +171,7 @@ function openNationwide(target: 'EXPERIENCE' | 'MALL' | 'COURSE'): void {
 }
 
 const searchPlaceholder = computed(() => {
-  const channel = activeChannel.value
+  const channel = activeView.value
   if (channel === 'SERVICE') {
     if (SEARCH_PREVIEW_ENABLED) return SERVICE_SEARCH_PLACEHOLDER
     if (serviceSearchPlaceholder.value) return serviceSearchPlaceholder.value
@@ -176,7 +181,7 @@ const searchPlaceholder = computed(() => {
 })
 
 function openSearchPage(): void {
-  uni.navigateTo({ url: buildSearchPreUrl({ scope: searchScopeOfHomeChannel(activeChannel.value) }) })
+  uni.navigateTo({ url: buildSearchPreUrl({ scope: searchScopeOfHomeChannel(activeView.value) }) })
 }
 
 function openScan(): void {
@@ -188,7 +193,7 @@ function openScan(): void {
 }
 
 const cityName = computed(
-  () => currentCityStore.currentCity?.name ?? '选择城市',
+  () => browseCity.value?.name ?? '选择城市',
 )
 const featureGateway = createPlatformFeatureGateway(PLATFORM_PREVIEW_ENABLED
   ? { HOME_SEARCH: 'NEXT_PHASE', SCAN: 'NEXT_PHASE' }
@@ -251,17 +256,19 @@ function resolveHomeCity(): Promise<CurrentCity> {
 }
 
 let promotionPreview: ReturnType<typeof readPromotionPreview> = null
-let requestedHomeCity: string | null = null
 onLoad(query => {
-  requestedHomeCity = readHomeCityCode(query)
+  requestedHomeCity.value = readHomeCityCode(query)
   promotionPreview = readPromotionPreview(query)
+  const view = readHomeBrowseView(query)
+  if (view) channelStore.selectChannel(view)
 })
 
-function rememberHomeCityInHistory(code: string): void {
+function rememberHomeCityInHistory(code?: string | null): void {
   // #ifdef H5
   const url = new URL(window.location.href)
-  if (url.hash.split('?')[0] !== '#/pages/home/index') return
-  const path = cityHomePath(code)
+  const currentPath = url.hash.slice(1).split('?')[0]
+  if (currentPath && currentPath !== '/' && currentPath !== '/pages/home/index') return
+  const path = homeBrowsePath(activeView.value, code)
   url.hash = path
   const state = window.history.state
   // Vue Router also uses state.current when it writes the previous entry during navigateTo.
@@ -273,13 +280,13 @@ async function loadHomeContent(): Promise<void> {
   const requestVersion = ++contentRequestVersion
   cityError.value = ''
   try {
-    if (requestedHomeCity) {
-      const cityCode = requestedHomeCity
+    if (requestedHomeCity.value) {
+      const cityCode = requestedHomeCity.value
       const target = promotionPreview?.target
       const directory = await platformCityApi.load()
       if (!pageVisible.value || requestVersion !== contentRequestVersion) return
       promotionPreview = null
-      requestedHomeCity = null
+      requestedHomeCity.value = null
       const city = directory.provinces.flatMap(province => province.cities).find(item => item.code === cityCode)
       if (city) {
         cityDirectoryForOpening.value = directory
@@ -296,8 +303,9 @@ async function loadHomeContent(): Promise<void> {
       }
       uni.showToast({ title: '所选城市已不可用', icon: 'none' })
     }
-    await resolveHomeCity()
+    const city = await resolveHomeCity()
     if (requestVersion !== contentRequestVersion) return
+    if (pageVisible.value && activeView.value !== 'RECOMMEND') rememberHomeCityInHistory(city.code)
     if (PLACE_PREVIEW_ENABLED) {
       // The status is read with the directory every time the page is shown, so an operator's
       // change shows up without restarting the App. A failed read leaves the page as it is.
@@ -310,7 +318,7 @@ async function loadHomeContent(): Promise<void> {
   } catch (error) {
     if (requestVersion !== contentRequestVersion) return
     cityError.value = error instanceof Error && error.message === 'CITY_NOT_SELECTED'
-      ? '请选择城市后查看推荐商品' : '城市信息暂时无法加载'
+      ? '请选择城市后继续浏览' : '城市信息暂时无法加载'
   }
 }
 
@@ -385,7 +393,7 @@ function openEntry(target: HomeEntryTarget): void {
   uni.navigateTo({ url: target.url })
 }
 
-function restoreChannelScroll(channel: HomeChannelCode): void {
+function restoreChannelScroll(channel: HomeBrowseView): void {
   uni.pageScrollTo({
     scrollTop: scrollPositions.get(channel) ?? 0,
     duration: 0,
@@ -396,19 +404,22 @@ function scrollToTop(): void {
   uni.pageScrollTo({ scrollTop: 0, duration: 200 })
 }
 
-watch(activeChannel, async (channel, previousChannel) => {
+watch(activeView, async (channel, previousChannel) => {
+  keyword.value = ''
+  if (channel === 'SERVICE') serviceChannelOpened.value = true
+  if (activeChannel.value === 'ACTIVITY') activityChannelOpened.value = true
+  if (!pageVisible.value) return
   // A tap can follow a scroll before H5 delivers its next onPageScroll event.
   let previousTop = currentScrollTop
   // #ifdef H5
   previousTop = window.scrollY
   // #endif
   scrollPositions.set(previousChannel, previousTop)
-  keyword.value = ''
-  if (channel === 'SERVICE') serviceChannelOpened.value = true
-  if (channel === 'ACTIVITY') activityChannelOpened.value = true
-  if (channel === 'EXPERIENCE') experienceChannelOpened.value = true
+  if (!promotionPreview && !requestedHomeCity.value) {
+    rememberHomeCityInHistory(currentCityStore.currentCity?.code)
+  }
   await nextTick()
-  if (channel === activeChannel.value) restoreChannelScroll(channel)
+  if (pageVisible.value && channel === activeView.value) restoreChannelScroll(channel)
 })
 
 onPageScroll(({ scrollTop }) => {
@@ -419,7 +430,6 @@ onReachBottom(() => {
   if (activeChannel.value === 'RECOMMEND') void recommendPage.value?.loadMore()
   if (activeChannel.value === 'SERVICE') serviceChannel.value?.loadMore()
   if (activeChannel.value === 'ACTIVITY') void activityChannel.value?.loadMore()
-  if (activeChannel.value === 'EXPERIENCE') void experienceChannel.value?.loadMore()
 })
 
 onShow(() => {
@@ -427,19 +437,26 @@ onShow(() => {
   if (shouldOpenOnboardingNow(ACCOUNT_PREVIEW_ENABLED)) {
     const previewPath = promotionPreview ? promotionPreviewPath(
       promotionPreview.target.type, promotionPreview.target.id, promotionPreview.cityCode)
-      : requestedHomeCity ? cityHomePath(requestedHomeCity) : null
-    uni.reLaunch({ url: previewPath ? ONBOARDING_PATH + previewPath.slice(previewPath.indexOf('?')) : ONBOARDING_PATH })
+      : homeBrowsePath(activeView.value, requestedHomeCity.value)
+    const query = previewPath?.split('?')[1]
+    uni.reLaunch({ url: query ? ONBOARDING_PATH + '?' + query : ONBOARDING_PATH })
     return
   }
   pageVisible.value = true
-  if (takeManualHomeCityRequest() && !requestedHomeCity) void citySheet.open()
+  if (takeManualHomeCityRequest() && !requestedHomeCity.value) void citySheet.open()
   void loadHomeContent()
-  void nextTick(() => restoreChannelScroll(activeChannel.value))
+  void nextTick(() => {
+    if (!pageVisible.value) return
+    if (activeView.value !== 'RECOMMEND' && !promotionPreview && !requestedHomeCity.value) {
+      rememberHomeCityInHistory(currentCityStore.currentCity?.code)
+    }
+    restoreChannelScroll(activeView.value)
+  })
 })
 
 onHide(() => {
   pageVisible.value = false
-  scrollPositions.set(activeChannel.value, currentScrollTop)
+  scrollPositions.set(activeView.value, currentScrollTop)
 })
 </script>
 
@@ -454,11 +471,12 @@ onHide(() => {
       :channels="headerChannels"
       :active-channel="activeChannel"
       :search-placeholder="searchPlaceholder"
+      :show-search="activeChannel !== 'ACTIVITY' || SEARCH_PREVIEW_ENABLED"
       :show-scan="PLACE_PREVIEW_ENABLED"
       :show-cart="MALL_PREVIEW_ENABLED && activeChannel === 'RECOMMEND'"
       :search-entry="SEARCH_PREVIEW_ENABLED"
       @select-city="citySheet.open"
-      @select-channel="selectChannel"
+      @select-channel="channelStore.selectTab"
       @search="submitSearch"
       @scan="openScan"
       @open-search="openSearchPage"
@@ -477,10 +495,10 @@ onHide(() => {
     </view>
     <view v-show="activeChannel === 'RECOMMEND'">
       <PlatformHomePage
-        v-if="currentCityStore.currentCity"
+        v-if="browseCity"
         ref="recommendPage"
-        :city-code="currentCityStore.currentCity.code"
-        :city-name="currentCityStore.currentCity.name"
+        :city-code="browseCity.code"
+        :city-name="browseCity.name"
         :show-local="localShoppingAvailable"
         :carousel-slides="visibleCarousel"
         :carousel-error="carouselError"
@@ -496,13 +514,13 @@ onHide(() => {
 
     <!-- Stays mounted behind v-show so returning to the channel does not refetch M01. -->
     <view
-      v-if="serviceChannelOpened && currentCityStore.currentCity"
+      v-if="serviceChannelOpened && browseCity"
       v-show="activeChannel === 'SERVICE'"
     >
       <PlatformServiceChannel
         ref="serviceChannel"
         :active="activeChannel === 'SERVICE'"
-        :city-code="currentCityStore.currentCity.code"
+        :city-code="browseCity.code"
         @search-placeholder-change="serviceSearchPlaceholder = $event"
       />
     </view>
@@ -511,18 +529,21 @@ onHide(() => {
       class="home-page__placeholder"
       data-testid="home-city-pending"
     >
-      <text>正在确定服务城市</text>
+      <text>{{ cityError || '正在确定服务城市' }}</text>
+      <button v-if="cityError" class="home-page__retry" @click="loadHomeContent">重试</button>
     </view>
 
     <!-- Mounted on first visit and kept, so filters and the loaded pages survive a channel switch. -->
     <view
-      v-if="activityChannelOpened && currentCityStore.currentCity"
+      v-if="activityChannelOpened && browseCity"
       v-show="activeChannel === 'ACTIVITY'"
     >
-      <ActivityChannel
+      <ActivityBrowseChannel
         ref="activityChannel"
         :active="pageVisible && activeChannel === 'ACTIVITY'"
-        :city-code="currentCityStore.currentCity.code"
+        :section="activeView === 'VENUE' ? 'VENUE' : 'ACTIVITY'"
+        :city-code="browseCity.code"
+        @select="channelStore.selectChannel"
       />
     </view>
     <view
@@ -530,25 +551,8 @@ onHide(() => {
       class="home-page__placeholder"
       data-testid="home-city-pending"
     >
-      <text>正在确定所在城市</text>
-    </view>
-
-    <view
-      v-if="experienceChannelOpened && currentCityStore.currentCity"
-      v-show="activeChannel === 'EXPERIENCE'"
-    >
-      <ExperienceChannel
-        ref="experienceChannel"
-        :active="pageVisible && activeChannel === 'EXPERIENCE'"
-        :city-code="currentCityStore.currentCity.code"
-      />
-    </view>
-    <view
-      v-else-if="activeChannel === 'EXPERIENCE'"
-      class="home-page__placeholder"
-      data-testid="home-city-pending"
-    >
-      <text>正在确定所在城市</text>
+      <text>{{ cityError || '正在确定所在城市' }}</text>
+      <button v-if="cityError" class="home-page__retry" @click="loadHomeContent">重试</button>
     </view>
 
     <CitySelectionSheet

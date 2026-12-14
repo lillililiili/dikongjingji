@@ -114,8 +114,8 @@ let countsVersion = 0
 
 const hasMore = computed(() => mergedHasMore(sources.value))
 function inKindTab(item: DemandListItem): boolean {
-  if (kindTab.value === 'DEMAND') return item.kind === 'DEMAND' && item.demand.status !== 'DRAFT'
-  if (kindTab.value === 'INQUIRY') return item.kind !== 'DEMAND'
+  if (kindTab.value === 'DEMAND') return item.kind === 'DEMAND' && !item.demand.sourceService && item.demand.status !== 'DRAFT'
+  if (kindTab.value === 'INQUIRY') return item.kind !== 'DEMAND' || (!!item.demand.sourceService && item.demand.status !== 'DRAFT')
   return true
 }
 
@@ -164,9 +164,11 @@ function isUnauthorized(error: unknown): boolean {
 async function fetchPage(token: string, index: number, page: number): Promise<{ items: DemandListItem[]; hasMore: boolean }> {
   const source = demandListSources(filter.value)[index]
   if (source.kind === 'DEMAND') {
-    const loaded = await demandApi.list(token, source.status, page, DEMAND_PAGE_SIZE)
+    const serviceInquiry = kindTab.value === 'INQUIRY' ? true : kindTab.value === 'DEMAND' ? false : undefined
+    const loaded = await demandApi.list(token, source.status, page, DEMAND_PAGE_SIZE, serviceInquiry)
     return { items: loaded.items.map(demandListItem), hasMore: loaded.hasMore }
   }
+  if (kindTab.value === 'DEMAND') return { items: [], hasMore: false }
   if (source.kind === 'RENTAL') {
     const loaded = await rentalApi.listInquiries(token, source.status, page, DEMAND_PAGE_SIZE)
     return { items: loaded.items.map(rentalListItem), hasMore: loaded.hasMore }
@@ -244,7 +246,9 @@ function selectKindTab(next: KindTab): void {
   if (next === kindTab.value) return
   kindTab.value = next
   const nextFilter: DemandListFilter = next === 'DRAFT' ? 'DRAFT' : 'ALL'
-  if (nextFilter !== filter.value) selectFilter(nextFilter)
+  filter.value = nextFilter
+  state.value = { kind: 'loading' }
+  void load()
 }
 
 function act(action: DemandCardAction, demand: Demand): void {
@@ -252,7 +256,7 @@ function act(action: DemandCardAction, demand: Demand): void {
     case 'EDIT': emit('edit', demand.demandId); return
     case 'VIEW': emit('view', demand.demandId); return
     case 'QUOTES': emit('quotes', demand.demandId); return
-    case 'INSPECTION_BOOKING': emit('inspectionBooking', demand.demandId, demand.inspectionReservationId); return
+    case 'INSPECTION_FULFILLMENT': emit('inspectionBooking', demand.demandId, demand.inspectionReservationId); return
     case 'REPUBLISH': emit('republish', demand.demandId); return
     case 'ORDER':
       if (demand.serviceOrderId) emit('serviceOrder', demand.serviceOrderId)

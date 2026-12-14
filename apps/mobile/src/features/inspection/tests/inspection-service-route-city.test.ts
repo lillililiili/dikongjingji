@@ -165,6 +165,9 @@ function mountPage<TBindings>(
 function mountDetailPage(loadDirectory: () => Promise<CityDirectory>) {
   const loadDetail = vi.fn(async (serviceId: string) => ({
     ...detailResolver.EMPTY_INSPECTION_SERVICE_DETAIL,
+    primaryAction: 'RESERVE',
+    availability: 'RESERVABLE',
+    inspectionItems: [{ code: 'LINE', label: '线路', icon: '', tone: 'orange' }],
     serviceId,
   }) as InspectionServiceDetail)
   const emit = vi.fn()

@@ -7,12 +7,16 @@ import { useHomeChannelStore } from '../state/home-channel'
 import {
   DEFAULT_HOME_CHANNEL,
   HOME_CHANNELS,
+  homeBrowsePath,
   isHomeChannelSearchable,
   isHomeEntryTargetVisible,
+  readHomeBrowseView,
   resolveHomeSearchPlaceholder,
   resolveVisibleHomeChannels,
 } from './home-channels'
-import { openHomeChannel, openHomeMall } from './home-entry'
+import { openHomeChannel, openHomeMall, openHomeVenues } from './home-entry'
+import { availableInClosedCity } from './home-carousel'
+import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import { ROOT_TABS, formatRootTabBadge } from './root-tabs'
 
 const vueSources = import.meta.glob('../../**/*.vue', {
@@ -100,18 +104,17 @@ describe('root tab bar', () => {
 })
 
 describe('home channels', () => {
-  it('keeps the four browsing channels on home', () => {
+  it('keeps the three browsing channels on home', () => {
     expect(HOME_CHANNELS.map((channel) => channel.label)).toEqual([
       '推荐',
       '专业服务',
       '赛事研学',
-      '体验',
     ])
     expect(DEFAULT_HOME_CHANNEL).toBe('RECOMMEND')
   })
 
   it('shows unfinished channels only in preview builds', () => {
-    expect(resolveVisibleHomeChannels(true)).toHaveLength(4)
+    expect(resolveVisibleHomeChannels(true)).toHaveLength(3)
     expect(resolveVisibleHomeChannels(false).map((channel) => channel.code))
       .toEqual(['RECOMMEND', 'SERVICE'])
   })
@@ -119,8 +122,27 @@ describe('home channels', () => {
   it('swaps the search placeholder with the channel', () => {
     expect(resolveHomeSearchPlaceholder('RECOMMEND', true)).toBe('搜索无人机、机器人、配件')
     expect(resolveHomeSearchPlaceholder('SERVICE', true)).toBe('搜索机器人巡检服务、场景或关键词')
-    expect(resolveHomeSearchPlaceholder('ACTIVITY', true)).toBe('搜索机器人赛事、培训、研学')
-    expect(resolveHomeSearchPlaceholder('EXPERIENCE', true)).toBe('搜索机器人体验项目或场馆')
+    expect(resolveHomeSearchPlaceholder('ACTIVITY', true)).toBe('搜索赛事、活动或研学')
+    expect(resolveHomeSearchPlaceholder('VENUE', true)).toBe('搜索本市场馆')
+    expect(resolveHomeSearchPlaceholder('EXPERIENCE', true)).toBe('搜索本市场馆')
+  })
+
+  it('resolves legacy and current home links and preserves the selected city on reload', () => {
+    expect(readHomeBrowseView({ channel: 'EXPERIENCE' })).toBe('VENUE')
+    expect(readHomeBrowseView({ channel: 'experience' })).toBe('VENUE')
+    expect(readHomeBrowseView({ channel: 'activity', section: 'venues' })).toBe('VENUE')
+    expect(readHomeBrowseView({ channel: 'activity' })).toBe('ACTIVITY')
+    expect(readHomeBrowseView({ channel: 'activity', section: 'unknown' })).toBe('ACTIVITY')
+    expect(readHomeBrowseView({ channel: 'obsolete' })).toBeNull()
+    expect(homeBrowsePath('VENUE', '370500')).toBe('/pages/home/index?cityCode=370500&channel=activity&section=venues')
+    expect(homeBrowsePath('ACTIVITY')).toBe('/pages/home/index?channel=activity')
+    expect(homeBrowsePath('RECOMMEND')).toBe('/pages/home/index')
+  })
+
+  it('only offers nationwide destinations in a city preparing to open', () => {
+    expect(availableInClosedCity({ type: 'CHANNEL', id: 'EXPERIENCE' })).toBe(false)
+    expect(availableInClosedCity({ type: 'CHANNEL', id: 'ACTIVITY' })).toBe(false)
+    expect(availableInClosedCity({ type: 'CHANNEL', id: 'MALL' })).toBe(true)
   })
 
   it('does not promise device or activity search in public builds', () => {
@@ -148,12 +170,14 @@ describe('home channels', () => {
 describe('home channel entry', () => {
   const switchTab = vi.fn()
   const navigateTo = vi.fn()
+  const reLaunch = vi.fn()
 
   beforeEach(() => {
     setActivePinia(createPinia())
     switchTab.mockReset()
     navigateTo.mockReset()
-    vi.stubGlobal('uni', { switchTab, navigateTo })
+    reLaunch.mockReset()
+    vi.stubGlobal('uni', { switchTab, navigateTo, reLaunch })
   })
 
   afterEach(() => {
@@ -170,6 +194,29 @@ describe('home channel entry', () => {
     expect(useHomeChannelStore().activeChannel).toBe('SERVICE')
     expect(switchTab).toHaveBeenCalledOnce()
     expect(switchTab).toHaveBeenCalledWith({ url: '/pages/home/index' })
+  })
+
+  it('opens old experience destinations in venue reservations and keeps activity links on enrollments', () => {
+    const home = useHomeChannelStore()
+    openHomeChannel('EXPERIENCE')
+    expect(home.activeChannel).toBe('ACTIVITY')
+    expect(home.activeView).toBe('VENUE')
+    expect(switchTab).toHaveBeenCalledWith({ url: '/pages/home/index' })
+    home.selectTab('RECOMMEND')
+    home.selectTab('ACTIVITY')
+    expect(home.activeView).toBe('VENUE')
+    openHomeChannel('ACTIVITY')
+    expect(home.activeChannel).toBe('ACTIVITY')
+    expect(home.activeView).toBe('ACTIVITY')
+  })
+
+  it('keeps the city of a shared venue when returning to the venue list', () => {
+    openHomeVenues('370100')
+    expect(reLaunch).toHaveBeenCalledWith({ url: '/pages/home/index?cityCode=370100&channel=activity&section=venues' })
+    useCurrentCityStore().setCurrentCity({ code: '370100', name: '济南市' })
+    openHomeVenues('370100')
+    expect(switchTab).toHaveBeenCalledWith({ url: '/pages/home/index' })
+    expect(useHomeChannelStore().activeView).toBe('VENUE')
   })
 
   it('retains the selected service type on a return and resets it when leaving the channel', () => {

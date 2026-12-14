@@ -448,6 +448,7 @@ components:
             - "null"
           minimum: 0
     ServiceAction:
+      description: 详情主按钮按服务配置。预约进入本服务预约表单，询价发给本服务所属机构，咨询打开机构会话，NONE 隐藏主按钮。
       type: string
       enum:
         - CONSULT

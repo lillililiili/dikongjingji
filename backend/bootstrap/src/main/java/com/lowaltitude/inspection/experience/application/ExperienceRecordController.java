@@ -48,7 +48,7 @@ public final class ExperienceRecordController {
         return service.readRecord(customer(authentication), recordId);
     }
 
-    /** 开始一次软件试用或课程试听。新开始 201；还在试用中的那一条 200。 */
+    /** 为课程试听写入本人记录。首次开始 201，同一次试听重复请求 200。 */
     @PostMapping("/api/v1/experience/trials")
     public ResponseEntity<ExperienceRecordView> startTrial(
             Authentication authentication,

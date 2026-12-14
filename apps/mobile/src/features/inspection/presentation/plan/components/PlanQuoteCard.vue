@@ -2,6 +2,7 @@
 import type { PlanQuoteRow } from '../plan-confirmation-view'
 
 defineProps<{
+  title?: string
   rows: PlanQuoteRow[]
   totalText: string
 }>()
@@ -9,7 +10,7 @@ defineProps<{
 
 <template>
   <view class="plan-quote">
-    <text class="plan-quote__title">报价明细</text>
+    <text class="plan-quote__title">{{ title ?? '报价明细' }}</text>
     <view v-for="row in rows" :key="row.code" class="plan-quote__row">
       <view class="plan-quote__name">
         <text class="plan-quote__name-text">{{ row.name }}</text>

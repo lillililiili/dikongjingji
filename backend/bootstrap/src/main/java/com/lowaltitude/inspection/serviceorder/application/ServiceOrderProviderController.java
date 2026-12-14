@@ -63,7 +63,7 @@ public final class ServiceOrderProviderController {
         ServiceOrderSubjects.Subject subject = ServiceOrderSubjects.providerOperator(authentication);
         return ServiceOrderController.withVersion(service.issuePlan(subject.organizationId(), subject.subjectId(),
                 orderId, ServiceOrderSubjects.version(ifMatch),
-                new PlanDraft(request.schedule(), request.terms(), request.note())));
+                new PlanDraft(request.schedule(), request.terms(), request.note(), request.amountMinor())));
     }
 
     @PostMapping("/api/v1/provider/service-orders/{orderId}/start")
@@ -148,7 +148,7 @@ public final class ServiceOrderProviderController {
                 orderId, ServiceOrderSubjects.version(ifMatch), request.refundAmountMinor(), request.reason()));
     }
 
-    record PlanRequest(String schedule, List<String> terms, String note) {
+    record PlanRequest(String schedule, List<String> terms, String note, Long amountMinor) {
     }
 
     record DeliveryRequest(String note, List<UUID> fileIds) {

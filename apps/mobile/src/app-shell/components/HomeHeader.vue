@@ -2,8 +2,8 @@
 import { computed } from 'vue'
 
 import type {
-  HomeChannelCode,
   HomeChannelDefinition,
+  HomeTabCode,
 } from '@/app-shell/navigation/home-channels'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { formatRootTabBadge } from '@/app-shell/navigation/root-tabs'
@@ -12,9 +12,10 @@ import { useRootTabBadgeStore } from '@/app-shell/state/root-tab-badges'
 const props = defineProps<{
   cityName: string
   channels: readonly HomeChannelDefinition[]
-  activeChannel: HomeChannelCode
+  activeChannel: HomeTabCode
   keyword: string
   searchPlaceholder: string
+  showSearch?: boolean
   showScan: boolean
   showCart?: boolean
   // Preview builds (S5-1): the box is a button to the search page instead of a field (boards
@@ -25,7 +26,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:keyword': [value: string]
   selectCity: []
-  selectChannel: [channel: HomeChannelCode]
+  selectChannel: [channel: HomeTabCode]
   search: []
   scan: []
   openSearch: []
@@ -110,7 +111,7 @@ function handleKeywordConfirm(event: Event): void {
             ]"
             :data-testid="`home-channel-${channel.code.toLowerCase()}`"
             :aria-pressed="channel.code === activeChannel"
-            @click="emit('selectChannel', channel.code)"
+            @click="channel.code !== activeChannel && emit('selectChannel', channel.code)"
           >
             <text>{{ channel.label }}</text>
           </button>
@@ -123,7 +124,7 @@ function handleKeywordConfirm(event: Event): void {
       </button>
     </view>
 
-    <view class="home-header__search-row">
+    <view v-if="showSearch !== false" class="home-header__search-row">
       <view :class="['home-header__search', { 'home-header__search--no-scan': !showScan }]">
         <button
           v-if="showScan"

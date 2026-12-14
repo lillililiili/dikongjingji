@@ -23,7 +23,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { roleLabel } from '@/core/auth/roles'
 import { useSessionStore } from '@/core/auth/session'
 import { useLayoutStore } from '@/core/layout/layout-store'
-import { buildMenu, type MenuGroupKey } from '@/core/navigation/module'
+import { buildBreadcrumbs, buildMenu, matchMenuEntry, type MenuGroupKey } from '@/core/navigation/module'
 import { confirmAction } from '@/core/ui/feedback'
 import { useNarrowScreen } from '@/core/ui/use-narrow-screen'
 import { provideReception } from '@/features/support-desk/reception-presence'
@@ -47,11 +47,10 @@ const narrow = useNarrowScreen()
 const sidebarCollapsed = computed(() => narrow.value || layout.sidebarCollapsed)
 
 const groups = computed(() => buildMenu(ADMIN_MODULES, session.roles))
+const matchedMenu = computed(() => matchMenuEntry(groups.value, route.path))
 const openGroupKeys = computed(() => {
   const first = groups.value[0]?.key
-  const current = groups.value.find((group) =>
-    group.items.some((item) => route.path === item.path || route.path.startsWith(`${item.path}/`)),
-  )?.key
+  const current = matchedMenu.value?.group.key
   return Array.from(new Set([first, current].filter((key): key is MenuGroupKey => Boolean(key))))
 })
 
@@ -69,35 +68,15 @@ const GROUP_ICONS: Record<MenuGroupKey, unknown> = {
   WB_PROFILE: OfficeBuilding,
 }
 
-const active = computed(() => {
-  const paths = groups.value.flatMap((group) => group.items.map((item) => item.path))
-  return (
-    paths
-      .filter((path) => route.path === path || route.path.startsWith(`${path}/`))
-      .sort((a, b) => b.length - a.length)[0] ?? route.path
-  )
-})
+const active = computed(() => matchedMenu.value?.item.path ?? route.path)
 
-const breadcrumbs = computed(() => {
-  const items: Array<{ title: string, to?: string }> = []
-  if (route.path === '/') return items
-  const matchedGroup = groups.value.find((group) =>
-    group.items.some((item) => route.path === item.path || route.path.startsWith(`${item.path}/`)),
-  )
-  if (matchedGroup) {
-    items.push({ title: matchedGroup.title })
-    const matchedItem = matchedGroup.items
-      .filter((item) => route.path === item.path || route.path.startsWith(`${item.path}/`))
-      .sort((a, b) => b.path.length - a.path.length)[0]
-    if (matchedItem && matchedItem.path !== route.path) {
-      items.push({ title: matchedItem.title, to: matchedItem.path })
-    }
-  }
-  if (typeof route.meta.title === 'string' && route.meta.title) {
-    items.push({ title: route.meta.title })
-  }
-  return items
-})
+const breadcrumbs = computed(() =>
+  buildBreadcrumbs(
+    groups.value,
+    route.path,
+    typeof route.meta.title === 'string' ? route.meta.title : undefined,
+  ),
+)
 
 const userInitial = computed(() => {
   const name = session.account?.displayName?.trim()

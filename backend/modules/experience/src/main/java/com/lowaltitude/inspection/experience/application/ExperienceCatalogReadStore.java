@@ -45,5 +45,5 @@ interface ExperienceCatalogReadStore {
 
     List<ProductExperienceRow> findProductExperiences(UUID productId, int limit);
 
-    List<ProductVenueRow> findProductVenues(UUID productId, String cityCode, int limit);
+    List<ProductVenueRow> findProductVenues(UUID productId, String cityCode, OffsetDateTime now, OffsetDateTime bookingWindowEnd, int limit);
 }

@@ -40,6 +40,8 @@ function flushPromises(): Promise<void> {
 function serviceDetail(serviceId: string): InspectionServiceDetail {
   return {
     ...detailResolver.EMPTY_INSPECTION_SERVICE_DETAIL,
+    primaryAction: 'RESERVE',
+    availability: 'RESERVABLE',
     serviceId,
   } as InspectionServiceDetail
 }
@@ -146,8 +148,8 @@ describe('M03 reserve button', () => {
   })
 
   it.each([
-    ['AVAILABLE', 'CONSULT', true],
-    ['AVAILABLE', 'REQUEST_QUOTE', true],
+    ['AVAILABLE', 'CONSULT', false],
+    ['AVAILABLE', 'REQUEST_QUOTE', false],
     ['RESERVABLE', 'RESERVE', true],
     ['UNAVAILABLE', 'RESERVE', false],
     ['RESERVABLE', 'NONE', false],

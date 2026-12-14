@@ -17,7 +17,9 @@ export function useCourseTrialState(read: CourseApi['loadTrial']) {
     state.value = { kind: 'loading' }
     try {
       const trial = await read(target)
-      if (requested === revision) state.value = { kind: 'ready', trial }
+      if (requested === revision) {
+        state.value = trial.lessons.length ? { kind: 'ready', trial } : { kind: 'missing' }
+      }
     } catch (error) {
       if (requested !== revision) return
       state.value = { kind: error && typeof error === 'object' && 'status' in error && error.status === 404 ? 'missing' : 'error' }

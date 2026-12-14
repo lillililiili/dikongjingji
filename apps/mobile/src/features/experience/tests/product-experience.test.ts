@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   loadProductExperienceView,
   productExperienceVenueDevicesUrl,
-  resolveProductExperiencePill,
+  resolveProductExperienceTarget,
   toProductExperienceView,
 } from '../application/product-experience'
 import { createExperienceApi } from '../data/experience-api'
@@ -55,27 +55,30 @@ describe('product experience API (1.2.0)', () => {
   })
 })
 
-describe('先体验，再决定', () => {
-  it('shows the board pills in order, the first one highlighted, and the venue line', () => {
+describe('商品详情的演示与到馆入口', () => {
+  it('offers the linked video first and identifies the bookable venue', () => {
     const view = toProductExperienceView(data())
 
-    expect(view?.pills.map((pill) => [pill.way, pill.label, pill.targetId, pill.highlighted])).toEqual([
-      ['RECORDED_DEMO', '录播演示', DEMO, true],
-      ['VENUE', '到馆体验', VENUE, false],
+    expect(view?.pills.map((pill) => [pill.way, pill.label, pill.targets])).toEqual([
+      ['RECORDED_DEMO', '看演示', [{ targetId: DEMO, title: '3 分钟看懂编程机器人', meta: null }]],
+      ['VENUE', '预约到馆', [{ targetId: VENUE, title: '东营低空与机器人体验馆', meta: '编程机器人探索套装' }]],
     ])
     expect(view?.venueNote).toBe('东营低空与机器人体验馆有这款设备')
     expect(view?.venueId).toBe(VENUE)
   })
 
-  it('shows only what there is, and counts several venues', () => {
+  it('preserves all playable demos and venues in service order', () => {
     const rental = toProductExperienceView(data({
-      experiences: [{ experienceId: DEMO, type: 'RECORDED_DEMO', title: '巡检机器狗演示', summary: null }],
+      experiences: [
+        { experienceId: DEMO, type: 'RECORDED_DEMO', title: '巡检机器狗演示', summary: null },
+        { experienceId: 'second', type: 'RECORDED_DEMO', title: '户外演示', summary: '越障' },
+      ],
       venues: [
         { venueId: VENUE, name: '东营低空与机器人体验馆', deviceName: '巡检机器狗' },
         { venueId: CAMP, name: '黄河口户外飞行营地', deviceName: '巡检机器狗' },
       ],
     }))
-    expect(rental?.pills.map((pill) => [pill.label, pill.highlighted])).toEqual([['录播演示', true], ['到馆体验', false]])
+    expect(rental?.pills.map((pill) => pill.targets.map(target => target.targetId))).toEqual([[DEMO, 'second'], [VENUE, CAMP]])
     expect(rental?.venueNote).toBe('东营低空与机器人体验馆等 2 处有这款设备')
 
     const online = toProductExperienceView(data({ venues: [] }))
@@ -95,13 +98,13 @@ describe('先体验，再决定', () => {
   it('opens the venue and the recorded demo', () => {
     const view = toProductExperienceView(data())!
 
-    expect(resolveProductExperiencePill(view.pills[1], '370500', true)).toEqual({
+    expect(resolveProductExperienceTarget('VENUE', VENUE, '370500', true)).toEqual({
       kind: 'NAVIGATE',
       url: `/pages/venue/detail?venueId=${VENUE}&cityCode=370500`,
     })
-    expect(resolveProductExperiencePill(view.pills[0], '370500', true))
+    expect(resolveProductExperienceTarget('RECORDED_DEMO', DEMO, '370500', true))
       .toEqual({ kind: 'NAVIGATE', url: `/pages/experience/recorded?experienceId=${DEMO}` })
-    expect(resolveProductExperiencePill(view.pills[0], '370500', false)).toEqual({ kind: 'NONE' })
+    expect(resolveProductExperienceTarget('RECORDED_DEMO', DEMO, '370500', false)).toEqual({ kind: 'NONE' })
     expect(productExperienceVenueDevicesUrl(view, '370500'))
       .toBe(`/pages/venue/devices?venueId=${VENUE}&cityCode=370500`)
   })

@@ -26,13 +26,16 @@ import org.junit.jupiter.api.Test;
 class DemandMapperContractTest {
 
     @Test
-    void everyStatementUsesBoundParametersOnly() {
+    void everyStatementUsesBoundParametersOnly() throws Exception {
         List<String> statements = Arrays.stream(DemandMapper.class.getDeclaredMethods())
                 .filter(method -> !method.isSynthetic() && !method.isDefault())
                 .map(DemandMapperContractTest::sql)
                 .toList();
 
-        assertThat(statements).hasSize(42);
+        assertThat(statements).hasSize(46);
+        assertThat(sql(method("setInquirySource"))).contains("source_service_id = #{serviceId}", "status = 'DRAFT'");
+        assertThat(DemandMapper.LOCAL_INSPECTION_PROVIDERS).contains("o.qualification_reviewed_at IS NOT NULL");
+        assertThat(sql(method("openInspectionFulfillment"))).contains("d.chosen_quote_id", "q.quote_version = d.chosen_quote_version");
         assertThat(statements).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
     }
 

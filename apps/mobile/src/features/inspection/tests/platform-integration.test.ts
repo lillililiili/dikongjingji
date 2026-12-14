@@ -89,7 +89,8 @@ describe('platform root page integration', () => {
 
   it('keeps the selected channel and passes the current city to the recommendation feed', () => {
     expect(homePageSource).toContain('ref="recommendPage"')
-    expect(homePageSource).toContain(':city-code="currentCityStore.currentCity.code"')
+    expect(homePageSource).toContain('const city = currentCityStore.currentCity')
+    expect(homePageSource).toContain(':city-code="browseCity.code"')
     expect(homePageSource).toContain('scrollPositions')
     expect(homePageSource).toContain('uni.pageScrollTo')
   })

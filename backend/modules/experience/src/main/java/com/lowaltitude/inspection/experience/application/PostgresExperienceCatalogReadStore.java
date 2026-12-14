@@ -95,7 +95,7 @@ final class PostgresExperienceCatalogReadStore implements ExperienceCatalogReadS
     }
 
     @Override
-    public List<ProductVenueRow> findProductVenues(UUID productId, String cityCode, int limit) {
-        return mapper.findProductVenues(productId, cityCode, limit);
+    public List<ProductVenueRow> findProductVenues(UUID productId, String cityCode, OffsetDateTime now, OffsetDateTime bookingWindowEnd, int limit) {
+        return mapper.findProductVenues(productId, cityCode, now, bookingWindowEnd, limit);
     }
 }

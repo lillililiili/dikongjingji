@@ -21,6 +21,7 @@ const meta = computed(() => describeDemandMeta(props.demand))
     </view>
     <view class="demand-summary__body">
       <text class="demand-summary__title">{{ demand.title }}</text>
+      <text v-if="demand.sourceService" class="demand-summary__meta">询价对象 · {{ demand.sourceService.providerName }}</text>
       <text v-if="meta" class="demand-summary__meta">{{ meta }}</text>
       <view class="demand-summary__line">
         <text :class="['demand-summary__count', { 'demand-summary__count--none': quoteCount === 0 }]">

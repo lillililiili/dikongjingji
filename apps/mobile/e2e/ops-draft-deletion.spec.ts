@@ -33,7 +33,7 @@ const resources = [
   { page: '/content?tab=topics', api: '/content/topics', id: 'topicId', body: (title: string) =>
     ({ title, publisherKind: 'PLATFORM', publisherName: '测试运营', cityCode: CITY, startsOn: '2026-12-01', endsOn: '2026-12-30' }) },
   { page: '/content/agreements', api: '/agreements', id: 'id', body: (title: string) =>
-    ({ title, doc: 'USER_AGREEMENT', version: randomUUID(), sections: [] }) },
+    ({ title, doc: 'USER_AGREEMENT', version: randomUUID(), effectiveOn: '2030-01-01', sections: [] }) },
 ]
 
 test('首页轮播已发布不可删草稿，草稿删除后旧版本无法覆盖', async ({ page, request }) => {
@@ -79,7 +79,7 @@ test('两位运营同时修改和删除同一版协议草稿，只有一个操�
   test.skip(!process.env.DEV_OPERATOR_PASSWORD, '需独立测试库运营账号')
   const headers = await operator(request)
   const base = API + '/api/v1/ops/agreements'
-  const data = { doc: 'USER_AGREEMENT', version: randomUUID(), title: '并发核对', sections: [] }
+  const data = { doc: 'USER_AGREEMENT', version: randomUUID(), title: '并发核对', effectiveOn: '2030-01-01', sections: [] }
   const created = await request.post(base, { headers, data })
   expect(created.ok()).toBe(true)
   const url = base + '/' + (await created.json()).document.id

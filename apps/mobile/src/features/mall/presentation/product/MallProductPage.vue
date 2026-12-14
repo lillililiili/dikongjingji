@@ -295,10 +295,9 @@ function loadExtras(requested: number, loadedProductId: string): void {
   }
 }
 
-// 先体验 in the bar opens 选择体验方式 (board ExpPick, S5-4); without the block it cannot.
 function showTryFirst(): void {
   if (tryFirstBlock.value) {
-    tryFirstBlock.value.openPicker()
+    tryFirstBlock.value.openPrimary()
     return
   }
   uni.pageScrollTo({ selector: '#mall-product-try-first', duration: 300 })
@@ -941,7 +940,7 @@ onShow(() => {
           data-testid="mall-product-try-first"
           @click="showTryFirst"
         >
-          先体验
+          {{ tryFirst.pills[0].label }}
         </button>
         <button
           v-if="noPayableOffer"

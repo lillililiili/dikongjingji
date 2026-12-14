@@ -103,11 +103,12 @@ export interface CourseTrialLesson {
   chapterTitle: string
   title: string
   durationSeconds: number
-  playUrl: string | null
+  playUrl: string
 }
 
 export interface CourseTrial {
   courseId: string
+  experienceItemId: string | null
   title: string
   coverImage: CourseImage | null
   organization: CourseOrganization

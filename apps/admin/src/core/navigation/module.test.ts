@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ADMIN_ROLES } from '@/core/auth/roles'
 import { ADMIN_MODULES } from '@/modules'
 
-import { buildMenu } from './module'
+import { buildBreadcrumbs, buildMenu, matchMenuEntry, MENU_GROUPS } from './module'
 import { adminRoutes } from './router'
 
 describe('菜单', () => {
@@ -123,5 +123,47 @@ describe('功能块登记', () => {
     const layout = all.find((route) => route.path === '/')
     expect(layout?.children?.map((child) => child.path)).toEqual(expect.arrayContaining(
       ['', '/cities', '/organizations', '/organizations/:organizationId', '/feedback', 'forbidden']))
+  })
+})
+
+describe('面包屑与菜单定位', () => {
+  const groups = buildMenu(ADMIN_MODULES, ['PLATFORM_OPERATOR'])
+
+  it('平台协议按最长路径归属“系统设置 / 平台协议”，不被“内容与直播 / 图文与视频”前缀截胡', () => {
+    const matched = matchMenuEntry(groups, '/content/agreements')
+    expect(matched?.group.key).toBe('OPS_SYSTEM')
+    expect(matched?.group.title).toBe('系统设置')
+    expect(matched?.item.path).toBe('/content/agreements')
+
+    expect(buildBreadcrumbs(groups, '/content/agreements', '平台协议')).toEqual([
+      { title: '系统设置' },
+      { title: '平台协议' },
+    ])
+  })
+
+  it('图文与视频列表及下级编辑页仍归属“内容与直播 / 图文与视频”', () => {
+    expect(buildBreadcrumbs(groups, '/content', '图文与视频')).toEqual([
+      { title: '内容与直播' },
+      { title: '图文与视频' },
+    ])
+    expect(buildBreadcrumbs(groups, '/content/articles/new', '新建图文')).toEqual([
+      { title: '内容与直播' },
+      { title: '图文与视频', to: '/content' },
+      { title: '新建图文' },
+    ])
+  })
+
+  it('所有菜单入口路由都精确落到自身声明的分组和二级面包屑', () => {
+    const groupTitleByKey = new Map(MENU_GROUPS.map((group) => [group.key, group.title]))
+    for (const item of ADMIN_MODULES.flatMap((module) => module.menu)) {
+      const visibleGroups = buildMenu(ADMIN_MODULES, item.roles)
+      const matched = matchMenuEntry(visibleGroups, item.path)
+      expect(matched?.group.key, item.path).toBe(item.group)
+      expect(matched?.item.path, item.path).toBe(item.path)
+      expect(buildBreadcrumbs(visibleGroups, item.path, item.title), item.path).toEqual([
+        { title: groupTitleByKey.get(item.group) },
+        { title: item.title },
+      ])
+    }
   })
 })

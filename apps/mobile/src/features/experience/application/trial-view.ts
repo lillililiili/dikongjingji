@@ -78,8 +78,8 @@ export function trialRecordLine(record: ExperienceRecord, now: number): string {
   const course = record.experience.type === 'COURSE_TRIAL'
   const summary = summariseTrial(record, now)
   if (summary.stage === 'ACTIVE') {
-    return `${course ? '试听中' : '试用中'} · ${formatTrialRemaining(trialRemainingMs(record, now))}`
+    return `${course ? '试听中' : '历史计时'} · ${formatTrialRemaining(trialRemainingMs(record, now))}`
   }
-  if (summary.stage === 'ENDED') return `已结束 · ${course ? '试听' : '试用'} ${summary.lengthText}`
+  if (summary.stage === 'ENDED') return `已结束 · 记录时长 ${summary.lengthText}`
   return '已到期'
 }

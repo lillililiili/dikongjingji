@@ -7,7 +7,7 @@ export type CityServiceStatus = 'OPEN' | 'PREPARING' | 'CLOSED'
 
 export const CITY_STATUS_OPTIONS: ReadonlyArray<{ value: CityServiceStatus, label: string, tag: 'success' | 'warning' | 'info', hint: string }> = [
   { value: 'OPEN', label: '已开通', tag: 'success', hint: 'App 城市面板“已开通城市”里能选' },
-  { value: 'PREPARING', label: '筹备中', tag: 'warning', hint: 'App 城市面板“筹备中”里能选，先浏览全国商品与线上体验' },
+  { value: 'PREPARING', label: '筹备中', tag: 'warning', hint: '客户可选择筹备中的城市，浏览全国商品和在线课程' },
   { value: 'CLOSED', label: '未开通', tag: 'info', hint: 'App 城市面板不列，只能搜索到' },
 ]
 

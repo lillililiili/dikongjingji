@@ -111,9 +111,9 @@ describe('experience intents', () => {
     const open = { type: 'OPEN_EXPERIENCE', experienceId: 'e', experienceType: 'RECORDED_DEMO' } as const
 
     expect(resolveExperienceIntent({ ...open, experienceType: 'SOFTWARE_TRIAL' }, true))
-      .toEqual({ action: 'NAVIGATE', url: '/pages/experience/software-trial?experienceId=e' })
+      .toEqual({ action: 'HIDE' })
     expect(resolveExperienceIntent({ ...open, experienceType: 'COURSE_TRIAL' }, true))
-      .toEqual({ action: 'NAVIGATE', url: '/pages/experience/course-trial?experienceId=e' })
+      .toEqual({ action: 'NAVIGATE', url: '/pages/course/trial?experienceItemId=e' })
     expect(resolveExperienceIntent({ ...open, experienceType: 'RECORDED_DEMO' }, true))
       .toEqual({ action: 'NAVIGATE', url: '/pages/experience/recorded?experienceId=e' })
     expect(resolveExperienceIntent(open, false)).toEqual({ action: 'HIDE' })

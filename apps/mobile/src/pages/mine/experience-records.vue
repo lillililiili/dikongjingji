@@ -41,7 +41,7 @@ function openLogin(): void {
   uni.redirectTo({ url: buildInspectionLoginUrl(buildExperienceRecordsUrl(initialTab.value)) })
 }
 
-function openTrial(type: ExperienceType, experienceId: string, recordId: string | null): void {
+function openTrial(type: ExperienceType, experienceId: string, recordId: string): void {
   const url = type === 'COURSE_TRIAL' ? buildCourseTrialUrl(experienceId, recordId) : buildSoftwareTrialUrl(experienceId, recordId)
   uni.navigateTo({ url })
 }

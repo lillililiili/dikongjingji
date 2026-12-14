@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: 首页轮播运营
   version: 1.0.0
-  description: 供平台运营使用。写入与操作记录同事务，同城发布和排序串行校验。客户接口见 openapi-home.yaml。
+  description: 供平台运营使用。写入与操作记录同事务，同城发布和排序串行校验。“场馆预约”频道目标沿用 EXPERIENCE 编码，仅限已开通城市，进入赛事研学的场馆预约页签。客户接口见 openapi-home.yaml。
 security: [{bearerAuth: []}]
 paths:
   /api/v1/ops/home/promotions:

@@ -26,7 +26,7 @@ const emit = defineEmits<{
   back: []
   login: []
   playCourse: [experienceId: string]
-  openTrial: [type: ExperienceType, experienceId: string, recordId: string | null]
+  openTrial: [type: ExperienceType, experienceId: string, recordId: string]
   openProduct: [productId: string]
   openBooking: [bookingId: string]
   openAllBookings: []
@@ -52,8 +52,8 @@ interface Row {
   line: string
   picture: string | null
   productId: string | null
-  primary: { label: string; run: () => void } | null
-  secondary: { label: string; run: () => void }
+  viewRecord: () => void
+  playback: { label: string; run: () => void } | null
 }
 
 type ListState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error' }
@@ -91,15 +91,11 @@ function recordRow(record: ExperienceRecord): Row {
     picture,
     productId: experience.productId,
     line: trialRecordLine(record, now.value),
-    primary: active && !canPlay
-      ? null
-      : { label: '查看', run: () => emit('openTrial', experience.type, experience.experienceId, record.recordId) },
-    secondary: {
-      label: active ? (course ? '继续试听' : '继续试用') : (course ? '再次试听' : '再次试用'),
-      run: () => canPlay
-        ? emit('playCourse', experience.experienceId)
-        : emit('openTrial', experience.type, experience.experienceId, active ? record.recordId : null),
-    },
+    viewRecord: () => emit('openTrial', experience.type, experience.experienceId, record.recordId),
+    playback: canPlay ? {
+      label: active ? '继续试听' : '再次试听',
+      run: () => emit('playCourse', experience.experienceId),
+    } : null,
   }
 }
 
@@ -186,7 +182,7 @@ onBeforeUnmount(() => {
 
 <template>
   <view class="records" data-testid="experience-records">
-    <AppPageHeader title="我的体验" test-id="experience-records" @back="emit('back')" />
+    <AppPageHeader title="我的体验记录" test-id="experience-records" @back="emit('back')" />
     <view class="records__tabs">
       <button
         v-for="item in TABS"
@@ -204,7 +200,7 @@ onBeforeUnmount(() => {
       <view v-if="!signedIn" class="records__guest" data-testid="experience-records-guest">
         <view class="records__guest-copy">
           <text class="records__guest-title">登录后查看全部体验记录</text>
-          <text class="records__guest-note">可查看软件试用、课程试听和到馆预约</text>
+          <text class="records__guest-note">查看课程试听、到馆预约和以往的软件试用记录</text>
         </view>
         <button class="records__guest-login" data-testid="experience-records-login" @click="emit('login')">去登录</button>
       </view>
@@ -273,13 +269,13 @@ onBeforeUnmount(() => {
             <text class="records__title">{{ row.title }}</text>
             <text class="records__line" data-testid="experience-record-line">{{ row.line }}</text>
             <view class="records__actions">
-              <text v-if="row.primary" class="records__action" @click="row.primary.run">{{ row.primary.label }}</text>
-              <text class="records__action" @click="row.secondary.run">{{ row.secondary.label }}</text>
-              <text
+              <button class="records__action" @click="row.viewRecord">查看记录</button>
+              <button v-if="row.playback" class="records__action" @click="row.playback.run">{{ row.playback.label }}</button>
+              <button
                 v-if="row.productId"
                 class="records__action records__action--grey"
                 @click="emit('openProduct', row.productId)"
-              >看关联商品</text>
+              >看关联商品</button>
             </view>
           </view>
         </view>
@@ -606,6 +602,7 @@ button::after {
   margin: -8px 0;
   padding: 8px 0;
   color: #ba470b;
+  font-size: inherit;
   white-space: nowrap;
 }
 

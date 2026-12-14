@@ -293,7 +293,7 @@ onMounted(() => {
           <el-option v-for="option in AVAILABILITY_OPTIONS" :key="option.value" :value="option.value" :label="option.label" />
         </el-select>
       </el-form-item>
-      <el-form-item label="详情页主按钮">
+      <el-form-item label="客户办理方式">
         <el-select v-model="form.primaryAction" clearable style="width: 160px">
           <el-option v-for="option in PRIMARY_ACTION_OPTIONS" :key="option.value" :value="option.value"
                      :label="option.label" />

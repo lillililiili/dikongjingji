@@ -98,7 +98,8 @@ class ProServiceControllerTest {
 
         mockMvc.perform(get("/api/v1/pro-services/" + SERVICE + "?cityCode=370500"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(19))
+                .andExpect(jsonPath("$.length()").value(20))
+                .andExpect(jsonPath("$.primaryAction").value("REQUEST_QUOTE"))
                 .andExpect(jsonPath("$.warrantyText").value("维修后质保 90 天"))
                 .andExpect(jsonPath("$.coverUrl").doesNotExist())
                 .andExpect(jsonPath("$.capabilities[0]").value("视频素材"))
@@ -187,6 +188,6 @@ class ProServiceControllerTest {
                 List.of("持证飞手", "合规飞行", "素材保密"),
                 new ProServiceProviderView(PROVIDER, "云翼科技", "企业认证", "专业飞手团队", false),
                 List.of(new ProServiceCityView("370500", "东营市")),
-                "维修后质保 90 天");
+                "维修后质保 90 天", "REQUEST_QUOTE");
     }
 }

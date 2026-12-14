@@ -12,12 +12,22 @@ describe('试听页切换入口', () => {
         : reject({ status: 404 })
     })
     const request = vi.fn().mockReturnValueOnce(first)
-      .mockResolvedValueOnce({ courseId: 'new-course', title: '新课程' })
+      .mockResolvedValueOnce({
+        courseId: 'new-course', title: '新课程',
+        lessons: [{ lessonId: 'intro', no: 1, playUrl: 'https://media.example.com/intro.mp4' }],
+      })
     const { state, load } = useCourseTrialState(createCourseApi(request).loadTrial)
     const pending = load({ experienceItemId: 'old-entry' })
     await load({ courseId: 'new-course' })
     finish()
     await pending
     expect(state.value).toMatchObject({ kind: 'ready', trial: { courseId: 'new-course', title: '新课程' } })
+  })
+
+  it('没有可播放课时的旧分享显示试听不可用', async () => {
+    const request = vi.fn().mockResolvedValue({ courseId: 'retired', lessons: [{ lessonId: 'unused', playUrl: null }] })
+    const { state, load } = useCourseTrialState(createCourseApi(request).loadTrial)
+    await load({ experienceItemId: 'old-entry' })
+    expect(state.value).toEqual({ kind: 'missing' })
   })
 })

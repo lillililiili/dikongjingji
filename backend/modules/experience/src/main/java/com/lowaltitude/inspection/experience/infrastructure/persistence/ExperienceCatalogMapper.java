@@ -89,6 +89,12 @@ public interface ExperienceCatalogMapper {
               AND s.booked_count < s.capacity
             """;
 
+    String BOOKABLE_VENUE_SESSIONS = OPEN_VENUE_SESSIONS + """
+              AND (p.price_amount_minor = 0 OR EXISTS (
+                  SELECT 1 FROM trade_merchant_account pay WHERE pay.organization_id = v.operator_id AND pay.active
+              ))
+            """;
+
     @Select("SELECT count(*) FROM venue v " + PUBLISHED_VENUE_IN_CITY)
     long countVenues(@Param("cityCode") String cityCode);
 
@@ -259,6 +265,7 @@ public interface ExperienceCatalogMapper {
             WHERE product_id = #{productId}
               AND type = 'RECORDED_DEMO'
               AND status = 'PUBLISHED'
+              AND (video_url LIKE 'https://_%' OR video_url LIKE '/api/v1/dev-media/videos/preview/%.mp4')
             ORDER BY sort_order ASC, id ASC
             LIMIT #{limit}
             """)
@@ -293,6 +300,9 @@ public interface ExperienceCatalogMapper {
                       WHERE suspended.id = v.operator_id
                         AND suspended.listing_suspended
                   )
+                  AND EXISTS (SELECT 1
+            """ + BOOKABLE_VENUE_SESSIONS + """
+                       AND s.starts_at < #{bookingWindowEnd})
                 ORDER BY v.id, d.sort_order ASC, d.id ASC
             ) shown
             ORDER BY shown.venue_sort ASC, shown.venue_id ASC
@@ -301,6 +311,8 @@ public interface ExperienceCatalogMapper {
     List<ProductVenueRow> findProductVenues(
             @Param("productId") UUID productId,
             @Param("cityCode") String cityCode,
+            @Param("now") OffsetDateTime now,
+            @Param("bookingWindowEnd") OffsetDateTime bookingWindowEnd,
             @Param("limit") int limit
     );
 }
