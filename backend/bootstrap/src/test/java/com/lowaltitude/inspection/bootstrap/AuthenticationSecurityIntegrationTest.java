@@ -634,7 +634,7 @@ class AuthenticationSecurityIntegrationTest {
         mockMvc.perform(get("/api/v1/content/videos?cityCode=370500&startVideoId=" + video)).andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/content/videos/{id}?cityCode=370500", video)).andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/content/videos/{id}/comments", video)).andExpect(status().isOk());
-        org.mockito.Mockito.verify(videos).stream("370500", null, video, null, null, null);
+        org.mockito.Mockito.verify(videos).stream("370500", null, video, null, null, null, null);
         org.mockito.Mockito.verify(videos).video(video, "370500", null);
         org.mockito.Mockito.verify(videos).comments(video, 1, 20, null);
 
