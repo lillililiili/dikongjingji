@@ -37,7 +37,6 @@ async function fillDraft(page: Page, patch: Record<string, unknown> = {}): Promi
     inspectionItemCodes: ['TOWER_INSPECTION'],
     contactName: '测试联系人',
     contactMobile: '13800000000',
-    agreementAccepted: true,
     ...patch,
   })
 }

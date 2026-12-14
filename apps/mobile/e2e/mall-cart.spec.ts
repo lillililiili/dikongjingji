@@ -1,3 +1,4 @@
+import { loginWithConsent } from './support/consent'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -129,8 +130,7 @@ test.describe('购物车与确认订单', () => {
     await page.getByTestId('login-switch-mode').click()
     await page.locator('.inspection-login__input input').nth(0).fill('dev-customer')
     await page.locator('.inspection-login__input input').nth(1).fill(devPassword())
-    await page.getByTestId('login-agreement').click()
-    await page.locator('.inspection-login__submit').click()
+    await loginWithConsent(page, page.locator('.inspection-login__submit'))
 
     await expect(page.getByTestId('cart-empty')).toBeVisible()
     await expect(page.getByTestId('cart-count')).toHaveText('(0)')
@@ -336,8 +336,7 @@ test.describe('购物车与确认订单', () => {
     await page.getByTestId('login-switch-mode').click()
     await page.locator('.inspection-login__input input').nth(0).fill('dev-customer')
     await page.locator('.inspection-login__input input').nth(1).fill(devPassword())
-    await page.getByTestId('login-agreement').click()
-    await page.locator('.inspection-login__submit').click()
+    await loginWithConsent(page, page.locator('.inspection-login__submit'))
     await expect(page.getByTestId('checkout-mode-pickup')).toHaveAttribute('aria-checked', 'true')
     await expect(page.getByTestId('checkout-pickup')).toBeVisible()
   })

@@ -1,14 +1,43 @@
 openapi: 3.0.3
 info:
   title: Platform places and published agreements
-  version: 1.3.0
+  version: 1.4.0
   description: |
+    1.4.0（2026-12-14）：客户账号确认用户协议和隐私政策的当前组合，保留首次确认时间。
     1.3.0（2026-12-09）：加 GET /api/v1/platform/map/search 按城市与关键词检索地图地点并返回城市中心坐标与底图可用状态（供收货地址等地图选点使用）。
     1.2.0（2026-12-07）：地点预览可读取高德 PNG 底图。
     1.1.0（2026-11-30）：加 GET /api/v1/platform/map/regeo 逆地理编码，给地图选点拖动图钉后预填地址。
     坐标系：除地图预览的绘图坐标外，经纬度都是 WGS84（SRID 4326，和平台存的一致）；服务端在高德适配器里换算成 GCJ-02 再查高德，
     地点预览直接使用与高德标记相同的 GCJ-02 绘图坐标。
 paths:
+  /api/v1/account/agreement-consent:
+    get:
+      operationId: getAccountAgreementConsent
+      summary: 查询登录账号对当前两份已生效协议的确认时间
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/AccountConsent' }
+        '401': { description: 需要登录 }
+        '503': { description: 两份协议尚未完整发布 }
+    put:
+      operationId: acceptAccountAgreements
+      summary: 确认用户阅读的版本组合，重复确认保留首次时间
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userAgreementVersion, privacyPolicyVersion]
+              properties:
+                userAgreementVersion: { type: string, maxLength: 40 }
+                privacyPolicyVersion: { type: string, maxLength: 40 }
+      responses:
+        '200': { $ref: '#/components/responses/AccountConsent' }
+        '401': { description: 需要登录 }
+        '409': { description: 展示的版本已变更，请重新获取并确认 }
+        '503': { description: 两份协议尚未完整发布 }
   /api/v1/platform/map-places:
     get:
       operationId: listPlatformMapPlaces
@@ -168,3 +197,19 @@ paths:
                         title: { type: string }
                         body: { type: string }
         '404': { description: 尚无已发布正文 }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    AccountConsent:
+      description: 两份有效版本及账号确认时间，未确认时 acceptedAt 为空
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [userAgreementVersion, privacyPolicyVersion, acceptedAt]
+            properties:
+              userAgreementVersion: { type: string }
+              privacyPolicyVersion: { type: string }
+              acceptedAt: { type: string, nullable: true, format: date-time }

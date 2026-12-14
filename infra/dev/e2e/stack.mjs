@@ -77,6 +77,31 @@ async function ready(url) {
   throw new Error('测试服务启动超时 '+url)
 }
 
+// Only this isolated test stack publishes fixture text. Existing published versions are preserved.
+async function seedAgreementFixtures() {
+  const login = await fetch(api + '/api/v1/auth/login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ loginName: 'dev-operator', password: keys.DEV_OPERATOR_PASSWORD }),
+  })
+  if (!login.ok) throw new Error('无法登录独立测试工作台')
+  const headers = { Authorization: 'Bearer ' + (await login.json()).accessToken, 'Content-Type': 'application/json' }
+  for (const doc of ['USER_AGREEMENT', 'PRIVACY_POLICY']) {
+    const current = await fetch(api + '/api/v1/platform/agreements/' + doc)
+    if (current.ok) continue
+    if (current.status !== 404) throw new Error('无法核对独立库的协议版本')
+    const draft = await fetch(api + '/api/v1/ops/agreements', { method: 'POST', headers,
+      body: JSON.stringify({ doc, version: 'QA-E2E-1', title: '独立测试协议 ' + doc, effectiveOn: '2010-01-01',
+        sections: [{ title: '测试范围', body: '仅用于独立测试库中的账号确认与巡检预约。' }] }),
+    })
+    if (!draft.ok) throw new Error('无法建立独立库协议草稿 ' + draft.status)
+    const { document } = await draft.json()
+    const saved = await fetch(api + '/api/v1/ops/agreements/' + document.id + '/publish', {
+      method: 'POST', headers, body: JSON.stringify({ revision: document.revision }),
+    })
+    if (!saved.ok) throw new Error('无法发布独立库协议 ' + saved.status)
+  }
+}
+
 function bucketRequest(method, bucket) {
   const command = process.platform === 'win32' ? 'curl.exe' : 'curl'
   const result = spawnSync(command, ['--config','-', '--silent','--show-error','--output',
@@ -142,6 +167,7 @@ try {
     OPS_MEDIA_PUBLIC_BASE_URL:'https://media.dev.localhost',
   })
   await ready(api+'/actuator/health')
+  await seedAgreementFixtures()
   const adminDir = join(root,'apps/admin')
   launch(process.execPath,[join(adminDir,'node_modules/vite/bin/vite.js'),'--host','127.0.0.1','--port','17438','--strictPort'],
     adminDir,{ADMIN_API_TARGET:api})

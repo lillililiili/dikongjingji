@@ -1,3 +1,4 @@
+import { loginWithConsent } from './support/consent'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -238,8 +239,7 @@ test.describe('发现页视频', () => {
     await page.getByTestId('login-switch-mode').click()
     await page.getByTestId('login-password-name').locator('input').fill(BUYER)
     await page.getByTestId('login-password-value').locator('input').fill(devPassword())
-    await page.getByTestId('login-agreement').click()
-    await page.getByTestId('login-password-submit').click()
+    await loginWithConsent(page, page.getByTestId('login-password-submit'))
 
     await expect(page).toHaveURL(new RegExp(`#/pages/content/video-feed\\?cityCode=${CITY}&feed=FOLLOWING`))
     await expect(feed(page)).toHaveAttribute('data-feed', 'FOLLOWING')

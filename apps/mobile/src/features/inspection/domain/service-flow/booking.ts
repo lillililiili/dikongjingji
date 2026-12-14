@@ -1,5 +1,4 @@
 export const BOOKING_MAX_ATTACHMENTS = 9
-export const BOOKING_AGREEMENT_VERSION = '2026-07'
 
 export interface BookingCodeLabel {
   code: string
@@ -74,8 +73,6 @@ export interface BookingDraft {
   contactName: string
   contactMobile: string
   note: string
-  agreementAccepted: boolean
-  agreementVersion?: string
   attachments: BookingAttachment[]
 }
 
@@ -94,8 +91,6 @@ export interface CreateReservationPayload {
   attachmentFileIds: string[]
   note: string | null
   contact: { name: string; mobile: string }
-  agreementVersion: string
-  agreementAccepted: true
 }
 
 export function createEmptyBookingDraft(): BookingDraft {
@@ -109,7 +104,6 @@ export function createEmptyBookingDraft(): BookingDraft {
     contactName: '',
     contactMobile: '',
     note: '',
-    agreementAccepted: false,
     attachments: [],
   }
 }
@@ -191,10 +185,6 @@ export function validateBookingDraft(
     errors.push('请填写正确的手机号')
   }
 
-  if (!draft.agreementAccepted) {
-    errors.push('请阅读并同意服务协议')
-  }
-
   if (draft.attachments.length > BOOKING_MAX_ATTACHMENTS) {
     errors.push(`附件最多上传 ${BOOKING_MAX_ATTACHMENTS} 个`)
   }
@@ -243,8 +233,6 @@ export function createReservationPayload(
       name: draft.contactName.trim(),
       mobile: draft.contactMobile.trim(),
     },
-    agreementVersion: draft.agreementVersion ?? BOOKING_AGREEMENT_VERSION,
-    agreementAccepted: true,
   }
 }
 

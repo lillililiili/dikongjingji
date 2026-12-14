@@ -1,3 +1,4 @@
+import { loginWithConsent } from './support/consent'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -158,8 +159,7 @@ test.describe('免费活动报名', () => {
     await page.getByTestId('login-switch-mode').click()
     await page.locator('.inspection-login__input input').nth(0).fill('dev-customer')
     await page.locator('.inspection-login__input input').nth(1).fill(devPassword())
-    await page.getByTestId('login-agreement').click()
-    await page.locator('.inspection-login__submit').click()
+    await loginWithConsent(page, page.locator('.inspection-login__submit'))
 
     await expect(page.getByTestId('activity-enroll-title')).toHaveText(activity.title)
     const sessionButton = page.getByTestId(`activity-enroll-session-${OPEN_DAY_SESSION}`)

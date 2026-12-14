@@ -1,3 +1,4 @@
+import { acceptFixtureAgreements } from './consent'
 import { randomUUID } from 'node:crypto'
 import { expect, type APIRequestContext, type APIResponse, type Page } from '@playwright/test'
 import { openSignedIn, randomPhone, signUpByApi } from './account-fixtures'
@@ -66,11 +67,12 @@ export async function createPilotTestOrder(request: APIRequestContext, provider:
     .map(s => ({ preferredServiceDate: d.serviceDate, preferredTimeSlotCode: s.slotCode })))[0]
   if (!available) throw new Error('独立测试库缺少可预约巡检时段')
   const address = '验收园区私有现场 ' + randomUUID().slice(0, 8)
+  await acceptFixtureAgreements(request, buyer.headers)
   const r = await json(await request.post(API + '/api/v1/inspection/reservations', {
     headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() }, data: {
       ...available, serviceId, cityCode: CITY, location: { address, longitude: 118.5, latitude: 37.4 },
       lineLengthMeters: 500, inspectionItemCodes: [itemCode], attachmentFileIds: [],
-      contact: { name: '现场验收员', mobile: '13800000000' }, agreementVersion: '2026-07', agreementAccepted: true,
+      contact: { name: '现场验收员', mobile: '13800000000' },
     },
   }))
   const plan = await json(await request.post(API + '/api/v1/provider/inspection/reservations/' + r.id + '/plans', {

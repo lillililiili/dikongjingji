@@ -20,7 +20,6 @@ interface BookingRouteQuery {
 
 interface BookingPageBindings {
   draft: Vue.Ref<bookingDomain.BookingDraft>
-  openAgreement(doc: 'USER_AGREEMENT' | 'PRIVACY_POLICY'): void
   goBack(): void
 }
 
@@ -165,14 +164,6 @@ describe('M04 back button', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
-  })
-
-  it.each(['USER_AGREEMENT', 'PRIVACY_POLICY'] as const)('opens %s without accepting on behalf of the customer', doc => {
-    const { bindings } = mountBookingPage(loadedSnapshot)
-    expect(bindings.draft.value.agreementAccepted).toBe(false)
-    bindings.openAgreement(doc)
-    expect(navigateTo).toHaveBeenCalledWith({ url: '/pages/mine/agreement?doc=' + doc })
-    expect(bindings.draft.value.agreementAccepted).toBe(false)
   })
 
   it('walks the page stack when M03 is behind this page', async () => {

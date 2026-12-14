@@ -234,7 +234,6 @@ describe('F04 booking form boundary', () => {
       '请至少选择一个巡检项目',
       '请填写联系人',
       '请填写正确的手机号',
-      '请阅读并同意服务协议',
     ])
   })
 
@@ -260,7 +259,6 @@ describe('F04 booking form boundary', () => {
       inspectionItemCodes: ['TOWER'],
       contactName: '王先生',
       contactMobile: '13800138000',
-      agreementAccepted: true,
     })
 
     expect(payload).toMatchObject({
@@ -268,8 +266,9 @@ describe('F04 booking form boundary', () => {
       cityCode: '370500',
       lineLengthMeters: 12300,
       inspectionItemCodes: ['TOWER'],
-      agreementAccepted: true,
     })
+    expect(payload).not.toHaveProperty('agreementVersion')
+    expect(payload).not.toHaveProperty('agreementAccepted')
     expect(payload).not.toHaveProperty('serviceTitle')
     expect(payload).not.toHaveProperty('serviceCoverUrl')
   })
@@ -312,7 +311,6 @@ describe('F04 booking form boundary', () => {
       inspectionItemCodes: ['TOWER'],
       contactName: '王先生',
       contactMobile: '13800138000',
-      agreementAccepted: true,
     })
 
     expect(payload.location).toEqual({
@@ -336,7 +334,6 @@ describe('F04 booking form boundary', () => {
       inspectionItemCodes: ['TOWER'],
       contactName: '王先生',
       contactMobile: '13800138000',
-      agreementAccepted: true,
     }
 
     expect(validateBookingDraft(draft)).toEqual(['请重新选择巡检地点'])
@@ -357,7 +354,6 @@ describe('F04 booking form boundary', () => {
       inspectionItemCodes: ['TOWER'],
       contactName: '王先生',
       contactMobile: '13800138000',
-      agreementAccepted: true,
     }
 
     expect(validateBookingDraft(draft)).toEqual(['请重新选择巡检地点'])
@@ -404,7 +400,6 @@ describe('F04 booking form boundary', () => {
       inspectionItemCodes: ['TOWER'],
       contactName: '王先生',
       contactMobile: '13800138000',
-      agreementAccepted: true,
       attachments: Array.from({ length: 10 }, (_, index) => ({
         localId: String(index), filePath: `/tmp/${index}.jpg`, originalName: `${index}.jpg`, contentType: 'image/jpeg', sizeBytes: 1, sha256: 'a'.repeat(64), status: 'READY' as const, fileId: String(index),
       })),

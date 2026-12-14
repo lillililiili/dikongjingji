@@ -1,3 +1,4 @@
+import { loginWithConsent } from './support/consent'
 import { randomInt, randomUUID } from 'node:crypto'
 
 import { expect, test, type APIRequestContext } from '@playwright/test'
@@ -25,11 +26,13 @@ test.describe('个人账号两种登录方式', () => {
     await page.getByTestId('login-send-code').click()
     await expect(page.getByTestId('login-send-code')).toContainText('秒后重新获取')
     await field(page, 'login-code').fill(' ' + latestCode(phone) + '\u00a0')
-    await page.getByTestId('login-agreement').click()
     const signup = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/phone-login'))
-    await page.getByTestId('login-phone-submit').click()
+    await loginWithConsent(page, page.getByTestId('login-phone-submit'))
     const { accessToken, refreshToken, registered } = await (await signup).json()
     expect(registered).toBe(true)
+    const consentUrl = API + '/api/v1/account/agreement-consent'
+    const firstReceipt = await (await request.get(consentUrl, { headers: { Authorization: 'Bearer ' + accessToken } })).json()
+    expect(Date.parse(firstReceipt.acceptedAt)).toBeGreaterThan(0)
     const claims = (token: string) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())
     expect(claims(accessToken).roles).toContain('CUSTOMER')
     const session = { token: accessToken, headers: { Authorization: 'Bearer ' + accessToken } }
@@ -48,10 +51,11 @@ test.describe('个人账号两种登录方式', () => {
     await page.getByTestId('login-switch-mode').click()
     await field(page, 'login-password-name').fill('　' + phone + ' ')
     await field(page, 'login-password-value').fill(' ' + password + '　')
-    await page.getByTestId('login-agreement').click()
     const signed = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/phone-password-login'))
     await page.getByTestId('login-password-submit').click()
     const { accessToken: nextToken } = await (await signed).json()
+    const nextReceipt = await (await request.get(consentUrl, { headers: { Authorization: 'Bearer ' + nextToken } })).json()
+    expect(nextReceipt).toEqual(firstReceipt)
     await expect(page).toHaveURL(/pages\/mine\/addresses/)
     const nextSession = { token: nextToken, headers: { Authorization: 'Bearer ' + nextToken } }
     expect(claims(nextToken).sub).toBe(claims(accessToken).sub)
@@ -66,7 +70,6 @@ test.describe('个人账号两种登录方式', () => {
     await field(page, 'login-password-name').fill('　' + BUYER + ' ')
     const password = field(page, 'login-password-value')
     await password.fill('　\u00a0 ')
-    await page.getByTestId('login-agreement').click()
     const requests: string[] = []
     page.on('request', r => { if (r.url().endsWith('/api/v1/auth/login')) requests.push(r.method()) })
     await page.getByTestId('login-password-submit').click()
@@ -85,7 +88,6 @@ test.describe('个人账号两种登录方式', () => {
     await field(page, 'login-password-name').fill('　' + numericName + ' ')
     await page.getByTestId('login-numeric-username').click()
     await field(page, 'login-password-value').fill('　Has Space1 ')
-    await page.getByTestId('login-agreement').click()
     const response = page.waitForResponse(r => r.url().endsWith('/api/v1/auth/login'))
     await page.getByTestId('login-password-submit').click()
     const attempt = await response
@@ -102,7 +104,6 @@ test.describe('个人账号两种登录方式', () => {
     await page.getByTestId('login-send-code').click()
     await expect(page.getByText('请输入 11 位手机号', { exact: true })).toBeVisible()
     await field(page, 'login-phone').fill('　' + phone + ' ')
-    await page.getByTestId('login-agreement').click()
     for (const invalid of [' 　', ' 012 345　']) {
       await field(page, 'login-code').fill(invalid)
       await page.getByTestId('login-phone-submit').click()

@@ -10,6 +10,8 @@ import PersonalPasswordForm from '@/features/account/presentation/security/Perso
 import { codeButtonText, inputValue, isPhoneNumber, isSmsCode } from '@/features/account/domain/identity-account'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 
+import AccountAgreementConfirmation from '@/features/settings/presentation/AccountAgreementConfirmation.vue'
+import type { BookingAuthSession } from '../../../application/service-flow/booking-auth-context'
 import type { AgreementDoc } from '@/features/settings/domain/agreement'
 import { buildAgreementUrl } from '@/features/settings/navigation/settings-routes'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
@@ -40,8 +42,7 @@ const passwordUpdated = ref(false)
 const returnUrl = ref('/pages/home/index')
 const isSubmitting = ref(false)
 const errorMessage = ref('')
-// Board Login: the agreement is not ticked in advance; 登录 stays orange and says what is missing.
-const agreementAccepted = ref(false)
+const pendingLogin = ref<{ session: BookingAuthSession; registered: boolean } | null>(null)
 const resumeAction = computed(() => describeLoginResume(returnUrl.value))
 
 // Preview builds also support SMS sign-in. Public builds use account and password.
@@ -90,7 +91,7 @@ async function sendCode(): Promise<void> {
 }
 
 async function submitPhoneLogin(enteredCode = code.value): Promise<void> {
-  if (isSubmitting.value || !agreementAccepted.value) return
+  if (isSubmitting.value) return
   phone.value = phone.value.trim()
   code.value = enteredCode.trim()
   if (!isPhoneNumber(phone.value) || !isSmsCode(code.value)) {
@@ -102,15 +103,8 @@ async function submitPhoneLogin(enteredCode = code.value): Promise<void> {
   try {
     const result = await identityAccountApi.loginWithCode(phone.value, code.value,
       currentLoginDevice(cityStore.currentCity?.code ?? null))
-    saveBookingAuthSession(result)
-    completeBookingAuthenticationRecovery()
-    if (result.registered) {
-      setupSession.value = result.accessToken
-      postSignup.value = 'offer'
-      code.value = ''
-      return
-    }
-    continueToProtectedPage()
+    pendingLogin.value = { session: result, registered: result.registered }
+    code.value = ''
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '登录失败，请重试'
   } finally {
@@ -207,11 +201,6 @@ async function submitLogin(enteredPassword = password.value): Promise<void> {
     errorMessage.value = loginName.value.length > 80 ? '用户名最多 80 个字符' : '密码最多 256 个字符'
     return
   }
-  if (!agreementAccepted.value) {
-    uni.showToast({ title: '请先阅读并同意用户协议和隐私政策', icon: 'none' })
-    return
-  }
-
   isSubmitting.value = true
   errorMessage.value = ''
   try {
@@ -219,14 +208,27 @@ async function submitLogin(enteredPassword = password.value): Promise<void> {
     const response = device && !useNumericUsername.value && isPhoneNumber(loginName.value)
       ? await identityAccountApi.loginWithPhonePassword(loginName.value, password.value, device)
       : await inspectionAuthApi.login(loginName.value, password.value, device ? { ...device } : undefined)
-    saveBookingAuthSession(response)
-    completeBookingAuthenticationRecovery()
-    continueToProtectedPage()
+    password.value = ''
+    pendingLogin.value = { session: response, registered: false }
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '登录失败，请重试'
   } finally {
     isSubmitting.value = false
   }
+}
+
+function finishLogin(): void {
+  const pending = pendingLogin.value
+  if (!pending) return
+  saveBookingAuthSession(pending.session)
+  completeBookingAuthenticationRecovery()
+  pendingLogin.value = null
+  if (pending.registered) {
+    setupSession.value = pending.session.accessToken
+    postSignup.value = 'offer'
+    return
+  }
+  continueToProtectedPage()
 }
 
 function continueToProtectedPage(): void {
@@ -246,6 +248,10 @@ function openAgreement(doc: AgreementDoc): void {
 }
 
 function exitLogin(): void {
+  if (pendingLogin.value) {
+    pendingLogin.value = null
+    return
+  }
   if (recoveringPassword.value) {
     recoveringPassword.value = false
     return
@@ -270,7 +276,10 @@ function reauthenticate(): void {
   <view :class="['inspection-login', { 'inspection-login--phone': mode === 'phone' }]">
     <AppPageHeader class="inspection-login__header" :title="recoveringPassword ? '找回密码' : postSignup ? '账号安全' : '登录'" test-id="login" @back="exitLogin" />
 
-    <main v-if="recoveringPassword" class="inspection-login__content">
+    <AccountAgreementConfirmation v-if="pendingLogin" :key="pendingLogin.session.accessToken" :token="pendingLogin.session.accessToken" login
+      @accepted="finishLogin" @unavailable="finishLogin" @cancel="pendingLogin = null"
+      @expired="pendingLogin = null; errorMessage = '登录已过期，请重新登录'" />
+    <main v-else-if="recoveringPassword" class="inspection-login__content">
       <PersonalPasswordForm class="inspection-login__setup" :token="null" :initial-phone="isPhoneNumber(loginName.trim()) ? loginName.trim() : ''" @signed-out="loginAfterPasswordUpdate(returnUrl)" />
     </main>
     <main v-else-if="postSignup" class="inspection-login__content">
@@ -331,8 +340,8 @@ function reauthenticate(): void {
         </view>
         <text v-if="errorMessage" class="inspection-login__error">{{ errorMessage }}</text>
         <button
-          :class="['inspection-login__submit', { 'inspection-login__submit--off': !agreementAccepted }]"
-          :disabled="isSubmitting || !agreementAccepted"
+          class="inspection-login__submit"
+          :disabled="isSubmitting"
           data-testid="login-phone-submit"
           @click="submitPhoneLogin()"
         >
@@ -386,17 +395,8 @@ function reauthenticate(): void {
         </button>
       </view>
 
-      <view
-        class="inspection-login__agreement"
-        data-testid="login-agreement"
-        role="checkbox"
-        :aria-checked="agreementAccepted ? 'true' : 'false'"
-        @click="agreementAccepted = !agreementAccepted"
-      >
-        <view :class="['inspection-login__tick', { 'inspection-login__tick--on': agreementAccepted }]">
-          <LineIcon v-if="agreementAccepted" name="check" :size="11" color="#ffffff" :stroke-width="3.2" />
-        </view>
-        <text class="inspection-login__agreement-text">我已阅读并同意<text class="inspection-login__link" @click.stop="openAgreement('USER_AGREEMENT')">《用户协议》</text><text class="inspection-login__link" @click.stop="openAgreement('PRIVACY_POLICY')">《隐私政策》</text><text class="inspection-login__link" @click.stop="openAgreement('CHILD_PRIVACY_RULES')">《儿童个人信息保护规则》</text></text>
+      <view class="inspection-login__agreement">
+        <text class="inspection-login__agreement-text"><text class="inspection-login__link" @click="openAgreement('USER_AGREEMENT')">《用户协议》</text><text class="inspection-login__link" @click="openAgreement('PRIVACY_POLICY')">《隐私政策》</text><text class="inspection-login__link" @click="openAgreement('CHILD_PRIVACY_RULES')">《儿童个人信息保护规则》</text></text>
       </view>
 
       <view v-if="ACCOUNT_PREVIEW_ENABLED" class="inspection-login__links">

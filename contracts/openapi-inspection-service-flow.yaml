@@ -1,9 +1,10 @@
 openapi: 3.1.0
 info:
   title: Inspection Service Flow API
-  version: 2.11.0
+  version: 2.12.0
   description: >-
     巡检预约、方案确认、多次巡检履约、按次交付和验收的正式契约。
+    2.12.0 新建预约复用当前账号确认的两份有效协议，客户端无需传入确认字段。
     2.10.0 增加每次巡检的接单飞手信息。指定和收回见 openapi-inspection-pilot.yaml。
     2.9.0：选定巡检报价的客户可以转预约。预约保存成交出处，服务商发布方案时总额必须与中选报价一致。
     2.2.0（R6-4）：方案和服务单里的服务商（ProviderSummary）加 qualificationReviewed，页面据此显示“资质已审核”。
@@ -249,7 +250,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: DEMAND_BOOKING_CONFLICT 表示同一需求已用不同资料预约；DEMAND_BOOKING_SERVICE_UNAVAILABLE 表示所选服务或城市不可预约。需求未选定返回 DEMAND_STATE_INVALID；生效用户协议版本已更新返回 INS_AGREEMENT_CHANGED。
+          description: DEMAND_BOOKING_CONFLICT 表示同一需求已用不同资料预约；DEMAND_BOOKING_SERVICE_UNAVAILABLE 表示所选服务或城市不可预约。需求未选定返回 DEMAND_STATE_INVALID；当前账号未确认两份有效协议返回 ACCOUNT_AGREEMENTS_REQUIRED。
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ApiError" }
@@ -289,7 +290,7 @@ paths:
       tags: [CustomerInspectionFlow]
       operationId: createInspectionReservation
       summary: 提交巡检预约
-      description: 正式环境需要两份已发布生效的协议。首次提交版本过期返回 409 INS_AGREEMENT_CHANGED；重放成功预约返回原记录。
+      description: 新建预约需要当前账号已确认两份有效协议，缺少确认返回 409 ACCOUNT_AGREEMENTS_REQUIRED。重放成功预约返回原记录。
       x-required-permission: inspection.reservation.create
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -1458,8 +1459,6 @@ components:
         - preferredTimeSlotCode
         - inspectionItemCodes
         - contact
-        - agreementVersion
-        - agreementAccepted
       properties:
         serviceId:
           type: string
@@ -1504,9 +1503,12 @@ components:
         agreementVersion:
           type: string
           maxLength: 40
-          description: 勾选时生效的 USER_AGREEMENT 版本号。
+          deprecated: true
+          description: 旧客户端兼容字段。新预约的协议版本取自当前账号的确认记录。
         agreementAccepted:
-          const: true
+          deprecated: true
+          type: boolean
+          description: 仅兼容旧请求，服务端核对当前账号的确认记录。
     InspectionLocation:
       type: object
       additionalProperties: false

@@ -80,7 +80,7 @@ public class ReservationApplicationService {
             return toView(store.findById(concurrentPrior.get().reservationId())
                     .orElseThrow());
         }
-        agreements.requireAcceptedVersion(command.agreementVersion());
+        String acceptedVersion = agreements.requireAcceptedVersion(customerId);
         int booked = store.findBookedTimeSlotCounts(
                         command.serviceId(),
                         command.cityCode(),
@@ -114,7 +114,7 @@ public class ReservationApplicationService {
                 cipher.encrypt(command.contactName().trim()),
                 cipher.encrypt(command.contactMobile().trim()),
                 selectedItems,
-                command.agreementVersion().trim(),
+                acceptedVersion,
                 now,
                 0);
         try {
@@ -307,9 +307,7 @@ public class ReservationApplicationService {
                 || command.lineLengthMeters() != null
                         && (command.lineLengthMeters() < 0
                                 || command.lineLengthMeters() > MAX_LINE_LENGTH_METERS)
-                || command.note() != null && command.note().length() > MAX_NOTE_LENGTH
-                || !validText(command.agreementVersion(), 1, 40)
-                || !command.agreementAccepted()) {
+                || command.note() != null && command.note().length() > MAX_NOTE_LENGTH) {
             throw new ReservationValidationException("reservation request is invalid");
         }
     }

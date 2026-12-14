@@ -38,8 +38,18 @@ async function fillInspectionBooking(page: Page, request: APIRequestContext) {
   await page.getByTestId('mine-login').click()
   await page.getByTestId('login-password-name').locator('input').fill(loginName)
   await page.getByTestId('login-password-value').locator('input').fill(initialPassword)
-  await page.getByTestId('login-agreement').click()
   await page.getByTestId('login-password-submit').click()
+  const confirm = page.getByTestId('account-consent-accept')
+  for (const [label, doc] of [['用户协议', 'USER_AGREEMENT'], ['隐私政策', 'PRIVACY_POLICY']]) {
+    await page.getByRole('button', { name: new RegExp(label) }).click()
+    await expect(page.getByTestId('agreement-page')).toHaveAttribute('data-doc', doc)
+    await page.getByTestId('agreement-back').click()
+    await expect(confirm).toBeVisible()
+  }
+  const accepted = page.waitForResponse(r => r.url().endsWith('/api/v1/account/agreement-consent') && r.request().method() === 'PUT')
+  await confirm.click()
+  const receipt = await (await accepted).json()
+  expect(Date.parse(receipt.acceptedAt)).toBeGreaterThan(0)
   await expect(page.getByTestId('mine-profile')).toBeVisible()
   await page.goto('/#/pages/service/inspection/detail?serviceId=33333333-3333-3333-3333-333333333333&cityCode=370500')
   await page.locator('[data-testid="service-detail-primary"]:not([disabled])').click()
@@ -60,50 +70,19 @@ async function fillInspectionBooking(page: Page, request: APIRequestContext) {
   if (await page.locator('.booking-item--selected').count() === 0) await page.locator('.booking-items .booking-item').first().click()
   await page.locator('.booking-row').filter({ has: page.getByText('联系人', { exact: true }) }).locator('input').fill('巡检验收员')
   await page.locator('.booking-row').filter({ has: page.getByText('手机号', { exact: true }) }).locator('input').fill('13800000000')
-  return { place, accountId: String(account.accountId) }
+  return { place, receipt, accountId: String(account.accountId) }
 }
 
 test('PUB-BOOK 运营开通企业客户，公开包登录后预约巡检并从订单找回', async ({ page, request }) => {
-  const { place } = await fillInspectionBooking(page, request)
-  let agreedVersion = ''
-  for (const [label, code] of [['用户协议', 'USER_AGREEMENT'], ['隐私政策', 'PRIVACY_POLICY']]) {
-    const response = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/platform/agreements/' + code)
-    await page.getByText('《' + label + '》', { exact: true }).click()
-    await expect(page.getByTestId('agreement-page')).toHaveAttribute('data-doc', code)
-    const published = await response
-    expect(published.status(), '此用例需要独立库内已发布的验收协议').toBe(200)
-    if (code === 'USER_AGREEMENT') agreedVersion = (await published.json()).version
-    await page.getByTestId('agreement-back').click()
-    await expect(page.getByTestId('booking-agreement')).toHaveAttribute('aria-checked', 'false')
-  }
-  for (const [code, status] of [['USER_AGREEMENT', 404], ['PRIVACY_POLICY', 503]] as const) {
-    const endpoint = '**/api/v1/platform/agreements/' + code
-    await page.route(endpoint, route => route.fulfill({ status, json: { code: 'TEST_UNAVAILABLE' } }))
-    await page.getByTestId('booking-agreement').click()
-    await expect(page.getByTestId('booking-consent-error')).toContainText(status === 404 ? '尚未发布' : '未能读取')
-    await expect(page.getByTestId('booking-agreement')).toHaveAttribute('aria-checked', 'false')
-    await page.unroute(endpoint)
-  }
-  await page.getByTestId('booking-agreement').click()
-  await expect(page.getByTestId('booking-agreement')).toHaveAttribute('aria-checked', 'true')
-  for (const [code, status, message] of [
-    ['INS_AGREEMENT_CHANGED', 409, '协议已更新'],
-    ['INS_AGREEMENTS_UNAVAILABLE', 503, '预约协议暂不可用'],
-  ] as const) {
-    const endpoint = '**/api/v1/inspection/reservations'
-    await page.route(endpoint, route => route.fulfill({ status, json: { code, message } }), { times: 1 })
-    await page.locator('.inspection-booking__submit').click()
-    await expect(page.getByTestId('booking-consent-error')).toContainText(message)
-    await expect(page.getByTestId('booking-agreement')).toHaveAttribute('aria-checked', 'false')
-    await page.getByTestId('booking-agreement').click()
-    await expect(page.getByTestId('booking-agreement')).toHaveAttribute('aria-checked', 'true')
-  }
+  const { place, receipt } = await fillInspectionBooking(page, request)
+  const agreedVersion = receipt.userAgreementVersion
+  await expect(page.getByTestId('booking-agreement')).toHaveCount(0)
   const saved = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/inspection/reservations' && r.request().method() === 'POST')
   await page.locator('.inspection-booking__submit').click()
   const submitted = await saved
   expect(submitted.status()).toBe(201)
   expect(submitted.request().postDataJSON()).toMatchObject({
-    location: { longitude: place.longitude, latitude: place.latitude }, agreementVersion: agreedVersion,
+    location: { longitude: place.longitude, latitude: place.latitude },
   })
   const reservation = await submitted.json()
   expect(reservation.id).toMatch(/^[0-9a-f-]{36}$/i)
@@ -157,10 +136,7 @@ test('PUB-AGREEMENT-LIVE 运营更新已勾选的协议，服务端拒绝旧版�
   expect(accountId).toMatch(/^[0-9a-f-]{36}$/i)
   const count = () => psql("SELECT count(*) FROM inspection_reservation WHERE customer_id='" + accountId + "'")
   const current = await (await request.get(publicDoc + 'USER_AGREEMENT')).json()
-  const checkbox = page.getByTestId('booking-agreement')
   const submit = page.locator('.inspection-booking__submit')
-  await checkbox.click()
-  await expect(checkbox).toHaveAttribute('aria-checked', 'true')
   const nextDate = new Date(current.publishedOn + 'T12:00:00Z')
   nextDate.setUTCDate(nextDate.getUTCDate() + 1)
   expect(nextDate.getTime()).toBeLessThan(Date.now())
@@ -169,22 +145,17 @@ test('PUB-AGREEMENT-LIVE 运营更新已勾选的协议，服务端拒绝旧版�
   const staleRequest = save()
   await submit.click()
   const rejected = await staleRequest
-  expect(rejected.request().postDataJSON().agreementVersion).toBe(current.version)
+  expect(rejected.request().postDataJSON()).not.toHaveProperty('agreementVersion')
   expect(rejected.status()).toBe(409)
-  expect(await rejected.json()).toMatchObject({ code: 'INS_AGREEMENT_CHANGED' })
-  await expect(page.getByTestId('booking-consent-error')).toContainText('协议已更新')
-  await expect(checkbox).toHaveAttribute('aria-checked', 'false')
+  expect(await rejected.json()).toMatchObject({ code: 'ACCOUNT_AGREEMENTS_REQUIRED' })
   expect(count()).toBe('0')
-
-  await page.getByText('《用户协议》', { exact: true }).click()
+  await page.getByRole('button', { name: /《用户协议》/ }).click()
   await expect(page.getByTestId('agreement-page')).toContainText(newVersion)
   await page.getByTestId('agreement-back').click()
-  await checkbox.click()
-  await expect(checkbox).toHaveAttribute('aria-checked', 'true')
   const freshRequest = save()
-  await submit.click()
+  await page.getByTestId('account-consent-accept').click()
   const accepted = await freshRequest
-  expect(accepted.request().postDataJSON().agreementVersion).toBe(newVersion)
+  expect(accepted.request().postDataJSON()).not.toHaveProperty('agreementAccepted')
   expect(accepted.status()).toBe(201)
   const { id } = await accepted.json()
   expect(id).toMatch(/^[0-9a-f-]{36}$/i)

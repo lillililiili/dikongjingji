@@ -1,3 +1,4 @@
+import { loginWithConsent } from './support/consent'
 import { randomInt, randomUUID } from 'node:crypto'
 
 import { expect, test, type Page } from '@playwright/test'
@@ -34,10 +35,7 @@ test.describe('手机号验证码登录（Login）', () => {
     await expect(page.getByTestId('login-send-code')).toContainText('秒后重新获取')
     await field(page, 'login-code').fill(latestCode(phone))
     await page.waitForTimeout(150)
-    // Board Login: 登录 stays grey until the agreement is ticked.
-    await expect(page.getByTestId('login-phone-submit')).toHaveAttribute('disabled', /.*/)
-    await page.getByTestId('login-agreement').click()
-    await page.getByTestId('login-phone-submit').click()
+    await loginWithConsent(page, page.getByTestId('login-phone-submit'))
     await page.getByTestId('login-setup-skip').click()
 
     await expect(page.getByTestId('mine-page')).toBeVisible()
@@ -56,7 +54,6 @@ test.describe('手机号验证码登录（Login）', () => {
     await field(page, 'login-phone').fill(phone)
     await field(page, 'login-code').fill(wrong)
     await page.waitForTimeout(150)
-    await page.getByTestId('login-agreement').click()
     await page.getByTestId('login-phone-submit').click()
     await expect(page.locator('.inspection-login__error')).toContainText('验证码不正确或已失效')
 

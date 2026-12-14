@@ -131,7 +131,6 @@ function fillDraft(draft: BookingDraft): void {
   draft.inspectionItemCodes = ['TOWER']
   draft.contactName = '测试联系人'
   draft.contactMobile = '13800000000'
-  draft.agreementAccepted = true
 }
 
 describe('M04 submit failure message', () => {
@@ -150,7 +149,7 @@ describe('M04 submit failure message', () => {
     const footer = template.slice(template.indexOf('inspection-booking__footer'))
 
     expect(main).not.toContain('booking-submit-error')
-    expect(footer.indexOf('booking-agreement')).toBeLessThan(footer.indexOf('booking-submit-error'))
+    expect(footer).not.toContain('booking-agreement')
     expect(footer.indexOf('booking-submit-error')).toBeGreaterThan(-1)
     expect(footer.indexOf('booking-submit-error')).toBeLessThan(footer.indexOf('inspection-booking__submit'))
   })

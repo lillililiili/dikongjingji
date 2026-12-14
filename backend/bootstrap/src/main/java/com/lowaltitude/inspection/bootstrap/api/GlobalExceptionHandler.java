@@ -124,13 +124,19 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(PublishedReservationAgreements.Unavailable.class)
     public ResponseEntity<ApiError> handleMissingBookingAgreements(HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body(new ApiError("INS_AGREEMENTS_UNAVAILABLE", "预约协议尚未完整发布，请稍后再试", traceId(request)));
+                .body(new ApiError("INS_AGREEMENTS_UNAVAILABLE", "平台协议尚未完整发布，请稍后再试", traceId(request)));
+    }
+
+    @ExceptionHandler(PublishedReservationAgreements.Required.class)
+    public ResponseEntity<ApiError> handleAccountConsentRequired(HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ApiError("ACCOUNT_AGREEMENTS_REQUIRED", "请先确认本账号的用户协议和隐私政策", traceId(request)));
     }
 
     @ExceptionHandler(PublishedReservationAgreements.Changed.class)
     public ResponseEntity<ApiError> handleChangedBookingAgreement(HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ApiError("INS_AGREEMENT_CHANGED", "用户协议已更新，请重新阅读并勾选后提交", traceId(request)));
+                .body(new ApiError("INS_AGREEMENT_CHANGED", "平台协议已更新，请阅读新版本后确认", traceId(request)));
     }
 
     @ExceptionHandler(IdempotencyConflictException.class)

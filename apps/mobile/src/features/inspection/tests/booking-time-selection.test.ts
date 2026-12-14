@@ -56,7 +56,6 @@ describe('booking time selection', () => {
       inspectionItemCodes: ['TOWER'],
       contactName: '张三',
       contactMobile: '13800138000',
-      agreementAccepted: true,
     })
 
     expect(payload).toMatchObject({

@@ -29,7 +29,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class InspectionReservationControllerTest {
-    private static final ReservationAgreements TEST_AGREEMENTS = version -> { };
+    private static final ReservationAgreements TEST_AGREEMENTS = accountId -> "v1";
 
     private static final UUID CUSTOMER =
             UUID.fromString("11111111-1111-1111-1111-111111111111");

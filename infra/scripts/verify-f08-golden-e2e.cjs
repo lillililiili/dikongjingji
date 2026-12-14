@@ -295,8 +295,6 @@ async function createReservationByApi(token) {
       attachmentFileIds: [],
       note: null,
       contact: { name: '王先生', mobile: '13800138000' },
-      agreementVersion: '2026-07',
-      agreementAccepted: true,
     },
   })
 }
@@ -404,6 +402,10 @@ async function main() {
     login('smoke-customer'),
     login('smoke-provider'),
   ])
+  const { userAgreementVersion, privacyPolicyVersion } = await requestJson('/api/v1/account/agreement-consent', { token: customer.accessToken })
+  await requestJson('/api/v1/account/agreement-consent', {
+    token: customer.accessToken, method: 'PUT', body: { userAgreementVersion, privacyPolicyVersion },
+  })
   const browser = await chromium.launch({
     executablePath: browserExecutable,
     headless: true,
@@ -474,7 +476,6 @@ async function main() {
     }).click()
     await bookingInputs.nth(1).fill('王先生')
     await bookingInputs.nth(2).fill('13800138000')
-    await page.locator('.booking-agreement uni-checkbox').click()
     await page.locator('uni-button.inspection-booking__submit').click()
     await Promise.race([
       page.waitForURL(/booking-submitted\?reservationId=/),

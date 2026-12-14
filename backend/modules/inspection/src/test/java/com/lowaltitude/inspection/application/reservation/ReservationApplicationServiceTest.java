@@ -15,7 +15,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class ReservationApplicationServiceTest {
-    private static final ReservationAgreements TEST_AGREEMENTS = version -> { };
+    private static final ReservationAgreements TEST_AGREEMENTS = accountId -> "v1";
 
     private static final UUID CUSTOMER_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID SERVICE_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
@@ -118,7 +118,7 @@ class ReservationApplicationServiceTest {
         var request = command(SERVICE_ID);
         var first = service.create(CUSTOMER_ID, IDEMPOTENCY_KEY, request);
         org.mockito.Mockito.doThrow(new IllegalStateException("updated agreement")).when(agreements)
-                .requireAcceptedVersion(request.agreementVersion());
+                .requireAcceptedVersion(CUSTOMER_ID);
         assertThat(service.create(CUSTOMER_ID, IDEMPOTENCY_KEY, request).id()).isEqualTo(first.id());
         assertThatThrownBy(() -> service.create(CUSTOMER_ID, UUID.randomUUID(), request))
                 .hasMessage("updated agreement");

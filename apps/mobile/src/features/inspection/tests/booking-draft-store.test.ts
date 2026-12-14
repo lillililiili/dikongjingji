@@ -67,7 +67,6 @@ describe('booking draft across a login (F15)', () => {
         contactName: '王工',
         contactMobile: '13800000000',
         note: '沿线有新建塔基',
-        agreementAccepted: false,
       },
       preferredServiceTimeText: '12/01 上午',
     })

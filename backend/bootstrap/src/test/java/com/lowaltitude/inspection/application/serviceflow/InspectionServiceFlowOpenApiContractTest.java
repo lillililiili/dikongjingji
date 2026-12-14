@@ -55,7 +55,7 @@ class InspectionServiceFlowOpenApiContractTest {
         String contract = Files.readString(CONTRACT);
 
         assertThat(contract)
-                .contains("version: 2.11.0")
+                .contains("version: 2.12.0")
                 .contains("pendingRescheduleCount:")
                 .contains("/api/v1/inspection/demand-bookings/{demandId}:")
                 .contains("INSPECTION_QUOTE_AMOUNT_MISMATCH")

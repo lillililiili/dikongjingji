@@ -1,3 +1,4 @@
+import { loginWithConsent } from './support/consent'
 import { expect, test, type Page, type Route } from '@playwright/test'
 
 import { API, devPassword } from './support/trade-fixtures'
@@ -166,8 +167,7 @@ test.describe('登录续期', () => {
     await expect(nameField).toHaveAttribute('spellcheck', 'false')
     await nameField.fill('dev-customer')
     await page.locator('.inspection-login__input input').nth(1).fill(devPassword())
-    await page.getByTestId('login-agreement').click()
-    await page.locator('.inspection-login__submit').click()
+    await loginWithConsent(page, page.locator('.inspection-login__submit'))
     await expect(page.getByTestId('mine-login')).toHaveCount(0)
     await expect(page.locator('.platform-mine__name')).not.toBeEmpty()
 

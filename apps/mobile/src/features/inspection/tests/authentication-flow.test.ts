@@ -450,8 +450,6 @@ describe('inspection authentication session', () => {
         attachmentFileIds: [],
         note: null,
         contact: { name: '测试联系人', mobile: '13800138000' },
-        agreementVersion: '2026-07',
-        agreementAccepted: true,
       }, 'idempotency-key'),
     ).rejects.toMatchObject({ status: 401, code: 'COMMON_UNAUTHORIZED' })
     expect(request).not.toHaveBeenCalled()

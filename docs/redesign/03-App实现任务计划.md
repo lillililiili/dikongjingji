@@ -2270,3 +2270,7 @@ App 页面：收银台（Cashier）、支付结果（PayResult）、我的订单
 - 交付文件存储：`ServiceOrderPorts.Files`；开发环境 `serviceorder.files.local-dir`（`LocalServiceOrderFileStore`），其他环境没配置时 503。
 - 开发数据：云翼科技、鹰眼智能巡检、示例测绘服务商的收款账户（`R__dev_trade_service_order_merchant_accounts.sql`）；设备维护示例服务的质保期；鹰眼智能巡检已通过的主页资料（`R__dev_proservice_provider_profiles.sql`）。
 - 冒烟：`infra/scripts/trade-smoke/service-order.cjs`。
+
+## 2026-12-14 客户账号协议确认与巡检预约
+
+客户验证登录凭据后读取账号的协议记录。任一有效版本缺少确认时展示两份可阅读的正文，明确同意后由服务端记录版本及时间。普通预约与中选报价转预约使用同一记录；已登录的老账号补确认时保留已填写内容。验收覆盖新老账号、换设备、隐私政策单独换版、重复提交和中选报价转预约。正式正文由平台运营在工作台维护。

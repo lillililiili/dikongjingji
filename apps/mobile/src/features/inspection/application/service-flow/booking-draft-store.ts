@@ -109,7 +109,6 @@ function normalizeFields(fields: Partial<BookingDraftFields>): BookingDraftField
     contactName: typeof fields.contactName === 'string' ? fields.contactName : '',
     contactMobile: typeof fields.contactMobile === 'string' ? fields.contactMobile : '',
     note: typeof fields.note === 'string' ? fields.note : '',
-    agreementAccepted: fields.agreementAccepted === true,
   }
 }
 

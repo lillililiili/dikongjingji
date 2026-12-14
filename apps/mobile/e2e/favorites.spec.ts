@@ -1,3 +1,4 @@
+import { loginWithConsent } from './support/consent'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -129,8 +130,7 @@ test.describe('收藏与对比', () => {
     await page.getByTestId('login-switch-mode').click()
     await page.locator('.inspection-login__input input').nth(0).fill(BUYER)
     await page.locator('.inspection-login__input input').nth(1).fill(devPassword())
-    await page.getByTestId('login-agreement').click()
-    await page.locator('.inspection-login__submit').click()
+    await loginWithConsent(page, page.locator('.inspection-login__submit'))
 
     await expect(page).toHaveURL(new RegExp(`pages/activity/detail\\?activityId=${CONTEST}&cityCode=${CITY}`))
     await expect(page.getByTestId('favorite-button')).toHaveAttribute('data-favorited', 'true')

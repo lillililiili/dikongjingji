@@ -1,3 +1,4 @@
+import { acceptFixtureAgreements } from './support/consent'
 import { payInspectionNode, publishAndAcceptInspection } from './support/inspection-fulfillment'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test'
@@ -351,14 +352,18 @@ test('巡检需求两家真实报价，客户转预约后由选中机构出方�
   }
   await mobile.locator('.booking-row').filter({ has: mobile.getByText('联系人', { exact: true }) }).locator('input').fill('验收员')
   await mobile.locator('.booking-row').filter({ has: mobile.getByText('手机号', { exact: true }) }).locator('input').fill('13800000000')
-  await mobile.getByTestId('booking-agreement').click()
+  await expect(mobile.getByTestId('booking-agreement')).toHaveCount(0)
+  const blocked = mobile.waitForResponse(r => r.url().endsWith(path) && r.request().method() === 'POST')
+  await mobile.locator('.inspection-booking__submit').click()
+  expect((await (await blocked).json()).code).toBe('ACCOUNT_AGREEMENTS_REQUIRED')
+  await expect(mobile.getByTestId('account-consent-accept')).toBeVisible()
   // Race the actual App submission with an independent request carrying the same business data.
   const concurrent = mobile.waitForRequest(r => r.url().endsWith(path) && r.method() === 'POST')
     .then(sent => request.post(API + path, {
       headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() }, data: sent.postDataJSON(),
     }))
   const saved = mobile.waitForResponse(r => r.url().endsWith(path) && r.request().method() === 'POST')
-  await mobile.locator('.inspection-booking__submit').click()
+  await mobile.getByTestId('account-consent-accept').click()
   const submitted = await saved
   expect(submitted.ok(), await submitted.text()).toBe(true)
   const reservation = await submitted.json()
@@ -439,6 +444,7 @@ test('中选机构在本城无可预约服务时 App 说明原因，后端拒绝
 test('巡检方案修订、排班、现场进度，按已确认方案上传 PDF 后由客户在 App 验收', async ({ page, context, request }) => {
   test.setTimeout(180_000)
   const buyer = await signUpByApi(request, randomPhone())
+  await acceptFixtureAgreements(request, buyer.headers)
   const provider = await apiLogin(request, 'dev-provider')
   expect(provider).toBeTruthy()
   const serviceId = '33333333-3333-3333-3333-333333333333'

@@ -1,3 +1,4 @@
+import { loginWithConsent } from './support/consent'
 import { expect, test } from '@playwright/test'
 import { BUYER, devPassword } from './support/trade-fixtures'
 
@@ -13,8 +14,7 @@ test('单独开放设置时可正常进入和退出，地址和客服关闭时�
   await page.getByTestId('mine-login').click()
   await page.getByTestId('login-password-name').locator('input').fill(BUYER)
   await page.getByTestId('login-password-value').locator('input').fill(devPassword())
-  await page.getByTestId('login-agreement').click()
-  await page.getByTestId('login-password-submit').click()
+  await loginWithConsent(page, page.getByTestId('login-password-submit'))
   await page.getByTestId('mine-settings').click()
   await expect(page.getByTestId('settings-page')).toBeVisible()
   await expect(page.getByTestId('settings-addresses')).toHaveCount(0)

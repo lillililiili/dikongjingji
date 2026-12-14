@@ -1,3 +1,4 @@
+import { loginWithConsent } from './support/consent'
 import { expect, test } from '@playwright/test'
 import { BUYER, devPassword } from './support/trade-fixtures'
 
@@ -354,8 +355,7 @@ test('PUB-SESSION 关闭完整设置时仍能登录、取消退出和退出登�
   await page.getByTestId('mine-login').click()
   await page.getByTestId('login-password-name').locator('input').fill(BUYER)
   await page.getByTestId('login-password-value').locator('input').fill(devPassword())
-  await page.getByTestId('login-agreement').click()
-  await page.getByTestId('login-password-submit').click()
+  await loginWithConsent(page, page.getByTestId('login-password-submit'))
   const logout = page.getByRole('button', { name: '退出登录', exact: true })
   await expect(page.getByTestId('mine-profile')).toBeVisible()
   await logout.click()

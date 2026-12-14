@@ -76,6 +76,8 @@ Codex 不得一次性完成所有任务。`docs/07-codex-task-plan.md` 只约束
 - 路由：`/pages/service/inspection/booking`、`/pages/service/inspection/booking-submitted`
 - 职责：在登录和服务可预约条件满足后提交真实预约需求，展示提交结果，并支持规则允许范围内的取消。
 
+- 2026-12-14 起，客户首次登录或任一协议换版时，明确确认有效的《用户协议》和《隐私政策》。服务端按账号保存版本组合及确认时间。无记录的存量账号补确认，普通巡检和中选报价预约复用同一记录，后续方案确认仍独立进行。
+
 ### M05：方案确认
 
 - 代码名：`inspection-plan`
