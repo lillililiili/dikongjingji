@@ -118,7 +118,7 @@ const activityChannelOpened = ref(activeChannel.value === 'ACTIVITY')
 const activityChannel = ref<{ loadMore(): Promise<void> } | null>(null)
 const experienceChannelOpened = ref(activeChannel.value === 'EXPERIENCE')
 const experienceChannel = ref<{ loadMore(): Promise<void> } | null>(null)
-const serviceChannel = ref<{ searchServices(keyword: string): boolean } | null>(null)
+const serviceChannel = ref<{ searchServices(keyword: string): boolean; loadMore(): void } | null>(null)
 // Board CityClosed (preview builds, plan 08 S5-10): a city the directory marks 筹备中 or 未开通
 // keeps only the nationwide channels and shows the closed card on 推荐 (features/platform/application/city-opening.ts).
 const cityDirectoryForOpening = ref<CityDirectory | null>(null)
@@ -417,6 +417,7 @@ onPageScroll(({ scrollTop }) => {
 
 onReachBottom(() => {
   if (activeChannel.value === 'RECOMMEND') void recommendPage.value?.loadMore()
+  if (activeChannel.value === 'SERVICE') serviceChannel.value?.loadMore()
   if (activeChannel.value === 'ACTIVITY') void activityChannel.value?.loadMore()
   if (activeChannel.value === 'EXPERIENCE') void experienceChannel.value?.loadMore()
 })

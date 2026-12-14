@@ -9,6 +9,7 @@ import {
 
 const props = defineProps<{
   service: InspectionCatalogService
+  showProvider?: boolean
   /** True while the list is sorted by distance; the card then gets one more line. */
   showDistance?: boolean
 }>()
@@ -63,6 +64,9 @@ const distanceLabel = computed(() =>
 
     <view class="inspection-card__body">
       <text class="inspection-card__title">{{ service.title }}</text>
+      <text v-if="showProvider && service.providerName" class="inspection-card__description" data-testid="inspection-service-provider">
+        {{ service.providerName }}
+      </text>
       <text class="inspection-card__description">
         {{ service.description }}
       </text>

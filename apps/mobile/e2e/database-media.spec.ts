@@ -49,22 +49,28 @@ test('同一个已入库的视频失去媒体引用后，页面没有可播放�
   await expect(page.getByTestId('content-video-player').locator('video')).toHaveCount(0)
 })
 
-test('巡检热榜服务缺图时仍显示名称并能进入该服务详情', async ({ page, request }) => {
-  const portal = '/api/v1/inspection/portal?cityCode=' + city
-  const response = await request.get(api + portal)
+test('巡检频道在热门为空时也展示零完单、缺图的服务并能进入详情', async ({ page, request }) => {
+  const response = await request.get(api + '/api/v1/inspection/services', {
+    params: { cityCode: city, page: 1, size: 5, sort: 'COMPREHENSIVE' },
+  })
   expect(response.ok()).toBe(true)
   const payload = await response.json()
-  const service = payload.hotServices[0]
+  const service = payload.items[0]
   expect(service.serviceId).toBeTruthy()
-  await page.route('**/api/v1/inspection/portal?**', route => route.fulfill({
-    json: { ...payload, hotServices: [{ ...service, coverImage: null }, ...payload.hotServices.slice(1)] },
+  await page.route('**/api/v1/inspection/portal?**', async route => {
+    const result = await route.fetch()
+    expect(result.ok()).toBe(true)
+    await route.fulfill({ response: result, json: { ...await result.json(), hotServices: [] } })
+  })
+  await page.route('**/api/v1/inspection/services?**', route => route.fulfill({
+    json: { ...payload, items: [{ ...service, completedCount: 0, coverImage: null }, ...payload.items.slice(1)] },
   }))
   await page.goto('/#/pages/home/index')
   await expect(page.getByTestId('home-city')).toContainText('东营')
   await page.getByTestId('home-channel-service').click()
-  const card = page.locator('.hot-service-card').filter({ hasText: service.name }).first()
+  const card = page.getByTestId('portal-service-list').getByTestId('catalog-service-' + service.serviceId)
   await expect(card).toBeVisible()
-  await expect(card.locator('.hot-service-card__visual')).toHaveCount(0)
+  await expect(card.locator('.inspection-card__image')).toHaveCount(0)
   await card.click()
   await expect(page.getByTestId('inspection-detail')).toBeVisible()
   expect(new URLSearchParams(page.url().split('?')[1]).get('serviceId')).toBe(service.serviceId)

@@ -3,11 +3,12 @@ import { onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
+import { createPagedListLoader, emptyPagedList } from '@/shared/list/paged-list-loader'
 
 import { inspectionCatalogApi } from '../../../data/service-flow/uni-booking-http-client'
 import {
   buildPortalCategoryUrl,
-  buildPortalHotServiceUrl,
+  buildPortalServiceUrl,
   buildPortalViewAllUrl,
 } from '../../../application/portal/build-portal-navigation'
 import {
@@ -17,12 +18,16 @@ import {
 import type {
   InspectionPortalCategory,
   InspectionPortalContent,
-  InspectionPortalHotService,
 } from '../../../domain/inspection-portal-content'
-import HotInspectionServices from '../components/HotInspectionServices.vue'
+import InspectionServiceCard from '../../catalog/components/InspectionServiceCard.vue'
+import {
+  CATALOG_PAGE_SIZE,
+  DEFAULT_CATALOG_FILTERS,
+  DEFAULT_CATALOG_QUERY,
+  type InspectionCatalogService,
+} from '../../catalog/model/inspection-catalog'
 import InspectionCategoryGrid from '../components/InspectionCategoryGrid.vue'
 import InspectionGuaranteeStrip from '../components/InspectionGuaranteeStrip.vue'
-import InspectionProcess from '../components/InspectionProcess.vue'
 
 // The host resolves demand availability and handles navigation.
 const props = withDefaults(defineProps<{
@@ -41,6 +46,26 @@ const loadError = ref('')
 const portalContentLoader = createInspectionPortalContentLoader(
   (cityCode) => inspectionCatalogApi.loadPortal(cityCode),
 )
+const serviceList = ref(emptyPagedList<InspectionCatalogService>())
+const servicePager = createPagedListLoader<string, InspectionCatalogService>({
+  pageSize: CATALOG_PAGE_SIZE,
+  keyOf: (service) => service.id,
+  getState: () => serviceList.value,
+  setState: (state) => { serviceList.value = state },
+  async loadPage(cityCode, page, size) {
+    const { services, hasMore } = await inspectionCatalogApi.searchServices({
+      cityCode, page, size, query: DEFAULT_CATALOG_QUERY, filters: DEFAULT_CATALOG_FILTERS, position: null,
+    })
+    return { items: services, hasMore }
+  },
+})
+
+function reloadServices(): void {
+  const cityCode = currentCity.value?.code
+  if (cityCode) void servicePager.reload(cityCode)
+}
+
+defineExpose({ loadMore: servicePager.loadMore })
 
 onMounted(() => {
   if (!currentCity.value) {
@@ -51,18 +76,17 @@ onMounted(() => {
         code: defaultCityCode,
         name: defaultCityName,
       })
-      return
     }
   }
-  void loadPortalContent()
 })
 
 watch(
   () => currentCity.value?.code,
   () => {
     void loadPortalContent()
+    reloadServices()
   },
-  { flush: 'sync' },
+  { immediate: true, flush: 'sync' },
 )
 
 async function loadPortalContent(): Promise<void> {
@@ -82,7 +106,7 @@ async function loadPortalContent(): Promise<void> {
   if (result.kind === 'stale') return
   content.value = result.kind === 'loaded' ? result.content : EMPTY_PORTAL_CONTENT
   loadError.value = result.kind === 'error'
-    ? '巡检服务加载失败，请稍后重试'
+    ? '巡检分类加载失败，请稍后重试'
     : ''
   isLoading.value = false
 }
@@ -97,10 +121,9 @@ function selectCategory(category: InspectionPortalCategory): void {
   )
 }
 
-function selectHotService(service: InspectionPortalHotService): void {
-  uni.navigateTo({
-    url: buildPortalHotServiceUrl(currentCity.value?.code, service.id),
-  })
+function openService(serviceId: string): void {
+  const cityCode = currentCity.value?.code
+  if (cityCode) uni.navigateTo({ url: buildPortalServiceUrl(cityCode, serviceId) })
 }
 
 function viewAllServices(): void {
@@ -126,7 +149,7 @@ function viewAllServices(): void {
           </button>
         </view>
 
-        <template v-else-if="content.categories.length || content.guarantees.length || content.hotServices.length || content.processSteps.length">
+        <template v-else>
           <InspectionGuaranteeStrip :guarantees="content.guarantees" />
           <InspectionCategoryGrid
             v-if="content.categories.length"
@@ -134,6 +157,8 @@ function viewAllServices(): void {
             @select="selectCategory"
             @more="navigateToCatalog(buildPortalCategoryUrl(currentCity?.code, 'MORE'))"
           />
+        </template>
+        <template v-if="currentCity">
           <view v-if="props.showRequestAction" class="portal-request" data-testid="portal-request">
             <view class="portal-request__copy">
               <text class="portal-request__title">需要定制巡检？</text>
@@ -147,25 +172,36 @@ function viewAllServices(): void {
               发布巡检需求
             </button>
           </view>
-          <HotInspectionServices
-            :services="content.hotServices"
-            @select="selectHotService"
-            @view-all="viewAllServices"
-          />
-          <InspectionProcess :steps="content.processSteps" />
+          <view class="portal-services" data-testid="portal-service-list">
+            <view class="portal-services__heading">
+              <text class="portal-services__title" role="heading" aria-level="2">巡检服务</text>
+              <button class="portal-services__link" data-testid="portal-view-all" @click="viewAllServices">筛选排序</button>
+            </view>
+            <view v-if="serviceList.status === 'error'" class="portal-state" role="status">
+              <text>巡检服务加载失败，请稍后重试</text>
+              <button class="portal-state__action" @click="reloadServices">重新加载</button>
+            </view>
+            <text v-else-if="serviceList.status !== 'ready'" class="portal-services__status" role="status">正在加载巡检服务…</text>
+            <view v-else-if="!serviceList.items.length" class="portal-state" data-testid="portal-empty">
+              <text class="portal-state__title">{{ currentCity.name }}暂未上架巡检服务</text>
+            </view>
+            <template v-else>
+              <InspectionServiceCard
+                v-for="service in serviceList.items"
+                :key="service.id"
+                :service="service"
+                show-provider
+                @detail="openService"
+              />
+              <text v-if="serviceList.loadingMore" class="portal-services__status" role="status">正在加载更多…</text>
+              <button v-else-if="serviceList.loadMoreFailed" class="portal-services__link"
+                data-testid="portal-more-retry" @click="servicePager.loadMore">加载失败，点此重试</button>
+              <button v-else-if="serviceList.hasMore" class="portal-services__link"
+                data-testid="portal-load-more" @click="servicePager.loadMore">加载更多</button>
+              <text v-else class="portal-services__status">没有更多服务了</text>
+            </template>
+          </view>
         </template>
-
-        <view v-else class="portal-state" data-testid="portal-empty">
-          <text class="portal-state__title">{{ currentCity?.name || '当前城市' }}暂未上架巡检服务</text>
-          <button
-            v-if="props.showRequestAction"
-            class="portal-state__action"
-            data-testid="portal-request-action"
-            @click="emit('publishDemand')"
-          >
-            发布巡检需求
-          </button>
-        </view>
       </main>
     </view>
   </view>
@@ -243,6 +279,39 @@ function viewAllServices(): void {
 }
 
 .portal-request__action::after {
+  border: 0;
+}
+
+.portal-services {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.portal-services__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.portal-services__title {
+  color: #202c42;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.portal-services__link,
+.portal-services__status {
+  margin: 0;
+  padding: 10px 4px;
+  background: transparent;
+  color: #536178;
+  font-size: 13px;
+  line-height: 24px;
+  text-align: center;
+}
+
+.portal-services__link::after {
   border: 0;
 }
 

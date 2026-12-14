@@ -68,6 +68,7 @@ export interface InspectionCatalogService {
   badgeLabel?: string
   title: string
   description: string
+  providerName?: string
   tags: string[]
   imageUrl: string
   imagePosition?: string

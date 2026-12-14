@@ -49,7 +49,7 @@ export function buildPortalViewAllUrl(
   })
 }
 
-export function buildPortalHotServiceUrl(
+export function buildPortalServiceUrl(
   cityCode: string | undefined,
   serviceId: string,
 ): string {

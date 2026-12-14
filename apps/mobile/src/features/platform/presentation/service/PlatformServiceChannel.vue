@@ -48,6 +48,11 @@ const emit = defineEmits<{
 }>()
 
 const { activeServiceType: activeChannel } = storeToRefs(useHomeChannelStore())
+const inspectionPortal = ref<{ loadMore(): Promise<void> } | null>(null)
+const inspectionOpened = ref(false)
+watch(activeChannel, (channel) => {
+  if (channel === 'INSPECTION') inspectionOpened.value = true
+}, { immediate: true })
 const channelList = ref<PlatformServiceListState>({ kind: 'loading' })
 const currentScrollTop = ref(0)
 const contentTouchStart = ref<PlatformTouchPoint | null>(null)
@@ -162,7 +167,11 @@ function searchServices(keyword: string): boolean {
   return true
 }
 
-defineExpose({ searchServices })
+function loadMore(): void {
+  if (props.active && activeChannel.value === 'INSPECTION') void inspectionPortal.value?.loadMore()
+}
+
+defineExpose({ searchServices, loadMore })
 
 function firstTouch(event: TouchEvent): PlatformTouchPoint | null {
   return event.changedTouches[0] ?? event.touches[0] ?? null
@@ -236,12 +245,14 @@ onPageScroll(({ scrollTop }) => {
       @touchcancel="cancelContentSwipe"
     >
       <InspectionPortalPage
-        v-if="activeChannel === 'INSPECTION'"
+        v-if="inspectionOpened"
+        v-show="activeChannel === 'INSPECTION'"
+        ref="inspectionPortal"
         :show-request-action="DEMAND_PREVIEW_ENABLED"
         @publish-demand="handleIntent({ type: 'PUBLISH_DEMAND', channel: 'INSPECTION' })"
       />
       <PlatformServiceChannelContent
-        v-else-if="channelContent"
+        v-if="channelContent"
         :content="channelContent"
         :can-publish="DEMAND_PREVIEW_ENABLED"
         :type-label="activeChannelLabel"

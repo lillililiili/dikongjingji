@@ -113,6 +113,7 @@ export function toCatalogService(service: CatalogServiceDto): InspectionCatalogS
     categoryLabel: service.category.name,
     title: service.name,
     description: service.summary,
+    ...(service.providerName ? { providerName: service.providerName } : {}),
     tags: service.features.map((feature) => feature.name),
     imageUrl: serviceImage(service),
     ...(typeof service.completedCount === 'number'

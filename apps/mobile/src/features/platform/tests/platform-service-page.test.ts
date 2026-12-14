@@ -44,7 +44,7 @@ describe('platform service page integration', () => {
   it('sends 查看全部服务 and the search box of a type to its catalog with the city', () => {
     expect(servicePageSource).toContain('buildProServiceCatalogUrl({')
     expect(servicePageSource).toContain('cityCode: props.cityCode')
-    expect(servicePageSource).toContain('defineExpose({ searchServices })')
+    expect(servicePageSource).toContain('defineExpose({ searchServices, loadMore })')
     expect(servicePageSource).toContain("if (activeChannel.value === 'INSPECTION') return false")
     expect(homeRouteSource).toContain("serviceChannel.value?.searchServices(keyword.value)")
     expect(homeRouteSource).toContain(':city-code="currentCityStore.currentCity.code"')

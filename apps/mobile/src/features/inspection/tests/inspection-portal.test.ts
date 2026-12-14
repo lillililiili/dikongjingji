@@ -4,13 +4,12 @@ import { createSSRApp, nextTick, ref, watch } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import categoryGridSource from '../presentation/portal/components/InspectionCategoryGrid.vue?raw'
 import guaranteeSource from '../presentation/portal/components/InspectionGuaranteeStrip.vue?raw'
-import hotServicesSource from '../presentation/portal/components/HotInspectionServices.vue?raw'
 import portalPageSource from '../presentation/portal/pages/InspectionPortalPage.vue?raw'
 import platformHomePageSource from '../presentation/platform/home/PlatformHomePage.vue?raw'
 
 import {
   buildPortalCategoryUrl,
-  buildPortalHotServiceUrl,
+  buildPortalServiceUrl,
   buildPortalSearchUrl,
   buildPortalViewAllUrl,
 } from '../application/portal/build-portal-navigation'
@@ -180,8 +179,8 @@ describe('inspection portal navigation', () => {
     )
   })
 
-  it('opens a hot service in M03 with only its id and city', () => {
-    expect(buildPortalHotServiceUrl('370500', 'service-1')).toBe(
+  it('opens a catalog card in M03 with only its id and city', () => {
+    expect(buildPortalServiceUrl('370500', 'service-1')).toBe(
       '/pages/service/inspection/detail?serviceId=service-1&cityCode=370500',
     )
   })
@@ -230,12 +229,13 @@ describe('inspection portal development content boundary', () => {
 describe('inspection portal layout from the 2026-11-14 prototype (HomeSvc)', () => {
   it('names the selected city when the listing is empty, and only offers enabled actions', async () => {
     const template = parse(portalPageSource).descriptor.template!.content
-    async function renderState(name: string, showRequestAction: boolean, loadError = '') {
+    async function renderState(name: string, showRequestAction: boolean, listStatus = 'ready') {
       const app = createSSRApp({
         template,
         setup: () => ({
           props: { showRequestAction }, currentCity: { name }, content: EMPTY_PORTAL_CONTENT,
-          isLoading: false, loadError, loadPortalContent: () => {},
+          isLoading: false, loadError: '', loadPortalContent: () => {},
+          serviceList: { status: listStatus, items: [], hasMore: false }, reloadServices: () => {},
         }),
       })
       app.config.compilerOptions.isCustomElement = () => true
@@ -248,18 +248,21 @@ describe('inspection portal layout from the 2026-11-14 prototype (HomeSvc)', () 
     const disabled = await renderState('济南市', false)
     expect(disabled).toContain('济南市暂未上架巡检服务')
     expect(disabled).not.toContain('发布巡检需求')
-    const failed = await renderState('东营市', true, '巡检服务加载失败，请稍后重试')
+    const failed = await renderState('东营市', true, 'error')
     expect(failed).toContain('巡检服务加载失败，请稍后重试')
     expect(failed).toContain('重新加载')
     expect(failed).not.toContain('暂未上架')
   })
 
-  it('shows guarantees, categories and the service flow without a banner or its loading placeholder', () => {
-    const order = ['<InspectionGuaranteeStrip', '<InspectionCategoryGrid', 'portal-request', '<HotInspectionServices', '<InspectionProcess']
+  it('shows the city catalog below the demand action, including services without completed orders', () => {
+    const order = ['<InspectionGuaranteeStrip', '<InspectionCategoryGrid', 'portal-request', '<InspectionServiceCard']
       .map((marker) => portalPageSource.indexOf(marker))
 
     expect(order.every((index) => index > 0)).toBe(true)
     expect([...order].sort((left, right) => left - right)).toEqual(order)
+    expect(portalPageSource).not.toContain('content.hotServices')
+    expect(portalPageSource).not.toContain('content.processSteps')
+    expect(portalPageSource).toContain('inspectionCatalogApi.searchServices')
     expect(portalPageSource).not.toContain('content.hero')
     expect(portalPageSource).not.toContain('portal-skeleton__hero')
     expect(portalPageSource).not.toContain('PlatformHeroBanner')
@@ -276,7 +279,7 @@ describe('inspection portal layout from the 2026-11-14 prototype (HomeSvc)', () 
     expect(portalPageSource).not.toContain('下一阶段接入')
   })
 
-  it('uses the board sizes for scenes, guarantees and hot services', () => {
+  it('uses the board sizes for scenes and guarantees', () => {
     expect(categoryGridSource).toContain('grid-template-columns: repeat(4, minmax(0, 1fr))')
     expect(categoryGridSource).toContain('width: 44px')
     expect(categoryGridSource).toContain('font-size: 13px')
@@ -284,11 +287,6 @@ describe('inspection portal layout from the 2026-11-14 prototype (HomeSvc)', () 
     expect(categoryGridSource).toContain('{{ category.subtitle }}')
     expect(guaranteeSource).toContain('background: #eefaf3')
     expect(guaranteeSource).toContain('font-size: 12px')
-    expect(hotServicesSource).toContain('width: 156px')
-    expect(hotServicesSource).toContain('height: 88px')
-    // Ratings and served counts are not shown: they would have to come from real data.
-    expect(hotServicesSource).not.toContain('service.rating')
-    expect(hotServicesSource).not.toContain('servedCountLabel')
   })
 })
 

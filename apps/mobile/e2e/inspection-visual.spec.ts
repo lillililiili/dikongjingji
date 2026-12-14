@@ -87,7 +87,7 @@ const screens: Screen[] = [
       await page.goto('/#/pages/home/index')
       await page.getByTestId('home-channel-service').click()
       await expect(page.getByTestId('portal-category-power')).toBeVisible()
-      await expect(page.locator('.hot-service-card').first()).toBeVisible()
+      await expect(page.getByTestId('portal-service-list').locator('.inspection-card').first()).toBeVisible()
     },
     async check(page) {
       const response = await page.request.get(`${API}/api/v1/inspection/portal?cityCode=${CITY}`)
