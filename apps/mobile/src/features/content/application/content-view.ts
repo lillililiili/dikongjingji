@@ -1,4 +1,3 @@
-import type { ActivityType } from '../../activity/domain/activity'
 import { padTwo, toBeijingParts } from '../../../shared/time/beijing-time'
 
 import type {
@@ -8,7 +7,6 @@ import type {
   ContentAuthorKind,
   ContentTopicCard,
   DiscoverChannel,
-  DiscoverEntry,
 } from '../domain/content'
 
 export interface Tone {
@@ -20,8 +18,6 @@ export const DISCOVER_CHANNEL_LABELS: Record<DiscoverChannel, string> = {
   RECOMMEND: '推荐',
   VIDEO: '视频',
   LIVE: '直播',
-  EVENTS: '赛事',
-  STUDY: '研学',
   CASE: '案例',
   KNOWLEDGE: '知识',
 }
@@ -32,8 +28,6 @@ export const DISCOVER_CHANNEL_NOTES: Record<DiscoverChannel, string> = {
   RECOMMEND: '内容由城市运营、服务商和商家发布，按发布时间排序。',
   VIDEO: '点任意视频进入竖屏播放，上下切换下一条。',
   LIVE: '平台内直播可互动、看讲解清单，直播间不收款。',
-  EVENTS: '赛事由主办方发布，报名、退改和成绩以活动详情为准。',
-  STUDY: '研学活动面向未成年人，由监护人代报名；行程和退改以活动详情为准。',
   CASE: '案例由服务商提供，实际范围、周期和费用以报价方案为准。',
   KNOWLEDGE: '知识内容仅作入门参考，登记和飞行要求以主管部门的最新规定为准。',
 }
@@ -42,8 +36,6 @@ export const DISCOVER_EMPTY_TEXT: Record<DiscoverChannel, string> = {
   RECOMMEND: '这个城市还没有发布内容',
   VIDEO: '这个城市还没有视频',
   LIVE: '这个城市暂时没有直播',
-  EVENTS: '这个城市近期没有赛事和活动',
-  STUDY: '这个城市近期没有研学活动',
   CASE: '这个城市还没有案例',
   KNOWLEDGE: '还没有知识内容',
 }
@@ -66,14 +58,6 @@ const SPONSORED_TONE: Tone = { background: '#fff0e3', color: '#ba470b' }
 
 export function articleCoverTone(article: Pick<ContentArticleCard, 'kind' | 'sponsored'>): Tone {
   return article.sponsored ? SPONSORED_TONE : CONTENT_KIND_TONES[article.kind]
-}
-
-// The tag on an activity's picture, coloured as on the board's 赛事 and 研学 tabs.
-export const ACTIVITY_TAG_TONES: Record<ActivityType, Tone> = {
-  CONTEST: { background: '#eee7ff', color: '#6a4fe0' },
-  STUDY_TOUR: { background: '#eee7ff', color: '#6a4fe0' },
-  OPEN_DAY: { background: '#e2f6ed', color: '#11804a' },
-  TRAINING: { background: '#e6f0ff', color: '#1d63c4' },
 }
 
 // The round initial of the author on a card.
@@ -192,13 +176,9 @@ export function splitWaterfallColumns(
   return splitColumns(items, estimateWaterfallCardHeight, WATERFALL_COLUMN_GAP)
 }
 
-// 推荐 and 视频 are two-column waterfalls; 案例 and 知识 rows of articles; 赛事 and 研学 rows of activities.
+// 推荐 and 视频 use two columns. 案例 and 知识 use rows.
 export function isWaterfallChannel(channel: DiscoverChannel): boolean {
   return channel === 'RECOMMEND' || channel === 'VIDEO'
-}
-
-export function articleEntries(entries: readonly DiscoverEntry[]): ContentArticleCard[] {
-  return entries.flatMap((entry) => (entry.kind === 'ARTICLE' ? [entry.article] : []))
 }
 
 /** (1.3.0) A picture block as the article page draws it. */

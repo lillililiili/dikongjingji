@@ -205,10 +205,10 @@ describe('content preview gate', () => {
     ).toBe('custom')
   })
 
-  it('keeps 直播 in its board place but hidden until the live module turns it on', () => {
+  it('lists only content channels, inserting 直播 after 视频 when enabled', () => {
     expect(DISCOVER_LIVE_CHANNEL_ENABLED).toBe(false)
-    expect(DISCOVER_CHANNELS).toEqual(['RECOMMEND', 'VIDEO', 'EVENTS', 'STUDY', 'CASE', 'KNOWLEDGE'])
-    expect(discoverChannels(true)).toEqual(['RECOMMEND', 'VIDEO', 'LIVE', 'EVENTS', 'STUDY', 'CASE', 'KNOWLEDGE'])
+    expect(DISCOVER_CHANNELS).toEqual(['RECOMMEND', 'VIDEO', 'CASE', 'KNOWLEDGE'])
+    expect(discoverChannels(true)).toEqual(['RECOMMEND', 'VIDEO', 'LIVE', 'CASE', 'KNOWLEDGE'])
   })
 
   it('shows no view, play or read counts it has no source for', () => {

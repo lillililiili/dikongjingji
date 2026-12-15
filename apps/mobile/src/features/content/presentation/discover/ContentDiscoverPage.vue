@@ -1,15 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import { activityApi } from '@/features/activity/data/activity-api-client'
-import type { ActivityCard } from '@/features/activity/domain/activity'
-import {
-  ACTIVITY_TYPE_LABELS,
-  formatActivityCardSchedule,
-  formatActivityCardStatus,
-  formatActivityPrice,
-  isPerPersonPrice,
-} from '@/features/activity/presentation/shared/activity-format'
 import { platformCityApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
 import { LIVE_PREVIEW_ENABLED } from '@/features/live/application/live-preview'
 import { LIVE_CHANNEL_NOTE, LIVE_TAB, LIVE_TAB_LABEL, withLiveTab } from '@/features/live/application/live-view'
@@ -24,14 +15,12 @@ import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import {
-  ACTIVITY_TAG_TONES,
   AUTHOR_AVATAR_COLORS,
   CONTENT_KIND_LABELS,
   DISCOVER_CHANNEL_LABELS,
   DISCOVER_CHANNEL_NOTES,
   DISCOVER_EMPTY_TEXT,
   articleCoverTone,
-  articleEntries,
   authorInitial,
   formatContentDay,
   isWaterfallChannel,
@@ -56,16 +45,11 @@ import {
 import ContentThumb from '../shared/ContentThumb.vue'
 import DiscoverVideoCard from './DiscoverVideoCard.vue'
 
-// 发现 (board Discover): 推荐 / 视频 / 直播 / 赛事 / 研学 / 案例 / 知识. 推荐 is a two-column waterfall of
-// articles and videos under the city's current topics, with the live bar on top; 视频 the same
-// waterfall of videos only; 直播 (M20, preview builds) is the live feature's own channel, added by
-// withLiveTab(); 案例 and 知识 are rows of articles; 赛事 and 研学 are rows of real activities.
 const emit = defineEmits<{
   openArticle: [articleId: string, cityCode: string]
   // A video opens the vertical stream at that video.
   openVideo: [videoId: string, cityCode: string]
   openTopic: [topicId: string, cityCode: string]
-  openActivity: [activityId: string, cityCode: string]
   openUrl: [url: string]
   login: [returnUrl: string]
   // The search icon of the head (board Discover → SearchPre).
@@ -84,7 +68,7 @@ let liveRevision = 0
 const feed = ref<DiscoverFeedState>(emptyDiscoverFeed('RECOMMEND', ''))
 
 const loader = createDiscoverFeedLoader({
-  source: createDiscoverFeedSource({ content: contentApi, activity: activityApi }),
+  source: createDiscoverFeedSource({ content: contentApi }),
   getState: () => feed.value,
   setState: (state) => { feed.value = state },
 })
@@ -110,14 +94,7 @@ const view = computed<'loading' | 'error' | 'empty' | 'list' | 'no-city'>(() => 
   return feed.value.entries.length || feed.value.topics.length ? 'list' : 'empty'
 })
 const isGrid = computed(() => isWaterfallChannel(feed.value.channel))
-const articles = computed(() => articleEntries(feed.value.entries))
-const columns = computed(() => splitWaterfallColumns(articles.value))
-const activities = computed(() => feed.value.entries.flatMap((entry) => (entry.kind === 'ACTIVITY' ? [entry.activity] : [])))
-const sectionTitle = computed(() => {
-  if (feed.value.channel === 'EVENTS') return '近期赛事与活动'
-  if (feed.value.channel === 'STUDY') return '近期研学'
-  return ''
-})
+const columns = computed(() => splitWaterfallColumns(feed.value.entries))
 
 function reload(): void {
   if (!cityCode.value) return
@@ -168,10 +145,6 @@ function selectChannel(next: DiscoverTab): void {
   reload()
 }
 
-function activityPrice(card: ActivityCard): string {
-  return formatActivityPrice(card.price)
-}
-
 function articleSub(article: ContentArticleCard): string {
   return article.author.name
 }
@@ -182,10 +155,6 @@ function articleImage(article: ContentArticleCard): (ContentImage & { cutout?: b
 
 function topicImage(topic: ContentTopicCard): ContentImage | null {
   return topic.coverImage ?? null
-}
-
-function activityImage(card: ActivityCard): ContentImage | null {
-  return card.coverImage
 }
 
 // Icons copied from the board Discover.
@@ -342,9 +311,9 @@ defineExpose({ loadMore, refresh })
           </view>
         </view>
 
-        <template v-else-if="feed.channel === 'CASE' || feed.channel === 'KNOWLEDGE'">
+        <template v-else>
           <button
-            v-for="article in articles"
+            v-for="article in feed.entries"
             :key="article.articleId"
             class="discover__row"
             :data-testid="`discover-article-${article.articleId}`"
@@ -366,37 +335,6 @@ defineExpose({ loadMore, refresh })
               <view class="discover__row-meta">
                 <text class="discover__row-date">{{ formatContentDay(article.publishedAt) }}</text>
                 <text v-if="article.sample" class="discover__sample" data-testid="content-sample">示例</text>
-              </view>
-            </view>
-          </button>
-        </template>
-
-        <template v-else>
-          <view v-if="sectionTitle" class="discover__section">
-            <view class="discover__section-bar" />
-            <text class="discover__section-title">{{ sectionTitle }}</text>
-          </view>
-          <button
-            v-for="activity in activities"
-            :key="activity.activityId"
-            class="discover__row"
-            :data-testid="`discover-activity-${activity.activityId}`"
-            @click="emit('openActivity', activity.activityId, feed.cityCode)"
-          >
-            <view class="discover__row-thumb">
-              <ContentThumb
-                :image="activityImage(activity)"
-                :tone="ACTIVITY_TAG_TONES[activity.type]"
-                :tag="ACTIVITY_TYPE_LABELS[activity.type]"
-                :tag-tone="ACTIVITY_TAG_TONES[activity.type]"
-              />
-            </view>
-            <view class="discover__row-copy">
-              <text class="discover__row-title">{{ activity.title }}</text>
-              <text class="discover__row-sub-text">{{ formatActivityCardSchedule(activity) }}</text>
-              <view class="discover__row-meta">
-                <text class="discover__row-price">{{ activityPrice(activity) }}<text v-if="isPerPersonPrice(activity.price)" class="discover__row-unit">/人</text></text>
-                <text class="discover__row-status">{{ formatActivityCardStatus(activity) }}</text>
               </view>
             </view>
           </button>
@@ -503,6 +441,7 @@ button::after {
 .discover__tabs {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   padding: 0 7px 2px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -799,41 +738,6 @@ button::after {
   color: #536178;
   font-size: 14px;
   font-weight: 700;
-}
-
-.discover__row-price {
-  color: #e85400;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.discover__row-unit {
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.discover__row-status {
-  color: #738096;
-}
-
-.discover__section {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-.discover__section-bar {
-  width: 4px;
-  height: 16px;
-  border-radius: 2px;
-  background: #ff6a00;
-}
-
-.discover__section-title {
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 22px;
 }
 
 .discover__skeleton {

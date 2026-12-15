@@ -93,9 +93,9 @@ describe('直播预告 page', () => {
 
 describe('发现 · 直播', () => {
   it('puts 直播 after 视频 when there is one, otherwise after 推荐', () => {
-    expect(withLiveTab(['RECOMMEND', 'EVENTS', 'STUDY', 'CASE', 'KNOWLEDGE']))
-      .toEqual(['RECOMMEND', 'LIVE', 'EVENTS', 'STUDY', 'CASE', 'KNOWLEDGE'])
-    expect(withLiveTab(['RECOMMEND', 'VIDEO', 'EVENTS'])).toEqual(['RECOMMEND', 'VIDEO', 'LIVE', 'EVENTS'])
+    expect(withLiveTab(['RECOMMEND', 'CASE', 'KNOWLEDGE']))
+      .toEqual(['RECOMMEND', 'LIVE', 'CASE', 'KNOWLEDGE'])
+    expect(withLiveTab(['RECOMMEND', 'VIDEO', 'CASE'])).toEqual(['RECOMMEND', 'VIDEO', 'LIVE', 'CASE'])
     expect(withLiveTab(['RECOMMEND', 'LIVE'])).toEqual(['RECOMMEND', 'LIVE'])
   })
 

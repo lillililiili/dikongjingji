@@ -236,12 +236,11 @@ describe('discover video channel', () => {
     }
     const source = createDiscoverFeedSource({
       content: { loadFeed: async (channel) => { calls.push(channel); return feed } },
-      activity: { loadPage: async () => { throw new Error('not used') } },
     })
 
     const videos = await source.loadPage('VIDEO', CITY, 1)
     expect(calls).toEqual(['VIDEO'])
-    expect(videos.entries).toEqual([{ kind: 'ARTICLE', key: 'article:v1', article: feed.items[0] }])
+    expect(videos.entries).toEqual(feed.items)
     expect(await source.loadPage('LIVE', CITY, 1)).toEqual({ entries: [], hasMore: false, topics: [] })
     expect(calls).toEqual(['VIDEO'])
     expect(isWaterfallChannel('VIDEO')).toBe(true)

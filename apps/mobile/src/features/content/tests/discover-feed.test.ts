@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ActivityListQuery, ActivityPage } from '../../activity/domain/activity'
 import {
   createDiscoverFeedLoader,
   createDiscoverFeedSource,
@@ -9,8 +8,8 @@ import {
   type DiscoverFeedSource,
   type DiscoverFeedState,
 } from '../application/discover-feed'
-import type { ContentFeedChannel, ContentFeedPage, DiscoverChannel, DiscoverEntry } from '../domain/content'
-import { CITY, activityCard, articleCard } from './content-fixtures'
+import type { ContentFeedChannel, ContentFeedPage } from '../domain/content'
+import { CITY, articleCard } from './content-fixtures'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -19,8 +18,8 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-function articleEntry(id: string): DiscoverEntry {
-  return { kind: 'ARTICLE', key: `article:${id}`, article: articleCard({ articleId: id }) }
+function articleEntry(id: string) {
+  return articleCard({ articleId: id })
 }
 
 function harness(source: DiscoverFeedSource) {
@@ -53,45 +52,17 @@ describe('discover feed source', () => {
     }
     const source = createDiscoverFeedSource({
       content: { loadFeed: async (...args) => { calls.push(args); return page } },
-      activity: { loadPage: async () => { throw new Error('not used') } },
       pageSize: 4,
     })
 
     const first = await source.loadPage('RECOMMEND', CITY, 1)
     const second = await source.loadPage('KNOWLEDGE', CITY, 2)
 
-    expect(calls).toEqual([['RECOMMEND', CITY, 1, 4], ['KNOWLEDGE', CITY, 2, 4]])
+    await source.loadPage('CASE', CITY, 1)
+    expect(calls).toEqual([['RECOMMEND', CITY, 1, 4], ['KNOWLEDGE', CITY, 2, 4], ['CASE', CITY, 1, 4]])
     expect(first.topics).toHaveLength(1)
-    expect(first.entries[0]).toMatchObject({ kind: 'ARTICLE', key: `article:${articleCard().articleId}` })
+    expect(first.entries).toEqual(page.items)
     expect(second.topics).toEqual([])
-  })
-
-  it('reads 赛事 and 研学 from the activity list: 研学 by type, 赛事 everything but study tours', async () => {
-    const queries: ActivityListQuery[] = []
-    const all: ActivityPage = {
-      page: 1,
-      size: 10,
-      total: 4,
-      hasMore: false,
-      items: [
-        activityCard('a1', 'CONTEST'),
-        activityCard('a2', 'STUDY_TOUR'),
-        activityCard('a3', 'OPEN_DAY'),
-        activityCard('a4', 'TRAINING'),
-      ],
-    }
-    const source = createDiscoverFeedSource({
-      content: { loadFeed: async () => { throw new Error('not used') } },
-      activity: { loadPage: async (query) => { queries.push(query); return all } },
-    })
-
-    const events = await source.loadPage('EVENTS', CITY, 1)
-    const study = await source.loadPage('STUDY', CITY, 1)
-
-    expect(queries.map((query) => query.type)).toEqual([null, 'STUDY_TOUR'])
-    expect(queries[0]).toMatchObject({ cityCode: CITY, date: null, enrollingOnly: false, freeOnly: false })
-    expect(events.entries.map((entry) => entry.key)).toEqual(['activity:a1', 'activity:a3', 'activity:a4'])
-    expect(study.entries.map((entry) => entry.key)).toEqual(['activity:a2'])
   })
 })
 
@@ -110,7 +81,7 @@ describe('discover feed loader', () => {
     await first
 
     expect(state()).toMatchObject({ status: 'ready', channel: 'RECOMMEND' })
-    expect(state().entries.map((entry) => entry.key)).toEqual(['article:r1'])
+    expect(state().entries.map((entry) => entry.articleId)).toEqual(['r1'])
   })
 
   it('drops a next page that belongs to the channel left meanwhile', async () => {
@@ -129,7 +100,7 @@ describe('discover feed loader', () => {
     await loading
 
     expect(state().channel).toBe('KNOWLEDGE')
-    expect(state().entries.map((entry) => entry.key)).toEqual(['article:k1'])
+    expect(state().entries.map((entry) => entry.articleId)).toEqual(['k1'])
   })
 
   it('pages on with the next page number, keeps one copy of each entry and stops at the end', async () => {
@@ -147,7 +118,7 @@ describe('discover feed loader', () => {
     await loader.loadMore()
 
     expect(pages).toEqual([1, 2])
-    expect(state().entries.map((entry) => entry.key)).toEqual(['article:a', 'article:b', 'article:c'])
+    expect(state().entries.map((entry) => entry.articleId)).toEqual(['a', 'b', 'c'])
     expect(state().hasMore).toBe(false)
   })
 
@@ -168,31 +139,13 @@ describe('discover feed loader', () => {
 
     fail = false
     await loader.loadMore()
-    expect(state().entries.map((entry) => entry.key)).toEqual(['article:a', 'article:b'])
+    expect(state().entries.map((entry) => entry.articleId)).toEqual(['a', 'b'])
     expect(state().loadMoreFailed).toBe(false)
   })
 
   it('shows an error when the first page fails', async () => {
     const { loader, state } = harness({ loadPage: async () => { throw new Error('offline') } })
-    await loader.reload('EVENTS', CITY)
-    expect(state()).toMatchObject({ status: 'error', channel: 'EVENTS', entries: [] })
-  })
-
-  it('reads on past pages that keep nothing (赛事 without study tours)', async () => {
-    const pages: number[] = []
-    const { loader, state } = harness({
-      async loadPage(_channel: DiscoverChannel, _city, page) {
-        pages.push(page)
-        if (page < 3) return { entries: [], hasMore: true, topics: [] }
-        return { entries: [articleEntry('x')], hasMore: true, topics: [] }
-      },
-    })
-
-    await loader.reload('EVENTS', CITY)
-    expect(pages).toEqual([1, 2, 3])
-    expect(state().entries).toHaveLength(1)
-
-    await loader.loadMore()
-    expect(pages).toEqual([1, 2, 3, 4])
+    await loader.reload('CASE', CITY)
+    expect(state()).toMatchObject({ status: 'error', channel: 'CASE', entries: [] })
   })
 })

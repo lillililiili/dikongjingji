@@ -3,8 +3,6 @@
 // (cases and knowledge), videos and topics. What an article, a video or a topic points at is read
 // again from its own module by type and stable id.
 
-import type { ActivityCard } from '../../activity/domain/activity'
-
 export type ContentArticleKind = 'CASE' | 'KNOWLEDGE' | 'VIDEO'
 
 export type ContentAuthorKind = 'PROVIDER' | 'MERCHANT' | 'PLATFORM'
@@ -12,15 +10,12 @@ export type ContentAuthorKind = 'PROVIDER' | 'MERCHANT' | 'PLATFORM'
 // The content channels of the server.
 export type ContentFeedChannel = 'RECOMMEND' | 'CASE' | 'KNOWLEDGE' | 'VIDEO'
 
-// The tabs of the discover page in the board's order: 推荐 / 视频 / 直播 / 赛事 / 研学 / 案例 / 知识.
-// 赛事 and 研学 list real activities of the activity module. 直播 belongs to the live module, which
-// is built separately: its place is kept here and it stays hidden until that module turns
-// DISCOVER_LIVE_CHANNEL_ENABLED on and gives the tab its list.
-export type DiscoverChannel = 'RECOMMEND' | 'VIDEO' | 'LIVE' | 'EVENTS' | 'STUDY' | 'CASE' | 'KNOWLEDGE'
+// 直播 uses the live module's own list and release switch.
+export type DiscoverChannel = ContentFeedChannel | 'LIVE'
 
 export const DISCOVER_LIVE_CHANNEL_ENABLED = false
 
-const ALL_DISCOVER_CHANNELS: readonly DiscoverChannel[] = ['RECOMMEND', 'VIDEO', 'LIVE', 'EVENTS', 'STUDY', 'CASE', 'KNOWLEDGE']
+const ALL_DISCOVER_CHANNELS: readonly DiscoverChannel[] = ['RECOMMEND', 'VIDEO', 'LIVE', 'CASE', 'KNOWLEDGE']
 
 export function discoverChannels(liveEnabled: boolean = DISCOVER_LIVE_CHANNEL_ENABLED): readonly DiscoverChannel[] {
   return ALL_DISCOVER_CHANNELS.filter((channel) => channel !== 'LIVE' || liveEnabled)
@@ -135,12 +130,6 @@ export interface ContentTopic extends ContentTopicCard {
   articles: ContentArticleCard[]
   merchantItems: ContentTopicMerchantItem[]
 }
-
-// One entry of a discover channel: an article of the content module, or an activity of the
-// activity module (赛事, 研学).
-export type DiscoverEntry =
-  | { kind: 'ARTICLE'; key: string; article: ContentArticleCard }
-  | { kind: 'ACTIVITY'; key: string; activity: ActivityCard }
 
 export const CONTENT_FEED_PAGE_SIZE = 10
 

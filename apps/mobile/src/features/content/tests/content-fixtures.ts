@@ -1,4 +1,4 @@
-import type { ActivityCard, ActivityDetail } from '../../activity/domain/activity'
+import type { ActivityDetail } from '../../activity/domain/activity'
 import type { ContentArticleCard } from '../domain/content'
 
 export const CITY = '370500'
@@ -31,21 +31,6 @@ export function articleCardDto(overrides: Record<string, unknown> = {}) {
     sample: true,
     publishedAt: '2026-10-28T02:00:00Z',
     ...overrides,
-  }
-}
-
-export function activityCard(id: string, type: ActivityCard['type']): ActivityCard {
-  return {
-    activityId: id,
-    type,
-    title: `活动 ${id}`,
-    coverImage: null,
-    venueName: '东营低空与机器人体验馆',
-    scheduleNote: null,
-    price: { mode: 'FREE', amountMinor: null },
-    ageRange: { minAge: null, maxAge: null },
-    enrollmentStatus: 'OPEN',
-    nextSession: null,
   }
 }
 

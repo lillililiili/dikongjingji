@@ -113,7 +113,7 @@ test.describe('发现页视频', () => {
 
   test('CVD-001 推荐瀑布流里混着视频卡：封面、“视频”角标、时长、示例和广告；图文卡片不变', async ({ page }) => {
     await openDiscover(page)
-    await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '直播', '赛事', '研学', '案例', '知识'])
+    await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '直播', '案例', '知识'])
     const grid = page.getByTestId('discover-grid')
     // 推荐按后台发布时间混排，后续视频会随分页出现。
     await expect(grid.locator('[data-testid^="discover-article-"]')).toHaveCount(6)

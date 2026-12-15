@@ -140,7 +140,7 @@ export const LIVE_CHANNEL_NOTE = '平台内直播可互动、看讲解清单，�
 
 /**
  * The discover tabs with 直播 in the board's place: after 视频 when the channel list has one,
- * otherwise right after 推荐 (board order 推荐 / 视频 / 直播 / 赛事 / 研学 / 案例 / 知识).
+ * otherwise right after 推荐.
  */
 export function withLiveTab<T extends string>(channels: readonly T[]): Array<T | typeof LIVE_TAB> {
   const list: Array<T | typeof LIVE_TAB> = [...channels]

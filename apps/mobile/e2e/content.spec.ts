@@ -7,8 +7,7 @@ import { PLANNING, boardUrl } from './support/board-compare'
 import { stubSupportChat } from './support/support-fixtures'
 import { BUYER, apiLogin, type Session } from './support/trade-fixtures'
 
-// 发现页的图文内容与专题（H1，计划 §27）：底栏“发现”真实点击进入，推荐 / 赛事 / 研学 / 案例 / 知识五个频道（赛事、研学
-// 直接读赛事研学模块的活动列表），两列瀑布流和专题卡，图文详情的作者、正文块和“内容中提到”（点进巡检服务、商品的真实页面），
+// 从底栏进入发现，检查内容频道、两列瀑布流、专题卡、图文详情和“内容中提到”的真实跳转。
 // “主页”（服务商主页、商家提示、平台没有），“咨询服务商”（会话接口用桩，不在开发库里留会话），分享只复制链接，专题页三块。
 // 真实后端和开发种子；分页、失败和慢响应用桩。
 const CITY = '370500'
@@ -22,11 +21,7 @@ const TOPIC = 'f3100000-0000-4000-8000-000000000001'
 const EAGLE_PROVIDER = 'f2000000-0000-4000-8000-000000000001'
 const PARK_INSPECTION = '77777777-7777-7777-7777-777777777777'
 const ROBOT_DOG = 'c2000000-0000-4000-8000-000000000401'
-const CONTEST = 'a2000000-0000-4000-8000-000000000001'
 const OPEN_DAY = 'a2000000-0000-4000-8000-000000000005'
-const STUDY_CAMP = 'a2000000-0000-4000-8000-000000000003'
-const STUDY_ROBOT = 'a2000000-0000-4000-8000-000000000002'
-const TRAINING = 'a2000000-0000-4000-8000-000000000004'
 const VENUE = 'b2000000-0000-4000-8000-000000000001'
 const visualOutput = resolve(PLANNING, 'content/visual')
 const compareOutput = resolve(PLANNING, 'style-compare/content')
@@ -96,7 +91,7 @@ test.describe('发现页图文内容与专题', () => {
     await expect(page.getByTestId('root-tab-discover')).toHaveClass(/root-tab-bar__item--active/)
     await expect(page.getByTestId('discover-city')).toContainText('东营')
     // 视频（1.2.0）排在推荐后面，直播（M20）在视频后面；live.spec.ts、content-video.spec.ts 各自覆盖。
-    await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '直播', '赛事', '研学', '案例', '知识'])
+    await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '直播', '案例', '知识'])
     await expect(page.getByTestId('discover-channel-recommend')).toHaveAttribute('aria-selected', 'true')
 
     const topic = page.getByTestId(`discover-topic-${TOPIC}`)
@@ -130,24 +125,20 @@ test.describe('发现页图文内容与专题', () => {
     await assertNoHorizontalOverflow(page)
   })
 
-  test('CNT-002 频道切换：赛事、研学读真实活动，案例、知识读图文，点活动进活动详情', async ({ page }) => {
+  test('CNT-002 切换发现频道不请求活动列表，案例、知识显示图文', async ({ page }) => {
+    const activityLists: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/v1/activities') activityLists.push(request.url())
+    })
     await openDiscoverFromHome(page)
+    await expect(discover(page).getByRole('tab')).toHaveText(['推荐', '视频', '直播', '案例', '知识'])
 
-    await page.getByTestId('discover-channel-events').click()
-    await expect(discover(page)).toHaveAttribute('data-channel', 'EVENTS')
+    await page.getByTestId('discover-channel-video').click()
+    await expect(discover(page)).toHaveAttribute('data-channel', 'VIDEO')
     await expect(discover(page)).toHaveAttribute('data-state', 'ready')
-    await expect(page.getByTestId('discover-note')).toContainText('赛事由主办方发布')
-    const events = page.locator('[data-testid^="discover-activity-"]')
-    await expect(events).toHaveCount(3)
-    for (const id of [CONTEST, OPEN_DAY, TRAINING]) await expect(page.getByTestId(`discover-activity-${id}`)).toBeVisible()
-    await expect(page.getByTestId(`discover-activity-${CONTEST}`)).toContainText('¥120/人')
-    await expect(page.getByTestId(`discover-activity-${OPEN_DAY}`)).toContainText('免费')
-    await expect(page.getByTestId(`discover-activity-${TRAINING}`)).toContainText('询价')
 
-    await page.getByTestId('discover-channel-study').click()
-    await expect(discover(page)).toHaveAttribute('data-channel', 'STUDY')
-    await expect(events).toHaveCount(2)
-    for (const id of [STUDY_CAMP, STUDY_ROBOT]) await expect(page.getByTestId(`discover-activity-${id}`)).toBeVisible()
+    await page.getByTestId('discover-channel-live').click()
+    await expect(page.getByTestId('live-channel')).toHaveAttribute('data-state', 'ready')
 
     await page.getByTestId('discover-channel-case').click()
     await expect(discover(page)).toHaveAttribute('data-channel', 'CASE')
@@ -160,10 +151,9 @@ test.describe('发现页图文内容与专题', () => {
     await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(3)
     await expect(article(page, KNOW_ROBOT)).toContainText('示例机器人商家')
 
-    await page.getByTestId('discover-channel-events').click()
-    await page.getByTestId(`discover-activity-${CONTEST}`).click()
-    await expect(page).toHaveURL(new RegExp(`activity/detail\\?activityId=${CONTEST}&cityCode=${CITY}`))
-    await expect(page.getByTestId('activity-detail')).toContainText('青少年智能机器人编程对抗赛')
+    await page.getByTestId('discover-channel-recommend').click()
+    await expect(page.getByTestId('discover-grid')).toBeVisible()
+    expect(activityLists).toEqual([])
   })
 
   test('CNT-003 快速切换频道：先点的慢频道后返回，也不会盖住后点的频道', async ({ page }) => {
@@ -397,10 +387,7 @@ test.describe('发现页视觉', () => {
       await tallShot(page, shot('Discover'))
 
       if (width !== 390) {
-        await page.getByTestId('discover-channel-events').click()
-        await expect(page.locator('[data-testid^="discover-activity-"]')).toHaveCount(3)
-        await assertNoHorizontalOverflow(page)
-        await page.screenshot({ path: shot('Discover-events') })
+        await expect(discover(page).getByRole('tab')).toHaveText(['推荐', '视频', '直播', '案例', '知识'])
         await page.getByTestId('discover-channel-knowledge').click()
         await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(3)
         await assertNoHorizontalOverflow(page)
