@@ -2,7 +2,9 @@
 import { onLoad, onReachBottom } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
+import { openContentOrAuthorPage } from '@/app-shell/navigation/content-stack-navigation'
 import { openHomeChannel } from '@/app-shell/navigation/home-entry'
+import { CONTENT_ARTICLE_PATH, CONTENT_VIDEO_PATH } from '@/features/content/navigation/content-routes'
 import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
 import { parseMallMerchantTarget } from '@/features/mall/navigation/mall-routes'
 import MallMerchantPage from '@/features/mall/presentation/merchant/MallMerchantPage.vue'
@@ -22,7 +24,7 @@ function goBack(): void {
 }
 
 function open(url: string): void {
-  uni.navigateTo({ url })
+  openContentOrAuthorPage(url, { returnTargets: [CONTENT_ARTICLE_PATH, CONTENT_VIDEO_PATH] })
 }
 
 onLoad((query) => {

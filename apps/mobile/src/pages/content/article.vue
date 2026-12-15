@@ -2,6 +2,7 @@
 import { onLoad } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
+import { openContentOrAuthorPage } from '@/app-shell/navigation/content-stack-navigation'
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
 import { parseContentArticleTarget } from '@/features/content/navigation/content-routes'
 import { openContentDiscover } from '@/features/content/navigation/open-content-discover'
@@ -26,7 +27,7 @@ function browse(): void {
 }
 
 function open(url: string): void {
-  uni.navigateTo({ url })
+  openContentOrAuthorPage(url)
 }
 
 // 咨询服务商 / 咨询商家 (step G1): the conversation with the author's organization.

@@ -2,6 +2,7 @@
 import { onLoad } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
+import { openContentOrAuthorPage } from '@/app-shell/navigation/content-stack-navigation'
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
 import { contentVideoApi } from '@/features/content/data/content-video-api-client'
 import {
@@ -34,7 +35,7 @@ function browse(): void {
 }
 
 function open(url: string): void {
-  uni.navigateTo({ url })
+  openContentOrAuthorPage(url)
 }
 
 // 点赞 needs a login; the login page comes back here.
