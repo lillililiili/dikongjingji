@@ -18,7 +18,7 @@ import {
 } from '../../application/video-publish'
 import type { VideoSubmissionApi } from '../../data/video-submission-api'
 
-// 发布视频（1.6.0）：选视频、可选封面、写标题和简介，提交后等平台审核，通过了才出现在发现页。
+// 发布视频（1.7.0）：选视频、可选封面、写标题和简介，提交后等平台审核，通过了才出现在发现页。
 const props = defineProps<{
   api: VideoSubmissionApi
   accessToken: string
@@ -38,12 +38,29 @@ const coverPath = ref<string | null>(null)
 const title = ref('')
 const caption = ref('')
 const busy = ref<'' | 'video' | 'cover' | 'submit'>('')
+const progress = ref(0)
+// 只在本次编辑内复用已完成的上传。提交重试应携带相同的素材地址和幂等键。
+let uploadedVideo: string | null = null
+let uploadedCover: string | null = null
 const error = ref('')
 
 const titleCount = computed(() => Array.from(title.value.trim()).length)
 const captionCount = computed(() => Array.from(caption.value.trim()).length)
 const canSubmit = computed(() => !busy.value && Boolean(props.cityCode) && checkPublishForm({ video: video.value, title: title.value, caption: caption.value }) === null)
-const busyText = computed(() => ({ video: '正在上传视频…', cover: '正在上传封面…', submit: '正在提交…', '': '' })[busy.value])
+const uploading = computed(() => busy.value === 'video' || busy.value === 'cover')
+const busyText = computed(() => {
+  if (!uploading.value) return '正在提交审核…'
+  const file = busy.value === 'video' ? '视频' : '封面'
+  return progress.value === 100 ? file + '已上传 100%，正在保存…' : '正在上传' + file + ' ' + progress.value + '%'
+})
+
+function uploadFile(kind: 'video' | 'cover', path: string) {
+  progress.value = 0
+  busy.value = kind
+  return props.api.upload(path, props.accessToken, percent => {
+    if (busy.value === kind) progress.value = percent
+  })
+}
 
 function toast(message: string): void {
   uni.showToast({ title: message, icon: 'none' })
@@ -51,6 +68,7 @@ function toast(message: string): void {
 
 function pickVideo(): void {
   if (busy.value) return
+  uni.hideToast()
   uni.chooseVideo({
     sourceType: ['album', 'camera'],
     maxDuration: PUBLISH_MAX_SECONDS,
@@ -58,7 +76,7 @@ function pickVideo(): void {
     success: (result) => {
       const picked: PickedVideo = {
         filePath: result.tempFilePath,
-        durationSeconds: wholeSeconds(result.duration),
+        durationSeconds: result.duration,
         sizeBytes: result.size ?? 0,
         width: result.width ?? 0,
         height: result.height ?? 0,
@@ -69,6 +87,7 @@ function pickVideo(): void {
         return
       }
       video.value = picked
+      uploadedVideo = null
       error.value = ''
     },
   })
@@ -76,6 +95,7 @@ function pickVideo(): void {
 
 function pickCover(): void {
   if (busy.value) return
+  uni.hideToast()
   uni.chooseImage({
     count: 1,
     sizeType: ['compressed'],
@@ -87,12 +107,17 @@ function pickCover(): void {
         return
       }
       coverPath.value = result.tempFilePaths[0] ?? null
+      uploadedCover = null
+      error.value = ''
     },
   })
 }
 
 function removeCover(): void {
+  if (busy.value) return
   coverPath.value = null
+  uploadedCover = null
+  error.value = ''
 }
 
 async function submit(): Promise<void> {
@@ -108,21 +133,16 @@ async function submit(): Promise<void> {
   if (busy.value || !video.value) return
   error.value = ''
   try {
-    busy.value = 'video'
-    const videoUrl = await props.api.upload(video.value.filePath, props.accessToken)
-    let coverUrl: string | null = null
-    if (coverPath.value) {
-      busy.value = 'cover'
-      coverUrl = await props.api.upload(coverPath.value, props.accessToken)
-    }
+    uploadedVideo ??= await uploadFile('video', video.value.filePath)
+    if (coverPath.value) uploadedCover ??= await uploadFile('cover', coverPath.value)
     busy.value = 'submit'
     await props.api.submit({
       cityCode: props.cityCode,
       title: title.value.trim(),
       caption: caption.value.trim() || null,
-      videoUrl,
-      coverUrl,
-      durationSeconds: video.value.durationSeconds,
+      videoUrl: uploadedVideo,
+      coverUrl: uploadedCover,
+      durationSeconds: wholeSeconds(video.value.durationSeconds),
       orientation: orientationOf(video.value.width, video.value.height),
     }, props.idempotencyKey, props.accessToken)
     emit('submitted')
@@ -138,7 +158,7 @@ async function submit(): Promise<void> {
   <view class="publish" data-testid="video-publish">
     <AppPageHeader title="发布视频" test-id="video-publish" @back="emit('back')">
       <template #actions>
-        <button class="publish__mine" data-testid="video-publish-mine" @click="emit('mine')">我的发布</button>
+        <button class="publish__mine" data-testid="video-publish-mine" :disabled="!!busy" @click="emit('mine')">我的发布</button>
       </template>
     </AppPageHeader>
 
@@ -163,9 +183,10 @@ async function submit(): Promise<void> {
           <view v-else class="publish__pick-empty">
             <LineIcon name="upload" :size="28" color="#3b6cf6" />
             <text class="publish__pick-text">选择视频</text>
-            <text class="publish__pick-hint">MP4，3 秒到 5 分钟，不超过 50MB</text>
+            <text class="publish__pick-hint">MP4 / MOV · 最大 300 MB</text>
+            <text class="publish__pick-hint">3 秒至 5 分钟</text>
           </view>
-          <text v-if="video" class="publish__pick-again">换一个 · {{ video.durationSeconds }} 秒</text>
+          <text v-if="video" class="publish__pick-again">换一个 · {{ wholeSeconds(video.durationSeconds) }} 秒</text>
         </button>
 
         <view class="publish__cover">
@@ -178,6 +199,7 @@ async function submit(): Promise<void> {
           >
             <LineIcon name="image" :size="22" color="#5b6475" />
             <text>封面（选填）</text>
+            <text class="publish__pick-hint">最大 5 MB</text>
           </button>
           <view v-else class="publish__cover-done">
             <image class="publish__cover-image" :src="coverPath" mode="aspectFill" />
@@ -233,17 +255,21 @@ async function submit(): Promise<void> {
         <text>不要发广告、联系方式、别人的隐私和违法内容。</text>
       </view>
 
-      <text v-if="error" class="publish__error" data-testid="video-publish-error">{{ error }}</text>
     </view>
 
     <view class="publish__bar">
+      <text v-if="error" class="publish__error publish__failure" role="alert" data-testid="video-publish-error">{{ error }}</text>
+      <view v-if="uploading" class="publish__progress" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+            :aria-valuenow="progress" :aria-label="busyText" data-testid="video-publish-progress">
+        <view class="publish__progress-fill" :style="{ width: progress + '%' }" />
+      </view>
       <button
         class="publish__submit"
         data-testid="video-publish-submit"
         :disabled="!canSubmit"
         @click="submit"
       >
-        {{ busy ? busyText : '提交审核' }}
+        {{ busy ? busyText : error ? '重新提交' : '提交审核' }}
       </button>
     </view>
   </view>
@@ -252,7 +278,7 @@ async function submit(): Promise<void> {
 <style scoped>
 .publish {
   min-height: 100vh;
-  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  padding-bottom: calc(122px + env(safe-area-inset-bottom));
   background: #f5f7fb;
 }
 
@@ -318,8 +344,9 @@ async function submit(): Promise<void> {
 }
 
 .publish__pick-hint {
-  color: #8a929b;
+  color: #627288;
   font-size: 12px;
+  line-height: 17px;
 }
 
 .publish__preview {
@@ -455,6 +482,24 @@ async function submit(): Promise<void> {
   box-shadow: 0 -1px 0 #eef0f4;
 }
 
+.publish__failure {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.publish__progress {
+  height: 4px;
+  margin-bottom: 10px;
+  background: #e5edff;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.publish__progress-fill {
+  height: 100%;
+  background: #3b6cf6;
+}
+
 .publish__submit {
   height: 46px;
   color: #ffffff;
@@ -466,7 +511,7 @@ async function submit(): Promise<void> {
 }
 
 .publish__submit[disabled] {
-  color: #ffffff;
-  background: #b5c6f5;
+  color: #284a94;
+  background: #e0e9ff;
 }
 </style>

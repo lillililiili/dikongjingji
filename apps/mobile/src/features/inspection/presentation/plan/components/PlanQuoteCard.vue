@@ -5,6 +5,7 @@ defineProps<{
   title?: string
   rows: PlanQuoteRow[]
   totalText: string
+  onlinePayment: boolean
 }>()
 </script>
 
@@ -22,6 +23,10 @@ defineProps<{
     <view class="plan-quote__total">
       <text class="plan-quote__total-label">合计</text>
       <text class="plan-quote__total-value">{{ totalText }}</text>
+    </view>
+    <view class="plan-quote__total">
+      <text class="plan-quote__total-label">付款方式</text>
+      <text class="plan-quote__name-text">{{ onlinePayment ? '在线支付' : '线下结算' }}</text>
     </view>
   </view>
 </template>

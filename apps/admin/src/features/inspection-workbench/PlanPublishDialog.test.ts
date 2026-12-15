@@ -56,11 +56,37 @@ describe('出方案', () => {
     showError.mockReset()
   })
 
+  it.each([
+    [false, false, '平台暂未开启在线支付'],
+    [true, false, '本机构暂未开通在线收款'],
+  ] as const)('在线支付不可用时只可发布线下方案 %s / %s', async (onlinePaymentEnabled, merchantCanCollect, reason) => {
+    const publishPlan = vi.fn().mockResolvedValue({ planNo: 'SP1', planVersion: 1 })
+    confirmAction.mockResolvedValue(true)
+    const wrapper = mount(PlanPublishDialog, {
+      props: { api: { publishPlan } as unknown as InspectionWorkbenchApi, reservation: RESERVATION, previous: null,
+        paymentOptions: { onlinePaymentEnabled, merchantCanCollect } },
+      global: { plugins: [ElementPlus] }, attachTo: document.body,
+    })
+    try {
+      await settle()
+      expect(document.body.textContent).toContain(reason)
+      expect(document.querySelector<HTMLInputElement>('input[value="NODES"]')?.disabled).toBe(true)
+      expect(document.querySelector<HTMLInputElement>('input[value="NONE"]')?.checked).toBe(true)
+      type(document.querySelector<HTMLInputElement>('input[placeholder="单价（元）"]')!, '68')
+      await settle()
+      publishButton().click()
+      await settle()
+      expect(publishPlan.mock.calls[0]?.[1].paymentMode).toBe('NONE')
+      expect(confirmAction.mock.calls[0]?.[0].message).toContain('线下结算')
+    } finally { wrapper.unmount() }
+  })
+
   it('单价没填不提交；填好后带预约版本发布，单价换成分、编码和交付物自动带上', async () => {
     const publishPlan = vi.fn().mockResolvedValue({ id: 'plan-1', planNo: 'SP1', planVersion: 1, totalAmountMinor: 128050 })
     confirmAction.mockResolvedValue(true)
     const wrapper = mount(PlanPublishDialog, {
-      props: { api: { publishPlan } as unknown as InspectionWorkbenchApi, reservation: RESERVATION, previous: null },
+      props: { api: { publishPlan } as unknown as InspectionWorkbenchApi, reservation: RESERVATION, previous: null,
+        paymentOptions: { onlinePaymentEnabled: true, merchantCanCollect: true } },
       global: { plugins: [ElementPlus] },
       attachTo: document.body,
     })
@@ -86,6 +112,7 @@ describe('出方案', () => {
     expect(reservation).toMatchObject({ id: 'r-1', version: 4 })
     expect(body).toMatchObject({
       providerId: 'p-1',
+      paymentMode: 'NODES',
       visits: [{ plannedDate: '2099-12-01' }],
       planItems: [{ code: 'PERIMETER', name: '周界巡检', quantity: 1, unit: '项', unitPriceMinor: 128050 }],
       serviceMethods: [{ code: 'DRONE', label: '无人机巡检' }],
@@ -105,7 +132,8 @@ describe('出方案', () => {
     const source = { demandId: 'd1', title: '巡检需求', quoteId: 'q1', quoteVersion: 2, providerId: 'p-1',
       providerName: '本机构', amountMinor: 128050, summary: '巡检方案', scope: '南区', address: '南门', cityCode: '370500' }
     const wrapper = mount(PlanPublishDialog, {
-      props: { api: { publishPlan } as unknown as InspectionWorkbenchApi, reservation: { ...RESERVATION, demandSource: source }, previous: null },
+      props: { api: { publishPlan } as unknown as InspectionWorkbenchApi, reservation: { ...RESERVATION, demandSource: source }, previous: null,
+        paymentOptions: { onlinePaymentEnabled: true, merchantCanCollect: true } },
       global: { plugins: [ElementPlus] }, attachTo: document.body,
     })
     await settle()
@@ -128,6 +156,7 @@ describe('出方案', () => {
     const publishPlan = vi.fn().mockResolvedValue({ planNo: 'SP2', planVersion: 2 })
     const previous = {
       id: 'plan-0', planNo: 'SP1', planVersion: 1, totalAmountMinor: 20500, serviceDate: '2099-12-02',
+      paymentNodes: [],
       validUntil: '2099-11-30T03:00:00Z', visits: [{ plannedDate: '2099-12-02' }, { plannedDate: '2099-12-03' }],
       summary: '巡检园区南门', scopeSummary: '南门两组设备', serviceMethods: [{ code: 'VISUAL', label: '现场目检' }],
       deliveryTerms: { reportDueHours: null, mediaRetentionDays: 37 },
@@ -139,6 +168,7 @@ describe('出方案', () => {
       props: {
         api: { publishPlan } as unknown as InspectionWorkbenchApi,
         reservation: { ...RESERVATION, status: 'PLAN_PUBLISHED', currentPlanId: 'plan-0' },
+        paymentOptions: { onlinePaymentEnabled: true, merchantCanCollect: true },
         previous,
       },
       global: { plugins: [ElementPlus] },
@@ -169,6 +199,7 @@ describe('出方案', () => {
       validUntil: new Date(previous.validUntil).toISOString(), visits: previous.visits, summary: previous.summary,
       scopeSummary: previous.scopeSummary, serviceMethods: previous.serviceMethods, deliveryTerms: previous.deliveryTerms,
       changeNote: '降低单价',
+      paymentMode: 'NONE',
       planItems: [{ ...previous.planItems[0], unitPriceMinor: 10000 }, { code: 'ITEM-1', name: '复核', unitPriceMinor: 1000 }],
       deliverables: [{ code: 'D-2', name: '设备档案', fileType: null }, { code: 'D-1', name: '补充记录', fileType: null }],
     })
@@ -200,6 +231,7 @@ describe('出方案', () => {
       props: {
         api: { publishPlan } as unknown as InspectionWorkbenchApi,
         reservation: { ...RESERVATION, serviceId: null, serviceTitle: undefined, demandSource: source },
+        paymentOptions: { onlinePaymentEnabled: true, merchantCanCollect: true },
         previous: null,
       },
       global: { plugins: [ElementPlus] },
@@ -235,11 +267,14 @@ describe('出方案', () => {
 
     const sendBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.el-dialog__footer button'))
       .find((candidate) => candidate.textContent?.includes('发送进场安排'))!
+    document.querySelector<HTMLInputElement>('input[value="NONE"]')!.click()
+    await settle()
     sendBtn.click()
     await settle()
 
     expect(publishPlan).toHaveBeenCalledTimes(1)
     expect(publishPlan.mock.calls[0]?.[1]).toMatchObject({
+      paymentMode: 'NONE',
       visits: [
         { plannedDate: '2099-12-15', arrivalTime: '09:30' },
         { plannedDate: '2099-12-22', arrivalTime: '09:00' },

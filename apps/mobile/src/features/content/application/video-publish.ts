@@ -1,4 +1,4 @@
-// 用户发布视频，先审后发（contracts/openapi-content.yaml 1.6.0）：发布页的校验、状态文字和失败提示。只有规则，不碰 uni。
+// 用户发布视频，先审后发（contracts/openapi-content.yaml 1.7.0）：发布页的校验、状态文字和失败提示。只有规则，不碰 uni。
 
 import type { ContentVideoOrientation } from '../domain/content'
 import type { VideoSubmissionStatus } from '../data/video-submission-api'
@@ -7,7 +7,7 @@ export const PUBLISH_TITLE_MAX = 40
 export const PUBLISH_CAPTION_MAX = 200
 export const PUBLISH_MIN_SECONDS = 3
 export const PUBLISH_MAX_SECONDS = 300
-export const PUBLISH_MAX_VIDEO_BYTES = 50 * 1024 * 1024
+export const PUBLISH_MAX_VIDEO_BYTES = 300 * 1024 * 1024
 export const PUBLISH_MAX_COVER_BYTES = 5 * 1024 * 1024
 
 /** 选好的视频（uni.chooseVideo 给的）。 */
@@ -29,10 +29,14 @@ const chars = (text: string): number => Array.from(text).length
 
 /** 选的视频能不能用；不能用时给一句提示。 */
 export function checkPickedVideo(video: PickedVideo): string | null {
-  if (!/\.mp4$/i.test(video.filePath) && !video.filePath.startsWith('blob:')) return '只能发 MP4 格式的视频'
+  // H5 的 blob 地址和 Android 的相册 URI 可能没有扩展名，上传时由后端核对文件头。
+  if (!/\.(?:mp4|mov)(?:[?#].*)?$/i.test(video.filePath) && !/^(blob:|content:\/\/)/i.test(video.filePath)) {
+    return '请选择 MP4 或 MOV 格式的视频'
+  }
+  if (!Number.isFinite(video.durationSeconds) || video.durationSeconds <= 0) return '无法读取视频时长，请换一个视频'
   if (video.durationSeconds < PUBLISH_MIN_SECONDS) return '视频太短了，至少 3 秒'
   if (video.durationSeconds > PUBLISH_MAX_SECONDS) return '视频太长了，不能超过 5 分钟'
-  if (video.sizeBytes > PUBLISH_MAX_VIDEO_BYTES) return '视频太大了，不能超过 50MB'
+  if (video.sizeBytes > PUBLISH_MAX_VIDEO_BYTES) return '视频不能超过 300 MB，请压缩或剪短后重试'
   return null
 }
 
@@ -83,11 +87,13 @@ export function submissionNote(status: VideoSubmissionStatus, rejectReason: stri
 export function describePublishFailure(error: unknown): string {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : null
   const status = typeof error === 'object' && error !== null ? (error as { status?: unknown }).status : null
+  if (status === 413) return '文件过大，视频最多 300 MB，封面最多 5 MB'
+  if (status === 504 || status === 408 || code === 'UPLOAD_TIMEOUT') return '上传超时，请检查网络后重试'
   switch (code) {
     case 'CONTENT_SUBMISSION_BLOCKED': return '标题或简介里有不允许发布的内容，改一下再发'
     case 'CONTENT_SUBMISSION_TOO_MANY': return '你有 5 条视频在等审核，等审核完再发'
-    case 'OPS_MEDIA_TOO_LARGE': return '视频不能超过 50MB，封面不能超过 5MB'
-    case 'OPS_MEDIA_TYPE_UNSUPPORTED': return '只能发 MP4 视频，封面只能是 JPG、PNG 或 WebP'
+    case 'OPS_MEDIA_TOO_LARGE': return '视频最多 300 MB，封面最多 5 MB'
+    case 'OPS_MEDIA_TYPE_UNSUPPORTED': return '视频请选择 MP4 或 MOV，封面请选择 JPG、PNG 或 WebP'
     case 'OPS_MEDIA_STORE_UNAVAILABLE': return '视频存储暂时不可用，请稍后再试'
     case 'NETWORK_ERROR': return '网络连接失败，请稍后再试'
   }

@@ -1,7 +1,9 @@
 package com.lowaltitude.inspection.bootstrap.infrastructure.storage;
 
+import java.io.InputStream;
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.core.io.Resource;
 
 /**
  * 选好的平台文件存储（S6）。local 时各模块照旧用本机目录（只开发环境配了）或“不可用”；s3 时各模块的端口实现委托给
@@ -78,6 +80,14 @@ public final class PlatformStorage {
 
         public void put(String key, byte[] content, String contentType) {
             client.put(bucket, prefix + key, content, contentType);
+        }
+
+        public void putResource(String key, Resource resource, String contentType) {
+            client.putResource(bucket, prefix + key, resource, contentType);
+        }
+
+        public Optional<InputStream> open(String key) {
+            return client.open(bucket, prefix + key);
         }
 
         public Optional<byte[]> get(String key) {

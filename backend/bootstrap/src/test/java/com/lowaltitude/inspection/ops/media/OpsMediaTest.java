@@ -29,7 +29,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-/** 运营端素材上传（契约 openapi-ops-media.yaml 1.0.0）：类型按文件头判断、大小上限、本机存储、预览和权限。 */
+/** 运营端素材上传（契约 openapi-ops-media.yaml 1.1.0）：类型按文件头判断、大小上限、本机存储、预览和权限。 */
 class OpsMediaTest {
 
     private static final byte[] JPEG = bytes(0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10, 'J', 'F', 'I', 'F');
@@ -48,9 +48,9 @@ class OpsMediaTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.0.0");
+        checker.verifyAll("1.1.0");
         checker.verifyOpsErrors("OpsMediaErrorCode", OpsMediaService.Error.values());
-        assertThat(checker.text()).contains("≤5 MB").contains("≤50 MB");
+        assertThat(checker.text()).contains("≤5 MB", "≤50 MB", "video/quicktime");
         assertThat(OpsMediaService.MAX_IMAGE_BYTES).isEqualTo(5L * 1024 * 1024);
         assertThat(OpsMediaService.MAX_VIDEO_BYTES).isEqualTo(50L * 1024 * 1024);
     }
@@ -68,7 +68,36 @@ class OpsMediaTest {
             assertThat(view.kind().name()).isEqualTo(sample.get(3));
             assertThat(Files.readAllBytes(directory.resolve("ops-media").resolve(view.fileName())))
                     .isEqualTo(sample.get(0));
-            assertThat(service.open(view.fileName()).content()).isEqualTo(sample.get(0));
+            assertThat(service.open(view.fileName()).content().getContentAsByteArray()).isEqualTo(sample.get(0));
+        }
+    }
+
+    @Test
+    void submissionsStreamQuickTimeAndMp4WithoutChangingMerchantLimits() throws Exception {
+        var service = new OpsMediaService(new LocalOpsMediaStore(directory, "https://media.dev.localhost"));
+        var actor = new com.lowaltitude.inspection.ops.OpsActor(OpsTestSupport.OPERATOR_ID, "测试");
+        byte[] mov = bytes(0, 0, 0, 20, 'f', 't', 'y', 'p', 'q', 't', ' ', ' ', 0, 0, 0, 0, 'q', 't', ' ', ' ');
+        var file = new MockMultipartFile("file", "blob", "application/octet-stream", mov) {
+            @Override public byte[] getBytes() { throw new AssertionError("must stream video"); }
+        };
+        var result = service.uploadSubmission(file, actor);
+        assertThat(result.contentType()).isEqualTo("video/quicktime");
+        assertThat(result.fileName()).endsWith(".mov");
+        assertThat(service.isUploadedUrl(result.url(), true)).isTrue();
+        assertThat(service.isUploadedUrl(result.url(), false)).isFalse();
+        assertThat(Files.readAllBytes(directory.resolve("ops-media").resolve(result.fileName()))).isEqualTo(mov);
+        assertThat(service.uploadSubmission(new MockMultipartFile("file", MP4), actor).fileName()).endsWith(".mp4");
+        assertThatThrownBy(() -> service.upload(mov, actor)).isInstanceOf(OpsException.class);
+        assertThat(OpsMediaService.MAX_VIDEO_BYTES).isEqualTo(50L * 1024 * 1024);
+        var tooLarge = new MockMultipartFile("file", MP4) {
+            @Override public long getSize() { return 300L * 1024 * 1024 + 1; }
+            @Override public java.io.InputStream getInputStream() { throw new AssertionError("check size first"); }
+        };
+        assertThatThrownBy(() -> service.uploadSubmission(tooLarge, actor))
+                .extracting(e -> ((OpsException) e).error().code()).isEqualTo("OPS_MEDIA_TOO_LARGE");
+        for (byte[] other : List.of("not a movie".getBytes(), bytes(0,0,0,20,'f','t','y','p','h','e','i','c'))) {
+            assertThatThrownBy(() -> service.uploadSubmission(new MockMultipartFile("file","a.mov","video/quicktime",other),actor))
+                    .extracting(e -> ((OpsException) e).error().code()).isEqualTo("OPS_MEDIA_TYPE_UNSUPPORTED");
         }
     }
 
@@ -143,7 +172,7 @@ class OpsMediaTest {
         assertThat(visible.getHeaders().getCacheControl()).contains("no-store");
         assertThat(visible.getHeaders().getFirst("Content-Type")).isEqualTo("image/png");
         assertThat(controller.cover(uploaded.fileName()).getStatusCode().value()).isEqualTo(404);
-        assertThat(service.open(uploaded.fileName()).content()).containsExactly(PNG);
+        assertThat(service.open(uploaded.fileName()).content().getContentAsByteArray()).containsExactly(PNG);
     }
 
     @Test

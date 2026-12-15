@@ -492,6 +492,55 @@ class PlanApplicationServiceTest {
         assertThat(order.visits().get(1).plannedDate()).isEqualTo(LocalDate.of(2026, 8, 16));
     }
 
+    private static PublishPlanCommand usingMode(PaymentMode mode) {
+        PublishPlanCommand base = command("结算测试", 100);
+        return new PublishPlanCommand(base.providerId(), base.validUntil(), base.visits(), base.summary(),
+                base.scopeSummary(), base.serviceMethods(), base.deliveryTerms(), base.changeNote(),
+                base.planItems(), base.deliverables(), base.currency(), base.arrivalTimes(), mode);
+    }
+
+    @Test
+    void offlineChoiceSurvivesConfirmationAndPaymentModeParticipatesInIdempotency() {
+        service = new PlanApplicationService(store, Clock.fixed(NOW, ZoneOffset.UTC), true, collecting(true));
+        var offline = usingMode(PaymentMode.NONE);
+        var plan = service.publish(provider(PROVIDER), RESERVATION, PUBLISH_KEY, 0, offline, "publish");
+        assertThat(plan.terms().paymentNodes()).isEmpty();
+        assertThat(service.publish(provider(PROVIDER), RESERVATION, PUBLISH_KEY, 0, offline, "retry").id())
+                .isEqualTo(plan.id());
+        assertThatThrownBy(() -> service.publish(provider(PROVIDER), RESERVATION, PUBLISH_KEY, 0,
+                usingMode(PaymentMode.NODES), "different-mode")).isInstanceOf(PlanIdempotencyConflictException.class);
+        var order = service.confirm(customer(CUSTOMER), plan.id(), CONFIRM_KEY, 0,
+                new ConfirmPlanCommand("inspection-plan-v2", true), "confirm");
+        assertThat(order.paymentMode()).isEqualTo(PaymentMode.NONE);
+        assertThat(order.status()).isEqualTo(ServiceOrderStatus.ARRANGING);
+        assertThat(order.paymentNodes()).isEmpty();
+    }
+
+    @Test
+    void missingMerchantBlocksNewOnlinePlanButOfflineStillWorks() {
+        service = new PlanApplicationService(store, Clock.fixed(NOW, ZoneOffset.UTC), true, collecting(false));
+        assertThat(service.paymentOptions(provider(PROVIDER)).merchantCanCollect()).isFalse();
+        assertThatThrownBy(() -> service.publish(provider(PROVIDER), RESERVATION, PUBLISH_KEY, 0,
+                usingMode(PaymentMode.NODES), "online")).isInstanceOf(ProviderPaymentUnavailableException.class);
+        assertThat(service.publish(provider(PROVIDER), RESERVATION, PUBLISH_KEY, 0,
+                usingMode(PaymentMode.NONE), "offline").terms().paymentNodes()).isEmpty();
+    }
+
+    @Test
+    void disablingOnlineLaterKeepsPublishedNodesAndRetryResult() {
+        service = new PlanApplicationService(store, Clock.fixed(NOW, ZoneOffset.UTC), true, collecting(true));
+        var online = usingMode(PaymentMode.NODES);
+        var plan = service.publish(provider(PROVIDER), RESERVATION, PUBLISH_KEY, 0, online, "publish");
+        service = new PlanApplicationService(store, Clock.fixed(NOW, ZoneOffset.UTC), false, collecting(true));
+        assertThat(service.publish(provider(PROVIDER), RESERVATION, PUBLISH_KEY, 0, online, "retry").id())
+                .isEqualTo(plan.id());
+        var order = service.confirm(customer(CUSTOMER), plan.id(), CONFIRM_KEY, 0,
+                new ConfirmPlanCommand("inspection-plan-v2", true), "confirm");
+        assertThat(order.paymentMode()).isEqualTo(PaymentMode.NODES);
+        assertThat(order.status()).isEqualTo(ServiceOrderStatus.AWAITING_PAYMENT);
+        assertThat(order.paymentNodes()).extracting(OrderPaymentNodeView::amountMinor).containsExactly(720L, 1680L);
+    }
+
     /** 只回答服务商能不能收款的付款端口。 */
     private static InspectionPaymentPort collecting(boolean canCollect) {
         InspectionPaymentPort unavailable = InspectionPaymentPort.unavailable();

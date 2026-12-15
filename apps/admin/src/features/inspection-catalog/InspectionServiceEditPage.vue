@@ -303,7 +303,6 @@ onMounted(() => {
         <el-checkbox-group v-model="form.serviceMethods">
           <el-checkbox v-for="option in METHOD_OPTIONS" :key="option.value" :value="option.value">{{ option.label }}</el-checkbox>
         </el-checkbox-group>
-        <el-checkbox v-model="form.includesReport" style="margin-left: 24px">含巡检报告</el-checkbox>
       </el-form-item>
       <el-form-item label="覆盖城市" prop="cityCodes">
         <CityMultiSelect v-model="form.cityCodes" :known-names="cityNames" />

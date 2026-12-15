@@ -30,9 +30,10 @@ class PilotTasks {
     // The catalog may change after the customer confirms the order. All visits use its saved eligibility.
     private static final String ELIGIBLE =
             """
-             o.provider_id=? AND o.pilot_dispatch_eligible AND o.status NOT IN ('AWAITING_PAYMENT','CANCELLED') AND EXISTS
+             o.provider_id=? AND o.pilot_dispatch_eligible AND o.status NOT IN ('AWAITING_PAYMENT','CANCELLED')
+             AND (o.payment_mode='NONE' OR (o.payment_mode='NODES' AND EXISTS
                 (SELECT 1 FROM inspection_order_payment_node n WHERE n.service_order_id=o.id
-                 AND n.node_type='DOWN_PAYMENT' AND n.paid_at IS NOT NULL AND n.refund_id IS NULL)
+                 AND n.node_type='DOWN_PAYMENT' AND n.paid_at IS NOT NULL AND n.refund_id IS NULL)))
             """;
     private static final String AVAILABLE =
             " v.pilot_id IS NULL AND v.status='SCHEDULED' AND v.planned_start_at IS NOT NULL ";

@@ -18,14 +18,31 @@ const VIDEO = { filePath: '/tmp/clip.mp4', durationSeconds: 42, sizeBytes: 8 * 1
 const TOKEN = 'token-1'
 const KEY = 'b6a1c2d3-1111-4222-8333-444455556666'
 
-describe('用户发布视频（contract 1.6.0，先审后发）', () => {
+describe('用户发布视频（contract 1.7.0，先审后发）', () => {
   it('checks the picked video the way the server does', () => {
     expect(checkPickedVideo(VIDEO)).toBeNull()
     expect(checkPickedVideo({ ...VIDEO, filePath: 'blob:http://localhost/1' })).toBeNull()
-    expect(checkPickedVideo({ ...VIDEO, filePath: '/tmp/clip.mov' })).toBe('只能发 MP4 格式的视频')
+    expect(checkPickedVideo({ ...VIDEO, filePath: '/tmp/clip.MOV' })).toBeNull()
+    expect(checkPickedVideo({ ...VIDEO, filePath: '/tmp/clip.avi' })).toContain('MP4 或 MOV')
+    expect(checkPickedVideo({ ...VIDEO, durationSeconds: Number.NaN })).toContain('时长')
+    expect(checkPickedVideo({ ...VIDEO, durationSeconds: 2.95 })).toContain('至少 3 秒')
+    expect(checkPickedVideo({ ...VIDEO, durationSeconds: 300.05 })).toContain('5 分钟')
     expect(checkPickedVideo({ ...VIDEO, durationSeconds: 2 })).toBe('视频太短了，至少 3 秒')
     expect(checkPickedVideo({ ...VIDEO, durationSeconds: 301 })).toBe('视频太长了，不能超过 5 分钟')
-    expect(checkPickedVideo({ ...VIDEO, sizeBytes: 51 * 1024 * 1024 })).toBe('视频太大了，不能超过 50MB')
+    expect(checkPickedVideo({ ...VIDEO, sizeBytes: 300 * 1024 * 1024 })).toBeNull()
+    expect(checkPickedVideo({ ...VIDEO, sizeBytes: 300 * 1024 * 1024 + 1 })).toContain('300 MB')
+    expect(describePublishFailure({ status: 413 })).toContain('300 MB')
+    expect(describePublishFailure({ code: 'UPLOAD_TIMEOUT' })).toContain('超时')
+  })
+
+  it('forwards upload progress while keeping the submission behind the upload response', async () => {
+    const progress = vi.fn()
+    const api = createVideoSubmissionApi(vi.fn(), async input => {
+      input.onProgress?.(38)
+      return { url: 'https://media.example.com/ops-media/a.mov' }
+    })
+    await api.upload('/tmp/clip.mov', TOKEN, progress)
+    expect(progress).toHaveBeenCalledWith(38)
   })
 
   it('needs a video and a title, and keeps title and caption in their limits', () => {

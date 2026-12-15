@@ -6,6 +6,7 @@ import com.lowaltitude.inspection.ops.OpsActors;
 import com.lowaltitude.inspection.ops.ProviderActor;
 import com.lowaltitude.inspection.ops.media.OpsMediaService.OpsMediaContent;
 import com.lowaltitude.inspection.ops.media.OpsMediaService.OpsMediaView;
+import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -45,7 +46,7 @@ public final class ProviderMediaController {
     }
 
     @GetMapping(MEDIA + "/{fileName}")
-    public ResponseEntity<byte[]> content(Authentication authentication, @PathVariable String fileName) {
+    public ResponseEntity<Resource> content(Authentication authentication, @PathVariable String fileName) {
         actors.provider(authentication);
         OpsMediaContent content = service.open(fileName);
         return ResponseEntity.ok()

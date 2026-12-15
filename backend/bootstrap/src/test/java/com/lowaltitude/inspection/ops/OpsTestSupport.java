@@ -9,6 +9,8 @@ import com.lowaltitude.inspection.bootstrap.api.GlobalExceptionHandler;
 import com.lowaltitude.inspection.identity.domain.CurrentSubject;
 import com.lowaltitude.inspection.identity.domain.IdentityProfile;
 import org.springframework.http.converter.ByteArrayHttpMessageConverter;
+import org.springframework.http.converter.ResourceHttpMessageConverter;
+import org.springframework.http.converter.ResourceRegionHttpMessageConverter;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -71,7 +73,8 @@ public final class OpsTestSupport {
     public static MockMvc mockMvc(Object... controllers) {
         return MockMvcBuilders.standaloneSetup(controllers)
                 .setControllerAdvice(new OpsExceptionHandler(), new GlobalExceptionHandler())
-                .setMessageConverters(new ByteArrayHttpMessageConverter(), new MappingJackson2HttpMessageConverter(
+                .setMessageConverters(new ByteArrayHttpMessageConverter(), new ResourceHttpMessageConverter(),
+                        new ResourceRegionHttpMessageConverter(), new MappingJackson2HttpMessageConverter(
                         Jackson2ObjectMapperBuilder.json()
                                 .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
                                 .build()))

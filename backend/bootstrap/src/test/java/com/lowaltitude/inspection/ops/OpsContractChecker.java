@@ -203,7 +203,7 @@ public final class OpsContractChecker {
                 assertThat(map(responses.get("204"))).as(operation.key()).doesNotContainKey("content");
                 return;
             }
-            if (returned == byte[].class) {
+            if (returned == byte[].class || returned == org.springframework.core.io.Resource.class) {
                 assertThat(success).allSatisfy(code -> assertThat(map(map(responses.get(code)).get("content")))
                         .as(operation.key()).doesNotContainKey("application/json"));
                 return;

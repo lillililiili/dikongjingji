@@ -1,18 +1,26 @@
 package com.lowaltitude.inspection.bootstrap.infrastructure.storage;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import org.springframework.core.io.Resource;
 
 /**
  * S3 兼容对象存储（MinIO 可用）的最小客户端（S6）：PUT、GET、DELETE、HEAD 和预签名 GET，用 JDK HttpClient 和
@@ -66,6 +74,46 @@ public final class S3ObjectClient {
         if (!success(response.statusCode())) {
             throw failure("PUT", bucket, key, response.statusCode());
         }
+    }
+
+    /** SigV4 要求先有内容摘要。两次打开同一临时文件，签名和发送过程均不整段读入内存。 */
+    public void putResource(String bucket, String key, Resource resource, String contentType) {
+        try {
+            long size = resource.contentLength();
+            var digest = MessageDigest.getInstance("SHA-256");
+            try (var input = new DigestInputStream(resource.getInputStream(), digest)) {
+                if (input.transferTo(OutputStream.nullOutputStream()) != size) throw new IOException("incomplete upload");
+            }
+            var body = HttpRequest.BodyPublishers.ofInputStream(() -> {
+                try {
+                    return resource.getInputStream();
+                } catch (IOException ex) {
+                    throw new UncheckedIOException(ex);
+                }
+            });
+            var response = send("PUT", bucket, key, Map.of("content-type", contentType),
+                    HexFormat.of().formatHex(digest.digest()), HttpRequest.BodyPublishers.fromPublisher(body, size),
+                    HttpResponse.BodyHandlers.discarding());
+            if (!success(response.statusCode())) throw failure("PUT", bucket, key, response.statusCode());
+        } catch (IOException | UncheckedIOException failure) {
+            throw new ObjectStorageUnavailableException("could not read media for PUT", failure);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    /** 仅成功时把响应流交给调用方关闭，错误响应就地关闭。 */
+    public Optional<InputStream> open(String bucket, String key) {
+        var response = send("GET", bucket, key, Map.of(), S3SigV4Signer.sha256Hex(new byte[0]),
+                HttpRequest.BodyPublishers.noBody(), HttpResponse.BodyHandlers.ofInputStream());
+        if (success(response.statusCode())) return Optional.of(response.body());
+        try {
+            response.body().close();
+        } catch (IOException failure) {
+            throw new ObjectStorageUnavailableException("could not close media response", failure);
+        }
+        if (response.statusCode() == 404) return Optional.empty();
+        throw failure("GET", bucket, key, response.statusCode());
     }
 
     public Optional<byte[]> get(String bucket, String key) {
@@ -127,9 +175,18 @@ public final class S3ObjectClient {
 
     private HttpResponse<byte[]> send(String method, String bucket, String key, byte[] body,
                                       Map<String, String> extraHeaders) {
+        HttpRequest.BodyPublisher publisher = body == null
+                ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofByteArray(body);
+        return send(method, bucket, key, extraHeaders, S3SigV4Signer.sha256Hex(body == null ? new byte[0] : body),
+                publisher, HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private <T> HttpResponse<T> send(String method, String bucket, String key, Map<String, String> extraHeaders,
+                                     String payloadHash, HttpRequest.BodyPublisher publisher,
+                                     HttpResponse.BodyHandler<T> handler) {
         URI uri = objectUri(settings.endpoint(), bucket, key);
         Instant at = clock.instant();
-        String payloadHash = S3SigV4Signer.sha256Hex(body == null ? new byte[0] : body);
         Map<String, String> signed = new LinkedHashMap<>(extraHeaders);
         signed.put("x-amz-content-sha256", payloadHash);
         signed.put("x-amz-date", S3SigV4Signer.amzDate(at));
@@ -138,15 +195,16 @@ public final class S3ObjectClient {
         String authorization = S3SigV4Signer.authorization(method, uri, toSign, payloadHash, at,
                 settings.region(), SERVICE, settings.credentials());
 
-        HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(settings.requestTimeout());
+        Duration timeout = settings.requestTimeout();
+        if (publisher.contentLength() > 50L * 1024 * 1024 && timeout.compareTo(Duration.ofMinutes(5)) < 0) {
+            timeout = Duration.ofMinutes(5);
+        }
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(timeout);
         signed.forEach(request::header);
         request.header("Authorization", authorization);
-        HttpRequest.BodyPublisher publisher = body == null
-                ? HttpRequest.BodyPublishers.noBody()
-                : HttpRequest.BodyPublishers.ofByteArray(body);
         request.method(method, publisher);
         try {
-            return http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+            return http.send(request.build(), handler);
         } catch (IOException exception) {
             throw new ObjectStorageUnavailableException(method + " " + bucket + "/" + key + " failed: "
                     + exception.getClass().getSimpleName(), exception);

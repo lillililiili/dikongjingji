@@ -122,7 +122,7 @@ public final class DevelopmentOpsMediaController {
     private ResponseEntity<Resource> published(String fileName, boolean video) throws IOException {
         String key = "ops-media/" + fileName;
         if (!(store instanceof LocalOpsMediaStore local) || !OpsMediaService.KEY.matcher(key).matches()
-                || fileName.endsWith(".mp4") != video) {
+                || (fileName.endsWith(".mp4") || fileName.endsWith(".mov")) != video) {
             return missing();
         }
         // Keep images from before a local public-base-url change usable under their original stored URL.
@@ -137,6 +137,7 @@ public final class DevelopmentOpsMediaController {
         if (file == null) return missing();
         MediaType type = switch (fileName.substring(fileName.lastIndexOf('.') + 1)) {
             case "mp4" -> MediaType.parseMediaType("video/mp4");
+            case "mov" -> MediaType.parseMediaType("video/quicktime");
             case "png" -> MediaType.IMAGE_PNG;
             case "webp" -> MediaType.parseMediaType("image/webp");
             default -> MediaType.IMAGE_JPEG;

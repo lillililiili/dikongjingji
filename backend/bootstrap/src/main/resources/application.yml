@@ -10,8 +10,10 @@ spring:
   # 视频 ≤50 MB（OpsMediaService 自己再查）；其余接口都不收文件。
   servlet:
     multipart:
-      max-file-size: 50MB
-      max-request-size: 51MB
+      # 文件直接落临时盘。仅用户视频投稿可达到此上限，其余接口由 MediaMultipartResolver 保留原限制。
+      file-size-threshold: 0B
+      max-file-size: 300MB
+      max-request-size: 301MB
   data:
     redis:
       host: ${INSPECTION_REDIS_HOST}

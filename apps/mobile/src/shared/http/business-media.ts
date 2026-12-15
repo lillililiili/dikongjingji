@@ -10,7 +10,7 @@ export function setMediaApiBase(apiBase: string): void {
 const developmentPath = /^\/api\/v1\/dev-media\/(?:images\/(?:home|preview|inspection)\/[a-z0-9-]+\.(?:jpg|png|webp)|videos\/preview\/[a-z0-9-]+\.mp4)$/
 const publishedCoverFile = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:jpg|png|webp)$/
 const publishedCoverPrefix = '/api/v1/dev-media/ops/covers/'
-const publishedVideoFile = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.mp4$/
+const publishedVideoFile = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:mp4|mov)$/
 const publishedVideoPrefix = '/api/v1/dev-media/ops/videos/'
 const merchantMediaPath = /^\/api\/v1\/(?:mall|ops)\/media\/(?:[\w-]+\/)*[\w-]+\.(?:jpe?g|png|webp|mp4)$/
 
@@ -50,7 +50,7 @@ export function businessImage(
   return url ? { url, alt: image?.alt ?? '' } : null
 }
 
-// Only a public discovery video's playUrl can select the endpoint for locally uploaded MP4s.
+// Only published discovery videos may use the local video endpoint.
 export function resolveDiscoveryVideoUrl(
   value: unknown,
   apiBase = activeApiBase || import.meta.env.VITE_INSPECTION_API_BASE_URL || '',

@@ -22,7 +22,7 @@ export async function payInspectionNode(request: APIRequestContext, buyer: Sessi
 
 export async function publishAndAcceptInspection(
   request: APIRequestContext, page: Page, mobile: Page, buyer: Session,
-  order: { id: string; visits: Array<{ id: string }> },
+  order: { id: string; visits: Array<{ id: string }>; paymentMode?: 'NONE' | 'NODES' },
 ) {
   await page.getByRole('button', { name: '上传交付并发布' }).click()
   const delivery = page.getByRole('dialog', { name: '第 1 次巡检：上传交付并发布' })
@@ -38,9 +38,12 @@ export async function publishAndAcceptInspection(
   await openSignedIn(mobile, buyer.token, '/pages/service/inspection/delivery?serviceOrderId=' + order.id + '&visitId=' + order.visits[0].id)
   await mobile.locator('.delivery__accept').click()
   await mobile.locator('.acceptance-sheet__confirm').click()
-  await expect(mobile.getByTestId('delivery-pay')).toBeVisible()
-  await payInspectionNode(request, buyer, order.id, 2)
+  if (order.paymentMode !== 'NONE') {
+    await expect(mobile.getByTestId('delivery-pay')).toBeVisible()
+    await payInspectionNode(request, buyer, order.id, 2)
+  }
   await expect.poll(async () => (await json(await request.get(API + '/api/v1/inspection/service-orders/' + order.id, { headers: buyer.headers }))).status).toBe('ACCEPTED')
+  if (order.paymentMode === 'NONE') await expect(mobile.getByTestId('delivery-pay')).toHaveCount(0)
 }
 
 export async function createPilot(request: APIRequestContext, operator: Session) {
@@ -54,7 +57,7 @@ export async function createPilot(request: APIRequestContext, operator: Session)
   return { session, id: created.pilot.id, version: created.pilot.version }
 }
 
-export async function createPilotTestOrder(request: APIRequestContext, provider: Session, visitCount = 1,
+export async function createPilotReservation(request: APIRequestContext,
   service = { serviceId: '99999999-9999-4999-8999-999999999999', itemCode: 'POLE_TOWER' }) {
   const buyer = await signUpByApi(request, randomPhone())
   const { serviceId, itemCode } = service
@@ -75,6 +78,12 @@ export async function createPilotTestOrder(request: APIRequestContext, provider:
       contact: { name: '现场验收员', mobile: '13800000000' },
     },
   }))
+  return { buyer, address, available, reservation: r }
+}
+
+export async function createPilotTestOrder(request: APIRequestContext, provider: Session, visitCount = 1,
+  service?: { serviceId: string; itemCode: string }) {
+  const { buyer, address, available, reservation: r } = await createPilotReservation(request, service)
   const plan = await json(await request.post(API + '/api/v1/provider/inspection/reservations/' + r.id + '/plans', {
     headers: { ...provider.headers, 'If-Match': '"' + r.version + '"', 'Idempotency-Key': randomUUID() }, data: {
       providerId: r.providerId, validUntil: new Date(Date.now() + 48 * 3600000).toISOString(),

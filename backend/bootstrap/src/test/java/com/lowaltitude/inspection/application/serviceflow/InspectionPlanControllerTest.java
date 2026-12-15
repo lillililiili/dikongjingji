@@ -193,6 +193,36 @@ class InspectionPlanControllerTest {
                 .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"));
     }
 
+    @Test
+    void onlyPublisherCanReadPaymentOptionsAndClosedSwitchRejectsOnline() throws Exception {
+        String options = "/api/v1/provider/inspection/plan-payment-options";
+        mvc.perform(get(options).principal(customer())).andExpect(status().isForbidden());
+        mvc.perform(get(options).principal(provider(PROVIDER)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.onlinePaymentEnabled").value(false));
+        mvc.perform(post("/api/v1/provider/inspection/reservations/{reservationId}/plans", RESERVATION)
+                        .header("Idempotency-Key", UUID.randomUUID())
+                        .header("If-Match", "\"0\"")
+                        .header("X-Request-Id", "publish-disabled-online")
+                        .contentType("application/json")
+                        .content(publishJson().replace("\"providerId\"", "\"paymentMode\":\"NODES\",\"providerId\""))
+                        .principal(provider(PROVIDER)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INS_ONLINE_PAYMENT_DISABLED"));
+    }
+
+    @Test
+    void invalidModeCannotSilentlySelectOffline() throws Exception {
+        mvc.perform(post("/api/v1/provider/inspection/reservations/{reservationId}/plans", RESERVATION)
+                        .header("Idempotency-Key", UUID.randomUUID())
+                        .header("If-Match", "\"0\"")
+                        .header("X-Request-Id", "publish-invalid-mode")
+                        .contentType("application/json")
+                        .content(publishJson().replace("\"providerId\"", "\"paymentMode\":\"OTHER\",\"providerId\""))
+                        .principal(provider(PROVIDER)))
+                .andExpect(status().isBadRequest());
+    }
+
     private static String publishJson() {
         return """
                 {

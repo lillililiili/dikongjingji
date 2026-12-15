@@ -62,6 +62,7 @@ describe('API-backed business media', () => {
       expect(resolveDiscoveryVideoUrl(input, base, false)).toBeNull()
       expect(resolveBusinessMediaUrl(input, base, true)).toBeNull()
     }
+    expect(resolveDiscoveryVideoUrl(stored.replace('.mp4', '.mov'), base, true)).toBe(base + route.replace('.mp4', '.mov'))
     for (const invalid of [stored + '?private=1', route.replace(filename, 'clip.mp4'), 'https://other.example' + route]) {
       expect(resolveDiscoveryVideoUrl(invalid, base, true)).toBeNull()
     }

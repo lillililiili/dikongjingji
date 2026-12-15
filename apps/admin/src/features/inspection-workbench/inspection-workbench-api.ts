@@ -256,6 +256,7 @@ export interface OrderPaymentNode {
   amountMinor: number
   payable: boolean
   paidAt?: string | null
+  refund?: { refundId: string } | null
 }
 
 export interface ServiceOrder {
@@ -302,8 +303,14 @@ export interface DeliverableInput {
   fileType: DeliveryFileType | null
 }
 
+export interface PlanPaymentOptions {
+  onlinePaymentEnabled: boolean
+  merchantCanCollect: boolean
+}
+
 export interface PublishPlanRequest {
   providerId: string
+  paymentMode: ServiceOrder['paymentMode']
   validUntil: string
   visits: Array<{ plannedDate: string; arrivalTime?: string | null }>
   summary: string | null
@@ -326,6 +333,7 @@ export interface PublishedPlan {
 export interface CurrentProviderPlan extends PublishedPlan, Pick<PublishPlanRequest, 'validUntil' | 'visits'
   | 'summary' | 'scopeSummary' | 'serviceMethods' | 'deliveryTerms' | 'planItems'> {
   serviceDate: string
+  paymentNodes: Array<{ nodeType: PaymentNodeType, amountMinor: number }>
   deliverables: Array<{ code: string, label: string, fileType: DeliveryFileType | null }>
 }
 
@@ -446,6 +454,9 @@ export function createInspectionWorkbenchApi(http: ApiClient, deps: InspectionWo
     },
     reservation(reservationId: string): Promise<Reservation> {
       return http.get<Reservation>(`${ROOT}/inspection/reservations/${encodeURIComponent(reservationId)}`)
+    },
+    planPaymentOptions(): Promise<PlanPaymentOptions> {
+      return http.get<PlanPaymentOptions>(`${ROOT}/provider/inspection/plan-payment-options`)
     },
     currentPlan(reservationId: string): Promise<CurrentProviderPlan> {
       return http.get<CurrentProviderPlan>(`${ROOT}/provider/inspection/reservations/${encodeURIComponent(reservationId)}/plans/current`)

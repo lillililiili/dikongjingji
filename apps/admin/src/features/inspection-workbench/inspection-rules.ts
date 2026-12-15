@@ -151,6 +151,13 @@ export function certifiedPilotCount(list: readonly Pick<AssignmentDraft, 'type' 
   return list.filter((row) => row.type === 'TEAM_MEMBER' && row.certifiedPilot).length
 }
 
+/** 缺失首付记录的在线单不能按线下单放行。机构、巡检方式及每次排期另行校验。 */
+export function canDispatchPilot(order: Pick<ServiceOrder, 'status' | 'paymentMode' | 'paymentNodes'>): boolean {
+  if (order.status === 'AWAITING_PAYMENT' || order.status === 'CANCELLED') return false
+  return order.paymentMode === 'NONE' || (order.paymentMode === 'NODES'
+    && !!order.paymentNodes?.some(node => node.nodeType === 'DOWN_PAYMENT' && node.paidAt && !node.refund))
+}
+
 /** 服务单还没全部验收时都能改团队和设备安排。 */
 export function canArrange(order: Pick<ServiceOrder, 'status'>): boolean {
   // S4-1：首付没到账、客户已取消时服务端也不让安排。
