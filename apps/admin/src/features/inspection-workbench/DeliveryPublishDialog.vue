@@ -1,280 +1,342 @@
 <script setup lang="ts">
+import { InfoFilled, Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 
 import { newIdempotencyKey } from '@/core/http/api-client'
-import { confirmAction, showError } from '@/core/ui/feedback'
-import { formatBytes } from '@/core/ui/format'
+import { errorMessage } from '@/core/http/api-error'
+import { confirmAction } from '@/core/ui/feedback'
 
-import {
-  DELIVERY_FILE_TYPES,
-  type CurrentProviderPlan,
-  type DeliveryFileType,
-  type InspectionWorkbenchApi,
-  type IssueGroupBy,
-  type PendingDeliveryFile,
-  type PublishDeliveryRequest,
-  type ServiceVisit,
+import DeliveryFileList from './DeliveryFileList.vue'
+import { countValid, deliverySlots, metricError, quantityError, type ResultMetric } from './delivery-draft'
+import { deliveryMeasuresError, freshUploadKeys, reworkNotice } from './inspection-rules'
+import type {
+  CurrentProviderPlan, DeliveryFileType, InspectionWorkbenchApi, IssueGroupBy, PublishDeliveryRequest, ServiceOrder, ServiceVisit,
 } from './inspection-workbench-api'
-import { deliveryMeasuresError, deliveryPointCountError, fileMatchesType, freshUploadKeys } from './inspection-rules'
 
-/**
- * 上传交付文件并发布某一次巡检的交付（publishInspectionDelivery）。每种文件先走三步上传（意图 → 直传存储 → 完成），
- * 全部通过校验后再发布；If-Match 是这一次巡检的版本号。发布后这一次变成“已交付，待客户验收”。
- * 要传哪几类按方案的交付物约定（服务商在出方案时定的）；方案没写文件类型时四类各一份。
- */
 const props = defineProps<{
   api: InspectionWorkbenchApi
+  order: Pick<ServiceOrder, 'serviceOrderNo' | 'serviceSnapshot'>
   visit: ServiceVisit
   plan: CurrentProviderPlan
 }>()
+const emit = defineEmits<{ published: [], close: [] }>()
 
-const emit = defineEmits<{
-  published: []
-  close: []
-}>()
-
-interface FileSlot {
-  type: DeliveryFileType
-  label: string
-  extension: string
-  pending: PendingDeliveryFile | null
-  /** 已经传好、通过校验的文件 ID（发布失败后重试不再重传）。 */
-  fileId: string | null
-  pointCount: number | null
-  itemCount: number | null
-}
-
-const requiredTypes = new Set(props.plan.deliverables.flatMap(item => item.fileType ? [item.fileType] : []))
-const types = DELIVERY_FILE_TYPES.filter(item => !requiredTypes.size || requiredTypes.has(item.type))
-const slots = reactive<FileSlot[]>(types.map((type) => ({
-  type: type.type,
-  label: type.label,
-  extension: type.extension,
-  pending: null,
-  fileId: null,
-  pointCount: null,
-  itemCount: null,
-})))
-
+const files = reactive(deliverySlots(props.plan.deliverables))
+const untyped = props.plan.deliverables.filter(item => !item.fileType).map(item => item.label)
+const defectList = files.find(file => file.type === 'DEFECT_LIST')
+const showTowers = ref(files.some(file => file.type === 'POINT_KML'))
+const isRework = props.visit.status === 'REWORK'
+const title = props.order.serviceSnapshot.serviceTitle || props.plan.serviceMethods.map(method => method.label).join('、')
 const form = reactive({
   inspectedLengthMeters: null as number | null,
   towerCount: null as number | null,
-  metrics: [] as Array<{ code: string, label: string, value: number | null, unit: string }>,
+  metrics: [] as ResultMetric[],
   issueGroupBy: 'SEVERITY' as IssueGroupBy,
-  issues: [] as Array<{ groupCode: string, groupName: string, count: number }>,
+  issues: [] as Array<{ groupCode: string, groupName: string, count: number | null }>,
+})
+const panel = ref<HTMLElement>()
+const submitted = ref(false)
+const confirming = ref(false)
+const publishing = ref(false)
+const busy = computed(() => confirming.value || publishing.value)
+const uploading = ref<DeliveryFileType | null>(null)
+const failure = ref('')
+const uploaded = computed(() => files.filter(file => file.fileId).length)
+const issueCount = computed(() => form.issues.reduce((sum, issue) => sum + (issue.count ?? 0), 0))
+const measureCount = computed(() => form.metrics.length + Number(form.inspectedLengthMeters != null) + Number(form.towerCount != null))
+const issuesText = computed(() => issueCount.value ? `发现 ${issueCount.value} 处问题` : '未发现问题')
+// 清单一行可能覆盖多个问题，只做核对提示，不替操作员改写客户可见的统计。
+const discrepancy = computed(() => defectList && countValid(defectList.count) && defectList.count !== issueCount.value
+  ? `缺陷清单填了 ${defectList.count} 项，问题统计为 ${issueCount.value} 处，请核对差异。` : '')
+const measuresError = computed(() => {
+  if (form.inspectedLengthMeters != null && !countValid(form.inspectedLengthMeters)) return '巡检长度请填写非负整数，单位为米'
+  if (form.towerCount != null && !countValid(form.towerCount)) return '杆塔数量请填写非负整数，单位为基'
+  return deliveryMeasuresError({ ...form, metricCount: form.metrics.length })
+})
+const issuesError = computed(() => {
+  if (form.issues.some(row => !row.groupName.trim())) return '请填写问题分组名称'
+  if (form.issues.some(row => !countValid(row.count))) return '每组问题数量请填写非负整数'
+  if (!countValid(issueCount.value)) return '问题总数超过上限，请检查各组数量'
+  return null
+})
+const problem = computed(() => {
+  for (const file of files) {
+    if (!file.pending) return `请选择${file.label}文件`
+    const invalid = quantityError(file, form.towerCount)
+    if (invalid) return invalid
+  }
+  return measuresError.value || form.metrics.map(metricError).find(Boolean) || issuesError.value
 })
 
-const busy = ref(false)
-const step = ref('')
-let publishKey = newIdempotencyKey()
-
-const issueCount = computed(() => form.issues.reduce((sum, issue) => sum + issue.count, 0))
-
-function choose(slot: FileSlot, event: Event): void {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  if (!fileMatchesType(file.name, slot.extension)) {
-    ElMessage.warning(`${slot.label}要选 .${slot.extension} 文件`)
-    input.value = ''
-    return
-  }
-  slot.pending = {
-    type: slot.type,
-    file,
-    originalName: file.name,
-    idempotencyKey: newIdempotencyKey(),
-    completeKey: newIdempotencyKey(),
-  }
-  slot.fileId = null
+let metricNo = 0
+let groupNo = 0
+function addMetric() {
+  form.metrics.push({ code: 'M-' + ++metricNo, label: '', value: null, unit: '' })
+  focusLast('.metric-row')
 }
 
-let nextMetricNumber = 1
-let nextGroupNumber = 1
-
-function addMetric(): void {
-  form.metrics.push({ code: `M-${nextMetricNumber++}`, label: '', value: null, unit: '' })
+function addIssue() {
+  form.issues.push({ groupCode: 'G-' + ++groupNo, groupName: '', count: 1 })
+  focusLast('.issue-row')
 }
 
-function addIssue(): void {
-  form.issues.push({ groupCode: `G-${nextGroupNumber++}`, groupName: '', count: 0 })
+async function focusLast(selector: string) {
+  await nextTick()
+  const rows = panel.value?.querySelectorAll(selector)
+  rows?.item(rows.length - 1)?.querySelector('input')?.focus()
 }
 
-function problem(): string | null {
-  const missing = slots.find((slot) => !slot.pending && !slot.fileId)
-  if (missing) return `还没选${missing.label}`
-  const metrics = form.metrics.filter((metric) => metric.label.trim())
-  for (const metric of metrics) {
-    if (metric.value === null || metric.value < 0 || !metric.unit.trim()) return `指标“${metric.label}”要填数值和单位`
-  }
-  const measures = deliveryMeasuresError({
-    towerCount: form.towerCount,
-    inspectedLengthMeters: form.inspectedLengthMeters,
-    metricCount: metrics.length,
-  })
-  if (measures) return measures
-  const kml = slots.find((slot) => slot.type === 'POINT_KML')
-  const pointCount = kml ? deliveryPointCountError(form.towerCount, kml.pointCount) : null
-  if (pointCount) return pointCount
-  if (form.issues.some((issue) => !issue.groupName.trim())) return '问题分组要填名称'
-  return null
+async function showFirstError() {
+  await nextTick()
+  panel.value?.querySelector('.invalid')?.scrollIntoView?.({ block: 'nearest' })
 }
 
-function request(fileIds: Map<DeliveryFileType, string>): PublishDeliveryRequest {
+async function cancel() {
+  if (busy.value) return
+  const dirty = files.some(f => f.pending || f.count != null) || measureCount.value || form.issues.length
+  if (!dirty || await confirmAction({
+    title: '放弃本次编辑？', message: '关闭后不会发布交付，重新打开需要重新选择文件并填写结果。', confirmText: '放弃编辑',
+  })) emit('close')
+}
+
+// 调用前已检查每个必填项及上传结果，不把空白输入转换成实际的 0。
+function request(): PublishDeliveryRequest {
   return {
     towerCount: form.towerCount,
     inspectedLengthMeters: form.inspectedLengthMeters,
-    metrics: form.metrics.filter((metric) => metric.label.trim()).map((metric) => ({
-      code: metric.code,
-      label: metric.label.trim(),
-      value: metric.value ?? 0,
-      unit: metric.unit.trim(),
+    metrics: form.metrics.map(metric => ({
+      code: metric.code, label: metric.label.trim(), value: metric.value!, unit: metric.unit.trim(),
     })),
     issueCount: issueCount.value,
     issueGroupBy: form.issueGroupBy,
-    issueSummary: form.issues.map((issue) => ({
-      groupCode: issue.groupCode,
-      groupName: issue.groupName.trim(),
-      count: issue.count,
+    issueSummary: form.issues.map(issue => ({
+      groupCode: issue.groupCode, groupName: issue.groupName.trim(), count: issue.count!,
     })),
-    files: slots.map((slot) => ({
-      fileId: fileIds.get(slot.type)!,
-      type: slot.type,
-      displayName: slot.pending?.originalName ?? slot.label,
-      pointCount: slot.type === 'POINT_KML' ? slot.pointCount : null,
-      itemCount: slot.type === 'POINT_KML' ? null : slot.itemCount,
+    files: files.map(file => ({
+      fileId: file.fileId!, type: file.type, displayName: file.pending!.originalName,
+      pointCount: file.type === 'POINT_KML' ? file.count : null,
+      itemCount: file.type === 'POINT_KML' ? null : file.count,
     })),
   }
 }
 
-async function submit(): Promise<void> {
+let lastAttempt: { payload: string, key: string } | undefined
+async function submit() {
   if (busy.value) return
-  const issue = problem()
-  if (issue) {
-    ElMessage.warning(issue)
-    return
-  }
-  const confirmed = await confirmAction({
-    title: `发布第 ${props.visit.visitNo} 次巡检的交付`,
-    message: '文件上传并通过校验后发布。发布后客户在 App 里查看报告并验收，交付不能撤回。',
-    confirmText: '上传并发布',
-  })
-  if (!confirmed) return
-  busy.value = true
+  submitted.value = true
+  if (problem.value) return showFirstError()
+  confirming.value = true
   try {
-    const fileIds = new Map<DeliveryFileType, string>()
-    for (const slot of slots) {
-      if (!slot.fileId) {
-        step.value = `正在上传${slot.label}…`
-        try {
-          slot.fileId = await props.api.uploadDeliveryFile(props.visit.id, slot.pending!)
-        } catch (failure) {
-          // 这份文件下次重试要用新键，否则服务端把它当作重发已被拒的那个文件而回 409。
-          slot.pending = freshUploadKeys(slot.pending!, newIdempotencyKey)
-          throw failure
-        }
+    const confirmed = await confirmAction({
+      title: `确认${isRework ? '重新' : ''}发布第 ${props.visit.visitNo} 次巡检交付？`,
+      message: `服务单 ${props.order.serviceOrderNo}，共 ${files.length} 份文件、${measureCount.value} 项巡检结果，${issuesText.value}。`
+        + discrepancy.value + (isRework ? '本次文件将整组替换原交付。' : '') + '客户可在 App 查看并验收，发布后无法撤回。',
+      confirmText: '上传并发布',
+    })
+    if (!confirmed) return
+    confirming.value = false
+    publishing.value = true
+    failure.value = ''
+    for (const file of files) {
+      if (file.fileId) continue
+      uploading.value = file.type
+      file.error = ''
+      try {
+        file.fileId = await props.api.uploadDeliveryFile(props.visit.id, file.pending!)
+      } catch (error) {
+        // 对象存储拒绝过的文件需要新的上传凭证，其余已通过校验的文件可复用。
+        file.pending = freshUploadKeys(file.pending!, newIdempotencyKey)
+        file.error = errorMessage(error)
+        await showFirstError()
+        return
       }
-      fileIds.set(slot.type, slot.fileId)
     }
-    step.value = '正在发布…'
-    await props.api.publishDelivery(props.visit, request(fileIds), publishKey)
-    publishKey = newIdempotencyKey()
-    ElMessage.success(`第 ${props.visit.visitNo} 次巡检已交付，等客户验收`)
+    uploading.value = null
+    const body = request()
+    const payload = JSON.stringify(body)
+    // 响应超时后重发相同内容沿用原键。编辑内容或替换文件后是另一条命令。
+    if (payload !== lastAttempt?.payload) lastAttempt = { payload, key: newIdempotencyKey() }
+    await props.api.publishDelivery(props.visit, body, lastAttempt.key)
+    ElMessage.success(`第 ${props.visit.visitNo} 次巡检已交付，待客户验收`)
     emit('published')
-  } catch (failure) {
-    showError(failure)
+  } catch (error) {
+    failure.value = errorMessage(error)
   } finally {
-    busy.value = false
-    step.value = ''
+    confirming.value = false
+    publishing.value = false
+    uploading.value = null
   }
 }
 </script>
 
 <template>
-  <el-dialog :model-value="true" :title="`第 ${visit.visitNo} 次巡检：上传交付并发布`" width="820px"
-             :close-on-click-modal="false" @close="emit('close')">
-    <el-form label-width="96px">
-      <el-form-item label="交付文件">
-        <div class="slots">
-          <div v-for="slot in slots" :key="slot.type" class="slot">
-            <label :for="`delivery-${slot.type}`">{{ slot.label }}</label>
-            <input :id="`delivery-${slot.type}`" type="file" :accept="`.${slot.extension}`" :disabled="busy" @change="choose(slot, $event)">
-            <span v-if="slot.pending" class="muted">{{ formatBytes(slot.pending.file.size) }}</span>
-            <el-tag v-if="slot.fileId" type="success" size="small">已上传</el-tag>
-            <el-input-number v-if="slot.type === 'POINT_KML'" v-model="slot.pointCount" :min="0" size="small"
-                             placeholder="点位数" controls-position="right" />
-            <span v-if="slot.type === 'POINT_KML'" class="muted">点位数要和下面填的塔数一致（填了塔数就必须填）</span>
-            <el-input-number v-else v-model="slot.itemCount" :min="0" size="small" placeholder="条目数"
-                             controls-position="right" />
+  <el-dialog :model-value="true" :title="`第 ${visit.visitNo} 次巡检：上传交付并发布`" width="880px"
+             :show-close="!busy" :close-on-click-modal="false" :close-on-press-escape="!busy" :before-close="cancel">
+    <template #header>
+      <div class="delivery-heading">
+        <strong>第 {{ visit.visitNo }} 次巡检{{ isRework ? '重新交付' : '交付' }}</strong>
+        <span v-if="title" class="service-title" :title="title">{{ title }}</span>
+        <span>计划日期 {{ visit.plannedDate }}</span>
+      </div>
+    </template>
+    <div ref="panel" class="delivery">
+      <div v-if="isRework" class="notice">{{ reworkNotice(visit) || '客户已退回整改' }}　请重新提交本次全部文件。</div>
+      <el-form :disabled="busy" @submit.prevent>
+        <DeliveryFileList :files="files" :tower-count="form.towerCount" :uploading="uploading" :busy="busy"
+                          :submitted="submitted">
+          <p v-if="untyped.length" class="plan-note">
+            {{ untyped.join('、') }}未约定文件格式，{{ untyped.length === plan.deliverables.length
+              ? '请按以下四类分别提交。' : '请核对以下文件是否包含相关内容。' }}
+          </p>
+        </DeliveryFileList>
+
+        <el-form-item class="result-section">
+          <section class="section" aria-label="巡检结果">
+            <div class="section-title">
+              <h3>巡检结果</h3>
+              <span class="hint">按实际作业填写，至少填一项</span>
+              <div class="actions">
+                <el-button v-if="!showTowers" link type="primary" :icon="Plus" @click="showTowers = true">杆塔数量</el-button>
+                <el-button link type="primary" :icon="Plus" :disabled="form.metrics.length >= 12" @click="addMetric">添加指标</el-button>
+              </div>
+            </div>
+            <div class="measures">
+              <div class="field">
+                巡检长度
+                <el-input-number v-model="form.inspectedLengthMeters" :controls="false" aria-label="巡检长度"
+                                 :placeholder="order.serviceSnapshot.lineLengthMeters ? '实际长度（预约 ' + order.serviceSnapshot.lineLengthMeters + ' 米）' : '实际长度'">
+                  <template #suffix>米</template>
+                </el-input-number>
+              </div>
+              <div v-if="showTowers" class="field">
+                杆塔数量
+                <el-input-number v-model="form.towerCount" :controls="false" placeholder="选填" aria-label="杆塔数量">
+                  <template #suffix>基</template>
+                </el-input-number>
+              </div>
+            </div>
+            <div v-if="submitted && measuresError" class="invalid">{{ measuresError }}</div>
+            <div v-for="(metric, index) in form.metrics" :key="metric.code" class="metric-row">
+              <el-input v-model="metric.label" placeholder="指标名称，如巡检设备" maxlength="40" aria-label="指标名称" />
+              <el-input-number v-model="metric.value" :controls="false" placeholder="数值" aria-label="指标数值" />
+              <el-input v-model="metric.unit" placeholder="单位，如台" maxlength="16" aria-label="指标单位" />
+              <el-button link type="danger" @click="form.metrics.splice(index, 1)">删除</el-button>
+              <div v-if="submitted && metricError(metric)" class="invalid">{{ metricError(metric) }}</div>
+            </div>
+          </section>
+        </el-form-item>
+
+        <section class="section" aria-label="问题统计">
+          <div class="section-title">
+            <h3>问题统计</h3>
+            <span class="hint" aria-live="polite">{{ form.issues.length ? '共 ' + issueCount + ' 处' : '未发现问题' }}</span>
+            <div class="actions">
+              <el-button link type="primary" :icon="Plus" :disabled="form.issues.length >= 20" @click="addIssue">添加问题</el-button>
+            </div>
           </div>
-          <div class="hint">按方案约定的文件类型各传一份（方案没写类型时四类都要）；单个文件不超过 1 GB。</div>
-        </div>
-      </el-form-item>
-      <el-form-item label="巡检结果">
-        巡检长度
-        <el-input-number v-model="form.inspectedLengthMeters" :min="0" size="small" controls-position="right" /> 米，
-        塔数
-        <el-input-number v-model="form.towerCount" :min="0" size="small" controls-position="right" /> 基
-      </el-form-item>
-      <el-form-item label="其他指标">
-        <div class="rows">
-          <div v-for="(metric, index) in form.metrics" :key="metric.code" class="row">
-            <el-input v-model="metric.label" placeholder="名称，如巡检覆盖" maxlength="40" style="width: 180px" />
-            <el-input-number v-model="metric.value" :min="0" :precision="2" size="small" controls-position="right" />
-            <el-input v-model="metric.unit" placeholder="单位" maxlength="16" style="width: 80px" />
-            <el-button link type="danger" @click="form.metrics.splice(index, 1)">删除</el-button>
-          </div>
-          <el-button size="small" :disabled="form.metrics.length >= 12" @click="addMetric">加一项指标</el-button>
-        </div>
-      </el-form-item>
-      <el-form-item label="发现问题">
-        <div class="rows">
-          <el-radio-group v-model="form.issueGroupBy" size="small">
-            <el-radio-button value="SEVERITY">按严重程度分</el-radio-button>
-            <el-radio-button value="CATEGORY">按类别分</el-radio-button>
-          </el-radio-group>
-          <div v-for="(issue, index) in form.issues" :key="issue.groupCode" class="row">
-            <el-input v-model="issue.groupName" placeholder="分组，如一般缺陷" maxlength="40" style="width: 180px" />
-            <el-input-number v-model="issue.count" :min="0" size="small" /> 处
-            <el-button link type="danger" @click="form.issues.splice(index, 1)">删除</el-button>
-          </div>
-          <el-button size="small" :disabled="form.issues.length >= 20" @click="addIssue">加一个分组</el-button>
-          <div class="muted">共 {{ issueCount }} 处问题（各分组相加）</div>
-        </div>
-      </el-form-item>
-    </el-form>
+          <template v-if="form.issues.length">
+            <el-radio-group v-model="form.issueGroupBy" aria-label="问题分组方式" size="small">
+              <el-radio-button value="SEVERITY">按严重程度</el-radio-button>
+              <el-radio-button value="CATEGORY">按问题类别</el-radio-button>
+            </el-radio-group>
+            <div v-for="(issue, index) in form.issues" :key="issue.groupCode" class="issue-row">
+              <el-input v-model="issue.groupName" aria-label="分组名称" maxlength="40"
+                        :placeholder="form.issueGroupBy === 'SEVERITY' ? '严重程度，如一般隐患' : '问题类别，如设备过热'" />
+              <el-input-number v-model="issue.count" aria-label="问题数量" :controls="false" placeholder="数量">
+                <template #suffix>处</template>
+              </el-input-number>
+              <el-button link type="danger" @click="form.issues.splice(index, 1)">删除</el-button>
+            </div>
+            <div v-if="submitted && issuesError" class="invalid">{{ issuesError }}</div>
+          </template>
+          <div v-if="discrepancy && !issuesError" class="notice" role="status">{{ discrepancy }}</div>
+        </section>
+      </el-form>
+    </div>
     <template #footer>
-      <span class="muted step">{{ step }}</span>
-      <el-button :disabled="busy" @click="emit('close')">取消</el-button>
-      <el-button type="primary" :loading="busy" @click="submit">上传并发布</el-button>
+      <div class="delivery-footer">
+        <div class="feedback" role="status">
+          <span v-if="confirming">请确认交付内容</span>
+          <span v-else-if="uploading">正在上传第 {{ uploaded + 1 }} / {{ files.length }} 份文件并校验</span>
+          <span v-else-if="publishing">正在发布…</span>
+          <span v-else-if="submitted && problem" class="invalid">{{ problem }}</span>
+          <span v-else-if="failure" class="invalid">{{ failure }}</span>
+          <span v-else-if="files.some(f => f.error && f.pending)" class="invalid">上传失败，重试会跳过已上传文件</span>
+          <span v-else><el-icon><InfoFilled /></el-icon> 发布后客户可下载文件并验收</span>
+        </div>
+        <div>
+          <el-button :disabled="busy" @click="cancel">取消</el-button>
+          <el-button type="primary" :loading="busy" @click="submit">上传并发布</el-button>
+        </div>
+      </div>
     </template>
   </el-dialog>
 </template>
 
 <style scoped>
-.slots,
-.rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-}
-
-.slot,
-.row {
+.delivery-heading, .section-title, .actions, .delivery-footer, .field {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.hint,
-.muted {
-  font-size: 12px;
+.delivery-heading {
+  margin-right: 32px;
+  font-size: 13px;
   color: var(--admin-text-secondary);
+  line-height: 24px;
+  flex-wrap: wrap;
+  gap: 2px 16px;
 }
+.delivery-heading strong { font-size: 17px; color: var(--admin-heading); }
+.service-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: min(36vw, 340px); }
+.delivery { color: var(--admin-text); }
+.plan-note, .notice { margin: 0 0 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.plan-note { font-size: 13px; color: var(--admin-text-secondary); }
+.notice { padding: 10px 12px; color: #924b0e; background: #fff7e6; border-radius: 4px; }
+.section .notice { margin: 10px 0 0; }
+.result-section { margin: 0; }
+.section {
+  width: 100%;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--admin-border-subtle);
+  line-height: 1.5;
+}
+.section-title { flex-wrap: wrap; gap: 4px 12px; }
+.section-title:not(:last-child) { margin-bottom: 12px; }
+h3 { margin: 0; font-size: 15px; }
+.hint, .feedback { font-size: 13px; color: var(--admin-text-secondary); }
+.actions { margin-left: auto; }
+.actions .el-button { margin: 0; color: var(--admin-brand-text); }
+.actions .el-button.is-disabled { color: var(--admin-text-muted); }
+.measures, .issue-row, .metric-row { display: grid; gap: 10px 16px; align-items: center; }
+.measures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.field { white-space: nowrap; }
+.field .el-input-number, .issue-row .el-input-number, .metric-row .el-input-number { width: 100%; min-width: 0; }
+.issue-row, .metric-row { margin-top: 10px; }
+.metric-row { grid-template-columns: 2fr 1fr 1fr auto; }
+.issue-row { grid-template-columns: 2fr 1fr auto; }
+.invalid {
+  color: var(--el-color-danger-dark-2);
+  font-size: 13px;
+  grid-column: 1 / -1;
+  line-height: 1.6;
+}
+.delivery-footer { justify-content: space-between; line-height: 1.5; flex-wrap: wrap; }
+.delivery-footer > :last-child { margin-left: auto; }
+.feedback { text-align: left; flex: 1 1 200px; overflow-wrap: anywhere; }
+.feedback .el-icon { vertical-align: -2px; color: var(--admin-brand-text); }
 
-.step {
-  margin-right: 12px;
+@media (max-width: 620px) {
+  .service-title { max-width: 100%; }
+  .measures { grid-template-columns: minmax(0, 1fr); }
+  .section-title { column-gap: 8px; }
+  .result-section .hint { order: 1; width: 100%; }
+  .metric-row, .issue-row { grid-template-columns: 1fr 1fr auto; gap: 8px; }
+  .metric-row > :first-child { grid-column: 1 / -1; }
+  .issue-row { grid-template-columns: minmax(0, 1fr) 84px auto; }
+  .feedback { font-size: 12px; }
 }
 </style>
