@@ -503,20 +503,26 @@ function reauthenticate(): void {
       </view>
 
       <view class="inspection-login__agreement">
-        <button class="inspection-login__check" role="checkbox" data-testid="login-agreement"
-          :aria-checked="checkedVersions ? 'true' : 'false'" :disabled="isSubmitting || readingVersions"
-          @click="toggleAgreement">
+        <button
+          class="inspection-login__check"
+          role="checkbox"
+          aria-label="我已阅读并同意平台协议"
+          data-testid="login-agreement"
+          :aria-checked="checkedVersions ? 'true' : 'false'"
+          :disabled="isSubmitting || readingVersions"
+          @click="toggleAgreement"
+        >
           <view :class="['inspection-login__tick', { 'inspection-login__tick--on': checkedVersions }]">
-            <LineIcon v-if="checkedVersions" name="check" :size="11" color="#ffffff" :stroke-width="3.2" />
+            <LineIcon v-if="checkedVersions" name="check" :size="10" color="#ffffff" :stroke-width="3.2" />
           </view>
-          <text>我已阅读并同意</text>
         </button>
-        <text class="inspection-login__link" @click="openAgreement('USER_AGREEMENT')">《用户协议》</text>
-        <text class="inspection-login__link" @click="openAgreement('PRIVACY_POLICY')">《隐私政策》</text>
-      </view>
-      <view class="inspection-login__rules">
-        <text class="inspection-login__link" @click="openAgreement('CHILD_PRIVACY_RULES')">《儿童个人信息保护规则》</text>
-        <text v-if="checkedVersions && !checkedVersions.childPrivacyRulesVersion">（未发布）</text>
+        <view class="inspection-login__agreement-copy">
+          <text class="inspection-login__consent-prefix" @click="toggleAgreement">我已阅读并同意</text>
+          <text class="inspection-login__link" @click="openAgreement('USER_AGREEMENT')">《用户协议》</text>
+          <text class="inspection-login__link" @click="openAgreement('PRIVACY_POLICY')">《隐私政策》</text>
+          <text class="inspection-login__link" @click="openAgreement('CHILD_PRIVACY_RULES')">《儿童个人信息保护规则》</text>
+          <text v-if="checkedVersions && !checkedVersions.childPrivacyRulesVersion" class="inspection-login__unpublished">（未发布）</text>
+        </view>
       </view>
       <text v-if="!sheetOpen && readingVersions" class="inspection-login__reading" role="status">正在读取协议…</text>
       <text v-else-if="!sheetOpen && agreementHint" class="inspection-login__agreement-hint" role="alert" data-testid="login-agreement-hint">{{ agreementHint }}</text>
@@ -545,7 +551,7 @@ function reauthenticate(): void {
 .inspection-login__form { display: flex; flex-direction: column; }
 .inspection-login__hint { display: block; color: #627187; font-size: 14px; line-height: 20px; margin-bottom: 10px; }
 .inspection-login__setup { padding-top: 22px; }
-.inspection-login__links { display: flex; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+.inspection-login__links { display: flex; flex-wrap: wrap; justify-content: center; margin-top: 14px; }
 .inspection-login__links .inspection-login__other { margin: 0; }
 .inspection-login__form-title { margin: 28px 0 16px; font-size: 22px; font-weight: 700; line-height: 30px; }
 .inspection-login__input { display: flex; height: 50px; padding: 0 14px; align-items: center; gap: 10px; border-radius: 12px; background: #fff; box-sizing: border-box; }
@@ -556,16 +562,19 @@ function reauthenticate(): void {
 .inspection-login__submit { height: 48px; margin: 24px 0 0; border: 0; border-radius: 999px; color: #fff; background: #ff6a00; box-shadow: var(--app-primary-shadow); font-size: 16px; font-weight: 500; line-height: 48px; }
 .inspection-login__submit::after, .inspection-login__browse::after { border: 0; }
 .inspection-login__submit[disabled] { opacity: 0.7; }
-.inspection-login__agreement { display: flex; margin-top: 12px; flex-wrap: wrap; align-items: center; justify-content: center; color: #627187; font-size: 12px; line-height: 20px; }
-.inspection-login__check, .inspection-login__check[disabled] { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; min-height: 44px; border: 0; color: inherit; background: transparent; font-size: inherit; line-height: inherit; }
+.inspection-login__agreement { display: flex; margin-top: 14px; padding: 0 4px; align-items: flex-start; gap: 6px; color: #7b8798; font-size: 12px; line-height: 18px; }
+.inspection-login__check, .inspection-login__check[disabled] { position: relative; display: flex; flex: none; align-items: center; justify-content: center; width: 16px; height: 18px; margin: 0; padding: 0; border: 0; color: inherit; background: transparent; }
+.inspection-login__check::before { position: absolute; inset: -10px -8px; content: ''; }
 .inspection-login__check::after { border: 0; }
-.inspection-login__tick { display: flex; width: 18px; height: 18px; flex: none; align-items: center; justify-content: center; border: 1.5px solid #91a0b4; border-radius: 50%; background: #fff; box-sizing: border-box; }
-.inspection-login__tick--on { border: 0; background: #ff6a00; }
-.inspection-login__link { color: #ba470b; padding: 6px 0; }
-.inspection-login__reading, .inspection-login__agreement-hint, .inspection-login__rules { text-align: center; font-size: 12px; line-height: 20px; }
+.inspection-login__tick { display: flex; width: 15px; height: 15px; flex: none; align-items: center; justify-content: center; border: 1.25px solid #b5bfce; border-radius: 50%; background: #fff; box-sizing: border-box; transition: background-color 0.15s ease, border-color 0.15s ease; }
+.inspection-login__tick--on { border-color: #ff6a00; background: #ff6a00; }
+.inspection-login__agreement-copy { flex: 1; min-width: 0; text-align: left; font-size: 12px; line-height: 18px; color: #7b8798; }
+.inspection-login__consent-prefix { color: #7b8798; }
+.inspection-login__link { color: #ba470b; }
+.inspection-login__unpublished { color: #7b8798; }
+.inspection-login__reading, .inspection-login__agreement-hint { display: block; margin: 4px 0 0 26px; text-align: left; font-size: 12px; line-height: 17px; }
 .inspection-login__reading { color: #627187; }
 .inspection-login__agreement-hint { color: #b33e24; }
-.inspection-login__rules { display: flex; align-items: center; justify-content: center; }
 /* Board Login, 验证码登录 frame: the theme draws this title at 17px and the fields in the page colour. */
 .inspection-login--phone .inspection-login__form-title { font-size: 17px; line-height: 24px; }
 .inspection-login__input--soft { background: #f5f7fc; }
