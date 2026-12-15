@@ -131,7 +131,7 @@ function openHome(): void {
 
 function consult(): void {
   const author = article.value?.author
-  if (!author?.organizationId || author.kind === 'PLATFORM') return
+  if (!author?.organizationId || author.kind === 'PLATFORM' || author.kind === 'USER') return
   emit('consult', { kind: author.kind, organizationId: author.organizationId })
 }
 

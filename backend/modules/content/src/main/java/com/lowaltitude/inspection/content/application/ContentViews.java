@@ -212,3 +212,56 @@ record ContentCommentReported(ContentCommentReportView report, boolean created) 
 
 record ContentCommentHiddenView(UUID commentId, boolean hidden, OffsetDateTime hiddenAt) {
 }
+
+/**
+ * 用户的一条视频投稿（1.6.0）。coverImage 没传封面时为 null；rejectReason 只有没通过的有；videoId 是通过后发布的视频
+ * （已通过、已被下线的有）。
+ */
+record ContentVideoSubmissionView(
+        UUID submissionId,
+        ContentVideoSubmissionStatus status,
+        String cityCode,
+        String title,
+        String caption,
+        ContentMediaView coverImage,
+        int durationSeconds,
+        ContentVideoOrientation orientation,
+        String rejectReason,
+        UUID videoId,
+        OffsetDateTime submittedAt,
+        OffsetDateTime reviewedAt
+) {
+}
+
+record ContentVideoSubmissionPageView(int page, int size, long total, boolean hasMore,
+                                      List<ContentVideoSubmissionView> items) {
+}
+
+/** 投稿：第一次是 created，同一个幂等键带同样内容重放不是。 */
+record ContentVideoSubmitted(ContentVideoSubmissionView submission, boolean created) {
+}
+
+/** 运营端审核看到的一条投稿：比 App 上多投稿人（显示名，账号停用了为 null）和原始的视频、封面地址。 */
+record OpsVideoSubmissionView(
+        UUID submissionId,
+        ContentVideoSubmissionStatus status,
+        UUID accountId,
+        String submitterName,
+        String cityCode,
+        String title,
+        String caption,
+        String videoUrl,
+        String coverUrl,
+        int durationSeconds,
+        ContentVideoOrientation orientation,
+        String rejectReason,
+        UUID videoId,
+        OffsetDateTime submittedAt,
+        OffsetDateTime reviewedAt
+) {
+}
+
+record OpsVideoSubmissionPageView(int page, int size, long total, boolean hasMore, long pendingCount,
+                                  List<OpsVideoSubmissionView> items) {
+}
+

@@ -1085,6 +1085,16 @@ public class GlobalExceptionHandler {
                 code = "CONTENT_COMMENT_TOO_FREQUENT";
                 message = "评论太频繁，请稍后再试";
             }
+            case SUBMISSION_BLOCKED -> {
+                status = HttpStatus.UNPROCESSABLE_ENTITY;
+                code = "CONTENT_SUBMISSION_BLOCKED";
+                message = "标题或简介里有不允许发布的内容";
+            }
+            case SUBMISSION_TOO_MANY -> {
+                status = HttpStatus.TOO_MANY_REQUESTS;
+                code = "CONTENT_SUBMISSION_TOO_MANY";
+                message = "待审核的视频太多了，等审核完再发";
+            }
             default -> throw new IllegalStateException("unmapped content error " + exception.error());
         }
         return ResponseEntity.status(status).body(new ApiError(code, message, traceId(request)));

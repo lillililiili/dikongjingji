@@ -12,6 +12,8 @@ import {
 import { SEARCH_PRE_PATH } from '@/features/search/navigation/search-routes'
 import ContentDiscoverPage from '@/features/content/presentation/discover/ContentDiscoverPage.vue'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
+import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
+import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspection-routes'
 
 // Keep the discovery release gate local so the public build can drop preview content.
 const currentCityStore = useCurrentCityStore()
@@ -27,6 +29,17 @@ function restoreDefaultCity(): void {
 // Board Discover: the search icon opens the search page on 综合 (plan 08 S5-1).
 function openSearch(): void {
   uni.navigateTo({ url: SEARCH_PRE_PATH })
+}
+
+// 发布视频要登录；没登录先去登录，登录完回到发布页。
+const PUBLISH_PATH = '/pages/content/publish'
+
+function openPublish(): void {
+  if (!getBookingAuthContext().getAccessToken()) {
+    uni.navigateTo({ url: buildInspectionLoginUrl(PUBLISH_PATH) })
+    return
+  }
+  uni.navigateTo({ url: PUBLISH_PATH })
 }
 
 function openArticle(articleId: string, cityCode: string): void {
@@ -62,6 +75,7 @@ onReachBottom(() => {
       @open-video="openVideo"
       @open-topic="openTopic"
       @search="openSearch"
+      @publish="openPublish"
     />
     <view v-else class="platform-page-unavailable">
       <text>发现频道尚未开通</text>

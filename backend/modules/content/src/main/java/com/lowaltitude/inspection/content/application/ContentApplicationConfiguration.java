@@ -6,6 +6,7 @@ import com.lowaltitude.inspection.content.infrastructure.ContentWordListFilter;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoSubmissionMapper;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -42,6 +43,17 @@ public class ContentApplicationConfiguration {
             ContentTextFilter filter
     ) {
         return new ContentVideoService(contentMapper, videoMapper, profiles, reports, filter);
+    }
+
+    /** 1.6.0 用户发布视频，先审后发：素材地址的核对由启动模块接上（ContentPorts.UploadedMedia）。 */
+    @Bean
+    ContentVideoSubmissionService contentVideoSubmissionService(
+            ContentVideoSubmissionMapper submissionMapper,
+            ContentPorts.Profiles profiles,
+            ContentPorts.UploadedMedia media,
+            ContentTextFilter filter
+    ) {
+        return new ContentVideoSubmissionService(submissionMapper, profiles, media, filter);
     }
 
     /** S3-1 运营端“发现内容”：机构、城市、商品由启动模块接上（ContentOpsPortsConfiguration）。 */

@@ -1,8 +1,18 @@
 openapi: "3.1.0"
 info:
   title: "Content API"
-  version: "1.5.0"
+  version: "1.6.0"
   description: |-
+    1.6.0（2026-12-15）：用户发布视频，先审后发。都要登录（任何账号）：
+    - POST /api/v1/content/video-uploads 上传视频（MP4，≤ 50 MB）或封面（JPEG、PNG、WebP，≤ 5 MB），类型按文件头认，
+      返回素材地址；POST /api/v1/content/video-submissions 提交投稿（标题 ≤ 40 字、简介 ≤ 200 字可空、3–300 秒、
+      画面方向、城市，视频和封面只收刚才上传得到的地址），带 Idempotency-Key；标题和简介过关键词过滤，命中 422
+      CONTENT_SUBMISSION_BLOCKED；同一账号最多 5 条待审核，超了 429 CONTENT_SUBMISSION_TOO_MANY。
+    - GET /api/v1/content/video-submissions/mine “我的发布”：待审核、已发布、没通过（带原因）、被平台下线；新投的在前。
+      DELETE /api/v1/content/video-submissions/{submissionId} 删掉自己的一条，已发布的随之下线。
+    - 平台运营在运营端审核（contracts/openapi-ops-video-review.yaml）。通过前视频不出现在 App 上；通过后是一条普通视频，
+      作者类型 USER（没有机构，不能关注，没有主页），署名是投稿人打码后的显示名。
+
     1.5.0（2026-12-14）：视频分享口令（淘宝式分享）。PUT /api/v1/content/videos/{videoId}/share-code 取这条视频的口令
     （第一次取时生成 8 位字母数字，之后固定不变；不登录也能取），App 把它写进分享文字“¥口令¥”。
     GET /api/v1/content/share-codes/{code} 用口令找视频（App 识别剪贴板时用），给视频编号、城市、标题和封面；
@@ -514,6 +524,146 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/content/video-uploads:
+    post:
+      operationId: "uploadContentVideoMedia"
+      summary: "上传投稿用的视频或封面"
+      description: "视频 MP4 ≤ 50 MB，封面 JPEG、PNG、WebP ≤ 5 MB，类型按文件头认，不信文件名。返回的地址提交投稿时原样带上。"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: "object"
+              required: ["file"]
+              properties:
+                file:
+                  type: "string"
+                  format: "binary"
+      responses:
+        "201":
+          description: "上传好了"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentUpload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          description: "OPS_MEDIA_TYPE_UNSUPPORTED 不是 MP4 或图片；OPS_MEDIA_TOO_LARGE 太大"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "503":
+          description: "OPS_MEDIA_STORE_UNAVAILABLE 素材存储暂不可用"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/content/video-submissions:
+    post:
+      operationId: "submitContentVideo"
+      summary: "提交视频投稿（先审后发）"
+      description: "同一个 Idempotency-Key 带同样内容重放返回第一次那条（200）。"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContentVideoSubmissionRequest"
+      responses:
+        "201":
+          description: "投稿了，等审核"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentVideoSubmission"
+        "200":
+          description: "同一个幂等键重放"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentVideoSubmission"
+        "400":
+          description: "城市、标题、简介、时长、画面方向不对，或视频、封面不是上传得到的地址（COMMON_INVALID_ARGUMENT）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: "CONTENT_IDEMPOTENCY_KEY_REUSED：同一个幂等键用在了内容不同的投稿上"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "422":
+          description: "CONTENT_SUBMISSION_BLOCKED：标题或简介命中关键词过滤"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: "CONTENT_SUBMISSION_TOO_MANY：已经有 5 条在等审核"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/content/video-submissions/mine:
+    get:
+      operationId: "listMyContentVideoSubmissions"
+      summary: "我的发布"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/SubmissionPageSize"
+      responses:
+        "200":
+          description: "一页投稿，新投的在前"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentVideoSubmissionPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/content/video-submissions/{submissionId}:
+    delete:
+      operationId: "withdrawContentVideoSubmission"
+      summary: "删掉自己的一条投稿（已发布的随之下线）"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SubmissionId"
+      responses:
+        "200":
+          description: "删掉了；返回删之前的样子"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentVideoSubmission"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "没有这条投稿、不是自己的，或已经删掉了（COMMON_NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/content/follows/{organizationId}:
     put:
       operationId: "followContentAuthor"
@@ -590,6 +740,22 @@ components:
       schema:
         type: "string"
         format: "uuid"
+    SubmissionId:
+      name: "submissionId"
+      in: "path"
+      required: true
+      schema:
+        type: "string"
+        format: "uuid"
+    SubmissionPageSize:
+      name: "size"
+      in: "query"
+      required: false
+      schema:
+        type: "integer"
+        minimum: 1
+        maximum: 50
+        default: 20
     ShareCode:
       name: "code"
       in: "path"
@@ -677,7 +843,8 @@ components:
         - "PROVIDER"
         - "MERCHANT"
         - "PLATFORM"
-      description: "作者或专题发布方：PROVIDER 服务商（“主页”进服务商主页 /api/v1/providers/{organizationId}）；MERCHANT 商家（没有商家主页，走提示；内容一律标“广告”）；PLATFORM 平台或城市运营（没有机构，没有主页）。"
+        - "USER"
+      description: "作者或专题发布方：PROVIDER 服务商（“主页”进服务商主页 /api/v1/providers/{organizationId}）；MERCHANT 商家（没有商家主页，走提示；内容一律标“广告”）；PLATFORM 平台或城市运营（没有机构，没有主页）；USER 用户发布、审核通过的视频（1.6.0，没有机构，没有主页，名字打码）。"
     ContentFeedChannel:
       type: "string"
       enum:
@@ -855,6 +1022,133 @@ components:
           type: "integer"
           format: "int64"
           minimum: 0
+    ContentVideoSubmissionStatus:
+      type: "string"
+      enum:
+        - "PENDING"
+        - "APPROVED"
+        - "REJECTED"
+        - "REMOVED"
+      description: "PENDING 审核中；APPROVED 已发布；REJECTED 没通过（rejectReason 是原因）；REMOVED 发布后被平台下线。"
+    ContentUpload:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "url"
+        - "kind"
+        - "sizeBytes"
+      properties:
+        url:
+          type: "string"
+          description: "素材地址，提交投稿时原样带上"
+        kind:
+          type: "string"
+          enum: ["IMAGE", "VIDEO"]
+        sizeBytes:
+          type: "integer"
+    ContentVideoSubmissionRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "cityCode"
+        - "title"
+        - "caption"
+        - "videoUrl"
+        - "coverUrl"
+        - "durationSeconds"
+        - "orientation"
+      properties:
+        cityCode:
+          type: "string"
+        title:
+          type: "string"
+          minLength: 1
+          maxLength: 40
+        caption:
+          type: ["string", "null"]
+          maxLength: 200
+        videoUrl:
+          type: "string"
+          description: "POST /api/v1/content/video-uploads 上传视频得到的地址"
+        coverUrl:
+          type: ["string", "null"]
+          description: "上传封面得到的地址；不传时没有封面"
+        durationSeconds:
+          type: "integer"
+          minimum: 3
+          maximum: 300
+        orientation:
+          $ref: "#/components/schemas/ContentVideoOrientation"
+    ContentVideoSubmission:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "submissionId"
+        - "status"
+        - "cityCode"
+        - "title"
+        - "caption"
+        - "coverImage"
+        - "durationSeconds"
+        - "orientation"
+        - "rejectReason"
+        - "videoId"
+        - "submittedAt"
+        - "reviewedAt"
+      properties:
+        submissionId:
+          type: "string"
+          format: "uuid"
+        status:
+          $ref: "#/components/schemas/ContentVideoSubmissionStatus"
+        cityCode:
+          type: "string"
+        title:
+          type: "string"
+        caption:
+          type: ["string", "null"]
+        coverImage:
+          anyOf:
+            - $ref: "#/components/schemas/ContentMedia"
+            - type: "null"
+        durationSeconds:
+          type: "integer"
+        orientation:
+          $ref: "#/components/schemas/ContentVideoOrientation"
+        rejectReason:
+          type: ["string", "null"]
+        videoId:
+          type: ["string", "null"]
+          format: "uuid"
+          description: "通过后发布的视频（已发布、被下线的有）"
+        submittedAt:
+          type: "string"
+          format: "date-time"
+        reviewedAt:
+          type: ["string", "null"]
+          format: "date-time"
+    ContentVideoSubmissionPage:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "page"
+        - "size"
+        - "total"
+        - "hasMore"
+        - "items"
+      properties:
+        page:
+          type: "integer"
+        size:
+          type: "integer"
+        total:
+          type: "integer"
+        hasMore:
+          type: "boolean"
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ContentVideoSubmission"
     ContentVideoShareCode:
       type: "object"
       additionalProperties: false

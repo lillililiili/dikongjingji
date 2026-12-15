@@ -5,7 +5,8 @@
 
 export type ContentArticleKind = 'CASE' | 'KNOWLEDGE' | 'VIDEO'
 
-export type ContentAuthorKind = 'PROVIDER' | 'MERCHANT' | 'PLATFORM'
+// USER：用户自己发的视频（1.6.0，先审后发），没有机构，不能关注、没有主页。
+export type ContentAuthorKind = 'PROVIDER' | 'MERCHANT' | 'PLATFORM' | 'USER'
 
 // The content channels of the server.
 export type ContentFeedChannel = 'RECOMMEND' | 'CASE' | 'KNOWLEDGE' | 'VIDEO'
@@ -27,7 +28,7 @@ export interface ContentImage {
 
 export interface ContentAuthor {
   kind: ContentAuthorKind
-  // The provider's or merchant's organization; null for the platform.
+  // The provider's or merchant's organization; null for the platform and for users.
   organizationId: string | null
   name: string
 }

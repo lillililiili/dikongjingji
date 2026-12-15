@@ -215,12 +215,32 @@ class ContentMapperContractTest {
         assertThat(migration)
                 // V001 只有图文两类，VIDEO 由 V003 加上（theV003MigrationAddsVideosWithoutTouchingPublishedOnes）。
                 .contains("kind IN ('CASE', 'KNOWLEDGE')")
-                .contains("author_kind IN (" + codes("ContentAuthorKind") + ")")
-                .contains("publisher_kind IN (" + codes("ContentAuthorKind") + ")")
+                // V001 是最初的三类作者，USER 由 V015 加上（只给作者，专题发布方没有用户）。
+                .contains("author_kind IN ('PROVIDER', 'MERCHANT', 'PLATFORM')")
+                .contains("publisher_kind IN ('PROVIDER', 'MERCHANT', 'PLATFORM')")
                 // V001 是最初的七种，IMAGE 由 V004 加上（theV004MigrationAddsImageBlocksAndMerchantItems）。
                 .contains("block_type IN ('PARAGRAPH', 'HEADING', 'FACTS', 'STEPS', 'LIST', 'TIP', 'NOTICE')")
                 .contains("ref_type IN (" + codes("ContentRefType") + ")")
                 .contains("item_type IN ('ACTIVITY', 'VENUE', 'ARTICLE')");
+    }
+
+    @Test
+    void theV015MigrationAddsUserAuthorsOnlyForVideos() throws Exception {
+        String migration;
+        try (var stream = getClass().getResourceAsStream("/db/migration/content/V015__content_video_submission.sql")) {
+            assertThat(stream).isNotNull();
+            migration = normalized(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        assertThat(migration)
+                .contains("CHECK (author_kind IN (" + codes("ContentAuthorKind") + "))")
+                .contains("CHECK ((author_kind IN ('PLATFORM', 'USER')) = (author_org_id IS NULL))")
+                .contains("CHECK ((author_kind = 'USER') = (author_account_id IS NOT NULL) AND (author_kind <> 'USER' OR kind = 'VIDEO'))")
+                .contains("status IN ('PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'REMOVED')")
+                .contains("AND a.author_kind <> 'USER'")
+                // 退回的投稿被投稿人删掉时状态变 WITHDRAWN，原因留着，约束不能拦。
+                .contains("(status <> 'REJECTED' OR reject_reason IS NOT NULL) AND (status NOT IN ('PENDING', 'APPROVED', 'REMOVED') OR reject_reason IS NULL)")
+                .doesNotContain("INSERT INTO");
     }
 
     // 这些枚举在应用层包内可见，这里按名字取。

@@ -45,6 +45,8 @@ const emit = defineEmits<{
   openTopic: [topicId: string, cityCode: string]
   // The search icon of the head (board Discover → SearchPre).
   search: []
+  // 发布视频（1.6.0 用户投稿，先审后发）。
+  publish: []
 }>()
 
 const currentCityStore = useCurrentCityStore()
@@ -156,6 +158,9 @@ defineExpose({ loadMore, refresh })
         </button>
         <button class="discover__search" data-testid="discover-search" aria-label="搜索" @click="emit('search')">
           <LineIcon name="search" :size="22" color="#202c42" :stroke-width="1.8" />
+        </button>
+        <button class="discover__publish" data-testid="discover-publish" aria-label="发布视频" @click="emit('publish')">
+          <LineIcon name="plus" :size="22" color="#202c42" :stroke-width="1.8" />
         </button>
       </view>
       <view class="discover__tabs" role="tablist" aria-label="内容频道">
@@ -385,6 +390,14 @@ button::after {
   width: 44px;
   height: 44px;
   margin-left: auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.discover__publish {
+  display: flex;
+  width: 44px;
+  height: 44px;
   align-items: center;
   justify-content: center;
 }

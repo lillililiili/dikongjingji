@@ -59,6 +59,26 @@ public class OpsMediaService {
         }
     }
 
+    /**
+     * 这个地址是不是从这里上传出来的（1.6.0 用户投稿只收这样的地址）：最后一段是上传时给的文件名，类型对（video 为 true 时是
+     * MP4，否则是图片），并且正好是存储给这个文件的公开地址。存储不可用时一律不是。
+     */
+    public boolean isUploadedUrl(String url, boolean video) {
+        if (url == null) {
+            return false;
+        }
+        String fileName = url.substring(url.lastIndexOf('/') + 1);
+        Matcher matcher = FILE_NAME.matcher(fileName);
+        if (!matcher.matches() || "mp4".equals(matcher.group(2)) != video) {
+            return false;
+        }
+        try {
+            return url.equals(store.publicUrl("ops-media/" + fileName));
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     /** 运营端预览：按上传时给的文件名（&lt;uuid&gt;.&lt;扩展名&gt;）取回内容。 */
     public OpsMediaContent open(String fileName) {
         Matcher matcher = fileName == null ? null : FILE_NAME.matcher(fileName.toLowerCase(Locale.ROOT));

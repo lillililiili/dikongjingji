@@ -24,7 +24,7 @@ type VideoRequest = <T>(input: {
 }) => Promise<T>
 
 interface MediaDto { url: string; alt: string }
-interface AuthorDto { kind: 'PROVIDER' | 'MERCHANT' | 'PLATFORM'; organizationId: string | null; name: string }
+interface AuthorDto { kind: 'PROVIDER' | 'MERCHANT' | 'PLATFORM' | 'USER'; organizationId: string | null; name: string }
 
 interface VideoDto {
   videoId: string
