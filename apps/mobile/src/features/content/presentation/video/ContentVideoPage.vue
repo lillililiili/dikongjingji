@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, nextTick, ref } from 'vue'
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref } from 'vue'
 
 import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
 import FavoriteButton from '@/features/favorite/presentation/FavoriteButton.vue'
@@ -12,7 +12,15 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { resolveContentRefs, type ContentRefView } from '../../application/content-refs'
 import { articleMetaLine } from '../../application/content-view'
-import { formatPlayerClock, formatVideoCount, formatVideoTags } from '../../application/video-view'
+import {
+  createVideoSeekController,
+  formatPlayerClock,
+  formatVideoCount,
+  formatVideoTags,
+  stepVideoSeekTarget,
+  type VideoSeekTarget,
+  type VideoTrackRect,
+} from '../../application/video-view'
 import { contentLinkedApis } from '../../data/content-linked-apis'
 import type { ContentVideoApi } from '../../data/content-video-api'
 import type { ContentVideo } from '../../domain/content'
@@ -54,9 +62,13 @@ const playing = ref(false)
 const playbackFailed = ref(false)
 const position = ref(0)
 const length = ref(0)
+const seeking = ref(false)
+const seekPreview = ref<VideoSeekTarget | null>(null)
 const liking = ref(false)
 const shareTarget = ref<ShareTarget | null>(null)
 let requestVersion = 0
+let unmounted = false
+let seekingUntil = 0
 
 const video = computed(() => (state.value.kind === 'ready' ? state.value.video : null))
 const source = computed(() => (video.value ? video.value.playUrl : null))
@@ -70,7 +82,11 @@ const metaLine = computed(() => {
 })
 // The clock under the player: the clip's own length once it is known, else the listed duration.
 const total = computed(() => length.value || video.value?.durationSeconds || 0)
-const progress = computed(() => (total.value ? Math.min(100, (position.value / total.value) * 100) : 0))
+const canSeek = computed(() => Boolean(source.value && !playbackFailed.value && total.value > 0))
+const displayPosition = computed(() => (seekPreview.value ? seekPreview.value.seconds : position.value))
+const progress = computed(() => (seekPreview.value
+  ? seekPreview.value.percent
+  : (total.value ? Math.min(100, (position.value / total.value) * 100) : 0)))
 const primaryRef = computed(() => refs.value?.[0] ?? null)
 const secondaryRef = computed(() => refs.value?.[1] ?? null)
 const footnote = computed(() => {
@@ -99,6 +115,12 @@ async function load(): Promise<void> {
     return
   }
   const requested = ++requestVersion
+  seekController.reset()
+  seekingUntil = 0
+  playing.value = false
+  playbackFailed.value = false
+  position.value = 0
+  length.value = 0
   state.value = { kind: 'loading' }
   refs.value = null
   try {
@@ -133,11 +155,61 @@ async function retryPlayback(): Promise<void> {
   player().play()
 }
 
+function onLoadedMetadata(event: Event): void {
+  const duration = (event as Event & { detail?: { duration?: number } }).detail?.duration
+  if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) length.value = duration
+}
+
 function onTime(event: Event): void {
   const detail = (event as Event & { detail?: { currentTime?: number; duration?: number } }).detail
+  if (typeof detail?.duration === 'number' && Number.isFinite(detail.duration) && detail.duration > 0) {
+    length.value = detail.duration
+  }
+  if (seeking.value || Date.now() < seekingUntil) return
   position.value = detail?.currentTime || 0
-  if (detail?.duration && detail.duration > 0) length.value = detail.duration
 }
+
+function readTrackRect(done: (rect: VideoTrackRect | null) => void): void {
+  if (unmounted || typeof uni === 'undefined' || typeof uni.createSelectorQuery !== 'function') {
+    done(null)
+    return
+  }
+  const query = uni.createSelectorQuery().in(instance?.proxy)
+  query.select('.video__track').boundingClientRect()
+  query.exec((rects) => {
+    const rect = Array.isArray(rects) ? rects[0] : rects
+    done(typeof rect?.left === 'number' && typeof rect?.width === 'number' ? { left: rect.left, width: rect.width } : null)
+  })
+}
+
+function applySeek(target: VideoSeekTarget): void {
+  if (!canSeek.value) return
+  seekingUntil = Date.now() + 250
+  position.value = target.seconds
+  player().seek(target.seconds)
+}
+
+function onSeekKey(deltaSeconds: number): void {
+  if (!canSeek.value) return
+  const target = stepVideoSeekTarget(position.value, deltaSeconds, total.value)
+  if (target) applySeek(target)
+}
+
+const seekController = createVideoSeekController({
+  canSeek: () => canSeek.value,
+  getDuration: () => total.value,
+  readTrackRect,
+  onPreview: (target, active) => {
+    seeking.value = active
+    seekPreview.value = target
+  },
+  onCommit: applySeek,
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+  seekController.reset()
+})
 
 async function toggleLike(): Promise<void> {
   const current = video.value
@@ -230,6 +302,8 @@ void load()
           @pause="playing = false"
           @ended="playing = false"
           @error="playbackFailed = true"
+          @loadedmetadata="onLoadedMetadata"
+          @seeked="seekingUntil = 0"
           @timeupdate="onTime"
         />
         <image v-else-if="poster" class="video__media" :src="poster.url" mode="aspectFill" :aria-label="poster.alt" />
@@ -246,9 +320,28 @@ void load()
         <button v-else-if="playbackFailed" class="video__no-source video__retry" role="button" @click="retryPlayback">视频播放失败，重试播放</button>
         <text v-else class="video__no-source" data-testid="content-video-no-source">暂时没有可播放的视频</text>
         <view class="video__bar">
-          <text class="video__clock">{{ formatPlayerClock(position) }}</text>
-          <view class="video__track"><view class="video__track-fill" :style="{ width: `${progress}%` }" /></view>
-          <text class="video__clock">{{ formatPlayerClock(total) }}</text>
+          <text class="video__clock" data-testid="content-video-clock-current">{{ formatPlayerClock(displayPosition) }}</text>
+          <view
+            :class="['video__track-hit', { 'video__track-hit--active': seeking, 'video__track-hit--disabled': !canSeek }]"
+            data-testid="content-video-progress"
+            role="slider"
+            aria-label="播放进度"
+            :tabindex="canSeek ? 0 : -1"
+            :aria-valuemin="0"
+            :aria-valuemax="Math.round(total)"
+            :aria-valuenow="Math.round(displayPosition)"
+            @touchstart.stop="seekController.onTouchStart"
+            @touchmove.stop.prevent="seekController.onTouchMove"
+            @touchend.stop="seekController.onTouchEnd"
+            @touchcancel.stop="seekController.onTouchCancel"
+            @mousedown.stop="seekController.onMouseDown"
+            @keydown.left.stop.prevent="onSeekKey(-5)"
+            @keydown.right.stop.prevent="onSeekKey(5)"
+          >
+            <view class="video__track"><view class="video__track-fill" :style="{ width: `${progress}%` }" /></view>
+            <view v-if="seeking" class="video__track-thumb" :style="{ left: `${progress}%` }" />
+          </view>
+          <text class="video__clock" data-testid="content-video-clock-total">{{ formatPlayerClock(total) }}</text>
         </view>
       </view>
 
@@ -476,19 +569,53 @@ button::after {
   flex-shrink: 0;
 }
 
-.video__track {
+.video__track-hit {
+  position: relative;
+  display: flex;
   flex: 1;
   min-width: 0;
+  height: 28px;
+  margin: -12px 0;
+  align-items: center;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.video__track-hit--disabled {
+  cursor: default;
+  pointer-events: none;
+}
+
+.video__track {
+  width: 100%;
   height: 3px;
   overflow: hidden;
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.35);
 }
 
+.video__track-hit--active .video__track {
+  height: 5px;
+}
+
 .video__track-fill {
-  height: 3px;
+  height: 100%;
   border-radius: 2px;
   background: #ff6a00;
+}
+
+.video__track-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  box-sizing: border-box;
+  background: #ff6a00;
+  pointer-events: none;
 }
 
 .video__main {

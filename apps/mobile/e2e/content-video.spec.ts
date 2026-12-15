@@ -197,10 +197,18 @@ test.describe('发现页视频', () => {
     await page.getByTestId('video-feed-prev').click()
     await expect(feed(page)).toHaveAttribute('data-video', ordered[ordered.length - 2])
 
-    // 点暂停、点静音。
+    // 点暂停、点静音、点进度条跳转播放进度。
     await expect(page.getByTestId('video-feed-toggle')).toHaveAttribute('aria-label', '暂停')
     await page.getByTestId('video-feed-toggle').click()
     await expect(page.getByTestId('video-feed-paused')).toBeVisible()
+    const feedBar = await page.getByTestId('video-feed-progress').boundingBox()
+    expect(feedBar).not.toBeNull()
+    if (feedBar) {
+      await page.mouse.click(feedBar.x + feedBar.width * 0.6, feedBar.y + feedBar.height / 2)
+      await expect.poll(async () => page.getByTestId('video-feed-player').locator('video').evaluate(
+        (el: HTMLVideoElement) => el.currentTime,
+      )).toBeGreaterThan(0.5)
+    }
     await page.getByTestId('video-feed-mute').click()
     await expect(page.getByTestId('video-feed-mute')).toHaveAttribute('aria-pressed', 'false')
 
@@ -399,6 +407,14 @@ test.describe('发现页视频', () => {
     await expect(page.getByTestId(`content-ref-${ROBOT_KIT}`)).toContainText('编程机器人探索套装')
     await expect(refs).toContainText('内容由商家发布，价格和在售情况以商品页为准。')
     await expect(page.getByTestId('content-video-player').locator('video')).toHaveAttribute('src', /robot-coding\.mp4/)
+    const detailBar = await page.getByTestId('content-video-progress').boundingBox()
+    expect(detailBar).not.toBeNull()
+    if (detailBar) {
+      await page.mouse.click(detailBar.x + detailBar.width * 0.5, detailBar.y + detailBar.height / 2)
+      await expect.poll(async () => page.getByTestId('content-video-player').locator('video').evaluate(
+        (el: HTMLVideoElement) => el.currentTime,
+      )).toBeGreaterThan(0.5)
+    }
     await expect(page.getByTestId('content-video-primary')).toHaveText('看商品')
     await expect(page.getByTestId('content-video-secondary')).toHaveText('看场馆')
     await assertNoHorizontalOverflow(page)

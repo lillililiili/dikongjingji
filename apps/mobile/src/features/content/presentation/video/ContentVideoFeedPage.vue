@@ -22,13 +22,18 @@ import {
   VIDEO_AUTHOR_BADGES,
   VIDEO_AVATAR_COLOR,
   VIDEO_CAPTION_LINE_HEIGHT_PX,
+  createVideoSeekController,
+  formatPlayerClock,
   formatVideoCount,
   formatVideoTags,
   isVideoCaptionOverflow,
   nameInitial,
+  stepVideoSeekTarget,
   videoEntry,
   videoFeedMediaFit,
   type VideoEntryView,
+  type VideoSeekTarget,
+  type VideoTrackRect,
 } from '../../application/video-view'
 import { contentLinkedApis } from '../../data/content-linked-apis'
 import type { ContentVideoApi } from '../../data/content-video-api'
@@ -67,12 +72,17 @@ const playing = ref(false)
 const playbackFailed = ref(false)
 const muted = ref(true)
 const progress = ref(0)
+const currentTime = ref(0)
+const mediaDuration = ref(0)
+const seeking = ref(false)
+const seekPreview = ref<VideoSeekTarget | null>(null)
 const shareTarget = ref<ShareTarget | null>(null)
 const captionExpanded = ref(false)
 const captionOverflow = ref(false)
 let unmounted = false
 let pausedByUser = false
 let refreshOnReturn = false
+let seekingUntil = 0
 // The entry card of each video, read once from its module (undefined while reading, null: none).
 const entries = ref<Record<string, VideoEntryView | null>>({})
 
@@ -108,6 +118,10 @@ const current = computed<ContentVideo | null>(() => currentVideo(state.value))
 const source = computed(() => (current.value ? current.value.playUrl : null))
 const poster = computed(() => (current.value ? current.value.coverImage : null))
 const mediaFit = computed(() => videoFeedMediaFit(current.value?.orientation ?? 'PORTRAIT'))
+const seekDuration = computed(() => (mediaDuration.value > 0 ? mediaDuration.value : current.value?.durationSeconds ?? 0))
+const canSeek = computed(() => Boolean(source.value && !playbackFailed.value && seekDuration.value > 0))
+const displayProgress = computed(() => (seekPreview.value ? seekPreview.value.percent : progress.value))
+const displayTime = computed(() => (seekPreview.value ? seekPreview.value.seconds : currentTime.value))
 const captionText = computed(() => (current.value ? (current.value.caption ?? current.value.title).trim() : ''))
 const entry = computed(() => (current.value ? entries.value[current.value.videoId] : undefined))
 const canFollow = computed(() => Boolean(current.value?.author.organizationId))
@@ -186,10 +200,60 @@ function togglePlay(): void {
   else player().play()
 }
 
+function onLoadedMetadata(event: Event): void {
+  const duration = (event as Event & { detail?: { duration?: number } }).detail?.duration
+  if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) mediaDuration.value = duration
+}
+
 function onTime(event: Event): void {
   const detail = (event as Event & { detail?: { currentTime?: number; duration?: number } }).detail
-  progress.value = detail?.duration ? Math.min(100, ((detail.currentTime ?? 0) / detail.duration) * 100) : 0
+  if (typeof detail?.duration === 'number' && Number.isFinite(detail.duration) && detail.duration > 0) {
+    mediaDuration.value = detail.duration
+  }
+  if (seeking.value || Date.now() < seekingUntil) return
+  const total = seekDuration.value
+  const at = detail?.currentTime ?? 0
+  currentTime.value = at
+  progress.value = total > 0 ? Math.min(100, (at / total) * 100) : 0
 }
+
+function readProgressRect(done: (rect: VideoTrackRect | null) => void): void {
+  if (unmounted || typeof uni === 'undefined' || typeof uni.createSelectorQuery !== 'function') {
+    done(null)
+    return
+  }
+  const query = uni.createSelectorQuery().in(instance?.proxy)
+  query.select('.feed__progress-track').boundingClientRect()
+  query.exec((rects) => {
+    const rect = Array.isArray(rects) ? rects[0] : rects
+    done(typeof rect?.left === 'number' && typeof rect?.width === 'number' ? { left: rect.left, width: rect.width } : null)
+  })
+}
+
+function applySeek(target: VideoSeekTarget): void {
+  if (!canSeek.value) return
+  seekingUntil = Date.now() + 250
+  currentTime.value = target.seconds
+  progress.value = target.percent
+  player().seek(target.seconds)
+}
+
+function onSeekKey(deltaSeconds: number): void {
+  if (!canSeek.value) return
+  const target = stepVideoSeekTarget(currentTime.value, deltaSeconds, seekDuration.value)
+  if (target) applySeek(target)
+}
+
+const seekController = createVideoSeekController({
+  canSeek: () => canSeek.value,
+  getDuration: () => seekDuration.value,
+  readTrackRect: readProgressRect,
+  onPreview: (target, active) => {
+    seeking.value = active
+    seekPreview.value = target
+  },
+  onCommit: applySeek,
+})
 
 function openAuthor(): void {
   const video = current.value
@@ -269,13 +333,18 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   unmounted = true
+  seekController.reset()
   if (typeof uni !== 'undefined' && typeof uni.offWindowResize === 'function') {
     uni.offWindowResize(scheduleCaptionMeasure)
   }
 })
 
 watch(() => current.value?.videoId, (videoId) => {
+  seekController.reset()
+  seekingUntil = 0
   progress.value = 0
+  currentTime.value = 0
+  mediaDuration.value = 0
   playing.value = false
   pausedByUser = false
   playbackFailed.value = false
@@ -342,6 +411,8 @@ load(props.startVideoId, props.feed)
         @play="playing = true"
         @pause="playing = false"
         @error="playbackFailed = true"
+        @loadedmetadata="onLoadedMetadata"
+        @seeked="seekingUntil = 0"
         @timeupdate="onTime"
       />
       <image v-else-if="poster" class="feed__media" :src="poster.url" :mode="mediaFit.posterImageMode" />
@@ -534,7 +605,31 @@ load(props.startVideoId, props.feed)
         </view>
       </view>
 
-      <view class="feed__progress"><view class="feed__progress-fill" :style="{ width: `${progress}%` }" /></view>
+      <view v-if="seeking" class="feed__seek-clock" data-testid="video-feed-seek-clock">
+        <text>{{ formatPlayerClock(displayTime) }} / {{ formatPlayerClock(seekDuration) }}</text>
+      </view>
+      <view
+        :class="['feed__progress', { 'feed__progress--active': seeking, 'feed__progress--disabled': !canSeek }]"
+        data-testid="video-feed-progress"
+        role="slider"
+        aria-label="播放进度"
+        :tabindex="canSeek ? 0 : -1"
+        :aria-valuemin="0"
+        :aria-valuemax="Math.round(seekDuration)"
+        :aria-valuenow="Math.round(displayTime)"
+        @touchstart.stop="seekController.onTouchStart"
+        @touchmove.stop.prevent="seekController.onTouchMove"
+        @touchend.stop="seekController.onTouchEnd"
+        @touchcancel.stop="seekController.onTouchCancel"
+        @mousedown.stop="seekController.onMouseDown"
+        @keydown.left.stop.prevent="onSeekKey(-5)"
+        @keydown.right.stop.prevent="onSeekKey(5)"
+      >
+        <view class="feed__progress-track">
+          <view class="feed__progress-fill" :style="{ width: `${displayProgress}%` }" />
+        </view>
+        <view v-if="seeking" class="feed__progress-thumb" :style="{ left: `${displayProgress}%` }" />
+      </view>
     </template>
 
     <view v-else class="feed__state" data-testid="video-feed-state">
@@ -1012,19 +1107,67 @@ button::after {
   white-space: nowrap;
 }
 
+.feed__seek-clock {
+  position: absolute;
+  z-index: 4;
+  bottom: calc(40px + env(safe-area-inset-bottom));
+  left: 50%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: #ffffff;
+  background: rgba(0, 0, 0, 0.65);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
 .feed__progress {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   right: 0;
-  bottom: calc(30px + env(safe-area-inset-bottom));
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 0;
+  height: 26px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.feed__progress--disabled {
+  cursor: default;
+  pointer-events: none;
+}
+
+.feed__progress-track {
+  position: absolute;
+  top: 4px;
+  right: 0;
   left: 0;
   height: 2px;
   background: rgba(255, 255, 255, 0.25);
 }
 
+.feed__progress--active .feed__progress-track {
+  top: 3px;
+  height: 4px;
+}
+
 .feed__progress-fill {
   height: 100%;
   background: #ffffff;
+}
+
+.feed__progress-thumb {
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: #ffffff;
+  pointer-events: none;
 }
 
 .feed__state {

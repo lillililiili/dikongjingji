@@ -6,17 +6,22 @@ import { isWaterfallChannel } from '../application/content-view'
 import {
   VIDEO_CAPTION_COLLAPSED_LINES,
   VIDEO_CAPTION_LINE_HEIGHT_PX,
+  createVideoSeekController,
+  extractPointerClientX,
   formatCommentTime,
   formatPlayerClock,
   formatVideoCount,
   formatVideoDuration,
   formatVideoTags,
   isVideoCaptionOverflow,
+  resolveVideoSeekTarget,
+  stepVideoSeekTarget,
   videoEntry,
   videoFeedMediaFit,
 } from '../application/video-view'
 import type { ContentFeedPage } from '../domain/content'
 import videoFeedSource from '../presentation/video/ContentVideoFeedPage.vue?raw'
+import videoDetailSource from '../presentation/video/ContentVideoPage.vue?raw'
 import commentSheetSource from '../presentation/video/VideoCommentSheet.vue?raw'
 import { CITY, articleCard } from './content-fixtures'
 
@@ -141,6 +146,82 @@ describe('video view', () => {
     expect(commentSheetSource).toContain("ref(props.initialDraft ?? '')")
     expect(commentSheetSource).toContain('@touchstart.stop')
     expect(commentSheetSource).toContain('@touchend.stop')
+  })
+
+  it('maps pointer and keyboard input onto clamped seek targets and wires seekable progress bars on both video pages', () => {
+    const rect = { left: 50, width: 200 }
+    expect(resolveVideoSeekTarget(150, rect, 40)).toEqual({ ratio: 0.5, percent: 50, seconds: 20 })
+    expect(resolveVideoSeekTarget(10, rect, 40)).toEqual({ ratio: 0, percent: 0, seconds: 0 })
+    expect(resolveVideoSeekTarget(999, rect, 40)).toEqual({ ratio: 1, percent: 100, seconds: 40 })
+    expect(resolveVideoSeekTarget(150, { left: 50, width: 0 }, 40)).toBeNull()
+    expect(resolveVideoSeekTarget(150, rect, 0)).toBeNull()
+    expect(resolveVideoSeekTarget(Number.NaN, rect, 40)).toBeNull()
+
+    expect(extractPointerClientX({ touches: [{ clientX: 128 }] })).toBe(128)
+    expect(extractPointerClientX({ touches: [], changedTouches: [{ clientX: 216 }] })).toBe(216)
+    expect(extractPointerClientX({ clientX: 94 })).toBe(94)
+    expect(extractPointerClientX({})).toBeNull()
+
+    expect(stepVideoSeekTarget(18, 5, 40)).toEqual({ ratio: 23 / 40, percent: 57.5, seconds: 23 })
+    expect(stepVideoSeekTarget(3, -5, 40)).toEqual({ ratio: 0, percent: 0, seconds: 0 })
+    expect(stepVideoSeekTarget(38, 5, 40)).toEqual({ ratio: 1, percent: 100, seconds: 40 })
+    expect(stepVideoSeekTarget(10, 5, 0)).toBeNull()
+
+    expect(videoFeedSource).toContain('data-testid="video-feed-progress"')
+    expect(videoFeedSource).toContain('role="slider"')
+    expect(videoFeedSource).toContain('@touchmove.stop.prevent=')
+    expect(videoFeedSource).toContain('@loadedmetadata=')
+    expect(videoFeedSource).toContain('.seek(')
+
+    expect(videoDetailSource).toContain('data-testid="content-video-progress"')
+    expect(videoDetailSource).toContain('role="slider"')
+    expect(videoDetailSource).toContain('pointer-events: auto;')
+    expect(videoDetailSource).toContain('@loadedmetadata=')
+    expect(videoDetailSource).toContain('.seek(')
+  })
+
+  it('commits both continuous drags and fast taps that finish before async track measurement resolves', () => {
+    const previews: Array<{ percent: number | null; active: boolean }> = []
+    const commits: number[] = []
+    let resolveRect = (_rect: { left: number; width: number } | null): void => {}
+    const controller = createVideoSeekController({
+      canSeek: () => true,
+      getDuration: () => 60,
+      readTrackRect: (cb) => { resolveRect = cb },
+      onPreview: (target, active) => previews.push({ percent: target?.percent ?? null, active }),
+      onCommit: (target) => commits.push(target.seconds),
+    })
+
+    // Fast tap: touchend fires BEFORE async uni.createSelectorQuery().exec() resolves.
+    controller.onTouchStart({ touches: [{ clientX: 150 }] })
+    controller.onTouchEnd({ changedTouches: [{ clientX: 150 }] })
+    expect(commits).toEqual([])
+    resolveRect({ left: 50, width: 200 })
+    expect(commits).toEqual([30])
+    expect(previews[previews.length - 1]).toEqual({ percent: null, active: false })
+
+    // Synthesized mousedown right after touch (< 500ms) is ignored so it does not double-seek.
+    controller.onMouseDown({ clientX: 100, button: 0 })
+    expect(commits).toEqual([30])
+
+    // Continuous drag with synchronous rect -> live preview updates -> release commits final position.
+    const dragController = createVideoSeekController({
+      canSeek: () => true,
+      getDuration: () => 40,
+      readTrackRect: (cb) => cb({ left: 0, width: 100 }),
+      onPreview: (target, active) => previews.push({ percent: target?.percent ?? null, active }),
+      onCommit: (target) => commits.push(target.seconds),
+    })
+    dragController.onTouchStart({ touches: [{ clientX: 25 }] })
+    dragController.onTouchMove({ touches: [{ clientX: 75 }] })
+    expect(previews[previews.length - 1]).toEqual({ percent: 75, active: true })
+    dragController.onTouchEnd({ changedTouches: [{ clientX: 75 }] })
+    expect(commits).toEqual([30, 30])
+
+    // Touch cancel aborts without committing.
+    dragController.onTouchStart({ touches: [{ clientX: 50 }] })
+    dragController.onTouchCancel()
+    expect(commits).toEqual([30, 30])
   })
 })
 

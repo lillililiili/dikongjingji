@@ -126,3 +126,191 @@ export function isVideoCaptionOverflow(
   if (!Number.isFinite(measuredHeightPx) || measuredHeightPx <= 0) return false
   return measuredHeightPx > lineHeightPx * collapsedLines + VIDEO_CAPTION_OVERFLOW_TOLERANCE_PX
 }
+
+export interface VideoTrackRect {
+  left: number
+  width: number
+}
+
+export interface VideoSeekTarget {
+  ratio: number
+  percent: number
+  seconds: number
+}
+
+/** Maps a pointer X coordinate across a progress track into clamped ratio, percent and seconds. */
+export function resolveVideoSeekTarget(
+  clientX: number,
+  rect: VideoTrackRect | null | undefined,
+  durationSeconds: number,
+): VideoSeekTarget | null {
+  if (
+    !rect
+    || !Number.isFinite(clientX)
+    || !Number.isFinite(rect.left)
+    || !Number.isFinite(rect.width)
+    || rect.width <= 0
+    || !Number.isFinite(durationSeconds)
+    || durationSeconds <= 0
+  ) {
+    return null
+  }
+  const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))
+  return { ratio, percent: ratio * 100, seconds: ratio * durationSeconds }
+}
+
+/** Steps playback position by deltaSeconds (e.g. keyboard arrows), clamped to [0, durationSeconds]. */
+export function stepVideoSeekTarget(
+  currentSeconds: number,
+  deltaSeconds: number,
+  durationSeconds: number,
+): VideoSeekTarget | null {
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return null
+  const base = Number.isFinite(currentSeconds) ? currentSeconds : 0
+  const delta = Number.isFinite(deltaSeconds) ? deltaSeconds : 0
+  const seconds = Math.min(durationSeconds, Math.max(0, base + delta))
+  const ratio = seconds / durationSeconds
+  return { ratio, percent: (seconds * 100) / durationSeconds, seconds }
+}
+
+/** Extracts clientX from uni-app / DOM touch or mouse events. */
+export function extractPointerClientX(event: unknown): number | null {
+  if (typeof event !== 'object' || event === null) return null
+  const candidate = event as {
+    touches?: ArrayLike<{ clientX?: unknown; pageX?: unknown }>
+    changedTouches?: ArrayLike<{ clientX?: unknown; pageX?: unknown }>
+    clientX?: unknown
+    detail?: { x?: unknown }
+  }
+  const touch = candidate.touches?.[0] ?? candidate.changedTouches?.[0]
+  const raw = touch?.clientX ?? touch?.pageX ?? candidate.clientX ?? candidate.detail?.x
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : null
+}
+
+export interface VideoSeekControllerOptions {
+  canSeek(): boolean
+  getDuration(): number
+  readTrackRect(callback: (rect: VideoTrackRect | null) => void): void
+  onPreview(target: VideoSeekTarget | null, active: boolean): void
+  onCommit(target: VideoSeekTarget): void
+}
+
+export interface VideoSeekController {
+  onTouchStart(event: unknown): void
+  onTouchMove(event: unknown): void
+  onTouchEnd(event: unknown): void
+  onTouchCancel(): void
+  onMouseDown(event: unknown): void
+  reset(): void
+}
+
+/** Pointer-agnostic tap & drag scrub controller supporting both sync (H5) and async (uni) track measurement. */
+export function createVideoSeekController(options: VideoSeekControllerOptions): VideoSeekController {
+  let generation = 0
+  let active = false
+  let released = false
+  let lastX: number | null = null
+  let trackRect: VideoTrackRect | null = null
+  let lastTouchAt = 0
+  let detachMouse: (() => void) | null = null
+
+  function cleanupMouse(): void {
+    if (detachMouse) {
+      detachMouse()
+      detachMouse = null
+    }
+  }
+
+  function reset(): void {
+    generation += 1
+    active = false
+    released = false
+    lastX = null
+    trackRect = null
+    cleanupMouse()
+    options.onPreview(null, false)
+  }
+
+  function finish(clientX: number | null): void {
+    if (!active) return
+    if (clientX !== null) lastX = clientX
+    released = true
+    cleanupMouse()
+    if (!trackRect) return
+    const target = lastX !== null ? resolveVideoSeekTarget(lastX, trackRect, options.getDuration()) : null
+    active = false
+    released = false
+    lastX = null
+    trackRect = null
+    options.onPreview(null, false)
+    if (target && options.canSeek()) options.onCommit(target)
+  }
+
+  function move(clientX: number | null): void {
+    if (!active || released || clientX === null) return
+    lastX = clientX
+    if (trackRect) options.onPreview(resolveVideoSeekTarget(clientX, trackRect, options.getDuration()), true)
+  }
+
+  function begin(clientX: number): void {
+    if (!options.canSeek() || options.getDuration() <= 0) return
+    cleanupMouse()
+    const requested = ++generation
+    active = true
+    released = false
+    lastX = clientX
+    trackRect = null
+    options.onPreview(null, true)
+    options.readTrackRect((rect) => {
+      if (requested !== generation || !active) return
+      if (!rect || rect.width <= 0) {
+        reset()
+        return
+      }
+      trackRect = rect
+      if (released) {
+        finish(lastX)
+        return
+      }
+      if (lastX !== null) options.onPreview(resolveVideoSeekTarget(lastX, rect, options.getDuration()), true)
+    })
+  }
+
+  return {
+    onTouchStart(event) {
+      lastTouchAt = Date.now()
+      const x = extractPointerClientX(event)
+      if (x !== null) begin(x)
+    },
+    onTouchMove(event) {
+      lastTouchAt = Date.now()
+      move(extractPointerClientX(event))
+    },
+    onTouchEnd(event) {
+      lastTouchAt = Date.now()
+      finish(extractPointerClientX(event))
+    },
+    onTouchCancel() {
+      lastTouchAt = Date.now()
+      reset()
+    },
+    onMouseDown(event) {
+      if (Date.now() - lastTouchAt < 500) return
+      if (typeof event === 'object' && event !== null && typeof (event as { button?: unknown }).button === 'number'
+        && (event as { button: number }).button !== 0) return
+      const x = extractPointerClientX(event)
+      if (x === null) return
+      begin(x)
+      if (!active || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return
+      const onMove = (moveEvent: MouseEvent) => move(extractPointerClientX(moveEvent))
+      const onUp = (upEvent: MouseEvent) => finish(extractPointerClientX(upEvent))
+      window.addEventListener('mousemove', onMove)
+      window.addEventListener('mouseup', onUp)
+      detachMouse = () => {
+        window.removeEventListener('mousemove', onMove)
+        window.removeEventListener('mouseup', onUp)
+      }
+    },
+    reset,
+  }
+}
