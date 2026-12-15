@@ -29,6 +29,11 @@ public final class InspectionPlanController {
         this.service = service;
     }
 
+    @GetMapping("/api/v1/provider/inspection/plan-payment-options")
+    public PlanApplicationService.PaymentOptions paymentOptions(Authentication authentication) {
+        return service.paymentOptions(currentSubject(authentication));
+    }
+
     @PostMapping("/api/v1/provider/inspection/reservations/{reservationId}/plans")
     public ResponseEntity<ServicePlanResponse> publish(
             @PathVariable UUID reservationId,
@@ -192,9 +197,18 @@ public final class InspectionPlanController {
             String changeNote,
             List<PlanItemRequest> planItems,
             List<DeliverableRequest> deliverables,
-            String currency
+            String currency,
+            String paymentMode
     ) {
         PublishPlanCommand toCommand() {
+            PaymentMode mode = null;
+            if (paymentMode != null) {
+                try {
+                    mode = PaymentMode.valueOf(paymentMode);
+                } catch (IllegalArgumentException invalidMode) {
+                    throw new PlanValidationException();
+                }
+            }
             return new PublishPlanCommand(
                     providerId,
                     validUntil,
@@ -208,7 +222,7 @@ public final class InspectionPlanController {
                     changeNote,
                     mapEntries(planItems, PlanItemRequest::toInput),
                     mapEntries(deliverables, DeliverableRequest::toInput),
-                    currency, mapEntries(visits, PlanVisitRequest::arrivalTime));
+                    currency, mapEntries(visits, PlanVisitRequest::arrivalTime), mode);
         }
     }
 

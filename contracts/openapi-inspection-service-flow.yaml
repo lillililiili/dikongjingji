@@ -1,9 +1,10 @@
 openapi: 3.1.0
 info:
   title: Inspection Service Flow API
-  version: 2.13.0
+  version: 2.14.0
   description: >-
     巡检预约、方案确认、多次巡检履约、按次交付和验收的正式契约。
+    2.14.0 服务商发布方案或进场安排时按单选择线下结算或在线支付。已发布的付款节点随版本保存，确认后不能更改。
     2.13.0 巡检需求按中选报价建立履约单，补齐现场资料后由服务商安排进场。
     2.12.0 新建预约复用当前账号确认的两份有效协议，客户端无需传入确认字段。
     2.10.0 增加每次巡检的接单飞手信息。指定和收回见 openapi-inspection-pilot.yaml。
@@ -16,7 +17,7 @@ info:
     （凭刷新令牌换新的访问令牌和新的刷新令牌，旧的作废；已换掉的令牌再用视为被盗用，这次登录全部撤销）
     和 POST /api/v1/auth/logout（撤销这次登录）。访问令牌仍是 900 秒。
     2.5.0（2026-11-23，S4-1，docs/redesign/08-后续开发计划.md §5 D9、C3、B2）：付款节点、确认方案后的取消与改期、退回整改。
-    付款节点：服务端开关 inspection.payment.nodes-enabled 打开时发布的方案带付款节点——首付 30%（四舍五入到分），
+    付款节点：在线支付须开启 inspection.payment.nodes-enabled。首付 30%（四舍五入到分），
     其余按次结算（平均分到每次，最后一次补差，总额等于方案总价）。确认带付款节点的方案要服务商登记了收款账户，
     否则 409 INS_PROVIDER_PAYMENT_UNAVAILABLE。确认后服务单先是 AWAITING_PAYMENT，首付经统一交易模块（contracts/openapi-trade.yaml
     0.6.0，来源 INSPECTION）到账后进入 ARRANGING；按次服务费在这一次验收后可付，不影响后续巡检；全部验收且付清才算完成。
@@ -992,6 +993,27 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/provider/inspection/plan-payment-options:
+    get:
+      tags: [ProviderInspectionFlow]
+      operationId: getInspectionPlanPaymentOptions
+      summary: 查询当前机构发布巡检方案时的在线支付条件
+      x-required-permission: inspection.plan.publish.assigned
+      responses:
+        "200":
+          description: 线下结算始终可选。两项均为 true 时可选在线支付。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [onlinePaymentEnabled, merchantCanCollect]
+                properties:
+                  onlinePaymentEnabled: {type: boolean}
+                  merchantCanCollect: {type: boolean, description: 平台关闭时不查询收款账户并返回 false}
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/v1/provider/inspection/reservations/{reservationId}/plans/current:
     get:
       tags: [ProviderInspectionFlow]
@@ -1021,7 +1043,9 @@ paths:
       tags: [ProviderInspectionFlow]
       operationId: publishInspectionPlan
       summary: 为已分配预约发布方案
-      description: 来自巡检需求的预约，其明细合计须等于中选报价。金额不一致返回 409 INSPECTION_QUOTE_AMOUNT_MISMATCH。
+      description: >-
+        来自巡检需求的预约，其明细合计须等于中选报价。金额不一致返回 409 INSPECTION_QUOTE_AMOUNT_MISMATCH。
+        指定在线支付时，平台未开启或本机构未开通收款分别返回 409 INS_ONLINE_PAYMENT_DISABLED、INS_PROVIDER_PAYMENT_UNAVAILABLE。
       x-required-permission: inspection.plan.publish.assigned
       parameters:
         - $ref: "#/components/parameters/ReservationId"
@@ -1500,6 +1524,7 @@ components:
         - INS_TIME_SLOT_TOO_SOON
         - INS_RESERVATION_NOT_CANCELLABLE
         - INS_PROVIDER_PAYMENT_UNAVAILABLE
+        - INS_ONLINE_PAYMENT_DISABLED
         - INS_PAYMENT_NOT_DUE
         - INS_ORDER_NOT_CANCELLABLE
         - INS_RESCHEDULE_NOT_ALLOWED
@@ -2013,6 +2038,9 @@ components:
         - deliverables
         - currency
       properties:
+        paymentMode:
+          $ref: "#/components/schemas/PaymentMode"
+          description: 工作台明确选择 NONE 线下结算或 NODES 在线支付。旧版省略时按发布时的服务器开关决定。
         providerId:
           type: string
           format: uuid
@@ -2208,7 +2236,7 @@ components:
         currency:
           const: CNY
         paymentNodes:
-          description: 付款节点的金额快照；付款开关关闭时为空。
+          description: 发布时的付款节点金额快照。线下结算为空数组。
           type: array
           items:
             $ref: "#/components/schemas/PlanPaymentNode"
@@ -2317,7 +2345,7 @@ components:
           type: string
     PaymentMode:
       type: string
-      description: NONE 表示这张服务单没有付款节点；NODES 表示按节点付款，已付结果只由统一交易模块回写。
+      description: NONE 为线下结算，不产生在线付款节点。NODES 为在线支付，已付结果只由统一交易模块回写。
       enum: [NONE, NODES]
     PaymentNodeType:
       type: string

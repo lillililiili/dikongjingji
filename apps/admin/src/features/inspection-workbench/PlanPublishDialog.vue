@@ -12,6 +12,7 @@ import {
   type CurrentProviderPlan,
   type DeliveryFileType,
   type InspectionWorkbenchApi,
+  type PlanPaymentOptions,
   type PublishedPlan,
   type PublishPlanRequest,
   type Reservation,
@@ -33,6 +34,7 @@ const props = defineProps<{
   api: InspectionWorkbenchApi
   reservation: Reservation
   previous: CurrentProviderPlan | null
+  paymentOptions: PlanPaymentOptions
 }>()
 
 const emit = defineEmits<{
@@ -75,6 +77,14 @@ const deliverables: Array<{ code: string, name: string, fileType: DeliveryFileTy
       fileType: ({ '巡检报告': 'INSPECTION_REPORT', '隐患清单': 'DEFECT_LIST', '正射影像': 'IMAGE_ARCHIVE' } as Record<string, DeliveryFileType>)[name] ?? null,
     }))
     : DEFAULT_DELIVERABLES.map(item => ({ ...item }))
+
+const onlineDisabledReason = !props.paymentOptions.onlinePaymentEnabled ? '平台暂未开启在线支付'
+  : !props.paymentOptions.merchantCanCollect ? '本机构暂未开通在线收款' : ''
+// 新方案沿用平台可用的默认方式。旧版在线支付现已不可用时，须手动改选线下，避免静默变更约定。
+const paymentMode = ref<PublishPlanRequest['paymentMode']>(
+  previous ? (previous.paymentNodes.length ? 'NODES' : 'NONE') : (onlineDisabledReason ? 'NONE' : 'NODES'),
+)
+const paymentLabel = computed(() => paymentMode.value === 'NODES' ? '在线支付' : '线下结算')
 
 const form = reactive({
   validUntil: previous?.validUntil ?? new Date(Date.now() + 3 * 86_400_000).toISOString(),
@@ -126,6 +136,7 @@ function nextCode(prefix: string, rows: Array<{ code: string }>): string {
 
 /** 提交前检查，返回第一条问题。 */
 function problem(): string | null {
+  if (paymentMode.value === 'NODES' && onlineDisabledReason) return onlineDisabledReason + '，请改选线下结算'
   if (!form.validUntil || new Date(form.validUntil).getTime() <= Date.now()) return '有效期要晚于现在'
   const dates = visitDatesError(form.visits, today)
   if (dates) return dates
@@ -152,6 +163,7 @@ function request(): PublishPlanRequest {
   const text = (value: string) => value.trim() || null
   return {
     providerId: props.reservation.providerId ?? '',
+    paymentMode: paymentMode.value,
     validUntil: new Date(form.validUntil).toISOString(),
     visits: form.visits.map((plannedDate, i) => ({ plannedDate, ...(form.arrivalTimes[i] ? { arrivalTime: form.arrivalTimes[i] } : {}) })),
     summary: text(form.summary),
@@ -183,7 +195,7 @@ async function submit(): Promise<void> {
   }
   const confirmed = await confirmAction({
     title: quoteOnly ? arrangementTitle : previous ? '再发一版方案' : '发布方案',
-    message: quoteOnly ? `将向客户发送 ${form.visits.length} 次巡检的进场安排，中选总价 ${formatMoney(total.value)}。客户可在 App 里确认。` : `共 ${form.visits.length} 次巡检，合计 ${formatMoney(total.value)}。发布后客户在 App 里能看到并确认；客户确认后就不能再改。`,
+    message: `共 ${form.visits.length} 次巡检，${quoteOnly ? '中选总价' : '合计'} ${formatMoney(total.value)}，采用${paymentLabel.value}。客户在 App 确认后就不能再改。`,
     confirmText: quoteOnly ? '发送' : '发布',
   })
   if (!confirmed) return
@@ -342,6 +354,21 @@ async function submit(): Promise<void> {
           <div class="row-actions">
             <el-button size="small" type="primary" plain :icon="Plus" :disabled="form.items.length >= 50" @click="addItem">加一行</el-button>
             <span class="total">合计 <strong>{{ formatMoney(total) }}</strong>（每行数量 × 单价）</span>
+          </div>
+        </div>
+      </el-form-item>
+
+      <el-form-item label="付款方式">
+        <div class="rows">
+          <el-radio-group v-model="paymentMode" aria-label="付款方式">
+            <el-radio value="NONE">线下结算</el-radio>
+            <el-radio value="NODES" :disabled="!!onlineDisabledReason">在线支付</el-radio>
+          </el-radio-group>
+          <div v-if="onlineDisabledReason" class="hint">
+            {{ onlineDisabledReason }}。{{ paymentMode === 'NODES' ? '请改选线下结算后再发布。' : '客户确认后即可排期，费用由双方线下结算。' }}
+          </div>
+          <div v-else class="hint">
+            {{ paymentMode === 'NODES' ? '客户支付 30% 首付款后可排期，余款按次验收后支付。' : '客户确认后即可排期，费用由双方线下结算。' }}
           </div>
         </div>
       </el-form-item>

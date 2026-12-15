@@ -14,6 +14,7 @@ import {
   canDecideReschedule,
   certifiedPilotCount,
   canArrange,
+  canDispatchPilot,
   rescheduleNotice,
   reworkNotice,
   paymentStateText,
@@ -25,6 +26,18 @@ import {
   visitActions,
   visitDatesError,
 } from './inspection-rules'
+
+it('仅线下单或首付已到账且未退款的线上单可派飞手', () => {
+  const paid = { nodeNo: 1, nodeType: 'DOWN_PAYMENT' as const, amountMinor: 2040, visitNo: null, paidAt: '2026-12-15', payable: false }
+  const online = { status: 'ARRANGING' as const, paymentMode: 'NODES' as const, paymentNodes: [paid] }
+  expect(canDispatchPilot({ status: 'ARRANGING', paymentMode: 'NONE' })).toBe(true)
+  expect(canDispatchPilot({ status: 'CANCELLED', paymentMode: 'NONE' })).toBe(false)
+  expect(canDispatchPilot(online)).toBe(true)
+  expect(canDispatchPilot({ ...online, paymentNodes: [] })).toBe(false)
+  expect(canDispatchPilot({ ...online, status: 'AWAITING_PAYMENT' })).toBe(false)
+  expect(canDispatchPilot({ ...online, paymentNodes: [{ ...paid, paidAt: null }] })).toBe(false)
+  expect(canDispatchPilot({ ...online, paymentNodes: [{ ...paid, refund: { refundId: 'r' } }] })).toBe(false)
+})
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 飞手与本机构巡检、通用服务飞行作业
-  version: 1.1.1
+  version: 1.1.2
   description: >
     飞手和服务商操作员各自使用已有的账号密码登录接口签发的访问令牌。飞手工作账号只归一个服务商。
     巡检服务单在客户确认方案时保存飞手派工资格。之后修改目录中的作业方式只影响新确认的服务单。
@@ -205,7 +205,8 @@ paths:
   /api/v1/pilot/inspection/tasks:
     get:
       operationId: listPilotTasks
-      summary: 首付已付、已排期的本机构任务大厅，或本人承接的任务
+      summary: 已排期的本机构可派工巡检任务大厅，或本人承接的任务
+      description: 线下结算无首付要求，在线支付须首付到账且未退款。大厅仅返回已排期且未被接走的任务。已取消订单不可接单。
       parameters:
         - {in: query, name: scope, schema: {enum: [HALL,MINE], default: HALL}}
         - {in: query, name: status, description: 我的任务筛选, schema: {enum: [PENDING,IN_PROGRESS,COMPLETED]}}

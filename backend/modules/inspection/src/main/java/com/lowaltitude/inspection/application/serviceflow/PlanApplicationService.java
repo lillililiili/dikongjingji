@@ -52,7 +52,7 @@ public class PlanApplicationService {
     }
 
     /**
-     * @param paymentNodesEnabled 发布方案时是否生成付款节点（inspection.payment.nodes-enabled）；已发布的方案不受影响
+     * @param paymentNodesEnabled 发布方案时是否允许在线支付（inspection.payment.nodes-enabled）；已发布的方案不受影响
      * @param payments            确认带付款节点的方案前，查服务商能不能在线收款
      */
     public PlanApplicationService(
@@ -65,6 +65,14 @@ public class PlanApplicationService {
         this.clock = clock;
         this.paymentNodesEnabled = paymentNodesEnabled;
         this.payments = payments;
+    }
+
+    public record PaymentOptions(boolean onlinePaymentEnabled, boolean merchantCanCollect) {}
+
+    public PaymentOptions paymentOptions(CurrentSubject subject) {
+        requireProviderPublisher(subject);
+        return new PaymentOptions(paymentNodesEnabled,
+                paymentNodesEnabled && payments.merchantCanCollect(subject.organizationId()));
     }
 
     @Transactional
@@ -107,6 +115,16 @@ public class PlanApplicationService {
             throw new ReservationStateInvalidException();
         }
 
+        // 旧工作台省略方式时仍按原配置发布。显式在线不可降为线下，重试已发布版本不重算。
+        if (command.paymentMode() == PaymentMode.NODES) {
+            if (!paymentNodesEnabled) {
+                throw new PlanFlowException(PlanFlowException.PlanFlowError.ONLINE_PAYMENT_DISABLED);
+            }
+            if (!payments.merchantCanCollect(subject.organizationId())) {
+                throw new ProviderPaymentUnavailableException();
+            }
+        }
+
         Instant now = clock.instant();
         UUID planId = UUID.randomUUID();
         List<PlanItem> items = command.planItems().stream()
@@ -144,7 +162,7 @@ public class PlanApplicationService {
                         .toList(),
                 command.deliveryTerms(),
                 normalize(command.changeNote()),
-                paymentNodesEnabled
+                paymentNodesEnabled && command.paymentMode() != PaymentMode.NONE
                         ? PaymentNodePlanner.plan(total, visits.size())
                         : List.of());
         StoredServicePlan plan = new StoredServicePlan(
@@ -565,7 +583,8 @@ public class PlanApplicationService {
                 String.valueOf(command.changeNote()),
                 command.planItems(),
                 command.deliverables(),
-                command.currency()));
+                // 省略字段时保留旧摘要，避免升级前后的同一次发布重试冲突。
+                command.paymentMode() == null ? command.currency() : List.of(command.currency(), command.paymentMode())));
     }
 
     private static String digestConfirm(UUID planId, ConfirmPlanCommand command) {
@@ -654,14 +673,15 @@ record PublishPlanCommand(
         List<PlanItemInput> planItems,
         List<DeliverableInput> deliverables,
         String currency,
-        List<java.time.LocalTime> arrivalTimes
+        List<java.time.LocalTime> arrivalTimes,
+        PaymentMode paymentMode
 ) {
     PublishPlanCommand(UUID providerId, Instant validUntil, List<LocalDate> visits, String summary,
                        String scopeSummary, List<CodeLabel> serviceMethods, DeliveryTerms deliveryTerms,
                        String changeNote, List<PlanItemInput> planItems, List<DeliverableInput> deliverables,
                        String currency) {
         this(providerId, validUntil, visits, summary, scopeSummary, serviceMethods, deliveryTerms,
-                changeNote, planItems, deliverables, currency, List.of());
+                changeNote, planItems, deliverables, currency, List.of(), null);
     }
 
 }

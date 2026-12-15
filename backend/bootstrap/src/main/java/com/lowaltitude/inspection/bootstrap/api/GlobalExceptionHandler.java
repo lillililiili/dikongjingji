@@ -336,6 +336,11 @@ public class GlobalExceptionHandler {
                 details.put("towerCount", mismatch.towerCount());
                 details.put("pointCount", mismatch.pointCount());
             }
+            case ONLINE_PAYMENT_DISABLED -> {
+                status = HttpStatus.CONFLICT;
+                code = "INS_ONLINE_PAYMENT_DISABLED";
+                message = "平台暂未开启巡检在线支付，请重新打开方案选择线下结算";
+            }
             case PROVIDER_PAYMENT_UNAVAILABLE -> {
                 status = HttpStatus.CONFLICT;
                 code = "INS_PROVIDER_PAYMENT_UNAVAILABLE";

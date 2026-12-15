@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { openSignedIn, randomPhone } from './support/account-fixtures'
-import { createPilot, createPilotTestOrder, json, payInspectionNode, publishAndAcceptInspection } from './support/inspection-fulfillment'
+import { createPilot, createPilotReservation, createPilotTestOrder, json, payInspectionNode, publishAndAcceptInspection } from './support/inspection-fulfillment'
 import { testAdmin, testMobile, testOrigin } from './support/test-stack'
 import { API, MERCHANT, apiLogin, devPassword, type Session } from './support/trade-fixtures'
 
@@ -22,14 +22,55 @@ async function operatorPage(page: Page) {
   await expect(page).toHaveURL(/workbench\/pilots$/)
 }
 
-test('工作台开通与指定，飞手抢单登记现场，客户看到人员并验收报告', async ({ page, browser, request }) => {
+async function publishAndSchedule(page: Page, mobile: Page, request: APIRequestContext, mode: '线下结算' | '在线支付') {
+  const { buyer, address, reservation } = await createPilotReservation(request)
+  await page.goto(testAdmin + '/workbench/inspection/' + reservation.id)
+  await page.getByRole('button', { name: '出方案', exact: true }).click()
+  const form = page.getByRole('dialog', { name: '出方案' })
+  await form.getByPlaceholder('单价（元）').first().fill('68')
+  const files = form.locator('.el-form-item').filter({ has: page.getByText('交付物', { exact: true }) })
+  for (let i = 0; i < 3; i++) await files.getByRole('button', { name: '删除' }).first().click()
+  await form.getByText(mode, { exact: true }).click()
+  await form.getByRole('button', { name: '发布方案', exact: true }).click()
+  const confirmation = page.locator('.el-message-box')
+  await expect(confirmation).toContainText(mode)
+  const published = page.waitForResponse(r => r.url().endsWith('/plans') && r.request().method() === 'POST')
+  await confirmation.getByRole('button', { name: '发布', exact: true }).click()
+  const plan = await json(await published)
+  const online = mode === '在线支付'
+  expect(plan.paymentNodes.map((node: { amountMinor: number }) => node.amountMinor)).toEqual(online ? [2040, 4760] : [])
+  await openSignedIn(mobile, buyer.token, '/pages/service/inspection/plan-confirmation?planId=' + plan.id)
+  await expect(mobile.getByText(mode, { exact: true })).toBeVisible()
+  await mobile.locator('uni-button.plan-confirmation__agreement').click()
+  const confirmed = mobile.waitForResponse(r => r.url().endsWith('/confirm') && r.request().method() === 'POST')
+  await mobile.locator('uni-button.plan-confirmation__confirm').click()
+  const order = await json(await confirmed)
+  expect(order).toMatchObject(online ? { paymentMode: 'NODES', status: 'AWAITING_PAYMENT' }
+    : { paymentMode: 'NONE', status: 'ARRANGING' })
+  const visit = order.visits[0]
+  await page.reload()
+  const schedule = page.getByRole('button', { name: '排期', exact: true })
+  if (online) {
+    await expect(schedule).toBeDisabled()
+    await expect(page.getByRole('button', { name: '指定飞手' })).toHaveCount(0)
+    await payInspectionNode(request, buyer, order.id, 1)
+    await page.reload()
+  }
+  await expect(schedule).toBeEnabled()
+  await expect(page.getByRole('button', { name: '指定飞手' })).toHaveCount(0)
+  await schedule.click()
+  await page.getByRole('dialog', { name: /第 1 次巡检：排期/ }).getByRole('button', { name: '确认' }).click()
+  await confirmation.getByRole('button', { name: '确认' }).click()
+  await expect(page.getByText('待接单', { exact: true })).toBeVisible()
+  return { buyer, address, order, visit, reservationId: reservation.id }
+}
+
+for (const mode of ['在线支付', '线下结算'] as const) test(mode + '：工作台开通与指定，飞手抢单登记现场，客户看到人员并验收报告', async ({ page, browser, request }) => {
   test.skip(!process.env.E2E_PILOT_URL, '需要独立飞手 H5，由测试栈的 E2E_PILOT_PORT 启动')
-  const provider = (await apiLogin(request, 'dev-provider'))!
-  const ctx = await createPilotTestOrder(request, provider)
-  await payInspectionNode(request, ctx.buyer, ctx.order.id, 1)
-  await json(await request.put(ctx.visitPath + '/schedule', { headers: command(provider, ctx.visit.version),
-    data: { plannedStartAt: ctx.date + 'T09:00:00+08:00' } }))
   await operatorPage(page)
+  const customer = await browser.newPage({ viewport: { width: 390, height: 844 }, baseURL: testMobile })
+  const ctx = await publishAndSchedule(page, customer, request, mode)
+  await page.goto(testAdmin + '/workbench/pilots')
   await page.getByRole('button', { name: '开通飞手账号' }).click()
   const form = page.getByRole('dialog', { name: '开通飞手账号' })
   const mobile = randomPhone()
@@ -62,14 +103,20 @@ test('工作台开通与指定，飞手抢单登记现场，客户看到人员�
   await pilot.getByText('我已阅读并同意', { exact: true }).click()
   await pilot.getByText('登录飞手端', { exact: true }).click()
   await expect(pilot).toHaveURL(/pages\/hall/)
-  await pilot.goto(pilotWeb + '/#/pages/detail?id=' + ctx.visit.id)
+  const task = pilot.locator('[data-visit-id="' + ctx.visit.id + '"]')
+  await expect(pilot.locator('.ticket').first()).toBeVisible()
+  while (!await task.count()) {
+    const count = await pilot.locator('.ticket').count()
+    await pilot.getByRole('button', { name: '加载更多' }).click()
+    await expect.poll(() => pilot.locator('.ticket').count()).toBeGreaterThan(count)
+  }
+  await task.getByRole('button', { name: '查看详情' }).click()
   await expect(pilot.getByText(ctx.address)).toHaveCount(0)
   await pilot.getByText('抢单', { exact: true }).click()
   await expect(pilot.getByText(ctx.address)).toBeVisible()
   await pilot.getByText('查看电话', { exact: true }).click()
   await pilot.locator('.uni-modal__btn_primary').click()
   await expect(pilot.getByText(/13800000000/)).toBeVisible()
-  const customer = await browser.newPage({ viewport: { width: 390, height: 844 }, baseURL: testMobile })
   await openSignedIn(customer, ctx.buyer.token, '/pages/service/inspection/fulfillment?serviceOrderId=' + ctx.order.id)
   await expect(customer.getByText(name, { exact: false }).first()).toBeVisible()
   await pilot.getByText('开工', { exact: true }).click()

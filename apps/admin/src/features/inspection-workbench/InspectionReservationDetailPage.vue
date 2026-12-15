@@ -15,6 +15,7 @@ import ArrangementDialog from './ArrangementDialog.vue'
 import DeliveryPublishDialog from './DeliveryPublishDialog.vue'
 import {
   canArrange,
+  canDispatchPilot,
   canDecideReschedule,
   canPublishPlan,
   rescheduleNotice,
@@ -33,6 +34,7 @@ import {
   TIME_SLOT_LABELS,
   VISIT_STATUS_LABELS,
   type CurrentProviderPlan,
+  type PlanPaymentOptions,
   type ProgressEventCode,
   type Reservation,
   type ReservationSummary,
@@ -60,7 +62,7 @@ const order = shallowRef<ServiceOrder | null>(null)
 const loading = ref(false)
 const error = ref('')
 
-const planDialog = ref(false)
+const paymentOptions = shallowRef<PlanPaymentOptions | null>(null)
 const previousPlan = shallowRef<CurrentProviderPlan | null>(null)
 const openingPlan = ref(false)
 const arrangeDialog = ref(false)
@@ -99,8 +101,7 @@ async function loadPilots() {
 const hasPilotDispatch = computed(() => Object.keys(visitPilots.value).length > 0)
 const showCertifiedPilotColumn = computed(() => hasPilotDispatch.value
   || !!order.value?.assignments.some(item => item.certifiedPilot))
-const dispatchOpen = computed(() => hasPilotDispatch.value && order.value?.paymentMode === 'NODES' && order.value.status !== 'CANCELLED'
-  && !!order.value.paymentNodes?.some(n => n.nodeType === 'DOWN_PAYMENT' && n.paidAt))
+const dispatchOpen = computed(() => hasPilotDispatch.value && !!order.value && canDispatchPilot(order.value))
 
 function canAllocate(visit: ServiceVisit): boolean {
   return dispatchOpen.value && visit.status === 'SCHEDULED'
@@ -130,12 +131,16 @@ async function openPlan(): Promise<void> {
   if (!reservation.value || openingPlan.value) return
   openingPlan.value = true
   try {
-    previousPlan.value = republish.value ? await api.currentPlan(reservation.value.id) : null
-    if (previousPlan.value && previousPlan.value.id !== reservation.value.currentPlanId) {
+    const [options, current] = await Promise.all([
+      api.planPaymentOptions(),
+      republish.value ? api.currentPlan(reservation.value.id) : null,
+    ])
+    if (current && current.id !== reservation.value.currentPlanId) {
       await load()
       throw new Error('预约的方案已更新，请重新打开')
     }
-    planDialog.value = true
+    previousPlan.value = current
+    paymentOptions.value = options
   } catch (failure) {
     showError(failure)
   } finally {
@@ -212,7 +217,7 @@ function lastEvent(visit: ServiceVisit): string {
 
 async function done(): Promise<void> {
   assigning.value = null
-  planDialog.value = false
+  paymentOptions.value = null
   arrangeDialog.value = false
   visitDialog.value = null
   deliveryDialog.value = null
@@ -300,15 +305,16 @@ onMounted(() => {
             <el-descriptions-item label="客户">
               {{ order.customerParty?.organizationName ?? '' }} {{ order.customerParty?.operatorName ?? '' }}
             </el-descriptions-item>
-            <el-descriptions-item label="付款" :span="2">
-              <template v-if="order.paymentMode === 'NODES' && order.paymentNodes?.length">
+            <el-descriptions-item label="付款方式" :span="2">
+              <span v-if="order.paymentMode === 'NONE'">线下结算</span>
+              <template v-else>
+                在线支付
                 <div v-for="node in order.paymentNodes" :key="node.nodeNo">
                   {{ PAYMENT_NODE_LABELS[node.nodeType] }}{{ node.visitNo ? `（第 ${node.visitNo} 次）` : '' }}
                   {{ formatMoney(node.amountMinor) }} ·
                   {{ node.paidAt ? `已付 ${formatDateTime(node.paidAt)}` : node.payable ? '待客户付款' : '未到付款时间' }}
                 </div>
               </template>
-              <span v-else>本单没有在线付款节点</span>
             </el-descriptions-item>
           </el-descriptions>
 
@@ -420,8 +426,8 @@ onMounted(() => {
     </div>
   </PageSection>
 
-  <PlanPublishDialog v-if="planDialog && reservation" :api="api" :reservation="reservation" :previous="previousPlan"
-                     @published="done" @close="planDialog = false" />
+  <PlanPublishDialog v-if="paymentOptions && reservation" :api="api" :reservation="reservation" :previous="previousPlan"
+                     :payment-options="paymentOptions" @published="done" @close="paymentOptions = null" />
   <ArrangementDialog v-if="arrangeDialog && order" :api="api" :order="order" :pilot-dispatch="hasPilotDispatch" @saved="done"
                      @close="arrangeDialog = false" />
   <VisitPilotDialog v-if="assigning && order" :order-id="order.id" :visit-no="assigning.visitNo" :assignment="assigning.assignment"

@@ -504,6 +504,7 @@ function showCustomerService(title: string): void {
         :title="reservation.demandSource ? '中选报价' : '报价明细'"
         :rows="toQuoteRows(plan, previousVersion)"
         :total-text="formatPlanPrice(plan.totalAmountMinor)"
+        :online-payment="!!plan.paymentNodes?.length"
       />
       <PlanArrangementCard
         :arrangement="describeServiceArrangement(plan, reservation.lineLengthMeters)"
