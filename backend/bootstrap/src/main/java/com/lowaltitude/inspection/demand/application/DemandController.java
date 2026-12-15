@@ -47,7 +47,7 @@ public final class DemandController {
                 new DemandDraft(request.type(), request.cityCode(), request.address(), request.scope(),
                         request.dueDate(), request.budgetMinMinor(), request.budgetMaxMinor(), request.deliverables(),
                         request.note(), request.quoteScope(), request.invitedProviderIds(), request.longitude(), request.latitude(),
-                        request.sourceServiceId(), false),
+                        request.sourceServiceId(), false, request.serviceMethod()),
                 Boolean.TRUE.equals(request.submit()));
         return withVersion(ResponseEntity.status(result.created() ? 201 : 200), result.demand());
     }
@@ -65,7 +65,7 @@ public final class DemandController {
                 new DemandDraft(request.type(), request.cityCode(), request.address(), request.scope(),
                         request.dueDate(), request.budgetMinMinor(), request.budgetMaxMinor(), request.deliverables(),
                         request.note(), request.quoteScope(), request.invitedProviderIds(), request.longitude(), request.latitude(),
-                        request.sourceServiceId(), Boolean.TRUE.equals(request.clearSourceService())));
+                        request.sourceServiceId(), Boolean.TRUE.equals(request.clearSourceService()), request.serviceMethod()));
         return withVersion(ResponseEntity.ok(), demand);
     }
 
@@ -164,6 +164,7 @@ public final class DemandController {
      */
     record CreateDemandRequest(
             String type,
+            String serviceMethod,
             String cityCode,
             String address,
             Double longitude,
@@ -183,6 +184,7 @@ public final class DemandController {
 
     record UpdateDemandRequest(
             String type,
+            String serviceMethod,
             String cityCode,
             String address,
             Double longitude,

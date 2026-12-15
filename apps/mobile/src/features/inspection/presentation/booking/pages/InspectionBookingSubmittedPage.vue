@@ -193,6 +193,7 @@ export function createSubmittedBookingController<Reservation extends SubmittedBo
 </script>
 
 <script setup lang="ts">
+import { methodLabel } from '../../../../../../../../packages/service-methods/options'
 import { formatDemandAmount } from '@/features/demand/application/demand-view'
 import { openSupportChat } from '@/features/support/application/support-entry'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
@@ -471,7 +472,8 @@ function openService(): void {
         <template v-if="reservation.demandSource">
           <view class="booking-submitted__detail-row"><text>来源需求</text><text>{{ reservation.demandSource.title }}</text></view>
           <view class="booking-submitted__detail-row"><text>选定报价</text><text>{{ reservation.demandSource.providerName }} · v{{ reservation.demandSource.quoteVersion }} · {{ formatDemandAmount(reservation.demandSource.amountMinor) }}</text></view>
-          <view class="booking-submitted__detail-row"><text>作业方式</text><text>{{ reservation.demandSource.summary }}</text></view>
+          <view class="booking-submitted__detail-row"><text>服务方式</text><text>{{ methodLabel(reservation.demandSource.serviceMethod) }}</text></view>
+          <view v-if="reservation.demandSource.summary" class="booking-submitted__detail-row"><text>方案说明</text><text>{{ reservation.demandSource.summary }}</text></view>
           <view v-if="reservation.demandSource.scheduleText" class="booking-submitted__detail-row"><text>进场承诺</text><text>{{ reservation.demandSource.scheduleText }}</text></view>
           <view v-if="reservation.demandSource.deliverablesText" class="booking-submitted__detail-row"><text>交付物</text><text>{{ reservation.demandSource.deliverablesText }}</text></view>
         </template>

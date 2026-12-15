@@ -128,7 +128,7 @@ class ServiceOrderOpenApiContractTest {
     void contractIncludesFlightTaskDeliveryRuleAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.3.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.4.0");
         assertThat(map(root.get("info")).get("description").toString()).contains("openapi-inspection-pilot.yaml");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));

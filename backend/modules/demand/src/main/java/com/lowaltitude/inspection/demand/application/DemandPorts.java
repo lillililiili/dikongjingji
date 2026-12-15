@@ -90,7 +90,8 @@ public final class DemandPorts {
             Integer archiveDays,
             java.time.LocalDate firstVisitDate,
             List<ChosenLine> lines,
-            UUID sourceServiceId
+            UUID sourceServiceId,
+            String serviceMethod
     ) {
     }
 

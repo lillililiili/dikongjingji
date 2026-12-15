@@ -31,6 +31,12 @@ async function settle() {
 }
 
 describe('服务商飞行作业', () => {
+  it('地面测绘不能派飞行作业，空地协同仍可派工', () => {
+    const order = { type: 'SURVEY', status: 'IN_SERVICE', payment: { paidAt: task.plannedStartAt } } as ServiceOrder
+    expect(canDispatchFlightTasks({ ...order, quote: { serviceMethod: 'GROUND_SURVEY' } })).toBe(false)
+    expect(canDispatchFlightTasks({ ...order, quote: { serviceMethod: 'HYBRID_SURVEY' } })).toBe(true)
+  })
+
   beforeEach(() => vi.resetAllMocks())
   afterEach(() => { document.body.innerHTML = '' })
 

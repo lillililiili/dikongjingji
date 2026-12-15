@@ -137,7 +137,12 @@ function describe(demand) {
 }
 
 // 改价时没给工期就沿用上一版的工期。
-function quoteBody(args, previous) {
+function quoteBody(args, demand) {
+  const previous = demand.myQuote;
+  const serviceMethod = demand.serviceMethod ?? previous?.serviceMethod ?? {
+    INSPECTION: 'UAV_ROBOT', MAINTENANCE: 'ON_SITE_REPAIR', TECH_SUPPORT: 'REMOTE_SUPPORT',
+    SURVEY: 'UAV_SURVEY', AERIAL: 'UAV_AERIAL',
+  }[demand.type];
   const amount = Math.round(Number(args[1]) * 100);
   const days = args[2] === undefined ? (previous ? previous.durationDays : 90) : Number(args[2]);
   const validDays = args[3] === undefined ? 7 : Number(args[3]);
@@ -147,7 +152,8 @@ function quoteBody(args, previous) {
   }
   return {
     amountMinor: amount,
-    method: METHOD,
+    serviceMethod,
+    method: previous?.method ?? (serviceMethod === 'UAV_ROBOT' ? METHOD : '按需求提供现场服务'),
     schedule: SCHEDULE,
     durationDays: days,
     deliverables: DELIVERABLES,
@@ -182,7 +188,7 @@ async function main() {
     if (command === 'revise' && !demand.myQuote) throw new Stop('还没有报过价，用 quote');
     const result = await call('PUT', `/api/v1/provider/demands/${demand.demandId}/quote`, {
       token,
-      body: quoteBody(args, demand.myQuote),
+      body: quoteBody(args, demand),
     });
     if (result.status === 400) throw new Stop(`报价内容不对：${result.json ? result.json.message : ''}`);
     if (result.status !== 200) fail(result, '报价');

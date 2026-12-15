@@ -14,7 +14,7 @@ import org.apache.ibatis.annotations.Update;
 public interface ReservationPersistenceMapper {
     @Select("""
             SELECT b.demand_id, '巡检需求' AS title, b.quote_id, b.quote_version, b.provider_id, b.provider_name,
-                   b.amount_minor, b.summary, d.city_code, d.address, d.scope_text AS scope, q.schedule_text,
+                   b.amount_minor, b.service_method, b.summary, d.city_code, d.address, d.scope_text AS scope, q.schedule_text,
                    q.duration_days, q.deliverables_text, q.report_hours, q.archive_days, q.first_visit_date
             FROM demand_inspection_booking b JOIN demand d ON d.id = b.demand_id
             JOIN demand_quote q ON q.id = b.quote_id AND q.quote_version = b.quote_version

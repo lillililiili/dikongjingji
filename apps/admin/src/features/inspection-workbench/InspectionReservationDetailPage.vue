@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { methodLabel } from '../../../../../packages/service-methods/options'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -254,7 +255,8 @@ onMounted(() => {
             <el-descriptions-item label="服务商">{{ reservation.demandSource.providerName }}</el-descriptions-item>
             <el-descriptions-item label="选定报价">{{ formatMoney(reservation.demandSource.amountMinor) }}（第 {{ reservation.demandSource.quoteVersion }} 版）</el-descriptions-item>
             <el-descriptions-item v-if="reservation.demandSource.scope" label="作业范围" :span="2">{{ reservation.demandSource.scope }}</el-descriptions-item>
-            <el-descriptions-item v-if="reservation.demandSource.summary" label="报价说明" :span="2">{{ reservation.demandSource.summary }}</el-descriptions-item>
+            <el-descriptions-item label="服务方式" :span="2">{{ methodLabel(reservation.demandSource.serviceMethod) }}</el-descriptions-item>
+            <el-descriptions-item v-if="reservation.demandSource.summary" label="方案说明" :span="2">{{ reservation.demandSource.summary }}</el-descriptions-item>
             <el-descriptions-item v-if="reservation.demandSource.scheduleText" label="进场承诺">{{ reservation.demandSource.scheduleText }} · 工期 {{ reservation.demandSource.durationDays }} 天</el-descriptions-item>
             <el-descriptions-item v-if="reservation.demandSource.deliverablesText" label="约定交付物">{{ reservation.demandSource.deliverablesText }}</el-descriptions-item>
           </el-descriptions>
@@ -434,8 +436,8 @@ onMounted(() => {
                    @saved="done" @refresh="done" @close="assigning = null" />
   <VisitActionDialog v-if="visitDialog" :api="api" :visit="visitDialog.visit" :action="visitDialog.action"
                      @saved="done" @close="visitDialog = null" />
-  <DeliveryPublishDialog v-if="deliveryDialog" :api="api" :visit="deliveryDialog.visit" :plan="deliveryDialog.plan" @published="done"
-                         @close="deliveryDialog = null" />
+  <DeliveryPublishDialog v-if="deliveryDialog && order" :api="api" :visit="deliveryDialog.visit" :plan="deliveryDialog.plan"
+                         :order="order" @published="done" @close="deliveryDialog = null" />
 </template>
 
 <style scoped>

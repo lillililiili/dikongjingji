@@ -71,7 +71,7 @@ public interface DemandMapper {
     /** 只改自己的草稿。 */
     @Update("""
             UPDATE demand
-            SET type = #{type},
+            SET type = #{type}, service_method = NULL,
                 city_code = #{cityCode},
                 city_name = #{cityName},
                 address = #{address},
@@ -178,7 +178,7 @@ public interface DemandMapper {
                    d.created_at,
                    d.updated_at,
                    d.version, d.site_longitude AS longitude, d.site_latitude AS latitude,
-                   d.source_service_id, d.source_service_title, d.source_provider_id, d.source_provider_name
+                   d.source_service_id, d.source_service_title, d.source_provider_id, d.source_provider_name, d.service_method
             FROM demand d
             """;
 
@@ -312,14 +312,15 @@ public interface DemandMapper {
                          @Param("title") String title, @Param("providerId") UUID providerId,
                          @Param("providerName") String providerName);
 
-    @Update("UPDATE demand SET site_longitude = #{longitude}, site_latitude = #{latitude} WHERE id = #{id} AND status = 'DRAFT'")
-    void setSitePoint(@Param("id") UUID id, @Param("longitude") Double longitude, @Param("latitude") Double latitude);
+    @Update("UPDATE demand SET site_longitude = #{longitude}, site_latitude = #{latitude}, service_method = #{serviceMethod} WHERE id = #{id} AND status = 'DRAFT'")
+    void setDraftOptions(@Param("id") UUID id, @Param("longitude") Double longitude,
+                         @Param("latitude") Double latitude, @Param("serviceMethod") String serviceMethod);
 
     @Insert("""
             INSERT INTO demand_inspection_booking
-                (demand_id, quote_id, quote_version, provider_id, provider_name, amount_minor, summary, account_id, created_at)
+                (demand_id, quote_id, quote_version, provider_id, provider_name, amount_minor, summary, account_id, created_at, service_method)
             SELECT d.id, q.id, q.quote_version, q.provider_id, org.organization_name,
-                   q.amount_minor, q.method, d.account_id, d.chosen_at
+                   q.amount_minor, q.method, d.account_id, d.chosen_at, q.service_method
             FROM demand d JOIN demand_quote q ON q.id = d.chosen_quote_id AND q.demand_id = d.id
             JOIN identity_organization org ON org.id = q.provider_id
             WHERE d.id = #{demandId} AND d.type = 'INSPECTION' AND q.status = 'CHOSEN'
@@ -442,7 +443,7 @@ public interface DemandMapper {
                    q.night_work_text,
                    q.report_hours,
                    q.archive_days,
-                   q.first_visit_date
+                   q.first_visit_date, q.service_method
             FROM demand_quote q
             """;
 
@@ -595,7 +596,7 @@ public interface DemandMapper {
                 night_work_text = #{nightWork},
                 report_hours = #{reportHours},
                 archive_days = #{archiveDays},
-                first_visit_date = #{firstVisitDate}
+                first_visit_date = #{firstVisitDate}, service_method = #{serviceMethod}
             WHERE id = #{quoteId}
             """)
     int updateQuoteDetails(
@@ -604,7 +605,8 @@ public interface DemandMapper {
             @Param("nightWork") String nightWork,
             @Param("reportHours") Integer reportHours,
             @Param("archiveDays") Integer archiveDays,
-            @Param("firstVisitDate") LocalDate firstVisitDate
+            @Param("firstVisitDate") LocalDate firstVisitDate,
+            @Param("serviceMethod") String serviceMethod
     );
 
     @Delete("DELETE FROM demand_quote_line WHERE quote_id = #{quoteId}")
@@ -688,7 +690,8 @@ public interface DemandMapper {
             OffsetDateTime createdAt,
             OffsetDateTime updatedAt,
             int version, Double longitude, Double latitude,
-            UUID sourceServiceId, String sourceServiceTitle, UUID sourceProviderId, String sourceProviderName
+            UUID sourceServiceId, String sourceServiceTitle, UUID sourceProviderId, String sourceProviderName,
+            String serviceMethod
     ) {
     }
 
@@ -716,7 +719,8 @@ public interface DemandMapper {
             String nightWorkText,
             Integer reportHours,
             Integer archiveDays,
-            LocalDate firstVisitDate
+            LocalDate firstVisitDate,
+            String serviceMethod
     ) {
     }
 

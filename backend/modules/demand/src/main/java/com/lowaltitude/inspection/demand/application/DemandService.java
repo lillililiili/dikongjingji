@@ -341,13 +341,14 @@ public class DemandService {
                             row.validUntil(),
                             row.firstSubmittedAt(),
                             row.revisedAt(),
-                            choosing && status == DemandQuoteStatus.ACTIVE,
+                            choosing && status == DemandQuoteStatus.ACTIVE
+                                    && ServiceMethod.allowedQuote(demand.type(), demand.serviceMethod(), row.serviceMethod()),
                             lines.getOrDefault(row.id(), List.of()),
                             row.teamText(),
                             row.nightWorkText(),
                             row.reportHours(),
                             row.archiveDays(),
-                            row.firstVisitDate());
+                            row.firstVisitDate(), row.serviceMethod());
                 })
                 .toList();
         return new DemandQuoteListView(demandId, DemandStatus.valueOf(demand.status()), demand.version(), sort, items);
@@ -412,6 +413,9 @@ public class DemandService {
         if (!quote.validUntil().isAfter(now)) {
             throw new DemandException(Error.QUOTE_EXPIRED);
         }
+        if (!ServiceMethod.allowedQuote(demand.type(), demand.serviceMethod(), quote.serviceMethod())) {
+            throw new DemandException(Error.QUOTE_CHANGED);
+        }
         mapper.choose(demandId, quoteId, quoteVersion, version, now);
         mapper.markChosen(demandId, quoteId, quoteVersion, now);
         mapper.endActiveQuotes(demandId, DemandQuoteStatus.NOT_CHOSEN.name(), now);
@@ -442,7 +446,7 @@ public class DemandService {
                 title(demand), demand.cityCode(), demand.cityName(), demand.address(), demand.scopeText(),
                 demand.dueDate(), quote.amountMinor(), quote.method(), quote.scheduleText(), quote.durationDays(),
                 quote.deliverablesText(), quote.teamText(), quote.nightWorkText(), quote.reportHours(),
-                quote.archiveDays(), quote.firstVisitDate(), lines, demand.sourceServiceId());
+                quote.archiveDays(), quote.firstVisitDate(), lines, demand.sourceServiceId(), quote.serviceMethod());
     }
 
     /** 我发布的需求按状态的份数（1.3.0，“需求与报价”页签上的数字）。 */
@@ -532,6 +536,9 @@ public class DemandService {
         if (!quoting(demand, now)) {
             throw new DemandException(Error.QUOTING_CLOSED);
         }
+        if (!ServiceMethod.allowedQuote(demand.type(), demand.serviceMethod(), draft.serviceMethod())) {
+            throw new IllegalArgumentException("serviceMethod");
+        }
         boolean newOffer;
         UUID quoteId;
         int quoteVersion;
@@ -543,7 +550,8 @@ public class DemandService {
             newOffer = true;
         } else {
             boolean active = DemandQuoteStatus.ACTIVE.name().equals(existing.status());
-            if (active && content.sameAs(existing, mapper.findQuoteLines(List.of(existing.id())))) {
+            if (active && Objects.equals(existing.serviceMethod(), draft.serviceMethod())
+                    && content.sameAs(existing, mapper.findQuoteLines(List.of(existing.id())))) {
                 return readForProvider(providerId, demandId);
             }
             mapper.reviseQuote(existing.id(), content.amountMinor(), content.method(), content.schedule(),
@@ -553,7 +561,7 @@ public class DemandService {
             newOffer = !active;
         }
         mapper.updateQuoteDetails(quoteId, content.team(), content.nightWork(), content.reportHours(),
-                content.archiveDays(), content.firstVisitDate());
+                content.archiveDays(), content.firstVisitDate(), draft.serviceMethod());
         mapper.deleteQuoteLines(quoteId);
         int lineSort = 0;
         for (QuoteLineContent line : content.lines()) {
@@ -751,7 +759,7 @@ public class DemandService {
                 row.updatedAt(),
                 row.version(),
                 status == DemandStatus.CHOSEN ? row.serviceOrderId() : null,
-                row.inspectionReservationId(), row.longitude(), row.latitude(), sourceService(row));
+                row.inspectionReservationId(), row.longitude(), row.latitude(), sourceService(row), row.serviceMethod());
     }
 
     private Map<UUID, List<DemandQuoteLineView>> lineViews(List<UUID> quoteIds) {
@@ -816,9 +824,9 @@ public class DemandService {
                                     quote.nightWorkText(),
                                     quote.reportHours(),
                                     quote.archiveDays(),
-                                    quote.firstVisitDate()),
+                                    quote.firstVisitDate(), quote.serviceMethod()),
                             quote != null && quote.id().equals(row.chosenQuoteId())
-                                    ? row.inspectionReservationId() : null, sourceService(row));
+                                    ? row.inspectionReservationId() : null, sourceService(row), row.serviceMethod());
                 })
                 .toList();
     }
@@ -920,11 +928,12 @@ public class DemandService {
             throw new DemandException(Error.INQUIRY_TARGET_CHANGED);
         }
         return new Normalized(type, cityCode, cityName, address, scope, dueDate, min, max, deliverables, note,
-                scopeMode, invited, draft.longitude(), draft.latitude(), draft.sourceServiceId());
+                scopeMode, invited, draft.longitude(), draft.latitude(), draft.sourceServiceId(),
+                ServiceMethod.preference(type, draft.serviceMethod()));
     }
 
     private void writeLists(UUID demandId, Normalized normalized) {
-        mapper.setSitePoint(demandId, normalized.longitude(), normalized.latitude());
+        mapper.setDraftOptions(demandId, normalized.longitude(), normalized.latitude(), normalized.serviceMethod());
         int sort = 0;
         for (DemandDeliverable deliverable : normalized.deliverables()) {
             mapper.insertDeliverable(demandId, deliverable.name(), sort);
@@ -1091,6 +1100,9 @@ public class DemandService {
                 normalized.quoteScope().name(),
                 normalized.invited().stream().map(UUID::toString).collect(Collectors.joining(",")),
                 Boolean.toString(submit));
+        if (normalized.serviceMethod() != null && normalized.type() != DemandType.AERIAL) {
+            text += "|method:" + normalized.serviceMethod();
+        }
         if (normalized.sourceServiceId() != null) text += "|service:" + normalized.sourceServiceId();
         if (normalized.longitude() != null) {
             text += "|" + normalized.longitude() + "|" + normalized.latitude();
@@ -1122,7 +1134,8 @@ public class DemandService {
             List<UUID> invited,
             Double longitude,
             Double latitude,
-            UUID sourceServiceId
+            UUID sourceServiceId,
+            String serviceMethod
     ) {
     }
 

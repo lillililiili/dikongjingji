@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Service Order API"
-  version: "1.3.0"
+  version: "1.4.0"
   description: |-
+    1.4.0 中选报价快照保存实际服务方式。地面测绘不可派发飞行作业，航拍与涉及飞行的测绘仍由服务商另行发布。
     1.1.0：已付款订单可按次派发飞行作业（接口见 openapi-inspection-pilot.yaml）。服务商操作员确认整单开工后，飞手才能开始现场作业；交付前所有作业应已完成或撤销。
     1.0.0（2026-11-23，S4-3，docs/redesign/08-后续开发计划.md §5“S4-3”，规则见 docs/redesign/03-App实现任务计划.md §28）：
     通用服务订单覆盖航拍、测绘、设备维护、技术支持的中选报价和目录直接预约。客户确认方案后付款，服务商开工、交付，客户验收。
@@ -15,7 +16,7 @@ info:
 
     规则：
     - 生成：客户在需求比选里选定一份报价时，需求模块在同一个事务里生成服务订单（contracts/openapi-demand.yaml 1.3.0 的
-      chooseQuote），状态 AWAITING_PLAN（待服务商出方案）。订单记下需求和那一版报价的快照（金额、明细、做法、排期、工期、
+      chooseQuote），状态 AWAITING_PLAN（待服务商出方案）。订单记下需求和那一版报价的快照（金额、明细、服务方式、方案说明、排期、工期、
       交付物、对比项），之后改需求、改报价都不影响它。合同金额 amountMinor 就是选定那一版报价的总价。
     - 出方案：服务商在工作台出方案（issueServiceOrderPlan）。方案金额等于合同金额、明细是报价明细，服务商只能写服务安排、
       交付约定（1–5 条）和方案说明。确认之前可以改（方案版本加 1），客户确认的必须是最新一版（planVersion）。方案不设有效期。
@@ -985,6 +986,7 @@ components:
       type: "object"
       additionalProperties: false
       required:
+        - serviceMethod
         - "quoteId"
         - "quoteVersion"
         - "method"
@@ -998,6 +1000,10 @@ components:
         - "firstVisitDate"
       description: "选定那一版报价的快照"
       properties:
+        serviceMethod:
+          type: [string, "null"]
+          enum: [ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
+          description: 中选或报价时的实际方式，历史未标记的记录返回 null。
         quoteId:
           type: "string"
           format: "uuid"

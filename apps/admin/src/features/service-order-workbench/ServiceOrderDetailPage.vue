@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { methodLabel } from '../../../../../packages/service-methods/options'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -229,7 +230,8 @@ onMounted(() => {
         <el-descriptions :column="2" border>
           <el-descriptions-item label="合同金额"><strong>{{ formatMoney(order.amountMinor) }}</strong></el-descriptions-item>
           <el-descriptions-item label="工期">{{ order.quote.durationDays }} 天</el-descriptions-item>
-          <el-descriptions-item label="做法">{{ order.quote.method }}</el-descriptions-item>
+          <el-descriptions-item label="服务方式">{{ methodLabel(order.quote.serviceMethod) }}</el-descriptions-item>
+          <el-descriptions-item label="方案说明">{{ order.quote.method }}</el-descriptions-item>
           <el-descriptions-item label="排期">{{ order.quote.schedule }}</el-descriptions-item>
           <el-descriptions-item label="交付物" :span="2">{{ order.quote.deliverables }}</el-descriptions-item>
           <el-descriptions-item v-for="row in extras" :key="row.label" :label="row.label">{{ row.value }}</el-descriptions-item>

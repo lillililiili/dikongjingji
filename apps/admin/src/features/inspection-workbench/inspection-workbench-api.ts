@@ -1,3 +1,4 @@
+import type { ServiceMethod } from '../../../../../packages/service-methods/options'
 import type { ApiClient } from '@/core/http/api-client'
 import { registerErrorMessages } from '@/core/http/api-error'
 import type { Page } from '@/core/ui/use-paged-list'
@@ -164,6 +165,7 @@ export interface Reservation {
     providerId: string
     providerName: string
     amountMinor: number
+    serviceMethod?: ServiceMethod | null
     summary: string | null
     scope: string | null
     scheduleText?: string

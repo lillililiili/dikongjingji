@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { methodLabel, methodsFor } from '../../../../../packages/service-methods/options'
 import { ElMessage } from 'element-plus'
 import { computed, reactive, ref, watch } from 'vue'
 
@@ -31,6 +32,9 @@ const emit = defineEmits<{
 }>()
 
 const form = reactive<QuoteForm>({
+  type: 'INSPECTION',
+  preferredMethod: null,
+  serviceMethod: null,
   amountYuan: '',
   method: '',
   schedule: '',
@@ -148,9 +152,15 @@ async function submit(): Promise<void> {
             </span>
           </div>
         </el-form-item>
-        <el-form-item label="做法" required>
+        <el-form-item label="服务方式" required>
+          <span v-if="form.preferredMethod" data-testid="quote-method-fixed">{{ methodLabel(form.preferredMethod) }}</span>
+          <el-select v-else v-model="form.serviceMethod" placeholder="请选择服务方式" style="width: 240px" data-testid="quote-method">
+            <el-option v-for="code in methodsFor(form.type)" :key="code" :value="code" :label="methodLabel(code)" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="方案说明" required>
           <el-input v-model="form.method" :maxlength="QUOTE_LIMITS.method" show-word-limit
-                    placeholder="比如：四足巡检机器狗 + 可见光、红外双光云台" />
+                    placeholder="简述使用的设备或实施方案" />
         </el-form-item>
         <el-form-item label="排期" required>
           <el-input v-model="form.schedule" :maxlength="QUOTE_LIMITS.schedule" show-word-limit

@@ -1,3 +1,4 @@
+import type { ServiceMethod } from '../../../../../../../packages/service-methods/options'
 import type {
   BookingCodeLabel,
   BookingServiceSnapshot,
@@ -32,6 +33,7 @@ export interface InspectionDemandSource {
   providerId: string
   providerName: string
   amountMinor: number
+  serviceMethod?: ServiceMethod | null
   summary: string | null
   cityCode: string
   address: string | null

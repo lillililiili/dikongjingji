@@ -61,7 +61,7 @@ describe('需求报价弹窗', () => {
     showError.mockReset()
   })
 
-  it('做法、排期没填不提交；填齐后确认，按分提交并把新的需求交出去', async () => {
+  it('方案说明、排期没填不提交；填齐后确认，按分提交并把新的需求交出去', async () => {
     const next: ProviderDemand = { ...DEMAND, status: 'QUOTED' }
     const quote = vi.fn().mockResolvedValue(next)
     confirmAction.mockResolvedValue(true)
@@ -77,7 +77,7 @@ describe('需求报价弹窗', () => {
     await settle()
     button('提交报价').click()
     await settle()
-    expect(document.body.textContent).toContain('请填写做法')
+    expect(document.body.textContent).toContain('请填写方案说明')
     expect(quote).not.toHaveBeenCalled()
 
     const fields = inputs()
@@ -89,7 +89,7 @@ describe('需求报价弹窗', () => {
 
     expect(confirmAction).toHaveBeenCalledTimes(1)
     expect(quote).toHaveBeenCalledWith('d-1', expect.objectContaining({
-      amountMinor: 880000, method: '多旋翼航拍', schedule: '确认后一周内', durationDays: 1, deliverables: '成片剪辑',
+      amountMinor: 880000, serviceMethod: 'UAV_AERIAL', method: '多旋翼航拍', schedule: '确认后一周内', durationDays: 1, deliverables: '成片剪辑',
     }))
     expect(wrapper.emitted('changed')?.[0]).toEqual([next])
     wrapper.unmount()

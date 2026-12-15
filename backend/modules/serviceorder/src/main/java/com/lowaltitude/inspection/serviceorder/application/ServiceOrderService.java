@@ -166,7 +166,7 @@ public class ServiceOrderService {
                 opening.title(), opening.cityCode(), opening.cityName(), opening.address(), opening.scope(),
                 opening.dueDate(), opening.amountMinor(), opening.method(), opening.schedule(), opening.durationDays(),
                 opening.deliverables(), opening.team(), opening.nightWork(), opening.reportHours(),
-                opening.archiveDays(), opening.firstVisitDate(), now, opening.sourceServiceId());
+                opening.archiveDays(), opening.firstVisitDate(), now, opening.sourceServiceId(), opening.serviceMethod());
         int sort = 0;
         for (OpeningLine line : lines) {
             mapper.insertLine(orderId, sort, line.name(), line.quantity(), line.unit(), line.unitAmountMinor(),
@@ -836,7 +836,7 @@ public class ServiceOrderService {
                 order.quoteId() == null ? null : new ServiceOrderQuoteView(order.quoteId(), order.quoteVersion(), order.quoteMethod(),
                         order.quoteSchedule(), order.quoteDurationDays(), order.quoteDeliverables(), order.quoteTeam(),
                         order.quoteNightWork(), order.quoteReportHours(), order.quoteArchiveDays(),
-                        order.quoteFirstVisitDate()),
+                        order.quoteFirstVisitDate(), order.serviceMethod()),
                 plan,
                 payment,
                 deliveries,

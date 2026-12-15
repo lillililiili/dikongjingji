@@ -80,6 +80,16 @@ describe('service order status wording', () => {
 })
 
 describe('service order page cards', () => {
+  it('shows the selected method only for a quoted service, including after a plan is issued', () => {
+    const current = orderIn('PLAN_PENDING')
+    const direct = { ...current, quote: null }
+    expect(describeServicePlanCard(direct).rows.map(row => row.key)).not.toContain('serviceMethod')
+    expect(describeServicePlanPage(direct).schedule.map(row => row.key)).not.toContain('serviceMethod')
+    const order = { ...current, quote: { ...current.quote!, serviceMethod: 'ON_SITE_REPAIR' as const } }
+    expect(describeServicePlanCard(order).rows[0]?.value).toBe('上门维护')
+    expect(describeServicePlanPage(order).schedule[1]?.value).toBe('上门维护')
+  })
+
   it('shows the plan card before and after the plan', () => {
     expect(describeServicePlanCard(orderIn('AWAITING_PLAN'))).toMatchObject({
       title: '服务方案', tag: { label: '待出方案', tone: 'ACTION' }, note: '服务商出方案后在这里核对并确认',
@@ -89,7 +99,8 @@ describe('service order page cards', () => {
       tag: { label: '待确认' },
       time: '11/23 10:00',
       rows: [
-        { key: 'method', label: '方式', value: '上门检测 + 寄修' },
+        { key: 'serviceMethod', label: '服务方式', value: '未标明' },
+        { key: 'method', label: '方案说明', value: '上门检测 + 寄修' },
         { key: 'schedule', label: '安排', value: '11/26 上门检测，约半天' },
         { key: 'terms', label: '交付约定', value: '检测后 48 小时内交付维修记录、更换件保留旧件' },
       ],
@@ -160,7 +171,7 @@ describe('plan page (PlanConfirm, one visit)', () => {
       ['上门检测', '4 台 × ¥590', '¥2,360'],
       ['更换件', '', '¥1,500'],
     ])
-    expect(view.schedule.map((row) => row.label)).toEqual(['范围', '方式', '安排', '地点'])
+    expect(view.schedule.map((row) => row.label)).toEqual(['范围', '服务方式', '方案说明', '安排', '地点'])
     expect(view.terms).toEqual(['检测后 48 小时内交付维修记录', '更换件保留旧件'])
     expect(view.payment.state).toBe('确认方案后支付')
     // A version-1 plan is "出具", later ones "更新".

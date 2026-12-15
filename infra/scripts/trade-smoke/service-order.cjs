@@ -39,7 +39,7 @@ async function upload(token, orderId, name, bytes) {
 
 const quoteBody = (overrides = {}) => ({
   amountMinor: AMOUNT,
-  method: '无人机航拍',
+  serviceMethod: 'UAV_AERIAL', method: '无人机航拍',
   schedule: '半天 · 11/28 进场',
   durationDays: 3,
   deliverables: '成片 1 条、照片 50 张',

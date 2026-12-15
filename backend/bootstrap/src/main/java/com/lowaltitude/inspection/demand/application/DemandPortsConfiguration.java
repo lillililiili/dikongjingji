@@ -109,7 +109,7 @@ public class DemandPortsConfiguration {
                 chosen.lines().stream()
                         .map(line -> new ServiceOrderViews.OpeningLine(line.name(), line.quantity(), line.unit(),
                                 line.unitAmountMinor(), line.amountMinor()))
-                        .toList(), chosen.sourceServiceId()));
+                        .toList(), chosen.sourceServiceId(), chosen.serviceMethod()));
     }
 
     @Bean

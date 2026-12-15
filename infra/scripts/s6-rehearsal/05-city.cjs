@@ -183,7 +183,7 @@ async function main() {
     type: 'AERIAL', cityCode: CITY_A, address: '演练地址', scope: 'S6 演练越权测试', dueDate: new Date(Date.now() + 10 * 86_400_000 + 8 * 3600_000).toISOString().slice(0, 10),
     deliverables: ['PHOTOS'], quoteScope: 'INVITE', invitedProviderIds: [YUNYI], submit: true } });
   const demandId = track(r.json?.demandId);
-  const quote = { amountMinor: 100000, method: '无人机航拍', schedule: '一天', durationDays: 1, deliverables: '照片', validUntil: iso(Date.now() + 3 * 86_400_000) };
+  const quote = { amountMinor: 100000, serviceMethod: 'UAV_AERIAL', method: '无人机航拍', schedule: '一天', durationDays: 1, deliverables: '照片', validUntil: iso(Date.now() + 3 * 86_400_000) };
   a = await call('GET', `/api/v1/provider/demands/${demandId}`, { token: operatorB.token });
   b = await call('PUT', `/api/v1/provider/demands/${demandId}/quote`, { token: operatorB.token, body: quote });
   step('C5 没被邀请的淄博商家看不到、也不能给这份需求报价', { req: 'GET / PUT quote /api/v1/provider/demands/{id}（淄博操作员）', expect: '404 或 403' }, demandId && denied(a) && denied(b), [r.status, a.status, b.status, b.json?.code]);

@@ -26,7 +26,7 @@ class InspectionDemandBookingServiceTest {
     private final CurrentSubject customer = new CurrentSubject(UUID.randomUUID(), Set.of("CUSTOMER"),
             UUID.randomUUID(), Set.of("inspection.reservation.create", "inspection.reservation.read.own"), 0);
     private final DemandBookingMapper.Quote quote =
-            new DemandBookingMapper.Quote(UUID.randomUUID(), 3, UUID.randomUUID(), "获选机构", 13500, "作业方法", "三天内进场", 1, "报告", null, null, null);
+            new DemandBookingMapper.Quote(UUID.randomUUID(), 3, UUID.randomUUID(), "获选机构", 13500, "ROBOT", "作业方法", "三天内进场", 1, "报告", null, null, null);
 
     private void chosen() {
         DemandMapper.DemandRow row = mock(DemandMapper.DemandRow.class);
@@ -47,6 +47,9 @@ class InspectionDemandBookingServiceTest {
     @Test
     void completesChosenQuoteWithoutConsultingAnyCatalogOrSlot() {
         chosen();
+        DemandMapper.DemandRow chosenRow = demands.lockDemand(customer.subjectId(), demandId);
+        when(demands.findDemand(customer.subjectId(), demandId)).thenReturn(chosenRow);
+        assertThat(service.preview(customer.subjectId(), demandId).serviceMethod()).isEqualTo("ROBOT");
         var site = site("作业地址");
         UUID id = UUID.randomUUID();
         when(links.lockEligibleProvider(quote.providerId())).thenReturn(true);

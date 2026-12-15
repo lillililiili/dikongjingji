@@ -6,15 +6,15 @@ import { API, apiLogin } from './support/trade-fixtures'
 
 test.use({ trace: 'off', screenshot: 'off' })
 
-// 只有航拍、测绘订单能派飞行作业（用户 2026-12-03 确认）。航拍覆盖在 service-flight.spec.ts 的完整跨端流程，
-// 测绘和不能派工的两类在同一个真实 API 上验证。
-for (const [type, title] of [
-  ['SURVEY', '园区航测外业采集'],
+// 航拍的完整跨端流程见 service-flight.spec.ts，测绘根据中选的实际方式决定。
+for (const [type, title, method] of [
+  ['SURVEY', '园区航测外业采集', 'UAV_SURVEY'],
+  ['SURVEY', '空地协同测绘', 'HYBRID_SURVEY'],
 ] as const) {
-  test(`已付款的 ${type} 服务可按实际需要安排飞行作业`, async ({ request }) => {
+  test(`已付款的 ${method} 服务可按实际需要安排飞行作业`, async ({ request }) => {
     test.setTimeout(90_000)
     const provider = (await apiLogin(request, 'dev-provider'))!
-    const { orderId, providerPath } = await createPaidFlightOrder(request, provider, type)
+    const { orderId, providerPath } = await createPaidFlightOrder(request, provider, type, method)
     const flightTasks = providerPath + '/flight-tasks'
     expect(await json(await request.get(flightTasks, { headers: provider.headers }))).toEqual({ items: [] })
     const pilot = await createPilot(request, provider)
@@ -35,13 +35,14 @@ for (const [type, title] of [
 }
 
 for (const [type, title] of [
+  ['SURVEY', '纯地面测绘'],
   ['MAINTENANCE', '维修后的试飞确认'],
   ['TECH_SUPPORT', '现场操作带飞'],
 ] as const) {
   test(`已付款的 ${type} 服务不能安排飞行作业`, async ({ request }) => {
     test.setTimeout(90_000)
     const provider = (await apiLogin(request, 'dev-provider'))!
-    const { providerPath } = await createPaidFlightOrder(request, provider, type)
+    const { providerPath } = await createPaidFlightOrder(request, provider, type, 'GROUND_SURVEY')
     const flightTasks = providerPath + '/flight-tasks'
     const refused = await request.post(flightTasks, {
       headers: { ...provider.headers, 'Idempotency-Key': randomUUID() },

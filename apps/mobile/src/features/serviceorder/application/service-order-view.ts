@@ -1,3 +1,4 @@
+import { methodLabel } from '../../../../../../packages/service-methods/options'
 import type {
   ServiceOrder,
   ServiceOrderDelivery,
@@ -195,6 +196,14 @@ export function servicePlanTag(order: ServiceOrder): { label: string; tone: Serv
   return isClosed(order.status) ? { label: '已取消', tone: 'MUTED' } : { label: '待确认', tone: 'ACTION' }
 }
 
+function quoteMethodRows(order: ServiceOrder): ServiceOrderRow[] {
+  if (!order.quote) return []
+  return [
+    { key: 'serviceMethod', label: '服务方式', value: methodLabel(order.quote.serviceMethod) },
+    { key: 'method', label: '方案说明', value: order.quote.method ?? '' },
+  ]
+}
+
 // 服务方案 on the order page: 方式, 安排 (the plan's schedule, or the quote's before a plan) and 交付约定.
 export function describeServicePlanCard(order: ServiceOrder): ServicePlanCardView {
   const plan = order.plan
@@ -212,7 +221,7 @@ export function describeServicePlanCard(order: ServiceOrder): ServicePlanCardVie
       tag,
       time: '',
       rows: [
-        { key: 'method', label: '方式', value: order.quote?.method ?? '' },
+        ...quoteMethodRows(order),
         { key: 'quote', label: '报价', value: `方案 v${order.quote?.quoteVersion} · ${formatServiceAmount(order.amountMinor)}` },
       ].filter((row) => row.value),
       note: isClosed(order.status) ? null : '服务商出方案后在这里核对并确认',
@@ -223,7 +232,7 @@ export function describeServicePlanCard(order: ServiceOrder): ServicePlanCardVie
     tag,
     time: formatServiceInstant(plan.confirmedAt ?? plan.issuedAt),
     rows: [
-      { key: 'method', label: '方式', value: order.quote?.method ?? '' },
+      ...quoteMethodRows(order),
       { key: 'schedule', label: '安排', value: plan.schedule },
       { key: 'terms', label: '交付约定', value: plan.terms.join('、') },
     ].filter((row) => row.value),
@@ -404,7 +413,7 @@ export function describeServicePlanPage(order: ServiceOrder): ServicePlanPageVie
     total: formatServiceAmount(plan?.amountMinor ?? order.amountMinor),
     schedule: [
       { key: 'scope', label: '范围', value: order.scope },
-      { key: 'method', label: '方式', value: order.quote?.method ?? '' },
+      ...quoteMethodRows(order),
       { key: 'schedule', label: '安排', value: plan?.schedule ?? order.quote?.schedule ?? '' },
       { key: 'place', label: '地点', value: [order.cityName, order.address].filter(Boolean).join(' ') },
       { key: 'note', label: '说明', value: plan?.note ?? '' },

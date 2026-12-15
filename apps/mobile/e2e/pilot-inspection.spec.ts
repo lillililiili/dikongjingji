@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { openSignedIn, randomPhone } from './support/account-fixtures'
+import { acceptFixtureAgreements } from './support/consent'
+import { openSignedIn, randomPhone, signUpByApi } from './support/account-fixtures'
 import { createPilot, createPilotReservation, createPilotTestOrder, json, payInspectionNode, publishAndAcceptInspection } from './support/inspection-fulfillment'
 import { testAdmin, testMobile, testOrigin } from './support/test-stack'
-import { API, MERCHANT, apiLogin, devPassword, type Session } from './support/trade-fixtures'
+import { API, CITY, MERCHANT, apiLogin, devPassword, type Session } from './support/trade-fixtures'
 
 test.use({ trace: 'off', screenshot: 'off' })
 test.describe.configure({ timeout: 180_000 })
@@ -19,6 +20,8 @@ async function operatorPage(page: Page) {
   await page.locator('input[autocomplete=username]').fill('dev-provider')
   await page.locator('input[autocomplete=current-password]').fill(devPassword())
   await page.locator('form').getByRole('button', { name: '登录' }).click()
+  // 登录页的 redirect 参数也以 /workbench/pilots 结尾，等工作台加载后再打开订单。
+  await expect(page.getByRole('button', { name: '开通飞手账号' })).toBeVisible()
   await expect(page).toHaveURL(/workbench\/pilots$/)
 }
 
@@ -193,3 +196,89 @@ test('两人同时接单、跨机构隔离、临期开工退单与改期、停�
   expect(cancelled).toBeTruthy()
   expect(cancelled.visitId ?? null).toBeNull()
 })
+
+for (const [serviceMethod, label, preferred] of [
+  ['ROBOT', '机器人（含机器狗）', undefined],
+  ['UAV', '无人机', undefined],
+  ['UAV_ROBOT', '无人机＋机器人协同', undefined],
+  ['ROBOT', '机器人（含机器狗）', 'ROBOT'],
+] as const) {
+  test('中选方式决定飞手派工，不能从方案说明推断 ' + serviceMethod + (preferred ? ' 旧需求' : ' 客户未指定'), async ({ request, page }) => {
+    const provider = (await apiLogin(request, 'dev-provider'))!
+    const buyer = await signUpByApi(request, randomPhone())
+    await acceptFixtureAgreements(request, buyer.headers)
+    const pilot = await createPilot(request, provider)
+    const post = (type: string, method?: string) => request.post(API + '/api/v1/demands', {
+      headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() },
+      data: { submit: true, type, serviceMethod: method, cityCode: CITY, address: '东营测试园区',
+        longitude: 118.5, latitude: 37.4, scope: '设备巡检', deliverables: ['INSPECTION_REPORT'] },
+    })
+    expect((await post('MAINTENANCE', 'UAV')).status()).toBe(400)
+    const demand = await json(await post('INSPECTION', preferred))
+    expect(demand.serviceMethod ?? null).toBe(preferred ?? null)
+    const validUntil = new Date(Date.now() + 36 * 3_600_000).toISOString()
+    const quote = (actual?: string) => request.put(API + '/api/v1/provider/demands/' + demand.demandId + '/quote', {
+      headers: provider.headers,
+      data: { amountMinor: 20000, serviceMethod: actual, method: '检查停放的无人机', schedule: '三天内进场',
+        durationDays: 1, deliverables: '巡检报告', validUntil },
+    })
+    expect((await quote()).status()).toBe(400)
+    expect((await quote(preferred ? 'UAV' : 'ON_SITE_REPAIR')).status()).toBe(400)
+    const { myQuote } = await json(await quote(serviceMethod))
+    expect(myQuote.serviceMethod).toEqual(serviceMethod)
+    const path = API + '/api/v1/demands/' + demand.demandId
+    const current = await json(await request.get(path, { headers: buyer.headers }))
+    await json(await request.post(path + '/choice', {
+      headers: { ...buyer.headers, 'If-Match': '"' + current.version + '"' },
+      data: { quoteId: myQuote.quoteId, quoteVersion: myQuote.version },
+    }))
+    const r = await json(await request.post(API + '/api/v1/inspection/demand-fulfillments/' + demand.demandId, {
+      headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() },
+      data: { location: { address: '验收作业点', longitude: 118.5, latitude: 37.4 }, contact: { name: '张工', mobile: '13800000000' } },
+    }))
+    const date = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10)
+    const plan = await json(await request.post(API + '/api/v1/provider/inspection/reservations/' + r.id + '/plans', {
+      headers: command(provider, r.version), data: {
+        providerId: r.providerId, validUntil, paymentMode: 'NONE', visits: [{ plannedDate: date, arrivalTime: '14:00' }],
+        summary: '设备巡检', scopeSummary: '检查设备', serviceMethods: [{ code: 'THERMAL', label: '红外巡检' }],
+        deliveryTerms: { reportDueHours: 24, mediaRetentionDays: 90 }, currency: 'CNY',
+        planItems: [{ code: 'THERMAL', name: '设备检查', quantity: 1, unit: '组', unitPriceMinor: 20000 }],
+        deliverables: [{ code: 'REPORT', name: '检查报告', fileType: 'INSPECTION_REPORT' }],
+      },
+    }))
+    expect(plan.serviceMethods.map((method: { code: string }) => method.code)).toEqual([serviceMethod, 'THERMAL'])
+    const order = await json(await request.post(API + '/api/v1/inspection/plans/' + plan.id + '/confirm', {
+      headers: command(buyer, plan.version), data: { agreementVersion: 'inspection-plan-v2', agreementAccepted: true },
+    }))
+    const visit = order.visits[0]
+    const visitPath = API + '/api/v1/provider/inspection/service-orders/' + order.id + '/visits/' + visit.id
+    const scheduled = await json(await request.put(visitPath + '/schedule', {
+      headers: command(provider, visit.version), data: { plannedStartAt: date + 'T14:00:00+08:00' },
+    }))
+    const flying = serviceMethod !== 'ROBOT'
+    for (const url of [tasks, API + '/api/v1/pilot/tasks']) {
+      const hall = await json(await request.get(url, { headers: pilot.session.headers, params: { scope: 'HALL', page: 1, pageSize: 100 } }))
+      expect(hall.items.some((item: { visitId: string }) => item.visitId === visit.id)).toBe(flying)
+    }
+    await operatorPage(page)
+    const assignments = await json(await request.get(
+      API + '/api/v1/provider/inspection/service-orders/' + order.id + '/visit-pilots', { headers: provider.headers },
+    ))
+    expect(assignments.items.some((item: { visitId: string }) => item.visitId === visit.id)).toBe(flying)
+    await page.goto(testAdmin + '/workbench/inspection/' + r.id)
+    await expect(page.getByTestId('inspection-demand-source')).toContainText(label)
+    await expect(page.getByRole('button', { name: '开始巡检', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '指定飞手' })).toHaveCount(flying ? 1 : 0)
+    const detail = tasks + '/' + visit.id
+    if (flying) {
+      const task = await json(await request.get(detail, { headers: pilot.session.headers }))
+      expect((await request.post(detail + '/claim', { headers: command(pilot.session, task.version) })).ok()).toBe(true)
+    } else {
+      expect((await request.get(detail, { headers: pilot.session.headers })).status()).toBe(404)
+      expect((await request.post(detail + '/claim', { headers: command(pilot.session, scheduled.version) })).status()).toBe(404)
+      expect((await request.put(visitPath + '/pilot', {
+        headers: command(provider, scheduled.version), data: { pilotId: pilot.id },
+      })).status()).toBe(409)
+    }
+  })
+}

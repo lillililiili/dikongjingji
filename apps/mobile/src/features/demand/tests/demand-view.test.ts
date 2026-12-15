@@ -72,6 +72,12 @@ describe('demand list cards', () => {
 })
 
 describe('quotes and comparison', () => {
+  it('asks the provider to complete an active legacy quote without guessing from its wording', () => {
+    const view = describeDemandQuote(quoteOf({ serviceMethod: null, method: '无人机', choosable: false }))
+    expect(view.statusTag).toBe('待服务商补充服务方式')
+    expect(view.rows[0]).toEqual({ label: '服务方式', value: '未标明' })
+  })
+
   it('labels the three sorts', () => {
     expect(DEMAND_SORT_LABELS).toEqual({ ALL: '综合', PRICE: '总价', DURATION: '交付周期' })
   })
@@ -81,7 +87,8 @@ describe('quotes and comparison', () => {
     expect(view.price).toBe('¥18,600')
     expect(view.statusTag).toBeNull()
     expect(view.rows).toEqual([
-      { label: '方式', value: '无人机 + 机器狗' },
+      { label: '服务方式', value: '无人机＋机器人协同' },
+      { label: '方案说明', value: '无人机 + 机器狗' },
       { label: '排期', value: '共 6 次 · 11/25 首次进场' },
       { label: '工期', value: '90 天' },
       { label: '交付物', value: '巡检报告、隐患清单' },
@@ -104,11 +111,12 @@ describe('quotes and comparison', () => {
       quoteOf(),
       quoteOf({ quoteId: 'q2', provider: { providerId: 'p2', name: '黄河口飞服', certificationLabel: null, qualificationReviewed: true }, version: 1, amountMinor: 1_520_000, status: 'EXPIRED', choosable: false }),
     ])
-    expect(rows.map((row) => row.label)).toEqual(['总价', '方案版本', '资质', '方式', '排期', '工期', '交付物', '有效期', '状态'])
+    expect(rows.map((row) => row.label)).toEqual(['总价', '方案版本', '资质', '服务方式', '方案说明', '排期', '工期', '交付物', '有效期', '状态'])
     expect(rows[0]).toEqual({ label: '总价', cells: ['¥18,600', '¥15,200'], price: true })
     // R6-4: a reviewed provider reads 已审核 (PlanCompare board); the others keep their own label.
     expect(rows[2].cells).toEqual(['企业认证', '已审核'])
-    expect(rows[8].cells).toEqual(['可选择', '已过有效期'])
+    expect(rows.find(row => row.label === '服务方式')?.cells).toEqual(['无人机＋机器人协同', '无人机＋机器人协同'])
+    expect(rows.find(row => row.label === '状态')?.cells).toEqual(['可选择', '已过有效期'])
   })
 
   it('summarises the demand above the quotes', () => {
@@ -145,6 +153,7 @@ describe('a submitted demand read-only', () => {
     expect(facts).toEqual([
       { label: '服务类型', value: '设备维护' },
       { label: '服务地点', value: '东营市 · 东营经济技术开发区' },
+      { label: '服务方式', value: '不限，由服务商推荐' },
       { label: '设备情况', value: '巡检机器狗 2 台' },
       { label: '期望完成', value: '11/30 前' },
       { label: '预算区间', value: '1 万–2 万元' },

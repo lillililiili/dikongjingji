@@ -1,9 +1,10 @@
 openapi: 3.1.0
 info:
   title: Inspection Service Flow API
-  version: 2.14.0
+  version: 2.15.0
   description: >-
     巡检预约、方案确认、多次巡检履约、按次交付和验收的正式契约。
+    2.15.0 需求履约及预约来源返回中选报价的服务方式，与方案说明分开展示。旧报价缺少方式时保留为空。
     2.14.0 服务商发布方案或进场安排时按单选择线下结算或在线支付。已发布的付款节点随版本保存，确认后不能更改。
     2.13.0 巡检需求按中选报价建立履约单，补齐现场资料后由服务商安排进场。
     2.12.0 新建预约复用当前账号确认的两份有效协议，客户端无需传入确认字段。
@@ -1633,7 +1634,8 @@ components:
         providerId: { type: string, format: uuid }
         providerName: { type: string }
         amountMinor: { type: integer, format: int64, description: 中选报价总额（分） }
-        summary: { type: string, description: 中选报价中的服务方式 }
+        serviceMethod: { type: [string, "null"], enum: [UAV, ROBOT, UAV_ROBOT, null], description: 中选报价锁定的服务方式 }
+        summary: { type: string, description: 中选报价的方案说明 }
         scheduleText: { type: string }
         durationDays: { type: integer }
         deliverablesText: { type: string }
@@ -2062,6 +2064,7 @@ components:
           maxLength: 120
         serviceMethods:
           type: array
+          description: 有结构化中选报价的巡检按报价锁定服务方式，允许补充 THERMAL 红外热成像和 MANUAL_REVIEW 人工复核，其他方式不接受。直接预约和旧版报价保留原规则。
           maxItems: 10
           items:
             $ref: "#/components/schemas/CodeLabel"

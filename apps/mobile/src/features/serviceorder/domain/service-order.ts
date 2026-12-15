@@ -1,3 +1,4 @@
+import type { ServiceMethod } from '../../../../../../packages/service-methods/options'
 // 通用服务订单来自中选报价或目录直接预约，金额、办理状态和可执行操作来自服务端。
 // 契约见 contracts/openapi-service-order.yaml。
 
@@ -51,6 +52,7 @@ export interface ServiceOrderLine {
 export interface ServiceOrderQuote {
   quoteId: string
   quoteVersion: number
+  serviceMethod?: ServiceMethod | null
   method: string
   schedule: string
   durationDays: number

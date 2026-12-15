@@ -159,7 +159,7 @@ class DemandControllerTest {
                 new CurrentIdentity("ENTERPRISE", selectedBuyer, "东营示例物流公司", "MEMBER"));
         DemandDraft expected = new DemandDraft("INSPECTION", "370500", "东营经济技术开发区", "约 1.2 平方公里",
                 "2026-11-30", 1_000_000L, 2_000_000L, List.of("INSPECTION_REPORT", "HAZARD_LIST"), "夜间不作业",
-                "INVITE", List.of(PROVIDER), null, null, null, false);
+                "INVITE", List.of(PROVIDER), null, null, null, false, null);
         when(service.create(SUBJECT, new DemandPublisher(selectedBuyer, "东营示例物流公司"), KEY, expected, true))
                 .thenReturn(new DemandCreated(demand(DemandStatus.OPEN, 1), true));
 
@@ -175,7 +175,7 @@ class DemandControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(header().string("ETag", "\"1\""))
                 .andExpect(jsonPath("$.sourceService").isEmpty())
-                .andExpect(jsonPath("$.length()").value(33))
+                .andExpect(jsonPath("$.length()").value(34))
                 .andExpect(jsonPath("$.demandId").value(DEMAND.toString()))
                 .andExpect(jsonPath("$.status").value("OPEN"))
                 .andExpect(jsonPath("$.closeReason").doesNotExist())
@@ -268,7 +268,7 @@ class DemandControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("ETag", "\"3\""));
         verify(service).updateDraft(SUBJECT, DEMAND, new DemandDraft("SURVEY", null, null, null, null, null, null,
-                List.of("POINT_CLOUD"), null, null, null, null, null, null, false));
+                List.of("POINT_CLOUD"), null, null, null, null, null, null, false, null));
         mockMvc.perform(post("/api/v1/demands/" + DEMAND + "/submit").principal(customer))
                 .andExpect(status().isOk())
                 .andExpect(header().string("ETag", "\"4\""));
@@ -301,7 +301,7 @@ class DemandControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.demandVersion").value(5))
                 .andExpect(jsonPath("$.sort").value("PRICE"))
-                .andExpect(jsonPath("$.items[0].length()").value(19))
+                .andExpect(jsonPath("$.items[0].length()").value(20))
                 .andExpect(jsonPath("$.items[0].quoteId").value(QUOTE.toString()))
                 .andExpect(jsonPath("$.items[0].provider.name").value("云翼科技"))
                 .andExpect(jsonPath("$.items[0].provider.certificationLabel").value("企业认证"))
@@ -366,18 +366,18 @@ class DemandControllerTest {
     void providersQuoteAsTheirOrganizationAndNeverSeeThePublisher() throws Exception {
         OffsetDateTime validUntil = OffsetDateTime.parse("2026-11-26T02:00:00Z");
         when(service.submitQuote(PROVIDER, OPERATOR, DEMAND, new QuoteDraft(1_860_000L, "无人机 + 机器狗",
-                "共 6 次 · 11/02 首次进场", 90, "巡检报告、隐患清单", validUntil))).thenReturn(providerDemand());
+                "共 6 次 · 11/02 首次进场", 90, "巡检报告、隐患清单", validUntil, null, null, null, null, null, null, "UAV_ROBOT"))).thenReturn(providerDemand());
 
         mockMvc.perform(put("/api/v1/provider/demands/" + DEMAND + "/quote").principal(operator)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"amountMinor":1860000,"method":"无人机 + 机器狗","schedule":"共 6 次 · 11/02 首次进场",
+                                {"amountMinor":1860000,"serviceMethod":"UAV_ROBOT","method":"无人机 + 机器狗","schedule":"共 6 次 · 11/02 首次进场",
                                  "durationDays":90,"deliverables":"巡检报告、隐患清单","validUntil":"2026-11-26T10:00:00+08:00"}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("ETag"))
                 .andExpect(jsonPath("$.sourceService").isEmpty())
-                .andExpect(jsonPath("$.length()").value(20))
+                .andExpect(jsonPath("$.length()").value(21))
                 .andExpect(jsonPath("$.publisher").doesNotExist())
                 .andExpect(jsonPath("$.invited").value(false))
                 .andExpect(jsonPath("$.myQuote.version").value(2))
@@ -488,7 +488,7 @@ class DemandControllerTest {
                 NOW,
                 version,
                 null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     private static DemandQuoteView quote() {
@@ -497,7 +497,7 @@ class DemandControllerTest {
                 "巡检报告、隐患清单", NOW.plusDays(7), NOW, NOW.plusHours(1), true,
                 List.of(new DemandQuoteLineView("无人机巡检", 6, "次", 180_000L, 1_080_000L),
                         new DemandQuoteLineView("报告与隐患跟踪", null, null, null, 780_000L)),
-                "东营本地", "机器狗夜巡", 48, 90, LocalDate.parse("2026-11-25"));
+                "东营本地", "机器狗夜巡", 48, 90, LocalDate.parse("2026-11-25"), "UAV_ROBOT");
     }
 
     private static ProviderDemandView providerDemand() {
@@ -507,7 +507,7 @@ class DemandControllerTest {
                 NOW, NOW.plusHours(72), true,
                 new ProviderQuoteView(QUOTE, 2, DemandQuoteStatus.ACTIVE, 1_860_000, "无人机 + 机器狗",
                         "共 6 次 · 11/02 首次进场", 90, "巡检报告、隐患清单", NOW.plusDays(7), NOW, NOW.plusHours(1),
-                        List.of(), null, null, null, null, null), null, null);
+                        List.of(), null, null, null, null, null, "UAV_ROBOT"), null, null, null);
     }
 
     private static TestingAuthenticationToken signedIn(UUID subjectId, UUID organizationId, String role) {

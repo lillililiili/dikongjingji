@@ -47,6 +47,7 @@ export function quoteOf(overrides: Partial<DemandQuote> = {}): DemandQuote {
     version: 2,
     status: 'ACTIVE',
     amountMinor: 1_860_000,
+    serviceMethod: 'UAV_ROBOT',
     method: '无人机 + 机器狗',
     schedule: '共 6 次 · 11/25 首次进场',
     durationDays: 90,

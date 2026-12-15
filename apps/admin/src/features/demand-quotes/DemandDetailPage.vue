@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { methodLabel, fixedMethod } from '../../../../../packages/service-methods/options'
 import { ElMessage } from 'element-plus'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -109,6 +110,7 @@ onMounted(() => {
         <h3 class="title">需求内容</h3>
         <el-descriptions :column="2" border>
           <el-descriptions-item v-if="demand.sourceService" label="询价服务" :span="2">{{ demand.sourceService.title }}</el-descriptions-item>
+          <el-descriptions-item label="服务方式" :span="2">{{ methodLabel(demand.serviceMethod ?? fixedMethod(demand.type), '不限，由服务商推荐') }}</el-descriptions-item>
           <el-descriptions-item label="地点" :span="2">{{ demand.cityName }}{{ demand.address }}</el-descriptions-item>
           <el-descriptions-item label="范围" :span="2">{{ demand.scope }}</el-descriptions-item>
           <el-descriptions-item label="预算">{{ budgetLabel(demand) }}</el-descriptions-item>
@@ -135,6 +137,8 @@ onMounted(() => {
         </p>
 
         <h3 class="title">本机构的报价</h3>
+        <el-alert v-if="demand.myQuote?.status === 'ACTIVE' && !demand.myQuote.serviceMethod"
+                  title="请修改报价并补充服务方式，客户才能选定此报价。" type="warning" :closable="false" />
         <el-empty v-if="!demand.myQuote" description="还没有报价" :image-size="60" />
         <el-descriptions v-else :column="2" border>
           <el-descriptions-item label="状态">
@@ -142,7 +146,8 @@ onMounted(() => {
             <span class="muted">第 {{ demand.myQuote.version }} 版</span>
           </el-descriptions-item>
           <el-descriptions-item label="报价">{{ formatMoney(demand.myQuote.amountMinor) }}</el-descriptions-item>
-          <el-descriptions-item label="做法">{{ demand.myQuote.method }}</el-descriptions-item>
+          <el-descriptions-item label="服务方式">{{ methodLabel(demand.myQuote.serviceMethod) }}</el-descriptions-item>
+          <el-descriptions-item label="方案说明">{{ demand.myQuote.method }}</el-descriptions-item>
           <el-descriptions-item label="排期">{{ demand.myQuote.schedule }}</el-descriptions-item>
           <el-descriptions-item label="工期">{{ demand.myQuote.durationDays }} 天</el-descriptions-item>
           <el-descriptions-item label="有效期至">{{ formatDateTime(demand.myQuote.validUntil) }}</el-descriptions-item>

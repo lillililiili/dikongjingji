@@ -251,6 +251,7 @@ export function toServiceOrder(dto: ServiceOrderDto): ServiceOrder {
     quote: quote ? {
       quoteId: quote?.quoteId ?? '',
       quoteVersion: quote?.quoteVersion ?? 1,
+      serviceMethod: quote.serviceMethod ?? null,
       method: quote?.method ?? '',
       schedule: quote?.schedule ?? '',
       durationDays: quote?.durationDays ?? 0,

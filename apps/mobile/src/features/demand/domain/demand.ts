@@ -1,3 +1,5 @@
+import type { ServiceMethod } from '../../../../../../packages/service-methods/options'
+
 // Mirrors contracts/openapi-demand.yaml 1.3.0 (1.0.0 was step F1, docs/redesign/03-App实现任务计划.md §22;
 // 1.1.0 adds qualificationReviewed to providers, R6-4; 1.3.0 adds the quote lines and comparison
 // items, the service order a choice makes and the list counts, S4-3 and S4-4, §28).
@@ -163,6 +165,7 @@ export interface DemandSourceService {
 }
 
 export interface Demand {
+  serviceMethod?: ServiceMethod | null
   sourceService?: DemandSourceService | null
   demandId: string
   status: DemandStatus
@@ -219,6 +222,7 @@ export interface DemandQuoteLine {
 }
 
 export interface DemandQuote {
+  serviceMethod?: ServiceMethod | null
   quoteId: string
   provider: { providerId: string; name: string; certificationLabel: string | null; qualificationReviewed: boolean }
   // 方案 v2; sent back as quoteVersion when choosing.
@@ -268,6 +272,7 @@ export interface DemandQuoteList {
 
 // What the page sends for a new demand or a draft (the contract's Create/UpdateDemandRequest).
 export interface DemandDraftInput {
+  serviceMethod?: ServiceMethod | null
   sourceServiceId?: string
   clearSourceService?: boolean
   type: DemandType

@@ -1,3 +1,4 @@
+import * as serviceMethods from '../../../../../../packages/service-methods/options'
 import * as demandView from '../../demand/application/demand-view'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
@@ -37,6 +38,7 @@ function mountPage(source: string, filename: string): BackPressHandler {
   let backPressHandler: BackPressHandler | undefined
   const dependencies: Record<string, unknown> = {
     vue: Vue,
+    '../../../../../../../../packages/service-methods/options': serviceMethods,
     // Step G1: customer service and its preview flag (off: the pages keep their notices).
     '@/features/demand/application/demand-view': demandView,
     '@/features/support/application/support-entry': { openSupportChat: () => undefined },

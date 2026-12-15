@@ -57,7 +57,7 @@ public final class DemandProviderController {
         return service.submitQuote(subject.organizationId(), subject.subjectId(), demandId, new QuoteDraft(
                 request.amountMinor(), request.method(), request.schedule(), request.durationDays(),
                 request.deliverables(), request.validUntil(), lines, request.team(), request.nightWork(),
-                request.reportHours(), request.archiveDays(), request.firstVisitDate()));
+                request.reportHours(), request.archiveDays(), request.firstVisitDate(), request.serviceMethod()));
     }
 
     /** 撤回报价（选定之前）。 */
@@ -84,7 +84,8 @@ public final class DemandProviderController {
             String nightWork,
             Integer reportHours,
             Integer archiveDays,
-            String firstVisitDate
+            String firstVisitDate,
+            String serviceMethod
     ) {
     }
 

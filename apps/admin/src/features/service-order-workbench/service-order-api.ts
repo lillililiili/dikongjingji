@@ -1,3 +1,4 @@
+import type { ServiceMethod } from '../../../../../packages/service-methods/options'
 import type { ApiClient } from '@/core/http/api-client'
 import type { Page } from '@/core/ui/use-paged-list'
 import type { QuoteExtras, QuoteLine } from '@/features/demand-quotes/quote-lines'
@@ -35,6 +36,7 @@ export interface ServiceOrderProvider {
 export interface ServiceOrderQuote extends QuoteExtras {
   quoteId: string
   quoteVersion: number
+  serviceMethod?: ServiceMethod | null
   method: string
   schedule: string
   durationDays: number

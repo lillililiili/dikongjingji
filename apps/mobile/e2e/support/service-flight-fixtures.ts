@@ -15,6 +15,7 @@ export async function createPaidFlightOrder(
   request: APIRequestContext,
   provider: Session,
   type: 'AERIAL' | 'SURVEY' | 'MAINTENANCE' | 'TECH_SUPPORT' = 'AERIAL',
+  surveyMethod = 'UAV_SURVEY',
 ) {
   const work = {
     AERIAL: { scope: '园区宣传片素材采集', deliverable: 'PHOTOS', result: '影像资料' },
@@ -31,6 +32,7 @@ export async function createPaidFlightOrder(
   const demandPath = API + '/api/v1/demands/' + demand.demandId
   await json(await request.put(API + '/api/v1/provider/demands/' + demand.demandId + '/quote', {
     headers: provider.headers, data: {
+      serviceMethod: { AERIAL: 'UAV_AERIAL', SURVEY: surveyMethod, MAINTENANCE: 'ON_SITE_REPAIR', TECH_SUPPORT: 'REMOTE_SUPPORT' }[type],
       amountMinor: 10000, method: work.scope, schedule: '半天', durationDays: 1, deliverables: work.result,
       validUntil: new Date(Date.now() + 5 * 86_400_000).toISOString(),
       lines: [{ name: work.scope, amountMinor: 10000 }],

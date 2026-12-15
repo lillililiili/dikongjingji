@@ -22,6 +22,7 @@ function line(overrides: Partial<LineForm> = {}): LineForm {
 function form(overrides: Partial<QuoteForm> = {}): QuoteForm {
   return {
     amountYuan: '',
+    type: 'INSPECTION', preferredMethod: null, serviceMethod: 'UAV',
     method: '无人机巡检',
     schedule: '确认后 3 天内进场',
     durationDays: 5,

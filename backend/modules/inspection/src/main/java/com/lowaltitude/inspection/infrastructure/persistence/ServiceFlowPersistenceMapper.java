@@ -14,8 +14,10 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 public interface ServiceFlowPersistenceMapper {
-    @Select("SELECT amount_minor FROM demand_inspection_booking WHERE reservation_id = #{reservationId}")
-    Optional<Long> chosenDemandAmount(@Param("reservationId") UUID reservationId);
+    record ChosenDemandRow(long amountMinor, String serviceMethod) { }
+
+    @Select("SELECT amount_minor, service_method FROM demand_inspection_booking WHERE reservation_id = #{reservationId}")
+    Optional<ChosenDemandRow> chosenDemandTerms(@Param("reservationId") UUID reservationId);
 
 
     @Select("""
@@ -549,10 +551,12 @@ public interface ServiceFlowPersistenceMapper {
                         FROM inspection_reservation_item i
                         WHERE i.reservation_id = r.id
                     ), '[]'::jsonb)
-                ),
+                ) || CASE WHEN b.demand_id IS NOT NULL THEN jsonb_build_object('quotedServiceMethod', b.service_method)
+                          ELSE '{}'::jsonb END,
                 0, #{actorId}, #{actorId}, #{createdAt}, #{createdAt}
             FROM inspection_service_plan p
             JOIN inspection_reservation r ON r.id = p.reservation_id
+            LEFT JOIN demand_inspection_booking b ON b.reservation_id = r.id
             WHERE p.id = #{planId}
             """)
     int insertServiceOrder(

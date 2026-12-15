@@ -40,8 +40,7 @@ class FlightTasks {
         }
     }
 
-    private static final java.util.Set<String> FLIGHT_ORDER_TYPES = java.util.Set.of("AERIAL", "SURVEY");
-    private record OrderHead(String type, ServiceOrderStatus status) {}
+    private record OrderHead(boolean flightEligible, ServiceOrderStatus status) {}
     private static final String SELECT = """
             SELECT f.*,o.type,o.status order_status,o.city_name,o.address,o.contact_name,o.quote_deliverables,
                    u.display_name pilot_name,u.status='DISABLED' pilot_disabled
@@ -65,7 +64,7 @@ class FlightTasks {
     public List<FlightTask> list(CurrentSubject actor, UUID orderId) {
         commands.manage(actor);
         order(actor, orderId, false);
-        List<Row> rows = db.query(SELECT + " WHERE o.provider_id=? AND f.order_id=? ORDER BY f.planned_start_at,f.id",
+        List<Row> rows = db.query(SELECT + " WHERE o.provider_id=? AND o.flight_eligible AND f.order_id=? ORDER BY f.planned_start_at,f.id",
                 this::map, actor.organizationId(), orderId);
         Map<UUID,List<PilotTasks.Event>> history = new HashMap<>();
         db.query("""
@@ -90,8 +89,8 @@ class FlightTasks {
         UUID id = UUID.randomUUID();
         UUID previous = commands.prior(actor, key, id, "FLIGHT_PUBLISH", orderId, body);
         if (previous != null) return forWorkbench(actor, orderId, previous);
-        if (!FLIGHT_ORDER_TYPES.contains(head.type())) {
-            throw PilotProblem.conflict("仅航拍、测绘等无人机飞行类服务订单支持派发飞行作业");
+        if (!head.flightEligible()) {
+            throw PilotProblem.conflict("仅航拍和涉及无人机的测绘订单支持派发飞行作业");
         }
         requireDispatchable(head.status());
         db.update("""
@@ -199,7 +198,7 @@ class FlightTasks {
         accounts.lockActive(actor);
         Row row = db.query(SELECT + """
                 WHERE f.id=? AND o.provider_id=? AND o.paid_at IS NOT NULL AND o.status NOT IN ('CANCELLED','TERMINATED')
-                  AND o.type IN ('AERIAL','SURVEY') AND f.status<>'CANCELLED' AND (f.pilot_id=? OR f.status='AVAILABLE')
+                  AND o.flight_eligible AND f.status<>'CANCELLED' AND (f.pilot_id=? OR f.status='AVAILABLE')
                 FOR SHARE OF f
                 """, this::map, id, actor.organizationId(), actor.subjectId()).stream().findFirst()
                 .orElseThrow(PlanResourceNotFoundException::new);
@@ -277,13 +276,13 @@ class FlightTasks {
     }
 
     private OrderHead order(CurrentSubject actor, UUID orderId, boolean lock) {
-        return db.query("SELECT type, status FROM service_order WHERE id=? AND provider_id=?" + (lock ? " FOR UPDATE" : ""),
-                (rs,n) -> new OrderHead(rs.getString(1), ServiceOrderStatus.valueOf(rs.getString(2))), orderId, actor.organizationId()).stream().findFirst()
+        return db.query("SELECT flight_eligible, status FROM service_order WHERE id=? AND provider_id=?" + (lock ? " FOR UPDATE" : ""),
+                (rs,n) -> new OrderHead(rs.getBoolean(1), ServiceOrderStatus.valueOf(rs.getString(2))), orderId, actor.organizationId()).stream().findFirst()
                 .orElseThrow(PlanResourceNotFoundException::new);
     }
 
     private Row task(CurrentSubject actor, UUID orderId, UUID id, boolean lock) {
-        return db.query(SELECT + " WHERE o.provider_id=? AND o.id=? AND f.id=?" + (lock ? " FOR UPDATE OF f" : ""),
+        return db.query(SELECT + " WHERE o.provider_id=? AND o.flight_eligible AND o.id=? AND f.id=?" + (lock ? " FOR UPDATE OF f" : ""),
                 this::map, actor.organizationId(), orderId, id).stream().findFirst()
                 .orElseThrow(PlanResourceNotFoundException::new);
     }

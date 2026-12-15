@@ -30,11 +30,13 @@ export interface NewFlightTask {
 
 export const FLIGHT_SERVICE_ORDER_TYPES: ReadonlyArray<ServiceOrder['type']> = ['AERIAL', 'SURVEY']
 
-export function isFlightServiceOrder(order: Pick<ServiceOrder, 'type'>): boolean {
-  return FLIGHT_SERVICE_ORDER_TYPES.includes(order.type)
+type DispatchSource = Pick<ServiceOrder, 'type'> & { quote?: Pick<NonNullable<ServiceOrder['quote']>, 'serviceMethod'> | null }
+
+export function isFlightServiceOrder(order: DispatchSource): boolean {
+  return FLIGHT_SERVICE_ORDER_TYPES.includes(order.type) && order.quote?.serviceMethod !== 'GROUND_SURVEY'
 }
 
-export function canDispatchFlightTasks(order: Pick<ServiceOrder, 'type' | 'status' | 'payment'>): boolean {
+export function canDispatchFlightTasks(order: DispatchSource & Pick<ServiceOrder, 'status' | 'payment'>): boolean {
   return isFlightServiceOrder(order)
     && Boolean(order.payment.paidAt)
     && ['AWAITING_START', 'IN_SERVICE', 'REWORK'].includes(order.status)

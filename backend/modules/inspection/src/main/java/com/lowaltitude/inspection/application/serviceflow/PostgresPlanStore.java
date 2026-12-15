@@ -48,8 +48,9 @@ final class PostgresPlanStore implements PlanStore {
     }
 
     @Override
-    public Optional<Long> chosenDemandAmount(UUID reservationId) {
-        return mapper.chosenDemandAmount(reservationId);
+    public Optional<ChosenDemandTerms> chosenDemandTerms(UUID reservationId) {
+        return mapper.chosenDemandTerms(reservationId)
+                .map(row -> new ChosenDemandTerms(row.amountMinor(), row.serviceMethod()));
     }
 
     @Override

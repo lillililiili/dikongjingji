@@ -101,7 +101,8 @@ record DemandView(
         UUID inspectionReservationId,
         Double longitude,
         Double latitude,
-        DemandPorts.InquiryService sourceService
+        DemandPorts.InquiryService sourceService,
+        String serviceMethod
 ) {
 }
 
@@ -132,7 +133,8 @@ record DemandQuoteView(
         String nightWork,
         Integer reportHours,
         Integer archiveDays,
-        LocalDate firstVisitDate
+        LocalDate firstVisitDate,
+        String serviceMethod
 ) {
 }
 
@@ -171,7 +173,8 @@ record ProviderQuoteView(
         String nightWork,
         Integer reportHours,
         Integer archiveDays,
-        LocalDate firstVisitDate
+        LocalDate firstVisitDate,
+        String serviceMethod
 ) {
 }
 
@@ -199,7 +202,8 @@ record ProviderDemandView(
         boolean quotingOpen,
         ProviderQuoteView myQuote,
         UUID inspectionReservationId,
-        DemandPorts.InquiryService sourceService
+        DemandPorts.InquiryService sourceService,
+        String serviceMethod
 ) {
 }
 
@@ -222,7 +226,8 @@ record DemandDraft(
         Double longitude,
         Double latitude,
         UUID sourceServiceId,
-        boolean clearSourceService
+        boolean clearSourceService,
+        String serviceMethod
 ) {
 }
 
@@ -241,13 +246,14 @@ record QuoteDraft(
         String nightWork,
         Integer reportHours,
         Integer archiveDays,
-        String firstVisitDate
+        String firstVisitDate,
+        String serviceMethod
 ) {
 
     QuoteDraft(Long amountMinor, String method, String schedule, Integer durationDays, String deliverables,
                OffsetDateTime validUntil) {
         this(amountMinor, method, schedule, durationDays, deliverables, validUntil, null, null, null, null, null,
-                null);
+                null, null);
     }
 }
 

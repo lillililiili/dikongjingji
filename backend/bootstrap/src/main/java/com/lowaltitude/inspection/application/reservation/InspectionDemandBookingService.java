@@ -35,7 +35,7 @@ public class InspectionDemandBookingService {
         Quote q = requireChosen(demand);
         return new Context(demand.id(), DemandType.INSPECTION.label() + "需求", demand.cityCode(), demand.address(),
                 demand.scopeText(), demand.note(), demand.dueDate(), q.quoteId(), q.quoteVersion(), q.providerId(),
-                q.providerName(), q.amountMinor(), q.summary(), demand.cityName(), q.longitude(), q.latitude(), q.scheduleText(), q.durationDays(), q.deliverablesText(), q.firstVisitDate(),
+                q.providerName(), q.amountMinor(), q.serviceMethod(), q.summary(), demand.cityName(), q.longitude(), q.latitude(), q.scheduleText(), q.durationDays(), q.deliverablesText(), q.firstVisitDate(),
                 demand.inspectionReservationId());
     }
 
@@ -98,7 +98,7 @@ public class InspectionDemandBookingService {
 
     public record Context(UUID demandId, String title, String cityCode, String address, String scope, String note,
                           LocalDate dueDate, UUID quoteId, int quoteVersion, UUID providerId, String providerName,
-                          long amountMinor, String summary, String cityName, Double longitude, Double latitude,
+                          long amountMinor, String serviceMethod, String summary, String cityName, Double longitude, Double latitude,
                           String scheduleText, int durationDays, String deliverablesText,
                           LocalDate firstVisitDate, UUID reservationId) { }
 

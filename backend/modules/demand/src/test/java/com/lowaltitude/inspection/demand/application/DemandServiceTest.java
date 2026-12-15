@@ -105,7 +105,7 @@ class DemandServiceTest {
     @Test
     void aDraftNeedsOnlyItsTypeAndIsRecordedUnderTheCustomerOrganization() {
         DemandCreated created = service.create(ACCOUNT, COMPANY, KEY, new DemandDraft(
-                " INSPECTION ", null, null, null, null, null, null, null, null, null, null, null, null, null, false), false);
+                " INSPECTION ", null, null, null, null, null, null, null, null, null, null, null, null, null, false, null), false);
 
         DemandView view = created.demand();
         assertThat(created.created()).isTrue();
@@ -377,6 +377,44 @@ class DemandServiceTest {
     }
 
     @Test
+    void typeAndPreferenceAreCheckedAtSaveQuoteAndSelection() {
+        assertInvalid(() -> create(with(draft("MAINTENANCE"), d -> d.serviceMethod = "UAV")));
+        var open = submitted(KEY, with(complete(), d -> d.serviceMethod = "ROBOT"));
+        assertThat(open.serviceMethod()).isEqualTo("ROBOT");
+        assertThat(service.readForProvider(YUNYI, open.demandId()).serviceMethod()).isEqualTo("ROBOT");
+        assertRejected(Error.IDEMPOTENCY_CONFLICT, () -> submitted(KEY, complete()));
+        assertInvalid(() -> quote(YUNYI, open.demandId(), 500));
+        assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), methodQuote("ON_SITE_REPAIR")));
+        service.submitQuote(YUNYI, OPERATOR, open.demandId(), methodQuote("ROBOT"));
+        var quotes = service.quotes(ACCOUNT, open.demandId(), null);
+        DemandQuoteView selected = quotes.items().getFirst();
+        assertThat(selected.serviceMethod()).isEqualTo("ROBOT");
+        service.choose(ACCOUNT, open.demandId(), quotes.demandVersion(), selected.quoteId(), selected.version());
+        assertRejected(Error.QUOTE_LOCKED, () -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), methodQuote("UAV")));
+    }
+
+    @Test
+    void changingOnlyMethodRevisesTheQuote() {
+        var demand = submitted(KEY, complete());
+        var first = service.submitQuote(YUNYI, OPERATOR, demand.demandId(), methodQuote("UAV"));
+        var revised = service.submitQuote(YUNYI, OPERATOR, demand.demandId(), methodQuote("ROBOT"));
+        assertThat(revised.myQuote().version()).isEqualTo(first.myQuote().version() + 1);
+        assertThat(revised.myQuote().serviceMethod()).isEqualTo("ROBOT");
+    }
+
+    private QuoteDraft methodQuote(String code) {
+        return new QuoteDraft(100L, "检查无人机设备", "分批进场", 1, "巡检报告", NOW_UTC.plusDays(7),
+                null, null, null, null, null, null, code);
+    }
+
+    @Test
+    void quoteCannotInferDispatchFromFreeText() {
+        DemandView open = submitted(KEY, complete());
+        assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(),
+                new QuoteDraft(100L, "无人机", "共 6 次", 1, "巡检报告", NOW_UTC.plusDays(7))));
+    }
+
+    @Test
     void quotesAreValidatedAndOnlyAcceptedBeforeTheDeadline() {
         DemandView open = submitted(KEY, complete());
 
@@ -571,7 +609,7 @@ class DemandServiceTest {
                 List.of(new QuoteLineDraft("无人机巡检", 6, "次", 180_000L, 1_080_000L),
                         new QuoteLineDraft("机器狗夜巡", 6, "次", 110_000L, 660_000L),
                         new QuoteLineDraft("报告与隐患跟踪", null, null, null, 120_000L)),
-                "东营本地", "机器狗夜巡", 48, 90, "2026-11-25");
+                "东营本地", "机器狗夜巡", 48, 90, "2026-11-25", "UAV_ROBOT");
 
         ProviderDemandView mine = service.submitQuote(YUNYI, OPERATOR, open.demandId(), detailed);
 
@@ -601,25 +639,25 @@ class DemandServiceTest {
         // 合计不等于总价；数量 × 单价不等于金额；只填了数量；超过 10 行；报告时效、存档天数、日期不对。
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
                 "共 6 次", 90, "巡检报告", valid, List.of(new QuoteLineDraft("巡检", null, null, null, 90_000L)),
-                null, null, null, null, null)));
+                null, null, null, null, null, "UAV_ROBOT")));
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
                 "共 6 次", 90, "巡检报告", valid, List.of(new QuoteLineDraft("巡检", 2, "次", 40_000L, 100_000L)),
-                null, null, null, null, null)));
+                null, null, null, null, null, "UAV_ROBOT")));
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
                 "共 6 次", 90, "巡检报告", valid, List.of(new QuoteLineDraft("巡检", 2, null, null, 100_000L)),
-                null, null, null, null, null)));
+                null, null, null, null, null, "UAV_ROBOT")));
         List<QuoteLineDraft> eleven = java.util.stream.IntStream.range(0, 11)
                 .mapToObj(index -> new QuoteLineDraft("第" + index + "项", null, null, null, 10_000L)).toList();
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(110_000L, "无人机",
-                "共 6 次", 90, "巡检报告", valid, eleven, null, null, null, null, null)));
+                "共 6 次", 90, "巡检报告", valid, eleven, null, null, null, null, null, "UAV_ROBOT")));
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
-                "共 6 次", 90, "巡检报告", valid, null, null, null, 0, null, null)));
+                "共 6 次", 90, "巡检报告", valid, null, null, null, 0, null, null, "UAV_ROBOT")));
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
-                "共 6 次", 90, "巡检报告", valid, null, null, null, null, -1, null)));
+                "共 6 次", 90, "巡检报告", valid, null, null, null, null, -1, null, "UAV_ROBOT")));
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
-                "共 6 次", 90, "巡检报告", valid, null, "团".repeat(21), null, null, null, null)));
+                "共 6 次", 90, "巡检报告", valid, null, "团".repeat(21), null, null, null, null, "UAV_ROBOT")));
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
-                "共 6 次", 90, "巡检报告", valid, null, null, null, null, null, "11/25")));
+                "共 6 次", 90, "巡检报告", valid, null, null, null, null, null, "11/25", "UAV_ROBOT")));
         assertThat(mapper.quotes).isEmpty();
     }
 
@@ -631,7 +669,7 @@ class DemandServiceTest {
         }));
         service.submitQuote(YUNYI, OPERATOR, aerial.demandId(), new QuoteDraft(300_000L, "无人机航拍", "半天",
                 1, "照片 50 张", NOW_UTC.plusDays(7),
-                List.of(new QuoteLineDraft("航拍", 1, "次", 300_000L, 300_000L)), "东营本地", null, 72, 30, null));
+                List.of(new QuoteLineDraft("航拍", 1, "次", 300_000L, 300_000L)), "东营本地", null, 72, 30, null, "UAV_AERIAL"));
         UUID quoteId = mapper.quotes.getFirst().id;
         int version = service.read(ACCOUNT, aerial.demandId()).version();
 
@@ -706,7 +744,8 @@ class DemandServiceTest {
     }
 
     private static QuoteDraft quoteDraft(long amount, int days, OffsetDateTime validUntil) {
-        return new QuoteDraft(amount, "无人机 + 机器狗", "共 6 次 · 11/02 首次进场", days, "巡检报告、隐患清单", validUntil);
+        return new QuoteDraft(amount, "无人机 + 机器狗", "共 6 次 · 11/02 首次进场", days, "巡检报告、隐患清单", validUntil,
+                null, null, null, null, null, null, "UAV_ROBOT");
     }
 
     private void assertIncomplete(String field, DraftBuilder draft) {
@@ -768,10 +807,11 @@ class DemandServiceTest {
         List<UUID> invited;
         UUID sourceServiceId;
         boolean clearSourceService;
+        String serviceMethod;
 
         DemandDraft build() {
             return new DemandDraft(type, cityCode, address, scope, dueDate, budgetMin, budgetMax, deliverables, note,
-                    quoteScope, invited, null, null, sourceServiceId, clearSourceService);
+                    quoteScope, invited, null, null, sourceServiceId, clearSourceService, serviceMethod);
         }
     }
 
@@ -895,8 +935,9 @@ class DemandServiceTest {
         }
 
         @Override
-        public void setSitePoint(UUID id, Double longitude, Double latitude) {
+        public void setDraftOptions(UUID id, Double longitude, Double latitude, String serviceMethod) {
             Demand row = demands.stream().filter(item -> item.id.equals(id)).findFirst().orElseThrow();
+            row.serviceMethod = serviceMethod;
             row.longitude = longitude;
             row.latitude = latitude;
         }
@@ -1242,13 +1283,14 @@ class DemandServiceTest {
 
         @Override
         public int updateQuoteDetails(UUID quoteId, String team, String nightWork, Integer reportHours,
-                                      Integer archiveDays, LocalDate firstVisitDate) {
+                                      Integer archiveDays, LocalDate firstVisitDate, String serviceMethod) {
             Quote row = quote(quoteId);
             row.team = team;
             row.nightWork = nightWork;
             row.reportHours = reportHours;
             row.archiveDays = archiveDays;
             row.firstVisitDate = firstVisitDate;
+            row.serviceMethod = serviceMethod;
             return 1;
         }
 
@@ -1351,6 +1393,7 @@ class DemandServiceTest {
             String sourceTitle;
             UUID sourceProviderId;
             String sourceProviderName;
+            String serviceMethod;
             Double longitude;
             Double latitude;
             String scope;
@@ -1378,7 +1421,7 @@ class DemandServiceTest {
                 return new DemandRow(id, accountId, organizationId, organizationName, type, cityCode, cityName,
                         address, scope, dueDate, budgetMin, budgetMax, note, quoteScope, status, submittedAt, deadline,
                         chosenQuoteId, chosenQuoteVersion, chosenAt, closedAt, closeReason, serviceOrderId, null, createdAt,
-                        updatedAt, version, longitude, latitude, sourceServiceId, sourceTitle, sourceProviderId, sourceProviderName);
+                        updatedAt, version, longitude, latitude, sourceServiceId, sourceTitle, sourceProviderId, sourceProviderName, serviceMethod);
             }
         }
 
@@ -1401,12 +1444,13 @@ class DemandServiceTest {
             Integer reportHours;
             Integer archiveDays;
             LocalDate firstVisitDate;
+            String serviceMethod;
             final List<QuoteLineRow> lines = new ArrayList<>();
 
             QuoteRow toRow() {
                 return new QuoteRow(id, demandId, providerId, status, quoteVersion, amount, method, schedule, days,
                         deliverables, validUntil, firstSubmittedAt, revisedAt, team, nightWork, reportHours,
-                        archiveDays, firstVisitDate);
+                        archiveDays, firstVisitDate, serviceMethod);
             }
         }
 

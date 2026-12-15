@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { methodLabel } from '../../../../../packages/service-methods/options'
 import { ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
@@ -122,7 +123,8 @@ function afterConsent() {
         <text class="heading">中选方案 · v{{ context.quoteVersion }}</text>
         <text>{{ context.providerName }}</text>
         <view class="row"><text>中选总价</text><text class="amount">{{ formatDemandAmount(context.amountMinor) }}</text></view>
-        <view class="row"><text>作业方式</text><text>{{ context.summary }}</text></view>
+        <view class="row"><text>服务方式</text><text>{{ methodLabel(context.serviceMethod) }}</text></view>
+        <view v-if="context.summary" class="row"><text>方案说明</text><text>{{ context.summary }}</text></view>
         <view class="row"><text>进场承诺</text><text>{{ context.scheduleText }}</text></view>
         <view v-if="context.firstVisitDate" class="row"><text>报价首次进场日</text><text>{{ context.firstVisitDate }}</text></view>
         <view class="row"><text>工期</text><text>{{ context.durationDays }} 天</text></view>

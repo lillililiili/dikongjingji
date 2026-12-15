@@ -169,6 +169,7 @@ function toRequestBody(input: DemandDraftInput) {
   const text = (value: string | null) => (value?.trim() ? value.trim() : null)
   return {
     type: input.type,
+    ...(input.serviceMethod ? { serviceMethod: input.serviceMethod } : {}),
     ...(input.sourceServiceId ? { sourceServiceId: input.sourceServiceId } : {}),
     ...(input.clearSourceService ? { clearSourceService: true } : {}),
     cityCode: input.cityCode,
@@ -203,6 +204,7 @@ export function toDemand(dto: DemandDto): Demand {
     status: dto.status,
     closeReason: dto.closeReason ?? null,
     type: dto.type,
+    serviceMethod: dto.serviceMethod ?? null,
     title: dto.title,
     publisher: {
       kind: dto.publisher?.kind ?? 'PERSONAL',
@@ -260,6 +262,7 @@ export function toDemandQuote(dto: DemandQuoteDto): DemandQuote {
     version: dto.version,
     status: dto.status,
     amountMinor: dto.amountMinor,
+    serviceMethod: dto.serviceMethod ?? null,
     method: dto.method ?? '',
     schedule: dto.schedule ?? '',
     durationDays: dto.durationDays ?? 0,

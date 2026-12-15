@@ -128,12 +128,14 @@ async function providerQuotes(
   demandId: string,
   amountYuan: number,
   durationDays = 90,
+  serviceMethod = 'UAV_ROBOT',
 ): Promise<{ quoteId: string; version: number }> {
   const response = await request.put(`${API}/api/v1/provider/demands/${demandId}/quote`, {
     headers: provider.headers,
     data: {
       amountMinor: amountYuan * 100,
-      method: '无人机 + 机器狗',
+      serviceMethod,
+      method: serviceMethod === 'UAV_AERIAL' ? '无人机航拍' : '无人机 + 机器狗',
       schedule: '共 6 次 · 首次进场按约定',
       durationDays,
       deliverables: '巡检报告、隐患清单',
@@ -153,6 +155,7 @@ function stubQuote(number: number, name: string, amountYuan: number, durationDay
     version,
     status: 'ACTIVE',
     amountMinor: amountYuan * 100,
+    serviceMethod: ['UAV_ROBOT', 'UAV', 'ROBOT'][number - 1],
     method: ['无人机 + 机器狗', '无人机', '机器狗 + 人工复核'][number - 1],
     schedule: `共 6 次 · 11/2${number} 首次进场`,
     durationDays,
@@ -246,6 +249,7 @@ test.describe('需求发布与报价比选', () => {
     await expect(notice(page)).toContainText('请填写服务地点')
     expect(posts).toEqual([])
 
+    await expect(page.getByText('服务方式', { exact: true })).toHaveCount(0)
     await page.getByTestId('demand-address').locator('input').fill('东营经济技术开发区')
     await page.getByTestId('demand-budget').click()
     await page.getByTestId('demand-budget-option-1000000-2000000').click()
@@ -266,10 +270,13 @@ test.describe('需求发布与报价比选', () => {
     await expect(page.getByTestId('demand-address').locator('input')).toHaveValue('东营经济技术开发区')
     await expect(page.getByTestId('demand-budget-value')).toHaveText('1 万–2 万元')
 
-    // Switching the type puts back that type's deliverables.
+    await expect(page.getByText('服务方式', { exact: true })).toHaveCount(0)
+
+    // Switching type still updates the deliverables.
     await page.getByTestId('demand-type').click()
     await page.getByTestId('demand-type-option-survey').click()
     await expect(page.getByTestId('demand-type-value')).toHaveText('测绘')
+    await expect(page.getByText('服务方式', { exact: true })).toHaveCount(0)
     await expect(page.getByTestId('demand-deliverable-orthophoto')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByTestId('demand-deliverable-model_3d')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByTestId('demand-deliverable-point_cloud')).toHaveAttribute('aria-pressed', 'false')
@@ -288,6 +295,32 @@ test.describe('需求发布与报价比选', () => {
     await expect(card(page, draft.demandId).getByTestId('demand-card-line')).toContainText('平台匹配中 · 报价截止')
     // One demand: the draft went in, no second one was made.
     expect((await listDemands(request, buyer)).length).toBe(1)
+  })
+
+  test('DEM-方式 五类需求只选服务类型，客户无需另选服务方式', async ({ page }) => {
+    await signIn(page, buyer)
+    await page.goto('/#/pages/demand/publish?type=INSPECTION')
+    await expect(page.getByTestId('demand-city')).toContainText('东营')
+    const cases = [
+      ['inspection', '巡检', 375],
+      ['maintenance', '设备维护', 320],
+      ['tech_support', '技术支持', 390],
+      ['survey', '测绘', 430],
+      ['aerial', '航拍', 375],
+    ] as const
+    for (const [type, label, width] of cases) {
+      await page.setViewportSize({ width, height: 800 })
+      if (type !== 'inspection') {
+        await page.getByTestId('demand-type').click()
+        await page.getByTestId('demand-type-option-' + type).click()
+      }
+      await expect(page.getByTestId('demand-type-value')).toHaveText(label)
+      await expect(page.getByText('服务方式', { exact: true })).toHaveCount(0)
+      await expect(page.locator('[data-testid^="demand-method"]')).toHaveCount(0)
+      await expect(page.getByTestId('demand-address')).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+      await page.screenshot({ path: test.info().outputPath(type + '.png') })
+    }
   })
 
   test('DEM-003 服务端拒绝的必填项（422）标在对应字段上，改好后能提交', async ({ page, request }) => {
@@ -505,7 +538,7 @@ test.describe('需求发布与报价比选', () => {
     const draft = await createDemand(request, buyer, { type: 'SURVEY', address: '黄河口湿地', cityCode: CITY }, false)
     const open = await createDemand(request, buyer, { ...COMPLETE, quoteScope: 'INVITE', invitedProviderIds: [PROVIDER_ID] }, true)
     const quoted = await createDemand(request, buyer, { ...COMPLETE, type: 'AERIAL', deliverables: ['VIDEO_FOOTAGE'], address: '东营港区', scope: '码头堆场' }, true)
-    await providerQuotes(request, provider, quoted.demandId, 12_800, 30)
+    await providerQuotes(request, provider, quoted.demandId, 12_800, 30, 'UAV_AERIAL')
     const chosen = await createDemand(request, buyer, { ...COMPLETE, address: '物流园区', scope: '约 42 万㎡' }, true)
     const chosenQuote = await providerQuotes(request, provider, chosen.demandId, 18_600)
     const chosenRead = await readDemand(request, buyer, chosen.demandId)

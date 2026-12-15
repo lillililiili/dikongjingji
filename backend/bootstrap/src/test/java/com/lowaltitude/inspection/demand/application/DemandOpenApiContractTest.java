@@ -77,7 +77,7 @@ class DemandOpenApiContractTest {
             "CreateDemandRequest", List.of("type"),
             "UpdateDemandRequest", List.of("type"),
             "ChoiceRequest", List.of("quoteId", "quoteVersion"),
-            "QuoteRequest", List.of("amountMinor", "method", "schedule", "durationDays", "deliverables", "validUntil"),
+            "QuoteRequest", List.of("serviceMethod", "amountMinor", "method", "schedule", "durationDays", "deliverables", "validUntil"),
             "QuoteLineRequest", List.of("name", "amountMinor"));
 
     private static final Map<String, Class<? extends Enum<?>>> SCHEMA_ENUMS = Map.ofEntries(
@@ -96,7 +96,7 @@ class DemandOpenApiContractTest {
     void contractIsVersionOneAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.7.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.8.0");
         assertThat(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth"))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         assertThat(root).doesNotContainKey("security");

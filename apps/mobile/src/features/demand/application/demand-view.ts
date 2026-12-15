@@ -1,3 +1,4 @@
+import { fixedMethod, methodLabel } from '../../../../../../packages/service-methods/options'
 import { providerCredentialLabel } from '../../../shared/ui/qualification'
 import { formatBeijingTime, padTwo, toBeijingParts } from '../../../shared/time/beijing-time'
 
@@ -200,6 +201,7 @@ export function describeDemandFacts(demand: Demand, dueText: string): Array<{ la
   return [
     { label: '服务类型', value: info.label },
     { label: '服务地点', value: [demand.cityName, demand.address].filter(Boolean).join(' · ') || '未填写' },
+    { label: '服务方式', value: methodLabel(demand.serviceMethod ?? fixedMethod(demand.type), '不限，由服务商推荐') },
     { label: info.scopeLabel, value: demand.scope || '未填写' },
     { label: '期望完成', value: dueText },
     { label: '预算区间', value: formatDemandBudget(demand.budgetMinMinor, demand.budgetMaxMinor) },
@@ -236,9 +238,12 @@ export function describeDemandQuote(quote: DemandQuote): DemandQuoteView {
   return {
     price: formatDemandAmount(quote.amountMinor),
     credential: providerCredentialLabel(quote.provider.qualificationReviewed, quote.provider.certificationLabel),
-    statusTag: DEMAND_QUOTE_STATUS_TAGS[quote.status] ?? null,
+    statusTag: quote.status === 'ACTIVE' && !quote.serviceMethod
+      ? '待服务商补充服务方式'
+      : DEMAND_QUOTE_STATUS_TAGS[quote.status] ?? null,
     rows: [
-      { label: '方式', value: quote.method },
+      { label: '服务方式', value: methodLabel(quote.serviceMethod) },
+      { label: '方案说明', value: quote.method },
       { label: '排期', value: quote.schedule },
       { label: '工期', value: `${quote.durationDays} 天` },
       { label: '交付物', value: quote.deliverables },
@@ -340,7 +345,8 @@ export function buildDemandCompareRows(quotes: DemandQuote[]): DemandCompareRow[
     // PlanCompare board: 已审核 when the platform reviewed the provider (R6-4), else its own label.
     { label: '资质', cells: quotes.map((quote) => (quote.provider.qualificationReviewed ? '已审核' : providerCredentialLabel(false, quote.provider.certificationLabel) ?? '—')) },
     itemRow(quotes, 'team'),
-    { label: '方式', cells: quotes.map((quote) => quote.method) },
+    { label: '服务方式', cells: quotes.map((quote) => methodLabel(quote.serviceMethod)) },
+    { label: '方案说明', cells: quotes.map((quote) => quote.method) },
     { label: '排期', cells: quotes.map((quote) => quote.schedule) },
     { label: '工期', cells: quotes.map((quote) => `${quote.durationDays} 天`) },
     itemRow(quotes, 'firstVisit'),

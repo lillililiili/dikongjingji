@@ -381,7 +381,7 @@ class PilotTasks {
                 """
                 SELECT m.id,m.title,m.body,m.occurred_at,CASE WHEN left(m.event_code,12)='PRO_SERVICE_' THEN
                   CASE WHEN EXISTS (SELECT 1 FROM service_order_flight_task f JOIN service_order so ON so.id=f.order_id
-                      WHERE f.id=m.target_id AND so.provider_id=? AND f.pilot_id=m.recipient_id
+                      WHERE f.id=m.target_id AND so.provider_id=? AND so.flight_eligible AND f.pilot_id=m.recipient_id
                         AND so.status NOT IN ('CANCELLED','TERMINATED') AND f.status<>'CANCELLED') THEN m.target_id END
                   WHEN EXISTS (
                     SELECT 1 FROM inspection_service_visit v JOIN inspection_service_order o ON o.id=v.service_order_id

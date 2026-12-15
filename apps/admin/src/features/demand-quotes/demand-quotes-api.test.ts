@@ -58,6 +58,7 @@ function quote(status: QuoteStatus): ProviderQuote {
 function form(overrides: Partial<QuoteForm> = {}): QuoteForm {
   return {
     amountYuan: '12800.5',
+    type: 'INSPECTION', preferredMethod: null, serviceMethod: 'UAV',
     method: ' 无人机双光 ',
     schedule: '3 天内进场',
     durationDays: 5,
@@ -94,6 +95,7 @@ describe('需求报价接口', () => {
     ])
     expect(JSON.parse(String(calls[3]!.init.body))).toEqual({
       amountMinor: 1280050,
+      serviceMethod: 'UAV',
       method: '无人机双光',
       schedule: '3 天内进场',
       durationDays: 5,
@@ -123,8 +125,11 @@ describe('报价表单', () => {
     [{ amountYuan: '0' }, '大于 0'],
     [{ amountYuan: '12.345' }, '大于 0'],
     [{ amountYuan: '100000001' }, '上限'],
-    [{ method: '' }, '请填写做法'],
-    [{ method: '法'.repeat(41) }, '做法最多 40'],
+    [{ serviceMethod: null }, '请选择符合需求的服务方式'],
+    [{ type: 'MAINTENANCE', serviceMethod: 'UAV' }, '请选择符合需求的服务方式'],
+    [{ preferredMethod: 'ROBOT', serviceMethod: 'UAV' }, '请选择符合需求的服务方式'],
+    [{ method: '' }, '请填写方案说明'],
+    [{ method: '法'.repeat(41) }, '方案说明最多 40'],
     [{ schedule: '第一周\n第二周' }, '换行'],
     [{ deliverables: '交'.repeat(121) }, '120'],
     [{ durationDays: 0 }, '工期'],

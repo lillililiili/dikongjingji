@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { methodLabel } from '../../../../../packages/service-methods/options'
 import { Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, reactive, ref } from 'vue'
@@ -55,10 +56,12 @@ const previous = props.previous
 const source = props.reservation.demandSource
 const quoteOnly = !!source && !props.reservation.serviceId
 const arrangementTitle = previous ? '调整进场安排' : '安排进场'
-const quotedMethod = source?.summary ? SERVICE_METHOD_OPTIONS.find(item => item.label === source.summary)
-  ?? { code: 'QUOTED_METHOD', label: source.summary } : null
-const priorMethods = previous?.serviceMethods ?? (quoteOnly && quotedMethod ? [quotedMethod] : [])
-const methodOptions = [
+// 需求履约按选定报价执行。红外和人工复核是可补充的作业内容。
+const lockedMethod = quoteOnly && source.serviceMethod
+  ? { code: source.serviceMethod, label: methodLabel(source.serviceMethod) } : null
+const extras = SERVICE_METHOD_OPTIONS.filter(item => ['THERMAL', 'MANUAL_REVIEW'].includes(item.code))
+const priorMethods = previous?.serviceMethods ?? []
+const methodOptions = lockedMethod ? extras : [
   ...priorMethods,
   ...SERVICE_METHOD_OPTIONS.filter(option => !priorMethods.some(method => method.code === option.code)),
 ]
@@ -168,8 +171,11 @@ function request(): PublishPlanRequest {
     visits: form.visits.map((plannedDate, i) => ({ plannedDate, ...(form.arrivalTimes[i] ? { arrivalTime: form.arrivalTimes[i] } : {}) })),
     summary: text(form.summary),
     scopeSummary: text(form.scopeSummary),
-    serviceMethods: methodOptions.filter((option) => form.serviceMethods.includes(option.code))
-      .map((option) => ({ code: option.code, label: option.label })),
+    serviceMethods: [
+      ...(lockedMethod ? [lockedMethod] : []),
+      ...methodOptions.filter((option) => form.serviceMethods.includes(option.code))
+        .map((option) => ({ code: option.code, label: option.label })),
+    ],
     deliveryTerms: form.reportDueHours === null && form.mediaRetentionDays === null
       ? null
       : { reportDueHours: form.reportDueHours, mediaRetentionDays: form.mediaRetentionDays },
@@ -305,7 +311,10 @@ async function submit(): Promise<void> {
         <el-input v-model="form.scopeSummary" maxlength="120" show-word-limit placeholder="如：园区周界约 3.2 公里" />
       </el-form-item>
 
-      <el-form-item label="服务方式">
+      <el-form-item v-if="lockedMethod" label="服务方式">
+        <span>{{ lockedMethod.label }}（按中选报价执行）</span>
+      </el-form-item>
+      <el-form-item :label="lockedMethod ? '补充作业' : '服务方式'">
         <el-checkbox-group v-model="form.serviceMethods">
           <el-checkbox v-for="option in methodOptions" :key="option.code" :value="option.code">
             {{ option.label }}

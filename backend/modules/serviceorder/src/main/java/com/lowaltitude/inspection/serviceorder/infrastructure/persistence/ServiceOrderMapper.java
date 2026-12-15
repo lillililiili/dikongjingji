@@ -32,14 +32,14 @@ public interface ServiceOrderMapper {
                 customer_organization_name, contact_name, provider_id, provider_name, type, title, city_code, city_name,
                 address, scope_text, due_date, amount_minor, quote_method, quote_schedule, quote_duration_days,
                 quote_deliverables, quote_team, quote_night_work, quote_report_hours, quote_archive_days,
-                quote_first_visit_date, status, created_at, updated_at, source_service_id
+                quote_first_visit_date, status, created_at, updated_at, source_service_id, service_method
             )
             VALUES (
                 #{id}, #{orderNo}, #{demandId}, #{quoteId}, #{quoteVersion}, #{accountId}, #{customerKind},
                 #{customerOrganizationId}, #{customerOrganizationName}, #{contactName}, #{providerId}, #{providerName},
                 #{type}, #{title}, #{cityCode}, #{cityName}, #{address}, #{scope}, #{dueDate}, #{amountMinor},
                 #{method}, #{schedule}, #{durationDays}, #{deliverables}, #{team}, #{nightWork}, #{reportHours},
-                #{archiveDays}, #{firstVisitDate}, 'AWAITING_PLAN', #{at}, #{at}, #{sourceServiceId}
+                #{archiveDays}, #{firstVisitDate}, 'AWAITING_PLAN', #{at}, #{at}, #{sourceServiceId}, #{serviceMethod}
             )
             """)
     int insertOrder(
@@ -73,7 +73,8 @@ public interface ServiceOrderMapper {
             @Param("archiveDays") Integer archiveDays,
             @Param("firstVisitDate") LocalDate firstVisitDate,
             @Param("at") OffsetDateTime at,
-            @Param("sourceServiceId") UUID sourceServiceId
+            @Param("sourceServiceId") UUID sourceServiceId,
+            @Param("serviceMethod") String serviceMethod
     );
 
     String ORDER_COLUMNS = """
@@ -116,7 +117,7 @@ public interface ServiceOrderMapper {
                    (SELECT max(d.delivered_at) FROM service_order_delivery d WHERE d.order_id = o.id) AS latest_delivery_at,
                    o.created_at,
                    o.updated_at,
-                   o.version, o.source_service_id, o.requested_visit_at
+                   o.version, o.source_service_id, o.requested_visit_at, o.service_method
             FROM service_order o
             """;
 
@@ -562,7 +563,8 @@ public interface ServiceOrderMapper {
             OffsetDateTime updatedAt,
             int version,
             UUID sourceServiceId,
-            OffsetDateTime requestedVisitAt
+            OffsetDateTime requestedVisitAt,
+            String serviceMethod
     ) {
     }
 

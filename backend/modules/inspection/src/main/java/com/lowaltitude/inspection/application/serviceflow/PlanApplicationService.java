@@ -139,7 +139,8 @@ public class PlanApplicationService {
         long total = items.stream()
                 .mapToLong(PlanItem::lineAmountMinor)
                 .reduce(0L, PlanApplicationService::addAmount);
-        if (store.chosenDemandAmount(reservationId).filter(amount -> amount != total).isPresent()) {
+        Optional<ChosenDemandTerms> chosen = store.chosenDemandTerms(reservationId);
+        if (chosen.isPresent() && chosen.get().amountMinor() != total) {
             throw new PlanFlowException(PlanFlowException.PlanFlowError.QUOTE_AMOUNT_MISMATCH);
         }
         List<PlanVisit> visits = new ArrayList<>();
@@ -157,9 +158,7 @@ public class PlanApplicationService {
         PlanTerms terms = new PlanTerms(
                 List.copyOf(visits),
                 normalize(command.scopeSummary()),
-                command.serviceMethods().stream()
-                        .map(item -> new CodeLabel(item.code().trim(), item.label().trim()))
-                        .toList(),
+                planMethods(chosen.map(ChosenDemandTerms::serviceMethod).orElse(null), command.serviceMethods()),
                 command.deliveryTerms(),
                 normalize(command.changeNote()),
                 paymentNodesEnabled && command.paymentMode() != PaymentMode.NONE
@@ -463,6 +462,29 @@ public class PlanApplicationService {
             previous = visit;
         }
         return true;
+    }
+
+    // 进场安排可补充检查项目，不能改掉客户已经选定的作业方式，展示名称由服务端给出。
+    private static List<CodeLabel> planMethods(String selected, List<CodeLabel> methods) {
+        if (selected == null) return methods.stream()
+                .map(item -> new CodeLabel(item.code().trim(), item.label().trim())).toList();
+        List<CodeLabel> result = new ArrayList<>();
+        result.add(new CodeLabel(selected, switch (selected) {
+            case "UAV" -> "无人机";
+            case "ROBOT" -> "机器人（含机器狗）";
+            case "UAV_ROBOT" -> "无人机＋机器人协同";
+            default -> throw new PlanValidationException();
+        }));
+        for (CodeLabel item : methods) {
+            String code = item.code().trim();
+            if (code.equals(selected)) continue;
+            result.add(new CodeLabel(code, switch (code) {
+                case "THERMAL" -> "红外热成像";
+                case "MANUAL_REVIEW" -> "人工复核";
+                default -> throw new PlanValidationException();
+            }));
+        }
+        return List.copyOf(result);
     }
 
     private static boolean validServiceMethods(List<CodeLabel> methods) {
@@ -1297,6 +1319,8 @@ enum PlanWriteResult {
     EXPIRED
 }
 
+record ChosenDemandTerms(long amountMinor, String serviceMethod) { }
+
 interface PlanStore {
     default java.util.Map<UUID,VisitPilot> visitPilots(UUID orderId) { return java.util.Map.of(); }
     /** Stores without pilot dispatch have only order-wide team and equipment assignments. */
@@ -1305,7 +1329,7 @@ interface PlanStore {
                 && order.assignments().stream().anyMatch(item -> item.type() == AssignmentType.DEVICE);
     }
 
-    default Optional<Long> chosenDemandAmount(UUID reservationId) {
+    default Optional<ChosenDemandTerms> chosenDemandTerms(UUID reservationId) {
         return Optional.empty();
     }
 

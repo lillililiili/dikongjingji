@@ -267,7 +267,7 @@ test('巡检目录询价发送给该项服务商，咨询入口打开会话', as
   expect(sent.invitedProviders.map((p: { providerId: string }) => p.providerId)).toEqual([sent.sourceService.providerId])
   const provider = (await apiLogin(request, 'dev-provider'))!
   const { myQuote } = await json(await request.put(API + '/api/v1/provider/demands/' + sent.demandId + '/quote', {
-    headers: provider.headers, data: { amountMinor: 16500, method: '门岗巡检', schedule: '预约进场',
+    headers: provider.headers, data: { amountMinor: 16500, serviceMethod: 'ROBOT', method: '门岗巡检', schedule: '预约进场',
       durationDays: 1, deliverables: '巡检报告', validUntil: deadline() },
   }))
   await openSignedIn(page, buyer.token, '/pages/demand/quotes?demandId=' + sent.demandId)
@@ -321,7 +321,7 @@ test('同一家两个航拍服务的询价、报价和订单各自保留来源',
     await expect(page.getByText('客户向本机构单独询价')).toBeVisible()
     await expect(page.getByRole('cell', { name: titles[0], exact: true })).toBeVisible()
     const quoted = await json(await request.put(API + path + '/quote', { headers: provider!.headers, data: {
-      amountMinor: 123400, method: '现场拍摄', schedule: '下周进场', durationDays: 1, deliverables: '成片', validUntil: deadline(),
+      amountMinor: 123400, serviceMethod: 'UAV_AERIAL', method: '现场拍摄', schedule: '下周进场', durationDays: 1, deliverables: '成片', validUntil: deadline(),
     } }))
     expect(quoted.sourceService.title).toBe(titles[0])
     await openSignedIn(mobile, buyer.token, '/pages/demand/quotes?demandId=' + ids[0])
@@ -416,7 +416,7 @@ test('需求改价保留有效期，选定后确认方案、付款、服务商�
   const path = '/api/v1/provider/demands/' + created.demandId + '/quote'
   const validUntil = deadline()
   await json(await request.put(API + path, { headers: provider!.headers, data: {
-    amountMinor: 123400, method: '现场拍摄', schedule: '下周一进场', durationDays: 1, deliverables: '成片', validUntil,
+    amountMinor: 123400, serviceMethod: 'UAV_AERIAL', method: '现场拍摄', schedule: '下周一进场', durationDays: 1, deliverables: '成片', validUntil,
   } }))
   await signIn(page, '/workbench/demands/' + created.demandId, 'dev-provider')
   await page.getByRole('button', { name: '改价', exact: true }).click()
@@ -596,13 +596,15 @@ test('巡检需求两家真实报价，中选机构安排进场、履约并在 A
   await expect(mobile.getByTestId('demand-list')).toBeVisible()
   const quotePath = '/api/v1/provider/demands/' + demand.demandId + '/quote'
   const rival = await json(await request.put(API + quotePath, { headers: otherProvider!.headers, data: {
-    amountMinor: 30000, method: '地面巡检', schedule: '下周进场', durationDays: 2, deliverables: '报告', validUntil: deadline(),
+    amountMinor: 30000, serviceMethod: 'ROBOT', method: '地面巡检', schedule: '下周进场', durationDays: 2, deliverables: '报告', validUntil: deadline(),
   } }))
   await signIn(page, '/workbench/demands/' + demand.demandId, 'dev-provider')
   await page.getByRole('button', { name: '报价', exact: true }).click()
   const quoteForm = page.getByRole('dialog')
   await quoteForm.getByPlaceholder('比如 12800').fill('205')
-  await quoteForm.getByLabel('做法').fill('红外巡检')
+  await quoteForm.getByTestId('quote-method').click()
+  await page.getByRole('option', { name: '无人机', exact: true }).click()
+  await quoteForm.getByLabel('方案说明').fill('红外巡检')
   await quoteForm.getByPlaceholder(/3 天内进场/).fill('三天内')
   await quoteForm.getByPlaceholder(/巡检报告、隐患清单/).fill('巡检报告')
   const firstVisitDate = new Date(Date.now() + 32 * 3_600_000).toISOString().slice(0, 10) // 北京时间明天
@@ -614,6 +616,7 @@ test('巡检需求两家真实报价，中选机构安排进场、履约并在 A
   await confirm(page, '提交报价')
   const { myQuote } = await (await quoted).json()
   expect(myQuote.quoteId).not.toBe(rival.myQuote.quoteId)
+  expect(myQuote.serviceMethod).toBe('UAV')
   await openSignedIn(mobile, buyer.token, '/pages/demand/quotes?demandId=' + demand.demandId)
   await expect(mobile.getByTestId('demand-summary')).toContainText('2 家已报价')
   await mobile.getByTestId('demand-compare').click()
@@ -627,9 +630,11 @@ test('巡检需求两家真实报价，中选机构安排进场、履约并在 A
   const source = await json(await request.get(API + path, { headers: buyer.headers }))
   expect(source.quoteId).toBe(myQuote.quoteId)
   expect(source.amountMinor).toBe(20500)
+  expect(source.serviceMethod).toBe('UAV')
   expect(Number(psql("SELECT count(*) FROM inspection_service s JOIN inspection_service_city c ON c.service_id=s.id WHERE s.provider_id='" + source.providerId + "' AND s.status='ACTIVE' AND c.status='ACTIVE' AND c.city_code='" + CITY + "'"))).toBeGreaterThan(1)
   expect((await request.get(API + path, { headers: otherBuyer.headers })).status()).toBe(404)
   expect(source).not.toHaveProperty('services')
+  await expect(mobile.getByTestId('fulfillment-chosen-quote')).toContainText('无人机')
   await expect(mobile.getByTestId('fulfillment-chosen-quote')).toContainText('红外巡检')
   await expect(mobile.getByTestId('fulfillment-chosen-quote')).toContainText('¥205')
   await expect(mobile.getByText('东营园区架空线路', { exact: true })).toBeVisible()
@@ -710,6 +715,7 @@ test('巡检需求两家真实报价，中选机构安排进场、履约并在 A
   const confirmed = mobile.waitForResponse(r => r.url().endsWith('/confirm') && r.request().method() === 'POST')
   await mobile.locator('uni-button.plan-confirmation__confirm').click()
   const order = await (await confirmed).json()
+  expect(psql("SELECT pilot_dispatch_eligible FROM inspection_service_order WHERE id='" + order.id + "'")).toBe('t')
   await test.step('中选服务商履约，客户验收及支付尾款', () =>
     fulfillInspectionVisit(request, page, mobile, buyer, order))
 })
@@ -727,7 +733,7 @@ test('无目录服务的中选机构按报价完成现场资料，沿用需求�
   expect((await request.get(path, { headers: buyer.headers })).status()).toBe(409)
   const { myQuote } = await json(await request.put(API + '/api/v1/provider/demands/' + demand.demandId + '/quote', {
     headers: provider!.headers,
-    data: { amountMinor: 35000, method: '巡查', schedule: '一周内', durationDays: 1, deliverables: '巡检报告', validUntil: deadline() },
+    data: { amountMinor: 35000, serviceMethod: 'ROBOT', method: '巡查', schedule: '一周内', durationDays: 1, deliverables: '巡检报告', validUntil: deadline() },
   }))
   const current = await json(await request.get(API + '/api/v1/demands/' + demand.demandId, { headers: buyer.headers }))
   await json(await request.post(API + '/api/v1/demands/' + demand.demandId + '/choice', {
@@ -766,7 +772,7 @@ test('服务商在指定城市仅上架一项目录服务，需求履约仍沿�
     }))
     const { myQuote } = await json(await request.put(API + '/api/v1/provider/demands/' + demand.demandId + '/quote', {
       headers: provider!.headers,
-      data: { amountMinor: 669900, method: '机器狗巡检', schedule: '三天内进场', durationDays: 1, deliverables: '巡检报告', validUntil: deadline() },
+      data: { amountMinor: 669900, serviceMethod: 'ROBOT', method: '机器狗巡检', schedule: '三天内进场', durationDays: 1, deliverables: '巡检报告', validUntil: deadline() },
     }))
     const current = await json(await request.get(API + '/api/v1/demands/' + demand.demandId, { headers: buyer.headers }))
     await json(await request.post(API + '/api/v1/demands/' + demand.demandId + '/choice', {
@@ -785,7 +791,7 @@ test('服务商在指定城市仅上架一项目录服务，需求履约仍沿�
     await expect(page.locator('.booking-items')).toHaveCount(0)
     const execution = await json(await request.post(path, { headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() },
       data: { location: { address: '验收作业点', longitude: 117, latitude: 36 }, contact: { name: '张工', mobile: '13800000000' } } }))
-    expect(execution).toMatchObject({ serviceId: null, serviceTitle: '机器狗巡检', inspectionItems: [], demandSource: { amountMinor: 669900 } })
+    expect(execution).toMatchObject({ serviceId: null, serviceTitle: '机器狗巡检', inspectionItems: [], demandSource: { amountMinor: 669900, serviceMethod: 'ROBOT' } })
   } finally {
     psql("DELETE FROM inspection_service_city WHERE service_id='" + serviceId + "' AND city_code='" + city + "'")
   }

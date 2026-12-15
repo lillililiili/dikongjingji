@@ -40,6 +40,15 @@ class PlanApplicationServiceTest {
     }
 
     @Test
+    void cannotSwapAChosenRobotForADroneInThePlan() {
+        store.chosenAmount = 2_400L;
+        store.chosenMethod = "ROBOT";
+        assertThatThrownBy(() -> service.publish(provider(PROVIDER), RESERVATION, PUBLISH_KEY, 0,
+                command("改为无人机巡检", 100), "publish")).isInstanceOf(PlanValidationException.class);
+        assertThat(store.publishCount).isZero();
+    }
+
+    @Test
     void convertedDemandRequiresChosenQuoteAmountForEveryPublishedEdition() {
         store.chosenAmount = 2_400L;
         assertThatThrownBy(() -> service.publish(provider(PROVIDER), RESERVATION, PUBLISH_KEY, 0,
@@ -807,10 +816,11 @@ class PlanApplicationServiceTest {
 final class InMemoryPlanStore implements PlanStore {
 
     Long chosenAmount;
+    String chosenMethod;
 
     @Override
-    public Optional<Long> chosenDemandAmount(UUID id) {
-        return Optional.ofNullable(chosenAmount);
+    public Optional<ChosenDemandTerms> chosenDemandTerms(UUID id) {
+        return Optional.ofNullable(chosenAmount).map(amount -> new ChosenDemandTerms(amount, chosenMethod));
     }
 
     PlanReservation reservation;

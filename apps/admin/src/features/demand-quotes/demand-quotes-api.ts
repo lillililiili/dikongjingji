@@ -1,3 +1,4 @@
+import { fixedMethod, methodsFor, type ServiceMethod } from '../../../../../packages/service-methods/options'
 import type { ApiClient } from '@/core/http/api-client'
 import { registerErrorMessages } from '@/core/http/api-error'
 import { charCount, formatMoney, minorToYuanText, yuanToMinor } from '@/core/ui/format'
@@ -34,6 +35,7 @@ export type QuoteStatus = 'ACTIVE' | 'EXPIRED' | 'WITHDRAWN' | 'CHOSEN' | 'NOT_C
 export type TagType = 'primary' | 'success' | 'info' | 'warning' | 'danger'
 
 export interface ProviderQuote extends QuoteExtras {
+  serviceMethod?: ServiceMethod | null
   quoteId: string
   version: number
   status: QuoteStatus
@@ -50,6 +52,7 @@ export interface ProviderQuote extends QuoteExtras {
 }
 
 export interface ProviderDemand {
+  serviceMethod?: ServiceMethod | null
   sourceService?: { serviceId: string; title: string; type: DemandType; providerId: string; providerName: string } | null
   inspectionReservationId?: string | null
   demandId: string
@@ -75,6 +78,7 @@ export interface ProviderDemand {
 }
 
 export interface QuoteRequest extends QuoteExtras {
+  serviceMethod: ServiceMethod
   amountMinor: number
   method: string
   schedule: string
@@ -146,6 +150,9 @@ export function budgetLabel(demand: Pick<ProviderDemand, 'budgetMinMinor' | 'bud
 }
 
 export interface QuoteForm {
+  type: DemandType
+  preferredMethod: ServiceMethod | null
+  serviceMethod: ServiceMethod | null
   /** 没有明细时填的总价；有明细时不用（总价按明细合计）。 */
   amountYuan: string
   method: string
@@ -169,6 +176,9 @@ export function initialQuoteForm(demand: ProviderDemand, now: Date = new Date())
   const quote = demand.myQuote && demand.myQuote.status !== 'WITHDRAWN' ? demand.myQuote : null
   const previousExpiry = quote ? new Date(quote.validUntil) : null
   return {
+    type: demand.type,
+    preferredMethod: demand.serviceMethod ?? fixedMethod(demand.type),
+    serviceMethod: demand.serviceMethod ?? fixedMethod(demand.type) ?? quote?.serviceMethod ?? null,
     amountYuan: quote ? minorToYuanText(quote.amountMinor) : '',
     method: quote?.method ?? '',
     schedule: quote?.schedule ?? '',
@@ -231,7 +241,11 @@ export function buildQuoteRequest(form: QuoteForm, now: Date = new Date()): Buil
   if (amount > QUOTE_LIMITS.maxAmountMinor) {
     return { ok: false, message: built.lines.length > 0 ? '明细合计超过报价上限' : '报价金额超过上限' }
   }
-  const problem = line('做法', form.method, QUOTE_LIMITS.method)
+  if (!form.serviceMethod || !methodsFor(form.type).includes(form.serviceMethod)
+    || (form.preferredMethod && form.preferredMethod !== form.serviceMethod)) {
+    return { ok: false, message: '请选择符合需求的服务方式' }
+  }
+  const problem = line('方案说明', form.method, QUOTE_LIMITS.method)
     ?? line('排期', form.schedule, QUOTE_LIMITS.schedule)
     ?? line('交付物说明', form.deliverables, QUOTE_LIMITS.deliverables)
   if (problem) return { ok: false, message: problem }
@@ -259,6 +273,7 @@ export function buildQuoteRequest(form: QuoteForm, now: Date = new Date()): Buil
     ok: true,
     request: {
       amountMinor: amount,
+      serviceMethod: form.serviceMethod,
       method: form.method.trim(),
       schedule: form.schedule.trim(),
       durationDays: form.durationDays,

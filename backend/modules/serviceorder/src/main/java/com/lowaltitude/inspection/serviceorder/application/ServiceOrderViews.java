@@ -40,7 +40,8 @@ public final class ServiceOrderViews {
             String nightWork,
             Integer reportHours,
             Integer archiveDays,
-            LocalDate firstVisitDate
+            LocalDate firstVisitDate,
+            String serviceMethod
     ) {
     }
 
@@ -216,7 +217,8 @@ public final class ServiceOrderViews {
             Integer archiveDays,
             LocalDate firstVisitDate,
             List<OpeningLine> lines,
-            UUID sourceServiceId
+            UUID sourceServiceId,
+            String serviceMethod
     ) {
     }
 

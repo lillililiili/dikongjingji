@@ -7,7 +7,7 @@ import org.apache.ibatis.annotations.Select;
 
 public interface DemandBookingMapper {
     @Select("""
-            SELECT b.quote_id, b.quote_version, b.provider_id, b.provider_name, b.amount_minor, b.summary,
+            SELECT b.quote_id, b.quote_version, b.provider_id, b.provider_name, b.amount_minor, b.service_method, b.summary,
                    q.schedule_text, q.duration_days, q.deliverables_text, q.first_visit_date, d.site_longitude AS longitude, d.site_latitude AS latitude
             FROM demand_inspection_booking b JOIN demand_quote q ON q.id = b.quote_id
               AND q.quote_version = b.quote_version AND b.demand_id = q.demand_id
@@ -50,7 +50,7 @@ public interface DemandBookingMapper {
     int attachSite(@Param("demandId") UUID demandId, @Param("reservationId") UUID reservationId,
                 @Param("accountId") UUID accountId, @Param("key") UUID key, @Param("hash") String hash);
 
-    record Quote(UUID quoteId, int quoteVersion, UUID providerId, String providerName, long amountMinor, String summary,
+    record Quote(UUID quoteId, int quoteVersion, UUID providerId, String providerName, long amountMinor, String serviceMethod, String summary,
                  String scheduleText, int durationDays, String deliverablesText, java.time.LocalDate firstVisitDate,
                  Double longitude, Double latitude) { }
     record Link(UUID reservationId, String requestHash) { }

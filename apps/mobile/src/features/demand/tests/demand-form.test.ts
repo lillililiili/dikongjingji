@@ -177,3 +177,11 @@ describe('demand form', () => {
     expect(DEMAND_NOTICE_TEXT).toContain('提交需求不产生费用')
   })
 })
+
+it('客户发布、续填或重新发布时不带隐藏的服务方式，由服务商报价确定', () => {
+  const restored = formFromDemand(demandOf({ serviceMethod: 'ROBOT' }))
+  for (const type of DEMAND_TYPES) {
+    expect(toDemandDraftInput(createDemandForm(type, CITY))).not.toHaveProperty('serviceMethod')
+    expect(toDemandDraftInput(switchDemandType(restored, type))).not.toHaveProperty('serviceMethod')
+  }
+})
