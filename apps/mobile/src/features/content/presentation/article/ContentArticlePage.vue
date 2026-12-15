@@ -582,7 +582,8 @@ button::after {
 
 .article__facts {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-columns: fit-content(96px) minmax(0, 1fr);
+  align-items: start;
   gap: 8px 10px;
   padding: 12px 14px;
   border-radius: 12px;
@@ -592,9 +593,15 @@ button::after {
 }
 
 .article__fact-key {
+  min-width: 40px;
   color: #ba470b;
   font-weight: 500;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.article__fact-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .article__paragraph {
