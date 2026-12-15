@@ -3,6 +3,7 @@ info:
   title: Mall Merchant API
   version: 1.0.0
   description: |-
+    2026-12-15（接口和字段不变）：已通过资质审核的机构在当前城市已有已发布内容或未开始活动时，即使暂无在售供给和已审商家资料也可读取商家主页。
     2026-11-24（接口和字段不变）：商家资质没审核通过（身份迁移 V013）时商家主页 404。
     1.0.0（2026-11-23，S5-2、S4-4，docs/redesign/08-后续开发计划.md §5 S4-4）：商家主页（画板 Merchant、商品详情
     “查看商家主页与资质”）和商家工作台的“商家资料”。
@@ -11,7 +12,7 @@ info:
       qualification_reviewed_at）、审核通过的商家资料（经营主体、简介、可售说明、授权有效期、品类，以及给供给兜底的开票方、
       售后责任方；没通过过时为 null）、有在售供给的城市、这个城市的在售商品数，以及这家机构在这个城市主办或承办、还有场次
       没开始的活动和它发布的图文、视频（各取前 10 条，带总数）。“在售”页签的商品用 contracts/openapi-mall-catalog.yaml 1.4.0
-      的商品列表加 merchantId 读。机构不存在、或既没有在售供给也没有审核通过的资料时 404。
+      的商品列表加 merchantId 读。机构不存在、或既没有在售供给、审核通过的资料，也没有当前城市可见活动或已发布内容时 404。
     - 商家资料由商家（机构操作员）在 Web 工作台填、提交，平台运营在运营端审核（contracts/openapi-ops-merchant-profile.yaml）。
       对外只展示审核通过的那一版；待审核时再交一版，上一版作废（SUPERSEDED）。照机构资质的审核做法。
     角色：工作台接口要 PROVIDER_OPERATOR，机构只从令牌里取。Bodies are returned bare, errors use the shared ApiError.

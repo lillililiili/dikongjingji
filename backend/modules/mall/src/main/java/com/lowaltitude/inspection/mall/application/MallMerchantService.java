@@ -61,7 +61,7 @@ public final class MallMerchantService {
     // ---- 公开：商家主页 ----
 
     /**
-     * 商家主页。机构不存在、或既没有在售供给也没有审核通过的资料时 404（不是商家）。
+     * 商家主页。机构不存在、或既没有在售供给、审核通过的资料，也没有当前城市可见的活动或已发布内容时 404（不是商家）。
      * kind 是这家商家供给里最多的商家类型；saleCityCodes 是有在售供给的城市（nationwide 表示有全国供给）。
      */
     public MallMerchantPageView page(UUID merchantId, String cityCode) {
@@ -78,7 +78,11 @@ public final class MallMerchantService {
         }
         List<OfferSpreadRow> spread = mapper.findOfferSpread(merchantId);
         ProfileRow profile = mapper.findProfile(merchantId);
-        if (spread.isEmpty() && profile == null) {
+        MallMerchantPorts.Slice<MallMerchantPorts.ActivityItem> acts = activities.upcoming(merchantId, city,
+                PAGE_TABS_LIMIT);
+        MallMerchantPorts.Slice<MallMerchantPorts.ContentItem> posts = contents.published(merchantId, city,
+                PAGE_TABS_LIMIT);
+        if (spread.isEmpty() && profile == null && acts.total() == 0 && posts.total() == 0) {
             throw new OpsException(MallMerchantError.NOT_FOUND);
         }
         MallMerchantKind kind = spread.isEmpty() ? null : MallMerchantKind.valueOf(spread.getFirst().merchantKind());
@@ -93,10 +97,6 @@ public final class MallMerchantService {
         }
         long productCount = catalog.countProducts(city, "ALL", null, List.of(), List.of(), List.of(), null, null,
                 merchantId, null);
-        MallMerchantPorts.Slice<MallMerchantPorts.ActivityItem> acts = activities.upcoming(merchantId, city,
-                PAGE_TABS_LIMIT);
-        MallMerchantPorts.Slice<MallMerchantPorts.ContentItem> posts = contents.published(merchantId, city,
-                PAGE_TABS_LIMIT);
         return new MallMerchantPageView(
                 merchantId,
                 name,
