@@ -6,7 +6,7 @@ import type { Page } from '@/core/ui/use-paged-list'
 export type OrganizationType = 'PROVIDER' | 'CUSTOMER'
 export type QualificationStatus = 'NOT_SUBMITTED' | 'SUBMITTED' | 'APPROVED' | 'REJECTED'
 export type ReviewDecision = 'APPROVE' | 'REJECT'
-export type GrantableRole = 'PROVIDER_OPERATOR' | 'LIVE_HOST' | 'CUSTOMER'
+export type GrantableRole = 'PROVIDER_OPERATOR' | 'CUSTOMER'
 /** 服务商资料（巡检模块的 inspection_provider_profile）：未开通 / 已开通 / 已停用。企业客户没有这一项。 */
 export type ProviderProfileStatus = 'NOT_OPENED' | 'ACTIVE' | 'DISABLED'
 
@@ -56,7 +56,6 @@ export function providerProfileOpening(detail: OpsOrganizationDetail):
 
 export const GRANTABLE_ROLE_LABELS: Record<GrantableRole, { label: string, hint: string }> = {
   PROVIDER_OPERATOR: { label: '服务商操作员', hint: '报价、发货、核销、回复客服等日常操作' },
-  LIVE_HOST: { label: '直播主办', hint: '开通直播：建直播间、改预告、隐藏本机构弹幕' },
   CUSTOMER: { label: '客户', hint: 'App 客户账号，代表企业下单需另行授权采购成员' },
 }
 

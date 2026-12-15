@@ -161,22 +161,16 @@ public class SecurityConfiguration {
                                 // 点赞、关注、发评论、举报和隐藏评论走下面的 authenticated()。
                                 "/api/v1/content/videos",
                                 "/api/v1/content/videos/*",
-                                "/api/v1/content/videos/*/comments").permitAll()
+                                "/api/v1/content/videos/*/comments",
+                                // 1.5.0 用分享口令找视频。
+                                "/api/v1/content/share-codes/*").permitAll()
+                        // 1.5.0 取视频的分享口令：不登录也能分享。
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/content/videos/*/share-code").permitAll()
                         // 课程（S5-5）：列表、线上课详情、试听公开只读；“我和这门课”、购买、学习、退款走下面的 authenticated()。
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/courses",
                                 "/api/v1/courses/*",
                                 "/api/v1/course-trials").permitAll()
-                        // 直播（M20）：列表、详情、弹幕增量公开只读；进直播间记一次观看不登录也记（按设备去重）。
-                        .requestMatchers(HttpMethod.GET,
-                                "/api/v1/live/rooms",
-                                "/api/v1/live/rooms/*",
-                                "/api/v1/live/rooms/*/comments").permitAll()
-                        .requestMatchers(HttpMethod.POST,
-                                "/api/v1/live/rooms/*/views").permitAll()
-                        // 直播服务商回调：不登录，靠签名（LiveStreamProvider.verifyCallback）。
-                        .requestMatchers(HttpMethod.POST,
-                                "/api/v1/live/stream-callbacks").permitAll()
                         // 系统通知（S5-9）的详情和“协议有更新”：公开只读，公告不含个人信息，协议页登录前也要显示。
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/system-notices/*").permitAll()

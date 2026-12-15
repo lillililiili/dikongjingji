@@ -17,7 +17,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * 腾讯云 API 3.0 的 TC3-HMAC-SHA256 签名（直播 DropLiveStream、内容安全 TextModeration 都用它），照腾讯云公开文档实现，
+ * 腾讯云 API 3.0 的 TC3-HMAC-SHA256 签名（内容安全 TextModeration 用它），照腾讯云公开文档实现，
  * 只用 JDK，不引 SDK（AGENTS.md §14）。这里只算签名头，不发请求；密钥不出现在返回值和异常消息里。
  *
  * <p>请求固定为 POST、路径 /、无查询串、JSON 请求体；签的头是 content-type、host、x-tc-action（值和真正发出去的一致）。

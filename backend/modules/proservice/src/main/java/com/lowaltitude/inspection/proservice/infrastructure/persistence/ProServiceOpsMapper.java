@@ -17,7 +17,7 @@ import org.apache.ibatis.annotations.Update;
  */
 public interface ProServiceOpsMapper {
 
-    // 未上架或已下架（UNPUBLISHED）的服务均可软删除（外部内容/专题/直播引用在服务层拦截）。
+    // 未上架或已下架（UNPUBLISHED）的服务均可软删除（外部内容/专题引用在服务层拦截）。
     String UNPUBLISHED_DRAFT = """
             s.status = 'UNPUBLISHED'
             """;

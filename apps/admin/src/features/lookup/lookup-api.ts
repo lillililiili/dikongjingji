@@ -107,7 +107,7 @@ export const ROLE_CODE_LABELS: Record<string, string> = {
   PROVIDER_OPERATOR: '机构操作员',
   PLATFORM_OPERATOR: '平台运营',
   PLATFORM_SUPPORT: '平台客服',
-  LIVE_HOST: '直播主办',
+  LIVE_HOST: '直播主办（已停用）',
   SYSTEM: '系统',
 }
 

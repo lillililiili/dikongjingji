@@ -37,7 +37,7 @@ public interface MallCatalogOpsMapper {
             </if>
             """;
 
-    // 草稿或已下架商品在无未完结订单、售后、有效询价报价、库存预占及有效课程/体验/场馆/内容/直播引用时允许软删除。
+    // 草稿或已下架商品在无未完结订单、售后、有效询价报价、库存预占及有效课程/体验/场馆/内容引用时允许软删除。
     String DRAFT_DELETABLE = """
             p.status IN ('DRAFT', 'OFFLINE')
             AND NOT EXISTS (SELECT 1 FROM mall_inquiry i
@@ -68,8 +68,6 @@ public interface MallCatalogOpsMapper {
                             WHERE r.ref_type = 'PRODUCT' AND r.ref_id = p.id AND a.deleted_at IS NULL)
             AND NOT EXISTS (SELECT 1 FROM content_topic_item i JOIN content_topic t ON t.id = i.topic_id
                             WHERE i.item_type = 'PRODUCT' AND i.item_id = p.id AND t.deleted_at IS NULL)
-            AND NOT EXISTS (SELECT 1 FROM live_room_item l JOIN live_room r ON r.id = l.room_id
-                            WHERE l.item_type = 'PRODUCT' AND l.ref_id = p.id AND r.status != 'ENDED')
             """;
 
     /** 建这件商品的商家（V006）；平台建的为空。名称取自身份模块的机构表（只读）。 */

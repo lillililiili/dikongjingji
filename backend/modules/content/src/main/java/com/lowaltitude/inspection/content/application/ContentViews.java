@@ -176,6 +176,14 @@ record ContentVideoLikeView(UUID videoId, boolean liked, long likeCount) {
 record ContentFollowView(UUID organizationId, boolean following) {
 }
 
+/** 一条视频的分享口令（1.5.0）。 */
+record ContentVideoShareCodeView(UUID videoId, String code) {
+}
+
+/** 口令查到的视频：打开视频页要的编号和城市，加弹窗里显示的标题和封面。 */
+record ContentShareCodeTargetView(String code, UUID videoId, String cityCode, String title, ContentMediaView coverImage) {
+}
+
 /** 一条评论：authorName 是打码后的显示名，或发布机构的名称（byAuthor）。mine 不登录时为 false。 */
 record ContentCommentView(
         UUID commentId,

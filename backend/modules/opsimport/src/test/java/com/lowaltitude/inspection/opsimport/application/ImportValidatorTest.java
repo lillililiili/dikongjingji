@@ -92,7 +92,7 @@ class ImportValidatorTest {
                 csv("01b-organization-operators.csv", "organization_code,login_name,display_name,role_code",
                         "SHOP,mine,店员,PROVIDER_OPERATOR",
                         "SHOP,mine,店员,PROVIDER_OPERATOR",
-                        "SHOP,taken,店员,LIVE_HOST",
+                        "SHOP,taken,店员,PROVIDER_OPERATOR",
                         "NOPE,fresh1,店员,PROVIDER_OPERATOR"));
 
         assertThat(result.issues()).extracting(Issue::fileName, Issue::line, Issue::column).containsExactlyInAnyOrder(

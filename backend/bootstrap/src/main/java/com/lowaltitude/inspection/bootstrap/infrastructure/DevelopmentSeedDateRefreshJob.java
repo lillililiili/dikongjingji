@@ -17,8 +17,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 仅开发环境：北京时间每天零点用当天日期重跑活动、体验、内容、直播的开发种子（ModuleFlywayConfiguration.DATED_DEVELOPMENT_SEEDS）。
- * 启动时这几份种子已按当天跑过；后端一直开着跨过零点时，不用重启，场次、发布时间、直播预告也跟着换到新的一天。
+ * 仅开发环境：北京时间每天零点用当天日期重跑活动、体验、内容的开发种子（ModuleFlywayConfiguration.DATED_DEVELOPMENT_SEEDS）。
+ * 启动时这几份种子已按当天跑过；后端一直开着跨过零点时，不用重启，场次、发布时间也跟着换到新的一天。
  * 日期占位符变了，校验和就变，Flyway 把这几份可重复迁移再执行一次；当天再重启时校验和一致，不会再跑。
  * 一份失败（例如数据库暂时连不上）只记日志，其余照跑；下次启动会补上。
  */

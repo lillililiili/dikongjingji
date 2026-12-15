@@ -5,8 +5,7 @@ import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favori
 import FavoriteButton from '@/features/favorite/presentation/FavoriteButton.vue'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import { ApiRequestError } from '@/shared/http/public-api-request'
-import ShareSheet from '@/shared/share/ShareSheet.vue'
-import type { ShareTarget } from '@/shared/share/share-link'
+import { buildShareLink } from '@/shared/share/share-link'
 import AppHeadBacking from '@/shared/ui/AppHeadBacking.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
@@ -25,14 +24,16 @@ import { contentLinkedApis } from '../../data/content-linked-apis'
 import type { ContentVideoApi } from '../../data/content-video-api'
 import type { ContentVideo } from '../../domain/content'
 import { buildContentVideoUrl, contentAuthorHome } from '../../navigation/content-routes'
+import VideoShareSheet from './VideoShareSheet.vue'
+import type { VideoShareTarget } from './video-share-runtime'
 
 // One video (board ContentVideo): the player, the title, the author with 进店 / 主页, the caption,
 // 内容中提到 read from each module, and at the bottom 收藏 (board ContentVideo, plan 08 S5-6) and 点赞
-// with the first mentions' pages. 分享 only copies the link.
+// with the first mentions' pages. 分享 opens the Taobao-style sheet (WeChat, QQ, share code, link).
 const props = defineProps<{
   videoId: string
   cityCode: string
-  api: Pick<ContentVideoApi, 'loadVideo' | 'setLiked'>
+  api: Pick<ContentVideoApi, 'loadVideo' | 'setLiked' | 'loadShareCode'>
   accessToken: string | null
 }>()
 
@@ -65,7 +66,7 @@ const length = ref(0)
 const seeking = ref(false)
 const seekPreview = ref<VideoSeekTarget | null>(null)
 const liking = ref(false)
-const shareTarget = ref<ShareTarget | null>(null)
+const shareTarget = ref<VideoShareTarget | null>(null)
 let requestVersion = 0
 let unmounted = false
 let seekingUntil = 0
@@ -243,12 +244,11 @@ function share(): void {
   const current = video.value
   if (!current) return
   shareTarget.value = {
-    subject: '内容',
+    videoId: current.videoId,
     title: current.title,
-    subtitle: '视频',
     owner: current.author.name,
     imageUrl: current.coverImage?.url ?? null,
-    path: buildContentVideoUrl(current.videoId, props.cityCode),
+    link: buildShareLink(buildContentVideoUrl(current.videoId, props.cityCode)),
   }
 }
 
@@ -435,7 +435,7 @@ void load()
       </view>
     </template>
 
-    <ShareSheet :target="shareTarget" @close="shareTarget = null" />
+    <VideoShareSheet :target="shareTarget" :load-share-code="api.loadShareCode" @close="shareTarget = null" />
   </view>
 </template>
 

@@ -576,38 +576,6 @@ test('商家报价、修改商品单价，App 买家比较后选定最新报价'
   await expect(page.getByText(/客户选中了你们的报价/)).toBeVisible()
 })
 
-test('机构修改直播预告，App 预告页展示新的讲解主题', async ({ page, context, request }) => {
-  const merchant = await apiLogin(request, MERCHANT)
-  expect(merchant).toBeTruthy()
-  const title = '验收直播 ' + randomUUID().slice(0, 8)
-  const { room } = await json(await request.post(API + '/api/v1/live-host/rooms', {
-    headers: { ...merchant!.headers, 'Idempotency-Key': randomUUID() },
-    data: { title, cityCode: CITY, scheduledAt: deadline(), speakerName: '讲师', topics: ['直播主题'] },
-  }))
-  await signIn(page, '/workbench/live-rooms/' + room.roomId, MERCHANT)
-  await page.getByRole('button', { name: '加一项' }).click()
-  await page.getByPlaceholder('对象 ID 或分享链接').fill('c2000000-0000-4000-8000-000000000203')
-  await page.getByPlaceholder('标题（≤40 字）').fill('测试测绘设备')
-  const replay = page.getByPlaceholder(/合作平台的 https 回看链接/)
-  await replay.fill('https://example.com/replay')
-  await page.getByPlaceholder(/平台名/).fill('验收平台')
-  await page.getByRole('button', { name: '改预告', exact: true }).click()
-  const dialog = page.getByRole('dialog')
-  const topic = '改为讲解实地巡检 ' + randomUUID().slice(0, 8)
-  await dialog.getByPlaceholder('一行一条，最多 5 条，每条 ≤40 字').fill(topic)
-  await dialog.getByRole('button', { name: '保存', exact: true }).click()
-  await confirm(page, '保存')
-  await expect(page.getByRole('dialog', { name: '改预告', exact: true })).toBeHidden()
-  await expect(page.getByPlaceholder('标题（≤40 字）')).toHaveValue('测试测绘设备')
-  await page.getByRole('button', { name: '保存讲解清单', exact: true }).click()
-  await confirm(page, '确认')
-  await expect(page.getByRole('button', { name: '1. 商品 · 测试测绘设备' })).toBeVisible()
-  await expect(replay).toHaveValue('https://example.com/replay')
-  const mobile = await context.newPage()
-  await mobile.goto('/#/pages/live/notice?roomId=' + room.roomId + '&cityCode=' + CITY)
-  await expect(mobile.getByText(topic, { exact: true })).toBeVisible()
-})
-
 test('巡检需求两家真实报价，中选机构安排进场、履约并在 App 验收', async ({ page, context, request }) => {
   // 此用例串行覆盖两家报价、预约、两次支付和完整履约；每次页面操作仍限时 15 秒。
   test.setTimeout(300_000)

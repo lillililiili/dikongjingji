@@ -123,11 +123,8 @@ const MESSAGES: Record<string, string> = {
   OPS_INSPECTION_CATEGORY_CODE_TAKEN: '类目编码已被占用，换一个试试',
   OPS_INSPECTION_CATEGORY_IN_USE: '类目下还有上架的服务，先下架或给服务换类目',
   OPS_INSPECTION_CATEGORY_NOT_DELETABLE: '请先停用类目，并确认类目下没有子类目或巡检服务后再删除',
-  OPS_INSPECTION_SERVICE_NOT_DELETABLE: '请先下架服务，并确认没有进行中的预约、服务单或内容/直播引用后再删除',
-  OPS_PRO_SERVICE_NOT_DELETABLE: '请先下架服务，并确认没有进行中的服务订单或内容/直播引用后再删除',
-  // 直播间（openapi-ops-live.yaml）
-  OPS_LIVE_ROOM_ENDED: '直播间已经结束了，请刷新后再看',
-  OPS_LIVE_ROOM_NOT_ENDED: '直播结束后才能设回看',
+  OPS_INSPECTION_SERVICE_NOT_DELETABLE: '请先下架服务，并确认没有进行中的预约、服务单或内容引用后再删除',
+  OPS_PRO_SERVICE_NOT_DELETABLE: '请先下架服务，并确认没有进行中的服务订单或内容引用后再删除',
   // 课程（openapi-ops-course.yaml）
   OPS_COURSE_STATUS_CONFLICT: '课程现在的状态不能这样操作（已经上架、没有上架，或线下班没有目录），请刷新后再看',
   OPS_COURSE_NOT_DELETABLE: '请先下架课程，并确认没有未到期学习中的学员或上线中的试听入口后再删除',

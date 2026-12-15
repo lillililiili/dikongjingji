@@ -141,6 +141,31 @@ public interface ContentVideoMapper {
             """ + NOT_SUSPENDED_AUTHOR)
     VideoTargetRow findPublishedVideo(@Param("videoId") UUID videoId, @Param("now") OffsetDateTime now);
 
+    // ---- 分享口令 ----
+
+    @Select("SELECT code FROM content_video_share_code WHERE video_id = #{videoId}")
+    String findShareCode(@Param("videoId") UUID videoId);
+
+    /** 口令或视频已经有了就什么也不做（返回 0），由调用方再读一次。 */
+    @Insert("""
+            INSERT INTO content_video_share_code (code, video_id, created_at)
+            VALUES (#{code}, #{videoId}, #{at})
+            ON CONFLICT DO NOTHING
+            """)
+    int insertShareCode(@Param("code") String code, @Param("videoId") UUID videoId, @Param("at") OffsetDateTime at);
+
+    /** 口令对应的、现在还能看的视频（已发布、机构没被暂停；不看城市，城市在结果里）。 */
+    @Select("""
+            SELECT s.code, a.id AS video_id, a.city_code, a.title, a.cover_url
+            FROM content_video_share_code s
+            JOIN content_article a ON a.id = s.video_id
+            WHERE s.code = #{code}
+              AND a.kind = 'VIDEO'
+              AND a.status = 'PUBLISHED'
+              AND a.published_at <= #{now}
+            """ + NOT_SUSPENDED_AUTHOR)
+    ShareTargetRow findShareTarget(@Param("code") String code, @Param("now") OffsetDateTime now);
+
     // ---- 点赞 ----
 
     @Insert("""
@@ -362,6 +387,9 @@ public interface ContentVideoMapper {
     }
 
     record VideoTargetRow(UUID id, String title, UUID authorOrgId, String authorName) {
+    }
+
+    record ShareTargetRow(String code, UUID videoId, String cityCode, String title, String coverUrl) {
     }
 
     record CommentRow(

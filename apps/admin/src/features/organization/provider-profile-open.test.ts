@@ -45,7 +45,7 @@ function detail(overrides: {
     qualification: null,
     attachments: [],
     accounts: [],
-    grantableRoles: ['PROVIDER_OPERATOR', 'LIVE_HOST'],
+    grantableRoles: ['PROVIDER_OPERATOR'],
     providerProfileStatus: overrides.profile === undefined ? 'NOT_OPENED' : overrides.profile,
   }
 }

@@ -86,7 +86,7 @@ describe('release switches (S2-5)', () => {
     // The committed defaults are the current public build: nothing but inspection.
     expect(RELEASE_FEATURES.every((feature) => !feature.publicRelease)).toBe(true)
 
-    const preview = resolveReleaseFlags({ VITE_PLATFORM_PREVIEW_ENABLED: 'true', VITE_FEATURE_LIVE: 'false' })
+    const preview = resolveReleaseFlags({ VITE_PLATFORM_PREVIEW_ENABLED: 'true', VITE_FEATURE_COURSE: 'false' })
     expect(Object.values(preview.features).every(Boolean)).toBe(true)
 
     const mallOnly = resolveReleaseFlags({ VITE_PLATFORM_PREVIEW_ENABLED: 'false', VITE_FEATURE_MALL: ' true ' })
@@ -111,7 +111,7 @@ describe('release switches (S2-5)', () => {
     const cases: ReleaseEnv[] = [
       {},
       { VITE_PLATFORM_PREVIEW_ENABLED: 'true' },
-      { VITE_PLATFORM_PREVIEW_ENABLED: 'false', VITE_FEATURE_ACTIVITY: 'true', VITE_FEATURE_LIVE: 'false' },
+      { VITE_PLATFORM_PREVIEW_ENABLED: 'false', VITE_FEATURE_ACTIVITY: 'true', VITE_FEATURE_COURSE: 'false' },
       { VITE_FEATURE_EXPERIENCE: ' true ', VITE_FEATURE_CONTENT: '' },
     ]
     for (const env of cases) expect(script.resolveReleaseFlags(env)).toEqual(resolveReleaseFlags(env))

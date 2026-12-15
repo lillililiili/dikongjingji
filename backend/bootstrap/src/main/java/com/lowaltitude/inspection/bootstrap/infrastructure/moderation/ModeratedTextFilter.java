@@ -36,7 +36,7 @@ public final class ModeratedTextFilter implements Predicate<String> {
     /**
      * 按 provider 选：none（或空）只用词表；tencent 用词表加腾讯云（密钥没填就不启动）；别的值不启动。
      *
-     * @param providerKey 配置名，只用于日志和启动失败的消息（如 live.comments.provider）
+     * @param providerKey 配置名，只用于日志和启动失败的消息（如 content.comments.provider）
      */
     public static Predicate<String> choose(String providerKey, String provider, Predicate<String> wordList,
                                            TencentModerationProperties properties, ObjectMapper objectMapper,

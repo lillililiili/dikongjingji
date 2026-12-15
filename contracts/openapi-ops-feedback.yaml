@@ -1,20 +1,22 @@
 openapi: "3.1.0"
 info:
   title: "Ops Feedback API"
-  version: "1.1.0"
+  version: "1.2.0"
   description: |-
+    1.2.0（2026-12-15）：直播删除。LIVE_COMMENT_REPORT 不再产生，只在旧记录里出现，它的 target.visibility 一律 MISSING、text 为 null；
+    隐藏直播弹幕的接口随直播一起去掉。
+
     1.0.0（S3-1，docs/redesign/08-后续开发计划.md §2、§5 D11）：Web 运营端“举报与反馈”。
 
     Every route needs a login (bearer JWT) with the PLATFORM_SUPPORT role; other roles (PLATFORM_OPERATOR included) get 403
     COMMON_FORBIDDEN. 反馈在客服模块（迁移 V002）。
 
     规则：
-    - 反馈来源三种：USER 用户在“帮助与反馈”提交的；VIDEO_COMMENT_REPORT 举报发现页视频评论；LIVE_COMMENT_REPORT 举报直播弹幕。
+    - 反馈来源三种：USER 用户在“帮助与反馈”提交的；VIDEO_COMMENT_REPORT 举报发现页视频评论；LIVE_COMMENT_REPORT 举报直播弹幕（1.2.0 起只有旧记录）。
       举报带被举报的对象 target：视频评论时 id 是评论、parentId 是视频；直播弹幕时 id 是弹幕、parentId 是直播间。
       visibility 根据被举报内容的当前数据库记录给出。S3-1 之前记的举报没有对象，来源算 USER。
     - 隐藏被举报的内容不在这个契约里：页面直接调已有的受权接口（平台客服本来就有权调）——视频评论
-      POST /api/v1/content/comments/{target.id}/hide（openapi-content.yaml），直播弹幕
-      POST /api/v1/platform/live/rooms/{target.parentId}/comments/{target.id}/hide（openapi-live.yaml）。两者都幂等。
+      POST /api/v1/content/comments/{target.id}/hide（openapi-content.yaml），幂等。
     - 处理状态：PENDING 待处理、HANDLED 已处理。标为已处理要写处理说明（1–200 字）并带 version；只处理一次，
       已处理 409 OPS_FEEDBACK_ALREADY_HANDLED，版本不对 409 OPS_VERSION_CONFLICT。处理人显示名和时间随记录保存（留痕）。
     - 列表：待处理的在前（先来的在前），已处理的按时间倒序；pendingCount 是全部待处理的条数，不受筛选影响。

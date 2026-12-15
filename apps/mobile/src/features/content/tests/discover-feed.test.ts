@@ -58,8 +58,8 @@ describe('discover feed source', () => {
     const first = await source.loadPage('RECOMMEND', CITY, 1)
     const second = await source.loadPage('KNOWLEDGE', CITY, 2)
 
-    await source.loadPage('CASE', CITY, 1)
-    expect(calls).toEqual([['RECOMMEND', CITY, 1, 4], ['KNOWLEDGE', CITY, 2, 4], ['CASE', CITY, 1, 4]])
+    await source.loadPage('VIDEO', CITY, 1)
+    expect(calls).toEqual([['RECOMMEND', CITY, 1, 4], ['KNOWLEDGE', CITY, 2, 4], ['VIDEO', CITY, 1, 4]])
     expect(first.topics).toHaveLength(1)
     expect(first.entries).toEqual(page.items)
     expect(second.topics).toEqual([])
@@ -93,7 +93,7 @@ describe('discover feed loader', () => {
     ]
     const { loader, state } = harness({ loadPage: () => answers.shift() as Promise<DiscoverFeedPage> })
 
-    await loader.reload('CASE', CITY)
+    await loader.reload('VIDEO', CITY)
     const loading = loader.loadMore()
     await loader.reload('KNOWLEDGE', CITY)
     more.resolve({ entries: [articleEntry('c2')], hasMore: false, topics: [] })
@@ -145,7 +145,7 @@ describe('discover feed loader', () => {
 
   it('shows an error when the first page fails', async () => {
     const { loader, state } = harness({ loadPage: async () => { throw new Error('offline') } })
-    await loader.reload('CASE', CITY)
-    expect(state()).toMatchObject({ status: 'error', channel: 'CASE', entries: [] })
+    await loader.reload('KNOWLEDGE', CITY)
+    expect(state()).toMatchObject({ status: 'error', channel: 'KNOWLEDGE', entries: [] })
   })
 })

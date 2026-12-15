@@ -69,11 +69,10 @@ describe('附件', () => {
 })
 
 describe('举报的隐藏接口与展示文本', () => {
-  it('视频评论按评论 ID，直播弹幕按直播间加弹幕 ID，用户反馈没有', () => {
+  it('视频评论按评论 ID；用户反馈和旧的直播弹幕举报（直播已删除）没有', () => {
     const target = { id: 'c-1', parentId: 'r-1' }
     expect(hidePath({ source: 'VIDEO_COMMENT_REPORT', target })).toBe('/api/v1/content/comments/c-1/hide')
-    expect(hidePath({ source: 'LIVE_COMMENT_REPORT', target }))
-      .toBe('/api/v1/platform/live/rooms/r-1/comments/c-1/hide')
+    expect(hidePath({ source: 'LIVE_COMMENT_REPORT', target })).toBeNull()
     expect(hidePath({ source: 'USER', target: null })).toBeNull()
   })
 

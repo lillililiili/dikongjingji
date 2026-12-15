@@ -30,7 +30,7 @@ class OpsFeedbackOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.1.0");
+        checker.verifyAll("1.2.0");
     }
 
     @Test
@@ -39,10 +39,10 @@ class OpsFeedbackOpenApiContractTest {
                 .get("OpsFeedbackHandleRequest")).get("properties"));
         assertThat(OpsContractChecker.map(properties.get("note")).get("maxLength"))
                 .isEqualTo(SupportService.MAX_HANDLE_NOTE);
-        // 页面隐藏评论、弹幕调的是内容、直播已有的受权接口，契约里写明了路径。
+        // 页面隐藏评论调的是内容模块已有的受权接口，契约里写明了路径；直播已于 2026-12-15 删除。
         assertThat(checker.text())
                 .contains("POST /api/v1/content/comments/{target.id}/hide")
-                .contains("POST /api/v1/platform/live/rooms/{target.parentId}/comments/{target.id}/hide");
+                .doesNotContain("/api/v1/platform/live/");
     }
 
     @Test

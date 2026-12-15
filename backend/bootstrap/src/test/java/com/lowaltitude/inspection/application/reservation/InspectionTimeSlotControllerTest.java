@@ -94,7 +94,6 @@ import org.springframework.test.web.servlet.MockMvc;
         // S3-1 第三部分：巡检和专业服务目录
         com.lowaltitude.inspection.application.catalog.InspectionCatalogOpsService.class,
         com.lowaltitude.inspection.proservice.application.ProServiceOpsService.class,
-        com.lowaltitude.inspection.live.application.LiveOpsService.class,
         // S5-7、S5-8 账号与企业组织（要数据库，测试里不装配）
         com.lowaltitude.inspection.identity.application.account.PhoneAccountService.class,
         com.lowaltitude.inspection.identity.application.account.LoginSessionService.class,
@@ -103,7 +102,6 @@ import org.springframework.test.web.servlet.MockMvc;
         com.lowaltitude.inspection.identity.application.account.EnterpriseService.class,
         com.lowaltitude.inspection.identity.application.OpsProcurementService.class,
         com.lowaltitude.inspection.trade.application.TradeEnterpriseAccess.class,
-        com.lowaltitude.inspection.live.application.LiveService.class,
         com.lowaltitude.inspection.course.application.CourseService.class,
         com.lowaltitude.inspection.course.application.ops.CourseOpsService.class,
         com.lowaltitude.inspection.content.application.ContentReadService.class,

@@ -58,6 +58,8 @@ class ContentOpenApiContractTest {
             Map.entry("ContentVideoPage", ContentVideoPageView.class),
             Map.entry("ContentVideoLike", ContentVideoLikeView.class),
             Map.entry("ContentFollow", ContentFollowView.class),
+            Map.entry("ContentVideoShareCode", ContentVideoShareCodeView.class),
+            Map.entry("ContentShareCodeTarget", ContentShareCodeTargetView.class),
             Map.entry("ContentComment", ContentCommentView.class),
             Map.entry("ContentCommentPage", ContentCommentPageView.class),
             Map.entry("ContentCommentReport", ContentCommentReportView.class),
@@ -74,6 +76,11 @@ class ContentOpenApiContractTest {
             "GET /api/v1/content/videos/{videoId}",
             "GET /api/v1/content/videos/{videoId}/comments");
 
+    /** 1.5.0 分享口令：完全公开，不看令牌。 */
+    private static final Set<String> PUBLIC = Set.of(
+            "PUT /api/v1/content/videos/{videoId}/share-code",
+            "GET /api/v1/content/share-codes/{code}");
+
     private static final Map<String, Class<? extends Enum<?>>> SCHEMA_ENUMS = Map.of(
             "ContentArticleKind", ContentArticleKind.class,
             "ContentAuthorKind", ContentAuthorKind.class,
@@ -88,7 +95,7 @@ class ContentOpenApiContractTest {
     void contractIsVersionOneTwoAndEveryRouteSaysWhoMayCallIt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.4.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.5.0");
         assertThat(root).doesNotContainKey("security");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .containsEntry("type", "http").containsEntry("scheme", "bearer");
@@ -106,11 +113,13 @@ class ContentOpenApiContractTest {
                 "POST /api/v1/content/comments/{commentId}/reports",
                 "POST /api/v1/content/comments/{commentId}/hide",
                 "PUT /api/v1/content/follows/{organizationId}",
-                "DELETE /api/v1/content/follows/{organizationId}");
+                "DELETE /api/v1/content/follows/{organizationId}",
+                "PUT /api/v1/content/videos/{videoId}/share-code",
+                "GET /api/v1/content/share-codes/{code}");
         assertThat(operations()).allSatisfy(operation -> {
             Map<String, Object> declared = declared(operation);
             Object security = declared.get("security");
-            if (operation.method().getDeclaringClass() == ContentController.class) {
+            if (operation.method().getDeclaringClass() == ContentController.class || PUBLIC.contains(operation.key())) {
                 assertThat(security).as(operation.key()).isEqualTo(List.of());
             } else if (OPTIONAL_LOGIN.contains(operation.key())) {
                 assertThat(security).as(operation.key()).isEqualTo(List.of(Map.of(), Map.of("bearerAuth", List.of())));
@@ -128,7 +137,7 @@ class ContentOpenApiContractTest {
         Set<String> declaredKeys = new TreeSet<>();
         map(root.get("paths")).forEach((path, item) -> map(item).keySet()
                 .forEach(method -> declaredKeys.add(method.toUpperCase() + " " + path)));
-        assertThat(declaredKeys).hasSize(14);
+        assertThat(declaredKeys).hasSize(16);
     }
 
     // 1.2.0：视频流的条数上限、评论的长度上限、发评论的业务错误码。
@@ -184,7 +193,12 @@ class ContentOpenApiContractTest {
                 if (path != null) {
                     String key = "path " + parameter.getName();
                     implemented.add(key);
-                    assertThat(map(declared.get(key).get("schema"))).containsEntry("format", "uuid");
+                    if (key.equals("path code")) {
+                        assertThat(map(declared.get(key).get("schema"))).containsEntry("pattern",
+                                "^" + ContentVideoService.SHARE_CODE.pattern() + "$");
+                    } else {
+                        assertThat(map(declared.get(key).get("schema"))).containsEntry("format", "uuid");
+                    }
                 }
             }
             assertThat(declared.keySet()).as(operation.key()).containsExactlyInAnyOrderElementsOf(implemented);

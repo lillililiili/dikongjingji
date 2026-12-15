@@ -27,7 +27,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.scheduling.support.CronExpression;
 
 /**
- * 开发种子的日期跟着北京的“今天”走：启动时按当天跑；后端一直开着时，北京时间零点用新日期把四份种子再跑一遍。
+ * 开发种子的日期跟着北京的“今天”走：启动时按当天跑；后端一直开着时，北京时间零点用新日期把三份种子再跑一遍。
  */
 class DevelopmentSeedDateRefreshJobTest {
 
@@ -57,18 +57,18 @@ class DevelopmentSeedDateRefreshJobTest {
                 .isEqualTo(ZonedDateTime.of(LocalDateTime.parse("2026-11-23T00:00:00"), ZoneId.of("Asia/Shanghai")));
     }
 
-    // 和启动时的四个 Bean 是同样的位置和历史表，日期是新的一天；内容排在活动、体验之后。
+    // 和启动时的三个 Bean 是同样的位置和历史表，日期是新的一天；内容排在活动、体验之后。
     @Test
-    void rebuildsTheFourDatedSeedsWithTheNewDayInDependencyOrder() {
+    void rebuildsTheThreeDatedSeedsWithTheNewDayInDependencyOrder() {
         List<Flyway> seeds = new DevelopmentSeedDateRefreshJob(mock(DataSource.class), AFTER_BEIJING_MIDNIGHT).seeds();
 
         assertThat(seeds).extracting(seed -> seed.getConfiguration().getTable()).containsExactly(
                 "flyway_history_activity_development", "flyway_history_experience_development",
-                "flyway_history_content_development", "flyway_history_live_development");
+                "flyway_history_content_development");
         assertThat(seeds).extracting(seed -> Arrays.stream(seed.getConfiguration().getLocations())
                 .map(Object::toString).toList()).containsExactly(
                 List.of("classpath:db/development/activity"), List.of("classpath:db/development/experience"),
-                List.of("classpath:db/development/content"), List.of("classpath:db/development/live"));
+                List.of("classpath:db/development/content"));
         assertThat(seeds).allSatisfy(seed -> {
             assertThat(seed.getConfiguration().getPlaceholders())
                     .containsEntry(ModuleFlywayConfiguration.SEED_DATE_PLACEHOLDER, "2026-11-23");

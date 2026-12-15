@@ -166,9 +166,9 @@ describe('机构工作台（整个运营端 + 假后端）', () => {
     await signIn(router, 'dev-merchant')
 
     expect(router.currentRoute.value.path).toBe('/workbench/mall-orders')
-    // 菜单：只有工作台 4 个分组；直播主办多一项“我的直播间”；没有平台运营的菜单。
+    // 菜单：只有工作台 4 个分组；没有平台运营的菜单。
     const menu = document.querySelector('.layout__menu')!.textContent ?? ''
-    for (const title of ['商品管理', '商城订单', '售后管理', '采购询价', '租赁询价', '租赁订单', '需求报价', '服务订单', '巡检预约', '活动成绩', '客户咨询', '我的直播间',
+    for (const title of ['商品管理', '商城订单', '售后管理', '采购询价', '租赁询价', '租赁订单', '需求报价', '服务订单', '巡检预约', '活动成绩', '客户咨询',
       '店铺资料', '服务商资料', '收款账户']) {
       expect(menu).toContain(title)
     }
@@ -210,14 +210,13 @@ describe('机构工作台（整个运营端 + 假后端）', () => {
     expect(backend.calls.some((call) => call.url.startsWith('/api/v1/ops/'))).toBe(false)
   })
 
-  it('只有服务商操作员角色（没有直播主办）时没有“我的直播间”，直接打开也进不去', async () => {
-    const { router } = await mountApp({ ...MERCHANT_ME, displayName: '智联重工操作员', organizationName: '智联重工机器人',
-      roles: ['PROVIDER_OPERATOR'] })
-    await signIn(router, 'dev-provider')
+  it('直播已删除（2026-12-15）：带着旧的直播主办角色也没有“我的直播间”，原来的地址打不开', async () => {
+    const { router } = await mountApp(MERCHANT_ME)
+    await signIn(router, 'dev-merchant')
 
     expect(document.querySelector('.layout__menu')!.textContent).not.toContain('我的直播间')
     await router.push('/workbench/live-rooms')
     await settle()
-    expect(router.currentRoute.value.name).toBe('forbidden')
+    expect(router.currentRoute.value.name).toBe('not-found')
   })
 })

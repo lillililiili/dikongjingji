@@ -23,10 +23,10 @@ public class ModuleFlywayConfiguration {
 
     static final ZoneId SEED_ZONE = ZoneId.of("Asia/Shanghai");
 
-    // 活动、体验、内容、直播的开发种子把场次、发布时间、预告排在“执行当天”前后。可重复迁移只在校验和变化时重跑，
+    // 活动、体验、内容的开发种子把场次、发布时间排在“执行当天”前后。可重复迁移只在校验和变化时重跑，
     // 所以把北京日期作为占位符写进种子：日期一变校验和就变，当天第一次启动时自动重排；后端一直开着时，
     // DevelopmentSeedDateRefreshJob 在北京时间零点用新日期再跑一遍。依赖顺序：内容提到活动和场馆，排在它们之后。
-    static final List<String> DATED_DEVELOPMENT_SEEDS = List.of("activity", "experience", "content", "live");
+    static final List<String> DATED_DEVELOPMENT_SEEDS = List.of("activity", "experience", "content");
 
     static Map<String, String> seedDatePlaceholder() {
         return seedDatePlaceholder(Clock.system(SEED_ZONE));
@@ -247,25 +247,6 @@ public class ModuleFlywayConfiguration {
     @DependsOn("inspectionFlyway")
     Flyway favoriteFlyway(ModuleFlywayFactory factory, DataSource dataSource) {
         return factory.favorite(dataSource);
-    }
-
-    // 直播（M20）的表引用 identity_user、identity_organization，排在身份迁移之后；与巡检迁移保持同一条链，顺序固定。
-    // 讲解项只存类型 + ID，不引用商城、服务、活动、场馆的表。
-    @Bean(initMethod = "migrate")
-    @DependsOn("inspectionFlyway")
-    Flyway liveFlyway(ModuleFlywayFactory factory, DataSource dataSource) {
-        return factory.live(dataSource);
-    }
-
-    // 示例直播间的主办机构由巡检、商城的开发数据建，dev-merchant 由交易的开发数据建（这里给它开通直播主办），
-    // 所以排在它们之后。预告时间相对执行当天，用和活动一样的日期占位符让每天第一次启动重排。
-    @Bean(initMethod = "migrate")
-    @Profile("dev")
-    @DemoDataEnabled
-    @DependsOn({"liveFlyway", "identityDevelopmentDataFlyway", "inspectionDevelopmentDataFlyway",
-            "mallDevelopmentDataFlyway", "tradeDevelopmentDataFlyway"})
-    Flyway liveDevelopmentDataFlyway(DataSource dataSource) {
-        return datedDevelopmentSeed(dataSource, "live", seedDatePlaceholder());
     }
 
     // 课程（S5-5）的表引用 identity_user、identity_organization，排在身份迁移之后；与巡检迁移保持同一条链，顺序固定。

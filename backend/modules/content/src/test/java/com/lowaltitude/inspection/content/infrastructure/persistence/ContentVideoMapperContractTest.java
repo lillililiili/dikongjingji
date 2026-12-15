@@ -76,6 +76,9 @@ class ContentVideoMapperContractTest {
         assertThat(normalized(sql("findPublishedVideo"))).contains("a.kind = 'VIDEO' AND a.status = 'PUBLISHED'"
                 + " AND a.published_at <= #{now} " + NOT_SUSPENDED_AUTHOR).doesNotContain("city_code");
         assertThat(normalized(sql("isPublishingOrganization"))).contains(NOT_SUSPENDED_AUTHOR);
+        // 1.5.0 口令只找得到现在还能看的视频（不看城市，城市在结果里）。
+        assertThat(normalized(sql("findShareTarget"))).contains("WHERE s.code = #{code} AND a.kind = 'VIDEO'"
+                + " AND a.status = 'PUBLISHED' AND a.published_at <= #{now} " + NOT_SUSPENDED_AUTHOR);
         // 评论数只数没隐藏的；评论列表只给没隐藏的，新的在前。
         assertThat(normalized(ContentVideoMapper.VIDEO_COLUMNS)).contains("c.status = 'VISIBLE') AS comment_count");
         assertThat(normalized(sql("countVisibleComments"))).endsWith("AND c.status = 'VISIBLE'");
@@ -88,6 +91,7 @@ class ContentVideoMapperContractTest {
     void writesAreIdempotentByTheirKeys() {
         assertThat(normalized(sql("insertLike"))).endsWith("ON CONFLICT DO NOTHING");
         assertThat(normalized(sql("insertFollow"))).endsWith("ON CONFLICT DO NOTHING");
+        assertThat(normalized(sql("insertShareCode"))).endsWith("ON CONFLICT DO NOTHING");
         assertThat(normalized(sql("insertReport"))).contains("ON CONFLICT DO NOTHING RETURNING");
         assertThat(normalized(sql("lockCommenter")))
                 .contains("pg_advisory_xact_lock(hashtextextended('content-commenter:' || CAST(#{accountId} AS text), 0))");
@@ -107,6 +111,8 @@ class ContentVideoMapperContractTest {
                 .containsExactlyElementsOf(fields(ContentVideoMapper.ReportRow.class));
         assertThat(columns(sql("findPublishedVideo")))
                 .containsExactlyElementsOf(fields(ContentVideoMapper.VideoTargetRow.class));
+        assertThat(columns(sql("findShareTarget")))
+                .containsExactlyElementsOf(fields(ContentVideoMapper.ShareTargetRow.class));
         assertThat(columns(sql("findCommentTarget")))
                 .containsExactlyElementsOf(fields(ContentVideoMapper.CommentTargetRow.class));
         assertThat(returning(sql("insertComment"))).containsExactlyElementsOf(fields(ContentVideoMapper.CommentRow.class));

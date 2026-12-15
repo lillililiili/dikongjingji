@@ -52,7 +52,7 @@ enum SupportFeedbackType {
 
 /**
  * 反馈从哪来（S3-1，V002）：USER 用户在帮助与反馈里提交的；VIDEO_COMMENT_REPORT 举报发现页视频评论；
- * LIVE_COMMENT_REPORT 举报直播弹幕。举报带被举报的对象，运营端据此隐藏。
+ * LIVE_COMMENT_REPORT 举报直播弹幕（直播已于 2026-12-15 删除，只留着读旧记录，不再产生）。举报带被举报的对象，运营端据此隐藏。
  */
 enum SupportFeedbackSource {
     USER,
