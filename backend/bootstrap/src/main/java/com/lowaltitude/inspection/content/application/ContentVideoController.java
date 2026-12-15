@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 发现页视频（契约 contracts/openapi-content.yaml 1.2.0）。视频详情、视频流和评论列表不登录也能读（登录了带上自己的
+ * 发现页视频（契约 contracts/openapi-content.yaml 1.5.0）。视频详情、视频流、评论列表和分享口令不登录也能用（登录了带上自己的
  * 点赞、关注、“我发的”）；点赞、关注、发评论、举报要登录；隐藏评论是受权接口（平台客服或发布机构的操作员）。
  * 必填的 cityCode 声明为 required = false，缺失时由服务按参数无效处理并返回 400。
  */
@@ -109,6 +109,18 @@ public final class ContentVideoController {
     @DeleteMapping("/api/v1/content/follows/{organizationId}")
     public ContentFollowView unfollow(Authentication authentication, @PathVariable UUID organizationId) {
         return service.unfollow(organizationId, ContentSubjects.actor(authentication));
+    }
+
+    /** 分享口令：不登录也能取；同一条视频总是同一个口令。 */
+    @PutMapping("/api/v1/content/videos/{videoId}/share-code")
+    public ContentVideoShareCodeView shareCode(@PathVariable UUID videoId) {
+        return service.shareCode(videoId);
+    }
+
+    /** 用口令找视频（App 识别剪贴板里的 ¥口令¥ 时用）。 */
+    @GetMapping("/api/v1/content/share-codes/{code}")
+    public ContentShareCodeTargetView resolveShareCode(@PathVariable String code) {
+        return service.resolveShareCode(code);
     }
 
     record CommentRequest(String text) {

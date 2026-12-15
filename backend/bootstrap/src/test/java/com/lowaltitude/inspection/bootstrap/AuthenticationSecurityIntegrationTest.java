@@ -636,6 +636,11 @@ class AuthenticationSecurityIntegrationTest {
         org.mockito.Mockito.verify(videos).stream("370500", null, video, null, null, null, null);
         org.mockito.Mockito.verify(videos).video(video, "370500", null);
         org.mockito.Mockito.verify(videos).comments(video, 1, 20, null);
+        // 1.5.0 分享口令：取口令、用口令找视频都不用登录。
+        mockMvc.perform(put("/api/v1/content/videos/{id}/share-code", video)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/content/share-codes/{code}", "Rcqifk2P")).andExpect(status().isOk());
+        org.mockito.Mockito.verify(videos).shareCode(video);
+        org.mockito.Mockito.verify(videos).resolveShareCode("Rcqifk2P");
 
         for (var request : List.of(
                 put("/api/v1/content/videos/" + video + "/like"),

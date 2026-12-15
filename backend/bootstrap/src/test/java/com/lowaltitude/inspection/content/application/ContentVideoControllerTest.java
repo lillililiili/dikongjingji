@@ -85,6 +85,27 @@ class ContentVideoControllerTest {
     }
 
     @Test
+    void shareCodesNeedNoLogin() throws Exception {
+        when(service.shareCode(VIDEO)).thenReturn(new ContentVideoShareCodeView(VIDEO, "Rcqifk2P"));
+        mockMvc.perform(put("/api/v1/content/videos/{id}/share-code", VIDEO))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$.code").value("Rcqifk2P"));
+
+        when(service.resolveShareCode("Rcqifk2P")).thenReturn(new ContentShareCodeTargetView("Rcqifk2P", VIDEO, "370500",
+                "3 分钟看懂编程机器人", null));
+        mockMvc.perform(get("/api/v1/content/share-codes/{code}", "Rcqifk2P"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$.videoId").value(VIDEO.toString()))
+                .andExpect(jsonPath("$.cityCode").value("370500"))
+                .andExpect(jsonPath("$.coverImage").isEmpty());
+
+        when(service.resolveShareCode("Abcdef99")).thenThrow(new ContentNotFoundException());
+        mockMvc.perform(get("/api/v1/content/share-codes/{code}", "Abcdef99")).andExpect(status().isNotFound());
+    }
+
+    @Test
     void anonymousReadsHaveNoViewerAndOperatorsCarryTheirOrganization() throws Exception {
         when(service.video(VIDEO, "370500", null)).thenReturn(video());
         mockMvc.perform(get("/api/v1/content/videos/{id}?cityCode=370500", VIDEO)).andExpect(status().isOk())

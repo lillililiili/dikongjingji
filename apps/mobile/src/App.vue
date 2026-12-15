@@ -2,6 +2,7 @@
 import { onLaunch, onShow } from '@dcloudio/uni-app'
 
 import { installPushOpener, pushOpenerReady } from './app-shell/navigation/push-open-client'
+import { checkClipboardShareCode } from './features/content/presentation/video/video-share-runtime'
 import { warmUpInspectionLanEndpoint } from './features/inspection/data/service-flow/inspection-lan-endpoint'
 import { reportPushDevice } from './features/message/application/push-registration-client'
 
@@ -16,6 +17,8 @@ onLaunch(() => {
 onShow(() => {
   reportPushDevice()
   pushOpenerReady()
+  // 1.5.0: a friend's video share code (¥code¥) on the clipboard asks whether to open that video (App only).
+  void checkClipboardShareCode()
 })
 </script>
 

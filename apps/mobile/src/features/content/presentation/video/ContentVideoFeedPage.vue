@@ -2,8 +2,7 @@
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-import ShareSheet from '@/shared/share/ShareSheet.vue'
-import type { ShareTarget } from '@/shared/share/share-link'
+import { buildShareLink } from '@/shared/share/share-link'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { resolveContentRefs } from '../../application/content-refs'
@@ -41,6 +40,8 @@ import type { ContentVideo, ContentVideoFeed } from '../../domain/content'
 import { buildContentVideoUrl, contentAuthorHome } from '../../navigation/content-routes'
 import { SEARCH_PRE_PATH } from '../../../search/navigation/search-routes'
 import VideoCommentSheet from './VideoCommentSheet.vue'
+import VideoShareSheet from './VideoShareSheet.vue'
+import type { VideoShareTarget } from './video-share-runtime'
 
 // The vertical stream (board VideoFeed): one video at a time on black, ↑ ↓ (or a swipe) to the
 // previous and next, tap to pause, 静音; on the side the author with 关注, 点赞, 评论 and 分享;
@@ -76,7 +77,7 @@ const currentTime = ref(0)
 const mediaDuration = ref(0)
 const seeking = ref(false)
 const seekPreview = ref<VideoSeekTarget | null>(null)
-const shareTarget = ref<ShareTarget | null>(null)
+const shareTarget = ref<VideoShareTarget | null>(null)
 const captionExpanded = ref(false)
 const captionOverflow = ref(false)
 let unmounted = false
@@ -283,12 +284,11 @@ function share(): void {
   const video = current.value
   if (!video) return
   shareTarget.value = {
-    subject: '内容',
+    videoId: video.videoId,
     title: video.title,
-    subtitle: '视频',
     owner: video.author.name,
     imageUrl: video.coverImage?.url ?? null,
-    path: buildContentVideoUrl(video.videoId, props.cityCode),
+    link: buildShareLink(buildContentVideoUrl(video.videoId, props.cityCode)),
   }
 }
 
@@ -674,7 +674,7 @@ load(props.startVideoId, props.feed)
       @report="sheet.report"
     />
 
-    <ShareSheet :target="shareTarget" @close="shareTarget = null" />
+    <VideoShareSheet :target="shareTarget" :load-share-code="api.loadShareCode" @close="shareTarget = null" />
   </view>
 </template>
 

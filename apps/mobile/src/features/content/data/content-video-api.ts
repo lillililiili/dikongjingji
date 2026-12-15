@@ -4,6 +4,7 @@ import {
   type ContentComment,
   type ContentCommentPage,
   type ContentCommentReportReason,
+  type ContentImage,
   type ContentRefType,
   type ContentVideo,
   type ContentVideoFeed,
@@ -13,7 +14,7 @@ import {
 import { toAuthor, toImage, toRefs } from './content-api'
 
 // contracts/openapi-content.yaml 1.2.0: video detail, the vertical stream, likes, follows and
-// comments. Reads work without a login and say more with one; writes need one.
+// comments; 1.5.0 share codes. Reads work without a login and say more with one; writes need one.
 
 type VideoRequest = <T>(input: {
   url: string
@@ -65,6 +66,8 @@ interface CommentDto {
   createdAt?: string
 }
 interface CommentPageDto { total?: number; hasMore?: boolean; items?: CommentDto[] }
+interface ShareCodeDto { videoId: string; code: string }
+interface ShareTargetDto { code: string; videoId: string; cityCode: string; title: string; coverImage: MediaDto | null }
 interface ReportDto { commentId: string; reason: ContentCommentReportReason; reportedAt: string }
 
 export interface StreamQuery {
@@ -77,6 +80,15 @@ export interface StreamQuery {
   size: number
 }
 
+// 1.5.0: what a share code (¥code¥ on the clipboard) opens.
+export interface ContentShareCodeTarget {
+  code: string
+  videoId: string
+  cityCode: string
+  title: string
+  coverImage: ContentImage | null
+}
+
 export interface ContentVideoApi {
   loadStream(query: StreamQuery, accessToken: string | null): Promise<ContentVideoPage>
   loadVideo(videoId: string, cityCode: string, accessToken: string | null): Promise<ContentVideo>
@@ -85,6 +97,9 @@ export interface ContentVideoApi {
   loadComments(videoId: string, page: number, size: number, accessToken: string | null): Promise<ContentCommentPage>
   postComment(videoId: string, idempotencyKey: string, text: string, accessToken: string): Promise<ContentComment>
   reportComment(commentId: string, reason: ContentCommentReportReason, accessToken: string): Promise<ContentCommentReportReason>
+  // The video's share code: made on first ask, the same ever after. No login needed.
+  loadShareCode(videoId: string): Promise<string>
+  resolveShareCode(code: string): Promise<ContentShareCodeTarget>
 }
 
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0)
@@ -240,6 +255,31 @@ export function createContentVideoApi(request: VideoRequest): ContentVideoApi {
         headers: auth(accessToken),
       })
       return CONTENT_COMMENT_REPORT_REASONS.includes(dto.reason) ? dto.reason : reason
+    },
+
+    async loadShareCode(videoId) {
+      const dto = await request<ShareCodeDto>({
+        method: 'PUT',
+        url: `/api/v1/content/videos/${encodeURIComponent(videoId)}/share-code`,
+      })
+      const code = dto.code?.trim()
+      if (!code || !/^[A-Za-z0-9]{6,16}$/.test(code)) throw new Error('分享口令无效')
+      return code
+    },
+
+    async resolveShareCode(code) {
+      const dto = await request<ShareTargetDto>({
+        method: 'GET',
+        url: `/api/v1/content/share-codes/${encodeURIComponent(code)}`,
+      })
+      if (!dto.videoId || !dto.cityCode) throw new Error('分享口令无效')
+      return {
+        code: dto.code,
+        videoId: dto.videoId,
+        cityCode: dto.cityCode,
+        title: dto.title?.trim() || '视频',
+        coverImage: toImage(dto.coverImage),
+      }
     },
   }
 }

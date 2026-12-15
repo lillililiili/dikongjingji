@@ -27,6 +27,7 @@ import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVide
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper.CommentRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper.CommentTargetRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper.ReportRow;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper.ShareTargetRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper.VideoRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper.VideoTargetRow;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -389,6 +390,53 @@ class ContentVideoServiceTest {
     }
 
     // ---- 辅助 ----
+
+    // ---- 分享口令（1.5.0） ----
+
+    @Test
+    void aVideoKeepsTheShareCodeItWasFirstGiven() {
+        when(mapper.findShareCode(ROBOT_VIDEO)).thenReturn("Rcqifk2P");
+
+        assertThat(service.shareCode(ROBOT_VIDEO)).isEqualTo(new ContentVideoShareCodeView(ROBOT_VIDEO, "Rcqifk2P"));
+        verify(mapper, never()).insertShareCode(anyString(), any(), any());
+    }
+
+    @Test
+    void theFirstShareMakesAnEightCharacterCodeWithoutLookalikes() {
+        when(mapper.findShareCode(ROBOT_VIDEO)).thenReturn(null, "Rcqifk2P");
+
+        assertThat(service.shareCode(ROBOT_VIDEO).code()).isEqualTo("Rcqifk2P");
+        org.mockito.ArgumentCaptor<String> code = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(mapper).insertShareCode(code.capture(), eq(ROBOT_VIDEO), eq(NOW_UTC));
+        assertThat(code.getValue()).hasSize(ContentVideoService.SHARE_CODE_LENGTH).matches("[2-9A-HJ-NP-Za-km-z]+");
+        for (int i = 0; i < 200; i++) {
+            assertThat(ContentVideoService.newShareCode()).matches(ContentVideoService.SHARE_CODE);
+        }
+    }
+
+    @Test
+    void onlyPublishedVideosGetAShareCode() {
+        assertNotFound(() -> service.shareCode(DOG_VIDEO));
+        assertInvalid(() -> service.shareCode(null));
+        verify(mapper, never()).insertShareCode(anyString(), any(), any());
+    }
+
+    @Test
+    void aShareCodeOpensItsVideoInItsOwnCity() {
+        when(mapper.findShareTarget("Rcqifk2P", NOW_UTC)).thenReturn(new ShareTargetRow("Rcqifk2P", ROBOT_VIDEO, DONGYING,
+                "3 分钟看懂编程机器人", "https://media.example.com/r.jpg"));
+
+        ContentShareCodeTargetView target = service.resolveShareCode("Rcqifk2P");
+
+        assertThat(target.videoId()).isEqualTo(ROBOT_VIDEO);
+        assertThat(target.cityCode()).isEqualTo(DONGYING);
+        assertThat(target.title()).isEqualTo("3 分钟看懂编程机器人");
+        assertThat(target.coverImage()).isEqualTo(new ContentMediaView("https://media.example.com/r.jpg", "3 分钟看懂编程机器人"));
+        assertNotFound(() -> service.resolveShareCode("Abcdef99"));
+        assertNotFound(() -> service.resolveShareCode("1299"));
+        assertNotFound(() -> service.resolveShareCode("abc-def-12"));
+        assertNotFound(() -> service.resolveShareCode(null));
+    }
 
     private static VideoRow robot(String url, String tags, boolean liked, boolean following) {
         return new VideoRow(ROBOT_VIDEO, "3 分钟看懂编程机器人", "MERCHANT", MERCHANT, "示例机器人商家", true, DONGYING, null,

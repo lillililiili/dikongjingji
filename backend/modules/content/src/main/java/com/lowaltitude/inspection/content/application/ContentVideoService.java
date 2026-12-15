@@ -3,6 +3,7 @@ package com.lowaltitude.inspection.content.application;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,6 +16,7 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.content.application.ContentException.Error;
@@ -23,6 +25,7 @@ import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVide
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper.CommentRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper.CommentTargetRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper.ReportRow;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper.ShareTargetRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper.VideoRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper.VideoTargetRow;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>写（要登录，任何账号）：点赞、关注发布机构（天然幂等）；发评论（≤ 200 字，幂等键，同一账号 60 秒最多 3 条，
  *       过关键词过滤，命中就拒绝，不先审后发）；举报评论（同一账号一条只记一次，记进客服反馈）。</li>
  *   <li>受权：平台客服隐藏任何评论；服务商、商家的操作员只能隐藏本机构视频下的评论。</li>
+ *   <li>分享口令（1.5.0）：每条视频一个固定的 8 位口令，不登录也能取、能查；口令只对应视频，不记分享的人。</li>
  * </ul>
  */
 public class ContentVideoService {
@@ -52,6 +56,12 @@ public class ContentVideoService {
     static final int MAX_CURSOR_LENGTH = 200;
     /** 没有显示名的账号在评论里叫这个。 */
     static final String ANONYMOUS_NAME = "用户";
+    static final int SHARE_CODE_LENGTH = 8;
+    /** 口令用的字符：去掉了容易看错的 0 O 1 I l。 */
+    static final String SHARE_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+    static final Pattern SHARE_CODE = Pattern.compile("[A-Za-z0-9]{6,16}");
+    private static final int SHARE_CODE_ATTEMPTS = 5;
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final ContentMapper contentMapper;
     private final ContentVideoMapper mapper;
@@ -204,6 +214,48 @@ public class ContentVideoService {
                 .map(row -> commentView(row, viewerId))
                 .toList();
         return new ContentCommentPageView(page, size, total, (long) page * size < total, items);
+    }
+
+    // ---- 分享口令 ----
+
+    /** 取这条视频的分享口令，第一次取时生成；同一条视频以后都是这个口令。 */
+    @Transactional
+    public ContentVideoShareCodeView shareCode(UUID videoId) {
+        requirePublished(videoId);
+        for (int attempt = 0; attempt < SHARE_CODE_ATTEMPTS; attempt++) {
+            String existing = mapper.findShareCode(videoId);
+            if (existing != null) {
+                return new ContentVideoShareCodeView(videoId, existing);
+            }
+            mapper.insertShareCode(newShareCode(), videoId, now());
+        }
+        String code = mapper.findShareCode(videoId);
+        if (code == null) {
+            throw new IllegalStateException("share code could not be generated");
+        }
+        return new ContentVideoShareCodeView(videoId, code);
+    }
+
+    /** 用口令找视频。格式不对、没有这个口令、视频已经看不到了，都是 404。 */
+    @Transactional(readOnly = true, noRollbackFor = ContentNotFoundException.class)
+    public ContentShareCodeTargetView resolveShareCode(String code) {
+        if (code == null || !SHARE_CODE.matcher(code).matches()) {
+            throw new ContentNotFoundException();
+        }
+        ShareTargetRow row = mapper.findShareTarget(code, now());
+        if (row == null) {
+            throw new ContentNotFoundException();
+        }
+        return new ContentShareCodeTargetView(row.code(), row.videoId(), row.cityCode(), row.title(),
+                ContentReadService.secureMedia(row.coverUrl(), row.title()));
+    }
+
+    static String newShareCode() {
+        StringBuilder code = new StringBuilder(SHARE_CODE_LENGTH);
+        for (int i = 0; i < SHARE_CODE_LENGTH; i++) {
+            code.append(SHARE_CODE_ALPHABET.charAt(RANDOM.nextInt(SHARE_CODE_ALPHABET.length())));
+        }
+        return code.toString();
     }
 
     // ---- 点赞、关注 ----

@@ -1,8 +1,13 @@
 openapi: "3.1.0"
 info:
   title: "Content API"
-  version: "1.4.0"
+  version: "1.5.0"
   description: |-
+    1.5.0（2026-12-14）：视频分享口令（淘宝式分享）。PUT /api/v1/content/videos/{videoId}/share-code 取这条视频的口令
+    （第一次取时生成 8 位字母数字，之后固定不变；不登录也能取），App 把它写进分享文字“¥口令¥”。
+    GET /api/v1/content/share-codes/{code} 用口令找视频（App 识别剪贴板时用），给视频编号、城市、标题和封面；
+    口令不对或视频已经看不到了是 404。口令只对应视频，不记谁分享的。
+
     1.4.0（2026-12-11）：竖屏视频流支持向上翻页（查询参数 before 与返回字段 prevCursor）。
 
     1.3.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
@@ -463,6 +468,52 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/content/videos/{videoId}/share-code:
+    put:
+      operationId: "getContentVideoShareCode"
+      summary: "取视频的分享口令（第一次取时生成，之后不变）"
+      description: "不登录也能取。口令是 8 位字母数字（不含 0 O 1 I l），分享文字里写成 ¥口令¥。"
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/VideoId"
+      responses:
+        "200":
+          description: "这条视频的口令"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentVideoShareCode"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: "视频不存在或已下线（COMMON_NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/content/share-codes/{code}:
+    get:
+      operationId: "resolveContentShareCode"
+      summary: "用分享口令找视频"
+      description: "App 回到前台时识别剪贴板里的 ¥口令¥ 用。只给现在还能看的视频（已发布、发布机构没被暂停）。"
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/ShareCode"
+      responses:
+        "200":
+          description: "口令对应的视频"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentShareCodeTarget"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: "口令格式不对、没有这个口令，或视频已下线（COMMON_NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
   /api/v1/content/follows/{organizationId}:
     put:
       operationId: "followContentAuthor"
@@ -539,6 +590,13 @@ components:
       schema:
         type: "string"
         format: "uuid"
+    ShareCode:
+      name: "code"
+      in: "path"
+      required: true
+      schema:
+        type: "string"
+        pattern: "^[A-Za-z0-9]{6,16}$"
     CommentId:
       name: "commentId"
       in: "path"
@@ -797,6 +855,42 @@ components:
           type: "integer"
           format: "int64"
           minimum: 0
+    ContentVideoShareCode:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "videoId"
+        - "code"
+      properties:
+        videoId:
+          type: "string"
+          format: "uuid"
+        code:
+          type: "string"
+          pattern: "^[A-Za-z0-9]{6,16}$"
+    ContentShareCodeTarget:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "code"
+        - "videoId"
+        - "cityCode"
+        - "title"
+        - "coverImage"
+      properties:
+        code:
+          type: "string"
+        videoId:
+          type: "string"
+          format: "uuid"
+        cityCode:
+          type: "string"
+        title:
+          type: "string"
+        coverImage:
+          anyOf:
+            - $ref: "#/components/schemas/ContentMedia"
+            - type: "null"
     ContentFollow:
       type: "object"
       additionalProperties: false
