@@ -17,7 +17,6 @@ import {
   topicDateRange,
 } from '../application/content-view'
 import {
-  MERCHANT_HOME_NOTICE,
   buildContentArticleUrl,
   buildContentTopicUrl,
   buildContentVideoFeedUrl,
@@ -67,11 +66,13 @@ describe('content routes', () => {
       .toBe(`/pages/venue/detail?venueId=${id}&cityCode=${CITY}`)
   })
 
-  it('sends 主页 to the provider page, says a merchant has none, and shows none for the platform', () => {
+  it('sends 主页 to the provider or merchant page, hides merchant home when mall is closed, and shows none for the platform', () => {
     expect(contentAuthorHome({ kind: 'PROVIDER', organizationId: 'p1', name: '鹰眼智能巡检' }, CITY))
       .toEqual({ kind: 'PAGE', url: `/pages/provider/detail?providerId=p1&cityCode=${CITY}` })
     expect(contentAuthorHome({ kind: 'MERCHANT', organizationId: 'm1', name: '示例机器人商家' }, CITY))
-      .toEqual({ kind: 'NOTICE', message: MERCHANT_HOME_NOTICE })
+      .toEqual({ kind: 'PAGE', url: `/pages/mall/merchant?merchantId=m1&cityCode=${CITY}` })
+    expect(contentAuthorHome({ kind: 'MERCHANT', organizationId: 'm1', name: '示例机器人商家' }, CITY, false))
+      .toEqual({ kind: 'NONE' })
     expect(contentAuthorHome({ kind: 'PLATFORM', organizationId: null, name: '东营城市运营中心' }, CITY))
       .toEqual({ kind: 'NONE' })
   })

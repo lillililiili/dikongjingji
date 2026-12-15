@@ -1,7 +1,8 @@
 import { buildActivityDetailUrl } from '../../activity/navigation/activity-routes'
 import { buildVenueDetailUrl } from '../../experience/navigation/experience-routes'
 import { buildInspectionDetailUrl } from '../../inspection/navigation/inspection-routes'
-import { buildMallProductUrl } from '../../mall/navigation/mall-routes'
+import { MALL_PREVIEW_ENABLED } from '../../mall/application/mall-preview'
+import { buildMallMerchantUrl, buildMallProductUrl } from '../../mall/navigation/mall-routes'
 import { buildProServiceDetailUrl, buildProviderPageUrl } from '../../proservice/navigation/proservice-routes'
 
 import type { ContentAuthor, ContentRefType, ContentVideoFeed } from '../domain/content'
@@ -87,20 +88,26 @@ export function contentRefTargetUrl(ref: { type: ContentRefType; refId: string }
 }
 
 /**
- * Where 主页 leads for an author: a provider has its provider page; a merchant has no page yet, so
- * the article says so; the platform has none and shows no 主页.
+ * Where 主页 leads for an author: a provider opens its provider page, a merchant opens its
+ * merchant page when the mall switch is open, and the platform shows no 主页.
  */
 export type ContentAuthorHome =
   | { kind: 'PAGE'; url: string }
   | { kind: 'NOTICE'; message: string }
   | { kind: 'NONE' }
 
-export const MERCHANT_HOME_NOTICE = '商家主页暂未开通'
-
-export function contentAuthorHome(author: ContentAuthor, cityCode: string): ContentAuthorHome {
+export function contentAuthorHome(
+  author: ContentAuthor,
+  cityCode: string,
+  mallEnabled: boolean = MALL_PREVIEW_ENABLED,
+): ContentAuthorHome {
   if (author.kind === 'PROVIDER' && author.organizationId) {
     return { kind: 'PAGE', url: buildProviderPageUrl(author.organizationId, cityCode) }
   }
-  if (author.kind === 'MERCHANT' && author.organizationId) return { kind: 'NOTICE', message: MERCHANT_HOME_NOTICE }
+  if (author.kind === 'MERCHANT' && author.organizationId) {
+    return mallEnabled
+      ? { kind: 'PAGE', url: buildMallMerchantUrl(author.organizationId, cityCode) }
+      : { kind: 'NONE' }
+  }
   return { kind: 'NONE' }
 }

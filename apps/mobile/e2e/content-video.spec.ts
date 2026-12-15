@@ -29,6 +29,7 @@ const SURVEY = 'f3200000-0000-4000-8000-000000000005'
 const CAMP = 'f3200000-0000-4000-8000-000000000006'
 const VIDEOS = [ROBOT, DOG, AERIAL, CONTEST, SURVEY, CAMP]
 const EAGLE_PROVIDER = 'f2000000-0000-4000-8000-000000000001'
+const ROBOT_MERCHANT = 'c1000000-0000-4000-8000-000000000001'
 const ROBOT_KIT = 'c2000000-0000-4000-8000-000000000101'
 const compareOutput = resolve(PLANNING, 'style-compare/content-video')
 const visualOutput = resolve(PLANNING, 'content/visual')
@@ -419,9 +420,12 @@ test.describe('发现页视频', () => {
     await expect(page.getByTestId('content-video-secondary')).toHaveText('看场馆')
     await assertNoHorizontalOverflow(page)
 
-    // 商家没有主页：进店说明。
+    // 商家进店：跳到这家商家的商家主页，返回回到视频详情。
     await page.getByTestId('content-video-home').click()
-    await expect(page.locator('uni-toast')).toContainText('商家主页暂未开通')
+    await expect(page).toHaveURL(new RegExp(`#/pages/mall/merchant\\?merchantId=${ROBOT_MERCHANT}&cityCode=${CITY}`))
+    await expect(page.getByTestId('mall-merchant')).toHaveAttribute('data-state', 'ready')
+    await page.goBack()
+    await expect(detail).toHaveAttribute('data-state', 'ready')
 
     await page.getByTestId('content-video-primary').click()
     await expect(page).toHaveURL(new RegExp(`#/pages/mall/product\\?productId=${ROBOT_KIT}&cityCode=${CITY}`))

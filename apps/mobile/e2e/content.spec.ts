@@ -8,7 +8,7 @@ import { stubSupportChat } from './support/support-fixtures'
 import { BUYER, apiLogin, type Session } from './support/trade-fixtures'
 
 // 从底栏进入发现，检查内容频道、两列瀑布流、专题卡、图文详情和“内容中提到”的真实跳转。
-// “主页”（服务商主页、商家提示、平台没有），“咨询服务商”（会话接口用桩，不在开发库里留会话），分享只复制链接，专题页三块。
+// “主页”（服务商进服务商主页、商家进商家主页、平台没有），“咨询服务商”（会话接口用桩，不在开发库里留会话），分享只复制链接，专题页三块。
 // 真实后端和开发种子；分页、失败和慢响应用桩。
 const CITY = '370500'
 const CASE_DOG = 'f3000000-0000-4000-8000-000000000001'
@@ -19,6 +19,7 @@ const KNOW_ROBOT = 'f3000000-0000-4000-8000-000000000005'
 const KNOW_CHECK = 'f3000000-0000-4000-8000-000000000006'
 const TOPIC = 'f3100000-0000-4000-8000-000000000001'
 const EAGLE_PROVIDER = 'f2000000-0000-4000-8000-000000000001'
+const ROBOT_MERCHANT = 'c1000000-0000-4000-8000-000000000001'
 const PARK_INSPECTION = '77777777-7777-7777-7777-777777777777'
 const ROBOT_DOG = 'c2000000-0000-4000-8000-000000000401'
 const OPEN_DAY = 'a2000000-0000-4000-8000-000000000005'
@@ -256,15 +257,16 @@ test.describe('发现页图文内容与专题', () => {
     await expect(discover(page)).toHaveAttribute('data-state', 'ready')
   })
 
-  test('CNT-007 商家内容标广告，主页给提示；平台内容没有主页和咨询', async ({ page }) => {
+  test('CNT-007 商家内容标广告，主页进商家主页；平台内容没有主页和咨询', async ({ page }) => {
     await openArticle(page, KNOW_ROBOT)
     await expect(page.getByTestId('content-article-meta')).toHaveText(/^\d{2}\/\d{2} 发布 · 知识$/)
     await expect(page.getByTestId('content-article').getByTestId('content-sponsored')).toHaveText('广告')
     await expect(page.getByTestId('content-article-consult')).toHaveText('咨询商家')
     await expect(page.getByTestId('content-article-primary')).toHaveText('看商品')
     await page.getByTestId('content-article-home').click()
-    await expect(page.locator('uni-toast')).toContainText('商家主页暂未开通')
-    await expect(page).toHaveURL(/content\/article/)
+    await expect(page).toHaveURL(new RegExp(`mall/merchant\\?merchantId=${ROBOT_MERCHANT}&cityCode=${CITY}`))
+    await expect(page.getByTestId('mall-merchant')).toHaveAttribute('data-state', 'ready')
+    await expect(page.getByTestId('mall-merchant-name')).toHaveText('示例机器人商家')
 
     await openArticle(page, KNOW_DRONE)
     await expect(page.getByTestId('content-article-author')).toContainText('东营城市运营中心')
