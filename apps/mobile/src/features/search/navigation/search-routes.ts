@@ -1,4 +1,5 @@
 import type { HomeBrowseView, HomeChannelCode } from '@/app-shell/navigation/home-channels'
+import { DISCOVER_CHANNELS, type DiscoverChannel } from '@/features/content/domain/content'
 import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
 import { buildMallCatalogUrl } from '@/features/mall/navigation/mall-routes'
 
@@ -7,13 +8,24 @@ import { SEARCH_KEYWORD_MAX, isSearchScope, type SearchScope } from '../domain/s
 export const SEARCH_PRE_PATH = '/pages/search/index'
 export const SEARCH_RESULTS_PATH = '/pages/search/results'
 
-// Only the scope and the typed words travel; the city is the shared current city.
+// Search uses the shared current city.
 export function buildSearchPreUrl(target: { scope?: SearchScope; keyword?: string } = {}): string {
   const parameters: string[] = []
   if (target.scope && target.scope !== 'ALL') parameters.push(`scope=${target.scope}`)
   const keyword = target.keyword?.trim()
   if (keyword) parameters.push(`keyword=${encodeURIComponent(keyword)}`)
   return parameters.length ? `${SEARCH_PRE_PATH}?${parameters.join('&')}` : SEARCH_PRE_PATH
+}
+
+export function buildDiscoverSearchUrl(channel: DiscoverChannel): string {
+  return `${buildSearchPreUrl({ scope: 'CONTENT' })}&channel=${channel}`
+}
+
+// A CONTENT link without a discovery channel still belongs to global search.
+export function parseDiscoverSearchChannel(query: Record<string, unknown> | undefined): DiscoverChannel | null {
+  if (read(query, 'scope') !== 'CONTENT') return null
+  const channel = read(query, 'channel')
+  return DISCOVER_CHANNELS.find((item) => item === channel) ?? null
 }
 
 export function buildSearchResultsUrl(keyword: string, scope: SearchScope = 'ALL', mallEnabled = MALL_PREVIEW_ENABLED): string {

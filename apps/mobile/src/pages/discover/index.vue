@@ -4,12 +4,13 @@ import { ref } from 'vue'
 
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
+import type { DiscoverChannel } from '@/features/content/domain/content'
 import {
   buildContentArticleUrl,
   buildContentTopicUrl,
   buildContentVideoFeedUrl,
 } from '@/features/content/navigation/content-routes'
-import { SEARCH_PRE_PATH } from '@/features/search/navigation/search-routes'
+import { buildDiscoverSearchUrl } from '@/features/search/navigation/search-routes'
 import ContentDiscoverPage from '@/features/content/presentation/discover/ContentDiscoverPage.vue'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
@@ -26,9 +27,8 @@ function restoreDefaultCity(): void {
   if (code && name) currentCityStore.setCurrentCity({ code, name })
 }
 
-// Board Discover: the search icon opens the search page on 综合 (plan 08 S5-1).
-function openSearch(): void {
-  uni.navigateTo({ url: SEARCH_PRE_PATH })
+function openSearch(channel: DiscoverChannel): void {
+  uni.navigateTo({ url: buildDiscoverSearchUrl(channel) })
 }
 
 // 发布视频要登录；没登录先去登录，登录完回到发布页。

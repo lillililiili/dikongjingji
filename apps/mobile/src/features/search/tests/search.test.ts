@@ -18,8 +18,10 @@ import {
 import { buildSearchQueryString, createSearchApi } from '../data/search-api'
 import { SEARCH_SCOPES, SEARCH_SCOPE_LABELS, type SearchResult } from '../domain/search'
 import {
+  buildDiscoverSearchUrl,
   buildSearchPreUrl,
   buildSearchResultsUrl,
+  parseDiscoverSearchChannel,
   parseSearchTarget,
   searchScopeOfHomeChannel,
 } from '../navigation/search-routes'
@@ -209,6 +211,16 @@ describe('search view (board MallSearch)', () => {
 })
 
 describe('search routes', () => {
+  it('opens only supported discovery channels and leaves global content searches intact', () => {
+    for (const channel of ['RECOMMEND', 'VIDEO', 'KNOWLEDGE'] as const) {
+      expect(buildDiscoverSearchUrl(channel)).toBe(`/pages/search/index?scope=CONTENT&channel=${channel}`)
+      expect(parseDiscoverSearchChannel({ scope: 'CONTENT', channel })).toBe(channel)
+    }
+    expect(parseDiscoverSearchChannel({ scope: 'CONTENT' })).toBeNull()
+    expect(parseDiscoverSearchChannel({ scope: 'CONTENT', channel: 'CASE' })).toBeNull()
+    expect(parseDiscoverSearchChannel({ scope: 'SERVICE', channel: 'VIDEO' })).toBeNull()
+  })
+
   it('carries only the scope and the words', () => {
     expect(buildSearchPreUrl()).toBe('/pages/search/index')
     expect(buildSearchPreUrl({ scope: 'ALL' })).toBe('/pages/search/index')

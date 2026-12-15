@@ -28,6 +28,13 @@ const TOPIC = {
 }
 
 describe('content API', () => {
+  it('encodes a discovery keyword as a single feed parameter', async () => {
+    const http = fakeHttp({ total: 0, hasMore: false, topics: [], items: [] })
+    const keyword = '机器人 & 100% +'
+    await createContentApi(http.client).loadFeed('VIDEO', CITY, 2, 10, keyword)
+    expect(http.urls).toEqual([`/api/v1/content/feed?cityCode=${CITY}&channel=VIDEO&page=2&size=10&keyword=${encodeURIComponent(keyword)}`])
+  })
+
   it('reads a feed page by city, channel and page, keeping only HTTPS pictures', async () => {
     const http = fakeHttp({
       channel: 'RECOMMEND',

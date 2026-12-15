@@ -36,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ContentReadService {
 
     static final int MAX_PAGE_SIZE = 50;
+    static final int MAX_KEYWORD_LENGTH = 40;
     /** R6-3 相关内容：不传 limit 时给 3 篇，最多 6 篇。 */
     static final int DEFAULT_RELATED_LIMIT = 3;
     static final int MAX_RELATED_LIMIT = 6;
@@ -56,6 +57,11 @@ public class ContentReadService {
 
     @Transactional(readOnly = true)
     public ContentFeedView feed(String cityCode, String channelCode, int page, int size) {
+        return feed(cityCode, channelCode, null, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public ContentFeedView feed(String cityCode, String channelCode, String keyword, int page, int size) {
         String city = requireCity(cityCode);
         ContentFeedChannel channel = channelCode == null || channelCode.isBlank()
                 ? ContentFeedChannel.RECOMMEND
@@ -64,20 +70,32 @@ public class ContentReadService {
             throw new IllegalArgumentException("page is invalid");
         }
         String kind = channel == ContentFeedChannel.RECOMMEND ? null : channel.name();
+        String term = searchTerm(keyword);
         OffsetDateTime now = now();
-        long total = mapper.countFeed(city, kind, now);
+        long total = mapper.countFeed(city, kind, term, now);
         int offset = Math.multiplyExact(page - 1, size);
         // 1.2.0：视频频道按视频流的顺序（运营排序，再按发布时间），其余频道按发布时间。
         List<ArticleRow> rows = channel == ContentFeedChannel.VIDEO
-                ? mapper.findVideoFeedPage(city, kind, now, size, offset)
-                : mapper.findFeedPage(city, kind, now, size, offset);
+                ? mapper.findVideoFeedPage(city, kind, term, now, size, offset)
+                : mapper.findFeedPage(city, kind, term, now, size, offset);
         List<ContentArticleCardView> items = rows.stream()
                 .map(ContentReadService::card)
                 .toList();
-        List<ContentTopicCardView> topics = channel == ContentFeedChannel.RECOMMEND && page == 1
+        List<ContentTopicCardView> topics = term == null && channel == ContentFeedChannel.RECOMMEND && page == 1
                 ? mapper.findCurrentTopics(city, today()).stream().map(ContentReadService::topicCard).toList()
                 : List.of();
         return new ContentFeedView(channel, city, page, size, total, (long) page * size < total, topics, items);
+    }
+
+    private static String searchTerm(String keyword) {
+        if (keyword == null) return null;
+        String trimmed = keyword.strip();
+        if (trimmed.codePointCount(0, trimmed.length()) > MAX_KEYWORD_LENGTH) {
+            throw new IllegalArgumentException("keyword is too long");
+        }
+        String term = trimmed.replaceAll("(?U)\\s+", "");
+        if (term.isEmpty()) throw new IllegalArgumentException("keyword is empty");
+        return term.toLowerCase(Locale.ROOT);
     }
 
     // “没有这篇”是正常的回答，不让调用方的事务跟着回滚：收藏（S5-6）先按图文读、读不到再按视频读，

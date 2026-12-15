@@ -1,23 +1,33 @@
 <script setup lang="ts">
-import { SEARCH_SCOPES, SEARCH_SCOPE_LABELS, type SearchScope } from '../domain/search'
+import { computed } from 'vue'
 
-// The six scope tabs of boards SearchPre and MallSearch: the chosen one larger, bold and underlined.
-defineProps<{ scope: SearchScope }>()
-const emit = defineEmits<{ select: [scope: SearchScope] }>()
+import { DISCOVER_CHANNEL_LABELS } from '@/features/content/application/content-view'
+import { DISCOVER_CHANNELS, type DiscoverChannel } from '@/features/content/domain/content'
+import { SEARCH_SCOPES, SEARCH_SCOPE_LABELS, isSearchScope, type SearchScope } from '../domain/search'
+
+const props = defineProps<{ scope: SearchScope | DiscoverChannel }>()
+const emit = defineEmits<{ select: [scope: SearchScope]; selectChannel: [channel: DiscoverChannel] }>()
+const tabs = computed(() => isSearchScope(props.scope) ? SEARCH_SCOPES : DISCOVER_CHANNELS)
+const labels = { ...SEARCH_SCOPE_LABELS, ...DISCOVER_CHANNEL_LABELS, RECOMMEND: '全部' }
+
+function select(item: SearchScope | DiscoverChannel): void {
+  if (isSearchScope(item)) emit('select', item)
+  else emit('selectChannel', item)
+}
 </script>
 
 <template>
   <view class="search-scopes" role="tablist" aria-label="搜索范围">
     <button
-      v-for="item in SEARCH_SCOPES"
+      v-for="item in tabs"
       :key="item"
       :class="['search-scopes__tab', { 'search-scopes__tab--on': item === scope }]"
       :data-testid="`search-scope-${item.toLowerCase()}`"
       role="tab"
       :aria-selected="item === scope"
-      @click="emit('select', item)"
+      @click="select(item)"
     >
-      {{ SEARCH_SCOPE_LABELS[item] }}
+      {{ labels[item] }}
       <view v-if="item === scope" class="search-scopes__bar" />
     </button>
   </view>
@@ -26,7 +36,8 @@ const emit = defineEmits<{ select: [scope: SearchScope] }>()
 <style scoped>
 .search-scopes {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   padding: 0 8px;
 }
 

@@ -19,11 +19,12 @@ export interface DiscoverFeedSource {
 export function createDiscoverFeedSource(apis: {
   content: Pick<ContentApi, 'loadFeed'>
   pageSize?: number
+  keyword?: string
 }): DiscoverFeedSource {
   const size = apis.pageSize ?? CONTENT_FEED_PAGE_SIZE
   return {
     async loadPage(channel, cityCode, page) {
-      const feed = await apis.content.loadFeed(channel, cityCode, page, size)
+      const feed = await apis.content.loadFeed(channel, cityCode, page, size, apis.keyword)
       return {
         entries: feed.items,
         hasMore: feed.hasMore,

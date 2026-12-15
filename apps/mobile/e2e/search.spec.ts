@@ -266,13 +266,121 @@ test.describe('搜索前置页与结果页', () => {
     await expect(page.getByTestId('search-pre-input').locator('input')).toHaveValue('无人机')
   })
 
-  test('SRCH-006 发现页和视频流的搜索图标进前置页', async ({ page }) => {
+  test('SRCH-006 发现搜索只查内容，按发布者检索，切换类型并从视频或文章返回', async ({ page }) => {
     await page.goto('/#/pages/discover/index')
     await expect(page.getByTestId('content-discover')).toBeVisible()
     await page.getByTestId('discover-search').click()
-    await expect(page).toHaveURL(/pages\/search\/index$/)
-    await expect(page.getByTestId('search-scope-all')).toHaveAttribute('aria-selected', 'true')
+    const tabs = page.getByRole('tablist', { name: '搜索范围' })
+    await expect(tabs.getByRole('tab')).toHaveText(['全部', '视频', '知识'])
+    await expect(tabs.getByRole('tab', { selected: true })).toHaveText('全部')
+    await expect(page.getByText('按类目找')).toHaveCount(0)
+    const input = page.getByTestId('search-pre-input').locator('input')
+    await expect(page.getByTestId('search-pre-input')).toContainText('搜索视频、知识或发布者')
+    await input.fill('示例机器人商家')
+    await input.press('Enter')
+    const rows = page.getByTestId('discover-search-result')
+    await expect(rows).toHaveCount(2)
+    await tabs.getByText('知识').click()
+    await expect(rows).toHaveCount(1)
+    await expect(rows).toContainText('给孩子选编程机器人')
+    await rows.click()
+    await expect(page.getByTestId('content-article-title')).toContainText('给孩子选编程机器人')
+    await page.getByTestId('content-article-back').click()
+    await expect(input).toHaveValue('示例机器人商家')
+    await expect(tabs.getByRole('tab', { selected: true })).toHaveText('知识')
+    await tabs.getByText('视频').click()
+    await expect(rows).toHaveCount(1)
+    await expect(rows).toContainText('3 分钟看懂编程机器人')
+    await rows.click()
+    await expect(page.getByTestId('content-video-feed')).toHaveAttribute('data-video', 'f3200000-0000-4000-8000-000000000001')
+    await page.getByTestId('video-feed-search').click()
+    await expect(tabs.getByRole('tab', { selected: true })).toHaveText('视频')
+    await expect(page.getByTestId('search-recent-word')).toHaveText(['示例机器人商家'])
+    await page.getByTestId('search-recent-clear').click()
+    await expect(page.getByTestId('search-recent-none')).toBeVisible()
   })
+
+  test('SRCH-009 视频和知识入口沿用频道，按标题查找，返回原频道', async ({ page }) => {
+    await page.goto('/#/pages/discover/index')
+    for (const [channel, label] of [['video', '视频'], ['knowledge', '知识']]) {
+      const entry = page.getByTestId('discover-channel-' + channel)
+      await entry.click()
+      await page.getByTestId('discover-search').click()
+      await expect(page.getByRole('tab', { name: label, selected: true })).toBeVisible()
+      await typeKeyword(page, '3分钟看懂')
+      await page.getByTestId('search-pre-submit').click()
+      if (channel === 'video') {
+        await expect(page.getByTestId('discover-search-result')).toContainText('3 分钟看懂编程机器人')
+      } else {
+        await expect(page.getByTestId('discover-search-empty')).toBeVisible()
+      }
+      await page.getByTestId('search-pre-back').click()
+      await expect(entry).toHaveAttribute('aria-selected', 'true')
+    }
+  })
+
+  test('SRCH-010 发现搜索重试、翻页、复用和清空记录，不影响首页记录', async ({ page }) => {
+    await openHome(page)
+    await page.getByTestId('home-search-input').click()
+    await typeKeyword(page, '无人机')
+    await page.getByTestId('search-pre-submit').click()
+    await expect(page.getByTestId('mall-catalog-back')).toBeVisible()
+    await page.goto('/#/pages/discover/index')
+    await page.getByTestId('discover-search').click()
+    await expect(page.getByTestId('search-recent-none')).toBeVisible()
+
+    // Keep the connection down until the retry is visible. The real backend then returns one match per page.
+    let offline = true
+    const globalRequests: string[] = []
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === '/api/v1/search') globalRequests.push(request.url())
+    })
+    await page.route('**/api/v1/content/feed?**', async (route) => {
+      const url = new URL(route.request().url())
+      if (!url.searchParams.has('keyword')) return route.continue()
+      if (offline) return route.abort()
+      url.searchParams.set('size', '1')
+      await route.continue({ url: url.toString() })
+    })
+    await typeKeyword(page, '示例机器人商家')
+    await page.getByTestId('search-pre-submit').click()
+    await expect(page.getByTestId('discover-search-retry')).toBeVisible()
+    offline = false
+    await page.getByTestId('discover-search-retry').click()
+    const rows = page.getByTestId('discover-search-result')
+    await expect(rows).toHaveCount(1)
+    await page.getByText('加载更多', { exact: true }).click()
+    await expect(rows).toHaveCount(2)
+    await page.getByTestId('search-pre-clear').click()
+    await page.getByTestId('search-recent-word').click()
+    await expect(rows).toHaveCount(1)
+    await page.getByTestId('search-pre-clear').click()
+    await page.getByTestId('search-recent-clear').click()
+    await expect(page.getByTestId('search-recent-none')).toBeVisible()
+    expect(globalRequests).toEqual([])
+    await openHome(page)
+    await page.getByTestId('home-search-input').click()
+    await expect(page.getByTestId('search-recent-word')).toHaveText(['无人机'])
+  })
+
+  for (const width of [320, 375, 430]) {
+    test(`SRCH-011 发现搜索 ${width} 宽，输入前和结果列表无横向溢出`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 812 })
+      await page.goto('/#/pages/discover/index')
+      await page.getByTestId('discover-search').click()
+      await expect(page.getByTestId('search-recent-none')).toBeVisible()
+      await assertNoHorizontalOverflow(page)
+      if (process.env.DISCOVER_SEARCH_VISUAL) {
+        await page.screenshot({ path: testInfo.outputPath(`discover-search-${width}.png`) })
+      }
+      await typeKeyword(page, '机器人')
+      await expect(page.getByTestId('discover-search-result').first()).toBeVisible()
+      await assertNoHorizontalOverflow(page)
+      if (process.env.DISCOVER_SEARCH_VISUAL) {
+        await page.screenshot({ path: testInfo.outputPath(`discover-results-${width}.png`) })
+      }
+    })
+  }
 })
 
 test('ORDS-002 搜索读到第 1001 笔历史订单，进入空搜索时不加载历史', async ({ page }) => {

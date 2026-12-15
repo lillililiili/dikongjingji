@@ -780,17 +780,18 @@ class ContentOpsServiceTest {
         }
 
         @Override
-        public long countFeed(String cityCode, String kind, OffsetDateTime now) {
+        public long countFeed(String cityCode, String kind, String keyword, OffsetDateTime now) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<ArticleRow> findFeedPage(String cityCode, String kind, OffsetDateTime now, int limit, int offset) {
+        public List<ArticleRow> findFeedPage(String cityCode, String kind, String keyword, OffsetDateTime now,
+                                             int limit, int offset) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<ArticleRow> findVideoFeedPage(String cityCode, String kind, OffsetDateTime now, int limit,
+        public List<ArticleRow> findVideoFeedPage(String cityCode, String kind, String keyword, OffsetDateTime now, int limit,
                                                   int offset) {
             throw new UnsupportedOperationException();
         }

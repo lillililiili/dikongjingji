@@ -100,7 +100,7 @@ class ContentOpenApiContractTest {
     void contractIsVersionOneTwoAndEveryRouteSaysWhoMayCallIt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.8.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.9.0");
         assertThat(root).doesNotContainKey("security");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .containsEntry("type", "http").containsEntry("scheme", "bearer");
@@ -236,6 +236,9 @@ class ContentOpenApiContractTest {
         }
         assertThat(map(parameters.get("channel").get("schema")).get("$ref")).isEqualTo(SCHEMA_PREFIX + "ContentFeedChannel");
         assertThat(map(parameters.get("size").get("schema")).get("maximum")).isEqualTo(ContentReadService.MAX_PAGE_SIZE);
+        assertThat(parameters.get("keyword").get("required")).isEqualTo(false);
+        assertThat(map(parameters.get("keyword").get("schema"))).containsEntry("minLength", 1)
+                .containsEntry("maxLength", ContentReadService.MAX_KEYWORD_LENGTH);
         assertThat(parameters.get("cityCode").get("required")).isEqualTo(true);
 
         // R6-3 相关内容：类型、ID、城市必填，limit 可选，上限和默认值与读服务一致。

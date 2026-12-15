@@ -596,12 +596,15 @@ class AuthenticationSecurityIntegrationTest {
         UUID topic = UUID.fromString("f3100000-0000-4000-8000-000000000001");
 
         mockMvc.perform(get("/api/v1/content/feed?cityCode=370500&channel=CASE")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/content/feed?cityCode=370500&channel=VIDEO").param("keyword", "巡检"))
+                .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/content/articles/{id}?cityCode=370500", article)).andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/content/topics/{id}?cityCode=370500", topic)).andExpect(status().isOk());
         // R6-3 相关内容。
         mockMvc.perform(get("/api/v1/content/related?refType=PRODUCT&refId=c2000000-0000-4000-8000-000000000101"
                 + "&cityCode=370500")).andExpect(status().isOk());
-        org.mockito.Mockito.verify(content).feed("370500", "CASE", 1, 20);
+        org.mockito.Mockito.verify(content).feed("370500", "CASE", null, 1, 20);
+        org.mockito.Mockito.verify(content).feed("370500", "VIDEO", "巡检", 1, 20);
         org.mockito.Mockito.verify(content).article(article, "370500");
         org.mockito.Mockito.verify(content).topic(topic, "370500");
         org.mockito.Mockito.verify(content).related("PRODUCT",

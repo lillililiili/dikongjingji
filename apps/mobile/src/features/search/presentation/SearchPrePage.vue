@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { isHomeEntryTargetVisible } from '@/app-shell/navigation/home-channels'
+import type { DiscoverChannel } from '@/features/content/domain/content'
 import { PLATFORM_PREVIEW_ENABLED } from '@/features/platform/application/platform-preview'
 
 import { SEARCH_CATEGORY_ENTRIES, SEARCH_TONES, type SearchCategoryEntry } from '../application/search-categories'
@@ -10,17 +11,17 @@ import { loadSearchSuggestions } from '../application/search-suggestions'
 import { describeSearchSuggestions, searchCityLine } from '../application/search-view'
 import type { SearchApi } from '../data/search-api'
 import { SEARCH_KEYWORD_MAX, SERVICE_SEARCH_PLACEHOLDER, type SearchResult, type SearchScope } from '../domain/search'
+import DiscoverSearchResults from './DiscoverSearchResults.vue'
 import SearchHighlight from './SearchHighlight.vue'
 import SearchScopeTabs from './SearchScopeTabs.vue'
 
-// Board SearchPre (APP-COM-02): the box, the six scope tabs, the city line; with nothing typed
-// 最近搜索 (this device only) and 按类目找; while typing a 搜索“xx” row, 你是不是要搜 for a known
-// typo and a few names that go straight to their pages. 搜索 opens the results (board MallSearch).
+// Discovery keeps the input and the matching content on one page. Global search uses suggestions.
 const props = defineProps<{
   api: SearchApi
   cityCode: string | null
   cityName: string | null
   initialScope: SearchScope
+  initialDiscoverChannel: DiscoverChannel | null
   initialKeyword: string
   recent: string[]
 }>()
@@ -28,6 +29,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   back: []
   submit: [keyword: string, scope: SearchScope]
+  remember: [keyword: string]
   open: [url: string]
   category: [entry: SearchCategoryEntry]
   clearRecent: []
@@ -40,6 +42,8 @@ const SEARCH_ICON = 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM20 20l-4-4'
 
 const keyword = ref(props.initialKeyword)
 const scope = ref<SearchScope>(props.initialScope)
+const discoverChannel = ref(props.initialDiscoverChannel)
+const contentResults = ref<{ searchNow(): void; loadMore(): void } | null>(null)
 const suggestion = ref<SearchResult | null>(null)
 const categories = SEARCH_CATEGORY_ENTRIES.filter(({ target }) => isHomeEntryTargetVisible({
   type: 'CHANNEL', channel: 'channel' in target ? target.channel : 'MALL',
@@ -52,6 +56,7 @@ const hits = computed(() => suggestion.value ? describeSearchSuggestions(suggest
 const correction = computed(() => suggestion.value?.correction ?? null)
 const cityLine = computed(() => searchCityLine(props.cityName))
 const placeholder = computed(() => {
+  if (discoverChannel.value) return '搜索视频、知识或发布者'
   if (scope.value === 'PRODUCT') return '搜索无人机、机器人、配件'
   if (scope.value === 'SERVICE') return SERVICE_SEARCH_PLACEHOLDER
   if (scope.value === 'ACTIVITY') return '搜索赛事、活动或研学'
@@ -61,7 +66,7 @@ const placeholder = computed(() => {
 
 watch([typed, scope, () => props.cityCode], ([word, selected, cityCode], _, onCleanup) => {
   suggestion.value = null
-  if (!word || !cityCode) return
+  if (discoverChannel.value || !word || !cityCode) return
   let current = true
   const timer = setTimeout(() => {
     loadSearchSuggestions(props.api, { cityCode, keyword: word, scope: selected })
@@ -102,17 +107,31 @@ function submit(word = typed.value): void {
     uni.showToast({ title: '请输入要搜索的内容', icon: 'none' })
     return
   }
+  if (discoverChannel.value) {
+    keyword.value = word
+    emit('remember', word)
+    uni.hideKeyboard()
+    void nextTick(() => contentResults.value?.searchNow())
+    return
+  }
   emit('submit', word, scope.value)
+}
+
+function openContent(url: string): void {
+  emit('remember', typed.value)
+  emit('open', url)
 }
 
 function applyCorrection(): void {
   if (!correction.value) return
   keyword.value = correction.value
 }
+
+defineExpose({ loadMore: () => contentResults.value?.loadMore() })
 </script>
 
 <template>
-  <view class="search-pre" data-testid="search-pre">
+  <view class="search-pre" :class="{ 'search-pre--discover': discoverChannel }" data-testid="search-pre">
     <view class="search-pre__top">
       <view class="search-pre__bar">
         <button class="search-pre__back" data-testid="search-pre-back" aria-label="返回" @click="emit('back')">
@@ -144,7 +163,11 @@ function applyCorrection(): void {
           </button>
         </view>
       </view>
-      <SearchScopeTabs :scope="scope" @select="scope = $event" />
+      <SearchScopeTabs
+        :scope="discoverChannel ?? scope"
+        @select="scope = $event"
+        @select-channel="discoverChannel = $event"
+      />
     </view>
 
     <view class="search-pre__body">
@@ -170,7 +193,7 @@ function applyCorrection(): void {
           <text v-else class="search-pre__none" data-testid="search-recent-none">还没有搜索记录</text>
         </view>
 
-        <view class="search-pre__card search-pre__card--grid">
+        <view v-if="!discoverChannel" class="search-pre__card search-pre__card--grid">
           <view class="search-pre__card-head">
             <text class="search-pre__card-title">按类目找</text>
           </view>
@@ -191,6 +214,16 @@ function applyCorrection(): void {
         </view>
         <text class="search-pre__note">最近搜索只保存在本机，可随时清空</text>
       </template>
+
+      <DiscoverSearchResults
+        v-else-if="discoverChannel"
+        :key="`${cityCode}:${discoverChannel}:${typed}`"
+        ref="contentResults"
+        :channel="discoverChannel"
+        :city-code="cityCode"
+        :keyword="typed"
+        @open="openContent"
+      />
 
       <view v-else class="search-pre__card search-pre__card--rows" data-testid="search-suggestions">
         <button class="search-pre__row" data-testid="search-pre-go" @click="submit()">
@@ -325,6 +358,21 @@ button::after {
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+@media (max-width: 359px) {
+  .search-pre--discover .search-pre__box {
+    gap: 5px;
+    padding-left: 8px;
+  }
+
+  .search-pre--discover .search-pre__input {
+    font-size: 14px;
+  }
+
+  .search-pre--discover .search-pre__submit-pill {
+    padding: 0 12px;
+  }
 }
 
 .search-pre__body {

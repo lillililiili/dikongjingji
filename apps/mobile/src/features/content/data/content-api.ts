@@ -109,7 +109,7 @@ interface RelatedDto {
 }
 
 export interface ContentApi {
-  loadFeed(channel: ContentFeedChannel, cityCode: string, page: number, size: number): Promise<ContentFeedPage>
+  loadFeed(channel: ContentFeedChannel, cityCode: string, page: number, size: number, keyword?: string): Promise<ContentFeedPage>
   loadArticle(articleId: string, cityCode: string): Promise<ContentArticle>
   loadTopic(topicId: string, cityCode: string): Promise<ContentTopic>
   // 1.1.0 (R6-3): the articles that mention an object, newest first.
@@ -227,10 +227,10 @@ function query(parameters: Record<string, string | number>): string {
 
 export function createContentApi(http: PublicApiHttpClient): ContentApi {
   return {
-    async loadFeed(channel, cityCode, page, size) {
+    async loadFeed(channel, cityCode, page, size, keyword) {
       const dto = await http.request<FeedDto>({
         method: 'GET',
-        url: `/api/v1/content/feed?${query({ cityCode, channel, page, size })}`,
+        url: `/api/v1/content/feed?${query({ cityCode, channel, page, size, ...(keyword ? { keyword } : {}) })}`,
       })
       return {
         hasMore: dto.hasMore,

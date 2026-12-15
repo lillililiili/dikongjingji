@@ -69,4 +69,5 @@ export const uniSearchWordStorage: SearchWordStorage = {
 }
 
 export const GLOBAL_RECENT_SEARCH_KEY = 'search.recent-words'
+export const DISCOVER_RECENT_SEARCH_KEY = 'content.recent-search-words'
 export const ORDER_RECENT_SEARCH_KEY = 'orders.recent-search-words'

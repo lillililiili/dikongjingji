@@ -4,8 +4,8 @@ import com.lowaltitude.inspection.search.application.SearchPorts;
 import org.springframework.stereotype.Component;
 
 /**
- * 全局搜索的内容组：发现页推荐频道（图文和视频）没有关键词参数，逐页看，标题或发布方名称包含关键词的留下。
- * 推荐频道第一页的专题卡不算在内。
+ * 全局搜索的内容组沿用统一扫描规则，在推荐图文和视频中匹配标题或发布方名称，不含专题。
+ * 发现页内搜索直接使用内容列表的关键词过滤和分页。
  */
 @Component
 public class ContentSearchFeed implements SearchPorts.Contents {

@@ -8,7 +8,8 @@ import {
   type DiscoverFeedSource,
   type DiscoverFeedState,
 } from '../application/discover-feed'
-import type { ContentFeedChannel, ContentFeedPage } from '../domain/content'
+import type { ContentApi } from '../data/content-api'
+import type { ContentFeedPage } from '../domain/content'
 import { CITY, articleCard } from './content-fixtures'
 
 function deferred<T>() {
@@ -33,8 +34,8 @@ function harness(source: DiscoverFeedSource) {
 }
 
 describe('discover feed source', () => {
-  it('reads 推荐 / 案例 / 知识 from the content feed, with topics on the first page only', async () => {
-    const calls: Array<[ContentFeedChannel, string, number, number]> = []
+  it('reads 推荐 / 视频 / 知识 from the content feed, with topics on the first page only', async () => {
+    const calls: Array<Parameters<ContentApi['loadFeed']>> = []
     const page: ContentFeedPage = {
       hasMore: true,
       total: 3,
@@ -59,10 +60,25 @@ describe('discover feed source', () => {
     const second = await source.loadPage('KNOWLEDGE', CITY, 2)
 
     await source.loadPage('VIDEO', CITY, 1)
-    expect(calls).toEqual([['RECOMMEND', CITY, 1, 4], ['KNOWLEDGE', CITY, 2, 4], ['VIDEO', CITY, 1, 4]])
+    expect(calls).toEqual([['RECOMMEND', CITY, 1, 4, undefined], ['KNOWLEDGE', CITY, 2, 4, undefined], ['VIDEO', CITY, 1, 4, undefined]])
     expect(first.topics).toHaveLength(1)
     expect(first.entries).toEqual(page.items)
     expect(second.topics).toEqual([])
+  })
+
+  it('keeps the search word when fetching the next page in a discovery channel', async () => {
+    const calls: Array<Parameters<ContentApi['loadFeed']>> = []
+    const source = createDiscoverFeedSource({
+      content: { loadFeed: async (...args) => {
+        calls.push(args)
+        return { items: [], total: 0, hasMore: false, topics: [] }
+      } },
+      pageSize: 4,
+      keyword: '机器人',
+    })
+    await source.loadPage('VIDEO', CITY, 1)
+    await source.loadPage('VIDEO', CITY, 2)
+    expect(calls).toEqual([['VIDEO', CITY, 1, 4, '机器人'], ['VIDEO', CITY, 2, 4, '机器人']])
   })
 })
 

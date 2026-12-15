@@ -20,15 +20,16 @@ public final class ContentController {
         this.service = service;
     }
 
-    /** 推荐、案例、知识频道的一页；推荐频道第一页另带当前的专题。赛事、研学频道由 App 读活动列表。 */
+    /** 浏览与搜索共用频道的可见范围和分页。 */
     @GetMapping("/api/v1/content/feed")
     public ContentFeedView feed(
             @RequestParam(required = false) String cityCode,
             @RequestParam(required = false) String channel,
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
-        return service.feed(cityCode, channel, page, size);
+        return service.feed(cityCode, channel, keyword, page, size);
     }
 
     @GetMapping("/api/v1/content/articles/{articleId}")

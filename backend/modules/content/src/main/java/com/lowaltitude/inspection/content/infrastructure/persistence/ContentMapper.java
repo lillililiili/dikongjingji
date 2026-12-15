@@ -50,10 +50,14 @@ public interface ContentMapper {
 
     String FEED = "WHERE " + VISIBLE + """
               AND (CAST(#{kind} AS varchar) IS NULL OR a.kind = #{kind})
+              AND (CAST(#{keyword} AS varchar) IS NULL
+                   OR strpos(lower(regexp_replace(a.title, '[[:space:]]+', '', 'g')), #{keyword}) > 0
+                   OR strpos(lower(regexp_replace(a.author_name, '[[:space:]]+', '', 'g')), #{keyword}) > 0)
             """;
 
     @Select("SELECT count(*) FROM content_article a " + FEED)
-    long countFeed(@Param("cityCode") String cityCode, @Param("kind") String kind, @Param("now") OffsetDateTime now);
+    long countFeed(@Param("cityCode") String cityCode, @Param("kind") String kind,
+                   @Param("keyword") String keyword, @Param("now") OffsetDateTime now);
 
     /** 新发布的在前。 */
     @Select(ARTICLE_COLUMNS + FEED + """
@@ -63,6 +67,7 @@ public interface ContentMapper {
     List<ArticleRow> findFeedPage(
             @Param("cityCode") String cityCode,
             @Param("kind") String kind,
+            @Param("keyword") String keyword,
             @Param("now") OffsetDateTime now,
             @Param("limit") int limit,
             @Param("offset") int offset
@@ -76,6 +81,7 @@ public interface ContentMapper {
     List<ArticleRow> findVideoFeedPage(
             @Param("cityCode") String cityCode,
             @Param("kind") String kind,
+            @Param("keyword") String keyword,
             @Param("now") OffsetDateTime now,
             @Param("limit") int limit,
             @Param("offset") int offset

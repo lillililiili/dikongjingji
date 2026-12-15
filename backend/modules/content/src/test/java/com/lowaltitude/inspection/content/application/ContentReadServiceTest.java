@@ -12,6 +12,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -163,6 +164,28 @@ class ContentReadServiceTest {
         assertThat(service.feed(DONGYING, "RECOMMEND", 2, 20).topics()).isEmpty();
         assertThat(service.feed(DONGYING, "CASE", 1, 20).topics()).isEmpty();
         assertThat(mapper.askedToday).containsOnly(today);
+    }
+
+    @Test
+    void searchMatchesTitleOrAuthorWithinTheVisibleChannelBeforePaging() {
+        mapper.topic("无关专题", DONGYING, LocalDate.parse("2026-11-01"), LocalDate.parse("2026-11-30"));
+        mapper.video("AI 机器狗巡逻", "PROVIDER", EAGLE, "鹰眼智能巡检", false, DONGYING, 1, 108, "PORTRAIT", 50);
+        mapper.video("AI 机器狗演示", "PROVIDER", EAGLE, "鹰眼智能巡检", false, JINAN, 1, 90, "PORTRAIT", 50);
+
+        ContentFeedView first = service.feed(DONGYING, "RECOMMEND", " 鹰眼 智能 ", 1, 1);
+        assertThat(first.topics()).isEmpty();
+        assertThat(first.items()).extracting(ContentArticleCardView::title).containsExactly("AI 机器狗巡逻");
+        assertThat(first.total()).isEqualTo(2);
+        assertThat(first.hasMore()).isTrue();
+        ContentFeedView second = service.feed(DONGYING, "RECOMMEND", "鹰眼智能", 2, 1);
+        assertThat(second.items()).extracting(ContentArticleCardView::title).containsExactly(dogCase.title());
+        assertThat(second.hasMore()).isFalse();
+        assertThat(service.feed(DONGYING, "VIDEO", "ai机器狗", 1, 20).total()).isEqualTo(1);
+        assertThat(service.feed(DONGYING, "KNOWLEDGE", "机器狗", 1, 20).items()).isEmpty();
+        assertThat(service.feed(DONGYING, "KNOWLEDGE", "这4件事", 1, 20).total()).isEqualTo(1);
+        assertThat(service.feed(DONGYING, null, "%", 1, 20).total()).isZero();
+        assertInvalid(() -> service.feed(DONGYING, null, " \t ", 1, 20));
+        assertInvalid(() -> service.feed(DONGYING, null, "长".repeat(41), 1, 20));
     }
 
     // ---- 内容详情 ----
@@ -454,32 +477,39 @@ class ContentReadServiceTest {
                     && (articles.get(i).cityCode() == null || articles.get(i).cityCode().equals(cityCode));
         }
 
-        private List<ArticleRow> feed(String cityCode, String kind, OffsetDateTime now) {
+        private List<ArticleRow> feed(String cityCode, String kind, String keyword, OffsetDateTime now) {
             List<ArticleRow> found = new ArrayList<>();
             for (int i = 0; i < articles.size(); i++) {
-                if (visible(cityCode, now).test(i) && (kind == null || articles.get(i).kind().equals(kind))) {
-                    found.add(articles.get(i));
+                ArticleRow article = articles.get(i);
+                if (visible(cityCode, now).test(i) && (kind == null || article.kind().equals(kind))
+                        && (keyword == null || matches(article.title(), keyword) || matches(article.authorName(), keyword))) {
+                    found.add(article);
                 }
             }
             found.sort(Comparator.comparing(ArticleRow::publishedAt).reversed());
             return found;
         }
 
-        @Override
-        public long countFeed(String cityCode, String kind, OffsetDateTime now) {
-            return feed(cityCode, kind, now).size();
+        private boolean matches(String value, String keyword) {
+            return value.replaceAll("(?U)\\s+", "").toLowerCase(Locale.ROOT).contains(keyword);
         }
 
         @Override
-        public List<ArticleRow> findFeedPage(String cityCode, String kind, OffsetDateTime now, int limit, int offset) {
-            return feed(cityCode, kind, now).stream().skip(offset).limit(limit).toList();
+        public long countFeed(String cityCode, String kind, String keyword, OffsetDateTime now) {
+            return feed(cityCode, kind, keyword, now).size();
         }
 
         @Override
-        public List<ArticleRow> findVideoFeedPage(String cityCode, String kind, OffsetDateTime now, int limit,
+        public List<ArticleRow> findFeedPage(String cityCode, String kind, String keyword, OffsetDateTime now,
+                                             int limit, int offset) {
+            return feed(cityCode, kind, keyword, now).stream().skip(offset).limit(limit).toList();
+        }
+
+        @Override
+        public List<ArticleRow> findVideoFeedPage(String cityCode, String kind, String keyword, OffsetDateTime now, int limit,
                                                   int offset) {
             videoPagesAsked++;
-            return feed(cityCode, kind, now).stream()
+            return feed(cityCode, kind, keyword, now).stream()
                     .sorted(Comparator.comparing((ArticleRow row) -> ranks.getOrDefault(row.id(), 0)).reversed()
                             .thenComparing(Comparator.comparing(ArticleRow::publishedAt).reversed()))
                     .skip(offset).limit(limit).toList();
@@ -534,7 +564,7 @@ class ContentReadServiceTest {
                     mentioning.add(refArticles.get(i));
                 }
             }
-            return feed(cityCode, null, now).stream()
+            return feed(cityCode, null, null, now).stream()
                     .filter(article -> !article.kind().equals("VIDEO"))
                     .filter(article -> mentioning.contains(article.id()))
                     .limit(limit)

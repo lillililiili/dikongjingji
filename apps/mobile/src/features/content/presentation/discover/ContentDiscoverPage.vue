@@ -43,8 +43,7 @@ const emit = defineEmits<{
   // A video opens the vertical stream at that video.
   openVideo: [videoId: string, cityCode: string]
   openTopic: [topicId: string, cityCode: string]
-  // The search icon of the head (board Discover → SearchPre).
-  search: []
+  search: [channel: DiscoverChannel]
   // 发布视频（1.6.0 用户投稿，先审后发）。
   publish: []
 }>()
@@ -156,7 +155,7 @@ defineExpose({ loadMore, refresh })
           <text>{{ cityLabel }}</text>
           <LineIcon :d="ICONS.caret" :size="14" fill="#202c42" />
         </button>
-        <button class="discover__search" data-testid="discover-search" aria-label="搜索" @click="emit('search')">
+        <button class="discover__search" data-testid="discover-search" aria-label="搜索" @click="emit('search', channel)">
           <LineIcon name="search" :size="22" color="#202c42" :stroke-width="1.8" />
         </button>
         <button class="discover__publish" data-testid="discover-publish" aria-label="发布视频" @click="emit('publish')">
@@ -360,6 +359,7 @@ button::after {
   padding-top: calc(var(--status-bar-height) + 6px);
   /* The board's white head, painted with the theme's page-head gradient. */
   background: linear-gradient(125deg, #fff9f3, #f3f7ff 65%, #edf9f4);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.85);
 }
 
 .discover__head {
@@ -405,8 +405,9 @@ button::after {
 .discover__tabs {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 7px 2px;
+  justify-content: flex-start;
+  gap: 20px;
+  padding: 0 10px 4px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -417,31 +418,43 @@ button::after {
 
 .discover__tab {
   position: relative;
-  display: flex;
+  display: inline-flex;
   flex-shrink: 0;
-  min-height: 44px;
+  height: 38px;
+  min-height: 38px;
+  margin: 0;
   align-items: center;
-  padding: 0 9px;
-  color: #202c42;
-  font-size: 15px;
+  justify-content: center;
+  padding: 0 6px;
+  color: #5b677a;
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 22px;
   white-space: nowrap;
+  transition: color 0.16s ease;
+}
+
+.discover__tab::before {
+  position: absolute;
+  inset: -4px -8px;
+  content: '';
 }
 
 .discover__tab--on {
   color: #ff6a00;
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 700;
 }
 
 .discover__tab-bar {
   position: absolute;
-  bottom: 3px;
+  bottom: 2px;
   left: 50%;
-  width: 16px;
+  width: 20px;
   height: 3px;
-  margin-left: -8px;
-  border-radius: 3px;
-  background: #ff6a00;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ff7a1a 0%, #ff5500 100%);
+  transform: translateX(-50%);
 }
 
 .discover__body {

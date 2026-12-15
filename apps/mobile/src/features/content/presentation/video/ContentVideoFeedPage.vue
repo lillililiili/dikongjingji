@@ -38,7 +38,7 @@ import { contentLinkedApis } from '../../data/content-linked-apis'
 import type { ContentVideoApi } from '../../data/content-video-api'
 import type { ContentVideo, ContentVideoFeed } from '../../domain/content'
 import { buildContentVideoUrl, contentAuthorHome } from '../../navigation/content-routes'
-import { SEARCH_PRE_PATH } from '../../../search/navigation/search-routes'
+import { buildDiscoverSearchUrl } from '../../../search/navigation/search-routes'
 import VideoCommentSheet from './VideoCommentSheet.vue'
 import VideoShareSheet from './VideoShareSheet.vue'
 import type { VideoShareTarget } from './video-share-runtime'
@@ -437,8 +437,7 @@ load(props.startVideoId, props.feed)
           <view v-if="tab.code === state.feed" class="feed__tab-bar" />
         </button>
       </view>
-      <!-- Board VideoFeed: the search icon opens the search page (plan 08 S5-1). -->
-      <button class="feed__icon-button" aria-label="搜索" data-testid="video-feed-search" @click="emit('open', SEARCH_PRE_PATH)">
+      <button class="feed__icon-button" aria-label="搜索" data-testid="video-feed-search" @click="emit('open', buildDiscoverSearchUrl('VIDEO'))">
         <LineIcon name="search" :size="22" color="#ffffff" :stroke-width="2" />
       </button>
     </view>
