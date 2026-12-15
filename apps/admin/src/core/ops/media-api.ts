@@ -15,6 +15,15 @@ export interface OpsMedia {
   sizeBytes: number
 }
 
+export interface ProbedVideoMeta {
+  /** 浏览器读取到的视频原始时长（秒，正有限数）。 */
+  duration: number
+  /** 视频像素宽（未知时为 0）。 */
+  width: number
+  /** 视频像素高（未知时为 0）。 */
+  height: number
+}
+
 export const MEDIA_LIMITS = {
   imageBytes: 5 * 1024 * 1024,
   videoBytes: 50 * 1024 * 1024,
@@ -84,3 +93,55 @@ export function createMediaApi(http: ApiClient, base?: string) {
 }
 
 export type MediaApi = ReturnType<typeof createMediaApi>
+
+/** 浏览器端读取本地视频文件或受控 https 视频地址的时长与宽高；读不到或超时静默返回 null，不阻断保存。 */
+export function probeVideoMeta(
+  source: Blob | string,
+  options?: { timeoutMs?: number, createVideo?: () => HTMLVideoElement },
+): Promise<ProbedVideoMeta | null> {
+  if (typeof document === 'undefined' && !options?.createVideo) return Promise.resolve(null)
+  let objectUrl: string | null = null
+  let src = ''
+  if (typeof source === 'string') {
+    src = source.trim()
+    if (!src) return Promise.resolve(null)
+  } else {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return Promise.resolve(null)
+    objectUrl = URL.createObjectURL(source)
+    src = objectUrl
+  }
+  return new Promise((resolve) => {
+    const video = (options?.createVideo ?? (() => document.createElement('video')))()
+    let settled = false
+    const finish = (result: ProbedVideoMeta | null) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      video.onloadedmetadata = null
+      video.onerror = null
+      try {
+        video.removeAttribute('src')
+        video.load()
+      } catch {
+        // 测试桩或脱离文档的节点忽略清理异常
+      }
+      if (objectUrl && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(objectUrl)
+      resolve(result)
+    }
+    const timer = setTimeout(() => finish(null), options?.timeoutMs ?? 8000)
+    video.preload = 'metadata'
+    video.muted = true
+    video.onloadedmetadata = () => {
+      const duration = video.duration
+      if (!Number.isFinite(duration) || duration <= 0) {
+        finish(null)
+        return
+      }
+      const width = Number.isFinite(video.videoWidth) && video.videoWidth > 0 ? video.videoWidth : 0
+      const height = Number.isFinite(video.videoHeight) && video.videoHeight > 0 ? video.videoHeight : 0
+      finish({ duration, width, height })
+    }
+    video.onerror = () => finish(null)
+    video.src = src
+  })
+}

@@ -7,7 +7,7 @@ import type { SupportTarget } from '@/features/support/navigation/support-routes
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import { ApiRequestError } from '@/shared/http/public-api-request'
 import { PLACE_PREVIEW_ENABLED } from '@/features/place/application/place-preview'
-import { openPhotoViewer } from '@/shared/photo/photo-viewer'
+import { openPhotoViewer, type ViewerPhoto } from '@/shared/photo/photo-viewer'
 import ShareSheet from '@/shared/share/ShareSheet.vue'
 import type { ShareTarget } from '@/shared/share/share-link'
 import AppHeadBacking from '@/shared/ui/AppHeadBacking.vue'
@@ -78,17 +78,45 @@ const cover = computed(() => {
   return null
 })
 
-// Tapping the head picture opens it in the shared viewer (board PhotoViewer, preview builds).
-function openCover(): void {
+// Tapping the head picture or any body IMAGE block opens the article's pictures in PhotoViewer.
+const viewerAlbum = computed(() => {
+  const photos: ViewerPhoto[] = []
+  const figureSlotByBlock = new Map<number, number>()
+  if (cover.value) {
+    photos.push({ url: cover.value.url, alt: cover.value.alt, tag: '' })
+  }
+  figures.value.forEach((figure, blockIndex) => {
+    if (!figure) return
+    figureSlotByBlock.set(blockIndex, photos.length)
+    photos.push({
+      url: figure.url,
+      alt: figure.alt,
+      tag: '',
+      note: figure.caption ?? undefined,
+    })
+  })
+  return { photos, figureSlotByBlock }
+})
+
+function openArticlePhotos(startIndex: number): void {
   const current = article.value
-  const picture = cover.value
-  if (!PLACE_PREVIEW_ENABLED || !current || !picture) return
+  const { photos } = viewerAlbum.value
+  if (!PLACE_PREVIEW_ENABLED || !current || startIndex < 0 || startIndex >= photos.length) return
   openPhotoViewer({
     title: current.title,
     subtitle: current.author.name,
-    startIndex: 0,
-    photos: [{ url: picture.url, alt: picture.alt, tag: '' }],
+    startIndex,
+    photos,
   })
+}
+
+function openCover(): void {
+  if (cover.value) openArticlePhotos(0)
+}
+
+function openFigure(blockIndex: number): void {
+  const slot = viewerAlbum.value.figureSlotByBlock.get(blockIndex)
+  if (slot !== undefined) openArticlePhotos(slot)
 }
 
 // Icons copied from the board ContentArticle.
@@ -268,7 +296,14 @@ void load()
           <text v-else-if="block.type === 'NOTICE'" class="article__notice">{{ block.text }}</text>
           <!-- 1.3.0 正文配图（画板 ContentArticle“怎么巡”后面那张）：358×190 圆角图，下面居中的图注。 -->
           <view v-else-if="block.type === 'IMAGE' && figures[index]" class="article__figure" data-testid="content-article-figure">
-            <image class="article__figure-image" :src="figures[index]?.url" mode="aspectFill" :aria-label="figures[index]?.alt" />
+            <image
+              class="article__figure-image"
+              :src="figures[index]?.url"
+              mode="aspectFill"
+              :aria-label="figures[index]?.alt"
+              data-testid="content-article-figure-image"
+              @click="openFigure(index)"
+            />
             <text v-if="figures[index]?.caption" class="article__figure-caption" data-testid="content-article-figure-caption">{{ figures[index]?.caption }}</text>
           </view>
         </template>
@@ -547,7 +582,8 @@ button::after {
 
 .article__facts {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-columns: fit-content(96px) minmax(0, 1fr);
+  align-items: start;
   gap: 8px 10px;
   padding: 12px 14px;
   border-radius: 12px;
@@ -557,9 +593,15 @@ button::after {
 }
 
 .article__fact-key {
+  min-width: 40px;
   color: #ba470b;
   font-weight: 500;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.article__fact-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .article__paragraph {
@@ -676,6 +718,7 @@ button::after {
   overflow: hidden;
   border-radius: 12px;
   background: #eef2f8;
+  cursor: pointer;
 }
 
 .article__figure-caption {

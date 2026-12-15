@@ -222,14 +222,21 @@ test.describe('省市选择（RegionPick）', () => {
 })
 
 test.describe('图片查看器（PhotoViewer）', () => {
-  test('PICK-004 图文的头图点开进图片查看器，× 返回', async ({ page }) => {
+  test('PICK-004 图文的头图与正文配图点开进同一图片查看器，× 返回', async ({ page }) => {
     await page.goto(`/#/pages/content/article?articleId=${ARTICLE_ID}&cityCode=370500`)
     await page.getByTestId('content-article-hero-image').click()
     await expect(page).toHaveURL(/pages\/common\/photo-viewer$/)
-    await expect(page.getByTestId('photo-viewer-page')).toHaveText('1 / 1')
+    await expect(page.getByTestId('photo-viewer-page')).toHaveText('1 / 2')
     await expect(page.getByTestId('photo-viewer')).toContainText('图片仅供查看')
     await expect(page.getByTestId('photo-viewer-prev')).toHaveAttribute('disabled', 'true')
     await shot(page, 'photo-viewer')
+    await page.getByTestId('photo-viewer-close').click()
+    await expect(page).toHaveURL(/pages\/content\/article\?articleId=/)
+
+    await page.getByTestId('content-article-figure-image').click()
+    await expect(page).toHaveURL(/pages\/common\/photo-viewer$/)
+    await expect(page.getByTestId('photo-viewer-page')).toHaveText('2 / 2')
+    await expect(page.getByTestId('photo-viewer')).toContainText('围墙外侧由无人机补充巡查，机器狗负责地面路线')
     await page.getByTestId('photo-viewer-close').click()
     await expect(page).toHaveURL(/pages\/content\/article\?articleId=/)
   })

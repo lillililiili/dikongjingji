@@ -94,6 +94,14 @@ test.describe('发现页图文内容与专题', () => {
     // 视频（1.2.0）排在推荐后面，content-video.spec.ts 覆盖；直播和案例频道已于 2026-12-15 删除。
     await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '知识'])
     await expect(page.getByTestId('discover-channel-recommend')).toHaveAttribute('aria-selected', 'true')
+    for (const id of ['discover-channel-recommend', 'discover-channel-video', 'discover-channel-knowledge']) {
+      const tab = page.getByTestId(id)
+      const [tabBox, labelBox] = await Promise.all([tab.boundingBox(), tab.locator('uni-text').first().boundingBox()])
+      expect(tabBox).not.toBeNull()
+      expect(labelBox).not.toBeNull()
+      expect(tabBox!.width).toBeGreaterThan(100)
+      expect(Math.abs((labelBox!.x + labelBox!.width / 2) - (tabBox!.x + tabBox!.width / 2))).toBeLessThanOrEqual(1)
+    }
 
     const topic = page.getByTestId(`discover-topic-${TOPIC}`)
     await expect(topic).toContainText('东营智能机器人体验季')
@@ -360,6 +368,52 @@ test.describe('发现页图文内容与专题', () => {
     // 东营的专题在别的城市打不开。
     await page.goto(`/?n=${Date.now()}#/pages/content/topic?topicId=${TOPIC}&cityCode=370100`)
     await expect(page.getByTestId('content-topic-unavailable')).toContainText('专题已下线，或不是当前城市的专题')
+  })
+
+  test('CNT-011 要点表 4 字及以上标签自适应列宽、超长折行且不压盖右列文字', async ({ page }) => {
+    await page.route(`**/api/v1/content/articles/${CASE_DOG}*`, (route) => route.fulfill({
+      json: {
+        articleId: CASE_DOG,
+        kind: 'CASE',
+        title: '一台机器狗如何完成园区夜间巡逻',
+        author: { kind: 'PROVIDER', organizationId: EAGLE_PROVIDER, name: '鹰眼智能巡检' },
+        sponsored: false,
+        cityCode: CITY,
+        coverImage: null,
+        video: null,
+        sample: true,
+        publishedAt: '2026-11-23T02:00:00Z',
+        blocks: [{
+          type: 'FACTS',
+          text: null,
+          image: null,
+          items: [
+            { title: '场景', text: '物流园区夜间安防' },
+            { title: '适用场景', text: '化工与物流园区周界自动巡查' },
+            { title: '单次巡检时长', text: '约 45 分钟走完 3.2 公里闭环路线' },
+            { title: '无人机单次连续巡检作业覆盖总里程Payload2026', text: '自动折行封顶在 96px 左列内且不压盖右列说明文字' },
+          ],
+        }],
+        refs: [],
+      },
+    }))
+
+    for (const width of [320, 375]) {
+      await page.setViewportSize({ width, height: 844 })
+      await openArticle(page, CASE_DOG)
+      const keys = page.locator('.article__fact-key')
+      const values = page.locator('.article__fact-value')
+      await expect(keys).toHaveCount(4)
+      await expect(values).toHaveCount(4)
+      for (let i = 0; i < 4; i += 1) {
+        const [keyBox, valueBox] = await Promise.all([keys.nth(i).boundingBox(), values.nth(i).boundingBox()])
+        expect(keyBox).not.toBeNull()
+        expect(valueBox).not.toBeNull()
+        expect(keyBox!.width).toBeLessThanOrEqual(97)
+        expect(keyBox!.x + keyBox!.width).toBeLessThanOrEqual(valueBox!.x - 8)
+      }
+      await assertNoHorizontalOverflow(page)
+    }
   })
 })
 

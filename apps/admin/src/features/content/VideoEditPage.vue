@@ -22,7 +22,9 @@ import {
   LIMITS,
   MISSING_LABELS,
   ORIENTATION_LABELS,
+  applyProbedVideoMeta,
   formatDuration,
+  resetClearedVideoMeta,
   tagsFromText,
   videoForm,
   videoProblems,
@@ -147,7 +149,12 @@ onMounted(() => {
           <MediaField v-model="form.coverUrl" kind="IMAGE" />
         </el-form-item>
         <el-form-item label="播放地址">
-          <MediaField v-model="form.playUrl" kind="VIDEO" />
+          <MediaField
+            v-model="form.playUrl"
+            kind="VIDEO"
+            @video-meta="(meta) => applyProbedVideoMeta(form, meta)"
+            @cleared="resetClearedVideoMeta(form)"
+          />
         </el-form-item>
         <el-form-item label="时长（秒）" required>
           <el-input-number v-model="form.durationSeconds" :min="1" :max="LIMITS.videoSeconds" />
@@ -175,7 +182,7 @@ onMounted(() => {
           <el-switch v-model="form.sample" />
         </el-form-item>
         <el-form-item label="内容中提到">
-          <RefsEditor :refs="form.refs" first-hint="第一项是视频挂的入口" />
+          <RefsEditor :refs="form.refs" :city-code="form.cityCode" city-required first-hint="第一项是视频挂的入口" />
         </el-form-item>
       </el-form>
     </div>

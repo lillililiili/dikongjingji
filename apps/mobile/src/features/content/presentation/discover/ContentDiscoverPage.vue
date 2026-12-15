@@ -403,41 +403,28 @@ button::after {
 }
 
 .discover__tabs {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 20px;
-  padding: 0 10px 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.discover__tabs::-webkit-scrollbar {
-  display: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0 8px 2px;
 }
 
 .discover__tab {
   position: relative;
-  display: inline-flex;
-  flex-shrink: 0;
-  height: 38px;
-  min-height: 38px;
+  display: flex;
+  width: 100%;
+  min-height: 44px;
   margin: 0;
   align-items: center;
   justify-content: center;
-  padding: 0 6px;
+  padding: 0 9px;
+  box-sizing: border-box;
   color: #5b677a;
   font-size: 15.5px;
   font-weight: 500;
   line-height: 22px;
+  text-align: center;
   white-space: nowrap;
   transition: color 0.16s ease;
-}
-
-.discover__tab::before {
-  position: absolute;
-  inset: -4px -8px;
-  content: '';
 }
 
 .discover__tab--on {

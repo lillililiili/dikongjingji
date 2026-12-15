@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { resolveBusinessMediaUrl } from '../http/business-media'
 import { isMediaUrl } from '../http/media-url'
 
 /**
@@ -35,7 +36,10 @@ export const usePhotoViewerStore = defineStore('photo-viewer', {
   actions: {
     show(request: PhotoViewerRequest): void {
       const entries = request.photos.map((photo, index) => ({ photo, index })).filter(({ photo }) =>
-        isMediaUrl(photo.url) || /^(\/static\/|data:image\/)/.test(photo.url) || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(photo.url))
+        isMediaUrl(photo.url)
+        || resolveBusinessMediaUrl(photo.url) !== null
+        || /^(\/static\/|data:image\/)/.test(photo.url)
+        || /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(photo.url))
       const firstAtOrAfter = entries.findIndex(({ index }) => index >= request.startIndex)
       const save = request.save
       this.request = {

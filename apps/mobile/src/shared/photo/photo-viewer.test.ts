@@ -2,12 +2,14 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import pagesJson from '../../pages.json?raw'
+import { setMediaApiBase } from '../http/business-media'
 import { DEMO_MEDIA_ORIGIN, rewriteDemoMedia } from '../http/media-url'
 import { photoPageText, usePhotoViewerStore } from './photo-viewer'
 
 describe('photo viewer (board PhotoViewer)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    setMediaApiBase('')
   })
 
   it('keeps only controlled picture addresses and a start inside the list', () => {
@@ -48,5 +50,22 @@ describe('photo viewer (board PhotoViewer)', () => {
     const store = usePhotoViewerStore()
     store.show({ title: '', subtitle: '', startIndex: 0, photos: [{ url, alt: '', tag: '' }] })
     expect(store.request?.photos).toHaveLength(1)
+  })
+
+  it('opens same-API dev and operator media on Android emulator or LAN IP while rejecting foreign HTTP origins', () => {
+    setMediaApiBase('http://10.0.2.2:18420')
+    const store = usePhotoViewerStore()
+    store.show({
+      title: '一台机器狗如何完成园区夜间巡逻',
+      subtitle: '鹰眼智能巡检',
+      startIndex: 1,
+      photos: [
+        { url: 'http://10.0.2.2:18420/api/v1/dev-media/images/preview/content-park-patrol.webp', alt: '封面', tag: '' },
+        { url: 'http://10.0.2.2:18420/api/v1/dev-media/ops/covers/0b7c4c9e-1f7a-4c3e-9d55-2b3a4c5d6e7f.png', alt: '配图', tag: '' },
+        { url: 'http://192.168.1.99:18420/api/v1/dev-media/images/preview/content-park-patrol.webp', alt: '异源', tag: '' },
+      ],
+    })
+    expect(store.request?.photos.map((photo) => photo.alt)).toEqual(['封面', '配图'])
+    expect(store.request?.startIndex).toBe(1)
   })
 })
