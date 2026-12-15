@@ -26,7 +26,7 @@ class PlatformResourcesOpenApiContractTest {
     void contractVersionAndCoordinateSystemAreStated() throws IOException {
         Map<String, Object> spec = root(text());
         Map<String, Object> info = map(spec.get("info"));
-        assertThat(info.get("version")).isEqualTo("1.4.0");
+        assertThat(info.get("version")).isEqualTo("1.5.0");
         assertThat(map(spec.get("paths")))
                 .containsKeys(PATH, "/api/v1/account/agreement-consent", "/api/v1/platform/map/preview", "/api/v1/platform/map/search")
                 .doesNotContainKey("/api/v1/experience/play-games");

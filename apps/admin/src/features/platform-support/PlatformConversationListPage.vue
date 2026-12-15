@@ -13,6 +13,7 @@ import {
   type DeskConversationPage, type DeskQueue, type DeskSort, type DeskScope,
 } from '@/features/support-desk/support-desk-api'
 import { provideDeskRealtime } from '@/features/support-desk/use-desk-realtime'
+import { useDeskNotice } from '@/features/support-desk/desk-unread-notice'
 import { useReception } from '@/features/support-desk/reception-presence'
 
 const route = useRoute()
@@ -37,7 +38,11 @@ const { state } = provideDeskRealtime(api, list.refresh, () => true)
 const selected = computed(() => typeof route.query.conversationId === 'string' ? route.query.conversationId : '')
 const queuePreviewOnly = computed(() => scope.value === 'WAITING' && !supervisor.value)
 const queueSelection = computed(() => items.value.find(row => row.conversationId === selected.value))
+const deskNotice = useDeskNotice()
 const unread = computed(() => (last.value as DeskConversationPage | null)?.unreadCount)
+watch(unread, (count) => {
+  if (typeof count === 'number') deskNotice?.setUnread(count)
+}, { immediate: true })
 const first = computed(() => items.value[0])
 const keyword = ref('')
 const queuePane = ref<HTMLElement>()
@@ -224,7 +229,7 @@ const emptyLabel = computed(() => {
             <div><button type="button" class="open-first" data-testid="thread-back" @click="select()">返回列表</button></div>
           </article>
         </div>
-        <ConversationThread v-else-if="selected" :key="selected" :api="api" :conversation-id="selected" embedded @back="select()" @assignment-changed="list.refresh().catch(() => {})" />
+        <ConversationThread v-else-if="selected" :key="selected" :api="api" :conversation-id="selected" embedded @back="select()" @read="list.refresh().catch(() => {})" @assignment-changed="list.refresh().catch(() => {})" />
         <div v-else class="selection-empty">
           <article v-if="first && !loading && !error" class="first-preview">
             <div class="preview-heading"><ChatLineRound aria-hidden="true" />{{ page === 1 ? '队列首个会话' : '本页首个会话' }}</div>

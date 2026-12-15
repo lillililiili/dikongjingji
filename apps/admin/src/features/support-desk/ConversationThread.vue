@@ -30,7 +30,7 @@ const props = defineProps<{
   conversationId: string
   embedded?: boolean
 }>()
-const emit = defineEmits<{ back: []; assignmentChanged: [] }>()
+const emit = defineEmits<{ back: []; assignmentChanged: []; read: [] }>()
 
 const conversation = shallowRef<DeskConversation | null>(null)
 const messages = shallowRef<SupportMessage[]>([])
@@ -119,7 +119,7 @@ async function load(): Promise<void> {
     else if (hasNew) newMessagesBelow.value = true
     if (follow && canReply.value && active && !document.hidden && latest.conversation.unreadCount > 0) {
       const read = await props.api.read(props.conversationId)
-      if (active && current === revision) conversation.value = read
+      if (active && current === revision) { conversation.value = read; emit('read') }
     }
   } catch (failure) {
     if (!active || current !== revision) return

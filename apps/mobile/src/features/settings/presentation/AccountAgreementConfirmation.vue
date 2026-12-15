@@ -1,20 +1,14 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { ApiRequestError, publicRequest } from '@/features/inspection/data/service-flow/uni-booking-http-client'
+import { ApiRequestError } from '@/shared/http/public-api-request'
+import { accountConsent, type AccountConsent } from '../data/account-consent'
 import { buildAgreementUrl } from '../navigation/settings-routes'
 import type { AgreementDoc } from '../domain/agreement'
 
-interface Consent {
-  userAgreementVersion: string
-  privacyPolicyVersion: string
-  acceptedAt: string | null
-}
-
-const props = defineProps<{ token: string; login?: boolean }>()
-const emit = defineEmits<{ accepted: []; cancel: []; unavailable: []; expired: [] }>()
-const pair = ref<Consent | null>(null)
+const props = defineProps<{ token: string }>()
+const emit = defineEmits<{ accepted: []; cancel: []; expired: [] }>()
+const pair = ref<AccountConsent | null>(null)
 const busy = ref(false)
-const missing = ref(false)
 const message = ref('')
 let generation = 0
 
@@ -22,17 +16,13 @@ async function request(accept = false): Promise<void> {
   const attempt = ++generation
   const versions = pair.value
   busy.value = true
-  missing.value = false
   message.value = ''
   try {
-    const status = await publicRequest<Consent>({
-      url: '/api/v1/account/agreement-consent', method: accept ? 'PUT' : 'GET',
-      headers: { Authorization: 'Bearer ' + props.token },
-      authMode: props.login ? 'captured' : undefined,
-      ...(accept && versions ? { data: {
-        userAgreementVersion: versions.userAgreementVersion, privacyPolicyVersion: versions.privacyPolicyVersion,
-      } } : {}),
-    })
+    // 预约补确认只展示了两份协议，不代为同意儿童规则。
+    const status = await accountConsent(props.token, { accept: accept && versions ? {
+      userAgreementVersion: versions.userAgreementVersion,
+      privacyPolicyVersion: versions.privacyPolicyVersion,
+    } : undefined })
     if (generation !== attempt) return
     if (status.acceptedAt) emit('accepted')
     else if (status.userAgreementVersion && status.privacyPolicyVersion) pair.value = status
@@ -44,8 +34,8 @@ async function request(accept = false): Promise<void> {
       emit('expired')
       return
     }
-    missing.value = error instanceof ApiRequestError && error.code === 'INS_AGREEMENTS_UNAVAILABLE'
-    message.value = missing.value ? '平台协议尚未发布，巡检预约暂不可用。'
+    message.value = error instanceof ApiRequestError && error.code === 'INS_AGREEMENTS_UNAVAILABLE'
+      ? '平台协议尚未发布，巡检预约暂不可用。'
       : error instanceof ApiRequestError && error.code === 'INS_AGREEMENT_CHANGED'
         ? '协议已更新，请重新载入并阅读最新版本。' : '暂时无法核对协议，请重试。'
   } finally {
@@ -74,9 +64,8 @@ function open(doc: AgreementDoc): void { uni.navigateTo({ url: buildAgreementUrl
     <template v-else>
       <text role="alert">{{ message }}</text>
       <button class="terms__link" @click="request()">重新载入</button>
-      <button v-if="login && missing" class="terms__primary" data-testid="account-consent-defer" @click="emit('unavailable')">继续使用其他功能</button>
     </template>
-    <button v-if="!busy" class="terms__cancel" @click="emit('cancel')">{{ login ? '返回登录' : '返回预约' }}</button>
+    <button v-if="!busy" class="terms__cancel" @click="emit('cancel')">返回预约</button>
   </view>
 </template>
 

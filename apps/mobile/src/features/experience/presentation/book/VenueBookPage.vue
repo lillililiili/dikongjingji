@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
-import { PARTICIPANT_RELATION_LABELS } from '@/features/activity/domain/enrollment'
+import { participantRelationLabel } from '@/features/activity/domain/enrollment'
 import { computed, ref, watch } from 'vue'
 
 import { ApiRequestError } from '@/shared/http/public-api-request'
@@ -318,7 +318,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
             <LineIcon v-if="row.picked" name="check" :size="14" color="#ffffff" :stroke-width="2.6" />
           </view>
           <text class="venue-book__person-name">{{ row.person.name }}</text>
-          <text class="venue-book__tag">{{ PARTICIPANT_RELATION_LABELS[row.person.relation] }}</text>
+          <text class="venue-book__tag">{{ participantRelationLabel(row.person) }}</text>
           <text v-if="row.ageText" class="venue-book__person-age">{{ row.ageText }}</text>
           <text :class="['venue-book__person-state', { 'venue-book__person-state--ok': row.selectable }]">
             {{ row.stateText }}

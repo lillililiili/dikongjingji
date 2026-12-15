@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   Aim,
+  Bell,
   ChatDotRound,
   Expand,
   Fold,
@@ -26,6 +27,7 @@ import { useLayoutStore } from '@/core/layout/layout-store'
 import { buildBreadcrumbs, buildMenu, matchMenuEntry, type MenuGroupKey } from '@/core/navigation/module'
 import { confirmAction } from '@/core/ui/feedback'
 import { useNarrowScreen } from '@/core/ui/use-narrow-screen'
+import { provideDeskNotice } from '@/features/support-desk/desk-unread-notice'
 import { provideReception } from '@/features/support-desk/reception-presence'
 import { ADMIN_MODULES } from '@/modules'
 
@@ -42,6 +44,21 @@ provideReception(() => session.roles)
 const layout = useLayoutStore()
 const route = useRoute()
 const router = useRouter()
+const deskNotice = provideDeskNotice(() => session.roles, () => route.path)
+
+const bellTooltip = computed(() => {
+  if (!deskNotice.target) return '暂无未读消息'
+  if (deskNotice.unreadCount.value > 0) {
+    return `${deskNotice.target.label}：有 ${deskNotice.unreadCount.value} 条未读消息，点击查看`
+  }
+  return `${deskNotice.target.label}（暂无未读消息）`
+})
+
+function openMessages(): void {
+  if (deskNotice.target && route.path !== deskNotice.target.path) {
+    void router.push(deskNotice.target.path)
+  }
+}
 
 const narrow = useNarrowScreen()
 const sidebarCollapsed = computed(() => narrow.value || layout.sidebarCollapsed)
@@ -210,6 +227,25 @@ async function logout(): Promise<void> {
         </div>
 
         <div class="layout__header-right">
+          <button
+            type="button"
+            class="layout__icon-btn layout__bell-btn"
+            :class="{ 'has-unread': deskNotice.unreadCount.value > 0 }"
+            data-testid="header-message-bell"
+            :title="bellTooltip"
+            :aria-label="bellTooltip"
+            @click="openMessages"
+          >
+            <el-icon :size="17"><Bell /></el-icon>
+            <span
+              v-if="deskNotice.badgeText.value"
+              class="layout__bell-badge"
+              data-testid="header-message-badge"
+            >
+              {{ deskNotice.badgeText.value }}
+            </span>
+          </button>
+
           <button type="button" class="layout__icon-btn" title="菜单搜索 (Ctrl+K)" @click="layout.searchOpen = true">
             <el-icon :size="16"><Search /></el-icon>
           </button>
@@ -225,16 +261,53 @@ async function logout(): Promise<void> {
           <span class="layout__divider" />
 
           <div class="layout__account">
-            <span class="layout__avatar" aria-hidden="true">{{ userInitial }}</span>
-            <span class="layout__name">{{ session.account?.displayName }}</span>
-            <span v-if="session.account?.organizationName" class="layout__org">
-              （{{ session.account.organizationName }}）
-            </span>
-            <div class="layout__roles">
-              <el-tag v-for="role in session.roles" :key="role" size="small" type="info" effect="plain">
-                {{ roleLabel(role) }}
-              </el-tag>
-            </div>
+            <el-popover
+              trigger="hover"
+              placement="bottom-end"
+              :width="268"
+              :offset="10"
+              :show-after="60"
+              :hide-after="120"
+            >
+              <template #reference>
+                <button
+                  type="button"
+                  class="layout__avatar-trigger"
+                  data-testid="header-account-trigger"
+                  :aria-label="session.account?.displayName ? `当前账号：${session.account.displayName}` : '当前账号信息'"
+                >
+                  <span class="layout__avatar" aria-hidden="true">{{ userInitial }}</span>
+                </button>
+              </template>
+              <div class="account-card" data-testid="header-account-card">
+                <div class="account-card__head">
+                  <span class="account-card__avatar" aria-hidden="true">{{ userInitial }}</span>
+                  <div class="account-card__identity">
+                    <strong class="account-card__name">{{ session.account?.displayName || '当前用户' }}</strong>
+                    <span class="account-card__status">当前登录账号</span>
+                  </div>
+                </div>
+                <div v-if="session.account?.organizationName" class="account-card__row">
+                  <span class="account-card__label">所属机构</span>
+                  <span class="account-card__org">{{ session.account.organizationName }}</span>
+                </div>
+                <div v-if="session.roles.length" class="account-card__row">
+                  <span class="account-card__label">当前角色</span>
+                  <div class="account-card__roles">
+                    <el-tag
+                      v-for="role in session.roles"
+                      :key="role"
+                      size="small"
+                      type="info"
+                      effect="plain"
+                    >
+                      {{ roleLabel(role) }}
+                    </el-tag>
+                  </div>
+                </div>
+              </div>
+            </el-popover>
+
             <el-button link class="layout__logout" @click="logout">
               <el-icon><SwitchButton /></el-icon>
               <span>退出</span>
@@ -490,6 +563,38 @@ async function logout(): Promise<void> {
   color: var(--el-color-primary);
 }
 
+.layout__bell-btn {
+  position: relative;
+  margin-right: 2px;
+}
+
+.layout__bell-btn.has-unread {
+  color: #1f2329;
+}
+
+.layout__bell-badge {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #f5222d;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1.5px #ffffff, 0 2px 5px rgba(245, 34, 45, 0.32);
+  box-sizing: border-box;
+  transform: translateX(22%);
+  pointer-events: none;
+}
+
 .layout__divider {
   width: 1px;
   height: 16px;
@@ -504,38 +609,123 @@ async function logout(): Promise<void> {
   gap: 6px;
 }
 
+.layout__avatar-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.layout__avatar-trigger:hover,
+.layout__avatar-trigger:focus-visible {
+  background: var(--admin-brand-surface);
+  box-shadow: 0 0 0 2px var(--el-color-primary-light-7);
+  outline: none;
+}
+
 .layout__avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: var(--el-color-primary);
   color: #fff;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   flex-shrink: 0;
 }
 
-.layout__name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px;
+}
+
+.account-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f0f2f5;
+}
+
+.account-card__avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--el-color-primary);
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.account-card__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.account-card__name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f2329;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.account-card__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.account-card__status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #16a34a;
+}
+
+.account-card__row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.account-card__label {
+  font-size: 11.5px;
+  color: #8c8c8c;
+  line-height: 1.2;
+}
+
+.account-card__org {
   font-size: 13px;
   font-weight: 500;
   color: #262626;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
-.layout__org {
-  font-size: 12px;
-  color: #8c8c8c;
-}
-
-.layout__roles {
+.account-card__roles {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .layout__logout {
@@ -560,12 +750,6 @@ async function logout(): Promise<void> {
   margin: 0 auto;
 }
 
-@media (max-width: 1024px) {
-  .layout__roles,
-  .layout__org {
-    display: none;
-  }
-}
 @media (max-width: 640px) {
   .layout__header {
     gap: 6px;
@@ -587,7 +771,6 @@ async function logout(): Promise<void> {
     text-overflow: ellipsis;
   }
 
-  .layout__name,
   .layout__divider {
     display: none;
   }

@@ -10,7 +10,9 @@ import PersonalPasswordForm from '@/features/account/presentation/security/Perso
 import { codeButtonText, inputValue, isPhoneNumber, isSmsCode } from '@/features/account/domain/identity-account'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 
-import AccountAgreementConfirmation from '@/features/settings/presentation/AccountAgreementConfirmation.vue'
+import { accountConsent, publishedAgreementVersions, sameAgreementVersions, type AgreementVersions } from '@/features/settings/data/account-consent'
+import LoginAgreementSheet from '../components/LoginAgreementSheet.vue'
+import { ApiRequestError } from '@/shared/http/public-api-request'
 import type { BookingAuthSession } from '../../../application/service-flow/booking-auth-context'
 import type { AgreementDoc } from '@/features/settings/domain/agreement'
 import { buildAgreementUrl } from '@/features/settings/navigation/settings-routes'
@@ -42,7 +44,14 @@ const passwordUpdated = ref(false)
 const returnUrl = ref('/pages/home/index')
 const isSubmitting = ref(false)
 const errorMessage = ref('')
-const pendingLogin = ref<{ session: BookingAuthSession; registered: boolean } | null>(null)
+type LoginResult = BookingAuthSession & { registered?: boolean }
+const pendingLogin = ref<LoginResult | null>(null)
+const checkedVersions = ref<AgreementVersions | null>(null)
+const agreementHint = ref('')
+const sheetOpen = ref(false)
+const offeredVersions = ref<AgreementVersions | null>(null)
+const readingVersions = ref(false)
+let loginGeneration = 0
 const resumeAction = computed(() => describeLoginResume(returnUrl.value))
 
 // Preview builds also support SMS sign-in. Public builds use account and password.
@@ -53,6 +62,66 @@ const secondsLeft = ref(0)
 const sendingCode = ref(false)
 let countdown: ReturnType<typeof setInterval> | null = null
 const cityStore = useCurrentCityStore()
+
+function resetLoginAttempt(): void {
+  loginGeneration++
+  pendingLogin.value = null
+  checkedVersions.value = null
+  agreementHint.value = ''
+  sheetOpen.value = false
+  offeredVersions.value = null
+  readingVersions.value = false
+  isSubmitting.value = false
+}
+
+// 验证通过但尚未确认的会话只属于刚才输入的账号。
+watch([() => loginName.value.trim(), () => phone.value.trim(), mode, useNumericUsername], resetLoginAttempt, { flush: 'sync' })
+
+async function readVersions(forSheet: boolean): Promise<void> {
+  const generation = loginGeneration
+  readingVersions.value = true
+  try {
+    const versions = await publishedAgreementVersions()
+    if (generation !== loginGeneration) return
+    if (forSheet) offeredVersions.value = versions
+    else checkedVersions.value = versions
+  } catch {
+    if (generation === loginGeneration) agreementHint.value = '暂时无法读取协议，请重试'
+  } finally {
+    if (generation === loginGeneration) readingVersions.value = false
+  }
+}
+
+function toggleAgreement(): void {
+  if (isSubmitting.value || readingVersions.value || sheetOpen.value) return
+  agreementHint.value = ''
+  if (checkedVersions.value) checkedVersions.value = null
+  else void readVersions(false)
+}
+
+function showAgreementSheet(changed = false): void {
+  uni.hideKeyboard()
+  checkedVersions.value = null
+  offeredVersions.value = null
+  agreementHint.value = changed ? '协议已更新，请阅读最新版本后再确认' : ''
+  sheetOpen.value = true
+  void readVersions(true)
+}
+
+function closeAgreementSheet(): void {
+  loginGeneration++
+  sheetOpen.value = false
+  offeredVersions.value = null
+  readingVersions.value = false
+  agreementHint.value = ''
+}
+
+function continueLogin(): void {
+  if (!sheetOpen.value || isSubmitting.value || readingVersions.value || !offeredVersions.value) return
+  checkedVersions.value = offeredVersions.value
+  closeAgreementSheet()
+  void submitLogin()
+}
 
 function startCountdown(seconds: number): void {
   secondsLeft.value = seconds
@@ -90,25 +159,11 @@ async function sendCode(): Promise<void> {
   }
 }
 
-async function submitPhoneLogin(enteredCode = code.value): Promise<void> {
-  if (isSubmitting.value) return
+function validatePhone(enteredCode = code.value): void {
   phone.value = phone.value.trim()
   code.value = enteredCode.trim()
   if (!isPhoneNumber(phone.value) || !isSmsCode(code.value)) {
-    errorMessage.value = '请输入手机号和 6 位验证码'
-    return
-  }
-  isSubmitting.value = true
-  errorMessage.value = ''
-  try {
-    const result = await identityAccountApi.loginWithCode(phone.value, code.value,
-      currentLoginDevice(cityStore.currentCity?.code ?? null))
-    pendingLogin.value = { session: result, registered: result.registered }
-    code.value = ''
-  } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : '登录失败，请重试'
-  } finally {
-    isSubmitting.value = false
+    throw new Error('请输入手机号和 6 位验证码')
   }
 }
 
@@ -136,6 +191,7 @@ function switchMode(next: 'phone' | 'password'): void {
 }
 
 function openRecovery(): void {
+  resetLoginAttempt()
   password.value = ''
   errorMessage.value = ''
   passwordUpdated.value = false
@@ -182,49 +238,101 @@ onReady(() => {
   // #endif
 })
 
-onBeforeUnmount(() => stopKeyboardWatch())
+onBeforeUnmount(() => {
+  resetLoginAttempt()
+  stopKeyboardWatch()
+})
 
 onBackPress(() => {
   exitLogin()
   return true
 })
 
-async function submitLogin(enteredPassword = password.value): Promise<void> {
-  if (isSubmitting.value) return
+function validatePassword(enteredPassword = password.value): void {
   loginName.value = loginName.value.trim()
   password.value = enteredPassword.trim()
   if (!loginName.value || !password.value) {
-    errorMessage.value = ACCOUNT_PREVIEW_ENABLED ? '请输入手机号或用户名和密码' : '请输入用户名和密码'
-    return
+    throw new Error(ACCOUNT_PREVIEW_ENABLED ? '请输入手机号或用户名和密码' : '请输入用户名和密码')
   }
   if (loginName.value.length > 80 || password.value.length > 256) {
-    errorMessage.value = loginName.value.length > 80 ? '用户名最多 80 个字符' : '密码最多 256 个字符'
-    return
+    throw new Error(loginName.value.length > 80 ? '用户名最多 80 个字符' : '密码最多 256 个字符')
   }
+}
+
+function authenticate(): Promise<LoginResult> {
+  if (mode.value === 'phone') {
+    return identityAccountApi.loginWithCode(phone.value, code.value, currentLoginDevice(cityStore.currentCity?.code ?? null))
+  }
+  const device = ACCOUNT_PREVIEW_ENABLED ? currentLoginDevice(cityStore.currentCity?.code ?? null) : undefined
+  return device && !useNumericUsername.value && isPhoneNumber(loginName.value)
+    ? identityAccountApi.loginWithPhonePassword(loginName.value, password.value, device)
+    : inspectionAuthApi.login(loginName.value, password.value, device ? { ...device } : undefined)
+}
+
+async function verifyConsent(session: LoginResult, checked: AgreementVersions): Promise<void> {
+  const token = session.accessToken
+  const current = await accountConsent(token, { authMode: 'captured' })
+  if (pendingLogin.value !== session) return
+  if (!sameAgreementVersions(current, checked)) return showAgreementSheet(true)
+  // 每次手动登录都须明确同意。服务端同一版本保留第一次的时间。
+  const receipt = current.acceptedAt && (!checked.childPrivacyRulesVersion || current.childPrivacyAcceptedAt)
+    ? current : await accountConsent(token, { authMode: 'captured', accept: checked })
+  if (pendingLogin.value !== session) return
+  if (!sameAgreementVersions(receipt, checked) || !receipt.acceptedAt
+      || (checked.childPrivacyRulesVersion && !receipt.childPrivacyAcceptedAt)) return showAgreementSheet(true)
+  finishLogin()
+}
+
+async function submitLogin(credential?: string): Promise<void> {
+  if (isSubmitting.value || readingVersions.value || sheetOpen.value) return
+  const generation = loginGeneration
   isSubmitting.value = true
   errorMessage.value = ''
+  agreementHint.value = ''
   try {
-    const device = ACCOUNT_PREVIEW_ENABLED ? currentLoginDevice(cityStore.currentCity?.code ?? null) : undefined
-    const response = device && !useNumericUsername.value && isPhoneNumber(loginName.value)
-      ? await identityAccountApi.loginWithPhonePassword(loginName.value, password.value, device)
-      : await inspectionAuthApi.login(loginName.value, password.value, device ? { ...device } : undefined)
-    password.value = ''
-    pendingLogin.value = { session: response, registered: false }
+    if (!pendingLogin.value) {
+      if (mode.value === 'phone') validatePhone(credential)
+      else validatePassword(credential)
+    }
+    const checked = checkedVersions.value
+    if (!checked) return showAgreementSheet()
+    // 只有在认证途中换版或网络重试时，才需要复用一次性验证码的验证结果。
+    if (!pendingLogin.value) {
+      const session = await authenticate()
+      if (generation !== loginGeneration) return
+      password.value = ''
+      code.value = ''
+      pendingLogin.value = session
+    }
+    await verifyConsent(pendingLogin.value, checked)
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : '登录失败，请重试'
+    if (generation !== loginGeneration) return
+    if (!pendingLogin.value) {
+      errorMessage.value = error instanceof Error ? error.message : '登录失败，请重试'
+    } else if (error instanceof ApiRequestError && error.status === 401) {
+      resetLoginAttempt()
+      errorMessage.value = '登录已过期，请重新登录'
+    } else if (error instanceof ApiRequestError && error.code === 'INS_AGREEMENT_CHANGED') {
+      showAgreementSheet(true)
+    } else if (error instanceof ApiRequestError && error.code === 'INS_AGREEMENTS_UNAVAILABLE') {
+      checkedVersions.value = null
+      agreementHint.value = '平台协议暂不可用，请稍后重试'
+    } else {
+      agreementHint.value = '暂时无法核对协议，请再次点击登录'
+    }
   } finally {
-    isSubmitting.value = false
+    if (generation === loginGeneration) isSubmitting.value = false
   }
 }
 
 function finishLogin(): void {
   const pending = pendingLogin.value
   if (!pending) return
-  saveBookingAuthSession(pending.session)
+  saveBookingAuthSession(pending)
   completeBookingAuthenticationRecovery()
   pendingLogin.value = null
   if (pending.registered) {
-    setupSession.value = pending.session.accessToken
+    setupSession.value = pending.accessToken
     postSignup.value = 'offer'
     return
   }
@@ -248,10 +356,8 @@ function openAgreement(doc: AgreementDoc): void {
 }
 
 function exitLogin(): void {
-  if (pendingLogin.value) {
-    pendingLogin.value = null
-    return
-  }
+  if (sheetOpen.value) return closeAgreementSheet()
+  resetLoginAttempt()
   if (recoveringPassword.value) {
     recoveringPassword.value = false
     return
@@ -276,10 +382,7 @@ function reauthenticate(): void {
   <view :class="['inspection-login', { 'inspection-login--phone': mode === 'phone' }]">
     <AppPageHeader class="inspection-login__header" :title="recoveringPassword ? '找回密码' : postSignup ? '账号安全' : '登录'" test-id="login" @back="exitLogin" />
 
-    <AccountAgreementConfirmation v-if="pendingLogin" :key="pendingLogin.session.accessToken" :token="pendingLogin.session.accessToken" login
-      @accepted="finishLogin" @unavailable="finishLogin" @cancel="pendingLogin = null"
-      @expired="pendingLogin = null; errorMessage = '登录已过期，请重新登录'" />
-    <main v-else-if="recoveringPassword" class="inspection-login__content">
+    <main v-if="recoveringPassword" class="inspection-login__content">
       <PersonalPasswordForm class="inspection-login__setup" :token="null" :initial-phone="isPhoneNumber(loginName.trim()) ? loginName.trim() : ''" @signed-out="loginAfterPasswordUpdate(returnUrl)" />
     </main>
     <main v-else-if="postSignup" class="inspection-login__content">
@@ -306,6 +409,7 @@ function reauthenticate(): void {
           <view class="inspection-login__divider" />
           <input
             v-model="phone"
+            :disabled="isSubmitting"
             type="text"
             inputmode="numeric"
             :maxlength="-1"
@@ -322,16 +426,17 @@ function reauthenticate(): void {
             type="text"
             inputmode="numeric"
             :maxlength="-1"
-            placeholder="请输入验证码"
+            :disabled="isSubmitting || !!pendingLogin"
+            :placeholder="pendingLogin ? '手机号已验证' : '请输入验证码'"
             placeholder-class="inspection-login__placeholder"
             aria-label="验证码"
             data-testid="login-code"
             @blur="code = inputValue($event).trim()"
-            @confirm="submitPhoneLogin(inputValue($event))"
+            @confirm="submitLogin(inputValue($event))"
           />
           <button
             :class="['inspection-login__code', { 'inspection-login__code--wait': secondsLeft > 0 }]"
-            :disabled="secondsLeft > 0 || sendingCode"
+            :disabled="secondsLeft > 0 || sendingCode || isSubmitting || !!pendingLogin"
             data-testid="login-send-code"
             @click="sendCode"
           >
@@ -341,9 +446,9 @@ function reauthenticate(): void {
         <text v-if="errorMessage" class="inspection-login__error">{{ errorMessage }}</text>
         <button
           class="inspection-login__submit"
-          :disabled="isSubmitting"
+          :disabled="isSubmitting || readingVersions"
           data-testid="login-phone-submit"
-          @click="submitPhoneLogin()"
+          @click="submitLogin()"
         >
           {{ isSubmitting ? '正在登录…' : '登录' }}
         </button>
@@ -355,6 +460,7 @@ function reauthenticate(): void {
           <LineIcon name="person" :size="18" color="#738096" />
           <input
             v-model="loginName"
+            :disabled="isSubmitting"
             type="text"
             :maxlength="-1"
             :placeholder="ACCOUNT_PREVIEW_ENABLED ? '请输入手机号或用户名' : '请输入用户名'"
@@ -372,7 +478,8 @@ function reauthenticate(): void {
             type="text"
             password
             :maxlength="-1"
-            placeholder="请输入密码"
+            :disabled="isSubmitting || !!pendingLogin"
+            :placeholder="pendingLogin ? '密码已验证' : '请输入密码'"
             placeholder-class="inspection-login__placeholder"
             aria-label="密码"
             data-testid="login-password-value"
@@ -388,7 +495,7 @@ function reauthenticate(): void {
         <button
           class="inspection-login__submit"
           data-testid="login-password-submit"
-          :disabled="isSubmitting"
+          :disabled="isSubmitting || readingVersions"
           @click="submitLogin()"
         >
           {{ isSubmitting ? '正在登录…' : '登录' }}
@@ -396,8 +503,23 @@ function reauthenticate(): void {
       </view>
 
       <view class="inspection-login__agreement">
-        <text class="inspection-login__agreement-text"><text class="inspection-login__link" @click="openAgreement('USER_AGREEMENT')">《用户协议》</text><text class="inspection-login__link" @click="openAgreement('PRIVACY_POLICY')">《隐私政策》</text><text class="inspection-login__link" @click="openAgreement('CHILD_PRIVACY_RULES')">《儿童个人信息保护规则》</text></text>
+        <button class="inspection-login__check" role="checkbox" data-testid="login-agreement"
+          :aria-checked="checkedVersions ? 'true' : 'false'" :disabled="isSubmitting || readingVersions"
+          @click="toggleAgreement">
+          <view :class="['inspection-login__tick', { 'inspection-login__tick--on': checkedVersions }]">
+            <LineIcon v-if="checkedVersions" name="check" :size="11" color="#ffffff" :stroke-width="3.2" />
+          </view>
+          <text>我已阅读并同意</text>
+        </button>
+        <text class="inspection-login__link" @click="openAgreement('USER_AGREEMENT')">《用户协议》</text>
+        <text class="inspection-login__link" @click="openAgreement('PRIVACY_POLICY')">《隐私政策》</text>
       </view>
+      <view class="inspection-login__rules">
+        <text class="inspection-login__link" @click="openAgreement('CHILD_PRIVACY_RULES')">《儿童个人信息保护规则》</text>
+        <text v-if="checkedVersions && !checkedVersions.childPrivacyRulesVersion">（未发布）</text>
+      </view>
+      <text v-if="!sheetOpen && readingVersions" class="inspection-login__reading" role="status">正在读取协议…</text>
+      <text v-else-if="!sheetOpen && agreementHint" class="inspection-login__agreement-hint" role="alert" data-testid="login-agreement-hint">{{ agreementHint }}</text>
 
       <view v-if="ACCOUNT_PREVIEW_ENABLED" class="inspection-login__links">
         <button class="inspection-login__other" data-testid="login-switch-mode" :disabled="isSubmitting" @click="switchMode(mode === 'phone' ? 'password' : 'phone')">
@@ -408,6 +530,8 @@ function reauthenticate(): void {
       </view>
       <button class="inspection-login__browse" data-testid="login-browse" @click="exitLogin">先随便看看</button>
     </main>
+    <LoginAgreementSheet v-if="sheetOpen" :versions="offeredVersions" :loading="readingVersions" :hint="agreementHint"
+      @open="openAgreement" @close="closeAgreementSheet" @confirm="continueLogin" @retry="showAgreementSheet()" />
   </view>
 </template>
 
@@ -432,11 +556,16 @@ function reauthenticate(): void {
 .inspection-login__submit { height: 48px; margin: 24px 0 0; border: 0; border-radius: 999px; color: #fff; background: #ff6a00; box-shadow: var(--app-primary-shadow); font-size: 16px; font-weight: 500; line-height: 48px; }
 .inspection-login__submit::after, .inspection-login__browse::after { border: 0; }
 .inspection-login__submit[disabled] { opacity: 0.7; }
-.inspection-login__agreement { display: flex; margin-top: 16px; padding: 6px 0; align-items: flex-start; gap: 8px; color: #627187; font-size: 12px; line-height: 18px; }
+.inspection-login__agreement { display: flex; margin-top: 12px; flex-wrap: wrap; align-items: center; justify-content: center; color: #627187; font-size: 12px; line-height: 20px; }
+.inspection-login__check, .inspection-login__check[disabled] { display: flex; align-items: center; gap: 6px; margin: 0; padding: 0; min-height: 44px; border: 0; color: inherit; background: transparent; font-size: inherit; line-height: inherit; }
+.inspection-login__check::after { border: 0; }
 .inspection-login__tick { display: flex; width: 18px; height: 18px; flex: none; align-items: center; justify-content: center; border: 1.5px solid #91a0b4; border-radius: 50%; background: #fff; box-sizing: border-box; }
 .inspection-login__tick--on { border: 0; background: #ff6a00; }
-.inspection-login__agreement-text { min-width: 0; flex: 1; }
-.inspection-login__link { color: #ba470b; }
+.inspection-login__link { color: #ba470b; padding: 6px 0; }
+.inspection-login__reading, .inspection-login__agreement-hint, .inspection-login__rules { text-align: center; font-size: 12px; line-height: 20px; }
+.inspection-login__reading { color: #627187; }
+.inspection-login__agreement-hint { color: #b33e24; }
+.inspection-login__rules { display: flex; align-items: center; justify-content: center; }
 /* Board Login, 验证码登录 frame: the theme draws this title at 17px and the fields in the page colour. */
 .inspection-login--phone .inspection-login__form-title { font-size: 17px; line-height: 24px; }
 .inspection-login__input--soft { background: #f5f7fc; }

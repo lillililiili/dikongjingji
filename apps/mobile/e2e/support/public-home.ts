@@ -3,8 +3,12 @@ import { testApi, testMobile } from './test-stack'
 
 // A release artifact may have its HTTPS API origin baked in. Serve its unmodified JS under that
 // origin inside this browser context, forwarding every request to loopback before it leaves Chrome.
-export async function openLocalRelease(page: Page, forwarded: string[]) {
+export async function routeLocalRelease(page: Page, forwarded: string[] = []) {
   const origin = new URL(process.env.E2E_PUBLIC_ARTIFACT_ORIGIN || testMobile).origin
+  if (process.env.E2E_PUBLIC_ARTIFACT_ORIGIN && [testMobile, testApi].some(url =>
+    !['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname))) {
+    throw new Error('公开包回归只能转发到本机独立测试栈')
+  }
   await page.context().route('**/*', async route => {
     const url = new URL(route.request().url())
     if (url.origin !== origin && url.origin !== testApi && url.origin !== testMobile) {
@@ -23,6 +27,11 @@ export async function openLocalRelease(page: Page, forwarded: string[]) {
     }
     await route.fulfill({ response })
   })
+  return origin
+}
+
+export async function openLocalRelease(page: Page, forwarded: string[]) {
+  const origin = await routeLocalRelease(page, forwarded)
   await page.goto(origin + '/#/pages/onboarding/index')
   await page.getByTestId('onboarding-agree').click()
   await page.getByTestId('onboarding-manual-city').click()

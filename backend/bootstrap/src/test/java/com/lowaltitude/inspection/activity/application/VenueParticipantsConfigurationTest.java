@@ -25,15 +25,15 @@ class VenueParticipantsConfigurationTest {
         ActivityEnrollmentService enrollments = mock(ActivityEnrollmentService.class);
         UUID adult = UUID.randomUUID();
         when(enrollments.listParticipants(ACCOUNT, "王女士", null)).thenReturn(new ParticipantListView(List.of(
-                new ParticipantView(SELF, ParticipantRelation.SELF, "王女士", null, null, false, null),
-                new ParticipantView(CHILD, ParticipantRelation.CHILD, "小明", "2016-05", 10, true, null),
-                new ParticipantView(adult, ParticipantRelation.ADULT_COMPANION, "王宁", "1996-11", 30, false, null),
-                new ParticipantView(UUID.randomUUID(), ParticipantRelation.MEMBER, "队员", "2000-01", 26, false, null))));
+                new ParticipantView(SELF, ParticipantRelation.SELF, "王女士", null, null, false, null, null),
+                new ParticipantView(CHILD, ParticipantRelation.CHILD, "小明", "2016-05", 10, true, null, null),
+                new ParticipantView(adult, ParticipantRelation.ADULT_COMPANION, "王宁", "1996-11", 30, false, null, "FRIEND"),
+                new ParticipantView(UUID.randomUUID(), ParticipantRelation.MEMBER, "队员", "2000-01", 26, false, null, null))));
         VenueParticipantPort port = new VenueParticipantsConfiguration().venueParticipantPort(enrollments);
 
         assertThat(port.participants(ACCOUNT, "王女士")).containsExactly(
-                new VenueParticipant(SELF, VenueParticipantRelation.SELF, "王女士", null),
-                new VenueParticipant(CHILD, VenueParticipantRelation.CHILD, "小明", LocalDate.parse("2016-05-01")),
-                new VenueParticipant(adult, VenueParticipantRelation.ADULT_COMPANION, "王宁", LocalDate.parse("1996-11-01")));
+                new VenueParticipant(SELF, VenueParticipantRelation.SELF, "王女士", null, null),
+                new VenueParticipant(CHILD, VenueParticipantRelation.CHILD, "小明", LocalDate.parse("2016-05-01"), null),
+                new VenueParticipant(adult, VenueParticipantRelation.ADULT_COMPANION, "王宁", LocalDate.parse("1996-11-01"), "FRIEND"));
     }
 }

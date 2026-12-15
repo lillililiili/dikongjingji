@@ -1,8 +1,9 @@
 openapi: 3.1.0
 info:
   title: Activity API
-  version: 1.6.0
+  version: 1.7.0
   description: |-
+    1.7.0 成年同行人支持保存和修改具体关系，历史未标明关系的记录按原类别显示。未成年子女需明确选择监护人身份。
     1.6.0 支持保存成年同行人，供个人报名和到馆预约共用。
 
     1.4.2 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
@@ -1715,12 +1716,17 @@ components:
         - age
         - photoUseAuthorized
         - eligibility
+        - adultRelationship
       properties:
         participantId:
           type: string
           format: uuid
         relation:
           $ref: "#/components/schemas/ParticipantRelation"
+        adultRelationship:
+          type: [string, "null"]
+          enum: [FRIEND, SPOUSE, PARENT, ADULT_CHILD, RELATIVE, COLLEAGUE, OTHER, null]
+          description: 朋友、配偶、父母、成年子女、亲属、同事、其他。仅适用于成年同行人。
         name:
           type: string
           minLength: 1
@@ -1786,6 +1792,7 @@ components:
               relation: {const: CHILD}
           then:
             required: [guardianConfirmed]
+            not: {required: [adultRelationship]}
             properties:
               guardianConfirmed: {const: true}
       properties:
@@ -1794,6 +1801,9 @@ components:
           enum: [CHILD, ADULT_COMPANION]
           default: CHILD
           description: 旧版客户端省略此字段时沿用添加子女的规则
+        adultRelationship:
+          type: string
+          enum: [FRIEND, SPOUSE, PARENT, ADULT_CHILD, RELATIVE, COLLEAGUE, OTHER]
         name:
           type: string
           minLength: 1
@@ -1812,6 +1822,10 @@ components:
       required:
         - name
       properties:
+        adultRelationship:
+          type: string
+          enum: [FRIEND, SPOUSE, PARENT, ADULT_CHILD, RELATIVE, COLLEAGUE, OTHER]
+          description: 仅允许修改成年同行人的具体关系，省略时保留原值。
         name:
           type: string
           minLength: 1

@@ -17,6 +17,7 @@ public interface VenueParticipantPort {
      * @param relation   报名与预约共用的参与人关系
      * @param birthMonth 出生年月（当月 1 日）；本人为 null
      */
-    record VenueParticipant(UUID participantId, VenueParticipantRelation relation, String name, LocalDate birthMonth) {
+    record VenueParticipant(UUID participantId, VenueParticipantRelation relation, String name, LocalDate birthMonth,
+                            String adultRelationship) {
     }
 }

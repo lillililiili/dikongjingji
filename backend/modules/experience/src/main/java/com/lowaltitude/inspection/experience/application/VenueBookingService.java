@@ -139,7 +139,8 @@ public class VenueBookingService {
                             person.name(),
                             person.relation() == VenueParticipantRelation.SELF ? null : ageOn(person.birthMonth(), sessionDay),
                             reason == VenueEligibilityReason.ELIGIBLE,
-                            reason);
+                            reason,
+                            person.adultRelationship());
                 })
                 .toList();
         return new VenueParticipantListView(sessionId, seatsLeft(session), MAX_PEOPLE, items);
@@ -799,7 +800,8 @@ record VenueParticipantView(
         String name,
         Integer ageAtSession,
         boolean eligible,
-        VenueEligibilityReason reason
+        VenueEligibilityReason reason,
+        String adultRelationship
 ) {
 }
 

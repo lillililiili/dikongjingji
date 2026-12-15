@@ -1,6 +1,6 @@
 // 契约 contracts/openapi-experience.yaml 1.1.0：到馆预约（E10，计划 §21）。预约和付款的状态都以服务端为准。
 
-import type { CompanionRelation } from '@/features/activity/domain/enrollment'
+import type { AdultRelationship, CompanionRelation } from '@/features/activity/domain/enrollment'
 import type { ExperienceImage } from './experience'
 
 export type VenueParticipantRelation = 'SELF' | CompanionRelation
@@ -12,6 +12,7 @@ export interface VenueParticipant {
   // Same id as the activity sign-up's participant.
   participantId: string
   relation: VenueParticipantRelation
+  adultRelationship?: AdultRelationship | null
   name: string
   // Full years on the session's day; null for the account holder.
   ageAtSession: number | null

@@ -25,7 +25,8 @@ public class VenueParticipantsConfiguration {
                         participant.participantId(),
                         VenueParticipantRelation.valueOf(participant.relation().name()),
                         participant.name(),
-                        participant.birthMonth() == null ? null : YearMonth.parse(participant.birthMonth()).atDay(1)))
+                        participant.birthMonth() == null ? null : YearMonth.parse(participant.birthMonth()).atDay(1),
+                        participant.adultRelationship()))
                 .toList();
     }
 }

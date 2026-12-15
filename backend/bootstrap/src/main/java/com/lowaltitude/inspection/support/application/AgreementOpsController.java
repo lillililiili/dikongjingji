@@ -45,13 +45,18 @@ public class AgreementOpsController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteDraft(Authentication auth, @PathVariable UUID id, @RequestParam int revision) {
-        service.deleteDraft(id, revision, actors.operator(auth));
+    public void deleteVersion(Authentication auth, @PathVariable UUID id, @RequestParam int revision) {
+        service.deleteVersion(id, revision, actors.operator(auth));
     }
 
     @PostMapping("/{id}/publish")
     public AgreementOpsService.Detail publish(Authentication auth, @PathVariable UUID id, @RequestBody Publication input) {
         return service.publish(id, input.revision(), actors.operator(auth));
+    }
+
+    @PostMapping("/{id}/reactivate")
+    public AgreementOpsService.Detail reactivate(Authentication auth, @PathVariable UUID id, @RequestBody Publication input) {
+        return service.reactivate(id, input.revision(), actors.operator(auth));
     }
 
     public record Publication(Integer revision) {}

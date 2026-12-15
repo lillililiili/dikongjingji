@@ -754,10 +754,10 @@ class VenueBookingServiceTest {
                 return List.of();
             }
             return List.of(
-                    new VenueParticipant(SELF, VenueParticipantRelation.SELF, "王女士", null),
-                    new VenueParticipant(MING, VenueParticipantRelation.CHILD, "小明", LocalDate.parse("2016-05-01")),
-                    new VenueParticipant(BAO, VenueParticipantRelation.CHILD, "小宝", LocalDate.parse("2021-03-01")),
-                    new VenueParticipant(ADULT, VenueParticipantRelation.ADULT_COMPANION, "王宁", LocalDate.parse("1996-11-01")));
+                    new VenueParticipant(SELF, VenueParticipantRelation.SELF, "王女士", null, null),
+                    new VenueParticipant(MING, VenueParticipantRelation.CHILD, "小明", LocalDate.parse("2016-05-01"), null),
+                    new VenueParticipant(BAO, VenueParticipantRelation.CHILD, "小宝", LocalDate.parse("2021-03-01"), null),
+                    new VenueParticipant(ADULT, VenueParticipantRelation.ADULT_COMPANION, "王宁", LocalDate.parse("1996-11-01"), "FRIEND"));
         }
     }
 

@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { testApi, testMobile } from './support/test-stack'
+import { testApi, testDatabase, testMobile } from './support/test-stack'
+import { routeLocalRelease } from './support/public-home'
 import { psql } from './support/trade-fixtures'
 
-test.use({ trace: 'off', screenshot: 'off', video: 'off' })
+test.use({ trace: 'off', screenshot: 'off', video: 'off', serviceWorkers: 'block',
+  baseURL: process.env.E2E_PUBLIC_ARTIFACT_ORIGIN || testMobile })
 test.skip(process.env.E2E_PUBLIC_BUILD !== '1' || process.env.E2E_OPS_CONTENT_TEST !== '1'
   || !process.env.DEV_OPERATOR_PASSWORD, '需要巡检公开包与独立运营测试环境')
 
@@ -34,20 +36,24 @@ async function fillInspectionBooking(page: Page, request: APIRequestContext) {
   expect(created.ok()).toBe(true)
   const { initialPassword, account } = await created.json()
 
+  await routeLocalRelease(page)
   await page.goto('/#/pages/mine/index')
   await page.getByTestId('mine-login').click()
+  await expect(page.getByTestId('login-switch-mode')).toBeVisible()
+  if (await page.getByTestId('login-phone-form').isVisible()) await page.getByTestId('login-switch-mode').click()
   await page.getByTestId('login-password-name').locator('input').fill(loginName)
   await page.getByTestId('login-password-value').locator('input').fill(initialPassword)
-  await page.getByTestId('login-password-submit').click()
-  const confirm = page.getByTestId('account-consent-accept')
+  const tick = page.getByTestId('login-agreement')
   for (const [label, doc] of [['用户协议', 'USER_AGREEMENT'], ['隐私政策', 'PRIVACY_POLICY']]) {
-    await page.getByRole('button', { name: new RegExp(label) }).click()
+    await page.getByText('《' + label + '》', { exact: true }).click()
     await expect(page.getByTestId('agreement-page')).toHaveAttribute('data-doc', doc)
     await page.getByTestId('agreement-back').click()
-    await expect(confirm).toBeVisible()
+    await expect(tick).toHaveAttribute('aria-checked', 'false')
   }
+  await tick.click()
+  await expect(tick).toHaveAttribute('aria-checked', 'true')
   const accepted = page.waitForResponse(r => r.url().endsWith('/api/v1/account/agreement-consent') && r.request().method() === 'PUT')
-  await confirm.click()
+  await page.getByTestId('login-password-submit').click()
   const receipt = await (await accepted).json()
   expect(Date.parse(receipt.acceptedAt)).toBeGreaterThan(0)
   await expect(page.getByTestId('mine-profile')).toBeVisible()
@@ -55,12 +61,13 @@ async function fillInspectionBooking(page: Page, request: APIRequestContext) {
   await page.locator('[data-testid="service-detail-primary"]:not([disabled])').click()
   await expect(page.getByTestId('booking-location')).toBeVisible()
   const listed = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/platform/map-places')
-  await page.getByTestId('booking-city-places').click()
+  await page.getByTestId('booking-location').click()
   const response = await listed
   expect(response.status()).toBe(200)
   const [place] = await response.json()
   expect(place).toBeDefined()
-  await page.getByTestId('booking-city-place').first().click()
+  await page.getByTestId('map-pick-place-' + place.placeId.split(':').pop()).click()
+  await page.getByTestId('map-pick-confirm').click()
   await expect(page.getByTestId('booking-location')).toContainText(place.address)
   await page.locator('.booking-row').filter({ hasText: '线路长度' }).locator('input').fill('2')
   await page.locator('.booking-row--time').click()
@@ -123,15 +130,6 @@ test('PUB-AGREEMENT-LIVE 运营更新已勾选的协议，服务端拒绝旧版�
     }
   }
 
-  // Keep the frozen H5 bundle and its static origin. Forward its API calls to this run's actual guarded backend.
-  await page.route(testMobile + '/api/**', async route => {
-    const clientUrl = new URL(route.request().url())
-    const target = new URL(clientUrl.pathname + clientUrl.search, testApi)
-    const response = await route.fetch({ url: target.href, maxRedirects: 0,
-      headers: { ...route.request().headers(), host: target.host, origin: target.origin },
-    })
-    await route.fulfill({ response })
-  })
   const { accountId } = await fillInspectionBooking(page, request)
   expect(accountId).toMatch(/^[0-9a-f-]{36}$/i)
   const count = () => psql("SELECT count(*) FROM inspection_reservation WHERE customer_id='" + accountId + "'")
@@ -149,7 +147,9 @@ test('PUB-AGREEMENT-LIVE 运营更新已勾选的协议，服务端拒绝旧版�
   expect(rejected.status()).toBe(409)
   expect(await rejected.json()).toMatchObject({ code: 'ACCOUNT_AGREEMENTS_REQUIRED' })
   expect(count()).toBe('0')
-  await page.getByRole('button', { name: /《用户协议》/ }).click()
+  const updatedTerms = page.getByTestId('account-consent').getByText('《用户协议》')
+  await expect(updatedTerms).toContainText(newVersion)
+  await updatedTerms.click()
   await expect(page.getByTestId('agreement-page')).toContainText(newVersion)
   await page.getByTestId('agreement-back').click()
   const freshRequest = save()
@@ -168,7 +168,9 @@ test('PUB-AGREEMENT-LIVE 运营更新已勾选的协议，服务端拒绝旧版�
   }) })
 })
 
-test('PUB-IMPORT 巡检资料 CSV 有效、无效的预检均可追溯，预检类不写入服务', async ({ request }) => {
+test('PUB-IMPORT 巡检资料 CSV 预检不写入，导入幂等，拒绝错误批次', async ({ request }) => {
+  expect(['localhost', '127.0.0.1', '[::1]']).toContain(new URL(testApi).hostname)
+  expect(testDatabase).toMatch(/^inspection_e2e(?:_|$)/)
   const headers = await operatorHeaders(request)
   const providers = await request.get(testApi + '/api/v1/ops/organizations', {
     headers, params: { type: 'PROVIDER', qualificationStatus: 'APPROVED', page: 1, size: 1 },
@@ -178,7 +180,7 @@ test('PUB-IMPORT 巡检资料 CSV 有效、无效的预检均可追溯，预检�
   const file = '06-inspection-provider-profiles.csv'
   const header = readFileSync(resolve(__dirname, '../../../infra/import-templates', file), 'utf8').trim()
   async function check(providerCode: string) {
-    const csv = header + '\r\n' + providerCode + ',,,巡检资料预检\r\n'
+    const csv = header + '\r\n' + providerCode + ',,,巡检资料预检' + randomUUID().slice(0, 8) + '\r\n'
     const result = await request.post(testApi + '/api/v1/ops/imports/SERVICES/checks', {
       headers, multipart: { files: { name: file, mimeType: 'text/csv', buffer: Buffer.from(csv) } },
     })
@@ -187,10 +189,23 @@ test('PUB-IMPORT 巡检资料 CSV 有效、无效的预检均可追溯，预检�
   }
   const valid = await check(code)
   expect(valid).toMatchObject({ kind: 'SERVICES', status: 'CHECKED', rowCount: 1, issueCount: 0 })
-  const run = await request.post(testApi + '/api/v1/ops/imports/batches/' + valid.batchId + '/run', { headers })
-  expect(run.status()).toBe(409)
-  expect(await run.json()).toMatchObject({ code: 'OPS_IMPORT_NOT_WRITABLE' })
+  const run = (batchId: string) => request.post(testApi + '/api/v1/ops/imports/batches/' + batchId + '/run', { headers })
+  function changes(batchId: string) {
+    expect(batchId).toMatch(/^[0-9a-f-]{36}$/i)
+    return psql("SELECT ref_kind FROM ops_import_change WHERE batch_id='" + batchId + "'")
+  }
+  expect(changes(valid.batchId)).toBe('')
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const imported = await run(valid.batchId)
+    expect(imported.status()).toBe(200)
+    expect(await imported.json()).toMatchObject({ batchId: valid.batchId, status: 'IMPORTED' })
+    expect(changes(valid.batchId)).toBe('PROVIDER_PROFILE')
+  }
   const invalid = await check('QA-MISSING-' + randomUUID().slice(0, 8).toUpperCase())
   expect(invalid.status).toBe('REJECTED')
   expect(invalid.issues).toEqual(expect.arrayContaining([expect.objectContaining({ column: 'provider_organization_code', line: 2 })]))
+  const rejected = await run(invalid.batchId)
+  expect(rejected.status()).toBe(409)
+  expect(await rejected.json()).toMatchObject({ code: 'OPS_IMPORT_HAS_ISSUES' })
+  expect(changes(invalid.batchId)).toBe('')
 })

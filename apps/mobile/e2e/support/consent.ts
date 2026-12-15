@@ -4,16 +4,20 @@ import { testApi } from './test-stack'
 const path = '/api/v1/account/agreement-consent'
 
 export async function loginWithConsent(page: Page, submit: Locator | (() => Promise<void>)): Promise<void> {
-  const checked = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'GET')
   if (typeof submit === 'function') await submit()
   else await submit.click()
-  const status = await checked
+  const proceed = page.getByTestId('login-agreement-continue')
+  await expect(proceed).toHaveText('同意并继续')
+  const confirmed = page.waitForResponse(async r => {
+    if (new URL(r.url()).pathname !== path || r.request().method() === 'OPTIONS') return false
+    if (!r.ok() || r.request().method() === 'PUT') return true
+    const receipt = await r.json()
+    return !!receipt.acceptedAt && (!receipt.childPrivacyRulesVersion || !!receipt.childPrivacyAcceptedAt)
+  })
+  await proceed.click()
+  const status = await confirmed
   expect(status.status()).toBe(200)
-  if (!(await status.json()).acceptedAt) {
-    const saved = page.waitForResponse(r => new URL(r.url()).pathname === path && r.request().method() === 'PUT')
-    await page.getByTestId('account-consent-accept').click()
-    expect((await saved).status()).toBe(200)
-  }
+  expect((await status.json()).acceptedAt).toBeTruthy()
 }
 
 export async function acceptFixtureAgreements(request: APIRequestContext, headers: { Authorization: string }) {

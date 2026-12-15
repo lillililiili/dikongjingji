@@ -69,6 +69,8 @@ public class ActivityEnrollmentService {
     private static final DateTimeFormatter SESSION_TIME = DateTimeFormatter.ofPattern("M月d日 HH:mm");
 
     static final int MAX_PER_COMPANION_RELATION = 10;
+    private static final Set<String> ADULT_RELATIONSHIPS = Set.of(
+            "FRIEND", "SPOUSE", "PARENT", "ADULT_CHILD", "RELATIVE", "COLLEAGUE", "OTHER");
     static final int MAX_PARTICIPANTS_PER_ENROLLMENT = 10;
     static final int MAX_NAME_LENGTH = 20;
     /** “本人”按成年人处理；“子女”必须未满这个年龄。 */
@@ -190,6 +192,7 @@ public class ActivityEnrollmentService {
             java.util.Map<String, Object> item = new java.util.LinkedHashMap<>();
             item.put("name", row.name());
             item.put("relation", row.relation());
+            item.put("adultRelationship", row.adultRelationship());
             item.put("birthMonth", row.birthMonth() == null ? null : row.birthMonth().toString().substring(0, 7));
             item.put("photoUseAuthorized", row.photoUseAuthorized());
             items.add(item);
@@ -211,12 +214,19 @@ public class ActivityEnrollmentService {
     }
 
     @Transactional
+    public ParticipantView addParticipant(UUID accountId, ParticipantRelation relation, String nameText,
+            String birthMonthText, boolean guardianConfirmed) {
+        return addParticipant(accountId, relation, nameText, birthMonthText, guardianConfirmed, null);
+    }
+
+    @Transactional
     public ParticipantView addParticipant(
             UUID accountId,
             ParticipantRelation relation,
             String nameText,
             String birthMonthText,
-            boolean guardianConfirmed
+            boolean guardianConfirmed,
+            String adultRelationship
     ) {
         requireAccount(accountId);
         String name = requireName(nameText);
@@ -226,6 +236,7 @@ public class ActivityEnrollmentService {
             throw new IllegalArgumentException("invalid relation for a personal participant");
         }
         boolean child = relation == ParticipantRelation.CHILD;
+        validateAdultRelationship(relation.name(), adultRelationship);
         boolean minor = ageOn(birthMonth, today) < ADULT_AGE;
         if (birthMonth.isAfter(today) || child != minor) {
             throw new IllegalArgumentException("birth month must match participant relation");
@@ -237,7 +248,8 @@ public class ActivityEnrollmentService {
         if (mapper.countByRelation(accountId, relation.name()) >= MAX_PER_COMPANION_RELATION) {
             throw new ActivityEnrollmentException(Error.PARTICIPANT_LIMIT);
         }
-        UUID participantId = mapper.insertCompanion(accountId, relation.name(), name, birthMonth, child ? now() : null);
+        UUID participantId = mapper.insertCompanion(accountId, relation.name(), name, birthMonth,
+                child ? now() : null, adultRelationship);
         if (participantId == null) {
             throw new ActivityEnrollmentException(Error.PARTICIPANT_DUPLICATE);
         }
@@ -246,15 +258,28 @@ public class ActivityEnrollmentService {
 
     @Transactional
     public ParticipantView renameParticipant(UUID accountId, UUID participantId, String nameText) {
+        return renameParticipant(accountId, participantId, nameText, null);
+    }
+
+    private static void validateAdultRelationship(String relation, String detail) {
+        if (detail != null && (!ParticipantRelation.ADULT_COMPANION.name().equals(relation)
+                || !ADULT_RELATIONSHIPS.contains(detail))) {
+            throw new IllegalArgumentException("invalid adult relationship");
+        }
+    }
+
+    @Transactional
+    public ParticipantView renameParticipant(UUID accountId, UUID participantId, String nameText, String adultRelationship) {
         requireAccount(accountId);
         String name = requireName(nameText);
         mapper.lockParticipantOwner(accountId);
         ParticipantRow row = requirePersonalParticipant(accountId, participantId);
+        validateAdultRelationship(row.relation(), adultRelationship);
         if (row.birthMonth() != null
                 && mapper.countSameCompanion(accountId, name, row.birthMonth(), participantId) > 0) {
             throw new ActivityEnrollmentException(Error.PARTICIPANT_DUPLICATE);
         }
-        mapper.renameParticipant(accountId, participantId, name, now());
+        mapper.renameParticipant(accountId, participantId, name, adultRelationship, now());
         return toParticipant(requireParticipant(accountId, participantId), today(), null, Set.of());
     }
 
@@ -975,7 +1000,7 @@ public class ActivityEnrollmentService {
             return new ResolvedMember(row, "id:" + row.id());
         }
         return new ResolvedMember(
-                new ParticipantRow(null, ParticipantRelation.MEMBER.name(), name, birthMonth, false),
+                new ParticipantRow(null, ParticipantRelation.MEMBER.name(), name, birthMonth, false, null),
                 "new:" + name + "|" + birthMonth);
     }
 
@@ -1334,7 +1359,8 @@ public class ActivityEnrollmentService {
                 knownAge ? YearMonth.from(row.birthMonth()).toString() : null,
                 knownAge ? ageOn(row.birthMonth(), today) : null,
                 row.photoUseAuthorized(),
-                eligibility);
+                eligibility,
+                row.adultRelationship());
     }
 
     /** 凭证上的退款进度：交易模块记着；拿不到时按“已申请”显示。 */
@@ -1816,7 +1842,8 @@ record ParticipantView(
         String birthMonth,
         Integer age,
         boolean photoUseAuthorized,
-        ParticipantEligibilityView eligibility
+        ParticipantEligibilityView eligibility,
+        String adultRelationship
 ) {
 }
 

@@ -30,9 +30,9 @@ public final class AccountAgreementController {
     @PutMapping
     public ResponseEntity<Consent> accept(Authentication authentication, @RequestBody Versions versions) {
         var consent = agreements.accept(SignedInAccount.of(authentication).subjectId(),
-                versions.userAgreementVersion(), versions.privacyPolicyVersion());
+                versions.userAgreementVersion(), versions.privacyPolicyVersion(), versions.childPrivacyRulesVersion());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(consent);
     }
 
-    public record Versions(String userAgreementVersion, String privacyPolicyVersion) {}
+    public record Versions(String userAgreementVersion, String privacyPolicyVersion, String childPrivacyRulesVersion) {}
 }

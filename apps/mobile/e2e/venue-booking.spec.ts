@@ -552,9 +552,20 @@ test.describe('到馆预约', () => {
     await expect(page.getByTestId('participants-add')).toBeVisible()
     // Added elsewhere while the page is away (the add form itself is covered by the activity specs).
     const added = await addChild(request, buyer, '到馆小川', 9)
-    await page.getByTestId('participants-back').click()
-    await expect(page.getByTestId(`venue-book-person-${added}`)).toContainText('符合年龄')
-    psql(`DELETE FROM activity_participant WHERE id = '${added}';`)
+    const friend = await request.post(`${API}/api/v1/activity-participants`, {
+      headers: buyer.headers,
+      data: { name: '到馆同行友人', relation: 'ADULT_COMPANION', adultRelationship: 'FRIEND', birthMonth: '1995-01' },
+    })
+    expect(friend.status()).toBe(201)
+    const { participantId } = await friend.json()
+    try {
+      await page.getByTestId('participants-back').click()
+      await expect(page.getByTestId(`venue-book-person-${added}`)).toContainText('符合年龄')
+      await expect(page.getByTestId(`venue-book-person-${participantId}`)).toContainText('朋友')
+    } finally {
+      await request.delete(`${API}/api/v1/activity-participants/${participantId}`, { headers: buyer.headers })
+      await request.delete(`${API}/api/v1/activity-participants/${added}`, { headers: buyer.headers })
+    }
   })
 
   test('VB-008 确认页、收银台、支付结果、核销码（待付款 / 待到馆）、我的到馆预约在 320 / 375 / 430 宽不横向溢出，并留截图', async ({ page, request }) => {

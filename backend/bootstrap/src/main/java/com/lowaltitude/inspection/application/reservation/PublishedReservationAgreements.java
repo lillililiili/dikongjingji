@@ -22,11 +22,14 @@ public class PublishedReservationAgreements implements ReservationAgreements {
     }
 
     @Transactional
-    public Consent accept(UUID accountId, String userVersion, String privacyVersion) {
+    public Consent accept(UUID accountId, String userVersion, String privacyVersion, String childVersion) {
         agreements.accept(accountId, userVersion, privacyVersion);
+        if (childVersion != null) agreements.acceptChildPrivacy(accountId, childVersion);
         var current = status(accountId);
         if (!Objects.equals(userVersion, current.userAgreementVersion())
-                || !Objects.equals(privacyVersion, current.privacyPolicyVersion()) || current.acceptedAt() == null) {
+                || !Objects.equals(privacyVersion, current.privacyPolicyVersion()) || current.acceptedAt() == null
+                || (childVersion != null && (!childVersion.equals(current.childPrivacyRulesVersion())
+                    || current.childPrivacyAcceptedAt() == null))) {
             throw new Changed();
         }
         return current;

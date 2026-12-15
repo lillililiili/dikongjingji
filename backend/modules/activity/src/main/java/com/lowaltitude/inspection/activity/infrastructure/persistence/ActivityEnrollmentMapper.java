@@ -31,7 +31,8 @@ public interface ActivityEnrollmentMapper {
                    p.relation,
                    p.name,
                    p.birth_month,
-                   p.photo_use_authorized
+                   p.photo_use_authorized,
+                   p.adult_relationship
             FROM activity_participant p
             WHERE p.owner_id = #{ownerId}
               AND p.status = 'ACTIVE'
@@ -87,9 +88,9 @@ public interface ActivityEnrollmentMapper {
     /** 重复添加时不插入，返回空。 */
     @Select("""
             INSERT INTO activity_participant (
-                owner_id, relation, name, birth_month, guardian_confirmed_at
+                owner_id, relation, name, birth_month, guardian_confirmed_at, adult_relationship
             )
-            VALUES (#{ownerId}, #{relation}, #{name}, #{birthMonth}, #{guardianConfirmedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})
+            VALUES (#{ownerId}, #{relation}, #{name}, #{birthMonth}, #{guardianConfirmedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE}, #{adultRelationship})
             ON CONFLICT (owner_id, name, birth_month)
                 WHERE relation IN ('CHILD', 'ADULT_COMPANION') AND status = 'ACTIVE' DO NOTHING
             RETURNING id
@@ -99,12 +100,14 @@ public interface ActivityEnrollmentMapper {
             @Param("relation") String relation,
             @Param("name") String name,
             @Param("birthMonth") LocalDate birthMonth,
-            @Param("guardianConfirmedAt") OffsetDateTime guardianConfirmedAt
+            @Param("guardianConfirmedAt") OffsetDateTime guardianConfirmedAt,
+            @Param("adultRelationship") String adultRelationship
     );
 
     @Update("""
             UPDATE activity_participant
             SET name = #{name},
+                adult_relationship = COALESCE(#{adultRelationship}, adult_relationship),
                 version = version + 1,
                 updated_at = #{at}
             WHERE id = #{participantId}
@@ -115,6 +118,7 @@ public interface ActivityEnrollmentMapper {
             @Param("ownerId") UUID ownerId,
             @Param("participantId") UUID participantId,
             @Param("name") String name,
+            @Param("adultRelationship") String adultRelationship,
             @Param("at") OffsetDateTime at
     );
 
@@ -140,6 +144,7 @@ public interface ActivityEnrollmentMapper {
     @Update("""
             UPDATE activity_participant
             SET status = 'DELETED',
+                adult_relationship = NULL,
                 photo_use_authorized = false,
                 version = version + 1,
                 updated_at = #{at}
@@ -664,7 +669,7 @@ public interface ActivityEnrollmentMapper {
      */
     @Update("""
             UPDATE activity_participant
-               SET name = '已注销用户', birth_month = NULL, photo_use_authorized = false, status = 'DELETED',
+               SET name = '已注销用户', birth_month = NULL, adult_relationship = NULL, photo_use_authorized = false, status = 'DELETED',
                    version = version + 1, updated_at = #{at}
              WHERE owner_id = #{ownerId}
             """)
@@ -684,7 +689,8 @@ public interface ActivityEnrollmentMapper {
             String relation,
             String name,
             LocalDate birthMonth,
-            boolean photoUseAuthorized
+            boolean photoUseAuthorized,
+            String adultRelationship
     ) {
     }
 

@@ -67,7 +67,7 @@ public final class ActivityEnrollmentController {
                 request.relation() == null ? ParticipantRelation.CHILD : ParticipantRelation.valueOf(request.relation()),
                 request.name(),
                 request.birthMonth(),
-                Boolean.TRUE.equals(request.guardianConfirmed()));
+                Boolean.TRUE.equals(request.guardianConfirmed()), request.adultRelationship());
         return ResponseEntity.status(201).body(created);
     }
 
@@ -78,7 +78,7 @@ public final class ActivityEnrollmentController {
             @PathVariable UUID participantId,
             @RequestBody RenameParticipantRequest request
     ) {
-        return service.renameParticipant(customer(authentication), participantId, request.name());
+        return service.renameParticipant(customer(authentication), participantId, request.name(), request.adultRelationship());
     }
 
     @PutMapping("/api/v1/activity-participants/{participantId}/photo-use")
@@ -198,10 +198,10 @@ public final class ActivityEnrollmentController {
     private record Subject(UUID subjectId, Set<String> roles, UUID organizationId) {
     }
 
-    record AddParticipantRequest(String relation, String name, String birthMonth, Boolean guardianConfirmed) {
+    record AddParticipantRequest(String relation, String name, String birthMonth, Boolean guardianConfirmed, String adultRelationship) {
     }
 
-    record RenameParticipantRequest(String name) {
+    record RenameParticipantRequest(String name, String adultRelationship) {
     }
 
     record PhotoUseRequest(Boolean authorized) {

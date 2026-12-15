@@ -14,6 +14,7 @@ const saved = ref<Agreement>()
 const draft = ref<Draft>()
 const mode = ref<'edit' | 'preview'>('edit')
 const busy = ref(false)
+const reactivatingId = ref<string>()
 const opening = ref(false)
 const problem = ref('')
 const valid = computed(() => draft.value && draft.value.title.trim() && draft.value.version.trim() && draft.value.effectiveOn
@@ -65,6 +66,24 @@ async function publish() {
   } catch (e) { problem.value = errorMessage(e) }
   finally { busy.value = false }
 }
+async function reactivate(row: AgreementHeader) {
+  if (reactivatingId.value || row.status !== 'ARCHIVED') return
+  reactivatingId.value = row.id
+  try {
+    const confirmed = await confirmAction({
+      title: '使用历史版本',
+      message: `确认后，${agreementTypes[row.doc]}将立即使用《${row.title}》${row.version} 版，当前生效的版本将转为历史版本。`,
+      confirmText: '确认使用',
+      danger: true,
+    })
+    if (!confirmed) return
+    try {
+      await agreements.reactivate(row)
+      ElMessage.success(`已使用 ${row.version} 版`)
+    } catch (error) { showError(error) }
+    await list.load()
+  } finally { reactivatingId.value = undefined }
+}
 onMounted(list.load)
 </script>
 <template>
@@ -81,10 +100,12 @@ onMounted(list.load)
       <el-table-column prop="version" label="版本号" />
       <el-table-column label="生效日期"><template #default="{row}">{{ row.effectiveOn || '待填写' }}</template></el-table-column>
       <el-table-column label="状态"><template #default="{row}">{{ statusLabels[(row as AgreementHeader).status] }}</template></el-table-column>
-      <el-table-column label="操作" width="200"><template #default="{row}">
+      <el-table-column label="操作" width="220"><template #default="{row}">
         <el-button link type="primary" @click="open(row as AgreementHeader,'preview')">{{ row.status === 'DRAFT' ? '预览发布' : '预览' }}</el-button>
         <el-button v-if="row.status==='DRAFT'" link type="primary" @click="open(row as AgreementHeader,'edit')">编辑</el-button>
-        <DeleteDraftButton v-if="row.status==='DRAFT'" :draft="false" :name="row.title + ' ' + row.version"
+        <el-button v-if="row.status==='ARCHIVED'" link type="primary" :loading="reactivatingId===row.id"
+          @click="reactivate(row as AgreementHeader)">使用此版本</el-button>
+        <DeleteDraftButton v-if="row.status==='DRAFT' || row.status==='ARCHIVED'" :draft="false" :name="row.title + ' ' + row.version"
                          :remove="() => agreements.remove(row as AgreementHeader)" @refresh="list.load()" />
       </template></el-table-column>
     </PagedTable>

@@ -27,7 +27,11 @@ export const supportDeskModule: AdminModule = {
     {
       path: '/workbench/conversations/:conversationId',
       name: 'workbench-conversation',
-      component: () => import('./ConversationPage.vue'),
+      redirect: to => ({
+        path: '/workbench/conversations',
+        query: { ...to.query, conversationId: String(to.params.conversationId) },
+        hash: to.hash,
+      }),
       meta: { title: '回复客户', roles: ROLES },
     },
   ],

@@ -69,6 +69,7 @@ export function createVenueBookingApi(request: VenueBookingRequest): VenueBookin
         items: dto.items.map((item) => ({
           participantId: item.participantId,
           relation: item.relation,
+          ...(item.adultRelationship ? { adultRelationship: item.adultRelationship } : {}),
           name: item.name,
           ageAtSession: item.ageAtSession ?? null,
           eligible: Boolean(item.eligible),

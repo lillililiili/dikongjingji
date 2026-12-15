@@ -182,7 +182,14 @@ class ActivityEnrollmentServiceTest {
         ParticipantRelation adult = ParticipantRelation.ADULT_COMPANION;
         assertInvalid(() -> service.addParticipant(ACCOUNT, adult, "未满十八", "2008-12", false));
         assertInvalid(() -> service.addParticipant(ACCOUNT, adult, "无效年份", "0000-01", false));
-        ParticipantView companion = service.addParticipant(ACCOUNT, adult, "同行人", "2008-11", false);
+        assertInvalid(() -> service.addParticipant(ACCOUNT, adult, "同行人", "2008-11", false, "CHILD"));
+        assertInvalid(() -> service.addParticipant(ACCOUNT, ParticipantRelation.CHILD, "小宝", "2020-01", true, "FRIEND"));
+        ParticipantView companion = service.addParticipant(ACCOUNT, adult, "同行人", "2008-11", false, "FRIEND");
+        assertThat(companion.adultRelationship()).isEqualTo("FRIEND");
+        assertThat(service.renameParticipant(ACCOUNT, companion.participantId(), "同行人", "COLLEAGUE")
+                .adultRelationship()).isEqualTo("COLLEAGUE");
+        assertThat(service.renameParticipant(ACCOUNT, companion.participantId(), "同行人")
+                .adultRelationship()).isEqualTo("COLLEAGUE");
         assertThat(companion.age()).isEqualTo(18);
         assertThat(companion.relation()).isEqualTo(adult);
         assertThat(mapper.owned(ACCOUNT, companion.participantId()).guardianConfirmedAt).isNull();
@@ -263,7 +270,7 @@ class ActivityEnrollmentServiceTest {
 
         assertThat(newborn)
                 .isEqualTo(new ParticipantView(
-                        newborn.participantId(), ParticipantRelation.CHILD, "小宝", "2026-11", 0, false, null));
+                        newborn.participantId(), ParticipantRelation.CHILD, "小宝", "2026-11", 0, false, null, null));
         assertThat(almostAdult.age()).isEqualTo(17);
         // 监护人确认的时间落库，出生年月存当月 1 日。
         assertThat(mapper.participants)
@@ -329,7 +336,7 @@ class ActivityEnrollmentServiceTest {
         assertThat(service.renameParticipant(ACCOUNT, first, "小明").participantId()).isEqualTo(first);
         assertThat(service.renameParticipant(ACCOUNT, self, " 小明 ").name()).isEqualTo("小明");
         assertThat(service.renameParticipant(ACCOUNT, second, "小红红"))
-                .isEqualTo(new ParticipantView(second, ParticipantRelation.CHILD, "小红红", "2018-05", 8, false, null));
+                .isEqualTo(new ParticipantView(second, ParticipantRelation.CHILD, "小红红", "2018-05", 8, false, null, null));
 
         assertInvalid(() -> service.renameParticipant(ACCOUNT, second, "  "));
         assertInvalid(() -> service.renameParticipant(ACCOUNT, second, "名".repeat(21)));
@@ -1963,7 +1970,7 @@ class ActivityEnrollmentServiceTest {
         }
 
         @Override
-        public UUID insertCompanion(UUID ownerId, String relation, String name, LocalDate birthMonth, OffsetDateTime at) {
+        public UUID insertCompanion(UUID ownerId, String relation, String name, LocalDate birthMonth, OffsetDateTime at, String adultRelationship) {
             boolean duplicate = activeCompanions(ownerId).stream()
                     .anyMatch(row -> row.name.equals(name) && row.birthMonth.equals(birthMonth));
             if (duplicate) {
@@ -1973,12 +1980,13 @@ class ActivityEnrollmentServiceTest {
                 throw new IllegalStateException("activity_participant check constraint");
             }
             Participant row = new Participant(nextId(), ownerId, relation, name, birthMonth, at);
+            row.adultRelationship = adultRelationship;
             participants.add(row);
             return row.id;
         }
 
         @Override
-        public int renameParticipant(UUID ownerId, UUID participantId, String name, OffsetDateTime at) {
+        public int renameParticipant(UUID ownerId, UUID participantId, String name, String adultRelationship, OffsetDateTime at) {
             Participant row = owned(ownerId, participantId);
             if (row == null) {
                 return 0;
@@ -1991,6 +1999,7 @@ class ActivityEnrollmentServiceTest {
                 throw new IllegalStateException("uq_activity_participant_child");
             }
             row.name = name;
+            if (adultRelationship != null) row.adultRelationship = adultRelationship;
             return 1;
         }
 
@@ -2510,6 +2519,7 @@ class ActivityEnrollmentServiceTest {
             final UUID ownerId;
             final String relation;
             String name;
+            String adultRelationship;
             final LocalDate birthMonth;
             final OffsetDateTime guardianConfirmedAt;
             boolean photoUseAuthorized;
@@ -2532,7 +2542,7 @@ class ActivityEnrollmentServiceTest {
             }
 
             ParticipantRow toRow() {
-                return new ParticipantRow(id, relation, name, birthMonth, photoUseAuthorized);
+                return new ParticipantRow(id, relation, name, birthMonth, photoUseAuthorized, adultRelationship);
             }
         }
 

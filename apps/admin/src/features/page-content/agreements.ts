@@ -37,4 +37,5 @@ export const agreements = {
     id ? http.put<Agreement>(base + '/' + id, draft) : http.post<Agreement>(base, draft),
   remove: (header: AgreementHeader) => http.delete<void>(base + '/' + header.id, {query: {revision: header.revision}}),
   publish: (header: AgreementHeader) => http.post<Agreement>(base + '/' + header.id + '/publish', {revision: header.revision}),
+  reactivate: (header: AgreementHeader) => http.post<Agreement>(base + '/' + header.id + '/reactivate', {revision: header.revision}),
 }

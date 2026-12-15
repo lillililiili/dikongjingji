@@ -241,15 +241,21 @@ function createDeskChannel(api: SupportDeskApi) {
 
 const channelKey: InjectionKey<ReturnType<typeof createDeskChannel>> = Symbol('deskChannel')
 
-/** A platform inbox shares its socket with the selected conversation. */
+function matchesChannel(shared: ReturnType<typeof createDeskChannel> | null, api: SupportDeskApi): boolean {
+  if (!shared) return false
+  return shared.api === api || (api.side !== undefined && shared.api.side === api.side)
+}
+
+/** A platform or provider inbox shares its socket with the layout notice and selected conversation. */
 export function provideDeskRealtime(api: SupportDeskApi, sync: Sync, accepts: Accepts) {
-  const channel = createDeskChannel(api)
-  provide(channelKey, channel)
+  const shared = inject(channelKey, null)
+  const channel = matchesChannel(shared, api) ? shared! : createDeskChannel(api)
+  if (channel !== shared) provide(channelKey, channel)
   return channel.subscribe(sync, accepts)
 }
 
 export function useDeskRealtime(api: SupportDeskApi, sync: Sync, accepts: Accepts) {
   const shared = inject(channelKey, null)
-  const channel = shared?.api === api ? shared : createDeskChannel(api)
+  const channel = matchesChannel(shared, api) ? shared! : createDeskChannel(api)
   return channel.subscribe(sync, accepts)
 }

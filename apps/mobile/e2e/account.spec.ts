@@ -55,6 +55,8 @@ test.describe('手机号验证码登录（Login）', () => {
     await field(page, 'login-code').fill(wrong)
     await page.waitForTimeout(150)
     await page.getByTestId('login-phone-submit').click()
+    await expect(page.getByTestId('login-agreement-continue')).toHaveText('同意并继续')
+    await page.getByTestId('login-agreement-continue').click()
     await expect(page.locator('.inspection-login__error')).toContainText('验证码不正确或已失效')
 
     await page.getByTestId('login-switch-mode').click()

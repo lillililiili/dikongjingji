@@ -85,7 +85,7 @@ describe('enrolment api', () => {
   })
 
   it('saves an adult companion without claiming guardianship', async () => {
-    const input = { relation: 'ADULT_COMPANION', name: '王海', birthMonth: '1998-06' } as const
+    const input = { relation: 'ADULT_COMPANION', adultRelationship: 'FRIEND', name: '王海', birthMonth: '1998-06' } as const
     const { api, request } = apiReturning({ ...input, participantId: 'adult', age: 28, photoUseAuthorized: false })
     expect(await api.addParticipant(TOKEN, input)).toMatchObject(input)
     expect(request).toHaveBeenCalledWith({

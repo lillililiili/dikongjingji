@@ -7,6 +7,17 @@ import type { ActivityImage, ActivityLocation, ActivityType } from './activity'
 export type CompanionRelation = 'CHILD' | 'ADULT_COMPANION'
 export type ParticipantRelation = 'SELF' | CompanionRelation | 'MEMBER'
 
+export const ADULT_RELATIONSHIPS = {
+  FRIEND: '朋友',
+  SPOUSE: '配偶',
+  PARENT: '父母',
+  ADULT_CHILD: '成年子女',
+  RELATIVE: '亲属',
+  COLLEAGUE: '同事',
+  OTHER: '其他成年同行人',
+} as const
+export type AdultRelationship = keyof typeof ADULT_RELATIONSHIPS
+
 export const PARTICIPANT_RELATION_LABELS: Record<ParticipantRelation, string> = {
   SELF: '本人',
   ADULT_COMPANION: '成年同行人',
@@ -29,6 +40,7 @@ export interface ParticipantEligibility {
 export interface Participant {
   participantId: string
   relation: ParticipantRelation
+  adultRelationship?: AdultRelationship | null
   name: string
   // YYYY-MM for participants with a recorded birth month.
   birthMonth: string | null
@@ -36,6 +48,13 @@ export interface Participant {
   photoUseAuthorized: boolean
   // Present only when the list was read for one session.
   eligibility: ParticipantEligibility | null
+}
+
+export function participantRelationLabel(person: Pick<Participant, 'relation' | 'adultRelationship'>): string {
+  if (person.relation === 'ADULT_COMPANION' && person.adultRelationship) {
+    return ADULT_RELATIONSHIPS[person.adultRelationship] ?? PARTICIPANT_RELATION_LABELS.ADULT_COMPANION
+  }
+  return PARTICIPANT_RELATION_LABELS[person.relation]
 }
 
 export type EnrollmentStatus = 'UPCOMING' | 'FINISHED' | 'CANCELLED'

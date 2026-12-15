@@ -51,12 +51,24 @@ test.describe('个人账号两种登录方式', () => {
     await page.getByTestId('login-switch-mode').click()
     await field(page, 'login-password-name').fill('　' + phone + ' ')
     await field(page, 'login-password-value').fill(' ' + password + '　')
-    const signed = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/phone-password-login'))
+    const requests: string[] = []
+    page.on('request', r => {
+      if (r.url().endsWith('/auth/phone-password-login') || (r.url().endsWith('/account/agreement-consent') && r.method() === 'PUT')) {
+        requests.push(r.method())
+      }
+    })
+    await expect(page.getByTestId('login-agreement')).toHaveAttribute('aria-checked', 'false')
     await page.getByTestId('login-password-submit').click()
+    await expect(page.getByTestId('login-agreement-sheet')).toBeVisible()
+    await expect(page.getByTestId('login-agreement-continue')).toHaveText('同意并继续')
+    expect(requests).toEqual([])
+    const signed = page.waitForResponse(response => response.url().endsWith('/api/v1/auth/phone-password-login'))
+    await page.getByTestId('login-agreement-continue').click()
     const { accessToken: nextToken } = await (await signed).json()
     const nextReceipt = await (await request.get(consentUrl, { headers: { Authorization: 'Bearer ' + nextToken } })).json()
     expect(nextReceipt).toEqual(firstReceipt)
     await expect(page).toHaveURL(/pages\/mine\/addresses/)
+    expect(requests).toEqual(['POST'])
     const nextSession = { token: nextToken, headers: { Authorization: 'Bearer ' + nextToken } }
     expect(claims(nextToken).sub).toBe(claims(accessToken).sub)
     expect(await readOrderByApi(request, nextSession, order.orderId)).toEqual(order)
@@ -88,6 +100,8 @@ test.describe('个人账号两种登录方式', () => {
     await field(page, 'login-password-name').fill('　' + numericName + ' ')
     await page.getByTestId('login-numeric-username').click()
     await field(page, 'login-password-value').fill('　Has Space1 ')
+    await page.getByTestId('login-agreement').click()
+    await expect(page.getByTestId('login-agreement')).toHaveAttribute('aria-checked', 'true')
     const response = page.waitForResponse(r => r.url().endsWith('/api/v1/auth/login'))
     await page.getByTestId('login-password-submit').click()
     const attempt = await response

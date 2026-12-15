@@ -1,5 +1,6 @@
 import { businessImage } from '../../../shared/http/business-media'
 import type {
+  AdultRelationship,
   ChangeDetail,
   ChangeReason,
   ChangeSummary,
@@ -77,10 +78,10 @@ export interface EnrollmentApi {
   addParticipant(
     accessToken: string,
     input: { name: string; birthMonth: string } & (
-      { relation: 'CHILD'; guardianConfirmed: boolean } | { relation: 'ADULT_COMPANION' }
+      { relation: 'CHILD'; guardianConfirmed: boolean } | { relation: 'ADULT_COMPANION'; adultRelationship?: AdultRelationship }
     ),
   ): Promise<Participant>
-  renameParticipant(accessToken: string, participantId: string, name: string): Promise<Participant>
+  renameParticipant(accessToken: string, participantId: string, name: string, adultRelationship?: AdultRelationship): Promise<Participant>
   setPhotoUse(accessToken: string, participantId: string, authorized: boolean): Promise<Participant>
   deleteParticipant(accessToken: string, participantId: string): Promise<void>
   enroll(
@@ -146,11 +147,11 @@ export function createEnrollmentApi(request: EnrollmentRequest): EnrollmentApi {
         headers: auth(accessToken),
       }))
     },
-    async renameParticipant(accessToken, participantId, name) {
+    async renameParticipant(accessToken, participantId, name, adultRelationship) {
       return toParticipant(await request<Participant>({
         url: participantUrl(participantId),
         method: 'PUT',
-        data: { name },
+        data: { name, ...(adultRelationship ? { adultRelationship } : {}) },
         headers: auth(accessToken),
       }))
     },
@@ -372,6 +373,7 @@ function toParticipant(dto: Participant): Participant {
   return {
     participantId: dto.participantId,
     relation: dto.relation,
+    ...(dto.adultRelationship ? { adultRelationship: dto.adultRelationship } : {}),
     name: dto.name,
     birthMonth: dto.birthMonth ?? null,
     age: dto.age ?? null,

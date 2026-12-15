@@ -148,15 +148,15 @@ class VenueBookingControllerTest {
         when(service.listParticipants(SUBJECT, "王女士（示例）", SESSION)).thenReturn(new VenueParticipantListView(
                 SESSION, 6, 10, List.of(
                         new VenueParticipantView(SELF, VenueParticipantRelation.SELF, "王女士（示例）", null, true,
-                                VenueEligibilityReason.ELIGIBLE),
+                                VenueEligibilityReason.ELIGIBLE, null),
                         new VenueParticipantView(CHILD, VenueParticipantRelation.CHILD, "小宝", 5, false,
-                                VenueEligibilityReason.UNDER_MIN_AGE))));
+                                VenueEligibilityReason.UNDER_MIN_AGE, null))));
 
         mockMvc.perform(get("/api/v1/venue-sessions/{id}/participants", SESSION).principal(customer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.seatsLeft").value(6))
                 .andExpect(jsonPath("$.maxPeople").value(10))
-                .andExpect(jsonPath("$.items[0].length()").value(6))
+                .andExpect(jsonPath("$.items[0].length()").value(7))
                 .andExpect(jsonPath("$.items[0].ageAtSession").value(nullValue()))
                 .andExpect(jsonPath("$.items[1].eligible").value(false))
                 .andExpect(jsonPath("$.items[1].reason").value("UNDER_MIN_AGE"));

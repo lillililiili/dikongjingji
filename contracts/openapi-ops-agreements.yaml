@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: 平台协议运营
-  version: 2.0.0
-  description: 平台运营维护草稿。发布锁定正文，App 按北京时间展示已经生效的最新版本；操作、内容和版本同事务保存。
+  version: 2.1.0
+  description: 平台运营维护草稿、发布和重新启用历史版本。App 与工作台读取同一份生效版本。已发布的正文、版本号和账号同意记录可追溯。
 security: [{ bearerAuth: [] }]
 paths:
   /api/v1/ops/agreements:
@@ -42,12 +42,13 @@ paths:
         default: { $ref: '#/components/responses/Failure' }
     delete:
       operationId: deleteAgreementDraft
-      summary: 删除未发布的草稿并释放版本号
+      summary: 删除草稿或历史版本
+      description: 删除后从运营列表移除。删除草稿释放其版本号。删除历史版本保留正文、版本号、操作日志及账号同意记录。
       parameters:
         - { name: revision, in: query, required: true, schema: { type: integer, minimum: 0 } }
       responses:
-        '204': { description: 草稿已删除 }
-        '409': { description: 版本冲突或该版本已发布 }
+        '204': { description: 版本已删除 }
+        '409': { description: 编辑版本冲突，或目标已生效、待生效 }
         default: { $ref: '#/components/responses/Failure' }
     put:
       operationId: updateAgreementDraft
@@ -59,16 +60,20 @@ paths:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     post:
       operationId: publishAgreement
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [revision]
-              properties: { revision: { type: integer, minimum: 0 } }
+      requestBody: { $ref: '#/components/requestBodies/VersionAction' }
       responses:
         '200': { $ref: '#/components/responses/Detail' }
+        default: { $ref: '#/components/responses/Failure' }
+  /api/v1/ops/agreements/{id}/reactivate:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      operationId: reactivateAgreement
+      summary: 将历史版本立即设为该类型当前生效的版本
+      description: 保留原版本及正文，记录本次启用时间和操作人。同类原生效版本转为历史版本，未来排期仍按原定日期生效。
+      requestBody: { $ref: '#/components/requestBodies/VersionAction' }
+      responses:
+        '200': { $ref: '#/components/responses/Detail' }
+        '409': { description: 编辑版本冲突或目标状态并非历史版本 }
         default: { $ref: '#/components/responses/Failure' }
 components:
   securitySchemes:
@@ -76,6 +81,14 @@ components:
   parameters:
     Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   requestBodies:
+    VersionAction:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [revision]
+            properties: { revision: { type: integer, minimum: 0 } }
     Draft:
       required: true
       content:
@@ -129,5 +142,5 @@ components:
         title: { type: string }
         version: { type: string }
         revision: { type: integer, minimum: 0 }
-        effectiveOn: { type: [string, 'null'], format: date }
+        effectiveOn: { type: [string, 'null'], format: date, description: 最近生效的北京时间日期。草稿和待生效版本显示拟生效日。 }
         status: { enum: [DRAFT, SCHEDULED, EFFECTIVE, ARCHIVED] }

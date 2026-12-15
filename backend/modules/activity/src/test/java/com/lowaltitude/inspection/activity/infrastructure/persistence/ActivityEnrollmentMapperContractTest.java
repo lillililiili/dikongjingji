@@ -64,7 +64,7 @@ class ActivityEnrollmentMapperContractTest {
                 .contains("VALUES (#{ownerId}, 'SELF', #{name})")
                 .contains("ON CONFLICT (owner_id) WHERE relation = 'SELF' AND status = 'ACTIVE' DO NOTHING");
         assertThat(sql("insertCompanion"))
-                .contains("VALUES (#{ownerId}, #{relation}, #{name}, #{birthMonth}, #{guardianConfirmedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE})")
+                .contains("VALUES (#{ownerId}, #{relation}, #{name}, #{birthMonth}, #{guardianConfirmedAt,jdbcType=TIMESTAMP_WITH_TIMEZONE}, #{adultRelationship})")
                 .contains("ON CONFLICT (owner_id, name, birth_month)")
                 .contains("WHERE relation IN ('CHILD', 'ADULT_COMPANION') AND status = 'ACTIVE' DO NOTHING")
                 .contains("RETURNING id");

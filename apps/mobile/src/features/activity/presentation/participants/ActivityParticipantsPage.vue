@@ -1,17 +1,13 @@
 <script setup lang="ts">
-import { SETTINGS_PREVIEW_ENABLED } from '@/features/settings/application/settings-preview'
-import { buildAgreementUrl } from '@/features/settings/navigation/settings-routes'
 import { computed, ref, watch } from 'vue'
 
 import { ApiRequestError } from '@/shared/http/public-api-request'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
-import { resolveActivityIntent } from '../../application/activity-intent'
-import { ACTIVITY_PREVIEW_ENABLED } from '../../application/activity-preview'
 import { participantBirthMonthRange, formatBirthMonth } from '../../application/enrollment-view'
 import { enrollmentApi } from '../../data/enrollment-api-client'
-import { PARTICIPANT_RELATION_LABELS, type CompanionRelation, type Participant } from '../../domain/enrollment'
+import { ADULT_RELATIONSHIPS, participantRelationLabel, type AdultRelationship, type Participant } from '../../domain/enrollment'
 
 // Board Participants: the shield with a tick on the green note.
 const SHIELD_ICON = 'M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6zM9 12l2 2 4-4'
@@ -47,10 +43,15 @@ const toastOffersReturn = ref(false)
 const sheetMode = ref<SheetMode>('closed')
 const editing = ref<Participant | null>(null)
 const formName = ref('')
-const formRelation = ref<CompanionRelation>('ADULT_COMPANION')
-const relationOptions: readonly CompanionRelation[] = ['ADULT_COMPANION', 'CHILD']
+type Relationship = AdultRelationship | 'CHILD'
+const labels = { ...ADULT_RELATIONSHIPS, CHILD: '未成年子女（我是监护人）' }
+const adultOptions = Object.keys(ADULT_RELATIONSHIPS) as AdultRelationship[]
+const relationOptions = computed<Relationship[]>(() => sheetMode.value === 'add'
+  ? ['FRIEND', 'CHILD', ...adultOptions.filter(option => option !== 'FRIEND')] : adultOptions)
+const relationship = ref<Relationship | null>(null)
+const selectingRelation = ref(false)
+const isMinor = computed(() => relationship.value === 'CHILD')
 const formBirthMonth = ref('')
-const formConsent = ref(false)
 const deleteAsked = ref(false)
 const sheetError = ref('')
 const saving = ref(false)
@@ -59,7 +60,7 @@ let requestVersion = 0
 const self = computed(() => people.value.find((person) => person.relation === 'SELF') ?? null)
 const companions = computed(() => people.value.filter((person) =>
   person.relation === 'ADULT_COMPANION' || person.relation === 'CHILD'))
-const birthRange = computed(() => participantBirthMonthRange(formRelation.value, new Date()))
+const birthRange = computed(() => participantBirthMonthRange(isMinor.value ? 'CHILD' : 'ADULT_COMPANION', new Date()))
 const sheetTitle = computed(() => {
   if (sheetMode.value === 'add') return '添加参与人'
   return editing.value?.relation === 'SELF' ? '编辑本人信息' : '编辑参与人'
@@ -67,10 +68,9 @@ const sheetTitle = computed(() => {
 const editingCompanion = computed(() => sheetMode.value === 'edit'
   && (editing.value?.relation === 'CHILD' || editing.value?.relation === 'ADULT_COMPANION'))
 const canSave = computed(() => {
-  if (saving.value || formName.value.trim() === '') return false
-  return sheetMode.value !== 'add' || (formBirthMonth.value >= birthRange.value.start
-    && formBirthMonth.value <= birthRange.value.end
-    && (formRelation.value !== 'CHILD' || formConsent.value))
+  if (saving.value || selectingRelation.value || formName.value.trim() === '') return false
+  return sheetMode.value !== 'add' || (!!relationship.value && formBirthMonth.value >= birthRange.value.start
+    && formBirthMonth.value <= birthRange.value.end)
 })
 
 function isUnauthorized(error: unknown): boolean {
@@ -118,19 +118,24 @@ function openAdd(): void {
   sheetMode.value = 'add'
   editing.value = null
   formName.value = ''
-  formRelation.value = 'ADULT_COMPANION'
+  relationship.value = null
+  selectingRelation.value = false
   formBirthMonth.value = ''
-  formConsent.value = false
   deleteAsked.value = false
   sheetError.value = ''
   toast.value = ''
 }
 
-function chooseRelation(relation: CompanionRelation): void {
-  if (saving.value || relation === formRelation.value) return
-  formRelation.value = relation
-  formBirthMonth.value = ''
-  formConsent.value = false
+function toggleRelationships(): void {
+  uni.hideKeyboard()
+  selectingRelation.value = !selectingRelation.value
+}
+
+function chooseRelation(option: Relationship): void {
+  if (saving.value) return
+  if (isMinor.value !== (option === 'CHILD')) formBirthMonth.value = ''
+  relationship.value = option
+  selectingRelation.value = false
   sheetError.value = ''
 }
 
@@ -139,7 +144,8 @@ function openEdit(person: Participant): void {
   editing.value = person
   formName.value = person.name
   formBirthMonth.value = person.birthMonth ?? ''
-  formConsent.value = false
+  relationship.value = person.adultRelationship ?? null
+  selectingRelation.value = false
   deleteAsked.value = false
   sheetError.value = ''
   toast.value = ''
@@ -163,17 +169,22 @@ async function save(): Promise<void> {
   sheetError.value = ''
   try {
     if (sheetMode.value === 'add') {
+      const choice = relationship.value
+      if (!choice) return
+      // 子女项明确要求本人是监护人，并由“确认监护并保存”提交，不能从登录协议推定监护身份。
       const added = await enrollmentApi.addParticipant(token, {
         name,
         birthMonth: formBirthMonth.value,
-        ...(formRelation.value === 'CHILD'
-          ? { relation: 'CHILD', guardianConfirmed: formConsent.value } as const
-          : { relation: 'ADULT_COMPANION' } as const),
+        ...(choice === 'CHILD'
+          ? { relation: 'CHILD', guardianConfirmed: true } as const
+          : { relation: 'ADULT_COMPANION', adultRelationship: choice } as const),
       })
       people.value = [...people.value, added]
       showToast(`已添加 ${added.name}`, true)
     } else if (editing.value) {
-      replacePerson(await enrollmentApi.renameParticipant(token, editing.value.participantId, name))
+      const detail = relationship.value
+      replacePerson(await enrollmentApi.renameParticipant(token, editing.value.participantId, name,
+        detail && detail !== 'CHILD' && detail !== editing.value.adultRelationship ? detail : undefined))
       showToast('已保存')
     }
     sheetMode.value = 'closed'
@@ -222,21 +233,6 @@ async function togglePhotoUse(person: Participant): Promise<void> {
       return
     }
     uni.showToast({ title: messageOf(error, '没有保存，请稍后重试'), icon: 'none' })
-  }
-}
-
-function readPrivacyRules(): void {
-  // The agreement page exists since step G1 (preview builds); its text is still a placeholder.
-  if (SETTINGS_PREVIEW_ENABLED) {
-    uni.navigateTo({ url: buildAgreementUrl('CHILD_PRIVACY_RULES') })
-    return
-  }
-  const resolution = resolveActivityIntent(
-    { type: 'READ_AGREEMENT', document: 'CHILD_PRIVACY_RULES' },
-    ACTIVITY_PREVIEW_ENABLED,
-  )
-  if (resolution.action === 'SHOW_NOTICE') {
-    uni.showToast({ title: resolution.message, icon: 'none' })
   }
 }
 
@@ -323,7 +319,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
             <view class="participants__name-line">
               <text class="participants__name">{{ person.name }}</text>
               <text class="participants__tag" :class="{ 'participants__tag--minor': person.relation === 'CHILD' }">
-                {{ PARTICIPANT_RELATION_LABELS[person.relation] }}<text v-if="person.age !== null"> · {{ person.age }} 岁</text>
+                {{ participantRelationLabel(person) }}<text v-if="person.age !== null"> · {{ person.age }} 岁</text>
               </text>
             </view>
             <view v-if="person.relation === 'CHILD'" class="participants__confirmed">
@@ -413,28 +409,31 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
               @blur="formName = valueOf($event)"
             />
           </view>
-          <view class="participants__field" :class="{ 'participants__field--choose-relation': sheetMode === 'add' }">
-            <text class="participants__field-label">关系</text>
-            <view v-if="sheetMode === 'add'" class="participants__relations" role="radiogroup" aria-label="关系">
-              <button v-for="relation in relationOptions" :key="relation" role="radio"
-                :aria-checked="formRelation === relation"
-                :data-testid="`participant-relation-${relation}`"
-                class="participants__relation" :class="{ 'participants__relation--on': formRelation === relation }"
-                :disabled="saving" @click="chooseRelation(relation)"
-              >
-                <view class="participants__relation-mark" aria-hidden="true">
-                  <LineIcon v-if="formRelation === relation" name="check" :size="12" color="#ffffff" :stroke-width="3" />
-                </view>
-                <text>{{ PARTICIPANT_RELATION_LABELS[relation] }}</text>
+          <view v-if="sheetMode === 'add' || editing?.relation === 'ADULT_COMPANION'" class="participants__chooser" @keydown.esc.stop="selectingRelation = false">
+            <button class="participants__field participants__trigger" data-testid="participant-relation"
+              :disabled="saving" aria-haspopup="listbox" :aria-expanded="selectingRelation" @click="toggleRelationships">
+              <text class="participants__field-label">关系</text>
+              <text class="participants__field-value" :class="{ 'participants__field-value--empty': !relationship && !editing }">
+                {{ relationship ? labels[relationship] : editing ? participantRelationLabel(editing) : '请选择' }}
+              </text>
+              <LineIcon :d="selectingRelation ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'" :size="16" color="#627187" :stroke-width="2" />
+            </button>
+            <view v-if="selectingRelation" class="participants__options" role="listbox" aria-label="选择关系">
+              <button v-for="option in relationOptions" :key="option" role="option" :aria-selected="relationship === option"
+                class="participants__option" :data-testid="`participant-relation-${option}`" @click="chooseRelation(option)">
+                <text>{{ labels[option] }}</text>
+                <LineIcon v-if="relationship === option" name="check" :size="16" color="#ba470b" :stroke-width="2.5" />
               </button>
             </view>
-            <text v-else-if="editing" class="participants__field-value">
-              {{ PARTICIPANT_RELATION_LABELS[editing.relation] }}
-            </text>
+          </view>
+          <view v-else-if="editing" class="participants__field">
+            <text class="participants__field-label">关系</text>
+            <text class="participants__field-value">{{ participantRelationLabel(editing) }}</text>
           </view>
           <picker
             v-if="sheetMode === 'add'"
-            :key="formRelation"
+            :key="isMinor ? 'minor' : 'adult'"
+            :disabled="!relationship || selectingRelation || saving"
             mode="date"
             fields="month"
             :value="formBirthMonth || birthRange.end"
@@ -464,27 +463,6 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
           {{ sheetError }}
         </text>
 
-        <view v-if="sheetMode === 'add' && formRelation === 'CHILD'" class="participants__consent">
-          <button
-            class="participants__consent-toggle"
-            data-testid="participant-consent"
-            role="checkbox"
-            :aria-checked="formConsent"
-            aria-label="监护人确认"
-            @click="formConsent = !formConsent"
-          >
-            <view :class="['participants__box', { 'participants__box--on': formConsent }]">
-              <LineIcon v-if="formConsent" name="check" :size="12" color="#ffffff" :stroke-width="2.4" />
-            </view>
-          </button>
-          <text class="participants__consent-text">
-            <text @click="formConsent = !formConsent">我是该未成年人的监护人，已阅读</text>
-            <text class="participants__link" data-testid="participant-privacy-rules" @click="readPrivacyRules">
-              《儿童个人信息保护规则》
-            </text>
-          </text>
-        </view>
-
         <button
           v-if="editingCompanion && !deleteAsked"
           class="participants__delete"
@@ -513,7 +491,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
             :disabled="!canSave"
             @click="save"
           >
-            保存
+            {{ sheetMode === 'add' && isMinor ? '确认监护并保存' : '保存' }}
           </button>
         </view>
       </view>
@@ -882,6 +860,9 @@ button::after {
 .participants__sheet {
   display: flex;
   width: 100%;
+  max-height: 94vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   flex-direction: column;
   gap: 10px;
   padding: 8px 16px calc(24px + env(safe-area-inset-bottom));
@@ -927,73 +908,44 @@ button::after {
   border-bottom: 0;
 }
 
-.participants__field--choose-relation {
-  padding: 8px 0;
+.participants__trigger {
+  width: 100%;
+  text-align: left;
+  border-radius: 0;
+  color: var(--app-ink);
 }
 
-.participants__relations {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  gap: 4px;
-  padding: 3px;
-  border-radius: 12px;
-  background: #f3f5f8;
+.participants__options {
+  max-height: 352px;
+  margin: 4px 0 4px 64px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--app-line);
+  border-radius: 10px;
 }
 
-.participants__relation {
+@media (max-height: 710px) {
+  .participants__options { max-height: 220px; }
+}
+
+@media (max-height: 580px) {
+  .participants__options { max-height: 176px; }
+}
+
+.participants__option {
   display: flex;
-  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
   min-height: 44px;
-  flex: 1 1 0;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 4px;
-  box-sizing: border-box;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  color: #536178;
+  border-radius: 0;
   font-size: 14px;
-  line-height: 20px;
+  color: var(--app-ink);
 }
 
-.participants__relation--on {
-  border-color: #efac77;
-  color: #913d0b;
+.participants__option[aria-selected="true"] {
+  color: var(--app-orange-ink);
   background: #fff5eb;
-  font-weight: 600;
-}
-
-.participants__relation-mark {
-  display: flex;
-  width: 16px;
-  height: 16px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  border: 1px solid #93a0b2;
-  border-radius: 50%;
-  background: #ffffff;
-}
-
-.participants__relation--on .participants__relation-mark {
-  border-color: #ae4b0c;
-  background: #ae4b0c;
-}
-
-.participants__relation:focus-visible {
-  outline: 2px solid #ae4b0c;
-  outline-offset: -2px;
-}
-
-@media (max-width: 360px) {
-  .participants__field--choose-relation {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-  }
 }
 
 .participants__field-label {
@@ -1028,53 +980,6 @@ button::after {
   color: #d64f67;
   font-size: 12px;
   line-height: 18px;
-}
-
-.participants__consent {
-  display: flex;
-  min-height: 44px;
-  padding: 3px 0;
-  align-items: flex-start;
-  gap: 4px;
-  box-sizing: border-box;
-}
-
-.participants__consent-toggle {
-  display: flex;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  margin: -5px 0 0 -6px;
-  align-items: center;
-  justify-content: center;
-}
-
-.participants__box {
-  display: flex;
-  width: 18px;
-  height: 18px;
-  align-items: center;
-  justify-content: center;
-  border: 1.5px solid #9aa8ba;
-  border-radius: 4px;
-  background: #ffffff;
-  box-sizing: border-box;
-}
-
-.participants__box--on {
-  border-color: #ff6a00;
-  background: #ff6a00;
-}
-
-.participants__consent-text {
-  min-width: 0;
-  color: #202c42;
-  font-size: 13px;
-  line-height: 19px;
-}
-
-.participants__link {
-  color: #ba470b;
 }
 
 .participants__delete {

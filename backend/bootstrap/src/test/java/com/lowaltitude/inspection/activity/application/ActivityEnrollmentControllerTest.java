@@ -177,7 +177,7 @@ class ActivityEnrollmentControllerTest {
                 .andExpect(status().isCreated());
 
         verify(service).listEnrollments(SUBJECT, null, 1, 20);
-        verify(service).addParticipant(SUBJECT, ParticipantRelation.CHILD, "小明", "2018-05", true);
+        verify(service).addParticipant(SUBJECT, ParticipantRelation.CHILD, "小明", "2018-05", true, null);
     }
 
     // 生产里登录主体是 JWT：账号、角色、机构都从它的声明里取。
@@ -224,9 +224,9 @@ class ActivityEnrollmentControllerTest {
                 .thenReturn(Optional.of(new IdentityProfile(SUBJECT, "王女士（示例）", "东营示例物流公司", "CUSTOMER")));
         when(service.listParticipants(SUBJECT, "王女士（示例）", SESSION)).thenReturn(new ParticipantListView(List.of(
                 new ParticipantView(SELF, ParticipantRelation.SELF, "王女士（示例）", null, null, false,
-                        new ParticipantEligibilityView(true, ParticipantEligibilityReason.ELIGIBLE, null)),
+                        new ParticipantEligibilityView(true, ParticipantEligibilityReason.ELIGIBLE, null), null),
                 new ParticipantView(CHILD, ParticipantRelation.CHILD, "小明", "2018-05", 8, true,
-                        new ParticipantEligibilityView(false, ParticipantEligibilityReason.UNDER_MIN_AGE, 8)))));
+                        new ParticipantEligibilityView(false, ParticipantEligibilityReason.UNDER_MIN_AGE, 8), null))));
 
         mockMvc.perform(get("/api/v1/activity-participants")
                         .principal(customer)
@@ -249,7 +249,8 @@ class ActivityEnrollmentControllerTest {
                 .andExpect(jsonPath("$.items[1].eligibility.reason").value("UNDER_MIN_AGE"))
                 .andExpect(jsonPath("$.items[1].eligibility.ageAtSession").value(8))
                 // 参与人只有契约里的七个字段，没有所属账号。
-                .andExpect(jsonPath("$.items[1].length()").value(7))
+                .andExpect(jsonPath("$.items[1].length()").value(8))
+                .andExpect(jsonPath("$.items[1].adultRelationship").value(nullValue()))
                 .andExpect(jsonPath("$.items[1].ownerId").doesNotExist());
     }
 
@@ -257,7 +258,7 @@ class ActivityEnrollmentControllerTest {
     void listsParticipantsWithoutASessionAndWithoutAProfile() throws Exception {
         when(profiles.findProfile(SUBJECT)).thenReturn(Optional.empty());
         when(service.listParticipants(SUBJECT, null, null)).thenReturn(new ParticipantListView(List.of(
-                new ParticipantView(SELF, ParticipantRelation.SELF, "本人", null, null, false, null))));
+                new ParticipantView(SELF, ParticipantRelation.SELF, "本人", null, null, false, null, null))));
 
         mockMvc.perform(get("/api/v1/activity-participants").principal(customer))
                 .andExpect(status().isOk())
@@ -269,7 +270,7 @@ class ActivityEnrollmentControllerTest {
 
     @Test
     void addingAChildAnswersCreatedWithTheNewParticipant() throws Exception {
-        when(service.addParticipant(SUBJECT, ParticipantRelation.CHILD, "小明", "2018-05", true)).thenReturn(child("小明", false));
+        when(service.addParticipant(SUBJECT, ParticipantRelation.CHILD, "小明", "2018-05", true, null)).thenReturn(child("小明", false));
 
         mockMvc.perform(post("/api/v1/activity-participants")
                         .principal(customer)
@@ -288,24 +289,25 @@ class ActivityEnrollmentControllerTest {
     @Test
     void adultCompanionCreationNeedsNoGuardianField() throws Exception {
         ParticipantRelation adult = ParticipantRelation.ADULT_COMPANION;
-        when(service.addParticipant(SUBJECT, adult, "王女士", "1980-05", false))
-                .thenReturn(new ParticipantView(CHILD, adult, "王女士", "1980-05", 46, false, null));
+        when(service.addParticipant(SUBJECT, adult, "王女士", "1980-05", false, "FRIEND"))
+                .thenReturn(new ParticipantView(CHILD, adult, "王女士", "1980-05", 46, false, null, "FRIEND"));
 
         mockMvc.perform(post("/api/v1/activity-participants")
                         .principal(customer)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"relation":"ADULT_COMPANION","name":"王女士","birthMonth":"1980-05"}
+                                {"relation":"ADULT_COMPANION","name":"王女士","birthMonth":"1980-05","adultRelationship":"FRIEND"}
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.relation").value("ADULT_COMPANION"))
+                .andExpect(jsonPath("$.adultRelationship").value("FRIEND"))
                 .andExpect(jsonPath("$.photoUseAuthorized").value(false));
     }
 
     // 没写或写成 null 的“监护人确认”按没确认交给服务，由服务拒绝。
     @Test
     void aMissingGuardianConfirmationReachesTheServiceAsFalse() throws Exception {
-        when(service.addParticipant(SUBJECT, ParticipantRelation.CHILD, "小明", "2018-05", false))
+        when(service.addParticipant(SUBJECT, ParticipantRelation.CHILD, "小明", "2018-05", false, null))
                 .thenThrow(new IllegalArgumentException("guardian confirmation is required"));
 
         for (String body : List.of(
@@ -320,12 +322,12 @@ class ActivityEnrollmentControllerTest {
                     .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"));
         }
 
-        verify(service, never()).addParticipant(any(), any(), any(), any(), eq(true));
+        verify(service, never()).addParticipant(any(), any(), any(), any(), eq(true), any());
     }
 
     @Test
     void renamesAParticipantWithPut() throws Exception {
-        when(service.renameParticipant(SUBJECT, CHILD, "小明明")).thenReturn(child("小明明", false));
+        when(service.renameParticipant(SUBJECT, CHILD, "小明明", null)).thenReturn(child("小明明", false));
 
         mockMvc.perform(put("/api/v1/activity-participants/{id}", CHILD)
                         .principal(customer)
@@ -765,7 +767,7 @@ class ActivityEnrollmentControllerTest {
     }
 
     private static ParticipantView child(String name, boolean photoUseAuthorized) {
-        return new ParticipantView(CHILD, ParticipantRelation.CHILD, name, "2018-05", 8, photoUseAuthorized, null);
+        return new ParticipantView(CHILD, ParticipantRelation.CHILD, name, "2018-05", 8, photoUseAuthorized, null, null);
     }
 
     private static EnrollmentView enrollment() {

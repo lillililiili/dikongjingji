@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Plus } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { computed, reactive, ref } from 'vue'
 
@@ -96,10 +97,17 @@ let key = newIdempotencyKey()
 
 const total = computed(() => planTotalMinor(form.items))
 
+const QUICK_ARRIVAL_TIMES = ['09:00', '10:00', '14:00', '15:00'] as const
+
 function addVisit(): void {
   const last = form.visits[form.visits.length - 1] ?? firstDate
+  const lastTime = form.arrivalTimes[form.arrivalTimes.length - 1] ?? ''
   form.visits.push(addDays(last, 7))
-  form.arrivalTimes.push('')
+  form.arrivalTimes.push(lastTime)
+}
+
+function setArrivalTime(index: number, value: string | null | undefined): void {
+  form.arrivalTimes[index] = value?.trim() ?? ''
 }
 
 function addItem(): void {
@@ -196,29 +204,95 @@ async function submit(): Promise<void> {
 <template>
   <el-dialog :model-value="true" :title="quoteOnly ? arrangementTitle : previous ? '再发一版方案' : '出方案'" width="860px"
              :close-on-click-modal="false" @close="emit('close')">
-    <el-form label-width="96px" class="plan-form">
+    <el-form label-width="88px" class="plan-form">
       <el-form-item label="有效期至">
-        <el-date-picker v-model="form.validUntil" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss.SSSZ"
-                        placeholder="客户要在这之前确认" />
-      </el-form-item>
-      <el-form-item label="巡检日期">
-        <div class="rows">
-          <div v-for="(_, index) in form.visits" :key="`visit-${index}`" class="row">
-            <span class="row__label">第 {{ index + 1 }} 次</span>
-            <el-date-picker v-model="form.visits[index]" type="date" value-format="YYYY-MM-DD" :clearable="false" />
-            <input v-if="quoteOnly" v-model="form.arrivalTimes[index]" type="time" aria-label="进场时间" />
-            <el-button v-if="form.visits.length > 1" link type="danger" @click="form.visits.splice(index, 1); form.arrivalTimes.splice(index, 1)">删除</el-button>
-          </div>
-          <el-button size="small" :disabled="form.visits.length >= 52" @click="addVisit">加一次（默认隔 7 天）</el-button>
-          <div class="hint">日期严格往后排，第 1 次是方案的服务日期。<template v-if="source">中选报价约定 {{ source.scheduleText }}。</template><template v-else>客户期望 {{ reservation.preferredServiceDate }}。</template></div>
+        <div class="inline-row">
+          <el-date-picker
+            v-model="form.validUntil"
+            type="datetime"
+            format="YYYY-MM-DD HH:mm"
+            value-format="YYYY-MM-DDTHH:mm:ss.SSSZ"
+            :clearable="false"
+            placeholder="客户要在这之前确认"
+            class="valid-until-picker"
+          />
+          <span class="inline-hint">客户需在此时间前确认</span>
         </div>
       </el-form-item>
-      <el-form-item label="方案概述">
-        <el-input v-model="form.summary" type="textarea" :rows="2" maxlength="1000" show-word-limit />
+
+      <el-form-item label="巡检日期">
+        <div class="rows">
+          <div class="visit-list">
+            <div v-for="(_, index) in form.visits" :key="`visit-${index}`" class="visit-row">
+              <span class="visit-badge">第 {{ index + 1 }} 次</span>
+              <el-date-picker
+                v-model="form.visits[index]"
+                type="date"
+                value-format="YYYY-MM-DD"
+                :clearable="false"
+                placeholder="选择日期"
+                class="visit-date-picker"
+              />
+              <template v-if="quoteOnly">
+                <el-time-picker
+                  :model-value="form.arrivalTimes[index] || null"
+                  format="HH:mm"
+                  value-format="HH:mm"
+                  :clearable="index > 0"
+                  placeholder="进场时间"
+                  aria-label="进场时间"
+                  class="visit-time-picker"
+                  @update:model-value="(val: string | null) => setArrivalTime(index, val)"
+                />
+                <div class="time-presets" aria-label="常用进场时间">
+                  <button
+                    v-for="slot in QUICK_ARRIVAL_TIMES"
+                    :key="slot"
+                    type="button"
+                    :class="['time-preset', { 'time-preset--active': form.arrivalTimes[index] === slot }]"
+                    @click="setArrivalTime(index, slot)"
+                  >
+                    {{ slot }}
+                  </button>
+                </div>
+              </template>
+              <el-button
+                v-if="form.visits.length > 1"
+                link
+                type="danger"
+                class="row__remove"
+                @click="form.visits.splice(index, 1); form.arrivalTimes.splice(index, 1)"
+              >
+                删除
+              </el-button>
+            </div>
+          </div>
+          <div class="row-actions">
+            <el-button
+              size="small"
+              type="primary"
+              plain
+              :icon="Plus"
+              :disabled="form.visits.length >= 52"
+              @click="addVisit"
+            >
+              加一次（默认隔 7 天）
+            </el-button>
+          </div>
+          <div class="hint">
+            日期严格往后排，第 1 次是方案的服务日期。<template v-if="source">中选报价约定 {{ source.scheduleText }}。</template><template v-else>客户期望 {{ reservation.preferredServiceDate }}。</template>
+          </div>
+        </div>
       </el-form-item>
+
+      <el-form-item label="方案概述">
+        <el-input v-model="form.summary" type="textarea" :rows="2" maxlength="1000" show-word-limit placeholder="简述本次巡检作业方案与设备配置" />
+      </el-form-item>
+
       <el-form-item label="巡检范围">
         <el-input v-model="form.scopeSummary" maxlength="120" show-word-limit placeholder="如：园区周界约 3.2 公里" />
       </el-form-item>
+
       <el-form-item label="服务方式">
         <el-checkbox-group v-model="form.serviceMethods">
           <el-checkbox v-for="option in methodOptions" :key="option.code" :value="option.code">
@@ -226,43 +300,70 @@ async function submit(): Promise<void> {
           </el-checkbox>
         </el-checkbox-group>
       </el-form-item>
+
       <el-form-item label="交付约定">
-        报告在现场完成后
-        <el-input-number v-model="form.reportDueHours" :min="1" :max="8760" size="small" />
-        小时内交付，影像保存
-        <el-input-number v-model="form.mediaRetentionDays" :min="1" :max="3650" size="small" />
-        天
-      </el-form-item>
-      <el-form-item v-if="quoteOnly && source" label="中选总价"><strong>{{ formatMoney(source.amountMinor) }}</strong></el-form-item>
-      <el-form-item v-else label="报价明细">
-        <div class="rows">
-          <div v-if="source">客户已选定第 {{ source.quoteVersion }} 版报价，方案合计须为 {{ formatMoney(source.amountMinor) }}。</div>
-          <div v-for="(item, index) in form.items" :key="item.code" class="row">
-            <el-input v-model="item.name" placeholder="名称" style="width: 220px" maxlength="120" />
-            <el-input-number v-model="item.quantity" :min="1" :step="1" step-strictly size="small" />
-            <el-input v-model="item.unit" placeholder="单位" style="width: 70px" maxlength="24" />
-            <el-input v-model="item.unitPrice" placeholder="单价（元）" style="width: 120px" />
-            <el-button v-if="form.items.length > 1" link type="danger" @click="form.items.splice(index, 1)">删除</el-button>
-          </div>
-          <el-button size="small" :disabled="form.items.length >= 50" @click="addItem">加一行</el-button>
-          <div class="total">合计 <strong>{{ formatMoney(total) }}</strong>（每行数量 × 单价）</div>
+        <div class="terms-bar">
+          <span>报告在现场完成后</span>
+          <el-input-number
+            v-model="form.reportDueHours"
+            :min="1"
+            :max="8760"
+            controls-position="right"
+            class="terms-number"
+          />
+          <span>小时内交付，影像保存</span>
+          <el-input-number
+            v-model="form.mediaRetentionDays"
+            :min="1"
+            :max="3650"
+            controls-position="right"
+            class="terms-number"
+          />
+          <span>天</span>
         </div>
       </el-form-item>
+
+      <el-form-item v-if="quoteOnly && source" label="中选总价">
+        <div class="quoted-price">
+          <strong class="quoted-price__amount">{{ formatMoney(source.amountMinor) }}</strong>
+          <el-tag size="small" type="info" effect="plain">按客户中选报价执行</el-tag>
+        </div>
+      </el-form-item>
+      <el-form-item v-else label="报价明细">
+        <div class="rows">
+          <div v-if="source" class="quote-banner">客户已选定第 {{ source.quoteVersion }} 版报价，方案合计须为 <strong>{{ formatMoney(source.amountMinor) }}</strong>。</div>
+          <div v-for="(item, index) in form.items" :key="item.code" class="row">
+            <el-input v-model="item.name" placeholder="名称" style="width: 220px" maxlength="120" />
+            <el-input-number v-model="item.quantity" :min="1" :step="1" step-strictly controls-position="right" style="width: 100px" />
+            <el-input v-model="item.unit" placeholder="单位" style="width: 76px" maxlength="24" />
+            <el-input v-model="item.unitPrice" placeholder="单价（元）" style="width: 128px" />
+            <el-button v-if="form.items.length > 1" link type="danger" @click="form.items.splice(index, 1)">删除</el-button>
+          </div>
+          <div class="row-actions">
+            <el-button size="small" type="primary" plain :icon="Plus" :disabled="form.items.length >= 50" @click="addItem">加一行</el-button>
+            <span class="total">合计 <strong>{{ formatMoney(total) }}</strong>（每行数量 × 单价）</span>
+          </div>
+        </div>
+      </el-form-item>
+
       <el-form-item label="交付物">
         <div class="rows">
           <div v-for="(item, index) in form.deliverables" :key="item.code" class="row">
-            <el-input v-model="item.name" placeholder="名称" style="width: 220px" maxlength="120" />
-            <el-select v-model="item.fileType" clearable placeholder="对应文件类型" style="width: 180px">
+            <el-input v-model="item.name" placeholder="名称" style="width: 240px" maxlength="120" />
+            <el-select v-model="item.fileType" clearable placeholder="对应文件类型" style="width: 190px">
               <el-option v-for="type in DELIVERY_FILE_TYPES" :key="type.type" :label="type.label" :value="type.type" />
             </el-select>
             <el-button v-if="form.deliverables.length > 1" link type="danger" @click="form.deliverables.splice(index, 1)">
               删除
             </el-button>
           </div>
-          <el-button size="small" :disabled="form.deliverables.length >= 20" @click="addDeliverable">加一项</el-button>
+          <div class="row-actions">
+            <el-button size="small" type="primary" plain :icon="Plus" :disabled="form.deliverables.length >= 20" @click="addDeliverable">加一项</el-button>
+          </div>
           <div class="hint">每次交付要按这里写的文件类型各传一份；都不写文件类型时，每次要四类文件各一份。</div>
         </div>
       </el-form-item>
+
       <el-form-item v-if="previous" label="变更说明">
         <el-input v-model="form.changeNote" maxlength="200" show-word-limit placeholder="这一版改了什么，客户会看到" />
       </el-form-item>
@@ -275,30 +376,166 @@ async function submit(): Promise<void> {
 </template>
 
 <style scoped>
-.rows {
+.inline-row {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 100%;
-}
-
-.row {
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
-.row__label {
-  width: 56px;
-  color: var(--admin-text-secondary);
-}
-
-.hint {
+.inline-hint {
   font-size: 12px;
   color: var(--admin-text-secondary);
 }
 
+.valid-until-picker {
+  width: 210px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+
+.visit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.visit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.visit-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 56px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #ecf5ff;
+  color: var(--el-color-primary, #409eff);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.visit-date-picker {
+  width: 158px !important;
+}
+
+.visit-time-picker {
+  width: 128px !important;
+}
+
+.time-presets {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.time-preset {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid #dbe3ef;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.time-preset:hover {
+  border-color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary, #409eff);
+}
+
+.time-preset--active {
+  border-color: var(--el-color-primary, #409eff);
+  background: #ecf5ff;
+  color: var(--el-color-primary, #409eff);
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.row__remove {
+  margin-left: auto;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.terms-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 8px;
+  background: #f8fafc;
+  color: var(--admin-text);
+  line-height: 32px;
+}
+
+.terms-number {
+  width: 106px;
+}
+
+.quoted-price {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.quoted-price__amount {
+  font-size: 17px;
+  font-weight: 700;
+  color: #d84b00;
+  font-variant-numeric: tabular-nums;
+}
+
+.quote-banner {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--admin-text-secondary);
+}
+
 .total {
+  font-size: 13px;
   color: var(--admin-text);
 }
 </style>

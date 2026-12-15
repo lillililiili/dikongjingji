@@ -335,8 +335,8 @@ onMounted(() => {
           </el-table>
 
           <h3 class="sub-title">每次巡检</h3>
-          <el-alert v-if="pilotError" type="error" :title="'接单飞手加载失败：' + pilotError" :closable="false">
-            <el-button size="small" @click="loadPilots">重新加载飞手</el-button></el-alert>
+          <el-alert v-if="pilotError" type="error" :title="'接单人员加载失败：' + pilotError" :closable="false">
+            <el-button size="small" @click="loadPilots">重新加载接单人员</el-button></el-alert>
           <el-table :data="order.visits" row-key="id" border>
             <el-table-column label="第几次" width="80" fixed="left">
               <template #default="{ row }">第 {{ (row as ServiceVisit).visitNo }} 次</template>
@@ -362,7 +362,7 @@ onMounted(() => {
                 </div>
               </template>
             </el-table-column>
-            <el-table-column v-if="hasPilotDispatch || !!pilotError" label="接单飞手" min-width="130">
+            <el-table-column v-if="hasPilotDispatch || !!pilotError" label="接单人员" min-width="130">
               <template #default="{ row }">
                 <template v-if="visitPilots[row.id]">
                   <span>{{ visitPilots[row.id]?.pilotName || (canAllocate(row as ServiceVisit) ? '待接单' : '—') }}</span>

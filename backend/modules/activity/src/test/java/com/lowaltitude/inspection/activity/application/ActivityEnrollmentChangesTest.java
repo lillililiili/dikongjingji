@@ -88,7 +88,7 @@ class ActivityEnrollmentChangesTest {
     }
 
     private static ParticipantRow kid(LocalDate birthMonth) {
-        return new ParticipantRow(KID, "CHILD", "小禾", birthMonth, false);
+        return new ParticipantRow(KID, "CHILD", "小禾", birthMonth, false, null);
     }
 
     @Nested
@@ -243,9 +243,9 @@ class ActivityEnrollmentChangesTest {
             when(changes.insertMember(eq(ACCOUNT), eq("李明轩"), any(), any())).thenReturn(memberA);
             when(changes.findParticipantByIdentity(eq(ACCOUNT), eq("张雨桐"), any())).thenReturn(memberB);
             when(mapper.findParticipant(ACCOUNT, memberA))
-                    .thenReturn(new ParticipantRow(memberA, "MEMBER", "李明轩", LocalDate.of(2014, 6, 1), false));
+                    .thenReturn(new ParticipantRow(memberA, "MEMBER", "李明轩", LocalDate.of(2014, 6, 1), false, null));
             when(mapper.findParticipant(ACCOUNT, memberB))
-                    .thenReturn(new ParticipantRow(memberB, "CHILD", "张雨桐", LocalDate.of(2016, 2, 1), false));
+                    .thenReturn(new ParticipantRow(memberB, "CHILD", "张雨桐", LocalDate.of(2016, 2, 1), false, null));
             when(payments.open(any())).thenReturn(new ActivityPaymentPort.OpenedPayment(ORDER, NOW.plusMinutes(15).toInstant()));
             when(mapper.findEnrollment(eq(ACCOUNT), any())).thenReturn(enrollment("PENDING_PAYMENT", FROM, startsAt));
 
@@ -309,9 +309,9 @@ class ActivityEnrollmentChangesTest {
             when(changes.insertMember(eq(ACCOUNT), eq("李明轩"), any(), any())).thenReturn(memberA);
             when(changes.insertMember(eq(ACCOUNT), eq("张雨桐"), any(), any())).thenReturn(memberB);
             when(mapper.findParticipant(ACCOUNT, memberA))
-                    .thenReturn(new ParticipantRow(memberA, "MEMBER", "李明轩", LocalDate.of(2014, 6, 1), false));
+                    .thenReturn(new ParticipantRow(memberA, "MEMBER", "李明轩", LocalDate.of(2014, 6, 1), false, null));
             when(mapper.findParticipant(ACCOUNT, memberB))
-                    .thenReturn(new ParticipantRow(memberB, "MEMBER", "张雨桐", LocalDate.of(2016, 2, 1), false));
+                    .thenReturn(new ParticipantRow(memberB, "MEMBER", "张雨桐", LocalDate.of(2016, 2, 1), false, null));
             assertThatThrownBy(() -> service.enrollTeam(ACCOUNT, UUID.randomUUID(), command(two(), "13800002026")))
                     .isInstanceOfSatisfying(ActivityEnrollmentException.class,
                             e -> assertThat(e.error()).isEqualTo(Error.SESSION_FULL));

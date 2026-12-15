@@ -54,17 +54,20 @@ async function anotherInquiry(request: APIRequestContext) {
   return { conversationId: conversationId as string, headers: user.headers }
 }
 
-interface ChatNotification {
-  eventCode: string
-  read: boolean
-  target: { type: string; id: string }
-}
-
 async function unreadChatNotices(request: APIRequestContext, headers: Record<string, string>, id: string) {
+  expect(id).toMatch(/^[0-9a-f-]{36}$/i)
+  const inbox = await request.get(testApi + '/api/v1/conversations', { headers })
+  expect(inbox.ok()).toBe(true)
+  expect((await inbox.json()).items).toContainEqual(expect.objectContaining({ conversationId: id }))
+  // 客服未读由会话列表展示。普通通知不能重复展示，底层提醒仍需去重并在进入会话时标为已读。
   const res = await request.get(testApi + '/api/v1/notifications?page=1&size=50', { headers })
   expect(res.ok()).toBe(true)
-  const { items } = await res.json() as { items: ChatNotification[] }
-  return items.filter(notice => !notice.read && notice.target.type === 'CONVERSATION' && notice.target.id === id)
+  expect((await res.json()).items).not.toContainEqual(expect.objectContaining({ category: 'CUSTOMER_SERVICE' }))
+  const events = psql(`SELECT n.event_code FROM notification_message n
+    JOIN support_conversation c ON c.id = n.target_id AND c.customer_id = n.recipient_id
+    WHERE c.id = '${id}' AND n.target_type = 'CONVERSATION' AND n.category = 'CUSTOMER_SERVICE'
+      AND n.status = 'ACTIVE' AND n.read_at IS NULL`)
+  return events.split(/\r?\n/).filter(Boolean)
 }
 
 async function reply(page: Page, text: string) {
@@ -243,7 +246,7 @@ test('双客服与客户：排队、转交、掉线重新分配、结束通知�
     expect(await customerSummary()).toMatchObject({
       receptionState: 'ENDED', unreadCount: 1, lastMessage: { preview: endNotice },
     })
-    await expect.poll(async () => (await unreadChatNotices(request, customer.headers, id)).map(n => n.eventCode))
+    await expect.poll(() => unreadChatNotices(request, customer.headers, id))
       .toEqual(['SUPPORT_RECEPTION_ENDED'])
     await openSignedIn(page, customer.token, '/pages/support/chat?conversationId=' + id)
     await expect(notices).toHaveCount(2)

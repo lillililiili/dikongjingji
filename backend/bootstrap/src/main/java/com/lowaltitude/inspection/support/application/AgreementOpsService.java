@@ -20,15 +20,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class AgreementOpsService {
     private static final Set<String> TYPES = Set.of("PRIVACY_POLICY", "USER_AGREEMENT", "CHILD_PRIVACY_RULES", "TRADE_AGREEMENT", "ENROLLMENT_NOTICE");
     private static final String HEADER = """
-        SELECT a.id, a.doc, a.version, a.title, coalesce(a.published_on, a.draft_effective_on) effective_on,
+        SELECT a.id, a.doc, a.version, a.title,
+               coalesce((a.activated_at AT TIME ZONE 'Asia/Shanghai')::date, a.published_on, a.draft_effective_on) effective_on,
                a.revision, CASE
                  WHEN a.published_on IS NULL THEN 'DRAFT'
-                 WHEN a.published_on > (now() AT TIME ZONE 'Asia/Shanghai')::date THEN 'SCHEDULED'
-                 WHEN EXISTS (SELECT 1 FROM platform_agreement n WHERE n.doc=a.doc AND n.published_on>a.published_on
-                   AND n.published_on <= (now() AT TIME ZONE 'Asia/Shanghai')::date
-                   AND EXISTS (SELECT 1 FROM platform_agreement_section s WHERE s.agreement_id=n.id)) THEN 'ARCHIVED'
-                 ELSE 'EFFECTIVE' END AS status
-        FROM platform_agreement a
+                 WHEN a.published_on > (statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date THEN 'SCHEDULED'
+                 WHEN active.id IS NOT NULL THEN 'EFFECTIVE'
+                 ELSE 'ARCHIVED' END AS status
+        FROM platform_agreement a LEFT JOIN platform_current_agreement active ON active.id=a.id
         """;
     private final JdbcClient db;
 
@@ -45,7 +44,10 @@ public class AgreementOpsService {
         String doc = type == null || type.isBlank() ? "" : type(type);
         String filter = " WHERE a.deleted_at IS NULL AND (:doc='' OR a.doc=:doc)";
         int total = db.sql("SELECT count(*) FROM platform_agreement a" + filter).param("doc", doc).query(Integer.class).single();
-        var items = db.sql(HEADER + filter + " ORDER BY a.doc, a.published_on DESC NULLS FIRST, a.version DESC, a.id LIMIT :size OFFSET :offset")
+        var items = db.sql(HEADER + filter + """
+                 ORDER BY a.doc, coalesce(a.activated_at, a.published_on::timestamp AT TIME ZONE 'Asia/Shanghai') DESC NULLS FIRST,
+                          a.version DESC, a.id LIMIT :size OFFSET :offset
+                """)
                 .param("doc", doc).param("size", size).param("offset", (long)(page - 1) * size).query(Header.class).list();
         return new Page(items, total, page, size, (long)page * size < total);
     }
@@ -100,10 +102,14 @@ public class AgreementOpsService {
     @Transactional
     public Detail publish(UUID id, Integer expected, OpsActor actor) {
         Header current = lockDraft(id, expected);
-        int count = db.sql("SELECT count(*) FROM platform_agreement_section WHERE agreement_id=?").param(id).query(Integer.class).single();
-        if (current.effectiveOn() == null || count == 0) throw new OpsException(Error.INCOMPLETE);
+        requireComplete(current);
         try {
-            db.sql("UPDATE platform_agreement SET published_on=draft_effective_on, revision=revision+1 WHERE id=?").param(id).update();
+            db.sql("""
+                UPDATE platform_agreement SET published_on=draft_effective_on, revision=revision+1,
+                       activated_at=CASE WHEN draft_effective_on=(statement_timestamp() AT TIME ZONE 'Asia/Shanghai')::date
+                                         THEN clock_timestamp() END
+                WHERE id=?
+                """).param(id).update();
         } catch (DuplicateKeyException duplicate) {
             throw new OpsException(Error.DATE_TAKEN);
         }
@@ -112,18 +118,45 @@ public class AgreementOpsService {
     }
 
     @Transactional
-    public void deleteDraft(UUID id, Integer revision, OpsActor actor) {
-        Header draft = lockDraft(id, revision);
+    public Detail reactivate(UUID id, Integer revision, OpsActor actor) {
+        Header version = lockVersion(id, revision);
+        if (!"ARCHIVED".equals(version.status())) throw new OpsException(Error.NOT_ARCHIVED);
+        requireComplete(version);
+        db.sql("UPDATE platform_agreement SET activated_at=clock_timestamp(), revision=revision+1 WHERE id=?").param(id).update();
+        audit(id, version.revision() + 1, "REACTIVATE", actor);
+        return detail(id);
+    }
+
+    @Transactional
+    public void deleteVersion(UUID id, Integer revision, OpsActor actor) {
+        Header version = lockVersion(id, revision);
+        if (!"DRAFT".equals(version.status()) && !"ARCHIVED".equals(version.status())) throw new OpsException(Error.NOT_DELETABLE);
         db.sql("UPDATE platform_agreement SET deleted_at=now(), revision=revision+1 WHERE id=?").param(id).update();
-        audit(id, draft.revision() + 1, "DELETE", actor);
+        audit(id, version.revision() + 1, "DELETE", actor);
+    }
+
+    private void requireComplete(Header header) {
+        boolean hasSections = db.sql("SELECT EXISTS (SELECT 1 FROM platform_agreement_section WHERE agreement_id=?)")
+                .param(header.id()).query(Boolean.class).single();
+        if (header.effectiveOn() == null || !hasSections) throw new OpsException(Error.INCOMPLETE);
     }
 
     private Header lockDraft(UUID id, Integer expected) {
+        Header row = lockVersion(id, expected);
+        if (!"DRAFT".equals(row.status())) throw new OpsException(Error.PUBLISHED);
+        return row;
+    }
+
+    private Header lockVersion(UUID id, Integer expected) {
         if (expected == null || expected < 0) throw new IllegalArgumentException("请提供编辑版本");
+        // 不同版本的操作也会改变同一类型的当前版本。先串行，再以新快照读取状态。
+        db.sql("""
+            SELECT pg_advisory_xact_lock(hashtextextended('platform-agreement:' || doc, 0))
+            FROM platform_agreement WHERE id=? AND deleted_at IS NULL
+            """).param(id).query((rs, rowNum) -> true).list();
         Header row = db.sql(HEADER + " WHERE a.deleted_at IS NULL AND a.id=? FOR UPDATE OF a").param(id).query(Header.class).optional()
                 .orElseThrow(() -> new OpsException(Error.MISSING));
         if (row.revision() != expected) throw new OpsException(Error.CONFLICT);
-        if (!"DRAFT".equals(row.status())) throw new OpsException(Error.PUBLISHED);
         return row;
     }
 
@@ -133,7 +166,7 @@ public class AgreementOpsService {
     }
 
     private void audit(UUID id, int revision, String action, OpsActor actor) {
-        db.sql("INSERT INTO platform_agreement_change(agreement_id,revision,action,operator_id,operator_name) VALUES(?,?,?,?,?)")
+        db.sql("INSERT INTO platform_agreement_change(agreement_id,revision,action,operator_id,operator_name,changed_at) VALUES(?,?,?,?,?,clock_timestamp())")
                 .param(id).param(revision).param(action).param(actor.accountId()).param(actor.displayName()).update();
     }
 
@@ -142,6 +175,8 @@ public class AgreementOpsService {
         DATE_REQUIRED(400, "OPS_AGREEMENT_DATE_REQUIRED", "请选择生效日期后再保存草稿"),
         CONFLICT(409, OpsError.VERSION_CONFLICT, "协议已被修改，请刷新后重试"),
         PUBLISHED(409, "OPS_AGREEMENT_IMMUTABLE", "已发布版本已留档，请新建版本"),
+        NOT_ARCHIVED(409, "OPS_AGREEMENT_NOT_ARCHIVED", "只能重新使用历史版本，请刷新列表"),
+        NOT_DELETABLE(409, "OPS_AGREEMENT_NOT_DELETABLE", "只能删除草稿和历史版本，请刷新列表"),
         VERSION_TAKEN(409, "OPS_AGREEMENT_VERSION_TAKEN", "该类型已使用这个版本号"),
         DATE_TAKEN(409, "OPS_AGREEMENT_DATE_TAKEN", "该类型在同一生效日已有发布版本"),
         INCOMPLETE(422, OpsError.PUBLISH_INCOMPLETE, "请先保存生效日期和至少一段正文");

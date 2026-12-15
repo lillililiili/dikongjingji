@@ -1,8 +1,9 @@
 openapi: 3.0.3
 info:
   title: Platform places and published agreements
-  version: 1.4.0
+  version: 1.5.0
   description: |
+    1.5.0（2026-12-15）：手动登录时一并确认已生效的儿童个人信息保护规则，按版本单独留存首次确认时间。
     1.4.0（2026-12-14）：客户账号确认用户协议和隐私政策的当前组合，保留首次确认时间。
     1.3.0（2026-12-09）：加 GET /api/v1/platform/map/search 按城市与关键词检索地图地点并返回城市中心坐标与底图可用状态（供收货地址等地图选点使用）。
     1.2.0（2026-12-07）：地点预览可读取高德 PNG 底图。
@@ -13,7 +14,7 @@ paths:
   /api/v1/account/agreement-consent:
     get:
       operationId: getAccountAgreementConsent
-      summary: 查询登录账号对当前两份已生效协议的确认时间
+      summary: 查询登录账号的协议版本组合及儿童个人信息保护规则确认时间
       security: [{ bearerAuth: [] }]
       responses:
         '200': { $ref: '#/components/responses/AccountConsent' }
@@ -33,6 +34,7 @@ paths:
               properties:
                 userAgreementVersion: { type: string, maxLength: 40 }
                 privacyPolicyVersion: { type: string, maxLength: 40 }
+                childPrivacyRulesVersion: { type: string, maxLength: 40, description: 仅在明确同意当前已发布的儿童规则时提交。省略不新增儿童规则确认记录。 }
       responses:
         '200': { $ref: '#/components/responses/AccountConsent' }
         '401': { description: 需要登录 }
@@ -203,7 +205,7 @@ components:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   responses:
     AccountConsent:
-      description: 两份有效版本及账号确认时间，未确认时 acceptedAt 为空
+      description: 用户协议和隐私政策按组合记录 acceptedAt。儿童规则未发布时对应版本为空，未确认时 childPrivacyAcceptedAt 为空。
       content:
         application/json:
           schema:
@@ -213,3 +215,5 @@ components:
               userAgreementVersion: { type: string }
               privacyPolicyVersion: { type: string }
               acceptedAt: { type: string, nullable: true, format: date-time }
+              childPrivacyRulesVersion: { type: string, nullable: true }
+              childPrivacyAcceptedAt: { type: string, nullable: true, format: date-time }

@@ -174,4 +174,77 @@ describe('出方案', () => {
     })
     wrapper.unmount()
   })
+
+  it('无目录服务的中选报价安排进场：使用 Element Plus 时间选择与快捷时段，不再渲染原生 time 输入框', async () => {
+    const publishPlan = vi.fn().mockResolvedValue({ id: 'plan-q', planNo: 'SPQ', planVersion: 1, totalAmountMinor: 669900 })
+    confirmAction.mockResolvedValue(true)
+    const source = {
+      demandId: 'd-quote',
+      title: '园区巡检需求',
+      quoteId: 'q-1',
+      quoteVersion: 1,
+      providerId: 'p-1',
+      providerName: '本机构',
+      amountMinor: 669900,
+      summary: '机器狗巡检',
+      scope: '30',
+      address: '园区北门',
+      cityCode: '370100',
+      firstVisitDate: '2099-12-15',
+      scheduleText: '3天内进场',
+      deliverablesText: '巡检报告、正射影像、隐患清单',
+      reportHours: 5,
+      archiveDays: 2,
+    }
+    const wrapper = mount(PlanPublishDialog, {
+      props: {
+        api: { publishPlan } as unknown as InspectionWorkbenchApi,
+        reservation: { ...RESERVATION, serviceId: null, serviceTitle: undefined, demandSource: source },
+        previous: null,
+      },
+      global: { plugins: [ElementPlus] },
+      attachTo: document.body,
+    })
+    await settle()
+
+    expect(document.body.querySelector('input[type="time"]')).toBeNull()
+    const timeInput = document.body.querySelector<HTMLInputElement>('input[aria-label="进场时间"]')
+    expect(timeInput).not.toBeNull()
+
+    // 快捷时段一键填入，且“加一次”自动沿用上一次进场时间
+    const presetBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.time-preset'))
+      .find((btn) => btn.textContent?.trim() === '09:00')!
+    presetBtn.click()
+    await settle()
+    expect(timeInput!.value).toBe('09:00')
+
+    const addVisitBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button'))
+      .find((btn) => btn.textContent?.includes('加一次（默认隔 7 天）'))!
+    addVisitBtn.click()
+    await settle()
+    const allTimeInputs = document.body.querySelectorAll<HTMLInputElement>('input[aria-label="进场时间"]')
+    expect(allTimeInputs).toHaveLength(2)
+    expect(allTimeInputs[1]!.value).toBe('09:00')
+
+    // 也支持直接输入任意分钟（如 09:30）
+    allTimeInputs[0]!.focus()
+    type(allTimeInputs[0]!, '09:30')
+    allTimeInputs[0]!.dispatchEvent(new Event('change'))
+    allTimeInputs[0]!.blur()
+    await settle()
+
+    const sendBtn = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.el-dialog__footer button'))
+      .find((candidate) => candidate.textContent?.includes('发送进场安排'))!
+    sendBtn.click()
+    await settle()
+
+    expect(publishPlan).toHaveBeenCalledTimes(1)
+    expect(publishPlan.mock.calls[0]?.[1]).toMatchObject({
+      visits: [
+        { plannedDate: '2099-12-15', arrivalTime: '09:30' },
+        { plannedDate: '2099-12-22', arrivalTime: '09:00' },
+      ],
+    })
+    wrapper.unmount()
+  })
 })

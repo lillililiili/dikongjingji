@@ -160,7 +160,7 @@ class ActivityWaitlistTest {
         void aChildAlreadyWaitingOrTooYoungOrATeamMemberIsRefused() {
             when(enrollments.lockSession(SESSION)).thenReturn(session(10, 10, true));
             when(enrollments.findParticipant(ACCOUNT, KID))
-                    .thenReturn(new ParticipantRow(KID, "CHILD", "小禾", LocalDate.of(2016, 5, 1), false));
+                    .thenReturn(new ParticipantRow(KID, "CHILD", "小禾", LocalDate.of(2016, 5, 1), false, null));
             when(mapper.findWaitingParticipantIds(SESSION, ACCOUNT)).thenReturn(List.of(KID));
             assertThatThrownBy(() -> service.join(ACCOUNT, UUID.randomUUID(), command()))
                     .isInstanceOfSatisfying(ActivityEnrollmentException.class,
@@ -168,13 +168,13 @@ class ActivityWaitlistTest {
 
             when(mapper.findWaitingParticipantIds(SESSION, ACCOUNT)).thenReturn(List.of());
             when(enrollments.findParticipant(ACCOUNT, KID))
-                    .thenReturn(new ParticipantRow(KID, "CHILD", "小禾", LocalDate.of(2022, 5, 1), false));
+                    .thenReturn(new ParticipantRow(KID, "CHILD", "小禾", LocalDate.of(2022, 5, 1), false, null));
             assertThatThrownBy(() -> service.join(ACCOUNT, UUID.randomUUID(), command()))
                     .isInstanceOfSatisfying(ActivityEnrollmentException.class,
                             e -> assertThat(e.error()).isEqualTo(Error.PARTICIPANT_NOT_ELIGIBLE));
 
             when(enrollments.findParticipant(ACCOUNT, KID))
-                    .thenReturn(new ParticipantRow(KID, "MEMBER", "队员", LocalDate.of(2016, 5, 1), false));
+                    .thenReturn(new ParticipantRow(KID, "MEMBER", "队员", LocalDate.of(2016, 5, 1), false, null));
             assertThatThrownBy(() -> service.join(ACCOUNT, UUID.randomUUID(), command()))
                     .isInstanceOfSatisfying(ActivityEnrollmentException.class,
                             e -> assertThat(e.error()).isEqualTo(Error.NOT_FOUND));
