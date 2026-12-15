@@ -167,6 +167,8 @@ export interface ContentVideoPage {
   prevCursor?: string | null
   // null: nothing after these.
   nextCursor: string | null
+  // 1.7.0: true on FOLLOWING when the signed-in account follows at least one active author (even in other cities).
+  hasFollowedAuthors?: boolean
 }
 
 export interface ContentComment {

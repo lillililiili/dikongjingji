@@ -642,8 +642,12 @@ load(props.startVideoId, props.feed)
         <button class="feed__state-action" data-testid="video-feed-login" @click="askLogin">去登录</button>
       </template>
       <template v-else-if="state.status === 'empty' && state.feed === 'FOLLOWING'">
-        <text class="feed__state-title">还没有关注的作者</text>
-        <text class="feed__state-copy">在“推荐”里点头像下的加号关注作者，他们的新视频会出现在这里</text>
+        <text class="feed__state-title">{{ state.hasFollowedAuthors ? '关注的作者在当前城市还没有视频' : '还没有关注的作者' }}</text>
+        <text class="feed__state-copy">{{
+          state.hasFollowedAuthors
+            ? '你关注的作者暂未在本城发布视频，去“推荐”看看本城其他内容'
+            : '在“推荐”里点头像下的加号关注作者，他们的新视频会出现在这里'
+        }}</text>
         <button class="feed__state-action" data-testid="video-feed-to-recommend" @click="switchFeed('RECOMMEND')">去看推荐</button>
       </template>
       <template v-else-if="state.status === 'empty'">

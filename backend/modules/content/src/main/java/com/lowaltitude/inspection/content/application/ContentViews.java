@@ -166,7 +166,8 @@ record ContentVideoPageView(
         ContentVideoFeed feed,
         List<ContentVideoView> items,
         String prevCursor,
-        String nextCursor
+        String nextCursor,
+        boolean hasFollowedAuthors
 ) {
 }
 

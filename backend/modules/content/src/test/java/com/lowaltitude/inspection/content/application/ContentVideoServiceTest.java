@@ -188,6 +188,12 @@ class ContentVideoServiceTest {
         assertThat(following.feed()).isEqualTo(ContentVideoFeed.FOLLOWING);
         assertThat(following.items()).isEmpty();
         assertThat(following.nextCursor()).isNull();
+        assertThat(following.hasFollowedAuthors()).isFalse();
+
+        when(mapper.hasFollowedAuthors(CUSTOMER)).thenReturn(true);
+        ContentVideoPageView followingOtherCity = service.stream(DONGYING, "FOLLOWING", null, null, null, customer);
+        assertThat(followingOtherCity.items()).isEmpty();
+        assertThat(followingOtherCity.hasFollowedAuthors()).isTrue();
     }
 
     // ---- 点赞、关注 ----

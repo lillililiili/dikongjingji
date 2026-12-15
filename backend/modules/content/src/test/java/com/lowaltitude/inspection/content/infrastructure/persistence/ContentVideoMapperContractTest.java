@@ -79,6 +79,9 @@ class ContentVideoMapperContractTest {
         // 1.5.0 口令只找得到现在还能看的视频（不看城市，城市在结果里）。
         assertThat(normalized(sql("findShareTarget"))).contains("WHERE s.code = #{code} AND a.kind = 'VIDEO'"
                 + " AND a.status = 'PUBLISHED' AND a.published_at <= #{now} " + NOT_SUSPENDED_AUTHOR);
+        assertThat(normalized(sql("hasFollowedAuthors")))
+                .contains("FROM content_follow f WHERE f.account_id = #{accountId}")
+                .contains("suspended.id = f.organization_id AND suspended.listing_suspended");
         // 评论数只数没隐藏的；评论列表只给没隐藏的，新的在前。
         assertThat(normalized(ContentVideoMapper.VIDEO_COLUMNS)).contains("c.status = 'VISIBLE') AS comment_count");
         assertThat(normalized(sql("countVisibleComments"))).endsWith("AND c.status = 'VISIBLE'");

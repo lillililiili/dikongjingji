@@ -53,6 +53,7 @@ interface VideoPageDto {
   items?: VideoDto[]
   prevCursor?: string | null
   nextCursor?: string | null
+  hasFollowedAuthors?: boolean
 }
 interface LikeDto { videoId: string; liked: boolean; likeCount: number }
 interface FollowDto { organizationId: string; following: boolean }
@@ -196,6 +197,7 @@ export function createContentVideoApi(request: VideoRequest): ContentVideoApi {
         }).map(toContentVideo),
         prevCursor: dto.prevCursor?.trim() || null,
         nextCursor: dto.nextCursor?.trim() || null,
+        hasFollowedAuthors: dto.hasFollowedAuthors === true,
       }
     },
 

@@ -59,7 +59,7 @@ class ListingSuspendedSqlTest {
             Map.entry(ContentMapper.class, List.of("countFeed", "findFeedPage", "findVideoFeedPage", "findArticle",
                     "findMentioning", "findCurrentTopics", "findTopic", "findTopicItems")),
             Map.entry(ContentVideoMapper.class, List.of("findVideo", "findStream", "findStreamBefore",
-                    "findPublishedVideo", "isPublishingOrganization")),
+                    "findPublishedVideo", "isPublishingOrganization", "hasFollowedAuthors")),
             Map.entry(ContentPublisherMapper.class, List.of("countPublished", "findPublished")));
 
     /** 已成交之后的读取：机构被挂起也照常。 */

@@ -156,7 +156,8 @@ public class ContentVideoService {
             String next = !page.isEmpty() && hasVideoAfter(city, now, viewerId, followerId, page.get(page.size() - 1))
                     ? keyOf(page.get(page.size() - 1)).encode()
                     : null;
-            return new ContentVideoPageView(city, feed, page.stream().map(this::view).toList(), prev, next);
+            boolean hasFollowed = followerId != null && (!page.isEmpty() || mapper.hasFollowedAuthors(followerId));
+            return new ContentVideoPageView(city, feed, page.stream().map(this::view).toList(), prev, next, hasFollowed);
         }
 
         StreamKey after = null;
@@ -184,7 +185,8 @@ public class ContentVideoService {
                 ? keyOf(page.get(0)).encode()
                 : null;
         String next = more ? keyOf(page.get(page.size() - 1)).encode() : null;
-        return new ContentVideoPageView(city, feed, page.stream().map(this::view).toList(), prev, next);
+        boolean hasFollowed = followerId != null && (!page.isEmpty() || mapper.hasFollowedAuthors(followerId));
+        return new ContentVideoPageView(city, feed, page.stream().map(this::view).toList(), prev, next, hasFollowed);
     }
 
     private boolean hasVideoBefore(String city, OffsetDateTime now, UUID viewerId, UUID followerId, VideoRow first) {

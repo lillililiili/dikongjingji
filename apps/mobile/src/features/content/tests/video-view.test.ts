@@ -126,6 +126,8 @@ describe('video view', () => {
     expect(videoFeedSource).not.toContain('current.value?.videoId ?? props.startVideoId')
     expect(videoFeedSource).toContain('@click="load(state.startVideoId, state.feed)"')
     expect(videoFeedSource).not.toContain('@click="load(startVideoId, state.feed)"')
+    expect(videoFeedSource).toContain('关注的作者在当前城市还没有视频')
+    expect(videoFeedSource).toContain('还没有关注的作者')
   })
 
   it('refreshes the active video and resumes playback when returning to the vertical stream from a subpage', () => {

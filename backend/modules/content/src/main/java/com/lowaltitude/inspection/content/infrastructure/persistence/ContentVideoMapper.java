@@ -218,6 +218,22 @@ public interface ContentVideoMapper {
             """)
     int deleteFollow(@Param("accountId") UUID accountId, @Param("organizationId") UUID organizationId);
 
+    /** 当前账号是否关注了至少一家未被挂起的有效机构（关注流本城为空时区分是否真没关注人）。 */
+    @Select("""
+            SELECT EXISTS (
+                SELECT 1
+                FROM content_follow f
+                WHERE f.account_id = #{accountId}
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM identity_organization suspended
+                      WHERE suspended.id = f.organization_id
+                        AND suspended.listing_suspended
+                  )
+            )
+            """)
+    boolean hasFollowedAuthors(@Param("accountId") UUID accountId);
+
     // ---- 评论 ----
 
     /** 同一账号发评论排队，限频的计数和幂等键的查找在锁里做。 */

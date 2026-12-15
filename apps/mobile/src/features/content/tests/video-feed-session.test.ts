@@ -242,12 +242,18 @@ describe('video stream session', () => {
     expect(loadStream).toHaveBeenNthCalledWith(1, { cityCode: CITY, feed: 'FOLLOWING', startVideoId: 'v1', cursor: null, size: 2 }, 'token')
     expect(loadStream).toHaveBeenNthCalledWith(2, { cityCode: CITY, feed: 'FOLLOWING', startVideoId: null, cursor: null, size: 2 }, 'token')
     expect(state().status).toBe('empty')
+    expect(state().hasFollowedAuthors).toBe(false)
     expect(state().startVideoId).toBeNull()
 
     await session.load('FOLLOWING', CITY, 'v1')
     expect(state().status).toBe('ready')
     expect(state().startVideoId).toBeNull()
     expect(state().items.map((item) => item.videoId)).toEqual(['f1'])
+
+    loadStream.mockResolvedValueOnce({ feed: 'FOLLOWING', items: [], nextCursor: null, hasFollowedAuthors: true })
+    await session.load('FOLLOWING', '370100', null)
+    expect(state().status).toBe('empty')
+    expect(state().hasFollowedAuthors).toBe(true)
   })
 
   it('preloads videos above a middle start without jumping, and paginates upwards on swipe down', async () => {

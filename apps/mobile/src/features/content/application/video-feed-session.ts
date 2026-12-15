@@ -44,6 +44,7 @@ export interface VideoFeedState {
   index: number
   prevCursor: string | null
   nextCursor: string | null
+  hasFollowedAuthors: boolean
   loadingPrev: boolean
   loadingMore: boolean
 }
@@ -62,6 +63,7 @@ export function emptyVideoFeed(
     index: 0,
     prevCursor: null,
     nextCursor: null,
+    hasFollowedAuthors: false,
     loadingPrev: false,
     loadingMore: false,
   }
@@ -226,6 +228,7 @@ export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSess
           items: page.items,
           prevCursor,
           nextCursor: hasItems ? page.nextCursor : null,
+          hasFollowedAuthors: page.hasFollowedAuthors === true,
         })
         if (prevCursor) void requestPrev()
       } catch (error) {

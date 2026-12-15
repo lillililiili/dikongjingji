@@ -1,8 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Content API"
-  version: "1.6.0"
+  version: "1.7.0"
   description: |-
+    1.7.0（2026-12-15）：ContentVideoPage 新增 hasFollowedAuthors，用于关注流为空时区分“尚未关注任何作者”与“已关注作者在当前城市暂无视频”。
+
     1.6.0（2026-12-15）：用户发布视频，先审后发。都要登录（任何账号）：
     - POST /api/v1/content/video-uploads 上传视频（MP4，≤ 50 MB）或封面（JPEG、PNG、WebP，≤ 5 MB），类型按文件头认，
       返回素材地址；POST /api/v1/content/video-submissions 提交投稿（标题 ≤ 40 字、简介 ≤ 200 字可空、3–300 秒、
@@ -985,6 +987,7 @@ components:
         - "items"
         - "prevCursor"
         - "nextCursor"
+        - "hasFollowedAuthors"
       properties:
         cityCode:
           type: "string"
@@ -1005,6 +1008,9 @@ components:
             - "string"
             - "null"
           description: "还有下一段时给出；没有了为 null"
+        hasFollowedAuthors:
+          type: "boolean"
+          description: "FOLLOWING 流中当前账号是否已关注至少一家有效机构（用于空列表时区分未关注任何人与本城暂无已关注作者视频）；RECOMMEND 流为 false"
     ContentVideoLike:
       type: "object"
       additionalProperties: false

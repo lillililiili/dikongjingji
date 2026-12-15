@@ -98,6 +98,12 @@ describe('content video api', () => {
     expect(request.mock.calls[1][0].url).toBe(`/api/v1/content/videos?cityCode=${CITY}&feed=RECOMMEND&before=p1&size=5`)
     expect(above.prevCursor).toBe('p0')
     expect(above.nextCursor).toBeNull()
+    expect(above.hasFollowedAuthors).toBe(false)
+
+    request.mockResolvedValueOnce({ cityCode: '370100', feed: 'FOLLOWING', items: [], prevCursor: null, nextCursor: null, hasFollowedAuthors: true })
+    const crossCityEmpty = await api.loadStream({ cityCode: '370100', feed: 'FOLLOWING', startVideoId: null, cursor: null, size: 5 }, 'token')
+    expect(crossCityEmpty.items).toEqual([])
+    expect(crossCityEmpty.hasFollowedAuthors).toBe(true)
   })
 
   it('likes, follows, comments and reports with the token and the idempotency key', async () => {
