@@ -3,7 +3,7 @@ import { getActivePinia } from 'pinia'
 import { useSessionStore } from '@/core/auth/session'
 import type { ApiClient } from '@/core/http/api-client'
 
-// 契约 contracts/openapi-ops-media.yaml 1.0.0 & openapi-provider-supply.yaml 1.0.0：运营端与商家工作台素材上传与预览。
+// 契约 contracts/openapi-ops-media.yaml 1.1.0 & openapi-provider-supply.yaml 1.0.0：运营端与商家工作台素材上传与预览。
 
 export type OpsMediaKind = 'IMAGE' | 'VIDEO'
 
@@ -33,7 +33,7 @@ export function mediaProblem(file: { type: string, size: number }, kind: OpsMedi
 }
 
 /** 本平台上传的素材地址末尾是 /ops-media/<uuid>.<扩展名>：按这个文件名带登录预览（开发环境的地址打不开）。 */
-const UPLOADED = /\/ops-media\/([0-9a-f-]{36}\.(?:jpg|png|webp|mp4))$/
+const UPLOADED = /\/ops-media\/([0-9a-f-]{36}\.(?:jpg|png|webp|mp4|mov))$/
 
 export function uploadedFileName(url: string): string | null {
   return UPLOADED.exec(url.trim())?.[1] ?? null

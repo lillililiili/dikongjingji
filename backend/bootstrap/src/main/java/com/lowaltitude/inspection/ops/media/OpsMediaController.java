@@ -6,6 +6,7 @@ import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
 import com.lowaltitude.inspection.ops.media.OpsMediaService.OpsMediaContent;
 import com.lowaltitude.inspection.ops.media.OpsMediaService.OpsMediaView;
+import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -18,7 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 运营端素材上传与预览（S3-1，契约 contracts/openapi-ops-media.yaml 1.0.0）：只给平台运营。
+ * 运营端素材上传与预览（S3-1，契约 contracts/openapi-ops-media.yaml 1.1.0）：只给平台运营。
  */
 @RestController
 public final class OpsMediaController {
@@ -45,7 +46,7 @@ public final class OpsMediaController {
 
     /** 运营预览也可访问草稿素材，要求登录且不缓存。 */
     @GetMapping(MEDIA + "/{fileName}")
-    public ResponseEntity<byte[]> content(Authentication authentication, @PathVariable String fileName) {
+    public ResponseEntity<Resource> content(Authentication authentication, @PathVariable String fileName) {
         actors.operator(authentication);
         OpsMediaContent content = service.open(fileName);
         return ResponseEntity.ok()

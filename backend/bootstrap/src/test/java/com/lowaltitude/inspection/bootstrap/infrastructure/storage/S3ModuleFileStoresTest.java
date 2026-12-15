@@ -91,7 +91,7 @@ class S3ModuleFileStoresTest {
     }
 
     @Test
-    void displayMediaGoesToThePublicBucketWithAControlledHttpsAddress() {
+    void displayMediaGoesToThePublicBucketWithAControlledHttpsAddress() throws Exception {
         byte[] image = {(byte) 0xff, (byte) 0xd8, (byte) 0xff};
 
         MallOpsPorts.MediaStore mall = new S3ModuleFileStores.MallMedia(storage);
@@ -108,9 +108,9 @@ class S3ModuleFileStoresTest {
 
         OpsMediaStore ops = new S3OpsMediaStore(storage);
         String mediaKey = "ops-media/" + UUID_2 + ".mp4";
-        ops.put(mediaKey, image, "video/mp4");
+        ops.put(mediaKey, new org.springframework.core.io.ByteArrayResource(image), "video/mp4");
         assertThat(ops.publicUrl(mediaKey)).isEqualTo(BASE + "/ops/" + mediaKey);
-        assertThat(ops.read(mediaKey)).isEqualTo(image);
+        assertThat(ops.read(mediaKey).getContentAsByteArray()).isEqualTo(image);
         assertThat(ops.read("ops-media/" + UUID_1 + ".jpg")).isNull();
         assertThat(server.object(PRIVATE, "ops/" + mediaKey)).isNull();
     }
@@ -123,7 +123,8 @@ class S3ModuleFileStoresTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new S3ModuleFileStores.MallMedia(storage).publicUrl("products/a.exe"))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new S3OpsMediaStore(storage).put("ops-media/a.html", new byte[1], "text/html"))
+        assertThatThrownBy(() -> new S3OpsMediaStore(storage).put("ops-media/a.html",
+                new org.springframework.core.io.ByteArrayResource(new byte[1]), "text/html"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(server.requests()).isEmpty();
     }

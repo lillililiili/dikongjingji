@@ -48,6 +48,7 @@ server {
     location = /api/v1/auth/me { return 401; }
     location = /api/v1/platform/map/regeo { return 204; }
     location = /api/v1/trade/aftersale-images { client_max_body_size 6m; return 401; }
+    location = /api/v1/content/video-uploads { client_max_body_size 305m; return 401; }
     location = /api/v1/organization-signups { return 200 "$request_method:$request_uri:$http_host:$http_x_forwarded_proto"; }
     location / { return 404; }
 }
@@ -71,6 +72,12 @@ test "$throttled" = 1
 # A valid-size proof of purchase must reach the backend's authentication check.
 dd if=/dev/zero of=/tmp/proof.jpg bs=1M count=3 2>/dev/null
 test "$(request api.test /api/v1/trade/aftersale-images -F file=@/tmp/proof.jpg -o /dev/null -w '%{http_code}')" = 401
+# 只有上传路径允许大文件。300 MiB 视频加上表单边界应能到达身份校验。
+test "$(request api.test /api/v1/content/video-submissions -F file=@/tmp/proof.jpg -o /dev/null -w '%{http_code}')" = 413
+truncate -s 314572800 /tmp/clip.mov
+test "$(request api.test /api/v1/content/video-uploads -F file=@/tmp/clip.mov -o /dev/null -w '%{http_code}')" = 401
+truncate -s 315621376 /tmp/clip.mov
+test "$(request api.test /api/v1/content/video-uploads -F file=@/tmp/clip.mov -o /dev/null -w '%{http_code}')" = 413
 if [ -z "$LA_ADMIN_DOMAIN" ]; then
     if request admin.test /signup; then echo 'unexpected workbench with no configured domain'; exit 1; fi
     echo 'Existing deployment with no workbench domain passed'

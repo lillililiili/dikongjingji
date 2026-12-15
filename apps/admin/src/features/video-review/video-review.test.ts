@@ -50,6 +50,8 @@ describe('视频审核（openapi-ops-video-review.yaml 1.0.0）', () => {
   it('previews uploaded media with the login and shows the duration as m:ss', () => {
     expect(previewFileName('https://media.example.com/ops-media/0b7c1c2e-1111-4a3b-9c1d-000000000001.mp4'))
       .toBe('0b7c1c2e-1111-4a3b-9c1d-000000000001.mp4')
+    expect(previewFileName('https://media.example.com/ops-media/0b7c1c2e-1111-4a3b-9c1d-000000000001.mov'))
+      .toBe('0b7c1c2e-1111-4a3b-9c1d-000000000001.mov')
     expect(previewFileName(null)).toBeNull()
     expect(formatDuration(42)).toBe('0:42')
     expect(formatDuration(300)).toBe('5:00')

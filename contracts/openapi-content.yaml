@@ -1,10 +1,11 @@
 openapi: "3.1.0"
 info:
   title: "Content API"
-  version: "1.6.0"
+  version: "1.7.0"
   description: |-
+    1.7.0（2026-12-15）用户视频支持 MP4、MOV，单条视频上限调整至 300 MiB。封面最多 5 MiB，分次上传。
     1.6.0（2026-12-15）：用户发布视频，先审后发。都要登录（任何账号）：
-    - POST /api/v1/content/video-uploads 上传视频（MP4，≤ 50 MB）或封面（JPEG、PNG、WebP，≤ 5 MB），类型按文件头认，
+    - POST /api/v1/content/video-uploads 上传视频或封面（JPEG、PNG、WebP），类型按文件头认，
       返回素材地址；POST /api/v1/content/video-submissions 提交投稿（标题 ≤ 40 字、简介 ≤ 200 字可空、3–300 秒、
       画面方向、城市，视频和封面只收刚才上传得到的地址），带 Idempotency-Key；标题和简介过关键词过滤，命中 422
       CONTENT_SUBMISSION_BLOCKED；同一账号最多 5 条待审核，超了 429 CONTENT_SUBMISSION_TOO_MANY。
@@ -528,7 +529,7 @@ paths:
     post:
       operationId: "uploadContentVideoMedia"
       summary: "上传投稿用的视频或封面"
-      description: "视频 MP4 ≤ 50 MB，封面 JPEG、PNG、WebP ≤ 5 MB，类型按文件头认，不信文件名。返回的地址提交投稿时原样带上。"
+      description: "视频 MP4 或 MOV ≤ 300 MiB，封面 JPEG、PNG、WebP ≤ 5 MiB。每次只传一个文件，按文件头识别。返回的地址提交投稿时原样带上。"
       security:
         - bearerAuth: []
       requestBody:
@@ -554,7 +555,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
-          description: "OPS_MEDIA_TYPE_UNSUPPORTED 不是 MP4 或图片；OPS_MEDIA_TOO_LARGE 太大"
+          description: "OPS_MEDIA_TYPE_UNSUPPORTED 格式不支持。OPS_MEDIA_TOO_LARGE 文件超限。"
           content:
             application/json:
               schema:

@@ -2,10 +2,10 @@ package com.lowaltitude.inspection.ops.media;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 
 /**
  * 运营端素材的本机文件实现，只给开发环境用（application-dev.yml 的 ops.media.local-dir）：模拟对象存储。
@@ -28,24 +28,29 @@ public final class LocalOpsMediaStore implements OpsMediaStore {
     }
 
     @Override
-    public void put(String key, byte[] content, String contentType) {
+    public void put(String key, Resource content, String contentType) {
         Path target = resolve(key);
         try {
             Files.createDirectories(target.getParent());
             Path temporary = Files.createTempFile(target.getParent(), ".upload-", ".tmp");
-            Files.write(temporary, content);
-            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            try {
+                try (var input = content.getInputStream()) {
+                    long copied = Files.copy(input, temporary, StandardCopyOption.REPLACE_EXISTING);
+                    if (copied != content.contentLength()) throw new IOException("incomplete upload");
+                }
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
         } catch (IOException failure) {
             throw new UnavailableException("local ops media was not written", failure);
         }
     }
 
     @Override
-    public byte[] read(String key) {
+    public Resource read(String key) {
         try {
-            return Files.readAllBytes(resolve(key));
-        } catch (NoSuchFileException missing) {
-            return null;
+            return localResource(key);
         } catch (IOException failure) {
             throw new UnavailableException("local ops media was not read", failure);
         }

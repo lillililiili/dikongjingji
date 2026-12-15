@@ -19,11 +19,12 @@ function parseError(raw: unknown, status: number): ApiRequestError {
 const uploader: MediaUploader = async (input) => {
   const url = await resolvePublicApiUrl(input.url)
   return new Promise((resolve, reject) => {
-    uni.uploadFile({
+    const task = uni.uploadFile({
       url,
       filePath: input.filePath,
       name: 'file',
       header: input.headers,
+      timeout: 20 * 60 * 1000,
       success: (response) => {
         if (response.statusCode >= 200 && response.statusCode < 300) {
           try {
@@ -35,7 +36,13 @@ const uploader: MediaUploader = async (input) => {
         }
         reject(parseError(response.data, response.statusCode))
       },
-      fail: () => reject(new ApiRequestError('网络连接失败，请稍后重试', 0, 'NETWORK_ERROR')),
+      fail: (failure) => {
+        const timeout = /time(?:d\s*)?\s*out|超时/i.test(failure.errMsg)
+        reject(new ApiRequestError(timeout ? '上传超时' : '网络连接失败', 0, timeout ? 'UPLOAD_TIMEOUT' : 'NETWORK_ERROR'))
+      },
+    })
+    task.onProgressUpdate(({ progress }) => {
+      if (Number.isFinite(progress)) input.onProgress?.(Math.max(0, Math.min(100, Math.floor(progress))))
     })
   })
 }

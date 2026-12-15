@@ -4,6 +4,7 @@ import java.time.Duration;
 
 import com.lowaltitude.inspection.ops.media.OpsMediaService.OpsMediaContent;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -27,7 +28,7 @@ public final class OpsMediaDevController {
     }
 
     @GetMapping("/api/v1/dev/ops-media/{fileName}")
-    public ResponseEntity<byte[]> media(@PathVariable String fileName) {
+    public ResponseEntity<Resource> media(@PathVariable String fileName) {
         OpsMediaContent content = service.open(fileName);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(content.contentType()))

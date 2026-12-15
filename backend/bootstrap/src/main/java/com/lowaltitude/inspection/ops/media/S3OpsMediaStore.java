@@ -2,6 +2,8 @@ package com.lowaltitude.inspection.ops.media;
 
 import com.lowaltitude.inspection.bootstrap.infrastructure.storage.PlatformStorage;
 import com.lowaltitude.inspection.bootstrap.infrastructure.storage.S3ObjectClient.ObjectStorageUnavailableException;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.core.io.Resource;
 
 /**
  * 运营端素材接 S3 兼容对象存储（S6，platform.storage.provider=s3）：放公开桶的 ops/ 命名空间，对外地址是公开 https 前缀
@@ -17,20 +19,20 @@ public final class S3OpsMediaStore implements OpsMediaStore {
     }
 
     @Override
-    public void put(String key, byte[] content, String contentType) {
+    public void put(String key, Resource content, String contentType) {
         requireKey(key);
         try {
-            area.put(key, content, contentType);
+            area.putResource(key, content, contentType);
         } catch (ObjectStorageUnavailableException failure) {
             throw new UnavailableException("ops media was not written", failure);
         }
     }
 
     @Override
-    public byte[] read(String key) {
+    public Resource read(String key) {
         requireKey(key);
         try {
-            return area.get(key).orElse(null);
+            return area.open(key).map(InputStreamResource::new).orElse(null);
         } catch (ObjectStorageUnavailableException failure) {
             throw new UnavailableException("ops media was not read", failure);
         }

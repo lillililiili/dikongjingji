@@ -21,13 +21,14 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 用户发布视频，先审后发（契约 contracts/openapi-content.yaml 1.6.0）：上传视频和封面、提交投稿、“我的发布”、删掉自己的投稿。
- * 都要登录（任何账号）。上传和运营端用同一个素材存储（MP4 ≤ 50 MB，图片 ≤ 5 MB，按文件头认类型）。
+ * 用户发布视频，先审后发（契约 contracts/openapi-content.yaml 1.7.0）：上传视频和封面、提交投稿、“我的发布”、删掉自己的投稿。
+ * 都要登录（任何账号）。投稿视频 MP4 / MOV ≤ 300 MiB，图片 ≤ 5 MiB，按文件头认类型。
  */
 @RestController
 public final class ContentVideoSubmissionController {
 
     private static final String SUBMISSIONS = "/api/v1/content/video-submissions";
+    static final String UPLOAD = "/api/v1/content/video-uploads";
 
     private final ContentVideoSubmissionService service;
     private final OpsMediaService media;
@@ -37,14 +38,11 @@ public final class ContentVideoSubmissionController {
         this.media = media;
     }
 
-    @PostMapping(path = "/api/v1/content/video-uploads", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(path = UPLOAD, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ContentUploadView> upload(Authentication authentication,
                                                     @RequestPart("file") MultipartFile file) throws IOException {
         ContentActor actor = ContentSubjects.actor(authentication);
-        if (file.isEmpty() || file.getSize() > OpsMediaService.MAX_VIDEO_BYTES) {
-            throw new IllegalArgumentException("file size is invalid");
-        }
-        OpsMediaView uploaded = media.upload(file.getBytes(), new OpsActor(actor.accountId(), null));
+        OpsMediaView uploaded = media.uploadSubmission(file, new OpsActor(actor.accountId(), null));
         return ResponseEntity.status(201).body(new ContentUploadView(uploaded.url(), uploaded.kind().name(),
                 uploaded.sizeBytes()));
     }

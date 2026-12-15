@@ -1,7 +1,7 @@
 import type { ContentImage, ContentVideoOrientation } from '../domain/content'
 import { toImage } from './content-api'
 
-// contracts/openapi-content.yaml 1.6.0: a signed-in user uploads an MP4 (and maybe a cover),
+// contracts/openapi-content.yaml 1.7.0: a signed-in user uploads an MP4 or MOV (and maybe a cover),
 // submits it for review, follows it in 我的发布 and can delete it. Every call needs a login.
 
 export type VideoSubmissionStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'
@@ -45,7 +45,13 @@ type JsonRequest = <T>(input: {
 }) => Promise<T>
 
 // uni.uploadFile: the file goes in the multipart "file" field.
-export type MediaUploader = (input: { url: string; filePath: string; headers: Record<string, string> }) => Promise<unknown>
+type ProgressListener = (percent: number) => void
+export type MediaUploader = (input: {
+  url: string
+  filePath: string
+  headers: Record<string, string>
+  onProgress?: ProgressListener
+}) => Promise<unknown>
 
 interface SubmissionDto {
   submissionId: string
@@ -82,7 +88,7 @@ export function toVideoSubmission(dto: SubmissionDto): VideoSubmission {
 }
 
 export interface VideoSubmissionApi {
-  upload(filePath: string, accessToken: string): Promise<string>
+  upload(filePath: string, accessToken: string, onProgress?: ProgressListener): Promise<string>
   submit(draft: VideoSubmissionDraft, idempotencyKey: string, accessToken: string): Promise<VideoSubmission>
   mine(page: number, size: number, accessToken: string): Promise<VideoSubmissionPage>
   withdraw(submissionId: string, accessToken: string): Promise<void>
@@ -91,8 +97,10 @@ export interface VideoSubmissionApi {
 export function createVideoSubmissionApi(request: JsonRequest, uploader: MediaUploader): VideoSubmissionApi {
   const auth = (accessToken: string) => ({ Authorization: `Bearer ${accessToken}` })
   return {
-    async upload(filePath, accessToken) {
-      const dto = await uploader({ url: '/api/v1/content/video-uploads', filePath, headers: auth(accessToken) }) as { url?: unknown }
+    async upload(filePath, accessToken, onProgress) {
+      const dto = await uploader({
+        url: '/api/v1/content/video-uploads', filePath, headers: auth(accessToken), onProgress,
+      }) as { url?: unknown }
       if (typeof dto?.url !== 'string' || !dto.url) throw new Error('上传结果无法识别')
       return dto.url
     },
