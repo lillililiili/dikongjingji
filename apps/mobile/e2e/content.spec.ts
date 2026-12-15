@@ -94,6 +94,14 @@ test.describe('发现页图文内容与专题', () => {
     // 视频（1.2.0）排在推荐后面，content-video.spec.ts 覆盖；直播和案例频道已于 2026-12-15 删除。
     await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '知识'])
     await expect(page.getByTestId('discover-channel-recommend')).toHaveAttribute('aria-selected', 'true')
+    for (const id of ['discover-channel-recommend', 'discover-channel-video', 'discover-channel-knowledge']) {
+      const tab = page.getByTestId(id)
+      const [tabBox, labelBox] = await Promise.all([tab.boundingBox(), tab.locator('uni-text').first().boundingBox()])
+      expect(tabBox).not.toBeNull()
+      expect(labelBox).not.toBeNull()
+      expect(tabBox!.width).toBeGreaterThan(100)
+      expect(Math.abs((labelBox!.x + labelBox!.width / 2) - (tabBox!.x + tabBox!.width / 2))).toBeLessThanOrEqual(1)
+    }
 
     const topic = page.getByTestId(`discover-topic-${TOPIC}`)
     await expect(topic).toContainText('东营智能机器人体验季')
