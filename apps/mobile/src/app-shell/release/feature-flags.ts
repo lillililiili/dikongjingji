@@ -29,7 +29,6 @@ export type ReleaseFeatureKey =
   | 'SERVICE_ORDER'
   | 'PROSERVICE'
   | 'CONTENT'
-  | 'LIVE'
   | 'SUPPORT'
   | 'SETTINGS'
   | 'FAVORITE'

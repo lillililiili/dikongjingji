@@ -42,7 +42,7 @@ class OpsOrganizationControllerTest {
     private static OpsOrganizationDetailView detail() {
         return new OpsOrganizationDetailView(new OpsOrganizationView(ORG, "ORG-20261122-ABCDEF01", "黄河口教育装备（示例）",
                 OpsOrganizationType.PROVIDER, "370500", "东营市", "ACTIVE", OpsQualificationStatus.SUBMITTED, null, AT, "91370500EXAMPLE26X", false),
-                null, List.of(), List.of(), List.of(OpsGrantableRole.PROVIDER_OPERATOR, OpsGrantableRole.LIVE_HOST),
+                null, List.of(), List.of(), List.of(OpsGrantableRole.PROVIDER_OPERATOR),
                 OnboardingPorts.ProviderProfileStatus.NOT_OPENED);
     }
 
@@ -59,7 +59,7 @@ class OpsOrganizationControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.organization.cityName").value("东营市"))
                 .andExpect(jsonPath("$.qualification").isEmpty())
-                .andExpect(jsonPath("$.grantableRoles[1]").value("LIVE_HOST"));
+                .andExpect(jsonPath("$.grantableRoles[0]").value("PROVIDER_OPERATOR"));
         mockMvc.perform(post("/api/v1/ops/organizations").principal(OpsTestSupport.operator())
                         .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk());

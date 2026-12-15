@@ -10,18 +10,11 @@ export type ContentAuthorKind = 'PROVIDER' | 'MERCHANT' | 'PLATFORM'
 // The content channels of the server.
 export type ContentFeedChannel = 'RECOMMEND' | 'CASE' | 'KNOWLEDGE' | 'VIDEO'
 
-// 直播 uses the live module's own list and release switch.
-export type DiscoverChannel = ContentFeedChannel | 'LIVE'
+// The tabs of the discover page. 直播 was removed on 2026-12-15 and the 案例 tab with it: case
+// articles still come in 推荐 (and the server still answers channel CASE for older builds).
+export type DiscoverChannel = Exclude<ContentFeedChannel, 'CASE'>
 
-export const DISCOVER_LIVE_CHANNEL_ENABLED = false
-
-const ALL_DISCOVER_CHANNELS: readonly DiscoverChannel[] = ['RECOMMEND', 'VIDEO', 'LIVE', 'CASE', 'KNOWLEDGE']
-
-export function discoverChannels(liveEnabled: boolean = DISCOVER_LIVE_CHANNEL_ENABLED): readonly DiscoverChannel[] {
-  return ALL_DISCOVER_CHANNELS.filter((channel) => channel !== 'LIVE' || liveEnabled)
-}
-
-export const DISCOVER_CHANNELS: readonly DiscoverChannel[] = discoverChannels()
+export const DISCOVER_CHANNELS: readonly DiscoverChannel[] = ['RECOMMEND', 'VIDEO', 'KNOWLEDGE']
 
 export type ContentBlockType = 'PARAGRAPH' | 'HEADING' | 'FACTS' | 'STEPS' | 'LIST' | 'TIP' | 'NOTICE' | 'IMAGE'
 

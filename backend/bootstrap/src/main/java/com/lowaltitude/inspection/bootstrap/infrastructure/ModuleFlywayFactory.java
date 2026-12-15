@@ -126,14 +126,6 @@ public final class ModuleFlywayFactory {
                 true);
     }
 
-    public Flyway live(DataSource dataSource) {
-        return build(
-                dataSource,
-                "classpath:db/migration/live",
-                "flyway_history_live",
-                true);
-    }
-
     public Flyway favorite(DataSource dataSource) {
         return build(
                 dataSource,

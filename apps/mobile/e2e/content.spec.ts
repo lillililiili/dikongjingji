@@ -90,8 +90,8 @@ test.describe('发现页图文内容与专题', () => {
     await expect(page).toHaveURL(/#\/pages\/discover\/index/)
     await expect(page.getByTestId('root-tab-discover')).toHaveClass(/root-tab-bar__item--active/)
     await expect(page.getByTestId('discover-city')).toContainText('东营')
-    // 视频（1.2.0）排在推荐后面，直播（M20）在视频后面；live.spec.ts、content-video.spec.ts 各自覆盖。
-    await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '直播', '案例', '知识'])
+    // 视频（1.2.0）排在推荐后面，content-video.spec.ts 覆盖；直播和案例频道已于 2026-12-15 删除。
+    await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '知识'])
     await expect(page.getByTestId('discover-channel-recommend')).toHaveAttribute('aria-selected', 'true')
 
     const topic = page.getByTestId(`discover-topic-${TOPIC}`)
@@ -125,26 +125,19 @@ test.describe('发现页图文内容与专题', () => {
     await assertNoHorizontalOverflow(page)
   })
 
-  test('CNT-002 切换发现频道不请求活动列表，案例、知识显示图文', async ({ page }) => {
+  test('CNT-002 切换发现频道不请求活动列表，知识显示图文', async ({ page }) => {
     const activityLists: string[] = []
     page.on('request', (request) => {
       if (new URL(request.url()).pathname === '/api/v1/activities') activityLists.push(request.url())
     })
     await openDiscoverFromHome(page)
-    await expect(discover(page).getByRole('tab')).toHaveText(['推荐', '视频', '直播', '案例', '知识'])
+    await expect(discover(page).getByRole('tab')).toHaveText(['推荐', '视频', '知识'])
+    await expect(page.getByTestId('discover-channel-live')).toHaveCount(0)
+    await expect(page.getByTestId('discover-channel-case')).toHaveCount(0)
 
     await page.getByTestId('discover-channel-video').click()
     await expect(discover(page)).toHaveAttribute('data-channel', 'VIDEO')
     await expect(discover(page)).toHaveAttribute('data-state', 'ready')
-
-    await page.getByTestId('discover-channel-live').click()
-    await expect(page.getByTestId('live-channel')).toHaveAttribute('data-state', 'ready')
-
-    await page.getByTestId('discover-channel-case').click()
-    await expect(discover(page)).toHaveAttribute('data-channel', 'CASE')
-    await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(3)
-    await expect(page.getByTestId('discover-grid')).toHaveCount(0)
-    await expect(page.getByTestId('discover-note')).toContainText('案例由服务商提供')
 
     await page.getByTestId('discover-channel-knowledge').click()
     await expect(discover(page)).toHaveAttribute('data-channel', 'KNOWLEDGE')
@@ -167,16 +160,15 @@ test.describe('发现页图文内容与专题', () => {
 
     await page.getByTestId('discover-channel-knowledge').click()
     await expect(discover(page)).toHaveAttribute('data-state', 'loading')
-    await page.getByTestId('discover-channel-case').click()
+    await page.getByTestId('discover-channel-video').click()
     await expect(discover(page)).toHaveAttribute('data-state', 'ready')
-    await expect(discover(page)).toHaveAttribute('data-channel', 'CASE')
+    await expect(discover(page)).toHaveAttribute('data-channel', 'VIDEO')
     const knowledgeAnswered = page.waitForResponse((response) => response.url().includes('channel=KNOWLEDGE'))
     release()
     await knowledgeAnswered
     await page.waitForTimeout(200)
-    await expect(discover(page)).toHaveAttribute('data-channel', 'CASE')
-    await expect(page.getByTestId('discover-channel-case')).toHaveAttribute('aria-selected', 'true')
-    await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(3)
+    await expect(discover(page)).toHaveAttribute('data-channel', 'VIDEO')
+    await expect(page.getByTestId('discover-channel-video')).toHaveAttribute('aria-selected', 'true')
     await expect(article(page, KNOW_DRONE)).toHaveCount(0)
   })
 
@@ -387,7 +379,7 @@ test.describe('发现页视觉', () => {
       await tallShot(page, shot('Discover'))
 
       if (width !== 390) {
-        await expect(discover(page).getByRole('tab')).toHaveText(['推荐', '视频', '直播', '案例', '知识'])
+        await expect(discover(page).getByRole('tab')).toHaveText(['推荐', '视频', '知识'])
         await page.getByTestId('discover-channel-knowledge').click()
         await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(3)
         await assertNoHorizontalOverflow(page)

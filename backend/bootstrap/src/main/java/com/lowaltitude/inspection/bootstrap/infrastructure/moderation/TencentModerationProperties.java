@@ -6,7 +6,7 @@ import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * 腾讯云内容安全文本审核（platform.moderation.tencent.*，2026-11-30 上线决定）。live.comments.provider 或
+ * 腾讯云内容安全文本审核（platform.moderation.tencent.*，2026-11-30 上线决定）。
  * content.comments.provider 是 tencent 时用。密钥只走环境变量；toString 不输出 secretKey。
  *
  * <p>bizType 是控制台里配的审核策略，空表示用默认策略；reviewAsBlock 为 true 时审核结果 Review 也拦下。

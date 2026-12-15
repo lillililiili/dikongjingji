@@ -168,7 +168,6 @@ test.describe('机构工作台（运营端）', () => {
       ['rental-inquiries', '租赁询价'],
       ['rental-orders', '租赁订单'],
       ['conversations', '客户咨询'],
-      ['live-rooms', '直播间'],
       ['merchant-account', '收款账户'],
     ] as const
     await adminSignIn(page, MERCHANT, '/workbench/mall-orders')
@@ -192,8 +191,9 @@ test.describe('机构工作台（运营端）', () => {
       await noErrorAlert(page)
       await page.screenshot({ path: resolve(compareOutput, `provider-${path}.png`), fullPage: true })
     }
+    // 直播已于 2026-12-15 删除，原来的直播间地址不再是一个页面。
     await page.goto(`${ADMIN}/workbench/live-rooms`)
-    await expect(page.locator('body')).toContainText('没有权限')
+    await expect(page.locator('body')).toContainText('页面不存在')
   })
 
   test('ADM-WB-004 客户账号进不了运营端', async ({ page }) => {

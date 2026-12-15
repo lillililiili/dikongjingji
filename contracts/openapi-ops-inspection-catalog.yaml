@@ -4,7 +4,7 @@ info:
   version: "1.4.0"
   description: |-
     1.4.0（2026-12-11）：支持软删除已停用且名下无子类目和未删除巡检服务的类目（DELETE /api/v1/ops/inspection/categories/{categoryCode}，
-    错误码 OPS_INSPECTION_CATEGORY_NOT_DELETABLE，巡检迁移 V027），并支持软删除未上架或已下架且无未完结预约/订单、无关联内容与直播的巡检服务。
+    错误码 OPS_INSPECTION_CATEGORY_NOT_DELETABLE，巡检迁移 V027），并支持软删除未上架或已下架且无未完结预约/订单、无关联内容的巡检服务。
     1.3.0（2026-12-01）：运营可删除本后台新建、从未上架、未导入且没有业务引用的巡检服务草稿。保留改动记录，删除后沿用 DELETED 状态。
     1.2.0（2026-11-30）：运营端“批量导入”的 SERVICES 类（openapi-ops-import.yaml）可以写入巡检服务了，导入的服务按 ID
     新建或整份更新，每个服务记一条改动记录，动作为 IMPORT（巡检迁移 V022）。本契约的接口不变。

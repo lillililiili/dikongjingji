@@ -29,7 +29,7 @@ import {
   parseContentVideoFeedTarget,
   parseContentVideoTarget,
 } from '../navigation/content-routes'
-import { DISCOVER_CHANNELS, DISCOVER_LIVE_CHANNEL_ENABLED, discoverChannels } from '../domain/content'
+import { DISCOVER_CHANNELS } from '../domain/content'
 import { CITY, articleCard } from './content-fixtures'
 
 const contentSources = import.meta.glob('../**/*.{ts,vue}', {
@@ -205,10 +205,9 @@ describe('content preview gate', () => {
     ).toBe('custom')
   })
 
-  it('lists only content channels, inserting 直播 after 视频 when enabled', () => {
-    expect(DISCOVER_LIVE_CHANNEL_ENABLED).toBe(false)
-    expect(DISCOVER_CHANNELS).toEqual(['RECOMMEND', 'VIDEO', 'CASE', 'KNOWLEDGE'])
-    expect(discoverChannels(true)).toEqual(['RECOMMEND', 'VIDEO', 'LIVE', 'CASE', 'KNOWLEDGE'])
+  // 2026-12-15: 直播 and the 案例 tab are gone; case articles still come in 推荐.
+  it('lists 推荐, 视频 and 知识 only', () => {
+    expect(DISCOVER_CHANNELS).toEqual(['RECOMMEND', 'VIDEO', 'KNOWLEDGE'])
   })
 
   it('shows no view, play or read counts it has no source for', () => {

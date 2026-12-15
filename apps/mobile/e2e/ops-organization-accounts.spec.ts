@@ -12,7 +12,7 @@ async function login(page: Page, name: string, password: string) {
   expect((await authenticated).status()).toBe(200)
 }
 
-test('运营新建机构账号并更换角色，同一账号重新登录后菜单切换到直播主办', async ({ browser, request }) => {
+test('运营新建机构账号并收回角色，同一账号重新登录后进不了工作台（直播主办已随直播删除）', async ({ browser, request }) => {
   test.setTimeout(120_000)
   const operatorPassword = process.env.DEV_OPERATOR_PASSWORD
   test.skip(!operatorPassword || process.env.E2E_OPS_CONTENT_TEST !== '1', '需要隔离运营测试栈')
@@ -41,7 +41,7 @@ test('运营新建机构账号并更换角色，同一账号重新登录后菜�
     await create.getByRole('textbox', { name: '用户名' }).fill(loginName)
     await create.getByRole('textbox', { name: '显示名' }).fill('机构测试操作员')
     await expect(create.getByRole('checkbox', { name: /^服务商操作员/ })).toBeChecked()
-    await expect(create.getByRole('checkbox', { name: /^直播主办/ })).not.toBeChecked()
+    await expect(create.getByRole('checkbox', { name: /^直播主办/ })).toHaveCount(0)
     await create.getByRole('button', { name: '新建', exact: true }).click()
     const posted = ops.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/ops/organizations/' + orgId + '/accounts'
       && r.request().method() === 'POST')
@@ -61,22 +61,19 @@ test('运营新建机构账号并更换角色，同一账号重新登录后菜�
     await expect(staff.locator('.home .card[href="/workbench/live-rooms"]')).toHaveCount(0)
     await row.getByRole('button', { name: '改角色' }).click()
     const roles = ops.getByRole('dialog', { name: '修改角色：' + loginName, exact: true })
-    await roles.locator('label.el-checkbox').filter({ hasText: '直播主办' }).click()
+    await expect(roles.locator('label.el-checkbox').filter({ hasText: '直播主办' })).toHaveCount(0)
     await roles.locator('label.el-checkbox').filter({ hasText: '服务商操作员' }).click()
     await roles.getByRole('button', { name: '保存', exact: true }).click()
     await ops.locator('.el-message-box').getByRole('button', { name: '保存', exact: true }).click()
-    await expect(row).toContainText('直播主办')
     await expect(row).not.toContainText('服务商操作员')
     await staff.getByRole('button', { name: '退出', exact: true }).click()
     await staff.locator('.el-message-box').getByRole('button', { name: '退出', exact: true }).click()
     await staff.waitForURL(url => url.pathname === '/login')
-    await login(staff, loginName, password)
-    const roomMenu = staff.locator('.home .card[href="/workbench/live-rooms"]')
-    await expect(roomMenu).toBeVisible()
-    await expect(staff.locator('.home .card[href="/workbench/mall-orders"]')).toHaveCount(0)
-    const listed = staff.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/live-host/rooms' && r.request().method() === 'GET')
-    await roomMenu.click()
-    expect((await listed).status()).toBe(200)
+    await staff.locator('input[autocomplete="username"]').fill(loginName)
+    await staff.locator('input[autocomplete="current-password"]').fill(password)
+    await staff.locator('form').getByRole('button', { name: '登录', exact: true }).click()
+    await expect(staff.locator('body')).toContainText('没有运营端权限')
+    await expect(staff).toHaveURL(/\/login/)
   } finally {
     try {
       if (accountId) {

@@ -99,7 +99,7 @@ onMounted(() => {
 <template>
   <PageSection
     title="举报与反馈"
-    description="用户在“帮助与反馈”提交的意见、发现页视频评论和直播弹幕的举报。平台只协助沟通，不裁决，不承诺处理时限。"
+    description="用户在“帮助与反馈”提交的意见、发现页视频评论的举报。平台只协助沟通，不裁决，不承诺处理时限。"
     traced
   >
     <div class="toolbar">

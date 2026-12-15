@@ -17,8 +17,6 @@ export interface Tone {
 export const DISCOVER_CHANNEL_LABELS: Record<DiscoverChannel, string> = {
   RECOMMEND: '推荐',
   VIDEO: '视频',
-  LIVE: '直播',
-  CASE: '案例',
   KNOWLEDGE: '知识',
 }
 
@@ -27,16 +25,12 @@ export const DISCOVER_CHANNEL_LABELS: Record<DiscoverChannel, string> = {
 export const DISCOVER_CHANNEL_NOTES: Record<DiscoverChannel, string> = {
   RECOMMEND: '内容由城市运营、服务商和商家发布，按发布时间排序。',
   VIDEO: '点任意视频进入竖屏播放，上下切换下一条。',
-  LIVE: '平台内直播可互动、看讲解清单，直播间不收款。',
-  CASE: '案例由服务商提供，实际范围、周期和费用以报价方案为准。',
   KNOWLEDGE: '知识内容仅作入门参考，登记和飞行要求以主管部门的最新规定为准。',
 }
 
 export const DISCOVER_EMPTY_TEXT: Record<DiscoverChannel, string> = {
   RECOMMEND: '这个城市还没有发布内容',
   VIDEO: '这个城市还没有视频',
-  LIVE: '这个城市暂时没有直播',
-  CASE: '这个城市还没有案例',
   KNOWLEDGE: '还没有知识内容',
 }
 

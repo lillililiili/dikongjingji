@@ -111,8 +111,8 @@ record SupportCardDraft(String type, UUID refId, String title, String subtitle) 
 // ---- 运营端处理反馈（S3-1，契约 contracts/openapi-ops-feedback.yaml） ----
 
 /**
- * 举报的对象：VIDEO_COMMENT_REPORT 时 id 是评论、parentId 是视频；LIVE_COMMENT_REPORT 时 id 是弹幕、parentId 是直播间。
- * 运营端拿它调内容、直播模块已有的受权隐藏接口。
+ * 举报的对象：VIDEO_COMMENT_REPORT 时 id 是评论、parentId 是视频；LIVE_COMMENT_REPORT（旧记录）时 id 是弹幕、parentId 是直播间。
+ * 运营端拿它调内容模块已有的受权隐藏接口。
  */
 record SupportReportTargetView(UUID id, UUID parentId, String visibility, String text) {
 }

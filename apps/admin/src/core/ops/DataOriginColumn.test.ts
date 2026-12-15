@@ -34,7 +34,7 @@ describe('运营资源来源列', () => {
       { id: '1', origin: 'RECORDED_CREATION' },
     ])
     const view = mount(DataOriginColumn, {
-      global, props: { resource: 'LIVE', rowKey: 'id', items: [{ id: 1 }] },
+      global, props: { resource: 'COURSE', rowKey: 'id', items: [{ id: 1 }] },
     })
     await flushPromises()
     await view.get('button').trigger('click')

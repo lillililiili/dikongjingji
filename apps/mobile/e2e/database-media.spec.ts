@@ -4,15 +4,12 @@ import { testApi as api } from './support/test-stack'
 const city = '370500'
 const course = 'd7c00000-0000-4000-8000-000000000001'
 const video = 'f3200000-0000-4000-8000-000000000001'
-const room = 'f4000000-0000-4000-8000-000000000001'
 
 const cases = [
   { name: '课程试听', endpoint: '/api/v1/course-trials?courseId=' + course,
     route: '/pages/course/trial?courseId=' + course, play: 'course-trial-play' },
   { name: '发现视频', endpoint: '/api/v1/content/videos/' + video + '?cityCode=' + city,
     route: '/pages/content/video?videoId=' + video + '&cityCode=' + city, play: 'content-video-play' },
-  { name: '直播', endpoint: '/api/v1/live/rooms/' + room + '?cityCode=' + city,
-    route: '/pages/live/room?roomId=' + room + '&cityCode=' + city, play: null },
 ]
 
 for (const sample of cases) {

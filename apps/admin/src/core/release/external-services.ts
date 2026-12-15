@@ -4,4 +4,3 @@ function enabled(setting: string | undefined): boolean {
 }
 
 export const organizationSignupEnabled = enabled(import.meta.env.VITE_ADMIN_ORGANIZATION_SIGNUP_ENABLED)
-export const liveStreamingEnabled = enabled(import.meta.env.VITE_ADMIN_LIVE_STREAM_ENABLED)

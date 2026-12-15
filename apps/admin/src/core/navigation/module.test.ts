@@ -15,7 +15,7 @@ describe('菜单', () => {
       '商品与课程',
       '巡检与服务',
       '场馆与活动',
-      '内容与直播',
+      '发现内容',
       '商家与财务',
       '系统设置',
     ])
@@ -29,7 +29,7 @@ describe('菜单', () => {
       '商品管理', '课程管理',
       '巡检服务', '专业服务',
       '体验场馆', '赛事研学',
-      '首页轮播', '图文与视频', '直播管理',
+      '首页轮播', '图文与视频',
       '机构管理', '商家审核', '服务商审核', '收款商户号', '财务对账',
       '开通城市', '常用地点', '系统公告', '平台协议', '客服账号', '批量导入',
     ])
@@ -41,7 +41,7 @@ describe('菜单', () => {
     expect(buildMenu(ADMIN_MODULES, ['CUSTOMER'])).toEqual([])
   })
 
-  it('机构操作员（商家 / 服务商）按 4 个业务分组看到工作台菜单；直播主办多一项“我的直播间”', () => {
+  it('机构操作员（商家 / 服务商）按 4 个业务分组看到工作台菜单；旧的直播主办角色没有任何菜单', () => {
     const operator = buildMenu(ADMIN_MODULES, ['PROVIDER_OPERATOR'])
     expect(operator.map((group) => group.key)).toEqual(['WB_MALL', 'WB_SERVICE', 'WB_ENGAGE', 'WB_PROFILE'])
     expect(operator.map((group) => group.title)).toEqual(['商品与租赁', '巡检与服务', '活动与互动', '店铺与账户'])
@@ -54,9 +54,8 @@ describe('菜单', () => {
     expect(operator.flatMap((group) => group.items).every((item) => item.path.startsWith('/workbench/'))).toBe(true)
 
     const merchantHost = buildMenu(ADMIN_MODULES, ['PROVIDER_OPERATOR', 'LIVE_HOST'])
-    expect(merchantHost.flatMap((group) => group.items.map((item) => item.title))).toContain('我的直播间')
-    expect(buildMenu(ADMIN_MODULES, ['LIVE_HOST']).flatMap((group) => group.items.map((item) => item.title)))
-      .toEqual(['我的直播间'])
+    expect(merchantHost).toEqual(operator)
+    expect(buildMenu(ADMIN_MODULES, ['LIVE_HOST'])).toEqual([])
   })
 
   it('平台角色看不到机构工作台分组', () => {
@@ -129,7 +128,7 @@ describe('功能块登记', () => {
 describe('面包屑与菜单定位', () => {
   const groups = buildMenu(ADMIN_MODULES, ['PLATFORM_OPERATOR'])
 
-  it('平台协议按最长路径归属“系统设置 / 平台协议”，不被“内容与直播 / 图文与视频”前缀截胡', () => {
+  it('平台协议按最长路径归属“系统设置 / 平台协议”，不被“发现内容 / 图文与视频”前缀截胡', () => {
     const matched = matchMenuEntry(groups, '/content/agreements')
     expect(matched?.group.key).toBe('OPS_SYSTEM')
     expect(matched?.group.title).toBe('系统设置')
@@ -141,13 +140,13 @@ describe('面包屑与菜单定位', () => {
     ])
   })
 
-  it('图文与视频列表及下级编辑页仍归属“内容与直播 / 图文与视频”', () => {
+  it('图文与视频列表及下级编辑页仍归属“发现内容 / 图文与视频”', () => {
     expect(buildBreadcrumbs(groups, '/content', '图文与视频')).toEqual([
-      { title: '内容与直播' },
+      { title: '发现内容' },
       { title: '图文与视频' },
     ])
     expect(buildBreadcrumbs(groups, '/content/articles/new', '新建图文')).toEqual([
-      { title: '内容与直播' },
+      { title: '发现内容' },
       { title: '图文与视频', to: '/content' },
       { title: '新建图文' },
     ])

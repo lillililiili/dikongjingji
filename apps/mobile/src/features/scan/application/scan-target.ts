@@ -27,8 +27,6 @@ const PAGES: Record<string, { id: string; subject: string }> = {
   '/pages/content/article': { id: 'articleId', subject: '内容' },
   '/pages/content/topic': { id: 'topicId', subject: '专题' },
   '/pages/content/video': { id: 'videoId', subject: '视频' },
-  '/pages/live/room': { id: 'roomId', subject: '直播' },
-  '/pages/live/notice': { id: 'roomId', subject: '直播' },
 }
 
 function originOf(url: string): string | null {

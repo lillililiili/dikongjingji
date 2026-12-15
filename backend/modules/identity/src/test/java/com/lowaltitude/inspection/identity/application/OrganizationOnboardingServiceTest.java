@@ -118,8 +118,7 @@ class OrganizationOnboardingServiceTest {
 
         assertThat(created.created()).isTrue();
         assertThat(created.detail().organization().cityName()).isEqualTo("东营市");
-        assertThat(created.detail().grantableRoles()).containsExactly(OpsGrantableRole.PROVIDER_OPERATOR,
-                OpsGrantableRole.LIVE_HOST);
+        assertThat(created.detail().grantableRoles()).containsExactly(OpsGrantableRole.PROVIDER_OPERATOR);
         verify(mapper).insertOperation(ORG, "CREATE", "新建经营机构“黄河口教育装备（示例）”，城市 东营市（370500）", OPERATOR_ID,
                 "平台运营（示例）", AT);
 
@@ -348,22 +347,23 @@ class OrganizationOnboardingServiceTest {
         when(mapper.insertAccount(eq("hhk-ops"), eq("黄河口操作员"), anyString(), eq(ORG), eq(AT))).thenReturn(ACCOUNT);
         when(mapper.findAccounts(ORG)).thenReturn(List.of(new AccountRow(ACCOUNT, "hhk-ops", "黄河口操作员", "ACTIVE", AT)));
         when(mapper.findAccountRoles(eq(ORG), eq(List.of(ACCOUNT)))).thenReturn(List.of(
-                new AccountRoleRow(ACCOUNT, "LIVE_HOST"), new AccountRoleRow(ACCOUNT, "PROVIDER_OPERATOR")));
+                new AccountRoleRow(ACCOUNT, "PROVIDER_OPERATOR")));
 
         OpsAccountCreatedView created = service.createAccount(ORG, "hhk-ops", "黄河口操作员",
-                List.of("PROVIDER_OPERATOR", "live_host"), OPERATOR);
+                List.of("provider_operator"), OPERATOR);
 
         assertThat(created.initialPassword()).hasSize(12).matches("[A-HJ-NP-Za-km-np-z2-9]{12}")
                 .containsPattern("[A-Z]").containsPattern("[a-z]").containsPattern("[0-9]");
         assertThat(hashed).containsExactly(created.initialPassword());
-        assertThat(created.account().roles()).containsExactly("LIVE_HOST", "PROVIDER_OPERATOR");
+        assertThat(created.account().roles()).containsExactly("PROVIDER_OPERATOR");
         verify(mapper).insertMember(ORG, ACCOUNT, AT);
         verify(mapper).grantRole(ACCOUNT, "PROVIDER_OPERATOR", ORG);
-        verify(mapper).grantRole(ACCOUNT, "LIVE_HOST", ORG);
-        verify(mapper).insertOperation(eq(ORG), eq("ACCOUNT_CREATE"), eq("新建账号 hhk-ops（黄河口操作员），角色：服务商操作员、直播主办"),
+        verify(mapper).insertOperation(eq(ORG), eq("ACCOUNT_CREATE"), eq("新建账号 hhk-ops（黄河口操作员），角色：服务商操作员"),
                 eq(OPERATOR_ID), anyString(), eq(AT));
 
-        // 经营机构不能授客户角色；平台角色谁都不能授；登录名格式和占用。
+        // 经营机构不能授客户角色；平台角色谁都不能授；直播主办随直播删除（2026-12-15）不能再授；登录名格式和占用。
+        assertRejected(() -> service.createAccount(ORG, "hhk-two", "二号", List.of("LIVE_HOST"), OPERATOR),
+                Error.ROLE_NOT_GRANTABLE);
         assertRejected(() -> service.createAccount(ORG, "hhk-two", "二号", List.of("CUSTOMER"), OPERATOR),
                 Error.ROLE_NOT_GRANTABLE);
         assertRejected(() -> service.createAccount(ORG, "hhk-two", "二号", List.of("PLATFORM_OPERATOR"), OPERATOR),
@@ -393,14 +393,19 @@ class OrganizationOnboardingServiceTest {
         when(mapper.findAccountRoles(eq(ORG), eq(List.of(ACCOUNT))))
                 .thenReturn(List.of(new AccountRoleRow(ACCOUNT, "PROVIDER_OPERATOR")));
         when(mapper.revokeRole(ACCOUNT, "PROVIDER_OPERATOR", ORG)).thenReturn(1);
-        when(mapper.grantRole(ACCOUNT, "LIVE_HOST", ORG)).thenReturn(1);
 
-        service.replaceRoles(ORG, ACCOUNT, List.of("LIVE_HOST"), OPERATOR);
+        service.replaceRoles(ORG, ACCOUNT, List.of(), OPERATOR);
 
-        verify(mapper).grantRole(ACCOUNT, "LIVE_HOST", ORG);
+        verify(mapper, never()).grantRole(any(), any(), any());
         verify(mapper).revokeRole(ACCOUNT, "PROVIDER_OPERATOR", ORG);
         verify(mapper).bumpTokenVersion(ACCOUNT, AT);
-        verify(mapper).insertOperation(ORG, "ROLES_CHANGE", "账号 hhk-ops：授予 直播主办，收回 服务商操作员（需重新登录）",
+        verify(mapper).insertOperation(ORG, "ROLES_CHANGE", "账号 hhk-ops：收回 服务商操作员（需重新登录）",
+                OPERATOR_ID, "平台运营（示例）", AT);
+
+        when(mapper.findAccountRoles(eq(ORG), eq(List.of(ACCOUNT)))).thenReturn(List.of());
+        when(mapper.grantRole(ACCOUNT, "PROVIDER_OPERATOR", ORG)).thenReturn(1);
+        service.replaceRoles(ORG, ACCOUNT, List.of("PROVIDER_OPERATOR"), OPERATOR);
+        verify(mapper).insertOperation(ORG, "ROLES_CHANGE", "账号 hhk-ops：授予 服务商操作员（需重新登录）",
                 OPERATOR_ID, "平台运营（示例）", AT);
     }
 
@@ -408,8 +413,8 @@ class OrganizationOnboardingServiceTest {
     void revocationMustTakeEffectBeforeTheOperatorSeesSuccess() {
         existing("PROVIDER", "APPROVED");
         when(mapper.lockAccount(ORG, ACCOUNT)).thenReturn(new AccountRow(ACCOUNT, "hhk-ops", "操作员", "ACTIVE", AT));
-        when(mapper.findAccountRoles(ORG, List.of(ACCOUNT))).thenReturn(List.of(new AccountRoleRow(ACCOUNT, "LIVE_HOST")));
-        when(mapper.revokeRole(ACCOUNT, "LIVE_HOST", ORG)).thenReturn(0);
+        when(mapper.findAccountRoles(ORG, List.of(ACCOUNT))).thenReturn(List.of(new AccountRoleRow(ACCOUNT, "PROVIDER_OPERATOR")));
+        when(mapper.revokeRole(ACCOUNT, "PROVIDER_OPERATOR", ORG)).thenReturn(0);
 
         assertRejected(() -> service.replaceRoles(ORG, ACCOUNT, List.of(), OPERATOR), Error.VERSION_CONFLICT);
         verify(mapper, never()).bumpTokenVersion(any(), any());

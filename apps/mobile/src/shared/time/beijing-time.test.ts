@@ -4,7 +4,6 @@ import { formatActivityDateTime, formatActivityTime } from '../../features/activ
 import { formatContentDay } from '../../features/content/application/content-view'
 import { formatCommentTime } from '../../features/content/application/video-view'
 import { formatClock, formatMonthDayTime } from '../../features/inspection/presentation/shared/service-flow-format'
-import { scheduleChip } from '../../features/live/application/live-view'
 import { formatMessageTime } from '../../features/message/presentation/message-format'
 import { formatRentalInstant } from '../../features/rental/application/rental-format'
 import { formatTradeDateTime, formatTradeTime } from '../../features/trade/application/order-view'
@@ -57,8 +56,6 @@ describe('Beijing time on a phone in New York', () => {
 
   it('counts days to a live show and the date of an old comment by the Beijing day', () => {
     // 11/22 23:00 Beijing is 15:00 UTC on 11/22; now is 00:30 Beijing on 11/22: the same day.
-    expect(scheduleChip('2026-11-22T15:00:00Z', new Date(INSTANT))).toBe('今天开播')
-    expect(scheduleChip('2026-11-22T16:30:00Z', new Date(INSTANT))).toBe('明天开播')
     expect(formatCommentTime('2026-11-19T16:30:00Z', new Date(INSTANT))).toBe('11/20')
   })
 })

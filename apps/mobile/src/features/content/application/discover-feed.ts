@@ -23,8 +23,6 @@ export function createDiscoverFeedSource(apis: {
   const size = apis.pageSize ?? CONTENT_FEED_PAGE_SIZE
   return {
     async loadPage(channel, cityCode, page) {
-      // 直播 is the live module's list; while its tab is hidden nothing asks for it.
-      if (channel === 'LIVE') return { entries: [], hasMore: false, topics: [] }
       const feed = await apis.content.loadFeed(channel, cityCode, page, size)
       return {
         entries: feed.items,

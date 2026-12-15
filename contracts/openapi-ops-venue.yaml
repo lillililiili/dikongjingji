@@ -25,7 +25,7 @@ info:
     规则：
     - 新建成功返回 OFFLINE（未上线），旧草稿迁移为 OFFLINE。上线后为 PUBLISHED，客户可见；下线后已有预约仍可核销、取消。
     - POST 的 projects、devices 可省略；每个项目可带 sessionPlans。一次提交在同一事务内完成，任一部分校验失败则整单不写入。
-    - 删除从运营和机构列表移除场馆，客户不能再访问或预约；保留历史订单和核销数据。有未结预约，或仍被内容、专题、直播引用时返回 409。
+    - 删除从运营和机构列表移除场馆，客户不能再访问或预约；保留历史订单和核销数据。有未结预约，或仍被内容、专题引用时返回 409。
     - 上线前必填（422 OPS_PUBLISH_INCOMPLETE，details.missing 是缺的字段键，见 OpsVenuePublishField）：封面 coverUrl、
       营业时间 openingHours、至少一个启用的项目 projects、至少一场没开始的在售场次 sessions。详情的 publishMissing 随时给出
       现在还差什么。已上线的场馆改资料时封面和营业时间不能清掉、最后一个启用的项目不能停用（同样 422）。

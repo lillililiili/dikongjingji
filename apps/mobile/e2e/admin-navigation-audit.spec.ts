@@ -6,12 +6,12 @@ test.use({ trace: 'off', viewport: { width: 1366, height: 860 } })
 
 const support = ['/lookup/orders', '/lookup/users', '/support/conversations']
 const operator = [...support, '/activities', '/catalog/products', '/cities', '/cities/map-places', '/content',
-  '/content/agreements', '/courses', '/home-carousel', '/imports', '/inspection-services', '/live',
+  '/content/agreements', '/courses', '/home-carousel', '/imports', '/inspection-services',
   '/merchant-accounts', '/merchant-profiles', '/organizations', '/platform/support-accounts', '/pro-services',
   '/provider-profiles',
   '/reconciliation', '/system-notices', '/venues']
 const merchant = ['activities', 'activity-enrollments', 'activity-results', 'aftersales', 'conversations', 'courses',
-  'demands', 'inspection', 'inspection-services', 'live-rooms', 'mall-inquiries', 'mall-orders', 'merchant-account',
+  'demands', 'inspection', 'inspection-services', 'mall-inquiries', 'mall-orders', 'merchant-account',
   'merchant-profile', 'organization', 'pilots', 'pro-services', 'products', 'provider-profile', 'rental-inquiries',
   'rental-orders', 'service-orders', 'venue-bookings', 'venues'].map(name => '/workbench/' + name)
 

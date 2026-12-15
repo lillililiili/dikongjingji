@@ -86,11 +86,6 @@
         </dependency>
         <dependency>
             <groupId>com.lowaltitude</groupId>
-            <artifactId>live</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.lowaltitude</groupId>
             <artifactId>favorite</artifactId>
             <version>${project.version}</version>
         </dependency>

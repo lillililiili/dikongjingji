@@ -231,7 +231,7 @@ public class OrganizationImportService {
 
     private static String roleLabels(Collection<OpsGrantableRole> roles) {
         return String.join("、", roles.stream()
-                .map(role -> role == OpsGrantableRole.LIVE_HOST ? "直播主办" : "服务商操作员")
+                .map(role -> "服务商操作员")
                 .toList());
     }
 

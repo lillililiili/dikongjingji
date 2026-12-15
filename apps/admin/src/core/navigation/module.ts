@@ -25,7 +25,7 @@ export const MENU_GROUPS: ReadonlyArray<{ key: MenuGroupKey, title: string }> = 
   { key: 'OPS_MALL', title: '商品与课程' },
   { key: 'OPS_SERVICE', title: '巡检与服务' },
   { key: 'OPS_VENUE', title: '场馆与活动' },
-  { key: 'OPS_CONTENT', title: '内容与直播' },
+  { key: 'OPS_CONTENT', title: '发现内容' },
   { key: 'OPS_MERCHANT', title: '商家与财务' },
   { key: 'OPS_SYSTEM', title: '系统设置' },
   { key: 'WB_MALL', title: '商品与租赁' },
@@ -86,7 +86,7 @@ export function buildMenu(modules: readonly AdminModule[], accountRoles: readonl
 
 /**
  * 在全部可见分组里按最长路径前缀匹配当前路由所属的菜单项及其分组。
- * 例如 `/content/agreements`（系统设置 · 平台协议）不能被排在前面的 `/content`（内容与直播 · 图文与视频）截胡。
+ * 例如 `/content/agreements`（系统设置 · 平台协议）不能被排在前面的 `/content`（发现内容 · 图文与视频）截胡。
  */
 export function matchMenuEntry(
   groups: readonly MenuGroupView[],

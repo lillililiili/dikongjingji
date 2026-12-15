@@ -1,12 +1,12 @@
 /**
- * 运营端认的角色（身份模块：V001 PLATFORM_OPERATOR、PROVIDER_OPERATOR，V004 PLATFORM_SUPPORT，V006 LIVE_HOST）。
+ * 运营端认的角色（身份模块：V001 PLATFORM_OPERATOR、PROVIDER_OPERATOR，V004 PLATFORM_SUPPORT）。
+ * V006 的 LIVE_HOST（直播主办）随直播于 2026-12-15 删除，只留着在账号列表里显示旧授权。
  * 菜单和路由都按这些角色出。CUSTOMER 等别的角色进不了运营端。
  */
 export const ADMIN_ROLES = [
   'PLATFORM_OPERATOR',
   'PLATFORM_SUPPORT',
   'PROVIDER_OPERATOR',
-  'LIVE_HOST',
 ] as const
 
 export type AdminRole = (typeof ADMIN_ROLES)[number]
@@ -15,7 +15,7 @@ export const ROLE_LABELS: Record<string, string> = {
   PLATFORM_OPERATOR: '平台运营',
   PLATFORM_SUPPORT: '平台客服',
   PROVIDER_OPERATOR: '服务商操作员',
-  LIVE_HOST: '直播主办',
+  LIVE_HOST: '直播主办（已停用）',
   CUSTOMER: '客户',
 }
 

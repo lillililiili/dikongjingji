@@ -26,7 +26,7 @@ public interface ActivityOpsMapper {
               AND (CAST(#{status} AS varchar) IS NULL OR a.status = #{status})
             """;
 
-    // A draft or offline activity can be soft-deleted when free of unsettled enrollments/waitlists and active content/live links.
+    // A draft or offline activity can be soft-deleted when free of unsettled enrollments/waitlists and active content links.
     String DELETABLE = """
             (a.status IN ('DRAFT', 'OFFLINE')
              AND NOT EXISTS (
@@ -48,8 +48,6 @@ public interface ActivityOpsMapper {
                              WHERE i.item_type = 'ACTIVITY' AND i.item_id = a.id AND t.deleted_at IS NULL)
              AND NOT EXISTS (SELECT 1 FROM content_article_ref r JOIN content_article c ON c.id = r.article_id
                              WHERE r.ref_type = 'ACTIVITY' AND r.ref_id = a.id AND c.deleted_at IS NULL)
-             AND NOT EXISTS (SELECT 1 FROM live_room_item l JOIN live_room r ON r.id = l.room_id
-                             WHERE l.item_type = 'ACTIVITY' AND l.ref_id = a.id AND r.status <> 'ENDED')
             ) deletable
             """;
 

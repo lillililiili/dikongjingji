@@ -5,7 +5,7 @@ BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 
 WITH resource_types(kind) AS (
     VALUES ('PRODUCT'), ('ACTIVITY'), ('VENUE'), ('COURSE'), ('INSPECTION'),
-           ('CONTENT'), ('TOPIC'), ('PRO_SERVICE'), ('LIVE')
+           ('CONTENT'), ('TOPIC'), ('PRO_SERVICE')
 ), product_orders AS (
     SELECT product_id, order_id FROM trade_order_line
     UNION
@@ -34,8 +34,6 @@ SELECT s.id AS service_id, s.title, s.completed_count AS historical_completed_co
         WHERE r.service_id = s.id AND r.status = 'ACTIVE') AS verified_visible_reviews
 FROM inspection_service s ORDER BY s.id;
 
-SELECT id AS room_id, viewer_count, recorded_viewer_count, like_count, recorded_like_count,
-       comment_count, recorded_comment_count FROM live_room ORDER BY id;
 SELECT city_code, city_name, search_count, recorded_search_count FROM platform_city
 WHERE search_count > 0 OR recorded_search_count > 0 ORDER BY city_code;
 COMMIT;

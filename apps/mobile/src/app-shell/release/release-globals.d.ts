@@ -11,7 +11,6 @@ declare const __RELEASE_FEATURE_DEMAND__: boolean
 declare const __RELEASE_FEATURE_SERVICE_ORDER__: boolean
 declare const __RELEASE_FEATURE_PROSERVICE__: boolean
 declare const __RELEASE_FEATURE_CONTENT__: boolean
-declare const __RELEASE_FEATURE_LIVE__: boolean
 declare const __RELEASE_FEATURE_SUPPORT__: boolean
 declare const __RELEASE_FEATURE_SETTINGS__: boolean
 declare const __RELEASE_FEATURE_FAVORITE__: boolean

@@ -4,6 +4,8 @@ info:
   version: 1.9.0
   description: >-
     The signed-in account's in-app notifications (docs/redesign/03-App实现任务计划.md §15.4).
+    The live module (M20) was removed on 2026-12-15: LIVE_REMINDER and LIVE_ROOM stay in the enums only for notifications
+    already written; nothing writes new ones and the App no longer opens a page for them.
     1.9.0 adds SUPPORT_RECEPTION_ENDED when the platform closes a reception. It opens the original conversation
     and shares its single unread CUSTOMER_SERVICE notification with replies.
     Every route needs a login. The recipient is always the subject of the access token: there is

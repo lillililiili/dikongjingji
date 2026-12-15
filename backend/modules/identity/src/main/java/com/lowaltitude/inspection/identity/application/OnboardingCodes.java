@@ -52,13 +52,11 @@ enum OpsOrganizationAction {
  * 平台运营、平台客服这类平台角色不能在这里授。
  * <ul>
  *   <li>PROVIDER_OPERATOR 服务商操作员（经营机构的日常操作：报价、发货、核销、回复客服等受权接口）</li>
- *   <li>LIVE_HOST 直播主办（M20：开通直播权限）</li>
  *   <li>CUSTOMER 客户（企业客户的账号）</li>
  * </ul>
  */
 enum OpsGrantableRole {
     PROVIDER_OPERATOR(OpsOrganizationType.PROVIDER, true),
-    LIVE_HOST(OpsOrganizationType.PROVIDER, true),
     CUSTOMER(OpsOrganizationType.CUSTOMER, false);
 
     private final OpsOrganizationType organizationType;

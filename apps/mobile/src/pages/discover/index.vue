@@ -9,7 +9,6 @@ import {
   buildContentTopicUrl,
   buildContentVideoFeedUrl,
 } from '@/features/content/navigation/content-routes'
-import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspection-routes'
 import { SEARCH_PRE_PATH } from '@/features/search/navigation/search-routes'
 import ContentDiscoverPage from '@/features/content/presentation/discover/ContentDiscoverPage.vue'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
@@ -43,16 +42,6 @@ function openTopic(topicId: string, cityCode: string): void {
   uni.navigateTo({ url: buildContentTopicUrl(topicId, cityCode) })
 }
 
-// 直播 (M20): a live room, a preview page or a replay, by the route the live feature built.
-function openUrl(url: string): void {
-  uni.navigateTo({ url })
-}
-
-// 提醒我 without a login: sign in, then land on that room's preview page.
-function openLogin(returnUrl: string): void {
-  uni.navigateTo({ url: buildInspectionLoginUrl(returnUrl) })
-}
-
 onShow(() => {
   if (!CONTENT_PREVIEW_ENABLED) return
   restoreDefaultCity()
@@ -72,8 +61,6 @@ onReachBottom(() => {
       @open-article="openArticle"
       @open-video="openVideo"
       @open-topic="openTopic"
-      @open-url="openUrl"
-      @login="openLogin"
       @search="openSearch"
     />
     <view v-else class="platform-page-unavailable">

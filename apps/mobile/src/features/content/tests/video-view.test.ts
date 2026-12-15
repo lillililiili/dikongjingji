@@ -226,7 +226,7 @@ describe('video view', () => {
 })
 
 describe('discover video channel', () => {
-  it('reads 视频 from the content feed as a waterfall and never asks for the hidden 直播', async () => {
+  it('reads 视频 from the content feed as a waterfall', async () => {
     const calls: string[] = []
     const feed: ContentFeedPage = {
       hasMore: false,
@@ -241,10 +241,8 @@ describe('discover video channel', () => {
     const videos = await source.loadPage('VIDEO', CITY, 1)
     expect(calls).toEqual(['VIDEO'])
     expect(videos.entries).toEqual(feed.items)
-    expect(await source.loadPage('LIVE', CITY, 1)).toEqual({ entries: [], hasMore: false, topics: [] })
-    expect(calls).toEqual(['VIDEO'])
     expect(isWaterfallChannel('VIDEO')).toBe(true)
     expect(isWaterfallChannel('RECOMMEND')).toBe(true)
-    expect(isWaterfallChannel('CASE')).toBe(false)
+    expect(isWaterfallChannel('KNOWLEDGE')).toBe(false)
   })
 })

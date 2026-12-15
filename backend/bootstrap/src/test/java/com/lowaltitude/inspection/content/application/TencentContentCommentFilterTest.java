@@ -40,9 +40,9 @@ class TencentContentCommentFilterTest {
         String yaml = java.nio.file.Files.readString(java.nio.file.Path.of("src", "main", "resources",
                 "application.yml"), StandardCharsets.UTF_8);
         assertThat(yaml).contains("provider: ${CONTENT_COMMENT_PROVIDER:none}",
-                "provider: ${LIVE_COMMENT_PROVIDER:none}",
                 "secret-id: ${PLATFORM_MODERATION_TENCENT_SECRET_ID:}",
-                "review-as-block: ${PLATFORM_MODERATION_REVIEW_AS_BLOCK:true}",
-                "callback-key: ${LIVE_TENCENT_CALLBACK_KEY:}");
+                "review-as-block: ${PLATFORM_MODERATION_REVIEW_AS_BLOCK:true}")
+                // 直播（M20）已于 2026-12-15 删除，配置里不再有直播的服务商和密钥。
+                .doesNotContain("LIVE_COMMENT_PROVIDER", "LIVE_TENCENT_");
     }
 }
