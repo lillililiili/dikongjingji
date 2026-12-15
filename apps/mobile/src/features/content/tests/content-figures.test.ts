@@ -1,7 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { compileScript, parse } from '@vue/compiler-sfc'
+import { createPinia, setActivePinia } from 'pinia'
+import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import { describe, expect, it, vi } from 'vitest'
+import * as Vue from 'vue'
 
+import { useCurrentCityStore } from '../../../shared/city/state/current-city'
+import { ApiRequestError } from '../../../shared/http/public-api-request'
+import * as contentView from '../application/content-view'
 import { articleFigures } from '../application/content-view'
-import type { ContentBlock } from '../domain/content'
+import type { ContentArticle, ContentBlock } from '../domain/content'
+import * as contentRoutes from '../navigation/content-routes'
+import articlePageSource from '../presentation/article/ContentArticlePage.vue?raw'
 
 function image(url: string | null, caption: string | null = '围墙外侧由无人机补充巡查，机器狗负责地面路线'): ContentBlock {
   return { type: 'IMAGE', text: null, items: [], image: { url, alt: '无人机在园区上空巡查', caption } }
@@ -15,5 +24,80 @@ describe('正文配图（1.3.0，画板 ContentArticle）', () => {
       null, null, { url: 'https://cdn.example/b.png', alt: '无人机在园区上空巡查', caption: null },
     ])
     expect(articleFigures({ blocks: [] })).toEqual([])
+  })
+
+  it('wires both cover and body IMAGE blocks into the shared photo viewer album on ContentArticlePage', async () => {
+    expect(articlePageSource).toContain('openFigure(index)')
+    expect(articlePageSource).toContain('data-testid="content-article-figure-image"')
+
+    setActivePinia(createPinia())
+    const openPhotoViewer = vi.fn()
+    const sampleArticle: ContentArticle = {
+      articleId: 'f3000000-0000-4000-8000-000000000001',
+      kind: 'CASE',
+      title: '一台机器狗如何完成园区夜间巡逻',
+      author: { kind: 'PROVIDER', organizationId: 'f2000000-0000-4000-8000-000000000001', name: '鹰眼智能巡检' },
+      sponsored: false,
+      cityCode: '370500',
+      coverImage: { url: 'https://cdn.example/cover.webp', alt: '封面图' },
+      video: null,
+      sample: true,
+      publishedAt: '2026-11-23T02:00:00Z',
+      blocks: [
+        steps,
+        image('https://cdn.example/fig1.jpg', '围墙外侧由无人机补充巡查，机器狗负责地面路线'),
+        image(null, '空图不进相册'),
+        image('https://cdn.example/fig2.jpg', null),
+      ],
+      refs: [],
+    }
+
+    const compiled = compileScript(parse(articlePageSource, { filename: 'ContentArticlePage.vue' }).descriptor, {
+      id: 'content-article-photo-test',
+    })
+    const js = transpileModule(compiled.content, {
+      compilerOptions: { esModuleInterop: true, module: ModuleKind.CommonJS, target: ScriptTarget.ES2020 },
+    }).outputText
+
+    const deps: Record<string, unknown> = {
+      vue: Vue,
+      '@/features/favorite/application/favorite-preview': { FAVORITE_PREVIEW_ENABLED: true },
+      '@/features/favorite/presentation/FavoriteButton.vue': {},
+      '@/shared/city/state/current-city': { useCurrentCityStore },
+      '@/shared/http/public-api-request': { ApiRequestError },
+      '@/features/place/application/place-preview': { PLACE_PREVIEW_ENABLED: true },
+      '@/shared/photo/photo-viewer': { openPhotoViewer },
+      '@/shared/share/ShareSheet.vue': {},
+      '@/shared/ui/AppHeadBacking.vue': {},
+      '@/shared/ui/LineIcon.vue': {},
+      '../../application/content-refs': { resolveContentRefs: () => Promise.resolve([]) },
+      '../../application/content-view': contentView,
+      '../../data/content-api-client': { contentApi: { loadArticle: () => Promise.resolve(sampleArticle) } },
+      '../../data/content-linked-apis': { contentLinkedApis: {} },
+      '../../navigation/content-routes': contentRoutes,
+    }
+    const mod = { exports: {} as { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } }
+    new Function('module', 'exports', 'require', js)(mod, mod.exports, (id: string) => deps[id])
+    const bindings = mod.exports.default?.setup?.(
+      { articleId: sampleArticle.articleId, cityCode: '370500' },
+      { emit: () => undefined, expose: () => undefined },
+    ) as { openCover(): void; openFigure(index: number): void }
+
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    bindings.openCover()
+    expect(openPhotoViewer).toHaveBeenLastCalledWith({
+      title: '一台机器狗如何完成园区夜间巡逻',
+      subtitle: '鹰眼智能巡检',
+      startIndex: 0,
+      photos: [
+        { url: 'https://cdn.example/cover.webp', alt: '封面图', tag: '' },
+        { url: 'https://cdn.example/fig1.jpg', alt: '无人机在园区上空巡查', tag: '', note: '围墙外侧由无人机补充巡查，机器狗负责地面路线' },
+        { url: 'https://cdn.example/fig2.jpg', alt: '无人机在园区上空巡查', tag: '', note: undefined },
+      ],
+    })
+
+    bindings.openFigure(3)
+    expect(openPhotoViewer).toHaveBeenLastCalledWith(expect.objectContaining({ startIndex: 2 }))
   })
 })
