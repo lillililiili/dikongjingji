@@ -26,6 +26,9 @@ describe('InspectionServiceEditPage 服务项目与详情', () => {
       await flushPromises()
       const editors = wrapper.findAllComponents(InspectionItemTagEditor)
       expect(editors).toHaveLength(6)
+      const methods = wrapper.findAll('.el-form-item').find(row => row.text().includes('巡检方式'))!
+      expect(methods.findAll('.el-checkbox').map(box => box.text())).toEqual(['机器人', '无人机'])
+      expect(wrapper.text()).not.toContain('含巡检报告')
       const placeholders = wrapper.findAll('input').map((input) => input.attributes('placeholder') ?? '')
       expect(placeholders.some((text) => text.includes('说明（选填）'))).toBe(false)
       expect(placeholders.some((text) => text.includes('图标键'))).toBe(false)

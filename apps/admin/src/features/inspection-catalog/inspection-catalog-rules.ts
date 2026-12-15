@@ -140,7 +140,7 @@ export const ITEM_SECTIONS: ReadonlyArray<ItemSectionMeta> = [
     max: LIMITS.sectionItems,
     titleMax: LIMITS.detailItemTitle,
     requiredForPublish: true,
-    hint: '展示在 App 详情页「交付成果」卡片（保存后可在下方绑定交付样图）',
+    hint: '展示在 App「交付成果」。报告类交付物请在名称中写明“报告”，方便客户筛选。保存后可绑定交付样图。',
     placeholder: '输入交付物名称后回车添加，如“巡检分析报告”',
     presets: ['巡检分析报告', '缺陷定位清单', '高清巡检原图', '热成像测温图'],
   },
@@ -188,7 +188,6 @@ export interface InspectionServiceForm {
   cancellationNote: string
   availability: InspectionAvailability | ''
   primaryAction: InspectionPrimaryAction | ''
-  includesReport: boolean
   serviceMethods: InspectionServiceMethod[]
   cityCodes: string[]
   bookingItems: ItemRow[]
@@ -214,7 +213,6 @@ export function emptyForm(): InspectionServiceForm {
     cancellationNote: '',
     availability: 'RESERVABLE',
     primaryAction: 'RESERVE',
-    includesReport: false,
     serviceMethods: [],
     cityCodes: [],
     bookingItems: [],
@@ -246,7 +244,6 @@ export function formFromDetail(detail: OpsInspectionService): InspectionServiceF
     cancellationNote: detail.cancellationNote ?? '',
     availability: detail.availability ?? '',
     primaryAction: detail.primaryAction ?? '',
-    includesReport: detail.includesReport,
     serviceMethods: [...detail.serviceMethods],
     cityCodes: detail.cities.map((city) => city.cityCode),
     bookingItems: rows(detail.bookingItems),
@@ -289,6 +286,7 @@ export function toRequest(form: InspectionServiceForm): { request: InspectionSer
     return list.map((row) => ({ code: blank(row.code), title: row.title.trim(), description: blank(row.description),
       iconKey: blank(row.iconKey) }))
   }
+  const deliverables = items('deliverables')
   const request: InspectionServiceRequest = {
     providerId: blank(form.providerId),
     title: form.title.trim(),
@@ -303,14 +301,14 @@ export function toRequest(form: InspectionServiceForm): { request: InspectionSer
     cancellationNote: blank(form.cancellationNote),
     availability: form.availability || null,
     primaryAction: form.primaryAction || null,
-    includesReport: form.includesReport,
+    includesReport: deliverables.some(({ title }) => title.includes('报告') && !/(?:不含|不包含|不提供|无需).*报告/.test(title)),
     serviceMethods: [...form.serviceMethods],
     cityCodes: [...form.cityCodes],
     bookingItems: items('bookingItems'),
     priceFactors: items('priceFactors'),
     capabilities: items('capabilities'),
     processSteps: items('processSteps'),
-    deliverables: items('deliverables'),
+    deliverables,
     guarantees: items('guarantees'),
   }
   return { request, problems }

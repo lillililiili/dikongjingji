@@ -32,6 +32,29 @@ function recordingClient() {
 }
 
 describe('巡检服务表单', () => {
+  it('报告筛选只取决于当前交付物，添加、改名和删除后重新计算', () => {
+    const form = emptyInspectionForm()
+    form.cityCodes = ['370500']
+    form.serviceMethods = ['ROBOT', 'UAV']
+    form.processSteps = [{ code: '', title: '报告交付', description: '', iconKey: '' }]
+    const item = { code: '', title: '缺陷定位清单', description: '见报告', iconKey: '' }
+    form.deliverables = [item]
+    const request = () => inspectionRequest(form).request
+    expect(request().includesReport).toBe(false)
+    const report = { ...item, title: '巡检分析报告' }
+    form.deliverables.push(report)
+    expect(request().includesReport).toBe(true)
+    report.title = '高清巡检原图'
+    expect(request().includesReport).toBe(false)
+    report.title = '影像包（不含巡检报告）'
+    expect(request().includesReport).toBe(false)
+    report.title = '无人机巡检报告（PDF）'
+    expect(request().includesReport).toBe(true)
+    form.deliverables.pop()
+    expect(request().includesReport).toBe(false)
+    expect(request().serviceMethods).toEqual(['ROBOT', 'UAV'])
+  })
+
   it('起步价写元提交分，单位编码转大写，按项目报价时不带金额和单位', () => {
     const form = emptyInspectionForm()
     Object.assign(form, {
@@ -67,7 +90,7 @@ describe('巡检服务表单', () => {
     expect(problems.bookingItems).toContain('没写名称')
   })
 
-  it('详情读回表单再提交，内容不变（已有项带回原编码）', () => {
+  it('编辑保留已有项目编码，按交付物纠正旧的报告标记', () => {
     const detail: OpsInspectionService = {
       serviceId: 's-1', serviceNo: 'INS-SVC-1', status: 'ACTIVE', version: 3, updatedAt: '2026-11-23T02:00:00Z',
       providerId: 'p-1', providerName: '鹰眼', title: '电力巡检', summary: '高精度', categoryCode: 'POWER',
@@ -79,6 +102,11 @@ describe('巡检服务表单', () => {
       priceFactors: [], capabilities: [], processSteps: [], deliverables: [], guarantees: [], completedCount: 8,
     }
     const { request } = inspectionRequest(inspectionFormFromDetail(detail))
+    expect(request.includesReport).toBe(false)
+    const updated = inspectionFormFromDetail({ ...detail, includesReport: false, deliverables: [
+      { code: 'D1', title: '巡检报告', description: null, iconKey: null },
+    ] })
+    expect(inspectionRequest(updated).request.includesReport).toBe(true)
     expect(request.startingAmountMinor).toBe(69900)
     expect(request.bookingItems).toEqual([{ code: 'POWER_LINE', title: '杆塔', description: null, iconKey: 'tower' }])
     expect(request.cityCodes).toEqual(['370500'])
