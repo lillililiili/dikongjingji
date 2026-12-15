@@ -231,6 +231,8 @@ export function articleForm(article?: OpsArticle | null): ArticleForm {
   }
 }
 
+export const DEFAULT_VIDEO_DURATION_SECONDS = 60
+
 export function videoForm(video?: OpsVideo | null): VideoForm {
   return {
     title: video?.title ?? '',
@@ -238,7 +240,7 @@ export function videoForm(video?: OpsVideo | null): VideoForm {
     cityCode: video?.cityCode ?? '',
     coverUrl: video?.coverUrl ?? '',
     sample: video?.sample ?? false,
-    durationSeconds: video?.durationSeconds ?? 60,
+    durationSeconds: video?.durationSeconds ?? DEFAULT_VIDEO_DURATION_SECONDS,
     orientation: video?.orientation ?? 'PORTRAIT',
     playUrl: video?.playUrl ?? '',
     caption: video?.caption ?? '',
@@ -540,4 +542,25 @@ export function beijingToIso(value: string): string | null {
 export function formatDuration(seconds: number): string {
   const minutes = Math.floor(seconds / 60)
   return `${minutes}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/** 将新上传或新粘贴视频探测到的真实秒数与宽高回填到视频表单（钳制在 1–3600 秒，宽高有效时同步横竖屏）。 */
+export function applyProbedVideoMeta(
+  form: Pick<VideoForm, 'durationSeconds' | 'orientation'>,
+  meta: { duration: number, width: number, height: number },
+): void {
+  if (Number.isFinite(meta.duration) && meta.duration > 0) {
+    form.durationSeconds = Math.min(LIMITS.videoSeconds, Math.max(1, Math.round(meta.duration)))
+  }
+  if (meta.width > 0 && meta.height > 0) {
+    form.orientation = meta.width > meta.height ? 'LANDSCAPE' : 'PORTRAIT'
+  }
+}
+
+/** 清除已选视频地址时，将时长与画面方向重置回初始默认值（60 秒、竖屏）。 */
+export function resetClearedVideoMeta(
+  form: Pick<VideoForm, 'durationSeconds' | 'orientation'>,
+): void {
+  form.durationSeconds = DEFAULT_VIDEO_DURATION_SECONDS
+  form.orientation = 'PORTRAIT'
 }

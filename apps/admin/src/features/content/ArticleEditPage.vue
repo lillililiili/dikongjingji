@@ -158,7 +158,7 @@ onMounted(() => {
           <BlockEditor :blocks="form.blocks" />
         </el-form-item>
         <el-form-item label="内容中提到">
-          <RefsEditor :refs="form.refs" />
+          <RefsEditor :refs="form.refs" :city-code="form.cityCode" :city-required="form.kind === 'CASE'" />
         </el-form-item>
       </el-form>
     </div>
