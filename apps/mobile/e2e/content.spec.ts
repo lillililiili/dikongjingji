@@ -288,6 +288,7 @@ test.describe('发现页图文内容与专题', () => {
     test.skip(!buyer, 'needs the development backend with dev-customer')
     await signIn(page, buyer as Session)
     await openArticle(page, CASE_DOG)
+    await expect(page.getByTestId('content-article-meta')).toHaveText(/^\d{2}\/\d{2} 发布 · 东营$/)
 
     await page.getByTestId('content-article-share').click()
     const sheet = page.getByTestId('share-sheet')

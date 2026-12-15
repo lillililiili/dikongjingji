@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
+import type { LineIconName } from '@/shared/ui/line-icons'
 
 import { COMPARE_BLOCKED_MESSAGES, MAX_COMPARE_ITEMS, type CompareSelection } from '../application/compare-selection'
 import {
@@ -11,7 +12,13 @@ import {
   resolveFavoritePicture,
 } from '../application/favorite-targets'
 import type { FavoritesListState } from '../application/favorites-list'
-import { FAVORITE_GROUPS, FAVORITE_GROUP_LABELS, type FavoriteGroup, type FavoriteItem } from '../domain/favorite'
+import {
+  FAVORITE_GROUPS,
+  FAVORITE_GROUP_LABELS,
+  type FavoriteGroup,
+  type FavoriteItem,
+  type FavoriteTargetType,
+} from '../domain/favorite'
 import CompareBar from './CompareBar.vue'
 import CompareCheck from './CompareCheck.vue'
 
@@ -37,6 +44,14 @@ const emit = defineEmits<{
 // The board's icons: the arm drawn on a product without a picture, the empty heart, the toast's info.
 const PRODUCT_PLACEHOLDER = 'M5 21h10M10 21v-3M7 18h6M10 18L7 10l8-4M15 6l3 1.5M15 6l1.5-3M5.4 10a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0'
 const EMPTY_HEART = 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z'
+const TARGET_FALLBACKS: Record<FavoriteTargetType, { icon?: LineIconName; lines: readonly string[]; goneTag: string; goneNote: string }> = {
+  PRODUCT: { lines: ['商品图', '待授权素材'], goneTag: '已下架', goneNote: '不能查看详情或购买' },
+  INSPECTION_SERVICE: { icon: 'service', lines: ['巡检服务'], goneTag: '暂不可用', goneNote: '已下架，或当前城市不提供' },
+  PRO_SERVICE: { icon: 'service', lines: ['专业服务'], goneTag: '暂不可用', goneNote: '已下架，或当前城市不提供' },
+  ACTIVITY: { icon: 'calendar', lines: ['活动'], goneTag: '暂不可报', goneNote: '已下线，或不在当前城市举办' },
+  VENUE: { icon: 'venue', lines: ['场馆'], goneTag: '暂不可约', goneNote: '已下线，或不在当前城市开放' },
+  CONTENT: { icon: 'doc', lines: ['内容'], goneTag: '暂不可看', goneNote: '已下线，或不在当前城市展示' },
+}
 
 const tabs = computed(() => FAVORITE_GROUPS.map((group) => ({
   group,
@@ -49,6 +64,7 @@ const rows = computed(() => props.state.list.items.map((item) => ({
   item,
   key: `${item.targetType}:${item.targetId}`,
   picture: resolveFavoritePicture(item),
+  fallback: TARGET_FALLBACKS[item.targetType],
   price: formatFavoritePrice(item.price),
   comparable: props.state.group === 'GOODS' && item.available && item.productCategory !== null,
   picked: props.compare.isPicked(item.targetId),
@@ -138,9 +154,14 @@ function toggleCompare(item: FavoriteItem): void {
                 lazy-load
               />
               <view v-else class="favorite-card__placeholder">
-                <LineIcon :d="PRODUCT_PLACEHOLDER" :size="28" :stroke-width="1.5" color="#91a0b4" />
-                <text>商品图</text>
-                <text>待授权素材</text>
+                <LineIcon
+                  :name="row.fallback.icon"
+                  :d="row.fallback.icon ? undefined : PRODUCT_PLACEHOLDER"
+                  :size="28"
+                  :stroke-width="1.5"
+                  color="#91a0b4"
+                />
+                <text v-for="line in row.fallback.lines" :key="line">{{ line }}</text>
               </view>
             </view>
             <view class="favorite-card__copy">
@@ -154,8 +175,8 @@ function toggleCompare(item: FavoriteItem): void {
                 <text v-if="row.item.tag" class="favorite-card__tag">{{ row.item.tag }}</text>
               </template>
               <template v-else>
-                <text class="favorite-card__gone-tag">已下架</text>
-                <text class="favorite-card__gone-note">不能查看详情或购买</text>
+                <text class="favorite-card__gone-tag">{{ row.fallback.goneTag }}</text>
+                <text class="favorite-card__gone-note">{{ row.fallback.goneNote }}</text>
               </template>
             </view>
           </view>
