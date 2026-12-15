@@ -1,0 +1,130 @@
+import type { ContentImage, ContentVideoOrientation } from '../domain/content'
+import { toImage } from './content-api'
+
+// contracts/openapi-content.yaml 1.6.0: a signed-in user uploads an MP4 (and maybe a cover),
+// submits it for review, follows it in 我的发布 and can delete it. Every call needs a login.
+
+export type VideoSubmissionStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'
+
+export interface VideoSubmission {
+  submissionId: string
+  status: VideoSubmissionStatus
+  cityCode: string
+  title: string
+  caption: string | null
+  coverImage: ContentImage | null
+  durationSeconds: number
+  orientation: ContentVideoOrientation
+  rejectReason: string | null
+  videoId: string | null
+  submittedAt: string
+  reviewedAt: string | null
+}
+
+export interface VideoSubmissionPage {
+  total: number
+  hasMore: boolean
+  items: VideoSubmission[]
+}
+
+export interface VideoSubmissionDraft {
+  cityCode: string
+  title: string
+  caption: string | null
+  videoUrl: string
+  coverUrl: string | null
+  durationSeconds: number
+  orientation: ContentVideoOrientation
+}
+
+type JsonRequest = <T>(input: {
+  url: string
+  method: 'GET' | 'POST' | 'DELETE'
+  data?: unknown
+  headers?: Record<string, string>
+}) => Promise<T>
+
+// uni.uploadFile: the file goes in the multipart "file" field.
+export type MediaUploader = (input: { url: string; filePath: string; headers: Record<string, string> }) => Promise<unknown>
+
+interface SubmissionDto {
+  submissionId: string
+  status: VideoSubmissionStatus
+  cityCode: string
+  title: string
+  caption: string | null
+  coverImage: { url: string; alt: string } | null
+  durationSeconds: number
+  orientation: ContentVideoOrientation
+  rejectReason: string | null
+  videoId: string | null
+  submittedAt: string
+  reviewedAt: string | null
+}
+
+const STATUSES: readonly VideoSubmissionStatus[] = ['PENDING', 'APPROVED', 'REJECTED', 'REMOVED']
+
+export function toVideoSubmission(dto: SubmissionDto): VideoSubmission {
+  return {
+    submissionId: dto.submissionId,
+    status: STATUSES.includes(dto.status) ? dto.status : 'PENDING',
+    cityCode: dto.cityCode,
+    title: dto.title?.trim() || '视频',
+    caption: dto.caption?.trim() || null,
+    coverImage: toImage(dto.coverImage),
+    durationSeconds: Math.max(0, Math.floor(dto.durationSeconds || 0)),
+    orientation: dto.orientation === 'LANDSCAPE' ? 'LANDSCAPE' : 'PORTRAIT',
+    rejectReason: dto.rejectReason?.trim() || null,
+    videoId: dto.videoId || null,
+    submittedAt: dto.submittedAt,
+    reviewedAt: dto.reviewedAt || null,
+  }
+}
+
+export interface VideoSubmissionApi {
+  upload(filePath: string, accessToken: string): Promise<string>
+  submit(draft: VideoSubmissionDraft, idempotencyKey: string, accessToken: string): Promise<VideoSubmission>
+  mine(page: number, size: number, accessToken: string): Promise<VideoSubmissionPage>
+  withdraw(submissionId: string, accessToken: string): Promise<void>
+}
+
+export function createVideoSubmissionApi(request: JsonRequest, uploader: MediaUploader): VideoSubmissionApi {
+  const auth = (accessToken: string) => ({ Authorization: `Bearer ${accessToken}` })
+  return {
+    async upload(filePath, accessToken) {
+      const dto = await uploader({ url: '/api/v1/content/video-uploads', filePath, headers: auth(accessToken) }) as { url?: unknown }
+      if (typeof dto?.url !== 'string' || !dto.url) throw new Error('上传结果无法识别')
+      return dto.url
+    },
+
+    async submit(draft, idempotencyKey, accessToken) {
+      return toVideoSubmission(await request<SubmissionDto>({
+        method: 'POST',
+        url: '/api/v1/content/video-submissions',
+        data: draft,
+        headers: { ...auth(accessToken), 'Idempotency-Key': idempotencyKey },
+      }))
+    },
+
+    async mine(page, size, accessToken) {
+      const dto = await request<{ total?: number; hasMore?: boolean; items?: SubmissionDto[] }>({
+        method: 'GET',
+        url: `/api/v1/content/video-submissions/mine?page=${page}&size=${size}`,
+        headers: auth(accessToken),
+      })
+      return {
+        total: typeof dto.total === 'number' ? dto.total : 0,
+        hasMore: dto.hasMore === true,
+        items: (dto.items ?? []).map(toVideoSubmission),
+      }
+    },
+
+    async withdraw(submissionId, accessToken) {
+      await request({
+        method: 'DELETE',
+        url: `/api/v1/content/video-submissions/${encodeURIComponent(submissionId)}`,
+        headers: auth(accessToken),
+      })
+    },
+  }
+}

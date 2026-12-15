@@ -36,6 +36,7 @@ export const VIDEO_AUTHOR_BADGES: Record<ContentAuthorKind, string> = {
   MERCHANT: '商家',
   PROVIDER: '服务商',
   PLATFORM: '官方',
+  USER: '用户',
 }
 
 /** The round avatar's colour: the board's orange for everyone (VideoFeed). */

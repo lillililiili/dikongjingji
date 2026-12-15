@@ -1,0 +1,96 @@
+// 用户发布视频，先审后发（contracts/openapi-content.yaml 1.6.0）：发布页的校验、状态文字和失败提示。只有规则，不碰 uni。
+
+import type { ContentVideoOrientation } from '../domain/content'
+import type { VideoSubmissionStatus } from '../data/video-submission-api'
+
+export const PUBLISH_TITLE_MAX = 40
+export const PUBLISH_CAPTION_MAX = 200
+export const PUBLISH_MIN_SECONDS = 3
+export const PUBLISH_MAX_SECONDS = 300
+export const PUBLISH_MAX_VIDEO_BYTES = 50 * 1024 * 1024
+export const PUBLISH_MAX_COVER_BYTES = 5 * 1024 * 1024
+
+/** 选好的视频（uni.chooseVideo 给的）。 */
+export interface PickedVideo {
+  filePath: string
+  durationSeconds: number
+  sizeBytes: number
+  width: number
+  height: number
+}
+
+export interface PublishForm {
+  video: PickedVideo | null
+  title: string
+  caption: string
+}
+
+const chars = (text: string): number => Array.from(text).length
+
+/** 选的视频能不能用；不能用时给一句提示。 */
+export function checkPickedVideo(video: PickedVideo): string | null {
+  if (!/\.mp4$/i.test(video.filePath) && !video.filePath.startsWith('blob:')) return '只能发 MP4 格式的视频'
+  if (video.durationSeconds < PUBLISH_MIN_SECONDS) return '视频太短了，至少 3 秒'
+  if (video.durationSeconds > PUBLISH_MAX_SECONDS) return '视频太长了，不能超过 5 分钟'
+  if (video.sizeBytes > PUBLISH_MAX_VIDEO_BYTES) return '视频太大了，不能超过 50MB'
+  return null
+}
+
+/** 提交前还差什么；都齐了是 null。 */
+export function checkPublishForm(form: PublishForm): string | null {
+  if (!form.video) return '先选一个视频'
+  const title = form.title.trim()
+  if (!title) return '写个标题'
+  if (chars(title) > PUBLISH_TITLE_MAX) return `标题不能超过 ${PUBLISH_TITLE_MAX} 个字`
+  if (chars(form.caption.trim()) > PUBLISH_CAPTION_MAX) return `简介不能超过 ${PUBLISH_CAPTION_MAX} 个字`
+  return checkPickedVideo(form.video)
+}
+
+/** 宽比高大是横屏，其余（含不知道宽高的）按竖屏。 */
+export function orientationOf(width: number, height: number): ContentVideoOrientation {
+  return width > 0 && height > 0 && width > height ? 'LANDSCAPE' : 'PORTRAIT'
+}
+
+export function wholeSeconds(seconds: number): number {
+  return Math.max(0, Math.round(seconds || 0))
+}
+
+export const SUBMISSION_STATUS_LABEL: Record<VideoSubmissionStatus, string> = {
+  PENDING: '审核中',
+  APPROVED: '已发布',
+  REJECTED: '没通过',
+  REMOVED: '已下线',
+}
+
+export const SUBMISSION_STATUS_TONE: Record<VideoSubmissionStatus, 'waiting' | 'ok' | 'bad' | 'muted'> = {
+  PENDING: 'waiting',
+  APPROVED: 'ok',
+  REJECTED: 'bad',
+  REMOVED: 'muted',
+}
+
+/** 状态下面那行小字。 */
+export function submissionNote(status: VideoSubmissionStatus, rejectReason: string | null): string {
+  switch (status) {
+    case 'PENDING': return '平台审核通过后会出现在发现页'
+    case 'APPROVED': return '已经在发现页，大家都能看到'
+    case 'REJECTED': return rejectReason ? `原因：${rejectReason}` : '没有通过审核'
+    case 'REMOVED': return '平台已下线这条视频'
+  }
+}
+
+/** 提交、上传失败时给人看的话（按服务端的错误码）。 */
+export function describePublishFailure(error: unknown): string {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : null
+  const status = typeof error === 'object' && error !== null ? (error as { status?: unknown }).status : null
+  switch (code) {
+    case 'CONTENT_SUBMISSION_BLOCKED': return '标题或简介里有不允许发布的内容，改一下再发'
+    case 'CONTENT_SUBMISSION_TOO_MANY': return '你有 5 条视频在等审核，等审核完再发'
+    case 'OPS_MEDIA_TOO_LARGE': return '视频不能超过 50MB，封面不能超过 5MB'
+    case 'OPS_MEDIA_TYPE_UNSUPPORTED': return '只能发 MP4 视频，封面只能是 JPG、PNG 或 WebP'
+    case 'OPS_MEDIA_STORE_UNAVAILABLE': return '视频存储暂时不可用，请稍后再试'
+    case 'NETWORK_ERROR': return '网络连接失败，请稍后再试'
+  }
+  if (status === 401) return '登录已失效，请重新登录'
+  return '没有发出去，请稍后再试'
+}

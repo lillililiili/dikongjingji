@@ -13,7 +13,11 @@ public final class ContentException extends RuntimeException {
         /** 评论命中关键词过滤。 */
         COMMENT_BLOCKED,
         /** 同一账号发评论太快。 */
-        COMMENT_TOO_FREQUENT
+        COMMENT_TOO_FREQUENT,
+        /** 投稿的标题或简介命中关键词过滤（1.6.0）。 */
+        SUBMISSION_BLOCKED,
+        /** 同一账号待审核的投稿太多了（1.6.0）。 */
+        SUBMISSION_TOO_MANY
     }
 
     private final Error error;

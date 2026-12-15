@@ -9,11 +9,26 @@ enum ContentArticleKind {
     VIDEO
 }
 
-/** 作者或专题发布方：PROVIDER 服务商、MERCHANT 商家（有机构）；PLATFORM 平台或城市运营（没有机构）。 */
+/**
+ * 作者或专题发布方：PROVIDER 服务商、MERCHANT 商家（有机构）；PLATFORM 平台或城市运营（没有机构）；
+ * USER 用户自己发布、审核通过的视频（1.6.0，没有机构，署名是打码后的显示名）。
+ */
 enum ContentAuthorKind {
     PROVIDER,
     MERCHANT,
-    PLATFORM
+    PLATFORM,
+    USER
+}
+
+/**
+ * 用户投稿的视频（1.6.0）：PENDING 待审核、APPROVED 已通过并发布、REJECTED 没通过（有原因）、REMOVED 通过后被平台下线。
+ * 用户自己删掉的（WITHDRAWN）不再出现在任何列表里，所以不对外。
+ */
+enum ContentVideoSubmissionStatus {
+    PENDING,
+    APPROVED,
+    REJECTED,
+    REMOVED
 }
 
 /**

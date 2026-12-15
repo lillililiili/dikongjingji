@@ -23,4 +23,13 @@ public final class ContentPorts {
 
         UUID record(UUID accountId, UUID idempotencyKey, String text, UUID commentId, UUID videoId);
     }
+
+    /**
+     * 素材存储（1.6.0）：这个地址是不是本平台素材存储里上传出来的视频（video 为 true，MP4）或图片。
+     * 用户投稿只收这样的地址，不收外面的链接。
+     */
+    public interface UploadedMedia {
+
+        boolean isUploaded(String url, boolean video);
+    }
 }

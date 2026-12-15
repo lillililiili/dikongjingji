@@ -137,7 +137,7 @@ export function toVideoSummary(dto: VideoSummaryDto | null | undefined): Content
 
 export function toAuthor(dto: AuthorDto): ContentAuthor {
   // A provider or merchant without its organization cannot open a page or a conversation.
-  const organizationId = dto.kind === 'PLATFORM' ? null : dto.organizationId?.trim() || null
+  const organizationId = dto.kind === 'PLATFORM' || dto.kind === 'USER' ? null : dto.organizationId?.trim() || null
   return { kind: dto.kind, organizationId, name: dto.name.trim() }
 }
 

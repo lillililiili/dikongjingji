@@ -23,7 +23,7 @@ export const DISCOVER_CHANNEL_LABELS: Record<DiscoverChannel, string> = {
 // The line under the tabs (board Discover). 推荐 is sorted by publishing time only: there is no
 // editors' pick yet.
 export const DISCOVER_CHANNEL_NOTES: Record<DiscoverChannel, string> = {
-  RECOMMEND: '内容由城市运营、服务商和商家发布，按发布时间排序。',
+  RECOMMEND: '内容由城市运营、服务商、商家和用户发布，用户的视频经平台审核，按发布时间排序。',
   VIDEO: '点任意视频进入竖屏播放，上下切换下一条。',
   KNOWLEDGE: '知识内容仅作入门参考，登记和飞行要求以主管部门的最新规定为准。',
 }
@@ -59,6 +59,7 @@ export const AUTHOR_AVATAR_COLORS: Record<ContentAuthorKind, string> = {
   PROVIDER: '#11804a',
   MERCHANT: '#ff6a00',
   PLATFORM: '#1d63c4',
+  USER: '#7a5af8',
 }
 
 export function authorInitial(name: string): string {

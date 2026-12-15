@@ -719,6 +719,20 @@
       }
     },
     {
+      "path": "pages/content/publish",
+      "style": {
+        "navigationBarTitleText": "发布视频",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/content/my-videos",
+      "style": {
+        "navigationBarTitleText": "我的发布",
+        "navigationStyle": "custom"
+      }
+    },
+    {
       "path": "pages/content/video-feed",
       "style": {
         "navigationBarTitleText": "视频",

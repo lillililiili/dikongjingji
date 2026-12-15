@@ -94,6 +94,7 @@ const footnote = computed(() => {
   switch (video.value?.author.kind) {
     case 'MERCHANT': return '内容由商家发布，价格和在售情况以商品页为准。'
     case 'PROVIDER': return '内容由服务商发布，实际范围、周期和费用以报价方案为准。'
+    case 'USER': return '内容由用户发布，经平台审核，只代表发布人的看法。'
     default: return '内容由城市运营发布，活动安排以详情页为准。'
   }
 })

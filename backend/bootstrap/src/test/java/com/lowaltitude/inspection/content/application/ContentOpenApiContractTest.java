@@ -60,6 +60,9 @@ class ContentOpenApiContractTest {
             Map.entry("ContentFollow", ContentFollowView.class),
             Map.entry("ContentVideoShareCode", ContentVideoShareCodeView.class),
             Map.entry("ContentShareCodeTarget", ContentShareCodeTargetView.class),
+            Map.entry("ContentUpload", ContentVideoSubmissionController.ContentUploadView.class),
+            Map.entry("ContentVideoSubmission", ContentVideoSubmissionView.class),
+            Map.entry("ContentVideoSubmissionPage", ContentVideoSubmissionPageView.class),
             Map.entry("ContentComment", ContentCommentView.class),
             Map.entry("ContentCommentPage", ContentCommentPageView.class),
             Map.entry("ContentCommentReport", ContentCommentReportView.class),
@@ -68,7 +71,8 @@ class ContentOpenApiContractTest {
     /** 请求体：字段名和必填与 Java 一致（原因在 Java 里按文字收，由服务按枚举校验）。 */
     private static final Map<String, Class<? extends Record>> REQUEST_RECORDS = Map.of(
             "ContentCommentRequest", ContentVideoController.CommentRequest.class,
-            "ContentCommentReportRequest", ContentVideoController.ReportRequest.class);
+            "ContentCommentReportRequest", ContentVideoController.ReportRequest.class,
+            "ContentVideoSubmissionRequest", ContentVideoSubmissionController.SubmissionRequest.class);
 
     /** 1.2.0 起不登录也能调的读取（带了令牌按登录的人给“我点过赞”等）。 */
     private static final Set<String> OPTIONAL_LOGIN = Set.of(
@@ -89,13 +93,14 @@ class ContentOpenApiContractTest {
             "ContentRefType", ContentRefType.class,
             "ContentVideoOrientation", ContentVideoOrientation.class,
             "ContentVideoFeed", ContentVideoFeed.class,
-            "ContentCommentReportReason", ContentCommentReportReason.class);
+            "ContentCommentReportReason", ContentCommentReportReason.class,
+            "ContentVideoSubmissionStatus", ContentVideoSubmissionStatus.class);
 
     @Test
     void contractIsVersionOneTwoAndEveryRouteSaysWhoMayCallIt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.5.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.6.0");
         assertThat(root).doesNotContainKey("security");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .containsEntry("type", "http").containsEntry("scheme", "bearer");
@@ -115,7 +120,11 @@ class ContentOpenApiContractTest {
                 "PUT /api/v1/content/follows/{organizationId}",
                 "DELETE /api/v1/content/follows/{organizationId}",
                 "PUT /api/v1/content/videos/{videoId}/share-code",
-                "GET /api/v1/content/share-codes/{code}");
+                "GET /api/v1/content/share-codes/{code}",
+                "POST /api/v1/content/video-uploads",
+                "POST /api/v1/content/video-submissions",
+                "GET /api/v1/content/video-submissions/mine",
+                "DELETE /api/v1/content/video-submissions/{submissionId}");
         assertThat(operations()).allSatisfy(operation -> {
             Map<String, Object> declared = declared(operation);
             Object security = declared.get("security");
@@ -137,7 +146,7 @@ class ContentOpenApiContractTest {
         Set<String> declaredKeys = new TreeSet<>();
         map(root.get("paths")).forEach((path, item) -> map(item).keySet()
                 .forEach(method -> declaredKeys.add(method.toUpperCase() + " " + path)));
-        assertThat(declaredKeys).hasSize(16);
+        assertThat(declaredKeys).hasSize(20);
     }
 
     // 1.2.0：视频流的条数上限、评论的长度上限、发评论的业务错误码。
@@ -169,6 +178,22 @@ class ContentOpenApiContractTest {
         assertThat((String) map(comment.get("429")).get("description")).startsWith("CONTENT_COMMENT_TOO_FREQUENT");
         assertThat(map(declared(new Operation("POST", "/api/v1/content/comments/{commentId}/hide", null))
                 .get("responses"))).containsKey("403");
+    }
+
+    // 1.6.0：投稿的长度、时长上限和待审核条数与服务一致。
+    @Test
+    void submissionLimitsMatchTheService() {
+        Map<String, Object> request = map(map(schemas().get("ContentVideoSubmissionRequest")).get("properties"));
+        assertThat(map(request.get("title"))).containsEntry("maxLength", ContentVideoSubmissionService.MAX_TITLE);
+        assertThat(map(request.get("caption"))).containsEntry("maxLength", ContentVideoSubmissionService.MAX_CAPTION);
+        assertThat(map(request.get("durationSeconds")))
+                .containsEntry("minimum", ContentVideoSubmissionService.MIN_SECONDS)
+                .containsEntry("maximum", ContentVideoSubmissionService.MAX_SECONDS);
+        Map<String, Object> submit = map(declared(
+                new Operation("POST", "/api/v1/content/video-submissions", null)).get("responses"));
+        assertThat((String) map(submit.get("422")).get("description")).startsWith("CONTENT_SUBMISSION_BLOCKED");
+        assertThat((String) map(submit.get("429")).get("description")).startsWith("CONTENT_SUBMISSION_TOO_MANY")
+                .contains(ContentVideoSubmissionService.MAX_PENDING + " 条");
     }
 
     @Test
@@ -244,7 +269,8 @@ class ContentOpenApiContractTest {
                 // 201 新建、200 重放：两个都是同一个形状。
                 body = (Class<?>) ((ParameterizedType) operation.method().getGenericReturnType())
                         .getActualTypeArguments()[0];
-                codes = List.of("201", "200");
+                // 上传每次都是新的，只有 201。
+                codes = operation.key().equals("POST /api/v1/content/video-uploads") ? List.of("201") : List.of("201", "200");
             }
             for (String code : codes) {
                 Map<String, Object> ok = map(map(declared(operation).get("responses")).get(code));
@@ -384,7 +410,8 @@ class ContentOpenApiContractTest {
 
     private static List<Operation> operations() {
         List<Operation> operations = new ArrayList<>();
-        for (Class<?> controller : List.of(ContentController.class, ContentVideoController.class)) {
+        for (Class<?> controller : List.of(ContentController.class, ContentVideoController.class,
+                ContentVideoSubmissionController.class)) {
             for (Method method : controller.getDeclaredMethods()) {
                 RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class);
                 if (mapping != null) {

@@ -2,6 +2,7 @@ package com.lowaltitude.inspection.content.application;
 
 import com.lowaltitude.inspection.identity.domain.IdentityProfile;
 import com.lowaltitude.inspection.identity.domain.IdentityProfilePort;
+import com.lowaltitude.inspection.ops.media.OpsMediaService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,5 +18,11 @@ public class ContentPortsConfiguration {
     @Bean
     ContentPorts.Profiles contentProfiles(IdentityProfilePort profiles) {
         return accountId -> profiles.findProfile(accountId).map(IdentityProfile::displayName);
+    }
+
+    /** 1.6.0 用户投稿只收运营素材存储（同一个存储，用户经 /api/v1/content/video-uploads 上传）里的地址。 */
+    @Bean
+    ContentPorts.UploadedMedia contentUploadedMedia(OpsMediaService media) {
+        return media::isUploadedUrl;
     }
 }

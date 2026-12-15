@@ -1,0 +1,290 @@
+openapi: "3.1.0"
+info:
+  title: "Ops Video Review API"
+  version: "1.0.0"
+  description: |-
+    1.0.0（2026-12-15，用户决定“用户发布视频，先审后发”）：Web 运营端“视频审核”。
+
+    Every route needs a login (bearer JWT) with the PLATFORM_OPERATOR role; other roles (PLATFORM_SUPPORT included) get 403
+    COMMON_FORBIDDEN. 投稿在内容模块（迁移 V015），用户一侧见 contracts/openapi-content.yaml 1.6.0。
+
+    规则：
+    - 列表：待审核的在前（先投的在前），其余按审核时间新的在前；用户自己删掉的不列。pendingCount 是全部待审核的条数，不受筛选影响。
+    - 通过（只对待审核的）：生成一条已发布的视频，作者类型 USER，署名是投稿人打码后的显示名（只留第一个字），App 上马上能看到。
+    - 退回（只对待审核的）：写原因（1–200 字），投稿人在“我的发布”里看到。
+    - 下线（只对已通过的）：App 上不再显示，投稿标为 REMOVED。
+    - 状态不对 409 OPS_VIDEO_SUBMISSION_STATUS_CONFLICT。审核人和审核时间随投稿保存。
+    - 视频和封面给原始的素材地址，页面用运营端素材预览（contracts/openapi-ops-media.yaml）播放。
+    - 投稿人只给显示名（账号停用了为 null）和账号 ID，不给登录名、手机号。
+
+    Bodies are returned bare, errors use the shared ApiError, like the other contracts.
+servers:
+  - url: "/"
+paths:
+  /api/v1/ops/content/video-submissions:
+    get:
+      operationId: "listOpsVideoSubmissions"
+      summary: "视频投稿列表"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "status"
+          in: "query"
+          required: false
+          schema:
+            $ref: "#/components/schemas/OpsVideoSubmissionStatus"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: "一页投稿"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsVideoSubmissionPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/ops/content/video-submissions/{submissionId}/approve:
+    post:
+      operationId: "approveOpsVideoSubmission"
+      summary: "通过并发布"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SubmissionId"
+      responses:
+        "200":
+          description: "通过了"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsVideoSubmission"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StatusConflict"
+  /api/v1/ops/content/video-submissions/{submissionId}/reject:
+    post:
+      operationId: "rejectOpsVideoSubmission"
+      summary: "退回（写原因）"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SubmissionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpsVideoRejectRequest"
+      responses:
+        "200":
+          description: "退回了"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsVideoSubmission"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StatusConflict"
+  /api/v1/ops/content/video-submissions/{submissionId}/remove:
+    post:
+      operationId: "removeOpsVideoSubmission"
+      summary: "下线已发布的投稿视频"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/SubmissionId"
+      responses:
+        "200":
+          description: "下线了"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsVideoSubmission"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/StatusConflict"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: "http"
+      scheme: "bearer"
+      bearerFormat: "JWT"
+  parameters:
+    SubmissionId:
+      name: "submissionId"
+      in: "path"
+      required: true
+      schema:
+        type: "string"
+        format: "uuid"
+    Page:
+      name: "page"
+      in: "query"
+      required: false
+      schema:
+        type: "integer"
+        minimum: 1
+        default: 1
+    Size:
+      name: "size"
+      in: "query"
+      required: false
+      schema:
+        type: "integer"
+        minimum: 1
+        maximum: 50
+        default: 20
+  responses:
+    BadRequest:
+      description: "参数无效（COMMON_INVALID_ARGUMENT）"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Unauthorized:
+      description: "没登录或登录已失效（COMMON_UNAUTHORIZED）"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Forbidden:
+      description: "不是平台运营（COMMON_FORBIDDEN）"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    NotFound:
+      description: "投稿不存在或已被投稿人删掉（COMMON_NOT_FOUND）"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    StatusConflict:
+      description: "OPS_VIDEO_SUBMISSION_STATUS_CONFLICT：只有待审核的能通过或退回，只有已通过的能下线"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+  schemas:
+    ApiError:
+      type: "object"
+      additionalProperties: false
+      required: ["code", "message", "traceId"]
+      properties:
+        code:
+          type: "string"
+          description: "COMMON_* 或下面 OpsVideoReviewErrorCode 里的"
+        message:
+          type: "string"
+        traceId:
+          type: "string"
+        details:
+          type: ["object", "null"]
+          additionalProperties: true
+    OpsVideoReviewErrorCode:
+      type: "string"
+      enum: [OPS_VIDEO_SUBMISSION_STATUS_CONFLICT]
+    OpsVideoSubmissionStatus:
+      type: "string"
+      description: "PENDING 待审核；APPROVED 已通过并发布；REJECTED 已退回；REMOVED 通过后被下线"
+      enum: [PENDING, APPROVED, REJECTED, REMOVED]
+    OpsVideoOrientation:
+      type: "string"
+      enum: [PORTRAIT, LANDSCAPE]
+    OpsVideoSubmission:
+      type: "object"
+      additionalProperties: false
+      required: [submissionId, status, accountId, submitterName, cityCode, title, caption, videoUrl, coverUrl,
+                 durationSeconds, orientation, rejectReason, videoId, submittedAt, reviewedAt]
+      properties:
+        submissionId:
+          type: "string"
+          format: "uuid"
+        status:
+          $ref: "#/components/schemas/OpsVideoSubmissionStatus"
+        accountId:
+          type: "string"
+          format: "uuid"
+        submitterName:
+          type: ["string", "null"]
+          description: "投稿人现在的显示名，账号停用了为 null"
+        cityCode:
+          type: "string"
+        title:
+          type: "string"
+        caption:
+          type: ["string", "null"]
+        videoUrl:
+          type: "string"
+        coverUrl:
+          type: ["string", "null"]
+        durationSeconds:
+          type: "integer"
+        orientation:
+          $ref: "#/components/schemas/OpsVideoOrientation"
+        rejectReason:
+          type: ["string", "null"]
+        videoId:
+          type: ["string", "null"]
+          format: "uuid"
+          description: "通过后发布的视频"
+        submittedAt:
+          type: "string"
+          format: "date-time"
+        reviewedAt:
+          type: ["string", "null"]
+          format: "date-time"
+    OpsVideoSubmissionPage:
+      type: "object"
+      additionalProperties: false
+      required: [page, size, total, hasMore, pendingCount, items]
+      properties:
+        page:
+          type: "integer"
+        size:
+          type: "integer"
+        total:
+          type: "integer"
+        hasMore:
+          type: "boolean"
+        pendingCount:
+          type: "integer"
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/OpsVideoSubmission"
+    OpsVideoRejectRequest:
+      type: "object"
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: "string"
+          minLength: 1
+          maxLength: 200

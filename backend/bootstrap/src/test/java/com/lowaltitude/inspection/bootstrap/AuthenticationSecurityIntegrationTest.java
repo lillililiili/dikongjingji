@@ -651,7 +651,14 @@ class AuthenticationSecurityIntegrationTest {
                 put("/api/v1/content/follows/" + organization),
                 delete("/api/v1/content/follows/" + organization),
                 get("/api/v1/content/videos/" + video + "/likes"),
-                get("/api/v1/content/comments/" + comment))) {
+                get("/api/v1/content/comments/" + comment),
+                // 1.6.0 用户发布视频：上传、投稿、我的发布、删除都要登录。
+                post("/api/v1/content/video-uploads"),
+                post("/api/v1/content/video-submissions"),
+                get("/api/v1/content/video-submissions/mine"),
+                delete("/api/v1/content/video-submissions/" + comment),
+                get("/api/v1/ops/content/video-submissions"),
+                post("/api/v1/ops/content/video-submissions/" + comment + "/approve"))) {
             mockMvc.perform(request)
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
@@ -2039,6 +2046,12 @@ class AuthenticationSecurityIntegrationTest {
         @Bean
         com.lowaltitude.inspection.content.application.ContentVideoService testContentVideoService() {
             return org.mockito.Mockito.mock(com.lowaltitude.inspection.content.application.ContentVideoService.class);
+        }
+
+        @Bean
+        com.lowaltitude.inspection.content.application.ContentVideoSubmissionService testContentVideoSubmissionService() {
+            return org.mockito.Mockito.mock(
+                    com.lowaltitude.inspection.content.application.ContentVideoSubmissionService.class);
         }
 
         @Bean

@@ -7,6 +7,7 @@ import { catalogModule } from '@/features/catalog/catalog-module'
 import { cityModule } from '@/features/city/city-module'
 import { pageContentModule } from '@/features/page-content/page-content-module'
 import { contentModule } from '@/features/content/content-module'
+import { videoReviewModule } from '@/features/video-review/video-review-module'
 import { courseModule } from '@/features/course/course-module'
 import { providerCourseModule } from '@/features/course/provider-course-module'
 import { demandQuotesModule } from '@/features/demand-quotes/demand-quotes-module'
@@ -78,6 +79,7 @@ export const ADMIN_MODULES: readonly AdminModule[] = [
   merchantProfileModule,
   merchantAccountModule,
   contentModule,
+  videoReviewModule,
   activityModule,
   courseModule,
   venueModule,
