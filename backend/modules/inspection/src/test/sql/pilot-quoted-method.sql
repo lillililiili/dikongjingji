@@ -23,7 +23,7 @@ SELECT v.id, 'CLAIM' FROM inspection_service_visit v JOIN inspection_service_ord
 \ir ../../../migrations/V029__inspection_dispatch_method.sql
 INSERT INTO inspection_service_order(id,reservation_id,sample,service_snapshot)
 SELECT gen_random_uuid(),r.id,s,jsonb_build_object('quotedServiceMethod',s,'serviceTitle','无人机')
-FROM inspection_reservation r CROSS JOIN (VALUES('ROBOT'),('UAV'),('UAV_ROBOT'),('UNKNOWN')) x(s);
+FROM inspection_reservation r CROSS JOIN (VALUES('ROBOT'),('ROBOT_DOG'),('UAV'),('UAV_ROBOT'),('UNKNOWN')) x(s);
 INSERT INTO inspection_reservation SELECT gen_random_uuid(),gen_random_uuid() FROM generate_series(1,4);
 WITH catalog AS (
     SELECT service_id, row_number() OVER (ORDER BY service_id) AS n FROM inspection_reservation WHERE service_id IS NOT NULL

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { methodLabel, methodsFor } from '../../../../../packages/service-methods/options'
 
 import { createApiClient } from '@/core/http/api-client'
 import { ApiRequestError, errorMessage } from '@/core/http/api-error'
@@ -121,6 +122,22 @@ describe('需求报价接口', () => {
 })
 
 describe('报价表单', () => {
+  it('巡检方式按机器人、机器狗、无人机排列，机器狗独立保存且改价时回显', () => {
+    expect(methodsFor('INSPECTION').map(code => methodLabel(code))).toEqual(['机器人', '机器狗', '无人机'])
+    const dog = { ...quote('ACTIVE'), serviceMethod: 'ROBOT_DOG' } as const
+    const draft = initialQuoteForm({ ...DEMAND, myQuote: dog }, NOW)
+    expect(buildQuoteRequest(draft, NOW)).toMatchObject({ ok: true, request: { serviceMethod: 'ROBOT_DOG' } })
+  })
+
+  it('旧协同报价能查看，重新报价需选择当前方式，旧需求锁定的协同方式仍有效', () => {
+    const old = { ...quote('ACTIVE'), serviceMethod: 'UAV_ROBOT' } as const
+    expect(methodLabel(old.serviceMethod)).toBe('无人机＋机器人协同')
+    expect(initialQuoteForm({ ...DEMAND, myQuote: old }, NOW).serviceMethod).toBeNull()
+    expect(buildQuoteRequest(form({ serviceMethod: 'UAV_ROBOT' }), NOW).ok).toBe(false)
+    const locked = initialQuoteForm({ ...DEMAND, serviceMethod: 'UAV_ROBOT', myQuote: old }, NOW)
+    expect(buildQuoteRequest(locked, NOW)).toMatchObject({ ok: true, request: { serviceMethod: 'UAV_ROBOT' } })
+  })
+
   it.each([
     [{ amountYuan: '0' }, '大于 0'],
     [{ amountYuan: '12.345' }, '大于 0'],

@@ -217,7 +217,7 @@ describe('出方案', () => {
       providerId: 'p-1',
       providerName: '本机构',
       amountMinor: 669900,
-      serviceMethod: 'ROBOT' as const,
+      serviceMethod: 'ROBOT_DOG' as const,
       summary: '机器狗巡检',
       scope: '30',
       address: '园区北门',
@@ -240,7 +240,7 @@ describe('出方案', () => {
     })
     await settle()
 
-    expect(document.body.textContent).toContain('机器人（含机器狗）')
+    expect(document.body.textContent).toContain('机器狗')
     expect(document.body.textContent).not.toContain('无人机巡检')
     expect(document.body.querySelector('input[type="time"]')).toBeNull()
     const timeInput = document.body.querySelector<HTMLInputElement>('input[aria-label="进场时间"]')
@@ -278,7 +278,7 @@ describe('出方案', () => {
     expect(publishPlan).toHaveBeenCalledTimes(1)
     expect(publishPlan.mock.calls[0]?.[1]).toMatchObject({
       paymentMode: 'NONE',
-      serviceMethods: [{ code: 'ROBOT', label: '机器人（含机器狗）' }],
+      serviceMethods: [{ code: 'ROBOT_DOG', label: '机器狗' }],
       visits: [
         { plannedDate: '2099-12-15', arrivalTime: '09:30' },
         { plannedDate: '2099-12-22', arrivalTime: '09:00' },

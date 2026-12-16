@@ -596,13 +596,15 @@ test('巡检需求两家真实报价，中选机构安排进场、履约并在 A
   await expect(mobile.getByTestId('demand-list')).toBeVisible()
   const quotePath = '/api/v1/provider/demands/' + demand.demandId + '/quote'
   const rival = await json(await request.put(API + quotePath, { headers: otherProvider!.headers, data: {
-    amountMinor: 30000, serviceMethod: 'ROBOT', method: '地面巡检', schedule: '下周进场', durationDays: 2, deliverables: '报告', validUntil: deadline(),
+    amountMinor: 30000, serviceMethod: 'ROBOT_DOG', method: '地面巡检', schedule: '下周进场', durationDays: 2, deliverables: '报告', validUntil: deadline(),
   } }))
   await signIn(page, '/workbench/demands/' + demand.demandId, 'dev-provider')
   await page.getByRole('button', { name: '报价', exact: true }).click()
   const quoteForm = page.getByRole('dialog')
   await quoteForm.getByPlaceholder('比如 12800').fill('205')
   await quoteForm.getByTestId('quote-method').click()
+  await expect(page.getByRole('option')).toHaveText(['机器人', '机器狗', '无人机'])
+  await page.getByRole('listbox').screenshot({ path: test.info().outputPath('inspection-methods.png') })
   await page.getByRole('option', { name: '无人机', exact: true }).click()
   await quoteForm.getByLabel('方案说明').fill('红外巡检')
   await quoteForm.getByPlaceholder(/3 天内进场/).fill('三天内')
@@ -619,6 +621,7 @@ test('巡检需求两家真实报价，中选机构安排进场、履约并在 A
   expect(myQuote.serviceMethod).toBe('UAV')
   await openSignedIn(mobile, buyer.token, '/pages/demand/quotes?demandId=' + demand.demandId)
   await expect(mobile.getByTestId('demand-summary')).toContainText('2 家已报价')
+  await expect(mobile.getByTestId('demand-quote-' + rival.myQuote.quoteId)).toContainText('机器狗')
   await mobile.getByTestId('demand-compare').click()
   await expect(mobile.getByTestId('demand-compare-table')).toContainText('¥300')
   await expect(mobile.getByTestId('demand-compare-table')).toContainText('¥205')
@@ -772,7 +775,7 @@ test('服务商在指定城市仅上架一项目录服务，需求履约仍沿�
     }))
     const { myQuote } = await json(await request.put(API + '/api/v1/provider/demands/' + demand.demandId + '/quote', {
       headers: provider!.headers,
-      data: { amountMinor: 669900, serviceMethod: 'ROBOT', method: '机器狗巡检', schedule: '三天内进场', durationDays: 1, deliverables: '巡检报告', validUntil: deadline() },
+      data: { amountMinor: 669900, serviceMethod: 'ROBOT_DOG', method: '机器狗巡检', schedule: '三天内进场', durationDays: 1, deliverables: '巡检报告', validUntil: deadline() },
     }))
     const current = await json(await request.get(API + '/api/v1/demands/' + demand.demandId, { headers: buyer.headers }))
     await json(await request.post(API + '/api/v1/demands/' + demand.demandId + '/choice', {
@@ -780,7 +783,7 @@ test('服务商在指定城市仅上架一项目录服务，需求履约仍沿�
     }))
     const path = API + '/api/v1/inspection/demand-fulfillments/' + demand.demandId
     const source = await json(await request.get(path, { headers: buyer.headers }))
-    expect(source).toMatchObject({ amountMinor: 669900, summary: '机器狗巡检', reservationId: null })
+    expect(source).toMatchObject({ amountMinor: 669900, serviceMethod: 'ROBOT_DOG', summary: '机器狗巡检', reservationId: null })
     expect(source).not.toHaveProperty('services')
     await acceptFixtureAgreements(request, buyer.headers)
     await openSignedIn(page, buyer.token, '/pages/demand/quotes?demandId=' + demand.demandId)
@@ -791,7 +794,7 @@ test('服务商在指定城市仅上架一项目录服务，需求履约仍沿�
     await expect(page.locator('.booking-items')).toHaveCount(0)
     const execution = await json(await request.post(path, { headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() },
       data: { location: { address: '验收作业点', longitude: 117, latitude: 36 }, contact: { name: '张工', mobile: '13800000000' } } }))
-    expect(execution).toMatchObject({ serviceId: null, serviceTitle: '机器狗巡检', inspectionItems: [], demandSource: { amountMinor: 669900, serviceMethod: 'ROBOT' } })
+    expect(execution).toMatchObject({ serviceId: null, serviceTitle: '机器狗巡检', inspectionItems: [], demandSource: { amountMinor: 669900, serviceMethod: 'ROBOT_DOG' } })
   } finally {
     psql("DELETE FROM inspection_service_city WHERE service_id='" + serviceId + "' AND city_code='" + city + "'")
   }

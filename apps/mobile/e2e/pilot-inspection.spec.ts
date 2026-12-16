@@ -198,10 +198,10 @@ test('两人同时接单、跨机构隔离、临期开工退单与改期、停�
 })
 
 for (const [serviceMethod, label, preferred] of [
-  ['ROBOT', '机器人（含机器狗）', undefined],
+  ['ROBOT', '机器人', undefined],
+  ['ROBOT_DOG', '机器狗', undefined],
   ['UAV', '无人机', undefined],
-  ['UAV_ROBOT', '无人机＋机器人协同', undefined],
-  ['ROBOT', '机器人（含机器狗）', 'ROBOT'],
+  ['ROBOT', '机器人', 'ROBOT'],
 ] as const) {
   test('中选方式决定飞手派工，不能从方案说明推断 ' + serviceMethod + (preferred ? ' 旧需求' : ' 客户未指定'), async ({ request, page }) => {
     const provider = (await apiLogin(request, 'dev-provider'))!
@@ -223,6 +223,7 @@ for (const [serviceMethod, label, preferred] of [
         durationDays: 1, deliverables: '巡检报告', validUntil },
     })
     expect((await quote()).status()).toBe(400)
+    expect((await quote('UAV_ROBOT')).status()).toBe(400)
     expect((await quote(preferred ? 'UAV' : 'ON_SITE_REPAIR')).status()).toBe(400)
     const { myQuote } = await json(await quote(serviceMethod))
     expect(myQuote.serviceMethod).toEqual(serviceMethod)
@@ -246,6 +247,7 @@ for (const [serviceMethod, label, preferred] of [
         deliverables: [{ code: 'REPORT', name: '检查报告', fileType: 'INSPECTION_REPORT' }],
       },
     }))
+    expect(plan.serviceMethods[0].label).toEqual(label)
     expect(plan.serviceMethods.map((method: { code: string }) => method.code)).toEqual([serviceMethod, 'THERMAL'])
     const order = await json(await request.post(API + '/api/v1/inspection/plans/' + plan.id + '/confirm', {
       headers: command(buyer, plan.version), data: { agreementVersion: 'inspection-plan-v2', agreementAccepted: true },
@@ -255,7 +257,7 @@ for (const [serviceMethod, label, preferred] of [
     const scheduled = await json(await request.put(visitPath + '/schedule', {
       headers: command(provider, visit.version), data: { plannedStartAt: date + 'T14:00:00+08:00' },
     }))
-    const flying = serviceMethod !== 'ROBOT'
+    const flying = serviceMethod === 'UAV'
     for (const url of [tasks, API + '/api/v1/pilot/tasks']) {
       const hall = await json(await request.get(url, { headers: pilot.session.headers, params: { scope: 'HALL', page: 1, pageSize: 100 } }))
       expect(hall.items.some((item: { visitId: string }) => item.visitId === visit.id)).toBe(flying)

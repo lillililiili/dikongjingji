@@ -536,7 +536,7 @@ public class DemandService {
         if (!quoting(demand, now)) {
             throw new DemandException(Error.QUOTING_CLOSED);
         }
-        if (!ServiceMethod.allowedQuote(demand.type(), demand.serviceMethod(), draft.serviceMethod())) {
+        if (!ServiceMethod.canSubmitQuote(demand.type(), demand.serviceMethod(), draft.serviceMethod())) {
             throw new IllegalArgumentException("serviceMethod");
         }
         boolean newOffer;

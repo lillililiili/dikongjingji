@@ -1,9 +1,11 @@
 openapi: 3.1.0
 info:
   title: Demand API
-  version: 1.8.0
+  version: 1.9.0
   description: |-
-    1.8.0 服务方式 serviceMethod 与服务类型联动。巡检 INSPECTION 对应 UAV、ROBOT、UAV_ROBOT，
+    1.9.0 巡检 INSPECTION 由服务商报价时选择机器人 ROBOT、机器狗 ROBOT_DOG 或无人机 UAV。
+    旧协同报价仍可查看和中选，只有已指定协同的历史需求可以继续按 UAV_ROBOT 报价。
+    1.8.0 服务方式 serviceMethod 与服务类型联动。
     设备维护 MAINTENANCE 对应 ON_SITE_REPAIR、MAIL_IN、REMOTE_GUIDANCE，技术支持 TECH_SUPPORT
     对应 REMOTE_SUPPORT、ON_SITE_SUPPORT、HYBRID_SUPPORT，测绘 SURVEY 对应 UAV_SURVEY、
     GROUND_SURVEY、HYBRID_SURVEY，航拍 AERIAL 仅 UAV_AERIAL。客户选定方式后报价需与之匹配。历史缺方式的报价需更新后才能选定。
@@ -974,7 +976,7 @@ components:
       properties:
         serviceMethod:
           type: [string, "null"]
-          enum: [UAV, ROBOT, UAV_ROBOT, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
+          enum: [ROBOT, ROBOT_DOG, UAV, UAV_ROBOT, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
           description: 客户选择的服务方式。null 表示由服务商推荐，航拍自动选用 UAV_AERIAL。
         sourceService:
           description: 定向询价保留发起时的服务与机构。普通需求及历史记录为 null。
@@ -1178,7 +1180,7 @@ components:
       properties:
         serviceMethod:
           type: [string, "null"]
-          enum: [UAV, ROBOT, UAV_ROBOT, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
+          enum: [ROBOT, ROBOT_DOG, UAV, UAV_ROBOT, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
           description: 中选或报价时的实际方式，历史未标记的记录返回 null。
         quoteId:
           type: string
@@ -1313,7 +1315,7 @@ components:
       properties:
         serviceMethod:
           type: [string, "null"]
-          enum: [UAV, ROBOT, UAV_ROBOT, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
+          enum: [ROBOT, ROBOT_DOG, UAV, UAV_ROBOT, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
           description: 中选或报价时的实际方式，历史未标记的记录返回 null。
         quoteId:
           type: string
@@ -1427,7 +1429,7 @@ components:
       properties:
         serviceMethod:
           type: [string, "null"]
-          enum: [UAV, ROBOT, UAV_ROBOT, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
+          enum: [ROBOT, ROBOT_DOG, UAV, UAV_ROBOT, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
           description: 客户选择的服务方式。null 表示由服务商推荐，航拍自动选用 UAV_AERIAL。
         sourceService:
           description: 定向询价保留发起时的服务与机构。普通需求及历史记录为 null。
@@ -1527,7 +1529,7 @@ components:
       properties:
         serviceMethod:
           type: [string, "null"]
-          enum: [UAV, ROBOT, UAV_ROBOT, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
+          enum: [ROBOT, ROBOT_DOG, UAV, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
           description: 客户选择的服务方式。null 表示由服务商推荐，航拍自动选用 UAV_AERIAL。
         sourceServiceId:
           type: string
@@ -1646,7 +1648,7 @@ components:
       properties:
         serviceMethod:
           type: [string, "null"]
-          enum: [UAV, ROBOT, UAV_ROBOT, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
+          enum: [ROBOT, ROBOT_DOG, UAV, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL, null]
           description: 客户选择的服务方式。null 表示由服务商推荐，航拍自动选用 UAV_AERIAL。
         sourceServiceId:
           type: string
@@ -1773,8 +1775,8 @@ components:
       properties:
         serviceMethod:
           type: string
-          enum: [UAV, ROBOT, UAV_ROBOT, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL]
-          description: 报价必须选择与服务类型匹配的实际方式，客户指定时须一致。中选后锁定，方案说明不参与派工。
+          enum: [ROBOT, ROBOT_DOG, UAV, UAV_ROBOT, ON_SITE_REPAIR, MAIL_IN, REMOTE_GUIDANCE, REMOTE_SUPPORT, ON_SITE_SUPPORT, HYBRID_SUPPORT, UAV_SURVEY, GROUND_SURVEY, HYBRID_SURVEY, UAV_AERIAL]
+          description: 报价必须选择与服务类型匹配的实际方式，客户指定时须一致。UAV_ROBOT 仅限已指定该方式的历史需求。中选后锁定，方案说明不参与派工。
         amountMinor:
           type: integer
           format: int64

@@ -1,7 +1,9 @@
 // 客户选择与服务商报价共用。服务对象（例如要维修的无人机）不参与选项计算。
 export const SERVICE_METHOD_LABELS = {
+  ROBOT: '机器人',
+  ROBOT_DOG: '机器狗',
   UAV: '无人机',
-  ROBOT: '机器人（含机器狗）',
+  // 仅用于既有协同订单和已锁定方式的历史需求。
   UAV_ROBOT: '无人机＋机器人协同',
   ON_SITE_REPAIR: '上门维护',
   MAIL_IN: '寄送维护',
@@ -18,7 +20,7 @@ export const SERVICE_METHOD_LABELS = {
 export type ServiceMethod = keyof typeof SERVICE_METHOD_LABELS
 
 const BY_TYPE = {
-  INSPECTION: ['UAV', 'ROBOT', 'UAV_ROBOT'],
+  INSPECTION: ['ROBOT', 'ROBOT_DOG', 'UAV'],
   MAINTENANCE: ['ON_SITE_REPAIR', 'MAIL_IN', 'REMOTE_GUIDANCE'],
   TECH_SUPPORT: ['REMOTE_SUPPORT', 'ON_SITE_SUPPORT', 'HYBRID_SUPPORT'],
   SURVEY: ['UAV_SURVEY', 'GROUND_SURVEY', 'HYBRID_SURVEY'],

@@ -365,13 +365,13 @@ class DemandControllerTest {
     @Test
     void providersQuoteAsTheirOrganizationAndNeverSeeThePublisher() throws Exception {
         OffsetDateTime validUntil = OffsetDateTime.parse("2026-11-26T02:00:00Z");
-        when(service.submitQuote(PROVIDER, OPERATOR, DEMAND, new QuoteDraft(1_860_000L, "无人机 + 机器狗",
-                "共 6 次 · 11/02 首次进场", 90, "巡检报告、隐患清单", validUntil, null, null, null, null, null, null, "UAV_ROBOT"))).thenReturn(providerDemand());
+        when(service.submitQuote(PROVIDER, OPERATOR, DEMAND, new QuoteDraft(1_860_000L, "机器狗巡检",
+                "共 6 次 · 11/02 首次进场", 90, "巡检报告、隐患清单", validUntil, null, null, null, null, null, null, "ROBOT_DOG"))).thenReturn(providerDemand());
 
         mockMvc.perform(put("/api/v1/provider/demands/" + DEMAND + "/quote").principal(operator)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"amountMinor":1860000,"serviceMethod":"UAV_ROBOT","method":"无人机 + 机器狗","schedule":"共 6 次 · 11/02 首次进场",
+                                {"amountMinor":1860000,"serviceMethod":"ROBOT_DOG","method":"机器狗巡检","schedule":"共 6 次 · 11/02 首次进场",
                                  "durationDays":90,"deliverables":"巡检报告、隐患清单","validUntil":"2026-11-26T10:00:00+08:00"}
                                 """))
                 .andExpect(status().isOk())
@@ -493,11 +493,11 @@ class DemandControllerTest {
 
     private static DemandQuoteView quote() {
         return new DemandQuoteView(QUOTE, new DemandQuoteProviderView(PROVIDER, "云翼科技", "企业认证", true), 2,
-                DemandQuoteStatus.ACTIVE, 1_860_000, "无人机 + 机器狗", "共 6 次 · 11/02 首次进场", 90,
+                DemandQuoteStatus.ACTIVE, 1_860_000, "机器狗巡检", "共 6 次 · 11/02 首次进场", 90,
                 "巡检报告、隐患清单", NOW.plusDays(7), NOW, NOW.plusHours(1), true,
                 List.of(new DemandQuoteLineView("无人机巡检", 6, "次", 180_000L, 1_080_000L),
                         new DemandQuoteLineView("报告与隐患跟踪", null, null, null, 780_000L)),
-                "东营本地", "机器狗夜巡", 48, 90, LocalDate.parse("2026-11-25"), "UAV_ROBOT");
+                "东营本地", "机器狗夜巡", 48, 90, LocalDate.parse("2026-11-25"), "ROBOT_DOG");
     }
 
     private static ProviderDemandView providerDemand() {
@@ -505,9 +505,9 @@ class DemandControllerTest {
                 "东营经济技术开发区", "约 1.2 平方公里", LocalDate.parse("2026-11-30"), 1_000_000L, 2_000_000L,
                 List.of(new DemandDeliverableView(DemandDeliverable.INSPECTION_REPORT, "巡检报告")), null, false,
                 NOW, NOW.plusHours(72), true,
-                new ProviderQuoteView(QUOTE, 2, DemandQuoteStatus.ACTIVE, 1_860_000, "无人机 + 机器狗",
+                new ProviderQuoteView(QUOTE, 2, DemandQuoteStatus.ACTIVE, 1_860_000, "机器狗巡检",
                         "共 6 次 · 11/02 首次进场", 90, "巡检报告、隐患清单", NOW.plusDays(7), NOW, NOW.plusHours(1),
-                        List.of(), null, null, null, null, null, "UAV_ROBOT"), null, null, null);
+                        List.of(), null, null, null, null, null, "ROBOT_DOG"), null, null, null);
     }
 
     private static TestingAuthenticationToken signedIn(UUID subjectId, UUID organizationId, String role) {

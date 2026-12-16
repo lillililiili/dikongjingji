@@ -128,14 +128,14 @@ async function providerQuotes(
   demandId: string,
   amountYuan: number,
   durationDays = 90,
-  serviceMethod = 'UAV_ROBOT',
+  serviceMethod = 'ROBOT_DOG',
 ): Promise<{ quoteId: string; version: number }> {
   const response = await request.put(`${API}/api/v1/provider/demands/${demandId}/quote`, {
     headers: provider.headers,
     data: {
       amountMinor: amountYuan * 100,
       serviceMethod,
-      method: serviceMethod === 'UAV_AERIAL' ? '无人机航拍' : '无人机 + 机器狗',
+      method: serviceMethod === 'UAV_AERIAL' ? '无人机航拍' : '夜间巡检',
       schedule: '共 6 次 · 首次进场按约定',
       durationDays,
       deliverables: '巡检报告、隐患清单',
@@ -155,8 +155,8 @@ function stubQuote(number: number, name: string, amountYuan: number, durationDay
     version,
     status: 'ACTIVE',
     amountMinor: amountYuan * 100,
-    serviceMethod: ['UAV_ROBOT', 'UAV', 'ROBOT'][number - 1],
-    method: ['无人机 + 机器狗', '无人机', '机器狗 + 人工复核'][number - 1],
+    serviceMethod: ['ROBOT_DOG', 'UAV', 'ROBOT'][number - 1],
+    method: ['夜间巡检', '无人机', '机器人 + 人工复核'][number - 1],
     schedule: `共 6 次 · 11/2${number} 首次进场`,
     durationDays,
     deliverables: ['巡检报告、隐患清单、影像存档', '巡检报告、影像存档', '报告、隐患闭环跟踪'][number - 1],
@@ -389,8 +389,16 @@ test.describe('需求发布与报价比选', () => {
 
     const quoteCard = page.getByTestId(`demand-quote-${quote.quoteId}`)
     await expect(quoteCard).toContainText('智联重工机器人')
+    await expect(quoteCard).toContainText('机器狗')
     await expect(quoteCard.getByTestId('demand-quote-price')).toHaveText('¥18,600')
     await expect(quoteCard).toContainText('90 天')
+    const viewport = page.viewportSize()!
+    for (const width of [320, 375, 430]) {
+      await page.setViewportSize({ width, height: viewport.height })
+      await assertNoHorizontalOverflow(page)
+      await quoteCard.screenshot({ path: test.info().outputPath(`quote-dog-${width}.png`) })
+    }
+    await page.setViewportSize(viewport)
     await expect(page.getByTestId('demand-summary')).toContainText('1 家已报价')
     await expect(page.getByTestId('demand-header-badge')).toHaveText((await purchaseIdentity(request, buyer)).badge)
 

@@ -175,10 +175,12 @@ const DAY_MS = 86_400_000
 export function initialQuoteForm(demand: ProviderDemand, now: Date = new Date()): QuoteForm {
   const quote = demand.myQuote && demand.myQuote.status !== 'WITHDRAWN' ? demand.myQuote : null
   const previousExpiry = quote ? new Date(quote.validUntil) : null
+  const preferredMethod = demand.serviceMethod ?? fixedMethod(demand.type)
+  const previousMethod = quote?.serviceMethod
   return {
     type: demand.type,
-    preferredMethod: demand.serviceMethod ?? fixedMethod(demand.type),
-    serviceMethod: demand.serviceMethod ?? fixedMethod(demand.type) ?? quote?.serviceMethod ?? null,
+    preferredMethod,
+    serviceMethod: preferredMethod ?? (previousMethod && methodsFor(demand.type).includes(previousMethod) ? previousMethod : null),
     amountYuan: quote ? minorToYuanText(quote.amountMinor) : '',
     method: quote?.method ?? '',
     schedule: quote?.schedule ?? '',
@@ -241,7 +243,8 @@ export function buildQuoteRequest(form: QuoteForm, now: Date = new Date()): Buil
   if (amount > QUOTE_LIMITS.maxAmountMinor) {
     return { ok: false, message: built.lines.length > 0 ? '明细合计超过报价上限' : '报价金额超过上限' }
   }
-  if (!form.serviceMethod || !methodsFor(form.type).includes(form.serviceMethod)
+  const lockedLegacy = form.type === 'INSPECTION' && form.preferredMethod === 'UAV_ROBOT'
+  if (!form.serviceMethod || (!lockedLegacy && !methodsFor(form.type).includes(form.serviceMethod))
     || (form.preferredMethod && form.preferredMethod !== form.serviceMethod)) {
     return { ok: false, message: '请选择符合需求的服务方式' }
   }

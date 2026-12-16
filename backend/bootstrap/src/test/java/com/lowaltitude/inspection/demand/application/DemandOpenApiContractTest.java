@@ -96,7 +96,7 @@ class DemandOpenApiContractTest {
     void contractIsVersionOneAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.8.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.9.0");
         assertThat(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth"))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         assertThat(root).doesNotContainKey("security");
@@ -359,8 +359,16 @@ class DemandOpenApiContractTest {
                         .as(schemaName)
                         .containsExactlyElementsOf(names(enumType)));
         // 请求里按字符串收的编码：契约里写出的取值就是 Java 认的那些。
+        for (String schema : List.of("Demand", "ProviderDemand", "DemandQuote", "ProviderQuote", "QuoteRequest")) {
+            Map<String, Object> properties = map(map(schemas.get(schema)).get("properties"));
+            assertThat(list(map(properties.get("serviceMethod")).get("enum")).stream().filter(Objects::nonNull))
+                    .as(schema).containsExactlyElementsOf(names(ServiceMethod.class));
+        }
         for (String request : List.of("CreateDemandRequest", "UpdateDemandRequest")) {
             Map<String, Object> properties = map(map(schemas.get(request)).get("properties"));
+            assertThat(list(map(properties.get("serviceMethod")).get("enum")).stream().filter(Objects::nonNull))
+                    .as(request).containsExactlyElementsOf(names(ServiceMethod.class).stream()
+                            .filter(code -> !code.equals("UAV_ROBOT")).toList());
             assertThat(strings(map(properties.get("type")).get("enum"))).as(request)
                     .containsExactlyElementsOf(names(DemandType.class));
             assertThat(list(map(properties.get("quoteScope")).get("enum")).stream().filter(Objects::nonNull))

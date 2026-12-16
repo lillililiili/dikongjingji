@@ -394,12 +394,24 @@ class DemandServiceTest {
     }
 
     @Test
+    void combinedMethodIsReservedForExistingQuotesAndLockedDemands() {
+        assertInvalid(() -> create(with(draft("INSPECTION"), d -> d.serviceMethod = "UAV_ROBOT")));
+        var demand = submitted(KEY, complete());
+        assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, demand.demandId(), methodQuote("UAV_ROBOT")));
+        assertThat(ServiceMethod.allowedQuote("INSPECTION", null, "UAV_ROBOT")).isTrue();
+        assertThat(ServiceMethod.canSubmitQuote("INSPECTION", "UAV_ROBOT", "UAV_ROBOT")).isTrue();
+    }
+
+    @Test
     void changingOnlyMethodRevisesTheQuote() {
         var demand = submitted(KEY, complete());
         var first = service.submitQuote(YUNYI, OPERATOR, demand.demandId(), methodQuote("UAV"));
         var revised = service.submitQuote(YUNYI, OPERATOR, demand.demandId(), methodQuote("ROBOT"));
         assertThat(revised.myQuote().version()).isEqualTo(first.myQuote().version() + 1);
         assertThat(revised.myQuote().serviceMethod()).isEqualTo("ROBOT");
+        var dog = service.submitQuote(YUNYI, OPERATOR, demand.demandId(), methodQuote("ROBOT_DOG"));
+        assertThat(dog.myQuote().version()).isEqualTo(revised.myQuote().version() + 1);
+        assertThat(dog.myQuote().serviceMethod()).isEqualTo("ROBOT_DOG");
     }
 
     private QuoteDraft methodQuote(String code) {
@@ -609,7 +621,7 @@ class DemandServiceTest {
                 List.of(new QuoteLineDraft("无人机巡检", 6, "次", 180_000L, 1_080_000L),
                         new QuoteLineDraft("机器狗夜巡", 6, "次", 110_000L, 660_000L),
                         new QuoteLineDraft("报告与隐患跟踪", null, null, null, 120_000L)),
-                "东营本地", "机器狗夜巡", 48, 90, "2026-11-25", "UAV_ROBOT");
+                "东营本地", "机器狗夜巡", 48, 90, "2026-11-25", "UAV");
 
         ProviderDemandView mine = service.submitQuote(YUNYI, OPERATOR, open.demandId(), detailed);
 
@@ -639,25 +651,25 @@ class DemandServiceTest {
         // 合计不等于总价；数量 × 单价不等于金额；只填了数量；超过 10 行；报告时效、存档天数、日期不对。
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
                 "共 6 次", 90, "巡检报告", valid, List.of(new QuoteLineDraft("巡检", null, null, null, 90_000L)),
-                null, null, null, null, null, "UAV_ROBOT")));
+                null, null, null, null, null, "UAV")));
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
                 "共 6 次", 90, "巡检报告", valid, List.of(new QuoteLineDraft("巡检", 2, "次", 40_000L, 100_000L)),
-                null, null, null, null, null, "UAV_ROBOT")));
+                null, null, null, null, null, "UAV")));
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
                 "共 6 次", 90, "巡检报告", valid, List.of(new QuoteLineDraft("巡检", 2, null, null, 100_000L)),
-                null, null, null, null, null, "UAV_ROBOT")));
+                null, null, null, null, null, "UAV")));
         List<QuoteLineDraft> eleven = java.util.stream.IntStream.range(0, 11)
                 .mapToObj(index -> new QuoteLineDraft("第" + index + "项", null, null, null, 10_000L)).toList();
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(110_000L, "无人机",
-                "共 6 次", 90, "巡检报告", valid, eleven, null, null, null, null, null, "UAV_ROBOT")));
+                "共 6 次", 90, "巡检报告", valid, eleven, null, null, null, null, null, "UAV")));
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
-                "共 6 次", 90, "巡检报告", valid, null, null, null, 0, null, null, "UAV_ROBOT")));
+                "共 6 次", 90, "巡检报告", valid, null, null, null, 0, null, null, "UAV")));
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
-                "共 6 次", 90, "巡检报告", valid, null, null, null, null, -1, null, "UAV_ROBOT")));
+                "共 6 次", 90, "巡检报告", valid, null, null, null, null, -1, null, "UAV")));
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
-                "共 6 次", 90, "巡检报告", valid, null, "团".repeat(21), null, null, null, null, "UAV_ROBOT")));
+                "共 6 次", 90, "巡检报告", valid, null, "团".repeat(21), null, null, null, null, "UAV")));
         assertInvalid(() -> service.submitQuote(YUNYI, OPERATOR, open.demandId(), new QuoteDraft(100_000L, "无人机",
-                "共 6 次", 90, "巡检报告", valid, null, null, null, null, null, "11/25", "UAV_ROBOT")));
+                "共 6 次", 90, "巡检报告", valid, null, null, null, null, null, "11/25", "UAV")));
         assertThat(mapper.quotes).isEmpty();
     }
 
@@ -745,7 +757,7 @@ class DemandServiceTest {
 
     private static QuoteDraft quoteDraft(long amount, int days, OffsetDateTime validUntil) {
         return new QuoteDraft(amount, "无人机 + 机器狗", "共 6 次 · 11/02 首次进场", days, "巡检报告、隐患清单", validUntil,
-                null, null, null, null, null, null, "UAV_ROBOT");
+                null, null, null, null, null, null, "UAV");
     }
 
     private void assertIncomplete(String field, DraftBuilder draft) {

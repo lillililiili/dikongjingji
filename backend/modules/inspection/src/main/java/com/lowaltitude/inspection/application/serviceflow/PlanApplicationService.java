@@ -471,7 +471,8 @@ public class PlanApplicationService {
         List<CodeLabel> result = new ArrayList<>();
         result.add(new CodeLabel(selected, switch (selected) {
             case "UAV" -> "无人机";
-            case "ROBOT" -> "机器人（含机器狗）";
+            case "ROBOT" -> "机器人";
+            case "ROBOT_DOG" -> "机器狗";
             case "UAV_ROBOT" -> "无人机＋机器人协同";
             default -> throw new PlanValidationException();
         }));

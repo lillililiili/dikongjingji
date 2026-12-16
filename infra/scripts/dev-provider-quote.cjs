@@ -39,7 +39,7 @@ const ERRORS = {
   COMMON_FORBIDDEN: '“云翼科技”没有服务商资料，或账号不是服务商操作员',
 };
 // 报价内容的默认值（和原型 Quote 画板一致）。
-const METHOD = '无人机 + 机器狗';
+const METHOD = '无人机巡检';
 const SCHEDULE = '共 6 次 · 首次进场按约定';
 const DELIVERABLES = '巡检报告、隐患清单';
 
@@ -139,8 +139,11 @@ function describe(demand) {
 // 改价时没给工期就沿用上一版的工期。
 function quoteBody(args, demand) {
   const previous = demand.myQuote;
+  if (!demand.serviceMethod && previous?.serviceMethod === 'UAV_ROBOT') {
+    throw new Stop('旧协同报价请在工作台重新选择巡检方式。');
+  }
   const serviceMethod = demand.serviceMethod ?? previous?.serviceMethod ?? {
-    INSPECTION: 'UAV_ROBOT', MAINTENANCE: 'ON_SITE_REPAIR', TECH_SUPPORT: 'REMOTE_SUPPORT',
+    INSPECTION: 'UAV', MAINTENANCE: 'ON_SITE_REPAIR', TECH_SUPPORT: 'REMOTE_SUPPORT',
     SURVEY: 'UAV_SURVEY', AERIAL: 'UAV_AERIAL',
   }[demand.type];
   const amount = Math.round(Number(args[1]) * 100);
@@ -153,7 +156,7 @@ function quoteBody(args, demand) {
   return {
     amountMinor: amount,
     serviceMethod,
-    method: previous?.method ?? (serviceMethod === 'UAV_ROBOT' ? METHOD : '按需求提供现场服务'),
+    method: previous?.method ?? (serviceMethod === 'UAV' ? METHOD : '按需求提供现场服务'),
     schedule: SCHEDULE,
     durationDays: days,
     deliverables: DELIVERABLES,
