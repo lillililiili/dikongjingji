@@ -43,6 +43,21 @@ function sanitizeFileName(value: string): string {
   return fileName
 }
 
+// #ifdef H5
+// 文件名由下载意图提供，无需读取对象存储未开放的跨域响应头。
+export async function downloadDeliveryBlob(url: string): Promise<string> {
+  const response = await fetch(url, {
+    credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout?.(60_000),
+  }).catch(() => { throw new Error('网络连接失败，请稍后重试') })
+  if (!response.ok) throw new Error(`文件下载失败（${response.status}）`)
+  const blob = await response.blob().catch(() => { throw new Error('下载中断，请重试') })
+  if (!blob.size) throw new Error('下载文件为空，请重试')
+  const path = URL.createObjectURL(blob)
+  setTimeout(() => URL.revokeObjectURL(path), 60_000)
+  return path
+}
+// #endif
+
 function saveToApplicationStorage(filePath: string): Promise<string> {
   return new Promise((resolve, reject) => {
     uni.saveFile({
@@ -78,6 +93,20 @@ export function createDeliveryFileStorage(
     save(filePath, suggestedFileName, target) {
       const fileName = sanitizeFileName(suggestedFileName)
       if (target.kind === 'APPLICATION_STORAGE') {
+        // #ifdef H5
+        if (typeof document !== 'undefined' && filePath.startsWith('blob:')) {
+          const link = document.createElement('a')
+          link.href = filePath
+          link.download = fileName
+          document.body.appendChild(link)
+          try {
+            link.click()
+          } finally {
+            link.remove()
+          }
+          return Promise.resolve(fileName)
+        }
+        // #endif
         return saveToApplicationStorage(filePath)
       }
       const extension = fileName.split('.').pop()?.toLowerCase() ?? ''

@@ -35,6 +35,9 @@ import type {
 import { inspectionPlanApi } from '../../../data/service-flow/uni-booking-http-client'
 import {
   createDeliveryFileStorage,
+  // #ifdef H5
+  downloadDeliveryBlob,
+  // #endif
   type DeliveryDirectoryStorageBridge,
 } from '../../../data/service-flow/delivery-file-storage'
 import { resolveDeliveryVisit } from '../../../domain/service-flow/service-visit'
@@ -180,6 +183,9 @@ const deliveryFileRuntime: DeliveryFileRuntime = {
     return deliveryFileStorage.pickSaveTarget()
   },
   download(url) {
+    // #ifdef H5
+    if (typeof window !== 'undefined') return downloadDeliveryBlob(url)
+    // #endif
     return new Promise((resolve, reject) => {
       uni.downloadFile({
         url,
@@ -445,11 +451,16 @@ function showCustomerService(): void {
   })
 }
 function showSavedPath(savedPath: string): void {
+  // #ifdef H5
+  uni.showToast({ title: '已发起浏览器下载', icon: 'none', duration: 2000 })
+  // #endif
+  // #ifndef H5
   uni.showToast({
     title: savedPath.startsWith('Download/') ? '已保存至 Download/巡检交付' : '文件已保存',
     icon: 'none',
     duration: 2500,
   })
+  // #endif
 }
 function isAndroidApp(): boolean {
   return typeof plus !== 'undefined' && plus.os.name === 'Android'

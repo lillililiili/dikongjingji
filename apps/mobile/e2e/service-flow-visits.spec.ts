@@ -1,6 +1,9 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 
+import { testApi } from './support/test-stack'
 import {
+  CORS,
   ORDER_ID,
   PLAN_ID,
   FIRST_VISIT,
@@ -356,13 +359,49 @@ test.describe('M07 delivery and acceptance', () => {
     await expect(page.locator('.delivery__footer')).toHaveCount(0)
   })
 
+  for (const [action, suffix, name, payload] of [
+    ['下载', '/f1/download-intent', '巡检报告.pdf', '%PDF-1.4\n%%EOF'],
+    ['全部下载', '/download-all-intent', '巡检交付.zip', 'PK\x05\x06' + '\0'.repeat(18)],
+  ]) {
+    test('巡检交付 H5 ' + action + ' 交给浏览器保存并保留验收页', async ({ page }) => {
+      const state = { accepted: [] as string[] }
+      const headerErrors: string[] = []
+      page.on('console', message => {
+        if (message.type() === 'error' && /content-disposition/i.test(message.text())) headerErrors.push(message.text())
+      })
+      await answerApi(page, (path, method) => {
+        if (method === 'POST' && path.endsWith('/delivery-files' + suffix)) {
+          return { body: { method: 'GET', downloadUrl: testApi + '/report-file',
+            suggestedFileName: name, expiresAt: '2026-11-03T09:10:00+08:00' } }
+        }
+        return deliveryAnswers(state)(path, method)
+      })
+      await page.route('**/report-file', route => route.fulfill({
+        headers: CORS, contentType: 'application/octet-stream', body: Buffer.from(payload),
+      }))
+      await page.goto(`/#/pages/service/inspection/delivery?serviceOrderId=${ORDER_ID}&visitId=${FIRST_VISIT}`)
+      const button = page.locator('.delivery-files uni-button').filter({ hasText: new RegExp('^' + action + '$') })
+      await expect(button).toBeVisible()
+      const [file] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), button.click()])
+      expect(file.suggestedFilename()).toBe(name)
+      expect(await readFile(await file.path())).toEqual(Buffer.from(payload))
+      expect(headerErrors).toEqual([])
+      await expect(page.locator('.delivery__error')).toHaveCount(0)
+      await expect(page.locator('.delivery__accept')).toBeVisible()
+      expect(state.accepted).toEqual([])
+    })
+  }
+
   test('shows when the download link stops working, from what the server returned', async ({ page }) => {
+    const downloads: string[] = []
+    page.on('download', file => downloads.push(file.suggestedFilename()))
+    await page.route('**/expired-report', route => route.fulfill({ status: 403, headers: CORS, body: 'Expired' }))
     await answerApi(page, (path, method) => {
       if (path.endsWith('/download-intent') && method === 'POST') {
         return {
           body: {
             method: 'GET',
-            downloadUrl: 'http://127.0.0.1:1/never',
+            downloadUrl: testApi + '/expired-report',
             suggestedFileName: '巡检报告.pdf',
             expiresAt: '2026-11-03T09:10:00+08:00',
           },
@@ -376,5 +415,7 @@ test.describe('M07 delivery and acceptance', () => {
 
     await expect(page.locator('.delivery-files__row .delivery-files__link'))
       .toContainText('下载链接已生成，09:10 前有效')
+    await expect(page.locator('.delivery__error')).toHaveText('文件下载失败（403）')
+    expect(downloads).toEqual([])
   })
 })
