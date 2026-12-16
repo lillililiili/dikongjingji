@@ -771,9 +771,9 @@ button::after {
 }
 
 .discover__row-date {
-  color: #536178;
-  font-size: 14px;
-  font-weight: 700;
+  color: #738096;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .discover__skeleton {

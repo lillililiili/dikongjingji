@@ -132,4 +132,9 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
     bindings.selectChannel('KNOWLEDGE')
     expect(pageScrollTo).toHaveBeenCalledWith({ scrollTop: 0, duration: 200 })
   })
+
+  it('aligns knowledge row date typography with recommend card date typography', () => {
+    expect(discoverPageSource).toMatch(/\.discover__card-meta\s*\{[^}]*color:\s*#738096;[^}]*font-size:\s*12px;/)
+    expect(discoverPageSource).toMatch(/\.discover__row-date\s*\{[^}]*color:\s*#738096;[^}]*font-size:\s*12px;[^}]*font-weight:\s*400;/)
+  })
 })
