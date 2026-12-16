@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
 import FavoriteButton from '@/features/favorite/presentation/FavoriteButton.vue'
+import { platformCityApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
 import type { SupportTarget } from '@/features/support/navigation/support-routes'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import { ApiRequestError } from '@/shared/http/public-api-request'
@@ -55,11 +56,14 @@ let requestVersion = 0
 
 const article = computed(() => (state.value.kind === 'ready' ? state.value.article : null))
 const tone = computed(() => (article.value ? articleCoverTone(article.value) : null))
-const metaLine = computed(() => {
-  if (!article.value) return ''
-  const city = currentCityStore.currentCity
-  return articleMetaLine(article.value, city && city.code === props.cityCode ? city : null)
+const routeCity = ref<{ code: string; name: string } | null>(null)
+const resolvedCity = computed(() => {
+  const code = article.value?.cityCode
+  if (!code) return null
+  if (currentCityStore.currentCity?.code === code) return currentCityStore.currentCity
+  return routeCity.value?.code === code ? routeCity.value : null
 })
+const metaLine = computed(() => (article.value ? articleMetaLine(article.value, resolvedCity.value) : ''))
 const home = computed(() => (article.value ? contentAuthorHome(article.value.author, props.cityCode) : { kind: 'NONE' as const }))
 const consultLabel = computed(() => {
   const author = article.value?.author
@@ -140,6 +144,13 @@ async function load(): Promise<void> {
     const loaded = await contentApi.loadArticle(props.articleId, props.cityCode)
     if (requested !== requestVersion) return
     state.value = { kind: 'ready', article: loaded }
+    if (loaded.cityCode && !resolvedCity.value) {
+      void platformCityApi.load().then((directory) => {
+        if (requested !== requestVersion) return
+        const found = directory.provinces.flatMap((province) => province.cities).find((item) => item.code === loaded.cityCode)
+        if (found) routeCity.value = { code: found.code, name: found.name }
+      }).catch(() => undefined)
+    }
     const views = await resolveContentRefs(loaded.refs, props.cityCode, contentLinkedApis)
     if (requested !== requestVersion) return
     refs.value = views

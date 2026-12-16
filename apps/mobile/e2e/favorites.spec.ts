@@ -229,6 +229,18 @@ test.describe('收藏与对比', () => {
     // 撤销 brings back even a product that is gone.
     await page.getByTestId('favorites-undo-action').click()
     await expect(page.getByTestId(`favorite-${GONE_PRODUCT}`)).toContainText('已下架')
+
+    const goneContent = 'f3000000-0000-4000-8000-0000000009f2'
+    psql(`INSERT INTO favorite_item (account_id, target_type, target_id, title, favorited_at)
+      SELECT id, 'CONTENT', '${goneContent}', '异城或已下线案例', now() - interval '1 minute'
+      FROM identity_user WHERE login_name = '${BUYER}';`)
+    await page.goto('/#/pages/mine/favorites?group=CONTENT')
+    const unavailableArticle = page.getByTestId(`favorite-${goneContent}`)
+    await expect(unavailableArticle).toHaveAttribute('data-available', 'false')
+    await expect(unavailableArticle).toContainText('暂不可看')
+    await expect(unavailableArticle).toContainText('已下线，或不在当前城市展示')
+    await expect(unavailableArticle).not.toContainText('商品图')
+    await expect(unavailableArticle).not.toContainText('不能查看详情或购买')
   })
 
   test('FAV-004 商城卡片勾“对比”：浮条、最多 3 件、不同类目不能一起；对比页逐行对比、只看不同', async ({ page }) => {

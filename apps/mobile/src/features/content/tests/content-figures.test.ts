@@ -59,10 +59,29 @@ describe('正文配图（1.3.0，画板 ContentArticle）', () => {
       compilerOptions: { esModuleInterop: true, module: ModuleKind.CommonJS, target: ScriptTarget.ES2020 },
     }).outputText
 
+    const loadCityDirectory = vi.fn(() => Promise.resolve({
+      hotCities: [],
+      provinces: [{
+        code: '370000',
+        name: '山东省',
+        pinyin: 'shandongsheng',
+        initials: 'sds',
+        cities: [{
+          code: '370500',
+          name: '东营市',
+          pinyin: 'dongyingshi',
+          initials: 'dys',
+          provinceCode: '370000',
+          provinceName: '山东省',
+        }],
+      }],
+    }))
+
     const deps: Record<string, unknown> = {
       vue: Vue,
       '@/features/favorite/application/favorite-preview': { FAVORITE_PREVIEW_ENABLED: true },
       '@/features/favorite/presentation/FavoriteButton.vue': {},
+      '@/features/inspection/data/service-flow/uni-booking-http-client': { platformCityApi: { load: loadCityDirectory } },
       '@/shared/city/state/current-city': { useCurrentCityStore },
       '@/shared/http/public-api-request': { ApiRequestError },
       '@/features/place/application/place-preview': { PLACE_PREVIEW_ENABLED: true },
@@ -78,12 +97,18 @@ describe('正文配图（1.3.0，画板 ContentArticle）', () => {
     }
     const mod = { exports: {} as { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } }
     new Function('module', 'exports', 'require', js)(mod, mod.exports, (id: string) => deps[id])
+    // Simulate switching global App city to Jinan before opening a shared Dongying article link.
+    useCurrentCityStore().setCurrentCity({ code: '370100', name: '济南市' })
     const bindings = mod.exports.default?.setup?.(
       { articleId: sampleArticle.articleId, cityCode: '370500' },
       { emit: () => undefined, expose: () => undefined },
-    ) as { openCover(): void; openFigure(index: number): void }
+    ) as { openCover(): void; openFigure(index: number): void; metaLine: Vue.ComputedRef<string> }
 
     await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(loadCityDirectory).toHaveBeenCalledTimes(1)
+    expect(bindings.metaLine.value).toMatch(/^\d{2}\/\d{2} 发布 · 东营$/)
+    expect(useCurrentCityStore().currentCity?.code).toBe('370100')
 
     bindings.openCover()
     expect(openPhotoViewer).toHaveBeenLastCalledWith({
