@@ -38,6 +38,26 @@ class HttpError extends Error {
 }
 
 describe('content video api', () => {
+  it('waits for a detail like before refreshing that video on return, even when the write fails', async () => {
+    for (const failed of [false, true]) {
+      let finish!: () => void
+      const write = new Promise((resolve, reject) => {
+        finish = () => failed ? reject(new Error('offline')) : resolve({ liked: true, likeCount: 12 })
+      })
+      const request = vi.fn().mockReturnValueOnce(write).mockResolvedValue(videoDto({ liked: !failed }))
+      const api = createContentVideoApi(request)
+      const saving = api.setLiked(VIDEO, true, 't')
+      const refresh = api.loadVideo(VIDEO, CITY, 't')
+      await Promise.resolve()
+      expect(request).toHaveBeenCalledTimes(1)
+      finish()
+      if (failed) await expect(saving).rejects.toThrow('offline')
+      else await saving
+      expect((await refresh).liked).toBe(!failed)
+      expect(request).toHaveBeenCalledTimes(2)
+    }
+  })
+
   it('maps a video: merchants are ads, only HTTPS plays, tags without #, one copy of each mention', async () => {
     const request = vi.fn().mockResolvedValue(videoDto({ playUrl: 'http://media.example.com/a.mp4' }))
     const api = createContentVideoApi(request)

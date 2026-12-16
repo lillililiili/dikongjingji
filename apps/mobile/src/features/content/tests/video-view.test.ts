@@ -89,7 +89,9 @@ describe('video view', () => {
       posterImageMode: 'aspectFit',
     })
     expect(videoFeedSource).not.toContain('object-fit="cover"')
-    expect(videoFeedSource).not.toContain('mode="aspectFill"')
+    // Only the decorative background may be cropped. The playable frame and its poster must fit.
+    expect(videoFeedSource).toContain('class="feed__backdrop"')
+    expect(videoFeedSource).not.toMatch(/<image[^>]*class="feed__media"[^>]*mode="aspectFill"/)
     expect(videoFeedSource).toContain(':object-fit="mediaFit.videoObjectFit"')
     expect(videoFeedSource).toContain(':mode="mediaFit.posterImageMode"')
   })

@@ -23,7 +23,7 @@ export const DISCOVER_CHANNEL_LABELS: Record<DiscoverChannel, string> = {
 // The line under the tabs (board Discover). 推荐 is sorted by publishing time only: there is no
 // editors' pick yet.
 export const DISCOVER_CHANNEL_NOTES: Record<DiscoverChannel, string> = {
-  RECOMMEND: '内容由城市运营、服务商、商家和用户发布，用户的视频经平台审核，按发布时间排序。',
+  RECOMMEND: '内容由城市运营、服务商、商家和用户发布，用户投稿经平台审核，按发布时间排序。',
   VIDEO: '点任意视频进入竖屏播放，上下切换下一条。',
   KNOWLEDGE: '知识内容仅作入门参考，登记和飞行要求以主管部门的最新规定为准。',
 }
@@ -122,17 +122,17 @@ export function estimateWaterfallCardHeight(
   const titleEm = estimateTextWidthEm(card.title.trim())
   if (card.kind === 'VIDEO') {
     const cover = card.video?.orientation === 'LANDSCAPE' ? 200 : 236
-    const lines = Math.max(1, Math.ceil((titleEm + (card.sample ? 2 : 0)) / 11))
+    const lines = Math.min(2, Math.max(1, Math.ceil(titleEm / 11)))
     return cover + 8 + lines * 20 + 34
   }
   if (card.coverImage) {
-    const lines = Math.max(1, Math.ceil((titleEm + (card.sample ? 2 : 0)) / 11))
+    const lines = Math.min(2, Math.max(1, Math.ceil(titleEm / 11)))
     return 120 + 8 + lines * 20 + 36
   }
   // Plain tint block without a cover picture: title sits inside the min-height 120px cover.
   const plainLines = Math.max(1, Math.ceil(titleEm / 10))
   const cover = Math.max(120, 34 + plainLines * 22 + 12)
-  return cover + (card.sample ? 23 : 0) + 36
+  return cover + 36
 }
 
 /**

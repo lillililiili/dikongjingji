@@ -1093,12 +1093,12 @@ public class GlobalExceptionHandler {
             case SUBMISSION_BLOCKED -> {
                 status = HttpStatus.UNPROCESSABLE_ENTITY;
                 code = "CONTENT_SUBMISSION_BLOCKED";
-                message = "标题或简介里有不允许发布的内容";
+                message = "投稿中有不允许发布的内容";
             }
             case SUBMISSION_TOO_MANY -> {
                 status = HttpStatus.TOO_MANY_REQUESTS;
                 code = "CONTENT_SUBMISSION_TOO_MANY";
-                message = "待审核的视频太多了，等审核完再发";
+                message = "这类待审核的投稿太多了，等审核完再发";
             }
             default -> throw new IllegalStateException("unmapped content error " + exception.error());
         }

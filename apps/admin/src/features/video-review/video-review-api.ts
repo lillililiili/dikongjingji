@@ -54,12 +54,14 @@ export const VIDEO_REVIEW_STATUS_OPTIONS = (Object.keys(VIDEO_REVIEW_STATUS_LABE
 export const VIDEO_REVIEW_REASON_MAX = 200
 
 registerErrorMessages({
+  OPS_KNOWLEDGE_SUBMISSION_STATUS_CONFLICT: '这条投稿刚被处理过，已刷新列表',
   OPS_VIDEO_SUBMISSION_STATUS_CONFLICT: '这条投稿刚被处理过，已刷新列表',
 })
 
 /** 审核时状态已经变了：提示后刷新列表。 */
 export function reviewIsStale(error: unknown): boolean {
-  return isApiError(error, 'OPS_VIDEO_SUBMISSION_STATUS_CONFLICT') || isApiError(error, 'COMMON_NOT_FOUND')
+  return isApiError(error, 'OPS_KNOWLEDGE_SUBMISSION_STATUS_CONFLICT')
+    || isApiError(error, 'OPS_VIDEO_SUBMISSION_STATUS_CONFLICT') || isApiError(error, 'COMMON_NOT_FOUND')
 }
 
 /** 退回原因：去掉首尾空白后 1–200 字；不合格返回说明。 */
@@ -80,21 +82,46 @@ export function formatDuration(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
 }
 
+export interface OpsKnowledgeSubmission {
+  submissionId: string
+  status: VideoSubmissionStatus
+  authorName: string
+  cityCode: string
+  title: string
+  coverUrl: string
+  body: string
+  imageUrls: string[]
+  rejectReason: string | null
+  articleId: string | null
+  submittedAt: string
+  reviewedAt: string | null
+}
+
+export type ReviewItem = OpsVideoSubmission | OpsKnowledgeSubmission
+export type ReviewPage = Page<ReviewItem> & { pendingCount: number }
+
 export function createVideoReviewApi(http: ApiClient) {
-  const base = '/api/v1/ops/content/video-submissions'
+  return reviewApi<OpsVideoSubmission>(http, '/api/v1/ops/content/video-submissions')
+}
+
+export function createKnowledgeReviewApi(http: ApiClient) {
+  return reviewApi<OpsKnowledgeSubmission>(http, '/api/v1/ops/content/knowledge-submissions')
+}
+
+function reviewApi<T extends ReviewItem>(http: ApiClient, base: string) {
   const one = (submissionId: string) => `${base}/${encodeURIComponent(submissionId)}`
   return {
-    list(filters: VideoReviewFilters, page: number, size: number): Promise<OpsVideoSubmissionPage> {
-      return http.get<OpsVideoSubmissionPage>(base, { status: filters.status || undefined, page, size })
+    list(filters: VideoReviewFilters, page: number, size: number): Promise<Page<T> & { pendingCount: number }> {
+      return http.get<Page<T> & { pendingCount: number }>(base, { status: filters.status || undefined, page, size })
     },
-    approve(submissionId: string): Promise<OpsVideoSubmission> {
-      return http.post<OpsVideoSubmission>(`${one(submissionId)}/approve`)
+    approve(submissionId: string): Promise<T> {
+      return http.post<T>(`${one(submissionId)}/approve`)
     },
-    reject(submissionId: string, reason: string): Promise<OpsVideoSubmission> {
-      return http.post<OpsVideoSubmission>(`${one(submissionId)}/reject`, { reason: reason.trim() })
+    reject(submissionId: string, reason: string): Promise<T> {
+      return http.post<T>(`${one(submissionId)}/reject`, { reason: reason.trim() })
     },
-    remove(submissionId: string): Promise<OpsVideoSubmission> {
-      return http.post<OpsVideoSubmission>(`${one(submissionId)}/remove`)
+    remove(submissionId: string): Promise<T> {
+      return http.post<T>(`${one(submissionId)}/remove`)
     },
   }
 }

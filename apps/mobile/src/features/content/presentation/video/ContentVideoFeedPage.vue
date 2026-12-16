@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rememberVideo } from '../../application/discover-video-entry'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
@@ -43,8 +44,8 @@ import VideoCommentSheet from './VideoCommentSheet.vue'
 import VideoShareSheet from './VideoShareSheet.vue'
 import type { VideoShareTarget } from './video-share-runtime'
 
-// The vertical stream (board VideoFeed): one video at a time on black, ↑ ↓ (or a swipe) to the
-// previous and next, tap to pause, 静音; on the side the author with 关注, 点赞, 评论 and 分享;
+// The vertical stream (board VideoFeed): swipe up or down to switch videos, tap to pause, 静音;
+// on the side the author with 关注, 点赞, 评论 and 分享;
 // at the bottom the author, the caption and the video's entry (its first mention, read from its own
 // module). 关注 / 推荐 switch the stream; the search icon opens the search page. The board's 收藏 is not
 // in this step.
@@ -118,6 +119,8 @@ const sheet = createCommentSheet({
 const current = computed<ContentVideo | null>(() => currentVideo(state.value))
 const source = computed(() => (current.value ? current.value.playUrl : null))
 const poster = computed(() => (current.value ? current.value.coverImage : null))
+const landscape = computed(() => current.value?.orientation === 'LANDSCAPE')
+const frameRatio = ref(16 / 9)
 const mediaFit = computed(() => videoFeedMediaFit(current.value?.orientation ?? 'PORTRAIT'))
 const seekDuration = computed(() => (mediaDuration.value > 0 ? mediaDuration.value : current.value?.durationSeconds ?? 0))
 const canSeek = computed(() => Boolean(source.value && !playbackFailed.value && seekDuration.value > 0))
@@ -126,7 +129,6 @@ const displayTime = computed(() => (seekPreview.value ? seekPreview.value.second
 const captionText = computed(() => (current.value ? (current.value.caption ?? current.value.title).trim() : ''))
 const entry = computed(() => (current.value ? entries.value[current.value.videoId] : undefined))
 const canFollow = computed(() => Boolean(current.value?.author.organizationId))
-const atStart = computed(() => state.value.index === 0 && !state.value.prevCursor)
 const atEnd = computed(() => state.value.index >= state.value.items.length - 1 && !state.value.nextCursor)
 // "3 / 6" once the whole stream is on hand; "第 3 条" once the head is on hand while more follow;
 // null while videos above the first loaded one are still to come.
@@ -144,8 +146,6 @@ const FEEDS: Array<{ code: ContentVideoFeed; label: string }> = [
 // Icons copied from the board VideoFeed.
 const ICONS = {
   back: 'M15 5l-7 7 7 7',
-  up: 'M6 15l6-6 6 6',
-  down: 'M6 9l6 6 6-6',
   play: 'M8 5l12 7-12 7z',
   heart: 'M12 20s-7-4.6-9-9.1C1.7 7.7 3.8 5 6.7 5c2 0 3.6 1 5.3 3 1.7-2 3.3-3 5.3-3 2.9 0 5 2.7 3.7 5.9-2 4.5-9 9.1-9 9.1z',
   comment: 'M12 3C6.5 3 2 6.6 2 11c0 2.2 1.1 4.2 3 5.7L4 21l4.6-2.2c1.1.3 2.2.4 3.4.4 5.5 0 10-3.6 10-8.2S17.5 3 12 3z',
@@ -174,7 +174,7 @@ function prev(): void {
   void session.prev()
 }
 
-// A vertical swipe of more than 60 px steps through the stream (on top of the ↑ ↓ buttons).
+// A vertical swipe of more than 60 px steps through the stream.
 let touchStartY: number | null = null
 function onTouchStart(event: TouchEvent): void {
   if (comments.value || shareTarget.value) { touchStartY = null; return }
@@ -202,7 +202,10 @@ function togglePlay(): void {
 }
 
 function onLoadedMetadata(event: Event): void {
-  const duration = (event as Event & { detail?: { duration?: number } }).detail?.duration
+  const { duration, width, height } = (event as Event & {
+    detail?: { duration?: number; width?: number; height?: number }
+  }).detail ?? {}
+  if (width && height && width > height) frameRatio.value = width / height
   if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) mediaDuration.value = duration
 }
 
@@ -345,6 +348,7 @@ watch(() => current.value?.videoId, (videoId) => {
   progress.value = 0
   currentTime.value = 0
   mediaDuration.value = 0
+  frameRatio.value = 16 / 9
   playing.value = false
   pausedByUser = false
   playbackFailed.value = false
@@ -352,6 +356,7 @@ watch(() => current.value?.videoId, (videoId) => {
   captionOverflow.value = false
   const video = current.value
   if (!videoId || !video) return
+  if (state.value.feed === 'RECOMMEND') rememberVideo(props.cityCode, videoId)
   const restored = takePendingCommentDraft(videoId, props.getAccessToken())
   if (restored) openComments(restored)
   if (videoId in entries.value) return
@@ -382,7 +387,7 @@ load(props.startVideoId, props.feed)
 
 <template>
   <view
-    class="feed"
+    :class="['feed', { 'feed--wide': landscape }]"
     data-testid="content-video-feed"
     :data-state="state.status"
     :data-feed="state.feed"
@@ -391,12 +396,13 @@ load(props.startVideoId, props.feed)
     @touchend="onTouchEnd"
   >
     <template v-if="current">
-      <!-- Portrait clips fill the vertical screen; landscape clips fit width with top/bottom black bars. -->
+      <image v-if="landscape && poster" class="feed__backdrop" :src="poster.url" mode="aspectFill" aria-hidden="true" />
       <video
         v-if="source && !playbackFailed"
         :id="PLAYER_ID"
         :key="current.videoId"
         class="feed__media"
+        :style="landscape ? { aspectRatio: String(frameRatio) } : undefined"
         data-testid="video-feed-player"
         :src="source"
         :poster="poster?.url ?? ''"
@@ -451,29 +457,6 @@ load(props.startVideoId, props.feed)
       <view v-else class="feed__tap feed__media-status">
         <button v-if="playbackFailed" class="feed__state-action" role="button" @click="playbackFailed = false">视频播放失败，重试播放</button>
         <text v-else>暂时没有可播放的视频</text>
-      </view>
-
-      <view class="feed__steps">
-        <button
-          class="feed__step"
-          aria-label="上一条"
-          data-testid="video-feed-prev"
-          :disabled="atStart"
-          :style="{ opacity: atStart ? 0.35 : 1 }"
-          @click="prev"
-        >
-          <LineIcon :d="ICONS.up" :size="20" color="#ffffff" :stroke-width="2.2" />
-        </button>
-        <button
-          class="feed__step"
-          aria-label="下一条"
-          data-testid="video-feed-next"
-          :disabled="atEnd"
-          :style="{ opacity: atEnd ? 0.35 : 1 }"
-          @click="next"
-        >
-          <LineIcon :d="ICONS.down" :size="20" color="#ffffff" :stroke-width="2.2" />
-        </button>
       </view>
 
       <view class="feed__side">
@@ -600,7 +583,9 @@ load(props.startVideoId, props.feed)
             <LineIcon :d="muted ? ICONS.mute : ICONS.sound" :size="14" color="rgba(255,255,255,0.7)" :stroke-width="2" />
             <text>{{ muted ? '静音' : '有声' }}</text>
           </button>
-          <text class="feed__position" data-testid="video-feed-position">{{ position ? `${position} · ` : '' }}上滑看下一条</text>
+          <text class="feed__position" data-testid="video-feed-position">
+            {{ position }}{{ !atEnd ? (position ? ' · 上滑看下一条' : '上滑看下一条') : '' }}
+          </text>
         </view>
       </view>
 
@@ -711,6 +696,25 @@ button::after {
   border: 0;
 }
 
+.feed__backdrop {
+  position: absolute;
+  inset: -8%;
+  width: 116%;
+  height: 116%;
+  opacity: .4;
+  filter: blur(28px);
+  pointer-events: none;
+}
+
+.feed--wide .feed__media {
+  top: 41%;
+  bottom: auto;
+  height: auto;
+  max-height: 64vh;
+  aspect-ratio: 16 / 9;
+  transform: translateY(-50%);
+}
+
 .feed__media {
   position: absolute;
   inset: 0;
@@ -811,33 +815,6 @@ button::after {
   text-align: center;
 }
 
-.feed__steps {
-  position: absolute;
-  z-index: 3;
-  top: 50%;
-  left: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: -48px;
-}
-
-.feed__step {
-  display: flex;
-  width: 44px;
-  height: 44px;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.35);
-}
-
-/* uni-app's own uni-button[disabled] grey would win over the class; keep the board's dark circle. */
-.feed__step[disabled] {
-  color: #ffffff;
-  background: rgba(0, 0, 0, 0.35);
-}
-
 .feed__side {
   position: absolute;
   z-index: 3;
@@ -847,6 +824,14 @@ button::after {
   flex-direction: column;
   align-items: center;
   gap: 18px;
+}
+
+@media (max-aspect-ratio: 3/4) {
+  .feed--wide .feed__side {
+    bottom: calc(45px + env(safe-area-inset-bottom));
+    gap: 10px;
+  }
+  .feed--wide .feed__paused { top: 50%; }
 }
 
 .feed__avatar-wrap {

@@ -262,6 +262,7 @@ void load()
           <view class="article__author-copy">
             <view class="article__author-line">
               <text class="article__author-name">{{ article.author.name }}</text>
+              <text v-if="article.author.kind === 'USER'" class="article__contributor">用户投稿</text>
               <text v-if="article.sponsored" class="article__ad" data-testid="content-sponsored">广告</text>
             </view>
             <view class="article__author-meta-line">
@@ -555,6 +556,13 @@ button::after {
   min-width: 0;
   align-items: center;
   gap: 6px;
+}
+
+.article__contributor {
+  color: #667388;
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .article__author-name {

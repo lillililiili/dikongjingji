@@ -5,6 +5,7 @@ import { ApiRequestError, errorMessage } from '@/core/http/api-error'
 import { ADMIN_MODULES } from '@/modules'
 
 import {
+  createKnowledgeReviewApi,
   createVideoReviewApi,
   formatDuration,
   previewFileName,
@@ -37,6 +38,22 @@ describe('视频审核（openapi-ops-video-review.yaml 1.0.0）', () => {
     expect(jsonBody(requests[3])).toEqual({ reason: '画面里有车牌' })
   })
 
+  it('keeps the knowledge queue and its actions separate from videos', async () => {
+    const { http, requests } = recordingClient({ items: [] })
+    const api = createKnowledgeReviewApi(http)
+    await api.list({ status: 'PENDING' }, 1, 20)
+    await api.approve(ID)
+    await api.reject(ID, '  需要说明来源  ')
+    await api.remove(ID)
+    const path = '/api/v1/ops/content/knowledge-submissions'
+    expect(requests.map(({ url }) => url)).toEqual([
+      path + '?status=PENDING&page=1&size=20',
+      path + '/' + ID + '/approve', path + '/' + ID + '/reject', path + '/' + ID + '/remove',
+    ])
+    expect(jsonBody(requests[2])).toEqual({ reason: '需要说明来源' })
+    expect(reviewIsStale(new ApiRequestError(409, 'OPS_KNOWLEDGE_SUBMISSION_STATUS_CONFLICT', '', 't'))).toBe(true)
+  })
+
   it('needs a reason within 200 characters and explains a stale review', () => {
     expect(reasonProblem('  ')).toBe('写一下退回原因，投稿人会看到')
     expect(reasonProblem('字'.repeat(201))).toBe('退回原因不能超过 200 个字')
@@ -60,7 +77,7 @@ describe('视频审核（openapi-ops-video-review.yaml 1.0.0）', () => {
   it('sits under 发现内容 for platform operators, with approve, reject and remove only where they apply', () => {
     const module = ADMIN_MODULES.find((entry) => entry.key === 'video-review')
     expect(module?.menu).toEqual([expect.objectContaining({
-      path: '/video-reviews', title: '视频审核', group: 'OPS_CONTENT', roles: ['PLATFORM_OPERATOR'],
+      path: '/video-reviews', title: '内容审核', group: 'OPS_CONTENT', roles: ['PLATFORM_OPERATOR'],
     })])
     expect(pageSource).toContain("v-if=\"row(item).status === 'PENDING'\"")
     expect(pageSource).toContain("v-else-if=\"row(item).status === 'APPROVED'\"")

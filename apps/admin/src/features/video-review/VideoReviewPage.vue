@@ -19,29 +19,36 @@ import {
   VIDEO_REVIEW_STATUS_LABELS,
   VIDEO_REVIEW_STATUS_OPTIONS,
   VIDEO_REVIEW_STATUS_TAGS,
-  type OpsVideoSubmission,
-  type OpsVideoSubmissionPage,
+  createKnowledgeReviewApi,
+  type ReviewItem,
+  type ReviewPage,
   type VideoReviewFilters,
 } from './video-review-api'
 
-const api = createVideoReviewApi(http)
+const video = createVideoReviewApi(http)
+const knowledge = createKnowledgeReviewApi(http)
+const apiFor = (item: ReviewItem) => 'body' in item ? knowledge : video
 const { cityName } = useCityNames()
-const pendingCount = ref(0)
-const list = usePagedList<OpsVideoSubmission, VideoReviewFilters>(async (filters, page, size) => {
-  const result: OpsVideoSubmissionPage = await api.list(filters, page, size)
-  pendingCount.value = result.pendingCount
-  return result
-}, { status: '' })
+const list = usePagedList<ReviewItem, VideoReviewFilters & { kind: 'VIDEO' | 'KNOWLEDGE' }>((filters, page, size) => {
+  const api = filters.kind === 'KNOWLEDGE' ? knowledge : video
+  return api.list(filters, page, size)
+}, { status: '', kind: 'VIDEO' })
 
+const pendingCount = computed(() => (list.last.value as ReviewPage | null)?.pendingCount ?? 0)
 const busy = ref('')
-const playing = ref<OpsVideoSubmission | null>(null)
-const rejecting = ref<OpsVideoSubmission | null>(null)
+const playing = ref<ReviewItem | null>(null)
+const rejecting = ref<ReviewItem | null>(null)
 const reason = ref('')
 const reasonError = computed(() => (rejecting.value ? reasonProblem(reason.value) : null))
 
-const row = (value: unknown) => value as OpsVideoSubmission
+const row = (value: unknown) => value as ReviewItem
+const summary = (item: ReviewItem) => 'body' in item ? item.body.slice(0, 70) : item.caption
+const author = (item: ReviewItem) => 'body' in item ? item.authorName : item.submitterName ?? '（账号已停用）'
+const media = (item: ReviewItem) => 'body' in item ? item.imageUrls.length + ' 张配图' : formatDuration(item.durationSeconds)
+const testId = (item: ReviewItem, action: string) =>
+  ('body' in item ? 'knowledge' : 'video') + '-review-' + action + '-' + item.submissionId
 
-async function act(item: OpsVideoSubmission, action: () => Promise<unknown>, done: string): Promise<boolean> {
+async function act(item: ReviewItem, action: () => Promise<unknown>, done: string): Promise<boolean> {
   busy.value = item.submissionId
   try {
     await action()
@@ -56,16 +63,16 @@ async function act(item: OpsVideoSubmission, action: () => Promise<unknown>, don
   }
 }
 
-async function approve(item: OpsVideoSubmission): Promise<void> {
+async function approve(item: ReviewItem): Promise<void> {
   const ok = await confirmAction({
     title: '通过并发布',
-    message: `“${item.title}”会马上出现在 App 发现页，所有人都能看到。确认看过视频内容了吗？`,
+    message: `“${item.title}”将发布到投稿城市的发现页。确认已看过全部内容吗？`,
     confirmText: '通过并发布',
   })
-  if (ok) await act(item, () => api.approve(item.submissionId), '通过并发布')
+  if (ok) await act(item, () => apiFor(item).approve(item.submissionId), '通过并发布')
 }
 
-function openReject(item: OpsVideoSubmission): void {
+function openReject(item: ReviewItem): void {
   rejecting.value = item
   reason.value = ''
 }
@@ -73,18 +80,18 @@ function openReject(item: OpsVideoSubmission): void {
 async function reject(): Promise<void> {
   const item = rejecting.value
   if (!item || reasonError.value) return
-  const closed = await act(item, () => api.reject(item.submissionId, reason.value), '退回')
+  const closed = await act(item, () => apiFor(item).reject(item.submissionId, reason.value), '退回')
   if (closed) rejecting.value = null
 }
 
-async function remove(item: OpsVideoSubmission): Promise<void> {
+async function remove(item: ReviewItem): Promise<void> {
   const ok = await confirmAction({
-    title: '下线视频',
+    title: 'body' in item ? '下线知识' : '下线视频',
     message: `“${item.title}”会从 App 发现页撤下，投稿人会看到“已下线”。下线后不能再上线。`,
     confirmText: '下线',
     danger: true,
   })
-  if (ok) await act(item, () => api.remove(item.submissionId), '下线')
+  if (ok) await act(item, () => apiFor(item).remove(item.submissionId), '下线')
 }
 
 onMounted(() => {
@@ -94,11 +101,17 @@ onMounted(() => {
 
 <template>
   <PageSection
-    title="视频审核"
-    description="用户在 App 发现页发的视频，先在这里审核：通过了才出现在发现页；退回要写原因，投稿人在“我的发布”里能看到；已发布的有问题可以下线。待审核的排在最前面。"
+    title="内容审核"
+    description="审核用户发布的视频和知识。通过后将公开展示，退回原因会在「我的发布」中显示。"
     traced
   >
     <el-form inline @submit.prevent="list.search()">
+      <el-form-item label="类型">
+        <el-radio-group v-model="list.filters.kind" :disabled="!!busy" @change="list.search()">
+          <el-radio-button value="VIDEO" data-testid="review-video">视频</el-radio-button>
+          <el-radio-button value="KNOWLEDGE" data-testid="review-knowledge">知识</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
       <el-form-item label="状态">
         <el-select v-model="list.filters.status" clearable placeholder="全部" style="width: 160px" @change="list.search()">
           <el-option v-for="option in VIDEO_REVIEW_STATUS_OPTIONS" :key="option.value" :label="option.label"
@@ -110,7 +123,7 @@ onMounted(() => {
       </el-form-item>
       <el-form-item>
         <el-tag :type="pendingCount > 0 ? 'warning' : 'info'" data-testid="video-review-pending">
-          待审核 {{ pendingCount }} 条
+          {{ list.filters.kind === 'KNOWLEDGE' ? '知识' : '视频' }}待审核 {{ list.loading.value ? '…' : pendingCount }} 条
         </el-tag>
       </el-form-item>
     </el-form>
@@ -134,18 +147,18 @@ onMounted(() => {
           <span v-else class="video-review__muted">无</span>
         </template>
       </el-table-column>
-      <el-table-column label="标题和简介" min-width="260">
+      <el-table-column :label="list.filters.kind === 'VIDEO' ? '标题和简介' : '标题和正文'" min-width="260">
         <template #default="{ row: item }">
           <div class="video-review__title">{{ row(item).title }}</div>
-          <div v-if="row(item).caption" class="video-review__caption">{{ row(item).caption }}</div>
+          <div v-if="summary(row(item))" class="video-review__caption">{{ summary(row(item)) }}</div>
           <div v-if="row(item).rejectReason" class="video-review__reason">退回原因：{{ row(item).rejectReason }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="时长" width="80">
-        <template #default="{ row: item }">{{ formatDuration(row(item).durationSeconds) }}</template>
+      <el-table-column :label="list.filters.kind === 'VIDEO' ? '时长' : '配图'" width="94">
+        <template #default="{ row: item }">{{ media(row(item)) }}</template>
       </el-table-column>
       <el-table-column label="投稿人" width="120">
-        <template #default="{ row: item }">{{ row(item).submitterName ?? '（账号已停用）' }}</template>
+        <template #default="{ row: item }">{{ author(row(item)) }}</template>
       </el-table-column>
       <el-table-column label="城市" width="90">
         <template #default="{ row: item }">{{ cityName(row(item).cityCode, row(item).cityCode) }}</template>
@@ -160,27 +173,33 @@ onMounted(() => {
       </el-table-column>
       <el-table-column label="操作" width="220" fixed="right">
         <template #default="{ row: item }">
-          <el-button link type="primary" :data-testid="`video-review-play-${row(item).submissionId}`"
-                     @click="playing = row(item)">看视频</el-button>
+          <el-button link type="primary" :data-testid="testId(row(item), 'play')"
+                     @click="playing = row(item)">{{ 'body' in row(item) ? '预览知识' : '看视频' }}</el-button>
           <template v-if="row(item).status === 'PENDING'">
             <el-button link type="success" :loading="busy === row(item).submissionId"
-                       :data-testid="`video-review-approve-${row(item).submissionId}`"
+                       :data-testid="testId(row(item), 'approve')"
                        @click="approve(row(item))">通过</el-button>
             <el-button link type="danger" :disabled="!!busy"
-                       :data-testid="`video-review-reject-${row(item).submissionId}`"
+                       :data-testid="testId(row(item), 'reject')"
                        @click="openReject(row(item))">退回</el-button>
           </template>
           <el-button v-else-if="row(item).status === 'APPROVED'" link type="danger"
                      :loading="busy === row(item).submissionId"
-                     :data-testid="`video-review-remove-${row(item).submissionId}`"
+                     :data-testid="testId(row(item), 'remove')"
                      @click="remove(row(item))">下线</el-button>
         </template>
       </el-table-column>
     </PagedTable>
 
-    <el-dialog :model-value="!!playing" :title="playing?.title ?? ''" width="420px" destroy-on-close
+    <el-dialog :model-value="!!playing" :title="playing?.title ?? ''" :width="playing && 'body' in playing ? 'min(620px, 94vw)' : 'min(420px, 94vw)'" destroy-on-close
                @close="playing = null">
-      <SubmissionMedia v-if="playing" :url="playing.videoUrl" video />
+      <article v-if="playing && 'body' in playing" class="review-article" data-testid="knowledge-review-preview">
+        <SubmissionMedia :url="playing.coverUrl" full />
+        <p>{{ playing.body }}</p>
+        <SubmissionMedia v-for="(photo, index) in playing.imageUrls" :key="photo + index"
+                         :url="photo" full :alt="'正文配图 ' + (index + 1)" />
+      </article>
+      <SubmissionMedia v-else-if="playing" :url="playing.videoUrl" video />
     </el-dialog>
 
     <el-dialog :model-value="!!rejecting" title="退回投稿" width="460px" @close="rejecting = null">
@@ -197,6 +216,10 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.review-article { max-height: 66vh; overflow-y: auto; }
+.review-article p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.9; font-size: 16px; }
+.video-review__title, .video-review__caption { overflow-wrap: anywhere; }
+
 .video-review__title {
   font-weight: 600;
 }

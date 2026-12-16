@@ -56,6 +56,24 @@ async function openFeed(page: Page, start: string | null = ROBOT, extra = ''): P
   await expect(feed(page)).toHaveAttribute('data-state', /ready|empty|login|missing|error/)
 }
 
+async function swipeVideo(page: Page, direction: 'up' | 'down'): Promise<void> {
+  const area = await feed(page).boundingBox()
+  if (!area) throw new Error('视频流未显示')
+  const x = area.x + area.width / 2
+  const y = area.y + area.height * 0.4
+  const delta = direction === 'up' ? -1 : 1
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (const distance of [20, 60, 100, 140]) {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + delta * distance }] })
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } finally {
+    await session.detach()
+  }
+}
+
 async function recommendedVideoIds(request: APIRequestContext, start: string): Promise<string[]> {
   const result = await request.get(`${API}/api/v1/content/videos?cityCode=${CITY}&feed=RECOMMEND&size=10&startVideoId=${start}`)
   expect(result.ok()).toBe(true)
@@ -112,7 +130,7 @@ test.describe('发现页视频', () => {
     purgeVideoActivity()
   })
 
-  test('CVD-001 推荐瀑布流里混着视频卡：封面、“视频”角标、时长、示例和广告；图文卡片不变', async ({ page }) => {
+  test('CVD-001 推荐瀑布流里混着视频卡：封面、视频标识、时长、示例和广告；图文卡片不变', async ({ page }) => {
     await openDiscover(page)
     await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '知识'])
     const grid = page.getByTestId('discover-grid')
@@ -121,7 +139,7 @@ test.describe('发现页视频', () => {
     await expect(grid.locator('[data-testid^="discover-video-f32"]')).toHaveCount(4)
     for (const id of [ROBOT, CONTEST, DOG]) await expect(videoCard(page, id)).toBeVisible()
     await expect(videoCard(page, ROBOT)).toContainText('3 分钟看懂编程机器人')
-    await expect(videoCard(page, ROBOT)).toContainText('视频')
+    await expect(videoCard(page, ROBOT)).toHaveAttribute('aria-label', /^视频：/)
     await expect(videoCard(page, ROBOT).getByTestId('discover-video-duration')).toHaveText('3:12')
     await expect(videoCard(page, ROBOT).getByTestId('content-sample')).toHaveText('示例')
     // 商家发的是广告；服务商、平台发的不是。
@@ -145,9 +163,13 @@ test.describe('发现页视频', () => {
   test('CVD-002 “视频”频道只有视频，按运营排序；点卡片进竖屏流，从这一条开始，上下切换', async ({ page }) => {
     await openDiscover(page)
     await page.getByTestId('discover-channel-video').click()
+    await expect(feed(page)).toHaveAttribute('data-video', ROBOT)
+    await expect(page.getByTestId('video-feed-mute')).toHaveAttribute('aria-pressed', 'true')
+    await page.getByTestId('video-feed-back').click()
+    await expect(feed(page)).toHaveCount(0)
     await expect(discover(page)).toHaveAttribute('data-channel', 'VIDEO')
     await expect(discover(page)).toHaveAttribute('data-state', 'ready')
-    await expect(page.getByTestId('discover-note')).toContainText('点任意视频进入竖屏播放')
+    await expect(page.getByTestId('discover-note')).toHaveCount(0)
     const cards = page.locator('[data-testid^="discover-video-f32"]')
     await expect(cards).toHaveCount(6)
     await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(0)
@@ -165,12 +187,16 @@ test.describe('发现页视频', () => {
     await expect(page.getByTestId('video-feed-author-name')).toContainText('服务商')
     await expect(page.getByTestId('video-feed-caption')).toContainText('机器狗沿着预设路线巡逻')
     await expect(page.getByTestId('video-feed-caption')).toContainText('#园区巡检')
-    // 从机器狗（第 2 条）开始：它前面还有编程机器人，可往上滑/切回第一条；到了第一条不能再往上。
-    await expect(page.getByTestId('video-feed-prev')).not.toHaveAttribute('disabled', 'true')
-    await page.getByTestId('video-feed-prev').click()
+    // 从第 2 条下滑回到首条，继续下滑停在首条。横版和竖版视频都不显示切换按钮。
+    await expect(page.getByTestId('video-feed-prev')).toHaveCount(0)
+    await expect(page.getByTestId('video-feed-next')).toHaveCount(0)
+    await swipeVideo(page, 'down')
     await expect(feed(page)).toHaveAttribute('data-video', ROBOT)
-    await expect(page.getByTestId('video-feed-prev')).toHaveAttribute('disabled', 'true')
-    await page.getByTestId('video-feed-next').click()
+    await expect(page.getByTestId('video-feed-prev')).toHaveCount(0)
+    await expect(page.getByTestId('video-feed-next')).toHaveCount(0)
+    await swipeVideo(page, 'down')
+    await expect(feed(page)).toHaveAttribute('data-video', ROBOT)
+    await swipeVideo(page, 'up')
     await expect(feed(page)).toHaveAttribute('data-video', DOG)
     // 关联服务的名称由巡检模块维护。
     const service = await page.request.get(`${API}/api/v1/inspection/services/77777777-7777-7777-7777-777777777777?cityCode=${CITY}`)
@@ -184,7 +210,7 @@ test.describe('发现页视频', () => {
     const ordered = await recommendedVideoIds(page.request, DOG)
     expect(ordered).toEqual(expect.arrayContaining([AERIAL, CONTEST]))
     for (const id of ordered.slice(1)) {
-      await page.getByTestId('video-feed-next').click()
+      await swipeVideo(page, 'up')
       await expect(feed(page)).toHaveAttribute('data-video', id)
       if (id === AERIAL) {
         await expect(page.getByTestId('video-feed-entry')).toContainText('4K 航拍无人机 标准版')
@@ -195,7 +221,7 @@ test.describe('发现页视频', () => {
         await expect(page.getByTestId('video-feed-follow')).toHaveCount(0)
       }
     }
-    await page.getByTestId('video-feed-prev').click()
+    await swipeVideo(page, 'down')
     await expect(feed(page)).toHaveAttribute('data-video', ordered[ordered.length - 2])
 
     // 点暂停、点静音、点进度条跳转播放进度。
@@ -290,7 +316,8 @@ test.describe('发现页视频', () => {
     await page.getByTestId('video-feed-tab-following').click()
     await expect(feed(page)).toHaveAttribute('data-feed', 'FOLLOWING')
     await expect(feed(page)).toHaveAttribute('data-video', DOG)
-    await expect(page.getByTestId('video-feed-position')).toContainText('1 / 1')
+    await expect(page.getByTestId('video-feed-position')).toHaveText('1 / 1')
+    await expect(page.getByTestId('video-feed-next')).toHaveCount(0)
 
     await page.getByTestId('video-feed-like').click()
     await expect(page.getByTestId('video-feed-like')).toHaveAttribute('aria-pressed', 'false')
@@ -457,17 +484,18 @@ test.describe('发现页视频', () => {
     await expect(feed(page)).toHaveAttribute('data-video', ROBOT)
   })
 
-  test('CVD-008 视频流翻到底：分段读完，最后一条“下一条”不能点', async ({ page }) => {
+  test('CVD-008 视频流连续上滑分段读完，末条继续上滑停在当前视频', async ({ page }) => {
     await openFeed(page, ROBOT)
     await expect(page.getByTestId('video-feed-position')).toContainText('第 1 条')
     const ordered = await recommendedVideoIds(page.request, ROBOT)
     expect([...ordered].sort()).toEqual([...VIDEOS].sort())
     for (const id of ordered.slice(1)) {
-      await page.getByTestId('video-feed-next').click()
+      await swipeVideo(page, 'up')
       await expect(feed(page)).toHaveAttribute('data-video', id)
     }
-    await expect(page.getByTestId('video-feed-position')).toContainText('6 / 6')
-    await expect(page.getByTestId('video-feed-next')).toHaveAttribute('disabled', 'true')
+    await expect(page.getByTestId('video-feed-position')).toHaveText('6 / 6')
+    await swipeVideo(page, 'up')
+    await expect(feed(page)).toHaveAttribute('data-video', ordered[ordered.length - 1])
     // 相关内容不列视频：商品详情的“相关内容”仍只有图文。
     const related = await page.request.get(`${API}/api/v1/content/related?refType=PRODUCT&refId=${ROBOT_KIT}&cityCode=${CITY}`)
     const items = (await related.json()).items as Array<{ articleId: string; kind: string }>
@@ -487,6 +515,9 @@ test.describe('发现页视频', () => {
       await page.goto(`/?w=${width}&n=${Date.now()}#/pages/discover/index`)
       await expect(discover(page)).toHaveAttribute('data-state', 'ready')
       await page.getByTestId('discover-channel-video').click()
+      await expect(feed(page)).toHaveAttribute('data-video', ROBOT)
+      await page.getByTestId('video-feed-back').click()
+      await expect(feed(page)).toHaveCount(0)
       await expect(discover(page)).toHaveAttribute('data-channel', 'VIDEO')
       await expect(page.locator('[data-testid^="discover-video-f32"]')).toHaveCount(6)
       await assertNoHorizontalOverflow(page)

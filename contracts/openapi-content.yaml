@@ -854,7 +854,7 @@ components:
         - "MERCHANT"
         - "PLATFORM"
         - "USER"
-      description: "作者或专题发布方：PROVIDER 服务商（“主页”进服务商主页 /api/v1/providers/{organizationId}）；MERCHANT 商家（没有商家主页，走提示；内容一律标“广告”）；PLATFORM 平台或城市运营（没有机构，没有主页）；USER 用户发布、审核通过的视频（1.6.0，没有机构，没有主页，名字打码）。"
+      description: "作者或专题发布方：PROVIDER 服务商（“主页”进服务商主页 /api/v1/providers/{organizationId}）；MERCHANT 商家（没有商家主页，走提示；内容一律标“广告”）；PLATFORM 平台或城市运营（没有机构，没有主页）；USER 用户发布、审核通过的视频或知识（没有机构，没有主页，名字打码，知识投稿见 openapi-knowledge-submission.yaml）。"
     ContentFeedChannel:
       type: "string"
       enum:

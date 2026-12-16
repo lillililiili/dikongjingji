@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const videoReviewModule: AdminModule = {
   key: 'video-review',
   menu: [
-    { path: '/video-reviews', title: '视频审核', icon: VideoCamera, group: 'OPS_CONTENT', roles: ROLES, order: 30 },
+    { path: '/video-reviews', title: '内容审核', icon: VideoCamera, group: 'OPS_CONTENT', roles: ROLES, order: 30 },
   ],
   routes: [
     {
       path: '/video-reviews',
       name: 'video-reviews',
       component: () => import('./VideoReviewPage.vue'),
-      meta: { title: '视频审核', roles: ROLES },
+      meta: { title: '内容审核', roles: ROLES },
     },
   ],
 }

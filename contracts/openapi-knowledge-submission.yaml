@@ -1,0 +1,148 @@
+openapi: 3.0.3
+info:
+  title: 发现 · 知识投稿与审核
+  version: 1.0.0
+  description: |
+    登录账号提交本城纯文本知识。封面、配图通过 openapi-content.yaml 的 POST /api/v1/content/video-uploads 上传 IMAGE，每张最多 5 MiB。
+    每账号至多 5 条待审知识。通过前不生成公开图文。审核接口限 PLATFORM_OPERATOR。
+    同一账号同键同请求返回原投稿，换内容或已撤回返回 409。视频投稿接口及配额保持不变。
+security:
+  - bearer: []
+paths:
+  /api/v1/content/knowledge-submissions:
+    post:
+      summary: 提交知识
+      parameters:
+        - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Draft' }
+      responses:
+        '201': { $ref: '#/components/responses/One' }
+        '200': { $ref: '#/components/responses/One' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { description: CONTENT_SUBMISSION_BLOCKED }
+        '429': { description: CONTENT_SUBMISSION_TOO_MANY }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/content/knowledge-submissions/mine:
+    get:
+      summary: 仅本人，按投稿时间倒序
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { $ref: '#/components/responses/List' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/content/knowledge-submissions/{submissionId}:
+    delete:
+      summary: 删除自己的投稿并撤下已发布文章，返回删除前状态
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200': { $ref: '#/components/responses/One' }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/ops/content/knowledge-submissions:
+    get:
+      summary: 知识审核，待审优先，删除的不列出
+      parameters:
+        - { in: query, name: status, schema: { $ref: '#/components/schemas/Status' } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
+      responses:
+        '200': { $ref: '#/components/responses/List' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/ops/content/knowledge-submissions/{submissionId}/approve:
+    post:
+      summary: 通过待审稿并生成本城知识文章
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200': { $ref: '#/components/responses/One' }
+        '409': { description: OPS_KNOWLEDGE_SUBMISSION_STATUS_CONFLICT }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/ops/content/knowledge-submissions/{submissionId}/reject:
+    post:
+      summary: 退回待审稿并填写原因
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200': { $ref: '#/components/responses/One' }
+        '409': { description: OPS_KNOWLEDGE_SUBMISSION_STATUS_CONFLICT }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/ops/content/knowledge-submissions/{submissionId}/remove:
+    post:
+      summary: 下线已通过的稿件
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200': { $ref: '#/components/responses/One' }
+        '409': { description: OPS_KNOWLEDGE_SUBMISSION_STATUS_CONFLICT }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  parameters:
+    Id: { name: submissionId, in: path, required: true, schema: { type: string, format: uuid } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    Size: { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+  responses:
+    Error:
+      description: 参数错误、未登录、权限不足、投稿不存在或操作冲突
+      content:
+        application/json:
+          schema: { $ref: './openapi-content.yaml#/components/schemas/ApiError' }
+    One:
+      description: 单篇知识投稿
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Submission' }
+    List:
+      description: 分页结果，pendingCount 为当前可见范围内的待审总数
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [page, size, total, hasMore, pendingCount, items]
+            properties:
+              page: { type: integer }
+              size: { type: integer }
+              total: { type: integer, format: int64 }
+              hasMore: { type: boolean }
+              pendingCount: { type: integer, format: int64 }
+              items: { type: array, items: { $ref: '#/components/schemas/Submission' } }
+  schemas:
+    Draft:
+      type: object
+      required: [cityCode, title, coverUrl, body]
+      properties:
+        cityCode: { type: string, pattern: '^[0-9]{6}$' }
+        title: { type: string, minLength: 1, maxLength: 60 }
+        coverUrl: { type: string, maxLength: 500 }
+        body: { type: string, minLength: 1, maxLength: 3000 }
+        imageUrls: { type: array, maxItems: 9, items: { type: string, maxLength: 500 } }
+    Status: { type: string, enum: [PENDING, APPROVED, REJECTED, REMOVED] }
+    Submission:
+      allOf:
+        - { $ref: '#/components/schemas/Draft' }
+        - type: object
+          required: [submissionId, status, submittedAt, authorName]
+          properties:
+            submissionId: { type: string, format: uuid }
+            status: { $ref: '#/components/schemas/Status' }
+            rejectReason: { type: string, nullable: true }
+            articleId: { type: string, format: uuid, nullable: true }
+            submittedAt: { type: string, format: date-time }
+            reviewedAt: { type: string, format: date-time, nullable: true }
+            authorName: { type: string, description: 打码署名 }

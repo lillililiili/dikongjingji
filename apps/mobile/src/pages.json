@@ -726,6 +726,13 @@
       }
     },
     {
+      "path": "pages/content/write",
+      "style": {
+        "navigationBarTitleText": "写知识",
+        "navigationStyle": "custom"
+      }
+    },
+    {
       "path": "pages/content/my-videos",
       "style": {
         "navigationBarTitleText": "我的发布",

@@ -192,9 +192,10 @@ const INSPECTION_PROTECTED_RETURN_KEYS: Record<
   // commenting ask for a login and come back to the same video. content-routes.test.ts checks them.
   '/pages/content/video': { required: 'videoId', allowed: ['videoId', 'cityCode'] },
   '/pages/content/video-feed': { required: 'cityCode', allowed: ['cityCode', 'videoId', 'feed'] },
-  // 发布视频和“我的发布”要登录（1.6.0）。
+  // 登录后回到视频投稿、知识投稿或我的发布。
   '/pages/content/publish': { allowed: [] },
-  '/pages/content/my-videos': { allowed: [] },
+  '/pages/content/write': { allowed: [] },
+  '/pages/content/my-videos': { allowed: ['type'] },
   // Detail pages with 收藏 and the favorites list (features/favorite, plan 08 S5-6): a favorite asked
   // for while signed out comes back to the same page. favorite-routes.test.ts checks them.
   '/pages/mall/compare': { allowed: ['ids', 'cityCode'] },

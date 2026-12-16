@@ -7,6 +7,7 @@ import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapp
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoSubmissionMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.KnowledgeSubmissionMapper;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -43,6 +44,15 @@ public class ContentApplicationConfiguration {
             ContentTextFilter filter
     ) {
         return new ContentVideoService(contentMapper, videoMapper, profiles, reports, filter);
+    }
+
+    @Bean
+    KnowledgeSubmissionService knowledgeSubmissionService(
+            KnowledgeSubmissionMapper mapper, ContentVideoSubmissionMapper submitters, ContentOpsMapper articles,
+            ContentOpsPorts.Cities cities, ContentPorts.UploadedMedia media, ContentPorts.Profiles profiles,
+            ContentTextFilter filter
+    ) {
+        return new KnowledgeSubmissionService(mapper, submitters, articles, cities, media, profiles, filter);
     }
 
     /** 1.6.0 用户发布视频，先审后发：素材地址的核对由启动模块接上（ContentPorts.UploadedMedia）。 */

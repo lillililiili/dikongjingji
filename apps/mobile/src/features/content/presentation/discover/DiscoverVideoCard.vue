@@ -3,13 +3,13 @@ import { computed } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
-import { AUTHOR_AVATAR_COLORS, CONTENT_KIND_TONES, authorInitial, formatContentDay } from '../../application/content-view'
+import { AUTHOR_AVATAR_COLORS, CONTENT_KIND_TONES, authorInitial } from '../../application/content-view'
 import { formatVideoDuration } from '../../application/video-view'
 import type { ContentArticleCard } from '../../domain/content'
 
-// A video in the discover waterfall (board Discover): the poster with 视频 and the duration on it,
+// A video in the discover waterfall: the poster with the duration on it,
 // the title, the author. Tapping it opens the vertical stream at this video.
-const props = defineProps<{ card: ContentArticleCard }>()
+const props = defineProps<{ card: ContentArticleCard; wide?: boolean }>()
 const emit = defineEmits<{ open: [] }>()
 
 const poster = computed(() => props.card.coverImage ?? null)
@@ -23,7 +23,7 @@ const PLAY = 'M6 3l15 9-15 9z'
 
 <template>
   <button
-    class="video-card"
+    :class="['video-card', { 'video-card--wide': wide }]"
     :data-testid="`discover-video-${card.articleId}`"
     :aria-label="`视频：${card.title}${duration ? `，时长 ${duration}` : ''}`"
     @click="emit('open')"
@@ -33,21 +33,20 @@ const PLAY = 'M6 3l15 9-15 9z'
       :style="{ background: poster ? '#eef0f3' : CONTENT_KIND_TONES.VIDEO.background }"
     >
       <image v-if="poster" class="video-card__image" :src="poster.url" mode="aspectFill" lazy-load :aria-label="poster.alt" />
-      <text v-else class="video-card__plain-title">{{ card.title }}</text>
-      <text class="video-card__tag">视频</text>
+      <view v-else class="video-card__plain"><LineIcon :d="PLAY" :size="36" fill="#fff" color="#fff" /></view>
       <view v-if="duration" class="video-card__corner" data-testid="discover-video-duration">
         <LineIcon :d="PLAY" :size="8" fill="#ffffff" color="#ffffff" />
         <text>{{ duration }}</text>
       </view>
     </view>
-    <text class="video-card__title">{{ card.title }}<text v-if="card.sample" class="video-card__sample" data-testid="content-sample">示例</text></text>
+    <text class="video-card__title">{{ card.title }}</text>
     <view class="video-card__meta">
       <text class="video-card__avatar" :style="{ background: AUTHOR_AVATAR_COLORS[card.author.kind] }" aria-hidden="true">
         {{ authorInitial(card.author.name) }}
       </text>
       <text class="video-card__author">{{ card.author.name }}</text>
       <text v-if="card.sponsored" class="video-card__ad" data-testid="content-sponsored">广告</text>
-      <text class="video-card__date">{{ formatContentDay(card.publishedAt) }}</text>
+      <text v-if="card.sample" class="video-card__sample" data-testid="content-sample">示例</text>
     </view>
   </button>
 </template>
@@ -65,7 +64,7 @@ const PLAY = 'M6 3l15 9-15 9z'
   border-radius: 12px;
   color: #202c42;
   background: #ffffff;
-  box-shadow: var(--app-card-shadow);
+  box-shadow: 0 1px 3px rgba(25, 39, 56, 0.04);
   font-family: inherit;
   line-height: normal;
   text-align: left;
@@ -92,29 +91,7 @@ const PLAY = 'M6 3l15 9-15 9z'
   height: 100%;
 }
 
-.video-card__plain-title {
-  display: block;
-  padding: 34px 10px 12px;
-  color: #ffffff;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 22px;
-  word-break: break-all;
-}
-
-.video-card__tag {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 6px;
-  color: #ffffff;
-  background: rgba(0, 0, 0, 0.45);
-  font-size: 11px;
-  line-height: 18px;
-  white-space: nowrap;
-}
+.video-card__plain { margin: auto; opacity: .85; }
 
 .video-card__corner {
   position: absolute;
@@ -133,15 +110,19 @@ const PLAY = 'M6 3l15 9-15 9z'
 }
 
 .video-card__title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
   padding: 8px 10px 0;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 20px;
 }
 
 .video-card__sample {
-  margin-left: 6px;
-  color: #91a0b4;
+  color: #687588;
   font-size: 11px;
   font-weight: 400;
   line-height: 17px;
@@ -153,7 +134,7 @@ const PLAY = 'M6 3l15 9-15 9z'
   align-items: center;
   gap: 6px;
   padding: 6px 10px 10px;
-  color: #738096;
+  color: #626f82;
   font-size: 12px;
   line-height: 17px;
 }
@@ -189,8 +170,7 @@ const PLAY = 'M6 3l15 9-15 9z'
   white-space: nowrap;
 }
 
-.video-card__date {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
+.video-card--wide .video-card__cover { height: auto; aspect-ratio: 16 / 9; }
+.video-card--wide .video-card__title { font-size: 18px; line-height: 25px; padding: 12px 12px 0; }
+.video-card--wide .video-card__meta { padding: 8px 12px 12px; }
 </style>

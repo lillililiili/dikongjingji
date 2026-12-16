@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onPageScroll, onReachBottom, onShow } from '@dcloudio/uni-app'
+import { onHide, onPageScroll, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
@@ -18,7 +18,7 @@ import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspec
 
 // Keep the discovery release gate local so the public build can drop preview content.
 const currentCityStore = useCurrentCityStore()
-const discover = ref<{ loadMore(): void; refresh(): void; setScrollTop(scrollTop: number): void } | null>(null)
+const discover = ref<{ cancelPlayback(): void; loadMore(): void; refresh(): void; setScrollTop(scrollTop: number): void } | null>(null)
 
 function restoreDefaultCity(): void {
   if (currentCityStore.currentCity) return
@@ -31,15 +31,15 @@ function openSearch(channel: DiscoverChannel): void {
   uni.navigateTo({ url: buildDiscoverSearchUrl(channel) })
 }
 
-// 发布视频要登录；没登录先去登录，登录完回到发布页。
-const PUBLISH_PATH = '/pages/content/publish'
+const publishPaths = {
+  VIDEO: '/pages/content/publish',
+  KNOWLEDGE: '/pages/content/write',
+  MINE: '/pages/content/my-videos',
+}
 
-function openPublish(): void {
-  if (!getBookingAuthContext().getAccessToken()) {
-    uni.navigateTo({ url: buildInspectionLoginUrl(PUBLISH_PATH) })
-    return
-  }
-  uni.navigateTo({ url: PUBLISH_PATH })
+function openPublish(kind: keyof typeof publishPaths): void {
+  const path = publishPaths[kind]
+  uni.navigateTo({ url: getBookingAuthContext().getAccessToken() ? path : buildInspectionLoginUrl(path) })
 }
 
 function openArticle(articleId: string, cityCode: string): void {
@@ -54,6 +54,8 @@ function openVideo(videoId: string, cityCode: string): void {
 function openTopic(topicId: string, cityCode: string): void {
   uni.navigateTo({ url: buildContentTopicUrl(topicId, cityCode) })
 }
+
+onHide(() => discover.value?.cancelPlayback())
 
 onShow(() => {
   if (!CONTENT_PREVIEW_ENABLED) return

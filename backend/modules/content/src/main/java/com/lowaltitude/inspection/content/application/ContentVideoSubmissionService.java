@@ -209,7 +209,7 @@ public class ContentVideoSubmissionService {
         return value;
     }
 
-    private static String text(String value, int max, boolean required) {
+    static String text(String value, int max, boolean required) {
         String trimmed = value == null ? "" : value.strip();
         if (trimmed.isEmpty()) {
             if (required) {
@@ -242,13 +242,13 @@ public class ContentVideoSubmissionService {
                 && row.durationSeconds() == write.durationSeconds() && row.orientation().equals(write.orientation());
     }
 
-    private static void requirePage(int page, int size) {
+    static void requirePage(int page, int size) {
         if (page < 1 || size < 1 || size > MAX_PAGE_SIZE) {
             throw new IllegalArgumentException("page is invalid");
         }
     }
 
-    private static UUID requireAccount(ContentActor actor) {
+    static UUID requireAccount(ContentActor actor) {
         if (actor == null || actor.accountId() == null) {
             throw new ContentException(Error.UNAUTHORIZED);
         }

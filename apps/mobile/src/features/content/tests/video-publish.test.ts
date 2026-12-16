@@ -57,7 +57,7 @@ describe('用户发布视频（contract 1.7.0，先审后发）', () => {
     expect(orientationOf(1920, 1080)).toBe('LANDSCAPE')
     expect(orientationOf(720, 1280)).toBe('PORTRAIT')
     expect(orientationOf(0, 0)).toBe('PORTRAIT')
-    expect(SUBMISSION_STATUS_LABEL).toEqual({ PENDING: '审核中', APPROVED: '已发布', REJECTED: '没通过', REMOVED: '已下线' })
+    expect(SUBMISSION_STATUS_LABEL).toEqual({ PENDING: '审核中', APPROVED: '已发布', REJECTED: '未通过', REMOVED: '已下线' })
     expect(submissionNote('REJECTED', '画面里有车牌')).toBe('原因：画面里有车牌')
     expect(describePublishFailure({ code: 'CONTENT_SUBMISSION_TOO_MANY', status: 429 })).toBe('你有 5 条视频在等审核，等审核完再发')
     expect(describePublishFailure({ code: 'CONTENT_SUBMISSION_BLOCKED', status: 422 })).toContain('不允许发布')

@@ -86,6 +86,43 @@ function feedPage(route: Route, page: number, hasMore: boolean, items: unknown[]
 }
 
 test.describe('发现页图文内容与专题', () => {
+  test('一篇通栏推荐，视频为空时可发视频或回推荐', async ({ page }) => {
+    await page.route('**/api/v1/content/feed?*', route => {
+      const channel = new URL(route.request().url()).searchParams.get('channel')
+      const items = channel === 'RECOMMEND' ? [feedCard(2)] : []
+      return route.fulfill({ json: { channel, cityCode: CITY, page: 1, size: 10, total: items.length, hasMore: false, topics: [], items } })
+    })
+    await openDiscoverFromHome(page)
+    const card = page.getByTestId('discover-article-' + feedCard(2).articleId)
+    await expect(card).toBeVisible()
+    expect((await card.boundingBox())!.width).toBeGreaterThan(page.viewportSize()!.width * 0.9)
+    await expect(page.getByTestId('discover-no-more')).toHaveCount(0)
+    await page.getByTestId('discover-channel-video').click()
+    const empty = page.getByTestId('discover-empty')
+    await expect(empty).toContainText('发布视频')
+    await expect(page.getByTestId('content-video-feed')).toHaveCount(0)
+    await empty.getByText(/看看推荐/).click()
+    await expect(card).toBeVisible()
+  })
+
+  test('切走后慢返回的视频频道不会抢走当前页面', async ({ page }) => {
+    await openDiscoverFromHome(page)
+    let release!: () => void
+    const hold = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/v1/content/feed?*channel=VIDEO*', async route => {
+      await hold
+      await route.continue()
+    })
+    await page.getByTestId('discover-channel-video').click()
+    await expect(discover(page)).toHaveAttribute('data-state', 'loading')
+    await page.getByTestId('discover-channel-knowledge').click()
+    const answered = page.waitForResponse(response => response.url().includes('channel=VIDEO'))
+    release()
+    await answered
+    await expect(article(page, KNOW_ROBOT)).toBeVisible()
+    await expect(discover(page)).toHaveAttribute('data-channel', 'KNOWLEDGE')
+  })
+
   test('CNT-001 底栏“发现”进入推荐：专题卡、两列瀑布流、示例和广告标记、没有更多', async ({ page }) => {
     await openDiscoverFromHome(page)
     await expect(page).toHaveURL(/#\/pages\/discover\/index/)
@@ -99,7 +136,8 @@ test.describe('发现页图文内容与专题', () => {
       const [tabBox, labelBox] = await Promise.all([tab.boundingBox(), tab.locator('uni-text').first().boundingBox()])
       expect(tabBox).not.toBeNull()
       expect(labelBox).not.toBeNull()
-      expect(tabBox!.width).toBeGreaterThan(100)
+      expect(tabBox!.width).toBeGreaterThanOrEqual(44)
+      expect(tabBox!.height).toBeGreaterThanOrEqual(44)
       expect(Math.abs((labelBox!.x + labelBox!.width / 2) - (tabBox!.x + tabBox!.width / 2))).toBeLessThanOrEqual(1)
     }
 
@@ -145,6 +183,9 @@ test.describe('发现页图文内容与专题', () => {
     await expect(page.getByTestId('discover-channel-case')).toHaveCount(0)
 
     await page.getByTestId('discover-channel-video').click()
+    await expect(page.getByTestId('content-video-feed')).toHaveAttribute('data-state', 'ready')
+    await page.getByTestId('video-feed-back').click()
+    await expect(page.getByTestId('content-video-feed')).toHaveCount(0)
     await expect(discover(page)).toHaveAttribute('data-channel', 'VIDEO')
     await expect(discover(page)).toHaveAttribute('data-state', 'ready')
 
@@ -170,6 +211,9 @@ test.describe('发现页图文内容与专题', () => {
     await page.getByTestId('discover-channel-knowledge').click()
     await expect(discover(page)).toHaveAttribute('data-state', 'loading')
     await page.getByTestId('discover-channel-video').click()
+    await expect(page.getByTestId('content-video-feed')).toHaveAttribute('data-state', 'ready')
+    await page.getByTestId('video-feed-back').click()
+    await expect(page.getByTestId('content-video-feed')).toHaveCount(0)
     await expect(discover(page)).toHaveAttribute('data-state', 'ready')
     await expect(discover(page)).toHaveAttribute('data-channel', 'VIDEO')
     const knowledgeAnswered = page.waitForResponse((response) => response.url().includes('channel=KNOWLEDGE'))
@@ -452,6 +496,9 @@ test.describe('发现页图文内容与专题', () => {
 
     // 切去视频再切回知识：12 条已加载卡片保留，不退回第 1 页。
     await page.getByTestId('discover-channel-video').click()
+    await expect(page.getByTestId('content-video-feed')).toHaveAttribute('data-state', 'ready')
+    await page.getByTestId('video-feed-back').click()
+    await expect(page.getByTestId('content-video-feed')).toHaveCount(0)
     await expect(discover(page)).toHaveAttribute('data-channel', 'VIDEO')
     await page.getByTestId('discover-channel-knowledge').click()
     await expect(discover(page)).toHaveAttribute('data-channel', 'KNOWLEDGE')
@@ -469,7 +516,7 @@ test.describe('发现页图文内容与专题', () => {
     await page.getByTestId('content-article-recover').click()
     await expect(page).toHaveURL(/pages\/search\/index/)
     await expect(page.getByTestId('discover-search-result')).toHaveCount(1)
-    await expect(page.getByTestId('discover-search-result').first()).toContainText('图文 2')
+    await expect(page.getByTestId('discover-search-result').first()).toContainText(feedCard(2).title)
 
     // 再从搜索返回发现知识频道：知识频道列表同样在 onShow 静默刷掉第 1 条。
     await page.getByTestId('search-pre-back').click()

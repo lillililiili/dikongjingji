@@ -2052,6 +2052,11 @@ class AuthenticationSecurityIntegrationTest {
         }
 
         @Bean
+        com.lowaltitude.inspection.content.application.KnowledgeSubmissionService testKnowledgeSubmissionService() {
+            return org.mockito.Mockito.mock(com.lowaltitude.inspection.content.application.KnowledgeSubmissionService.class);
+        }
+
+        @Bean
         com.lowaltitude.inspection.content.application.ContentVideoSubmissionService testContentVideoSubmissionService() {
             return org.mockito.Mockito.mock(
                     com.lowaltitude.inspection.content.application.ContentVideoSubmissionService.class);

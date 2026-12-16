@@ -112,6 +112,7 @@ import org.springframework.web.bind.annotation.RestController;
         com.lowaltitude.inspection.content.application.ContentReadService.class,
         com.lowaltitude.inspection.content.application.ContentVideoService.class,
         com.lowaltitude.inspection.content.application.ContentVideoSubmissionService.class,
+        com.lowaltitude.inspection.content.application.KnowledgeSubmissionService.class,
         ExperienceCatalogReadService.class,
         MallCatalogReadService.class,
         MallCartService.class,

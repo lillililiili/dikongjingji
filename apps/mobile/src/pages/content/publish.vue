@@ -37,12 +37,10 @@ function goBack(): void {
 }
 
 function submitted(): void {
-  uni.showModal({
-    title: '已提交',
-    content: '平台审核通过后，视频会出现在发现页。审核结果在“我的发布”里看。',
-    showCancel: false,
-    confirmText: '知道了',
-    success: () => uni.redirectTo({ url: MINE_PATH }),
+  uni.redirectTo({
+    url: MINE_PATH,
+    success: () => uni.showToast({ title: '视频已上传', icon: 'none' }),
+    fail: () => uni.showToast({ title: '视频已上传，请到“我的发布”查看', icon: 'none' }),
   })
 }
 

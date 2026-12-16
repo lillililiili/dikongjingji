@@ -62,7 +62,7 @@ export function wholeSeconds(seconds: number): number {
 export const SUBMISSION_STATUS_LABEL: Record<VideoSubmissionStatus, string> = {
   PENDING: '审核中',
   APPROVED: '已发布',
-  REJECTED: '没通过',
+  REJECTED: '未通过',
   REMOVED: '已下线',
 }
 
@@ -76,8 +76,8 @@ export const SUBMISSION_STATUS_TONE: Record<VideoSubmissionStatus, 'waiting' | '
 /** 状态下面那行小字。 */
 export function submissionNote(status: VideoSubmissionStatus, rejectReason: string | null): string {
   switch (status) {
-    case 'PENDING': return '平台审核通过后会出现在发现页'
-    case 'APPROVED': return '已经在发现页，大家都能看到'
+    case 'PENDING': return '审核通过后在同城展示'
+    case 'APPROVED': return '已在发布城市的发现页展示'
     case 'REJECTED': return rejectReason ? `原因：${rejectReason}` : '没有通过审核'
     case 'REMOVED': return '平台已下线这条视频'
   }

@@ -1,63 +1,88 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
+import CreatorHeader from './CreatorHeader.vue'
 import { SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_TONE, submissionNote } from '../../application/video-publish'
+import type { KnowledgeSubmission, knowledgeSubmissionApi } from '../../data/knowledge-submission-api'
 import type { VideoSubmission, VideoSubmissionApi } from '../../data/video-submission-api'
 
-// 我的发布（1.6.0）：自己投的视频和审核结果；已发布的点开看；可以删掉（已发布的会从发现页撤下）。
+type Submission = VideoSubmission | KnowledgeSubmission
 const PAGE_SIZE = 20
 
 const props = defineProps<{
   api: VideoSubmissionApi
+  knowledgeApi: typeof knowledgeSubmissionApi
+  initialKnowledge: boolean
   accessToken: string
 }>()
 
 const emit = defineEmits<{
   back: []
-  publish: []
+  publish: [knowledge: boolean]
+  openArticle: [articleId: string, cityCode: string]
   openVideo: [videoId: string, cityCode: string]
 }>()
 
-const items = ref<VideoSubmission[]>([])
+const items = ref<Submission[]>([])
+const knowledge = ref(props.initialKnowledge)
+let revision = 0
 const page = ref(0)
 const hasMore = ref(true)
 const loading = ref(false)
 const failed = ref(false)
 
 async function load(reset = false): Promise<void> {
-  if (loading.value || (!reset && !hasMore.value)) return
+  if (!reset && (loading.value || !hasMore.value)) return
+  const request = ++revision
   loading.value = true
   failed.value = false
   try {
     const next = reset ? 1 : page.value + 1
-    const result = await props.api.mine(next, PAGE_SIZE, props.accessToken)
+    const api = knowledge.value ? props.knowledgeApi : props.api
+    const result = await api.mine(next, PAGE_SIZE, props.accessToken)
+    if (request !== revision) return
     items.value = reset ? result.items : [...items.value, ...result.items]
     page.value = next
     hasMore.value = result.hasMore
   } catch {
-    failed.value = true
+    if (request === revision) failed.value = true
   } finally {
-    loading.value = false
+    if (request === revision) loading.value = false
   }
 }
 
-function open(item: VideoSubmission): void {
-  if (item.status === 'APPROVED' && item.videoId) emit('openVideo', item.videoId, item.cityCode)
+function switchType(next: boolean): void {
+  if (next === knowledge.value) return
+  knowledge.value = next
+  items.value = []
+  page.value = 0
+  void load(true)
 }
 
-function remove(item: VideoSubmission): void {
+function open(item: Submission): void {
+  if (item.status !== 'APPROVED') return
+  if ('articleId' in item) {
+    if (item.articleId) emit('openArticle', item.articleId, item.cityCode)
+  } else if (item.videoId) emit('openVideo', item.videoId, item.cityCode)
+}
+
+function remove(item: Submission): void {
+  const isArticle = 'articleId' in item
   uni.showModal({
-    title: '删除这条视频？',
+    title: isArticle ? '删除这篇知识？' : '删除这条视频？',
     content: item.status === 'APPROVED' ? '删除后发现页里也看不到了。' : '删除后就找不回来了。',
     confirmText: '删除',
     success: async ({ confirm }) => {
       if (!confirm) return
       try {
-        await props.api.withdraw(item.submissionId, props.accessToken)
-        items.value = items.value.filter((entry) => entry.submissionId !== item.submissionId)
+        const api = isArticle ? props.knowledgeApi : props.api
+        await api.withdraw(item.submissionId, props.accessToken)
+        if (knowledge.value === isArticle) {
+          items.value = items.value.filter((entry) => entry.submissionId !== item.submissionId)
+          void load(true)
+        }
         uni.showToast({ title: '已删除', icon: 'none' })
       } catch {
         uni.showToast({ title: '没删掉，请稍后再试', icon: 'none' })
@@ -84,52 +109,66 @@ onMounted(() => load(true))
 
 <template>
   <view class="mine" data-testid="my-videos">
-    <AppPageHeader title="我的发布" test-id="my-videos" @back="emit('back')" />
+    <CreatorHeader title="我的发布" test-id="my-videos" @back="emit('back')">
+      <button role="button" v-if="items.length" class="mine__create" :aria-label="knowledge ? '写知识' : '发布视频'"
+              data-testid="mine-create" @click="emit('publish', knowledge)">
+        <LineIcon name="plus" :size="21" color="#fff" :stroke-width="2.4" />
+      </button>
+      <template #tabs>
+        <view class="mine__tabs">
+          <button role="button" :class="{ active: !knowledge }" :aria-pressed="!knowledge" data-testid="mine-video" @click="switchType(false)">视频</button>
+          <button role="button" :class="{ active: knowledge }" :aria-pressed="knowledge" data-testid="mine-knowledge" @click="switchType(true)">知识</button>
+        </view>
+      </template>
+    </CreatorHeader>
 
-    <view class="mine__list">
-      <view
-        v-for="item in items"
-        :key="item.submissionId"
-        class="mine__item"
-        :data-testid="`my-videos-item-${item.submissionId}`"
-        @click="open(item)"
-      >
-        <view class="mine__thumb">
-          <image v-if="item.coverImage" class="mine__cover" :src="item.coverImage.url" mode="aspectFill" />
-          <LineIcon v-else name="play" :size="24" color="#ffffff" />
-          <text class="mine__duration">{{ minutes(item.durationSeconds) }}</text>
+    <view v-if="!loading && !failed && !items.length" class="mine__empty" data-testid="my-videos-empty">
+      <view class="mine__art" aria-hidden="true">
+        <image src="/static/images/creator/empty.svg" mode="aspectFit" />
+        <view class="mine__badge">
+          <LineIcon v-if="knowledge" d="M5 6h14M5 12h14M5 18h8" color="#fff" :stroke-width="2.5" :size="31" />
+          <LineIcon v-else name="play" fill="#fff" color="#fff" :size="30" />
         </view>
-        <view class="mine__text">
-          <text class="mine__title">{{ item.title }}</text>
-          <view class="mine__meta">
-            <text :class="['mine__status', `mine__status--${SUBMISSION_STATUS_TONE[item.status]}`]">
-              {{ SUBMISSION_STATUS_LABEL[item.status] }}
-            </text>
-            <text class="mine__date">{{ day(item.submittedAt) }}</text>
+      </view>
+      <text class="mine__heading">{{ knowledge ? '还没发过知识' : '还没发过视频' }}</text>
+      <text class="mine__intro">{{ knowledge ? '把你的经验和实用技巧分享给大家' : '记录一次飞行，或分享机器人的新玩法' }}</text>
+      <button role="button" class="mine__go" data-testid="mine-create" @click="emit('publish', knowledge)">
+        <LineIcon :name="knowledge ? 'edit' : 'plus'" :stroke-width="2" :size="20" color="#fff" />
+        {{ knowledge ? '写知识' : '发布视频' }}
+      </button>
+    </view>
+
+    <view v-else class="mine__list">
+      <view v-for="item in items" :key="item.submissionId" class="mine__item" :data-testid="'my-videos-item-' + item.submissionId">
+        <button role="button" class="mine__work" :disabled="item.status !== 'APPROVED'" @click="open(item)">
+          <view class="mine__thumb">
+            <LineIcon :name="knowledge ? 'doc' : 'play'" :size="30" :stroke-width="1.6" color="#ee803b" />
+            <!-- The public cover endpoint only serves approved submissions. -->
+            <image v-if="item.status === 'APPROVED' && item.coverImage" class="mine__cover" :src="item.coverImage.url" mode="aspectFill" />
+            <text v-if="'durationSeconds' in item" class="mine__duration">{{ minutes(item.durationSeconds) }}</text>
           </view>
-          <text :class="['mine__note', { 'mine__note--bad': item.status === 'REJECTED' }]">
-            {{ submissionNote(item.status, item.rejectReason) }}
-          </text>
-        </view>
-        <button
-          class="mine__delete"
-          :data-testid="`my-videos-delete-${item.submissionId}`"
-          aria-label="删除"
-          @click.stop="remove(item)"
-        >
-          删除
+          <view class="mine__text">
+            <text class="mine__title">{{ item.title }}</text>
+            <view class="mine__meta">
+              <text :class="['mine__status', 'mine__status--' + SUBMISSION_STATUS_TONE[item.status]]">{{ SUBMISSION_STATUS_LABEL[item.status] }}</text>
+              <text>{{ day(item.submittedAt) }}</text>
+            </view>
+            <text :class="['mine__note', { 'mine__note--bad': item.status === 'REJECTED' }]">
+              {{ knowledge && item.status === 'REMOVED' ? '平台已下线这篇知识' : submissionNote(item.status, item.rejectReason) }}
+            </text>
+          </view>
+        </button>
+        <button role="button" class="mine__delete" :data-testid="'my-videos-delete-' + item.submissionId"
+                :aria-label="'删除' + item.title" @click="remove(item)">
+          <LineIcon d="M3.5 6h17M9 6V3h6v3m3.5 0-.8 13a2 2 0 0 1-2 2H8.3a2 2 0 0 1-2-2L5.5 6M10 10v7m4-7v7" :size="19" color="#71757f" />
         </button>
       </view>
 
-      <view v-if="!loading && !failed && items.length === 0" class="mine__empty" data-testid="my-videos-empty">
-        <text>还没发过视频</text>
-        <button class="mine__go" @click="emit('publish')">去发布</button>
+      <view v-if="failed" class="mine__error" role="alert">
+        <text>作品加载失败</text>
+        <button role="button" class="mine__go" @click="load(items.length === 0)">重新加载</button>
       </view>
-      <view v-if="failed" class="mine__empty">
-        <text>没加载出来</text>
-        <button class="mine__go" @click="load(items.length === 0)">再试一次</button>
-      </view>
-      <text v-if="loading" class="mine__more">加载中…</text>
+      <text v-if="loading" class="mine__more" role="status">加载中…</text>
     </view>
   </view>
 </template>
@@ -137,139 +176,125 @@ onMounted(() => load(true))
 <style scoped>
 .mine {
   min-height: 100vh;
-  background: #f5f7fb;
+  background: #fff;
+  color: #1d2026;
+  padding-bottom: env(safe-area-inset-bottom);
+  box-sizing: border-box;
 }
-
-.mine__list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 16px 24px;
-}
-
-.mine__item {
-  display: flex;
-  gap: 12px;
-  padding: 10px;
-  align-items: center;
-  border-radius: 12px;
-  background: #ffffff;
-}
-
-.mine__thumb {
-  position: relative;
-  display: flex;
-  flex: none;
-  width: 72px;
-  height: 96px;
-  overflow: hidden;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  background: #2b3240;
-}
-
-.mine__cover {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.mine__duration {
-  position: absolute;
-  right: 4px;
-  bottom: 4px;
-  color: #ffffff;
-  font-size: 11px;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.6);
-}
-
-.mine__text {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.mine__title {
-  overflow: hidden;
-  color: #202c42;
-  font-size: 15px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.mine__meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mine__status {
-  padding: 1px 8px;
-  font-size: 12px;
-  border-radius: 10px;
-}
-
-.mine__status--waiting { color: #b26a00; background: #fff4e0; }
-.mine__status--ok { color: #1a7f4b; background: #e6f6ee; }
-.mine__status--bad { color: #c62828; background: #fdecec; }
-.mine__status--muted { color: #5b6475; background: #eef0f4; }
-
-.mine__date {
-  color: #8a929b;
-  font-size: 12px;
-}
-
-.mine__note {
-  color: #8a929b;
-  font-size: 12px;
-  line-height: 17px;
-}
-
-.mine__note--bad {
-  color: #c62828;
-}
-
-.mine__delete::after,
-.mine__go::after {
-  border: none;
-}
-
-.mine__delete {
-  flex: none;
-  padding: 0 10px;
-  color: #5b6475;
-  font-size: 13px;
-  line-height: 32px;
+button, button[disabled] {
+  padding: 0;
+  margin: 0;
+  font-size: inherit;
+  line-height: 1.4;
+  color: inherit;
   background: transparent;
 }
-
-.mine__empty {
+button::after { border: none; }
+.mine__create, .mine__delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.mine__create :deep(.line-icon) { background: #fb5a09; padding: 4px; border-radius: 9px; }
+.mine__tabs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid #efeff1;
+}
+.mine__tabs button {
+  position: relative;
+  width: 34%;
+  height: 46px;
+  font-size: 16px;
+  color: #74777f;
+  line-height: 44px;
+}
+.mine__tabs .active { color: #1d2026; font-weight: 600; }
+.mine__tabs .active::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  margin-left: -12px;
+  width: 24px;
+  height: 3px;
+  border-radius: 3px;
+  background: #fb5a09;
+}
+.mine__empty, .mine__error {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 60px 0;
-  color: #8a929b;
-  font-size: 14px;
-}
-
-.mine__go {
-  padding: 0 20px;
-  color: #ffffff;
-  font-size: 14px;
-  line-height: 36px;
-  border-radius: 18px;
-  background: #3b6cf6;
-}
-
-.mine__more {
-  color: #8a929b;
-  font-size: 12px;
+  padding: clamp(40px, 14vh, 162px) 18px 40px;
   text-align: center;
 }
+.mine__art { position: relative; width: 184px; height: 138px; }
+.mine__art > image { display: block; width: 100%; height: 100%; }
+.mine__badge {
+  position: absolute;
+  left: 51%;
+  top: 71%;
+  transform: translate(-50%, -50%) rotate(7deg);
+}
+.mine__heading { font-weight: 600; font-size: 18px; margin-top: 18px; }
+.mine__intro { color: #71747d; font-size: 14px; line-height: 1.6; margin-top: 8px; }
+.mine__go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 152px;
+  height: 46px;
+  padding: 0 28px;
+  margin-top: 24px;
+  font-size: 16px;
+  font-weight: 600;
+  background: #fb5a09;
+  color: white;
+  border-radius: 24px;
+}
+.mine__go:active { background: #df4f08; }
+.mine__list { padding: 0 36rpx 24px; }
+.mine__item { display: flex; align-items: center; padding: 16px 0; border-bottom: 1px solid #f0f0f2; }
+.mine__work { display: flex; flex: 1; min-width: 0; text-align: left; align-items: center; gap: 14px; }
+.mine__delete { margin-right: -10px; }
+.mine__thumb {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex: none;
+  width: 82px;
+  height: 100px;
+  align-items: center;
+  justify-content: center;
+  background: #fff4ea;
+  border-radius: 11px;
+}
+.mine__cover { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mine__duration { position: absolute; right: 5px; bottom: 5px; padding: 1px 5px; border-radius: 5px; color: #fff; background: rgba(0,0,0,.55); font-size: 11px; }
+.mine__text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 7px; }
+.mine__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 16px;
+  font-weight: 600;
+  word-break: break-all;
+  white-space: normal;
+  text-wrap: balance;
+  overflow: hidden;
+}
+.mine__meta { display: flex; align-items: center; gap: 10px; color: #71747d; font-size: 12px; }
+.mine__status { padding: 2px 7px; border-radius: 5px; font-weight: 500; }
+.mine__status--waiting { color: #aa4900; background: #fff1e5; }
+.mine__status--ok { color: #11805a; background: #e9f8ef; }
+.mine__status--bad { color: #bd351b; background: #ffefed; }
+.mine__status--muted { color: #5b6475; background: #f1f2f4; }
+.mine__note { color: #71747d; font-size: 13px; line-height: 1.5; white-space: normal; word-break: break-all; }
+.mine__note--bad { color: #b6361f; }
+.mine__more { display: block; padding: 24px 0; color: #71747d; font-size: 14px; text-align: center; }
 </style>

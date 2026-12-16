@@ -160,6 +160,10 @@ function query(parameters: Record<string, string | number | null>): string {
 export function createContentVideoApi(request: VideoRequest): ContentVideoApi {
   const auth = (accessToken: string) => ({ Authorization: `Bearer ${accessToken}` })
 
+  // Detail and feed share this client. Going back immediately after an optimistic like
+  // must not refresh the same clip with the server state from before that write.
+  const pendingLikes = new Map<string, Promise<LikeDto>>()
+
   // A public read sent with a token the server no longer accepts answers 401; the same read
   // without it still works, it only loses the viewer's own marks.
   async function read<T>(url: string, accessToken: string | null): Promise<T> {
@@ -202,17 +206,25 @@ export function createContentVideoApi(request: VideoRequest): ContentVideoApi {
     },
 
     async loadVideo(videoId, cityCode, accessToken) {
+      const pending = pendingLikes.get(videoId)
+      if (pending) await pending.catch(() => undefined) // The caller of setLiked handles the write failure.
       return toContentVideo(await read<VideoDto>(
         `/api/v1/content/videos/${encodeURIComponent(videoId)}?${query({ cityCode })}`, accessToken))
     },
 
     async setLiked(videoId, liked, accessToken) {
-      const dto = await request<LikeDto>({
+      const write = request<LikeDto>({
         method: liked ? 'PUT' : 'DELETE',
         url: `/api/v1/content/videos/${encodeURIComponent(videoId)}/like`,
         headers: auth(accessToken),
       })
-      return { liked: dto.liked === true, likeCount: count(dto.likeCount) }
+      pendingLikes.set(videoId, write)
+      try {
+        const dto = await write
+        return { liked: dto.liked === true, likeCount: count(dto.likeCount) }
+      } finally {
+        if (pendingLikes.get(videoId) === write) pendingLikes.delete(videoId)
+      }
     },
 
     async setFollowing(organizationId, following, accessToken) {

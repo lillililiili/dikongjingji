@@ -2,7 +2,7 @@
 import { useMediaPreview } from '@/core/ops/use-media-preview'
 
 // 投稿的封面或视频：本平台上传的素材，按文件名带登录读回来再显示。
-const props = defineProps<{ url: string, video?: boolean }>()
+const props = defineProps<{ url: string, video?: boolean, full?: boolean, alt?: string }>()
 
 const { source, failed } = useMediaPreview(() => props.url)
 </script>
@@ -11,11 +11,13 @@ const { source, failed } = useMediaPreview(() => props.url)
   <span v-if="failed" class="submission-media__failed">读不到</span>
   <video v-else-if="video && source" class="submission-media__video" :src="source" controls autoplay
          data-testid="video-review-player" />
-  <img v-else-if="source" class="submission-media__image" :src="source" alt="封面">
+  <img v-else-if="source" :class="full ? 'submission-media__full' : 'submission-media__image'" :src="source" :alt="alt || '封面'">
   <span v-else class="submission-media__loading">加载中…</span>
 </template>
 
 <style scoped>
+.submission-media__full { display: block; width: 100%; height: auto; margin: 0 auto 16px; }
+
 .submission-media__image {
   width: 54px;
   height: 72px;
