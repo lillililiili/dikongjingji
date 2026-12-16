@@ -193,6 +193,8 @@ test.describe('发现页图文内容与专题', () => {
     await expect(discover(page)).toHaveAttribute('data-channel', 'KNOWLEDGE')
     await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(3)
     await expect(article(page, KNOW_ROBOT)).toContainText('示例机器人商家')
+    await expect(article(page, KNOW_ROBOT).locator('.discover__row-date')).toHaveCSS('font-size', '12px')
+    await expect(article(page, KNOW_ROBOT).locator('.discover__row-date')).toHaveCSS('font-weight', '400')
 
     await page.getByTestId('discover-channel-recommend').click()
     await expect(page.getByTestId('discover-grid')).toBeVisible()

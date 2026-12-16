@@ -15,6 +15,7 @@ import {
   DISCOVER_EMPTY_TEXT,
   articleCoverTone,
   authorInitial,
+  formatContentDay,
   isWaterfallChannel,
   shortCityName,
   splitWaterfallColumns,
@@ -396,6 +397,7 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback })
                   <text class="discover__card-author">{{ article.author.name }}</text>
                   <text v-if="article.sample" class="discover__sample" data-testid="content-sample">示例</text>
                   <text v-if="article.sponsored" class="discover__ad" data-testid="content-sponsored">广告</text>
+                  <text class="discover__card-date">{{ formatContentDay(article.publishedAt) }}</text>
                 </view>
               </button>
             </template>
@@ -426,6 +428,7 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback })
                 <text class="discover__row-sub-text">{{ articleSub(article) }}</text>
                 <text v-if="article.sponsored" class="discover__ad" data-testid="content-sponsored">广告</text>
                 <text v-if="article.sample" class="discover__sample" data-testid="content-sample">示例</text>
+                <text class="discover__row-date">{{ formatContentDay(article.publishedAt) }}</text>
               </view>
             </view>
           </button>
@@ -738,11 +741,12 @@ button::after {
 }
 
 .discover__card-meta {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 8px 10px 10px;
-  color: #626f82;
+  color: #738096;
   font-size: 12px;
   line-height: 17px;
 }
@@ -761,7 +765,7 @@ button::after {
 
 .discover__card-author {
   flex: 1;
-  min-width: 0;
+  min-width: 3em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -812,6 +816,7 @@ button::after {
 }
 
 .discover__row-sub {
+  flex-wrap: wrap;
   margin-top: auto;
   display: flex;
   min-width: 0;
@@ -820,7 +825,8 @@ button::after {
 }
 
 .discover__row-sub-text {
-  min-width: 0;
+  flex: 1;
+  min-width: 3em;
   overflow: hidden;
   color: #627187;
   font-size: 12px;
@@ -849,6 +855,16 @@ button::after {
   font-size: 18px;
   line-height: 25px;
   font-weight: 700;
+}
+
+.discover__card-date,
+.discover__row-date {
+  flex-shrink: 0;
+  margin-left: auto;
+  white-space: nowrap;
+  color: #738096;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .discover__skeleton {
