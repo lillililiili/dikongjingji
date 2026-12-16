@@ -164,4 +164,50 @@ describe('discover feed loader', () => {
     await loader.reload('KNOWLEDGE', CITY)
     expect(state()).toMatchObject({ status: 'error', channel: 'KNOWLEDGE', entries: [] })
   })
+
+  it('silently refreshes all loaded pages without flashing loading, drops offlined items and preserves list on failure', async () => {
+    let onlineIds = ['a', 'b', 'c', 'd']
+    let shouldFail = false
+    const requestedPages: number[] = []
+    const statuses: string[] = []
+    let currentState: DiscoverFeedState = emptyDiscoverFeed('KNOWLEDGE', CITY)
+    const loader = createDiscoverFeedLoader({
+      source: {
+        async loadPage(_channel, _city, page) {
+          requestedPages.push(page)
+          if (shouldFail) throw new Error('offline')
+          const slice = onlineIds.slice((page - 1) * 2, page * 2).map(articleEntry)
+          return { entries: slice, hasMore: page * 2 < onlineIds.length, topics: [] }
+        },
+      },
+      getState: () => currentState,
+      setState: (next) => {
+        statuses.push(next.status)
+        currentState = next
+      },
+    })
+
+    await loader.reload('KNOWLEDGE', CITY)
+    await loader.loadMore()
+    expect(currentState.entries.map((entry) => entry.articleId)).toEqual(['a', 'b', 'c', 'd'])
+
+    statuses.length = 0
+    requestedPages.length = 0
+    onlineIds = ['a', 'c', 'd']
+    await loader.reload('KNOWLEDGE', CITY, true)
+    expect(requestedPages).toEqual([1, 2])
+    expect(statuses).toEqual(['ready'])
+    expect(currentState.entries.map((entry) => entry.articleId)).toEqual(['a', 'c', 'd'])
+
+    requestedPages.length = 0
+    onlineIds = ['a', 'c']
+    await loader.reload('KNOWLEDGE', CITY, true)
+    expect(requestedPages).toEqual([1])
+    expect(currentState.entries.map((entry) => entry.articleId)).toEqual(['a', 'c'])
+
+    shouldFail = true
+    await loader.reload('KNOWLEDGE', CITY, true)
+    expect(currentState.status).toBe('ready')
+    expect(currentState.entries.map((entry) => entry.articleId)).toEqual(['a', 'c'])
+  })
 })

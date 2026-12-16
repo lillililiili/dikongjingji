@@ -55,6 +55,16 @@ async function load(): Promise<void> {
   }
 }
 
+function refresh(): void {
+  if (state.value.kind !== 'ready') return
+  const requested = ++revision
+  void props.api.search({ cityCode: props.cityCode, keyword: props.keyword, scope: scope.value })
+    .then((result) => {
+      if (requested === revision) state.value = { kind: 'ready', result }
+    })
+    .catch(() => undefined)
+}
+
 function selectScope(next: SearchScope): void {
   if (next === scope.value) return
   if (next === 'PRODUCT' && MALL_PREVIEW_ENABLED) {
@@ -76,6 +86,8 @@ function openRow(row: SearchRow): void {
 
 watch(scope, () => { void load() })
 void load()
+
+defineExpose({ refresh })
 </script>
 
 <template>

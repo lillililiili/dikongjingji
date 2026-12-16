@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onReachBottom, onShow } from '@dcloudio/uni-app'
+import { onPageScroll, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
@@ -18,7 +18,7 @@ import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspec
 
 // Keep the discovery release gate local so the public build can drop preview content.
 const currentCityStore = useCurrentCityStore()
-const discover = ref<{ loadMore(): void; refresh(): void } | null>(null)
+const discover = ref<{ loadMore(): void; refresh(): void; setScrollTop(scrollTop: number): void } | null>(null)
 
 function restoreDefaultCity(): void {
   if (currentCityStore.currentCity) return
@@ -59,6 +59,10 @@ onShow(() => {
   if (!CONTENT_PREVIEW_ENABLED) return
   restoreDefaultCity()
   discover.value?.refresh()
+})
+
+onPageScroll(({ scrollTop }) => {
+  discover.value?.setScrollTop(scrollTop)
 })
 
 onReachBottom(() => {

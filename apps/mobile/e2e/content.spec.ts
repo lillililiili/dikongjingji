@@ -416,6 +416,61 @@ test.describe('发现页图文内容与专题', () => {
       await assertNoHorizontalOverflow(page)
     }
   })
+
+  test('CNT-012 频道切换保留已加载分页，下线文章从搜索或发现回退均保留原页面栈并静默刷掉下线卡片', async ({ page }) => {
+    let takenOffline = false
+    await page.route('**/api/v1/content/feed?*', async (route) => {
+      const url = new URL(route.request().url())
+      const keyword = url.searchParams.get('keyword')
+      const channel = url.searchParams.get('channel')
+      if (keyword === '图文') {
+        const items = takenOffline ? [feedCard(2)] : [feedCard(1), feedCard(2)]
+        return feedPage(route, 1, false, items)
+      }
+      if (keyword || channel !== 'KNOWLEDGE') return route.continue()
+      const pageNum = Number(url.searchParams.get('page'))
+      const firstPage = takenOffline
+        ? Array.from({ length: 9 }, (_, i) => feedCard(i + 2))
+        : Array.from({ length: 10 }, (_, i) => feedCard(i + 1))
+      if (pageNum === 1) return feedPage(route, 1, true, firstPage)
+      return feedPage(route, 2, false, [feedCard(11), feedCard(12)])
+    })
+    await page.route('**/api/v1/content/articles/00000000-0000-4000-8000-000000000001*', (route) =>
+      route.fulfill({ status: 404, json: { code: 'CONTENT_NOT_FOUND', message: 'not found', traceId: 't' } }))
+
+    await openDiscoverFromHome(page)
+    await page.getByTestId('discover-channel-knowledge').click()
+    await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(10)
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(12)
+
+    // 切去视频再切回知识：12 条已加载卡片保留，不退回第 1 页。
+    await page.getByTestId('discover-channel-video').click()
+    await expect(discover(page)).toHaveAttribute('data-channel', 'VIDEO')
+    await page.getByTestId('discover-channel-knowledge').click()
+    await expect(discover(page)).toHaveAttribute('data-channel', 'KNOWLEDGE')
+    await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(12)
+
+    // 进入发现搜索搜出 2 条图文 → 后台下线第 1 条 → 点击进错误页 → 点“看看其他内容”退回搜索页，已下线图文不再显示。
+    await page.getByTestId('discover-search').click()
+    const input = page.getByTestId('search-pre-input').locator('input')
+    await input.fill('图文')
+    await input.press('Enter')
+    await expect(page.getByTestId('discover-search-result')).toHaveCount(2)
+    takenOffline = true
+    await page.getByTestId('discover-search-result').first().click()
+    await expect(page.getByTestId('content-article-unavailable')).toBeVisible()
+    await page.getByTestId('content-article-recover').click()
+    await expect(page).toHaveURL(/pages\/search\/index/)
+    await expect(page.getByTestId('discover-search-result')).toHaveCount(1)
+    await expect(page.getByTestId('discover-search-result').first()).toContainText('图文 2')
+
+    // 再从搜索返回发现知识频道：知识频道列表同样在 onShow 静默刷掉第 1 条。
+    await page.getByTestId('search-pre-back').click()
+    await expect(discover(page)).toHaveAttribute('data-channel', 'KNOWLEDGE')
+    await expect(article(page, '00000000-0000-4000-8000-000000000001')).toHaveCount(0)
+    await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(11)
+  })
 })
 
 test.describe('发现页视觉', () => {

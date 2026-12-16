@@ -108,4 +108,8 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
     })
     expect(redirectOnFail).toHaveBeenCalledWith({ url: MERCHANT_A })
   })
+
+  it('routes article missing-state browse action through goBack so pushed pages pop instead of wiping stack', () => {
+    expect(articleHostSource).toMatch(/function browse\(\): void \{\s*goBack\(\)\s*\}/)
+  })
 })
