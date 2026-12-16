@@ -226,15 +226,13 @@ function openDelivery(visitId: string): void {
   uni.navigateTo({ url: buildInspectionDeliveryUrl(order.value.id, visitId) })
 }
 
-// 联系负责人 (step G1, preview builds): the platform support with a card about this service order;
-// phone numbers are not shown. Public builds keep the notice.
 function showCustomerService(): void {
   const current = order.value
-  if (!SUPPORT_PREVIEW_ENABLED || !current) {
-    uni.showToast({ title: '客服能力由平台统一接入', icon: 'none' })
+  if (!SUPPORT_PREVIEW_ENABLED || !current?.providerId) {
+    uni.showToast({ title: '暂时无法联系服务商，请稍后重试', icon: 'none' })
     return
   }
-  openSupportChat({ kind: 'PLATFORM' }, {
+  openSupportChat({ kind: 'PROVIDER', organizationId: current.providerId }, {
     type: 'INSPECTION_ORDER',
     refId: current.id,
     title: current.serviceSnapshot.serviceTitle,

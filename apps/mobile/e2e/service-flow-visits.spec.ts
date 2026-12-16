@@ -392,6 +392,28 @@ test.describe('M07 delivery and acceptance', () => {
     })
   }
 
+  for (const [entry, button] of [['delivery', '对报告有疑问'], ['fulfillment', '联系负责人']]) {
+    test('巡检咨询 ' + button + ' 打开本单服务商会话并带上服务单', async ({ page }) => {
+      const providerId = 'a1000000-0000-4000-8000-000000000007'
+      const actions: string[] = []
+      await answerApi(page, (path, method) => {
+        if (method === 'POST') actions.push(path)
+        if (path.endsWith('/delivery')) return { body: delivery(FIRST_VISIT) }
+        if (path.includes('/service-orders/')) return { body: order([visit(1, FIRST_VISIT, 'DELIVERED')], {
+          providerId, provider: null,
+          assignments: [{ type: 'TEAM_MEMBER', resourceId: 'm1', displayName: '王工', roleLabel: '项目负责人' }],
+        }) }
+        return planAnswers(plan())(path)
+      })
+      await page.goto(`/#/pages/service/inspection/${entry}?serviceOrderId=${ORDER_ID}&visitId=${FIRST_VISIT}`)
+      const opened = page.waitForRequest(r => r.method() === 'POST' && r.url().endsWith('/api/v1/conversations'))
+      await page.getByText(button, { exact: true }).click()
+      expect((await opened).postDataJSON()).toEqual({ counterpartKind: 'PROVIDER', organizationId: providerId })
+      await expect(page).toHaveURL(new RegExp('cardType=INSPECTION_ORDER&cardId=' + ORDER_ID))
+      expect(actions).toEqual(['/api/v1/conversations'])
+    })
+  }
+
   test('shows when the download link stops working, from what the server returned', async ({ page }) => {
     const downloads: string[] = []
     page.on('download', file => downloads.push(file.suggestedFilename()))
