@@ -32,6 +32,11 @@ function searchNow(): void {
   void loader.reload(props.channel, props.cityCode)
 }
 
+function refresh(): void {
+  if (!props.cityCode || feed.value.status !== 'ready') return
+  void loader.reload(props.channel, props.cityCode, true)
+}
+
 function open(article: ContentArticleCard): void {
   const url = article.kind === 'VIDEO'
     ? buildContentVideoFeedUrl(feed.value.cityCode, article.articleId)
@@ -39,7 +44,7 @@ function open(article: ContentArticleCard): void {
   emit('open', url)
 }
 
-defineExpose({ searchNow, loadMore: loader.loadMore })
+defineExpose({ searchNow, refresh, loadMore: loader.loadMore })
 </script>
 
 <template>

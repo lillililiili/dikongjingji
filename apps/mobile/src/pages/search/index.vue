@@ -24,7 +24,7 @@ import {
 } from '@/shared/search/recent-searches'
 
 const cityStore = useCurrentCityStore()
-const searchPage = ref<{ loadMore(): void } | null>(null)
+const searchPage = ref<{ loadMore(): void; refresh(): void } | null>(null)
 const channel = ref<DiscoverChannel | null>(null)
 const enabled = computed(() => SEARCH_PREVIEW_ENABLED && (!channel.value || CONTENT_PREVIEW_ENABLED))
 const recentSearches = computed(() => createRecentSearches(
@@ -44,7 +44,10 @@ onLoad((query) => {
   loaded.value = true
 })
 
-onShow(() => { recent.value = recentSearches.value.load() })
+onShow(() => {
+  recent.value = recentSearches.value.load()
+  searchPage.value?.refresh()
+})
 onReachBottom(() => searchPage.value?.loadMore())
 
 function goBack(): void {

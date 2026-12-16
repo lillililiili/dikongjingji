@@ -19,11 +19,11 @@ function goBack(): void {
     uni.navigateBack()
     return
   }
-  browse()
+  void openContentDiscover(target.value?.cityCode)
 }
 
 function browse(): void {
-  void openContentDiscover(target.value?.cityCode)
+  goBack()
 }
 
 function open(url: string): void {

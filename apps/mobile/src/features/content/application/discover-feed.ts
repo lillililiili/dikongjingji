@@ -62,7 +62,7 @@ export function emptyDiscoverFeed(channel: DiscoverChannel, cityCode: string): D
 }
 
 export interface DiscoverFeedLoader {
-  reload(channel: DiscoverChannel, cityCode: string): Promise<void>
+  reload(channel: DiscoverChannel, cityCode: string, keepVisiblePages?: boolean): Promise<void>
   loadMore(): Promise<void>
 }
 
@@ -78,35 +78,60 @@ export function createDiscoverFeedLoader(options: {
 }): DiscoverFeedLoader {
   let revision = 0
   let nextPage = 1
+  let refreshing: number | null = null
 
   return {
-    async reload(channel, cityCode) {
+    async reload(channel, cityCode, keepVisiblePages = false) {
       const requested = ++revision
-      nextPage = 1
-      options.setState({ ...emptyDiscoverFeed(channel, cityCode), status: 'loading' })
+      const current = options.getState()
+      const keep = keepVisiblePages
+        && current.status === 'ready'
+        && current.channel === channel
+        && current.cityCode === cityCode
+      const pagesToRead = keep ? Math.max(1, nextPage - (current.loadingMore ? 0 : 1)) : 1
+      refreshing = requested
+      if (!keep) {
+        nextPage = 1
+        options.setState({ ...emptyDiscoverFeed(channel, cityCode), status: 'loading' })
+      }
       try {
-        const result = await options.source.loadPage(channel, cityCode, 1)
-        if (requested !== revision) return
-        nextPage += 1
+        const entries = new Map<string, ContentArticleCard>()
+        let topics: ContentTopicCard[] = []
+        let hasMore = true
+        let pageNumber = 1
+        for (; pageNumber <= pagesToRead && hasMore; pageNumber += 1) {
+          const result = await options.source.loadPage(channel, cityCode, pageNumber)
+          if (requested !== revision) return
+          if (pageNumber === 1) topics = result.topics
+          for (const entry of result.entries) entries.set(entry.articleId, entry)
+          hasMore = result.hasMore
+        }
+        nextPage = pageNumber
         options.setState({
           status: 'ready',
           channel,
           cityCode,
-          topics: result.topics,
-          entries: result.entries,
-          hasMore: result.hasMore,
+          topics,
+          entries: [...entries.values()],
+          hasMore,
           loadingMore: false,
           loadMoreFailed: false,
         })
       } catch {
         if (requested !== revision) return
+        if (keep) {
+          options.setState({ ...current, loadingMore: false })
+          return
+        }
         options.setState({ ...emptyDiscoverFeed(channel, cityCode), status: 'error' })
+      } finally {
+        if (refreshing === requested) refreshing = null
       }
     },
 
     async loadMore() {
       const state = options.getState()
-      if (state.status !== 'ready' || !state.hasMore || state.loadingMore) return
+      if (state.status !== 'ready' || !state.hasMore || state.loadingMore || refreshing === revision) return
       const requested = revision
       options.setState({ ...state, loadingMore: true, loadMoreFailed: false })
       try {

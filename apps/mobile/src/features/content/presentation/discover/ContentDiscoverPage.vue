@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 
 import { platformCityApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
 import CitySelectionSheet from '@/shared/city/presentation/CitySelectionSheet.vue'
@@ -25,6 +25,7 @@ import {
   createDiscoverFeedLoader,
   createDiscoverFeedSource,
   emptyDiscoverFeed,
+  type DiscoverFeedLoader,
   type DiscoverFeedState,
 } from '../../application/discover-feed'
 import { contentApi } from '../../data/content-api-client'
@@ -51,16 +52,34 @@ const emit = defineEmits<{
 const currentCityStore = useCurrentCityStore()
 const channel = ref<DiscoverChannel>('RECOMMEND')
 const tabs = DISCOVER_CHANNELS
-const feed = ref<DiscoverFeedState>(emptyDiscoverFeed('RECOMMEND', ''))
-
-const loader = createDiscoverFeedLoader({
-  source: createDiscoverFeedSource({ content: contentApi }),
-  getState: () => feed.value,
-  setState: (state) => { feed.value = state },
+const feeds = reactive<Record<DiscoverChannel, DiscoverFeedState>>({
+  RECOMMEND: emptyDiscoverFeed('RECOMMEND', ''),
+  VIDEO: emptyDiscoverFeed('VIDEO', ''),
+  KNOWLEDGE: emptyDiscoverFeed('KNOWLEDGE', ''),
 })
+const scrollPositions = new Map<DiscoverChannel, number>()
+let currentScrollTop = 0
 
 const cityCode = computed(() => currentCityStore.currentCity?.code ?? '')
 const cityLabel = computed(() => shortCityName(currentCityStore.currentCity?.name) || '选择城市')
+
+function createChannelLoader(target: DiscoverChannel): DiscoverFeedLoader {
+  return createDiscoverFeedLoader({
+    source: createDiscoverFeedSource({ content: contentApi }),
+    getState: () => feeds[target],
+    setState: (state) => {
+      if (state.cityCode && cityCode.value && state.cityCode !== cityCode.value) return
+      feeds[target] = state
+    },
+  })
+}
+
+const loaders: Record<DiscoverChannel, DiscoverFeedLoader> = {
+  RECOMMEND: createChannelLoader('RECOMMEND'),
+  VIDEO: createChannelLoader('VIDEO'),
+  KNOWLEDGE: createChannelLoader('KNOWLEDGE'),
+}
+const feed = computed(() => feeds[channel.value])
 
 const citySheet = useCitySheet(platformCityApi, () => refresh())
 const {
@@ -84,7 +103,8 @@ const columns = computed(() => splitWaterfallColumns(feed.value.entries))
 
 function reload(): void {
   if (!cityCode.value) return
-  void loader.reload(channel.value, cityCode.value)
+  const active = channel.value
+  void loaders[active].reload(active, cityCode.value, false)
 }
 
 function tabLabel(code: DiscoverChannel): string {
@@ -93,23 +113,85 @@ function tabLabel(code: DiscoverChannel): string {
 
 const channelNote = computed(() => DISCOVER_CHANNEL_NOTES[channel.value])
 
-/** On show: reads again when the App's city changed elsewhere, or the first time. */
+function resetOtherChannels(nextCity: string): void {
+  for (const code of DISCOVER_CHANNELS) {
+    if (code !== channel.value && feeds[code].cityCode !== nextCity) {
+      feeds[code] = emptyDiscoverFeed(code, '')
+    }
+  }
+}
+
+function readScrollTop(): number {
+  let top = currentScrollTop
+  // #ifdef H5
+  if (typeof window !== 'undefined') top = window.scrollY
+  // #endif
+  return top
+}
+
+function setScrollTop(scrollTop: number): void {
+  currentScrollTop = scrollTop
+}
+
+/** On show: refreshes silently on return in the same city, or reloads when the city changed. */
 function refresh(): void {
   if (!cityCode.value) return
-  if (feed.value.status === 'idle' || feed.value.cityCode !== cityCode.value || feed.value.channel !== channel.value) {
-    reload()
+  const active = channel.value
+  const current = feeds[active]
+  if (current.cityCode !== cityCode.value) {
+    scrollPositions.clear()
+    currentScrollTop = 0
+    resetOtherChannels(cityCode.value)
+    uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+    void loaders[active].reload(active, cityCode.value, false)
+    return
+  }
+  if (current.status === 'idle') {
+    void loaders[active].reload(active, cityCode.value, false)
+    return
+  }
+  if (current.status === 'ready') {
+    void loaders[active].reload(active, cityCode.value, true)
   }
 }
 
 function loadMore(): void {
-  void loader.loadMore()
+  void loaders[channel.value].loadMore()
 }
 
 function selectChannel(next: DiscoverChannel): void {
-  if (next === channel.value) return
+  if (!cityCode.value) {
+    channel.value = next
+    return
+  }
+  if (next === channel.value) {
+    if (feeds[next].status === 'loading') return
+    scrollPositions.set(next, 0)
+    currentScrollTop = 0
+    uni.pageScrollTo({ scrollTop: 0, duration: 200 })
+    void loaders[next].reload(next, cityCode.value, feeds[next].status === 'ready')
+    return
+  }
+  scrollPositions.set(channel.value, readScrollTop())
   channel.value = next
-  uni.pageScrollTo({ scrollTop: 0, duration: 0 })
-  reload()
+  const targetFeed = feeds[next]
+  if (targetFeed.cityCode !== cityCode.value || targetFeed.status === 'idle' || targetFeed.status === 'error') {
+    scrollPositions.set(next, 0)
+    currentScrollTop = 0
+    uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+    void loaders[next].reload(next, cityCode.value, false)
+    return
+  }
+  const savedTop = scrollPositions.get(next) ?? 0
+  currentScrollTop = savedTop
+  void nextTick(() => {
+    if (channel.value === next) {
+      uni.pageScrollTo({ scrollTop: savedTop, duration: 0 })
+    }
+  })
+  if (targetFeed.status === 'ready') {
+    void loaders[next].reload(next, cityCode.value, true)
+  }
 }
 
 function articleSub(article: ContentArticleCard): string {
@@ -137,7 +219,7 @@ function openArticle(article: ContentArticleCard): void {
 // The App's city can change on another tab (首页, a catalog); the list follows it.
 watch(cityCode, () => refresh(), { immediate: true })
 
-defineExpose({ loadMore, refresh })
+defineExpose({ loadMore, refresh, setScrollTop })
 </script>
 
 <template>

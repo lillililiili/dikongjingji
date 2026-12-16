@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 
 import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
@@ -29,6 +29,7 @@ import {
 } from '@/shared/search/recent-searches'
 
 const cityStore = useCurrentCityStore()
+const resultsPage = ref<{ refresh(): void } | null>(null)
 const loaded = ref(false)
 const keyword = ref('')
 const scope = ref<SearchScope>('ALL')
@@ -44,6 +45,8 @@ onLoad((query) => {
   scope.value = target.scope
   loaded.value = true
 })
+
+onShow(() => resultsPage.value?.refresh())
 
 function previousIsSearchPre(): boolean {
   const pages = getCurrentPages()
@@ -84,6 +87,7 @@ function openChannel(target: 'PRODUCT' | 'SERVICE'): void {
     <SearchResultsPage
       v-if="cityCode && keyword"
       :key="`${cityCode}:${keyword}`"
+      ref="resultsPage"
       :api="searchApi"
       :city-code="cityCode"
       :keyword="keyword"

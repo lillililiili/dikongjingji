@@ -43,8 +43,9 @@ const SEARCH_ICON = 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM20 20l-4-4'
 const keyword = ref(props.initialKeyword)
 const scope = ref<SearchScope>(props.initialScope)
 const discoverChannel = ref(props.initialDiscoverChannel)
-const contentResults = ref<{ searchNow(): void; loadMore(): void } | null>(null)
+const contentResults = ref<{ searchNow(): void; refresh(): void; loadMore(): void } | null>(null)
 const suggestion = ref<SearchResult | null>(null)
+let suggestionRevision = 0
 const categories = SEARCH_CATEGORY_ENTRIES.filter(({ target }) => isHomeEntryTargetVisible({
   type: 'CHANNEL', channel: 'channel' in target ? target.channel : 'MALL',
 }, PLATFORM_PREVIEW_ENABLED))
@@ -65,22 +66,21 @@ const placeholder = computed(() => {
 })
 
 watch([typed, scope, () => props.cityCode], ([word, selected, cityCode], _, onCleanup) => {
+  const requested = ++suggestionRevision
   suggestion.value = null
   if (discoverChannel.value || !word || !cityCode) return
-  let current = true
   const timer = setTimeout(() => {
     loadSearchSuggestions(props.api, { cityCode, keyword: word, scope: selected })
       .then((result) => {
-        if (current) suggestion.value = result
+        if (requested === suggestionRevision) suggestion.value = result
       })
       .catch(() => {
         // The names are a shortcut only; 搜索 still works.
-        if (current) suggestion.value = null
+        if (requested === suggestionRevision) suggestion.value = null
       })
   }, SUGGEST_DELAY_MS)
   onCleanup(() => {
     clearTimeout(timer)
-    current = false
   })
 }, { immediate: true })
 
@@ -127,7 +127,23 @@ function applyCorrection(): void {
   keyword.value = correction.value
 }
 
-defineExpose({ loadMore: () => contentResults.value?.loadMore() })
+function refresh(): void {
+  if (discoverChannel.value) {
+    contentResults.value?.refresh()
+    return
+  }
+  const word = typed.value
+  const cityCode = props.cityCode
+  if (!word || !cityCode || !suggestion.value) return
+  const requested = ++suggestionRevision
+  void loadSearchSuggestions(props.api, { cityCode, keyword: word, scope: scope.value })
+    .then((result) => {
+      if (requested === suggestionRevision) suggestion.value = result
+    })
+    .catch(() => undefined)
+}
+
+defineExpose({ loadMore: () => contentResults.value?.loadMore(), refresh })
 </script>
 
 <template>
