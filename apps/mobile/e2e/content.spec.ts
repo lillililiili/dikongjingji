@@ -224,6 +224,8 @@ test.describe('发现页图文内容与专题', () => {
     const detail = page.getByTestId('content-article')
     await expect(detail).toHaveAttribute('data-state', 'ready')
     await expect(page.getByTestId('content-article-title')).toHaveText('一台机器狗如何完成园区夜间巡逻')
+    await expect(page.getByTestId('content-article-author-avatar')).toHaveText('鹰')
+    await expect(page.getByTestId('content-article-author-avatar')).toHaveCSS('background-color', 'rgb(17, 128, 74)')
     await expect(page.getByTestId('content-article-author')).toContainText('鹰眼智能巡检')
     await expect(page.getByTestId('content-article-meta')).toHaveText(/^\d{2}\/\d{2} 发布 · 东营$/)
     await expect(detail.getByTestId('content-sample')).toHaveText('示例')
@@ -267,6 +269,8 @@ test.describe('发现页图文内容与专题', () => {
 
   test('CNT-007 商家内容标广告，主页进商家主页；平台内容没有主页和咨询', async ({ page }) => {
     await openArticle(page, KNOW_ROBOT)
+    await expect(page.getByTestId('content-article-author-avatar')).toHaveText('示')
+    await expect(page.getByTestId('content-article-author-avatar')).toHaveCSS('background-color', 'rgb(255, 106, 0)')
     await expect(page.getByTestId('content-article-meta')).toHaveText(/^\d{2}\/\d{2} 发布 · 知识$/)
     await expect(page.getByTestId('content-article').getByTestId('content-sponsored')).toHaveText('广告')
     await expect(page.getByTestId('content-article-consult')).toHaveText('咨询商家')
@@ -277,6 +281,8 @@ test.describe('发现页图文内容与专题', () => {
     await expect(page.getByTestId('mall-merchant-name')).toHaveText('示例机器人商家')
 
     await openArticle(page, KNOW_DRONE)
+    await expect(page.getByTestId('content-article-author-avatar')).toHaveText('东')
+    await expect(page.getByTestId('content-article-author-avatar')).toHaveCSS('background-color', 'rgb(29, 99, 196)')
     await expect(page.getByTestId('content-article-author')).toContainText('东营城市运营中心')
     await expect(page.getByTestId('content-article-home')).toHaveCount(0)
     await expect(page.getByTestId('content-article-consult')).toHaveCount(0)

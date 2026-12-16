@@ -16,10 +16,12 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { resolveContentRefs, type ContentRefView } from '../../application/content-refs'
 import {
+  AUTHOR_AVATAR_COLORS,
   CONTENT_KIND_LABELS,
   articleCoverTone,
   articleFigures,
   articleMetaLine,
+  authorInitial,
 } from '../../application/content-view'
 import { contentApi } from '../../data/content-api-client'
 import { contentLinkedApis } from '../../data/content-linked-apis'
@@ -127,7 +129,6 @@ function openFigure(blockIndex: number): void {
 const ICONS = {
   back: 'M15 5l-7 7 7 7',
   share: 'M12 15V4M8 8l4-4 4 4M5 13v7h14v-7',
-  author: 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM9 12l2 2 4-4',
   check: 'M5 12l5 5 9-10',
   info: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 11v5M12 7.5h.01',
 }
@@ -252,9 +253,12 @@ void load()
         <text v-if="cover" class="article__title" role="heading" aria-level="1" data-testid="content-article-title">{{ article.title }}</text>
 
         <view class="article__author" data-testid="content-article-author">
-          <view class="article__author-badge">
-            <LineIcon :d="ICONS.author" :size="20" color="#159a70" />
-          </view>
+          <text
+            class="article__author-badge"
+            data-testid="content-article-author-avatar"
+            :style="{ background: AUTHOR_AVATAR_COLORS[article.author.kind] }"
+            aria-hidden="true"
+          >{{ authorInitial(article.author.name) }}</text>
           <view class="article__author-copy">
             <view class="article__author-line">
               <text class="article__author-name">{{ article.author.name }}</text>
@@ -531,7 +535,11 @@ button::after {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #e2f6ed;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
 }
 
 .article__author-copy {

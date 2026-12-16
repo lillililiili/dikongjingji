@@ -11,6 +11,7 @@ import { articleFigures } from '../application/content-view'
 import type { ContentArticle, ContentBlock } from '../domain/content'
 import * as contentRoutes from '../navigation/content-routes'
 import articlePageSource from '../presentation/article/ContentArticlePage.vue?raw'
+import discoverPageSource from '../presentation/discover/ContentDiscoverPage.vue?raw'
 
 function image(url: string | null, caption: string | null = '围墙外侧由无人机补充巡查，机器狗负责地面路线'): ContentBlock {
   return { type: 'IMAGE', text: null, items: [], image: { url, alt: '无人机在园区上空巡查', caption } }
@@ -124,5 +125,22 @@ describe('正文配图（1.3.0，画板 ContentArticle）', () => {
 
     bindings.openFigure(3)
     expect(openPhotoViewer).toHaveBeenLastCalledWith(expect.objectContaining({ startIndex: 2 }))
+  })
+
+  it('renders the same author initial avatar and kind background color on ContentArticlePage as ContentDiscoverPage', () => {
+    expect(contentView.AUTHOR_AVATAR_COLORS).toEqual({
+      PROVIDER: '#11804a',
+      MERCHANT: '#ff6a00',
+      PLATFORM: '#1d63c4',
+      USER: '#7a5af8',
+    })
+    expect(contentView.authorInitial('鹰眼智能巡检')).toBe('鹰')
+    expect(contentView.authorInitial('示例机器人商家')).toBe('示')
+    expect(contentView.authorInitial('东营城市运营中心')).toBe('东')
+
+    expect(discoverPageSource).toContain(':style="{ background: AUTHOR_AVATAR_COLORS[article.author.kind] }"')
+    expect(articlePageSource).toContain(':style="{ background: AUTHOR_AVATAR_COLORS[article.author.kind] }"')
+    expect(articlePageSource).toContain('{{ authorInitial(article.author.name) }}')
+    expect(articlePageSource).toMatch(/\.article__author-badge\s*\{[^}]*color:\s*#ffffff;/)
   })
 })
