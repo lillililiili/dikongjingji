@@ -15,6 +15,7 @@ import CompareBar from '@/features/favorite/presentation/CompareBar.vue'
 import CompareCheck from '@/features/favorite/presentation/CompareCheck.vue'
 import { buildDemandPublishUrl } from '@/features/demand/navigation/demand-routes'
 import LineIcon from '@/shared/ui/LineIcon.vue'
+import { productInterests } from '@/features/recommend/data/product-interests-client'
 import {
   createPagedListLoader,
   emptyPagedList,
@@ -118,7 +119,14 @@ const chips = computed(() => [
 ])
 
 const loader = createPagedListLoader<MallProductQuery, MallProductCard>({
-  loadPage: async (query, page, size) => mallApi.loadProducts(query, page, size),
+  async loadPage(query, page, size) {
+    const owner = productInterests.owner()
+    const result = await mallApi.loadProducts(query, page, size)
+    if (page === 1 && query.keyword?.trim() && props.active && currentQuery.value === query) {
+      productInterests.record(owner, 'searched', result.items.slice(0, 3).map(item => item.productId))
+    }
+    return result
+  },
   getState: () => list.value,
   setState: (state) => { list.value = state },
   keyOf: (product) => product.productId,

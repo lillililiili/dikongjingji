@@ -3,6 +3,7 @@ import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref, watch } from 'vue'
 
 import { openHomeChannel } from '@/app-shell/navigation/home-entry'
+import { productInterests } from '@/features/recommend/data/product-interests-client'
 import { useRootTabBadgeStore } from '@/app-shell/state/root-tab-badges'
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
 import { loadRelatedContentRows, type RelatedContentRow } from '@/features/content/application/related-content'
@@ -256,9 +257,11 @@ async function loadProduct(): Promise<void> {
     }).catch(() => undefined)
   }
   try {
+    const viewer = productInterests.owner()
     const loaded = await mallApi.loadProduct(productId, cityCode)
     if (requested !== requestVersion) return
     state.value = { kind: 'ready', product: loaded }
+    productInterests.record(viewer, 'viewed', [loaded.productId])
     // Offers arrive with the lowest listed price first; the first one whose merchant takes payment
     // online, and is not sold out (catalog 1.3.0), starts selected (catalog 1.2.0). A merchant without
     // online payment is shown, greyed, never chosen.

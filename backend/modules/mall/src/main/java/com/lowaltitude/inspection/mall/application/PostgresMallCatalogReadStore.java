@@ -55,6 +55,21 @@ final class PostgresMallCatalogReadStore implements MallCatalogReadStore {
     }
 
     @Override
+    public List<ProductCardRow> findRecommended(MallProductCriteria criteria, UUID accountId,
+                                                 List<UUID> viewed, List<UUID> searched, int limit, int offset) {
+        // 和首页本地好物共用同一套取前四件的规则，推荐流翻页时也保持这一范围。
+        List<UUID> local = List.of();
+        if ("CITY".equals(criteria.shelf())) {
+            var nearby = new MallProductCriteria(criteria.cityCode(), criteria.category(), null, List.of(),
+                    List.of(), List.of(), null, null, null, "LOCAL");
+            local = findProducts(nearby, MallProductSort.DEFAULT.name(), 4, 0).stream()
+                    .map(ProductCardRow::productId).toList();
+        }
+        return mapper.findRecommended(criteria.cityCode(), criteria.shelf(), accountId, viewed, searched, local,
+                limit, offset);
+    }
+
+    @Override
     public Optional<ProductRow> findProduct(UUID productId) {
         return mapper.findProduct(productId);
     }

@@ -48,10 +48,30 @@ public final class MallCatalogReadService {
     }
 
     public MallProductPageView listProducts(MallProductSearch search) {
+        return listProducts(search, null, List.of(), List.of());
+    }
+
+    public MallProductPageView recommend(UUID accountId, String cityCode, String shelf, int page, int size,
+                                         List<UUID> viewed, List<UUID> searched) {
+        if (accountId == null) throw new IllegalArgumentException("customer required");
+        var query = new MallProductSearch(cityCode, null, null, null, null, null, null, null,
+                MallProductSort.RECOMMENDED.name(), page, size, null, shelf);
+        return listProducts(query, accountId, recentIds(viewed, 20), recentIds(searched, 12));
+    }
+
+    private static List<UUID> recentIds(List<UUID> ids, int limit) {
+        if (ids == null || ids.size() > limit || ids.stream().anyMatch(java.util.Objects::isNull)) {
+            throw new IllegalArgumentException("invalid recommendation history");
+        }
+        return ids.stream().distinct().toList();
+    }
+
+    private MallProductPageView listProducts(MallProductSearch search, UUID accountId,
+                                              List<UUID> viewed, List<UUID> searched) {
         requireCityCode(search.cityCode());
         int page = search.page();
         int size = search.size();
-        if (page < 1 || size < 1 || size > MAX_PAGE_SIZE) {
+        if (page < 1 || size < 1 || size > MAX_PAGE_SIZE || (long) (page - 1) * size > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("page is invalid");
         }
         String category = isBlank(search.category())
@@ -83,10 +103,18 @@ public final class MallCatalogReadService {
                 search.merchantId(),
                 shelf);
 
+        if (sort == MallProductSort.RECOMMENDED && (!("CITY".equals(shelf) || "NATIONWIDE".equals(shelf))
+                || !ALL.equals(category) || criteria.keyword() != null || criteria.merchantId() != null
+                || !criteria.saleModes().isEmpty() || !criteria.experienceBadges().isEmpty()
+                || !criteria.merchantKinds().isEmpty() || minPrice != null || maxPrice != null)) {
+            throw new IllegalArgumentException("home recommendations require an unfiltered shelf");
+        }
         long total = store.countProducts(criteria);
-        List<MallProductCardView> items = store
-                .findProducts(criteria, sort.name(), size, Math.multiplyExact(page - 1, size))
-                .stream()
+        int offset = Math.multiplyExact(page - 1, size);
+        var rows = sort == MallProductSort.RECOMMENDED
+                ? store.findRecommended(criteria, accountId, viewed, searched, size, offset)
+                : store.findProducts(criteria, sort.name(), size, offset);
+        List<MallProductCardView> items = rows.stream()
                 .map(row -> new MallProductCardView(
                         row.productId(),
                         MallCategory.valueOf(row.category()),

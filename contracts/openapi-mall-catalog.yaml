@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Mall Catalog API
-  version: 1.6.1
+  version: 1.7.0
   description: >-
     1.4.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
 
@@ -28,6 +28,8 @@ info:
     Bodies are returned bare, errors use the shared ApiError, like the other contracts.
     1.6.1 automatically ranks the LOCAL shelf from current offers. The home preview and the full
     local list share the same default order and differ only in page size.
+    1.7.0 adds RECOMMENDED for the public home feed and a separate authenticated, read-only
+    personalized feed. Both use the same eligibility, price, seller count and page format.
 servers:
   - url: /
 paths:
@@ -160,6 +162,47 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/mall/recommendations:
+    post:
+      operationId: recommendMallProducts
+      summary: 登录客户的首页猜你喜欢
+      description: >-
+        只读。账号由登录令牌确定。结合已付款且未全额退款的商城购买、当前购物车、有效商品收藏和本机近 14 天的商品编号排序。
+        viewed 是看过详情的商品，searched 是商品搜索的匹配结果。两组均为最近的在前，重复编号只取一次。
+        不提交搜索原文，不保存本次输入。先按城市和有效供给筛选，再排序分页。CITY 下前四位尽量避开本地好物。
+        不改变商品价格、配送或可购条件。关闭个性化后使用不带身份的公开 RECOMMENDED 排序。
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [cityCode, shelf, page, size, viewed, searched]
+              properties:
+                cityCode: {type: string, pattern: '^[A-Z0-9]{4,16}$'}
+                shelf: {type: string, enum: [CITY, NATIONWIDE]}
+                page: {type: integer, minimum: 1}
+                size: {type: integer, minimum: 1, maximum: 50}
+                viewed: {type: array, maxItems: 20, items: {type: string, format: uuid}}
+                searched: {type: array, maxItems: 12, items: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: 当前账号的推荐页，禁止共享缓存
+          headers:
+            Cache-Control: {schema: {type: string, example: "no-store"}}
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MallProductPage"
+        "400":
+          description: 城市、范围、分页或商品编号无效
+        "401":
+          description: 登录失效
+        "403":
+          description: 需要客户身份
   /api/v1/mall/products/{productId}:
     get:
       operationId: getMallProductDetail
@@ -193,6 +236,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiError"
 components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
   parameters:
     CityCode:
       name: cityCode
@@ -247,10 +292,14 @@ components:
       description: 无人机 / 机器人 / 配件 / 租赁 / 课程
     MallProductSort:
       type: string
+      description: >-
+        RECOMMENDED 仅用于 CITY 或 NATIONWIDE 的无筛选全品类首页，按近期购买热度、资料完整度和新品综合排序。
+        CITY 前四位尽量避开本地好物。此公开查询不读取个人偏好。
       enum:
         - DEFAULT
         - PRICE_ASC
         - PRICE_DESC
+        - RECOMMENDED
       default: DEFAULT
     MallSaleMode:
       type: string

@@ -4,7 +4,7 @@ export const MALL_CATEGORIES = ['DRONE', 'ROBOT', 'PARTS', 'RENTAL', 'COURSE'] a
 export type MallCategory = typeof MALL_CATEGORIES[number]
 export const MALL_KEYWORD_MAX = 50
 
-export type MallProductSort = 'DEFAULT' | 'PRICE_ASC' | 'PRICE_DESC'
+export type MallProductSort = 'DEFAULT' | 'PRICE_ASC' | 'PRICE_DESC' | 'RECOMMENDED'
 
 export type MallSaleMode = 'BUY' | 'RENT' | 'INQUIRY'
 

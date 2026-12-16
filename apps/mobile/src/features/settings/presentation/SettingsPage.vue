@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
+import { ref } from 'vue'
+import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
+import { productInterests } from '@/features/recommend/data/product-interests-client'
 import type { PersonalPasswordStatus } from '@/features/account/domain/identity-account'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
@@ -7,6 +10,17 @@ import type { AgreementDoc } from '../domain/agreement'
 import { AGREEMENT_DOCUMENTS } from '../domain/agreement'
 
 import { AGREEMENT_ICONS, SETTINGS_RULE_DOCS } from './settings-icons'
+
+const personalized = ref(productInterests.enabled())
+function toggleRecommendations(): void {
+  try {
+    productInterests.setEnabled(!personalized.value)
+    personalized.value = productInterests.enabled()
+    uni.showToast({ title: personalized.value ? '已开启个性化推荐' : '已关闭并清空本机推荐记录', icon: 'none' })
+  } catch {
+    uni.showToast({ title: '无法保存设置，请稍后重试', icon: 'none' })
+  }
+}
 
 // 设置 (board Settings, 390 wide). Plan §26.2 built the account card, 地址管理, 协议与规则, 帮助与
 // 反馈, 关于 and 退出登录; S5-9 added the 通知 switches. With the ACCOUNT switch (S5-8) the account
@@ -198,6 +212,19 @@ const RULES = SETTINGS_RULE_DOCS.map((doc) => ({ doc, d: AGREEMENT_ICONS[doc] })
       <view v-if="accountPages" class="settings__group">
         <text class="settings__group-title">隐私</text>
         <view class="settings__card">
+          <view v-if="MALL_PREVIEW_ENABLED" class="settings__row settings__row--switch settings__row--tall">
+            <LineIcon name="box" :size="20" color="#536178" />
+            <view class="settings__notice-copy">
+              <text class="settings__row-title">个性化商品推荐</text>
+              <text class="settings__notice-hint">根据浏览、搜索、收藏、加购和购买推荐商品。关闭后清空本机推荐记录，改为通用推荐。</text>
+            </view>
+            <button class="settings__switch" role="switch" :aria-checked="personalized" aria-label="个性化商品推荐"
+              data-testid="settings-switch-recommendations" @click="toggleRecommendations">
+              <view :class="['settings__switch-track', { 'settings__switch-track--on': personalized }]">
+                <view class="settings__switch-knob" />
+              </view>
+            </button>
+          </view>
           <button class="settings__row" data-testid="settings-data" @click="emit('data')">
             <LineIcon :d="ICONS.data" :size="20" color="#536178" />
             <text class="settings__row-title">个人信息查看与导出</text>

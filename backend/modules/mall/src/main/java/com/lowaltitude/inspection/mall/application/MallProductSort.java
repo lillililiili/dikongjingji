@@ -1,8 +1,9 @@
 package com.lowaltitude.inspection.mall.application;
 
-/** 列表排序：综合、价格升序、价格降序。 */
+/** 首页猜你喜欢使用 RECOMMENDED，其他目录沿用原排序。 */
 public enum MallProductSort {
     DEFAULT,
     PRICE_ASC,
-    PRICE_DESC
+    PRICE_DESC,
+    RECOMMENDED
 }

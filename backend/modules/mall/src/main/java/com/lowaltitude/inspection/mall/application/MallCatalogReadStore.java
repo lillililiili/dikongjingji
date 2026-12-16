@@ -16,6 +16,9 @@ interface MallCatalogReadStore {
 
     List<ProductCardRow> findProducts(MallProductCriteria criteria, String sort, int limit, int offset);
 
+    List<ProductCardRow> findRecommended(MallProductCriteria criteria, UUID accountId,
+                                         List<UUID> viewed, List<UUID> searched, int limit, int offset);
+
     Optional<ProductRow> findProduct(UUID productId);
 
     List<OfferRow> findOffers(UUID productId, String cityCode);

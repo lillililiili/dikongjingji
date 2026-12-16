@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { openLocalRelease, selectOpenCity } from './support/public-home'
+import { apiLogin, BUYER } from './support/trade-fixtures'
 
 test.use({ serviceWorkers: 'block' })
 test.skip(process.env.E2E_PUBLIC_BUILD !== '1' || process.env.E2E_HOME_RECOMMEND_RELEASE !== '1',
@@ -30,6 +31,34 @@ test('公开商城首页读取当前城市的商品，不加载旧活动、场�
   await page.getByTestId('search-pre-submit').click()
   await expect(page.getByTestId('mall-catalog-search').locator('input')).toHaveValue('机器人')
   await expect(page.locator('.mall-card').first()).toContainText('机器人')
+})
+
+test('公开包登录客户在济南浏览商品，返回首页后使用本次浏览重新排序', async ({ page, request }) => {
+  const customer = await apiLogin(request, BUYER)
+  if (!customer) throw new Error('测试账号不能登录')
+  await openLocalRelease(page, [])
+  await page.evaluate(token => localStorage.setItem('inspection.accessToken', token), customer.token)
+  const recommendations = (viewed?: string) => page.waitForResponse(response => {
+    if (new URL(response.url()).pathname !== '/api/v1/mall/recommendations'
+      || response.request().method() !== 'POST' || !response.ok()) return false
+    const payload = response.request().postDataJSON()
+    return payload.cityCode === '370100' && (!viewed || payload.viewed.includes(viewed))
+  })
+  const initial = recommendations()
+  // 城市选择器也允许从筹备区选济南。
+  await page.locator('.city-sheet__city', { hasText: '济南市' }).first().click()
+  await expect(page.getByTestId('home-city')).toContainText('济南')
+  const items = (await (await initial).json()).items
+  // 第四件不在本地好物的预览内，浏览后可以升到第一位。
+  expect(items.length).toBeGreaterThanOrEqual(4)
+  const selected = items[3]
+  await page.getByTestId('home-feed-product-' + selected.productId).click()
+  await expect(page.getByTestId('mall-product-name')).toHaveText(selected.name)
+  const refreshed = recommendations(selected.productId)
+  await page.getByTestId('mall-product-back').click()
+  const updated = await (await refreshed).json()
+  expect(updated.items[0].productId).toBe(selected.productId)
+  await expect(page.locator('[data-testid^="home-feed-product-"]').first()).toContainText(updated.items[0].name)
 })
 
 test('推荐商品失败后可单独重试，本地好物仍可浏览', async ({ page }) => {

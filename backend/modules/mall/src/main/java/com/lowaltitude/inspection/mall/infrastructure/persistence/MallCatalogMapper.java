@@ -118,6 +118,12 @@ public interface MallCatalogMapper {
     // 类目内及每一轮类目之间用相同的优先级，最后按商品 ID 固定并列顺序。
     String LOCAL_PRIORITY = "city.has_pickup DESC, city.first_local_offer_at DESC, city.seller_count DESC, p.id ASC";
 
+    @Select(MallRecommendationSql.RANKED_PRODUCTS)
+    List<ProductCardRow> findRecommended(@Param("cityCode") String cityCode, @Param("shelf") String shelf,
+                                         @Param("accountId") UUID accountId, @Param("viewed") List<UUID> viewed,
+                                         @Param("searched") List<UUID> searched, @Param("local") List<UUID> local,
+                                         @Param("limit") int limit, @Param("offset") int offset);
+
     @Select("<script>" + """
             SELECT p.id product_id,
                    p.category,

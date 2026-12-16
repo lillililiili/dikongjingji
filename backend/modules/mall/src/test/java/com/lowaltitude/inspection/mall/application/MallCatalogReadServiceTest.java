@@ -267,7 +267,43 @@ class MallCatalogReadServiceTest {
                 UUID.randomUUID(), "ROBOT", "示例商品", null, saleMode, badge, from, unit, distinctPrices, sellers);
     }
 
+    @Test
+    void recommendationsAreBoundedAndIsolatedFromNormalCatalogQueries() {
+        UUID owner = UUID.randomUUID();
+        var ids = List.of(PRODUCT_ID, PRODUCT_ID);
+        service.recommend(owner, "370500", "CITY", 2, 10, ids, List.of());
+        assertThat(store.owner).isEqualTo(owner);
+        assertThat(store.viewed).containsExactly(PRODUCT_ID);
+        assertThat(store.offset).isEqualTo(10);
+        service.listProducts(new MallProductSearch("370500", null, null, null, null, null,
+                null, null, "RECOMMENDED", 1, 10, null, "NATIONWIDE"));
+        assertThat(store.owner).isNull();
+        assertThat(store.viewed).isEmpty();
+        assertThatThrownBy(() -> service.recommend(owner, "370500", "LOCAL", 1, 10, ids, List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recommend(owner, "370500", "CITY", 1, 10, null, List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recommend(owner, "370500", "CITY", 1, 10, ids,
+                java.util.Collections.nCopies(13, PRODUCT_ID))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.listProducts(new MallProductSearch("370500", "ROBOT", null,
+                null, null, null, null, null, "RECOMMENDED", 1, 10, null, "CITY")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static final class FakeStore implements MallCatalogReadStore {
+        UUID owner;
+        List<UUID> viewed;
+
+        @Override
+        public List<ProductCardRow> findRecommended(MallProductCriteria criteria, UUID accountId,
+                                                     List<UUID> viewed, List<UUID> searched, int limit, int offset) {
+            this.owner = accountId;
+            this.viewed = viewed;
+            this.limit = limit;
+            this.offset = offset;
+            return cards;
+        }
+
         long total;
         List<ProductCardRow> cards = List.of();
         Optional<ProductRow> product = Optional.empty();

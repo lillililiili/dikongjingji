@@ -13,6 +13,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.yaml.snakeyaml.Yaml;
 
 /** 契约和实现逐项对照：路由、每个返回对象的字段、每个枚举的取值。 */
@@ -42,7 +43,7 @@ class MallOpenApiContractTest {
             "MallMerchantKind", MallMerchantKind.class);
 
     @Test
-    void everyRouteIsDeclaredAsAPublicOperation() throws Exception {
+    void onlyTheTwoCatalogReadsArePublicAndPersonalizationRequiresLogin() throws Exception {
         List<String> routes = new ArrayList<>();
         for (Method method : MallCatalogController.class.getDeclaredMethods()) {
             GetMapping get = method.getAnnotation(GetMapping.class);
@@ -53,9 +54,19 @@ class MallOpenApiContractTest {
         Map<String, Object> paths = map(root().get("paths"));
 
         assertThat(routes).hasSize(2);
+        for (String path : routes) {
+            assertThat(map(map(paths.get(path)).get("get")).get("security")).isEqualTo(List.of());
+        }
+        Method personal = Arrays.stream(MallCatalogController.class.getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(PostMapping.class)).findFirst().orElseThrow();
+        String post = personal.getAnnotation(PostMapping.class).value()[0];
+        Map<String, Object> operation = map(map(paths.get(post)).get("post"));
+        assertThat(operation.get("security")).isEqualTo(List.of(Map.of("bearerAuth", List.of())));
+        Map<String, Object> body = map(map(map(operation.get("requestBody")).get("content")).get("application/json"));
+        assertThat(map(map(body.get("schema")).get("properties")).keySet())
+                .containsExactlyInAnyOrder("cityCode", "shelf", "page", "size", "viewed", "searched");
+        routes.add(post);
         assertThat(paths.keySet()).containsExactlyInAnyOrderElementsOf(routes);
-        assertThat(paths.values()).allSatisfy(path ->
-                assertThat(map(map(path).get("get")).get("security")).isEqualTo(List.of()));
     }
 
     @Test
@@ -106,7 +117,7 @@ class MallOpenApiContractTest {
     @Test
     void productListDeclaresTheOptionalRecommendationShelf() {
         Map<String, Object> contract = root();
-        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.6.1");
+        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.7.0");
         Map<String, Object> path = map(map(contract.get("paths")).get("/api/v1/mall/products"));
         List<?> parameters = (List<?>) map(path.get("get")).get("parameters");
         assertThat(parameters.stream().map(MallOpenApiContractTest::map)

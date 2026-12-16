@@ -35,7 +35,7 @@ export interface ProductCardDto {
   sellerCount: number
 }
 
-interface ProductPageDto {
+export interface ProductPageDto {
   page: number
   size: number
   total: number

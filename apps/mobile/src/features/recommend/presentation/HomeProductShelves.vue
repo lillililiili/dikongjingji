@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { mallApi } from '@/features/mall/data/mall-api-client'
+import { loadHomeProducts, type HomeShelfQuery } from '../data/home-products'
+import { productInterests } from '../data/product-interests-client'
 import { MALL_PAGE_SIZE, type MallCategory, type MallProductCard, type MallProductQuery } from '@/features/mall/domain/mall'
 import { buildMallCatalogUrl, buildMallProductUrl } from '@/features/mall/navigation/mall-routes'
 import { createPagedListLoader, emptyPagedList } from '@/shared/list/paged-list-loader'
@@ -19,7 +20,7 @@ const tabs: readonly { category: MallCategory | null; label: string }[] = [
 const tab = ref(tabs[0])
 const cityLabel = computed(() => props.cityName.replace(/市$/, ''))
 const feedQuery = computed<MallProductQuery>(() => ({
-  cityCode: props.cityCode, category: tab.value.category, sort: 'DEFAULT',
+  cityCode: props.cityCode, category: tab.value.category, sort: tab.value.category ? 'DEFAULT' : 'RECOMMENDED',
   shelf: props.showLocal ? 'CITY' : 'NATIONWIDE',
 }))
 const localQuery = computed<MallProductQuery>(() => ({
@@ -29,20 +30,31 @@ const localQuery = computed<MallProductQuery>(() => ({
 function shelf(pageSize: number) {
   const state = ref(emptyPagedList<MallProductCard>())
   const refreshFailed = ref(false)
-  const loader = createPagedListLoader<MallProductQuery, MallProductCard>({
-    loadPage: mallApi.loadProducts,
+  const loader = createPagedListLoader<HomeShelfQuery, MallProductCard>({
+    loadPage: loadHomeProducts,
     getState: () => state.value,
     setState: (next) => { state.value = next },
     keyOf: (item) => item.productId,
     pageSize,
   })
+  // Keep the same interest snapshot across all pages. On return refresh the visible pages only
+  // for the same owner, clearing the previous results before a different account can see them.
+  let lastQuery: MallProductQuery | null = null
+  let request: HomeShelfQuery | null = null
   async function reload(query: MallProductQuery) {
+    const interests = query.sort === 'RECOMMENDED' ? productInterests.snapshot() : null
+    if (lastQuery !== query || !request || request.interests?.owner !== interests?.owner) {
+      request = { ...query, interests }
+      lastQuery = query
+    } else {
+      request.interests = interests
+    }
     refreshFailed.value = false
     try {
-      await loader.reload(query, true)
+      await loader.reload(request, true)
     } catch {
       // A background refresh failed. The visible page remains usable while the shopper retries.
-      refreshFailed.value = true
+      if (lastQuery === query) refreshFailed.value = true
     }
   }
   return { state, refreshFailed, reload, loadMore: loader.loadMore }

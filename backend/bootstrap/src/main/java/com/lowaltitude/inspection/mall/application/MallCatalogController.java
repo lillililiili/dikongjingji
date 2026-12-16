@@ -3,13 +3,19 @@ package com.lowaltitude.inspection.mall.application;
 import java.util.List;
 import java.util.UUID;
 
+import com.lowaltitude.inspection.account.application.CustomerAccount;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 公开只读接口，不需要登录（契约 contracts/openapi-mall-catalog.yaml）。
+ * 商品列表和详情公开，个性化推荐只读取当前客户的信号（契约 contracts/openapi-mall-catalog.yaml）。
  * cityCode 声明为 required = false，缺失时由读服务按参数无效处理并返回 400，而不是落到通用的 500。
  */
 @RestController
@@ -53,6 +59,17 @@ public final class MallCatalogController {
                 merchantId,
                 shelf));
     }
+
+    @PostMapping("/api/v1/mall/recommendations")
+    public ResponseEntity<MallProductPageView> recommendations(Authentication authentication,
+                                                              @RequestBody RecommendationRequest request) {
+        var page = service.recommend(CustomerAccount.of(authentication), trim(request.cityCode()), request.shelf(),
+                request.page(), request.size(), request.viewed(), request.searched());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
+    }
+
+    public record RecommendationRequest(String cityCode, String shelf, int page, int size,
+                                        List<UUID> viewed, List<UUID> searched) {}
 
     @GetMapping("/api/v1/mall/products/{productId}")
     public MallProductDetailView product(

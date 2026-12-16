@@ -21,13 +21,13 @@ class MallCatalogMapperContractTest {
                 .map(select -> String.join("\n", select.value()))
                 .toList();
 
-        assertThat(statements).hasSize(12);
+        assertThat(statements).hasSize(13);
         assertThat(statements).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
     }
 
     @Test
     void listAndCountOnlySeePublishedProductsWithAnActiveOfferInTheCity() throws Exception {
-        for (String name : List.of("countProducts", "findProducts")) {
+        for (String name : List.of("countProducts", "findProducts", "findRecommended")) {
             assertThat(sql(name))
                     .contains("p.status = 'PUBLISHED'")
                     .contains("#{category} = 'ALL' OR p.category = #{category}")
