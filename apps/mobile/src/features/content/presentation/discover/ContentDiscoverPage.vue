@@ -337,7 +337,10 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback })
         </view>
         <text class="discover__state-title">{{ channel === 'VIDEO' ? cityLabel + '还没有视频' : DISCOVER_EMPTY_TEXT[feed.channel] }}</text>
         <text class="discover__state-copy">{{ channel === 'VIDEO' ? '拍一段设备实测，分享给同城的人' : '分享你的使用经验，帮同城的人少走弯路' }}</text>
-        <button v-if="channel === 'VIDEO'" class="discover__primary" @click="publish('VIDEO')">发布视频</button>
+        <button v-if="channel === 'VIDEO'" class="discover__primary discover__primary--video" @click="publish('VIDEO')">
+          <LineIcon name="plus" :size="20" color="#fff" :stroke-width="2.2" />
+          <text>发布视频</text>
+        </button>
         <button v-else-if="channel === 'KNOWLEDGE'" class="discover__primary" @click="publish('KNOWLEDGE')">写知识</button>
         <button v-else class="discover__primary" @click="shareNew">发布内容</button>
         <button v-if="canRecommend" class="discover__secondary" @click="pickChannel('RECOMMEND')">看看推荐 ›</button>
@@ -956,6 +959,18 @@ button::after {
   font-size: 16px;
   font-weight: 600;
 }
+.discover__primary--video {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-sizing: border-box;
+  min-width: 152px;
+  min-height: 46px;
+  line-height: 22px;
+  background: #fb5a09;
+}
+.discover__primary--video:active { background: #df4f08; }
 
 .discover__mask {
   display: flex;
