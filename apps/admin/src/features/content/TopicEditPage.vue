@@ -1,8 +1,5 @@
 <script setup lang="ts">
-/**
- * 专题的新建和编辑：标题、副标题、发布方、城市、起止日期、封面、示例标记；挂的活动、场馆、图文（填稳定 ID，一行一个，
- * App 按 ID 到各自模块读）和商家内容（商家的商品，App 标“广告”，照画板 Topic）；上线、下线。
- */
+/** 专题的新建、编辑与上下线。按名称选择关联内容，按所选顺序保存。 */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -15,13 +12,11 @@ import PageSection from '@/core/ui/PageSection.vue'
 
 import AuthorField from './components/AuthorField.vue'
 import CityPicker from './components/CityPicker.vue'
-import OrganizationPicker from './components/OrganizationPicker.vue'
+import TopicItemsField from './components/TopicItemsField.vue'
 import { createContentOpsApi, type OpsTopic } from './content-api'
 import {
   LIMITS,
   MISSING_LABELS,
-  idsFromText,
-  newKey,
   topicForm,
   topicProblems,
   topicRequest,
@@ -39,11 +34,7 @@ const dates = ref<[string, string] | null>(null)
 const topicId = computed(() => (route.params.topicId ? String(route.params.topicId) : null))
 const topic = computed(() => editor.entity.value)
 const problems = computed(() => topicProblems(form, editor.entity.value))
-const counts = computed(() => ({
-  activities: idsFromText(form.activityIdsText).ids.length,
-  venues: idsFromText(form.venueIdsText).ids.length,
-  articles: idsFromText(form.articleIdsText).ids.length,
-}))
+const disabled = computed(() => editor.loading.value || editor.busy.value)
 
 watch(topic, (current) => {
   if (!current) return
@@ -56,10 +47,6 @@ watch(dates, (range) => {
   form.startsOn = range?.[0] ?? ''
   form.endsOn = range?.[1] ?? ''
 })
-
-function addMerchantItem(): void {
-  form.merchantItems.push({ key: newKey(), productId: '', merchantOrganizationId: '', merchantName: '' })
-}
 
 async function save(): Promise<void> {
   if (editor.busy.value || (topicId.value && !topic.value)) return
@@ -149,7 +136,7 @@ onMounted(() => {
         </span>
       </div>
 
-      <el-form :disabled="editor.loading.value || editor.busy.value" label-width="96px" @submit.prevent>
+      <el-form :disabled="disabled" label-width="96px" @submit.prevent>
         <el-form-item label="标题" required>
           <el-input v-model="form.title" :maxlength="LIMITS.topicTitle" show-word-limit placeholder="比如“东营智能机器人体验季”" />
         </el-form-item>
@@ -162,11 +149,13 @@ onMounted(() => {
         <el-form-item label="城市" required>
           <CityPicker v-model="form.cityCode" />
         </el-form-item>
-        <el-form-item label="起止日期" required>
+        <el-form-item label="起止日期" required class="topic-edit__field">
           <el-date-picker
             v-model="dates"
             type="daterange"
             value-format="YYYY-MM-DD"
+            style="width: 320px; max-width: 100%; flex-grow: 0"
+            range-separator="至"
             start-placeholder="开始（北京时间）"
             end-placeholder="结束（含当天）"
           />
@@ -177,36 +166,21 @@ onMounted(() => {
         <el-form-item label="示例数据">
           <el-switch v-model="form.sample" />
         </el-form-item>
-        <el-form-item :label="`本季活动 ${counts.activities}/${LIMITS.topicActivities}`">
-          <el-input v-model="form.activityIdsText" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }"
-                    placeholder="活动 ID，一行一个，按页面上的顺序" />
+        <el-form-item label="本季活动" class="topic-edit__field">
+          <TopicItemsField v-model="form.activities" kind="ACTIVITY" :city-code="form.cityCode"
+            :limit="LIMITS.topicActivities" :disabled="disabled" />
         </el-form-item>
-        <el-form-item :label="`到馆体验 ${counts.venues}/${LIMITS.topicVenues}`">
-          <el-input v-model="form.venueIdsText" type="textarea" :autosize="{ minRows: 1, maxRows: 4 }"
-                    placeholder="场馆 ID，一行一个" />
+        <el-form-item label="到馆体验" class="topic-edit__field">
+          <TopicItemsField v-model="form.venues" kind="VENUE" :city-code="form.cityCode"
+            :limit="LIMITS.topicVenues" :disabled="disabled" />
         </el-form-item>
-        <el-form-item :label="`相关内容 ${counts.articles}/${LIMITS.topicArticles}`">
-          <el-input v-model="form.articleIdsText" type="textarea" :autosize="{ minRows: 1, maxRows: 6 }"
-                    placeholder="图文 ID（本平台的案例或知识），一行一个" />
+        <el-form-item label="相关内容" class="topic-edit__field">
+          <TopicItemsField v-model="form.articles" kind="ARTICLE" :city-code="form.cityCode"
+            :limit="LIMITS.topicArticles" :disabled="disabled" />
         </el-form-item>
-        <el-form-item label="商家内容">
-          <div class="topic-edit__merchants">
-            <div v-for="(item, index) in form.merchantItems" :key="item.key" class="topic-edit__merchant">
-              <el-input v-model="item.productId" placeholder="商品 ID（专题城市里有在售商家）" style="width: 320px" />
-              <OrganizationPicker
-                v-model="item.merchantOrganizationId"
-                :label="item.merchantName"
-                @picked="(picked) => (item.merchantName = picked?.name ?? '')"
-              />
-              <el-button size="small" link type="danger" @click="form.merchantItems.splice(index, 1)">删除</el-button>
-            </div>
-            <div class="topic-edit__merchant">
-              <el-button size="small" :disabled="form.merchantItems.length >= LIMITS.topicMerchantItems" @click="addMerchantItem">
-                加一条
-              </el-button>
-              <span class="topic-edit__hint">App 上标“广告”，显示“商家名发布”；商品名、价格和在售商家按 ID 到商城读。</span>
-            </div>
-          </div>
+        <el-form-item label="商家内容" class="topic-edit__field">
+          <TopicItemsField v-model="form.merchantItems" kind="PRODUCT" :city-code="form.cityCode"
+            :limit="LIMITS.topicMerchantItems" :disabled="disabled" />
         </el-form-item>
       </el-form>
       <el-alert v-if="problems.length" type="warning" :title="problems.join('；')" :closable="false" show-icon />
@@ -234,21 +208,17 @@ onMounted(() => {
   color: var(--el-color-warning-dark-2);
 }
 
-.topic-edit__merchants {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+@media (max-width: 520px) {
+  .topic-edit__field {
+    display: block;
+  }
 
-.topic-edit__merchant {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
+  .topic-edit__field :deep(.el-form-item__label) {
+    justify-content: flex-start;
+  }
 
-.topic-edit__hint {
-  font-size: 12px;
-  color: var(--admin-text-secondary);
+  .topic-edit__field :deep(.el-range-input) {
+    font-size: 12px;
+  }
 }
 </style>

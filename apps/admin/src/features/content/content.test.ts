@@ -19,7 +19,6 @@ import {
   blockProblem,
   emptyBlock,
   formatDuration,
-  idsFromText,
   resetClearedVideoMeta,
   tagsFromText,
   topicForm,
@@ -142,10 +141,7 @@ describe('视频表单', () => {
 })
 
 describe('专题表单', () => {
-  it('挂的 ID 一行一个，去重并检查格式；商家内容要商品 ID 和发布商家', () => {
-    expect(idsFromText(`${ACTIVITY}\n\n${ACTIVITY.toUpperCase()}, bad`)).toEqual({
-      ids: [ACTIVITY], invalid: ['bad'], repeated: [ACTIVITY.toUpperCase()],
-    })
+  it('按选择顺序提交，校验重复项及发布商家，错误不展示内部编号', () => {
     const form = topicForm()
     expect(form.publisher.kind).toBe('PLATFORM')
     form.title = '黄河口低空体验季'
@@ -153,19 +149,21 @@ describe('专题表单', () => {
     form.cityCode = '370500'
     form.startsOn = '2026-11-01'
     form.endsOn = '2026-11-30'
-    form.activityIdsText = ACTIVITY
-    form.merchantItems = [{ key: 'm', productId: KIT.toUpperCase(), merchantOrganizationId: ROBOT, merchantName: '示例机器人商家' }]
+    form.activities = [{ id: ACTIVITY }, { id: EAGLE }]
+    form.merchantItems = [{ id: KIT.toUpperCase(), merchant: { organizationId: ROBOT, name: '示例机器人商家' } }]
     expect(topicProblems(form)).toEqual([])
     expect(topicRequest(form, null)).toMatchObject({
-      publisherKind: 'PLATFORM', publisherName: '东营城市运营中心', activityIds: [ACTIVITY], venueIds: [], articleIds: [],
+      publisherKind: 'PLATFORM', publisherName: '东营城市运营中心', activityIds: [ACTIVITY, EAGLE], venueIds: [], articleIds: [],
       merchantItems: [{ productId: KIT, merchantOrganizationId: ROBOT }],
     })
     form.endsOn = '2026-10-01'
-    form.merchantItems.push({ key: 'n', productId: KIT, merchantOrganizationId: '', merchantName: '' })
+    form.activities.push({ id: ACTIVITY.toUpperCase() })
+    form.merchantItems.push({ id: KIT })
     expect(topicProblems(form)).toEqual([
       '结束日期不能早于开始日期',
-      '商家内容要选发布商家',
+      '同一活动只能添加一次',
       '商家内容的同一件商品只能挂一次',
+      '商家内容要选发布商家',
     ])
   })
 

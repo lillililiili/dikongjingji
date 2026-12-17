@@ -159,11 +159,9 @@ export interface VideoForm {
   refs: RefForm[]
 }
 
-export interface MerchantItemForm {
-  key: string
-  productId: string
-  merchantOrganizationId: string
-  merchantName: string
+export interface TopicSelection {
+  id: string
+  merchant?: { organizationId: string, name: string }
 }
 
 export interface TopicForm {
@@ -175,11 +173,10 @@ export interface TopicForm {
   endsOn: string
   coverUrl: string
   sample: boolean
-  // 一行一个 ID。
-  activityIdsText: string
-  venueIdsText: string
-  articleIdsText: string
-  merchantItems: MerchantItemForm[]
+  activities: TopicSelection[]
+  venues: TopicSelection[]
+  articles: TopicSelection[]
+  merchantItems: TopicSelection[]
 }
 
 function authorForm(author?: OpsContentAuthor, fallback: AuthorKind = 'PROVIDER'): AuthorForm {
@@ -260,14 +257,12 @@ export function topicForm(topic?: OpsTopic | null): TopicForm {
     endsOn: topic?.endsOn ?? '',
     coverUrl: topic?.coverUrl ?? '',
     sample: topic?.sample ?? false,
-    activityIdsText: (topic?.activityIds ?? []).join('\n'),
-    venueIdsText: (topic?.venueIds ?? []).join('\n'),
-    articleIdsText: (topic?.articleIds ?? []).join('\n'),
+    activities: (topic?.activityIds ?? []).map(id => ({ id })),
+    venues: (topic?.venueIds ?? []).map(id => ({ id })),
+    articles: (topic?.articleIds ?? []).map(id => ({ id })),
     merchantItems: (topic?.merchantItems ?? []).map((item) => ({
-      key: newKey(),
-      productId: item.productId,
-      merchantOrganizationId: item.merchant.organizationId ?? '',
-      merchantName: item.merchant.name,
+      id: item.productId,
+      merchant: { organizationId: item.merchant.organizationId ?? '', name: item.merchant.name },
     })),
   }
 }
@@ -278,20 +273,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function isUuid(value: string): boolean {
   return UUID.test(value.trim())
-}
-
-/** 一行一个 ID（也认逗号、空格分隔），去掉空行；不是 UUID 的、重复的单独列出。 */
-export function idsFromText(text: string): { ids: string[], invalid: string[], repeated: string[] } {
-  const parts = text.split(/[\s,，]+/).map((part) => part.trim()).filter(Boolean)
-  const ids: string[] = []
-  const invalid: string[] = []
-  const repeated: string[] = []
-  for (const part of parts) {
-    if (!isUuid(part)) invalid.push(part)
-    else if (ids.includes(part.toLowerCase())) repeated.push(part)
-    else ids.push(part.toLowerCase())
-  }
-  return { ids, invalid, repeated }
 }
 
 /** 话题：空格或逗号分隔，# 去掉，去重。 */
@@ -404,23 +385,19 @@ export function topicProblems(form: TopicForm, existing?: OpsTopic | null): stri
   if (!form.startsOn || !form.endsOn) problems.push('请选起止日期')
   else if (form.endsOn < form.startsOn) problems.push('结束日期不能早于开始日期')
   if (form.coverUrl.trim() && !isRetainedMediaUrl(form.coverUrl, existing?.coverUrl)) problems.push('封面地址要是 https')
-  for (const [text, label, max] of [
-    [form.activityIdsText, '活动', LIMITS.topicActivities],
-    [form.venueIdsText, '场馆', LIMITS.topicVenues],
-    [form.articleIdsText, '图文', LIMITS.topicArticles],
+  for (const [items, label, max] of [
+    [form.activities, '活动', LIMITS.topicActivities],
+    [form.venues, '场馆', LIMITS.topicVenues],
+    [form.articles, '图文', LIMITS.topicArticles],
+    [form.merchantItems, '商家内容', LIMITS.topicMerchantItems],
   ] as const) {
-    const parsed = idsFromText(text)
-    if (parsed.invalid.length) problems.push(`${label} ID 格式不对：${parsed.invalid.join('、')}`)
-    if (parsed.repeated.length) problems.push(`${label} ID 重复了：${parsed.repeated.join('、')}`)
-    if (parsed.ids.length > max) problems.push(`${label}最多 ${max} 个`)
+    if (items.some(item => !isUuid(item.id))) problems.push(`请重新选择${label}`)
+    if (new Set(items.map(item => item.id.toLowerCase())).size !== items.length) {
+      problems.push(label === '商家内容' ? '商家内容的同一件商品只能挂一次' : `同一${label}只能添加一次`)
+    }
+    if (items.length > max) problems.push(`${label}最多 ${max} 条`)
   }
-  const merchants = form.merchantItems.filter((item) => item.productId.trim() || item.merchantOrganizationId)
-  if (merchants.length > LIMITS.topicMerchantItems) problems.push(`商家内容最多 ${LIMITS.topicMerchantItems} 条`)
-  if (merchants.some((item) => !isUuid(item.productId))) problems.push('商家内容的商品 ID 格式不对')
-  if (merchants.some((item) => !item.merchantOrganizationId)) problems.push('商家内容要选发布商家')
-  if (new Set(merchants.map((item) => item.productId.trim().toLowerCase())).size !== merchants.length) {
-    problems.push('商家内容的同一件商品只能挂一次')
-  }
+  if (form.merchantItems.some(item => !item.merchant?.organizationId)) problems.push('商家内容要选发布商家')
   return problems
 }
 
@@ -520,12 +497,12 @@ export function topicRequest(form: TopicForm, version: number | null): TopicRequ
     endsOn: form.endsOn,
     coverUrl: trimmedOrNull(form.coverUrl),
     sample: form.sample,
-    activityIds: idsFromText(form.activityIdsText).ids,
-    venueIds: idsFromText(form.venueIdsText).ids,
-    articleIds: idsFromText(form.articleIdsText).ids,
-    merchantItems: form.merchantItems
-      .filter((item) => item.productId.trim() || item.merchantOrganizationId)
-      .map((item) => ({ productId: item.productId.trim().toLowerCase(), merchantOrganizationId: item.merchantOrganizationId })),
+    activityIds: form.activities.map(item => item.id),
+    venueIds: form.venues.map(item => item.id),
+    articleIds: form.articles.map(item => item.id),
+    merchantItems: form.merchantItems.map(item => ({
+      productId: item.id.toLowerCase(), merchantOrganizationId: item.merchant?.organizationId ?? '',
+    })),
     version,
   }
 }
