@@ -28,6 +28,13 @@ const TOPIC = {
 }
 
 describe('content API', () => {
+  it('passes the original lead when fetching further knowledge pages', async () => {
+    const http = fakeHttp({ total: 0, hasMore: false, topics: [], items: [] })
+    const id = 'f3000000-0000-4000-8000-000000000003'
+    await createContentApi(http.client).loadFeed('KNOWLEDGE', CITY, 2, 10, undefined, id)
+    expect(http.urls).toEqual([`/api/v1/content/feed?cityCode=${CITY}&channel=KNOWLEDGE&page=2&size=10&leadArticleId=${id}`])
+  })
+
   it('encodes a discovery keyword as a single feed parameter', async () => {
     const http = fakeHttp({ total: 0, hasMore: false, topics: [], items: [] })
     const keyword = '机器人 & 100% +'

@@ -171,6 +171,9 @@ record ContentVideoPageView(
 ) {
 }
 
+record ContentKnowledgeEngagementView(UUID articleId, long readerCount, long likeCount, boolean liked) {
+}
+
 record ContentVideoLikeView(UUID videoId, boolean liked, long likeCount) {
 }
 

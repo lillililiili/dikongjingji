@@ -13,7 +13,7 @@ export interface DiscoverFeedPage {
 }
 
 export interface DiscoverFeedSource {
-  loadPage(channel: DiscoverChannel, cityCode: string, page: number): Promise<DiscoverFeedPage>
+  loadPage(channel: DiscoverChannel, cityCode: string, page: number, leadArticleId?: string): Promise<DiscoverFeedPage>
 }
 
 export function createDiscoverFeedSource(apis: {
@@ -23,8 +23,9 @@ export function createDiscoverFeedSource(apis: {
 }): DiscoverFeedSource {
   const size = apis.pageSize ?? CONTENT_FEED_PAGE_SIZE
   return {
-    async loadPage(channel, cityCode, page) {
-      const feed = await apis.content.loadFeed(channel, cityCode, page, size, apis.keyword)
+    async loadPage(channel, cityCode, page, leadArticleId) {
+      const pin = channel === 'KNOWLEDGE' && !apis.keyword && page > 1 ? leadArticleId : undefined
+      const feed = await apis.content.loadFeed(channel, cityCode, page, size, apis.keyword, pin)
       return {
         entries: feed.items,
         hasMore: feed.hasMore,
@@ -96,13 +97,17 @@ export function createDiscoverFeedLoader(options: {
       }
       try {
         const entries = new Map<string, ContentArticleCard>()
+        let leadArticleId: string | undefined
         let topics: ContentTopicCard[] = []
         let hasMore = true
         let pageNumber = 1
         for (; pageNumber <= pagesToRead && hasMore; pageNumber += 1) {
-          const result = await options.source.loadPage(channel, cityCode, pageNumber)
+          const result = await options.source.loadPage(channel, cityCode, pageNumber, leadArticleId)
           if (requested !== revision) return
-          if (pageNumber === 1) topics = result.topics
+          if (pageNumber === 1) {
+            topics = result.topics
+            if (channel === 'KNOWLEDGE') leadArticleId = result.entries[0]?.articleId
+          }
           for (const entry of result.entries) entries.set(entry.articleId, entry)
           hasMore = result.hasMore
         }
@@ -135,7 +140,8 @@ export function createDiscoverFeedLoader(options: {
       const requested = revision
       options.setState({ ...state, loadingMore: true, loadMoreFailed: false })
       try {
-        const result = await options.source.loadPage(state.channel, state.cityCode, nextPage)
+        const lead = state.channel === 'KNOWLEDGE' ? state.entries[0]?.articleId : undefined
+        const result = await options.source.loadPage(state.channel, state.cityCode, nextPage, lead)
         if (requested !== revision) return
         nextPage += 1
         // Something published between two requests shifts the pages; keep one copy of each.

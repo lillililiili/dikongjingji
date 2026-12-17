@@ -154,6 +154,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/content/feed",
                                 "/api/v1/content/articles/*",
+                                "/api/v1/content/articles/*/engagement",
                                 "/api/v1/content/topics/*",
                                 // R6-3 相关内容：提到某个对象的图文，公开只读。
                                 "/api/v1/content/related",

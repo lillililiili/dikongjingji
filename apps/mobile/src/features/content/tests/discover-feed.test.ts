@@ -60,7 +60,11 @@ describe('discover feed source', () => {
     const second = await source.loadPage('KNOWLEDGE', CITY, 2)
 
     await source.loadPage('VIDEO', CITY, 1)
-    expect(calls).toEqual([['RECOMMEND', CITY, 1, 4, undefined], ['KNOWLEDGE', CITY, 2, 4, undefined], ['VIDEO', CITY, 1, 4, undefined]])
+    expect(calls).toEqual([
+      ['RECOMMEND', CITY, 1, 4, undefined, undefined],
+      ['KNOWLEDGE', CITY, 2, 4, undefined, undefined],
+      ['VIDEO', CITY, 1, 4, undefined, undefined],
+    ])
     expect(first.topics).toHaveLength(1)
     expect(first.entries).toEqual(page.items)
     expect(second.topics).toEqual([])
@@ -78,7 +82,30 @@ describe('discover feed source', () => {
     })
     await source.loadPage('VIDEO', CITY, 1)
     await source.loadPage('VIDEO', CITY, 2)
-    expect(calls).toEqual([['VIDEO', CITY, 1, 4, '机器人'], ['VIDEO', CITY, 2, 4, '机器人']])
+    await source.loadPage('KNOWLEDGE', CITY, 2, 'first-match')
+    expect(calls).toEqual([
+      ['VIDEO', CITY, 1, 4, '机器人', undefined],
+      ['VIDEO', CITY, 2, 4, '机器人', undefined],
+      ['KNOWLEDGE', CITY, 2, 4, '机器人', undefined],
+    ])
+  })
+
+  it('pins the first knowledge article only until refresh or city change', async () => {
+    const pins: Array<string | undefined> = []
+    let first = 'initial'
+    const { loader } = harness(createDiscoverFeedSource({
+      content: { async loadFeed(_channel, _city, page, _size, _keyword, pin) {
+        pins.push(pin)
+        return { items: [articleEntry(page === 1 ? first : 'another')], total: 2, hasMore: page < 2, topics: [] }
+      } },
+      pageSize: 1,
+    }))
+    await loader.reload('KNOWLEDGE', CITY)
+    first = 'popular'
+    await loader.loadMore()
+    await loader.reload('KNOWLEDGE', CITY, true)
+    await loader.reload('KNOWLEDGE', '370100')
+    expect(pins).toEqual([undefined, 'initial', undefined, 'popular', undefined])
   })
 })
 

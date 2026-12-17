@@ -419,7 +419,8 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback })
               <ContentThumb
                 :image="articleImage(article)"
                 :tone="articleCoverTone(article)"
-                :tag="CONTENT_KIND_LABELS[article.kind]"
+                :tag="channel === 'KNOWLEDGE' && index === 0 && article.coverImage && feed.entries.length > 1
+                  ? '精选知识' : CONTENT_KIND_LABELS[article.kind]"
               />
             </view>
             <view class="discover__row-copy">

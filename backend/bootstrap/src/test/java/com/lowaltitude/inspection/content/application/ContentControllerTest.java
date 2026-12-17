@@ -52,9 +52,9 @@ class ContentControllerTest {
 
     @Test
     void theFeedPassesItsParametersAndAnswersTopicsAndCards() throws Exception {
-        when(service.feed("370500", "RECOMMEND", null, 2, 10)).thenReturn(new ContentFeedView(ContentFeedChannel.RECOMMEND,
+        when(service.feed("370500", "RECOMMEND", null, 2, 10, null)).thenReturn(new ContentFeedView(ContentFeedChannel.RECOMMEND,
                 "370500", 2, 10, 11, false, List.of(topicCard()), List.of(card())));
-        when(service.feed("370500", null, null, 1, 20)).thenReturn(new ContentFeedView(ContentFeedChannel.RECOMMEND,
+        when(service.feed("370500", null, null, 1, 20, null)).thenReturn(new ContentFeedView(ContentFeedChannel.RECOMMEND,
                 "370500", 1, 20, 0, false, List.of(), List.of()));
 
         mockMvc.perform(get("/api/v1/content/feed?cityCode=370500&channel=RECOMMEND&page=2&size=10"))
@@ -75,7 +75,7 @@ class ContentControllerTest {
                 .andExpect(jsonPath("$.items[0].sample").value(true))
                 .andExpect(jsonPath("$.items[0].publishedAt").value("2026-10-28T02:00:00Z"));
         mockMvc.perform(get("/api/v1/content/feed?cityCode=370500")).andExpect(status().isOk());
-        when(service.feed("370500", "VIDEO", "机器人", 1, 20)).thenReturn(new ContentFeedView(ContentFeedChannel.VIDEO,
+        when(service.feed("370500", "VIDEO", "机器人", 1, 20, null)).thenReturn(new ContentFeedView(ContentFeedChannel.VIDEO,
                 "370500", 1, 20, 0, false, List.of(), List.of()));
         mockMvc.perform(get("/api/v1/content/feed?cityCode=370500&channel=VIDEO").param("keyword", "机器人"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.channel").value("VIDEO"));
@@ -133,7 +133,7 @@ class ContentControllerTest {
 
     @Test
     void badArgumentsAreBadRequestsAndInvisibleContentIsNotFound() throws Exception {
-        when(service.feed(null, null, null, 1, 20)).thenThrow(new IllegalArgumentException("city code is invalid"));
+        when(service.feed(null, null, null, 1, 20, null)).thenThrow(new IllegalArgumentException("city code is invalid"));
         when(service.article(ARTICLE, "370100")).thenThrow(new ContentNotFoundException());
         when(service.topic(TOPIC, "370100")).thenThrow(new ContentNotFoundException());
 

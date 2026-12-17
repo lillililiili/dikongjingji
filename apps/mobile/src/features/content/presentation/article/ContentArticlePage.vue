@@ -27,6 +27,7 @@ import { contentApi } from '../../data/content-api-client'
 import { contentLinkedApis } from '../../data/content-linked-apis'
 import type { ContentArticle } from '../../domain/content'
 import { buildContentArticleUrl, contentAuthorHome } from '../../navigation/content-routes'
+import KnowledgeEngagement from './KnowledgeEngagement.vue'
 
 // One article (boards ContentArticle, ContentCase2–3, ContentKnow1–3 share this template): the
 // author with 主页, the body blocks, 内容中提到 read from each module, 咨询 and the first mention's
@@ -34,6 +35,7 @@ import { buildContentArticleUrl, contentAuthorHome } from '../../navigation/cont
 const props = defineProps<{
   articleId: string
   cityCode: string
+  pageVisible: boolean
 }>()
 
 const emit = defineEmits<{
@@ -281,6 +283,14 @@ void load()
           </button>
         </view>
 
+        <KnowledgeEngagement
+          v-if="article.kind === 'KNOWLEDGE'"
+          :key="article.articleId + cityCode"
+          :article-id="article.articleId"
+          :city-code="cityCode"
+          :visible="pageVisible && !shareTarget"
+        />
+
         <template v-for="(block, index) in article.blocks" :key="index">
           <view v-if="block.type === 'FACTS'" class="article__facts">
             <template v-for="item in block.items" :key="item.title">
@@ -370,6 +380,7 @@ void load()
         <FavoriteButton
           v-if="FAVORITE_PREVIEW_ENABLED"
           type="CONTENT"
+          :icon="article.kind === 'KNOWLEDGE' ? 'star' : 'heart'"
           :target-id="article.articleId"
           :city-code="cityCode"
           :return-url="buildContentArticleUrl(article.articleId, cityCode)"

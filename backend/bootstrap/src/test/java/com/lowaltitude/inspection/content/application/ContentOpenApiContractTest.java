@@ -57,6 +57,7 @@ class ContentOpenApiContractTest {
             Map.entry("ContentVideo", ContentVideoView.class),
             Map.entry("ContentVideoPage", ContentVideoPageView.class),
             Map.entry("ContentVideoLike", ContentVideoLikeView.class),
+            Map.entry("ContentKnowledgeEngagement", ContentKnowledgeEngagementView.class),
             Map.entry("ContentFollow", ContentFollowView.class),
             Map.entry("ContentVideoShareCode", ContentVideoShareCodeView.class),
             Map.entry("ContentShareCodeTarget", ContentShareCodeTargetView.class),
@@ -76,6 +77,7 @@ class ContentOpenApiContractTest {
 
     /** 1.2.0 起不登录也能调的读取（带了令牌按登录的人给“我点过赞”等）。 */
     private static final Set<String> OPTIONAL_LOGIN = Set.of(
+            "GET /api/v1/content/articles/{articleId}/engagement",
             "GET /api/v1/content/videos",
             "GET /api/v1/content/videos/{videoId}",
             "GET /api/v1/content/videos/{videoId}/comments");
@@ -100,13 +102,17 @@ class ContentOpenApiContractTest {
     void contractIsVersionOneTwoAndEveryRouteSaysWhoMayCallIt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.9.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.10.0");
         assertThat(root).doesNotContainKey("security");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .containsEntry("type", "http").containsEntry("scheme", "bearer");
         assertThat(operations()).extracting(Operation::key).containsExactlyInAnyOrder(
                 "GET /api/v1/content/feed",
                 "GET /api/v1/content/articles/{articleId}",
+                "GET /api/v1/content/articles/{articleId}/engagement",
+                "PUT /api/v1/content/articles/{articleId}/read",
+                "PUT /api/v1/content/articles/{articleId}/like",
+                "DELETE /api/v1/content/articles/{articleId}/like",
                 "GET /api/v1/content/topics/{topicId}",
                 "GET /api/v1/content/related",
                 "GET /api/v1/content/videos",
@@ -146,7 +152,7 @@ class ContentOpenApiContractTest {
         Set<String> declaredKeys = new TreeSet<>();
         map(root.get("paths")).forEach((path, item) -> map(item).keySet()
                 .forEach(method -> declaredKeys.add(method.toUpperCase() + " " + path)));
-        assertThat(declaredKeys).hasSize(20);
+        assertThat(declaredKeys).hasSize(24);
     }
 
     // 1.2.0：视频流的条数上限、评论的长度上限、发评论的业务错误码。
@@ -237,6 +243,8 @@ class ContentOpenApiContractTest {
         assertThat(map(parameters.get("channel").get("schema")).get("$ref")).isEqualTo(SCHEMA_PREFIX + "ContentFeedChannel");
         assertThat(map(parameters.get("size").get("schema")).get("maximum")).isEqualTo(ContentReadService.MAX_PAGE_SIZE);
         assertThat(parameters.get("keyword").get("required")).isEqualTo(false);
+        assertThat(parameters.get("leadArticleId").get("required")).isEqualTo(false);
+        assertThat(map(parameters.get("leadArticleId").get("schema"))).containsEntry("format", "uuid");
         assertThat(map(parameters.get("keyword").get("schema"))).containsEntry("minLength", 1)
                 .containsEntry("maxLength", ContentReadService.MAX_KEYWORD_LENGTH);
         assertThat(parameters.get("cityCode").get("required")).isEqualTo(true);
@@ -414,7 +422,7 @@ class ContentOpenApiContractTest {
     private static List<Operation> operations() {
         List<Operation> operations = new ArrayList<>();
         for (Class<?> controller : List.of(ContentController.class, ContentVideoController.class,
-                ContentVideoSubmissionController.class)) {
+                ContentVideoSubmissionController.class, KnowledgeEngagementController.class)) {
             for (Method method : controller.getDeclaredMethods()) {
                 RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class);
                 if (mapping != null) {

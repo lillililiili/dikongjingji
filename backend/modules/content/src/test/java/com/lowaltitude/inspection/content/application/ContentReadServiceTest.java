@@ -3,6 +3,9 @@ package com.lowaltitude.inspection.content.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -17,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.KnowledgeMapper;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
@@ -38,7 +42,23 @@ class ContentReadServiceTest {
     private static final UUID VENUE = UUID.fromString("b2000000-0000-4000-8000-000000000001");
 
     private final InMemoryMapper mapper = new InMemoryMapper();
-    private final ContentReadService service = new ContentReadService(mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final KnowledgeMapper knowledge = mock(KnowledgeMapper.class);
+    private final ContentReadService service = new ContentReadService(mapper, knowledge, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @Test
+    void onlyKnowledgeBrowsingMayPinTheFirstArticleAndOnlyAfterPageOne() {
+        UUID lead = UUID.randomUUID();
+        assertInvalid(() -> service.feed(DONGYING, "KNOWLEDGE", null, 1, 10, lead));
+        assertInvalid(() -> service.feed(DONGYING, "KNOWLEDGE", "买", 2, 10, lead));
+        assertInvalid(() -> service.feed(DONGYING, "RECOMMEND", null, 2, 10, lead));
+        assertInvalid(() -> service.feed(DONGYING, "VIDEO", null, 2, 10, lead));
+        service.feed(DONGYING, "KNOWLEDGE", "买", 1, 10);
+        service.feed(DONGYING, "RECOMMEND", 1, 10);
+        service.feed(DONGYING, "VIDEO", 1, 10);
+        verifyNoInteractions(knowledge);
+        service.feed(DONGYING, "KNOWLEDGE", null, 2, 1, lead);
+        verify(knowledge).featuredPage(DONGYING, NOW_UTC, lead, 1, 1);
+    }
 
     private final ContentMapper.ArticleRow dogCase = mapper.article("CASE", "一台机器狗如何完成园区夜间巡逻", "PROVIDER", EAGLE,
             "鹰眼智能巡检", false, DONGYING, 22);

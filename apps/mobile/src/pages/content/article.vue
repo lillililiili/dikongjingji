@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onLoad } from '@dcloudio/uni-app'
+import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import { openContentOrAuthorPage } from '@/app-shell/navigation/content-stack-navigation'
@@ -12,6 +12,9 @@ import { openSupportChat } from '@/features/support/application/support-entry'
 import type { SupportTarget } from '@/features/support/navigation/support-routes'
 
 const target = ref<{ articleId: string; cityCode: string } | null>(null)
+const pageVisible = ref(false)
+onShow(() => { pageVisible.value = true })
+onHide(() => { pageVisible.value = false })
 
 // Back goes where the user came from; opened on its own (a shared link), back is 发现.
 function goBack(): void {
@@ -45,6 +48,7 @@ onLoad((query) => {
     v-if="CONTENT_PREVIEW_ENABLED && target"
     :article-id="target.articleId"
     :city-code="target.cityCode"
+    :page-visible="pageVisible"
     @back="goBack"
     @browse="browse"
     @open="open"

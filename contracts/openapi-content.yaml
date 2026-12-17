@@ -1,8 +1,13 @@
 openapi: "3.1.0"
 info:
   title: "Content API"
-  version: "1.9.0"
+  version: "1.10.0"
   description: |-
+    1.10.0（2026-12-17）知识频道在无搜索词时自动选一篇有封面的知识置于首位。
+    在当前城市可见的知识中，按近 7 天的独立读者、仍有效的新增点赞、正文完整度和发布时间评分。
+    作者、作者机构成员及停用账号的互动不参与评分。登录用户在详情前台阅读满 8 秒后由 App 上报。
+    访客可读取汇总，不记录访客阅读。互动写入只允许当前城市可见的已发布知识，操作账号取自登录态。
+
     1.9.0（2026-12-15）：发现页搜索复用 GET /api/v1/content/feed。传 keyword 时，先按内容标题或发布者名称匹配，再分页。
 
     1.8.0（2026-12-15）：ContentVideoPage 新增 hasFollowedAuthors，用于关注流为空时区分“尚未关注任何作者”与“已关注作者在当前城市暂无视频”。
@@ -90,6 +95,11 @@ paths:
           required: false
           description: "搜索标题或发布者显示名，忽略空白和大小写，按字面包含匹配。省略时浏览频道，传入时去掉首尾空白后须为 1–40 字。"
           schema: {type: string, minLength: 1, maxLength: 40}
+        - name: "leadArticleId"
+          in: "query"
+          required: false
+          description: "仅限无 keyword 的 KNOWLEDGE 第 2 页及以后。传入本轮第 1 页首篇的 articleId，避免热度变动导致分页重复。切换城市或刷新时重置。"
+          schema: {type: string, format: uuid}
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/Size"
       responses:
@@ -133,6 +143,89 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/content/articles/{articleId}/engagement:
+    get:
+      operationId: "getKnowledgeEngagement"
+      summary: "获取可见知识的阅读人数、点赞数和本人点赞状态"
+      security: [ {}, {bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/KnowledgeId"
+        - $ref: "#/components/parameters/CityCode"
+      responses:
+        "200":
+          description: "当前知识互动统计"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentKnowledgeEngagement"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/KnowledgeNotFound"
+  /api/v1/content/articles/{articleId}/read:
+    put:
+      operationId: "recordKnowledgeRead"
+      summary: "记录有效阅读，按当前登录账号更新最近一次阅读时间"
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/KnowledgeId"
+        - $ref: "#/components/parameters/CityCode"
+      responses:
+        "200":
+          description: "当前知识互动统计"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentKnowledgeEngagement"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/KnowledgeNotFound"
+  /api/v1/content/articles/{articleId}/like:
+    put:
+      operationId: "likeKnowledge"
+      summary: "为知识点赞，重复点赞不会增加计数或刷新点赞时间"
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/KnowledgeId"
+        - $ref: "#/components/parameters/CityCode"
+      responses:
+        "200":
+          description: "当前知识互动统计"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentKnowledgeEngagement"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/KnowledgeNotFound"
+    delete:
+      operationId: "unlikeKnowledge"
+      summary: "取消知识点赞，未点赞时也返回当前状态"
+      security: [{bearerAuth: []}]
+      parameters:
+        - $ref: "#/components/parameters/KnowledgeId"
+        - $ref: "#/components/parameters/CityCode"
+      responses:
+        "200":
+          description: "当前知识互动统计"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentKnowledgeEngagement"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/KnowledgeNotFound"
   /api/v1/content/topics/{topicId}:
     get:
       operationId: "getContentTopic"
@@ -736,6 +829,12 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ApiError"
+    KnowledgeNotFound:
+      description: "该知识不存在或在当前城市不可见（COMMON_NOT_FOUND）"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
     VideoNotFound:
       description: "视频不存在、没有发布，或不是视频（COMMON_NOT_FOUND）"
       content:
@@ -743,6 +842,11 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   parameters:
+    KnowledgeId:
+      name: "articleId"
+      in: "path"
+      required: true
+      schema: {type: string, format: uuid}
     VideoId:
       name: "videoId"
       in: "path"
@@ -1019,6 +1123,15 @@ components:
         hasFollowedAuthors:
           type: "boolean"
           description: "FOLLOWING 流中当前账号是否已关注至少一家有效机构（用于空列表时区分未关注任何人与本城暂无已关注作者视频）；RECOMMEND 流为 false"
+    ContentKnowledgeEngagement:
+      type: "object"
+      additionalProperties: false
+      required: [articleId, readerCount, likeCount, liked]
+      properties:
+        articleId: {type: string, format: uuid}
+        readerCount: {type: integer, format: int64, minimum: 0, description: "近 7 天去重阅读账号数"}
+        likeCount: {type: integer, format: int64, minimum: 0, description: "当前累计未取消点赞数"}
+        liked: {type: boolean, description: "当前账号已点赞，未登录时为 false"}
     ContentVideoLike:
       type: "object"
       additionalProperties: false
@@ -1519,7 +1632,7 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/ContentArticleCard"
-          description: "视频频道按运营排序、发布时间倒序，其余频道按发布时间倒序"
+          description: "视频频道按运营排序、发布时间倒序。无搜索词的知识频道首篇自动推荐，其他文章按发布时间倒序。"
     ContentBlockItem:
       type: "object"
       additionalProperties: false

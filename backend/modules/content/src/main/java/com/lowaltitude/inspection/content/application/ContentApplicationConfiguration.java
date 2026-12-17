@@ -1,5 +1,7 @@
 package com.lowaltitude.inspection.content.application;
 
+import java.time.Clock;
+
 import com.lowaltitude.inspection.content.application.ops.ContentOpsPorts;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsService;
 import com.lowaltitude.inspection.content.infrastructure.ContentWordListFilter;
@@ -7,6 +9,7 @@ import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapp
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoSubmissionMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.KnowledgeMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.KnowledgeSubmissionMapper;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -24,8 +27,13 @@ import org.springframework.context.annotation.Configuration;
 public class ContentApplicationConfiguration {
 
     @Bean
-    ContentReadService contentReadService(ContentMapper mapper) {
-        return new ContentReadService(mapper);
+    ContentReadService contentReadService(ContentMapper mapper, KnowledgeMapper knowledge) {
+        return new ContentReadService(mapper, knowledge, Clock.systemUTC());
+    }
+
+    @Bean
+    KnowledgeEngagementService knowledgeEngagementService(KnowledgeMapper mapper) {
+        return new KnowledgeEngagementService(mapper, Clock.systemUTC());
     }
 
     /** 开发用的小词表；接入正式的过滤服务时另给一个 ContentTextFilter 的 bean 即可。 */

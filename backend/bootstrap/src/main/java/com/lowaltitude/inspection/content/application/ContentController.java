@@ -26,10 +26,11 @@ public final class ContentController {
             @RequestParam(required = false) String cityCode,
             @RequestParam(required = false) String channel,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) UUID leadArticleId,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
-        return service.feed(cityCode, channel, keyword, page, size);
+        return service.feed(cityCode, channel, keyword, page, size, leadArticleId);
     }
 
     @GetMapping("/api/v1/content/articles/{articleId}")

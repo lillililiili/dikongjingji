@@ -21,6 +21,7 @@ import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapp
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper.BlockRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper.TopicItemRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper.TopicRow;
+import com.lowaltitude.inspection.content.infrastructure.persistence.KnowledgeMapper;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -44,14 +45,12 @@ public class ContentReadService {
     private static final String CITY_CODE_PATTERN = "^[A-Z0-9]{4,16}$";
 
     private final ContentMapper mapper;
+    private final KnowledgeMapper knowledge;
     private final Clock clock;
 
-    public ContentReadService(ContentMapper mapper) {
-        this(mapper, Clock.systemUTC());
-    }
-
-    ContentReadService(ContentMapper mapper, Clock clock) {
+    ContentReadService(ContentMapper mapper, KnowledgeMapper knowledge, Clock clock) {
         this.mapper = mapper;
+        this.knowledge = knowledge;
         this.clock = clock;
     }
 
@@ -62,6 +61,12 @@ public class ContentReadService {
 
     @Transactional(readOnly = true)
     public ContentFeedView feed(String cityCode, String channelCode, String keyword, int page, int size) {
+        return feed(cityCode, channelCode, keyword, page, size, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ContentFeedView feed(String cityCode, String channelCode, String keyword, int page, int size,
+                                UUID leadArticleId) {
         String city = requireCity(cityCode);
         ContentFeedChannel channel = channelCode == null || channelCode.isBlank()
                 ? ContentFeedChannel.RECOMMEND
@@ -71,13 +76,27 @@ public class ContentReadService {
         }
         String kind = channel == ContentFeedChannel.RECOMMEND ? null : channel.name();
         String term = searchTerm(keyword);
+        boolean recommendKnowledge = channel == ContentFeedChannel.KNOWLEDGE && term == null;
+        if (leadArticleId != null && (!recommendKnowledge || page == 1)) {
+            throw new IllegalArgumentException("leadArticleId is only valid on subsequent knowledge pages");
+        }
         OffsetDateTime now = now();
         long total = mapper.countFeed(city, kind, term, now);
         int offset = Math.multiplyExact(page - 1, size);
-        // 1.2.0：视频频道按视频流的顺序（运营排序，再按发布时间），其余频道按发布时间。
-        List<ArticleRow> rows = channel == ContentFeedChannel.VIDEO
-                ? mapper.findVideoFeedPage(city, kind, term, now, size, offset)
-                : mapper.findFeedPage(city, kind, term, now, size, offset);
+        // 首次浏览或刷新由服务端选首篇。翻页时沿用第一条的 ID，热度变化不打乱已加载的列表。
+        UUID lead = leadArticleId;
+        if (recommendKnowledge && lead == null && total > 1) {
+            lead = KnowledgeRecommendation.pick(knowledge.candidates(city, now,
+                    now.minusDays(KnowledgeRecommendation.WINDOW_DAYS), KnowledgeRecommendation.RECENT_LIMIT), now);
+        }
+        List<ArticleRow> rows;
+        if (channel == ContentFeedChannel.VIDEO) {
+            rows = mapper.findVideoFeedPage(city, kind, term, now, size, offset);
+        } else if (lead != null) {
+            rows = knowledge.featuredPage(city, now, lead, size, offset);
+        } else {
+            rows = mapper.findFeedPage(city, kind, term, now, size, offset);
+        }
         List<ContentArticleCardView> items = rows.stream()
                 .map(ContentReadService::card)
                 .toList();
