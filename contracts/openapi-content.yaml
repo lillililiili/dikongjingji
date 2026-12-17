@@ -1,8 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Content API"
-  version: "2.0.0"
+  version: "2.1.0"
   description: |-
+    2.1.0（2026-12-17）用户视频可异步转码，预览和封面仅上传本人可取，显式保存后沿用投稿与审核。
+
     2.0.0（2026-12-17）撤下专题详情。发现列表为旧客户端保留空数组 topics。
 
     1.10.0（2026-12-17）知识频道在无搜索词时自动选一篇有封面的知识置于首位。
@@ -79,7 +81,7 @@ paths:
     get:
       operationId: "getContentFeed"
       summary: "发现页频道列表与内容搜索"
-      description: "沿用频道的城市、发布状态、发布时间和机构可见性规则。搜索时 RECOMMEND 查全部图文和视频，VIDEO 只查视频，KNOWLEDGE 只查知识。total 和 hasMore 均按匹配后的结果计算。"
+      description: "沿用频道的城市、发布状态、发布时间和机构可见性规则。搜索时 RECOMMEND 查全部图文和视频，VIDEO 只查视频，KNOWLEDGE 查知识，含历史 CASE。total 和 hasMore 均按匹配后的结果计算。"
       security: []
       parameters:
         - $ref: "#/components/parameters/CityCode"
@@ -601,7 +603,12 @@ paths:
     post:
       operationId: "uploadContentVideoMedia"
       summary: "上传投稿用的视频或封面"
-      description: "视频 MP4 或 MOV ≤ 300 MiB，封面 JPEG、PNG、WebP ≤ 5 MiB。每次只传一个文件，按文件头识别。返回的地址提交投稿时原样带上。"
+      description: "视频 MP4 或 MOV ≤ 300 MiB，封面 JPEG、PNG、WebP ≤ 5 MiB。每次只传一个文件，按文件头识别。视频统一处理为 H.264 MP4。prepare=true 时先返回 jobId，轮询到 READY 再在发布时保存。旧客户端不传时同步保存。"
+      parameters:
+        - name: "prepare"
+          in: "query"
+          required: false
+          schema: { type: "boolean", default: false }
       security:
         - bearerAuth: []
       requestBody:
@@ -627,17 +634,132 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
-          description: "OPS_MEDIA_TYPE_UNSUPPORTED 格式不支持。OPS_MEDIA_TOO_LARGE 文件超限。"
+          description: "OPS_MEDIA_TYPE_UNSUPPORTED 格式不支持。OPS_MEDIA_TOO_LARGE 文件超限。VIDEO_INVALID 视频无效。VIDEO_DURATION 时长超限。"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
         "503":
-          description: "OPS_MEDIA_STORE_UNAVAILABLE 素材存储暂不可用"
+          description: "OPS_MEDIA_STORE_UNAVAILABLE 素材存储暂不可用。VIDEO_UNAVAILABLE 或 VIDEO_TIMEOUT 视频处理不可用或超时。"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+        "429":
+          description: "VIDEO_BUSY 处理队列繁忙，请稍后重试"
+  /api/v1/content/video-uploads/{jobId}:
+    get:
+      operationId: "getVideoPreparation"
+      summary: "读取本人视频处理状态，完成后保留 30 分钟"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "jobId"
+          in: "path"
+          required: true
+          schema: { type: "string", format: "uuid" }
+      responses:
+        "200":
+          description: "未保存前不返回素材地址。失败时 errorCode 区分文件无效、超时和服务不可用。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentVideoPreparation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "任务不属于本人、已过期或文件不存在"
+    delete:
+      operationId: "cancelVideoPreparation"
+      summary: "取消处理并清除本人临时文件，不删除已保存素材"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "jobId"
+          in: "path"
+          required: true
+          schema: { type: "string", format: "uuid" }
+      responses:
+        "200":
+          description: "任务已取消，返回 CANCELLED，不再提供临时文件。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentVideoPreparation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "任务不属于本人、已过期或文件不存在"
+  /api/v1/content/video-uploads/{jobId}/save:
+    post:
+      operationId: "savePreparedVideo"
+      summary: "保存本次转码视频和可用封面，多次保存返回相同地址"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "jobId"
+          in: "path"
+          required: true
+          schema: { type: "string", format: "uuid" }
+        - name: "includeCover"
+          in: "query"
+          required: false
+          description: "已经手选、移除或本机提取封面时传 false，可单独保存已处理视频"
+          schema: { type: "boolean", default: true }
+      responses:
+        "200":
+          description: "返回处理后的视频地址、可选封面地址、时长和画面方向。后续投稿沿用这些地址。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentVideoPreparation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "任务不属于本人、已过期或文件不存在"
+        "409":
+          description: "视频尚未处理完成"
+        "503":
+          description: "素材暂时无法保存"
+  /api/v1/content/video-uploads/{jobId}/{asset}:
+    get:
+      operationId: "previewPreparedVideo"
+      summary: "取回本人的临时视频或自动封面"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "jobId"
+          in: "path"
+          required: true
+          schema: { type: "string", format: "uuid" }
+        - name: "asset"
+          in: "path"
+          required: true
+          schema: { type: "string", enum: ["preview.mp4", "cover.jpg"] }
+      responses:
+        "200":
+          description: "仅供上传人预览"
+          content:
+            video/mp4:
+              schema: { type: "string", format: "binary" }
+            image/jpeg:
+              schema: { type: "string", format: "binary" }
+        "206":
+          description: "预览文件的指定字节范围"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: "任务不属于本人、已过期或文件不存在"
+        "409":
+          description: "视频尚未处理完成"
   /api/v1/content/video-submissions:
     post:
       operationId: "submitContentVideo"
@@ -920,7 +1042,7 @@ components:
         - "CASE"
         - "KNOWLEDGE"
         - "VIDEO"
-      description: "CASE 案例（服务商、商家发布）；KNOWLEDGE 知识（平台或机构发布）；VIDEO 视频（1.2.0，服务商、商家或平台发布，有城市，详情走 /api/v1/content/videos/{videoId}）。"
+      description: "CASE 兼容历史记录，按知识展示。KNOWLEDGE 知识（用户、平台或机构发布）。VIDEO 视频（1.2.0，服务商、商家或平台发布，有城市，详情走 /api/v1/content/videos/{videoId}）。"
     ContentAuthorKind:
       type: "string"
       enum:
@@ -936,7 +1058,7 @@ components:
         - "CASE"
         - "KNOWLEDGE"
         - "VIDEO"
-      description: "发现页的内容频道：RECOMMEND 推荐（图文和视频混排，按发布时间）；CASE 案例；KNOWLEDGE 知识；VIDEO 视频（1.2.0，按运营排序再按发布时间，和视频流一样）。“赛事”“研学”频道由 App 直接读活动列表（contracts/openapi-activity.yaml），“直播”不在这个接口。"
+      description: "发现页的内容频道：RECOMMEND 推荐（图文和视频混排，按发布时间）；CASE 仅供旧客户端查询历史记录。KNOWLEDGE 知识含历史 CASE。VIDEO 视频（1.2.0，按运营排序再按发布时间，和视频流一样）。“赛事”“研学”频道由 App 直接读活动列表（contracts/openapi-activity.yaml），“直播”不在这个接口。"
     ContentVideoOrientation:
       type: "string"
       enum:
@@ -1127,6 +1249,19 @@ components:
         - "REJECTED"
         - "REMOVED"
       description: "PENDING 审核中；APPROVED 已发布；REJECTED 没通过（rejectReason 是原因）；REMOVED 发布后被平台下线。"
+    ContentVideoPreparation:
+      type: "object"
+      additionalProperties: false
+      required: ["jobId", "status", "errorCode", "durationSeconds", "orientation", "hasCover", "videoUrl", "coverUrl"]
+      properties:
+        jobId: { type: "string", format: "uuid" }
+        status: { type: "string", enum: ["PROCESSING", "READY", "FAILED", "CANCELLED"] }
+        errorCode: { type: ["string", "null"] }
+        durationSeconds: { type: ["integer", "null"], minimum: 3, maximum: 300 }
+        orientation: { type: ["string", "null"], enum: ["PORTRAIT", "LANDSCAPE", null] }
+        hasCover: { type: "boolean" }
+        videoUrl: { type: ["string", "null"] }
+        coverUrl: { type: ["string", "null"] }
     ContentUpload:
       type: "object"
       additionalProperties: false
@@ -1134,10 +1269,12 @@ components:
         - "url"
         - "kind"
         - "sizeBytes"
+        - "jobId"
       properties:
+        jobId: { type: ["string", "null"], format: "uuid" }
         url:
-          type: "string"
-          description: "素材地址，提交投稿时原样带上"
+          type: ["string", "null"]
+          description: "素材地址，异步处理时为空"
         kind:
           type: "string"
           enum: ["IMAGE", "VIDEO"]

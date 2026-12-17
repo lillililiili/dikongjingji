@@ -1,7 +1,7 @@
 import type { ContentImage, ContentVideoOrientation } from '../domain/content'
 import { toImage } from './content-api'
 
-// contracts/openapi-content.yaml 1.7.0: a signed-in user uploads an MP4 or MOV (and maybe a cover),
+// contracts/openapi-content.yaml 2.1.0: a signed-in user uploads an MP4 or MOV (and maybe a cover),
 // submits it for review, follows it in 我的发布 and can delete it. Every call needs a login.
 
 export type VideoSubmissionStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'
@@ -45,12 +45,14 @@ type JsonRequest = <T>(input: {
 }) => Promise<T>
 
 // uni.uploadFile: the file goes in the multipart "file" field.
+export type OnAbort = (cancel: () => void) => void
 type ProgressListener = (percent: number) => void
 export type MediaUploader = (input: {
   url: string
   filePath: string
   headers: Record<string, string>
   onProgress?: ProgressListener
+  onAbort?: OnAbort
 }) => Promise<unknown>
 
 interface SubmissionDto {
@@ -87,19 +89,77 @@ export function toVideoSubmission(dto: SubmissionDto): VideoSubmission {
   }
 }
 
+export interface VideoPreparation {
+  jobId: string
+  status: 'PROCESSING' | 'READY' | 'FAILED' | 'CANCELLED'
+  errorCode: string | null
+  durationSeconds: number | null
+  orientation: ContentVideoOrientation | null
+  hasCover: boolean
+  videoUrl: string | null
+  coverUrl: string | null
+}
+
+export type ReadyVideo = VideoPreparation & {
+  status: 'READY'
+  durationSeconds: number
+  orientation: ContentVideoOrientation
+}
+
+type Asset = 'preview.mp4' | 'cover.jpg'
+export type PreviewDownloader = (url: string, token: string, onAbort: OnAbort) => Promise<string>
+
+export function isReadyVideo(value: VideoPreparation): value is ReadyVideo {
+  return value.status === 'READY' && Number.isInteger(value.durationSeconds)
+    && (value.durationSeconds ?? 0) >= 3 && (value.durationSeconds ?? 0) <= 300
+    && (value.orientation === 'PORTRAIT' || value.orientation === 'LANDSCAPE')
+}
+
 export interface VideoSubmissionApi {
+  prepare(path: string, token: string, onProgress?: ProgressListener, onAbort?: OnAbort): Promise<string>
+  preparation(jobId: string, token: string): Promise<VideoPreparation>
+  preview(jobId: string, asset: Asset, token: string, onAbort: OnAbort): Promise<string>
+  savePreparation(jobId: string, token: string, includeCover?: boolean): Promise<ReadyVideo & { videoUrl: string }>
+  cancelPreparation(jobId: string, token: string): Promise<void>
   upload(filePath: string, accessToken: string, onProgress?: ProgressListener): Promise<string>
   submit(draft: VideoSubmissionDraft, idempotencyKey: string, accessToken: string): Promise<VideoSubmission>
   mine(page: number, size: number, accessToken: string): Promise<VideoSubmissionPage>
   withdraw(submissionId: string, accessToken: string): Promise<void>
 }
 
-export function createVideoSubmissionApi(request: JsonRequest, uploader: MediaUploader): VideoSubmissionApi {
+export function createVideoSubmissionApi(
+  request: JsonRequest, uploader: MediaUploader, download?: PreviewDownloader,
+): VideoSubmissionApi {
+  const uploads = '/api/v1/content/video-uploads'
+  const job = (id: string) => uploads + '/' + encodeURIComponent(id)
   const auth = (accessToken: string) => ({ Authorization: `Bearer ${accessToken}` })
   return {
+    async prepare(filePath, token, onProgress, onAbort) {
+      const result = await uploader({
+        url: uploads + '?prepare=true', filePath, headers: auth(token), onProgress, onAbort,
+      }) as { jobId?: unknown }
+      if (typeof result?.jobId !== 'string' || !result.jobId) throw new Error('视频处理任务创建失败')
+      return result.jobId
+    },
+    preparation(id, token) {
+      return request<VideoPreparation>({ method: 'GET', url: job(id), headers: auth(token) })
+    },
+    async preview(id, asset, token, onAbort) {
+      if (!download) throw new Error('无法预览视频')
+      return download(job(id) + '/' + asset, token, onAbort)
+    },
+    async savePreparation(id, token, includeCover = true) {
+      const url = job(id) + (includeCover ? '/save' : '/save?includeCover=false')
+      const result = await request<VideoPreparation>({ method: 'POST', url, headers: auth(token) })
+      if (!isReadyVideo(result) || !result.videoUrl) throw new Error('视频尚未处理完成')
+      return { ...result, videoUrl: result.videoUrl }
+    },
+    async cancelPreparation(id, token) {
+      await request({ method: 'DELETE', url: job(id), headers: auth(token) })
+    },
     async upload(filePath, accessToken, onProgress) {
       const dto = await uploader({
-        url: '/api/v1/content/video-uploads', filePath, headers: auth(accessToken), onProgress,
+        url: uploads, filePath, headers: auth(accessToken), onProgress,
       }) as { url?: unknown }
       if (typeof dto?.url !== 'string' || !dto.url) throw new Error('上传结果无法识别')
       return dto.url

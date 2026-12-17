@@ -2,6 +2,8 @@ package com.lowaltitude.inspection.ops.media;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.UUID;
@@ -14,6 +16,7 @@ import com.lowaltitude.inspection.ops.common.OpsException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -58,6 +61,14 @@ public class OpsMediaService {
 
     /** 只读文件头；其余内容经磁盘上的 multipart 临时文件流式写入存储。 */
     public OpsMediaView uploadSubmission(MultipartFile file, OpsActor actor) throws IOException {
+        return save(file.getResource(), file.getSize(), submissionFormat(file), actor);
+    }
+
+    public boolean isSubmissionVideo(MultipartFile file) throws IOException {
+        return submissionFormat(file).kind == OpsMediaKind.VIDEO;
+    }
+
+    private static Format submissionFormat(MultipartFile file) throws IOException {
         long size = file.getSize();
         if (size > MAX_SUBMISSION_BYTES) throw new OpsException(SubmissionError.TOO_LARGE);
         Format format;
@@ -68,7 +79,11 @@ public class OpsMediaService {
         if (format.kind == OpsMediaKind.IMAGE && size > MAX_IMAGE_BYTES) {
             throw new OpsException(SubmissionError.TOO_LARGE);
         }
-        return save(file.getResource(), size, format, actor);
+        return format;
+    }
+
+    OpsMediaView savePrepared(Path file, OpsActor actor, boolean video) throws IOException {
+        return save(new FileSystemResource(file), Files.size(file), video ? Format.MP4 : Format.JPEG, actor);
     }
 
     private OpsMediaView save(Resource content, long size, Format format, OpsActor actor) {

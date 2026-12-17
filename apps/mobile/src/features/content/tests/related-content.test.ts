@@ -48,7 +48,7 @@ describe('相关内容 rows', () => {
     ])
 
     expect(rows[0]).toMatchObject({
-      kindLine: '案例',
+      kindLine: '知识',
       title: '一台机器狗如何完成园区夜间巡逻',
       image: { url: 'https://media.example.com/a.jpg', alt: '园区外景', cutout: false },
     })
@@ -61,7 +61,7 @@ describe('相关内容 rows', () => {
     expect(toRelatedContentRows([articleCard({ articleId: TIPS })])[0].image).toBeNull()
     const unknown = toRelatedContentRows([articleCard({ articleId: 'f3000000-0000-4000-8000-000000000099' })])[0]
     expect(unknown.image).toBeNull()
-    expect(unknown.tone).toEqual({ background: '#e2f6ed', color: '#11804a' })
+    expect(unknown.tone).toEqual({ background: '#e6f0ff', color: '#1d63c4' })
     expect(relatedContentArticleUrl({ articleId: TIPS }, CITY))
       .toBe(`/pages/content/article?articleId=${TIPS}&cityCode=${CITY}`)
   })

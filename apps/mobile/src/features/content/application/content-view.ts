@@ -34,14 +34,12 @@ export const DISCOVER_EMPTY_TEXT: Record<DiscoverChannel, string> = {
 }
 
 export const CONTENT_KIND_LABELS: Record<ContentArticleKind, string> = {
-  CASE: '案例',
   KNOWLEDGE: '知识',
   VIDEO: '视频',
 }
 
 // The plain block of an article without a licensed picture: its title on the kind's tint.
 export const CONTENT_KIND_TONES: Record<ContentArticleKind, Tone> = {
-  CASE: { background: '#e2f6ed', color: '#11804a' },
   KNOWLEDGE: { background: '#e6f0ff', color: '#1d63c4' },
   // A video without a poster: the board's dark cover.
   VIDEO: { background: '#202c42', color: '#ffffff' },
@@ -160,7 +158,7 @@ export function splitWaterfallColumns(
   return splitColumns(items, estimateWaterfallCardHeight, WATERFALL_COLUMN_GAP)
 }
 
-// 推荐 and 视频 use two columns. 案例 and 知识 use rows.
+// 推荐 and 视频 use two columns. 知识 uses rows.
 export function isWaterfallChannel(channel: DiscoverChannel): boolean {
   return channel === 'RECOMMEND' || channel === 'VIDEO'
 }

@@ -16,7 +16,15 @@ const { source, failed } = useMediaPreview(() => props.url)
 </template>
 
 <style scoped>
-.submission-media__full { display: block; width: 100%; height: auto; margin: 0 auto 16px; }
+.submission-media__full {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(26vh, 260px);
+  object-fit: contain;
+  margin: 0 auto;
+}
 
 .submission-media__image {
   width: 54px;

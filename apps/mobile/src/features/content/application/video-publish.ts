@@ -28,15 +28,17 @@ export interface PublishForm {
 const chars = (text: string): number => Array.from(text).length
 
 /** 选的视频能不能用；不能用时给一句提示。 */
-export function checkPickedVideo(video: PickedVideo): string | null {
+export function checkPickedVideo(video: PickedVideo, allowUnknownDuration = false): string | null {
   // H5 的 blob 地址和 Android 的相册 URI 可能没有扩展名，上传时由后端核对文件头。
   if (!/\.(?:mp4|mov)(?:[?#].*)?$/i.test(video.filePath) && !/^(blob:|content:\/\/)/i.test(video.filePath)) {
     return '请选择 MP4 或 MOV 格式的视频'
   }
+  if (video.sizeBytes > PUBLISH_MAX_VIDEO_BYTES) return '视频不能超过 300 MB，请压缩或剪短后重试'
+  // 相册或浏览器无法解码时，先交给服务端探测。提交前仍检查真实时长。
+  if (allowUnknownDuration && (!Number.isFinite(video.durationSeconds) || video.durationSeconds === 0)) return null
   if (!Number.isFinite(video.durationSeconds) || video.durationSeconds <= 0) return '无法读取视频时长，请换一个视频'
   if (video.durationSeconds < PUBLISH_MIN_SECONDS) return '视频太短了，至少 3 秒'
   if (video.durationSeconds > PUBLISH_MAX_SECONDS) return '视频太长了，不能超过 5 分钟'
-  if (video.sizeBytes > PUBLISH_MAX_VIDEO_BYTES) return '视频不能超过 300 MB，请压缩或剪短后重试'
   return null
 }
 
@@ -90,6 +92,12 @@ export function describePublishFailure(error: unknown): string {
   if (status === 413) return '文件过大，视频最多 300 MB，封面最多 5 MB'
   if (status === 504 || status === 408 || code === 'UPLOAD_TIMEOUT') return '上传超时，请检查网络后重试'
   switch (code) {
+    case 'VIDEO_INVALID': return '无法读取视频，请更换视频'
+    case 'VIDEO_DURATION': return '请选择 3 秒到 5 分钟的视频'
+    case 'VIDEO_BUSY': return '视频处理繁忙，请稍后重试'
+    case 'VIDEO_NOT_READY': return '视频还在处理中，请稍后重试'
+    case 'VIDEO_TIMEOUT': return '视频处理超时，请重试'
+    case 'VIDEO_UNAVAILABLE': return '视频处理暂不可用，请稍后重试'
     case 'CONTENT_SUBMISSION_BLOCKED': return '标题或简介里有不允许发布的内容，改一下再发'
     case 'CONTENT_SUBMISSION_TOO_MANY': return '你有 5 条视频在等审核，等审核完再发'
     case 'OPS_MEDIA_TOO_LARGE': return '视频最多 300 MB，封面最多 5 MB'
@@ -97,6 +105,7 @@ export function describePublishFailure(error: unknown): string {
     case 'OPS_MEDIA_STORE_UNAVAILABLE': return '视频存储暂时不可用，请稍后再试'
     case 'NETWORK_ERROR': return '网络连接失败，请稍后再试'
   }
+  if (status === 404) return '临时视频已过期，请重新处理'
   if (status === 401) return '登录已失效，请重新登录'
   return '没有发出去，请稍后再试'
 }

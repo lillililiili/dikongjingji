@@ -107,6 +107,9 @@ test('知识投稿在审核前不可见，审核后按城市发布，退回、�
     await expect(preview).toContainText(body)
     await expect(preview.locator('img')).toHaveCount(2)
     await expect.poll(() => preview.locator('img').evaluateAll(imgs => imgs.every(img => (img as HTMLImageElement).naturalWidth > 0))).toBe(true)
+    // 短正文配一张方形封面和一张方形配图，打开预览就应能完整核对两张图。
+    await expect(preview.locator('img').first()).toBeInViewport({ ratio: 0.99 })
+    await expect(preview.locator('img').last()).toBeInViewport({ ratio: 0.99 })
     await op.locator('.el-dialog:visible .el-dialog__headerbtn').first().click()
     await action('reject', rejectedId).click()
     await op.locator('.el-dialog:visible textarea').fill('请补充使用步骤')

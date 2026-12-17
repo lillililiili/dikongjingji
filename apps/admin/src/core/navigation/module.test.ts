@@ -29,7 +29,7 @@ describe('菜单', () => {
       '商品管理', '课程管理',
       '巡检服务', '专业服务',
       '体验场馆', '赛事研学',
-      '首页轮播', '图文与视频', '内容审核',
+      '首页轮播', '知识与视频', '内容审核',
       '机构管理', '商家审核', '服务商审核', '收款商户号', '财务对账',
       '开通城市', '常用地点', '系统公告', '平台协议', '客服账号', '批量导入',
     ])
@@ -128,7 +128,7 @@ describe('功能块登记', () => {
 describe('面包屑与菜单定位', () => {
   const groups = buildMenu(ADMIN_MODULES, ['PLATFORM_OPERATOR'])
 
-  it('平台协议按最长路径归属“系统设置 / 平台协议”，不被“发现内容 / 图文与视频”前缀截胡', () => {
+  it('平台协议按最长路径归属“系统设置 / 平台协议”，不被“发现内容 / 知识与视频”前缀截胡', () => {
     const matched = matchMenuEntry(groups, '/content/agreements')
     expect(matched?.group.key).toBe('OPS_SYSTEM')
     expect(matched?.group.title).toBe('系统设置')
@@ -140,15 +140,15 @@ describe('面包屑与菜单定位', () => {
     ])
   })
 
-  it('图文与视频列表及下级编辑页仍归属“发现内容 / 图文与视频”', () => {
-    expect(buildBreadcrumbs(groups, '/content', '图文与视频')).toEqual([
+  it('知识与视频列表及下级编辑页仍归属“发现内容 / 知识与视频”', () => {
+    expect(buildBreadcrumbs(groups, '/content', '知识与视频')).toEqual([
       { title: '发现内容' },
-      { title: '图文与视频' },
+      { title: '知识与视频' },
     ])
-    expect(buildBreadcrumbs(groups, '/content/articles/new', '新建图文')).toEqual([
+    expect(buildBreadcrumbs(groups, '/content/articles/new', '新建知识')).toEqual([
       { title: '发现内容' },
-      { title: '图文与视频', to: '/content' },
-      { title: '新建图文' },
+      { title: '知识与视频', to: '/content' },
+      { title: '新建知识' },
     ])
   })
 

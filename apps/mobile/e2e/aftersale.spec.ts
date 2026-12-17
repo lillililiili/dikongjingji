@@ -296,7 +296,7 @@ test.describe('商品售后', () => {
     await expect(page.getByTestId('goods-order-view-aftersale')).toBeVisible()
   })
 
-  test('ASL-002 未发货订单仅退款，微信先报异常后到账，App 和商家工作台同步更新', async ({ page, request }) => {
+  test('ASL-002 未发货订单仅退款，微信先报异常后到账，App 和商家工作台同步更新', async ({ browser, page, request }) => {
     test.setTimeout(90_000)
     const addressId = await addAddressByApi(request, buyer)
     const order = await submitOrderByApi(request, buyer, { offer: KIT_FACTORY, mode: 'EXPRESS', payableMinor: KIT_PRICE, addressId })
@@ -326,6 +326,18 @@ test.describe('商品售后', () => {
     const desk = await page.context().newPage()
     await adminSignIn(desk, MERCHANT, '/workbench/aftersales/' + aftersaleId)
     await expect(desk.locator('.el-tag').filter({ hasText: /^退款异常$/ })).toBeVisible()
+
+    const staff = await browser.newPage({ viewport: { width: 1366, height: 900 } })
+    try {
+      await adminSignIn(staff, 'dev-support', '/lookup/orders')
+      await staff.getByTestId('header-message-bell').click()
+      await staff.getByTestId('ops-notice-refundFailedOrders').click()
+      await expect(staff).toHaveURL(url => url.pathname === '/lookup/orders' &&
+        url.searchParams.get('status') === 'REFUND_FAILED')
+      await expect(staff.getByRole('button', { name: order.orderNo, exact: true })).toBeVisible()
+    } finally {
+      await staff.close()
+    }
 
     await fakeWechatRefunds(request, refundNo)
     await expect.poll(async () => (await buyerAftersale(request, buyer, aftersaleId)).status).toBe('REFUNDED')

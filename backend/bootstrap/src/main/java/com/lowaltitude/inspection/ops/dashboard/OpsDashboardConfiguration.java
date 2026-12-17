@@ -5,6 +5,8 @@ import java.time.Clock;
 import com.lowaltitude.inspection.activity.application.ActivityOpsStatsService;
 import com.lowaltitude.inspection.application.city.CityOperationsService;
 import com.lowaltitude.inspection.application.reservation.InspectionOpsStatsService;
+import com.lowaltitude.inspection.content.application.ContentVideoSubmissionService;
+import com.lowaltitude.inspection.content.application.KnowledgeSubmissionService;
 import com.lowaltitude.inspection.course.application.CourseOpsStatsService;
 import com.lowaltitude.inspection.experience.application.ExperienceOpsStatsService;
 import com.lowaltitude.inspection.identity.application.account.OpsIdentityStatsService;
@@ -27,8 +29,9 @@ public class OpsDashboardConfiguration {
                                             InspectionOpsStatsService inspection,
                                             ProServiceOpsStatsService proService, ActivityOpsStatsService activity,
                                             ExperienceOpsStatsService experience, CourseOpsStatsService course,
-                                            SupportOpsStatsService support, CityOperationsService cities) {
+                                            SupportOpsStatsService support, KnowledgeSubmissionService knowledge,
+                                            ContentVideoSubmissionService video, CityOperationsService cities) {
         return new OpsDashboardService(exclusions, identity, trade, mall, inspection, proService, activity,
-                experience, course, support, cities, Clock.systemUTC());
+                experience, course, support, knowledge, video, cities, Clock.systemUTC());
     }
 }

@@ -26,6 +26,8 @@ import java.util.UUID;
 import com.lowaltitude.inspection.activity.application.ActivityOpsStatsService;
 import com.lowaltitude.inspection.application.city.CityOperationsService;
 import com.lowaltitude.inspection.application.reservation.InspectionOpsStatsService;
+import com.lowaltitude.inspection.content.application.ContentVideoSubmissionService;
+import com.lowaltitude.inspection.content.application.KnowledgeSubmissionService;
 import com.lowaltitude.inspection.course.application.CourseOpsStatsService;
 import com.lowaltitude.inspection.experience.application.ExperienceOpsStatsService;
 import com.lowaltitude.inspection.identity.application.account.OpsIdentityStatsService;
@@ -65,9 +67,11 @@ class OpsDashboardTest {
     private final ExperienceOpsStatsService experience = mock(ExperienceOpsStatsService.class);
     private final CourseOpsStatsService course = mock(CourseOpsStatsService.class);
     private final SupportOpsStatsService support = mock(SupportOpsStatsService.class);
+    private final KnowledgeSubmissionService knowledge = mock(KnowledgeSubmissionService.class);
+    private final ContentVideoSubmissionService video = mock(ContentVideoSubmissionService.class);
     private final CityOperationsService cities = mock(CityOperationsService.class);
     private final OpsDashboardService service = new OpsDashboardService(exclusions, identity, trade, mall,
-            inspection, proService, activity, experience, course, support, cities, CLOCK);
+            inspection, proService, activity, experience, course, support, knowledge, video, cities, CLOCK);
 
     private void stubModules() {
         when(identity.stats(any(), any(), any(), any())).thenReturn(new OpsIdentityStatsService.Stats(120, 15, 10, 40, 3,
@@ -165,7 +169,8 @@ class OpsDashboardTest {
     private OpsDashboardService excluding(String loginNames, String organizationCodes) {
         stubModules();
         return new OpsDashboardService(new OpsStatsExclusionService(accounts, loginNames, organizationCodes),
-                identity, trade, mall, inspection, proService, activity, experience, course, support, cities, CLOCK);
+                identity, trade, mall, inspection, proService, activity, experience, course, support, knowledge, video,
+                cities, CLOCK);
     }
 
     /** 每个模块的统计都拿到同一份排除名单；待处理（客服）不收名单。 */
@@ -299,10 +304,74 @@ class OpsDashboardTest {
     }
 
     @Test
+    void pendingReadsOnlyQueuesAllowedForEachRole() throws Exception {
+        MockMvc mvc = OpsTestSupport.mockMvc(new OpsDashboardController(service, OpsTestSupport.actors()));
+        String path = "/api/v1/ops/dashboard/pending";
+        when(knowledge.pendingForReview()).thenReturn(1L);
+        when(video.pendingForReview()).thenReturn(2L);
+        when(identity.pendingQualifications()).thenReturn(3L);
+        when(mall.pendingMerchantProfiles()).thenReturn(4L);
+        when(proService.pendingProviderProfiles()).thenReturn(5L);
+        when(support.pendingFeedback()).thenReturn(6L);
+        when(trade.refundFailedOrders()).thenReturn(7L);
+
+        mvc.perform(get(path).principal(OpsTestSupport.support()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.knowledgeReviews").value(0))
+                .andExpect(jsonPath("$.videoReviews").value(0))
+                .andExpect(jsonPath("$.qualificationReviews").value(0))
+                .andExpect(jsonPath("$.merchantProfileReviews").value(0))
+                .andExpect(jsonPath("$.providerProfileReviews").value(0))
+                .andExpect(jsonPath("$.pendingFeedback").value(6))
+                .andExpect(jsonPath("$.refundFailedOrders").value(7))
+                .andExpect(jsonPath("$.conversationsAwaitingReply").doesNotExist());
+        verifyNoInteractions(knowledge, video, identity, mall, proService);
+
+        mvc.perform(get(path).principal(OpsTestSupport.operator()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.knowledgeReviews").value(1))
+                .andExpect(jsonPath("$.videoReviews").value(2))
+                .andExpect(jsonPath("$.qualificationReviews").value(3))
+                .andExpect(jsonPath("$.merchantProfileReviews").value(4))
+                .andExpect(jsonPath("$.providerProfileReviews").value(5))
+                .andExpect(jsonPath("$.pendingFeedback").value(0))
+                .andExpect(jsonPath("$.refundFailedOrders").value(7));
+        verify(support).pendingFeedback();
+
+        when(knowledge.pendingForReview()).thenReturn(0L);
+        mvc.perform(get(path).principal(OpsTestSupport.signedIn(OpsTestSupport.OPERATOR_ID,
+                        "PLATFORM_OPERATOR", "PLATFORM_SUPPORT")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.knowledgeReviews").value(0))
+                .andExpect(jsonPath("$.videoReviews").value(2))
+                .andExpect(jsonPath("$.qualificationReviews").value(3))
+                .andExpect(jsonPath("$.merchantProfileReviews").value(4))
+                .andExpect(jsonPath("$.providerProfileReviews").value(5))
+                .andExpect(jsonPath("$.pendingFeedback").value(6))
+                .andExpect(jsonPath("$.refundFailedOrders").value(7));
+        verifyNoInteractions(inspection, activity, experience, course, cities, accounts);
+        verify(support, never()).stats();
+        verify(support, never()).stats(any());
+    }
+
+    @Test
+    void pendingRejectsCustomersProvidersAndDisabledStaffBeforeCounting() throws Exception {
+        MockMvc mvc = OpsTestSupport.mockMvc(new OpsDashboardController(service, OpsTestSupport.actors()));
+        for (var principal : List.of(OpsTestSupport.signedIn(OpsTestSupport.OPERATOR_ID, "CUSTOMER"),
+                OpsTestSupport.provider(), OpsTestSupport.signedIn(UUID.randomUUID(), "PLATFORM_OPERATOR"))) {
+            mvc.perform(get("/api/v1/ops/dashboard/pending").principal(principal))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+        }
+        verifyNoInteractions(knowledge, video, identity, mall, proService, support, trade);
+    }
+
+    @Test
     void contractMatchesTheController() {
         OpsContractChecker checker = new OpsContractChecker("openapi-ops-dashboard.yaml",
                 OpsDashboardController.class)
                 .response("OpsDashboard", OpsDashboardService.OpsDashboardView.class)
+                .response("OpsDashboardPending", OpsDashboardService.PendingView.class)
                 .response("OpsDashboardCustomers", OpsDashboardService.CustomersView.class)
                 .response("OpsDashboardOrganizations", OpsDashboardService.OrganizationsView.class)
                 .response("OpsDashboardTrade", OpsDashboardService.TradeView.class)
@@ -315,7 +384,7 @@ class OpsDashboardTest {
                 .response("OpsDashboardTodo", OpsDashboardService.TodoView.class)
                 .enumeration("OpsDashboardSource", OpsOrderSource.class)
                 .other("ApiError");
-        checker.verifyAll("1.1.0");
+        checker.verifyAll("1.2.0");
         assertThat(checker.text()).contains("enum: [7, 30, 90]")
                 .contains("取净成交额最高的 " + OpsTradeStatsService.TOP_CITIES + " 个城市");
         assertThat(OpsDashboardService.ALLOWED_DAYS).containsExactlyInAnyOrder(7, 30, 90);

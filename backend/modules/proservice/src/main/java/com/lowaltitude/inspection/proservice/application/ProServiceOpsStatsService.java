@@ -16,10 +16,14 @@ public class ProServiceOpsStatsService {
     public record Stats(long services, long pendingProviderProfiles) {
     }
 
+    public long pendingProviderProfiles() {
+        return mapper.pendingProviderProfiles();
+    }
+
     @Transactional(readOnly = true)
     public Stats stats(OpsStatsExclusion excluded) {
         return new Stats(
                 mapper.services(excluded),
-                mapper.pendingProviderProfiles());
+                pendingProviderProfiles());
     }
 }

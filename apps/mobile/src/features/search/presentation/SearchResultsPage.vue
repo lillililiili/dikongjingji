@@ -219,7 +219,7 @@ defineExpose({ refresh })
               </view>
             </button>
 
-            <!-- 内容: picture and "案例 · title". -->
+            <!-- 内容: picture and "知识 · title". -->
             <button
               v-else-if="row.kind === 'CONTENT'"
               class="search-results__line"

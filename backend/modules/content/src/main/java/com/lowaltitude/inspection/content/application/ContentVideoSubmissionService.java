@@ -138,6 +138,10 @@ public class ContentVideoSubmissionService {
 
     // ---- 平台运营审核 ----
 
+    public long pendingForReview() {
+        return mapper.countAllPending();
+    }
+
     @Transactional(readOnly = true)
     public OpsVideoSubmissionPageView reviewList(String status, int page, int size) {
         requirePage(page, size);
@@ -147,7 +151,7 @@ public class ContentVideoSubmissionService {
         List<OpsVideoSubmissionView> items = mapper.findForReview(code, size, (page - 1) * size).stream()
                 .map(this::opsView)
                 .toList();
-        return new OpsVideoSubmissionPageView(page, size, total, (long) page * size < total, mapper.countAllPending(),
+        return new OpsVideoSubmissionPageView(page, size, total, (long) page * size < total, pendingForReview(),
                 items);
     }
 

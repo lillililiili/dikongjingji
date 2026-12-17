@@ -203,16 +203,18 @@ class ContentOpsServiceTest {
 
     @Test
     void authorsCitiesAndBlocksAreChecked() {
-        // 案例不能由平台发布；机构要是在用的服务商类机构。
-        assertThat(rejected(() -> service.createArticle(article("CASE", platform("东营城市运营中心"), DONGYING,
-                List.of(paragraph())), OPERATOR)).error()).isEqualTo(ContentOpsError.AUTHOR_INVALID);
+        // 旧工作台传入的 CASE 统一写为知识，机构仍须有效。
+        OpsArticleView legacy = service.createArticle(article("CASE", platform("东营城市运营中心"), null,
+                List.of(paragraph())), OPERATOR);
+        assertThat(legacy.kind().name()).isEqualTo("KNOWLEDGE");
+        assertThat(legacy.cityCode()).isNull();
+        invalid(() -> service.createArticle(article("UNKNOWN", provider(EAGLE), null, List.of(paragraph())), OPERATOR));
         assertThat(rejected(() -> service.createArticle(article("CASE", provider(CUSTOMER), DONGYING,
                 List.of(paragraph())), OPERATOR)).error()).isEqualTo(ContentOpsError.AUTHOR_INVALID);
         assertThat(rejected(() -> service.createArticle(article("CASE", provider(UUID.randomUUID()), DONGYING,
                 List.of(paragraph())), OPERATOR)).error()).isEqualTo(ContentOpsError.AUTHOR_INVALID);
         assertThat(rejected(() -> service.createArticle(article("CASE", provider(EAGLE), "999999",
                 List.of(paragraph())), OPERATOR)).error()).isEqualTo(ContentOpsError.CITY_UNKNOWN);
-        invalid(() -> service.createArticle(article("CASE", provider(EAGLE), null, List.of(paragraph())), OPERATOR));
 
         // 知识可以不分城市；商家发布的是广告；平台署名不带机构。
         OpsArticleView knowledge = service.createArticle(article("KNOWLEDGE",
@@ -266,8 +268,9 @@ class ContentOpsServiceTest {
         service.createVideo(video(null, null), OPERATOR);
 
         assertThat(service.articles(null, null, null, null, 1, 20).items()).hasSize(2);
-        assertThat(service.articles(null, "case", null, null, 1, 20).items()).singleElement()
-                .satisfies(item -> assertThat(item.kind()).isEqualTo("CASE"));
+        assertThat(service.articles(null, "case", null, null, 1, 20).items()).isEmpty();
+        assertThat(service.articles(null, "KNOWLEDGE", null, null, 1, 20).items()).hasSize(2)
+                .allSatisfy(item -> assertThat(item.kind()).isEqualTo("KNOWLEDGE"));
         assertThat(service.articles("运营中心", null, null, null, 1, 20).items()).hasSize(1);
         assertThat(service.articles(null, null, DONGYING, "DRAFT", 1, 1)).satisfies(page -> {
             assertThat(page.total()).isEqualTo(1);

@@ -1,6 +1,7 @@
 package com.lowaltitude.inspection.ops.media;
 
 import java.nio.file.Path;
+import java.time.Duration;
 
 import com.lowaltitude.inspection.bootstrap.infrastructure.storage.PlatformStorage;
 import org.springframework.beans.factory.ObjectProvider;
@@ -29,6 +30,13 @@ public class OpsMediaConfiguration {
         return localDirectory == null || localDirectory.isBlank()
                 ? new OpsMediaStore.Unavailable()
                 : new LocalOpsMediaStore(Path.of(localDirectory), publicBaseUrl);
+    }
+
+    @Bean
+    VideoPreparations videoPreparations(OpsMediaService media,
+            @Value("${content.video.ffmpeg:ffmpeg}") String ffmpeg,
+            @Value("${content.video.ffprobe:ffprobe}") String ffprobe) {
+        return new VideoPreparations(media, new FfmpegVideoProcessor(ffmpeg, ffprobe, Duration.ofMinutes(4)));
     }
 
     @Bean

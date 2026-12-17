@@ -29,7 +29,7 @@ class ContentFavoriteTargetsTest {
 
         assertThat(reader.find(ID, "DONGYING")).hasValueSatisfying(target -> {
             assertThat(target.title()).isEqualTo("一台机器狗如何完成园区夜间巡逻");
-            assertThat(target.tag()).isEqualTo("案例");
+            assertThat(target.tag()).isEqualTo("知识");
             assertThat(target.meta()).isEqualTo("示例机器人商家");
             assertThat(target.price()).isNull();
         });

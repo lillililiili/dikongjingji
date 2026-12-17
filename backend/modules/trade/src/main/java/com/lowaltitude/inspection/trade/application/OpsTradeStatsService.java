@@ -40,6 +40,10 @@ public class OpsTradeStatsService {
                         long refundFailedOrders) {
     }
 
+    public long refundFailedOrders() {
+        return mapper.refundFailedOrders();
+    }
+
     @Transactional(readOnly = true)
     public Stats stats(OffsetDateTime from, OffsetDateTime to, OffsetDateTime previousFrom,
                        OpsStatsExclusion excluded) {
@@ -57,7 +61,7 @@ public class OpsTradeStatsService {
                 shares(mapper.byCity(from, to, TOP_CITIES, excluded)),
                 new Funnel(funnel.submitted(), funnel.paid(), funnel.kept()),
                 mapper.collectingMerchants(excluded),
-                mapper.refundFailedOrders());
+                refundFailedOrders());
     }
 
     private static Period period(TradeOpsStatsMapper.PeriodRow row) {

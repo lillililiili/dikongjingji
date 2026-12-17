@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
 import { formatDateTime } from '@/core/ui/format'
@@ -19,6 +19,7 @@ import {
 } from './organization-api'
 import OrganizationCreateDialog from './OrganizationCreateDialog.vue'
 
+const route = useRoute()
 const router = useRouter()
 const api = createOrganizationApi(http)
 const list = usePagedList<OpsOrganization, OrganizationFilters>((filters, page, size) => api.list(filters, page, size),
@@ -40,9 +41,14 @@ function searchExisting(keyword: string): void {
   void list.search()
 }
 
-onMounted(() => {
-  void list.load()
-})
+watch(() => route.query, (query) => {
+  if (route.name !== 'organizations') return
+  list.filters.keyword = ''
+  list.filters.type = ''
+  list.filters.qualificationStatus = QUALIFICATION_STATUS_OPTIONS
+    .find((option) => option.value === query.qualificationStatus)?.value ?? ''
+  void list.search()
+}, { immediate: true })
 </script>
 
 <template>

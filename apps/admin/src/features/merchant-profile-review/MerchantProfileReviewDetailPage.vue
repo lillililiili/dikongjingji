@@ -10,6 +10,7 @@ import { formatDateTime } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
 import { SUBMISSION_STATUS_LABELS, SUBMISSION_STATUS_TAGS } from '@/features/merchant-profile/merchant-profile-api'
 import ProfileDescriptions from '@/features/merchant-profile/ProfileDescriptions.vue'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import {
   createMerchantProfileReviewApi,
@@ -62,6 +63,7 @@ async function run(action: () => Promise<MallMerchantSubmissionDetail>, done: st
     if (reviewIsStale(failure)) void load()
   } finally {
     busy.value = false
+    refreshPendingNotices()
   }
 }
 

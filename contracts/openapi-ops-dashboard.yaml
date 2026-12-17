@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Dashboard API"
-  version: "1.1.0"
+  version: "1.2.0"
   description: |-
+    1.2.0（2026-12-17）新增工作台铃铛待办计数，按角色返回可处理的事项。
     1.1.0（2026-11-24）：演示数据和测试账号不计入，名单由服务端配置，见口径最后一条；字段没有变化。
     1.0.0（2026-11-23，用户要求首页能看到“有多少商家、多少客户、多少用户量”）：Web 运营端首页的“经营概览”。
     全平台一张汇总，只有数字，不给任何人的明细。
@@ -62,6 +63,28 @@ paths:
                 $ref: "#/components/schemas/OpsDashboard"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/ops/dashboard/pending:
+    get:
+      operationId: "getOpsDashboardPending"
+      summary: "工作台待办计数"
+      description: |-
+        平台运营可见知识、视频、机构资质、商家资料、服务商资料五类待审核数量。
+        平台客服可见待处理反馈数量。两者均可查看退款异常订单数，同时具备两种角色时可见全部。
+        无权限的字段固定返回 0。各项与对应列表使用相同的待处理状态，不限制统计期，处理后不再计入。
+        客服会话未读数由消息通道提供，不计入此接口。
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "当前账号的待办计数"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsDashboardPending"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -334,6 +357,47 @@ components:
         paidOrders:
           type: "integer"
           format: "int64"
+    OpsDashboardPending:
+      type: "object"
+      additionalProperties: false
+      required: [knowledgeReviews, videoReviews, qualificationReviews, merchantProfileReviews,
+                 providerProfileReviews, pendingFeedback, refundFailedOrders]
+      properties:
+        knowledgeReviews:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "待审核的知识投稿"
+        videoReviews:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "待审核的视频投稿"
+        qualificationReviews:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "待审核的入驻机构资质"
+        merchantProfileReviews:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "待审核的商家资料"
+        providerProfileReviews:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "待审核的服务商资料"
+        pendingFeedback:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "待处理的举报与反馈"
+        refundFailedOrders:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "退款异常的交易订单"
     OpsDashboardTodo:
       type: "object"
       additionalProperties: false

@@ -9,7 +9,7 @@ test('视频发布用本地画面预览，播放和更换分开，选封面不�
   if (!user) throw new Error('请先启动独立验收环境')
   const uploads: string[] = []
   page.on('request', req => {
-    if (req.url().endsWith('/content/video-uploads')) uploads.push(req.method())
+    if (new URL(req.url()).pathname.endsWith('/content/video-uploads')) uploads.push(req.method())
   })
   await openSignedIn(page, user.token, '/pages/content/publish')
   const id = (key: string) => page.getByTestId('video-publish-' + key)

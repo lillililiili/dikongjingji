@@ -8,6 +8,7 @@ import {
   SUBMISSION_STATUS_LABEL,
   submissionNote,
 } from '../application/video-publish'
+import { VideoPreparationSession } from '../application/video-preparation'
 import { createVideoSubmissionApi } from '../data/video-submission-api'
 import { contentAuthorHome } from '../navigation/content-routes'
 import { hasPicture } from '../presentation/publish/video-frame'
@@ -37,6 +38,9 @@ describe('用户发布视频（contract 1.7.0，先审后发）', () => {
     expect(checkPickedVideo({ ...VIDEO, filePath: '/tmp/clip.MOV' })).toBeNull()
     expect(checkPickedVideo({ ...VIDEO, filePath: '/tmp/clip.avi' })).toContain('MP4 或 MOV')
     expect(checkPickedVideo({ ...VIDEO, durationSeconds: Number.NaN })).toContain('时长')
+    expect(checkPickedVideo({ ...VIDEO, durationSeconds: 0 }, true)).toBeNull()
+    expect(checkPickedVideo({ ...VIDEO, durationSeconds: 0 })).toContain('时长')
+    expect(checkPickedVideo({ ...VIDEO, durationSeconds: 0, sizeBytes: 301 * 1024 * 1024 }, true)).toContain('300 MB')
     expect(checkPickedVideo({ ...VIDEO, durationSeconds: 2.95 })).toContain('至少 3 秒')
     expect(checkPickedVideo({ ...VIDEO, durationSeconds: 300.05 })).toContain('5 分钟')
     expect(checkPickedVideo({ ...VIDEO, durationSeconds: 2 })).toBe('视频太短了，至少 3 秒')
@@ -119,5 +123,102 @@ describe('用户发布视频（contract 1.7.0，先审后发）', () => {
     expect(pagesJson).toContain('"path": "pages/content/publish"')
     expect(pagesJson).toContain('"path": "pages/content/my-videos"')
     expect(discoverSource).toContain('data-testid="discover-publish"')
+  })
+})
+
+describe('视频转码', () => {
+  it('只上传一次，等待服务端完成后才保存，不将本地预览地址当作投稿地址', async () => {
+    const ready = {
+      jobId: 'job', status: 'READY', hasCover: true, durationSeconds: 14, orientation: 'PORTRAIT',
+      videoUrl: null, coverUrl: null, errorCode: null,
+    }
+    const request = vi.fn().mockResolvedValueOnce({ ...ready, status: 'PROCESSING' })
+      .mockResolvedValueOnce(ready).mockResolvedValueOnce({ ...ready, videoUrl: 'https://example.org/out.mp4' })
+    const uploader = vi.fn().mockResolvedValue({ jobId: 'job', kind: 'VIDEO', url: null })
+    const api = createVideoSubmissionApi(request, uploader)
+    const id = await api.prepare('blob:video', TOKEN)
+    expect(uploader.mock.calls[0][0].url).toBe('/api/v1/content/video-uploads?prepare=true')
+    expect(await api.preparation(id, TOKEN)).toMatchObject({ status: 'PROCESSING' })
+    expect(await api.preparation(id, TOKEN)).toMatchObject(ready)
+    expect(await api.savePreparation(id, TOKEN)).toMatchObject({ videoUrl: 'https://example.org/out.mp4' })
+    await api.cancelPreparation(id, TOKEN)
+    expect(request.mock.calls.map(([input]) => input.method)).toEqual(['GET', 'GET', 'POST', 'DELETE'])
+    expect(request.mock.calls.every(([input]) => input.headers.Authorization === 'Bearer ' + TOKEN)).toBe(true)
+    expect(uploader).toHaveBeenCalledTimes(1)
+  })
+
+  it('给出可操作的提示，处理未完成或失败时不使用原片', async () => {
+    expect(describePublishFailure({ code: 'VIDEO_DURATION' })).toContain('5 分钟')
+    expect(describePublishFailure({ code: 'VIDEO_INVALID' })).toContain('更换')
+    expect(describePublishFailure({ code: 'VIDEO_BUSY' })).toContain('稍后')
+    const api = createVideoSubmissionApi(vi.fn().mockResolvedValue({ status: 'PROCESSING' }), vi.fn())
+    await expect(api.savePreparation('job', TOKEN)).rejects.toThrow()
+  })
+})
+
+describe('本次选片的临时预览', () => {
+  const ready = {
+    jobId: 'clip-a', status: 'READY', hasCover: true, durationSeconds: 14,
+    orientation: 'PORTRAIT', videoUrl: null, coverUrl: null, errorCode: null,
+  }
+  it('换片会终止上传，即使上传响应晚到也会释放旧任务', async () => {
+    const cancel = vi.fn()
+    const request = vi.fn()
+    const session = new VideoPreparationSession(createVideoSubmissionApi(request, async input => {
+      input.onAbort?.(cancel)
+      return { jobId: 'old' }
+    }), TOKEN, 'blob:old')
+    const pending = session.preview(vi.fn())
+    session.dispose()
+    await expect(pending).rejects.toThrow('已更换视频')
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({
+      method: 'DELETE', url: '/api/v1/content/video-uploads/old',
+    }))
+  })
+  it('断网恢复查询和再次发布都复用原任务，点击播放时才读取完整视频', async () => {
+    const request = vi.fn().mockRejectedValueOnce({ code: 'NETWORK_ERROR' })
+      .mockResolvedValueOnce(ready).mockResolvedValueOnce(ready)
+      .mockResolvedValueOnce({
+        ...ready, videoUrl: 'https://media.example.com/movie.mp4', coverUrl: 'https://media.example.com/cover.jpg',
+      })
+    const download = vi.fn().mockResolvedValueOnce('cover').mockResolvedValueOnce('clip')
+    const upload = vi.fn().mockResolvedValue({ jobId: 'clip-a' })
+    const session = new VideoPreparationSession(createVideoSubmissionApi(request, upload, download), TOKEN, 'blob:a')
+    await expect(session.preview(vi.fn())).rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+    expect((await session.preview(vi.fn())).poster).toBe('cover')
+    expect(download).toHaveBeenCalledTimes(1)
+    expect(await session.playback()).toBe('clip')
+    expect(await session.playback()).toBe('clip')
+    expect(download).toHaveBeenCalledTimes(2)
+    expect(await session.save(vi.fn())).toEqual(await session.save(vi.fn()))
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(request.mock.calls.filter(([input]) => input.method === 'POST')).toHaveLength(1)
+  })
+  it('手选后恢复自动封面，补存封面仍然复用原任务', async () => {
+    const videoUrl = 'https://media.example.com/movie.mp4'
+    const coverUrl = 'https://media.example.com/cover.jpg'
+    const request = vi.fn().mockResolvedValueOnce(ready).mockResolvedValueOnce({ ...ready, videoUrl })
+      .mockResolvedValueOnce({ ...ready, videoUrl }).mockResolvedValueOnce({ ...ready, videoUrl, coverUrl })
+    const upload = vi.fn().mockResolvedValue({ jobId: 'clip-a' })
+    const session = new VideoPreparationSession(createVideoSubmissionApi(request, upload), TOKEN, 'blob:a')
+    expect((await session.save(vi.fn(), false)).coverUrl).toBeNull()
+    expect((await session.save(vi.fn(), true)).coverUrl).toBe(coverUrl)
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(request.mock.calls.filter(([input]) => input.method === 'POST').map(([input]) => input.url)).toEqual([
+      '/api/v1/content/video-uploads/clip-a/save?includeCover=false', '/api/v1/content/video-uploads/clip-a/save',
+    ])
+  })
+
+  it('服务端拒绝原片时不生成投稿，重试时申请新任务', async () => {
+    const request = vi.fn().mockResolvedValueOnce({ status: 'FAILED', errorCode: 'VIDEO_INVALID' })
+      .mockResolvedValueOnce({ status: 'CANCELLED' }).mockResolvedValueOnce({ ...ready, hasCover: false })
+    const upload = vi.fn().mockResolvedValue({ jobId: 'clip-a' })
+    const session = new VideoPreparationSession(createVideoSubmissionApi(request, upload), TOKEN, 'blob:a')
+    await expect(session.save(vi.fn())).rejects.toMatchObject({ code: 'VIDEO_INVALID' })
+    expect((await session.preview(vi.fn())).poster).toBe('')
+    expect(upload).toHaveBeenCalledTimes(2)
+    expect(request.mock.calls.map(([input]) => input.method)).toEqual(['GET', 'DELETE', 'GET'])
   })
 })

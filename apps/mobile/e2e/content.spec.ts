@@ -165,7 +165,7 @@ test.describe('发现页图文内容', () => {
     await assertNoHorizontalOverflow(page)
   })
 
-  test('CNT-002 切换发现频道不请求活动列表，知识显示图文', async ({ page }) => {
+  test('CNT-002 切换发现频道不请求活动列表，知识包含旧文章', async ({ page }) => {
     const activityLists: string[] = []
     page.on('request', (request) => {
       if (new URL(request.url()).pathname === '/api/v1/activities') activityLists.push(request.url())
@@ -184,7 +184,10 @@ test.describe('发现页图文内容', () => {
 
     await page.getByTestId('discover-channel-knowledge').click()
     await expect(discover(page)).toHaveAttribute('data-channel', 'KNOWLEDGE')
-    await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(3)
+    await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(6)
+    for (const id of [CASE_DOG, CASE_SURVEY, CASE_SOLAR, KNOW_DRONE, KNOW_ROBOT, KNOW_CHECK]) {
+      await expect(article(page, id)).toHaveCount(1)
+    }
     await expect(article(page, KNOW_ROBOT)).toContainText('示例机器人商家')
     await expect(article(page, KNOW_ROBOT).locator('.discover__row-title')).toHaveCSS('overflow-wrap', 'anywhere')
     await expect(article(page, KNOW_ROBOT).locator('.discover__row-title')).toHaveCSS('-webkit-line-clamp', '2')
@@ -265,6 +268,7 @@ test.describe('发现页图文内容', () => {
     await expect(page).toHaveURL(new RegExp(`content/article\\?articleId=${CASE_DOG}&cityCode=${CITY}`))
     const detail = page.getByTestId('content-article')
     await expect(detail).toHaveAttribute('data-state', 'ready')
+    await expect(detail.locator('.article__hero-tag')).toHaveText('知识')
     await expect(page.getByTestId('content-article-title')).toHaveText('一台机器狗如何完成园区夜间巡逻')
     await expect(page.getByTestId('content-article-title')).toHaveCSS('overflow-wrap', 'anywhere')
     await expect(detail.locator('.article__paragraph').first()).toHaveCSS('overflow-wrap', 'anywhere')
@@ -496,7 +500,7 @@ test.describe('发现页视觉', () => {
       if (width !== 390) {
         await expect(discover(page).getByRole('tab')).toHaveText(['推荐', '视频', '知识'])
         await page.getByTestId('discover-channel-knowledge').click()
-        await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(3)
+        await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(6)
         await assertNoHorizontalOverflow(page)
         await page.screenshot({ path: shot('Discover-knowledge') })
       }

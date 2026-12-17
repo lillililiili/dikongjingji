@@ -16,11 +16,15 @@ public class MallOpsStatsService {
     public record Stats(long products, long sellingMerchants, long pendingMerchantProfiles) {
     }
 
+    public long pendingMerchantProfiles() {
+        return mapper.pendingMerchantProfiles();
+    }
+
     @Transactional(readOnly = true)
     public Stats stats(OpsStatsExclusion excluded) {
         return new Stats(
                 mapper.products(excluded),
                 mapper.sellingMerchants(excluded),
-                mapper.pendingMerchantProfiles());
+                pendingMerchantProfiles());
     }
 }

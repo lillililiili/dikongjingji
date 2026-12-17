@@ -2,7 +2,6 @@ import { charCount } from '@/core/ui/format'
 import { isRetainedMediaUrl } from '@/core/ops/media-api'
 
 import type {
-  ArticleKind,
   ArticleRequest,
   AuthorKind,
   BlockRequest,
@@ -39,8 +38,6 @@ export const LIMITS = {
   rank: 9999,
 } as const
 
-export const ARTICLE_KIND_LABELS: Record<ArticleKind, string> = { CASE: '案例', KNOWLEDGE: '知识' }
-export const CONTENT_KIND_LABELS: Record<ArticleKind | 'VIDEO', string> = { ...ARTICLE_KIND_LABELS, VIDEO: '视频' }
 export const AUTHOR_KIND_LABELS: Record<AuthorKind, string> = { PROVIDER: '服务商', MERCHANT: '商家', PLATFORM: '平台' }
 export const ORIENTATION_LABELS: Record<VideoOrientation, string> = { PORTRAIT: '竖屏', LANDSCAPE: '横屏' }
 
@@ -124,7 +121,6 @@ export interface RefForm {
 }
 
 export interface ArticleForm {
-  kind: ArticleKind
   title: string
   author: AuthorForm
   cityCode: string
@@ -187,7 +183,6 @@ function refForms(refs: OpsRef[]): RefForm[] {
 
 export function articleForm(article?: OpsArticle | null): ArticleForm {
   return {
-    kind: article?.kind ?? 'CASE',
     title: article?.title ?? '',
     author: authorForm(article?.author),
     cityCode: article?.cityCode ?? '',
@@ -295,8 +290,6 @@ export function articleProblems(form: ArticleForm, existing?: OpsArticle | null)
   const problems: string[] = []
   const author = authorProblem(form.author)
   if (author) problems.push(author)
-  if (form.kind === 'CASE' && form.author.kind === 'PLATFORM') problems.push('案例不能由平台发布，请选服务商或商家')
-  if (form.kind === 'CASE' && !form.cityCode) problems.push('案例要选城市')
   if (form.coverUrl.trim() && !isRetainedMediaUrl(form.coverUrl, existing?.coverUrl)) problems.push('封面地址要是 https')
   if (form.blocks.length > LIMITS.blocks) problems.push(`正文最多 ${LIMITS.blocks} 块`)
   form.blocks.forEach((block, index) => {
@@ -375,7 +368,7 @@ function refsRequest(refs: RefForm[]): OpsRef[] {
 export function articleRequest(form: ArticleForm, version: number | null): ArticleRequest {
   const author = authorFields(form.author)
   return {
-    kind: form.kind,
+    kind: 'KNOWLEDGE',
     title: form.title.trim(),
     authorKind: author.kind,
     authorOrganizationId: author.organizationId,

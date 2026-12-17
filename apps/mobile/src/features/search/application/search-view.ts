@@ -1,6 +1,7 @@
 import type { ActivityCard } from '../../activity/domain/activity'
 import { ACTIVITY_TYPE_LABELS, formatActivityPrice } from '../../activity/presentation/shared/activity-format'
-import type { ContentArticleCard, ContentArticleKind } from '../../content/domain/content'
+import { CONTENT_KIND_LABELS } from '../../content/application/content-view'
+import type { ContentArticleCard } from '../../content/domain/content'
 import { buildContentArticleUrl, buildContentVideoUrl, contentRefTargetUrl } from '../../content/navigation/content-routes'
 import type { VenueCard } from '../../experience/domain/experience'
 import { formatVenueCardNote } from '../../experience/presentation/shared/experience-format'
@@ -73,7 +74,7 @@ export interface SearchRow {
   price: string | null
   // The right-hand note of a product (“2 家在售”).
   sellers: string
-  // The small tag in front of an activity title (培训) or a content title (案例).
+  // The small tag in front of an activity title (培训) or a content title (知识).
   tag: string
   sponsored: boolean
   image: string | null
@@ -88,12 +89,6 @@ export interface SearchGroupView {
   label: string
   total: number
   rows: SearchRow[]
-}
-
-const CONTENT_KIND_LABELS: Record<ContentArticleKind, string> = {
-  CASE: '案例',
-  KNOWLEDGE: '知识',
-  VIDEO: '视频',
 }
 
 function productRow(card: MallProductCard, keyword: string, cityCode: string): SearchRow {

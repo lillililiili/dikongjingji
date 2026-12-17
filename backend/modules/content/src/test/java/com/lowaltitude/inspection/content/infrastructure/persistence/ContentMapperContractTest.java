@@ -47,7 +47,7 @@ class ContentMapperContractTest {
             assertThat(normalized(sql(method))).as(method).contains(VISIBLE);
         }
         assertThat(normalized(sql("findFeedPage")))
-                .contains("AND (CAST(#{kind} AS varchar) IS NULL OR a.kind = #{kind})")
+                .contains("AND (CAST(#{kind} AS varchar) IS NULL OR a.kind = #{kind} OR (#{kind} = 'KNOWLEDGE' AND a.kind = 'CASE'))")
                 .endsWith("ORDER BY a.published_at DESC, a.id DESC LIMIT #{limit} OFFSET #{offset}");
         assertThat(normalized(sql("findArticle"))).contains("WHERE a.id = #{articleId} AND " + VISIBLE)
                 .endsWith("AND a.kind <> 'VIDEO'");
@@ -57,7 +57,7 @@ class ContentMapperContractTest {
     @Test
     void theVideoChannelIsOrderedLikeTheStream() {
         assertThat(normalized(sql("findVideoFeedPage")))
-                .contains("AND (CAST(#{kind} AS varchar) IS NULL OR a.kind = #{kind})")
+                .contains("AND (CAST(#{kind} AS varchar) IS NULL OR a.kind = #{kind} OR (#{kind} = 'KNOWLEDGE' AND a.kind = 'CASE'))")
                 .endsWith("ORDER BY a.video_rank DESC, a.published_at DESC, a.id DESC LIMIT #{limit} OFFSET #{offset}");
         assertThat(normalized(sql("findFeedPage"))).doesNotContain("kind <> 'VIDEO'");
         assertThat(normalized(sql("findMentioning"))).contains(VISIBLE + " AND a.kind <> 'VIDEO' AND EXISTS");

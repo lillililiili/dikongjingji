@@ -12,7 +12,7 @@ import org.apache.ibatis.annotations.Select;
 /** 只对已发布、当前城市可见的知识提供互动和首篇推荐。 */
 public interface KnowledgeMapper {
 
-    String VISIBLE_KNOWLEDGE = "a.kind = 'KNOWLEDGE' AND " + ContentMapper.VISIBLE;
+    String VISIBLE_KNOWLEDGE = ContentMapper.KNOWLEDGE + " AND " + ContentMapper.VISIBLE;
 
     /** 写入前复核并锁住文章，避免和下线、撤稿交错。 */
     @Select("SELECT a.id FROM content_article a WHERE a.id = #{articleId} AND " + VISIBLE_KNOWLEDGE + " FOR SHARE OF a")

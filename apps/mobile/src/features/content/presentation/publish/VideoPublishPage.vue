@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onHide } from '@dcloudio/uni-app'
-import { computed, ref } from 'vue'
+import { onHide, onShow } from '@dcloudio/uni-app'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
@@ -8,11 +8,11 @@ import MediaChoice from './MediaChoice.vue'
 import PublishEditor from './PublishEditor.vue'
 import VideoPreview from './VideoPreview.vue'
 
+import { VideoPreparationSession, type PreparationProgress } from '../../application/video-preparation'
 import {
   checkPickedVideo,
   checkPublishForm,
   describePublishFailure,
-  orientationOf,
   PUBLISH_MAX_COVER_BYTES,
   PUBLISH_MAX_SECONDS,
   wholeSeconds,
@@ -21,7 +21,7 @@ import {
 import { formatPlayerClock } from '../../application/video-view'
 import type { VideoSubmissionApi } from '../../data/video-submission-api'
 
-// 发布视频（1.7.0）：选视频、可选封面、写标题和简介，提交后等平台审核，通过了才出现在发现页。
+// 发布视频（2.1.0）：选视频、可选封面、写标题和简介，提交后等平台审核，通过了才出现在发现页。
 const props = defineProps<{
   api: VideoSubmissionApi
   accessToken: string
@@ -38,7 +38,12 @@ const emit = defineEmits<{
 
 const video = ref<PickedVideo | null>(null)
 const preview = ref<InstanceType<typeof VideoPreview>>()
-onHide(() => preview.value?.stopPlayback())
+let visible = true
+onShow(() => { visible = true })
+onHide(() => {
+  visible = false
+  preview.value?.stopPlayback()
+})
 const selection = ref(0)
 // undefined 表示还在提取，空字符串表示没有自动封面或用户已移除。
 const frame = ref<string | undefined>('')
@@ -46,33 +51,45 @@ const customCover = ref('')
 const coverPath = computed(() => customCover.value || frame.value)
 const title = ref('')
 const caption = ref('')
-const busy = ref<'' | 'video' | 'cover' | 'submit'>('')
+const busy = ref<'' | 'video' | 'process' | 'save' | 'cover' | 'submit'>('')
 const progress = ref(0)
 // 只在本次编辑内复用已完成的上传。提交重试应携带相同的素材地址和幂等键。
-let uploadedVideo: string | null = null
+let session: VideoPreparationSession | undefined
+const remote = ref(false)
+const remotePoster = ref('')
+const remotePath = ref('')
+const previewStatus = ref('')
+const previewProblem = ref('')
+onBeforeUnmount(() => {
+  session?.dispose()
+  session = undefined
+  releaseSelection()
+})
 let uploadedCover: string | null = null
 const error = ref('')
 
 const attempted = ref(false)
-const validation = computed(() => attempted.value
+const validation = computed(() => attempted.value && !previewStatus.value && !previewProblem.value
   ? checkPublishForm({ video: video.value, title: title.value, caption: caption.value })
   : null)
 const uploading = computed(() => busy.value === 'video' || busy.value === 'cover')
 const busyText = computed(() => {
+  if (busy.value === 'process') return '正在处理视频…'
+  if (busy.value === 'save') return '正在保存视频…'
   if (!uploading.value) return '发布中…'
   const file = busy.value === 'video' ? '视频' : '封面'
   return progress.value === 100 ? file + '已上传 100%，正在保存…' : '正在上传' + file + ' ' + progress.value + '%'
 })
 
-async function uploadFile(kind: 'video' | 'cover', path: string) {
+async function uploadCover(path: string) {
   progress.value = 0
-  busy.value = kind
+  busy.value = 'cover'
   const upload = (file: string) => props.api.upload(file, props.accessToken, percent => {
-    if (busy.value === kind) progress.value = percent
+    if (busy.value === 'cover') progress.value = percent
   })
   // #ifdef APP-PLUS
   // App 的上传接口只接收文件路径。手选图片和 H5 无需落盘。
-  if (kind === 'cover' && path.startsWith('data:image/jpeg;')) {
+  if (path.startsWith('data:image/jpeg;')) {
     const Bitmap = plus.nativeObj.Bitmap
     if (!Bitmap) throw new Error('设备无法生成封面')
     const bitmap = new Bitmap()
@@ -88,6 +105,82 @@ async function uploadFile(kind: 'video' | 'cover', path: string) {
   }
   // #endif
   return upload(path)
+}
+
+function releaseSelection() {
+  // #ifdef H5
+  const url = video.value?.filePath
+  if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
+  // #endif
+}
+
+function resetSession() {
+  session?.dispose()
+  session = video.value ? new VideoPreparationSession(props.api, props.accessToken, video.value.filePath) : undefined
+}
+
+function handleExpired(failure: unknown) {
+  if ((failure as { status?: number })?.status !== 404) return
+  resetSession()
+  if (remote.value) {
+    remotePath.value = ''
+    remotePoster.value = ''
+    if (frame.value) frame.value = undefined
+    previewProblem.value = '预览已过期，请重试'
+  }
+}
+
+async function serverPreview() {
+  if (!session || busy.value || previewStatus.value) return
+  if (remote.value && remotePath.value) {
+    preview.value?.stopPlayback()
+    session.invalidatePlayback()
+    previewProblem.value = '预览播放失败，请重试'
+    remotePath.value = ''
+    return
+  }
+  const active = session
+  remote.value = true
+  previewProblem.value = ''
+  error.value = ''
+  const update: PreparationProgress = (phase, percent) => {
+    if (active !== session) return
+    previewStatus.value = phase === 'upload' ? '正在上传视频 ' + percent + '%'
+      : phase === 'process' ? '正在生成预览…' : '正在读取封面…'
+  }
+  try {
+    const result = await active.preview(update)
+    if (active !== session || !video.value) return
+    video.value.durationSeconds = result.video.durationSeconds
+    remotePoster.value = result.poster
+    if (frame.value !== '') frame.value = result.poster
+  } catch (failure) {
+    if (active !== session) return
+    previewProblem.value = describePublishFailure(failure)
+    previewStatus.value = ''
+    handleExpired(failure)
+    return
+  }
+  if (active === session) previewStatus.value = ''
+}
+
+async function loadPlayback() {
+  if (!session || busy.value || previewStatus.value) return
+  const active = session
+  previewStatus.value = '正在读取预览…'
+  try {
+    const path = await active.playback()
+    if (active !== session) return
+    remotePath.value = path
+    previewStatus.value = ''
+    await nextTick()
+    if (active === session && visible) preview.value?.play()
+  } catch (failure) {
+    if (active !== session) return
+    previewStatus.value = ''
+    previewProblem.value = describePublishFailure(failure)
+    handleExpired(failure)
+  }
 }
 
 function toast(message: string): void {
@@ -109,17 +202,24 @@ function pickVideo(): void {
         width: result.width ?? 0,
         height: result.height ?? 0,
       }
-      const problem = checkPickedVideo(picked)
+      const problem = checkPickedVideo(picked, true)
       if (problem) {
         toast(problem)
         return
       }
+      releaseSelection()
       video.value = picked
       selection.value++
       frame.value = undefined
       if (!customCover.value) uploadedCover = null
-      uploadedVideo = null
+      resetSession()
+      remote.value = false
+      remotePath.value = ''
+      remotePoster.value = ''
+      previewStatus.value = ''
+      previewProblem.value = ''
       error.value = ''
+      if (!picked.durationSeconds || !Number.isFinite(picked.durationSeconds)) void serverPreview()
     },
     fail: failure => {
       if (!/cancel|取消/i.test(failure.errMsg)) toast('无法读取视频，请检查相册权限或更换视频')
@@ -157,34 +257,43 @@ function removeCover(): void {
 
 async function submit(): Promise<void> {
   if (busy.value) return
+  if (previewStatus.value) return toast('正在准备预览，请稍候')
+  if (previewProblem.value) return serverPreview()
   attempted.value = true
   if (validation.value) return
   if (!props.cityCode) {
     toast('先在发现页选一个城市')
     return
   }
-  if (!video.value) return
-  if (coverPath.value === undefined) {
+  if (!video.value || !session) return
+  if (frame.value === undefined) {
     toast('正在提取封面，请稍后再发布')
     return
   }
   preview.value?.stopPlayback()
   error.value = ''
   try {
-    uploadedVideo ??= await uploadFile('video', video.value.filePath)
-    if (coverPath.value) uploadedCover ??= await uploadFile('cover', coverPath.value)
+    busy.value = 'save'
+    const chosen = coverPath.value
+    const serverCover = remote.value && !customCover.value && !!chosen
+    const prepared = await session.save((phase, percent) => {
+      busy.value = phase === 'upload' ? 'video' : phase === 'process' ? 'process' : 'save'
+      progress.value = percent ?? 0
+    }, serverCover)
+    if (chosen && !serverCover) uploadedCover ??= await uploadCover(chosen)
     busy.value = 'submit'
     await props.api.submit({
       cityCode: props.cityCode,
       title: title.value.trim(),
       caption: caption.value.trim() || null,
-      videoUrl: uploadedVideo,
-      coverUrl: uploadedCover,
-      durationSeconds: wholeSeconds(video.value.durationSeconds),
-      orientation: orientationOf(video.value.width, video.value.height),
+      videoUrl: prepared.videoUrl,
+      coverUrl: serverCover ? prepared.coverUrl : uploadedCover,
+      durationSeconds: prepared.durationSeconds,
+      orientation: prepared.orientation,
     }, props.idempotencyKey, props.accessToken)
     emit('submitted')
   } catch (failure) {
+    handleExpired(failure)
     error.value = describePublishFailure(failure)
   } finally {
     busy.value = ''
@@ -206,8 +315,11 @@ async function submit(): Promise<void> {
     @mine="emit('mine')"
     @publish="submit"
   >
-    <VideoPreview v-if="video" ref="preview" :key="selection" :path="video.filePath" :duration="formatPlayerClock(wholeSeconds(video.durationSeconds))"
-                  :disabled="!!busy" @replace="pickVideo" @frame="frame = $event" />
+    <VideoPreview v-if="video" ref="preview" :key="selection + '-' + remote"
+                  :path="remote ? remotePath : video.filePath" :remote="remote" :remote-poster="remotePoster"
+                  :duration="video.durationSeconds > 0 ? formatPlayerClock(wholeSeconds(video.durationSeconds)) : ''"
+                  :pending="previewStatus" :problem="previewProblem" :disabled="!!busy"
+                  @replace="pickVideo" @frame="frame = $event" @fallback="serverPreview" @retry="serverPreview" @load="loadPlayback" />
     <MediaChoice
       v-else
       kind="video"
@@ -239,10 +351,14 @@ async function submit(): Promise<void> {
         <LineIcon name="close" :size="16" color="#ffffff" />
       </button>
     </view>
+    <template #photos>
+      <text v-if="!video || remote" class="preview-note">{{ remote ? '仅你可预览，点击发布后才提交审核' : '本机无法预览时，将自动上传视频生成预览和封面' }}</text>
+    </template>
   </PublishEditor>
 </template>
 
 <style scoped>
+.preview-note { display: block; color: #71737b; font-size: 12px; margin-top: 9px; }
 .cover { position: relative; display: flex; flex: 1; min-width: 0; }
 .preview { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .cover__remove {

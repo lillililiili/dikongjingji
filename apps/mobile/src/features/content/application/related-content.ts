@@ -12,7 +12,7 @@ export const RELATED_CONTENT_LIMIT = 3
 
 export interface RelatedContentRow {
   articleId: string
-  // "案例", "知识 · 广告 · 示例": the kind in the board's small blue line, then what the
+  // "知识", "知识 · 广告 · 示例": the kind in the board's small blue line, then what the
   // discover page marks on the same card.
   kindLine: string
   title: string

@@ -1,6 +1,6 @@
 import { ApiRequestError, publicRequest, resolvePublicApiUrl } from '@/shared/http/public-api-request'
 
-import { createVideoSubmissionApi, type MediaUploader } from './video-submission-api'
+import { createVideoSubmissionApi, type MediaUploader, type PreviewDownloader } from './video-submission-api'
 
 function parseError(raw: unknown, status: number): ApiRequestError {
   let payload: { message?: unknown; code?: unknown } | null = null
@@ -41,10 +41,29 @@ const uploader: MediaUploader = async (input) => {
         reject(new ApiRequestError(timeout ? '上传超时' : '网络连接失败', 0, timeout ? 'UPLOAD_TIMEOUT' : 'NETWORK_ERROR'))
       },
     })
+    input.onAbort?.(() => task.abort())
     task.onProgressUpdate(({ progress }) => {
       if (Number.isFinite(progress)) input.onProgress?.(Math.max(0, Math.min(100, Math.floor(progress))))
     })
   })
 }
 
-export const videoSubmissionApi = createVideoSubmissionApi(publicRequest, uploader)
+// 预览只带本人令牌读取。原生播放器和 H5 均使用临时路径，令牌不进链接。
+const download: PreviewDownloader = async (path, token, onAbort) => {
+  const url = await resolvePublicApiUrl(path)
+  return new Promise((resolve, reject) => {
+    const task = uni.downloadFile({
+      url,
+      header: { Authorization: 'Bearer ' + token },
+      timeout: 20 * 60 * 1000,
+      success(response) {
+        if (response.statusCode === 200 && response.tempFilePath) resolve(response.tempFilePath)
+        else reject(new ApiRequestError('预览文件读取失败', response.statusCode, null))
+      },
+      fail: () => reject(new ApiRequestError('预览文件读取失败', 0, 'NETWORK_ERROR')),
+    })
+    onAbort(() => task.abort())
+  })
+}
+
+export const videoSubmissionApi = createVideoSubmissionApi(publicRequest, uploader, download)

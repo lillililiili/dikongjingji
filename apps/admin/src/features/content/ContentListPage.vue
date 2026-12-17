@@ -1,10 +1,11 @@
 <script setup lang="ts">
-/** 发现内容：图文 / 视频两个标签页，各自筛选、分页，最近修改的在前；点标题进编辑页。 */
+/** 知识和视频各自筛选、分页，标题和操作列共用编辑入口。 */
 import { ElMessage } from 'element-plus'
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
+import { errorMessage } from '@/core/http/api-error'
 import { PUBLISH_STATUS_OPTIONS, publishStatusLabel, publishStatusTag } from '@/core/ops/ops-common'
 import { confirmAction, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
@@ -14,12 +15,12 @@ import { useCityNames } from '@/core/ui/use-city-names'
 import { usePagedList } from '@/core/ui/use-paged-list'
 
 import CityPicker from './components/CityPicker.vue'
+import ContentActionsColumn from './components/ContentActionsColumn.vue'
 import {
   createContentOpsApi,
   type ContentFilters,
   type OpsContentSummary,
 } from './content-api'
-import { CONTENT_KIND_LABELS } from './content-rules'
 
 type Tab = 'articles' | 'videos'
 
@@ -31,9 +32,9 @@ const initialTab = (['articles', 'videos'] as const).find((tab) => tab === route
 const tab = ref<Tab>(initialTab)
 
 const articles = usePagedList<OpsContentSummary, ContentFilters>((filters, page, size) => api.articles(filters, page, size),
-  { keyword: '', kind: '', cityCode: '', status: '' })
+  { keyword: '', cityCode: '', status: '' })
 const videos = usePagedList<OpsContentSummary, ContentFilters>((filters, page, size) => api.videos(filters, page, size),
-  { keyword: '', kind: '', cityCode: '', status: '' })
+  { keyword: '', cityCode: '', status: '' })
 const loaded = new Set<Tab>()
 
 function show(next: Tab): void {
@@ -59,24 +60,40 @@ function openContent(row: OpsContentSummary): void {
 
 const removing = ref(false)
 
-async function removeDraft(collection: Tab, row: OpsContentSummary): Promise<void> {
-  if (!row.deletable || removing.value) return
+async function removeContent(row: OpsContentSummary): Promise<void> {
+  const published = row.status === 'PUBLISHED'
+  if (removing.value || (!published && !row.deletable)) return
   removing.value = true
   const isDraft = row.status === 'DRAFT'
+  const video = row.kind === 'VIDEO'
+  const list = video ? videos : articles
   try {
     const confirmed = await confirmAction({
-      title: isDraft ? '确认删除草稿' : '确认删除',
-      message: `删除“${row.title}”后无法恢复。`,
-      confirmText: '删除',
+      title: published ? '确认下线并删除' : isDraft ? '确认删除草稿' : '确认删除',
+      message: published
+        ? `“${row.title}”将立即下线并删除，客户将无法在 App 中查看，删除后无法恢复。`
+        : `删除“${row.title}”后无法恢复。`,
+      confirmText: published ? '下线并删除' : '删除',
       danger: true,
     })
     if (!confirmed) return
-    const list = { articles, videos }[collection]
+    let version = row.version
+    let takenOffline = false
     try {
-      await api.deleteDraft(collection, row.contentId, row.version)
-      ElMessage.success(isDraft ? '草稿已删除' : '已删除')
+      if (published) {
+        const offline = video ? api.offlineVideo : api.offlineArticle
+        const result = await offline(row.contentId, version)
+        if (result.status !== 'OFFLINE') throw new Error('未确认内容下线，已停止删除，请核对最新状态。')
+        // 只删除本次下线返回的版本，防止覆盖另一位运营的修改。
+        version = result.version
+        takenOffline = true
+      }
+      await api.deleteContent(video ? 'videos' : 'articles', row.contentId, version)
+      ElMessage.success(published ? '已下线并删除' : isDraft ? '草稿已删除' : '已删除')
     } catch (failure) {
-      showError(failure)
+      showError(takenOffline
+        ? new Error(`内容已下线，删除结果未确认。${errorMessage(failure)}。请核对刷新后的列表。`)
+        : failure)
     }
     await list.load()
   } finally {
@@ -89,27 +106,21 @@ onMounted(() => show(tab.value))
 
 <template>
   <PageSection
-    title="图文与视频"
-    description="管理发现频道的案例文章、科普知识和短视频。"
+    title="知识与视频"
+    description="管理 App 发现页的知识和视频。"
   >
     <template #actions>
       <el-button @click="router.push('/content/agreements')">平台协议</el-button>
       <el-button type="primary" data-testid="content-create" @click="create">
-        新建{{ tab === 'articles' ? '图文' : '视频' }}
+        新建{{ tab === 'articles' ? '知识' : '视频' }}
       </el-button>
     </template>
 
     <el-tabs v-model="tab">
-      <el-tab-pane label="图文" name="articles">
+      <el-tab-pane label="知识" name="articles">
         <el-form class="filters" inline @submit.prevent="articles.search()">
           <el-form-item label="关键词">
             <el-input v-model="articles.filters.keyword" clearable maxlength="20" placeholder="标题或作者" @clear="articles.search()" />
-          </el-form-item>
-          <el-form-item label="类型">
-            <el-select v-model="articles.filters.kind" clearable placeholder="全部" style="width: 110px" @change="articles.search()">
-              <el-option label="案例" value="CASE" />
-              <el-option label="知识" value="KNOWLEDGE" />
-            </el-select>
           </el-form-item>
           <el-form-item label="城市">
             <CityPicker v-model="articles.filters.cityCode" placeholder="全部城市" @update:model-value="articles.search()" />
@@ -133,43 +144,33 @@ onMounted(() => show(tab.value))
           :error="articles.error.value"
           row-key="contentId"
           origin-resource="CONTENT"
-          empty-text="没有符合条件的图文"
+          empty-text="没有符合条件的知识"
           @change-page="articles.changePage"
           @change-size="articles.changeSize"
           @retry="articles.load()"
         >
-          <el-table-column label="标题" min-width="240">
+          <el-table-column label="标题" min-width="172">
             <template #default="{ row }">
               <el-button link type="primary" @click="openContent(row as OpsContentSummary)">{{ (row as OpsContentSummary).title }}</el-button>
               <el-tag v-if="(row as OpsContentSummary).sponsored" size="small" type="info">广告</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="类型" width="80">
-            <template #default="{ row }">{{ CONTENT_KIND_LABELS[(row as OpsContentSummary).kind] }}</template>
-          </el-table-column>
-          <el-table-column prop="authorName" label="作者" min-width="140" />
-          <el-table-column label="城市" width="110">
+          <el-table-column prop="authorName" label="作者" min-width="104" show-overflow-tooltip />
+          <el-table-column label="城市" width="84" show-overflow-tooltip>
             <template #default="{ row }">{{ cityName((row as OpsContentSummary).cityCode, '全国') }}</template>
           </el-table-column>
-          <el-table-column label="状态" width="90">
+          <el-table-column label="状态" width="88">
             <template #default="{ row }">
               <el-tag :type="publishStatusTag((row as OpsContentSummary).status)">{{ publishStatusLabel((row as OpsContentSummary).status) }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="发布时间" width="150">
+          <el-table-column label="发布时间" width="140">
             <template #default="{ row }">{{ formatDateTime((row as OpsContentSummary).publishedAt) }}</template>
           </el-table-column>
-          <el-table-column label="最后修改" width="150">
+          <el-table-column label="最后修改" width="140">
             <template #default="{ row }">{{ formatDateTime((row as OpsContentSummary).updatedAt) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="90" fixed="right">
-            <template #default="{ row }">
-              <el-button v-if="(row as OpsContentSummary).deletable" link type="danger" :disabled="removing"
-                         @click="removeDraft('articles', row as OpsContentSummary)">
-                {{ (row as OpsContentSummary).status === 'DRAFT' ? '删除草稿' : '删除' }}
-              </el-button>
-            </template>
-          </el-table-column>
+          <ContentActionsColumn :busy="removing" @edit="openContent" @remove="removeContent" />
         </PagedTable>
       </el-tab-pane>
 
@@ -205,35 +206,28 @@ onMounted(() => show(tab.value))
           @change-size="videos.changeSize"
           @retry="videos.load()"
         >
-          <el-table-column label="标题" min-width="240">
+          <el-table-column label="标题" min-width="172">
             <template #default="{ row }">
               <el-button link type="primary" @click="openContent(row as OpsContentSummary)">{{ (row as OpsContentSummary).title }}</el-button>
               <el-tag v-if="(row as OpsContentSummary).sponsored" size="small" type="info">广告</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="authorName" label="作者" min-width="140" />
-          <el-table-column label="城市" width="110">
+          <el-table-column prop="authorName" label="作者" min-width="104" show-overflow-tooltip />
+          <el-table-column label="城市" width="84" show-overflow-tooltip>
             <template #default="{ row }">{{ cityName((row as OpsContentSummary).cityCode, '全国') }}</template>
           </el-table-column>
-          <el-table-column label="状态" width="90">
+          <el-table-column label="状态" width="88">
             <template #default="{ row }">
               <el-tag :type="publishStatusTag((row as OpsContentSummary).status)">{{ publishStatusLabel((row as OpsContentSummary).status) }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="发布时间" width="150">
+          <el-table-column label="发布时间" width="140">
             <template #default="{ row }">{{ formatDateTime((row as OpsContentSummary).publishedAt) }}</template>
           </el-table-column>
-          <el-table-column label="最后修改" width="150">
+          <el-table-column label="最后修改" width="140">
             <template #default="{ row }">{{ formatDateTime((row as OpsContentSummary).updatedAt) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="90" fixed="right">
-            <template #default="{ row }">
-              <el-button v-if="(row as OpsContentSummary).deletable" link type="danger" :disabled="removing"
-                         @click="removeDraft('videos', row as OpsContentSummary)">
-                {{ (row as OpsContentSummary).status === 'DRAFT' ? '删除草稿' : '删除' }}
-              </el-button>
-            </template>
-          </el-table-column>
+          <ContentActionsColumn :busy="removing" @edit="openContent" @remove="removeContent" />
         </PagedTable>
       </el-tab-pane>
     </el-tabs>

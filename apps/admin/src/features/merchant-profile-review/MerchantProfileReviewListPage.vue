@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
 import { formatDateTime } from '@/core/ui/format'
@@ -17,6 +17,7 @@ import {
   type ReviewFilters,
 } from './merchant-profile-review-api'
 
+const route = useRoute()
 const router = useRouter()
 const api = createMerchantProfileReviewApi(http)
 const list = usePagedList<MallMerchantSubmission, ReviewFilters>(
@@ -26,9 +27,12 @@ function open(submissionId: string): void {
   void router.push({ name: 'merchant-profile-review-detail', params: { submissionId } })
 }
 
-onMounted(() => {
-  void list.load()
-})
+watch(() => route.query, (query) => {
+  if (route.name !== 'merchant-profile-reviews') return
+  list.filters.keyword = ''
+  list.filters.status = REVIEW_STATUS_OPTIONS.find((option) => option.value === query.status)?.value ?? ''
+  void list.search()
+}, { immediate: true })
 </script>
 
 <template>

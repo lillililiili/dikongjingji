@@ -35,7 +35,7 @@ describe('正文配图（1.3.0，画板 ContentArticle）', () => {
     const openPhotoViewer = vi.fn()
     const sampleArticle: ContentArticle = {
       articleId: 'f3000000-0000-4000-8000-000000000001',
-      kind: 'CASE',
+      kind: 'KNOWLEDGE',
       title: '一台机器狗如何完成园区夜间巡逻',
       author: { kind: 'PROVIDER', organizationId: 'f2000000-0000-4000-8000-000000000001', name: '鹰眼智能巡检' },
       sponsored: false,

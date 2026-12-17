@@ -53,7 +53,7 @@ const ARTICLE: OpsArticle = {
   updatedAt: '2026-11-23T02:00:00Z',
 }
 
-describe('图文表单', () => {
+describe('知识表单', () => {
   it('从详情回填表单，再拼回同样的请求体（配图块只带图片字段）', () => {
     const form = articleForm(ARTICLE)
     expect(form.author).toEqual({ kind: 'PROVIDER', organizationId: EAGLE, organizationName: '鹰眼智能巡检', name: '' })
@@ -62,7 +62,7 @@ describe('图文表单', () => {
     form.blocks[1]!.imageUrl = ' https://media.example.com/ops-media/a.png '
     const request = articleRequest(form, ARTICLE.version)
     expect(request).toMatchObject({
-      kind: 'CASE',
+      kind: 'KNOWLEDGE',
       authorKind: 'PROVIDER',
       authorOrganizationId: EAGLE,
       authorName: null,
@@ -81,23 +81,20 @@ describe('图文表单', () => {
   it('平台作者写署名、不带机构；新建默认一段正文', () => {
     const form = articleForm()
     expect(form.blocks.map((block) => block.type)).toEqual(['PARAGRAPH'])
-    form.kind = 'KNOWLEDGE'
     form.author = { kind: 'PLATFORM', organizationId: EAGLE, organizationName: '', name: ' 东营城市运营中心 ' }
     form.blocks[0]!.text = '  第一段\n第二段 '
     expect(articleRequest(form, null)).toMatchObject({
-      authorKind: 'PLATFORM', authorOrganizationId: null, authorName: '东营城市运营中心', cityCode: null, version: null,
+      kind: 'KNOWLEDGE', authorKind: 'PLATFORM', authorOrganizationId: null, authorName: '东营城市运营中心', cityCode: null, version: null,
       blocks: [{ type: 'PARAGRAPH', text: '第一段\n第二段' }],
     })
   })
 
-  it('提交前挡住：案例要城市、不能平台发布，块的内容和类型要对上，提到的对象 ID 要对', () => {
+  it('平台可发布全国知识，提交时仍检查正文块和关联对象', () => {
     const form = articleForm()
     form.author = { kind: 'PLATFORM', organizationId: '', organizationName: '', name: '平台' }
     form.blocks = [emptyBlock('PARAGRAPH'), emptyBlock('FACTS'), emptyBlock('IMAGE')]
     form.refs = [{ key: 'r', type: 'PRODUCT', refId: 'not-a-uuid', title: '狗' }]
     expect(articleProblems(form)).toEqual([
-      '案例不能由平台发布，请选服务商或商家',
-      '案例要选城市',
       '第 1 块（段落）还没写内容',
       '第 2 块（要点表）至少要一条',
       '第 3 块（正文配图）要写替代文字（图片看不到时读出来的话）',
@@ -154,14 +151,14 @@ describe('接口拼法', () => {
     return { calls, api: createContentOpsApi(http) }
   }
 
-  it('三类内容各走自己的路径，上线带版本号和发布时间', async () => {
+  it('知识和视频各走自己的路径，上线带版本号和发布时间', async () => {
     const { calls, api } = recorder()
-    await api.articles({ keyword: ' 机器狗 ', kind: 'CASE', cityCode: '370500', status: '' }, 2, 10)
+    await api.articles({ keyword: ' 机器狗 ', cityCode: '370500', status: '' }, 2, 10)
     await api.publishArticle(ARTICLE.articleId, 2, '2026-11-25T09:30:00+08:00')
     await api.offlineVideo('v/1', 4)
-    await api.deleteDraft('videos', 't/1', 3)
+    await api.deleteContent('videos', 't/1', 3)
     expect(calls).toEqual([
-      ['GET', '/api/v1/ops/content/articles', { keyword: '机器狗', kind: 'CASE', cityCode: '370500', status: '', page: 2, size: 10 }],
+      ['GET', '/api/v1/ops/content/articles', { keyword: '机器狗', cityCode: '370500', status: '', page: 2, size: 10 }],
       ['POST', `/api/v1/ops/content/articles/${ARTICLE.articleId}/publish`, { version: 2, publishAt: '2026-11-25T09:30:00+08:00' }],
       ['POST', '/api/v1/ops/content/videos/v%2F1/offline', { version: 4 }],
       ['DELETE', '/api/v1/ops/content/videos/t%2F1', { query: { version: 3 } }],

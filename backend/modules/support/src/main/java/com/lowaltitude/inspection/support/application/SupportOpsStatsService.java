@@ -15,15 +15,19 @@ public class SupportOpsStatsService {
     public record Stats(long pendingFeedback, long conversationsAwaitingReply) {
     }
 
+    public long pendingFeedback() {
+        return mapper.pendingFeedback();
+    }
+
     @Transactional(readOnly = true)
     public Stats stats() {
         return new Stats(
-                mapper.pendingFeedback(),
+                pendingFeedback(),
                 mapper.conversationsAwaitingReply());
     }
 
     @Transactional(readOnly = true)
     public Stats stats(java.util.UUID operatorId) {
-        return new Stats(mapper.pendingFeedback(), mapper.mineAwaitingReply(operatorId));
+        return new Stats(pendingFeedback(), mapper.mineAwaitingReply(operatorId));
     }
 }

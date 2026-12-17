@@ -111,7 +111,7 @@ export function merchantActivityPrice(activity: MallMerchantActivity): { text: s
 }
 
 export const MERCHANT_CONTENT_KIND_LABELS: Record<MallMerchantContentKind, string> = {
-  CASE: '案例',
+  CASE: '知识',
   KNOWLEDGE: '知识',
   VIDEO: '视频',
 }

@@ -657,6 +657,10 @@ class AuthenticationSecurityIntegrationTest {
                 get("/api/v1/content/comments/" + comment),
                 // 1.6.0 用户发布视频：上传、投稿、我的发布、删除都要登录。
                 post("/api/v1/content/video-uploads"),
+                get("/api/v1/content/video-uploads/" + comment),
+                get("/api/v1/content/video-uploads/" + comment + "/preview.mp4"),
+                post("/api/v1/content/video-uploads/" + comment + "/save"),
+                delete("/api/v1/content/video-uploads/" + comment),
                 post("/api/v1/content/video-submissions"),
                 get("/api/v1/content/video-submissions/mine"),
                 delete("/api/v1/content/video-submissions/" + comment),
@@ -795,6 +799,9 @@ class AuthenticationSecurityIntegrationTest {
     @Test
     void opsRoutesNeedThePlatformRoleOfEachDesk() throws Exception {
         UUID organization = UUID.fromString("c1000000-0000-4000-8000-000000000001");
+        mockMvc.perform(get("/api/v1/ops/dashboard/pending"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
         for (var request : opsOperatorRoutes(organization)) {
             mockMvc.perform(request).andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));

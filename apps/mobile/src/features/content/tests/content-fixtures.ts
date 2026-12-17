@@ -6,7 +6,7 @@ export const CITY = '370500'
 export function articleCard(overrides: Partial<ContentArticleCard> = {}): ContentArticleCard {
   return {
     articleId: 'f3000000-0000-4000-8000-000000000001',
-    kind: 'CASE',
+    kind: 'KNOWLEDGE',
     title: '一台机器狗如何完成园区夜间巡逻',
     author: { kind: 'PROVIDER', organizationId: 'f2000000-0000-4000-8000-000000000001', name: '鹰眼智能巡检' },
     video: null,

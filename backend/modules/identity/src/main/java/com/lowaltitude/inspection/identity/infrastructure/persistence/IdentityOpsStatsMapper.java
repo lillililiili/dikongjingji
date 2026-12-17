@@ -81,7 +81,11 @@ public interface IdentityOpsStatsMapper {
     long newProviders(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to,
                       @Param("excluded") OpsStatsExclusion excluded);
 
-    @Select("SELECT COUNT(*) FROM identity_organization_qualification WHERE status = 'SUBMITTED'")
+    @Select("""
+            SELECT COUNT(*) FROM identity_organization_qualification q
+            JOIN identity_organization o ON o.id = q.organization_id
+            WHERE q.status = 'SUBMITTED'
+            """ + " AND " + OrganizationOnboardingMapper.MANAGED)
     long pendingQualifications();
 
     /** 名单里的账号：登录名完整匹配或以某个前缀开头。两个参数是逗号分隔的列表，空串表示没有。 */

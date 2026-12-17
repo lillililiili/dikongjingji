@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
 import { formatDateTime } from '@/core/ui/format'
@@ -16,6 +16,7 @@ import {
   type ProviderProfileFilters,
 } from './provider-profile-review-api'
 
+const route = useRoute()
 const router = useRouter()
 const api = createProviderProfileReviewApi(http)
 const list = usePagedList<OpsProviderProfileRow, ProviderProfileFilters>(
@@ -25,9 +26,11 @@ function open(row: OpsProviderProfileRow): void {
   void router.push({ name: 'provider-profile-review', params: { providerId: row.providerId } })
 }
 
-onMounted(() => {
-  void list.load()
-})
+watch(() => route.query, (query) => {
+  if (route.name !== 'provider-profile-reviews') return
+  list.filters.status = OPS_REVIEW_STATUS.find((option) => option.value === query.status)?.value ?? ''
+  void list.search()
+}, { immediate: true })
 </script>
 
 <template>

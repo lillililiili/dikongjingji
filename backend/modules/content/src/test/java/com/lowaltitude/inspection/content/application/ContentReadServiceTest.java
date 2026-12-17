@@ -90,15 +90,17 @@ class ContentReadServiceTest {
     }
 
     @Test
-    void caseAndKnowledgeChannelsFilterByKindAndPagesCount() {
+    void knowledgeIncludesLegacyArticlesWithoutDuplicatingThemAcrossPages() {
         assertThat(service.feed(DONGYING, "case", 1, 20).items()).extracting(ContentArticleCardView::kind)
                 .containsExactly(ContentArticleKind.CASE);
         ContentFeedView knowledge = service.feed(DONGYING, "KNOWLEDGE", 1, 1);
         assertThat(knowledge.items()).extracting(ContentArticleCardView::title)
                 .containsExactly("新手买无人机前，先弄清这 4 件事");
-        assertThat(knowledge.total()).isEqualTo(2);
+        assertThat(knowledge.total()).isEqualTo(3);
         assertThat(knowledge.hasMore()).isTrue();
-        assertThat(service.feed(DONGYING, "KNOWLEDGE", 2, 1).hasMore()).isFalse();
+        assertThat(service.feed(DONGYING, "KNOWLEDGE", 2, 1).items()).extracting(ContentArticleCardView::articleId)
+                .containsExactly(dogCase.id());
+        assertThat(service.feed(DONGYING, "KNOWLEDGE", 3, 1).hasMore()).isFalse();
         assertInvalid(() -> service.feed(DONGYING, "LIVE", 1, 20));
         assertInvalid(() -> service.feed(DONGYING, "CONTEST", 1, 20));
         assertInvalid(() -> service.feed("dongying", null, 1, 20));
@@ -182,7 +184,9 @@ class ContentReadServiceTest {
         assertThat(second.items()).extracting(ContentArticleCardView::title).containsExactly(dogCase.title());
         assertThat(second.hasMore()).isFalse();
         assertThat(service.feed(DONGYING, "VIDEO", "ai机器狗", 1, 20).total()).isEqualTo(1);
-        assertThat(service.feed(DONGYING, "KNOWLEDGE", "机器狗", 1, 20).items()).isEmpty();
+        assertThat(service.feed(DONGYING, "KNOWLEDGE", "机器狗", 1, 20).items())
+                .extracting(ContentArticleCardView::articleId).containsExactly(dogCase.id());
+        assertThat(service.feed(JINAN, "KNOWLEDGE", "机器狗", 1, 20).items()).isEmpty();
         assertThat(service.feed(DONGYING, "KNOWLEDGE", "这4件事", 1, 20).total()).isEqualTo(1);
         assertThat(service.feed(DONGYING, null, "%", 1, 20).total()).isZero();
         assertInvalid(() -> service.feed(DONGYING, null, " \t ", 1, 20));
@@ -392,7 +396,8 @@ class ContentReadServiceTest {
             List<ArticleRow> found = new ArrayList<>();
             for (int i = 0; i < articles.size(); i++) {
                 ArticleRow article = articles.get(i);
-                if (visible(cityCode, now).test(i) && (kind == null || article.kind().equals(kind))
+                if (visible(cityCode, now).test(i) && (kind == null || article.kind().equals(kind)
+                        || ("KNOWLEDGE".equals(kind) && "CASE".equals(article.kind())))
                         && (keyword == null || matches(article.title(), keyword) || matches(article.authorName(), keyword))) {
                     found.add(article);
                 }

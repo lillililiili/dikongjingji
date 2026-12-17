@@ -86,7 +86,7 @@ export function buildMenu(modules: readonly AdminModule[], accountRoles: readonl
 
 /**
  * 在全部可见分组里按最长路径前缀匹配当前路由所属的菜单项及其分组。
- * 例如 `/content/agreements`（系统设置 · 平台协议）不能被排在前面的 `/content`（发现内容 · 图文与视频）截胡。
+ * 例如 `/content/agreements`（系统设置 · 平台协议）不能被排在前面的 `/content`（发现内容 · 知识与视频）截胡。
  */
 export function matchMenuEntry(
   groups: readonly MenuGroupView[],

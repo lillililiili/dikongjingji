@@ -28,6 +28,10 @@ public class OpsIdentityStatsService {
                         long qualificationReviewedProviders, long newProviders, long pendingQualifications) {
     }
 
+    public long pendingQualifications() {
+        return mapper.pendingQualifications();
+    }
+
     @Transactional(readOnly = true)
     public Stats stats(OffsetDateTime from, OffsetDateTime to, OffsetDateTime previousFrom,
                        OpsStatsExclusion excluded) {
@@ -45,6 +49,6 @@ public class OpsIdentityStatsService {
                 mapper.providers(excluded),
                 mapper.qualificationReviewedProviders(excluded),
                 mapper.newProviders(from, to, excluded),
-                mapper.pendingQualifications());
+                pendingQualifications());
     }
 }

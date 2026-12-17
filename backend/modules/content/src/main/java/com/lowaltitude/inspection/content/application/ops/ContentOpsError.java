@@ -9,8 +9,8 @@ public enum ContentOpsError implements OpsError {
     PUBLISH_INCOMPLETE(422, OpsError.PUBLISH_INCOMPLETE, "上线前还有必填项没填"),
     /** 城市不在平台城市目录里。 */
     CITY_UNKNOWN(422, "OPS_CITY_UNKNOWN", "城市不在平台城市目录里"),
-    /** 作者不是在用的服务商类机构，或者案例写了平台署名。 */
-    AUTHOR_INVALID(422, "OPS_CONTENT_AUTHOR_INVALID", "作者要是在用的服务商或商家；案例不能由平台发布"),
+    /** 作者不是在用的服务商类机构。 */
+    AUTHOR_INVALID(422, "OPS_CONTENT_AUTHOR_INVALID", "请选择在用的服务商或商家"),
     /** 作者的资质没审核通过（身份迁移 V013 的 listing_suspended）。 */
     AUTHOR_NOT_QUALIFIED(409, "OPS_CONTENT_AUTHOR_NOT_QUALIFIED", "作者的资质还没审核通过，暂时不能上线"),
     /** 状态不允许这个操作（下线没上线的、上线已上线的）。 */

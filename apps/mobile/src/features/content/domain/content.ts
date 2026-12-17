@@ -1,6 +1,6 @@
 // Article and video references resolve through their own modules by type and stable ID.
 
-export type ContentArticleKind = 'CASE' | 'KNOWLEDGE' | 'VIDEO'
+export type ContentArticleKind = 'KNOWLEDGE' | 'VIDEO'
 
 // USER：用户自己发的视频（1.6.0，先审后发），没有机构，不能关注、没有主页。
 export type ContentAuthorKind = 'PROVIDER' | 'MERCHANT' | 'PLATFORM' | 'USER'
@@ -8,8 +8,7 @@ export type ContentAuthorKind = 'PROVIDER' | 'MERCHANT' | 'PLATFORM' | 'USER'
 // The content channels of the server.
 export type ContentFeedChannel = 'RECOMMEND' | 'CASE' | 'KNOWLEDGE' | 'VIDEO'
 
-// The tabs of the discover page. 直播 was removed on 2026-12-15 and the 案例 tab with it: case
-// articles still come in 推荐 (and the server still answers channel CASE for older builds).
+// Only legacy clients request CASE. Display those articles as knowledge.
 export type DiscoverChannel = Exclude<ContentFeedChannel, 'CASE'>
 
 export const DISCOVER_CHANNELS: readonly DiscoverChannel[] = ['RECOMMEND', 'VIDEO', 'KNOWLEDGE']

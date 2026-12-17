@@ -6,7 +6,7 @@ import { testAdmin, testApi, testMobile } from './support/test-stack'
 const editors = [
   { name: '活动', path: '/activities', id: 'activityId', label: '活动名称', child: '新增场次' },
   { name: '场馆', path: '/venues', id: 'venueId', label: '场馆名称', child: '新增设备' },
-  { name: '图文', path: '/content/articles', id: 'contentId', label: '标题' },
+  { name: '知识', path: '/content/articles', id: 'contentId', label: '标题' },
   { name: '视频', path: '/content/videos', id: 'contentId', label: '标题' },
 ] as const
 

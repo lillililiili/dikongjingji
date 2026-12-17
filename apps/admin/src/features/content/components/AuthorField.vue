@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 作者 / 发布方：服务商、商家选机构，平台写署名。allowPlatform 为 false 时（案例）不能选平台。 */
+/** 作者 / 发布方：服务商、商家选机构，平台写署名。 */
 import type { AuthorKind } from '../content-api'
 import { AUTHOR_KIND_LABELS, type AuthorForm } from '../content-rules'
 
@@ -7,9 +7,8 @@ import OrganizationPicker from './OrganizationPicker.vue'
 
 const props = withDefaults(defineProps<{
   modelValue: AuthorForm
-  allowPlatform?: boolean
   disabled?: boolean
-}>(), { allowPlatform: true, disabled: false })
+}>(), { disabled: false })
 
 const emit = defineEmits<{
   'update:modelValue': [value: AuthorForm]
@@ -29,7 +28,6 @@ function update(patch: Partial<AuthorForm>): void {
         v-for="kind in KINDS"
         :key="kind"
         :value="kind"
-        :disabled="kind === 'PLATFORM' && !allowPlatform"
       >
         {{ AUTHOR_KIND_LABELS[kind] }}
       </el-radio-button>

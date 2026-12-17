@@ -214,7 +214,7 @@ class ImportValidatorTest {
                         "A1,1,PRODUCT,OLD-P,提到的商品", "A1,2,PRODUCT,NEW-P,没导入过的商品"));
 
         assertThat(result.issues()).extracting(Issue::fileName, Issue::line, Issue::column).containsExactlyInAnyOrder(
-                tuple("07-articles.csv", 2, "author_kind"),
+                tuple("07-articles.csv", 2, "kind"),
                 tuple("07-articles.csv", 2, "published_at"),
                 tuple("07-articles.csv", 3, "sponsored"),
                 tuple("07-articles.csv", 3, "video_duration_seconds"),

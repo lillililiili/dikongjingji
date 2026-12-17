@@ -47,8 +47,12 @@ public interface ContentMapper {
               AND a.kind <> 'VIDEO'
             """;
 
+    /** 历史 CASE 保留原标识和可见范围，参与知识搜索、排序和互动。 */
+    String KNOWLEDGE = "a.kind IN ('KNOWLEDGE', 'CASE')";
+
     String FEED = "WHERE " + VISIBLE + """
-              AND (CAST(#{kind} AS varchar) IS NULL OR a.kind = #{kind})
+              AND (CAST(#{kind} AS varchar) IS NULL OR a.kind = #{kind}
+                 OR (#{kind} = 'KNOWLEDGE' AND a.kind = 'CASE'))
               AND (CAST(#{keyword} AS varchar) IS NULL
                    OR strpos(lower(regexp_replace(a.title, '[[:space:]]+', '', 'g')), #{keyword}) > 0
                    OR strpos(lower(regexp_replace(a.author_name, '[[:space:]]+', '', 'g')), #{keyword}) > 0)

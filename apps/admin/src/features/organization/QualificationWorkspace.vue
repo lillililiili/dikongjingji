@@ -6,6 +6,7 @@ import { http } from '@/core/http'
 import { errorMessage } from '@/core/http/api-error'
 import { formatDateTime, formatBytes } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 import type { OwnOrganization } from '../organization-self/organization-self-api'
 import { qualificationStatus, type OpsAttachment, type OpsOrganizationDetail, type QualificationDraft, type ReviewDecision } from './organization-api'
 import { attachmentProblem, qualificationRules } from './organization-rules'
@@ -82,6 +83,9 @@ async function act<T extends OwnOrganization>(action: () => Promise<T>, success:
   try {
     const next = await action()
     if (run !== generation) return
+    if ((reviewPage.value || assisting.value) && next.organization.qualificationStatus !== state.value) {
+      refreshPendingNotices()
+    }
     if (!reviewPage.value) apply(next, keepFields)
     decision.value = null
     ElMessage.success(success)

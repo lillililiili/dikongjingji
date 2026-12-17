@@ -59,6 +59,7 @@ class ContentOpsServiceImportTest {
                 ContentImport.Written::targetId, ContentImport.Written::created)
                 .containsExactly(tuple("A1", ARTICLE, true));
         OpsArticleView view = service.article(ARTICLE);
+        assertThat(view.kind().name()).isEqualTo("KNOWLEDGE");
         assertThat(view.status()).isEqualTo(OpsContentStatus.PUBLISHED);
         assertThat(view.publishedAt()).isEqualTo(PUBLISHED.withOffsetSameInstant(ZoneOffset.UTC));
         assertThat(view.version()).isZero();

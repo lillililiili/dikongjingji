@@ -35,6 +35,16 @@ function rememberSession(ids: Set<string>, token: string) {
   if (payload.sid) ids.add(payload.sid)
 }
 
+async function openFromBell(page: Page, shop: string, key: string, queue: string) {
+  await page.getByTestId('header-message-bell').click()
+  const pending = page.getByTestId('ops-notice-' + key)
+  await expect(pending).toBeVisible()
+  await pending.click()
+  await expect(page).toHaveURL(admin + queue)
+  const row = page.locator('.el-table__row').filter({ hasText: shop })
+  await row.getByRole('button', { name: key === 'qualificationReviews' ? '审核资料' : '审核', exact: true }).click()
+}
+
 test('商家入驻审核后上架，资质变更时 H5 隐藏商品与商家，重新审核自动恢复，下架后不能购买', async ({ browser, page, request, baseURL }) => {
   test.setTimeout(180_000)
   const operatorPassword = process.env.DEV_OPERATOR_PASSWORD
@@ -121,9 +131,11 @@ test('商家入驻审核后上架，资质变更时 H5 隐藏商品与商家，�
     expect((await request.get(`${API}/api/v1/mall/products/${productId}?cityCode=${CITY}`)).status()).toBe(404)
     expect((await request.get(`${API}/api/v1/mall/merchants/${organizationId}?cityCode=${CITY}`)).status()).toBe(404)
 
-    await operatorPage.goto(`${admin}/organizations/${organizationId}/qualification/review`)
+    await operatorPage.goto(admin + '/')
     const platformHeaders = await signIn(operatorPage, 'dev-operator', operatorPassword!)
     rememberSession(ids, platformHeaders.Authorization.slice('Bearer '.length))
+    await openFromBell(operatorPage, shop, 'qualificationReviews', '/organizations?qualificationStatus=SUBMITTED')
+    await expect(operatorPage).toHaveURL(`${admin}/organizations/${organizationId}`)
     await operatorPage.getByRole('button', { name: '审核通过', exact: true }).click()
     await operatorPage.getByRole('button', { name: '确认通过' }).click()
     await expect(operatorPage.getByTestId('qualification-status')).toHaveText('已通过')
@@ -178,7 +190,8 @@ test('商家入驻审核后上架，资质变更时 H5 隐藏商品与商家，�
       await mobile.goto(publicShop)
       await expect(mobile.getByTestId('mall-merchant-name')).toHaveText(shop)
       await expect(mobile.getByTestId('mall-merchant')).not.toContainText(entity)
-      await operatorPage.goto(`${admin}/merchant-profiles/${latest.submissionId}`)
+      await openFromBell(operatorPage, shop, 'merchantProfileReviews', '/merchant-profiles?status=SUBMITTED')
+      await expect(operatorPage).toHaveURL(`${admin}/merchant-profiles/${latest.submissionId}`)
       await operatorPage.getByRole('button', { name: '审核通过', exact: true }).click()
       await confirm(operatorPage, '审核通过')
       await expect(operatorPage.locator('.el-descriptions').first()).toContainText('已通过')
@@ -200,7 +213,8 @@ test('商家入驻审核后上架，资质变更时 H5 隐藏商品与商家，�
       await merchant.getByRole('button', { name: '提交审核' }).click()
       await confirm(merchant, '提交审核')
       await expect(merchant.locator('.status')).toContainText('待审核')
-      await operatorPage.goto(`${admin}/provider-profiles/${organizationId}`)
+      await openFromBell(operatorPage, shop, 'providerProfileReviews', '/provider-profiles?status=PENDING')
+      await expect(operatorPage).toHaveURL(`${admin}/provider-profiles/${organizationId}`)
       await operatorPage.getByRole('button', { name: '审核通过', exact: true }).click()
       await confirm(operatorPage, '审核通过')
       await expect(operatorPage.locator('.status')).toContainText('已通过')

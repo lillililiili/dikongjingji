@@ -15,6 +15,8 @@ import java.util.UUID;
 import com.lowaltitude.inspection.activity.application.ActivityOpsStatsService;
 import com.lowaltitude.inspection.application.city.CityOperationsService;
 import com.lowaltitude.inspection.application.reservation.InspectionOpsStatsService;
+import com.lowaltitude.inspection.content.application.ContentVideoSubmissionService;
+import com.lowaltitude.inspection.content.application.KnowledgeSubmissionService;
 import com.lowaltitude.inspection.course.application.CourseOpsStatsService;
 import com.lowaltitude.inspection.experience.application.ExperienceOpsStatsService;
 import com.lowaltitude.inspection.identity.application.account.OpsIdentityStatsService;
@@ -25,9 +27,10 @@ import com.lowaltitude.inspection.proservice.application.ProServiceOpsStatsServi
 import com.lowaltitude.inspection.support.application.SupportOpsStatsService;
 import com.lowaltitude.inspection.trade.application.OpsOrderLookupService.OpsOrderSource;
 import com.lowaltitude.inspection.trade.application.OpsTradeStatsService;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 运营端首页“经营概览”（契约 contracts/openapi-ops-dashboard.yaml 1.1.0）。各模块只出自己表里的汇总数，这里按统计期
+ * 运营端首页“经营概览”（契约 contracts/openapi-ops-dashboard.yaml）。各模块只出自己表里的汇总数，这里按统计期
  * （北京时间自然日，到今天为止）算好区间交给它们，再拼成一张：每日序列补齐没有数的日子，城市编码换成城市名。
  * 配置里的测试账号、测试机构先由身份模块解析成 ID，再交给各模块排除；待处理和开通城市不排除。
  */
@@ -46,6 +49,8 @@ public class OpsDashboardService {
     private final ExperienceOpsStatsService experience;
     private final CourseOpsStatsService course;
     private final SupportOpsStatsService support;
+    private final KnowledgeSubmissionService knowledge;
+    private final ContentVideoSubmissionService video;
     private final CityOperationsService cities;
     private final Clock clock;
 
@@ -54,6 +59,7 @@ public class OpsDashboardService {
                                InspectionOpsStatsService inspection, ProServiceOpsStatsService proService,
                                ActivityOpsStatsService activity, ExperienceOpsStatsService experience,
                                CourseOpsStatsService course, SupportOpsStatsService support,
+                               KnowledgeSubmissionService knowledge, ContentVideoSubmissionService video,
                                CityOperationsService cities, Clock clock) {
         this.exclusions = exclusions;
         this.identity = identity;
@@ -65,6 +71,8 @@ public class OpsDashboardService {
         this.experience = experience;
         this.course = course;
         this.support = support;
+        this.knowledge = knowledge;
+        this.video = video;
         this.cities = cities;
         this.clock = clock;
     }
@@ -104,6 +112,24 @@ public class OpsDashboardService {
 
     public record TodoView(long qualificationReviews, long merchantProfileReviews, long providerProfileReviews,
                            long pendingFeedback, long conversationsAwaitingReply, long refundFailedOrders) {
+    }
+
+    public record PendingView(long knowledgeReviews, long videoReviews, long qualificationReviews,
+                              long merchantProfileReviews, long providerProfileReviews, long pendingFeedback,
+                              long refundFailedOrders) {
+    }
+
+    /** 铃铛只查询当前账号有权处理的队列，客服会话未读数仍由实时消息通道提供。 */
+    @Transactional(readOnly = true)
+    public PendingView pending(boolean operator, boolean supportAgent) {
+        return new PendingView(
+                operator ? knowledge.pendingForReview() : 0,
+                operator ? video.pendingForReview() : 0,
+                operator ? identity.pendingQualifications() : 0,
+                operator ? mall.pendingMerchantProfiles() : 0,
+                operator ? proService.pendingProviderProfiles() : 0,
+                supportAgent ? support.pendingFeedback() : 0,
+                trade.refundFailedOrders());
     }
 
     public record OpsDashboardView(OffsetDateTime generatedAt, int days, LocalDate fromDate, LocalDate toDate,

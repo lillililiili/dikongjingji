@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   Aim,
-  Bell,
   ChatDotRound,
   Expand,
   Fold,
@@ -27,6 +26,7 @@ import { useLayoutStore } from '@/core/layout/layout-store'
 import { buildBreadcrumbs, buildMenu, matchMenuEntry, type MenuGroupKey } from '@/core/navigation/module'
 import { confirmAction } from '@/core/ui/feedback'
 import { useNarrowScreen } from '@/core/ui/use-narrow-screen'
+import OpsNoticeBell from '@/features/ops-notices/OpsNoticeBell.vue'
 import { provideDeskNotice } from '@/features/support-desk/desk-unread-notice'
 import { provideReception } from '@/features/support-desk/reception-presence'
 import { ADMIN_MODULES } from '@/modules'
@@ -44,21 +44,7 @@ provideReception(() => session.roles)
 const layout = useLayoutStore()
 const route = useRoute()
 const router = useRouter()
-const deskNotice = provideDeskNotice(() => session.roles, () => route.path)
-
-const bellTooltip = computed(() => {
-  if (!deskNotice.target) return '暂无未读消息'
-  if (deskNotice.unreadCount.value > 0) {
-    return `${deskNotice.target.label}：有 ${deskNotice.unreadCount.value} 条未读消息，点击查看`
-  }
-  return `${deskNotice.target.label}（暂无未读消息）`
-})
-
-function openMessages(): void {
-  if (deskNotice.target && route.path !== deskNotice.target.path) {
-    void router.push(deskNotice.target.path)
-  }
-}
+const deskNotice = provideDeskNotice(() => session.roles, () => route.path, undefined, () => route.query.scope)
 
 const narrow = useNarrowScreen()
 const sidebarCollapsed = computed(() => narrow.value || layout.sidebarCollapsed)
@@ -227,24 +213,7 @@ async function logout(): Promise<void> {
         </div>
 
         <div class="layout__header-right">
-          <button
-            type="button"
-            class="layout__icon-btn layout__bell-btn"
-            :class="{ 'has-unread': deskNotice.unreadCount.value > 0 }"
-            data-testid="header-message-bell"
-            :title="bellTooltip"
-            :aria-label="bellTooltip"
-            @click="openMessages"
-          >
-            <el-icon :size="17"><Bell /></el-icon>
-            <span
-              v-if="deskNotice.badgeText.value"
-              class="layout__bell-badge"
-              data-testid="header-message-badge"
-            >
-              {{ deskNotice.badgeText.value }}
-            </span>
-          </button>
+          <OpsNoticeBell :roles="session.roles" :desk="deskNotice" @refresh-page="layout.triggerRefresh" />
 
           <button type="button" class="layout__icon-btn" title="菜单搜索 (Ctrl+K)" @click="layout.searchOpen = true">
             <el-icon :size="16"><Search /></el-icon>
@@ -561,38 +530,6 @@ async function logout(): Promise<void> {
 .layout__icon-btn:hover {
   background: #f5f7fa;
   color: var(--el-color-primary);
-}
-
-.layout__bell-btn {
-  position: relative;
-  margin-right: 2px;
-}
-
-.layout__bell-btn.has-unread {
-  color: #1f2329;
-}
-
-.layout__bell-badge {
-  position: absolute;
-  top: 1px;
-  right: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: #f5222d;
-  color: #ffffff;
-  font-size: 10.5px;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  box-shadow: 0 0 0 1.5px #ffffff, 0 2px 5px rgba(245, 34, 45, 0.32);
-  box-sizing: border-box;
-  transform: translateX(22%);
-  pointer-events: none;
 }
 
 .layout__divider {

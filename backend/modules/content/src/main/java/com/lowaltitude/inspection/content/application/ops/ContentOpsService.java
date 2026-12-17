@@ -51,7 +51,7 @@ import com.lowaltitude.inspection.ops.common.OpsText;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 运营端“发现内容”（S3-1，契约 contracts/openapi-ops-content.yaml 2.0.0）：图文（案例、知识）、视频的录入、
+ * 运营端“发现内容”（S3-1，契约 contracts/openapi-ops-content.yaml 2.0.0）：知识、视频的录入、
  * 上线和下线。只给平台运营（角色由控制器检查）。
  *
  * <ul>
@@ -130,7 +130,9 @@ public class ContentOpsService {
     public OpsContentPageView articles(String keyword, String kind, String cityCode, String status, int page,
                                        int size) {
         OpsArticleKind parsed = OpsText.optionalEnum(OpsArticleKind.class, kind, "kind");
-        return contentPage(false, parsed == null ? null : parsed.name(), keyword, cityCode, status, page, size);
+        // 知识包含所有非视频记录。旧工作台仍可单独查询尚未编辑的历史记录。
+        String legacyFilter = parsed == OpsArticleKind.CASE ? parsed.name() : null;
+        return contentPage(false, legacyFilter, keyword, cityCode, status, page, size);
     }
 
     @Transactional(readOnly = true)
@@ -355,11 +357,11 @@ public class ContentOpsService {
         }
         String title = OpsText.required(article.title(), MAX_TITLE, "title");
         OpsAuthorKind authorKind = OpsText.enumValue(OpsAuthorKind.class, article.authorKind(), "authorKind");
-        importedAuthor(authorKind, article.authorOrganizationId(), "CASE".equals(article.kind()));
+        importedAuthor(authorKind, article.authorOrganizationId());
         // 商家发布的一律是广告（V001 的约束），模板里填 false 也按 true 写。
         boolean sponsored = article.sponsored() || authorKind == OpsAuthorKind.MERCHANT;
         String city = blank(article.cityCode()) ? null : article.cityCode().strip();
-        if (city == null && !"KNOWLEDGE".equals(article.kind())) {
+        if (city == null && video) {
             throw new IllegalArgumentException("city is required");
         }
         OpsContentStatus status = OpsText.enumValue(OpsContentStatus.class, article.status(), "status");
@@ -383,7 +385,8 @@ public class ContentOpsService {
             caption = OpsText.optional(article.videoCaption(), MAX_VIDEO_CAPTION, "caption");
             tags = tags(article.videoTags());
         }
-        ArticleWrite write = new ArticleWrite(article.articleId(), article.kind(), title, authorKind.name(),
+        ArticleWrite write = new ArticleWrite(article.articleId(), video ? "VIDEO" : OpsArticleKind.KNOWLEDGE.name(),
+                title, authorKind.name(),
                 article.authorOrganizationId(), OpsText.required(article.authorName(), MAX_AUTHOR_NAME, "authorName"),
                 sponsored, city, OpsText.mediaUrl(article.coverUrl(), null, "coverUrl"), false, seconds,
                 orientation == null ? null : orientation.name(), playUrl, caption, tags, 0);
@@ -392,13 +395,10 @@ public class ContentOpsService {
                 article.mentions() == null ? List.of() : importedRefs(article.mentions()));
     }
 
-    /** 平台署名不带机构，服务商、商家必须带机构；案例不能由平台发布（和 V001 的约束一致）。 */
-    private static void importedAuthor(OpsAuthorKind kind, UUID organizationId, boolean caseArticle) {
+    /** 平台署名不带机构，服务商、商家必须带机构。 */
+    private static void importedAuthor(OpsAuthorKind kind, UUID organizationId) {
         if ((kind == OpsAuthorKind.PLATFORM) != (organizationId == null)) {
             throw new IllegalArgumentException("author organization does not match author kind");
-        }
-        if (caseArticle && kind == OpsAuthorKind.PLATFORM) {
-            throw new IllegalArgumentException("case article needs an organization author");
         }
     }
 
@@ -635,11 +635,11 @@ public class ContentOpsService {
     record ValidRef(OpsRefType type, UUID refId, String title) {
     }
 
-    record ValidArticle(OpsArticleKind kind, String title, OpsContentAuthorView author, String cityCode,
+    record ValidArticle(String title, OpsContentAuthorView author, String cityCode,
                         String coverUrl, boolean sample, List<OpsBlockView> blocks, List<ValidRef> refs) {
 
         ArticleWrite write(UUID id) {
-            return new ArticleWrite(id, kind.name(), title, author.kind().name(), author.organizationId(),
+            return new ArticleWrite(id, OpsArticleKind.KNOWLEDGE.name(), title, author.kind().name(), author.organizationId(),
                     author.name(), author.kind() == OpsAuthorKind.MERCHANT, cityCode, coverUrl, sample, null, null,
                     null, null, null, 0);
         }
@@ -660,16 +660,16 @@ public class ContentOpsService {
         if (draft == null) {
             throw new IllegalArgumentException("article is required");
         }
-        OpsArticleKind kind = OpsText.enumValue(OpsArticleKind.class, draft.kind(), "kind");
+        // 旧工作台仍可能传 CASE。校验原枚举后，所有图文统一以知识保存。
+        OpsText.enumValue(OpsArticleKind.class, draft.kind(), "kind");
         String title = OpsText.required(draft.title(), MAX_TITLE, "title");
-        OpsContentAuthorView author = author(draft.author(), kind == OpsArticleKind.CASE);
-        // 案例要有城市（城市里的服务商做的事）；知识可以不分城市。
-        String city = kind == OpsArticleKind.CASE ? requiredCity(draft.cityCode()) : optionalCity(draft.cityCode());
+        OpsContentAuthorView author = author(draft.author());
+        String city = optionalCity(draft.cityCode());
         String cover = OpsText.mediaUrl(draft.coverUrl(), current == null ? null : current.coverUrl(), "coverUrl");
         List<String> existingImages = current == null ? List.of() : reads.findBlocks(current.id()).stream()
                 .map(BlockRow::imageUrl).filter(java.util.Objects::nonNull).toList();
         List<OpsBlockView> blocks = blocks(draft.blocks(), existingImages);
-        return new ValidArticle(kind, title, author, city, cover, Boolean.TRUE.equals(draft.sample()), blocks,
+        return new ValidArticle(title, author, city, cover, Boolean.TRUE.equals(draft.sample()), blocks,
                 refs(draft.refs()));
     }
 
@@ -678,7 +678,7 @@ public class ContentOpsService {
             throw new IllegalArgumentException("video is required");
         }
         String title = OpsText.required(draft.title(), MAX_TITLE, "title");
-        OpsContentAuthorView author = author(draft.author(), false);
+        OpsContentAuthorView author = author(draft.author());
         String city = requiredCity(draft.cityCode());
         String cover = OpsText.mediaUrl(draft.coverUrl(), current == null ? null : current.coverUrl(), "coverUrl");
         Integer seconds = draft.durationSeconds();
@@ -699,9 +699,8 @@ public class ContentOpsService {
 
     /**
      * 作者：平台写署名（不带机构）；服务商、商家带机构 ID，必须是在用的服务商类机构，名称取机构名称的快照。
-     * caseArticle 为 true 时不能是平台（案例由服务商、商家发布）。
      */
-    private OpsContentAuthorView author(AuthorDraft draft, boolean caseArticle) {
+    private OpsContentAuthorView author(AuthorDraft draft) {
         if (draft == null) {
             throw new IllegalArgumentException("author is required");
         }
@@ -709,9 +708,6 @@ public class ContentOpsService {
         if (kind == OpsAuthorKind.PLATFORM) {
             if (draft.organizationId() != null) {
                 throw new IllegalArgumentException("platform author has no organization");
-            }
-            if (caseArticle) {
-                throw new OpsException(ContentOpsError.AUTHOR_INVALID);
             }
             return new OpsContentAuthorView(kind, null, OpsText.required(draft.name(), MAX_AUTHOR_NAME, "authorName"));
         }

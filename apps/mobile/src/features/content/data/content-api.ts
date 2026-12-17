@@ -37,7 +37,7 @@ interface VideoSummaryDto {
 
 interface ArticleCardDto {
   articleId: string
-  kind: ContentArticleKind
+  kind: ContentArticleKind | 'CASE'
   title: string
   author: AuthorDto
   // 1.2.0; older answers (and test stubs) leave it out.
@@ -120,7 +120,7 @@ export function toAuthor(dto: AuthorDto): ContentAuthor {
 export function toContentArticleCard(dto: ArticleCardDto): ContentArticleCard {
   return {
     articleId: dto.articleId,
-    kind: dto.kind,
+    kind: dto.kind === 'CASE' ? 'KNOWLEDGE' : dto.kind,
     title: dto.title,
     author: toAuthor(dto.author),
     video: dto.kind === 'VIDEO' ? toVideoSummary(dto.video) : null,

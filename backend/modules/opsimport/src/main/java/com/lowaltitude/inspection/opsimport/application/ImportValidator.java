@@ -545,15 +545,12 @@ final class ImportValidator {
         for (Row article : articles) {
             String kind = article.get("kind");
             String author = article.get("author_kind");
-            if ("CASE".equals(kind) && "PLATFORM".equals(author)) {
-                cell(article, "author_kind", "案例只能是服务商或商家发的");
-            }
             publisher(article, "author_kind", "author_organization_code");
             if ("MERCHANT".equals(author) && ok(article, "sponsored") && !article.bool("sponsored")) {
                 cell(article, "sponsored", "商家内容必须是 true（标“广告”）");
             }
-            if (!"KNOWLEDGE".equals(kind) && ok(article, "kind") && !article.has("city_code")) {
-                cell(article, "city_code", "知识以外要填城市");
+            if ("VIDEO".equals(kind) && ok(article, "kind") && !article.has("city_code")) {
+                cell(article, "city_code", "视频要填城市");
             }
             if (article.has("city_code")) {
                 requireCity(article, "city_code");

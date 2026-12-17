@@ -104,6 +104,10 @@ public class KnowledgeSubmissionService {
         return page(requireAccount(actor), null, page, size);
     }
 
+    public long pendingForReview() {
+        return mapper.count(null, PENDING.name());
+    }
+
     @Transactional(readOnly = true)
     public Page reviewList(String status, int page, int size) {
         String code = status == null || status.isBlank() ? null

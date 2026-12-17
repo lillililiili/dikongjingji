@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { FormInstance, FormRules } from 'element-plus'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import { http } from '@/core/http'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
@@ -9,6 +10,7 @@ import { maxChars, required } from '@/core/ui/form-rules'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
 import { usePagedList } from '@/core/ui/use-paged-list'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import {
   createFeedbackApi,
@@ -23,6 +25,7 @@ import {
   type OpsFeedbackPage,
 } from './feedback-api'
 
+const route = useRoute()
 const api = createFeedbackApi(http)
 const list = usePagedList<OpsFeedback, FeedbackFilters>((filters, page, size) => api.list(filters, page, size),
   { handleStatus: 'PENDING', source: '' })
@@ -88,12 +91,16 @@ async function submitHandle(): Promise<void> {
     showError(failure)
   } finally {
     busy.value = false
+    refreshPendingNotices()
   }
 }
 
-onMounted(() => {
-  void list.load()
-})
+watch(() => route.query, (query) => {
+  if (route.name !== 'feedback') return
+  list.filters.source = ''
+  list.filters.handleStatus = query.handleStatus === 'HANDLED' ? 'HANDLED' : 'PENDING'
+  void list.search()
+}, { immediate: true })
 </script>
 
 <template>

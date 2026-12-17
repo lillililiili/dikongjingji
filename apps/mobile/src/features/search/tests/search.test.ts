@@ -167,7 +167,7 @@ describe('search view (board MallSearch)', () => {
     expect(survey.demandUrl).toBe('/pages/demand/publish?type=SURVEY')
     expect(groups[2].rows[0].tag).toBe('培训')
     expect(groups[2].rows[0].price).toBe('询价')
-    expect(groups[3].rows[0].tag).toBe('案例')
+    expect(groups[3].rows[0].tag).toBe('知识')
     expect(groups[3].rows[0].url).toBe(`/pages/content/article?articleId=f3000000-0000-4000-8000-000000000001&cityCode=${CITY}`)
     expect(hasSearchResults(groups)).toBe(true)
     expect(hasSearchResults(groups.filter((group) => group.scope === 'VENUE'))).toBe(false)

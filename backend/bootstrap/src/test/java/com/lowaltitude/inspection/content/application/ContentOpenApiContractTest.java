@@ -57,6 +57,7 @@ class ContentOpenApiContractTest {
             Map.entry("ContentFollow", ContentFollowView.class),
             Map.entry("ContentVideoShareCode", ContentVideoShareCodeView.class),
             Map.entry("ContentShareCodeTarget", ContentShareCodeTargetView.class),
+            Map.entry("ContentVideoPreparation", com.lowaltitude.inspection.ops.media.VideoPreparations.View.class),
             Map.entry("ContentUpload", ContentVideoSubmissionController.ContentUploadView.class),
             Map.entry("ContentVideoSubmission", ContentVideoSubmissionView.class),
             Map.entry("ContentVideoSubmissionPage", ContentVideoSubmissionPageView.class),
@@ -98,7 +99,7 @@ class ContentOpenApiContractTest {
     void contractIsVersionTwoAndEveryRouteSaysWhoMayCallIt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("2.0.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("2.1.0");
         assertThat(root).doesNotContainKey("security");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .containsEntry("type", "http").containsEntry("scheme", "bearer");
@@ -123,6 +124,10 @@ class ContentOpenApiContractTest {
                 "PUT /api/v1/content/videos/{videoId}/share-code",
                 "GET /api/v1/content/share-codes/{code}",
                 "POST /api/v1/content/video-uploads",
+                "GET /api/v1/content/video-uploads/{jobId}",
+                "DELETE /api/v1/content/video-uploads/{jobId}",
+                "POST /api/v1/content/video-uploads/{jobId}/save",
+                "GET /api/v1/content/video-uploads/{jobId}/{asset}",
                 "POST /api/v1/content/video-submissions",
                 "GET /api/v1/content/video-submissions/mine",
                 "DELETE /api/v1/content/video-submissions/{submissionId}");
@@ -219,7 +224,9 @@ class ContentOpenApiContractTest {
                 if (path != null) {
                     String key = "path " + parameter.getName();
                     implemented.add(key);
-                    if (key.equals("path code")) {
+                    if (key.equals("path asset")) {
+                        assertThat(map(declared.get(key).get("schema"))).containsEntry("enum", List.of("preview.mp4", "cover.jpg"));
+                    } else if (key.equals("path code")) {
                         assertThat(map(declared.get(key).get("schema"))).containsEntry("pattern",
                                 "^" + ContentVideoService.SHARE_CODE.pattern() + "$");
                     } else {
@@ -269,6 +276,12 @@ class ContentOpenApiContractTest {
     @Test
     void everySuccessResponsePointsAtTheSchemaOfItsJavaType() {
         assertThat(operations()).allSatisfy(operation -> {
+            if (operation.path().endsWith("/{asset}")) {
+                var ok = map(map(declared(operation).get("responses")).get("200"));
+                assertThat(map(ok.get("content")).keySet()).containsExactlyInAnyOrder("video/mp4", "image/jpeg");
+                assertThat(operation.method().getGenericReturnType().getTypeName()).contains("org.springframework.core.io.Resource");
+                return;
+            }
             Class<?> body = operation.method().getReturnType();
             List<String> codes = List.of("200");
             if (body == ResponseEntity.class) {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import { http } from '@/core/http'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
@@ -8,6 +9,7 @@ import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
 import { useCityNames } from '@/core/ui/use-city-names'
 import { usePagedList } from '@/core/ui/use-paged-list'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import SubmissionMedia from './SubmissionMedia.vue'
 import {
@@ -25,6 +27,7 @@ import {
   type VideoReviewFilters,
 } from './video-review-api'
 
+const route = useRoute()
 const video = createVideoReviewApi(http)
 const knowledge = createKnowledgeReviewApi(http)
 const apiFor = (item: ReviewItem) => 'body' in item ? knowledge : video
@@ -59,6 +62,7 @@ async function act(item: ReviewItem, action: () => Promise<unknown>, done: strin
     return reviewIsStale(failure)
   } finally {
     busy.value = ''
+    if (item.status === 'PENDING') refreshPendingNotices()
     await list.load()
   }
 }
@@ -94,9 +98,12 @@ async function remove(item: ReviewItem): Promise<void> {
   if (ok) await act(item, () => apiFor(item).remove(item.submissionId), '下线')
 }
 
-onMounted(() => {
-  void list.load()
-})
+watch(() => route.query, (query) => {
+  if (route.name !== 'video-reviews') return
+  list.filters.kind = query.kind === 'KNOWLEDGE' ? 'KNOWLEDGE' : 'VIDEO'
+  list.filters.status = VIDEO_REVIEW_STATUS_OPTIONS.find((option) => option.value === query.status)?.value ?? ''
+  void list.search()
+}, { immediate: true })
 </script>
 
 <template>
@@ -216,8 +223,9 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.review-article { max-height: 66vh; overflow-y: auto; }
-.review-article p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.9; font-size: 16px; }
+/* 长文和配图共用弹窗正文的滚动区域。 */
+.review-article { display: flex; flex-direction: column; gap: 16px; }
+.review-article p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.9; font-size: 16px; }
 .video-review__title, .video-review__caption { overflow-wrap: anywhere; }
 
 .video-review__title {

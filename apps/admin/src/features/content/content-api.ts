@@ -2,8 +2,9 @@ import type { ApiClient } from '@/core/http/api-client'
 import type { PublishStatus } from '@/core/ops/ops-common'
 import type { Page } from '@/core/ui/use-paged-list'
 
-// 契约 contracts/openapi-ops-content.yaml 2.0.0：运营端“发现内容”（图文、视频）。
+// 契约 contracts/openapi-ops-content.yaml 2.0.0：运营端“发现内容”（知识、视频）。
 
+// 读取旧数据时兼容 CASE，新建和编辑统一提交 KNOWLEDGE。
 export type ArticleKind = 'CASE' | 'KNOWLEDGE'
 export type AuthorKind = 'PROVIDER' | 'MERCHANT' | 'PLATFORM'
 export type BlockType = 'PARAGRAPH' | 'HEADING' | 'FACTS' | 'STEPS' | 'LIST' | 'TIP' | 'NOTICE' | 'IMAGE'
@@ -109,7 +110,7 @@ export interface BlockRequest {
 }
 
 export interface ArticleRequest {
-  kind: ArticleKind
+  kind: 'KNOWLEDGE'
   title: string
   authorKind: AuthorKind
   authorOrganizationId: string | null
@@ -142,7 +143,6 @@ export interface VideoRequest {
 
 export interface ContentFilters {
   keyword: string
-  kind: ArticleKind | ''
   cityCode: string
   status: ContentStatus | ''
 }
@@ -152,11 +152,11 @@ export function createContentOpsApi(http: ApiClient) {
   const videos = '/api/v1/ops/content/videos'
   const id = (value: string) => encodeURIComponent(value)
   return {
-    deleteDraft: (collection: 'articles' | 'videos', contentId: string, version: number) =>
+    deleteContent: (collection: 'articles' | 'videos', contentId: string, version: number) =>
       http.delete<{ id: string }>(`/api/v1/ops/content/${collection}/${id(contentId)}`, { query: { version } }),
     articles(filters: ContentFilters, page: number, size: number): Promise<Page<OpsContentSummary>> {
       return http.get<Page<OpsContentSummary>>(articles, {
-        keyword: filters.keyword.trim(), kind: filters.kind, cityCode: filters.cityCode, status: filters.status, page, size,
+        keyword: filters.keyword.trim(), cityCode: filters.cityCode, status: filters.status, page, size,
       })
     },
     article: (articleId: string) => http.get<OpsArticle>(`${articles}/${id(articleId)}`),
@@ -167,7 +167,7 @@ export function createContentOpsApi(http: ApiClient) {
     offlineArticle: (articleId: string, version: number) =>
       http.post<OpsArticle>(`${articles}/${id(articleId)}/offline`, { version }),
 
-    videos(filters: Omit<ContentFilters, 'kind'>, page: number, size: number): Promise<Page<OpsContentSummary>> {
+    videos(filters: ContentFilters, page: number, size: number): Promise<Page<OpsContentSummary>> {
       return http.get<Page<OpsContentSummary>>(videos, {
         keyword: filters.keyword.trim(), cityCode: filters.cityCode, status: filters.status, page, size,
       })

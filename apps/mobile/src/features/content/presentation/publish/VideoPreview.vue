@@ -8,12 +8,17 @@ export default defineComponent({
     path: { type: String, required: true },
     duration: { type: String, required: true },
     disabled: Boolean,
+    remote: Boolean,
+    remotePoster: String,
+    pending: String,
+    problem: String,
   },
-  emits: ['frame', 'replace'],
+  emits: ['frame', 'replace', 'fallback', 'load', 'retry'],
   data() {
-    return { source: '', poster: '', loading: true, playing: false, failed: false }
+    return { source: '', poster: '', loading: !this.remote, playing: false }
   },
   mounted() {
+    if (this.remote) return
     this.source = this.path
     // #ifdef APP-PLUS
     if (!/^(file|content):/.test(this.path)) {
@@ -25,13 +30,21 @@ export default defineComponent({
     stopPlayback() { this.playing = false },
     receiveFrame(result: string) {
       this.loading = false
-      this.failed = result === 'error'
-      this.poster = this.failed ? '' : result
+      if (!result || result === 'error') {
+        this.$emit('fallback')
+        return
+      }
+      this.poster = result
       this.$emit('frame', this.poster)
+    },
+    play() {
+      if (this.disabled) return
+      if (this.remote && !this.path) this.$emit('load')
+      else this.playing = true
     },
     playbackError() {
       this.playing = false
-      this.failed = true
+      this.$emit('fallback')
     },
   },
 })
@@ -48,16 +61,20 @@ export default defineComponent({
       </button>
     </template>
     <template v-else>
-      <text v-if="loading" role="status">正在提取画面…</text>
-      <text v-else-if="failed" role="alert">无法播放此视频，请更换视频或转为 H.264 格式</text>
+      <text v-if="pending || loading" role="status">{{ pending || '正在提取画面…' }}</text>
+      <view v-else-if="problem">
+        <text role="alert">{{ problem }}</text>
+        <button role="button" class="clip__retry" data-testid="video-publish-retry-preview"
+                :disabled="disabled" @click="$emit('retry')">重试</button>
+      </view>
       <button v-else role="button" class="clip__media clip__play" data-testid="video-publish-play"
               aria-label="播放预览" :disabled="disabled" :tabindex="disabled ? -1 : 0"
-              @keydown.enter.space.prevent="playing = !disabled" @click="playing = true">
-        <image v-if="poster" class="clip__media" data-testid="video-publish-poster" :src="poster" mode="aspectFill" />
+              @keydown.enter.space.prevent="play" @click="play">
+        <image v-if="remotePoster || poster" class="clip__media" data-testid="video-publish-poster" :src="remotePoster || poster" mode="aspectFill" />
         <view class="clip__icon"><LineIcon d="M7 4l13 8-13 8Z" color="#fff" fill="#fff" :size="24" /></view>
-        <text v-if="!poster" class="clip__hint">未提取到画面，可自选封面</text>
+        <text v-if="!poster && !remotePoster" class="clip__hint">未提取到画面，可自选封面</text>
       </button>
-      <text class="clip__time">{{ duration }}</text>
+      <text v-if="duration" class="clip__time">{{ duration }}</text>
       <button role="button" class="clip__replace" data-testid="video-publish-pick" aria-label="更换视频"
               :disabled="disabled" :tabindex="disabled ? -1 : 0"
               @keydown.enter.space.prevent="$emit('replace')" @click="$emit('replace')"><text>更换视频</text></button>
@@ -87,6 +104,7 @@ export default renderer
   font-size: 13px;
 }
 .clip button { margin: 0; padding: 0; background: transparent; line-height: 1.4; color: white; }
+.clip .clip__retry { font-size: 14px; padding: 8px; text-decoration: underline; }
 .clip button::after { border: none; }
 .clip button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
 .clip__media { position: absolute; inset: 0; width: 100%; height: 100%; }

@@ -7,6 +7,7 @@ import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 import { PROFILE_FIELDS, profileValue } from '@/features/provider-profile/provider-profile-api'
 
 import {
@@ -81,6 +82,7 @@ async function review(decision: ReviewDecision): Promise<void> {
     showError(failure)
   } finally {
     busy.value = false
+    refreshPendingNotices()
   }
 }
 

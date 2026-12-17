@@ -494,9 +494,9 @@ final class ImportTemplates {
             opt("detail", text(120)),
             opt("sort_order", SORT));
 
-    static final FileTemplate ARTICLES = file("07-articles", "案例、知识图文和视频", true,
+    static final FileTemplate ARTICLES = file("07-articles", "知识和视频", true,
             req("article_ref", REF),
-            req("kind", oneOf("CASE", "KNOWLEDGE", "VIDEO")),
+            req("kind", oneOf("KNOWLEDGE", "VIDEO")),
             req("title", text(60)),
             req("author_kind", oneOf("PLATFORM", "PROVIDER", "MERCHANT")),
             opt("author_organization_code", ORG_CODE),
@@ -512,7 +512,7 @@ final class ImportTemplates {
             req("status", oneOf("DRAFT", "PUBLISHED", "OFFLINE")),
             opt("published_at", dateTime()));
 
-    static final FileTemplate ARTICLE_BLOCKS = file("07b-article-blocks", "图文正文", false,
+    static final FileTemplate ARTICLE_BLOCKS = file("07b-article-blocks", "知识正文", false,
             req("article_ref", REF),
             opt("block_ref", REF),
             req("sort_order", SEQUENCE),

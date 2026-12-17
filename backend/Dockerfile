@@ -20,6 +20,15 @@ FROM eclipse-temurin:21-jre-jammy
 
 WORKDIR /app
 
+ARG UBUNTU_MIRROR
+RUN --mount=type=cache,target=/var/cache/apt/archives,sharing=locked \
+    sed -i "s|http://archive.ubuntu.com/ubuntu|${UBUNTU_MIRROR:-https://archive.ubuntu.com/ubuntu}|g; s|http://security.ubuntu.com/ubuntu|${UBUNTU_MIRROR:-https://security.ubuntu.com/ubuntu}|g" /etc/apt/sources.list \
+    && apt-get -o Acquire::Retries=3 update \
+    && apt-get -o Acquire::Retries=3 install -y --no-install-recommends ffmpeg \
+    && ffmpeg -hide_banner -encoders | grep -q 'libx264 ' \
+    && ffprobe -version \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --system spring \
     && useradd --system --gid spring --home-dir /app --shell /usr/sbin/nologin spring \
     && install -d -m 0750 -o spring -g spring /app/data/ops-media

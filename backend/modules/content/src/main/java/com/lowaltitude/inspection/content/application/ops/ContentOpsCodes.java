@@ -9,7 +9,7 @@ public final class ContentOpsCodes {
     private ContentOpsCodes() {
     }
 
-    /** 图文的两类：CASE 案例（服务商、商家发布，要有城市）；KNOWLEDGE 知识（可以不分城市）。视频走自己的接口。 */
+    /** 知识可以不分城市。CASE 仅用于兼容旧记录和旧请求。视频走自己的接口。 */
     public enum OpsArticleKind {
         CASE,
         KNOWLEDGE

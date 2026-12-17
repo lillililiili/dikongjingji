@@ -52,8 +52,7 @@ public class ContentFavoriteTargets {
 
     private static String tag(ContentArticleKind kind) {
         return switch (kind) {
-            case CASE -> "案例";
-            case KNOWLEDGE -> "知识";
+            case CASE, KNOWLEDGE -> "知识";
             case VIDEO -> "视频";
         };
     }

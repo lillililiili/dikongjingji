@@ -58,6 +58,31 @@ describe('顶栏全局未读消息提醒', () => {
     expect(resolveDeskNoticeTarget(['LIVE_HOST'])).toBeNull()
   })
 
+  it('切到待接入时保持我的接待未读数，回到我的接待复用列表统计', async () => {
+    const scope = ref('MINE')
+    const get = vi.fn(async () => ({ unreadCount: 7 }))
+    const client = { get, post: vi.fn(async () => ({ ticket: 'test' })) } as unknown as ApiClient
+    const wrapper = mount(defineComponent({
+      setup() {
+        const desk = provideDeskNotice(() => ['PLATFORM_SUPPORT'], () => '/support/conversations', client, () => scope.value)
+        desk.setUnread(3)
+        return { count: desk.unreadCount }
+      },
+      template: '<span>{{ count }}</span>',
+    }))
+    await flushPromises()
+    expect(wrapper.text()).toBe('3')
+    expect(get).not.toHaveBeenCalled()
+    scope.value = 'WAITING'
+    await flushPromises()
+    expect(wrapper.text()).toBe('7')
+    expect(get).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ scope: 'MINE' }))
+    scope.value = 'MINE'
+    await flushPromises()
+    expect(get).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
+  })
+
   it('在非会话页登录后自动同步未读红点数字（超过 99 显示 99+），并与会话页共享同一条 WebSocket', async () => {
     let serverUnread = 4
     const client = {

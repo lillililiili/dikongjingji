@@ -9,7 +9,7 @@ info:
     1.2.0（2026-12-01）：运营可删除从未上线、没有业务引用的草稿。列表返回 deletable，删除保留操作记录并阻止原 ID 再导入。
     1.1.0（2026-11-30）：改动记录的 action 加 IMPORT（批量导入 CONTENT 类写入的图文、视频，导入契约 1.1.0）。
 
-    1.0.0（S3-1 第三部分，docs/redesign/08-后续开发计划.md §2、§5 D11）：Web 运营端“发现内容”——图文（案例、知识）、
+    1.0.0（S3-1 第三部分，docs/redesign/08-后续开发计划.md §2、§5 D11）：Web 运营端“发现内容”——知识、
     视频的录入、上线和下线。App 读取走公开接口（openapi-content.yaml 2.0.0）。
 
     Every route needs a login (bearer JWT) with the PLATFORM_OPERATOR role; other roles (PLATFORM_SUPPORT included) get 403
@@ -23,9 +23,9 @@ info:
     - 上线时定发布时间 publishAt（不填为现在；可以定在以后，最远一年，到了时间 App 才看得到；早于现在 5 分钟以上 400）。
       已上线的不能再上线（409 OPS_CONTENT_STATUS_CONFLICT，要改时间先下线）；下线保留原发布时间；下线的可以再上线。
     - 作者：PROVIDER 服务商、MERCHANT 商家带 authorOrganizationId（必须是身份模块里在用的服务商类机构，名称取机构
-      名称的快照），PLATFORM 平台写署名 authorName、不带机构。商家发布的一律是广告（sponsored）。案例不能由平台发布，
-      机构不合格都是 422 OPS_CONTENT_AUTHOR_INVALID。城市取平台城市目录（6 位编码），不在目录里 422 OPS_CITY_UNKNOWN；
-      案例、视频必须有城市，知识可以不分城市。
+      名称的快照），PLATFORM 平台写署名 authorName、不带机构。商家发布的一律是广告（sponsored）。
+      机构不合格返回 422 OPS_CONTENT_AUTHOR_INVALID。城市取平台城市目录（6 位编码），不在目录里 422 OPS_CITY_UNKNOWN；
+      视频必须有城市，知识可以不分城市。
     - 正文块（按顺序，最多 40 块）：PARAGRAPH 段落、TIP 提示、NOTICE 文末说明带 text（≤500 字，可换行）；HEADING 小标题带
       text（≤60 字）；FACTS 要点表、STEPS 步骤、LIST 条目带 1–20 条 items（标题 ≤60、说明 ≤200）；IMAGE 正文配图带
       imageAlt（替代文字，≤60 字，必填）、imageUrl（受控 https 地址，可以先空着，上线前必须有）、imageCaption（图注，≤60 字）。
@@ -47,7 +47,7 @@ paths:
   /api/v1/ops/content/articles:
     get:
       operationId: "listOpsContentArticles"
-      summary: "图文列表（案例、知识），最近修改的在前"
+      summary: "知识列表，最近修改的在前"
       security:
         - bearerAuth: []
       parameters:
@@ -541,7 +541,7 @@ components:
     Unprocessable:
       description: >-
         OPS_PUBLISH_INCOMPLETE：上线前还有必填项没填（details.missing）；OPS_CITY_UNKNOWN：城市不在平台城市目录里；
-        OPS_CONTENT_AUTHOR_INVALID：作者不是在用的服务商类机构，或者案例写了平台署名。
+        OPS_CONTENT_AUTHOR_INVALID：作者不是在用的服务商类机构。
       content:
         application/json:
           schema:
@@ -584,7 +584,7 @@ components:
       enum: [author, coverUrl, blocks, imageUrl, playUrl]
     OpsArticleKind:
       type: "string"
-      description: "CASE 案例（服务商、商家发布，要有城市）；KNOWLEDGE 知识（可以不分城市）"
+      description: "新建和编辑使用 KNOWLEDGE（知识）。兼容旧值 CASE，保存时转为 KNOWLEDGE。知识列表包含历史记录，旧客户端仍可用 CASE 筛选历史记录。"
       enum: [CASE, KNOWLEDGE]
     OpsAuthorKind:
       type: "string"
@@ -881,7 +881,7 @@ components:
         cityCode:
           type: ["string", "null"]
           pattern: "^[0-9]{6}$"
-          description: "案例必填，知识可以不填"
+          description: "知识可以不填，不填时全国展示"
         coverUrl:
           type: ["string", "null"]
           maxLength: 500

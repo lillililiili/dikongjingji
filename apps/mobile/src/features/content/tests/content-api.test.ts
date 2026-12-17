@@ -57,6 +57,7 @@ describe('content API', () => {
     expect(http.urls).toEqual([`/api/v1/content/feed?cityCode=${CITY}&channel=RECOMMEND&page=1&size=10`])
     expect(page.hasMore).toBe(false)
     expect(page).not.toHaveProperty('topics')
+    expect(page.items[0].kind).toBe('KNOWLEDGE') // Legacy CASE on the wire.
     expect(page.items[0].coverImage).toBeNull()
     expect(page.items[1]).toMatchObject({
       kind: 'KNOWLEDGE',

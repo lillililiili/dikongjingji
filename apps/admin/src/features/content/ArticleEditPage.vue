@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 图文（案例、知识）的新建和编辑：标题、作者、城市、封面、示例标记、正文块（含正文配图）、内容中提到；
+ * 知识的新建和编辑：标题、作者、城市、封面、示例标记、正文块（含正文配图）、内容中提到；
  * 上线（立即或定时）、下线。新建保存后跳到详情地址继续编辑。
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -20,7 +20,6 @@ import PublishDialog from './components/PublishDialog.vue'
 import RefsEditor from './components/RefsEditor.vue'
 import { createContentOpsApi, type OpsArticle } from './content-api'
 import {
-  ARTICLE_KIND_LABELS,
   LIMITS,
   MISSING_LABELS,
   articleForm,
@@ -62,7 +61,7 @@ async function save(): Promise<void> {
   const confirmed = await confirmAction({
     title: current ? '确认保存修改' : '确认新建草稿',
     message: current
-      ? (live ? '这篇图文已上线，保存后 App 上马上显示新内容；封面、正文等必填项要保持齐全。' : '保存修改，草稿在 App 上看不到。')
+      ? (live ? '这篇知识已上线，保存后 App 上马上显示新内容；封面、正文等必填项要保持齐全。' : '保存修改，草稿在 App 上看不到。')
       : '新建一篇草稿，上线前 App 上看不到。',
     confirmText: '保存',
     danger: live,
@@ -104,8 +103,8 @@ onMounted(() => {
 
 <template>
   <PageSection
-    :title="article?.title ?? (articleId ? '图文详情' : '新建图文')"
-    :description="article ? `${ARTICLE_KIND_LABELS[article.kind]} · ${article.author.name}${article.sponsored ? ' · 广告' : ''}` : '案例由服务商、商家发布；知识可以由平台发布、不分城市。'"
+    :title="article?.title ?? (articleId ? '知识详情' : '新建知识')"
+    :description="article ? `${article.author.name}${article.sponsored ? ' · 广告' : ''}` : '可由平台、服务商或商家发布。不选城市时在全国展示。'"
     traced
   >
     <template #actions>
@@ -132,20 +131,14 @@ onMounted(() => {
       </div>
 
       <el-form :disabled="editor.loading.value || editor.busy.value" label-width="96px" @submit.prevent>
-        <el-form-item label="类型" required>
-          <el-radio-group v-model="form.kind">
-            <el-radio-button value="CASE">案例</el-radio-button>
-            <el-radio-button value="KNOWLEDGE">知识</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
         <el-form-item label="标题" required>
           <el-input v-model="form.title" :maxlength="LIMITS.title" show-word-limit placeholder="比如“一台机器狗如何完成园区夜间巡逻”" />
         </el-form-item>
         <el-form-item label="作者" required>
-          <AuthorField v-model="form.author" :allow-platform="form.kind !== 'CASE'" />
+          <AuthorField v-model="form.author" />
         </el-form-item>
-        <el-form-item label="城市" :required="form.kind === 'CASE'">
-          <CityPicker v-model="form.cityCode" :placeholder="form.kind === 'CASE' ? '案例要选城市' : '不选为不分城市'" />
+        <el-form-item label="城市">
+          <CityPicker v-model="form.cityCode" placeholder="不选为全国" />
         </el-form-item>
         <el-form-item label="封面">
           <MediaField v-model="form.coverUrl" kind="IMAGE" />
@@ -158,7 +151,7 @@ onMounted(() => {
           <BlockEditor :blocks="form.blocks" />
         </el-form-item>
         <el-form-item label="内容中提到">
-          <RefsEditor :refs="form.refs" :city-code="form.cityCode" :city-required="form.kind === 'CASE'" />
+          <RefsEditor :refs="form.refs" :city-code="form.cityCode" />
         </el-form-item>
       </el-form>
     </div>

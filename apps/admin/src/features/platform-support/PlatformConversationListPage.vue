@@ -40,8 +40,10 @@ const queuePreviewOnly = computed(() => scope.value === 'WAITING' && !supervisor
 const queueSelection = computed(() => items.value.find(row => row.conversationId === selected.value))
 const deskNotice = useDeskNotice()
 const unread = computed(() => (last.value as DeskConversationPage | null)?.unreadCount)
-watch(unread, (count) => {
-  if (typeof count === 'number') deskNotice?.setUnread(count)
+watch(last, () => {
+  if (scope.value === deskNotice?.target?.scope && typeof unread.value === 'number') {
+    deskNotice.setUnread(unread.value)
+  }
 }, { immediate: true })
 const first = computed(() => items.value[0])
 const keyword = ref('')
