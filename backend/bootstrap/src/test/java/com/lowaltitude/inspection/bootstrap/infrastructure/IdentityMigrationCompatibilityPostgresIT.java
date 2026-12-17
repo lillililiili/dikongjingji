@@ -56,9 +56,12 @@ class IdentityMigrationCompatibilityPostgresIT {
                 """, String.class, through);
     }
 
-    private void installOldRelease(int through, boolean unknownChecksum) throws Exception {
+    // 用本次构建携带的迁移确定最后一个版本，虚拟的下一版不能与正式脚本重号。
+    private int installOldRelease(int through, boolean unknownChecksum) throws Exception {
+        int latest = 0;
         for (var resource : new PathMatchingResourcePatternResolver().getResources("classpath*:db/migration/identity/V*.sql")) {
             String canonical = resource.getFilename();
+            latest = Math.max(latest, Integer.parseInt(canonical.substring(1, canonical.indexOf("__"))));
             String filename = canonical;
             if (canonical.startsWith("V013__")) continue;
             if (canonical.startsWith("V014__")) filename = canonical.replace("V014__", "V013__");
@@ -73,11 +76,13 @@ class IdentityMigrationCompatibilityPostgresIT {
         }
         Flyway.configure().dataSource(source).table("flyway_history_identity").target(Integer.toString(through))
                 .locations("filesystem:" + scripts.toAbsolutePath()).load().migrate();
+        assertThat(latest).isGreaterThanOrEqualTo(21);
+        return latest;
     }
 
     @ParameterizedTest @ValueSource(ints = {13, 14, 15})
     void upgradesAReleasedPrefixWithoutChangingItsHistoryOrApplicantInformation(int through) throws Exception {
-        installOldRelease(through, false);
+        int latest = installOldRelease(through, false);
         var before = history(through);
         UUID reviewer = db.queryForObject("""
                 INSERT INTO identity_user(login_name,display_name,password_hash)
@@ -97,7 +102,9 @@ class IdentityMigrationCompatibilityPostgresIT {
                 VALUES ('historical-shop','既有经营机构','PROVIDER')
                 """);
 
-        assertThat(startup().migrate().migrationsExecuted).isEqualTo(20 - through);
+        assertThat(startup().migrate().migrationsExecuted).isEqualTo(latest - through);
+        assertThat(db.queryForObject("SELECT script FROM flyway_history_identity WHERE version='021'", String.class))
+                .isEqualTo("V021__provider_pilot_removal.sql");
         assertThat(history(through)).isEqualTo(before);
         assertThat(db.queryForObject("SELECT listing_suspended FROM identity_organization WHERE id=?", Boolean.class, shop)).isTrue();
         assertThat(db.queryForObject("SELECT signup_request_signature FROM identity_organization WHERE id=?", String.class, shop))
@@ -106,9 +113,9 @@ class IdentityMigrationCompatibilityPostgresIT {
                 Boolean.class)).isFalse();
         assertThat(db.queryForObject("SELECT script FROM flyway_history_identity WHERE version='016'", String.class))
                 .isEqualTo("V016__identity_listing_suspended.sql");
-        var after = history(16);
+        var after = history(latest);
         assertThat(startup().migrate().migrationsExecuted).isZero();
-        assertThat(history(16)).isEqualTo(after);
+        assertThat(history(latest)).isEqualTo(after);
     }
 
     @Test void emptyAndCanonicalDatabasesUseMainlineIdentityVersions() {
@@ -168,22 +175,24 @@ class IdentityMigrationCompatibilityPostgresIT {
     }
 
     @Test void laterSharedMigrationCanEvolveTheSchemaAndRestartOnTheLegacyLineage() throws Exception {
-        installOldRelease(15, false);
-        assertThat(startup().migrate().migrationsExecuted).isEqualTo(5);
+        int latest = installOldRelease(15, false);
+        assertThat(startup().migrate().migrationsExecuted).isEqualTo(latest - 15);
+        String next = String.format(java.util.Locale.ROOT, "%03d", latest + 1);
+        String script = "V" + next + "__test_evolve_session.sql";
         Path extraClasspath = scripts.resolve("shared-release");
         Path identity = Files.createDirectories(extraClasspath.resolve("db/migration/identity"));
-        Files.writeString(identity.resolve("V021__test_evolve_session.sql"),
+        Files.writeString(identity.resolve(script),
                 "ALTER TABLE identity_login_session RENAME COLUMN password_setup_until TO setup_until_v19;");
         var thread = Thread.currentThread();
         ClassLoader original = thread.getContextClassLoader();
         try (var future = new URLClassLoader(new URL[] {extraClasspath.toUri().toURL()}, original)) {
             thread.setContextClassLoader(future);
             assertThat(startup().migrate().migrationsExecuted).isOne();
-            assertThat(db.queryForObject("SELECT script FROM flyway_history_identity WHERE version='021'", String.class))
-                    .isEqualTo("V021__test_evolve_session.sql");
-            var before = history(21);
+            assertThat(db.queryForObject("SELECT script FROM flyway_history_identity WHERE version=?", String.class, next))
+                    .isEqualTo(script);
+            var before = history(latest + 1);
             assertThat(startup().migrate().migrationsExecuted).isZero();
-            assertThat(history(21)).isEqualTo(before);
+            assertThat(history(latest + 1)).isEqualTo(before);
         } finally {
             thread.setContextClassLoader(original);
         }
