@@ -99,8 +99,12 @@ class FlightTasksPostgresIT {
                     """, groundOrder, "IT" + groundOrder.toString().substring(0, 20), operator, org);
             assertThatThrownBy(() -> tasks.publish(provider, groundOrder, UUID.randomUUID(),
                     new FlightTasks.Publish("误派飞行作业", planned, null)))
-                    .isInstanceOf(PilotProblem.class)
-                    .hasMessageContaining("飞行类服务订单");
+                    .isInstanceOfSatisfying(PilotProblem.class, problem -> {
+                        assertThat(problem.code).isEqualTo("PILOT_STATE_CONFLICT");
+                        assertThat(problem).hasMessage("仅航拍和涉及无人机的测绘订单支持派发飞行作业");
+                    });
+            assertThat(db.queryForObject("SELECT count(*) FROM service_order_flight_task WHERE order_id=?",
+                    Integer.class, groundOrder)).isZero();
         });
     }
 
