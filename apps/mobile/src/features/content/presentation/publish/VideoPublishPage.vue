@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { onHide } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import MediaChoice from './MediaChoice.vue'
 import PublishEditor from './PublishEditor.vue'
+import VideoPreview from './VideoPreview.vue'
 
 import {
   checkPickedVideo,
@@ -16,6 +18,7 @@ import {
   wholeSeconds,
   type PickedVideo,
 } from '../../application/video-publish'
+import { formatPlayerClock } from '../../application/video-view'
 import type { VideoSubmissionApi } from '../../data/video-submission-api'
 
 // 发布视频（1.7.0）：选视频、可选封面、写标题和简介，提交后等平台审核，通过了才出现在发现页。
@@ -34,7 +37,13 @@ const emit = defineEmits<{
 }>()
 
 const video = ref<PickedVideo | null>(null)
-const coverPath = ref<string | null>(null)
+const preview = ref<InstanceType<typeof VideoPreview>>()
+onHide(() => preview.value?.stopPlayback())
+const selection = ref(0)
+// undefined 表示还在提取，空字符串表示没有自动封面或用户已移除。
+const frame = ref<string | undefined>('')
+const customCover = ref('')
+const coverPath = computed(() => customCover.value || frame.value)
 const title = ref('')
 const caption = ref('')
 const busy = ref<'' | 'video' | 'cover' | 'submit'>('')
@@ -55,12 +64,30 @@ const busyText = computed(() => {
   return progress.value === 100 ? file + '已上传 100%，正在保存…' : '正在上传' + file + ' ' + progress.value + '%'
 })
 
-function uploadFile(kind: 'video' | 'cover', path: string) {
+async function uploadFile(kind: 'video' | 'cover', path: string) {
   progress.value = 0
   busy.value = kind
-  return props.api.upload(path, props.accessToken, percent => {
+  const upload = (file: string) => props.api.upload(file, props.accessToken, percent => {
     if (busy.value === kind) progress.value = percent
   })
+  // #ifdef APP-PLUS
+  // App 的上传接口只接收文件路径。手选图片和 H5 无需落盘。
+  if (kind === 'cover' && path.startsWith('data:image/jpeg;')) {
+    const Bitmap = plus.nativeObj.Bitmap
+    if (!Bitmap) throw new Error('设备无法生成封面')
+    const bitmap = new Bitmap()
+    const temp = '_doc/video-cover-' + props.idempotencyKey + '-' + Date.now() + '.jpg'
+    try {
+      await new Promise<void>((resolve, reject) => bitmap.loadBase64Data(path, resolve, reject))
+      await new Promise<void>((resolve, reject) => bitmap.save(temp, { overwrite: true, quality: 90 }, () => resolve(), reject))
+      return await upload(temp)
+    } finally {
+      bitmap.clear()
+      plus.io.resolveLocalFileSystemURL(temp, file => file.remove())
+    }
+  }
+  // #endif
+  return upload(path)
 }
 
 function toast(message: string): void {
@@ -88,8 +115,14 @@ function pickVideo(): void {
         return
       }
       video.value = picked
+      selection.value++
+      frame.value = undefined
+      if (!customCover.value) uploadedCover = null
       uploadedVideo = null
       error.value = ''
+    },
+    fail: failure => {
+      if (!/cancel|取消/i.test(failure.errMsg)) toast('无法读取视频，请检查相册权限或更换视频')
     },
   })
 }
@@ -107,7 +140,7 @@ function pickCover(): void {
         toast('封面不能超过 5MB')
         return
       }
-      coverPath.value = result.tempFilePaths[0] ?? null
+      customCover.value = result.tempFilePaths[0] ?? ''
       uploadedCover = null
       error.value = ''
     },
@@ -116,7 +149,8 @@ function pickCover(): void {
 
 function removeCover(): void {
   if (busy.value) return
-  coverPath.value = null
+  if (customCover.value) customCover.value = ''
+  else frame.value = ''
   uploadedCover = null
   error.value = ''
 }
@@ -130,6 +164,11 @@ async function submit(): Promise<void> {
     return
   }
   if (!video.value) return
+  if (coverPath.value === undefined) {
+    toast('正在提取封面，请稍后再发布')
+    return
+  }
+  preview.value?.stopPlayback()
   error.value = ''
   try {
     uploadedVideo ??= await uploadFile('video', video.value.filePath)
@@ -167,17 +206,19 @@ async function submit(): Promise<void> {
     @mine="emit('mine')"
     @publish="submit"
   >
+    <VideoPreview v-if="video" ref="preview" :key="selection" :path="video.filePath" :duration="formatPlayerClock(wholeSeconds(video.durationSeconds))"
+                  :disabled="!!busy" @replace="pickVideo" @frame="frame = $event" />
     <MediaChoice
+      v-else
       kind="video"
       test-id="video-publish-pick"
       label="选择视频"
       :hint="'3 秒至 5 分钟\nMP4 / MOV · 最大 300 MB'"
-      :selected="video ? '换一个 · ' + wholeSeconds(video.durationSeconds) + ' 秒' : ''"
       :disabled="!!busy"
+      :tabindex="busy ? -1 : 0"
+      @keydown.enter.space.prevent="pickVideo"
       @pick="pickVideo"
-    >
-      <video v-if="video" class="preview" :src="video.filePath" :controls="false" :show-center-play-btn="false" object-fit="cover" muted />
-    </MediaChoice>
+    />
     <view class="cover">
       <MediaChoice
         kind="extra"
@@ -186,11 +227,15 @@ async function submit(): Promise<void> {
         :hint="'选填\n最大 5 MB'"
         :selected="coverPath ? '更换封面' : ''"
         :disabled="!!busy"
+        :tabindex="busy ? -1 : 0"
+        @keydown.enter.space.prevent="pickCover"
         @pick="pickCover"
       >
         <image v-if="coverPath" class="preview" :src="coverPath" mode="aspectFill" />
       </MediaChoice>
-      <button role="button" v-if="coverPath" class="cover__remove" aria-label="去掉封面" :disabled="!!busy" @click="removeCover">
+      <button role="button" v-if="coverPath" class="cover__remove" data-testid="video-publish-remove-cover"
+              :aria-label="customCover && frame ? '恢复自动封面' : '去掉封面'" :disabled="!!busy"
+              :tabindex="busy ? -1 : 0" @keydown.enter.space.prevent="removeCover" @click="removeCover">
         <LineIcon name="close" :size="16" color="#ffffff" />
       </button>
     </view>

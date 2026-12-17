@@ -10,6 +10,7 @@ import {
 } from '../application/video-publish'
 import { createVideoSubmissionApi } from '../data/video-submission-api'
 import { contentAuthorHome } from '../navigation/content-routes'
+import { hasPicture } from '../presentation/publish/video-frame'
 import { normalizeInspectionReturnUrl } from '../../inspection/navigation/inspection-routes'
 import discoverSource from '../presentation/discover/ContentDiscoverPage.vue?raw'
 import pagesJson from '../../../pages.json?raw'
@@ -19,6 +20,17 @@ const TOKEN = 'token-1'
 const KEY = 'b6a1c2d3-1111-4222-8333-444455556666'
 
 describe('用户发布视频（contract 1.7.0，先审后发）', () => {
+  it('跳过黑场、接近全黑的片头和小角标，保留暗景主体', () => {
+    const pixels = new Uint8ClampedArray(100 * 4)
+    for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255
+    expect(hasPicture(pixels)).toBe(false)
+    for (let i = 0; i < pixels.length; i += 4) pixels[i] = 16
+    pixels.fill(255, 0, 4 * 5)
+    expect(hasPicture(pixels)).toBe(false)
+    for (let i = 0; i < 4 * 40; i += 4) pixels[i + 1] = 48
+    expect(hasPicture(pixels)).toBe(true)
+  })
+
   it('checks the picked video the way the server does', () => {
     expect(checkPickedVideo(VIDEO)).toBeNull()
     expect(checkPickedVideo({ ...VIDEO, filePath: 'blob:http://localhost/1' })).toBeNull()
