@@ -17,7 +17,13 @@ import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspec
 
 // Keep the discovery release gate local so the public build can drop preview content.
 const currentCityStore = useCurrentCityStore()
-const discover = ref<{ cancelPlayback(): void; loadMore(): void; refresh(): void; setScrollTop(scrollTop: number): void } | null>(null)
+const discover = ref<{
+  cancelPlayback(): void
+  deactivate(): void
+  loadMore(): void
+  refresh(): void
+  setScrollTop(scrollTop: number): void
+} | null>(null)
 
 function restoreDefaultCity(): void {
   if (currentCityStore.currentCity) return
@@ -50,7 +56,7 @@ function openVideo(videoId: string, cityCode: string): void {
   uni.navigateTo({ url: buildContentVideoFeedUrl(cityCode, videoId) })
 }
 
-onHide(() => discover.value?.cancelPlayback())
+onHide(() => discover.value?.deactivate())
 
 onShow(() => {
   if (!CONTENT_PREVIEW_ENABLED) return

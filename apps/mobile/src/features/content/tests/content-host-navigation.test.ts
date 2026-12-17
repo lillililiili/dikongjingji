@@ -21,6 +21,7 @@ import * as videoView from '../application/video-view'
 import * as contentRoutes from '../navigation/content-routes'
 import * as creatorNav from '../navigation/creator-stack-navigation'
 import mySubmissionsSource from '../presentation/publish/MyVideoSubmissionsPage.vue?raw'
+import articleDetailSource from '../presentation/article/ContentArticlePage.vue?raw'
 import videoDetailSource from '../presentation/video/ContentVideoPage.vue?raw'
 
 const ARTICLE_A = '/pages/content/article?articleId=f3000000-0000-4000-8000-000000000005&cityCode=370500'
@@ -562,5 +563,123 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
     knowledgeItems = [{ ...knowledgeItems[0]!, status: 'REMOVED' }]
     await exposed.refresh?.()
     expect(bindings.items.value[0]?.status).toBe('REMOVED')
+  })
+
+  it('silently refreshes ContentArticlePage on article.vue return and transitions to missing when offlined', async () => {
+    let onLoadHook: ((query?: Record<string, unknown>) => void) | undefined
+    let onHideHook: (() => void) | undefined
+    let onShowHook: (() => void) | undefined
+    const hostRefreshSpy = vi.fn(async () => undefined)
+
+    const hostCompiled = compileScript(parse(articleHostSource, { filename: 'article.vue' }).descriptor, {
+      id: 'article-host-refresh-test',
+    })
+    const hostJs = transpileModule(hostCompiled.content, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }).outputText
+    const hostDeps: Record<string, unknown> = {
+      vue: Vue,
+      '@dcloudio/uni-app': {
+        onLoad: (fn: (q?: Record<string, unknown>) => void) => { onLoadHook = fn },
+        onHide: (fn: () => void) => { onHideHook = fn },
+        onShow: (fn: () => void) => { onShowHook = fn },
+      },
+      '@/app-shell/navigation/content-stack-navigation': stackNav,
+      '@/features/content/application/content-preview': { CONTENT_PREVIEW_ENABLED: true },
+      '@/features/content/navigation/content-routes': contentRoutes,
+      '@/features/content/navigation/open-content-discover': { openContentDiscover: vi.fn() },
+      '@/features/content/presentation/article/ContentArticlePage.vue': {},
+      '@/features/content/presentation/shared/ContentUnavailable.vue': {},
+      '@/features/support/application/support-entry': { openSupportChat: vi.fn() },
+    }
+    const hostMod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }
+    new Function('module', 'exports', 'require', hostJs)(hostMod, hostMod.exports, (id: string) => hostDeps[id])
+    const hostBindings = hostMod.exports.default?.setup?.({}, { expose: () => undefined }) as {
+      detail?: Vue.Ref<{ refresh(): Promise<void> } | null>
+      pageVisible: Vue.Ref<boolean>
+    }
+
+    onLoadHook?.({ articleId: 'a1', cityCode: '370500' })
+    if (hostBindings.detail) hostBindings.detail.value = { refresh: hostRefreshSpy }
+    onShowHook?.()
+    expect(hostBindings.pageVisible.value).toBe(true)
+    expect(hostRefreshSpy).not.toHaveBeenCalled()
+
+    onHideHook?.()
+    expect(hostBindings.pageVisible.value).toBe(false)
+    onShowHook?.()
+    expect(hostRefreshSpy).toHaveBeenCalledTimes(1)
+
+    setActivePinia(createPinia())
+    let throwOffline = false
+    let articleTitle = '无人机巡检入门知识'
+    const loadArticle = vi.fn(async () => {
+      if (throwOffline) throw new ApiRequestError('not found', 404, 'CONTENT_NOT_FOUND')
+      return {
+        articleId: 'a1',
+        kind: 'KNOWLEDGE' as const,
+        title: articleTitle,
+        author: { kind: 'PLATFORM' as const, organizationId: null, name: '东营城市运营中心' },
+        sponsored: false,
+        cityCode: '370500',
+        coverImage: null,
+        video: null,
+        sample: false,
+        publishedAt: '2026-12-16T02:00:00Z',
+        blocks: [{ type: 'PARAGRAPH' as const, text: '正文内容', items: [], image: null }],
+        refs: [],
+      }
+    })
+
+    const detailCompiled = compileScript(parse(articleDetailSource, { filename: 'ContentArticlePage.vue' }).descriptor, {
+      id: 'content-article-refresh-test',
+    })
+    const detailJs = transpileModule(detailCompiled.content, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }).outputText
+    const detailDeps: Record<string, unknown> = {
+      vue: Vue,
+      '@/features/favorite/application/favorite-preview': { FAVORITE_PREVIEW_ENABLED: true },
+      '@/features/favorite/presentation/FavoriteButton.vue': {},
+      '@/features/inspection/data/service-flow/uni-booking-http-client': {
+        platformCityApi: { load: async () => ({ provinces: [] }) },
+      },
+      '@/shared/city/state/current-city': await import('../../../shared/city/state/current-city'),
+      '@/shared/http/public-api-request': { ApiRequestError },
+      '@/features/place/application/place-preview': { PLACE_PREVIEW_ENABLED: true },
+      '@/shared/photo/photo-viewer': { openPhotoViewer: vi.fn() },
+      '@/shared/share/ShareSheet.vue': {},
+      '@/shared/ui/AppHeadBacking.vue': {},
+      '@/shared/ui/LineIcon.vue': {},
+      '../../application/content-refs': contentRefs,
+      '../../application/content-view': contentView,
+      '../../data/content-api-client': { contentApi: { loadArticle } },
+      '../../data/content-linked-apis': { contentLinkedApis: {} },
+      '../../navigation/content-routes': contentRoutes,
+      './KnowledgeEngagement.vue': {},
+    }
+    let exposed: { refresh?: () => Promise<void> } = {}
+    const detailMod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }
+    new Function('module', 'exports', 'require', detailJs)(detailMod, detailMod.exports, (id: string) => detailDeps[id])
+    const detailBindings = detailMod.exports.default?.setup?.(
+      { articleId: 'a1', cityCode: '370500', pageVisible: true },
+      { emit: () => undefined, expose: (api: { refresh?: () => Promise<void> }) => { exposed = api } },
+    ) as {
+      state: Vue.Ref<{ kind: string; article?: { title: string } }>
+      markMissing?: () => void
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(detailBindings.state.value.kind).toBe('ready')
+
+    articleTitle = '无人机巡检入门知识（修订）'
+    const refreshing = exposed.refresh?.()
+    expect(detailBindings.state.value.kind).toBe('ready')
+    await refreshing
+    expect(detailBindings.state.value.article?.title).toBe('无人机巡检入门知识（修订）')
+
+    throwOffline = true
+    await exposed.refresh?.()
+    expect(detailBindings.state.value.kind).toBe('missing')
   })
 })

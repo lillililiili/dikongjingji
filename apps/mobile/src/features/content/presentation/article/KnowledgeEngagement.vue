@@ -11,6 +11,7 @@ import { createKnowledgeEngagementApi } from '../../data/knowledge-engagement-ap
 import { buildContentArticleUrl } from '../../navigation/content-routes'
 
 const props = defineProps<{ articleId: string; cityCode: string; visible: boolean }>()
+const emit = defineEmits<{ missing: [] }>()
 const { stats, saving, errorText, setVisible, refresh, toggleLike } = createKnowledgeEngagement({
   api: createKnowledgeEngagementApi(props.articleId, props.cityCode),
   getAccessToken: () => getBookingAuthContext().getAccessToken(),
@@ -19,6 +20,7 @@ const { stats, saving, errorText, setVisible, refresh, toggleLike } = createKnow
     uni.redirectTo({ url: buildInspectionLoginUrl(returnUrl) })
   },
   notify: (title) => uni.showToast({ title, icon: 'none' }),
+  onMissing: () => emit('missing'),
 })
 
 function syncVisibility(): void {

@@ -181,4 +181,56 @@ describe('知识详情互动', () => {
     expect(page.login).toHaveBeenCalledOnce()
     expect(page.stats.value?.liked).toBe(false)
   })
+
+  it('keeps existing stats visible during share-close/onShow revalidation and reports 404 via onMissing instead of retry error', async () => {
+    const onMissing = vi.fn()
+    let currentToken: string | null = 'first'
+    const api = {
+      load: vi.fn(async (_token: string | null) => ({ ...liked })),
+      read: vi.fn(async (_token: string) => ({ ...liked, readerCount: 6 })),
+      setLiked: vi.fn(async (yes: boolean, _token: string) => ({ ...(yes ? liked : summary) })),
+    }
+    const page = createKnowledgeEngagement({
+      api,
+      getAccessToken: () => currentToken,
+      login: vi.fn(),
+      notify: vi.fn(),
+      onMissing,
+    })
+
+    page.setVisible(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(page.stats.value).toEqual(liked)
+
+    // Opening and closing ShareSheet triggers setVisible(false) -> setVisible(true) with a slow reload:
+    // stats must NOT drop to null while re-fetching, and updated counts replace smoothly on resolve.
+    const slowReload = pending()
+    api.load.mockReturnValueOnce(slowReload.promise)
+    page.setVisible(false)
+    page.setVisible(true)
+    expect(page.stats.value).toEqual(liked)
+    slowReload.resolve({ ...liked, readerCount: 9, likeCount: 4 })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(page.stats.value).toEqual({ ...liked, readerCount: 9, likeCount: 4 })
+
+    // If user logged out while away, liked immediately clears to false without flashing readerCount/likeCount blank.
+    const guestReload = pending()
+    currentToken = null
+    api.load.mockReturnValueOnce(guestReload.promise)
+    page.setVisible(false)
+    page.setVisible(true)
+    expect(page.stats.value).toEqual({ ...liked, readerCount: 9, likeCount: 4, liked: false })
+    guestReload.resolve({ ...summary, readerCount: 9, likeCount: 4, liked: false })
+    await vi.advanceTimersByTimeAsync(0)
+
+    // If article was offlined in Admin (404), refresh reports onMissing instead of showing '互动信息加载失败'.
+    const notFound = new http.ApiRequestError('内容不存在', 404, 'CONTENT_NOT_FOUND')
+    api.load.mockRejectedValueOnce(notFound)
+    page.setVisible(false)
+    page.setVisible(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onMissing).toHaveBeenCalledTimes(1)
+    expect(page.errorText.value).toBe('')
+    expect(page.stats.value).toBeNull()
+  })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, ref } from 'vue'
 
 import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
 import FavoriteButton from '@/features/favorite/presentation/FavoriteButton.vue'
@@ -57,6 +57,14 @@ const state = ref<ArticleState>({ kind: 'loading' })
 // null while the mentions are being read.
 const refs = ref<ContentRefView[] | null>(null)
 let requestVersion = 0
+let refreshVersion = 0
+let unmounted = false
+
+if (getCurrentInstance()) {
+  onBeforeUnmount(() => {
+    unmounted = true
+  })
+}
 
 const article = computed(() => (state.value.kind === 'ready' ? state.value.article : null))
 const tone = computed(() => (article.value ? articleCoverTone(article.value) : null))
@@ -165,6 +173,36 @@ async function load(): Promise<void> {
   }
 }
 
+function markMissing(): void {
+  if (unmounted) return
+  requestVersion++
+  refreshVersion++
+  state.value = { kind: 'missing' }
+}
+
+async function refresh(): Promise<void> {
+  if (unmounted || !props.articleId || !props.cityCode || state.value.kind !== 'ready') return
+  const requested = requestVersion
+  const currentRefresh = ++refreshVersion
+  try {
+    const loaded = await contentApi.loadArticle(props.articleId, props.cityCode)
+    if (unmounted || requested !== requestVersion || currentRefresh !== refreshVersion || state.value.kind !== 'ready') {
+      return
+    }
+    state.value = { kind: 'ready', article: loaded }
+    const views = await resolveContentRefs(loaded.refs, props.cityCode, contentLinkedApis)
+    if (unmounted || requested !== requestVersion || currentRefresh !== refreshVersion || state.value.kind !== 'ready') {
+      return
+    }
+    refs.value = views
+  } catch (error) {
+    if (unmounted || requested !== requestVersion || currentRefresh !== refreshVersion) return
+    if (error instanceof ApiRequestError && (error.status === 404 || error.status === 400)) {
+      state.value = { kind: 'missing' }
+    }
+  }
+}
+
 function openHome(): void {
   const target = home.value
   if (target.kind === 'PAGE') emit('open', target.url)
@@ -193,6 +231,8 @@ function share(): void {
 }
 
 void load()
+
+defineExpose({ refresh })
 </script>
 
 <template>
@@ -289,6 +329,7 @@ void load()
           :article-id="article.articleId"
           :city-code="cityCode"
           :visible="pageVisible && !shareTarget"
+          @missing="markMissing"
         />
 
         <template v-for="(block, index) in article.blocks" :key="index">

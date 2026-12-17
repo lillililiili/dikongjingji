@@ -12,9 +12,21 @@ import { openSupportChat } from '@/features/support/application/support-entry'
 import type { SupportTarget } from '@/features/support/navigation/support-routes'
 
 const target = ref<{ articleId: string; cityCode: string } | null>(null)
+const detail = ref<{ refresh(): Promise<void> } | null>(null)
 const pageVisible = ref(false)
-onShow(() => { pageVisible.value = true })
-onHide(() => { pageVisible.value = false })
+let refreshOnReturn = false
+
+onShow(() => {
+  pageVisible.value = true
+  if (!refreshOnReturn) return
+  refreshOnReturn = false
+  void detail.value?.refresh()
+})
+
+onHide(() => {
+  pageVisible.value = false
+  refreshOnReturn = true
+})
 
 // Back goes where the user came from; opened on its own (a shared link), back is 发现.
 function goBack(): void {
@@ -46,6 +58,7 @@ onLoad((query) => {
 <template>
   <ContentArticlePage
     v-if="CONTENT_PREVIEW_ENABLED && target"
+    ref="detail"
     :article-id="target.articleId"
     :city-code="target.cityCode"
     :page-visible="pageVisible"

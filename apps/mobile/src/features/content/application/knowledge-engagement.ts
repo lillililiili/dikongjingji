@@ -11,12 +11,18 @@ function unauthorized(error: unknown): boolean {
   return error instanceof ApiRequestError && (error.status === 401 || error.code === 'COMMON_UNAUTHORIZED')
 }
 
+function missing(error: unknown): boolean {
+  return error instanceof ApiRequestError
+    && (error.status === 404 || error.status === 400 || error.code === 'CONTENT_NOT_FOUND')
+}
+
 // One instance per article and city. Hiding the page invalidates all pending results.
 export function createKnowledgeEngagement(options: {
   api: KnowledgeEngagementApi
   getAccessToken: () => string | null
   login: () => void
   notify: (message: string) => void
+  onMissing?: () => void
 }) {
   const stats = ref<KnowledgeEngagement | null>(null)
   const saving = ref(false)
@@ -42,6 +48,12 @@ export function createKnowledgeEngagement(options: {
     return false
   }
 
+  function reportMissing(): void {
+    stats.value = null
+    errorText.value = ''
+    options.onMissing?.()
+  }
+
   async function recordRead(version: number, token: string): Promise<void> {
     if (!current(version)) return
     try {
@@ -53,6 +65,7 @@ export function createKnowledgeEngagement(options: {
     } catch (error) {
       if (!current(version)) return
       if (unauthorized(error)) void refresh(true)
+      else if (missing(error)) reportMissing()
       else errorText.value = '阅读记录未同步'
     }
   }
@@ -62,14 +75,17 @@ export function createKnowledgeEngagement(options: {
     invalidate()
     const version = generation
     const startedAt = Date.now()
+    const previousOwner = owner
     owner = options.getAccessToken()
     needsLogin = anonymous
     const token = anonymous ? null : owner
-    stats.value = null
+    if (stats.value && (!token || !sameBookingRequestOwner(previousOwner, token))) {
+      stats.value = { ...stats.value, liked: false }
+    }
     errorText.value = ''
     try {
       const result = await options.api.load(token)
-      if (!current(version)) return
+      if (!current(version) || saving.value) return
       stats.value = result
       if (token && !sameBookingRequestOwner(token, recordedFor)) {
         const remaining = Math.max(0, READ_DELAY_MS - (Date.now() - startedAt))
@@ -78,6 +94,10 @@ export function createKnowledgeEngagement(options: {
     } catch (error) {
       if (!current(version)) return
       if (token && unauthorized(error)) return refresh(true)
+      if (missing(error)) {
+        reportMissing()
+        return
+      }
       errorText.value = '互动信息加载失败'
     }
   }
@@ -107,6 +127,10 @@ export function createKnowledgeEngagement(options: {
       if (unauthorized(error) && !options.getAccessToken()) return options.login()
       if (!current(version)) return
       if (unauthorized(error)) return options.login()
+      if (missing(error)) {
+        reportMissing()
+        return
+      }
       options.notify('操作失败，请重试')
     } finally {
       if (version === generation) saving.value = false

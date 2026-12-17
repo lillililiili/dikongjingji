@@ -114,9 +114,15 @@ const single = computed(() => feed.value.entries.length === 1 && !feed.value.has
 const canRecommend = computed(() => channel.value !== 'RECOMMEND'
   && feeds.RECOMMEND.entries.length > 0)
 let playbackRequest = 0
+let pageActive = true
 
 function cancelPlayback(): void {
   playbackRequest++
+}
+
+function deactivate(): void {
+  pageActive = false
+  cancelPlayback()
 }
 
 function shareNew(): void {
@@ -183,6 +189,7 @@ function setScrollTop(scrollTop: number): void {
 
 /** On show: refreshes silently on return in the same city, or reloads when the city changed. */
 function refresh(): void {
+  pageActive = true
   if (!cityCode.value) return
   const active = channel.value
   const current = feeds[active]
@@ -191,6 +198,11 @@ function refresh(): void {
     currentScrollTop = 0
     resetOtherChannels(cityCode.value)
     uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+    void nextTick(() => {
+      if (pageActive && currentScrollTop === 0) {
+        uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+      }
+    })
     void loaders[active].reload(active, cityCode.value, false)
     return
   }
@@ -260,13 +272,13 @@ function openArticle(article: ContentArticleCard): void {
   emit('openArticle', article.articleId, feed.value.cityCode)
 }
 
-// The App's city can change on another tab (首页, a catalog); the list follows it.
+// The App's city can change on another tab (首页, a catalog); the list follows it once shown.
 watch(cityCode, () => {
   cancelPlayback()
-  refresh()
+  if (pageActive) refresh()
 }, { immediate: true })
 
-defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback })
+defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
 </script>
 
 <template>

@@ -132,6 +132,92 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
     expect(pageScrollTo).toHaveBeenCalledWith({ scrollTop: 0, duration: 200 })
   })
 
+  it('defers city-switch reload and scrollTop reset while hidden on another tab until Discover onShow runs', async () => {
+    const calls: Array<{ channel: DiscoverChannel; cityCode: string; page: number }> = []
+    const loadFeed = vi.fn(async (channel: DiscoverChannel, cityCode: string, page: number) => {
+      calls.push({ channel, cityCode, page })
+      return {
+        items: [articleCard({ articleId: `${cityCode}-${channel}-${page}` })],
+        total: 1,
+        hasMore: false,
+      }
+    })
+
+    const compiled = compileScript(parse(discoverPageSource, { filename: 'ContentDiscoverPage.vue' }).descriptor, {
+      id: 'discover-hidden-city-switch-test',
+    })
+    const js = transpileModule(compiled.content, {
+      compilerOptions: { esModuleInterop: true, module: ModuleKind.CommonJS, target: ScriptTarget.ES2020 },
+    }).outputText
+    const deps: Record<string, unknown> = {
+      vue: Vue,
+      '@/features/inspection/data/service-flow/uni-booking-http-client': { platformCityApi: { load: vi.fn() } },
+      '@/shared/city/presentation/CitySelectionSheet.vue': {},
+      '@/shared/city/presentation/use-city-sheet': {
+        useCitySheet: () => ({
+          isOpen: Vue.ref(false),
+          directory: Vue.ref(null),
+          isLoading: Vue.ref(false),
+          error: Vue.ref(''),
+          recentCities: Vue.ref([]),
+          isRelocating: Vue.ref(false),
+          open: vi.fn(),
+          close: vi.fn(),
+          loadDirectory: vi.fn(),
+          relocate: vi.fn(),
+          select: vi.fn(),
+        }),
+      },
+      '@/shared/city/state/current-city': { useCurrentCityStore },
+      '@/shared/ui/LineIcon.vue': {},
+      '../../application/content-view': contentView,
+      '../../application/discover-feed': discoverFeed,
+      '../../data/content-api-client': { contentApi: { loadFeed } },
+      '../../domain/content': contentDomain,
+      '../shared/ContentThumb.vue': {},
+      './DiscoverVideoCard.vue': {},
+      '../../application/discover-video-entry': { channelStartVideo: vi.fn() },
+      '../../data/content-video-api-client': { contentVideoApi: {} },
+    }
+
+    const cityStore = useCurrentCityStore()
+    cityStore.setCurrentCity({ code: CITY, name: '东营市' })
+    const mod = { exports: {} as { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } }
+    new Function('module', 'exports', 'require', js)(mod, mod.exports, (id: string) => deps[id])
+
+    let exposed!: {
+      deactivate?: () => void
+      refresh(): void
+      setScrollTop(scrollTop: number): void
+    }
+    const bindings = mod.exports.default?.setup?.(
+      {},
+      { emit: () => undefined, expose: (api: typeof exposed) => { exposed = api } },
+    ) as { feed: Vue.ComputedRef<discoverFeed.DiscoverFeedState> }
+
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    exposed.setScrollTop(500)
+    calls.length = 0
+    pageScrollTo.mockClear()
+
+    // User switches to 首页 tab -> Discover onHide calls deactivate(), then user changes city on 首页.
+    exposed.deactivate?.()
+    cityStore.setCurrentCity({ code: '370100', name: '济南市' })
+    await Vue.nextTick()
+
+    // Must NOT scroll the currently active 首页 tab or pre-consume the city transition while hidden.
+    expect(pageScrollTo).not.toHaveBeenCalled()
+    expect(calls).toEqual([])
+
+    // User taps Discover tab -> onShow calls refresh() -> resets scrollTop to 0 and loads 370100.
+    exposed.refresh()
+    await Vue.nextTick()
+    expect(pageScrollTo).toHaveBeenCalledWith({ scrollTop: 0, duration: 0 })
+    expect(calls).toEqual([{ channel: 'RECOMMEND', cityCode: '370100', page: 1 }])
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(bindings.feed.value.cityCode).toBe('370100')
+  })
+
   it('aligns knowledge row date typography with recommend card date typography', () => {
     expect(discoverPageSource).toMatch(/\.discover__card-meta\s*\{[^}]*color:\s*#738096;[^}]*font-size:\s*12px;/)
     expect(discoverPageSource).toMatch(/\.discover__row-date\s*\{[^}]*color:\s*#738096;[^}]*font-size:\s*12px;[^}]*font-weight:\s*400;/)
