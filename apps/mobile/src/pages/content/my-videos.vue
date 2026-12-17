@@ -1,21 +1,26 @@
 <script setup lang="ts">
-import { onLoad, onReachBottom } from '@dcloudio/uni-app'
+import { onHide, onLoad, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
 import { videoSubmissionApi } from '@/features/content/data/video-submission-api-client'
 import { knowledgeSubmissionApi } from '@/features/content/data/knowledge-submission-api'
 import { buildContentArticleUrl, buildContentVideoUrl } from '@/features/content/navigation/content-routes'
+import {
+  consumeCreatorSubmission,
+  creatorMineUrl,
+  openCreatorEditorFromMine,
+} from '@/features/content/navigation/creator-stack-navigation'
 import ContentUnavailable from '@/features/content/presentation/shared/ContentUnavailable.vue'
 import MyVideoSubmissionsPage from '@/features/content/presentation/publish/MyVideoSubmissionsPage.vue'
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
 import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspection-routes'
 
 const initialKnowledge = ref(false)
-const MINE_PATH = '/pages/content/my-videos'
 
 const accessToken = ref<string | null>(null)
-const list = ref<{ loadMore(): void } | null>(null)
+const list = ref<{ refresh(knowledge?: boolean): Promise<void>; loadMore(): void } | null>(null)
+let refreshOnReturn = false
 
 function goBack(): void {
   if (getCurrentPages().length > 1) {
@@ -30,7 +35,7 @@ function openArticle(id: string, cityCode: string): void {
 }
 
 function publish(knowledge: boolean): void {
-  uni.navigateTo({ url: knowledge ? '/pages/content/write' : '/pages/content/publish' })
+  openCreatorEditorFromMine(knowledge)
 }
 
 function openVideo(videoId: string, cityCode: string): void {
@@ -40,7 +45,29 @@ function openVideo(videoId: string, cityCode: string): void {
 onLoad((query) => {
   initialKnowledge.value = query?.type === 'knowledge'
   accessToken.value = getBookingAuthContext().getAccessToken()
-  if (!accessToken.value) uni.redirectTo({ url: buildInspectionLoginUrl(initialKnowledge.value ? MINE_PATH + '?type=knowledge' : MINE_PATH) })
+  if (!accessToken.value) uni.redirectTo({ url: buildInspectionLoginUrl(creatorMineUrl(initialKnowledge.value)) })
+})
+
+onHide(() => {
+  refreshOnReturn = true
+})
+
+onShow(() => {
+  const submitted = consumeCreatorSubmission()
+  if (!refreshOnReturn && !submitted) return
+  refreshOnReturn = false
+  const latestToken = getBookingAuthContext().getAccessToken()
+  accessToken.value = latestToken
+  if (!latestToken) {
+    uni.redirectTo({ url: buildInspectionLoginUrl(creatorMineUrl(submitted?.knowledge ?? initialKnowledge.value)) })
+    return
+  }
+  if (submitted) {
+    void list.value?.refresh(submitted.knowledge)
+    uni.showToast({ title: submitted.toast, icon: 'none' })
+    return
+  }
+  void list.value?.refresh()
 })
 
 onReachBottom(() => list.value?.loadMore())

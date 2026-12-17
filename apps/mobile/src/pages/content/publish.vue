@@ -4,6 +4,11 @@ import { ref } from 'vue'
 
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
 import { videoSubmissionApi } from '@/features/content/data/video-submission-api-client'
+import {
+  CREATOR_VIDEO_PUBLISH_PATH,
+  finishCreatorSubmission,
+  openCreatorMineFromEditor,
+} from '@/features/content/navigation/creator-stack-navigation'
 import ContentUnavailable from '@/features/content/presentation/shared/ContentUnavailable.vue'
 import VideoPublishPage from '@/features/content/presentation/publish/VideoPublishPage.vue'
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
@@ -12,8 +17,7 @@ import { createSupportKey } from '@/features/support/application/chat-view'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 
 // 发布视频（1.6.0，先审后发）。要登录；城市用发现页当前选的城市。
-const PUBLISH_PATH = '/pages/content/publish'
-const MINE_PATH = '/pages/content/my-videos'
+const PUBLISH_PATH = CREATOR_VIDEO_PUBLISH_PATH
 
 const city = useCurrentCityStore()
 const accessToken = ref<string | null>(null)
@@ -37,15 +41,15 @@ function goBack(): void {
 }
 
 function submitted(): void {
-  uni.redirectTo({
-    url: MINE_PATH,
-    success: () => uni.showToast({ title: '视频已上传', icon: 'none' }),
-    fail: () => uni.showToast({ title: '视频已上传，请到“我的发布”查看', icon: 'none' }),
+  finishCreatorSubmission({
+    knowledge: false,
+    toast: '视频已上传',
+    fallbackToast: '视频已上传，请到“我的发布”查看',
   })
 }
 
 function mine(): void {
-  uni.navigateTo({ url: MINE_PATH })
+  openCreatorMineFromEditor(false)
 }
 
 onLoad(() => {

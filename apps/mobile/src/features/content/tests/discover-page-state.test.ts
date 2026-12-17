@@ -10,6 +10,7 @@ import * as discoverFeed from '../application/discover-feed'
 import * as contentDomain from '../domain/content'
 import type { DiscoverChannel } from '../domain/content'
 import discoverPageSource from '../presentation/discover/ContentDiscoverPage.vue?raw'
+import videoCardSource from '../presentation/discover/DiscoverVideoCard.vue?raw'
 import { CITY, articleCard } from './content-fixtures'
 
 describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回静默刷新', () => {
@@ -134,5 +135,13 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
   it('aligns knowledge row date typography with recommend card date typography', () => {
     expect(discoverPageSource).toMatch(/\.discover__card-meta\s*\{[^}]*color:\s*#738096;[^}]*font-size:\s*12px;/)
     expect(discoverPageSource).toMatch(/\.discover__row-date\s*\{[^}]*color:\s*#738096;[^}]*font-size:\s*12px;[^}]*font-weight:\s*400;/)
+  })
+
+  it('wraps continuous alphanumeric titles in waterfall cards and clamps row titles to two lines on discover', () => {
+    expect(discoverPageSource).toMatch(/\.discover__card-title\s*\{[^}]*overflow-wrap:\s*anywhere;/)
+    expect(videoCardSource).toMatch(/\.video-card__title\s*\{[^}]*overflow-wrap:\s*anywhere;/)
+    expect(discoverPageSource).toMatch(
+      /\.discover__row-title\s*\{[^}]*display:\s*-webkit-box;[^}]*overflow:\s*hidden;[^}]*overflow-wrap:\s*anywhere;[^}]*-webkit-box-orient:\s*vertical;[^}]*-webkit-line-clamp:\s*2;/,
+    )
   })
 })

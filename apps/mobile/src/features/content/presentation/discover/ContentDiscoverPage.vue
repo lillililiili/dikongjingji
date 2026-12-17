@@ -721,10 +721,14 @@ button::after {
 }
 
 .discover__row-title {
-  overflow-wrap: anywhere;
+  display: -webkit-box;
+  overflow: hidden;
   font-size: 16px;
   font-weight: 600;
   line-height: 21px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .discover__row-sub {

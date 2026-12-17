@@ -1,9 +1,27 @@
+import { compileScript, parse } from '@vue/compiler-sfc'
+import { createPinia, setActivePinia } from 'pinia'
+import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
+import * as Vue from 'vue'
 
+import * as stackNav from '../../../app-shell/navigation/content-stack-navigation'
 import { openContentOrAuthorPage, type StackPageEntry } from '../../../app-shell/navigation/content-stack-navigation'
 import articleHostSource from '../../../pages/content/article.vue?raw'
+import myVideosHostSource from '../../../pages/content/my-videos.vue?raw'
+import publishHostSource from '../../../pages/content/publish.vue?raw'
+import videoFeedHostSource from '../../../pages/content/video-feed.vue?raw'
 import videoHostSource from '../../../pages/content/video.vue?raw'
+import writeHostSource from '../../../pages/content/write.vue?raw'
 import merchantHostSource from '../../../pages/mall/merchant.vue?raw'
+import { ApiRequestError } from '../../../shared/http/public-api-request'
+import * as contentRefs from '../application/content-refs'
+import * as contentView from '../application/content-view'
+import * as videoPublish from '../application/video-publish'
+import * as videoView from '../application/video-view'
+import * as contentRoutes from '../navigation/content-routes'
+import * as creatorNav from '../navigation/creator-stack-navigation'
+import mySubmissionsSource from '../presentation/publish/MyVideoSubmissionsPage.vue?raw'
+import videoDetailSource from '../presentation/video/ContentVideoPage.vue?raw'
 
 const ARTICLE_A = '/pages/content/article?articleId=f3000000-0000-4000-8000-000000000005&cityCode=370500'
 const VIDEO_A = '/pages/content/video?videoId=f3200000-0000-4000-8000-000000000001&cityCode=370500'
@@ -111,5 +129,438 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
 
   it('routes article missing-state browse action through goBack so pushed pages pop instead of wiping stack', () => {
     expect(articleHostSource).toMatch(/function browse\(\): void \{\s*goBack\(\)\s*\}/)
+  })
+
+  it('wires video-feed open() through openContentOrAuthorPage and pops back from video stream() when previous page is same-city video-feed', () => {
+    expect(videoFeedHostSource).toContain('openContentOrAuthorPage(url)')
+
+    let onLoadHook: ((query?: Record<string, unknown>) => void) | undefined
+    let onHideHook: (() => void) | undefined
+    let onShowHook: (() => void) | undefined
+    let currentToken: string | null = null
+    let pages: StackPageEntry[] = []
+    const navigateBack = vi.fn()
+    const openSpy = vi.fn()
+    const refreshSpy = vi.fn()
+
+    vi.stubGlobal('getCurrentPages', () => pages)
+    vi.stubGlobal('uni', { navigateBack, switchTab: vi.fn(), redirectTo: vi.fn() })
+
+    try {
+      const { descriptor } = parse(videoHostSource, { filename: 'video.vue' })
+      const compiled = compileScript(descriptor, { id: 'video-host-test' })
+      const js = transpileModule(compiled.content, {
+        compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+      }).outputText
+
+      const deps: Record<string, unknown> = {
+        vue: Vue,
+        '@dcloudio/uni-app': {
+          onLoad: (fn: (query?: Record<string, unknown>) => void) => { onLoadHook = fn },
+          onHide: (fn: () => void) => { onHideHook = fn },
+          onShow: (fn: () => void) => { onShowHook = fn },
+        },
+        '@/app-shell/navigation/content-stack-navigation': { ...stackNav, openContentOrAuthorPage: openSpy },
+        '@/features/content/application/content-preview': { CONTENT_PREVIEW_ENABLED: true },
+        '@/features/content/data/content-video-api-client': { contentVideoApi: {} },
+        '@/features/content/navigation/content-routes': contentRoutes,
+        '@/features/content/presentation/shared/ContentUnavailable.vue': {},
+        '@/features/content/presentation/video/ContentVideoPage.vue': {},
+        '@/features/inspection/application/service-flow/booking-auth-context': {
+          getBookingAuthContext: () => ({ getAccessToken: () => currentToken }),
+        },
+        '@/features/inspection/navigation/inspection-routes': {
+          buildInspectionLoginUrl: (url: string) => `/login?returnUrl=${encodeURIComponent(url)}`,
+        },
+      }
+      const mod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }
+      new Function('module', 'exports', 'require', js)(mod, mod.exports, (id: string) => deps[id])
+      const bindings = mod.exports.default?.setup?.({}, { expose: () => undefined }) as {
+        accessToken: Vue.Ref<string | null>
+        detail: Vue.Ref<{ refresh(token?: string | null): Promise<void> } | null>
+        stream(videoId: string): void
+      }
+
+      onLoadHook?.({ videoId: 'v2', cityCode: '370500' })
+      bindings.detail.value = { refresh: refreshSpy }
+      expect(bindings.accessToken.value).toBeNull()
+
+      // Initial onShow without prior onHide updates token without triggering redundant refresh.
+      onShowHook?.()
+      expect(refreshSpy).not.toHaveBeenCalled()
+
+      // 1) Previous H5 page is same-city video-feed (even if started at v1 and swiped to v2) -> navigateBack().
+      pages = [
+        { route: 'pages/discover/index', $page: { fullPath: '/pages/discover/index' } },
+        { route: 'pages/content/video-feed', $page: { fullPath: '/pages/content/video-feed?cityCode=370500&videoId=v1' } },
+        { route: 'pages/content/video', $page: { fullPath: '/pages/content/video?videoId=v2&cityCode=370500' } },
+      ]
+      bindings.stream('v2')
+      expect(navigateBack).toHaveBeenCalledTimes(1)
+      expect(openSpy).not.toHaveBeenCalled()
+
+      // 2) Previous App-Plus page is same-city video-feed -> navigateBack().
+      navigateBack.mockClear()
+      pages = [
+        { route: 'pages/content/video-feed', options: { cityCode: '370500', videoId: 'v1' } },
+        { route: 'pages/content/video', options: { videoId: 'v2', cityCode: '370500' } },
+      ]
+      bindings.stream('v2')
+      expect(navigateBack).toHaveBeenCalledTimes(1)
+      expect(openSpy).not.toHaveBeenCalled()
+
+      // 3) Previous page is my-videos (or different city video-feed) -> routes through openContentOrAuthorPage.
+      navigateBack.mockClear()
+      pages = [
+        { route: 'pages/content/my-videos', $page: { fullPath: '/pages/content/my-videos' } },
+        { route: 'pages/content/video', $page: { fullPath: '/pages/content/video?videoId=v2&cityCode=370500' } },
+      ]
+      bindings.stream('v2')
+      expect(navigateBack).not.toHaveBeenCalled()
+      expect(openSpy).toHaveBeenCalledWith('/pages/content/video-feed?cityCode=370500&videoId=v2')
+
+      // 4) Child-page login followed by return (onHide -> onShow) updates accessToken and passes it to silent refresh.
+      onHideHook?.()
+      currentToken = 'fresh-token-after-child-login'
+      onShowHook?.()
+      expect(bindings.accessToken.value).toBe('fresh-token-after-child-login')
+      expect(refreshSpy).toHaveBeenCalledWith('fresh-token-after-child-login')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('silently refreshes liked and likeCount on ContentVideoPage return without flashing loading state', async () => {
+    setActivePinia(createPinia())
+    let serverVideo = {
+      videoId: 'v1',
+      title: '无关联用户视频',
+      author: { kind: 'USER' as const, organizationId: null, name: '王**' },
+      sponsored: false,
+      cityCode: '370500',
+      coverImage: null,
+      sample: false,
+      publishedAt: '2026-12-16T02:00:00Z',
+      durationSeconds: 45,
+      orientation: 'PORTRAIT' as const,
+      playUrl: 'https://cdn.example/v1.mp4',
+      caption: null,
+      tags: [],
+      refs: [],
+      likeCount: 3,
+      commentCount: 1,
+      liked: false,
+      followingAuthor: false,
+    }
+    let throwMissing = false
+    const loadVideo = vi.fn(async () => {
+      if (throwMissing) throw new ApiRequestError('not found', 404, 'CONTENT_NOT_FOUND')
+      return { ...serverVideo }
+    })
+
+    const { descriptor } = parse(videoDetailSource, { filename: 'ContentVideoPage.vue' })
+    const compiled = compileScript(descriptor, { id: 'content-video-page-test' })
+    const js = transpileModule(compiled.content, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }).outputText
+
+    const deps: Record<string, unknown> = {
+      vue: { ...Vue, onBeforeUnmount: () => undefined },
+      '@/features/favorite/application/favorite-preview': { FAVORITE_PREVIEW_ENABLED: true },
+      '@/features/favorite/presentation/FavoriteButton.vue': {},
+      '@/features/inspection/data/service-flow/uni-booking-http-client': {
+        platformCityApi: { load: async () => ({ provinces: [] }) },
+      },
+      '@/shared/city/state/current-city': await import('../../../shared/city/state/current-city'),
+      '@/shared/http/public-api-request': { ApiRequestError },
+      '@/shared/share/share-link': { buildShareLink: (path: string) => path },
+      '@/shared/ui/AppHeadBacking.vue': {},
+      '@/shared/ui/LineIcon.vue': {},
+      '../../application/content-refs': contentRefs,
+      '../../application/content-view': contentView,
+      '../../application/video-view': videoView,
+      '../../data/content-linked-apis': { contentLinkedApis: {} },
+      '../../navigation/content-routes': contentRoutes,
+      './VideoShareSheet.vue': {},
+    }
+
+    let exposed: { refresh?: (token?: string | null) => Promise<void> } = {}
+    const mod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }
+    new Function('module', 'exports', 'require', js)(mod, mod.exports, (id: string) => deps[id])
+    const bindings = mod.exports.default?.setup?.(
+      {
+        videoId: 'v1',
+        cityCode: '370500',
+        api: { loadVideo, setLiked: vi.fn(), loadShareCode: vi.fn() },
+        accessToken: null,
+      },
+      {
+        emit: () => undefined,
+        expose: (api: { refresh?: (token?: string | null) => Promise<void> }) => { exposed = api },
+      },
+    ) as { state: Vue.Ref<{ kind: string; video?: typeof serverVideo }> }
+
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(bindings.state.value.kind).toBe('ready')
+    expect(bindings.state.value.video?.liked).toBe(false)
+    expect(bindings.state.value.video?.likeCount).toBe(3)
+
+    // User liked in video-feed (or logged in on child page) and popped back -> silent refresh updates liked & count without 'loading'.
+    serverVideo = { ...serverVideo, liked: true, likeCount: 4, commentCount: 2 }
+    const refreshPromise = exposed.refresh?.('fresh-token')
+    expect(bindings.state.value.kind).toBe('ready')
+    await refreshPromise
+    expect(loadVideo).toHaveBeenLastCalledWith('v1', '370500', 'fresh-token')
+    expect(bindings.state.value.kind).toBe('ready')
+    expect(bindings.state.value.video?.liked).toBe(true)
+    expect(bindings.state.value.video?.likeCount).toBe(4)
+    expect(bindings.state.value.video?.commentCount).toBe(2)
+
+    // If offlined while away, silent refresh transitions to 'missing'.
+    throwMissing = true
+    await exposed.refresh?.('fresh-token')
+    expect(bindings.state.value.kind).toBe('missing')
+  })
+
+  it('deduplicates my-videos and creator pages on submit/alternating clicks while preserving editor draft peek and onShow refresh', async () => {
+    setActivePinia(createPinia())
+    let currentToken: string | null = 'user-token'
+    let pages: StackPageEntry[] = []
+    const navigateBack = vi.fn()
+    const navigateTo = vi.fn()
+    const redirectTo = vi.fn((opts: { url: string; success?: () => void }) => opts.success?.())
+    const showToast = vi.fn()
+
+    vi.stubGlobal('getCurrentPages', () => pages)
+    vi.stubGlobal('uni', { navigateBack, navigateTo, redirectTo, showToast, switchTab: vi.fn() })
+
+    try {
+      const currentCityMod = await import('../../../shared/city/state/current-city')
+
+      let mineOnLoad: ((q?: Record<string, unknown>) => void) | undefined
+      let mineOnHide: (() => void) | undefined
+      let mineOnShow: (() => void) | undefined
+      const compileHost = (source: string, filename: string, hooks: {
+        onLoad?: (fn: (q?: Record<string, unknown>) => void) => void
+        onHide?: (fn: () => void) => void
+        onShow?: (fn: () => void) => void
+      }) => {
+        const { descriptor } = parse(source, { filename })
+        const compiled = compileScript(descriptor, { id: filename })
+        const js = transpileModule(compiled.content, {
+          compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+        }).outputText
+        const deps: Record<string, unknown> = {
+          vue: Vue,
+          '@dcloudio/uni-app': {
+            onLoad: (fn: (q?: Record<string, unknown>) => void) => hooks.onLoad?.(fn),
+            onHide: (fn: () => void) => hooks.onHide?.(fn),
+            onShow: (fn: () => void) => hooks.onShow?.(fn),
+            onReachBottom: () => undefined,
+          },
+          '@/app-shell/navigation/content-stack-navigation': stackNav,
+          '@/features/content/application/content-preview': { CONTENT_PREVIEW_ENABLED: true },
+          '@/features/content/data/video-submission-api-client': { videoSubmissionApi: {} },
+          '@/features/content/data/knowledge-submission-api': { knowledgeSubmissionApi: { submit: vi.fn() } },
+          '@/features/content/navigation/content-routes': contentRoutes,
+          '@/features/content/navigation/creator-stack-navigation': creatorNav,
+          '@/features/content/presentation/shared/ContentUnavailable.vue': {},
+          '@/features/content/presentation/publish/MyVideoSubmissionsPage.vue': {},
+          '@/features/content/presentation/publish/VideoPublishPage.vue': {},
+          '@/features/content/presentation/publish/KnowledgePublishPage.vue': {},
+          '@/features/inspection/application/service-flow/booking-auth-context': {
+            getBookingAuthContext: () => ({ getAccessToken: () => currentToken }),
+          },
+          '@/features/inspection/navigation/inspection-routes': {
+            buildInspectionLoginUrl: (url: string) => `/login?returnUrl=${encodeURIComponent(url)}`,
+          },
+          '@/features/support/application/chat-view': { createSupportKey: () => 'idem-1' },
+          '@/shared/city/state/current-city': currentCityMod,
+        }
+        const mod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }
+        new Function('module', 'exports', 'require', '__importMeta', js.replace(/\bimport\.meta\b/g, '__importMeta'))(
+          mod,
+          mod.exports,
+          (id: string) => deps[id],
+          { env: {} },
+        )
+        return mod.exports.default?.setup?.({}, { expose: () => undefined }) ?? {}
+      }
+
+      const mineBindings = compileHost(myVideosHostSource, 'my-videos.vue', {
+        onLoad: (fn) => { mineOnLoad = fn },
+        onHide: (fn) => { mineOnHide = fn },
+        onShow: (fn) => { mineOnShow = fn },
+      }) as {
+        list: Vue.Ref<{ refresh(knowledge?: boolean): Promise<void>; loadMore(): void } | null>
+        publish(knowledge: boolean): void
+      }
+      const writeBindings = compileHost(writeHostSource, 'write.vue', {}) as {
+        submitted(): void
+        mine(): void
+      }
+      const publishBindings = compileHost(publishHostSource, 'publish.vue', {}) as {
+        submitted(): void
+        mine(): void
+      }
+
+      const refreshSpy = vi.fn(async () => undefined)
+      mineOnLoad?.({})
+      mineBindings.list.value = { refresh: refreshSpy, loadMore: vi.fn() }
+
+      // Initial onShow does not double-fetch.
+      mineOnShow?.()
+      expect(refreshSpy).not.toHaveBeenCalled()
+
+      // 1) Returning from offlined article/video detail refreshes my-videos via onShow.
+      mineOnHide?.()
+      mineOnShow?.()
+      expect(refreshSpy).toHaveBeenCalledTimes(1)
+      expect(refreshSpy).toHaveBeenLastCalledWith()
+
+      // 2) Submitting from [discover, my-videos, write] pops back to existing my-videos instead of redirectTo stacking a 2nd my-videos.
+      refreshSpy.mockClear()
+      redirectTo.mockClear()
+      navigateBack.mockClear()
+      showToast.mockClear()
+      mineOnHide?.()
+      pages = [
+        { route: 'pages/discover/index', $page: { fullPath: '/pages/discover/index' } },
+        { route: 'pages/content/my-videos', $page: { fullPath: '/pages/content/my-videos' } },
+        { route: 'pages/content/write', $page: { fullPath: '/pages/content/write' } },
+      ]
+      writeBindings.submitted()
+      expect(redirectTo).not.toHaveBeenCalled()
+      expect(navigateBack).toHaveBeenCalledWith(expect.objectContaining({ delta: 1 }))
+      mineOnShow?.()
+      expect(refreshSpy).toHaveBeenCalledWith(true)
+      expect(showToast).toHaveBeenCalledWith({ title: '知识已提交', icon: 'none' })
+
+      // 3) Submitting directly from [discover, publish] (no my-videos on stack) still redirects to my-videos.
+      redirectTo.mockClear()
+      navigateBack.mockClear()
+      showToast.mockClear()
+      pages = [
+        { route: 'pages/discover/index', $page: { fullPath: '/pages/discover/index' } },
+        { route: 'pages/content/publish', $page: { fullPath: '/pages/content/publish' } },
+      ]
+      publishBindings.submitted()
+      expect(navigateBack).not.toHaveBeenCalled()
+      expect(redirectTo).toHaveBeenCalledWith(expect.objectContaining({ url: '/pages/content/my-videos' }))
+      expect(showToast).toHaveBeenCalledWith({ title: '视频已上传', icon: 'none' })
+
+      // 4) Editing in [my-videos, publish] and tapping "我的发布" pushes my-videos to preserve draft,
+      //    while tapping "+" on that my-videos pops back to publish instead of stacking another editor.
+      navigateTo.mockClear()
+      navigateBack.mockClear()
+      pages = [
+        { route: 'pages/content/my-videos', $page: { fullPath: '/pages/content/my-videos' } },
+        { route: 'pages/content/publish', $page: { fullPath: '/pages/content/publish' } },
+      ]
+      publishBindings.mine()
+      expect(navigateBack).not.toHaveBeenCalled()
+      expect(navigateTo).toHaveBeenCalledWith(expect.objectContaining({ url: '/pages/content/my-videos' }))
+
+      navigateTo.mockClear()
+      navigateBack.mockClear()
+      pages = [
+        { route: 'pages/content/my-videos', $page: { fullPath: '/pages/content/my-videos' } },
+        { route: 'pages/content/publish', $page: { fullPath: '/pages/content/publish' } },
+        { route: 'pages/content/my-videos', $page: { fullPath: '/pages/content/my-videos' } },
+      ]
+      mineBindings.publish(false)
+      expect(navigateBack).toHaveBeenCalledTimes(1)
+      expect(navigateTo).not.toHaveBeenCalled()
+
+      // 5) Cross-tab submit from [discover, my-videos, publish, my-videos, write] (including App-Plus route entries) collapses delta=3 back to earliest my-videos.
+      navigateBack.mockClear()
+      refreshSpy.mockClear()
+      pages = [
+        { route: 'pages/discover/index' },
+        { route: 'pages/content/my-videos' },
+        { route: 'pages/content/publish' },
+        { route: 'pages/content/my-videos', options: { type: 'knowledge' } },
+        { route: 'pages/content/write' },
+      ]
+      writeBindings.submitted()
+      expect(navigateBack).toHaveBeenCalledWith(expect.objectContaining({ delta: 3 }))
+      mineOnShow?.()
+      expect(refreshSpy).toHaveBeenCalledWith(true)
+
+      // 6) Guest initial load redirects to login only once (no duplicate redirectTo on initial onShow).
+      redirectTo.mockClear()
+      currentToken = null
+      mineOnLoad?.({ type: 'knowledge' })
+      mineOnShow?.()
+      expect(redirectTo).toHaveBeenCalledTimes(1)
+      expect(redirectTo).toHaveBeenCalledWith({
+        url: '/login?returnUrl=%2Fpages%2Fcontent%2Fmy-videos%3Ftype%3Dknowledge',
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('switches tab when MyVideoSubmissionsPage.refresh(nextKnowledge) receives a target category and updates offlined status', async () => {
+    let knowledgeItems = [
+      {
+        submissionId: 'k1',
+        articleId: 'a1',
+        title: '园区巡检笔记',
+        cityCode: '370500',
+        coverImage: null,
+        status: 'APPROVED' as 'APPROVED' | 'REMOVED',
+        rejectReason: null,
+        submittedAt: '2026-12-16T02:00:00Z',
+        reviewedAt: '2026-12-16T03:00:00Z',
+      },
+    ]
+    const videoMine = vi.fn(async () => ({ items: [], page: 1, size: 20, total: 0, hasMore: false }))
+    const knowledgeMine = vi.fn(async () => ({ items: [...knowledgeItems], page: 1, size: 20, total: 1, hasMore: false }))
+
+    let onMountedHook: (() => void) | undefined
+    const { descriptor } = parse(mySubmissionsSource, { filename: 'MyVideoSubmissionsPage.vue' })
+    const compiled = compileScript(descriptor, { id: 'my-submissions-test' })
+    const js = transpileModule(compiled.content, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }).outputText
+    const deps: Record<string, unknown> = {
+      vue: { ...Vue, onMounted: (fn: () => void) => { onMountedHook = fn } },
+      '@/shared/ui/LineIcon.vue': {},
+      './CreatorHeader.vue': {},
+      '../../application/video-publish': videoPublish,
+    }
+    let exposed: { refresh?: (nextKnowledge?: boolean) => Promise<void> } = {}
+    const mod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }
+    new Function('module', 'exports', 'require', js)(mod, mod.exports, (id: string) => deps[id])
+    const bindings = mod.exports.default?.setup?.(
+      {
+        api: { mine: videoMine, withdraw: vi.fn() },
+        knowledgeApi: { mine: knowledgeMine, withdraw: vi.fn() },
+        initialKnowledge: false,
+        accessToken: 'user-token',
+      },
+      {
+        emit: () => undefined,
+        expose: (api: { refresh?: (nextKnowledge?: boolean) => Promise<void> }) => { exposed = api },
+      },
+    ) as {
+      knowledge: Vue.Ref<boolean>
+      items: Vue.Ref<Array<{ submissionId: string; status: string }>>
+    }
+
+    onMountedHook?.()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(bindings.knowledge.value).toBe(false)
+    expect(videoMine).toHaveBeenCalledTimes(1)
+
+    await exposed.refresh?.(true)
+    expect(bindings.knowledge.value).toBe(true)
+    expect(knowledgeMine).toHaveBeenCalledTimes(1)
+    expect(bindings.items.value[0]?.status).toBe('APPROVED')
+
+    knowledgeItems = [{ ...knowledgeItems[0]!, status: 'REMOVED' }]
+    await exposed.refresh?.()
+    expect(bindings.items.value[0]?.status).toBe('REMOVED')
   })
 })

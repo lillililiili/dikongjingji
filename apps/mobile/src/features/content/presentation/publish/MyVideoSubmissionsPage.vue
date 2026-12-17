@@ -102,7 +102,16 @@ function day(iso: string): string {
   return Number.isNaN(date.getTime()) ? '' : `${date.getMonth() + 1}月${date.getDate()}日`
 }
 
-defineExpose({ refresh: () => load(true), loadMore: () => load() })
+function refresh(nextKnowledge?: boolean): Promise<void> {
+  if (typeof nextKnowledge === 'boolean' && nextKnowledge !== knowledge.value) {
+    knowledge.value = nextKnowledge
+    items.value = []
+    page.value = 0
+  }
+  return load(true)
+}
+
+defineExpose({ refresh, loadMore: () => load() })
 
 onMounted(() => load(true))
 </script>

@@ -2,6 +2,7 @@
 import { onLoad } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
+import { openContentOrAuthorPage } from '@/app-shell/navigation/content-stack-navigation'
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
 import { contentVideoApi } from '@/features/content/data/content-video-api-client'
 import type { ContentVideoFeed } from '@/features/content/domain/content'
@@ -34,7 +35,7 @@ function goBack(): void {
 }
 
 function open(url: string): void {
-  uni.navigateTo({ url })
+  openContentOrAuthorPage(url)
 }
 
 function login(videoId: string | null, feed: ContentVideoFeed): void {

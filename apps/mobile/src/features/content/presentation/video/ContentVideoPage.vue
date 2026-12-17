@@ -3,6 +3,7 @@ import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref } from 'vu
 
 import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
 import FavoriteButton from '@/features/favorite/presentation/FavoriteButton.vue'
+import { platformCityApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import { ApiRequestError } from '@/shared/http/public-api-request'
 import { buildShareLink } from '@/shared/share/share-link'
@@ -10,7 +11,7 @@ import AppHeadBacking from '@/shared/ui/AppHeadBacking.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { resolveContentRefs, type ContentRefView } from '../../application/content-refs'
-import { articleMetaLine } from '../../application/content-view'
+import { AUTHOR_AVATAR_COLORS, articleMetaLine, authorInitial } from '../../application/content-view'
 import {
   createVideoSeekController,
   formatPlayerClock,
@@ -68,6 +69,7 @@ const seekPreview = ref<VideoSeekTarget | null>(null)
 const liking = ref(false)
 const shareTarget = ref<VideoShareTarget | null>(null)
 let requestVersion = 0
+let refreshVersion = 0
 let unmounted = false
 let seekingUntil = 0
 
@@ -76,11 +78,14 @@ const source = computed(() => (video.value ? video.value.playUrl : null))
 const poster = computed(() => (video.value ? video.value.coverImage : null))
 const home = computed(() => (video.value ? contentAuthorHome(video.value.author, props.cityCode) : { kind: 'NONE' as const }))
 const homeLabel = computed(() => (video.value?.author.kind === 'MERCHANT' ? '进店' : '主页'))
-const metaLine = computed(() => {
-  if (!video.value) return ''
-  const city = currentCityStore.currentCity
-  return articleMetaLine({ ...video.value, kind: 'VIDEO' }, city && city.code === props.cityCode ? city : null)
+const routeCity = ref<{ code: string; name: string } | null>(null)
+const resolvedCity = computed(() => {
+  const code = video.value?.cityCode
+  if (!code) return null
+  if (currentCityStore.currentCity?.code === code) return currentCityStore.currentCity
+  return routeCity.value?.code === code ? routeCity.value : null
 })
+const metaLine = computed(() => (video.value ? articleMetaLine({ ...video.value, kind: 'VIDEO' }, resolvedCity.value) : ''))
 // The clock under the player: the clip's own length once it is known, else the listed duration.
 const total = computed(() => length.value || video.value?.durationSeconds || 0)
 const canSeek = computed(() => Boolean(source.value && !playbackFailed.value && total.value > 0))
@@ -105,8 +110,6 @@ const ICONS = {
   share: 'M12 15V4M8 8l4-4 4 4M5 13v7h14v-7',
   play: 'M8 5l12 7-12 7z',
   pause: 'M7 5h4v14H7zM13 5h4v14h-4z',
-  store: 'M4 9l2-5h12l2 5M4 9v11h16V9M4 9h16M9 20v-6h6v6',
-  author: 'M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6zM9 12l2 2 4-4',
   heart: 'M12 20s-7-4.6-9-9.1C1.7 7.7 3.8 5 6.7 5c2 0 3.6 1 5.3 3 1.7-2 3.3-3 5.3-3 2.9 0 5 2.7 3.7 5.9-2 4.5-9 9.1-9 9.1z',
   info: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 11v5M12 7.5h.01',
 }
@@ -129,6 +132,13 @@ async function load(): Promise<void> {
     const loaded = await props.api.loadVideo(props.videoId, props.cityCode, props.accessToken)
     if (requested !== requestVersion) return
     state.value = { kind: 'ready', video: loaded }
+    if (loaded.cityCode && !resolvedCity.value) {
+      void platformCityApi.load().then((directory) => {
+        if (unmounted || requested !== requestVersion) return
+        const found = directory.provinces.flatMap((province) => province.cities).find((item) => item.code === loaded.cityCode)
+        if (found) routeCity.value = { code: found.code, name: found.name }
+      }).catch(() => undefined)
+    }
     const views = await resolveContentRefs(loaded.refs, props.cityCode, contentLinkedApis)
     if (requested !== requestVersion) return
     refs.value = views
@@ -136,6 +146,33 @@ async function load(): Promise<void> {
     if (requested !== requestVersion) return
     const missing = error instanceof ApiRequestError && (error.status === 404 || error.status === 400)
     state.value = { kind: missing ? 'missing' : 'error' }
+  }
+}
+
+async function refresh(token: string | null = props.accessToken): Promise<void> {
+  if (unmounted || !props.videoId || !props.cityCode || state.value.kind !== 'ready') return
+  const requested = requestVersion
+  const currentRefresh = ++refreshVersion
+  try {
+    const loaded = await props.api.loadVideo(props.videoId, props.cityCode, token)
+    if (unmounted || requested !== requestVersion || currentRefresh !== refreshVersion || liking.value || state.value.kind !== 'ready') {
+      return
+    }
+    state.value = {
+      kind: 'ready',
+      video: {
+        ...state.value.video,
+        liked: loaded.liked,
+        likeCount: loaded.likeCount,
+        commentCount: loaded.commentCount,
+        followingAuthor: loaded.followingAuthor,
+      },
+    }
+  } catch (error) {
+    if (unmounted || requested !== requestVersion || currentRefresh !== refreshVersion) return
+    if (error instanceof ApiRequestError && (error.status === 404 || error.status === 400)) {
+      state.value = { kind: 'missing' }
+    }
   }
 }
 
@@ -254,6 +291,8 @@ function share(): void {
 }
 
 void load()
+
+defineExpose({ refresh })
 </script>
 
 <template>
@@ -349,16 +388,20 @@ void load()
       <view class="video__main">
         <text class="video__title" role="heading" aria-level="1" data-testid="content-video-title">{{ video.title }}</text>
         <view class="video__author" data-testid="content-video-author">
-          <view class="video__author-badge">
-            <LineIcon :d="video.author.kind === 'MERCHANT' ? ICONS.store : ICONS.author" :size="20" color="#ff6a00" />
-          </view>
+          <text
+            class="video__author-badge"
+            data-testid="content-video-author-avatar"
+            :style="{ background: AUTHOR_AVATAR_COLORS[video.author.kind] }"
+            aria-hidden="true"
+          >{{ authorInitial(video.author.name) }}</text>
           <view class="video__author-copy">
             <view class="video__author-line">
               <text class="video__author-name">{{ video.author.name }}</text>
+              <text v-if="video.author.kind === 'USER'" class="video__contributor">用户投稿</text>
               <text v-if="video.sponsored" class="video__ad" data-testid="content-sponsored">广告</text>
             </view>
             <view class="video__author-meta-line">
-              <text class="video__author-meta">{{ metaLine }}</text>
+              <text class="video__author-meta" data-testid="content-video-meta">{{ metaLine }}</text>
               <text v-if="video.sample" class="video__sample" data-testid="content-sample">示例</text>
             </view>
           </view>
@@ -402,7 +445,10 @@ void load()
           <!-- The board: the first mention carries the orange button, the next ones an outlined one. -->
           <text :class="['video__ref-action', { 'video__ref-action--primary': index === 0 }]">{{ item.actionLabel }}</text>
         </button>
-        <text class="video__footnote">{{ footnote }}</text>
+        <text class="video__footnote" data-testid="content-video-footnote">{{ footnote }}</text>
+      </view>
+      <view v-else-if="refs !== null" class="video__refs">
+        <text class="video__footnote" data-testid="content-video-footnote">{{ footnote }}</text>
       </view>
 
       <view class="video__bottom">
@@ -631,6 +677,7 @@ button::after {
   font-size: 20px;
   font-weight: 700;
   line-height: 28px;
+  overflow-wrap: anywhere;
 }
 
 .video__author {
@@ -648,7 +695,11 @@ button::after {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #fff0e3;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
 }
 
 .video__author-copy {
@@ -665,6 +716,14 @@ button::after {
   min-width: 0;
   align-items: center;
   gap: 6px;
+}
+
+.video__contributor {
+  flex-shrink: 0;
+  color: #667388;
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .video__author-name {
@@ -720,12 +779,14 @@ button::after {
   color: #536178;
   font-size: 14px;
   line-height: 24px;
+  overflow-wrap: anywhere;
 }
 
 .video__tags {
   color: #1d63c4;
   font-size: 13px;
   line-height: 20px;
+  overflow-wrap: anywhere;
 }
 
 .video__refs {

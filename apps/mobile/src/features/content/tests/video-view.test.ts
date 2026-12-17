@@ -1,8 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
+import { createPinia, setActivePinia } from 'pinia'
+import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
+import { describe, expect, it, vi } from 'vitest'
+import * as Vue from 'vue'
+import { renderToString } from 'vue/server-renderer'
 
+import * as contentRefs from '../application/content-refs'
 import type { ContentRefView } from '../application/content-refs'
+import * as contentView from '../application/content-view'
 import { createDiscoverFeedSource } from '../application/discover-feed'
 import { isWaterfallChannel } from '../application/content-view'
+import * as videoViewMod from '../application/video-view'
 import {
   VIDEO_CAPTION_COLLAPSED_LINES,
   VIDEO_CAPTION_LINE_HEIGHT_PX,
@@ -20,9 +28,12 @@ import {
   videoFeedMediaFit,
 } from '../application/video-view'
 import type { ContentFeedPage } from '../domain/content'
+import * as contentRoutes from '../navigation/content-routes'
 import videoFeedSource from '../presentation/video/ContentVideoFeedPage.vue?raw'
 import videoDetailSource from '../presentation/video/ContentVideoPage.vue?raw'
 import commentSheetSource from '../presentation/video/VideoCommentSheet.vue?raw'
+import { ApiRequestError } from '../../../shared/http/public-api-request'
+import { useCurrentCityStore } from '../../../shared/city/state/current-city'
 import { CITY, articleCard } from './content-fixtures'
 
 function refView(overrides: Partial<ContentRefView> = {}): ContentRefView {
@@ -226,6 +237,128 @@ describe('video view', () => {
     dragController.onTouchStart({ touches: [{ clientX: 50 }] })
     dragController.onTouchCancel()
     expect(commits).toEqual([30, 30])
+  })
+
+  it('renders user video footnote without refs, unified round initial avatar + 用户投稿 badge, cross-city directory fallback, and anywhere text wrap', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const cityStore = useCurrentCityStore()
+    cityStore.setCurrentCity({ code: '370100', name: '济南市' })
+
+    const loadDirectory = vi.fn(async () => ({
+      provinces: [
+        {
+          code: '370000',
+          name: '山东省',
+          cities: [
+            { code: '370100', name: '济南市' },
+            { code: '370500', name: '东营市' },
+          ],
+        },
+      ],
+    }))
+
+    const { descriptor } = parse(videoDetailSource, { filename: 'ContentVideoPage.vue' })
+    const script = compileScript(descriptor, { id: 'video-detail-display' })
+    const template = compileTemplate({
+      source: descriptor.template?.content ?? '',
+      filename: 'ContentVideoPage.vue',
+      id: 'video-detail-display',
+      compilerOptions: { bindingMetadata: script.bindings },
+    })
+    const scriptJs = transpileModule(script.content, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }).outputText
+    const renderJs = transpileModule(template.code, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }).outputText
+
+    const stubComponent = (name: string) => Vue.defineComponent({
+      name,
+      setup(_, { slots }) {
+        return () => Vue.h('div', { 'data-stub': name }, slots.default?.())
+      },
+    })
+    const deps: Record<string, unknown> = {
+      vue: { ...Vue, onBeforeUnmount: () => undefined },
+      '@/features/favorite/application/favorite-preview': { FAVORITE_PREVIEW_ENABLED: true },
+      '@/features/favorite/presentation/FavoriteButton.vue': { default: stubComponent('FavoriteButton') },
+      '@/features/inspection/data/service-flow/uni-booking-http-client': {
+        platformCityApi: { load: loadDirectory },
+      },
+      '@/shared/city/state/current-city': { useCurrentCityStore },
+      '@/shared/http/public-api-request': { ApiRequestError },
+      '@/shared/share/share-link': { buildShareLink: (path: string) => path },
+      '@/shared/ui/AppHeadBacking.vue': { default: stubComponent('AppHeadBacking') },
+      '@/shared/ui/LineIcon.vue': { default: stubComponent('LineIcon') },
+      '../../application/content-refs': contentRefs,
+      '../../application/content-view': contentView,
+      '../../application/video-view': videoViewMod,
+      '../../data/content-linked-apis': { contentLinkedApis: {} },
+      '../../navigation/content-routes': contentRoutes,
+      './VideoShareSheet.vue': { default: stubComponent('VideoShareSheet') },
+    }
+    const scriptMod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }
+    new Function('module', 'exports', 'require', scriptJs)(scriptMod, scriptMod.exports, (id: string) => deps[id])
+    const renderMod: { exports: { render?: (...args: unknown[]) => Vue.VNode } } = { exports: {} }
+    new Function('module', 'exports', 'require', renderJs)(renderMod, renderMod.exports, (id: string) => deps[id])
+
+    const loadVideo = vi.fn(async () => ({
+      videoId: 'v-user-1',
+      title: 'ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ',
+      author: { kind: 'USER' as const, organizationId: null, name: '买**' },
+      sponsored: false,
+      cityCode: '370500',
+      coverImage: null,
+      sample: false,
+      publishedAt: '2026-12-16T02:00:00Z',
+      durationSeconds: 32,
+      orientation: 'PORTRAIT' as const,
+      playUrl: 'https://cdn.example/v-user-1.mp4',
+      caption: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
+      tags: ['SUPERLONGTAGWITHOUTSPACES1234567890'],
+      refs: [],
+      likeCount: 0,
+      commentCount: 0,
+      liked: false,
+      followingAuthor: false,
+    }))
+
+    const props = {
+      videoId: 'v-user-1',
+      cityCode: '370500',
+      api: { loadVideo, setLiked: vi.fn(), loadShareCode: vi.fn() },
+      accessToken: null,
+    }
+    const setupResult = scriptMod.exports.default?.setup?.(
+      props,
+      { emit: () => undefined, expose: () => undefined },
+    ) as Record<string, unknown>
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const proxied = Vue.proxyRefs(setupResult)
+    const vnode = renderMod.exports.render?.call(proxied, proxied, [], props, proxied, {}, {})
+    const settledHtml = vnode ? await renderToString(Vue.createSSRApp({ render: () => vnode })) : ''
+
+    // 1) Footnote renders even when refs is empty ([]), and refs block itself is absent.
+    expect(settledHtml).not.toContain('data-testid="content-video-refs"')
+    expect(settledHtml).toContain('内容由用户发布，经平台审核，只代表发布人的看法。')
+
+    // 2) Unified round initial avatar + 用户投稿 label instead of shield icon.
+    expect(settledHtml).toContain('data-testid="content-video-author-avatar"')
+    expect(settledHtml).toContain('#7a5af8')
+    expect(settledHtml).toContain('>买<')
+    expect(settledHtml).toContain('用户投稿')
+
+    // 3) Cross-city fallback resolves 东营 via platformCityApi instead of falling back to 视频.
+    expect(loadDirectory).toHaveBeenCalled()
+    expect(settledHtml).toContain('12/16 发布 · 东营')
+
+    // 4) Long unbroken title, caption, and tags all wrap anywhere.
+    const styleSection = videoDetailSource.slice(videoDetailSource.indexOf('<style'))
+    for (const selector of ['\\.video__title', '\\.video__caption', '\\.video__tags']) {
+      const match = styleSection.match(new RegExp(`${selector}\\s*\\{([^}]*)\\}`))
+      expect(match?.[1] ?? '').toContain('overflow-wrap: anywhere;')
+    }
   })
 })
 

@@ -186,11 +186,14 @@ test.describe('发现页图文内容', () => {
     await expect(discover(page)).toHaveAttribute('data-channel', 'KNOWLEDGE')
     await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(3)
     await expect(article(page, KNOW_ROBOT)).toContainText('示例机器人商家')
+    await expect(article(page, KNOW_ROBOT).locator('.discover__row-title')).toHaveCSS('overflow-wrap', 'anywhere')
+    await expect(article(page, KNOW_ROBOT).locator('.discover__row-title')).toHaveCSS('-webkit-line-clamp', '2')
     await expect(article(page, KNOW_ROBOT).locator('.discover__row-date')).toHaveCSS('font-size', '12px')
     await expect(article(page, KNOW_ROBOT).locator('.discover__row-date')).toHaveCSS('font-weight', '400')
 
     await page.getByTestId('discover-channel-recommend').click()
     await expect(page.getByTestId('discover-grid')).toBeVisible()
+    await expect(article(page, CASE_DOG).locator('.discover__card-title')).toHaveCSS('overflow-wrap', 'anywhere')
     expect(activityLists).toEqual([])
   })
 
@@ -263,6 +266,8 @@ test.describe('发现页图文内容', () => {
     const detail = page.getByTestId('content-article')
     await expect(detail).toHaveAttribute('data-state', 'ready')
     await expect(page.getByTestId('content-article-title')).toHaveText('一台机器狗如何完成园区夜间巡逻')
+    await expect(page.getByTestId('content-article-title')).toHaveCSS('overflow-wrap', 'anywhere')
+    await expect(detail.locator('.article__paragraph').first()).toHaveCSS('overflow-wrap', 'anywhere')
     await expect(page.getByTestId('content-article-author-avatar')).toHaveText('鹰')
     await expect(page.getByTestId('content-article-author-avatar')).toHaveCSS('background-color', 'rgb(17, 128, 74)')
     await expect(page.getByTestId('content-article-author')).toContainText('鹰眼智能巡检')

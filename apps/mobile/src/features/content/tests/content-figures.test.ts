@@ -143,4 +143,22 @@ describe('正文配图（1.3.0，画板 ContentArticle）', () => {
     expect(articlePageSource).toContain('{{ authorInitial(article.author.name) }}')
     expect(articlePageSource).toMatch(/\.article__author-badge\s*\{[^}]*color:\s*#ffffff;/)
   })
+
+  it('wraps continuous alphanumeric strings across article title and all body text blocks', () => {
+    for (const selector of [
+      '\\.article__block-title',
+      '\\.article__title',
+      '\\.article__paragraph',
+      '\\.article__heading',
+      '\\.article__step-title',
+      '\\.article__step-text',
+      '\\.article__list-text',
+      '\\.article__tip-text',
+      '\\.article__notice',
+      '\\.article__figure-caption',
+    ]) {
+      expect(articlePageSource).toMatch(new RegExp(`${selector}\\s*\\{[^}]*overflow-wrap:\\s*anywhere;`))
+    }
+    expect(articlePageSource).toContain('<text class="article__tip-text">{{ block.text }}</text>')
+  })
 })
