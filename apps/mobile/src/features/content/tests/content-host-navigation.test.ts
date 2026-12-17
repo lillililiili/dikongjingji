@@ -268,6 +268,9 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
       vue: { ...Vue, onBeforeUnmount: () => undefined },
       '@/features/favorite/application/favorite-preview': { FAVORITE_PREVIEW_ENABLED: true },
       '@/features/favorite/presentation/FavoriteButton.vue': {},
+      '@/features/inspection/data/service-flow/uni-booking-http-client': {
+        platformCityApi: { load: async () => ({ provinces: [] }) },
+      },
       '@/shared/city/state/current-city': await import('../../../shared/city/state/current-city'),
       '@/shared/http/public-api-request': { ApiRequestError },
       '@/shared/share/share-link': { buildShareLink: (path: string) => path },
