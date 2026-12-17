@@ -5,7 +5,7 @@ info:
   description: |-
     1.1.0 运营预览支持用户投稿的 MOV 视频，工作台上传限制保持不变。
     1.0.0（S3-1 第三部分，docs/redesign/08-后续开发计划.md §2、§5 D11）：运营端素材上传（活动封面与图集、场馆和设备图片、
-    图文封面与正文配图、视频封面与视频文件、专题封面）。
+    图文封面与正文配图、视频封面与视频文件）。
 
     Every route needs a login (bearer JWT) with the PLATFORM_OPERATOR role; other roles get 403 COMMON_FORBIDDEN.
 

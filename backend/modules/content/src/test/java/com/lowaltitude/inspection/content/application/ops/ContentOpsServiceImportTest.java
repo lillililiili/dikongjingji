@@ -6,7 +6,6 @@ import static org.assertj.core.groups.Tuple.tuple;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -19,14 +18,13 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsCodes.OpsCon
 import com.lowaltitude.inspection.content.application.ops.ContentOpsServiceTest.FakeStore;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Operator;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsArticleView;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsTopicView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsVideoView;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import org.junit.jupiter.api.Test;
 
 /**
- * 批量导入（模板 07–07f）写进内容模块：按 ID 新建和更新、状态和发布时间照给的写、没带子表时原有的不动、
- * 带了空表就清空、专题条目整份替换、每个对象一条 IMPORT 改动记录。
+ * 批量导入（模板 07–07d）写进内容模块：按 ID 新建和更新、状态和发布时间照给的写、没带子表时原有的不动、
+ * 带了空表就清空、每个对象一条 IMPORT 改动记录。
  */
 class ContentOpsServiceImportTest {
 
@@ -35,9 +33,7 @@ class ContentOpsServiceImportTest {
     private static final UUID EAGLE = UUID.fromString("f2000000-0000-4000-8000-000000000001");
     private static final UUID ARTICLE = UUID.fromString("e1000000-0000-4000-8000-000000000001");
     private static final UUID VIDEO = UUID.fromString("e1000000-0000-4000-8000-000000000002");
-    private static final UUID TOPIC = UUID.fromString("e3000000-0000-4000-8000-000000000001");
     private static final UUID ACTIVITY = UUID.fromString("a2000000-0000-4000-8000-000000000001");
-    private static final UUID VENUE = UUID.fromString("b2000000-0000-4000-8000-000000000001");
     private static final UUID DOG = UUID.fromString("c2000000-0000-4000-8000-000000000401");
     private static final String DONGYING = "370500";
     private static final String COVER = "https://media.example.com/ops-media/cover.webp";
@@ -52,17 +48,16 @@ class ContentOpsServiceImportTest {
             id -> Optional.ofNullable(Map.of(EAGLE, new ContentOpsPorts.Organization(EAGLE, "鹰眼智能巡检", "PROVIDER"))
                     .get(id)),
             code -> DONGYING.equals(code) ? Optional.of("东营市") : Optional.empty(),
-            (productId, city) -> false,
             (type, id) -> !deletedTargets.contains(id), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void firstImportCreatesThePublishedArticleWithItsBlocksMentionsAndAnImportRecord() {
         List<ContentImport.Written> written = service.importContent(List.of(article(ARTICLE, "A1", "PUBLISHED",
-                PUBLISHED, blocks(), mentions())), List.of(), "批次 abcd1234", OPERATOR);
+                PUBLISHED, blocks(), mentions())), "批次 abcd1234", OPERATOR);
 
-        assertThat(written).extracting(ContentImport.Written::kind, ContentImport.Written::reference,
+        assertThat(written).extracting(ContentImport.Written::reference,
                 ContentImport.Written::targetId, ContentImport.Written::created)
-                .containsExactly(tuple(ContentImport.Kind.ARTICLE, "A1", ARTICLE, true));
+                .containsExactly(tuple("A1", ARTICLE, true));
         OpsArticleView view = service.article(ARTICLE);
         assertThat(view.status()).isEqualTo(OpsContentStatus.PUBLISHED);
         assertThat(view.publishedAt()).isEqualTo(PUBLISHED.withOffsetSameInstant(ZoneOffset.UTC));
@@ -83,11 +78,10 @@ class ContentOpsServiceImportTest {
 
     @Test
     void secondImportOfTheSameIdUpdatesAndKeepsChildRowsWhenTheirTablesWereNotSent() {
-        service.importContent(List.of(article(ARTICLE, "A1", "PUBLISHED", PUBLISHED, blocks(), mentions())),
-                List.of(), "批次 1", OPERATOR);
+        service.importContent(List.of(article(ARTICLE, "A1", "PUBLISHED", PUBLISHED, blocks(), mentions())), "批次 1", OPERATOR);
 
         List<ContentImport.Written> written = service.importContent(List.of(article(ARTICLE, "A1", "OFFLINE",
-                PUBLISHED, null, null)), List.of(), "批次 2", OPERATOR);
+                PUBLISHED, null, null)), "批次 2", OPERATOR);
 
         assertThat(written).singleElement().satisfies(item -> assertThat(item.created()).isFalse());
         OpsArticleView view = service.article(ARTICLE);
@@ -102,35 +96,19 @@ class ContentOpsServiceImportTest {
     }
 
     @Test
-    void importingBlocksDeletingLiveItemsAllowsOfflineDeleteAndBlocksReusingDeletedIds() {
+    void importDoesNotReuseDeletedArticleIds() {
         var importedArticle = article(ARTICLE, "A1", "DRAFT", null, null, null);
-        service.importContent(List.of(importedArticle), List.of(topic("PUBLISHED", null)), "第一批", OPERATOR);
-        assertThatThrownBy(() -> service.deleteTopic(TOPIC, 0, OPERATOR))
-                .isInstanceOfSatisfying(OpsException.class,
-                        failure -> assertThat(failure.error()).isEqualTo(ContentOpsError.NOT_DELETABLE));
-        service.importContent(List.of(), List.of(topic("OFFLINE", null)), "第二批", OPERATOR);
-        service.deleteTopic(TOPIC, 1, OPERATOR);
-        assertThatThrownBy(() -> service.importContent(List.of(), List.of(topic("DRAFT", null)), "重复导入已删除专题", OPERATOR))
-                .isInstanceOf(IllegalArgumentException.class);
+        service.importContent(List.of(importedArticle), "第一批", OPERATOR);
         service.deleteArticle(ARTICLE, false, 0, OPERATOR);
-        assertThatThrownBy(() -> service.importContent(List.of(importedArticle), List.of(), "第三批", OPERATOR))
+        assertThatThrownBy(() -> service.importContent(List.of(importedArticle), "第二批", OPERATOR))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.importContent(List.of(),
-                List.of(topic("DRAFT", List.of(new ContentImport.TopicItem(1, "ARTICLE", ARTICLE)))), "第四批", OPERATOR))
-                .isInstanceOfSatisfying(OpsException.class,
-                        failure -> assertThat(failure.error()).isEqualTo(ContentOpsError.ARTICLE_UNKNOWN));
     }
 
     @Test
     void importsRejectDeletedExternalLinksBeforeWriting() {
         deletedTargets.add(DOG);
         assertThatThrownBy(() -> service.importContent(
-                List.of(article(ARTICLE, "A1", "DRAFT", null, null, mentions())), List.of(), "导入", OPERATOR))
-                .isInstanceOfSatisfying(OpsException.class,
-                        failure -> assertThat(failure.error()).isEqualTo(ContentOpsError.TARGET_DELETED));
-        deletedTargets.add(VENUE);
-        assertThatThrownBy(() -> service.importContent(List.of(),
-                List.of(topic("DRAFT", List.of(new ContentImport.TopicItem(1, "VENUE", VENUE)))), "导入", OPERATOR))
+                List.of(article(ARTICLE, "A1", "DRAFT", null, null, mentions())), "导入", OPERATOR))
                 .isInstanceOfSatisfying(OpsException.class,
                         failure -> assertThat(failure.error()).isEqualTo(ContentOpsError.TARGET_DELETED));
         assertThat(store.changes).isEmpty();
@@ -138,10 +116,10 @@ class ContentOpsServiceImportTest {
 
     @Test
     void anEmptyBlockOrMentionTableClearsTheExistingRows() {
-        service.importContent(List.of(article(ARTICLE, "A1", "DRAFT", null, blocks(), mentions())), List.of(),
+        service.importContent(List.of(article(ARTICLE, "A1", "DRAFT", null, blocks(), mentions())),
                 "批次 1", OPERATOR);
 
-        service.importContent(List.of(article(ARTICLE, "A1", "DRAFT", null, List.of(), List.of())), List.of(),
+        service.importContent(List.of(article(ARTICLE, "A1", "DRAFT", null, List.of(), List.of())),
                 "批次 2", OPERATOR);
 
         OpsArticleView view = service.article(ARTICLE);
@@ -155,7 +133,7 @@ class ContentOpsServiceImportTest {
     void videosGoToTheSameTableWithTheirVideoFieldsAndAVideoRecord() {
         service.importContent(List.of(new ContentImport.Article(VIDEO, "V1", "VIDEO", "机器狗夜巡实拍", "PROVIDER", EAGLE,
                 "鹰眼智能巡检", false, DONGYING, COVER, "https://media.example.com/video/patrol.mp4", 95, "PORTRAIT",
-                "夜间巡逻全程", List.of("夜巡", "#机器狗"), "PUBLISHED", PUBLISHED, null, List.of())), List.of(), "批次 1",
+                "夜间巡逻全程", List.of("夜巡", "#机器狗"), "PUBLISHED", PUBLISHED, null, List.of())), "批次 1",
                 OPERATOR);
 
         OpsVideoView video = service.video(VIDEO);
@@ -170,54 +148,17 @@ class ContentOpsServiceImportTest {
     }
 
     @Test
-    void topicsAreUpsertedAndTheirItemsReplacedAsAWhole() {
-        service.importContent(List.of(), List.of(topic("DRAFT", List.of(
-                new ContentImport.TopicItem(1, "ACTIVITY", ACTIVITY),
-                new ContentImport.TopicItem(2, "VENUE", VENUE)))), "批次 1", OPERATOR);
-
-        OpsTopicView created = service.topic(TOPIC);
-        assertThat(created.status()).isEqualTo(OpsContentStatus.DRAFT);
-        assertThat(created.activityIds()).containsExactly(ACTIVITY);
-        assertThat(created.venueIds()).containsExactly(VENUE);
-
-        // 没带条目表：条目不动，状态改了。
-        service.importContent(List.of(), List.of(topic("PUBLISHED", null)), "批次 2", OPERATOR);
-        OpsTopicView kept = service.topic(TOPIC);
-        assertThat(kept.status()).isEqualTo(OpsContentStatus.PUBLISHED);
-        assertThat(kept.version()).isEqualTo(1);
-        assertThat(kept.activityIds()).containsExactly(ACTIVITY);
-
-        // 带了条目表：整份替换，可以挂本模块的图文。
-        service.importContent(List.of(article(ARTICLE, "A1", "DRAFT", null, null, null)),
-                List.of(topic("PUBLISHED", List.of(new ContentImport.TopicItem(1, "ARTICLE", ARTICLE)))), "批次 3",
-                OPERATOR);
-        OpsTopicView replaced = service.topic(TOPIC);
-        assertThat(replaced.activityIds()).isEmpty();
-        assertThat(replaced.venueIds()).isEmpty();
-        assertThat(replaced.articleIds()).containsExactly(ARTICLE);
-        assertThat(service.topicChanges(TOPIC)).extracting(change -> change.action())
-                .containsExactly("IMPORT", "IMPORT", "IMPORT");
-        assertThat(service.topicChanges(TOPIC).get(2).summary())
-                .isEqualTo("批量导入（批次 1）新建专题“东营冬季低空周”，状态 DRAFT");
-    }
-
-    @Test
     void importStillGuardsTheDatabaseRules() {
         // 上线的要有发布时间。
-        assertThatThrownBy(() -> service.importContent(List.of(article(ARTICLE, "A1", "PUBLISHED", null, null, null)),
-                List.of(), "批次", OPERATOR)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.importContent(List.of(article(ARTICLE, "A1", "PUBLISHED", null, null, null)), "批次", OPERATOR)).isInstanceOf(IllegalArgumentException.class);
         // 带文字的段落不能没有文字。
         assertThatThrownBy(() -> service.importContent(List.of(article(ARTICLE, "A1", "DRAFT", null,
-                List.of(new ContentImport.Block(1, "PARAGRAPH", " ", List.of())), null)), List.of(), "批次", OPERATOR))
+                List.of(new ContentImport.Block(1, "PARAGRAPH", " ", List.of())), null)), "批次", OPERATOR))
                 .isInstanceOf(IllegalArgumentException.class);
         // 平台署名不能带机构。
         assertThatThrownBy(() -> service.importContent(List.of(new ContentImport.Article(ARTICLE, "A1", "KNOWLEDGE",
                 "知识", "PLATFORM", EAGLE, "平台", false, null, null, null, null, null, null, List.of(), "DRAFT", null,
-                null, null)), List.of(), "批次", OPERATOR)).isInstanceOf(IllegalArgumentException.class);
-        // 专题条目只认活动、场馆、图文。
-        assertThatThrownBy(() -> service.importContent(List.of(), List.of(topic("DRAFT",
-                List.of(new ContentImport.TopicItem(1, "PRODUCT", DOG)))), "批次", OPERATOR))
-                .isInstanceOf(IllegalArgumentException.class);
+                null, null)), "批次", OPERATOR)).isInstanceOf(IllegalArgumentException.class);
         assertThat(store.articles).isEmpty();
         assertThat(store.changes).isEmpty();
     }
@@ -240,10 +181,5 @@ class ContentOpsServiceImportTest {
     private static List<ContentImport.Mention> mentions() {
         return List.of(new ContentImport.Mention(2, "ACTIVITY", ACTIVITY, "低空开放日"),
                 new ContentImport.Mention(1, "PRODUCT", DOG, "巡检机器狗"));
-    }
-
-    private static ContentImport.Topic topic(String status, List<ContentImport.TopicItem> items) {
-        return new ContentImport.Topic(TOPIC, "T1", "东营冬季低空周", "一周活动与场馆", "PROVIDER", EAGLE, "鹰眼智能巡检",
-                DONGYING, LocalDate.of(2026, 12, 6), LocalDate.of(2026, 12, 12), COVER, status, items);
     }
 }

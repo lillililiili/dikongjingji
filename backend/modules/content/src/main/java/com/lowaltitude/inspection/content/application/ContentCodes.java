@@ -1,6 +1,6 @@
 package com.lowaltitude.inspection.content.application;
 
-// 发现页图文内容和专题的稳定编码（契约 contracts/openapi-content.yaml），与 V001 迁移里的 CHECK 约束一致。
+// 发现页图文内容的稳定编码（契约 contracts/openapi-content.yaml），与 V001 迁移里的 CHECK 约束一致。
 
 /** CASE 案例（服务商、商家发布）；KNOWLEDGE 知识（平台或机构发布）；VIDEO 视频（1.2.0，服务商、商家或平台发布，有城市）。 */
 enum ContentArticleKind {
@@ -10,7 +10,7 @@ enum ContentArticleKind {
 }
 
 /**
- * 作者或专题发布方：PROVIDER 服务商、MERCHANT 商家（有机构）；PLATFORM 平台或城市运营（没有机构）；
+ * 作者：PROVIDER 服务商、MERCHANT 商家（有机构）；PLATFORM 平台或城市运营（没有机构）；
  * USER 用户自己发布、审核通过的视频（1.6.0，没有机构，署名是打码后的显示名）。
  */
 enum ContentAuthorKind {
@@ -32,7 +32,7 @@ enum ContentVideoSubmissionStatus {
 }
 
 /**
- * 发现页的内容频道：RECOMMEND 推荐（图文和视频混排，另带当前的专题）、CASE 案例、KNOWLEDGE 知识、
+ * 发现页的内容频道：RECOMMEND 推荐（图文和视频混排）、CASE 案例、KNOWLEDGE 知识、
  * VIDEO 视频（按运营排序再按发布时间，和视频流一样）。赛事、研学由活动列表提供。
  */
 enum ContentFeedChannel {

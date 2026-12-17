@@ -1,6 +1,5 @@
 package com.lowaltitude.inspection.content.application;
 
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -32,20 +31,7 @@ record ContentArticleCardView(
 ) {
 }
 
-/** 推荐频道顶部的专题卡。 */
-record ContentTopicCardView(
-        UUID topicId,
-        String title,
-        String subtitle,
-        ContentAuthorView publisher,
-        LocalDate startsOn,
-        LocalDate endsOn,
-        ContentMediaView coverImage,
-        boolean sample
-) {
-}
-
-/** 一页发现内容：topics 只在推荐频道的第一页给出（当前城市正在进行的专题），其余为空。 */
+/** 一页发现内容：旧版客户端直接遍历 topics，兼容期固定返回空数组。 */
 record ContentFeedView(
         ContentFeedChannel channel,
         String cityCode,
@@ -53,7 +39,7 @@ record ContentFeedView(
         int size,
         long total,
         boolean hasMore,
-        List<ContentTopicCardView> topics,
+        List<Void> topics,
         List<ContentArticleCardView> items
 ) {
 }
@@ -92,34 +78,6 @@ record ContentArticleView(
         List<ContentBlockView> blocks,
         List<ContentRefView> refs
 ) {
-}
-
-/**
- * 专题详情：activityIds、venueIds 按专题里的顺序，页面到赛事研学、体验模块读真实的活动和场馆；
- * articles 是专题挂的、在这个城市能看到的图文卡片；merchantItems（1.3.0）是商家内容，按专题里的顺序。
- */
-record ContentTopicView(
-        UUID topicId,
-        String title,
-        String subtitle,
-        ContentAuthorView publisher,
-        String cityCode,
-        LocalDate startsOn,
-        LocalDate endsOn,
-        ContentMediaView coverImage,
-        boolean sample,
-        List<UUID> activityIds,
-        List<UUID> venueIds,
-        List<ContentArticleCardView> articles,
-        List<ContentTopicMerchantItemView> merchantItems
-) {
-}
-
-/**
- * 专题里的商家内容（1.3.0）：商家的一件商品，页面按 productId 到商城读真实的名称、图片、价格和在售商家，
- * 读不到（下架、本城不卖）时不显示；merchant 是发布这条内容的商家（名称快照），页面标“广告”。
- */
-record ContentTopicMerchantItemView(UUID productId, ContentAuthorView merchant) {
 }
 
 /**

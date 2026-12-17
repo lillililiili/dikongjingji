@@ -8,7 +8,7 @@ public enum VenueOpsError implements OpsError {
     VERSION_CONFLICT(409, OpsError.VERSION_CONFLICT, "数据已被他人修改，请刷新后重试"),
     PUBLISH_INCOMPLETE(422, OpsError.PUBLISH_INCOMPLETE, "上线前还有必填项没填"),
     HAS_ACTIVE_BOOKINGS(409, "OPS_VENUE_HAS_ACTIVE_BOOKINGS", "还有待付款或待到馆的预约，请先处理预约再删除"),
-    REFERENCED(409, "OPS_VENUE_REFERENCED", "请先移除场馆在内容或专题中的关联"),
+    REFERENCED(409, "OPS_VENUE_REFERENCED", "请先移除场馆在内容中的关联"),
     DRAFT_NOT_DELETABLE(409, "OPS_EXPERIENCE_DRAFT_NOT_DELETABLE", "请先下线该体验项目，并解除与未删除课程的试听绑定后再删除"),
     SOFTWARE_TRIAL_RETIRED(409, "OPS_SOFTWARE_TRIAL_RETIRED", "仅计时的软件试用已停用，历史项目可在后台查看"),
     STATUS_CONFLICT(409, "OPS_VENUE_STATUS_CONFLICT", "当前状态不能做这个操作"),

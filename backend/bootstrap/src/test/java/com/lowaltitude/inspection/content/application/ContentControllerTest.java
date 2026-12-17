@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -27,13 +26,8 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 class ContentControllerTest {
 
     private static final UUID ARTICLE = UUID.fromString("f3000000-0000-4000-8000-000000000001");
-    private static final UUID TOPIC = UUID.fromString("f3100000-0000-4000-8000-000000000001");
     private static final UUID EAGLE = UUID.fromString("f2000000-0000-4000-8000-000000000001");
     private static final UUID DOG = UUID.fromString("c2000000-0000-4000-8000-000000000401");
-    private static final UUID ACTIVITY = UUID.fromString("a2000000-0000-4000-8000-000000000001");
-    private static final UUID VENUE = UUID.fromString("b2000000-0000-4000-8000-000000000001");
-    private static final UUID KIT = UUID.fromString("c2000000-0000-4000-8000-000000000101");
-    private static final UUID MERCHANT = UUID.fromString("c1000000-0000-4000-8000-000000000001");
     private static final OffsetDateTime PUBLISHED = OffsetDateTime.parse("2026-10-28T02:00:00Z");
 
     private final ContentReadService service = mock(ContentReadService.class);
@@ -51,9 +45,9 @@ class ContentControllerTest {
     }
 
     @Test
-    void theFeedPassesItsParametersAndAnswersTopicsAndCards() throws Exception {
+    void theFeedPassesItsParametersAndAnswersCardsAndAnEmptyLegacyList() throws Exception {
         when(service.feed("370500", "RECOMMEND", null, 2, 10, null)).thenReturn(new ContentFeedView(ContentFeedChannel.RECOMMEND,
-                "370500", 2, 10, 11, false, List.of(topicCard()), List.of(card())));
+                "370500", 2, 10, 11, false, List.of(), List.of(card())));
         when(service.feed("370500", null, null, 1, 20, null)).thenReturn(new ContentFeedView(ContentFeedChannel.RECOMMEND,
                 "370500", 1, 20, 0, false, List.of(), List.of()));
 
@@ -62,9 +56,7 @@ class ContentControllerTest {
                 .andExpect(jsonPath("$.length()").value(8))
                 .andExpect(jsonPath("$.channel").value("RECOMMEND"))
                 .andExpect(jsonPath("$.total").value(11))
-                .andExpect(jsonPath("$.topics[0].length()").value(8))
-                .andExpect(jsonPath("$.topics[0].startsOn").value("2026-11-01"))
-                .andExpect(jsonPath("$.topics[0].publisher.organizationId").isEmpty())
+                .andExpect(jsonPath("$.topics.length()").value(0))
                 .andExpect(jsonPath("$.items[0].length()").value(10))
                 .andExpect(jsonPath("$.items[0].video").isEmpty())
                 .andExpect(jsonPath("$.items[0].kind").value("CASE"))
@@ -112,30 +104,9 @@ class ContentControllerTest {
     }
 
     @Test
-    void aTopicCarriesTheIdsToReadAndItsArticles() throws Exception {
-        when(service.topic(TOPIC, "370500")).thenReturn(new ContentTopicView(TOPIC, "黄河口低空体验季", "到馆体验、赛事、研学合集",
-                topicCard().publisher(), "370500", LocalDate.parse("2026-11-01"), LocalDate.parse("2026-11-30"), null, true,
-                List.of(ACTIVITY), List.of(VENUE), List.of(card()), List.of(new ContentTopicMerchantItemView(KIT,
-                        new ContentAuthorView(ContentAuthorKind.MERCHANT, MERCHANT, "示例机器人商家")))));
-
-        mockMvc.perform(get("/api/v1/content/topics/{id}?cityCode=370500", TOPIC))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(13))
-                .andExpect(jsonPath("$.merchantItems[0].productId").value(KIT.toString()))
-                .andExpect(jsonPath("$.merchantItems[0].merchant.kind").value("MERCHANT"))
-                .andExpect(jsonPath("$.merchantItems[0].merchant.organizationId").value(MERCHANT.toString()))
-                .andExpect(jsonPath("$.merchantItems[0].merchant.name").value("示例机器人商家"))
-                .andExpect(jsonPath("$.activityIds[0]").value(ACTIVITY.toString()))
-                .andExpect(jsonPath("$.venueIds[0]").value(VENUE.toString()))
-                .andExpect(jsonPath("$.articles[0].articleId").value(ARTICLE.toString()))
-                .andExpect(jsonPath("$.endsOn").value("2026-11-30"));
-    }
-
-    @Test
     void badArgumentsAreBadRequestsAndInvisibleContentIsNotFound() throws Exception {
         when(service.feed(null, null, null, 1, 20, null)).thenThrow(new IllegalArgumentException("city code is invalid"));
         when(service.article(ARTICLE, "370100")).thenThrow(new ContentNotFoundException());
-        when(service.topic(TOPIC, "370100")).thenThrow(new ContentNotFoundException());
 
         mockMvc.perform(get("/api/v1/content/feed"))
                 .andExpect(status().isBadRequest())
@@ -145,9 +116,6 @@ class ContentControllerTest {
         mockMvc.perform(get("/api/v1/content/articles/not-a-uuid?cityCode=370500"))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(get("/api/v1/content/articles/{id}?cityCode=370100", ARTICLE))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("COMMON_NOT_FOUND"));
-        mockMvc.perform(get("/api/v1/content/topics/{id}?cityCode=370100", TOPIC))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_NOT_FOUND"));
     }
@@ -179,11 +147,5 @@ class ContentControllerTest {
         return new ContentArticleCardView(ARTICLE, ContentArticleKind.CASE, "一台机器狗如何完成园区夜间巡逻",
                 new ContentAuthorView(ContentAuthorKind.PROVIDER, EAGLE, "鹰眼智能巡检"), null, false, "370500", null, true,
                 PUBLISHED);
-    }
-
-    private static ContentTopicCardView topicCard() {
-        return new ContentTopicCardView(TOPIC, "黄河口低空体验季", "到馆体验、赛事、研学合集",
-                new ContentAuthorView(ContentAuthorKind.PLATFORM, null, "东营城市运营中心"), LocalDate.parse("2026-11-01"),
-                LocalDate.parse("2026-11-30"), null, true);
     }
 }

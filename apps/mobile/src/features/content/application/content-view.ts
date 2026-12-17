@@ -5,7 +5,6 @@ import type {
   ContentArticleCard,
   ContentArticleKind,
   ContentAuthorKind,
-  ContentTopicCard,
   DiscoverChannel,
 } from '../domain/content'
 
@@ -89,16 +88,6 @@ export function articleMetaLine(
     ? shortCityName(currentCity.name)
     : CONTENT_KIND_LABELS[article.kind]
   return `${formatContentDay(article.publishedAt)} 发布 · ${where}`
-}
-
-function dayOf(date: string): string {
-  const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(date)
-  return match ? `${match[1]}/${match[2]}` : date
-}
-
-// "11/01–11/30", with （示例） for sample topics.
-export function topicDateRange(topic: Pick<ContentTopicCard, 'startsOn' | 'endsOn' | 'sample'>): string {
-  return `${dayOf(topic.startsOn)}–${dayOf(topic.endsOn)}${topic.sample ? '（示例）' : ''}`
 }
 
 const WATERFALL_COLUMN_GAP = 10

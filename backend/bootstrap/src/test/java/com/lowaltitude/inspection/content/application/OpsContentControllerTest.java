@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -90,8 +89,6 @@ class OpsContentControllerTest {
                 .thenThrow(new OpsException(ContentOpsError.AUTHOR_NOT_QUALIFIED));
         when(service.offlineArticle(eq(ARTICLE), eq(3), any()))
                 .thenThrow(new OpsException(ContentOpsError.STATUS_CONFLICT));
-        when(service.updateTopic(eq(ARTICLE), any(), eq(1), any()))
-                .thenThrow(new OpsException(ContentOpsError.PRODUCT_UNKNOWN));
         when(service.video(ARTICLE)).thenThrow(new OpsException(ContentOpsError.NOT_FOUND));
         when(service.articles(null, null, "abc", null, 1, 20)).thenThrow(new IllegalArgumentException("city"));
 
@@ -108,14 +105,6 @@ class OpsContentControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"version\":3}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("OPS_CONTENT_STATUS_CONFLICT"));
-        mockMvc.perform(put("/api/v1/ops/content/topics/{id}", ARTICLE).principal(OpsTestSupport.operator())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"专题\",\"publisherKind\":\"PLATFORM\",\"cityCode\":\"370500\","
-                                + "\"startsOn\":\"2026-11-01\",\"endsOn\":\"2026-11-30\",\"version\":1,"
-                                + "\"merchantItems\":[{\"productId\":\"c2000000-0000-4000-8000-000000000101\","
-                                + "\"merchantOrganizationId\":\"c1000000-0000-4000-8000-000000000001\"}]}"))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("OPS_CONTENT_PRODUCT_UNKNOWN"));
         mockMvc.perform(get("/api/v1/ops/content/videos/{id}", ARTICLE).principal(OpsTestSupport.operator()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("COMMON_NOT_FOUND"));
@@ -140,9 +129,9 @@ class OpsContentControllerTest {
         for (var who : List.of(OpsTestSupport.support(),
                 OpsTestSupport.signedIn(OpsTestSupport.OPERATOR_ID, "PROVIDER_OPERATOR", "LIVE_HOST"),
                 OpsTestSupport.signedIn(UUID.randomUUID(), "PLATFORM_OPERATOR"))) {
-            mockMvc.perform(delete("/api/v1/ops/content/topics/{id}?version=1", ARTICLE).principal(who))
+            mockMvc.perform(delete("/api/v1/ops/content/articles/{id}?version=1", ARTICLE).principal(who))
                     .andExpect(status().isForbidden());
-            mockMvc.perform(get("/api/v1/ops/content/topics").principal(who))
+            mockMvc.perform(get("/api/v1/ops/content/articles").principal(who))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
             mockMvc.perform(post("/api/v1/ops/content/videos/{id}/publish", ARTICLE).principal(who)

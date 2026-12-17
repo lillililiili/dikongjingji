@@ -18,7 +18,7 @@ import org.springframework.context.annotation.DependsOn;
 import org.springframework.context.annotation.Profile;
 
 /**
- * H1：发现页的示例图文和专题只在开发环境加载；全部是示例、没有封面；提到的对象和专题挂的活动、场馆都是别的开发数据里真实存在的 ID。
+ * H1：发现页的示例图文只在开发环境加载；全部是示例、没有封面；提到的对象都是别的开发数据里真实存在的 ID。
  * 内容表在所有环境迁移。
  */
 class DevelopmentContentSeedTest {
@@ -37,7 +37,7 @@ class DevelopmentContentSeedTest {
         assertThat(flyway.getConfiguration().getTable()).isEqualTo("flyway_history_content_development");
         assertThat(Arrays.stream(flyway.getConfiguration().getLocations()).map(Object::toString))
                 .containsExactly("classpath:db/development/content");
-        // 发布时间、专题日期相对执行当天：日期占位符让每天第一次启动重跑。
+        // 发布时间相对执行当天：日期占位符让每天第一次启动重跑。
         assertThat(flyway.getConfiguration().getPlaceholders()).containsKey(ModuleFlywayConfiguration.SEED_DATE_PLACEHOLDER);
         assertThat(seed()).contains("${" + ModuleFlywayConfiguration.SEED_DATE_PLACEHOLDER + "}");
 
@@ -47,7 +47,7 @@ class DevelopmentContentSeedTest {
     }
 
     @Test
-    void sixSampleArticlesFromTheBoardsAndOneTopicWithoutPictures() throws Exception {
+    void sixSampleArticlesFromTheBoardsWithoutPictures() throws Exception {
         String sql = seed();
 
         for (String title : List.of("一台机器狗如何完成园区夜间巡逻", "无人机航测如何三天出图", "光伏电站巡检：热斑是怎么被找出来的",
@@ -55,8 +55,7 @@ class DevelopmentContentSeedTest {
             assertThat(sql).as(title).contains("'" + title + "'");
         }
         assertThat(count(sql, ", NULL, true, 'PUBLISHED',")).isEqualTo(6);
-        assertThat(sql).contains("'东营智能机器人体验季', '到馆体验、赛事、研学合集', 'PLATFORM', NULL, '东营城市运营中心', '370500',")
-                .contains("DATE '${devSeedDate}' - 18, DATE '${devSeedDate}' + 11, NULL, true, 'PUBLISHED'")
+        assertThat(sql).doesNotContain("content_topic")
                 // 按占位符的北京日期推算，不用数据库时区的 current_date。
                 .doesNotContain("current_date")
                 .doesNotContain("https://")
@@ -72,9 +71,9 @@ class DevelopmentContentSeedTest {
         assertThat(count(sql, "'NOTICE', '")).isEqualTo(6);
     }
 
-    // 提到的对象和专题条目指向别的开发数据里存在的 ID。
+    // 提到的对象指向别的开发数据里存在的 ID。
     @Test
-    void refsAndTopicItemsPointAtRealDevelopmentData() throws Exception {
+    void refsPointAtRealDevelopmentData() throws Exception {
         String sql = seed();
         String inspection = resource("/db/development/inspection/R__dev_inspection_catalog.sql");
         String proservice = resource("/db/development/proservice/R__dev_proservice_catalog.sql");
@@ -97,13 +96,7 @@ class DevelopmentContentSeedTest {
             };
             assertThat(source).as(refs.group(1) + " " + id).contains(id);
         }
-        // 12 个关联对象 + 专题的 3 个活动、1 个场馆、1 件商家内容的商品（1.3.0）。
-        assertThat(found).isEqualTo(17);
-        assertThat(sql).contains("'ARTICLE', 'f3000000-0000-4000-8000-000000000001'");
-        // 1.3.0 商家内容：商品和发布商家都是商城开发数据里的。
-        assertThat(sql).contains("'PRODUCT', 'c2000000-0000-4000-8000-000000000101',\n"
-                + "        'c1000000-0000-4000-8000-000000000001', '示例机器人商家'");
-        assertThat(mall).contains("('c1000000-0000-4000-8000-000000000001', 'DEV-MALL-ROBOT-MAKER', '示例机器人商家'");
+        assertThat(found).isEqualTo(12);
     }
 
     // 1.3.0 正文配图（画板 ContentArticle）：机器狗夜巡案例“怎么巡”后面一张图，没有授权图片，地址为空。

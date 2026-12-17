@@ -5,7 +5,7 @@ BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;
 
 WITH resource_types(kind) AS (
     VALUES ('PRODUCT'), ('ACTIVITY'), ('VENUE'), ('COURSE'), ('INSPECTION'),
-           ('CONTENT'), ('TOPIC'), ('PRO_SERVICE')
+           ('CONTENT'), ('PRO_SERVICE')
 ), product_orders AS (
     SELECT product_id, order_id FROM trade_order_line
     UNION

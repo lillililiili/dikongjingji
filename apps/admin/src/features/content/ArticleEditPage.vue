@@ -89,7 +89,7 @@ async function offline(): Promise<void> {
   if (!current || editor.dirty.value) return
   const confirmed = await confirmAction({
     title: '确认下线',
-    message: `下线后 App 发现页、相关内容和专题里都不再显示《${current.title}》，发布时间保留，可以再上线。`,
+    message: `下线后 App 发现页和相关内容里都不再显示《${current.title}》，发布时间保留，可以再上线。`,
     confirmText: '下线',
     danger: true,
   })

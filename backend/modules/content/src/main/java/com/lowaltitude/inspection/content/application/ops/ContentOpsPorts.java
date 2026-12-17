@@ -28,9 +28,4 @@ public interface ContentOpsPorts {
     interface ReferenceTargets {
         boolean allowsReference(String type, UUID id);
     }
-
-    /** 商城模块：这件商品在这个城市有没有在售（专题的商家内容只挂本城在卖的商品）。 */
-    interface Products {
-        boolean soldIn(UUID productId, String cityCode);
-    }
 }

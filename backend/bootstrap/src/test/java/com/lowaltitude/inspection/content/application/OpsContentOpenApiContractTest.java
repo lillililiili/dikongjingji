@@ -23,12 +23,8 @@ class OpsContentOpenApiContractTest {
             .response("OpsRef", ContentOpsViews.OpsRefView.class)
             .response("OpsArticle", ContentOpsViews.OpsArticleView.class)
             .response("OpsVideo", ContentOpsViews.OpsVideoView.class)
-            .response("OpsTopicMerchantItem", ContentOpsViews.OpsTopicMerchantItemView.class)
-            .response("OpsTopic", ContentOpsViews.OpsTopicView.class)
             .response("OpsContentSummary", ContentOpsViews.OpsContentSummaryView.class)
             .response("OpsContentPage", ContentOpsViews.OpsContentPageView.class)
-            .response("OpsTopicSummary", ContentOpsViews.OpsTopicSummaryView.class)
-            .response("OpsTopicPage", ContentOpsViews.OpsTopicPageView.class)
             .response("DeletedDraft", ContentOpsViews.DeletedDraft.class)
             .request("OpsArticleRequest", OpsContentController.ArticleRequest.class, "kind", "title", "authorKind")
             .request("OpsBlockRequest", OpsContentController.BlockRequest.class, "type")
@@ -36,10 +32,6 @@ class OpsContentOpenApiContractTest {
             .request("OpsRefRequest", OpsContentController.RefRequest.class, "type", "refId", "title")
             .request("OpsVideoRequest", OpsContentController.VideoRequest.class, "title", "authorKind", "cityCode",
                     "durationSeconds", "orientation")
-            .request("OpsTopicRequest", OpsContentController.TopicRequest.class, "title", "publisherKind", "cityCode",
-                    "startsOn", "endsOn")
-            .request("OpsMerchantItemRequest", OpsContentController.MerchantItemRequest.class, "productId",
-                    "merchantOrganizationId")
             .request("OpsPublishRequest", OpsContentController.PublishRequest.class, "version")
             .request("OpsVersionRequest", OpsContentController.VersionRequest.class, "version")
             .requestEnumField("OpsArticleRequest.kind", "OpsArticleKind")
@@ -48,7 +40,6 @@ class OpsContentOpenApiContractTest {
             .requestEnumField("OpsRefRequest.type", "OpsRefType")
             .requestEnumField("OpsVideoRequest.authorKind", "OpsAuthorKind")
             .requestEnumField("OpsVideoRequest.orientation", "OpsVideoOrientation")
-            .requestEnumField("OpsTopicRequest.publisherKind", "OpsAuthorKind")
             .enumeration("OpsArticleKind", ContentOpsCodes.OpsArticleKind.class)
             .enumeration("OpsAuthorKind", ContentOpsCodes.OpsAuthorKind.class)
             .enumeration("OpsContentStatus", ContentOpsCodes.OpsContentStatus.class)
@@ -59,7 +50,7 @@ class OpsContentOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.3.0");
+        checker.verifyAll("2.0.0");
         checker.verifyOpsErrors("OpsContentErrorCode", ContentOpsError.values());
     }
 
@@ -67,8 +58,8 @@ class OpsContentOpenApiContractTest {
     void missingFieldsAreTheOnesTheServiceUses() {
         assertThat(OpsContractChecker.strings(OpsContractChecker.map(checker.schemas().get("OpsContentMissingField"))
                 .get("enum"))).containsExactlyInAnyOrder(ContentOpsService.MISSING_AUTHOR,
-                ContentOpsService.MISSING_PUBLISHER, ContentOpsService.MISSING_COVER, ContentOpsService.MISSING_BLOCKS,
-                ContentOpsService.MISSING_IMAGE, ContentOpsService.MISSING_PLAY_URL, ContentOpsService.MISSING_ITEMS);
+                ContentOpsService.MISSING_COVER, ContentOpsService.MISSING_BLOCKS,
+                ContentOpsService.MISSING_IMAGE, ContentOpsService.MISSING_PLAY_URL);
     }
 
     @Test
@@ -91,17 +82,6 @@ class OpsContentOpenApiContractTest {
         assertThat(OpsContractChecker.map(video.get("durationSeconds")).get("maximum"))
                 .isEqualTo(ContentOpsService.MAX_VIDEO_SECONDS);
         assertThat(OpsContractChecker.map(video.get("tags")).get("maxItems")).isEqualTo(ContentOpsService.MAX_TAGS);
-        assertThat(OpsContractChecker.map(video.get("rank")).get("maximum")).isEqualTo(ContentOpsService.MAX_RANK);
-        Map<String, Object> topic = OpsContractChecker.map(OpsContractChecker.map(checker.schemas()
-                .get("OpsTopicRequest")).get("properties"));
-        assertThat(OpsContractChecker.map(topic.get("title")).get("maxLength")).isEqualTo(ContentOpsService.MAX_TOPIC_TITLE);
-        assertThat(OpsContractChecker.map(topic.get("merchantItems")).get("maxItems"))
-                .isEqualTo(ContentOpsService.MAX_TOPIC_MERCHANT_ITEMS);
-        assertThat(OpsContractChecker.map(topic.get("activityIds")).get("maxItems"))
-                .isEqualTo(ContentOpsService.MAX_TOPIC_ACTIVITIES);
-        assertThat(OpsContractChecker.map(topic.get("venueIds")).get("maxItems")).isEqualTo(ContentOpsService.MAX_TOPIC_VENUES);
-        assertThat(OpsContractChecker.map(topic.get("articleIds")).get("maxItems"))
-                .isEqualTo(ContentOpsService.MAX_TOPIC_ARTICLES);
         assertThat(checker.text()).contains("maximum: " + ContentOpsService.MAX_PAGE_SIZE)
                 .contains("maxLength: " + ContentOpsService.MAX_KEYWORD);
     }

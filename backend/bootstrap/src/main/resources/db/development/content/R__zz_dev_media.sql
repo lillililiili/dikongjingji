@@ -18,12 +18,6 @@ FROM (VALUES
     ('f3200000-0000-4000-8000-000000000006', 'video-study-camp-day.jpg')) AS sample(id, file_name)
 WHERE t.id = sample.id::uuid;
 
-UPDATE content_topic AS t
-SET cover_url = '/api/v1/dev-media/images/preview/' || sample.file_name
-FROM (VALUES
-    ('f3100000-0000-4000-8000-000000000001', 'content-topic-workshop.jpg')) AS sample(id, file_name)
-WHERE t.id = sample.id::uuid;
-
 UPDATE content_article AS t
 SET video_url = '/api/v1/dev-media/videos/preview/' || sample.file_name
 FROM (VALUES

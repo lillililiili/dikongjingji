@@ -8,18 +8,13 @@ import { buildProServiceDetailUrl, buildProviderPageUrl } from '../../proservice
 import type { ContentAuthor, ContentRefType, ContentVideoFeed } from '../domain/content'
 
 export const CONTENT_ARTICLE_PATH = '/pages/content/article'
-export const CONTENT_TOPIC_PATH = '/pages/content/topic'
 // 1.2.0: a video's detail (board ContentVideo) and the vertical stream (board VideoFeed).
 export const CONTENT_VIDEO_PATH = '/pages/content/video'
 export const CONTENT_VIDEO_FEED_PATH = '/pages/content/video-feed'
 
-// Only the stable id and the city travel; the page reads the article or topic again.
+// Only the stable id and the city travel; the page reads the article again.
 export function buildContentArticleUrl(articleId: string, cityCode: string): string {
   return `${CONTENT_ARTICLE_PATH}?articleId=${encodeURIComponent(articleId)}&cityCode=${encodeURIComponent(cityCode)}`
-}
-
-export function buildContentTopicUrl(topicId: string, cityCode: string): string {
-  return `${CONTENT_TOPIC_PATH}?topicId=${encodeURIComponent(topicId)}&cityCode=${encodeURIComponent(cityCode)}`
 }
 
 export function buildContentVideoUrl(videoId: string, cityCode: string): string {
@@ -51,10 +46,6 @@ function read(query: Record<string, unknown> | undefined, key: string): string {
 
 export function parseContentArticleTarget(query: Record<string, unknown> | undefined) {
   return { articleId: read(query, 'articleId'), cityCode: read(query, 'cityCode') }
-}
-
-export function parseContentTopicTarget(query: Record<string, unknown> | undefined) {
-  return { topicId: read(query, 'topicId'), cityCode: read(query, 'cityCode') }
 }
 
 export function parseContentVideoTarget(query: Record<string, unknown> | undefined) {

@@ -57,7 +57,7 @@ class ListingSuspendedSqlTest {
             Map.entry(VenueBookingMapper.class, List.of("lockSession", "findSession")),
             Map.entry(CourseMapper.class, List.of("findListedCourses", "isListingSuspended")),
             Map.entry(ContentMapper.class, List.of("countFeed", "findFeedPage", "findVideoFeedPage", "findArticle",
-                    "findMentioning", "findCurrentTopics", "findTopic", "findTopicItems")),
+                    "findMentioning")),
             Map.entry(ContentVideoMapper.class, List.of("findVideo", "findStream", "findStreamBefore",
                     "findPublishedVideo", "isPublishingOrganization", "hasFollowedAuthors")),
             Map.entry(ContentPublisherMapper.class, List.of("countPublished", "findPublished")));

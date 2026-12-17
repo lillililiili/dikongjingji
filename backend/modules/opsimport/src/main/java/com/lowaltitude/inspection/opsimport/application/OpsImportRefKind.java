@@ -20,6 +20,7 @@ public enum OpsImportRefKind {
     INSPECTION_SERVICE(true),
     PRO_SERVICE(true),
     ARTICLE(true),
+    /** 仅用于读取历史导入记录。 */
     TOPIC(true);
 
     private final boolean tracked;

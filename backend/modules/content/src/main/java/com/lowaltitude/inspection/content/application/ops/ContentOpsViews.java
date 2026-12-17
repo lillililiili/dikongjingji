@@ -12,7 +12,7 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsCodes.OpsRef
 import com.lowaltitude.inspection.content.application.ops.ContentOpsCodes.OpsVideoOrientation;
 
 /**
- * 运营端“发现内容”对外的形状（契约 contracts/openapi-ops-content.yaml 1.0.0）和服务收的草稿。
+ * 运营端“发现内容”对外的形状（契约 contracts/openapi-ops-content.yaml 2.0.0）和服务收的草稿。
  */
 public final class ContentOpsViews {
 
@@ -21,7 +21,7 @@ public final class ContentOpsViews {
 
     // ---- 对外 ----
 
-    /** 作者、专题发布方或发布商家：服务商、商家带机构 ID（名称是机构名称的快照）；平台没有机构，写署名。 */
+    /** 作者：服务商、商家带机构 ID（名称是机构名称的快照）；平台没有机构，写署名。 */
     public record OpsContentAuthorView(OpsAuthorKind kind, UUID organizationId, String name) {
     }
 
@@ -84,32 +84,6 @@ public final class ContentOpsViews {
     ) {
     }
 
-    /** 专题里的商家内容：商品 ID 和发布商家。 */
-    public record OpsTopicMerchantItemView(UUID productId, OpsContentAuthorView merchant) {
-    }
-
-    /** 专题。startsOn、endsOn 是北京时间的日期（YYYY-MM-DD，含两端）。 */
-    public record OpsTopicView(
-            UUID topicId,
-            String title,
-            String subtitle,
-            OpsContentAuthorView publisher,
-            String cityCode,
-            String startsOn,
-            String endsOn,
-            String coverUrl,
-            boolean sample,
-            OpsContentStatus status,
-            List<UUID> activityIds,
-            List<UUID> venueIds,
-            List<UUID> articleIds,
-            List<OpsTopicMerchantItemView> merchantItems,
-            List<String> publishMissing,
-            int version,
-            OffsetDateTime updatedAt
-    ) {
-    }
-
     /** 列表里的一条图文或视频。kind：CASE、KNOWLEDGE 或 VIDEO。 */
     public record OpsContentSummaryView(
             UUID contentId,
@@ -130,24 +104,6 @@ public final class ContentOpsViews {
 
     public record OpsContentPageView(int page, int size, long total, boolean hasMore,
                                      List<OpsContentSummaryView> items) {
-    }
-
-    public record OpsTopicSummaryView(
-            UUID topicId,
-            String title,
-            String publisherName,
-            String cityCode,
-            String startsOn,
-            String endsOn,
-            boolean sample,
-            OpsContentStatus status,
-            int version,
-            OffsetDateTime updatedAt,
-            boolean deletable
-    ) {
-    }
-
-    public record OpsTopicPageView(int page, int size, long total, boolean hasMore, List<OpsTopicSummaryView> items) {
     }
 
     // ---- 收的草稿（控制器把请求体换成这些；字段按文字收，服务按枚举和长度校验） ----
@@ -179,13 +135,5 @@ public final class ContentOpsViews {
     public record VideoDraft(String title, AuthorDraft author, String cityCode, String coverUrl, Boolean sample,
                              Integer durationSeconds, String orientation, String playUrl, String caption,
                              List<String> tags, Integer rank, List<RefDraft> refs) {
-    }
-
-    public record MerchantItemDraft(UUID productId, UUID merchantOrganizationId) {
-    }
-
-    public record TopicDraft(String title, String subtitle, AuthorDraft publisher, String cityCode, String startsOn,
-                             String endsOn, String coverUrl, Boolean sample, List<UUID> activityIds,
-                             List<UUID> venueIds, List<UUID> articleIds, List<MerchantItemDraft> merchantItems) {
     }
 }

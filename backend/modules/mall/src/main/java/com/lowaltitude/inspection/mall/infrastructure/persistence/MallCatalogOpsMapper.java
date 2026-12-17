@@ -66,8 +66,6 @@ public interface MallCatalogOpsMapper {
                             WHERE d.product_id = p.id AND d.status != 'DELETED' AND v.status != 'DELETED')
             AND NOT EXISTS (SELECT 1 FROM content_article_ref r JOIN content_article a ON a.id = r.article_id
                             WHERE r.ref_type = 'PRODUCT' AND r.ref_id = p.id AND a.deleted_at IS NULL)
-            AND NOT EXISTS (SELECT 1 FROM content_topic_item i JOIN content_topic t ON t.id = i.topic_id
-                            WHERE i.item_type = 'PRODUCT' AND i.item_id = p.id AND t.deleted_at IS NULL)
             """;
 
     /** 建这件商品的商家（V006）；平台建的为空。名称取自身份模块的机构表（只读）。 */

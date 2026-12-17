@@ -66,14 +66,14 @@ test('运营端新建表单、已有资源详情与页签', async ({ page }) => 
   test.setTimeout(150_000)
   await signIn(page, 'dev-operator')
   const forms = ['/activities/new', '/venues/new', '/pro-services/new', '/inspection-services/new',
-    '/content/articles/new', '/content/videos/new', '/content/topics/new', '/venues/online-experiences']
+    '/content/articles/new', '/content/videos/new', '/venues/online-experiences']
   const details = [
     ['/activities', 'select id from activity'], ['/venues', 'select id from venue'],
     ['/pro-services', 'select id from pro_service'], ['/inspection-services', 'select id from inspection_service'],
     ['/courses', 'select id from course'], ['/catalog/products', 'select id from mall_product'],
     ['/content/articles', "select id from content_article where kind <> 'VIDEO'"],
     ['/content/videos', "select id from content_article where kind = 'VIDEO'"],
-    ['/content/topics', 'select id from content_topic'], ['/organizations', 'select id from identity_organization'],
+    ['/organizations', 'select id from identity_organization'],
     ['/merchant-profiles', 'select id from mall_merchant_profile_submission'],
     ['/lookup/users', "select id from identity_user where login_name='dev-customer'"],
   ]

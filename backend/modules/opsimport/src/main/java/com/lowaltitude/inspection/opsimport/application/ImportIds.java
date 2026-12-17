@@ -13,7 +13,7 @@ interface ImportIds {
 
     /**
      * 已经在库里的对象：填的是 UUID 文本直接用，否则查这一类编号的对照表；都找不到返回空。
-     * 用于“内容中提到”“专题条目”“馆内设备关联商品”这类引用别的类对象的列。
+     * 用于“内容中提到”“馆内设备关联商品”这类引用别的类对象的列。
      */
     Optional<UUID> existing(OpsImportRefKind kind, String keyOrId);
 }

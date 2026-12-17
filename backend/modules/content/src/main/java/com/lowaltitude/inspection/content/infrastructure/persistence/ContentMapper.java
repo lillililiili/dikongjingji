@@ -1,6 +1,5 @@
 package com.lowaltitude.inspection.content.infrastructure.persistence;
 
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -9,7 +8,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 /**
- * 发现页图文内容和专题的只读查询（H1）。全部用绑定参数；“当前时间”和“今天”由调用方传入。
+ * 发现页图文内容的只读查询（H1）。全部用绑定参数；“当前时间”由调用方传入。
  * 一篇内容在一个城市能看到：已发布、发布时间不晚于现在、城市是这个城市或不分城市（VISIBLE）。
  */
 public interface ContentMapper {
@@ -43,7 +42,7 @@ public interface ContentMapper {
               )
             """;
 
-    /** 1.2.0：图文详情、相关内容和专题只给图文。 */
+    /** 1.2.0：图文详情和相关内容只给图文。 */
     String NOT_VIDEO = """
               AND a.kind <> 'VIDEO'
             """;
@@ -87,7 +86,7 @@ public interface ContentMapper {
             @Param("offset") int offset
     );
 
-    /** 图文详情（专题挂的图文也用它）：视频不算，视频有自己的详情。 */
+    /** 图文详情：视频不算，视频有自己的详情。 */
     @Select(ARTICLE_COLUMNS + "WHERE a.id = #{articleId} AND " + VISIBLE + NOT_VIDEO)
     ArticleRow findArticle(
             @Param("articleId") UUID articleId,
@@ -144,65 +143,6 @@ public interface ContentMapper {
             """)
     List<RefRow> findRefs(@Param("articleId") UUID articleId);
 
-    // ---- 专题 ----
-
-    String TOPIC_COLUMNS = """
-            SELECT t.id,
-                   t.title,
-                   t.subtitle,
-                   t.publisher_kind,
-                   t.publisher_org_id,
-                   t.publisher_name,
-                   t.city_code,
-                   t.starts_on,
-                   t.ends_on,
-                   t.cover_url,
-                   t.sample
-            FROM content_topic t
-            """;
-
-    String NOT_SUSPENDED_PUBLISHER = """
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM identity_organization suspended
-                  WHERE suspended.id = t.publisher_org_id
-                    AND suspended.listing_suspended
-              )
-            """;
-
-    /** 这个城市今天正在进行的专题（含起止两天），新开始的在前。 */
-    @Select(TOPIC_COLUMNS + """
-            WHERE t.status = 'PUBLISHED'
-              AND t.city_code = #{cityCode}
-              AND t.starts_on <= #{today}
-              AND t.ends_on >= #{today}
-            """ + NOT_SUSPENDED_PUBLISHER + """
-            ORDER BY t.starts_on DESC, t.id ASC
-            """)
-    List<TopicRow> findCurrentTopics(@Param("cityCode") String cityCode, @Param("today") LocalDate today);
-
-    /** 专题详情：已发布、是这个城市的（不看日期，分享出去的链接过了期也能打开）。 */
-    @Select(TOPIC_COLUMNS + """
-            WHERE t.id = #{topicId}
-              AND t.status = 'PUBLISHED'
-              AND t.city_code = #{cityCode}
-            """ + NOT_SUSPENDED_PUBLISHER)
-    TopicRow findTopic(@Param("topicId") UUID topicId, @Param("cityCode") String cityCode);
-
-    @Select("""
-            SELECT i.item_type, i.item_id, i.merchant_org_id, i.merchant_name
-            FROM content_topic_item i
-            WHERE i.topic_id = #{topicId}
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM identity_organization suspended
-                  WHERE suspended.id = i.merchant_org_id
-                    AND suspended.listing_suspended
-              )
-            ORDER BY i.sort_order ASC
-            """)
-    List<TopicItemRow> findTopicItems(@Param("topicId") UUID topicId);
-
     // ---- 行 ----
 
     record ArticleRow(
@@ -231,24 +171,5 @@ public interface ContentMapper {
     }
 
     record RefRow(String refType, UUID refId, String title) {
-    }
-
-    record TopicRow(
-            UUID id,
-            String title,
-            String subtitle,
-            String publisherKind,
-            UUID publisherOrgId,
-            String publisherName,
-            String cityCode,
-            LocalDate startsOn,
-            LocalDate endsOn,
-            String coverUrl,
-            boolean sample
-    ) {
-    }
-
-    /** 1.3.0：商家内容（PRODUCT）带发布商家的机构 ID 和名称快照；别的条目为空。 */
-    record TopicItemRow(String itemType, UUID itemId, UUID merchantOrgId, String merchantName) {
     }
 }

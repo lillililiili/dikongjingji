@@ -112,9 +112,7 @@ const MESSAGES: Record<string, string> = {
   OPS_CONTENT_AUTHOR_INVALID: '作者、发布方或发布商家要是在用的服务商或商家；案例不能由平台发布',
   OPS_CONTENT_AUTHOR_NOT_QUALIFIED: '作者、发布方或发布商家的资质还没审核通过，暂时不能上线；请先在“机构与资质”里审核',
   OPS_CONTENT_STATUS_CONFLICT: '内容当前的状态不能做这个操作，请刷新后再看',
-  OPS_CONTENT_NOT_DELETABLE: '请先下线内容，并确认未被未删除的专题引用后再删除',
-  OPS_CONTENT_ARTICLE_UNKNOWN: '专题里挂的图文不存在（视频不能挂在相关内容里）',
-  OPS_CONTENT_PRODUCT_UNKNOWN: '商品不存在，或在专题的城市没有在售商家',
+  OPS_CONTENT_NOT_DELETABLE: '请先下线内容后再删除',
   OPS_PROMOTION_NOT_DELETABLE: '展示中或待开始的轮播不能直接删除，请先下线',
   // 巡检和专业服务目录（openapi-ops-inspection-catalog.yaml、openapi-ops-proservice.yaml）
   OPS_PROVIDER_NOT_QUALIFIED: '服务商的资质还没审核通过，暂时不能上架；请先在“机构与资质”里审核',

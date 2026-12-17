@@ -16,27 +16,16 @@ function fakeHttp(body: unknown) {
   }
 }
 
-const TOPIC = {
-  topicId: 'f3100000-0000-4000-8000-000000000001',
-  title: '黄河口低空体验季',
-  subtitle: ' 到馆体验、赛事、研学合集 ',
-  publisher: { kind: 'PLATFORM', organizationId: null, name: '东营城市运营中心' },
-  startsOn: '2026-11-01',
-  endsOn: '2026-11-30',
-  coverImage: null,
-  sample: true,
-}
-
 describe('content API', () => {
   it('passes the original lead when fetching further knowledge pages', async () => {
-    const http = fakeHttp({ total: 0, hasMore: false, topics: [], items: [] })
+    const http = fakeHttp({ total: 0, hasMore: false, items: [] })
     const id = 'f3000000-0000-4000-8000-000000000003'
     await createContentApi(http.client).loadFeed('KNOWLEDGE', CITY, 2, 10, undefined, id)
     expect(http.urls).toEqual([`/api/v1/content/feed?cityCode=${CITY}&channel=KNOWLEDGE&page=2&size=10&leadArticleId=${id}`])
   })
 
   it('encodes a discovery keyword as a single feed parameter', async () => {
-    const http = fakeHttp({ total: 0, hasMore: false, topics: [], items: [] })
+    const http = fakeHttp({ total: 0, hasMore: false, items: [] })
     const keyword = '机器人 & 100% +'
     await createContentApi(http.client).loadFeed('VIDEO', CITY, 2, 10, keyword)
     expect(http.urls).toEqual([`/api/v1/content/feed?cityCode=${CITY}&channel=VIDEO&page=2&size=10&keyword=${encodeURIComponent(keyword)}`])
@@ -50,7 +39,7 @@ describe('content API', () => {
       size: 10,
       total: 2,
       hasMore: false,
-      topics: [TOPIC],
+      topics: [{ topicId: 'legacy' }],
       items: [
         articleCardDto({ coverImage: { url: 'http://cdn.example/a.jpg', alt: 'a' } }),
         articleCardDto({
@@ -67,7 +56,7 @@ describe('content API', () => {
 
     expect(http.urls).toEqual([`/api/v1/content/feed?cityCode=${CITY}&channel=RECOMMEND&page=1&size=10`])
     expect(page.hasMore).toBe(false)
-    expect(page.topics).toEqual([{ ...TOPIC, subtitle: '到馆体验、赛事、研学合集' }])
+    expect(page).not.toHaveProperty('topics')
     expect(page.items[0].coverImage).toBeNull()
     expect(page.items[1]).toMatchObject({
       kind: 'KNOWLEDGE',
@@ -138,52 +127,6 @@ describe('content API', () => {
       },
       { type: 'IMAGE', text: null, items: [], image: { url: null, alt: '无人机在园区上空巡查', caption: null } },
       { type: 'IMAGE', text: null, items: [], image: { url: null, alt: '明文', caption: null } },
-    ])
-  })
-
-  it('maps a topic with its activity, venue and article ids', async () => {
-    const http = fakeHttp({
-      ...TOPIC,
-      cityCode: CITY,
-      activityIds: ['a1', 'a2', 'a1'],
-      venueIds: ['v1'],
-      articles: [articleCardDto()],
-    })
-    const topic = await createContentApi(http.client).loadTopic(TOPIC.topicId, CITY)
-
-    expect(http.urls).toEqual([`/api/v1/content/topics/${TOPIC.topicId}?cityCode=${CITY}`])
-    expect(topic.activityIds).toEqual(['a1', 'a2'])
-    expect(topic.venueIds).toEqual(['v1'])
-    expect(topic.articles).toHaveLength(1)
-    expect(topic.publisher).toEqual({ kind: 'PLATFORM', organizationId: null, name: '东营城市运营中心' })
-    // An answer from before 1.3.0 has no merchant items.
-    expect(topic.merchantItems).toEqual([])
-  })
-
-  it('maps a topic\'s merchant items (1.3.0) once per product, always as a merchant', async () => {
-    const http = fakeHttp({
-      ...TOPIC,
-      cityCode: CITY,
-      activityIds: [],
-      venueIds: [],
-      articles: [],
-      merchantItems: [
-        { productId: 'c2000000-0000-4000-8000-000000000101', merchant: { kind: 'MERCHANT', organizationId: 'c1000000-0000-4000-8000-000000000001', name: ' 示例机器人商家 ' } },
-        { productId: 'c2000000-0000-4000-8000-000000000101', merchant: { kind: 'MERCHANT', organizationId: 'c1000000-0000-4000-8000-000000000001', name: '重复' } },
-        { productId: 'c2000000-0000-4000-8000-000000000401', merchant: { kind: 'PROVIDER', organizationId: 'f2000000-0000-4000-8000-000000000001', name: '鹰眼智能巡检' } },
-      ],
-    })
-    const topic = await createContentApi(http.client).loadTopic(TOPIC.topicId, CITY)
-
-    expect(topic.merchantItems).toEqual([
-      {
-        productId: 'c2000000-0000-4000-8000-000000000101',
-        merchant: { kind: 'MERCHANT', organizationId: 'c1000000-0000-4000-8000-000000000001', name: '示例机器人商家' },
-      },
-      {
-        productId: 'c2000000-0000-4000-8000-000000000401',
-        merchant: { kind: 'MERCHANT', organizationId: 'f2000000-0000-4000-8000-000000000001', name: '鹰眼智能巡检' },
-      },
     ])
   })
 })

@@ -704,13 +704,6 @@
       }
     },
     {
-      "path": "pages/content/topic",
-      "style": {
-        "navigationBarTitleText": "专题",
-        "navigationStyle": "custom"
-      }
-    },
-    {
       "path": "pages/content/video",
       "style": {
         "navigationBarTitleText": "视频",

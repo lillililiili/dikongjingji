@@ -2,12 +2,10 @@ package com.lowaltitude.inspection.content.application.ops;
 
 import java.time.Clock;
 import java.time.Duration;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -29,7 +27,6 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Articl
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.AuthorDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockItemDraft;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.MerchantItemDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Operator;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsArticleView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsBlockImageView;
@@ -39,40 +36,31 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsCon
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsContentPageView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsContentSummaryView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsRefView;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsTopicMerchantItemView;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsTopicPageView;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsTopicSummaryView;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsTopicView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsVideoView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.RefDraft;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.TopicDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.VideoDraft;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper.BlockItemRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper.BlockRow;
-import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper.TopicItemRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper.ArticleWrite;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper.OpsArticleRow;
-import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper.OpsTopicRow;
-import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper.TopicWrite;
 import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.ops.common.OpsException;
 import com.lowaltitude.inspection.ops.common.OpsText;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 运营端“发现内容”（S3-1，契约 contracts/openapi-ops-content.yaml 1.0.0）：图文（案例、知识）、视频、专题的录入、
+ * 运营端“发现内容”（S3-1，契约 contracts/openapi-ops-content.yaml 2.0.0）：图文（案例、知识）、视频的录入、
  * 上线和下线。只给平台运营（角色由控制器检查）。
  *
  * <ul>
  *   <li>新建一律是草稿；改内容、上线、下线都带页面读到的版本号，不一致 409。</li>
  *   <li>上线前校验必填（缺了 422 OPS_PUBLISH_INCOMPLETE，details.missing 是缺的字段键）；已上线的改完也要齐。</li>
  *   <li>上线时定发布时间（不传为现在，可以定在以后：到了时间 App 才看得到）；下线保留发布时间。</li>
- *   <li>作者、发布方、发布商家经端口确认是在用的服务商类机构；城市取平台城市目录；专题的商家内容只挂本城在卖的商品。
- *       “内容中提到”和专题挂的活动、场馆只校验 ID 格式（页面按 ID 到各自的模块读，读不到的不显示）。</li>
+ *   <li>机构作者必须是在用的服务商类机构，城市取平台城市目录。</li>
  *   <li>每次新建、修改、上线、下线记一条改动记录（操作人显示名快照）。</li>
- *   <li>批量导入（importContent，模板 07–07f）按 ID upsert，状态照给的写，每个对象记一条 IMPORT（迁移 V007）。</li>
+ *   <li>批量导入（importContent，模板 07–07d）按 ID upsert，状态照给的写，每个对象记一条 IMPORT（迁移 V007）。</li>
  * </ul>
  */
 public class ContentOpsService {
@@ -81,8 +69,6 @@ public class ContentOpsService {
     public static final int MAX_KEYWORD = 20;
     public static final int CHANGE_LIMIT = 50;
     public static final int MAX_TITLE = 60;
-    public static final int MAX_TOPIC_TITLE = 40;
-    public static final int MAX_SUBTITLE = 60;
     public static final int MAX_AUTHOR_NAME = 160;
     public static final int MAX_BLOCKS = 40;
     public static final int MAX_BLOCK_ITEMS = 20;
@@ -99,10 +85,6 @@ public class ContentOpsService {
     public static final int MAX_TAGS = 5;
     public static final int MAX_TAG = 20;
     public static final int MAX_RANK = 9999;
-    public static final int MAX_TOPIC_ACTIVITIES = 20;
-    public static final int MAX_TOPIC_VENUES = 10;
-    public static final int MAX_TOPIC_ARTICLES = 20;
-    public static final int MAX_TOPIC_MERCHANT_ITEMS = 6;
     /** 定时发布最远一年；早于现在 5 分钟以上的发布时间不收（各机器的钟有一点偏差）。 */
     static final Duration MAX_SCHEDULE = Duration.ofDays(365);
     static final Duration PAST_TOLERANCE = Duration.ofMinutes(5);
@@ -113,8 +95,6 @@ public class ContentOpsService {
     public static final String MISSING_IMAGE = "imageUrl";
     public static final String MISSING_AUTHOR = "author";
     public static final String MISSING_PLAY_URL = "playUrl";
-    public static final String MISSING_ITEMS = "items";
-    public static final String MISSING_PUBLISHER = "publisher";
 
     private static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
     private static final DateTimeFormatter SCHEDULE = DateTimeFormatter.ofPattern("MM-dd HH:mm");
@@ -124,24 +104,22 @@ public class ContentOpsService {
     private final ContentMapper reads;
     private final ContentOpsPorts.Organizations organizations;
     private final ContentOpsPorts.Cities cities;
-    private final ContentOpsPorts.Products products;
     private final ContentOpsPorts.ReferenceTargets targets;
     private final Clock clock;
 
     public ContentOpsService(ContentOpsMapper mapper, ContentMapper reads, ContentOpsPorts.Organizations organizations,
-                             ContentOpsPorts.Cities cities, ContentOpsPorts.Products products,
+                             ContentOpsPorts.Cities cities,
                              ContentOpsPorts.ReferenceTargets targets) {
-        this(mapper, reads, organizations, cities, products, targets, Clock.systemUTC());
+        this(mapper, reads, organizations, cities, targets, Clock.systemUTC());
     }
 
     ContentOpsService(ContentOpsMapper mapper, ContentMapper reads, ContentOpsPorts.Organizations organizations,
-                      ContentOpsPorts.Cities cities, ContentOpsPorts.Products products,
+                      ContentOpsPorts.Cities cities,
                       ContentOpsPorts.ReferenceTargets targets, Clock clock) {
         this.mapper = mapper;
         this.reads = reads;
         this.organizations = organizations;
         this.cities = cities;
-        this.products = products;
         this.targets = targets;
         this.clock = clock;
     }
@@ -315,142 +293,17 @@ public class ContentOpsService {
         return changes(OpsContentSubject.VIDEO, row.id());
     }
 
-    // ==== 专题 ====
-
-    @Transactional(readOnly = true)
-    public OpsTopicPageView topics(String keyword, String cityCode, String status, int page, int size) {
-        OpsText.page(page, size, MAX_PAGE_SIZE);
-        String key = OpsText.keyword(keyword, MAX_KEYWORD);
-        String city = optionalCityFilter(cityCode);
-        String state = statusFilter(status);
-        long total = mapper.countTopics(city, state, key);
-        List<OpsTopicSummaryView> items = mapper.findTopics(city, state, key, size, Math.multiplyExact(page - 1, size))
-                .stream()
-                .map(row -> new OpsTopicSummaryView(row.id(), row.title(), row.publisherName(), row.cityCode(),
-                        row.startsOn().toString(), row.endsOn().toString(), row.sample(),
-                        OpsContentStatus.valueOf(row.status()), row.version(), row.updatedAt(), row.deletable()))
-                .toList();
-        return new OpsTopicPageView(page, size, total, (long) page * size < total, items);
-    }
-
-    @Transactional(readOnly = true)
-    public OpsTopicView topic(UUID topicId) {
-        return topicView(requireTopic(mapper.findTopic(required(topicId))));
-    }
-
-    @Transactional
-    public OpsTopicView createTopic(TopicDraft draft, Operator operator) {
-        Operator who = operator(operator);
-        ValidTopic valid = validTopic(draft, null);
-        UUID id = UUID.randomUUID();
-        OffsetDateTime at = now();
-        mapper.insertTopic(valid.write(id), at);
-        writeTopicItems(id, valid);
-        record(OpsContentSubject.TOPIC, id, OpsContentAction.CREATE, "新建草稿：" + valid.title(), who, at);
-        return topic(id);
-    }
-
-    @Transactional
-    public OpsTopicView updateTopic(UUID topicId, TopicDraft draft, Integer version, Operator operator) {
-        Operator who = operator(operator);
-        int expected = version(version);
-        OpsTopicRow current = requireTopic(mapper.lockTopic(required(topicId)));
-        checkVersion(current.version(), expected);
-        ValidTopic valid = validTopic(draft, current);
-        if (OpsContentStatus.valueOf(current.status()) == OpsContentStatus.PUBLISHED) {
-            requireComplete(topicMissing(valid.coverUrl(), valid.itemCount(), valid.publisher()));
-            if (!java.util.Objects.equals(current.publisherOrgId(), valid.publisher().organizationId())) {
-                requireQualified(valid.publisher().organizationId());
-            }
-            Set<UUID> existingMerchants = mapper.findOpsTopicItems(current.id()).stream()
-                    .map(TopicItemRow::merchantOrgId)
-                    .filter(java.util.Objects::nonNull)
-                    .collect(java.util.stream.Collectors.toSet());
-            for (ValidMerchantItem item : valid.merchantItems()) {
-                if (!existingMerchants.contains(item.merchant().organizationId())) {
-                    requireQualified(item.merchant().organizationId());
-                }
-            }
-        }
-        OffsetDateTime at = now();
-        if (mapper.updateTopic(valid.write(current.id()), expected, at) != 1) {
-            throw new OpsException(ContentOpsError.VERSION_CONFLICT);
-        }
-        mapper.deleteTopicItems(current.id());
-        writeTopicItems(current.id(), valid);
-        record(OpsContentSubject.TOPIC, current.id(), OpsContentAction.UPDATE, "修改：" + valid.title(), who, at);
-        return topic(current.id());
-    }
-
-    @Transactional
-    public OpsTopicView publishTopic(UUID topicId, Integer version, Operator operator) {
-        Operator who = operator(operator);
-        int expected = version(version);
-        OpsTopicRow current = requireTopic(mapper.lockTopic(required(topicId)));
-        checkVersion(current.version(), expected);
-        requireUnpublished(current.status());
-        OpsTopicView view = topicView(current);
-        requireComplete(view.publishMissing());
-        requireQualified(current.publisherOrgId());
-        for (OpsTopicMerchantItemView item : view.merchantItems()) {
-            requireQualified(item.merchant().organizationId());
-        }
-        OffsetDateTime at = now();
-        if (mapper.updateTopicStatus(current.id(), OpsContentStatus.PUBLISHED.name(), expected, at) != 1) {
-            throw new OpsException(ContentOpsError.VERSION_CONFLICT);
-        }
-        record(OpsContentSubject.TOPIC, current.id(), OpsContentAction.PUBLISH,
-                "上线，" + current.startsOn() + " 至 " + current.endsOn() + " 在本城推荐频道展示", who, at);
-        return topic(current.id());
-    }
-
-    @Transactional
-    public OpsTopicView offlineTopic(UUID topicId, Integer version, Operator operator) {
-        Operator who = operator(operator);
-        int expected = version(version);
-        OpsTopicRow current = requireTopic(mapper.lockTopic(required(topicId)));
-        checkVersion(current.version(), expected);
-        if (OpsContentStatus.valueOf(current.status()) != OpsContentStatus.PUBLISHED) {
-            throw new OpsException(ContentOpsError.STATUS_CONFLICT);
-        }
-        OffsetDateTime at = now();
-        if (mapper.updateTopicStatus(current.id(), OpsContentStatus.OFFLINE.name(), expected, at) != 1) {
-            throw new OpsException(ContentOpsError.VERSION_CONFLICT);
-        }
-        record(OpsContentSubject.TOPIC, current.id(), OpsContentAction.OFFLINE, "下线", who, at);
-        return topic(current.id());
-    }
-
-    @Transactional
-    public void deleteTopic(UUID id, Integer version, Operator operator) {
-        Operator who = operator(operator);
-        OpsTopicRow current = requireTopic(mapper.lockTopic(required(id)));
-        checkVersion(current.version(), version(version));
-        OffsetDateTime at = now();
-        if (mapper.deleteTopicDraft(id, current.version(), at) != 1) {
-            throw new OpsException(ContentOpsError.NOT_DELETABLE);
-        }
-        String prefix = "DRAFT".equals(current.status()) ? "删除草稿“" : "删除专题“";
-        record(OpsContentSubject.TOPIC, id, OpsContentAction.DELETE, prefix + current.title() + "”", who, at);
-    }
-
-    @Transactional(readOnly = true)
-    public List<OpsChangeView> topicChanges(UUID topicId) {
-        OpsTopicRow row = requireTopic(mapper.findTopic(required(topicId)));
-        return changes(OpsContentSubject.TOPIC, row.id());
-    }
-
-    // ==== 批量导入（模板 07–07f） ====
+    // ==== 批量导入（模板 07–07d） ====
 
     /**
-     * 批量导入的图文、视频和专题：按导入工具给的 ID upsert（库里没有是新建，有是更新），不走新建、上线那套校验和版本号；
-     * 状态按给的写，PUBLISHED 时发布时间用给的值；sample 一律 false。正文段落（含子条目）、“内容中提到”、专题条目
+     * 批量导入的图文、视频：按导入工具给的 ID upsert（库里没有是新建，有是更新），不走新建、上线那套校验和版本号；
+     * 状态按给的写，PUBLISHED 时发布时间用给的值；sample 一律 false。正文段落（含子条目）、“内容中提到”
      * 为 null 表示这一批没带那张表、原有的不动，给了（哪怕是空的）就整份替换。点赞、评论、关注不动。
-     * 每篇、每个专题记一条 IMPORT 改动记录。编码在导入工具里已校验过，这里只按库的约束兜底。
+     * 每篇记一条 IMPORT 改动记录。编码在导入工具里已校验过，这里只按库的约束兜底。
      */
     @Transactional
     public List<ContentImport.Written> importContent(List<ContentImport.Article> articles,
-                                                     List<ContentImport.Topic> topics, String batchLabel,
+                                                     String batchLabel,
                                                      Operator operator) {
         Operator who = operator(operator);
         OffsetDateTime at = now();
@@ -474,32 +327,10 @@ public class ContentOpsService {
                     mapper.insertRef(article.articleId(), ref.sortOrder(), ref.type().name(), ref.refId(), ref.title());
                 }
             }
-            written.add(new ContentImport.Written(ContentImport.Kind.ARTICLE, article.reference(), article.articleId(),
-                    created));
+            written.add(new ContentImport.Written(article.reference(), article.articleId(), created));
             record(valid.video() ? OpsContentSubject.VIDEO : OpsContentSubject.ARTICLE, article.articleId(),
                     OpsContentAction.IMPORT, "批量导入（" + batchLabel + "）" + (created ? "新建" : "更新")
                             + (valid.video() ? "视频“" : "图文“") + valid.title() + "”，状态 " + valid.status(), who, at);
-        }
-        for (ContentImport.Topic topic : topics) {
-            ImportedTopic valid = importedTopic(topic);
-            if (topic.items() != null) {
-                valid.items().forEach(item -> checkReference(item.itemType(), item.itemId()));
-            }
-            boolean created = !mapper.topicExists(topic.topicId());
-            if (mapper.upsertTopic(valid.write(), valid.status().name(), at) != 1) {
-                throw new IllegalArgumentException("专题草稿已删除，不能覆盖导入");
-            }
-            if (topic.items() != null) {
-                mapper.deleteTopicItems(topic.topicId());
-                for (ImportedTopicItem item : valid.items()) {
-                    mapper.insertTopicItem(topic.topicId(), item.sortOrder(), item.itemType(), item.itemId(), null, null);
-                }
-            }
-            written.add(new ContentImport.Written(ContentImport.Kind.TOPIC, topic.reference(), topic.topicId(),
-                    created));
-            record(OpsContentSubject.TOPIC, topic.topicId(), OpsContentAction.IMPORT,
-                    "批量导入（" + batchLabel + "）" + (created ? "新建" : "更新") + "专题“" + valid.title() + "”，状态 "
-                            + valid.status(), who, at);
         }
         return written;
     }
@@ -512,12 +343,6 @@ public class ContentOpsService {
 
     record ImportedArticle(ArticleWrite write, boolean video, String title, OpsContentStatus status,
                            OffsetDateTime publishedAt, List<ImportedBlock> blocks, List<ImportedRef> refs) {
-    }
-
-    record ImportedTopicItem(int sortOrder, String itemType, UUID itemId) {
-    }
-
-    record ImportedTopic(TopicWrite write, String title, OpsContentStatus status, List<ImportedTopicItem> items) {
     }
 
     private static ImportedArticle importedArticle(ContentImport.Article article) {
@@ -637,43 +462,6 @@ public class ContentOpsService {
         return List.copyOf(refs);
     }
 
-    private static ImportedTopic importedTopic(ContentImport.Topic topic) {
-        if (topic == null || topic.topicId() == null) {
-            throw new IllegalArgumentException("topic is required");
-        }
-        String title = OpsText.required(topic.title(), MAX_TOPIC_TITLE, "title");
-        OpsAuthorKind publisherKind = OpsText.enumValue(OpsAuthorKind.class, topic.publisherKind(), "publisherKind");
-        importedAuthor(publisherKind, topic.publisherOrganizationId(), false);
-        if (blank(topic.cityCode())) {
-            throw new IllegalArgumentException("city is required");
-        }
-        if (topic.startsOn() == null || topic.endsOn() == null || topic.endsOn().isBefore(topic.startsOn())) {
-            throw new IllegalArgumentException("topic dates are invalid");
-        }
-        OpsContentStatus status = OpsText.enumValue(OpsContentStatus.class, topic.status(), "status");
-        List<ImportedTopicItem> items = new ArrayList<>();
-        if (topic.items() != null) {
-            Set<String> seen = new HashSet<>();
-            for (ContentImport.TopicItem item : topic.items()) {
-                if (item == null || item.targetId() == null
-                        || !Set.of("ACTIVITY", "VENUE", "ARTICLE").contains(item.itemType())) {
-                    throw new IllegalArgumentException("topic item is invalid");
-                }
-                if (!seen.add(item.itemType() + ":" + item.targetId())) {
-                    throw new IllegalArgumentException("topic item is repeated");
-                }
-                items.add(new ImportedTopicItem(item.sortOrder(), item.itemType(), item.targetId()));
-            }
-            items.sort(java.util.Comparator.comparingInt(ImportedTopicItem::sortOrder));
-        }
-        TopicWrite write = new TopicWrite(topic.topicId(), title,
-                OpsText.optional(topic.subtitle(), MAX_SUBTITLE, "subtitle"), publisherKind.name(),
-                topic.publisherOrganizationId(), OpsText.required(topic.publisherName(), MAX_AUTHOR_NAME, "publisherName"),
-                topic.cityCode().strip(), topic.startsOn(), topic.endsOn(),
-                OpsText.mediaUrl(topic.coverUrl(), null, "coverUrl"), false);
-        return new ImportedTopic(write, title, status, List.copyOf(items));
-    }
-
     /** 导入的段落按模板里的顺序号写（不像录入那样重编成 10、20……）。 */
     private void writeImportedBlocks(UUID articleId, List<ImportedBlock> blocks) {
         for (ImportedBlock block : blocks) {
@@ -737,30 +525,6 @@ public class ContentOpsService {
                 row.updatedAt());
     }
 
-    private OpsTopicView topicView(OpsTopicRow row) {
-        List<UUID> activities = new ArrayList<>();
-        List<UUID> venues = new ArrayList<>();
-        List<UUID> articles = new ArrayList<>();
-        List<OpsTopicMerchantItemView> merchantItems = new ArrayList<>();
-        for (TopicItemRow item : mapper.findOpsTopicItems(row.id())) {
-            switch (item.itemType()) {
-                case "ACTIVITY" -> activities.add(item.itemId());
-                case "VENUE" -> venues.add(item.itemId());
-                case "ARTICLE" -> articles.add(item.itemId());
-                case "PRODUCT" -> merchantItems.add(new OpsTopicMerchantItemView(item.itemId(),
-                        new OpsContentAuthorView(OpsAuthorKind.MERCHANT, item.merchantOrgId(), item.merchantName())));
-                default -> throw new IllegalStateException("unknown topic item type " + item.itemType());
-            }
-        }
-        OpsContentAuthorView publisher = author(row.publisherKind(), row.publisherOrgId(), row.publisherName());
-        int count = activities.size() + venues.size() + articles.size() + merchantItems.size();
-        return new OpsTopicView(row.id(), row.title(), row.subtitle(), publisher, row.cityCode(),
-                row.startsOn().toString(), row.endsOn().toString(), row.coverUrl(), row.sample(),
-                OpsContentStatus.valueOf(row.status()), List.copyOf(activities), List.copyOf(venues),
-                List.copyOf(articles), List.copyOf(merchantItems), topicMissing(row.coverUrl(), count, publisher),
-                row.version(), row.updatedAt());
-    }
-
     private List<OpsRefView> refs(UUID articleId) {
         return reads.findRefs(articleId).stream()
                 .map(ref -> new OpsRefView(OpsRefType.valueOf(ref.refType()), ref.refId(), ref.title()))
@@ -804,20 +568,6 @@ public class ContentOpsService {
         return List.copyOf(missing);
     }
 
-    private List<String> topicMissing(String coverUrl, int itemCount, OpsContentAuthorView publisher) {
-        List<String> missing = new ArrayList<>();
-        if (!authorActive(publisher)) {
-            missing.add(MISSING_PUBLISHER);
-        }
-        if (coverUrl == null) {
-            missing.add(MISSING_COVER);
-        }
-        if (itemCount == 0) {
-            missing.add(MISSING_ITEMS);
-        }
-        return List.copyOf(missing);
-    }
-
     /** 平台署名不用查；机构要还在用、还是服务商类（录入后被停用了，上线前要换作者）。 */
     private boolean authorActive(OpsContentAuthorView author) {
         if (author.kind() == OpsAuthorKind.PLATFORM) {
@@ -834,7 +584,7 @@ public class ContentOpsService {
         }
     }
 
-    /** 资质没审核通过（身份迁移 V013 的 listing_suspended）的机构不能上线内容或作为专题发布商家上线。 */
+    /** 资质没审核通过（身份迁移 V013 的 listing_suspended）的机构不能上线内容。 */
     private void requireQualified(UUID organizationId) {
         if (organizationId != null && organizations.find(organizationId)
                 .filter(ContentOpsPorts.Organization::listingSuspended).isPresent()) {
@@ -906,23 +656,6 @@ public class ContentOpsService {
         }
     }
 
-    record ValidMerchantItem(UUID productId, OpsContentAuthorView merchant) {
-    }
-
-    record ValidTopic(String title, String subtitle, OpsContentAuthorView publisher, String cityCode,
-                      LocalDate startsOn, LocalDate endsOn, String coverUrl, boolean sample, List<UUID> activityIds,
-                      List<UUID> venueIds, List<UUID> articleIds, List<ValidMerchantItem> merchantItems) {
-
-        TopicWrite write(UUID id) {
-            return new TopicWrite(id, title, subtitle, publisher.kind().name(), publisher.organizationId(),
-                    publisher.name(), cityCode, startsOn, endsOn, coverUrl, sample);
-        }
-
-        int itemCount() {
-            return activityIds.size() + venueIds.size() + articleIds.size() + merchantItems.size();
-        }
-    }
-
     private ValidArticle validArticle(ArticleDraft draft, OpsArticleRow current) {
         if (draft == null) {
             throw new IllegalArgumentException("article is required");
@@ -962,31 +695,6 @@ public class ContentOpsService {
         }
         return new ValidVideo(title, author, city, cover, Boolean.TRUE.equals(draft.sample()), seconds, orientation,
                 playUrl, caption, tags(draft.tags()), rank, refs(draft.refs()));
-    }
-
-    private ValidTopic validTopic(TopicDraft draft, OpsTopicRow current) {
-        if (draft == null) {
-            throw new IllegalArgumentException("topic is required");
-        }
-        String title = OpsText.required(draft.title(), MAX_TOPIC_TITLE, "title");
-        String subtitle = OpsText.optional(draft.subtitle(), MAX_SUBTITLE, "subtitle");
-        OpsContentAuthorView publisher = author(draft.publisher(), false);
-        String city = requiredCity(draft.cityCode());
-        LocalDate starts = date(draft.startsOn(), "startsOn");
-        LocalDate ends = date(draft.endsOn(), "endsOn");
-        if (ends.isBefore(starts)) {
-            throw new IllegalArgumentException("topic dates are invalid");
-        }
-        String cover = OpsText.mediaUrl(draft.coverUrl(), current == null ? null : current.coverUrl(), "coverUrl");
-        List<UUID> activities = ids(draft.activityIds(), MAX_TOPIC_ACTIVITIES, "activityIds");
-        List<UUID> venues = ids(draft.venueIds(), MAX_TOPIC_VENUES, "venueIds");
-        List<UUID> articles = ids(draft.articleIds(), MAX_TOPIC_ARTICLES, "articleIds");
-        activities.forEach(id -> checkReference("ACTIVITY", id));
-        venues.forEach(id -> checkReference("VENUE", id));
-        articles.forEach(id -> checkReference("ARTICLE", id));
-        List<ValidMerchantItem> merchantItems = merchantItems(draft.merchantItems(), city);
-        return new ValidTopic(title, subtitle, publisher, city, starts, ends, cover,
-                Boolean.TRUE.equals(draft.sample()), activities, venues, articles, merchantItems);
     }
 
     /**
@@ -1070,11 +778,7 @@ public class ContentOpsService {
     }
 
     private void checkReference(String type, UUID id) {
-        if ("ARTICLE".equals(type)) {
-            if (mapper.countPlainArticle(id) != 1) {
-                throw new OpsException(ContentOpsError.ARTICLE_UNKNOWN);
-            }
-        } else if (!targets.allowsReference(type, id)) {
+        if (!targets.allowsReference(type, id)) {
             throw new OpsException(ContentOpsError.TARGET_DELETED);
         }
     }
@@ -1121,40 +825,6 @@ public class ContentOpsService {
         return cleaned.isEmpty() ? null : String.join(" ", cleaned);
     }
 
-    private List<ValidMerchantItem> merchantItems(List<MerchantItemDraft> drafts, String city) {
-        List<MerchantItemDraft> list = drafts == null ? List.of() : drafts;
-        if (list.size() > MAX_TOPIC_MERCHANT_ITEMS) {
-            throw new IllegalArgumentException("too many merchant items");
-        }
-        Set<UUID> seen = new HashSet<>();
-        List<ValidMerchantItem> items = new ArrayList<>();
-        for (MerchantItemDraft draft : list) {
-            if (draft == null || draft.productId() == null || draft.merchantOrganizationId() == null) {
-                throw new IllegalArgumentException("merchant item is invalid");
-            }
-            if (!seen.add(draft.productId())) {
-                throw new IllegalArgumentException("merchant item is repeated");
-            }
-            String merchant = organizationName(draft.merchantOrganizationId());
-            checkReference("PRODUCT", draft.productId());
-            if (!products.soldIn(draft.productId(), city)) {
-                throw new OpsException(ContentOpsError.PRODUCT_UNKNOWN);
-            }
-            items.add(new ValidMerchantItem(draft.productId(),
-                    new OpsContentAuthorView(OpsAuthorKind.MERCHANT, draft.merchantOrganizationId(), merchant)));
-        }
-        return List.copyOf(items);
-    }
-
-    private static List<UUID> ids(List<UUID> ids, int max, String field) {
-        List<UUID> list = ids == null ? List.of() : ids;
-        if (list.size() > max || list.stream().anyMatch(java.util.Objects::isNull)
-                || new HashSet<>(list).size() != list.size()) {
-            throw new IllegalArgumentException(field + " is invalid");
-        }
-        return List.copyOf(list);
-    }
-
     private String requiredCity(String cityCode) {
         String city = optionalCity(cityCode);
         if (city == null) {
@@ -1191,18 +861,7 @@ public class ContentOpsService {
         return parsed == null ? null : parsed.name();
     }
 
-    private static LocalDate date(String value, String field) {
-        if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException(field + " is required");
-        }
-        try {
-            return LocalDate.parse(value.strip());
-        } catch (DateTimeParseException invalid) {
-            throw new IllegalArgumentException(field + " is invalid", invalid);
-        }
-    }
-
-    // ==== 写正文、提到的对象、专题条目 ====
+    // ==== 写正文、提到的对象 ====
 
     private void writeBlocks(UUID articleId, List<OpsBlockView> blocks) {
         int order = 10;
@@ -1229,27 +888,6 @@ public class ContentOpsService {
         }
     }
 
-    private void writeTopicItems(UUID topicId, ValidTopic topic) {
-        int order = 10;
-        for (UUID id : topic.activityIds()) {
-            mapper.insertTopicItem(topicId, order, "ACTIVITY", id, null, null);
-            order += 10;
-        }
-        for (UUID id : topic.venueIds()) {
-            mapper.insertTopicItem(topicId, order, "VENUE", id, null, null);
-            order += 10;
-        }
-        for (UUID id : topic.articleIds()) {
-            mapper.insertTopicItem(topicId, order, "ARTICLE", id, null, null);
-            order += 10;
-        }
-        for (ValidMerchantItem item : topic.merchantItems()) {
-            mapper.insertTopicItem(topicId, order, "PRODUCT", item.productId(), item.merchant().organizationId(),
-                    item.merchant().name());
-            order += 10;
-        }
-    }
-
     // ==== 改动记录 ====
 
     private void record(OpsContentSubject subject, UUID id, OpsContentAction action, String summary, Operator who,
@@ -1271,13 +909,6 @@ public class ContentOpsService {
 
     private static OpsArticleRow requireArticle(OpsArticleRow row, boolean video) {
         if (row == null || "VIDEO".equals(row.kind()) != video) {
-            throw new OpsException(ContentOpsError.NOT_FOUND);
-        }
-        return row;
-    }
-
-    private static OpsTopicRow requireTopic(OpsTopicRow row) {
-        if (row == null) {
             throw new OpsException(ContentOpsError.NOT_FOUND);
         }
         return row;

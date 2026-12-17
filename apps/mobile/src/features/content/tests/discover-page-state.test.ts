@@ -37,14 +37,12 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
           items: slice.map((id) => articleCard({ articleId: id, kind: 'KNOWLEDGE' })),
           total: knowledgeItems.length,
           hasMore: page === 1 && knowledgeItems.length > 2,
-          topics: [],
         }
       }
       return {
         items: [articleCard({ articleId: `${channel.toLowerCase()}-${page}` })],
         total: 1,
         hasMore: false,
-        topics: [],
       }
     })
 

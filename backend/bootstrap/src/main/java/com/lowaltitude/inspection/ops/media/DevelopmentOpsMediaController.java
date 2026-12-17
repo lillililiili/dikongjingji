@@ -30,8 +30,6 @@ public final class DevelopmentOpsMediaController {
                     WHERE b.image_url IN (SELECT url FROM urls) AND b.block_type = 'IMAGE'
                     AND a.kind IN ('CASE', 'KNOWLEDGE') AND a.status = 'PUBLISHED' AND a.published_at <= CURRENT_TIMESTAMP
                 UNION ALL
-                SELECT 1 FROM content_topic WHERE cover_url IN (SELECT url FROM urls) AND status = 'PUBLISHED'
-                UNION ALL
                 SELECT 1 FROM activity WHERE cover_url IN (SELECT url FROM urls) AND status = 'PUBLISHED'
                 UNION ALL
                 SELECT 1 FROM activity_gallery_image g JOIN activity a ON a.id = g.activity_id

@@ -4,7 +4,7 @@ import type { AdminModule } from '@/core/navigation/module'
 
 const ROLES = ['PLATFORM_OPERATOR'] as const
 
-/** 发现内容（契约 openapi-ops-content.yaml）：图文、视频、专题，只给平台运营。 */
+/** 发现内容（契约 openapi-ops-content.yaml）：图文、视频，只给平台运营。 */
 export const contentModule: AdminModule = {
   key: 'content',
   menu: [
@@ -40,18 +40,6 @@ export const contentModule: AdminModule = {
       name: 'content-video',
       component: () => import('./VideoEditPage.vue'),
       meta: { title: '视频', roles: ROLES },
-    },
-    {
-      path: '/content/topics/new',
-      name: 'content-topic-new',
-      component: () => import('./TopicEditPage.vue'),
-      meta: { title: '新建专题', roles: ROLES },
-    },
-    {
-      path: '/content/topics/:topicId',
-      name: 'content-topic',
-      component: () => import('./TopicEditPage.vue'),
-      meta: { title: '专题', roles: ROLES },
     },
   ],
 }

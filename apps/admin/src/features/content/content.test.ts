@@ -19,12 +19,8 @@ import {
   blockProblem,
   emptyBlock,
   formatDuration,
-  idsFromText,
   resetClearedVideoMeta,
   tagsFromText,
-  topicForm,
-  topicProblems,
-  topicRequest,
   videoForm,
   videoProblems,
   videoRequest,
@@ -34,9 +30,7 @@ import {
 import { createRefTargetApi } from './ref-targets'
 
 const EAGLE = 'f2000000-0000-4000-8000-000000000001'
-const ROBOT = 'c1000000-0000-4000-8000-000000000001'
 const KIT = 'c2000000-0000-4000-8000-000000000101'
-const ACTIVITY = 'a2000000-0000-4000-8000-000000000001'
 
 const ARTICLE: OpsArticle = {
   articleId: 'f3000000-0000-4000-8000-000000000001',
@@ -141,38 +135,9 @@ describe('视频表单', () => {
   })
 })
 
-describe('专题表单', () => {
-  it('挂的 ID 一行一个，去重并检查格式；商家内容要商品 ID 和发布商家', () => {
-    expect(idsFromText(`${ACTIVITY}\n\n${ACTIVITY.toUpperCase()}, bad`)).toEqual({
-      ids: [ACTIVITY], invalid: ['bad'], repeated: [ACTIVITY.toUpperCase()],
-    })
-    const form = topicForm()
-    expect(form.publisher.kind).toBe('PLATFORM')
-    form.title = '黄河口低空体验季'
-    form.publisher.name = '东营城市运营中心'
-    form.cityCode = '370500'
-    form.startsOn = '2026-11-01'
-    form.endsOn = '2026-11-30'
-    form.activityIdsText = ACTIVITY
-    form.merchantItems = [{ key: 'm', productId: KIT.toUpperCase(), merchantOrganizationId: ROBOT, merchantName: '示例机器人商家' }]
-    expect(topicProblems(form)).toEqual([])
-    expect(topicRequest(form, null)).toMatchObject({
-      publisherKind: 'PLATFORM', publisherName: '东营城市运营中心', activityIds: [ACTIVITY], venueIds: [], articleIds: [],
-      merchantItems: [{ productId: KIT, merchantOrganizationId: ROBOT }],
-    })
-    form.endsOn = '2026-10-01'
-    form.merchantItems.push({ key: 'n', productId: KIT, merchantOrganizationId: '', merchantName: '' })
-    expect(topicProblems(form)).toEqual([
-      '结束日期不能早于开始日期',
-      '商家内容要选发布商家',
-      '商家内容的同一件商品只能挂一次',
-    ])
-  })
-
-  it('定时发布按北京时间拼出带 +08:00 的时间', () => {
-    expect(beijingToIso('2026-11-25 09:30')).toBe('2026-11-25T09:30:00+08:00')
-    expect(beijingToIso('11/25 09:30')).toBeNull()
-  })
+it('定时发布按北京时间拼出带 +08:00 的时间', () => {
+  expect(beijingToIso('2026-11-25 09:30')).toBe('2026-11-25T09:30:00+08:00')
+  expect(beijingToIso('11/25 09:30')).toBeNull()
 })
 
 describe('接口拼法', () => {
@@ -194,14 +159,12 @@ describe('接口拼法', () => {
     await api.articles({ keyword: ' 机器狗 ', kind: 'CASE', cityCode: '370500', status: '' }, 2, 10)
     await api.publishArticle(ARTICLE.articleId, 2, '2026-11-25T09:30:00+08:00')
     await api.offlineVideo('v/1', 4)
-    await api.publishTopic('t1', 0)
-    await api.deleteDraft('topics', 't/1', 3)
+    await api.deleteDraft('videos', 't/1', 3)
     expect(calls).toEqual([
       ['GET', '/api/v1/ops/content/articles', { keyword: '机器狗', kind: 'CASE', cityCode: '370500', status: '', page: 2, size: 10 }],
       ['POST', `/api/v1/ops/content/articles/${ARTICLE.articleId}/publish`, { version: 2, publishAt: '2026-11-25T09:30:00+08:00' }],
       ['POST', '/api/v1/ops/content/videos/v%2F1/offline', { version: 4 }],
-      ['POST', '/api/v1/ops/content/topics/t1/publish', { version: 0 }],
-      ['DELETE', '/api/v1/ops/content/topics/t%2F1', { query: { version: 3 } }],
+      ['DELETE', '/api/v1/ops/content/videos/t%2F1', { query: { version: 3 } }],
     ])
   })
 })

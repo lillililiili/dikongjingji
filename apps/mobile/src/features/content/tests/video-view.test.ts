@@ -235,7 +235,6 @@ describe('discover video channel', () => {
     const feed: ContentFeedPage = {
       hasMore: false,
       total: 1,
-      topics: [],
       items: [articleCard({ articleId: 'v1', kind: 'VIDEO', video: { durationSeconds: 192, orientation: 'LANDSCAPE' } })],
     }
     const source = createDiscoverFeedSource({

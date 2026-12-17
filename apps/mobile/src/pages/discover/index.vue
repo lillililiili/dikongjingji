@@ -7,7 +7,6 @@ import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-
 import type { DiscoverChannel } from '@/features/content/domain/content'
 import {
   buildContentArticleUrl,
-  buildContentTopicUrl,
   buildContentVideoFeedUrl,
 } from '@/features/content/navigation/content-routes'
 import { buildDiscoverSearchUrl } from '@/features/search/navigation/search-routes'
@@ -51,10 +50,6 @@ function openVideo(videoId: string, cityCode: string): void {
   uni.navigateTo({ url: buildContentVideoFeedUrl(cityCode, videoId) })
 }
 
-function openTopic(topicId: string, cityCode: string): void {
-  uni.navigateTo({ url: buildContentTopicUrl(topicId, cityCode) })
-}
-
 onHide(() => discover.value?.cancelPlayback())
 
 onShow(() => {
@@ -79,7 +74,6 @@ onReachBottom(() => {
       ref="discover"
       @open-article="openArticle"
       @open-video="openVideo"
-      @open-topic="openTopic"
       @search="openSearch"
       @publish="openPublish"
     />

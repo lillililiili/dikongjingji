@@ -15,9 +15,6 @@ import type {
   ContentImage,
   ContentRef,
   ContentRefType,
-  ContentTopic,
-  ContentTopicCard,
-  ContentTopicMerchantItem,
   ContentVideoOrientation,
   ContentVideoSummary,
 } from '../domain/content'
@@ -52,17 +49,6 @@ interface ArticleCardDto {
   publishedAt: string
 }
 
-interface TopicCardDto {
-  topicId: string
-  title: string
-  subtitle: string | null
-  publisher: AuthorDto
-  startsOn: string
-  endsOn: string
-  coverImage: MediaDto | null
-  sample: boolean
-}
-
 interface FeedDto {
   channel: ContentFeedChannel
   cityCode: string
@@ -70,7 +56,6 @@ interface FeedDto {
   size: number
   total: number
   hasMore: boolean
-  topics: TopicCardDto[]
   items: ArticleCardDto[]
 }
 
@@ -93,15 +78,6 @@ interface ArticleDto extends ArticleCardDto {
   refs: Array<{ type: ContentRefType; refId: string; title: string }>
 }
 
-interface TopicDto extends TopicCardDto {
-  cityCode: string
-  activityIds: string[]
-  venueIds: string[]
-  articles: ArticleCardDto[]
-  // 1.3.0; older answers (and test stubs) leave it out.
-  merchantItems?: Array<{ productId: string; merchant: AuthorDto }>
-}
-
 interface RelatedDto {
   refType: ContentRefType
   refId: string
@@ -112,7 +88,6 @@ export interface ContentApi {
   loadFeed(channel: ContentFeedChannel, cityCode: string, page: number, size: number,
     keyword?: string, leadArticleId?: string): Promise<ContentFeedPage>
   loadArticle(articleId: string, cityCode: string): Promise<ContentArticle>
-  loadTopic(topicId: string, cityCode: string): Promise<ContentTopic>
   // 1.1.0 (R6-3): the articles that mention an object, newest first.
   loadRelated(refType: ContentRefType, refId: string, cityCode: string, limit: number): Promise<ContentArticleCard[]>
 }
@@ -158,19 +133,6 @@ export function toContentArticleCard(dto: ArticleCardDto): ContentArticleCard {
   }
 }
 
-function toTopicCard(dto: TopicCardDto): ContentTopicCard {
-  return {
-    topicId: dto.topicId,
-    title: dto.title,
-    subtitle: dto.subtitle?.trim() || null,
-    publisher: toAuthor(dto.publisher),
-    startsOn: dto.startsOn,
-    endsOn: dto.endsOn,
-    coverImage: toImage(dto.coverImage),
-    sample: dto.sample,
-  }
-}
-
 // Preserve the description even when a picture has no usable URL.
 function toBlockImage(dto: BlockImageDto | null | undefined): ContentBlockImage | null {
   if (!dto) return null
@@ -192,21 +154,6 @@ export function toBlocks(dto: readonly BlockDto[]): ContentBlock[] {
       image: block.type === 'IMAGE' ? toBlockImage(block.image) : null,
     }))
     .filter((block) => block.text !== null || block.items.length > 0 || block.image !== null)
-}
-
-// (1.3.0) 商家内容: once per product, in the topic's order; the merchant is always shown as a merchant.
-function toMerchantItems(dto: TopicDto['merchantItems']): ContentTopicMerchantItem[] {
-  const seen = new Set<string>()
-  return (dto ?? [])
-    .filter((item) => {
-      if (!item.productId || seen.has(item.productId)) return false
-      seen.add(item.productId)
-      return true
-    })
-    .map((item): ContentTopicMerchantItem => ({
-      productId: item.productId,
-      merchant: { ...toAuthor(item.merchant), kind: 'MERCHANT' },
-    }))
 }
 
 export function toRefs(dto: ArticleDto['refs']): ContentRef[] {
@@ -237,7 +184,6 @@ export function createContentApi(http: PublicApiHttpClient): ContentApi {
       return {
         hasMore: dto.hasMore,
         total: dto.total,
-        topics: dto.topics.map(toTopicCard),
         items: dto.items.map(toContentArticleCard),
       }
     },
@@ -248,21 +194,6 @@ export function createContentApi(http: PublicApiHttpClient): ContentApi {
         url: `/api/v1/content/articles/${encodeURIComponent(articleId)}?${query({ cityCode })}`,
       })
       return { ...toContentArticleCard(dto), blocks: toBlocks(dto.blocks), refs: toRefs(dto.refs) }
-    },
-
-    async loadTopic(topicId, cityCode) {
-      const dto = await http.request<TopicDto>({
-        method: 'GET',
-        url: `/api/v1/content/topics/${encodeURIComponent(topicId)}?${query({ cityCode })}`,
-      })
-      return {
-        ...toTopicCard(dto),
-        cityCode: dto.cityCode,
-        activityIds: [...new Set(dto.activityIds)],
-        venueIds: [...new Set(dto.venueIds)],
-        articles: dto.articles.map(toContentArticleCard),
-        merchantItems: toMerchantItems(dto.merchantItems),
-      }
     },
 
     async loadRelated(refType, refId, cityCode, limit) {

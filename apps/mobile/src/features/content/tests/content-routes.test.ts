@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest'
 import { moduleFlagExpression } from '../../../app-shell/release/feature-flags'
 import pagesJson from '../../../pages.json?raw'
 import articleHostSource from '../../../pages/content/article.vue?raw'
-import topicHostSource from '../../../pages/content/topic.vue?raw'
 import videoFeedHostSource from '../../../pages/content/video-feed.vue?raw'
 import videoHostSource from '../../../pages/content/video.vue?raw'
 import { normalizeInspectionReturnUrl } from '../../inspection/navigation/inspection-routes'
@@ -14,17 +13,14 @@ import {
   estimateWaterfallCardHeight,
   splitColumns,
   splitWaterfallColumns,
-  topicDateRange,
 } from '../application/content-view'
 import {
   buildContentArticleUrl,
-  buildContentTopicUrl,
   buildContentVideoFeedUrl,
   buildContentVideoUrl,
   contentAuthorHome,
   contentRefTargetUrl,
   parseContentArticleTarget,
-  parseContentTopicTarget,
   parseContentVideoFeedTarget,
   parseContentVideoTarget,
 } from '../navigation/content-routes'
@@ -46,10 +42,7 @@ function flagExpression(source: string, name: string): string {
 describe('content routes', () => {
   it('carries only the stable id and the city', () => {
     expect(buildContentArticleUrl('a 1', CITY)).toBe(`/pages/content/article?articleId=a%201&cityCode=${CITY}`)
-    expect(buildContentTopicUrl('t1', CITY)).toBe(`/pages/content/topic?topicId=t1&cityCode=${CITY}`)
     expect(parseContentArticleTarget({ articleId: 'a%201', cityCode: CITY })).toEqual({ articleId: 'a 1', cityCode: CITY })
-    expect(parseContentTopicTarget({ topicId: 't1' })).toEqual({ topicId: 't1', cityCode: '' })
-    expect(parseContentTopicTarget(undefined)).toEqual({ topicId: '', cityCode: '' })
   })
 
   it('opens each mention on the page its module already has', () => {
@@ -77,10 +70,11 @@ describe('content routes', () => {
       .toEqual({ kind: 'NONE' })
   })
 
-  it('registers the article, topic and video pages', () => {
-    for (const path of ['pages/content/article', 'pages/content/topic', 'pages/content/video', 'pages/content/video-feed']) {
+  it('registers the article and video pages', () => {
+    for (const path of ['pages/content/article', 'pages/content/video', 'pages/content/video-feed']) {
       expect(pagesJson).toContain(`"path": "${path}"`)
     }
+    expect(pagesJson).not.toContain('"path": "pages/content/topic"')
     const feed = JSON.parse(pagesJson).pages.find((page: { path: string }) => page.path === 'pages/content/video-feed')
     expect(feed?.style).toMatchObject({ navigationStyle: 'custom', disableScroll: true })
   })
@@ -111,9 +105,7 @@ describe('content view', () => {
       .toBe('10/26 发布 · 知识')
   })
 
-  it('marks sample topics on their days and fills the waterfall in turn', () => {
-    expect(topicDateRange({ startsOn: '2026-11-01', endsOn: '2026-11-30', sample: true })).toBe('11/01–11/30（示例）')
-    expect(topicDateRange({ startsOn: '2026-11-01', endsOn: '2026-11-30', sample: false })).toBe('11/01–11/30')
+  it('fills the waterfall in turn', () => {
     expect(splitColumns([1, 2, 3, 4, 5])).toEqual([[1, 3, 5], [2, 4]])
   })
 
@@ -185,11 +177,9 @@ describe('content preview gate', () => {
     expect(videoFeedHostSource).toContain('<ContentUnavailable v-else-if="!CONTENT_PREVIEW_ENABLED" />')
   })
 
-  it('shows only a notice on the article and topic pages in public builds', () => {
+  it('shows only a notice on the article page in public builds', () => {
     expect(articleHostSource).toContain('v-if="CONTENT_PREVIEW_ENABLED && target"')
     expect(articleHostSource).toContain('<ContentUnavailable v-else-if="!CONTENT_PREVIEW_ENABLED" />')
-    expect(topicHostSource).toContain('v-if="CONTENT_PREVIEW_ENABLED && target"')
-    expect(topicHostSource).toContain('<ContentUnavailable v-else-if="!CONTENT_PREVIEW_ENABLED" />')
   })
 
   it('keeps 发现 closed in public builds, with the root bar under both states', () => {

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -25,14 +24,11 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Articl
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.AuthorDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockItemDraft;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.MerchantItemDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Operator;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsArticleView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsBlockImageView;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsTopicView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsVideoView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.RefDraft;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.TopicDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.VideoDraft;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper;
@@ -41,7 +37,7 @@ import com.lowaltitude.inspection.ops.common.OpsException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 
-/** 运营端“发现内容”（S3-1）：录入校验、上线前必填、版本号、上线下线、专题的商家内容和改动记录。 */
+/** 运营端“发现内容”（S3-1）：录入校验、上线前必填、版本号、上线下线和改动记录。 */
 class ContentOpsServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-23T02:00:00Z");
@@ -49,10 +45,8 @@ class ContentOpsServiceTest {
     private static final UUID EAGLE = UUID.fromString("f2000000-0000-4000-8000-000000000001");
     private static final UUID ROBOT = UUID.fromString("c1000000-0000-4000-8000-000000000001");
     private static final UUID CUSTOMER = UUID.fromString("d0000000-0000-4000-8000-000000000001");
-    private static final UUID KIT = UUID.fromString("c2000000-0000-4000-8000-000000000101");
     private static final UUID DOG = UUID.fromString("c2000000-0000-4000-8000-000000000401");
     private static final UUID ACTIVITY = UUID.fromString("a2000000-0000-4000-8000-000000000001");
-    private static final UUID VENUE = UUID.fromString("b2000000-0000-4000-8000-000000000001");
     private static final String DONGYING = "370500";
     private static final Operator OPERATOR = new Operator(UUID.fromString("90000000-0000-4000-8000-0000000000b1"),
             "平台运营（示例）");
@@ -63,33 +57,26 @@ class ContentOpsServiceTest {
             EAGLE, new ContentOpsPorts.Organization(EAGLE, "鹰眼智能巡检", "PROVIDER"),
             ROBOT, new ContentOpsPorts.Organization(ROBOT, "示例机器人商家", "PROVIDER"),
             CUSTOMER, new ContentOpsPorts.Organization(CUSTOMER, "示例企业客户", "CUSTOMER")));
-    private final Set<UUID> soldInDongying = Set.of(KIT, DOG);
     private final java.util.Set<UUID> deletedTargets = new java.util.HashSet<>();
     private final ContentOpsService service = new ContentOpsService(store, store,
             id -> Optional.ofNullable(organizations.get(id)),
             code -> Map.of(DONGYING, "东营市", "370100", "济南市").containsKey(code)
                     ? Optional.of("城市") : Optional.empty(),
-            (productId, city) -> DONGYING.equals(city) && soldInDongying.contains(productId),
             (type, id) -> !deletedTargets.contains(id), Clock.fixed(NOW, ZoneOffset.UTC));
 
     // ---- 图文 ----
 
     @Test
-    void removingADraftChecksTheVersionAndReferencesAndRecordsTheOperator() {
+    void removingADraftChecksTheVersionAndRecordsTheOperator() {
         UUID article = service.createArticle(caseDraft(null, null), OPERATOR).articleId();
-        UUID topic = service.createTopic(topic(COVER, List.of(article), List.of()), OPERATOR).topicId();
         assertThat(rejected(() -> service.deleteArticle(article, true, 0, OPERATOR)).error())
                 .isEqualTo(ContentOpsError.NOT_FOUND);
-        assertThat(rejected(() -> service.deleteArticle(article, false, 0, OPERATOR)).error())
-                .isEqualTo(ContentOpsError.NOT_DELETABLE);
-        assertThat(rejected(() -> service.deleteTopic(topic, 1, OPERATOR)).error())
+        assertThat(rejected(() -> service.deleteArticle(article, false, 1, OPERATOR)).error())
                 .isEqualTo(ContentOpsError.VERSION_CONFLICT);
-        service.deleteTopic(topic, 0, OPERATOR);
         service.deleteArticle(article, false, 0, OPERATOR);
         assertThat(rejected(() -> service.article(article)).error()).isEqualTo(ContentOpsError.NOT_FOUND);
-        assertThat(rejected(() -> service.topic(topic)).error()).isEqualTo(ContentOpsError.NOT_FOUND);
         assertThat(store.changes.stream().filter(change -> "DELETE".equals(change.action())))
-                .extracting(ContentOpsMapper.ChangeRow::subjectId).containsExactly(topic, article);
+                .extracting(ContentOpsMapper.ChangeRow::subjectId).containsExactly(article);
     }
 
     @Test
@@ -107,8 +94,6 @@ class ContentOpsServiceTest {
         service.publishArticle(liveArticle, 0, null, OPERATOR);
         UUID liveVideo = service.createVideo(video(COVER, playUrl), OPERATOR).videoId();
         service.publishVideo(liveVideo, 0, null, OPERATOR);
-        UUID livePlatformTopic = service.createTopic(topic(COVER, List.of(), List.of()), OPERATOR).topicId();
-        service.publishTopic(livePlatformTopic, 0, OPERATOR);
 
         organizations.put(EAGLE, new ContentOpsPorts.Organization(EAGLE, "鹰眼智能巡检", "PROVIDER", true));
         organizations.put(ROBOT, new ContentOpsPorts.Organization(ROBOT, "示例机器人商家", "PROVIDER", true));
@@ -123,30 +108,13 @@ class ContentOpsServiceTest {
                 DONGYING, COVER, true, List.of(new BlockDraft("PARAGRAPH", "正文", null, null, null, null)), List.of());
         assertThat(rejected(() -> service.updateArticle(liveArticle, switchedArticle, 1, OPERATOR)).error())
                 .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
-        assertThat(rejected(() -> service.updateTopic(livePlatformTopic,
-                topic(COVER, List.of(), List.of(new MerchantItemDraft(KIT, ROBOT))), 1, OPERATOR)).error())
-                .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
-        TopicDraft switchedPublisherTopic = new TopicDraft("服务商专题", null, provider(EAGLE), DONGYING,
-                "2026-11-01", "2026-11-30", COVER, true, List.of(ACTIVITY), List.of(), List.of(), List.of());
-        assertThat(rejected(() -> service.updateTopic(livePlatformTopic, switchedPublisherTopic, 1, OPERATOR)).error())
-                .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
 
         UUID articleDraft = service.createArticle(caseDraft(COVER, COVER), OPERATOR).articleId();
         UUID videoDraft = service.createVideo(video(COVER, playUrl), OPERATOR).videoId();
-        UUID merchantTopic = service.createTopic(
-                topic(COVER, List.of(), List.of(new MerchantItemDraft(KIT, ROBOT))), OPERATOR).topicId();
-        assertThat(service.topic(merchantTopic).merchantItems()).hasSize(1);
-        UUID publisherTopic = service.createTopic(new TopicDraft("服务商专题", null, provider(EAGLE), DONGYING,
-                "2026-11-01", "2026-11-30", COVER, true, List.of(ACTIVITY), List.of(), List.of(), List.of()),
-                OPERATOR).topicId();
 
         assertThat(rejected(() -> service.publishArticle(articleDraft, 0, null, OPERATOR)).error())
                 .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
         assertThat(rejected(() -> service.publishVideo(videoDraft, 0, null, OPERATOR)).error())
-                .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
-        assertThat(rejected(() -> service.publishTopic(merchantTopic, 0, OPERATOR)).error())
-                .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
-        assertThat(rejected(() -> service.publishTopic(publisherTopic, 0, OPERATOR)).error())
                 .isEqualTo(ContentOpsError.AUTHOR_NOT_QUALIFIED);
 
         // 已上线后才进入挂起状态的视频仍允许正常下线；资质复核通过后草稿即可上线。
@@ -156,8 +124,6 @@ class ContentOpsServiceTest {
         organizations.put(ROBOT, new ContentOpsPorts.Organization(ROBOT, "示例机器人商家", "PROVIDER", false));
         assertThat(service.publishArticle(articleDraft, 0, null, OPERATOR).status()).isEqualTo(OpsContentStatus.PUBLISHED);
         assertThat(service.publishVideo(videoDraft, 0, null, OPERATOR).status()).isEqualTo(OpsContentStatus.PUBLISHED);
-        assertThat(service.publishTopic(merchantTopic, 0, OPERATOR).status()).isEqualTo(OpsContentStatus.PUBLISHED);
-        assertThat(service.publishTopic(publisherTopic, 0, OPERATOR).status()).isEqualTo(OpsContentStatus.PUBLISHED);
     }
 
     @Test
@@ -350,78 +316,6 @@ class ContentOpsServiceTest {
                 "PORTRAIT", null, null, List.of(), null, List.of()), OPERATOR));
     }
 
-    // ---- 专题 ----
-
-    @Test
-    void aTopicHoldsActivitiesVenuesArticlesAndMerchantItems() {
-        OpsArticleView article = service.createArticle(caseDraft(null, null), OPERATOR);
-        OpsVideoView video = service.createVideo(video(null, null), OPERATOR);
-
-        OpsTopicView created = service.createTopic(topic(COVER, List.of(article.articleId()),
-                List.of(new MerchantItemDraft(KIT, ROBOT))), OPERATOR);
-
-        assertThat(created.status()).isEqualTo(OpsContentStatus.DRAFT);
-        assertThat(created.activityIds()).containsExactly(ACTIVITY);
-        assertThat(created.venueIds()).containsExactly(VENUE);
-        assertThat(created.articleIds()).containsExactly(article.articleId());
-        assertThat(created.merchantItems()).singleElement().satisfies(item -> {
-            assertThat(item.productId()).isEqualTo(KIT);
-            assertThat(item.merchant().kind()).isEqualTo(OpsAuthorKind.MERCHANT);
-            assertThat(item.merchant().organizationId()).isEqualTo(ROBOT);
-            assertThat(item.merchant().name()).isEqualTo("示例机器人商家");
-        });
-        assertThat(created.startsOn()).isEqualTo("2026-11-01");
-        assertThat(created.publishMissing()).isEmpty();
-        assertThat(store.topicItems.get(created.topicId())).extracting(ContentMapper.TopicItemRow::itemType)
-                .containsExactly("ACTIVITY", "VENUE", "ARTICLE", "PRODUCT");
-
-        // 挂的图文要是本模块的图文；商品要在专题的城市有卖；商家要是在用的服务商类机构。
-        assertThat(rejected(() -> service.createTopic(topic(COVER, List.of(video.videoId()), List.of()), OPERATOR))
-                .error()).isEqualTo(ContentOpsError.ARTICLE_UNKNOWN);
-        assertThat(rejected(() -> service.createTopic(topic(COVER, List.of(UUID.randomUUID()), List.of()), OPERATOR))
-                .error()).isEqualTo(ContentOpsError.ARTICLE_UNKNOWN);
-        assertThat(rejected(() -> service.createTopic(topic(COVER, List.of(),
-                List.of(new MerchantItemDraft(UUID.randomUUID(), ROBOT))), OPERATOR)).error())
-                .isEqualTo(ContentOpsError.PRODUCT_UNKNOWN);
-        assertThat(rejected(() -> service.createTopic(topic(COVER, List.of(),
-                List.of(new MerchantItemDraft(KIT, CUSTOMER))), OPERATOR)).error())
-                .isEqualTo(ContentOpsError.AUTHOR_INVALID);
-        invalid(() -> service.createTopic(topic(COVER, List.of(),
-                List.of(new MerchantItemDraft(KIT, ROBOT), new MerchantItemDraft(KIT, ROBOT))), OPERATOR));
-        invalid(() -> service.createTopic(new TopicDraft("专题", null, platform("东营城市运营中心"), DONGYING,
-                "2026-11-30", "2026-11-01", null, true, null, null, null, null), OPERATOR));
-        invalid(() -> service.createTopic(new TopicDraft("专题", null, platform("东营城市运营中心"), DONGYING,
-                "11/01", "2026-11-30", null, true, null, null, null, null), OPERATOR));
-
-        OpsTopicView published = service.publishTopic(created.topicId(), 0, OPERATOR);
-        assertThat(published.status()).isEqualTo(OpsContentStatus.PUBLISHED);
-        assertThat(service.offlineTopic(created.topicId(), 1, OPERATOR).status()).isEqualTo(OpsContentStatus.OFFLINE);
-        assertThat(service.topicChanges(created.topicId())).extracting(OpsChangeView::action)
-                .containsExactly("OFFLINE", "PUBLISH", "CREATE");
-        assertThat(service.topics(null, DONGYING, "OFFLINE", 1, 20).items()).singleElement()
-                .satisfies(item -> assertThat(item.publisherName()).isEqualTo("东营城市运营中心"));
-    }
-
-    @Test
-    void anEmptyTopicCannotGoOnlineAndAnUpdateReplacesItsItems() {
-        OpsTopicView empty = service.createTopic(new TopicDraft("黄河口低空体验季", "到馆体验、赛事、研学合集",
-                platform("东营城市运营中心"), DONGYING, "2026-11-01", "2026-11-30", null, true, null, null, null,
-                null), OPERATOR);
-        assertThat(empty.publishMissing()).containsExactly("coverUrl", "items");
-        assertThat(rejected(() -> service.publishTopic(empty.topicId(), 0, OPERATOR)).error())
-                .isEqualTo(ContentOpsError.PUBLISH_INCOMPLETE);
-        assertThat(rejected(() -> service.offlineTopic(empty.topicId(), 0, OPERATOR)).error())
-                .isEqualTo(ContentOpsError.STATUS_CONFLICT);
-
-        OpsTopicView updated = service.updateTopic(empty.topicId(), topic(COVER, List.of(),
-                List.of(new MerchantItemDraft(DOG, EAGLE))), 0, OPERATOR);
-        assertThat(updated.merchantItems()).extracting(item -> item.productId()).containsExactly(DOG);
-        assertThat(updated.version()).isEqualTo(1);
-        assertThat(rejected(() -> service.updateTopic(empty.topicId(), topic(COVER, List.of(), List.of()), 0,
-                OPERATOR)).error()).isEqualTo(ContentOpsError.VERSION_CONFLICT);
-        assertThat(rejected(() -> service.topic(UUID.randomUUID())).error()).isEqualTo(ContentOpsError.NOT_FOUND);
-    }
-
     // ---- 小工具 ----
 
     private static AuthorDraft provider(UUID organizationId) {
@@ -461,11 +355,6 @@ class ContentOpsServiceTest {
                 "一句话说明", List.of("#航拍", "黄河口", "航拍"), 60, List.of(new RefDraft("PRODUCT", DOG, "巡检机器狗")));
     }
 
-    private static TopicDraft topic(String cover, List<UUID> articles, List<MerchantItemDraft> merchantItems) {
-        return new TopicDraft("黄河口低空体验季", "到馆体验、赛事、研学合集", platform("东营城市运营中心"), DONGYING,
-                "2026-11-01", "2026-11-30", cover, true, List.of(ACTIVITY), List.of(VENUE), articles, merchantItems);
-    }
-
     private static OpsException rejected(Executable call) {
         try {
             call.execute();
@@ -489,10 +378,7 @@ class ContentOpsServiceTest {
         final Map<UUID, UUID> blockArticle = new HashMap<>();
         final List<BlockItemRow> blockItems = new ArrayList<>();
         final Map<UUID, List<RefRow>> refs = new HashMap<>();
-        final Map<UUID, OpsTopicRow> topics = new LinkedHashMap<>();
-        final Map<UUID, List<TopicItemRow>> topicItems = new HashMap<>();
         final Set<UUID> deletedArticles = new java.util.HashSet<>();
-        final Set<UUID> deletedTopics = new java.util.HashSet<>();
         final List<ChangeRow> changes = new ArrayList<>();
 
         private List<OpsArticleRow> filtered(boolean video, String kind, String cityCode, String status,
@@ -527,12 +413,6 @@ class ContentOpsServiceTest {
         @Override
         public OpsArticleRow lockArticle(UUID id) {
             return articles.get(id);
-        }
-
-        @Override
-        public int countPlainArticle(UUID id) {
-            OpsArticleRow row = articles.get(id);
-            return row != null && !"VIDEO".equals(row.kind()) ? 1 : 0;
         }
 
         @Override
@@ -574,21 +454,9 @@ class ContentOpsServiceTest {
         @Override
         public int deleteArticleDraft(UUID id, int version, OffsetDateTime at) {
             OpsArticleRow row = articles.get(id);
-            boolean used = topicItems.values().stream().flatMap(List::stream)
-                    .anyMatch(item -> item.itemType().equals("ARTICLE") && item.itemId().equals(id));
-            if (row == null || row.version() != version || !row.deletable() || used) return 0;
+            if (row == null || row.version() != version || !row.deletable()) return 0;
             deletedArticles.add(id);
             articles.remove(id);
-            return 1;
-        }
-
-        @Override
-        public int deleteTopicDraft(UUID id, int version, OffsetDateTime at) {
-            OpsTopicRow row = topics.get(id);
-            if (row == null || row.version() != version || !row.deletable()) return 0;
-            deletedTopics.add(id);
-            topics.remove(id);
-            topicItems.remove(id);
             return 1;
         }
 
@@ -606,22 +474,6 @@ class ContentOpsServiceTest {
                     status, publishedAt, row.videoDurationSeconds(), row.videoOrientation(), row.videoUrl(),
                     row.videoCaption(), row.videoTags(), row.videoRank(), current == null ? 0 : current.version() + 1,
                     at, !"PUBLISHED".equals(status)));
-            return 1;
-        }
-
-        @Override
-        public boolean topicExists(UUID id) {
-            return topics.containsKey(id) || deletedTopics.contains(id);
-        }
-
-        @Override
-        public int upsertTopic(TopicWrite row, String status, OffsetDateTime at) {
-            if (deletedTopics.contains(row.id())) return 0;
-            OpsTopicRow current = topics.get(row.id());
-            topics.put(row.id(), new OpsTopicRow(row.id(), row.title(), row.subtitle(), row.publisherKind(),
-                    row.publisherOrgId(), row.publisherName(), row.cityCode(), row.startsOn(), row.endsOn(),
-                    row.coverUrl(), row.sample(), status, current == null ? 0 : current.version() + 1, at,
-                    !"PUBLISHED".equals(status)));
             return 1;
         }
 
@@ -660,81 +512,6 @@ class ContentOpsServiceTest {
             return 1;
         }
 
-        private List<OpsTopicRow> filteredTopics(String cityCode, String status, String keyword) {
-            return topics.values().stream()
-                    .filter(row -> cityCode == null || cityCode.equals(row.cityCode()))
-                    .filter(row -> status == null || status.equals(row.status()))
-                    .filter(row -> keyword == null || row.title().contains(keyword))
-                    .sorted(Comparator.comparing(OpsTopicRow::updatedAt).reversed())
-                    .toList();
-        }
-
-        @Override
-        public long countTopics(String cityCode, String status, String keyword) {
-            return filteredTopics(cityCode, status, keyword).size();
-        }
-
-        @Override
-        public List<OpsTopicRow> findTopics(String cityCode, String status, String keyword, int limit, int offset) {
-            return filteredTopics(cityCode, status, keyword).stream().skip(offset).limit(limit).toList();
-        }
-
-        @Override
-        public OpsTopicRow findTopic(UUID id) {
-            return topics.get(id);
-        }
-
-        @Override
-        public OpsTopicRow lockTopic(UUID id) {
-            return topics.get(id);
-        }
-
-        @Override
-        public int insertTopic(TopicWrite row, OffsetDateTime at) {
-            topics.put(row.id(), new OpsTopicRow(row.id(), row.title(), row.subtitle(), row.publisherKind(),
-                    row.publisherOrgId(), row.publisherName(), row.cityCode(), row.startsOn(), row.endsOn(),
-                    row.coverUrl(), row.sample(), "DRAFT", 0, at, true));
-            return 1;
-        }
-
-        @Override
-        public int updateTopic(TopicWrite row, int version, OffsetDateTime at) {
-            OpsTopicRow c = topics.get(row.id());
-            if (c == null || c.version() != version) {
-                return 0;
-            }
-            topics.put(row.id(), new OpsTopicRow(row.id(), row.title(), row.subtitle(), row.publisherKind(),
-                    row.publisherOrgId(), row.publisherName(), row.cityCode(), row.startsOn(), row.endsOn(),
-                    row.coverUrl(), row.sample(), c.status(), version + 1, at, c.deletable()));
-            return 1;
-        }
-
-        @Override
-        public int updateTopicStatus(UUID id, String status, int version, OffsetDateTime at) {
-            OpsTopicRow c = topics.get(id);
-            if (c == null || c.version() != version) {
-                return 0;
-            }
-            topics.put(id, new OpsTopicRow(c.id(), c.title(), c.subtitle(), c.publisherKind(), c.publisherOrgId(),
-                    c.publisherName(), c.cityCode(), c.startsOn(), c.endsOn(), c.coverUrl(), c.sample(), status,
-                    version + 1, at, !"PUBLISHED".equals(status)));
-            return 1;
-        }
-
-        @Override
-        public int deleteTopicItems(UUID topicId) {
-            List<TopicItemRow> removed = topicItems.remove(topicId);
-            return removed == null ? 0 : removed.size();
-        }
-
-        @Override
-        public int insertTopicItem(UUID topicId, int sortOrder, String itemType, UUID itemId, UUID merchantOrgId,
-                                   String merchantName) {
-            topicItems.computeIfAbsent(topicId, id -> new ArrayList<>())
-                    .add(new TopicItemRow(itemType, itemId, merchantOrgId, merchantName));
-            return 1;
-        }
-
         @Override
         public int insertChange(UUID id, String subjectType, UUID subjectId, String action, String summary,
                                 UUID operatorId, String operatorName, OffsetDateTime at) {
@@ -770,16 +547,6 @@ class ContentOpsServiceTest {
         }
 
         @Override
-        public List<TopicItemRow> findOpsTopicItems(UUID topicId) {
-            return topicItems.getOrDefault(topicId, List.of());
-        }
-
-        @Override
-        public List<TopicItemRow> findTopicItems(UUID topicId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
         public long countFeed(String cityCode, String kind, String keyword, OffsetDateTime now) {
             throw new UnsupportedOperationException();
         }
@@ -804,16 +571,6 @@ class ContentOpsServiceTest {
         @Override
         public List<ArticleRow> findMentioning(String refType, UUID refId, String cityCode, OffsetDateTime now,
                                                int limit) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<TopicRow> findCurrentTopics(String cityCode, LocalDate today) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public TopicRow findTopic(UUID topicId, String cityCode) {
             throw new UnsupportedOperationException();
         }
     }

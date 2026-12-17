@@ -8,7 +8,6 @@ const editors = [
   { name: '场馆', path: '/venues', id: 'venueId', label: '场馆名称', child: '新增设备' },
   { name: '图文', path: '/content/articles', id: 'contentId', label: '标题' },
   { name: '视频', path: '/content/videos', id: 'contentId', label: '标题' },
-  { name: '专题', path: '/content/topics', id: 'topicId', label: '标题' },
 ] as const
 
 test.use({ trace: 'off', viewport: { width: 1366, height: 900 } })

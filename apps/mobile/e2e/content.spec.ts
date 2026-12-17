@@ -7,8 +7,8 @@ import { PLANNING, boardUrl } from './support/board-compare'
 import { stubSupportChat } from './support/support-fixtures'
 import { BUYER, apiLogin, type Session } from './support/trade-fixtures'
 
-// 从底栏进入发现，检查内容频道、两列瀑布流、专题卡、图文详情和“内容中提到”的真实跳转。
-// “主页”（服务商进服务商主页、商家进商家主页、平台没有），“咨询服务商”（会话接口用桩，不在开发库里留会话），分享只复制链接，专题页三块。
+// 从底栏进入发现，检查内容频道、两列瀑布流、图文详情和“内容中提到”的真实跳转。
+// “主页”（服务商进服务商主页、商家进商家主页、平台没有），“咨询服务商”（会话接口用桩，不在开发库里留会话），分享只复制链接。
 // 真实后端和开发种子；分页、失败和慢响应用桩。
 const CITY = '370500'
 const CASE_DOG = 'f3000000-0000-4000-8000-000000000001'
@@ -17,13 +17,10 @@ const CASE_SOLAR = 'f3000000-0000-4000-8000-000000000003'
 const KNOW_DRONE = 'f3000000-0000-4000-8000-000000000004'
 const KNOW_ROBOT = 'f3000000-0000-4000-8000-000000000005'
 const KNOW_CHECK = 'f3000000-0000-4000-8000-000000000006'
-const TOPIC = 'f3100000-0000-4000-8000-000000000001'
 const EAGLE_PROVIDER = 'f2000000-0000-4000-8000-000000000001'
 const ROBOT_MERCHANT = 'c1000000-0000-4000-8000-000000000001'
 const PARK_INSPECTION = '77777777-7777-7777-7777-777777777777'
 const ROBOT_DOG = 'c2000000-0000-4000-8000-000000000401'
-const OPEN_DAY = 'a2000000-0000-4000-8000-000000000005'
-const VENUE = 'b2000000-0000-4000-8000-000000000001'
 const visualOutput = resolve(PLANNING, 'content/visual')
 const compareOutput = resolve(PLANNING, 'style-compare/content')
 
@@ -85,7 +82,7 @@ function feedPage(route: Route, page: number, hasMore: boolean, items: unknown[]
   })
 }
 
-test.describe('发现页图文内容与专题', () => {
+test.describe('发现页图文内容', () => {
   test('一篇通栏推荐，视频为空时可发视频或回推荐', async ({ page }) => {
     await page.route('**/api/v1/content/feed?*', route => {
       const channel = new URL(route.request().url()).searchParams.get('channel')
@@ -123,7 +120,7 @@ test.describe('发现页图文内容与专题', () => {
     await expect(discover(page)).toHaveAttribute('data-channel', 'KNOWLEDGE')
   })
 
-  test('CNT-001 底栏“发现”进入推荐：专题卡、两列瀑布流、示例和广告标记、没有更多', async ({ page }) => {
+  test('CNT-001 底栏“发现”进入推荐：两列瀑布流、示例和广告标记、没有更多', async ({ page }) => {
     await openDiscoverFromHome(page)
     await expect(page).toHaveURL(/#\/pages\/discover\/index/)
     await expect(page.getByTestId('root-tab-discover')).toHaveClass(/root-tab-bar__item--active/)
@@ -141,11 +138,7 @@ test.describe('发现页图文内容与专题', () => {
       expect(Math.abs((labelBox!.x + labelBox!.width / 2) - (tabBox!.x + tabBox!.width / 2))).toBeLessThanOrEqual(1)
     }
 
-    const topic = page.getByTestId(`discover-topic-${TOPIC}`)
-    await expect(topic).toContainText('东营智能机器人体验季')
-    await expect(topic).toContainText('到馆体验、赛事、研学合集')
-    await expect(topic).toContainText('东营城市运营中心')
-    await expect(topic).toContainText('（示例）')
+    await expect(page.locator('[data-testid^="discover-topic-"]')).toHaveCount(0)
 
     const grid = page.getByTestId('discover-grid')
     await expect(grid.locator('[data-testid^="discover-article-"]')).toHaveCount(6)
@@ -360,67 +353,17 @@ test.describe('发现页图文内容与专题', () => {
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 
-  test('CNT-009 专题页：本季活动、到馆体验、相关内容都读真实数据，点进各自页面', async ({ page }) => {
-    await openDiscoverFromHome(page)
-    await page.getByTestId(`discover-topic-${TOPIC}`).click()
-    await expect(page).toHaveURL(new RegExp(`content/topic\\?topicId=${TOPIC}&cityCode=${CITY}`))
-    const topic = page.getByTestId('content-topic')
-    await expect(topic).toHaveAttribute('data-state', 'ready')
-    await expect(page.getByTestId('content-topic-title')).toHaveText('东营智能机器人体验季')
-    await expect(page.getByTestId('content-topic-publisher')).toHaveText('东营城市运营中心')
-    await expect(page.getByTestId('content-topic-dates')).toHaveText(/^\d{2}\/\d{2}–\d{2}\/\d{2}（示例）$/)
-    await expect(topic.getByTestId('content-sample').first()).toBeVisible()
-
-    const activities = page.getByTestId('content-topic-activities').locator('[data-testid^="content-topic-activity-"]')
-    await expect(activities).toHaveCount(3)
-    await expect(activities.nth(0)).toContainText('青少年智能机器人编程对抗赛')
-    await expect(activities.nth(0)).toContainText('¥120')
-    await expect(activities.nth(1)).toContainText('智能机器人开放体验日')
-    await expect(activities.nth(1)).toContainText('免费')
-    await expect(activities.nth(2)).toContainText('黄河口智能机器人科创一日营')
-
-    const venue = page.getByTestId(`content-topic-venue-${VENUE}`)
-    await expect(venue).toContainText('东营智享智能机器人体验馆')
-    const sessions = page.getByTestId('content-topic-venues').locator('[data-testid^="content-topic-session-"]')
-    const noSession = page.getByTestId('content-topic-no-session')
-    await expect(sessions.or(noSession).first()).toBeVisible()
-    if (await sessions.count()) await expect(sessions.first()).toContainText('今天')
-
-    const related = page.getByTestId(`content-topic-article-${CASE_DOG}`)
-    await expect(related).toContainText('一台机器狗如何完成园区夜间巡逻')
-
-    await page.getByTestId(`content-topic-activity-${OPEN_DAY}`).click()
-    await expect(page).toHaveURL(new RegExp(`activity/detail\\?activityId=${OPEN_DAY}&cityCode=${CITY}`))
-    await expect(page.getByTestId('activity-detail')).toContainText('智能机器人开放体验日')
-    await page.goBack()
-
-    await page.getByTestId(`content-topic-venue-${VENUE}`).click()
-    await expect(page).toHaveURL(new RegExp(`venue/detail\\?venueId=${VENUE}&cityCode=${CITY}`))
-    await expect(page.getByTestId('venue-detail')).toContainText('东营智享智能机器人体验馆')
-    await page.goBack()
-
-    await page.getByTestId(`content-topic-article-${CASE_DOG}`).click()
-    await expect(page.getByTestId('content-article')).toHaveAttribute('data-state', 'ready')
-    await expect(page.getByTestId('content-article-title')).toHaveText('一台机器狗如何完成园区夜间巡逻')
-    await page.goBack()
-
-    await page.getByTestId('content-topic-share').click()
-    await expect(page.getByTestId('share-sheet')).toHaveAttribute('data-link', new RegExp(`#/pages/content/topic\\?topicId=${TOPIC}&cityCode=${CITY}$`))
-    await page.getByTestId('share-close').click()
-
-    await page.getByTestId('content-topic-all-activities').click()
-    await expect(page.getByTestId('activity-channel')).toBeVisible()
+  test('CNT-009 旧专题分享链接回到发现页', async ({ page }) => {
+    await page.goto('/#/pages/content/topic?topicId=f3100000-0000-4000-8000-000000000001&cityCode=370500')
+    await expect(page).toHaveURL(/#\/pages\/discover\/index$/)
+    await expect(discover(page)).toHaveAttribute('data-state', 'ready')
   })
 
-  test('CNT-010 打不开的内容和专题说明原因，回到发现', async ({ page }) => {
+  test('CNT-010 打不开的内容说明原因，回到发现', async ({ page }) => {
     await page.goto(`/?n=${Date.now()}#/pages/content/article?articleId=00000000-0000-4000-8000-00000000dead&cityCode=${CITY}`)
     await expect(page.getByTestId('content-article-unavailable')).toContainText('内容已下线，或不在当前城市展示')
     await page.getByTestId('content-article-recover').click()
     await expect(discover(page)).toHaveAttribute('data-state', 'ready')
-
-    // 东营的专题在别的城市打不开。
-    await page.goto(`/?n=${Date.now()}#/pages/content/topic?topicId=${TOPIC}&cityCode=370100`)
-    await expect(page.getByTestId('content-topic-unavailable')).toContainText('专题已下线，或不是当前城市的专题')
   })
 
   test('CNT-011 要点表 4 字及以上标签自适应列宽、超长折行且不压盖右列文字', async ({ page }) => {
@@ -565,16 +508,8 @@ test.describe('发现页视觉', () => {
       await assertNoHorizontalOverflow(page)
       await tallShot(page, shot('ContentKnow2'))
 
-      await page.goto(at(`#/pages/content/topic?topicId=${TOPIC}&cityCode=${CITY}`))
-      await expect(page.getByTestId('content-topic-activities').locator('[data-testid^="content-topic-activity-"]')).toHaveCount(3)
-      await expect(page.getByTestId(`content-topic-venue-${VENUE}`)).toBeVisible()
-      // 1.3.0 商家内容（画板 Topic 最后一块）也进对照图。
-      await expect(page.getByTestId('content-topic-merchants').locator('[data-testid^="content-topic-merchant-"]')).toHaveCount(1)
-      await assertNoHorizontalOverflow(page)
-      await tallShot(page, shot('Topic'))
-
       if (width !== 390) return
-      for (const board of ['Discover', 'ContentArticle', 'ContentKnow2', 'Topic']) {
+      for (const board of ['Discover', 'ContentArticle', 'ContentKnow2']) {
         await page.setViewportSize({ width: 390, height: 844 })
         await page.goto(boardUrl(board))
         const frame = page.locator('#root > div').first()

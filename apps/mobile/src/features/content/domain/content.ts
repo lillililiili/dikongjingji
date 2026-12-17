@@ -1,7 +1,4 @@
-// Mirrors contracts/openapi-content.yaml (1.0.0 step H1, 1.2.0 videos, 1.3.0 picture blocks and a topic's
-// merchant items): the discover page's articles
-// (cases and knowledge), videos and topics. What an article, a video or a topic points at is read
-// again from its own module by type and stable id.
+// Article and video references resolve through their own modules by type and stable ID.
 
 export type ContentArticleKind = 'CASE' | 'KNOWLEDGE' | 'VIDEO'
 
@@ -58,23 +55,9 @@ export interface ContentArticleCard {
   publishedAt: string
 }
 
-export interface ContentTopicCard {
-  topicId: string
-  title: string
-  subtitle: string | null
-  publisher: ContentAuthor
-  // YYYY-MM-DD, Beijing time, both days included.
-  startsOn: string
-  endsOn: string
-  coverImage: ContentImage | null
-  sample: boolean
-}
-
 export interface ContentFeedPage {
   hasMore: boolean
   total: number
-  // Only on the first page of 推荐: the city's topics running today.
-  topics: ContentTopicCard[]
   items: ContentArticleCard[]
 }
 
@@ -108,21 +91,6 @@ export interface ContentRef {
 export interface ContentArticle extends ContentArticleCard {
   blocks: ContentBlock[]
   refs: ContentRef[]
-}
-
-// (1.3.0) 商家内容 of a topic: a merchant's product, read again from the mall by id; the merchant is the
-// one who published it (广告).
-export interface ContentTopicMerchantItem {
-  productId: string
-  merchant: ContentAuthor
-}
-
-export interface ContentTopic extends ContentTopicCard {
-  cityCode: string
-  activityIds: string[]
-  venueIds: string[]
-  articles: ContentArticleCard[]
-  merchantItems: ContentTopicMerchantItem[]
 }
 
 export const CONTENT_FEED_PAGE_SIZE = 10

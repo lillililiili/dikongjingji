@@ -101,7 +101,6 @@
 | `support/chat` | 会话开立、回复、业务卡片和读回 | support、admin-support-operations |
 | `discover/index` | 频道、混排、翻页重试、慢响应与频道切换 | content、content-video、live |
 | `content/article` | 正文、广告标记、关联对象、机构主页、分享 | content |
-| `content/topic` | 专题内活动、场馆和文章互跳 | content |
 | `content/video` | 播放接口媒体、点赞、关注、评论 | content-video、database-media |
 | `content/video-feed` | 滑动切换、播放、评论及搜索 | content-video、search |
 | `live/notice` | 预告、开播提醒、回看入口 | live |

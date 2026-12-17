@@ -66,7 +66,7 @@ public final class OpsImportPorts {
         /** 巡检服务商资料、巡检服务（巡检模块写）和四类专业服务（专业服务模块写），模板 06–06i。 */
         List<Written> services(ServiceImportRecords.Batch batch, String batchLabel, Actor actor);
 
-        /** 图文、视频、正文、“内容中提到”和专题（模板 07–07f），由内容模块写。 */
+        /** 图文、视频、正文、“内容中提到”（模板 07–07d），由内容模块写。 */
         List<Written> content(ContentImportRecords.Batch batch, String batchLabel, Actor actor);
     }
 

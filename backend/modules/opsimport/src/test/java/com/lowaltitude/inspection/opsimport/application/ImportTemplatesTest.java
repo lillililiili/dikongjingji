@@ -11,7 +11,7 @@ import java.util.stream.Stream;
 import com.lowaltitude.inspection.opsimport.application.ImportTemplates.FileTemplate;
 import org.junit.jupiter.api.Test;
 
-/** 导入模板的表头和仓库里的 infra/import-templates/*.csv 一字不差，31 张一张不少。 */
+/** 导入模板的表头和仓库里的 infra/import-templates/*.csv 一字不差，29 张一张不少。 */
 class ImportTemplatesTest {
 
     private static final Path TEMPLATES = Path.of("..", "..", "..", "infra", "import-templates");
@@ -28,7 +28,7 @@ class ImportTemplatesTest {
             String header = Files.readString(TEMPLATES.resolve(template.fileName()), StandardCharsets.UTF_8).strip();
             assertThat(List.of(header.split(","))).as(template.fileName()).containsExactlyElementsOf(template.header());
         }
-        assertThat(all).hasSize(31);
+        assertThat(all).hasSize(29);
     }
 
     @Test

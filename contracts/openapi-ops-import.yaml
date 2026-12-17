@@ -5,8 +5,8 @@ info:
   description: |-
     1.1.0（2026-11-30，30 天上线排期 docs/redesign/08-后续开发计划.md §7）：ACTIVITIES、VENUES、SERVICES、CONTENT 四类从只能预检
     改为可写入（kinds 里 writable 全为 true），写入经活动、体验、巡检、专业服务、内容五个模块各自的导入服务；编号对照表扩到
-    activity_ref、venue_ref、project_ref、service_ref（巡检和专业服务分开记）、article_ref、topic_ref；没有编号的场次、须知、
-    设备、正文段落、“内容中提到”、专题条目跟着上级对象整份替换（没带那张表时原有的不动）；线上体验项目（05f）按标题对上已有的。
+    activity_ref、venue_ref、project_ref、service_ref（巡检和专业服务分开记）、article_ref；没有编号的场次、须知、
+    设备、正文段落、“内容中提到”跟着上级对象整份替换（没带那张表时原有的不动）；线上体验项目（05f）按标题对上已有的。
     路由、请求和响应结构不变。
 
     1.0.0（S2-3 的导入工具，放在 S3-1 运营端，docs/redesign/08-后续开发计划.md §2；填表规则 docs/ops/首批资源导入.md）：
@@ -33,7 +33,7 @@ info:
       第二次导入同一编号是“更新”，不是“新建”；对照表和每个对象是新建还是更新都记在批次的 changes 里。
     - 能写入的类：1.1.0 起七类都能写入。ORGANIZATIONS（经营主体和操作员账号）、MERCHANT_ACCOUNTS（收款账户）、MALL（商品、
       参数、包装清单、规格、供给）、ACTIVITIES（活动与场次）、VENUES（场馆、须知、项目、场次、设备、线上体验项目）、
-      SERVICES（巡检服务商资料、巡检服务、四类专业服务）、CONTENT（图文、视频、正文、“内容中提到”、专题）。
+      SERVICES（巡检服务商资料、巡检服务、四类专业服务）、CONTENT（图文、视频、正文、“内容中提到”）。
       OPS_IMPORT_NOT_WRITABLE 保留给以后 writable=false 的类。上架状态按表里填的写，挂起（资质未审核通过）机构的已上架内容
       由读取侧统一排除，不在导入时拦。
     - 操作员账号：导入时不设密码，服务端给每个新账号生成一次性初始口令，只在那次 run 的返回 createdAccounts 里出现这一次；
@@ -277,13 +277,14 @@ components:
       description: >-
         导入顺序：ORGANIZATIONS 经营主体与操作员（01、01b）；MERCHANT_ACCOUNTS 收款账户（02）；MALL 商品与供给（03–03e）；
         ACTIVITIES 活动与场次（04、04b）；VENUES 场馆与项目（05–05f）；SERVICES 巡检和专业服务（06–06i）；
-        CONTENT 发现内容（07–07f）
+        CONTENT 发现内容（07–07d）
       enum: [ORGANIZATIONS, MERCHANT_ACCOUNTS, MALL, ACTIVITIES, VENUES, SERVICES, CONTENT]
     OpsImportStatus:
       type: "string"
       description: "CHECKED 预检通过、待导入；REJECTED 预检有问题；IMPORTED 已导入（或和以前导入过的内容相同）"
       enum: [CHECKED, REJECTED, IMPORTED]
     OpsImportRefKind:
+      description: "TOPIC 仅保留用于读取历史导入记录。"
       type: "string"
       enum: [ORGANIZATION, OPERATOR, MERCHANT_ACCOUNT, PRODUCT, SKU, OFFER, ACTIVITY, VENUE, VENUE_PROJECT, EXPERIENCE_ITEM, PROVIDER_PROFILE, INSPECTION_SERVICE, PRO_SERVICE, ARTICLE, TOPIC]
     OpsImportChangeType:

@@ -9,16 +9,12 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Articl
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.AuthorDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockItemDraft;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.MerchantItemDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.DeletedDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Operator;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsArticleView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsContentPageView;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsTopicPageView;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsTopicView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsVideoView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.RefDraft;
-import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.TopicDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.VideoDraft;
 import com.lowaltitude.inspection.ops.OpsActor;
 import com.lowaltitude.inspection.ops.OpsActors;
@@ -34,7 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 运营端“发现内容”（S3-1，契约 contracts/openapi-ops-content.yaml 1.0.0）：图文、视频、专题。只给平台运营；
+ * 运营端“发现内容”（S3-1，契约 contracts/openapi-ops-content.yaml 2.0.0）：图文、视频。只给平台运营；
  * 改内容、上线、下线都带版本号，每次改动记一条改动记录（操作人显示名取自身份资料）。
  */
 @RestController
@@ -44,8 +40,6 @@ public final class OpsContentController {
     private static final String ARTICLE = ARTICLES + "/{articleId}";
     private static final String VIDEOS = "/api/v1/ops/content/videos";
     private static final String VIDEO = VIDEOS + "/{videoId}";
-    private static final String TOPICS = "/api/v1/ops/content/topics";
-    private static final String TOPIC = TOPICS + "/{topicId}";
 
     private final ContentOpsService service;
     private final OpsActors actors;
@@ -167,61 +161,6 @@ public final class OpsContentController {
         return service.offlineVideo(videoId, request.version(), operator);
     }
 
-    // ---- 专题 ----
-
-    @GetMapping(TOPICS)
-    public OpsTopicPageView topics(
-            Authentication authentication,
-            @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String cityCode,
-            @RequestParam(required = false) String status,
-            @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size
-    ) {
-        actors.operator(authentication);
-        return service.topics(keyword, cityCode, status, page, size);
-    }
-
-    @PostMapping(TOPICS)
-    public ResponseEntity<OpsTopicView> createTopic(Authentication authentication, @RequestBody TopicRequest request) {
-        Operator operator = operator(authentication);
-        return ResponseEntity.status(201).body(service.createTopic(request.draft(), operator));
-    }
-
-    @GetMapping(TOPIC)
-    public OpsTopicView topic(Authentication authentication, @PathVariable UUID topicId) {
-        actors.operator(authentication);
-        return service.topic(topicId);
-    }
-
-    @PutMapping(TOPIC)
-    public OpsTopicView updateTopic(Authentication authentication, @PathVariable UUID topicId,
-                                    @RequestBody TopicRequest request) {
-        Operator operator = operator(authentication);
-        return service.updateTopic(topicId, request.draft(), request.version(), operator);
-    }
-
-    @DeleteMapping(TOPIC)
-    public DeletedDraft deleteTopic(Authentication authentication, @PathVariable UUID topicId,
-                                   @RequestParam Integer version) {
-        service.deleteTopic(topicId, version, operator(authentication));
-        return new DeletedDraft(topicId);
-    }
-
-    @PostMapping(TOPIC + "/publish")
-    public OpsTopicView publishTopic(Authentication authentication, @PathVariable UUID topicId,
-                                     @RequestBody VersionRequest request) {
-        Operator operator = operator(authentication);
-        return service.publishTopic(topicId, request.version(), operator);
-    }
-
-    @PostMapping(TOPIC + "/offline")
-    public OpsTopicView offlineTopic(Authentication authentication, @PathVariable UUID topicId,
-                                     @RequestBody VersionRequest request) {
-        Operator operator = operator(authentication);
-        return service.offlineTopic(topicId, request.version(), operator);
-    }
-
     private Operator operator(Authentication authentication) {
         OpsActor actor = actors.operator(authentication);
         return new Operator(actor.accountId(), actor.displayName());
@@ -303,38 +242,6 @@ public final class OpsContentController {
                     coverUrl, sample, durationSeconds, orientation, playUrl, caption, tags, rank,
                     RefRequest.drafts(refs));
         }
-    }
-
-    record TopicRequest(
-            String title,
-            String subtitle,
-            String publisherKind,
-            UUID publisherOrganizationId,
-            String publisherName,
-            String cityCode,
-            String startsOn,
-            String endsOn,
-            String coverUrl,
-            Boolean sample,
-            List<UUID> activityIds,
-            List<UUID> venueIds,
-            List<UUID> articleIds,
-            List<MerchantItemRequest> merchantItems,
-            Integer version
-    ) {
-
-        TopicDraft draft() {
-            return new TopicDraft(title, subtitle,
-                    new AuthorDraft(publisherKind, publisherOrganizationId, publisherName), cityCode, startsOn,
-                    endsOn, coverUrl, sample, activityIds, venueIds, articleIds,
-                    merchantItems == null ? null : merchantItems.stream()
-                            .map(item -> item == null ? null
-                                    : new MerchantItemDraft(item.productId(), item.merchantOrganizationId()))
-                            .toList());
-        }
-    }
-
-    record MerchantItemRequest(UUID productId, UUID merchantOrganizationId) {
     }
 
     /** 上线：publishAt 不填为现在，可以定在以后（最远一年）。 */

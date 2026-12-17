@@ -25,7 +25,6 @@ const PAGES: Record<string, { id: string; subject: string }> = {
   '/pages/proservice/detail': { id: 'serviceId', subject: '服务' },
   '/pages/provider/detail': { id: 'providerId', subject: '服务商' },
   '/pages/content/article': { id: 'articleId', subject: '内容' },
-  '/pages/content/topic': { id: 'topicId', subject: '专题' },
   '/pages/content/video': { id: 'videoId', subject: '视频' },
 }
 

@@ -17,7 +17,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * 31 张导入模板（infra/import-templates/，填表规则 docs/ops/首批资源导入.md §3）的列和每列自己的规则：必填、长度、枚举、
+ * 29 张导入模板（infra/import-templates/，填表规则 docs/ops/首批资源导入.md §3）的列和每列自己的规则：必填、长度、枚举、
  * 整数、金额（分）、北京时间、https 地址等。表头必须和这里一字不差（ImportTemplatesTest 对照仓库里的模板文件）。
  * 跨列、跨表、要查库的规则在 {@link ImportValidator}。
  */
@@ -243,7 +243,7 @@ final class ImportTemplates {
         return new FileTemplate(baseName, title, required, List.of(columns));
     }
 
-    // ---- 31 张表 ----
+    // ---- 29 张表 ----
 
     static final FileTemplate ORGANIZATIONS = file("01-organizations", "经营主体", true,
             req("organization_code", IMPORT_ORG_CODE),
@@ -532,25 +532,6 @@ final class ImportTemplates {
             req("ref_key", text(64)),
             req("title", text(60)));
 
-    static final FileTemplate TOPICS = file("07e-topics", "专题", false,
-            req("topic_ref", REF),
-            req("title", text(40)),
-            opt("subtitle", text(60)),
-            req("publisher_kind", oneOf("PLATFORM", "PROVIDER", "MERCHANT")),
-            opt("publisher_organization_code", ORG_CODE),
-            req("publisher_name", text(160)),
-            req("city_code", CITY),
-            req("starts_on", date()),
-            req("ends_on", date()),
-            opt("cover_url", https()),
-            req("status", oneOf("DRAFT", "PUBLISHED", "OFFLINE")));
-
-    static final FileTemplate TOPIC_ITEMS = file("07f-topic-items", "专题里的活动、场馆、图文", false,
-            req("topic_ref", REF),
-            req("sort_order", SEQUENCE),
-            req("item_type", oneOf("ACTIVITY", "VENUE", "ARTICLE")),
-            req("item_key", text(64)));
-
     static final Map<OpsImportKind, KindTemplate> KINDS = kinds();
 
     private static Map<OpsImportKind, KindTemplate> kinds() {
@@ -570,7 +551,7 @@ final class ImportTemplates {
                         INSPECTION_DETAIL_ITEMS, INSPECTION_BOOKING_ITEMS, PRO_SERVICES, PRO_SERVICE_CITIES,
                         PRO_SERVICE_ITEMS)));
         kinds.put(OpsImportKind.CONTENT, new KindTemplate(OpsImportKind.CONTENT,
-                List.of(ARTICLES, ARTICLE_BLOCKS, ARTICLE_BLOCK_ITEMS, ARTICLE_REFS, TOPICS, TOPIC_ITEMS)));
+                List.of(ARTICLES, ARTICLE_BLOCKS, ARTICLE_BLOCK_ITEMS, ARTICLE_REFS)));
         return Map.copyOf(kinds);
     }
 

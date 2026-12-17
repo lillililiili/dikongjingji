@@ -150,12 +150,11 @@ public class SecurityConfiguration {
                                 "/api/v1/pro-services",
                                 "/api/v1/pro-services/*",
                                 "/api/v1/providers/*").permitAll()
-                        // 发现页的图文内容和专题（H1）公开只读。
+                        // 发现页的图文内容（H1）公开只读。
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/content/feed",
                                 "/api/v1/content/articles/*",
                                 "/api/v1/content/articles/*/engagement",
-                                "/api/v1/content/topics/*",
                                 // R6-3 相关内容：提到某个对象的图文，公开只读。
                                 "/api/v1/content/related",
                                 // 1.2.0 视频详情、视频流和评论列表：不登录也能看；带了令牌就按登录的人给“我点过赞”等。

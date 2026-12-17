@@ -587,13 +587,12 @@ class AuthenticationSecurityIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    // 发现页的图文内容和专题（H1）公开只读：不带令牌也能读；写方法和旁边的路径仍然要登录。
+    // 发现页的图文内容（H1）公开只读：不带令牌也能读；写方法和旁边的路径仍然要登录。
     @Test
     void contentReadsArePublic() throws Exception {
         com.lowaltitude.inspection.content.application.ContentReadService content =
                 applicationContext.getBean(com.lowaltitude.inspection.content.application.ContentReadService.class);
         UUID article = UUID.fromString("f3000000-0000-4000-8000-000000000001");
-        UUID topic = UUID.fromString("f3100000-0000-4000-8000-000000000001");
 
         mockMvc.perform(get("/api/v1/content/feed?cityCode=370500&channel=CASE")).andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/content/feed?cityCode=370500&channel=VIDEO").param("keyword", "巡检"))
@@ -601,14 +600,12 @@ class AuthenticationSecurityIntegrationTest {
         mockMvc.perform(get("/api/v1/content/articles/{id}?cityCode=370500", article)).andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/content/articles/{id}/engagement?cityCode=370500", article))
                 .andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/content/topics/{id}?cityCode=370500", topic)).andExpect(status().isOk());
         // R6-3 相关内容。
         mockMvc.perform(get("/api/v1/content/related?refType=PRODUCT&refId=c2000000-0000-4000-8000-000000000101"
                 + "&cityCode=370500")).andExpect(status().isOk());
         org.mockito.Mockito.verify(content).feed("370500", "CASE", null, 1, 20, null);
         org.mockito.Mockito.verify(content).feed("370500", "VIDEO", "巡检", 1, 20, null);
         org.mockito.Mockito.verify(content).article(article, "370500");
-        org.mockito.Mockito.verify(content).topic(topic, "370500");
         org.mockito.Mockito.verify(content).related("PRODUCT",
                 UUID.fromString("c2000000-0000-4000-8000-000000000101"), "370500", null);
 
@@ -619,10 +616,8 @@ class AuthenticationSecurityIntegrationTest {
                 put("/api/v1/content/articles/" + article + "/read"),
                 put("/api/v1/content/articles/" + article + "/like"),
                 delete("/api/v1/content/articles/" + article + "/like"),
-                delete("/api/v1/content/topics/" + topic),
                 get("/api/v1/content/articles"),
-                get("/api/v1/content/articles/" + article + "/refs"),
-                get("/api/v1/content/topics/" + topic + "/items"))) {
+                get("/api/v1/content/articles/" + article + "/refs"))) {
             mockMvc.perform(request)
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
@@ -854,7 +849,7 @@ class AuthenticationSecurityIntegrationTest {
                 get("/api/v1/ops/imports/batches"),
                 get("/api/v1/ops/activities"),
                 get("/api/v1/ops/content/articles"),
-                get("/api/v1/ops/content/topics"))) {
+                get("/api/v1/ops/content/videos"))) {
             mockMvc.perform(request.header("Authorization", "Bearer " + supportToken))
                     .andExpect(status().isForbidden());
         }
@@ -921,7 +916,7 @@ class AuthenticationSecurityIntegrationTest {
                 post(venuePath + "/sessions/" + attachment + "/cancel"),
                 post(venuePath + "/devices"), put(venuePath + "/devices/" + attachment),
                 put(venuePath + "/devices/" + attachment + "/status"),
-                // S3-1 第三部分：发现内容（图文、视频、专题）
+                // S3-1 第三部分：发现内容（图文、视频）
                 get("/api/v1/ops/content/articles"), post("/api/v1/ops/content/articles"),
                 get("/api/v1/ops/content/articles/" + attachment), put("/api/v1/ops/content/articles/" + attachment),
                 post("/api/v1/ops/content/articles/" + attachment + "/publish"),
@@ -930,10 +925,6 @@ class AuthenticationSecurityIntegrationTest {
                 get("/api/v1/ops/content/videos/" + attachment), put("/api/v1/ops/content/videos/" + attachment),
                 post("/api/v1/ops/content/videos/" + attachment + "/publish"),
                 post("/api/v1/ops/content/videos/" + attachment + "/offline"),
-                get("/api/v1/ops/content/topics"), post("/api/v1/ops/content/topics"),
-                get("/api/v1/ops/content/topics/" + attachment), put("/api/v1/ops/content/topics/" + attachment),
-                post("/api/v1/ops/content/topics/" + attachment + "/publish"),
-                post("/api/v1/ops/content/topics/" + attachment + "/offline"),
                 // S3-1 第三部分：巡检和专业服务目录
                 get("/api/v1/ops/inspection/categories"), post("/api/v1/ops/inspection/categories"),
                 put("/api/v1/ops/inspection/categories/POWER"), put("/api/v1/ops/inspection/categories/POWER/status"),

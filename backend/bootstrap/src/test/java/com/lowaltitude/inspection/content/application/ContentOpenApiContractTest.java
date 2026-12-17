@@ -8,7 +8,6 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -43,15 +42,12 @@ class ContentOpenApiContractTest {
             Map.entry("ContentMedia", ContentMediaView.class),
             Map.entry("ContentAuthor", ContentAuthorView.class),
             Map.entry("ContentArticleCard", ContentArticleCardView.class),
-            Map.entry("ContentTopicCard", ContentTopicCardView.class),
             Map.entry("ContentFeed", ContentFeedView.class),
             Map.entry("ContentBlockItem", ContentBlockItemView.class),
             Map.entry("ContentBlock", ContentBlockView.class),
             Map.entry("ContentBlockImage", ContentBlockImageView.class),
-            Map.entry("ContentTopicMerchantItem", ContentTopicMerchantItemView.class),
             Map.entry("ContentRef", ContentRefView.class),
             Map.entry("ContentArticle", ContentArticleView.class),
-            Map.entry("ContentTopic", ContentTopicView.class),
             Map.entry("ContentRelated", ContentRelatedView.class),
             Map.entry("ContentVideoSummary", ContentVideoSummaryView.class),
             Map.entry("ContentVideo", ContentVideoView.class),
@@ -99,10 +95,10 @@ class ContentOpenApiContractTest {
             "ContentVideoSubmissionStatus", ContentVideoSubmissionStatus.class);
 
     @Test
-    void contractIsVersionOneTwoAndEveryRouteSaysWhoMayCallIt() {
+    void contractIsVersionTwoAndEveryRouteSaysWhoMayCallIt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.10.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("2.0.0");
         assertThat(root).doesNotContainKey("security");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .containsEntry("type", "http").containsEntry("scheme", "bearer");
@@ -113,7 +109,6 @@ class ContentOpenApiContractTest {
                 "PUT /api/v1/content/articles/{articleId}/read",
                 "PUT /api/v1/content/articles/{articleId}/like",
                 "DELETE /api/v1/content/articles/{articleId}/like",
-                "GET /api/v1/content/topics/{topicId}",
                 "GET /api/v1/content/related",
                 "GET /api/v1/content/videos",
                 "GET /api/v1/content/videos/{videoId}",
@@ -152,7 +147,7 @@ class ContentOpenApiContractTest {
         Set<String> declaredKeys = new TreeSet<>();
         map(root.get("paths")).forEach((path, item) -> map(item).keySet()
                 .forEach(method -> declaredKeys.add(method.toUpperCase() + " " + path)));
-        assertThat(declaredKeys).hasSize(24);
+        assertThat(declaredKeys).containsExactlyInAnyOrderElementsOf(operations().stream().map(Operation::key).toList());
     }
 
     // 1.2.0：视频流的条数上限、评论的长度上限、发评论的业务错误码。
@@ -354,9 +349,6 @@ class ContentOpenApiContractTest {
                 if (javaType == UUID.class) {
                     assertThat(property.get("format")).as(field).isEqualTo("uuid");
                 }
-                if (javaType == LocalDate.class) {
-                    assertThat(property.get("format")).as(field).isEqualTo("date");
-                }
                 if (javaType == OffsetDateTime.class) {
                     assertThat(property.get("format")).as(field).isEqualTo("date-time");
                 }
@@ -364,7 +356,10 @@ class ContentOpenApiContractTest {
                     Class<?> element = (Class<?>) ((ParameterizedType) component.getGenericType())
                             .getActualTypeArguments()[0];
                     Map<String, Object> items = map(property.get("items"));
-                    if (element.isRecord()) {
+                    if (element == Void.class) {
+                        assertThat(component.getName()).isEqualTo("topics");
+                        assertThat(property).containsEntry("deprecated", true).containsEntry("maxItems", 0);
+                    } else if (element.isRecord()) {
                         assertThat(items.get("$ref")).as(field)
                                 .isEqualTo(SCHEMA_PREFIX + schemaOf(SCHEMA_RECORDS, element));
                     } else if (element == String.class) {
@@ -383,8 +378,6 @@ class ContentOpenApiContractTest {
         assertThat(list(map(card.get("coverImage")).get("anyOf"))).contains(Map.of("type", "null"));
         Map<String, Object> author = map(map(schemas.get("ContentAuthor")).get("properties"));
         assertThat(types(map(author.get("organizationId")))).contains("null");
-        Map<String, Object> topic = map(map(schemas.get("ContentTopic")).get("properties"));
-        assertThat(types(map(topic.get("cityCode")))).doesNotContain("null");
     }
 
     // 枚举的取值和顺序：契约里写的就是 Java 给出的；关联对象的每一类都说明了到哪个接口读真实数据。
@@ -448,7 +441,7 @@ class ContentOpenApiContractTest {
         if (type == int.class || type == Integer.class || type == long.class || type == Long.class) {
             return "integer";
         }
-        if (type == String.class || type == UUID.class || type == LocalDate.class || type == OffsetDateTime.class) {
+        if (type == String.class || type == UUID.class || type == OffsetDateTime.class) {
             return "string";
         }
         if (type == List.class) {

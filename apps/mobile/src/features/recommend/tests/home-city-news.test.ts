@@ -25,7 +25,7 @@ function article(id: string, overrides: Partial<ContentArticleCard> = {}): Conte
 }
 
 function feed(items: ContentArticleCard[]): ContentFeedPage {
-  return { hasMore: false, total: items.length, topics: [], items }
+  return { hasMore: false, total: items.length, items }
 }
 
 describe('home city news', () => {

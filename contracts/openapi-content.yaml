@@ -1,8 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Content API"
-  version: "1.10.0"
+  version: "2.0.0"
   description: |-
+    2.0.0（2026-12-17）撤下专题详情。发现列表为旧客户端保留空数组 topics。
+
     1.10.0（2026-12-17）知识频道在无搜索词时自动选一篇有封面的知识置于首位。
     在当前城市可见的知识中，按近 7 天的独立读者、仍有效的新增点赞、正文完整度和发布时间评分。
     作者、作者机构成员及停用账号的互动不参与评分。登录用户在详情前台阅读满 8 秒后由 App 上报。
@@ -32,16 +34,15 @@ info:
 
     1.3.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
 
-    1.0.0（步骤 H1，docs/redesign/03-App实现任务计划.md §27）：发现页的图文内容（案例、知识）和专题。公开只读，不需要登录。
+    1.0.0（步骤 H1，docs/redesign/03-App实现任务计划.md §27）：发现页的图文内容（案例、知识）。公开只读，不需要登录。
 
     规则：
     - 内容按城市展示：这个城市的内容 + 不分城市的知识；只给已发布、发布时间已到的。案例由服务商、商家发布，知识由平台或机构发布；
       商家发布的内容 sponsored 为 true（页面标“广告”）。示例数据 sample 为 true（页面标“示例”）。
-    - 推荐频道两类都有；案例、知识频道各一类；都按发布时间新的在前。推荐频道第一页另给这个城市今天正在进行的专题（topics）。
-    - “内容中提到”（refs）和专题挂的活动、场馆只给类型和稳定 ID：页面到巡检、专业服务、商城、赛事研学、体验各自的接口读真实的
-      名称、价格和状态，读不到的不显示。专题挂的图文在这里按城市过滤后给出卡片。
+    - 推荐频道两类都有；案例、知识频道各一类；都按发布时间新的在前。
+    - “内容中提到”（refs）只给类型和稳定 ID：页面到巡检、专业服务、商城、赛事研学、体验各自的接口读真实的
+      名称、价格和状态，读不到的不显示。
     - 内容详情的“主页”：服务商进服务商主页；商家没有主页，走提示；平台没有。“咨询服务商”进客服会话（contracts/openapi-support.yaml）。
-    - 没有运营端：内容和专题只能由开发种子（以后由运营端）录入。视频、直播不在这一版。
 
 
     1.1.0（2026-11-20，docs/redesign/06-原型对齐修正计划.md §3 R6-3“相关内容”）：新增公开读取 GET /api/v1/content/related，
@@ -52,7 +53,7 @@ info:
     1.2.0（2026-11-20，docs/redesign/07-视频与直播实现计划.md §2、§4）：视频。
     - 内容加一类 VIDEO（服务商、商家或平台发布，必须有城市；作者、广告、示例的规则和图文一样）。发现页卡片多一个 video
       （时长秒数、横竖屏，图文为 null）；推荐频道图文和视频混排（按发布时间），新频道 VIDEO 只有视频（按运营排序再按发布时间）。
-      图文详情、相关内容、专题只给图文，视频的 ID 在这些接口上当作不存在。
+      图文详情、相关内容只给图文，视频的 ID 在这些接口上当作不存在。
     - 视频详情和竖屏视频流（GET /api/v1/content/videos，游标翻页，从指定的一条开始往下；RECOMMEND 是这个城市的全部视频，
       FOLLOWING 只有关注的机构发布的、要登录）。每条带点赞数、评论数（只数没隐藏的），以及当前账号是否点过赞、是否关注了发布机构
       （不登录都是 false）。“内容中提到”的第一项是视频挂的入口。播放地址只给带主机名的 HTTPS 地址，没有时为 null
@@ -65,12 +66,10 @@ info:
     - 评论显示名是发评论时的显示名打码（只留第一个字）；发布机构的操作员发的评论显示机构名并标“作者”。
 
 
-    1.3.0（2026-11-23，S3-1 运营端与 S4-4 补字段，docs/redesign/08-后续开发计划.md §2）：内容和专题改由运营端录入
-    （openapi-ops-content.yaml），读取多两样：
+    1.3.0（2026-11-23，S3-1 运营端与 S4-4 补字段，docs/redesign/08-后续开发计划.md §2）：内容改由运营端录入
+    （openapi-ops-content.yaml），读取增加正文配图：
     - 正文配图块：ContentBlockType 加 IMAGE，ContentBlock 加 image（地址、替代文字、图注；非配图块为 null）。图片地址只给带主机名的
       HTTPS 地址，没有授权图片时 url 为 null（预览构建用画板图片，公开构建不显示这一块）。别的块 image 为 null。
-    - 专题的商家内容：ContentTopic 加 merchantItems（按专题里的顺序：商品 ID + 发布商家），页面按商品 ID 到商城
-      （/api/v1/mall/products/{id}）读真实的名称、图片、价格和在售商家，读不到（下架、本城不卖）的不显示；整块标“广告”。
 
     Bodies are returned bare, errors use the shared ApiError, like the other contracts.
 servers:
@@ -226,35 +225,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/KnowledgeNotFound"
-  /api/v1/content/topics/{topicId}:
-    get:
-      operationId: "getContentTopic"
-      summary: "专题详情"
-      description: "已发布、是这个城市的专题都能打开，过了起止日期的也能（分享出去的链接）。"
-      security: []
-      parameters:
-        - name: "topicId"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-            format: "uuid"
-        - $ref: "#/components/parameters/CityCode"
-      responses:
-        "200":
-          description: "专题详情"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ContentTopic"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "404":
-          description: "不存在、没有发布，或不是这个城市的（COMMON_NOT_FOUND）"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
   /api/v1/content/related:
     get:
       operationId: "getRelatedContent"
@@ -958,7 +928,7 @@ components:
         - "MERCHANT"
         - "PLATFORM"
         - "USER"
-      description: "作者或专题发布方：PROVIDER 服务商（“主页”进服务商主页 /api/v1/providers/{organizationId}）；MERCHANT 商家（没有商家主页，走提示；内容一律标“广告”）；PLATFORM 平台或城市运营（没有机构，没有主页）；USER 用户发布、审核通过的视频或知识（没有机构，没有主页，名字打码，知识投稿见 openapi-knowledge-submission.yaml）。"
+      description: "作者：PROVIDER 服务商（“主页”进服务商主页 /api/v1/providers/{organizationId}）；MERCHANT 商家（没有商家主页，走提示；内容一律标“广告”）；PLATFORM 平台或城市运营（没有机构，没有主页）；USER 用户发布、审核通过的视频或知识（没有机构，没有主页，名字打码，知识投稿见 openapi-knowledge-submission.yaml）。"
     ContentFeedChannel:
       type: "string"
       enum:
@@ -966,7 +936,7 @@ components:
         - "CASE"
         - "KNOWLEDGE"
         - "VIDEO"
-      description: "发现页的内容频道：RECOMMEND 推荐（图文和视频混排，按发布时间，第一页另带当前的专题）；CASE 案例；KNOWLEDGE 知识；VIDEO 视频（1.2.0，按运营排序再按发布时间，和视频流一样）。“赛事”“研学”频道由 App 直接读活动列表（contracts/openapi-activity.yaml），“直播”不在这个接口。"
+      description: "发现页的内容频道：RECOMMEND 推荐（图文和视频混排，按发布时间）；CASE 案例；KNOWLEDGE 知识；VIDEO 视频（1.2.0，按运营排序再按发布时间，和视频流一样）。“赛事”“研学”频道由 App 直接读活动列表（contracts/openapi-activity.yaml），“直播”不在这个接口。"
     ContentVideoOrientation:
       type: "string"
       enum:
@@ -1535,7 +1505,7 @@ components:
         publishedAt:
           type: "string"
           format: "date-time"
-      description: "瀑布流里的卡片（图文或视频）；没有授权图片时 coverImage 为 null，页面用纯色块加标题。相关内容和专题里只有图文"
+      description: "瀑布流里的卡片（图文或视频）；没有授权图片时 coverImage 为 null，页面用纯色块加标题。相关内容里只有图文"
     ContentRelated:
       type: "object"
       additionalProperties: false
@@ -1555,47 +1525,6 @@ components:
           items:
             $ref: "#/components/schemas/ContentArticleCard"
       description: "R6-3 相关内容：提到这个对象的图文卡片，新发布的在前"
-    ContentTopicCard:
-      type: "object"
-      additionalProperties: false
-      required:
-        - "topicId"
-        - "title"
-        - "subtitle"
-        - "publisher"
-        - "startsOn"
-        - "endsOn"
-        - "coverImage"
-        - "sample"
-      properties:
-        topicId:
-          type: "string"
-          format: "uuid"
-        title:
-          type: "string"
-          maxLength: 40
-        subtitle:
-          type:
-            - "string"
-            - "null"
-          maxLength: 60
-        publisher:
-          $ref: "#/components/schemas/ContentAuthor"
-        startsOn:
-          type: "string"
-          format: "date"
-          description: "北京时间，含当天"
-        endsOn:
-          type: "string"
-          format: "date"
-          description: "北京时间，含当天"
-        coverImage:
-          anyOf:
-            - $ref: "#/components/schemas/ContentMedia"
-            - type: "null"
-        sample:
-          type: "boolean"
-      description: "推荐频道顶部的专题卡"
     ContentFeed:
       type: "object"
       additionalProperties: false
@@ -1625,9 +1554,10 @@ components:
           type: "boolean"
         topics:
           type: "array"
-          items:
-            $ref: "#/components/schemas/ContentTopicCard"
-          description: "仅未传 keyword 的推荐频道第一页返回这个城市今天正在进行的专题，其余为空"
+          deprecated: true
+          maxItems: 0
+          items: {}
+          description: "为旧版 App 保留，始终为空数组"
         items:
           type: "array"
           items:
@@ -1768,86 +1698,3 @@ components:
             $ref: "#/components/schemas/ContentRef"
           description: "按顺序"
       description: "图文详情"
-    ContentTopic:
-      type: "object"
-      additionalProperties: false
-      required:
-        - "topicId"
-        - "title"
-        - "subtitle"
-        - "publisher"
-        - "cityCode"
-        - "startsOn"
-        - "endsOn"
-        - "coverImage"
-        - "sample"
-        - "activityIds"
-        - "venueIds"
-        - "articles"
-        - "merchantItems"
-      properties:
-        topicId:
-          type: "string"
-          format: "uuid"
-        title:
-          type: "string"
-          maxLength: 40
-        subtitle:
-          type:
-            - "string"
-            - "null"
-          maxLength: 60
-        publisher:
-          $ref: "#/components/schemas/ContentAuthor"
-        cityCode:
-          type: "string"
-        startsOn:
-          type: "string"
-          format: "date"
-        endsOn:
-          type: "string"
-          format: "date"
-        coverImage:
-          anyOf:
-            - $ref: "#/components/schemas/ContentMedia"
-            - type: "null"
-        sample:
-          type: "boolean"
-        activityIds:
-          type: "array"
-          items:
-            type: "string"
-            format: "uuid"
-          description: "本季活动，按专题里的顺序；页面按 ID 读活动详情（/api/v1/activities/{id}），读不到的不显示"
-        venueIds:
-          type: "array"
-          items:
-            type: "string"
-            format: "uuid"
-          description: "到馆体验的场馆；页面按 ID 读场馆和场次（/api/v1/venues/{id}、/sessions）"
-        articles:
-          type: "array"
-          items:
-            $ref: "#/components/schemas/ContentArticleCard"
-          description: "相关内容：专题挂的、在这个城市能看到的图文"
-        merchantItems:
-          type: "array"
-          items:
-            $ref: "#/components/schemas/ContentTopicMerchantItem"
-          description: "1.3.0 商家内容，按专题里的顺序；页面按商品 ID 读商城，读不到的不显示"
-      description: "专题详情"
-    ContentTopicMerchantItem:
-      type: "object"
-      additionalProperties: false
-      required:
-        - "productId"
-        - "merchant"
-      properties:
-        productId:
-          type: "string"
-          format: "uuid"
-          description: "商品 ID（/api/v1/mall/products/{id}）"
-        merchant:
-          $ref: "#/components/schemas/ContentAuthor"
-          description: "发布这条内容的商家（kind 为 MERCHANT，名称是快照），页面标“广告”"
-      description: "1.3.0 专题里的商家内容"

@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -25,7 +24,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
 /**
- * 发现页图文内容和专题的读取规则（H1，§27.1）。mapper 换成内存实现（按 ContentMapper 的 SQL 条件写）。
+ * 发现页图文内容的读取规则（H1，§27.1）。mapper 换成内存实现（按 ContentMapper 的 SQL 条件写）。
  * SQL 文本由 ContentMapperContractTest 检查，真实库上由一次性库上的迁移和开发种子检查。
  */
 class ContentReadServiceTest {
@@ -38,7 +37,6 @@ class ContentReadServiceTest {
     private static final UUID EAGLE = UUID.fromString("f2000000-0000-4000-8000-000000000001");
     private static final UUID ROBOT = UUID.fromString("c1000000-0000-4000-8000-000000000001");
     private static final UUID DOG = UUID.fromString("c2000000-0000-4000-8000-000000000401");
-    private static final UUID ACTIVITY = UUID.fromString("a2000000-0000-4000-8000-000000000001");
     private static final UUID VENUE = UUID.fromString("b2000000-0000-4000-8000-000000000001");
 
     private final InMemoryMapper mapper = new InMemoryMapper();
@@ -138,20 +136,16 @@ class ContentReadServiceTest {
         assertThat(mapper.videoPagesAsked).isEqualTo(2);
     }
 
-    // 视频不是图文：图文详情、相关内容、专题都不给视频。
+    // 视频不是图文：图文详情和相关内容都不给视频。
     @Test
     void videosAreNotArticles() {
         ContentMapper.ArticleRow robot = mapper.video("3 分钟看懂编程机器人", "MERCHANT", ROBOT, "示例机器人商家", true,
                 DONGYING, 16, 192, "LANDSCAPE", 60);
         UUID kit = UUID.fromString("c2000000-0000-4000-8000-000000000101");
         mapper.ref(robot, "PRODUCT", kit, "编程机器人探索套装");
-        MutableTopic topic = mapper.topic("黄河口低空体验季", DONGYING, LocalDate.parse("2026-11-01"),
-                LocalDate.parse("2026-11-30"));
-        mapper.item(topic, "ARTICLE", robot.id());
 
         assertRejected(() -> service.article(robot.id(), DONGYING));
         assertThat(service.related("PRODUCT", kit, DONGYING, null).items()).isEmpty();
-        assertThat(service.topic(topic.id, DONGYING).articles()).isEmpty();
     }
 
     @Test
@@ -166,29 +160,16 @@ class ContentReadServiceTest {
     }
 
     @Test
-    void currentTopicsOfTheCityComeOnTheFirstRecommendPageOnly() {
-        LocalDate today = LocalDate.parse("2026-11-20");
-        mapper.topic("黄河口低空体验季", DONGYING, today.minusDays(19), today.plusDays(10));
-        mapper.topic("今天结束", DONGYING, today.minusDays(5), today);
-        mapper.topic("已结束", DONGYING, today.minusDays(30), today.minusDays(1));
-        mapper.topic("明天开始", DONGYING, today.plusDays(1), today.plusDays(9));
-        mapper.topic("济南专题", JINAN, today.minusDays(1), today.plusDays(1));
-        mapper.topic("草稿专题", DONGYING, today.minusDays(1), today.plusDays(1)).status = "DRAFT";
-
+    void legacyFeedClientsAlwaysReceiveAnEmptyTopicsArray() {
         ContentFeedView feed = service.feed(DONGYING, "RECOMMEND", 1, 20);
 
-        assertThat(feed.topics()).extracting(ContentTopicCardView::title).containsExactly("今天结束", "黄河口低空体验季");
-        assertThat(feed.topics().get(1).publisher())
-                .isEqualTo(new ContentAuthorView(ContentAuthorKind.PLATFORM, null, "东营城市运营中心"));
-        assertThat(feed.topics().get(1).subtitle()).isEqualTo("到馆体验、赛事、研学合集");
+        assertThat(feed.topics()).isEmpty();
         assertThat(service.feed(DONGYING, "RECOMMEND", 2, 20).topics()).isEmpty();
         assertThat(service.feed(DONGYING, "CASE", 1, 20).topics()).isEmpty();
-        assertThat(mapper.askedToday).containsOnly(today);
     }
 
     @Test
     void searchMatchesTitleOrAuthorWithinTheVisibleChannelBeforePaging() {
-        mapper.topic("无关专题", DONGYING, LocalDate.parse("2026-11-01"), LocalDate.parse("2026-11-30"));
         mapper.video("AI 机器狗巡逻", "PROVIDER", EAGLE, "鹰眼智能巡检", false, DONGYING, 1, 108, "PORTRAIT", 50);
         mapper.video("AI 机器狗演示", "PROVIDER", EAGLE, "鹰眼智能巡检", false, JINAN, 1, 90, "PORTRAIT", 50);
 
@@ -330,66 +311,6 @@ class ContentReadServiceTest {
         assertInvalid(() -> service.related("PRODUCT", DOG, DONGYING, ContentReadService.MAX_RELATED_LIMIT + 1));
     }
 
-    // ---- 专题 ----
-
-    @Test
-    void aTopicListsItsActivitiesVenuesAndVisibleArticlesInOrder() {
-        LocalDate today = LocalDate.parse("2026-11-20");
-        MutableTopic topic = mapper.topic("黄河口低空体验季", DONGYING, today.minusDays(40), today.minusDays(10));
-        UUID second = UUID.fromString("a2000000-0000-4000-8000-000000000005");
-        mapper.item(topic, "ACTIVITY", ACTIVITY);
-        mapper.item(topic, "ARTICLE", jinanCase.id());
-        mapper.item(topic, "VENUE", VENUE);
-        mapper.item(topic, "ARTICLE", dogCase.id());
-        mapper.item(topic, "ACTIVITY", second);
-        mapper.item(topic, "ARTICLE", buyDrone.id());
-
-        // 过了期的专题按链接仍能打开。
-        ContentTopicView view = service.topic(topic.id, DONGYING);
-
-        assertThat(view.title()).isEqualTo("黄河口低空体验季");
-        assertThat(view.cityCode()).isEqualTo(DONGYING);
-        assertThat(view.startsOn()).isEqualTo(today.minusDays(40));
-        assertThat(view.activityIds()).containsExactly(ACTIVITY, second);
-        assertThat(view.venueIds()).containsExactly(VENUE);
-        // 济南的案例在东营看不到，不给出。
-        assertThat(view.articles()).extracting(ContentArticleCardView::articleId).containsExactly(dogCase.id(), buyDrone.id());
-        assertThat(view.sample()).isTrue();
-    }
-
-    // 1.3.0 商家内容：按专题里的顺序给商品 ID 和发布商家（名称快照），页面到商城读真实数据。
-    @Test
-    void aTopicListsItsMerchantItemsInOrder() {
-        LocalDate today = LocalDate.parse("2026-11-20");
-        MutableTopic topic = mapper.topic("黄河口低空体验季", DONGYING, today.minusDays(1), today.plusDays(1));
-        UUID kit = UUID.fromString("c2000000-0000-4000-8000-000000000101");
-        mapper.item(topic, "ACTIVITY", ACTIVITY);
-        mapper.merchantItem(topic, kit, ROBOT, "示例机器人商家");
-        mapper.merchantItem(topic, DOG, EAGLE, "鹰眼智能巡检");
-
-        ContentTopicView view = service.topic(topic.id, DONGYING);
-
-        assertThat(view.activityIds()).containsExactly(ACTIVITY);
-        assertThat(view.merchantItems()).containsExactly(
-                new ContentTopicMerchantItemView(kit, new ContentAuthorView(ContentAuthorKind.MERCHANT, ROBOT, "示例机器人商家")),
-                new ContentTopicMerchantItemView(DOG, new ContentAuthorView(ContentAuthorKind.MERCHANT, EAGLE, "鹰眼智能巡检")));
-        assertThat(service.topic(mapper.topic("空专题", DONGYING, today, today).id, DONGYING).merchantItems()).isEmpty();
-    }
-
-    @Test
-    void aTopicOfAnotherCityOrUnpublishedIsNotFound() {
-        LocalDate today = LocalDate.parse("2026-11-20");
-        MutableTopic jinan = mapper.topic("济南专题", JINAN, today, today);
-        MutableTopic draft = mapper.topic("草稿专题", DONGYING, today, today);
-        draft.status = "DRAFT";
-
-        assertRejected(() -> service.topic(jinan.id, DONGYING));
-        assertRejected(() -> service.topic(draft.id, DONGYING));
-        assertRejected(() -> service.topic(UUID.randomUUID(), DONGYING));
-        assertInvalid(() -> service.topic(null, DONGYING));
-        assertInvalid(() -> service.topic(jinan.id, "x"));
-    }
-
     // ---- 辅助 ----
 
     private static void assertRejected(ThrowingCallable call) {
@@ -398,16 +319,6 @@ class ContentReadServiceTest {
 
     private static void assertInvalid(ThrowingCallable call) {
         assertThatThrownBy(call).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    static final class MutableTopic {
-        UUID id = UUID.randomUUID();
-        String title;
-        String city;
-        LocalDate starts;
-        LocalDate ends;
-        String status = "PUBLISHED";
-        final List<ContentMapper.TopicItemRow> items = new ArrayList<>();
     }
 
     /** 内存里的 mapper：条件按 ContentMapper 的 SQL 写。 */
@@ -420,8 +331,6 @@ class ContentReadServiceTest {
         final List<BlockItemRow> items = new ArrayList<>();
         final List<UUID> refArticles = new ArrayList<>();
         final List<RefRow> refs = new ArrayList<>();
-        final List<MutableTopic> topics = new ArrayList<>();
-        final List<LocalDate> askedToday = new ArrayList<>();
         final java.util.Map<UUID, Integer> ranks = new java.util.HashMap<>();
         int askedLimit;
         int videoPagesAsked;
@@ -469,27 +378,9 @@ class ContentReadServiceTest {
             blockArticles.add(article.id());
         }
 
-        void merchantItem(MutableTopic topic, UUID productId, UUID merchant, String name) {
-            topic.items.add(new TopicItemRow("PRODUCT", productId, merchant, name));
-        }
-
         void ref(ArticleRow article, String type, UUID id, String title) {
             refArticles.add(article.id());
             refs.add(new RefRow(type, id, title));
-        }
-
-        MutableTopic topic(String title, String city, LocalDate starts, LocalDate ends) {
-            MutableTopic topic = new MutableTopic();
-            topic.title = title;
-            topic.city = city;
-            topic.starts = starts;
-            topic.ends = ends;
-            topics.add(topic);
-            return topic;
-        }
-
-        void item(MutableTopic topic, String type, UUID id) {
-            topic.items.add(new TopicItemRow(type, id, null, null));
         }
 
         private Predicate<Integer> visible(String cityCode, OffsetDateTime now) {
@@ -589,31 +480,6 @@ class ContentReadServiceTest {
                     .filter(article -> mentioning.contains(article.id()))
                     .limit(limit)
                     .toList();
-        }
-
-        private TopicRow row(MutableTopic t) {
-            return new TopicRow(t.id, t.title, t.title.equals("黄河口低空体验季") ? "到馆体验、赛事、研学合集" : " ",
-                    "PLATFORM", null, "东营城市运营中心", t.city, t.starts, t.ends, null, true);
-        }
-
-        @Override
-        public List<TopicRow> findCurrentTopics(String cityCode, LocalDate today) {
-            askedToday.add(today);
-            return topics.stream().filter(t -> t.status.equals("PUBLISHED") && t.city.equals(cityCode)
-                            && !t.starts.isAfter(today) && !t.ends.isBefore(today))
-                    .sorted(Comparator.comparing((MutableTopic t) -> t.starts).reversed())
-                    .map(this::row).toList();
-        }
-
-        @Override
-        public TopicRow findTopic(UUID topicId, String cityCode) {
-            return topics.stream().filter(t -> t.id.equals(topicId) && t.status.equals("PUBLISHED")
-                    && t.city.equals(cityCode)).findFirst().map(this::row).orElse(null);
-        }
-
-        @Override
-        public List<TopicItemRow> findTopicItems(UUID topicId) {
-            return topics.stream().filter(t -> t.id.equals(topicId)).findFirst().map(t -> t.items).orElse(List.of());
         }
     }
 }

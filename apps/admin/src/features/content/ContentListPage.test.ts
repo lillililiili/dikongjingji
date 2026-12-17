@@ -15,14 +15,13 @@ vi.mock('@/core/ui/use-city-names', () => ({ useCityNames: () => ({ cityName: ()
 describe('内容列表删除草稿', () => {
   beforeEach(() => vi.resetAllMocks())
 
-  it.each(['articles', 'videos', 'topics'])('%s 只对服务端允许的草稿显示删除，确认后按版本删除并刷新',
+  it.each(['articles', 'videos'])('%s 只对服务端允许的草稿显示删除，确认后按版本删除并刷新',
     async (collection) => {
-      const idField = collection === 'topics' ? 'topicId' : 'contentId'
       const row = {
-        [idField]: 'draft', kind: collection === 'videos' ? 'VIDEO' : 'KNOWLEDGE', title: '误建草稿',
+        contentId: 'draft', kind: collection === 'videos' ? 'VIDEO' : 'KNOWLEDGE', title: '误建草稿',
         status: 'DRAFT', deletable: true, version: 2, updatedAt: '2026-12-01T02:00:00Z',
       }
-      const kept = { ...row, [idField]: 'used', title: '受保护草稿', deletable: false }
+      const kept = { ...row, contentId: 'used', title: '受保护草稿', deletable: false }
       get.mockResolvedValueOnce({ items: [row, kept], total: 2 }).mockResolvedValue({ items: [kept], total: 1 })
       const router = createRouter({
         history: createMemoryHistory(),
@@ -34,6 +33,7 @@ describe('内容列表删除草稿', () => {
       })
       try {
         await flushPromises()
+        expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(['图文', '视频'])
         const buttons = wrapper.findAll('button').filter((button) => button.text() === '删除草稿')
         expect(buttons).toHaveLength(1)
         confirmAction.mockResolvedValueOnce(false).mockResolvedValueOnce(true)

@@ -231,7 +231,7 @@ public class ModuleFlywayConfiguration {
     }
 
     // 示例内容的作者是商城、专业服务、活动开发数据建的机构，提到的对象指向这些开发数据，所以排在它们之后。
-    // 发布时间和专题起止日期相对执行当天，用和活动一样的日期占位符让每天第一次启动重排。
+    // 发布时间相对执行当天，用和活动一样的日期占位符让每天第一次启动重排。
     @Bean(initMethod = "migrate")
     @Profile("dev")
     @DemoDataEnabled

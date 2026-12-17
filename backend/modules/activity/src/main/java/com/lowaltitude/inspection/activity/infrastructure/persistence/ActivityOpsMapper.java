@@ -44,8 +44,6 @@ public interface ActivityOpsMapper {
                         OR (w.status = 'OFFERED' AND w.offer_expires_at > #{now}))
              )
              AND NOT EXISTS (SELECT 1 FROM course c WHERE c.activity_id = a.id AND c.deleted_at IS NULL)
-             AND NOT EXISTS (SELECT 1 FROM content_topic_item i JOIN content_topic t ON t.id = i.topic_id
-                             WHERE i.item_type = 'ACTIVITY' AND i.item_id = a.id AND t.deleted_at IS NULL)
              AND NOT EXISTS (SELECT 1 FROM content_article_ref r JOIN content_article c ON c.id = r.article_id
                              WHERE r.ref_type = 'ACTIVITY' AND r.ref_id = a.id AND c.deleted_at IS NULL)
             ) deletable

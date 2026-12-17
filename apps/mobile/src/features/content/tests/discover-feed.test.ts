@@ -34,21 +34,11 @@ function harness(source: DiscoverFeedSource) {
 }
 
 describe('discover feed source', () => {
-  it('reads 推荐 / 视频 / 知识 from the content feed, with topics on the first page only', async () => {
+  it('reads 推荐 / 视频 / 知识 from the content feed', async () => {
     const calls: Array<Parameters<ContentApi['loadFeed']>> = []
     const page: ContentFeedPage = {
       hasMore: true,
       total: 3,
-      topics: [{
-        topicId: 't1',
-        title: '黄河口低空体验季',
-        subtitle: null,
-        publisher: { kind: 'PLATFORM', organizationId: null, name: '东营城市运营中心' },
-        startsOn: '2026-11-01',
-        endsOn: '2026-11-30',
-        coverImage: null,
-        sample: true,
-      }],
       items: [articleCard()],
     }
     const source = createDiscoverFeedSource({
@@ -65,9 +55,8 @@ describe('discover feed source', () => {
       ['KNOWLEDGE', CITY, 2, 4, undefined, undefined],
       ['VIDEO', CITY, 1, 4, undefined, undefined],
     ])
-    expect(first.topics).toHaveLength(1)
     expect(first.entries).toEqual(page.items)
-    expect(second.topics).toEqual([])
+    expect(second.entries).toEqual(page.items)
   })
 
   it('keeps the search word when fetching the next page in a discovery channel', async () => {
@@ -75,7 +64,7 @@ describe('discover feed source', () => {
     const source = createDiscoverFeedSource({
       content: { loadFeed: async (...args) => {
         calls.push(args)
-        return { items: [], total: 0, hasMore: false, topics: [] }
+        return { items: [], total: 0, hasMore: false }
       } },
       pageSize: 4,
       keyword: '机器人',
@@ -96,7 +85,7 @@ describe('discover feed source', () => {
     const { loader } = harness(createDiscoverFeedSource({
       content: { async loadFeed(_channel, _city, page, _size, _keyword, pin) {
         pins.push(pin)
-        return { items: [articleEntry(page === 1 ? first : 'another')], total: 2, hasMore: page < 2, topics: [] }
+        return { items: [articleEntry(page === 1 ? first : 'another')], total: 2, hasMore: page < 2 }
       } },
       pageSize: 1,
     }))
@@ -118,9 +107,9 @@ describe('discover feed loader', () => {
 
     const first = loader.reload('KNOWLEDGE', CITY)
     const second = loader.reload('RECOMMEND', CITY)
-    recommend.resolve({ entries: [articleEntry('r1')], hasMore: false, topics: [] })
+    recommend.resolve({ entries: [articleEntry('r1')], hasMore: false })
     await second
-    knowledge.resolve({ entries: [articleEntry('k1')], hasMore: false, topics: [] })
+    knowledge.resolve({ entries: [articleEntry('k1')], hasMore: false })
     await first
 
     expect(state()).toMatchObject({ status: 'ready', channel: 'RECOMMEND' })
@@ -130,16 +119,16 @@ describe('discover feed loader', () => {
   it('drops a next page that belongs to the channel left meanwhile', async () => {
     const more = deferred<DiscoverFeedPage>()
     const answers: Array<Promise<DiscoverFeedPage>> = [
-      Promise.resolve({ entries: [articleEntry('c1')], hasMore: true, topics: [] }),
+      Promise.resolve({ entries: [articleEntry('c1')], hasMore: true }),
       more.promise,
-      Promise.resolve({ entries: [articleEntry('k1')], hasMore: false, topics: [] }),
+      Promise.resolve({ entries: [articleEntry('k1')], hasMore: false }),
     ]
     const { loader, state } = harness({ loadPage: () => answers.shift() as Promise<DiscoverFeedPage> })
 
     await loader.reload('VIDEO', CITY)
     const loading = loader.loadMore()
     await loader.reload('KNOWLEDGE', CITY)
-    more.resolve({ entries: [articleEntry('c2')], hasMore: false, topics: [] })
+    more.resolve({ entries: [articleEntry('c2')], hasMore: false })
     await loading
 
     expect(state().channel).toBe('KNOWLEDGE')
@@ -151,8 +140,8 @@ describe('discover feed loader', () => {
     const { loader, state } = harness({
       async loadPage(_channel, _city, page) {
         pages.push(page)
-        if (page === 1) return { entries: [articleEntry('a'), articleEntry('b')], hasMore: true, topics: [] }
-        return { entries: [articleEntry('b'), articleEntry('c')], hasMore: false, topics: [] }
+        if (page === 1) return { entries: [articleEntry('a'), articleEntry('b')], hasMore: true }
+        return { entries: [articleEntry('b'), articleEntry('c')], hasMore: false }
       },
     })
 
@@ -169,9 +158,9 @@ describe('discover feed loader', () => {
     let fail = true
     const { loader, state } = harness({
       async loadPage(_channel, _city, page) {
-        if (page === 1) return { entries: [articleEntry('a')], hasMore: true, topics: [] }
+        if (page === 1) return { entries: [articleEntry('a')], hasMore: true }
         if (fail) throw new Error('offline')
-        return { entries: [articleEntry('b')], hasMore: false, topics: [] }
+        return { entries: [articleEntry('b')], hasMore: false }
       },
     })
 
@@ -204,7 +193,7 @@ describe('discover feed loader', () => {
           requestedPages.push(page)
           if (shouldFail) throw new Error('offline')
           const slice = onlineIds.slice((page - 1) * 2, page * 2).map(articleEntry)
-          return { entries: slice, hasMore: page * 2 < onlineIds.length, topics: [] }
+          return { entries: slice, hasMore: page * 2 < onlineIds.length }
         },
       },
       getState: () => currentState,

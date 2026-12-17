@@ -11,10 +11,8 @@ import type {
   OpsBlock,
   OpsContentAuthor,
   OpsRef,
-  OpsTopic,
   OpsVideo,
   RefType,
-  TopicRequest,
   VideoOrientation,
   VideoRequest,
 } from './content-api'
@@ -23,8 +21,6 @@ import type {
 
 export const LIMITS = {
   title: 60,
-  topicTitle: 40,
-  subtitle: 60,
   authorName: 160,
   blocks: 40,
   blockItems: 20,
@@ -41,10 +37,6 @@ export const LIMITS = {
   tags: 5,
   tag: 20,
   rank: 9999,
-  topicActivities: 20,
-  topicVenues: 10,
-  topicArticles: 20,
-  topicMerchantItems: 6,
 } as const
 
 export const ARTICLE_KIND_LABELS: Record<ArticleKind, string> = { CASE: '案例', KNOWLEDGE: '知识' }
@@ -76,12 +68,10 @@ export const REF_TYPE_LABELS: Record<RefType, string> = {
 /** 上线还差的字段键（契约 OpsContentMissingField）。 */
 export const MISSING_LABELS: Readonly<Record<string, string>> = {
   author: '作者机构已停用，请换作者',
-  publisher: '发布方机构已停用，请换发布方',
   coverUrl: '封面',
   blocks: '至少一块正文',
   imageUrl: '配图块的图片',
   playUrl: '播放地址',
-  items: '至少挂一个活动、场馆、图文或商家内容',
 }
 
 export function hasText(type: BlockType): boolean {
@@ -159,31 +149,8 @@ export interface VideoForm {
   refs: RefForm[]
 }
 
-export interface MerchantItemForm {
-  key: string
-  productId: string
-  merchantOrganizationId: string
-  merchantName: string
-}
-
-export interface TopicForm {
-  title: string
-  subtitle: string
-  publisher: AuthorForm
-  cityCode: string
-  startsOn: string
-  endsOn: string
-  coverUrl: string
-  sample: boolean
-  // 一行一个 ID。
-  activityIdsText: string
-  venueIdsText: string
-  articleIdsText: string
-  merchantItems: MerchantItemForm[]
-}
-
-function authorForm(author?: OpsContentAuthor, fallback: AuthorKind = 'PROVIDER'): AuthorForm {
-  if (!author) return { kind: fallback, organizationId: '', organizationName: '', name: '' }
+function authorForm(author?: OpsContentAuthor): AuthorForm {
+  if (!author) return { kind: 'PROVIDER', organizationId: '', organizationName: '', name: '' }
   return author.kind === 'PLATFORM'
     ? { kind: 'PLATFORM', organizationId: '', organizationName: '', name: author.name }
     : { kind: author.kind, organizationId: author.organizationId ?? '', organizationName: author.name, name: '' }
@@ -250,48 +217,12 @@ export function videoForm(video?: OpsVideo | null): VideoForm {
   }
 }
 
-export function topicForm(topic?: OpsTopic | null): TopicForm {
-  return {
-    title: topic?.title ?? '',
-    subtitle: topic?.subtitle ?? '',
-    publisher: authorForm(topic?.publisher, 'PLATFORM'),
-    cityCode: topic?.cityCode ?? '',
-    startsOn: topic?.startsOn ?? '',
-    endsOn: topic?.endsOn ?? '',
-    coverUrl: topic?.coverUrl ?? '',
-    sample: topic?.sample ?? false,
-    activityIdsText: (topic?.activityIds ?? []).join('\n'),
-    venueIdsText: (topic?.venueIds ?? []).join('\n'),
-    articleIdsText: (topic?.articleIds ?? []).join('\n'),
-    merchantItems: (topic?.merchantItems ?? []).map((item) => ({
-      key: newKey(),
-      productId: item.productId,
-      merchantOrganizationId: item.merchant.organizationId ?? '',
-      merchantName: item.merchant.name,
-    })),
-  }
-}
-
 // ---- 校验（提交前在页面上挡一次，后端再校验） ----
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function isUuid(value: string): boolean {
   return UUID.test(value.trim())
-}
-
-/** 一行一个 ID（也认逗号、空格分隔），去掉空行；不是 UUID 的、重复的单独列出。 */
-export function idsFromText(text: string): { ids: string[], invalid: string[], repeated: string[] } {
-  const parts = text.split(/[\s,，]+/).map((part) => part.trim()).filter(Boolean)
-  const ids: string[] = []
-  const invalid: string[] = []
-  const repeated: string[] = []
-  for (const part of parts) {
-    if (!isUuid(part)) invalid.push(part)
-    else if (ids.includes(part.toLowerCase())) repeated.push(part)
-    else ids.push(part.toLowerCase())
-  }
-  return { ids, invalid, repeated }
 }
 
 /** 话题：空格或逗号分隔，# 去掉，去重。 */
@@ -396,34 +327,6 @@ export function videoProblems(form: VideoForm, existing?: OpsVideo | null): stri
   return problems
 }
 
-export function topicProblems(form: TopicForm, existing?: OpsTopic | null): string[] {
-  const problems: string[] = []
-  const publisher = authorProblem(form.publisher, '发布方')
-  if (publisher) problems.push(publisher)
-  if (!form.cityCode) problems.push('专题要选城市')
-  if (!form.startsOn || !form.endsOn) problems.push('请选起止日期')
-  else if (form.endsOn < form.startsOn) problems.push('结束日期不能早于开始日期')
-  if (form.coverUrl.trim() && !isRetainedMediaUrl(form.coverUrl, existing?.coverUrl)) problems.push('封面地址要是 https')
-  for (const [text, label, max] of [
-    [form.activityIdsText, '活动', LIMITS.topicActivities],
-    [form.venueIdsText, '场馆', LIMITS.topicVenues],
-    [form.articleIdsText, '图文', LIMITS.topicArticles],
-  ] as const) {
-    const parsed = idsFromText(text)
-    if (parsed.invalid.length) problems.push(`${label} ID 格式不对：${parsed.invalid.join('、')}`)
-    if (parsed.repeated.length) problems.push(`${label} ID 重复了：${parsed.repeated.join('、')}`)
-    if (parsed.ids.length > max) problems.push(`${label}最多 ${max} 个`)
-  }
-  const merchants = form.merchantItems.filter((item) => item.productId.trim() || item.merchantOrganizationId)
-  if (merchants.length > LIMITS.topicMerchantItems) problems.push(`商家内容最多 ${LIMITS.topicMerchantItems} 条`)
-  if (merchants.some((item) => !isUuid(item.productId))) problems.push('商家内容的商品 ID 格式不对')
-  if (merchants.some((item) => !item.merchantOrganizationId)) problems.push('商家内容要选发布商家')
-  if (new Set(merchants.map((item) => item.productId.trim().toLowerCase())).size !== merchants.length) {
-    problems.push('商家内容的同一件商品只能挂一次')
-  }
-  return problems
-}
-
 // ---- 请求体 ----
 
 function trimmedOrNull(value: string): string | null {
@@ -503,29 +406,6 @@ export function videoRequest(form: VideoForm, version: number | null): VideoRequ
     tags: tagsFromText(form.tagsText),
     rank: form.rank,
     refs: refsRequest(form.refs),
-    version,
-  }
-}
-
-export function topicRequest(form: TopicForm, version: number | null): TopicRequest {
-  const publisher = authorFields(form.publisher)
-  return {
-    title: form.title.trim(),
-    subtitle: trimmedOrNull(form.subtitle),
-    publisherKind: publisher.kind,
-    publisherOrganizationId: publisher.organizationId,
-    publisherName: publisher.name,
-    cityCode: form.cityCode,
-    startsOn: form.startsOn,
-    endsOn: form.endsOn,
-    coverUrl: trimmedOrNull(form.coverUrl),
-    sample: form.sample,
-    activityIds: idsFromText(form.activityIdsText).ids,
-    venueIds: idsFromText(form.venueIdsText).ids,
-    articleIds: idsFromText(form.articleIdsText).ids,
-    merchantItems: form.merchantItems
-      .filter((item) => item.productId.trim() || item.merchantOrganizationId)
-      .map((item) => ({ productId: item.productId.trim().toLowerCase(), merchantOrganizationId: item.merchantOrganizationId })),
     version,
   }
 }

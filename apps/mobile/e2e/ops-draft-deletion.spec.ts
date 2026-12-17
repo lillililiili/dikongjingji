@@ -30,8 +30,6 @@ const resources = [
     ({ ...signature, title, kind: 'KNOWLEDGE', blocks: [] }) },
   { page: '/content?tab=videos', api: '/content/videos', id: 'videoId', body: (title: string) =>
     ({ ...signature, title, cityCode: CITY, durationSeconds: 30, orientation: 'PORTRAIT', tags: [], rank: 0 }) },
-  { page: '/content?tab=topics', api: '/content/topics', id: 'topicId', body: (title: string) =>
-    ({ title, publisherKind: 'PLATFORM', publisherName: '测试运营', cityCode: CITY, startsOn: '2026-12-01', endsOn: '2026-12-30' }) },
   { page: '/content/agreements', api: '/agreements', id: 'id', body: (title: string) =>
     ({ title, doc: 'USER_AGREEMENT', version: randomUUID(), effectiveOn: '2030-01-01', sections: [] }) },
 ]

@@ -12,6 +12,10 @@ export function createApp() {
   app.use(createPinia())
 
   // #ifdef H5
+  // 兼容已发出的旧专题分享链接，首次路由解析前回到发现页。
+  if (typeof window !== 'undefined' && /^#\/pages\/content\/topic(?:\?|$)/.test(window.location.hash)) {
+    window.history.replaceState(window.history.state, '', '#/pages/discover/index')
+  }
   uni.addInterceptor('navigateBack', {
     invoke: createBackGuard(() => getCurrentPages().slice(-1)[0]),
   })

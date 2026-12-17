@@ -15,7 +15,7 @@ paths:
           required: true
           schema:
             type: string
-            enum: [PRODUCT, ACTIVITY, VENUE, COURSE, CONTENT, TOPIC, PRO_SERVICE, INSPECTION, LIVE]
+            enum: [PRODUCT, ACTIVITY, VENUE, COURSE, CONTENT, PRO_SERVICE, INSPECTION, LIVE]
         - in: query
           name: ids
           required: true

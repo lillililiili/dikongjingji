@@ -15,7 +15,7 @@ public final class ContentOpsCodes {
         KNOWLEDGE
     }
 
-    /** 作者或专题发布方：PROVIDER 服务商、MERCHANT 商家（都是身份模块里在用的服务商类机构）；PLATFORM 平台（写署名）。 */
+    /** 作者：PROVIDER 服务商、MERCHANT 商家（都是身份模块里在用的服务商类机构）；PLATFORM 平台（写署名）。 */
     public enum OpsAuthorKind {
         PROVIDER,
         MERCHANT,
@@ -69,8 +69,7 @@ public final class ContentOpsCodes {
     /** 改动记录的对象类型。 */
     public enum OpsContentSubject {
         ARTICLE,
-        VIDEO,
-        TOPIC
+        VIDEO
     }
 
     /** 改动记录的动作。 */

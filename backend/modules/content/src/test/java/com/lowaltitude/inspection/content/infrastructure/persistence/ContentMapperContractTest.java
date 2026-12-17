@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * 没有可用的数据库测试容器，按现有做法检查 SQL 文本（H1 发现页内容）：只读、只用绑定参数；内容按城市可见性过滤；
- * 专题按城市、日期过滤；读出的列和行记录一一对应。再检查 V001 迁移脚本的约束。
+ * 读出的列和行记录一一对应。再检查 V001 迁移脚本的约束。
  * 真实执行由一次性数据库上的迁移和开发种子检查覆盖。
  */
 class ContentMapperContractTest {
@@ -25,15 +25,13 @@ class ContentMapperContractTest {
             + " AND (a.city_code IS NULL OR a.city_code = #{cityCode})"
             + " AND NOT EXISTS ( SELECT 1 FROM identity_organization suspended"
             + " WHERE suspended.id = a.author_org_id AND suspended.listing_suspended )";
-    private static final String NOT_SUSPENDED_PUBLISHER = "AND NOT EXISTS ( SELECT 1 FROM identity_organization suspended"
-            + " WHERE suspended.id = t.publisher_org_id AND suspended.listing_suspended )";
 
     @Test
     void everyStatementIsABoundSelect() {
         Map<String, String> statements = statements();
 
         assertThat(statements).hasSize(ContentMapper.class.getDeclaredMethods().length);
-        assertThat(statements).hasSize(11);
+        assertThat(statements).hasSize(8);
         assertThat(statements.values()).allSatisfy(sql -> assertThat(normalized(sql))
                 .startsWith("SELECT")
                 .doesNotContain("${")
@@ -145,21 +143,6 @@ class ContentMapperContractTest {
                 .contains("JOIN content_article_block b ON b.id = i.block_id")
                 .endsWith("ORDER BY b.sort_order ASC, i.sort_order ASC");
         assertThat(normalized(sql("findRefs"))).endsWith("WHERE r.article_id = #{articleId} ORDER BY r.sort_order ASC");
-        assertThat(normalized(sql("findTopicItems"))).endsWith("WHERE i.topic_id = #{topicId}"
-                + " AND NOT EXISTS ( SELECT 1 FROM identity_organization suspended"
-                + " WHERE suspended.id = i.merchant_org_id AND suspended.listing_suspended ) ORDER BY i.sort_order ASC");
-    }
-
-    @Test
-    void topicsAreReadByCityAndTheFeedOnlyTakesCurrentOnes() {
-        assertThat(normalized(sql("findCurrentTopics")))
-                .contains("WHERE t.status = 'PUBLISHED' AND t.city_code = #{cityCode}"
-                        + " AND t.starts_on <= #{today} AND t.ends_on >= #{today} " + NOT_SUSPENDED_PUBLISHER)
-                .endsWith("ORDER BY t.starts_on DESC, t.id ASC");
-        assertThat(normalized(sql("findTopic")))
-                .endsWith("WHERE t.id = #{topicId} AND t.status = 'PUBLISHED' AND t.city_code = #{cityCode} "
-                        + NOT_SUSPENDED_PUBLISHER)
-                .doesNotContain("starts_on <=");
     }
 
     // 文本块拼接时两段之间漏掉空白，会把关键字粘在一起（巡检目录出过 "1FROM"）。
@@ -176,11 +159,9 @@ class ContentMapperContractTest {
     @Test
     void selectedColumnsMatchTheRowRecordsInOrder() {
         assertThat(aliases(ContentMapper.ARTICLE_COLUMNS)).containsExactlyElementsOf(fields(ContentMapper.ArticleRow.class));
-        assertThat(aliases(ContentMapper.TOPIC_COLUMNS)).containsExactlyElementsOf(fields(ContentMapper.TopicRow.class));
         assertThat(aliases(sql("findBlocks"))).containsExactlyElementsOf(fields(ContentMapper.BlockRow.class));
         assertThat(aliases(sql("findBlockItems"))).containsExactlyElementsOf(fields(ContentMapper.BlockItemRow.class));
         assertThat(aliases(sql("findRefs"))).containsExactlyElementsOf(fields(ContentMapper.RefRow.class));
-        assertThat(aliases(sql("findTopicItems"))).containsExactlyElementsOf(fields(ContentMapper.TopicItemRow.class));
     }
 
     @Test

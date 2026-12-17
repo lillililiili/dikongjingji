@@ -6,8 +6,7 @@ import { proServiceApi } from '../../proservice/data/proservice-api-client'
 
 import type { ContentLinkedApis } from '../application/content-refs'
 
-// The other modules' own public API clients, reused rather than copied: an article's mentions and a
-// topic's activities and venues are read from where they live.
+// Article mentions reuse each linked module's public client.
 export const contentLinkedApis: ContentLinkedApis = {
   inspection: inspectionServiceDetailApi,
   proService: proServiceApi,

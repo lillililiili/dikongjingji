@@ -540,10 +540,7 @@ final class ImportValidator {
         List<Row> blocks = tables.rows(ImportTemplates.ARTICLE_BLOCKS);
         List<Row> blockItems = tables.rows(ImportTemplates.ARTICLE_BLOCK_ITEMS);
         List<Row> articleRefs = tables.rows(ImportTemplates.ARTICLE_REFS);
-        List<Row> topics = tables.rows(ImportTemplates.TOPICS);
-        List<Row> topicItems = tables.rows(ImportTemplates.TOPIC_ITEMS);
-        loadOrganizations(column(articles, "author_organization_code"),
-                column(topics, "publisher_organization_code"));
+        loadOrganizations(column(articles, "author_organization_code"));
         Map<String, Row> articleByRef = unique(articles, "article_ref", "内容编号");
         for (Row article : articles) {
             String kind = article.get("kind");
@@ -621,25 +618,6 @@ final class ImportValidator {
             }
         }
         productRefs(productMentions, "ref_key");
-
-        Map<String, Row> topicByRef = unique(topics, "topic_ref", "专题编号");
-        for (Row topic : topics) {
-            publisher(topic, "publisher_kind", "publisher_organization_code");
-            requireCity(topic, "city_code");
-            if (ok(topic, "starts_on") && ok(topic, "ends_on")
-                    && LocalDate.parse(topic.get("ends_on"), ImportTemplates.DATE)
-                    .isBefore(LocalDate.parse(topic.get("starts_on"), ImportTemplates.DATE))) {
-                cell(topic, "ends_on", "结束不能早于开始");
-            }
-        }
-        references(topicItems, "topic_ref", topicByRef.keySet(), ImportTemplates.TOPICS);
-        for (Row item : topicItems) {
-            if ("ARTICLE".equals(item.get("item_type")) && ok(item, "item_key")
-                    && !articleByRef.containsKey(item.get("item_key"))
-                    && !UUID_TEXT.matcher(item.get("item_key")).matches()) {
-                cell(item, "item_key", "在 07 表里找不到这个内容编号");
-            }
-        }
     }
 
     // ---- 共用的检查 ----

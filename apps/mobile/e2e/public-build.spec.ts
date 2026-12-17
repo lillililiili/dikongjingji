@@ -254,7 +254,7 @@ test.describe('公开构建', () => {
     expect(calls).toEqual([])
   })
 
-  test('PUB-016 发现页图文和专题未开通：发现页保持原样不读内容，图文详情、专题页只有说明', async ({ page }) => {
+  test('PUB-016 发现页图文未开通：发现页保持原样不读内容，图文详情只有说明', async ({ page }) => {
     const calls: string[] = []
     page.on('request', (request) => { if (request.url().includes('/api/v1/content/')) calls.push(request.url()) })
 
@@ -266,7 +266,6 @@ test.describe('公开构建', () => {
 
     for (const route of [
       '/pages/content/article?articleId=f3000000-0000-4000-8000-000000000001&cityCode=370500',
-      '/pages/content/topic?topicId=f3100000-0000-4000-8000-000000000001&cityCode=370500',
       // 1.2.0 视频详情和竖屏视频流。
       '/pages/content/video?videoId=f3200000-0000-4000-8000-000000000001&cityCode=370500',
       '/pages/content/video-feed?cityCode=370500&videoId=f3200000-0000-4000-8000-000000000001',
@@ -274,7 +273,6 @@ test.describe('公开构建', () => {
       await page.goto(`/?r=${encodeURIComponent(route)}#${route}`)
       await expect(page.getByTestId('content-unavailable')).toContainText('发现频道尚未开通')
       await expect(page.getByTestId('content-article')).toHaveCount(0)
-      await expect(page.getByTestId('content-topic')).toHaveCount(0)
       await expect(page.getByTestId('content-video')).toHaveCount(0)
       await expect(page.getByTestId('content-video-feed')).toHaveCount(0)
     }

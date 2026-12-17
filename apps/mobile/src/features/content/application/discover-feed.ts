@@ -1,7 +1,6 @@
 import type { ContentApi } from '../data/content-api'
 import {
   CONTENT_FEED_PAGE_SIZE,
-  type ContentTopicCard,
   type DiscoverChannel,
   type ContentArticleCard,
 } from '../domain/content'
@@ -9,7 +8,6 @@ import {
 export interface DiscoverFeedPage {
   entries: ContentArticleCard[]
   hasMore: boolean
-  topics: ContentTopicCard[]
 }
 
 export interface DiscoverFeedSource {
@@ -29,7 +27,6 @@ export function createDiscoverFeedSource(apis: {
       return {
         entries: feed.items,
         hasMore: feed.hasMore,
-        topics: page === 1 ? feed.topics : [],
       }
     },
   }
@@ -41,7 +38,6 @@ export interface DiscoverFeedState {
   status: DiscoverFeedStatus
   channel: DiscoverChannel
   cityCode: string
-  topics: ContentTopicCard[]
   entries: ContentArticleCard[]
   hasMore: boolean
   loadingMore: boolean
@@ -54,7 +50,6 @@ export function emptyDiscoverFeed(channel: DiscoverChannel, cityCode: string): D
     status: 'idle',
     channel,
     cityCode,
-    topics: [],
     entries: [],
     hasMore: false,
     loadingMore: false,
@@ -98,16 +93,12 @@ export function createDiscoverFeedLoader(options: {
       try {
         const entries = new Map<string, ContentArticleCard>()
         let leadArticleId: string | undefined
-        let topics: ContentTopicCard[] = []
         let hasMore = true
         let pageNumber = 1
         for (; pageNumber <= pagesToRead && hasMore; pageNumber += 1) {
           const result = await options.source.loadPage(channel, cityCode, pageNumber, leadArticleId)
           if (requested !== revision) return
-          if (pageNumber === 1) {
-            topics = result.topics
-            if (channel === 'KNOWLEDGE') leadArticleId = result.entries[0]?.articleId
-          }
+          if (pageNumber === 1 && channel === 'KNOWLEDGE') leadArticleId = result.entries[0]?.articleId
           for (const entry of result.entries) entries.set(entry.articleId, entry)
           hasMore = result.hasMore
         }
@@ -116,7 +107,6 @@ export function createDiscoverFeedLoader(options: {
           status: 'ready',
           channel,
           cityCode,
-          topics,
           entries: [...entries.values()],
           hasMore,
           loadingMore: false,

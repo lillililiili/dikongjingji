@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @ConditionalOnProperty(prefix = "spring.datasource", name = "url")
 public class DataOriginController {
-    enum Resource { PRODUCT, ACTIVITY, VENUE, COURSE, CONTENT, TOPIC, PRO_SERVICE, INSPECTION }
+    enum Resource { PRODUCT, ACTIVITY, VENUE, COURSE, CONTENT, PRO_SERVICE, INSPECTION }
     record Origin(UUID id, String origin, boolean hasRecordedChanges) {}
 
     private final OpsActors actors;

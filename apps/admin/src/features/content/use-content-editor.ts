@@ -23,7 +23,7 @@ export interface ContentEditor<V extends Editable> {
   run: (action: () => Promise<V>, done: string) => Promise<V | null>
 }
 
-/** 图文、视频、专题三个编辑页共用的读取与写操作。 */
+/** 图文和视频两个编辑页共用的读取与写操作。 */
 export function useContentEditor<V extends Editable>(
   read: (id: string) => Promise<V>,
   form: object,

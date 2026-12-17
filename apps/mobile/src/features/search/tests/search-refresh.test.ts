@@ -44,7 +44,6 @@ describe('搜索结果页返回静默刷新（移除已下线图文）', () => {
         items: onlineIds.map((id) => articleCard({ articleId: id })),
         total: onlineIds.length,
         hasMore: false,
-        topics: [],
       }
     })
 

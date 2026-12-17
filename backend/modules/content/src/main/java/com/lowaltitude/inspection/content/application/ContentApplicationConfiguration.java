@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 发现页图文内容和专题（H1）、视频（1.2.0）。只读写本模块的表；视频评论要的显示名和举报要记的客服反馈
+ * 发现页图文内容（H1）、视频（1.2.0）。只读写本模块的表；视频评论要的显示名和举报要记的客服反馈
  * 由启动模块接上（ContentPorts）。
  */
 @Configuration(proxyBeanMethods = false)
@@ -81,9 +81,8 @@ public class ContentApplicationConfiguration {
             ContentMapper contentMapper,
             ContentOpsPorts.Organizations organizations,
             ContentOpsPorts.Cities cities,
-            ContentOpsPorts.Products products,
             ContentOpsPorts.ReferenceTargets targets
     ) {
-        return new ContentOpsService(opsMapper, contentMapper, organizations, cities, products, targets);
+        return new ContentOpsService(opsMapper, contentMapper, organizations, cities, targets);
     }
 }

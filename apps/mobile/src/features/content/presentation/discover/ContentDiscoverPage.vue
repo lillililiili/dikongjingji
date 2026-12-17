@@ -19,7 +19,6 @@ import {
   isWaterfallChannel,
   shortCityName,
   splitWaterfallColumns,
-  topicDateRange,
 } from '../../application/content-view'
 import {
   createDiscoverFeedLoader,
@@ -35,7 +34,6 @@ import {
   DISCOVER_CHANNELS,
   type ContentArticleCard,
   type ContentImage,
-  type ContentTopicCard,
   type DiscoverChannel,
 } from '../../domain/content'
 import ContentThumb from '../shared/ContentThumb.vue'
@@ -45,7 +43,6 @@ const emit = defineEmits<{
   openArticle: [articleId: string, cityCode: string]
   // A video opens the vertical stream at that video.
   openVideo: [videoId: string, cityCode: string]
-  openTopic: [topicId: string, cityCode: string]
   search: [channel: DiscoverChannel]
   publish: [kind: 'VIDEO' | 'KNOWLEDGE' | 'MINE']
 }>()
@@ -97,7 +94,7 @@ const view = computed<'loading' | 'error' | 'empty' | 'list' | 'no-city'>(() => 
   const status = feed.value.status
   if (status === 'idle' || status === 'loading') return 'loading'
   if (status === 'error') return 'error'
-  return feed.value.entries.length || feed.value.topics.length ? 'list' : 'empty'
+  return feed.value.entries.length ? 'list' : 'empty'
 })
 const isGrid = computed(() => isWaterfallChannel(feed.value.channel))
 const columns = computed(() => splitWaterfallColumns(feed.value.entries))
@@ -115,7 +112,7 @@ function tabLabel(code: DiscoverChannel): string {
 const publishing = ref(false)
 const single = computed(() => feed.value.entries.length === 1 && !feed.value.hasMore)
 const canRecommend = computed(() => channel.value !== 'RECOMMEND'
-  && (feeds.RECOMMEND.entries.length > 0 || feeds.RECOMMEND.topics.length > 0))
+  && feeds.RECOMMEND.entries.length > 0)
 let playbackRequest = 0
 
 function cancelPlayback(): void {
@@ -253,10 +250,6 @@ function articleImage(article: ContentArticleCard): (ContentImage & { cutout?: b
   return article.coverImage ?? null
 }
 
-function topicImage(topic: ContentTopicCard): ContentImage | null {
-  return topic.coverImage ?? null
-}
-
 // Icons copied from the board Discover.
 const ICONS = {
   caret: 'M6 9l6 6 6-6z',
@@ -348,27 +341,6 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback })
       </view>
 
       <template v-else>
-        <button
-          v-for="topic in feed.topics"
-          :key="topic.topicId"
-          class="discover__topic"
-          :data-testid="`discover-topic-${topic.topicId}`"
-          @click="emit('openTopic', topic.topicId, feed.cityCode)"
-        >
-          <view class="discover__topic-copy">
-            <view class="discover__topic-tags">
-              <text class="discover__topic-tag">专题</text>
-            </view>
-            <text class="discover__topic-title">{{ topic.title }}</text>
-            <text v-if="topic.subtitle" class="discover__topic-sub">{{ topic.subtitle }}</text>
-            <view class="discover__topic-meta">
-              <text>{{ topic.publisher.name }}</text>
-              <text>{{ topicDateRange(topic) }}</text>
-            </view>
-          </view>
-          <image v-if="topicImage(topic)" class="discover__topic-image" :src="topicImage(topic)?.url" mode="aspectFill" :aria-label="topicImage(topic)?.alt" />
-        </button>
-
         <view v-if="isGrid" :class="['discover__grid', { 'discover__grid--single': single }]" data-testid="discover-grid">
           <view v-for="(column, columnIndex) in columns" :key="columnIndex" class="discover__column">
             <template v-for="article in column" :key="article.articleId">
@@ -443,7 +415,7 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback })
           加载失败，点此重试
         </button>
         <view v-else-if="!feed.hasMore && feed.entries.length > 1" class="discover__more" data-testid="discover-no-more">没有更多内容了</view>
-        <button v-if="single && !feed.topics.length" class="discover__invite" @click="publish(channel === 'VIDEO' ? 'VIDEO' : 'KNOWLEDGE')">
+        <button v-if="single" class="discover__invite" @click="publish(channel === 'VIDEO' ? 'VIDEO' : 'KNOWLEDGE')">
           <text>分享你的使用经验，帮更多人了解机器人和无人机。</text>
           <text>{{ channel === 'VIDEO' ? '发布视频' : '写知识' }} ›</text>
         </button>
@@ -621,70 +593,6 @@ button::after {
   color: #67758a;
   font-size: 12px;
   line-height: 18px;
-}
-
-.discover__topic {
-  display: flex;
-  min-height: 132px;
-  overflow: hidden;
-  border-radius: 20px;
-  background: #fff1df;
-  box-shadow: 0 4px 14px rgba(182, 106, 35, 0.06);
-}
-
-.discover__topic-copy {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  padding: 12px 14px;
-  background: linear-gradient(125deg, #fff1dc, #fff9ef);
-}
-
-.discover__topic-tags {
-  display: flex;
-  gap: 6px;
-}
-
-.discover__topic-tag {
-  padding: 1px 6px;
-  border-radius: 6px;
-  color: #ffffff;
-  background: #ff6a00;
-  font-size: 11px;
-  line-height: 16px;
-}
-
-.discover__topic-title {
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 25px;
-}
-
-.discover__topic-sub {
-  color: #536178;
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.discover__topic-meta {
-  display: flex;
-  flex-direction: column;
-  margin-top: auto;
-  color: #626f82;
-  font-size: 12px;
-  line-height: 17px;
-}
-
-.discover__topic-image {
-  flex-shrink: 0;
-  /* 144 of 358 on the board; narrower screens keep the same share for the title. */
-  width: 37%;
-  max-width: 144px;
-  height: auto;
-  min-height: 132px;
 }
 
 .discover__sample {
