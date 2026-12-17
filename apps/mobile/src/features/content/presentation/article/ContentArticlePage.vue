@@ -307,7 +307,7 @@ void load()
           </view>
           <view v-else-if="block.type === 'TIP'" class="article__tip">
             <LineIcon :d="ICONS.info" :size="16" color="#738096" :stroke-width="2" />
-            <text>{{ block.text }}</text>
+            <text class="article__tip-text">{{ block.text }}</text>
           </view>
           <text v-else-if="block.type === 'NOTICE'" class="article__notice">{{ block.text }}</text>
           <!-- 1.3.0 正文配图（画板 ContentArticle“怎么巡”后面那张）：358×190 圆角图，下面居中的图注。 -->
@@ -505,6 +505,7 @@ button::after {
   font-size: 22px;
   font-weight: 700;
   line-height: 31px;
+  overflow-wrap: anywhere;
 }
 
 .article__main {
@@ -519,6 +520,7 @@ button::after {
   font-size: 20px;
   font-weight: 700;
   line-height: 28px;
+  overflow-wrap: anywhere;
 }
 
 .article__author {
@@ -634,6 +636,7 @@ button::after {
 .article__paragraph {
   font-size: 15px;
   line-height: 26px;
+  overflow-wrap: anywhere;
 }
 
 .article__heading {
@@ -641,6 +644,7 @@ button::after {
   font-size: 17px;
   font-weight: 700;
   line-height: 24px;
+  overflow-wrap: anywhere;
 }
 
 .article__steps {
@@ -680,12 +684,14 @@ button::after {
   font-size: 15px;
   font-weight: 500;
   line-height: 24px;
+  overflow-wrap: anywhere;
 }
 
 .article__step-text {
   color: #536178;
   font-size: 14px;
   line-height: 23px;
+  overflow-wrap: anywhere;
 }
 
 .article__list {
@@ -705,6 +711,7 @@ button::after {
 
 .article__list-text {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .article__list-title {
@@ -724,11 +731,17 @@ button::after {
   line-height: 19px;
 }
 
+.article__tip-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .article__notice {
   margin-top: 2px;
   color: #738096;
   font-size: 12px;
   line-height: 18px;
+  overflow-wrap: anywhere;
 }
 
 .article__figure {
@@ -753,6 +766,7 @@ button::after {
   font-size: 12px;
   line-height: 17px;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .article__refs {

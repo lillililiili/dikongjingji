@@ -140,7 +140,7 @@ void load()
           <text class="topic__title" role="heading" aria-level="2" data-testid="content-topic-title">{{ topic.title }}</text>
           <text v-if="topic.subtitle" class="topic__subtitle">{{ topic.subtitle }}</text>
           <view class="topic__hero-meta">
-            <text data-testid="content-topic-publisher">{{ topic.publisher.name }}</text>
+            <text class="topic__publisher" data-testid="content-topic-publisher">{{ topic.publisher.name }}</text>
             <text data-testid="content-topic-dates">{{ topicDateRange(topic) }}</text>
           </view>
         </view>
@@ -307,13 +307,18 @@ button::after {
 .topic__hero {
   display: flex;
   min-height: 190px;
+  margin: 12px 16px 0;
+  overflow: hidden;
+  border-radius: 20px;
   background: linear-gradient(135deg, #fff0e3 0%, #fffaf5 100%);
+  box-shadow: 0 4px 14px rgba(182, 106, 35, 0.06);
 }
 
 .topic__hero-copy {
   display: flex;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
@@ -343,19 +348,25 @@ button::after {
 }
 
 .topic__title {
+  max-width: 100%;
   font-size: 22px;
   font-weight: 700;
   line-height: 30px;
+  overflow-wrap: anywhere;
 }
 
 .topic__subtitle {
+  max-width: 100%;
   color: #536178;
   font-size: 13px;
   line-height: 19px;
+  overflow-wrap: anywhere;
 }
 
 .topic__hero-meta {
   display: flex;
+  max-width: 100%;
+  min-width: 0;
   flex-direction: column;
   gap: 2px;
   margin-top: auto;
@@ -364,10 +375,21 @@ button::after {
   line-height: 17px;
 }
 
+.topic__publisher {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .topic__hero-image {
   flex-shrink: 0;
-  width: 184px;
-  height: 190px;
+  /* Keeps a balanced cover column inside the 16px-inset rounded hero card across 320–430px viewports. */
+  width: 44%;
+  max-width: 168px;
+  height: auto;
+  min-height: 190px;
 }
 
 .topic__body {
@@ -375,6 +397,10 @@ button::after {
   flex-direction: column;
   gap: 10px;
   padding: 12px 16px;
+}
+
+.topic__hero + .topic__body {
+  padding-top: 10px;
 }
 
 .topic__card {
@@ -579,9 +605,14 @@ button::after {
 }
 
 .topic__article-title {
+  display: -webkit-box;
+  overflow: hidden;
   font-size: 14px;
   font-weight: 500;
   line-height: 20px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .topic__article-meta {
@@ -737,6 +768,7 @@ button::after {
 
 .topic__skeleton--hero {
   height: 190px;
+  border-radius: 20px;
 }
 
 .topic__state {

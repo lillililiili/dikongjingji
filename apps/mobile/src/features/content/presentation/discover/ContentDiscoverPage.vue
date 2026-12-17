@@ -359,7 +359,7 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback })
             <text class="discover__topic-title">{{ topic.title }}</text>
             <text v-if="topic.subtitle" class="discover__topic-sub">{{ topic.subtitle }}</text>
             <view class="discover__topic-meta">
-              <text>{{ topic.publisher.name }}</text>
+              <text class="discover__topic-publisher">{{ topic.publisher.name }}</text>
               <text>{{ topicDateRange(topic) }}</text>
             </view>
           </view>
@@ -632,6 +632,7 @@ button::after {
   display: flex;
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   flex-direction: column;
   align-items: flex-start;
   gap: 5px;
@@ -654,24 +655,42 @@ button::after {
 }
 
 .discover__topic-title {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
   font-size: 19px;
   font-weight: 700;
   line-height: 25px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .discover__topic-sub {
+  max-width: 100%;
+  overflow: hidden;
   color: #536178;
   font-size: 13px;
   line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .discover__topic-meta {
   display: flex;
+  max-width: 100%;
+  min-width: 0;
   flex-direction: column;
   margin-top: auto;
   color: #626f82;
   font-size: 12px;
   line-height: 17px;
+}
+
+.discover__topic-publisher {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .discover__topic-image {
@@ -809,10 +828,14 @@ button::after {
 }
 
 .discover__row-title {
-  overflow-wrap: anywhere;
+  display: -webkit-box;
+  overflow: hidden;
   font-size: 16px;
   font-weight: 600;
   line-height: 21px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .discover__row-sub {
