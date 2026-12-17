@@ -68,6 +68,7 @@ const seekPreview = ref<VideoSeekTarget | null>(null)
 const liking = ref(false)
 const shareTarget = ref<VideoShareTarget | null>(null)
 let requestVersion = 0
+let refreshVersion = 0
 let unmounted = false
 let seekingUntil = 0
 
@@ -136,6 +137,33 @@ async function load(): Promise<void> {
     if (requested !== requestVersion) return
     const missing = error instanceof ApiRequestError && (error.status === 404 || error.status === 400)
     state.value = { kind: missing ? 'missing' : 'error' }
+  }
+}
+
+async function refresh(token: string | null = props.accessToken): Promise<void> {
+  if (unmounted || !props.videoId || !props.cityCode || state.value.kind !== 'ready') return
+  const requested = requestVersion
+  const currentRefresh = ++refreshVersion
+  try {
+    const loaded = await props.api.loadVideo(props.videoId, props.cityCode, token)
+    if (unmounted || requested !== requestVersion || currentRefresh !== refreshVersion || liking.value || state.value.kind !== 'ready') {
+      return
+    }
+    state.value = {
+      kind: 'ready',
+      video: {
+        ...state.value.video,
+        liked: loaded.liked,
+        likeCount: loaded.likeCount,
+        commentCount: loaded.commentCount,
+        followingAuthor: loaded.followingAuthor,
+      },
+    }
+  } catch (error) {
+    if (unmounted || requested !== requestVersion || currentRefresh !== refreshVersion) return
+    if (error instanceof ApiRequestError && (error.status === 404 || error.status === 400)) {
+      state.value = { kind: 'missing' }
+    }
   }
 }
 
@@ -254,6 +282,8 @@ function share(): void {
 }
 
 void load()
+
+defineExpose({ refresh })
 </script>
 
 <template>

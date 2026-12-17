@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onLoad } from '@dcloudio/uni-app'
+import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
-import { openContentOrAuthorPage } from '@/app-shell/navigation/content-stack-navigation'
+import { openContentOrAuthorPage, type StackPageEntry } from '@/app-shell/navigation/content-stack-navigation'
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
 import { contentVideoApi } from '@/features/content/data/content-video-api-client'
 import {
+  CONTENT_VIDEO_FEED_PATH,
   buildContentVideoFeedUrl,
   buildContentVideoUrl,
   parseContentVideoTarget,
@@ -21,6 +22,43 @@ const DISCOVER_PATH = '/pages/discover/index'
 
 const target = ref<{ videoId: string; cityCode: string } | null>(null)
 const accessToken = ref<string | null>(null)
+const detail = ref<{ refresh(token?: string | null): Promise<void> } | null>(null)
+let refreshOnReturn = false
+
+function decodeValue(raw: string): string {
+  try {
+    return decodeURIComponent(raw).trim()
+  } catch {
+    return raw.trim()
+  }
+}
+
+function isPreviousSameCityVideoFeed(cityCode: string): boolean {
+  const pages = getCurrentPages() as StackPageEntry[]
+  if (pages.length < 2) return false
+  const prev = pages[pages.length - 2]
+  const fullPath = prev?.$page?.fullPath ?? prev?.$route?.fullPath
+  if (typeof fullPath === 'string' && fullPath.trim()) {
+    const [rawPath, search = ''] = fullPath.trim().split('?')
+    const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`
+    if (path !== CONTENT_VIDEO_FEED_PATH) return false
+    for (const pair of search.split('&')) {
+      const eq = pair.indexOf('=')
+      const key = eq >= 0 ? pair.slice(0, eq) : pair
+      if (key === 'cityCode') {
+        const prevCity = decodeValue(eq >= 0 ? pair.slice(eq + 1) : '')
+        return !prevCity || prevCity === cityCode
+      }
+    }
+    return true
+  }
+  const route = prev?.route?.replace(/^\/+/, '')
+  if (`/${route ?? ''}` !== CONTENT_VIDEO_FEED_PATH) return false
+  const rawCity = (prev?.options ?? prev?.$page?.options)?.cityCode
+  if (typeof rawCity !== 'string') return true
+  const prevCity = decodeValue(rawCity)
+  return !prevCity || prevCity === cityCode
+}
 
 function goBack(): void {
   if (getCurrentPages().length > 1) {
@@ -45,18 +83,35 @@ function login(): void {
 }
 
 function stream(videoId: string): void {
-  if (target.value) uni.navigateTo({ url: buildContentVideoFeedUrl(target.value.cityCode, videoId) })
+  if (!target.value) return
+  if (isPreviousSameCityVideoFeed(target.value.cityCode)) {
+    uni.navigateBack()
+    return
+  }
+  openContentOrAuthorPage(buildContentVideoFeedUrl(target.value.cityCode, videoId))
 }
 
 onLoad((query) => {
   accessToken.value = getBookingAuthContext().getAccessToken()
   target.value = parseContentVideoTarget(query as Record<string, unknown> | undefined)
 })
+
+onHide(() => {
+  refreshOnReturn = true
+})
+
+onShow(() => {
+  accessToken.value = getBookingAuthContext().getAccessToken()
+  if (!refreshOnReturn) return
+  refreshOnReturn = false
+  void detail.value?.refresh(accessToken.value)
+})
 </script>
 
 <template>
   <ContentVideoPage
     v-if="CONTENT_PREVIEW_ENABLED && target"
+    ref="detail"
     :video-id="target.videoId"
     :city-code="target.cityCode"
     :api="contentVideoApi"
