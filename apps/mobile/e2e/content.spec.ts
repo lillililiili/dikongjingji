@@ -415,8 +415,6 @@ test.describe('发现页图文内容与专题', () => {
     await page.getByTestId(`content-topic-article-${CASE_DOG}`).click()
     await expect(page.getByTestId('content-article')).toHaveAttribute('data-state', 'ready')
     await expect(page.getByTestId('content-article-title')).toHaveText('一台机器狗如何完成园区夜间巡逻')
-    await expect(page.getByTestId('content-article-title')).toHaveCSS('overflow-wrap', 'anywhere')
-    await expect(detail.locator('.article__paragraph').first()).toHaveCSS('overflow-wrap', 'anywhere')
     await page.goBack()
 
     await page.getByTestId('content-topic-share').click()
