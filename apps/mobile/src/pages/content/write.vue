@@ -5,6 +5,11 @@ import { ref } from 'vue'
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
 import { knowledgeSubmissionApi } from '@/features/content/data/knowledge-submission-api'
 import { videoSubmissionApi } from '@/features/content/data/video-submission-api-client'
+import {
+  CREATOR_KNOWLEDGE_WRITE_PATH,
+  finishCreatorSubmission,
+  openCreatorMineFromEditor,
+} from '@/features/content/navigation/creator-stack-navigation'
 import ContentUnavailable from '@/features/content/presentation/shared/ContentUnavailable.vue'
 import KnowledgePublishPage from '@/features/content/presentation/publish/KnowledgePublishPage.vue'
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
@@ -13,8 +18,7 @@ import { createSupportKey } from '@/features/support/application/chat-view'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 
 // 发布本城知识。要登录；城市用发现页当前选的城市。
-const PUBLISH_PATH = '/pages/content/write'
-const MINE_PATH = '/pages/content/my-videos?type=knowledge'
+const PUBLISH_PATH = CREATOR_KNOWLEDGE_WRITE_PATH
 
 const city = useCurrentCityStore()
 const accessToken = ref<string | null>(null)
@@ -38,15 +42,15 @@ function goBack(): void {
 }
 
 function submitted(): void {
-  uni.redirectTo({
-    url: MINE_PATH,
-    success: () => uni.showToast({ title: '知识已提交', icon: 'none' }),
-    fail: () => uni.showToast({ title: '知识已提交，请到“我的发布”查看', icon: 'none' }),
+  finishCreatorSubmission({
+    knowledge: true,
+    toast: '知识已提交',
+    fallbackToast: '知识已提交，请到“我的发布”查看',
   })
 }
 
 function mine(): void {
-  uni.navigateTo({ url: MINE_PATH })
+  openCreatorMineFromEditor(true)
 }
 
 onLoad(() => {
