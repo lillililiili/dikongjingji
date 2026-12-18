@@ -1,3 +1,5 @@
+import { APP_NAME } from '@/shared/app-brand'
+
 // 视频的淘宝式分享（contracts/openapi-content.yaml 1.5.0）：分享面板的渠道、每个渠道怎么执行、分享文字和口令识别。
 // 只有规则，不碰 uni，页面和 App.vue 用它。
 
@@ -56,10 +58,10 @@ export function visibleVideoShareChannels(platform: SharePlatform): VideoShareCh
   return VIDEO_SHARE_CHANNELS.filter((option) => !option.appOnly || platform === 'app')
 }
 
-export const SHARE_APP_NAME = '智享机器人'
+export const SHARE_APP_NAME = APP_NAME
 
 /**
- * 分享出去的那段话：“【智享机器人】标题 ¥口令¥ 复制这段话打开智享机器人 App 查看”，有公网地址时再带上链接，
+ * 分享出去的那段话：“【百工智汇】标题 ¥口令¥ 复制这段话打开百工智汇 App 查看”，有公网地址时再带上链接，
  * 没装 App 的人点链接在网页里看。
  */
 export function buildVideoShareText(title: string, code: string, link: string | null): string {

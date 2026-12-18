@@ -357,7 +357,7 @@ test.describe('活动详情', () => {
     }))
     let gallery = photos
     await page.route('https://gallery.example.test/**', (route) => route.fulfill({
-      path: resolve(__dirname, '../src/static/app-icons/zhixiang-hdpi.png'),
+      path: resolve(__dirname, '../src/static/app-icons/baigongzhihui-72.png'),
       contentType: 'image/png',
     }))
     await page.route(`**${ACTIVITIES_PATH}/${OPEN_DAY_ID}?**`, async (route) => {

@@ -14,6 +14,3 @@ export const SETTINGS_RULE_DOCS: ReadonlyArray<keyof typeof AGREEMENT_ICONS & Ag
 ]
 
 export const SETTINGS_CHEVRON = 'M9 5l7 7-7 7'
-
-// The App mark of About & Onboarding: a smart robot emblem.
-export const APP_MARK = 'M12 3v2.5M10 3h4M6 7.5h12a2 2 0 0 1 2 2v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-7a2 2 0 0 1 2-2zM9.5 12.5v1M14.5 12.5v1M9.5 16.5h5M3 11.5v3M21 11.5v3'

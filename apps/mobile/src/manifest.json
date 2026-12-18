@@ -1,5 +1,5 @@
 {
-    "name" : "智享机器人",
+    "name" : "百工智汇",
     "appid" : "__UNI__A608B14",
     "description" : "全国化智能机器人综合服务平台",
     "versionName" : "0.1.0",
@@ -21,10 +21,34 @@
         "distribute" : {
             "icons" : {
                 "android" : {
-                    "hdpi" : "src/static/app-icons/zhixiang-hdpi.png",
-                    "xhdpi" : "src/static/app-icons/zhixiang-xhdpi.png",
-                    "xxhdpi" : "src/static/app-icons/zhixiang-xxhdpi.png",
-                    "xxxhdpi" : "src/static/app-icons/zhixiang-xxxhdpi.png"
+                    "hdpi" : "src/static/app-icons/baigongzhihui-72.png",
+                    "xhdpi" : "src/static/app-icons/baigongzhihui-96.png",
+                    "xxhdpi" : "src/static/app-icons/baigongzhihui-144.png",
+                    "xxxhdpi" : "src/static/app-icons/baigongzhihui-192.png"
+                },
+                "ios" : {
+                    "appstore" : "src/static/app-icons/baigongzhihui-1024.png",
+                    "iphone" : {
+                        "app@2x" : "src/static/app-icons/baigongzhihui-120.png",
+                        "app@3x" : "src/static/app-icons/baigongzhihui-180.png",
+                        "spotlight@2x" : "src/static/app-icons/baigongzhihui-80.png",
+                        "spotlight@3x" : "src/static/app-icons/baigongzhihui-120.png",
+                        "settings@2x" : "src/static/app-icons/baigongzhihui-58.png",
+                        "settings@3x" : "src/static/app-icons/baigongzhihui-87.png",
+                        "notification@2x" : "src/static/app-icons/baigongzhihui-40.png",
+                        "notification@3x" : "src/static/app-icons/baigongzhihui-60.png"
+                    },
+                    "ipad" : {
+                        "app" : "src/static/app-icons/baigongzhihui-76.png",
+                        "app@2x" : "src/static/app-icons/baigongzhihui-152.png",
+                        "proapp@2x" : "src/static/app-icons/baigongzhihui-167.png",
+                        "spotlight" : "src/static/app-icons/baigongzhihui-40.png",
+                        "spotlight@2x" : "src/static/app-icons/baigongzhihui-80.png",
+                        "settings" : "src/static/app-icons/baigongzhihui-29.png",
+                        "settings@2x" : "src/static/app-icons/baigongzhihui-58.png",
+                        "notification" : "src/static/app-icons/baigongzhihui-20.png",
+                        "notification@2x" : "src/static/app-icons/baigongzhihui-40.png"
+                    }
                 }
             },
             "sdkConfigs" : {
@@ -62,6 +86,6 @@
         }
     },
     "h5" : {
-        "title" : "智享机器人"
+        "title" : "百工智汇"
     }
 }

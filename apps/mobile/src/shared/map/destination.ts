@@ -1,3 +1,4 @@
+import { APP_SOURCE } from '../app-brand'
 import { wgs84ToGcj02 } from './map-coordinate'
 
 export interface Destination {
@@ -30,16 +31,16 @@ export function routeUrl(app: MapApp, place: Destination, native: boolean, ios =
   if (app === 'apple') return `https://maps.apple.com/?daddr=${place.latitude},${place.longitude}&dirflg=d`
   if (app === 'baidu') {
     const prefix = native ? 'baidumap://map/direction' : 'https://api.map.baidu.com/direction'
-    return `${prefix}?destination=latlng:${latLng}|name:${name}&coord_type=gcj02&mode=driving&src=zhixiang&output=html`
+    return `${prefix}?destination=latlng:${latLng}|name:${name}&coord_type=gcj02&mode=driving&src=${APP_SOURCE}&output=html`
   }
   if (app === 'tencent') {
     const prefix = native ? 'qqmap://map/routeplan' : 'https://apis.map.qq.com/uri/v1/routeplan'
-    return `${prefix}?type=drive&to=${name}&tocoord=${latLng}&referer=zhixiang`
+    return `${prefix}?type=drive&to=${name}&tocoord=${latLng}&referer=${APP_SOURCE}`
   }
   if (native) {
-    return `${ios ? 'iosamap' : 'androidamap'}://route/plan/?sourceApplication=zhixiang&dlat=${point.latitude}&dlon=${point.longitude}&dname=${name}&dev=0&t=0`
+    return `${ios ? 'iosamap' : 'androidamap'}://route/plan/?sourceApplication=${APP_SOURCE}&dlat=${point.latitude}&dlon=${point.longitude}&dname=${name}&dev=0&t=0`
   }
-  return `https://uri.amap.com/navigation?to=${point.longitude},${point.latitude},${name}&mode=car&coordinate=gaode&src=zhixiang&callnative=${webOnly ? 0 : 1}`
+  return `https://uri.amap.com/navigation?to=${point.longitude},${point.latitude},${name}&mode=car&coordinate=gaode&src=${APP_SOURCE}&callnative=${webOnly ? 0 : 1}`
 }
 
 export function destinationPageUrl(place: Destination): string {

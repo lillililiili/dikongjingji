@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 
 import type { AgreementDoc } from '@/features/settings/domain/agreement'
-import { APP_MARK } from '@/features/settings/presentation/settings-icons'
+import { APP_ICON, APP_NAME } from '@/shared/app-brand'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 // 首次启动 (board Onboarding, 390 wide): the privacy consent comes first (what is used and when),
@@ -11,7 +11,6 @@ const props = defineProps<{ fromSettings: boolean }>()
 const emit = defineEmits<{ agreed: []; agreement: [doc: AgreementDoc]; locate: []; manualCity: []; quit: [] }>()
 
 const frame = ref<'privacy' | 'decline' | 'location'>(props.fromSettings ? 'privacy' : 'privacy')
-const APP_NAME = '智享机器人'
 const CHECK = 'M5 12l5 5 9-10'
 const PIN = 'M12 2a7.5 7.5 0 0 0-7.5 7.5c0 5.6 7.5 12.5 7.5 12.5s7.5-6.9 7.5-12.5A7.5 7.5 0 0 0 12 2zm0 10.2a2.7 2.7 0 1 1 0-5.4a2.7 2.7 0 0 1 0 5.4z'
 
@@ -36,7 +35,7 @@ function agree(): void {
   <view class="onboarding" data-testid="onboarding-page">
     <template v-if="frame !== 'location'">
       <view class="onboarding__brand">
-        <view class="onboarding__mark"><LineIcon :d="APP_MARK" :size="40" color="#ffffff" :stroke-width="1.7" /></view>
+        <image class="onboarding__mark" :src="APP_ICON" mode="aspectFit" aria-hidden="true" />
         <text class="onboarding__name">{{ APP_NAME }}</text>
         <text class="onboarding__tagline">智能机器人、巡检运维、研学与场馆体验</text>
       </view>
@@ -100,7 +99,7 @@ button { margin: 0; padding: 0; border: 0; background: transparent; font-family:
 button::after { border: 0; }
 .onboarding { position: relative; display: flex; min-height: 100vh; flex-direction: column; overflow: hidden; color: #202c42; background: #f5f7fc; }
 .onboarding__brand { display: flex; padding-top: 96px; flex-direction: column; align-items: center; gap: 4px; }
-.onboarding__mark { display: flex; width: 76px; height: 76px; margin-bottom: 10px; align-items: center; justify-content: center; border-radius: 20px; background: linear-gradient(145deg, #ff8f3d 0%, #ff6a00 100%); box-shadow: 0 6px 16px rgba(255, 106, 0, 0.24); }
+.onboarding__mark { width: 76px; height: 76px; margin-bottom: 10px; border-radius: 20px; box-shadow: 0 6px 16px rgba(35, 125, 187, 0.2); }
 .onboarding__name { font-size: 22px; font-weight: 700; line-height: 30px; }
 .onboarding__tagline { color: #627187; font-size: 14px; line-height: 20px; }
 .onboarding__mask { position: fixed; inset: 0; z-index: 1; background: rgba(0, 0, 0, 0.45); }

@@ -266,6 +266,7 @@ test.describe('客服会话、设置与公共页', () => {
     await expectCurrentAgreement(page, 'USER_AGREEMENT', '用户协议')
     await page.getByTestId('agreement-back').click()
     await page.getByTestId('settings-about').click()
+    await expect(page.getByTestId('about-page')).toContainText('百工智汇')
     await expect(page.getByTestId('about-version')).toHaveText(/^版本 \d+\.\d+\.\d+$/)
     await expect(page.getByTestId('about-filing')).toHaveText('暂未公布')
     await page.getByTestId('about-back').click()

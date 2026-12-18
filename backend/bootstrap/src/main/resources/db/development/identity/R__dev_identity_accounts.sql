@@ -25,7 +25,7 @@ ON CONFLICT (id) DO NOTHING;
 
 -- 平台客服账号所属的平台机构（登录要有默认机构）；平台客服角色是全局的，不靠这个机构授权。
 INSERT INTO identity_organization (id, organization_code, organization_name, organization_type)
-VALUES ('90000000-0000-4000-8000-000000000001', 'DEV-PLATFORM', '智享机器人平台', 'PLATFORM')
+VALUES ('90000000-0000-4000-8000-000000000001', 'DEV-PLATFORM', '百工智汇平台', 'PLATFORM')
 ON CONFLICT (id) DO UPDATE
 SET organization_name = EXCLUDED.organization_name;
 

@@ -98,7 +98,7 @@ const agreement = (doc: string) => uni.navigateTo({ url: '/pages/agreement?doc='
         <image class="flight-art" src="/static/inspection-flight.jpg" mode="aspectFill" aria-hidden="true" />
         <view class="brand-lockup">
           <image class="brand-symbol" src="/static/flight-mark.png" aria-hidden="true" />
-          <text class="brand-name">智享飞手</text>
+          <text class="brand-name">百工智汇飞手</text>
           <text class="brand-use">无人机飞行作业执行端</text>
         </view>
       </view>
@@ -186,6 +186,7 @@ const agreement = (doc: string) => uni.navigateTo({ url: '/pages/agreement?doc='
   justify-content: center;
   padding: calc(8px + var(--status-bar-height, 0px)) 22px 23px;
   color: #fff;
+  background: linear-gradient(90deg, rgba(0, 36, 42, 0.5) 44%, transparent 65%);
 }
 .brand-symbol {
   width: 31px;
@@ -193,7 +194,7 @@ const agreement = (doc: string) => uni.navigateTo({ url: '/pages/agreement?doc='
   margin-bottom: 14px;
 }
 .brand-name {
-  font-size: clamp(30px, 8.7vw, 40px);
+  font-size: clamp(22px, 6.6vw, 40px);
   font-weight: 800;
   line-height: 1.18;
   letter-spacing: 0.025em;

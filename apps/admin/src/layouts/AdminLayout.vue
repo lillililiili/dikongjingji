@@ -140,7 +140,7 @@ async function logout(): Promise<void> {
 <template>
   <el-container :class="['layout', `layout--${layout.sidebarTheme}`, { 'is-collapsed': sidebarCollapsed }]">
     <el-aside class="layout__aside" :width="sidebarCollapsed ? '64px' : '216px'">
-      <router-link to="/" class="layout__brand" :title="sidebarCollapsed ? '智享运营与工作台' : undefined">
+      <router-link to="/" class="layout__brand" :title="sidebarCollapsed ? '百工智汇运营与工作台' : undefined">
         <span class="layout__logo" aria-hidden="true">
           <svg viewBox="0 0 28 28" fill="none">
             <rect width="28" height="28" rx="6" fill="var(--el-color-primary)" />
@@ -152,7 +152,7 @@ async function logout(): Promise<void> {
             <path d="M11.5 17.6H16.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" />
           </svg>
         </span>
-        <span v-show="!sidebarCollapsed" class="layout__brand-title">智享运营与工作台</span>
+        <span v-show="!sidebarCollapsed" class="layout__brand-title">百工智汇运营与工作台</span>
       </router-link>
 
       <div class="layout__menu-wrap">

@@ -14,14 +14,18 @@ describe('destination maps and routes', () => {
 
   it('uses one GCJ-02 conversion for Chinese providers in their documented argument order', () => {
     const browser = new URL(routeUrl('amap', place, false, false, true)!)
+    expect(browser.searchParams.get('src')).toBe('baigongzhihui')
+    expect(new URL(routeUrl('amap', place, true)!).searchParams.get('sourceApplication')).toBe('baigongzhihui')
     expect(browser.searchParams.get('callnative')).toBe('0')
     const point = positionOf(place)!
     expect(point.longitude).toBeGreaterThan(place.longitude)
     for (const native of [true, false]) {
       const baidu = new URL(routeUrl('baidu', place, native)!)
+      expect(baidu.searchParams.get('src')).toBe('baigongzhihui')
       expect(baidu.searchParams.get('coord_type')).toBe('gcj02')
       expect(baidu.searchParams.get('destination')).toBe(`latlng:${point.latitude},${point.longitude}|name:${place.name}`)
       const tencent = new URL(routeUrl('tencent', place, native)!)
+      expect(tencent.searchParams.get('referer')).toBe('baigongzhihui')
       expect(tencent.searchParams.get('tocoord')).toBe(`${point.latitude},${point.longitude}`)
       expect(tencent.searchParams.get('to')).toBe(place.name)
     }

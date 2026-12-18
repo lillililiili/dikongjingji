@@ -56,7 +56,7 @@ class DevelopmentIdentityAccountsMigrationTest {
                 .doesNotContain("PLATFORM_OPERATOR");
         // 唯一的平台机构是平台客服账号的默认机构。
         assertThat(sql.split("'PLATFORM'", -1)).hasSize(2);
-        assertThat(sql).contains("('90000000-0000-4000-8000-000000000001', 'DEV-PLATFORM', '智享机器人平台', 'PLATFORM')");
+        assertThat(sql).contains("('90000000-0000-4000-8000-000000000001', 'DEV-PLATFORM', '百工智汇平台', 'PLATFORM')");
         assertThat(sql.split("INSERT INTO identity_user \\(", -1)).hasSize(2);
         assertThat(sql).doesNotContain("DELETE FROM").doesNotContain("TRUNCATE");
     }

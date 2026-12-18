@@ -35,13 +35,13 @@ describe('video share (淘宝式分享, contract 1.5.0)', () => {
 
   it('writes the code between ¥ signs and adds the link only when it is a web address', () => {
     expect(buildVideoShareText(' 3 分钟看懂编程机器人 ', 'Rcqifk2P', 'https://m.example.com/#/pages/content/video?videoId=1'))
-      .toBe('【智享机器人】3 分钟看懂编程机器人 ¥Rcqifk2P¥ 复制这段话打开智享机器人 App 查看 https://m.example.com/#/pages/content/video?videoId=1')
+      .toBe('【百工智汇】3 分钟看懂编程机器人 ¥Rcqifk2P¥ 复制这段话打开百工智汇 App 查看 https://m.example.com/#/pages/content/video?videoId=1')
     expect(buildVideoShareText('视频', 'Rcqifk2P', '/pages/content/video?videoId=1'))
-      .toBe('【智享机器人】视频 ¥Rcqifk2P¥ 复制这段话打开智享机器人 App 查看')
+      .toBe('【百工智汇】视频 ¥Rcqifk2P¥ 复制这段话打开百工智汇 App 查看')
   })
 
   it('finds a code in pasted words with either yen sign and ignores prices', () => {
-    expect(extractShareCode('【智享机器人】标题 ¥Rcqifk2P¥ 复制这段话')).toBe('Rcqifk2P')
+    expect(extractShareCode('【百工智汇】标题 ¥Rcqifk2P¥ 复制这段话')).toBe('Rcqifk2P')
     expect(extractShareCode('看看这个￥Ab3dE9xK￥')).toBe('Ab3dE9xK')
     expect(extractShareCode('只要 ¥1299¥ 起')).toBeNull()
     expect(extractShareCode('¥129900¥')).toBeNull()

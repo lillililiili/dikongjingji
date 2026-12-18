@@ -1,13 +1,12 @@
 <script setup lang="ts">
+import { APP_ICON, APP_NAME } from '@/shared/app-brand'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { AGREEMENT_DOCUMENTS, type AgreementDoc } from '../domain/agreement'
 
-import { AGREEMENT_ICONS, APP_MARK, SETTINGS_CHEVRON, SETTINGS_RULE_DOCS } from './settings-icons'
+import { AGREEMENT_ICONS, SETTINGS_CHEVRON, SETTINGS_RULE_DOCS } from './settings-icons'
 
-// 关于 (board About, 390 wide). The app name follows the prototype (低空产业平台); the filing number
-// and the operator are not decided yet and say so.
 defineProps<{ version: string }>()
 
 const emit = defineEmits<{
@@ -24,10 +23,8 @@ const RULES = SETTINGS_RULE_DOCS.map((doc) => ({ doc, d: AGREEMENT_ICONS[doc] })
 
     <view class="about__body">
       <view class="about__brand">
-        <view class="about__icon" role="img" aria-label="App 图标">
-          <LineIcon :d="APP_MARK" :size="44" color="#ffffff" :stroke-width="1.7" />
-        </view>
-        <text class="about__name">智享机器人</text>
+        <image class="about__icon" :src="APP_ICON" mode="aspectFit" role="img" aria-label="App 图标" />
+        <text class="about__name">{{ APP_NAME }}</text>
         <text class="about__version" data-testid="about-version">版本 {{ version || '—' }}</text>
       </view>
 
@@ -107,15 +104,11 @@ button::after {
 }
 
 .about__icon {
-  display: flex;
   width: 76px;
   height: 76px;
   margin-bottom: 10px;
-  align-items: center;
-  justify-content: center;
   border-radius: 20px;
-  background: linear-gradient(145deg, #ff8f3d 0%, #ff6a00 100%);
-  box-shadow: 0 6px 16px rgba(255, 106, 0, 0.24);
+  box-shadow: 0 6px 16px rgba(35, 125, 187, 0.2);
 }
 
 .about__name {

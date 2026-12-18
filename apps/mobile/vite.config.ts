@@ -4,11 +4,14 @@ import { resolve, sep } from 'node:path'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import uni from '@dcloudio/vite-plugin-uni'
 
+import customerManifest from './src/manifest.json'
+import pilotManifest from './pilot/manifest.json'
 import { releaseDefines } from './src/app-shell/release/feature-flags'
 import publicAssetExclusions from './scripts/public-asset-exclusions.json'
 
 declare const process: { env: Record<string, string | undefined> }
 const pilot = process.env.PILOT_CLIENT === 'true'
+const h5Title = (pilot ? pilotManifest : customerManifest).h5.title
 
 // Turns the release configuration (src/app-shell/release/release-features.json and the
 // VITE_FEATURE_* / VITE_PLATFORM_PREVIEW_ENABLED variables) into compile-time constants
@@ -60,8 +63,20 @@ export default defineConfig({
       name: 'pilot:h5-entry',
       transformIndexHtml: {
         order: 'pre' as const,
-        handler: (html: string) => html.replace('/src/main.ts', '/pilot/main.ts').replace('智享机器人', '智享飞手'),
+        handler: (html: string) => html
+          .replace('/src/main.ts', '/pilot/main.ts')
+          .replace('/static/app-icons/baigongzhihui-72.png', '/static/pilot-72.png')
+          .replace('/static/app-icons/baigongzhihui-180.png', '/static/pilot-192.png'),
       },
     }] : []),
+    // uni caches the manifest at startup. Use the current title after a Vite config reload.
+    {
+      name: 'h5:manifest-title',
+      apply: 'serve',
+      transformIndexHtml: {
+        order: 'post',
+        handler: (html) => html.replace(/<title>.*?<\/title>/, '<title>' + h5Title + '</title>'),
+      },
+    },
   ],
 })
