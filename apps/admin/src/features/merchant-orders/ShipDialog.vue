@@ -25,12 +25,22 @@ const emit = defineEmits<{
 }>()
 
 const form = reactive({ carrierName: '', trackingNo: '' })
+const carriers = ref<string[]>([])
+
+function suggestCarriers(query: string, done: (items: { value: string }[]) => void) {
+  const filter = query.trim().toLowerCase()
+  done(carriers.value.filter(name => name.toLowerCase().includes(filter)).map(value => ({ value })))
+}
 const error = ref('')
 const submitting = ref(false)
 /** 一次“打开弹窗-提交”用同一个幂等键，重试不会重复发货。 */
 let idempotencyKey = newIdempotencyKey()
 
-watch(() => props.order, () => {
+watch(() => props.order, (order) => {
+  if (order && !carriers.value.length) {
+    // 目录不可用时仍可按原流程手填发货。
+    void props.api.carriers().then(result => { carriers.value = result.names }).catch(() => { carriers.value = [] })
+  }
   form.carrierName = ''
   form.trackingNo = ''
   error.value = ''
@@ -78,7 +88,10 @@ async function submit(): Promise<void> {
         <span>{{ order.delivery?.addressLine ?? '—' }}</span>
       </el-form-item>
       <el-form-item label="物流公司" required>
-        <el-input v-model="form.carrierName" class="ship-carrier" :maxlength="CARRIER_MAX" placeholder="比如：顺丰速运" />
+        <el-autocomplete
+          v-model="form.carrierName" class="ship-carrier" :maxlength="CARRIER_MAX"
+          :fetch-suggestions="suggestCarriers" placeholder="搜索物流公司，其他承运商可手填"
+        />
       </el-form-item>
       <el-form-item label="运单号" required :error="error">
         <el-input v-model="form.trackingNo" class="ship-tracking" :maxlength="TRACKING_MAX" placeholder="快递面单上的单号" />

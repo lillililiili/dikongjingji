@@ -91,6 +91,7 @@ public class TradeOrderService {
     private final TradeBuyerEvents buyerEvents;
     private final TradeCompletionEvents completions;
     private final TradePayerPort payers;
+    private final TradeLogisticsService logistics;
 
     /** 只有商城订单（没有业务来源的监听者）。 */
     TradeOrderService(
@@ -165,6 +166,15 @@ public class TradeOrderService {
             TradeCompletionEvents completions,
             TradePayerPort payers
     ) {
+        this(mapper, checkout, clock, orderNoSuffix, events, buyerEvents, completions, payers, null);
+    }
+
+    TradeOrderService(
+            TradeOrderMapper mapper, TradeCheckoutPort checkout, Clock clock, Supplier<String> orderNoSuffix,
+            TradeSourceEvents events, TradeBuyerEvents buyerEvents, TradeCompletionEvents completions,
+            TradePayerPort payers, TradeLogisticsService logistics
+    ) {
+        this.logistics = logistics;
         this.completions = completions;
         this.payers = payers;
         this.mapper = mapper;
@@ -405,6 +415,19 @@ public class TradeOrderService {
         return assemble(List.of(row), true).getFirst();
     }
 
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public TradeLogistics.Detail readLogistics(UUID buyerId, UUID orderId) {
+        TradeOrderView order = read(buyerId, orderId);
+        TradeDeliveryView delivery = order.delivery();
+        if (!TradeSourceEvents.MALL.equals(order.source()) || delivery == null || !"EXPRESS".equals(delivery.mode())
+                || delivery.shippedAt() == null || delivery.trackingNo() == null || delivery.carrierName() == null) {
+            throw new TradeException(Error.NOT_FOUND);
+        }
+        return new TradeLogistics.Detail(orderId, order.orderNo(), order.merchant().organizationId(),
+                delivery.carrierName(), delivery.trackingNo(), delivery.shippedAt(), delivery.logistics(),
+                logistics == null ? List.of() : logistics.events(orderId));
+    }
+
     @Transactional(readOnly = true)
     public TradeOrderPageView list(UUID buyerId, String tab, int page, int size) {
         requireBuyer(buyerId);
@@ -599,6 +622,7 @@ public class TradeOrderService {
         Instant now = clock.instant();
         mapper.markShipped(orderId, version, now);
         mapper.saveTracking(orderId, carrier, tracking, now);
+        if (logistics != null) logistics.enqueue(orderId, carrier, tracking);
         mapper.insertTransition(orderId, TradeOrderStatus.PAID.name(), TradeOrderStatus.SHIPPED.name(), "SHIPMENT", operatorId, now);
         buyerEvents.shipped(orderId, now);
         return readForMerchant(merchantId, orderId);
@@ -682,6 +706,10 @@ public class TradeOrderService {
                 .collect(Collectors.groupingBy(LineRow::orderId));
         Map<UUID, DeliveryRow> deliveries = mapper.findDeliveries(ids).stream()
                 .collect(Collectors.toMap(DeliveryRow::orderId, Function.identity()));
+        Map<UUID, TradeLogistics.Summary> summaries = !forBuyer || logistics == null ? Map.of()
+                : logistics.summaries(rows.stream().filter(row -> row.shippedAt() != null
+                        && TradeSourceEvents.MALL.equals(row.source()) && "EXPRESS".equals(row.deliveryMode()))
+                        .map(OrderRow::id).toList());
         Map<UUID, List<RefundRow>> refunds = mapper.findRefunds(ids).stream()
                 .collect(Collectors.groupingBy(RefundRow::orderId));
         // 关闭原因只有已关闭的单要：没有已关闭的就不查。
@@ -702,6 +730,7 @@ public class TradeOrderService {
                         row,
                         lines.getOrDefault(row.id(), List.of()),
                         deliveries.get(row.id()),
+                        summaries.get(row.id()),
                         refunds.getOrDefault(row.id(), List.of()),
                         closeCauses.get(row.id()),
                         forBuyer), row, extras.get(row.id()), now))
@@ -745,6 +774,7 @@ public class TradeOrderService {
             OrderRow row,
             List<LineRow> lines,
             DeliveryRow delivery,
+            TradeLogistics.Summary summary,
             List<RefundRow> refunds,
             String closeCause,
             boolean forBuyer
@@ -770,7 +800,7 @@ public class TradeOrderService {
                                 line.quantity(),
                                 line.subtotalMinor()))
                         .toList(),
-                toDelivery(row, delivery, forBuyer),
+                toDelivery(row, delivery, forBuyer, summary),
                 new TradeAmountsView(
                         row.goodsMinor(),
                         row.shippingMinor(),
@@ -815,7 +845,8 @@ public class TradeOrderService {
         return CLOSE_REASONS.contains(trimmed) ? trimmed : null;
     }
 
-    private static TradeDeliveryView toDelivery(OrderRow row, DeliveryRow delivery, boolean forBuyer) {
+    private static TradeDeliveryView toDelivery(OrderRow row, DeliveryRow delivery, boolean forBuyer,
+                                                TradeLogistics.Summary summary) {
         if (NO_DELIVERY.equals(row.deliveryMode())) {
             // 业务来源的订单（E09）不发货，没有配送行。
             return null;
@@ -832,6 +863,10 @@ public class TradeOrderService {
         }
         // 商家只在买家付款之后拿到完整手机号和收货地址（发货要用）；待付款、已关闭的单只看到收货人和打码手机号。
         boolean merchantMayShip = !forBuyer && PAID_STATUSES.contains(row.status());
+        if (forBuyer && summary == null && TradeSourceEvents.MALL.equals(row.source())
+                && "EXPRESS".equals(delivery.mode()) && row.shippedAt() != null) {
+            summary = TradeLogisticsService.fallback(delivery.carrierName(), delivery.trackingNo());
+        }
         return new TradeDeliveryView(
                 delivery.mode(),
                 delivery.recipientName(),
@@ -845,7 +880,8 @@ public class TradeOrderService {
                         : null,
                 delivery.carrierName(),
                 delivery.trackingNo(),
-                row.shippedAt());
+                row.shippedAt(),
+                summary);
     }
 
     private static String maskPhone(String phone) {

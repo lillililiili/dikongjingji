@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Trade API
-  version: 0.13.0
+  version: 0.14.0
   description: |-
+    0.14.0（2026-12-21，交易 V017）：商城快递订单可读取物流摘要及轨迹。发货后异步订阅，物流签收不改变交易状态。
+    运单号和承运商提交方式兼容旧版。查件只读本站记录，不按页面访问次数调用外部接口。
     0.13.0（2026-12-21，交易 V016）：商城交易规则并入用户协议。新订单核对当前账号对有效用户协议、隐私政策的确认，
     记录用户协议版本。旧请求的 agreementAccepted 不再参与判断。幂等重放返回原订单。
     仅对本单不适用七天无理由退货的商品核对已明确确认的供给 ID，变更后重新预览。
@@ -245,6 +247,68 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/trade/orders/{orderId}/logistics:
+    get:
+      operationId: readMyOrderLogistics
+      summary: 本人已发货商城快递单，按时间从新到旧返回已保存的轨迹
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      responses:
+        "200":
+          description: 运单与物流记录。没有快递记录时仍返回商家发货时间
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderLogistics" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/provider/trade/carriers:
+    get:
+      operationId: listTradeCarriers
+      summary: 商家操作员获取可识别的承运商，发货仍可手填其他承运商
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: 承运商名称
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TradeCarriers" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/trade/logistics/kuaidi100/{subscriptionId}:
+    post:
+      operationId: receiveKuaidi100Push
+      summary: 快递100推送，按独立随机订阅标识查找签名盐，验签并核对承运商与单号
+      security: []
+      parameters:
+        - name: subscriptionId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [param, sign]
+              properties:
+                param: { type: string, maxLength: 131072 }
+                sign: { type: string, pattern: '^[A-F0-9]{32}$' }
+      responses:
+        "200":
+          description: 快递100专用应答，保存成功或重复为 200，拒绝为 500
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [result, returnCode, message]
+                properties:
+                  result: { type: boolean }
+                  returnCode: { type: string, enum: ["200", "500"] }
+                  message: { type: string }
   /api/v1/trade/orders/{orderId}/payments:
     post:
       operationId: launchPayment
@@ -1180,7 +1244,7 @@ components:
     TradeDelivery:
       type: object
       additionalProperties: false
-      required: [mode, recipientName, phoneMasked, recipientPhone, addressLine, pickupPoint, pickupCode, carrierName, trackingNo, shippedAt]
+      required: [mode, recipientName, phoneMasked, recipientPhone, addressLine, pickupPoint, pickupCode, carrierName, trackingNo, shippedAt, logistics]
       properties:
         mode:
           $ref: "#/components/schemas/DeliveryMode"
@@ -1210,6 +1274,55 @@ components:
         shippedAt:
           type: [string, "null"]
           format: date-time
+        logistics:
+          description: 仅本人商城快递已发货订单有摘要，旧版可省略
+          oneOf:
+            - { $ref: "#/components/schemas/LogisticsSummary" }
+            - { type: "null" }
+    TradeCarriers:
+      type: object
+      additionalProperties: false
+      required: [names]
+      properties:
+        names: { type: array, items: { type: string } }
+    LogisticsStage:
+      type: string
+      enum: [SHIPPED, WAITING, COLLECTED, IN_TRANSIT, DELIVERING, READY_FOR_PICKUP, SIGNED, EXCEPTION, RETURNING, RETURNED, UPDATED]
+    LogisticsEvent:
+      type: object
+      additionalProperties: false
+      required: [id, stage, description, occurredAt]
+      properties:
+        id: { type: string, format: uuid }
+        stage: { $ref: "#/components/schemas/LogisticsStage" }
+        description: { type: string }
+        occurredAt: { type: string, format: date-time }
+    LogisticsSummary:
+      type: object
+      additionalProperties: false
+      required: [sync, latest, syncedAt]
+      properties:
+        sync:
+          type: string
+          enum: [PENDING, ACTIVE, FINISHED, FAILED, INVALID, UNSUPPORTED, DISABLED]
+        latest:
+          oneOf:
+            - { $ref: "#/components/schemas/LogisticsEvent" }
+            - { type: "null" }
+        syncedAt: { type: [string, "null"], format: date-time }
+    OrderLogistics:
+      type: object
+      additionalProperties: false
+      required: [orderId, orderNo, merchantId, carrierName, trackingNo, shippedAt, summary, events]
+      properties:
+        orderId: { type: string, format: uuid }
+        orderNo: { type: string }
+        merchantId: { type: string, format: uuid }
+        carrierName: { type: string }
+        trackingNo: { type: string }
+        shippedAt: { type: string, format: date-time }
+        summary: { $ref: "#/components/schemas/LogisticsSummary" }
+        events: { type: array, items: { $ref: "#/components/schemas/LogisticsEvent" } }
     TradeAmounts:
       type: object
       additionalProperties: false

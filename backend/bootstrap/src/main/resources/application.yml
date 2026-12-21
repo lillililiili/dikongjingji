@@ -143,6 +143,10 @@ platform:
 #       APPID（环境变量也可写 TRADE_WECHAT_MCHID / TRADE_WECHAT_APPID），钱全部进这个商户号，每家商家的收款账户都登记成它。
 # 两个 PEM 文件只给服务器上的路径；APIv3 密钥只走环境变量。都不要写进仓库。
 trade:
+  logistics:
+    key: ${TRADE_LOGISTICS_KEY:}
+    callback-base: ${TRADE_LOGISTICS_CALLBACK_BASE:}
+    trial-orders: ${TRADE_LOGISTICS_TRIAL_ORDER_IDS:}
   wechat:
     enabled: ${TRADE_WECHAT_ENABLED:false}
     mode: ${TRADE_WECHAT_MODE:PARTNER}

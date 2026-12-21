@@ -28,6 +28,7 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 import { tradeApi } from '../../data/trade-api-client'
 import { isOpenAftersale } from '../../domain/aftersale'
 import type { TradeOrder } from '../../domain/trade-order'
+import OrderLogisticsCard from './OrderLogisticsCard.vue'
 import TradePartiesCard from '../shared/TradePartiesCard.vue'
 import { aftersaleTerms, goodsParties } from '../shared/trade-parties'
 import { confirmDialog, copyText, coverOfLine } from '../shared/trade-presentation'
@@ -42,6 +43,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   back: []
   login: []
+  logistics: []
   pay: []
   // The order is not a goods order (a paid sign-up): its own page shows it instead.
   elsewhere: [destination: TradeOrderDestination]
@@ -67,7 +69,7 @@ const ACTION_LABELS: Record<TradeOrderAction, string> = {
 const state = ref<DetailState>({ kind: 'loading' })
 const now = ref(Date.now())
 const busy = ref(false)
-const copied = ref<'ORDER' | 'WAYBILL' | 'TXN' | null>(null)
+const copied = ref<'ORDER' | 'TXN' | null>(null)
 let requestVersion = 0
 let timer: ReturnType<typeof setInterval> | null = null
 
@@ -190,11 +192,18 @@ async function runAction(action: TradeOrderAction): Promise<void> {
   }
 }
 
-function copy(kind: 'ORDER' | 'WAYBILL' | 'TXN', text: string | null): void {
+function copy(kind: 'ORDER' | 'TXN', text: string | null): void {
   if (text) copyText(text, () => { copied.value = kind })
 }
 
-watch(() => [props.refreshKey, props.accessToken, props.orderId], () => { void load() }, { immediate: true })
+watch(() => [props.refreshKey, props.accessToken, props.orderId] as const, (current, previous) => {
+  if (current[1] !== previous?.[1] || current[2] !== previous?.[2]) {
+    requestVersion += 1
+    state.value = { kind: 'loading' }
+    copied.value = null
+  }
+  void load()
+}, { immediate: true })
 
 onMounted(() => {
   timer = setInterval(() => { now.value = Date.now() }, 1000)
@@ -240,22 +249,9 @@ onBeforeUnmount(() => {
       <view class="goods-order__body">
         <view class="goods-order__card goods-order__delivery" data-testid="goods-order-delivery">
           <template v-if="delivery.mode === 'EXPRESS'">
-            <view v-if="shipped" class="goods-order__block" data-testid="goods-order-shipment">
-              <image class="goods-order__block-icon" src="/static/images/trade/truck-green-thin.svg" mode="aspectFit" />
-              <view class="goods-order__block-text goods-order__block-text--start">
-                <text class="goods-order__block-title">已发货 · {{ delivery.carrierName }}</text>
-                <text class="goods-order__block-line">运单号 {{ delivery.trackingNo }}</text>
-                <text class="goods-order__block-note">{{ formatTradeTime(delivery.shippedAt as string) }} 发货</text>
-                <button
-                  class="goods-order__waybill"
-                  data-testid="goods-order-copy-waybill"
-                  @click="copy('WAYBILL', delivery.trackingNo)"
-                >
-                  {{ copied === 'WAYBILL' ? '已复制' : '复制单号去承运商查询' }}
-                </button>
-              </view>
-            </view>
-            <view v-if="shipped" class="goods-order__divider" />
+            <OrderLogisticsCard v-if="shipped" :delivery="delivery" @open="emit('logistics')" />
+            <text v-else-if="order.status === 'PAID'" class="goods-order__block-line">商家发货后可在这里查看物流</text>
+            <view v-if="shipped || order.status === 'PAID'" class="goods-order__divider" />
             <view class="goods-order__block">
               <image class="goods-order__block-icon" src="/static/images/trade/location.svg" mode="aspectFit" />
               <view class="goods-order__block-text goods-order__block-text--tight">
@@ -598,10 +594,6 @@ button::after {
   gap: 4px;
 }
 
-.goods-order__block-text--start {
-  align-items: flex-start;
-}
-
 .goods-order__block-text--tight {
   gap: 2px;
 }
@@ -622,20 +614,6 @@ button::after {
   color: #738096;
   font-size: 12px;
   line-height: 17px;
-}
-
-.goods-order__waybill {
-  height: 36px;
-  margin-top: 6px;
-  padding: 0 14px;
-  border: 1px solid #ffd8b8;
-  border-radius: 999px;
-  color: #ba470b;
-  background: #fffaf5;
-  font-size: 13px;
-  line-height: 34px;
-  white-space: nowrap;
-  box-sizing: border-box;
 }
 
 .goods-order__divider {

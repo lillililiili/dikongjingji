@@ -11,6 +11,7 @@ import { TRADE_PREVIEW_ENABLED } from '@/features/trade/application/trade-previe
 import type { TradeOrderTab } from '@/features/trade/domain/trade-order'
 import {
   buildCashierUrl,
+  buildGoodsLogisticsUrl,
   buildGoodsOrderUrl,
   buildGoodsOrdersUrl,
   parseTradeOrderTab,
@@ -24,6 +25,8 @@ const accessToken = ref<string | null>(null)
 const refreshKey = ref(0)
 const reachBottomKey = ref(0)
 const shown = ref(false)
+const sessionKey = ref(0)
+let returningFromLogistics = false
 let pulling = false
 
 function goBack(): void {
@@ -42,6 +45,11 @@ function openOrder(orderId: string): void {
   uni.navigateTo({ url: buildGoodsOrderUrl(orderId) })
 }
 
+function openLogistics(orderId: string): void {
+  returningFromLogistics = true
+  uni.navigateTo({ url: buildGoodsLogisticsUrl(orderId), fail: () => { returningFromLogistics = false } })
+}
+
 function pay(orderId: string): void {
   uni.navigateTo({ url: buildCashierUrl(orderId) })
 }
@@ -58,8 +66,12 @@ onLoad((query) => {
 })
 
 onShow(() => {
-  accessToken.value = getBookingAuthContext().getAccessToken()
-  refreshKey.value += 1
+  const token = getBookingAuthContext().getAccessToken()
+  if (token !== accessToken.value) sessionKey.value += 1
+  // 查件只读，返回时保留已加载的页和滚动位置；切账号必须重新加载。
+  if (!returningFromLogistics || token !== accessToken.value) refreshKey.value += 1
+  returningFromLogistics = false
+  accessToken.value = token
   shown.value = true
 })
 
@@ -80,6 +92,7 @@ onReachBottom(() => {
 <template>
   <TradeOrderListPage
     v-if="TRADE_PREVIEW_ENABLED && shown"
+    :key="sessionKey"
     :access-token="accessToken"
     :refresh-key="refreshKey"
     :reach-bottom-key="reachBottomKey"
@@ -87,6 +100,7 @@ onReachBottom(() => {
     @back="goBack"
     @login="openLogin"
     @open-order="openOrder"
+    @logistics="openLogistics"
     @pay="pay"
     @tab-change="currentTab = $event"
     @loaded="stopPulling"

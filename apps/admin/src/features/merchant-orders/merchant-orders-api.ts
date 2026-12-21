@@ -231,6 +231,9 @@ export function createMerchantOrdersApi(http: ApiClient) {
   const base = '/api/v1/provider/trade/orders'
   const one = (orderId: string) => `${base}/${encodeURIComponent(orderId)}`
   return {
+    carriers(): Promise<{ names: string[] }> {
+      return http.get<{ names: string[] }>('/api/v1/provider/trade/carriers')
+    },
     list(filters: OrderFilters, page: number, size: number): Promise<TradeOrderPage> {
       const { status, deliveryMode } = tabQuery(filters.tab)
       return http.get<TradeOrderPage>(base, { status, deliveryMode, page, size })

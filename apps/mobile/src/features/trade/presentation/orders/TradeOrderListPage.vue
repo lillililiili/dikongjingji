@@ -12,8 +12,9 @@ import {
   listCardActions,
   listCardGoods,
   listCardHint,
-  type TradeOrderAction,
+  type ListAction,
 } from '../../application/order-view'
+import { describeLogistics } from '../../application/logistics-view'
 import { isUnauthorizedFailure, readTradeFailure } from '../../application/start-payment'
 import { createTradeKey } from '../../application/trade-keys'
 import { tradeApi } from '../../data/trade-api-client'
@@ -36,6 +37,7 @@ const emit = defineEmits<{
   back: []
   login: []
   openOrder: [orderId: string]
+  logistics: [orderId: string]
   pay: [orderId: string]
   tabChange: [tab: TradeOrderTab]
   // A reload finished (the host stops the pull-down spinner).
@@ -44,7 +46,8 @@ const emit = defineEmits<{
 
 type ListState = { kind: 'loading' } | { kind: 'ready' } | { kind: 'error' }
 
-const ACTION_LABELS: Record<TradeOrderAction, string> = {
+const ACTION_LABELS: Record<ListAction, string> = {
+  LOGISTICS: '查看物流',
   CANCEL: '取消订单',
   CANCEL_AND_REFUND: '取消订单',
   PAY: '继续支付',
@@ -140,7 +143,11 @@ function chooseTab(next: TradeOrderTab): void {
   void reload()
 }
 
-async function runAction(order: TradeOrder, action: TradeOrderAction): Promise<void> {
+async function runAction(order: TradeOrder, action: ListAction): Promise<void> {
+  if (action === 'LOGISTICS') {
+    emit('logistics', order.orderId)
+    return
+  }
   if (action === 'VIEW') {
     emit('openOrder', order.orderId)
     return
@@ -290,7 +297,7 @@ onBeforeUnmount(() => {
             :disabled="busyOrderId === card.order.orderId"
             @click="runAction(card.order, action)"
           >
-            {{ ACTION_LABELS[action] }}
+            {{ action === 'LOGISTICS' ? describeLogistics(card.order.delivery?.logistics).action : ACTION_LABELS[action] }}
           </button>
         </view>
       </view>

@@ -18,6 +18,7 @@ import MyOrdersPage from '@/features/orders/presentation/MyOrdersPage.vue'
 import MyOrdersUnavailable from '@/features/orders/presentation/MyOrdersUnavailable.vue'
 import { MY_ORDER_SEARCH_PATH } from '@/features/orders/application/my-order-search-route'
 import { TRADE_PREVIEW_ENABLED } from '@/features/trade/application/trade-preview'
+import { GOODS_LOGISTICS_PATH } from '@/features/trade/navigation/trade-routes'
 
 const initialTab = ref<MyOrderTab>('all')
 const initialChip = ref<MyOrderChip | null>(null)
@@ -25,6 +26,8 @@ const accessToken = ref<string | null>(null)
 const refreshKey = ref(0)
 const reachBottomKey = ref(0)
 const shown = ref(false)
+const sessionKey = ref(0)
+let returningFromLogistics = false
 let pulling = false
 
 function goBack(): void {
@@ -41,7 +44,8 @@ function openLogin(): void {
 }
 
 function open(url: string): void {
-  uni.navigateTo({ url })
+  returningFromLogistics = url.startsWith(GOODS_LOGISTICS_PATH + '?')
+  uni.navigateTo({ url, fail: () => { returningFromLogistics = false } })
 }
 
 function stopPulling(): void {
@@ -55,10 +59,13 @@ onLoad((query) => {
   initialChip.value = parseMyOrderChip(query?.status)
 })
 
-// Every return reads the lists again: an order may have been paid, shipped, accepted or refunded.
+// 只读查件返回时保留筛选和已加载的页。其他操作或切换账号仍要重读。
 onShow(() => {
-  accessToken.value = getBookingAuthContext().getAccessToken()
-  refreshKey.value += 1
+  const token = getBookingAuthContext().getAccessToken()
+  if (token !== accessToken.value) sessionKey.value += 1
+  if (!returningFromLogistics || token !== accessToken.value) refreshKey.value += 1
+  returningFromLogistics = false
+  accessToken.value = token
   shown.value = true
 })
 
@@ -79,6 +86,7 @@ onReachBottom(() => {
 <template>
   <MyOrdersPage
     v-if="TRADE_PREVIEW_ENABLED && shown"
+    :key="sessionKey"
     :access-token="accessToken"
     :refresh-key="refreshKey"
     :reach-bottom-key="reachBottomKey"

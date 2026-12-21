@@ -40,6 +40,14 @@ public final class TradeMerchantController {
         this.refunds = refunds;
     }
 
+    public record Carriers(List<String> names) {}
+
+    @GetMapping("/api/v1/provider/trade/carriers")
+    public Carriers carriers(Authentication authentication) {
+        operator(authentication);
+        return new Carriers(TradeLogistics.Carrier.names());
+    }
+
     @GetMapping("/api/v1/provider/trade/orders")
     public TradeOrderPageView list(
             Authentication authentication,

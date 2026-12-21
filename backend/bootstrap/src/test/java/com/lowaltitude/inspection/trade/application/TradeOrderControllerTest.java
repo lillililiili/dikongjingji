@@ -208,7 +208,8 @@ class TradeOrderControllerTest {
                 .andExpect(jsonPath("$.merchant.kind").value("LOCAL_STORE"))
                 .andExpect(jsonPath("$.lines[0].length()").value(9))
                 .andExpect(jsonPath("$.lines[0].coverImage.url").value("https://img.example.com/a.png"))
-                .andExpect(jsonPath("$.delivery.length()").value(10))
+                .andExpect(jsonPath("$.delivery.length()").value(11))
+                .andExpect(jsonPath("$.delivery.logistics").value(nullValue()))
                 .andExpect(jsonPath("$.delivery.phoneMasked").value("138****8000"))
                 // 完整手机号只在商家接口给。
                 .andExpect(jsonPath("$.delivery.recipientPhone").value(nullValue()))
@@ -359,6 +360,16 @@ class TradeOrderControllerTest {
                 .andExpect(header().string("ETag", "\"3\""))
                 .andExpect(jsonPath("$.status").value("PAID"))
                 .andExpect(jsonPath("$.version").value(3));
+    }
+
+    @Test
+    void logisticsChecksTheBuyerFromTheTokenAndDoesNotAcceptAnotherAccount() throws Exception {
+        when(service.readLogistics(SUBJECT, ORDER)).thenThrow(new TradeException(Error.NOT_FOUND));
+        mockMvc.perform(get("/api/v1/trade/orders/{orderId}/logistics", ORDER)
+                        .param("buyerId", UUID.randomUUID().toString()).principal(customer))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("COMMON_NOT_FOUND"));
+        verify(service).readLogistics(SUBJECT, ORDER);
     }
 
     @Test

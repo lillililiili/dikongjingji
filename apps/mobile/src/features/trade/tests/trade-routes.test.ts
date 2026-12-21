@@ -4,6 +4,7 @@ import { normalizeInspectionReturnUrl } from '../../inspection/navigation/inspec
 import {
   GOODS_ORDERS_PATH,
   buildCashierUrl,
+  buildGoodsLogisticsUrl,
   buildGoodsOrderUrl,
   buildGoodsOrdersUrl,
   buildPayResultUrl,
@@ -15,6 +16,9 @@ describe('trade routes', () => {
     expect(buildCashierUrl('o 1')).toBe('/pages/trade/cashier?orderId=o%201')
     expect(buildPayResultUrl('o-1')).toBe('/pages/trade/pay-result?orderId=o-1')
     expect(buildGoodsOrderUrl('o-1')).toBe('/pages/mine/goods-order?orderId=o-1')
+    expect(buildGoodsLogisticsUrl('o 1')).toBe('/pages/mine/goods-logistics?orderId=o%201')
+    expect(normalizeInspectionReturnUrl(buildGoodsLogisticsUrl('o-1'))).toBe('/pages/mine/goods-logistics?orderId=o-1')
+    expect(normalizeInspectionReturnUrl('/pages/mine/goods-logistics?trackingNo=1')).toBe('/pages/home/index')
     expect(buildGoodsOrdersUrl()).toBe('/pages/mine/goods-orders?tab=ALL')
     expect(buildGoodsOrdersUrl('REFUND')).toBe('/pages/mine/goods-orders?tab=REFUND')
   })

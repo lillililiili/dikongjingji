@@ -75,6 +75,11 @@ public final class TradeOrderController {
         return ResponseEntity.ok().eTag(Integer.toString(order.version())).body(order);
     }
 
+    @GetMapping("/api/v1/trade/orders/{orderId}/logistics")
+    public TradeLogistics.Detail logistics(Authentication authentication, @PathVariable UUID orderId) {
+        return service.readLogistics(CustomerAccount.of(authentication), orderId);
+    }
+
     @PostMapping("/api/v1/trade/orders/{orderId}/cancel")
     public ResponseEntity<TradeOrderView> cancel(
             Authentication authentication,

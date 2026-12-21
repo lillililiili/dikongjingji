@@ -1,4 +1,6 @@
-// Mirrors contracts/openapi-trade.yaml (0.7.0; PRO_SERVICE from 0.8.0, COURSE from 0.9.0). Amounts are in fen.
+import type { LogisticsSummary } from './logistics'
+
+// Mirrors contracts/openapi-trade.yaml (0.14.0). Amounts are in fen.
 
 export type TradeOrderStatus =
   | 'PENDING_PAYMENT'
@@ -70,6 +72,7 @@ export interface TradeOrderLine {
 }
 
 export interface TradeDelivery {
+  logistics?: LogisticsSummary | null
   mode: TradeDeliveryMode
   recipientName: string | null
   phoneMasked: string | null

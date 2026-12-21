@@ -398,14 +398,15 @@ describe('我的订单 cards', () => {
     expect(card?.url).toBe('/pages/mine/goods-order?orderId=o-1')
   })
 
-  it('draws a shipped goods card with 查看订单 and 确认收货', () => {
+  it('已发货的商品从次按钮直接查件，确认收货独立操作', () => {
     const card = describeMyOrderCard(goodsItem(paidOrder({
       status: 'SHIPPED',
       delivery: { mode: 'EXPRESS', recipientName: null, phoneMasked: null, addressLine: null, pickupPoint: null, pickupCode: null, carrierName: '示例快递', trackingNo: 'SF1', shippedAt: '2026-11-03T02:24:00Z' },
     })), NOW)
     expect(card?.lines[1]).toEqual({ key: 'hint', text: '11/03 10:24 已发货 · 示例快递', tone: 'SHIPPED' })
     expect(card?.actions.map((action) => [action.label, action.style, action.target.kind]))
-      .toEqual([['查看订单', 'OUTLINE', 'URL'], ['确认收货', 'ACCENT', 'GOODS_RECEIPT']])
+      .toEqual([['查看运单', 'OUTLINE', 'URL'], ['确认收货', 'ACCENT', 'GOODS_RECEIPT']])
+    expect(card?.actions[0]?.target).toMatchObject({ kind: 'URL', url: expect.stringContaining('/pages/mine/goods-logistics?orderId=') })
   })
 
   it('draws a sign-up card: purple tag, participants, the time and place, 查看凭证', () => {

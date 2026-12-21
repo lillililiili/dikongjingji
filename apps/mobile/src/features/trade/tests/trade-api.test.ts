@@ -9,6 +9,15 @@ function recorder(response: unknown) {
 }
 
 describe('trade api', () => {
+  it('物流仅读本人订单，URL 不带手机号、运单号或买家 ID', async () => {
+    const { request, api } = recorder({ events: [] })
+    await api.logistics('token', 'order/test')
+    expect(request).toHaveBeenCalledWith({
+      url: '/api/v1/trade/orders/order%2Ftest/logistics', method: 'GET',
+      headers: { Authorization: 'Bearer token' },
+    })
+  })
+
   it('submits a buy-now order with the expected amount, the address and a trimmed note', async () => {
     const { request, api } = recorder(tradeOrder())
     await api.submit('token', {
@@ -142,6 +151,7 @@ describe('trade api', () => {
       carrierName: null,
       trackingNo: null,
       shippedAt: null,
+      logistics: null,
     })
     expect(JSON.stringify(order)).not.toContain('13800002026')
     // An older server sends no close reason.

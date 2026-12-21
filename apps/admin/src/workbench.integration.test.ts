@@ -81,6 +81,9 @@ function fakeBackend(me: typeof MERCHANT_ME) {
       return json(401, { code: 'COMMON_UNAUTHORIZED', message: 'login required', traceId: 't-401' })
     }
     if (method === 'GET' && path === '/api/v1/auth/me') return json(200, me)
+    if (method === 'GET' && path === '/api/v1/provider/trade/carriers') {
+      return json(200, { names: ['顺丰速运', '圆通速递'] })
+    }
     if (method === 'GET' && path === '/api/v1/provider/trade/orders') {
       const items = shipped ? [] : [paidOrder(3)]
       return json(200, { page: 1, size: 20, total: items.length, hasMore: false, items })

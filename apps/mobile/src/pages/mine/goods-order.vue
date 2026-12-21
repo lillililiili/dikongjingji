@@ -9,7 +9,7 @@ import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspec
 import { TRADE_PREVIEW_ENABLED } from '@/features/trade/application/trade-preview'
 import { goBackOr } from '@/features/trade/navigation/trade-navigation'
 import { buildAftersaleApplyUrl, buildAftersaleDetailUrl } from '@/features/trade/navigation/aftersale-routes'
-import { buildCashierUrl, buildGoodsOrderUrl, buildGoodsOrdersUrl } from '@/features/trade/navigation/trade-routes'
+import { buildCashierUrl, buildGoodsLogisticsUrl, buildGoodsOrderUrl, buildGoodsOrdersUrl } from '@/features/trade/navigation/trade-routes'
 import TradeOrderDetailPage from '@/features/trade/presentation/order/TradeOrderDetailPage.vue'
 import TradeUnavailable from '@/features/trade/presentation/shared/TradeUnavailable.vue'
 
@@ -44,6 +44,10 @@ function pay(): void {
   uni.navigateTo({ url: buildCashierUrl(orderId.value) })
 }
 
+function openLogistics(): void {
+  uni.navigateTo({ url: buildGoodsLogisticsUrl(orderId.value) })
+}
+
 function applyAftersale(): void {
   uni.navigateTo({ url: buildAftersaleApplyUrl(orderId.value) })
 }
@@ -72,6 +76,7 @@ onShow(() => {
     @back="goBack"
     @login="openLogin"
     @pay="pay"
+    @logistics="openLogistics"
     @elsewhere="openElsewhere"
     @apply-aftersale="applyAftersale"
     @open-aftersale="openAftersale"

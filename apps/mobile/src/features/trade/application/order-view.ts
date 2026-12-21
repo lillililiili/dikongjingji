@@ -209,9 +209,14 @@ export type TradeOrderAction =
   | 'CONFIRM_RECEIPT'
   | 'VIEW'
 
-export function listCardActions(order: TradeOrder, now: number): TradeOrderAction[] {
+export type ListAction = TradeOrderAction | 'LOGISTICS'
+
+export function listCardActions(order: TradeOrder, now: number): ListAction[] {
   if (canPay(order, now)) return ['CANCEL', 'PAY']
-  if (order.status === 'SHIPPED') return ['VIEW', 'CONFIRM_RECEIPT']
+  if (order.status === 'SHIPPED') {
+    const express = order.delivery?.mode === 'EXPRESS' && order.delivery.shippedAt && order.delivery.trackingNo
+    return [express ? 'LOGISTICS' : 'VIEW', 'CONFIRM_RECEIPT']
+  }
   return ['VIEW']
 }
 
@@ -233,6 +238,11 @@ export function listCardHint(order: TradeOrder, now: number): TradeCardHint | nu
     return { kind: 'COUNTDOWN', text: `剩 ${formatCountdown(paymentRemainingMs(order, now))} 未支付将自动取消` }
   }
   if (order.status === 'SHIPPED' && order.delivery?.shippedAt) {
+    const latest = order.delivery.logistics?.latest
+    if (latest) {
+      const prefix = order.delivery.logistics?.sync === 'FAILED' ? '更新失败 · ' : ''
+      return { kind: 'SHIPPED', text: `${prefix}${formatTradeTime(latest.occurredAt)} ${latest.description}` }
+    }
     const carrier = order.delivery.carrierName ? ` · ${order.delivery.carrierName}` : ''
     return { kind: 'SHIPPED', text: `${formatTradeTime(order.delivery.shippedAt)} 已发货${carrier}` }
   }

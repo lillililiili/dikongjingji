@@ -1293,6 +1293,13 @@ class TradeOrderServiceTest {
         assertThat(mapper.calls).contains("lockMerchantOrder");
         // 买家看到物流，看不到完整手机号。
         assertThat(service.read(BUYER, orderId).delivery().trackingNo()).isEqualTo("SF1234567890");
+        var logistics = service.readLogistics(BUYER, orderId);
+        assertThat(logistics.trackingNo()).isEqualTo("SF1234567890");
+        assertThat(logistics.events()).isEmpty();
+        assertThat(logistics.summary().sync()).isEqualTo(TradeLogistics.Sync.DISABLED);
+        assertThat(shipped.delivery().logistics()).isNull();
+        assertRefused(() -> service.readLogistics(OTHER_BUYER, orderId), Error.NOT_FOUND);
+        assertRefused(() -> service.readLogistics(BUYER, mapper.seed(BUYER, TradeOrderStatus.PAID, NOW)), Error.NOT_FOUND);
         assertThat(service.read(BUYER, orderId).delivery().recipientPhone()).isNull();
     }
 

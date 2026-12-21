@@ -93,6 +93,13 @@ describe('商城订单接口', () => {
     expect(fetchImpl.mock.calls[1]![0]).toBe('/api/v1/provider/trade/orders?page=1&size=10')
   })
 
+  it('发货建议取自商家端承运商目录，仍可手填目录外名称', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () => jsonResponse(200, { names: ['顺丰速运'] }))
+    expect(await apiWith(fetchImpl).carriers()).toEqual({ names: ['顺丰速运'] })
+    expect(fetchImpl.mock.calls[0]![0]).toBe('/api/v1/provider/trade/carriers')
+    expect(shipmentError('其他承运商', 'TEST123')).toBeNull()
+  })
+
   it('发货、核销带幂等键和订单版本；退款只带幂等键，文字去掉首尾空白', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockImplementation(async () => jsonResponse(200, order()))
     const api = apiWith(fetchImpl)

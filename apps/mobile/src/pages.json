@@ -185,6 +185,13 @@
       }
     },
     {
+      "path": "pages/mine/goods-logistics",
+      "style": {
+        "navigationBarTitleText": "物流详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
       "path": "pages/trade/aftersale-apply",
       "style": {
         "navigationBarTitleText": "申请售后",

@@ -176,8 +176,16 @@ test.describe('商品订单与支付', () => {
     await expect(page.getByTestId('goods-order-status-title')).toHaveText('已发货')
     const autoReceipt = beijingShortTime(new Date(new Date(shipped.delivery.shippedAt as string).getTime() + 10 * 86_400_000).toISOString())
     await expect(page.getByTestId('goods-order-status-line')).toHaveText(`${autoReceipt} 将自动确认收货（发货 10 天后）`)
-    await expect(page.getByTestId('goods-order-shipment')).toContainText('已发货 · 示例快递')
-    await expect(page.getByTestId('goods-order-shipment')).toContainText('运单号 SF2026111800001')
+    const shipment = page.getByTestId('goods-order-shipment')
+    await expect(shipment).toContainText('示例快递')
+    await expect(shipment).toContainText('尾号 0001')
+    await expect(shipment).not.toContainText('SF2026111800001')
+    await expect(shipment).toContainText('查看运单')
+    await shipment.click()
+    await expect(page.getByTestId('goods-logistics')).toContainText('SF2026111800001')
+    await expect(page.getByTestId('logistics-timeline')).toContainText('商家已发货')
+    await expect(page.getByTestId('logistics-timeline')).not.toContainText('已揽收')
+    await page.getByTestId('logistics-back').click()
     await expect(page.getByTestId('goods-order-action-cancel_and_refund')).toHaveCount(0)
 
     await page.getByTestId('goods-order-action-confirm_receipt').click()
@@ -192,6 +200,95 @@ test.describe('商品订单与支付', () => {
     await expect(card.getByTestId('goods-order-status')).toHaveText('已完成')
     await expect(card.getByTestId('goods-order-amount')).toHaveText('¥1,299')
     await expect(card).toContainText(new RegExp(`${KIT_SKU} × 1 · 快递配送`))
+  })
+
+  test('TRD-009 订单物流归属、站内查件、失败保留及三个屏宽', async ({ page, request }) => {
+    test.setTimeout(120_000)
+    const addressId = await addAddressByApi(request, buyer)
+    const order = await submitOrderByApi(request, buyer, { offer: KIT_FACTORY, mode: 'EXPRESS', payableMinor: KIT_PRICE, addressId })
+    const url = `${API}/api/v1/trade/orders/${order.orderId}`
+    const logistics = url + '/logistics'
+    expect((await request.get(logistics)).status()).toBe(401)
+    expect((await request.get(logistics, { headers: buyer.headers })).status()).toBe(404)
+    await payByApi(request, buyer, order.orderId)
+    const paid = await readOrderByApi(request, buyer, order.orderId)
+    const carriers = await request.get(API + '/api/v1/provider/trade/carriers', { headers: merchant.headers })
+    expect((await carriers.json()).names).toContain('顺丰速运')
+    const shipped = await request.post(API + '/api/v1/provider/trade/orders/' + order.orderId + '/shipment', {
+      headers: { ...merchant.headers, 'Idempotency-Key': order.orderId, 'If-Match': `"${paid.version}"` },
+      data: { carrierName: '顺丰速运', trackingNo: 'SFTEST00001030' },
+    })
+    expect(shipped.status()).toBe(200)
+    const original = await (await request.get(url, { headers: buyer.headers })).json()
+    const waybill = await (await request.get(logistics, { headers: buyer.headers })).json()
+    expect(waybill).toMatchObject({ trackingNo: 'SFTEST00001030', summary: { sync: 'DISABLED' }, events: [] })
+    expect(waybill).not.toHaveProperty('recipientPhone')
+    expect(waybill).not.toHaveProperty('addressLine')
+    const callback = await request.post(API + '/api/v1/trade/logistics/kuaidi100/' + order.orderId, {
+      form: { param: '{}', sign: '0'.repeat(32) },
+    })
+    expect(await callback.json()).toMatchObject({ result: false })
+    await signIn(page, buyer)
+    await page.goto('/#/pages/mine/goods-orders?tab=TO_RECEIVE')
+    await page.getByTestId('goods-order-action-logistics').click()
+    await expect(page.getByTestId('logistics-timeline')).toContainText('商家已发货')
+    await page.getByTestId('logistics-back').click()
+    await expect(page.getByTestId('goods-order-action-confirm_receipt')).toBeVisible()
+    await page.goto('/#/pages/mine/orders?tab=goods')
+    const merged = page.getByTestId(`my-order-goods-${order.orderId}`)
+    await merged.getByTestId('my-order-action-logistics').click()
+    await expect(page.getByTestId('goods-logistics')).toContainText(waybill.trackingNo)
+    await page.getByTestId('logistics-back').click()
+    await expect(merged.getByTestId('my-order-action-receipt')).toBeVisible()
+
+    // 仅在浏览器测试里补充脱敏后的快递扫描。开户前不向第三方发送订单。
+    const event = (id: string, stage: string, time: string, description: string) => ({
+      id, stage, description, occurredAt: '2026-12-21T' + time + ':00+08:00',
+    })
+    const events = [
+      event('s3', 'IN_TRANSIT', '18:26', '快件已到达山东省济南市'),
+      event('s2', 'IN_TRANSIT', '15:08', '快件已离开山东省东营市'),
+      event('s1', 'COLLECTED', '14:32', '快递公司已揽收'),
+    ]
+    const summary = { sync: 'ACTIVE', latest: events[0], syncedAt: '2026-12-21T18:32:00+08:00' }
+    const shippedAt = '2026-12-21T13:44:00+08:00'
+    const delivery = { ...original.delivery, shippedAt, logistics: summary }
+    let fail = false
+    await page.route('**/api/v1/trade/orders/' + order.orderId, route => route.fulfill({ json: { ...original, delivery } }))
+    await page.route('**/api/v1/trade/orders/' + order.orderId + '/logistics', route => fail
+      ? route.fulfill({ status: 503, json: { message: '服务暂时不可用' } })
+      : route.fulfill({ json: { ...waybill, shippedAt, summary, events } }))
+    const output = resolve(__dirname, '../../../.runtime/order-logistics/shots')
+    mkdirSync(output, { recursive: true })
+    for (const width of [320, 375, 430]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto(`/?width=${width}#/pages/mine/goods-order?orderId=${order.orderId}`)
+      const card = page.getByTestId('goods-order-shipment')
+      await expect(card).toContainText('快件已到达山东省济南市')
+      await expect(card).toContainText('查看物流')
+      await expect(card).not.toContainText(waybill.trackingNo)
+      await assertNoHorizontalOverflow(page)
+      await page.screenshot({ path: resolve(output, `order-${width}.png`) })
+      await card.click()
+      await expect(page.getByTestId('logistics-timeline')).toContainText('快递公司已揽收')
+      await expect(page.getByTestId('goods-logistics')).toContainText(waybill.trackingNo)
+      await assertNoHorizontalOverflow(page)
+      await page.screenshot({ path: resolve(output, `logistics-${width}.png`) })
+    }
+    fail = true
+    await page.getByTestId('logistics-refresh').click()
+    await expect(page.getByTestId('goods-logistics')).toContainText('已保留上次记录')
+    await expect(page.getByTestId('logistics-timeline')).toContainText('济南市')
+    fail = false
+    await page.getByTestId('logistics-refresh').click()
+    await expect(page.getByTestId('goods-logistics')).not.toContainText('已保留上次记录')
+    await page.setViewportSize({ width: 320, height: 740 })
+    waybill.trackingNo = 'SF' + '9'.repeat(38)
+    await page.getByTestId('logistics-refresh').click()
+    await expect(page.getByTestId('goods-logistics')).toContainText(waybill.trackingNo)
+    await assertNoHorizontalOverflow(page)
+    await page.getByTestId('logistics-back').click()
+    await expect(page.getByTestId('goods-order-action-confirm_receipt')).toBeVisible()
   })
 
   test('TRD-002 待付款的订单在列表里取消：确认后关闭，待付款页签变空', async ({ page, request }) => {

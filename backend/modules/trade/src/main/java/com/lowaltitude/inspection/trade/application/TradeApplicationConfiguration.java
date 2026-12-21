@@ -2,7 +2,11 @@ package com.lowaltitude.inspection.trade.application;
 
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.util.Set;
+import java.util.UUID;
 
+import com.lowaltitude.inspection.trade.infrastructure.kuaidi100.Kuaidi100Client;
+import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeLogisticsMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeOrderMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradePaymentMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeReconciliationMapper;
@@ -10,6 +14,7 @@ import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeRefundMa
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeSourceMapper;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -83,13 +88,24 @@ public class TradeApplicationConfiguration {
     }
 
     @Bean
+    TradeLogisticsService tradeLogisticsService(
+            TradeLogisticsMapper mapper,
+            @Value("${trade.logistics.key:}") String key,
+            @Value("${trade.logistics.callback-base:}") String callbackBase,
+            @Value("${trade.logistics.trial-orders:}") Set<UUID> trialOrders
+    ) {
+        return new TradeLogisticsService(mapper, new Kuaidi100Client(key, callbackBase), trialOrders, Clock.systemUTC());
+    }
+
+    @Bean
     TradeOrderService tradeOrderService(
             TradeOrderMapper mapper,
             TradeCheckoutPort checkout,
             TradeSourceEvents events,
             TradeBuyerEvents buyerEvents,
             TradeCompletionEvents completions,
-            ObjectProvider<TradePayerPort> payers
+            ObjectProvider<TradePayerPort> payers,
+            TradeLogisticsService logistics
     ) {
         SecureRandom random = new SecureRandom();
         return new TradeOrderService(
@@ -101,7 +117,7 @@ public class TradeApplicationConfiguration {
                 buyerEvents,
                 completions,
                 // 付款主体由启动模块接到身份模块（S5-7）；没接时一律个人。
-                payers.getIfAvailable(TradePayerPort::personal));
+                payers.getIfAvailable(TradePayerPort::personal), logistics);
     }
 
     @Bean

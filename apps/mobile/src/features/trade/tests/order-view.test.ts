@@ -113,7 +113,7 @@ describe('order states', () => {
 describe('order buttons', () => {
   it('offers cancel and pay while unpaid, receipt once shipped, else just a look', () => {
     expect(listCardActions(tradeOrder(), NOW)).toEqual(['CANCEL', 'PAY'])
-    expect(listCardActions(shippedOrder(), NOW)).toEqual(['VIEW', 'CONFIRM_RECEIPT'])
+    expect(listCardActions(shippedOrder(), NOW)).toEqual(['LOGISTICS', 'CONFIRM_RECEIPT'])
     expect(listCardActions(paidOrder(), NOW)).toEqual(['VIEW'])
     expect(listCardActions(tradeOrder(), Date.parse('2026-11-18T03:00:00Z'))).toEqual(['VIEW'])
   })

@@ -4,6 +4,11 @@ export const TRADE_CASHIER_PATH = '/pages/trade/cashier'
 export const TRADE_PAY_RESULT_PATH = '/pages/trade/pay-result'
 export const GOODS_ORDERS_PATH = '/pages/mine/goods-orders'
 export const GOODS_ORDER_PATH = '/pages/mine/goods-order'
+export const GOODS_LOGISTICS_PATH = '/pages/mine/goods-logistics'
+
+export function buildGoodsLogisticsUrl(orderId: string): string {
+  return `${GOODS_LOGISTICS_PATH}?orderId=${encodeURIComponent(orderId)}`
+}
 
 // Only the order id travels; every page reads the order from the server again.
 export function buildCashierUrl(orderId: string): string {

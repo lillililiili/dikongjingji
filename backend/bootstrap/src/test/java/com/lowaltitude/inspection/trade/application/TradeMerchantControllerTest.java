@@ -236,7 +236,8 @@ class TradeMerchantControllerTest {
                 .andExpect(header().string("ETag", "\"3\""))
                 .andExpect(jsonPath("$.status").value("SHIPPED"))
                 .andExpect(jsonPath("$.version").value(3))
-                .andExpect(jsonPath("$.delivery.length()").value(10))
+                .andExpect(jsonPath("$.delivery.length()").value(11))
+                .andExpect(jsonPath("$.delivery.logistics").value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.delivery.recipientPhone").value("13800138000"));
 
         verify(orders).ship(MERCHANT, OPERATOR, ORDER, 2, "顺丰速运", "SF1234567890");

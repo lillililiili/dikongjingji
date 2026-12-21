@@ -46,7 +46,8 @@ import {
   type TradeStatusTone,
 } from '../../trade/application/order-view'
 import type { TradeOrder } from '../../trade/domain/trade-order'
-import { buildCashierUrl, buildGoodsOrderUrl } from '../../trade/navigation/trade-routes'
+import { buildCashierUrl, buildGoodsLogisticsUrl, buildGoodsOrderUrl } from '../../trade/navigation/trade-routes'
+import { describeLogistics } from '../../trade/application/logistics-view'
 import type { MyOrderItem } from './my-order-sources'
 
 /**
@@ -127,6 +128,11 @@ function goodsCard(order: TradeOrder, now: number): MyOrderCardView {
         return { key: 'pay', label: '继续支付', style: 'PRIMARY', target: { kind: 'URL', url: buildCashierUrl(order.orderId) } }
       case 'CONFIRM_RECEIPT':
         return { key: 'receipt', label: '确认收货', style: 'ACCENT', target: { kind: 'GOODS_RECEIPT' } }
+      case 'LOGISTICS':
+        return {
+          key: 'logistics', label: describeLogistics(order.delivery?.logistics).action, style: 'OUTLINE',
+          target: { kind: 'URL', url: buildGoodsLogisticsUrl(order.orderId) },
+        }
       case 'VIEW':
         return { key: 'view', label: '查看订单', style: 'OUTLINE', target: { kind: 'URL', url: detail } }
     }

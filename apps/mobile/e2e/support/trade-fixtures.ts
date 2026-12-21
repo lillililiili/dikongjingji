@@ -105,6 +105,8 @@ export function purgeBuyerOrders(): void {
     DELETE FROM trade_state_transition WHERE order_id IN (SELECT id FROM e2e_orders);
     DELETE FROM trade_refund WHERE order_id IN (SELECT id FROM e2e_orders);
     DELETE FROM trade_payment WHERE order_id IN (SELECT id FROM e2e_orders);
+    DELETE FROM trade_logistics_event WHERE order_id IN (SELECT id FROM e2e_orders);
+    DELETE FROM trade_logistics WHERE order_id IN (SELECT id FROM e2e_orders);
     DELETE FROM trade_order_delivery WHERE order_id IN (SELECT id FROM e2e_orders);
     DELETE FROM trade_order_line WHERE order_id IN (SELECT id FROM e2e_orders);
     DELETE FROM trade_order WHERE id IN (SELECT id FROM e2e_orders);

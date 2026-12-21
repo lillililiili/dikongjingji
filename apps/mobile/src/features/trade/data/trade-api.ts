@@ -1,4 +1,5 @@
 import { businessImage } from '../../../shared/http/business-media'
+import type { OrderLogistics } from '../domain/logistics'
 import {
   TRADE_CLOSE_REASONS,
   TRADE_ORDER_SOURCES,
@@ -33,6 +34,7 @@ export interface TradeApi {
   submit(accessToken: string, input: SubmitOrderInput, idempotencyKey: string): Promise<TradeOrder>
   list(accessToken: string, tab: TradeOrderTab, page: number, size: number): Promise<TradeOrderPage>
   read(accessToken: string, orderId: string): Promise<TradeOrder>
+  logistics(accessToken: string, orderId: string): Promise<OrderLogistics>
   launchPayment(accessToken: string, orderId: string, idempotencyKey: string): Promise<PaymentLaunch>
   checkPayment(accessToken: string, orderId: string): Promise<TradeOrder>
   cancel(accessToken: string, orderId: string, command: TradeCommand): Promise<TradeOrder>
@@ -122,6 +124,13 @@ export function createTradeApi(request: TradeRequest): TradeApi {
         method: 'GET',
         headers: auth(accessToken),
       }))
+    },
+    logistics(accessToken, orderId) {
+      return request<OrderLogistics>({
+        url: `${orderUrl(orderId)}/logistics`,
+        method: 'GET',
+        headers: auth(accessToken),
+      })
     },
     async launchPayment(accessToken, orderId, idempotencyKey) {
       const dto = await request<PaymentLaunch>({
@@ -250,6 +259,7 @@ function toDelivery(delivery: Partial<TradeDelivery> & Pick<TradeDelivery, 'mode
     carrierName: delivery.carrierName ?? null,
     trackingNo: delivery.trackingNo ?? null,
     shippedAt: delivery.shippedAt ?? null,
+    logistics: delivery.logistics ?? null,
   }
 }
 

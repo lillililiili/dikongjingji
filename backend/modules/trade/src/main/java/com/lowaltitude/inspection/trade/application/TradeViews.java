@@ -142,8 +142,15 @@ public final class TradeViews {
             String pickupCode,
             String carrierName,
             String trackingNo,
-            Instant shippedAt
+            Instant shippedAt,
+            TradeLogistics.Summary logistics
     ) {
+        public TradeDeliveryView(String mode, String recipientName, String phoneMasked, String recipientPhone,
+                                 String addressLine, String pickupPoint, String pickupCode, String carrierName,
+                                 String trackingNo, Instant shippedAt) {
+            this(mode, recipientName, phoneMasked, recipientPhone, addressLine, pickupPoint, pickupCode,
+                    carrierName, trackingNo, shippedAt, null);
+        }
     }
 
     public record TradeAmountsView(

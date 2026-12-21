@@ -85,6 +85,8 @@ class TradeOpenApiContractTest {
             Map.entry("POST /api/v1/trade/orders", "submitOrder"),
             Map.entry("GET /api/v1/trade/orders", "listMyOrders"),
             Map.entry("GET /api/v1/trade/orders/{orderId}", "readMyOrder"),
+            Map.entry("GET /api/v1/trade/orders/{orderId}/logistics", "readMyOrderLogistics"),
+            Map.entry("GET /api/v1/provider/trade/carriers", "listTradeCarriers"),
             Map.entry("POST /api/v1/trade/orders/{orderId}/cancel", "cancelMyOrder"),
             Map.entry("POST /api/v1/trade/orders/{orderId}/payments", "launchPayment"),
             Map.entry("POST /api/v1/trade/orders/{orderId}/payment-check", "checkPayment"),
@@ -117,6 +119,10 @@ class TradeOpenApiContractTest {
             Map.entry("MediaAsset", TradeMediaView.class),
             Map.entry("TradeOrderLine", TradeOrderLineView.class),
             Map.entry("TradeDelivery", TradeDeliveryView.class),
+            Map.entry("TradeCarriers", TradeMerchantController.Carriers.class),
+            Map.entry("OrderLogistics", TradeLogistics.Detail.class),
+            Map.entry("LogisticsEvent", TradeLogistics.Event.class),
+            Map.entry("LogisticsSummary", TradeLogistics.Summary.class),
             Map.entry("TradeAmounts", TradeAmountsView.class),
             Map.entry("TradeRefund", TradeRefundView.class),
             Map.entry("TradeOrderPage", TradeOrderPageView.class),
@@ -166,7 +172,7 @@ class TradeOpenApiContractTest {
         // 0.11.0：标价实物购买按供给预占可售数。
         // 0.12.0（2026-12-02）：退款到账回补库存、收回赠课、业务来源订单完结（接口不变）。
         // 0.12.1（2026-12-03）：普通商户直连模式，只加自检项 MODE。
-        assertThat(map(root.get("info")).get("version")).isEqualTo("0.13.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("0.14.0");
         Map<?, ?> report = map(map(map(root.get("components")).get("schemas")).get("Reconciliation"));
         assertThat(map(map(report.get("properties")).get("importedAt")).get("type"))
                 .isEqualTo(List.of("string", "null"));
@@ -204,6 +210,9 @@ class TradeOpenApiContractTest {
         Set<String> rest = new TreeSet<>(declared.values());
         rest.removeAll(IMPLEMENTED.values());
         rest.remove("receiveWechatNotification");
+        assertThat(declared.get("POST /api/v1/trade/logistics/kuaidi100/{subscriptionId}"))
+                .isEqualTo("receiveKuaidi100Push");
+        rest.remove("receiveKuaidi100Push");
         assertThat(rest).containsExactlyInAnyOrderElementsOf(PENDING);
     }
 
@@ -472,6 +481,8 @@ class TradeOpenApiContractTest {
                     if (element.isRecord()) {
                         assertThat(items.get("$ref")).as(field + " items")
                                 .isEqualTo(SCHEMA_PREFIX + schemaOf(SCHEMA_RECORDS, element));
+                    } else if (element == String.class) {
+                        assertThat(items.get("type")).as(field + " items").isEqualTo("string");
                     } else {
                         assertThat(items.get("format")).as(field + " items").isEqualTo("uuid");
                     }
@@ -484,6 +495,11 @@ class TradeOpenApiContractTest {
     void enumValuesMatchTheJavaSide() {
         Map<String, Object> schemas = schemas();
 
+        assertThat(enumOf("LogisticsStage")).containsExactlyElementsOf(
+                Arrays.stream(TradeLogistics.Stage.values()).map(Enum::name).toList());
+        var summary = map(map(schemas.get("LogisticsSummary")).get("properties"));
+        assertThat(strings(map(summary.get("sync")).get("enum"))).containsExactlyElementsOf(
+                Arrays.stream(TradeLogistics.Sync.values()).map(Enum::name).toList());
         assertThat(enumOf("TradeOrderStatus")).containsExactlyElementsOf(
                 Arrays.stream(TradeOrderStatus.values()).map(Enum::name).toList());
         assertThat(enumOf("MerchantKind")).containsExactlyElementsOf(

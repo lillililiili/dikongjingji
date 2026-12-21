@@ -176,6 +176,8 @@ public class SecurityConfiguration {
                                 "/api/v1/system-notices/*").permitAll()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/platform/cities/*/search-selections").permitAll()
+                        // 只公开订阅回调的 POST，按订阅盐验签；买家物流读取沿用登录与订单归属检查。
+                        .requestMatchers(HttpMethod.POST, "/api/v1/trade/logistics/kuaidi100/*").permitAll()
                         // 微信支付回调：不登录，靠微信支付公钥验签（TradeWechatNotificationController）。
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/trade/channels/wechat/notifications").permitAll()
