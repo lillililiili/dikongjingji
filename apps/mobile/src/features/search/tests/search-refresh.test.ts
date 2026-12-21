@@ -5,14 +5,18 @@ import * as Vue from 'vue'
 
 import searchIndexHostSource from '../../../pages/search/index.vue?raw'
 import searchResultsHostSource from '../../../pages/search/results.vue?raw'
+import { pageSearchKeyword } from '../../../shared/search/page-search-keyword'
 import * as contentView from '../../content/application/content-view'
 import * as discoverFeed from '../../content/application/discover-feed'
 import * as videoView from '../../content/application/video-view'
 import * as contentRoutes from '../../content/navigation/content-routes'
 import { CITY, articleCard } from '../../content/tests/content-fixtures'
+import { buildPortalSearchUrl } from '../../inspection/application/portal/build-portal-navigation'
+import { searchCityOrDefault } from '../application/search-city'
 import * as searchView from '../application/search-view'
 import * as searchDomain from '../domain/search'
 import type { SearchResult } from '../domain/search'
+import * as searchRoutes from '../navigation/search-routes'
 import discoverResultsSource from '../presentation/DiscoverSearchResults.vue?raw'
 import searchResultsSource from '../presentation/SearchResultsPage.vue?raw'
 
@@ -33,6 +37,29 @@ describe('搜索结果页返回静默刷新（移除已下线图文）', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('passes the original App service search to 到巡检服务目录里筛选', () => {
+    const navigateTo = vi.fn()
+    vi.stubGlobal('uni', { navigateTo })
+    const onLoad = vi.fn()
+    const setup = compileSfcSetup(searchResultsHostSource, 'results.vue', {
+      vue: Vue,
+      '@dcloudio/uni-app': { onLoad, onShow: vi.fn() },
+      '@/shared/city/state/current-city': { useCurrentCityStore: () => ({ currentCity: { code: CITY } }) },
+      '@/shared/search/page-search-keyword': { pageSearchKeyword },
+      '@/features/search/application/search-city': { searchCityOrDefault },
+      '@/features/search/application/search-preview': { SEARCH_PREVIEW_ENABLED: true },
+      '@/features/search/navigation/search-routes': searchRoutes,
+      '@/features/mall/application/mall-preview': { MALL_PREVIEW_ENABLED: true },
+      '@/features/inspection/application/portal/build-portal-navigation': { buildPortalSearchUrl },
+    })
+    const page = setup({}, { expose: vi.fn() }) as { openChannel(scope: 'SERVICE'): void }
+    const route = searchRoutes.buildSearchResultsUrl('机器狗', 'SERVICE')
+    const query = Object.fromEntries(route.split('?')[1].split('&').map(pair => pair.split('=')))
+    onLoad.mock.calls[0][0](query)
+    page.openChannel('SERVICE')
+    expect(navigateTo).toHaveBeenCalledWith({ url: buildPortalSearchUrl(CITY, '机器狗') })
   })
 
   it('DiscoverSearchResults silently refreshes on return without flashing loading and drops offlined articles', async () => {

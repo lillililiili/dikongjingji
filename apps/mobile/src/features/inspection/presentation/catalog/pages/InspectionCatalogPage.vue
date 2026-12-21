@@ -147,6 +147,7 @@ import type {
 } from '@/shared/city/domain/city-directory'
 import CitySelectionSheet from '@/shared/city/presentation/CitySelectionSheet.vue'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
+import { pageSearchKeyword } from '@/shared/search/page-search-keyword'
 
 import { locateCatalogPosition } from '../../../data/catalog/uni-catalog-position'
 import {
@@ -157,6 +158,7 @@ import type {
   ActionResult,
   InspectionHostActionPort,
 } from '../../../application/ports/inspection-host-action-port'
+import { INSPECTION_CATALOG_PATH } from '../../../navigation/inspection-routes'
 import CatalogFilterSheet from '../components/CatalogFilterSheet.vue'
 import CatalogHeader from '../components/CatalogHeader.vue'
 import CatalogToolbar from '../components/CatalogToolbar.vue'
@@ -180,7 +182,7 @@ import {
   type InspectionCatalogContent,
 } from '../model/inspection-catalog'
 
-interface CatalogRouteQuery {
+type CatalogRouteQuery = {
   cityCode?: string
   categoryCode?: string
   keyword?: string
@@ -321,7 +323,7 @@ onUnmounted(catalogCityController.cancelRelocation)
 
 onLoad((routeQuery: CatalogRouteQuery | undefined) => {
   query.value = normalizeCatalogQuery({
-    keyword: routeQuery?.keyword,
+    keyword: pageSearchKeyword(routeQuery, INSPECTION_CATALOG_PATH),
     category: routeQuery?.categoryCode,
     sort: routeQuery?.sort,
   })

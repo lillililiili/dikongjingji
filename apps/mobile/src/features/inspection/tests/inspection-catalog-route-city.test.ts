@@ -11,6 +11,10 @@ import {
   type PlatformCity,
 } from '../../../shared/city/domain/city-directory'
 import { useCurrentCityStore } from '../../../shared/city/state/current-city'
+import { pageSearchKeyword } from '../../../shared/search/page-search-keyword'
+import { buildPortalSearchUrl } from '../application/portal/build-portal-navigation'
+import { createInspectionCatalogApi, type CatalogSearchInput } from '../data/catalog/inspection-catalog-api'
+import { INSPECTION_CATALOG_PATH } from '../navigation/inspection-routes'
 import * as catalogModel from '../presentation/catalog/model/inspection-catalog'
 import type { InspectionCatalogContent } from '../presentation/catalog/model/inspection-catalog'
 import catalogPageSource from '../presentation/catalog/pages/InspectionCatalogPage.vue?raw'
@@ -18,9 +22,11 @@ import catalogPageSource from '../presentation/catalog/pages/InspectionCatalogPa
 interface CatalogRouteQuery {
   cityCode?: string
   categoryCode?: string
+  keyword?: string
 }
 
 interface CatalogPageBindings {
+  keywordInput: Ref<string>
   loadError: Ref<string>
   isLoading: Ref<boolean>
   content: Ref<InspectionCatalogContent>
@@ -84,6 +90,7 @@ function flushPromises(): Promise<void> {
 function mountCatalogPage(api: {
   loadDirectory: () => Promise<CityDirectory>
   loadCatalog: (cityCode: string, sort: string) => Promise<InspectionCatalogContent>
+  searchServices?: (input: CatalogSearchInput) => Promise<InspectionCatalogContent>
 }): {
   bindings: CatalogPageBindings
   load(query: CatalogRouteQuery): void
@@ -106,6 +113,8 @@ function mountCatalogPage(api: {
   const testRequire = (request: string): unknown => {
     if (request === 'vue') return Vue
     if (request === 'pinia') return { storeToRefs }
+    if (request === '@/shared/search/page-search-keyword') return { pageSearchKeyword }
+    if (request === '../../../navigation/inspection-routes') return { INSPECTION_CATALOG_PATH }
     if (request === '@dcloudio/uni-app') {
       return {
         onLoad: (handler: (query: CatalogRouteQuery) => void) => {
@@ -136,9 +145,8 @@ function mountCatalogPage(api: {
     if (request === '../../../data/service-flow/uni-booking-http-client') {
       return {
         inspectionCatalogApi: {
-          // The tests only care which city and sort the first page is asked for.
-          searchServices: (input: { cityCode: string; query: { sort: string } }) =>
-            api.loadCatalog(input.cityCode, input.query.sort),
+          searchServices: api.searchServices ?? ((input: CatalogSearchInput) =>
+            api.loadCatalog(input.cityCode, input.query.sort)),
           loadFilterOptions: async () => catalogModel.EMPTY_CATALOG_FILTER_OPTIONS,
         },
         platformCityApi: {
@@ -193,6 +201,38 @@ describe('M02 route city restore', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ['App', '机器狗'],
+    ['App', '机器狗关节与足垫保养'],
+    ['App', '型号%20A & 100%+'],
+    ['H5', '型号%20A'],
+  ])('restores %s service search "%s" in the catalog header and first request', async (platform, word) => {
+    const route = buildPortalSearchUrl(jinan.code, word)
+    const [path, search] = route.split('?')
+    expect(path).toBe(INSPECTION_CATALOG_PATH)
+    // App-Plus passes the escaped query to onLoad. H5 already decoded it.
+    const query = Object.fromEntries(search.split('&').map(pair => pair.split('=')))
+    if (platform === 'H5') {
+      vi.stubGlobal('window', { location: { hash: '#' + route } })
+      query.keyword = word
+    }
+    const request = vi.fn().mockResolvedValue({ items: [], hasMore: false })
+    const { bindings, load } = mountCatalogPage({
+      loadDirectory: async () => directory,
+      loadCatalog: vi.fn(),
+      searchServices: createInspectionCatalogApi({ request }).searchServices,
+    })
+
+    load(query)
+    await flushPromises()
+
+    expect(bindings.keywordInput.value).toBe(word)
+    const url = new URL(request.mock.calls[0][0].url, 'https://example.test')
+    expect(url.pathname).toBe('/api/v1/inspection/services')
+    expect(url.searchParams.get('cityCode')).toBe(jinan.code)
+    expect(url.searchParams.get('keyword')).toBe(word)
   })
 
   it('restores the route city by name from the directory when the shared city is empty', async () => {

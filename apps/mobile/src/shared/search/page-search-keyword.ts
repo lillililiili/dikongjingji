@@ -18,6 +18,17 @@ export function pageSearchKeyword(query: Record<string, unknown> | undefined, pa
       }
       return raw
     }
+    return word
+  }
+  // #endif
+  // #ifdef APP-PLUS
+  // App-Plus leaves the route builder's encoding in onLoad. Decode once so literal %20 survives.
+  if (word.includes('%')) {
+    try {
+      return decodeURIComponent(word)
+    } catch {
+      return word
+    }
   }
   // #endif
   return word
