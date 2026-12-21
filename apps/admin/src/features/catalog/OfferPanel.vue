@@ -87,7 +87,7 @@ async function remove(offer: OpsOffer): Promise<void> {
 
 <template>
   <div class="toolbar">
-    <span class="hint">一条供给 = 商家 × 规格 × 城市（不选城市是全国可售）。新建的供给是停用的；标价的购买商品，商家要有有效收款账户才能启用。</span>
+    <span class="hint">按商家、规格和城市分别设置供给。城市留空表示全国。新建后需手动启用，标价购买和直接租赁需先登记有效收款账户。</span>
     <el-button type="primary" :disabled="noSku" @click="target = 'new'">新建供给</el-button>
   </div>
   <el-alert v-if="noSku" type="info" :closable="false" title="先在“规格”里建一个规格，再加供给。" class="notice" />
@@ -105,6 +105,9 @@ async function remove(offer: OpsOffer): Promise<void> {
     <el-table-column label="城市" width="100">
       <template #default="{ row }">{{ (row as OpsOffer).cityCode ? ((row as OpsOffer).cityName ?? (row as OpsOffer).cityCode) : '全国' }}</template>
     </el-table-column>
+    <el-table-column v-if="detail.product.saleMode === 'RENT'" label="租赁方式" width="106">
+      <template #default="{ row }">{{ row.rentalMode === 'DIRECT' ? '直接租赁' : '询价租赁' }}</template>
+    </el-table-column>
     <el-table-column label="价格" width="130">
       <template #default="{ row }">
         <template v-if="(row as OpsOffer).priceAmountMinor !== null">
@@ -114,14 +117,15 @@ async function remove(offer: OpsOffer): Promise<void> {
         <span v-else class="sub">询价</span>
       </template>
     </el-table-column>
-    <el-table-column label="可售库存" min-width="110">
+    <el-table-column :label="detail.product.saleMode === 'RENT' ? '可租台数' : '可售库存'" min-width="110">
       <template #default="{ row }">
-        <span :class="{ warn: (row as OpsOffer).stockQuantity === 0 }" :data-testid="`offer-stock-${row.offerId}`">{{ stockLabel((row as OpsOffer).stockQuantity) }}</span>
+        <span :class="{ warn: (row as OpsOffer).stockQuantity === 0 }" :data-testid="`offer-stock-${row.offerId}`">{{ row.rentalMode === 'DIRECT' ? `${row.stockQuantity} 台` : stockLabel((row as OpsOffer).stockQuantity) }}</span>
       </template>
     </el-table-column>
-    <el-table-column label="配送" min-width="180">
+    <el-table-column :label="detail.product.saleMode === 'RENT' ? '交接' : '配送'" min-width="180">
       <template #default="{ row }">
-        <div v-if="(row as OpsOffer).expressAvailable">
+        <div v-if="row.rentalMode === 'DIRECT' && row.expressAvailable">商家送取 · 已含费用</div>
+        <div v-else-if="(row as OpsOffer).expressAvailable">
           快递 · {{ (row as OpsOffer).shippingFeeMinor === 0 ? '包邮' : `运费 ${formatYuan((row as OpsOffer).shippingFeeMinor)}` }}
         </div>
         <div v-if="(row as OpsOffer).pickupPoint" class="sub">自提：{{ (row as OpsOffer).pickupPoint }}</div>

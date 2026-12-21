@@ -64,6 +64,7 @@ interface ProductDetailDto {
     fulfilledFrom: string | null
     onlinePayment?: boolean
     // catalog 1.3.0; absent on an older server.
+    rentalMode?: 'DIRECT' | 'INQUIRY' | null
     stockQuantity?: number | null
     // catalog 1.4.0; absent on an older server.
     invoiceIssuer?: string | null
@@ -202,6 +203,7 @@ export function createMallApi(http: PublicApiHttpClient): MallApi {
           fulfilledFrom: offer.fulfilledFrom,
           // Only an explicit true counts: an older server that does not say is treated as unable.
           onlinePayment: offer.onlinePayment === true,
+          ...(offer.rentalMode ? { rentalMode: offer.rentalMode } : {}),
           stockQuantity: toStock(offer.stockQuantity),
           invoiceIssuer: offer.invoiceIssuer?.trim() || null,
           aftersaleParty: offer.aftersaleParty?.trim() || null,

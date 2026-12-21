@@ -6,6 +6,7 @@ import { openHomeChannel } from '@/app-shell/navigation/home-entry'
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
 import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspection-routes'
 import { buildAddressBookUrl, buildMallProductUrl } from '@/features/mall/navigation/mall-routes'
+import { buildCashierUrl } from '@/features/trade/navigation/trade-routes'
 import { RENTAL_PREVIEW_ENABLED } from '@/features/rental/application/rental-preview'
 import {
   buildRentalInquiryUrl,
@@ -36,6 +37,10 @@ function openLogin(): void {
 }
 
 // The inquiry exists now: its quote page replaces the form, so going back never sends it twice.
+function openCashier(tradeOrderId: string): void {
+  uni.redirectTo({ url: buildCashierUrl(tradeOrderId) })
+}
+
 function openQuote(inquiryId: string): void {
   uni.redirectTo({ url: buildRentalQuoteUrl(inquiryId) })
 }
@@ -65,6 +70,7 @@ function open(url: string): void {
     @back="goBack"
     @login="openLogin"
     @submitted="openQuote"
+    @pay="openCashier"
     @manage-addresses="open(buildAddressBookUrl(false))"
     @browse="openHomeChannel('MALL')"
   />

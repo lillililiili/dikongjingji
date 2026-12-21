@@ -99,5 +99,5 @@ export const MY_ORDER_SEARCH_TIPS: ReadonlyArray<{ key: string; text: string }> 
   { key: '订单号', text: '完整或后几位' },
   { key: '商品名', text: '编程机器人探索套装' },
   { key: '服务商', text: '鹰眼智能巡检' },
-  { key: '活动名', text: '青少年无人机编程挑战赛' },
+  { key: '活动名', text: '机器人研学体验' },
 ]

@@ -144,8 +144,8 @@ export function createRentalKeyHolder(createKey: () => string = createRentalKey)
   let signature: string | null = null
   let key = ''
   return {
-    keyFor(input: RentalInquiryInput): string {
-      const next = rentalInquirySignature(input)
+    keyFor(input: RentalInquiryInput, previewToken = ''): string {
+      const next = previewToken + rentalInquirySignature(input)
       if (next !== signature) {
         signature = next
         key = createKey()

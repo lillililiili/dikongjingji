@@ -115,6 +115,15 @@ describe('rental inquiry card (需求与报价)', () => {
 })
 
 describe('rental order page', () => {
+  it('直接租赁从合同和付款开始，关闭后可重新选择租期', () => {
+    const steps = rentalChain('PENDING_PAYMENT', true)
+    expect(steps?.map((item) => item.label)).toEqual(['确认合同', '待付款', '待交接', '使用中', '待归还', '已结束'])
+    expect(steps?.find((item) => item.current)?.label).toBe('待付款')
+    const order = rentalOrder({ status: 'CLOSED', contract: { ...rentalOrder().contract, direct: true } })
+    expect(describeRentalOrderHead(order, NOW).text).toContain('档期已释放')
+  })
+
+
   it('heads every status and follows the six-step chain', () => {
     expect(describeRentalOrderHead(rentalOrder({ status: 'PENDING_PAYMENT', payment: { ...rentalOrder().payment, paidAt: null } }), NOW).title)
       .toBe('待付款 · 11/19 11:00 前付清')

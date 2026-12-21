@@ -19,6 +19,16 @@ public class MallRentalOffers {
         this.mapper = mapper;
     }
 
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Optional<Policy> policy(UUID offerId, boolean lock) {
+        return Optional.ofNullable(mapper.rentalPolicy(offerId, lock))
+                .map(row -> new Policy("DIRECT".equals(row.rentalMode()), row.version(), row.stockQuantity(),
+                        row.expressAvailable(), row.pickupPoint()));
+    }
+
+    public record Policy(boolean direct, int version, Integer capacity, boolean delivery, String pickupPoint) {
+    }
+
     /** 这个供给的租赁信息；不存在时为空。rentable 为 false 表示现在不能租（下架、停售、不是租赁商品）。 */
     @Transactional(readOnly = true)
     public Optional<RentalOffer> find(UUID offerId) {

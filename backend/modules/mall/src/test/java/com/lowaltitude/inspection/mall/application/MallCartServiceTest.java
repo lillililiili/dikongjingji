@@ -882,6 +882,11 @@ class MallCartServiceTest {
 
     /** 按 MallCartMapper 的 SQL 写的内存实现：账号条件、ON CONFLICT 合并数量到 99、按 updated_at DESC, id ASC 排序。 */
     private static final class InMemoryMapper implements MallCartMapper {
+        @Override
+        public RentalPolicy rentalPolicy(UUID offerId, boolean lock) {
+            throw new UnsupportedOperationException("购物车不处理租赁");
+        }
+
         final List<String> locks = new java.util.ArrayList<>();
 
         final Map<UUID, Offer> offers = new java.util.LinkedHashMap<>();

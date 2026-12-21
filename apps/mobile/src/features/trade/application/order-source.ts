@@ -218,7 +218,7 @@ export function cashierDueNote(order: TradeOrder): string | null {
 export function cashierCountdownLine(order: TradeOrder, now: number): string {
   const countdown = formatCountdown(paymentRemainingMs(order, now))
   if (isVenueOrder(order)) return `剩余支付时间 ${countdown} · 超时释放场次名额`
-  if (isRentalOrder(order)) return `剩余支付时间 ${countdown} · 超时订单关闭，需重新询价`
+  if (isRentalOrder(order)) return `剩余支付时间 ${countdown} · 超时订单自动关闭`
   if (isInspectionOrder(order)) return `剩余支付时间 ${countdown} · 超时可重新发起`
   if (isCourseOrder(order)) return `剩余支付时间 ${countdown} · 超时订单自动取消`
   if (isServiceOrder(order)) return `剩余支付时间 ${countdown} · 超时可在订单里重新发起`
@@ -229,7 +229,7 @@ export function cashierCountdownLine(order: TradeOrder, now: number): string {
 
 // The grey line of the closed frame.
 export function cashierClosedNote(order: TradeOrder): string {
-  if (isRentalOrder(order)) return '没有扣款，报价已失效，要租需要重新询价'
+  if (isRentalOrder(order)) return '没有扣款，本次租赁订单已关闭'
   if (isInspectionOrder(order)) return '没有扣款，这一笔仍待支付，可以重新发起'
   if (isCourseOrder(order)) return '没有扣款，可以重新报名'
   if (isServiceOrder(order)) return '没有扣款，服务订单仍待付款，可以重新发起'
@@ -267,7 +267,7 @@ export function cancelUnpaidConfirm(order: TradeOrder): {
   if (isRentalOrder(order)) {
     return {
       title: '取消支付',
-      content: '取消后租赁订单关闭、报价失效，要租需要重新询价，确定取消吗？',
+      content: '取消后本次租赁订单将关闭，确定取消吗？',
       confirmText: '取消支付',
       cancelText: '再想想',
     }
@@ -315,7 +315,7 @@ export function paidFrame(order: TradeOrder): { title: string; note: string | nu
 // The note of the failed frame: what is still held while the order waits for payment.
 export function failedNote(order: TradeOrder): string {
   if (isVenueOrder(order)) return '预约仍为待支付，超时释放场次名额'
-  if (isRentalOrder(order)) return '租金仍为待支付，超时订单关闭、报价失效'
+  if (isRentalOrder(order)) return '租金仍为待支付，超时订单自动关闭'
   if (isInspectionOrder(order)) return `${line0Name(order)}仍为待支付`
   if (isCourseOrder(order)) return '订单仍为待付款，超时订单自动取消'
   if (isServiceOrder(order)) return '服务订单仍为待付款，可以重新发起'

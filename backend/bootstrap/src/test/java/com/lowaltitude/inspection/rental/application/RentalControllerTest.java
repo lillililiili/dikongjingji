@@ -402,7 +402,7 @@ class RentalControllerTest {
                 List.of(new RentalFeeView("保险", null, 5000)), 195000, RentalHandoverMode.DELIVERY,
                 RentalReturnMode.COLLECT,
                 new RentalPlaceView(null, "王女士", "13800001234", "山东省", "370500", "东营市", "东营港 示例港路 6 号"),
-                "押金不在线收取");
+                "押金不在线收取", false, UUID.randomUUID(), UUID.randomUUID(), null);
         boolean cancelled = status == RentalOrderStatus.CANCELLED;
         return new RentalOrderView(ORDER, INQUIRY, status, contract,
                 new RentalPaymentView(TRADE, 195000, NOW.plusMinutes(30), NOW.plusMinutes(5)),

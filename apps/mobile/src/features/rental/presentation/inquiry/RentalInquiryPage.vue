@@ -11,6 +11,7 @@ import {
   RENTAL_HANDOVER_LABELS,
   RENTAL_RETURN_LABELS,
   describeRentalLessee,
+  formatRentalAmount,
   formatRentalReference,
 } from '../../application/rental-format'
 import {
@@ -31,6 +32,7 @@ import {
   toRentalInquiryInput,
   type RentalInquiryDraft,
 } from '../../application/rental-form'
+import { useDirectRental } from './use-direct-rental'
 import { rentalApi } from '../../data/rental-api-client'
 import {
   RENTAL_MAX_DAYS,
@@ -58,6 +60,7 @@ const emit = defineEmits<{
   login: []
   // The inquiry is sent: its quote page takes this page's place.
   submitted: [inquiryId: string]
+  pay: [tradeOrderId: string]
   // 管理地址 ›: the address book; the list is read again when the page shows again.
   manageAddresses: []
   browse: []
@@ -90,8 +93,19 @@ const endDate = computed(() => rentalEndDate(draft.value.startDate, draft.value.
 const reference = computed(() => (offer.value ? rentalReferenceRent(offer.value, draft.value.days, draft.value.quantity) : null))
 const chosenAddress = computed(() => addresses.value.find((item) => item.addressId === draft.value.addressId) ?? null)
 const lesseeView = computed(() => (lessee.value ? describeRentalLessee(lessee.value) : null))
-const handoverNote = computed(() => (offer.value ? rentalHandoverNote(draft.value.handoverMode, offer.value) : ''))
-const canSubmit = computed(() => Boolean(offer.value) && !blocked.value && !submitting.value)
+const { direct, price, previewError, agreed, available, refreshPrice } = useDirectRental(
+  rentalApi, offer, draft, () => props.accessToken, () => emit('login'),
+)
+const handoverModes = computed(() => HANDOVER_MODES.filter(mode =>
+  !direct.value || (mode === 'DELIVERY' ? price.value?.delivery : price.value?.pickupPoint)))
+const returnModes = computed(() => RETURN_MODES.filter(mode =>
+  !direct.value || (mode === 'COLLECT' ? price.value?.delivery : price.value?.pickupPoint)))
+const handoverNote = computed(() => {
+  if (direct.value && draft.value.handoverMode === 'PICKUP') return price.value?.pickupPoint ?? ''
+  return offer.value ? rentalHandoverNote(draft.value.handoverMode, offer.value) : ''
+})
+const canSubmit = computed(() => Boolean(offer.value) && !blocked.value && !submitting.value
+  && (!direct.value || available.value))
 
 function inCity(address: Address): boolean {
   return address.region.cityCode === props.target?.cityCode
@@ -198,10 +212,29 @@ async function submit(): Promise<void> {
   const input = toRentalInquiryInput(current.offerId, draft.value)
   submitting.value = true
   try {
+    if (direct.value) {
+      if (!price.value || !agreed.value) {
+        uni.pageScrollTo({ selector: '#direct-terms', duration: 200 })
+        uni.showToast({ title: '请核对租期、费用并同意合同条款', icon: 'none' })
+        return
+      }
+      const previewToken = price.value.previewToken
+      const order = await rentalApi.bookDirect(token, keyHolder.keyFor(input, previewToken), input, previewToken)
+      emit('pay', order.tradeOrderId)
+      return
+    }
     const inquiry = await rentalApi.submitInquiry(token, keyHolder.keyFor(input), input)
     uni.showToast({ title: '询价已提交', icon: 'success' })
     emit('submitted', inquiry.inquiryId)
   } catch (error) {
+    if (direct.value && error instanceof ApiRequestError && error.status === 409) {
+      const message = error.code === 'RENTAL_SCHEDULE_UNAVAILABLE' ? '所选档期可租台数不足，请调整'
+        : '租赁信息已变化，请重新核对'
+      uni.showToast({ title: message, icon: 'none' })
+      refreshPrice()
+      void load()
+      return
+    }
     const failure = describeRentalSubmitFailure(error instanceof ApiRequestError
       ? { status: error.status, code: error.code, message: error.message }
       : null)
@@ -226,7 +259,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
 
 <template>
   <view class="rental-inquiry" data-testid="rental-inquiry">
-    <RentalPageHeader title="填写租赁询价单" @back="emit('back')" />
+    <RentalPageHeader :title="direct ? '确认租赁' : '填写租赁询价单'" @back="emit('back')" />
 
     <view v-if="offerState.kind === 'loading'" class="rental-inquiry__body" aria-label="正在加载">
       <view class="rental-inquiry__skeleton" />
@@ -259,7 +292,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
               <text v-if="!offer.onlinePayment" class="rental-inquiry__device-unpaid" data-testid="rental-inquiry-unpaid">暂未开通在线支付</text>
               <view class="rental-inquiry__device-line">
                 <text class="rental-inquiry__price" data-testid="rental-inquiry-price">
-                  {{ formatRentalReference(offer.amountMinor, offer.unit) }}
+                  {{ direct ? (price ? formatRentalAmount(price.dailyRentMinor) + '/天' : '按天计费') : formatRentalReference(offer.amountMinor, offer.unit) }}
                 </text>
                 <view class="rental-inquiry__stepper">
                   <button
@@ -290,7 +323,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
         <view class="rental-inquiry__card">
           <view class="rental-inquiry__card-head">
             <text class="rental-inquiry__card-title">租期<text class="rental-inquiry__required">*</text></text>
-            <text class="rental-inquiry__card-hint">档期由商家报价时确认</text>
+            <text class="rental-inquiry__card-hint">{{ direct ? '按所选日期核对余量' : '档期由商家报价时确认' }}</text>
           </view>
           <view class="rental-inquiry__period">
             <button class="rental-inquiry__date rental-inquiry__date--on" data-testid="rental-start" @click="sheet = 'DATE'">
@@ -339,7 +372,20 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
               </button>
             </view>
           </view>
-          <view v-if="reference" class="rental-inquiry__reference" data-testid="rental-reference">
+          <view v-if="direct" class="direct-cost" data-testid="direct-cost">
+            <template v-if="price">
+              <view class="direct-cost__row">
+                <text>{{ formatRentalAmount(price.dailyRentMinor) }} × {{ draft.days }} 天 × {{ draft.quantity }} 台</text>
+                <text class="direct-cost__total">{{ formatRentalAmount(price.totalMinor) }}</text>
+              </view>
+              <text :class="available ? 'direct-cost__ok' : 'direct-cost__warning'" role="status">
+                {{ available ? '所选租期可租 ' + price.availableQuantity + ' 台，已含交接费用' : '所选租期仅余 ' + price.availableQuantity + ' 台，请调整租期或数量' }}
+              </text>
+            </template>
+            <button v-else-if="previewError" class="direct-cost__retry" @click="refreshPrice">{{ previewError }} · 重新核对</button>
+            <text v-else>{{ blocked || '正在核对可租台数和租金…' }}</text>
+          </view>
+          <view v-else-if="reference" class="rental-inquiry__reference" data-testid="rental-reference">
             <text class="rental-inquiry__reference-label">参考租金</text>
             <text class="rental-inquiry__reference-formula" data-testid="rental-reference-formula">{{ reference.formula }}</text>
             <text class="rental-inquiry__reference-amount" data-testid="rental-reference-amount">{{ reference.amount }}</text>
@@ -364,7 +410,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
             <text class="rental-inquiry__row-label">交接方式<text class="rental-inquiry__required">*</text></text>
             <view class="rental-inquiry__segment" role="radiogroup" aria-label="交接方式">
               <button
-                v-for="mode in HANDOVER_MODES"
+                v-for="mode in handoverModes"
                 :key="mode"
                 :class="['rental-inquiry__segment-item', { 'rental-inquiry__segment-item--on': mode === draft.handoverMode }]"
                 role="radio"
@@ -382,7 +428,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
             <text class="rental-inquiry__row-label">归还方式<text class="rental-inquiry__required">*</text></text>
             <view class="rental-inquiry__segment" role="radiogroup" aria-label="归还方式">
               <button
-                v-for="mode in RETURN_MODES"
+                v-for="mode in returnModes"
                 :key="mode"
                 :class="['rental-inquiry__segment-item', { 'rental-inquiry__segment-item--on': mode === draft.returnMode }]"
                 role="radio"
@@ -409,7 +455,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
         </view>
 
         <view class="rental-inquiry__card">
-          <text class="rental-inquiry__card-title">询价身份</text>
+          <text class="rental-inquiry__card-title">{{ direct ? '承租身份' : '询价身份' }}</text>
           <view v-if="lesseeView" class="rental-inquiry__identity" data-testid="rental-lessee">
             <view class="rental-inquiry__identity-copy">
               <text class="rental-inquiry__identity-title">{{ lesseeView.tag }}</text>
@@ -434,7 +480,18 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
           />
         </view>
 
-        <text class="rental-inquiry__footnote">
+        <view v-if="direct && price" id="direct-terms" class="rental-inquiry__card">
+          <text class="rental-inquiry__card-title">租赁合同条款</text>
+          <text class="direct-terms__text">{{ price.terms }}</text>
+          <button class="direct-terms__check" data-testid="direct-agree" role="checkbox" :aria-checked="agreed"
+            :disabled="submitting" @click="agreed = !agreed">
+            <view :class="['direct-terms__box', { 'direct-terms__box--checked': agreed }]">
+              <LineIcon v-if="agreed" name="check" :size="14" color="#fff" />
+            </view>
+            <text>我已核对租期、费用并同意租赁合同条款</text>
+          </button>
+        </view>
+        <text v-else-if="!direct" class="rental-inquiry__footnote">
           提交后商家在 7 天内报价，可在“我的 → 需求与报价”中查看。押金和赔付以合同约定为准。
         </text>
       </view>
@@ -446,7 +503,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
         </view>
         <view v-else class="rental-inquiry__free">
           <LineIcon name="shield" :size="14" color="#11804a" />
-          <text>提交询价不产生费用，确认合同后才付款</text>
+          <text>{{ direct ? '提交后保留档期 30 分钟，请及时付款' : '提交询价不产生费用，确认合同后才付款' }}</text>
         </view>
         <button
           class="rental-inquiry__submit"
@@ -454,7 +511,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
           :disabled="!canSubmit"
           @click="submit"
         >
-          {{ submitting ? '正在提交…' : '提交询价' }}
+          {{ submitting ? '正在提交…' : direct ? (price && available ? '确认租赁并付款 ' + formatRentalAmount(price.totalMinor) : '确认租赁') : '提交询价' }}
         </button>
       </view>
     </template>
@@ -465,7 +522,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
         <view class="rental-inquiry__sheet-head">
           <view class="rental-inquiry__sheet-copy">
             <text class="rental-inquiry__sheet-title">选择起租日</text>
-            <text class="rental-inquiry__card-hint">这是你的期望日期，档期由商家报价时确认</text>
+            <text class="rental-inquiry__card-hint">{{ direct ? '选好起租日后自动核对档期' : '这是你的期望日期，档期由商家报价时确认' }}</text>
           </view>
           <button class="rental-inquiry__sheet-close" aria-label="收起" @click="sheet = null">
             <LineIcon name="close" :size="20" color="#536178" :stroke-width="2" />
@@ -964,6 +1021,52 @@ button::after {
 .rental-inquiry__placeholder {
   color: #91a0b4;
 }
+
+.direct-cost {
+  margin-top: 24rpx;
+  padding: 22rpx;
+  background: #fff6ee;
+  border-radius: 18rpx;
+  font-size: 24rpx;
+}
+.direct-cost__row, .direct-terms__check {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+.direct-cost__row { justify-content: space-between; margin-bottom: 8rpx; }
+.direct-cost__total { color: #dc5000; font-size: 34rpx; font-weight: 700; }
+.direct-cost__ok { color: #12724c; }
+.direct-cost__warning, .direct-cost__retry { color: #aa4100; }
+.direct-cost__retry, .direct-terms__check {
+  padding: 0;
+  background: transparent;
+  font-size: 25rpx;
+  text-align: left;
+  line-height: 1.65;
+}
+.direct-terms__text {
+  display: block;
+  font-size: 25rpx;
+  color: #536178;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  margin: 16rpx 0;
+}
+.direct-terms__check { flex-wrap: nowrap; min-height: 80rpx; }
+.direct-terms__box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34rpx;
+  height: 34rpx;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1px solid #a7b3c7;
+}
+.direct-terms__box--checked { background: #ff6a00; border-color: #ff6a00; }
 
 .rental-inquiry__footnote {
   padding: 0 2px;

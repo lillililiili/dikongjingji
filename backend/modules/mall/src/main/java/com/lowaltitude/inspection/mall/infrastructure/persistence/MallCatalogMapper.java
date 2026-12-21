@@ -197,7 +197,8 @@ public interface MallCatalogMapper {
                    offer.delivery_note,
                    offer.shipping_note,
                    offer.fulfilled_from,
-                   offer.stock_quantity
+                   offer.stock_quantity,
+                   offer.rental_mode
             FROM mall_sku sku
             JOIN mall_offer offer ON offer.sku_id = sku.id
             JOIN identity_organization merchant ON merchant.id = offer.merchant_id

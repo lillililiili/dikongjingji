@@ -350,7 +350,8 @@ public interface MallCatalogOpsMapper {
                    o.status,
                    o.updated_at,
                    o.version,
-                   o.ops_create_key
+                   o.ops_create_key,
+                   o.rental_mode
             FROM mall_offer o
             JOIN mall_sku s ON s.id = o.sku_id
             JOIN identity_organization m ON m.id = o.merchant_id
@@ -388,12 +389,12 @@ public interface MallCatalogOpsMapper {
             INSERT INTO mall_offer (
                 sku_id, merchant_id, merchant_kind, city_code, price_amount_minor, price_unit, stock_quantity,
                 express_available, shipping_fee_minor, pickup_point, delivery_note, shipping_note, fulfilled_from,
-                status, ops_create_key, created_at, updated_at
+                rental_mode, status, ops_create_key, created_at, updated_at
             )
             VALUES (
                 #{skuId}, #{merchantId}, #{fields.merchantKind}, #{fields.cityCode}, #{fields.priceAmountMinor},
                 #{fields.priceUnit}, #{fields.stockQuantity}, #{fields.expressAvailable}, #{fields.shippingFeeMinor},
-                #{fields.pickupPoint}, #{fields.deliveryNote}, #{fields.shippingNote}, #{fields.fulfilledFrom},
+                #{fields.pickupPoint}, #{fields.deliveryNote}, #{fields.shippingNote}, #{fields.fulfilledFrom}, #{fields.rentalMode},
                 'DISABLED', #{createKey}, #{at}, #{at}
             )
             ON CONFLICT (ops_create_key) WHERE ops_create_key IS NOT NULL DO NOTHING
@@ -418,6 +419,7 @@ public interface MallCatalogOpsMapper {
                 delivery_note = #{fields.deliveryNote},
                 shipping_note = #{fields.shippingNote},
                 fulfilled_from = #{fields.fulfilledFrom},
+                rental_mode = #{fields.rentalMode},
                 version = version + 1,
                 updated_at = #{at}
             WHERE id = #{offerId}
@@ -626,13 +628,13 @@ public interface MallCatalogOpsMapper {
                     String merchantKind, String cityCode, Long priceAmountMinor, String priceUnit,
                     Integer stockQuantity, boolean expressAvailable, long shippingFeeMinor, String pickupPoint,
                     String deliveryNote, String shippingNote, String fulfilledFrom, String status,
-                    OffsetDateTime updatedAt, int version, UUID opsCreateKey) {
+                    OffsetDateTime updatedAt, int version, UUID opsCreateKey, String rentalMode) {
     }
 
     /** 供给里能改的那些（规格和商家建好后不能改）。 */
     record OfferFields(String merchantKind, String cityCode, Long priceAmountMinor, String priceUnit,
                        Integer stockQuantity, boolean expressAvailable, long shippingFeeMinor, String pickupPoint,
-                       String deliveryNote, String shippingNote, String fulfilledFrom) {
+                       String deliveryNote, String shippingNote, String fulfilledFrom, String rentalMode) {
     }
 
     record OperationRow(UUID id, String action, String detail, String operatorName, OffsetDateTime occurredAt) {

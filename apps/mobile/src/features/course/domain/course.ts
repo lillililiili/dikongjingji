@@ -12,7 +12,7 @@ export type CourseLessonState = 'NOT_STARTED' | 'STARTED' | 'COMPLETED'
 export type CourseRefundStatus = 'REQUESTED' | 'PROCESSING' | 'SUCCEEDED' | 'CLOSED' | 'ABNORMAL'
 export type CourseRefundBlock = 'BUNDLED' | 'NOT_ACTIVE' | 'STARTED' | 'WINDOW_PASSED'
 
-export const COURSE_TOPICS: readonly CourseTopic[] = ['DRONE', 'ROBOT', 'PROGRAMMING', 'CERTIFICATE']
+export const COURSE_TOPICS: readonly CourseTopic[] = ['ROBOT', 'PROGRAMMING', 'CERTIFICATE', 'DRONE']
 export const COURSE_BUCKETS: readonly CourseEnrollmentBucket[] = ['ALL', 'LEARNING', 'FINISHED']
 export const COURSE_PAGE_SIZE = 20
 

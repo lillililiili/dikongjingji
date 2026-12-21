@@ -80,19 +80,19 @@ class MerchantCatalogServiceTest {
         UUID key = UUID.randomUUID();
         when(mapper.findProduct(PRODUCT)).thenReturn(owned(MERCHANT));
         OfferDraft asked = new OfferDraft(SKU, OTHER, "LOCAL_STORE", "370500", 129900L, "ITEM", 3, true, 0L, null,
-                null, null, null);
+                null, null, null, "INQUIRY");
         service.createOffer(MERCHANT, PRODUCT, key, asked, OPERATOR);
         verify(catalog).createOffer(PRODUCT, key, new OfferDraft(SKU, MERCHANT, "LOCAL_STORE", "370500", 129900L,
-                "ITEM", 3, true, 0L, null, null, null, null), OPERATOR);
+                "ITEM", 3, true, 0L, null, null, null, null, "INQUIRY"), OPERATOR);
 
         UUID foreignOffer = UUID.randomUUID();
         UUID ownOffer = UUID.randomUUID();
         when(mapper.findOffer(PRODUCT, foreignOffer)).thenReturn(new MallCatalogOpsMapper.OfferRow(foreignOffer, SKU,
                 "标准版", OTHER, "他店", "LOCAL_STORE", "370500", 10000L, "ITEM", 5, true, 0L, null, null, null, null,
-                "ACTIVE", AT, 1, null));
+                "ACTIVE", AT, 1, null, "INQUIRY"));
         when(mapper.findOffer(PRODUCT, ownOffer)).thenReturn(new MallCatalogOpsMapper.OfferRow(ownOffer, SKU,
                 "标准版", MERCHANT, "示例商家", "LOCAL_STORE", "370500", 10000L, "ITEM", 5, true, 0L, null, null, null, null,
-                "ACTIVE", AT, 1, null));
+                "ACTIVE", AT, 1, null, "INQUIRY"));
         assertThatThrownBy(() -> service.updateOffer(MERCHANT, PRODUCT, foreignOffer, asked, 1, OPERATOR))
                 .isInstanceOf(MallOpsException.class)
                 .extracting(e -> ((MallOpsException) e).error())

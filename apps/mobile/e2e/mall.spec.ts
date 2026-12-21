@@ -109,7 +109,7 @@ test.describe('商城频道', () => {
     await expect(dog.locator('.mall-card__unit')).toHaveText(['/天', '起'])
     await expect(dog.locator('.mall-card__sellers')).toHaveText('租赁 · 2 家')
     await expect(dog.locator('.mall-card__rent')).toHaveText('租赁')
-    await expect(dog.locator('.mall-card__action')).toHaveText('联系询价')
+    await expect(dog.locator('.mall-card__action')).toHaveText('查看租赁')
 
     const survey = page.getByTestId(`mall-product-${SURVEY_ID}`)
     await expect(survey.locator('.mall-card__amount')).toHaveText('询价')
@@ -375,16 +375,16 @@ test.describe('商品详情', () => {
     await expect(page.getByTestId('mall-category-robot')).toHaveAttribute('aria-pressed', 'true')
   })
 
-  test('MALL-102 租赁和询价商品只有“联系询价”，不能加购物车，游客先登录再进询价单', async ({ page }) => {
+  test('MALL-102 租赁询价和购买询价分开显示，不能加购物车，游客先登录再进询价单', async ({ page }) => {
     await openProduct(page, DOG_ID)
     await expect(page.getByTestId('mall-product-name')).toHaveText('四足智能巡检机器狗')
     await expect(page.getByTestId('mall-product-price')).toHaveText('¥380')
     await expect(page.getByTestId('mall-product-price-unit')).toHaveText('/天 起')
     await expect(page.getByTestId('mall-product')).toContainText('可租商家')
     await expect(page.getByTestId('mall-product-cart')).toHaveCount(0)
-    await expect(page.getByTestId('mall-product-primary')).toHaveText('联系询价')
+    await expect(page.getByTestId('mall-product-primary')).toHaveText('租赁询价')
 
-    // Since F3 a rental product's 联系询价 opens the rental inquiry form, which asks a guest to sign
+    // Since F3 a rental product's 租赁询价 opens the rental inquiry form, which asks a guest to sign
     // in first and comes back to itself (e2e/rental.spec.ts covers the form).
     await page.getByTestId('mall-product-primary').click()
     await expect(page).toHaveURL(/pages\/service\/inspection\/login\?returnUrl=.*rental.*inquiry/)
@@ -394,8 +394,8 @@ test.describe('商品详情', () => {
     await expect(page.getByTestId('mall-product-price')).toHaveText('询价')
     await expect(page.locator('.mall-product__offer')).toHaveCount(3)
     await expect(page.getByTestId('mall-product-cart')).toHaveCount(0)
-    await expect(page.getByTestId('mall-product-primary')).toHaveText('联系询价')
-    // Since F4 an inquiry product first explains how its price is reached, and 联系询价 opens the
+    await expect(page.getByTestId('mall-product-primary')).toHaveText('购买询价')
+    // Since F4 an inquiry product first explains how its price is reached, and 购买询价 opens the
     // goods inquiry form, which asks a guest to sign in first and comes back to itself
     // (e2e/mall-inquiry.spec.ts covers the form).
     await expect(page.getByTestId('mall-product-inquiry-steps')).toContainText('询价怎么走')

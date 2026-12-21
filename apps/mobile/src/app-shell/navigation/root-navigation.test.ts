@@ -120,7 +120,7 @@ describe('home channels', () => {
   })
 
   it('swaps the search placeholder with the channel', () => {
-    expect(resolveHomeSearchPlaceholder('RECOMMEND', true)).toBe('搜索无人机、机器人、配件')
+    expect(resolveHomeSearchPlaceholder('RECOMMEND', true)).toBe('搜索机器人、配件、无人机')
     expect(resolveHomeSearchPlaceholder('SERVICE', true)).toBe('搜索机器人巡检服务、场景或关键词')
     expect(resolveHomeSearchPlaceholder('ACTIVITY', true)).toBe('搜索赛事、活动或研学')
     expect(resolveHomeSearchPlaceholder('VENUE', true)).toBe('搜索本市场馆')

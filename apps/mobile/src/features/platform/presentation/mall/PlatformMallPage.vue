@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppHeader from '@/app-shell/components/AppHeader.vue'
+import { PRODUCT_SEARCH_PLACEHOLDER } from '@/features/search/domain/search'
 import PlatformHeroBanner from '@/shared/presentation/PlatformHeroBanner.vue'
 import type { PlatformWeatherPresentation } from '@/shared/weather/platform-weather'
 import type { PlatformFeatureIntent } from '../../domain/platform-feature-intent'
@@ -30,7 +31,7 @@ function openItem(item: PlatformMallItem, kind: 'PRODUCT' | 'SOLUTION'): void {
         :city-name="cityName"
         :weather="weather"
         @location="emit('intent', { type: 'OPEN_LOCATION' })"
-        search-placeholder="搜索无人机或机器人"
+        :search-placeholder="PRODUCT_SEARCH_PLACEHOLDER"
         @search="emit('intent', { type: 'SEARCH', channel: 'AERIAL' })"
         @message="emit('intent', { type: 'OPEN_MESSAGE_CENTER' })"
       />

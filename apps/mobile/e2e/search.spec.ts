@@ -135,12 +135,20 @@ test.describe('搜索前置页与结果页', () => {
     await expect(page.getByTestId('search-recent-none')).toBeVisible()
   })
 
-  test('SRCH-002 推荐和赛事研学进入搜索时分别选中商品和活动', async ({ page }) => {
+  test('SRCH-002 窄屏完整显示商品搜索提示，从推荐和赛事研学进入时选中对应范围', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 812 })
     await openHome(page)
+    const entry = page.getByTestId('home-search-input')
+    const homeHint = entry.locator('.home-header__entry-text')
+    await expect(homeHint).toHaveText('搜索机器人、配件、无人机')
+    expect(await homeHint.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 
-    await page.getByTestId('home-search-input').click()
+    await entry.click()
     await expect(page).toHaveURL(/pages\/search\/index\?scope=PRODUCT/)
     await expect(page.getByTestId('search-scope-product')).toHaveAttribute('aria-selected', 'true')
+    const hint = page.getByTestId('search-pre-input').locator('.uni-input-placeholder')
+    await expect(hint).toHaveText('搜索机器人、配件、无人机')
+    expect(await hint.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     await page.getByTestId('search-pre-back').click()
 
     await page.getByTestId('home-channel-activity').click()

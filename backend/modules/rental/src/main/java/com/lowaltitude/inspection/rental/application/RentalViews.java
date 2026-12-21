@@ -94,6 +94,10 @@ record RentalInquiryPageView(int page, int size, long total, boolean hasMore, Li
 }
 
 /** 确认合同的结果：去收银台付 tradeOrderId。 */
+record DirectRentalPreview(long dailyRentMinor, long totalMinor, int availableQuantity, boolean delivery,
+                           String pickupPoint, String terms, String previewToken) {
+}
+
 record RentalConfirmationView(UUID inquiryId, UUID rentalOrderId, UUID tradeOrderId, OffsetDateTime payBefore) {
 }
 
@@ -117,7 +121,11 @@ record RentalContractView(
         RentalHandoverMode handoverMode,
         RentalReturnMode returnMode,
         RentalPlaceView place,
-        String terms
+        String terms,
+        boolean direct,
+        UUID productId,
+        UUID offerId,
+        String coverUrl
 ) {
 }
 

@@ -109,7 +109,7 @@ public class MerchantCatalogService {
         OfferDraft own = new OfferDraft(draft.skuId(), merchantId, draft.merchantKind(), draft.cityCode(),
                 draft.priceAmountMinor(), draft.priceUnit(), draft.stockQuantity(), draft.expressAvailable(),
                 draft.shippingFeeMinor(), draft.pickupPoint(), draft.deliveryNote(), draft.shippingNote(),
-                draft.fulfilledFrom());
+                draft.fulfilledFrom(), draft.rentalMode());
         return catalog.createOffer(id, idempotencyKey, own, operator);
     }
 

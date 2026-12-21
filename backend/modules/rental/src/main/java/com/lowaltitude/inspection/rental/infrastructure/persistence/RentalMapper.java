@@ -17,6 +17,36 @@ import org.apache.ibatis.annotations.Update;
  */
 public interface RentalMapper {
 
+    // 单日并发占用峰值。租期含首尾两天，待付款即占用，逾期未归还的设备继续占用。
+    @Select("""
+            WITH reserved AS (
+                SELECT c.start_date, c.end_date, c.quantity, o.status
+                  FROM rental_inquiry i
+                  JOIN rental_order o ON o.inquiry_id = i.id
+                  JOIN rental_contract c ON c.order_id = o.id
+                 WHERE i.offer_id = #{offerId} AND i.status = 'CONFIRMED'
+                   AND (NOT #{directOnly} OR i.direct)
+                   AND o.status IN ('PENDING_PAYMENT', 'AWAITING_HANDOVER', 'HANDOVER_RECORDED',
+                                    'IN_USE', 'RETURN_RECORDED')
+                   AND c.start_date <= #{end}
+            )
+            SELECT COALESCE(MAX(used), 0) FROM (
+                SELECT SUM(r.quantity) AS used
+                  FROM reserved r
+                  JOIN generate_series(0, CAST(#{end} AS date) - CAST(#{start} AS date)) AS d(n)
+                    ON r.start_date <= CAST(#{start} AS date) + d.n
+                   AND (r.end_date >= CAST(#{start} AS date) + d.n
+                        OR (r.end_date < #{today} AND r.status IN ('HANDOVER_RECORDED', 'IN_USE', 'RETURN_RECORDED')))
+                 GROUP BY d.n
+            ) peak
+            """)
+    long peakReserved(@Param("offerId") UUID offerId, @Param("start") LocalDate start,
+                      @Param("end") LocalDate end, @Param("today") LocalDate today,
+                      @Param("directOnly") boolean directOnly);
+
+    @Update("UPDATE rental_inquiry SET direct = true WHERE id = #{id} AND status = 'CONFIRMED'")
+    int markDirect(@Param("id") UUID id);
+
     // ---- 询价单 ----
 
     @Select("""
@@ -125,21 +155,22 @@ public interface RentalMapper {
             FROM rental_inquiry i
             """;
 
-    @Select(INQUIRY_COLUMNS + "WHERE i.id = #{inquiryId} AND i.account_id = #{accountId}")
+    @Select(INQUIRY_COLUMNS + "WHERE NOT i.direct AND i.id = #{inquiryId} AND i.account_id = #{accountId}")
     InquiryRow findInquiry(@Param("accountId") UUID accountId, @Param("inquiryId") UUID inquiryId);
 
-    @Select(INQUIRY_COLUMNS + "WHERE i.id = #{inquiryId} AND i.account_id = #{accountId} FOR UPDATE")
+    @Select(INQUIRY_COLUMNS + "WHERE NOT i.direct AND i.id = #{inquiryId} AND i.account_id = #{accountId} FOR UPDATE")
     InquiryRow lockInquiry(@Param("accountId") UUID accountId, @Param("inquiryId") UUID inquiryId);
 
-    @Select(INQUIRY_COLUMNS + "WHERE i.id = #{inquiryId} AND i.merchant_id = #{merchantId}")
+    @Select(INQUIRY_COLUMNS + "WHERE NOT i.direct AND i.id = #{inquiryId} AND i.merchant_id = #{merchantId}")
     InquiryRow findMerchantInquiry(@Param("merchantId") UUID merchantId, @Param("inquiryId") UUID inquiryId);
 
-    @Select(INQUIRY_COLUMNS + "WHERE i.id = #{inquiryId} AND i.merchant_id = #{merchantId} FOR UPDATE")
+    @Select(INQUIRY_COLUMNS + "WHERE NOT i.direct AND i.id = #{inquiryId} AND i.merchant_id = #{merchantId} FOR UPDATE")
     InquiryRow lockMerchantInquiry(@Param("merchantId") UUID merchantId, @Param("inquiryId") UUID inquiryId);
 
     /** 我的询价单：status 为空时全部。最近更新的在前。 */
     String ACCOUNT_INQUIRIES = """
             WHERE i.account_id = #{accountId}
+              AND NOT i.direct
               AND (CAST(#{status} AS varchar) IS NULL OR i.status = #{status})
             """;
 
@@ -160,6 +191,7 @@ public interface RentalMapper {
     /** 出租方收到的询价单：新提交的在前。 */
     String MERCHANT_INQUIRIES = """
             WHERE i.merchant_id = #{merchantId}
+              AND NOT i.direct
               AND (CAST(#{status} AS varchar) IS NULL OR i.status = #{status})
             """;
 
@@ -606,8 +638,14 @@ public interface RentalMapper {
                    c.city_name,
                    c.address_detail,
                    c.terms,
-                   c.confirmed_at
+                   c.confirmed_at,
+                   i.direct,
+                   i.product_id,
+                   i.offer_id,
+                   i.cover_url
             FROM rental_contract c
+            JOIN rental_order o ON o.id = c.order_id
+            JOIN rental_inquiry i ON i.id = o.inquiry_id
             """;
 
     @Select("<script>" + CONTRACT_COLUMNS + """
@@ -800,7 +838,11 @@ public interface RentalMapper {
             String cityName,
             String addressDetail,
             String terms,
-            OffsetDateTime confirmedAt
+            OffsetDateTime confirmedAt,
+            boolean direct,
+            UUID productId,
+            UUID offerId,
+            String coverUrl
     ) {
     }
 

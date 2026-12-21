@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Merchant Catalog API"
-  version: "1.4.0"
+  version: "1.5.0"
   description: |-
+    租赁供给的 rentalMode 与平台供给共用，支持直接租赁和询价租赁。
     1.4.0（2026-12-11）：商家可删除本机构草稿或已下架商品、已停用规格（DELETE …/skus/{skuId}）及已停用供给（DELETE …/offers/{offerId}），
     采用软删除保留历史订单与报价记录，仅拦截在架/启用状态及未完结业务。
     1.3.0（2026-12-01）：列表和详情返回 deletable。只允许删除本店创建、从未上架且没有业务引用、导入记录的商品草稿。
@@ -19,8 +20,8 @@ info:
     get 403 COMMON_FORBIDDEN. 另加三条规则：
     - 只能看、改本机构自己建的商品（mall_product.owner_organization_id 是本机构）：列表只列自己的，别家的、平台建的一律
       404 COMMON_NOT_FOUND。新建的商品自动记上本机构。
-    - 供给的商家只能是本机构：POST …/offers 的 merchantId 可以不填，填了也不认，一律记本机构。启用供给前仍要在交易模块
-      登记了有效收款账户（422 OPS_MERCHANT_NOT_COLLECTING，由平台运营在“收款账户”里登记）。
+    - 供给的商家只能是本机构：POST …/offers 的 merchantId 可以不填，填了也不认，一律记本机构。标价购买和直接租赁启用前需在交易模块
+      登记有效收款账户（422 OPS_MERCHANT_NOT_COLLECTING，由平台运营在“收款账户”里登记）。
     - 上架（PUBLISH）前机构的资质要审核通过（身份模块 identity_organization.qualification_reviewed_at，运营端“机构与资质”
       审），否则 409 OPS_MERCHANT_NOT_QUALIFIED；上架必填的检查（OPS_PRODUCT_INCOMPLETE）照旧。下架、建草稿、改资料、
       传图不受此限。
@@ -438,7 +439,7 @@ paths:
                 $ref: "openapi-ops-catalog.yaml#/components/schemas/ApiError"
         "422":
           description: >-
-            OPS_OFFER_INCOMPLETE：启用中的购买或租赁供给不能去掉价格；OPS_MERCHANT_NOT_COLLECTING：启用中的标价购买供给，
+            OPS_OFFER_INCOMPLETE：启用中的购买或租赁供给不能去掉价格；OPS_MERCHANT_NOT_COLLECTING：启用中的标价购买或直接租赁供给，
             商家没有有效收款账户；OPS_CITY_UNKNOWN：城市不在目录里。
           content:
             application/json:

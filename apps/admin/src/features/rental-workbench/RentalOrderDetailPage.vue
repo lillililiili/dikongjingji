@@ -154,6 +154,7 @@ onMounted(() => {
 
         <h3 class="title">合同</h3>
         <el-descriptions :column="2" border>
+          <el-descriptions-item label="租赁方式">{{ order.contract.direct ? '直接租赁' : '询价租赁' }}</el-descriptions-item>
           <el-descriptions-item label="设备">{{ order.contract.productName }} · {{ order.contract.skuName }}</el-descriptions-item>
           <el-descriptions-item label="承租方">{{ lesseeLabel(order.contract.lessee) }}</el-descriptions-item>
           <el-descriptions-item label="租期">

@@ -150,7 +150,7 @@ public final class OpsCatalogController {
                 new MallCatalogOpsService.OfferDraft(request.skuId(), request.merchantId(), request.merchantKind(),
                         request.cityCode(), request.priceAmountMinor(), request.priceUnit(), request.stockQuantity(),
                         request.expressAvailable(), request.shippingFeeMinor(), request.pickupPoint(),
-                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom()), operator);
+                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode()), operator);
         return ResponseEntity.status(created.created() ? 201 : 200).body(created.detail());
     }
 
@@ -164,7 +164,7 @@ public final class OpsCatalogController {
         return service.updateOffer(productId, offerId, new MallCatalogOpsService.OfferDraft(null, null,
                 request.merchantKind(), request.cityCode(), request.priceAmountMinor(), request.priceUnit(),
                 request.stockQuantity(), request.expressAvailable(), request.shippingFeeMinor(), request.pickupPoint(),
-                request.deliveryNote(), request.shippingNote(), request.fulfilledFrom()), request.version(),
+                request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode()), request.version(),
                 operator(authentication));
     }
 
@@ -228,13 +228,14 @@ public final class OpsCatalogController {
 
     record CreateOfferRequest(UUID skuId, UUID merchantId, String merchantKind, String cityCode, Long priceAmountMinor,
                               String priceUnit, Integer stockQuantity, Boolean expressAvailable, Long shippingFeeMinor,
-                              String pickupPoint, String deliveryNote, String shippingNote, String fulfilledFrom) {
+                              String pickupPoint, String deliveryNote, String shippingNote, String fulfilledFrom,
+                              String rentalMode) {
     }
 
     record UpdateOfferRequest(String merchantKind, String cityCode, Long priceAmountMinor, String priceUnit,
                               Integer stockQuantity, Boolean expressAvailable, Long shippingFeeMinor,
                               String pickupPoint, String deliveryNote, String shippingNote, String fulfilledFrom,
-                              Integer version) {
+                              Integer version, String rentalMode) {
     }
 
     /** action：ACTIVATE / DEACTIVATE。 */

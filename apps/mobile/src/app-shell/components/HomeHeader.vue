@@ -6,8 +6,6 @@ import type {
   HomeTabCode,
 } from '@/app-shell/navigation/home-channels'
 import LineIcon from '@/shared/ui/LineIcon.vue'
-import { formatRootTabBadge } from '@/app-shell/navigation/root-tabs'
-import { useRootTabBadgeStore } from '@/app-shell/state/root-tab-badges'
 
 const props = defineProps<{
   cityName: string
@@ -17,7 +15,6 @@ const props = defineProps<{
   searchPlaceholder: string
   showSearch?: boolean
   showScan: boolean
-  showCart?: boolean
   // Preview builds (S5-1): the box is a button to the search page instead of a field (boards
   // HomeFull, HomeAct, ExpCenter, Mall2: the box links to SearchPre).
   searchEntry?: boolean
@@ -33,12 +30,7 @@ const emit = defineEmits<{
 }>()
 
 const CHANNEL_SCROLL_CONTEXT = 2
-const badges = useRootTabBadgeStore()
-const cartBadge = computed(() => formatRootTabBadge(badges.cartCount))
 
-function openCart(): void {
-  uni.switchTab({ url: '/pages/cart/index' })
-}
 // The boards' solid triangle after the city name (HomeFull.html).
 const CITY_TRIANGLE = 'M6 9l6 6 6-6z'
 
@@ -117,11 +109,6 @@ function handleKeywordConfirm(event: Event): void {
           </button>
         </view>
       </scroll-view>
-      <button v-if="showCart" class="home-header__cart" data-testid="home-cart"
-        :aria-label="cartBadge ? `购物车，${cartBadge}件商品` : '购物车'" @click="openCart">
-        <LineIcon name="tabCart" :size="23" color="#282f39" />
-        <text v-if="cartBadge" class="home-header__cart-count">{{ cartBadge }}</text>
-      </button>
     </view>
 
     <view v-if="showSearch !== false" class="home-header__search-row">
@@ -200,30 +187,6 @@ button::after {
   display: flex;
   align-items: center;
   padding-left: 14px;
-}
-
-.home-header__cart {
-  position: relative;
-  display: flex;
-  width: 44px;
-  height: 44px;
-  margin-right: 5px;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-}
-.home-header__cart-count {
-  position: absolute;
-  top: 1px;
-  right: 0;
-  min-width: 15px;
-  padding: 0 3px;
-  box-sizing: border-box;
-  border-radius: 10px;
-  color: white;
-  background: #e83e22;
-  font-size: 10px;
-  line-height: 15px;
 }
 
 .home-header__city {
@@ -384,5 +347,11 @@ button::after {
   bottom: -6px;
   left: -4px;
   content: "";
+}
+
+@media (max-width: 359px) {
+  .home-header__search {
+    gap: 4px;
+  }
 }
 </style>

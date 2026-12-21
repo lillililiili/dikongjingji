@@ -3,7 +3,7 @@ import { registerErrorMessages } from '@/core/http/api-error'
 import { charCount, minorToYuanText, yuanToMinor } from '@/core/ui/format'
 import type { Page } from '@/core/ui/use-paged-list'
 
-// 契约 contracts/openapi-rental.yaml 1.1.0 的出租方接口（RentalMerchantController）：询价单报价、改价、拒绝；
+// 契约 contracts/openapi-rental.yaml 1.2.0 的出租方接口（RentalMerchantController）：询价单报价、改价、拒绝；
 // 租赁订单录入交接、归还，交接前取消并整单原路退款。这些接口不带 Idempotency-Key 和 If-Match：
 // 重复提交同样的内容没有变化，状态不对的回 409 RENTAL_STATE_INVALID。机构只从令牌里取。
 
@@ -106,6 +106,7 @@ export interface RentalInquiry {
 }
 
 export interface RentalContract {
+  direct?: boolean
   contractNo: string
   confirmedAt: string
   quoteVersion: number

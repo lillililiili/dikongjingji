@@ -23,6 +23,11 @@ public final class RentalPorts {
 
         /** 商城供给的租赁信息；不存在时为空。 */
         Optional<Offer> find(UUID offerId);
+
+        Optional<Policy> policy(UUID offerId, boolean lock);
+    }
+
+    public record Policy(boolean direct, int version, Integer capacity, boolean delivery, String pickupPoint) {
     }
 
     public interface Qualifications {

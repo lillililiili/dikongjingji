@@ -139,7 +139,7 @@ class MallCatalogReadServiceTest {
         store.offers = List.of(new OfferRow(
                 UUID.randomUUID(), UUID.randomUUID(), "标准版",
                 UUID.randomUUID(), "示例机器人商家", "FACTORY_DIRECT",
-                129900L, "CNY", "ITEM", "东营现货", " ", "示例机器人商家 东营仓", 12));
+                129900L, "CNY", "ITEM", "东营现货", " ", "示例机器人商家 东营仓", 12, "INQUIRY"));
         store.specs = List.of(new SpecRow("适用年龄", "8 岁以上"));
         store.packItems = List.of(new PackItemRow("机器人主机", 1));
 
@@ -253,7 +253,7 @@ class MallCatalogReadServiceTest {
 
     private static OfferRow offer(UUID merchantId, String merchantName, long amountMinor) {
         return new OfferRow(UUID.randomUUID(), UUID.randomUUID(), "标准版", merchantId, merchantName, "FACTORY_DIRECT",
-                amountMinor, "CNY", "DAY", null, null, null, null);
+                amountMinor, "CNY", "DAY", null, null, null, null, "INQUIRY");
     }
 
     private static void assertInvalid(Runnable call) {

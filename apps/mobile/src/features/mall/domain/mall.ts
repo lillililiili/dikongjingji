@@ -61,6 +61,7 @@ export interface MallProductQuery {
 }
 
 export interface MallOffer {
+  rentalMode?: 'DIRECT' | 'INQUIRY'
   offerId: string
   skuId: string
   skuName: string

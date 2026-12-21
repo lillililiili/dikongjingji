@@ -117,6 +117,93 @@ public class RentalService {
         this.contractNumbers = contractNumbers != null ? contractNumbers : this::newContractNo;
     }
 
+    /** 试算不占档。确认时从同一条供给重新定价，绝不接受客户端传入的单价或总价。 */
+    @Transactional(readOnly = true)
+    public DirectRentalPreview preview(UUID accountId, UUID offerId, LocalDate startDate, int days, int quantity) {
+        requireAccount(accountId);
+        require(offerId, "offer id");
+        OffsetDateTime now = now();
+        if (startDate == null || !startDate.isAfter(today(now))) {
+            throw new RentalException(Error.START_DATE_PASSED);
+        }
+        range(days, 1, MAX_DAYS, "days");
+        range(quantity, 1, MAX_QUANTITY, "quantity");
+        RentalPorts.Policy policy = policy(offerId, false);
+        Offer offer = offers.find(offerId).orElseThrow(() -> new RentalException(Error.NOT_FOUND));
+        return preview(offer, policy, startDate, days, quantity, now);
+    }
+
+    private RentalPorts.Policy policy(UUID offerId, boolean lock) {
+        return offers.policy(offerId, lock).orElseThrow(() -> new RentalException(Error.NOT_FOUND));
+    }
+
+    private DirectRentalPreview preview(Offer offer, RentalPorts.Policy policy, LocalDate start, int days,
+                                         int quantity, OffsetDateTime now) {
+        Long daily = offer.referenceAmountMinor();
+        if (!policy.direct() || !offer.rentable() || !"DAY".equals(offer.priceUnit())
+                || daily == null || daily < 1 || policy.capacity() == null) {
+            throw new RentalException(Error.OFFER_UNAVAILABLE);
+        }
+        if (!payments.merchantCanCollect(offer.merchantId())) {
+            throw new RentalException(Error.PAYMENT_UNAVAILABLE);
+        }
+        if (daily > MAX_AMOUNT_MINOR / days / quantity) {
+            throw new IllegalArgumentException("租金超出单笔限额，请减少台数或天数");
+        }
+        LocalDate end = start.plusDays(days - 1L);
+        long occupied = mapper.peakReserved(offer.offerId(), start, end, today(now), false);
+        int available = (int) Math.max(0L, policy.capacity() - occupied);
+        String terms = "租期：起止日均计租，按日租金 × 天数 × 台数结算。\n"
+                + "交接：租金包含约定的交接费用，收货和归还时双方核对设备与配件。\n"
+                + "押金：不在线收取。"
+                + (blank(policy.pickupPoint()) ? "" : "\n门店：" + policy.pickupPoint());
+        String token = digest("direct|" + offer.offerId() + "|" + policy.version() + "|" + daily + "|"
+                + start + "|" + days + "|" + quantity + "|" + terms);
+        return new DirectRentalPreview(daily, daily * days * quantity, available, policy.delivery(),
+                policy.pickupPoint(), terms, token);
+    }
+
+    @Transactional
+    public RentalConfirmationView bookDirect(UUID accountId, RentalLessee lessee, UUID key, RentalInquiryDraft draft,
+                                             String previewToken, Boolean agreed) {
+        requireAccount(accountId);
+        require(key, "idempotency key");
+        if (!Boolean.TRUE.equals(agreed)) throw new RentalException(Error.TERMS_NOT_AGREED);
+        String token = required(previewToken, 64, "preview token");
+        InquiryInput input = normalize(draft);
+        String requestHash = digest("direct|" + token + "|" + hash(input));
+        mapper.lockAccount(accountId);
+        KeyRow existing = mapper.findByKey(accountId, key);
+        if (existing != null) {
+            if (!existing.requestHash().equals(requestHash)) throw new RentalException(Error.IDEMPOTENCY_CONFLICT);
+            OrderRow order = mapper.findOrdersOfInquiries(List.of(existing.id())).getFirst();
+            return new RentalConfirmationView(existing.id(), order.id(), order.tradeOrderId(), order.payBefore());
+        }
+        RentalPorts.Policy policy = policy(input.offerId(), true);
+        OffsetDateTime now = now();
+        if (!input.startDate().isAfter(today(now))) throw new RentalException(Error.START_DATE_PASSED);
+        Offer offer = offers.find(input.offerId()).orElseThrow(() -> new RentalException(Error.NOT_FOUND));
+        DirectRentalPreview price = preview(offer, policy, input.startDate(), input.days(), input.quantity(), now);
+        if (!price.previewToken().equals(token)) throw new RentalException(Error.VERSION_CONFLICT);
+        if (price.availableQuantity() < input.quantity()) throw new RentalException(Error.SCHEDULE_UNAVAILABLE);
+        if ((!policy.delivery() && (input.handoverMode() == RentalHandoverMode.DELIVERY
+                || input.returnMode() == RentalReturnMode.COLLECT))
+                || (blank(policy.pickupPoint()) && (input.handoverMode() == RentalHandoverMode.PICKUP
+                || input.returnMode() == RentalReturnMode.DROP_OFF))) {
+            throw new RentalException(Error.OFFER_UNAVAILABLE);
+        }
+
+        // 同一事务留下合同所需的设备、地址和计价快照，跳过人工报价，不生成待办。
+        UUID id = saveRequest(accountId, lessee, key, input, requestHash, now, offer);
+        mapper.insertQuote(id, 1, price.dailyRentMinor(), input.days(), input.quantity(), price.totalMinor(),
+                price.totalMinor(), true, now.plus(PAY_WINDOW), price.terms(), null, now);
+        if (mapper.markQuoted(id, 1, now) != 1) throw new RentalException(Error.STATE_INVALID);
+        InquiryRow row = mapper.lockInquiry(accountId, id);
+        RentalConfirmationView confirmation = openOrder(row, mapper.findQuote(id, 1), now);
+        if (mapper.markDirect(id) != 1) throw new RentalException(Error.STATE_INVALID);
+        return confirmation;
+    }
+
     // ---- 客户：询价单 ----
 
     /**
@@ -133,7 +220,10 @@ public class RentalService {
             throw new IllegalArgumentException("lessee is required");
         }
         OffsetDateTime now = now();
-        InquiryInput input = normalize(draft, now);
+        InquiryInput input = normalize(draft);
+        if (!input.startDate().isAfter(today(now))) {
+            throw new IllegalArgumentException("start date must be tomorrow or later");
+        }
         String hash = hash(input);
         mapper.lockAccount(accountId);
         KeyRow replayed = mapper.findByKey(accountId, idempotencyKey);
@@ -143,7 +233,14 @@ public class RentalService {
             }
             return new RentalInquiryCreated(readInquiry(accountId, replayed.id()), false);
         }
+        if (policy(input.offerId(), true).direct()) throw new RentalException(Error.OFFER_UNAVAILABLE);
         Offer offer = offers.find(input.offerId()).orElseThrow(() -> new RentalException(Error.NOT_FOUND));
+        UUID inquiryId = saveRequest(accountId, lessee, idempotencyKey, input, hash, now, offer);
+        return new RentalInquiryCreated(readInquiry(accountId, inquiryId), true);
+    }
+
+    private UUID saveRequest(UUID accountId, RentalLessee lessee, UUID idempotencyKey, InquiryInput input,
+                             String hash, OffsetDateTime now, Offer offer) {
         Address address = addresses.find(accountId, input.addressId())
                 .orElseThrow(() -> new RentalException(Error.ADDRESS_NOT_FOUND));
         if (!offer.rentable() || (offer.cityCode() != null && !offer.cityCode().equals(address.cityCode()))) {
@@ -189,7 +286,7 @@ public class RentalService {
                 hash,
                 now);
         mapper.insertEvent(inquiryId, null, "SUBMITTED", accountId, null, now);
-        return new RentalInquiryCreated(readInquiry(accountId, inquiryId), true);
+        return inquiryId;
     }
 
     @Transactional(readOnly = true)
@@ -281,6 +378,21 @@ public class RentalService {
         if (row.startDate().isBefore(today(now))) {
             throw new RentalException(Error.START_DATE_PASSED);
         }
+        // 报价后切换租赁方式时，历史报价也不能与新接的直接租赁冲突。
+        RentalPorts.Policy policy = policy(row.offerId(), true);
+        long occupied = mapper.peakReserved(row.offerId(), row.startDate(), row.startDate().plusDays(quote.days() - 1L),
+                today(now), !policy.direct());
+        if (policy.direct() ? occupied + quote.quantity() > policy.capacity() : occupied > 0) {
+            throw new RentalException(Error.SCHEDULE_UNAVAILABLE);
+        }
+        return openOrder(row, quote, now);
+    }
+
+    private RentalConfirmationView openOrder(InquiryRow row, QuoteRow quote, OffsetDateTime now) {
+        UUID inquiryId = row.id();
+        UUID accountId = row.accountId();
+        int version = row.version();
+        int quoteVersion = row.currentQuoteVersion();
         UUID orderId = UUID.randomUUID();
         List<FeeRow> fees = mapper.findFees(List.of(quote.id()));
         LocalDate end = row.startDate().plusDays(quote.days() - 1L);
@@ -774,7 +886,7 @@ public class RentalService {
                 new RentalPlaceView(null, row.recipientName(),
                         maskPhone ? mask(row.recipientPhone()) : row.recipientPhone(), row.provinceName(),
                         row.cityCode(), row.cityName(), row.addressDetail()),
-                row.terms());
+                row.terms(), row.direct(), row.productId(), row.offerId(), row.coverUrl());
     }
 
     private static RentalRecordView recordView(RecordRow row) {
@@ -823,7 +935,7 @@ public class RentalService {
 
     // ---- 校验 ----
 
-    private InquiryInput normalize(RentalInquiryDraft draft, OffsetDateTime now) {
+    private InquiryInput normalize(RentalInquiryDraft draft) {
         if (draft == null || draft.offerId() == null || draft.addressId() == null) {
             throw new IllegalArgumentException("offer and address are required");
         }
@@ -834,9 +946,6 @@ public class RentalService {
             start = LocalDate.parse(required(draft.startDate(), 10, "start date"));
         } catch (DateTimeParseException invalid) {
             throw new IllegalArgumentException("start date is invalid");
-        }
-        if (!start.isAfter(today(now))) {
-            throw new IllegalArgumentException("start date must be tomorrow or later");
         }
         RentalHandoverMode handover = parse(draft.handoverMode(), RentalHandoverMode::valueOf, "handover mode")
                 .orElseThrow(() -> new IllegalArgumentException("handover mode is required"));
@@ -967,6 +1076,10 @@ public class RentalService {
         String text = String.join("|", input.offerId().toString(), String.valueOf(input.quantity()),
                 input.startDate().toString(), String.valueOf(input.days()), input.handoverMode().name(),
                 input.returnMode().name(), input.addressId().toString(), Objects.toString(input.note(), ""));
+        return digest(text);
+    }
+
+    private static String digest(String text) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(text.getBytes(StandardCharsets.UTF_8)));

@@ -208,7 +208,7 @@ public final class MallCatalogReadService {
                                 collecting.computeIfAbsent(row.merchantId(), payments::canCollect),
                                 row.stockQuantity(),
                                 invoiceIssuer(terms.get(row.offerId()), row.merchantName()),
-                                aftersaleParty(terms.get(row.offerId()), row.merchantName())))
+                                aftersaleParty(terms.get(row.offerId()), row.merchantName()), row.rentalMode()))
                         .toList(),
                 store.findSpecs(productId).stream()
                         .map(row -> new MallSpecView(row.label(), row.value()))
@@ -391,7 +391,8 @@ record MallOfferView(
         Integer stockQuantity,
         // 1.4.0：开票方、售后责任方（供给 → 商家资料 → 商家名称）。
         String invoiceIssuer,
-        String aftersaleParty
+        String aftersaleParty,
+        String rentalMode
 ) {
 }
 

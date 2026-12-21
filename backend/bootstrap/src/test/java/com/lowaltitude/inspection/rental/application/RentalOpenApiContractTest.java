@@ -58,6 +58,7 @@ class RentalOpenApiContractTest {
             Map.entry("RentalQuote", RentalQuoteView.class),
             Map.entry("RentalOrderSummary", RentalOrderSummaryView.class),
             Map.entry("RentalConfirmation", RentalConfirmationView.class),
+            Map.entry("DirectRentalPreview", DirectRentalPreview.class),
             Map.entry("RentalContract", RentalContractView.class),
             Map.entry("RentalPayment", RentalPaymentView.class),
             Map.entry("RentalRecord", RentalRecordView.class),
@@ -66,6 +67,7 @@ class RentalOpenApiContractTest {
             Map.entry("RentalOrderPage", RentalOrderPageView.class));
 
     private static final Map<String, Class<? extends Record>> REQUEST_RECORDS = Map.of(
+            "DirectRentalRequest", RentalController.DirectRentalRequest.class,
             "RentalInquiryRequest", RentalController.InquiryRequest.class,
             "RentalConfirmRequest", RentalController.ConfirmRequest.class,
             "RentalQuoteRequest", RentalMerchantController.QuoteRequest.class,
@@ -76,6 +78,8 @@ class RentalOpenApiContractTest {
     private static final Map<String, List<String>> REQUEST_REQUIRED = Map.of(
             "RentalInquiryRequest", List.of("offerId", "quantity", "startDate", "days", "handoverMode", "returnMode",
                     "addressId"),
+            "DirectRentalRequest", List.of("offerId", "quantity", "startDate", "days", "handoverMode", "returnMode",
+                    "addressId", "previewToken", "agreed"),
             "RentalConfirmRequest", List.of("quoteVersion", "agreed"),
             "RentalQuoteRequest", List.of("dailyRentMinor", "days", "quantity", "scheduleAvailable", "validUntil",
                     "terms"),
@@ -97,7 +101,7 @@ class RentalOpenApiContractTest {
     void contractIsVersionOneAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.1.3");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.2.0");
         assertThat(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth"))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         assertThat(root).doesNotContainKey("security");
@@ -113,6 +117,8 @@ class RentalOpenApiContractTest {
                 "GET /api/v1/rental-inquiries/{inquiryId}",
                 "POST /api/v1/rental-inquiries/{inquiryId}/close",
                 "POST /api/v1/rental-inquiries/{inquiryId}/confirm",
+                "GET /api/v1/rental-orders/direct-preview",
+                "POST /api/v1/rental-orders/direct",
                 "GET /api/v1/rental-orders",
                 "GET /api/v1/rental-orders/{orderId}",
                 "POST /api/v1/rental-orders/{orderId}/handover-confirmation",
@@ -139,7 +145,7 @@ class RentalOpenApiContractTest {
         Set<String> declaredKeys = new TreeSet<>();
         map(root().get("paths")).forEach((path, item) -> map(item).keySet()
                 .forEach(method -> declaredKeys.add(method.toUpperCase() + " " + path)));
-        assertThat(declaredKeys).hasSize(18);
+        assertThat(declaredKeys).hasSize(20);
     }
 
     @Test
@@ -175,7 +181,7 @@ class RentalOpenApiContractTest {
         assertThat(map(size.get("schema")).get("maximum")).isEqualTo(RentalService.MAX_PAGE_SIZE);
     }
 
-    // 幂等键只在提交询价时要；If-Match 只在确认合同时要。返回询价单的客户接口都带 ETag。
+    // 幂等键在提交询价和直接下单时要；If-Match 只在确认合同时要。返回询价单的客户接口都带 ETag。
     @Test
     void onlySubmittingTakesTheIdempotencyKeyAndOnlyConfirmingTakesIfMatch() {
         Map<String, List<String>> headers = new LinkedHashMap<>();
@@ -187,8 +193,9 @@ class RentalOpenApiContractTest {
                     .toList());
         }
         assertThat(headers).containsEntry("POST /api/v1/rental-inquiries", List.of("Idempotency-Key"))
+                .containsEntry("POST /api/v1/rental-orders/direct", List.of("Idempotency-Key"))
                 .containsEntry("POST /api/v1/rental-inquiries/{inquiryId}/confirm", List.of("If-Match"));
-        assertThat(headers.values().stream().filter(names -> !names.isEmpty())).hasSize(2);
+        assertThat(headers.values().stream().filter(names -> !names.isEmpty())).hasSize(3);
         for (Operation operation : allOperations()) {
             Map<String, Object> responses = map(declared(operation).get("responses"));
             boolean withETag = operation.method().getDeclaringClass() == RentalController.class

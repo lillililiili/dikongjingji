@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Rental API"
-  version: "1.1.3"
+  version: "1.2.0"
   description: |-
+    1.2.0 直接租赁按有效合同逐日计算可租台数，试算不占档，确认后与原流程共用合同、支付、交接及归还。
     1.1.2（2026-12-02，接口和字段不变，租赁迁移 V002）：付款超时或取消付款不再让询价单卡死：报价还在有效期内、起租日没过时询价单回到 QUOTED，
     客户再 confirmRentalContract 一次生成新的租赁订单和交易订单重新付款；报价已过期时询价单变成 EXPIRED，商家重新报价即可。
     一张询价单因此可能有多张租赁订单，inquiry.order 指向没关闭的那张（都关了指向最近一张）。
@@ -239,6 +240,84 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiError"
+  /api/v1/rental-orders/direct-preview:
+    get:
+      operationId: previewDirectRental
+      summary: 试算直接租赁的金额和整段租期可租台数，不锁定档期
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: offerId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: startDate, in: query, required: true, schema: { type: string, format: date } }
+        - { name: days, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 90 } }
+        - { name: quantity, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 10 } }
+      responses:
+        "200":
+          description: "成功"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectRentalPreview"
+        "400":
+          description: "无效的日期、台数、天数、交接方式或金额"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "租赁方式、价格、收款条件或档期变化，未同意条款，或幂等键冲突。重新核对后再提交。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /api/v1/rental-orders/direct:
+    post:
+      operationId: createDirectRental
+      summary: 同意条款并提交直接租赁订单
+      description: 使用服务端试算标识复核价格与档期。相同提交返回原订单，待付款即占用，未付款关闭、取消或确认归还后释放。
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DirectRentalRequest"
+      responses:
+        "200":
+          description: "成功"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RentalConfirmation"
+        "400":
+          description: "无效的日期、台数、天数、交接方式或金额"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "租赁方式、价格、收款条件或档期变化，未同意条款，或幂等键冲突。重新核对后再提交。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
   /api/v1/rental-orders:
     get:
       operationId: "listMyRentalOrders"
@@ -1195,6 +1274,10 @@ components:
       type: "object"
       additionalProperties: false
       required:
+        - "direct"
+        - "productId"
+        - "offerId"
+        - "coverUrl"
         - "contractNo"
         - "confirmedAt"
         - "quoteVersion"
@@ -1215,6 +1298,17 @@ components:
         - "place"
         - "terms"
       properties:
+        direct:
+          type: boolean
+          description: 是否为按日租金直接下单
+        productId:
+          type: string
+          format: uuid
+        offerId:
+          type: string
+          format: uuid
+        coverUrl:
+          type: ["string", "null"]
         contractNo:
           type: "string"
           description: "合同编号，如 RC20261119048213"
@@ -1502,6 +1596,77 @@ components:
             - "null"
           maxLength: 200
           description: "补充说明，可以换行"
+    DirectRentalRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "offerId"
+        - "quantity"
+        - "startDate"
+        - "days"
+        - "handoverMode"
+        - "returnMode"
+        - "addressId"
+        - "previewToken"
+        - "agreed"
+      properties:
+        previewToken:
+          type: string
+          minLength: 64
+          maxLength: 64
+        agreed:
+          type: boolean
+          description: 须主动核对租期、金额并同意合同条款
+        offerId:
+          type: "string"
+          format: "uuid"
+          description: "商品详情里的租赁供给 ID"
+        quantity:
+          type: "integer"
+          minimum: 1
+          maximum: 10
+        startDate:
+          type: "string"
+          format: "date"
+          description: "期望起租日 YYYY-MM-DD（北京时间），不早于明天"
+        days:
+          type: "integer"
+          minimum: 1
+          maximum: 90
+        handoverMode:
+          type: "string"
+          enum:
+            - "DELIVERY"
+            - "PICKUP"
+          description: "见 RentalHandoverMode"
+        returnMode:
+          type: "string"
+          enum:
+            - "COLLECT"
+            - "DROP_OFF"
+          description: "见 RentalReturnMode"
+        addressId:
+          type: "string"
+          format: "uuid"
+          description: "自己的一条收货地址（使用地点）"
+        note:
+          type:
+            - "string"
+            - "null"
+          maxLength: 200
+          description: "补充说明，可以换行"
+    DirectRentalPreview:
+      type: object
+      additionalProperties: false
+      required: [dailyRentMinor, totalMinor, availableQuantity, delivery, pickupPoint, terms, previewToken]
+      properties:
+        dailyRentMinor: { type: integer, format: int64, minimum: 1 }
+        totalMinor: { type: integer, format: int64, minimum: 1 }
+        availableQuantity: { type: integer, minimum: 0 }
+        delivery: { type: boolean }
+        pickupPoint: { type: [string, "null"] }
+        terms: { type: string }
+        previewToken: { type: string, minLength: 64, maxLength: 64 }
     RentalConfirmRequest:
       type: "object"
       additionalProperties: false

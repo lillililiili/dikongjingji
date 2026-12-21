@@ -57,10 +57,38 @@ class RentalServiceTest {
 
     private final InMemoryMapper mapper = new InMemoryMapper();
     private final FakePayments payments = new FakePayments();
+    private final FakeOffers offers = new FakeOffers();
     private final RentalService service = at(NOW);
 
     // R6-4：出租方的资质是否审核过来自身份模块的端口（这里是 reviewedMerchants），每次读的时候问，不存快照。
     private final java.util.Set<UUID> reviewedMerchants = new java.util.HashSet<>(java.util.Set.of(MERCHANT));
+
+    @Test
+    void directRequiresAgreementAndCurrentPriceAndOccupiesCapacityBeforePayment() {
+        LocalDate start = LocalDate.parse(draft().startDate());
+        UUID key = UUID.randomUUID();
+        assertRejected(Error.OFFER_UNAVAILABLE, () -> service.preview(ACCOUNT, OFFER, start, 5, 1));
+        offers.direct = true;
+        assertRejected(Error.OFFER_UNAVAILABLE, () -> service.submit(ACCOUNT, PERSON, key, draft()));
+        DirectRentalPreview price = service.preview(ACCOUNT, OFFER, start, 5, 1);
+        assertThat(price.totalMinor()).isEqualTo(190000);
+        assertThat(price.availableQuantity()).isEqualTo(2);
+        String token = price.previewToken();
+        assertRejected(Error.TERMS_NOT_AGREED, () -> service.bookDirect(ACCOUNT, PERSON, key, draft(), token, false));
+        assertRejected(Error.VERSION_CONFLICT, () -> service.bookDirect(ACCOUNT, PERSON, key, draft(), "old", true));
+        mapper.reserved = 2;
+        assertRejected(Error.SCHEDULE_UNAVAILABLE, () -> service.bookDirect(ACCOUNT, PERSON, key, draft(), token, true));
+        mapper.reserved = 1;
+        RentalConfirmationView created = service.bookDirect(ACCOUNT, PERSON, key, draft(), token, true);
+        mapper.reserved = 2;
+        assertThat(service.bookDirect(ACCOUNT, PERSON, key, draft(), token, true)).isEqualTo(created);
+        assertThat(mapper.orders).hasSize(1);
+        assertRejected(Error.NOT_FOUND, () -> service.readInquiry(ACCOUNT, created.inquiryId()));
+        assertRejected(Error.IDEMPOTENCY_CONFLICT, () -> service.bookDirect(ACCOUNT, PERSON, key,
+                with(draft(), "days", 4), token, true));
+        service.onPaymentClosed(created.tradeOrderId(), created.rentalOrderId());
+        assertThat(service.readOrder(ACCOUNT, created.rentalOrderId()).status()).isEqualTo(RentalOrderStatus.CLOSED);
+    }
 
     // ---- 询价单 ----
 
@@ -529,7 +557,7 @@ class RentalServiceTest {
     private final int[] next = {0};
 
     private RentalService at(Instant instant) {
-        return new RentalService(mapper, new FakeOffers(), new FakeAddresses(), payments,
+        return new RentalService(mapper, offers, new FakeAddresses(), payments,
                 ids -> ids.stream().filter(reviewedMerchants::contains).collect(java.util.stream.Collectors.toSet()),
                 Clock.fixed(instant, ZoneOffset.UTC), () -> String.format("RC20261119%06d", ++next[0]));
     }
@@ -590,6 +618,13 @@ class RentalServiceTest {
     }
 
     private static final class FakeOffers implements RentalPorts.Offers {
+        private boolean direct;
+
+        @Override
+        public Optional<RentalPorts.Policy> policy(UUID offerId, boolean lock) {
+            return Optional.of(new RentalPorts.Policy(direct, 1, 2, true, null));
+        }
+
         @Override
         public Optional<Offer> find(UUID offerId) {
             if (offerId.equals(OFFER)) {
@@ -681,6 +716,19 @@ class RentalServiceTest {
 
     /** 内存里的 mapper：每个方法按对应 SQL 的条件写，V001 的约束在这里用异常代替。 */
     private static final class InMemoryMapper implements RentalMapper {
+        private long reserved;
+        private final java.util.Set<UUID> direct = new java.util.HashSet<>();
+
+        @Override
+        public long peakReserved(UUID offerId, LocalDate start, LocalDate end, LocalDate today, boolean directOnly) {
+            return reserved;
+        }
+
+        @Override
+        public int markDirect(UUID id) {
+            return direct.add(id) ? 1 : 0;
+        }
+
 
         final List<Inquiry> inquiries = new ArrayList<>();
         final List<Quote> quotes = new ArrayList<>();
@@ -755,7 +803,7 @@ class RentalServiceTest {
 
         @Override
         public InquiryRow findInquiry(UUID accountId, UUID inquiryId) {
-            return find(inquiryId, i -> i.accountId.equals(accountId));
+            return direct.contains(inquiryId) ? null : find(inquiryId, i -> i.accountId.equals(accountId));
         }
 
         @Override
@@ -962,7 +1010,7 @@ class RentalServiceTest {
                     i.productName(), i.skuName(), q.quantity(), i.startDate(), i.startDate().plusDays(q.days() - 1L),
                     q.days(), q.dailyRentMinor(), q.rentMinor(), q.totalMinor(), i.handoverMode(), i.returnMode(),
                     i.recipientName(), i.recipientPhone(), i.provinceName(), i.cityCode(), i.cityName(),
-                    i.addressDetail(), q.terms(), at));
+                    i.addressDetail(), q.terms(), at, direct.contains(i.id()), i.productId(), i.offerId(), i.coverUrl()));
             return 1;
         }
 

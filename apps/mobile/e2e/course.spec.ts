@@ -140,6 +140,7 @@ test.describe('课程', () => {
     await open(page, '/pages/mall/index?category=COURSE')
     await expect(page.getByTestId('course-list')).toBeVisible()
     await expect(page.getByTestId('mall-category-course')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('[data-testid^="course-topic-"]')).toHaveText(['全部', '机器人', '编程', '考证', '无人机'])
     const fly = page.getByTestId(`course-card-${FLY}`)
     await expect(fly).toContainText('无人机飞行原理 线上课')
     await expect(fly).toContainText('¥199')

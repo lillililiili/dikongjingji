@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 
+import { testAdmin } from './support/test-stack'
 import { BOARD_DIR, PLANNING } from './support/board-compare'
 import {
   API,
@@ -14,6 +15,7 @@ import {
   apiLogin,
   purchaseIdentity,
   databaseAvailable,
+  devPassword,
   fakeWechatAvailable,
   fakeWechatPays,
   fakeWechatRefunds,
@@ -24,7 +26,7 @@ import {
   type Session,
 } from './support/trade-fixtures'
 
-// 设备租赁（F3，计划 §24）：商品详情“联系询价” → 填写租赁询价单 → 租赁报价单（等报价）→ 商家报价、改价（没有商家页面，
+// 设备租赁（F3，计划 §24）：商品详情“租赁询价” → 填写租赁询价单 → 租赁报价单（等报价）→ 商家报价、改价（没有商家页面，
 // 用受权接口以 dev-merchant“示例机器人商家”操作）→ 过期的确认被拒后重读 → 确认合同 → 收银台 → 模拟微信付款 →
 // 支付结果 → 租赁订单（待交接 → 商家录入交接 → 确认交接 → 使用中 → 商家录入归还 → 确认归还 → 已结束）→ 合同；
 // 商家拒绝、关闭询价、交接前商家取消整单退款、不能在线收款的出租方、我的 → 租赁订单、需求与报价里的询价单。
@@ -244,16 +246,145 @@ test.describe('设备租赁', () => {
     if (databaseAvailable()) cleanup()
   })
 
+  // 通过工作台接口切换现有共享供给，保留原来的交付约定，验证后恢复。
+  async function withDirectOffer(request: APIRequestContext, run: () => Promise<void>): Promise<void> {
+    const password = process.env.DEV_OPERATOR_PASSWORD
+    test.skip(!password, '切换测试供给需要独立测试栈的运营账号')
+    const login = await request.post(`${API}/api/v1/auth/login`, { data: { loginName: 'dev-operator', password } })
+    await expect(login).toBeOK()
+    const ops = { headers: { Authorization: `Bearer ${(await login.json()).accessToken}` } }
+    const url = `${API}/api/v1/ops/catalog/products/${DOG_PRODUCT}`
+    const loadOffer = async () => {
+      const detail = await request.get(url, { headers: ops.headers })
+      await expect(detail).toBeOK()
+      const { offers } = await detail.json()
+      const offer = offers.find((item: { offerId: string }) => item.offerId === DOG_OFFER)
+      expect(offer).toBeTruthy()
+      const { merchantKind, cityCode, priceAmountMinor, priceUnit, rentalMode, stockQuantity, expressAvailable,
+        shippingFeeMinor, pickupPoint, deliveryNote, shippingNote, fulfilledFrom, version } = offer
+      return { merchantKind, cityCode, priceAmountMinor, priceUnit, rentalMode, stockQuantity, expressAvailable,
+        shippingFeeMinor, pickupPoint, deliveryNote, shippingNote, fulfilledFrom, version }
+    }
+    const original = await loadOffer()
+    const update = async (data: typeof original) => {
+      const response = await request.put(`${url}/offers/${DOG_OFFER}`, { headers: ops.headers, data })
+      expect(response.status(), await response.text()).toBe(200)
+    }
+    await update({ ...original, rentalMode: 'DIRECT', priceUnit: 'DAY', priceAmountMinor: DAILY,
+      stockQuantity: 1, expressAvailable: true, shippingFeeMinor: 0 })
+    try {
+      expect((await loadOffer()).rentalMode).toBe('DIRECT')
+      await run()
+    } finally {
+      await update({ ...original, version: (await loadOffer()).version })
+    }
+  }
+
+  test('RENT-006 直接租赁按档期计价、确认合同、付款、交接和归还', async ({ page, request }) => {
+    test.skip(!(await fakeWechatAvailable(request)), '本机模拟微信没有运行')
+    await withDirectOffer(request, async () => {
+      await signIn(page, buyer)
+      await page.goto(`/#/pages/mall/product?productId=${DOG_PRODUCT}&cityCode=${CITY}`)
+      await page.getByTestId(`mall-offer-${DOG_OFFER}`).click()
+      const checkWidths = async (screen: string) => {
+        for (const width of [320, 375, 430]) {
+          await page.setViewportSize({ width, height: 840 })
+          await assertNoHorizontalOverflow(page)
+          await tallShot(page, test.info().outputPath(`direct-${screen}-${width}.png`))
+        }
+      }
+      await expect(page.getByTestId('mall-product-primary')).toHaveText('立即租赁')
+      await checkWidths('product')
+      await page.getByTestId('mall-product-primary').click()
+      const summary = page.getByTestId('direct-cost')
+      await expect(summary).toContainText('可租 1 台')
+      await expect(summary).toContainText('¥1,900')
+      await expect(page.getByTestId('rental-place-value')).toHaveText(ADDRESS_DETAIL)
+      await page.getByTestId('direct-agree').click()
+      await page.getByTestId('rental-qty-plus').click()
+      await expect(summary).toContainText('仅余 1 台')
+      await page.getByTestId('rental-qty-minus').click()
+      await expect(summary).toContainText('可租 1 台')
+      await expect(page.getByTestId('direct-agree')).toHaveAttribute('aria-checked', 'false')
+      await checkWidths('form')
+      await page.getByTestId('direct-agree').click()
+      await page.getByTestId('rental-submit').click()
+      await expect(page.getByTestId('cashier-rental-contract')).toContainText('共 5 天')
+      const tradeOrderId = orderIdFromUrl(page)
+      await page.getByTestId('cashier-pay').click()
+      await expect(page.getByTestId('pay-result-failed')).toBeVisible({ timeout: 20_000 })
+      await fakeWechatPays(request, openPaymentNo(tradeOrderId))
+      await page.getByTestId('pay-result-refresh').click()
+      await expect(page.getByTestId('pay-result-amount')).toHaveText('¥1,900')
+      await page.getByTestId('pay-result-view-order').click()
+      const order = page.getByTestId('rental-order')
+      await expect(order).toHaveAttribute('data-status', 'AWAITING_HANDOVER')
+      await expect(order).not.toContainText('待报价')
+      await checkWidths('order')
+      const id = new URL(page.url().replace('/#/', '/')).searchParams.get('rentalOrderId')
+      for (const [action, pending, done] of [
+        ['handover', 'HANDOVER_RECORDED', 'IN_USE'], ['return', 'RETURN_RECORDED', 'ENDED'],
+      ]) {
+        await merchantPost(request, merchant, `rental-orders/${id}/${action}`, { note: '设备及配件齐全' })
+        await page.reload()
+        await expect(order).toHaveAttribute('data-status', pending)
+        await page.getByTestId('rental-order-action').click()
+        await page.getByTestId('rental-confirm-go').click()
+        await expect(order).toHaveAttribute('data-status', done)
+      }
+      await page.getByTestId('rental-order-contract').click()
+      await expect(page.getByTestId('rental-contract-amount')).toHaveText('¥1,900')
+      await expect(page.getByTestId('rental-contract-quote')).toHaveCount(0)
+      await checkWidths('contract')
+    })
+  })
+
+  test('RENT-007 直接租赁并发抢最后一台、重复提交、取消释放和询价隔离', async ({ request }) => {
+    await withDirectOffer(request, async () => {
+      const preview = async (offset: number) => {
+        const response = await request.get(`${API}/api/v1/rental-orders/direct-preview`, {
+          headers: buyer.headers, params: { offerId: DOG_OFFER, startDate: beijingDay(offset), days: 5, quantity: 1 },
+        })
+        await expect(response).toBeOK()
+        return response.json()
+      }
+      const { previewToken } = await preview(3)
+      const submit = (key: string) => request.post(`${API}/api/v1/rental-orders/direct`, {
+        headers: { ...buyer.headers, 'Idempotency-Key': key },
+        data: { offerId: DOG_OFFER, startDate: beijingDay(3), days: 5, quantity: 1, addressId, note: null,
+          handoverMode: 'DELIVERY', returnMode: 'COLLECT', agreed: true, previewToken },
+      })
+      const keys = [randomUUID(), randomUUID()]
+      const attempts = await Promise.all(keys.map(submit))
+      expect(attempts.map((r) => r.status()).sort()).toEqual([200, 409])
+      const first = attempts.findIndex((r) => r.ok())
+      const created = await attempts[first].json()
+      expect(await (await submit(keys[first])).json()).toEqual(created)
+      expect((await preview(7)).availableQuantity).toBe(0)
+      expect((await preview(8)).availableQuantity).toBe(1)
+      const trade = `${API}/api/v1/trade/orders/${created.tradeOrderId}`
+      const { version } = await (await request.get(trade, { headers: buyer.headers })).json()
+      const close = await request.post(`${trade}/cancel`, {
+        headers: { ...buyer.headers, 'If-Match': `"${version}"`, 'Idempotency-Key': randomUUID() },
+      })
+      await expect(close).toBeOK()
+      expect((await preview(3)).availableQuantity).toBe(1)
+      const inquiries = await request.get(`${API}/api/v1/rental-inquiries`, { headers: buyer.headers })
+      await expect(inquiries).toBeOK()
+      expect((await inquiries.json()).items).toEqual([])
+    })
+  })
+
   test('RENT-001 商品详情 → 询价单 → 等报价 → 商家报价、改价（过期的确认被拒后重读）→ 确认合同 → 付租金 → 交接 → 归还 → 合同', async ({ page, request }) => {
     test.setTimeout(180_000)
     test.skip(!(await fakeWechatAvailable(request)), '本机模拟微信没有运行（FAKE_WECHAT=1）')
     await signIn(page, buyer)
 
-    // 商品详情：选能在线收款的商家，“联系询价”进询价单。
+    // 商品详情：选能在线收款的商家，“租赁询价”进询价单。
     await page.goto(`/#/pages/mall/product?productId=${DOG_PRODUCT}&cityCode=${CITY}`)
     await expect(page.getByTestId('mall-product-name')).toHaveText(productName)
     await page.getByTestId(`mall-offer-${DOG_OFFER}`).click()
-    await expect(page.getByTestId('mall-product-primary')).toHaveText('联系询价')
+    await expect(page.getByTestId('mall-product-primary')).toHaveText('租赁询价')
     await page.getByTestId('mall-product-primary').click()
 
     // 填写租赁询价单：设备、台数、起租日和天数、参考租金、地点、交接和归还、身份、说明。
@@ -341,7 +472,7 @@ test.describe('设备租赁', () => {
     await expect(page.getByTestId('cashier')).toBeVisible()
     await expect(page.getByTestId('cashier-amount')).toHaveText('¥1,490')
     await expect(page.getByTestId('cashier-due-note')).toHaveText('租金 · 合同确认后一次付清')
-    await expect(page.getByTestId('cashier-countdown')).toHaveText(/^剩余支付时间 (30:00|2\d:\d\d) · 超时订单关闭，需重新询价$/)
+    await expect(page.getByTestId('cashier-countdown')).toHaveText(/^剩余支付时间 (30:00|2\d:\d\d) · 超时订单自动关闭$/)
     await expect(page.getByTestId('cashier-payee')).toHaveText('示例机器人商家')
     // 画板 CashierRental：租赁合同、收款方（经平台支付渠道）、付款节点。
     await expect(page.getByTestId('cashier-rental-contract')).toContainText(`${productName} ×1 · `)
@@ -353,7 +484,7 @@ test.describe('设备租赁', () => {
     // H5 调不起微信：结果页由服务端查单，没付款就是“支付失败”；模拟微信付款后刷新。
     await page.getByTestId('cashier-pay').click()
     await expect(page.getByTestId('pay-result-failed')).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByTestId('pay-result-failed')).toContainText('租金仍为待支付，超时订单关闭、报价失效')
+    await expect(page.getByTestId('pay-result-failed')).toContainText('租金仍为待支付，超时订单自动关闭')
     await fakeWechatPays(request, openPaymentNo(tradeOrderId))
     await page.getByTestId('pay-result-refresh').click()
     await expect(page.getByTestId('pay-result-paid-title')).toHaveText('租金已支付')
@@ -662,4 +793,64 @@ test.describe('设备租赁', () => {
       await page.screenshot({ path: resolve(compareOutput, `${board}-compare.png`), fullPage: true })
     }
   })
+})
+
+test('RENT-008 商家新建租赁商品及供给，启用直接租赁后可切回询价租赁', async ({ page, request }) => {
+  test.setTimeout(120_000)
+  const title = '直租供给验收' + randomUUID().slice(0, 8)
+  const catalog = '/api/v1/provider/catalog/products'
+  const confirm = (name: string) => page.locator('.el-message-box').getByRole('button', { name, exact: true }).click()
+  await page.setViewportSize({ width: 1366, height: 880 })
+  await page.goto(testAdmin + '/login')
+  await page.getByLabel('用户名').fill(MERCHANT)
+  await page.locator('input[autocomplete=current-password]').fill(devPassword())
+  const login = page.waitForResponse(res => new URL(res.url()).pathname === '/api/v1/auth/login')
+  await page.locator('form').getByRole('button', { name: '登录' }).click()
+  const headers = { Authorization: 'Bearer ' + (await (await login).json()).accessToken }
+  await page.locator('.home .card[href="/workbench/products"]').click()
+  await page.getByRole('button', { name: '新建商品' }).click()
+  const form = page.getByRole('dialog', { name: '新建商品' })
+  await form.getByPlaceholder('App 上显示的名称').fill(title)
+  await form.locator('label.el-radio').filter({ hasText: '租赁' }).click()
+  await form.getByRole('button', { name: '新建', exact: true }).click()
+  const created = page.waitForResponse(res => new URL(res.url()).pathname === catalog && res.request().method() === 'POST')
+  await confirm('新建')
+  const { product } = await (await created).json()
+  const path = API + catalog + '/' + product.productId
+  try {
+    await expect(page.getByRole('heading', { name: title })).toBeVisible()
+    await page.getByRole('tab', { name: /^规格/ }).click()
+    await page.getByRole('button', { name: '新建规格' }).click()
+    const sku = page.getByRole('dialog', { name: '新建规格' })
+    await sku.getByPlaceholder(/教室套装/).fill('体验版')
+    await sku.getByRole('button', { name: '保存' }).click()
+    await expect(sku).not.toBeVisible()
+    await page.getByRole('tab', { name: /^在售供给/ }).click()
+    await page.getByRole('button', { name: '新建供给' }).click()
+    const offer = page.getByRole('dialog', { name: '新建在售供给' })
+    await offer.getByText('直接租赁', { exact: true }).click()
+    await offer.getByPlaceholder('启用前必填').fill('180')
+    await offer.getByPlaceholder('请输入台数').fill('3')
+    await offer.getByRole('button', { name: '保存' }).click()
+    await confirm('保存')
+    await expect(offer).not.toBeVisible()
+    const row = page.getByRole('row').filter({ hasText: '体验版' }).filter({ hasText: '直接租赁' })
+    await expect(row).toContainText('3 台')
+    await row.getByRole('button', { name: '启用', exact: true }).click()
+    await confirm('启用')
+    await expect(row.getByRole('button', { name: '停用' })).toBeVisible()
+    const read = async () => (await (await request.get(path, { headers })).json()).offers[0]
+    expect(await read()).toMatchObject({ rentalMode: 'DIRECT', stockQuantity: 3, priceUnit: 'DAY', priceAmountMinor: 18000, status: 'ACTIVE' })
+    await row.getByRole('button', { name: '编辑' }).click()
+    const edit = page.getByRole('dialog', { name: '修改在售供给' })
+    await edit.getByText('询价租赁', { exact: true }).click()
+    await edit.getByRole('button', { name: '保存' }).click()
+    await confirm('保存')
+    await expect(edit).not.toBeVisible()
+    expect((await read()).rentalMode).toBe('INQUIRY')
+  } finally {
+    const draft = (await (await request.get(path, { headers })).json()).product
+    expect(draft.status).toBe('DRAFT')
+    await expect(await request.delete(path + '?version=' + draft.version, { headers })).toBeOK()
+  }
 })

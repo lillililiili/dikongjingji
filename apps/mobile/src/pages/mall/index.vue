@@ -9,6 +9,7 @@ import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
 import { MALL_KEYWORD_MAX, type MallCategory, type MallShelf } from '@/features/mall/domain/mall'
 import { MALL_CATALOG_PATH, buildMallCatalogUrl, parseMallCatalogTarget } from '@/features/mall/navigation/mall-routes'
 import MallChannel from '@/features/mall/presentation/channel/MallChannel.vue'
+import { PRODUCT_SEARCH_PLACEHOLDER } from '@/features/search/domain/search'
 import { currentOrDefaultCity } from '@/shared/city/application/current-or-default-city'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import { createRecentSearches, GLOBAL_RECENT_SEARCH_KEY, uniSearchWordStorage } from '@/shared/search/recent-searches'
@@ -26,7 +27,7 @@ const channel = ref<InstanceType<typeof MallChannel> | null>(null)
 const category = ref<MallCategory | null>(null)
 const appliedKeyword = ref('')
 const input = ref('')
-const placeholder = ref('搜索无人机、机器人、配件')
+const placeholder = ref(PRODUCT_SEARCH_PLACEHOLDER)
 const ready = ref(false)
 const active = ref(false)
 const recent = createRecentSearches(uniSearchWordStorage, GLOBAL_RECENT_SEARCH_KEY)

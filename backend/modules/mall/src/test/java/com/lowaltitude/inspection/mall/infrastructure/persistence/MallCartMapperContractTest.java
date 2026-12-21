@@ -29,7 +29,7 @@ class MallCartMapperContractTest {
 
         // 接口里每个方法都带着一条语句，没有漏掉注解的。
         assertThat(statements).hasSize(MallCartMapper.class.getDeclaredMethods().length);
-        assertThat(statements).hasSize(8);
+        assertThat(statements).hasSize(9);
         assertThat(statements.values()).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
     }
 

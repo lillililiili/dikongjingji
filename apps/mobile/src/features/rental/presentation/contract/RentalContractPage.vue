@@ -170,7 +170,7 @@ watch(() => [props.refreshKey, props.accessToken, props.rentalOrderId], () => { 
               <text class="rental-contract__grid-value">{{ row.value }}</text>
             </template>
           </view>
-          <button class="rental-contract__link" data-testid="rental-contract-quote" @click="emit('quote', order.inquiryId)">
+          <button v-if="!order.contract.direct" class="rental-contract__link" data-testid="rental-contract-quote" @click="emit('quote', order.inquiryId)">
             <text class="rental-contract__link-name">租赁报价单</text>
             <text class="rental-contract__tag rental-contract__tag--done">已确认 v{{ order.contract.quoteVersion }}</text>
             <text class="rental-contract__link-cta">查看报价</text>

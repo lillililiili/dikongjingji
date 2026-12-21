@@ -66,7 +66,7 @@ const href = computed(() => {
       <div ref="frame" class="preview-frame" :style="{ width: width+'px', height: naturalHeight ? (naturalHeight * scale)+'px' : undefined }">
         <div ref="phone" class="preview-screen" :style="{ width: width+'px', transform: `scale(${scale})` }">
           <div class="preview-navigation" aria-hidden="true"><span>{{ cityName || '城市' }}</span><b>推荐</b><span>专业服务</span><span>赛事研学</span><span>体验</span></div>
-          <div class="preview-search" aria-hidden="true"><span>搜索无人机、机器人、配件</span><b>搜索</b></div>
+          <div class="preview-search" aria-hidden="true"><span>搜索机器人、配件、无人机</span><b>搜索</b></div>
           <div class="preview-height">
             <a :class="['promotion-banner', 'promotion-banner--'+content.layout.toLowerCase(), 'promotion-banner--'+content.tone.toLowerCase()]"
               :href="href" target="_blank" rel="noopener noreferrer" :aria-label="content.imageAlt || content.title || '轮播预览'">

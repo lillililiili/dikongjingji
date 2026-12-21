@@ -138,6 +138,7 @@ const shownOffer = computed<MallOffer | null>(() => selectedOffer.value ?? produ
 // per merchant on the chosen spec where it sells it (board PdFull).
 const offerRows = computed<MallOffer[]>(() => {
   if (!product.value) return []
+  if (product.value.saleMode === 'RENT') return product.value.offers
   return hasSkuChoice(product.value.skus)
     ? merchantRowOffers(product.value.offers, selectedOffer.value)
     : product.value.offers
@@ -146,6 +147,18 @@ const offerRows = computed<MallOffer[]>(() => {
 const chosenQuantity = ref(1)
 // An inquiry product is asked about on its own form, which picks the merchants; buying and renting
 // need a chosen merchant that takes payment online.
+const directRental = computed(() => saleMode.value === 'RENT' && shownOffer.value?.rentalMode === 'DIRECT')
+const rentalSteps = computed(() => directRental.value
+  ? ['选择租期', '确认合同', '支付租金', '交接使用', '归还结束']
+  : RENTAL_STEPS)
+const rentalTerms = computed(() => directRental.value ? [
+  { ...RENTAL_TERMS[0], text: '1 天起租，按日租金、天数和台数计费，已含交接费用' },
+  { ...RENTAL_TERMS[1], tag: '', text: '不在线收取押金' },
+  { ...RENTAL_TERMS[2], text: '按下单时可选的方式交接，双方核对设备和配件' },
+  RENTAL_TERMS[3],
+] : RENTAL_TERMS)
+const rentalButton = computed(() => directRental.value
+  ? (shownOffer.value?.stockQuantity === 0 ? '暂无可租设备' : '立即租赁') : '租赁询价')
 const primaryAction = computed(() => {
   if (!product.value || !shownOffer.value) return null
   if ((product.value.saleMode === 'BUY' && !CART_PREVIEW_ENABLED)
@@ -167,6 +180,10 @@ const price = computed(() => {
     (best, item) => (best === null || (item.amountMinor as number) < (best.amountMinor as number) ? item : best),
     null,
   )
+  if (product.value.saleMode === 'RENT') {
+    return formatMallDetailPrice(shownOffer.value.amountMinor, shownOffer.value.unit,
+      { saleMode: 'RENT', lowestOfSeveral: false, directRental: directRental.value })
+  }
   const offer = lowest ?? shownOffer.value
   const lowestOfSeveral = new Set(listedOffers.map((item) => item.amountMinor)).size > 1
   return formatMallDetailPrice(offer.amountMinor, offer.unit, { saleMode: product.value.saleMode, lowestOfSeveral })
@@ -616,7 +633,7 @@ onShow(() => {
             class="mall-product__tags"
             data-testid="mall-product-tags"
           >
-            <text v-if="product.saleMode === 'RENT'" class="mall-product__tag">租赁</text>
+            <text v-if="product.saleMode === 'RENT'" class="mall-product__tag">{{ directRental ? '直接租赁' : '询价租赁' }}</text>
             <!-- 卖点 (catalog 1.3.0) first, the experience badge after them, as on PdFull. -->
             <text
               v-for="point in product.sellingPoints"
@@ -660,7 +677,7 @@ onShow(() => {
           data-testid="mall-product-rental-terms"
         >
           <text class="mall-product__section-title mall-product__terms-title">租赁须知</text>
-          <view v-for="term in RENTAL_TERMS" :key="term.title" class="mall-product__term">
+          <view v-for="term in rentalTerms" :key="term.title" class="mall-product__term">
             <view class="mall-product__term-icon">
               <LineIcon :d="term.d" :size="18" color="#ff6a00" />
             </view>
@@ -681,7 +698,7 @@ onShow(() => {
         >
           <view class="mall-product__section-heading">
             <text class="mall-product__section-title">{{ product.saleMode === 'RENT' ? '租赁怎么走' : '询价怎么走' }}</text>
-            <text class="mall-product__section-note mall-product__section-note--free">提交询价不产生费用</text>
+            <text class="mall-product__section-note mall-product__section-note--free">{{ directRental ? '按日计费' : '提交询价不产生费用' }}</text>
           </view>
           <view
             v-if="product.saleMode === 'RENT'"
@@ -689,11 +706,11 @@ onShow(() => {
             role="list"
             aria-label="租赁流程"
           >
-            <view v-for="(step, index) in RENTAL_STEPS" :key="step" class="mall-product__step" role="listitem">
+            <view v-for="(step, index) in rentalSteps" :key="step" class="mall-product__step" role="listitem">
               <view
                 :class="[
                   'mall-product__step-line',
-                  { 'mall-product__step-line--first': index === 0, 'mall-product__step-line--last': index === RENTAL_STEPS.length - 1 },
+                  { 'mall-product__step-line--first': index === 0, 'mall-product__step-line--last': index === rentalSteps.length - 1 },
                 ]"
               />
               <text class="mall-product__step-no mall-product__step-no--wide">{{ index + 1 }}</text>
@@ -718,7 +735,7 @@ onShow(() => {
               <text class="mall-product__step-note">{{ step.note }}</text>
             </view>
           </view>
-          <text v-if="product.saleMode === 'RENT'" class="mall-product__steps-hint">商家在 7 天内报价，档期在报价时确认。</text>
+          <text v-if="product.saleMode === 'RENT'" class="mall-product__steps-hint">{{ directRental ? '选好租期后自动核对可租台数，提交订单后保留档期 30 分钟。' : '商家在 7 天内报价，档期在报价时确认。' }}</text>
         </view>
 
         <view class="mall-product__card">
@@ -780,6 +797,9 @@ onShow(() => {
                   <text class="mall-product__offer-kind">{{ MALL_MERCHANT_KIND_LABELS[offer.merchantKind] }}</text>
                 </view>
                 <text v-if="offer.deliveryNote" class="mall-product__offer-note">{{ offer.deliveryNote }}</text>
+                <text v-if="product.saleMode === 'RENT'" class="mall-product__offer-note">
+                  {{ offer.skuName }} · {{ offer.rentalMode === 'DIRECT' ? '直接租赁' : '询价租赁' }}
+                </text>
                 <text v-if="product.saleMode === 'BUY' && offer.amountMinor !== null" class="mall-product__offer-note"
                   :data-testid="`mall-offer-stock-${offer.offerId}`">{{ offer.skuName }} · {{ buyOfferStockText(offer.stockQuantity) }}</text>
                 <text
@@ -951,7 +971,7 @@ onShow(() => {
           data-testid="mall-product-no-payable"
           @click="explainNoPayable"
         >
-          {{ product.saleMode === 'BUY' ? '立即购买' : '联系询价' }}
+          {{ product.saleMode === 'BUY' ? '立即购买' : product.saleMode === 'RENT' ? rentalButton : '购买询价' }}
         </button>
         <view v-else-if="primaryAction && primaryAction.cartAvailable" class="mall-product__action-group">
           <button
@@ -972,12 +992,13 @@ onShow(() => {
         </view>
         <button
           v-else-if="primaryAction"
+          :disabled="directRental && shownOffer?.stockQuantity === 0"
           class="mall-product__solo"
           data-testid="mall-product-primary"
           :data-intent="primaryAction.intent"
           @click="runIntent(primaryAction.intent)"
         >
-          {{ primaryAction.label }}
+          {{ product.saleMode === 'RENT' ? rentalButton : product.saleMode === 'INQUIRY' ? '购买询价' : primaryAction.label }}
         </button>
       </view>
 

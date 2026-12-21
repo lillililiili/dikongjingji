@@ -52,6 +52,14 @@ const stale = ref(false)
 let idempotencyKey = newIdempotencyKey()
 
 const saleMode = computed(() => props.detail.product.saleMode)
+const direct = computed(() => saleMode.value === 'RENT' && form.rentalMode === 'DIRECT')
+function changeRentalMode(): void {
+  if (direct.value) {
+    form.priceUnit = 'DAY'
+    form.shippingFeeYuan = 0
+  }
+  formRef.value?.clearValidate(['priceYuan', 'stockQuantity', 'priceUnit'])
+}
 const creating = computed(() => props.target === 'new')
 const editing = computed(() => (props.target && props.target !== 'new' ? props.target : null))
 const ownerMerchantId = computed(() => props.detail.product.ownerOrganizationId)
@@ -178,7 +186,7 @@ const pricePreview = computed(() => {
             </el-option>
           </el-select>
           <div v-if="chosenMerchant && !(chosenMerchant.registered && chosenMerchant.active)" class="field-warn">
-            这家还没有有效的收款账户：标价的购买商品启用前要先在“收款账户”里登记。
+            标价购买和直接租赁需先在“收款账户”登记有效账户。
           </div>
         </template>
         <div v-else-if="creating" data-testid="offer-owner-locked">
@@ -202,29 +210,40 @@ const pricePreview = computed(() => {
           width="100%"
         />
       </el-form-item>
-      <el-form-item label="价格（元）" prop="priceYuan">
+      <el-form-item v-if="saleMode === 'RENT'" label="租赁方式" required>
+        <el-radio-group v-model="form.rentalMode" data-testid="offer-rental-mode" @change="changeRentalMode">
+          <el-radio-button value="DIRECT">直接租赁</el-radio-button>
+          <el-radio-button value="INQUIRY">询价租赁</el-radio-button>
+        </el-radio-group>
+        <div class="field-hint">{{ direct ? '按天自动计价，租金含交接费用。客户确认合同即可付款。' : '客户提交租期和数量后，由你确认档期、费用并报价。' }}</div>
+      </el-form-item>
+      <el-form-item :label="direct ? '日租金（元）' : '价格（元）'" prop="priceYuan" :required="direct || undefined">
         <el-input-number v-model="form.priceYuan" :min="0" :precision="2" :step="1" :controls="false"
                          :disabled="!priceAllowed(saleMode)" :placeholder="priceAllowed(saleMode) ? '启用前必填' : '询价不标价'"
                          style="width: 180px" />
-        <el-select v-model="form.priceUnit" style="width: 110px; margin-left: 8px">
+        <el-select v-model="form.priceUnit" :disabled="direct" style="width: 110px; margin-left: 8px">
           <el-option v-for="option in units" :key="option.value" :value="option.value" :label="option.label" />
         </el-select>
         <span class="field-hint">{{ pricePreview }}</span>
       </el-form-item>
-      <el-form-item label="可售库存">
-        <el-input-number v-model="form.stockQuantity" :min="0" :max="L.stock" :controls="false"
-                         placeholder="空着表示不限" style="width: 180px" />
-        <span class="field-hint">{{ saleMode === 'BUY' ? '填写此供给当前仍可下单的件数。待付款订单已占用的数量不计入，订单未付款关闭时会释放。' : '填写此供给当前可售的件数。' }}留空表示不限，0 表示缺货。</span>
+      <el-form-item :label="direct ? '可租总台数' : '可售库存'" prop="stockQuantity" :required="direct || undefined">
+        <el-input-number v-model="form.stockQuantity" :precision="0" :min="0" :max="L.stock" :controls="false"
+                         :placeholder="direct ? '请输入台数' : '空着表示不限'" style="width: 180px" />
+        <span v-if="direct" class="field-hint">填本规格可出租的全部台数，系统按日期扣除已预订的台数。填 0 暂停新预订。</span>
+        <span v-else class="field-hint">{{ saleMode === 'BUY' ? '填写此供给当前仍可下单的件数。待付款订单已占用的数量不计入，订单未付款关闭时会释放。' : '填写此供给当前可售的件数。' }}留空表示不限，0 表示缺货。</span>
       </el-form-item>
-      <el-form-item label="配送">
-        <el-checkbox v-model="form.expressAvailable">能快递</el-checkbox>
-        <span class="field-label">运费（元）</span>
-        <el-input-number v-model="form.shippingFeeYuan" :min="0" :precision="2" :controls="false"
-                         :disabled="!form.expressAvailable" style="width: 120px" />
+      <el-form-item :label="direct ? '交接方式' : '配送'">
+        <el-checkbox v-model="form.expressAvailable">{{ direct ? '商家送达和取回' : '能快递' }}</el-checkbox>
+        <span v-if="direct" class="field-hint">填写自提点后也支持到店自提和归还。</span>
+        <template v-else>
+          <span class="field-label">运费（元）</span>
+          <el-input-number v-model="form.shippingFeeYuan" :min="0" :precision="2" :controls="false"
+                           :disabled="!form.expressAvailable" style="width: 120px" />
+        </template>
       </el-form-item>
       <el-form-item label="自提点" prop="pickupPoint">
         <el-input v-model="form.pickupPoint" :maxlength="L.pickupPoint" show-word-limit
-                  :placeholder="form.expressAvailable ? '可空；有自提点才能到店自提' : '不能快递时必填'" />
+                  :placeholder="form.expressAvailable ? '可空，有自提点才能到店自提' : '未开通配送时必填'" />
       </el-form-item>
       <el-form-item label="供给说明" prop="deliveryNote">
         <el-input v-model="form.deliveryNote" :maxlength="L.note" placeholder="如：东营现货 · 48 小时发货 · 一年保修" />

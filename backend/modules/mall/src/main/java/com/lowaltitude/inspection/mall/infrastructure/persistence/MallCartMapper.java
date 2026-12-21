@@ -50,6 +50,24 @@ public interface MallCartMapper {
             JOIN identity_organization merchant ON merchant.id = offer.merchant_id
             """;
 
+    /** 与保存供给共用行锁，其他客户在本事务提交后才能复核档期。 */
+    @Select("""
+            <script>
+            SELECT o.rental_mode, o.version, o.stock_quantity, o.express_available, o.pickup_point
+              FROM mall_offer o
+              JOIN mall_sku s ON s.id = o.sku_id
+              JOIN mall_product p ON p.id = s.product_id
+              JOIN identity_organization m ON m.id = o.merchant_id
+             WHERE o.id = #{offerId}
+            <if test="lock">FOR UPDATE OF o FOR SHARE OF s, p, m</if>
+            </script>
+            """)
+    RentalPolicy rentalPolicy(@Param("offerId") UUID offerId, @Param("lock") boolean lock);
+
+    record RentalPolicy(String rentalMode, int version, Integer stockQuantity, boolean expressAvailable,
+                        String pickupPoint) {
+    }
+
     @Select(OFFER_COLUMNS + """
             WHERE offer.id = #{offerId}
             """)

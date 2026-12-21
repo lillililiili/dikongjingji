@@ -48,8 +48,7 @@ type OrderState =
   | { kind: 'error' }
 
 const state = ref<OrderState>({ kind: 'loading' })
-// The inquiry behind the order gives the device's picture and product (for 再次租赁); the order
-// page still works without it.
+// Older inquiry contracts have no product snapshot on the wire.
 const inquiry = ref<RentalInquiry | null>(null)
 const asking = ref<'CONFIRM_HANDOVER' | 'CONFIRM_RETURN' | null>(null)
 const acting = ref(false)
@@ -67,7 +66,7 @@ function contactMerchant(): void {
   )
 }
 const head = computed(() => (order.value ? describeRentalOrderHead(order.value, new Date()) : null))
-const chain = computed(() => (order.value ? rentalChain(order.value.status) : null))
+const chain = computed(() => (order.value ? rentalChain(order.value.status, order.value.contract.direct) : null))
 const fees = computed(() => (order.value ? rentalFeeRows(order.value) : []))
 const handover = computed(() => (order.value ? rentalHandoverView(order.value) : null))
 const giveBack = computed(() => (order.value ? rentalReturnView(order.value) : null))
@@ -97,7 +96,7 @@ async function load(): Promise<void> {
     const loaded = await rentalApi.readOrder(token, props.rentalOrderId)
     if (requested !== requestVersion) return
     state.value = { kind: 'ready', order: loaded }
-    if (!inquiry.value && loaded.inquiryId) {
+    if (!loaded.contract.productId && !loaded.contract.direct && !inquiry.value && loaded.inquiryId) {
       rentalApi.readInquiry(token, loaded.inquiryId)
         .then((found) => { if (requested === requestVersion) inquiry.value = found })
         .catch(() => { /* the picture and 再次租赁 wait for the next show */ })
@@ -120,11 +119,12 @@ function runAction(): void {
   if (!current || !next) return
   if (next.kind === 'PAY') emit('pay', current.payment.tradeOrderId)
   else if (next.kind === 'RENT_AGAIN') {
-    if (!inquiry.value) {
+    const productId = current.contract.productId || inquiry.value?.item.productId
+    if (!productId) {
       uni.showToast({ title: '正在读取设备信息，请稍后再试', icon: 'none' })
       return
     }
-    emit('rentAgain', inquiry.value.item.productId, inquiry.value.place.cityCode)
+    emit('rentAgain', productId, current.contract.place.cityCode)
   } else asking.value = next.kind
 }
 
@@ -185,10 +185,10 @@ watch(() => [props.refreshKey, props.accessToken, props.rentalOrderId], () => { 
     <template v-else-if="order && head">
       <view class="rental-order__body">
         <RentalItemCard
-          :product-id="inquiry?.item.productId ?? ''"
+          :product-id="order.contract.productId ?? inquiry?.item.productId ?? ''"
           :product-name="order.contract.productName"
           :quantity="order.contract.quantity"
-          :cover-url="inquiry?.item.coverUrl ?? null"
+          :cover-url="order.contract.coverUrl ?? inquiry?.item.coverUrl ?? null"
           :merchant-name="order.contract.lessor.name"
           :merchant-reviewed="order.contract.lessor.qualificationReviewed"
           :lessee="order.contract.lessee"

@@ -63,6 +63,6 @@ class MallFavoriteTargetsTest {
     private static MallOfferView offer(UUID merchant, Long amount, MallPriceUnit unit) {
         return new MallOfferView(UUID.randomUUID(), UUID.randomUUID(), "标准套装",
                 new MallMerchantView(merchant, "示例商家", MallMerchantKind.FACTORY_DIRECT), amount, "CNY", unit, null,
-                null, null, true, null, null, null);
+                null, null, true, null, null, null, "INQUIRY");
     }
 }

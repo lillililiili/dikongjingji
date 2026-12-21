@@ -33,8 +33,8 @@ export const MALL_MERCHANT_KIND_LABELS: Record<MallMerchantKind, string> = {
 
 export const MALL_ACTION_LABELS: Record<MallSaleMode, string> = {
   BUY: '立即购买',
-  RENT: '联系询价',
-  INQUIRY: '联系询价',
+  RENT: '查看租赁',
+  INQUIRY: '购买询价',
 }
 
 const UNIT_SUFFIXES: Record<MallPriceUnit, string> = {
@@ -98,12 +98,12 @@ export interface MallDetailPriceText {
 export function formatMallDetailPrice(
   amountMinor: number | null,
   unit: MallPriceUnit,
-  options: { saleMode: MallSaleMode; lowestOfSeveral: boolean },
+  options: { saleMode: MallSaleMode; lowestOfSeveral: boolean; directRental?: boolean },
 ): MallDetailPriceText {
   if (amountMinor === null) {
     return { amount: '询价', suffix: options.saleMode === 'INQUIRY' ? '按配置与数量报价' : '' }
   }
-  const from = options.saleMode === 'RENT' || options.lowestOfSeveral ? '起' : ''
+  const from = (options.saleMode === 'RENT' && !options.directRental) || options.lowestOfSeveral ? '起' : ''
   const suffix = [formatMallUnit(unit), from].filter(Boolean).join(' ')
   return { amount: formatMallAmount(amountMinor), suffix }
 }

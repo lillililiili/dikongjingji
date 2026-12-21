@@ -131,6 +131,10 @@ export interface RentalInquiryPage {
 }
 
 export interface RentalContract {
+  direct?: boolean
+  productId?: string
+  offerId?: string
+  coverUrl?: string | null
   contractNo: string
   confirmedAt: string
   quoteVersion: number
@@ -220,7 +224,18 @@ export interface RentalInquiryInput {
 }
 
 // The rental offer the inquiry form is about, read from the public mall product.
+export interface DirectRentalPreview {
+  dailyRentMinor: number
+  totalMinor: number
+  availableQuantity: number
+  delivery: boolean
+  pickupPoint: string | null
+  terms: string
+  previewToken: string
+}
+
 export interface RentalOfferView {
+  rentalMode?: 'DIRECT' | 'INQUIRY'
   offerId: string
   productId: string
   productName: string

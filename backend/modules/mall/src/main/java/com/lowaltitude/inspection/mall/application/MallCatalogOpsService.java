@@ -385,7 +385,9 @@ public class MallCatalogOpsService {
             OfferRow row = mapper.findOffer(id, existing);
             if (row == null || !row.skuId().equals(draft.skuId()) || !row.merchantId().equals(draft.merchantId())
                     || !Objects.equals(row.cityCode(), fields.cityCode())
-                    || !Objects.equals(row.priceAmountMinor(), fields.priceAmountMinor())) {
+                    || !Objects.equals(row.priceAmountMinor(), fields.priceAmountMinor())
+                    || !Objects.equals(row.rentalMode(), fields.rentalMode())
+                    || ("DIRECT".equals(fields.rentalMode()) && !Objects.equals(row.stockQuantity(), fields.stockQuantity()))) {
                 throw new MallOpsException(Error.IDEMPOTENCY_CONFLICT);
             }
             return new OpsProductCreated(detail(id), false);
@@ -425,7 +427,7 @@ public class MallCatalogOpsService {
         if (current == null) {
             throw new MallOpsException(Error.NOT_FOUND);
         }
-        if (current.version() != version) {
+        if (current.version() != version || (draft.rentalMode() == null && "DIRECT".equals(current.rentalMode()))) {
             throw new MallOpsException(Error.VERSION_CONFLICT);
         }
         if (mapper.countSameOffer(current.skuId(), current.merchantId(), fields.cityCode(), offerId) > 0) {
@@ -433,7 +435,7 @@ public class MallCatalogOpsService {
         }
         if (OpsOfferStatus.ACTIVE.name().equals(current.status())) {
             requireActivatable(saleMode, skuStatus(id, current.skuId()), fields.priceAmountMinor(),
-                    current.merchantId());
+                    current.merchantId(), fields.rentalMode());
         }
         OffsetDateTime at = now();
         if (mapper.updateOffer(offerId, fields, version, at) != 1) {
@@ -450,6 +452,9 @@ public class MallCatalogOpsService {
         List<String> changes = new ArrayList<>();
         if (!Objects.equals(current.cityCode(), fields.cityCode())) {
             changes.add("城市 " + cityLabel(current.cityCode()) + " → " + cityLabel(fields.cityCode()));
+        }
+        if (!Objects.equals(current.rentalMode(), fields.rentalMode())) {
+            changes.add("租赁方式改为" + ("DIRECT".equals(fields.rentalMode()) ? "直接租赁" : "询价租赁"));
         }
         if (!Objects.equals(current.stockQuantity(), fields.stockQuantity())) {
             changes.add("可售库存 " + stockLabel(current.stockQuantity()) + " → " + stockLabel(fields.stockQuantity()));
@@ -497,7 +502,7 @@ public class MallCatalogOpsService {
         }
         if (target == OpsOfferStatus.ACTIVE) {
             requireActivatable(MallSaleMode.valueOf(product.saleMode()), skuStatus(id, current.skuId()),
-                    current.priceAmountMinor(), current.merchantId());
+                    current.priceAmountMinor(), current.merchantId(), current.rentalMode());
             // 商品已上架时启用供给就是上架；草稿里启用供给只是准备，上架那一步再查。
             if (OpsProductStatus.PUBLISHED.name().equals(product.status())
                     && merchants.listingSuspended(current.merchantId())) {
@@ -628,7 +633,7 @@ public class MallCatalogOpsService {
                                     blankToNull(offer.cityCode()), offer.priceAmountMinor(), offer.priceUnit(),
                                     offer.stockQuantity(), offer.expressAvailable(), offer.shippingFeeMinor(),
                                     blankToNull(offer.pickupPoint()), blankToNull(offer.deliveryNote()),
-                                    blankToNull(offer.shippingNote()), blankToNull(offer.fulfilledFrom())),
+                                    blankToNull(offer.shippingNote()), blankToNull(offer.fulfilledFrom()), "INQUIRY"),
                             offer.status(), at);
                     written.add(new MallCatalogImport.Written(MallCatalogImport.Kind.OFFER, offer.reference(), offerId,
                             offerCreated));
@@ -662,7 +667,7 @@ public class MallCatalogOpsService {
                         offer.expressAvailable(), offer.shippingFeeMinor(), offer.pickupPoint(), offer.deliveryNote(),
                         offer.shippingNote(), offer.fulfilledFrom(), OpsOfferStatus.valueOf(offer.status()),
                         collecting.computeIfAbsent(offer.merchantId(), payments::canCollect), offer.updatedAt(),
-                        offer.version()))
+                        offer.version(), offer.rentalMode()))
                 .toList();
         return new OpsProductDetailView(
                 new OpsProductView(row.productId(), MallCategory.valueOf(row.category()), row.name(), row.summary(),
@@ -730,14 +735,15 @@ public class MallCatalogOpsService {
     }
 
     /** 启用（或保持启用）一条供给的条件。 */
-    private void requireActivatable(MallSaleMode saleMode, String skuStatus, Long priceAmountMinor, UUID merchantId) {
+    private void requireActivatable(MallSaleMode saleMode, String skuStatus, Long priceAmountMinor, UUID merchantId,
+                                    String rentalMode) {
         if (!OpsSkuStatus.ACTIVE.name().equals(skuStatus)) {
             throw new MallOpsException(Error.OFFER_INCOMPLETE);
         }
         if (saleMode != MallSaleMode.INQUIRY && (priceAmountMinor == null || priceAmountMinor < 1)) {
             throw new MallOpsException(Error.OFFER_INCOMPLETE);
         }
-        if (saleMode == MallSaleMode.BUY && !payments.canCollect(merchantId)) {
+        if ((saleMode == MallSaleMode.BUY || "DIRECT".equals(rentalMode)) && !payments.canCollect(merchantId)) {
             throw new MallOpsException(Error.MERCHANT_NOT_COLLECTING);
         }
     }
@@ -773,6 +779,14 @@ public class MallCatalogOpsService {
                 || draft.shippingFeeMinor() < 0 || draft.shippingFeeMinor() > MAX_SHIPPING_FEE_MINOR) {
             throw new IllegalArgumentException("delivery is invalid");
         }
+        String mode = draft.rentalMode() == null ? "INQUIRY" : draft.rentalMode();
+        if (!"INQUIRY".equals(mode) && !"DIRECT".equals(mode)) {
+            throw new IllegalArgumentException("unknown rental mode");
+        }
+        if ("DIRECT".equals(mode) && (saleMode != MallSaleMode.RENT || unit != MallPriceUnit.DAY
+                || price == null || stock == null || draft.shippingFeeMinor() != 0)) {
+            throw new IllegalArgumentException("直接租赁须填写按天租金和可租台数，交接费用含在租金内");
+        }
         String pickup = optionalText(draft.pickupPoint(), MAX_PICKUP_POINT, "pickup point");
         if (!draft.expressAvailable() && pickup == null) {
             throw new IllegalArgumentException("pickup point is required without express");
@@ -789,7 +803,7 @@ public class MallCatalogOpsService {
         return new OfferFields(kind.name(), city, price, unit.name(), stock, draft.expressAvailable(),
                 draft.shippingFeeMinor(), pickup, optionalText(draft.deliveryNote(), MAX_NOTE, "delivery note"),
                 optionalText(draft.shippingNote(), MAX_NOTE, "shipping note"),
-                optionalText(draft.fulfilledFrom(), MAX_FULFILLED_FROM, "fulfilled from"));
+                optionalText(draft.fulfilledFrom(), MAX_FULFILLED_FROM, "fulfilled from"), mode);
     }
 
     private void replaceSellingPoints(UUID productId, List<String> sellingPoints, OffsetDateTime at) {
@@ -1124,6 +1138,7 @@ public class MallCatalogOpsService {
     /** 供给。改的时候 skuId、merchantId 不用（建好后不改）。 */
     public record OfferDraft(UUID skuId, UUID merchantId, String merchantKind, String cityCode, Long priceAmountMinor,
                              String priceUnit, Integer stockQuantity, Boolean expressAvailable, Long shippingFeeMinor,
-                             String pickupPoint, String deliveryNote, String shippingNote, String fulfilledFrom) {
+                             String pickupPoint, String deliveryNote, String shippingNote, String fulfilledFrom,
+                             String rentalMode) {
     }
 }

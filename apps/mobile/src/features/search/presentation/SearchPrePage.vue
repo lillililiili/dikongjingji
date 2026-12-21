@@ -10,7 +10,13 @@ import { SEARCH_CATEGORY_ENTRIES, SEARCH_TONES, type SearchCategoryEntry } from 
 import { loadSearchSuggestions } from '../application/search-suggestions'
 import { describeSearchSuggestions, searchCityLine } from '../application/search-view'
 import type { SearchApi } from '../data/search-api'
-import { SEARCH_KEYWORD_MAX, SERVICE_SEARCH_PLACEHOLDER, type SearchResult, type SearchScope } from '../domain/search'
+import {
+  PRODUCT_SEARCH_PLACEHOLDER,
+  SEARCH_KEYWORD_MAX,
+  SERVICE_SEARCH_PLACEHOLDER,
+  type SearchResult,
+  type SearchScope,
+} from '../domain/search'
 import DiscoverSearchResults from './DiscoverSearchResults.vue'
 import SearchHighlight from './SearchHighlight.vue'
 import SearchScopeTabs from './SearchScopeTabs.vue'
@@ -58,7 +64,7 @@ const correction = computed(() => suggestion.value?.correction ?? null)
 const cityLine = computed(() => searchCityLine(props.cityName))
 const placeholder = computed(() => {
   if (discoverChannel.value) return '搜索视频、知识或发布者'
-  if (scope.value === 'PRODUCT') return '搜索无人机、机器人、配件'
+  if (scope.value === 'PRODUCT') return PRODUCT_SEARCH_PLACEHOLDER
   if (scope.value === 'SERVICE') return SERVICE_SEARCH_PLACEHOLDER
   if (scope.value === 'ACTIVITY') return '搜索赛事、活动或研学'
   if (scope.value === 'VENUE') return '搜索本市场馆'
@@ -147,7 +153,7 @@ defineExpose({ loadMore: () => contentResults.value?.loadMore(), refresh })
 </script>
 
 <template>
-  <view class="search-pre" :class="{ 'search-pre--discover': discoverChannel }" data-testid="search-pre">
+  <view class="search-pre" data-testid="search-pre">
     <view class="search-pre__top">
       <view class="search-pre__bar">
         <button class="search-pre__back" data-testid="search-pre-back" aria-label="返回" @click="emit('back')">
@@ -376,18 +382,22 @@ button::after {
   white-space: nowrap;
 }
 
-@media (max-width: 359px) {
-  .search-pre--discover .search-pre__box {
-    gap: 5px;
+@media (max-width: 360px) {
+  .search-pre__bar {
+    padding-right: 8px;
+  }
+
+  .search-pre__box {
+    gap: 4px;
     padding-left: 8px;
   }
 
-  .search-pre--discover .search-pre__input {
+  .search-pre__input {
     font-size: 14px;
   }
 
-  .search-pre--discover .search-pre__submit-pill {
-    padding: 0 12px;
+  .search-pre__submit-pill {
+    padding: 0 10px;
   }
 }
 

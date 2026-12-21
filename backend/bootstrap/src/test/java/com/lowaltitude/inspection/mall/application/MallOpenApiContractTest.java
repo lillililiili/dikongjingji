@@ -117,7 +117,7 @@ class MallOpenApiContractTest {
     @Test
     void productListDeclaresTheOptionalRecommendationShelf() {
         Map<String, Object> contract = root();
-        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.7.0");
+        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.8.0");
         Map<String, Object> path = map(map(contract.get("paths")).get("/api/v1/mall/products"));
         List<?> parameters = (List<?>) map(path.get("get")).get("parameters");
         assertThat(parameters.stream().map(MallOpenApiContractTest::map)

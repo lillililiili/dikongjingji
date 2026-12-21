@@ -54,11 +54,11 @@ export function describeRentalOrderHead(order: RentalOrder, now: Date): RentalOr
     case 'PENDING_PAYMENT':
       return {
         title: `待付款 · ${formatRentalInstant(order.payment.payBefore)} 前付清`,
-        text: '超时订单关闭、报价失效，要租需要重新询价',
+        text: '超时订单自动关闭，请在付款前核对租期',
         tone: 'ACTION',
       }
     case 'CLOSED':
-      return { title: '已关闭 · 未付款', text: '没有扣款；报价已失效，要租需要重新询价', tone: 'MUTED' }
+      return { title: '已关闭 · 未付款', text: contract.direct ? '没有扣款，档期已释放，可重新选择租期' : '没有扣款，可在租赁询价中查看报价是否仍有效', tone: 'MUTED' }
     case 'AWAITING_HANDOVER':
       return {
         title: '待交接 · 商家准备设备',
@@ -120,11 +120,12 @@ export interface RentalChainStep {
   reached: boolean
 }
 
-export function rentalChain(status: RentalOrderStatus): RentalChainStep[] | null {
+export function rentalChain(status: RentalOrderStatus, direct = false): RentalChainStep[] | null {
   const index = rentalChainIndex(status)
   if (index === null) return null
   const ended = status === 'ENDED'
-  return RENTAL_CHAIN_STEPS.map((label, position) => ({
+  const steps = direct ? ['确认合同', '待付款', ...RENTAL_CHAIN_STEPS.slice(2)] : RENTAL_CHAIN_STEPS
+  return steps.map((label, position) => ({
     label,
     done: position < index || ended,
     current: position === index && !ended,
@@ -339,7 +340,7 @@ export function rentalContractParties(order: RentalOrder): RentalRow[] {
     { key: 'party-a', label: '甲方', value: describeRentalLessee(contract.lessee).text },
     { key: 'party-b', label: '乙方', value: `${contract.lessor.name}（出租方）` },
     { key: 'payee', label: '收款方', value: `${contract.lessor.name} · 经平台支付渠道` },
-    { key: 'signed', label: '确认', value: `${formatRentalInstant(contract.confirmedAt)} 在租赁报价单确认` },
+    { key: 'signed', label: '确认', value: `${formatRentalInstant(contract.confirmedAt)} ${contract.direct ? '直接租赁确认' : '在租赁报价单确认'}` },
     { key: 'term', label: '租期', value: `${formatMonthDay(contract.startDate)} 起 · 至 ${formatMonthDay(contract.endDate)}` },
   ]
 }

@@ -60,7 +60,7 @@ onMounted(() => {
       <el-table-column label="设备" min-width="200">
         <template #default="{ row }">
           <div>{{ (row as RentalOrder).contract.productName }}</div>
-          <div class="muted">{{ (row as RentalOrder).contract.skuName }} · {{ (row as RentalOrder).contract.quantity }} 台</div>
+          <div class="muted">{{ (row as RentalOrder).contract.direct ? '直接租赁' : '询价租赁' }} · {{ (row as RentalOrder).contract.skuName }} · {{ (row as RentalOrder).contract.quantity }} 台</div>
         </template>
       </el-table-column>
       <el-table-column label="承租方" min-width="170">

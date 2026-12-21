@@ -1,7 +1,7 @@
 import { newIdempotencyKey, type ApiClient } from '@/core/http/api-client'
 import type { Page } from '@/core/ui/use-paged-list'
 
-// 契约 contracts/openapi-ops-catalog.yaml 1.3.0（商品、规格、在售供给、商品图片）。金额都是分。
+// 契约 contracts/openapi-ops-catalog.yaml 1.7.0（商品、规格、在售供给、商品图片）。金额都是分。
 // 商家工作台“我的商品”（openapi-merchant-catalog.yaml）接口形状相同，只换前缀：createCatalogApi(http, MERCHANT_CATALOG_BASE)；
 // 多一个删除草稿（1.1.0），运营端没有。
 
@@ -31,7 +31,7 @@ export const CATEGORY_OPTIONS: ReadonlyArray<Option<MallCategory>> = [
 export const SALE_MODE_OPTIONS: ReadonlyArray<Option<MallSaleMode>> = [
   { value: 'BUY', label: '标价购买' },
   { value: 'RENT', label: '租赁' },
-  { value: 'INQUIRY', label: '询价' },
+  { value: 'INQUIRY', label: '购买询价' },
 ]
 
 export const BADGE_OPTIONS: ReadonlyArray<Option<MallExperienceBadge>> = [
@@ -192,6 +192,7 @@ export interface OpsOffer {
   cityName: string | null
   priceAmountMinor: number | null
   priceUnit: MallPriceUnit
+  rentalMode?: 'DIRECT' | 'INQUIRY'
   stockQuantity: number | null
   expressAvailable: boolean
   shippingFeeMinor: number
@@ -263,6 +264,7 @@ export interface OfferDraft {
   cityCode: string | null
   priceAmountMinor: number | null
   priceUnit: MallPriceUnit
+  rentalMode?: 'DIRECT' | 'INQUIRY'
   stockQuantity: number | null
   expressAvailable: boolean
   shippingFeeMinor: number
@@ -309,6 +311,7 @@ function offerFields(draft: OfferDraft) {
     cityCode: blankToNull(draft.cityCode),
     priceAmountMinor: draft.priceAmountMinor,
     priceUnit: draft.priceUnit,
+    ...(draft.rentalMode ? { rentalMode: draft.rentalMode } : {}),
     stockQuantity: draft.stockQuantity,
     expressAvailable: draft.expressAvailable,
     shippingFeeMinor: draft.shippingFeeMinor,

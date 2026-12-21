@@ -56,7 +56,7 @@ test.describe('首页改版', () => {
       '赛事研学',
     ])
     await expect(page.getByTestId('home-search-input')).toContainText(
-      '搜索无人机、机器人、配件',
+      '搜索机器人、配件、无人机',
     )
 
     // Every channel has its own content now, so no placeholder is left.
@@ -160,7 +160,8 @@ test.describe('首页改版', () => {
     await page.getByTestId('activity-section-venues').click()
     await expect(page.getByTestId('venue-channel')).toBeVisible()
     await page.getByTestId('home-channel-recommend').click()
-    await page.getByTestId('home-cart').click()
+    await expect(page.getByTestId('home-header').locator('[aria-label^="购物车"]')).toHaveCount(0)
+    await page.getByTestId('root-tab-cart').click()
     await expect(page).toHaveURL(/pages\/cart\/index$/)
   })
 })

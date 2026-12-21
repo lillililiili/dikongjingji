@@ -3,6 +3,7 @@ import { resolveBusinessMediaUrl } from '../../../shared/http/business-media'
 import {
   RENTAL_INQUIRY_STATUSES,
   RENTAL_ORDER_STATUSES,
+  type DirectRentalPreview,
   type RentalConfirmation,
   type RentalContract,
   type RentalFee,
@@ -73,6 +74,7 @@ interface MallProductDto {
   coverImage?: { url: string } | null
   offers: Array<{
     offerId: string
+    rentalMode?: 'DIRECT' | 'INQUIRY'
     skuName?: string | null
     merchant?: { name?: string | null } | null
     amountMinor?: number | null
@@ -88,6 +90,8 @@ export interface RentalApi {
   readOffer(productId: string, offerId: string, cityCode: string): Promise<RentalOfferView | null>
   // The lessee recorded when the account submits a new rental inquiry.
   readLessee(accessToken: string): Promise<RentalLessee>
+  previewDirect(accessToken: string, offerId: string, startDate: string, days: number, quantity: number): Promise<DirectRentalPreview>
+  bookDirect(accessToken: string, key: string, input: RentalInquiryInput, previewToken: string): Promise<RentalConfirmation>
   submitInquiry(accessToken: string, idempotencyKey: string, input: RentalInquiryInput): Promise<RentalInquiry>
   listInquiries(accessToken: string, status: RentalInquiryStatus | null, page: number, size: number): Promise<RentalInquiryPage>
   readInquiry(accessToken: string, inquiryId: string): Promise<RentalInquiry>
@@ -116,6 +120,17 @@ export function createRentalApi(request: RentalRequest): RentalApi {
       return toOfferView(dto, offerId)
     },
     readLessee: (accessToken) => readProcurementBuyer(request, accessToken),
+    previewDirect: (token, offerId, startDate, days, quantity) => request<DirectRentalPreview>({
+      url: `/api/v1/rental-orders/direct-preview?offerId=${encodeURIComponent(offerId)}&startDate=${encodeURIComponent(startDate)}&days=${days}&quantity=${quantity}`,
+      method: 'GET',
+      headers: auth(token),
+    }),
+    bookDirect: (token, key, input, previewToken) => request<RentalConfirmation>({
+      url: '/api/v1/rental-orders/direct',
+      method: 'POST',
+      data: { ...toInquiryBody(input), previewToken, agreed: true },
+      headers: { ...auth(token), 'Idempotency-Key': key },
+    }),
     async submitInquiry(accessToken, idempotencyKey, input) {
       return toRentalInquiry(await request<RentalInquiryDto>({
         url: '/api/v1/rental-inquiries',
@@ -217,6 +232,7 @@ export function toOfferView(dto: MallProductDto, offerId: string): RentalOfferVi
     skuName: offer.skuName ?? '',
     coverUrl: resolveBusinessMediaUrl(dto.coverImage?.url),
     merchantName: offer.merchant?.name ?? '',
+    ...(offer.rentalMode ? { rentalMode: offer.rentalMode } : {}),
     amountMinor: offer.amountMinor ?? null,
     unit: toUnit(offer.unit),
     fulfilledFrom: offer.fulfilledFrom ?? null,
@@ -340,6 +356,12 @@ export function toRentalOrder(dto: RentalOrderDto): RentalOrder {
     inquiryId: dto.inquiryId ?? '',
     status: orderStatus(dto.status),
     contract: {
+      ...(contract?.direct ? { direct: true } : {}),
+      ...(contract?.productId ? {
+        productId: contract.productId,
+        offerId: contract.offerId ?? undefined,
+        coverUrl: resolveBusinessMediaUrl(contract.coverUrl),
+      } : {}),
       contractNo: contract?.contractNo ?? '',
       confirmedAt: contract?.confirmedAt ?? '',
       quoteVersion: contract?.quoteVersion ?? 1,

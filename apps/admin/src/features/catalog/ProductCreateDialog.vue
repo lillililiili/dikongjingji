@@ -88,7 +88,7 @@ async function submit(): Promise<void> {
             {{ option.label }}
           </el-radio>
         </el-radio-group>
-        <div class="field-hint">标价购买能进购物车；租赁按天或半天计价；询价不标价、由商家报价。建好后不能改。</div>
+        <div class="field-hint">标价购买可加购物车。购买询价由商家报价。选择租赁后，可在「在售供给」里设置直接租赁或询价租赁。商品建好后不能更改交易方式。</div>
       </el-form-item>
     </el-form>
     <template #footer>

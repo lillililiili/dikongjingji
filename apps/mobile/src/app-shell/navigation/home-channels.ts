@@ -1,3 +1,5 @@
+import { PRODUCT_SEARCH_PLACEHOLDER } from '@/features/search/domain/search'
+
 export type HomeChannelCode =
   | 'RECOMMEND'
   | 'SERVICE'
@@ -30,7 +32,7 @@ export const DEFAULT_HOME_CHANNEL = 'RECOMMEND'
 
 // Release switches control which optional tabs are visible in public builds.
 export const HOME_CHANNELS: readonly HomeChannelDefinition[] = [
-  { code: 'RECOMMEND', label: '推荐', searchPlaceholder: '搜索无人机、机器人、配件', publiclyAvailable: true },
+  { code: 'RECOMMEND', label: '推荐', searchPlaceholder: PRODUCT_SEARCH_PLACEHOLDER, publiclyAvailable: true },
   { code: 'SERVICE', label: '专业服务', searchPlaceholder: INSPECTION_SEARCH_PLACEHOLDER, publiclyAvailable: true },
   { code: 'ACTIVITY', label: '赛事研学', searchPlaceholder: '搜索赛事、活动或研学', publiclyAvailable: __RELEASE_FEATURE_ACTIVITY__ || __RELEASE_FEATURE_EXPERIENCE__ },
 ]

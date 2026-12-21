@@ -168,7 +168,7 @@ public final class MerchantCatalogController {
                 new MallCatalogOpsService.OfferDraft(request.skuId(), null, request.merchantKind(),
                         request.cityCode(), request.priceAmountMinor(), request.priceUnit(), request.stockQuantity(),
                         request.expressAvailable(), request.shippingFeeMinor(), request.pickupPoint(),
-                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom()), merchant.operator());
+                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode()), merchant.operator());
         return ResponseEntity.status(created.created() ? 201 : 200).body(created.detail());
     }
 
@@ -184,7 +184,7 @@ public final class MerchantCatalogController {
                 new MallCatalogOpsService.OfferDraft(null, null, request.merchantKind(), request.cityCode(),
                         request.priceAmountMinor(), request.priceUnit(), request.stockQuantity(),
                         request.expressAvailable(), request.shippingFeeMinor(), request.pickupPoint(),
-                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom()),
+                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode()),
                 request.version(), merchant.operator());
     }
 

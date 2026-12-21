@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Mall Catalog API
-  version: 1.7.0
+  version: 1.8.0
   description: >-
+    1.8.0 租赁详情按供给返回 rentalMode。各商家及规格可采用不同方式，客户按选择的供给进入直接租赁或租赁询价。
+
     1.4.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
 
     2026-11-24（接口和字段不变）：商家资质没审核通过（身份迁移 V013）时，它的在售供给不在这里出现；没有别家在售的商品列表里没有、详情 404。
@@ -440,6 +442,7 @@ components:
         - fulfilledFrom
         - onlinePayment
         - stockQuantity
+        - rentalMode
         - invoiceIssuer
         - aftersaleParty
       properties:
@@ -487,6 +490,10 @@ components:
             the trade module). Buying, renting and ordering by quote all pay this merchant online, so a
             false offer cannot be ordered, rented or asked for a quote; show it but do not preselect it.
             Same meaning as price.onlinePayment for activities.
+        rentalMode:
+          type: string
+          enum: [INQUIRY, DIRECT]
+          description: 仅租赁供给使用。默认 INQUIRY 由商家报价，DIRECT 按天标价并以可租总台数核对档期，交接费已含。
         stockQuantity:
           type:
             - integer

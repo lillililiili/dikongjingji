@@ -1,5 +1,6 @@
 package com.lowaltitude.inspection.rental.application;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.identity.domain.AccountStatePort;
@@ -80,6 +81,29 @@ public final class RentalController {
     ) {
         return service.confirm(RentalSubjects.customer(authentication).subjectId(), inquiryId,
                 RentalSubjects.version(ifMatch), request.quoteVersion(), request.agreed());
+    }
+
+    @GetMapping("/api/v1/rental-orders/direct-preview")
+    public DirectRentalPreview preview(Authentication authentication, @RequestParam UUID offerId,
+                                       @RequestParam LocalDate startDate, @RequestParam int days,
+                                       @RequestParam int quantity) {
+        return service.preview(RentalSubjects.customer(authentication).subjectId(), offerId, startDate, days, quantity);
+    }
+
+    @PostMapping("/api/v1/rental-orders/direct")
+    public RentalConfirmationView bookDirect(Authentication authentication,
+                                              @RequestHeader("Idempotency-Key") UUID idempotencyKey,
+                                              @RequestBody DirectRentalRequest request) {
+        RentalSubjects.Subject subject = RentalSubjects.customer(authentication);
+        return service.bookDirect(subject.subjectId(), lessee(subject), idempotencyKey,
+                new RentalInquiryDraft(request.offerId(), request.quantity(), request.startDate(), request.days(),
+                        request.handoverMode(), request.returnMode(), request.addressId(), request.note()),
+                request.previewToken(), request.agreed());
+    }
+
+    record DirectRentalRequest(UUID offerId, Integer quantity, String startDate, Integer days,
+                               String handoverMode, String returnMode, UUID addressId, String note,
+                               String previewToken, Boolean agreed) {
     }
 
     @GetMapping("/api/v1/rental-orders")

@@ -87,11 +87,15 @@ function fromProblem(problem: () => string | null, trigger: FormItemRule['trigge
 
 /** 供给弹窗的规则：依赖表单里的交易方式和是否快递，所以按当前表单造。价格在点击保存时统一校验，输入与失焦时不拦截。 */
 export function offerRules(form: { expressAvailable: boolean, pickupPoint: string, priceYuan: number | null,
-  priceUnit: string }, saleMode: () => MallSaleMode, creating: boolean, merchantFixed = false): FormRules {
+  priceUnit: string, rentalMode?: string, stockQuantity?: number | null }, saleMode: () => MallSaleMode, creating: boolean, merchantFixed = false): FormRules {
+  const direct = () => saleMode() === 'RENT' && form.rentalMode === 'DIRECT'
   const rules: FormRules = {
     merchantKind: [required('商家类型', 'change')],
     priceUnit: [required('价格单位', 'change'), fromProblem(() => priceUnitProblem(saleMode(), form.priceUnit))],
-    priceYuan: [fromProblem(() => priceProblem(saleMode(), form.priceYuan), [])],
+    priceYuan: [fromProblem(() => direct() && form.priceYuan == null
+      ? '请填写每台设备的日租金' : priceProblem(saleMode(), form.priceYuan), [])],
+    stockQuantity: [fromProblem(() => direct() && (!Number.isInteger(form.stockQuantity) || Number(form.stockQuantity) < 0)
+      ? '请填写可租总台数' : null, [])],
     pickupPoint: [fromProblem(() => pickupProblem(form.expressAvailable, form.pickupPoint))],
     deliveryNote: [maxChars('供给说明', L.note)],
     shippingNote: [maxChars('配送说明', L.note)],

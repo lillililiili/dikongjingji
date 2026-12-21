@@ -10,25 +10,30 @@ const confirmAction = vi.fn()
 vi.mock('@/core/ui/feedback', () => ({ confirmAction, notifyRecorded: vi.fn(), showError: vi.fn() }))
 const { default: OfferDialog } = await import('./OfferDialog.vue')
 
+function testOffer() {
+  const offer: OpsOffer = {
+    offerId: 'o1', skuId: 's1', skuName: '标准版', merchantId: 'm1', merchantName: '商家',
+    merchantKind: 'LOCAL_STORE', cityCode: null, cityName: null, priceAmountMinor: 100,
+    priceUnit: 'ITEM', stockQuantity: 2, expressAvailable: true, shippingFeeMinor: 0, pickupPoint: null,
+    deliveryNote: null, shippingNote: null, fulfilledFrom: null, status: 'ACTIVE',
+    merchantCollecting: true, updatedAt: '2026-11-27T00:00:00Z', version: 3,
+  }
+  const detail: OpsProductDetail = {
+    product: {
+      productId: 'p1', category: 'ROBOT', name: '机器人', saleMode: 'BUY', status: 'PUBLISHED',
+      summary: '测试商品', coverUrl: null, experienceBadge: null, sortOrder: 1, createdAt: offer.updatedAt,
+      updatedAt: offer.updatedAt, version: 1, ownerOrganizationId: offer.merchantId, ownerName: offer.merchantName, deletable: false,
+    },
+    sellingPoints: [], specs: [], packItems: [], gallery: [], introBlocks: [], publishBlockers: [],
+    skus: [{ skuId: offer.skuId, name: offer.skuName, sortOrder: 1, status: 'ACTIVE', version: 1 }], offers: [offer],
+  }
+  return { offer, detail }
+}
+
 describe('可售库存编辑', () => {
   it('旧版本被拒后禁止再次保存，点击重新加载才读回当前库存及版本', async () => {
     confirmAction.mockResolvedValue(true)
-    const offer: OpsOffer = {
-      offerId: 'o1', skuId: 's1', skuName: '标准版', merchantId: 'm1', merchantName: '商家',
-      merchantKind: 'LOCAL_STORE', cityCode: null, cityName: null, priceAmountMinor: 100,
-      priceUnit: 'ITEM', stockQuantity: 2, expressAvailable: true, shippingFeeMinor: 0, pickupPoint: null,
-      deliveryNote: null, shippingNote: null, fulfilledFrom: null, status: 'ACTIVE',
-      merchantCollecting: true, updatedAt: '2026-11-27T00:00:00Z', version: 3,
-    }
-    const detail: OpsProductDetail = {
-      product: {
-        productId: 'p1', category: 'ROBOT', name: '机器人', saleMode: 'BUY', status: 'PUBLISHED',
-        summary: '测试商品', coverUrl: null, experienceBadge: null, sortOrder: 1, createdAt: offer.updatedAt,
-        updatedAt: offer.updatedAt, version: 1, ownerOrganizationId: offer.merchantId, ownerName: offer.merchantName, deletable: false,
-      },
-      sellingPoints: [], specs: [], packItems: [], gallery: [], introBlocks: [], publishBlockers: [],
-      skus: [{ skuId: offer.skuId, name: offer.skuName, sortOrder: 1, status: 'ACTIVE', version: 1 }], offers: [offer],
-    }
+    const { offer, detail } = testOffer()
     const latest = { ...offer, stockQuantity: 1, version: 4 }
     const updated = { ...detail, offers: [latest] }
     const updateOffer = vi.fn().mockRejectedValue(new ApiRequestError(412, 'OPS_VERSION_CONFLICT', '供给已变化', null))
@@ -165,6 +170,37 @@ describe('可售库存编辑', () => {
       await vi.waitFor(() => expect(createOffer).toHaveBeenCalledWith(
         'p-owned', 's1', 'm-owner', expect.objectContaining({ priceAmountMinor: 9900 }), expect.any(String),
       ))
+    } finally {
+      page.unmount()
+    }
+  })
+
+  it('商家在租赁供给上改为直接租赁，保存按天计价、总台数和含交接费的配置', async () => {
+    confirmAction.mockResolvedValue(true)
+    const { offer, detail } = testOffer()
+    detail.product.saleMode = 'RENT'
+    offer.priceUnit = 'DAY'
+    offer.shippingFeeMinor = 100
+    const updateOffer = vi.fn().mockResolvedValue(detail)
+    const page = mount(OfferDialog, {
+      props: { api: { ...createCatalogApi(recordingClient().http), updateOffer }, detail, target: offer, merchant: true },
+      global: { plugins: [ElementPlus] }, attachTo: document.body,
+    })
+    try {
+      const mode = '[data-testid="offer-rental-mode"]'
+      await vi.waitFor(() => expect(document.querySelector(mode)).toBeTruthy())
+      expect(document.querySelector(mode + ' .is-active')?.textContent).toContain('询价租赁')
+      document.querySelector<HTMLInputElement>(mode + ' input[value="DIRECT"]')!.click()
+      await flushPromises()
+      expect(document.body.textContent).toContain('可租总台数')
+      expect(document.body.textContent).toContain('日租金（元）')
+      expect(document.body.textContent).not.toContain('运费（元）')
+      const save = [...document.querySelectorAll<HTMLButtonElement>('.el-dialog__footer button')]
+        .find(button => button.textContent?.trim() === '保存')!
+      save.click()
+      await vi.waitFor(() => expect(updateOffer).toHaveBeenCalledWith('p1', 'o1', expect.objectContaining({
+        rentalMode: 'DIRECT', priceUnit: 'DAY', priceAmountMinor: 100, stockQuantity: 2, shippingFeeMinor: 0,
+      }), 3))
     } finally {
       page.unmount()
     }

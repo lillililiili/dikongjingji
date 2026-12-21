@@ -84,7 +84,7 @@ class MallCatalogOpsServiceTest {
 
     private static OfferRow offer(String status, Long price, String unit) {
         return new OfferRow(OFFER, SKU, "标准套装", MERCHANT, "示例机器人商家", "FACTORY_DIRECT", "370500", price, unit,
-                12, true, 0, null, null, null, null, status, AT, 2, null);
+                12, true, 0, null, null, null, null, status, AT, 2, null, "INQUIRY");
     }
 
     private void given(ProductRow product, List<SkuRow> skus, List<OfferRow> offers) {
@@ -101,7 +101,7 @@ class MallCatalogOpsServiceTest {
 
     private static MallCatalogOpsService.OfferDraft draft(Long price, String unit, boolean express, String pickup) {
         return new MallCatalogOpsService.OfferDraft(SKU, MERCHANT, "FACTORY_DIRECT", "370500", price, unit, 12, express,
-                0L, pickup, null, null, null);
+                0L, pickup, null, null, null, "INQUIRY");
     }
 
     private static void assertRejected(Runnable call, Error error) {
@@ -191,7 +191,7 @@ class MallCatalogOpsServiceTest {
         verify(mapper, never()).updateProductStatus(any(), anyString(), anyInt(), any());
 
         OfferRow other = new OfferRow(UUID.randomUUID(), SKU, "标准套装", UUID.randomUUID(), "另一家", "FACTORY_DIRECT",
-                "370500", 129900L, "ITEM", 12, true, 0, null, null, null, null, "ACTIVE", AT, 2, null);
+                "370500", 129900L, "ITEM", 12, true, 0, null, null, null, null, "ACTIVE", AT, 2, null, "INQUIRY");
         given(product("BUY", "DRAFT", "一句话"), List.of(sku("ACTIVE")),
                 List.of(offer("ACTIVE", 129900L, "ITEM"), other));
         service.changeStatus(PRODUCT, "PUBLISH", 3, OPERATOR);
@@ -225,10 +225,10 @@ class MallCatalogOpsServiceTest {
         assertThatThrownBy(() -> service.createOffer(PRODUCT, key, draft(100L, "ITEM", false, " "), OPERATOR))
                 .isInstanceOf(IllegalArgumentException.class);
         assertRejected(() -> service.createOffer(PRODUCT, key, new MallCatalogOpsService.OfferDraft(SKU, MERCHANT,
-                "FACTORY_DIRECT", "999999", 100L, "ITEM", null, true, 0L, null, null, null, null), OPERATOR),
+                "FACTORY_DIRECT", "999999", 100L, "ITEM", null, true, 0L, null, null, null, null, "INQUIRY"), OPERATOR),
                 Error.CITY_UNKNOWN);
         assertRejected(() -> service.createOffer(PRODUCT, key, new MallCatalogOpsService.OfferDraft(SKU,
-                UUID.randomUUID(), "FACTORY_DIRECT", null, 100L, "ITEM", null, true, 0L, null, null, null, null),
+                UUID.randomUUID(), "FACTORY_DIRECT", null, 100L, "ITEM", null, true, 0L, null, null, null, null, "INQUIRY"),
                 OPERATOR), Error.MERCHANT_UNKNOWN);
 
         given(product("INQUIRY", "DRAFT", null), List.of(sku("ACTIVE")), List.of());
@@ -260,7 +260,7 @@ class MallCatalogOpsServiceTest {
                 "DRAFT", AT, AT, 3, UUID.randomUUID(), MERCHANT, "示例机器人商家", true);
         given(merchantOwned, List.of(sku("ACTIVE")), List.of());
         assertRejected(() -> service.createOffer(PRODUCT, UUID.randomUUID(), new MallCatalogOpsService.OfferDraft(
-                SKU, otherMerchant, "LOCAL_STORE", "370500", 129900L, "ITEM", 5, true, 0L, null, null, null, null),
+                SKU, otherMerchant, "LOCAL_STORE", "370500", 129900L, "ITEM", 5, true, 0L, null, null, null, null, "INQUIRY"),
                 OPERATOR), Error.OFFER_OWNER_MISMATCH);
     }
 
@@ -283,11 +283,34 @@ class MallCatalogOpsServiceTest {
         assertRejected(() -> service.changeOfferStatus(PRODUCT, OFFER, "ACTIVATE", 2, OPERATOR),
                 Error.MERCHANT_NOT_COLLECTING);
 
-        // 租赁可以先上（App 上显示“暂未开通在线支付”）；询价不标价。
+        // 直接租赁必须能收款，原来的询价租赁仍可先上架。
+        given(product("RENT", "DRAFT", null), List.of(sku("ACTIVE")), List.of(new OfferRow(
+                OFFER, SKU, "标准套装", MERCHANT, "示例机器人商家", "FACTORY_DIRECT",
+                "370500", 38000L, "DAY", 1, true, 0, null, null, null, null, "DISABLED", AT, 2, null, "DIRECT")));
+        assertRejected(() -> service.changeOfferStatus(PRODUCT, OFFER, "ACTIVATE", 2, OPERATOR),
+                Error.MERCHANT_NOT_COLLECTING);
+
         given(product("RENT", "DRAFT", null), List.of(sku("ACTIVE")), List.of(offer("DISABLED", 38000L, "DAY")));
         when(mapper.updateOfferStatus(OFFER, "ACTIVE", 2, AT)).thenReturn(1);
         service.changeOfferStatus(PRODUCT, OFFER, "ACTIVATE", 2, OPERATOR);
         verify(mapper).insertOperation(eq(PRODUCT), eq("OFFER_ACTIVATE"), anyString(), any(), any(), eq(AT));
+    }
+
+    @Test
+    void directRentalRequiresDailyPricingAndCapacityWithNoExtraShipping() {
+        given(product("RENT", "DRAFT", null), List.of(sku("ACTIVE")), List.of());
+        for (var invalid : List.of(
+                directRentalDraft("DAY", null, 0L),
+                directRentalDraft("HALF_DAY", 1, 0L),
+                directRentalDraft("DAY", 1, 100L))) {
+            assertThatThrownBy(() -> service.createOffer(PRODUCT, UUID.randomUUID(), invalid, OPERATOR))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("直接租赁");
+        }
+    }
+
+    private static MallCatalogOpsService.OfferDraft directRentalDraft(String unit, Integer stock, long shipping) {
+        return new MallCatalogOpsService.OfferDraft(SKU, MERCHANT, "LOCAL_STORE", "370500", 38000L, unit,
+                stock, true, shipping, null, null, null, null, "DIRECT");
     }
 
     @Test

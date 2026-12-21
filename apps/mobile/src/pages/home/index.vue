@@ -473,7 +473,6 @@ onHide(() => {
       :search-placeholder="searchPlaceholder"
       :show-search="activeChannel !== 'ACTIVITY' || SEARCH_PREVIEW_ENABLED"
       :show-scan="PLACE_PREVIEW_ENABLED"
-      :show-cart="MALL_PREVIEW_ENABLED && activeChannel === 'RECOMMEND'"
       :search-entry="SEARCH_PREVIEW_ENABLED"
       @select-city="citySheet.open"
       @select-channel="channelStore.selectTab"

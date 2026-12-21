@@ -325,7 +325,7 @@ test.describe('购物车与确认订单', () => {
   test('CART-008 租赁商品没有加入购物车', async ({ page }) => {
     await signIn(page, session)
     await page.goto(`/#/pages/mall/product?productId=${DOG_ID}&cityCode=${CITY}`)
-    await expect(page.getByTestId('mall-product-primary')).toHaveText('联系询价')
+    await expect(page.getByTestId('mall-product-primary')).toHaveText('租赁询价')
     await expect(page.getByTestId('mall-product-cart')).toHaveCount(0)
   })
 

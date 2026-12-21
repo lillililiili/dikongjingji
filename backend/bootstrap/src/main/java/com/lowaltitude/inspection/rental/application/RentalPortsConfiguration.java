@@ -30,10 +30,21 @@ public class RentalPortsConfiguration {
 
     @Bean
     RentalPorts.Offers rentalOffers(MallRentalOffers offers) {
-        return offerId -> offers.find(offerId).map(offer -> new RentalPorts.Offer(
-                offer.offerId(), offer.productId(), offer.productName(), offer.skuName(), offer.coverUrl(),
-                offer.merchantId(), offer.merchantName(), offer.cityCode(), offer.referenceAmountMinor(),
-                offer.priceUnit(), offer.rentable()));
+        return new RentalPorts.Offers() {
+            @Override
+            public Optional<RentalPorts.Offer> find(UUID offerId) {
+                return offers.find(offerId).map(offer -> new RentalPorts.Offer(
+                        offer.offerId(), offer.productId(), offer.productName(), offer.skuName(), offer.coverUrl(),
+                        offer.merchantId(), offer.merchantName(), offer.cityCode(), offer.referenceAmountMinor(),
+                        offer.priceUnit(), offer.rentable()));
+            }
+
+            @Override
+            public Optional<RentalPorts.Policy> policy(UUID offerId, boolean lock) {
+                return offers.policy(offerId, lock).map(p -> new RentalPorts.Policy(
+                        p.direct(), p.version(), p.capacity(), p.delivery(), p.pickupPoint()));
+            }
+        };
     }
 
     @Bean
