@@ -5,6 +5,8 @@ import { productInterests } from '../data/product-interests-client'
 import { MALL_PAGE_SIZE, type MallCategory, type MallProductCard, type MallProductQuery } from '@/features/mall/domain/mall'
 import { buildMallCatalogUrl, buildMallProductUrl } from '@/features/mall/navigation/mall-routes'
 import { createPagedListLoader, emptyPagedList } from '@/shared/list/paged-list-loader'
+import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
+import CourseChannelList from '@/features/course/presentation/channel/CourseChannelList.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import HomeProductCard from './HomeProductCard.vue'
 
@@ -15,9 +17,12 @@ const tabs: readonly { category: MallCategory | null; label: string }[] = [
   { category: 'ROBOT', label: '机器人' },
   { category: 'PARTS', label: '配件' },
   { category: 'RENTAL', label: '租赁' },
+  ...(COURSE_PREVIEW_ENABLED ? [{ category: 'COURSE' as const, label: '课程' }] : []),
   { category: 'DRONE', label: '无人机' },
 ]
 const tab = ref(tabs[0])
+const courseList = ref<InstanceType<typeof CourseChannelList> | null>(null)
+const showsCourses = computed(() => tab.value.category === 'COURSE')
 const cityLabel = computed(() => props.cityName.replace(/市$/, ''))
 const feedQuery = computed<MallProductQuery>(() => ({
   cityCode: props.cityCode, category: tab.value.category, sort: tab.value.category ? 'DEFAULT' : 'RECOMMENDED',
@@ -64,7 +69,7 @@ const { state: local, refreshFailed: localStale, reload: reloadLocal } = shelf(L
 const localPreview = computed(() => local.value.items.slice(0, LOCAL_PREVIEW_LIMIT))
 
 watch([() => props.active, feedQuery], ([active, query]) => {
-  if (active) void reloadFeed(query)
+  if (active && !showsCourses.value) void reloadFeed(query)
 }, { immediate: true })
 watch([() => props.active && props.showLocal, localQuery], ([visible, query]) => {
   if (visible) void reloadLocal(query)
@@ -77,7 +82,9 @@ function openLocalCatalog() {
 function openProduct(product: MallProductCard) {
   uni.navigateTo({ url: buildMallProductUrl(product.productId, props.cityCode) })
 }
-defineExpose({ loadMore })
+defineExpose({
+  loadMore: () => showsCourses.value ? courseList.value?.loadMore() ?? Promise.resolve() : loadMore(),
+})
 </script>
 
 <template>
@@ -105,7 +112,8 @@ defineExpose({ loadMore })
           :aria-selected="tab.category === item.category" :data-testid="`home-feed-tab-${item.category ?? 'ALL'}`"
           @click="tab = item">{{ item.label }}</button>
       </view>
-      <view v-if="feed.status === 'loading' || feed.status === 'idle'" class="feed__grid" aria-label="正在加载商品">
+      <CourseChannelList v-if="showsCourses" ref="courseList" :active="active" :city-code="cityCode" keyword="" compact />
+      <view v-else-if="feed.status === 'loading' || feed.status === 'idle'" class="feed__grid" aria-label="正在加载商品">
         <view v-for="n in 2" :key="n" class="feed__skeleton" />
       </view>
       <view v-else-if="feed.status === 'error'" class="feed__state" role="alert">
@@ -148,7 +156,7 @@ defineExpose({ loadMore })
 .local .local__retry { display: block; width: 100%; min-height: 40px; color: #fff; font-size: 13px; }
 .feed__tabs { display: flex; align-items: stretch; justify-content: space-between; gap: 3px; margin-bottom: 8px; }
 .feed__tab {
-  position: relative; min-width: 0; flex: 1 1 auto; min-height: 44px;
+  position: relative; min-width: 0; flex: 1 1 auto; min-height: 44px; white-space: nowrap;
   color: #63676d; font-size: 15px; line-height: 1.25;
 }
 .feed__tab--active { color: #202321; font-weight: 750; font-size: 17px; }
@@ -166,7 +174,7 @@ defineExpose({ loadMore })
   display: block; min-height: 44px; color: #a24315; font-size: 13px; line-height: 44px;
 }
 .feed__more, .feed__refresh { width: 100%; text-align: center; }
-@media (max-width: 350px) {
+@media (max-width: 374px) {
   .feed__tab { font-size: 14px; }
   .feed__tab--active { font-size: 15px; }
 }

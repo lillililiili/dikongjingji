@@ -148,6 +148,32 @@ test.describe('首页推荐商品', () => {
     await expect(cards.first()).toContainText(filtered.items[0].name)
   })
 
+  test('HOME-R08 推荐页课程使用课程目录，切回商品时恢复商品查询', async ({ page }) => {
+    const feed = listResponse(page, 'CITY')
+    await page.goto('/#/pages/home/index')
+    await feed
+    const mallCourses: string[] = []
+    page.on('request', request => {
+      const url = new URL(request.url())
+      if (url.pathname === '/api/v1/mall/products' && url.searchParams.get('category') === 'COURSE') {
+        mallCourses.push(request.url())
+      }
+    })
+    const courses = page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.pathname === '/api/v1/courses' && url.searchParams.get('cityCode') === '370500' && response.ok()
+    })
+    await page.getByTestId('home-feed-tab-COURSE').click()
+    await courses
+    await expect(page.getByTestId('course-list')).toBeVisible()
+    await expect(page.getByTestId('home-feed-tab-COURSE')).toHaveAttribute('aria-selected', 'true')
+    const robots = listResponse(page, 'CITY', 'ROBOT')
+    await page.getByTestId('home-feed-tab-ROBOT').click()
+    await robots
+    await expect(page.getByTestId('course-list')).toHaveCount(0)
+    expect(mallCourses).toEqual([])
+  })
+
   test('HOME-R03 没有本地好物时隐藏该区，无商品的类目显示空状态', async ({ page }) => {
     await page.route('**/api/v1/mall/products?**', route => {
       return route.fulfill({ json: { items: [], total: 0, hasMore: false, page: 1, size: 10 } })

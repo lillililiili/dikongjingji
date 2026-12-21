@@ -34,6 +34,7 @@ const props = defineProps<{
   active: boolean
   cityCode: string
   keyword: string
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -112,7 +113,7 @@ defineExpose({
 
 <template>
   <view class="course-list" data-testid="course-list">
-    <view class="course-list__subs" role="group" aria-label="课程子类目">
+    <view v-if="!compact" class="course-list__subs" role="group" aria-label="课程子类目">
       <button
         v-for="tab in SUB_TABS"
         :key="tab.label"
@@ -125,7 +126,7 @@ defineExpose({
       </button>
     </view>
 
-    <view class="course-list__sorts">
+    <view v-if="!compact" class="course-list__sorts">
       <button
         :class="['course-list__sort', { 'course-list__sort--active': sort === 'DEFAULT' }]"
         data-testid="course-sort-default"

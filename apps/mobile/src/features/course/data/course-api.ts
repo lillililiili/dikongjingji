@@ -1,4 +1,4 @@
-import { resolveBusinessMediaUrl, resolveDiscoveryVideoUrl } from '../../../shared/http/business-media'
+import { resolveBusinessMediaUrl, resolveCoursePlaybackUrl, resolveDiscoveryVideoUrl } from '../../../shared/http/business-media'
 import {
   COURSE_TOPICS,
   type CourseCard,
@@ -321,7 +321,7 @@ export function createCourseApi(request: CourseRequest): CourseApi {
       return {
         enrollmentId: String(dto.enrollmentId),
         lessonId: String(dto.lessonId),
-        playUrl: resolveBusinessMediaUrl(dto.playUrl),
+        playUrl: resolveCoursePlaybackUrl(dto.playUrl),
         durationSeconds: int(dto.durationSeconds),
         refundability: toRefundability(dto.refundability),
       }

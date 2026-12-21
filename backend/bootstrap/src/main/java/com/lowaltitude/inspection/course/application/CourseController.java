@@ -1,5 +1,6 @@
 package com.lowaltitude.inspection.course.application;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.http.ResponseEntity;
@@ -21,9 +22,11 @@ public final class CourseController {
     private static final String ENROLLMENT = "/api/v1/course-enrollments/{enrollmentId}";
 
     private final CourseService service;
+    private final Optional<DevelopmentCourseMediaController> localMedia;
 
-    public CourseController(CourseService service) {
+    public CourseController(CourseService service, Optional<DevelopmentCourseMediaController> localMedia) {
         this.service = service;
+        this.localMedia = localMedia;
     }
 
     // ---- 公开 ----
@@ -90,7 +93,8 @@ public final class CourseController {
     @PostMapping(ENROLLMENT + "/lessons/{lessonId}/playback")
     public CoursePlaybackView playback(Authentication authentication, @PathVariable UUID enrollmentId,
                                        @PathVariable UUID lessonId) {
-        return service.playback(CourseSubjects.customer(authentication), enrollmentId, lessonId);
+        CoursePlaybackView playback = service.playback(CourseSubjects.customer(authentication), enrollmentId, lessonId);
+        return localMedia.map(media -> media.forLearner(playback)).orElse(playback);
     }
 
     @PostMapping(ENROLLMENT + "/lessons/{lessonId}/completion")

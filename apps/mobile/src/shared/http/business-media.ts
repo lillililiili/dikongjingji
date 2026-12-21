@@ -50,6 +50,18 @@ export function businessImage(
   return url ? { url, alt: image?.alt ?? '' } : null
 }
 
+// Enrolled lessons receive a short-lived relative ticket only from the development API.
+export function resolveCoursePlaybackUrl(
+  value: unknown,
+  apiBase = activeApiBase || import.meta.env.VITE_INSPECTION_API_BASE_URL || '',
+  preview = import.meta.env.DEV || __RELEASE_PREVIEW_BUILD__,
+): string | null {
+  if (typeof value === 'string' && /^\/api\/v1\/dev-media\/course\/lessons\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(value)) {
+    return preview && apiBase ? apiBase.replace(/\/$/, '') + value : null
+  }
+  return resolveBusinessMediaUrl(value, apiBase, preview)
+}
+
 // Only published discovery videos may use the local video endpoint.
 export function resolveDiscoveryVideoUrl(
   value: unknown,

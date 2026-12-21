@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest'
 
-import { businessImage } from './business-media'
+import { businessImage, resolveCoursePlaybackUrl } from './business-media'
 import { isMediaUrl, rewriteDemoMedia } from './media-url'
+
+describe('enrolled lesson playback', () => {
+  it('restricts local tickets to the preview API while keeping regular HTTPS playback', () => {
+    const origin = 'http://127.0.0.1:18446'
+    const path = '/api/v1/dev-media/course/lessons/32e9b2c0-824f-4c2c-b2a0-b2f23398342b'
+    expect(resolveCoursePlaybackUrl(path, origin + '/', true)).toBe(origin + path)
+    expect(resolveCoursePlaybackUrl(path, origin, false)).toBeNull()
+    expect(resolveCoursePlaybackUrl(path, '', true)).toBeNull()
+    expect(resolveCoursePlaybackUrl(path + '/extra', origin, true)).toBeNull()
+    expect(resolveCoursePlaybackUrl('https://other.example.com' + path, origin, true)).toBeNull()
+    expect(resolveCoursePlaybackUrl('https://cdn.example.com/a.mp4', origin, false)).toBe('https://cdn.example.com/a.mp4')
+  })
+})
 
 describe('picture addresses', () => {
   it('lets only HTTPS through, and leaves responses alone outside the demo', () => {
