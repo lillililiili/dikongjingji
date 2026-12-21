@@ -59,6 +59,8 @@ describe('submit idempotency key', () => {
 
 describe('submit failures', () => {
   it('sorts the trade and mall refusals into what the confirm page does next', () => {
+    expect(classifySubmitFailure(failure(409, 'ACCOUNT_AGREEMENTS_REQUIRED')).kind).toBe('ACCOUNT_AGREEMENTS_REQUIRED')
+    expect(classifySubmitFailure(failure(409, 'TRADE_RETURN_CONFIRMATION_REQUIRED')).kind).toBe('RETURN_CHANGED')
     expect(classifySubmitFailure(failure(409, 'TRADE_AMOUNT_CHANGED')))
       .toEqual({ kind: 'AMOUNT_CHANGED', message: '商品价格有变化，请确认金额后再提交' })
     expect(classifySubmitFailure(failure(409, 'TRADE_MERCHANT_PAYMENT_UNAVAILABLE')))

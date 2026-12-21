@@ -1,4 +1,4 @@
-import { loginWithConsent } from './support/consent'
+import { acceptFixtureAgreements, loginWithConsent } from './support/consent'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -112,6 +112,7 @@ test.describe('购物车与确认订单', () => {
     const signedIn = await apiLogin(request)
     test.skip(!signedIn, '本地后端没有开发账号（不是 dev 配置）')
     session = signedIn as Session
+    await acceptFixtureAgreements(request, session.headers)
     await resetAccount(request, session)
   })
 
@@ -193,9 +194,9 @@ test.describe('购物车与确认订单', () => {
     await expect(page.getByTestId('checkout-mode-pickup')).toHaveCount(0)
     await expect(page.getByTestId('checkout-mode-express')).toHaveAttribute('aria-checked', 'true')
 
-    // 没勾协议点提交：只提示先同意。
+    // 普通商品不再逐单勾选，缺少地址直接提示补地址。
     await page.getByTestId('checkout-submit').click()
-    await expect(page.getByTestId('checkout-agree-tip')).toBeVisible()
+    await expect(page.getByText('请先添加收货地址', { exact: true })).toBeVisible()
 
     // 没有地址：先添加，省市从平台城市目录里选。
     await page.getByTestId('checkout-add-address').click()
@@ -204,11 +205,10 @@ test.describe('购物车与确认订单', () => {
     await page.getByTestId('address-name').locator('input').fill('王女士')
     await page.getByTestId('address-phone').locator('input').fill('13800002026')
     await page.getByTestId('address-detail').locator('input').fill('东营区 示例路 88 号')
-    await expect(page.locator('[data-testid="address-save"][disabled]')).toHaveCount(1)
+    // 新增地址沿用首页当前城市，仍可在地区选择器中核对。
+    await expect(page.getByTestId('address-region')).toContainText('山东省 东营市')
     await page.getByTestId('address-region').click()
-    await page.getByTestId('address-province-370000').click()
     await page.getByTestId('address-city-370500').click()
-    // The region dialog (board RegionPick) closes on 确认.
     await expect(page.getByTestId('address-region-picked')).toContainText('山东省 东营市')
     await page.getByTestId('address-region-confirm').click()
     await expect(page.getByTestId('address-region')).toContainText('山东省 东营市')
@@ -217,7 +217,7 @@ test.describe('购物车与确认订单', () => {
 
     await expect(page.getByTestId('checkout-address')).toContainText('王女士 138****2026')
     await expect(page.getByTestId('checkout-address')).toContainText('山东省东营市东营区 示例路 88 号')
-    await page.getByTestId('checkout-agree').click()
+    await expect(page.getByTestId('checkout-agree')).toHaveCount(0)
     await page.getByTestId('checkout-submit').click()
     // Since E07 the order is made and the cashier replaces the confirm page (trade-orders.spec.ts
     // covers paying it). The cart lines that were bought leave the cart.
@@ -262,7 +262,7 @@ test.describe('购物车与确认订单', () => {
       await route.continue()
     })
     const previewRequest = page.waitForRequest(expressPreview)
-    await page.getByTestId('checkout-agree').click()
+    await expect(page.getByTestId('checkout-agree')).toHaveCount(0)
     await page.getByTestId('checkout-mode-express').click()
     await previewRequest
     try {

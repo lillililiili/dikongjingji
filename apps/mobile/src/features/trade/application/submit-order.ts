@@ -2,6 +2,8 @@ import { isUnauthorizedFailure, readTradeFailure } from './start-payment'
 
 export type SubmitFailure =
   | { kind: 'UNAUTHORIZED' }
+  | { kind: 'ACCOUNT_AGREEMENTS_REQUIRED' }
+  | { kind: 'RETURN_CHANGED'; message: string }
   // The amount the page showed is no longer right: preview again and let the buyer look.
   | { kind: 'AMOUNT_CHANGED'; message: string }
   // The merchant has no payment account registered: nothing the buyer can do on this page.
@@ -23,6 +25,10 @@ export function classifySubmitFailure(error: unknown): SubmitFailure {
   if (!failure) return { kind: 'RETRYABLE', message: '提交失败，请重试' }
   if (isUnauthorizedFailure(failure)) return { kind: 'UNAUTHORIZED' }
   switch (failure.code) {
+    case 'ACCOUNT_AGREEMENTS_REQUIRED':
+      return { kind: 'ACCOUNT_AGREEMENTS_REQUIRED' }
+    case 'TRADE_RETURN_CONFIRMATION_REQUIRED':
+      return { kind: 'RETURN_CHANGED', message: '商品退货条件有变化，请核对后再提交' }
     case 'MALL_CHECKOUT_ITEM_UNAVAILABLE':
       return { kind: 'STOCK_CHANGED', message: '商品可售数量或在售状态已变化，请重新核对商品与购买数量。' }
     case 'TRADE_AMOUNT_CHANGED':

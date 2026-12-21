@@ -18,7 +18,6 @@ export const AGREEMENT_OPTIONS: ReadonlyArray<{ value: AgreementCode, label: str
   { value: 'PRIVACY_POLICY', label: '隐私政策' },
   { value: 'USER_AGREEMENT', label: '用户协议' },
   { value: 'CHILD_PRIVACY_RULES', label: '儿童个人信息保护规则' },
-  { value: 'TRADE_AGREEMENT', label: '平台交易协议' },
   { value: 'ENROLLMENT_NOTICE', label: '报名须知与照片使用说明' },
 ]
 

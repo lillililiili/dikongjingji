@@ -867,7 +867,7 @@ class MallCartServiceTest {
                     id, offerStatus, city, unitAmountMinor, "CNY", priceUnit, shippingNote, fulfilledFrom,
                     expressAvailable, pickupPoint, shippingFeeMinor, merchantKind, merchantId,
                     "商家 " + merchantId.toString().substring(34), skuId, skuName, skuStatus,
-                    productId, productName, coverUrl, saleMode, productStatus, stockQuantity);
+                    productId, productName, coverUrl, saleMode, productStatus, stockQuantity, true);
         }
     }
 
@@ -917,7 +917,7 @@ class MallCartServiceTest {
                                 o.priceUnit(), o.shippingNote(), o.fulfilledFrom(), o.expressAvailable(),
                                 o.pickupPoint(), o.shippingFeeMinor(), o.merchantKind(), o.merchantId(),
                                 o.merchantName(), o.skuId(), o.skuName(), o.skuStatus(), o.productId(),
-                                o.productName(), o.coverUrl(), o.saleMode(), o.productStatus(), o.stockQuantity());
+                                o.productName(), o.coverUrl(), o.saleMode(), o.productStatus(), o.stockQuantity(), o.noReasonReturn());
                     })
                     .toList();
         }

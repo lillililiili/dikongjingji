@@ -1,3 +1,4 @@
+import { acceptFixtureAgreements } from './support/consent'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test'
 import { openSignedIn, randomPhone, signUpByApi } from './support/account-fixtures'
@@ -47,9 +48,15 @@ async function sell(request: APIRequestContext, merchant: Session, stockQuantity
   return { productId: id as string, offerId: offerId as string, name }
 }
 
+async function stockBuyer(request: APIRequestContext) {
+  const session = await signUpByApi(request, randomPhone())
+  await acceptFixtureAgreements(request, session.headers)
+  return session
+}
+
 function submit(request: APIRequestContext, buyer: Session, offerId: string, key = randomUUID()) {
   return request.post(orders, { headers: { ...buyer.headers, 'Idempotency-Key': key }, data: {
-    cityCode: CITY, offerId, quantity: 1, deliveryMode: 'PICKUP', expectedPayableMinor: price, agreementAccepted: true,
+    cityCode: CITY, offerId, quantity: 1, deliveryMode: 'PICKUP', expectedPayableMinor: price,
   } })
 }
 
@@ -111,11 +118,43 @@ test('HOME-R08 商家上架本地商品自动进入推荐，下架后由下一�
   }
 })
 
+test('仅不适用七天无理由退货的商品需单独确认，取消或漏传均不占库存', async ({ page, request }) => {
+  const password = process.env.DEV_OPERATOR_PASSWORD
+  test.skip(!password, '需要测试库运营凭据')
+  const merchant = await apiLogin(request, MERCHANT)
+  const buyer = await stockBuyer(request)
+  const item = await sell(request, merchant!, 1)
+  const operator = await json(await request.post(API + '/api/v1/auth/login', { data: { loginName: 'dev-operator', password } }))
+  await json(await request.put(API + '/api/v1/ops/catalog/products/' + item.productId + '/trade-terms', {
+    headers: { Authorization: 'Bearer ' + operator.accessToken }, data: { noReasonReturn: false },
+  }))
+  const missing = await submit(request, buyer, item.offerId)
+  expect(missing.status()).toBe(409)
+  expect((await missing.json()).code).toBe('TRADE_RETURN_CONFIRMATION_REQUIRED')
+  await openSignedIn(page, buyer.token, '/pages/cart/checkout?offerId=' + item.offerId + '&quantity=1&cityCode=' + CITY)
+  await page.getByTestId('checkout-mode-pickup').click()
+  await expect(page.getByTestId('checkout-agree')).toHaveCount(0)
+  await expect(page.getByText('不适用七天无理由退货', { exact: true })).toBeVisible()
+  await page.getByTestId('checkout-submit').click()
+  await expect(page.locator('.uni-modal__bd')).toContainText(item.name)
+  await page.getByText('返回核对', { exact: true }).click()
+  await expect(page.getByTestId('checkout-submit')).toBeEnabled()
+  expect(await available(request, item)).toBe(1)
+  await page.getByTestId('checkout-submit').click()
+  const posting = page.waitForResponse(r => r.url() === orders && r.request().method() === 'POST')
+  await page.locator('.uni-modal__btn_primary').click()
+  const response = await posting
+  expect(response.status()).toBe(201)
+  expect(response.request().postDataJSON().confirmedReturnRestrictionOfferIds).toEqual([item.offerId])
+  await expect(page.getByTestId('cashier-amount')).toBeVisible()
+  expect(await available(request, item)).toBe(0)
+})
+
 test('库存最后一件：不同买家并发、重复提交、取消归还、再买成交及重复回执', async ({ page, context, request }) => {
   const merchant = await apiLogin(request, MERCHANT)
   expect(merchant).toBeTruthy()
   const item = await sell(request, merchant!, 1)
-  const a = await signUpByApi(request, randomPhone()), b = await signUpByApi(request, randomPhone())
+  const a = await stockBuyer(request), b = await stockBuyer(request)
   const mobile = await context.newPage()
   const productUrl = '/pages/mall/product?productId=' + item.productId + '&cityCode=' + CITY
   await openSignedIn(mobile, a.token, productUrl)
@@ -157,7 +196,7 @@ test('超时归还可售数，另一个买家成交后迟到付款只退原单',
   const merchant = await apiLogin(request, MERCHANT)
   expect(merchant).toBeTruthy()
   const item = await sell(request, merchant!, 1)
-  const a = await signUpByApi(request, randomPhone()), b = await signUpByApi(request, randomPhone())
+  const a = await stockBuyer(request), b = await stockBuyer(request)
   const first = await json(await submit(request, a, item.offerId))
   await json(await request.post(orders + '/' + first.orderId + '/payments', {
     headers: { ...a.headers, 'Idempotency-Key': randomUUID() }, data: { channel: 'WECHAT_APP' },
@@ -189,7 +228,7 @@ test('同一购物车多行库存部分不足整单回滚，不限库存不产�
   const merchant = await apiLogin(request, MERCHANT)
   expect(merchant).toBeTruthy()
   const finite = await sell(request, merchant!, 1), scarce = await sell(request, merchant!, 1), unlimited = await sell(request, merchant!, null)
-  const buyer = await signUpByApi(request, randomPhone()), rival = await signUpByApi(request, randomPhone())
+  const buyer = await stockBuyer(request), rival = await stockBuyer(request)
   const cart = API + '/api/v1/mall/cart/items'
   const ids: string[] = []
   for (const item of [finite, unlimited, scarce]) {
@@ -197,7 +236,7 @@ test('同一购物车多行库存部分不足整单回滚，不限库存不产�
     ids.push(added.cartItemId)
   }
   const attempt = () => request.post(orders, { headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() }, data: {
-    cityCode: CITY, cartItemIds: ids, deliveryMode: 'PICKUP', expectedPayableMinor: price * 3, agreementAccepted: true,
+    cityCode: CITY, cartItemIds: ids, deliveryMode: 'PICKUP', expectedPayableMinor: price * 3,
   } })
   const held = await json(await submit(request, rival, scarce.offerId))
   const failed = await attempt()
@@ -223,12 +262,12 @@ test('App 立即购买确认期间库存变化，返回对应商品后按当前�
   const merchant = await apiLogin(request, MERCHANT)
   expect(merchant).toBeTruthy()
   const item = await sell(request, merchant!, 1)
-  const buyer = await signUpByApi(request, randomPhone()), rival = await signUpByApi(request, randomPhone())
+  const buyer = await stockBuyer(request), rival = await stockBuyer(request)
   await openSignedIn(page, buyer.token, '/pages/mall/product?productId=' + item.productId + '&cityCode=' + CITY)
   await page.getByTestId('mall-product-primary').click()
   await page.getByTestId('mall-buy-now').click()
   await page.getByTestId('checkout-mode-pickup').click()
-  await page.getByTestId('checkout-agree').click()
+  await expect(page.getByTestId('checkout-agree')).toHaveCount(0)
   const won = await json(await submit(request, rival, item.offerId))
   const refused = page.waitForResponse(r => r.url().endsWith('/api/v1/trade/orders') && r.request().method() === 'POST')
   await page.getByTestId('checkout-submit').click()
@@ -244,7 +283,7 @@ test('运营库存编辑遇到并发预占需重读；切换不限及有限库�
   const merchant = await apiLogin(request, MERCHANT)
   expect(merchant).toBeTruthy()
   const item = await sell(request, merchant!, 2)
-  const buyer = await signUpByApi(request, randomPhone())
+  const buyer = await stockBuyer(request)
   await adminSignIn(page, item.productId, true)
   const edit = () => page.getByRole('row', { name: /标准版/ }).getByRole('button', { name: '编辑' }).click()
   const form = page.getByRole('dialog', { name: '修改在售供给' })
@@ -283,12 +322,12 @@ test('App 购物车结算时余量下降，返回调整数量后正常下单', a
   const merchant = await apiLogin(request, MERCHANT)
   expect(merchant).toBeTruthy()
   const item = await sell(request, merchant!, 2)
-  const buyer = await signUpByApi(request, randomPhone()), rival = await signUpByApi(request, randomPhone())
+  const buyer = await stockBuyer(request), rival = await stockBuyer(request)
   const line = await json(await request.post(API + '/api/v1/mall/cart/items', { headers: buyer.headers,
     data: { offerId: item.offerId, quantity: 2, cityCode: CITY } }))
   await openSignedIn(page, buyer.token, '/pages/cart/checkout?items=' + line.cartItemId + '&cityCode=' + CITY)
   await page.getByTestId('checkout-mode-pickup').click()
-  await page.getByTestId('checkout-agree').click()
+  await expect(page.getByTestId('checkout-agree')).toHaveCount(0)
   const held = await json(await submit(request, rival, item.offerId))
   await page.getByTestId('checkout-submit').click()
   await page.getByTestId('checkout-back-to-cart').click()
@@ -301,7 +340,7 @@ test('App 购物车结算时余量下降，返回调整数量后正常下单', a
   if (await lineChoice.getAttribute('aria-checked') !== 'true') await lineChoice.click()
   await page.getByTestId('cart-checkout').click()
   await page.getByTestId('checkout-mode-pickup').click()
-  await page.getByTestId('checkout-agree').click()
+  await expect(page.getByTestId('checkout-agree')).toHaveCount(0)
   await expect(page.getByTestId('checkout-submit')).toBeEnabled()
   const order = page.waitForResponse(r => r.url().endsWith('/api/v1/trade/orders') && r.request().method() === 'POST')
   await page.getByTestId('checkout-submit').click()

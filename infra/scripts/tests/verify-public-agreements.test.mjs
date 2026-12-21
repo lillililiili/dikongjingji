@@ -53,14 +53,14 @@ test('首发协议只读核验', async t => {
     const result = await run(process.execPath, [script, '--digest', types[0], source])
     assert.equal(result.stdout.trim(), sha256(types[0]))
   })
-  await t.test('全功能首发核对交易协议和报名须知，原三份清单不能通过', async () => {
-    const allTypes = [...types, 'TRADE_AGREEMENT', 'ENROLLMENT_NOTICE']
-    await fails(verify('--scope', 'all', '--approved', manifest), /TRADE_AGREEMENT 缺少有效的批准版本/)
+  await t.test('全功能首发核对含交易规则的用户协议和报名须知，无需单独交易协议', async () => {
+    const allTypes = [...types, 'ENROLLMENT_NOTICE']
+    await fails(verify('--scope', 'all', '--approved', manifest), /ENROLLMENT_NOTICE 缺少有效的批准版本/)
     const full = join(dir, 'full.json')
     await writeFile(full, JSON.stringify(Object.fromEntries(allTypes.map(doc => [doc,
       { version: fixture.version, sha256: sha256(doc) }]))))
     seen.length = 0
-    assert.match((await verify('--scope', 'all', '--approved', full)).stdout, /五份/)
+    assert.match((await verify('--scope', 'all', '--approved', full)).stdout, /四份/)
     assert.deepEqual(seen, allTypes)
     const source = join(dir, 'qa-source.json')
     await writeFile(source, JSON.stringify(fixture))

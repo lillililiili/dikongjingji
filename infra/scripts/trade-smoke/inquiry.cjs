@@ -11,7 +11,7 @@
 // 并删掉昨天的对账结果、临时建一个平台运营账号（跑完删掉）：只在自己单独起的模拟微信和一次性库上用，不要对共用的那一套用。
 
 const crypto = require('node:crypto');
-const { offerId, check, call, fake, psql, login, cleanupBuyer, key, waitFor, finish } = require('./lib.cjs');
+const { offerId, check, call, fake, psql, login, acceptBuyerAgreements, cleanupBuyer, key, waitFor, finish } = require('./lib.cjs');
 
 // 开发种子：行业测绘无人机（询价商品）在东营有示例机器人商家（dev-merchant，子商户号 1900000101）和示例行业装备代理
 // （dev-merchant-2，1900000105）两家能收款的供给；示例无人机厂家（全国，1900000104）在第 1 步临时停用收款。编程机器人套装是“购买”商品。
@@ -56,7 +56,7 @@ async function choose(token, id, quoteId, quoteVersion) {
 const preview = (token, quoteId) => call('GET', `/api/v1/mall/checkout-preview?cityCode=${CITY}&inquiryQuoteId=${quoteId}&deliveryMode=EXPRESS`, { token });
 const order = (token, quoteId, payable, overrides = {}) => call('POST', '/api/v1/trade/orders', {
   token, headers: { 'Idempotency-Key': key() },
-  body: { cityCode: CITY, inquiryQuoteId: quoteId, deliveryMode: 'EXPRESS', expectedPayableMinor: payable, agreementAccepted: true, ...overrides },
+  body: { cityCode: CITY, inquiryQuoteId: quoteId, deliveryMode: 'EXPRESS', expectedPayableMinor: payable, ...overrides },
 });
 
 /** 询价、一家报价、选定，返回选定的报价。 */
@@ -111,6 +111,7 @@ async function reconcile(paidOrderId, payable) {
 
 async function main() {
   const customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   const robot = await login('dev-merchant');
   const agent = await login('dev-merchant-2');
   let r = await call('POST', '/api/v1/account/addresses', { token: customer, body: { recipientName: '冒烟询价', phone: '13800005678', cityCode: CITY, detail: '东营港 示例港路 8 号', isDefault: true } });

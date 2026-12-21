@@ -1,3 +1,4 @@
+import { acceptFixtureAgreements } from './support/consent'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -96,6 +97,7 @@ test.describe('商品订单与支付', () => {
     test.skip(!signedIn, '本地后端没有开发账号（不是 dev 配置）')
     test.skip(!databaseAvailable(), '没有本地开发数据库容器，无法清理测试订单')
     buyer = signedIn as Session
+    await acceptFixtureAgreements(request, buyer.headers)
     merchant = (await apiLogin(request, MERCHANT)) as Session
     purgeBuyerOrders()
     await clearAddresses(request, buyer)
@@ -126,7 +128,7 @@ test.describe('商品订单与支付', () => {
     await expect(page.getByTestId('checkout-payable')).toHaveText('¥1,299')
     await page.getByTestId('checkout-note').locator('input').fill('工作日送货')
     await page.waitForTimeout(150)
-    await page.getByTestId('checkout-agree').click()
+    await expect(page.getByTestId('checkout-agree')).toHaveCount(0)
     await page.getByTestId('checkout-submit').click()
 
     // 收银台替换了确认订单。
@@ -286,7 +288,7 @@ test.describe('商品订单与支付', () => {
     await page.goto(`/?n=checkout#/pages/cart/checkout?offerId=${DRONE_FACTORY}&quantity=1&cityCode=${CITY}`)
     await expect(page.getByTestId('checkout-merchant')).toHaveText('示例无人机厂家')
     await expect(page.getByTestId('checkout-address')).toBeVisible()
-    await page.getByTestId('checkout-agree').click()
+    await expect(page.getByTestId('checkout-agree')).toHaveCount(0)
     await page.getByTestId('checkout-submit').click()
 
     await expect(page.getByTestId('checkout-payment-unavailable')).toHaveText('该商家暂未开通在线支付，暂时不能下单')

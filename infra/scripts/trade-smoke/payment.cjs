@@ -10,13 +10,13 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { BASE, FAKE, FAKE_DIR, BUYER, offerId, check, call, fake, psql, login, cleanupBuyer, key, sleep, waitFor, finish } = require('./lib.cjs');
+const { BASE, FAKE, FAKE_DIR, BUYER, offerId, check, call, fake, psql, login, acceptBuyerAgreements, cleanupBuyer, key, sleep, waitFor, finish } = require('./lib.cjs');
 const merchantPublic = crypto.createPublicKey(fs.readFileSync(`${path.join(FAKE_DIR, 'secrets', 'merchant_pub.pem')}`));
 const KIT_STORE = offerId('101', '3');
 const PRICE = 138000;
 
 async function newOrder(token) {
-  const r = await call('POST', '/api/v1/trade/orders', { token, headers: { 'Idempotency-Key': key() }, body: { cityCode: '370500', offerId: KIT_STORE, quantity: 1, deliveryMode: 'PICKUP', expectedPayableMinor: PRICE, agreementAccepted: true } });
+  const r = await call('POST', '/api/v1/trade/orders', { token, headers: { 'Idempotency-Key': key() }, body: { cityCode: '370500', offerId: KIT_STORE, quantity: 1, deliveryMode: 'PICKUP', expectedPayableMinor: PRICE } });
   if (r.status !== 201) throw new Error('submit ' + r.status + ' ' + JSON.stringify(r.json));
   return r.json;
 }
@@ -41,6 +41,7 @@ function cleanup() {
 async function main() {
   cleanup();
   const customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   const provider = await login('dev-provider');
 
   // 1. 发起支付

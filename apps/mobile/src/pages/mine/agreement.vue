@@ -39,7 +39,7 @@ function openUpdate(noticeId: string): void {
 }
 
 onLoad((query) => {
-  loginDocument.value = ['USER_AGREEMENT', 'PRIVACY_POLICY', 'CHILD_PRIVACY_RULES'].includes(String(query?.doc))
+  loginDocument.value = ['USER_AGREEMENT', 'PRIVACY_POLICY', 'CHILD_PRIVACY_RULES', 'TRADE_AGREEMENT'].includes(String(query?.doc))
   doc.value = parseAgreementDoc(query?.doc)
 })
 

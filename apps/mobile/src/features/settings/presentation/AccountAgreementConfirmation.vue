@@ -5,7 +5,7 @@ import { accountConsent, type AccountConsent } from '../data/account-consent'
 import { buildAgreementUrl } from '../navigation/settings-routes'
 import type { AgreementDoc } from '../domain/agreement'
 
-const props = defineProps<{ token: string }>()
+const props = defineProps<{ token: string; context?: 'checkout' | 'booking' }>()
 const emit = defineEmits<{ accepted: []; cancel: []; expired: [] }>()
 const pair = ref<AccountConsent | null>(null)
 const busy = ref(false)
@@ -18,7 +18,7 @@ async function request(accept = false): Promise<void> {
   busy.value = true
   message.value = ''
   try {
-    // 预约补确认只展示了两份协议，不代为同意儿童规则。
+    // 账号补确认只展示了两份协议，不代为同意儿童规则。
     const status = await accountConsent(props.token, { accept: accept && versions ? {
       userAgreementVersion: versions.userAgreementVersion,
       privacyPolicyVersion: versions.privacyPolicyVersion,
@@ -35,7 +35,7 @@ async function request(accept = false): Promise<void> {
       return
     }
     message.value = error instanceof ApiRequestError && error.code === 'INS_AGREEMENTS_UNAVAILABLE'
-      ? '平台协议尚未发布，巡检预约暂不可用。'
+      ? (props.context === 'checkout' ? '平台协议尚未发布，暂时无法下单。' : '平台协议尚未发布，巡检预约暂不可用。')
       : error instanceof ApiRequestError && error.code === 'INS_AGREEMENT_CHANGED'
         ? '协议已更新，请重新载入并阅读最新版本。' : '暂时无法核对协议，请重试。'
   } finally {
@@ -65,7 +65,7 @@ function open(doc: AgreementDoc): void { uni.navigateTo({ url: buildAgreementUrl
       <text role="alert">{{ message }}</text>
       <button class="terms__link" @click="request()">重新载入</button>
     </template>
-    <button v-if="!busy" class="terms__cancel" @click="emit('cancel')">返回预约</button>
+    <button v-if="!busy" class="terms__cancel" @click="emit('cancel')">{{ context === 'checkout' ? '返回订单' : '返回预约' }}</button>
   </view>
 </template>
 

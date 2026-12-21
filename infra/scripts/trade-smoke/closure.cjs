@@ -9,7 +9,7 @@
 //   R-21 租赁付款超时：询价单回到 QUOTED，再确认生成新订单；报价过期时标 EXPIRED，商家重新报价。
 // 用法同其他交易冒烟：BASE_URL、FAKE_WECHAT_URL、PG_CONTAINER。只对本机后端和本机模拟微信运行。
 
-const { BUYER, offerId, check, call, fake, psql, login, cleanupBuyer, key, waitFor, finish } = require('./lib.cjs');
+const { BUYER, offerId, check, call, fake, psql, login, acceptBuyerAgreements, cleanupBuyer, key, waitFor, finish } = require('./lib.cjs');
 
 const KIT = offerId('101', '1'); // 编程机器人探索套装：有限库存（种子 12），附带编程机器人入门课
 const ROBOT_COURSE = 'd7c00000-0000-4000-8000-000000000002';
@@ -39,7 +39,7 @@ let originalStock;
 
 async function paidMallOrder(mode) {
   const price = Number(psql(`SELECT price_amount_minor FROM mall_offer WHERE id='${KIT}'`));
-  const body = { cityCode: '370500', offerId: KIT, quantity: 1, deliveryMode: mode, expectedPayableMinor: price, agreementAccepted: true, ...(mode === 'EXPRESS' ? { addressId } : {}) };
+  const body = { cityCode: '370500', offerId: KIT, quantity: 1, deliveryMode: mode, expectedPayableMinor: price, ...(mode === 'EXPRESS' ? { addressId } : {}) };
   const submitted = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body });
   if (submitted.status !== 201) throw new Error('submit ' + JSON.stringify(submitted.json));
   const id = submitted.json.orderId;
@@ -288,6 +288,7 @@ function cleanup() {
 
 async function main() {
   customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   merchant = await login('dev-merchant');
   cleanup();
   originalStock = stock();

@@ -1,3 +1,4 @@
+import { acceptFixtureAgreements } from './support/consent'
 import { randomInt, randomUUID } from 'node:crypto'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { field, openSignedIn } from './support/account-fixtures'
@@ -95,6 +96,7 @@ test('机构原档授权采购，App 企业订单记录经办人，经营与采�
     const credential = desk.getByRole('dialog', { name: '采购账号已建好' })
     const buyerPassword = await credential.locator('code').innerText()
     const buyerToken = await login(request, member, buyerPassword)
+    await acceptFixtureAgreements(request, { Authorization: 'Bearer ' + buyerToken })
     await credential.getByRole('button', { name: '已转告，关闭' }).click()
     const buyer = await second.newPage()
     await openSignedIn(buyer, buyerToken, '/pages/mine/index')
@@ -104,7 +106,7 @@ test('机构原档授权采购，App 企业订单记录经办人，经营与采�
     await buyer.goto(checkout)
     await expect(buyer.getByTestId('order-owner')).toContainText(orgName)
     await buyer.getByTestId('checkout-mode-pickup').click()
-    await buyer.getByTestId('checkout-agree').click()
+    await expect(buyer.getByTestId('checkout-agree')).toHaveCount(0)
     const submission = buyer.waitForResponse(r => r.url().endsWith('/api/v1/trade/orders') && r.request().method() === 'POST')
     await buyer.getByTestId('checkout-submit').click()
     const submitted = await submission

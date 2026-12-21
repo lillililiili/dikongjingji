@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: 平台协议运营
-  version: 2.1.0
-  description: 平台运营维护草稿、发布和重新启用历史版本。App 与工作台读取同一份生效版本。已发布的正文、版本号和账号同意记录可追溯。
+  version: 2.2.0
+  description: 平台运营维护草稿、发布和重新启用历史版本。App 与工作台读取同一份生效版本。已发布的正文、版本号和账号同意记录可追溯。交易规则在 USER_AGREEMENT 中维护。TRADE_AGREEMENT 仅兼容旧记录，新增、编辑、发布和重新启用该类型均返回 400。
 security: [{ bearerAuth: [] }]
 paths:
   /api/v1/ops/agreements:

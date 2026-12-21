@@ -194,8 +194,15 @@ const items = {
       await app.reload();
     }
     await expect(app.getByTestId('checkout-address')).toContainText('王女士');
-    await tap(app, 'checkout-agree');
+    await expect(app.getByTestId('checkout-agree')).toHaveCount(0);
     await tap(app, 'checkout-submit');
+    // 彩排直接注入测试令牌，未经过登录页的账号确认。
+    const consent = app.getByTestId('account-consent');
+    await expect(consent.or(app.getByTestId('cashier-order-no'))).toBeVisible();
+    if (await consent.isVisible()) {
+      await tap(app, 'account-consent-accept');
+      await tap(app, 'checkout-submit');
+    }
     goodsOrderNo = (await app.getByTestId('cashier-order-no').textContent()).trim();
     await payHere(app);
     await tap(app, 'pay-result-view-order');

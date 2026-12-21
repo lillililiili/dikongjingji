@@ -1,3 +1,4 @@
+import { acceptFixtureAgreements } from './support/consent'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Download, type Page } from '@playwright/test'
 
@@ -31,12 +32,13 @@ async function downloadedText(download: Download) {
 test('App 买家下单，客服按买家和订单号查询，并能核对留言、应付金额与订单状态', async ({ page, context, request }) => {
   const phone = randomPhone()
   const session = await signUpByApi(request, phone)
+  await acceptFixtureAgreements(request, session.headers)
   await addAddressByApi(request, session)
   const note = '请上午发货-' + randomUUID().slice(0, 8)
   await openSignedIn(page, session.token, `/pages/cart/checkout?offerId=${offerId('101', '1')}&quantity=1&cityCode=${CITY}`)
   await expect(page.getByTestId('checkout-address')).toContainText('王女士')
   await page.getByTestId('checkout-note').locator('input').fill(note)
-  await page.getByTestId('checkout-agree').click()
+  await expect(page.getByTestId('checkout-agree')).toHaveCount(0)
   await page.getByTestId('checkout-submit').click()
   await expect(page.getByTestId('cashier-order-no')).toBeVisible()
   const orderNo = (await page.getByTestId('cashier-order-no').innerText()).trim()

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
 
 const inspectionDocs = ['USER_AGREEMENT', 'PRIVACY_POLICY', 'CHILD_PRIVACY_RULES']
-const allPublicDocs = [...inspectionDocs, 'TRADE_AGREEMENT', 'ENROLLMENT_NOTICE']
+const allPublicDocs = [...inspectionDocs, 'ENROLLMENT_NOTICE']
 const usage = [
   'node infra/scripts/verify-public-agreements.mjs --api <公开 API 来源> [--scope inspection|all] [--approved <批准清单.json>]',
   'node infra/scripts/verify-public-agreements.mjs --digest <协议类型> <本地正文.json>',
@@ -96,7 +96,7 @@ async function main() {
       console.error(doc, error.message)
     }
   }
-  if (!process.exitCode) console.log(scope === 'all' ? '五份公开协议与批准清单一致。' : '三份首发协议与批准清单一致。')
+  if (!process.exitCode) console.log(scope === 'all' ? '四份公开协议与批准清单一致。' : '三份首发协议与批准清单一致。')
 }
 
 main().catch(error => {

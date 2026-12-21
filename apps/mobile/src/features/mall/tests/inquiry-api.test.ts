@@ -130,7 +130,6 @@ describe('ordering a chosen quote (checkout quote mode)', () => {
       cityCode: '370500',
       deliveryMode: 'EXPRESS',
       expectedPayableMinor: 13_600_000,
-      agreementAccepted: true,
       inquiryQuoteId: 'q-1',
       addressId: 'a-1',
     })

@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { BASE, FAKE, FAKE_DIR, BUYER, offerId, check, call, fake, psql, login, cleanupBuyer, key, sleep, waitFor, finish } = require('./lib.cjs');
+const { BASE, FAKE, FAKE_DIR, BUYER, offerId, check, call, fake, psql, login, acceptBuyerAgreements, cleanupBuyer, key, sleep, waitFor, finish } = require('./lib.cjs');
 const KIT_FACTORY = offerId('101', '1');
 const KIT_STORE = offerId('101', '3');
 const FIELD = offerId('302', '1');
@@ -21,6 +21,7 @@ const cleanup = cleanupBuyer;
 
 async function main() {
   const customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   const provider = await login('dev-provider');
   psql(`DELETE FROM trade_state_transition WHERE order_id IN (SELECT id FROM trade_order WHERE buyer_id='${BUYER}')`);
   psql(`DELETE FROM trade_order_line WHERE order_id IN (SELECT id FROM trade_order WHERE buyer_id='${BUYER}')`);
@@ -40,7 +41,7 @@ async function main() {
   check('provider cannot read buyer orders', (await call('GET', '/api/v1/trade/orders', { token: provider })).status === 403);
 
   // buy now, pickup, no address needed
-  const pickupBody = { cityCode: '370500', offerId: KIT_STORE, quantity: 2, deliveryMode: 'PICKUP', expectedPayableMinor: 276000, agreementAccepted: true, buyerNote: ' 周六下午来取 ' };
+  const pickupBody = { cityCode: '370500', offerId: KIT_STORE, quantity: 2, deliveryMode: 'PICKUP', expectedPayableMinor: 276000, buyerNote: ' 周六下午来取 ' };
   const k1 = key();
   let r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': k1 }, body: pickupBody });
   check('submit pickup order', r.status === 201 && r.json.status === 'PENDING_PAYMENT' && r.json.amounts.payableMinor === 276000 && r.json.delivery.mode === 'PICKUP' && r.json.delivery.pickupPoint.includes('示例科创器材店') && r.json.buyerNote === '周六下午来取' && r.json.cancellable && /^MO\d{16}$/.test(r.json.orderNo) && r.etag === '"0"', JSON.stringify(r.json).slice(0, 500));
@@ -58,19 +59,19 @@ async function main() {
   // 开发种子 2026-11-20 起给示例无人机厂家登记了收款账户；这里临时停用它来测“没开通收款的商家”，测完恢复。
   psql("UPDATE trade_merchant_account SET active = false WHERE sub_mchid = '1900000104'");
   try {
-    r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode: '370500', offerId: DRONE_FACTORY, quantity: 1, deliveryMode: 'EXPRESS', expectedPayableMinor: 89900, agreementAccepted: true } });
+    r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode: '370500', offerId: DRONE_FACTORY, quantity: 1, deliveryMode: 'EXPRESS', expectedPayableMinor: 89900 } });
     check('merchant without payment account is refused first', r.status === 409 && r.json.code === 'TRADE_MERCHANT_PAYMENT_UNAVAILABLE', JSON.stringify(r.json));
   } finally {
     psql("UPDATE trade_merchant_account SET active = true WHERE sub_mchid = '1900000104'");
   }
-  r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { ...pickupBody, agreementAccepted: false } });
-  check('agreement required', r.status === 400);
+  r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': k1 }, body: { ...pickupBody, agreementAccepted: true } });
+  check('legacy flag does not change a retry', r.status === 200);
   check('missing idempotency key is 400', (await call('POST', '/api/v1/trade/orders', { token: customer, body: pickupBody })).status === 400);
 
   // express from cart, needs an address
   const kitLine = (await call('POST', '/api/v1/mall/cart/items', { token: customer, body: { offerId: KIT_FACTORY, quantity: 1, cityCode: '370500' } })).json.cartItemId;
   const fieldLine = (await call('POST', '/api/v1/mall/cart/items', { token: customer, body: { offerId: FIELD, quantity: 2, cityCode: '370500' } })).json.cartItemId;
-  const cartBody = { cityCode: '370500', cartItemIds: [kitLine, fieldLine], deliveryMode: 'EXPRESS', expectedPayableMinor: 129900 + 92000, agreementAccepted: true };
+  const cartBody = { cityCode: '370500', cartItemIds: [kitLine, fieldLine], deliveryMode: 'EXPRESS', expectedPayableMinor: 129900 + 92000 };
   r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: cartBody });
   check('express without address is refused', r.status === 409 && r.json.code === 'TRADE_ADDRESS_REQUIRED', JSON.stringify(r.json));
   await call('POST', '/api/v1/account/addresses', { token: customer, body: { recipientName: '王女士', phone: '13800002026', cityCode: '370500', detail: '东营区 示例路 88 号', isDefault: true } });

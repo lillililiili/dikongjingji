@@ -107,11 +107,9 @@ describe('mall actions', () => {
   })
 
   // The confirm page stops before the order: submitting waits for the trade module.
-  it('says why the order cannot be submitted yet and that the agreement text is missing', () => {
+  it('says why the order cannot be submitted yet', () => {
     expect(resolveMallIntent({ type: 'SUBMIT_ORDER' }, true))
       .toEqual({ action: 'SHOW_NOTICE', message: '下单和付款要等支付渠道确定后开放' })
-    expect(resolveMallIntent({ type: 'READ_AGREEMENT', document: 'TRADE_AGREEMENT' }, true))
-      .toEqual({ action: 'SHOW_NOTICE', message: '协议正文待提供' })
     expect(resolveMallIntent({ type: 'SUBMIT_ORDER' }, false)).toEqual({ action: 'HIDE' })
   })
 })

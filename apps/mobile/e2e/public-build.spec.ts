@@ -220,7 +220,7 @@ test.describe('公开构建', () => {
       ['/pages/support/chat?kind=PLATFORM', '客服会话尚未开通'],
       ['/pages/mine/settings', '设置尚未开通'],
       ['/pages/mine/help', '帮助与反馈尚未开通'],
-      ['/pages/mine/agreement?doc=TRADE_AGREEMENT', '协议中心尚未开通'],
+      ['/pages/mine/agreement?doc=ENROLLMENT_NOTICE', '协议中心尚未开通'],
       ['/pages/mine/about', '关于页面尚未开通'],
     ]) {
       await page.goto(`/?r=${encodeURIComponent(route)}#${route}`)

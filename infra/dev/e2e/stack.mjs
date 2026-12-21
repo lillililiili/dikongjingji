@@ -91,7 +91,10 @@ async function seedAgreementFixtures() {
     if (current.status !== 404) throw new Error('无法核对独立库的协议版本')
     const draft = await fetch(api + '/api/v1/ops/agreements', { method: 'POST', headers,
       body: JSON.stringify({ doc, version: 'QA-E2E-1', title: '独立测试协议 ' + doc, effectiveOn: '2010-01-01',
-        sections: [{ title: '测试范围', body: '仅用于独立测试库中的账号确认与巡检预约。' }] }),
+        sections: doc === 'USER_AGREEMENT'
+          ? [{ title: '测试范围', body: '仅用于独立测试库中的账号确认与巡检预约。' },
+             { title: '商城交易规则', body: '下单前请核对商品、销售方、价格和配送方式。' }]
+          : [{ title: '测试范围', body: '仅用于独立测试库中的隐私政策确认。' }] }),
     })
     if (!draft.ok) throw new Error('无法建立独立库协议草稿 ' + draft.status)
     const { document } = await draft.json()

@@ -12,7 +12,7 @@
 //   PG_CONTAINER=<容器> BASE_URL=http://127.0.0.1:<端口> FAKE_WECHAT_URL=http://127.0.0.1:<端口> \
 //     [OPERATOR_PASSWORD=…] node infra/scripts/trade-smoke/aftersale.cjs
 
-const { BASE, BUYER, offerId, check, call, fake, psql, login, cleanupBuyer, key, waitFor, finish } = require('./lib.cjs');
+const { BASE, BUYER, offerId, check, call, fake, psql, login, acceptBuyerAgreements, cleanupBuyer, key, waitFor, finish } = require('./lib.cjs');
 
 const MERCHANT = 'c1000000-0000-4000-8000-000000000001'; // 示例机器人商家（dev-merchant）
 const KIT = offerId('101', '1'); // 编程机器人探索套装，快递、自提都行，129900
@@ -84,7 +84,7 @@ function cleanup() {
 }
 
 async function paidOrder(offer, mode = 'EXPRESS', price = PRICE) {
-  const body = { cityCode: '370500', offerId: offer, quantity: 1, deliveryMode: mode, expectedPayableMinor: price, agreementAccepted: true, ...(mode === 'EXPRESS' ? { addressId } : {}) };
+  const body = { cityCode: '370500', offerId: offer, quantity: 1, deliveryMode: mode, expectedPayableMinor: price, ...(mode === 'EXPRESS' ? { addressId } : {}) };
   const submitted = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body });
   if (submitted.status !== 201) throw new Error('submit ' + JSON.stringify(submitted.json));
   const id = submitted.json.orderId;
@@ -126,6 +126,7 @@ async function expire(id, status) {
 async function main() {
   cleanup();
   customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   merchant = await login('dev-merchant');
   const provider = await login('dev-provider');
   addressId = (await call('POST', '/api/v1/account/addresses', { token: customer, body: { recipientName: '王女士', phone: '13800002026', cityCode: '370500', detail: '东营区 示例路 88 号', isDefault: true } })).json.addressId;

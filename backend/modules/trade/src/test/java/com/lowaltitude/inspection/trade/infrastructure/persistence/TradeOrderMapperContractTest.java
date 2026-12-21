@@ -159,13 +159,13 @@ class TradeOrderMapperContractTest {
         assertThat(insert)
                 .contains("INSERT INTO trade_order ( order_no, buyer_id, merchant_id, merchant_kind, merchant_name,"
                         + " sub_mchid, source, city_code, delivery_mode, goods_minor, shipping_minor, payable_minor,"
-                        + " buyer_note, pay_before, idempotency_key, request_hash, created_at, updated_at )")
+                        + " buyer_note, pay_before, idempotency_key, request_hash, user_agreement_version, created_at, updated_at )")
                 .contains("VALUES ( #{orderNo}, #{buyerId}, #{merchantId}, #{merchantKind}, #{merchantName},"
                         + " #{subMchid}, 'MALL', #{cityCode}, #{deliveryMode}, #{goodsMinor}, #{shippingMinor},"
-                        + " #{payableMinor}, #{buyerNote}, #{payBefore}, #{idempotencyKey}, #{requestHash}, #{at}, #{at} )")
+                        + " #{payableMinor}, #{buyerNote}, #{payBefore}, #{idempotencyKey}, #{requestHash}, #{userAgreementVersion}, #{at}, #{at} )")
                 .contains("RETURNING id");
         // 状态、已付、已退、版本都用表的默认值：新单一定是待付款。
-        assertThat(insert).doesNotContain("status").doesNotContain("paid_minor").doesNotContain("version");
+        assertThat(insert).doesNotContain("status").doesNotContain("paid_minor").doesNotContainPattern("\\bversion\\b");
         assertThat(normalized(sql("countOrderNo"))).contains("SELECT count(*) FROM trade_order WHERE order_no = #{orderNo}");
         assertThat(normalized(sql("lockOrderNo")))
                 .contains("pg_advisory_xact_lock(hashtextextended('trade-order-no:' || #{orderNo}, 0))");

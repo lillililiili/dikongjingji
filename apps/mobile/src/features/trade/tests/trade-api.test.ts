@@ -26,7 +26,6 @@ describe('trade api', () => {
         cityCode: '370500',
         deliveryMode: 'EXPRESS',
         expectedPayableMinor: 259800,
-        agreementAccepted: true,
         offerId: 'f-1',
         quantity: 2,
         addressId: 'a-1',
@@ -51,14 +50,24 @@ describe('trade api', () => {
         cityCode: '370500',
         deliveryMode: 'PICKUP',
         expectedPayableMinor: 175900,
-        agreementAccepted: true,
         cartItemIds: ['c1', 'c2'],
       },
     })
     const data = (request.mock.calls[0][0] as { data: Record<string, unknown> }).data
+    expect(data).not.toHaveProperty('agreementAccepted')
     expect(data).not.toHaveProperty('addressId')
     expect(data).not.toHaveProperty('buyerNote')
     expect(data).not.toHaveProperty('offerId')
+  })
+
+  it('only sends the return restrictions confirmed for these offers', async () => {
+    const { request, api } = recorder(tradeOrder())
+    await api.submit('token', {
+      cityCode: '370500', source: { kind: 'CART', cartItemIds: ['a', 'b'] },
+      deliveryMode: 'PICKUP', addressId: null, buyerNote: '', expectedPayableMinor: 1200,
+      confirmedReturnRestrictionOfferIds: ['offer-b'],
+    }, 'key')
+    expect(request.mock.calls[0][0]).toMatchObject({ data: { confirmedReturnRestrictionOfferIds: ['offer-b'] } })
   })
 
   it('sends the order version as a quoted If-Match with a fresh key on cancel and receipt', async () => {

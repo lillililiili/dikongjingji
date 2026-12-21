@@ -36,7 +36,7 @@ function stepsOf(input: Parameters<typeof aftersale>[0]) {
 
 describe('aftersale status head (board AftersaleFlow status table)', () => {
   it('waits for the merchant, with the deadline when the server gives one', () => {
-    expect(describeAftersaleHead(aftersale())).toEqual({ title: '等待商家处理', sub: '处理时限以平台交易协议为准', color: AFTERSALE_HEAD_COLORS.ORANGE })
+    expect(describeAftersaleHead(aftersale())).toEqual({ title: '等待商家处理', sub: '处理时限见《用户协议》中的交易规则', color: AFTERSALE_HEAD_COLORS.ORANGE })
     expect(describeAftersaleHead(aftersale({ dueAt: '2026-11-07T01:12:00Z' })).sub).toBe('商家需在 11/07 09:12 前处理，逾期自动同意')
   })
 

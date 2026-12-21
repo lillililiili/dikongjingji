@@ -7,7 +7,7 @@ import { confirmAction, showError } from '@/core/ui/feedback'
 import PageSection from '@/core/ui/PageSection.vue'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import { usePagedList } from '@/core/ui/use-paged-list'
-import { agreements, agreementTypes, statusLabels, type Agreement, type AgreementHeader, type Draft } from './agreements'
+import { agreements, agreementTypes, mergeUserAgreement, writableAgreementTypes, statusLabels, type Agreement, type AgreementHeader, type Draft } from './agreements'
 
 const list = usePagedList((f: {doc: string}, page, size) => agreements.list(f.doc, page, size), {doc:''})
 const saved = ref<Agreement>()
@@ -18,7 +18,7 @@ const reactivatingId = ref<string>()
 const opening = ref(false)
 const problem = ref('')
 const valid = computed(() => draft.value && draft.value.title.trim() && draft.value.version.trim() && draft.value.effectiveOn
-  && draft.value.sections.every(s => s.title.trim() && s.body.trim()))
+  && draft.value.sections.length <= 80 && draft.value.sections.every(s => s.title.trim() && s.body.trim()))
 
 function create() {
   saved.value = undefined
@@ -38,6 +38,24 @@ async function open(row: AgreementHeader, view: 'edit' | 'preview') {
     problem.value = ''
   } catch (e) { showError(e) }
   finally { opening.value = false }
+}
+async function mergeTradeRules() {
+  const source = saved.value
+  if (!source || source.document.doc !== 'TRADE_AGREEMENT' || busy.value) return
+  busy.value = true
+  problem.value = ''
+  try {
+    const current = await agreements.currentUserAgreement()
+    if (!draft.value || saved.value !== source) return
+    draft.value = mergeUserAgreement(current, source.sections)
+    saved.value = undefined
+    mode.value = 'edit'
+    ElMessage.info('请核对合并后的章节，填写新版本号和生效日期后保存草稿。')
+  } catch (e) {
+    problem.value = '无法读取现行用户协议。' + errorMessage(e)
+  } finally {
+    busy.value = false
+  }
 }
 async function save() {
   if (!valid.value || !draft.value || busy.value) return
@@ -87,7 +105,7 @@ async function reactivate(row: AgreementHeader) {
 onMounted(list.load)
 </script>
 <template>
-  <PageSection title="平台协议" description="维护 App 展示的协议正文、版本和生效日期。" traced>
+  <PageSection title="平台协议" description="商城交易规则在用户协议中维护。预览旧交易协议可将其章节并入新的用户协议草稿。" traced>
     <template #actions><el-button type="primary" @click="create">新增版本</el-button></template>
     <el-select v-model="list.filters.doc" class="type-filter" placeholder="全部协议类型" clearable aria-label="筛选协议类型" @change="list.search">
       <el-option v-for="(label,key) in agreementTypes" :key="key" :label="label" :value="key" />
@@ -101,9 +119,9 @@ onMounted(list.load)
       <el-table-column label="生效日期"><template #default="{row}">{{ row.effectiveOn || '待填写' }}</template></el-table-column>
       <el-table-column label="状态"><template #default="{row}">{{ statusLabels[(row as AgreementHeader).status] }}</template></el-table-column>
       <el-table-column label="操作" width="220"><template #default="{row}">
-        <el-button link type="primary" @click="open(row as AgreementHeader,'preview')">{{ row.status === 'DRAFT' ? '预览发布' : '预览' }}</el-button>
-        <el-button v-if="row.status==='DRAFT'" link type="primary" @click="open(row as AgreementHeader,'edit')">编辑</el-button>
-        <el-button v-if="row.status==='ARCHIVED'" link type="primary" :loading="reactivatingId===row.id"
+        <el-button link type="primary" @click="open(row as AgreementHeader,'preview')">{{ row.status === 'DRAFT' && row.doc !== 'TRADE_AGREEMENT' ? '预览发布' : '预览' }}</el-button>
+        <el-button v-if="row.status==='DRAFT' && row.doc!=='TRADE_AGREEMENT'" link type="primary" @click="open(row as AgreementHeader,'edit')">编辑</el-button>
+        <el-button v-if="row.status==='ARCHIVED' && row.doc!=='TRADE_AGREEMENT'" link type="primary" :loading="reactivatingId===row.id"
           @click="reactivate(row as AgreementHeader)">使用此版本</el-button>
         <DeleteDraftButton v-if="row.status==='DRAFT' || row.status==='ARCHIVED'" :draft="false" :name="row.title + ' ' + row.version"
                          :remove="() => agreements.remove(row as AgreementHeader)" @refresh="list.load()" />
@@ -115,7 +133,7 @@ onMounted(list.load)
         <el-form v-if="mode==='edit'" :model="draft" label-position="top">
           <div class="agreement-fields">
             <el-form-item label="协议类型" required><el-select v-model="draft.doc" :disabled="!!saved">
-              <el-option v-for="(label,key) in agreementTypes" :key="key" :label="label" :value="key" />
+              <el-option v-for="(label,key) in writableAgreementTypes" :key="key" :label="label" :value="key" />
             </el-select></el-form-item>
             <el-form-item label="版本号" required><el-input v-model="draft.version" maxlength="40" /></el-form-item>
           </div>
@@ -130,6 +148,7 @@ onMounted(list.load)
             <el-button v-if="index>0" size="small" @click="draft.sections.splice(index-1,0,...draft.sections.splice(index,1))">上移</el-button>
             <el-button size="small" @click="draft.sections.splice(index,1)">移除本节</el-button>
           </fieldset>
+          <el-alert v-if="draft.sections.length>80" type="warning" title="协议最多保存 80 节，请合并重复章节。" :closable="false" />
           <el-button :disabled="draft.sections.length>=80" @click="draft.sections.push({title:'',body:''})">添加章节</el-button>
         </el-form>
         <article v-else class="agreement-preview">
@@ -142,6 +161,8 @@ onMounted(list.load)
       </template>
       <template #footer><el-button :disabled="busy" @click="draft=undefined">关闭</el-button>
         <el-button v-if="mode==='edit'" type="primary" :loading="busy" :disabled="!valid" @click="save">保存草稿</el-button>
+        <el-button v-else-if="saved?.document.doc==='TRADE_AGREEMENT'" type="primary" :loading="busy"
+          :disabled="!draft?.sections.length" @click="mergeTradeRules">并入用户协议草稿</el-button>
         <el-button v-else-if="saved?.document.status==='DRAFT'" type="primary" :loading="busy"
           :disabled="!draft?.effectiveOn || !draft.sections.length" @click="publish">发布版本</el-button>
       </template>

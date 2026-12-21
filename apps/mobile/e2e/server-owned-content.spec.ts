@@ -45,7 +45,7 @@ test('协议随已选文档读取，迟到的旧正文、未发布和错误分�
     const doc = new URL(route.request().url()).pathname.split('/').pop()
     if (doc === 'PRIVACY_POLICY') await delayed
     if (doc === 'CHILD_PRIVACY_RULES') return route.fulfill({ status: 404, json: {} })
-    if (doc === 'TRADE_AGREEMENT' && !retry) return route.fulfill({ status: 503, json: {} })
+    if (doc === 'ENROLLMENT_NOTICE' && !retry) return route.fulfill({ status: 503, json: {} })
     return route.fulfill({ json: {
       title: '发布文档 ' + doc, version: '2.3', publishedOn: '2026-11-25',
       sections: [{ title: '发布章节', body: '服务端提供的正文 ' + doc }],
@@ -67,9 +67,9 @@ test('协议随已选文档读取，迟到的旧正文、未发布和错误分�
   await pick('child_privacy_rules')
   await expect(page.getByTestId('agreement-unpublished')).toBeVisible()
   await expect(page.getByText('2026-11-25')).toHaveCount(0)
-  await pick('trade_agreement')
+  await pick('enrollment_notice')
   await expect(page.getByTestId('agreement-retry')).toBeVisible()
   retry = true
   await page.getByTestId('agreement-retry').click()
-  await expect(page.getByText('服务端提供的正文 TRADE_AGREEMENT')).toBeVisible()
+  await expect(page.getByText('服务端提供的正文 ENROLLMENT_NOTICE')).toBeVisible()
 })

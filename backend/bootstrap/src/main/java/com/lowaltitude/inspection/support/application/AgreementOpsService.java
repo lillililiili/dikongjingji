@@ -64,6 +64,7 @@ public class AgreementOpsService {
     @Transactional
     public Detail save(UUID id, Draft input, OpsActor actor) {
         String doc = type(input.doc());
+        requireWritable(doc);
         String version = OpsText.required(input.version(), 40, "version");
         String title = OpsText.required(input.title(), 160, "title");
         if (input.effectiveOn() == null) throw new OpsException(Error.DATE_REQUIRED);
@@ -135,7 +136,14 @@ public class AgreementOpsService {
         audit(id, version.revision() + 1, "DELETE", actor);
     }
 
+    private static void requireWritable(String doc) {
+        if ("TRADE_AGREEMENT".equals(doc)) {
+            throw new IllegalArgumentException("交易规则已并入用户协议，请维护用户协议版本");
+        }
+    }
+
     private void requireComplete(Header header) {
+        requireWritable(header.doc());
         boolean hasSections = db.sql("SELECT EXISTS (SELECT 1 FROM platform_agreement_section WHERE agreement_id=?)")
                 .param(header.id()).query(Boolean.class).single();
         if (header.effectiveOn() == null || !hasSections) throw new OpsException(Error.INCOMPLETE);

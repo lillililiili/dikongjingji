@@ -186,9 +186,40 @@ class TradeOrderServiceTest {
     }
 
     @Test
+    void mallOrderDoesNotRequireASeparateTradeAgreementFlag() {
+        SubmitCommand buyNow = new SubmitCommand(
+                "370500", null, OFFER_A, 2, "EXPRESS", null, null, GOODS + SHIPPING, null);
+        checkout.acceptedVersion = null;
+        assertThatThrownBy(() -> service.submit(BUYER, KEY, buyNow)).hasMessage("consent missing");
+        assertThat(checkout.requests).isEmpty();
+        assertNothingWritten();
+
+        checkout.acceptedVersion = "user-2";
+        assertThat(service.submit(BUYER, KEY, buyNow).created()).isTrue();
+        assertThat(mapper.only().userAgreementVersion).isEqualTo("user-2");
+        checkout.acceptedVersion = null;
+        assertThat(service.submit(BUYER, KEY, buyNow).created()).isFalse();
+        assertThatThrownBy(() -> service.submit(BUYER, UUID.randomUUID(), buyNow)).hasMessage("consent missing");
+    }
+
+    @Test
+    void onlyTheRestrictedOffersRequireConfirmationForThisPurchase() {
+        checkout.respond = request -> quoteWith(List.of(
+                new QuotedLine(PRODUCT_A, OFFER_A, "受限商品", "标准版", null, GOODS, 1, GOODS, false)), GOODS);
+        SubmitCommand wrongOffer = new SubmitCommand("370500", null, OFFER_A, 1, "EXPRESS", ADDRESS_ID,
+                null, GOODS + SHIPPING, List.of(OFFER_B));
+        assertRefused(() -> service.submit(BUYER, KEY, fromCart(GOODS + SHIPPING)), Error.RETURN_CONFIRMATION_REQUIRED);
+        assertRefused(() -> service.submit(BUYER, KEY, wrongOffer), Error.RETURN_CONFIRMATION_REQUIRED);
+        assertNothingWritten();
+        SubmitCommand confirmed = new SubmitCommand("370500", null, OFFER_A, 1, "EXPRESS", ADDRESS_ID,
+                null, GOODS + SHIPPING, List.of(OFFER_A));
+        assertThat(service.submit(BUYER, KEY, confirmed).created()).isTrue();
+    }
+
+    @Test
     void buyingNowAsksForTheOfferAndLeavesTheCartAlone() {
         SubmitCommand buyNow = new SubmitCommand(
-                "370500", null, OFFER_A, 2, "EXPRESS", null, null, GOODS + SHIPPING, true);
+                "370500", null, OFFER_A, 2, "EXPRESS", null, null, GOODS + SHIPPING, null);
 
         TradeOrderView order = service.submit(BUYER, KEY, buyNow).order();
 
@@ -201,7 +232,7 @@ class TradeOrderServiceTest {
     @Test
     void aPickupOrderKeepsThePickupPointAndNoAddress() {
         SubmitCommand pickup = new SubmitCommand(
-                "370500", List.of(CART_A), null, null, "PICKUP", ADDRESS_ID, "  ", GOODS, true);
+                "370500", List.of(CART_A), null, null, "PICKUP", ADDRESS_ID, "  ", GOODS, null);
 
         TradeOrderView order = service.submit(BUYER, KEY, pickup).order();
 
@@ -226,7 +257,7 @@ class TradeOrderServiceTest {
         // 内容规范化后相同：城市前后空格、行的顺序和重复、备注前后空格都不算不同。
         SubmitCommand sameContent = new SubmitCommand(
                 " 370500 ", List.of(CART_B, CART_A, CART_B), null, null, "EXPRESS", ADDRESS_ID, " 请周末送 ",
-                GOODS + SHIPPING, true);
+                GOODS + SHIPPING, null);
 
         SubmitResult replay = service.submit(BUYER, KEY, sameContent);
 
@@ -257,15 +288,15 @@ class TradeOrderServiceTest {
         for (SubmitCommand changed : List.of(
                 fromCart(GOODS + SHIPPING + 1),
                 new SubmitCommand("370500", List.of(CART_A), null, null, "EXPRESS", ADDRESS_ID, "请周末送",
-                        GOODS + SHIPPING, true),
+                        GOODS + SHIPPING, null),
                 new SubmitCommand("370500", List.of(CART_A, CART_B), null, null, "PICKUP", null, "请周末送",
-                        GOODS + SHIPPING, true),
+                        GOODS + SHIPPING, null),
                 new SubmitCommand("370500", List.of(CART_A, CART_B), null, null, "EXPRESS", null, "请周末送",
-                        GOODS + SHIPPING, true),
+                        GOODS + SHIPPING, null),
                 new SubmitCommand("370100", List.of(CART_A, CART_B), null, null, "EXPRESS", ADDRESS_ID, "请周末送",
-                        GOODS + SHIPPING, true),
+                        GOODS + SHIPPING, null),
                 new SubmitCommand("370500", List.of(CART_A, CART_B), null, null, "EXPRESS", ADDRESS_ID, "别的备注",
-                        GOODS + SHIPPING, true))) {
+                        GOODS + SHIPPING, null))) {
             assertRefused(() -> service.submit(BUYER, KEY, changed), Error.IDEMPOTENCY_CONFLICT);
         }
         assertThat(mapper.orders).hasSize(1);
@@ -372,28 +403,26 @@ class TradeOrderServiceTest {
     void invalidRequestsAreRefusedBeforeTheMallIsAsked() {
         List<SubmitCommand> invalid = new ArrayList<>(Arrays.asList(
                 null,
-                command(null, List.of(CART_A), null, null, "EXPRESS", 1L, true, null),
-                command("dy01", List.of(CART_A), null, null, "EXPRESS", 1L, true, null),
-                command("370", List.of(CART_A), null, null, "EXPRESS", 1L, true, null),
-                command("A".repeat(17), List.of(CART_A), null, null, "EXPRESS", 1L, true, null),
+                command(null, List.of(CART_A), null, null, "EXPRESS", 1L, null),
+                command("dy01", List.of(CART_A), null, null, "EXPRESS", 1L, null),
+                command("370", List.of(CART_A), null, null, "EXPRESS", 1L, null),
+                command("A".repeat(17), List.of(CART_A), null, null, "EXPRESS", 1L, null),
                 // 购物车行和立即购买二选一。
-                command("370500", List.of(CART_A), OFFER_A, 1, "EXPRESS", 1L, true, null),
-                command("370500", List.of(), null, null, "EXPRESS", 1L, true, null),
-                command("370500", null, null, null, "EXPRESS", 1L, true, null),
-                command("370500", Arrays.asList(CART_A, null), null, null, "EXPRESS", 1L, true, null),
-                command("370500", null, OFFER_A, null, "EXPRESS", 1L, true, null),
-                command("370500", null, OFFER_A, 0, "EXPRESS", 1L, true, null),
-                command("370500", null, OFFER_A, 100, "EXPRESS", 1L, true, null),
-                command("370500", List.of(CART_A), null, null, null, 1L, true, null),
-                command("370500", List.of(CART_A), null, null, "express", 1L, true, null),
-                command("370500", List.of(CART_A), null, null, "SAME_DAY", 1L, true, null),
-                command("370500", List.of(CART_A), null, null, "EXPRESS", null, true, null),
-                command("370500", List.of(CART_A), null, null, "EXPRESS", -1L, true, null),
-                command("370500", List.of(CART_A), null, null, "EXPRESS", 0L, true, null),
-                command("370500", List.of(CART_A), null, null, "EXPRESS", 1L, null, null),
-                command("370500", List.of(CART_A), null, null, "EXPRESS", 1L, false, null),
-                command("370500", List.of(CART_A), null, null, "EXPRESS", 1L, true, "注".repeat(51)),
-                command("370500", List.of(CART_A), null, null, "EXPRESS", 1L, true, "请\n周末送")));
+                command("370500", List.of(CART_A), OFFER_A, 1, "EXPRESS", 1L, null),
+                command("370500", List.of(), null, null, "EXPRESS", 1L, null),
+                command("370500", null, null, null, "EXPRESS", 1L, null),
+                command("370500", Arrays.asList(CART_A, null), null, null, "EXPRESS", 1L, null),
+                command("370500", null, OFFER_A, null, "EXPRESS", 1L, null),
+                command("370500", null, OFFER_A, 0, "EXPRESS", 1L, null),
+                command("370500", null, OFFER_A, 100, "EXPRESS", 1L, null),
+                command("370500", List.of(CART_A), null, null, null, 1L, null),
+                command("370500", List.of(CART_A), null, null, "express", 1L, null),
+                command("370500", List.of(CART_A), null, null, "SAME_DAY", 1L, null),
+                command("370500", List.of(CART_A), null, null, "EXPRESS", null, null),
+                command("370500", List.of(CART_A), null, null, "EXPRESS", -1L, null),
+                command("370500", List.of(CART_A), null, null, "EXPRESS", 0L, null),
+                command("370500", List.of(CART_A), null, null, "EXPRESS", 1L, "注".repeat(51)),
+                command("370500", List.of(CART_A), null, null, "EXPRESS", 1L, "请\n周末送")));
 
         for (SubmitCommand command : invalid) {
             assertThatThrownBy(() -> service.submit(BUYER, KEY, command))
@@ -415,10 +444,10 @@ class TradeOrderServiceTest {
         long payable = GOODS + SHIPPING;
 
         TradeOrderView longNote = service.submit(BUYER, UUID.randomUUID(), command(
-                "370500", List.of(CART_A), null, null, "EXPRESS", payable, true, " " + "注".repeat(50) + " ")).order();
-        service.submit(BUYER, UUID.randomUUID(), command("ABCD", null, OFFER_A, 1, "EXPRESS", payable, true, null));
+                "370500", List.of(CART_A), null, null, "EXPRESS", payable, " " + "注".repeat(50) + " ")).order();
+        service.submit(BUYER, UUID.randomUUID(), command("ABCD", null, OFFER_A, 1, "EXPRESS", payable, null));
         service.submit(BUYER, UUID.randomUUID(),
-                command("A".repeat(16), null, OFFER_A, 99, "EXPRESS", payable, true, null));
+                command("A".repeat(16), null, OFFER_A, 99, "EXPRESS", payable, null));
 
         assertThat(longNote.buyerNote()).isEqualTo("注".repeat(50));
         assertThat(mapper.orders).hasSize(3);
@@ -443,13 +472,13 @@ class TradeOrderServiceTest {
         assertThat(service.submit(BUYER, KEY, fromQuote(null)).created()).isFalse();
         assertThat(checkout.placed).hasSize(1);
         SubmitCommand otherQuote = new SubmitCommand("370500", null, null, null, "EXPRESS", ADDRESS_ID, null,
-                GOODS + SHIPPING, true, UUID.randomUUID());
+                GOODS + SHIPPING, null, UUID.randomUUID());
         assertRefused(() -> service.submit(BUYER, KEY, otherQuote), Error.IDEMPOTENCY_CONFLICT);
         // 不带报价的请求，内容摘要和以前一样（老的幂等键照旧能重放）。
         UUID cartKey = UUID.randomUUID();
         service.submit(BUYER, cartKey, fromCart(GOODS + SHIPPING));
         assertThat(service.submit(BUYER, cartKey, new SubmitCommand("370500", List.of(CART_A, CART_B), null, null,
-                "EXPRESS", ADDRESS_ID, "请周末送", GOODS + SHIPPING, true, null)).created()).isFalse();
+                "EXPRESS", ADDRESS_ID, "请周末送", GOODS + SHIPPING, null, null)).created()).isFalse();
     }
 
     @Test
@@ -476,9 +505,9 @@ class TradeOrderServiceTest {
     @Test
     void anInquiryQuoteIsTheOnlySourceOfItsOrder() {
         for (SubmitCommand mixed : List.of(
-                new SubmitCommand("370500", List.of(CART_A), null, null, "EXPRESS", ADDRESS_ID, null, 1L, true,
+                new SubmitCommand("370500", List.of(CART_A), null, null, "EXPRESS", ADDRESS_ID, null, 1L, null,
                         INQUIRY_QUOTE),
-                new SubmitCommand("370500", null, OFFER_A, 1, "EXPRESS", ADDRESS_ID, null, 1L, true, INQUIRY_QUOTE))) {
+                new SubmitCommand("370500", null, OFFER_A, 1, "EXPRESS", ADDRESS_ID, null, 1L, null, INQUIRY_QUOTE))) {
             assertThatThrownBy(() -> service.submit(BUYER, KEY, mixed)).isInstanceOf(IllegalArgumentException.class);
         }
         assertThat(checkout.requests).isEmpty();
@@ -486,7 +515,7 @@ class TradeOrderServiceTest {
     }
 
     private static SubmitCommand fromQuote(Integer quantity) {
-        return new SubmitCommand("370500", null, null, quantity, "EXPRESS", ADDRESS_ID, null, GOODS + SHIPPING, true,
+        return new SubmitCommand("370500", null, null, quantity, "EXPRESS", ADDRESS_ID, null, GOODS + SHIPPING, null,
                 INQUIRY_QUOTE);
     }
 
@@ -1557,7 +1586,7 @@ class TradeOrderServiceTest {
 
     private static SubmitCommand fromCart(long expectedPayable) {
         return new SubmitCommand(
-                "370500", List.of(CART_A, CART_B), null, null, "EXPRESS", ADDRESS_ID, "请周末送", expectedPayable, true);
+                "370500", List.of(CART_A, CART_B), null, null, "EXPRESS", ADDRESS_ID, "请周末送", expectedPayable, null);
     }
 
     private static SubmitCommand command(
@@ -1567,11 +1596,10 @@ class TradeOrderServiceTest {
             Integer quantity,
             String deliveryMode,
             Long expectedPayable,
-            Boolean agreement,
             String note
     ) {
         return new SubmitCommand(
-                cityCode, cartItemIds, offerId, quantity, deliveryMode, null, note, expectedPayable, agreement);
+                cityCode, cartItemIds, offerId, quantity, deliveryMode, null, note, expectedPayable, null);
     }
 
     private static QuotedLine line(UUID offerId, String coverUrl, int quantity) {
@@ -1607,6 +1635,14 @@ class TradeOrderServiceTest {
     // ---- 假的商城与时钟 ----
 
     private static final class FakeCheckout implements TradeCheckoutPort {
+
+        String acceptedVersion = "user-1";
+
+        @Override
+        public String requireAcceptedUserAgreement(UUID accountId) {
+            if (acceptedVersion == null) throw new IllegalStateException("consent missing");
+            return acceptedVersion;
+        }
 
         final List<CheckoutRequest> requests = new ArrayList<>();
         final List<List<UUID>> removed = new ArrayList<>();
@@ -1846,6 +1882,7 @@ class TradeOrderServiceTest {
                 Instant payBefore,
                 UUID idempotencyKey,
                 String requestHash,
+                String userAgreementVersion,
                 Instant at
         ) {
             if (orders.stream().anyMatch(order -> order.orderNo.equals(orderNo)) || takenOrderNos.contains(orderNo)) {
@@ -1878,6 +1915,7 @@ class TradeOrderServiceTest {
             order.payBefore = payBefore;
             order.idempotencyKey = idempotencyKey;
             order.requestHash = requestHash;
+            order.userAgreementVersion = userAgreementVersion;
             order.createdAt = at;
             orders.add(order);
             return order.id;
@@ -2220,6 +2258,7 @@ class TradeOrderServiceTest {
             Instant closedAt;
             UUID idempotencyKey;
             String requestHash;
+            String userAgreementVersion;
             int version;
             Instant createdAt;
 

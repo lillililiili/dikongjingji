@@ -9,6 +9,9 @@ import java.util.UUID;
  */
 public interface TradeCheckoutPort {
 
+    /** 只对新建商城订单核对买家账号已确认的现行协议。 */
+    String requireAcceptedUserAgreement(UUID accountId);
+
     /** 同一个商家的一单；商品失效、跨商家、地址不存在等由实现方按各自的业务异常抛出。 */
     CheckoutQuote quote(UUID accountId, CheckoutRequest request);
 

@@ -10,6 +10,7 @@ public final class TradeException extends RuntimeException {
         AMOUNT_CHANGED,
         ADDRESS_REQUIRED,
         DELIVERY_UNAVAILABLE,
+        RETURN_CONFIRMATION_REQUIRED,
         MERCHANT_PAYMENT_UNAVAILABLE,
         ORDER_STATE_INVALID,
         VERSION_CONFLICT,

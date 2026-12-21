@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { expect, type APIRequestContext } from '@playwright/test'
+import { acceptFixtureAgreements } from './consent'
 import { testApi, testContainer, testDatabase, testPayment } from './test-stack'
 
 export const API = testApi
@@ -165,6 +166,7 @@ export async function submitOrderByApi(
   session: Session,
   input: { offer: string; mode: 'EXPRESS' | 'PICKUP'; payableMinor: number; addressId?: string },
 ): Promise<OrderSnapshot> {
+  await acceptFixtureAgreements(request, session.headers)
   const response = await request.post(`${API}/api/v1/trade/orders`, {
     headers: { ...session.headers, 'Idempotency-Key': randomUUID() },
     data: {
@@ -174,7 +176,6 @@ export async function submitOrderByApi(
       deliveryMode: input.mode,
       ...(input.addressId ? { addressId: input.addressId } : {}),
       expectedPayableMinor: input.payableMinor,
-      agreementAccepted: true,
     },
   })
   expect(response.status()).toBe(201)

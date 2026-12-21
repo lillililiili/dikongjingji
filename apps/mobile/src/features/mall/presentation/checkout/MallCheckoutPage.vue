@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
-import { SETTINGS_PREVIEW_ENABLED } from '@/features/settings/application/settings-preview'
-import { buildAgreementUrl } from '@/features/settings/navigation/settings-routes'
+import AccountAgreementConfirmation from '@/features/settings/presentation/AccountAgreementConfirmation.vue'
+import { confirmDialog } from '@/features/trade/presentation/shared/trade-presentation'
 import { computed, ref, watch } from 'vue'
 
 import { formatAddressLine, maskPhone } from '@/features/account/application/address-form'
@@ -70,8 +70,7 @@ const NOTE_MAX_LENGTH = 50
 const state = ref<CheckoutState>({ kind: 'loading' })
 const deliveryMode = ref<DeliveryMode | null>(props.initialDelivery)
 const note = ref('')
-const agreed = ref(false)
-const agreeTip = ref(false)
+const needsAccountConsent = ref(false)
 const refreshing = ref(false)
 const submitting = ref(false)
 const stockNotice = ref('')
@@ -170,11 +169,6 @@ function valueOf(event: Event): string {
 }
 
 function runIntent(intent: MallIntent): void {
-  // The agreement page exists since step G1 (preview builds); its text is still a placeholder.
-  if (intent.type === 'READ_AGREEMENT' && SETTINGS_PREVIEW_ENABLED) {
-    uni.navigateTo({ url: buildAgreementUrl(intent.document) })
-    return
-  }
   const resolution = resolveMallIntent(intent, MALL_PREVIEW_ENABLED)
   if (resolution.action === 'SHOW_NOTICE') {
     uni.showToast({ title: resolution.message, icon: 'none' })
@@ -211,11 +205,7 @@ function submitInput(current: CheckoutPreview, mode: DeliveryMode, source: Check
 // The button checks what the page can check, then the server makes the order (trade module).
 // Public builds never show this page; there the gate keeps the old notice-free behaviour.
 async function submit(): Promise<void> {
-  if (refreshing.value || submitting.value) return
-  if (!agreed.value) {
-    agreeTip.value = true
-    return
-  }
+  if (refreshing.value || submitting.value || needsAccountConsent.value) return
   if (addressNeeded.value) {
     uni.showToast({ title: '请先添加收货地址', icon: 'none' })
     return
@@ -231,6 +221,21 @@ async function submit(): Promise<void> {
   const input = submitInput(current, mode, props.source)
   submitting.value = true
   try {
+    const restricted = current.lines.filter(line => line.noReasonReturn === false)
+    if (restricted.length) {
+      const confirmed = await confirmDialog({
+        title: '确认退货条件',
+        content: '本单以下商品不适用七天无理由退货，质量问题仍可申请售后。\n'
+          + restricted.map(line => line.productName + ' · ' + line.skuName).join('\n'),
+        confirmText: '确认下单',
+        cancelText: '返回核对',
+      })
+      if (!confirmed || token !== props.accessToken || current !== preview.value || refreshing.value) {
+        submitting.value = false
+        return
+      }
+      input.confirmedReturnRestrictionOfferIds = restricted.map(line => line.offerId)
+    }
     const order = await tradeApi.submit(token, input, submitKeys.keyFor(input))
     // Stays "submitting" while the host replaces the page, so a second tap cannot slip in.
     emit('submitted', order.orderId)
@@ -241,6 +246,9 @@ async function submit(): Promise<void> {
       case 'UNAUTHORIZED':
         emit('login')
         break
+      case 'ACCOUNT_AGREEMENTS_REQUIRED':
+        if (token === props.accessToken) needsAccountConsent.value = true
+        break
       case 'MERCHANT_PAYMENT_UNAVAILABLE':
         paymentUnavailable.value = true
         break
@@ -250,14 +258,13 @@ async function submit(): Promise<void> {
           break
         }
         stockNotice.value = failure.message
-        agreed.value = false
-        agreeTip.value = false
         await load()
         break
       case 'GOODS_CHANGED':
       case 'QUOTE_UNAVAILABLE':
         state.value = { kind: 'stale', message: failure.message }
         break
+      case 'RETURN_CHANGED':
       case 'AMOUNT_CHANGED':
       case 'DELIVERY_CHANGED':
         uni.showToast({ title: failure.message, icon: 'none' })
@@ -269,6 +276,13 @@ async function submit(): Promise<void> {
   }
 }
 
+function resumeAfterConsent(): void {
+  // 确认账号协议本身不创建订单，刷新金额后由用户提交。
+  needsAccountConsent.value = false
+  void load()
+}
+
+watch(() => props.accessToken, () => { needsAccountConsent.value = false })
 watch(
   () => [props.refreshKey, props.accessToken, props.addressId],
   () => { void load() },
@@ -280,7 +294,11 @@ watch(
   <view class="checkout" data-testid="checkout">
     <AppPageHeader title="确认订单" test-id="checkout" @back="emit('back')" />
 
-    <view v-if="state.kind === 'loading'" class="checkout__body" data-testid="checkout-loading" aria-label="正在加载">
+    <AccountAgreementConfirmation
+      v-if="needsAccountConsent && accessToken" :token="accessToken" context="checkout"
+      @accepted="resumeAfterConsent" @cancel="needsAccountConsent = false" @expired="emit('login')"
+    />
+    <view v-else-if="state.kind === 'loading'" class="checkout__body" data-testid="checkout-loading" aria-label="正在加载">
       <view class="checkout__skeleton" />
       <view class="checkout__skeleton checkout__skeleton--tall" />
     </view>
@@ -361,6 +379,7 @@ watch(
           <view class="checkout__line-info">
             <text class="checkout__line-name">{{ line.productName }}</text>
             <text class="checkout__line-spec">{{ line.skuName }}</text>
+            <text v-if="line.noReasonReturn === false" class="checkout__restriction">不适用七天无理由退货</text>
             <view class="checkout__line-price">
               <text class="checkout__line-amount">{{ formatMallAmount(line.unitAmountMinor) }}</text>
               <text class="checkout__line-qty">× {{ line.quantity }}</text>
@@ -446,39 +465,11 @@ watch(
           <text class="checkout__payable">{{ formatMallAmount(preview.amounts.payableMinor) }}</text>
         </view>
       </view>
-
-      <view class="checkout__agree">
-        <button
-          class="checkout__agree-toggle"
-          data-testid="checkout-agree"
-          role="checkbox"
-          :aria-checked="agreed"
-          aria-label="同意交易协议"
-          @click="agreed = !agreed; agreeTip = false"
-        >
-          <view :class="['checkout__box', { 'checkout__box--on': agreed }]">
-            <LineIcon v-if="agreed" name="check" :size="11" color="#ffffff" :stroke-width="3.2" />
-          </view>
-        </button>
-        <text class="checkout__agree-text">
-          <text @click="agreed = !agreed; agreeTip = false">已阅读并同意</text>
-          <text
-            class="checkout__link"
-            data-testid="checkout-agreement"
-            @click="runIntent({ type: 'READ_AGREEMENT', document: 'TRADE_AGREEMENT' })"
-          >
-            《交易协议》
-          </text>
-        </text>
-      </view>
     </view>
 
-    <view v-if="preview" class="checkout__bar">
+    <view v-if="preview && !needsAccountConsent" class="checkout__bar">
       <text v-if="paymentUnavailable" class="checkout__tip" role="status" data-testid="checkout-payment-unavailable">
         该商家暂未开通在线支付，暂时不能下单
-      </text>
-      <text v-else-if="agreeTip && !agreed" class="checkout__tip" role="status" data-testid="checkout-agree-tip">
-        请先阅读并同意《交易协议》
       </text>
       <view class="checkout__bar-row">
         <text class="checkout__bar-sum">
@@ -846,49 +837,10 @@ button::after {
   font-weight: 700;
 }
 
-.checkout__agree {
-  display: flex;
-  min-height: 44px;
-  padding: 0 2px;
-  align-items: center;
-  gap: 4px;
-}
-
-.checkout__agree-toggle {
-  display: flex;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  margin-left: -6px;
-  align-items: center;
-  justify-content: center;
-}
-
-.checkout__box {
-  display: flex;
-  width: 18px;
-  height: 18px;
-  align-items: center;
-  justify-content: center;
-  border: 1.5px solid #91a0b4;
-  border-radius: 50%;
-  background: #ffffff;
-  box-sizing: border-box;
-}
-
-.checkout__box--on {
-  border-color: #ff6a00;
-  background: #ff6a00;
-}
-
-.checkout__agree-text {
-  color: #536178;
+.checkout__restriction {
+  color: #a43e08;
   font-size: 13px;
-  line-height: 18px;
-}
-
-.checkout__link {
-  color: #ba470b;
+  line-height: 20px;
 }
 
 .checkout__bar {

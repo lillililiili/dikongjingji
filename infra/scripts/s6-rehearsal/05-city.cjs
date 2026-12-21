@@ -16,7 +16,7 @@
 //     node infra/scripts/s6-rehearsal/05-city.cjs
 
 const crypto = require('node:crypto');
-const { call, fake, psql, login, key, offerId, step, known, note, track, purgeAndReport, loginOperator, done, sqlText } = require('./lib.cjs');
+const { call, fake, psql, login, acceptBuyerAgreements, key, offerId, step, known, note, track, purgeAndReport, loginOperator, done, sqlText } = require('./lib.cjs');
 const fx = require('./fixtures.cjs');
 
 const CITY_A = '370500'; // 东营，已开通
@@ -48,7 +48,7 @@ async function setCity(op, status, note) {
 }
 
 async function paidOrder(customer, { offer, cityCode, payable, addressId }) {
-  const r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode, offerId: offer, quantity: 1, deliveryMode: 'EXPRESS', addressId, expectedPayableMinor: payable, agreementAccepted: true } });
+  const r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode, offerId: offer, quantity: 1, deliveryMode: 'EXPRESS', addressId, expectedPayableMinor: payable } });
   if (r.status !== 201) throw new Error(`下单失败 ${r.status} ${JSON.stringify(r.json)}`);
   track(r.json.orderId);
   await call('POST', `/api/v1/trade/orders/${r.json.orderId}/payments`, { token: customer, headers: { 'Idempotency-Key': key() }, body: { channel: 'WECHAT_APP' } });
@@ -75,6 +75,7 @@ async function phoneCustomer() {
 async function main() {
   const op = await loginOperator();
   const customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   const merchantA = await login('dev-merchant');
   const organizerA = await login('dev-organizer');
 
@@ -146,10 +147,10 @@ async function main() {
   const addrB = await call('POST', '/api/v1/account/addresses', { token: customer, body: { recipientName: '演练收货人', phone: '13800002026', cityCode: CITY_B, detail: '张店区 演练路 1 号', isDefault: false } });
   const addrA = await call('POST', '/api/v1/account/addresses', { token: customer, body: { recipientName: '演练收货人', phone: '13800002026', cityCode: CITY_A, detail: '东营区 演练路 2 号', isDefault: false } });
   track(addrB.json?.addressId, addrA.json?.addressId);
-  r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode: CITY_A, offerId: productB.offerId, quantity: 1, deliveryMode: 'EXPRESS', addressId: addrA.json.addressId, expectedPayableMinor: 158000, agreementAccepted: true } });
+  r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode: CITY_A, offerId: productB.offerId, quantity: 1, deliveryMode: 'EXPRESS', addressId: addrA.json.addressId, expectedPayableMinor: 158000 } });
   if (r.json?.orderId) track(r.json.orderId);
   step('C2 在东营下淄博商品的单被拒', { req: `POST /api/v1/trade/orders cityCode=${CITY_A} offer=淄博供给`, expect: '4xx' }, r.status >= 400 && r.status < 500, [r.status, r.json?.code]);
-  r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode: CITY_B, offerId: KIT, quantity: 1, deliveryMode: 'EXPRESS', addressId: addrB.json.addressId, expectedPayableMinor: 129900, agreementAccepted: true } });
+  r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode: CITY_B, offerId: KIT, quantity: 1, deliveryMode: 'EXPRESS', addressId: addrB.json.addressId, expectedPayableMinor: 129900 } });
   if (r.json?.orderId) track(r.json.orderId);
   step('C2 在淄博下东营商品的单被拒', { req: `POST /api/v1/trade/orders cityCode=${CITY_B} offer=东营供给`, expect: '4xx' }, r.status >= 400 && r.status < 500, [r.status, r.json?.code]);
 

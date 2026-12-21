@@ -58,6 +58,7 @@ export interface CheckoutLine {
   unitAmountMinor: number
   quantity: number
   subtotalMinor: number
+  noReasonReturn: boolean
 }
 
 export interface DeliveryOption {

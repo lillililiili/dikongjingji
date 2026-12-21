@@ -458,7 +458,7 @@ class MallCartControllerTest {
                         new DeliveryOptionView(DeliveryMode.PICKUP, "东营自提点"));
         return new CheckoutPreview(
                 MERCHANT_VIEW,
-                List.of(new CheckoutLineView(LINE, OFFER, PRODUCT, "编程机器人", "标准版", null, 129900, 2, 259800)),
+                List.of(new CheckoutLineView(LINE, OFFER, PRODUCT, "编程机器人", "标准版", null, 129900, 2, 259800, true)),
                 2,
                 "示例机器人商家 东营仓",
                 options,

@@ -18,7 +18,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { BUYER, offerId, check, call, psql, login, cleanupBuyer, key, sleep, waitFor, finish } = require('./trade-smoke/lib.cjs');
+const { BUYER, offerId, check, call, psql, login, acceptBuyerAgreements, cleanupBuyer, key, sleep, waitFor, finish } = require('./trade-smoke/lib.cjs');
 
 const KIT_STORE = offerId('101', '3');
 const SEED_ENTERPRISE = 'e5000000-0000-4000-8000-000000000001';
@@ -216,13 +216,14 @@ async function main() {
   // ---------------------------------------------------------------- 付款主体（dev-customer 是示例企业的管理员）
   cleanupBuyer();
   let customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   r = await call('GET', '/api/v1/auth/me', { token: customer });
   check('dev-customer shows the seeded masked phone', r.json.maskedPhone === '138****2026', r.json);
   r = await call('PUT', '/api/v1/account/identity', { token: customer, body: { enterpriseId: SEED_ENTERPRISE } });
   run.buyerActing = true;
   check('dev-customer switches to the sample enterprise', r.status === 200, r.json);
   customer = r.json.accessToken;
-  const pickupBody = { cityCode: '370500', offerId: KIT_STORE, quantity: 1, deliveryMode: 'PICKUP', expectedPayableMinor: 138000, agreementAccepted: true };
+  const pickupBody = { cityCode: '370500', offerId: KIT_STORE, quantity: 1, deliveryMode: 'PICKUP', expectedPayableMinor: 138000 };
   r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: pickupBody });
   check('order under the enterprise records the payer', r.status === 201 && r.json.payer.type === 'ENTERPRISE' && r.json.payer.name === '东营港务物流（示例）', JSON.stringify(r.json).slice(0, 400));
   const entOrder = r.json.orderId;

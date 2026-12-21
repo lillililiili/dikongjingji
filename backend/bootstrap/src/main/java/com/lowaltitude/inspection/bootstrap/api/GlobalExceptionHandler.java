@@ -1198,6 +1198,10 @@ public class GlobalExceptionHandler {
                 code = "TRADE_DELIVERY_UNAVAILABLE";
                 message = "这种配送方式现在不可用，请重新选择";
             }
+            case RETURN_CONFIRMATION_REQUIRED -> {
+                code = "TRADE_RETURN_CONFIRMATION_REQUIRED";
+                message = "商品退货条件有变化，请核对后再提交";
+            }
             case MERCHANT_PAYMENT_UNAVAILABLE -> {
                 code = "TRADE_MERCHANT_PAYMENT_UNAVAILABLE";
                 message = "该商家暂未开通在线支付";

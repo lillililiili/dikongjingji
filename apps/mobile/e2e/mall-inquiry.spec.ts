@@ -1,3 +1,4 @@
+import { acceptFixtureAgreements } from './support/consent'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -191,6 +192,7 @@ test.describe('询价商品', () => {
     const sessions = await Promise.all([apiLogin(request, BUYER), apiLogin(request, MERCHANT), apiLogin(request, MERCHANT_2)])
     test.skip(sessions.some((session) => !session), '本地后端没有开发账号（不是 dev 配置）')
     ;[buyer, robot, agent] = sessions as Session[]
+    await acceptFixtureAgreements(request, buyer.headers)
   })
 
   test.beforeEach(async ({ request }) => {
@@ -352,7 +354,7 @@ test.describe('询价商品', () => {
     await expect(page.getByTestId('checkout-merchant')).toHaveText('示例行业装备代理')
     await expect(page.getByTestId('checkout-goods')).toHaveText('¥126,000')
     const payable = (await page.getByTestId('checkout-payable').textContent())?.trim() ?? ''
-    await page.getByTestId('checkout-agree').click()
+    await expect(page.getByTestId('checkout-agree')).toHaveCount(0)
     await page.getByTestId('checkout-submit').click()
 
     // 收银台 → 模拟微信付款 → 支付结果。
@@ -396,7 +398,7 @@ test.describe('询价商品', () => {
     const ready = page.getByTestId('checkout-submit')
     await expect(stale.or(ready)).toBeVisible()
     if (await ready.isVisible()) {
-      await page.getByTestId('checkout-agree').click()
+      await expect(page.getByTestId('checkout-agree')).toHaveCount(0)
       await ready.click()
     }
     await expect(stale).toContainText('这份报价不能下单')

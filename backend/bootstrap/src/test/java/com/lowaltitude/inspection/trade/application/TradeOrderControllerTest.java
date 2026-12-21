@@ -87,7 +87,7 @@ class TradeOrderControllerTest {
             new WechatAppCallView("wx_app", "1900000001", "wx_prepay_1", "Sign=WXPay", "nonce", "1763452800",
                     "c2lnbmF0dXJl"));
     private static final SubmitCommand COMMAND = new SubmitCommand(
-            "370500", List.of(CART_A, CART_B), null, null, "EXPRESS", ADDRESS, "请周末送", 141_000L, true);
+            "370500", List.of(CART_A, CART_B), null, null, "EXPRESS", ADDRESS, "请周末送", 141_000L, null);
 
     /** 每一种业务拒绝对外的状态码和错误码（GlobalExceptionHandler 与契约 openapi-trade.yaml 0.1.0）。 */
     static final Map<Error, Rejection> REJECTIONS = new EnumMap<>(Map.ofEntries(
@@ -95,6 +95,7 @@ class TradeOrderControllerTest {
             Map.entry(Error.FORBIDDEN, new Rejection(403, "COMMON_FORBIDDEN")),
             Map.entry(Error.IDEMPOTENCY_CONFLICT, new Rejection(409, "TRADE_IDEMPOTENCY_KEY_REUSED")),
             Map.entry(Error.AMOUNT_CHANGED, new Rejection(409, "TRADE_AMOUNT_CHANGED")),
+            Map.entry(Error.RETURN_CONFIRMATION_REQUIRED, new Rejection(409, "TRADE_RETURN_CONFIRMATION_REQUIRED")),
             Map.entry(Error.ADDRESS_REQUIRED, new Rejection(409, "TRADE_ADDRESS_REQUIRED")),
             Map.entry(Error.DELIVERY_UNAVAILABLE, new Rejection(409, "TRADE_DELIVERY_UNAVAILABLE")),
             Map.entry(Error.MERCHANT_PAYMENT_UNAVAILABLE, new Rejection(409, "TRADE_MERCHANT_PAYMENT_UNAVAILABLE")),

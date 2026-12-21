@@ -10,7 +10,7 @@
 //   PG_CONTAINER=<容器> BASE_URL=http://127.0.0.1:<端口> FAKE_WECHAT_URL=http://127.0.0.1:<端口> \
 //   DEV_OPERATOR_PASSWORD=<口令> node infra/scripts/trade-smoke/course.cjs
 
-const { offerId, check, call, fake, psql, login, cleanupBuyer, key, waitFor, finish } = require('./lib.cjs');
+const { offerId, check, call, fake, psql, login, acceptBuyerAgreements, cleanupBuyer, key, waitFor, finish } = require('./lib.cjs');
 
 const BUYER = '11111111-1111-1111-1111-111111111111';
 // 开发种子 R__dev_course.sql。
@@ -207,7 +207,7 @@ async function bundle(customer, merchant) {
   const submitted = await call('POST', '/api/v1/trade/orders', {
     token: customer,
     headers: { 'Idempotency-Key': key() },
-    body: { cityCode: '370500', offerId: ROBOT_KIT_OFFER, quantity: 1, deliveryMode: 'PICKUP', agreementAccepted: true, expectedPayableMinor: Number(psql(`SELECT price_amount_minor FROM mall_offer WHERE id='${ROBOT_KIT_OFFER}'`)) },
+    body: { cityCode: '370500', offerId: ROBOT_KIT_OFFER, quantity: 1, deliveryMode: 'PICKUP', expectedPayableMinor: Number(psql(`SELECT price_amount_minor FROM mall_offer WHERE id='${ROBOT_KIT_OFFER}'`)) },
   });
   check('robot kit order submitted', submitted.status === 201, submitted.json);
   const orderId = submitted.json.orderId;
@@ -293,6 +293,7 @@ async function ops() {
 async function main() {
   cleanup();
   const customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   const merchant = await login('dev-merchant');
   await catalog();
   await purchaseAndRestore(customer);

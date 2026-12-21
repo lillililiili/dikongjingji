@@ -42,7 +42,8 @@ public interface MallCartMapper {
                    p.cover_url,
                    p.sale_mode,
                    p.status product_status,
-                   offer.stock_quantity
+                   offer.stock_quantity,
+                   p.no_reason_return
             FROM mall_offer offer
             JOIN mall_sku sku ON sku.id = offer.sku_id
             JOIN mall_product p ON p.id = sku.product_id
@@ -163,7 +164,8 @@ public interface MallCartMapper {
             String saleMode,
             String productStatus,
             // 现货件数（V004）；null 表示不限。
-            Integer stockQuantity
+            Integer stockQuantity,
+            boolean noReasonReturn
     ) {
     }
 
@@ -193,14 +195,15 @@ public interface MallCartMapper {
             String coverUrl,
             String saleMode,
             String productStatus,
-            Integer stockQuantity
+            Integer stockQuantity,
+            boolean noReasonReturn
     ) {
         public OfferRow offer() {
             return new OfferRow(
                     offerId, offerStatus, offerCityCode, unitAmountMinor, currency, priceUnit,
                     shippingNote, fulfilledFrom, expressAvailable, pickupPoint, shippingFeeMinor,
                     merchantKind, merchantId, merchantName, skuId, skuName, skuStatus,
-                    productId, productName, coverUrl, saleMode, productStatus, stockQuantity);
+                    productId, productName, coverUrl, saleMode, productStatus, stockQuantity, noReasonReturn);
         }
     }
 

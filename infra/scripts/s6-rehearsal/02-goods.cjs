@@ -9,7 +9,7 @@
 //     node infra/scripts/s6-rehearsal/02-goods.cjs
 // 跑完删掉本脚本建的订单、售后、地址、站内信和回调记录并查残留（--keep 保留）。
 
-const { call, fake, psql, login, key, offerId, waitFor, step, note, track, purgeAndReport, upload, PNG, done } = require('./lib.cjs');
+const { call, fake, psql, login, acceptBuyerAgreements, key, offerId, waitFor, step, note, track, purgeAndReport, upload, PNG, done } = require('./lib.cjs');
 
 const KIT = offerId('101', '1');
 const PRICE = 129900;
@@ -24,6 +24,7 @@ const notices = (orderId) => one(`SELECT coalesce(string_agg(event_code, ',' ORD
 
 async function main() {
   const customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   const merchant = await login('dev-merchant');
 
   const addr = await call('POST', '/api/v1/account/addresses', { token: customer, body: { recipientName: '演练收货人', phone: '13800002026', cityCode: '370500', detail: '东营区 演练路 3 号', isDefault: false } });
@@ -31,7 +32,7 @@ async function main() {
 
   // 1. 下单
   const submitKey = key();
-  const body = { cityCode: '370500', offerId: KIT, quantity: 1, deliveryMode: 'EXPRESS', addressId: addr.json.addressId, expectedPayableMinor: PRICE, agreementAccepted: true };
+  const body = { cityCode: '370500', offerId: KIT, quantity: 1, deliveryMode: 'EXPRESS', addressId: addr.json.addressId, expectedPayableMinor: PRICE };
   let r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': submitKey }, body });
   const orderId = track(r.json?.orderId);
   step('提交订单：待付款，金额 1299.00，商家是示例机器人商家', { req: 'POST /api/v1/trade/orders', expect: '201 PENDING_PAYMENT payable 129900' },

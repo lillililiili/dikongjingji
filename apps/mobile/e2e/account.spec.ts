@@ -1,4 +1,4 @@
-import { loginWithConsent } from './support/consent'
+import { acceptFixtureAgreements, loginWithConsent } from './support/consent'
 import { randomInt, randomUUID } from 'node:crypto'
 
 import { expect, test, type Page } from '@playwright/test'
@@ -129,7 +129,7 @@ test.describe('设置：手机号、登录设备、注销、导出（Settings, S
 
     const order = await request.post(`${API}/api/v1/trade/orders`, {
       headers: { ...me.headers, 'Idempotency-Key': randomUUID() },
-      data: { cityCode: CITY, offerId: KIT_STORE, quantity: 1, deliveryMode: 'PICKUP', expectedPayableMinor: 138000, agreementAccepted: true },
+      data: { cityCode: CITY, offerId: KIT_STORE, quantity: 1, deliveryMode: 'PICKUP', expectedPayableMinor: 138000 },
     })
     expect(order.status()).toBe(409)
     expect((await order.json()).code).toBe('TRADE_ACCOUNT_CLOSING')
@@ -195,6 +195,7 @@ test.describe('企业组织（OrgDetail, OrgMembers, OrgInvite, Mine）', () => 
     const memberPhone = randomPhone()
     const admin = await signUpByApi(request, adminPhone)
     const member = await signUpByApi(request, memberPhone)
+    await acceptFixtureAgreements(request, member.headers)
     const creditCode = `9137${String(randomInt(0, 1e8)).padStart(8, '0')}TEAM${String(randomInt(0, 100)).padStart(2, '0')}`
 
     // The admin creates the enterprise from 我的 → 企业组织.
@@ -233,7 +234,7 @@ test.describe('企业组织（OrgDetail, OrgMembers, OrgInvite, Mine）', () => 
     await expect(memberPage.getByTestId('mine-switch-identity')).toHaveText('切换个人身份')
     await memberPage.goto(`/#/pages/cart/checkout?offerId=${KIT_STORE}&quantity=1&cityCode=${CITY}&delivery=PICKUP`)
     await expect(memberPage.getByTestId('order-owner')).toContainText('E2E 示例物流')
-    await memberPage.getByTestId('checkout-agree').click()
+    await expect(memberPage.getByTestId('checkout-agree')).toHaveCount(0)
     const submittedResponse = memberPage.waitForResponse((response) =>
       response.url().endsWith('/api/v1/trade/orders') && response.request().method() === 'POST')
     await memberPage.getByTestId('checkout-submit').click()

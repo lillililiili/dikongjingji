@@ -297,12 +297,12 @@ test.describe('客服会话、设置与公共页', () => {
     await expect(page).toHaveURL(/pages\/service\/inspection\/login\?returnUrl=.*mine.*index/)
   })
 
-  test('SUP-006 协议与规则：全部协议里换文档；报名和确认订单的协议链接打开同一页', async ({ page }) => {
+  test('SUP-006 协议与规则：全部协议里换文档；旧交易协议链接打开用户协议', async ({ page }) => {
     await page.goto('/#/pages/mine/agreement?doc=TRADE_AGREEMENT')
-    await expectCurrentAgreement(page, 'TRADE_AGREEMENT', '平台交易协议')
+    await expectCurrentAgreement(page, 'USER_AGREEMENT', '用户协议')
     await page.getByTestId('agreement-all').click()
     await expect(page.getByTestId('agreement-sheet').locator('.agreement__sheet-name'))
-      .toHaveText(['隐私政策', '用户协议', '儿童个人信息保护规则', '平台交易协议', '报名须知与照片使用说明'])
+      .toHaveText(['隐私政策', '用户协议', '儿童个人信息保护规则', '报名须知与照片使用说明'])
     await page.getByTestId('agreement-pick-enrollment_notice').click()
     await expectCurrentAgreement(page, 'ENROLLMENT_NOTICE', '报名须知与照片使用说明')
     await expect(page.getByTestId('agreement-sheet')).toHaveCount(0)

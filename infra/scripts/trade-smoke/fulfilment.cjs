@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { BASE, FAKE, FAKE_DIR, BUYER, offerId, check, call, fake, psql, login, cleanupBuyer, key, sleep, waitFor, finish } = require('./lib.cjs');
+const { BASE, FAKE, FAKE_DIR, BUYER, offerId, check, call, fake, psql, login, acceptBuyerAgreements, cleanupBuyer, key, sleep, waitFor, finish } = require('./lib.cjs');
 const KIT = offerId('101', '1'); // 示例机器人商家：快递、自提都行，129900
 const PRICE = 129900;
 
@@ -36,7 +36,7 @@ function cleanup() {
 let customer;
 let addressId;
 async function paidOrder(mode) {
-  const body = { cityCode: '370500', offerId: KIT, quantity: 1, deliveryMode: mode, expectedPayableMinor: PRICE, agreementAccepted: true, ...(mode === 'EXPRESS' ? { addressId } : {}) };
+  const body = { cityCode: '370500', offerId: KIT, quantity: 1, deliveryMode: mode, expectedPayableMinor: PRICE, ...(mode === 'EXPRESS' ? { addressId } : {}) };
   const submitted = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body });
   if (submitted.status !== 201) throw new Error('submit ' + JSON.stringify(submitted.json));
   const id = submitted.json.orderId;
@@ -52,6 +52,7 @@ const settleRefund = (no, outcome = 'SUCCESS', notify = 1) => fake('POST', `/_co
 async function main() {
   cleanup();
   customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   const merchant = await login('dev-merchant');
   const provider = await login('dev-provider');
   addressId = (await call('POST', '/api/v1/account/addresses', { token: customer, body: { recipientName: '王女士', phone: '13800002026', cityCode: '370500', detail: '东营区 示例路 88 号', isDefault: true } })).json.addressId;

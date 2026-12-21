@@ -197,6 +197,8 @@ public class TradeOrderService {
             return new SubmitResult(read(buyerId, replayed.id()), false);
         }
 
+        // 先认原订单的幂等回执。只有新订单需要当前协议，且须在锁库存前核对。
+        String userAgreementVersion = checkout.requireAcceptedUserAgreement(buyerId);
         CheckoutRequest request = new CheckoutRequest(
                 normalized.cityCode(),
                 normalized.cartItemIds(),
@@ -229,6 +231,13 @@ public class TradeOrderService {
             throw new TradeException(Error.AMOUNT_CHANGED);
         }
 
+        List<UUID> restricted = quote.lines().stream()
+                .filter(line -> !line.noReasonReturn())
+                .map(QuotedLine::offerId).distinct().sorted().toList();
+        if (!restricted.equals(normalized.confirmedReturnRestrictionOfferIds())) {
+            throw new TradeException(Error.RETURN_CONFIRMATION_REQUIRED);
+        }
+
         Instant now = clock.instant();
         UUID orderId = mapper.insertOrder(
                 newOrderNo(MALL_ORDER_PREFIX, now),
@@ -246,6 +255,7 @@ public class TradeOrderService {
                 now.plus(PAY_WINDOW),
                 idempotencyKey,
                 requestHash,
+                userAgreementVersion,
                 now);
         recordPayer(orderId, payer);
         int sort = 0;
@@ -269,13 +279,8 @@ public class TradeOrderService {
             mapper.saveParties(orderId, clip(quote.fulfilledFrom(), 250), clip(quote.invoiceIssuer(), 250),
                     clip(quote.aftersaleParty(), 250));
         }
-        List<UUID> withoutNoReasonReturn = quote.lines().stream()
-                .filter(line -> !line.noReasonReturn())
-                .map(QuotedLine::offerId)
-                .distinct()
-                .toList();
-        if (!withoutNoReasonReturn.isEmpty()) {
-            mapper.markLinesWithoutNoReasonReturn(orderId, withoutNoReasonReturn);
+        if (!restricted.isEmpty()) {
+            mapper.markLinesWithoutNoReasonReturn(orderId, restricted);
         }
         TradeCheckoutPort.AddressSnapshot address = quote.address();
         boolean express = "EXPRESS".equals(quote.deliveryMode());
@@ -894,8 +899,11 @@ public class TradeOrderService {
         if (command.expectedPayableMinor() == null || command.expectedPayableMinor() < 1) {
             throw new IllegalArgumentException("expected payable is invalid");
         }
-        if (!Boolean.TRUE.equals(command.agreementAccepted())) {
-            throw new IllegalArgumentException("agreement is required");
+        List<UUID> confirmed = command.confirmedReturnRestrictionOfferIds() == null
+                ? List.of() : command.confirmedReturnRestrictionOfferIds();
+        if (confirmed.size() > 20 || confirmed.stream().anyMatch(Objects::isNull)
+                || confirmed.stream().distinct().count() != confirmed.size()) {
+            throw new IllegalArgumentException("invalid return restriction confirmations");
         }
         String note = command.buyerNote() == null ? null : command.buyerNote().trim();
         if (note != null && (note.length() > MAX_NOTE_LENGTH || note.chars().anyMatch(Character::isISOControl))) {
@@ -911,7 +919,7 @@ public class TradeOrderService {
                 "EXPRESS".equals(command.deliveryMode()) ? command.addressId() : null,
                 note == null || note.isEmpty() ? null : note,
                 command.expectedPayableMinor(),
-                true,
+                confirmed.stream().sorted().toList(),
                 command.inquiryQuoteId());
     }
 
@@ -998,14 +1006,14 @@ public class TradeOrderService {
             UUID addressId,
             String buyerNote,
             Long expectedPayableMinor,
-            Boolean agreementAccepted,
+            List<UUID> confirmedReturnRestrictionOfferIds,
             UUID inquiryQuoteId
     ) {
         public SubmitCommand(String cityCode, List<UUID> cartItemIds, UUID offerId, Integer quantity,
                              String deliveryMode, UUID addressId, String buyerNote, Long expectedPayableMinor,
-                             Boolean agreementAccepted) {
+                             List<UUID> confirmedReturnRestrictionOfferIds) {
             this(cityCode, cartItemIds, offerId, quantity, deliveryMode, addressId, buyerNote, expectedPayableMinor,
-                    agreementAccepted, null);
+                    confirmedReturnRestrictionOfferIds, null);
         }
     }
 }

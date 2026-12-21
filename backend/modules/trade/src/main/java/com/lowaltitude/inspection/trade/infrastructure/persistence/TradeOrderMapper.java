@@ -70,12 +70,12 @@ public interface TradeOrderMapper {
             INSERT INTO trade_order (
                 order_no, buyer_id, merchant_id, merchant_kind, merchant_name, sub_mchid, source, city_code,
                 delivery_mode, goods_minor, shipping_minor, payable_minor, buyer_note, pay_before,
-                idempotency_key, request_hash, created_at, updated_at
+                idempotency_key, request_hash, user_agreement_version, created_at, updated_at
             )
             VALUES (
                 #{orderNo}, #{buyerId}, #{merchantId}, #{merchantKind}, #{merchantName}, #{subMchid}, 'MALL', #{cityCode},
                 #{deliveryMode}, #{goodsMinor}, #{shippingMinor}, #{payableMinor}, #{buyerNote}, #{payBefore},
-                #{idempotencyKey}, #{requestHash}, #{at}, #{at}
+                #{idempotencyKey}, #{requestHash}, #{userAgreementVersion}, #{at}, #{at}
             )
             RETURNING id
             """)
@@ -95,6 +95,7 @@ public interface TradeOrderMapper {
             @Param("payBefore") Instant payBefore,
             @Param("idempotencyKey") UUID idempotencyKey,
             @Param("requestHash") String requestHash,
+            @Param("userAgreementVersion") String userAgreementVersion,
             @Param("at") Instant at
     );
 

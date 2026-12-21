@@ -10,7 +10,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { BASE, FAKE, FAKE_DIR, BUYER, offerId, check, call, fake, psql, login, cleanupBuyer, key, sleep, waitFor, finish } = require('./lib.cjs');
+const { BASE, FAKE, FAKE_DIR, BUYER, offerId, check, call, fake, psql, login, acceptBuyerAgreements, cleanupBuyer, key, sleep, waitFor, finish } = require('./lib.cjs');
 const KIT = offerId('101', '1');
 const PRICE = 129900;
 const SUB = '1900000101';
@@ -56,7 +56,7 @@ function createOperator() {
 let customer;
 let addressId;
 async function paidOrder(notifyTotal) {
-  const submitted = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode: '370500', offerId: KIT, quantity: 1, deliveryMode: 'EXPRESS', addressId, expectedPayableMinor: PRICE, agreementAccepted: true } });
+  const submitted = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode: '370500', offerId: KIT, quantity: 1, deliveryMode: 'EXPRESS', addressId, expectedPayableMinor: PRICE } });
   const id = submitted.json.orderId;
   await call('POST', `/api/v1/trade/orders/${id}/payments`, { token: customer, headers: { 'Idempotency-Key': key() }, body: { channel: 'WECHAT_APP' } });
   const no = psql(`SELECT out_trade_no FROM trade_payment WHERE order_id='${id}'`);
@@ -70,6 +70,7 @@ async function main() {
   await fake('POST', '/_control/reset');
   createOperator();
   customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   const merchant = await login('dev-merchant');
   const platform = await login('tmp-e06-platform', tempPassword);
   addressId = (await call('POST', '/api/v1/account/addresses', { token: customer, body: { recipientName: '王女士', phone: '13800002026', cityCode: '370500', detail: '东营区 示例路 88 号', isDefault: true } })).json.addressId;

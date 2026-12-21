@@ -2056,7 +2056,7 @@ class TradeRefundServiceTest {
             public UUID insertOrder(String orderNo, UUID buyerId, UUID merchantId, String merchantKind,
                                     String merchantName, String subMchid, String cityCode, String deliveryMode,
                                     long goodsMinor, long shippingMinor, long payableMinor, String buyerNote,
-                                    Instant payBefore, UUID idempotencyKey, String requestHash, Instant at) {
+                                    Instant payBefore, UUID idempotencyKey, String requestHash, String userAgreementVersion, Instant at) {
                 throw new UnsupportedOperationException();
             }
 

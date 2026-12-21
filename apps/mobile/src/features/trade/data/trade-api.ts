@@ -86,7 +86,9 @@ export function createTradeApi(request: TradeRequest): TradeApi {
         cityCode: input.cityCode,
         deliveryMode: input.deliveryMode,
         expectedPayableMinor: input.expectedPayableMinor,
-        agreementAccepted: true,
+      }
+      if (input.confirmedReturnRestrictionOfferIds?.length) {
+        body.confirmedReturnRestrictionOfferIds = input.confirmedReturnRestrictionOfferIds
       }
       if (input.source.kind === 'CART') {
         body.cartItemIds = input.source.cartItemIds

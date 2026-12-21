@@ -196,6 +196,7 @@ export interface SubmitOrderInput {
   addressId: string | null
   buyerNote: string
   expectedPayableMinor: number
+  confirmedReturnRestrictionOfferIds?: string[]
 }
 
 // Paid at some point: every status after PENDING_PAYMENT except CLOSED.

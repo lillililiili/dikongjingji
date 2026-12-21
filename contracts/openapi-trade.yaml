@@ -1,8 +1,11 @@
 openapi: 3.1.0
 info:
   title: Trade API
-  version: 0.12.1
+  version: 0.13.0
   description: |-
+    0.13.0（2026-12-21，交易 V016）：商城交易规则并入用户协议。新订单核对当前账号对有效用户协议、隐私政策的确认，
+    记录用户协议版本。旧请求的 agreementAccepted 不再参与判断。幂等重放返回原订单。
+    仅对本单不适用七天无理由退货的商品核对已明确确认的供给 ID，变更后重新预览。
     0.12.0（2026-12-02，交易迁移 V014，接口不变）：三处状态机收尾。
     - 退款到账回补库存：订单实付全部退回、货还在商家手里（从没发过货、没自提过，或售后退货验收没勾“商品损坏报废”）时，
       商城把成交的预占按原件数加回可售数；部分退款、收货后商家直接退款不回补。
@@ -179,7 +182,15 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          description: 缺少账号确认时返回 ACCOUNT_AGREEMENTS_REQUIRED，退货限制未确认或有变化时返回 TRADE_RETURN_CONFIRMATION_REQUIRED。其他冲突见 TradeErrorCode。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
+        "503":
+          description: INS_AGREEMENTS_UNAVAILABLE，平台尚未完整发布用户协议和隐私政策。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError" }
     get:
       operationId: listMyOrders
       summary: 我的订单（商品）
@@ -942,6 +953,9 @@ components:
         - TRADE_IDEMPOTENCY_KEY_REUSED
         - TRADE_AMOUNT_CHANGED
         - TRADE_ADDRESS_REQUIRED
+        - TRADE_RETURN_CONFIRMATION_REQUIRED
+        - ACCOUNT_AGREEMENTS_REQUIRED
+        - INS_AGREEMENTS_UNAVAILABLE
         - TRADE_DELIVERY_UNAVAILABLE
         - TRADE_MERCHANT_PAYMENT_UNAVAILABLE
         - TRADE_ORDER_STATE_INVALID
@@ -995,7 +1009,7 @@ components:
     SubmitOrderRequest:
       type: object
       additionalProperties: false
-      required: [cityCode, deliveryMode, expectedPayableMinor, agreementAccepted]
+      required: [cityCode, deliveryMode, expectedPayableMinor]
       properties:
         cityCode:
           type: string
@@ -1036,7 +1050,14 @@ components:
           description: 页面上显示的应付；和服务端重新算出来的不一致时拒绝
         agreementAccepted:
           type: boolean
-          const: true
+          deprecated: true
+          description: 仅兼容旧客户端，服务端忽略。
+        confirmedReturnRestrictionOfferIds:
+          type: array
+          uniqueItems: true
+          maxItems: 20
+          items: { type: string, format: uuid }
+          description: 仅在本次明确确认后传入，必须与当前 noReasonReturn 为 false 的供给集合完全一致。普通订单省略。
     LaunchPaymentRequest:
       type: object
       additionalProperties: false

@@ -375,7 +375,8 @@ public class MallCartService {
                 MallCatalogReadService.secureMedia(offer.coverUrl(), offer.productName()),
                 unit,
                 line.quantity(),
-                Math.multiplyExact(unit, (long) line.quantity()));
+                Math.multiplyExact(unit, (long) line.quantity()),
+                offer.noReasonReturn());
     }
 
     private static String joinDistinct(List<Line> lines, java.util.function.Function<Line, String> value) {
@@ -494,7 +495,8 @@ record CheckoutLineView(
         MallMediaView coverImage,
         long unitAmountMinor,
         int quantity,
-        long subtotalMinor
+        long subtotalMinor,
+        boolean noReasonReturn
 ) {
 }
 

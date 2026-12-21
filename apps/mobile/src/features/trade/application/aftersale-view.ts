@@ -109,7 +109,7 @@ export function describeAftersaleHead(aftersale: Aftersale): AftersaleHead {
     case 'PENDING_REVIEW':
       return {
         title: '等待商家处理',
-        sub: due ? `商家需在 ${due} 前处理，逾期自动同意` : '处理时限以平台交易协议为准',
+        sub: due ? `商家需在 ${due} 前处理，逾期自动同意` : '处理时限见《用户协议》中的交易规则',
         color: AFTERSALE_HEAD_COLORS.ORANGE,
       }
     case 'AWAITING_RETURN':

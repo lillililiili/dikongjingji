@@ -6,15 +6,16 @@ import { buildAgreementUrl, parseAgreementDoc } from '../navigation/settings-rou
 
 describe('agreement routes', () => {
   it('names the document by a stable code and falls back to the privacy policy', () => {
-    expect(buildAgreementUrl('TRADE_AGREEMENT')).toBe('/pages/mine/agreement?doc=TRADE_AGREEMENT')
+    expect(buildAgreementUrl('TRADE_AGREEMENT')).toBe('/pages/mine/agreement?doc=USER_AGREEMENT')
+    expect(parseAgreementDoc('TRADE_AGREEMENT')).toBe('USER_AGREEMENT')
     expect(parseAgreementDoc('ENROLLMENT_NOTICE')).toBe('ENROLLMENT_NOTICE')
     expect(parseAgreementDoc('nope')).toBe('PRIVACY_POLICY')
     expect(parseAgreementDoc(undefined)).toBe('PRIVACY_POLICY')
   })
 
-  it('has the five documents of design assumption 22 by their stable names', () => {
+  it('lists the combined user agreement once', () => {
     expect(AGREEMENT_DOCS.map((doc) => AGREEMENT_DOCUMENTS[doc].title))
-      .toEqual(['隐私政策', '用户协议', '儿童个人信息保护规则', '平台交易协议', '报名须知与照片使用说明'])
+      .toEqual(['隐私政策', '用户协议', '儿童个人信息保护规则', '报名须知与照片使用说明'])
   })
 })
 

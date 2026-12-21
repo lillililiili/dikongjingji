@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.lowaltitude.inspection.application.reservation.PublishedReservationAgreements;
 import com.lowaltitude.inspection.account.application.AccountAddressService;
 import com.lowaltitude.inspection.account.application.AddressNotFoundException;
 import com.lowaltitude.inspection.account.application.AddressRegionView;
@@ -55,8 +56,17 @@ class MallTradeCheckoutConfigurationTest {
     private final MallInquiryService inquiries = mock(MallInquiryService.class);
     private final MallCatalogReadService catalog = mock(MallCatalogReadService.class);
     private final MallInventoryService inventory = mock(MallInventoryService.class);
+    private final PublishedReservationAgreements agreements =
+            mock(PublishedReservationAgreements.class);
     private final TradeCheckoutPort port = new MallTradeCheckoutConfiguration()
-            .mallTradeCheckout(carts, addresses, inquiries, catalog, inventory);
+            .mallTradeCheckout(carts, addresses, inquiries, catalog, inventory, agreements);
+
+    @Test
+    void verifiesTheActualBuyersCurrentUserAgreement() {
+        UUID buyer = UUID.randomUUID();
+        when(agreements.requireAcceptedVersion(buyer)).thenReturn("v2");
+        assertThat(port.requireAcceptedUserAgreement(buyer)).isEqualTo("v2");
+    }
 
     @Test
     void anExpressQuoteTakesTheAmountsAndLinesFromThePreviewAndTheChosenAddress() {
@@ -272,8 +282,8 @@ class MallTradeCheckoutConfigurationTest {
                 new MallMerchantView(MERCHANT, "示例无人机专卖店", MallMerchantKind.LOCAL_STORE),
                 List.of(
                         new CheckoutLineView(CART_A, OFFER_A, PRODUCT_A, "示例无人机", "标准版",
-                                new MallMediaView("https://img.example.com/a.png", "示例无人机"), 100_000, 1, 100_000),
-                        new CheckoutLineView(CART_B, OFFER_B, PRODUCT_B, "备用电池", "5000mAh", null, 20_000, 2, 40_000)),
+                                new MallMediaView("https://img.example.com/a.png", "示例无人机"), 100_000, 1, 100_000, true),
+                        new CheckoutLineView(CART_B, OFFER_B, PRODUCT_B, "备用电池", "5000mAh", null, 20_000, 2, 40_000, true)),
                 3,
                 "东营仓",
                 options,

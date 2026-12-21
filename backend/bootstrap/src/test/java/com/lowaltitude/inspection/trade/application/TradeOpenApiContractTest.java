@@ -143,7 +143,7 @@ class TradeOpenApiContractTest {
             "RefundRequest", TradeMerchantController.RefundRequest.class);
 
     private static final Map<String, List<String>> REQUEST_REQUIRED = Map.of(
-            "SubmitOrderRequest", List.of("cityCode", "deliveryMode", "expectedPayableMinor", "agreementAccepted"),
+            "SubmitOrderRequest", List.of("cityCode", "deliveryMode", "expectedPayableMinor"),
             "MerchantAccountRequest", List.of("subMchid", "active"),
             "LaunchPaymentRequest", List.of("channel"),
             "ShipOrderRequest", List.of("carrierName", "trackingNo"),
@@ -166,7 +166,7 @@ class TradeOpenApiContractTest {
         // 0.11.0：标价实物购买按供给预占可售数。
         // 0.12.0（2026-12-02）：退款到账回补库存、收回赠课、业务来源订单完结（接口不变）。
         // 0.12.1（2026-12-03）：普通商户直连模式，只加自检项 MODE。
-        assertThat(map(root.get("info")).get("version")).isEqualTo("0.12.1");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("0.13.0");
         Map<?, ?> report = map(map(map(root.get("components")).get("schemas")).get("Reconciliation"));
         assertThat(map(map(report.get("properties")).get("importedAt")).get("type"))
                 .isEqualTo(List.of("string", "null"));
@@ -506,7 +506,7 @@ class TradeOpenApiContractTest {
         assertThat(map(map(map(schemas.get("TradeAmounts")).get("properties")).get("currency")).get("const"))
                 .isEqualTo("CNY");
         assertThat(map(map(map(schemas.get("SubmitOrderRequest")).get("properties")).get("agreementAccepted"))
-                .get("const")).isEqualTo(true);
+                .get("deprecated")).isEqualTo(true);
         // 一期只有微信 App 支付；服务只认这一个渠道名。
         assertThat(enumOf("PaymentChannel")).containsExactly(TradePaymentService.WECHAT_APP);
         assertThat(map(map(map(schemas.get("WechatAppCall")).get("properties")).get("packageValue")).get("const"))
@@ -596,6 +596,7 @@ class TradeOpenApiContractTest {
                 // 买家取消已付款订单时，键用在了商家退款上也会冲突。
                 Map.entry(Error.IDEMPOTENCY_CONFLICT, List.of("POST /api/v1/trade/orders", cancel, REFUNDS)),
                 Map.entry(Error.AMOUNT_CHANGED, List.of("POST /api/v1/trade/orders")),
+                Map.entry(Error.RETURN_CONFIRMATION_REQUIRED, List.of("POST /api/v1/trade/orders")),
                 Map.entry(Error.ADDRESS_REQUIRED, List.of("POST /api/v1/trade/orders")),
                 Map.entry(Error.DELIVERY_UNAVAILABLE, List.of("POST /api/v1/trade/orders")),
                 Map.entry(Error.MERCHANT_PAYMENT_UNAVAILABLE, List.of("POST /api/v1/trade/orders")),

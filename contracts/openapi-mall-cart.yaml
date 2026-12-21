@@ -1,8 +1,9 @@
 openapi: 3.1.0
 info:
   title: Mall Cart API
-  version: 1.3.0
+  version: 1.4.0
   description: |-
+    1.4.0：确认订单商品行增加 noReasonReturn，仅限制退货的商品需要在本单单独确认。
     1.3.0：购物车和结算预览均读取供给的当前可售数，预览只做检查。客户提交交易订单时才预占，
     库存变化导致整单失败时保留购物车，以便客户重新选规格或调整数量。见 Trade API 0.11.0。
     1.2.1（2026-11-25）：购物车与结算预览使用商城目录相同的封面引用，开发种子可指向同源预览媒体。
@@ -614,6 +615,7 @@ components:
         - unitAmountMinor
         - quantity
         - subtotalMinor
+        - noReasonReturn
       properties:
         cartItemId:
           type:
@@ -646,6 +648,9 @@ components:
           type: integer
           minimum: 0
           description: unitAmountMinor × quantity
+        noReasonReturn:
+          type: boolean
+          description: 是否支持七天无理由退货，质量问题售后不受影响。
     DeliveryOption:
       type: object
       additionalProperties: false

@@ -21,7 +21,7 @@ const STATE = path.join(__dirname, '../../../.runtime/s6-rehearsal/07-restart-st
 // verify-restart 清理的是 prepare-restart 那一段建的数据：清理的时间下限要用那一段的开始时间（lib 载入时读 S6_SINCE）。
 if (PHASE === 'verify-restart') process.env.S6_SINCE = JSON.parse(fs.readFileSync(STATE, 'utf8')).since;
 const lib = require('./lib.cjs');
-const { BUYER, SINCE, REPO, call, fake, psql, login, key, offerId, waitFor, step, note, track, created, purge, purgeAndReport, runSmoke,
+const { BUYER, SINCE, REPO, call, fake, psql, login, acceptBuyerAgreements, key, offerId, waitFor, step, note, track, created, purge, purgeAndReport, runSmoke,
   loginOperator, removeLocalFiles, sqlText, done } = lib;
 const fx = require('./fixtures.cjs');
 
@@ -33,7 +33,7 @@ const one = (sql) => psql(sql);
 const notices = (target, code) => Number(one(`SELECT count(*) FROM notification_message WHERE target_id='${target}'${code ? ` AND event_code='${code}'` : ''}`));
 
 async function mallOrder(customer, addressId) {
-  const r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode: '370500', offerId: KIT, quantity: 1, deliveryMode: 'EXPRESS', addressId, expectedPayableMinor: PRICE, agreementAccepted: true } });
+  const r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode: '370500', offerId: KIT, quantity: 1, deliveryMode: 'EXPRESS', addressId, expectedPayableMinor: PRICE } });
   if (r.status !== 201) throw new Error(`下单失败 ${r.status} ${JSON.stringify(r.json)}`);
   track(r.json.orderId);
   await call('POST', `/api/v1/trade/orders/${r.json.orderId}/payments`, { token: customer, headers: { 'Idempotency-Key': key() }, body: { channel: 'WECHAT_APP' } });
@@ -48,6 +48,7 @@ const ledger = (orderId) => one(`SELECT o.status || '|' || o.paid_minor || '|' |
 async function replay() {
   const op = await loginOperator();
   const customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   const merchant = await login('dev-merchant');
   const addr = await call('POST', '/api/v1/account/addresses', { token: customer, body: { recipientName: '演练收货人', phone: '13800002026', cityCode: '370500', detail: '东营区 演练路 7 号', isDefault: false } });
   track(addr.json?.addressId);
@@ -124,6 +125,7 @@ async function replay() {
 
 async function prepareRestart() {
   const customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   const addr = await call('POST', '/api/v1/account/addresses', { token: customer, body: { recipientName: '演练收货人', phone: '13800002026', cityCode: '370500', detail: '东营区 演练路 8 号', isDefault: false } });
   track(addr.json?.addressId);
   const lost = await mallOrder(customer, addr.json.addressId);

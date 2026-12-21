@@ -105,6 +105,18 @@ async function login(name, pw = password) {
   return result.json.accessToken;
 }
 
+// 仅准备商城冒烟的开发买家。其他登录（包括非商城场景）不更改账号的协议记录。
+async function acceptBuyerAgreements(token) {
+  const path = '/api/v1/account/agreement-consent';
+  const current = await call('GET', path, { token });
+  if (current.status !== 200) throw new Error('测试库须先发布用户协议和隐私政策');
+  const { userAgreementVersion, privacyPolicyVersion, acceptedAt } = current.json;
+  if (!acceptedAt) {
+    const receipt = await call('PUT', path, { token, body: { userAgreementVersion, privacyPolicyVersion } });
+    if (!receipt.json?.acceptedAt) throw new Error('测试买家未能确认当前协议');
+  }
+}
+
 /** 删掉 dev-customer 名下的订单、地址，以及这些订单的支付、退款、回调和状态记录。 */
 /**
  * 删 dev-customer 名下的交易订单，连同指向这些订单的数据（S6-03）：交易站内信（交易物流，跳转目标是这张订单）和
@@ -164,6 +176,6 @@ function finish(cleanup) {
 
 module.exports = {
   BASE, FAKE, FAKE_DIR, BUYER, REPO, password,
-  offerId, check, call, fake, psql, login, cleanupBuyer, key, sleep, waitFor, finish,
+  offerId, check, call, fake, psql, login, acceptBuyerAgreements, cleanupBuyer, key, sleep, waitFor, finish,
   failures: () => failures,
 };

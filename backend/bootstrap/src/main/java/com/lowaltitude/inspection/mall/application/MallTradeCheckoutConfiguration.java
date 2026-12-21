@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import com.lowaltitude.inspection.account.application.AccountAddressService;
 import com.lowaltitude.inspection.account.application.AddressView;
+import com.lowaltitude.inspection.application.reservation.PublishedReservationAgreements;
 import com.lowaltitude.inspection.trade.application.TradeCheckoutPort;
 import com.lowaltitude.inspection.trade.application.TradeSourceListener;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -24,8 +25,13 @@ public class MallTradeCheckoutConfiguration {
     @Bean
     TradeCheckoutPort mallTradeCheckout(MallCartService carts, AccountAddressService addresses,
                                         MallInquiryService inquiries, MallCatalogReadService catalog,
-                                        MallInventoryService inventory) {
+                                        MallInventoryService inventory, PublishedReservationAgreements agreements) {
         return new TradeCheckoutPort() {
+            @Override
+            public String requireAcceptedUserAgreement(UUID accountId) {
+                return agreements.requireAcceptedVersion(accountId);
+            }
+
             @Override
             public CheckoutQuote quote(UUID accountId, CheckoutRequest request) {
                 if (request.inquiryQuoteId() == null) {

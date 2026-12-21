@@ -52,7 +52,7 @@ public final class TradeOrderController {
                         request.addressId(),
                         request.buyerNote(),
                         request.expectedPayableMinor(),
-                        request.agreementAccepted(),
+                        request.confirmedReturnRestrictionOfferIds(),
                         request.inquiryQuoteId()));
         return ResponseEntity.status(result.created() ? 201 : 200)
                 .eTag(Integer.toString(result.order().version()))
@@ -146,7 +146,8 @@ public final class TradeOrderController {
             UUID addressId,
             String buyerNote,
             Long expectedPayableMinor,
-            Boolean agreementAccepted,
+            Boolean agreementAccepted, // 接受旧请求格式，不能代替账号确认或本次退货限制确认。
+            List<UUID> confirmedReturnRestrictionOfferIds,
             UUID inquiryQuoteId
     ) {
     }

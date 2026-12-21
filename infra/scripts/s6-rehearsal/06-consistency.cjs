@@ -15,7 +15,7 @@
 //     node infra/scripts/s6-rehearsal/06-consistency.cjs
 // 跑完删掉全部演练数据、昨天的对账结果（只删本次导入的）并查残留。
 
-const { BUYER, SINCE, call, fake, psql, login, key, offerId, waitFor, step, note, track, purge, purgeAndReport, runSmoke,
+const { BUYER, SINCE, call, fake, psql, login, acceptBuyerAgreements, key, offerId, waitFor, step, note, track, purge, purgeAndReport, runSmoke,
   loginOperator, beijingDate, sqlText, done } = require('./lib.cjs');
 const { crossCheck } = require('./consistency.cjs');
 const fx = require('./fixtures.cjs');
@@ -99,6 +99,7 @@ async function main() {
   note('模拟微信已清空（/_control/reset），账单里只会有这一天的演练单');
   const op = await loginOperator();
   const customer = await login('dev-customer');
+  await acceptBuyerAgreements(customer);
   const merchant = await login('dev-merchant');
   const org = await fx.createOrg(op, { name: `S6对账${Date.now() % 100000}机构`, cityCode: '370500' });
   await fx.submitQualification(op, org.orgId);
@@ -113,7 +114,7 @@ async function main() {
   const addr = await call('POST', '/api/v1/account/addresses', { token: customer, body: { recipientName: '演练收货人', phone: '13800002026', cityCode: '370500', detail: '东营区 演练路 6 号', isDefault: false } });
   track(addr.json?.addressId);
   const mallOrder = async () => {
-    const r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode: '370500', offerId: KIT, quantity: 1, deliveryMode: 'EXPRESS', addressId: addr.json.addressId, expectedPayableMinor: PRICE, agreementAccepted: true } });
+    const r = await call('POST', '/api/v1/trade/orders', { token: customer, headers: { 'Idempotency-Key': key() }, body: { cityCode: '370500', offerId: KIT, quantity: 1, deliveryMode: 'EXPRESS', addressId: addr.json.addressId, expectedPayableMinor: PRICE } });
     return track(r.json.orderId);
   };
   const m1 = await mallOrder();
