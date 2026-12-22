@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Notification API
-  version: 1.9.0
+  version: 1.10.0
   description: >-
     The signed-in account's in-app notifications (docs/redesign/03-App实现任务计划.md §15.4).
     The live module (M20) was removed on 2026-12-15: LIVE_REMINDER and LIVE_ROOM stay in the enums only for notifications
@@ -26,7 +26,7 @@ info:
     one once paid; target ACTIVITY_ENROLLMENT), a paid sign-up's refund came back (ACTIVITY_REFUNDED; target
     ACTIVITY_ORDER), a venue booking succeeded (VENUE_BOOKED; target VENUE_BOOKING), a venue booking moved to
     another session (VENUE_RESCHEDULED; target VENUE_BOOKING). Each is written after the business transaction
-    commits, once per event (rental orders send none). The text carries only product, merchant, activity, venue
+    commits, once per event. Rental reminders and pickup confirmations use TRADE_LOGISTICS, target RENTAL_ORDER with the rental order id. The text carries only product, merchant, activity, venue
     and project names, people counts, session times and refund amounts: never an address, a phone number, a
     pickup or check-in code, or a participant's name. 1.4.0 (2026-11-20, docs/redesign/07-视频与直播实现计划.md §3,
     module M20 live, contracts/openapi-live.yaml) adds the category LIVE_REMINDER (直播提醒): a live room the account
@@ -450,7 +450,7 @@ components:
     NotificationTargetType:
       type: string
       enum: [INSPECTION_PLAN, INSPECTION_FULFILLMENT, INSPECTION_DELIVERY, DEMAND, CONVERSATION, TRADE_ORDER,
-             ACTIVITY_ENROLLMENT, ACTIVITY_ORDER, VENUE_BOOKING, LIVE_ROOM, SYSTEM_NOTICE, ACTIVITY_WAITLIST, PILOT_TASK]
+             ACTIVITY_ENROLLMENT, ACTIVITY_ORDER, VENUE_BOOKING, LIVE_ROOM, SYSTEM_NOTICE, ACTIVITY_WAITLIST, PILOT_TASK, RENTAL_ORDER]
       description: >-
         Where tapping the notification leads. INSPECTION_PLAN: id is the plan. INSPECTION_FULFILLMENT
         and INSPECTION_DELIVERY: id is the service order, subId the visit when the notification is
@@ -489,7 +489,7 @@ components:
           description: >-
             Stable code of what happened, for example INSPECTION_DELIVERY_PUBLISHED; for DEMAND_QUOTE it is
             DEMAND_QUOTE_RECEIVED or DEMAND_CLOSED_NO_QUOTES; for CUSTOMER_SERVICE it is SUPPORT_REPLIED or SUPPORT_RECEPTION_ENDED; for
-            TRADE_LOGISTICS it is TRADE_ORDER_SHIPPED, TRADE_ORDER_READY_FOR_PICKUP or TRADE_REFUND_SUCCEEDED; for
+            TRADE_LOGISTICS it is TRADE_ORDER_SHIPPED, TRADE_ORDER_READY_FOR_PICKUP, TRADE_REFUND_SUCCEEDED, RENTAL_RETURN_TWO_DAYS, RENTAL_RETURN_TOMORROW, RENTAL_RETURN_TODAY, RENTAL_RETURN_OVERDUE or RENTAL_PICKUP_CONFIRMED; for
             ACTIVITY_REMINDER it is ACTIVITY_ENROLLED, ACTIVITY_REFUNDED, VENUE_BOOKED or VENUE_RESCHEDULED; for
             LIVE_REMINDER it is LIVE_STARTED; for SYSTEM_NOTICE it is SYSTEM_NOTICE_PUBLISHED
         title:

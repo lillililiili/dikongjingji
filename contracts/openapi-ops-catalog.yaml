@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Catalog API"
-  version: "1.7.0"
+  version: "1.8.0"
   description: |-
+    1.8.0 在购买和询价供给中按商家、规格、城市设置赠课，可搜索该商家的已上架录播课。
     1.7.0 租赁供给可选直接租赁或询价租赁。直接租赁按天计价，必须设置可租总台数，交接费已包含在日租金内。
     1.6.0（2026-12-11）：支持删除已下架商品（DRAFT / OFFLINE）、已停用规格（DELETE …/skus/{skuId}，错误码 OPS_SKU_NOT_DELETABLE）
     与已停用供给（DELETE …/offers/{offerId}，错误码 OPS_OFFER_NOT_DELETABLE），采用软删除保留历史订单、询价与库存流水关联，
@@ -62,6 +63,31 @@ info:
 servers:
   - url: "/"
 paths:
+  /api/v1/ops/catalog/gift-courses:
+    get:
+      operationId: opsGiftCourseOptions
+      summary: 查询供给商家可赠送的已上架线上课，机构工作台只取登录机构
+      security:
+        - bearerAuth: []
+      parameters:
+        - {name: merchantId, in: query, required: true, schema: {type: string, format: uuid}}
+        - {name: keyword, in: query, schema: {type: string, maxLength: 40}}
+        - {name: page, in: query, schema: {type: integer, default: 1, minimum: 1}}
+      responses:
+        '200':
+          description: 按标题搜索，每页最多 20 项
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GiftCourse'
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/v1/ops/catalog/products:
     get:
       operationId: "listOpsProducts"
@@ -992,12 +1018,22 @@ components:
           $ref: "#/components/schemas/OpsSkuStatus"
         version:
           type: "integer"
+    GiftCourse:
+      type: object
+      additionalProperties: false
+      required: [courseId, title, priceAmountMinor, validityDays, listed]
+      properties:
+        courseId: {type: string, format: uuid}
+        title: {type: string}
+        priceAmountMinor: {type: [integer, 'null'], description: 单独售价分，空表示仅赠送}
+        validityDays: {type: [integer, 'null'], description: 空表示长期有效}
+        listed: {type: boolean, description: App 只返回已上架课程}
     OpsOffer:
       type: "object"
       additionalProperties: false
       required: [offerId, skuId, skuName, merchantId, merchantName, merchantKind, cityCode, cityName, priceAmountMinor,
                  priceUnit, rentalMode, stockQuantity, expressAvailable, shippingFeeMinor, pickupPoint, deliveryNote, shippingNote,
-                 fulfilledFrom, status, merchantCollecting, updatedAt, version]
+                 fulfilledFrom, status, merchantCollecting, updatedAt, version, giftCourses]
       properties:
         offerId:
           type: "string"
@@ -1025,6 +1061,11 @@ components:
           description: "分；询价为 null"
         priceUnit:
           $ref: "#/components/schemas/MallPriceUnit"
+        giftCourses:
+          type: array
+          description: 本供给附带的录播课，按配置顺序展示。老版本未返回时视为空。
+          items:
+            $ref: '#/components/schemas/GiftCourse'
         rentalMode:
           type: string
           enum: [INQUIRY, DIRECT]
@@ -1252,6 +1293,12 @@ components:
           description: "分（至少 1 分，即 0.01 元）；询价商品必须不填，购买和租赁启用前必须填"
         priceUnit:
           $ref: "#/components/schemas/MallPriceUnit"
+        giftCourseIds:
+          description: 本供给附带的已上架录播课 ID，仅限供给商家自有课程。租赁不支持。省略时新增为空、更新不变，空数组清除。
+          type: array
+          uniqueItems: true
+          maxItems: 10
+          items: {type: string, format: uuid}
         rentalMode:
           type: string
           enum: [INQUIRY, DIRECT]
@@ -1295,6 +1342,12 @@ components:
           maximum: 10000000000
         priceUnit:
           $ref: "#/components/schemas/MallPriceUnit"
+        giftCourseIds:
+          description: 本供给附带的已上架录播课 ID，仅限供给商家自有课程。租赁不支持。省略时新增为空、更新不变，空数组清除。
+          type: array
+          uniqueItems: true
+          maxItems: 10
+          items: {type: string, format: uuid}
         rentalMode:
           type: string
           enum: [INQUIRY, DIRECT]

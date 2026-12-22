@@ -1,0 +1,189 @@
+openapi: "3.1.0"
+info:
+  title: "Provider Workbench Pending API"
+  version: "1.1.0"
+  description: |-
+    1.0.0（2026-12-22）：商家与服务商工作台（PROVIDER_OPERATOR）全局待办计数接口，供顶栏铃铛「消息与待办」、左侧菜单数字角标、
+    新单到达轻提示以及机构工作台首页「待处理事项」看板统一读取。
+
+    租赁按北京时间归类，使用中且未来两天到期或预约取回、今日应取回、今日应到店、已过合同到期日分别统计。
+    取回以预约和合同中较早的日期为准。预约待确认是独立操作，可与归还待办并存。旧版汇总 rentalOrdersDueReturn 不重复加入新版角标。
+
+    口径与权限规则：
+    - 要求登录令牌具备 PROVIDER_OPERATOR 角色且绑定有效经营机构（organizationId），账号须在用；其他角色或未绑定机构返回 403 COMMON_FORBIDDEN。
+    - 所有计数严格按登录令牌中的 organizationId 隔离，从数据库实时现查，不缓存、不估算，处理完成后立即扣减。
+    - 仅统计当前球在商家/服务商脚下、需要本机构操作处理的事项；待客户付款、待客户确认、未到提醒阶段且没有预约的租赁订单及线下到场核销单不计入。
+    - 客户咨询未读消息数由工作台实时会话通道（openapi-support-realtime.yaml）同步，不在此接口重复统计。
+servers:
+  - url: "/"
+paths:
+  /api/v1/provider/workbench/pending:
+    get:
+      operationId: "getProviderWorkbenchPending"
+      summary: "本机构工作台待处理业务计数"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "本机构各项待处理业务数量"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderWorkbenchPending"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: "http"
+      scheme: "bearer"
+      bearerFormat: "JWT"
+  responses:
+    Unauthorized:
+      description: "未登录或登录已失效（COMMON_UNAUTHORIZED）"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Forbidden:
+      description: "不是在用的机构操作员账号（COMMON_FORBIDDEN）"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+  schemas:
+    ApiError:
+      type: "object"
+      additionalProperties: false
+      required: ["code", "message", "traceId"]
+      properties:
+        code:
+          type: "string"
+        message:
+          type: "string"
+        traceId:
+          type: "string"
+        details:
+          type: ["object", "null"]
+          additionalProperties: true
+    ProviderWorkbenchPending:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "mallOrdersToShip"
+        - "mallOrdersToPickup"
+        - "aftersalesPendingReview"
+        - "aftersalesReturnShipped"
+        - "mallInquiriesToQuote"
+        - "rentalOrdersToHandover"
+        - "rentalOrdersDueReturn"
+        - "rentalPickupRequests"
+        - "rentalUpcoming"
+        - "rentalCollectToday"
+        - "rentalStoreToday"
+        - "rentalOverdue"
+        - "rentalInquiriesToQuote"
+        - "inspectionAwaitingPlan"
+        - "inspectionInProgressTodo"
+        - "serviceOrdersAwaitingPlan"
+        - "serviceOrdersAwaitingStart"
+        - "serviceOrdersRework"
+        - "demandsToQuote"
+      properties:
+        mallOrdersToShip:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "商城快递订单已付款待发货（source = MALL, status = PAID, deliveryMode = EXPRESS）"
+        mallOrdersToPickup:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "商城自提订单已付款待到店核销（source = MALL, status = PAID, deliveryMode = PICKUP）"
+        aftersalesPendingReview:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "商城售后单待商家审核（status = PENDING_REVIEW）"
+        aftersalesReturnShipped:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "商城售后单买家已寄回待商家收货验货（status = RETURN_SHIPPED）"
+        mallInquiriesToQuote:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "受邀商城采购询价单在报价期内且本机构尚未报价或拒绝"
+        rentalOrdersToHandover:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "租赁订单已付租金待商家录入交接（status = AWAITING_HANDOVER）"
+        rentalOrdersDueReturn:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "租赁订单使用中且已到或超过合同结束日（北京时间 endDate <= 今日）待录入归还"
+        rentalPickupRequests:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 上门预约待确认，对应 returnTask REQUESTED
+        rentalUpcoming:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 租赁即将到期，对应 returnTask UPCOMING
+        rentalCollectToday:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 今日待取回，对应 returnTask COLLECT
+        rentalStoreToday:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 今日待到店归还，对应 returnTask STORE
+        rentalOverdue:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 租赁已过归还日，对应 returnTask OVERDUE
+        rentalInquiriesToQuote:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "询价租赁单在报价期内待报价（status = PENDING, quoteDeadline > now）"
+        inspectionAwaitingPlan:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "目录巡检预约待出方案（stage = AWAITING_PLAN）"
+        inspectionInProgressTodo:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "目录巡检预约在履约中存在待排期、客户改期申请待处理或退回整改的订单数"
+        serviceOrdersAwaitingPlan:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "通用服务订单待出方案（status = AWAITING_PLAN）"
+        serviceOrdersAwaitingStart:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "通用服务订单已付款待开工（status = AWAITING_START）"
+        serviceOrdersRework:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "通用服务订单客户退回待重新交付（status = REWORK）"
+        demandsToQuote:
+          type: "integer"
+          format: "int64"
+          minimum: 0
+          description: "客户定向邀请本机构、在报价期内且本机构尚未提交有效报价的需求单数"

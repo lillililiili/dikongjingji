@@ -46,6 +46,16 @@ public final class OpsCatalogController {
         this.actors = actors;
     }
 
+    @GetMapping("/api/v1/ops/catalog/gift-courses")
+    public List<MallGiftCourse> giftCourses(
+            Authentication authentication,
+            @RequestParam UUID merchantId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page) {
+        actors.operator(authentication);
+        return service.giftOptions(merchantId, keyword, page);
+    }
+
     @GetMapping(PRODUCTS)
     public OpsProductPageView products(
             Authentication authentication,
@@ -150,7 +160,7 @@ public final class OpsCatalogController {
                 new MallCatalogOpsService.OfferDraft(request.skuId(), request.merchantId(), request.merchantKind(),
                         request.cityCode(), request.priceAmountMinor(), request.priceUnit(), request.stockQuantity(),
                         request.expressAvailable(), request.shippingFeeMinor(), request.pickupPoint(),
-                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode()), operator);
+                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode(), request.giftCourseIds()), operator);
         return ResponseEntity.status(created.created() ? 201 : 200).body(created.detail());
     }
 
@@ -164,7 +174,7 @@ public final class OpsCatalogController {
         return service.updateOffer(productId, offerId, new MallCatalogOpsService.OfferDraft(null, null,
                 request.merchantKind(), request.cityCode(), request.priceAmountMinor(), request.priceUnit(),
                 request.stockQuantity(), request.expressAvailable(), request.shippingFeeMinor(), request.pickupPoint(),
-                request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode()), request.version(),
+                request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode(), request.giftCourseIds()), request.version(),
                 operator(authentication));
     }
 
@@ -229,13 +239,13 @@ public final class OpsCatalogController {
     record CreateOfferRequest(UUID skuId, UUID merchantId, String merchantKind, String cityCode, Long priceAmountMinor,
                               String priceUnit, Integer stockQuantity, Boolean expressAvailable, Long shippingFeeMinor,
                               String pickupPoint, String deliveryNote, String shippingNote, String fulfilledFrom,
-                              String rentalMode) {
+                              String rentalMode, List<UUID> giftCourseIds) {
     }
 
     record UpdateOfferRequest(String merchantKind, String cityCode, Long priceAmountMinor, String priceUnit,
                               Integer stockQuantity, Boolean expressAvailable, Long shippingFeeMinor,
                               String pickupPoint, String deliveryNote, String shippingNote, String fulfilledFrom,
-                              Integer version, String rentalMode) {
+                              Integer version, String rentalMode, List<UUID> giftCourseIds) {
     }
 
     /** action：ACTIVATE / DEACTIVATE。 */

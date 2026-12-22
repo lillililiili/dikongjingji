@@ -135,7 +135,7 @@ async function submitInquiry(
       offerId: DOG_OFFER,
       quantity: 1,
       startDate: beijingDay(3),
-      days: 5,
+      days: 4,
       handoverMode: 'DELIVERY',
       returnMode: 'COLLECT',
       addressId,
@@ -188,8 +188,9 @@ async function paidOrder(
   buyer: Session,
   merchant: Session,
   addressId: string,
+  returnMode: 'COLLECT' | 'DROP_OFF' = 'COLLECT',
 ): Promise<{ inquiryId: string; rentalOrderId: string; tradeOrderId: string }> {
-  const inquiry = await submitInquiry(request, buyer, addressId)
+  const inquiry = await submitInquiry(request, buyer, addressId, { returnMode })
   const quoted = await merchantQuotes(request, merchant, inquiry.inquiryId, DAILY)
   const confirmed = await request.post(`${API}/api/v1/rental-inquiries/${inquiry.inquiryId}/confirm`, {
     headers: { ...buyer.headers, 'If-Match': `"${quoted.version}"` },
@@ -294,11 +295,13 @@ test.describe('设备租赁', () => {
         }
       }
       await expect(page.getByTestId('mall-product-primary')).toHaveText('立即租赁')
+      await expect(page.getByTestId('mall-product-rental-steps')).toContainText('预留设备 30 分钟')
       await checkWidths('product')
       await page.getByTestId('mall-product-primary').click()
       const summary = page.getByTestId('direct-cost')
       await expect(summary).toContainText('可租 1 台')
       await expect(summary).toContainText('¥1,900')
+      await expect(page.getByTestId('rental-record-notice')).toContainText('24 小时')
       await expect(page.getByTestId('rental-place-value')).toHaveText(ADDRESS_DETAIL)
       await page.getByTestId('direct-agree').click()
       await page.getByTestId('rental-qty-plus').click()
@@ -337,6 +340,250 @@ test.describe('设备租赁', () => {
       await expect(page.getByTestId('rental-contract-quote')).toHaveCount(0)
       await checkWidths('contract')
     })
+  })
+
+  test('RENT-009 直租交接手动确认，签收单核验后自动确认归还并释放设备', async ({ request, page }) => {
+    test.skip(!process.env.DEV_OPERATOR_PASSWORD || !process.env.E2E_PG_DATABASE?.startsWith('inspection_e2e_'), '独立租赁测试库')
+    test.setTimeout(180000)
+    await withDirectOffer(request, async () => {
+      const times = { offerId: DOG_OFFER, startDate: beijingDay(3), days: 5, quantity: 1 }
+      const preview = async () => {
+        const response = await request.get(API + '/api/v1/rental-orders/direct-preview', { headers: buyer.headers, params: times })
+        await expect(response).toBeOK()
+        return response.json()
+      }
+      const { previewToken } = await preview()
+      const created = await request.post(API + '/api/v1/rental-orders/direct', {
+        headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() },
+        data: { ...times, addressId, handoverMode: 'DELIVERY', returnMode: 'COLLECT', agreed: true, previewToken },
+      })
+      await expect(created).toBeOK()
+      const { rentalOrderId: id, tradeOrderId } = await created.json()
+      const paid = await request.post(API + '/api/v1/trade/orders/' + tradeOrderId + '/payments', {
+        headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() }, data: { channel: 'WECHAT_APP' },
+      })
+      await expect(paid).toBeOK()
+      await fakeWechatPays(request, openPaymentNo(tradeOrderId))
+      await expect.poll(async () => (await readOrder(request, buyer, id)).status).toBe('AWAITING_HANDOVER')
+      const recordUrl = API + '/api/v1/provider/rental-orders/' + id
+      const customerUrl = API + '/api/v1/rental-orders/' + id
+      const recorded = await request.post(recordUrl + '/handover', { headers: merchant.headers, data: { note: '交接完好' } })
+      await expect(recorded).toBeOK()
+      const handover = (await recorded.json()).handoverRecord
+      expect(handover.autoConfirmAt).toBeNull()
+      const active = await request.post(customerUrl + '/handover-confirmation?revision=' + handover.revision, { headers: buyer.headers })
+      await expect(active).toBeOK()
+      expect((await active.json()).rentStartedAt).toBe(handover.occurredAt)
+      const pickup = await request.post(customerUrl + '/return-appointments', {
+        headers: buyer.headers, data: { pickupAt: beijingDay(1) + 'T14:00:00+08:00' },
+      })
+      await expect(pickup).toBeOK()
+      const appointment = (await pickup.json()).returnPlan.appointment
+      await expect(await request.post(recordUrl + '/return-appointments/' + appointment.appointmentId + '/confirm',
+        { headers: merchant.headers })).toBeOK()
+      expect((await preview()).availableQuantity).toBe(0)
+      await page.setContent('<h2>本地直租归还签收测试</h2><p>设备、配件归还记录</p>')
+      const image = await page.screenshot({ clip: { x: 0, y: 0, width: 310, height: 130 } })
+      const data = { note: '如数收回', proof: 'data:image/png;base64,' + image.toString('base64') }
+      const submitted = await request.post(recordUrl + '/return', { headers: merchant.headers, data })
+      await expect(submitted).toBeOK()
+      const back = (await submitted.json()).returnRecord
+      expect(back.reviewState).toBe('PENDING')
+      expect((await preview()).availableQuantity).toBe(0)
+      const auth = await request.post(API + '/api/v1/auth/login', {
+        data: { loginName: 'dev-operator', password: process.env.DEV_OPERATOR_PASSWORD },
+      })
+      await expect(auth).toBeOK()
+      const review = API + '/api/v1/ops/rental-records/' + id + '/' + back.revision + '/review'
+      const approval = { decision: 'VERIFY', reason: '核实归还单' }
+      expect((await request.post(review, { headers: merchant.headers, data: approval })).status()).toBe(403)
+      const checked = await request.post(review, {
+        headers: { Authorization: 'Bearer ' + (await auth.json()).accessToken }, data: approval,
+      })
+      await expect(checked).toBeOK()
+      expect(psql(`UPDATE rental_record SET recorded_at = now() - interval '25 hours', version=version+1
+        WHERE order_id='${id}' AND revision='${back.revision}' AND review_state='VERIFIED' RETURNING kind;`)).toBe('RETURN')
+      await expect.poll(async () => (await readOrder(request, buyer, id)).status, { timeout: 85000, intervals: [2000, 4000] }).toBe('ENDED')
+      const ended = await (await request.get(customerUrl, { headers: buyer.headers })).json()
+      expect(ended.returnRecord.confirmedVia).toBe('AUTO')
+      expect(ended.endedAt).toBe(back.occurredAt)
+      expect((await preview()).availableQuantity).toBe(1)
+      expect(psql(`SELECT count(*) FROM rental_event WHERE order_id='${id}' AND event_type='RETURN_CONFIRMED'`)).toBe('1')
+    })
+  })
+
+  test('RENT-010 询价提前预约、商家确认、站内信跳回订单、按时预约未取回和到店归还', async ({ request, page, browser }, info) => {
+    test.skip(!process.env.E2E_PG_DATABASE?.startsWith('inspection_e2e_'), '仅隔离数据库')
+    test.setTimeout(210_000)
+    const ordersUrl = API + '/api/v1/rental-orders/'
+    const merchantUrl = API + '/api/v1/provider/rental-orders'
+    const device = { platform: 'ANDROID', pushClientId: 'rental-e2e-' + randomUUID() }
+    const devices = API + '/api/v1/notifications/push-devices'
+    const activeOrder = async (mode: 'COLLECT' | 'DROP_OFF') => {
+      const { rentalOrderId: id } = await paidOrder(request, buyer, merchant, addressId, mode)
+      await merchantPost(request, merchant, 'rental-orders/' + id + '/handover', { note: '交接完好' })
+      await expect(await request.post(ordersUrl + id + '/handover-confirmation', { headers: buyer.headers })).toBeOK()
+      return id
+    }
+    const tasks = async (returnTask: string) => {
+      const res = await request.get(merchantUrl, { headers: merchant.headers, params: { returnTask, size: 50 } })
+      await expect(res).toBeOK()
+      return (await res.json()).items.map((item: { rentalOrderId: string }) => item.rentalOrderId)
+    }
+    const shiftEnd = (id: string, offset: number) => {
+      const end = beijingDay(offset)
+      expect(psql(`UPDATE rental_contract SET end_date='${end}',start_date=DATE '${end}'-days+1
+        WHERE order_id='${id}' RETURNING order_id`)).toBe(id)
+    }
+    const desk = await browser.newPage({ viewport: { width: 1366, height: 950 } })
+    await expect(await request.put(devices, { headers: buyer.headers, data: device })).toBeOK()
+    try {
+      const id = await activeOrder('COLLECT')
+      const url = ordersUrl + id
+      const visit = '/#/pages/rental/order?rentalOrderId=' + id
+      const book = (pickupAt: string, previousId?: string) => request.post(url + '/return-appointments',
+        { headers: buyer.headers, data: { pickupAt, previousId } })
+      const confirm = (ref: string) => request.post(merchantUrl + '/' + id + '/return-appointments/' + ref + '/confirm',
+        { headers: merchant.headers })
+      const countEvent = (event: string) => psql(`SELECT count(*) FROM notification_message
+        WHERE target_id='${id}' AND target_type='RENTAL_ORDER' AND event_code='${event}'`)
+      await signIn(page, buyer)
+      await page.setViewportSize({ width: 375, height: 820 })
+      await page.goto(visit)
+      await page.getByTestId('pickup-open').click()
+      await page.getByTestId('pickup-submit').click()
+      await expect(page.getByTestId('rental-return-plan')).toContainText('请选择上门日期和时间')
+      await expect(page.getByTestId('rental-return-plan')).toContainText('138****2026')
+      await page.getByTestId('pickup-time').click()
+      await page.locator('.uni-picker-toggle .uni-picker-action-confirm').click()
+      await expect(page.getByTestId('pickup-time')).toContainText('15:00')
+      await expect(page.locator('.uni-picker-mask:visible')).toHaveCount(0)
+      for (const width of [320, 375, 430]) {
+        await page.setViewportSize({ width, height: 820 })
+        await assertNoHorizontalOverflow(page)
+        await page.getByTestId('rental-return-plan').screenshot({ path: info.outputPath('pickup-' + width + '.png') })
+      }
+      const posted = page.waitForResponse(r => r.url().endsWith('/return-appointments') && r.request().method() === 'POST')
+      await page.getByTestId('pickup-submit').click()
+      const saved = await posted
+      expect(saved.status(), await saved.text()).toBe(200)
+      const first = await saved.json()
+      await expect(page.getByTestId('rental-pickup-status')).toContainText('待商家确认')
+      const original = first.returnPlan.appointment
+      expect((await book(beijingDay(10) + 'T15:00:00+08:00', original.appointmentId)).status()).toBe(400)
+      const newTime = beijingDay(1) + 'T15:00:00+08:00'
+      const revised = await book(newTime, original.appointmentId)
+      await expect(revised).toBeOK()
+      const current = (await revised.json()).returnPlan.appointment
+      expect(current.firstRequestedAt).toBe(original.requestedAt)
+      expect(current.appointmentId).not.toBe(original.appointmentId)
+      const stale = await confirm(original.appointmentId)
+      expect(stale.status()).toBe(412)
+      expect((await stale.json()).code).toBe('RENTAL_VERSION_CONFLICT')
+      expect((await (await book(newTime, original.appointmentId)).json()).returnPlan.appointment).toEqual(current)
+      expect(await tasks('REQUESTED')).toContain(id)
+      expect(await tasks('UPCOMING')).toContain(id)
+      await desk.goto(testAdmin + '/login')
+      await desk.getByLabel('用户名').fill(MERCHANT)
+      await desk.locator('input[autocomplete=current-password]').fill(devPassword())
+      await desk.locator('form').getByRole('button', { name: '登录' }).click()
+      const card = desk.getByTestId('provider-todo-rentalPickupRequests')
+      await expect(card).toContainText(/预约待确认.*[1-9]/)
+      await card.click()
+      const line = desk.getByRole('row').filter({ hasText: first.contract.contractNo }).filter({ hasText: '预约待确认' })
+      await expect(line).toBeVisible()
+      await desk.screenshot({ path: info.outputPath('returns.png'), animations: 'disabled' })
+      await line.getByRole('button', { name: '查看' }).click()
+      await expect(desk.getByTestId('merchant-return-plan')).toContainText('客户预约')
+      await desk.getByTestId('merchant-return-plan').screenshot({ path: info.outputPath('merchant.png') })
+      await desk.getByRole('button', { name: '确认上门时间' }).click()
+      await desk.locator('.el-message-box').getByRole('button', { name: '确认上门', exact: true }).click()
+      await expect(desk.getByTestId('merchant-return-plan')).toContainText('商家已确认')
+      await expect(await confirm(current.appointmentId)).toBeOK()
+      expect(countEvent('RENTAL_PICKUP_CONFIRMED')).toBe('1')
+      expect(await tasks('REQUESTED')).not.toContain(id)
+      await page.goto('/#/pages/message/index')
+      const notice = page.locator('.message-center__item').filter({ hasText: '商家已确认上门取回' }).first()
+      await expect(notice).toBeVisible()
+      await notice.click()
+      await expect(page).toHaveURL(new RegExp(id))
+      await expect(page.getByTestId('rental-pickup-status')).toContainText('已确认上门')
+
+      const store = await activeOrder('DROP_OFF')
+      shiftEnd(store, 0)
+      shiftEnd(id, 0)
+      expect(await tasks('COLLECT')).toContain(id)
+      expect(await tasks('STORE')).toContain(store)
+      expect(await tasks('COLLECT')).not.toContain(store)
+      expect((await request.post(ordersUrl + store + '/return-appointments', {
+        headers: buyer.headers, data: { pickupAt: newTime },
+      })).status()).toBe(409)
+      await page.goto('/#/pages/rental/order?rentalOrderId=' + store)
+      // 只改变 H5 的 hash 参数不会重新触发 uni-app 的 onLoad，用独立深链接重新进入。
+      await page.reload()
+      await expect(page.getByTestId('rental-store-chat')).toBeVisible()
+      await expect(page.getByTestId('pickup-open')).toHaveCount(0)
+      await merchantPost(request, merchant, 'rental-orders/' + store + '/return', { note: '到店归还' })
+      expect(await tasks('STORE')).not.toContain(store)
+      // 仅隔离单模拟商家未按当天预约上门。保留真实的定时扫描与站内信、开发推送投递。
+      shiftEnd(id, -1)
+      psql(`UPDATE rental_return_appointment SET requested_at=now()-interval '3 days',
+        pickup_at=now()-interval '1 day',confirmed_at=now()-interval '2 days'
+        WHERE order_id='${id}' AND superseded_at IS NULL`)
+      expect(await tasks('OVERDUE')).toContain(id)
+      await page.goto(visit)
+      await page.reload()
+      await expect(page.getByTestId('rental-return-plan')).toContainText('你已按时预约')
+      await expect(page.getByTestId('rental-pickup-status')).toContainText('已过预约时间')
+      await expect(page.getByTestId('pickup-open')).toContainText('重新预约归还')
+      if (new Date(Date.now() + 8 * 3600000).getUTCHours() >= 9) {
+        // 同一轮检查直达不同阶段的短租订单，不能补发已过阶段，也不能给已录入归还的门店单再发提醒。
+        const inTwoDays = await activeOrder('COLLECT')
+        const tomorrow = await activeOrder('DROP_OFF')
+        const today = await activeOrder('COLLECT')
+        const storeNotices = () => psql(`SELECT count(*) FROM notification_message WHERE target_id='${store}'`)
+        const before = storeNotices()
+        shiftEnd(inTwoDays, 2)
+        shiftEnd(tomorrow, 1)
+        // 时间已过去的预约不能在「待确认」里要求商家确认，仍应保留当天待取回任务。
+        const missed = await request.post(ordersUrl + today + '/return-appointments', {
+          headers: buyer.headers, data: { pickupAt: newTime },
+        })
+        await expect(missed).toBeOK()
+        const missedId = (await missed.json()).returnPlan.appointment.appointmentId
+        psql(`UPDATE rental_return_appointment SET requested_at=now()-interval '1 hour',
+          pickup_at=now()-interval '1 minute' WHERE id='${missedId}'`)
+        shiftEnd(today, 0)
+        expect(await tasks('REQUESTED')).not.toContain(today)
+        expect(await tasks('COLLECT')).toContain(today)
+        expect((await request.post(merchantUrl + '/' + today + '/return-appointments/' + missedId + '/confirm',
+          { headers: merchant.headers })).status()).toBe(409)
+        await expect.poll(() => psql(`SELECT string_agg(event_code,',' ORDER BY event_code) FROM notification_message
+          WHERE target_type='RENTAL_ORDER' AND target_id IN ('${inTwoDays}','${tomorrow}','${today}')`),
+        { timeout: 85_000, intervals: [2500, 4000] }).toBe('RENTAL_RETURN_TODAY,RENTAL_RETURN_TOMORROW,RENTAL_RETURN_TWO_DAYS')
+        expect(countEvent('RENTAL_RETURN_OVERDUE')).toBe('1')
+        expect(storeNotices()).toBe(before)
+        await expect.poll(() => psql(`SELECT count(*) FROM notification_push_fake_delivery
+          WHERE target_id='${id}' AND title LIKE '已过归还日%' AND target_type='RENTAL_ORDER'`)).not.toBe('0')
+        await page.goto('/#/pages/message/index')
+        await expect(page.locator('.message-center__item').filter({ hasText: '请核实取回进度' }).first()).toBeVisible()
+        await page.screenshot({ path: info.outputPath('reminder.png') })
+      }
+      const again = await book(newTime, current.appointmentId)
+      await expect(again).toBeOK()
+      const reopened = (await again.json()).returnPlan.appointment
+      expect(reopened.appointmentId).not.toBe(current.appointmentId)
+      expect(reopened.requestedOnTime).toBe(true)
+      expect(reopened.confirmedAt).toBeNull()
+      expect(await tasks('REQUESTED')).toContain(id)
+      await expect(await confirm(reopened.appointmentId)).toBeOK()
+      await merchantPost(request, merchant, 'rental-orders/' + id + '/return', { note: '上门取回' })
+      expect(await tasks('OVERDUE')).not.toContain(id)
+      expect((await book(newTime)).status()).toBe(409)
+    } finally {
+      await desk.close()
+      await request.post(devices + '/unregister', { headers: buyer.headers, data: device })
+    }
   })
 
   test('RENT-007 直接租赁并发抢最后一台、重复提交、取消释放和询价隔离', async ({ request }) => {
@@ -385,6 +632,7 @@ test.describe('设备租赁', () => {
     await expect(page.getByTestId('mall-product-name')).toHaveText(productName)
     await page.getByTestId(`mall-offer-${DOG_OFFER}`).click()
     await expect(page.getByTestId('mall-product-primary')).toHaveText('租赁询价')
+    await expect(page.getByTestId('mall-product-rental-steps')).toContainText('所选日期能否提供足够的设备')
     await page.getByTestId('mall-product-primary').click()
 
     // 填写租赁询价单：设备、台数、起租日和天数、参考租金、地点、交接和归还、身份、说明。
@@ -449,8 +697,9 @@ test.describe('设备租赁', () => {
     await expect(page.getByTestId('rental-quote-line-fee-送达与取回')).toContainText('含')
     await expect(page.getByTestId('rental-quote-line-fee-保险')).toContainText('¥50')
     await expect(page.getByTestId('rental-quote-total')).toHaveText('¥1,570')
-    await expect(page.getByTestId('rental-quote-schedule')).toHaveText('档期可用')
+    await expect(page.getByTestId('rental-quote-schedule')).toHaveText('可以出租')
     await expect(page.getByTestId('rental-quote-terms')).toContainText('当前不在线收取')
+    await expect(page.getByTestId('rental-record-notice')).toContainText('24 小时')
     await expect(page.getByTestId('rental-quote-pay-state')).toHaveText('合同确认后一次付清')
     await expect(confirmOff(page)).toHaveText('确认合同并支付 ¥1,570')
 
@@ -513,7 +762,7 @@ test.describe('设备租赁', () => {
     await expect(page.getByTestId('rental-order-handover-tag')).toHaveText('待你确认')
     await expect(page.getByTestId('rental-order-handover')).toContainText('编号 DOG-0118')
     await page.getByTestId('rental-order-action').click()
-    await expect(page.getByTestId('rental-confirm')).toContainText('确认后开始计租')
+    await expect(page.getByTestId('rental-confirm')).toContainText('确认后从以上交接时间起计租')
     await expect(page.getByTestId('rental-confirm-rows')).toContainText('编号 DOG-0118')
     await page.getByTestId('rental-confirm-go').click()
     await expect(order).toHaveAttribute('data-status', 'IN_USE')
@@ -576,13 +825,13 @@ test.describe('设备租赁', () => {
     await expect(page.getByTestId('rental-inquiry-name')).toHaveText(productName)
     await expect(page.getByTestId('rental-inquiry-merchant')).toHaveText('出租方 示例机器人商家')
 
-    // 报价单上关闭（有报价时说明档期不再保留）。
+    // 关闭询价后原报价失效。
     const quoted = await submitInquiry(request, buyer, addressId)
     await merchantQuotes(request, merchant, quoted.inquiryId, DAILY)
     await page.goto(`/?n=quoted#/pages/rental/quote?inquiryId=${quoted.inquiryId}`)
     await expect(page.getByTestId('rental-quote')).toHaveAttribute('data-frame', 'OPEN')
     await page.getByTestId('rental-quote-close').click()
-    await expect(page.getByTestId('rental-confirm')).toContainText('关闭后这份报价失效，商家不再为你保留档期。')
+    await expect(page.getByTestId('rental-confirm')).toContainText('关闭后这份报价失效。如需租用，请重新询价。')
     await page.getByTestId('rental-confirm-keep').click()
     await expect(page.getByTestId('rental-confirm')).toHaveCount(0)
     await page.getByTestId('rental-quote-close').click()

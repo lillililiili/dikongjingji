@@ -306,6 +306,7 @@ public class TradeOrderService {
                 now);
         mapper.insertTransition(orderId, null, TradeOrderStatus.PENDING_PAYMENT.name(), "SUBMIT", buyerId, now);
         checkout.orderPlaced(buyerId, request, orderId, quote.lines());
+        completions.placed(orderId);
         if (!normalized.cartItemIds().isEmpty()) {
             checkout.removeCartLines(buyerId, normalized.cartItemIds());
         }

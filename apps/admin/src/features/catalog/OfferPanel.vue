@@ -131,6 +131,16 @@ async function remove(offer: OpsOffer): Promise<void> {
         <div v-if="(row as OpsOffer).pickupPoint" class="sub">自提：{{ (row as OpsOffer).pickupPoint }}</div>
       </template>
     </el-table-column>
+    <el-table-column v-if="detail.product.saleMode !== 'RENT'" label="赠送课程" min-width="150">
+      <template #default="{ row }">
+        <template v-if="row.giftCourses?.length">
+          <div v-for="course in row.giftCourses" :key="course.courseId">
+            {{ course.title }}<el-tag v-if="!course.listed" type="warning" size="small">已下架</el-tag>
+          </div>
+        </template>
+        <span v-else>—</span>
+      </template>
+    </el-table-column>
     <el-table-column label="状态" width="80">
       <template #default="{ row }">
         <el-tag :type="(row as OpsOffer).status === 'ACTIVE' ? 'success' : 'info'">

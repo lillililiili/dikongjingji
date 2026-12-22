@@ -44,7 +44,7 @@ public final class MallOpsViews {
                                MallPriceUnit priceUnit, Integer stockQuantity, boolean expressAvailable,
                                long shippingFeeMinor, String pickupPoint, String deliveryNote, String shippingNote,
                                String fulfilledFrom, OpsOfferStatus status, boolean merchantCollecting,
-                               OffsetDateTime updatedAt, int version, String rentalMode) {
+                               OffsetDateTime updatedAt, int version, String rentalMode, List<MallGiftCourse> giftCourses) {
     }
 
     public record OpsProductDetailView(OpsProductView product, List<String> sellingPoints, List<OpsSpecView> specs,

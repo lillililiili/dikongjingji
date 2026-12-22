@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Merchant Catalog API"
-  version: "1.5.0"
+  version: "1.6.0"
   description: |-
+    1.6.0 赠课只允许在本机构供给中绑定本机构的已上架录播课。
     租赁供给的 rentalMode 与平台供给共用，支持直接租赁和询价租赁。
     1.4.0（2026-12-11）：商家可删除本机构草稿或已下架商品、已停用规格（DELETE …/skus/{skuId}）及已停用供给（DELETE …/offers/{offerId}），
     采用软删除保留历史订单与报价记录，仅拦截在架/启用状态及未完结业务。
@@ -31,6 +32,30 @@ info:
 servers:
   - url: "/"
 paths:
+  /api/v1/provider/catalog/gift-courses:
+    get:
+      operationId: providerGiftCourseOptions
+      summary: 查询供给商家可赠送的已上架线上课，机构工作台只取登录机构
+      security:
+        - bearerAuth: []
+      parameters:
+        - {name: keyword, in: query, schema: {type: string, maxLength: 40}}
+        - {name: page, in: query, schema: {type: integer, default: 1, minimum: 1}}
+      responses:
+        '200':
+          description: 按标题搜索，每页最多 20 项
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: 'openapi-ops-catalog.yaml#/components/schemas/GiftCourse'
+        "400":
+          $ref: "openapi-ops-catalog.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "openapi-ops-catalog.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "openapi-ops-catalog.yaml#/components/responses/Forbidden"
   /api/v1/provider/catalog/products:
     get:
       operationId: "listMerchantProducts"

@@ -101,10 +101,9 @@ describe('商家工作台五类供给接口与核销', () => {
     expect(venueRulesFor(true).operatorId).toBeUndefined()
     expect(await firstError(venueRulesFor(false).operatorId!, '')).toBe('请填写运营机构')
 
-    const courseCreate = emptyCreateForm()
-    expect(createRules(() => courseCreate, true).organizationId).toBeUndefined()
-    expect(courseRules('ONLINE', () => null, true).organizationId).toBeUndefined()
-    expect(await firstError(rulesOf(courseRules('ONLINE', () => null, false), 'organizationId'), '')).toBe('请填写开课机构')
+    expect(createRules(true).organizationId).toBeUndefined()
+    expect(courseRules(() => null, true).organizationId).toBeUndefined()
+    expect(await firstError(rulesOf(courseRules(() => null, false), 'organizationId'), '')).toBe('请填写开课机构')
 
     expect(serviceRulesFor(true).providerId).toBeUndefined()
     expect(proServiceRulesFor(true).providerId).toBeUndefined()

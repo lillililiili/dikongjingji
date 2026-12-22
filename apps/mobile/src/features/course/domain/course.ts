@@ -1,10 +1,6 @@
-// Course (S5-5, contracts/openapi-course.yaml 1.0.0). Only recorded online courses are sold here;
-// an offline class is a card that leads to its activity (M09), where sign-up and payment happen.
-
-export type CourseMode = 'ONLINE' | 'OFFLINE'
+// 录播课程。见 contracts/openapi-course.yaml。
 export type CourseTopic = 'DRONE' | 'ROBOT' | 'PROGRAMMING' | 'CERTIFICATE'
 export type CourseSort = 'DEFAULT' | 'PRICE_ASC' | 'PRICE_DESC'
-export type CoursePriceMode = 'FIXED' | 'FREE' | 'INQUIRY'
 export type CourseEnrollmentStatus = 'PENDING_PAYMENT' | 'ACTIVE' | 'EXPIRED' | 'CLOSED' | 'REFUNDED'
 export type CourseEnrollmentSource = 'PURCHASE' | 'BUNDLE'
 export type CourseEnrollmentBucket = 'ALL' | 'LEARNING' | 'FINISHED'
@@ -22,21 +18,18 @@ export interface CourseImage {
 }
 
 export interface CoursePrice {
-  mode: CoursePriceMode
-  amountMinor: number | null
+  mode: 'FIXED'
+  amountMinor: number
 }
 
 export interface CourseCard {
   courseId: string
-  mode: CourseMode
+  mode: 'ONLINE'
   topic: CourseTopic
   title: string
   coverImage: CourseImage | null
   price: CoursePrice
   lessonCount: number | null
-  scheduleLabel: string | null
-  activityId: string | null
-  cityCode: string | null
 }
 
 export interface CourseCardQuery {

@@ -23,6 +23,7 @@ import {
   type OpsOffer,
   type OpsProductDetail,
 } from './catalog-api'
+import OfferGiftCourses from './OfferGiftCourses.vue'
 import { offerRules, priceProblem } from './catalog-rules'
 import { emptyOfferForm, offerFormFrom, toOfferDraft, type OfferForm } from './offer-form'
 
@@ -49,9 +50,16 @@ const merchants = shallowRef<OpsMerchantAccount[]>([])
 const merchantsLoading = ref(false)
 const submitting = ref(false)
 const stale = ref(false)
+const giftsOn = ref(false)
+const giftIds = ref<string[]>([])
+function resetGifts(): void {
+  giftsOn.value = false
+  giftIds.value = []
+}
 let idempotencyKey = newIdempotencyKey()
 
 const saleMode = computed(() => props.detail.product.saleMode)
+const missingGifts = computed(() => saleMode.value !== 'RENT' && giftsOn.value && !giftIds.value.length)
 const direct = computed(() => saleMode.value === 'RENT' && form.rentalMode === 'DIRECT')
 function changeRentalMode(): void {
   if (direct.value) {
@@ -77,6 +85,8 @@ watch(() => props.target, (target) => {
   if (target === 'new' && ownerLocked.value && ownerMerchantId.value) {
     form.merchantId = ownerMerchantId.value
   }
+  giftIds.value = (editing.value?.giftCourses ?? []).map((c) => c.courseId)
+  giftsOn.value = giftIds.value.length > 0
   formRef.value?.clearValidate()
   if (target === 'new' && !props.merchant && !ownerLocked.value) void searchMerchants('')
 }, { immediate: true })
@@ -100,9 +110,10 @@ async function searchMerchants(keyword: string): Promise<void> {
 }
 
 async function submit(): Promise<void> {
-  if (!formRef.value || submitting.value || stale.value) return
+  if (!formRef.value || submitting.value || stale.value || missingGifts.value) return
   if (!(await formRef.value.validate().catch(() => false))) return
   const draft = toOfferDraft(form, saleMode.value)
+  if (saleMode.value !== 'RENT') draft.giftCourseIds = giftsOn.value ? [...giftIds.value] : []
   const productId = props.detail.product.productId
   const current = editing.value
   const priceChanged = current !== null && current.priceAmountMinor !== draft.priceAmountMinor
@@ -175,7 +186,7 @@ const pricePreview = computed(() => {
       </el-form-item>
       <el-form-item v-if="!merchant" label="商家" prop="merchantId">
         <template v-if="creating && !ownerLocked">
-          <el-select v-model="form.merchantId" filterable remote :remote-method="searchMerchants"
+          <el-select v-model="form.merchantId" @change="resetGifts" filterable remote :remote-method="searchMerchants"
                      :loading="merchantsLoading" placeholder="输入机构名称或编码搜索" style="width: 100%">
             <el-option v-for="merchant in merchants" :key="merchant.organizationId" :value="merchant.organizationId"
                        :label="merchant.organizationName">
@@ -232,6 +243,17 @@ const pricePreview = computed(() => {
         <span v-if="direct" class="field-hint">填本规格可出租的全部台数，系统按日期扣除已预订的台数。填 0 暂停新预订。</span>
         <span v-else class="field-hint">{{ saleMode === 'BUY' ? '填写此供给当前仍可下单的件数。待付款订单已占用的数量不计入，订单未付款关闭时会释放。' : '填写此供给当前可售的件数。' }}留空表示不限，0 表示缺货。</span>
       </el-form-item>
+      <el-form-item v-if="saleMode !== 'RENT'" label="赠送课程">
+        <el-switch v-model="giftsOn" :disabled="!merchant && !form.merchantId"
+                   aria-label="赠送课程" data-testid="offer-gifts" />
+        <span v-if="!merchant && !form.merchantId" class="field-hint">请先选择商家</span>
+        <span v-else-if="!giftsOn && editing?.giftCourses?.length" class="field-hint">
+          保存后新订单不再赠课，已下单的客户不受影响。
+        </span>
+        <OfferGiftCourses v-if="giftsOn" :key="editing?.offerId ?? form.merchantId"
+                          v-model="giftIds" :api="api" :merchant-id="form.merchantId"
+                          :initial="editing?.giftCourses ?? []" />
+      </el-form-item>
       <el-form-item :label="direct ? '交接方式' : '配送'">
         <el-checkbox v-model="form.expressAvailable">{{ direct ? '商家送达和取回' : '能快递' }}</el-checkbox>
         <span v-if="direct" class="field-hint">填写自提点后也支持到店自提和归还。</span>
@@ -257,7 +279,7 @@ const pricePreview = computed(() => {
     </el-form>
     <template #footer>
       <el-button @click="emit('close')">取消</el-button>
-      <el-button type="primary" :loading="submitting" :disabled="stale" @click="submit">保存</el-button>
+      <el-button type="primary" :loading="submitting" :disabled="stale || missingGifts" @click="submit">保存</el-button>
     </template>
   </el-dialog>
 </template>

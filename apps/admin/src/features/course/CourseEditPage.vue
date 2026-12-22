@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 课程详情：基本资料（线上课、线下班的字段不同）、目录（只有线上课）、上架 / 下架。
+ * 录播课详情、目录和上下架。
  * 资料和目录各自整份保存，都带页面读到的 version；别人刚改过（OPS_VERSION_CONFLICT）时提示刷新。
  * 上架前按详情的 listMissing 列出还差什么并禁用按钮；后端回 OPS_PUBLISH_INCOMPLETE 时把 details.missing 翻成中文。
  */
@@ -17,10 +17,8 @@ import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
 
-import ActivitySelect from './components/ActivitySelect.vue'
 import OrganizationSelect from './components/OrganizationSelect.vue'
 import ParagraphListEditor from './components/ParagraphListEditor.vue'
-import ProductMultiSelect from './components/ProductMultiSelect.vue'
 import CourseOutlineEditor from './CourseOutlineEditor.vue'
 import {
   canList,
@@ -30,7 +28,6 @@ import {
   labelOf,
   LIMITS,
   listMissingText,
-  MODE_OPTIONS,
   OPS_COURSE_BASE,
   outlineFormOf,
   PROVIDER_COURSE_BASE,
@@ -62,8 +59,7 @@ const formRef = ref<FormInstance>()
 const form = reactive<CourseForm>(courseFormOf(placeholderCourse()))
 const outline = ref<ChapterForm[]>([])
 
-const online = computed(() => course.value?.mode === 'ONLINE')
-const rules = computed(() => courseRules(course.value?.mode ?? 'ONLINE', () => course.value?.coverUrl, Boolean(props.merchant)))
+const rules = computed(() => courseRules(() => course.value?.coverUrl, Boolean(props.merchant)))
 const missingText = computed(() => listMissingText(course.value?.listMissing ?? []))
 const canPublish = computed(() => (course.value ? canList(course.value) : false))
 
@@ -82,7 +78,7 @@ function placeholderCourse(): OpsCourse {
     courseId: '', mode: 'ONLINE', topic: 'DRONE', status: 'DRAFT', title: '', subtitle: null,
     organization: { organizationId: '', name: '' }, coverUrl: null, galleryUrls: [], priceAmountMinor: null,
     validityDays: null, ageNote: null, instructorName: null, instructorTitle: null, includes: [], extraSpecs: [],
-    intro: [], experienceItemId: null, bundledProductIds: [], activityId: null, scheduleLabel: null, sortOrder: 0,
+    intro: [], experienceItemId: null, bundledProductIds: [], bundledProducts: [], sortOrder: 0,
     chapters: [], lessonCount: 0, enrollmentCount: 0, listMissing: [], firstListedAt: null, createdAt: '', updatedAt: '',
     version: 0,
   }
@@ -99,7 +95,7 @@ function outlineShape(chapters: readonly ChapterForm[]): string {
 
 const infoDirty = computed(() => course.value !== null
   && JSON.stringify(form) !== JSON.stringify(courseFormOf(course.value)))
-const outlineDirty = computed(() => course.value !== null && course.value.mode === 'ONLINE'
+const outlineDirty = computed(() => course.value !== null
   && outlineShape(outline.value) !== outlineShape(outlineFormOf(course.value.chapters)))
 
 /** 显示新读到（或刚保存回来）的课程；只重置指定的表单，另一份没保存的改动留着。 */
@@ -118,7 +114,6 @@ async function load(): Promise<void> {
   loadError.value = ''
   try {
     show(await api.detail(courseId.value), { info: true, outline: true })
-    if (course.value?.mode !== 'ONLINE' && tab.value === 'outline') tab.value = 'info'
   } catch (failure) {
     loadError.value = errorMessage(failure)
   } finally {
@@ -161,7 +156,7 @@ async function saveInfo(): Promise<void> {
   const current = course.value
   if (!current || !formRef.value || busy.value) return
   if (!(await formRef.value.validate().catch(() => false))) return
-  const problems = courseProblems(current.mode, form)
+  const problems = courseProblems(form)
   if (problems.length > 0) {
     showError(new Error(problems[0]))
     return
@@ -217,7 +212,9 @@ async function publish(): Promise<void> {
   const unsaved = infoDirty.value || outlineDirty.value
   const confirmed = await confirmAction({
     title: '确认上架',
-    message: `上架后 App 的课程列表和详情能看到“${current.title}”${current.mode === 'ONLINE' ? '，可以购买或随商品开通' : ''}。`
+    message: (current.priceAmountMinor === null
+      ? `上架后可在商品供给中选择赠送“${current.title}”，不会单独出售。`
+      : `上架后用户可在 App 购买“${current.title}”，也可以随商品开通。`)
       + (unsaved ? '页面上还有没保存的修改：上架按已保存的内容校验和展示。' : ''),
     confirmText: '上架',
   })
@@ -282,7 +279,7 @@ onMounted(() => {
   <PageSection
     :title="course?.title ?? '课程'"
     :description="course
-      ? `${labelOf(MODE_OPTIONS, course.mode)} · ${labelOf(TOPIC_OPTIONS, course.topic)} · ${course.organization.name}`
+      ? `录播课 · ${labelOf(TOPIC_OPTIONS, course.topic)} · ${course.organization.name}`
       : '读取课程…'"
     traced
   >
@@ -313,13 +310,11 @@ onMounted(() => {
         <el-tag :type="statusTag(course.status)">{{ labelOf(STATUS_OPTIONS, course.status) }}</el-tag>
         <span>第一次上架：{{ formatDateTime(course.firstListedAt) }}</span>
         <span>最后修改：{{ formatDateTime(course.updatedAt) }}</span>
-        <span v-if="course.mode === 'ONLINE'">{{ course.lessonCount }} 节课时</span>
+          <span>{{ course.lessonCount }} 节课时</span>
         <span>开通过 {{ course.enrollmentCount }} 人（含已退款、已过期）</span>
         <el-alert v-if="course.status !== 'LISTED' && missingText" type="warning" :closable="false" show-icon
                   data-test="missing"
                   :title="course.status === 'UNLISTED' ? `还缺：${missingText}（下架的课可以直接重新上架，建议补齐）` : `上架前还差：${missingText}`" />
-        <el-alert v-if="course.mode === 'OFFLINE'" type="info" :closable="false" show-icon
-                  title="线下班：App 上标题、封面、价格、城市取自挂靠的活动，报名走活动；这里只管课程频道的卡片。" />
       </div>
 
       <el-tabs v-if="course" v-model="tab">
@@ -329,7 +324,7 @@ onMounted(() => {
             <el-form-item label="课程名称" prop="title">
               <el-input v-model="form.title" :maxlength="LIMITS.title" show-word-limit />
             </el-form-item>
-            <el-form-item v-if="online" label="副标题" prop="subtitle">
+            <el-form-item label="副标题" prop="subtitle">
               <el-input v-model="form.subtitle" :maxlength="LIMITS.subtitle" show-word-limit placeholder="可不填" />
             </el-form-item>
             <el-form-item label="子类目" prop="topic">
@@ -344,71 +339,65 @@ onMounted(() => {
               <MediaField v-model="form.coverUrl" />
             </el-form-item>
 
-            <template v-if="online">
-              <el-form-item label="图集" prop="galleryUrls">
-                <MediaListField v-model="form.galleryUrls" :max="LIMITS.gallery" />
-              </el-form-item>
-              <el-form-item label="价格（元）" prop="priceYuan">
-                <el-input v-model="form.priceYuan" style="width: 160px" placeholder="比如 199" />
-                <div class="course-edit__hint">
-                  留空 = 不单独出售，只随下面的商品附带；单独出售时开课机构要登记在线收款账户（“收款账户”菜单）。
-                </div>
-              </el-form-item>
-              <el-form-item label="有效期（天）" prop="validityDays">
-                <el-input-number v-model="form.validityDays" :min="1" :max="LIMITS.validityDays" :value-on-clear="null"
-                                 placeholder="长期有效" />
-                <span class="course-edit__inline-hint">留空 = 长期有效</span>
-              </el-form-item>
-              <el-form-item label="适合年龄" prop="ageNote">
-                <el-input v-model="form.ageNote" :maxlength="LIMITS.ageNote" show-word-limit placeholder="比如“8 岁以上”" />
-              </el-form-item>
-              <el-form-item label="讲师姓名" prop="instructorName">
-                <el-input v-model="form.instructorName" :maxlength="LIMITS.instructorName" show-word-limit />
-              </el-form-item>
-              <el-form-item label="讲师头衔" prop="instructorTitle">
-                <el-input v-model="form.instructorTitle" :maxlength="LIMITS.instructorTitle" show-word-limit />
-              </el-form-item>
-              <el-form-item label="课程包含" prop="includes">
-                <RowListEditor
-                  :model-value="form.includes"
-                  :fields="INCLUDE_FIELDS"
-                  :max="LIMITS.includes"
-                  :new-row="() => ({ name: '', quantity: '1' })"
-                  @update:model-value="updateIncludes"
-                />
-              </el-form-item>
-              <el-form-item label="参数补充" prop="extraSpecs">
-                <RowListEditor
-                  :model-value="form.extraSpecs"
-                  :fields="SPEC_FIELDS"
-                  :max="LIMITS.specs"
-                  :new-row="() => ({ label: '', value: '' })"
-                  add-label="加一行"
-                  @update:model-value="updateSpecs"
-                />
-              </el-form-item>
-              <el-form-item label="图文介绍" prop="intro">
-                <ParagraphListEditor v-model="form.intro" :max="LIMITS.intro" :max-chars="LIMITS.introParagraph" />
-              </el-form-item>
-              <el-form-item v-if="!merchant" label="试听记录项目（选填）" prop="experienceItemId">
-                <el-input v-model="form.experienceItemId" clearable style="width: 360px"
-                          placeholder="体验项目 ID（UUID），可不填" />
-                <div class="course-edit__hint">可在“线上体验项目”里选课绑定。课程详情会展示已配置视频的试听课节。</div>
-              </el-form-item>
-              <el-form-item label="附带于商品" prop="bundledProductIds">
-                <ProductMultiSelect v-model="form.bundledProductIds" :max="LIMITS.bundledProducts" :merchant="merchant" />
-              </el-form-item>
-            </template>
-
-            <template v-else>
-              <el-form-item label="挂靠的活动" prop="activityId">
-                <ActivitySelect v-model="form.activityId" :merchant="merchant" />
-              </el-form-item>
-              <el-form-item label="卡片文字" prop="scheduleLabel">
-                <el-input v-model="form.scheduleLabel" :maxlength="LIMITS.scheduleLabel" show-word-limit style="width: 240px"
-                          placeholder="比如“8 次课”" />
-              </el-form-item>
-            </template>
+            <el-form-item label="图集" prop="galleryUrls">
+              <MediaListField v-model="form.galleryUrls" :max="LIMITS.gallery" />
+            </el-form-item>
+            <el-form-item label="价格（元）" prop="priceYuan">
+              <el-input v-model="form.priceYuan" style="width: 160px" placeholder="比如 199" />
+              <div class="course-edit__hint">
+                仅作赠课时可留空，课程上架后到商品管理中设置。单独出售需先登记在线收款账户。
+              </div>
+            </el-form-item>
+            <el-form-item label="有效期（天）" prop="validityDays">
+              <el-input-number v-model="form.validityDays" :min="1" :max="LIMITS.validityDays" :value-on-clear="null"
+                               placeholder="长期有效" />
+              <span class="course-edit__inline-hint">留空 = 长期有效</span>
+            </el-form-item>
+            <el-form-item label="适合年龄" prop="ageNote">
+              <el-input v-model="form.ageNote" :maxlength="LIMITS.ageNote" show-word-limit placeholder="比如“8 岁以上”" />
+            </el-form-item>
+            <el-form-item label="讲师姓名" prop="instructorName">
+              <el-input v-model="form.instructorName" :maxlength="LIMITS.instructorName" show-word-limit />
+            </el-form-item>
+            <el-form-item label="讲师头衔" prop="instructorTitle">
+              <el-input v-model="form.instructorTitle" :maxlength="LIMITS.instructorTitle" show-word-limit />
+            </el-form-item>
+            <el-form-item label="课程包含" prop="includes">
+              <RowListEditor
+                :model-value="form.includes"
+                :fields="INCLUDE_FIELDS"
+                :max="LIMITS.includes"
+                :new-row="() => ({ name: '', quantity: '1' })"
+                @update:model-value="updateIncludes"
+              />
+            </el-form-item>
+            <el-form-item label="参数补充" prop="extraSpecs">
+              <RowListEditor
+                :model-value="form.extraSpecs"
+                :fields="SPEC_FIELDS"
+                :max="LIMITS.specs"
+                :new-row="() => ({ label: '', value: '' })"
+                add-label="加一行"
+                @update:model-value="updateSpecs"
+              />
+            </el-form-item>
+            <el-form-item label="图文介绍" prop="intro">
+              <ParagraphListEditor v-model="form.intro" :max="LIMITS.intro" :max-chars="LIMITS.introParagraph" />
+            </el-form-item>
+            <el-form-item v-if="!merchant" label="试听记录项目（选填）" prop="experienceItemId">
+              <el-input v-model="form.experienceItemId" clearable style="width: 360px"
+                        placeholder="体验项目 ID（UUID），可不填" />
+              <div class="course-edit__hint">可在“线上体验项目”里选课绑定。课程详情会展示已配置视频的试听课节。</div>
+            </el-form-item>
+            <el-form-item label="关联商品">
+              <el-space v-if="course.bundledProducts?.length" wrap>
+                <el-tag v-for="item in course.bundledProducts" :key="item.productId" type="info">
+                  {{ item.name }}
+                </el-tag>
+              </el-space>
+              <span v-else>暂无关联商品</span>
+              <div class="course-edit__hint">请在「商品管理」中编辑对应商家的供给，设置赠送课程。</div>
+            </el-form-item>
 
             <el-form-item v-if="!merchant" label="排序" prop="sortOrder">
               <el-input-number v-model="form.sortOrder" :min="0" :max="LIMITS.sortOrder" />
@@ -420,7 +409,7 @@ onMounted(() => {
           </el-form>
         </el-tab-pane>
 
-        <el-tab-pane v-if="online" name="outline">
+        <el-tab-pane name="outline">
           <template #label>目录<span v-if="outlineDirty" class="course-edit__dirty">（未保存）</span></template>
           <p class="course-edit__hint">
             整份保存：最多 {{ LIMITS.chapters }} 章、每章 {{ LIMITS.lessonsPerChapter }} 节、全课 {{ LIMITS.lessonsTotal }} 节。

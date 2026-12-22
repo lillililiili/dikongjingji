@@ -9,10 +9,12 @@ class ApiRequestError extends Error {
 
 import { describeCourseFailure } from '../application/course-failures'
 import {
-  courseCardAction,
-  courseCardBadge,
+  averageLessonLength,
+  courseLearningAction,
+  formatCourseAmount,
   courseCardUnit,
   courseOpeningLine,
+  courseSummaryLine,
   courseSpecRows,
   formatCoursePrice,
   formatExpiry,
@@ -31,9 +33,6 @@ const card = (overrides: Partial<CourseCard> = {}): CourseCard => ({
   coverImage: null,
   price: { mode: 'FIXED', amountMinor: 19900 },
   lessonCount: 12,
-  scheduleLabel: null,
-  activityId: null,
-  cityCode: null,
   ...overrides,
 })
 
@@ -63,25 +62,33 @@ const detail = (overrides: Partial<CourseDetail> = {}): CourseDetail => ({
 })
 
 describe('course wording (boards MallCourse, CourseFly, MyCourses)', () => {
-  it('shows a card like the board: price, 课时 or class label, badge and button', () => {
+  it('展示录播课价格与课时', () => {
     expect(formatCoursePrice(card().price)).toBe('¥199')
+    expect(formatCourseAmount(1290)).toBe('¥12.90')
+    expect(formatCourseAmount(129001)).toBe('¥1,290.01')
     expect(courseCardUnit(card())).toBe('12 课时')
-    expect(courseCardBadge(card(), '东营')).toEqual({ text: '线上', online: true })
-    const offline = card({ mode: 'OFFLINE', lessonCount: null, scheduleLabel: '8 次课', price: { mode: 'INQUIRY', amountMinor: null } })
-    expect(courseCardBadge(offline, '东营')).toEqual({ text: '东营开班', online: false })
-    expect(courseCardBadge(offline, '东营市')).toEqual({ text: '东营开班', online: false })
-    expect(courseCardUnit(offline)).toBe('8 次课')
-    expect(formatCoursePrice(offline.price)).toBe('价格面议')
-    expect(courseCardAction(offline)).toEqual({ text: '联系询价', inquiry: true })
+    expect(formatCoursePrice(null)).toBe('随商品附带')
     expect(formatCoursePrice({ mode: 'FIXED', amountMinor: 128000 })).toBe('¥1,280')
   })
 
   it('says how a course opens and what is in its 参数', () => {
-    expect(courseOpeningLine(detail())).toBe('线上课 · 购买后立即开通 · 365 天有效')
-    expect(courseOpeningLine(detail({ validityDays: null }))).toBe('线上课 · 购买后立即开通 · 长期有效')
+    expect(averageLessonLength(2, 89)).toBe('45 秒')
+    expect(courseOpeningLine(detail())).toBe('支付后立即开通')
+    expect(courseOpeningLine(detail({ price: null }))).toBe('商品订单完成后开通')
+    expect(courseSummaryLine(detail())).toBe('录播课 · 共 12 课时 · 有效期 365 天')
+    expect(courseSummaryLine(detail({ validityDays: null }))).toBe('录播课 · 共 12 课时 · 长期有效')
     expect(courseSpecRows(detail()).map((row) => `${row.label}:${row.value}`)).toEqual([
       '形式:录播 · 线上', '课时:12 节 · 每节约 15 分钟', '适合:10 岁以上零基础', '有效期:365 天', '证书:完成后发放电子证书',
     ])
+  })
+
+  it('labels the same learning entry using the available progress and source', () => {
+    const info = { source: 'PURCHASE', status: 'ACTIVE', lessonCount: 2, completedCount: 0 } as const
+    expect(courseLearningAction(info)).toBe('开始学习')
+    expect(courseLearningAction({ ...info, source: 'BUNDLE' })).toBe('去学习')
+    expect(courseLearningAction({ ...info, completedCount: 1 })).toBe('继续学习')
+    expect(courseLearningAction({ ...info, completedCount: 2 })).toBe('回看')
+    expect(courseLearningAction({ ...info, status: 'EXPIRED' })).toBe('查看')
   })
 
   it('shows progress and the next lesson', () => {
@@ -94,7 +101,7 @@ describe('course wording (boards MallCourse, CourseFly, MyCourses)', () => {
 
   it('turns refusals into words and next steps', () => {
     expect(describeCourseFailure(new ApiRequestError('x', 401, 'COMMON_UNAUTHORIZED'))).toMatchObject({ signIn: true })
-    expect(describeCourseFailure(new ApiRequestError('x', 409, 'COURSE_AMOUNT_CHANGED'))).toMatchObject({ reload: true, message: '课程价格有变化，已为你刷新，请核对后再报名' })
+    expect(describeCourseFailure(new ApiRequestError('x', 409, 'COURSE_AMOUNT_CHANGED'))).toMatchObject({ reload: true, message: '课程价格有变化，已为你刷新，请核对后再购买' })
     expect(describeCourseFailure(new ApiRequestError('x', 409, 'COURSE_REFUND_NOT_ALLOWED', { reason: 'WINDOW_PASSED' })).message)
       .toBe('付款已超过 7 天，不能在线退款；如有问题请联系客服')
     expect(describeCourseFailure(new Error('offline'))).toMatchObject({ signIn: false, reload: false })

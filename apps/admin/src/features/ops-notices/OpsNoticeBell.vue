@@ -1,35 +1,99 @@
 <script setup lang="ts">
 import {
-  ArrowRight, Bell, ChatLineSquare, OfficeBuilding, Reading, Refresh, Service, Shop, Suitcase, VideoCamera, Warning,
+  Aim,
+  ArrowRight,
+  Bell,
+  Box,
+  ChatLineSquare,
+  Finished,
+  OfficeBuilding,
+  PriceTag,
+  Reading,
+  Refresh,
+  RefreshLeft,
+  Service,
+  Shop,
+  Suitcase,
+  Tickets,
+  Van,
+  VideoCamera,
+  Warning,
 } from '@element-plus/icons-vue'
-import { computed, ref } from 'vue'
+import { computed, ref, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import type { DeskNoticeContext } from '@/features/support-desk/desk-unread-notice'
 
-import { usePendingNotices } from './pending-notices'
+import {
+  usePendingNotices,
+  type PendingNoticeKey,
+  type PendingNoticesContext,
+} from './pending-notices'
 
-const props = defineProps<{ roles: readonly string[]; desk: DeskNoticeContext }>()
+const props = defineProps<{
+  roles: readonly string[]
+  desk: DeskNoticeContext
+  notices?: PendingNoticesContext
+}>()
 const emit = defineEmits<{ refreshPage: [] }>()
 const router = useRouter()
 const route = useRoute()
 const open = ref(false)
 const bell = ref<HTMLButtonElement>()
+
+const state = props.notices ?? usePendingNotices(() => props.roles)
+const { rows, total, loading, failed, counts, refresh } = state
 const platform = computed(() => props.desk.target?.side === 'platform')
-const { rows, total, loading, failed, counts, refresh } = usePendingNotices(() => props.roles)
 const unread = computed(() => props.desk.unreadCount.value)
 const sum = computed(() => unread.value + total.value)
+
+const inboxLabel = computed(() => {
+  if (!platform.value) return '客户咨询未读'
+  return props.desk.target?.scope === 'MINE' ? '我的接待未读' : '客服未读消息'
+})
+
 const label = computed(() => {
-  if (!platform.value) return (props.desk.target?.label ?? '消息') + '（' + unread.value + ' 条未读）'
-  const inbox = '消息与待办，客服未读 ' + unread.value + ' 条，'
+  const prefix = platform.value ? '消息与待办，客服未读 ' : '消息与待办，客户咨询未读 '
+  const inbox = prefix + unread.value + ' 条，'
   if (failed.value) return inbox + (counts.value ? '待办刷新失败，上次有 ' + total.value + ' 项' : '暂时无法获取待办')
   return inbox + (counts.value ? '待办 ' + total.value + ' 项' : '待办获取中')
 })
-const icons = {
-  knowledgeReviews: Reading, videoReviews: VideoCamera, qualificationReviews: OfficeBuilding,
-  merchantProfileReviews: Shop, providerProfileReviews: Suitcase, pendingFeedback: ChatLineSquare,
+
+const icons: Record<PendingNoticeKey, Component> = {
+  knowledgeReviews: Reading,
+  videoReviews: VideoCamera,
+  qualificationReviews: OfficeBuilding,
+  merchantProfileReviews: Shop,
+  providerProfileReviews: Suitcase,
+  pendingFeedback: ChatLineSquare,
   refundFailedOrders: Warning,
+  mallOrdersToShip: Box,
+  mallOrdersToPickup: Shop,
+  aftersalesPendingReview: RefreshLeft,
+  aftersalesReturnShipped: RefreshLeft,
+  mallInquiriesToQuote: PriceTag,
+  rentalOrdersToHandover: Van,
+  rentalPickupRequests: Van,
+  rentalUpcoming: Van,
+  rentalCollectToday: Van,
+  rentalStoreToday: Van,
+  rentalOverdue: Van,
+  rentalInquiriesToQuote: Tickets,
+  inspectionAwaitingPlan: Aim,
+  inspectionInProgressTodo: Aim,
+  serviceOrdersAwaitingPlan: Finished,
+  serviceOrdersAwaitingStart: Finished,
+  serviceOrdersRework: Warning,
+  demandsToQuote: PriceTag,
 }
+
+const warningKeys = new Set<PendingNoticeKey>([
+  'refundFailedOrders',
+  'aftersalesPendingReview',
+  'rentalOverdue',
+  'rentalPickupRequests',
+  'serviceOrdersRework',
+])
 
 function refreshAll() {
   props.desk.refresh()
@@ -51,7 +115,7 @@ function showInbox() {
   const target = props.desk.target
   if (!target) return
   if (target.side === 'provider') {
-    if (route.path !== target.path) void router.push(target.path)
+    go(target.path + (unread.value ? '?queue=UNREAD' : ''))
     return
   }
   go(target.path + '?scope=' + target.scope + (unread.value ? '&queue=UNREAD' : ''))
@@ -61,17 +125,17 @@ function showInbox() {
 <template>
   <button
     v-if="desk.target" ref="bell" type="button" class="notice-bell" data-testid="header-message-bell"
-    :title="label" :aria-label="label" :aria-expanded="platform ? open : undefined"
-    @click="!platform && showInbox()" @keydown.esc="close"
+    :title="label" :aria-label="label" :aria-expanded="open"
+    @keydown.esc="close"
   >
     <el-icon :size="17"><Bell /></el-icon>
     <span v-if="sum" class="notice-badge" data-testid="header-message-badge">{{ sum > 99 ? '99+' : sum }}</span>
     <span v-else-if="failed" class="notice-badge unavailable" aria-hidden="true">!</span>
   </button>
   <el-popover
-    v-if="platform" v-model:visible="open" :virtual-ref="bell" virtual-triggering
+    v-if="desk.target" v-model:visible="open" :virtual-ref="bell" virtual-triggering
     placement="bottom-end" trigger="click" :hide-after="0" :persistent="false"
-    width="min(344px, calc(100vw - 20px))" :popper-style="{ padding: 0, borderRadius: '10px' }"
+    width="min(348px, calc(100vw - 20px))" :popper-style="{ padding: 0, borderRadius: '10px' }"
     :popper-options="{ modifiers: [{ name: 'preventOverflow', options: { padding: 10 } }] }"
     @show="refreshAll"
   >
@@ -83,7 +147,7 @@ function showInbox() {
       <div class="notice-list">
         <button type="button" class="notice-row" data-testid="ops-notice-conversations" @click="showInbox">
           <el-icon class="notice-icon inbox"><Service /></el-icon>
-          <span>{{ desk.target?.scope === 'MINE' ? '我的接待未读' : '客服未读消息' }}</span>
+          <span>{{ inboxLabel }}</span>
           <span class="notice-count" :class="{ muted: !unread }">{{ unread }}</span>
           <el-icon class="arrow"><ArrowRight /></el-icon>
         </button>
@@ -96,7 +160,7 @@ function showInbox() {
           v-for="row in rows" :key="row.key" :data-testid="'ops-notice-' + row.key"
           type="button" class="notice-row" @click="go(row.to)"
         >
-          <el-icon class="notice-icon" :class="{ warning: row.key === 'refundFailedOrders' }">
+          <el-icon class="notice-icon" :class="{ warning: warningKeys.has(row.key) }">
             <component :is="icons[row.key]" />
           </el-icon>
           <span>{{ row.label }}</span>

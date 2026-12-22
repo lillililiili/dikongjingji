@@ -14,7 +14,7 @@ registerErrorMessages({
   RENTAL_VERSION_CONFLICT: '数据刚被修改过，请刷新后重试',
   RENTAL_QUOTE_EXPIRED: '报价已过有效期',
   RENTAL_QUOTE_CHANGED: '报价已经改过，请刷新后再看',
-  RENTAL_SCHEDULE_UNAVAILABLE: '这段时间档期不可用',
+  RENTAL_SCHEDULE_UNAVAILABLE: '所选租期无法提供所需台数',
   RENTAL_PAYMENT_UNAVAILABLE: '本机构还没开通在线收款',
 })
 
@@ -129,6 +129,13 @@ export interface RentalContract {
 }
 
 export interface RentalRecord {
+  revision?: string
+  hasProof?: boolean
+  reviewState?: 'NONE' | 'PENDING' | 'VERIFIED' | 'DISPUTED' | 'CORRECTION' | 'RESOLVED'
+  objection?: string | null
+  reviewNote?: string | null
+  autoConfirmAt?: string | null
+  confirmedVia?: 'CUSTOMER' | 'AUTO' | 'OPERATOR' | null
   occurredAt: string
   note: string
   recordedAt: string
@@ -138,6 +145,22 @@ export interface RentalRecord {
 
 export type RentalRefundStatus = 'REQUESTED' | 'PROCESSING' | 'SUCCEEDED' | 'CLOSED' | 'ABNORMAL'
 
+export interface RentalPickup {
+  appointmentId: string
+  pickupAt: string
+  requestedAt: string
+  firstRequestedAt: string
+  confirmedAt: string | null
+  requestedOnTime: boolean
+}
+
+export interface RentalReturnPlan {
+  phase: 'LATER' | 'TWO_DAYS' | 'TOMORROW' | 'TODAY' | 'OVERDUE' | 'RETURNED'
+  pickupPoint: string | null
+  bookable: boolean
+  appointment: RentalPickup | null
+}
+
 export interface RentalOrder {
   rentalOrderId: string
   inquiryId: string
@@ -145,6 +168,7 @@ export interface RentalOrder {
   contract: RentalContract
   payment: { tradeOrderId: string, amountMinor: number, payBefore: string, paidAt: string | null }
   handoverRecord: RentalRecord | null
+  returnPlan?: RentalReturnPlan | null
   returnRecord: RentalRecord | null
   rentStartedAt: string | null
   endedAt: string | null
@@ -169,7 +193,24 @@ export interface RentalQuoteRequest {
   terms: string
 }
 
+export interface RentalReviewItem {
+  orderId: string
+  contractNo: string
+  productName: string
+  skuName: string | null
+  quantity: number
+  startDate: string
+  endDate: string
+  lessorName: string
+  kind: 'HANDOVER' | 'RETURN'
+  record: RentalRecord
+}
+
+export type ReviewDecision = 'VERIFY' | 'CORRECT' | 'CONFIRM'
+
 export interface RentalRecordRequest {
+  proof?: string
+  previousRevision?: string
   occurredAt: string | null
   note: string
 }
@@ -178,7 +219,18 @@ export interface InquiryFilters {
   status: RentalInquiryStatus | ''
 }
 
+export const RETURN_TASKS = [
+  { value: 'REQUESTED', label: '上门预约待确认' },
+  { value: 'UPCOMING', label: '租赁即将到期' },
+  { value: 'COLLECT', label: '今日待取回' },
+  { value: 'STORE', label: '今日待到店归还' },
+  { value: 'OVERDUE', label: '租赁已过归还日' },
+] as const
+
+export type ReturnTask = (typeof RETURN_TASKS)[number]['value']
+
 export interface OrderFilters {
+  returnTask?: ReturnTask | ''
   status: RentalOrderStatus | ''
 }
 
@@ -298,8 +350,8 @@ export interface FeeForm {
 
 export interface QuoteForm {
   dailyRentYuan: string
-  days: number
-  quantity: number
+  readonly days: number
+  readonly quantity: number
   fees: FeeForm[]
   scheduleAvailable: boolean
   validUntil: Date | null
@@ -308,15 +360,15 @@ export interface QuoteForm {
 
 const DAY_MS = 86_400_000
 
-/** 改价时用最新一版预填；第一次报价用询价的天数、台数，有效期默认 3 天。 */
+/** 改价只沿用上版的可编辑项，天数和台数始终取客户原始询价。 */
 export function initialQuoteForm(inquiry: RentalInquiry, now: Date = new Date()): QuoteForm {
   const quote = inquiry.quote
   const previousExpiry = quote ? new Date(quote.validUntil) : null
   let key = 0
   return {
     dailyRentYuan: quote ? minorToYuanText(quote.dailyRentMinor) : '',
-    days: quote?.days ?? inquiry.days,
-    quantity: quote?.quantity ?? inquiry.quantity,
+    days: inquiry.days,
+    quantity: inquiry.quantity,
     fees: (quote?.fees ?? []).map((fee) => ({
       key: ++key,
       name: fee.name,
@@ -433,6 +485,16 @@ export function createRentalWorkbenchApi(http: ApiClient) {
   const inquiry = (id: string) => `/api/v1/provider/rental-inquiries/${encodeURIComponent(id)}`
   const order = (id: string) => `/api/v1/provider/rental-orders/${encodeURIComponent(id)}`
   return {
+    proof(id: string, revision: string) {
+      return http.get<{ image: string }>(`/api/v1/rental-orders/${encodeURIComponent(id)}/records/${encodeURIComponent(revision)}/proof`)
+    },
+    reviews(page: number, size: number) {
+      return http.get<Page<RentalReviewItem>>('/api/v1/ops/rental-records', { page, size })
+    },
+    review(id: string, revision: string, decision: ReviewDecision, reason: string) {
+      return http.post<RentalRecord>(`/api/v1/ops/rental-records/${encodeURIComponent(id)}/${encodeURIComponent(revision)}/review`,
+        { decision, reason })
+    },
     inquiries(filters: InquiryFilters, page: number, size: number): Promise<Page<RentalInquiry>> {
       return http.get<Page<RentalInquiry>>('/api/v1/provider/rental-inquiries', { status: filters.status, page, size })
     },
@@ -446,13 +508,18 @@ export function createRentalWorkbenchApi(http: ApiClient) {
       return http.post<RentalInquiry>(`${inquiry(id)}/decline`, { reason: reason.trim() })
     },
     orders(filters: OrderFilters, page: number, size: number): Promise<Page<RentalOrder>> {
-      return http.get<Page<RentalOrder>>('/api/v1/provider/rental-orders', { status: filters.status, page, size })
+      return http.get<Page<RentalOrder>>('/api/v1/provider/rental-orders', {
+        ...(filters.returnTask ? { returnTask: filters.returnTask } : { status: filters.status }), page, size,
+      })
     },
     order(id: string): Promise<RentalOrder> {
       return http.get<RentalOrder>(order(id))
     },
     recordHandover(id: string, request: RentalRecordRequest): Promise<RentalOrder> {
       return http.post<RentalOrder>(`${order(id)}/handover`, request)
+    },
+    confirmPickup(id: string, appointmentId: string): Promise<RentalOrder> {
+      return http.post<RentalOrder>(order(id) + '/return-appointments/' + encodeURIComponent(appointmentId) + '/confirm', {})
     },
     recordReturn(id: string, request: RentalRecordRequest): Promise<RentalOrder> {
       return http.post<RentalOrder>(`${order(id)}/return`, request)

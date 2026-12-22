@@ -71,10 +71,18 @@ public final class RentalMerchantController {
     @GetMapping("/api/v1/provider/rental-orders")
     public RentalOrderPageView orders(
             Authentication authentication,
+            @RequestParam(required = false) String returnTask,
             @RequestParam(required = false) String status,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
+        if (returnTask != null && !returnTask.isBlank()) {
+            if (status != null && !status.isBlank() && !"IN_USE".equals(status)) {
+                throw new IllegalArgumentException("return task requires an in-use order");
+            }
+            return service.merchantReturns(RentalSubjects.providerOperator(authentication).organizationId(),
+                    returnTask, page, size);
+        }
         return service.merchantOrders(RentalSubjects.providerOperator(authentication).organizationId(), status,
                 page, size);
     }
@@ -92,7 +100,7 @@ public final class RentalMerchantController {
     ) {
         RentalSubjects.Subject subject = RentalSubjects.providerOperator(authentication);
         return service.recordHandover(subject.organizationId(), subject.subjectId(), orderId,
-                new RentalRecordDraft(request.occurredAt(), request.note()));
+                new RentalRecordDraft(request.occurredAt(), request.note(), request.proof(), request.previousRevision()));
     }
 
     @PostMapping("/api/v1/provider/rental-orders/{orderId}/return")
@@ -103,7 +111,7 @@ public final class RentalMerchantController {
     ) {
         RentalSubjects.Subject subject = RentalSubjects.providerOperator(authentication);
         return service.recordReturn(subject.organizationId(), subject.subjectId(), orderId,
-                new RentalRecordDraft(request.occurredAt(), request.note()));
+                new RentalRecordDraft(request.occurredAt(), request.note(), request.proof(), request.previousRevision()));
     }
 
     /** 交接之前取消订单，整单原路退款。 */
@@ -138,6 +146,6 @@ public final class RentalMerchantController {
     }
 
     /** occurredAt 不填时是现在。 */
-    record RecordRequest(OffsetDateTime occurredAt, String note) {
+    record RecordRequest(OffsetDateTime occurredAt, String note, String proof, UUID previousRevision) {
     }
 }

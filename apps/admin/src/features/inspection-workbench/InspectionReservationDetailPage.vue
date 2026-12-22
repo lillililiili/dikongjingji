@@ -11,6 +11,7 @@ import { confirmAction, showError } from '@/core/ui/feedback'
 import { newIdempotencyKey } from '@/core/http/api-client'
 import { formatDateTime, formatMoney } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import ArrangementDialog from './ArrangementDialog.vue'
 import DeliveryPublishDialog from './DeliveryPublishDialog.vue'
@@ -201,6 +202,7 @@ async function decideReschedule(visit: ServiceVisit, decision: 'APPROVE' | 'REJE
   deciding.value = true
   try {
     await api.decideReschedule(visit, request.id, decision, note)
+    refreshPendingNotices()
     ElMessage.success(decision === 'APPROVE' ? `已同意改期到 ${request.requestedDate}，请重新排期` : '已拒绝改期')
     await load()
   } catch (failure) {
@@ -222,6 +224,7 @@ async function done(): Promise<void> {
   arrangeDialog.value = false
   visitDialog.value = null
   deliveryDialog.value = null
+  refreshPendingNotices()
   await load()
 }
 

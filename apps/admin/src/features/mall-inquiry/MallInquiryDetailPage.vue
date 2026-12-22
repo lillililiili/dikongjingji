@@ -6,6 +6,7 @@ import { http } from '@/core/http'
 import { errorMessage } from '@/core/http/api-error'
 import { formatDate, formatDateTime, formatMoney } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import DeclineDialog from './DeclineDialog.vue'
 import {
@@ -49,6 +50,7 @@ async function load(): Promise<void> {
 function changed(next: MallMerchantInquiry): void {
   dialog.value = null
   inquiry.value = next
+  refreshPendingNotices()
 }
 
 onMounted(() => {

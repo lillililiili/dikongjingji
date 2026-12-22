@@ -10,7 +10,7 @@ public final class CourseException extends RuntimeException {
         FORBIDDEN,
         /** 同一个幂等键已经用在了内容不同的请求上。 */
         IDEMPOTENCY_CONFLICT,
-        /** 没上架、不单独出售或是线下班。 */
+        /** 没上架、不单独出售。 */
         NOT_PURCHASABLE,
         /** 开课机构没有登记在线收款账户。 */
         PAYMENT_UNAVAILABLE,

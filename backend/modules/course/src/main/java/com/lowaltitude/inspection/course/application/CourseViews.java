@@ -13,10 +13,7 @@ record CourseImageView(String url, String alt) {
 record CoursePriceView(CoursePriceMode mode, Long amountMinor) {
 }
 
-/**
- * 课程列表的一张卡。线上课：lessonCount 有，scheduleLabel、activityId、cityCode 为空；
- * 线下班：标题、封面、价格、城市取自对应活动，activityId 是那个活动，lessonCount 为空。
- */
+/** 录播课卡片。旧版字段 scheduleLabel、activityId、cityCode 固定为空。 */
 record CourseCardView(
         UUID courseId,
         CourseMode mode,

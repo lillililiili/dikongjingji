@@ -60,7 +60,15 @@ export interface MallProductQuery {
   merchantId?: string
 }
 
+export interface MallGiftCourse {
+  courseId: string
+  title: string
+  priceAmountMinor: number | null
+  validityDays: number | null
+}
+
 export interface MallOffer {
+  giftCourses?: readonly MallGiftCourse[]
   rentalMode?: 'DIRECT' | 'INQUIRY'
   offerId: string
   skuId: string

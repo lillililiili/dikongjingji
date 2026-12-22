@@ -7,6 +7,9 @@ import java.util.UUID;
 /** 运营端课程的对外形状和命令（字段与契约 contracts/openapi-ops-course.yaml 逐个对应）。 */
 public final class CourseOpsViews {
 
+    public record BundledProduct(UUID productId, String name) {
+    }
+
     private CourseOpsViews() {
     }
 
@@ -53,6 +56,7 @@ public final class CourseOpsViews {
             List<String> intro,
             UUID experienceItemId,
             List<UUID> bundledProductIds,
+            List<BundledProduct> bundledProducts,
             UUID activityId,
             String scheduleLabel,
             int sortOrder,

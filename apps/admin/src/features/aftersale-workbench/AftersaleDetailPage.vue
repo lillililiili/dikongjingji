@@ -7,6 +7,7 @@ import { errorMessage } from '@/core/http/api-error'
 import { formatDateTime } from '@/core/ui/format'
 import { formatYuan } from '@/core/ui/money'
 import PageSection from '@/core/ui/PageSection.vue'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import {
   ACTION_LABELS,
@@ -78,6 +79,7 @@ const returnLineMap = computed(() => {
 function changed(next: Aftersale): void {
   dialog.value = null
   aftersale.value = next
+  refreshPendingNotices()
 }
 
 /** 409、412：别人（或系统的自动处理）已经改过这张单，关掉弹窗重新读一次。 */

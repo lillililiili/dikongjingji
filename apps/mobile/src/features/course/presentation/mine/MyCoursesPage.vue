@@ -1,22 +1,21 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 
 import { ApiRequestError } from '@/shared/http/public-api-request'
+import { createPagedListLoader, emptyPagedList } from '@/shared/list/paged-list-loader'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
-import { formatResume, progressSegments } from '../../application/course-format'
+import { courseAccessLabel, courseLearningAction, formatCourseDate, formatResume, progressSegments } from '../../application/course-format'
 import { courseApi } from '../../data/course-api-client'
 import {
   COURSE_PAGE_SIZE,
   type CourseEnrollmentBucket,
   type CourseEnrollmentCard,
-  type CourseEnrollmentPage,
-  type CourseTrialCard,
 } from '../../domain/course'
 
-// 我的课程 (board MyCourses): open courses with their progress, the courses that can be tried, and a
-// pointer to 活动报名 for offline classes. Expired courses stay in 全部 with their own label.
+// 我的课程 (board MyCourses): open courses with their progress.
+// Expired courses stay in 全部 with their own label.
 const props = defineProps<{
   accessToken: string | null
   refreshKey: number
@@ -27,8 +26,6 @@ const emit = defineEmits<{
   back: []
   login: []
   learn: [enrollmentId: string, lessonId: string | null]
-  trial: [courseId: string]
-  enrollments: []
 }>()
 
 const CHIPS: readonly { bucket: CourseEnrollmentBucket; label: string }[] = [
@@ -38,49 +35,43 @@ const CHIPS: readonly { bucket: CourseEnrollmentBucket; label: string }[] = [
 ]
 
 const bucket = ref<CourseEnrollmentBucket>(props.initialBucket)
-const status = ref<'loading' | 'ready' | 'error'>('loading')
-const page = ref<CourseEnrollmentPage | null>(null)
-let version = 0
+const list = ref(emptyPagedList<CourseEnrollmentCard>())
+type CourseQuery = { token: string; bucket: CourseEnrollmentBucket; refreshKey: number }
+const loader = createPagedListLoader<CourseQuery, CourseEnrollmentCard>({
+  async loadPage(query, page, size) {
+    try {
+      return await courseApi.loadEnrollments(query.token, query.bucket, page, size)
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.status === 401 && query.token === props.accessToken
+        && query.bucket === bucket.value && query.refreshKey === props.refreshKey) emit('login')
+      throw error
+    }
+  },
+  getState: () => list.value,
+  setState: (state) => { list.value = state },
+  keyOf: (card) => card.enrollmentId,
+  pageSize: COURSE_PAGE_SIZE,
+})
 
-const items = computed<CourseEnrollmentCard[]>(() => page.value?.items ?? [])
-const trials = computed<CourseTrialCard[]>(() => (bucket.value === 'ALL' ? page.value?.trials ?? [] : []))
-const empty = computed(() => status.value === 'ready' && items.value.length === 0 && trials.value.length === 0)
-
-async function load(): Promise<void> {
-  const requested = ++version
+function load(): void {
   if (!props.accessToken) {
     emit('login')
     return
   }
-  status.value = 'loading'
-  try {
-    const loaded = await courseApi.loadEnrollments(props.accessToken, bucket.value, 1, COURSE_PAGE_SIZE)
-    if (requested !== version) return
-    page.value = loaded
-    status.value = 'ready'
-  } catch (error) {
-    if (requested !== version) return
-    if (error instanceof ApiRequestError && error.status === 401) {
-      emit('login')
-      return
-    }
-    status.value = 'error'
-  }
+  void loader.reload({ token: props.accessToken, bucket: bucket.value, refreshKey: props.refreshKey })
 }
 
-function pick(next: CourseEnrollmentBucket): void {
-  if (bucket.value === next) return
-  bucket.value = next
-  void load()
+function loadMore(): void {
+  if (!list.value.loadMoreFailed) void loader.loadMore()
 }
-
 
 function sourceLine(card: CourseEnrollmentCard): string {
   if (card.bundle) return `来源：${card.bundle.productName} · ${card.bundle.skuName.replace(/（.*）$/, '')}`
-  return card.status === 'EXPIRED' ? '已过有效期' : '已购课程'
+  if (!card.expiresAt) return card.status === 'ACTIVE' ? '长期有效' : ''
+  return `${card.status === 'EXPIRED' ? '到期日' : '有效期至'} ${formatCourseDate(card.expiresAt)}`
 }
 
-watch(() => [props.accessToken, props.refreshKey], () => { void load() }, { immediate: true })
+watch([bucket, () => props.accessToken, () => props.refreshKey], load, { immediate: true })
 </script>
 
 <template>
@@ -93,23 +84,23 @@ watch(() => [props.accessToken, props.refreshKey], () => { void load() }, { imme
         :class="['my-courses__chip', { 'my-courses__chip--on': chip.bucket === bucket }]"
         :aria-pressed="chip.bucket === bucket"
         :data-testid="`my-courses-bucket-${chip.bucket.toLowerCase()}`"
-        @click="pick(chip.bucket)"
+        @click="bucket = chip.bucket"
       >
         {{ chip.label }}
       </button>
     </view>
 
-    <scroll-view class="my-courses__scroll" scroll-y>
+    <scroll-view class="my-courses__scroll" scroll-y @scrolltolower="loadMore">
       <view class="my-courses__list">
-        <view v-if="status === 'loading'" class="my-courses__empty"><text>正在加载…</text></view>
-        <view v-else-if="status === 'error'" class="my-courses__empty" data-testid="my-courses-error">
+        <view v-if="list.status === 'loading'" class="my-courses__empty"><text>正在加载…</text></view>
+        <view v-else-if="list.status === 'error'" class="my-courses__empty" data-testid="my-courses-error">
           <text>加载失败</text>
           <button class="my-courses__retry" @click="load">重新加载</button>
         </view>
 
         <template v-else>
           <button
-            v-for="card in items"
+            v-for="card in list.items"
             :key="card.enrollmentId"
             class="my-courses__card"
             :data-testid="`my-course-${card.courseId}`"
@@ -118,11 +109,11 @@ watch(() => [props.accessToken, props.refreshKey], () => { void load() }, { imme
           >
             <view class="my-courses__top">
               <image v-if="card.coverImage?.url" class="my-courses__cover" :src="card.coverImage?.url ?? ''" mode="aspectFill" :alt="card.title" />
-              <view v-else class="my-courses__cover" />
+              <view v-else class="my-courses__cover"><LineIcon name="book" :size="28" color="#8796ac" /></view>
               <view class="my-courses__copy">
                 <view class="my-courses__tag-row">
                   <text :class="['my-courses__tag', card.source === 'BUNDLE' ? 'my-courses__tag--bundle' : 'my-courses__tag--paid']">
-                    {{ card.source === 'BUNDLE' ? '配套数字课程' : card.status === 'EXPIRED' ? '已过期' : '已购课程' }}
+                    {{ courseAccessLabel(card) }}
                   </text>
                   <text class="my-courses__lessons">{{ card.lessonCount }} 课时</text>
                 </view>
@@ -150,42 +141,20 @@ watch(() => [props.accessToken, props.refreshKey], () => { void load() }, { imme
             <view class="my-courses__foot">
               <text class="my-courses__next">{{ formatResume(card.resume) }}</text>
               <text :class="['my-courses__go', { 'my-courses__go--off': card.status === 'EXPIRED' }]">
-                {{ card.status === 'EXPIRED' ? '查看' : card.resume ? '继续学习' : '回看' }}
+                {{ courseLearningAction(card) }}
               </text>
             </view>
           </button>
 
-          <button
-            v-for="trial in trials"
-            :key="trial.courseId"
-            class="my-courses__card my-courses__card--row"
-            :data-testid="`my-course-trial-${trial.courseId}`"
-            @click="emit('trial', trial.courseId)"
-          >
-            <image v-if="trial.coverImage?.url" class="my-courses__cover" :src="trial.coverImage?.url ?? ''" mode="aspectFill" :alt="trial.title" />
-            <view v-else class="my-courses__cover" />
-            <view class="my-courses__copy">
-              <view class="my-courses__tag-row">
-                <text class="my-courses__tag my-courses__tag--trial">课程试听</text>
-                <text class="my-courses__lessons">试听 {{ trial.trialLessonCount }} 课</text>
-              </view>
-              <text class="my-courses__title">{{ trial.title.replace(/\s*线上课$/, '') }}（试听）</text>
-              <view class="my-courses__tag-row">
-                <text class="my-courses__try">去试听 ›</text>
-              </view>
-            </view>
-          </button>
-
-          <view v-if="empty" class="my-courses__empty" data-testid="my-courses-empty">
+          <view v-if="!list.items.length" class="my-courses__empty" data-testid="my-courses-empty">
             <LineIcon name="book" :size="32" :stroke-width="1.6" color="#c9d3e1" />
             <text>{{ bucket === 'FINISHED' ? '还没有学完的课程' : bucket === 'LEARNING' ? '没有正在学的课程' : '还没有开通课程' }}</text>
           </view>
+          <text v-else-if="list.loadingMore" class="my-courses__more" role="status">正在加载更多课程…</text>
+          <button v-else-if="list.hasMore" class="my-courses__more" data-testid="my-courses-more" @click="loader.loadMore()">
+            {{ list.loadMoreFailed ? '加载失败，点击重试' : '加载更多课程' }}
+          </button>
         </template>
-
-        <button class="my-courses__offline" data-testid="my-courses-offline" @click="emit('enrollments')">
-          <text>线下培训在“<text class="my-courses__offline-link">活动报名</text>”里查看</text>
-          <LineIcon name="chevronRight" :size="14" :stroke-width="2" color="#ba470b" />
-        </button>
       </view>
     </scroll-view>
   </view>
@@ -251,23 +220,19 @@ button::after {
 
 .my-courses__list {
   display: flex;
-  padding: 12px 16px;
+  padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
   flex-direction: column;
   gap: 10px;
 }
 
 .my-courses__card {
   display: flex;
+  overflow-wrap: anywhere;
   padding: 12px;
   flex-direction: column;
   gap: 10px;
   border-radius: 14px;
   background: #ffffff;
-}
-
-.my-courses__card--row {
-  flex-direction: row;
-  gap: 12px;
 }
 
 .my-courses__top {
@@ -276,8 +241,12 @@ button::after {
 }
 
 .my-courses__cover {
-  width: 96px;
-  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32%;
+  max-width: 120px;
+  height: 70px;
   flex-shrink: 0;
   border-radius: 10px;
   background: #eef2f8;
@@ -293,6 +262,7 @@ button::after {
 
 .my-courses__tag-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
@@ -307,18 +277,13 @@ button::after {
 }
 
 .my-courses__tag--bundle {
-  color: #1d63c4;
-  background: #e6f0ff;
+  color: #147453;
+  background: #e6f7ee;
 }
 
 .my-courses__tag--paid {
   color: #ba470b;
   background: #fff0e3;
-}
-
-.my-courses__tag--trial {
-  color: #11804a;
-  background: #e2f6ed;
 }
 
 .my-courses__lessons {
@@ -342,14 +307,6 @@ button::after {
   line-height: 17px;
 }
 
-.my-courses__try {
-  margin-left: auto;
-  flex-shrink: 0;
-  color: #ba470b;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
 .my-courses__progress {
   display: flex;
   flex-direction: column;
@@ -367,7 +324,7 @@ button::after {
 }
 
 .my-courses__seg {
-  height: 6px;
+  height: 5px;
   border-radius: 3px;
   background: #e5ebf3;
 }
@@ -392,7 +349,7 @@ button::after {
 
 .my-courses__go {
   display: flex;
-  height: 36px;
+  height: 38px;
   padding: 0 16px;
   flex-shrink: 0;
   align-items: center;
@@ -407,6 +364,15 @@ button::after {
 .my-courses__go--off {
   color: #536178;
   background: #eef2f8;
+}
+
+.my-courses__more {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  color: #52627a;
+  font-size: 14px;
 }
 
 .my-courses__empty {
@@ -424,21 +390,6 @@ button::after {
 
 .my-courses__retry {
   min-height: 44px;
-  color: #ba470b;
-}
-
-.my-courses__offline {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  color: #627187;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.my-courses__offline-link {
   color: #ba470b;
 }
 </style>

@@ -11,6 +11,7 @@ import { contentApi } from '@/features/content/data/content-api-client'
 import ContentRelatedBlock from '@/features/content/presentation/related/ContentRelatedBlock.vue'
 import { EXPERIENCE_PREVIEW_ENABLED } from '@/features/experience/application/experience-preview'
 import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
+import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
 import FavoriteButton from '@/features/favorite/presentation/FavoriteButton.vue'
 import {
   loadProductExperienceView,
@@ -48,6 +49,7 @@ import type { DeliveryMode } from '../../domain/cart'
 import type { MallOffer, MallProductDetail } from '../../domain/mall'
 import type { MallBuyDeliveryLoader } from './buy-delivery'
 import { clampBuyQuantity, hasSkuChoice, initialBuyOffer, merchantCount, merchantRowOffers, quotingMerchantCount } from './buy-skus'
+import MallOfferGifts from './MallOfferGifts.vue'
 import MallBuySheet from './MallBuySheet.vue'
 import MallProductMoreSheet from './MallProductMoreSheet.vue'
 import {
@@ -96,7 +98,7 @@ const INQUIRY_STEPS = [
 
 // 租赁须知 and 租赁怎么走 (PdRental board), in the words of the rental rules settled in §24: one day
 // at least, priced by the day; the deposit is not taken online; handover and return are recorded by
-// the merchant and confirmed by the customer; damage is settled by the contract.
+// the merchant, with confirmation rules shown before signing. Damage follows the contract.
 const RENTAL_TERMS = [
   { title: '租期', tag: '', text: '1 天起租，按天计费；长期租用的价格以报价为准', d: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4' },
   { title: '押金', tag: '待定', text: '押金规则待确认，当前不在线收取', d: 'M12 3l7 3v5c0 5-3 8-7 10c-4-2-7-5-7-10V6z' },
@@ -645,6 +647,10 @@ onShow(() => {
               {{ MALL_BADGE_LABELS[product.experienceBadge] }}
             </text>
           </view>
+          <MallOfferGifts
+            v-if="product.saleMode === 'BUY' && selectedOffer?.giftCourses?.length"
+            :courses="selectedOffer.giftCourses"
+          />
           <button
             v-if="shownOffer?.shippingNote && product.saleMode === 'BUY'"
             class="mall-product__delivery"
@@ -735,7 +741,7 @@ onShow(() => {
               <text class="mall-product__step-note">{{ step.note }}</text>
             </view>
           </view>
-          <text v-if="product.saleMode === 'RENT'" class="mall-product__steps-hint">{{ directRental ? '选好租期后自动核对可租台数，提交订单后保留档期 30 分钟。' : '商家在 7 天内报价，档期在报价时确认。' }}</text>
+          <text v-if="product.saleMode === 'RENT'" class="mall-product__steps-hint">{{ directRental ? '系统按所选日期核对可租台数，下单后为你预留设备 30 分钟。' : '商家在 7 天内报价，并确认所选日期能否提供足够的设备。' }}</text>
         </view>
 
         <view class="mall-product__card">
@@ -746,30 +752,31 @@ onShow(() => {
             <text class="mall-product__section-note">同型号 · 不同供给</text>
           </view>
           <template v-if="product.saleMode === 'INQUIRY'">
-            <button
-              v-for="offer in offerRows"
-              :key="offer.offerId"
-              :class="['mall-product__offer', { 'mall-product__offer--unpaid': !offer.onlinePayment }]"
-              :data-testid="`mall-offer-${offer.offerId}`"
-              :data-online-payment="offer.onlinePayment"
-              :aria-disabled="!offer.onlinePayment"
-              @click="askOffer(offer)"
-            >
-              <view class="mall-product__offer-copy">
-                <view class="mall-product__offer-heading">
-                  <text class="mall-product__offer-name">{{ offer.merchantName }}</text>
-                  <text class="mall-product__offer-kind">{{ MALL_MERCHANT_KIND_LABELS[offer.merchantKind] }}</text>
+            <view v-for="offer in offerRows" :key="offer.offerId">
+              <button
+                :class="['mall-product__offer', { 'mall-product__offer--unpaid': !offer.onlinePayment }]"
+                :data-testid="`mall-offer-${offer.offerId}`"
+                :data-online-payment="offer.onlinePayment"
+                :aria-disabled="!offer.onlinePayment"
+                @click="askOffer(offer)"
+              >
+                <view class="mall-product__offer-copy">
+                  <view class="mall-product__offer-heading">
+                    <text class="mall-product__offer-name">{{ offer.merchantName }}</text>
+                    <text class="mall-product__offer-kind">{{ MALL_MERCHANT_KIND_LABELS[offer.merchantKind] }}</text>
+                  </view>
+                  <text v-if="offer.deliveryNote" class="mall-product__offer-note">{{ offer.deliveryNote }}</text>
+                  <text
+                    v-if="!offer.onlinePayment"
+                    class="mall-product__offer-unpaid"
+                    :data-testid="`mall-offer-unpaid-${offer.offerId}`"
+                  >暂未开通在线支付</text>
                 </view>
-                <text v-if="offer.deliveryNote" class="mall-product__offer-note">{{ offer.deliveryNote }}</text>
-                <text
-                  v-if="!offer.onlinePayment"
-                  class="mall-product__offer-unpaid"
-                  :data-testid="`mall-offer-unpaid-${offer.offerId}`"
-                >暂未开通在线支付</text>
-              </view>
-              <text class="mall-product__offer-price mall-product__offer-price--ask">询价</text>
-              <LineIcon name="forward" :size="14" color="#91a0b4" :stroke-width="2" />
-            </button>
+                <text class="mall-product__offer-price mall-product__offer-price--ask">询价</text>
+                <LineIcon name="forward" :size="14" color="#91a0b4" :stroke-width="2" />
+              </button>
+              <MallOfferGifts v-if="offer.onlinePayment && offer.giftCourses?.length" :courses="offer.giftCourses" />
+            </view>
           </template>
           <template v-else>
             <button
@@ -802,6 +809,8 @@ onShow(() => {
                 </text>
                 <text v-if="product.saleMode === 'BUY' && offer.amountMinor !== null" class="mall-product__offer-note"
                   :data-testid="`mall-offer-stock-${offer.offerId}`">{{ offer.skuName }} · {{ buyOfferStockText(offer.stockQuantity) }}</text>
+                <text v-if="COURSE_PREVIEW_ENABLED && product.saleMode === 'BUY' && offer.onlinePayment && offer.giftCourses?.length"
+                      class="mall-product__offer-gift">赠 {{ offer.giftCourses.length }} 门录播课</text>
                 <text
                   v-if="!offer.onlinePayment"
                   class="mall-product__offer-unpaid"
@@ -1637,6 +1646,11 @@ button::after {
   color: #536178;
   font-size: 11px;
   line-height: 16px;
+}
+
+.mall-product__offer-gift {
+  color: #ad4306;
+  font-size: 12px;
 }
 
 .mall-product__offer-note {

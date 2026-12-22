@@ -6,6 +6,7 @@ import { http } from '@/core/http'
 import { errorMessage } from '@/core/http/api-error'
 import { formatDateTime, formatMoney } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import {
   canCompletePickup,
@@ -76,10 +77,12 @@ const timeline = computed(() => {
 function changed(next: TradeOrder): void {
   dialog.value = null
   order.value = next
+  refreshPendingNotices()
 }
 
 function refunded(): void {
   dialog.value = null
+  refreshPendingNotices()
   void load()
 }
 

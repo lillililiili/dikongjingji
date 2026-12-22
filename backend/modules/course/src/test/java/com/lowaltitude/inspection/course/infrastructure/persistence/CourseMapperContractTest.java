@@ -23,6 +23,15 @@ import org.junit.jupiter.api.Test;
 class CourseMapperContractTest {
 
     @Test
+    void publicAndAdminQueriesOnlyExposeRecordings() {
+        for (String name : List.of("findListedCourses", "findCourse", "lockCourse", "findCourseByExperience")) {
+            assertThat(sql(method(CourseMapper.class, name))).contains("c.delivery_mode = 'ONLINE'");
+        }
+        assertThat(CourseOpsMapper.SUMMARY_FILTER).contains("c.delivery_mode = 'ONLINE'");
+        assertThat(CourseOpsMapper.ORG_SUMMARY_FILTER).contains(CourseOpsMapper.SUMMARY_FILTER);
+    }
+
+    @Test
     void everyStatementUsesBoundParametersOnly() {
         List<String> statements = Stream.of(CourseMapper.class, CourseOpsMapper.class)
                 .flatMap(type -> Arrays.stream(type.getDeclaredMethods()))

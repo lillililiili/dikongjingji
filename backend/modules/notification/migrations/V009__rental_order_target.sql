@@ -1,0 +1,5 @@
+-- 租赁沿用「交易物流」与订单服务推送偏好，跳转目标是租赁订单。
+ALTER TABLE notification_message DROP CONSTRAINT notification_message_target_type_check,
+ ADD CONSTRAINT notification_message_target_type_check CHECK(target_type IN ('INSPECTION_PLAN','INSPECTION_FULFILLMENT',
+   'INSPECTION_DELIVERY','DEMAND','CONVERSATION','TRADE_ORDER','ACTIVITY_ENROLLMENT','ACTIVITY_ORDER','VENUE_BOOKING',
+   'LIVE_ROOM','SYSTEM_NOTICE','ACTIVITY_WAITLIST','PILOT_TASK','RENTAL_ORDER'));

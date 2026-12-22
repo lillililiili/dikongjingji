@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Mall Catalog API
-  version: 1.8.0
+  version: 1.9.0
   description: >-
+    1.9.0 商品详情按每条商家供给返回可赠送的录播课，租赁及无赠课的供给返回空数组。
+
     1.8.0 租赁详情按供给返回 rentalMode。各商家及规格可采用不同方式，客户按选择的供给进入直接租赁或租赁询价。
 
     1.4.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
@@ -426,6 +428,16 @@ components:
           type: string
         kind:
           $ref: "#/components/schemas/MallMerchantKind"
+    GiftCourse:
+      type: object
+      additionalProperties: false
+      required: [courseId, title, priceAmountMinor, validityDays, listed]
+      properties:
+        courseId: {type: string, format: uuid}
+        title: {type: string}
+        priceAmountMinor: {type: [integer, 'null'], description: 单独售价分，空表示仅赠送}
+        validityDays: {type: [integer, 'null'], description: 空表示长期有效}
+        listed: {type: boolean, description: App 只返回已上架课程}
     MallOffer:
       type: object
       additionalProperties: false
@@ -441,6 +453,7 @@ components:
         - shippingNote
         - fulfilledFrom
         - onlinePayment
+        - giftCourses
         - stockQuantity
         - rentalMode
         - invoiceIssuer
@@ -490,6 +503,11 @@ components:
             the trade module). Buying, renting and ordering by quote all pay this merchant online, so a
             false offer cannot be ordered, rented or asked for a quote; show it but do not preselect it.
             Same meaning as price.onlinePayment for activities.
+        giftCourses:
+          type: array
+          description: 本供给附带的录播课，按配置顺序展示。老版本未返回时视为空。
+          items:
+            $ref: '#/components/schemas/GiftCourse'
         rentalMode:
           type: string
           enum: [INQUIRY, DIRECT]

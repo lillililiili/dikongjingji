@@ -10,6 +10,10 @@ import com.lowaltitude.inspection.account.application.AccountAddressService;
 import com.lowaltitude.inspection.account.application.AddressNotFoundException;
 import com.lowaltitude.inspection.identity.domain.IdentityOrganizationPort;
 import com.lowaltitude.inspection.mall.application.MallRentalOffers;
+import com.lowaltitude.inspection.notification.application.NewNotification;
+import com.lowaltitude.inspection.notification.application.NotificationCategory;
+import com.lowaltitude.inspection.notification.application.NotificationService;
+import com.lowaltitude.inspection.notification.application.NotificationTargetType;
 import com.lowaltitude.inspection.trade.application.TradeException;
 import com.lowaltitude.inspection.trade.application.TradeSourceListener;
 import com.lowaltitude.inspection.trade.application.TradeSourceOrders;
@@ -27,6 +31,13 @@ import org.springframework.context.annotation.Configuration;
 public class RentalPortsConfiguration {
 
     static final String SOURCE = "RENTAL";
+
+    @Bean
+    RentalPorts.ReturnNotifications rentalNotifications(NotificationService notifications) {
+        return (buyer, order, code, key, title, body, at) -> notifications.record(new NewNotification(
+                buyer, NotificationCategory.TRADE_LOGISTICS, code, title, body, NotificationTargetType.RENTAL_ORDER,
+                order, null, "rental:" + order + ":" + key, at));
+    }
 
     @Bean
     RentalPorts.Offers rentalOffers(MallRentalOffers offers) {

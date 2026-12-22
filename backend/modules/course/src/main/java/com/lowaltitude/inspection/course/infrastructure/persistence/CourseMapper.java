@@ -47,11 +47,11 @@ public interface CourseMapper {
 
     // ---- 目录 ----
 
-    /** 上架的课程（topic 为空时全部；开课机构被挂起上架的不算，身份迁移 V013），按运营排序。最多 limit 条：列表在内存里再按关键词、城市和价格处理。 */
+    /** 上架的课程（topic 为空时全部；开课机构被挂起上架的不算，身份迁移 V013），按运营排序。最多 limit 条：列表在内存里再按关键词和价格处理。 */
     @Select("""
             <script>
             """ + COURSE_COLUMNS + """
-            WHERE c.status = 'LISTED'
+            WHERE c.status = 'LISTED' AND c.delivery_mode = 'ONLINE' AND c.deleted_at IS NULL
               AND NOT EXISTS (
                   SELECT 1
                   FROM identity_organization suspended
@@ -76,16 +76,16 @@ public interface CourseMapper {
             """)
     boolean isListingSuspended(@Param("organizationId") UUID organizationId);
 
-    @Select(COURSE_COLUMNS + "WHERE c.id = #{courseId} AND c.deleted_at IS NULL")
+    @Select(COURSE_COLUMNS + "WHERE c.id = #{courseId} AND c.delivery_mode = 'ONLINE' AND c.deleted_at IS NULL")
     CourseRow findCourse(@Param("courseId") UUID courseId);
 
     @Select(COURSE_COLUMNS + "WHERE c.id = #{courseId}")
     CourseRow findCourseAny(@Param("courseId") UUID courseId);
 
-    @Select(COURSE_COLUMNS + "WHERE c.id = #{courseId} AND c.deleted_at IS NULL FOR UPDATE")
+    @Select(COURSE_COLUMNS + "WHERE c.id = #{courseId} AND c.delivery_mode = 'ONLINE' AND c.deleted_at IS NULL FOR UPDATE")
     CourseRow lockCourse(@Param("courseId") UUID courseId);
 
-    @Select(COURSE_COLUMNS + "WHERE c.experience_item_id = #{experienceItemId} AND c.deleted_at IS NULL")
+    @Select(COURSE_COLUMNS + "WHERE c.experience_item_id = #{experienceItemId} AND c.delivery_mode = 'ONLINE' AND c.deleted_at IS NULL")
     CourseRow findCourseByExperience(@Param("experienceItemId") UUID experienceItemId);
 
     @Select("""
@@ -109,21 +109,24 @@ public interface CourseMapper {
             """)
     List<LessonRow> findLessons(@Param("courseIds") Collection<UUID> courseIds);
 
-    /** 附带这些商品的课程（草稿不算）。 */
-    @Select("""
-            <script>
-            SELECT b.course_id, b.product_id
-            FROM course_bundle b
-            JOIN course c ON c.id = b.course_id
-            WHERE c.status IN ('LISTED', 'UNLISTED')
-              AND c.deleted_at IS NULL
-              AND c.delivery_mode = 'ONLINE'
-              AND b.product_id IN
-            <foreach collection="productIds" item="productId" open="(" separator="," close=")">#{productId}</foreach>
-            ORDER BY b.course_id, b.product_id
-            </script>
+    @Insert("""
+            INSERT INTO course_bundle_order(order_id, offer_id, course_id)
+            SELECT t.id, l.offer_id, g.course_id
+            FROM trade_order t JOIN trade_order_line l ON l.order_id = t.id
+            JOIN course_available_offer_gift g ON g.offer_id = l.offer_id
+                AND g.product_id = l.product_id AND g.merchant_id = t.merchant_id
+            WHERE t.id = #{orderId} AND t.source = 'MALL'
+            ON CONFLICT DO NOTHING
             """)
-    List<BundleRow> findBundledCourses(@Param("productIds") Collection<UUID> productIds);
+    int snapshotGifts(@Param("orderId") UUID orderId);
+
+    @Select("""
+            SELECT b.course_id, b.offer_id
+            FROM course_bundle_order b JOIN course c ON c.id = b.course_id
+            WHERE b.order_id = #{orderId} AND c.deleted_at IS NULL
+            ORDER BY b.course_id, b.offer_id
+            """)
+    List<BundleRow> findBundledCourses(@Param("orderId") UUID orderId);
 
     // ---- 开通记录 ----
 
@@ -462,7 +465,7 @@ public interface CourseMapper {
     ) {
     }
 
-    record BundleRow(UUID courseId, UUID productId) {
+    record BundleRow(UUID courseId, UUID offerId) {
     }
 
     record KeyRow(UUID id, String requestHash) {

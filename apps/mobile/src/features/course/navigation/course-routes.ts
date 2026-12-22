@@ -8,7 +8,7 @@ export const MY_COURSES_PATH = '/pages/mine/courses'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // Only stable ids travel; every page reads the course or the enrollment from the server again.
-// buy=1 opens the 报名 sheet right away (coming back from the login page).
+// buy=1 opens the 购课 sheet right away (coming back from the login page).
 export function buildCourseDetailUrl(courseId: string, options: { buy?: boolean } = {}): string {
   return `${COURSE_DETAIL_PATH}?courseId=${encodeURIComponent(courseId)}${options.buy ? '&buy=1' : ''}`
 }
@@ -17,10 +17,11 @@ export function buildCourseLearnUrl(enrollmentId: string): string {
   return `${COURSE_LEARN_PATH}?enrollmentId=${encodeURIComponent(enrollmentId)}`
 }
 
-export function buildCourseTrialUrl(target: { courseId: string } | { experienceItemId: string }): string {
-  return 'courseId' in target
+export function buildCourseTrialUrl(target: { courseId: string } | { experienceItemId: string }, lessonId?: string): string {
+  const url = 'courseId' in target
     ? `${COURSE_TRIAL_PATH}?courseId=${encodeURIComponent(target.courseId)}`
     : `${COURSE_TRIAL_PATH}?experienceItemId=${encodeURIComponent(target.experienceItemId)}`
+  return lessonId && UUID.test(lessonId) ? `${url}&lessonId=${encodeURIComponent(lessonId)}` : url
 }
 
 export function buildMyCoursesUrl(bucket: CourseEnrollmentBucket = 'ALL'): string {
@@ -44,6 +45,11 @@ export function parseCourseId(query: Record<string, unknown> | undefined): strin
 
 export function parseEnrollmentId(query: Record<string, unknown> | undefined): string | null {
   const id = read(query, 'enrollmentId')
+  return UUID.test(id) ? id : null
+}
+
+export function parseTrialLessonId(query: Record<string, unknown> | undefined): string | null {
+  const id = read(query, 'lessonId')
   return UUID.test(id) ? id : null
 }
 

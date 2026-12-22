@@ -446,7 +446,7 @@ test.describe('试用、试听与体验记录', () => {
     const row = page.getByTestId(`experience-record-${first}`)
     await row.getByText('继续试听').click()
     await expect(page).toHaveURL(new RegExp('/pages/course/trial\\?experienceItemId=' + COURSE))
-    await expect(page.getByTestId('course-trial-buy')).toContainText('立即报名')
+    await expect(page.getByTestId('course-trial-buy')).toContainText('立即购买')
     expect(await playAndRead()).toBe(first)
 
     await page.goto(list)

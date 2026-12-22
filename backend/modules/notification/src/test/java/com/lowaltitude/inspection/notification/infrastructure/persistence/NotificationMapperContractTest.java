@@ -177,6 +177,17 @@ class NotificationMapperContractTest {
 
     // S5-3：活动候补转正的跳转目标；约束里也带着 S5-9（V006，另一个分支）加的 SYSTEM_NOTICE，两边谁先合并都成立。
     @Test
+    void v009PreservesExistingTargetsAndAddsRentalOrders() throws Exception {
+        try (var stream = getClass().getResourceAsStream("/db/migration/notification/V009__rental_order_target.sql")) {
+            assertThat(stream).isNotNull();
+            String sql = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            for (var target : com.lowaltitude.inspection.notification.application.NotificationTargetType.values()) {
+                assertThat(sql).contains("'" + target.name() + "'");
+            }
+        }
+    }
+
+    @Test
     void theV007MigrationAddsTheActivityWaitlistTarget() throws Exception {
         String migration;
         try (var stream = getClass().getResourceAsStream(
@@ -194,7 +205,7 @@ class NotificationMapperContractTest {
         assertThat(java.util.Arrays.stream(com.lowaltitude.inspection.notification.application.NotificationTargetType.values())
                 .map(Enum::name)).containsExactly("INSPECTION_PLAN", "INSPECTION_FULFILLMENT", "INSPECTION_DELIVERY",
                         "DEMAND", "CONVERSATION", "TRADE_ORDER", "ACTIVITY_ENROLLMENT", "ACTIVITY_ORDER",
-                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK");
+                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK", "RENTAL_ORDER");
     }
 
     // S5-9：分类和跳转目标加系统通知；公告、通知开关、设备推送标识、模拟推送四张表；约束和两个枚举一致。
@@ -230,7 +241,7 @@ class NotificationMapperContractTest {
         assertThat(java.util.Arrays.stream(com.lowaltitude.inspection.notification.application.NotificationTargetType.values())
                 .map(Enum::name)).containsExactly("INSPECTION_PLAN", "INSPECTION_FULFILLMENT", "INSPECTION_DELIVERY",
                         "DEMAND", "CONVERSATION", "TRADE_ORDER", "ACTIVITY_ENROLLMENT", "ACTIVITY_ORDER",
-                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK");
+                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK", "RENTAL_ORDER");
     }
 
     @Test

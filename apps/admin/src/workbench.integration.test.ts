@@ -81,6 +81,28 @@ function fakeBackend(me: typeof MERCHANT_ME) {
       return json(401, { code: 'COMMON_UNAUTHORIZED', message: 'login required', traceId: 't-401' })
     }
     if (method === 'GET' && path === '/api/v1/auth/me') return json(200, me)
+    if (method === 'GET' && path === '/api/v1/provider/workbench/pending') {
+      return json(200, {
+        mallOrdersToShip: shipped ? 0 : 1,
+        mallOrdersToPickup: 0,
+        aftersalesPendingReview: 0,
+        aftersalesReturnShipped: 0,
+        mallInquiriesToQuote: 0,
+        rentalOrdersToHandover: 0,
+        rentalPickupRequests: 0,
+        rentalUpcoming: 0,
+        rentalCollectToday: 0,
+        rentalStoreToday: 0,
+        rentalOverdue: 0,
+        rentalInquiriesToQuote: 0,
+        inspectionAwaitingPlan: 0,
+        inspectionInProgressTodo: 0,
+        serviceOrdersAwaitingPlan: 0,
+        serviceOrdersAwaitingStart: 0,
+        serviceOrdersRework: 0,
+        demandsToQuote: 0,
+      })
+    }
     if (method === 'GET' && path === '/api/v1/provider/trade/carriers') {
       return json(200, { names: ['顺丰速运', '圆通速递'] })
     }
@@ -179,10 +201,12 @@ describe('机构工作台（整个运营端 + 假后端）', () => {
     expect(menu).not.toContain('用户反馈')
     expect(menu).not.toContain('服务商审核')
 
-    // 默认页签“待发货”：已付款的快递单。
+    // 默认页签“待发货”：已付款的快递单；同时顶栏铃铛与侧栏“商城订单”菜单都显示待办数字 1。
     const listCall = backend.calls.find((call) => call.url.startsWith('/api/v1/provider/trade/orders'))!
     expect(listCall.url).toBe('/api/v1/provider/trade/orders?status=PAID&deliveryMode=EXPRESS&page=1&size=20')
     await vi.waitFor(() => expect(document.body.textContent).toContain('MO202611230001'))
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="header-message-badge"]')?.textContent).toBe('1'))
+    expect(document.querySelector('[data-testid="menu-badge-/workbench/mall-orders"]')?.textContent).toBe('1')
 
     buttonByText(document.body, '发货').click()
     await settle()
@@ -201,6 +225,9 @@ describe('机构工作台（整个运营端 + 假后端）', () => {
     expect(ship.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/)
     expect(ship.body).toEqual({ carrierName: '顺丰速运', trackingNo: 'SF1234567890' })
     await vi.waitFor(() => expect(document.body.textContent).toContain('没有这类订单'))
+    // 发货完成后自动触发待办重算，铃铛与菜单角标随即清零。
+    await vi.waitFor(() => expect(document.querySelector('[data-testid="header-message-badge"]')).toBeNull())
+    expect(document.querySelector('[data-testid="menu-badge-/workbench/mall-orders"]')).toBeNull()
   })
 
   it('机构账号打开平台运营的页面去“没有权限”，不请求运营接口', async () => {

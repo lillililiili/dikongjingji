@@ -4,18 +4,24 @@ import { computed, ref, watch } from 'vue'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
-import { formatCoursePrice, formatLessonLength } from '../../application/course-format'
+import { courseAccountAction, formatCoursePrice, formatLessonLength } from '../../application/course-format'
 import { useCourseTrialState } from '../../application/course-trial-state'
 import { courseApi } from '../../data/course-api-client'
+import type { CourseMine } from '../../domain/course'
 
 // Course previews are public. Only a player event can record a signed-in user's visit.
 const props = defineProps<{
+  initialLessonId: string | null
+  accessToken: string | null
+  refreshKey: number
   target: { courseId: string } | { experienceItemId: string } | null
 }>()
 
 const emit = defineEmits<{
   back: []
   buy: [courseId: string]
+  learn: [enrollmentId: string]
+  pay: [orderId: string]
   detail: [courseId: string]
   play: [experienceItemId: string | null]
 }>()
@@ -28,12 +34,46 @@ const trial = computed(() => (state.value.kind === 'ready' ? state.value.trial :
 const current = computed(() => trial.value?.lessons.find((lesson) => lesson.lessonId === currentId.value) ?? trial.value?.lessons[0] ?? null)
 const source = computed(() => current.value?.playUrl ?? null)
 const poster = computed(() => trial.value?.coverImage?.url ?? null)
-const title = computed(() => (trial.value ? `${trial.value.title.replace(/\s*线上课$/, '')}试听` : '课程试听'))
+const mine = ref<CourseMine | null>(null)
+const checking = ref(false)
+const action = computed(() => courseAccountAction(mine.value))
+const actionLabel = computed(() => {
+  if (checking.value) return '加载中…'
+  if (action.value) return action.value.text
+  if (trial.value?.purchasable) return '立即购买'
+  return trial.value?.price ? '暂未开放购买' : '随商品赠送'
+})
 
+// A deep link can select a public trial lesson only. The player still waits for a tap.
 watch(trial, loaded => {
-  currentId.value = loaded?.lessons[0]?.lessonId ?? null
+  const selected = loaded?.lessons.find((lesson) => lesson.lessonId === props.initialLessonId)
+  currentId.value = selected?.lessonId ?? loaded?.lessons[0]?.lessonId ?? null
   playback.value = 'idle'
 })
+
+watch([trial, () => props.accessToken, () => props.refreshKey], async ([course, token], _, onCleanup) => {
+  mine.value = null
+  checking.value = false
+  if (!course?.price || !token) return
+  let stale = false
+  onCleanup(() => { stale = true })
+  checking.value = true
+  try {
+    const found = await courseApi.loadMine(token, course.courseId)
+    if (!stale) mine.value = found
+  } catch {
+    // Public playback remains available. The detail page rechecks ownership before checkout.
+  } finally {
+    if (!stale) checking.value = false
+  }
+})
+
+function onAction(): void {
+  if (!trial.value || checking.value) return
+  if (action.value?.kind === 'learn') emit('learn', action.value.id)
+  else if (action.value?.kind === 'pay') emit('pay', action.value.id)
+  else if (trial.value.purchasable) emit('buy', trial.value.courseId)
+}
 
 function pick(lessonId: string): void {
   if (currentId.value === lessonId) return
@@ -46,7 +86,7 @@ watch(() => props.target, target => { void load(target) }, { immediate: true })
 
 <template>
   <view class="course-trial" data-testid="course-trial">
-    <AppPageHeader :title="title" test-id="course-trial-header" @back="emit('back')" />
+    <AppPageHeader title="课程试听" test-id="course-trial-header" @back="emit('back')" />
 
     <view v-if="state.kind === 'loading'" class="course-trial__state"><text>正在加载…</text></view>
     <view v-else-if="state.kind !== 'ready'" class="course-trial__state" data-testid="course-trial-missing">
@@ -82,10 +122,17 @@ watch(() => props.target, target => { void load(target) }, { immediate: true })
       </view>
 
       <scroll-view class="course-trial__scroll" scroll-y>
+        <button class="course-trial__card course-trial__course" data-testid="course-trial-course" @click="emit('detail', trial.courseId)">
+          <view class="course-trial__lesson-copy">
+            <text class="course-trial__course-title">{{ trial.title }}</text>
+            <text class="course-trial__course-meta">{{ trial.organization.name }} · 共 {{ trial.lessonCount }} 课时</text>
+          </view>
+          <text class="course-trial__more">课程详情 ›</text>
+        </button>
         <view class="course-trial__card">
           <view class="course-trial__head">
             <text class="course-trial__h2">试听课时</text>
-            <text class="course-trial__note">共 {{ trial.lessonCount }} 课时，可试听 {{ trial.lessons.length }} 课</text>
+            <text class="course-trial__note">可试听 {{ trial.lessons.length }} 节</text>
           </view>
           <button
             v-for="lesson in trial.lessons"
@@ -104,25 +151,20 @@ watch(() => props.target, target => { void load(target) }, { immediate: true })
           </button>
         </view>
 
-        <button class="course-trial__card course-trial__course" data-testid="course-trial-course" @click="emit('detail', trial.courseId)">
-          <text class="course-trial__course-title">{{ trial.title }}</text>
-          <text class="course-trial__course-meta">{{ trial.organization.name }} · {{ trial.lessonCount }} 课时</text>
-          <view class="course-trial__course-foot">
-            <text class="course-trial__price">{{ formatCoursePrice(trial.price) }}</text>
-            <text class="course-trial__more">查看课程详情 ›</text>
-          </view>
-        </button>
-        <text class="course-trial__fine">试听不记学习进度；试听结束不会自动下单。</text>
+        <text class="course-trial__fine">{{ action?.kind === 'learn' ? '试听不计入学习进度，进入学习页可记录进度。' : '试听不计入学习进度，也不会自动购买。' }}</text>
       </scroll-view>
 
       <view class="course-trial__bar">
+        <text v-if="checking" class="course-trial__course-meta">正在查询课程状态…</text>
+        <text v-else-if="action" class="course-trial__status">{{ action.kind === 'learn' ? '课程已开通' : '订单待支付' }}</text>
+        <text v-else class="course-trial__price">{{ formatCoursePrice(trial.price) }}</text>
         <button
           class="course-trial__buy"
           data-testid="course-trial-buy"
-          :disabled="!trial.purchasable"
-          @click="emit('buy', trial.courseId)"
+          :disabled="checking || (!action && !trial.purchasable)"
+          @click="onAction"
         >
-          {{ trial.purchasable ? `立即报名 ${formatCoursePrice(trial.price)}` : '暂未开通在线报名' }}
+          {{ actionLabel }}
         </button>
       </view>
     </template>
@@ -130,7 +172,6 @@ watch(() => props.target, target => { void load(target) }, { immediate: true })
 </template>
 
 <style scoped>
-/* The trial page follows the learning page (board CourseDetail): the same 220 high video slot and cards. */
 button {
   margin: 0;
   padding: 0;
@@ -182,7 +223,7 @@ button::after {
 
 .course-trial__slot {
   position: relative;
-  height: 220px;
+  height: clamp(156px, min(56.25vw, 40vh), 340px);
   flex-shrink: 0;
   overflow: hidden;
   background: #2b2e33;
@@ -193,7 +234,12 @@ button::after {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 220px;
+  height: 100%;
+}
+
+.course-trial__poster {
+  filter: blur(5px);
+  transform: scale(1.06);
 }
 
 .course-trial__cover {
@@ -206,7 +252,7 @@ button::after {
   justify-content: center;
   gap: 6px;
   color: #ffffff;
-  background: rgba(25, 25, 25, 0.66);
+  background: rgba(11, 22, 37, 0.58);
   text-align: center;
 }
 
@@ -215,7 +261,12 @@ button::after {
 }
 
 .course-trial__slot-title {
-  font-size: 22px;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: 20px;
   font-weight: 700;
   line-height: 30px;
 }
@@ -241,7 +292,8 @@ button::after {
 
 .course-trial__card {
   display: flex;
-  margin: 12px 16px 0;
+  margin: 10px 12px 0;
+  overflow-wrap: anywhere;
   padding: 14px;
   flex-direction: column;
   gap: 6px;
@@ -317,23 +369,30 @@ button::after {
 }
 
 .course-trial__course-meta {
+  margin-top: 4px;
   color: #627187;
   font-size: 12px;
 }
 
-.course-trial__course-foot {
-  display: flex;
-  align-items: baseline;
+.course-trial__course {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.course-trial__status {
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .course-trial__price {
   color: #e85400;
-  font-size: 17px;
+  font-size: 22px;
   font-weight: 700;
 }
 
 .course-trial__more {
-  margin-left: auto;
+  flex: none;
   color: #ba470b;
   font-size: 13px;
 }
@@ -347,6 +406,8 @@ button::after {
 
 .course-trial__bar {
   display: flex;
+  flex: none;
+  align-items: center;
   gap: 8px;
   padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
   border-top: 1px solid #e5ebf3;
@@ -355,6 +416,8 @@ button::after {
 
 .course-trial__buy {
   display: flex;
+  max-width: 60%;
+  margin-left: auto;
   height: 44px;
   flex: 1 1 auto;
   align-items: center;

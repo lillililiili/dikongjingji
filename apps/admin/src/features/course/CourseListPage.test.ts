@@ -17,7 +17,7 @@ it('只显示可删除草稿的按钮，支持取消和失败重试，成功后�
   const draft: OpsCourseSummary = {
     courseId: 'draft', title: '新建草稿', mode: 'ONLINE', topic: 'DRONE', status: 'DRAFT', version: 2,
     deletable: true, organizationName: '开课机构', priceAmountMinor: null, lessonCount: 0,
-    activityId: null, sortOrder: 0, updatedAt: '2026-12-01T00:00:00Z',
+    sortOrder: 0, updatedAt: '2026-12-01T00:00:00Z',
   }
   const used = { ...draft, courseId: 'used', title: '已关联商品', deletable: false }
   let rows = [draft, used]

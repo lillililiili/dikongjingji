@@ -135,7 +135,7 @@ class OpsCatalogControllerTest {
                                 + "\"expressAvailable\":true,\"shippingFeeMinor\":0}"))
                 .andExpect(status().isCreated());
         verify(catalog).createOffer(PRODUCT, key, new MallCatalogOpsService.OfferDraft(sku, ORG, "LOCAL_STORE", null,
-                129900L, "ITEM", 12, true, 0L, null, null, null, null, null), OPERATOR);
+                129900L, "ITEM", 12, true, 0L, null, null, null, null, null, null), OPERATOR);
         mockMvc.perform(multipart("/api/v1/ops/catalog/media").file(new MockMultipartFile("file", "a.png",
                         "image/png", new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0}))
                         .principal(OpsTestSupport.operator()))

@@ -58,6 +58,22 @@ describe('rental api', () => {
     ])
   })
 
+  it('按客户看到的记录版本读取私有凭证、提交异议和确认', async () => {
+    const record = { revision: 'v1', recordedAt: '2026-12-22T04:00:00Z', reviewState: 'DISPUTED', objection: '数量不符' }
+    const order = { rentalOrderId: 'r1', handoverRecord: record, version: 1 }
+    const { calls, api } = recorder([{ image: 'picture' }, order, order, order])
+    expect(await api.proof('tok', 'r1', 'v1')).toBe('picture')
+    expect((await api.objectToRecord('tok', 'r1', 'v1', ' 数量不符 ')).handoverRecord).toMatchObject(record)
+    await api.confirmHandover('tok', 'r1', 'v1')
+    await api.confirmReturn('tok', 'r1', 'v2')
+    expect(calls[1]?.data).toEqual({ reason: '数量不符' })
+    expect(calls.map(call => call.url)).toEqual([
+      '/api/v1/rental-orders/r1/records/v1/proof', '/api/v1/rental-orders/r1/records/v1/objections',
+      '/api/v1/rental-orders/r1/handover-confirmation?revision=v1', '/api/v1/rental-orders/r1/return-confirmation?revision=v2',
+    ])
+    expect(calls.every(call => call.headers?.Authorization === 'Bearer tok')).toBe(true)
+  })
+
   it('reads the lessee as the server will record it', async () => {
     const { api } = recorder([
       { displayName: '王女士', organizationName: '默认服务商', organizationType: 'PROVIDER', identity: { type: 'ENTERPRISE', enterpriseName: '东营港务物流' } },

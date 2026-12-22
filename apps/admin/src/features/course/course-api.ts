@@ -3,17 +3,11 @@ import { missingFields } from '@/core/ops/ops-common'
 import { minorToYuan, yuanToMinor } from '@/core/ui/money'
 import type { Page } from '@/core/ui/use-paged-list'
 
-// 契约 contracts/openapi-ops-course.yaml：课程（线上录播课、线下班）只给平台运营。
+// 平台和机构共用课程资料，供给赠课在商品管理维护。
 
-export type CourseMode = 'ONLINE' | 'OFFLINE'
 export type CourseTopic = 'DRONE' | 'ROBOT' | 'PROGRAMMING' | 'CERTIFICATE'
 export type CourseStatus = 'DRAFT' | 'LISTED' | 'UNLISTED'
-export type CourseListField = 'coverUrl' | 'lessons' | 'videos' | 'sale' | 'merchantAccount' | 'scheduleLabel' | 'activity'
-
-export const MODE_OPTIONS: ReadonlyArray<{ value: CourseMode, label: string, hint: string }> = [
-  { value: 'ONLINE', label: '线上课', hint: '录播课：有章节和课时视频，可以单独出售，也可以随商城商品附带' },
-  { value: 'OFFLINE', label: '线下班', hint: '挂靠一个赛事研学活动：App 上标题、封面、价格、城市取自活动，报名走活动' },
-]
+export type CourseListField = 'coverUrl' | 'lessons' | 'videos' | 'sale' | 'merchantAccount'
 
 export const TOPIC_OPTIONS: ReadonlyArray<{ value: CourseTopic, label: string }> = [
   { value: 'ROBOT', label: '机器人' },
@@ -35,8 +29,6 @@ export const LIST_FIELD_LABELS: Readonly<Record<CourseListField, string>> = {
   videos: '每节课时都有视频',
   sale: '单独出售或附带于商品',
   merchantAccount: '开课机构登记在线收款账户',
-  scheduleLabel: '卡片文字',
-  activity: '挂靠的活动',
 }
 
 export const LIMITS = {
@@ -57,8 +49,6 @@ export const LIMITS = {
   specValue: 40,
   intro: 20,
   introParagraph: 500,
-  bundledProducts: 10,
-  scheduleLabel: 12,
   sortOrder: 9999,
   chapters: 20,
   chapterTitle: 40,
@@ -118,7 +108,7 @@ export interface OpsCourseChapter {
 
 export interface OpsCourse {
   courseId: string
-  mode: CourseMode
+  mode: 'ONLINE'
   topic: CourseTopic
   status: CourseStatus
   title: string
@@ -136,8 +126,7 @@ export interface OpsCourse {
   intro: string[]
   experienceItemId: string | null
   bundledProductIds: string[]
-  activityId: string | null
-  scheduleLabel: string | null
+  bundledProducts: { productId: string; name: string }[]
   sortOrder: number
   chapters: OpsCourseChapter[]
   lessonCount: number
@@ -151,14 +140,13 @@ export interface OpsCourse {
 
 export interface OpsCourseSummary {
   courseId: string
-  mode: CourseMode
+  mode: 'ONLINE'
   topic: CourseTopic
   status: CourseStatus
   title: string
   organizationName: string
   priceAmountMinor: number | null
   lessonCount: number
-  activityId: string | null
   sortOrder: number
   updatedAt: string
   version: number
@@ -167,25 +155,21 @@ export interface OpsCourseSummary {
 
 export interface CourseFilters {
   keyword: string
-  mode: CourseMode | ''
   topic: CourseTopic | ''
   status: CourseStatus | ''
 }
 
 export interface CourseCreateForm {
-  mode: CourseMode
   topic: CourseTopic
   title: string
   organizationId: string
-  activityId: string
 }
 
 export interface CourseCreateRequest {
-  mode: CourseMode
+  mode: 'ONLINE'
   topic: CourseTopic
   title: string
   organizationId: string | null
-  activityId: string | null
 }
 
 /** 基本资料表单：文字都是字符串，价格按“元”填（空 = 不单独出售），数量按字符串填。 */
@@ -206,9 +190,6 @@ export interface CourseForm {
   extraSpecs: Array<{ label: string, value: string }>
   intro: string[]
   experienceItemId: string
-  bundledProductIds: string[]
-  activityId: string
-  scheduleLabel: string
   sortOrder: number
 }
 
@@ -229,9 +210,6 @@ export interface CourseRequest {
   extraSpecs: Array<{ label: string, value: string }>
   intro: string[]
   experienceItemId: string | null
-  bundledProductIds: string[]
-  activityId: string | null
-  scheduleLabel: string | null
   sortOrder: number
 }
 
@@ -241,17 +219,16 @@ function blankToNull(value: string): string | null {
 }
 
 export function emptyCreateForm(): CourseCreateForm {
-  return { mode: 'ONLINE', topic: 'DRONE', title: '', organizationId: '', activityId: '' }
+  return { topic: 'DRONE', title: '', organizationId: '' }
 }
 
-/** 新建：线上课不带活动，线下班必须带。 */
+/** 新建录播课程草稿。 */
 export function createRequestOf(form: CourseCreateForm): CourseCreateRequest {
   return {
-    mode: form.mode,
+    mode: 'ONLINE',
     topic: form.topic,
     title: form.title.trim(),
     organizationId: blankToNull(form.organizationId),
-    activityId: form.mode === 'OFFLINE' ? blankToNull(form.activityId) : null,
   }
 }
 
@@ -272,9 +249,6 @@ export function courseFormOf(course: OpsCourse): CourseForm {
     extraSpecs: course.extraSpecs.map((item) => ({ label: item.label, value: item.value })),
     intro: [...course.intro],
     experienceItemId: course.experienceItemId ?? '',
-    bundledProductIds: [...course.bundledProductIds],
-    activityId: course.activityId ?? '',
-    scheduleLabel: course.scheduleLabel ?? '',
     sortOrder: course.sortOrder,
   }
 }
@@ -285,39 +259,15 @@ function filledRows<T extends Record<string, string>>(rows: readonly T[]): T[] {
 
 /**
  * 表单 → 整份保存的请求体：空白变 null，价格元 → 分（空 = 不单独出售）。
- * 线下班只带标题、子类目、开课机构、封面、活动、卡片文字和排序，线上课专有的一律清空（契约：线下班填了 400）；
- * 线上课不带活动和卡片文字。
  */
-export function courseRequestOf(mode: CourseMode, form: CourseForm, version: number): CourseRequest {
-  const common = {
+export function courseRequestOf(form: CourseForm, version: number): CourseRequest {
+  return {
     version,
     topic: form.topic,
     title: form.title.trim(),
     organizationId: blankToNull(form.organizationId),
     coverUrl: blankToNull(form.coverUrl),
     sortOrder: form.sortOrder,
-  }
-  if (mode === 'OFFLINE') {
-    return {
-      ...common,
-      subtitle: null,
-      galleryUrls: [],
-      priceAmountMinor: null,
-      validityDays: null,
-      ageNote: null,
-      instructorName: null,
-      instructorTitle: null,
-      includes: [],
-      extraSpecs: [],
-      intro: [],
-      experienceItemId: null,
-      bundledProductIds: [],
-      activityId: blankToNull(form.activityId),
-      scheduleLabel: blankToNull(form.scheduleLabel),
-    }
-  }
-  return {
-    ...common,
     subtitle: blankToNull(form.subtitle),
     galleryUrls: form.galleryUrls.map((url) => url.trim()).filter((url) => url !== ''),
     priceAmountMinor: form.priceYuan.trim() === '' ? null : yuanToMinor(form.priceYuan),
@@ -329,13 +279,10 @@ export function courseRequestOf(mode: CourseMode, form: CourseForm, version: num
     extraSpecs: filledRows(form.extraSpecs).map((row) => ({ label: row.label.trim(), value: row.value.trim() })),
     intro: form.intro.map((paragraph) => paragraph.trim()).filter((paragraph) => paragraph !== ''),
     experienceItemId: blankToNull(form.experienceItemId),
-    bundledProductIds: [...form.bundledProductIds],
-    activityId: null,
-    scheduleLabel: null,
   }
 }
 
-// ---- 目录（只有线上课） ----
+// ---- 目录 ----
 
 /** 课时时长：按“分:秒”（比如 12:30）或秒数（比如 750）填。 */
 export function parseDuration(text: string): number | null {
@@ -454,7 +401,6 @@ export function createCourseApi(http: ApiClient, base: string = OPS_COURSE_BASE)
     list(filters: CourseFilters, page: number, size: number): Promise<Page<OpsCourseSummary>> {
       return http.get<Page<OpsCourseSummary>>(base, {
         keyword: filters.keyword.trim(),
-        mode: filters.mode,
         topic: filters.topic,
         status: filters.status,
         page,
@@ -470,8 +416,8 @@ export function createCourseApi(http: ApiClient, base: string = OPS_COURSE_BASE)
     create(form: CourseCreateForm): Promise<OpsCourse> {
       return http.post<OpsCourse>(base, createRequestOf(form))
     },
-    update(course: Pick<OpsCourse, 'courseId' | 'mode' | 'version'>, form: CourseForm): Promise<OpsCourse> {
-      return http.put<OpsCourse>(one(course.courseId), courseRequestOf(course.mode, form, course.version))
+    update(course: Pick<OpsCourse, 'courseId' | 'version'>, form: CourseForm): Promise<OpsCourse> {
+      return http.put<OpsCourse>(one(course.courseId), courseRequestOf(form, course.version))
     },
     saveOutline(id: string, chapters: readonly ChapterForm[], version: number): Promise<OpsCourse> {
       return http.put<OpsCourse>(`${one(id)}/outline`, outlineRequestOf(chapters, version))

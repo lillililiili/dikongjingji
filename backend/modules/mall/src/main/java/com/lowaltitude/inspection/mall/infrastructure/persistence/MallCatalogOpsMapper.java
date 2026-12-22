@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import com.lowaltitude.inspection.mall.application.MallGiftCourse;
 import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Options;
@@ -59,8 +60,8 @@ public interface MallCatalogOpsMapper {
             AND NOT EXISTS (SELECT 1 FROM mall_sku s JOIN mall_offer o ON o.sku_id = s.id
                             JOIN mall_stock_hold h ON h.offer_id = o.id
                             WHERE s.product_id = p.id AND h.status = 'HELD')
-            AND NOT EXISTS (SELECT 1 FROM course_bundle b JOIN course c ON c.id = b.course_id
-                            WHERE b.product_id = p.id AND c.deleted_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM course_bundle_offer b JOIN mall_offer o ON o.id = b.offer_id
+                            JOIN mall_sku s ON s.id = o.sku_id WHERE s.product_id = p.id AND o.status != 'DELETED')
             AND NOT EXISTS (SELECT 1 FROM experience_item i WHERE i.product_id = p.id AND i.status != 'DELETED')
             AND NOT EXISTS (SELECT 1 FROM venue_device d JOIN venue v ON v.id = d.venue_id
                             WHERE d.product_id = p.id AND d.status != 'DELETED' AND v.status != 'DELETED')
@@ -639,4 +640,53 @@ public interface MallCatalogOpsMapper {
 
     record OperationRow(UUID id, String action, String detail, String operatorName, OffsetDateTime occurredAt) {
     }
+
+    @Select("""
+            SELECT c.id AS course_id, c.title, c.price_amount_minor, c.validity_days, TRUE AS listed
+            FROM course c
+            WHERE c.organization_id = #{merchantId} AND c.status = 'LISTED'
+              AND c.delivery_mode = 'ONLINE' AND c.deleted_at IS NULL
+              AND (CAST(#{keyword} AS text) IS NULL OR c.title ILIKE #{keyword})
+            ORDER BY c.updated_at DESC, c.id LIMIT 20 OFFSET #{offset}
+            """)
+    List<MallGiftCourse> giftOptions(@Param("merchantId") UUID merchantId, @Param("keyword") String keyword,
+                                     @Param("offset") int offset);
+
+    @Select("""
+            SELECT b.offer_id, c.id AS course_id, c.title, c.price_amount_minor, c.validity_days,
+                   (c.status = 'LISTED') AS listed
+            FROM course_bundle_offer b JOIN course c ON c.id = b.course_id
+            JOIN mall_offer o ON o.id = b.offer_id AND o.merchant_id = c.organization_id
+            JOIN mall_sku s ON s.id = o.sku_id
+            WHERE s.product_id = #{productId} AND o.status != 'DELETED' AND c.deleted_at IS NULL
+            ORDER BY b.offer_id, b.sort_order, c.id
+            """)
+    List<MallGiftCourse.Row> offerGifts(@Param("productId") UUID productId);
+
+    @Select("SELECT course_id FROM course_bundle_offer WHERE offer_id = #{offerId} ORDER BY sort_order, course_id")
+    List<UUID> giftIds(@Param("offerId") UUID offerId);
+
+    @Select("""
+            <script>
+            SELECT id FROM course
+            WHERE organization_id = #{merchantId} AND status = 'LISTED' AND delivery_mode = 'ONLINE'
+              AND deleted_at IS NULL AND id IN
+              <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY id FOR SHARE
+            </script>
+            """)
+    List<UUID> lockGiftCourses(@Param("merchantId") UUID merchantId, @Param("ids") List<UUID> ids);
+
+    @Delete("DELETE FROM course_bundle_offer WHERE offer_id = #{offerId}")
+    int clearGifts(@Param("offerId") UUID offerId);
+
+    @Insert("""
+            <script>
+            INSERT INTO course_bundle_offer(offer_id, course_id, sort_order) VALUES
+            <foreach collection="ids" item="id" index="idx" separator=",">
+              (#{offerId}, #{id}, #{idx})
+            </foreach>
+            </script>
+            """)
+    int insertGifts(@Param("offerId") UUID offerId, @Param("ids") List<UUID> ids);
 }

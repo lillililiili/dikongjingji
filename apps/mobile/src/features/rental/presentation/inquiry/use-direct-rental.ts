@@ -54,7 +54,7 @@ export function useDirectRental(
             return
           }
           previewError.value = error instanceof ApiRequestError && error.status === 400
-            ? '请检查租期和台数，租金可能超出单笔限额' : '未能核对档期和租金，请重试'
+            ? '请检查租期和台数，租金可能超出单笔限额' : '未能核对可租台数和租金，请重试'
         }
       }, 180)
       onCleanup(() => {

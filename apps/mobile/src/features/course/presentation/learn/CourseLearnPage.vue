@@ -7,6 +7,9 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import {
   COURSE_STATUS_LABELS,
+  courseAccessLabel,
+  averageLessonLength,
+  hasLearningProgress,
   REFUND_BLOCK_TEXTS,
   REFUND_STATUS_LABELS,
   formatCourseAmount,
@@ -57,11 +60,11 @@ const segments = computed(() => lessons.value.map((lesson) => lesson.state === '
 const poster = computed(() => (enrollment.value
   ? enrollment.value.coverImage?.url ?? null
   : null))
-const averageMinutes = computed(() => {
-  const all = lessons.value
-  if (all.length === 0) return 0
-  return Math.max(1, Math.round(all.reduce((sum, lesson) => sum + lesson.durationSeconds, 0) / all.length / 60))
-})
+const hasProgress = computed(() => enrollment.value && hasLearningProgress(enrollment.value))
+const averageLength = computed(() => averageLessonLength(
+  lessons.value.length,
+  lessons.value.reduce((sum, lesson) => sum + lesson.durationSeconds, 0),
+))
 const slotKicker = computed(() => (current.value
   ? `第 ${current.value.no} 课 · ${current.value.state === 'COMPLETED' ? '已学完' : formatLessonLength(current.value.durationSeconds)}`
   : ''))
@@ -210,7 +213,9 @@ async function refund(): Promise<void> {
 
 function lessonStatus(lesson: CourseProgressLesson): { text: string; tone: string } {
   if (lesson.state === 'COMPLETED') return { text: '已学完', tone: 'done' }
-  if (lesson.lessonId === enrollment.value?.resume?.lessonId) return { text: '继续学习', tone: 'resume' }
+  if (learnable.value && lesson.lessonId === enrollment.value?.resume?.lessonId) {
+    return { text: hasProgress.value ? '继续学习' : '开始学习', tone: 'resume' }
+  }
   return { text: lesson.state === 'STARTED' ? '学习中' : '未开始', tone: 'idle' }
 }
 
@@ -253,7 +258,7 @@ watch(() => [props.enrollmentId, props.accessToken, props.refreshKey], () => { v
               @click="play"
             >
               <LineIcon name="play" :size="18" :stroke-width="2" color="#ffffff" />
-              <text>{{ current?.state === 'COMPLETED' ? '再看一遍' : '播放本课' }}</text>
+              <text>{{ current?.state === 'COMPLETED' ? '回看本课' : current?.state === 'STARTED' ? '继续学习' : '播放本课' }}</text>
             </button>
             <text v-else class="course-learn__locked">{{ COURSE_STATUS_LABELS[enrollment.status] }}，不能播放</text>
           </view>
@@ -267,31 +272,9 @@ watch(() => [props.enrollmentId, props.accessToken, props.refreshKey], () => { v
           <view class="course-learn__title-row">
             <text class="course-learn__title">{{ enrollment.title }}</text>
             <text :class="['course-learn__source', `course-learn__source--${enrollment.source.toLowerCase()}`]">
-              {{ enrollment.source === 'BUNDLE' ? '配套数字课程' : '已购课程' }}
+              {{ courseAccessLabel(enrollment) }}
             </text>
             <text class="course-learn__count">{{ enrollment.lessonCount }} 课时</text>
-          </view>
-          <view class="course-learn__grid">
-            <text class="course-learn__key">提供方</text>
-            <text>{{ enrollment.organization.name }}</text>
-            <template v-if="enrollment.bundle">
-              <text class="course-learn__key">来源订单</text>
-              <button class="course-learn__order" data-testid="course-learn-order" @click="emit('openOrder', enrollment.bundle.orderId)">
-                <view class="course-learn__order-copy">
-                  <text class="course-learn__order-no">{{ enrollment.bundle.orderNo }}</text>
-                  <text class="course-learn__order-item">{{ enrollment.bundle.productName }} · {{ enrollment.bundle.skuName }}</text>
-                </view>
-                <LineIcon name="chevronRight" :size="14" :stroke-width="2" color="#91a0b4" />
-              </button>
-            </template>
-            <template v-else-if="enrollment.payment">
-              <text class="course-learn__key">实付</text>
-              <text>{{ formatCourseAmount(enrollment.payment.amountMinor) }}</text>
-            </template>
-            <text class="course-learn__key">开通时间</text>
-            <text>{{ enrollment.activatedAt ? formatCourseTime(enrollment.activatedAt) : COURSE_STATUS_LABELS[enrollment.status] }}</text>
-            <text class="course-learn__key">有效期</text>
-            <text data-testid="course-learn-expiry">{{ formatExpiry(enrollment) }}</text>
           </view>
           <button
             v-if="enrollment.status === 'PENDING_PAYMENT' && enrollment.payment"
@@ -299,14 +282,16 @@ watch(() => [props.enrollmentId, props.accessToken, props.refreshKey], () => { v
             data-testid="course-learn-pay"
             @click="emit('pay', enrollment.payment.tradeOrderId)"
           >
-            去支付 {{ formatCourseAmount(enrollment.payment.amountMinor) }}
+            继续支付 {{ formatCourseAmount(enrollment.payment.amountMinor) }}
           </button>
         </view>
 
-        <view class="course-learn__card" data-testid="course-learn-progress">
+        <view v-if="learnable" class="course-learn__card" data-testid="course-learn-progress">
           <view class="course-learn__progress-head">
             <text class="course-learn__progress-title">已学 {{ enrollment.completedCount }} / {{ enrollment.lessonCount }} 课时</text>
-            <text v-if="enrollment.resume && !allDone" class="course-learn__resume">继续学习：第 {{ enrollment.resume.no }} 课</text>
+            <text v-if="learnable && enrollment.resume && !allDone" class="course-learn__resume">
+              {{ hasProgress ? '继续学习' : '从这里开始' }} · 第 {{ enrollment.resume.no }} 课
+            </text>
           </view>
           <view
             class="course-learn__bar"
@@ -327,7 +312,7 @@ watch(() => [props.enrollmentId, props.accessToken, props.refreshKey], () => { v
         <view class="course-learn__card course-learn__card--outline">
           <view class="course-learn__outline-head">
             <text class="course-learn__progress-title">课程目录</text>
-            <text class="course-learn__outline-note">{{ enrollment.chapters.length }} 章 · 每课约 {{ averageMinutes }} 分钟</text>
+            <text class="course-learn__outline-note">{{ enrollment.chapters.length }} 章<text v-if="averageLength"> · 每课约 {{ averageLength }}</text></text>
           </view>
           <view v-for="chapter in enrollment.chapters" :key="chapter.chapterId" class="course-learn__chapter">
             <button
@@ -377,11 +362,39 @@ watch(() => [props.enrollmentId, props.accessToken, props.refreshKey], () => { v
           </view>
         </view>
 
+        <view class="course-learn__card">
+          <text class="course-learn__progress-title">开通信息</text>
+          <view class="course-learn__grid">
+            <text class="course-learn__key">开课机构</text>
+            <text>{{ enrollment.organization.name }}</text>
+            <template v-if="enrollment.bundle">
+              <text class="course-learn__key">来源订单</text>
+              <button class="course-learn__order" data-testid="course-learn-order" @click="emit('openOrder', enrollment.bundle.orderId)">
+                <view class="course-learn__order-copy">
+                  <text class="course-learn__order-no">{{ enrollment.bundle.orderNo }}</text>
+                  <text class="course-learn__order-item">{{ enrollment.bundle.productName }} · {{ enrollment.bundle.skuName }}</text>
+                </view>
+                <LineIcon name="chevronRight" :size="14" :stroke-width="2" color="#91a0b4" />
+              </button>
+            </template>
+            <template v-else-if="enrollment.payment">
+              <text class="course-learn__key">{{ enrollment.payment.paidAt ? '实付' : '订单金额' }}</text>
+              <text>{{ formatCourseAmount(enrollment.payment.amountMinor) }}</text>
+            </template>
+            <text class="course-learn__key">{{ enrollment.activatedAt ? '开通时间' : '订单状态' }}</text>
+            <text>{{ enrollment.activatedAt ? formatCourseTime(enrollment.activatedAt) : COURSE_STATUS_LABELS[enrollment.status] }}</text>
+            <template v-if="learnable || enrollment.status === 'EXPIRED'">
+              <text class="course-learn__key">学习有效期</text>
+              <text data-testid="course-learn-expiry">{{ formatExpiry(enrollment) }}</text>
+            </template>
+          </view>
+        </view>
+
         <view class="course-learn__rules" data-testid="course-learn-rules">
           <LineIcon name="info" :size="14" :stroke-width="2" color="#738096" />
           <text class="course-learn__rules-copy">
             {{ enrollment.source === 'BUNDLE'
-              ? '支付成功后自动开通，不发货、不走物流。课程退款随商品订单规则处理，入口在订单详情'
+              ? '商品订单完成后自动开通赠课。如需售后，请查看来源订单。'
               : refundLine }}
           </text>
         </view>
@@ -452,7 +465,7 @@ button::after {
 
 .course-learn__slot {
   position: relative;
-  height: 220px;
+  height: clamp(156px, min(56.25vw, 40vh), 340px);
   flex-shrink: 0;
   overflow: hidden;
   background: #2b2e33;
@@ -463,7 +476,12 @@ button::after {
   position: absolute;
   inset: 0;
   width: 100%;
-  height: 220px;
+  height: 100%;
+}
+
+.course-learn__poster {
+  filter: blur(5px);
+  transform: scale(1.06);
 }
 
 .course-learn__cover {
@@ -476,7 +494,7 @@ button::after {
   justify-content: center;
   gap: 6px;
   color: #ffffff;
-  background: rgba(25, 25, 25, 0.66);
+  background: rgba(11, 22, 37, 0.58);
   text-align: center;
 }
 
@@ -486,7 +504,12 @@ button::after {
 }
 
 .course-learn__slot-title {
-  font-size: 22px;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: 20px;
   font-weight: 700;
   line-height: 30px;
 }
@@ -519,7 +542,8 @@ button::after {
 }
 
 .course-learn__notice {
-  margin: 12px 16px 0;
+  margin: 10px 12px 0;
+  overflow-wrap: anywhere;
   padding: 10px 12px;
   border-radius: 10px;
   color: #ba470b;
@@ -529,7 +553,8 @@ button::after {
 
 .course-learn__card {
   display: flex;
-  margin: 12px 16px 0;
+  margin: 10px 12px 0;
+  overflow-wrap: anywhere;
   padding: 14px;
   flex-direction: column;
   gap: 10px;
@@ -539,18 +564,17 @@ button::after {
 
 .course-learn__title-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .course-learn__title {
+  flex-basis: 100%;
   min-width: 0;
-  overflow: hidden;
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
-  line-height: 24px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 25px;
 }
 
 .course-learn__source {
@@ -563,8 +587,8 @@ button::after {
 }
 
 .course-learn__source--bundle {
-  color: #1d63c4;
-  background: #e6f0ff;
+  color: #147453;
+  background: #e6f7ee;
 }
 
 .course-learn__source--purchase {
@@ -582,7 +606,7 @@ button::after {
 
 .course-learn__grid {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: 74px minmax(0, 1fr);
   gap: 8px 10px;
   font-size: 13px;
   line-height: 19px;
@@ -631,6 +655,7 @@ button::after {
 .course-learn__progress-head,
 .course-learn__outline-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
 }

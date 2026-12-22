@@ -16,7 +16,7 @@
 //   node infra/scripts/dev-rental-merchant.cjs cancel <订单编号> <原因>
 //
 //   询价编号、订单编号   inquiries / orders 里每行开头的 8 位（ID 的前 8 位），也可以给完整 ID
-//   天数、台数           不填时按询价单（改价时按上一版报价）；有效天数默认 3 天（最多 7 天）
+//   天数、台数           固定按客户询价，旧命令传入这两项时仅核对。有效天数默认 3 天（最多 7 天）
 //   不可用               写“不可用”时报价说这段时间不能出租（客户不能确认合同）
 //   说明                 交接、归还记录，如“编号 DOG-0118，配件齐全，外观无损伤”
 //   状态                 询价单 PENDING / QUOTED / EXPIRED / CONFIRMED / DECLINED / CLOSED；
@@ -153,12 +153,12 @@ async function quote(token, args, revise) {
   const inquiry = await find(token, '/api/v1/provider/rental-inquiries', 'inquiryId', args[0]);
   if (revise && !inquiry.quote) throw new Stop('还没有报过价，用 quote');
   const daily = Math.round(Number(args[1]) * 100);
-  const base = inquiry.quote || inquiry;
-  const days = args[2] === undefined ? base.days : Number(args[2]);
-  const quantity = args[3] === undefined ? base.quantity : Number(args[3]);
+  const { days, quantity } = inquiry;
+  if ((args[2] !== undefined && Number(args[2]) !== days) || (args[3] !== undefined && Number(args[3]) !== quantity)) {
+    throw new Stop(`客户需求为 ${days} 天、${quantity} 台，报价不能修改`);
+  }
   const validDays = args[4] === undefined ? 3 : Number(args[4]);
-  if (!Number.isFinite(daily) || daily < 1 || !Number.isInteger(days) || !Number.isInteger(quantity)
-      || !Number.isFinite(validDays) || validDays <= 0 || validDays > 7) {
+  if (!Number.isFinite(daily) || daily < 1 || !Number.isFinite(validDays) || validDays <= 0 || validDays > 7) {
     throw new Stop('用法：quote <询价编号> <日租金（元）> [天数] [台数] [有效天数 1–7] [不可用]，例如 quote 1a2b3c4d 380 5 1 3');
   }
   const result = await call('PUT', `/api/v1/provider/rental-inquiries/${inquiry.inquiryId}/quote`, {

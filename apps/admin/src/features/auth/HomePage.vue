@@ -6,12 +6,24 @@ import { useSessionStore } from '@/core/auth/session'
 import { buildMenu } from '@/core/navigation/module'
 import PageSection from '@/core/ui/PageSection.vue'
 import OpsDashboard from '@/features/dashboard/OpsDashboard.vue'
+import { useInjectedPendingNotices } from '@/features/ops-notices/pending-notices'
+import ProviderTodoBoard from '@/features/ops-notices/ProviderTodoBoard.vue'
+import { useDeskNotice } from '@/features/support-desk/desk-unread-notice'
 import { ADMIN_MODULES } from '@/modules'
 
 const session = useSessionStore()
 const groups = computed(() => buildMenu(ADMIN_MODULES, session.roles))
-/** 平台运营、平台客服的首页先看经营概览；机构账号只有功能入口。 */
+/** 平台运营、平台客服的首页先看经营概览；机构账号先看待处理事项与功能入口。 */
 const showsDashboard = computed(() => session.can(['PLATFORM_OPERATOR', 'PLATFORM_SUPPORT']))
+const showsProviderTodo = computed(() => !showsDashboard.value && session.can(['PROVIDER_OPERATOR']))
+const pendingNotices = useInjectedPendingNotices()
+const deskNotice = useDeskNotice()
+
+function cardBadge(path: string): number {
+  const pending = pendingNotices?.menuCounts.value[path] ?? 0
+  const chat = deskNotice?.target?.path === path ? deskNotice.unreadCount.value : 0
+  return pending + chat
+}
 
 const initial = computed(() => {
   const name = session.account?.displayName?.trim()
@@ -42,6 +54,8 @@ const initial = computed(() => {
       </div>
     </section>
 
+    <ProviderTodoBoard v-if="showsProviderTodo" />
+
     <PageSection
       :title="showsDashboard ? '常用功能' : '业务功能导航'"
       :description="showsDashboard ? undefined : '仅展示本机构授权范围内的数据与操作入口'"
@@ -66,6 +80,9 @@ const initial = computed(() => {
               <el-icon :size="18"><component :is="item.icon" /></el-icon>
             </span>
             <span class="card__label">{{ item.title }}</span>
+            <span v-if="cardBadge(item.path) > 0" class="card__badge">
+              {{ cardBadge(item.path) > 99 ? '99+' : cardBadge(item.path) }}
+            </span>
           </router-link>
         </div>
       </div>
@@ -196,5 +213,24 @@ const initial = computed(() => {
 .card__label {
   font-size: 13.5px;
   font-weight: 500;
+  flex: 1;
+  min-width: 0;
+}
+
+.card__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f5222d;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
 }
 </style>

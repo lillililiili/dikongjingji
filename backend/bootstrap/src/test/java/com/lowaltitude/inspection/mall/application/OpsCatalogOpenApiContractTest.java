@@ -40,6 +40,7 @@ class OpsCatalogOpenApiContractTest {
             .response("OpsIntroBlock", OpsIntroBlockView.class)
             .response("OpsSku", OpsSkuView.class)
             .response("OpsOffer", OpsOfferView.class)
+            .response("GiftCourse", MallGiftCourse.class)
             .response("OpsProductDetail", OpsProductDetailView.class)
             .response("OpsMedia", OpsMediaView.class)
             .response("OpsMerchantAccount", OpsMerchantAccountService.OpsMerchantAccountView.class)
@@ -84,7 +85,7 @@ class OpsCatalogOpenApiContractTest {
 
     @Test
     void contractMatchesTheControllers() {
-        checker.verifyAll("1.7.0");
+        checker.verifyAll("1.8.0");
     }
 
     @Test

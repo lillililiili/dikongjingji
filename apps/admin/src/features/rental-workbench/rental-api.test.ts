@@ -165,7 +165,7 @@ describe('报价表单', () => {
     if (!built.ok) expect(built.message).toContain(message)
   })
 
-  it('改价用最新一版预填，第一次用询价的天数和台数', () => {
+  it('首次报价和改价都沿用客户的天数、台数，旧报价只预填价格和条款等可编辑项', () => {
     expect(initialQuoteForm(INQUIRY, NOW)).toMatchObject({ dailyRentYuan: '', days: 3, quantity: 2, fees: [], terms: '' })
     const quoted: RentalInquiry = {
       ...INQUIRY,
@@ -178,7 +178,8 @@ describe('报价表单', () => {
     }
     const prefilled = initialQuoteForm(quoted, NOW)
     expect(prefilled.validUntil).toEqual(new Date('2026-11-24T00:00:00Z'))
-    expect(prefilled).toMatchObject({ dailyRentYuan: '350.50', days: 5, quantity: 1, scheduleAvailable: false, terms: '条款' })
+    expect(prefilled).toMatchObject({ dailyRentYuan: '350.50', days: 3, quantity: 2, scheduleAvailable: false, terms: '条款' })
+    expect(quoteTotals(prefilled).rentMinor).toBe(35050 * 3 * 2)
     expect(prefilled.fees[0]).toMatchObject({ name: '运输费', note: '', amountYuan: '0.00' })
   })
 })

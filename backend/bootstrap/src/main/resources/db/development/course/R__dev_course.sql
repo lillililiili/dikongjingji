@@ -27,18 +27,6 @@ VALUES
      '8 岁以上', NULL, NULL,
      '[{"name": "录播课程", "quantity": 16}]', '[]', '[]',
      NULL, NULL, NULL, 10, 'LISTED', now()),
-    -- 线下班：在课程页显示，点进对应的活动报名（画板 CourseCamp → 机器人研学体验）。
-    ('d7c00000-0000-4000-8000-000000000003', 'a1000000-0000-4000-8000-000000000002', 'OFFLINE', 'ROBOT',
-     '青少年机器人研学（线下班）', NULL, NULL, NULL, NULL, NULL, NULL, NULL, '[]', '[]', '[]', NULL,
-     'a2000000-0000-4000-8000-000000000002', '按场次', 15, 'LISTED', now()),
-    -- 线下班：画板 CourseCert 的执照培训 → 多旋翼无人机驾驶员培训（排后）。
-    ('d7c00000-0000-4000-8000-000000000004', 'a1000000-0000-4000-8000-000000000003', 'OFFLINE', 'CERTIFICATE',
-     '无人机操作员执照培训（线下班）', NULL, NULL, NULL, NULL, NULL, NULL, NULL, '[]', '[]', '[]', NULL,
-     'a2000000-0000-4000-8000-000000000004', '按班期', 90, 'LISTED', now()),
-    -- 线下班：画板 CourseRobotIntro 的入门线下班挂在一个已下线的活动上，列表里不应出现（没有对应活动时不显示）。
-    ('d7c00000-0000-4000-8000-000000000005', 'c1000000-0000-4000-8000-000000000001', 'OFFLINE', 'PROGRAMMING',
-     '编程机器人入门课 线下班', NULL, NULL, NULL, NULL, NULL, NULL, NULL, '[]', '[]', '[]', NULL,
-     'a2000000-0000-4000-8000-000000000006', '8 次课', 25, 'LISTED', now()),
     -- 草稿不应出现在列表里。
     ('d7c00000-0000-4000-8000-000000000006', 'a1000000-0000-4000-8000-000000000003', 'ONLINE', 'DRONE',
      '未上架的示例课程', NULL, NULL, 9900, NULL, NULL, NULL, NULL, '[]', '[]', '[]', NULL,
@@ -66,12 +54,15 @@ SET organization_id = EXCLUDED.organization_id,
     first_listed_at = coalesce(course.first_listed_at, EXCLUDED.first_listed_at),
     updated_at = now();
 
--- 附带关系：编程机器人探索套装附带“编程机器人入门课”，编程教学无人机 入门套装附带“无人机飞行原理”。
-INSERT INTO course_bundle (course_id, product_id)
-VALUES
-    ('d7c00000-0000-4000-8000-000000000002', 'c2000000-0000-4000-8000-000000000101'),
-    ('d7c00000-0000-4000-8000-000000000001', 'c2000000-0000-4000-8000-000000000201')
-ON CONFLICT (course_id, product_id) DO NOTHING;
+-- 编程机器人入门课只赠给开课商家自己的对应供给。
+INSERT INTO course_bundle_offer(offer_id, course_id, sort_order)
+SELECT o.id, c.id, 1
+FROM mall_sku s JOIN mall_offer o ON o.sku_id = s.id
+JOIN course c ON c.organization_id = o.merchant_id
+WHERE s.product_id = 'c2000000-0000-4000-8000-000000000101'
+  AND c.id = 'd7c00000-0000-4000-8000-000000000002'
+  AND s.status != 'DELETED' AND o.status != 'DELETED'
+ON CONFLICT (offer_id, course_id) DO NOTHING;
 
 -- 章节。重新运行时先把序号挪开，免得和新序号撞上唯一约束。
 UPDATE course_chapter SET sort_order = sort_order + 100000

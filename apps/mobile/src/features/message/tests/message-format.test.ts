@@ -26,6 +26,11 @@ describe('message time', () => {
 })
 
 describe('message categories', () => {
+  it('租赁到期和取回确认在交易物流下标为租赁提醒', () => {
+    expect(messageLook({ category: 'TRADE_LOGISTICS', target: { type: 'RENTAL_ORDER', id: 'r1', subId: null } }).label)
+      .toBe('租赁提醒')
+  })
+
   // Notification contract 1.1.0 (F1) adds quotes on the account's demands.
   // 1.3.0 (R6-5) adds 交易物流 and 活动提醒; a category this version does not know reads 通知.
   it('labels every category, and an unknown one as 通知', () => {

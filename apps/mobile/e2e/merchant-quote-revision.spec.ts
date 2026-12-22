@@ -19,7 +19,7 @@ async function signIn(page: Page, path: string, login: string) {
   await page.setViewportSize({ width: 1366, height: 950 })
   await page.goto(testAdmin + path)
   await page.locator('input[autocomplete="username"]').fill(login)
-  await page.locator('input[autocomplete="current-password"]').fill(devPassword())
+  await page.locator('input[autocomplete="current-password"]').fill(login === 'dev-operator' ? process.env.DEV_OPERATOR_PASSWORD! : devPassword())
   await page.locator('form').getByRole('button', { name: '登录' }).click()
   await expect(page).toHaveURL(url => url.pathname === path)
 }
@@ -487,6 +487,61 @@ test('需求改价保留有效期，选定后确认方案、付款、服务商�
   await expect(page.locator('.el-tag').filter({ hasText: /^已完成$/ }).first()).toBeVisible()
 })
 
+test('租赁报价按客户的 5 天 1 台计费，首次报价和改价均拒绝改动需求', async ({ page, request }, info) => {
+  const buyer = await signUpByApi(request, randomPhone())
+  const merchant = await apiLogin(request, MERCHANT)
+  expect(merchant).toBeTruthy()
+  const addressId = await addAddressByApi(request, buyer)
+  const { inquiryId } = await json(await request.post(API + '/api/v1/rental-inquiries', {
+    headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() },
+    data: { offerId: offerId('401', '1'), quantity: 1, days: 5, startDate: deadline().slice(0, 10),
+      handoverMode: 'DELIVERY', returnMode: 'COLLECT', addressId },
+  }))
+  const path = '/api/v1/provider/rental-inquiries/' + inquiryId + '/quote'
+  async function rejectMismatch(days: number, quantity: number) {
+    const rejected = await request.put(API + path, { headers: merchant!.headers, data: {
+      dailyRentMinor: 17000, days, quantity, fees: [], scheduleAvailable: true, validUntil: deadline(), terms: '按时归还',
+    } })
+    expect(rejected.status()).toBe(400)
+    expect((await rejected.json()).code).toBe('COMMON_INVALID_ARGUMENT')
+  }
+  await rejectMismatch(3, 1)
+  await signIn(page, '/workbench/rental-inquiries/' + inquiryId, MERCHANT)
+  await page.getByRole('button', { name: '报价', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('5 天、1 台')
+  await expect(dialog.getByRole('spinbutton')).toHaveCount(0)
+  await dialog.getByPlaceholder('比如 380').fill('170')
+  await dialog.locator('textarea').fill('设备及配件到期一并归还。')
+  await expect(dialog.locator('.total')).toContainText('¥850.00')
+  await dialog.screenshot({ path: info.outputPath('rental-quote.png') })
+  await dialog.getByRole('button', { name: '提交报价' }).click()
+  const posted = page.waitForResponse(r => r.url().endsWith(path) && r.request().method() === 'PUT')
+  await confirm(page, '提交报价')
+  const { quote } = await json(await posted)
+  expect(quote).toMatchObject({ version: 1, days: 5, quantity: 1, rentMinor: 85000, totalMinor: 85000 })
+  await rejectMismatch(5, 2)
+  const seen = await json(await request.get(API + '/api/v1/rental-inquiries/' + inquiryId, { headers: buyer.headers }))
+  expect(seen.quote).toEqual(quote)
+
+  await page.getByRole('button', { name: '改价', exact: true }).click()
+  await dialog.getByText('无法出租', { exact: true }).click()
+  await expect(dialog).toContainText('客户可查看费用，无法确认合同和付款。')
+  await dialog.screenshot({ path: info.outputPath('unavailable.png'), animations: 'disabled' })
+  await dialog.getByRole('button', { name: '提交改价' }).click()
+  const changed = page.waitForResponse(r => r.url().endsWith(path) && r.request().method() === 'PUT')
+  await confirm(page, '提交改价')
+  await json(await changed)
+  const blocked = await json(await request.get(API + '/api/v1/rental-inquiries/' + inquiryId, { headers: buyer.headers }))
+  expect(blocked.confirmable).toBe(false)
+  expect(blocked.quote.scheduleAvailable).toBe(false)
+  const denied = await request.post(API + '/api/v1/rental-inquiries/' + inquiryId + '/confirm', {
+    headers: { ...buyer.headers, 'If-Match': '"' + blocked.version + '"' },
+    data: { quoteVersion: blocked.quote.version, agreed: true },
+  })
+  expect((await denied.json()).code).toBe('RENTAL_SCHEDULE_UNAVAILABLE')
+})
+
 test('租赁改价保留有效期，后台登记交接和归还后，客户在 App 确认至合同结束', async ({ page, context, request }) => {
   const buyer = await signUpByApi(request, randomPhone())
   const merchant = await apiLogin(request, MERCHANT)
@@ -505,6 +560,8 @@ test('租赁改价保留有效期，后台登记交接和归还后，客户在 A
   await signIn(page, '/workbench/rental-inquiries/' + inquiryId, MERCHANT)
   await page.getByRole('button', { name: '改价', exact: true }).click()
   const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('2 天、1 台')
+  await expect(dialog.getByRole('spinbutton')).toHaveCount(0)
   await dialog.getByPlaceholder('比如 380').fill('125')
   await dialog.getByRole('button', { name: '提交改价' }).click()
   const revised = page.waitForResponse(r => r.url().endsWith(path) && r.request().method() === 'PUT')
@@ -512,6 +569,7 @@ test('租赁改价保留有效期，后台登记交接和归还后，客户在 A
   const response = await revised
   expect(response.ok()).toBe(true)
   const { quote, version } = await response.json()
+  expect(quote).toMatchObject({ days: 2, quantity: 1, rentMinor: 25000 })
   expect(new Date(quote.validUntil).toISOString()).toBe(validUntil)
   const mobile = await context.newPage()
   await openSignedIn(mobile, buyer.token, '/pages/rental/quote?inquiryId=' + inquiryId)
@@ -540,6 +598,117 @@ test('租赁改价保留有效期，后台登记交接和归还后，客户在 A
     await expect(mobile.getByTestId('rental-confirm-rows')).toContainText(note)
     await mobile.getByTestId('rental-confirm-go').click()
     await expect(mobile.getByTestId('rental-order')).toHaveAttribute('data-status', after)
+  }
+})
+
+test('租赁签收凭证、异议冻结、退回重录、核验满 24 小时自动确认与实际归还', async ({ page, browser, request }, info) => {
+  test.skip(!process.env.DEV_OPERATOR_PASSWORD || !process.env.E2E_PG_DATABASE?.startsWith('inspection_e2e_'), '独立租赁测试库')
+  test.setTimeout(240_000)
+  const buyer = await signUpByApi(request, randomPhone())
+  const merchant = (await apiLogin(request, MERCHANT))!
+  const addressId = await addAddressByApi(request, buyer)
+  const { inquiryId } = await json(await request.post(API + '/api/v1/rental-inquiries', {
+    headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() },
+    data: { offerId: offerId('401', '1'), quantity: 1, days: 5, startDate: deadline().slice(0, 10),
+      handoverMode: 'DELIVERY', returnMode: 'COLLECT', addressId },
+  }))
+  const quoted = await json(await request.put(API + '/api/v1/provider/rental-inquiries/' + inquiryId + '/quote', {
+    headers: merchant.headers, data: { dailyRentMinor: 17000, days: 5, quantity: 1, fees: [],
+      scheduleAvailable: true, validUntil: deadline(), terms: '按时归还' },
+  }))
+  const order = await json(await request.post(API + '/api/v1/rental-inquiries/' + inquiryId + '/confirm', {
+    headers: { ...buyer.headers, 'If-Match': `"${quoted.version}"` }, data: { quoteVersion: quoted.quote.version, agreed: true },
+  }))
+  await json(await request.post(API + '/api/v1/trade/orders/' + order.tradeOrderId + '/payments', {
+    headers: { ...buyer.headers, 'Idempotency-Key': randomUUID() }, data: { channel: 'WECHAT_APP' },
+  }))
+  await fakeWechatPays(request, openPaymentNo(order.tradeOrderId))
+  const id = order.rentalOrderId
+  const url = API + '/api/v1/rental-orders/' + id
+  const read = async () => json(await request.get(url, { headers: buyer.headers }))
+  const mobile = await browser.newPage({ viewport: { width: 375, height: 840 } })
+  const ops = await browser.newPage()
+  try {
+    await mobile.setContent('<h2>仅供本地测试 · 租赁签收单</h2><p>机器狗 1 台 · 设备及配件清点记录</p>')
+    const slip = await mobile.screenshot({ clip: { x: 0, y: 0, width: 360, height: 130 } })
+    await signIn(page, '/workbench/rental-orders/' + id, MERCHANT)
+    const record = async (button: string, note: string) => {
+      await page.getByRole('button', { name: '刷新', exact: true }).click()
+      await page.getByRole('button', { name: button, exact: true }).click()
+      const modal = page.getByRole('dialog')
+      await modal.getByPlaceholder(/设备编号、配件/).fill(note)
+      await modal.getByTestId('rental-proof-file').setInputFiles({ name: '签收单.png', mimeType: 'image/png', buffer: slip })
+      await expect(modal.getByAltText('本次签收单预览')).toBeVisible()
+      await page.locator('.el-dialog').screenshot({ path: info.outputPath('record.png'), animations: 'disabled' })
+      await modal.getByRole('button', { name: '提交', exact: true }).click()
+      await confirm(page, '提交')
+      await expect(modal).toBeHidden()
+    }
+    await record('录入交接', '设备及配件齐全')
+    const first = (await read()).handoverRecord
+    expect(first.reviewState).toBe('PENDING')
+    const stranger = await signUpByApi(request, randomPhone())
+    const privateUrl = url + '/records/' + first.revision + '/proof'
+    expect((await request.get(privateUrl, { headers: stranger.headers })).status()).toBe(404)
+    expect((await request.get(privateUrl, { headers: buyer.headers })).headers()['cache-control']).toContain('no-store')
+    await openSignedIn(mobile, buyer.token, '/pages/rental/order?rentalOrderId=' + id)
+    await mobile.getByTestId('rental-view-proof').click()
+    await expect(mobile.getByTestId('rental-proof-image')).toBeVisible()
+    await mobile.getByTestId('rental-dispute').click()
+    await mobile.getByTestId('rental-dispute-reason').locator('textarea').fill('少一块电池，请核实')
+    await mobile.getByTestId('rental-dispute-submit').click()
+    await expect(mobile.getByTestId('rental-order-handover-tag')).toHaveText('异议处理中')
+    await expect(mobile.getByTestId('rental-order-action')).toHaveCount(0)
+    const frozen = await request.post(url + '/handover-confirmation?revision=' + first.revision, { headers: buyer.headers })
+    expect(frozen.status()).toBe(409)
+    const contractNo = (await read()).contract.contractNo
+    await signIn(ops, '/lookup/rental-records', 'dev-operator')
+    const review = async (action: string, reason: string) => {
+      await ops.getByRole('button', { name: '刷新', exact: true }).click()
+      await ops.getByRole('row').filter({ hasText: contractNo }).getByText('处理', { exact: true }).click()
+      const modal = ops.getByRole('dialog')
+      await expect(modal.locator('.proof img')).toBeVisible()
+      await modal.locator('textarea').fill(reason)
+      await ops.locator('.el-dialog').screenshot({ path: info.outputPath('review.png'), animations: 'disabled' })
+      await modal.getByRole('button', { name: action }).click()
+      await confirm(ops, action)
+      await expect(modal).toBeHidden()
+    }
+    await review('退回重录', '请核实电池数量并重新上传签收单')
+    await record('改交接记录', '已补齐两块电池')
+    const second = (await read()).handoverRecord
+    expect(second.revision).not.toBe(first.revision)
+    expect(second.reviewState).toBe('PENDING')
+    expect((await request.post(url + '/handover-confirmation?revision=' + first.revision, { headers: buyer.headers })).ok()).toBe(false)
+    await review('凭证有效', '已核实双方签收及两块电池')
+    await mobile.reload()
+    await expect(mobile.getByTestId('rental-auto-rule')).toContainText('签收单已核验')
+    for (const width of [320, 375, 430]) {
+      await mobile.setViewportSize({ width, height: 820 })
+      await mobile.getByTestId('rental-order-handover').evaluate(node => node.scrollIntoView({ block: 'center' }))
+      await mobile.getByTestId('rental-order-handover').screenshot({ path: info.outputPath('handover-' + width + '.png') })
+      expect(await mobile.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    }
+    expect((await read()).rentStartedAt).toBeNull()
+    // 仅将这条测试签收单的等待时间向前移，等真实定时任务扫描。
+    expect(psql(`UPDATE rental_record SET recorded_at = now() - interval '25 hours', version=version+1
+      WHERE order_id='${id}' AND revision='${second.revision}' AND review_state='VERIFIED' RETURNING kind;`)).toBe('HANDOVER')
+    await expect.poll(async () => (await read()).status, { timeout: 85000, intervals: [2000, 4000] }).toBe('IN_USE')
+    const used = await read()
+    expect(used.handoverRecord.confirmedVia).toBe('AUTO')
+    expect(used.rentStartedAt).toBe(second.occurredAt)
+    await record('录入归还', '两块电池与设备完好归还')
+    await mobile.reload()
+    await mobile.getByTestId('rental-order-action').click()
+    await mobile.getByTestId('rental-confirm-go').click()
+    await expect(mobile.getByTestId('rental-order')).toHaveAttribute('data-status', 'ENDED')
+    const ended = await read()
+    expect(ended.endedAt).toBe(ended.returnRecord.occurredAt)
+    expect(ended.returnRecord.confirmedVia).toBe('CUSTOMER')
+    expect(ended.contract.totalMinor).toBe(85000)
+  } finally {
+    await mobile.close()
+    await ops.close()
   }
 })
 

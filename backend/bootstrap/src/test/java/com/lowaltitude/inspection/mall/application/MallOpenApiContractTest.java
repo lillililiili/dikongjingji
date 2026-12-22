@@ -28,6 +28,7 @@ class MallOpenApiContractTest {
             Map.entry("MallProductPage", MallProductPageView.class),
             Map.entry("MallMerchant", MallMerchantView.class),
             Map.entry("MallOffer", MallOfferView.class),
+            Map.entry("GiftCourse", MallGiftCourse.class),
             Map.entry("MallSpec", MallSpecView.class),
             Map.entry("MallPackItem", MallPackItemView.class),
             Map.entry("MallSku", MallSkuView.class),
@@ -117,7 +118,7 @@ class MallOpenApiContractTest {
     @Test
     void productListDeclaresTheOptionalRecommendationShelf() {
         Map<String, Object> contract = root();
-        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.8.0");
+        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.9.0");
         Map<String, Object> path = map(map(contract.get("paths")).get("/api/v1/mall/products"));
         List<?> parameters = (List<?>) map(path.get("get")).get("parameters");
         assertThat(parameters.stream().map(MallOpenApiContractTest::map)

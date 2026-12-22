@@ -181,7 +181,16 @@ export interface OpsSku {
   version: number
 }
 
+export interface GiftCourse {
+  courseId: string
+  title: string
+  priceAmountMinor: number | null
+  validityDays: number | null
+  listed: boolean
+}
+
 export interface OpsOffer {
+  giftCourses?: GiftCourse[]
   offerId: string
   skuId: string
   skuName: string
@@ -260,6 +269,8 @@ export interface SkuDraft {
 
 /** 供给表单：价格和运费在页面上是元，提交时换成分（由页面换好再交给这里）。 */
 export interface OfferDraft {
+  /** 省略时保留原配置，空数组表示取消赠送。 */
+  giftCourseIds?: string[]
   merchantKind: MallMerchantKind
   cityCode: string | null
   priceAmountMinor: number | null
@@ -307,6 +318,7 @@ export function productUpdateBody(draft: ProductDraft, version: number) {
 
 function offerFields(draft: OfferDraft) {
   return {
+    ...(draft.giftCourseIds ? { giftCourseIds: draft.giftCourseIds } : {}),
     merchantKind: draft.merchantKind,
     cityCode: blankToNull(draft.cityCode),
     priceAmountMinor: draft.priceAmountMinor,
@@ -330,6 +342,11 @@ export function createCatalogApi(http: ApiClient, base: string = OPS_CATALOG_BAS
   const PRODUCTS = `${base}/products`
   const one = (productId: string) => `${PRODUCTS}/${encodeURIComponent(productId)}`
   return {
+    giftCourses(merchantId: string, keyword: string, page: number): Promise<GiftCourse[]> {
+      return http.get<GiftCourse[]>(`${base}/gift-courses`, {
+        ...(base === OPS_CATALOG_BASE ? { merchantId } : {}), keyword: keyword.trim(), page,
+      })
+    },
     list(filters: ProductFilters, page: number, size: number): Promise<Page<OpsProductSummary>> {
       return http.get<Page<OpsProductSummary>>(PRODUCTS, {
         keyword: filters.keyword.trim(),

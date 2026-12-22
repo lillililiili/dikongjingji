@@ -5,7 +5,8 @@ import { getBookingAuthContext } from '@/features/inspection/application/service
 import { inspectionAccountApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
 import { tradeApi } from '../../data/trade-api-client'
 
-const props = withDefaults(defineProps<{ accessToken?: string | null; refreshKey?: number; orderId?: string | null }>(), {
+const props = withDefaults(defineProps<{ label?: string; accessToken?: string | null; refreshKey?: number; orderId?: string | null }>(), {
+  label: '本单归属',
   accessToken: () => getBookingAuthContext().getAccessToken() || '',
 })
 const owner = ref('')
@@ -40,7 +41,7 @@ watch(() => [props.accessToken, props.orderId, props.refreshKey], load, { immedi
 
 <template>
   <view v-if="accessToken" class="order-owner" data-testid="order-owner">
-    <text>本单归属</text>
+    <text>{{ label }}</text>
     <button v-if="failed" class="order-owner__retry" @click="load">读取失败，重试</button>
     <text v-else class="order-owner__name">{{ owner || '正在读取…' }}</text>
   </view>

@@ -88,6 +88,7 @@ import org.springframework.test.web.servlet.MockMvc;
         com.lowaltitude.inspection.trade.application.OpsOrderLookupService.class,
         com.lowaltitude.inspection.identity.application.account.OpsUserLookupService.class,
         com.lowaltitude.inspection.ops.dashboard.OpsDashboardService.class,
+        com.lowaltitude.inspection.ops.dashboard.ProviderWorkbenchPendingService.class,
         com.lowaltitude.inspection.opsimport.application.OpsImportService.class,
         com.lowaltitude.inspection.activity.application.ops.ActivityOpsService.class,
         com.lowaltitude.inspection.experience.application.ops.VenueOpsService.class,
@@ -1947,6 +1948,38 @@ class AuthenticationSecurityIntegrationTest {
 
     private byte[] hmacKey() {
         return Base64.getDecoder().decode(HMAC_BASE64_SECRET);
+    }
+
+    @Test
+    void providerWorkbenchPendingNeedsAnActiveProviderOperatorWithOrganization() throws Exception {
+        var service = applicationContext.getBean(
+                com.lowaltitude.inspection.ops.dashboard.ProviderWorkbenchPendingService.class);
+        org.mockito.Mockito.clearInvocations(service);
+
+        mockMvc.perform(get("/api/v1/provider/workbench/pending"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
+
+        for (String token : List.of(
+                signedToken(List.of(), 7),
+                tokenWithRoles(List.of("PLATFORM_OPERATOR")),
+                tokenWithRoles(List.of("PLATFORM_SUPPORT")),
+                tokenWithRoles(List.of("PROVIDER_PILOT"))
+        )) {
+            mockMvc.perform(get("/api/v1/provider/workbench/pending")
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+        }
+        org.mockito.Mockito.verifyNoInteractions(service);
+
+        Map<String, Object> providerClaims = validClaims(List.of(), 7);
+        providerClaims.put("roles", List.of("PROVIDER_OPERATOR"));
+        String providerToken = signedToken(providerClaims);
+        mockMvc.perform(get("/api/v1/provider/workbench/pending")
+                        .header("Authorization", "Bearer " + providerToken))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(service).pending(ORGANIZATION_ID);
     }
 
     @TestConfiguration(proxyBeanMethods = false)

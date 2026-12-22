@@ -2,10 +2,9 @@ package com.lowaltitude.inspection.course.application;
 
 // 课程的稳定编码（契约 contracts/openapi-course.yaml）。
 
-/** ONLINE 线上录播课（课程模块卖）；OFFLINE 线下班（指向一个活动，在赛事研学报名）。 */
+/** ONLINE 线上录播课。 */
 enum CourseMode {
-    ONLINE,
-    OFFLINE
+    ONLINE
 }
 
 /** 商城“课程”页的子类目（画板 MallCourse）：无人机、机器人、编程、考证。 */
@@ -22,11 +21,9 @@ enum CourseSort {
     PRICE_DESC
 }
 
-/** FIXED 标价；FREE 免费；INQUIRY 价格面议（线下班的活动按询价）。 */
+/** 录播课的单独售价。 */
 enum CoursePriceMode {
-    FIXED,
-    FREE,
-    INQUIRY
+    FIXED
 }
 
 /** 对外的开通状态：EXPIRED 是开通着但过了有效期（按时间算，不落库）。 */

@@ -4,7 +4,7 @@ import type { AdminModule } from '@/core/navigation/module'
 
 const ROLES = ['PLATFORM_OPERATOR'] as const
 
-/** 课程（契约 openapi-ops-course.yaml）：线上录播课和线下班，只给平台运营。 */
+/** 课程（契约 openapi-ops-course.yaml）：线上录播课，只给平台运营。 */
 export const courseModule: AdminModule = {
   key: 'course',
   menu: [

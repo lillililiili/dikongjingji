@@ -139,7 +139,13 @@ describe('mall api', () => {
       saleMode: 'BUY',
       experienceBadge: 'ONLINE_EXPERIENCE',
       offers: [
-        { ...offer, offerId: 'o1', skuId: 's1', amountMinor: 129900, stockQuantity: 12 },
+        {
+          ...offer, offerId: 'o1', skuId: 's1', amountMinor: 129900, stockQuantity: 12,
+          giftCourses: [
+            { courseId: 'gift1', title: '编程入门', listed: true, priceAmountMinor: 1290, validityDays: 365 },
+            { courseId: 'gift2', title: '旧版课程', listed: false, priceAmountMinor: null, validityDays: null },
+          ],
+        },
         { ...offer, offerId: 'o2', skuId: 's2', skuName: '教室套装', amountMinor: 738000, stockQuantity: 0 },
         { ...offer, offerId: 'o3', skuId: 's1', amountMinor: 135000, stockQuantity: -1 },
       ],
@@ -159,6 +165,8 @@ describe('mall api', () => {
     const product = await api.loadProduct(PRODUCT_ID, '370500')
 
     expect(product.offers.map((item) => item.stockQuantity)).toEqual([12, 0, null])
+    expect(product.offers[0]?.giftCourses).toMatchObject([{ courseId: 'gift1', priceAmountMinor: 1290 }])
+    expect(product.offers[1]?.giftCourses).toBeUndefined()
     expect(product.sellingPoints).toEqual(['图形化编程', '避障练习'])
     expect(product.skus).toEqual([
       { skuId: 's1', name: '标准套装' },

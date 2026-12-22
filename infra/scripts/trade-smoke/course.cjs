@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// S5-5 课程：列表（线上课全国、线下班按活动和城市、子类目、关键词、价格排序）、详情、试听；购买（金额核对、幂等、
+// S5-5 课程：列表（全国录播课、隐藏旧活动卡、子类目、关键词、价格排序）、详情、试听；购买（金额核对、幂等、
 // 已有待付款直接返回、交易订单来源 COURSE、不进商品订单）、付款开通、关闭之后才到账的恢复、学习（播放地址、开始学、播完）、
 // 7 天内没开始学的全额退款（含超过 7 天、已开始学的拒绝）、商品附带课程随商城订单完成开通、我的课程、运营端建课到上下架。
 // 真实开发库 + 本机模拟微信（infra/dev/fake-wechat/server.mjs，后端带着它写出的 backend.env 启动）。
@@ -81,17 +81,16 @@ async function catalog() {
   const ids = (r.json?.items ?? []).map((c) => c.courseId);
   const card = (id) => r.json.items.find((c) => c.courseId === id);
   check('list shows the online course with its price and lessons', card(FLY)?.mode === 'ONLINE' && card(FLY).price.amountMinor === FLY_PRICE && card(FLY).lessonCount === 12 && card(FLY).activityId === null, card(FLY));
-  check('offline classes take title, price and city from their activities', card(CAMP)?.mode === 'OFFLINE' && card(CAMP).title === '机器人研学体验' && card(CAMP).price.mode === 'FIXED' && card(CAMP).price.amountMinor === 16800 && card(CAMP).activityId === 'a2000000-0000-4000-8000-000000000002' && card(CAMP).cityCode === '370500' && card(CAMP).scheduleLabel === '按场次', card(CAMP));
-  check('an inquiry activity shows as price on request', card(CERT)?.price.mode === 'INQUIRY' && card(CERT).price.amountMinor === null, card(CERT));
-  check('bundle-only, draft and offline-without-activity courses are not listed', !ids.includes(ROBOT) && !ids.includes(DRAFT) && !ids.includes(HIDDEN_OFFLINE), ids);
+  check('only recorded courses are visible', r.json?.items?.every((c) => c.mode === 'ONLINE' && c.price.mode === 'FIXED'), ids);
+  check('retired classes, bundle-only courses and drafts are hidden', [CAMP, CERT, HIDDEN_OFFLINE, ROBOT, DRAFT].every((id) => !ids.includes(id)), ids);
   r = await call('GET', '/api/v1/courses?cityCode=110100');
   check('another city sees only the online course', (r.json?.items ?? []).map((c) => c.courseId).join() === FLY, r.json);
   r = await call('GET', '/api/v1/courses?cityCode=370500&topic=CERTIFICATE');
-  check('topic filter', (r.json?.items ?? []).map((c) => c.courseId).join() === CERT, r.json);
+  check('a topic with no recordings is empty', r.json?.total === 0 && r.json?.items?.length === 0, r.json);
   r = await call('GET', `/api/v1/courses?cityCode=370500&keyword=${encodeURIComponent('航线')}`);
   check('keyword matches the subtitle', (r.json?.items ?? []).map((c) => c.courseId).join() === FLY, r.json);
   r = await call('GET', '/api/v1/courses?cityCode=370500&sort=PRICE_DESC');
-  check('price sort puts unpriced cards last', (r.json?.items ?? []).map((c) => c.courseId).join() === [FLY, CAMP, CERT].join(), r.json?.items?.map((c) => c.courseId));
+  check('sorting by price excludes activity cards', r.json?.items?.map((c) => c.courseId).join() === FLY, r.json);
   check('bad topic is 400', (await call('GET', '/api/v1/courses?cityCode=370500&topic=COOKING')).status === 400);
 
   r = await call('GET', `/api/v1/courses/${FLY}`);
@@ -242,7 +241,9 @@ async function ops() {
   }
   const operator = await login('dev-operator', password);
   let r = await call('GET', '/api/v1/ops/courses?mode=OFFLINE', { token: operator });
-  check('ops list filters by mode', r.status === 200 && r.json.items.every((c) => c.mode === 'OFFLINE') && r.json.total >= 3, r.json);
+  check('ops rejects the retired course mode', r.status === 400, r.status);
+  r = await call('GET', '/api/v1/ops/courses', { token: operator });
+  check('ops lists recordings only', r.status === 200 && r.json.total > 0 && r.json.items.every((c) => c.mode === 'ONLINE'), r.json);
   r = await call('POST', '/api/v1/ops/courses', { token: operator, body: { mode: 'ONLINE', topic: 'ROBOT', title: '冒烟课程', organizationId: 'a1000000-0000-4000-8000-000000000003' } });
   check('ops creates a draft', r.status === 201 && r.json.status === 'DRAFT' && r.json.version === 0, r.json);
   const id = r.json.courseId;
@@ -250,7 +251,7 @@ async function ops() {
   const draft = {
     version: 0, topic: 'ROBOT', title: '冒烟课程', subtitle: '冒烟', organizationId: 'a1000000-0000-4000-8000-000000000003',
     coverUrl: null, galleryUrls: [], priceAmountMinor: 9900, validityDays: 30, ageNote: '8 岁以上', instructorName: null, instructorTitle: null,
-    includes: [{ name: '录播课程', quantity: 2 }], extraSpecs: [], intro: [], experienceItemId: null, bundledProductIds: [], activityId: null, scheduleLabel: null, sortOrder: 5,
+    includes: [{ name: '录播课程', quantity: 2 }], extraSpecs: [], intro: [], experienceItemId: null, bundledProductIds: [], sortOrder: 5,
   };
   r = await call('PUT', `/api/v1/ops/courses/${id}`, { token: operator, body: draft });
   check('ops saves the course', r.status === 200 && r.json.version === 1 && r.json.priceAmountMinor === 9900, r.json);

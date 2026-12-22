@@ -36,6 +36,7 @@ import com.lowaltitude.inspection.rental.application.RentalPorts.PaymentLine;
 import com.lowaltitude.inspection.rental.application.RentalPorts.Payments;
 import com.lowaltitude.inspection.rental.application.RentalPorts.Qualifications;
 import com.lowaltitude.inspection.rental.application.RentalPorts.RefundProgress;
+import com.lowaltitude.inspection.rental.infrastructure.persistence.RentalReturnMapper;
 import com.lowaltitude.inspection.rental.infrastructure.persistence.RentalMapper;
 import com.lowaltitude.inspection.rental.infrastructure.persistence.RentalMapper.ContractRow;
 import com.lowaltitude.inspection.rental.infrastructure.persistence.RentalMapper.FeeRow;
@@ -63,7 +64,7 @@ import org.springframework.transaction.annotation.Transactional;
  *       （来源 RENTAL，收款方是出租方，金额是合计，30 分钟内付款）。</li>
  *   <li>没付款就关闭的订单不保留，再到账的钱整笔退回（不恢复，没付款的合同不占商家档期）；询价单不作废（2026-12-02）：
  *       报价还在有效期内就回到待确认，客户再确认一次生成新订单重新付款；报价过期了就标为过期，商家重新报价即可。</li>
- *   <li>已付款 → 待交接；商家录入交接 → 客户确认 → 使用中（从确认交接起计租）；商家录入归还 → 客户确认 → 已结束。
+ *   <li>已付款 → 待交接；交接确认后进入使用中，归还确认后结束。按实际交接和归还时间记录起止。
  *       交接之前商家可以取消并整单原路退款；客户付款后不能自己取消。</li>
  * </ul>
  */
@@ -93,6 +94,7 @@ public class RentalService {
     private static final DateTimeFormatter PERIOD = DateTimeFormatter.ofPattern("M月d日");
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    private final RentalPorts.Proofs proofs;
     private final RentalMapper mapper;
     private final Offers offers;
     private final Addresses addresses;
@@ -101,13 +103,15 @@ public class RentalService {
     private final Clock clock;
     private final Supplier<String> contractNumbers;
 
-    RentalService(RentalMapper mapper, Offers offers, Addresses addresses, Payments payments,
-                  Qualifications qualifications, Clock clock) {
-        this(mapper, offers, addresses, payments, qualifications, clock, null);
-    }
+    private final RentalReturnMapper returns;
+    private final RentalPorts.ReturnNotifications notifications;
 
     RentalService(RentalMapper mapper, Offers offers, Addresses addresses, Payments payments,
-                  Qualifications qualifications, Clock clock, Supplier<String> contractNumbers) {
+                  Qualifications qualifications, Clock clock, Supplier<String> contractNumbers, RentalPorts.Proofs proofs,
+                  RentalReturnMapper returns, RentalPorts.ReturnNotifications notifications) {
+        this.returns = returns;
+        this.notifications = notifications;
+        this.proofs = proofs;
         this.mapper = mapper;
         this.offers = offers;
         this.addresses = addresses;
@@ -444,49 +448,183 @@ public class RentalService {
         return new RentalOrderPageView(page, size, total, (long) page * size < total, orderViews(rows, false));
     }
 
-    /** 客户确认商家录入的交接记录：使用中，从现在起计租。已经确认过的原样返回。 */
-    @Transactional
-    public RentalOrderView confirmHandover(UUID accountId, UUID orderId) {
-        return confirmRecord(accountId, orderId, "HANDOVER", RentalOrderStatus.HANDOVER_RECORDED,
-                RentalOrderStatus.IN_USE, "HANDOVER_CONFIRMED");
+    private static final String DISPUTED = "DISPUTED";
+    private static final String VERIFIED = "VERIFIED";
+    private static final String PENDING = "PENDING";
+    private static final String CORRECTION = "CORRECTION";
+
+    private static boolean canConfirm(RecordRow r) {
+        return r != null && r.confirmedAt() == null
+                && !DISPUTED.equals(r.reviewState()) && !CORRECTION.equals(r.reviewState());
     }
 
-    /** 客户确认商家录入的归还记录：订单结束。已经确认过的原样返回。 */
-    @Transactional
-    public RentalOrderView confirmReturn(UUID accountId, UUID orderId) {
-        return confirmRecord(accountId, orderId, "RETURN", RentalOrderStatus.RETURN_RECORDED,
-                RentalOrderStatus.ENDED, "RETURN_CONFIRMED");
+    private RecordRow currentRecord(UUID id, String kind) {
+        return mapper.findRecords(List.of(id)).stream().filter(r -> r.kind().equals(kind)).findFirst().orElse(null);
     }
 
-    private RentalOrderView confirmRecord(UUID accountId, UUID orderId, String kind, RentalOrderStatus from,
-                                          RentalOrderStatus to, String event) {
+    private RecordRow revision(UUID id, UUID revision) {
+        return mapper.findRecords(List.of(id)).stream().filter(r -> r.revision().equals(revision)).findFirst()
+                .orElseThrow(() -> new RentalException(Error.VERSION_CONFLICT));
+    }
+
+    @Transactional
+    public RentalOrderView confirmHandover(UUID accountId, UUID id) {
+        return confirmByCustomer(accountId, id, null, false);
+    }
+
+    @Transactional
+    public RentalOrderView confirmReturn(UUID accountId, UUID id) {
+        return confirmByCustomer(accountId, id, null, true);
+    }
+
+    @Transactional
+    public RentalOrderView confirmByCustomer(UUID accountId, UUID id, UUID revision, boolean ending) {
         requireAccount(accountId);
-        boolean ending = to == RentalOrderStatus.ENDED;
-        if (ending) {
-            // 确认归还后租赁结束，交易订单也要标为已完成：按约定先锁交易订单，再锁租赁订单（2026-12-02）。
-            OrderRow found = mapper.findOrder(accountId, require(orderId, "order id"));
-            if (found == null) {
-                throw new RentalException(Error.NOT_FOUND);
+        OrderRow found = mapper.findOrder(accountId, require(id, "order id"));
+        if (found == null) throw new RentalException(Error.NOT_FOUND);
+        OrderRow row = lockForRecord(found, ending);
+        RentalOrderStatus next = ending ? RentalOrderStatus.ENDED : RentalOrderStatus.IN_USE;
+        if (!alreadyPast(RentalOrderStatus.valueOf(row.status()), next)) {
+            RecordRow record = currentRecord(id, ending ? "RETURN" : "HANDOVER");
+            if (!canConfirm(record)) throw new RentalException(Error.STATE_INVALID);
+            if ((revision != null || record.hasProof()) && !record.revision().equals(revision)) {
+                throw new RentalException(Error.VERSION_CONFLICT);
             }
-            payments.lockOrder(found.tradeOrderId());
+            finishRecord(row, record, accountId, "CUSTOMER", now());
         }
-        OrderRow row = mapper.lockOrder(accountId, require(orderId, "order id"));
-        if (row == null) {
-            throw new RentalException(Error.NOT_FOUND);
-        }
-        RentalOrderStatus status = RentalOrderStatus.valueOf(row.status());
-        if (status == from) {
-            OffsetDateTime now = now();
-            mapper.confirmRecord(orderId, kind, accountId, now);
-            mapper.moveOrder(orderId, from.name(), to.name(), now);
-            mapper.insertEvent(row.inquiryId(), orderId, event, accountId, null, now);
-            if (ending) {
-                payments.complete(row.tradeOrderId());
-            }
-        } else if (!alreadyPast(status, to)) {
+        return readOrder(accountId, id);
+    }
+
+    // 归还同时完成交易，所有确认入口都先锁交易再锁租赁，拿到锁后复查当前版本。
+    private OrderRow lockForRecord(OrderRow found, boolean ending) {
+        if (ending) payments.lockOrder(found.tradeOrderId());
+        OrderRow row = mapper.lockOrder(found.accountId(), found.id());
+        if (row == null) throw new RentalException(Error.NOT_FOUND);
+        return row;
+    }
+
+    private void finishRecord(OrderRow row, RecordRow record, UUID actor, String via, OffsetDateTime at) {
+        boolean ending = "RETURN".equals(record.kind());
+        RentalOrderStatus from = ending ? RentalOrderStatus.RETURN_RECORDED : RentalOrderStatus.HANDOVER_RECORDED;
+        RentalOrderStatus to = ending ? RentalOrderStatus.ENDED : RentalOrderStatus.IN_USE;
+        if (!from.name().equals(row.status())
+                || mapper.confirmRecord(row.id(), record.kind(), actor, via, at) != 1
+                || mapper.moveOrder(row.id(), from.name(), to.name(), record.occurredAt(), at) != 1) {
             throw new RentalException(Error.STATE_INVALID);
         }
-        return readOrder(accountId, orderId);
+        mapper.insertEvent(row.inquiryId(), row.id(), record.kind() + "_CONFIRMED", actor, null, at);
+        if (ending) payments.complete(row.tradeOrderId());
+    }
+
+    @Transactional
+    public RentalOrderView objectToRecord(UUID accountId, UUID id, UUID revision, String text) {
+        requireAccount(accountId);
+        String reason = required(text, 300, "reason");
+        OrderRow row = mapper.lockOrder(accountId, id);
+        if (row == null) throw new RentalException(Error.NOT_FOUND);
+        RecordRow record = revision(id, revision);
+        if (canConfirm(record)) {
+            updateReview(record, DISPUTED, reason, null, null);
+        } else if (!DISPUTED.equals(record.reviewState()) || !reason.equals(record.objection())) {
+            throw new RentalException(Error.STATE_INVALID);
+        }
+        return readOrder(accountId, id);
+    }
+
+    private void updateReview(RecordRow record, String state, String objection, String note, UUID reviewer) {
+        if (mapper.reviewRecord(record.orderId(), record.revision(), state, objection, note, reviewer, now()) != 1) {
+            throw new RentalException(Error.VERSION_CONFLICT);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public RentalReviewPage reviewQueue(int page, int size) {
+        requirePage(page, size);
+        long total = mapper.countReviews();
+        List<UUID> ids = mapper.reviewQueue(size, (page - 1) * size);
+        List<RentalReviewItem> items = new ArrayList<>();
+        if (!ids.isEmpty()) {
+            Map<UUID, ContractRow> contracts = mapper.findContracts(ids).stream()
+                    .collect(Collectors.toMap(ContractRow::orderId, Function.identity()));
+            Map<UUID, RecordRow> records = mapper.findRecords(ids).stream()
+                    .filter(RentalService::awaitsReview).collect(Collectors.toMap(RecordRow::orderId, Function.identity()));
+            for (UUID id : ids) {
+                RecordRow record = records.get(id);
+                ContractRow contract = contracts.get(id);
+                if (record != null && contract != null) {
+                    items.add(new RentalReviewItem(id, contract.contractNo(), contract.productName(), contract.skuName(),
+                            contract.quantity(), contract.startDate(), contract.endDate(), contract.lessorName(),
+                            record.kind(), recordView(record)));
+                }
+            }
+        }
+        return new RentalReviewPage(page, size, total, (long) page * size < total, items);
+    }
+
+    private static boolean awaitsReview(RecordRow record) {
+        return record.confirmedAt() == null && (PENDING.equals(record.reviewState()) || DISPUTED.equals(record.reviewState()));
+    }
+
+    @Transactional(readOnly = true)
+    public RentalProofView proof(UUID id, UUID revision, UUID customer, UUID merchant, boolean operator) {
+        OrderRow row = mapper.reviewOrder(id);
+        if (row == null || !(operator || row.accountId().equals(customer) || row.merchantId().equals(merchant))) {
+            throw new RentalException(Error.NOT_FOUND);
+        }
+        RecordRow record = revision(id, revision);
+        if (!record.hasProof() || (operator && !awaitsReview(record))) throw new RentalException(Error.NOT_FOUND);
+        return new RentalProofView(proofs.read(revision));
+    }
+
+    /** 核验签收单只打开到期自动确认，客户异议需另行人工处理并写明依据。 */
+    @Transactional
+    public RentalRecordView review(UUID operator, UUID id, UUID revision, String decision, String text) {
+        requireAccount(operator);
+        OrderRow found = mapper.reviewOrder(id);
+        if (found == null) throw new RentalException(Error.NOT_FOUND);
+        OrderRow row = lockForRecord(found, "CONFIRM".equals(decision));
+        RecordRow record = revision(id, revision);
+        if (operator.equals(record.recordedBy()) || operator.equals(row.accountId())) throw new RentalException(Error.FORBIDDEN);
+        if (!awaitsReview(record)) throw new RentalException(Error.STATE_INVALID);
+        String note = required(text, 300, "review note");
+        switch (require(decision, "decision")) {
+            case "CORRECT" -> updateReview(record, CORRECTION, record.objection(), note, operator);
+            case "VERIFY" -> {
+                if (!PENDING.equals(record.reviewState()) || !record.hasProof()) throw new RentalException(Error.STATE_INVALID);
+                proofs.read(revision);
+                updateReview(record, VERIFIED, null, note, operator);
+            }
+            case "CONFIRM" -> {
+                if (!DISPUTED.equals(record.reviewState()) || !record.hasProof()) throw new RentalException(Error.STATE_INVALID);
+                proofs.read(revision);
+                updateReview(record, "RESOLVED", record.objection(), note, operator);
+                finishRecord(row, record, operator, "OPERATOR", now());
+            }
+            default -> throw new IllegalArgumentException("invalid decision");
+        }
+        return recordView(revision(id, revision));
+    }
+
+    @Transactional(readOnly = true)
+    public List<UUID> dueRecords() {
+        return mapper.dueRecords(now().minusHours(24), JOB_BATCH);
+    }
+
+    @Transactional
+    public boolean confirmDue(UUID id) {
+        OrderRow found = mapper.reviewOrder(id);
+        if (found == null) return false;
+        boolean ending = RentalOrderStatus.RETURN_RECORDED.name().equals(found.status());
+        if (!ending && !RentalOrderStatus.HANDOVER_RECORDED.name().equals(found.status())) return false;
+        OrderRow row = lockForRecord(found, ending);
+        if (!row.status().equals(found.status())) return false;
+        RecordRow record = currentRecord(id, ending ? "RETURN" : "HANDOVER");
+        OffsetDateTime at = now();
+        if (!canConfirm(record) || !VERIFIED.equals(record.reviewState()) || !record.hasProof()
+                || record.objection() != null || record.recordedAt().plusHours(24).isAfter(at)) return false;
+        proofs.read(record.revision());
+        finishRecord(row, record, null, "AUTO", at);
+        return true;
     }
 
     /** 订单已经走到 target 或之后（重复确认）。 */
@@ -537,6 +675,9 @@ public class RentalService {
                 && status != RentalInquiryStatus.EXPIRED) {
             throw new RentalException(Error.STATE_INVALID);
         }
+        if (input.days() != row.days() || input.quantity() != row.quantity()) {
+            throw new IllegalArgumentException("rental days and quantity must match the inquiry");
+        }
         if (status == RentalInquiryStatus.QUOTED && sameAsCurrent(row, input)) {
             return merchantInquiry(merchantId, inquiryId);
         }
@@ -573,6 +714,132 @@ public class RentalService {
         }
         mapper.insertEvent(inquiryId, null, "DECLINED", operatorId, row.currentQuoteVersion(), now);
         return merchantInquiry(merchantId, inquiryId);
+    }
+
+    // 预约只安排取回，不改变订单状态、归还时间或计费。
+    @Transactional
+    public RentalOrderView bookPickup(UUID accountId, UUID orderId, OffsetDateTime pickupAt, UUID previousId) {
+        requireAccount(accountId);
+        OrderRow row = mapper.lockOrder(accountId, require(orderId, "order id"));
+        if (row == null) throw new RentalException(Error.NOT_FOUND);
+        ContractRow contract = mapper.findContracts(List.of(orderId)).getFirst();
+        if (!"IN_USE".equals(row.status()) || !"COLLECT".equals(contract.returnMode())) {
+            throw new RentalException(Error.STATE_INVALID);
+        }
+        var previous = returns.appointments(List.of(orderId)).stream().findFirst().orElse(null);
+        OffsetDateTime at = now();
+        if (previous != null && previous.pickupAt().isEqual(require(pickupAt, "pickup time"))) {
+            return readOrder(accountId, orderId);
+        }
+        if (!Objects.equals(previousId, previous == null ? null : previous.id())) {
+            throw new RentalException(Error.VERSION_CONFLICT);
+        }
+        if (pickupAt == null || !pickupAt.isAfter(at)
+                || (!today(at).isAfter(contract.endDate()) && today(pickupAt).isAfter(contract.endDate()))) {
+            throw new IllegalArgumentException("pickup time must be in the future and within the remaining rental term");
+        }
+        if (previous != null) {
+            if (previous.confirmedAt() != null && previous.pickupAt().isAfter(at)) {
+                throw new RentalException(Error.STATE_INVALID);
+            }
+            if (returns.supersede(previous.id(), at) != 1) throw new RentalException(Error.VERSION_CONFLICT);
+        }
+        returns.book(UUID.randomUUID(), orderId, accountId, at, pickupAt);
+        return readOrder(accountId, orderId);
+    }
+
+    @Transactional
+    public RentalOrderView confirmPickup(UUID merchantId, UUID actor, UUID orderId, UUID appointmentId) {
+        requireMerchant(merchantId);
+        requireAccount(actor);
+        OrderRow row = mapper.lockMerchantOrder(merchantId, require(orderId, "order id"));
+        if (row == null) throw new RentalException(Error.NOT_FOUND);
+        var appointment = returns.appointments(List.of(orderId)).stream().findFirst()
+                .orElseThrow(() -> new RentalException(Error.NOT_FOUND));
+        if (!appointment.id().equals(appointmentId)) throw new RentalException(Error.VERSION_CONFLICT);
+        if (appointment.confirmedAt() != null) return merchantOrder(merchantId, orderId);
+        OffsetDateTime at = now();
+        if (!"IN_USE".equals(row.status()) || !appointment.pickupAt().isAfter(at)) {
+            throw new RentalException(Error.STATE_INVALID);
+        }
+        if (returns.confirm(appointmentId, actor, at) != 1) throw new RentalException(Error.VERSION_CONFLICT);
+        String time = appointment.pickupAt().atZoneSameInstant(BEIJING)
+                .format(java.time.format.DateTimeFormatter.ofPattern("MM月dd日 HH:mm"));
+        notifications.send(row.accountId(), orderId, "RENTAL_PICKUP_CONFIRMED", appointmentId.toString(),
+                "商家已确认上门取回", "约定时间为 " + time + "，请备好设备和配件，交还时双方核对清单。", at.toInstant());
+        return merchantOrder(merchantId, orderId);
+    }
+
+    private RentalReturnPlan returnPlan(ContractRow contract, RentalOrderStatus status, RentalReturnMapper.Pickup a,
+                                        OffsetDateTime at, boolean detail) {
+        boolean using = status == RentalOrderStatus.IN_USE;
+        if (!using && a == null) return null;
+        boolean collect = "COLLECT".equals(contract.returnMode());
+        String store = !collect && using && detail
+                ? offers.policy(contract.offerId(), false).map(RentalPorts.Policy::pickupPoint).orElse(null) : null;
+        boolean bookable = using && collect && (a == null || a.confirmedAt() == null || !a.pickupAt().isAfter(at));
+        var appointment = a == null ? null : new RentalPickupView(a.id(), a.pickupAt(), a.requestedAt(),
+                a.firstRequestedAt(), a.confirmedAt(), !today(a.firstRequestedAt()).isAfter(contract.endDate()));
+        return new RentalReturnPlan(using ? returnPhase(contract.endDate(), today(at)) : "RETURNED",
+                store, bookable, appointment);
+    }
+
+    static String returnPhase(LocalDate end, LocalDate today) {
+        if (end.isBefore(today)) return "OVERDUE";
+        if (end.isEqual(today)) return "TODAY";
+        if (end.isEqual(today.plusDays(1))) return "TOMORROW";
+        return end.isEqual(today.plusDays(2)) ? "TWO_DAYS" : "LATER";
+    }
+
+    @Transactional
+    public int sendReturnReminders() {
+        OffsetDateTime at = now();
+        if (at.atZoneSameInstant(BEIJING).getHour() < 9) return 0;
+        List<UUID> ids = returns.due(today(at));
+        if (ids.isEmpty()) return 0;
+        Map<UUID, RentalReturnMapper.Pickup> appointments = returns.appointments(ids).stream()
+                .collect(Collectors.toMap(RentalReturnMapper.Pickup::orderId, Function.identity()));
+        int sent = 0;
+        for (ContractRow contract : mapper.findContracts(ids)) {
+            UUID id = contract.orderId();
+            OrderRow order = mapper.reviewOrder(id);
+            if (order == null || !"IN_USE".equals(order.status())) continue;
+            String phase = returnPhase(contract.endDate(), today(at));
+            if ("LATER".equals(phase) || returns.markSent(id, phase, at) != 1) continue;
+            var a = appointments.get(id);
+            String title = switch (phase) {
+                case "TWO_DAYS" -> "租赁设备还有 2 天到期";
+                case "TOMORROW" -> "租赁设备明天到期";
+                case "TODAY" -> "租赁设备今天到期";
+                default -> a == null ? "租赁设备已过归还日" : "已过归还日，请核实取回进度";
+            };
+            String action;
+            if (a != null) {
+                action = !a.pickupAt().isAfter(at) ? "已过预约时间，请联系商家核实取回进度。"
+                        : a.confirmedAt() == null ? "你已预约取回，等待商家确认。" : "商家已确认取回，请查看预约安排。";
+            } else {
+                action = "COLLECT".equals(contract.returnMode()) ? "请预约商家上门取回。" : "请联系商家，按约送回门店。";
+            }
+            String product = contract.productName();
+            if (product.codePointCount(0, product.length()) > 60) product = product.substring(0, product.offsetByCodePoints(0, 60)) + "…";
+            notifications.send(order.accountId(), id, "RENTAL_RETURN_" + phase, phase, title,
+                    product + " × " + contract.quantity() + " 台，约定归还日 " + contract.endDate() + "。" + action, at.toInstant());
+            sent++;
+        }
+        return sent;
+    }
+
+    @Transactional(readOnly = true)
+    public RentalOrderPageView merchantReturns(UUID merchantId, String task, int page, int size) {
+        requireMerchant(merchantId);
+        requirePage(page, size);
+        if (!Set.of("REQUESTED", "UPCOMING", "COLLECT", "STORE", "OVERDUE").contains(task)) {
+            throw new IllegalArgumentException("invalid return task");
+        }
+        LocalDate date = today(now());
+        long total = returns.count(merchantId, date, task);
+        List<OrderRow> rows = total == 0 ? List.of() : returns.orders(merchantId, date, task, size, (page - 1) * size);
+        return new RentalOrderPageView(page, size, total, (long) page * size < total, orderViews(rows, true));
     }
 
     // ---- 商家：租赁订单 ----
@@ -622,7 +889,7 @@ public class RentalService {
         }
         String note = required(draft.note(), MAX_RECORD_NOTE, "note");
         OffsetDateTime occurredAt = draft.occurredAt() == null ? now : draft.occurredAt();
-        if (occurredAt.isAfter(now.plusMinutes(5))) {
+        if (occurredAt.isAfter(now)) {
             throw new IllegalArgumentException("record time is in the future");
         }
         OrderRow row = mapper.lockMerchantOrder(merchantId, require(orderId, "order id"));
@@ -633,14 +900,32 @@ public class RentalService {
         if (status != from && status != recorded) {
             throw new RentalException(Error.STATE_INVALID);
         }
-        if (occurredAt.isBefore(row.createdAt())) {
-            throw new IllegalArgumentException("record time is before the contract was confirmed");
+        OffsetDateTime earliest = from == RentalOrderStatus.IN_USE ? row.rentStartedAt() : row.paidAt();
+        if (earliest == null || occurredAt.isBefore(earliest)) {
+            throw new IllegalArgumentException("record time precedes payment or handover");
         }
-        if (mapper.saveRecord(orderId, kind, occurredAt, note, operatorId, now) == 0) {
+        RecordRow previous = currentRecord(orderId, kind);
+        boolean hasProof = draft.proof() != null;
+        if (previous != null && DISPUTED.equals(previous.reviewState())) {
+            throw new RentalException(Error.STATE_INVALID);
+        }
+        if (!Objects.equals(draft.previousRevision(), previous == null ? null : previous.revision())
+                && (draft.previousRevision() != null || hasProof || (previous != null && previous.hasProof()))) {
+            throw new RentalException(Error.VERSION_CONFLICT);
+        }
+        if (previous != null && previous.note().equals(note) && !CORRECTION.equals(previous.reviewState())
+                && (draft.occurredAt() == null || occurredAt.isEqual(previous.occurredAt()))
+                && previous.hasProof() == hasProof
+                && (!hasProof || draft.proof().equals(proofs.read(previous.revision())))) {
+            return merchantOrder(merchantId, orderId);
+        }
+        UUID revision = UUID.randomUUID();
+        if (hasProof) proofs.save(revision, draft.proof());
+        if (mapper.saveRecord(orderId, kind, occurredAt, note, operatorId, revision, hasProof, now) == 0) {
             throw new RentalException(Error.STATE_INVALID);
         }
         if (status == from) {
-            mapper.moveOrder(orderId, from.name(), recorded.name(), now);
+            mapper.moveOrder(orderId, from.name(), recorded.name(), occurredAt, now);
         }
         mapper.insertEvent(row.inquiryId(), orderId, kind + "_RECORDED", operatorId, null, now);
         return merchantOrder(merchantId, orderId);
@@ -779,7 +1064,9 @@ public class RentalService {
             RentalInquiryStatus status = RentalInquiryStatus.valueOf(row.status());
             boolean paid = order != null && !RentalOrderStatus.PENDING_PAYMENT.name().equals(order.status())
                     && !RentalOrderStatus.CLOSED.name().equals(order.status());
-            int days = quote == null ? row.days() : quote.days();
+            // 旧报价可能改过租期和台数。商家改价始终看原需求，客户查看的历史报价仍按当时的约定展示。
+            boolean useQuotedTerms = !forMerchant && quote != null;
+            int days = useQuotedTerms ? quote.days() : row.days();
             RentalQuoteView quoteView = quote == null ? null : new RentalQuoteView(
                     quote.quoteVersion(), quote.dailyRentMinor(), quote.days(), quote.quantity(), quote.rentMinor(),
                     fees.getOrDefault(quote.id(), List.of()), quote.totalMinor(), quote.scheduleAvailable(),
@@ -796,7 +1083,7 @@ public class RentalService {
                     new RentalMerchantView(row.merchantId(), row.merchantName(), reviewed.contains(row.merchantId())),
                     new RentalItemView(row.offerId(), row.productId(), row.productName(), row.skuName(),
                             row.coverUrl(), row.referenceAmountMinor(), row.referenceUnit()),
-                    quote == null ? row.quantity() : quote.quantity(),
+                    useQuotedTerms ? quote.quantity() : row.quantity(),
                     row.startDate(),
                     row.startDate().plusDays(days - 1L),
                     days,
@@ -827,6 +1114,9 @@ public class RentalService {
         Map<UUID, ContractRow> contracts = mapper.findContracts(ids).stream()
                 .collect(Collectors.toMap(ContractRow::orderId, Function.identity()));
         Map<UUID, List<RentalFeeView>> fees = feesOf(contracts.values().stream().map(ContractRow::quoteId).toList());
+        Map<UUID, RentalReturnMapper.Pickup> pickups = returns.appointments(ids).stream()
+                .collect(Collectors.toMap(RentalReturnMapper.Pickup::orderId, Function.identity()));
+        OffsetDateTime asOf = now();
         Map<String, RecordRow> records = mapper.findRecords(ids).stream()
                 .collect(Collectors.toMap(record -> record.orderId() + ":" + record.kind(), Function.identity()));
         List<UUID> refundIds = rows.stream().map(OrderRow::refundId).filter(Objects::nonNull).toList();
@@ -847,6 +1137,7 @@ public class RentalService {
                     new RentalPaymentView(row.tradeOrderId(), row.totalMinor(), row.payBefore(), row.paidAt()),
                     recordView(records.get(row.id() + ":HANDOVER")),
                     recordView(records.get(row.id() + ":RETURN")),
+                    returnPlan(contract, status, pickups.get(row.id()), asOf, rows.size() == 1),
                     row.rentStartedAt(),
                     row.endedAt(),
                     row.closedAt(),
@@ -855,8 +1146,10 @@ public class RentalService {
                     row.refundId() == null ? null : new RentalRefundView(row.refundId(),
                             refund == null ? row.totalMinor() : refund.amountMinor(),
                             refund == null ? "REQUESTED" : refund.status()),
-                    !forMerchant && status == RentalOrderStatus.HANDOVER_RECORDED,
-                    !forMerchant && status == RentalOrderStatus.RETURN_RECORDED,
+                    !forMerchant && status == RentalOrderStatus.HANDOVER_RECORDED
+                            && canConfirm(records.get(row.id() + ":HANDOVER")),
+                    !forMerchant && status == RentalOrderStatus.RETURN_RECORDED
+                            && canConfirm(records.get(row.id() + ":RETURN")),
                     row.createdAt(),
                     row.updatedAt(),
                     row.version());
@@ -891,7 +1184,10 @@ public class RentalService {
 
     private static RentalRecordView recordView(RecordRow row) {
         return row == null ? null
-                : new RentalRecordView(row.occurredAt(), row.note(), row.recordedAt(), row.confirmedAt());
+                : new RentalRecordView(row.occurredAt(), row.note(), row.recordedAt(), row.confirmedAt(),
+                        row.revision(), row.hasProof(), row.reviewState(), row.objection(), row.reviewNote(),
+                        row.hasProof() && row.confirmedAt() == null && canConfirm(row)
+                                ? row.recordedAt().plusHours(24) : null, row.confirmedVia());
     }
 
     private Map<UUID, List<RentalFeeView>> feesOf(List<UUID> quoteIds) {

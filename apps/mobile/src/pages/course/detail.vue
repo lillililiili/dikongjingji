@@ -28,14 +28,14 @@ function goBack(): void {
   else openHomeChannel('MALL')
 }
 
-// Signing in replaces this page and comes back to it with the 报名 sheet open.
+// Signing in replaces this page and comes back to it with the 购课 sheet open.
 function openLogin(): void {
   if (!courseId.value) return
   uni.redirectTo({ url: buildInspectionLoginUrl(buildCourseDetailUrl(courseId.value, { buy: true })) })
 }
 
-function openTrial(id: string): void {
-  uni.navigateTo({ url: buildCourseTrialUrl({ courseId: id }) })
+function openTrial(id: string, lessonId?: string): void {
+  uni.navigateTo({ url: buildCourseTrialUrl({ courseId: id }, lessonId) })
 }
 
 // Right after buying (the course opened at once) the detail stays underneath the learning page.

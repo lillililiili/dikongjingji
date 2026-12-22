@@ -4,6 +4,7 @@ import type { PublicApiHttpClient } from '@/shared/http/public-api-request'
 import type {
   MallCategory,
   MallExperienceBadge,
+  MallGiftCourse,
   MallImage,
   MallIntroBlock,
   MallListPrice,
@@ -63,6 +64,7 @@ interface ProductDetailDto {
     shippingNote: string | null
     fulfilledFrom: string | null
     onlinePayment?: boolean
+    giftCourses?: (MallGiftCourse & { listed: boolean })[] | null
     // catalog 1.3.0; absent on an older server.
     rentalMode?: 'DIRECT' | 'INQUIRY' | null
     stockQuantity?: number | null
@@ -203,6 +205,11 @@ export function createMallApi(http: PublicApiHttpClient): MallApi {
           fulfilledFrom: offer.fulfilledFrom,
           // Only an explicit true counts: an older server that does not say is treated as unable.
           onlinePayment: offer.onlinePayment === true,
+          ...(dto.saleMode !== 'RENT' && Array.isArray(offer.giftCourses) ? {
+            giftCourses: offer.giftCourses.filter((c) =>
+              c?.listed === true && typeof c.courseId === 'string' && c.courseId && typeof c.title === 'string' && c.title.trim(),
+            ),
+          } : {}),
           ...(offer.rentalMode ? { rentalMode: offer.rentalMode } : {}),
           stockQuantity: toStock(offer.stockQuantity),
           invoiceIssuer: offer.invoiceIssuer?.trim() || null,

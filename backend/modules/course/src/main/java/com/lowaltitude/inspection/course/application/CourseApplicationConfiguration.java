@@ -10,7 +10,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** 课程（S5-5）。交易付款、活动、机构由启动模块接上（CoursePorts）。 */
+/** 课程（S5-5）。交易付款、机构由启动模块接上（CoursePorts）。 */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "spring.datasource", name = "url")
 @MapperScan(basePackageClasses = CourseMapper.class)
@@ -20,11 +20,10 @@ public class CourseApplicationConfiguration {
     CourseService courseService(
             CourseMapper mapper,
             CoursePorts.Payments payments,
-            CoursePorts.Activities activities,
             CoursePorts.Organizations organizations,
             CoursePorts.TrialEntries trialEntries
     ) {
-        return new CourseService(mapper, payments, activities, organizations, trialEntries, Clock.systemUTC());
+        return new CourseService(mapper, payments, organizations, trialEntries, Clock.systemUTC());
     }
 
     @Bean
@@ -32,10 +31,9 @@ public class CourseApplicationConfiguration {
             CourseMapper courses,
             CourseOpsMapper mapper,
             CoursePorts.Organizations organizations,
-            CoursePorts.Payments payments,
-            CoursePorts.Activities activities
+            CoursePorts.Payments payments
     ) {
-        return new CourseOpsService(courses, mapper, organizations, payments, activities, Clock.systemUTC());
+        return new CourseOpsService(courses, mapper, organizations, payments, Clock.systemUTC());
     }
 
     /** 运营端首页“经营概览”的汇总数（只读）。 */

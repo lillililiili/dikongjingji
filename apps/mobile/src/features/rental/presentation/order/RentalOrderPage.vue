@@ -21,6 +21,8 @@ import {
 } from '../../application/rental-order-view'
 import { rentalApi } from '../../data/rental-api-client'
 import type { RentalInquiry, RentalOrder } from '../../domain/rental'
+import RentalReturnCard from './RentalReturnCard.vue'
+import RentalRecordTools from './RentalRecordTools.vue'
 import RentalConfirmSheet from '../shared/RentalConfirmSheet.vue'
 import RentalItemCard from '../shared/RentalItemCard.vue'
 import RentalPageHeader from '../shared/RentalPageHeader.vue'
@@ -52,6 +54,7 @@ const state = ref<OrderState>({ kind: 'loading' })
 const inquiry = ref<RentalInquiry | null>(null)
 const asking = ref<'CONFIRM_HANDOVER' | 'CONFIRM_RETURN' | null>(null)
 const acting = ref(false)
+const objecting = ref(false)
 let requestVersion = 0
 
 const order = computed(() => (state.value.kind === 'ready' ? state.value.order : null))
@@ -81,6 +84,8 @@ function isUnauthorized(error: unknown): boolean {
 }
 
 async function load(): Promise<void> {
+  asking.value = null
+  objecting.value = false
   const token = props.accessToken
   if (!token) {
     emit('login')
@@ -136,10 +141,10 @@ async function confirmRecord(): Promise<void> {
   acting.value = true
   try {
     const updated = kind === 'CONFIRM_HANDOVER'
-      ? await rentalApi.confirmHandover(token, current.rentalOrderId)
-      : await rentalApi.confirmReturn(token, current.rentalOrderId)
+      ? await rentalApi.confirmHandover(token, current.rentalOrderId, current.handoverRecord?.revision)
+      : await rentalApi.confirmReturn(token, current.rentalOrderId, current.returnRecord?.revision)
     state.value = { kind: 'ready', order: updated }
-    uni.showToast({ title: kind === 'CONFIRM_HANDOVER' ? '已确认交接，开始计租' : '已确认归还，订单结束', icon: 'none' })
+    uni.showToast({ title: kind === 'CONFIRM_HANDOVER' ? '已按交接时间起租' : '已按归还时间停租', icon: 'none' })
   } catch (error) {
     if (isUnauthorized(error)) {
       asking.value = null
@@ -157,6 +162,13 @@ async function confirmRecord(): Promise<void> {
     acting.value = false
     asking.value = null
   }
+}
+
+function updateOrder(next: RentalOrder): void {
+  if (next.rentalOrderId !== order.value?.rentalOrderId) return
+  ++requestVersion
+  objecting.value = false
+  state.value = { kind: 'ready', order: next }
 }
 
 watch(() => [props.refreshKey, props.accessToken, props.rentalOrderId], () => { void load() }, { immediate: true })
@@ -224,6 +236,12 @@ watch(() => [props.refreshKey, props.accessToken, props.rentalOrderId], () => { 
           </view>
         </view>
 
+        <RentalReturnCard
+          v-if="order.status === 'IN_USE' && order.returnPlan && accessToken"
+          :key="order.rentalOrderId" :order="order" :plan="order.returnPlan" :token="accessToken"
+          @changed="updateOrder" @reload="load" @login="emit('login')" @contact="contactMerchant"
+        />
+
         <view v-if="order.status === 'CANCELLED' && refund" class="rental-order__card rental-order__refund" data-testid="rental-order-refund">
           <text class="rental-order__card-title">退款</text>
           <text class="rental-order__refund-text" data-testid="rental-order-refund-text">{{ refund }}</text>
@@ -279,6 +297,13 @@ watch(() => [props.refreshKey, props.accessToken, props.rentalOrderId], () => { 
             </template>
           </view>
           <text v-if="handover.note" class="rental-order__record-note">{{ handover.note }}</text>
+          <RentalRecordTools
+            v-if="order.handoverRecord?.revision && accessToken"
+            :key="order.handoverRecord.revision"
+            :record="order.handoverRecord" :confirmable="order.handoverConfirmable"
+            :token="accessToken" :id="order.rentalOrderId"
+            @editing="objecting = $event" @changed="updateOrder" @reload="load" @login="emit('login')"
+          />
         </view>
 
         <view v-if="giveBack" class="rental-order__card rental-order__record" data-testid="rental-order-return">
@@ -295,6 +320,13 @@ watch(() => [props.refreshKey, props.accessToken, props.rentalOrderId], () => { 
             </template>
           </view>
           <text v-if="giveBack.note" class="rental-order__record-note">{{ giveBack.note }}</text>
+          <RentalRecordTools
+            v-if="order.returnRecord?.revision && accessToken"
+            :key="order.returnRecord.revision"
+            :record="order.returnRecord" :confirmable="order.returnConfirmable"
+            :token="accessToken" :id="order.rentalOrderId"
+            @editing="objecting = $event" @changed="updateOrder" @reload="load" @login="emit('login')"
+          />
         </view>
 
         <TradePartiesCard test-id="rental-order-parties" :rows="parties" />
@@ -302,13 +334,13 @@ watch(() => [props.refreshKey, props.accessToken, props.rentalOrderId], () => { 
 
       <view class="rental-order__bar">
         <button
-          :class="['rental-order__contact', { 'rental-order__contact--wide': !action }]"
+          :class="['rental-order__contact', { 'rental-order__contact--wide': !action || objecting }]"
           data-testid="rental-order-contact"
           @click="contactMerchant"
         >
           联系商家
         </button>
-        <button v-if="action" class="rental-order__primary" data-testid="rental-order-action" @click="runAction">
+        <button v-if="action && !objecting" class="rental-order__primary" data-testid="rental-order-action" @click="runAction">
           {{ action.label }}
         </button>
       </view>

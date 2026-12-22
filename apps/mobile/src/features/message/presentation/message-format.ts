@@ -54,7 +54,10 @@ export interface MessageLook {
  */
 export function messageLook(message: Pick<MessageItem, 'category' | 'target'>): MessageLook {
   switch (message.category) {
-    case 'TRADE_LOGISTICS': return { label: '交易物流', d: MESSAGE_ICONS.truck, tone: 'orange' }
+    case 'TRADE_LOGISTICS':
+      return message.target?.type === 'RENTAL_ORDER'
+        ? { label: '租赁提醒', d: MESSAGE_ICONS.calendar, tone: 'orange' }
+        : { label: '交易物流', d: MESSAGE_ICONS.truck, tone: 'orange' }
     case 'SERVICE_PROGRESS': return { label: '服务进度', d: MESSAGE_ICONS.progress, tone: 'blue' }
     case 'ACTIVITY_REMINDER':
       return message.target?.type === 'VENUE_BOOKING'

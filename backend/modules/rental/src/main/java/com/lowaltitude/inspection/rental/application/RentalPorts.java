@@ -16,6 +16,17 @@ import java.util.UUID;
  */
 public final class RentalPorts {
 
+    /** 按记录版本存放签收图片，只能经租赁订单的授权检查读取。 */
+    public interface Proofs {
+        void save(UUID revision, String image);
+        String read(UUID revision);
+    }
+
+    /** 与预约确认、提醒去重标记同一事务，推送在提交后发送。 */
+    public interface ReturnNotifications {
+        void send(UUID accountId, UUID orderId, String code, String key, String title, String body, Instant at);
+    }
+
     private RentalPorts() {
     }
 

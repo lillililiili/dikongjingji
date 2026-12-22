@@ -68,16 +68,16 @@ async function submit(): Promise<void> {
   problem.value = ''
   const confirmed = await confirmAction({
     title: revising.value ? '确认改价' : '确认报价',
-    message: `合计 ${formatMoney(totals.value.totalMinor)}（租金 ${formatMoney(totals.value.rentMinor)}`
+    message: `租用 ${form.days} 天、${form.quantity} 台，合计 ${formatMoney(totals.value.totalMinor)}（租金 ${formatMoney(totals.value.rentMinor)}`
       + ` + 其他费用 ${formatMoney(totals.value.feesMinor)}）。`
-      + (built.request.scheduleAvailable ? '客户可在 App 确认合同后付款。' : '档期不可用，客户只能查看报价。'),
+      + (built.request.scheduleAvailable ? '客户可在 App 确认合同后付款。' : '这段时间无法出租，客户只能查看报价。'),
     confirmText: revising.value ? '提交改价' : '提交报价',
   })
   if (!confirmed) return
   busy.value = true
   try {
     const next = await props.api.quote(inquiry.inquiryId, built.request)
-    ElMessage.success(`已提交第 ${next.quote?.version ?? 1} 版报价，${next.quote?.scheduleAvailable ? '等客户确认' : '已告知客户档期不可用'}`)
+    ElMessage.success(`已提交第 ${next.quote?.version ?? 1} 版报价，${next.quote?.scheduleAvailable ? '等客户确认' : '已告知客户这段时间无法出租'}`)
     emit('changed', next)
   } catch (failure) {
     showError(failure)
@@ -96,19 +96,14 @@ async function submit(): Promise<void> {
     @close="emit('close')"
   >
     <template v-if="inquiry">
-      <p class="hint">
-        {{ inquiry.item.productName }} · {{ inquiry.item.skuName }}，客户要 {{ inquiry.startDate }} 起租
-        {{ inquiry.days }} 天、{{ inquiry.quantity }} 台。
-      </p>
-      <el-form label-width="96px">
+      <p class="hint">{{ inquiry.item.productName }} · {{ inquiry.item.skuName }}</p>
+      <el-form label-width="112px">
+        <el-form-item label="客户需求">
+          <span>{{ inquiry.startDate }} 至 {{ inquiry.endDate }}</span>
+          <span>（{{ form.days }} 天、{{ form.quantity }} 台）</span>
+        </el-form-item>
         <el-form-item label="日租金（元）" required>
           <el-input v-model="form.dailyRentYuan" placeholder="比如 380" style="width: 180px" class="daily-rent" />
-        </el-form-item>
-        <el-form-item label="天数" required>
-          <el-input-number v-model="form.days" :min="1" :max="QUOTE_LIMITS.days" :step="1" step-strictly />
-        </el-form-item>
-        <el-form-item label="台数" required>
-          <el-input-number v-model="form.quantity" :min="1" :max="QUOTE_LIMITS.quantity" :step="1" step-strictly />
         </el-form-item>
         <el-form-item label="其他费用">
           <div class="fees">
@@ -123,8 +118,15 @@ async function submit(): Promise<void> {
             <span class="muted">最多 {{ QUOTE_LIMITS.fees }} 项，不能叫“租金”，含在里面不另收的可以填 0。</span>
           </div>
         </el-form-item>
-        <el-form-item label="档期">
-          <el-switch v-model="form.scheduleAvailable" active-text="这段时间可以出租" inactive-text="档期不可用" />
+        <el-form-item label="出租安排" required>
+          <div>
+            <div>能否满足客户租赁需求？</div>
+            <el-radio-group v-model="form.scheduleAvailable" aria-label="能否满足客户租赁需求">
+              <el-radio :value="true">可以出租</el-radio>
+              <el-radio :value="false">无法出租</el-radio>
+            </el-radio-group>
+            <div v-if="!form.scheduleAvailable" class="unavailable">客户可查看费用，无法确认合同和付款。</div>
+          </div>
         </el-form-item>
         <el-form-item label="报价有效期" required>
           <el-date-picker v-model="form.validUntil" type="datetime" placeholder="选择时间"
@@ -186,7 +188,22 @@ async function submit(): Promise<void> {
   color: var(--admin-brand-text);
 }
 
+.unavailable,
 .problem {
   margin-top: 12px;
+}
+
+@media (max-width: 480px) {
+  .el-form-item {
+    display: block;
+  }
+
+  .el-form-item :deep(.el-form-item__label) {
+    justify-content: flex-start;
+  }
+
+  .fee {
+    flex-wrap: wrap;
+  }
 }
 </style>

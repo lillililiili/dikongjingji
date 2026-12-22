@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
@@ -20,8 +20,23 @@ import {
 
 const api = createRentalWorkbenchApi(http)
 const router = useRouter()
+
+function parseStatus(raw: unknown): InquiryFilters['status'] {
+  return INQUIRY_STATUS_OPTIONS.find((item) => item.value === raw)?.value ?? ''
+}
+
 const list = usePagedList<RentalInquiry, InquiryFilters>((filters, page, size) => api.inquiries(filters, page, size),
-  { status: '' })
+  { status: parseStatus(router.currentRoute?.value?.query?.status) })
+
+if (router.currentRoute) {
+  watch(() => router.currentRoute.value.query.status, (next) => {
+    const resolved = parseStatus(next)
+    if (resolved !== list.filters.status) {
+      list.filters.status = resolved
+      void list.search()
+    }
+  })
+}
 
 function open(row: RentalInquiry): void {
   void router.push({ name: 'workbench-rental-inquiry', params: { inquiryId: row.inquiryId } })

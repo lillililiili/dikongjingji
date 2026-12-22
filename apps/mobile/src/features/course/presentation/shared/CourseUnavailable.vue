@@ -14,7 +14,7 @@ function goBack(): void {
     <AppPageHeader title="课程" plain test-id="course-unavailable-header" @back="goBack" />
     <view class="course-closed__body">
       <text class="course-closed__title">线上课程尚未开通</text>
-      <text class="course-closed__copy">开通后可以在这里报名、试听和学习课程</text>
+      <text class="course-closed__copy">开通后可以在这里试听、购买和学习课程</text>
     </view>
   </view>
 </template>

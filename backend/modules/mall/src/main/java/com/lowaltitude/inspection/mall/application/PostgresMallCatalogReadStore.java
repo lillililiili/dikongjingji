@@ -119,4 +119,9 @@ final class PostgresMallCatalogReadStore implements MallCatalogReadStore {
         Boolean value = mapper.findNoReasonReturn(productId);
         return value == null || value;
     }
+
+    @Override
+    public List<MallGiftCourse.Row> findOfferGifts(List<UUID> offerIds) {
+        return offerIds.isEmpty() ? List.of() : mapper.findOfferGifts(offerIds);
+    }
 }

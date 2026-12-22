@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 
-import { buildActivityDetailUrl } from '@/features/activity/navigation/activity-routes'
-import { useCurrentCityStore } from '@/shared/city/state/current-city'
+import LineIcon from '@/shared/ui/LineIcon.vue'
 import {
   createPagedListLoader,
   emptyPagedList,
@@ -11,8 +10,6 @@ import {
 
 import {
   COURSE_TOPIC_LABELS,
-  courseCardAction,
-  courseCardBadge,
   courseCardUnit,
   formatCoursePrice,
 } from '../../application/course-format'
@@ -27,9 +24,7 @@ import {
 } from '../../domain/course'
 import { buildCourseDetailUrl } from '../../navigation/course-routes'
 
-// The 课程 tab of the mall (board MallCourse): online courses sold here and offline classes that
-// lead to their activity. Sub-topics, the default order and price order; the search word comes
-// from the home search box through the mall channel.
+// 首页和商城共用录播课列表，关键词由外部搜索入口传入。
 const props = defineProps<{
   active: boolean
   cityCode: string
@@ -42,8 +37,6 @@ const emit = defineEmits<{
   endSearch: []
 }>()
 
-const currentCity = useCurrentCityStore()
-const cityName = computed(() => currentCity.currentCity?.name ?? null)
 
 const topic = ref<CourseTopic | null>(null)
 const sort = ref<CourseSort>('DEFAULT')
@@ -88,13 +81,7 @@ function coverOf(card: CourseCard): string | null {
   return card.coverImage?.url ?? null
 }
 
-// An online course opens its detail; the button opens it with the 报名 sheet up. An offline class
-// is an activity: both lead to the activity detail, where sign-up happens.
 function openCard(card: CourseCard, buy: boolean): void {
-  if (card.mode === 'OFFLINE' && card.activityId) {
-    uni.navigateTo({ url: buildActivityDetailUrl(card.activityId, card.cityCode ?? props.cityCode) })
-    return
-  }
   uni.navigateTo({ url: buildCourseDetailUrl(card.courseId, { buy }) })
 }
 
@@ -196,29 +183,21 @@ defineExpose({
         >
           <button class="course-card__cover" :aria-label="card.title" @click="openCard(card, false)">
             <image v-if="coverOf(card)" class="course-card__image" :src="coverOf(card) ?? ''" mode="aspectFill" lazy-load />
-            <text v-else class="course-card__placeholder">课程图（待授权素材）</text>
-            <text
-              :class="['course-card__badge', { 'course-card__badge--online': courseCardBadge(card, cityName).online }]"
-            >
-              {{ courseCardBadge(card, cityName).text }}
-            </text>
+            <LineIcon v-else name="book" color="#8796ac" :size="32" />
           </button>
           <view class="course-card__body">
             <button class="course-card__name" @click="openCard(card, false)">{{ card.title }}</button>
-            <view class="course-card__price">
-              <text class="course-card__amount">{{ formatCoursePrice(card.price) }}</text>
+            <view class="course-card__meta">
+              <text class="course-card__badge">线上录播</text>
               <text class="course-card__unit">{{ courseCardUnit(card) }}</text>
             </view>
+            <text class="course-card__amount">{{ formatCoursePrice(card.price) }}</text>
             <button
               class="course-card__footer"
               :data-testid="`course-card-action-${card.courseId}`"
-              @click="openCard(card, card.mode === 'ONLINE')"
+              @click="openCard(card, true)"
             >
-              <text
-                :class="['course-card__action', { 'course-card__action--inquiry': courseCardAction(card).inquiry }]"
-              >
-                {{ courseCardAction(card).text }}
-              </text>
+              <text class="course-card__action">立即购买</text>
             </button>
           </view>
         </view>
@@ -259,6 +238,7 @@ button::after {
   display: flex;
   gap: 6px;
   padding-top: 2px;
+  overflow-x: auto;
 }
 
 .course-list__sub {
@@ -379,15 +359,15 @@ button::after {
   overflow: hidden;
   border-radius: 12px;
   background: #ffffff;
-  outline: 1.5px solid #ffffff;
-  outline-offset: -1.5px;
+  box-shadow: 0 2px 10px rgba(15, 35, 68, 0.04);
 }
 
 .course-card__cover {
   position: relative;
   display: flex;
   width: 100%;
-  height: 104px;
+  height: auto;
+  aspect-ratio: 16 / 9;
   align-items: center;
   justify-content: center;
   overflow: hidden;
@@ -399,93 +379,75 @@ button::after {
   height: 100%;
 }
 
-.course-card__placeholder {
-  color: #738096;
-  font-size: 11px;
-  line-height: 16px;
-}
-
-.course-card__badge {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  padding: 1px 6px;
-  border-radius: 6px;
-  color: #ffffff;
-  background: #159a70;
-  font-size: 11px;
-  line-height: 16px;
-}
-
-.course-card__badge--online {
-  background: #2f80ed;
-}
-
 .course-card__body {
   display: flex;
-  padding: 8px 10px 2px;
+  flex: 1;
+  padding: 10px 11px 6px;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .course-card__name {
+  display: -webkit-box;
   overflow: hidden;
   color: #202c42;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.course-card__price {
+.course-card__meta {
   display: flex;
-  height: 24px;
-  align-items: baseline;
-  gap: 3px;
-  white-space: nowrap;
+  align-items: center;
+  gap: 6px;
+  color: #627187;
+  font-size: 12px;
+  line-height: 18px;
 }
 
-.course-card__amount {
-  color: #e85400;
-  font-size: 17px;
-  font-weight: 700;
-  line-height: 24px;
+.course-card__badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: #475976;
+  background: #eef2f8;
 }
 
 .course-card__unit {
   min-width: 0;
-  margin-left: auto;
   overflow: hidden;
-  color: #536178;
-  font-size: 12px;
-  line-height: 17px;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.course-card__amount {
+  margin-top: auto;
+  color: #e85400;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+  overflow-wrap: anywhere;
 }
 
 .course-card__footer {
   display: flex;
-  height: 44px;
+  min-height: 44px;
   align-items: center;
+  justify-content: center;
 }
 
 .course-card__action {
-  display: flex;
-  height: 30px;
-  padding: 0 12px;
-  align-items: center;
+  width: 100%;
+  text-align: center;
   border-radius: 999px;
-  color: #ffffff;
-  background: #ff6a00;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
-  white-space: nowrap;
-}
-
-.course-card__action--inquiry {
-  color: #ba470b;
-  background: #fff0e3;
+  color: #b54500;
+  background: #fff1e4;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 36px;
 }
 
 .course-list__more {

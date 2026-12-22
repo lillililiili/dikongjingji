@@ -8,10 +8,17 @@ const ROLES = ['PROVIDER_OPERATOR'] as const
 export const rentalWorkbenchModule: AdminModule = {
   key: 'rental-workbench',
   menu: [
+    { path: '/lookup/rental-records', title: '租赁交接与归还', icon: Tickets, group: 'OPS_ORDER_USER', roles: ['PLATFORM_OPERATOR'], order: 25 },
     { path: '/workbench/rental-inquiries', title: '租赁询价', icon: Tickets, group: 'WB_MALL', roles: ROLES, order: 60 },
     { path: '/workbench/rental-orders', title: '租赁订单', icon: Van, group: 'WB_MALL', roles: ROLES, order: 50 },
   ],
   routes: [
+    {
+      path: '/lookup/rental-records',
+      name: 'ops-rental-records',
+      component: () => import('./RentalReviewPage.vue'),
+      meta: { title: '租赁交接与归还', roles: ['PLATFORM_OPERATOR'] },
+    },
     {
       path: '/workbench/rental-inquiries',
       name: 'workbench-rental-inquiries',

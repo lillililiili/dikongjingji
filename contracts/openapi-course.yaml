@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Course API"
-  version: "2.1.0"
+  version: "2.2.0"
   description: |-
+    2.2.0 仅支持线上录播课，培训活动在赛事研学中独立维护。
     2.1.0：课程详情与试听列表仅展示可播放的试听课节。按课程或旧体验入口试听时返回可写入本人记录的 experienceItemId，未配置时为空，仍可观看。
     2.0.0：课程试听通过 courseId 或 experienceItemId 打开，播放可试听的课节。
     1.1.1 exposes database-backed development media at /api/v1/dev-media/; production media uses HTTPS.
@@ -19,11 +20,7 @@ info:
 
     规则：
     - 一期只卖线上录播课（mode ONLINE）：章节、课时、时长、讲师、适合年龄、价格、试听课时。线上课全国可买，不分城市。
-    - 线下班（mode OFFLINE：研学营、执照培训、入门线下班）在课程列表里显示，但报名、收钱都在赛事研学（contracts/openapi-activity.yaml）：
-      卡片的 activityId 是对应的活动，App 点进活动详情；标题、封面、价格、城市取自那个活动现在的公开信息。活动不存在、没上线、
-      不在当前城市时这张卡不出现。线下班没有课程详情（getCourse 回 404）。
-    - 列表：只列上架的课程；topic 筛子类目，keyword 按标题、副标题匹配（线下班按活动标题）；sort 为 DEFAULT（运营排序）、
-      PRICE_ASC、PRICE_DESC。按价格排序时没有标价的（免费、价格面议）排在最后。
+    - 仅列出上架、可单独出售且有课时的录播课。支持子类目、标题和副标题搜索，以及运营排序、价格升序或降序。
     - 购买：一个账号一门课同时只开通一次（单人账号）。课程要上架、单独出售（price 不为 null）、开课机构登记了在线收款账户；
       已经开通且没过期的不能再买（COURSE_ALREADY_OWNED）；已有一张待付款的，再提交直接返回那一张（200）。
       服务端按当前价格算金额，和页面上的 expectedAmountMinor 不一致时拒绝（COURSE_AMOUNT_CHANGED）。
@@ -31,7 +28,7 @@ info:
       付款时限 15 分钟；App 用交易的收银台付款。付款到账（只认验签后的回调或服务端查单）即开通（ACTIVE），
       有效期从开通算 validityDays 天（null 为长期有效）；超时或取消付款 → CLOSED。关闭之后才到账的：这门课没有别的开通时恢复，
       否则交易模块整笔原路退回。
-    - 商品附带的数字课程（source BUNDLE）：运营端给课程登记“附带于哪些商品”，这些商品的商城订单完成（确认收货、自动确认收货、
+    - 商品附带的数字课程（source BUNDLE）：在商品供给上配置本商家的赠课，下单时保存所选供给的课程。商城订单完成（确认收货、自动确认收货、
       自提核销）后自动开通，来源订单见 bundle。已经开通着同一门课时不重复开通。附带的课程不能单独退款，跟着商品订单的售后走。
     - 学习：要开通且没过期。拿播放地址（getCourseLessonPlayback）记“开始学这一节”；第一次开始一节非试听课时之后不能在线退款。
       播完（completeCourseLesson）记“学完这一节”，要先拿过这一节的播放地址；重看不重复计。播放地址只给受控 HTTPS 地址，
@@ -47,8 +44,8 @@ paths:
   /api/v1/courses:
     get:
       operationId: "listCourses"
-      summary: "商城“课程”页的课程列表（线上课和线下班）"
-      description: "线上课全国都列；线下班只列对应活动在这个城市上线的。按价格排序时免费、价格面议的排在最后。"
+      summary: "录播课程列表"
+      description: "录播课全国可见。仅随商品赠送的课程不在列表中展示。"
       parameters:
         - name: "cityCode"
           in: "query"
@@ -90,7 +87,7 @@ paths:
     get:
       operationId: "getCourse"
       summary: "线上课详情（章节、课时、讲师、价格、试听课时）"
-      description: "上架的线上课；不单独出售的（只随商品附带）也能看，price 为 null、purchasable 为 false。线下班、没上架的 404。"
+      description: "上架的线上课；不单独出售的（只随商品附带）也能看，price 为 null、purchasable 为 false。没上架的 404。"
       parameters:
         - $ref: "#/components/parameters/CourseId"
       responses:
@@ -193,7 +190,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "COURSE_NOT_PURCHASABLE：没上架、不单独出售或是线下班；COURSE_PAYMENT_UNAVAILABLE：开课机构暂未开通在线收款；COURSE_ALREADY_OWNED：已经开通着；COURSE_AMOUNT_CHANGED：价格变了，页面重新读详情；COURSE_IDEMPOTENCY_KEY_REUSED：幂等键用在了不同的请求上。"
+          description: "COURSE_NOT_PURCHASABLE：没上架、不单独出售；COURSE_PAYMENT_UNAVAILABLE：开课机构暂未开通在线收款；COURSE_ALREADY_OWNED：已经开通着；COURSE_AMOUNT_CHANGED：价格变了，页面重新读详情；COURSE_IDEMPOTENCY_KEY_REUSED：幂等键用在了不同的请求上。"
           content:
             "application/json":
               schema:
@@ -365,7 +362,7 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
     NotFound:
-      description: "课程不存在、没上架或是线下班（COMMON_NOT_FOUND）"
+      description: "课程不存在、没上架（COMMON_NOT_FOUND）"
       content:
         "application/json":
           schema:
@@ -457,10 +454,9 @@ components:
         - "COURSE_REFUND_NOT_ALLOWED"
     CourseMode:
       type: "string"
-      description: "ONLINE 线上录播课（课程模块卖）；OFFLINE 线下班（指向一个活动，在赛事研学报名）"
+      description: "ONLINE 线上录播课"
       enum:
         - "ONLINE"
-        - "OFFLINE"
     CourseTopic:
       type: "string"
       description: "DRONE 无人机；ROBOT 机器人；PROGRAMMING 编程；CERTIFICATE 考证（商城“课程”页的子类目，照画板 MallCourse）"
@@ -471,18 +467,16 @@ components:
         - "CERTIFICATE"
     CourseSort:
       type: "string"
-      description: "DEFAULT 运营排序；PRICE_ASC 价格从低到高；PRICE_DESC 从高到低（没有标价的排最后）"
+      description: "DEFAULT 运营排序；PRICE_ASC 价格从低到高；PRICE_DESC 从高到低"
       enum:
         - "DEFAULT"
         - "PRICE_ASC"
         - "PRICE_DESC"
     CoursePriceMode:
       type: "string"
-      description: "FIXED 标价（amountMinor）；FREE 免费；INQUIRY 价格面议（线下班的活动按询价）"
+      description: "FIXED 标价（amountMinor）"
       enum:
         - "FIXED"
-        - "FREE"
-        - "INQUIRY"
     CourseEnrollmentStatus:
       type: "string"
       description: "PENDING_PAYMENT 待付款；ACTIVE 开通着；EXPIRED 已过有效期（按时间算）；CLOSED 没付款就关闭；REFUNDED 已退款，课程关闭"
@@ -582,7 +576,7 @@ components:
           $ref: "#/components/schemas/CourseTopic"
         title:
           type: "string"
-          description: "线上课是课程名；线下班是对应活动的名称"
+          description: "课程名称"
         coverImage:
           anyOf:
             - $ref: "#/components/schemas/CourseImage"
@@ -594,24 +588,27 @@ components:
             - "integer"
             - "null"
           minimum: 1
-          description: "线上课的课时数；线下班为 null"
+          description: "课时数"
         scheduleLabel:
           type:
             - "string"
             - "null"
           maxLength: 12
-          description: "线下班的“8 次课”“3 天”“按班期”；线上课为 null"
+          deprecated: true
+          description: "兼容旧版，固定为 null"
         activityId:
           type:
             - "string"
             - "null"
           format: "uuid"
-          description: "线下班对应的活动（点卡片进活动详情）；线上课为 null"
+          deprecated: true
+          description: "兼容旧版，固定为 null"
         cityCode:
           type:
             - "string"
             - "null"
-          description: "线下班的活动城市；线上课为 null（全国）"
+          deprecated: true
+          description: "兼容旧版，固定为 null"
     CoursePage:
       type: "object"
       additionalProperties: false

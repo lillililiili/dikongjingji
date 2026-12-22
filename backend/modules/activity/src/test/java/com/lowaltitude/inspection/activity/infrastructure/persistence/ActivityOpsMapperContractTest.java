@@ -48,6 +48,7 @@ class ActivityOpsMapperContractTest {
     @Test
     void listAndDeleteEligibilityAllowDraftOrOfflineWithoutUnsettledEnrollments() throws Exception {
         assertThat(sql("page")).contains(ActivityOpsMapper.DELETABLE);
+        assertThat(ActivityOpsMapper.DELETABLE).doesNotContain("FROM course");
         assertThat(sql("find")).contains(ActivityOpsMapper.DELETABLE);
         assertThat(ActivityOpsMapper.DELETABLE)
                 .contains("a.status IN ('DRAFT', 'OFFLINE')")

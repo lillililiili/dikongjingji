@@ -66,3 +66,6 @@ dev:
 notification:
   push:
     provider: fake
+
+rental:
+  proof-dir: ${RENTAL_PROOF_DIR:${java.io.tmpdir}/lowaltitude-dev-rental-proofs}

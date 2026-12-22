@@ -67,11 +67,15 @@ describe('course api', () => {
     }
   })
 
-  it('reads cards defensively: an offline class keeps its activity, unknown prices become 面议', () => {
-    expect(toCourseCard({ courseId: 'c', mode: 'OFFLINE', topic: 'ROBOT', title: '机器人研学体验', price: { mode: 'FIXED', amountMinor: 16800 }, activityId: 'a-2', scheduleLabel: '按场次', lessonCount: 3 }))
-      .toMatchObject({ mode: 'OFFLINE', activityId: 'a-2', lessonCount: null, price: { mode: 'FIXED', amountMinor: 16800 } })
-    expect(toCourseCard({ courseId: 'c', mode: 'ONLINE', topic: 'COOKING', price: { mode: 'FIXED', amountMinor: null }, activityId: 'x' }))
-      .toMatchObject({ topic: 'DRONE', activityId: null, price: { mode: 'INQUIRY', amountMinor: null } })
+  it('仅保留可购买的录播课，旧接口的活动卡不能跳转购课', async () => {
+    const card = { courseId: 'c', mode: 'ONLINE', topic: 'ROBOT', title: '机器人入门', price: { mode: 'FIXED', amountMinor: 16800 }, lessonCount: 3 }
+    const legacy = { ...card, courseId: 'old', mode: 'OFFLINE', activityId: 'a-2' }
+    expect(toCourseCard(legacy)).toBeNull()
+    expect(toCourseCard({ ...card, mode: 'UNKNOWN' })).toBeNull()
+    expect(toCourseCard({ ...card, price: null })).toBeNull()
+    const api = createCourseApi(vi.fn().mockResolvedValue({ hasMore: false, total: 2, items: [legacy, card] }))
+    const page = await api.loadCourses({ cityCode: '370500', topic: null, keyword: '', sort: 'DEFAULT' }, 1, 20)
+    expect(page.items).toMatchObject([card])
   })
 
   it('keeps only https pictures and plays', () => {

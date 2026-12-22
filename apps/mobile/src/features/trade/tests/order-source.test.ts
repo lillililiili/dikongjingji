@@ -195,13 +195,22 @@ describe('order source (contract 0.2.0)', () => {
     expect(orderDestination(order)).toEqual({ kind: 'COURSE_ENROLLMENT', enrollmentId: 'e-1' })
     expect(cashierRows(order)).toEqual([
       { key: 'course', label: '课程', value: '无人机飞行原理 线上课' },
-      { key: 'course-option', label: '规格', value: '单人账号 · 付款后立即开通' },
+      { key: 'course-option', label: '开通时间', value: '支付后立即开通' },
     ])
-    expect(cashierDueNote(order)).toBe('课程费 · 线上课不发货')
-    expect(cashierClosedNote(order)).toBe('没有扣款，可以重新报名')
-    expect(cancelledToast(order)).toBe('报名已取消')
+    const companyOrder = courseTradeOrder({ payer: { type: 'ENTERPRISE', name: '泉城机器人实验室' } })
+    expect(cashierLayout(companyOrder).map((row) => row.key))
+      .toEqual(['course', 'payee', 'payer', 'course-option', 'order-no'])
+    expect(resultRows(companyOrder)).toEqual([
+      { key: 'course', label: '课程', value: '无人机飞行原理 线上课' },
+      { key: 'payer', label: '购买身份', value: '泉城机器人实验室' },
+    ])
+    expect(resultRows(courseTradeOrder({ payer: undefined }))).toEqual([cashierRows(order)[0]])
+    expect(cashierDueNote(order)).toBe('课程费用')
+    expect(cashierClosedNote(order)).toBe('没有扣款，可以重新购买')
+    expect(cancelledToast(order)).toBe('购课订单已取消')
     expect(orderLinkLabel(order)).toBe('查看课程')
-    expect(paidFrame(courseTradeOrder({ status: 'PAID' }))).toEqual({ title: '报名成功 · 课程已开通', note: '可以开始学习了，学到哪里自动记住' })
+    expect(orderLinkLabel(courseTradeOrder({ status: 'PAID' }))).toBe('开始学习')
+    expect(paidFrame(courseTradeOrder({ status: 'PAID' }))).toEqual({ title: '课程已开通', note: '可在「我的课程」随时学习' })
     expect(failedNote(order)).toBe('订单仍为待付款，超时订单自动取消')
   })
 })

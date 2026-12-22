@@ -105,7 +105,7 @@ export function rentalCloseConfirm(inquiry: RentalInquiry): { title: string; tex
   return {
     title: '确认关闭询价？',
     text: inquiry.quote
-      ? '关闭后这份报价失效，商家不再为你保留档期。'
+      ? '关闭后这份报价失效。如需租用，请重新询价。'
       : '关闭后商家不再报价，需要时重新发起询价。',
     keep: '暂不关闭',
     go: '确认关闭',

@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
@@ -45,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 课程（S5-5，契约 contracts/openapi-course.yaml 1.1.0，说明见 docs/redesign/09-课程实现说明.md）。
  *
  * <ul>
- *   <li>列表：上架的线上课（单独出售的）全国都列；线下班只列对应活动在当前城市公开可见的，标题、封面、价格取自活动。</li>
+ *   <li>全国展示上架且单独出售的录播课，仅赠送的课程保留详情和学习入口。</li>
  *   <li>购买：上架、单独出售、开课机构能在线收款；一个账号一门课同时只开通一次；已有待付款的直接返回那一条。
  *       经交易模块建订单（来源 COURSE），付款 15 分钟内有效。付款到账即开通，有效期从开通算。</li>
  *   <li>商品附带：商城订单完成时按商品找附带的课程，没开通着的给买家开通（来源 BUNDLE）。</li>
@@ -73,7 +72,6 @@ public class CourseService {
 
     private final CourseMapper mapper;
     private final CoursePorts.Payments payments;
-    private final CoursePorts.Activities activities;
     private final CoursePorts.Organizations organizations;
     private final CoursePorts.TrialEntries trialEntries;
     private final Clock clock;
@@ -81,14 +79,12 @@ public class CourseService {
     CourseService(
             CourseMapper mapper,
             CoursePorts.Payments payments,
-            CoursePorts.Activities activities,
             CoursePorts.Organizations organizations,
             CoursePorts.TrialEntries trialEntries,
             Clock clock
     ) {
         this.mapper = mapper;
         this.payments = payments;
-        this.activities = activities;
         this.organizations = organizations;
         this.trialEntries = trialEntries;
         this.clock = clock;
@@ -109,75 +105,33 @@ public class CourseService {
             throw new IllegalArgumentException("keyword is too long");
         }
 
-        List<CourseRow> rows = mapper.findListedCourses(topic == null ? null : topic.name(), LISTED_LIMIT);
-        List<UUID> online = rows.stream().filter(CourseService::isOnline).map(CourseRow::id).toList();
-        Map<UUID, List<LessonRow>> lessons = lessonsByCourse(online);
-        List<CourseCardView> cards = new ArrayList<>();
-        for (CourseRow row : rows) {
-            card(row, cityCode, lessons.getOrDefault(row.id(), List.of())).ifPresent(cards::add);
-        }
+        List<CourseRow> rows = mapper.findListedCourses(topic == null ? null : topic.name(), LISTED_LIMIT).stream()
+                .filter(CourseService::isOnline)
+                .filter(row -> row.priceAmountMinor() != null)
+                .toList();
+        Map<UUID, List<LessonRow>> lessons = lessonsByCourse(rows.stream().map(CourseRow::id).toList());
         String needle = keyword.toLowerCase(Locale.ROOT);
-        Map<UUID, CourseRow> byId = rows.stream().collect(Collectors.toMap(CourseRow::id, Function.identity()));
-        List<CourseCardView> matched = cards.stream()
-                .filter(card -> needle.isEmpty() || matches(card, byId.get(card.courseId()), needle))
-                .collect(Collectors.toCollection(ArrayList::new));
+        List<CourseCardView> matched = new ArrayList<>();
+        for (CourseRow row : rows) {
+            int count = lessons.getOrDefault(row.id(), List.of()).size();
+            if (count == 0 || (!needle.isEmpty() && !row.title().toLowerCase(Locale.ROOT).contains(needle)
+                    && (row.subtitle() == null || !row.subtitle().toLowerCase(Locale.ROOT).contains(needle)))) {
+                continue;
+            }
+            matched.add(new CourseCardView(row.id(), CourseMode.ONLINE, CourseTopic.valueOf(row.topic()),
+                    row.title(), cover(row), new CoursePriceView(CoursePriceMode.FIXED, row.priceAmountMinor()),
+                    count, null, null, null));
+        }
         if (sort != CourseSort.DEFAULT) {
-            // 稳定排序：有标价的按价格，没有标价的（免费、面议）保持运营排序、排在最后。
             Comparator<CourseCardView> byPrice = Comparator.comparingLong(card -> card.price().amountMinor());
-            List<CourseCardView> priced = matched.stream().filter(card -> card.price().amountMinor() != null)
-                    .sorted(sort == CourseSort.PRICE_ASC ? byPrice : byPrice.reversed())
-                    .toList();
-            List<CourseCardView> unpriced = matched.stream().filter(card -> card.price().amountMinor() == null).toList();
-            matched = new ArrayList<>(priced);
-            matched.addAll(unpriced);
+            matched.sort(sort == CourseSort.PRICE_ASC ? byPrice : byPrice.reversed());
         }
         int from = Math.min(matched.size(), Math.multiplyExact(page - 1, size));
         int to = Math.min(matched.size(), from + size);
         return new CoursePageView(page, size, matched.size(), to < matched.size(), List.copyOf(matched.subList(from, to)));
     }
 
-    private Optional<CourseCardView> card(CourseRow row, String cityCode, List<LessonRow> lessons) {
-        CourseTopic topic = CourseTopic.valueOf(row.topic());
-        if (isOnline(row)) {
-            if (row.priceAmountMinor() == null || lessons.isEmpty()) {
-                return Optional.empty();
-            }
-            return Optional.of(new CourseCardView(row.id(), CourseMode.ONLINE, topic, row.title(), cover(row),
-                    new CoursePriceView(CoursePriceMode.FIXED, row.priceAmountMinor()), lessons.size(), null, null, null));
-        }
-        return activities.find(row.activityId(), cityCode).map(activity -> new CourseCardView(
-                row.id(),
-                CourseMode.OFFLINE,
-                topic,
-                activity.title(),
-                activity.coverUrl() == null ? null
-                        : new CourseImageView(activity.coverUrl(), activity.coverAlt() == null ? activity.title() : activity.coverAlt()),
-                activityPrice(activity),
-                null,
-                row.scheduleLabel(),
-                activity.activityId(),
-                activity.cityCode()));
-    }
-
-    private static CoursePriceView activityPrice(CoursePorts.Activity activity) {
-        if ("PER_PERSON".equals(activity.priceMode()) && activity.amountMinor() != null && activity.amountMinor() > 0) {
-            return new CoursePriceView(CoursePriceMode.FIXED, activity.amountMinor());
-        }
-        if ("FREE".equals(activity.priceMode())) {
-            return new CoursePriceView(CoursePriceMode.FREE, null);
-        }
-        return new CoursePriceView(CoursePriceMode.INQUIRY, null);
-    }
-
-    private static boolean matches(CourseCardView card, CourseRow row, String needle) {
-        if (card.title().toLowerCase(Locale.ROOT).contains(needle)) {
-            return true;
-        }
-        return card.mode() == CourseMode.ONLINE && row.subtitle() != null
-                && row.subtitle().toLowerCase(Locale.ROOT).contains(needle);
-    }
-
-    /** 线上课详情。不单独出售的（只随商品附带）也能看，price 为 null；线下班、没上架的不存在。 */
+    /** 仅随商品赠送的课程也能查看详情，price 为 null。 */
     @Transactional(readOnly = true)
     public CourseDetailView detail(UUID courseId) {
         CourseRow row = listedOnline(courseId);
@@ -405,8 +359,13 @@ public class CourseService {
 
     // ---- 商品附带 ----
 
-    /** 完成的商城订单的一行：商品、商品名、规格名。 */
-    public record BundledLine(UUID productId, String productName, String skuName) {
+    /** 商城订单创建时保存每条供给承诺的课程，写入失败则随订单回滚。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void snapshotGifts(UUID orderId) {
+        mapper.snapshotGifts(orderId);
+    }
+
+    public record BundledLine(UUID offerId, String productName, String skuName) {
     }
 
     /**
@@ -418,14 +377,17 @@ public class CourseService {
         if (buyerId == null || orderId == null || lines == null || lines.isEmpty()) {
             return 0;
         }
-        Map<UUID, BundledLine> byProduct = new LinkedHashMap<>();
-        lines.stream().filter(line -> line.productId() != null).forEach(line -> byProduct.putIfAbsent(line.productId(), line));
-        if (byProduct.isEmpty()) {
+        Map<UUID, BundledLine> byOffer = new LinkedHashMap<>();
+        lines.stream().filter(line -> line.offerId() != null).forEach(line -> byOffer.putIfAbsent(line.offerId(), line));
+        if (byOffer.isEmpty()) {
             return 0;
         }
         Map<UUID, BundledLine> byCourse = new LinkedHashMap<>();
-        for (BundleRow bundle : mapper.findBundledCourses(byProduct.keySet())) {
-            byCourse.putIfAbsent(bundle.courseId(), byProduct.get(bundle.productId()));
+        for (BundleRow bundle : mapper.findBundledCourses(orderId)) {
+            BundledLine matched = byOffer.get(bundle.offerId());
+            if (matched != null) {
+                byCourse.putIfAbsent(bundle.courseId(), matched);
+            }
         }
         OffsetDateTime now = OffsetDateTime.ofInstant(at == null ? clock.instant() : at, ZoneOffset.UTC);
         int granted = 0;

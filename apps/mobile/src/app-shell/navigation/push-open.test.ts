@@ -72,6 +72,16 @@ describe('the in-app message a push was sent for', () => {
     expect(pushPayloadMessageId('garbage')).toBeNull()
   })
 
+  it('点击租赁提醒打开租赁订单，同一条推送只处理一次', () => {
+    const { subject, opened, read } = opener()
+    subject.ready()
+    const tap = { type: 'click' as const, data: { payload: payload('RENTAL_ORDER', ORDER, null, MESSAGE) } }
+    subject.handle(tap)
+    subject.handle(tap)
+    expect(opened).toEqual(['/pages/rental/order?rentalOrderId=' + ORDER])
+    expect(read).toEqual([MESSAGE])
+  })
+
   it('is marked read when its page opens, once per tap, and not for a push without one', () => {
     const { subject, opened, read } = opener()
     subject.ready()

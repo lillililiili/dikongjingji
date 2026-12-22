@@ -5,7 +5,7 @@ import { charCount } from '@/core/ui/format'
 import { maxChars, required } from '@/core/ui/form-rules'
 import { yuanToMinor } from '@/core/ui/money'
 
-import { LIMITS, parseDuration, type ChapterForm, type CourseCreateForm, type CourseForm, type CourseMode } from './course-api'
+import { LIMITS, parseDuration, type ChapterForm, type CourseForm } from './course-api'
 
 /** 和后端课程运营接口的校验一致（openapi-ops-course.yaml）；后端还会再查一次。 */
 
@@ -115,42 +115,21 @@ export function specProblem(rows: ReadonlyArray<{ label: string, value: string }
   return null
 }
 
-export function createRules(form: () => CourseCreateForm, merchant = false): FormRules {
+export function createRules(merchant = false): FormRules {
   return {
-    mode: [required('上课方式', 'change')],
     topic: [required('子类目', 'change')],
     title: [required('课程名称'), maxChars('课程名称', LIMITS.title)],
     ...(merchant ? {} : { organizationId: [required('开课机构', 'change')] }),
-    activityId: [{
-      trigger: 'change',
-      validator: (_rule, value: unknown, callback) => {
-        const empty = typeof value !== 'string' || value.trim() === ''
-        callback(form().mode === 'OFFLINE' && empty ? new Error('线下班要选挂靠的活动') : undefined)
-      },
-    }],
   }
 }
 
 export function courseRules(
-  mode: CourseMode,
   existingCover: () => string | null | undefined = () => null,
   merchant = false,
 ): FormRules {
-  const common: FormRules = {
-    topic: [required('子类目', 'change')],
-    title: [required('课程名称'), maxChars('课程名称', LIMITS.title)],
-    ...(merchant ? {} : { organizationId: [required('开课机构', 'change')] }),
-    coverUrl: [httpsOrEmpty('封面', existingCover)],
-  }
-  if (mode === 'OFFLINE') {
-    return {
-      ...common,
-      activityId: [required('挂靠的活动', 'change')],
-      scheduleLabel: [maxChars('卡片文字', LIMITS.scheduleLabel)],
-    }
-  }
   return {
-    ...common,
+    ...createRules(merchant),
+    coverUrl: [httpsOrEmpty('封面', existingCover)],
     subtitle: [maxChars('副标题', LIMITS.subtitle)],
     galleryUrls: [maxItems('图集', LIMITS.gallery)],
     priceYuan: [priceRule],
@@ -161,20 +140,17 @@ export function courseRules(
     extraSpecs: [specsRule],
     intro: [introRule],
     experienceItemId: [experienceRule],
-    bundledProductIds: [maxItems('附带商品', LIMITS.bundledProducts)],
   }
 }
 
 /** 线上课基本资料里的整体问题（规则之外再挡一次，保存前用）。 */
-export function courseProblems(mode: CourseMode, form: CourseForm): string[] {
-  if (mode === 'OFFLINE') return []
+export function courseProblems(form: CourseForm): string[] {
   const problems: string[] = []
   const include = includeProblem(form.includes)
   if (include) problems.push(include)
   const spec = specProblem(form.extraSpecs)
   if (spec) problems.push(spec)
   if (new Set(form.galleryUrls).size !== form.galleryUrls.length) problems.push('图集里有重复的图片')
-  if (new Set(form.bundledProductIds).size !== form.bundledProductIds.length) problems.push('附带商品里有重复的商品')
   return problems
 }
 

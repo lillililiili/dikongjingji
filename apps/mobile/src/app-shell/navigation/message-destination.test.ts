@@ -10,6 +10,11 @@ const routes = new Set((pages as { pages: Array<{ path: string }> }).pages.map((
 const pathOf = (url: string | null) => (url ?? '').split('?')[0]
 
 describe('where a notification opens', () => {
+  it('租赁提醒只打开对应的租赁订单', () => {
+    expect(messageTargetUrl({ type: 'RENTAL_ORDER', id: 'r1', subId: null }))
+      .toBe('/pages/rental/order?rentalOrderId=r1')
+  })
+
   it('opens the goods order, the sign-up ticket or order, and the venue booking by stable id only (R6-5)', () => {
     expect(messageTargetUrl({ type: 'TRADE_ORDER', id: 'o 1', subId: null })).toBe('/pages/mine/goods-order?orderId=o%201')
     expect(messageTargetUrl({ type: 'ACTIVITY_ENROLLMENT', id: 'e1', subId: null }))
@@ -46,7 +51,7 @@ describe('where a notification opens', () => {
   })
 
   it('only leads to registered pages', () => {
-    for (const type of ['TRADE_ORDER', 'ACTIVITY_ENROLLMENT', 'ACTIVITY_ORDER', 'VENUE_BOOKING', 'INSPECTION_PLAN',
+    for (const type of ['RENTAL_ORDER', 'TRADE_ORDER', 'ACTIVITY_ENROLLMENT', 'ACTIVITY_ORDER', 'VENUE_BOOKING', 'INSPECTION_PLAN',
       'INSPECTION_FULFILLMENT', 'DEMAND', 'CONVERSATION', 'ACTIVITY_WAITLIST'] as const) {
       expect(routes.has(pathOf(messageTargetUrl({ type, id: 'x', subId: null })))).toBe(true)
     }

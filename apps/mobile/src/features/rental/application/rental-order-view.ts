@@ -42,6 +42,12 @@ export interface RentalOrderHead {
 }
 
 function dueText(order: RentalOrder, now: Date): string {
+  switch (order.returnPlan?.phase) {
+    case 'TODAY': return '今天到期'
+    case 'TOMORROW': return '明天到期'
+    case 'TWO_DAYS': return '还有 2 天到期'
+    case 'OVERDUE': return '已过到期日'
+  }
   const left = daysBetween(beijingToday(now), order.contract.endDate)
   if (left > 0) return `还有 ${left} 天到期`
   return left === 0 ? '今天到期' : '已过到期日'
@@ -58,7 +64,7 @@ export function describeRentalOrderHead(order: RentalOrder, now: Date): RentalOr
         tone: 'ACTION',
       }
     case 'CLOSED':
-      return { title: '已关闭 · 未付款', text: contract.direct ? '没有扣款，档期已释放，可重新选择租期' : '没有扣款，可在租赁询价中查看报价是否仍有效', tone: 'MUTED' }
+      return { title: '已关闭 · 未付款', text: contract.direct ? '没有扣款，已取消设备预留，可重新选择租期' : '没有扣款，可在租赁询价中查看报价是否仍有效', tone: 'MUTED' }
     case 'AWAITING_HANDOVER':
       return {
         title: '待交接 · 商家准备设备',
@@ -66,27 +72,33 @@ export function describeRentalOrderHead(order: RentalOrder, now: Date): RentalOr
         tone: 'ACTION',
       }
     case 'HANDOVER_RECORDED':
+      if (pendingReview(order.handoverRecord)) return reviewHead(order.handoverRecord, '交接')
       return {
         title: '待交接 · 请核对交接记录',
-        text: `商家 ${formatRentalInstant(order.handoverRecord?.occurredAt ?? '')} 已录入记录，确认后开始计租`,
+        text: `交接时间 ${formatRentalInstant(order.handoverRecord?.occurredAt ?? '')}，确认后从交接时起计租`,
         tone: 'ACTION',
       }
     case 'IN_USE':
       return {
         title: `使用中 · ${dueText(order, now)}`,
-        text: `${formatMonthDay(contract.endDate)} 到期，按合同约定归还；超期按合同约定计费`,
+        text: order.returnPlan?.appointment
+          ? order.returnPlan.phase === 'OVERDUE' || Date.parse(order.returnPlan.appointment.pickupAt) <= now.getTime()
+            ? '已提交取回预约，请联系商家核实取回进度'
+            : order.returnPlan.appointment.confirmedAt ? '商家已确认上门时间，请备好设备和配件' : '取回预约已提交，等待商家确认'
+          : formatMonthDay(contract.endDate) + ' 约定归还 · ' + RENTAL_RETURN_LABELS[contract.returnMode],
         tone: 'ACTION',
       }
     case 'RETURN_RECORDED':
+      if (pendingReview(order.returnRecord)) return reviewHead(order.returnRecord, '归还')
       return {
         title: '待归还 · 请核对归还记录',
-        text: `商家 ${formatRentalInstant(order.returnRecord?.occurredAt ?? '')} 已录入记录，确认后订单结束`,
+        text: `归还时间 ${formatRentalInstant(order.returnRecord?.occurredAt ?? '')}，确认后按该时间停租`,
         tone: 'ACTION',
       }
     case 'ENDED':
       return {
         title: '已结束',
-        text: order.endedAt ? `${formatRentalInstant(order.endedAt)} 确认归还，没有额外费用` : '已确认归还，没有额外费用',
+        text: order.endedAt ? `${formatRentalInstant(order.endedAt)} 已归还，计租结束` : '已确认归还，计租结束',
         tone: 'DONE',
       }
     case 'CANCELLED':
@@ -195,16 +207,35 @@ export interface RentalRecordView {
   note: string | null
 }
 
+function pendingReview(record: RentalRecord | null): boolean {
+  return record?.reviewState === 'DISPUTED' || record?.reviewState === 'CORRECTION'
+}
+
+function reviewHead(record: RentalRecord | null, stage: string) {
+  const correction = record?.reviewState === 'CORRECTION'
+  return {
+    title: stage + (correction ? '记录待更正' : '异议处理中'),
+    text: correction ? '平台已退回记录，请等待商家重新提交。' : '已暂停确认，平台将核实你提出的异议。',
+    tone: 'ACTION' as const,
+  }
+}
+
 function recordRows(record: RentalRecord): RentalRow[] {
   return [
     { key: 'time', label: '时间', value: formatRentalInstant(record.occurredAt) },
     { key: 'note', label: '记录', value: record.note },
-    { key: 'confirmed', label: '确认', value: record.confirmedAt ? `${formatRentalInstant(record.confirmedAt)} 你已确认` : '待你确认' },
+    { key: 'confirmed', label: '确认', value: record.confirmedAt
+      ? `${formatRentalInstant(record.confirmedAt)} ${record.confirmedVia === 'AUTO' ? '系统自动确认' : record.confirmedVia === 'OPERATOR' ? '平台核实确认' : '你已确认'}`
+      : recordTag(record).tag },
   ]
 }
 
 function recordTag(record: RentalRecord | null): { tag: string; tone: RentalOrderTone } {
   if (!record) return { tag: '未开始', tone: 'MUTED' }
+  if (record.confirmedVia === 'AUTO') return { tag: '系统已确认', tone: 'DONE' }
+  if (record.confirmedVia === 'OPERATOR') return { tag: '平台已确认', tone: 'DONE' }
+  if (record.reviewState === 'DISPUTED') return { tag: '异议处理中', tone: 'MUTED' }
+  if (record.reviewState === 'CORRECTION') return { tag: '待商家重录', tone: 'MUTED' }
   return record.confirmedAt ? { tag: '双方已确认', tone: 'DONE' } : { tag: '待你确认', tone: 'ACTION' }
 }
 
@@ -293,8 +324,8 @@ export function rentalConfirmSheet(order: RentalOrder, kind: 'CONFIRM_HANDOVER' 
   const record = kind === 'CONFIRM_HANDOVER' ? order.handoverRecord : order.returnRecord
   const rows = record ? recordRows(record).filter((row) => row.key !== 'confirmed') : []
   return kind === 'CONFIRM_HANDOVER'
-    ? { title: '确认交接', note: '确认后开始计租，记录不能再改。有问题先联系商家。', go: '确认交接', rows }
-    : { title: '确认归还记录', note: '确认后订单结束。对记录有疑问先联系商家。', go: '确认归还', rows }
+    ? { title: '确认交接', note: '确认后从以上交接时间起计租。记录有误请先提出异议。', go: '确认交接', rows }
+    : { title: '确认归还记录', note: '确认后按以上归还时间停租，订单结束。记录有误请先提出异议。', go: '确认归还', rows }
 }
 
 export interface RentalOrderCardView {
@@ -312,13 +343,19 @@ export interface RentalOrderCardView {
 export function describeRentalOrderCard(order: RentalOrder, now: Date): RentalOrderCardView {
   const contract = order.contract
   const head = describeRentalOrderHead(order, now)
+  const pickup = order.status === 'IN_USE' ? order.returnPlan?.appointment : null
+  const pickupStatus = pickup && Date.parse(pickup.pickupAt) <= now.getTime()
+    ? '请核实取回进度'
+    : pickup?.confirmedAt ? '已约取回' : '预约待确认'
   return {
     statusText: RENTAL_ORDER_STATUS_LABELS[order.status],
     tone: rentalOrderTone(order.status),
     title: `${contract.productName} ×${contract.quantity}`,
     period: formatRentalPeriod(contract.startDate, contract.endDate, contract.days),
     amount: formatRentalAmount(contract.totalMinor),
-    line: order.status === 'CANCELLED' ? (refundText(order.refund) ?? head.title) : head.title,
+    line: pickup
+      ? dueText(order, now) + ' · ' + pickupStatus
+      : order.status === 'CANCELLED' ? (refundText(order.refund) ?? head.title) : head.title,
     pay: order.status === 'PENDING_PAYMENT',
   }
 }

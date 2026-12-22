@@ -1,11 +1,12 @@
 openapi: "3.1.0"
 info:
   title: "Ops Course API"
-  version: "2.0.0"
+  version: "2.2.0"
   description: |-
+    2.2.0 仅支持线上录播课，培训活动在赛事研学中独立维护。
+    2.1.0 课程资料只读展示关联商品。录播课不填价格也可先上架，在商品供给上设置赠课。
     2.0.0：课程试听通过 courseId 或 experienceItemId 打开，播放可试听的课节。
     1.2.0（2026-12-01）：运营可删除从未上架且没有开通记录、附带商品或试听入口的课程草稿。删除后列表和详情不可见，改动记录保留。
-    新增挂靠或附带关系时，已经删除的活动和商品不能再关联（400）。
     1.1.0（2026-11-24）：
     - 开课机构资质没审核通过（身份迁移 V013 的 listing_suspended）时不能上架课程：409
       OPS_COURSE_ORGANIZATION_NOT_QUALIFIED；已上架的课程在 App 上不可见、不能试听和购买，已经开通的照常能学、能退款，审核通过后
@@ -17,21 +18,17 @@ info:
     COMMON_FORBIDDEN. 课程在课程模块（迁移 course V001）；App 读课程走公开接口 openapi-course.yaml。
 
     规则：
-    - 新建为草稿（DRAFT）：先选上课方式 mode（ONLINE 线上录播课 / OFFLINE 线下班），建好后不能改。改资料、改目录、上架、下架都带
+    - 新建为草稿（DRAFT）：mode 固定为 ONLINE。改资料、改目录、上架、下架都带
       页面读到的 version（乐观锁），版本不对 409 OPS_VERSION_CONFLICT。
     - 开课机构只能是在用的服务商或平台机构（身份模块的机构），否则 422 OPS_COURSE_ORGANIZATION_UNKNOWN。
     - 封面、图集只收带主机名的 https 地址（运营端素材上传 openapi-ops-media.yaml 给的地址，或受控 CDN 地址）；图集最多 9 张、不能重复。
-    - 线上课：价格按分（1 分到 10 万元），为空表示不单独出售、只随商品附带（bundledProductIds，商城商品 ID，最多 10 个，只存 ID）；
+    - 线上课：价格按分（1 分到 10 万元），为空表示不单独出售、只随商品附带。关联在商品供给中维护，bundledProductIds 仅作只读回显；
       有效期 1–3650 天或长期有效；用于保存本人试听记录的关联项目 experienceItemId 每门课最多一个，新绑定的项目必须存在且未删除，已被别的课程用了 409 OPS_COURSE_EXPERIENCE_TAKEN。
-    - 线下班：只填挂靠的活动 activityId（赛事研学的活动，只存 ID）、卡片上的 scheduleLabel（如“8 次课”）和子类目、排序；
-      价格、有效期、讲师、目录、附带商品、试听入口都不填（填了 400）。App 上标题、封面、价格、城市取自活动。
-    - 目录（只有线上课）：整份保存，最多 20 章、每章最多 30 节、全课最多 200 节；带 chapterId / lessonId 的是改原来的，不带的是新建，
+    - 目录：整份保存，最多 20 章、每章最多 30 节、全课最多 200 节；带 chapterId / lessonId 的是改原来的，不带的是新建，
       没出现的删除。已经有人学过的课时不能删（409 OPS_COURSE_LESSON_IN_USE），可以改标题、时长和视频。课时的视频地址只收 https。
       课序按提交的顺序跨章连续编号。
     - 第一次上架（DRAFT → LISTED）前校验必填，缺了 422 OPS_PUBLISH_INCOMPLETE，details.missing 是缺的字段键
-      （OpsCourseListField）：封面 coverUrl；线上课还要至少一节课时 lessons、每节课时都有视频 videos、单独出售或附带于商品
-      sale（价格和附带商品至少一样）、单独出售时开课机构登记了在线收款账户 merchantAccount；线下班还要卡片文字 scheduleLabel、
-      挂靠的活动存在 activity。详情里的 listMissing 是现在还差的。已经上架再上架、没上架就下架 409 OPS_COURSE_STATUS_CONFLICT。
+      （OpsCourseListField）：封面 coverUrl；线上课还要至少一节课时 lessons、每节课时都有视频 videos、单独出售时开课机构登记了在线收款账户 merchantAccount。详情里的 listMissing 是现在还差的。已经上架再上架、没上架就下架 409 OPS_COURSE_STATUS_CONFLICT。
       已上架的课程改完也不能缺必填项。下架只是暂停售卖：重新上架（UNLISTED → LISTED）不重复校验必填项，沿用上架时的内容，
       listMissing 仍照实列出现在还差的，供运营补齐。
     - 下架（LISTED → UNLISTED）后 App 列表和详情都看不到、不能再买；已经开通的照常能学、能按规则退款。
@@ -45,7 +42,7 @@ paths:
   /api/v1/ops/courses:
     get:
       operationId: "listOpsCourses"
-      summary: "课程列表（关键词、上课方式、子类目、状态），按更新时间新的在前"
+      summary: "录播课程列表（关键词、子类目、状态），按更新时间新的在前"
       security:
         - bearerAuth: []
       parameters:
@@ -87,7 +84,7 @@ paths:
           $ref: "#/components/responses/Forbidden"
     post:
       operationId: "createOpsCourse"
-      summary: "新建课程草稿（先选线上课或线下班）"
+      summary: "新建录播课草稿"
       security:
         - bearerAuth: []
       requestBody:
@@ -238,7 +235,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: "OPS_VERSION_CONFLICT；OPS_COURSE_LESSON_IN_USE：要删的课时已经有人学过；OPS_COURSE_STATUS_CONFLICT：线下班没有目录。"
+          description: "OPS_VERSION_CONFLICT；OPS_COURSE_LESSON_IN_USE：要删的课时已经有人学过。"
           content:
             "application/json":
               schema:
@@ -415,10 +412,9 @@ components:
         - "OPS_COURSE_LESSON_IN_USE"
     OpsCourseMode:
       type: "string"
-      description: "ONLINE 线上录播课；OFFLINE 线下班（挂靠一个活动）"
+      description: "ONLINE 线上录播课"
       enum:
         - "ONLINE"
-        - "OFFLINE"
     OpsCourseTopic:
       type: "string"
       description: "DRONE 无人机；ROBOT 机器人；PROGRAMMING 编程；CERTIFICATE 考证"
@@ -436,15 +432,20 @@ components:
         - "UNLISTED"
     OpsCourseListField:
       type: "string"
-      description: "上架前要有的：coverUrl 封面；lessons 至少一节课时；videos 每节课时都有视频；sale 单独出售或附带于商品；merchantAccount 单独出售时开课机构登记了在线收款账户；scheduleLabel 线下班的卡片文字；activity 线下班挂靠的活动存在"
+      description: "上架前要有的：coverUrl 封面；lessons 至少一节课时；videos 每节课时都有视频；merchantAccount 单独出售时开课机构登记了在线收款账户"
       enum:
         - "coverUrl"
         - "lessons"
         - "videos"
         - "sale"
         - "merchantAccount"
-        - "scheduleLabel"
-        - "activity"
+    OpsCourseLinkedProduct:
+      type: object
+      additionalProperties: false
+      required: [productId, name]
+      properties:
+        productId: {type: string, format: uuid}
+        name: {type: string}
     OpsCourseOrganization:
       type: "object"
       additionalProperties: false
@@ -562,6 +563,7 @@ components:
         - "intro"
         - "experienceItemId"
         - "bundledProductIds"
+        - "bundledProducts"
         - "activityId"
         - "scheduleLabel"
         - "sortOrder"
@@ -654,19 +656,25 @@ components:
             - "string"
             - "null"
           format: "uuid"
-        bundledProductIds:
-          type: "array"
+        bundledProducts:
+          readOnly: true
+          description: 当前关联的商品，按商品合并同商家的不同供给
+          type: array
           items:
-            type: "string"
-            format: "uuid"
-          maxItems: 10
-          description: "附带这门课的商城商品 ID"
+            $ref: "#/components/schemas/OpsCourseLinkedProduct"
+        bundledProductIds:
+          readOnly: true
+          description: 供给关联的商品 ID，按商品去重
+          type: array
+          items: {type: string, format: uuid}
+          uniqueItems: true
         activityId:
           type:
             - "string"
             - "null"
           format: "uuid"
-          description: "线下班挂靠的活动"
+          deprecated: true
+          description: "兼容旧版，仅允许 null 或省略"
         scheduleLabel:
           type:
             - "string"
@@ -816,7 +824,8 @@ components:
             - "string"
             - "null"
           format: "uuid"
-          description: "线下班必填，线上课不填"
+          deprecated: true
+          description: "兼容旧版，仅允许 null 或省略"
     OpsCourseRequest:
       type: "object"
       additionalProperties: false
@@ -907,11 +916,10 @@ components:
             - "null"
           format: "uuid"
         bundledProductIds:
-          type: "array"
-          items:
-            type: "string"
-            format: "uuid"
-          maxItems: 10
+          deprecated: true
+          description: 旧请求可省略或原样回传，不能在课程编辑中变更关联
+          type: array
+          items: {type: string, format: uuid}
           uniqueItems: true
         activityId:
           type:

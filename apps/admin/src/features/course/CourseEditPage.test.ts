@@ -44,8 +44,7 @@ function course(overrides: Partial<OpsCourse> = {}): OpsCourse {
     intro: [],
     experienceItemId: null,
     bundledProductIds: [PRODUCT],
-    activityId: null,
-    scheduleLabel: null,
+    bundledProducts: [{ productId: PRODUCT, name: '编程小车套装' }],
     sortOrder: 0,
     chapters: [{
       chapterId: 'ch-1',
@@ -87,9 +86,6 @@ function buttonsByText(text: string): HTMLButtonElement[] {
 function serve(current: OpsCourse): void {
   get.mockImplementation(async (path: string) => {
     if (path === '/api/v1/ops/courses/course-1') return current
-    if (path === `/api/v1/ops/catalog/products/${PRODUCT}`) {
-      return { product: { name: '航拍无人机套装', category: 'DRONE', status: 'PUBLISHED' } }
-    }
     throw new Error(`unexpected GET ${path}`)
   })
 }
@@ -105,14 +101,14 @@ describe('课程详情', () => {
     notifyRecorded.mockReset()
   })
 
-  it('上架前还差的项翻成中文，上架按钮禁用；附带商品带出商品名', async () => {
+  it('上架前还差的项翻成中文，上架按钮禁用；只读展示关联商品', async () => {
     serve(course())
     mount(CourseEditPage, { global: { plugins: [ElementPlus] }, attachTo: document.body })
     await settle()
 
     expect(document.body.querySelector('[data-test="missing"]')?.textContent).toContain('上架前还差：封面、每节课时都有视频')
     expect(button('publish').disabled).toBe(true)
-    expect(document.body.textContent).toContain('航拍无人机套装（无人机 · 已上架）')
+    expect(document.body.textContent).toContain('编程小车套装')
   })
 
   it('保存线上课程时保留关联试听项目', async () => {

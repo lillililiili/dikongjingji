@@ -17,16 +17,18 @@ import {
   SwitchButton,
   Tickets,
 } from '@element-plus/icons-vue'
+import { ElNotification } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { roleLabel } from '@/core/auth/roles'
 import { useSessionStore } from '@/core/auth/session'
 import { useLayoutStore } from '@/core/layout/layout-store'
-import { buildBreadcrumbs, buildMenu, matchMenuEntry, type MenuGroupKey } from '@/core/navigation/module'
+import { buildBreadcrumbs, buildMenu, matchMenuEntry, type MenuGroupKey, type MenuGroupView } from '@/core/navigation/module'
 import { confirmAction } from '@/core/ui/feedback'
 import { useNarrowScreen } from '@/core/ui/use-narrow-screen'
 import OpsNoticeBell from '@/features/ops-notices/OpsNoticeBell.vue'
+import { providePendingNotices, type PendingNoticeIncrease } from '@/features/ops-notices/pending-notices'
 import { provideDeskNotice } from '@/features/support-desk/desk-unread-notice'
 import { provideReception } from '@/features/support-desk/reception-presence'
 import { ADMIN_MODULES } from '@/modules'
@@ -45,6 +47,43 @@ const layout = useLayoutStore()
 const route = useRoute()
 const router = useRouter()
 const deskNotice = provideDeskNotice(() => session.roles, () => route.path, undefined, () => route.query.scope)
+
+function notifyNewPending(items: PendingNoticeIncrease[]): void {
+  const first = items[0]
+  if (!first) return
+  const message = items.length === 1
+    ? `新增 ${first.delta} 项「${first.label}」（当前共 ${first.count} 项），点击前往处理`
+    : `新增 ${items.map(item => `${item.label} ${item.delta} 项`).join('、')}，点击前往处理`
+  const handle = ElNotification({
+    title: '新的待处理事项',
+    message,
+    type: 'warning',
+    position: 'top-right',
+    duration: 6500,
+    customClass: 'pending-arrival-toast',
+    onClick: () => {
+      handle.close()
+      if (route.fullPath === router.resolve(first.to).fullPath) layout.triggerRefresh()
+      else void router.push(first.to)
+    },
+  })
+}
+
+const pendingNotices = providePendingNotices(() => session.roles, { onIncreased: notifyNewPending })
+
+function formatBadge(count: number): string {
+  return count > 99 ? '99+' : String(count)
+}
+
+function itemBadge(path: string): number {
+  const pending = pendingNotices.menuCounts.value[path] ?? 0
+  const chat = deskNotice.target?.path === path ? deskNotice.unreadCount.value : 0
+  return pending + chat
+}
+
+function groupBadge(group: MenuGroupView): number {
+  return group.items.reduce((sum, item) => sum + itemBadge(item.path), 0)
+}
 
 const narrow = useNarrowScreen()
 const sidebarCollapsed = computed(() => narrow.value || layout.sidebarCollapsed)
@@ -171,12 +210,31 @@ async function logout(): Promise<void> {
 
           <el-sub-menu v-for="group in groups" :key="group.key" :index="group.key" :aria-label="group.title">
             <template #title>
-              <el-icon><component :is="GROUP_ICONS[group.key]" /></el-icon>
-              <span>{{ group.title }}</span>
+              <el-icon class="menu-icon-wrap">
+                <component :is="GROUP_ICONS[group.key]" />
+                <span v-if="sidebarCollapsed && groupBadge(group) > 0" class="menu-dot" aria-hidden="true" />
+              </el-icon>
+              <span class="menu-title-row">
+                <span>{{ group.title }}</span>
+                <span
+                  v-if="!sidebarCollapsed && groupBadge(group) > 0"
+                  class="menu-badge menu-badge--group"
+                  :data-testid="`menu-group-badge-${group.key}`"
+                >{{ formatBadge(groupBadge(group)) }}</span>
+              </span>
             </template>
             <el-menu-item v-for="item in group.items" :key="item.path" :index="item.path" :aria-label="item.title">
               <el-icon><component :is="item.icon" /></el-icon>
-              <template #title><span>{{ item.title }}</span></template>
+              <template #title>
+                <span class="menu-title-row">
+                  <span>{{ item.title }}</span>
+                  <span
+                    v-if="!sidebarCollapsed && itemBadge(item.path) > 0"
+                    class="menu-badge"
+                    :data-testid="`menu-badge-${item.path}`"
+                  >{{ formatBadge(itemBadge(item.path)) }}</span>
+                </span>
+              </template>
             </el-menu-item>
           </el-sub-menu>
         </el-menu>
@@ -213,7 +271,12 @@ async function logout(): Promise<void> {
         </div>
 
         <div class="layout__header-right">
-          <OpsNoticeBell :roles="session.roles" :desk="deskNotice" @refresh-page="layout.triggerRefresh" />
+          <OpsNoticeBell
+            :roles="session.roles"
+            :desk="deskNotice"
+            :notices="pendingNotices"
+            @refresh-page="layout.triggerRefresh"
+          />
 
           <button type="button" class="layout__icon-btn" title="菜单搜索 (Ctrl+K)" @click="layout.searchOpen = true">
             <el-icon :size="16"><Search /></el-icon>
@@ -452,6 +515,65 @@ async function logout(): Promise<void> {
 
 .is-collapsed .layout__menu :deep(.el-menu-item) {
   margin: 4px 6px;
+}
+
+.menu-icon-wrap {
+  position: relative;
+}
+
+.menu-dot {
+  position: absolute;
+  top: -1px;
+  right: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f5222d;
+  box-shadow: 0 0 0 1.5px #001529;
+}
+
+.layout--light .menu-dot {
+  box-shadow: 0 0 0 1.5px #ffffff;
+}
+
+.menu-title-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 1;
+  min-width: 0;
+  padding-right: 14px;
+  gap: 6px;
+}
+
+.layout__menu :deep(.el-menu-item) .menu-title-row {
+  padding-right: 2px;
+}
+
+.menu-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #f5222d;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.menu-badge--group {
+  background: rgba(245, 34, 45, 0.85);
+}
+
+.layout__menu :deep(.el-menu-item.is-active) .menu-badge {
+  background: #ffffff;
+  color: var(--el-color-primary);
 }
 
 .layout__workspace {

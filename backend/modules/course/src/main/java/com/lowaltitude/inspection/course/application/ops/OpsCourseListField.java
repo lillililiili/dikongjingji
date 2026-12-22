@@ -6,7 +6,5 @@ public enum OpsCourseListField {
     lessons,
     videos,
     sale,
-    merchantAccount,
-    scheduleLabel,
-    activity
+    merchantAccount
 }

@@ -98,6 +98,18 @@ describe('商品接口', () => {
     })
   })
 
+  it('运营按所选商家找赠课，商家工作台只使用登录机构', async () => {
+    const { http, requests } = recordingClient()
+    await createCatalogApi(http).giftCourses('org-1', ' 小车 ', 1)
+    await createCatalogApi(http, MERCHANT_CATALOG_BASE).giftCourses('org-2', '', 2)
+    const opsQuery = new URL(requests[0]!.url, 'http://localhost')
+    expect(opsQuery.pathname).toBe('/api/v1/ops/catalog/gift-courses')
+    expect(opsQuery.searchParams.get('merchantId')).toBe('org-1')
+    expect(opsQuery.searchParams.get('keyword')).toBe('小车')
+    expect(requests[1]?.url).toContain('/api/v1/provider/catalog/gift-courses?')
+    expect(requests[1]?.url).not.toContain('merchantId')
+  })
+
   it('上下架、规格、供给的路径和请求体', async () => {
     const { http, requests } = recordingClient()
     const api = createCatalogApi(http)
@@ -117,8 +129,8 @@ describe('商品接口', () => {
     await api.changeStatus(PRODUCT, 'PUBLISH', 3)
     await api.createSku(PRODUCT, { name: ' 教室套装 ', sortOrder: null })
     await api.updateSku(PRODUCT, 'sku-1', { name: '教室套装', sortOrder: 20 }, 'DISABLED', 2)
-    await api.createOffer(PRODUCT, 'sku-1', 'org-1', draft, 'key-2')
-    await api.updateOffer(PRODUCT, 'offer-1', draft, 4)
+    await api.createOffer(PRODUCT, 'sku-1', 'org-1', { ...draft, giftCourseIds: ['c1'] }, 'key-2')
+    await api.updateOffer(PRODUCT, 'offer-1', { ...draft, giftCourseIds: [] }, 4)
     await api.changeOfferStatus(PRODUCT, 'offer-1', 'ACTIVATE', 5)
 
     expect(requests.map((request) => `${request.method} ${request.url}`)).toEqual([
@@ -138,8 +150,8 @@ describe('商品接口', () => {
       fulfilledFrom: null,
     }
     expect(requests[3]?.headers['Idempotency-Key']).toBe('key-2')
-    expect(jsonBody(requests[3])).toEqual({ skuId: 'sku-1', merchantId: 'org-1', ...offer })
-    expect(jsonBody(requests[4])).toEqual({ ...offer, version: 4 })
+    expect(jsonBody(requests[3])).toEqual({ skuId: 'sku-1', merchantId: 'org-1', ...offer, giftCourseIds: ['c1'] })
+    expect(jsonBody(requests[4])).toEqual({ ...offer, giftCourseIds: [], version: 4 })
     expect(jsonBody(requests[5])).toEqual({ action: 'ACTIVATE', version: 5 })
   })
 

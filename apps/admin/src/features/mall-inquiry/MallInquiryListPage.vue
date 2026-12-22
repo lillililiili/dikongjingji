@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from 'vue'
+import { onMounted, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
@@ -7,6 +7,7 @@ import { formatDateTime, formatMoney } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
 import { usePagedList } from '@/core/ui/use-paged-list'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import {
   createMallInquiryApi,
@@ -26,9 +27,24 @@ const props = defineProps<{
 
 const api = props.api ?? createMallInquiryApi(http)
 const router = useRouter()
+
+function parseStatus(raw: unknown): InquiryFilters['status'] {
+  return INQUIRY_STATUS_OPTIONS.find((item) => item.value === raw)?.value ?? ''
+}
+
 const list = usePagedList<MallMerchantInquiry, InquiryFilters>((filters, page, size) => api.list(filters, page, size),
-  { status: '' })
+  { status: parseStatus(router.currentRoute?.value?.query?.status) })
 const quoting = shallowRef<MallMerchantInquiry | null>(null)
+
+if (router.currentRoute) {
+  watch(() => router.currentRoute.value.query.status, (next) => {
+    const resolved = parseStatus(next)
+    if (resolved !== list.filters.status) {
+      list.filters.status = resolved
+      void list.search()
+    }
+  })
+}
 
 function setStatus(value: string | number | boolean | undefined): void {
   list.filters.status = (value as InquiryFilters['status']) ?? ''
@@ -41,6 +57,7 @@ function open(inquiry: MallMerchantInquiry): void {
 
 function quoted(): void {
   quoting.value = null
+  refreshPendingNotices()
   void list.load()
 }
 

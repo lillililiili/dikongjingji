@@ -180,7 +180,9 @@ public final class MallCatalogReadService {
         // 每家商家在这次请求里只问一次交易模块。
         Map<UUID, Boolean> collecting = new HashMap<>();
         Map<UUID, MallRows.TradeTermsRow> terms = new HashMap<>();
-        store.findTradeTerms(offers.stream().map(OfferRow::offerId).toList())
+        List<UUID> offerIds = offers.stream().map(OfferRow::offerId).toList();
+        Map<UUID, List<MallGiftCourse>> gifts = MallGiftCourse.byOffer(store.findOfferGifts(offerIds));
+        store.findTradeTerms(offerIds)
                 .forEach(row -> terms.put(row.offerId(), row));
         return new MallProductDetailView(
                 product.productId(),
@@ -208,7 +210,8 @@ public final class MallCatalogReadService {
                                 collecting.computeIfAbsent(row.merchantId(), payments::canCollect),
                                 row.stockQuantity(),
                                 invoiceIssuer(terms.get(row.offerId()), row.merchantName()),
-                                aftersaleParty(terms.get(row.offerId()), row.merchantName()), row.rentalMode()))
+                                aftersaleParty(terms.get(row.offerId()), row.merchantName()), row.rentalMode(),
+                                gifts.getOrDefault(row.offerId(), List.of())))
                         .toList(),
                 store.findSpecs(productId).stream()
                         .map(row -> new MallSpecView(row.label(), row.value()))
@@ -392,7 +395,8 @@ record MallOfferView(
         // 1.4.0：开票方、售后责任方（供给 → 商家资料 → 商家名称）。
         String invoiceIssuer,
         String aftersaleParty,
-        String rentalMode
+        String rentalMode,
+        List<MallGiftCourse> giftCourses
 ) {
 }
 

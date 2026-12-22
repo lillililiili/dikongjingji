@@ -76,7 +76,7 @@ class MallCatalogControllerTest {
                         UUID.randomUUID(), UUID.randomUUID(), "标准版",
                         new MallMerchantView(UUID.randomUUID(), "示例机器人商家", MallMerchantKind.FACTORY_DIRECT),
                         null, "CNY", MallPriceUnit.ITEM, "按配置报价", null, null, true, 12, "示例机器人商家",
-                        "示例机器人商家 · 厂家保修", "INQUIRY")),
+                        "示例机器人商家 · 厂家保修", "INQUIRY", List.of())),
                 List.of(new MallSpecView("适用年龄", "8 岁以上")),
                 List.of(new MallPackItemView("机器人主机", 1)),
                 List.of("图形化编程"),
@@ -92,7 +92,8 @@ class MallCatalogControllerTest {
                 .andExpect(jsonPath("$.offers[0].amountMinor").value(nullValue()))
                 .andExpect(jsonPath("$.offers[0].currency").value("CNY"))
                 .andExpect(jsonPath("$.offers[0].onlinePayment").value(true))
-                .andExpect(jsonPath("$.offers[0].length()").value(15))
+                .andExpect(jsonPath("$.offers[0].length()").value(16))
+                .andExpect(jsonPath("$.offers[0].giftCourses").isArray())
                 .andExpect(jsonPath("$.offers[0].rentalMode").value("INQUIRY"))
                 .andExpect(jsonPath("$.offers[0].invoiceIssuer").value("示例机器人商家"))
                 .andExpect(jsonPath("$.offers[0].aftersaleParty").value("示例机器人商家 · 厂家保修"))

@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import type { DeliveryMode } from '../../domain/cart'
+import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
 import type { MallOffer, MallSku } from '../../domain/mall'
 import { formatMallAmount } from '../shared/mall-format'
 import type { MallBuyDelivery, MallBuyDeliveryLoader } from './buy-delivery'
@@ -157,6 +158,10 @@ onMounted(() => void refreshDelivery())
               <text :data-testid="`mall-buy-sku-price-${row.skuId}`">{{ skuPriceText(row) }}</text>
             </button>
           </view>
+        </view>
+
+        <view v-if="COURSE_PREVIEW_ENABLED && offer.giftCourses?.length" class="buy-sheet__gifts">
+          <text v-for="course in offer.giftCourses" :key="course.courseId">赠《{{ course.title }}》</text>
         </view>
 
         <view class="buy-sheet__quantity-block">
@@ -557,5 +562,15 @@ button::after {
   color: #ffffff;
   background: #ff6a00;
   box-shadow: var(--app-primary-shadow);
+}
+
+.buy-sheet__gifts {
+  display: flex;
+  flex-direction: column;
+  margin-top: 8px;
+  color: #ae470d;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 </style>

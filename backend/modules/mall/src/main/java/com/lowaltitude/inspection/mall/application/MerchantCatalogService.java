@@ -1,5 +1,6 @@
 package com.lowaltitude.inspection.mall.application;
 
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -109,7 +110,7 @@ public class MerchantCatalogService {
         OfferDraft own = new OfferDraft(draft.skuId(), merchantId, draft.merchantKind(), draft.cityCode(),
                 draft.priceAmountMinor(), draft.priceUnit(), draft.stockQuantity(), draft.expressAvailable(),
                 draft.shippingFeeMinor(), draft.pickupPoint(), draft.deliveryNote(), draft.shippingNote(),
-                draft.fulfilledFrom(), draft.rentalMode());
+                draft.fulfilledFrom(), draft.rentalMode(), draft.giftCourseIds());
         return catalog.createOffer(id, idempotencyKey, own, operator);
     }
 
@@ -141,6 +142,10 @@ public class MerchantCatalogService {
     public OpsMediaView uploadMedia(UUID merchantId, byte[] content, Operator operator) {
         requireMerchant(merchantId);
         return catalog.uploadMedia(content, operator);
+    }
+
+    public List<MallGiftCourse> giftOptions(UUID merchantId, String keyword, int page) {
+        return catalog.giftOptions(requireMerchant(merchantId), keyword, page);
     }
 
     private static UUID requireMerchant(UUID merchantId) {

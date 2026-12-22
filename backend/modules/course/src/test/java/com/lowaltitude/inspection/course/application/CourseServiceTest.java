@@ -21,11 +21,11 @@ import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 
+import com.lowaltitude.inspection.course.application.ops.CourseOpsViews.BundledProduct;
 import com.lowaltitude.inspection.course.application.CourseException.Error;
 import com.lowaltitude.inspection.course.application.ops.CourseOpsError;
 import com.lowaltitude.inspection.course.application.ops.CourseOpsService;
@@ -45,7 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 /**
- * 课程的规则（S5-5）：列表里线下班跟着活动走、价格排序把没有标价的放最后；购买的拒绝顺序和已有待付款的直接返回；
+ * 课程的规则（S5-5）：列表只保留可单独购买的录播课；购买的拒绝顺序和已有待付款的直接返回；
  * 付款到账时已经开通着就收不下；附带课程开通一次；学习先拿播放地址再算学完；退款的四种拒绝。
  * SQL 本身在真实库上由冒烟脚本 infra/scripts/trade-smoke/course.cjs 验证。
  */
@@ -58,9 +58,7 @@ class CourseServiceTest {
     private static final UUID FLY = UUID.fromString("d7c00000-0000-4000-8000-000000000001");
     private static final UUID CAMP = UUID.fromString("d7c00000-0000-4000-8000-000000000003");
     private static final UUID CERT = UUID.fromString("d7c00000-0000-4000-8000-000000000004");
-    private static final UUID HIDDEN = UUID.fromString("d7c00000-0000-4000-8000-000000000005");
     private static final UUID ACTIVITY = UUID.fromString("a2000000-0000-4000-8000-000000000002");
-    private static final UUID INQUIRY_ACTIVITY = UUID.fromString("a2000000-0000-4000-8000-000000000004");
     private static final UUID CHAPTER = UUID.randomUUID();
     private static final UUID TRIAL = UUID.randomUUID();
     private static final UUID PAID_LESSON = UUID.randomUUID();
@@ -68,10 +66,9 @@ class CourseServiceTest {
 
     private final CourseMapper mapper = mock(CourseMapper.class);
     private final CoursePorts.Payments payments = mock(CoursePorts.Payments.class);
-    private final CoursePorts.Activities activities = mock(CoursePorts.Activities.class);
     private final CoursePorts.Organizations organizations = mock(CoursePorts.Organizations.class);
     private final CoursePorts.TrialEntries trialEntries = mock(CoursePorts.TrialEntries.class);
-    private final CourseService service = new CourseService(mapper, payments, activities, organizations, trialEntries,
+    private final CourseService service = new CourseService(mapper, payments, organizations, trialEntries,
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     @BeforeEach
@@ -87,22 +84,17 @@ class CourseServiceTest {
     // ---- 列表 ----
 
     @Test
-    void offlineClassesFollowTheirActivityAndUnpricedCardsSortLast() {
+    void onlyListedRecordingsWithPricesAndLessonsAreCounted() {
         when(mapper.findListedCourses(isNull(), anyInt())).thenReturn(List.of(
-                online(FLY, 19900L, "LISTED"), offline(CAMP, ACTIVITY), offline(CERT, INQUIRY_ACTIVITY),
-                offline(HIDDEN, UUID.randomUUID())));
-        when(activities.find(eq(ACTIVITY), eq("370500"))).thenReturn(Optional.of(new CoursePorts.Activity(
-                ACTIVITY, "机器人研学体验", null, null, "370500", "PER_PERSON", 16800L)));
-        when(activities.find(eq(INQUIRY_ACTIVITY), eq("370500"))).thenReturn(Optional.of(new CoursePorts.Activity(
-                INQUIRY_ACTIVITY, "多旋翼无人机驾驶员培训", null, null, "370500", "INQUIRY", null)));
+                online(FLY, 19900L, "LISTED"), offline(CAMP, ACTIVITY), online(CERT, null, "LISTED"),
+                online(UUID.randomUUID(), 300L, "LISTED")));
 
         CoursePageView page = service.list("370500", null, null, "PRICE_ASC", 1, 20);
 
-        assertThat(page.items()).extracting(CourseCardView::courseId).containsExactly(CAMP, FLY, CERT);
-        assertThat(page.items().getFirst().title()).isEqualTo("机器人研学体验");
-        assertThat(page.items().getFirst().activityId()).isEqualTo(ACTIVITY);
-        assertThat(page.items().getLast().price()).isEqualTo(new CoursePriceView(CoursePriceMode.INQUIRY, null));
-        assertThat(page.total()).isEqualTo(3);
+        assertThat(page.items()).extracting(CourseCardView::courseId).containsExactly(FLY);
+        assertThat(page.items().getFirst().activityId()).isNull();
+        assertThat(page.items().getFirst().price()).isEqualTo(new CoursePriceView(CoursePriceMode.FIXED, 19900L));
+        assertThat(page.total()).isEqualTo(1);
         assertThatThrownBy(() -> service.list("东营", null, null, null, 1, 20)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.list("370500", "COOKING", null, null, 1, 20))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -130,7 +122,7 @@ class CourseServiceTest {
     @Test
     void onlineCourseUpdatesLockNewTrialEntriesBeforeBindingThem() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
-        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
+        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         UUID trial = UUID.randomUUID();
         when(organizations.canHostCourses(ORG)).thenReturn(true);
@@ -149,34 +141,39 @@ class CourseServiceTest {
     }
 
     @Test
-    void newCourseLinksRejectDeletedActivitiesAndBundledProducts() {
+    void courseEditsRejectLegacyModesAndActivityAndProductBindingChanges() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
-        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
+        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         when(organizations.canHostCourses(ORG)).thenReturn(true);
-        when(writes.lockActivityStatus(ACTIVITY)).thenReturn("DELETED");
         Operator operator = new Operator(ACCOUNT, "课程运营");
         CreateCommand offline = new CreateCommand("OFFLINE", "DRONE", "线下班", ORG, ACTIVITY);
         assertThatThrownBy(() -> operations.create(offline, operator))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("挂靠活动已删除");
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> operations.createForOrg(ORG, offline, operator))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> operations.create(new CreateCommand("ONLINE", "ROBOT", "录播", ORG, ACTIVITY), operator))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("不能关联活动");
+        when(mapper.findCourse(CAMP)).thenReturn(offline(CAMP, ACTIVITY));
+        when(mapper.lockCourse(CAMP)).thenReturn(offline(CAMP, ACTIVITY));
+        assertThatThrownBy(() -> operations.course(CAMP)).isInstanceOf(OpsException.class);
+        assertThatThrownBy(() -> operations.list(CAMP, 1, operator)).isInstanceOf(OpsException.class);
 
         UUID existing = UUID.randomUUID();
         UUID added = UUID.randomUUID();
         when(mapper.lockCourse(FLY)).thenReturn(online(FLY, 19900L, "DRAFT"));
-        when(writes.findBundledProducts(FLY)).thenReturn(List.of(existing));
-        when(writes.lockProductStatuses(Set.of(added))).thenReturn(List.of("DELETED"));
+        when(writes.findBundledProducts(FLY)).thenReturn(List.of(new BundledProduct(existing, "编程小车")));
         CourseDraft edit = new CourseDraft("DRONE", "录播课", null, ORG, null, List.of(), 19900L, 365,
                 null, null, null, List.of(), List.of(), List.of(), null,
                 List.of(existing, added), null, null, 0);
         assertThatThrownBy(() -> operations.update(FLY, edit, 1, operator))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("附带商品已删除");
-        verify(writes).lockProductStatuses(Set.of(added));
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("商品管理");
     }
 
     @Test
     void listedCoursesRetainTheirRequiredFieldsAndOnlyUnlistOnce() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
-        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
+        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         CourseRow listed = online(FLY, 19900L, "LISTED");
         when(mapper.lockCourse(FLY)).thenReturn(listed);
@@ -204,7 +201,7 @@ class CourseServiceTest {
     @Test
     void anUnlistedCourseGoesBackUpWithoutTheFirstListingChecks() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
-        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
+        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         Operator operator = new Operator(ACCOUNT, "课程运营");
         // 没封面、没课时的种子课：草稿第一次上架要补齐。
@@ -309,16 +306,27 @@ class CourseServiceTest {
     }
 
     @Test
+    void aGiftSnapshotCannotBeFulfilledByADifferentOfferOfTheSameProduct() {
+        UUID order = UUID.randomUUID();
+        service.snapshotGifts(order);
+        verify(mapper).snapshotGifts(order);
+        when(mapper.findBundledCourses(order)).thenReturn(List.of(new BundleRow(FLY, UUID.randomUUID())));
+        var lines = List.of(new CourseService.BundledLine(UUID.randomUUID(), "编程小车", "标准套装"));
+        assertThat(service.grantBundled(ACCOUNT, order, "MO2", lines, NOW)).isZero();
+        verify(mapper, never()).lockCourse(any());
+    }
+
+    @Test
     void aCompletedMallOrderOpensItsBundledCourseOnceAndSkipsOnesAlreadyOpen() {
-        UUID product = UUID.randomUUID();
+        UUID offer = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
-        when(mapper.findBundledCourses(anyCollection())).thenReturn(List.of(new BundleRow(FLY, product)));
+        when(mapper.findBundledCourses(orderId)).thenReturn(List.of(new BundleRow(FLY, offer)));
         when(mapper.lockCourse(FLY)).thenReturn(online(FLY, null, "LISTED"));
         when(mapper.insertBundle(any(), eq(ACCOUNT), eq(FLY), any(), eq(orderId), eq("MO1"), eq("编程机器人探索套装"),
                 eq("标准套装（1 台 + 数字课程）"), any())).thenReturn(1);
 
         List<CourseService.BundledLine> lines = List.of(
-                new CourseService.BundledLine(product, "编程机器人探索套装", "标准套装（1 台 + 数字课程）"));
+                new CourseService.BundledLine(offer, "编程机器人探索套装", "标准套装（1 台 + 数字课程）"));
         assertThat(service.grantBundled(ACCOUNT, orderId, "MO1", lines, NOW)).isEqualTo(1);
 
         when(mapper.findLiveEnrollments(ACCOUNT, FLY)).thenReturn(List.of(enrollment("ACTIVE", "PURCHASE", AT, null)));
@@ -403,7 +411,7 @@ class CourseServiceTest {
     @Test
     void draftRemovalChecksTheDisplayedVersionAndAuditsOnlySuccessfulWrites() {
         CourseOpsMapper writes = mock(CourseOpsMapper.class);
-        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments, activities,
+        CourseOpsService operations = new CourseOpsService(mapper, writes, organizations, payments,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         Operator operator = new Operator(ACCOUNT, "课程运营");
         when(mapper.lockCourse(FLY)).thenReturn(online(FLY, null, "DRAFT"));
@@ -417,7 +425,6 @@ class CourseServiceTest {
 
         when(writes.deleteDraft(FLY, 1, AT)).thenReturn(1);
         operations.deleteDraft(FLY, 1, operator);
-        verify(writes).deleteBundles(FLY);
         verify(writes).insertChange(eq(FLY), eq("DELETE"), eq("删除课程草稿“无人机飞行原理 线上课”"), eq(ACCOUNT), eq("课程运营"), eq(AT));
 
         when(mapper.lockCourse(FLY)).thenReturn(online(FLY, 19900L, "UNLISTED"));

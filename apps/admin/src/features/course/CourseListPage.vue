@@ -15,7 +15,6 @@ import CourseCreateDialog from './CourseCreateDialog.vue'
 import {
   createCourseApi,
   labelOf,
-  MODE_OPTIONS,
   OPS_COURSE_BASE,
   PROVIDER_COURSE_BASE,
   STATUS_OPTIONS,
@@ -35,7 +34,7 @@ const api = createCourseApi(http, props.merchant ? PROVIDER_COURSE_BASE : OPS_CO
 const creating = ref(false)
 const removing = ref<string | null>(null)
 const list = usePagedList<OpsCourseSummary, CourseFilters>((filters, page, size) => api.list(filters, page, size),
-  { keyword: '', mode: '', topic: '', status: '' })
+  { keyword: '', topic: '', status: '' })
 
 function open(courseId: string): void {
   void router.push({ name: props.merchant ? 'workbench-course-detail' : 'course-detail', params: { courseId } })
@@ -70,7 +69,6 @@ async function removeDraft(row: OpsCourseSummary): Promise<void> {
 }
 
 function price(row: OpsCourseSummary): string {
-  if (row.mode === 'OFFLINE') return '取自活动'
   return row.priceAmountMinor === null ? '不单独出售' : formatYuan(row.priceAmountMinor)
 }
 
@@ -82,7 +80,7 @@ onMounted(() => {
 <template>
   <PageSection
     title="课程管理"
-    :description="merchant ? '管理本机构开设的线上录播课程、章节课时视频与线下实训课程。' : '管理线上录播课程、章节课时视频与线下实训课程。'"
+    :description="merchant ? '管理本机构的录播课程、章节和课时视频。' : '管理录播课程、章节和课时视频。'"
   >
     <template #actions>
       <el-button type="primary" @click="creating = true">新建课程</el-button>
@@ -92,11 +90,6 @@ onMounted(() => {
       <el-form-item label="课程">
         <el-input v-model="list.filters.keyword" clearable maxlength="30" placeholder="课程名称"
                   @clear="list.search()" />
-      </el-form-item>
-      <el-form-item label="上课方式">
-        <el-select v-model="list.filters.mode" clearable placeholder="全部" style="width: 110px" @change="list.search()">
-          <el-option v-for="option in MODE_OPTIONS" :key="option.value" :label="option.label" :value="option.value" />
-        </el-select>
       </el-form-item>
       <el-form-item label="子类目">
         <el-select v-model="list.filters.topic" clearable placeholder="全部" style="width: 110px" @change="list.search()">
@@ -136,9 +129,6 @@ onMounted(() => {
           <div v-if="!merchant" class="sub">{{ (row as OpsCourseSummary).organizationName }}</div>
         </template>
       </el-table-column>
-      <el-table-column label="上课方式" width="90">
-        <template #default="{ row }">{{ labelOf(MODE_OPTIONS, (row as OpsCourseSummary).mode) }}</template>
-      </el-table-column>
       <el-table-column label="子类目" width="80">
         <template #default="{ row }">{{ labelOf(TOPIC_OPTIONS, (row as OpsCourseSummary).topic) }}</template>
       </el-table-column>
@@ -147,7 +137,7 @@ onMounted(() => {
       </el-table-column>
       <el-table-column label="课时" width="70">
         <template #default="{ row }">
-          {{ (row as OpsCourseSummary).mode === 'ONLINE' ? `${(row as OpsCourseSummary).lessonCount} 节` : '—' }}
+          {{ (row as OpsCourseSummary).lessonCount }} 节
         </template>
       </el-table-column>
       <el-table-column v-if="!merchant" prop="sortOrder" label="排序" width="70" />

@@ -134,11 +134,31 @@ record RentalPaymentView(UUID tradeOrderId, long amountMinor, OffsetDateTime pay
 }
 
 /** 交接或归还记录：商家录入，客户确认（confirmedAt 为空表示待你确认）。 */
-record RentalRecordView(OffsetDateTime occurredAt, String note, OffsetDateTime recordedAt, OffsetDateTime confirmedAt) {
+record RentalRecordView(OffsetDateTime occurredAt, String note, OffsetDateTime recordedAt, OffsetDateTime confirmedAt,
+                        UUID revision, boolean hasProof, String reviewState, String objection, String reviewNote,
+                        OffsetDateTime autoConfirmAt, String confirmedVia) {
+}
+
+record RentalReviewItem(UUID orderId, String contractNo, String productName, String skuName, int quantity,
+                        LocalDate startDate, LocalDate endDate, String lessorName, String kind,
+                        RentalRecordView record) {
+}
+
+record RentalReviewPage(int page, int size, long total, boolean hasMore, List<RentalReviewItem> items) {
+}
+
+record RentalProofView(String image) {
 }
 
 /** 交接前商家取消时的整单退款。status 是交易模块的退款状态。 */
 record RentalRefundView(UUID refundId, long amountMinor, String status) {
+}
+
+record RentalPickupView(UUID appointmentId, OffsetDateTime pickupAt, OffsetDateTime requestedAt,
+                        OffsetDateTime firstRequestedAt, OffsetDateTime confirmedAt, boolean requestedOnTime) {
+}
+
+record RentalReturnPlan(String phase, String pickupPoint, boolean bookable, RentalPickupView appointment) {
 }
 
 record RentalOrderView(
@@ -149,6 +169,7 @@ record RentalOrderView(
         RentalPaymentView payment,
         RentalRecordView handoverRecord,
         RentalRecordView returnRecord,
+        RentalReturnPlan returnPlan,
         OffsetDateTime rentStartedAt,
         OffsetDateTime endedAt,
         OffsetDateTime closedAt,
@@ -195,7 +216,10 @@ record RentalFeeDraft(String name, String note, Long amountMinor) {
 }
 
 /** 商家录入的交接或归还记录；occurredAt 不填时是现在。 */
-record RentalRecordDraft(OffsetDateTime occurredAt, String note) {
+record RentalRecordDraft(OffsetDateTime occurredAt, String note, String proof, UUID previousRevision) {
+    RentalRecordDraft(OffsetDateTime occurredAt, String note) {
+        this(occurredAt, note, null, null);
+    }
 }
 
 /** created 为 false 表示同一个幂等键重放，返回的是第一次建的询价单。 */

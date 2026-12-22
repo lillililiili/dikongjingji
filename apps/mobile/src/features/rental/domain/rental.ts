@@ -165,6 +165,13 @@ export interface RentalPayment {
 
 // A handover or return record: written by the merchant, confirmed by the customer.
 export interface RentalRecord {
+  revision?: string
+  hasProof?: boolean
+  reviewState?: 'NONE' | 'PENDING' | 'VERIFIED' | 'DISPUTED' | 'CORRECTION' | 'RESOLVED'
+  objection?: string | null
+  reviewNote?: string | null
+  autoConfirmAt?: string | null
+  confirmedVia?: 'CUSTOMER' | 'AUTO' | 'OPERATOR' | null
   occurredAt: string
   note: string
   recordedAt: string
@@ -178,6 +185,22 @@ export interface RentalRefund {
   status: RentalRefundStatus
 }
 
+export interface RentalPickup {
+  appointmentId: string
+  pickupAt: string
+  requestedAt: string
+  firstRequestedAt: string
+  confirmedAt: string | null
+  requestedOnTime: boolean
+}
+
+export interface RentalReturnPlan {
+  phase: 'LATER' | 'TWO_DAYS' | 'TOMORROW' | 'TODAY' | 'OVERDUE' | 'RETURNED'
+  pickupPoint: string | null
+  bookable: boolean
+  appointment: RentalPickup | null
+}
+
 export interface RentalOrder {
   rentalOrderId: string
   inquiryId: string
@@ -185,6 +208,7 @@ export interface RentalOrder {
   contract: RentalContract
   payment: RentalPayment
   handoverRecord: RentalRecord | null
+  returnPlan?: RentalReturnPlan | null
   returnRecord: RentalRecord | null
   rentStartedAt: string | null
   endedAt: string | null

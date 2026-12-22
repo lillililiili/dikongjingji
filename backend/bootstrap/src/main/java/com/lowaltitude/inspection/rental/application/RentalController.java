@@ -122,13 +122,19 @@ public final class RentalController {
     }
 
     @PostMapping("/api/v1/rental-orders/{orderId}/handover-confirmation")
-    public RentalOrderView confirmHandover(Authentication authentication, @PathVariable UUID orderId) {
-        return service.confirmHandover(RentalSubjects.customer(authentication).subjectId(), orderId);
+    public RentalOrderView confirmHandover(Authentication authentication, @PathVariable UUID orderId,
+                                          @RequestParam(required = false) UUID revision) {
+        UUID customer = RentalSubjects.customer(authentication).subjectId();
+        return revision == null ? service.confirmHandover(customer, orderId)
+                : service.confirmByCustomer(customer, orderId, revision, false);
     }
 
     @PostMapping("/api/v1/rental-orders/{orderId}/return-confirmation")
-    public RentalOrderView confirmReturn(Authentication authentication, @PathVariable UUID orderId) {
-        return service.confirmReturn(RentalSubjects.customer(authentication).subjectId(), orderId);
+    public RentalOrderView confirmReturn(Authentication authentication, @PathVariable UUID orderId,
+                                          @RequestParam(required = false) UUID revision) {
+        UUID customer = RentalSubjects.customer(authentication).subjectId();
+        return revision == null ? service.confirmReturn(customer, orderId)
+                : service.confirmByCustomer(customer, orderId, revision, true);
     }
 
     /** 新询价按本次选择的采购身份留存快照，经办人取账号显示名。 */

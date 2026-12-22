@@ -2,12 +2,10 @@
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
-import { buildActivityEnrollmentsUrl } from '@/features/activity/navigation/activity-routes'
 import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
 import type { CourseEnrollmentBucket } from '@/features/course/domain/course'
 import {
   COURSE_LEARN_PATH,
-  buildCourseTrialUrl,
   buildMyCoursesUrl,
   parseCourseBucket,
 } from '@/features/course/navigation/course-routes'
@@ -35,15 +33,6 @@ function openLearn(enrollmentId: string, lessonId: string | null): void {
   uni.navigateTo({ url: `${COURSE_LEARN_PATH}?enrollmentId=${encodeURIComponent(enrollmentId)}${lesson}` })
 }
 
-function openTrial(courseId: string): void {
-  uni.navigateTo({ url: buildCourseTrialUrl({ courseId }) })
-}
-
-// Offline classes are activity sign-ups (board MyCourses: “线下培训在活动报名里查看”).
-function openEnrollments(): void {
-  uni.navigateTo({ url: buildActivityEnrollmentsUrl() })
-}
-
 onLoad((query) => {
   bucket.value = parseCourseBucket(query as Record<string, unknown> | undefined)
 })
@@ -64,8 +53,6 @@ onShow(() => {
     @back="goBack"
     @login="openLogin"
     @learn="openLearn"
-    @trial="openTrial"
-    @enrollments="openEnrollments"
   />
   <CourseUnavailable v-else-if="!COURSE_PREVIEW_ENABLED" />
 </template>

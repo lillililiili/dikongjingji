@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
@@ -20,8 +20,23 @@ const ALL = 'ALL'
 
 const api = createServiceOrderApi(http)
 const router = useRouter()
+
+function parseStatus(raw: unknown): ServiceOrderFilters['status'] {
+  return STATUS_TABS.find((item) => item.value !== '' && item.value === raw)?.value ?? ''
+}
+
 const list = usePagedList<ServiceOrderSummary, ServiceOrderFilters>((filters, page, size) => api.list(filters, page, size),
-  { status: '' })
+  { status: parseStatus(router.currentRoute?.value?.query?.status) })
+
+if (router.currentRoute) {
+  watch(() => router.currentRoute.value.query.status, (next) => {
+    const resolved = parseStatus(next)
+    if (resolved !== list.filters.status) {
+      list.filters.status = resolved
+      void list.search()
+    }
+  })
+}
 
 const tab = computed(() => list.filters.status || ALL)
 

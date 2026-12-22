@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from 'vue'
+import { onMounted, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
@@ -7,6 +7,7 @@ import { formatDateTime, formatMoney } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
 import { usePagedList } from '@/core/ui/use-paged-list'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import {
   canCompletePickup,
@@ -30,10 +31,25 @@ const props = defineProps<{
 
 const api = props.api ?? createMerchantOrdersApi(http)
 const router = useRouter()
+
+function parseTab(raw: unknown): OrderTabKey {
+  return ORDER_TABS.find((item) => item.key === raw)?.key ?? 'TO_SHIP'
+}
+
 const list = usePagedList<TradeOrder, OrderFilters>((filters, page, size) => api.list(filters, page, size),
-  { tab: 'TO_SHIP' })
+  { tab: parseTab(router.currentRoute?.value?.query?.tab) })
 const shipping = shallowRef<TradeOrder | null>(null)
 const pickingUp = shallowRef<TradeOrder | null>(null)
+
+if (router.currentRoute) {
+  watch(() => router.currentRoute.value.query.tab, (next) => {
+    const resolved = parseTab(next)
+    if (resolved !== list.filters.tab) {
+      list.filters.tab = resolved
+      void list.search()
+    }
+  })
+}
 
 function setTab(value: string | number | boolean | undefined): void {
   list.filters.tab = (value as OrderTabKey) ?? 'ALL'
@@ -54,6 +70,7 @@ function open(order: TradeOrder): void {
 function finished(): void {
   shipping.value = null
   pickingUp.value = null
+  refreshPendingNotices()
   void list.load()
 }
 

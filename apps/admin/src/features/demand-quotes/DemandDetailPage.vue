@@ -9,6 +9,7 @@ import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, showError } from '@/core/ui/feedback'
 import { formatDateTime, formatMoney } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import DemandQuoteDialog from './DemandQuoteDialog.vue'
 import {
@@ -52,6 +53,7 @@ async function load(): Promise<void> {
 function quoted(next: ProviderDemand): void {
   demand.value = next
   quoting.value = null
+  refreshPendingNotices()
 }
 
 async function withdraw(): Promise<void> {
@@ -67,6 +69,7 @@ async function withdraw(): Promise<void> {
   busy.value = true
   try {
     demand.value = await api.withdraw(current.demandId)
+    refreshPendingNotices()
     ElMessage.success('已撤回报价')
   } catch (failure) {
     showError(failure)

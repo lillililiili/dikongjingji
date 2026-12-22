@@ -79,6 +79,10 @@ describe('租赁报价弹窗', () => {
     })
     await settle()
 
+    expect(document.querySelector('.el-dialog [role="spinbutton"]')).toBeNull()
+    expect(document.body.textContent).toContain('3 天、2 台')
+    expect(document.body.textContent).toContain('能否满足客户租赁需求')
+    expect(document.body.textContent).toContain('无法出租')
     button('提交报价').click()
     await settle()
     expect(document.body.textContent).toContain('日租金要填大于 0 的金额')
@@ -121,6 +125,10 @@ describe('租赁报价弹窗', () => {
     })
     await settle()
 
+    expect(document.querySelector('.el-dialog [role="spinbutton"]')).toBeNull()
+    expect(document.body.textContent).toContain('3 天、2 台')
+    expect(document.body.textContent).toContain('能否满足客户租赁需求')
+    expect(document.body.textContent).toContain('无法出租')
     button('提交改价').click()
     await settle()
     expect(confirmAction).toHaveBeenCalledTimes(1)

@@ -33,6 +33,7 @@ class OpsCourseOpenApiContractTest {
             Map.entry("OpsCourseLesson", CourseOpsViews.OpsCourseLessonView.class),
             Map.entry("OpsCourseChapter", CourseOpsViews.OpsCourseChapterView.class),
             Map.entry("OpsCourse", CourseOpsViews.OpsCourseView.class),
+            Map.entry("OpsCourseLinkedProduct", CourseOpsViews.BundledProduct.class),
             Map.entry("OpsCourseSummary", CourseOpsViews.OpsCourseSummaryView.class),
             Map.entry("OpsCoursePage", CourseOpsViews.OpsCoursePageView.class));
 
@@ -57,7 +58,7 @@ class OpsCourseOpenApiContractTest {
 
     @Test
     void everyRouteIsDeclaredAndNeedsALogin() {
-        assertThat(CourseContract.map(contract.root().get("info")).get("version")).isEqualTo("2.0.0");
+        assertThat(CourseContract.map(contract.root().get("info")).get("version")).isEqualTo("2.2.0");
         List<Operation> operations = contract.operations();
         assertThat(operations).extracting(Operation::key).containsExactlyInAnyOrder(
                 "GET /api/v1/ops/courses",

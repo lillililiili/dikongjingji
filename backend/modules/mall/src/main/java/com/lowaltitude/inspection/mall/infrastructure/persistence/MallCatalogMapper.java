@@ -10,6 +10,7 @@ import com.lowaltitude.inspection.mall.application.MallRows.PackItemRow;
 import com.lowaltitude.inspection.mall.application.MallRows.ProductCardRow;
 import com.lowaltitude.inspection.mall.application.MallRows.ProductRow;
 import com.lowaltitude.inspection.mall.application.MallRows.SpecRow;
+import com.lowaltitude.inspection.mall.application.MallGiftCourse;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
@@ -292,4 +293,14 @@ public interface MallCatalogMapper {
             ORDER BY sort_order ASC, id ASC
             """)
     List<MallRows.IntroBlockRow> findIntroBlocks(@Param("productId") UUID productId);
+
+    @Select("""
+            <script>
+            SELECT offer_id, course_id, title, price_amount_minor, validity_days, TRUE AS listed
+            FROM course_available_offer_gift WHERE offer_id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY offer_id, sort_order, course_id
+            </script>
+            """)
+    List<MallGiftCourse.Row> findOfferGifts(@Param("ids") List<UUID> ids);
 }

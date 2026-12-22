@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
@@ -21,10 +21,25 @@ import { paymentStateText } from './inspection-rules'
 
 const router = useRouter()
 const api = createInspectionWorkbenchApi(http)
+
+function parseStage(raw: unknown): ReservationFilter {
+  return STAGE_TABS.find((item) => item.value === raw)?.value ?? 'AWAITING_PLAN'
+}
+
 const list = usePagedList<ReservationSummary, { stage: ReservationFilter }>(
   (filters, page, size) => api.list(filters.stage, page, size),
-  { stage: 'AWAITING_PLAN' },
+  { stage: parseStage(router.currentRoute?.value?.query?.stage) },
 )
+
+if (router.currentRoute) {
+  watch(() => router.currentRoute.value.query.stage, (next) => {
+    const resolved = parseStage(next)
+    if (resolved !== list.filters.stage) {
+      list.filters.stage = resolved
+      void list.search()
+    }
+  })
+}
 const counts = computed(() => (list.last.value as ReservationPage | null)?.stageCounts ?? null)
 
 function tabLabel(value: ReservationFilter, label: string): string {

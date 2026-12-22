@@ -4,7 +4,7 @@ import type { AdminModule } from '@/core/navigation/module'
 
 const ROLES = ['PROVIDER_OPERATOR'] as const
 
-/** 机构工作台·课程管理（契约 openapi-provider-supply.yaml 1.0.0）：管理本机构线上录播课、章节视频与线下课。 */
+/** 机构工作台·课程管理（契约 openapi-provider-supply.yaml 1.0.0）：管理本机构录播课及章节视频。 */
 export const providerCourseModule: AdminModule = {
   key: 'provider-course',
   menu: [

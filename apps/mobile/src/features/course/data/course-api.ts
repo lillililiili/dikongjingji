@@ -57,9 +57,8 @@ function toImage(dto: Dto | null | undefined): CourseImage | null {
 
 function toPrice(dto: Dto | null | undefined): CoursePrice | null {
   if (!dto) return null
-  const mode = oneOf(dto.mode, ['FIXED', 'FREE', 'INQUIRY'] as const, 'INQUIRY')
   const amount = intOrNull(dto.amountMinor)
-  return mode === 'FIXED' && amount !== null && amount > 0 ? { mode, amountMinor: amount } : { mode: mode === 'FIXED' ? 'INQUIRY' : mode, amountMinor: null }
+  return dto.mode === 'FIXED' && amount !== null && amount > 0 ? { mode: 'FIXED', amountMinor: amount } : null
 }
 
 function toOrganization(dto: Dto | undefined): CourseOrganization {
@@ -72,19 +71,18 @@ function toOrganization(dto: Dto | undefined): CourseOrganization {
 
 const toTopic = (value: unknown): CourseTopic => oneOf(value, COURSE_TOPICS, 'DRONE')
 
-export function toCourseCard(dto: Dto): CourseCard {
-  const mode = dto.mode === 'OFFLINE' ? 'OFFLINE' : 'ONLINE'
+// 兼容滚动发布期间的旧接口，活动卡片不能进入录播课购买流程。
+export function toCourseCard(dto: Dto): CourseCard | null {
+  const price = toPrice(dto.price)
+  if (dto.mode !== 'ONLINE' || !price) return null
   return {
     courseId: String(dto.courseId),
-    mode,
+    mode: 'ONLINE',
     topic: toTopic(dto.topic),
     title: text(dto.title) ?? '课程',
     coverImage: toImage(dto.coverImage),
-    price: toPrice(dto.price) ?? { mode: 'INQUIRY', amountMinor: null },
-    lessonCount: mode === 'ONLINE' ? intOrNull(dto.lessonCount) : null,
-    scheduleLabel: text(dto.scheduleLabel),
-    activityId: mode === 'OFFLINE' ? text(dto.activityId) : null,
-    cityCode: text(dto.cityCode),
+    price,
+    lessonCount: intOrNull(dto.lessonCount),
   }
 }
 
@@ -263,7 +261,8 @@ export function createCourseApi(request: CourseRequest): CourseApi {
         `size=${size}`,
       ]
       const dto = await request<Dto>({ url: `/api/v1/courses?${parts.join('&')}`, method: 'GET' })
-      return { hasMore: dto?.hasMore === true, total: int(dto?.total), items: list(dto?.items).map(toCourseCard) }
+      const items = list(dto?.items).map(toCourseCard).filter((card): card is CourseCard => card !== null)
+      return { hasMore: dto?.hasMore === true, total: int(dto?.total), items }
     },
     async loadCourse(courseId) {
       return toCourseDetail(await request<Dto>({ url: `/api/v1/courses/${encodeURIComponent(courseId)}`, method: 'GET' }))

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
@@ -31,9 +31,24 @@ const props = defineProps<{
 
 const api = props.api ?? createAftersaleApi(http)
 const router = useRouter()
+
+function parseTab(raw: unknown): AftersaleTabKey {
+  return AFTERSALE_TABS.find((item) => item.key === raw)?.key ?? 'PENDING_REVIEW'
+}
+
 const list = usePagedList<Aftersale, AftersaleFilters>((filters, page, size) => api.list(filters, page, size),
-  { tab: 'PENDING_REVIEW' })
+  { tab: parseTab(router.currentRoute?.value?.query?.tab) })
 const addressOpen = ref(false)
+
+if (router.currentRoute) {
+  watch(() => router.currentRoute.value.query.tab, (next) => {
+    const resolved = parseTab(next)
+    if (resolved !== list.filters.tab) {
+      list.filters.tab = resolved
+      void list.search()
+    }
+  })
+}
 
 function setTab(value: string | number | boolean | undefined): void {
   list.filters.tab = (value as AftersaleTabKey) ?? 'ALL'

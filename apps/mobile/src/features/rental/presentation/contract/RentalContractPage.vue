@@ -16,6 +16,7 @@ import {
 import { rentalTermRows } from '../../application/rental-quote-view'
 import { rentalApi } from '../../data/rental-api-client'
 import type { RentalOrder } from '../../domain/rental'
+import RentalRecordNotice from '../shared/RentalRecordNotice.vue'
 import RentalPageHeader from '../shared/RentalPageHeader.vue'
 
 // The Contract board in its rental frame, read-only: the contract was made from the confirmed
@@ -205,6 +206,7 @@ watch(() => [props.refreshKey, props.accessToken, props.rentalOrderId], () => { 
           </view>
         </view>
 
+        <RentalRecordNotice />
         <text class="rental-contract__footnote">
           合同由{{ lesseeName }}与{{ order.contract.lessor.name }}签订。履约有分歧时平台协助沟通；押金、超期和赔付以合同约定为准。
         </text>

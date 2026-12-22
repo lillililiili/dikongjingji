@@ -46,6 +46,7 @@ import {
   type RentalReturnMode,
 } from '../../domain/rental'
 import type { RentalInquiryTarget } from '../../navigation/rental-routes'
+import RentalRecordNotice from '../shared/RentalRecordNotice.vue'
 import RentalPageHeader from '../shared/RentalPageHeader.vue'
 
 const props = defineProps<{
@@ -228,7 +229,7 @@ async function submit(): Promise<void> {
     emit('submitted', inquiry.inquiryId)
   } catch (error) {
     if (direct.value && error instanceof ApiRequestError && error.status === 409) {
-      const message = error.code === 'RENTAL_SCHEDULE_UNAVAILABLE' ? '所选档期可租台数不足，请调整'
+      const message = error.code === 'RENTAL_SCHEDULE_UNAVAILABLE' ? '所选日期可租台数不足，请调整'
         : '租赁信息已变化，请重新核对'
       uni.showToast({ title: message, icon: 'none' })
       refreshPrice()
@@ -323,7 +324,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
         <view class="rental-inquiry__card">
           <view class="rental-inquiry__card-head">
             <text class="rental-inquiry__card-title">租期<text class="rental-inquiry__required">*</text></text>
-            <text class="rental-inquiry__card-hint">{{ direct ? '按所选日期核对余量' : '档期由商家报价时确认' }}</text>
+            <text class="rental-inquiry__card-hint">{{ direct ? '按所选日期自动核对可租台数' : '商家报价时确认能否出租' }}</text>
           </view>
           <view class="rental-inquiry__period">
             <button class="rental-inquiry__date rental-inquiry__date--on" data-testid="rental-start" @click="sheet = 'DATE'">
@@ -483,6 +484,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
         <view v-if="direct && price" id="direct-terms" class="rental-inquiry__card">
           <text class="rental-inquiry__card-title">租赁合同条款</text>
           <text class="direct-terms__text">{{ price.terms }}</text>
+          <RentalRecordNotice />
           <button class="direct-terms__check" data-testid="direct-agree" role="checkbox" :aria-checked="agreed"
             :disabled="submitting" @click="agreed = !agreed">
             <view :class="['direct-terms__box', { 'direct-terms__box--checked': agreed }]">
@@ -503,7 +505,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
         </view>
         <view v-else class="rental-inquiry__free">
           <LineIcon name="shield" :size="14" color="#11804a" />
-          <text>{{ direct ? '提交后保留档期 30 分钟，请及时付款' : '提交询价不产生费用，确认合同后才付款' }}</text>
+          <text>{{ direct ? '提交后保留设备 30 分钟，请及时付款' : '提交询价不产生费用，确认合同后才付款' }}</text>
         </view>
         <button
           class="rental-inquiry__submit"
@@ -522,7 +524,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
         <view class="rental-inquiry__sheet-head">
           <view class="rental-inquiry__sheet-copy">
             <text class="rental-inquiry__sheet-title">选择起租日</text>
-            <text class="rental-inquiry__card-hint">{{ direct ? '选好起租日后自动核对档期' : '这是你的期望日期，档期由商家报价时确认' }}</text>
+            <text class="rental-inquiry__card-hint">{{ direct ? '按所选租期自动核对可租台数' : '商家将确认所选日期能否提供足够设备' }}</text>
           </view>
           <button class="rental-inquiry__sheet-close" aria-label="收起" @click="sheet = null">
             <LineIcon name="close" :size="20" color="#536178" :stroke-width="2" />

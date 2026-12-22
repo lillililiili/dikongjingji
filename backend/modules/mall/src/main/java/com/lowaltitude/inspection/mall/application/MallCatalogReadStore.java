@@ -54,4 +54,8 @@ interface MallCatalogReadStore {
     default boolean findNoReasonReturn(UUID productId) {
         return true;
     }
+
+    default List<MallGiftCourse.Row> findOfferGifts(List<UUID> offerIds) {
+        return List.of();
+    }
 }

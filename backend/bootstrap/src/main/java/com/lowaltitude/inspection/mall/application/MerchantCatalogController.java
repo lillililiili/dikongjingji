@@ -1,6 +1,7 @@
 package com.lowaltitude.inspection.mall.application;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 
 import com.lowaltitude.inspection.identity.domain.IdentityProfile;
@@ -51,6 +52,14 @@ public final class MerchantCatalogController {
     public MerchantCatalogController(MerchantCatalogService service, IdentityProfilePort profiles) {
         this.service = service;
         this.profiles = profiles;
+    }
+
+    @GetMapping("/api/v1/provider/catalog/gift-courses")
+    public List<MallGiftCourse> giftCourses(
+            Authentication authentication,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") int page) {
+        return service.giftOptions(merchant(authentication).organizationId(), keyword, page);
     }
 
     @GetMapping(PRODUCTS)
@@ -168,7 +177,7 @@ public final class MerchantCatalogController {
                 new MallCatalogOpsService.OfferDraft(request.skuId(), null, request.merchantKind(),
                         request.cityCode(), request.priceAmountMinor(), request.priceUnit(), request.stockQuantity(),
                         request.expressAvailable(), request.shippingFeeMinor(), request.pickupPoint(),
-                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode()), merchant.operator());
+                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode(), request.giftCourseIds()), merchant.operator());
         return ResponseEntity.status(created.created() ? 201 : 200).body(created.detail());
     }
 
@@ -184,7 +193,7 @@ public final class MerchantCatalogController {
                 new MallCatalogOpsService.OfferDraft(null, null, request.merchantKind(), request.cityCode(),
                         request.priceAmountMinor(), request.priceUnit(), request.stockQuantity(),
                         request.expressAvailable(), request.shippingFeeMinor(), request.pickupPoint(),
-                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode()),
+                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode(), request.giftCourseIds()),
                 request.version(), merchant.operator());
     }
 

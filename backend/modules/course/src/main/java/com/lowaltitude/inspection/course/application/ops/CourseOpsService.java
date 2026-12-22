@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import com.lowaltitude.inspection.course.application.ops.CourseOpsViews.BundledProduct;
 import com.lowaltitude.inspection.course.application.CourseJson;
 import com.lowaltitude.inspection.course.application.CoursePorts;
 import com.lowaltitude.inspection.course.application.ops.CourseOpsViews.ChapterDraft;
@@ -63,8 +64,6 @@ public class CourseOpsService {
     static final int MAX_SPEC_VALUE = 40;
     static final int MAX_INTRO = 20;
     static final int MAX_INTRO_PARAGRAPH = 500;
-    static final int MAX_BUNDLES = 10;
-    static final int MAX_SCHEDULE_LABEL = 12;
     static final int MAX_SORT_ORDER = 9999;
     static final int MAX_CHAPTERS = 20;
     static final int MAX_LESSONS_PER_CHAPTER = 30;
@@ -78,7 +77,6 @@ public class CourseOpsService {
     private final CourseOpsMapper mapper;
     private final CoursePorts.Organizations organizations;
     private final CoursePorts.Payments payments;
-    private final CoursePorts.Activities activities;
     private final Clock clock;
 
     public CourseOpsService(
@@ -86,14 +84,12 @@ public class CourseOpsService {
             CourseOpsMapper mapper,
             CoursePorts.Organizations organizations,
             CoursePorts.Payments payments,
-            CoursePorts.Activities activities,
             Clock clock
     ) {
         this.courses = courses;
         this.mapper = mapper;
         this.organizations = organizations;
         this.payments = payments;
-        this.activities = activities;
         this.clock = clock;
     }
 
@@ -173,9 +169,6 @@ public class CourseOpsService {
         if (command == null) {
             throw new IllegalArgumentException("course is required");
         }
-        if (command.activityId() != null && !mapper.activityBelongsToOrg(command.activityId(), orgId)) {
-            throw new IllegalArgumentException("只能关联本机构主办或承办的活动");
-        }
         return create(new CreateCommand(command.mode(), command.topic(), command.title(), orgId,
                 command.activityId()), operator);
     }
@@ -186,17 +179,6 @@ public class CourseOpsService {
         CourseRow current = requireOwnedCourse(organizationId, courseId);
         if (draft == null || version == null) {
             throw new IllegalArgumentException("course is required");
-        }
-        if (draft.activityId() != null && !Objects.equals(draft.activityId(), current.activityId())
-                && !mapper.activityBelongsToOrg(draft.activityId(), current.organizationId())) {
-            throw new IllegalArgumentException("只能关联本机构主办或承办的活动");
-        }
-        if (draft.bundledProductIds() != null && !draft.bundledProductIds().isEmpty()) {
-            Set<UUID> added = new HashSet<>(draft.bundledProductIds());
-            added.removeAll(mapper.findBundledProducts(courseId));
-            if (!added.isEmpty() && mapper.countProductsOwnedByOrg(added, current.organizationId()) != added.size()) {
-                throw new IllegalArgumentException("只能附带本机构自建的商品");
-            }
         }
         CourseDraft scoped = new CourseDraft(
                 draft.topic(), draft.title(), draft.subtitle(), current.organizationId(),
@@ -257,15 +239,13 @@ public class CourseOpsService {
         OpsCourseTopic topic = OpsText.enumValue(OpsCourseTopic.class, command.topic(), "topic");
         String title = OpsText.required(command.title(), MAX_TITLE, "title");
         requireOrganization(command.organizationId());
-        if ((mode == OpsCourseMode.OFFLINE) != (command.activityId() != null)) {
-            throw new IllegalArgumentException("activityId is required for an offline course only");
+        if (command.activityId() != null) {
+            throw new IllegalArgumentException("录播课不能关联活动");
         }
-        requireAvailableActivity(command.activityId());
         OffsetDateTime now = now();
         UUID id = UUID.randomUUID();
-        mapper.insertCourse(id, command.organizationId(), mode.name(), topic.name(), title, command.activityId(), now);
-        record(id, "CREATE", "新建" + (mode == OpsCourseMode.ONLINE ? "线上课" : "线下班") + "草稿“" + title + "”",
-                operator, now);
+        mapper.insertCourse(id, command.organizationId(), mode.name(), topic.name(), title, now);
+        record(id, "CREATE", "新建录播课草稿“" + title + "”", operator, now);
         return view(found(id));
     }
 
@@ -278,7 +258,6 @@ public class CourseOpsService {
         UUID experience = draft.experienceItemId();
         boolean trialAvailable = experience == null || mapper.lockExperienceItem(experience) != null;
         CourseRow row = locked(courseId);
-        boolean online = isOnline(row);
         OpsCourseTopic topic = OpsText.enumValue(OpsCourseTopic.class, draft.topic(), "topic");
         String title = OpsText.required(draft.title(), MAX_TITLE, "title");
         String subtitle = OpsText.optional(draft.subtitle(), MAX_SUBTITLE, "subtitle");
@@ -292,7 +271,7 @@ public class CourseOpsService {
         List<CourseJson.Spec> specs = specs(draft.extraSpecs());
         List<String> intro = intro(draft.intro());
         List<UUID> bundles = draft.bundledProductIds() == null ? List.of() : draft.bundledProductIds();
-        if (bundles.size() > MAX_BUNDLES || bundles.stream().anyMatch(Objects::isNull)
+        if (bundles.stream().anyMatch(Objects::isNull)
                 || new HashSet<>(bundles).size() != bundles.size()) {
             throw new IllegalArgumentException("bundledProductIds is invalid");
         }
@@ -302,56 +281,38 @@ public class CourseOpsService {
         }
         Long price = draft.priceAmountMinor();
         Integer validity = draft.validityDays();
-        UUID activity = draft.activityId();
-        String schedule = OpsText.optional(draft.scheduleLabel(), MAX_SCHEDULE_LABEL, "scheduleLabel");
-        if (online) {
-            if (price != null && (price < 1 || price > MAX_PRICE_MINOR)) {
-                throw new IllegalArgumentException("priceAmountMinor is invalid");
-            }
-            if (validity != null && (validity < 1 || validity > MAX_VALIDITY_DAYS)) {
-                throw new IllegalArgumentException("validityDays is invalid");
-            }
-            if (activity != null || schedule != null) {
-                throw new IllegalArgumentException("an online course has no activity or schedule label");
-            }
-            if (!trialAvailable && !Objects.equals(experience, row.experienceItemId())) {
-                throw new IllegalArgumentException("试听项目不存在或已删除");
-            }
-            if (experience != null && mapper.countExperienceTaken(experience, courseId) > 0) {
-                throw new OpsException(CourseOpsError.EXPERIENCE_TAKEN);
-            }
-        } else {
-            if (price != null || validity != null || experience != null || !bundles.isEmpty()
-                    || instructorName != null || instructorTitle != null) {
-                throw new IllegalArgumentException("an offline course sells nothing itself");
-            }
-            if (activity == null) {
-                throw new IllegalArgumentException("activityId is required for an offline course");
-            }
+        if (price != null && (price < 1 || price > MAX_PRICE_MINOR)) {
+            throw new IllegalArgumentException("priceAmountMinor is invalid");
+        }
+        if (validity != null && (validity < 1 || validity > MAX_VALIDITY_DAYS)) {
+            throw new IllegalArgumentException("validityDays is invalid");
+        }
+        if (draft.activityId() != null || (draft.scheduleLabel() != null && !draft.scheduleLabel().isBlank())) {
+            throw new IllegalArgumentException("录播课不能关联活动或设置开班时间");
+        }
+        if (!trialAvailable && !Objects.equals(experience, row.experienceItemId())) {
+            throw new IllegalArgumentException("试听项目不存在或已删除");
+        }
+        if (experience != null && mapper.countExperienceTaken(experience, courseId) > 0) {
+            throw new OpsException(CourseOpsError.EXPERIENCE_TAKEN);
         }
         if (row.version() != version) {
             throw new OpsException(CourseOpsError.VERSION_CONFLICT);
         }
-        if (!Objects.equals(activity, row.activityId())) {
-            requireAvailableActivity(activity);
+        // 旧客户端可原样回传商品列表，课程编辑不能创建、删除或覆盖供给级关联。
+        if (!bundles.isEmpty() && !mapper.findBundledProducts(courseId).stream()
+                .map(BundledProduct::productId).collect(java.util.stream.Collectors.toSet()).equals(new HashSet<>(bundles))) {
+            throw new IllegalArgumentException("请在商品管理的供给中配置赠送课程");
         }
-        if (!bundles.isEmpty()) {
-            Set<UUID> added = new HashSet<>(bundles);
-            added.removeAll(mapper.findBundledProducts(courseId));
-            if (!added.isEmpty() && mapper.lockProductStatuses(added).contains("DELETED")) {
-                throw new IllegalArgumentException("附带商品已删除");
-            }
+        if (!row.organizationId().equals(draft.organizationId()) && mapper.hasGiftCommitments(courseId)) {
+            throw new IllegalArgumentException("课程有关联供给或未完成的赠课订单，不能更换开课机构");
         }
         OffsetDateTime now = now();
         if (mapper.updateCourse(courseId, version, topic.name(), title, subtitle, draft.organizationId(), cover,
                 CourseJson.writeStrings(gallery), price, validity, ageNote, instructorName, instructorTitle,
                 CourseJson.writeIncludes(includes), CourseJson.writeSpecs(specs), CourseJson.writeStrings(intro),
-                experience, activity, schedule, sortOrder, now) == 0) {
+                experience, sortOrder, now) == 0) {
             throw new OpsException(CourseOpsError.VERSION_CONFLICT);
-        }
-        mapper.deleteBundles(courseId);
-        for (UUID productId : bundles) {
-            mapper.insertBundle(courseId, productId, now);
         }
         requireCompleteIfListed(courseId);
         record(courseId, "UPDATE", "修改课程资料“" + title + "”", operator, now);
@@ -367,9 +328,6 @@ public class CourseOpsService {
             throw new IllegalArgumentException("outline is required");
         }
         CourseRow row = locked(courseId);
-        if (!isOnline(row)) {
-            throw new OpsException(CourseOpsError.STATUS_CONFLICT);
-        }
         if (chapters.size() > MAX_CHAPTERS) {
             throw new IllegalArgumentException("too many chapters");
         }
@@ -512,7 +470,6 @@ public class CourseOpsService {
         if (mapper.deleteDraft(courseId, version, now) == 0) {
             throw new OpsException(CourseOpsError.NOT_DELETABLE);
         }
-        mapper.deleteBundles(courseId);
         String prefix = "DRAFT".equals(row.status()) ? "删除课程草稿“" : "删除课程“";
         record(courseId, "DELETE", prefix + row.title() + "”", operator, now);
     }
@@ -525,27 +482,15 @@ public class CourseOpsService {
         if (row.coverUrl() == null || row.coverUrl().isBlank()) {
             missing.add(OpsCourseListField.coverUrl);
         }
-        if (isOnline(row)) {
-            List<LessonRow> lessons = courses.findLessons(List.of(row.id()));
-            if (lessons.isEmpty()) {
-                missing.add(OpsCourseListField.lessons);
-            } else if (lessons.stream().anyMatch(lesson -> lesson.videoUrl() == null || lesson.videoUrl().isBlank())) {
-                missing.add(OpsCourseListField.videos);
-            }
-            boolean bundled = !mapper.findBundledProducts(row.id()).isEmpty();
-            if (row.priceAmountMinor() == null && !bundled) {
-                missing.add(OpsCourseListField.sale);
-            }
-            if (row.priceAmountMinor() != null && !payments.merchantCanCollect(row.organizationId())) {
-                missing.add(OpsCourseListField.merchantAccount);
-            }
-        } else {
-            if (row.scheduleLabel() == null || row.scheduleLabel().isBlank()) {
-                missing.add(OpsCourseListField.scheduleLabel);
-            }
-            if (row.activityId() == null || !activities.exists(row.activityId())) {
-                missing.add(OpsCourseListField.activity);
-            }
+        List<LessonRow> lessons = courses.findLessons(List.of(row.id()));
+        if (lessons.isEmpty()) {
+            missing.add(OpsCourseListField.lessons);
+        } else if (lessons.stream().anyMatch(lesson -> lesson.videoUrl() == null || lesson.videoUrl().isBlank())) {
+            missing.add(OpsCourseListField.videos);
+        }
+        // 仅赠送的录播课需先上架，随后由本机构在供给中选择；无价格的课不单独出售。
+        if (row.priceAmountMinor() != null && !payments.merchantCanCollect(row.organizationId())) {
+            missing.add(OpsCourseListField.merchantAccount);
         }
         return List.copyOf(missing);
     }
@@ -567,12 +512,6 @@ public class CourseOpsService {
         }
         if (!organizations.canHostCourses(organizationId)) {
             throw new OpsException(CourseOpsError.ORGANIZATION_UNKNOWN);
-        }
-    }
-
-    private void requireAvailableActivity(UUID activityId) {
-        if (activityId != null && "DELETED".equals(mapper.lockActivityStatus(activityId))) {
-            throw new IllegalArgumentException("挂靠活动已删除");
         }
     }
 
@@ -670,6 +609,7 @@ public class CourseOpsService {
                         List.copyOf(grouped.getOrDefault(chapter.id(), List.of()))))
                 .toList();
         String organizationName = organizations.names(List.of(row.organizationId())).getOrDefault(row.organizationId(), "");
+        List<BundledProduct> products = mapper.findBundledProducts(row.id());
         return new OpsCourseView(
                 row.id(),
                 OpsCourseMode.valueOf(row.deliveryMode()),
@@ -691,7 +631,7 @@ public class CourseOpsService {
                         .map(item -> new OpsCourseSpecView(item.label(), item.value())).toList(),
                 CourseJson.strings(row.intro()),
                 row.experienceItemId(),
-                mapper.findBundledProducts(row.id()),
+                products.stream().map(BundledProduct::productId).toList(), products,
                 row.activityId(),
                 row.scheduleLabel(),
                 row.sortOrder(),
@@ -723,7 +663,7 @@ public class CourseOpsService {
             throw new IllegalArgumentException("course id is required");
         }
         CourseRow row = courses.findCourse(courseId);
-        if (row == null) {
+        if (row == null || !isOnline(row)) {
             throw new OpsException(CourseOpsError.NOT_FOUND);
         }
         return row;
@@ -734,7 +674,7 @@ public class CourseOpsService {
             throw new IllegalArgumentException("course id is required");
         }
         CourseRow row = courses.lockCourse(courseId);
-        if (row == null) {
+        if (row == null || !isOnline(row)) {
             throw new OpsException(CourseOpsError.NOT_FOUND);
         }
         return row;

@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * 机构工作台“课程管理”（契约 contracts/openapi-provider-supply.yaml 1.0.0）：
- * 仅限本机构（organization_id == token.organizationId）名下线上录播课及章节视频、线下班及上下架管理。
+ * 仅限本机构（organization_id == token.organizationId）名下线上录播课的资料、章节视频及上下架管理。
  */
 @RestController
 public final class ProviderCourseController {

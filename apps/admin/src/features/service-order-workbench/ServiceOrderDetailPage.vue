@@ -10,6 +10,7 @@ import { confirmAction, showError } from '@/core/ui/feedback'
 import { formatDateTime, formatMoney } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
 import { extrasRows, lineQuantityLabel, type QuoteLine } from '@/features/demand-quotes/quote-lines'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import CloseOrderDialog from './CloseOrderDialog.vue'
 import DeliverDialog from './DeliverDialog.vue'
@@ -79,6 +80,7 @@ async function run(action: (current: ServiceOrder) => Promise<ServiceOrder>, don
   try {
     order.value = await action(current)
     stale.value = false
+    refreshPendingNotices()
     ElMessage.success(done)
     return true
   } catch (failure) {

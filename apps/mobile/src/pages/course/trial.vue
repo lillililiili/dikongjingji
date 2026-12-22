@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import { EXPERIENCE_PREVIEW_ENABLED } from '@/features/experience/application/experience-preview'
@@ -7,12 +7,21 @@ import { experienceRecordApi } from '@/features/experience/data/experience-recor
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
 import { openHomeChannel } from '@/app-shell/navigation/home-entry'
 import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
-import { buildCourseDetailUrl, parseTrialTarget } from '@/features/course/navigation/course-routes'
+import {
+  buildCourseDetailUrl,
+  buildCourseLearnUrl,
+  parseTrialLessonId,
+  parseTrialTarget,
+} from '@/features/course/navigation/course-routes'
+import { buildCashierUrl } from '@/features/trade/navigation/trade-routes'
 import CourseUnavailable from '@/features/course/presentation/shared/CourseUnavailable.vue'
 import CourseTrialPage from '@/features/course/presentation/trial/CourseTrialPage.vue'
 
 const target = ref<{ courseId: string } | { experienceItemId: string } | null>(null)
 const loaded = ref(false)
+const initialLessonId = ref<string | null>(null)
+const accessToken = ref<string | null>(null)
+const refreshKey = ref(0)
 
 let recording = false
 
@@ -45,8 +54,22 @@ function openDetail(courseId: string): void {
   uni.navigateTo({ url: buildCourseDetailUrl(courseId) })
 }
 
+function openLearn(enrollmentId: string): void {
+  uni.navigateTo({ url: buildCourseLearnUrl(enrollmentId) })
+}
+
+function openCashier(orderId: string): void {
+  uni.navigateTo({ url: buildCashierUrl(orderId) })
+}
+
+onShow(() => {
+  accessToken.value = getBookingAuthContext().getAccessToken()
+  refreshKey.value += 1
+})
+
 onLoad((query) => {
-  target.value = parseTrialTarget(query as Record<string, unknown> | undefined)
+  target.value = parseTrialTarget(query)
+  initialLessonId.value = parseTrialLessonId(query)
   loaded.value = true
 })
 </script>
@@ -55,6 +78,11 @@ onLoad((query) => {
   <CourseTrialPage
     v-if="COURSE_PREVIEW_ENABLED && loaded"
     :target="target"
+    :initial-lesson-id="initialLessonId"
+    :access-token="accessToken"
+    :refresh-key="refreshKey"
+    @learn="openLearn"
+    @pay="openCashier"
     @back="goBack"
     @buy="openBuy"
     @play="recordExperiencePlay"

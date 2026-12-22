@@ -4,12 +4,10 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import com.lowaltitude.inspection.activity.application.ActivityCourseListings;
 import com.lowaltitude.inspection.experience.application.ExperienceCatalogReadService;
 import com.lowaltitude.inspection.identity.domain.IdentityOrganizationPort;
 import com.lowaltitude.inspection.trade.application.TradeException;
@@ -21,7 +19,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 课程模块的端口接到别的模块（S5-5）：统一交易模块（订单来源 COURSE，收款方是开课机构）、赛事研学的活动（线下班卡片）、
+ * 课程模块的端口接到别的模块（S5-5）：统一交易模块（订单来源 COURSE，收款方是开课机构）、
  * 身份模块的机构（名称、资质审核、能不能开课）；交易订单付款、关闭时转给课程服务，商城订单完成时转给
  * {@link CourseService#grantBundled}（附带的数字课程开通）。几个模块互不依赖。
  */
@@ -41,23 +39,6 @@ public class CoursePortsConfiguration {
     @Bean
     CoursePorts.TrialEntries courseTrialEntries(ExperienceCatalogReadService catalog) {
         return catalog::publishedCourseTrialMinutes;
-    }
-
-    @Bean
-    CoursePorts.Activities courseActivities(ActivityCourseListings listings) {
-        return new CoursePorts.Activities() {
-            @Override
-            public Optional<CoursePorts.Activity> find(UUID activityId, String cityCode) {
-                return listings.find(activityId, cityCode).map(listing -> new CoursePorts.Activity(
-                        listing.activityId(), listing.title(), listing.coverUrl(), listing.coverAlt(), cityCode,
-                        listing.priceMode(), listing.amountMinor()));
-            }
-
-            @Override
-            public boolean exists(UUID activityId) {
-                return listings.exists(activityId);
-            }
-        };
     }
 
     @Bean
@@ -118,13 +99,18 @@ public class CoursePortsConfiguration {
     TradeOrderCompletionListener courseBundleListener(CourseService courses) {
         return new TradeOrderCompletionListener() {
             @Override
+            public void onPlaced(UUID orderId) {
+                courses.snapshotGifts(orderId);
+            }
+
+            @Override
             public void onCompleted(CompletedOrder order) {
                 courses.grantBundled(
                         order.buyerId(),
                         order.orderId(),
                         order.orderNo(),
                         order.lines().stream()
-                                .map(line -> new CourseService.BundledLine(line.productId(), line.productName(),
+                                .map(line -> new CourseService.BundledLine(line.offerId(), line.productName(),
                                         line.skuName()))
                                 .toList(),
                         order.completedAt());

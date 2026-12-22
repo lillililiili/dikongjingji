@@ -24,6 +24,25 @@ public class RentalDeadlineJob {
         this.rentals = rentals;
     }
 
+    @Scheduled(fixedDelay = 60_000, initialDelay = 15_000)
+    public void remindReturns() {
+        RentalService service = rentals.getIfAvailable();
+        if (service != null) service.sendReturnReminders();
+    }
+
+    @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
+    public void confirmDueRecords() {
+        RentalService service = rentals.getIfAvailable();
+        if (service == null) return;
+        for (var order : service.dueRecords()) {
+            try {
+                service.confirmDue(order);
+            } catch (RuntimeException failure) {
+                LOGGER.warn("Rental record confirmation failed for order {}, will retry", order, failure);
+            }
+        }
+    }
+
     @Scheduled(fixedDelay = 60_000, initialDelay = 45_000)
     public void closeLapsedInquiries() {
         RentalService service = rentals.getIfAvailable();

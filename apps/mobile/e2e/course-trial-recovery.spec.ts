@@ -6,7 +6,7 @@ const courseId = 'd7c00000-0000-4000-8000-000000000001'
 const media = 'https://course-media.example.test'
 const sample = resolve(__dirname, '../src/static/videos/preview/course-flight-principle.mp4')
 
-test('游客从课程详情免费试听，切换课时、播放视频并进入报名', async ({ page }, testInfo) => {
+test('游客从课程详情免费试听，切换课时、播放视频并进入购课确认', async ({ page }, testInfo) => {
   const starts: string[] = []
   page.on('request', request => {
     if (request.method() === 'POST' && request.url().endsWith('/api/v1/experience/trials')) starts.push(request.url())
@@ -27,6 +27,17 @@ test('游客从课程详情免费试听，切换课时、播放视频并进入�
   await expect(page).toHaveURL(new RegExp('/pages/course/detail\\?courseId=' + courseId + '&buy=1'))
 })
 
+test('从目录进入指定试听课时，未公开的课时回到首节试听，均不自动播放', async ({ page }) => {
+  await page.goto('/#/pages/course/detail?courseId=' + courseId)
+  await page.getByTestId('course-detail-trial-2').click()
+  await expect(page.getByTestId('course-trial-lesson-2')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('course-trial-slot')).toContainText('四旋翼怎样保持平衡')
+  await expect(page.getByTestId('course-trial-video')).toHaveCount(0)
+  await page.goto(`/?other=1#/pages/course/trial?courseId=${courseId}&lessonId=00000000-0000-4000-8000-000000000001`)
+  await expect(page.getByTestId('course-trial-lesson-1')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('course-trial-video')).toHaveCount(0)
+})
+
 async function openTrial(page: Page) {
   // 测试课程与视频故障由请求桩提供，页面使用实际的 H5 路由、接口映射和播放器。
   await page.route('**/api/v1/course-trials?**', (route) => route.fulfill({ json: {
@@ -44,7 +55,7 @@ async function openTrial(page: Page) {
 test('试听页可进入课程详情', async ({ page }, testInfo) => {
   await openTrial(page)
   await expect(page.locator('.course-trial__bar .course-trial__buy')).toHaveCount(1)
-  await expect(page.getByTestId('course-trial-buy')).toContainText('立即报名')
+  await expect(page.getByTestId('course-trial-buy')).toContainText('立即购买')
   await page.screenshot({ path: testInfo.outputPath('trial-course-detail.png') })
   await page.getByTestId('course-trial-course').click()
   await expect(page).toHaveURL(new RegExp('/pages/course/detail\\?courseId=' + courseId))

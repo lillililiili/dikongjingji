@@ -110,7 +110,7 @@ describe('rental inquiry card (需求与报价)', () => {
     expect(describeRentalInquiryCard(rentalInquiry({ status: 'DECLINED', declineReason: '已排满' })).line).toBe('商家已拒绝：已排满')
     expect(describeRentalInquiryCard(rentalInquiry({ status: 'CLOSED', closeReason: 'CUSTOMER' })).line).toBe('你已关闭这份询价')
     expect(rentalCloseConfirm(rentalInquiry()).text).toBe('关闭后商家不再报价，需要时重新发起询价。')
-    expect(rentalCloseConfirm(rentalInquiry({ quote: rentalQuote() })).text).toBe('关闭后这份报价失效，商家不再为你保留档期。')
+    expect(rentalCloseConfirm(rentalInquiry({ quote: rentalQuote() })).text).toBe('关闭后这份报价失效。如需租用，请重新询价。')
   })
 })
 
@@ -120,15 +120,26 @@ describe('rental order page', () => {
     expect(steps?.map((item) => item.label)).toEqual(['确认合同', '待付款', '待交接', '使用中', '待归还', '已结束'])
     expect(steps?.find((item) => item.current)?.label).toBe('待付款')
     const order = rentalOrder({ status: 'CLOSED', contract: { ...rentalOrder().contract, direct: true } })
-    expect(describeRentalOrderHead(order, NOW).text).toContain('档期已释放')
+    expect(describeRentalOrderHead(order, NOW).text).toContain('已取消设备预留')
   })
 
+
+  it('错过上门时间后提示核实取回，不能继续显示等待商家确认', () => {
+    const appointment = { appointmentId: 'a-1', pickupAt: '2026-11-26T03:00:00Z', confirmedAt: null,
+      requestedAt: NOW.toISOString(), firstRequestedAt: NOW.toISOString(), requestedOnTime: true }
+    const order = rentalOrder({ status: 'IN_USE', returnPlan: { phase: 'TODAY', pickupPoint: null, bookable: true, appointment } })
+    const before = new Date('2026-11-26T02:59:59Z')
+    const after = new Date(appointment.pickupAt)
+    expect(describeRentalOrderCard(order, before).line).toBe('今天到期 · 预约待确认')
+    expect(describeRentalOrderCard(order, after).line).toBe('今天到期 · 请核实取回进度')
+    expect(describeRentalOrderHead(order, after).text).toContain('核实取回进度')
+  })
 
   it('heads every status and follows the six-step chain', () => {
     expect(describeRentalOrderHead(rentalOrder({ status: 'PENDING_PAYMENT', payment: { ...rentalOrder().payment, paidAt: null } }), NOW).title)
       .toBe('待付款 · 11/19 11:00 前付清')
     expect(describeRentalOrderHead(rentalOrder({ status: 'HANDOVER_RECORDED', handoverRecord: record }), NOW).text)
-      .toBe('商家 11/22 09:30 已录入记录，确认后开始计租')
+      .toBe('交接时间 11/22 09:30，确认后从交接时起计租')
     expect(describeRentalOrderHead(rentalOrder({ status: 'IN_USE' }), NOW).title).toBe('使用中 · 还有 7 天到期')
     expect(describeRentalOrderHead(rentalOrder({ status: 'IN_USE' }), new Date('2026-11-26T02:00:00Z')).title).toBe('使用中 · 今天到期')
     expect(describeRentalOrderHead(rentalOrder({ status: 'ENDED' }), NOW).tone).toBe('DONE')
@@ -173,6 +184,15 @@ describe('rental order page', () => {
     const sheet = rentalConfirmSheet(rentalOrder({ handoverRecord: record }), 'CONFIRM_HANDOVER')
     expect(sheet).toMatchObject({ title: '确认交接', go: '确认交接' })
     expect(sheet.rows.map((row) => row.label)).toEqual(['时间', '记录'])
+  })
+
+  it('确认来源和异议期间的提示不会误报为客户已确认', () => {
+    const disputed = rentalOrder({ status: 'HANDOVER_RECORDED', handoverRecord: { ...record, reviewState: 'DISPUTED' } })
+    expect(describeRentalOrderHead(disputed, NOW).title).toBe('交接异议处理中')
+    expect(rentalHandoverView(disputed).tag).toBe('异议处理中')
+    const ended = rentalOrder({ status: 'ENDED', returnRecord: { ...record, confirmedAt: record.recordedAt, confirmedVia: 'AUTO' } })
+    expect(rentalReturnView(ended).tag).toBe('系统已确认')
+    expect(rentalReturnView(ended).rows.at(-1)?.value).toContain('系统自动确认')
   })
 
   it('summarises the contract and the list card', () => {

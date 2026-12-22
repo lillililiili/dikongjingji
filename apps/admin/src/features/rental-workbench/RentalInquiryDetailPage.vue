@@ -8,6 +8,7 @@ import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, showError } from '@/core/ui/feedback'
 import { formatDateTime, formatMoney } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
+import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import ReasonDialog from './ReasonDialog.vue'
 import RentalQuoteDialog from './RentalQuoteDialog.vue'
@@ -54,6 +55,7 @@ async function load(): Promise<void> {
 function quoted(next: RentalInquiry): void {
   inquiry.value = next
   quoting.value = null
+  refreshPendingNotices()
 }
 
 async function decline(reason: string): Promise<void> {
@@ -70,6 +72,7 @@ async function decline(reason: string): Promise<void> {
   try {
     inquiry.value = await api.decline(current.inquiryId, reason)
     declining.value = false
+    refreshPendingNotices()
     ElMessage.success('已拒绝这份询价，客户会看到原因')
   } catch (failure) {
     showError(failure)
@@ -152,7 +155,7 @@ onMounted(() => {
               {{ formatMoney(inquiry.quote.dailyRentMinor) }}/天 × {{ inquiry.quote.days }} 天 × {{ inquiry.quote.quantity }} 台
               = {{ formatMoney(inquiry.quote.rentMinor) }}
             </el-descriptions-item>
-            <el-descriptions-item label="档期">{{ inquiry.quote.scheduleAvailable ? '可以出租' : '档期不可用' }}</el-descriptions-item>
+            <el-descriptions-item label="出租安排">{{ inquiry.quote.scheduleAvailable ? '可以出租' : '无法出租' }}</el-descriptions-item>
             <el-descriptions-item label="其他费用" :span="2">
               <div v-if="inquiry.quote.fees.length === 0">无</div>
               <div v-for="fee in inquiry.quote.fees" :key="fee.name">

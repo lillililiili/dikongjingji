@@ -15,6 +15,7 @@ import {
   buildMyCoursesUrl,
   parseCourseBucket,
   parseCourseId,
+  parseTrialLessonId,
   parseTrialTarget,
   wantsToBuy,
 } from '../navigation/course-routes'
@@ -32,6 +33,15 @@ describe('course routes', () => {
     expect(buildCourseTrialUrl({ experienceItemId: EXPERIENCE })).toBe(`/pages/course/trial?experienceItemId=${EXPERIENCE}`)
     expect(buildMyCoursesUrl()).toBe('/pages/mine/courses')
     expect(buildMyCoursesUrl('FINISHED')).toBe('/pages/mine/courses?bucket=FINISHED')
+  })
+
+  it('keeps a selected trial lesson separate from the course request', () => {
+    const lessonId = 'd7c10000-0000-4000-8000-000000000002'
+    expect(buildCourseTrialUrl({ courseId: COURSE }, lessonId)).toBe(`/pages/course/trial?courseId=${COURSE}&lessonId=${lessonId}`)
+    expect(buildCourseTrialUrl({ courseId: COURSE }, 'invalid')).toBe(`/pages/course/trial?courseId=${COURSE}`)
+    expect(parseTrialTarget({ courseId: COURSE, lessonId })).toEqual({ courseId: COURSE })
+    expect(parseTrialLessonId({ lessonId })).toBe(lessonId)
+    expect(parseTrialLessonId({ lessonId: '%xx' })).toBeNull()
   })
 
   it('read back only well-formed ids', () => {

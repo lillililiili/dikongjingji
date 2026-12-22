@@ -80,10 +80,10 @@ class MerchantCatalogServiceTest {
         UUID key = UUID.randomUUID();
         when(mapper.findProduct(PRODUCT)).thenReturn(owned(MERCHANT));
         OfferDraft asked = new OfferDraft(SKU, OTHER, "LOCAL_STORE", "370500", 129900L, "ITEM", 3, true, 0L, null,
-                null, null, null, "INQUIRY");
+                null, null, null, "INQUIRY", null);
         service.createOffer(MERCHANT, PRODUCT, key, asked, OPERATOR);
         verify(catalog).createOffer(PRODUCT, key, new OfferDraft(SKU, MERCHANT, "LOCAL_STORE", "370500", 129900L,
-                "ITEM", 3, true, 0L, null, null, null, null, "INQUIRY"), OPERATOR);
+                "ITEM", 3, true, 0L, null, null, null, null, "INQUIRY", null), OPERATOR);
 
         UUID foreignOffer = UUID.randomUUID();
         UUID ownOffer = UUID.randomUUID();

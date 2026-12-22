@@ -27,6 +27,7 @@ import com.lowaltitude.inspection.rental.application.RentalPorts.OpenPayment;
 import com.lowaltitude.inspection.rental.application.RentalPorts.OpenedPayment;
 import com.lowaltitude.inspection.rental.application.RentalPorts.RefundProgress;
 import com.lowaltitude.inspection.rental.infrastructure.persistence.RentalMapper;
+import com.lowaltitude.inspection.rental.infrastructure.persistence.RentalReturnMapper;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
@@ -58,6 +59,9 @@ class RentalServiceTest {
     private final InMemoryMapper mapper = new InMemoryMapper();
     private final FakePayments payments = new FakePayments();
     private final FakeOffers offers = new FakeOffers();
+    private final RentalReturnMapper returns =
+            org.mockito.Mockito.mock(RentalReturnMapper.class);
+    private final java.util.List<String> notices = new java.util.ArrayList<>();
     private final RentalService service = at(NOW);
 
     // R6-4：出租方的资质是否审核过来自身份模块的端口（这里是 reviewedMerchants），每次读的时候问，不存快照。
@@ -205,15 +209,50 @@ class RentalServiceTest {
         assertThat(first.expired()).isFalse();
         // 一样的内容再报一次没有变化；改价是新的一版。
         assertThat(quote(id, 38000).quote().version()).isEqualTo(1);
-        RentalInquiryView revised = service.quote(MERCHANT, OPERATOR, id, quoteDraft(36000, 4, 2, NOW_UTC.plusDays(3)));
+        RentalInquiryView revised = quote(id, 36000);
         assertThat(revised.quote().version()).isEqualTo(2);
-        assertThat(revised.quote().rentMinor()).isEqualTo(36000L * 4 * 2);
-        assertThat(revised.days()).isEqualTo(4);
-        assertThat(revised.quantity()).isEqualTo(2);
-        assertThat(revised.endDate()).isEqualTo(LocalDate.parse("2026-11-25"));
+        assertThat(revised.quote().rentMinor()).isEqualTo(36000L * 5);
+        assertThat(revised.days()).isEqualTo(5);
+        assertThat(revised.quantity()).isEqualTo(1);
+        assertThat(revised.endDate()).isEqualTo(LocalDate.parse("2026-11-26"));
         assertThat(mapper.events).extracting(InMemoryMapper.Event::type).containsExactly("SUBMITTED", "QUOTED",
                 "QUOTE_REVISED");
         assertThat(service.readInquiry(ACCOUNT, id).confirmable()).isTrue();
+    }
+
+    @Test
+    void firstQuoteAndRevisionsCannotChangeTheRequestedDaysOrQuantity() {
+        UUID id = submit(UUID.randomUUID(), draft()).inquiry().inquiryId();
+        OffsetDateTime until = NOW_UTC.plusDays(3);
+        assertInvalid(() -> service.quote(MERCHANT, OPERATOR, id, quoteDraft(17000, 3, 1, until)));
+        assertInvalid(() -> service.quote(MERCHANT, OPERATOR, id, quoteDraft(17000, 5, 2, until)));
+        assertThat(service.readInquiry(ACCOUNT, id).quote()).isNull();
+
+        RentalInquiryView first = quote(id, 17000);
+        assertThat(first.quote().rentMinor()).isEqualTo(85000);
+        assertInvalid(() -> service.quote(MERCHANT, OPERATOR, id, quoteDraft(16000, 6, 1, until)));
+        assertInvalid(() -> service.quote(MERCHANT, OPERATOR, id, quoteDraft(16000, 5, 2, until)));
+        assertThat(service.merchantInquiry(MERCHANT, id)).isEqualTo(first);
+        assertThat(mapper.events).extracting(InMemoryMapper.Event::type).containsExactly("SUBMITTED", "QUOTED");
+    }
+
+    @Test
+    void merchantRequotesFromOriginalInquiryEvenWhenAnOlderQuoteChangedItsTerms() {
+        UUID id = submit(UUID.randomUUID(), draft()).inquiry().inquiryId();
+        mapper.insertQuote(id, 1, 17000, 3, 2, 102000, 102000, true, NOW_UTC.plusDays(3), "旧条款", OPERATOR, NOW_UTC);
+        mapper.markQuoted(id, 1, NOW_UTC);
+
+        RentalInquiryView inquiry = service.merchantInquiry(MERCHANT, id);
+        assertThat(inquiry.days()).isEqualTo(5);
+        assertThat(inquiry.quantity()).isEqualTo(1);
+        assertThat(inquiry.endDate()).isEqualTo(LocalDate.parse("2026-11-26"));
+        assertThat(inquiry.quote().days()).isEqualTo(3);
+        assertThat(inquiry.quote().quantity()).isEqualTo(2);
+        assertThat(service.readInquiry(ACCOUNT, id).days()).isEqualTo(3);
+        RentalInquiryView revised = quote(id, 17000);
+        assertThat(revised.quote().version()).isEqualTo(2);
+        assertThat(revised.quote().rentMinor()).isEqualTo(85000);
+        assertThat(service.readInquiry(ACCOUNT, id).days()).isEqualTo(5);
     }
 
     @Test
@@ -403,6 +442,123 @@ class RentalServiceTest {
     }
 
     @Test
+    void lateConfirmationsUseThePhysicalHandoverAndReturnInsteadOfTheClickTime() {
+        var c = contracted();
+        UUID id = c.rentalOrderId();
+        service.onPaymentConfirmed(c.tradeOrderId(), id);
+        record("handover", id);
+        RentalService later = at(NOW.plusSeconds(90000));
+        RentalOrderView use = later.confirmHandover(ACCOUNT, id);
+        assertThat(use.rentStartedAt()).isEqualTo(NOW_UTC);
+        assertThat(use.handoverRecord().confirmedAt()).isEqualTo(NOW_UTC.plusSeconds(90000));
+        later.recordReturn(MERCHANT, OPERATOR, id, new RentalRecordDraft(NOW_UTC.plusHours(20), "已收回"));
+        var ended = at(NOW.plusSeconds(180000)).confirmReturn(ACCOUNT, id);
+        assertThat(ended.endedAt()).isEqualTo(NOW_UTC.plusHours(20));
+        assertThat(ended.returnRecord().confirmedAt()).isEqualTo(NOW_UTC.plusSeconds(180000));
+    }
+
+    @Test
+    void pickupRequiresTheOriginalCustomerAndMerchantAndALiveTime() {
+        var contract = contracted();
+        var id = contract.rentalOrderId();
+        var when = NOW_UTC.plusHours(1);
+        assertRejected(Error.STATE_INVALID, () -> service.bookPickup(ACCOUNT, id, when, null));
+        service.onPaymentConfirmed(contract.tradeOrderId(), id);
+        record("handover", id);
+        service.confirmHandover(ACCOUNT, id);
+        assertRejected(Error.NOT_FOUND, () -> service.bookPickup(OTHER, id, when, null));
+        assertThatThrownBy(() -> service.bookPickup(ACCOUNT, id, NOW_UTC, null)).isInstanceOf(IllegalArgumentException.class);
+        var appointment = UUID.randomUUID();
+        var row = new RentalReturnMapper.Pickup(
+                id, appointment, NOW_UTC, when, null, NOW_UTC);
+        org.mockito.Mockito.when(returns.appointments(List.of(id))).thenReturn(List.of(row));
+        assertRejected(Error.NOT_FOUND, () -> service.confirmPickup(OTHER_MERCHANT, OPERATOR, id, appointment));
+        assertRejected(Error.STATE_INVALID, () -> at(when.toInstant()).confirmPickup(MERCHANT, OPERATOR, id, appointment));
+        assertThat(notices).isEmpty();
+    }
+
+    @Test
+    void remindersUseBeijingNineAndOnlyCurrentStageEvenAfterRestart() {
+        var c = contracted();
+        var id = c.rentalOrderId();
+        service.onPaymentConfirmed(c.tradeOrderId(), id);
+        record("handover", id);
+        service.confirmHandover(ACCOUNT, id);
+        LocalDate end = service.readOrder(ACCOUNT, id).contract().endDate();
+        var two = end.minusDays(2);
+        var morning = two.atTime(9, 0).toInstant(ZoneOffset.ofHours(8));
+        org.mockito.Mockito.when(returns.due(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(id));
+        org.mockito.Mockito.when(returns.markSent(org.mockito.ArgumentMatchers.eq(id),
+                org.mockito.ArgumentMatchers.eq("TWO_DAYS"), org.mockito.ArgumentMatchers.any())).thenReturn(1, 0);
+        assertThat(at(morning.minusSeconds(1)).sendReturnReminders()).isZero();
+        assertThat(at(morning).sendReturnReminders()).isEqualTo(1);
+        assertThat(at(morning.plusSeconds(60)).sendReturnReminders()).isZero();
+        assertThat(notices).containsExactly("RENTAL_RETURN_TWO_DAYS");
+        assertThat(RentalService.returnPhase(end, two.minusDays(1))).isEqualTo("LATER");
+        assertThat(RentalService.returnPhase(end, two.plusDays(1))).isEqualTo("TOMORROW");
+        assertThat(RentalService.returnPhase(end, end)).isEqualTo("TODAY");
+        assertThat(RentalService.returnPhase(end, end.plusDays(4))).isEqualTo("OVERDUE");
+        record("return", id);
+        assertThat(at(morning.plusSeconds(120)).sendReturnReminders()).isZero();
+    }
+
+    @Test
+    void eachStageNeedsItsOwnVerifiedReceiptAndFullDayWithoutObjection() {
+        var c = contracted();
+        UUID id = c.rentalOrderId();
+        service.onPaymentConfirmed(c.tradeOrderId(), id);
+        record("handover", id);
+        assertThat(at(NOW.plusSeconds(200000)).confirmDue(id)).isFalse();
+        var first = service.recordHandover(MERCHANT, OPERATOR, id, new RentalRecordDraft(NOW_UTC, "签收", "图片",
+                service.readOrder(ACCOUNT, id).handoverRecord().revision())).handoverRecord();
+        assertThat(at(NOW.plusSeconds(86400)).confirmDue(id)).isFalse();
+        assertRejected(Error.FORBIDDEN, () -> service.review(OPERATOR, id, first.revision(), "VERIFY", "本人上传"));
+        assertRejected(Error.NOT_FOUND, () -> service.proof(id, first.revision(), OTHER, null, false));
+        service.review(OTHER, id, first.revision(), "VERIFY", "签收单核验通过");
+        assertThat(at(NOW.plusSeconds(86399)).confirmDue(id)).isFalse();
+        var later = at(NOW.plusSeconds(86400));
+        assertThat(later.dueRecords()).containsExactly(id);
+        assertThat(later.confirmDue(id)).isTrue();
+        assertThat(later.confirmDue(id)).isFalse();
+        assertThat(later.readOrder(ACCOUNT, id).rentStartedAt()).isEqualTo(NOW_UTC);
+        assertThat(later.readOrder(ACCOUNT, id).handoverRecord().confirmedVia()).isEqualTo("AUTO");
+        var received = later.recordReturn(MERCHANT, OPERATOR, id,
+                new RentalRecordDraft(NOW_UTC.plusHours(20), "归还", "新图", null)).returnRecord();
+        later.review(OTHER, id, received.revision(), "VERIFY", "归还单核验通过");
+        assertThat(at(NOW.plusSeconds(172799)).confirmDue(id)).isFalse();
+        assertThat(at(NOW.plusSeconds(172800)).confirmDue(id)).isTrue();
+        assertThat(later.readOrder(ACCOUNT, id).endedAt()).isEqualTo(NOW_UTC.plusHours(20));
+        assertThat(later.readOrder(ACCOUNT, id).returnRecord().confirmedVia()).isEqualTo("AUTO");
+    }
+
+    @Test
+    void disputesFreezeTheVersionAndAReplacementRestartsTheClock() {
+        var c = contracted();
+        UUID id = c.rentalOrderId();
+        service.onPaymentConfirmed(c.tradeOrderId(), id);
+        var r = service.recordHandover(MERCHANT, OPERATOR, id, new RentalRecordDraft(null, "原始", "图片", null)).handoverRecord();
+        service.review(OTHER, id, r.revision(), "VERIFY", "已核实");
+        assertRejected(Error.NOT_FOUND, () -> service.objectToRecord(OTHER, id, r.revision(), "不是本人"));
+        assertThat(service.objectToRecord(ACCOUNT, id, r.revision(), "缺一块电池").handoverConfirmable()).isFalse();
+        assertRejected(Error.STATE_INVALID, () -> record("handover", id));
+        assertRejected(Error.STATE_INVALID, () -> service.confirmByCustomer(ACCOUNT, id, r.revision(), false));
+        var later = at(NOW.plusSeconds(86400));
+        assertThat(later.confirmDue(id)).isFalse();
+        assertThat(later.reviewQueue(1, 10).items().getFirst().record().objection()).isEqualTo("缺一块电池");
+        later.review(OTHER, id, r.revision(), "CORRECT", "补齐电池");
+        var updated = later.recordHandover(MERCHANT, OPERATOR, id,
+                new RentalRecordDraft(null, "补齐", "新图片", r.revision())).handoverRecord();
+        assertThat(updated.autoConfirmAt()).isEqualTo(NOW_UTC.plusHours(48));
+        assertRejected(Error.VERSION_CONFLICT, () -> later.confirmByCustomer(ACCOUNT, id, r.revision(), false));
+        later.review(OTHER, id, updated.revision(), "VERIFY", "已核实");
+        assertThat(later.confirmDue(id)).isFalse();
+        later.objectToRecord(ACCOUNT, id, updated.revision(), "请核对时间");
+        var result = later.review(OTHER, id, updated.revision(), "CONFIRM", "核对签收日期及双方意见，时间一致");
+        assertThat(result.confirmedVia()).isEqualTo("OPERATOR");
+        assertThat(later.readOrder(ACCOUNT, id).status()).isEqualTo(RentalOrderStatus.IN_USE);
+    }
+
+    @Test
     void recordsAreValidated() {
         RentalConfirmationView c = contracted();
         service.onPaymentConfirmed(c.tradeOrderId(), c.rentalOrderId());
@@ -555,11 +711,16 @@ class RentalServiceTest {
 
     /** 合同编号计数器：换时间另起的服务也接着编，像真实库里一样不重号。 */
     private final int[] next = {0};
+    private final java.util.Map<UUID, String> proofImages = new java.util.HashMap<>();
 
     private RentalService at(Instant instant) {
         return new RentalService(mapper, offers, new FakeAddresses(), payments,
                 ids -> ids.stream().filter(reviewedMerchants::contains).collect(java.util.stream.Collectors.toSet()),
-                Clock.fixed(instant, ZoneOffset.UTC), () -> String.format("RC20261119%06d", ++next[0]));
+                Clock.fixed(instant, ZoneOffset.UTC), () -> String.format("RC20261119%06d", ++next[0]),
+                new RentalPorts.Proofs() {
+                    public void save(UUID revision, String data) { proofImages.put(revision, data); }
+                    public String read(UUID revision) { return proofImages.get(revision); }
+                }, returns, (account, id, code, key, title, body, at) -> notices.add(code));
     }
 
     private RentalInquiryCreated submit(UUID key, RentalInquiryDraft draft) {
@@ -1108,14 +1269,14 @@ class RentalServiceTest {
         }
 
         @Override
-        public int moveOrder(UUID orderId, String fromStatus, String toStatus, OffsetDateTime at) {
+        public int moveOrder(UUID orderId, String fromStatus, String toStatus, OffsetDateTime occurredAt, OffsetDateTime at) {
             return moveOrder(orderId, Set.of(fromStatus), o -> {
                 o.status = toStatus;
                 if (toStatus.equals("IN_USE")) {
-                    o.startedAt = at;
+                    o.startedAt = occurredAt;
                 }
                 if (toStatus.equals("ENDED")) {
-                    o.endedAt = at;
+                    o.endedAt = occurredAt;
                 }
             }, at);
         }
@@ -1138,6 +1299,7 @@ class RentalServiceTest {
 
         @Override
         public int saveRecord(UUID orderId, String kind, OffsetDateTime occurredAt, String note, UUID recordedBy,
+                              UUID revision, boolean hasProof,
                               OffsetDateTime at) {
             Rec existing = records.stream().filter(r -> r.orderId.equals(orderId) && r.kind.equals(kind))
                     .findFirst().orElse(null);
@@ -1152,14 +1314,21 @@ class RentalServiceTest {
             existing.occurredAt = occurredAt;
             existing.note = note;
             existing.recordedAt = at;
+            existing.revision = revision;
+            existing.hasProof = hasProof;
+            existing.state = hasProof ? "PENDING" : "NONE";
+            existing.noteOfReview = null;
+            existing.objection = null;
+            existing.recordedBy = recordedBy;
             return 1;
         }
 
         @Override
-        public int confirmRecord(UUID orderId, String kind, UUID confirmedBy, OffsetDateTime at) {
+        public int confirmRecord(UUID orderId, String kind, UUID confirmedBy, String via, OffsetDateTime at) {
             for (Rec r : records) {
                 if (r.orderId.equals(orderId) && r.kind.equals(kind) && r.confirmedAt == null) {
                     r.confirmedAt = at;
+                    r.via = via;
                     return 1;
                 }
             }
@@ -1170,7 +1339,8 @@ class RentalServiceTest {
         public List<RecordRow> findRecords(List<UUID> orderIds) {
             requireIds(orderIds);
             return records.stream().filter(r -> orderIds.contains(r.orderId))
-                    .map(r -> new RecordRow(r.orderId, r.kind, r.occurredAt, r.note, r.recordedAt, r.confirmedAt))
+                    .map(r -> new RecordRow(r.orderId, r.kind, r.occurredAt, r.note, r.recordedAt, r.confirmedAt,
+                            r.revision, r.hasProof, r.state, r.objection, r.noteOfReview, r.via, r.recordedBy))
                     .toList();
         }
 
@@ -1181,7 +1351,7 @@ class RentalServiceTest {
                     "HANDOVER_RECORDED", "HANDOVER_CONFIRMED", "RETURN_RECORDED", "RETURN_CONFIRMED", "CANCELLED",
                     "CONFIRMED");
             Set<String> withoutActor = Set.of("CLOSED_NO_QUOTE", "QUOTE_EXPIRED", "PAYMENT_CONFIRMED",
-                    "PAYMENT_CLOSED", "LATE_PAYMENT_REFUSED", "QUOTE_REOPENED");
+                    "PAYMENT_CLOSED", "LATE_PAYMENT_REFUSED", "QUOTE_REOPENED", "HANDOVER_CONFIRMED", "RETURN_CONFIRMED");
             if (withOrder.contains(eventType) != (orderId != null)
                     || (actorId == null && !withoutActor.contains(eventType))) {
                 throw new IllegalStateException("rental_event check " + eventType);
@@ -1236,7 +1406,42 @@ class RentalServiceTest {
             int version;
         }
 
+        public OrderRow reviewOrder(UUID id) {
+            return order(id) == null ? null : orderRow(order(id));
+        }
+
+        public int reviewRecord(UUID id, UUID revision, String state, String reason, String note, UUID reviewer, OffsetDateTime at) {
+            for (Rec r : records) {
+                if (r.orderId.equals(id) && revision.equals(r.revision) && r.confirmedAt == null) {
+                    r.state = state;
+                    r.objection = reason;
+                    r.noteOfReview = note;
+                    return 1;
+                }
+            }
+            return 0;
+        }
+
+        public long countReviews() { return reviewQueue(100, 0).size(); }
+
+        public List<UUID> reviewQueue(int limit, int offset) {
+            return records.stream().filter(r -> r.confirmedAt == null && Set.of("PENDING", "DISPUTED").contains(r.state))
+                    .map(r -> r.orderId).skip(offset).limit(limit).toList();
+        }
+
+        public List<UUID> dueRecords(OffsetDateTime cutoff, int limit) {
+            return records.stream().filter(r -> r.confirmedAt == null && "VERIFIED".equals(r.state)
+                    && !r.recordedAt.isAfter(cutoff)).map(r -> r.orderId).limit(limit).toList();
+        }
+
         static final class Rec {
+            UUID revision;
+            UUID recordedBy;
+            boolean hasProof;
+            String state;
+            String objection;
+            String noteOfReview;
+            String via;
             UUID orderId;
             String kind;
             OffsetDateTime occurredAt;

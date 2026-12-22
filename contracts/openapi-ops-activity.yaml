@@ -34,7 +34,7 @@ info:
       organizer、至少一个没取消、在售、报名还没截止的场次 sessions。详情里的 publishMissing 是现在还差的，页面可以先提示。
       已上线的活动改完也不能缺前四项（场次另外管）。已经上线再上线、没上线就下线等 409 OPS_ACTIVITY_STATUS_CONFLICT。
     - 下线（PUBLISHED → OFFLINE）后 App 列表和详情都看不到，已有报名照常（能取消、退款、核销）。
-    - 当活动处于草稿（DRAFT）或已下线（OFFLINE），且没有未完结报名、有效候补或关联课程/内容时，deletable 为 true。删除后读取返回 404。不满足删除条件返回 409 OPS_ACTIVITY_STATUS_CONFLICT。
+    - 当活动处于草稿（DRAFT）或已下线（OFFLINE），且没有未完结报名、有效候补或关联内容时，deletable 为 true。删除后读取返回 404。不满足删除条件返回 409 OPS_ACTIVITY_STATUS_CONFLICT。
     - 有待付款或已确认的报名后（hasEnrollments），收费方式、主办机构、城市不能改：409 OPS_ACTIVITY_HAS_ENROLLMENTS；
       单价能改，只影响以后的报名。
 

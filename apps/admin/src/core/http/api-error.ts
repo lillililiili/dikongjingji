@@ -124,7 +124,7 @@ const MESSAGES: Record<string, string> = {
   OPS_INSPECTION_SERVICE_NOT_DELETABLE: '请先下架服务，并确认没有进行中的预约、服务单或内容引用后再删除',
   OPS_PRO_SERVICE_NOT_DELETABLE: '请先下架服务，并确认没有进行中的服务订单或内容引用后再删除',
   // 课程（openapi-ops-course.yaml）
-  OPS_COURSE_STATUS_CONFLICT: '课程现在的状态不能这样操作（已经上架、没有上架，或线下班没有目录），请刷新后再看',
+  OPS_COURSE_STATUS_CONFLICT: '课程状态已变化，请刷新后再试',
   OPS_COURSE_NOT_DELETABLE: '请先下架课程，并确认没有未到期学习中的学员或上线中的试听入口后再删除',
   OPS_COURSE_ORGANIZATION_NOT_QUALIFIED: '开课机构的资质还没审核通过，暂时不能上架；请先在“机构与资质”里审核',
   OPS_COURSE_ORGANIZATION_UNKNOWN: '开课机构不存在、已停用，或不是服务商、平台机构',

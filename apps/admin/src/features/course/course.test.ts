@@ -21,14 +21,12 @@ import {
   outlineRequestOf,
   parseDuration,
   unlistWarning,
-  type CourseCreateForm,
   type CourseForm,
   type OpsCourse,
 } from './course-api'
 import { courseProblems, courseRules, createRules, includeProblem, outlineProblems, specProblem } from './course-rules'
 
 const ORG = 'a1000000-0000-4000-8000-000000000001'
-const ACTIVITY = 'b1000000-0000-4000-8000-000000000001'
 const PRODUCT = 'c1000000-0000-4000-8000-000000000001'
 const EXPERIENCE = 'd1000000-0000-4000-8000-000000000001'
 
@@ -75,8 +73,7 @@ function onlineCourse(overrides: Partial<OpsCourse> = {}): OpsCourse {
     intro: ['第一段'],
     experienceItemId: EXPERIENCE,
     bundledProductIds: [PRODUCT],
-    activityId: null,
-    scheduleLabel: null,
+    bundledProducts: [{ productId: PRODUCT, name: '编程小车套装' }],
     sortOrder: 10,
     chapters: [{
       chapterId: 'f1000000-0000-4000-8000-000000000001',
@@ -103,13 +100,9 @@ function rulesOf(rules: FormRules, field: string): FormItemRule[] {
 }
 
 describe('新建课程的请求体', () => {
-  it('线上课不带活动；线下班带活动', () => {
-    const online = createRequestOf({ ...emptyCreateForm(), title: '  航拍入门 ', organizationId: ORG, activityId: ACTIVITY })
-    expect(online).toEqual({ mode: 'ONLINE', topic: 'DRONE', title: '航拍入门', organizationId: ORG, activityId: null })
-
-    const offline = createRequestOf({ mode: 'OFFLINE', topic: 'ROBOT', title: '周末机器人班', organizationId: ORG, activityId: ACTIVITY })
-    expect(offline.activityId).toBe(ACTIVITY)
-    expect(offline.mode).toBe('OFFLINE')
+  it('新建默认为录播课，不提供活动绑定', () => {
+    const form = { ...emptyCreateForm(), title: '  机器人入门 ', organizationId: ORG }
+    expect(createRequestOf(form)).toEqual({ mode: 'ONLINE', topic: 'DRONE', title: '机器人入门', organizationId: ORG })
   })
 })
 
@@ -120,13 +113,13 @@ describe('基本资料：表单 ↔ 请求体（金额元 ↔ 分）', () => {
     expect(form.priceYuan).toBe('199.9')
     expect(form.includes).toEqual([{ name: '课程视频', quantity: '12' }])
 
-    const request = courseRequestOf('ONLINE', form, course.version)
+    const request = courseRequestOf(form, course.version)
     expect(request.priceAmountMinor).toBe(19990)
     expect(request.includes).toEqual([{ name: '课程视频', quantity: 12 }])
     expect(request.version).toBe(4)
-    expect(request.activityId).toBeNull()
-    expect(request.scheduleLabel).toBeNull()
-    expect(request.bundledProductIds).toEqual([PRODUCT])
+    expect(request).not.toHaveProperty('activityId')
+    expect(request).not.toHaveProperty('scheduleLabel')
+    expect(request).not.toHaveProperty('bundledProductIds')
     expect(request.experienceItemId).toBe(EXPERIENCE)
   })
 
@@ -141,7 +134,7 @@ describe('基本资料：表单 ↔ 请求体（金额元 ↔ 分）', () => {
       intro: ['  第一段 ', '', '   '],
       validityDays: null,
     }
-    const request = courseRequestOf('ONLINE', form, 0)
+    const request = courseRequestOf(form, 0)
     expect(request.priceAmountMinor).toBeNull()
     expect(request.subtitle).toBeNull()
     expect(request.experienceItemId).toBeNull()
@@ -150,32 +143,8 @@ describe('基本资料：表单 ↔ 请求体（金额元 ↔ 分）', () => {
     expect(request.intro).toEqual(['第一段'])
     expect(request.validityDays).toBeNull()
 
-    expect(courseRequestOf('ONLINE', { ...form, priceYuan: '0.01' }, 0).priceAmountMinor).toBe(1)
-    expect(courseRequestOf('ONLINE', { ...form, priceYuan: '19.9' }, 0).priceAmountMinor).toBe(1990)
-  })
-
-  it('线下班只带标题、子类目、机构、封面、活动、卡片文字和排序，线上课专有的都清空', () => {
-    const form: CourseForm = { ...courseFormOf(onlineCourse()), activityId: ACTIVITY, scheduleLabel: ' 8 次课 ' }
-    const request = courseRequestOf('OFFLINE', form, 2)
-    expect(request).toMatchObject({
-      version: 2,
-      title: '无人机航拍入门',
-      organizationId: ORG,
-      coverUrl: 'https://cdn.example.com/cover.jpg',
-      activityId: ACTIVITY,
-      scheduleLabel: '8 次课',
-      sortOrder: 10,
-      subtitle: null,
-      galleryUrls: [],
-      priceAmountMinor: null,
-      validityDays: null,
-      instructorName: null,
-      includes: [],
-      extraSpecs: [],
-      intro: [],
-      experienceItemId: null,
-      bundledProductIds: [],
-    })
+    expect(courseRequestOf({ ...form, priceYuan: '0.01' }, 0).priceAmountMinor).toBe(1)
+    expect(courseRequestOf({ ...form, priceYuan: '19.9' }, 0).priceAmountMinor).toBe(1990)
   })
 })
 
@@ -251,9 +220,9 @@ describe('接口请求形状', () => {
     const api = createCourseApi(http)
     const course = onlineCourse()
 
-    await api.list({ keyword: ' 航拍 ', mode: 'ONLINE', topic: '', status: 'LISTED' }, 2, 20)
+    await api.list({ keyword: ' 航拍 ', topic: '', status: 'LISTED' }, 2, 20)
     await api.detail(course.courseId)
-    await api.create({ mode: 'OFFLINE', topic: 'ROBOT', title: '周末班', organizationId: ORG, activityId: ACTIVITY })
+    await api.create({ topic: 'ROBOT', title: '机械臂入门', organizationId: ORG })
     await api.update(course, { ...courseFormOf(course), priceYuan: '299' })
     await api.saveOutline(course.courseId, outlineFormOf(course.chapters), course.version)
     await api.publish(course.courseId, 4)
@@ -262,10 +231,10 @@ describe('接口请求形状', () => {
 
     const one = `/api/v1/ops/courses/${course.courseId}`
     expect(calls[0]).toEqual({ method: 'GET', path: '/api/v1/ops/courses',
-      query: { keyword: '航拍', mode: 'ONLINE', topic: '', status: 'LISTED', page: 2, size: 20 } })
+      query: { keyword: '航拍', topic: '', status: 'LISTED', page: 2, size: 20 } })
     expect(calls[1]).toEqual({ method: 'GET', path: one, query: undefined })
     expect(calls[2]).toEqual({ method: 'POST', path: '/api/v1/ops/courses',
-      body: { mode: 'OFFLINE', topic: 'ROBOT', title: '周末班', organizationId: ORG, activityId: ACTIVITY } })
+      body: { mode: 'ONLINE', topic: 'ROBOT', title: '机械臂入门', organizationId: ORG } })
     expect(calls[3]!.method).toBe('PUT')
     expect(calls[3]!.path).toBe(one)
     expect(calls[3]!.body).toMatchObject({ version: 4, priceAmountMinor: 29900, organizationId: ORG })
@@ -280,7 +249,7 @@ describe('接口请求形状', () => {
 
 describe('表单规则', () => {
   it('价格可空；填了要是 0.01–100000 元、最多两位小数', async () => {
-    const rules = rulesOf(courseRules('ONLINE'), 'priceYuan')
+    const rules = rulesOf(courseRules(), 'priceYuan')
     expect(await firstError(rules, '')).toBeNull()
     expect(await firstError(rules, '199.9')).toBeNull()
     expect(await firstError(rules, '100000')).toBeNull()
@@ -291,7 +260,7 @@ describe('表单规则', () => {
   })
 
   it('试听入口要是 UUID；封面只收 https', async () => {
-    const rules = courseRules('ONLINE')
+    const rules = courseRules()
     expect(await firstError(rulesOf(rules, 'experienceItemId'), '')).toBeNull()
     expect(await firstError(rulesOf(rules, 'experienceItemId'), EXPERIENCE)).toBeNull()
     expect(await firstError(rulesOf(rules, 'experienceItemId'), 'abc')).toContain('UUID')
@@ -311,33 +280,25 @@ describe('表单规则', () => {
     expect(specProblem([{ label: '一二三四五六七八九', value: '线上' }])).toBe('参数补充第 1 行名称最多 8 个字')
   })
 
-  it('图集和附带商品不能重复', () => {
+  it('编辑课程不再提交赠课关联', () => {
     const form = courseFormOf(onlineCourse())
-    expect(courseProblems('ONLINE', form)).toEqual([])
-    expect(courseProblems('ONLINE', { ...form, bundledProductIds: [PRODUCT, PRODUCT] })).toEqual(['附带商品里有重复的商品'])
-    expect(courseProblems('OFFLINE', { ...form, bundledProductIds: [PRODUCT, PRODUCT] })).toEqual([])
+    expect(courseProblems(form)).toEqual([])
+    expect(form).not.toHaveProperty('bundledProductIds')
   })
 
-  it('新建线下班要选活动；线下班资料里活动必填，卡片文字 ≤12 字', async () => {
-    const form: CourseCreateForm = { ...emptyCreateForm(), mode: 'OFFLINE' }
-    const rules = createRules(() => form)
-    expect(await firstError(rulesOf(rules, 'activityId'), '')).toBe('线下班要选挂靠的活动')
-    expect(await firstError(rulesOf(rules, 'activityId'), ACTIVITY)).toBeNull()
-    form.mode = 'ONLINE'
-    expect(await firstError(rulesOf(rules, 'activityId'), '')).toBeNull()
+  it('新建和编辑仅校验录播课资料', async () => {
+    const rules = createRules()
+    expect(rules).not.toHaveProperty('mode')
+    expect(rules).not.toHaveProperty('activityId')
     expect(await firstError(rulesOf(rules, 'organizationId'), '')).toBe('请填写开课机构')
-
-    const offline = courseRules('OFFLINE')
-    expect(await firstError(rulesOf(offline, 'activityId'), '')).toBe('请填写挂靠的活动')
-    expect(await firstError(rulesOf(offline, 'scheduleLabel'), '一二三四五六七八九十一二三')).toBe('卡片文字最多 12 个字')
-    expect(offline.priceYuan).toBeUndefined()
+    expect(courseRules()).not.toHaveProperty('scheduleLabel')
   })
 })
 
 describe('上架还差什么', () => {
   it('listMissing 翻成中文，没登记的键原样显示', () => {
-    expect(listMissingText(['coverUrl', 'lessons', 'videos', 'sale', 'merchantAccount', 'scheduleLabel', 'activity']))
-      .toBe('封面、至少一节课时、每节课时都有视频、单独出售或附带于商品、开课机构登记在线收款账户、卡片文字、挂靠的活动')
+    expect(listMissingText(['coverUrl', 'lessons', 'videos', 'sale', 'merchantAccount']))
+      .toBe('封面、至少一节课时、每节课时都有视频、单独出售或附带于商品、开课机构登记在线收款账户')
     expect(listMissingText(['coverUrl', 'somethingNew'])).toBe('封面、somethingNew')
   })
 

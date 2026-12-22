@@ -13,6 +13,7 @@ import {
 import type { MessageTarget } from '../../features/message/domain/message'
 import { buildNoticeDetailUrl } from '../../features/message/navigation/message-routes'
 import { buildSupportChatUrl } from '../../features/support/navigation/support-routes'
+import { buildRentalOrderUrl } from '../../features/rental/navigation/rental-routes'
 import { buildGoodsOrderUrl } from '../../features/trade/navigation/trade-routes'
 
 // A notification only carries stable ids; the shell turns its target into a route, so the message
@@ -30,6 +31,7 @@ export function messageTargetUrl(target: MessageTarget | null): string | null {
     case 'INSPECTION_DELIVERY': return subId ? buildInspectionDeliveryUrl(id, subId) : buildInspectionFulfillmentUrl(id)
     case 'INSPECTION_FULFILLMENT': return buildInspectionFulfillmentUrl(id)
     // R6-5 交易物流: shipped, ready for pickup, refunded — the goods order shows which.
+    case 'RENTAL_ORDER': return buildRentalOrderUrl(id)
     case 'TRADE_ORDER': return buildGoodsOrderUrl(id)
     // R6-5 活动提醒: a sign-up's tickets, a paid sign-up's order (refunds), a venue booking.
     case 'ACTIVITY_ENROLLMENT': return buildActivityTicketUrl(id)

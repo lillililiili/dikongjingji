@@ -33,6 +33,12 @@ final class TradeCompletionEvents {
         return new TradeCompletionEvents(null, List::of);
     }
 
+    void placed(UUID orderId) {
+        for (TradeOrderCompletionListener listener : listenerLookup.get()) {
+            listener.onPlaced(orderId);
+        }
+    }
+
     /** 商城订单全额退完了：告诉监听者收回随订单给出的东西（S5-5 的赠课）。 */
     void fullyRefunded(UUID orderId, Instant at) {
         List<TradeOrderCompletionListener> listeners = listenerLookup.get();

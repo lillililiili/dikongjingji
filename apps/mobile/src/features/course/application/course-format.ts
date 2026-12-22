@@ -6,6 +6,7 @@ import type {
   CourseEnrollment,
   CourseEnrollmentStatus,
   CourseLessonState,
+  CourseMine,
   CoursePrice,
   CourseRefundBlock,
   CourseRefundStatus,
@@ -22,41 +23,53 @@ export const COURSE_TOPIC_LABELS: Record<CourseTopic, string> = {
   CERTIFICATE: '考证',
 }
 
-// One account per purchase: the only 规格 phase one sells (family accounts are not in phase one).
-export const COURSE_OPTION_NAME = '单人账号'
+export const COURSE_REFUND_NOTE = '支付后 7 天内，未开始学习付费课时，可在学习页申请全额退款。'
 
 export function formatCourseAmount(amountMinor: number): string {
-  const yuan = amountMinor / 100
-  const amount = Number.isInteger(yuan)
-    ? yuan.toLocaleString('zh-CN')
-    : yuan.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  return `¥${amount}`
+  // Some App WebViews ignore minimumFractionDigits in toLocaleString.
+  const [yuan, cents] = (amountMinor / 100).toFixed(2).split('.')
+  return `¥${Number(yuan).toLocaleString('zh-CN')}${cents === '00' ? '' : '.' + cents}`
 }
 
-/** ¥199、免费、价格面议. */
 export function formatCoursePrice(price: CoursePrice | null): string {
-  if (!price) return '随商品附带'
-  if (price.mode === 'FIXED' && price.amountMinor !== null) return formatCourseAmount(price.amountMinor)
-  return price.mode === 'FREE' ? '免费' : '价格面议'
+  return price ? formatCourseAmount(price.amountMinor) : '随商品附带'
 }
 
-/** The grey words after the price on a card: “12 课时” or the class's “8 次课”. */
 export function courseCardUnit(card: CourseCard): string {
-  if (card.mode === 'ONLINE') return card.lessonCount ? `${card.lessonCount} 课时` : ''
-  return card.scheduleLabel ?? ''
+  return card.lessonCount ? `${card.lessonCount} 课时` : ''
 }
 
-/** The corner badge: 线上, or “东营开班” with the city's name. */
-export function courseCardBadge(card: CourseCard, cityName: string | null): { text: string; online: boolean } {
-  if (card.mode === 'ONLINE') return { text: '线上', online: true }
-  // The board writes 东营开班, without the 市 of the city's full name.
-  const shortName = cityName?.trim().replace(/市$/, '') || '本地'
-  return { text: `${shortName}开班`, online: false }
+export function courseAccountAction(mine: CourseMine | null) {
+  if (mine?.status === 'ACTIVE' && mine.enrollmentId) {
+    return { kind: 'learn', id: mine.enrollmentId, text: '去学习' } as const
+  }
+  if (mine?.status === 'PENDING_PAYMENT' && mine.tradeOrderId) {
+    return { kind: 'pay', id: mine.tradeOrderId, text: '继续支付' } as const
+  }
+  return null
 }
 
-/** The card's button: 立即报名, or 联系询价 for a class priced on request. */
-export function courseCardAction(card: CourseCard): { text: string; inquiry: boolean } {
-  return card.price.mode === 'INQUIRY' ? { text: '联系询价', inquiry: true } : { text: '立即报名', inquiry: false }
+/** Labels only. Enrollment and playback permissions are still determined by the server. */
+type LearningSummary = Pick<CourseEnrollment, 'status' | 'source' | 'lessonCount' | 'completedCount'>
+  & Partial<Pick<CourseEnrollment, 'resume' | 'chapters'>>
+
+export function courseAccessLabel(course: Pick<CourseEnrollment, 'status' | 'source'>): string {
+  if (course.status !== 'ACTIVE') return COURSE_STATUS_LABELS[course.status]
+  return course.source === 'BUNDLE' ? '商品赠课' : '已购课程'
+}
+
+export function hasLearningProgress(course: LearningSummary): boolean {
+  return course.completedCount > 0
+    || (course.resume?.no ?? 1) > 1
+    || Boolean(course.chapters?.some((chapter) => chapter.lessons.some((lesson) => lesson.state !== 'NOT_STARTED')))
+}
+
+export function courseLearningAction(course: LearningSummary): string {
+  if (course.status === 'PENDING_PAYMENT') return '继续支付'
+  if (course.status !== 'ACTIVE') return '查看'
+  if (course.lessonCount > 0 && course.completedCount >= course.lessonCount) return '回看'
+  if (hasLearningProgress(course)) return '继续学习'
+  return course.source === 'BUNDLE' ? '去学习' : '开始学习'
 }
 
 export function formatMinutes(seconds: number): string {
@@ -65,33 +78,35 @@ export function formatMinutes(seconds: number): string {
 
 /** “约 12 分钟” for one lesson, the board's 课时 line. */
 export function formatLessonLength(seconds: number): string {
-  return `约 ${formatMinutes(seconds)}`
+  return seconds < 60 ? `${seconds} 秒` : `约 ${formatMinutes(seconds)}`
 }
 
-export function averageLessonMinutes(detail: Pick<CourseDetail, 'lessonCount' | 'totalDurationSeconds'>): number {
-  return detail.lessonCount > 0 ? Math.max(1, Math.round(detail.totalDurationSeconds / detail.lessonCount / 60)) : 0
+export function averageLessonLength(lessonCount: number, totalDurationSeconds: number): string {
+  if (!lessonCount || !totalDurationSeconds) return ''
+  const seconds = Math.round(totalDurationSeconds / lessonCount)
+  return seconds < 60 ? `${seconds} 秒` : formatMinutes(seconds)
 }
 
 export function formatValidity(validityDays: number | null): string {
   return validityDays ? `${validityDays} 天` : '长期有效'
 }
 
-/** The line next to the price: 线上 · 12 课时 · 随时学. */
+/** A course can be sold separately, bundled with a product, or both. */
 export function courseSummaryLine(detail: CourseDetail): string {
-  return `线上 · ${detail.lessonCount} 课时 · 随时学`
+  return `录播课 · 共 ${detail.lessonCount} 课时 · ${detail.validityDays ? `有效期 ${detail.validityDays} 天` : '长期有效'}`
 }
 
-/** The first-screen row where goods say how they ship: a course opens right away. */
 export function courseOpeningLine(detail: CourseDetail): string {
-  return ['线上课', '购买后立即开通', detail.validityDays ? `${detail.validityDays} 天有效` : '长期有效'].join(' · ')
+  if (!detail.price) return '商品订单完成后开通'
+  return detail.purchasable ? '支付后立即开通' : '暂未开放购买'
 }
 
 /** 参数: what the server knows as fields first, then the course's own extra rows. */
 export function courseSpecRows(detail: CourseDetail): { label: string; value: string }[] {
-  const minutes = averageLessonMinutes(detail)
+  const length = averageLessonLength(detail.lessonCount, detail.totalDurationSeconds)
   return [
     { label: '形式', value: '录播 · 线上' },
-    { label: '课时', value: minutes ? `${detail.lessonCount} 节 · 每节约 ${minutes} 分钟` : `${detail.lessonCount} 节` },
+    { label: '课时', value: length ? `${detail.lessonCount} 节 · 每节约 ${length}` : `${detail.lessonCount} 节` },
     ...(detail.ageNote ? [{ label: '适合', value: detail.ageNote }] : []),
     { label: '有效期', value: formatValidity(detail.validityDays) },
     ...(detail.instructor ? [{ label: '讲师', value: [detail.instructor.name, detail.instructor.title].filter(Boolean).join(' · ') }] : []),
@@ -123,7 +138,7 @@ export const REFUND_STATUS_LABELS: Record<CourseRefundStatus, string> = {
 
 /** Why the course cannot be refunded online, in the learning page's words. */
 export const REFUND_BLOCK_TEXTS: Record<CourseRefundBlock, string> = {
-  BUNDLED: '随商品附带的课程，退款随商品订单规则处理，入口在订单详情',
+  BUNDLED: '赠课随原商品订单处理售后，不能单独退款。',
   NOT_ACTIVE: '课程没有开通，不能退款',
   STARTED: '已开始学习付费课时，不能在线退款；如有问题请联系客服',
   WINDOW_PASSED: '付款已超过 7 天，不能在线退款；如有问题请联系客服',

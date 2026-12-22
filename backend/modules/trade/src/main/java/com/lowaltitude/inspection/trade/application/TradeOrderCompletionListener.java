@@ -11,6 +11,10 @@ import java.util.UUID;
  */
 public interface TradeOrderCompletionListener {
 
+    /** 新商城订单写完明细后，在下单事务内固化权益。写入失败必须回滚订单。 */
+    default void onPlaced(UUID orderId) {
+    }
+
     void onCompleted(CompletedOrder order);
 
     /**

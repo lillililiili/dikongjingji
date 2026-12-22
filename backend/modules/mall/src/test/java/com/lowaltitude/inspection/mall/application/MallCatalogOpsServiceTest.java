@@ -101,7 +101,7 @@ class MallCatalogOpsServiceTest {
 
     private static MallCatalogOpsService.OfferDraft draft(Long price, String unit, boolean express, String pickup) {
         return new MallCatalogOpsService.OfferDraft(SKU, MERCHANT, "FACTORY_DIRECT", "370500", price, unit, 12, express,
-                0L, pickup, null, null, null, "INQUIRY");
+                0L, pickup, null, null, null, "INQUIRY", null);
     }
 
     private static void assertRejected(Runnable call, Error error) {
@@ -171,6 +171,7 @@ class MallCatalogOpsServiceTest {
         when(mapper.softDeleteOffer(OFFER, 2, AT)).thenReturn(0, 1);
         assertRejected(() -> service.deleteOffer(PRODUCT, OFFER, 2, OPERATOR), Error.OFFER_NOT_DELETABLE);
         service.deleteOffer(PRODUCT, OFFER, 2, OPERATOR);
+        verify(mapper).clearGifts(OFFER);
         verify(mapper).insertOperation(eq(PRODUCT), eq("OFFER_DELETE"), anyString(), eq(OPERATOR.accountId()),
                 anyString(), eq(AT));
 
@@ -211,6 +212,7 @@ class MallCatalogOpsServiceTest {
         given(product("BUY", "DRAFT", "一句话"), List.of(sku("ACTIVE")), List.of(offer("DISABLED", 129900L, "ITEM")));
         service.changeOfferStatus(PRODUCT, OFFER, "ACTIVATE", 2, OPERATOR);
         verify(mapper).updateOfferStatus(OFFER, "ACTIVE", 2, AT);
+        verify(mapper, never()).clearGifts(any());
     }
 
     // ---- 供给 ----
@@ -225,10 +227,10 @@ class MallCatalogOpsServiceTest {
         assertThatThrownBy(() -> service.createOffer(PRODUCT, key, draft(100L, "ITEM", false, " "), OPERATOR))
                 .isInstanceOf(IllegalArgumentException.class);
         assertRejected(() -> service.createOffer(PRODUCT, key, new MallCatalogOpsService.OfferDraft(SKU, MERCHANT,
-                "FACTORY_DIRECT", "999999", 100L, "ITEM", null, true, 0L, null, null, null, null, "INQUIRY"), OPERATOR),
+                "FACTORY_DIRECT", "999999", 100L, "ITEM", null, true, 0L, null, null, null, null, "INQUIRY", null), OPERATOR),
                 Error.CITY_UNKNOWN);
         assertRejected(() -> service.createOffer(PRODUCT, key, new MallCatalogOpsService.OfferDraft(SKU,
-                UUID.randomUUID(), "FACTORY_DIRECT", null, 100L, "ITEM", null, true, 0L, null, null, null, null, "INQUIRY"),
+                UUID.randomUUID(), "FACTORY_DIRECT", null, 100L, "ITEM", null, true, 0L, null, null, null, null, "INQUIRY", null),
                 OPERATOR), Error.MERCHANT_UNKNOWN);
 
         given(product("INQUIRY", "DRAFT", null), List.of(sku("ACTIVE")), List.of());
@@ -260,7 +262,7 @@ class MallCatalogOpsServiceTest {
                 "DRAFT", AT, AT, 3, UUID.randomUUID(), MERCHANT, "示例机器人商家", true);
         given(merchantOwned, List.of(sku("ACTIVE")), List.of());
         assertRejected(() -> service.createOffer(PRODUCT, UUID.randomUUID(), new MallCatalogOpsService.OfferDraft(
-                SKU, otherMerchant, "LOCAL_STORE", "370500", 129900L, "ITEM", 5, true, 0L, null, null, null, null, "INQUIRY"),
+                SKU, otherMerchant, "LOCAL_STORE", "370500", 129900L, "ITEM", 5, true, 0L, null, null, null, null, "INQUIRY", null),
                 OPERATOR), Error.OFFER_OWNER_MISMATCH);
     }
 
@@ -310,7 +312,7 @@ class MallCatalogOpsServiceTest {
 
     private static MallCatalogOpsService.OfferDraft directRentalDraft(String unit, Integer stock, long shipping) {
         return new MallCatalogOpsService.OfferDraft(SKU, MERCHANT, "LOCAL_STORE", "370500", 38000L, unit,
-                stock, true, shipping, null, null, null, null, "DIRECT");
+                stock, true, shipping, null, null, null, null, "DIRECT", null);
     }
 
     @Test
@@ -324,6 +326,39 @@ class MallCatalogOpsServiceTest {
         ArgumentCaptor<String> detail = ArgumentCaptor.forClass(String.class);
         verify(mapper).insertOperation(eq(PRODUCT), eq("OFFER_PRICE_CHANGE"), detail.capture(), any(), any(), eq(AT));
         assertThat(detail.getValue()).contains("¥1299 → ¥1199.50");
+    }
+
+    @Test
+    void omittedGiftIdsArePreservedAndAnEmptyListClearsOnlyThisOffer() {
+        given(product("BUY", "PUBLISHED", "一句话"), List.of(sku("ACTIVE")), List.of(offer("ACTIVE", 129900L, "ITEM")));
+        when(mapper.updateOffer(eq(OFFER), any(), eq(2), eq(AT))).thenReturn(1);
+        when(mapper.giftIds(OFFER)).thenReturn(List.of(UUID.randomUUID()));
+        service.updateOffer(PRODUCT, OFFER, draft(129900L, "ITEM", true, null), 2, OPERATOR);
+        verify(mapper, never()).clearGifts(any());
+        service.updateOffer(PRODUCT, OFFER, withGifts(List.of()), 2, OPERATOR);
+        verify(mapper).clearGifts(OFFER);
+        verify(mapper, never()).insertGifts(any(), any());
+    }
+
+    @Test
+    void newGiftsRequireTheOffersOwnListedOnlineCoursesAndCannotRepeat() {
+        given(product("BUY", "PUBLISHED", "一句话"), List.of(sku("ACTIVE")), List.of(offer("ACTIVE", 129900L, "ITEM")));
+        when(mapper.updateOffer(eq(OFFER), any(), eq(2), eq(AT))).thenReturn(1);
+        UUID course = UUID.randomUUID();
+        assertThatThrownBy(() -> service.updateOffer(PRODUCT, OFFER, withGifts(List.of(course, course)), 2, OPERATOR))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("不同");
+        List<UUID> ids = List.of(course);
+        assertThatThrownBy(() -> service.updateOffer(PRODUCT, OFFER, withGifts(ids), 2, OPERATOR))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("该商家");
+        verify(mapper, never()).clearGifts(any());
+        when(mapper.lockGiftCourses(MERCHANT, ids)).thenReturn(ids);
+        service.updateOffer(PRODUCT, OFFER, withGifts(ids), 2, OPERATOR);
+        verify(mapper).insertGifts(OFFER, ids);
+    }
+
+    private static MallCatalogOpsService.OfferDraft withGifts(List<UUID> ids) {
+        return new MallCatalogOpsService.OfferDraft(null, null, "FACTORY_DIRECT", "370500", 129900L, "ITEM",
+                12, true, 0L, null, null, null, null, "INQUIRY", ids);
     }
 
     // ---- 资料 ----

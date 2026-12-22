@@ -31,7 +31,7 @@ class RentalMapperContractTest {
                 .map(RentalMapperContractTest::sql)
                 .toList();
 
-        assertThat(statements).hasSize(49);
+        assertThat(statements).hasSize(54);
         assertThat(statements).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
     }
 
@@ -73,8 +73,8 @@ class RentalMapperContractTest {
                 .contains("AND status = 'PENDING_PAYMENT'");
         assertThat(sql(method("closeUnpaid"))).contains("SET status = 'CLOSED'").contains("AND status = 'PENDING_PAYMENT'");
         assertThat(sql(method("moveOrder"))).contains("AND status = #{fromStatus}")
-                .contains("<if test=\"toStatus == 'IN_USE'\">rent_started_at = #{at},</if>")
-                .contains("<if test=\"toStatus == 'ENDED'\">ended_at = #{at},</if>");
+                .contains("<if test=\"toStatus == 'IN_USE'\">rent_started_at = #{occurredAt},</if>")
+                .contains("<if test=\"toStatus == 'ENDED'\">ended_at = #{occurredAt},</if>");
         assertThat(sql(method("cancelOrder"))).contains("SET status = 'CANCELLED'")
                 .contains("AND status = 'AWAITING_HANDOVER'");
         // 客户确认之后记录不再改。

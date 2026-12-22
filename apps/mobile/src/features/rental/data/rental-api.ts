@@ -100,8 +100,11 @@ export interface RentalApi {
   confirmContract(accessToken: string, inquiryId: string, inquiryVersion: number, quoteVersion: number): Promise<RentalConfirmation>
   listOrders(accessToken: string, status: RentalOrderStatus | null, page: number, size: number): Promise<RentalOrderPage>
   readOrder(accessToken: string, rentalOrderId: string): Promise<RentalOrder>
-  confirmHandover(accessToken: string, rentalOrderId: string): Promise<RentalOrder>
-  confirmReturn(accessToken: string, rentalOrderId: string): Promise<RentalOrder>
+  bookPickup(accessToken: string, id: string, pickupAt: string, previousId?: string): Promise<RentalOrder>
+  proof(accessToken: string, id: string, revision: string): Promise<string>
+  objectToRecord(accessToken: string, id: string, revision: string, reason: string): Promise<RentalOrder>
+  confirmHandover(accessToken: string, rentalOrderId: string, revision?: string): Promise<RentalOrder>
+  confirmReturn(accessToken: string, rentalOrderId: string, revision?: string): Promise<RentalOrder>
 }
 
 // Every call carries the access token it was given; a rejected token reaches the page as an
@@ -185,16 +188,34 @@ export function createRentalApi(request: RentalRequest): RentalApi {
     async readOrder(accessToken, rentalOrderId) {
       return toRentalOrder(await request<RentalOrderDto>({ url: orderUrl(rentalOrderId), method: 'GET', headers: auth(accessToken) }))
     },
-    async confirmHandover(accessToken, rentalOrderId) {
+    async bookPickup(accessToken, id, pickupAt, previousId) {
       return toRentalOrder(await request<RentalOrderDto>({
-        url: `${orderUrl(rentalOrderId)}/handover-confirmation`,
+        url: orderUrl(id) + '/return-appointments',
+        method: 'POST', headers: auth(accessToken), data: { pickupAt, previousId },
+      }))
+    },
+    async proof(accessToken, id, revision) {
+      const data = await request<{ image: string }>({
+        url: `${orderUrl(id)}/records/${encodeURIComponent(revision)}/proof`, method: 'GET', headers: auth(accessToken),
+      })
+      return data.image
+    },
+    async objectToRecord(accessToken, id, revision, reason) {
+      return toRentalOrder(await request<RentalOrderDto>({
+        url: `${orderUrl(id)}/records/${encodeURIComponent(revision)}/objections`,
+        method: 'POST', headers: auth(accessToken), data: { reason: reason.trim() },
+      }))
+    },
+    async confirmHandover(accessToken, rentalOrderId, revision) {
+      return toRentalOrder(await request<RentalOrderDto>({
+        url: `${orderUrl(rentalOrderId)}/handover-confirmation` + (revision ? `?revision=${encodeURIComponent(revision)}` : ''),
         method: 'POST',
         headers: auth(accessToken),
       }))
     },
-    async confirmReturn(accessToken, rentalOrderId) {
+    async confirmReturn(accessToken, rentalOrderId, revision) {
       return toRentalOrder(await request<RentalOrderDto>({
-        url: `${orderUrl(rentalOrderId)}/return-confirmation`,
+        url: `${orderUrl(rentalOrderId)}/return-confirmation` + (revision ? `?revision=${encodeURIComponent(revision)}` : ''),
         method: 'POST',
         headers: auth(accessToken),
       }))
@@ -267,6 +288,15 @@ function toFees(fees: Loose<RentalFee>[] | null | undefined): RentalFee[] {
 function toRecord(dto: Loose<RentalRecord> | null | undefined): RentalRecord | null {
   if (!dto?.recordedAt) return null
   return {
+    ...(dto.revision ? {
+      revision: dto.revision,
+      hasProof: Boolean(dto.hasProof),
+      reviewState: dto.reviewState ?? 'NONE',
+      autoConfirmAt: dto.autoConfirmAt ?? null,
+      confirmedVia: dto.confirmedVia ?? null,
+      objection: dto.objection ?? null,
+      reviewNote: dto.reviewNote ?? null,
+    } : {}),
     occurredAt: dto.occurredAt ?? dto.recordedAt,
     note: dto.note ?? '',
     recordedAt: dto.recordedAt,
@@ -389,6 +419,7 @@ export function toRentalOrder(dto: RentalOrderDto): RentalOrder {
       paidAt: dto.payment?.paidAt ?? null,
     },
     handoverRecord: toRecord(dto.handoverRecord),
+    returnPlan: dto.returnPlan ?? null,
     returnRecord: toRecord(dto.returnRecord),
     rentStartedAt: dto.rentStartedAt ?? null,
     endedAt: dto.endedAt ?? null,

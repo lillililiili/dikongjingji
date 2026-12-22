@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
@@ -21,8 +21,23 @@ import {
 
 const api = createDemandQuotesApi(http)
 const router = useRouter()
+
+function parseStatus(raw: unknown): DemandFilters['status'] {
+  return DEMAND_STATUS_OPTIONS.find((item) => item.value === raw)?.value ?? ''
+}
+
 const list = usePagedList<ProviderDemand, DemandFilters>((filters, page, size) => api.list(filters, page, size),
-  { status: '' })
+  { status: parseStatus(router.currentRoute?.value?.query?.status) })
+
+if (router.currentRoute) {
+  watch(() => router.currentRoute.value.query.status, (next) => {
+    const resolved = parseStatus(next)
+    if (resolved !== list.filters.status) {
+      list.filters.status = resolved
+      void list.search()
+    }
+  })
+}
 
 function setStatus(value: string | number | boolean | undefined): void {
   list.filters.status = (value as DemandFilters['status']) ?? ''

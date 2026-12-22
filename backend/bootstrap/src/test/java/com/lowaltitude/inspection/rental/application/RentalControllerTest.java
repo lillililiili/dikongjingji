@@ -264,7 +264,7 @@ class RentalControllerTest {
 
         mockMvc.perform(get("/api/v1/rental-orders/" + ORDER).principal(customer))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(18))
+                .andExpect(jsonPath("$.length()").value(19))
                 .andExpect(jsonPath("$.status").value("HANDOVER_RECORDED"))
                 .andExpect(jsonPath("$.contract.contractNo").value("RC20261119048213"))
                 .andExpect(jsonPath("$.contract.endDate").value("2026-11-26"))
@@ -407,8 +407,9 @@ class RentalControllerTest {
         return new RentalOrderView(ORDER, INQUIRY, status, contract,
                 new RentalPaymentView(TRADE, 195000, NOW.plusMinutes(30), NOW.plusMinutes(5)),
                 status == RentalOrderStatus.AWAITING_HANDOVER ? null
-                        : new RentalRecordView(NOW.plusDays(3), "编号 DOG-0118", NOW.plusDays(3), null),
-                null, null, null, null, cancelled ? NOW : null, cancelled ? "档期冲突" : null,
+                        : new RentalRecordView(NOW.plusDays(3), "编号 DOG-0118", NOW.plusDays(3), null,
+                                UUID.randomUUID(), false, "NONE", null, null, null, null),
+                null, null, null, null, null, cancelled ? NOW : null, cancelled ? "档期冲突" : null,
                 cancelled ? new RentalRefundView(UUID.randomUUID(), 195000, "REQUESTED") : null,
                 status == RentalOrderStatus.HANDOVER_RECORDED, false, NOW, NOW, 1);
     }

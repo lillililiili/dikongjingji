@@ -47,7 +47,7 @@ export type RentalChipTone = 'ACTION' | 'DONE' | 'MUTED'
 export function rentalQuoteChip(frame: RentalQuoteFrame): { label: string; tone: RentalChipTone } {
   switch (frame) {
     case 'OPEN': return { label: '待确认', tone: 'ACTION' }
-    case 'UNAVAILABLE': return { label: '档期不可用', tone: 'MUTED' }
+    case 'UNAVAILABLE': return { label: '所选租期无法出租', tone: 'MUTED' }
     case 'EXPIRED': return { label: '已过期', tone: 'MUTED' }
     case 'CONFIRMED': return { label: '已确认', tone: 'DONE' }
     case 'DECLINED': return { label: '已拒绝', tone: 'MUTED' }
@@ -119,7 +119,7 @@ export function rentalScheduleRows(inquiry: RentalInquiry): RentalRow[] {
   if (inquiry.quote) {
     rows.push({
       key: 'schedule',
-      label: '档期',
+      label: '出租安排',
       value: inquiry.quote.scheduleAvailable
         ? `商家已确认这 ${inquiry.quote.days} 天可以出租`
         : '商家说这段时间不能出租',
@@ -162,7 +162,7 @@ export function rentalPayNode(frame: RentalQuoteFrame): { state: string; active:
   switch (frame) {
     case 'OPEN': return { state: '合同确认后一次付清', active: true }
     case 'CONFIRMED': return { state: '已确认合同，在租赁订单中付款', active: true }
-    case 'UNAVAILABLE': return { state: '档期不可用，不能确认', active: false }
+    case 'UNAVAILABLE': return { state: '所选租期无法出租，不能确认', active: false }
     case 'EXPIRED': return { state: '报价已过期，无需支付', active: false }
     case 'DECLINED': return { state: '商家已拒绝，无需支付', active: false }
     case 'CLOSED': return { state: '询价已关闭，无需支付', active: false }

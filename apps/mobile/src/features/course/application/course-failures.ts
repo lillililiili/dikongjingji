@@ -10,10 +10,10 @@ export interface CourseFailure {
 }
 
 const MESSAGES: Record<string, string> = {
-  COURSE_NOT_PURCHASABLE: '这门课现在不能报名，请稍后再试',
+  COURSE_NOT_PURCHASABLE: '这门课暂时无法购买，请稍后再试',
   COURSE_PAYMENT_UNAVAILABLE: '开课机构暂未开通在线支付',
   COURSE_ALREADY_OWNED: '你已经开通了这门课，可以直接去学习',
-  COURSE_AMOUNT_CHANGED: '课程价格有变化，已为你刷新，请核对后再报名',
+  COURSE_AMOUNT_CHANGED: '课程价格有变化，已为你刷新，请核对后再购买',
   COURSE_IDEMPOTENCY_KEY_REUSED: '请求重复，请重新提交',
   COURSE_NOT_LEARNABLE: '课程没有开通或已过期',
   COURSE_LESSON_NOT_STARTED: '这节课还没开始播放',

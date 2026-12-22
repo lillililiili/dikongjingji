@@ -576,8 +576,8 @@ public interface RentalMapper {
             <script>
             UPDATE rental_order
             SET status = #{toStatus},
-                <if test="toStatus == 'IN_USE'">rent_started_at = #{at},</if>
-                <if test="toStatus == 'ENDED'">ended_at = #{at},</if>
+                <if test="toStatus == 'IN_USE'">rent_started_at = #{occurredAt},</if>
+                <if test="toStatus == 'ENDED'">ended_at = #{occurredAt},</if>
                 version = version + 1,
                 updated_at = #{at}
             WHERE id = #{orderId}
@@ -588,6 +588,7 @@ public interface RentalMapper {
             @Param("orderId") UUID orderId,
             @Param("fromStatus") String fromStatus,
             @Param("toStatus") String toStatus,
+            @Param("occurredAt") OffsetDateTime occurredAt,
             @Param("at") OffsetDateTime at
     );
 
@@ -657,18 +658,55 @@ public interface RentalMapper {
 
     // ---- 交接和归还记录 ----
 
+    @Select(ORDER_COLUMNS + "WHERE o.id = #{orderId}")
+    OrderRow reviewOrder(@Param("orderId") UUID orderId);
+
+    @Update("""
+            UPDATE rental_record
+               SET review_state = #{state}, objection = #{objection}, review_note = #{reviewNote},
+                   reviewed_by = #{reviewer}, updated_at = #{at}, version = version + 1
+             WHERE order_id = #{orderId} AND revision = #{revision} AND confirmed_at IS NULL
+            """)
+    int reviewRecord(@Param("orderId") UUID orderId, @Param("revision") UUID revision,
+                     @Param("state") String state, @Param("objection") String objection,
+                     @Param("reviewNote") String reviewNote, @Param("reviewer") UUID reviewer,
+                     @Param("at") OffsetDateTime at);
+
+    String REVIEW_QUEUE = " FROM rental_record WHERE confirmed_at IS NULL AND review_state IN ('PENDING','DISPUTED') ";
+
+    @Select("SELECT count(*)" + REVIEW_QUEUE)
+    long countReviews();
+
+    @Select("SELECT order_id" + REVIEW_QUEUE + """
+            ORDER BY (review_state = 'DISPUTED') DESC, recorded_at, order_id LIMIT #{limit} OFFSET #{offset}
+            """)
+    List<UUID> reviewQueue(@Param("limit") int limit, @Param("offset") int offset);
+
+    @Select("""
+            SELECT order_id FROM rental_record
+             WHERE confirmed_at IS NULL AND review_state = 'VERIFIED' AND has_proof AND objection IS NULL
+               AND recorded_at <= #{cutoff}
+             ORDER BY recorded_at, order_id LIMIT #{limit}
+            """)
+    List<UUID> dueRecords(@Param("cutoff") OffsetDateTime cutoff, @Param("limit") int limit);
+
+
     /** 商家录入或改记录：客户确认之后不再改（返回 0）。 */
     @Insert("""
-            INSERT INTO rental_record (order_id, kind, occurred_at, note, recorded_by, recorded_at, created_at, updated_at)
-            VALUES (#{orderId}, #{kind}, #{occurredAt}, #{note}, #{recordedBy}, #{at}, #{at}, #{at})
+            INSERT INTO rental_record (order_id, kind, occurred_at, note, recorded_by, recorded_at, created_at, updated_at,
+                                       revision, has_proof, review_state)
+            VALUES (#{orderId}, #{kind}, #{occurredAt}, #{note}, #{recordedBy}, #{at}, #{at}, #{at},
+                    #{revision}, #{hasProof}, CASE WHEN #{hasProof} THEN 'PENDING' ELSE 'NONE' END)
             ON CONFLICT (order_id, kind) DO UPDATE
             SET occurred_at = EXCLUDED.occurred_at,
                 note = EXCLUDED.note,
                 recorded_by = EXCLUDED.recorded_by,
                 recorded_at = EXCLUDED.recorded_at,
+                revision = EXCLUDED.revision, has_proof = EXCLUDED.has_proof, review_state = EXCLUDED.review_state,
+                objection = NULL, review_note = NULL, reviewed_by = NULL,
                 version = rental_record.version + 1,
                 updated_at = EXCLUDED.updated_at
-            WHERE rental_record.confirmed_at IS NULL
+            WHERE rental_record.confirmed_at IS NULL AND rental_record.review_state <> 'DISPUTED'
             """)
     int saveRecord(
             @Param("orderId") UUID orderId,
@@ -676,12 +714,13 @@ public interface RentalMapper {
             @Param("occurredAt") OffsetDateTime occurredAt,
             @Param("note") String note,
             @Param("recordedBy") UUID recordedBy,
+            @Param("revision") UUID revision, @Param("hasProof") boolean hasProof,
             @Param("at") OffsetDateTime at
     );
 
     @Update("""
             UPDATE rental_record
-            SET confirmed_by = #{confirmedBy},
+            SET confirmed_by = #{confirmedBy}, confirmed_via = #{via},
                 confirmed_at = #{at},
                 version = version + 1,
                 updated_at = #{at}
@@ -692,13 +731,14 @@ public interface RentalMapper {
     int confirmRecord(
             @Param("orderId") UUID orderId,
             @Param("kind") String kind,
-            @Param("confirmedBy") UUID confirmedBy,
+            @Param("confirmedBy") UUID confirmedBy, @Param("via") String via,
             @Param("at") OffsetDateTime at
     );
 
     @Select("""
             <script>
-            SELECT order_id, kind, occurred_at, note, recorded_at, confirmed_at
+            SELECT order_id, kind, occurred_at, note, recorded_at, confirmed_at, revision, has_proof,
+                   review_state, objection, review_note, confirmed_via, recorded_by
             FROM rental_record
             WHERE order_id IN
             <foreach collection="orderIds" item="id" open="(" separator="," close=")">#{id}</foreach>
@@ -847,6 +887,7 @@ public interface RentalMapper {
     }
 
     record RecordRow(UUID orderId, String kind, OffsetDateTime occurredAt, String note, OffsetDateTime recordedAt,
-                     OffsetDateTime confirmedAt) {
+                     OffsetDateTime confirmedAt, UUID revision, boolean hasProof, String reviewState,
+                     String objection, String reviewNote, String confirmedVia, UUID recordedBy) {
     }
 }

@@ -62,7 +62,12 @@ class RentalOpenApiContractTest {
             Map.entry("RentalContract", RentalContractView.class),
             Map.entry("RentalPayment", RentalPaymentView.class),
             Map.entry("RentalRecord", RentalRecordView.class),
+            Map.entry("RentalReviewPage", RentalReviewPage.class),
+            Map.entry("RentalReviewItem", RentalReviewItem.class),
+            Map.entry("RentalProof", RentalProofView.class),
             Map.entry("RentalRefund", RentalRefundView.class),
+            Map.entry("RentalReturnPlan", RentalReturnPlan.class),
+            Map.entry("RentalPickup", RentalPickupView.class),
             Map.entry("RentalOrder", RentalOrderView.class),
             Map.entry("RentalOrderPage", RentalOrderPageView.class));
 
@@ -73,7 +78,10 @@ class RentalOpenApiContractTest {
             "RentalQuoteRequest", RentalMerchantController.QuoteRequest.class,
             "RentalFeeRequest", RentalMerchantController.FeeRequest.class,
             "RentalReasonRequest", RentalMerchantController.ReasonRequest.class,
-            "RentalRecordRequest", RentalMerchantController.RecordRequest.class);
+            "RentalRecordRequest", RentalMerchantController.RecordRequest.class,
+            "RentalObjectionRequest", RentalRecordController.ObjectionRequest.class,
+            "RentalPickupRequest", RentalRecordController.PickupRequest.class,
+            "RentalReviewRequest", RentalRecordController.ReviewRequest.class);
 
     private static final Map<String, List<String>> REQUEST_REQUIRED = Map.of(
             "RentalInquiryRequest", List.of("offerId", "quantity", "startDate", "days", "handoverMode", "returnMode",
@@ -85,7 +93,10 @@ class RentalOpenApiContractTest {
                     "terms"),
             "RentalFeeRequest", List.of("name", "amountMinor"),
             "RentalReasonRequest", List.of("reason"),
-            "RentalRecordRequest", List.of("note"));
+            "RentalRecordRequest", List.of("note"),
+            "RentalObjectionRequest", List.of("reason"),
+            "RentalPickupRequest", List.of("pickupAt"),
+            "RentalReviewRequest", List.of("decision", "reason"));
 
     private static final Map<String, Class<? extends Enum<?>>> SCHEMA_ENUMS = Map.of(
             "RentalInquiryStatus", RentalInquiryStatus.class,
@@ -95,13 +106,13 @@ class RentalOpenApiContractTest {
             "RentalReturnMode", RentalReturnMode.class,
             "RentalLesseeKind", RentalLesseeKind.class);
 
-    private static final List<Class<?>> CONTROLLERS = List.of(RentalController.class, RentalMerchantController.class);
+    private static final List<Class<?>> CONTROLLERS = List.of(RentalController.class, RentalMerchantController.class, RentalRecordController.class);
 
     @Test
     void contractIsVersionOneAndDeclaresBearerJwt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("1.2.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("1.4.0");
         assertThat(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth"))
                 .isEqualTo(Map.of("type", "http", "scheme", "bearer", "bearerFormat", "JWT"));
         assertThat(root).doesNotContainKey("security");
@@ -122,6 +133,8 @@ class RentalOpenApiContractTest {
                 "GET /api/v1/rental-orders",
                 "GET /api/v1/rental-orders/{orderId}",
                 "POST /api/v1/rental-orders/{orderId}/handover-confirmation",
+                "POST /api/v1/rental-orders/{orderId}/return-appointments",
+                "POST /api/v1/provider/rental-orders/{orderId}/return-appointments/{appointmentId}/confirm",
                 "POST /api/v1/rental-orders/{orderId}/return-confirmation",
                 "GET /api/v1/provider/rental-inquiries",
                 "GET /api/v1/provider/rental-inquiries/{inquiryId}",
@@ -131,6 +144,10 @@ class RentalOpenApiContractTest {
                 "GET /api/v1/provider/rental-orders/{orderId}",
                 "POST /api/v1/provider/rental-orders/{orderId}/handover",
                 "POST /api/v1/provider/rental-orders/{orderId}/return",
+                "GET /api/v1/rental-orders/{orderId}/records/{revision}/proof",
+                "POST /api/v1/rental-orders/{orderId}/records/{revision}/objections",
+                "GET /api/v1/ops/rental-records",
+                "POST /api/v1/ops/rental-records/{orderId}/{revision}/review",
                 "POST /api/v1/provider/rental-orders/{orderId}/cancel");
         assertThat(operations).allSatisfy(operation -> {
             Map<String, Object> declared = declared(operation);
@@ -145,7 +162,7 @@ class RentalOpenApiContractTest {
         Set<String> declaredKeys = new TreeSet<>();
         map(root().get("paths")).forEach((path, item) -> map(item).keySet()
                 .forEach(method -> declaredKeys.add(method.toUpperCase() + " " + path)));
-        assertThat(declaredKeys).hasSize(20);
+        assertThat(declaredKeys).containsExactlyInAnyOrderElementsOf(operations.stream().map(Operation::key).toList());
     }
 
     @Test

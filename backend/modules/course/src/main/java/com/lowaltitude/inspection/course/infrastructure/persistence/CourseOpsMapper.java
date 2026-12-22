@@ -1,5 +1,6 @@
 package com.lowaltitude.inspection.course.infrastructure.persistence;
 
+import com.lowaltitude.inspection.course.application.ops.CourseOpsViews.BundledProduct;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -19,14 +20,22 @@ public interface CourseOpsMapper {
 
     String SUMMARY_FILTER = """
             FROM course c
-            WHERE c.deleted_at IS NULL
+            WHERE c.deleted_at IS NULL AND c.delivery_mode = 'ONLINE'
               AND (CAST(#{keyword} AS text) IS NULL OR c.title ILIKE '%' || CAST(#{keyword} AS text) || '%')
               AND (CAST(#{mode} AS text) IS NULL OR c.delivery_mode = CAST(#{mode} AS text))
               AND (CAST(#{topic} AS text) IS NULL OR c.topic = CAST(#{topic} AS text))
               AND (CAST(#{status} AS text) IS NULL OR c.status = CAST(#{status} AS text))
             """;
 
-    String DELETABLE = """
+    String NO_GIFT_COMMITMENTS = """
+            NOT EXISTS (SELECT 1 FROM course_bundle_offer b WHERE b.course_id = c.id)
+            AND NOT EXISTS (
+                SELECT 1 FROM course_bundle_order b JOIN trade_order t ON t.id = b.order_id
+                WHERE b.course_id = c.id AND t.status NOT IN ('CLOSED','COMPLETED','REFUNDED')
+            )
+            """;
+
+    String DELETABLE = NO_GIFT_COMMITMENTS + " AND " + """
             c.status IN ('DRAFT', 'UNLISTED')
             AND NOT EXISTS (
                 SELECT 1 FROM course_enrollment e
@@ -109,33 +118,9 @@ public interface CourseOpsMapper {
             @Param("offset") long offset
     );
 
-    @Select("""
-            SELECT EXISTS (
-                SELECT 1 FROM activity
-                WHERE id = #{activityId}
-                  AND status <> 'DELETED'
-                  AND (organizer_id = #{organizationId} OR co_organizer_id = #{organizationId})
-            )
-            """)
-    boolean activityBelongsToOrg(@Param("activityId") UUID activityId,
-                                 @Param("organizationId") UUID organizationId);
-
-    @Select("""
-            <script>
-            SELECT count(*)
-            FROM mall_product
-            WHERE status != 'DELETED'
-              AND owner_organization_id = #{organizationId}
-              AND id IN
-              <foreach collection="productIds" item="id" open="(" separator="," close=")">#{id}</foreach>
-            </script>
-            """)
-    int countProductsOwnedByOrg(@Param("productIds") Collection<UUID> productIds,
-                                @Param("organizationId") UUID organizationId);
-
     @Insert("""
-            INSERT INTO course (id, organization_id, delivery_mode, topic, title, activity_id, created_at, updated_at)
-            VALUES (#{id}, #{organizationId}, #{mode}, #{topic}, #{title}, #{activityId}, #{at}, #{at})
+            INSERT INTO course (id, organization_id, delivery_mode, topic, title, created_at, updated_at)
+            VALUES (#{id}, #{organizationId}, #{mode}, #{topic}, #{title}, #{at}, #{at})
             """)
     int insertCourse(
             @Param("id") UUID id,
@@ -143,7 +128,6 @@ public interface CourseOpsMapper {
             @Param("mode") String mode,
             @Param("topic") String topic,
             @Param("title") String title,
-            @Param("activityId") UUID activityId,
             @Param("at") OffsetDateTime at
     );
 
@@ -164,8 +148,6 @@ public interface CourseOpsMapper {
                 extra_specs = CAST(#{extraSpecs} AS jsonb),
                 intro = CAST(#{intro} AS jsonb),
                 experience_item_id = #{experienceItemId},
-                activity_id = #{activityId},
-                schedule_label = #{scheduleLabel},
                 sort_order = #{sortOrder},
                 version = version + 1,
                 updated_at = #{at}
@@ -190,8 +172,6 @@ public interface CourseOpsMapper {
             @Param("extraSpecs") String extraSpecs,
             @Param("intro") String intro,
             @Param("experienceItemId") UUID experienceItemId,
-            @Param("activityId") UUID activityId,
-            @Param("scheduleLabel") String scheduleLabel,
             @Param("sortOrder") int sortOrder,
             @Param("at") OffsetDateTime at
     );
@@ -234,32 +214,19 @@ public interface CourseOpsMapper {
     @Select("SELECT count(*) FROM course_enrollment WHERE course_id = #{courseId} AND status IN ('ACTIVE', 'REFUNDED', 'EXPIRED')")
     long countEnrollments(@Param("courseId") UUID courseId);
 
-    @Select("SELECT status FROM activity WHERE id = #{id} FOR SHARE")
-    String lockActivityStatus(@Param("id") UUID id);
-
+    // 课程页面只读展示商品，实际开通按订单中的供给快照。
     @Select("""
-            <script>
-            SELECT status FROM mall_product WHERE id IN
-            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-            ORDER BY id FOR SHARE
-            </script>
+            SELECT DISTINCT s.product_id, p.name
+            FROM course_bundle_offer b JOIN mall_offer o ON o.id = b.offer_id
+            JOIN mall_sku s ON s.id = o.sku_id
+            JOIN mall_product p ON p.id = s.product_id AND p.status != 'DELETED'
+            WHERE b.course_id = #{courseId} AND o.status != 'DELETED' AND s.status != 'DELETED'
+            ORDER BY s.product_id
             """)
-    List<String> lockProductStatuses(@Param("ids") Collection<UUID> ids);
+    List<BundledProduct> findBundledProducts(@Param("courseId") UUID courseId);
 
-    // ---- 附带商品 ----
-
-    @Select("SELECT product_id FROM course_bundle WHERE course_id = #{courseId} ORDER BY created_at, product_id")
-    List<UUID> findBundledProducts(@Param("courseId") UUID courseId);
-
-    @Delete("DELETE FROM course_bundle WHERE course_id = #{courseId}")
-    int deleteBundles(@Param("courseId") UUID courseId);
-
-    @Insert("""
-            INSERT INTO course_bundle (course_id, product_id, created_at)
-            VALUES (#{courseId}, #{productId}, #{at})
-            """)
-    int insertBundle(@Param("courseId") UUID courseId, @Param("productId") UUID productId,
-                     @Param("at") OffsetDateTime at);
+    @Select("SELECT NOT (" + NO_GIFT_COMMITMENTS + ") FROM course c WHERE c.id = #{id}")
+    boolean hasGiftCommitments(@Param("id") UUID id);
 
     // ---- 目录 ----
 

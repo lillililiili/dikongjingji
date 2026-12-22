@@ -22,10 +22,11 @@ describe('菜单', () => {
     expect(groups[0]!.items.map((item) => item.path)).toEqual([
       '/lookup/orders',
       '/lookup/users',
+      '/lookup/rental-records',
       '/support/conversations',
     ])
     expect(groups.flatMap((group) => group.items.map((item) => item.title))).toEqual([
-      '订单查询', '用户查询', '在线客服',
+      '订单查询', '用户查询', '租赁交接与归还', '在线客服',
       '商品管理', '课程管理',
       '巡检服务', '专业服务',
       '体验场馆', '赛事研学',

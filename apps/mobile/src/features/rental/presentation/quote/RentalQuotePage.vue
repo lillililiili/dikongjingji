@@ -27,6 +27,7 @@ import type { RentalInquiry } from '../../domain/rental'
 import type { RentalInquiryTarget } from '../../navigation/rental-routes'
 import RentalConfirmSheet from '../shared/RentalConfirmSheet.vue'
 import RentalItemCard from '../shared/RentalItemCard.vue'
+import RentalRecordNotice from '../shared/RentalRecordNotice.vue'
 import RentalPageHeader from '../shared/RentalPageHeader.vue'
 
 const props = defineProps<{
@@ -278,12 +279,12 @@ watch(() => [props.refreshKey, props.accessToken, props.inquiryId], () => { void
 
           <view class="rental-quote__card">
             <view class="rental-quote__card-line">
-              <text class="rental-quote__card-title">租期与档期</text>
+              <text class="rental-quote__card-title">租期与出租安排</text>
               <text
                 :class="['rental-quote__schedule', { 'rental-quote__schedule--off': !quote.scheduleAvailable }]"
                 data-testid="rental-quote-schedule"
               >
-                {{ quote.scheduleAvailable ? '档期可用' : '档期不可用' }}
+                {{ quote.scheduleAvailable ? '可以出租' : '无法出租' }}
               </text>
             </view>
             <view class="rental-quote__grid">
@@ -300,6 +301,7 @@ watch(() => [props.refreshKey, props.accessToken, props.inquiryId], () => { void
               <text v-if="term.label" class="rental-quote__term-label">{{ term.label }}</text>
               <text class="rental-quote__term-text">{{ term.text }}</text>
             </view>
+          <RentalRecordNotice />
             <view class="rental-quote__foot">
               <LineIcon name="info" :size="14" color="#738096" :stroke-width="2" />
               <text>确认后生成租赁合同，在租赁订单的“租赁合同”里查看；合同线下签署归档。</text>

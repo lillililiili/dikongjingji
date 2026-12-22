@@ -3,14 +3,13 @@ package com.lowaltitude.inspection.course.application;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
-import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 
 /**
  * 课程模块用到的别的模块的能力，由启动模块接上：统一交易模块的付款和退款（订单来源 COURSE，收款方是开课机构）、
- * 赛事研学的活动（线下班卡片显示的标题、封面、价格）、身份模块里机构的名称和资质审核。
+ * 身份模块里机构的名称和资质审核。
  * 本模块不读它们的表。付款到账、订单关闭由启动模块转给 {@link CourseService#onPaymentConfirmed}、
  * {@link CourseService#onPaymentClosed}；商城订单完成转给 {@link CourseService#grantBundled}。
  * 加锁顺序：先交易订单（{@link Payments#lockOrder}），再课程、开通记录。
@@ -78,29 +77,6 @@ public final class CoursePorts {
         OptionalInt publishedCourseTrialMinutes(UUID itemId);
     }
 
-    public interface Activities {
-
-        /** 这个活动现在在这个城市公开可见（已上线、城市对得上）时的卡片信息；否则为空。 */
-        Optional<Activity> find(UUID activityId, String cityCode);
-
-        /** 这个活动存在（不管上没上线）。运营端上架线下班前用。 */
-        boolean exists(UUID activityId);
-
-        static Activities none() {
-            return new Activities() {
-                @Override
-                public Optional<Activity> find(UUID activityId, String cityCode) {
-                    return Optional.empty();
-                }
-
-                @Override
-                public boolean exists(UUID activityId) {
-                    return false;
-                }
-            };
-        }
-    }
-
     public interface Organizations {
 
         /** 在用的机构的名称；不认识、停用的不在结果里。 */
@@ -116,23 +92,6 @@ public final class CoursePorts {
         default boolean listingSuspended(UUID organizationId) {
             return false;
         }
-    }
-
-    /**
-     * 线下班卡片用的活动信息。
-     *
-     * @param priceMode   PER_PERSON、FREE 或 INQUIRY（活动的收费方式）
-     * @param amountMinor 按人收费时的单价（分）；其余为空
-     */
-    public record Activity(
-            UUID activityId,
-            String title,
-            String coverUrl,
-            String coverAlt,
-            String cityCode,
-            String priceMode,
-            Long amountMinor
-    ) {
     }
 
     /** 交易订单的一行：课程（itemId 和 optionId 都是课程 ID）、名称、规格名“单人账号”、单价、数量 1。 */

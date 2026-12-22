@@ -14,7 +14,7 @@ public interface CourseOpsStatsMapper {
     /** 已上架的课程。 */
     @Select("""
             SELECT COUNT(*) FROM course
-            WHERE status = 'LISTED'
+            WHERE status = 'LISTED' AND delivery_mode = 'ONLINE' AND deleted_at IS NULL
               AND organization_id <> ALL (CAST(#{excluded.organizationArray} AS uuid[]))
             """)
     long courses(@Param("excluded") OpsStatsExclusion excluded);

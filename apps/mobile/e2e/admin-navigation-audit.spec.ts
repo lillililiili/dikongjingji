@@ -5,7 +5,7 @@ import { testAdmin } from './support/test-stack'
 test.use({ trace: 'off', viewport: { width: 1366, height: 860 } })
 
 const support = ['/lookup/orders', '/lookup/users', '/support/conversations']
-const operator = [...support, '/activities', '/catalog/products', '/cities', '/cities/map-places', '/content',
+const operator = [...support, '/lookup/rental-records', '/activities', '/catalog/products', '/cities', '/cities/map-places', '/content',
   '/content/agreements', '/courses', '/home-carousel', '/imports', '/inspection-services',
   '/merchant-accounts', '/merchant-profiles', '/organizations', '/platform/support-accounts', '/pro-services',
   '/provider-profiles',

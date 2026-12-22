@@ -387,6 +387,7 @@ public class MallCatalogOpsService {
                     || !Objects.equals(row.cityCode(), fields.cityCode())
                     || !Objects.equals(row.priceAmountMinor(), fields.priceAmountMinor())
                     || !Objects.equals(row.rentalMode(), fields.rentalMode())
+                    || !mapper.giftIds(existing).equals(draft.giftCourseIds() == null ? List.of() : draft.giftCourseIds())
                     || ("DIRECT".equals(fields.rentalMode()) && !Objects.equals(row.stockQuantity(), fields.stockQuantity()))) {
                 throw new MallOpsException(Error.IDEMPOTENCY_CONFLICT);
             }
@@ -404,10 +405,12 @@ public class MallCatalogOpsService {
         if (offerId == null) {
             return createOffer(productId, idempotencyKey, draft, operator);
         }
+        boolean withGifts = replaceGifts(offerId, draft.merchantId(), MallSaleMode.valueOf(product.saleMode()), draft.giftCourseIds());
         mapper.touchProduct(id, at);
         record(id, OpsCatalogAction.OFFER_CREATE, "新增供给：" + merchantName + " · 规格“" + sku.name() + "” · "
                 + cityLabel(fields.cityCode()) + " · " + priceLabel(fields.priceAmountMinor(), fields.priceUnit())
-                + " · 可售库存 " + stockLabel(fields.stockQuantity()) + "（停用）", operator, at);
+                + " · 可售库存 " + stockLabel(fields.stockQuantity()) + "（停用）"
+                + (withGifts ? " · 赠送课程 " + draft.giftCourseIds().size() + " 门" : ""), operator, at);
         return new OpsProductCreated(detail(id), true);
     }
 
@@ -469,6 +472,9 @@ public class MallCatalogOpsService {
                 || !Objects.equals(current.shippingNote(), fields.shippingNote())
                 || !Objects.equals(current.fulfilledFrom(), fields.fulfilledFrom())) {
             changes.add("商家类型与说明");
+        }
+        if (replaceGifts(offerId, current.merchantId(), saleMode, draft.giftCourseIds())) {
+            changes.add(draft.giftCourseIds().isEmpty() ? "取消赠课" : "赠送课程调整为 " + draft.giftCourseIds().size() + " 门");
         }
         if (!changes.isEmpty()) {
             record(id, OpsCatalogAction.OFFER_UPDATE, "修改供给：" + subject + "，" + String.join("，", changes),
@@ -550,6 +556,7 @@ public class MallCatalogOpsService {
             }
             throw new MallOpsException(Error.OFFER_NOT_DELETABLE);
         }
+        mapper.clearGifts(offerId);
         mapper.touchProduct(id, at);
         String subject = current.merchantName() + " · 规格“" + current.skuName() + "” · " + cityLabel(current.cityCode())
                 + " · " + priceLabel(current.priceAmountMinor(), current.priceUnit());
@@ -649,6 +656,40 @@ public class MallCatalogOpsService {
 
     // ---- 内部 ----
 
+    @Transactional(readOnly = true)
+    public List<MallGiftCourse> giftOptions(UUID merchantId, String keyword, int page) {
+        if (merchantId == null || page < 1 || page > Integer.MAX_VALUE / 20) {
+            throw new IllegalArgumentException("merchantId or page is invalid");
+        }
+        return mapper.giftOptions(merchantId, keywordPattern(keyword), (page - 1) * 20);
+    }
+
+    // PATCH 语义：旧客户端未传字段时不动。已绑定的课程下架后允许保留原配置，但不再随新订单赠送。
+    private boolean replaceGifts(UUID offerId, UUID merchantId, MallSaleMode mode, List<UUID> ids) {
+        if (ids == null) {
+            return false;
+        }
+        if (ids.size() > 10 || ids.stream().anyMatch(Objects::isNull) || new HashSet<>(ids).size() != ids.size()) {
+            throw new IllegalArgumentException("最多选择 10 门不同的赠送课程");
+        }
+        if (!ids.isEmpty() && mode == MallSaleMode.RENT) {
+            throw new IllegalArgumentException("租赁供给不支持赠送课程");
+        }
+        List<UUID> existing = mapper.giftIds(offerId);
+        if (existing.equals(ids)) {
+            return false;
+        }
+        List<UUID> added = ids.stream().filter(id -> !existing.contains(id)).toList();
+        if (!added.isEmpty() && mapper.lockGiftCourses(merchantId, added).size() != added.size()) {
+            throw new IllegalArgumentException("只能赠送该商家已上架的线上录播课");
+        }
+        mapper.clearGifts(offerId);
+        if (!ids.isEmpty()) {
+            mapper.insertGifts(offerId, ids);
+        }
+        return true;
+    }
+
     private OpsProductDetailView detail(UUID id) {
         ProductRow row = mapper.findProduct(id);
         if (row == null) {
@@ -658,6 +699,7 @@ public class MallCatalogOpsService {
         List<OfferRow> offers = mapper.findOffers(id);
         Map<UUID, Boolean> collecting = new HashMap<>();
         Map<String, Optional<String>> cityNames = new HashMap<>();
+        Map<UUID, List<MallGiftCourse>> gifts = MallGiftCourse.byOffer(mapper.offerGifts(id));
         List<OpsOfferView> offerViews = offers.stream()
                 .map(offer -> new OpsOfferView(offer.offerId(), offer.skuId(), offer.skuName(), offer.merchantId(),
                         offer.merchantName(), MallMerchantKind.valueOf(offer.merchantKind()), offer.cityCode(),
@@ -667,7 +709,7 @@ public class MallCatalogOpsService {
                         offer.expressAvailable(), offer.shippingFeeMinor(), offer.pickupPoint(), offer.deliveryNote(),
                         offer.shippingNote(), offer.fulfilledFrom(), OpsOfferStatus.valueOf(offer.status()),
                         collecting.computeIfAbsent(offer.merchantId(), payments::canCollect), offer.updatedAt(),
-                        offer.version(), offer.rentalMode()))
+                        offer.version(), offer.rentalMode(), gifts.getOrDefault(offer.offerId(), List.of())))
                 .toList();
         return new OpsProductDetailView(
                 new OpsProductView(row.productId(), MallCategory.valueOf(row.category()), row.name(), row.summary(),
@@ -1139,6 +1181,6 @@ public class MallCatalogOpsService {
     public record OfferDraft(UUID skuId, UUID merchantId, String merchantKind, String cityCode, Long priceAmountMinor,
                              String priceUnit, Integer stockQuantity, Boolean expressAvailable, Long shippingFeeMinor,
                              String pickupPoint, String deliveryNote, String shippingNote, String fulfilledFrom,
-                             String rentalMode) {
+                             String rentalMode, List<UUID> giftCourseIds) {
     }
 }
