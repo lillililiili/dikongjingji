@@ -644,27 +644,39 @@ button::after {
 
 .demand-list__tabs {
   display: flex;
-  padding: 0 16px;
-  gap: 22px;
   border-bottom: 1px solid #f0f1f3;
   background: #ffffff;
 }
 
 .demand-list__tab {
+  position: relative;
+  flex: 1;
+  min-width: 0;
   min-height: 44px;
-  padding: 10px 0 7px;
-  border-bottom: 3px solid transparent;
+  padding: 10px 0;
   border-radius: 0;
   color: #627187;
   font-size: 15px;
   line-height: 21px;
-  white-space: nowrap;
+  text-align: center;
+  white-space: normal;
+  word-break: keep-all;
 }
 
 .demand-list__tab--on {
-  border-bottom-color: #ff6a00;
   color: #202c42;
   font-weight: 700;
+}
+
+.demand-list__tab--on::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 2em;
+  height: 3px;
+  margin-left: -1em;
+  background: #ff6a00;
 }
 
 .demand-list__filters {
@@ -919,6 +931,7 @@ button::after {
 
 /* DemandList board: "全部 6", the number after a space in the tab's own type. */
 .demand-list__tab-count {
+  display: inline-block;
   margin-left: 4px;
 }
 </style>

@@ -310,23 +310,35 @@ button::after {
 .venue-bookings__tabs {
   display: flex;
   background: #ffffff;
-  padding: 0 16px;
-  gap: 22px;
   border-bottom: 1px solid #f0f1f3;
 }
 
 .venue-bookings__tab {
-  padding: 10px 0;
-  border-bottom: 3px solid transparent;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 44px;
   color: #627187;
   font-size: 15px;
-  line-height: 21px;
+  line-height: 44px;
+  text-align: center;
+  white-space: nowrap;
 }
 
 .venue-bookings__tab--on {
-  border-bottom-color: #ff6a00;
   color: #202c42;
   font-weight: 700;
+}
+
+.venue-bookings__tab--on::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 3em;
+  height: 3px;
+  margin-left: -1.5em;
+  background: #ff6a00;
 }
 
 .venue-bookings__list {
