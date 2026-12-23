@@ -26,6 +26,9 @@ public interface TradeOpsStatsMapper {
     record PeriodRow(long paidMinor, long refundedMinor, long paidOrders, long payingCustomers) {
     }
 
+    record LifetimeRow(long netPaidMinor, long paidOrders) {
+    }
+
     record DayRow(LocalDate day, long netPaidMinor, long paidOrders) {
     }
 
@@ -45,12 +48,14 @@ public interface TradeOpsStatsMapper {
     PeriodRow period(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to,
                      @Param("excluded") OpsStatsExclusion excluded);
 
+    /** 退款只扣减净成交额，付款订单与按期统计一样按付款事实计数。 */
     @Select("""
-            SELECT COALESCE(SUM(paid_minor - refunded_minor), 0)::bigint
+            SELECT COALESCE(SUM(paid_minor - refunded_minor), 0)::bigint AS net_paid_minor,
+                   COUNT(*) AS paid_orders
             FROM trade_order
             WHERE paid_at IS NOT NULL
             """ + COUNTED)
-    long lifetimeNetPaid(@Param("excluded") OpsStatsExclusion excluded);
+    LifetimeRow lifetime(@Param("excluded") OpsStatsExclusion excluded);
 
     @Select("""
             SELECT (paid_at AT TIME ZONE 'Asia/Shanghai')::date AS day,

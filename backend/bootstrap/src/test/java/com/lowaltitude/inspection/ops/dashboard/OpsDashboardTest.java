@@ -32,6 +32,7 @@ import com.lowaltitude.inspection.course.application.CourseOpsStatsService;
 import com.lowaltitude.inspection.experience.application.ExperienceOpsStatsService;
 import com.lowaltitude.inspection.identity.application.account.OpsIdentityStatsService;
 import com.lowaltitude.inspection.identity.application.account.OpsStatsExclusionService;
+import com.lowaltitude.inspection.identity.domain.OpsOrganizationEntry;
 import com.lowaltitude.inspection.identity.domain.OpsStatsExclusion;
 import com.lowaltitude.inspection.identity.infrastructure.persistence.IdentityOpsStatsMapper;
 import com.lowaltitude.inspection.mall.application.MallOpsStatsService;
@@ -79,7 +80,7 @@ class OpsDashboardTest {
         when(trade.stats(any(), any(), any(), any())).thenReturn(new OpsTradeStatsService.Stats(
                 new OpsTradeStatsService.Period(90_000, 100_000, 10_000, 4, 3),
                 new OpsTradeStatsService.Period(60_000, 60_000, 0, 2, 2),
-                500_000,
+                500_000, 81,
                 List.of(new OpsTradeStatsService.Day(LocalDate.parse("2026-11-23"), 30_000, 1)),
                 List.of(new OpsTradeStatsService.Share("MALL", 70_000, 3),
                         new OpsTradeStatsService.Share("VENUE", 20_000, 1)),
@@ -123,9 +124,9 @@ class OpsDashboardTest {
         var view = service.dashboard(7);
 
         assertThat(view.customers()).isEqualTo(new OpsDashboardService.CustomersView(120, 15, 10, 40, 3));
-        assertThat(view.organizations()).isEqualTo(new OpsDashboardService.OrganizationsView(9, 6, 2, 7, 5));
+        assertThat(view.organizations()).isEqualTo(new OpsDashboardService.OrganizationsView(9, 6, 2, 7, 5, 0, 0, 0, 0));
         assertThat(view.trade()).isEqualTo(new OpsDashboardService.TradeView(90_000, 100_000, 10_000, 4, 3,
-                22_500, 60_000, 2, 2, 500_000));
+                22_500, 60_000, 2, 2, 500_000, 81));
         assertThat(view.funnel()).isEqualTo(new OpsDashboardService.FunnelView(6, 4, 3));
         assertThat(view.engagement()).isEqualTo(new OpsDashboardService.EngagementView(27, 11, 3, 6));
         assertThat(view.supply()).isEqualTo(new OpsDashboardService.SupplyView(1, 12, 8, 4, 5, 2, 5));
@@ -137,6 +138,41 @@ class OpsDashboardTest {
     }
 
     @Test
+    void qualifiesEachRoleIndependentlyAndDeduplicatesAcrossServiceCatalogs() {
+        stubModules();
+        UUID dual = UUID.randomUUID(), merchant = UUID.randomUUID(), disabled = UUID.randomUUID();
+        UUID provider = UUID.randomUUID(), unqualified = UUID.randomUUID();
+        LocalDate first = LocalDate.parse("2026-11-17");
+        when(identity.qualifiedOrganizations(any())).thenReturn(List.of(
+                new OpsIdentityStatsService.QualifiedOrganization(dual, "370500"),
+                new OpsIdentityStatsService.QualifiedOrganization(merchant, null),
+                new OpsIdentityStatsService.QualifiedOrganization(disabled, "370500"),
+                new OpsIdentityStatsService.QualifiedOrganization(provider, "999999")));
+        when(identity.customersByCity(any())).thenReturn(List.of(new OpsIdentityStatsService.CityCount("370500", 12)));
+        when(inspection.disabledProviderIds()).thenReturn(java.util.Set.of(disabled));
+        when(inspection.entries(any())).thenReturn(List.of(new OpsOrganizationEntry(dual, first.plusDays(3)),
+                new OpsOrganizationEntry(provider, first.minusDays(1))));
+        when(proService.entries(any())).thenReturn(List.of(new OpsOrganizationEntry(dual, first),
+                new OpsOrganizationEntry(disabled, first), new OpsOrganizationEntry(unqualified, first)));
+        when(mall.entries(any())).thenReturn(List.of(new OpsOrganizationEntry(dual, first.minusDays(1)),
+                new OpsOrganizationEntry(merchant, first.plusDays(6)), new OpsOrganizationEntry(unqualified, first)));
+
+        var view = service.dashboard(7);
+        assertThat(view.organizations()).isEqualTo(new OpsDashboardService.OrganizationsView(9, 6, 2, 7, 5, 2, 1, 2, 1));
+        assertThat(view.daily().getFirst().newServiceProviders()).isOne();
+        assertThat(view.daily().getLast().newMerchants()).isOne();
+        assertThat(view.daily().stream().mapToLong(OpsDashboardService.DayView::newServiceProviders).sum()).isOne();
+        assertThat(view.customersByCity()).containsExactly(new OpsDashboardService.CityCountView("370500", "东营", 12));
+        assertThat(view.serviceProvidersByCity()).extracting(OpsDashboardService.CityCountView::cityName)
+                .containsExactly("东营", "999999");
+        assertThat(view.merchantsByCity()).containsExactly(new OpsDashboardService.CityCountView("370500", "东营", 1));
+        var longer = service.dashboard(30).organizations();
+        assertThat(longer.serviceProviders()).isEqualTo(2);
+        assertThat(longer.newServiceProviders()).isEqualTo(2);
+        assertThat(longer.newMerchants()).isEqualTo(2);
+    }
+
+    @Test
     void everyDayHasARowAndEmptyDaysAreZero() {
         stubModules();
 
@@ -144,11 +180,11 @@ class OpsDashboardTest {
 
         assertThat(daily).hasSize(7);
         assertThat(daily.getFirst()).isEqualTo(
-                new OpsDashboardService.DayView(LocalDate.parse("2026-11-17"), 0, 0, 0));
+                new OpsDashboardService.DayView(LocalDate.parse("2026-11-17"), 0, 0, 0, 0, 0));
         assertThat(daily.get(4)).isEqualTo(
-                new OpsDashboardService.DayView(LocalDate.parse("2026-11-21"), 0, 0, 4));
+                new OpsDashboardService.DayView(LocalDate.parse("2026-11-21"), 0, 0, 4, 0, 0));
         assertThat(daily.getLast()).isEqualTo(
-                new OpsDashboardService.DayView(LocalDate.parse("2026-11-23"), 30_000, 1, 0));
+                new OpsDashboardService.DayView(LocalDate.parse("2026-11-23"), 30_000, 1, 0, 0, 0));
     }
 
     @Test
@@ -156,7 +192,7 @@ class OpsDashboardTest {
         stubModules();
         when(trade.stats(any(), any(), any(), any())).thenReturn(new OpsTradeStatsService.Stats(
                 new OpsTradeStatsService.Period(0, 0, 0, 0, 0), new OpsTradeStatsService.Period(0, 0, 0, 0, 0),
-                0, List.of(), List.of(), List.of(), new OpsTradeStatsService.Funnel(0, 0, 0), 0, 0));
+                0, 0, List.of(), List.of(), List.of(), new OpsTradeStatsService.Funnel(0, 0, 0), 0, 0));
 
         assertThat(service.dashboard(30).trade().averageOrderMinor()).isZero();
         assertThat(service.dashboard(90).daily()).hasSize(90);
@@ -177,6 +213,11 @@ class OpsDashboardTest {
     private OpsStatsExclusion excludedEverywhere() {
         ArgumentCaptor<OpsStatsExclusion> captor = ArgumentCaptor.forClass(OpsStatsExclusion.class);
         verify(identity).stats(any(), any(), any(), captor.capture());
+        verify(identity).qualifiedOrganizations(captor.capture());
+        verify(identity).customersByCity(captor.capture());
+        verify(inspection).entries(captor.capture());
+        verify(proService).entries(captor.capture());
+        verify(mall).entries(captor.capture());
         verify(trade).stats(any(), any(), any(), captor.capture());
         verify(mall).stats(captor.capture());
         verify(inspection).stats(any(), any(), captor.capture());
@@ -185,7 +226,7 @@ class OpsDashboardTest {
         verify(experience).stats(any(), any(), captor.capture());
         verify(course).stats(captor.capture());
         verify(support).stats();
-        assertThat(captor.getAllValues()).hasSize(8).containsOnly(captor.getValue());
+        assertThat(captor.getAllValues()).hasSize(13).containsOnly(captor.getValue());
         return captor.getValue();
     }
 
@@ -380,11 +421,12 @@ class OpsDashboardTest {
                 .response("OpsDashboardSupply", OpsDashboardService.SupplyView.class)
                 .response("OpsDashboardDay", OpsDashboardService.DayView.class)
                 .response("OpsDashboardSourceShare", OpsDashboardService.SourceShareView.class)
+                .response("OpsDashboardCityCount", OpsDashboardService.CityCountView.class)
                 .response("OpsDashboardCityShare", OpsDashboardService.CityShareView.class)
                 .response("OpsDashboardTodo", OpsDashboardService.TodoView.class)
                 .enumeration("OpsDashboardSource", OpsOrderSource.class)
                 .other("ApiError");
-        checker.verifyAll("1.2.0");
+        checker.verifyAll("1.3.0");
         assertThat(checker.text()).contains("enum: [7, 30, 90]")
                 .contains("取净成交额最高的 " + OpsTradeStatsService.TOP_CITIES + " 个城市");
         assertThat(OpsDashboardService.ALLOWED_DAYS).containsExactlyInAnyOrder(7, 30, 90);

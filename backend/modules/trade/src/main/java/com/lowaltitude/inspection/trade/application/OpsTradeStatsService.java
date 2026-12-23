@@ -35,9 +35,9 @@ public class OpsTradeStatsService {
     public record Funnel(long submitted, long paid, long kept) {
     }
 
-    public record Stats(Period current, Period previous, long lifetimeNetPaidMinor, List<Day> daily,
-                        List<Share> bySource, List<Share> byCity, Funnel funnel, long collectingMerchants,
-                        long refundFailedOrders) {
+    public record Stats(Period current, Period previous, long lifetimeNetPaidMinor, long lifetimePaidOrders,
+                        List<Day> daily, List<Share> bySource, List<Share> byCity, Funnel funnel,
+                        long collectingMerchants, long refundFailedOrders) {
     }
 
     public long refundFailedOrders() {
@@ -51,10 +51,11 @@ public class OpsTradeStatsService {
             throw new IllegalArgumentException("period is invalid");
         }
         TradeOpsStatsMapper.FunnelRow funnel = mapper.funnel(from, to, excluded);
+        TradeOpsStatsMapper.LifetimeRow lifetime = mapper.lifetime(excluded);
         return new Stats(
                 period(mapper.period(from, to, excluded)),
                 period(mapper.period(previousFrom, from, excluded)),
-                mapper.lifetimeNetPaid(excluded),
+                lifetime.netPaidMinor(), lifetime.paidOrders(),
                 mapper.daily(from, to, excluded).stream()
                         .map(row -> new Day(row.day(), row.netPaidMinor(), row.paidOrders())).toList(),
                 shares(mapper.bySource(from, to, excluded)),

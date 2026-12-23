@@ -1,5 +1,8 @@
 package com.lowaltitude.inspection.proservice.application;
 
+import java.util.List;
+
+import com.lowaltitude.inspection.identity.domain.OpsOrganizationEntry;
 import com.lowaltitude.inspection.identity.domain.OpsStatsExclusion;
 import com.lowaltitude.inspection.proservice.infrastructure.persistence.ProServiceOpsStatsMapper;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +17,11 @@ public class ProServiceOpsStatsService {
     }
 
     public record Stats(long services, long pendingProviderProfiles) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<OpsOrganizationEntry> entries(OpsStatsExclusion excluded) {
+        return mapper.entries(excluded);
     }
 
     public long pendingProviderProfiles() {

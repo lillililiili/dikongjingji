@@ -37,6 +37,7 @@ function width(value: number): string {
 
 <style scoped>
 .bars {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 11px;
@@ -55,6 +56,12 @@ function width(value: number): string {
 
 .bars__row.is-ranked {
   grid-template-columns: 22px 84px minmax(0, 1fr) 136px;
+}
+
+@container (max-width: 320px) {
+  .bars__row { grid-template-columns: 72px minmax(4px, 1fr) auto; gap: 6px; }
+  .bars__row.is-ranked { grid-template-columns: 20px 64px minmax(4px, 1fr) auto; }
+  .bars__value small { display: block; }
 }
 
 .bars__rank {

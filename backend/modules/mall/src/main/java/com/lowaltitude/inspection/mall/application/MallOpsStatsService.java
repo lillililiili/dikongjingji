@@ -1,5 +1,8 @@
 package com.lowaltitude.inspection.mall.application;
 
+import java.util.List;
+
+import com.lowaltitude.inspection.identity.domain.OpsOrganizationEntry;
 import com.lowaltitude.inspection.identity.domain.OpsStatsExclusion;
 import com.lowaltitude.inspection.mall.infrastructure.persistence.MallOpsStatsMapper;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +17,11 @@ public class MallOpsStatsService {
     }
 
     public record Stats(long products, long sellingMerchants, long pendingMerchantProfiles) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<OpsOrganizationEntry> entries(OpsStatsExclusion excluded) {
+        return mapper.entries(excluded);
     }
 
     public long pendingMerchantProfiles() {

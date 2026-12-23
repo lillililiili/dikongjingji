@@ -53,6 +53,17 @@ class AccountMapperSqlTest {
     }
 
     @Test
+    void customerCitiesCountEachEligibleAccountOnceByLatestKnownLoginCity() {
+        Method method = Arrays.stream(IdentityOpsStatsMapper.class.getDeclaredMethods())
+                .filter(candidate -> candidate.getName().equals("customersByCity")).findFirst().orElseThrow();
+        String query = normalized(String.join("\n", method.getAnnotation(Select.class).value()));
+        assertThat(query).contains(normalized(IdentityOpsStatsMapper.CUSTOMER),
+                "DISTINCT ON (s.user_id)", "btrim(s.city_code) <> ''",
+                "ORDER BY s.user_id, s.signed_in_at DESC, s.id DESC",
+                "GROUP BY latest.city_code ORDER BY count DESC, latest.city_code LIMIT #{limit}");
+    }
+
+    @Test
     void everyStatementBindsItsParametersAndDeletesNothing() {
         Map<String, String> statements = statements();
 

@@ -10,7 +10,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 /**
- * 运营端首页“经营概览”（契约 contracts/openapi-ops-dashboard.yaml）里账号和机构的汇总数。只做 COUNT，不读明细。
+ * 运营端首页“经营概览”（契约 contracts/openapi-ops-dashboard.yaml）里账号和机构的汇总数。只读取统计值与分组、去重所需的键。
  * 客户指有在用的客户角色、没注销的账号。时间区间都是 [from, to)。
  * excluded 是不计入的账号和机构（{@link OpsStatsExclusion}）；待处理的数不排除。
  */
@@ -27,11 +27,43 @@ public interface IdentityOpsStatsMapper {
                             AND (ur.valid_until IS NULL OR ur.valid_until > statement_timestamp()))
             """;
 
+    record QualifiedOrganization(UUID organizationId, String cityCode) {
+    }
+
+    @Select("""
+            SELECT id AS organization_id, city_code
+            FROM identity_organization
+            WHERE organization_type = 'PROVIDER' AND status = 'ACTIVE'
+              AND qualification_reviewed_at IS NOT NULL AND NOT listing_suspended
+              AND id <> ALL (CAST(#{excluded.organizationArray} AS uuid[]))
+            """)
+    List<QualifiedOrganization> qualifiedOrganizations(@Param("excluded") OpsStatsExclusion excluded);
+
     record DayRow(LocalDate day, long count) {
+    }
+
+    record CityRow(String cityCode, long count) {
     }
 
     @Select("SELECT COUNT(*) " + CUSTOMER)
     long customers(@Param("excluded") OpsStatsExclusion excluded);
+
+    /** 城市只在登录时记录。每个客户取最近一次带城市的登录，不随会话续期或统计期改变。 */
+    @Select("WITH customers AS (SELECT u.id " + CUSTOMER + """
+            ), latest AS (
+                SELECT DISTINCT ON (s.user_id) s.user_id, btrim(s.city_code) AS city_code
+                FROM identity_login_session s
+                JOIN customers c ON c.id = s.user_id
+                WHERE btrim(s.city_code) <> ''
+                ORDER BY s.user_id, s.signed_in_at DESC, s.id DESC
+            )
+            SELECT latest.city_code, COUNT(*) AS count
+            FROM latest
+            GROUP BY latest.city_code
+            ORDER BY count DESC, latest.city_code
+            LIMIT #{limit}
+            """)
+    List<CityRow> customersByCity(@Param("limit") int limit, @Param("excluded") OpsStatsExclusion excluded);
 
     @Select("SELECT COUNT(*) " + CUSTOMER + " AND u.created_at >= #{from} AND u.created_at < #{to}")
     long newCustomers(@Param("from") OffsetDateTime from, @Param("to") OffsetDateTime to,

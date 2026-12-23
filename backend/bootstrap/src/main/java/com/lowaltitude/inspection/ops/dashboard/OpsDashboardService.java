@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import com.lowaltitude.inspection.activity.application.ActivityOpsStatsService;
 import com.lowaltitude.inspection.application.city.CityOperationsService;
@@ -27,6 +28,7 @@ import com.lowaltitude.inspection.proservice.application.ProServiceOpsStatsServi
 import com.lowaltitude.inspection.support.application.SupportOpsStatsService;
 import com.lowaltitude.inspection.trade.application.OpsOrderLookupService.OpsOrderSource;
 import com.lowaltitude.inspection.trade.application.OpsTradeStatsService;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -82,12 +84,14 @@ public class OpsDashboardService {
     }
 
     public record OrganizationsView(long providers, long qualificationReviewed, long newInPeriod,
-                                    long collectingMerchants, long sellingMerchants) {
+                                    long collectingMerchants, long sellingMerchants,
+                                    long serviceProviders, long newServiceProviders, long merchants, long newMerchants) {
     }
 
     public record TradeView(long netPaidMinor, long paidMinor, long refundedMinor, long paidOrders,
                             long payingCustomers, long averageOrderMinor, long previousNetPaidMinor,
-                            long previousPaidOrders, long previousPayingCustomers, long lifetimeNetPaidMinor) {
+                            long previousPaidOrders, long previousPayingCustomers, long lifetimeNetPaidMinor,
+                            long lifetimePaidOrders) {
     }
 
     public record FunnelView(long submitted, long paid, long kept) {
@@ -101,7 +105,11 @@ public class OpsDashboardService {
                              long activities, long venues, long courses) {
     }
 
-    public record DayView(LocalDate date, long netPaidMinor, long paidOrders, long newCustomers) {
+    public record DayView(LocalDate date, long netPaidMinor, long paidOrders, long newCustomers,
+                          long newServiceProviders, long newMerchants) {
+    }
+
+    public record CityCountView(String cityCode, String cityName, long count) {
     }
 
     public record SourceShareView(OpsOrderSource source, long netPaidMinor, long paidOrders) {
@@ -136,13 +144,17 @@ public class OpsDashboardService {
                                    CustomersView customers, OrganizationsView organizations, TradeView trade,
                                    FunnelView funnel, EngagementView engagement, SupplyView supply,
                                    List<DayView> daily, List<SourceShareView> bySource,
-                                   List<CityShareView> byCity, TodoView todo) {
+                                   List<CityShareView> byCity, List<CityCountView> customersByCity,
+                                   List<CityCountView> serviceProvidersByCity, List<CityCountView> merchantsByCity,
+                                   TodoView todo) {
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OpsDashboardView dashboard(int days) {
         return dashboard(days, null);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OpsDashboardView dashboard(int days, UUID supportOperatorId) {
         if (!ALLOWED_DAYS.contains(days)) {
             throw new IllegalArgumentException("days must be 7, 30 or 90");
@@ -165,6 +177,14 @@ public class OpsDashboardService {
         CourseOpsStatsService.Stats courses = course.stats(excluded);
         SupportOpsStatsService.Stats desk = supportOperatorId == null ? support.stats() : support.stats(supportOperatorId);
 
+        // 资质通过可能自动开通服务商入口，不能仅凭入口或操作员角色判断业务身份。
+        var qualified = identity.qualifiedOrganizations(excluded);
+        var providers = OrganizationScale.count(qualified, inspection.disabledProviderIds(),
+                Stream.concat(inspection.entries(excluded).stream(), proService.entries(excluded).stream()),
+                fromDate, toDate);
+        var merchants = OrganizationScale.count(qualified, Set.of(), mall.entries(excluded).stream(), fromDate, toDate);
+        Map<String, String> cityNames = new HashMap<>();
+
         OpsTradeStatsService.Period current = money.current();
         OpsTradeStatsService.Period previous = money.previous();
         return new OpsDashboardView(
@@ -175,30 +195,43 @@ public class OpsDashboardService {
                 new CustomersView(people.customers(), people.newCustomers(), people.newCustomersPrevious(),
                         people.activeCustomers(), people.enterprises()),
                 new OrganizationsView(people.providers(), people.qualificationReviewedProviders(),
-                        people.newProviders(), money.collectingMerchants(), shop.sellingMerchants()),
+                        people.newProviders(), money.collectingMerchants(), shop.sellingMerchants(),
+                        providers.total(), providers.added(), merchants.total(), merchants.added()),
                 new TradeView(current.netPaidMinor(), current.paidMinor(), current.refundedMinor(),
                         current.paidOrders(), current.payingCustomers(),
                         current.paidOrders() == 0 ? 0 : current.netPaidMinor() / current.paidOrders(),
                         previous.netPaidMinor(), previous.paidOrders(), previous.payingCustomers(),
-                        money.lifetimeNetPaidMinor()),
+                        money.lifetimeNetPaidMinor(), money.lifetimePaidOrders()),
                 new FunnelView(money.funnel().submitted(), money.funnel().paid(), money.funnel().kept()),
                 new EngagementView(activities.checkinPeople() + venues.checkinPeople(), activities.enrollments(),
                         venues.bookings(), inspections.reservations()),
                 new SupplyView(inspections.openCities(), shop.products(), inspections.services(), pro.services(),
                         activities.activities(), venues.venues(), courses.courses()),
-                daily(fromDate, toDate, money.daily(), people.dailyNewCustomers()),
+                daily(fromDate, toDate, money.daily(), people.dailyNewCustomers(), providers, merchants),
                 money.bySource().stream()
                         .map(share -> new SourceShareView(OpsOrderSource.valueOf(share.code()),
                                 share.netPaidMinor(), share.paidOrders()))
                         .toList(),
                 money.byCity().stream()
                         .map(share -> new CityShareView(share.code(),
-                                cities.cityName(share.code()).orElse(share.code()),
+                                cityName(cityNames, share.code()),
                                 share.netPaidMinor(), share.paidOrders()))
                         .toList(),
+                cityCounts(cityNames, identity.customersByCity(excluded)),
+                cityCounts(cityNames, providers.cities()),
+                cityCounts(cityNames, merchants.cities()),
                 new TodoView(people.pendingQualifications(), shop.pendingMerchantProfiles(),
                         pro.pendingProviderProfiles(), desk.pendingFeedback(), desk.conversationsAwaitingReply(),
                         money.refundFailedOrders()));
+    }
+
+    private String cityName(Map<String, String> names, String code) {
+        return names.computeIfAbsent(code, key -> cities.cityName(key).orElse(key));
+    }
+
+    private List<CityCountView> cityCounts(Map<String, String> names, List<OpsIdentityStatsService.CityCount> counts) {
+        return counts.stream().map(row -> new CityCountView(row.cityCode(), cityName(names, row.cityCode()),
+                row.count())).toList();
     }
 
     private static OffsetDateTime startOf(LocalDate date) {
@@ -206,8 +239,9 @@ public class OpsDashboardService {
     }
 
     /** 统计期每天一行，没有数的日子给 0。 */
-    static List<DayView> daily(LocalDate fromDate, LocalDate toDate, List<OpsTradeStatsService.Day> trade,
-                               List<OpsIdentityStatsService.DayCount> newCustomers) {
+    private static List<DayView> daily(LocalDate fromDate, LocalDate toDate, List<OpsTradeStatsService.Day> trade,
+                                       List<OpsIdentityStatsService.DayCount> newCustomers,
+                                       OrganizationScale providers, OrganizationScale merchants) {
         Map<LocalDate, OpsTradeStatsService.Day> tradeByDay = new HashMap<>();
         trade.forEach(day -> tradeByDay.put(day.date(), day));
         Map<LocalDate, Long> customersByDay = new HashMap<>();
@@ -216,7 +250,8 @@ public class OpsDashboardService {
         for (LocalDate date = fromDate; !date.isAfter(toDate); date = date.plusDays(1)) {
             OpsTradeStatsService.Day money = tradeByDay.get(date);
             days.add(new DayView(date, money == null ? 0 : money.netPaidMinor(),
-                    money == null ? 0 : money.paidOrders(), customersByDay.getOrDefault(date, 0L)));
+                    money == null ? 0 : money.paidOrders(), customersByDay.getOrDefault(date, 0L),
+                    providers.daily().getOrDefault(date, 0L), merchants.daily().getOrDefault(date, 0L)));
         }
         return days;
     }

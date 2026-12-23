@@ -2,10 +2,16 @@ import type { ApiClient } from '@/core/http/api-client'
 
 import type { OrderSource } from '../lookup/lookup-api'
 
-// 契约 contracts/openapi-ops-dashboard.yaml 1.1.0：运营端首页“经营概览”，平台运营和平台客服能看。全是汇总数，金额是分。
+// 契约 contracts/openapi-ops-dashboard.yaml 1.3.0：运营端首页“经营概览”，平台运营和平台客服能看。全是汇总数，金额是分。
 
 export type DashboardDays = 7 | 30 | 90
 export const DASHBOARD_DAYS: readonly DashboardDays[] = [7, 30, 90]
+
+export interface CityCount {
+  cityCode: string
+  cityName: string
+  count: number
+}
 
 export interface Dashboard {
   generatedAt: string
@@ -15,20 +21,37 @@ export interface Dashboard {
   customers: { total: number, newInPeriod: number, newPreviousPeriod: number, activeInPeriod: number,
     enterprises: number }
   organizations: { providers: number, qualificationReviewed: number, newInPeriod: number,
-    collectingMerchants: number, sellingMerchants: number }
+    collectingMerchants: number, sellingMerchants: number,
+    serviceProviders: number, newServiceProviders: number, merchants: number, newMerchants: number }
   trade: { netPaidMinor: number, paidMinor: number, refundedMinor: number, paidOrders: number,
     payingCustomers: number, averageOrderMinor: number, previousNetPaidMinor: number, previousPaidOrders: number,
-    previousPayingCustomers: number, lifetimeNetPaidMinor: number }
+    previousPayingCustomers: number, lifetimeNetPaidMinor: number, lifetimePaidOrders: number }
   funnel: { submitted: number, paid: number, kept: number }
   engagement: { checkinPeople: number, activityEnrollments: number, venueBookings: number,
     inspectionReservations: number }
   supply: { openCities: number, products: number, inspectionServices: number, proServices: number,
     activities: number, venues: number, courses: number }
-  daily: Array<{ date: string, netPaidMinor: number, paidOrders: number, newCustomers: number }>
+  daily: Array<{ date: string, netPaidMinor: number, paidOrders: number, newCustomers: number,
+    newServiceProviders: number, newMerchants: number }>
+  customersByCity: CityCount[]
+  serviceProvidersByCity: CityCount[]
+  merchantsByCity: CityCount[]
   bySource: Array<{ source: OrderSource, netPaidMinor: number, paidOrders: number }>
   byCity: Array<{ cityCode: string, cityName: string, netPaidMinor: number, paidOrders: number }>
   todo: { qualificationReviews: number, merchantProfileReviews: number, providerProfileReviews: number,
     pendingFeedback: number, conversationsAwaitingReply: number, refundFailedOrders: number }
+}
+
+/** 版本切换或响应不完整时，不能把缺失数据当成 0 或旧的经营机构总数。 */
+export function hasScaleData(data: Dashboard): boolean {
+  const { organizations, trade } = data
+  const counts = [organizations?.serviceProviders, organizations?.merchants,
+    organizations?.newServiceProviders, organizations?.newMerchants, trade?.lifetimePaidOrders]
+  return counts.every(Number.isSafeInteger)
+    && [data.customersByCity, data.serviceProvidersByCity, data.merchantsByCity].every((rows) =>
+      Array.isArray(rows) && rows.every((row) => Number.isSafeInteger(row?.count)))
+    && Array.isArray(data.daily) && data.daily.every((row) =>
+      Number.isSafeInteger(row?.newServiceProviders) && Number.isSafeInteger(row?.newMerchants))
 }
 
 export function createDashboardApi(http: ApiClient) {

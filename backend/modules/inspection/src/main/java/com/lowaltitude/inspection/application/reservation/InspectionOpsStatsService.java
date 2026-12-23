@@ -1,7 +1,11 @@
 package com.lowaltitude.inspection.application.reservation;
 
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
+import com.lowaltitude.inspection.identity.domain.OpsOrganizationEntry;
 import com.lowaltitude.inspection.identity.domain.OpsStatsExclusion;
 import com.lowaltitude.inspection.infrastructure.persistence.InspectionOpsStatsMapper;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +20,16 @@ public class InspectionOpsStatsService {
     }
 
     public record Stats(long services, long openCities, long reservations) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<OpsOrganizationEntry> entries(OpsStatsExclusion excluded) {
+        return mapper.entries(excluded);
+    }
+
+    @Transactional(readOnly = true)
+    public Set<UUID> disabledProviderIds() {
+        return Set.copyOf(mapper.disabledProviderIds());
     }
 
     /** 区间 [from, to) 由调用方按北京时间自然日算好。 */

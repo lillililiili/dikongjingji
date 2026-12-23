@@ -3,7 +3,7 @@
  * 运营端首页“经营概览”（契约 contracts/openapi-ops-dashboard.yaml）：全平台的客户、机构、成交、转化、来源、城市、
  * 平台资源和待处理。数字都是接口现算的，没有估算；待处理只给当前账号进得去的页面加链接。
  */
-import { Refresh } from '@element-plus/icons-vue'
+import { Box, Calendar, Collection, Cpu, MapLocation, OfficeBuilding, Refresh, Tools } from '@element-plus/icons-vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -19,11 +19,13 @@ import {
   DASHBOARD_DAYS,
   formatBigMoney,
   formatCount,
+  hasScaleData,
   percent,
   type Dashboard,
   type DashboardApi,
   type DashboardDays,
 } from './dashboard-api'
+import PlatformScale from './PlatformScale.vue'
 import ShareBars, { type ShareRow } from './ShareBars.vue'
 import TrendChart from './TrendChart.vue'
 
@@ -49,7 +51,13 @@ async function load(): Promise<void> {
   if (data.value && data.value.days !== days.value) data.value = null
   try {
     const result = await api.dashboard(days.value, current.signal)
-    if (controller === current) data.value = result
+    if (controller !== current) return
+    if (!hasScaleData(result)) {
+      data.value = null
+      error.value = '平台规模数据不完整，请刷新重试或联系管理员检查后台版本'
+      return
+    }
+    data.value = result
   } catch (failure) {
     if (controller === current && !current.signal.aborted) error.value = errorMessage(failure)
   } finally {
@@ -111,39 +119,25 @@ const people = computed<Kpi[]>(() => {
   if (!d) return []
   return [
     {
-      key: 'customers',
-      label: '注册客户',
-      value: formatCount(d.customers.total),
-      change: null,
-      hint: `开通采购的企业 ${formatCount(d.customers.enterprises)} 家`,
-    },
-    {
       key: 'new',
-      label: '新增客户',
+      label: '本期新增用户',
       value: formatCount(d.customers.newInPeriod),
       change: changeRatio(d.customers.newInPeriod, d.customers.newPreviousPeriod),
-      hint: '按注册时间',
-    },
-    {
-      key: 'active',
-      label: '活跃客户',
-      value: formatCount(d.customers.activeInPeriod),
-      change: null,
-      hint: '统计期内用过 App',
+      hint: `当前有 ${formatCount(d.customers.enterprises)} 家企业开通采购`,
     },
     {
       key: 'providers',
-      label: '经营机构',
+      label: '全部经营机构',
       value: formatCount(d.organizations.providers),
       change: null,
       hint: `资质已审核 ${formatCount(d.organizations.qualificationReviewed)}，本期新增 ${formatCount(d.organizations.newInPeriod)}`,
     },
     {
       key: 'merchants',
-      label: '能收款的商家',
+      label: '已开通收款的机构',
       value: formatCount(d.organizations.collectingMerchants),
       change: null,
-      hint: `商城在售商家 ${formatCount(d.organizations.sellingMerchants)}`,
+      hint: `有在售报价的机构 ${formatCount(d.organizations.sellingMerchants)} 家（不限资质）`,
     },
   ]
 })
@@ -198,17 +192,29 @@ const cityRows = computed<ShareRow[]>(() => {
   }))
 })
 
+const cityOptions = [
+  { key: 'customersByCity', label: '用户', unit: '人' },
+  { key: 'serviceProvidersByCity', label: '服务商', unit: '家' },
+  { key: 'merchantsByCity', label: '商家', unit: '家' },
+] as const
+const cityGroup = shallowRef<typeof cityOptions[number]>(cityOptions[0])
+const scaleCityRows = computed<ShareRow[]>(() => {
+  const { key, unit } = cityGroup.value
+  return (data.value?.[key] ?? []).map((row) => ({
+    key: row.cityCode, label: row.cityName, value: row.count, valueText: `${formatCount(row.count)} ${unit}`,
+  }))
+})
+
 const supply = computed(() => {
   const d = data.value
   if (!d) return []
   return [
-    { key: 'cities', label: '开通城市', value: d.supply.openCities },
-    { key: 'products', label: '在售商品', value: d.supply.products },
-    { key: 'inspection', label: '巡检服务', value: d.supply.inspectionServices },
-    { key: 'pro', label: '专业服务', value: d.supply.proServices },
-    { key: 'activities', label: '活动', value: d.supply.activities },
-    { key: 'venues', label: '场馆', value: d.supply.venues },
-    { key: 'courses', label: '课程', value: d.supply.courses },
+    { key: 'products', label: '在售商品', value: d.supply.products, icon: Box, unit: '款' },
+    { key: 'pro', label: '专业服务', value: d.supply.proServices, icon: Tools, unit: '项' },
+    { key: 'inspection', label: '巡检服务', value: d.supply.inspectionServices, icon: Cpu, unit: '项' },
+    { key: 'activities', label: '活动', value: d.supply.activities, icon: Calendar, unit: '项' },
+    { key: 'venues', label: '场馆', value: d.supply.venues, icon: OfficeBuilding, unit: '个' },
+    { key: 'courses', label: '课程', value: d.supply.courses, icon: Collection, unit: '门' },
   ]
 })
 
@@ -279,12 +285,13 @@ function changeClass(change: number | null): string {
 
 <template>
   <section class="dashboard" data-testid="ops-dashboard">
-    <div class="dashboard__top-card">
+    <div class="dashboard__overview">
       <header class="dashboard__head">
         <div>
           <h1 class="dashboard__title">经营概览</h1>
-          <p v-if="data" class="dashboard__meta">
-            全平台 · {{ data.fromDate }} 至 {{ data.toDate }}（北京时间）· 数据更新于 {{ formatDateTime(data.generatedAt) }}
+          <p v-if="data && !error" class="dashboard__meta">
+            <span>{{ data.fromDate }} 至 {{ data.toDate }}（北京时间）</span>
+            <span>更新于 {{ formatDateTime(data.generatedAt) }}</span>
           </p>
         </div>
         <div class="dashboard__actions">
@@ -295,27 +302,7 @@ function changeClass(change: number | null): string {
         </div>
       </header>
 
-      <div v-if="data" class="hero" data-testid="dashboard-hero">
-        <div class="hero__primary">
-          <span class="hero__label">平台累计净成交</span>
-          <strong class="hero__value">{{ formatBigMoney(data.trade.lifetimeNetPaidMinor) }}</strong>
-          <span class="hero__note">累计实付减已退，不分期</span>
-        </div>
-        <div class="hero__metrics">
-          <div class="hero__metric">
-            <span>本期实付总额</span>
-            <strong>{{ formatBigMoney(data.trade.paidMinor) }}</strong>
-          </div>
-          <div class="hero__metric">
-            <span>本期累计退款</span>
-            <strong>{{ formatBigMoney(data.trade.refundedMinor) }}</strong>
-          </div>
-          <div class="hero__metric">
-            <span>开通城市</span>
-            <strong>{{ formatCount(data.supply.openCities) }}</strong>
-          </div>
-        </div>
-      </div>
+      <PlatformScale v-if="data && !error" :data="data" />
     </div>
 
     <el-alert v-if="error" type="error" :title="error" :closable="false" show-icon>
@@ -324,6 +311,47 @@ function changeClass(change: number | null): string {
     <div v-else-if="!data" v-loading="true" class="dashboard__placeholder" />
 
     <template v-else>
+      <div class="grid grid--wide">
+        <article class="panel trend-panel">
+          <TrendChart :daily="data.daily">
+            <h2 class="panel__title">每日趋势</h2>
+          </TrendChart>
+        </article>
+        <article class="panel supply">
+          <div class="supply__heading">
+            <h2 class="panel__title">平台资源</h2>
+            <span>当前已上架或发布</span>
+          </div>
+          <dl class="supply__list">
+            <div v-for="item in supply" :key="item.key" class="supply__item">
+              <dt><el-icon aria-hidden="true"><component :is="item.icon" /></el-icon>{{ item.label }}</dt>
+              <dd>{{ formatCount(item.value) }} <span>{{ item.unit }}</span></dd>
+            </div>
+          </dl>
+        </article>
+      </div>
+
+      <div class="dashboard__top-card">
+        <h2 class="panel__title results-title">经营成果</h2>
+        <div class="hero" data-testid="dashboard-hero">
+          <div class="hero__primary">
+            <span class="hero__label">平台累计净成交</span>
+            <strong class="hero__value">{{ formatBigMoney(data.trade.lifetimeNetPaidMinor) }}</strong>
+            <span class="hero__note">累计实付减已退，不分期</span>
+          </div>
+          <div class="hero__metrics">
+            <div class="hero__metric">
+              <span>本期实付总额</span>
+              <strong>{{ formatBigMoney(data.trade.paidMinor) }}</strong>
+            </div>
+            <div class="hero__metric">
+              <span>本期累计退款</span>
+              <strong>{{ formatBigMoney(data.trade.refundedMinor) }}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div v-loading="loading" class="kpis kpis--trade">
         <article v-for="item in kpis" :key="item.key" class="kpi kpi--strong" :data-testid="`kpi-${item.key}`">
           <span class="kpi__label">{{ item.label }}</span>
@@ -350,41 +378,43 @@ function changeClass(change: number | null): string {
         </article>
       </div>
 
-      <div class="grid grid--wide">
-        <article class="panel">
-          <h2 class="panel__title">每日趋势</h2>
-          <TrendChart :daily="data.daily" />
-        </article>
+      <div class="grid grid--three">
         <article class="panel">
           <h2 class="panel__title">下单转化</h2>
           <p class="panel__note">统计期内提交的订单走到哪一步</p>
           <ShareBars :rows="funnelRows" empty-text="统计期内没有订单" />
         </article>
-      </div>
-
-      <div class="grid">
         <article class="panel">
           <h2 class="panel__title">成交来源</h2>
           <p class="panel__note">按净成交额排序</p>
           <ShareBars :rows="sourceRows" ranked empty-text="统计期内没有付款订单" />
         </article>
         <article class="panel">
-          <h2 class="panel__title">城市分布</h2>
+          <h2 class="panel__title">成交城市</h2>
           <p class="panel__note">净成交额前 8 的城市</p>
           <ShareBars :rows="cityRows" ranked empty-text="统计期内没有付款订单" />
         </article>
       </div>
 
       <div class="grid grid--three">
-        <article class="panel">
-          <h2 class="panel__title">平台资源</h2>
-          <p class="panel__note">当前在架的数量</p>
-          <dl class="counts">
-            <div v-for="item in supply" :key="item.key" class="counts__cell">
-              <dt>{{ item.label }}</dt>
-              <dd>{{ formatCount(item.value) }}</dd>
+        <article class="panel regions" data-testid="scale-cities">
+          <div class="regions__head">
+            <h2 class="panel__title">城市分布</h2>
+            <div class="regions__switch" role="group" aria-label="城市分布类型">
+              <button v-for="option in cityOptions" :key="option.key" type="button"
+                      :aria-pressed="option.key === cityGroup.key" @click="cityGroup = option">
+                {{ option.label }}
+              </button>
             </div>
-          </dl>
+          </div>
+          <p class="panel__note">
+            {{ cityGroup.key === 'customersByCity' ? '按最近一次有城市记录的登录统计' : '按机构登记城市' }} · 数量前 8 名
+          </p>
+          <ShareBars v-if="scaleCityRows.length" :rows="scaleCityRows" ranked empty-text="暂无城市记录" />
+          <div v-else class="regions__empty">
+            <el-icon aria-hidden="true"><MapLocation /></el-icon>
+            <span>暂无城市记录</span>
+          </div>
         </article>
 
         <article class="panel">
@@ -419,56 +449,157 @@ function changeClass(change: number | null): string {
 
 <style scoped>
 .dashboard {
+  --board-ink: #142844;
+  --board-muted: #60738c;
+  --board-blue: #1767de;
+  --board-radius: 12px;
+  --board-shadow: 0 2px 6px #12345606, 0 0 0 1px #193a650a;
+  --board-numerals: 'Bahnschrift', 'Segoe UI', Arial, sans-serif;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
+  color: var(--board-ink);
 }
 
-.dashboard__top-card {
-  border: 1px solid var(--admin-border);
-  border-radius: 4px;
-  background: #ffffff;
-}
-
-.dashboard__head {
+.dashboard__head,
+.dashboard__actions,
+.dashboard__meta,
+.supply__heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+}
+
+.dashboard__head {
   justify-content: space-between;
   gap: 12px;
-  padding: 15px 20px;
-  border-bottom: 1px solid var(--admin-border-subtle);
+  margin: 0 0 16px;
 }
 
 .dashboard__title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--admin-heading);
+  font-size: 22px;
+  font-weight: 650;
+  color: var(--board-ink);
 }
 
 .dashboard__meta {
-  margin: 4px 0 0;
-  font-size: 12.5px;
-  color: #8c8c8c;
+  gap: 4px 12px;
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--board-muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.dashboard__actions {
+.dashboard__actions { gap: 10px; }
+.dashboard__actions :deep(.el-radio-group) { flex-wrap: nowrap; }
+.dashboard__actions :deep(.el-radio-button__inner) { padding: 9px 16px; }
+.dashboard__actions :deep(.el-button) { height: 34px; border-radius: 7px; }
+.dashboard__actions :deep(.el-radio-button:first-child .el-radio-button__inner) { border-radius: 7px 0 0 7px; }
+.dashboard__actions :deep(.el-radio-button:last-child .el-radio-button__inner) { border-radius: 0 7px 7px 0; }
+
+.dashboard__placeholder,
+.dashboard__top-card,
+.panel,
+.kpi {
+  min-width: 0;
+  background: #fff;
+  border-radius: var(--board-radius);
+  box-shadow: var(--board-shadow);
+}
+
+.dashboard__placeholder { min-height: 300px; }
+.trend-panel { container-type: inline-size; }
+.supply {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+
+.supply__heading { justify-content: space-between; gap: 6px; }
+.supply__heading span { font-size: 12px; color: var(--board-muted); }
+.supply__list {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 16px 0 0;
+  gap: 0 20px;
+}
+
+.supply__item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 4px;
+}
+.supply__item:nth-child(n+3) { border-top: 1px solid #edf1f6; }
+.supply__item dt { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #4a607d; }
+.supply__item .el-icon { color: var(--board-blue); font-size: 17px; }
+.supply__item:nth-child(2n) .el-icon { color: #078b84; }
+.supply__item dd {
+  margin: 0 0 0 24px;
+  font: 650 24px/1.1 var(--board-numerals);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.supply__item dd span { font: 400 12px 'Microsoft YaHei', sans-serif; color: var(--board-muted); }
+@container (max-width: 255px) {
+  .supply__list { gap: 0 8px; }
+  .supply__item { padding-inline: 0; }
+  .supply__item dt { gap: 4px; }
+  .supply__item dd { font-size: 20px; margin-left: 0; }
+}
+.regions__empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 26px 0;
+  color: var(--board-muted);
+  font-size: 13px;
+}
+.regions__empty .el-icon { color: #9cb8de; font-size: 40px; }
+
+.regions__head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
 }
 
-.dashboard__actions :deep(.el-radio-group) {
-  flex-wrap: nowrap;
+.regions__switch {
+  display: inline-flex;
 }
 
-.dashboard__placeholder {
-  min-height: 280px;
+.regions__switch button {
+  padding: 4px 9px;
   border: 1px solid var(--admin-border);
-  border-radius: 4px;
   background: #fff;
+  font: inherit;
+  font-size: 12px;
+  color: var(--admin-text);
+  cursor: pointer;
+}
+
+.regions__switch button:first-child { border-radius: 4px 0 0 4px; }
+.regions__switch button:last-child { border-radius: 0 4px 4px 0; }
+.regions__switch button + button { margin-left: -1px; }
+
+.regions__switch button[aria-pressed="true"] {
+  position: relative;
+  color: #fff;
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary);
+}
+
+.regions :deep(.bars__row.is-ranked) {
+  grid-template-columns: 20px minmax(42px, 72px) minmax(8px, 1fr) auto;
+  gap: 8px;
+}
+
+.panel__title.results-title {
+  padding: 18px 22px 0;
 }
 
 .hero {
@@ -477,8 +608,7 @@ function changeClass(change: number | null): string {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 18px 20px;
-  background: #fafafa;
+  padding: 16px 22px 20px;
 }
 
 .hero__primary {
@@ -495,15 +625,14 @@ function changeClass(change: number | null): string {
 }
 
 .hero__value {
-  font-size: 28px;
-  font-weight: 700;
+  font: 700 32px var(--board-numerals);
   font-variant-numeric: tabular-nums;
-  color: var(--el-color-primary);
+  color: var(--board-blue);
 }
 
 .hero__note {
   font-size: 12px;
-  color: #8c8c8c;
+  color: var(--board-muted);
 }
 
 .hero__metrics {
@@ -520,7 +649,7 @@ function changeClass(change: number | null): string {
 .hero__metric span {
   display: block;
   font-size: 12px;
-  color: #8c8c8c;
+  color: var(--board-muted);
 }
 
 .hero__metric strong {
@@ -529,31 +658,23 @@ function changeClass(change: number | null): string {
   font-size: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: #1f2329;
+  color: var(--board-ink);
 }
 
 .kpis {
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
-.kpis--trade {
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-}
-
-.kpis--people {
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+.kpis--trade, .kpis--people {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
 }
 
 .kpi {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-width: 0;
-  padding: 16px 18px;
-  border: 1px solid var(--admin-border);
-  border-radius: 4px;
-  background: #fff;
+  padding: 18px 20px;
 }
 
 .kpi__label {
@@ -565,7 +686,7 @@ function changeClass(change: number | null): string {
   font-size: 24px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: #1f2329;
+  color: var(--board-ink);
 }
 
 .kpi--strong .kpi__value {
@@ -588,7 +709,7 @@ function changeClass(change: number | null): string {
 
 .kpi__change small {
   font-weight: 400;
-  color: #8c8c8c;
+  color: var(--board-muted);
 }
 
 .kpi__change--up {
@@ -600,25 +721,24 @@ function changeClass(change: number | null): string {
 }
 
 .kpi__change--flat {
-  color: #8c8c8c;
+  color: var(--board-muted);
 }
 
 .kpi__hint {
-  color: #8c8c8c;
+  color: var(--board-muted);
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-  gap: 14px;
+  gap: 16px;
 }
 
 .grid--wide {
-  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr);
 }
 
 .grid--three {
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
 }
 
 @media (max-width: 1100px) {
@@ -628,11 +748,7 @@ function changeClass(change: number | null): string {
 }
 
 .panel {
-  min-width: 0;
-  padding: 16px 20px;
-  border: 1px solid var(--admin-border);
-  border-radius: 4px;
-  background: #fff;
+  padding: 20px 22px;
 }
 
 .panel__title {
@@ -640,9 +756,9 @@ function changeClass(change: number | null): string {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: #1f2329;
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--board-ink);
 }
 
 .panel__badge {
@@ -658,9 +774,9 @@ function changeClass(change: number | null): string {
 }
 
 .panel__note {
-  margin: 4px 0 14px;
+  margin: 8px 0 16px;
   font-size: 12px;
-  color: #8c8c8c;
+  color: var(--board-muted);
 }
 
 .counts {
@@ -676,12 +792,12 @@ function changeClass(change: number | null): string {
   gap: 2px;
   padding: 8px 10px;
   border-radius: 4px;
-  background: #fafafa;
+  background: #f5f8fc;
 }
 
 .counts dt {
   font-size: 12px;
-  color: #8c8c8c;
+  color: var(--board-muted);
 }
 
 .counts dd {
@@ -689,7 +805,7 @@ function changeClass(change: number | null): string {
   font-size: 19px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: #1f2329;
+  color: var(--board-ink);
 }
 
 .todos {
@@ -729,6 +845,21 @@ function changeClass(change: number | null): string {
 }
 
 .todos__item--done {
-  color: #8c8c8c;
+  color: var(--board-muted);
+}
+
+@media (max-width: 640px) {
+  .dashboard { gap: 12px; --board-radius: 9px; }
+  .dashboard__title { font-size: 19px; }
+  .dashboard__head { margin: 4px 0 12px; }
+  .dashboard__meta { line-height: 1.5; }
+  .dashboard__actions { gap: 6px; }
+  .dashboard__actions :deep(.el-radio-button__inner) { padding: 8px 6px; font-size: 12px; }
+  .dashboard__actions :deep(.el-button) { padding: 8px; height: 30px; font-size: 12px; }
+  .panel, .kpi, .hero { padding: 16px 12px; }
+  .panel__title.results-title { padding: 16px 12px 0; }
+  .kpis, .grid { gap: 12px; }
+  .hero__metric { padding-left: 8px; }
+  .hero__metrics { gap: 12px; }
 }
 </style>

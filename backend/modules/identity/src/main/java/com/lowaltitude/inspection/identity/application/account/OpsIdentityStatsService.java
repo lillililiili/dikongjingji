@@ -3,6 +3,7 @@ package com.lowaltitude.inspection.identity.application.account;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.UUID;
 
 import com.lowaltitude.inspection.identity.domain.OpsStatsExclusion;
 import com.lowaltitude.inspection.identity.infrastructure.persistence.IdentityOpsStatsMapper;
@@ -14,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public class OpsIdentityStatsService {
 
+    public static final int TOP_CITIES = 8;
+
     private final IdentityOpsStatsMapper mapper;
 
     public OpsIdentityStatsService(IdentityOpsStatsMapper mapper) {
@@ -23,6 +26,18 @@ public class OpsIdentityStatsService {
     public record DayCount(LocalDate date, long count) {
     }
 
+    public record CityCount(String cityCode, long count) {
+    }
+
+    public record QualifiedOrganization(UUID organizationId, String cityCode) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<QualifiedOrganization> qualifiedOrganizations(OpsStatsExclusion excluded) {
+        return mapper.qualifiedOrganizations(excluded).stream()
+                .map(row -> new QualifiedOrganization(row.organizationId(), row.cityCode())).toList();
+    }
+
     public record Stats(long customers, long newCustomers, long newCustomersPrevious, long activeCustomers,
                         long enterprises, List<DayCount> dailyNewCustomers, long providers,
                         long qualificationReviewedProviders, long newProviders, long pendingQualifications) {
@@ -30,6 +45,12 @@ public class OpsIdentityStatsService {
 
     public long pendingQualifications() {
         return mapper.pendingQualifications();
+    }
+
+    @Transactional(readOnly = true)
+    public List<CityCount> customersByCity(OpsStatsExclusion excluded) {
+        return mapper.customersByCity(TOP_CITIES, excluded).stream()
+                .map(row -> new CityCount(row.cityCode(), row.count())).toList();
     }
 
     @Transactional(readOnly = true)
