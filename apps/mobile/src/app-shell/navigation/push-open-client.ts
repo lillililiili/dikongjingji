@@ -23,6 +23,8 @@ let installed: ReturnType<typeof createPushOpener> | null = null
 
 /** App onLaunch: listen to push taps where uni can (App builds); H5 has no push and nothing happens. */
 export function installPushOpener(): ReturnType<typeof createPushOpener> | null {
+  // The uni wrapper can exist even when the Android shell has no native Push module.
+  if (import.meta.env.VITE_NATIVE_PUSH_ENABLED === 'false') return null
   if (installed) return installed
   if (typeof uni.onPushMessage !== 'function') return null
   const opener = createPushOpener({

@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import appSource from '../../App.vue?raw'
+import { readUniPushDevice } from '../../features/message/application/push-registration'
 import { pushPayloadMessageId, pushPayloadTarget } from '../../features/message/application/push-payload'
 import { createPushOpener, PUSH_TAP_DEDUPE_MS } from './push-open'
-import { navigateFromPush } from './push-open-client'
+import { installPushOpener, navigateFromPush } from './push-open-client'
 
 vi.mock('../../features/message/data/message-api-client', () => ({ messageApi: {} }))
 vi.mock('../../features/inspection/application/service-flow/booking-auth-context', () => ({ getBookingAuthContext: vi.fn() }))
@@ -218,6 +219,26 @@ describe('tapping a push', () => {
     subject.handle({ type: 'click', data: { payload: 'garbage' } })
     subject.handle({ type: 'click', data: null })
     expect(opened).toEqual([])
+  })
+
+  it('skips native push listeners and client IDs when the package lacks Push', async () => {
+    const onPushMessage = vi.fn()
+    const getPushClientId = vi.fn(({ fail }) => fail())
+    vi.stubGlobal('uni', {
+      getSystemInfoSync: () => ({ uniPlatform: 'app', platform: 'android' }),
+      onPushMessage,
+      getPushClientId,
+    })
+    vi.stubEnv('VITE_NATIVE_PUSH_ENABLED', 'false')
+    try {
+      installPushOpener()
+      await readUniPushDevice()
+      expect(onPushMessage).not.toHaveBeenCalled()
+      expect(getPushClientId).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('is installed when the App launches and released when it shows', () => {

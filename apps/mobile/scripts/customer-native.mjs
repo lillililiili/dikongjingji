@@ -80,7 +80,12 @@ export async function buildCustomerNative(uniCli, features, outputPath, signingR
     const result = spawnSync(process.execPath, [uniCli, 'build', '-p', 'app'], {
       cwd: mobileRoot,
       stdio: 'inherit',
-      env: { ...process.env, UNI_INPUT_DIR: input, UNI_OUTPUT_DIR: outputPath },
+      env: {
+        ...process.env,
+        UNI_INPUT_DIR: input,
+        UNI_OUTPUT_DIR: outputPath,
+        VITE_NATIVE_PUSH_ENABLED: String(Object.hasOwn(manifest['app-plus'].modules, 'Push')),
+      },
     })
     if (result.error) throw result.error
     if (result.status !== 0) throw new Error('Customer App-Plus build failed.')

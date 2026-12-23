@@ -56,6 +56,7 @@ export function createPushRegistration(options: PushRegistrationOptions) {
 
 /** The App's push id; null on H5 and wherever uni cannot give one. */
 export function readUniPushDevice(): Promise<PushDevice | null> {
+  if (import.meta.env.VITE_NATIVE_PUSH_ENABLED === 'false') return Promise.resolve(null)
   return new Promise((resolve) => {
     let info: { uniPlatform?: string; platform?: string } = {}
     try {
