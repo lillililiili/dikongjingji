@@ -29,7 +29,9 @@ public interface ContentVideoSubmissionMapper {
                    s.reject_reason,
                    s.video_id,
                    s.created_at,
-                   s.reviewed_at
+                   s.reviewed_at,
+                   s.review_mode,
+                   s.review_reason
             FROM content_video_submission s
             """;
 
@@ -50,11 +52,14 @@ public interface ContentVideoSubmissionMapper {
 
     @Insert("""
             INSERT INTO content_video_submission (id, account_id, idempotency_key, city_code, title, caption, video_url,
-                                                  cover_url, duration_seconds, orientation, status, created_at, updated_at)
+                                                  cover_url, duration_seconds, orientation, status, created_at, updated_at,
+                                                  review_mode, review_reason, review_next_at)
             VALUES (#{row.id}, #{row.accountId}, #{row.idempotencyKey}, #{row.cityCode}, #{row.title}, #{row.caption},
-                    #{row.videoUrl}, #{row.coverUrl}, #{row.durationSeconds}, #{row.orientation}, 'PENDING', #{at}, #{at})
+                    #{row.videoUrl}, #{row.coverUrl}, #{row.durationSeconds}, #{row.orientation}, 'PENDING', #{at}, #{at},
+                    CASE WHEN CAST(#{reason} AS varchar) IS NULL THEN 'AUTO' ELSE 'MANUAL' END, #{reason},
+                    CASE WHEN CAST(#{reason} AS varchar) IS NULL THEN CAST(#{at} AS timestamptz) END)
             """)
-    int insert(@Param("row") SubmissionWrite row, @Param("at") OffsetDateTime at);
+    int insert(@Param("row") SubmissionWrite row, @Param("at") OffsetDateTime at, @Param("reason") String reason);
 
     // ---- 我的投稿 ----
 
@@ -77,22 +82,64 @@ public interface ContentVideoSubmissionMapper {
     @Select(SUBMISSION_COLUMNS + "WHERE s.id = #{id} FOR UPDATE")
     SubmissionRow lock(@Param("id") UUID id);
 
-    // ---- 审核 ----
+    // ---- 异步自动审核。短事务领取，租约内不持有行锁，实例退出后可重新领取。----
+
+    @Select(value = """
+            UPDATE content_video_submission
+            SET review_claim_id = #{claimId}, review_next_at = #{leaseUntil}
+            WHERE id = (
+                SELECT id FROM content_video_submission
+                WHERE status = 'PENDING' AND review_mode = 'AUTO' AND review_next_at <= #{at}
+                ORDER BY review_next_at, id LIMIT 1 FOR UPDATE SKIP LOCKED
+            )
+            RETURNING id, title, caption, video_url, cover_url, review_task_id, created_at
+            """, affectData = true)
+    ReviewTask claim(@Param("claimId") UUID claimId, @Param("at") OffsetDateTime at,
+                     @Param("leaseUntil") OffsetDateTime leaseUntil);
+
+    @Select(SUBMISSION_COLUMNS + """
+            WHERE s.id = #{id} AND s.status = 'PENDING' AND s.review_mode = 'AUTO'
+              AND s.review_claim_id = #{claimId} FOR UPDATE
+            """)
+    SubmissionRow lockClaim(@Param("id") UUID id, @Param("claimId") UUID claimId);
+
+    @Update("""
+            UPDATE content_video_submission
+            SET review_claim_id = NULL, review_task_id = #{taskId}, review_next_at = #{nextAt}, updated_at = #{at}
+            WHERE id = #{id}
+            """)
+    int waitForResult(@Param("id") UUID id, @Param("taskId") String taskId,
+                      @Param("nextAt") OffsetDateTime nextAt, @Param("at") OffsetDateTime at);
+
+    @Update("""
+            UPDATE content_video_submission
+            SET review_mode = 'MANUAL', review_reason = #{reason}, review_claim_id = NULL,
+                review_next_at = NULL, updated_at = #{at}
+            WHERE id = #{id}
+            """)
+    int toManual(@Param("id") UUID id, @Param("reason") String reason, @Param("at") OffsetDateTime at);
+
+    record ReviewTask(UUID id, String title, String caption, String videoUrl, String coverUrl,
+                      String taskId, OffsetDateTime createdAt) {}
+
+    // ---- 运营审核 ----
 
     @Select("""
             SELECT count(*) FROM content_video_submission s
             WHERE (CAST(#{status} AS varchar) IS NULL OR s.status = #{status})
               AND s.status <> 'WITHDRAWN'
+              AND (s.status <> 'PENDING' OR s.review_mode = 'MANUAL')
             """)
     long countForReview(@Param("status") String status);
 
-    @Select("SELECT count(*) FROM content_video_submission s WHERE s.status = 'PENDING'")
+    @Select("SELECT count(*) FROM content_video_submission s WHERE s.status = 'PENDING' AND s.review_mode = 'MANUAL'")
     long countAllPending();
 
     /** 待审核的在前（先投的在前），其余按审核时间新的在前。用户删掉的不列。 */
     @Select(SUBMISSION_COLUMNS + """
             WHERE (CAST(#{status} AS varchar) IS NULL OR s.status = #{status})
               AND s.status <> 'WITHDRAWN'
+              AND (s.status <> 'PENDING' OR s.review_mode = 'MANUAL')
             ORDER BY (s.status = 'PENDING') DESC,
                      CASE WHEN s.status = 'PENDING' THEN s.created_at END ASC,
                      s.reviewed_at DESC NULLS LAST,
@@ -105,6 +152,8 @@ public interface ContentVideoSubmissionMapper {
     @Update("""
             UPDATE content_video_submission
             SET status = #{status},
+                review_claim_id = NULL,
+                review_next_at = NULL,
                 reject_reason = #{rejectReason},
                 reviewer_id = #{reviewerId},
                 reviewed_at = #{at},
@@ -118,6 +167,8 @@ public interface ContentVideoSubmissionMapper {
     @Update("""
             UPDATE content_video_submission
             SET status = 'WITHDRAWN',
+                review_claim_id = NULL,
+                review_next_at = NULL,
                 updated_at = #{at}
             WHERE id = #{id}
             """)
@@ -166,7 +217,9 @@ public interface ContentVideoSubmissionMapper {
             String rejectReason,
             UUID videoId,
             OffsetDateTime createdAt,
-            OffsetDateTime reviewedAt
+            OffsetDateTime reviewedAt,
+            String reviewMode,
+            String reviewReason
     ) {
     }
 

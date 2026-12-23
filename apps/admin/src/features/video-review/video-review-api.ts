@@ -3,14 +3,15 @@ import { isApiError, registerErrorMessages } from '@/core/http/api-error'
 import { uploadedFileName } from '@/core/ops/media-api'
 import type { Page } from '@/core/ui/use-paged-list'
 
-// 契约 contracts/openapi-ops-video-review.yaml 1.0.0：用户投稿的视频，先审后发（只给平台运营）。
-// 待审核的可以通过（马上出现在 App 发现页）或退回（写原因）；已通过的可以下线。状态不对 409 OPS_VIDEO_SUBMISSION_STATUS_CONFLICT。
+// 仅人工复核中的视频可通过或退回，所有已发布的视频均可下线。
 
 export type VideoSubmissionStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOVED'
 
 export interface OpsVideoSubmission {
   submissionId: string
   status: VideoSubmissionStatus
+  reviewMode?: 'AUTO' | 'MANUAL'
+  reviewReason?: 'RISK' | 'UNAVAILABLE' | 'TIMEOUT' | null
   accountId: string
   submitterName: string | null
   cityCode: string
@@ -99,6 +100,28 @@ export interface OpsKnowledgeSubmission {
 
 export type ReviewItem = OpsVideoSubmission | OpsKnowledgeSubmission
 export type ReviewPage = Page<ReviewItem> & { pendingCount: number }
+
+export function canReview(item: ReviewItem): boolean {
+  return item.status === 'PENDING' && ('body' in item || item.reviewMode !== 'AUTO')
+}
+
+export function manualReviewReason(item: ReviewItem): string {
+  if ('body' in item || !canReview(item)) return ''
+  switch (item.reviewReason) {
+    case 'RISK': return '内容可能存在风险'
+    case 'UNAVAILABLE': return '自动审核不可用'
+    case 'TIMEOUT': return '自动审核超时'
+    default: return ''
+  }
+}
+
+export function reviewStatusLabel(item: ReviewItem): string {
+  if (!('body' in item)) {
+    if (item.status === 'PENDING') return item.reviewMode === 'AUTO' ? '自动审核中' : '待人工复核'
+    if (item.status === 'APPROVED' && item.reviewMode === 'AUTO') return '已自动发布'
+  }
+  return VIDEO_REVIEW_STATUS_LABELS[item.status]
+}
 
 export function createVideoReviewApi(http: ApiClient) {
   return reviewApi<OpsVideoSubmission>(http, '/api/v1/ops/content/video-submissions')

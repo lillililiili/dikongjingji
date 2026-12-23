@@ -13,12 +13,14 @@ import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import SubmissionMedia from './SubmissionMedia.vue'
 import {
+  canReview,
   createVideoReviewApi,
   formatDuration,
+  manualReviewReason,
   reasonProblem,
   reviewIsStale,
+  reviewStatusLabel,
   VIDEO_REVIEW_REASON_MAX,
-  VIDEO_REVIEW_STATUS_LABELS,
   VIDEO_REVIEW_STATUS_OPTIONS,
   VIDEO_REVIEW_STATUS_TAGS,
   createKnowledgeReviewApi,
@@ -109,7 +111,7 @@ watch(() => route.query, (query) => {
 <template>
   <PageSection
     title="内容审核"
-    description="审核用户发布的视频和知识。通过后将公开展示，退回原因会在「我的发布」中显示。"
+    description="视频自动审核通过后直接发布。发现风险或自动审核失败时，转人工复核。知识由人工审核。退回原因会在「我的发布」中显示。"
     traced
   >
     <el-form inline @submit.prevent="list.search()">
@@ -121,7 +123,8 @@ watch(() => route.query, (query) => {
       </el-form-item>
       <el-form-item label="状态">
         <el-select v-model="list.filters.status" clearable placeholder="全部" style="width: 160px" @change="list.search()">
-          <el-option v-for="option in VIDEO_REVIEW_STATUS_OPTIONS" :key="option.value" :label="option.label"
+          <el-option v-for="option in VIDEO_REVIEW_STATUS_OPTIONS" :key="option.value"
+                     :label="list.filters.kind === 'VIDEO' && option.value === 'PENDING' ? '待人工复核' : option.label"
                      :value="option.value" />
         </el-select>
       </el-form-item>
@@ -130,7 +133,7 @@ watch(() => route.query, (query) => {
       </el-form-item>
       <el-form-item>
         <el-tag :type="pendingCount > 0 ? 'warning' : 'info'" data-testid="video-review-pending">
-          {{ list.filters.kind === 'KNOWLEDGE' ? '知识' : '视频' }}待审核 {{ list.loading.value ? '…' : pendingCount }} 条
+          {{ list.filters.kind === 'KNOWLEDGE' ? '知识待审核' : '视频待人工复核' }} {{ list.loading.value ? '…' : pendingCount }} 条
         </el-tag>
       </el-form-item>
     </el-form>
@@ -158,6 +161,7 @@ watch(() => route.query, (query) => {
         <template #default="{ row: item }">
           <div class="video-review__title">{{ row(item).title }}</div>
           <div v-if="summary(row(item))" class="video-review__caption">{{ summary(row(item)) }}</div>
+          <div v-if="manualReviewReason(row(item))" class="video-review__caption">复核原因：{{ manualReviewReason(row(item)) }}</div>
           <div v-if="row(item).rejectReason" class="video-review__reason">退回原因：{{ row(item).rejectReason }}</div>
         </template>
       </el-table-column>
@@ -170,9 +174,9 @@ watch(() => route.query, (query) => {
       <el-table-column label="城市" width="90">
         <template #default="{ row: item }">{{ cityName(row(item).cityCode, row(item).cityCode) }}</template>
       </el-table-column>
-      <el-table-column label="状态" width="100">
+      <el-table-column label="状态" width="112">
         <template #default="{ row: item }">
-          <el-tag :type="VIDEO_REVIEW_STATUS_TAGS[row(item).status]">{{ VIDEO_REVIEW_STATUS_LABELS[row(item).status] }}</el-tag>
+          <el-tag :type="VIDEO_REVIEW_STATUS_TAGS[row(item).status]">{{ reviewStatusLabel(row(item)) }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column label="投稿时间" width="160">
@@ -182,7 +186,7 @@ watch(() => route.query, (query) => {
         <template #default="{ row: item }">
           <el-button link type="primary" :data-testid="testId(row(item), 'play')"
                      @click="playing = row(item)">{{ 'body' in row(item) ? '预览知识' : '看视频' }}</el-button>
-          <template v-if="row(item).status === 'PENDING'">
+          <template v-if="canReview(row(item))">
             <el-button link type="success" :loading="busy === row(item).submissionId"
                        :data-testid="testId(row(item), 'approve')"
                        @click="approve(row(item))">通过</el-button>

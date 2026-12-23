@@ -40,11 +40,11 @@ function goBack(): void {
   uni.switchTab({ url: '/pages/discover/index' })
 }
 
-function submitted(): void {
+function submitted(toast: string): void {
   finishCreatorSubmission({
     knowledge: false,
-    toast: '视频已上传',
-    fallbackToast: '视频已上传，请到“我的发布”查看',
+    toast,
+    fallbackToast: toast + '，请到“我的发布”查看',
   })
 }
 

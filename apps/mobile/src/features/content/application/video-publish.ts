@@ -1,7 +1,7 @@
 // 用户发布视频，先审后发（contracts/openapi-content.yaml 1.7.0）：发布页的校验、状态文字和失败提示。只有规则，不碰 uni。
 
 import type { ContentVideoOrientation } from '../domain/content'
-import type { VideoSubmissionStatus } from '../data/video-submission-api'
+import type { VideoSubmission, VideoSubmissionStatus } from '../data/video-submission-api'
 
 export const PUBLISH_TITLE_MAX = 40
 export const PUBLISH_CAPTION_MAX = 200
@@ -75,11 +75,19 @@ export const SUBMISSION_STATUS_TONE: Record<VideoSubmissionStatus, 'waiting' | '
   REMOVED: 'muted',
 }
 
-/** 状态下面那行小字。 */
-export function submissionNote(status: VideoSubmissionStatus, rejectReason: string | null): string {
+export function videoSubmissionLabel(item: Pick<VideoSubmission, 'status' | 'reviewMode'>): string {
+  if (item.status !== 'PENDING') return SUBMISSION_STATUS_LABEL[item.status]
+  return item.reviewMode === 'AUTO' ? '自动审核中' : '人工复核中'
+}
+
+/** 知识沿用原有审核提示。 */
+export function submissionNote(status: VideoSubmissionStatus, rejectReason: string | null, mode?: VideoSubmission['reviewMode']): string {
   switch (status) {
-    case 'PENDING': return '审核通过后在同城展示'
-    case 'APPROVED': return '已在发布城市的发现页展示'
+    case 'PENDING':
+      if (mode === 'AUTO') return '通过后自动发布，无需等待'
+      if (mode === 'MANUAL') return '复核通过后自动发布，无需重投'
+      return '审核通过后在同城展示'
+    case 'APPROVED': return mode === 'AUTO' ? '已自动发布到同城发现页' : '已在发布城市的发现页展示'
     case 'REJECTED': return rejectReason ? `原因：${rejectReason}` : '没有通过审核'
     case 'REMOVED': return '平台已下线这条视频'
   }

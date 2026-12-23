@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import com.lowaltitude.inspection.content.application.ContentException.Error;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoSubmissionMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoSubmissionMapper.ReviewTask;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoSubmissionMapper.SubmissionRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoSubmissionMapper.SubmissionWrite;
 import com.lowaltitude.inspection.ops.common.OpsException;
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>用户（任何登录账号）：先把 MP4 和可选的封面传到素材存储，再提交投稿（标题 ≤ 40 字、简介 ≤ 200 字、3 秒到 5 分钟、
  *       城市）。标题和简介过关键词过滤；同一账号最多 {@value #MAX_PENDING} 条待审核；带幂等键。投稿只收本平台素材存储的地址。</li>
  *   <li>“我的发布”：看自己的投稿和审核结果；可以删掉任何一条，已发布的随之下线。</li>
- *   <li>平台运营审核：待审核的通过（生成一条已发布的视频，作者是这个用户，署名是打码后的显示名）或退回（写原因）；
+ *   <li>自动审核明确通过后直接发布。风险和无法判断的投稿交运营通过或退回（写原因）；
  *       已通过的可以下线。通过前视频不会出现在 App 上。</li>
  * </ul>
  */
@@ -33,6 +34,7 @@ public class ContentVideoSubmissionService {
     static final int MIN_SECONDS = 3;
     static final int MAX_SECONDS = 300;
     static final int MAX_PENDING = 5;
+    static final int AUTO_REVIEW_MINUTES = 15;
     static final int MAX_REASON = 200;
     static final int MAX_PAGE_SIZE = 50;
 
@@ -41,28 +43,22 @@ public class ContentVideoSubmissionService {
     private final ContentPorts.UploadedMedia media;
     private final ContentTextFilter filter;
     private final Clock clock;
-
-    public ContentVideoSubmissionService(
-            ContentVideoSubmissionMapper mapper,
-            ContentPorts.Profiles profiles,
-            ContentPorts.UploadedMedia media,
-            ContentTextFilter filter
-    ) {
-        this(mapper, profiles, media, filter, Clock.systemUTC());
-    }
+    private final boolean autoReviewEnabled;
 
     ContentVideoSubmissionService(
             ContentVideoSubmissionMapper mapper,
             ContentPorts.Profiles profiles,
             ContentPorts.UploadedMedia media,
             ContentTextFilter filter,
-            Clock clock
+            Clock clock,
+            boolean autoReviewEnabled
     ) {
         this.mapper = mapper;
         this.profiles = profiles;
         this.media = media;
         this.filter = filter;
         this.clock = clock;
+        this.autoReviewEnabled = autoReviewEnabled;
     }
 
     /** 投稿要填的：城市、标题、简介（可空）、视频地址、封面地址（可空）、时长秒数、画面方向。 */
@@ -94,18 +90,17 @@ public class ContentVideoSubmissionService {
         mapper.lockSubmitter(accountId);
         SubmissionRow existing = mapper.findByKey(accountId, idempotencyKey);
         if (existing != null) {
-            if (!sameRequest(existing, write)) {
+            if ("WITHDRAWN".equals(existing.status()) || !sameRequest(existing, write)) {
                 throw new ContentException(Error.IDEMPOTENCY_CONFLICT);
             }
             return new ContentVideoSubmitted(view(existing), false);
         }
-        if (filter.blocks(title) || (caption != null && filter.blocks(caption))) {
-            throw new ContentException(Error.SUBMISSION_BLOCKED);
-        }
         if (mapper.countPending(accountId) >= MAX_PENDING) {
             throw new ContentException(Error.SUBMISSION_TOO_MANY);
         }
-        mapper.insert(write, now());
+        boolean flagged = filter.blocks(title) || (caption != null && filter.blocks(caption));
+        String manualReason = flagged ? "RISK" : (autoReviewEnabled ? null : "UNAVAILABLE");
+        mapper.insert(write, now(), manualReason);
         return new ContentVideoSubmitted(view(mapper.findByKey(accountId, idempotencyKey)), true);
     }
 
@@ -136,6 +131,28 @@ public class ContentVideoSubmissionService {
         return view(row);
     }
 
+    /** 只接受当前领取者的结果。撤回、重复回写、租约被接管均不能再创建作品。 */
+    @Transactional
+    public void finishAutoReview(ReviewTask task, UUID claimId, VideoAutoReview.Result result) {
+        SubmissionRow row = mapper.lockClaim(task.id(), claimId);
+        if (row == null) {
+            return;
+        }
+        OffsetDateTime at = now();
+        if (!at.isBefore(row.createdAt().plusMinutes(AUTO_REVIEW_MINUTES))) {
+            mapper.toManual(row.id(), "TIMEOUT", at);
+        } else if (result != null && result.decision() == VideoAutoReview.Decision.PASS) {
+            publish(row, null, at);
+        } else if (result != null && result.decision() == VideoAutoReview.Decision.WAIT
+                && result.taskId() != null && !result.taskId().isBlank() && result.taskId().length() <= 128
+                && (task.taskId() == null || task.taskId().equals(result.taskId()))) {
+            mapper.waitForResult(row.id(), result.taskId(), at.plusSeconds(30), at);
+        } else {
+            boolean risky = result != null && result.decision() == VideoAutoReview.Decision.REVIEW;
+            mapper.toManual(row.id(), risky ? "RISK" : "UNAVAILABLE", at);
+        }
+    }
+
     // ---- 平台运营审核 ----
 
     public long pendingForReview() {
@@ -159,12 +176,15 @@ public class ContentVideoSubmissionService {
     @Transactional
     public OpsVideoSubmissionView approve(UUID submissionId, UUID reviewerId) {
         SubmissionRow row = lockFor(submissionId, "PENDING");
-        OffsetDateTime now = now();
+        publish(row, Objects.requireNonNull(reviewerId), now());
+        return opsView(mapper.lock(row.id()));
+    }
+
+    private void publish(SubmissionRow row, UUID reviewerId, OffsetDateTime now) {
         UUID videoId = UUID.randomUUID();
         String authorName = ContentVideoService.maskedName(profiles.displayName(row.accountId()).orElse(null));
         mapper.insertVideo(videoId, row, authorName, now);
-        mapper.review(row.id(), "APPROVED", null, Objects.requireNonNull(reviewerId), videoId, now);
-        return opsView(mapper.lock(row.id()));
+        mapper.review(row.id(), "APPROVED", null, reviewerId, videoId, now);
     }
 
     /** 退回：写原因（1–200 字），用户在“我的发布”里看到。 */
@@ -193,7 +213,7 @@ public class ContentVideoSubmissionService {
         if (row == null || "WITHDRAWN".equals(row.status())) {
             throw new OpsException(ContentVideoReviewError.NOT_FOUND);
         }
-        if (!status.equals(row.status())) {
+        if (!status.equals(row.status()) || ("PENDING".equals(status) && !"MANUAL".equals(row.reviewMode()))) {
             throw new OpsException(ContentVideoReviewError.STATUS_CONFLICT);
         }
         return row;
@@ -260,15 +280,15 @@ public class ContentVideoSubmissionService {
     }
 
     static ContentVideoSubmissionView view(SubmissionRow row) {
-        return new ContentVideoSubmissionView(row.id(), publicStatus(row.status()), row.cityCode(), row.title(),
-                row.caption(), ContentReadService.secureMedia(row.coverUrl(), row.title()), row.durationSeconds(),
+        return new ContentVideoSubmissionView(row.id(), publicStatus(row.status()), row.reviewMode(), row.cityCode(),
+                row.title(), row.caption(), ContentReadService.secureMedia(row.coverUrl(), row.title()), row.durationSeconds(),
                 ContentVideoOrientation.valueOf(row.orientation()), row.rejectReason(), row.videoId(), row.createdAt(),
                 row.reviewedAt());
     }
 
     private OpsVideoSubmissionView opsView(SubmissionRow row) {
-        return new OpsVideoSubmissionView(row.id(), publicStatus(row.status()), row.accountId(),
-                profiles.displayName(row.accountId()).orElse(null), row.cityCode(), row.title(), row.caption(),
+        return new OpsVideoSubmissionView(row.id(), publicStatus(row.status()), row.reviewMode(), row.reviewReason(),
+                row.accountId(), profiles.displayName(row.accountId()).orElse(null), row.cityCode(), row.title(), row.caption(),
                 row.videoUrl(), row.coverUrl(), row.durationSeconds(), ContentVideoOrientation.valueOf(row.orientation()),
                 row.rejectReason(), row.videoId(), row.createdAt(), row.reviewedAt());
     }

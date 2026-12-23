@@ -1,6 +1,7 @@
 package com.lowaltitude.inspection.content.application;
 
 import java.time.Clock;
+import java.util.Optional;
 
 import com.lowaltitude.inspection.content.application.ops.ContentOpsPorts;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsService;
@@ -63,15 +64,22 @@ public class ContentApplicationConfiguration {
         return new KnowledgeSubmissionService(mapper, submitters, articles, cities, media, profiles, filter);
     }
 
-    /** 1.6.0 用户发布视频，先审后发：素材地址的核对由启动模块接上（ContentPorts.UploadedMedia）。 */
+    /** 投稿事务只做本地关键词分流。文本和视频等云端检测均由后台任务完成。 */
     @Bean
     ContentVideoSubmissionService contentVideoSubmissionService(
             ContentVideoSubmissionMapper submissionMapper,
             ContentPorts.Profiles profiles,
             ContentPorts.UploadedMedia media,
-            ContentTextFilter filter
+            Optional<VideoAutoReview> review
     ) {
-        return new ContentVideoSubmissionService(submissionMapper, profiles, media, filter);
+        return new ContentVideoSubmissionService(submissionMapper, profiles, media, new ContentWordListFilter(),
+                Clock.systemUTC(), review.isPresent());
+    }
+
+    @Bean(initMethod = "start", destroyMethod = "close")
+    ContentVideoAutoReviewWorker videoAutoReviewWorker(ContentVideoSubmissionMapper mapper,
+            ContentVideoSubmissionService submissions, Optional<VideoAutoReview> review) {
+        return new ContentVideoAutoReviewWorker(mapper, submissions, review, Clock.systemUTC());
     }
 
     /** S3-1 运营端“发现内容”：机构、城市、商品由启动模块接上（ContentOpsPortsConfiguration）。 */

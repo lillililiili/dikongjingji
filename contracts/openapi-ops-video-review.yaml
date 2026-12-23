@@ -1,15 +1,16 @@
 openapi: "3.1.0"
 info:
   title: "Ops Video Review API"
-  version: "1.0.0"
+  version: "1.1.0"
   description: |-
+    1.1.0 自动审核中的视频不进运营列表或待办数。自动通过后可在已发布列表中下线。
     1.0.0（2026-12-15，用户决定“用户发布视频，先审后发”）：Web 运营端“视频审核”。
 
     Every route needs a login (bearer JWT) with the PLATFORM_OPERATOR role; other roles (PLATFORM_SUPPORT included) get 403
     COMMON_FORBIDDEN. 投稿在内容模块（迁移 V015），用户一侧见 contracts/openapi-content.yaml 1.6.0。
 
     规则：
-    - 列表：待审核的在前（先投的在前），其余按审核时间新的在前；用户自己删掉的不列。pendingCount 是全部待审核的条数，不受筛选影响。
+    - 列表：待人工复核的在前（先投的在前），其余按审核时间新的在前；用户自己删掉的不列。pendingCount 仅统计待人工复核条数，不受筛选影响。
     - 通过（只对待审核的）：生成一条已发布的视频，作者类型 USER，署名是投稿人打码后的显示名（只留第一个字），App 上马上能看到。
     - 退回（只对待审核的）：写原因（1–200 字），投稿人在“我的发布”里看到。
     - 下线（只对已通过的）：App 上不再显示，投稿标为 REMOVED。
@@ -220,7 +221,7 @@ components:
     OpsVideoSubmission:
       type: "object"
       additionalProperties: false
-      required: [submissionId, status, accountId, submitterName, cityCode, title, caption, videoUrl, coverUrl,
+      required: [submissionId, status, reviewMode, reviewReason, accountId, submitterName, cityCode, title, caption, videoUrl, coverUrl,
                  durationSeconds, orientation, rejectReason, videoId, submittedAt, reviewedAt]
       properties:
         submissionId:
@@ -228,6 +229,13 @@ components:
           format: "uuid"
         status:
           $ref: "#/components/schemas/OpsVideoSubmissionStatus"
+        reviewMode:
+          type: "string"
+          enum: [AUTO, MANUAL]
+        reviewReason:
+          type: ["string", "null"]
+          enum: [RISK, UNAVAILABLE, TIMEOUT, null]
+          description: "转人工原因，分别为内容有风险、审核不可用、审核超时。旧记录和自动发布为空。"
         accountId:
           type: "string"
           format: "uuid"

@@ -9,6 +9,7 @@ export type VideoSubmissionStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'REMOV
 export interface VideoSubmission {
   submissionId: string
   status: VideoSubmissionStatus
+  reviewMode?: 'AUTO' | 'MANUAL'
   cityCode: string
   title: string
   caption: string | null
@@ -58,6 +59,7 @@ export type MediaUploader = (input: {
 interface SubmissionDto {
   submissionId: string
   status: VideoSubmissionStatus
+  reviewMode?: VideoSubmission['reviewMode']
   cityCode: string
   title: string
   caption: string | null
@@ -76,6 +78,7 @@ export function toVideoSubmission(dto: SubmissionDto): VideoSubmission {
   return {
     submissionId: dto.submissionId,
     status: STATUSES.includes(dto.status) ? dto.status : 'PENDING',
+    reviewMode: dto.reviewMode === 'AUTO' ? 'AUTO' : 'MANUAL',
     cityCode: dto.cityCode,
     title: dto.title?.trim() || '视频',
     caption: dto.caption?.trim() || null,

@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Content API"
-  version: "2.2.0"
+  version: "2.3.0"
   description: |-
+    2.3.0 视频投稿自动审核通过即发布，有风险、超时或无法判断转人工。reviewMode 标明审核方式。
     2.2.0（2026-12-23）用户视频作者主页按入口视频和城市读取同一作者的公开作品。保留打码署名，不公开账号。
 
     2.1.0（2026-12-17）用户视频可异步转码，预览和封面仅上传本人可取，显式保存后沿用投稿与审核。
@@ -22,11 +23,11 @@ info:
     1.6.0（2026-12-15）：用户发布视频，先审后发。都要登录（任何账号）：
     - POST /api/v1/content/video-uploads 上传视频或封面（JPEG、PNG、WebP），类型按文件头认，
       返回素材地址；POST /api/v1/content/video-submissions 提交投稿（标题 ≤ 40 字、简介 ≤ 200 字可空、3–300 秒、
-      画面方向、城市，视频和封面只收刚才上传得到的地址），带 Idempotency-Key；标题和简介过关键词过滤，命中 422
-      CONTENT_SUBMISSION_BLOCKED；同一账号最多 5 条待审核，超了 429 CONTENT_SUBMISSION_TOO_MANY。
+      画面方向、城市，视频和封面只收刚才上传得到的地址），带 Idempotency-Key。关键词命中直接转人工。
+      同一账号最多 5 条待审核（含自动审核），超了 429 CONTENT_SUBMISSION_TOO_MANY。
     - GET /api/v1/content/video-submissions/mine “我的发布”：待审核、已发布、没通过（带原因）、被平台下线；新投的在前。
       DELETE /api/v1/content/video-submissions/{submissionId} 删掉自己的一条，已发布的随之下线。
-    - 平台运营在运营端审核（contracts/openapi-ops-video-review.yaml）。通过前视频不出现在 App 上；通过后是一条普通视频，
+    - 自动审核通过即发布，其余由运营复核（contracts/openapi-ops-video-review.yaml）。通过前不公开，通过后是一条普通视频，
       作者类型 USER（没有机构，不能关注，2.2.0 起可从视频进入同城作品主页），署名是投稿人打码后的显示名。
 
     1.5.0（2026-12-14）：视频分享口令（淘宝式分享）。PUT /api/v1/content/videos/{videoId}/share-code 取这条视频的口令
@@ -825,13 +826,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
-          description: "CONTENT_IDEMPOTENCY_KEY_REUSED：同一个幂等键用在了内容不同的投稿上"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
-        "422":
-          description: "CONTENT_SUBMISSION_BLOCKED：标题或简介命中关键词过滤"
+          description: "CONTENT_IDEMPOTENCY_KEY_REUSED：同一个幂等键对应不同内容或已撤回的投稿"
           content:
             application/json:
               schema:
@@ -1347,6 +1342,7 @@ components:
       required:
         - "submissionId"
         - "status"
+        - "reviewMode"
         - "cityCode"
         - "title"
         - "caption"
@@ -1363,6 +1359,10 @@ components:
           format: "uuid"
         status:
           $ref: "#/components/schemas/ContentVideoSubmissionStatus"
+        reviewMode:
+          type: "string"
+          enum: [AUTO, MANUAL]
+          description: "AUTO 自动审核，MANUAL 人工复核。PENDING 时可在我的发布中刷新结果。"
         cityCode:
           type: "string"
         title:

@@ -182,6 +182,7 @@ record ContentCommentHiddenView(UUID commentId, boolean hidden, OffsetDateTime h
 record ContentVideoSubmissionView(
         UUID submissionId,
         ContentVideoSubmissionStatus status,
+        String reviewMode,
         String cityCode,
         String title,
         String caption,
@@ -207,6 +208,8 @@ record ContentVideoSubmitted(ContentVideoSubmissionView submission, boolean crea
 record OpsVideoSubmissionView(
         UUID submissionId,
         ContentVideoSubmissionStatus status,
+        String reviewMode,
+        String reviewReason,
         UUID accountId,
         String submitterName,
         String cityCode,

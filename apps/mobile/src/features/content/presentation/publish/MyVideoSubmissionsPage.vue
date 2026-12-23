@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import CreatorHeader from './CreatorHeader.vue'
-import { SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_TONE, submissionNote } from '../../application/video-publish'
+import { SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_TONE, submissionNote, videoSubmissionLabel } from '../../application/video-publish'
 import type { KnowledgeSubmission, knowledgeSubmissionApi } from '../../data/knowledge-submission-api'
 import type { VideoSubmission, VideoSubmissionApi } from '../../data/video-submission-api'
 
 type Submission = VideoSubmission | KnowledgeSubmission
 const PAGE_SIZE = 20
+const REVIEW_CHECK_LIMIT = 20
 
 const props = defineProps<{
   api: VideoSubmissionApi
@@ -32,9 +33,45 @@ const page = ref(0)
 const hasMore = ref(true)
 const loading = ref(false)
 const failed = ref(false)
+let retryReset = false
+const canRefreshReview = ref(false)
+let visible = true
+let timer: ReturnType<typeof setTimeout> | undefined
+let checks = 0
+
+function pause(): void {
+  visible = false
+  revision++
+  clearTimeout(timer)
+}
+
+// 只轮询仍在自动审核的作品。一次查一页，按投稿 ID 更新，避免覆盖已加载的其他页。
+function scheduleReview(request: number): void {
+  if (request !== revision || !visible || knowledge.value) return
+  const index = items.value.findIndex(item => item.status === 'PENDING' && 'reviewMode' in item && item.reviewMode === 'AUTO')
+  if (index < 0 || checks >= REVIEW_CHECK_LIMIT) {
+    canRefreshReview.value = items.value.some(item => item.status === 'PENDING')
+    return
+  }
+  timer = setTimeout(async () => {
+    checks++
+    try {
+      const result = await props.api.mine(Math.floor(index / PAGE_SIZE) + 1, PAGE_SIZE, props.accessToken)
+      if (request !== revision) return
+      const updated = new Map(result.items.map(item => [item.submissionId, item]))
+      items.value = items.value.map(item => updated.get(item.submissionId) ?? item)
+    } catch {
+      // 短暂断网时保留最后一次真实状态，超出轮询次数后可手动刷新。
+    }
+    scheduleReview(request)
+  }, 3000)
+}
 
 async function load(reset = false): Promise<void> {
-  if (!reset && (loading.value || !hasMore.value)) return
+  if (!visible || (!reset && (loading.value || !hasMore.value))) return
+  clearTimeout(timer)
+  canRefreshReview.value = false
+  if (reset) checks = 0
   const request = ++revision
   loading.value = true
   failed.value = false
@@ -46,8 +83,12 @@ async function load(reset = false): Promise<void> {
     items.value = reset ? result.items : [...items.value, ...result.items]
     page.value = next
     hasMore.value = result.hasMore
+    scheduleReview(request)
   } catch {
-    if (request === revision) failed.value = true
+    if (request === revision) {
+      retryReset = reset
+      failed.value = true
+    }
   } finally {
     if (request === revision) loading.value = false
   }
@@ -59,6 +100,11 @@ function switchType(next: boolean): void {
   items.value = []
   page.value = 0
   void load(true)
+}
+
+function note(item: Submission): string {
+  if ('articleId' in item) return item.status === 'REMOVED' ? '平台已下线这篇知识' : submissionNote(item.status, item.rejectReason)
+  return submissionNote(item.status, item.rejectReason, item.reviewMode ?? 'MANUAL')
 }
 
 function open(item: Submission): void {
@@ -103,6 +149,7 @@ function day(iso: string): string {
 }
 
 function refresh(nextKnowledge?: boolean): Promise<void> {
+  visible = true
   if (typeof nextKnowledge === 'boolean' && nextKnowledge !== knowledge.value) {
     knowledge.value = nextKnowledge
     items.value = []
@@ -111,9 +158,10 @@ function refresh(nextKnowledge?: boolean): Promise<void> {
   return load(true)
 }
 
-defineExpose({ refresh, loadMore: () => load() })
+defineExpose({ refresh, pause, loadMore: () => load() })
 
 onMounted(() => load(true))
+onBeforeUnmount(pause)
 </script>
 
 <template>
@@ -159,11 +207,13 @@ onMounted(() => load(true))
           <view class="mine__text">
             <text class="mine__title">{{ item.title }}</text>
             <view class="mine__meta">
-              <text :class="['mine__status', 'mine__status--' + SUBMISSION_STATUS_TONE[item.status]]">{{ SUBMISSION_STATUS_LABEL[item.status] }}</text>
+              <text :class="['mine__status', 'mine__status--' + SUBMISSION_STATUS_TONE[item.status]]">
+                {{ 'articleId' in item ? SUBMISSION_STATUS_LABEL[item.status] : videoSubmissionLabel(item) }}
+              </text>
               <text>{{ day(item.submittedAt) }}</text>
             </view>
             <text :class="['mine__note', { 'mine__note--bad': item.status === 'REJECTED' }]">
-              {{ knowledge && item.status === 'REMOVED' ? '平台已下线这篇知识' : submissionNote(item.status, item.rejectReason) }}
+              {{ note(item) }}
             </text>
           </view>
         </button>
@@ -175,9 +225,10 @@ onMounted(() => load(true))
 
       <view v-if="failed" class="mine__error" role="alert">
         <text>作品加载失败</text>
-        <button role="button" class="mine__go" @click="load(items.length === 0)">重新加载</button>
+        <button role="button" class="mine__go" @click="load(retryReset)">重新加载</button>
       </view>
       <text v-if="loading" class="mine__more" role="status">加载中…</text>
+      <button v-else-if="canRefreshReview" class="mine__more" @click="load(true)">刷新审核状态</button>
     </view>
   </view>
 </template>

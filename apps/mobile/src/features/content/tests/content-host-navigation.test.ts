@@ -394,7 +394,7 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
         onHide: (fn) => { mineOnHide = fn },
         onShow: (fn) => { mineOnShow = fn },
       }) as {
-        list: Vue.Ref<{ refresh(knowledge?: boolean): Promise<void>; loadMore(): void } | null>
+        list: Vue.Ref<{ refresh(knowledge?: boolean): Promise<void>; loadMore(): void; pause(): void } | null>
         publish(knowledge: boolean): void
       }
       const writeBindings = compileHost(writeHostSource, 'write.vue', {}) as {
@@ -402,13 +402,14 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
         mine(): void
       }
       const publishBindings = compileHost(publishHostSource, 'publish.vue', {}) as {
-        submitted(): void
+        submitted(toast: string): void
         mine(): void
       }
 
       const refreshSpy = vi.fn(async () => undefined)
       mineOnLoad?.({})
-      mineBindings.list.value = { refresh: refreshSpy, loadMore: vi.fn() }
+      const pause = vi.fn()
+      mineBindings.list.value = { refresh: refreshSpy, loadMore: vi.fn(), pause }
 
       // Initial onShow does not double-fetch.
       mineOnShow?.()
@@ -416,6 +417,7 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
 
       // 1) Returning from offlined article/video detail refreshes my-videos via onShow.
       mineOnHide?.()
+      expect(pause).toHaveBeenCalledOnce()
       mineOnShow?.()
       expect(refreshSpy).toHaveBeenCalledTimes(1)
       expect(refreshSpy).toHaveBeenLastCalledWith()
@@ -446,10 +448,10 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
         { route: 'pages/discover/index', $page: { fullPath: '/pages/discover/index' } },
         { route: 'pages/content/publish', $page: { fullPath: '/pages/content/publish' } },
       ]
-      publishBindings.submitted()
+      publishBindings.submitted('视频自动审核中')
       expect(navigateBack).not.toHaveBeenCalled()
       expect(redirectTo).toHaveBeenCalledWith(expect.objectContaining({ url: '/pages/content/my-videos' }))
-      expect(showToast).toHaveBeenCalledWith({ title: '视频已上传', icon: 'none' })
+      expect(showToast).toHaveBeenCalledWith({ title: '视频自动审核中', icon: 'none' })
 
       // 4) Editing in [my-videos, publish] and tapping "我的发布" pushes my-videos to preserve draft,
       //    while tapping "+" on that my-videos pops back to publish instead of stacking another editor.
@@ -520,38 +522,7 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
     const videoMine = vi.fn(async () => ({ items: [], page: 1, size: 20, total: 0, hasMore: false }))
     const knowledgeMine = vi.fn(async () => ({ items: [...knowledgeItems], page: 1, size: 20, total: 1, hasMore: false }))
 
-    let onMountedHook: (() => void) | undefined
-    const { descriptor } = parse(mySubmissionsSource, { filename: 'MyVideoSubmissionsPage.vue' })
-    const compiled = compileScript(descriptor, { id: 'my-submissions-test' })
-    const js = transpileModule(compiled.content, {
-      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
-    }).outputText
-    const deps: Record<string, unknown> = {
-      vue: { ...Vue, onMounted: (fn: () => void) => { onMountedHook = fn } },
-      '@/shared/ui/LineIcon.vue': {},
-      './CreatorHeader.vue': {},
-      '../../application/video-publish': videoPublish,
-    }
-    let exposed: { refresh?: (nextKnowledge?: boolean) => Promise<void> } = {}
-    const mod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }
-    new Function('module', 'exports', 'require', js)(mod, mod.exports, (id: string) => deps[id])
-    const bindings = mod.exports.default?.setup?.(
-      {
-        api: { mine: videoMine, withdraw: vi.fn() },
-        knowledgeApi: { mine: knowledgeMine, withdraw: vi.fn() },
-        initialKnowledge: false,
-        accessToken: 'user-token',
-      },
-      {
-        emit: () => undefined,
-        expose: (api: { refresh?: (nextKnowledge?: boolean) => Promise<void> }) => { exposed = api },
-      },
-    ) as {
-      knowledge: Vue.Ref<boolean>
-      items: Vue.Ref<Array<{ submissionId: string; status: string }>>
-    }
-
-    onMountedHook?.()
+    const { bindings, exposed } = mountMySubmissions(videoMine, knowledgeMine)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(bindings.knowledge.value).toBe(false)
     expect(videoMine).toHaveBeenCalledTimes(1)
@@ -564,6 +535,81 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
     knowledgeItems = [{ ...knowledgeItems[0]!, status: 'REMOVED' }]
     await exposed.refresh?.()
     expect(bindings.items.value[0]?.status).toBe('REMOVED')
+  })
+
+  function mountMySubmissions(videoMine: () => Promise<unknown>, knowledgeMine: () => Promise<unknown>) {
+    let onMountedHook: (() => void) | undefined
+    let unmount: (() => void) | undefined
+    const { descriptor } = parse(mySubmissionsSource, { filename: 'MyVideoSubmissionsPage.vue' })
+    const compiled = compileScript(descriptor, { id: 'my-submissions-test' })
+    const js = transpileModule(compiled.content, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }).outputText
+    const deps: Record<string, unknown> = {
+      vue: { ...Vue, onMounted: (fn: () => void) => { onMountedHook = fn }, onBeforeUnmount: (fn: () => void) => { unmount = fn } },
+      '@/shared/ui/LineIcon.vue': {},
+      './CreatorHeader.vue': {},
+      '../../application/video-publish': videoPublish,
+    }
+    let exposed: { refresh?: (nextKnowledge?: boolean) => Promise<void>; pause?: () => void } = {}
+    const mod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }
+    new Function('module', 'exports', 'require', js)(mod, mod.exports, (id: string) => deps[id])
+    const bindings = mod.exports.default?.setup?.(
+      {
+        api: { mine: videoMine, withdraw: vi.fn() },
+        knowledgeApi: { mine: knowledgeMine, withdraw: vi.fn() },
+        initialKnowledge: false,
+        accessToken: 'user-token',
+      },
+      {
+        emit: () => undefined,
+        expose: (api: typeof exposed) => { exposed = api },
+      },
+    ) as {
+      knowledge: Vue.Ref<boolean>
+      canRefreshReview: Vue.Ref<boolean>
+      items: Vue.Ref<Array<{ submissionId: string; status: string }>>
+    }
+
+    onMountedHook?.()
+    return { bindings, exposed, unmount }
+  }
+
+  it('视频自动审核时刷新结果，转人工或发布后停止，隐藏、切到知识或销毁后取消刷新', async () => {
+    vi.useFakeTimers()
+    try {
+      const item = { submissionId: 'v1', status: 'PENDING', reviewMode: 'AUTO' }
+      const mine = vi.fn().mockResolvedValue({ items: [item] })
+        .mockResolvedValueOnce({ items: [item] })
+        .mockResolvedValueOnce({ items: [{ ...item, status: 'APPROVED' }] })
+      const knowledge = vi.fn().mockResolvedValue({ items: [] })
+      const { bindings, exposed, unmount } = mountMySubmissions(mine, knowledge)
+      await vi.advanceTimersByTimeAsync(90000)
+      expect(bindings.items.value[0]?.status).toBe('APPROVED')
+      expect(mine).toHaveBeenCalledTimes(2)
+      await exposed.refresh?.()
+      mine.mockResolvedValueOnce({ items: [{ ...item, reviewMode: 'MANUAL' }] })
+      await vi.advanceTimersByTimeAsync(90000)
+      expect(bindings.canRefreshReview.value).toBe(true)
+      expect(mine).toHaveBeenCalledTimes(4)
+      await exposed.refresh?.()
+      exposed.pause?.()
+      expect(vi.getTimerCount()).toBe(0)
+      await exposed.refresh?.()
+      await exposed.refresh?.(true)
+      expect(vi.getTimerCount()).toBe(0)
+      await exposed.refresh?.(false)
+      const beforePolling = mine.mock.calls.length
+      await vi.advanceTimersByTimeAsync(90000)
+      expect(mine).toHaveBeenCalledTimes(beforePolling + 20)
+      expect(vi.getTimerCount()).toBe(0)
+      expect(bindings.canRefreshReview.value).toBe(true)
+      await exposed.refresh?.()
+      unmount?.()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('silently refreshes ContentArticlePage on article.vue return and transitions to missing when offlined', async () => {

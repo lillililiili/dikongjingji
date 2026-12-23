@@ -71,7 +71,7 @@ const bodyCount = computed(() => Array.from(body.value.trim()).length)
       <view class="editor__row">
         <LineIcon d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z" :size="21" color="#393b43" />
         <text>可见范围</text>
-        <text class="editor__value">审核通过后同城公开</text>
+        <text class="editor__value">{{ video ? '审核通过后自动在同城公开' : '审核通过后同城公开' }}</text>
       </view>
     </view>
 

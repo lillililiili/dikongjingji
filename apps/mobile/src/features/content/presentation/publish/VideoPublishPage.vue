@@ -15,13 +15,14 @@ import {
   describePublishFailure,
   PUBLISH_MAX_COVER_BYTES,
   PUBLISH_MAX_SECONDS,
+  videoSubmissionLabel,
   wholeSeconds,
   type PickedVideo,
 } from '../../application/video-publish'
 import { formatPlayerClock } from '../../application/video-view'
 import type { VideoSubmissionApi } from '../../data/video-submission-api'
 
-// 发布视频（2.1.0）：选视频、可选封面、写标题和简介，提交后等平台审核，通过了才出现在发现页。
+// 视频审核状态以投稿接口的返回值为准，上传完成不代表已经发布。
 const props = defineProps<{
   api: VideoSubmissionApi
   accessToken: string
@@ -32,7 +33,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   back: []
-  submitted: []
+  submitted: [toast: string]
   mine: []
 }>()
 
@@ -282,7 +283,7 @@ async function submit(): Promise<void> {
     }, serverCover)
     if (chosen && !serverCover) uploadedCover ??= await uploadCover(chosen)
     busy.value = 'submit'
-    await props.api.submit({
+    const submission = await props.api.submit({
       cityCode: props.cityCode,
       title: title.value.trim(),
       caption: caption.value.trim() || null,
@@ -291,7 +292,7 @@ async function submit(): Promise<void> {
       durationSeconds: prepared.durationSeconds,
       orientation: prepared.orientation,
     }, props.idempotencyKey, props.accessToken)
-    emit('submitted')
+    emit('submitted', '视频' + videoSubmissionLabel(submission))
   } catch (failure) {
     handleExpired(failure)
     error.value = describePublishFailure(failure)

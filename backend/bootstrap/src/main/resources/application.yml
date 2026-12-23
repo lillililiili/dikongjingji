@@ -167,6 +167,13 @@ trade:
 # 视频评论（M19）的过滤：none（默认）= 内容模块自带的词表；tencent = 词表先拦一道，再送腾讯云内容安全文本审核
 # （platform.moderation.tencent.*），审核调用失败时降级为只按词表。
 content:
+  # 视频投稿使用独立的阿里云内容安全凭据。未配置、审核异常或结论不完整均转人工。
+  video-review:
+    provider: ${CONTENT_VIDEO_REVIEW_PROVIDER:aliyun}
+    aliyun:
+      access-key-id: ${CONTENT_VIDEO_REVIEW_ALIYUN_ACCESS_KEY_ID:}
+      access-key-secret: ${CONTENT_VIDEO_REVIEW_ALIYUN_ACCESS_KEY_SECRET:}
+      security-token: ${CONTENT_VIDEO_REVIEW_ALIYUN_SECURITY_TOKEN:}
   comments:
     provider: ${CONTENT_COMMENT_PROVIDER:none}
 

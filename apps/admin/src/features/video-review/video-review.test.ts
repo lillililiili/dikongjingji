@@ -79,7 +79,7 @@ describe('视频审核（openapi-ops-video-review.yaml 1.0.0）', () => {
     expect(module?.menu).toEqual([expect.objectContaining({
       path: '/video-reviews', title: '内容审核', group: 'OPS_CONTENT', roles: ['PLATFORM_OPERATOR'],
     })])
-    expect(pageSource).toContain("v-if=\"row(item).status === 'PENDING'\"")
+    expect(pageSource).toContain('v-if="canReview(row(item))"')
     expect(pageSource).toContain("v-else-if=\"row(item).status === 'APPROVED'\"")
   })
 })

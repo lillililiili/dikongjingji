@@ -22,6 +22,7 @@ import com.lowaltitude.inspection.content.application.ContentException.Error;
 import com.lowaltitude.inspection.content.application.ContentVideoSubmissionService.SubmissionDraft;
 import com.lowaltitude.inspection.content.infrastructure.ContentWordListFilter;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoSubmissionMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoSubmissionMapper.ReviewTask;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoSubmissionMapper.SubmissionRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoSubmissionMapper.SubmissionWrite;
 import com.lowaltitude.inspection.ops.common.OpsException;
@@ -52,7 +53,7 @@ class ContentVideoSubmissionServiceTest {
     private final ContentPorts.UploadedMedia media = (url, video) ->
             video ? url.equals(VIDEO_URL) : url.equals(COVER_URL);
     private final ContentVideoSubmissionService service = new ContentVideoSubmissionService(mapper, profiles, media,
-            new ContentWordListFilter(), Clock.fixed(NOW, ZoneOffset.UTC));
+            new ContentWordListFilter(), Clock.fixed(NOW, ZoneOffset.UTC), false);
     private final ContentActor user = ContentActor.customer(USER);
 
     @BeforeEach
@@ -72,7 +73,7 @@ class ContentVideoSubmissionServiceTest {
         assertThat(submitted.submission().status()).isEqualTo(ContentVideoSubmissionStatus.PENDING);
         ArgumentCaptor<SubmissionWrite> write = ArgumentCaptor.forClass(SubmissionWrite.class);
         verify(mapper).lockSubmitter(USER);
-        verify(mapper).insert(write.capture(), eq(NOW_UTC));
+        verify(mapper).insert(write.capture(), eq(NOW_UTC), eq("UNAVAILABLE"));
         assertThat(write.getValue().title()).isEqualTo("我家的扫地机器人");
         assertThat(write.getValue().caption()).isEqualTo("看它怎么绕开拖鞋");
         assertThat(write.getValue().videoUrl()).isEqualTo(VIDEO_URL);
@@ -101,17 +102,24 @@ class ContentVideoSubmissionServiceTest {
         assertInvalid(() -> service.submit(user, null, draft("标题", null)));
         assertThatThrownBy(() -> service.submit(null, KEY, draft("标题", null))).isInstanceOf(ContentException.class)
                 .extracting("error").isEqualTo(Error.UNAUTHORIZED);
-        verify(mapper, never()).insert(any(), any());
+        verify(mapper, never()).insert(any(), any(), any());
     }
 
     @Test
-    void blockedWordsAndTooManyPendingAreRefused() {
-        assertThatThrownBy(() -> service.submit(user, KEY, draft("加微信领红包", null)))
-                .isInstanceOf(ContentException.class).extracting("error").isEqualTo(Error.SUBMISSION_BLOCKED);
+    void blockedWordsNeedHumanReviewEvenWithAutoReviewEnabled() {
+        when(mapper.findByKey(USER, KEY)).thenReturn(null, row("PENDING", null, null));
+        var enabled = new ContentVideoSubmissionService(mapper, profiles, media, new ContentWordListFilter(),
+                Clock.fixed(NOW, ZoneOffset.UTC), true);
+        enabled.submit(user, KEY, draft("加微信领红包", null));
+        verify(mapper).insert(any(), eq(NOW_UTC), eq("RISK"));
+    }
+
+    @Test
+    void tooManyPendingAreRefused() {
         when(mapper.countPending(USER)).thenReturn((long) ContentVideoSubmissionService.MAX_PENDING);
         assertThatThrownBy(() -> service.submit(user, KEY, draft("标题", null)))
                 .isInstanceOf(ContentException.class).extracting("error").isEqualTo(Error.SUBMISSION_TOO_MANY);
-        verify(mapper, never()).insert(any(), any());
+        verify(mapper, never()).insert(any(), any(), any());
     }
 
     @Test
@@ -123,7 +131,10 @@ class ContentVideoSubmissionServiceTest {
         assertThat(replay.submission().submissionId()).isEqualTo(SUBMISSION);
         assertThatThrownBy(() -> service.submit(user, KEY, draft("另一个标题", null)))
                 .isInstanceOf(ContentException.class).extracting("error").isEqualTo(Error.IDEMPOTENCY_CONFLICT);
-        verify(mapper, never()).insert(any(), any());
+        when(mapper.findByKey(USER, KEY)).thenReturn(row("WITHDRAWN", null, null));
+        assertThatThrownBy(() -> service.submit(user, KEY, draft("我家的扫地机器人", "看它怎么绕开拖鞋")))
+                .isInstanceOf(ContentException.class).extracting("error").isEqualTo(Error.IDEMPOTENCY_CONFLICT);
+        verify(mapper, never()).insert(any(), any(), any());
     }
 
     // ---- 我的发布 ----
@@ -150,6 +161,66 @@ class ContentVideoSubmissionServiceTest {
     }
 
     // ---- 审核 ----
+
+    @Test
+    void onlyAnOwnedPassPublishesAndAnOperatorCannotRaceTheMachine() {
+        SubmissionRow automatic = automatic(NOW_UTC);
+        when(mapper.lock(SUBMISSION)).thenReturn(automatic);
+        assertConflict(() -> service.approve(SUBMISSION, REVIEWER));
+        assertConflict(() -> service.reject(SUBMISSION, "退回", REVIEWER));
+        when(mapper.lockClaim(SUBMISSION, KEY)).thenReturn(automatic).thenReturn(null);
+        var result = new VideoAutoReview.Result(VideoAutoReview.Decision.PASS, null);
+        service.finishAutoReview(task("cloud"), OTHER, result);
+        verify(mapper, never()).insertVideo(any(), any(), anyString(), any());
+        service.finishAutoReview(task("cloud"), KEY, result);
+        service.finishAutoReview(task("cloud"), KEY, result);
+        ArgumentCaptor<UUID> videoId = ArgumentCaptor.forClass(UUID.class);
+        verify(mapper).insertVideo(videoId.capture(), eq(automatic), eq("王**"), eq(NOW_UTC));
+        verify(mapper).review(SUBMISSION, "APPROVED", null, null, videoId.getValue(), NOW_UTC);
+    }
+
+    @Test
+    void waitingTasksResumeByIdAndInvalidOrLateResultsCannotPublish() {
+        when(mapper.lockClaim(SUBMISSION, KEY)).thenReturn(automatic(NOW_UTC), automatic(NOW_UTC),
+                automatic(NOW_UTC), automatic(NOW_UTC.minusMinutes(15)));
+        var wait = new VideoAutoReview.Result(VideoAutoReview.Decision.WAIT, "cloud");
+        service.finishAutoReview(task(null), KEY, wait);
+        verify(mapper).waitForResult(SUBMISSION, "cloud", NOW_UTC.plusSeconds(30), NOW_UTC);
+        service.finishAutoReview(task("other"), KEY, wait);
+        verify(mapper).toManual(SUBMISSION, "UNAVAILABLE", NOW_UTC);
+        service.finishAutoReview(task("cloud"), KEY, new VideoAutoReview.Result(VideoAutoReview.Decision.REVIEW, null));
+        verify(mapper).toManual(SUBMISSION, "RISK", NOW_UTC);
+        service.finishAutoReview(task("cloud"), KEY, new VideoAutoReview.Result(VideoAutoReview.Decision.PASS, null));
+        verify(mapper).toManual(SUBMISSION, "TIMEOUT", NOW_UTC);
+        verify(mapper, never()).insertVideo(any(), any(), anyString(), any());
+    }
+
+    @Test
+    void failedProviderAndDisabledProviderSendClaimedWorkToManualReview() {
+        Clock fixed = Clock.fixed(NOW, ZoneOffset.UTC);
+        VideoAutoReview failed = item -> { throw new IllegalStateException(); };
+        for (Optional<VideoAutoReview> provider : List.of(Optional.of(failed), Optional.<VideoAutoReview>empty())) {
+            var workerMapper = mock(ContentVideoSubmissionMapper.class);
+            var submissions = new ContentVideoSubmissionService(workerMapper, profiles, media,
+                    new ContentWordListFilter(), fixed, provider.isPresent());
+            when(workerMapper.claim(any(), eq(NOW_UTC), eq(NOW_UTC.plusMinutes(1)))).thenReturn(task("cloud")).thenReturn(null);
+            when(workerMapper.lockClaim(eq(SUBMISSION), any())).thenReturn(automatic(NOW_UTC));
+            try (var worker = new ContentVideoAutoReviewWorker(workerMapper, submissions, provider, fixed)) {
+                worker.poll();
+            }
+            verify(workerMapper).toManual(SUBMISSION, "UNAVAILABLE", NOW_UTC);
+            verify(workerMapper, never()).insertVideo(any(), any(), anyString(), any());
+        }
+    }
+
+    private static ReviewTask task(String taskId) {
+        return new ReviewTask(SUBMISSION, "我家的扫地机器人", null, VIDEO_URL, COVER_URL, taskId, NOW_UTC);
+    }
+
+    private static SubmissionRow automatic(OffsetDateTime submittedAt) {
+        return new SubmissionRow(SUBMISSION, USER, KEY, "370500", "我家的扫地机器人", null, VIDEO_URL, COVER_URL,
+                42, "PORTRAIT", "PENDING", null, null, submittedAt, null, "AUTO", null);
+    }
 
     @Test
     void approvingPublishesAVideoUnderTheMaskedName() {
@@ -209,7 +280,8 @@ class ContentVideoSubmissionServiceTest {
 
     private static SubmissionRow row(String status, String reason, UUID videoId) {
         return new SubmissionRow(SUBMISSION, USER, KEY, "370500", "我家的扫地机器人", "看它怎么绕开拖鞋", VIDEO_URL, COVER_URL,
-                42, "PORTRAIT", status, reason, videoId, NOW_UTC, "PENDING".equals(status) ? null : NOW_UTC);
+                42, "PORTRAIT", status, reason, videoId, NOW_UTC, "PENDING".equals(status) ? null : NOW_UTC,
+                "MANUAL", null);
     }
 
     private static void assertInvalid(ThrowingCallable call) {

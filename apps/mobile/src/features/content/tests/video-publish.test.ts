@@ -7,6 +7,7 @@ import {
   orientationOf,
   SUBMISSION_STATUS_LABEL,
   submissionNote,
+  videoSubmissionLabel,
 } from '../application/video-publish'
 import { VideoPreparationSession } from '../application/video-preparation'
 import { createVideoSubmissionApi } from '../data/video-submission-api'
@@ -79,6 +80,27 @@ describe('用户发布视频（contract 1.7.0，先审后发）', () => {
     expect(describePublishFailure({ code: 'CONTENT_SUBMISSION_BLOCKED', status: 422 })).toContain('不允许发布')
     expect(describePublishFailure({ code: null, status: 401 })).toBe('登录已失效，请重新登录')
     expect(describePublishFailure(new Error('boom'))).toBe('没有发出去，请稍后再试')
+  })
+
+  it('提交和我的发布区分自动审核、转人工及已发布，兼容没有审核方式的历史视频', async () => {
+    const pending = { submissionId: 'v1', status: 'PENDING', reviewMode: 'AUTO' }
+    const request = vi.fn().mockResolvedValueOnce(pending).mockResolvedValueOnce({ items: [
+      { ...pending, status: 'APPROVED' },
+      { ...pending, reviewMode: 'MANUAL' },
+      { ...pending, reviewMode: undefined },
+      { ...pending, reviewMode: 'MANUAL', status: 'REJECTED' },
+    ] })
+    const api = createVideoSubmissionApi(request, vi.fn())
+    const submission = await api.submit({
+      cityCode: '370100', title: '课堂片段', caption: null, videoUrl: 'clip.mp4', coverUrl: null,
+      durationSeconds: 42, orientation: 'PORTRAIT',
+    }, KEY, TOKEN)
+    expect(videoSubmissionLabel(submission)).toBe('自动审核中')
+    const { items } = await api.mine(1, 20, TOKEN)
+    expect(items.map(videoSubmissionLabel)).toEqual(['已发布', '人工复核中', '人工复核中', '未通过'])
+    expect(items[2]?.reviewMode).toBe('MANUAL')
+    expect(submissionNote('APPROVED', null, 'AUTO')).toContain('已自动发布')
+    expect(submissionNote('PENDING', null)).toBe('审核通过后在同城展示')
   })
 
   it('uploads, submits with the idempotency key, lists and deletes with the login', async () => {

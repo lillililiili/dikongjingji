@@ -67,6 +67,36 @@ describe('顶栏待办入口', () => {
     expect(http.get).toHaveBeenCalledTimes(4)
   })
 
+  it('只允许复核人工待审视频，自动发布后仍可下线', async () => {
+    http.get.mockResolvedValueOnce({
+      ...emptyPage, pendingCount: 4, total: 6,
+      items: [
+        { submissionId: 'checking', status: 'PENDING', reviewMode: 'AUTO' },
+        { submissionId: 'published', status: 'APPROVED', reviewMode: 'AUTO' },
+        { submissionId: 'manual', status: 'PENDING', reviewMode: 'MANUAL', reviewReason: 'RISK' },
+        { submissionId: 'timeout', status: 'PENDING', reviewMode: 'MANUAL', reviewReason: 'TIMEOUT' },
+        { submissionId: 'failed', status: 'PENDING', reviewMode: 'MANUAL', reviewReason: 'UNAVAILABLE' },
+        { submissionId: 'legacy', status: 'PENDING' },
+      ].map(item => ({ ...item, title: '入门', durationSeconds: 15, submitterName: '投稿人',
+        cityCode: '370100', submittedAt: '2026-12-17T01:00:00Z' })),
+    })
+    const { wrapper } = await visit('/video-reviews')
+    expect(wrapper.get('[data-testid="video-review-pending"]').text()).toBe('视频待人工复核 4 条')
+    expect(wrapper.text()).toContain('复核原因：内容可能存在风险')
+    expect(wrapper.text()).toContain('复核原因：自动审核不可用')
+    expect(wrapper.text()).toContain('复核原因：自动审核超时')
+    expect(wrapper.text()).toContain('自动审核中')
+    expect(wrapper.text()).toContain('已自动发布')
+    for (const action of ['approve', 'reject']) {
+      for (const id of ['checking', 'published', 'manual', 'legacy']) {
+        expect(wrapper.find(`[data-testid="video-review-${action}-${id}"]`).exists()).toBe(['manual', 'legacy'].includes(id))
+      }
+    }
+    await wrapper.get('[data-testid="video-review-remove-published"]').trigger('click')
+    await flushPromises()
+    expect(http.post).toHaveBeenCalledWith('/api/v1/ops/content/video-submissions/published/remove')
+  })
+
   it('通过知识投稿后刷新一次顶栏和当前待审列表', async () => {
     const previous = pendingNoticeRevision.value
     http.get.mockResolvedValueOnce({

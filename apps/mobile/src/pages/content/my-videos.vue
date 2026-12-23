@@ -19,7 +19,7 @@ import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspec
 const initialKnowledge = ref(false)
 
 const accessToken = ref<string | null>(null)
-const list = ref<{ refresh(knowledge?: boolean): Promise<void>; loadMore(): void } | null>(null)
+const list = ref<{ refresh(knowledge?: boolean): Promise<void>; loadMore(): void; pause(): void } | null>(null)
 let refreshOnReturn = false
 
 function goBack(): void {
@@ -49,6 +49,7 @@ onLoad((query) => {
 })
 
 onHide(() => {
+  list.value?.pause()
   refreshOnReturn = true
 })
 

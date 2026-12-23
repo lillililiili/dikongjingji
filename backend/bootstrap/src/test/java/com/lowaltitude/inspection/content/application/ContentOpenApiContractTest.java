@@ -99,7 +99,7 @@ class ContentOpenApiContractTest {
     void contractIsVersionTwoAndEveryRouteSaysWhoMayCallIt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("2.2.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("2.3.0");
         assertThat(root).doesNotContainKey("security");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .containsEntry("type", "http").containsEntry("scheme", "bearer");
@@ -198,7 +198,7 @@ class ContentOpenApiContractTest {
                 .containsEntry("maximum", ContentVideoSubmissionService.MAX_SECONDS);
         Map<String, Object> submit = map(declared(
                 new Operation("POST", "/api/v1/content/video-submissions", null)).get("responses"));
-        assertThat((String) map(submit.get("422")).get("description")).startsWith("CONTENT_SUBMISSION_BLOCKED");
+        assertThat(submit).doesNotContainKey("422");
         assertThat((String) map(submit.get("429")).get("description")).startsWith("CONTENT_SUBMISSION_TOO_MANY")
                 .contains(ContentVideoSubmissionService.MAX_PENDING + " 条");
     }
