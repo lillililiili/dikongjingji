@@ -239,7 +239,9 @@ test.describe('发现页视频', () => {
 
     // 点暂停、点静音、点进度条跳转播放进度。
     await expect(page.getByTestId('video-feed-toggle')).toHaveAttribute('aria-label', '暂停')
-    await page.getByTestId('video-feed-toggle').click()
+    const frame = await page.getByTestId('video-feed-player').locator('video').boundingBox()
+    if (!frame) throw new Error('视频不可见')
+    await page.mouse.click(frame.x + frame.width / 2, frame.y + frame.height / 2)
     await expect(page.getByTestId('video-feed-paused')).toBeVisible()
     const feedBar = await page.getByTestId('video-feed-progress').boundingBox()
     expect(feedBar).not.toBeNull()
@@ -330,7 +332,7 @@ test.describe('发现页视频', () => {
     await page.getByTestId('video-feed-tab-following').click()
     await expect(feed(page)).toHaveAttribute('data-feed', 'FOLLOWING')
     await expect(feed(page)).toHaveAttribute('data-video', DOG)
-    await expect(page.getByTestId('video-feed-position')).toHaveText('1 / 1')
+    await expect(page.getByTestId('video-feed-position')).toHaveCount(0)
     await expect(page.getByTestId('video-feed-next')).toHaveCount(0)
 
     await page.getByTestId('video-feed-like').click()
@@ -500,16 +502,21 @@ test.describe('发现页视频', () => {
 
   test('CVD-008 视频流连续上滑分段读完，末条继续上滑停在当前视频', async ({ page }) => {
     await openFeed(page, ROBOT)
-    await expect(page.getByTestId('video-feed-position')).toContainText('第 1 条')
+    const swipeHint = page.getByTestId('video-feed-position')
+    await expect(swipeHint).toHaveText('上滑看下一条')
     const ordered = await recommendedVideoIds(page.request, ROBOT)
     expect([...ordered].sort()).toEqual([...VIDEOS].sort())
     for (const id of ordered.slice(1)) {
       await swipeVideo(page, 'up')
       await expect(feed(page)).toHaveAttribute('data-video', id)
     }
-    await expect(page.getByTestId('video-feed-position')).toHaveText('6 / 6')
+    await expect(swipeHint).toHaveCount(0)
     await swipeVideo(page, 'up')
     await expect(feed(page)).toHaveAttribute('data-video', ordered[ordered.length - 1])
+    await swipeVideo(page, 'down')
+    await expect(feed(page)).toHaveAttribute('data-video', ordered[ordered.length - 2])
+    await expect(swipeHint).toHaveText('上滑看下一条')
+    await expect(page.getByTestId('video-feed-progress')).toBeVisible()
     // 相关内容不列视频：商品详情的“相关内容”仍只有图文。
     const related = await page.request.get(`${API}/api/v1/content/related?refType=PRODUCT&refId=${ROBOT_KIT}&cityCode=${CITY}`)
     const items = (await related.json()).items as Array<{ articleId: string; kind: string }>

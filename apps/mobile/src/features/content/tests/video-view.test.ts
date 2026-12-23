@@ -100,8 +100,9 @@ describe('video view', () => {
       posterImageMode: 'aspectFit',
     })
     expect(videoFeedSource).not.toContain('object-fit="cover"')
-    // Only the decorative background may be cropped. The playable frame and its poster must fit.
-    expect(videoFeedSource).toContain('class="feed__backdrop"')
+    expect(videoFeedSource).not.toContain('feed__backdrop')
+    expect(videoFeedSource).toContain('data-testid="video-feed-fullscreen"')
+    expect(videoFeedSource).not.toContain('.feed--wide .feed__side')
     expect(videoFeedSource).not.toMatch(/<image[^>]*class="feed__media"[^>]*mode="aspectFill"/)
     expect(videoFeedSource).toContain(':object-fit="mediaFit.videoObjectFit"')
     expect(videoFeedSource).toContain(':mode="mediaFit.posterImageMode"')
@@ -156,7 +157,7 @@ describe('video view', () => {
     expect(videoFeedSource).toContain(':initial-draft="commentDraft"')
     expect(videoFeedSource).toContain("typeof initialDraft === 'string'")
     expect(videoFeedSource).toContain('if (sent) commentDraft.value = ')
-    expect(videoFeedSource).toContain('if (comments.value || shareTarget.value)')
+    expect(videoFeedSource).toContain('if (fullscreen.value || comments.value || shareTarget.value)')
     expect(commentSheetSource).toContain('initialDraft?: string')
     expect(commentSheetSource).toContain("ref(props.initialDraft ?? '')")
     expect(commentSheetSource).toContain('@touchstart.stop')

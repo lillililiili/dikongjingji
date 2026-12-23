@@ -83,6 +83,10 @@ let inlineAndroid = false
 // #ifdef APP-PLUS
 inlineAndroid = typeof plus !== 'undefined' && plus.os.name === 'Android'
 // #endif
+let expandInPage = inlineAndroid
+// #ifdef H5
+expandInPage = true
+// #endif
 const inlineCommand = ref<InlineCommand>()
 let commandId = 0
 const instance = getCurrentInstance()
@@ -139,6 +143,7 @@ const current = computed<ContentVideo | null>(() => currentVideo(state.value))
 const source = computed(() => (current.value ? current.value.playUrl : null))
 const poster = computed(() => (current.value ? current.value.coverImage : null))
 const landscape = computed(() => current.value?.orientation === 'LANDSCAPE')
+const fullscreen = ref(false)
 const frameRatio = ref(16 / 9)
 const mediaFit = computed(() => videoFeedMediaFit(current.value?.orientation ?? 'PORTRAIT'))
 const seekDuration = computed(() => (mediaDuration.value > 0 ? mediaDuration.value : current.value?.durationSeconds ?? 0))
@@ -149,13 +154,6 @@ const captionText = computed(() => (current.value ? (current.value.caption ?? cu
 const entry = computed(() => (current.value ? entries.value[current.value.videoId] : undefined))
 const canFollow = computed(() => Boolean(current.value?.author.organizationId))
 const atEnd = computed(() => state.value.index >= state.value.items.length - 1 && !state.value.nextCursor)
-// "3 / 6" once the whole stream is on hand; "第 3 条" once the head is on hand while more follow;
-// null while videos above the first loaded one are still to come.
-const position = computed<string | null>(() => {
-  if (state.value.prevCursor) return null
-  const at = state.value.index + 1
-  return state.value.nextCursor ? `第 ${at} 条` : `${at} / ${state.value.items.length}`
-})
 
 const FEEDS: Array<{ code: ContentVideoFeed; label: string }> = [
   { code: 'FOLLOWING', label: '关注' },
@@ -164,6 +162,7 @@ const FEEDS: Array<{ code: ContentVideoFeed; label: string }> = [
 
 // Icons copied from the board VideoFeed.
 const ICONS = {
+  expand: 'M4 9V5h5m6 0h5v4m0 6v4h-5m-6 0H4v-4',
   back: 'M15 5l-7 7 7 7',
   play: 'M8 5l12 7-12 7z',
   heart: 'M12 20s-7-4.6-9-9.1C1.7 7.7 3.8 5 6.7 5c2 0 3.6 1 5.3 3 1.7-2 3.3-3 5.3-3 2.9 0 5 2.7 3.7 5.9-2 4.5-9 9.1-9 9.1z',
@@ -196,11 +195,11 @@ function prev(): void {
 // A vertical swipe of more than 60 px steps through the stream.
 let touchStartY: number | null = null
 function onTouchStart(event: TouchEvent): void {
-  if (comments.value || shareTarget.value) { touchStartY = null; return }
+  if (fullscreen.value || comments.value || shareTarget.value) { touchStartY = null; return }
   touchStartY = event.touches?.[0]?.clientY ?? null
 }
 function onTouchEnd(event: TouchEvent): void {
-  if (comments.value || shareTarget.value) { touchStartY = null; return }
+  if (fullscreen.value || comments.value || shareTarget.value) { touchStartY = null; return }
   const endY = event.changedTouches?.[0]?.clientY
   if (touchStartY === null || endY === undefined) return
   const distance = endY - touchStartY
@@ -223,6 +222,60 @@ function togglePlay(): void {
   if (!source.value) return
   pausedByUser = playing.value
   controlPlayer(playing.value ? 'pause' : 'play')
+}
+
+function watchFullscreen(): void {
+  if (!landscape.value || !source.value || playbackFailed.value) return
+  touchStartY = null
+  if (!expandInPage) {
+    uni.createVideoContext(PLAYER_ID, instance?.proxy).requestFullScreen({ direction: 90 })
+    return
+  }
+  // Keep the same player and time, including in WebViews where system fullscreen is unavailable.
+  fullscreen.value = true
+  // #ifdef H5
+  const video = document.getElementById(PLAYER_ID)?.querySelector('video')
+  if (video) {
+    video.controls = true
+    video.setAttribute('controlslist', 'nofullscreen')
+  }
+  document.addEventListener('fullscreenchange', onBrowserFullscreenChange)
+  document.addEventListener('keydown', onBrowserKey)
+  if (document.fullscreenEnabled && !document.fullscreenElement) {
+    void document.documentElement.requestFullscreen().catch(() => { /* Keep the in-page view. */ })
+  }
+  // #endif
+}
+
+// #ifdef H5
+function onBrowserFullscreenChange(): void {
+  if (!document.fullscreenElement) exitFullscreen()
+}
+function onBrowserKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape') exitFullscreen()
+}
+// #endif
+
+function exitFullscreen(): void {
+  if (!fullscreen.value) return
+  fullscreen.value = false
+  touchStartY = null
+  // #ifdef H5
+  document.removeEventListener('fullscreenchange', onBrowserFullscreenChange)
+  document.removeEventListener('keydown', onBrowserKey)
+  const video = document.getElementById(PLAYER_ID)?.querySelector('video')
+  if (video) {
+    video.controls = false
+    video.removeAttribute('controlslist')
+  }
+  if (document.fullscreenElement === document.documentElement) void document.exitFullscreen().catch(() => {})
+  // #endif
+}
+
+function onFullscreenChange(event: Event): void {
+  if (expandInPage) return
+  fullscreen.value = Boolean((event as CustomEvent<{ fullScreen: boolean }>).detail?.fullScreen)
+  touchStartY = null
 }
 
 function onLoadedMetadata(event: Event): void {
@@ -359,6 +412,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  exitFullscreen()
   unmounted = true
   seekController.reset()
   if (typeof uni !== 'undefined' && typeof uni.offWindowResize === 'function') {
@@ -367,6 +421,7 @@ onBeforeUnmount(() => {
 })
 
 watch(() => current.value?.videoId, (videoId) => {
+  exitFullscreen()
   seekController.reset()
   seekingUntil = 0
   progress.value = 0
@@ -400,6 +455,7 @@ watch([() => current.value?.videoId, captionText], () => {
 }, { immediate: true })
 
 onHide(() => {
+  if (expandInPage) exitFullscreen()
   refreshOnReturn = true
   if (inlineAndroid) controlPlayer('pause')
 })
@@ -420,7 +476,8 @@ export default renderer
 
 <template>
   <view
-    :class="['feed', { 'feed--wide': landscape }]"
+    :class="['feed', { 'feed--wide': landscape, 'feed--expanded': expandInPage && fullscreen }]"
+    :style="landscape ? { '--video-height': 100 / frameRatio + 'vw' } : undefined"
     data-testid="content-video-feed"
     :data-state="state.status"
     :data-feed="state.feed"
@@ -429,16 +486,14 @@ export default renderer
     @touchend="onTouchEnd"
   >
     <template v-if="current">
-      <image v-if="landscape && poster" class="feed__backdrop" :src="poster.url" mode="aspectFill" aria-hidden="true" />
       <view
         v-if="inlineAndroid && source && !playbackFailed"
         :key="'inline-' + current.videoId"
         class="feed__media"
-        :style="landscape ? { height: 100 / frameRatio + 'vw' } : undefined"
         data-testid="video-feed-player"
-        :media-state="{ src: source, poster: poster?.url, muted, fit: mediaFit.videoObjectFit, command: inlineCommand }"
+        :media-state="{ src: source, poster: poster?.url, muted, fit: mediaFit.videoObjectFit, fullscreen, command: inlineCommand }"
         :change:media-state="feedVideo.sync"
-        @play="playing = true" @pause="playing = false" @error="playbackFailed = true"
+        @play="playing = true" @pause="playing = false" @error="exitFullscreen(); playbackFailed = true"
         @loadedmetadata="onLoadedMetadata" @seeked="seekingUntil = 0" @timeupdate="onTime"
       />
       <video
@@ -446,27 +501,36 @@ export default renderer
         :id="PLAYER_ID"
         :key="current.videoId"
         class="feed__media"
-        :style="landscape ? { aspectRatio: String(frameRatio) } : undefined"
         data-testid="video-feed-player"
         :src="source"
         :poster="poster?.url ?? ''"
         :autoplay="true"
         :loop="true"
         :muted="muted"
-        :controls="false"
+        :controls="fullscreen && !expandInPage"
         :show-center-play-btn="false"
-        :show-fullscreen-btn="false"
+        :show-fullscreen-btn="fullscreen && !expandInPage"
+        @fullscreenchange="onFullscreenChange"
         :enable-progress-gesture="false"
         :object-fit="mediaFit.videoObjectFit"
         @play="playing = true"
         @pause="playing = false"
-        @error="playbackFailed = true"
+        @error="exitFullscreen(); playbackFailed = true"
         @loadedmetadata="onLoadedMetadata"
         @seeked="seekingUntil = 0"
         @timeupdate="onTime"
       />
       <image v-else-if="poster" class="feed__media" :src="poster.url" :mode="mediaFit.posterImageMode" />
-      <view class="feed__shade" />
+      <view v-if="!landscape" class="feed__shade" />
+      <button v-if="landscape && source && !playbackFailed && !fullscreen && !captionExpanded"
+              class="feed__fullscreen" data-testid="video-feed-fullscreen" @click.stop="watchFullscreen">
+        <LineIcon :d="ICONS.expand" :size="16" color="#ffffff" />
+        <text>全屏观看</text>
+      </button>
+      <button v-if="expandInPage && fullscreen" class="feed__exit" data-testid="video-feed-exit-fullscreen"
+              aria-label="退出全屏" @click.stop="exitFullscreen">
+        <LineIcon :d="ICONS.back" :size="24" color="#ffffff" />
+      </button>
     </template>
 
     <view class="feed__top">
@@ -629,9 +693,7 @@ export default renderer
             <LineIcon :d="muted ? ICONS.mute : ICONS.sound" :size="14" color="rgba(255,255,255,0.7)" :stroke-width="2" />
             <text>{{ muted ? '静音' : '有声' }}</text>
           </button>
-          <text class="feed__position" data-testid="video-feed-position">
-            {{ position }}{{ !atEnd ? (position ? ' · 上滑看下一条' : '上滑看下一条') : '' }}
-          </text>
+          <text v-if="!atEnd" class="feed__position" data-testid="video-feed-position">上滑看下一条</text>
         </view>
       </view>
 
@@ -742,25 +804,6 @@ button::after {
   border: 0;
 }
 
-.feed__backdrop {
-  position: absolute;
-  inset: -8%;
-  width: 116%;
-  height: 116%;
-  opacity: .4;
-  filter: blur(28px);
-  pointer-events: none;
-}
-
-.feed--wide .feed__media {
-  top: 41%;
-  bottom: auto;
-  height: auto;
-  max-height: 64vh;
-  aspect-ratio: 16 / 9;
-  transform: translateY(-50%);
-}
-
 .feed__media {
   position: absolute;
   inset: 0;
@@ -841,7 +884,6 @@ button::after {
 }
 
 .feed__tap--inline { inset: 0; touch-action: none; }
-.feed--wide .feed__tap--inline .feed__paused { top: 41%; }
 
 .feed__paused {
   position: absolute;
@@ -875,12 +917,70 @@ button::after {
   gap: 18px;
 }
 
-@media (max-aspect-ratio: 3/4) {
-  .feed--wide .feed__side {
-    bottom: calc(45px + env(safe-area-inset-bottom));
-    gap: 10px;
+.feed--wide {
+  /* Reserve space for the caption and linked item even on shorter phones. */
+  --frame-height: min(var(--video-height), 56vh, max(30vh, calc(100vh - 350px)));
+  --frame-center: clamp(calc(52px + var(--frame-height) / 2), 35%, calc(100% - 306px - env(safe-area-inset-bottom) - var(--frame-height) / 2));
+}
+
+.feed--wide .feed__media {
+  top: var(--frame-center);
+  bottom: auto;
+  height: var(--frame-height);
+  transform: translateY(-50%);
+}
+
+.feed--wide .feed__tap { inset: 0; }
+.feed--wide .feed__paused { top: var(--frame-center); }
+
+.feed__fullscreen {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--frame-center) + var(--frame-height) / 2 + 12px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid rgba(255, 255, 255, .45);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .06);
+  font-size: 13px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* The inline player owns the full viewport and its playback controls. */
+.feed--expanded .feed__media {
+  z-index: 8;
+  top: 0;
+  height: 100%;
+  background: #000;
+  transform: none;
+}
+
+@media (orientation: portrait) {
+  .feed--expanded {
+    inset: 50% auto auto 50%;
+    width: 100vh;
+    height: 100vw;
+    transform: translate(-50%, -50%) rotate(90deg);
   }
-  .feed--wide .feed__paused { top: 50%; }
+}
+
+.feed__exit {
+  position: absolute;
+  z-index: 9;
+  top: 8px;
+  left: max(8px, var(--status-bar-height));
+  display: flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .45);
 }
 
 .feed__avatar-wrap {

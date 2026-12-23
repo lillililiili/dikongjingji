@@ -9,6 +9,7 @@ interface Clip {
   poster?: string
   muted: boolean
   fit: string
+  fullscreen?: boolean
   command?: InlineCommand
 }
 
@@ -42,6 +43,11 @@ const renderer = {
         host.appendChild(video)
       }
       video.muted = clip.muted
+      if (clip.fullscreen !== previous?.fullscreen || !previous) {
+        video.controls = Boolean(clip.fullscreen)
+        video.style.pointerEvents = clip.fullscreen ? 'auto' : 'none'
+        video.setAttribute('controlslist', 'nofullscreen')
+      }
       video.style.objectFit = clip.fit
       const changed = video.getAttribute('src') !== clip.src
       if (changed) {

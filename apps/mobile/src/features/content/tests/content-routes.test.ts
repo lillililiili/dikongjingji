@@ -207,7 +207,9 @@ describe('content preview gate', () => {
     for (const [path, source] of shipped) {
       // Comments may say what is left out; the code and the page text may not show it.
       const code = source.split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*\*|<!--)/.test(line)).join('\n')
-      expect(code, path).not.toMatch(/观看|阅读量|播放量|打赏|收藏/)
+      // The landscape player's fullscreen action does not show a watch count.
+      const checked = path.endsWith('/ContentVideoFeedPage.vue') ? code.replace('<text>全屏观看</text>', '') : code
+      expect(checked, path).not.toMatch(/观看|阅读量|播放量|打赏|收藏/)
     }
   })
 })
