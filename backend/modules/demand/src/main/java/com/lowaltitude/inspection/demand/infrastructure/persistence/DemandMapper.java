@@ -326,6 +326,8 @@ public interface DemandMapper {
             WHERE d.id = #{demandId} AND d.type = 'INSPECTION' AND q.status = 'CHOSEN'
               AND q.quote_version = d.chosen_quote_version
               AND org.organization_type = 'PROVIDER' AND org.status = 'ACTIVE'
+                AND EXISTS (SELECT 1 FROM identity_business_identity bi WHERE bi.organization_id = org.id
+                            AND bi.kind = 'SERVICE_PROVIDER' AND bi.status = 'ACTIVE')
               AND NOT org.listing_suspended AND org.qualification_reviewed_at IS NOT NULL
               AND NOT EXISTS (SELECT 1 FROM inspection_provider_profile p WHERE p.provider_id = org.id AND p.status = 'DISABLED')
             FOR SHARE OF org
@@ -370,11 +372,13 @@ public interface DemandMapper {
             """)
     int countInvitation(@Param("demandId") UUID demandId, @Param("providerId") UUID providerId);
 
-    // 没有目录服务的在用经营机构也可按入驻城市承接巡检需求。资质与服务商状态仍生效。
+    // 已开通服务商但没有目录服务时，也可按入驻城市承接巡检需求。资质与服务商状态仍生效。
     String LOCAL_INSPECTION_PROVIDERS = """
             SELECT o.id FROM identity_organization o
             LEFT JOIN inspection_provider_profile p ON p.provider_id = o.id
             WHERE o.organization_type = 'PROVIDER' AND o.status = 'ACTIVE'
+              AND EXISTS (SELECT 1 FROM identity_business_identity bi WHERE bi.organization_id = o.id
+                          AND bi.kind = 'SERVICE_PROVIDER' AND bi.status = 'ACTIVE')
               AND NOT o.listing_suspended AND o.qualification_reviewed_at IS NOT NULL
               AND (p.provider_id IS NULL OR p.status = 'ACTIVE')
             """;

@@ -2,7 +2,7 @@ import { PriceTag } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ['SERVICE_PROVIDER'] as const
 
 /** 服务商的需求报价（契约 openapi-demand.yaml 的 /api/v1/provider/demands）：报价、改价、撤回。 */
 export const demandQuotesModule: AdminModule = {

@@ -41,6 +41,10 @@ enum OpsOrganizationAction {
     PROCUREMENT_OPEN,
     PROCUREMENT_MEMBER,
     OPERATING_OPEN,
+    BUSINESS_APPLY,
+    BUSINESS_APPROVE,
+    BUSINESS_REJECT,
+    BUSINESS_OPEN,
     /** 开通服务商资料（S6-01，契约 1.1.0，迁移 V011）。 */
     PROVIDER_PROFILE_OPEN,
     /** 商家自助申请入驻（契约 openapi-organization-signup.yaml，迁移 V012）：机构、资质和第一个账号一起建。 */
@@ -51,7 +55,7 @@ enum OpsOrganizationAction {
  * 运营端能授给机构账号的角色。机构角色限定在账号的默认机构（就是这家）；CUSTOMER 是全局角色，给企业客户的账号。
  * 平台运营、平台客服这类平台角色不能在这里授。
  * <ul>
- *   <li>PROVIDER_OPERATOR 服务商操作员（经营机构的日常操作：报价、发货、核销、回复客服等受权接口）</li>
+ *   <li>PROVIDER_OPERATOR 机构操作员（经营机构的日常操作：报价、发货、核销、回复客服等受权接口）</li>
  *   <li>CUSTOMER 客户（企业客户的账号）</li>
  * </ul>
  */

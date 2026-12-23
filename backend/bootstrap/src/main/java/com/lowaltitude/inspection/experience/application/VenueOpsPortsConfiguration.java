@@ -23,7 +23,6 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnProperty(prefix = "spring.datasource", name = "url")
 public class VenueOpsPortsConfiguration {
 
-    static final String PROVIDER = "PROVIDER";
 
     @Bean
     VenueOpsPorts.Cities venueOpsCities(CityOperationsService cities) {
@@ -36,7 +35,7 @@ public class VenueOpsPortsConfiguration {
             @Override
             public Optional<String> providerName(UUID organizationId) {
                 return organizations.findActiveOrganization(organizationId)
-                        .filter(organization -> PROVIDER.equals(organization.organizationType()))
+                        .filter(organization -> organization.hasBusiness("VENUE_OPERATOR"))
                         .map(IdentityOrganization::name);
             }
 

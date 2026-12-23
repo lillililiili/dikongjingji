@@ -15,6 +15,7 @@ export interface CurrentAccount {
   organizationName: string | null
   organizationType: string | null
   roles: string[]
+  businessIdentities?: string[]
 }
 
 export interface AuthApi {

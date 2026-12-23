@@ -1,8 +1,9 @@
+import { ALL_BUSINESSES } from '@/core/auth/business'
 import { ChatDotRound } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ALL_BUSINESSES
 
 /** 本机构（商家、服务商）的客服会话回复（契约 openapi-support.yaml 的 /api/v1/provider/conversations）。 */
 export const supportDeskModule: AdminModule = {
@@ -12,7 +13,7 @@ export const supportDeskModule: AdminModule = {
       path: '/workbench/conversations',
       title: '客户咨询',
       icon: ChatDotRound,
-      group: 'WB_ENGAGE',
+      group: 'WB_PROFILE',
       roles: ROLES,
       order: 10,
     },

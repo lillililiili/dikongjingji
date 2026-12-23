@@ -31,7 +31,7 @@ function mountSignup(signUp: SignupApi['signUp'], provinces: DirectoryProvince[]
   })
   const form = wrapper.getComponent(ElForm).props('model') as SignupForm
   Object.assign(form, {
-    organizationName: result.organizationName, cityCode: '370500', subjectName: '东营翼飞有限公司',
+    businessIdentities: ['MERCHANT'], organizationName: result.organizationName, cityCode: '370500', subjectName: '东营翼飞有限公司',
     licenseNumber: '00000000000000000X', contactName: '王芳', phone: '13800001234', smsCode: '123456',
     loginName: result.loginName, password: 'Fly2026ok', passwordAgain: 'Fly2026ok',
   })
@@ -70,12 +70,13 @@ describe('入驻页重试', () => {
     wrapper.unmount()
   })
 
-  it.each(['更改申请内容', '验证码被拒'])('%s 后使用新的申请键', async (scenario) => {
+  it.each(['更改申请内容', '变更身份', '验证码被拒'])('%s 后使用新的申请键', async (scenario) => {
     const failure = scenario === '验证码被拒' ? new ApiRequestError(400, 'SMS_CODE_INVALID', '', null)
       : new ApiRequestError(0, 'CLIENT_NETWORK_ERROR', '', null)
     const signUp = vi.fn<SignupApi['signUp']>().mockRejectedValueOnce(failure).mockResolvedValue(result)
     const { wrapper, form, submit } = mountSignup(signUp)
     await submit()
+    if (scenario === '变更身份') form.businessIdentities = ['SERVICE_PROVIDER']
     if (scenario === '更改申请内容') form.smsCode = '987654'
     await submit()
     expect(signUp).toHaveBeenCalledTimes(2)

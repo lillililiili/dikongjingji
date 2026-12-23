@@ -144,7 +144,7 @@ defineExpose({ scan })
         <text class="scan__frame-text">{{ canScan ? (scanning ? '正在打开相机…' : '系统扫码') : '浏览器里无法调用相机' }}</text>
       </view>
       <text class="scan__lead">将二维码放入框内，自动识别</text>
-      <text class="scan__note">可识别平台内的商品、活动和场馆码</text>
+      <text class="scan__note">可识别平台的商品、店铺、活动和场馆二维码</text>
       <button v-if="canScan" class="scan__again" data-testid="scan-start" @click="scan">{{ attemptedScan ? '重新扫描' : '打开相机扫描' }}</button>
     </view>
 

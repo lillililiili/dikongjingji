@@ -65,7 +65,7 @@ public final class OpsOrganizationController {
     ) {
         OrganizationOnboardingService.Operator operator = operator(authentication);
         OpsOrganizationCreated created = service.create(idempotencyKey, request.type(), request.name(),
-                request.cityCode(), request.creditCode(), operator);
+                request.cityCode(), request.creditCode(), request.businessIdentities(), operator);
         return ResponseEntity.status(created.created() ? 201 : 200).body(created.detail());
     }
 
@@ -175,6 +175,15 @@ public final class OpsOrganizationController {
     }
 
     /** 开通服务商资料（1.1.0，S6-01）：幂等，已开通直接返回机构详情。 */
+    @PutMapping(ORGANIZATION + "/business-identities/{kind}")
+    public OpsOrganizationDetailView reviewBusiness(Authentication authentication, @PathVariable UUID organizationId,
+                                                     @PathVariable String kind, @RequestBody BusinessDecision request) {
+        return service.reviewBusiness(organizationId, kind, request.action(), request.version(), request.reason(),
+                operator(authentication));
+    }
+
+    record BusinessDecision(String action, Integer version, String reason) { }
+
     @PostMapping(ORGANIZATION + "/provider-profile")
     public OpsOrganizationDetailView openProviderProfile(Authentication authentication,
                                                          @PathVariable UUID organizationId) {
@@ -214,7 +223,7 @@ public final class OpsOrganizationController {
      * @param name     机构名称（1–60 字）
      * @param cityCode 所在城市（平台城市目录的编码）
      */
-    record CreateRequest(String type, String name, String cityCode, String creditCode) {
+    record CreateRequest(String type, String name, String cityCode, String creditCode, List<String> businessIdentities) {
     }
 
     /** version：第一次录入不带，修改时带详情里读到的版本号。 */

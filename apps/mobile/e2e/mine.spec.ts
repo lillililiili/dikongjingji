@@ -17,6 +17,8 @@ const ORDER = {
 }
 
 test.describe('我的', () => {
+  const joinEntries = ['活动报名', '体验预约', '我的课程', '租赁订单']
+
   test('MINE-001 未登录只给登录入口，不显示等级和认证', async ({ page }) => {
     await page.goto('/#/pages/mine/index')
     await expect(page.getByTestId('mine-page')).toBeVisible()
@@ -32,7 +34,7 @@ test.describe('我的', () => {
     await expect(page.locator('.platform-mine__status-label'))
       .toHaveText(['待付款', '待发货/履约', '待参加', '待验收', '退款/售后'])
     await expect(page.getByTestId('mine-orders-login')).toContainText('登录后查看你的订单和服务进度')
-    await expect(page.getByTestId('mine-link-venue_bookings')).toHaveText('体验预约')
+    await expect(page.getByTestId('mine-joins').getByTestId(/^mine-link-/)).toHaveText(joinEntries)
 
     await page.getByTestId('mine-login').click()
     // 登录后回到“我的”。
@@ -75,6 +77,7 @@ test.describe('我的', () => {
     await expect(page.locator('.platform-mine__order-title')).toHaveText('输电线路无人机巡检')
 
     await expect(page.getByTestId('mine-login')).toHaveCount(0)
+    await expect(page.getByTestId('mine-joins').getByTestId(/^mine-link-/)).toHaveText(joinEntries)
     // The name and organization come from the account; no level is shown because there is none.
     await expect(page.locator('.platform-mine__name')).toHaveText('王女士')
     // S5-7 (board Mine): preview builds show the phone line and the identity switch, not the organization.

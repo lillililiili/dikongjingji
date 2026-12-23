@@ -2,7 +2,7 @@ import { Trophy } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ['ACTIVITY_ORGANIZER'] as const
 
 /**
  * 机构工作台的“活动结果”（S5-3，契约 openapi-activity.yaml 1.4.0 的 /api/v1/provider/activity-*）：

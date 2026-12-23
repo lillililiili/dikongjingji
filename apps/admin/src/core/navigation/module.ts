@@ -26,12 +26,12 @@ export const MENU_GROUPS: ReadonlyArray<{ key: MenuGroupKey, title: string }> = 
   { key: 'OPS_SERVICE', title: '巡检与服务' },
   { key: 'OPS_VENUE', title: '场馆与活动' },
   { key: 'OPS_CONTENT', title: '发现内容' },
-  { key: 'OPS_MERCHANT', title: '商家与财务' },
+  { key: 'OPS_MERCHANT', title: '机构与财务' },
   { key: 'OPS_SYSTEM', title: '系统设置' },
-  { key: 'WB_MALL', title: '商品与租赁' },
-  { key: 'WB_SERVICE', title: '巡检与服务' },
-  { key: 'WB_ENGAGE', title: '活动与互动' },
-  { key: 'WB_PROFILE', title: '店铺与账户' },
+  { key: 'WB_MALL', title: '商家业务' },
+  { key: 'WB_SERVICE', title: '服务商业务' },
+  { key: 'WB_ENGAGE', title: '活动与场馆' },
+  { key: 'WB_PROFILE', title: '机构与账户' },
 ]
 
 export interface AdminMenuItem {

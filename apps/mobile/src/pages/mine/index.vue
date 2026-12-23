@@ -29,7 +29,7 @@ import { buildMyDemandsUrl } from '@/features/demand/navigation/demand-routes'
 import { RENTAL_PREVIEW_ENABLED } from '@/features/rental/application/rental-preview'
 import { buildMyRentalOrdersUrl } from '@/features/rental/navigation/rental-routes'
 import { EXPERIENCE_PREVIEW_ENABLED } from '@/features/experience/application/experience-preview'
-import { buildExperienceRecordsUrl, buildVenueBookingsUrl } from '@/features/experience/navigation/experience-routes'
+import { buildVenueBookingsUrl } from '@/features/experience/navigation/experience-routes'
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
 import {
   createLatestRequestCoordinator,
@@ -77,13 +77,10 @@ import { formatBeijingTime, toBeijingParts } from '@/shared/time/beijing-time'
 
 const currentCityStore = useCurrentCityStore()
 
-// 我的参与 (board Mine `joins`): 活动报名, 体验预约 and 体验记录 (S5-4) behind their channels'
-// switches, 我的课程 behind the COURSE switch (S5-5). 租赁订单 (F3, §24.3) has no other way in, so it
-// stays.
+// 我的参与按各业务的开关显示。
 const joinEntries: PlatformMineLinkEntry[] = [
   ...(ACTIVITY_PREVIEW_ENABLED ? [{ code: 'ACTIVITY_ENROLLMENTS', title: '活动报名' }] : []),
   ...(EXPERIENCE_PREVIEW_ENABLED ? [{ code: 'VENUE_BOOKINGS', title: '体验预约' }] : []),
-  ...(EXPERIENCE_PREVIEW_ENABLED ? [{ code: 'EXPERIENCE_RECORDS', title: '体验记录' }] : []),
   ...(COURSE_PREVIEW_ENABLED ? [{ code: 'MY_COURSES', title: '我的课程' }] : []),
   ...(RENTAL_PREVIEW_ENABLED ? [{ code: 'RENTAL_ORDERS', title: '租赁订单' }] : []),
 ]
@@ -383,8 +380,7 @@ function openLogin(): void {
 
 function openLink(code: string): void {
   if (!signedIn() && !GUEST_LINKS.has(code)) {
-    if (code === 'EXPERIENCE_RECORDS') uni.navigateTo({ url: buildInspectionLoginUrl(buildExperienceRecordsUrl()) })
-    else openLogin()
+    openLogin()
     return
   }
   if (code === 'HELP') uni.navigateTo({ url: buildSupportHelpUrl() })
@@ -393,7 +389,6 @@ function openLink(code: string): void {
   if (code === 'ACTIVITY_ENROLLMENTS') uni.navigateTo({ url: buildActivityEnrollmentsUrl() })
   if (code === 'ACTIVITY_PARTICIPANTS') uni.navigateTo({ url: ACTIVITY_PARTICIPANTS_PATH })
   if (code === 'VENUE_BOOKINGS') uni.navigateTo({ url: buildVenueBookingsUrl() })
-  if (code === 'EXPERIENCE_RECORDS') uni.navigateTo({ url: buildExperienceRecordsUrl() })
   if (code === 'DEMANDS') uni.navigateTo({ url: buildMyDemandsUrl() })
   if (code === 'ENTERPRISE') uni.navigateTo({ url: buildOrgUrl(enterprises.value?.identity.enterpriseId ?? null) })
   if (code === 'FAVORITES') uni.navigateTo({ url: buildFavoritesUrl() })

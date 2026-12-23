@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PromotionQr from '@/core/promotion/PromotionQr.vue'
 import { ElMessage, type FormInstance } from 'element-plus'
 import { onMounted, reactive, ref, shallowRef } from 'vue'
 
@@ -87,6 +88,7 @@ onMounted(() => {
     description="提交后由平台审核，通过后显示在 App 的商家主页上；待审核时再提交会替换上一版。默认开票方、默认售后责任方给没单独设置的商品兜底。"
   >
     <template #actions>
+      <PromotionQr v-if="state" :disabled="loading" :target="{ kind: 'MERCHANT', id: state.organizationId, name: state.organizationName }" />
       <el-button @click="load()">刷新</el-button>
     </template>
 

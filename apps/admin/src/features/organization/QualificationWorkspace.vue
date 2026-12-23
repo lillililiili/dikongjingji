@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BusinessPanel from './BusinessPanel.vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type UploadRawFile } from 'element-plus'
@@ -155,6 +156,8 @@ onBeforeUnmount(() => { generation++ })
         {{ error }} <el-button link @click="load">重新加载</el-button>
       </el-alert>
       <template v-if="data">
+        <BusinessPanel v-if="!reviewPage && !assisting && data.organization.type === 'PROVIDER'"
+                       self :org="data.organization" @applied="apply($event, true)" />
         <div v-if="!reviewPage || q?.submittedAt || data.organization.qualificationReviewedAt" class="summary">
           <el-tag v-if="!reviewPage" :type="qualificationStatus(state).tag" data-testid="qualification-status">{{ qualificationStatus(state).label }}</el-tag>
           <span v-if="q?.submittedAt">提交人 {{ q.submittedByName || '—' }} · {{ formatDateTime(q.submittedAt) }}</span>
@@ -216,7 +219,7 @@ onBeforeUnmount(() => { generation++ })
       </template>
     </div>
     <el-dialog :model-value="!!decision" :title="decision === 'APPROVE' ? '确认审核通过' : '退回企业补正'" width="min(460px, 94vw)" @close="decision = null">
-      <p v-if="decision === 'APPROVE'">已核对本版营业执照、主体名称和统一社会信用代码？</p>
+      <p v-if="decision === 'APPROVE'">已核对本版营业执照、主体名称和统一社会信用代码？通过后请到「经营身份」逐项审核业务申请。</p>
       <el-form v-if="decision === 'APPROVE' && !license" label-position="top"><el-form-item label="确认已核对的历史营业执照" required :error="decisionError"><el-select v-model="historicLicense"><el-option v-for="f in data?.attachments.filter(a => a.purpose === 'LEGACY')" :key="f.attachmentId" :label="f.fileName" :value="f.attachmentId" /></el-select></el-form-item></el-form>
       <el-form v-if="decision === 'REJECT'" label-position="top"><el-form-item label="退回原因" required :error="decisionError"><el-input v-model="reason" type="textarea" maxlength="200" show-word-limit /></el-form-item></el-form>
       <template #footer><el-button @click="decision = null">取消</el-button><el-button type="primary" :loading="busy" @click="decide">{{ decision === 'APPROVE' ? '确认通过' : '确认退回' }}</el-button></template>

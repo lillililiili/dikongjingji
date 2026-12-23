@@ -2,7 +2,7 @@ import { Postcard, Trophy } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ['ACTIVITY_ORGANIZER'] as const
 
 /** 机构工作台·赛事研学活动管理与报名核销（契约 openapi-provider-supply.yaml 1.0.0）。 */
 export const providerActivityModule: AdminModule = {

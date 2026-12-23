@@ -20,6 +20,7 @@ export type ShareSubject = '商品' | '活动' | '场馆' | '服务' | '服务�
 
 export interface ShareTarget {
   subject: ShareSubject
+  productMode?: '购买' | '租赁' | '询价'
   // The object's own title and one line under it, as the page shows them.
   title: string
   subtitle: string | null
@@ -35,7 +36,7 @@ export interface ShareTarget {
  * ShareSheet) when the link's city is the App's current city, so the name is known for certain.
  */
 export function describeShareSubtitle(
-  target: Pick<ShareTarget, 'subject' | 'subtitle' | 'path'>,
+  target: Pick<ShareTarget, 'subject' | 'subtitle' | 'path' | 'productMode'>,
   currentCity: { code: string; name: string } | null | undefined,
 ): string | null {
   const base = target.subtitle?.trim() || null
@@ -44,5 +45,6 @@ export function describeShareSubtitle(
   if (!cityCode || decodeURIComponent(cityCode) !== currentCity.code) return base
   const name = currentCity.name.trim().replace(/市$/, '')
   if (!name) return base
-  return base ? `${base} · ${name}可售` : `${name}可售`
+  const local = name + (target.productMode === '租赁' ? '可租' : '可售')
+  return base ? `${base} · ${local}` : local
 }

@@ -2,7 +2,7 @@ import { Checked, School } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ['VENUE_OPERATOR'] as const
 
 /** 机构工作台·体验场馆与到馆预约核销。场馆权限和状态见 openapi-provider-supply.yaml。 */
 export const providerVenueModule: AdminModule = {

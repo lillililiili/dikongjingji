@@ -36,7 +36,7 @@ async function search(keyword: string): Promise<void> {
   loading.value = true
   failure.value = ''
   try {
-    const page = await api.list({ keyword, type: 'PROVIDER', qualificationStatus: '' }, 1, 20)
+    const page = await api.list({ keyword, type: 'MERCHANT', qualificationStatus: '' }, 1, 20)
     options.value = page.items.filter((item) => item.status === 'ACTIVE')
       .map((item) => ({ value: item.organizationId, label: item.name }))
   } catch (error) {

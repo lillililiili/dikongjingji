@@ -50,8 +50,10 @@ describe('登录页', () => {
     await settle()
 
     // 错误提示有 100ms 防抖（Element Plus 表单项）。
-    await vi.waitFor(() => expect(wrapper.text()).toContain('请填写用户名'), { timeout: 2000 })
-    expect(wrapper.text()).toContain('请填写密码')
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('请填写用户名')
+      expect(wrapper.text()).toContain('请填写密码')
+    }, { timeout: 2000 })
     expect(login).not.toHaveBeenCalled()
     wrapper.unmount()
   })

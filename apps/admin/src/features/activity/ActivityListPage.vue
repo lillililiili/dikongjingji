@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PromotionQr from '@/core/promotion/PromotionQr.vue'
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -136,9 +137,11 @@ onMounted(() => {
       <el-table-column label="最后修改" width="150">
         <template #default="{ row }">{{ formatDateTime((row as OpsActivitySummary).updatedAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="140" fixed="right">
+      <el-table-column label="操作" width="207" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="open(row.activityId)">编辑</el-button>
+          <PromotionQr v-if="row.status === 'PUBLISHED'" link
+                       :target="{ kind: 'ACTIVITY', id: row.activityId, name: row.title, cityCode: row.cityCode, cityName: row.cityName }" />
           <DeleteDraftButton v-if="row.deletable" :name="row.title" :draft="row.status === 'DRAFT'"
                              :remove="() => api.remove(row.activityId, row.version)" @refresh="list.load()" />
         </template>

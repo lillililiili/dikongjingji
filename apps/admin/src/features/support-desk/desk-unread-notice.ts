@@ -1,3 +1,4 @@
+import { hasBusiness } from '@/core/auth/business'
 import { computed, inject, provide, ref, watch, type ComputedRef, type InjectionKey, type Ref } from 'vue'
 
 import { http } from '@/core/http'
@@ -30,7 +31,7 @@ export function resolveDeskNoticeTarget(roles: readonly string[]): DeskNoticeTar
       scope: roles.includes('PLATFORM_SUPPORT') ? 'MINE' : 'ALL',
     }
   }
-  if (roles.includes('PROVIDER_OPERATOR')) {
+  if (roles.includes('PROVIDER_OPERATOR') && hasBusiness(roles)) {
     return {
       side: 'provider',
       path: '/workbench/conversations',

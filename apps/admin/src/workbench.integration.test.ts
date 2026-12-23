@@ -28,6 +28,7 @@ const MERCHANT_ME = {
   organizationName: '示例机器人商家',
   organizationType: 'PROVIDER',
   roles: ['PROVIDER_OPERATOR', 'LIVE_HOST'],
+  businessIdentities: ['MERCHANT'],
 }
 
 function paidOrder(version: number, status = 'PAID') {
@@ -191,15 +192,17 @@ describe('机构工作台（整个运营端 + 假后端）', () => {
     await signIn(router, 'dev-merchant')
 
     expect(router.currentRoute.value.path).toBe('/workbench/mall-orders')
-    // 菜单：只有工作台 4 个分组；没有平台运营的菜单。
+    // 纯商家账号只看到商家业务和共用功能。
     const menu = document.querySelector('.layout__menu')!.textContent ?? ''
-    for (const title of ['商品管理', '商城订单', '售后管理', '采购询价', '租赁询价', '租赁订单', '需求报价', '服务订单', '巡检预约', '活动成绩', '客户咨询',
-      '店铺资料', '服务商资料', '收款账户']) {
+    for (const title of ['商品管理', '商城订单', '售后管理', '采购询价', '租赁询价', '租赁订单', '客户咨询',
+      '店铺资料', '收款账户']) {
       expect(menu).toContain(title)
     }
     expect(menu).not.toContain('开通城市')
     expect(menu).not.toContain('用户反馈')
-    expect(menu).not.toContain('服务商审核')
+    for (const title of ['服务商主页审核', '需求报价', '服务订单', '巡检预约', '活动成绩', '服务商资料']) {
+      expect(menu).not.toContain(title)
+    }
 
     // 默认页签“待发货”：已付款的快递单；同时顶栏铃铛与侧栏“商城订单”菜单都显示待办数字 1。
     const listCall = backend.calls.find((call) => call.url.startsWith('/api/v1/provider/trade/orders'))!

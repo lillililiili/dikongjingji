@@ -75,7 +75,7 @@ describe('顶栏业务待办', () => {
     { roles: [operator], endpoint: '/api/v1/ops/dashboard/pending', total: 22, length: 6 },
     { roles: [support], endpoint: '/api/v1/ops/dashboard/pending', total: 13, length: 2 },
     { roles: [support, operator], endpoint: '/api/v1/ops/dashboard/pending', total: 28, length: 7 },
-    { roles: [provider], endpoint: '/api/v1/provider/workbench/pending', total: 15, length: 8 },
+    { roles: [provider, 'MERCHANT', 'SERVICE_PROVIDER'], endpoint: '/api/v1/provider/workbench/pending', total: 15, length: 8 },
     { roles: ['CUSTOMER'], endpoint: null, total: 0, length: 0 },
   ])('按登录角色 $roles 走对应待办接口并过滤入口和数量', async ({ roles, endpoint, total, length }) => {
     const { state } = start(roles)
@@ -94,7 +94,7 @@ describe('顶栏业务待办', () => {
 
   it('机构待办按菜单路径聚合侧栏角标，并在轮询新增待办时触发轻提示回调（首屏不打扰）', async () => {
     const onIncreased = vi.fn()
-    const { state } = start([provider], onIncreased)
+    const { state } = start([provider, 'MERCHANT', 'SERVICE_PROVIDER'], onIncreased)
     await flushPromises()
 
     expect(onIncreased).not.toHaveBeenCalled()

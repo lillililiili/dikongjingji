@@ -58,7 +58,7 @@ describe('机构首页待办看板与列表筛选联动', () => {
       return Promise.resolve({ page: 1, size: 20, total: 0, hasMore: false, items: [] })
     })
 
-    const roles = ['PROVIDER_OPERATOR']
+    const roles = ['PROVIDER_OPERATOR', 'MERCHANT', 'SERVICE_PROVIDER']
     const unreadCount = ref(1)
     mockDesk.current = {
       target: resolveDeskNoticeTarget(roles),

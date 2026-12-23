@@ -18,6 +18,7 @@ class OrganizationSignupOpenApiContractTest {
 
     private final OpsContractChecker checker = new OpsContractChecker("openapi-organization-signup.yaml",
             OrganizationSignupController.class, ProviderOrganizationController.class)
+            .request("BusinessApplication", ProviderOrganizationController.BusinessApplication.class, "action", "version")
             .request("QualificationDraft", ProviderOrganizationController.DraftRequest.class)
             .request("QualificationVersion", ProviderOrganizationController.RevisionRequest.class, "version")
             .request("QualificationPurpose", ProviderOrganizationController.PurposeRequest.class, "purpose")
@@ -30,7 +31,7 @@ class OrganizationSignupOpenApiContractTest {
 
     @Test
     void routesMatchAndOnlyTheTwoSignupRoutesArePublic() {
-        assertThat(OpsContractChecker.map(checker.root().get("info")).get("version")).isEqualTo("1.1.0");
+        assertThat(OpsContractChecker.map(checker.root().get("info")).get("version")).isEqualTo("1.2.0");
         checker.verifyRequestObjects();
         Map<String, Object> paths = OpsContractChecker.map(checker.root().get("paths"));
         Set<String> declared = new TreeSet<>();

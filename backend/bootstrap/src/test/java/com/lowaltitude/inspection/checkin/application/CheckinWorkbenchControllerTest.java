@@ -62,7 +62,7 @@ class CheckinWorkbenchControllerTest {
     @BeforeEach
     void setUp() {
         CheckinWorkbench workbench = new CheckinWorkbench(provider(activities), provider(venues),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                Clock.fixed(NOW, ZoneOffset.UTC), kind -> true);
         mockMvc = MockMvcBuilders.standaloneSetup(new CheckinWorkbenchController(workbench))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Inspection Service Flow API
-  version: 2.16.0
+  version: 2.17.0
   description: >-
     巡检预约、方案确认、多次巡检履约、按次交付和验收的正式契约。
     2.16.0 巡检履约区分机器人 ROBOT、机器狗 ROBOT_DOG 和无人机 UAV。历史协同报价保留 UAV_ROBOT。
@@ -1441,8 +1441,12 @@ components:
     CurrentAccount:
       type: object
       additionalProperties: false
-      required: [displayName, organizationName, organizationType, roles, maskedPhone, identity]
+      required: [displayName, organizationName, organizationType, roles, maskedPhone, identity, businessIdentities]
       properties:
+        businessIdentities:
+          description: 当前机构操作员有效的经营身份，其他账号返回空数组。
+          type: array
+          items: {type: string, enum: [MERCHANT, SERVICE_PROVIDER, ACTIVITY_ORGANIZER, VENUE_OPERATOR]}
         displayName:
           type: string
         organizationName:

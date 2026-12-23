@@ -127,7 +127,7 @@ async function load(): Promise<void> {
 async function searchOrganizers(keyword: string): Promise<void> {
   searchingOrganizers.value = true
   try {
-    const page = await organizationApi.list({ keyword, type: 'PROVIDER', qualificationStatus: '' }, 1, 20)
+    const page = await organizationApi.list({ keyword, type: 'ACTIVITY_ORGANIZER', qualificationStatus: '' }, 1, 20)
     const found = page.items.filter((item) => item.status === 'ACTIVE').map((item) => ({ id: item.organizationId, name: item.name }))
     const kept = organizerOptions.value.filter((option) => option.id === form.organizerId || option.id === form.coOrganizerId)
     organizerOptions.value = [...kept, ...found.filter((item) => !kept.some((option) => option.id === item.id))]
@@ -332,7 +332,7 @@ onMounted(() => {
         </el-form-item>
         <el-form-item v-if="!merchant" label="主办机构" prop="organizerId">
           <el-select v-model="form.organizerId" filterable remote :remote-method="searchOrganizers"
-                     :loading="searchingOrganizers" :disabled="locked" placeholder="搜索经营机构" style="width: 320px">
+                     :loading="searchingOrganizers" :disabled="locked" placeholder="搜索活动主办方" style="width: 320px">
             <el-option v-for="option in organizerOptions" :key="option.id" :label="option.name" :value="option.id" />
           </el-select>
         </el-form-item>

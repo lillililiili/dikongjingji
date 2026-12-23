@@ -40,7 +40,7 @@ public final class OrganizationSignupController {
         OrganizationSignupCreated created = service.signUp(idempotencyKey, new OrganizationSignupService.SignupDraft(
                 request.organizationName(), request.cityCode(), request.subjectName(), request.licenseNumber(),
                 request.businessScope(), request.contactName(), request.phone(), request.smsCode(),
-                request.loginName(), request.password()));
+                request.loginName(), request.password(), request.businessIdentities()));
         return ResponseEntity.status(created.created() ? 201 : 200)
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(created.result());
@@ -51,6 +51,6 @@ public final class OrganizationSignupController {
 
     record SignupRequest(String organizationName, String cityCode, String subjectName, String licenseNumber,
                          String businessScope, String contactName, String phone, String smsCode, String loginName,
-                         String password) {
+                         String password, java.util.List<String> businessIdentities) {
     }
 }

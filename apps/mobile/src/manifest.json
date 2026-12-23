@@ -76,6 +76,9 @@
                 ]
             },
             "ios" : {
+                "privacyDescription" : {
+                    "NSPhotoLibraryAddUsageDescription" : "点击“保存到相册”时，将生成的商品二维码海报存入你的相册，方便分享。"
+                },
                 "urlschemewhitelist" : [ "iosamap", "baidumap", "qqmap", "maps" ],
                 "dSYMs" : false
             }

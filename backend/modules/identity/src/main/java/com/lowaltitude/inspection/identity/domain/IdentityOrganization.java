@@ -1,6 +1,7 @@
 package com.lowaltitude.inspection.identity.domain;
 
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -8,7 +9,21 @@ import java.util.UUID;
  * listingSuspended（V013）：资质没审核通过，这家机构的商品和服务不能上架。不含联系方式。
  */
 public record IdentityOrganization(UUID organizationId, String name, String organizationType,
-                                   Instant qualificationReviewedAt, boolean listingSuspended) {
+                                   Instant qualificationReviewedAt, boolean listingSuspended,
+                                   Set<String> businessIdentities) {
+
+    public IdentityOrganization {
+        businessIdentities = Set.copyOf(businessIdentities);
+    }
+
+    public boolean hasBusiness(String kind) {
+        return "PROVIDER".equals(organizationType) && businessIdentities.contains(kind);
+    }
+
+    public IdentityOrganization(UUID organizationId, String name, String organizationType,
+                                Instant qualificationReviewedAt, boolean listingSuspended) {
+        this(organizationId, name, organizationType, qualificationReviewedAt, listingSuspended, Set.of());
+    }
 
     /** 能上架的机构。 */
     public IdentityOrganization(UUID organizationId, String name, String organizationType,

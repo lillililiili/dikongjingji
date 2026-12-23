@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { ALL_BUSINESSES } from '@/core/auth/business'
 import { ADMIN_ROLES } from '@/core/auth/roles'
 import { ADMIN_MODULES } from '@/modules'
 
@@ -16,7 +17,7 @@ describe('菜单', () => {
       '巡检与服务',
       '场馆与活动',
       '发现内容',
-      '商家与财务',
+      '机构与财务',
       '系统设置',
     ])
     expect(groups[0]!.items.map((item) => item.path)).toEqual([
@@ -31,7 +32,7 @@ describe('菜单', () => {
       '巡检服务', '专业服务',
       '体验场馆', '赛事研学',
       '首页轮播', '知识与视频', '内容审核',
-      '机构管理', '商家审核', '服务商审核', '收款商户号', '财务对账',
+      '机构管理', '入驻及身份审核', '商家店铺审核', '服务商主页审核', '收款商户号', '财务对账',
       '开通城市', '常用地点', '系统公告', '平台协议', '客服账号', '批量导入',
     ])
   })
@@ -43,18 +44,19 @@ describe('菜单', () => {
   })
 
   it('机构操作员（商家 / 服务商）按 4 个业务分组看到工作台菜单；旧的直播主办角色没有任何菜单', () => {
-    const operator = buildMenu(ADMIN_MODULES, ['PROVIDER_OPERATOR'])
+    const grants = ['PROVIDER_OPERATOR', 'MERCHANT', 'SERVICE_PROVIDER', 'ACTIVITY_ORGANIZER', 'VENUE_OPERATOR']
+    const operator = buildMenu(ADMIN_MODULES, grants)
     expect(operator.map((group) => group.key)).toEqual(['WB_MALL', 'WB_SERVICE', 'WB_ENGAGE', 'WB_PROFILE'])
-    expect(operator.map((group) => group.title)).toEqual(['商品与租赁', '巡检与服务', '活动与互动', '店铺与账户'])
+    expect(operator.map((group) => group.title)).toEqual(['商家业务', '服务商业务', '活动与场馆', '机构与账户'])
     expect(operator.flatMap((group) => group.items.map((item) => item.title))).toEqual([
-      '商品管理', '课程管理', '商城订单', '售后管理', '采购询价', '租赁订单', '租赁询价',
-      '巡检服务', '巡检预约', '专业服务', '服务订单', '需求报价', '飞手管理',
-      '客户咨询', '体验场馆', '场馆预约', '赛事研学', '活动报名', '活动成绩',
-      '店铺资料', '服务商资料', '主体与资质', '收款账户',
+      '商品管理', '课程管理', '商城订单', '售后管理', '采购询价', '租赁订单', '租赁询价', '店铺资料',
+      '巡检服务', '巡检预约', '专业服务', '服务订单', '需求报价', '飞手管理', '服务商资料',
+      '体验场馆', '场馆预约', '赛事研学', '活动报名', '活动成绩',
+      '客户咨询', '主体与资质', '收款账户',
     ])
     expect(operator.flatMap((group) => group.items).every((item) => item.path.startsWith('/workbench/'))).toBe(true)
 
-    const merchantHost = buildMenu(ADMIN_MODULES, ['PROVIDER_OPERATOR', 'LIVE_HOST'])
+    const merchantHost = buildMenu(ADMIN_MODULES, [...grants, 'LIVE_HOST'])
     expect(merchantHost).toEqual(operator)
     expect(buildMenu(ADMIN_MODULES, ['LIVE_HOST'])).toEqual([])
   })
@@ -104,7 +106,7 @@ describe('功能块登记', () => {
       expect(route.meta?.title, route.path).toBeTruthy()
       expect(route.meta?.roles?.length, route.path).toBeGreaterThan(0)
       for (const role of route.meta?.roles ?? []) {
-        expect(ADMIN_ROLES).toContain(role)
+        expect([...ADMIN_ROLES, ...ALL_BUSINESSES]).toContain(role)
       }
     }
   })

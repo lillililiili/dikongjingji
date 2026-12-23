@@ -1,3 +1,4 @@
+import type { BusinessKind } from '@/core/auth/business'
 import type { CascaderOption, FormRules } from 'element-plus'
 
 import { newIdempotencyKey, type ApiClient } from '@/core/http/api-client'
@@ -25,6 +26,7 @@ export const SMS_CODE = /^[0-9]{6}$/
 export const PASSWORD = /^(?=.*[A-Za-z])(?=.*[0-9])\S{8,64}$/
 
 export interface SignupForm {
+  businessIdentities: BusinessKind[]
   organizationName: string
   cityCode: string
   subjectName: string
@@ -46,12 +48,13 @@ export interface SignupResult {
 }
 
 export function emptySignupForm(): SignupForm {
-  return { organizationName: '', cityCode: '', subjectName: '', licenseNumber: '', businessScope: '', contactName: '',
+  return { businessIdentities: [], organizationName: '', cityCode: '', subjectName: '', licenseNumber: '', businessScope: '', contactName: '',
     phone: '', smsCode: '', loginName: '', password: '', passwordAgain: '' }
 }
 
 export function signupRules(form: SignupForm): FormRules {
   return {
+    businessIdentities: [{ type: 'array', required: true, min: 1, message: '请至少选择一项经营身份', trigger: 'change' }],
     organizationName: [required('机构名称'), maxChars('机构名称', SIGNUP_LIMITS.organizationName)],
     cityCode: [required('所在城市', 'change')],
     subjectName: [required('主体名称'), maxChars('主体名称', SIGNUP_LIMITS.subjectName)],
@@ -75,6 +78,7 @@ export function signupRules(form: SignupForm): FormRules {
 export function signupRequestBody(form: SignupForm) {
   const scope = form.businessScope.trim()
   return {
+    businessIdentities: [...form.businessIdentities].sort(),
     organizationName: form.organizationName.trim(),
     cityCode: form.cityCode,
     subjectName: form.subjectName.trim(),

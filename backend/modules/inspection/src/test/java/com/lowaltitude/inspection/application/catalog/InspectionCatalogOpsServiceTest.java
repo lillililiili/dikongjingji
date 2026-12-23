@@ -91,7 +91,7 @@ class InspectionCatalogOpsServiceTest {
     @BeforeEach
     void setUp() {
         when(organizations.findActiveOrganization(PROVIDER)).thenReturn(Optional.of(
-                new IdentityOrganization(PROVIDER, "鹰眼智能巡检", "PROVIDER", null)));
+                new IdentityOrganization(PROVIDER, "鹰眼智能巡检", "PROVIDER", null, false, java.util.Set.of("SERVICE_PROVIDER"))));
         when(organizations.findActiveOrganization(CUSTOMER_ORG)).thenReturn(Optional.of(
                 new IdentityOrganization(CUSTOMER_ORG, "某企业", "CUSTOMER", null)));
         when(mapper.findCategory("POWER")).thenReturn(category("POWER", "电力", "ACTIVE", 3));
@@ -175,13 +175,13 @@ class InspectionCatalogOpsServiceTest {
         when(mapper.findService(SERVICE)).thenReturn(withCover(row(SERVICE, "DISABLED", 2)));
         // 身份 V013：资质没审核通过的服务商，资料齐全也不能上架。
         when(organizations.findActiveOrganization(PROVIDER)).thenReturn(Optional.of(
-                new IdentityOrganization(PROVIDER, "新入驻服务商", "PROVIDER", null, true)));
+                new IdentityOrganization(PROVIDER, "新入驻服务商", "PROVIDER", null, true, java.util.Set.of("SERVICE_PROVIDER"))));
         assertThatThrownBy(() -> service.publish(SERVICE, 2, OPERATOR, "运营"))
                 .extracting(failure -> ((OpsException) failure).error())
                 .isEqualTo(InspectionCatalogOpsError.PROVIDER_NOT_QUALIFIED);
         verify(mapper, never()).updateServiceStatus(any(), anyString(), anyInt(), any());
         when(organizations.findActiveOrganization(PROVIDER)).thenReturn(Optional.of(
-                new IdentityOrganization(PROVIDER, "鹰眼智能巡检", "PROVIDER", null)));
+                new IdentityOrganization(PROVIDER, "鹰眼智能巡检", "PROVIDER", null, false, java.util.Set.of("SERVICE_PROVIDER"))));
         service.publish(SERVICE, 2, OPERATOR, "运营");
         verify(mapper).updateServiceStatus(SERVICE, "ACTIVE", 2, NOW);
         verify(mapper).insertChange(eq("SERVICE"), eq(SERVICE), eq("PUBLISH"), anyString(), eq(OPERATOR),

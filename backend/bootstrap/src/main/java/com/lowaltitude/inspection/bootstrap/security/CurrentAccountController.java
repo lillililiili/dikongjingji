@@ -24,8 +24,10 @@ public class CurrentAccountController {
 
     private final IdentityProfilePort profiles;
     private final AccountStatePort accountState;
+    private final WorkbenchAccess workbench;
 
-    public CurrentAccountController(IdentityProfilePort profiles, AccountStatePort accountState) {
+    public CurrentAccountController(IdentityProfilePort profiles, AccountStatePort accountState, WorkbenchAccess workbench) {
+        this.workbench = workbench;
         this.profiles = profiles;
         this.accountState = accountState;
     }
@@ -43,7 +45,7 @@ public class CurrentAccountController {
                             profile.displayName(),
                             profile.organizationName(),
                             profile.organizationType(),
-                            subject.roles(),
+                            subject.roles(), workbench.enabled(),
                             // 2.4.0：只给打码手机号；当前身份以数据库为准（令牌里的 identity 只是签发时的）。
                             accountState.maskedPhone(subject.id()).orElse(null),
                             new CurrentAccountResponse.Identity(identity.type(), identity.enterpriseId(),

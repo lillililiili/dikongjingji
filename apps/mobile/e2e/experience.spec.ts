@@ -356,11 +356,10 @@ test('EXP-007 商品有多个关联场馆时可选择，馆内设备的预约按
   await expect(page).toHaveURL(new RegExp('venueId=' + VENUE_ID))
 })
 
-test('EXP-008 游客从我的进入体验记录时登录后返回原页，直接打开旧记录入口可去登录', async ({ page }) => {
+test('EXP-008 游客通过旧链接打开体验记录，登录后返回原页', async ({ page }) => {
   await page.goto('/#/pages/mine/experience-records')
   await expect(page.getByTestId('experience-records-guest')).toBeVisible()
-  await page.goto('/#/pages/mine/index')
-  await page.getByTestId('mine-link-experience_records').click()
+  await page.getByTestId('experience-records-login').click()
   await expect(page.locator('.inspection-login__form')).toBeVisible()
   await page.getByTestId('login-switch-mode').click()
   await page.locator('.inspection-login__input input').nth(0).fill(BUYER)
@@ -462,7 +461,7 @@ test.describe('试用、试听与体验记录', () => {
     expect((await records(request, session, COURSE)).items[0]).toMatchObject({ recordId: next, status: 'ACTIVE' })
   })
 
-  test('TRIAL-003 我的仍可查看历史软件记录和到馆预约', async ({ page }) => {
+  test('TRIAL-003 旧链接仍可查看历史软件记录和到馆预约', async ({ page }) => {
     const experienceId = randomUUID()
     const recordId = randomUUID()
     // 模拟旧版本留下的已结束记录。测试专用记录只写入 test-stack 校验的隔离库。
@@ -476,8 +475,7 @@ test.describe('试用、试听与体验记录', () => {
     try {
       await signIn(page, session)
       await page.route('**/api/v1/venue-bookings?**', route => route.fulfill({ status: 503, json: {} }), { times: 1 })
-      await page.goto('/#/pages/mine/index')
-      await page.getByTestId('mine-link-experience_records').click()
+      await page.goto('/#/pages/mine/experience-records?tab=ALL')
       const row = page.getByTestId(`experience-record-${recordId}`)
       await expect(row).toContainText('历史软件试用')
       await expect(row.getByText('再次试用')).toHaveCount(0)

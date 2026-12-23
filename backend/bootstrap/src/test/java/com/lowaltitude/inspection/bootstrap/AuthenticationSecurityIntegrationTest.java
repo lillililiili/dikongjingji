@@ -137,6 +137,41 @@ class AuthenticationSecurityIntegrationTest {
     @Autowired
     private ApplicationContext applicationContext;
 
+    @org.junit.jupiter.api.BeforeEach
+    void configureExistingOperatorBusinesses() {
+        org.mockito.Mockito.clearInvocations(
+                applicationContext.getBean(com.lowaltitude.inspection.rental.application.RentalService.class),
+                applicationContext.getBean(com.lowaltitude.inspection.demand.application.DemandService.class));
+        var service = applicationContext.getBean(
+                com.lowaltitude.inspection.identity.application.OrganizationOnboardingService.class);
+        org.mockito.Mockito.when(service.effectiveBusinesses(SUBJECT_ID, ORGANIZATION_ID))
+                .thenReturn(List.of("MERCHANT", "SERVICE_PROVIDER", "ACTIVITY_ORGANIZER", "VENUE_OPERATOR"));
+    }
+
+    @Test
+    void currentBusinessGrantsAreCheckedOnEveryRequestEvenWithTheSameToken() throws Exception {
+        var grants = applicationContext.getBean(
+                com.lowaltitude.inspection.identity.application.OrganizationOnboardingService.class);
+        Map<String, Object> claims = validClaims(List.of(), 7);
+        claims.put("roles", List.of("PROVIDER_OPERATOR"));
+        String auth = "Bearer " + signedToken(claims);
+        org.mockito.Mockito.when(grants.effectiveBusinesses(SUBJECT_ID, ORGANIZATION_ID)).thenReturn(List.of("MERCHANT"));
+        mockMvc.perform(get("/api/v1/auth/me").header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.businessIdentities[0]").value("MERCHANT"));
+        mockMvc.perform(get("/api/v1/provider/demands").header("Authorization", auth))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/provider/rental-orders").header("Authorization", auth))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.when(grants.effectiveBusinesses(SUBJECT_ID, ORGANIZATION_ID)).thenReturn(List.of("SERVICE_PROVIDER"));
+        mockMvc.perform(get("/api/v1/provider/rental-orders").header("Authorization", auth))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/provider/demands").header("Authorization", auth))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.when(grants.effectiveBusinesses(SUBJECT_ID, ORGANIZATION_ID)).thenReturn(List.of());
+        mockMvc.perform(get("/api/v1/provider/demands").header("Authorization", auth))
+                .andExpect(status().isForbidden());
+    }
+
     @Test
     void loginUsesBcryptAndIssuesJwtWithIdentityClaims() throws Exception {
         String response = mockMvc.perform(post("/api/v1/auth/login")
@@ -310,7 +345,8 @@ class AuthenticationSecurityIntegrationTest {
                 .andExpect(jsonPath("$.maskedPhone").doesNotExist())
                 .andExpect(jsonPath("$.identity.type").value("PERSONAL"))
                 // 资料里不带登录名、完整手机号、口令、令牌版本这类字段。
-                .andExpect(jsonPath("$.length()").value(6));
+                .andExpect(jsonPath("$.businessIdentities").isEmpty())
+                .andExpect(jsonPath("$.length()").value(7));
     }
 
     @Test
@@ -1983,7 +2019,7 @@ class AuthenticationSecurityIntegrationTest {
         mockMvc.perform(get("/api/v1/provider/workbench/pending")
                         .header("Authorization", "Bearer " + providerToken))
                 .andExpect(status().isOk());
-        org.mockito.Mockito.verify(service).pending(ORGANIZATION_ID);
+        org.mockito.Mockito.verify(service).pending(ORGANIZATION_ID, true, true);
     }
 
     @TestConfiguration(proxyBeanMethods = false)

@@ -516,7 +516,7 @@ public class InspectionCatalogOpsService {
             throw new IllegalArgumentException("provider is required");
         }
         IdentityOrganization provider = organizations.findActiveOrganization(draft.providerId())
-                .filter(found -> "PROVIDER".equals(found.organizationType()))
+                .filter(found -> found.hasBusiness("SERVICE_PROVIDER"))
                 .orElseThrow(() -> new OpsException(InspectionCatalogOpsError.PROVIDER_UNKNOWN));
         String title = OpsText.required(draft.title(), MAX_TITLE, "title");
         String summary = OpsText.optional(draft.summary(), MAX_SUMMARY, "summary");
@@ -711,7 +711,7 @@ public class InspectionCatalogOpsService {
 
     private Completeness completeness(ServiceDetailView view) {
         boolean providerActive = organizations.findActiveOrganization(view.providerId())
-                .filter(found -> "PROVIDER".equals(found.organizationType())).isPresent();
+                .filter(found -> found.hasBusiness("SERVICE_PROVIDER")).isPresent();
         return new Completeness(providerActive, view.summary(), view.categoryCode(), view.coverUrl(),
                 view.priceMode(), view.startingAmountMinor(), view.unitCode(), view.availability(),
                 view.primaryAction(), view.cities().size(), view.bookingItems().size(), view.processSteps().size(),

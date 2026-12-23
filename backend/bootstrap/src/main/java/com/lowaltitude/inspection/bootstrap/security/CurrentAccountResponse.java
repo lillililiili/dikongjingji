@@ -9,6 +9,7 @@ public record CurrentAccountResponse(
         String organizationName,
         String organizationType,
         List<String> roles,
+        List<String> businessIdentities,
         String maskedPhone,
         Identity identity
 ) {

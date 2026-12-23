@@ -18,6 +18,8 @@ class OpsOrganizationOpenApiContractTest {
 
     private final OpsContractChecker checker = new OpsContractChecker("openapi-ops-organization.yaml",
             OpsOrganizationController.class)
+            .response("OpsBusinessIdentity", BusinessIdentityView.class)
+            .request("BusinessDecision", OpsOrganizationController.BusinessDecision.class, "action", "version")
             .response("OpsOrganization", OpsOrganizationView.class)
             .response("OpsOrganizationPage", OpsOrganizationPageView.class)
             .response("OpsQualification", OpsQualificationView.class)
@@ -49,7 +51,7 @@ class OpsOrganizationOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("2.1.0");
+        checker.verifyAll("2.2.0");
     }
 
     @Test

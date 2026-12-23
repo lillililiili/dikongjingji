@@ -1,5 +1,6 @@
 package com.lowaltitude.inspection.ops.dashboard;
 
+import com.lowaltitude.inspection.bootstrap.security.WorkbenchAccess;
 import com.lowaltitude.inspection.ops.OpsActors;
 import com.lowaltitude.inspection.ops.ProviderActor;
 import com.lowaltitude.inspection.ops.dashboard.ProviderWorkbenchPendingService.ProviderWorkbenchPendingView;
@@ -15,8 +16,10 @@ public final class ProviderWorkbenchPendingController {
 
     private final ProviderWorkbenchPendingService pendingService;
     private final OpsActors actors;
+    private final WorkbenchAccess access;
 
-    public ProviderWorkbenchPendingController(ProviderWorkbenchPendingService pendingService, OpsActors actors) {
+    public ProviderWorkbenchPendingController(ProviderWorkbenchPendingService pendingService, OpsActors actors, WorkbenchAccess access) {
+        this.access = access;
         this.pendingService = pendingService;
         this.actors = actors;
     }
@@ -24,6 +27,6 @@ public final class ProviderWorkbenchPendingController {
     @GetMapping("/api/v1/provider/workbench/pending")
     public ProviderWorkbenchPendingView pending(Authentication authentication) {
         ProviderActor actor = actors.provider(authentication);
-        return pendingService.pending(actor.organizationId());
+        return pendingService.pending(actor.organizationId(), access.has("MERCHANT"), access.has("SERVICE_PROVIDER"));
     }
 }

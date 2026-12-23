@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PromotionQr from '@/core/promotion/PromotionQr.vue'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -84,6 +85,8 @@ onMounted(() => {
   >
     <template #actions>
       <ProductPublishBar v-if="detail" :api="api" :detail="detail" :disabled="infoDirty || removing" @changed="changed" />
+      <PromotionQr v-if="detail?.product.status === 'PUBLISHED'" :disabled="infoDirty || loading"
+                   :target="{ kind: 'PRODUCT', id: detail.product.productId, name: detail.product.name, loadSupply: () => api.detail(productId) }" />
       <el-button v-if="detail && mayDeleteDraft(detail.product, !!merchant)" type="danger" plain :loading="removing"
                  :disabled="infoDirty" data-testid="product-remove" @click="remove">
         {{ detail.product.status === 'DRAFT' ? '删除草稿' : '删除商品' }}

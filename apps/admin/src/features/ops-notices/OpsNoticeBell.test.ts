@@ -44,7 +44,7 @@ beforeEach(() => {
 })
 
 async function render(role: string) {
-  const roles = [role]
+  const roles = role === 'PROVIDER_OPERATOR' ? [role, 'MERCHANT', 'SERVICE_PROVIDER'] : [role]
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }],

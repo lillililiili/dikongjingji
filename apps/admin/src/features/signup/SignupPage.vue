@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BusinessPicker from '../organization/BusinessPicker.vue'
 import { ArrowLeft } from '@element-plus/icons-vue'
 import type { CascaderOption, CascaderProps, FormInstance } from 'element-plus'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
@@ -51,8 +52,9 @@ const cityModel = computed<string | undefined>({
   },
 })
 
-watch(() => Object.values(signupRequestBody(form)), (current, previous) => {
-  if (current.some((value, i) => value !== previous[i])) idempotencyKey = undefined
+// 按规范化后的内容比较，身份数组重新生成或勾选顺序不同不代表新申请。
+watch(() => JSON.stringify(signupRequestBody(form)), () => {
+  idempotencyKey = undefined
 })
 
 async function loadCities(): Promise<void> {
@@ -132,7 +134,7 @@ onBeforeUnmount(() => {
               <path d="M7 15.2L20.5 8.5L16.2 20.5L13 15.8L7 15.2Z" fill="#ffffff" />
             </svg>
           </span>
-          <strong>城市运营工作台 · 商家入驻申请</strong>
+          <strong>百工智汇 · 企业入驻</strong>
         </div>
         <router-link to="/login" class="signup-nav__back">
           <el-icon><ArrowLeft /></el-icon>
@@ -146,16 +148,16 @@ onBeforeUnmount(() => {
         <el-steps :active="result ? 1 : 0" finish-status="success" simple>
           <el-step title="1. 提交主体与账号" />
           <el-step title="2. 登录上传证照附件" />
-          <el-step title="3. 平台审核通过后经营" />
+          <el-step title="3. 审核资质和经营身份" />
         </el-steps>
       </div>
 
       <div class="signup-grid">
         <div class="signup__card">
           <div class="signup__head">
-            <h1 class="signup__title">商家入驻申请</h1>
+            <h1 class="signup__title">企业入驻申请</h1>
             <p class="signup__subtitle">
-              填写机构、营业执照和联系人信息，提交后用自己设的用户名登录工作台，再上传营业执照等附件；平台审核通过后商品才能上架。
+              一家企业只需注册一次。选择要开展的业务，注册后登录工作台补交营业执照，平台按申请逐项开通。
             </p>
           </div>
 
@@ -166,7 +168,7 @@ onBeforeUnmount(() => {
               <div class="signup-success-box">
                 <p>机构“<strong>{{ result.organizationName }}</strong>”已建好，资质待补资料。</p>
                 <p>用户名：<strong data-testid="signup-login-name">{{ result.loginName }}</strong>，密码是你刚设的。</p>
-                <p>请登录“店铺与账户 → 主体与资质”，上传营业执照并提交审核。</p>
+                <p>请登录“机构与账户 → 主体与资质”，上传营业执照并提交审核。</p>
               </div>
             </template>
             <template #extra>
@@ -178,8 +180,11 @@ onBeforeUnmount(() => {
 
           <el-form v-else ref="formRef" :model="form" :rules="rules" label-position="top" @submit.prevent="submit">
             <h2 class="signup__section">一、机构基本信息</h2>
+            <el-form-item label="经营身份（可多选）" prop="businessIdentities">
+              <BusinessPicker v-model="form.businessIdentities" />
+            </el-form-item>
             <div class="form-row">
-              <el-form-item label="机构名称（对外显示的商家名）" prop="organizationName">
+              <el-form-item label="机构名称" prop="organizationName">
                 <el-input v-model="form.organizationName" :maxlength="SIGNUP_LIMITS.organizationName" />
               </el-form-item>
               <el-form-item label="所在城市" prop="cityCode" data-testid="signup-city">
@@ -297,7 +302,7 @@ onBeforeUnmount(() => {
           <ol>
             <li>提交申请后将立即生成机构工作台账号，请使用刚设置的用户名登录。</li>
             <li>登录后请前往「主体与资质」上传并提交营业执照扫描件（支持 PDF、JPG、PNG，不超过 10 MB）。</li>
-            <li>审核期间可先行建立商品草稿与规格；资质审核通过后方可正式上架。</li>
+            <li>已有经营账号可在「主体与资质」增开经营身份，无需重复注册。</li>
             <li>标价商品启用售卖前，需由平台运营登记贵机构的微信支付二级商户号，货款直接进入本机构商户账户。</li>
           </ol>
         </aside>
@@ -500,10 +505,19 @@ onBeforeUnmount(() => {
   margin-top: 8px;
 }
 
+@media (max-width: 720px) {
+  .signup-main { padding: 12px; }
+  .signup__card { padding: 18px 16px; }
+  .signup-steps-bar :deep(.el-steps) { flex-direction: column; gap: 5px; padding: 12px 16px; }
+  .signup-steps-bar :deep(.el-step) { width: 100%; max-width: none !important; flex-basis: auto !important; }
+  .signup-steps-bar :deep(.el-step__arrow) { display: none; }
+  .signup-steps-bar :deep(.el-step__title) { max-width: none !important; font-size: 13px; line-height: 22px; }
+}
+
 @media (max-width: 900px) {
   .signup-grid,
   .form-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .signup__submit {

@@ -7,6 +7,8 @@
  * address with a hash route, or the route itself. Only the detail pages below are opened, with
  * only their own parameters; the page then reads the object and says so itself when it is gone.
  */
+import { promotionPages } from '../../../../../../packages/promotion-qr'
+
 export type ScanTarget =
   | { kind: 'PAGE'; url: string; subject: string }
   | { kind: 'CHECK_IN_CODE' }
@@ -18,9 +20,10 @@ const CHECK_IN_CODE = /^(ACT|VEN)-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/
 
 // Path → its id parameter and what it is.
 const PAGES: Record<string, { id: string; subject: string }> = {
-  '/pages/mall/product': { id: 'productId', subject: '商品' },
-  '/pages/activity/detail': { id: 'activityId', subject: '活动' },
-  '/pages/venue/detail': { id: 'venueId', subject: '场馆' },
+  [promotionPages.PRODUCT.path]: promotionPages.PRODUCT,
+  [promotionPages.MERCHANT.path]: promotionPages.MERCHANT,
+  [promotionPages.ACTIVITY.path]: promotionPages.ACTIVITY,
+  [promotionPages.VENUE.path]: promotionPages.VENUE,
   '/pages/service/inspection/detail': { id: 'serviceId', subject: '服务' },
   '/pages/proservice/detail': { id: 'serviceId', subject: '服务' },
   '/pages/provider/detail': { id: 'providerId', subject: '服务商' },
@@ -72,6 +75,7 @@ export function parseScanText(text: string, platformOrigins: readonly string[]):
   const id = values.get(page.id) ?? ''
   if (!UUID.test(id)) return { kind: 'UNKNOWN' }
   const city = values.get('cityCode') ?? ''
+  if (path === promotionPages.MERCHANT.path && !CITY.test(city)) return { kind: 'UNKNOWN' }
   const parameters = [`${page.id}=${encodeURIComponent(id)}`]
   if (CITY.test(city)) parameters.push(`cityCode=${encodeURIComponent(city)}`)
   return { kind: 'PAGE', url: `${path}?${parameters.join('&')}`, subject: page.subject }

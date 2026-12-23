@@ -41,7 +41,7 @@ class OpsOrganizationControllerTest {
 
     private static OpsOrganizationDetailView detail() {
         return new OpsOrganizationDetailView(new OpsOrganizationView(ORG, "ORG-20261122-ABCDEF01", "黄河口教育装备（示例）",
-                OpsOrganizationType.PROVIDER, "370500", "东营市", "ACTIVE", OpsQualificationStatus.SUBMITTED, null, AT, "91370500EXAMPLE26X", false),
+                OpsOrganizationType.PROVIDER, "370500", "东营市", "ACTIVE", OpsQualificationStatus.SUBMITTED, null, AT, "91370500EXAMPLE26X", false, List.of()),
                 null, List.of(), List.of(), List.of(OpsGrantableRole.PROVIDER_OPERATOR),
                 OnboardingPorts.ProviderProfileStatus.NOT_OPENED);
     }
@@ -49,7 +49,7 @@ class OpsOrganizationControllerTest {
     @Test
     void createsWithTheIdempotencyKeyAndAnswers201ThenReplays200() throws Exception {
         UUID key = UUID.randomUUID();
-        when(service.create(key, "PROVIDER", "黄河口教育装备（示例）", "370500", "91370500EXAMPLE26X", OPERATOR))
+        when(service.create(key, "PROVIDER", "黄河口教育装备（示例）", "370500", "91370500EXAMPLE26X", null, OPERATOR))
                 .thenReturn(new OpsOrganizationCreated(detail(), true))
                 .thenReturn(new OpsOrganizationCreated(detail(), false));
         String body = "{\"type\":\"PROVIDER\",\"name\":\"黄河口教育装备（示例）\",\"cityCode\":\"370500\",\"creditCode\":\"91370500EXAMPLE26X\"}";

@@ -35,7 +35,7 @@ async function search(keyword: string): Promise<void> {
   const mine = ++revision
   loading.value = true
   try {
-    const page = await api.list({ keyword, type: 'PROVIDER', qualificationStatus: '' }, 1, 20)
+    const page = await api.list({ keyword, type: 'SERVICE_PROVIDER', qualificationStatus: '' }, 1, 20)
     if (mine !== revision) return
     options.value = page.items.map((organization: OpsOrganization) => ({
       value: organization.organizationId,

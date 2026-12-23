@@ -2,7 +2,7 @@ import { Aim, User } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ['SERVICE_PROVIDER'] as const
 
 /**
  * 服务商巡检工作台（契约 openapi-inspection-service-flow.yaml 2.3.0）：本机构的巡检预约、出方案、安排团队设备、

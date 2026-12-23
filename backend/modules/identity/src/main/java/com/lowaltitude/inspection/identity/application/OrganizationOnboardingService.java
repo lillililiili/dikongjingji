@@ -72,7 +72,7 @@ public class OrganizationOnboardingService {
     private static final String PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
     private static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
     private static final Map<String, String> ROLE_LABELS = Map.of(
-            "PROVIDER_OPERATOR", "服务商操作员",
+            "PROVIDER_OPERATOR", "机构操作员",
             "LIVE_HOST", "直播主办（已停用）",
             "CUSTOMER", "客户");
 
@@ -123,16 +123,25 @@ public class OrganizationOnboardingService {
         String filterKeyword = keyword(keyword);
         String type = null;
         if (typeCode != null && !typeCode.isBlank()) {
-            type = "PROCUREMENT".equalsIgnoreCase(typeCode) ? "PROCUREMENT"
+            String selected = typeCode.trim().toUpperCase(Locale.ROOT);
+            type = Set.of("PROCUREMENT", "REVIEW_PENDING", "IDENTITY_PENDING", "MERCHANT", "SERVICE_PROVIDER",
+                    "ACTIVITY_ORGANIZER", "VENUE_OPERATOR").contains(selected) ? selected
                     : parse(OpsOrganizationType.class, typeCode, "type").name();
         }
         String status = qualificationStatusCode == null || qualificationStatusCode.isBlank()
                 ? null : parse(OpsQualificationStatus.class, qualificationStatusCode, "qualification status").name();
         long total = mapper.countOrganizations(filterKeyword, type, status);
-        List<OpsOrganizationView> items = mapper.findOrganizations(filterKeyword, type, status, size,
-                        Math.multiplyExact(page - 1, size)).stream()
-                .map(this::organizationView)
-                .toList();
+        List<OrganizationRow> rows = mapper.findOrganizations(filterKeyword, type, status, size,
+                Math.multiplyExact(page - 1, size));
+        Map<UUID, List<BusinessIdentityView>> businesses = new LinkedHashMap<>();
+        if (!rows.isEmpty()) {
+            for (var entry : mapper.listBusinesses(rows.stream().map(OrganizationRow::organizationId).toList())) {
+                businesses.computeIfAbsent(entry.organizationId(), ignored -> new ArrayList<>())
+                        .add(new BusinessIdentityView(entry.kind(), entry.status(), entry.version(), entry.reason()));
+            }
+        }
+        List<OpsOrganizationView> items = rows.stream()
+                .map(row -> organizationView(row, businesses.getOrDefault(row.organizationId(), List.of()))).toList();
         return new OpsOrganizationPageView(page, size, total, (long) page * size < total, items);
     }
 
@@ -140,7 +149,17 @@ public class OrganizationOnboardingService {
     @Transactional
     public OpsOrganizationCreated create(UUID idempotencyKey, String typeCode, String name, String cityCode,
                                          String rawCreditCode, Operator operator) {
+        return create(idempotencyKey, typeCode, name, cityCode, rawCreditCode, null, operator);
+    }
+
+    @Transactional
+    public OpsOrganizationCreated create(UUID idempotencyKey, String typeCode, String name, String cityCode,
+                                         String rawCreditCode, List<String> requested, Operator operator) {
         requireOperator(operator);
+        List<String> kinds = requested == null ? List.of() : BusinessKind.requested(requested);
+        if (!kinds.isEmpty() && !"PROVIDER".equals(typeCode)) {
+            throw new IllegalArgumentException("only operating organizations can apply");
+        }
         if (idempotencyKey == null) {
             throw new IllegalArgumentException("idempotency key is required");
         }
@@ -153,6 +172,7 @@ public class OrganizationOnboardingService {
         if (existing != null) {
             OrganizationRow row = mapper.findOrganization(existing);
             if (row == null || !type.name().equals(mapper.findInitialType(existing))
+                    || !kinds.equals(mapper.initialBusinesses(existing))
                     || !row.organizationName().equals(organizationName) || !city.equals(row.cityCode())
                     || (creditCode != null && !creditCode.equals(row.creditCode()))) {
                 throw new OnboardingException(Error.IDEMPOTENCY_CONFLICT);
@@ -171,6 +191,7 @@ public class OrganizationOnboardingService {
             throw new OnboardingException(Error.IDEMPOTENCY_CONFLICT);
         }
         mapper.bindCreditCode(id, creditCode);
+        initialBusinesses(id, kinds, operator, at);
         record(id, OpsOrganizationAction.CREATE,
                 "新建" + typeLabel(type) + "“" + organizationName + "”，城市 " + cityLabel(city), operator, at);
         return new OpsOrganizationCreated(detail(id), true);
@@ -345,18 +366,6 @@ public class OrganizationOnboardingService {
         if (decision == OpsReviewDecision.APPROVE) {
             record(id, OpsOrganizationAction.QUALIFICATION_APPROVE,
                     "资质审核通过" + (rejectReason == null ? "" : "：" + rejectReason), operator, at);
-            OrganizationRow org = mapper.findOrganization(id);
-            if (org != null
-                    && OpsOrganizationType.PROVIDER.name().equals(org.organizationType())
-                    && "ACTIVE".equals(org.status())
-                    && providerProfiles.status(id) == OnboardingPorts.ProviderProfileStatus.NOT_OPENED) {
-                OnboardingPorts.ProviderProfileStatus before = providerProfiles.open(id);
-                if (before != OnboardingPorts.ProviderProfileStatus.ACTIVE) {
-                    record(id, OpsOrganizationAction.PROVIDER_PROFILE_OPEN,
-                            "开通服务商资料：服务商主页、需求邀请和工作台“服务商资料”可用，主页资料待机构提交、平台审核",
-                            operator, at);
-                }
-            }
         } else {
             record(id, OpsOrganizationAction.QUALIFICATION_REJECT, "资质审核驳回：" + rejectReason, operator, at);
         }
@@ -550,6 +559,82 @@ public class OrganizationOnboardingService {
 
     // ---- 服务商资料 ----
 
+    @Transactional(readOnly = true)
+    public List<String> effectiveBusinesses(UUID userId, UUID organizationId) {
+        if (userId == null || organizationId == null) return List.of();
+        return mapper.effectiveBusinesses(userId, organizationId);
+    }
+
+    void initialBusinesses(UUID id, List<String> kinds, Operator actor, OffsetDateTime at) {
+        for (String kind : kinds) {
+            mapper.writeBusiness(id, kind, "PENDING", null, true, actor.accountId(), "APPLY", at);
+            record(id, OpsOrganizationAction.BUSINESS_APPLY, "申请经营身份 · " + BusinessKind.require(kind).label, actor, at);
+        }
+    }
+
+    /** 企业只能申请。运营审核申请或在核实后为未申请的存量企业直接开通。 */
+    @Transactional
+    public OpsOrganizationDetailView reviewBusiness(UUID id, String kind, String action, Integer version,
+                                                     String reason, Operator actor) {
+        if (action == null || !Set.of("OPEN", "APPROVE", "REJECT").contains(action)) {
+            throw new IllegalArgumentException("invalid review decision");
+        }
+        return changeBusiness(id, kind, action, version, reason, actor);
+    }
+
+    @Transactional
+    public OpsOrganizationDetailView applyBusiness(UUID id, String kind, Integer version, Operator actor) {
+        return changeBusiness(id, kind, "APPLY", version, null, actor);
+    }
+
+    private OpsOrganizationDetailView changeBusiness(UUID id, String kind, String action, Integer version,
+                                                      String reason, Operator actor) {
+        requireOperator(actor);
+        BusinessKind business = BusinessKind.require(kind);
+        if (version == null || version < 0) throw new IllegalArgumentException("business version is required");
+        boolean apply = "APPLY".equals(action);
+        boolean reject = "REJECT".equals(action);
+        String note = reject ? text(reason, MAX_REJECT_REASON, "reason") : null;
+        OrganizationRow row = requireOrganization(lock(id));
+        if (!"PROVIDER".equals(row.organizationType()) || !"ACTIVE".equals(row.status())) {
+            throw new OnboardingException(Error.BUSINESS_NOT_ALLOWED);
+        }
+        var old = mapper.businesses(id).stream().filter(b -> b.kind().equals(kind)).findFirst().orElse(null);
+        int current = old == null ? 0 : old.version();
+        if (current != version) {
+            if (old != null && version == current - 1 && action.equals(old.lastAction())
+                    && actor.accountId().equals(old.changedBy()) && java.util.Objects.equals(note, old.reason())) {
+                return detail(id);
+            }
+            throw new OnboardingException(Error.VERSION_CONFLICT);
+        }
+        if (!apply && row.qualificationReviewedAt() == null) {
+            throw new OnboardingException(Error.QUALIFICATION_NOT_APPROVED);
+        }
+        boolean allowed = switch (action) {
+            case "APPLY" -> old == null || "REJECTED".equals(old.status());
+            case "OPEN" -> old == null;
+            case "APPROVE", "REJECT" -> old != null && "PENDING".equals(old.status());
+            default -> false;
+        };
+        if (!allowed) throw new OnboardingException(Error.BUSINESS_NOT_ALLOWED);
+        // 运营代建时勾选意向不属于企业自行提交。自助申请仍不得自行审核。
+        if (!apply && old != null && actor.accountId().equals(old.changedBy())
+                && !mapper.assistedAtCreation(id, kind, actor.accountId())) {
+            throw new OnboardingException(Error.QUALIFICATION_SELF_REVIEW);
+        }
+        OffsetDateTime at = now();
+        String next = apply ? "PENDING" : reject ? "REJECTED" : "ACTIVE";
+        mapper.writeBusiness(id, kind, next, note, false, actor.accountId(), action, at);
+        record(id, OpsOrganizationAction.valueOf("BUSINESS_" + action),
+                (apply ? "申请" : reject ? "驳回" : "开通") + "经营身份 · " + business.label
+                        + (note == null ? "" : "，原因 " + note), actor, at);
+        if (business == BusinessKind.SERVICE_PROVIDER && "ACTIVE".equals(next)) {
+            return openProviderProfile(id, actor);
+        }
+        return detail(id);
+    }
+
     /**
      * 开通服务商资料（S6-01）：在用的经营机构、资质审核通过后，经端口在巡检模块建一行服务商资料。之后专业服务、巡检服务详情
      * 带出服务商，服务商主页能打开，需求能邀请它，机构操作员能在工作台提交主页资料（平台运营在“服务商资料审核”里审）。
@@ -562,6 +647,9 @@ public class OrganizationOnboardingService {
         OrganizationRow row = mapper.findOrganization(id);
         if (!OpsOrganizationType.PROVIDER.name().equals(row.organizationType()) || !"ACTIVE".equals(row.status())) {
             throw new OnboardingException(Error.PROVIDER_PROFILE_NOT_APPLICABLE);
+        }
+        if (mapper.businesses(id).stream().noneMatch(b -> b.kind().equals("SERVICE_PROVIDER") && b.status().equals("ACTIVE"))) {
+            throw new OnboardingException(Error.BUSINESS_NOT_ALLOWED);
         }
         if (providerProfiles.status(id) == OnboardingPorts.ProviderProfileStatus.ACTIVE) {
             return detail(id);
@@ -596,7 +684,9 @@ public class OrganizationOnboardingService {
         OpsOrganizationType type = OpsOrganizationType.valueOf(row.organizationType());
         OnboardingPorts.ProviderProfileStatus providerProfile = type == OpsOrganizationType.PROVIDER
                 ? providerProfiles.status(id) : null;
-        return new OpsOrganizationDetailView(organizationView(row),
+        List<BusinessIdentityView> businesses = mapper.businesses(id).stream().map(entry -> new BusinessIdentityView(
+                entry.kind(), entry.status(), entry.version(), entry.reason())).toList();
+        return new OpsOrganizationDetailView(organizationView(row, businesses),
                 qualification == null ? null : new OpsQualificationView(qualification.subjectName(),
                         qualification.licenseNumber(), qualification.businessScope(),
                         qualification.qualificationNote(), OpsQualificationStatus.valueOf(qualification.status()),
@@ -621,12 +711,12 @@ public class OrganizationOnboardingService {
                 .toList();
     }
 
-    private OpsOrganizationView organizationView(OrganizationRow row) {
+    private OpsOrganizationView organizationView(OrganizationRow row, List<BusinessIdentityView> businesses) {
         return new OpsOrganizationView(row.organizationId(), row.organizationCode(), row.organizationName(),
                 OpsOrganizationType.valueOf(row.organizationType()), row.cityCode(),
                 row.cityCode() == null ? null : cities.cityName(row.cityCode()).orElse(null), row.status(),
                 OpsQualificationStatus.valueOf(row.qualificationStatus()), row.qualificationReviewedAt(),
-                row.createdAt(), row.creditCode(), row.procurementEnabled());
+                row.createdAt(), row.creditCode(), row.procurementEnabled(), List.copyOf(businesses));
     }
 
     private OrganizationRow requireOrganization(UUID organizationId) {

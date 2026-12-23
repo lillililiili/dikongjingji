@@ -7,7 +7,7 @@ test.use({ trace: 'off', screenshot: 'off', viewport: { width: 1366, height: 900
 
 const dashboard = '/api/v1/ops/dashboard'
 const todos = [
-  ['qualificationReviews', '机构资质待审核', '/organizations'],
+  ['qualificationReviews', '入驻及身份待审核', '/organization-applications'],
   ['merchantProfileReviews', '商家资料待审核', '/merchant-profiles'],
   ['providerProfileReviews', '服务商资料待审核', '/provider-profiles'],
   ['pendingFeedback', '举报与反馈待处理', null], // 只有平台客服处理反馈

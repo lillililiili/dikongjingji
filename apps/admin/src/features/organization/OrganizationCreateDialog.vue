@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { BusinessKind } from '@/core/auth/business'
+import BusinessPicker from './BusinessPicker.vue'
 import type { FormInstance } from 'element-plus'
 import { reactive, ref, watch } from 'vue'
 
@@ -32,8 +34,9 @@ const emit = defineEmits<{
 
 const { cityName } = useCityNames()
 const formRef = ref<FormInstance>()
-const form = reactive<{ type: OrganizationType, name: string, cityCode: string, creditCode: string }>({
+const form = reactive<{ type: OrganizationType, name: string, cityCode: string, creditCode: string, businessIdentities: BusinessKind[] }>({
   type: 'PROVIDER',
+  businessIdentities: [],
   name: '',
   cityCode: '',
   creditCode: '',
@@ -49,6 +52,7 @@ watch(() => props.open, (open) => {
   if (!open) return
   idempotencyKey = newIdempotencyKey()
   form.type = 'PROVIDER'
+  form.businessIdentities = []
   form.name = ''
   form.cityCode = ''
   form.creditCode = ''
@@ -76,7 +80,8 @@ async function submit(): Promise<void> {
   if (!confirmed) return
   submitting.value = true
   try {
-    const detail = await props.api.create(idempotencyKey, form.type, form.name, form.cityCode, form.creditCode)
+    const detail = await props.api.create(idempotencyKey, form.type, form.name, form.cityCode, form.creditCode,
+      form.type === 'PROVIDER' ? form.businessIdentities : undefined)
     notifyRecorded(`新建${detail.organization.name}`, '机构详情 · 操作记录')
     emit('created', detail)
   } catch (failure) {
@@ -113,6 +118,10 @@ async function submit(): Promise<void> {
         <div class="field-hint">
           {{ ORGANIZATION_TYPE_OPTIONS.find((option) => option.value === form.type)?.hint }}
         </div>
+      </el-form-item>
+      <el-form-item v-if="form.type === 'PROVIDER'" label="申请经营身份" prop="businessIdentities"
+                    :rules="[{ type: 'array', required: true, min: 1, message: '请至少选择一项经营身份', trigger: 'change' }]">
+        <BusinessPicker v-model="form.businessIdentities" />
       </el-form-item>
       <el-form-item label="机构名称" prop="name">
         <el-input v-model="form.name" :maxlength="LIMITS.name" show-word-limit placeholder="与营业执照上的名称一致" />

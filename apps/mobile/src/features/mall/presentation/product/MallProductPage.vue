@@ -366,7 +366,7 @@ function consult(): void {
   )
 }
 
-// 分享: only 复制链接, the address of this product in this city.
+// 分享与海报沿用本页的城市、计价单位和起价标记。
 const shareTarget = ref<ShareTarget | null>(null)
 function openShare(): void {
   if (!product.value) return
@@ -374,8 +374,9 @@ function openShare(): void {
   shareTarget.value = {
     subject: '商品',
     title: product.value.name,
-    subtitle: offer ? formatMallOfferPrice(offer.amountMinor, offer.unit) : null,
-    owner: offer?.merchantName ?? null,
+    subtitle: price.value ? [price.value.amount, price.value.suffix].filter(Boolean).join(' ') : null,
+    owner: merchantCount(product.value.offers) === 1 ? offer?.merchantName ?? null : null,
+    productMode: saleMode.value === 'RENT' ? '租赁' : saleMode.value === 'INQUIRY' ? '询价' : '购买',
     imageUrl: cover.value?.url ?? null,
     path: buildMallProductUrl(product.value.productId, cityCode),
   }

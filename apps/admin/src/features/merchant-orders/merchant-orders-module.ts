@@ -2,7 +2,7 @@ import { Box } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ['MERCHANT'] as const
 
 /** 商家工作台·商城订单（契约 openapi-trade.yaml 0.5.0 的商家接口）：只看本机构卖出的商城订单。 */
 export const merchantOrdersModule: AdminModule = {

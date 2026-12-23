@@ -17,6 +17,7 @@ public class ActivityOpsPortsConfiguration {
     @Bean
     ActivityOpsPorts.Organizations activityOpsOrganizations(IdentityOrganizationPort organizations) {
         return organizationId -> organizations.findActiveOrganization(organizationId)
+                .filter(found -> !"PROVIDER".equals(found.organizationType()) || found.hasBusiness("ACTIVITY_ORGANIZER"))
                 .map(found -> new ActivityOpsPorts.Organization(found.organizationId(), found.name(),
                         found.organizationType(), found.listingSuspended()));
     }

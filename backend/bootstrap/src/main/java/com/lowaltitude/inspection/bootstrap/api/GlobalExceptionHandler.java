@@ -1454,7 +1454,12 @@ public class GlobalExceptionHandler {
             case QUALIFICATION_NOT_APPROVED -> {
                 status = HttpStatus.CONFLICT;
                 code = "OPS_QUALIFICATION_NOT_APPROVED";
-                message = "资质审核通过后才能开通服务商资料";
+                message = "企业资质审核通过后才能开通经营身份";
+            }
+            case BUSINESS_NOT_ALLOWED -> {
+                status = HttpStatus.CONFLICT;
+                code = "OPS_BUSINESS_NOT_ALLOWED";
+                message = "当前机构或经营身份状态不允许此操作，请刷新后核对";
             }
             case PROVIDER_PROFILE_NOT_APPLICABLE -> {
                 status = HttpStatus.UNPROCESSABLE_ENTITY;

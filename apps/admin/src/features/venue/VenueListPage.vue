@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PromotionQr from '@/core/promotion/PromotionQr.vue'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -139,8 +140,10 @@ onMounted(() => {
       <el-table-column label="最后修改" width="160">
         <template #default="{ row }">{{ formatDateTime((row as OpsVenueSummary).updatedAt) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="138" fixed="right">
+      <el-table-column label="操作" width="205" fixed="right">
         <template #default="{ row }">
+          <PromotionQr v-if="row.status === 'PUBLISHED'" link
+                       :target="{ kind: 'VENUE', id: row.venueId, name: row.name, cityCode: row.cityCode, cityName: cityName(row.cityCode) }" />
           <el-button v-if="row.status === 'PUBLISHED'" link type="primary" :disabled="busy" @click="operate(row as OpsVenueSummary, 'offline')">下线</el-button>
           <el-button v-else link type="primary" :disabled="busy" @click="operate(row as OpsVenueSummary, 'publish')">上线</el-button>
           <el-button link type="danger" :disabled="busy" @click="operate(row as OpsVenueSummary, 'remove')">删除</el-button>

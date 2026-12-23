@@ -335,7 +335,7 @@ public class ProServiceOpsService {
         DetailView current = detail(row);
         if (target == Status.PUBLISHED) {
             Optional<IdentityOrganization> provider = organizations.findActiveOrganization(row.providerId())
-                    .filter(found -> "PROVIDER".equals(found.organizationType()));
+                    .filter(found -> found.hasBusiness("SERVICE_PROVIDER"));
             requireComplete(provider.isPresent(), current.cities().size(), current.facets().size(),
                     current.steps().size());
             // 资质没审核通过的机构不能上架（身份迁移 V013）。
@@ -384,7 +384,7 @@ public class ProServiceOpsService {
             throw new IllegalArgumentException("provider is required");
         }
         IdentityOrganization provider = organizations.findActiveOrganization(draft.providerId())
-                .filter(found -> "PROVIDER".equals(found.organizationType()))
+                .filter(found -> found.hasBusiness("SERVICE_PROVIDER"))
                 .orElseThrow(() -> new OpsException(ProServiceOpsError.PROVIDER_UNKNOWN));
         ProServiceType type = OpsText.enumValue(ProServiceType.class, draft.type(), "type");
         ProServiceCategory category = OpsText.enumValue(ProServiceCategory.class, draft.categoryCode(),

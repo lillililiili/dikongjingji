@@ -3,6 +3,7 @@ package com.lowaltitude.inspection.support.application;
 import java.io.IOException;
 import java.util.Map;
 
+import com.lowaltitude.inspection.bootstrap.security.WorkbenchAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.websocket.DeploymentException;
@@ -24,7 +25,10 @@ public final class SupportRealtimeController {
     private final SupportSocketTickets tickets;
     private final SupportSocketHub hub;
 
-    SupportRealtimeController(SupportSocketTickets tickets, SupportSocketHub hub) {
+    private final WorkbenchAccess access;
+
+    SupportRealtimeController(SupportSocketTickets tickets, SupportSocketHub hub, WorkbenchAccess access) {
+        this.access = access;
         this.tickets = tickets;
         this.hub = hub;
     }
@@ -34,6 +38,7 @@ public final class SupportRealtimeController {
 
     @PostMapping("/api/v1/support/realtime/ticket")
     public ResponseEntity<Ticket> ticket(Authentication auth, @RequestBody TicketRequest request) {
+        if (request.scope() == SupportSocketTickets.Scope.PROVIDER) access.require(!access.enabled().isEmpty());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new Ticket(tickets.issue(auth, request.scope()), SupportSocketTickets.TTL_SECONDS));
     }

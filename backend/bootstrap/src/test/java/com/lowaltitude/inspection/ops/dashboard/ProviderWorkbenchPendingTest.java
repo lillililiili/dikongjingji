@@ -46,6 +46,13 @@ class ProviderWorkbenchPendingTest {
     private final ProviderWorkbenchPendingService service = new ProviderWorkbenchPendingService(
             trade, mall, rental, inspection, serviceOrders, demands, CLOCK);
 
+    private static com.lowaltitude.inspection.bootstrap.security.WorkbenchAccess access() {
+        var access = org.mockito.Mockito.mock(com.lowaltitude.inspection.bootstrap.security.WorkbenchAccess.class);
+        when(access.has("MERCHANT")).thenReturn(true);
+        when(access.has("SERVICE_PROVIDER")).thenReturn(true);
+        return access;
+    }
+
     @Test
     void aggregatesAllActionableQueuesForTheProviderOrganizationUsingBeijingToday() throws Exception {
         UUID orgId = OpsTestSupport.PROVIDER_ORG;
@@ -61,7 +68,7 @@ class ProviderWorkbenchPendingTest {
         when(serviceOrders.countPendingOrders(orgId)).thenReturn(new ServiceOrderProviderPendingMapper.PendingRow(11, 12, 13));
         when(demands.countPendingInvitedDemands(orgId, now)).thenReturn(14L);
 
-        MockMvc mvc = OpsTestSupport.mockMvc(new ProviderWorkbenchPendingController(service, OpsTestSupport.actors()));
+        MockMvc mvc = OpsTestSupport.mockMvc(new ProviderWorkbenchPendingController(service, OpsTestSupport.actors(), access()));
         mvc.perform(get("/api/v1/provider/workbench/pending").principal(OpsTestSupport.provider()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.mallOrdersToShip").value(3))
@@ -89,7 +96,7 @@ class ProviderWorkbenchPendingTest {
 
     @Test
     void rejectsPlatformStaffCustomersAndDisabledOperatorsBeforeCounting() throws Exception {
-        MockMvc mvc = OpsTestSupport.mockMvc(new ProviderWorkbenchPendingController(service, OpsTestSupport.actors()));
+        MockMvc mvc = OpsTestSupport.mockMvc(new ProviderWorkbenchPendingController(service, OpsTestSupport.actors(), access()));
         for (var principal : List.of(
                 OpsTestSupport.operator(),
                 OpsTestSupport.support(),

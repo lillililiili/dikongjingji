@@ -9,12 +9,13 @@ import { pendingNoticeRevision } from './refresh'
 
 const operator = ['PLATFORM_OPERATOR'] as const
 const support = ['PLATFORM_SUPPORT'] as const
-const provider = ['PROVIDER_OPERATOR'] as const
+const merchant = ['MERCHANT'] as const
+const service = ['SERVICE_PROVIDER'] as const
 
 export const OPS_NOTICES = [
   { key: 'knowledgeReviews', label: '知识待审核', roles: operator, menuPath: '/video-reviews', to: '/video-reviews?kind=KNOWLEDGE&status=PENDING' },
   { key: 'videoReviews', label: '视频待审核', roles: operator, menuPath: '/video-reviews', to: '/video-reviews?kind=VIDEO&status=PENDING' },
-  { key: 'qualificationReviews', label: '机构资质待审核', roles: operator, menuPath: '/organizations', to: '/organizations?qualificationStatus=SUBMITTED' },
+  { key: 'qualificationReviews', label: '入驻及身份待审核', roles: operator, menuPath: '/organization-applications', to: '/organization-applications' },
   { key: 'merchantProfileReviews', label: '商家资料待审核', roles: operator, menuPath: '/merchant-profiles', to: '/merchant-profiles?status=SUBMITTED' },
   { key: 'providerProfileReviews', label: '服务商资料待审核', roles: operator, menuPath: '/provider-profiles', to: '/provider-profiles?status=PENDING' },
   { key: 'pendingFeedback', label: '举报与反馈待处理', roles: support, menuPath: '/feedback', to: '/feedback?handleStatus=PENDING' },
@@ -22,24 +23,24 @@ export const OPS_NOTICES = [
 ] as const
 
 export const PROVIDER_NOTICES = [
-  { key: 'mallOrdersToShip', label: '商城待发货', roles: provider, menuPath: '/workbench/mall-orders', to: '/workbench/mall-orders?tab=TO_SHIP' },
-  { key: 'mallOrdersToPickup', label: '商城待自提', roles: provider, menuPath: '/workbench/mall-orders', to: '/workbench/mall-orders?tab=TO_PICKUP' },
-  { key: 'aftersalesPendingReview', label: '售后待审核', roles: provider, menuPath: '/workbench/aftersales', to: '/workbench/aftersales?tab=PENDING_REVIEW' },
-  { key: 'aftersalesReturnShipped', label: '退货待收货', roles: provider, menuPath: '/workbench/aftersales', to: '/workbench/aftersales?tab=RETURN_SHIPPED' },
-  { key: 'mallInquiriesToQuote', label: '采购询价待报价', roles: provider, menuPath: '/workbench/mall-inquiries', to: '/workbench/mall-inquiries' },
-  { key: 'rentalOrdersToHandover', label: '租赁待交接', roles: provider, menuPath: '/workbench/rental-orders', to: '/workbench/rental-orders?status=AWAITING_HANDOVER' },
-  { key: 'rentalPickupRequests', label: '上门预约待确认', roles: provider, menuPath: '/workbench/rental-orders', to: '/workbench/rental-orders?returnTask=REQUESTED' },
-  { key: 'rentalUpcoming', label: '租赁即将到期', roles: provider, menuPath: '/workbench/rental-orders', to: '/workbench/rental-orders?returnTask=UPCOMING' },
-  { key: 'rentalCollectToday', label: '今日待取回', roles: provider, menuPath: '/workbench/rental-orders', to: '/workbench/rental-orders?returnTask=COLLECT' },
-  { key: 'rentalStoreToday', label: '今日待到店归还', roles: provider, menuPath: '/workbench/rental-orders', to: '/workbench/rental-orders?returnTask=STORE' },
-  { key: 'rentalOverdue', label: '租赁已过归还日', roles: provider, menuPath: '/workbench/rental-orders', to: '/workbench/rental-orders?returnTask=OVERDUE' },
-  { key: 'rentalInquiriesToQuote', label: '租赁询价待报价', roles: provider, menuPath: '/workbench/rental-inquiries', to: '/workbench/rental-inquiries?status=PENDING' },
-  { key: 'inspectionAwaitingPlan', label: '巡检待出方案', roles: provider, menuPath: '/workbench/inspection', to: '/workbench/inspection?stage=AWAITING_PLAN' },
-  { key: 'inspectionInProgressTodo', label: '巡检履约待处理', roles: provider, menuPath: '/workbench/inspection', to: '/workbench/inspection?stage=IN_PROGRESS' },
-  { key: 'serviceOrdersAwaitingPlan', label: '服务订单待出方案', roles: provider, menuPath: '/workbench/service-orders', to: '/workbench/service-orders?status=AWAITING_PLAN' },
-  { key: 'serviceOrdersAwaitingStart', label: '服务订单待开工', roles: provider, menuPath: '/workbench/service-orders', to: '/workbench/service-orders?status=AWAITING_START' },
-  { key: 'serviceOrdersRework', label: '服务订单待整改', roles: provider, menuPath: '/workbench/service-orders', to: '/workbench/service-orders?status=REWORK' },
-  { key: 'demandsToQuote', label: '受邀需求待报价', roles: provider, menuPath: '/workbench/demands', to: '/workbench/demands' },
+  { key: 'mallOrdersToShip', label: '商城待发货', roles: merchant, menuPath: '/workbench/mall-orders', to: '/workbench/mall-orders?tab=TO_SHIP' },
+  { key: 'mallOrdersToPickup', label: '商城待自提', roles: merchant, menuPath: '/workbench/mall-orders', to: '/workbench/mall-orders?tab=TO_PICKUP' },
+  { key: 'aftersalesPendingReview', label: '售后待审核', roles: merchant, menuPath: '/workbench/aftersales', to: '/workbench/aftersales?tab=PENDING_REVIEW' },
+  { key: 'aftersalesReturnShipped', label: '退货待收货', roles: merchant, menuPath: '/workbench/aftersales', to: '/workbench/aftersales?tab=RETURN_SHIPPED' },
+  { key: 'mallInquiriesToQuote', label: '采购询价待报价', roles: merchant, menuPath: '/workbench/mall-inquiries', to: '/workbench/mall-inquiries' },
+  { key: 'rentalOrdersToHandover', label: '租赁待交接', roles: merchant, menuPath: '/workbench/rental-orders', to: '/workbench/rental-orders?status=AWAITING_HANDOVER' },
+  { key: 'rentalPickupRequests', label: '上门预约待确认', roles: merchant, menuPath: '/workbench/rental-orders', to: '/workbench/rental-orders?returnTask=REQUESTED' },
+  { key: 'rentalUpcoming', label: '租赁即将到期', roles: merchant, menuPath: '/workbench/rental-orders', to: '/workbench/rental-orders?returnTask=UPCOMING' },
+  { key: 'rentalCollectToday', label: '今日待取回', roles: merchant, menuPath: '/workbench/rental-orders', to: '/workbench/rental-orders?returnTask=COLLECT' },
+  { key: 'rentalStoreToday', label: '今日待到店归还', roles: merchant, menuPath: '/workbench/rental-orders', to: '/workbench/rental-orders?returnTask=STORE' },
+  { key: 'rentalOverdue', label: '租赁已过归还日', roles: merchant, menuPath: '/workbench/rental-orders', to: '/workbench/rental-orders?returnTask=OVERDUE' },
+  { key: 'rentalInquiriesToQuote', label: '租赁询价待报价', roles: merchant, menuPath: '/workbench/rental-inquiries', to: '/workbench/rental-inquiries?status=PENDING' },
+  { key: 'inspectionAwaitingPlan', label: '巡检待出方案', roles: service, menuPath: '/workbench/inspection', to: '/workbench/inspection?stage=AWAITING_PLAN' },
+  { key: 'inspectionInProgressTodo', label: '巡检履约待处理', roles: service, menuPath: '/workbench/inspection', to: '/workbench/inspection?stage=IN_PROGRESS' },
+  { key: 'serviceOrdersAwaitingPlan', label: '服务订单待出方案', roles: service, menuPath: '/workbench/service-orders', to: '/workbench/service-orders?status=AWAITING_PLAN' },
+  { key: 'serviceOrdersAwaitingStart', label: '服务订单待开工', roles: service, menuPath: '/workbench/service-orders', to: '/workbench/service-orders?status=AWAITING_START' },
+  { key: 'serviceOrdersRework', label: '服务订单待整改', roles: service, menuPath: '/workbench/service-orders', to: '/workbench/service-orders?status=REWORK' },
+  { key: 'demandsToQuote', label: '受邀需求待报价', roles: service, menuPath: '/workbench/demands', to: '/workbench/demands' },
 ] as const
 
 export type OpsPendingKey = (typeof OPS_NOTICES)[number]['key']
@@ -80,10 +81,10 @@ function resolveScope(accountRoles: readonly string[]): {
       definitions: OPS_NOTICES.filter(item => hasAnyRole(accountRoles, item.roles)),
     }
   }
-  if (hasAnyRole(accountRoles, ['PROVIDER_OPERATOR'])) {
+  if (hasAnyRole(accountRoles, [...merchant, ...service])) {
     return {
       endpoint: '/api/v1/provider/workbench/pending',
-      definitions: PROVIDER_NOTICES,
+      definitions: PROVIDER_NOTICES.filter(item => hasAnyRole(accountRoles, item.roles)),
     }
   }
   return { endpoint: null, definitions: [] }

@@ -61,7 +61,7 @@ async function open(path = '/workbench/conversations') {
     components: { ConversationListPage },
     setup() {
       const notice = provideDeskNotice(
-        () => ['PROVIDER_OPERATOR'],
+        () => ['PROVIDER_OPERATOR', 'MERCHANT', 'SERVICE_PROVIDER'],
         () => router.currentRoute.value.path,
       )
       headerUnread = () => notice.unreadCount.value

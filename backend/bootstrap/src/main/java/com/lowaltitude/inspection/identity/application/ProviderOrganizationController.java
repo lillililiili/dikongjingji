@@ -46,6 +46,16 @@ public final class ProviderOrganizationController {
         return service.own(TradeAftersaleSubjects.providerOperator(authentication).organizationId());
     }
 
+    @PutMapping(ORGANIZATION + "/business-identities/{kind}")
+    public OwnOrganizationView applyBusiness(Authentication authentication, @PathVariable String kind,
+                                               @RequestBody BusinessApplication request) {
+        Member member = member(authentication);
+        if (!"APPLY".equals(request.action())) throw new IllegalArgumentException("only applications are allowed");
+        return service.applyBusiness(member.organizationId(), kind, request.version(), member.operator());
+    }
+
+    record BusinessApplication(String action, Integer version) { }
+
     @PutMapping(ORGANIZATION + "/qualification")
     public OwnOrganizationView submitQualification(Authentication authentication,
                                                    @RequestBody QualificationRequest request) {

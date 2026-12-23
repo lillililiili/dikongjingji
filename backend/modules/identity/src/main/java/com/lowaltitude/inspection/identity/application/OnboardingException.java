@@ -33,6 +33,7 @@ public final class OnboardingException extends RuntimeException {
         /** 开通服务商资料前资质要先审核通过（机构有资质审核通过时间）。 */
         QUALIFICATION_NOT_APPROVED,
         /** 企业客户、已停用的机构不能开通服务商资料。 */
+        BUSINESS_NOT_ALLOWED,
         PROVIDER_PROFILE_NOT_APPLICABLE
     }
 

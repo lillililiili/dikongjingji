@@ -1,8 +1,9 @@
+import { ALL_BUSINESSES } from '@/core/auth/business'
 import { Wallet } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ALL_BUSINESSES
 
 /** 商家工作台·收款账户（契约 openapi-trade.yaml 0.5.0 readMyMerchantAccount）：只读。 */
 export const merchantAccountModule: AdminModule = {

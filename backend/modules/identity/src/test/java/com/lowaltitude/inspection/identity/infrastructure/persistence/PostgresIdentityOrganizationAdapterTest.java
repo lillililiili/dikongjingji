@@ -30,12 +30,14 @@ class PostgresIdentityOrganizationAdapterTest {
     @Test
     void mapsTheStoredOrganization() {
         PostgresIdentityOrganizationAdapter adapter = new PostgresIdentityOrganizationAdapter(reader(
-                id -> Optional.of(new PersistedIdentityOrganization(id, "示例机器人商家", "PROVIDER", REVIEWED, false)),
+                id -> Optional.of(new PersistedIdentityOrganization(id, "示例机器人商家", "PROVIDER", REVIEWED, false, "MERCHANT")),
                 ids -> List.of()));
 
         IdentityOrganization found = adapter.findActiveOrganization(ORGANIZATION).orElseThrow();
         assertThat(found).isEqualTo(new IdentityOrganization(ORGANIZATION, "示例机器人商家", "PROVIDER",
-                Instant.parse("2026-11-01T02:00:00Z")));
+                Instant.parse("2026-11-01T02:00:00Z"), false, Set.of("MERCHANT")));
+        assertThat(found.hasBusiness("MERCHANT")).isTrue();
+        assertThat(found.hasBusiness("SERVICE_PROVIDER")).isFalse();
         assertThat(found.qualificationReviewed()).isTrue();
         assertThat(found.listingSuspended()).isFalse();
     }
@@ -43,7 +45,7 @@ class PostgresIdentityOrganizationAdapterTest {
     @Test
     void anOrganizationWithoutAReviewTimeIsNotReviewed() {
         PostgresIdentityOrganizationAdapter adapter = new PostgresIdentityOrganizationAdapter(reader(
-                id -> Optional.of(new PersistedIdentityOrganization(id, "示例行业装备代理", "PROVIDER", null, true)),
+                id -> Optional.of(new PersistedIdentityOrganization(id, "示例行业装备代理", "PROVIDER", null, true, null)),
                 ids -> List.of()));
 
         IdentityOrganization found = adapter.findActiveOrganization(OTHER).orElseThrow();
@@ -113,6 +115,7 @@ class PostgresIdentityOrganizationAdapterTest {
                 .contains("o.organization_type")
                 .contains("o.qualification_reviewed_at")
                 .contains("o.listing_suspended")
+                .contains("b.organization_id = o.id AND b.status = 'ACTIVE'")
                 .contains("WHERE o.id = #{organizationId}")
                 .contains("o.status = 'ACTIVE'")
                 .doesNotContain("organization_code")

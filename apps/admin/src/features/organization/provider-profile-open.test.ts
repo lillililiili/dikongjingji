@@ -86,7 +86,7 @@ describe('开通服务商资料：能不能开', () => {
 
   it('错误码有中文说明', () => {
     expect(errorMessage(new ApiRequestError(409, 'OPS_QUALIFICATION_NOT_APPROVED', '', null)))
-      .toBe('资质审核通过后才能开通服务商资料')
+      .toBe('请先通过企业资质审核，再开通经营身份或服务商资料')
     expect(errorMessage(new ApiRequestError(422, 'OPS_PROVIDER_PROFILE_NOT_APPLICABLE', '', null)))
       .toBe('只有在用的经营机构能开通服务商资料')
   })

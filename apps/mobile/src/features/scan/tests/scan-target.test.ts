@@ -17,6 +17,14 @@ describe('scan landing (board Scan)', () => {
       .toEqual({ kind: 'PAGE', url: `/pages/venue/detail?venueId=${ID}`, subject: '场馆' })
   })
 
+  it('opens the mall shop in its own city, never a provider or an incomplete shop link', () => {
+    const path = `/pages/mall/merchant?merchantId=${ID}&cityCode=370100`
+    expect(parseScanText(path + '&accessToken=discard', [])).toEqual({ kind: 'PAGE', url: path, subject: '店铺' })
+    expect(parseScanText(ORIGINS[0] + '/#' + path, ORIGINS)).toMatchObject({ kind: 'PAGE', url: path })
+    expect(parseScanText('/pages/mall/merchant?merchantId=' + ID, [])).toEqual({ kind: 'UNKNOWN' })
+    expect(parseScanText('https://other.test/#' + path, ORIGINS)).toEqual({ kind: 'UNKNOWN' })
+  })
+
   it('never opens an outside link, an unknown route or a broken id', () => {
     expect(parseScanText(`https://evil.example.test/#/pages/mall/product?productId=${ID}`, ORIGINS)).toEqual({ kind: 'UNKNOWN' })
     expect(parseScanText('https://app.example.test/pay', ORIGINS)).toEqual({ kind: 'UNKNOWN' })

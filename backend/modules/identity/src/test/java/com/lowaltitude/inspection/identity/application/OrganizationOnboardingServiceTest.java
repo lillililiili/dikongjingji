@@ -189,13 +189,11 @@ class OrganizationOnboardingServiceTest {
         when(mapper.reviewQualification(ORG, "APPROVED", null, OPERATOR_ID, 3, AT)).thenReturn(1);
         OpsOrganizationDetailView detail = service.review(ORG, "approve", "营业执照与行业资质已核对", 3, OPERATOR);
 
-        assertThat(detail.providerProfileStatus()).isEqualTo(OnboardingPorts.ProviderProfileStatus.ACTIVE);
-        assertThat(opened).containsExactly(ORG);
+        assertThat(detail.providerProfileStatus()).isEqualTo(OnboardingPorts.ProviderProfileStatus.NOT_OPENED);
+        assertThat(opened).isEmpty();
         verify(mapper).updateQualificationReviewedAt(ORG, AT, AT);
         verify(mapper).insertOperation(ORG, "QUALIFICATION_APPROVE", "资质审核通过：营业执照与行业资质已核对", OPERATOR_ID,
                 "平台运营（示例）", AT);
-        verify(mapper).insertOperation(eq(ORG), eq("PROVIDER_PROFILE_OPEN"), org.mockito.ArgumentMatchers.startsWith(
-                "开通服务商资料"), eq(OPERATOR_ID), eq("平台运营（示例）"), eq(AT));
     }
 
     @Test
@@ -222,7 +220,34 @@ class OrganizationOnboardingServiceTest {
     // ---- 服务商资料（S6-01） ----
 
     @Test
+    void selfApplicationCannotBeSelfApprovedButOperatorMayFinishAssistedRegistration() {
+        reviewed();
+        when(mapper.businesses(ORG)).thenReturn(List.of(new OrganizationOnboardingMapper.BusinessRow(
+                "MERCHANT", "PENDING", 1, null, OPERATOR_ID, "APPLY")));
+        assertRejected(() -> service.reviewBusiness(ORG, "MERCHANT", "APPROVE", 1, null, OPERATOR),
+                Error.QUALIFICATION_SELF_REVIEW);
+        when(mapper.assistedAtCreation(ORG, "MERCHANT", OPERATOR_ID)).thenReturn(true);
+        service.reviewBusiness(ORG, "MERCHANT", "APPROVE", 1, null, OPERATOR);
+        verify(mapper).writeBusiness(ORG, "MERCHANT", "ACTIVE", null, false, OPERATOR_ID, "APPROVE", AT);
+    }
+
+    @Test
+    void merchantApprovalDoesNotCreateAServiceProvider() {
+        reviewed();
+        when(mapper.businesses(ORG)).thenReturn(List.of(new OrganizationOnboardingMapper.BusinessRow(
+                "MERCHANT", "PENDING", 1, null, null, null)));
+        service.reviewBusiness(ORG, "MERCHANT", "APPROVE", 1, null, OPERATOR);
+        assertThat(opened).isEmpty();
+        assertRejected(() -> service.reviewBusiness(ORG, "MERCHANT", "APPROVE", 3, null, OPERATOR),
+                Error.VERSION_CONFLICT);
+        assertThatThrownBy(() -> service.reviewBusiness(ORG, "MERCHANT", "REJECT", 1, " ", OPERATOR))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void openingTheProviderProfileNeedsAReviewedQualificationAndIsIdempotent() {
+        when(mapper.businesses(ORG)).thenReturn(List.of(new OrganizationOnboardingMapper.BusinessRow(
+                "SERVICE_PROVIDER", "ACTIVE", 1, null, null, null)));
         existing("PROVIDER", "SUBMITTED");
         assertThat(service.organization(ORG).providerProfileStatus())
                 .isEqualTo(OnboardingPorts.ProviderProfileStatus.NOT_OPENED);
@@ -249,6 +274,8 @@ class OrganizationOnboardingServiceTest {
 
     @Test
     void aDisabledProviderProfileIsReopenedAndRecorded() {
+        when(mapper.businesses(ORG)).thenReturn(List.of(new OrganizationOnboardingMapper.BusinessRow(
+                "SERVICE_PROVIDER", "ACTIVE", 1, null, null, null)));
         reviewed();
         profiles.put(ORG, OnboardingPorts.ProviderProfileStatus.DISABLED);
 
@@ -280,12 +307,12 @@ class OrganizationOnboardingServiceTest {
                 any());
     }
 
-    /** 代码里的每个操作记录动作都在数据库的 CHECK 约束里（迁移 V012 是最新的那一份）。 */
+    /** 代码里的每个操作记录动作都在数据库的 CHECK 约束里（迁移 V022）。 */
     @Test
     void everyOperationActionIsAllowedByTheLatestMigration() throws Exception {
         String migration;
         try (var stream = getClass().getResourceAsStream(
-                "/db/migration/identity/V020__organization_procurement.sql")) {
+                "/db/migration/identity/V022__organization_business_identity.sql")) {
             assertThat(stream).isNotNull();
             migration = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         }
@@ -358,7 +385,7 @@ class OrganizationOnboardingServiceTest {
         assertThat(created.account().roles()).containsExactly("PROVIDER_OPERATOR");
         verify(mapper).insertMember(ORG, ACCOUNT, AT);
         verify(mapper).grantRole(ACCOUNT, "PROVIDER_OPERATOR", ORG);
-        verify(mapper).insertOperation(eq(ORG), eq("ACCOUNT_CREATE"), eq("新建账号 hhk-ops（黄河口操作员），角色：服务商操作员"),
+        verify(mapper).insertOperation(eq(ORG), eq("ACCOUNT_CREATE"), eq("新建账号 hhk-ops（黄河口操作员），角色：机构操作员"),
                 eq(OPERATOR_ID), anyString(), eq(AT));
 
         // 经营机构不能授客户角色；平台角色谁都不能授；直播主办随直播删除（2026-12-15）不能再授；登录名格式和占用。
@@ -399,13 +426,13 @@ class OrganizationOnboardingServiceTest {
         verify(mapper, never()).grantRole(any(), any(), any());
         verify(mapper).revokeRole(ACCOUNT, "PROVIDER_OPERATOR", ORG);
         verify(mapper).bumpTokenVersion(ACCOUNT, AT);
-        verify(mapper).insertOperation(ORG, "ROLES_CHANGE", "账号 hhk-ops：收回 服务商操作员（需重新登录）",
+        verify(mapper).insertOperation(ORG, "ROLES_CHANGE", "账号 hhk-ops：收回 机构操作员（需重新登录）",
                 OPERATOR_ID, "平台运营（示例）", AT);
 
         when(mapper.findAccountRoles(eq(ORG), eq(List.of(ACCOUNT)))).thenReturn(List.of());
         when(mapper.grantRole(ACCOUNT, "PROVIDER_OPERATOR", ORG)).thenReturn(1);
         service.replaceRoles(ORG, ACCOUNT, List.of("PROVIDER_OPERATOR"), OPERATOR);
-        verify(mapper).insertOperation(ORG, "ROLES_CHANGE", "账号 hhk-ops：授予 服务商操作员（需重新登录）",
+        verify(mapper).insertOperation(ORG, "ROLES_CHANGE", "账号 hhk-ops：授予 机构操作员（需重新登录）",
                 OPERATOR_ID, "平台运营（示例）", AT);
     }
 

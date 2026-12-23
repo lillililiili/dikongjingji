@@ -56,7 +56,7 @@ async function submit(): Promise<void> {
     const destination = resolvePostLoginRedirect(
       (fullPath) => router.resolve(fullPath),
       route.query.redirect,
-      account?.roles ?? session.roles ?? [],
+      session.roles ?? account?.roles ?? [],
     )
     await router.replace(destination)
   } catch (failure) {
@@ -138,7 +138,7 @@ async function submit(): Promise<void> {
         </el-form>
 
         <div class="login__links">
-          <span v-if="organizationSignupEnabled">商家还没有账号？<router-link to="/signup" data-testid="signup-link">申请入驻</router-link>，审核通过后即可上架商品。</span>
+          <span v-if="organizationSignupEnabled">企业还没有账号？<router-link to="/signup" data-testid="signup-link">申请入驻</router-link>，可同时申请商家和服务商等身份。</span>
           <span v-else>首次登录请联系平台运营开通机构账号。</span>
         </div>
       </div>

@@ -55,7 +55,7 @@ class InspectionServiceFlowOpenApiContractTest {
         String contract = Files.readString(CONTRACT);
 
         assertThat(contract)
-                .contains("version: 2.16.0")
+                .contains("version: 2.17.0")
                 .contains("enum: [ROBOT, ROBOT_DOG, UAV, UAV_ROBOT, null]")
                 .contains("operationId: getInspectionPlanPaymentOptions")
                 .contains("INS_ONLINE_PAYMENT_DISABLED")

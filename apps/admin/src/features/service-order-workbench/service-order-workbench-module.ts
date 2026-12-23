@@ -2,7 +2,7 @@ import { Finished } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ['SERVICE_PROVIDER'] as const
 
 /**
  * 服务商的通用服务订单（契约 openapi-service-order.yaml 1.0.0 的 /api/v1/provider/service-orders）：航拍、测绘、设备维护、

@@ -131,6 +131,8 @@ public interface ProServiceMapper {
             WHERE s.id = #{serviceId} AND s.status = 'PUBLISHED'
               AND c.city_code = #{cityCode} AND c.status = 'ACTIVE'
               AND o.organization_type = 'PROVIDER' AND o.status = 'ACTIVE'
+                AND EXISTS (SELECT 1 FROM identity_business_identity bi WHERE bi.organization_id = o.id
+                            AND bi.kind = 'SERVICE_PROVIDER' AND bi.status = 'ACTIVE')
               AND NOT o.listing_suspended AND o.qualification_reviewed_at IS NOT NULL
               AND NOT EXISTS (SELECT 1 FROM inspection_provider_profile p
                               WHERE p.provider_id = o.id AND p.status = 'DISABLED')

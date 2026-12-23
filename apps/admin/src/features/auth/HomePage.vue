@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hasBusiness } from '@/core/auth/business'
 import { computed } from 'vue'
 
 import { roleLabel } from '@/core/auth/roles'
@@ -15,7 +16,8 @@ const session = useSessionStore()
 const groups = computed(() => buildMenu(ADMIN_MODULES, session.roles))
 /** 平台运营、平台客服的首页先看经营概览；机构账号先看待处理事项与功能入口。 */
 const showsDashboard = computed(() => session.can(['PLATFORM_OPERATOR', 'PLATFORM_SUPPORT']))
-const showsProviderTodo = computed(() => !showsDashboard.value && session.can(['PROVIDER_OPERATOR']))
+const operatingAccount = computed(() => !showsDashboard.value && session.can(['PROVIDER_OPERATOR']))
+const showsProviderTodo = computed(() => operatingAccount.value && hasBusiness(session.roles))
 const pendingNotices = useInjectedPendingNotices()
 const deskNotice = useDeskNotice()
 
@@ -54,6 +56,11 @@ const initial = computed(() => {
       </div>
     </section>
 
+    <el-alert v-if="operatingAccount && !showsProviderTodo" type="info" :closable="false" show-icon
+              title="暂无可用的经营身份">
+      在「主体与资质」提交企业材料、申请经营身份或查看审核结果。开通后刷新页面即可使用对应功能。
+      <router-link to="/workbench/organization">查看入驻进度</router-link>
+    </el-alert>
     <ProviderTodoBoard v-if="showsProviderTodo" />
 
     <PageSection

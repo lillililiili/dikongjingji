@@ -2,7 +2,7 @@ import { Aim } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ['SERVICE_PROVIDER'] as const
 
 /** 服务商工作台·巡检服务目录（契约 openapi-provider-supply.yaml 1.0.0）：维护本机构的巡检服务与覆盖城市。 */
 export const providerInspectionCatalogModule: AdminModule = {

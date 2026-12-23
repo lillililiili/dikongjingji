@@ -47,7 +47,12 @@ public interface OrganizationOnboardingMapper extends OrganizationCreditMapper {
 
     String LIST_FILTER = " WHERE " + MANAGED + """
                AND (CAST(#{type} AS varchar) IS NULL OR o.organization_type = #{type}
-                    OR (#{type} = 'PROCUREMENT' AND e.status = 'ACTIVE' AND o.status = 'ACTIVE'))
+                    OR (#{type} = 'PROCUREMENT' AND e.status = 'ACTIVE' AND o.status = 'ACTIVE')
+                    OR (#{type} = 'REVIEW_PENDING' AND q.status = 'SUBMITTED')
+                    OR EXISTS (SELECT 1 FROM identity_business_identity bi WHERE bi.organization_id = o.id
+                       AND ((bi.kind = #{type} AND bi.status = 'ACTIVE')
+                         OR (#{type} IN ('IDENTITY_PENDING','REVIEW_PENDING') AND bi.status = 'PENDING'
+                             AND o.qualification_reviewed_at IS NOT NULL AND o.status = 'ACTIVE'))))
                AND (CAST(#{keyword} AS varchar) IS NULL
                     OR o.organization_name ILIKE '%' || #{keyword} || '%'
                     OR lower(btrim(q.subject_name)) = lower(#{keyword})
@@ -81,6 +86,68 @@ public interface OrganizationOnboardingMapper extends OrganizationCreditMapper {
                 UNION ALL SELECT 1 FROM identity_enterprise WHERE organization_id=#{id} AND credit_code != #{code})
             """)
     boolean hasConflictingSubjectIdentity(@Param("id") UUID id, @Param("code") String code);
+
+    record ListedBusiness(UUID organizationId, String kind, String status, int version, String reason) { }
+
+    @Select("""
+            <script>
+            SELECT organization_id, kind, status, version, reason FROM identity_business_identity
+             WHERE organization_id IN
+             <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+             ORDER BY organization_id, kind
+            </script>
+            """)
+    List<ListedBusiness> listBusinesses(@Param("ids") List<UUID> ids);
+
+    record BusinessRow(String kind, String status, int version, String reason, UUID changedBy, String lastAction) { }
+
+    @Select("""
+            SELECT kind, status, version, reason, changed_by, last_action
+              FROM identity_business_identity WHERE organization_id = #{id} ORDER BY kind
+            """)
+    List<BusinessRow> businesses(@Param("id") UUID id);
+
+    @Select("""
+            SELECT kind FROM identity_business_identity
+             WHERE organization_id = #{id} AND initial_request ORDER BY kind
+            """)
+    List<String> initialBusinesses(@Param("id") UUID id);
+
+    // Called only with the organization locked or in the transaction that created it.
+    @Insert("""
+            INSERT INTO identity_business_identity(organization_id, kind, status, reason, initial_request,
+                                                     changed_by, last_action, updated_at)
+            VALUES (#{id}, #{kind}, #{status}, #{reason}, #{initial}, #{user}, #{action}, #{at})
+            ON CONFLICT (organization_id, kind) DO UPDATE
+               SET status = EXCLUDED.status, reason = EXCLUDED.reason, version = identity_business_identity.version + 1,
+                   changed_by = EXCLUDED.changed_by, last_action = EXCLUDED.last_action, updated_at = EXCLUDED.updated_at
+            """)
+    void writeBusiness(@Param("id") UUID id, @Param("kind") String kind, @Param("status") String status,
+                       @Param("reason") String reason, @Param("initial") boolean initial, @Param("user") UUID user,
+                       @Param("action") String action, @Param("at") OffsetDateTime at);
+
+    @Select("""
+            SELECT EXISTS (SELECT 1 FROM identity_organization_operation log
+                     JOIN identity_business_identity bi ON bi.organization_id = log.organization_id
+                    WHERE log.organization_id = #{id} AND log.action = 'CREATE' AND log.operator_id = #{actor}
+                      AND bi.kind = #{kind} AND bi.initial_request AND bi.version = 1)
+            """)
+    boolean assistedAtCreation(@Param("id") UUID id, @Param("kind") String kind, @Param("actor") UUID actor);
+
+    // 资质变更由各业务检查上架限制。保留已开通身份，以便继续处理存量订单、退款和核销。
+    @Select("""
+            SELECT bi.kind FROM identity_business_identity bi
+              JOIN identity_organization o ON o.id = bi.organization_id
+              JOIN identity_user u ON u.default_organization_id = o.id AND u.id = #{user}
+              JOIN identity_organization_member m ON m.user_id = u.id AND m.organization_id = o.id
+             WHERE bi.status = 'ACTIVE' AND o.id = #{organization} AND o.organization_type = 'PROVIDER'
+               AND o.status = 'ACTIVE' AND u.status = 'ACTIVE' AND m.member_status = 'ACTIVE'
+               AND EXISTS (SELECT 1 FROM identity_user_role ur JOIN identity_role r ON r.id = ur.role_id
+                  WHERE ur.user_id = u.id AND ur.organization_id = o.id AND r.role_code = 'PROVIDER_OPERATOR'
+                    AND r.status = 'ACTIVE' AND ur.valid_from <= now() AND (ur.valid_until IS NULL OR ur.valid_until > now()))
+             ORDER BY bi.kind
+            """)
+    List<String> effectiveBusinesses(@Param("user") UUID user, @Param("organization") UUID organization);
 
     /** 同一机构的运营操作排队：资料、审核、附件、账号、角色的改动不会交错。 */
     @Select("SELECT o.id FROM identity_organization o WHERE o.id = #{organizationId} AND " + MANAGED

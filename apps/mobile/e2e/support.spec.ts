@@ -311,13 +311,14 @@ test.describe('客服会话、设置与公共页', () => {
     await expectCurrentAgreement(page, 'PRIVACY_POLICY', '隐私政策')
   })
 
-  test('SUP-007 分享只复制链接：链接是这一页的地址，只带稳定 ID 和城市', async ({ page, context }) => {
+  test('SUP-007 分享复制当前页面链接，只带稳定 ID 和城市', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
     await page.goto(`/#/pages/mall/product?productId=${BUY_PRODUCT}&cityCode=${CITY}`)
     await expect(page.getByTestId('mall-product-name')).toHaveText('编程机器人探索套装')
     await page.getByTestId('mall-product-share').click()
     const sheet = page.getByTestId('share-sheet')
     await expect(sheet).toContainText('分享商品')
+    await expect(page.getByTestId('share-poster')).toBeVisible()
     await expect(sheet).toContainText('编程机器人探索套装')
     const origin = new URL(page.url()).origin
     const expected = `${origin}/#/pages/mall/product?productId=${BUY_PRODUCT}&cityCode=${CITY}`
@@ -331,6 +332,7 @@ test.describe('客服会话、设置与公共页', () => {
     await page.goto(`/?n=pro#/pages/proservice/detail?serviceId=${AERIAL_PARK}&cityCode=${CITY}`)
     await expect(page.getByTestId('pro-detail')).toHaveAttribute('data-state', 'ready')
     await page.getByTestId('pro-detail-share').click()
+    await expect(page.getByTestId('share-poster')).toHaveCount(0)
     await expect(page.getByTestId('share-sheet'))
       .toHaveAttribute('data-link', `${origin}/#/pages/proservice/detail?serviceId=${AERIAL_PARK}&cityCode=${CITY}`)
   })

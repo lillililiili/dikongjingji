@@ -2,7 +2,7 @@ import { Tickets, Van } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ['MERCHANT'] as const
 
 /** 商家的设备租赁（契约 openapi-rental.yaml 出租方接口）：询价报价、拒绝，交接、归还录入，交接前取消。 */
 export const rentalWorkbenchModule: AdminModule = {

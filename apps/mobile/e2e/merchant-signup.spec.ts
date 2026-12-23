@@ -45,7 +45,7 @@ async function openFromBell(page: Page, shop: string, key: string, queue: string
   await row.getByRole('button', { name: key === 'qualificationReviews' ? '审核资料' : '审核', exact: true }).click()
 }
 
-test('商家入驻审核后上架，资质变更时 H5 隐藏商品与商家，重新审核自动恢复，下架后不能购买', async ({ browser, page, request, baseURL }) => {
+test('商家入驻、经营身份逐项审批与增开服务商后上架，资质变更时 H5 隐藏商品与商家，重新审核自动恢复，下架后不能购买', async ({ browser, page, request, baseURL }) => {
   test.setTimeout(180_000)
   const operatorPassword = process.env.DEV_OPERATOR_PASSWORD
   test.skip(!operatorPassword, '需独立测试库及运营账号 DEV_OPERATOR_PASSWORD')
@@ -76,7 +76,9 @@ test('商家入驻审核后上架，资质变更时 H5 隐藏商品与商家，�
   try {
     await merchant.goto(`${admin}/login`)
     await merchant.getByRole('link', { name: '申请入驻' }).click()
-    await merchant.getByLabel('机构名称（对外显示的商家名）').fill(shop)
+    await merchant.getByTestId('choose-MERCHANT').click()
+    await merchant.getByLabel('机构名称', { exact: true }).fill(shop)
+    await merchant.screenshot({ path: test.info().outputPath('signup.png') })
     await merchant.getByRole('textbox', { name: '所在城市' }).click()
     await merchant.getByRole('menuitem', { name: '山东省' }).click()
     await merchant.getByRole('menuitem', { name: '东营市' }).click()
@@ -110,6 +112,53 @@ test('商家入驻审核后上架，资质变更时 H5 隐藏商品与商家，�
     await merchant.getByRole('button', { name: '提交审核', exact: true }).click()
     await expect(merchant.getByTestId('qualification-status')).toHaveText('待审核')
 
+    const work = API + '/api/v1/provider'
+    const auth = { headers: merchantHeaders }
+    const me = async () => (await success(await request.get(API + '/api/v1/auth/me', auth))).businessIdentities
+    expect(await me()).toEqual([])
+    const ticket = () => request.post(API + '/api/v1/support/realtime/ticket', {
+      ...auth, data: { scope: 'PROVIDER' },
+    })
+    expect((await ticket()).status()).toBe(403)
+    expect((await request.get(work + '/catalog/products', auth)).status()).toBe(403)
+    expect((await request.get(work + '/demands', auth)).status()).toBe(403)
+    expect((await request.put(work + '/organization/business-identities/MERCHANT', {
+      ...auth, data: { action: 'APPROVE', version: 1 },
+    })).status()).toBe(400)
+    await merchant.screenshot({ path: test.info().outputPath('waiting.png') })
+    await operatorPage.goto(admin + '/')
+    const platformHeaders = await signIn(operatorPage, 'dev-operator', operatorPassword!)
+    rememberSession(ids, platformHeaders.Authorization.slice('Bearer '.length))
+    await openFromBell(operatorPage, shop, 'qualificationReviews', '/organization-applications')
+    await expect(operatorPage).toHaveURL(`${admin}/organizations/${organizationId}`)
+    const reviewUrl = API + '/api/v1/ops/organizations/' + organizationId + '/business-identities/'
+    expect((await request.put(reviewUrl + 'MERCHANT', {
+      headers: platformHeaders, data: { action: 'APPROVE', version: 1 },
+    })).status()).toBe(409)
+    await operatorPage.getByRole('button', { name: '审核通过', exact: true }).click()
+    await operatorPage.getByRole('button', { name: '确认通过' }).click()
+    await expect(operatorPage.getByTestId('qualification-status')).toHaveText('已通过')
+    const merchantRow = operatorPage.getByTestId('business-MERCHANT')
+    await expect(merchantRow).toContainText('待审核')
+    expect(await me()).toEqual([])
+    await operatorPage.screenshot({ path: test.info().outputPath('review.png'), animations: 'disabled' })
+    await merchantRow.getByRole('button', { name: '通过并开通' }).click()
+    await operatorPage.getByRole('dialog').getByRole('button', { name: '审核通过' }).click()
+    await expect(merchantRow).toContainText('已开通')
+    expect(await me()).toEqual(['MERCHANT'])
+    expect((await request.get(work + '/demands', auth)).status()).toBe(403)
+    expect((await request.get(work + '/profile', auth)).status()).toBe(403)
+    expect((await request.get(work + '/venues', auth)).status()).toBe(403)
+    expect((await request.get(work + '/activities', auth)).status()).toBe(403)
+    const reapproval = await request.put(reviewUrl + 'MERCHANT', {
+      headers: platformHeaders, data: { action: 'APPROVE', version: 1 },
+    })
+    expect(reapproval.ok()).toBe(true)
+    expect((await reapproval.json()).providerProfileStatus).toBe('NOT_OPENED')
+    await merchant.goto(admin + '/')
+    await expect(merchant.getByText('商品管理', { exact: true }).first()).toBeVisible()
+    await expect(merchant.getByText('飞手管理', { exact: true })).toHaveCount(0)
+    await merchant.screenshot({ path: test.info().outputPath('merchant.png'), fullPage: true, animations: 'disabled' })
     await merchant.goto(`${admin}/workbench/products`)
     await merchant.getByRole('button', { name: '新建商品' }).click()
     const dialog = merchant.getByRole('dialog', { name: '新建商品' })
@@ -122,23 +171,6 @@ test('商家入驻审核后上架，资质变更时 H5 隐藏商品与商家，�
     // 图片、规格和库存是上架前置，通过本机构的工作台 API 准备，以上下架页面验证发布边界。
     const catalog = `${API}/api/v1/provider/catalog`
     const product = `${catalog}/products/${productId}`
-    const draft = await success(await request.get(product, { headers: merchantHeaders }))
-    const beforeReview = await request.post(`${product}/status`, {
-      headers: merchantHeaders, data: { action: 'PUBLISH', version: draft.product.version },
-    })
-    expect(beforeReview.status()).toBe(409)
-    expect((await beforeReview.json()).code).toBe('OPS_MERCHANT_NOT_QUALIFIED')
-    expect((await request.get(`${API}/api/v1/mall/products/${productId}?cityCode=${CITY}`)).status()).toBe(404)
-    expect((await request.get(`${API}/api/v1/mall/merchants/${organizationId}?cityCode=${CITY}`)).status()).toBe(404)
-
-    await operatorPage.goto(admin + '/')
-    const platformHeaders = await signIn(operatorPage, 'dev-operator', operatorPassword!)
-    rememberSession(ids, platformHeaders.Authorization.slice('Bearer '.length))
-    await openFromBell(operatorPage, shop, 'qualificationReviews', '/organizations?qualificationStatus=SUBMITTED')
-    await expect(operatorPage).toHaveURL(`${admin}/organizations/${organizationId}`)
-    await operatorPage.getByRole('button', { name: '审核通过', exact: true }).click()
-    await operatorPage.getByRole('button', { name: '确认通过' }).click()
-    await expect(operatorPage.getByTestId('qualification-status')).toHaveText('已通过')
     await merchant.goto(`${admin}/workbench/organization`)
     await expect(merchant.getByTestId('qualification-status')).toHaveText('已通过')
     await merchant.goto(`${admin}/workbench/merchant-account`)
@@ -198,13 +230,34 @@ test('商家入驻审核后上架，资质变更时 H5 隐藏商品与商家，�
       await mobile.reload()
       await expect(mobile.getByTestId('mall-merchant-info-entity')).toHaveText(entity)
 
-      await operatorPage.goto(`${admin}/organizations/${organizationId}`)
-      await operatorPage.getByRole('tab', { name: '服务商资料' }).click()
-      const openBtn = operatorPage.getByRole('button', { name: '开通服务商资料' })
-      if (await openBtn.isVisible()) {
-        await openBtn.click()
-        await confirm(operatorPage, '开通')
+      // 原档增开第二项，驳回后重提，已有商家权限全程保留。
+      const businessTab = admin + '/organizations/' + organizationId + '?tab=business'
+      const serviceRow = merchant.getByTestId('business-SERVICE_PROVIDER')
+      const opsRow = operatorPage.getByTestId('business-SERVICE_PROVIDER')
+      for (const retry of [false, true]) {
+        await merchant.goto(admin + '/workbench/organization')
+        if (retry) await expect(serviceRow).toContainText('请核实服务范围')
+        await serviceRow.getByRole('button', { name: retry ? '重新申请' : '申请开通' }).click()
+        await merchant.getByRole('dialog').getByRole('button', { name: '提交申请' }).click()
+        await expect(serviceRow).toContainText('待审核')
+        expect(await me()).toEqual(['MERCHANT'])
+        await operatorPage.goto(businessTab)
+        await opsRow.getByRole('button', { name: retry ? '通过并开通' : '驳回' }).click()
+        const review = operatorPage.getByRole('dialog')
+        if (!retry) await review.locator('textarea').fill('请核实服务范围')
+        await review.getByRole('button', { name: retry ? '审核通过' : '驳回申请' }).click()
+        await expect(opsRow).toContainText(retry ? '已开通' : '已驳回')
       }
+      expect(await me()).toEqual(['MERCHANT', 'SERVICE_PROVIDER'])
+      expect((await request.get(work + '/demands', auth)).status()).toBe(200)
+      const organizer = operatorPage.getByTestId('business-ACTIVITY_ORGANIZER')
+      await organizer.getByRole('button', { name: '直接开通' }).click()
+      await operatorPage.getByRole('dialog').getByRole('button', { name: '直接开通' }).click()
+      await expect(organizer).toContainText('已开通')
+      expect(await me()).toEqual(['ACTIVITY_ORGANIZER', 'MERCHANT', 'SERVICE_PROVIDER'])
+      expect((await request.get(work + '/activities', auth)).status()).toBe(200)
+      expect((await request.get(work + '/venues', auth)).status()).toBe(403)
+      await operatorPage.getByRole('tab', { name: '服务商资料' }).click()
       await expect(operatorPage.locator('[data-test="review-provider-profile"]')).toBeVisible()
       await merchant.goto(`${admin}/workbench/provider-profile`)
       await merchant.getByPlaceholder('营业执照上的名称').fill(entity)
@@ -235,6 +288,8 @@ test('商家入驻审核后上架，资质变更时 H5 隐藏商品与商家，�
       await merchant.getByLabel('经营范围').fill('设备销售和巡检服务')
       await merchant.getByRole('button', { name: '提交审核', exact: true }).click()
       await expect(merchant.getByTestId('qualification-status')).toHaveText('待审核')
+      // 变更资质时暂停上架，已有订单仍要履约。
+      expect((await request.get(work + '/rental-orders', auth)).status()).toBe(200)
       await mobile.reload()
       await expect(mobile.getByTestId('mall-product-missing')).toBeVisible()
       await expect(mobile.getByTestId('mall-product-primary')).toHaveCount(0)

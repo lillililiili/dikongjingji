@@ -7,13 +7,15 @@ test.use({ trace: 'off', viewport: { width: 1366, height: 860 } })
 const support = ['/lookup/orders', '/lookup/users', '/support/conversations']
 const operator = [...support, '/lookup/rental-records', '/activities', '/catalog/products', '/cities', '/cities/map-places', '/content',
   '/content/agreements', '/courses', '/home-carousel', '/imports', '/inspection-services',
-  '/merchant-accounts', '/merchant-profiles', '/organizations', '/platform/support-accounts', '/pro-services',
-  '/provider-profiles',
+  '/merchant-accounts', '/merchant-profiles', '/organizations', '/organization-applications', '/platform/support-accounts', '/pro-services',
+  '/provider-profiles', '/video-reviews',
   '/reconciliation', '/system-notices', '/venues']
-const merchant = ['activities', 'activity-enrollments', 'activity-results', 'aftersales', 'conversations', 'courses',
+const organizer = ['activities', 'activity-enrollments', 'activity-results', 'venue-bookings', 'venues',
+  'organization', 'conversations', 'merchant-account'].map(name => '/workbench/' + name)
+const merchant = ['aftersales', 'conversations', 'courses',
   'demands', 'inspection', 'inspection-services', 'mall-inquiries', 'mall-orders', 'merchant-account',
   'merchant-profile', 'organization', 'pilots', 'pro-services', 'products', 'provider-profile', 'rental-inquiries',
-  'rental-orders', 'service-orders', 'venue-bookings', 'venues'].map(name => '/workbench/' + name)
+  'rental-orders', 'service-orders'].map(name => '/workbench/' + name)
 
 async function signIn(page: Page, login: string) {
   await page.goto(testAdmin + '/login')
@@ -34,7 +36,7 @@ async function verifyPage(page: Page, path: string) {
 }
 
 for (const [login, paths] of [
-  ['dev-operator', operator], ['dev-support', [...support, '/feedback']], ['dev-merchant', merchant],
+  ['dev-operator', operator], ['dev-support', [...support, '/feedback']], ['dev-merchant', merchant], ['dev-organizer', organizer],
 ] as const) {
   test(`后台菜单逐页操作 · ${login}`, async ({ page }) => {
     test.setTimeout(180_000)

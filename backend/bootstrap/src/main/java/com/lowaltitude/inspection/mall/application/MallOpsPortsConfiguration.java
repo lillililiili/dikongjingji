@@ -36,7 +36,7 @@ public class MallOpsPortsConfiguration {
             @Override
             public Optional<String> activeProviderName(UUID organizationId) {
                 return organizations.findActiveOrganization(organizationId)
-                        .filter(organization -> "PROVIDER".equals(organization.organizationType()))
+                        .filter(organization -> organization.hasBusiness("MERCHANT"))
                         .map(IdentityOrganization::name);
             }
 

@@ -8,6 +8,8 @@ import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import PageSection from '@/core/ui/PageSection.vue'
 
+import BusinessTags from './BusinessTags.vue'
+import BusinessPanel from './BusinessPanel.vue'
 import AccountsPanel from './AccountsPanel.vue'
 import ProcurementMembersPanel from './ProcurementMembersPanel.vue'
 import { createProcurementApi } from './procurement-api'
@@ -26,10 +28,11 @@ const router = useRouter()
 const api = createOrganizationApi(http)
 const review = shallowRef<QualificationReviewPage | null>(null)
 const detail = computed(() => review.value?.detail)
+const pendingCount = computed(() => detail.value?.organization.businessIdentities?.filter(b => b.status === 'PENDING').length ?? 0)
 const hasOperator = computed(() => detail.value?.accounts.some(a => a.status === 'ACTIVE' && a.roles.includes('PROVIDER_OPERATOR')))
 const loading = ref(false)
 const error = ref('')
-const tab = ref('qualification')
+const tab = ref(route.query.tab === 'business' ? 'business' : 'qualification')
 
 const organizationId = computed(() => String(route.params.organizationId ?? ''))
 const procurementApi = computed(() => createProcurementApi(http, organizationId.value))
@@ -78,6 +81,7 @@ function reviewed(next: OpsOrganizationDetail): void {
   if (next.organization.organizationId !== organizationId.value) return
   latestRead++
   review.value = { detail: next, canReview: false }
+  if (next.organization.qualificationReviewedAt && pendingCount.value) tab.value = 'business'
   loading.value = false
 }
 
@@ -110,7 +114,7 @@ onMounted(() => {
           </el-tag>
           <span>新建于 {{ formatDateTime(detail.organization.createdAt) }}</span>
           <span>{{ detail.organization.status === 'ACTIVE' ? '在用' : '已停用' }}</span>
-          <el-tag v-if="detail.organization.procurementEnabled" effect="plain">已开通采购</el-tag>
+          <BusinessTags :org="detail.organization" />
           <span v-if="detail.organization.creditCode">统一社会信用代码 {{ detail.organization.creditCode }}</span>
           <el-button v-if="detail.organization.type === 'CUSTOMER'" link type="primary"
                      :disabled="detail.organization.status !== 'ACTIVE'" :loading="openingOperating"
@@ -119,7 +123,7 @@ onMounted(() => {
         <el-tabs v-model="tab">
           <el-tab-pane label="资质状态" name="qualification">
             <p v-if="detail.organization.type === 'PROVIDER' && detail.organization.qualificationStatus === 'NOT_SUBMITTED'">
-              {{ hasOperator ? '请企业操作员登录工作台，在“店铺与账户 → 主体与资质”提交材料。' : '请先为企业开通操作员账号，再由企业登录工作台提交资质。' }}
+              {{ hasOperator ? '请企业操作员登录工作台，在“机构与账户 → 主体与资质”提交材料。' : '请先为企业开通操作员账号，再由企业登录工作台提交资质。' }}
             </p>
             <el-button v-if="detail.organization.type === 'PROVIDER' && !hasOperator"
                        type="primary" @click="tab = 'accounts'">去开通经营账号</el-button>
@@ -128,7 +132,12 @@ onMounted(() => {
             <QualificationWorkspace v-if="review && (detail.qualification || detail.attachments.length || detail.organization.qualificationStatus !== 'NOT_SUBMITTED')"
                                     :review="review" @reviewed="reviewed" @reload="load" />
           </el-tab-pane>
-          <el-tab-pane v-if="detail.organization.type === 'PROVIDER'" label="服务商资料" name="provider-profile">
+          <el-tab-pane v-if="detail.organization.type === 'PROVIDER'" name="business">
+            <template #label>经营身份<span v-if="pendingCount">（{{ pendingCount }} 待审）</span></template>
+            <BusinessPanel :key="detail.organization.organizationId" :org="detail.organization" @reload="load" />
+          </el-tab-pane>
+          <el-tab-pane v-if="detail.organization.businessIdentities?.some(b => b.kind === 'SERVICE_PROVIDER' && b.status === 'ACTIVE')"
+                       label="服务商资料" name="provider-profile">
             <ProviderProfilePanel :api="api" :detail="detail" @changed="load" />
           </el-tab-pane>
           <el-tab-pane v-if="detail.organization.type === 'PROVIDER' || detail.accounts.length"

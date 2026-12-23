@@ -124,7 +124,7 @@ async function load(): Promise<void> {
 
 async function searchOperators(keyword: string): Promise<void> {
   try {
-    const page = await organizationApi.list({ keyword, type: 'PROVIDER', qualificationStatus: '' }, 1, 20)
+    const page = await organizationApi.list({ keyword, type: 'VENUE_OPERATOR', qualificationStatus: '' }, 1, 20)
     operatorOptions.value = page.items.map((item) => ({ value: item.organizationId, label: item.name }))
   } catch (failure) {
     showError(failure)

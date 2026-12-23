@@ -114,9 +114,11 @@ public interface IdentityOpsStatsMapper {
                       @Param("excluded") OpsStatsExclusion excluded);
 
     @Select("""
-            SELECT COUNT(*) FROM identity_organization_qualification q
-            JOIN identity_organization o ON o.id = q.organization_id
-            WHERE q.status = 'SUBMITTED'
+            SELECT COUNT(*) FROM identity_organization o
+            LEFT JOIN identity_organization_qualification q ON o.id = q.organization_id
+            WHERE (q.status = 'SUBMITTED' OR (o.qualification_reviewed_at IS NOT NULL AND o.status = 'ACTIVE'
+                AND EXISTS (SELECT 1 FROM identity_business_identity b
+                            WHERE b.organization_id = o.id AND b.status = 'PENDING')))
             """ + " AND " + OrganizationOnboardingMapper.MANAGED)
     long pendingQualifications();
 

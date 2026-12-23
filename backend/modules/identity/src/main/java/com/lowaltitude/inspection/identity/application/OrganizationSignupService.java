@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Locale;
+import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -17,16 +18,10 @@ import com.lowaltitude.inspection.identity.infrastructure.persistence.Organizati
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 商家自助入驻（契约 contracts/openapi-organization-signup.yaml 1.0.0，迁移 V012）。
- *
- * <ul>
- *   <li>申请（不登录）：机构名称和所在城市、营业执照上的主体名称和统一社会信用代码、联系人姓名和手机号（短信验证码）、
- *       自己设的登录名和口令。一次建齐：经营机构（PROVIDER）、待审核的资质资料、默认机构是这家的账号，授服务商操作员
- *       （PROVIDER_OPERATOR）。同一个幂等键重放返回第一次建的。</li>
- *   <li>之后商家用这个登录名登录工作台，在“入驻资料”里补资质附件、改资料；这些沿用运营端机构入驻的同一套服务和规则
- *       （资料或附件一动就回到待审核），操作人记商家自己的账号。审核仍只在运营端“机构与资质”做。</li>
- *   <li>审核通过前账号已经能登录、能建草稿商品，但商品上架要等资质审核通过（商城的商家目录服务检查）。</li>
- * </ul>
+ * 企业自助入驻（openapi-organization-signup.yaml 1.2.0，迁移 V012、V022）。
+ * 同时建档、保存资质草稿和初始身份申请，授予机构操作员岗位。旧客户端未选身份时仅申请商家。
+ * 登录后在“主体与资质”补交材料。平台审核资质后再决定各项经营身份。
+ * 同一申请重试复用原结果，调整所选身份属于不同申请。
  */
 public class OrganizationSignupService {
 
@@ -93,13 +88,19 @@ public class OrganizationSignupService {
             throw new IllegalArgumentException("password is invalid");
         }
 
-        String signature = signatures.sign(idempotencyKey, organizationName, cityCode, subjectName, licenseNumber,
-                scope, contactName, phone, loginName, draft.password(), draft.smsCode());
+        List<String> businesses = draft.businessIdentities() == null ? List.of("MERCHANT")
+                : BusinessKind.requested(draft.businessIdentities());
+        // 保留旧版未带身份的回执，新增身份不能重放旧申请。
+        String signature = draft.businessIdentities() == null
+                ? signatures.sign(idempotencyKey, organizationName, cityCode, subjectName, licenseNumber,
+                        scope, contactName, phone, loginName, draft.password(), draft.smsCode())
+                : signatures.sign(idempotencyKey, organizationName, cityCode, subjectName, licenseNumber,
+                        scope, contactName, phone, loginName, draft.password(), draft.smsCode(), String.join(",", businesses));
         mapper.lockSignupKey(idempotencyKey);
         var receipt = mapper.findSignupReceipt(idempotencyKey);
         if (receipt != null) {
             boolean same = receipt.signature() == null
-                    ? mapper.matchesLegacySignup(receipt.id(), organizationName, cityCode, subjectName, licenseNumber,
+                    ? draft.businessIdentities() == null && mapper.matchesLegacySignup(receipt.id(), organizationName, cityCode, subjectName, licenseNumber,
                             scope, contactName, phone, loginName)
                     : receipt.signature().equals(signature);
             if (!same) {
@@ -144,10 +145,11 @@ public class OrganizationSignupService {
         mapper.insertQualification(organizationId, subjectName, licenseNumber, scope, null, accountId, at);
         mapper.markEditor(organizationId, accountId);
         Operator applicant = new Operator(accountId, contactName);
+        onboarding.initialBusinesses(organizationId, businesses, applicant, at);
         mapper.insertOperation(organizationId, OpsOrganizationAction.SIGNUP.name(),
-                "商家自助申请入驻：机构“" + organizationName + "”，城市 " + cityLabel(cityCode) + "，主体“" + subjectName
+                "企业自助申请入驻：机构“" + organizationName + "”，城市 " + cityLabel(cityCode) + "，主体“" + subjectName
                         + "”，统一社会信用代码 " + licenseNumber + "，联系人 " + contactName + "，登录名 " + loginName
-                        + "，角色：服务商操作员", applicant.accountId(), applicant.displayName(), at);
+                        + "，角色：机构操作员", applicant.accountId(), applicant.displayName(), at);
         mapper.insertOperation(organizationId, OpsOrganizationAction.QUALIFICATION_DRAFT.name(),
                 "录入资质资料：主体“" + subjectName + "”，统一社会信用代码 " + licenseNumber + "，等待补充营业执照",
                 applicant.accountId(), applicant.displayName(), at);
@@ -203,6 +205,11 @@ public class OrganizationSignupService {
         return onboarding.attachmentContent(organizationId, attachmentId);
     }
 
+    @Transactional
+    public OwnOrganizationView applyBusiness(UUID id, String kind, Integer version, Operator actor) {
+        return own(onboarding.applyBusiness(id, kind, version, actor));
+    }
+
     private static OwnOrganizationView own(OpsOrganizationDetailView detail) {
         return new OwnOrganizationView(detail.organization(), detail.qualification(), detail.attachments(),
                 detail.providerProfileStatus());
@@ -239,6 +246,10 @@ public class OrganizationSignupService {
     /** 申请入驻填的内容。licenseNumber 会转成大写；businessScope 可空。 */
     public record SignupDraft(String organizationName, String cityCode, String subjectName, String licenseNumber,
                               String businessScope, String contactName, String phone, String smsCode,
-                              String loginName, String password) {
+                              String loginName, String password, List<String> businessIdentities) {
+        public SignupDraft(String name, String city, String subject, String license, String scope,
+                           String contact, String phone, String code, String login, String password) {
+            this(name, city, subject, license, scope, contact, phone, code, login, password, null);
+        }
     }
 }

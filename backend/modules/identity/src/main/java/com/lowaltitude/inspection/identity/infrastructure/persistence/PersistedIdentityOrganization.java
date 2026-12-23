@@ -4,5 +4,6 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 public record PersistedIdentityOrganization(UUID organizationId, String organizationName, String organizationType,
-                                            OffsetDateTime qualificationReviewedAt, boolean listingSuspended) {
+                                            OffsetDateTime qualificationReviewedAt, boolean listingSuspended,
+                                            String businessKinds) {
 }

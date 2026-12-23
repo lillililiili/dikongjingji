@@ -38,7 +38,7 @@ describe('顶栏全局未读消息提醒', () => {
   })
 
   it('按登录角色匹配消息入口与查询范围', () => {
-    expect(resolveDeskNoticeTarget(['PROVIDER_OPERATOR'])).toEqual({
+    expect(resolveDeskNoticeTarget(['PROVIDER_OPERATOR', 'MERCHANT', 'SERVICE_PROVIDER'])).toEqual({
       side: 'provider',
       path: '/workbench/conversations',
       label: '客户咨询',
@@ -116,7 +116,7 @@ describe('顶栏全局未读消息提醒', () => {
     const Root = defineComponent({
       components: { InboxChild },
       setup() {
-        const notice = provideDeskNotice(() => ['PROVIDER_OPERATOR'], () => currentPath.value, client)
+        const notice = provideDeskNotice(() => ['PROVIDER_OPERATOR', 'MERCHANT', 'SERVICE_PROVIDER'], () => currentPath.value, client)
         badge = () => notice.badgeText.value
         return { showInboxChild }
       },

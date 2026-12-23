@@ -1,8 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Ops Organization API"
-  version: "2.1.0"
+  version: "2.2.0"
   description: |-
+    2.2.0 机构操作员是账号岗位。企业资质通过后逐项审核经营身份，商家、服务商、活动主办方和场馆运营方可兼营。
+    仅开通服务商时创建服务商基础档案。原服务商资料接口仅供已开通服务商补齐资料，不能绕过身份审核。
     2.1.0（2026-12-15）：直播删除，经营机构不再能授 LIVE_HOST（直播主办）；已经授过的旧记录留在库里，不再有任何接口用它。
     2.0.0：新建机构须提供统一社会信用代码。已有同码主体应在原档案增开经营或采购；采购成员见 openapi-ops-procurement.yaml。
     2026-12-04：保存草稿、提交、撤回与重审分开。营业执照在提交时必传。提交后材料冻结，平台只读复核，由本版正式提交人以外的平台运营审核，协助填报或上传的运营可审核。下列早期版本说明以本次变更为准。
@@ -15,7 +17,7 @@ info:
     - 因此 1.1.0 说的“之后资质被改回待审核，App 上只是撤下‘资质已审核’”改为：服务商资料不收回，但服务商主页和服务先不可见。
 
     1.2.0（2026-11-24 商家自助入驻，contracts/openapi-organization-signup.yaml）：操作记录的动作多一个 SIGNUP（商家在工作台
-    登录页自己申请入驻那一步：机构、待审核的资质和第一个服务商操作员账号一起建，操作人是申请人自己的账号）。这样建的机构
+    登录页自己申请入驻那一步：机构、待审核的资质和第一个机构操作员账号一起建，操作人是申请人自己的账号）。这样建的机构
     和运营端新建的一样出现在列表里（待审核的在前），审核、附件、账号、角色的接口不变。身份迁移 V012。
 
     1.1.0（S6-01，docs/delivery/问题关闭记录.md）：给经营机构“开通服务商资料”。新增 POST …/{organizationId}/provider-profile
@@ -46,7 +48,7 @@ info:
       …/content 下载（不缓存、按附件下载），不给存储地址。存储没配置时 503 OPS_FILE_STORE_UNAVAILABLE。移除只做标记。
     - 账号：给机构建账号（默认机构就是这家），登录名 4–32 位（小写字母开头，小写字母、数字、_、-），被占用 409
       OPS_LOGIN_NAME_TAKEN。初始口令由服务端生成（12 位），只在建账号的返回里出现这一次，服务端只存摘要；运营转告机构。
-    - 角色：经营机构能授 PROVIDER_OPERATOR（服务商操作员），限定在这家机构；企业客户能授 CUSTOMER。
+    - 角色：经营机构能授 PROVIDER_OPERATOR（机构操作员），限定在这家机构；企业客户能授 CUSTOMER。
       平台角色不能在这里授；授了别的 422 OPS_ROLE_NOT_GRANTABLE。角色有改动时账号的令牌版本加一，旧令牌立刻失效，要重新登录。
     - 每一步（新建、录入或修改资料、审核通过、驳回、上传或移除附件、建账号、改角色）都记一条操作记录，详情里有最近 50 条。
     - 改资料、审核带 version（乐观锁），版本不对 409 OPS_VERSION_CONFLICT。
@@ -74,7 +76,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [PROVIDER, CUSTOMER, PROCUREMENT]
+            enum: [PROVIDER, CUSTOMER, PROCUREMENT, MERCHANT, SERVICE_PROVIDER, ACTIVITY_ORGANIZER, VENUE_OPERATOR, IDENTITY_PENDING, REVIEW_PENDING]
         - name: "qualificationStatus"
           in: "query"
           required: false
@@ -162,6 +164,37 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/ops/organizations/{organizationId}/business-identities/{kind}:
+    put:
+      security:
+        - bearerAuth: []
+      summary: 审核或开通经营身份，须已通过企业资质审核。驳回时必须填写原因。
+      operationId: reviewBusinessIdentity
+      parameters:
+        - $ref: "#/components/parameters/OrganizationId"
+        - in: path
+          name: kind
+          required: true
+          schema: {type: string, enum: [MERCHANT, SERVICE_PROVIDER, ACTIVITY_ORGANIZER, VENUE_OPERATOR]}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusinessDecision"
+      responses:
+        "200":
+          description: 变更后的机构信息，重复同一操作不重复授权
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsOrganizationDetail"
+        "400": {description: 参数错误}
+        "401": {description: 未登录}
+        "403": {description: 无权操作}
+        "409":
+          description: "OPS_BUSINESS_NOT_ALLOWED 身份状态不允许操作，OPS_VERSION_CONFLICT 版本过期，OPS_QUALIFICATION_NOT_APPROVED 企业资质尚未通过。"
+        "404": {description: 机构不存在}
   /api/v1/ops/organizations/{organizationId}/qualification:
     put:
       operationId: "submitOpsOrganizationQualification"
@@ -659,6 +692,23 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    OpsBusinessIdentity:
+      type: object
+      additionalProperties: false
+      required: [kind, status, version, reason]
+      properties:
+        kind: {type: string, enum: [MERCHANT, SERVICE_PROVIDER, ACTIVITY_ORGANIZER, VENUE_OPERATOR]}
+        status: {type: string, enum: [PENDING, ACTIVE, REJECTED]}
+        version: {type: integer, minimum: 1}
+        reason: {type: [string, "null"]}
+    BusinessDecision:
+      type: object
+      additionalProperties: false
+      required: [action, version]
+      properties:
+        action: {type: string, enum: [APPROVE, REJECT, OPEN]}
+        version: {type: integer, minimum: 0, description: 首次申请或直接开通传 0，后续传当前版本。}
+        reason: {type: [string, "null"], maxLength: 200}
     QualificationVersion:
       type: object
       additionalProperties: false
@@ -720,7 +770,7 @@ components:
       enum: [OPS_SUBJECT_EXISTS, OPS_SUBJECT_UNVERIFIED, OPS_SUBJECT_MISMATCH, OPS_VERSION_CONFLICT, OPS_IDEMPOTENCY_KEY_REUSED, OPS_CITY_UNKNOWN, OPS_LOGIN_NAME_TAKEN,
              OPS_ROLE_NOT_GRANTABLE, OPS_CUSTOMER_ROLE_IN_USE, OPS_QUALIFICATION_NOT_PENDING, OPS_QUALIFICATION_INCOMPLETE,
              OPS_ATTACHMENT_LIMIT, OPS_FILE_STORE_UNAVAILABLE, OPS_QUALIFICATION_NOT_APPROVED,
-             OPS_PROVIDER_PROFILE_NOT_APPLICABLE, OPS_QUALIFICATION_SELF_REVIEW, OPS_QUALIFICATION_LOCKED]
+             OPS_BUSINESS_NOT_ALLOWED, OPS_PROVIDER_PROFILE_NOT_APPLICABLE, OPS_QUALIFICATION_SELF_REVIEW, OPS_QUALIFICATION_LOCKED]
     OpsOrganizationType:
       type: "string"
       description: "PROVIDER 经营机构；CUSTOMER 企业客户"
@@ -738,19 +788,23 @@ components:
       enum: [NOT_OPENED, ACTIVE, DISABLED]
     OpsGrantableRole:
       type: "string"
-      description: "PROVIDER_OPERATOR 服务商操作员（经营机构，限定在这家）；CUSTOMER 客户（企业客户）"
+      description: "PROVIDER_OPERATOR 机构操作员（经营机构，限定在这家）；CUSTOMER 客户（企业客户）"
       enum: [PROVIDER_OPERATOR, CUSTOMER]
     OpsOrganization:
       type: "object"
       additionalProperties: false
       required: [organizationId, organizationCode, name, type, cityCode, cityName, status, qualificationStatus,
-                 qualificationReviewedAt, createdAt, creditCode, procurementEnabled]
+                 qualificationReviewedAt, createdAt, creditCode, procurementEnabled, businessIdentities]
       properties:
         organizationId:
           type: "string"
           format: "uuid"
         creditCode: {type: ["string", "null"]}
         procurementEnabled: {type: boolean}
+        businessIdentities:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpsBusinessIdentity"
         organizationCode:
           type: "string"
           description: "机构编码（运营端新建的是 ORG-北京日期-8 位十六进制），只给人看"
@@ -918,6 +972,13 @@ components:
       additionalProperties: false
       required: [type, name, cityCode, creditCode]
       properties:
+        businessIdentities:
+          description: 企业客户不填，经营机构可选初次申请的身份，旧版建档未传时不开通任何业务。
+          type: array
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items: {type: string, enum: [MERCHANT, SERVICE_PROVIDER, ACTIVITY_ORGANIZER, VENUE_OPERATOR]}
         creditCode: {type: string, pattern: "^[0-9A-HJ-NPQRTUWXY]{18}$"}
         type:
           $ref: "#/components/schemas/OpsOrganizationType"

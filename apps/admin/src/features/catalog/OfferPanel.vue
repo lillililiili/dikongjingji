@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PromotionQr from '@/core/promotion/PromotionQr.vue'
 import { computed, ref } from 'vue'
 
 import { confirmAction, notifyRecorded, showError } from '@/core/ui/feedback'
@@ -99,6 +100,8 @@ async function remove(offer: OpsOffer): Promise<void> {
       <template #default="{ row }">
         <div>{{ (row as OpsOffer).merchantName }}</div>
         <div class="sub">{{ merchantKindLabel((row as OpsOffer).merchantKind) }}</div>
+        <PromotionQr v-if="!merchant && row.status === 'ACTIVE'" link
+                     :target="{ kind: 'MERCHANT', id: row.merchantId, name: row.merchantName, cityCode: row.cityCode, cityName: row.cityName }" />
         <div v-if="!(row as OpsOffer).merchantCollecting" class="warn">未登记收款账户</div>
       </template>
     </el-table-column>

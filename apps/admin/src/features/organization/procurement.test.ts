@@ -88,7 +88,7 @@ describe('同一主体开通企业采购', () => {
     await wrapper.setProps({ open: true })
     await flushPromises()
     Object.assign(wrapper.getComponent(ElForm).props('model')!, {
-      name: org.name, cityCode: org.cityCode, creditCode: org.creditCode,
+      businessIdentities: ['MERCHANT'], name: org.name, cityCode: org.cityCode, creditCode: org.creditCode,
     })
     button('新建').click()
     await flushPromises()

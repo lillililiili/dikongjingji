@@ -31,7 +31,8 @@ public final class PostgresIdentityOrganizationAdapter implements IdentityOrgani
                 .map(row -> new IdentityOrganization(row.organizationId(), row.organizationName(),
                         row.organizationType(),
                         row.qualificationReviewedAt() == null ? null : row.qualificationReviewedAt().toInstant(),
-                        row.listingSuspended()));
+                        row.listingSuspended(), row.businessKinds() == null
+                                ? Set.of() : Set.of(row.businessKinds().split(","))));
     }
 
     @Override

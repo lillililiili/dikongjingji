@@ -247,7 +247,7 @@ const todos = computed(() => {
   const d = data.value
   if (!d) return []
   const items: Todo[] = [
-    { key: 'qualification', label: '机构资质待审核', count: d.todo.qualificationReviews, to: '/organizations' },
+    { key: 'qualification', label: '入驻及身份待审核', count: d.todo.qualificationReviews, to: '/organization-applications' },
     { key: 'merchant', label: '商家资料待审核', count: d.todo.merchantProfileReviews, to: '/merchant-profiles' },
     { key: 'provider', label: '服务商资料待审核', count: d.todo.providerProfileReviews, to: '/provider-profiles' },
     { key: 'feedback', label: '举报与反馈待处理', count: d.todo.pendingFeedback, to: '/feedback' },

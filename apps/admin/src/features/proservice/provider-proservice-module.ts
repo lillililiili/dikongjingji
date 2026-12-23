@@ -2,7 +2,7 @@ import { Camera } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ['SERVICE_PROVIDER'] as const
 
 /** 服务商工作台·专业服务目录（契约 openapi-provider-supply.yaml 1.0.0）：维护本机构的航拍、测绘、维护与技术支持服务。 */
 export const providerProServiceModule: AdminModule = {

@@ -38,7 +38,9 @@ public interface IdentityPersistenceMapper
                    o.organization_name,
                    o.organization_type,
                    o.qualification_reviewed_at,
-                   o.listing_suspended
+                   o.listing_suspended,
+                   (SELECT string_agg(b.kind, ',' ORDER BY b.kind) FROM identity_business_identity b
+                     WHERE b.organization_id = o.id AND b.status = 'ACTIVE') AS business_kinds
               FROM identity_organization o
              WHERE o.id = #{organizationId}
                AND o.status = 'ACTIVE'

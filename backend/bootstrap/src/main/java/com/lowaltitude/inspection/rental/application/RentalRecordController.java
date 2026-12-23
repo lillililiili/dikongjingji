@@ -1,5 +1,6 @@
 package com.lowaltitude.inspection.rental.application;
 
+import com.lowaltitude.inspection.bootstrap.security.WorkbenchAccess;
 import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -16,7 +17,10 @@ public final class RentalRecordController {
     private static final String OPERATOR = "PLATFORM_OPERATOR";
     private final RentalService service;
 
-    public RentalRecordController(RentalService service) {
+    private final WorkbenchAccess access;
+
+    public RentalRecordController(RentalService service, WorkbenchAccess access) {
+        this.access = access;
         this.service = service;
     }
 
@@ -47,7 +51,7 @@ public final class RentalRecordController {
         var user = RentalSubjects.of(auth);
         return service.proof(orderId, revision,
                 user.roles().contains(RentalSubjects.CUSTOMER) ? user.subjectId() : null,
-                user.roles().contains(RentalSubjects.PROVIDER_OPERATOR) ? user.organizationId() : null,
+                user.roles().contains(RentalSubjects.PROVIDER_OPERATOR) && access.has("MERCHANT") ? user.organizationId() : null,
                 user.roles().contains(OPERATOR));
     }
 

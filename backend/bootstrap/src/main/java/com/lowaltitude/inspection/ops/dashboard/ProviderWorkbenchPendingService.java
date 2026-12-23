@@ -73,19 +73,19 @@ public class ProviderWorkbenchPendingService {
     }
 
     @Transactional(readOnly = true)
-    public ProviderWorkbenchPendingView pending(UUID organizationId) {
+    public ProviderWorkbenchPendingView pending(UUID organizationId, boolean merchant, boolean service) {
         Objects.requireNonNull(organizationId, "organizationId is required");
         OffsetDateTime now = OffsetDateTime.now(clock);
         LocalDate today = now.atZoneSameInstant(BEIJING).toLocalDate();
 
-        TradeProviderPendingMapper.OrderPendingRow mallOrders = trade.countPendingMallOrders(organizationId);
-        TradeProviderPendingMapper.AftersalePendingRow aftersales = trade.countPendingAftersales(organizationId);
-        long mallInquiries = mall.countPendingInquiries(organizationId, now);
-        RentalProviderPendingMapper.OrderPendingRow rentalOrders = rental.countPendingOrders(organizationId, today);
-        long rentalInquiries = rental.countPendingInquiries(organizationId, now);
-        InspectionProviderPendingMapper.PendingRow inspections = inspection.countPendingReservations(organizationId);
-        ServiceOrderProviderPendingMapper.PendingRow orders = serviceOrders.countPendingOrders(organizationId);
-        long invitedDemands = demands.countPendingInvitedDemands(organizationId, now);
+        TradeProviderPendingMapper.OrderPendingRow mallOrders = merchant ? trade.countPendingMallOrders(organizationId) : null;
+        TradeProviderPendingMapper.AftersalePendingRow aftersales = merchant ? trade.countPendingAftersales(organizationId) : null;
+        long mallInquiries = merchant ? mall.countPendingInquiries(organizationId, now) : 0;
+        RentalProviderPendingMapper.OrderPendingRow rentalOrders = merchant ? rental.countPendingOrders(organizationId, today) : null;
+        long rentalInquiries = merchant ? rental.countPendingInquiries(organizationId, now) : 0;
+        InspectionProviderPendingMapper.PendingRow inspections = service ? inspection.countPendingReservations(organizationId) : null;
+        ServiceOrderProviderPendingMapper.PendingRow orders = service ? serviceOrders.countPendingOrders(organizationId) : null;
+        long invitedDemands = service ? demands.countPendingInvitedDemands(organizationId, now) : 0;
 
         return new ProviderWorkbenchPendingView(
                 mallOrders == null ? 0 : mallOrders.toShip(),

@@ -2,7 +2,7 @@ import { Goods } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ['MERCHANT'] as const
 
 /**
  * 商家工作台·我的商品（契约 openapi-merchant-catalog.yaml 1.0.0）：商家自己建商品、改资料、管规格和本家的供给、上下架。

@@ -44,7 +44,7 @@ import { venueModule } from '@/features/venue/venue-module'
  * 1. 在 src/features/<块>/ 下写 api、页面和 <块>-module.ts（菜单项 + 路由，roles 写清楚给哪些角色）；
  * 2. 在这里登记。布局、菜单、路由守卫都不用改。
  *
- * 机构工作台（S3-2，分组 WORKBENCH）：商家和服务商都是机构操作员（PROVIDER_OPERATOR），菜单相同，数据都只按令牌里的
+ * 机构工作台（S3-2，分组 WORKBENCH）：经营账号共用机构操作员岗位，菜单按已开通的经营身份过滤，数据都只按令牌里的
  * 机构过滤（没有卖货的服务商看到的商城订单是空的）。
  */
 export const ADMIN_MODULES: readonly AdminModule[] = [

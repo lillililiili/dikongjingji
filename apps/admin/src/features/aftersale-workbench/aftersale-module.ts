@@ -2,7 +2,7 @@ import { RefreshLeft } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
 
-const ROLES = ['PROVIDER_OPERATOR'] as const
+const ROLES = ['MERCHANT'] as const
 
 /** 商家工作台·售后（契约 openapi-trade-aftersale.yaml 1.0.0 的商家接口）：本机构卖出的商品的售后单和默认寄回地址。 */
 export const aftersaleWorkbenchModule: AdminModule = {

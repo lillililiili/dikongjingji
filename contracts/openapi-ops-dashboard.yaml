@@ -431,7 +431,7 @@ components:
           type: "integer"
           format: "int64"
           minimum: 0
-          description: "待审核的入驻机构资质"
+          description: "待审企业资质或已通过资质且有待审经营身份的机构数，按机构去重"
         merchantProfileReviews:
           type: "integer"
           format: "int64"

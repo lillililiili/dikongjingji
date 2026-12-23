@@ -14,7 +14,7 @@ import {
 } from './signup-api'
 
 function filled(): SignupForm {
-  return { ...emptySignupForm(), organizationName: ' 东营翼飞科技 ', cityCode: '370500', subjectName: '东营翼飞科技有限公司',
+  return { ...emptySignupForm(), businessIdentities: ['MERCHANT'], organizationName: ' 东营翼飞科技 ', cityCode: '370500', subjectName: '东营翼飞科技有限公司',
     licenseNumber: '00000000000000000x', businessScope: '', contactName: '王芳', phone: '13800001234', smsCode: '123456',
     loginName: 'yifei-shop', password: 'Fly2026ok', passwordAgain: 'Fly2026ok' }
 }
@@ -32,7 +32,7 @@ describe('商家入驻申请', () => {
     expect(jsonBody(requests[0])).toEqual({ phone: '13800001234' })
     expect(requests[1]?.url).toBe('/api/v1/organization-signups')
     expect(requests[1]?.headers['Idempotency-Key']).toBe('11111111-1111-4111-8111-111111111111')
-    expect(jsonBody(requests[1])).toEqual({ organizationName: '东营翼飞科技', cityCode: '370500',
+    expect(jsonBody(requests[1])).toEqual({ businessIdentities: ['MERCHANT'], organizationName: '东营翼飞科技', cityCode: '370500',
       subjectName: '东营翼飞科技有限公司', licenseNumber: '00000000000000000X', businessScope: null, contactName: '王芳',
       phone: '13800001234', smsCode: '123456', loginName: 'yifei-shop', password: 'Fly2026ok' })
     expect(signupRequestBody(filled())).not.toHaveProperty('passwordAgain')

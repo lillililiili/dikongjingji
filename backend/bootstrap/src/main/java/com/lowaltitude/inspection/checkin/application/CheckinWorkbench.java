@@ -1,5 +1,6 @@
 package com.lowaltitude.inspection.checkin.application;
 
+import com.lowaltitude.inspection.bootstrap.security.WorkbenchAccess;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -33,29 +34,31 @@ public class CheckinWorkbench {
     private final ObjectProvider<ActivityCheckinDesk> activityDesk;
     private final ObjectProvider<VenueCheckinDesk> venueDesk;
     private final Clock clock;
+    private final java.util.function.Predicate<String> enabled;
 
     @Autowired
     public CheckinWorkbench(
             ObjectProvider<ActivityCheckinDesk> activityDesk,
-            ObjectProvider<VenueCheckinDesk> venueDesk
+            ObjectProvider<VenueCheckinDesk> venueDesk, WorkbenchAccess access
     ) {
-        this(activityDesk, venueDesk, Clock.systemUTC());
+        this(activityDesk, venueDesk, Clock.systemUTC(), access::has);
     }
 
     CheckinWorkbench(
             ObjectProvider<ActivityCheckinDesk> activityDesk,
             ObjectProvider<VenueCheckinDesk> venueDesk,
-            Clock clock
+            Clock clock, java.util.function.Predicate<String> enabled
     ) {
         this.activityDesk = activityDesk;
         this.venueDesk = venueDesk;
         this.clock = clock;
+        this.enabled = enabled;
     }
 
     public CheckinWorkbenchView workbench(UUID organizationId, LocalDate requested) {
         LocalDate date = dateOrToday(requested);
-        ActivityCheckinDesk activities = activityDesk.getIfAvailable();
-        VenueCheckinDesk venues = venueDesk.getIfAvailable();
+        ActivityCheckinDesk activities = enabled.test("ACTIVITY_ORGANIZER") ? activityDesk.getIfAvailable() : null;
+        VenueCheckinDesk venues = enabled.test("VENUE_OPERATOR") ? venueDesk.getIfAvailable() : null;
         List<CheckinKind> kinds = new ArrayList<>();
         List<CheckinSessionView> sessions = new ArrayList<>();
         if (activities != null && activities.verifies(organizationId)) {
@@ -100,8 +103,8 @@ public class CheckinWorkbench {
     public CheckinRecordListView records(UUID operatorId, UUID organizationId, LocalDate requested) {
         LocalDate date = dateOrToday(requested);
         List<CheckinRecordView> items = new ArrayList<>();
-        ActivityCheckinDesk activities = activityDesk.getIfAvailable();
-        VenueCheckinDesk venues = venueDesk.getIfAvailable();
+        ActivityCheckinDesk activities = enabled.test("ACTIVITY_ORGANIZER") ? activityDesk.getIfAvailable() : null;
+        VenueCheckinDesk venues = enabled.test("VENUE_OPERATOR") ? venueDesk.getIfAvailable() : null;
         if (activities != null) {
             activities.records(operatorId, organizationId, date)
                     .forEach(entry -> items.add(toView(entry, organizationId)));
@@ -203,12 +206,12 @@ public class CheckinWorkbench {
 
     private Optional<CheckinSessionRefView> sessionRef(UUID organizationId, CheckinKind kind, UUID sessionId) {
         if (kind == CheckinKind.ACTIVITY) {
-            ActivityCheckinDesk activities = activityDesk.getIfAvailable();
+            ActivityCheckinDesk activities = enabled.test("ACTIVITY_ORGANIZER") ? activityDesk.getIfAvailable() : null;
             return activities == null
                     ? Optional.empty()
                     : activities.sessionRef(organizationId, sessionId).map(CheckinWorkbench::toRef);
         }
-        VenueCheckinDesk venues = venueDesk.getIfAvailable();
+        VenueCheckinDesk venues = enabled.test("VENUE_OPERATOR") ? venueDesk.getIfAvailable() : null;
         return venues == null ? Optional.empty() : venues.sessionRef(organizationId, sessionId).map(CheckinWorkbench::toRef);
     }
 
@@ -285,7 +288,8 @@ public class CheckinWorkbench {
     }
 
     private ActivityCheckinDesk requireActivities() {
-        ActivityCheckinDesk desk = activityDesk.getIfAvailable();
+        if (!enabled.test("ACTIVITY_ORGANIZER")) throw new org.springframework.security.access.AccessDeniedException("business not enabled");
+        ActivityCheckinDesk desk = enabled.test("ACTIVITY_ORGANIZER") ? activityDesk.getIfAvailable() : null;
         if (desk == null) {
             throw new IllegalStateException("activity check-in is not available");
         }
@@ -293,7 +297,8 @@ public class CheckinWorkbench {
     }
 
     private VenueCheckinDesk requireVenues() {
-        VenueCheckinDesk desk = venueDesk.getIfAvailable();
+        if (!enabled.test("VENUE_OPERATOR")) throw new org.springframework.security.access.AccessDeniedException("business not enabled");
+        VenueCheckinDesk desk = enabled.test("VENUE_OPERATOR") ? venueDesk.getIfAvailable() : null;
         if (desk == null) {
             throw new IllegalStateException("venue check-in is not available");
         }

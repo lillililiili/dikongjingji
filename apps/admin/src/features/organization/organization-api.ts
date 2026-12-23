@@ -1,3 +1,4 @@
+import type { BusinessKind, BusinessIdentity, BusinessDecision } from '@/core/auth/business'
 import type { ApiClient } from '@/core/http/api-client'
 import type { Page } from '@/core/ui/use-paged-list'
 
@@ -55,7 +56,7 @@ export function providerProfileOpening(detail: OpsOrganizationDetail):
 }
 
 export const GRANTABLE_ROLE_LABELS: Record<GrantableRole, { label: string, hint: string }> = {
-  PROVIDER_OPERATOR: { label: '服务商操作员', hint: '报价、发货、核销、回复客服等日常操作' },
+  PROVIDER_OPERATOR: { label: '机构操作员', hint: '管理入驻资料，使用本企业已开通的业务功能' },
   CUSTOMER: { label: '客户', hint: 'App 客户账号，代表企业下单需另行授权采购成员' },
 }
 
@@ -74,6 +75,7 @@ export interface OpsOrganization {
   type: OrganizationType
   creditCode?: string | null
   procurementEnabled?: boolean
+  businessIdentities?: BusinessIdentity[]
   cityCode: string | null
   cityName: string | null
   status: string
@@ -142,7 +144,7 @@ export interface OpsAccountCreated {
 
 export interface OrganizationFilters {
   keyword: string
-  type: OrganizationType | 'PROCUREMENT' | ''
+  type: OrganizationType | BusinessKind | 'IDENTITY_PENDING' | 'REVIEW_PENDING' | 'PROCUREMENT' | ''
   qualificationStatus: QualificationStatus | ''
 }
 
@@ -183,10 +185,13 @@ export function createOrganizationApi(http: ApiClient) {
         size,
       })
     },
-    create(idempotencyKey: string, type: OrganizationType, name: string, cityCode: string, creditCode: string):
+    create(idempotencyKey: string, type: OrganizationType, name: string, cityCode: string, creditCode: string, businessIdentities?: BusinessKind[]):
     Promise<OpsOrganizationDetail> {
       return http.post<OpsOrganizationDetail>(base,
-        { type, name: name.trim(), cityCode, creditCode: creditCode.trim().toUpperCase() }, { idempotencyKey })
+        { type, name: name.trim(), cityCode, creditCode: creditCode.trim().toUpperCase(), ...(businessIdentities && { businessIdentities }) }, { idempotencyKey })
+    },
+    decideBusiness(id: string, kind: BusinessKind, action: BusinessDecision, version: number, reason?: string) {
+      return http.put<OpsOrganizationDetail>(one(id) + '/business-identities/' + kind, { action, version, reason })
     },
     detail(id: string): Promise<OpsOrganizationDetail> {
       return http.get<OpsOrganizationDetail>(one(id))

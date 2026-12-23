@@ -57,7 +57,7 @@ describe('online experience routes', () => {
     }
   })
 
-  it('keeps the personal history entry and reads existing records without opening new trials', () => {
+  it('keeps venue bookings on Mine and supports old record links without opening new trials', () => {
     for (const path of [
       'pages/experience/software-trial',
       'pages/experience/course-trial',
@@ -65,7 +65,8 @@ describe('online experience routes', () => {
     ]) {
       expect(pagesJson).toContain(`"path": "${path}"`)
     }
-    expect(mineSource).toContain("EXPERIENCE_PREVIEW_ENABLED ? [{ code: 'EXPERIENCE_RECORDS', title: '体验记录' }]")
+    expect(mineSource).toContain('buildVenueBookingsUrl()')
+    expect(mineSource).not.toContain('EXPERIENCE_RECORDS')
     expect(recordPageSource).toContain('experienceRecordApi.read(token, target)')
     expect(recordPageSource).not.toContain('startTrial(')
     expect(experienceRecordsHost).toContain('v-if="EXPERIENCE_PREVIEW_ENABLED && shown"')

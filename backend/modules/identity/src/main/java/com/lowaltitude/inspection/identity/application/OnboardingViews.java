@@ -20,9 +20,12 @@ record OpsOrganizationView(
         OffsetDateTime qualificationReviewedAt,
         OffsetDateTime createdAt,
         String creditCode,
-        boolean procurementEnabled
+        boolean procurementEnabled,
+        List<BusinessIdentityView> businessIdentities
 ) {
 }
+
+record BusinessIdentityView(String kind, String status, int version, String reason) { }
 
 record OpsOrganizationPageView(int page, int size, long total, boolean hasMore, List<OpsOrganizationView> items) {
 }

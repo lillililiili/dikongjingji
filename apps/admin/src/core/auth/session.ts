@@ -5,7 +5,7 @@ import { http } from '@/core/http'
 import { ApiRequestError, errorMessage } from '@/core/http/api-error'
 
 import { createAuthApi, type AuthApi, type CurrentAccount } from './auth-api'
-import { hasAnyRole, isAdminRole } from './roles'
+import { effectiveRoles, hasAnyRole, isAdminRole } from './roles'
 import { tokenStore, type TokenStore } from './token-store'
 
 /** 登录成功但账号没有任何运营端角色（比如普通客户账号）。 */
@@ -25,7 +25,7 @@ export function createSessionStore(api: AuthApi, tokens: TokenStore) {
   return defineStore('session', () => {
     const account = ref<CurrentAccount | null>(null)
     const restoreError = ref('')
-    const roles = computed(() => account.value?.roles ?? [])
+    const roles = computed(() => effectiveRoles(account.value))
     const signedIn = computed(() => account.value !== null && tokens.hasLogin())
 
     /** 访问令牌还能用，或者能用刷新令牌续期。 */

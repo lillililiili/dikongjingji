@@ -65,7 +65,7 @@ class ProServiceOpsServiceTest {
     @BeforeEach
     void setUp() {
         when(organizations.findActiveOrganization(PROVIDER)).thenReturn(Optional.of(
-                new IdentityOrganization(PROVIDER, "鹰眼智能巡检", "PROVIDER", null)));
+                new IdentityOrganization(PROVIDER, "鹰眼智能巡检", "PROVIDER", null, false, java.util.Set.of("SERVICE_PROVIDER"))));
         when(mapper.insertService(any(), any(), any())).thenReturn(1);
         when(mapper.updateService(any(), any(), anyInt(), any())).thenReturn(1);
         when(mapper.updateStatus(any(), anyString(), anyInt(), any())).thenReturn(1);
@@ -93,7 +93,7 @@ class ProServiceOpsServiceTest {
     @Test
     void aSuspendedProviderCannotPublish() {
         when(organizations.findActiveOrganization(PROVIDER)).thenReturn(Optional.of(
-                new IdentityOrganization(PROVIDER, "新入驻服务商", "PROVIDER", null, true)));
+                new IdentityOrganization(PROVIDER, "新入驻服务商", "PROVIDER", null, true, java.util.Set.of("SERVICE_PROVIDER"))));
         when(mapper.findService(SERVICE)).thenReturn(row(SERVICE, "UNPUBLISHED", 2));
         when(mapper.findCities(SERVICE)).thenReturn(List.of("370500"));
         when(mapper.findItems(SERVICE)).thenReturn(List.of(new ItemRow("FACET", "PHOTOS", "照片", null),

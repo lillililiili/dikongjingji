@@ -29,7 +29,6 @@ public class CoursePortsConfiguration {
 
     static final String SOURCE = "COURSE";
     /** 能开课的机构类型：服务商（培训机构、商家都是服务商机构）和平台机构。 */
-    static final Set<String> HOST_TYPES = Set.of("PROVIDER", "PLATFORM");
 
     @Bean
     CoursePorts.Payments coursePayments(TradeSourceOrders orders) {
@@ -61,7 +60,7 @@ public class CoursePortsConfiguration {
             @Override
             public boolean canHostCourses(UUID organizationId) {
                 return organizations.findActiveOrganization(organizationId)
-                        .map(found -> HOST_TYPES.contains(found.organizationType()))
+                        .map(found -> "PLATFORM".equals(found.organizationType()) || found.hasBusiness("MERCHANT"))
                         .orElse(false);
             }
 
