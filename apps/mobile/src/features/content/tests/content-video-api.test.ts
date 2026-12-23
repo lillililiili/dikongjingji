@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+import { setMediaApiBase } from '../../../shared/http/business-media'
 import { createContentApi } from '../data/content-api'
 import { createContentVideoApi } from '../data/content-video-api'
 import { CITY, articleCardDto } from './content-fixtures'
@@ -38,6 +39,39 @@ class HttpError extends Error {
 }
 
 describe('content video api', () => {
+  it('uses the same public profile for author cards and videos, including development media', async () => {
+    const file = '5cadec6b-2b35-46d7-bf56-391684c110d3.jpg'
+    const author = {
+      kind: 'USER', organizationId: null, name: '小小工程师', bio: ' 喜欢编程 ',
+      avatarUrl: 'https://media.dev.localhost/ops-media/' + file,
+    }
+    const origin = 'http://127.0.0.1:18428'
+    const expected = { ...author, bio: '喜欢编程', avatarUrl: origin + '/api/v1/dev-media/ops/covers/' + file }
+    setMediaApiBase(origin)
+    try {
+      const request = vi.fn().mockResolvedValueOnce(videoDto({ author }))
+        .mockResolvedValueOnce({ items: [articleCardDto({ kind: 'VIDEO', author })], total: 1, hasMore: false })
+      const video = await createContentVideoApi(request).loadVideo(VIDEO, CITY, null)
+      const page = await createContentApi({ request }).loadAuthorVideos(VIDEO, CITY, 1, 12)
+      expect(video.author).toEqual(expected)
+      expect(page.items[0].author).toEqual(expected)
+    } finally {
+      setMediaApiBase('')
+    }
+  })
+
+  it('drops blank bios, untrusted avatar schemes and profile fields on organization authors', async () => {
+    for (const profile of [
+      { kind: 'USER', organizationId: null, avatarUrl: 'file:///private.png', bio: '  ' },
+      { kind: 'USER', organizationId: null, avatarUrl: null, bio: null },
+      { kind: 'MERCHANT', organizationId: 'org', avatarUrl: 'https://cdn.example/user.jpg', bio: '个人简介' },
+    ]) {
+      const request = vi.fn().mockResolvedValue(videoDto({ author: { ...profile, name: '作者' } }))
+      const video = await createContentVideoApi(request).loadVideo(VIDEO, CITY, null)
+      expect(video.author).toEqual({ kind: profile.kind, organizationId: profile.organizationId, name: '作者' })
+    }
+  })
+
   it('waits for a detail like before refreshing that video on return, even when the write fails', async () => {
     for (const failed of [false, true]) {
       let finish!: () => void

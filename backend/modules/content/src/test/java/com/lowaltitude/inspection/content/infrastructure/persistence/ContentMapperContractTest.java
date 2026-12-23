@@ -31,13 +31,28 @@ class ContentMapperContractTest {
         Map<String, String> statements = statements();
 
         assertThat(statements).hasSize(ContentMapper.class.getDeclaredMethods().length);
-        assertThat(statements).hasSize(8);
+        assertThat(statements).hasSize(10);
         assertThat(statements.values()).allSatisfy(sql -> assertThat(normalized(sql))
                 .startsWith("SELECT")
                 .doesNotContain("${")
                 .doesNotContain("INSERT")
                 .doesNotContain("UPDATE")
                 .doesNotContain("DELETE"));
+    }
+
+    @Test
+    void authorVideosUseTheInternalAccountOfAVisibleVideoAndExposeOnlyCardColumns() {
+        for (String method : List.of("countAuthorVideos", "findAuthorVideos")) {
+            assertThat(normalized(sql(method))).contains(
+                    "JOIN content_article source ON source.author_account_id = a.author_account_id",
+                    "source.id = #{videoId}", "source.author_kind = 'USER'", "source.kind = 'VIDEO'",
+                    "source.city_code = #{cityCode}", "source.status = 'PUBLISHED'", "source.published_at <= #{now}",
+                    "source.deleted_at IS NULL", "a.author_kind = 'USER'", "a.deleted_at IS NULL",
+                    normalized(ContentVideoMapper.VISIBLE_VIDEO));
+        }
+        assertThat(sql("findAuthorVideos")).startsWith(ContentMapper.ARTICLE_COLUMNS);
+        assertThat(normalized(sql("findAuthorVideos")))
+                .endsWith("ORDER BY a.published_at DESC, a.id DESC LIMIT #{limit} OFFSET #{offset}");
     }
 
     @Test

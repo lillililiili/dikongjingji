@@ -282,6 +282,7 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
       '../../application/video-view': videoView,
       '../../data/content-linked-apis': { contentLinkedApis: {} },
       '../../navigation/content-routes': contentRoutes,
+      '../shared/AuthorAvatar.vue': {},
       './VideoShareSheet.vue': {},
     }
 
@@ -656,6 +657,7 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
       '../../data/content-api-client': { contentApi: { loadArticle } },
       '../../data/content-linked-apis': { contentLinkedApis: {} },
       '../../navigation/content-routes': contentRoutes,
+      '../shared/AuthorAvatar.vue': {},
       './KnowledgeEngagement.vue': {},
     }
     let exposed: { refresh?: () => Promise<void> } = {}

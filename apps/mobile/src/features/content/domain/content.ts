@@ -2,7 +2,7 @@
 
 export type ContentArticleKind = 'KNOWLEDGE' | 'VIDEO'
 
-// USER：用户自己发的视频（1.6.0，先审后发），没有机构，不能关注、没有主页。
+// USER：用户投稿，先审后发。视频可进同城作品主页，没有机构，不能关注。
 export type ContentAuthorKind = 'PROVIDER' | 'MERCHANT' | 'PLATFORM' | 'USER'
 
 // The content channels of the server.
@@ -27,6 +27,8 @@ export interface ContentAuthor {
   // The provider's or merchant's organization; null for the platform and for users.
   organizationId: string | null
   name: string
+  avatarUrl?: string
+  bio?: string
 }
 
 export type ContentVideoOrientation = 'PORTRAIT' | 'LANDSCAPE'

@@ -33,6 +33,16 @@ public final class ContentController {
         return service.feed(cityCode, channel, keyword, page, size, leadArticleId);
     }
 
+    @GetMapping("/api/v1/content/videos/{videoId}/author-videos")
+    public ContentFeedView authorVideos(
+            @PathVariable UUID videoId,
+            @RequestParam(required = false) String cityCode,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return service.authorVideos(videoId, cityCode, page, size);
+    }
+
     @GetMapping("/api/v1/content/articles/{articleId}")
     public ContentArticleView article(@PathVariable UUID articleId, @RequestParam(required = false) String cityCode) {
         return service.article(articleId, cityCode);

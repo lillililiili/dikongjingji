@@ -29,6 +29,7 @@ import {
 } from '../application/video-view'
 import type { ContentFeedPage } from '../domain/content'
 import * as contentRoutes from '../navigation/content-routes'
+import avatarSource from '../presentation/shared/AuthorAvatar.vue?raw'
 import videoFeedSource from '../presentation/video/ContentVideoFeedPage.vue?raw'
 import videoDetailSource from '../presentation/video/ContentVideoPage.vue?raw'
 import commentSheetSource from '../presentation/video/VideoCommentSheet.vue?raw'
@@ -54,7 +55,33 @@ function refView(overrides: Partial<ContentRefView> = {}): ContentRefView {
   }
 }
 
+function compileAvatar() {
+  const { descriptor } = parse(avatarSource, { filename: 'AuthorAvatar.vue' })
+  const script = compileScript(descriptor, {
+    id: 'author-avatar', inlineTemplate: true,
+    templateOptions: { compilerOptions: { isCustomElement: () => true } },
+  })
+  const js = transpileModule(script.content, {
+    compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+  }).outputText
+  const deps: Record<string, unknown> = { vue: Vue, '../../application/content-view': contentView }
+  const mod = { exports: {} as { default: { setup: (props: unknown, ctx: unknown) => (ctx: unknown, cache: unknown[]) => Vue.VNode } } }
+  new Function('module', 'exports', 'require', js)(mod, mod.exports, (id: string) => deps[id])
+  return mod.exports
+}
+
 describe('video view', () => {
+  it('shows a round author photo, falls back on error, and retries on the next video with a different URL', () => {
+    const props = { author: { name: '小小工程师', avatarUrl: 'https://cdn.example/one.jpg' } }
+    const render = compileAvatar().default.setup(props, { expose: () => undefined })
+    const child = () => (render(props, []).children as Vue.VNode[])[0]
+    expect(child().props).toMatchObject({ src: props.author.avatarUrl, mode: 'aspectFill' })
+    child().props?.onError()
+    expect(child().children).toBe('小')
+    props.author = { name: '贝贝', avatarUrl: 'https://cdn.example/two.jpg' }
+    expect(child().props?.src).toBe(props.author.avatarUrl)
+  })
+
   it('prints durations, the player clock and counts as the boards do', () => {
     expect(formatVideoDuration(192)).toBe('3:12')
     expect(formatVideoDuration(58)).toBe('0:58')
@@ -297,6 +324,7 @@ describe('video view', () => {
       '../../application/video-view': videoViewMod,
       '../../data/content-linked-apis': { contentLinkedApis: {} },
       '../../navigation/content-routes': contentRoutes,
+      '../shared/AuthorAvatar.vue': compileAvatar(),
       './VideoShareSheet.vue': { default: stubComponent('VideoShareSheet') },
     }
     const scriptMod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }

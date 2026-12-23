@@ -719,6 +719,13 @@
       }
     },
     {
+      "path": "pages/content/author",
+      "style": {
+        "navigationBarTitleText": "作者主页",
+        "navigationStyle": "custom"
+      }
+    },
+    {
       "path": "pages/content/publish",
       "style": {
         "navigationBarTitleText": "发布视频",

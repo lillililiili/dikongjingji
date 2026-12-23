@@ -11,7 +11,7 @@ import AppHeadBacking from '@/shared/ui/AppHeadBacking.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { resolveContentRefs, type ContentRefView } from '../../application/content-refs'
-import { AUTHOR_AVATAR_COLORS, articleMetaLine, authorInitial } from '../../application/content-view'
+import { AUTHOR_AVATAR_COLORS, articleMetaLine } from '../../application/content-view'
 import {
   createVideoSeekController,
   formatPlayerClock,
@@ -24,7 +24,8 @@ import {
 import { contentLinkedApis } from '../../data/content-linked-apis'
 import type { ContentVideoApi } from '../../data/content-video-api'
 import type { ContentVideo } from '../../domain/content'
-import { buildContentVideoUrl, contentAuthorHome } from '../../navigation/content-routes'
+import { buildContentVideoUrl, videoAuthorHome } from '../../navigation/content-routes'
+import AuthorAvatar from '../shared/AuthorAvatar.vue'
 import VideoShareSheet from './VideoShareSheet.vue'
 import type { VideoShareTarget } from './video-share-runtime'
 
@@ -76,7 +77,7 @@ let seekingUntil = 0
 const video = computed(() => (state.value.kind === 'ready' ? state.value.video : null))
 const source = computed(() => (video.value ? video.value.playUrl : null))
 const poster = computed(() => (video.value ? video.value.coverImage : null))
-const home = computed(() => (video.value ? contentAuthorHome(video.value.author, props.cityCode) : { kind: 'NONE' as const }))
+const home = computed(() => (video.value ? videoAuthorHome(video.value, props.cityCode) : { kind: 'NONE' as const }))
 const homeLabel = computed(() => (video.value?.author.kind === 'MERCHANT' ? '进店' : '主页'))
 const routeCity = ref<{ code: string; name: string } | null>(null)
 const resolvedCity = computed(() => {
@@ -387,13 +388,13 @@ defineExpose({ refresh })
 
       <view class="video__main">
         <text class="video__title" role="heading" aria-level="1" data-testid="content-video-title">{{ video.title }}</text>
-        <view class="video__author" data-testid="content-video-author">
-          <text
+        <view class="video__author" data-testid="content-video-author" @click="openHome">
+          <AuthorAvatar
             class="video__author-badge"
             data-testid="content-video-author-avatar"
+            :author="video.author"
             :style="{ background: AUTHOR_AVATAR_COLORS[video.author.kind] }"
-            aria-hidden="true"
-          >{{ authorInitial(video.author.name) }}</text>
+          />
           <view class="video__author-copy">
             <view class="video__author-line">
               <text class="video__author-name">{{ video.author.name }}</text>
@@ -405,7 +406,7 @@ defineExpose({ refresh })
               <text v-if="video.sample" class="video__sample" data-testid="content-sample">示例</text>
             </view>
           </view>
-          <button v-if="home.kind !== 'NONE'" class="video__home" data-testid="content-video-home" @click="openHome">{{ homeLabel }}</button>
+          <button v-if="home.kind !== 'NONE'" class="video__home" data-testid="content-video-home" @click.stop="openHome">{{ homeLabel }}</button>
         </view>
         <text v-if="video.caption" class="video__caption" data-testid="content-video-caption">{{ video.caption }}</text>
         <text v-if="video.tags.length" class="video__tags">{{ formatVideoTags(video.tags) }}</text>

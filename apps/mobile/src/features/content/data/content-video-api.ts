@@ -11,7 +11,7 @@ import {
   type ContentVideoOrientation,
   type ContentVideoPage,
 } from '../domain/content'
-import { toAuthor, toImage, toRefs } from './content-api'
+import { toAuthor, toImage, toRefs, type AuthorDto } from './content-api'
 
 // contracts/openapi-content.yaml 1.2.0: video detail, the vertical stream, likes, follows and
 // comments; 1.5.0 share codes. Reads work without a login and say more with one; writes need one.
@@ -24,7 +24,6 @@ type VideoRequest = <T>(input: {
 }) => Promise<T>
 
 interface MediaDto { url: string; alt: string }
-interface AuthorDto { kind: 'PROVIDER' | 'MERCHANT' | 'PLATFORM' | 'USER'; organizationId: string | null; name: string }
 
 interface VideoDto {
   videoId: string

@@ -1,8 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Content API"
-  version: "2.1.0"
+  version: "2.2.0"
   description: |-
+    2.2.0（2026-12-23）用户视频作者主页按入口视频和城市读取同一作者的公开作品。保留打码署名，不公开账号。
+
     2.1.0（2026-12-17）用户视频可异步转码，预览和封面仅上传本人可取，显式保存后沿用投稿与审核。
 
     2.0.0（2026-12-17）撤下专题详情。发现列表为旧客户端保留空数组 topics。
@@ -25,7 +27,7 @@ info:
     - GET /api/v1/content/video-submissions/mine “我的发布”：待审核、已发布、没通过（带原因）、被平台下线；新投的在前。
       DELETE /api/v1/content/video-submissions/{submissionId} 删掉自己的一条，已发布的随之下线。
     - 平台运营在运营端审核（contracts/openapi-ops-video-review.yaml）。通过前视频不出现在 App 上；通过后是一条普通视频，
-      作者类型 USER（没有机构，不能关注，没有主页），署名是投稿人打码后的显示名。
+      作者类型 USER（没有机构，不能关注，2.2.0 起可从视频进入同城作品主页），署名是投稿人打码后的显示名。
 
     1.5.0（2026-12-14）：视频分享口令（淘宝式分享）。PUT /api/v1/content/videos/{videoId}/share-code 取这条视频的口令
     （第一次取时生成 8 位字母数字，之后固定不变；不登录也能取），App 把它写进分享文字“¥口令¥”。
@@ -355,6 +357,32 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           description: "不存在、没有发布、不在这个城市，或不是视频（COMMON_NOT_FOUND）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/content/videos/{videoId}/author-videos:
+    get:
+      operationId: "getContentAuthorVideos"
+      summary: "用户视频作者主页"
+      description: "通过本城可见的用户视频定位作者。只返回该账号在本城已发布且仍可见的视频，按发布时间和作品 ID 倒序分页。作者保持投稿时的打码署名，账号不返回。"
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/VideoId"
+        - $ref: "#/components/parameters/CityCode"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: "一页视频作品，channel 固定为 VIDEO"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContentFeed"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: "入口视频在本城不可见或作者不是用户（COMMON_NOT_FOUND）"
           content:
             application/json:
               schema:
@@ -1050,7 +1078,7 @@ components:
         - "MERCHANT"
         - "PLATFORM"
         - "USER"
-      description: "作者：PROVIDER 服务商（“主页”进服务商主页 /api/v1/providers/{organizationId}）；MERCHANT 商家（没有商家主页，走提示；内容一律标“广告”）；PLATFORM 平台或城市运营（没有机构，没有主页）；USER 用户发布、审核通过的视频或知识（没有机构，没有主页，名字打码，知识投稿见 openapi-knowledge-submission.yaml）。"
+      description: "作者：PROVIDER 服务商（“主页”进服务商主页 /api/v1/providers/{organizationId}）；MERCHANT 商家（没有商家主页，走提示；内容一律标“广告”）；PLATFORM 平台或城市运营（没有机构，没有主页）；USER 用户发布、审核通过的视频或知识（没有机构，名字打码，从视频可查看作者的同城公开作品，知识投稿见 openapi-knowledge-submission.yaml）。"
     ContentFeedChannel:
       type: "string"
       enum:

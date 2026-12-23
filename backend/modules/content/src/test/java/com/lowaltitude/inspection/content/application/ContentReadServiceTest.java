@@ -109,6 +109,35 @@ class ContentReadServiceTest {
         assertInvalid(() -> service.feed(DONGYING, null, 1, 51));
     }
 
+    @Test
+    void authorPageNeverMergesMaskedNamesOrReturnsPrivateOrOtherCityWorks() {
+        UUID owner = UUID.randomUUID();
+        var source = mapper.userVideo(owner, DONGYING, 2);
+        var newer = mapper.userVideo(owner, DONGYING, 1);
+        mapper.userVideo(UUID.randomUUID(), DONGYING, 1);
+        mapper.userVideo(owner, JINAN, 1);
+        mapper.userVideo(owner, DONGYING, -1);
+        mapper.status(mapper.userVideo(owner, DONGYING, 2), "OFFLINE");
+        mapper.status(mapper.userVideo(owner, DONGYING, 2), "DRAFT");
+
+        ContentFeedView first = service.authorVideos(source.id(), DONGYING, 1, 1);
+        assertThat(first.total()).isEqualTo(2);
+        assertThat(first.hasMore()).isTrue();
+        assertThat(first.items()).extracting(ContentArticleCardView::articleId).containsExactly(newer.id());
+        assertThat(first.items().get(0).author()).isEqualTo(new ContentAuthorView(ContentAuthorKind.USER, null, "夏**"));
+        assertThat(service.authorVideos(source.id(), DONGYING, 2, 1).items())
+                .extracting(ContentArticleCardView::articleId).containsExactly(source.id());
+        assertInvalid(() -> service.authorVideos(source.id(), DONGYING, 0, 1));
+        assertInvalid(() -> service.authorVideos(source.id(), DONGYING, 1, 51));
+        assertThatThrownBy(() -> service.authorVideos(source.id(), JINAN, 1, 12))
+                .isInstanceOf(ContentNotFoundException.class);
+        assertThatThrownBy(() -> service.authorVideos(dogCase.id(), DONGYING, 1, 12))
+                .isInstanceOf(ContentNotFoundException.class);
+        mapper.status(source, "OFFLINE");
+        assertThatThrownBy(() -> service.authorVideos(source.id(), DONGYING, 1, 12))
+                .isInstanceOf(ContentNotFoundException.class);
+    }
+
     // 1.2.0：推荐频道图文和视频按发布时间混排，视频卡片带时长和方向；视频频道按运营排序再按发布时间。
     @Test
     void videosMixIntoTheRecommendFeedAndHaveTheirOwnChannelInOperatorOrder() {
@@ -336,6 +365,7 @@ class ContentReadServiceTest {
         final List<UUID> refArticles = new ArrayList<>();
         final List<RefRow> refs = new ArrayList<>();
         final java.util.Map<UUID, Integer> ranks = new java.util.HashMap<>();
+        final java.util.Map<UUID, UUID> owners = new java.util.HashMap<>();
         int askedLimit;
         int videoPagesAsked;
 
@@ -357,6 +387,25 @@ class ContentReadServiceTest {
             statuses.add("PUBLISHED");
             ranks.put(row.id(), rank);
             return row;
+        }
+
+        ArticleRow userVideo(UUID owner, String city, int daysAgo) {
+            var row = video("课堂视频", "USER", null, "夏**", false, city, daysAgo, 20, "PORTRAIT", 0);
+            owners.put(row.id(), owner);
+            return row;
+        }
+
+        @Override
+        public long countAuthorVideos(UUID videoId, String cityCode, OffsetDateTime now) {
+            return findAuthorVideos(videoId, cityCode, now, Integer.MAX_VALUE, 0).size();
+        }
+
+        @Override
+        public List<ArticleRow> findAuthorVideos(UUID videoId, String cityCode, OffsetDateTime now, int limit, long offset) {
+            var visible = feed(cityCode, "VIDEO", null, now);
+            UUID owner = owners.get(videoId);
+            if (owner == null || visible.stream().noneMatch(row -> row.id().equals(videoId))) return List.of();
+            return visible.stream().filter(row -> owner.equals(owners.get(row.id()))).skip(offset).limit(limit).toList();
         }
 
         void rank(ArticleRow row, int rank) {

@@ -161,6 +161,7 @@ public class SecurityConfiguration {
                                 // 点赞、关注、发评论、举报和隐藏评论走下面的 authenticated()。
                                 "/api/v1/content/videos",
                                 "/api/v1/content/videos/*",
+                                "/api/v1/content/videos/*/author-videos",
                                 "/api/v1/content/videos/*/comments",
                                 // 1.5.0 用分享口令找视频。
                                 "/api/v1/content/share-codes/*").permitAll()

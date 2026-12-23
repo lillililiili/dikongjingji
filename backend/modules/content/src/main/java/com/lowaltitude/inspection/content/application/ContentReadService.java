@@ -97,6 +97,25 @@ public class ContentReadService {
         return new ContentFeedView(channel, city, page, size, total, (long) page * size < total, List.of(), items);
     }
 
+    @Transactional(readOnly = true)
+    public ContentFeedView authorVideos(UUID videoId, String cityCode, int page, int size) {
+        String city = requireCity(cityCode);
+        if (videoId == null || page < 1 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new IllegalArgumentException("video or page is invalid");
+        }
+        OffsetDateTime now = now();
+        long total = mapper.countAuthorVideos(videoId, city, now);
+        // 合法的入口本身就是一件作品。下线、跨城和非用户视频统一按不可见处理。
+        if (total == 0) {
+            throw new ContentNotFoundException();
+        }
+        long offset = (long) (page - 1) * size;
+        List<ContentArticleCardView> items = mapper.findAuthorVideos(videoId, city, now, size, offset)
+                .stream().map(ContentReadService::card).toList();
+        return new ContentFeedView(ContentFeedChannel.VIDEO, city, page, size, total, offset + size < total,
+                List.of(), items);
+    }
+
     private static String searchTerm(String keyword) {
         if (keyword == null) return null;
         String trimmed = keyword.strip();

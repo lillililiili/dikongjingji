@@ -555,6 +555,16 @@ class ContentOpsServiceTest {
         }
 
         @Override
+        public long countAuthorVideos(UUID videoId, String cityCode, OffsetDateTime now) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<ArticleRow> findAuthorVideos(UUID videoId, String cityCode, OffsetDateTime now, int limit, long offset) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public List<ArticleRow> findFeedPage(String cityCode, String kind, String keyword, OffsetDateTime now,
                                              int limit, int offset) {
             throw new UnsupportedOperationException();

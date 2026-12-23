@@ -10,7 +10,7 @@ import {
 } from '../application/video-publish'
 import { VideoPreparationSession } from '../application/video-preparation'
 import { createVideoSubmissionApi } from '../data/video-submission-api'
-import { contentAuthorHome } from '../navigation/content-routes'
+import { contentAuthorHome, videoAuthorHome } from '../navigation/content-routes'
 import { hasPicture } from '../presentation/publish/video-frame'
 import { normalizeInspectionReturnUrl } from '../../inspection/navigation/inspection-routes'
 import discoverSource from '../presentation/discover/ContentDiscoverPage.vue?raw'
@@ -116,8 +116,20 @@ describe('用户发布视频（contract 1.7.0，先审后发）', () => {
     expect(request).toHaveBeenNthCalledWith(3, expect.objectContaining({ method: 'DELETE', url: '/api/v1/content/video-submissions/s1' }))
   })
 
-  it('treats user authors as having no page, and wires the pages and the 发布 button', () => {
-    expect(contentAuthorHome({ kind: 'USER', organizationId: null, name: '王**' }, '370500')).toEqual({ kind: 'NONE' })
+  it('opens the public author page by video and city, never by masked name or account', () => {
+    const author = { kind: 'USER' as const, organizationId: null, name: '夏**' }
+    expect(videoAuthorHome({ author, videoId: KEY }, '370100')).toEqual({
+      kind: 'PAGE', url: `/pages/content/author?videoId=${KEY}&cityCode=370100`,
+    })
+    expect(contentAuthorHome(author, '370100')).toEqual({ kind: 'NONE' })
+    expect(pagesJson).toContain('"path": "pages/content/author"')
+    for (const kind of ['PROVIDER', 'MERCHANT', 'PLATFORM'] as const) {
+      const other = { kind, organizationId: kind === 'PLATFORM' ? null : 'org1', name: '示例' }
+      expect(videoAuthorHome({ author: other, videoId: KEY }, '370100')).toEqual(contentAuthorHome(other, '370100'))
+    }
+  })
+
+  it('wires the pages and the 发布 button', () => {
     expect(normalizeInspectionReturnUrl('/pages/content/publish')).toBe('/pages/content/publish')
     expect(normalizeInspectionReturnUrl('/pages/content/my-videos')).toBe('/pages/content/my-videos')
     expect(pagesJson).toContain('"path": "pages/content/publish"')

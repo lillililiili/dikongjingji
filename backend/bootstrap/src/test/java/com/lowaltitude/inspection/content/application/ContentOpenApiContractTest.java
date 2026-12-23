@@ -99,7 +99,7 @@ class ContentOpenApiContractTest {
     void contractIsVersionTwoAndEveryRouteSaysWhoMayCallIt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("2.1.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("2.2.0");
         assertThat(root).doesNotContainKey("security");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .containsEntry("type", "http").containsEntry("scheme", "bearer");
@@ -113,6 +113,7 @@ class ContentOpenApiContractTest {
                 "GET /api/v1/content/related",
                 "GET /api/v1/content/videos",
                 "GET /api/v1/content/videos/{videoId}",
+                "GET /api/v1/content/videos/{videoId}/author-videos",
                 "PUT /api/v1/content/videos/{videoId}/like",
                 "DELETE /api/v1/content/videos/{videoId}/like",
                 "GET /api/v1/content/videos/{videoId}/comments",

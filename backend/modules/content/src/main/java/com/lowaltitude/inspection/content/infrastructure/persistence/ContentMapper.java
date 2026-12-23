@@ -90,6 +90,28 @@ public interface ContentMapper {
             @Param("offset") int offset
     );
 
+    // 入口视频和每条作品都必须仍在本城公开。打码名可能重名，账号只在数据库内用于关联。
+    String AUTHOR_VIDEOS = """
+            JOIN content_article source ON source.author_account_id = a.author_account_id
+            WHERE source.id = #{videoId}
+              AND source.author_kind = 'USER' AND source.kind = 'VIDEO'
+              AND source.city_code = #{cityCode} AND source.status = 'PUBLISHED'
+              AND source.published_at <= #{now} AND source.deleted_at IS NULL
+              AND a.author_kind = 'USER' AND a.deleted_at IS NULL
+            """ + " AND " + ContentVideoMapper.VISIBLE_VIDEO;
+
+    @Select("SELECT count(*) FROM content_article a " + AUTHOR_VIDEOS)
+    long countAuthorVideos(@Param("videoId") UUID videoId, @Param("cityCode") String cityCode,
+                           @Param("now") OffsetDateTime now);
+
+    @Select(ARTICLE_COLUMNS + AUTHOR_VIDEOS + """
+            ORDER BY a.published_at DESC, a.id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            """)
+    List<ArticleRow> findAuthorVideos(@Param("videoId") UUID videoId, @Param("cityCode") String cityCode,
+                                      @Param("now") OffsetDateTime now, @Param("limit") int limit,
+                                      @Param("offset") long offset);
+
     /** 图文详情：视频不算，视频有自己的详情。 */
     @Select(ARTICLE_COLUMNS + "WHERE a.id = #{articleId} AND " + VISIBLE + NOT_VIDEO)
     ArticleRow findArticle(

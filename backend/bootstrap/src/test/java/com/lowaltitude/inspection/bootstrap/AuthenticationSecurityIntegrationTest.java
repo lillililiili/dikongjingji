@@ -599,6 +599,9 @@ class AuthenticationSecurityIntegrationTest {
         mockMvc.perform(get("/api/v1/content/feed?cityCode=370500&channel=VIDEO").param("keyword", "巡检"))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/v1/content/articles/{id}?cityCode=370500", article)).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/content/videos/{id}/author-videos?cityCode=370500&page=2&size=12", article))
+                .andExpect(status().isOk());
+        org.mockito.Mockito.verify(content).authorVideos(article, "370500", 2, 12);
         mockMvc.perform(get("/api/v1/content/articles/{id}/engagement?cityCode=370500", article))
                 .andExpect(status().isOk());
         // R6-3 相关内容。
@@ -612,6 +615,7 @@ class AuthenticationSecurityIntegrationTest {
 
         for (var request : List.of(
                 post("/api/v1/content/feed"),
+                post("/api/v1/content/videos/" + article + "/author-videos"),
                 post("/api/v1/content/related"),
                 put("/api/v1/content/articles/" + article),
                 put("/api/v1/content/articles/" + article + "/read"),

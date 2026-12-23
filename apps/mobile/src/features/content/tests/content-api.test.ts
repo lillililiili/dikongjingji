@@ -17,6 +17,16 @@ function fakeHttp(body: unknown) {
 }
 
 describe('content API', () => {
+  it('loads only the author video endpoint and maps its public cards', async () => {
+    const card = articleCardDto({ kind: 'VIDEO', author: { kind: 'USER', organizationId: null, name: '夏**' } })
+    const http = fakeHttp({ total: 13, hasMore: false, items: [card] })
+    const page = await createContentApi(http.client).loadAuthorVideos('source/1', CITY, 2, 12)
+    expect(http.urls).toEqual([`/api/v1/content/videos/source%2F1/author-videos?cityCode=${CITY}&page=2&size=12`])
+    expect(page.total).toBe(13)
+    expect(page.hasMore).toBe(false)
+    expect(page.items[0].author).toEqual({ kind: 'USER', organizationId: null, name: '夏**' })
+  })
+
   it('passes the original lead when fetching further knowledge pages', async () => {
     const http = fakeHttp({ total: 0, hasMore: false, items: [] })
     const id = 'f3000000-0000-4000-8000-000000000003'

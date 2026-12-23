@@ -116,6 +116,79 @@ async function commentByApi(request: APIRequestContext, session: Session, videoI
   return (await response.json()).commentId as string
 }
 
+test('CVD-010 用户视频的头像和昵称进入同城作者主页，区分同名用户，作品下线后不再展示', async ({ page, request }) => {
+  test.skip(!databaseAvailable(), '需要隔离测试库')
+  const ids = Array.from({ length: 5 }, () => randomUUID())
+  const [source, other] = ids
+  const values = ids.map((id, i) => `('${id}'::uuid, '${i === 2 ? MERCHANT : BUYER}',
+    '${i === 3 ? '370100' : CITY}', '${i === 4 ? 'OFFLINE' : 'PUBLISHED'}', ${i})`)
+  psql(`INSERT INTO content_article (id, kind, title, author_kind, author_account_id, author_name, city_code,
+      status, published_at, video_duration_seconds, video_orientation, video_caption)
+    SELECT v.id, 'VIDEO', '课堂作品' || v.n, 'USER', u.id, '夏**', v.city, v.status,
+      now() - v.n * interval '1 minute', 30, 'PORTRAIT', '课堂作品介绍'
+    FROM (VALUES ${values.join(',')}) v(id, login, city, status, n)
+    JOIN identity_user u ON u.login_name = v.login`)
+  try {
+    const endpoint = `${API}/api/v1/content/videos/${source}/author-videos`
+    const response = await request.get(endpoint + '?cityCode=' + CITY)
+    expect(response.status()).toBe(200)
+    const body = await response.json()
+    expect(body.items.map((item: { articleId: string }) => item.articleId)).toEqual([source, other])
+    expect(JSON.stringify(body)).not.toContain('accountId')
+    expect((await request.get(endpoint + '?cityCode=370100')).status()).toBe(404)
+    await page.goto(`/#/pages/content/video-feed?cityCode=${CITY}&videoId=${source}`)
+    for (const entry of ['video-feed-author', 'video-feed-author-name']) {
+      await page.getByTestId(entry).click()
+      await expect(page.getByTestId('video-author-name')).toHaveText('夏**')
+      await expect(page.locator('[data-testid^="video-author-work-"]')).toHaveCount(2)
+      await page.getByTestId('discover-video-' + other).click()
+      await expect(page.getByTestId('content-video-title')).toHaveText('课堂作品1')
+      await page.getByTestId('content-video-back').click()
+      await page.getByTestId('video-author-back').click()
+      await expect(page.getByTestId('video-feed-author-name')).toContainText('夏**')
+    }
+    psql(`UPDATE content_article SET status = 'OFFLINE' WHERE id = '${source}'`)
+    await page.getByTestId('video-feed-author').click()
+    await expect(page.getByTestId('video-author-missing')).toBeVisible()
+  } finally {
+    psql(`DELETE FROM content_article WHERE id IN ('${ids.join("','")}')`)
+  }
+})
+
+test('CVD-011 横版按原比例播放，切换视频时右栏固定，全屏退出后保留进度', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await openFeed(page, ROBOT)
+  const video = page.getByTestId('video-feed-player').locator('video')
+  const expand = page.getByTestId('video-feed-fullscreen')
+  const side = feed(page).locator('.feed__side')
+  await expect(expand).toBeVisible()
+  await expect(page.getByTestId('video-feed-entry')).toBeVisible()
+  await expect(video).toHaveCSS('object-fit', 'contain')
+  const frame = await video.boundingBox()
+  const button = await expand.boundingBox()
+  const info = await feed(page).locator('.feed__info').boundingBox()
+  if (!frame || !button || !info) throw new Error('横屏画面或观看入口不可见')
+  expect(frame.y + frame.height).toBeLessThanOrEqual(button.y)
+  expect(button.y + button.height).toBeLessThanOrEqual(info.y)
+  const initial = await side.boundingBox()
+  await swipeVideo(page, 'up')
+  await expect(feed(page)).toHaveAttribute('data-video', DOG)
+  await expect(expand).toHaveCount(0)
+  expect(await side.boundingBox()).toEqual(initial)
+  await swipeVideo(page, 'down')
+  await expect(feed(page)).toHaveAttribute('data-video', ROBOT)
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThan(1)
+  await video.evaluate((v: HTMLVideoElement) => { v.pause(); v.currentTime = 2 })
+  await expand.click()
+  await expect(video).toHaveJSProperty('controls', true)
+  await page.getByTestId('video-feed-exit-fullscreen').click()
+  await expect(expand).toBeVisible()
+  await expect(video).toHaveJSProperty('controls', false)
+  await expect(video).toHaveJSProperty('paused', true)
+  expect(await video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(2, 1)
+  expect(await side.boundingBox()).toEqual(initial)
+})
+
 test.describe('发现页视频', () => {
   test.describe.configure({ mode: 'serial' })
 

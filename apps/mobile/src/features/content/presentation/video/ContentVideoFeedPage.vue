@@ -38,7 +38,6 @@ import {
   formatVideoCount,
   formatVideoTags,
   isVideoCaptionOverflow,
-  nameInitial,
   stepVideoSeekTarget,
   videoEntry,
   videoFeedMediaFit,
@@ -49,8 +48,9 @@ import {
 import { contentLinkedApis } from '../../data/content-linked-apis'
 import type { ContentVideoApi } from '../../data/content-video-api'
 import type { ContentVideo, ContentVideoFeed } from '../../domain/content'
-import { buildContentVideoUrl, contentAuthorHome } from '../../navigation/content-routes'
+import { buildContentVideoUrl, videoAuthorHome } from '../../navigation/content-routes'
 import { buildDiscoverSearchUrl } from '../../../search/navigation/search-routes'
+import AuthorAvatar from '../shared/AuthorAvatar.vue'
 import type { InlineCommand } from './android-feed-video'
 import VideoCommentSheet from './VideoCommentSheet.vue'
 import VideoShareSheet from './VideoShareSheet.vue'
@@ -339,7 +339,7 @@ const seekController = createVideoSeekController({
 function openAuthor(): void {
   const video = current.value
   if (!video) return
-  const home = contentAuthorHome(video.author, props.cityCode)
+  const home = videoAuthorHome(video, props.cityCode)
   if (home.kind === 'PAGE') emit('open', home.url)
   else if (home.kind === 'NOTICE') notify(home.message)
 }
@@ -578,7 +578,7 @@ export default renderer
             data-testid="video-feed-author"
             @click="openAuthor"
           >
-            {{ nameInitial(current.author.name) }}
+            <AuthorAvatar class="feed__author-avatar" :author="current.author" />
           </button>
           <button
             v-if="canFollow"
@@ -1002,6 +1002,14 @@ button::after {
   font-size: 18px;
   font-weight: 700;
   text-align: center;
+}
+
+.feed__author-avatar {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
 }
 
 .feed__follow {

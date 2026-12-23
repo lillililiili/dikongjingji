@@ -24,10 +24,12 @@ interface MediaDto {
   alt: string
 }
 
-interface AuthorDto {
+export interface AuthorDto {
   kind: ContentAuthorKind
   organizationId: string | null
   name: string
+  avatarUrl?: string | null
+  bio?: string | null
 }
 
 interface VideoSummaryDto {
@@ -85,6 +87,7 @@ interface RelatedDto {
 }
 
 export interface ContentApi {
+  loadAuthorVideos(videoId: string, cityCode: string, page: number, size: number): Promise<ContentFeedPage>
   loadFeed(channel: ContentFeedChannel, cityCode: string, page: number, size: number,
     keyword?: string, leadArticleId?: string): Promise<ContentFeedPage>
   loadArticle(articleId: string, cityCode: string): Promise<ContentArticle>
@@ -114,7 +117,14 @@ export function toVideoSummary(dto: VideoSummaryDto | null | undefined): Content
 export function toAuthor(dto: AuthorDto): ContentAuthor {
   // A provider or merchant without its organization cannot open a page or a conversation.
   const organizationId = dto.kind === 'PLATFORM' || dto.kind === 'USER' ? null : dto.organizationId?.trim() || null
-  return { kind: dto.kind, organizationId, name: dto.name.trim() }
+  const author: ContentAuthor = { kind: dto.kind, organizationId, name: dto.name.trim() }
+  if (dto.kind === 'USER') {
+    const avatarUrl = resolveBusinessMediaUrl(dto.avatarUrl)
+    const bio = dto.bio?.trim()
+    if (avatarUrl) author.avatarUrl = avatarUrl
+    if (bio) author.bio = bio
+  }
+  return author
 }
 
 export function toContentArticleCard(dto: ArticleCardDto): ContentArticleCard {
@@ -175,6 +185,14 @@ function query(parameters: Record<string, string | number>): string {
 
 export function createContentApi(http: PublicApiHttpClient): ContentApi {
   return {
+    async loadAuthorVideos(videoId, cityCode, page, size) {
+      const dto = await http.request<FeedDto>({
+        method: 'GET',
+        url: `/api/v1/content/videos/${encodeURIComponent(videoId)}/author-videos?${query({ cityCode, page, size })}`,
+      })
+      return { total: dto.total, hasMore: dto.hasMore, items: dto.items.map(toContentArticleCard) }
+    },
+
     async loadFeed(channel, cityCode, page, size, keyword, leadArticleId) {
       const params = { cityCode, channel, page, size, ...(keyword ? { keyword } : {}), ...(leadArticleId ? { leadArticleId } : {}) }
       const dto = await http.request<FeedDto>({

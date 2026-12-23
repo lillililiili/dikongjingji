@@ -5,11 +5,12 @@ import { MALL_PREVIEW_ENABLED } from '../../mall/application/mall-preview'
 import { buildMallMerchantUrl, buildMallProductUrl } from '../../mall/navigation/mall-routes'
 import { buildProServiceDetailUrl, buildProviderPageUrl } from '../../proservice/navigation/proservice-routes'
 
-import type { ContentAuthor, ContentRefType, ContentVideoFeed } from '../domain/content'
+import type { ContentAuthor, ContentRefType, ContentVideo, ContentVideoFeed } from '../domain/content'
 
 export const CONTENT_ARTICLE_PATH = '/pages/content/article'
 // 1.2.0: a video's detail (board ContentVideo) and the vertical stream (board VideoFeed).
 export const CONTENT_VIDEO_PATH = '/pages/content/video'
+export const CONTENT_VIDEO_AUTHOR_PATH = '/pages/content/author'
 export const CONTENT_VIDEO_FEED_PATH = '/pages/content/video-feed'
 
 // Only the stable id and the city travel; the page reads the article again.
@@ -86,6 +87,15 @@ export type ContentAuthorHome =
   | { kind: 'PAGE'; url: string }
   | { kind: 'NOTICE'; message: string }
   | { kind: 'NONE' }
+
+export function videoAuthorHome(video: Pick<ContentVideo, 'videoId' | 'author'>, cityCode: string): ContentAuthorHome {
+  if (video.author.kind !== 'USER') return contentAuthorHome(video.author, cityCode)
+  // 打码名不唯一，只传公开的入口视频，由服务端核对可见性和作者归属。
+  return {
+    kind: 'PAGE',
+    url: `${CONTENT_VIDEO_AUTHOR_PATH}?videoId=${encodeURIComponent(video.videoId)}&cityCode=${encodeURIComponent(cityCode)}`,
+  }
+}
 
 export function contentAuthorHome(
   author: ContentAuthor,
