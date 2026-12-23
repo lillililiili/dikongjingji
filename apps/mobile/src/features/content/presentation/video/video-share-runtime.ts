@@ -5,9 +5,9 @@ import {
   type SharePlatform,
   type VideoShareChannel,
 } from '../../application/video-share'
-import type { ContentShareCodeTarget } from '../../data/content-video-api'
+import type { StackPageEntry } from '@/app-shell/navigation/content-stack-navigation'
 import { contentVideoApi } from '../../data/content-video-api-client'
-import { buildContentVideoUrl } from '../../navigation/content-routes'
+import { buildContentVideoUrl, CONTENT_VIDEO_PATH, parseContentVideoTarget } from '../../navigation/content-routes'
 
 // The uni side of the video share (contracts/openapi-content.yaml 1.5.0): copy, call WeChat / QQ /
 // the system sheet, and read the clipboard when the App comes to the front.
@@ -102,33 +102,36 @@ export async function runVideoShare(
   return copyWithGuide(text, plan.hint)
 }
 
-const detector = new ShareCodeDetector<ContentShareCodeTarget>(
+const detector = new ShareCodeDetector(
   () => new Promise((resolve) => {
     uni.getClipboardData({ success: (result) => resolve(result.data ?? null), fail: () => resolve(null) })
   }),
-  (code) => contentVideoApi.resolveShareCode(code),
+  openSharedVideo,
 )
 
-/** A code this App just shared is not offered back to the same person. */
-export function rememberSharedCode(code: string): void {
-  detector.remember(code)
+async function openSharedVideo(code: string): Promise<boolean> {
+  // 只用服务端确认的视频和城市构造 App 内部路径，不访问剪贴板中的链接。
+  const target = await contentVideoApi.resolveShareCode(code)
+  const url = buildContentVideoUrl(target.videoId, target.cityCode)
+  // 冷启动 onShow 可能早于首页入栈。最多等两秒，仍未就绪时留待下一次回前台。
+  let pages = getCurrentPages() as StackPageEntry[]
+  for (let i = 0; !pages.length && i < 20; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    pages = getCurrentPages() as StackPageEntry[]
+  }
+  const page = pages[pages.length - 1]
+  if (!page) return false
+  const current = parseContentVideoTarget(page.options ?? page.$page?.options)
+  if (page.$page?.fullPath === url || (
+    page.route?.replace(/^\/?/, '/') === CONTENT_VIDEO_PATH &&
+    current.videoId === target.videoId && current.cityCode === target.cityCode
+  )) return true
+  return new Promise((resolve) => {
+    uni.navigateTo({ url, success: () => resolve(true), fail: () => resolve(false) })
+  })
 }
 
-/**
- * App.vue onShow, App only (a web page would have to ask for clipboard access): when the clipboard
- * holds a share code, ask whether to open the video it points at.
- */
+/** 只在 App 回到前台时识别分享口令，H5 不访问剪贴板。 */
 export async function checkClipboardShareCode(): Promise<void> {
-  if (currentSharePlatform() !== 'app') return
-  const target = await detector.detect()
-  if (!target) return
-  uni.showModal({
-    title: '朋友分享给你一个视频',
-    content: target.title,
-    confirmText: '去看看',
-    cancelText: '不看了',
-    success: ({ confirm }) => {
-      if (confirm) uni.navigateTo({ url: buildContentVideoUrl(target.videoId, target.cityCode) })
-    },
-  })
+  if (currentSharePlatform() === 'app') await detector.detect()
 }

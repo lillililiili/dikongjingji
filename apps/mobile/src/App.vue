@@ -17,7 +17,7 @@ onLaunch(() => {
 onShow(() => {
   reportPushDevice()
   pushOpenerReady()
-  // 1.5.0: a friend's video share code (¥code¥) on the clipboard asks whether to open that video (App only).
+  // App 回到前台时，自动打开服务端已确认的分享视频。
   void checkClipboardShareCode()
 })
 </script>

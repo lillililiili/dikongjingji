@@ -10,7 +10,6 @@ import {
 } from '../../application/video-share'
 import {
   currentSharePlatform,
-  rememberSharedCode,
   runVideoShare,
   type VideoShareTarget,
 } from './video-share-runtime'
@@ -49,7 +48,6 @@ async function load(videoId: string): Promise<void> {
     code.value = loaded
     loadedFor = videoId
     status.value = 'ready'
-    rememberSharedCode(loaded)
   } catch {
     if (mine === generation) status.value = 'error'
   }

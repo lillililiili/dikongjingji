@@ -69,39 +69,43 @@ export function buildVideoShareText(title: string, code: string, link: string | 
   return link && /^https?:\/\//.test(link) ? `${text} ${link}` : text
 }
 
-// 口令前后是 ¥ 或全角 ￥，中间 6~16 位字母数字，至少有一个字母（“¥1299¥”这种价格不算）。
-const SHARE_CODE_PATTERN = /[¥￥](?=[A-Za-z0-9]*[A-Za-z])([A-Za-z0-9]{6,16})[¥￥]/
+const SHARE_CODE_PATTERN = /[¥￥]([A-Za-z0-9]{6,16})[¥￥]$/
 
-/** 从一段文字（剪贴板）里找口令。 */
+/** 只识别本应用的分享文案或单独的口令。标题也可能含有类似口令的文字，取提示语前的那一个。 */
 export function extractShareCode(text: string | null | undefined): string | null {
-  return text ? SHARE_CODE_PATTERN.exec(text)?.[1] ?? null : null
+  const value = text?.trim()
+  if (!value) return null
+  const branded = value.startsWith(`【${SHARE_APP_NAME}】`)
+  const hint = branded ? value.lastIndexOf('复制这段话') : -1
+  const match = SHARE_CODE_PATTERN.exec(hint < 0 ? value : value.slice(0, hint).trim())
+  if (!match || (!branded && (match.index !== 0 || !/[A-Za-z]/.test(match[1])))) return null
+  return match[1]
 }
 
-/**
- * App 回到前台时识别剪贴板里的口令。同一个口令只问一次（包括自己刚复制的），查不到（口令不对、视频下线、
- * 网络不通）就当没看见。
- */
-export class ShareCodeDetector<T> {
-  private readonly handled = new Set<string>()
+/** 只记住当前剪贴板已成功打开的口令。生成分享文案、请求失败或导航失败都不算打开。 */
+export class ShareCodeDetector {
+  private opened: string | null = null
+  private checking = false
 
   constructor(
     private readonly readClipboard: () => Promise<string | null>,
-    private readonly resolve: (code: string) => Promise<T>,
+    private readonly open: (code: string) => Promise<boolean>,
   ) {}
 
-  /** 自己分享出去的口令不再问自己。 */
-  remember(code: string): void {
-    this.handled.add(code)
-  }
-
-  async detect(): Promise<T | null> {
-    const code = extractShareCode(await this.readClipboard().catch(() => null))
-    if (!code || this.handled.has(code)) return null
-    this.handled.add(code)
+  async detect(): Promise<void> {
+    if (this.checking) return
+    this.checking = true
     try {
-      return await this.resolve(code)
+      const text = await this.readClipboard()
+      if (text === null) return
+      const code = extractShareCode(text)
+      if (code === this.opened) return
+      this.opened = null
+      if (code && await this.open(code)) this.opened = code
     } catch {
-      return null
+      // 不记录剪贴板内容。临时失败允许下次回到前台重试。
+    } finally {
+      this.checking = false
     }
   }
 }
