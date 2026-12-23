@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { cp } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
@@ -72,9 +72,8 @@ export function configureCustomerManifest(manifest, features, env, signingReleas
 export async function buildCustomerNative(uniCli, features, outputPath, signingRelease) {
   const source = join(mobileRoot, 'src')
   const manifest = configureCustomerManifest(JSON.parse(readFileSync(join(source, 'manifest.json'), 'utf8')), features, process.env, signingRelease)
-  const dist = join(mobileRoot, 'dist')
-  mkdirSync(dist, { recursive: true })
-  const input = mkdtempSync(join(dist, '.customer-native-'))
+  // Keep the same depth as src so relative imports from the workspace packages still resolve.
+  const input = mkdtempSync(join(mobileRoot, '.customer-native-'))
   try {
     await cp(source, input, { recursive: true })
     writeFileSync(join(input, 'manifest.json'), JSON.stringify(manifest, null, 2))
