@@ -4,6 +4,12 @@ import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.JsonDeserializer;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsIntroBlockView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsMediaView;
 import com.lowaltitude.inspection.mall.application.MallOpsViews.OpsPackItemView;
@@ -157,10 +163,7 @@ public final class OpsCatalogController {
     ) {
         MallCatalogOpsService.Operator operator = operator(authentication);
         OpsProductCreated created = service.createOffer(productId, idempotencyKey,
-                new MallCatalogOpsService.OfferDraft(request.skuId(), request.merchantId(), request.merchantKind(),
-                        request.cityCode(), request.priceAmountMinor(), request.priceUnit(), request.stockQuantity(),
-                        request.expressAvailable(), request.shippingFeeMinor(), request.pickupPoint(),
-                        request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode(), request.giftCourseIds()), operator);
+                request.draft(request.skuId, request.merchantId), operator);
         return ResponseEntity.status(created.created() ? 201 : 200).body(created.detail());
     }
 
@@ -171,11 +174,7 @@ public final class OpsCatalogController {
             @PathVariable UUID offerId,
             @RequestBody UpdateOfferRequest request
     ) {
-        return service.updateOffer(productId, offerId, new MallCatalogOpsService.OfferDraft(null, null,
-                request.merchantKind(), request.cityCode(), request.priceAmountMinor(), request.priceUnit(),
-                request.stockQuantity(), request.expressAvailable(), request.shippingFeeMinor(), request.pickupPoint(),
-                request.deliveryNote(), request.shippingNote(), request.fulfilledFrom(), request.rentalMode(), request.giftCourseIds()), request.version(),
-                operator(authentication));
+        return service.updateOffer(productId, offerId, request.draft(null, null), request.version, operator(authentication));
     }
 
     @PostMapping(PRODUCT + "/offers/{offerId}/status")
@@ -236,16 +235,54 @@ public final class OpsCatalogController {
     record UpdateSkuRequest(String name, Integer sortOrder, String status, Integer version) {
     }
 
-    record CreateOfferRequest(UUID skuId, UUID merchantId, String merchantKind, String cityCode, Long priceAmountMinor,
-                              String priceUnit, Integer stockQuantity, Boolean expressAvailable, Long shippingFeeMinor,
-                              String pickupPoint, String deliveryNote, String shippingNote, String fulfilledFrom,
-                              String rentalMode, List<UUID> giftCourseIds) {
+    static abstract class OfferRequest {
+        public String merchantKind;
+        public String cityCode;
+        public Long priceAmountMinor;
+        public String priceUnit;
+        public Integer stockQuantity;
+        public Boolean expressAvailable;
+        public Long shippingFeeMinor;
+        public String pickupPoint;
+        public String deliveryNote;
+        public String shippingNote;
+        public String fulfilledFrom;
+        public String rentalMode;
+        public List<UUID> giftCourseIds;
+        private MallCatalogOpsService.RentalDeposit rentalDeposit;
+
+        // 只有请求包含该字段时才调用，保留旧客户端未填写的金额。
+        @JsonSetter("rentalDepositMinor")
+        @JsonDeserialize(using = DepositMinorDeserializer.class)
+        void setRentalDepositMinor(Long amount) {
+            rentalDeposit = new MallCatalogOpsService.RentalDeposit(amount);
+        }
+
+        MallCatalogOpsService.OfferDraft draft(UUID skuId, UUID merchantId) {
+            return new MallCatalogOpsService.OfferDraft(skuId, merchantId, merchantKind, cityCode, priceAmountMinor,
+                    priceUnit, stockQuantity, expressAvailable, shippingFeeMinor, pickupPoint, deliveryNote,
+                    shippingNote, fulfilledFrom, rentalMode, rentalDeposit, giftCourseIds);
+        }
     }
 
-    record UpdateOfferRequest(String merchantKind, String cityCode, Long priceAmountMinor, String priceUnit,
-                              Integer stockQuantity, Boolean expressAvailable, Long shippingFeeMinor,
-                              String pickupPoint, String deliveryNote, String shippingNote, String fulfilledFrom,
-                              Integer version, String rentalMode, List<UUID> giftCourseIds) {
+    static final class CreateOfferRequest extends OfferRequest {
+        public UUID skuId;
+        public UUID merchantId;
+    }
+
+    static final class UpdateOfferRequest extends OfferRequest {
+        public Integer version;
+    }
+
+    /** 分必须直接传整数，避免 Jackson 默认把小数截断成免押。 */
+    static final class DepositMinorDeserializer extends JsonDeserializer<Long> {
+        @Override
+        public Long deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+            if (!parser.hasToken(JsonToken.VALUE_NUMBER_INT)) {
+                return context.reportInputMismatch(Long.class, "rentalDepositMinor must be an integer");
+            }
+            return parser.getLongValue();
+        }
     }
 
     /** action：ACTIVATE / DEACTIVATE。 */

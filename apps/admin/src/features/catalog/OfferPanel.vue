@@ -117,6 +117,11 @@ async function remove(offer: OpsOffer): Promise<void> {
         <span v-else class="sub">询价</span>
       </template>
     </el-table-column>
+    <el-table-column v-if="detail.product.saleMode === 'RENT'" label="线下押金（每台）" width="160">
+      <template #default="{ row }">
+        {{ row.rentalDepositMinor == null ? '未约定' : row.rentalDepositMinor === 0 ? '免押' : formatYuan(row.rentalDepositMinor) }}
+      </template>
+    </el-table-column>
     <el-table-column :label="detail.product.saleMode === 'RENT' ? '可租台数' : '可售库存'" min-width="110">
       <template #default="{ row }">
         <span :class="{ warn: (row as OpsOffer).stockQuantity === 0 }" :data-testid="`offer-stock-${row.offerId}`">{{ row.rentalMode === 'DIRECT' ? `${row.stockQuantity} 台` : stockLabel((row as OpsOffer).stockQuantity) }}</span>

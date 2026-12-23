@@ -47,7 +47,8 @@ public final class MallRows {
             String shippingNote,
             String fulfilledFrom,
             Integer stockQuantity,
-            String rentalMode
+            String rentalMode,
+            Long rentalDepositMinor
     ) {
     }
 

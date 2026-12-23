@@ -1,8 +1,10 @@
 package com.lowaltitude.inspection.mall.application;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -26,6 +28,7 @@ import com.lowaltitude.inspection.ops.OpsTestSupport;
 import com.lowaltitude.inspection.trade.application.OpsMerchantAccountController;
 import com.lowaltitude.inspection.trade.application.OpsMerchantAccountService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
@@ -49,6 +52,35 @@ class OpsCatalogControllerTest {
                 MallSaleMode.BUY, null, 0, OpsProductStatus.DRAFT, AT, AT, 0, null, null, true), List.of(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), List.of(),
                 List.of(OpsPublishBlocker.SUMMARY_MISSING, OpsPublishBlocker.NO_ACTIVE_SKU));
+    }
+
+    @Test
+    void rentalDepositInUpdatePayloadDistinguishesOmittedNullZeroAndAmount() throws Exception {
+        UUID offerId = UUID.randomUUID();
+        when(catalog.updateOffer(eq(PRODUCT), eq(offerId), any(), eq(2), eq(OPERATOR))).thenReturn(detail());
+        for (String field : List.of("", ",\"rentalDepositMinor\":null", ",\"rentalDepositMinor\":0",
+                ",\"rentalDepositMinor\":50007")) {
+            mockMvc.perform(put("/api/v1/ops/catalog/products/{id}/offers/{offerId}", PRODUCT, offerId)
+                            .principal(OpsTestSupport.operator()).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"version\":2,\"rentalMode\":\"INQUIRY\"" + field + "}"))
+                    .andExpect(status().isOk());
+        }
+        var drafts = ArgumentCaptor.forClass(MallCatalogOpsService.OfferDraft.class);
+        verify(catalog, times(4)).updateOffer(eq(PRODUCT), eq(offerId), drafts.capture(), eq(2), eq(OPERATOR));
+        assertThat(drafts.getAllValues()).extracting(MallCatalogOpsService.OfferDraft::rentalDeposit)
+                .containsExactly(null, new MallCatalogOpsService.RentalDeposit(null),
+                        new MallCatalogOpsService.RentalDeposit(0L), new MallCatalogOpsService.RentalDeposit(50007L));
+    }
+
+    @Test
+    void rejectsNonIntegerDepositsBeforeWritingAnOffer() throws Exception {
+        for (String invalid : List.of("1.25", "\"500\"", "true", "9223372036854775808")) {
+            mockMvc.perform(put("/api/v1/ops/catalog/products/{id}/offers/{offerId}", PRODUCT, UUID.randomUUID())
+                            .principal(OpsTestSupport.operator()).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"version\":0,\"rentalDepositMinor\":" + invalid + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(catalog);
     }
 
     @Test
@@ -135,7 +167,7 @@ class OpsCatalogControllerTest {
                                 + "\"expressAvailable\":true,\"shippingFeeMinor\":0}"))
                 .andExpect(status().isCreated());
         verify(catalog).createOffer(PRODUCT, key, new MallCatalogOpsService.OfferDraft(sku, ORG, "LOCAL_STORE", null,
-                129900L, "ITEM", 12, true, 0L, null, null, null, null, null, null), OPERATOR);
+                129900L, "ITEM", 12, true, 0L, null, null, null, null, null, null, null), OPERATOR);
         mockMvc.perform(multipart("/api/v1/ops/catalog/media").file(new MockMultipartFile("file", "a.png",
                         "image/png", new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0}))
                         .principal(OpsTestSupport.operator()))

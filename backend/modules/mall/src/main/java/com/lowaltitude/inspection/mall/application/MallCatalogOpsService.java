@@ -379,7 +379,7 @@ public class MallCatalogOpsService {
         if (product.ownerOrganizationId() != null && !product.ownerOrganizationId().equals(draft.merchantId())) {
             throw new MallOpsException(Error.OFFER_OWNER_MISMATCH);
         }
-        OfferFields fields = offerFields(MallSaleMode.valueOf(product.saleMode()), draft);
+        OfferFields fields = offerFields(MallSaleMode.valueOf(product.saleMode()), draft, null);
         UUID existing = mapper.findOfferByCreateKey(idempotencyKey);
         if (existing != null) {
             OfferRow row = mapper.findOffer(id, existing);
@@ -387,6 +387,7 @@ public class MallCatalogOpsService {
                     || !Objects.equals(row.cityCode(), fields.cityCode())
                     || !Objects.equals(row.priceAmountMinor(), fields.priceAmountMinor())
                     || !Objects.equals(row.rentalMode(), fields.rentalMode())
+                    || !Objects.equals(row.rentalDepositMinor(), fields.rentalDepositMinor())
                     || !mapper.giftIds(existing).equals(draft.giftCourseIds() == null ? List.of() : draft.giftCourseIds())
                     || ("DIRECT".equals(fields.rentalMode()) && !Objects.equals(row.stockQuantity(), fields.stockQuantity()))) {
                 throw new MallOpsException(Error.IDEMPOTENCY_CONFLICT);
@@ -409,6 +410,7 @@ public class MallCatalogOpsService {
         mapper.touchProduct(id, at);
         record(id, OpsCatalogAction.OFFER_CREATE, "新增供给：" + merchantName + " · 规格“" + sku.name() + "” · "
                 + cityLabel(fields.cityCode()) + " · " + priceLabel(fields.priceAmountMinor(), fields.priceUnit())
+                + (fields.rentalDepositMinor() == null ? "" : " · 线下押金 " + depositLabel(fields.rentalDepositMinor()))
                 + " · 可售库存 " + stockLabel(fields.stockQuantity()) + "（停用）"
                 + (withGifts ? " · 赠送课程 " + draft.giftCourseIds().size() + " 门" : ""), operator, at);
         return new OpsProductCreated(detail(id), true);
@@ -425,7 +427,6 @@ public class MallCatalogOpsService {
         UUID id = lock(productId);
         ProductRow product = mapper.findProduct(id);
         MallSaleMode saleMode = MallSaleMode.valueOf(product.saleMode());
-        OfferFields fields = offerFields(saleMode, draft);
         OfferRow current = mapper.findOffer(id, offerId);
         if (current == null) {
             throw new MallOpsException(Error.NOT_FOUND);
@@ -433,6 +434,7 @@ public class MallCatalogOpsService {
         if (current.version() != version || (draft.rentalMode() == null && "DIRECT".equals(current.rentalMode()))) {
             throw new MallOpsException(Error.VERSION_CONFLICT);
         }
+        OfferFields fields = offerFields(saleMode, draft, current.rentalDepositMinor());
         if (mapper.countSameOffer(current.skuId(), current.merchantId(), fields.cityCode(), offerId) > 0) {
             throw new MallOpsException(Error.OFFER_DUPLICATE);
         }
@@ -458,6 +460,9 @@ public class MallCatalogOpsService {
         }
         if (!Objects.equals(current.rentalMode(), fields.rentalMode())) {
             changes.add("租赁方式改为" + ("DIRECT".equals(fields.rentalMode()) ? "直接租赁" : "询价租赁"));
+        }
+        if (!Objects.equals(current.rentalDepositMinor(), fields.rentalDepositMinor())) {
+            changes.add("线下押金 " + depositLabel(current.rentalDepositMinor()) + " → " + depositLabel(fields.rentalDepositMinor()));
         }
         if (!Objects.equals(current.stockQuantity(), fields.stockQuantity())) {
             changes.add("可售库存 " + stockLabel(current.stockQuantity()) + " → " + stockLabel(fields.stockQuantity()));
@@ -640,7 +645,7 @@ public class MallCatalogOpsService {
                                     blankToNull(offer.cityCode()), offer.priceAmountMinor(), offer.priceUnit(),
                                     offer.stockQuantity(), offer.expressAvailable(), offer.shippingFeeMinor(),
                                     blankToNull(offer.pickupPoint()), blankToNull(offer.deliveryNote()),
-                                    blankToNull(offer.shippingNote()), blankToNull(offer.fulfilledFrom()), "INQUIRY"),
+                                    blankToNull(offer.shippingNote()), blankToNull(offer.fulfilledFrom()), "INQUIRY", null),
                             offer.status(), at);
                     written.add(new MallCatalogImport.Written(MallCatalogImport.Kind.OFFER, offer.reference(), offerId,
                             offerCreated));
@@ -709,7 +714,7 @@ public class MallCatalogOpsService {
                         offer.expressAvailable(), offer.shippingFeeMinor(), offer.pickupPoint(), offer.deliveryNote(),
                         offer.shippingNote(), offer.fulfilledFrom(), OpsOfferStatus.valueOf(offer.status()),
                         collecting.computeIfAbsent(offer.merchantId(), payments::canCollect), offer.updatedAt(),
-                        offer.version(), offer.rentalMode(), gifts.getOrDefault(offer.offerId(), List.of())))
+                        offer.version(), offer.rentalMode(), offer.rentalDepositMinor(), gifts.getOrDefault(offer.offerId(), List.of())))
                 .toList();
         return new OpsProductDetailView(
                 new OpsProductView(row.productId(), MallCategory.valueOf(row.category()), row.name(), row.summary(),
@@ -796,7 +801,7 @@ public class MallCatalogOpsService {
     }
 
     /** 供给的字段校验：价格单位随交易方式，询价不标价，不能快递时要有自提点，城市要在目录里。 */
-    private OfferFields offerFields(MallSaleMode saleMode, OfferDraft draft) {
+    private OfferFields offerFields(MallSaleMode saleMode, OfferDraft draft, Long currentDeposit) {
         MallMerchantKind kind = parse(MallMerchantKind.class, draft.merchantKind(), "merchant kind");
         MallPriceUnit unit = parse(MallPriceUnit.class, draft.priceUnit(), "price unit");
         boolean unitFits = switch (saleMode) {
@@ -812,6 +817,10 @@ public class MallCatalogOpsService {
         }
         if (saleMode == MallSaleMode.INQUIRY && price != null) {
             throw new IllegalArgumentException("an inquiry offer has no price");
+        }
+        Long deposit = draft.rentalDeposit() == null ? currentDeposit : draft.rentalDeposit().amountMinor();
+        if (deposit != null && (saleMode != MallSaleMode.RENT || deposit < 0 || deposit > MAX_PRICE_MINOR)) {
+            throw new IllegalArgumentException("仅租赁商品可设线下押金，每台为 0 至 1 亿元");
         }
         Integer stock = draft.stockQuantity();
         if (stock != null && (stock < 0 || stock > MAX_STOCK)) {
@@ -845,7 +854,7 @@ public class MallCatalogOpsService {
         return new OfferFields(kind.name(), city, price, unit.name(), stock, draft.expressAvailable(),
                 draft.shippingFeeMinor(), pickup, optionalText(draft.deliveryNote(), MAX_NOTE, "delivery note"),
                 optionalText(draft.shippingNote(), MAX_NOTE, "shipping note"),
-                optionalText(draft.fulfilledFrom(), MAX_FULFILLED_FROM, "fulfilled from"), mode);
+                optionalText(draft.fulfilledFrom(), MAX_FULFILLED_FROM, "fulfilled from"), mode, deposit);
     }
 
     private void replaceSellingPoints(UUID productId, List<String> sellingPoints, OffsetDateTime at) {
@@ -1030,6 +1039,11 @@ public class MallCatalogOpsService {
         return "¥" + yuan + suffix;
     }
 
+    private static String depositLabel(Long minor) {
+        if (minor == null) return "未约定";
+        return minor == 0 ? "免押" : priceLabel(minor, "ITEM") + "/台";
+    }
+
     private static String stockLabel(Integer stock) {
         return stock == null ? "不限" : stock + " 件";
     }
@@ -1181,6 +1195,10 @@ public class MallCatalogOpsService {
     public record OfferDraft(UUID skuId, UUID merchantId, String merchantKind, String cityCode, Long priceAmountMinor,
                              String priceUnit, Integer stockQuantity, Boolean expressAvailable, Long shippingFeeMinor,
                              String pickupPoint, String deliveryNote, String shippingNote, String fulfilledFrom,
-                             String rentalMode, List<UUID> giftCourseIds) {
+                             String rentalMode, RentalDeposit rentalDeposit, List<UUID> giftCourseIds) {
+    }
+
+    /** 旧客户端未传时不改押金。显式传 null 对应 RentalDeposit(null)，清空为未约定。 */
+    public record RentalDeposit(Long amountMinor) {
     }
 }

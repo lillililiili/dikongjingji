@@ -85,7 +85,7 @@ class OpsCatalogOpenApiContractTest {
 
     @Test
     void contractMatchesTheControllers() {
-        checker.verifyAll("1.8.0");
+        checker.verifyAll("1.9.0");
     }
 
     @Test

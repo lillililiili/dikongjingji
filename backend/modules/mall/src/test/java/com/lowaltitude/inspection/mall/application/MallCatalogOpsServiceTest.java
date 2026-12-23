@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -84,7 +85,7 @@ class MallCatalogOpsServiceTest {
 
     private static OfferRow offer(String status, Long price, String unit) {
         return new OfferRow(OFFER, SKU, "标准套装", MERCHANT, "示例机器人商家", "FACTORY_DIRECT", "370500", price, unit,
-                12, true, 0, null, null, null, null, status, AT, 2, null, "INQUIRY");
+                12, true, 0, null, null, null, null, status, AT, 2, null, "INQUIRY", null);
     }
 
     private void given(ProductRow product, List<SkuRow> skus, List<OfferRow> offers) {
@@ -101,7 +102,7 @@ class MallCatalogOpsServiceTest {
 
     private static MallCatalogOpsService.OfferDraft draft(Long price, String unit, boolean express, String pickup) {
         return new MallCatalogOpsService.OfferDraft(SKU, MERCHANT, "FACTORY_DIRECT", "370500", price, unit, 12, express,
-                0L, pickup, null, null, null, "INQUIRY", null);
+                0L, pickup, null, null, null, "INQUIRY", null, null);
     }
 
     private static void assertRejected(Runnable call, Error error) {
@@ -192,7 +193,7 @@ class MallCatalogOpsServiceTest {
         verify(mapper, never()).updateProductStatus(any(), anyString(), anyInt(), any());
 
         OfferRow other = new OfferRow(UUID.randomUUID(), SKU, "标准套装", UUID.randomUUID(), "另一家", "FACTORY_DIRECT",
-                "370500", 129900L, "ITEM", 12, true, 0, null, null, null, null, "ACTIVE", AT, 2, null, "INQUIRY");
+                "370500", 129900L, "ITEM", 12, true, 0, null, null, null, null, "ACTIVE", AT, 2, null, "INQUIRY", null);
         given(product("BUY", "DRAFT", "一句话"), List.of(sku("ACTIVE")),
                 List.of(offer("ACTIVE", 129900L, "ITEM"), other));
         service.changeStatus(PRODUCT, "PUBLISH", 3, OPERATOR);
@@ -227,10 +228,10 @@ class MallCatalogOpsServiceTest {
         assertThatThrownBy(() -> service.createOffer(PRODUCT, key, draft(100L, "ITEM", false, " "), OPERATOR))
                 .isInstanceOf(IllegalArgumentException.class);
         assertRejected(() -> service.createOffer(PRODUCT, key, new MallCatalogOpsService.OfferDraft(SKU, MERCHANT,
-                "FACTORY_DIRECT", "999999", 100L, "ITEM", null, true, 0L, null, null, null, null, "INQUIRY", null), OPERATOR),
+                "FACTORY_DIRECT", "999999", 100L, "ITEM", null, true, 0L, null, null, null, null, "INQUIRY", null, null), OPERATOR),
                 Error.CITY_UNKNOWN);
         assertRejected(() -> service.createOffer(PRODUCT, key, new MallCatalogOpsService.OfferDraft(SKU,
-                UUID.randomUUID(), "FACTORY_DIRECT", null, 100L, "ITEM", null, true, 0L, null, null, null, null, "INQUIRY", null),
+                UUID.randomUUID(), "FACTORY_DIRECT", null, 100L, "ITEM", null, true, 0L, null, null, null, null, "INQUIRY", null, null),
                 OPERATOR), Error.MERCHANT_UNKNOWN);
 
         given(product("INQUIRY", "DRAFT", null), List.of(sku("ACTIVE")), List.of());
@@ -262,7 +263,7 @@ class MallCatalogOpsServiceTest {
                 "DRAFT", AT, AT, 3, UUID.randomUUID(), MERCHANT, "示例机器人商家", true);
         given(merchantOwned, List.of(sku("ACTIVE")), List.of());
         assertRejected(() -> service.createOffer(PRODUCT, UUID.randomUUID(), new MallCatalogOpsService.OfferDraft(
-                SKU, otherMerchant, "LOCAL_STORE", "370500", 129900L, "ITEM", 5, true, 0L, null, null, null, null, "INQUIRY", null),
+                SKU, otherMerchant, "LOCAL_STORE", "370500", 129900L, "ITEM", 5, true, 0L, null, null, null, null, "INQUIRY", null, null),
                 OPERATOR), Error.OFFER_OWNER_MISMATCH);
     }
 
@@ -288,7 +289,7 @@ class MallCatalogOpsServiceTest {
         // 直接租赁必须能收款，原来的询价租赁仍可先上架。
         given(product("RENT", "DRAFT", null), List.of(sku("ACTIVE")), List.of(new OfferRow(
                 OFFER, SKU, "标准套装", MERCHANT, "示例机器人商家", "FACTORY_DIRECT",
-                "370500", 38000L, "DAY", 1, true, 0, null, null, null, null, "DISABLED", AT, 2, null, "DIRECT")));
+                "370500", 38000L, "DAY", 1, true, 0, null, null, null, null, "DISABLED", AT, 2, null, "DIRECT", null)));
         assertRejected(() -> service.changeOfferStatus(PRODUCT, OFFER, "ACTIVATE", 2, OPERATOR),
                 Error.MERCHANT_NOT_COLLECTING);
 
@@ -312,7 +313,62 @@ class MallCatalogOpsServiceTest {
 
     private static MallCatalogOpsService.OfferDraft directRentalDraft(String unit, Integer stock, long shipping) {
         return new MallCatalogOpsService.OfferDraft(SKU, MERCHANT, "LOCAL_STORE", "370500", 38000L, unit,
-                stock, true, shipping, null, null, null, null, "DIRECT", null);
+                stock, true, shipping, null, null, null, null, "DIRECT", null, null);
+    }
+
+    private static MallCatalogOpsService.OfferDraft withDeposit(String unit, String mode, Long amount) {
+        return new MallCatalogOpsService.OfferDraft(SKU, MERCHANT, "FACTORY_DIRECT", "370500", 18000L, unit,
+                12, true, 0L, null, null, null, null, mode, new MallCatalogOpsService.RentalDeposit(amount), null);
+    }
+
+    @Test
+    void directRentalCreatesASeparateDepositWithoutIncreasingTheDailyRent() {
+        given(product("RENT", "DRAFT", null), List.of(sku("ACTIVE")), List.of());
+        UUID key = UUID.randomUUID();
+        when(mapper.insertOffer(eq(SKU), eq(MERCHANT), any(), eq(key), eq(AT))).thenReturn(OFFER);
+        service.createOffer(PRODUCT, key, withDeposit("DAY", "DIRECT", 50007L), OPERATOR);
+
+        var fields = ArgumentCaptor.forClass(OfferFields.class);
+        verify(mapper).insertOffer(eq(SKU), eq(MERCHANT), fields.capture(), eq(key), eq(AT));
+        assertThat(fields.getValue().rentalDepositMinor()).isEqualTo(50007L);
+        assertThat(fields.getValue().priceAmountMinor()).isEqualTo(18000L);
+        assertThat(fields.getValue().shippingFeeMinor()).isZero();
+    }
+
+    @Test
+    void rentalEditsDistinguishOmittedDepositFromClearedFreeAndPricedDeposits() {
+        var existing = new OfferRow(OFFER, SKU, "标准套装", MERCHANT, "示例机器人商家", "FACTORY_DIRECT",
+                "370500", 18000L, "DAY", 12, true, 0, null, null, null, null, "ACTIVE", AT, 2, null, "INQUIRY", 50007L);
+        given(product("RENT", "PUBLISHED", "一句话"), List.of(sku("ACTIVE")), List.of(existing));
+        when(mapper.updateOffer(eq(OFFER), any(), eq(2), eq(AT))).thenReturn(1);
+
+        var unchanged = service.updateOffer(PRODUCT, OFFER, draft(18000L, "DAY", true, null), 2, OPERATOR);
+        assertThat(unchanged.offers().getFirst().rentalDepositMinor()).isEqualTo(50007L);
+        service.updateOffer(PRODUCT, OFFER, withDeposit("DAY", "INQUIRY", null), 2, OPERATOR);
+        service.updateOffer(PRODUCT, OFFER, withDeposit("DAY", "INQUIRY", 0L), 2, OPERATOR);
+        service.updateOffer(PRODUCT, OFFER, withDeposit("DAY", "INQUIRY", 30000L), 2, OPERATOR);
+
+        var fields = ArgumentCaptor.forClass(OfferFields.class);
+        verify(mapper, times(4)).updateOffer(eq(OFFER), fields.capture(), eq(2), eq(AT));
+        assertThat(fields.getAllValues()).extracting(OfferFields::rentalDepositMinor)
+                .containsExactly(50007L, null, 0L, 30000L);
+        assertThat(fields.getAllValues()).extracting(OfferFields::priceAmountMinor).containsOnly(18000L);
+        verify(mapper, never()).insertOperation(eq(PRODUCT), eq("OFFER_PRICE_CHANGE"), anyString(), any(), any(), any());
+    }
+
+    @Test
+    void rejectsOutOfRangeAndNonRentalDepositsBeforeSaving() {
+        given(product("RENT", "DRAFT", null), List.of(sku("ACTIVE")), List.of());
+        for (long invalid : List.of(-1L, 10_000_000_001L)) {
+            assertThatThrownBy(() -> service.createOffer(PRODUCT, UUID.randomUUID(),
+                    withDeposit("DAY", "INQUIRY", invalid), OPERATOR))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("押金");
+        }
+        given(product("BUY", "DRAFT", null), List.of(sku("ACTIVE")), List.of());
+        assertThatThrownBy(() -> service.createOffer(PRODUCT, UUID.randomUUID(),
+                withDeposit("ITEM", "INQUIRY", 0L), OPERATOR))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("押金");
+        verify(mapper, never()).insertOffer(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -358,7 +414,7 @@ class MallCatalogOpsServiceTest {
 
     private static MallCatalogOpsService.OfferDraft withGifts(List<UUID> ids) {
         return new MallCatalogOpsService.OfferDraft(null, null, "FACTORY_DIRECT", "370500", 129900L, "ITEM",
-                12, true, 0L, null, null, null, null, "INQUIRY", ids);
+                12, true, 0L, null, null, null, null, "INQUIRY", null, ids);
     }
 
     // ---- 资料 ----

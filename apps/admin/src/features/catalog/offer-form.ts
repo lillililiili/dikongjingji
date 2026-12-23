@@ -19,6 +19,7 @@ export interface OfferForm {
   priceYuan: number | null
   priceUnit: MallPriceUnit
   rentalMode: 'DIRECT' | 'INQUIRY'
+  rentalDepositYuan: string
   stockQuantity: number | null
   expressAvailable: boolean
   shippingFeeYuan: number | null
@@ -37,6 +38,7 @@ export function emptyOfferForm(saleMode: MallSaleMode, skuId = ''): OfferForm {
     priceYuan: null,
     priceUnit: priceUnitsFor(saleMode)[0] ?? 'ITEM',
     rentalMode: 'INQUIRY',
+    rentalDepositYuan: '',
     stockQuantity: null,
     expressAvailable: true,
     shippingFeeYuan: 0,
@@ -56,6 +58,7 @@ export function offerFormFrom(offer: OpsOffer): OfferForm {
     priceYuan: minorToYuan(offer.priceAmountMinor),
     priceUnit: offer.priceUnit,
     rentalMode: offer.rentalMode ?? 'INQUIRY',
+    rentalDepositYuan: String(minorToYuan(offer.rentalDepositMinor) ?? ''),
     stockQuantity: offer.stockQuantity,
     expressAvailable: offer.expressAvailable,
     shippingFeeYuan: minorToYuan(offer.shippingFeeMinor),
@@ -72,7 +75,10 @@ export function toOfferDraft(form: OfferForm, saleMode: MallSaleMode): OfferDraf
     merchantKind: form.merchantKind,
     cityCode: form.cityCode.trim() === '' ? null : form.cityCode.trim(),
     priceAmountMinor: priceAllowed(saleMode) ? yuanToMinor(form.priceYuan) : null,
-    ...(saleMode === 'RENT' ? { rentalMode: form.rentalMode } : {}),
+    ...(saleMode === 'RENT' ? {
+      rentalMode: form.rentalMode,
+      rentalDepositMinor: yuanToMinor(form.rentalDepositYuan),
+    } : {}),
     priceUnit: form.priceUnit,
     stockQuantity: form.stockQuantity === null || form.stockQuantity === undefined ? null : form.stockQuantity,
     expressAvailable: form.expressAvailable,

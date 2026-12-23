@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Merchant Catalog API"
-  version: "1.6.0"
+  version: "1.7.0"
   description: |-
+    1.7.0 与运营端共用租赁供给的 rentalDepositMinor 字段，按商家、规格及城市配置每台线下押金（分）。0 免押，null 未约定，更新时可省略以保留原值。
     1.6.0 赠课只允许在本机构供给中绑定本机构的已上架录播课。
     租赁供给的 rentalMode 与平台供给共用，支持直接租赁和询价租赁。
     1.4.0（2026-12-11）：商家可删除本机构草稿或已下架商品、已停用规格（DELETE …/skus/{skuId}）及已停用供给（DELETE …/offers/{offerId}），

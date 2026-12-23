@@ -175,12 +175,13 @@ describe('可售库存编辑', () => {
     }
   })
 
-  it('商家在租赁供给上改为直接租赁，保存按天计价、总台数和含交接费的配置', async () => {
+  it('商家切换为直接租赁时保留押金，拒绝多余小数位，免押不影响日租金与交接费', async () => {
     confirmAction.mockResolvedValue(true)
     const { offer, detail } = testOffer()
     detail.product.saleMode = 'RENT'
     offer.priceUnit = 'DAY'
     offer.shippingFeeMinor = 100
+    offer.rentalDepositMinor = 50007
     const updateOffer = vi.fn().mockResolvedValue(detail)
     const page = mount(OfferDialog, {
       props: { api: { ...createCatalogApi(recordingClient().http), updateOffer }, detail, target: offer, merchant: true },
@@ -197,9 +198,20 @@ describe('可售库存编辑', () => {
       expect(document.body.textContent).not.toContain('运费（元）')
       const save = [...document.querySelectorAll<HTMLButtonElement>('.el-dialog__footer button')]
         .find(button => button.textContent?.trim() === '保存')!
+      const deposit = document.querySelector<HTMLInputElement>('input[placeholder="未约定"]')!
+      expect(deposit.value).toBe('500.07')
+      deposit.value = '1.234'
+      deposit.dispatchEvent(new Event('input', { bubbles: true }))
+      await flushPromises()
+      save.click()
+      await vi.waitFor(() => expect(document.body.textContent).toContain('押金须为非负金额，最多两位小数'))
+      expect(updateOffer).not.toHaveBeenCalled()
+      deposit.value = '0'
+      deposit.dispatchEvent(new Event('input', { bubbles: true }))
+      await flushPromises()
       save.click()
       await vi.waitFor(() => expect(updateOffer).toHaveBeenCalledWith('p1', 'o1', expect.objectContaining({
-        rentalMode: 'DIRECT', priceUnit: 'DAY', priceAmountMinor: 100, stockQuantity: 2, shippingFeeMinor: 0,
+        rentalMode: 'DIRECT', rentalDepositMinor: 0, priceUnit: 'DAY', priceAmountMinor: 100, stockQuantity: 2, shippingFeeMinor: 0,
       }), 3))
     } finally {
       page.unmount()

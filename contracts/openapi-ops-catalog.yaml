@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Catalog API"
-  version: "1.8.0"
+  version: "1.9.0"
   description: |-
+    1.9.0 租赁供给支持配置每台线下押金。更新时省略 rentalDepositMinor 保留原值，传 null 清空。
     1.8.0 在购买和询价供给中按商家、规格、城市设置赠课，可搜索该商家的已上架录播课。
     1.7.0 租赁供给可选直接租赁或询价租赁。直接租赁按天计价，必须设置可租总台数，交接费已包含在日租金内。
     1.6.0（2026-12-11）：支持删除已下架商品（DRAFT / OFFLINE）、已停用规格（DELETE …/skus/{skuId}，错误码 OPS_SKU_NOT_DELETABLE）
@@ -1032,7 +1033,7 @@ components:
       type: "object"
       additionalProperties: false
       required: [offerId, skuId, skuName, merchantId, merchantName, merchantKind, cityCode, cityName, priceAmountMinor,
-                 priceUnit, rentalMode, stockQuantity, expressAvailable, shippingFeeMinor, pickupPoint, deliveryNote, shippingNote,
+                 priceUnit, rentalMode, rentalDepositMinor, stockQuantity, expressAvailable, shippingFeeMinor, pickupPoint, deliveryNote, shippingNote,
                  fulfilledFrom, status, merchantCollecting, updatedAt, version, giftCourses]
       properties:
         offerId:
@@ -1066,6 +1067,12 @@ components:
           description: 本供给附带的录播课，按配置顺序展示。老版本未返回时视为空。
           items:
             $ref: '#/components/schemas/GiftCourse'
+        rentalDepositMinor:
+          type: ["integer", "null"]
+          format: int64
+          minimum: 0
+          maximum: 10000000000
+          description: 仅租赁供给使用。每台线下押金（分），0 免押，null 未约定，不计入线上应付金额。
         rentalMode:
           type: string
           enum: [INQUIRY, DIRECT]
@@ -1299,6 +1306,12 @@ components:
           uniqueItems: true
           maxItems: 10
           items: {type: string, format: uuid}
+        rentalDepositMinor:
+          type: ["integer", "null"]
+          format: int64
+          minimum: 0
+          maximum: 10000000000
+          description: 仅租赁供给使用。每台线下押金（分），0 免押，null 未约定，不计入线上应付金额。省略时新增为未约定，更新时保留原值。
         rentalMode:
           type: string
           enum: [INQUIRY, DIRECT]
@@ -1348,6 +1361,12 @@ components:
           uniqueItems: true
           maxItems: 10
           items: {type: string, format: uuid}
+        rentalDepositMinor:
+          type: ["integer", "null"]
+          format: int64
+          minimum: 0
+          maximum: 10000000000
+          description: 仅租赁供给使用。每台线下押金（分），0 免押，null 未约定，不计入线上应付金额。省略时新增为未约定，更新时保留原值。
         rentalMode:
           type: string
           enum: [INQUIRY, DIRECT]

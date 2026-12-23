@@ -87,13 +87,20 @@ function fromProblem(problem: () => string | null, trigger: FormItemRule['trigge
 
 /** 供给弹窗的规则：依赖表单里的交易方式和是否快递，所以按当前表单造。价格在点击保存时统一校验，输入与失焦时不拦截。 */
 export function offerRules(form: { expressAvailable: boolean, pickupPoint: string, priceYuan: number | null,
-  priceUnit: string, rentalMode?: string, stockQuantity?: number | null }, saleMode: () => MallSaleMode, creating: boolean, merchantFixed = false): FormRules {
+  priceUnit: string, rentalMode?: string, rentalDepositYuan?: string, stockQuantity?: number | null },
+  saleMode: () => MallSaleMode, creating: boolean, merchantFixed = false): FormRules {
   const direct = () => saleMode() === 'RENT' && form.rentalMode === 'DIRECT'
   const rules: FormRules = {
     merchantKind: [required('商家类型', 'change')],
     priceUnit: [required('价格单位', 'change'), fromProblem(() => priceUnitProblem(saleMode(), form.priceUnit))],
     priceYuan: [fromProblem(() => direct() && form.priceYuan == null
       ? '请填写每台设备的日租金' : priceProblem(saleMode(), form.priceYuan), [])],
+    rentalDepositYuan: [fromProblem(() => {
+      if (saleMode() !== 'RENT' || !form.rentalDepositYuan?.trim()) return null
+      const minor = yuanToMinor(form.rentalDepositYuan)
+      if (minor === null) return '押金须为非负金额，最多两位小数'
+      return minor > L.priceMinor ? '每台押金不能超过 1 亿元' : null
+    })],
     stockQuantity: [fromProblem(() => direct() && (!Number.isInteger(form.stockQuantity) || Number(form.stockQuantity) < 0)
       ? '请填写可租总台数' : null, [])],
     pickupPoint: [fromProblem(() => pickupProblem(form.expressAvailable, form.pickupPoint))],

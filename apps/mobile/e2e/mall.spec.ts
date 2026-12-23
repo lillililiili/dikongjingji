@@ -379,6 +379,28 @@ test.describe('商品详情', () => {
     await expect(page.getByTestId('mall-category-robot')).toHaveAttribute('aria-pressed', 'true')
   })
 
+  test('MALL-106 押金按选中的商家和规格展示，免押和未约定分开，日租金不变', async ({ page }) => {
+    await page.route(`**/api/v1/mall/products/${DOG_ID}?**`, async route => {
+      const response = await route.fetch()
+      const product = await response.json()
+      const base = product.offers.find((offer: { onlinePayment: boolean }) => offer.onlinePayment)
+      const offers = [50050, 0, null].map((rentalDepositMinor, i) => ({
+        ...base, offerId: 'offer-' + i, skuId: 'sku-' + i, skuName: '规格' + i, amountMinor: 18000,
+        rentalDepositMinor, rentalMode: i === 1 ? 'DIRECT' : 'INQUIRY',
+        merchant: i === 2 ? { ...base.merchant, organizationId: 'other', name: '另一家租赁商' } : base.merchant,
+      }))
+      await route.fulfill({ response, json: { ...product, offers } })
+    })
+    await openProduct(page, DOG_ID)
+    const terms = page.getByTestId('mall-product-rental-terms')
+    for (const [i, label] of [[0, '¥500.50/台'], [1, '免押'], [2, '未约定'], [0, '¥500.50/台']] as const) {
+      await page.getByTestId('mall-offer-offer-' + i).click()
+      await expect(terms.locator('.mall-product__term-tag')).toHaveText(label)
+      await expect(page.getByTestId('mall-product-price')).toHaveText('¥180')
+      await expect(page.getByTestId('mall-product-primary')).toHaveText(i === 1 ? '立即租赁' : '租赁询价')
+    }
+  })
+
   test('MALL-102 租赁询价和购买询价分开显示，不能加购物车，游客先登录再进询价单', async ({ page }) => {
     await openProduct(page, DOG_ID)
     await expect(page.getByTestId('mall-product-name')).toHaveText('四足智能巡检机器狗')

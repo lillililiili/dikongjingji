@@ -67,6 +67,7 @@ interface ProductDetailDto {
     giftCourses?: (MallGiftCourse & { listed: boolean })[] | null
     // catalog 1.3.0; absent on an older server.
     rentalMode?: 'DIRECT' | 'INQUIRY' | null
+    rentalDepositMinor?: number | null
     stockQuantity?: number | null
     // catalog 1.4.0; absent on an older server.
     invoiceIssuer?: string | null
@@ -211,6 +212,10 @@ export function createMallApi(http: PublicApiHttpClient): MallApi {
             ),
           } : {}),
           ...(offer.rentalMode ? { rentalMode: offer.rentalMode } : {}),
+          ...(dto.saleMode === 'RENT' ? {
+            rentalDepositMinor: offer.rentalDepositMinor != null && Number.isSafeInteger(offer.rentalDepositMinor)
+              && offer.rentalDepositMinor >= 0 ? offer.rentalDepositMinor : null,
+          } : {}),
           stockQuantity: toStock(offer.stockQuantity),
           invoiceIssuer: offer.invoiceIssuer?.trim() || null,
           aftersaleParty: offer.aftersaleParty?.trim() || null,

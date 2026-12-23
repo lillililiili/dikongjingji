@@ -74,7 +74,7 @@ class MerchantCatalogControllerTest {
                                 + "\"expressAvailable\":true,\"shippingFeeMinor\":0}"))
                 .andExpect(status().isCreated());
         verify(service).createOffer(ORG, PRODUCT, key, new MallCatalogOpsService.OfferDraft(sku, null, "LOCAL_STORE",
-                null, 129900L, "ITEM", null, true, 0L, null, null, null, null, null, null), OPERATOR);
+                null, 129900L, "ITEM", null, true, 0L, null, null, null, null, null, null, null), OPERATOR);
     }
 
     @Test

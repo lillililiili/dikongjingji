@@ -212,6 +212,18 @@ describe('商品与供给表单规则', () => {
     expect(imageUrlProblem('/static/a.jpg')).toBe('只能填上传得到的地址或 https 图片地址')
   })
 
+  it.each([['', null], ['0', 0], ['500.07', 50007]])('商家和运营按每台保存线下押金 %s 元，不计入租金', async (input, expected) => {
+    const { http, requests } = recordingClient()
+    const form = { ...emptyOfferForm('RENT', 's'), priceYuan: 180, rentalDepositYuan: input }
+    const draft = toOfferDraft(form, 'RENT')
+    await createCatalogApi(http, MERCHANT_CATALOG_BASE).createOffer('p', 's', '', draft, 'key')
+    await createCatalogApi(http).updateOffer('p', 'o', draft, 4)
+    for (const request of requests) {
+      expect(jsonBody(request)).toMatchObject({ rentalDepositMinor: expected, priceAmountMinor: 18000 })
+    }
+    expect(toOfferDraft(form, 'BUY')).not.toHaveProperty('rentalDepositMinor')
+  })
+
   it('供给表单按元填、按分提交；询价商品不带价格；库存空着是不限', () => {
     const form = { ...emptyOfferForm('BUY', 'sku-1'), priceYuan: 1299, shippingFeeYuan: 12.5, stockQuantity: null }
     expect(toOfferDraft(form, 'BUY')).toMatchObject({ priceAmountMinor: 129900, shippingFeeMinor: 1250, stockQuantity: null })

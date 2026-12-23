@@ -204,6 +204,21 @@ describe('mall api', () => {
     )
   })
 
+  it('keeps a rental deposit per offer, including zero, separate from the daily rent', async () => {
+    const { api } = apiReturning({
+      productId: PRODUCT_ID, saleMode: 'RENT', category: 'RENTAL', coverImage: null, specs: [], packItems: [],
+      offers: [50050, 0, null, undefined, -1, 2.5].map((rentalDepositMinor, index) => ({
+        offerId: 'offer-' + index, skuId: 'sku-' + index, skuName: '规格' + index,
+        merchant: { organizationId: 'm1', name: '租赁商家', kind: 'LOCAL_STORE' },
+        rentalMode: index % 2 ? 'DIRECT' : 'INQUIRY', amountMinor: 18000, unit: 'DAY',
+        rentalDepositMinor,
+      })),
+    })
+    const { offers } = await api.loadProduct(PRODUCT_ID, '370100')
+    expect(offers.map(offer => offer.rentalDepositMinor)).toEqual([50050, 0, null, null, null, null])
+    expect(offers.every(offer => offer.amountMinor === 18000)).toBe(true)
+  })
+
   it('maps the 1.4.0 trade terms: 开票方, 售后责任方 and 七天无理由', async () => {
     const { api } = apiReturning({
       productId: PRODUCT_ID,

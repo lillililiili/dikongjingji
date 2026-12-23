@@ -237,6 +237,12 @@ const pricePreview = computed(() => {
         </el-select>
         <span class="field-hint">{{ pricePreview }}</span>
       </el-form-item>
+      <el-form-item v-if="saleMode === 'RENT'" label="线下押金" prop="rentalDepositYuan">
+        <el-input v-model="form.rentalDepositYuan" inputmode="decimal" placeholder="未约定" style="width: 180px">
+          <template #append>元/台</template>
+        </el-input>
+        <span class="field-hint">填 0 表示免押，留空表示未约定。押金不计入线上应付金额。</span>
+      </el-form-item>
       <el-form-item :label="direct ? '可租总台数' : '可售库存'" prop="stockQuantity" :required="direct || undefined">
         <el-input-number v-model="form.stockQuantity" :precision="0" :min="0" :max="L.stock" :controls="false"
                          :placeholder="direct ? '请输入台数' : '空着表示不限'" style="width: 180px" />

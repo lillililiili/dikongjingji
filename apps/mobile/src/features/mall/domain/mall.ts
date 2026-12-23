@@ -70,6 +70,8 @@ export interface MallGiftCourse {
 export interface MallOffer {
   giftCourses?: readonly MallGiftCourse[]
   rentalMode?: 'DIRECT' | 'INQUIRY'
+  /** 每台线下押金（分）。未约定与明确免押（0）分开显示。 */
+  rentalDepositMinor?: number | null
   offerId: string
   skuId: string
   skuName: string

@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Mall Catalog API
-  version: 1.9.0
+  version: 1.10.0
   description: >-
+    1.10.0 商品详情的租赁供给按商家、规格和城市返回每台线下押金，不影响租金及线上支付。
+
     1.9.0 商品详情按每条商家供给返回可赠送的录播课，租赁及无赠课的供给返回空数组。
 
     1.8.0 租赁详情按供给返回 rentalMode。各商家及规格可采用不同方式，客户按选择的供给进入直接租赁或租赁询价。
@@ -456,6 +458,7 @@ components:
         - giftCourses
         - stockQuantity
         - rentalMode
+        - rentalDepositMinor
         - invoiceIssuer
         - aftersaleParty
       properties:
@@ -508,6 +511,12 @@ components:
           description: 本供给附带的录播课，按配置顺序展示。老版本未返回时视为空。
           items:
             $ref: '#/components/schemas/GiftCourse'
+        rentalDepositMinor:
+          type: ["integer", "null"]
+          format: int64
+          minimum: 0
+          maximum: 10000000000
+          description: 仅租赁供给使用。每台线下押金（分），0 免押，null 未约定，不计入线上应付金额。
         rentalMode:
           type: string
           enum: [INQUIRY, DIRECT]

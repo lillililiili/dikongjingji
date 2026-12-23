@@ -56,6 +56,7 @@ import {
   MALL_BADGE_LABELS,
   MALL_CATEGORY_LABELS,
   MALL_MERCHANT_KIND_LABELS,
+  formatMallAmount,
   formatMallDetailPrice,
   formatMallOfferPrice,
   buyOfferStockText,
@@ -101,7 +102,7 @@ const INQUIRY_STEPS = [
 // the merchant, with confirmation rules shown before signing. Damage follows the contract.
 const RENTAL_TERMS = [
   { title: '租期', tag: '', text: '1 天起租，按天计费；长期租用的价格以报价为准', d: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4' },
-  { title: '押金', tag: '待定', text: '押金规则待确认，当前不在线收取', d: 'M12 3l7 3v5c0 5-3 8-7 10c-4-2-7-5-7-10V6z' },
+  { title: '押金', tag: '未约定', text: '请在租赁前向商家确认押金和退还条件，平台不在线收取押金', d: 'M12 3l7 3v5c0 5-3 8-7 10c-4-2-7-5-7-10V6z' },
   { title: '交接', tag: '', text: '商家送达或到店自提，双方按清单核对设备和配件，留下交接记录', d: 'M4 9h14l-3-3M20 15H6l3 3' },
   { title: '损坏处理', tag: '', text: '归还时核对交接记录，人为损坏按合同赔付', d: 'M12 4l9 16H3zM12 10v5M12 18h.01' },
 ] as const
@@ -153,12 +154,20 @@ const directRental = computed(() => saleMode.value === 'RENT' && shownOffer.valu
 const rentalSteps = computed(() => directRental.value
   ? ['选择租期', '确认合同', '支付租金', '交接使用', '归还结束']
   : RENTAL_STEPS)
-const rentalTerms = computed(() => directRental.value ? [
-  { ...RENTAL_TERMS[0], text: '1 天起租，按日租金、天数和台数计费，已含交接费用' },
-  { ...RENTAL_TERMS[1], tag: '', text: '不在线收取押金' },
-  { ...RENTAL_TERMS[2], text: '按下单时可选的方式交接，双方核对设备和配件' },
-  RENTAL_TERMS[3],
-] : RENTAL_TERMS)
+const rentalTerms = computed(() => {
+  const [period, deposit, handover, damage] = RENTAL_TERMS
+  const amount = shownOffer.value?.rentalDepositMinor
+  return [
+    directRental.value ? { ...period, text: '1 天起租，按日租金、天数和台数计费，已含交接费用' } : period,
+    amount == null ? deposit : {
+      ...deposit,
+      tag: amount === 0 ? '免押' : formatMallAmount(amount) + '/台',
+      text: amount === 0 ? '该规格无需支付押金' : '押金由商家线下收退，退还条件以合同约定为准',
+    },
+    directRental.value ? { ...handover, text: '按下单时可选的方式交接，双方核对设备和配件' } : handover,
+    damage,
+  ]
+})
 const rentalButton = computed(() => directRental.value
   ? (shownOffer.value?.stockQuantity === 0 ? '暂无可租设备' : '立即租赁') : '租赁询价')
 const primaryAction = computed(() => {

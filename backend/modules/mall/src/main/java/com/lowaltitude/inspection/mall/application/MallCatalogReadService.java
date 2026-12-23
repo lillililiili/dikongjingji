@@ -211,6 +211,7 @@ public final class MallCatalogReadService {
                                 row.stockQuantity(),
                                 invoiceIssuer(terms.get(row.offerId()), row.merchantName()),
                                 aftersaleParty(terms.get(row.offerId()), row.merchantName()), row.rentalMode(),
+                                row.rentalDepositMinor(),
                                 gifts.getOrDefault(row.offerId(), List.of())))
                         .toList(),
                 store.findSpecs(productId).stream()
@@ -396,6 +397,7 @@ record MallOfferView(
         String invoiceIssuer,
         String aftersaleParty,
         String rentalMode,
+        Long rentalDepositMinor,
         List<MallGiftCourse> giftCourses
 ) {
 }

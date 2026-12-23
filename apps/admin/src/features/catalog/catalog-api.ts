@@ -202,6 +202,7 @@ export interface OpsOffer {
   priceAmountMinor: number | null
   priceUnit: MallPriceUnit
   rentalMode?: 'DIRECT' | 'INQUIRY'
+  rentalDepositMinor?: number | null
   stockQuantity: number | null
   expressAvailable: boolean
   shippingFeeMinor: number
@@ -276,6 +277,7 @@ export interface OfferDraft {
   priceAmountMinor: number | null
   priceUnit: MallPriceUnit
   rentalMode?: 'DIRECT' | 'INQUIRY'
+  rentalDepositMinor?: number | null
   stockQuantity: number | null
   expressAvailable: boolean
   shippingFeeMinor: number
@@ -324,6 +326,7 @@ function offerFields(draft: OfferDraft) {
     priceAmountMinor: draft.priceAmountMinor,
     priceUnit: draft.priceUnit,
     ...(draft.rentalMode ? { rentalMode: draft.rentalMode } : {}),
+    ...(draft.rentalDepositMinor !== undefined ? { rentalDepositMinor: draft.rentalDepositMinor } : {}),
     stockQuantity: draft.stockQuantity,
     expressAvailable: draft.expressAvailable,
     shippingFeeMinor: draft.shippingFeeMinor,
