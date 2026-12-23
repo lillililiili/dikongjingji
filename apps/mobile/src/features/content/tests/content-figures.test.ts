@@ -140,7 +140,9 @@ describe('正文配图（1.3.0，画板 ContentArticle）', () => {
 
     expect(discoverPageSource).toContain(':style="{ background: AUTHOR_AVATAR_COLORS[article.author.kind] }"')
     expect(articlePageSource).toContain(':style="{ background: AUTHOR_AVATAR_COLORS[article.author.kind] }"')
-    expect(articlePageSource).toContain('{{ authorInitial(article.author.name) }}')
+    for (const page of [articlePageSource, discoverPageSource]) {
+      expect(page).toMatch(/<AuthorAvatar\s+[^>]*:author="article.author"/)
+    }
     expect(articlePageSource).toMatch(/\.article__author-badge\s*\{[^}]*color:\s*#ffffff;/)
   })
 

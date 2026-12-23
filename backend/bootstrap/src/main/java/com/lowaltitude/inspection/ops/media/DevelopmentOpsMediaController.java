@@ -23,6 +23,8 @@ public final class DevelopmentOpsMediaController {
     static final String DISPLAYED = """
             WITH urls(url) AS (VALUES (CAST(? AS text)), (CAST(? AS text)))
             SELECT EXISTS (
+                SELECT 1 FROM content_user_profile WHERE avatar_url IN (SELECT url FROM urls)
+                UNION ALL
                 SELECT 1 FROM content_article WHERE cover_url IN (SELECT url FROM urls)
                     AND status = 'PUBLISHED' AND published_at <= CURRENT_TIMESTAMP
                 UNION ALL

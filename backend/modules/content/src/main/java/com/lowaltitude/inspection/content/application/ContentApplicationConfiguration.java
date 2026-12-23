@@ -8,6 +8,7 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsService;
 import com.lowaltitude.inspection.content.infrastructure.ContentWordListFilter;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentProfileMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoSubmissionMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.KnowledgeMapper;
@@ -26,6 +27,11 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnProperty(prefix = "spring.datasource", name = "url")
 @MapperScan(basePackageClasses = ContentMapper.class)
 public class ContentApplicationConfiguration {
+
+    @Bean
+    ContentProfileService contentProfileService(ContentProfileMapper mapper, ContentPorts.ProfileWriter accounts) {
+        return new ContentProfileService(mapper, accounts, new ContentWordListFilter());
+    }
 
     @Bean
     ContentReadService contentReadService(ContentMapper mapper, KnowledgeMapper knowledge) {

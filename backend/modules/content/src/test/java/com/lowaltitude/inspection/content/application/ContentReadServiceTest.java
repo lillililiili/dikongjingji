@@ -138,6 +138,31 @@ class ContentReadServiceTest {
                 .isInstanceOf(ContentNotFoundException.class);
     }
 
+    @Test
+    void publicProfileFlowsThroughSearchKnowledgeAndAuthorCards() {
+        String avatar = "https://media.example.com/public.jpg";
+        var user = new ContentAuthorView(ContentAuthorKind.USER, null, "小夏老师", avatar, "教孩子玩编程");
+        UUID video = UUID.randomUUID();
+        UUID article = UUID.randomUUID();
+        mapper.articles.add(new ContentMapper.ArticleRow(video, "VIDEO", "课堂", "USER", null, user.name(),
+                avatar, user.bio(), false, DONGYING, null, false, NOW_UTC, 20, "PORTRAIT"));
+        mapper.owners.put(video, UUID.randomUUID());
+        mapper.statuses.add("PUBLISHED");
+        mapper.articles.add(new ContentMapper.ArticleRow(article, "KNOWLEDGE", "教程", "USER", null, user.name(),
+                avatar, user.bio(), false, DONGYING, null, false, NOW_UTC, null, null));
+        mapper.statuses.add("PUBLISHED");
+
+        assertThat(service.feed(DONGYING, "RECOMMEND", "小 夏", 1, 10).items())
+                .extracting(ContentArticleCardView::author).containsExactly(user, user);
+        assertThat(service.article(article, DONGYING).author()).isEqualTo(user);
+        assertThat(service.authorVideos(video, DONGYING, 1, 20).items())
+                .extracting(ContentArticleCardView::author).containsExactly(user);
+        assertThat(ContentReadService.author("USER", null, "夏**", "http://insecure.test/a.jpg", "  "))
+                .isEqualTo(new ContentAuthorView(ContentAuthorKind.USER, null, "夏**"));
+        assertThat(ContentReadService.author("PROVIDER", EAGLE, "鹰眼", avatar, user.bio()))
+                .isEqualTo(new ContentAuthorView(ContentAuthorKind.PROVIDER, EAGLE, "鹰眼"));
+    }
+
     // 1.2.0：推荐频道图文和视频按发布时间混排，视频卡片带时长和方向；视频频道按运营排序再按发布时间。
     @Test
     void videosMixIntoTheRecommendFeedAndHaveTheirOwnChannelInOperatorOrder() {
@@ -372,8 +397,8 @@ class ContentReadServiceTest {
         /** status 默认 PUBLISHED（用 status(...) 改成草稿、下线）。daysAgo 为负表示还没到发布时间。 */
         ArticleRow article(String kind, String title, String authorKind, UUID org, String author, boolean sponsored,
                               String city, int daysAgo) {
-            ArticleRow row = new ArticleRow(UUID.randomUUID(), kind, title, authorKind, org, author, sponsored, city,
-                    null, true, NOW_UTC.minusDays(daysAgo), null, null);
+            ArticleRow row = new ArticleRow(UUID.randomUUID(), kind, title, authorKind, org, author, null, null,
+                    sponsored, city, null, true, NOW_UTC.minusDays(daysAgo), null, null);
             articles.add(row);
             statuses.add("PUBLISHED");
             return row;
@@ -381,8 +406,8 @@ class ContentReadServiceTest {
 
         ArticleRow video(String title, String authorKind, UUID org, String author, boolean sponsored, String city,
                          int daysAgo, int seconds, String orientation, int rank) {
-            ArticleRow row = new ArticleRow(UUID.randomUUID(), "VIDEO", title, authorKind, org, author, sponsored, city,
-                    null, true, NOW_UTC.minusDays(daysAgo), seconds, orientation);
+            ArticleRow row = new ArticleRow(UUID.randomUUID(), "VIDEO", title, authorKind, org, author, null, null,
+                    sponsored, city, null, true, NOW_UTC.minusDays(daysAgo), seconds, orientation);
             articles.add(row);
             statuses.add("PUBLISHED");
             ranks.put(row.id(), rank);

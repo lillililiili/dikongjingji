@@ -3,6 +3,7 @@ import { onHide, onLoad, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
+import { openProfileEditor, useOwnProfile } from '@/features/content/application/own-profile'
 import { videoSubmissionApi } from '@/features/content/data/video-submission-api-client'
 import { knowledgeSubmissionApi } from '@/features/content/data/knowledge-submission-api'
 import { buildContentArticleUrl, buildContentVideoUrl } from '@/features/content/navigation/content-routes'
@@ -17,6 +18,7 @@ import { getBookingAuthContext } from '@/features/inspection/application/service
 import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspection-routes'
 
 const initialKnowledge = ref(false)
+const profile = useOwnProfile()
 
 const accessToken = ref<string | null>(null)
 const list = ref<{ refresh(knowledge?: boolean): Promise<void>; loadMore(): void; pause(): void } | null>(null)
@@ -79,6 +81,8 @@ onReachBottom(() => list.value?.loadMore())
     v-if="CONTENT_PREVIEW_ENABLED && accessToken"
     ref="list"
     :api="videoSubmissionApi"
+    :profile="profile"
+    @edit-profile="openProfileEditor"
     :knowledge-api="knowledgeSubmissionApi"
     :initial-knowledge="initialKnowledge"
     @open-article="openArticle"

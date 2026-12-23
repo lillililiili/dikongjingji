@@ -41,6 +41,7 @@ class ContentOpenApiContractTest {
     private static final Map<String, Class<? extends Record>> SCHEMA_RECORDS = Map.ofEntries(
             Map.entry("ContentMedia", ContentMediaView.class),
             Map.entry("ContentAuthor", ContentAuthorView.class),
+            Map.entry("ContentProfile", ContentProfileService.Profile.class),
             Map.entry("ContentArticleCard", ContentArticleCardView.class),
             Map.entry("ContentFeed", ContentFeedView.class),
             Map.entry("ContentBlockItem", ContentBlockItemView.class),
@@ -68,6 +69,7 @@ class ContentOpenApiContractTest {
 
     /** 请求体：字段名和必填与 Java 一致（原因在 Java 里按文字收，由服务按枚举校验）。 */
     private static final Map<String, Class<? extends Record>> REQUEST_RECORDS = Map.of(
+            "ContentProfileEdit", ContentProfileController.Edit.class,
             "ContentCommentRequest", ContentVideoController.CommentRequest.class,
             "ContentCommentReportRequest", ContentVideoController.ReportRequest.class,
             "ContentVideoSubmissionRequest", ContentVideoSubmissionController.SubmissionRequest.class);
@@ -99,12 +101,15 @@ class ContentOpenApiContractTest {
     void contractIsVersionTwoAndEveryRouteSaysWhoMayCallIt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("2.3.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("2.4.0");
         assertThat(root).doesNotContainKey("security");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .containsEntry("type", "http").containsEntry("scheme", "bearer");
         assertThat(operations()).extracting(Operation::key).containsExactlyInAnyOrder(
                 "GET /api/v1/content/feed",
+                "GET /api/v1/content/profile",
+                "PUT /api/v1/content/profile",
+                "POST /api/v1/content/profile",
                 "GET /api/v1/content/articles/{articleId}",
                 "GET /api/v1/content/articles/{articleId}/engagement",
                 "PUT /api/v1/content/articles/{articleId}/read",
@@ -428,7 +433,7 @@ class ContentOpenApiContractTest {
 
     private static List<Operation> operations() {
         List<Operation> operations = new ArrayList<>();
-        for (Class<?> controller : List.of(ContentController.class, ContentVideoController.class,
+        for (Class<?> controller : List.of(ContentController.class, ContentVideoController.class, ContentProfileController.class,
                 ContentVideoSubmissionController.class, KnowledgeEngagementController.class)) {
             for (Method method : controller.getDeclaredMethods()) {
                 RequestMapping mapping = AnnotatedElementUtils.findMergedAnnotation(method, RequestMapping.class);

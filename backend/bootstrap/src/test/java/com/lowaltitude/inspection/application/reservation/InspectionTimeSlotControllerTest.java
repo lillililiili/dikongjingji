@@ -108,6 +108,7 @@ import org.springframework.test.web.servlet.MockMvc;
         com.lowaltitude.inspection.content.application.ContentReadService.class,
         com.lowaltitude.inspection.content.application.ContentVideoService.class,
         com.lowaltitude.inspection.content.application.ContentVideoSubmissionService.class,
+        com.lowaltitude.inspection.content.application.ContentProfileService.class,
         com.lowaltitude.inspection.content.application.KnowledgeSubmissionService.class,
         com.lowaltitude.inspection.content.application.KnowledgeEngagementService.class,
         ExperienceCatalogReadService.class,

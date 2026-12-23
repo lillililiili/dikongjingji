@@ -408,7 +408,8 @@ public class ContentVideoService {
 
     private ContentVideoView view(VideoRow row) {
         return new ContentVideoView(row.id(), row.title(),
-                new ContentAuthorView(ContentAuthorKind.valueOf(row.authorKind()), row.authorOrgId(), row.authorName()),
+                ContentReadService.author(row.authorKind(), row.authorOrgId(), row.authorName(),
+                        row.authorAvatarUrl(), row.authorBio()),
                 row.sponsored(), row.cityCode(), ContentReadService.secureMedia(row.coverUrl(), row.title()),
                 row.sample(), row.publishedAt(), row.videoDurationSeconds(),
                 ContentVideoOrientation.valueOf(row.videoOrientation()), ContentReadService.secureUrl(row.videoUrl()),

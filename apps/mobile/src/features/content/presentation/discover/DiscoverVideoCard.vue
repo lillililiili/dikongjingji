@@ -3,9 +3,10 @@ import { computed } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
-import { AUTHOR_AVATAR_COLORS, CONTENT_KIND_TONES, authorInitial } from '../../application/content-view'
+import { AUTHOR_AVATAR_COLORS, CONTENT_KIND_TONES } from '../../application/content-view'
 import { formatVideoDuration } from '../../application/video-view'
 import type { ContentArticleCard } from '../../domain/content'
+import AuthorAvatar from '../shared/AuthorAvatar.vue'
 
 // A video in the discover waterfall: the poster with the duration on it,
 // the title, the author. Tapping it opens the vertical stream at this video.
@@ -41,9 +42,7 @@ const PLAY = 'M6 3l15 9-15 9z'
     </view>
     <text class="video-card__title">{{ card.title }}</text>
     <view class="video-card__meta">
-      <text class="video-card__avatar" :style="{ background: AUTHOR_AVATAR_COLORS[card.author.kind] }" aria-hidden="true">
-        {{ authorInitial(card.author.name) }}
-      </text>
+      <AuthorAvatar class="video-card__avatar" :author="card.author" :style="{ background: AUTHOR_AVATAR_COLORS[card.author.kind] }" />
       <text class="video-card__author">{{ card.author.name }}</text>
       <text v-if="card.sponsored" class="video-card__ad" data-testid="content-sponsored">广告</text>
       <text v-if="card.sample" class="video-card__sample" data-testid="content-sample">示例</text>

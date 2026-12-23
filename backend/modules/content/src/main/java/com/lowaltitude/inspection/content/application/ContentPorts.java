@@ -15,6 +15,11 @@ public final class ContentPorts {
         Optional<String> displayName(UUID accountId);
     }
 
+    /** 在资料写入事务中锁定有效账号，与注销擦除互斥。 */
+    public interface ProfileWriter {
+        boolean lockActive(UUID accountId);
+    }
+
     /**
      * 客服模块：把举报记成一条“内容有误”的反馈，返回反馈 ID。同一账号带同一个幂等键再记，返回第一次那条。
      * S3-1 起带上被举报的评论和它所在的视频，运营端据此隐藏评论。

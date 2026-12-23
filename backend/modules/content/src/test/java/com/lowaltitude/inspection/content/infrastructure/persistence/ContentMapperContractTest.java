@@ -56,6 +56,20 @@ class ContentMapperContractTest {
     }
 
     @Test
+    void publicProfileIsJoinedByUserAccountAndSearchUsesTheDisplayedName() {
+        String join = "LEFT JOIN content_user_profile p ON a.author_kind = 'USER' AND p.account_id = a.author_account_id";
+        for (String method : List.of("findFeedPage", "findVideoFeedPage", "findAuthorVideos", "findArticle", "findMentioning")) {
+            assertThat(normalized(sql(method))).as(method).contains(join, "p.avatar_url AS author_avatar_url",
+                    "p.bio AS author_bio", "CASE WHEN btrim(p.nickname) <> '' THEN p.nickname ELSE a.author_name END AS author_name");
+        }
+        assertThat(normalized(ContentVideoMapper.VIDEO_COLUMNS)).contains(join, normalized(ContentMapper.AUTHOR_COLUMNS));
+        for (String method : List.of("countFeed", "findFeedPage", "findVideoFeedPage")) {
+            assertThat(normalized(sql(method))).as(method).contains(join, normalized(ContentMapper.FEED));
+        }
+        assertThat(ContentMapper.FEED).contains(ContentMapper.AUTHOR_NAME);
+    }
+
+    @Test
     void articlesAreOnlyReadWhenPublishedAlreadyAndShownInTheCity() {
         assertThat(normalized(ContentMapper.VISIBLE)).isEqualTo(VISIBLE);
         for (String method : List.of("countFeed", "findFeedPage", "findVideoFeedPage", "findArticle", "findMentioning")) {

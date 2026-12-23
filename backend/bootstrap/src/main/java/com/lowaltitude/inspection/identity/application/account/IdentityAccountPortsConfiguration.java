@@ -16,6 +16,8 @@ import com.lowaltitude.inspection.application.city.CityOperationsService;
 import com.lowaltitude.inspection.bootstrap.infrastructure.LocalDataExportStore;
 import com.lowaltitude.inspection.bootstrap.infrastructure.S3ModuleFileStores;
 import com.lowaltitude.inspection.bootstrap.infrastructure.storage.PlatformStorage;
+import com.lowaltitude.inspection.content.application.ContentPorts;
+import com.lowaltitude.inspection.content.application.ContentProfileService;
 import com.lowaltitude.inspection.identity.infrastructure.persistence.AccountMapper;
 import com.lowaltitude.inspection.trade.application.TradeEnterpriseAccess;
 import com.lowaltitude.inspection.trade.application.TradeOrderService;
@@ -160,6 +162,19 @@ public class IdentityAccountPortsConfiguration {
     }
 
     // ---- 注销到期去标识 ----
+
+    @Bean
+    ContentPorts.ProfileWriter profileWriter(AccountMapper accounts) {
+        return id -> {
+            var user = accounts.lockUser(id);
+            return user != null && "ACTIVE".equals(user.status());
+        };
+    }
+
+    @Bean
+    AccountPorts.PersonalDataEraser contentProfileEraser(ObjectProvider<ContentProfileService> profiles) {
+        return id -> profiles.getObject().eraseForClosure(id);
+    }
 
     @Bean
     AccountPorts.PersonalDataEraser addressesEraser(ObjectProvider<AccountAddressService> addresses) {

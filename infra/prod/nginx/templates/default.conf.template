@@ -84,6 +84,12 @@ server {
         include /etc/nginx/templates/api-proxy.inc;
     }
 
+    # 个人头像上限 5 MiB，预留表单边界。
+    location = /api/v1/content/profile {
+        client_max_body_size 6m;
+        include /etc/nginx/templates/api-proxy.inc;
+    }
+
     # App 售后凭证允许上传 5 MiB 的图片，预留 multipart 表单边界空间。
     location = /api/v1/trade/aftersale-images {
         client_max_body_size 6m;

@@ -1090,6 +1090,11 @@ public class GlobalExceptionHandler {
                 code = "CONTENT_COMMENT_TOO_FREQUENT";
                 message = "评论太频繁，请稍后再试";
             }
+            case PROFILE_BLOCKED -> {
+                status = HttpStatus.UNPROCESSABLE_ENTITY;
+                code = "CONTENT_PROFILE_BLOCKED";
+                message = "昵称或简介包含联系方式或不允许发布的内容，请修改";
+            }
             case SUBMISSION_BLOCKED -> {
                 status = HttpStatus.UNPROCESSABLE_ENTITY;
                 code = "CONTENT_SUBMISSION_BLOCKED";

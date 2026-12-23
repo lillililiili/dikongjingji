@@ -740,6 +740,13 @@
       }
     },
     {
+      "path": "pages/content/profile",
+      "style": {
+        "navigationBarTitleText": "编辑资料",
+        "navigationStyle": "custom"
+      }
+    },
+    {
       "path": "pages/content/my-videos",
       "style": {
         "navigationBarTitleText": "我的发布",

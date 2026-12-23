@@ -12,6 +12,7 @@ public final class ContentException extends RuntimeException {
         IDEMPOTENCY_CONFLICT,
         /** 评论命中关键词过滤。 */
         COMMENT_BLOCKED,
+        PROFILE_BLOCKED,
         /** 同一账号发评论太快。 */
         COMMENT_TOO_FREQUENT,
         /** 投稿的标题或简介命中关键词过滤（1.6.0）。 */

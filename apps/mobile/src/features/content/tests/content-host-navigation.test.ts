@@ -366,6 +366,7 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
           '@/features/content/data/knowledge-submission-api': { knowledgeSubmissionApi: { submit: vi.fn() } },
           '@/features/content/navigation/content-routes': contentRoutes,
           '@/features/content/navigation/creator-stack-navigation': creatorNav,
+          '@/features/content/application/own-profile': { useOwnProfile: () => ({ value: null }), openProfileEditor: vi.fn() },
           '@/features/content/presentation/shared/ContentUnavailable.vue': {},
           '@/features/content/presentation/publish/MyVideoSubmissionsPage.vue': {},
           '@/features/content/presentation/publish/VideoPublishPage.vue': {},

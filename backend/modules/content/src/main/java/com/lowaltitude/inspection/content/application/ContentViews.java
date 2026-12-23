@@ -9,8 +9,11 @@ import java.util.UUID;
 record ContentMediaView(String url, String alt) {
 }
 
-/** 作者或发布方。organizationId 在平台时为 null；服务商的“主页”按它进服务商主页。 */
-record ContentAuthorView(ContentAuthorKind kind, UUID organizationId, String name) {
+/** 作者或发布方。仅用户作品带公开头像与简介，账号 ID 不出现在响应中。 */
+record ContentAuthorView(ContentAuthorKind kind, UUID organizationId, String name, String avatarUrl, String bio) {
+    ContentAuthorView(ContentAuthorKind kind, UUID organizationId, String name) {
+        this(kind, organizationId, name, null, null);
+    }
 }
 
 /**

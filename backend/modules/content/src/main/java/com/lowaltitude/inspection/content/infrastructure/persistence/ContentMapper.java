@@ -13,13 +13,21 @@ import org.apache.ibatis.annotations.Select;
  */
 public interface ContentMapper {
 
+    // 仅用户作品按账号关联公开资料。没设置昵称时仍使用投稿时的打码署名，搜索也使用同一署名。
+    String AUTHOR_NAME = "CASE WHEN btrim(p.nickname) <> '' THEN p.nickname ELSE a.author_name END";
+    String AUTHOR_COLUMNS = AUTHOR_NAME + " AS author_name, p.avatar_url AS author_avatar_url, p.bio AS author_bio,\n";
+    String ARTICLE_FROM = """
+            FROM content_article a
+            LEFT JOIN content_user_profile p ON a.author_kind = 'USER' AND p.account_id = a.author_account_id
+            """;
+
     String ARTICLE_COLUMNS = """
             SELECT a.id,
                    a.kind,
                    a.title,
                    a.author_kind,
                    a.author_org_id,
-                   a.author_name,
+            """ + AUTHOR_COLUMNS + """
                    a.sponsored,
                    a.city_code,
                    a.cover_url,
@@ -27,8 +35,7 @@ public interface ContentMapper {
                    a.published_at,
                    a.video_duration_seconds,
                    a.video_orientation
-            FROM content_article a
-            """;
+            """ + ARTICLE_FROM;
 
     String VISIBLE = """
             a.status = 'PUBLISHED'
@@ -55,10 +62,9 @@ public interface ContentMapper {
                  OR (#{kind} = 'KNOWLEDGE' AND a.kind = 'CASE'))
               AND (CAST(#{keyword} AS varchar) IS NULL
                    OR strpos(lower(regexp_replace(a.title, '[[:space:]]+', '', 'g')), #{keyword}) > 0
-                   OR strpos(lower(regexp_replace(a.author_name, '[[:space:]]+', '', 'g')), #{keyword}) > 0)
-            """;
+            """ + "       OR strpos(lower(regexp_replace(" + AUTHOR_NAME + ", '[[:space:]]+', '', 'g')), #{keyword}) > 0)\n";
 
-    @Select("SELECT count(*) FROM content_article a " + FEED)
+    @Select("SELECT count(*) " + ARTICLE_FROM + FEED)
     long countFeed(@Param("cityCode") String cityCode, @Param("kind") String kind,
                    @Param("keyword") String keyword, @Param("now") OffsetDateTime now);
 
@@ -178,6 +184,8 @@ public interface ContentMapper {
             String authorKind,
             UUID authorOrgId,
             String authorName,
+            String authorAvatarUrl,
+            String authorBio,
             boolean sponsored,
             String cityCode,
             String coverUrl,

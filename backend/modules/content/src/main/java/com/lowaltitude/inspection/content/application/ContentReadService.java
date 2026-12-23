@@ -196,9 +196,16 @@ public class ContentReadService {
                         ContentVideoOrientation.valueOf(row.videoOrientation()))
                 : null;
         return new ContentArticleCardView(row.id(), kind, row.title(),
-                new ContentAuthorView(ContentAuthorKind.valueOf(row.authorKind()), row.authorOrgId(), row.authorName()),
+                author(row.authorKind(), row.authorOrgId(), row.authorName(), row.authorAvatarUrl(), row.authorBio()),
                 video, row.sponsored(), row.cityCode(), secureMedia(row.coverUrl(), row.title()), row.sample(),
                 row.publishedAt());
+    }
+
+    static ContentAuthorView author(String kind, UUID orgId, String name, String avatarUrl, String bio) {
+        ContentAuthorKind type = ContentAuthorKind.valueOf(kind);
+        return type == ContentAuthorKind.USER
+                ? new ContentAuthorView(type, null, name, secureUrl(avatarUrl), blankToNull(bio))
+                : new ContentAuthorView(type, orgId, name);
     }
 
     /** 只给带主机名的 HTTPS 图片地址，其余当没有封面。 */

@@ -95,6 +95,20 @@ class ContentVideoServiceTest {
     }
 
     @Test
+    void videoAndStreamDisplayTheSamePublicProfile() {
+        var author = new ContentAuthorView(ContentAuthorKind.USER, null, "小夏", "https://media.example.com/a.jpg", "编程课");
+        var video = new VideoRow(ROBOT_VIDEO, "课堂", "USER", null, author.name(), author.avatarUrl(), author.bio(),
+                false, DONGYING, null, false, NOW_UTC, 30, "LANDSCAPE", null, null, null, 1, 0, 0, false, false);
+        when(mapper.findVideo(ROBOT_VIDEO, DONGYING, NOW_UTC, null)).thenReturn(video);
+        when(mapper.findStream(DONGYING, NOW_UTC, null, null, 1, NOW_UTC, ROBOT_VIDEO, true, 3))
+                .thenReturn(List.of(video));
+
+        assertThat(service.video(ROBOT_VIDEO, DONGYING, null).author()).isEqualTo(author);
+        assertThat(service.stream(DONGYING, null, ROBOT_VIDEO, null, 2, null).items())
+                .extracting(ContentVideoView::author).containsExactly(author);
+    }
+
+    @Test
     void onlyHttpsPlayAddressesAreGivenAndAnonymousViewersAreAskedWithoutAnAccount() {
         when(mapper.findVideo(ROBOT_VIDEO, DONGYING, NOW_UTC, null)).thenReturn(robot("http://media.example.com/r.mp4",
                 null, false, false));
@@ -445,14 +459,14 @@ class ContentVideoServiceTest {
     }
 
     private static VideoRow robot(String url, String tags, boolean liked, boolean following) {
-        return new VideoRow(ROBOT_VIDEO, "3 分钟看懂编程机器人", "MERCHANT", MERCHANT, "示例机器人商家", true, DONGYING, null,
-                true, NOW_UTC.minusDays(16), 192, "LANDSCAPE", url, "它是怎么“看见”障碍的？", tags, 60, 12, 3, liked,
-                following);
+        return new VideoRow(ROBOT_VIDEO, "3 分钟看懂编程机器人", "MERCHANT", MERCHANT, "示例机器人商家", null, null,
+                true, DONGYING, null, true, NOW_UTC.minusDays(16), 192, "LANDSCAPE", url, "它是怎么“看见”障碍的？",
+                tags, 60, 12, 3, liked, following);
     }
 
     private static VideoRow row(UUID id, int rank, OffsetDateTime publishedAt) {
-        return new VideoRow(id, "视频", "PROVIDER", OTHER_ORG, "鹰眼智能巡检", false, DONGYING, null, true, publishedAt,
-                108, "PORTRAIT", null, null, null, rank, 0, 0, false, false);
+        return new VideoRow(id, "视频", "PROVIDER", OTHER_ORG, "鹰眼智能巡检", null, null, false, DONGYING, null,
+                true, publishedAt, 108, "PORTRAIT", null, null, null, rank, 0, 0, false, false);
     }
 
     private static CommentRow comment(String name, boolean byAuthor, String body, String hash) {

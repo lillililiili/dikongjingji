@@ -14,7 +14,6 @@ import {
   DISCOVER_CHANNEL_NOTES,
   DISCOVER_EMPTY_TEXT,
   articleCoverTone,
-  authorInitial,
   formatContentDay,
   isWaterfallChannel,
   shortCityName,
@@ -37,6 +36,7 @@ import {
   type DiscoverChannel,
 } from '../../domain/content'
 import ContentThumb from '../shared/ContentThumb.vue'
+import AuthorAvatar from '../shared/AuthorAvatar.vue'
 import DiscoverVideoCard from './DiscoverVideoCard.vue'
 
 const emit = defineEmits<{
@@ -378,9 +378,7 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
                 </view>
                 <text v-if="articleImage(article)" class="discover__card-title">{{ article.title }}</text>
                 <view class="discover__card-meta">
-                  <text class="discover__avatar" :style="{ background: AUTHOR_AVATAR_COLORS[article.author.kind] }" aria-hidden="true">
-                    {{ authorInitial(article.author.name) }}
-                  </text>
+                  <AuthorAvatar class="discover__avatar" :author="article.author" :style="{ background: AUTHOR_AVATAR_COLORS[article.author.kind] }" />
                   <text class="discover__card-author">{{ article.author.name }}</text>
                   <text v-if="article.sample" class="discover__sample" data-testid="content-sample">示例</text>
                   <text v-if="article.sponsored" class="discover__ad" data-testid="content-sponsored">广告</text>
@@ -410,9 +408,7 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
             <view class="discover__row-copy">
               <text class="discover__row-title">{{ article.title }}</text>
               <view class="discover__row-sub">
-                <text class="discover__avatar" :style="{ background: AUTHOR_AVATAR_COLORS[article.author.kind] }" aria-hidden="true">
-                  {{ authorInitial(article.author.name) }}
-                </text>
+                <AuthorAvatar class="discover__avatar" :author="article.author" :style="{ background: AUTHOR_AVATAR_COLORS[article.author.kind] }" />
                 <text class="discover__row-sub-text">{{ articleSub(article) }}</text>
                 <text v-if="article.sponsored" class="discover__ad" data-testid="content-sponsored">广告</text>
                 <text v-if="article.sample" class="discover__sample" data-testid="content-sample">示例</text>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import IconTile from '@/shared/ui/IconTile.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
@@ -28,6 +28,7 @@ const emit = defineEmits<{
   retry: []
   login: []
   settings: []
+  editProfile: []
   logout: []
   selectStage: [stage: MineOrderStage]
   viewAllOrders: []
@@ -39,6 +40,7 @@ const emit = defineEmits<{
 
 const content = computed(() => (props.state.kind === 'ready' ? props.state.content : undefined))
 const signedIn = computed(() => Boolean(content.value?.user))
+const failedAvatar = ref('')
 
 // Icon tiles take the board's colours in the order they appear on the page: the gear, the avatar
 // and the 核销码 square come before 我的参与 when signed in, only the avatar for a guest.
@@ -91,13 +93,14 @@ const stageCount = (code: MineOrderStage): number | undefined =>
                 <text class="platform-mine__location">{{ content.user.enterpriseIdentity.roleLabel }}</text>
               </view>
             </view>
-            <view v-else class="platform-mine__identity">
+            <view v-else class="platform-mine__identity" role="button" aria-label="修改头像和个人资料" @click="emit('editProfile')">
               <view class="platform-mine__avatar">
                 <image
-                  v-if="content.user.avatarUrl"
+                  v-if="content.user.avatarUrl && content.user.avatarUrl !== failedAvatar"
                   class="platform-mine__avatar-image"
                   :src="content.user.avatarUrl"
                   mode="aspectFill"
+                  @error="failedAvatar = content.user?.avatarUrl || ''"
                 />
                 <LineIcon v-else class="platform-mine__avatar-icon" :d="PERSON" :size="28" color="#a94c26" />
                 <view class="platform-mine__avatar-shine" />
@@ -113,7 +116,10 @@ const stageCount = (code: MineOrderStage): number | undefined =>
                 </text>
               </view>
             </view>
-            <button v-if="content.user.switchLabel" class="platform-mine__switch" data-testid="mine-switch-identity" @click.stop="emit('switchIdentity')">{{ content.user.switchLabel }}</button>
+            <view class="platform-mine__user-actions">
+              <button v-if="!content.user.enterpriseIdentity" class="platform-mine__switch platform-mine__edit" data-testid="mine-edit-profile" @click="emit('editProfile')">编辑资料</button>
+              <button v-if="content.user.switchLabel" class="platform-mine__switch" data-testid="mine-switch-identity" @click.stop="emit('switchIdentity')">{{ content.user.switchLabel }}</button>
+            </view>
           </view>
         </template>
 
@@ -417,6 +423,29 @@ button::after {
 
 .platform-mine__switch::after {
   border: 0;
+}
+.platform-mine__profile .platform-mine__identity { flex: 1 1 138px; }
+.platform-mine__user-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-left: auto;
+}
+.platform-mine__user-actions .platform-mine__switch {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border-color: rgba(81, 95, 121, .16);
+  background: rgba(255, 255, 255, .8);
+}
+.platform-mine__user-actions .platform-mine__edit {
+  font-weight: 600;
+}
+@media (max-width: 360px) {
+  .platform-mine__profile .platform-mine__identity { gap: 8px; }
+  .platform-mine__profile .platform-mine__avatar { width: 44px; height: 44px; }
+  .platform-mine__profile .platform-mine__name { font-size: 16px; }
+  .platform-mine__user-actions .platform-mine__switch { padding: 0 7px; }
 }
 
 /* Guest */

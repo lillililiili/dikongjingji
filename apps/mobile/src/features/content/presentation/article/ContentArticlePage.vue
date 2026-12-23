@@ -21,12 +21,12 @@ import {
   articleCoverTone,
   articleFigures,
   articleMetaLine,
-  authorInitial,
 } from '../../application/content-view'
 import { contentApi } from '../../data/content-api-client'
 import { contentLinkedApis } from '../../data/content-linked-apis'
 import type { ContentArticle } from '../../domain/content'
 import { buildContentArticleUrl, contentAuthorHome } from '../../navigation/content-routes'
+import AuthorAvatar from '../shared/AuthorAvatar.vue'
 import KnowledgeEngagement from './KnowledgeEngagement.vue'
 
 // One article (boards ContentArticle, ContentCase2–3, ContentKnow1–3 share this template): the
@@ -295,12 +295,12 @@ defineExpose({ refresh })
         <text v-if="cover" class="article__title" role="heading" aria-level="1" data-testid="content-article-title">{{ article.title }}</text>
 
         <view class="article__author" data-testid="content-article-author">
-          <text
+          <AuthorAvatar
             class="article__author-badge"
             data-testid="content-article-author-avatar"
+            :author="article.author"
             :style="{ background: AUTHOR_AVATAR_COLORS[article.author.kind] }"
-            aria-hidden="true"
-          >{{ authorInitial(article.author.name) }}</text>
+          />
           <view class="article__author-copy">
             <view class="article__author-line">
               <text class="article__author-name">{{ article.author.name }}</text>

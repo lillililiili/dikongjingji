@@ -25,7 +25,7 @@ public interface ContentVideoMapper {
                    a.title,
                    a.author_kind,
                    a.author_org_id,
-                   a.author_name,
+            """ + ContentMapper.AUTHOR_COLUMNS + """
                    a.sponsored,
                    a.city_code,
                    a.cover_url,
@@ -45,8 +45,7 @@ public interface ContentVideoMapper {
                    EXISTS (SELECT 1 FROM content_follow f
                             WHERE f.organization_id = a.author_org_id
                               AND f.account_id = CAST(#{viewerId} AS uuid)) AS following_author
-            FROM content_article a
-            """;
+            """ + ContentMapper.ARTICLE_FROM;
 
     String NOT_SUSPENDED_AUTHOR = """
               AND NOT EXISTS (
@@ -384,6 +383,8 @@ public interface ContentVideoMapper {
             String authorKind,
             UUID authorOrgId,
             String authorName,
+            String authorAvatarUrl,
+            String authorBio,
             boolean sponsored,
             String cityCode,
             String coverUrl,

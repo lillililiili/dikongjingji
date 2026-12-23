@@ -197,6 +197,7 @@ const INSPECTION_PROTECTED_RETURN_KEYS: Record<
   '/pages/content/publish': { allowed: [] },
   '/pages/content/write': { allowed: [] },
   '/pages/content/my-videos': { allowed: ['type'] },
+  '/pages/content/profile': { allowed: [] },
   // Detail pages with 收藏 and the favorites list (features/favorite, plan 08 S5-6): a favorite asked
   // for while signed out comes back to the same page. favorite-routes.test.ts checks them.
   '/pages/mall/compare': { allowed: ['ids', 'cityCode'] },

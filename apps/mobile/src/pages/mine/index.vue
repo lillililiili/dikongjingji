@@ -3,6 +3,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
+import { openProfileEditor, useOwnProfile } from '@/features/content/application/own-profile'
 import { ACCOUNT_PREVIEW_ENABLED } from '@/features/account/application/account-preview'
 import { identityAccountApi } from '@/features/account/data/identity-account-api-client'
 import type { EnterpriseList } from '@/features/account/domain/identity-account'
@@ -123,6 +124,7 @@ const signedIn = () => Boolean(accessToken())
 
 // The signed-in account's own profile; null until read, and again after signing out.
 const account = ref<PlatformMineAccount | null>(null)
+const profile = useOwnProfile(() => refresh())
 let accountToken: string | null = null
 
 // Everything the page shows that was read for the current token. A number that could not be read
@@ -140,6 +142,8 @@ function resolveMineUser() {
   const token = accessToken()
   const own = token && token === accountToken ? account.value : null
   const user = resolveAuthenticatedMineUser(Boolean(token), currentCityStore.currentCity?.name, own)
+  if (user && profile.value?.nickname) user.displayName = profile.value.nickname
+  if (user && profile.value?.avatarUrl) user.avatarUrl = profile.value.avatarUrl
   if (!user || !ACCOUNT_PREVIEW_ENABLED || !own) return user
   const identity = enterprises.value?.identity
   const acting = identity?.type === 'ENTERPRISE' && identity.enterpriseName
@@ -502,6 +506,7 @@ onShow(() => {
       @retry="loadSignedIn"
       @login="openLogin"
       @settings="openSettings"
+      @edit-profile="openProfileEditor"
       @logout="confirmSignOut"
       @select-stage="openStage"
       @view-all-orders="openAllOrders"

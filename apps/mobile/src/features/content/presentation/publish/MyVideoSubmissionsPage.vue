@@ -7,6 +7,7 @@ import CreatorHeader from './CreatorHeader.vue'
 import { SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_TONE, submissionNote, videoSubmissionLabel } from '../../application/video-publish'
 import type { KnowledgeSubmission, knowledgeSubmissionApi } from '../../data/knowledge-submission-api'
 import type { VideoSubmission, VideoSubmissionApi } from '../../data/video-submission-api'
+import type { UserProfile } from '../../data/profile-api'
 
 type Submission = VideoSubmission | KnowledgeSubmission
 const PAGE_SIZE = 20
@@ -16,17 +17,20 @@ const props = defineProps<{
   api: VideoSubmissionApi
   knowledgeApi: typeof knowledgeSubmissionApi
   initialKnowledge: boolean
+  profile?: UserProfile | null
   accessToken: string
 }>()
 
 const emit = defineEmits<{
   back: []
+  editProfile: []
   publish: [knowledge: boolean]
   openArticle: [articleId: string, cityCode: string]
   openVideo: [videoId: string, cityCode: string]
 }>()
 
 const items = ref<Submission[]>([])
+const failedAvatar = ref('')
 const knowledge = ref(props.initialKnowledge)
 let revision = 0
 const page = ref(0)
@@ -172,6 +176,16 @@ onBeforeUnmount(pause)
         <LineIcon name="plus" :size="21" color="#fff" :stroke-width="2.4" />
       </button>
       <template #tabs>
+        <button class="mine__profile" data-testid="my-videos-edit-profile" @click="emit('editProfile')">
+          <image v-if="profile?.avatarUrl && failedAvatar !== profile.avatarUrl" class="mine__avatar" mode="aspectFill"
+                 :src="profile.avatarUrl" @error="failedAvatar = profile?.avatarUrl || ''" />
+          <view v-else class="mine__avatar"><LineIcon d="M20 21a8 8 0 0 0-16 0M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0" :size="23" color="#c95b11" /></view>
+          <view class="mine__profile-text">
+            <text>{{ profile?.nickname || '个人资料' }}</text>
+            <text>{{ profile?.bio || '设置头像、昵称和个人简介' }}</text>
+          </view>
+          <text class="mine__edit">编辑资料</text>
+        </button>
         <view class="mine__tabs">
           <button role="button" :class="{ active: !knowledge }" :aria-pressed="!knowledge" data-testid="mine-video" @click="switchType(false)">视频</button>
           <button role="button" :class="{ active: knowledge }" :aria-pressed="knowledge" data-testid="mine-knowledge" @click="switchType(true)">知识</button>
@@ -259,6 +273,27 @@ button::after { border: none; }
   flex: none;
 }
 .mine__create :deep(.line-icon) { background: #fb5a09; padding: 4px; border-radius: 9px; }
+button.mine__profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  text-align: left;
+}
+.mine__avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  background: #fff2e6;
+  border-radius: 50%;
+}
+.mine__profile-text { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; }
+.mine__profile-text text { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mine__profile-text text + text { margin-top: 4px; font-size: 13px; font-weight: 400; color: #71747d; }
+.mine__edit { flex: none; border: 1px solid #dedfe4; padding: 7px 12px; border-radius: 18px; font-size: 13px; }
 .mine__tabs {
   display: flex;
   align-items: center;
