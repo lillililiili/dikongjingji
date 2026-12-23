@@ -9,6 +9,13 @@ const android = { APP_NATIVE_TARGET: 'android', APP_NATIVE_AMAP_ANDROID_KEY: '1'
 const ios = { APP_NATIVE_TARGET: 'ios', APP_NATIVE_AMAP_IOS_KEY: '2'.repeat(32) }
 const payment = { APP_NATIVE_WECHAT_APP_ID: 'wx1111111111111111', APP_NATIVE_WECHAT_UNIVERSAL_LINK: 'https://wx.example.test/pay/' }
 
+test('the Android customer build and native manifest use the registered AMap package', () => {
+  const packageName = 'com.baigongzhihui.app'
+  const native = readFileSync(new URL('../src/AndroidManifest.xml', import.meta.url), 'utf8')
+  assert.equal(build({}, android).distribute.android.packagename, packageName)
+  assert.equal(native.match(/<manifest\b[^>]*\bpackage="([^"]+)"/)?.[1], packageName)
+})
+
 test('an Android map-only build replaces the development key without requiring payment or iOS inputs', () => {
   const { modules, distribute: { sdkConfigs } } = build({}, android)
   assert.equal(sdkConfigs.maps.amap.appkey_android, android.APP_NATIVE_AMAP_ANDROID_KEY)
