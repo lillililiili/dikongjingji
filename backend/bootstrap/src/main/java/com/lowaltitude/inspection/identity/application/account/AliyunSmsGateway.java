@@ -2,32 +2,22 @@ package com.lowaltitude.inspection.identity.application.account;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lowaltitude.inspection.bootstrap.infrastructure.aliyun.AliyunRpcSigner;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,7 +34,7 @@ import org.slf4j.LoggerFactory;
  *   <li>Signature = HexEncode(HMAC-SHA256(AccessKeySecret, StringToSign))；</li>
  *   <li>Authorization: ACS3-HMAC-SHA256 Credential=AccessKeyId,SignedHeaders=...,Signature=...。</li>
  * </ol>
- * {@link Signer} 用文档“固定参数示例”的向量做了测试。
+ * {@link AliyunRpcSigner} 用文档“固定参数示例”的向量做了测试。
  *
  * <p>阿里云短信只按审核过的模板发，不发自由文本：从 {@link SmsCodeService} 固定格式的内容里取出验证码，填进模板变量
  * {@code code}。只发大陆 11 位手机号。日志和异常里不出现 AccessKey、签名、完整手机号和验证码。
@@ -98,7 +88,7 @@ public final class AliyunSmsGateway implements AccountPorts.SmsGateway {
         query.put("TemplateCode", settings.templateCode());
         query.put("TemplateParam", templateParam);
 
-        HttpRequest request = Signer.signedPost(settings.endpoint(), query, Map.of(
+        HttpRequest request = AliyunRpcSigner.signedPost(settings.endpoint(), query, Map.of(
                 "x-acs-action", ACTION, "x-acs-version", VERSION),
                 settings.accessKeyId(), settings.accessKeySecret(), clock.instant(), nonces.get(), TIMEOUT);
         HttpResponse<String> response;
@@ -173,98 +163,6 @@ public final class AliyunSmsGateway implements AccountPorts.SmsGateway {
         @Override
         public String toString() {
             return "Settings[endpoint=" + endpoint + ", signName=" + signName + ", templateCode=" + templateCode + "]";
-        }
-    }
-
-    /** 阿里云 OpenAPI V3 签名（ACS3-HMAC-SHA256）；步骤见类注释。 */
-    static final class Signer {
-
-        static final String ALGORITHM = "ACS3-HMAC-SHA256";
-        static final String EMPTY_PAYLOAD_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
-        private static final DateTimeFormatter ACS_DATE =
-                DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC);
-
-        private Signer() {
-        }
-
-        /** RPC 风格：参数在查询串，POST 空请求体。extraHeaders 是 x-acs-action、x-acs-version 等。 */
-        static HttpRequest signedPost(URI endpoint, Map<String, String> query, Map<String, String> extraHeaders,
-                                      String accessKeyId, String accessKeySecret, Instant at, String nonce, Duration timeout) {
-            String canonicalQuery = canonicalQuery(query);
-            TreeMap<String, String> headers = new TreeMap<>();
-            extraHeaders.forEach((name, value) -> headers.put(name.toLowerCase(), value.trim()));
-            headers.put("host", hostHeader(endpoint));
-            headers.put("x-acs-date", ACS_DATE.format(at));
-            headers.put("x-acs-signature-nonce", nonce);
-            headers.put("x-acs-content-sha256", EMPTY_PAYLOAD_SHA256);
-            String authorization = authorization("POST", "/", canonicalQuery, headers, EMPTY_PAYLOAD_SHA256,
-                    accessKeyId, accessKeySecret);
-            HttpRequest.Builder builder = HttpRequest.newBuilder(endpoint.resolve("/?" + canonicalQuery))
-                    .timeout(timeout)
-                    .POST(HttpRequest.BodyPublishers.noBody())
-                    .header("Authorization", authorization);
-            headers.forEach((name, value) -> {
-                if (!"host".equals(name)) { // Host 由 HttpClient 自己带
-                    builder.header(name, value);
-                }
-            });
-            return builder.build();
-        }
-
-        static String authorization(String method, String canonicalUri, String canonicalQuery,
-                                    TreeMap<String, String> lowerCaseHeaders, String payloadHash,
-                                    String accessKeyId, String accessKeySecret) {
-            String signedHeaders = String.join(";", lowerCaseHeaders.keySet());
-            String canonicalRequest = canonicalRequest(method, canonicalUri, canonicalQuery, lowerCaseHeaders, payloadHash);
-            String stringToSign = ALGORITHM + "\n" + sha256Hex(canonicalRequest.getBytes(StandardCharsets.UTF_8));
-            String signature = HexFormat.of().formatHex(hmacSha256(accessKeySecret.getBytes(StandardCharsets.UTF_8), stringToSign));
-            return ALGORITHM + " Credential=" + accessKeyId + ",SignedHeaders=" + signedHeaders + ",Signature=" + signature;
-        }
-
-        static String canonicalRequest(String method, String canonicalUri, String canonicalQuery,
-                                       TreeMap<String, String> lowerCaseHeaders, String payloadHash) {
-            StringBuilder canonicalHeaders = new StringBuilder();
-            lowerCaseHeaders.forEach((name, value) -> canonicalHeaders.append(name).append(':').append(value.trim()).append('\n'));
-            return method + "\n" + canonicalUri + "\n" + canonicalQuery + "\n" + canonicalHeaders + "\n"
-                    + String.join(";", lowerCaseHeaders.keySet()) + "\n" + payloadHash;
-        }
-
-        /** 按参数名排序，名和值都按 RFC 3986 编码（+ → %20，* → %2A，%7E → ~）。 */
-        static String canonicalQuery(Map<String, String> query) {
-            return new TreeMap<>(query).entrySet().stream()
-                    .map(entry -> encode(entry.getKey()) + "=" + encode(entry.getValue() == null ? "" : entry.getValue()))
-                    .collect(Collectors.joining("&"));
-        }
-
-        static String encode(String value) {
-            return URLEncoder.encode(value, StandardCharsets.UTF_8)
-                    .replace("+", "%20").replace("*", "%2A").replace("%7E", "~");
-        }
-
-        static String hostHeader(URI uri) {
-            int port = uri.getPort();
-            boolean defaultPort = port == -1
-                    || ("https".equalsIgnoreCase(uri.getScheme()) && port == 443)
-                    || ("http".equalsIgnoreCase(uri.getScheme()) && port == 80);
-            return defaultPort ? uri.getHost() : uri.getHost() + ":" + port;
-        }
-
-        static String sha256Hex(byte[] content) {
-            try {
-                return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
-            } catch (NoSuchAlgorithmException missing) {
-                throw new IllegalStateException("SHA-256 unavailable", missing);
-            }
-        }
-
-        private static byte[] hmacSha256(byte[] key, String data) {
-            try {
-                Mac mac = Mac.getInstance("HmacSHA256");
-                mac.init(new SecretKeySpec(key, "HmacSHA256"));
-                return mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
-            } catch (java.security.GeneralSecurityException failure) {
-                throw new IllegalStateException("HmacSHA256 unavailable", failure);
-            }
         }
     }
 }

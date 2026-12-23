@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import com.lowaltitude.inspection.bootstrap.infrastructure.aliyun.AliyunRpcSigner;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -97,7 +98,7 @@ class AliyunSmsGatewayTest {
                 .containsEntry("x-acs-version", "2017-05-25")
                 .containsEntry("x-acs-date", "2026-11-30T08:00:00Z")
                 .containsEntry("x-acs-signature-nonce", "nonce0001")
-                .containsEntry("x-acs-content-sha256", AliyunSmsGateway.Signer.EMPTY_PAYLOAD_SHA256);
+                .containsEntry("x-acs-content-sha256", AliyunRpcSigner.EMPTY_PAYLOAD_SHA256);
         assertThat(headers.get("host")).isEqualTo(server.getAddress().getHostString() + ":" + server.getAddress().getPort());
 
         // 服务端按真正收到的头和查询串重算签名：签到的头就是 host 和全部 x-acs-*。
@@ -107,8 +108,8 @@ class AliyunSmsGatewayTest {
                 signed.put(name, value);
             }
         });
-        String expected = AliyunSmsGateway.Signer.authorization("POST", "/", request.uri().getRawQuery(), signed,
-                AliyunSmsGateway.Signer.EMPTY_PAYLOAD_SHA256, KEY_ID, KEY_SECRET);
+        String expected = AliyunRpcSigner.authorization("POST", "/", request.uri().getRawQuery(), signed,
+                AliyunRpcSigner.EMPTY_PAYLOAD_SHA256, KEY_ID, KEY_SECRET);
         assertThat(headers.get("authorization")).isEqualTo(expected)
                 .startsWith("ACS3-HMAC-SHA256 Credential=" + KEY_ID
                         + ",SignedHeaders=host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-signature-nonce;x-acs-version,Signature=")
@@ -124,20 +125,20 @@ class AliyunSmsGatewayTest {
                 "x-acs-version", "2014-05-26",
                 "x-acs-date", "2023-10-26T10:22:32Z",
                 "x-acs-signature-nonce", "3156853299f313e23d1673dc12e1703d",
-                "x-acs-content-sha256", AliyunSmsGateway.Signer.EMPTY_PAYLOAD_SHA256));
-        String canonicalQuery = AliyunSmsGateway.Signer.canonicalQuery(Map.of(
+                "x-acs-content-sha256", AliyunRpcSigner.EMPTY_PAYLOAD_SHA256));
+        String canonicalQuery = AliyunRpcSigner.canonicalQuery(Map.of(
                 "RegionId", "cn-shanghai",
                 "ImageId", "win2019_1809_x64_dtc_zh-cn_40G_alibase_20230811.vhd"));
         assertThat(canonicalQuery)
                 .isEqualTo("ImageId=win2019_1809_x64_dtc_zh-cn_40G_alibase_20230811.vhd&RegionId=cn-shanghai");
 
-        String canonicalRequest = AliyunSmsGateway.Signer.canonicalRequest("POST", "/", canonicalQuery, headers,
-                AliyunSmsGateway.Signer.EMPTY_PAYLOAD_SHA256);
-        assertThat(AliyunSmsGateway.Signer.sha256Hex(canonicalRequest.getBytes(StandardCharsets.UTF_8)))
+        String canonicalRequest = AliyunRpcSigner.canonicalRequest("POST", "/", canonicalQuery, headers,
+                AliyunRpcSigner.EMPTY_PAYLOAD_SHA256);
+        assertThat(AliyunRpcSigner.sha256Hex(canonicalRequest.getBytes(StandardCharsets.UTF_8)))
                 .isEqualTo("7ea06492da5221eba5297e897ce16e55f964061054b7695beedaac1145b1e259");
 
-        String authorization = AliyunSmsGateway.Signer.authorization("POST", "/", canonicalQuery, headers,
-                AliyunSmsGateway.Signer.EMPTY_PAYLOAD_SHA256, "YourAccessKeyId", "YourAccessKeySecret");
+        String authorization = AliyunRpcSigner.authorization("POST", "/", canonicalQuery, headers,
+                AliyunRpcSigner.EMPTY_PAYLOAD_SHA256, "YourAccessKeyId", "YourAccessKeySecret");
         assertThat(authorization).isEqualTo("ACS3-HMAC-SHA256 Credential=YourAccessKeyId,"
                 + "SignedHeaders=host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-signature-nonce;x-acs-version,"
                 + "Signature=06563a9e1b43f5dfe96b81484da74bceab24a1d853912eee15083a6f0f3283c0");
@@ -145,7 +146,7 @@ class AliyunSmsGatewayTest {
 
     @Test
     void encodesLikeTheDocumentationAsks() {
-        assertThat(AliyunSmsGateway.Signer.encode("a b*c~d/e\"f")).isEqualTo("a%20b%2Ac~d%2Fe%22f");
+        assertThat(AliyunRpcSigner.encode("a b*c~d/e\"f")).isEqualTo("a%20b%2Ac~d%2Fe%22f");
     }
 
     @Test

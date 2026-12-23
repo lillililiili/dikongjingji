@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lowaltitude.inspection.bootstrap.infrastructure.aliyun.AliyunRpcSigner;
 
 /** 使用号码认证赠送的登录模板，在独立开发实例中向指定号码试发一次。 */
 final class AliyunPnvsTestSmsGateway implements AccountPorts.SmsGateway {
@@ -77,7 +78,7 @@ final class AliyunPnvsTestSmsGateway implements AccountPorts.SmsGateway {
         }
         HttpRequest request;
         try {
-            request = AliyunSmsGateway.Signer.signedPost(ENDPOINT, query, headers, accessKeyId, accessKeySecret,
+            request = AliyunRpcSigner.signedPost(ENDPOINT, query, headers, accessKeyId, accessKeySecret,
                     Instant.now(), UUID.randomUUID().toString(), TIMEOUT);
         } catch (IllegalArgumentException malformed) {
             throw new AccountPorts.SmsUnavailableException("号码认证请求参数无效");
