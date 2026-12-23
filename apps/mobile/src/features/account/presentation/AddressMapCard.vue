@@ -24,6 +24,8 @@ export interface AddressMapPickPayload {
 }
 
 const props = withDefaults(defineProps<{
+  autoLocate: boolean
+  addressRevision: number
   cityCode: string
   cityName: string | null
   locationName: string
@@ -92,6 +94,7 @@ const dragging = ref(false)
 const statusTip = ref('')
 
 let active = true
+let locationRevision = 0
 let searchSeq = 0
 let tileSeq = 0
 let searchDebounce: ReturnType<typeof setTimeout> | null = null
@@ -110,6 +113,7 @@ const quickPlaces = computed(() => places.value.slice(0, 5))
 
 const calloutText = computed(() => {
   if (dragging.value) return '松开确认标点位置'
+  if (locating.value) return '正在获取当前位置…'
   if (resolving.value) return '正在识别收货位置…'
   if (props.locationName.trim()) return props.locationName.trim()
   if (resolvedStreet.value.trim()) return resolvedStreet.value.trim()
@@ -206,7 +210,18 @@ function scheduleSearch(): void {
   }, 240)
 }
 
+// 用户开始选择或手填地址后，忽略迟到的设备定位和地址解析结果。
+function cancelPendingLocation(): void {
+  locationRevision++
+  locating.value = false
+  prefill.cancel()
+  resolving.value = false
+}
+
+watch(() => props.addressRevision, cancelPendingLocation)
+
 function onKeywordInput(event: Event): void {
+  cancelPendingLocation()
   const next = ((event as Event & { detail?: { value?: string } }).detail?.value ?? '').toString().slice(0, 60)
   keyword.value = next
   scheduleSearch()
@@ -219,8 +234,7 @@ function clearSearch(): void {
 }
 
 function selectPlace(place: AddressMapPlace): void {
-  prefill.cancel()
-  resolving.value = false
+  cancelPendingLocation()
   keyword.value = ''
   searchFocused.value = false
   statusTip.value = ''
@@ -242,8 +256,7 @@ function selectPlace(place: AddressMapPlace): void {
 function useTypedAsPinAddress(): void {
   const text = keyword.value.trim()
   if (!text) return
-  prefill.cancel()
-  resolving.value = false
+  cancelPendingLocation()
   const wgs = props.point ?? gcj02ToWgs84(gcjCenter.value)
   resolvedStreet.value = text
   keyword.value = ''
@@ -285,14 +298,15 @@ function changeZoom(delta: number): void {
 
 async function locateMe(): Promise<void> {
   if (locating.value) return
+  const revision = locationRevision
   locating.value = true
   statusTip.value = ''
   prefill.cancel()
-  const located = await props.service.locate()
-  if (!active) return
+  const located = await props.service.locate().catch(() => null)
+  if (!active || revision !== locationRevision) return
   locating.value = false
   if (!located) {
-    statusTip.value = '未获取到定位权限，可搜索小区或拖动地图选点'
+    statusTip.value = '定位失败，请检查定位权限，或搜索小区、拖动地图选点'
     return
   }
   gpsPoint.value = located
@@ -347,8 +361,7 @@ function startDrag(event: Event): void {
   const pointer = readPointer(event as PointerLikeEvent)
   if (!pointer) return
   const box = readBox((event as PointerLikeEvent).currentTarget)
-  prefill.cancel()
-  resolving.value = false
+  cancelPendingLocation()
   dragging.value = true
   dragStart = {
     x: pointer.x,
@@ -437,6 +450,7 @@ watch(() => props.point, (next) => {
 
 onMounted(() => {
   void runSearch(true)
+  if (props.autoLocate) void locateMe()
 })
 
 onBeforeUnmount(() => {

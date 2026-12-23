@@ -74,6 +74,7 @@ const sheetError = ref('')
 const saving = ref(false)
 const deleteAsked = ref(false)
 const pickingRegion = ref(false)
+const addressRevision = ref(0)
 const provinces = ref<PlatformProvince[]>([])
 const currentCityStore = useCurrentCityStore()
 let requestVersion = 0
@@ -270,6 +271,7 @@ function closeSheet(): void {
 }
 
 async function openRegionPicker(): Promise<void> {
+  addressRevision.value++
   await ensureProvinces()
   pickingRegion.value = true
 }
@@ -327,6 +329,7 @@ async function runSmartParse(): Promise<void> {
     smartFeedback.value = '请先粘贴包含姓名、电话或地址的文本'
     return
   }
+  addressRevision.value++
   await ensureProvinces()
   const parsed = parseSmartAddressText(raw, provinces.value)
   const recognized: string[] = []
@@ -539,6 +542,8 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
 
         <!-- 1. 顶部交互式地图标点选点卡片 -->
         <AddressMapCard
+          :auto-locate="sheet === 'add'"
+          :address-revision="addressRevision"
           :city-code="effectiveMapCityCode"
           :city-name="selectedRegionNames.cityName ?? regionText"
           :location-name="form.locationName ?? ''"
@@ -609,6 +614,7 @@ watch(() => [props.refreshKey, props.accessToken], () => { void load() }, { imme
               placeholder-class="editor__placeholder"
               :maxlength="ADDRESS_DETAIL_MAX_LENGTH"
               :value="streetAddress"
+              @focus="addressRevision++"
               @input="setStreetAddress(valueOf($event))"
             />
           </view>
