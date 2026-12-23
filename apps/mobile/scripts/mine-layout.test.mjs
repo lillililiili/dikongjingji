@@ -114,6 +114,25 @@ for (const counts of [false, true]) {
   })
 }
 
+test('企业采购在错误态和滚动后均为原生状态栏留出空间', async t => {
+  const page = await mount(t, 'features/account/presentation/org/OrgPage.vue')
+  await page.locator('.org__error').waitFor()
+  await page.locator('.org__body').evaluate(el => { el.style.minHeight = '1500px' })
+  for (const [width, inset] of [[375, 24], [320, 44], [430, 0]]) {
+    await page.setViewportSize({ width, height: 760 })
+    await page.evaluate(px => document.documentElement.style.setProperty('--status-bar-height', px + 'px'), inset)
+    for (const y of [0, 200]) {
+      await page.evaluate(top => window.scrollTo(0, top), y)
+      assert.equal(await page.evaluate(() => window.scrollY), y)
+      const back = await page.getByTestId('org-back').boundingBox()
+      const title = await page.getByText('企业采购', { exact: true }).boundingBox()
+      assert.equal(back.y, inset + 8, `status bar ${inset}px, back button y=${back.y}`)
+      assert.ok(title.y >= inset && title.x >= back.x + back.width)
+      assert.equal(title.y + title.height / 2, back.y + back.height / 2)
+    }
+  }
+})
+
 for (const digits of [false, true]) {
   test('我的体验记录三个标签均分整行，切换后不跳动' + (digits ? '（附加数字压力测试）' : ''), async t => {
     const page = await mount(t, 'features/experience/presentation/records/ExperienceRecordsPage.vue')

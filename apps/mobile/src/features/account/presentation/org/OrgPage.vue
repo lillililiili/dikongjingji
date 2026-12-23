@@ -361,6 +361,10 @@ button::after { border: 0; }
 .org__top { display: flex; flex: 1; flex-direction: column; background: linear-gradient(180deg, #e6f0ff 0, #f5f7fc 180px); }
 /* Stays at the top when the page scrolls. It carries the safe-area space and the same gradient as .org__top, so nothing changes at rest. */
 .org__head { position: sticky; z-index: 10; top: 0; display: flex; padding: calc(8px + env(safe-area-inset-top)) 8px 8px; align-items: center; gap: 4px; background: linear-gradient(180deg, #e6f0ff 0, #f5f7fc 180px); }
+/* #ifdef APP-PLUS */
+/* The WebView safe area can be zero under an immersive native status bar. */
+.org__head { padding-top: calc(8px + var(--status-bar-height, env(safe-area-inset-top, 0px))); }
+/* #endif */
 .org__icon-btn { display: flex; width: 44px; height: 44px; align-items: center; justify-content: center; }
 .org__icon-btn--right { margin-left: auto; }
 .org__title { font-size: 18px; font-weight: 700; line-height: 25px; white-space: nowrap; }
