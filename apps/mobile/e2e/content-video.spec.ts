@@ -158,13 +158,25 @@ test.describe('发现页视频', () => {
     await expect(videoCard(page, SURVEY)).toBeVisible()
     await expect(videoCard(page, CAMP)).toBeVisible()
     await expect(page.getByTestId('discover-no-more')).toHaveText('没有更多内容了')
+
+    // 从推荐卡片直接进入所点的视频，全屏有声播放，无需再点播放。
+    await videoCard(page, DOG).click()
+    await expect(feed(page)).toHaveAttribute('data-video', DOG)
+    await expect.poll(() => feed(page).evaluate(el => {
+      const rect = el.getBoundingClientRect()
+      return rect.width === innerWidth && rect.height === innerHeight
+    })).toBe(true)
+    const player = feed(page).locator('video')
+    await expect(player).toHaveJSProperty('muted', false)
+    await expect(player).toHaveJSProperty('paused', false)
+    await expect.poll(() => player.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(0)
   })
 
   test('CVD-002 “视频”频道只有视频，按运营排序；点卡片进竖屏流，从这一条开始，上下切换', async ({ page }) => {
     await openDiscover(page)
     await page.getByTestId('discover-channel-video').click()
     await expect(feed(page)).toHaveAttribute('data-video', ROBOT)
-    await expect(page.getByTestId('video-feed-mute')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByTestId('video-feed-mute')).toHaveAttribute('aria-pressed', 'false')
     await page.getByTestId('video-feed-back').click()
     await expect(feed(page)).toHaveCount(0)
     await expect(discover(page)).toHaveAttribute('data-channel', 'VIDEO')
@@ -203,9 +215,10 @@ test.describe('发现页视频', () => {
     expect(service.ok()).toBe(true)
     await expect(page.getByTestId('video-feed-entry')).toContainText('关联服务')
     await expect(page.getByTestId('video-feed-entry')).toContainText((await service.json()).name)
-    // 预览构建播放示例视频，默认静音。
+    // 上下滑切换后仍默认有声。
     await expect(page.getByTestId('video-feed-player').locator('video')).toHaveAttribute('src', /dog-patrol\.mp4/)
-    await expect(page.getByTestId('video-feed-mute')).toHaveAttribute('aria-pressed', 'true')
+    await expect(feed(page).locator('video')).toHaveJSProperty('muted', false)
+    await expect(page.getByTestId('video-feed-mute')).toHaveAttribute('aria-pressed', 'false')
 
     const ordered = await recommendedVideoIds(page.request, DOG)
     expect(ordered).toEqual(expect.arrayContaining([AERIAL, CONTEST]))
@@ -237,7 +250,8 @@ test.describe('发现页视频', () => {
       )).toBeGreaterThan(0.5)
     }
     await page.getByTestId('video-feed-mute').click()
-    await expect(page.getByTestId('video-feed-mute')).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByTestId('video-feed-mute')).toHaveAttribute('aria-pressed', 'true')
+    await expect(feed(page).locator('video')).toHaveJSProperty('muted', true)
 
     await page.getByTestId('video-feed-back').click()
     await expect(discover(page)).toHaveAttribute('data-channel', 'VIDEO')

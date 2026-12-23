@@ -1,3 +1,14 @@
+<script lang="ts">
+import type renderer from './android-feed-video'
+
+// Keep the view-layer module separate from the service script for vue-tsc.
+declare module '@vue/runtime-core' {
+  interface ComponentCustomProperties {
+    feedVideo: typeof renderer.methods
+  }
+}
+</script>
+
 <script setup lang="ts">
 import { rememberVideo } from '../../application/discover-video-entry'
 import { onHide, onShow } from '@dcloudio/uni-app'
@@ -40,6 +51,7 @@ import type { ContentVideoApi } from '../../data/content-video-api'
 import type { ContentVideo, ContentVideoFeed } from '../../domain/content'
 import { buildContentVideoUrl, contentAuthorHome } from '../../navigation/content-routes'
 import { buildDiscoverSearchUrl } from '../../../search/navigation/search-routes'
+import type { InlineCommand } from './android-feed-video'
 import VideoCommentSheet from './VideoCommentSheet.vue'
 import VideoShareSheet from './VideoShareSheet.vue'
 import type { VideoShareTarget } from './video-share-runtime'
@@ -66,13 +78,20 @@ const emit = defineEmits<{
 }>()
 
 const PLAYER_ID = 'content-video-feed-player'
+// The App-Plus native video surface sits above WebView controls and intercepts their touches.
+let inlineAndroid = false
+// #ifdef APP-PLUS
+inlineAndroid = typeof plus !== 'undefined' && plus.os.name === 'Android'
+// #endif
+const inlineCommand = ref<InlineCommand>()
+let commandId = 0
 const instance = getCurrentInstance()
 const state = ref<VideoFeedState>(emptyVideoFeed(props.feed, props.cityCode, props.startVideoId))
 const comments = ref<CommentSheetState | null>(null)
 const commentDraft = ref('')
 const playing = ref(false)
 const playbackFailed = ref(false)
-const muted = ref(true)
+const muted = ref(false)
 const progress = ref(0)
 const currentTime = ref(0)
 const mediaDuration = ref(0)
@@ -190,15 +209,20 @@ function onTouchEnd(event: TouchEvent): void {
   else if (distance > 60) prev()
 }
 
-function player() {
-  return uni.createVideoContext(PLAYER_ID, instance?.proxy)
+function controlPlayer(action: InlineCommand['action']): void {
+  if (inlineAndroid) {
+    inlineCommand.value = { id: ++commandId, action, paused: pausedByUser || refreshOnReturn }
+    return
+  }
+  const player = uni.createVideoContext(PLAYER_ID, instance?.proxy)
+  if (typeof action === 'number') player.seek(action)
+  else player[action]()
 }
 
 function togglePlay(): void {
   if (!source.value) return
   pausedByUser = playing.value
-  if (playing.value) player().pause()
-  else player().play()
+  controlPlayer(playing.value ? 'pause' : 'play')
 }
 
 function onLoadedMetadata(event: Event): void {
@@ -239,7 +263,7 @@ function applySeek(target: VideoSeekTarget): void {
   seekingUntil = Date.now() + 250
   currentTime.value = target.seconds
   progress.value = target.percent
-  player().seek(target.seconds)
+  controlPlayer(target.seconds)
 }
 
 function onSeekKey(deltaSeconds: number): void {
@@ -349,6 +373,7 @@ watch(() => current.value?.videoId, (videoId) => {
   currentTime.value = 0
   mediaDuration.value = 0
   frameRatio.value = 16 / 9
+  if (!refreshOnReturn) inlineCommand.value = undefined
   playing.value = false
   pausedByUser = false
   playbackFailed.value = false
@@ -374,15 +399,23 @@ watch([() => current.value?.videoId, captionText], () => {
   scheduleCaptionMeasure()
 }, { immediate: true })
 
-onHide(() => { refreshOnReturn = true })
+onHide(() => {
+  refreshOnReturn = true
+  if (inlineAndroid) controlPlayer('pause')
+})
 onShow(() => {
   if (!refreshOnReturn) return
   refreshOnReturn = false
   void session.refreshCurrent()
-  if (!pausedByUser && source.value && !playbackFailed.value) void nextTick(() => { if (!unmounted && !pausedByUser) player().play() })
+  if (!pausedByUser && source.value && !playbackFailed.value) void nextTick(() => { if (!unmounted && !pausedByUser) controlPlayer('play') })
 })
 
 load(props.startVideoId, props.feed)
+</script>
+
+<script module="feedVideo" lang="renderjs">
+import renderer from './android-feed-video'
+export default renderer
 </script>
 
 <template>
@@ -397,8 +430,19 @@ load(props.startVideoId, props.feed)
   >
     <template v-if="current">
       <image v-if="landscape && poster" class="feed__backdrop" :src="poster.url" mode="aspectFill" aria-hidden="true" />
+      <view
+        v-if="inlineAndroid && source && !playbackFailed"
+        :key="'inline-' + current.videoId"
+        class="feed__media"
+        :style="landscape ? { height: 100 / frameRatio + 'vw' } : undefined"
+        data-testid="video-feed-player"
+        :media-state="{ src: source, poster: poster?.url, muted, fit: mediaFit.videoObjectFit, command: inlineCommand }"
+        :change:media-state="feedVideo.sync"
+        @play="playing = true" @pause="playing = false" @error="playbackFailed = true"
+        @loadedmetadata="onLoadedMetadata" @seeked="seekingUntil = 0" @timeupdate="onTime"
+      />
       <video
-        v-if="source && !playbackFailed"
+        v-else-if="source && !playbackFailed"
         :id="PLAYER_ID"
         :key="current.videoId"
         class="feed__media"
@@ -449,7 +493,9 @@ load(props.startVideoId, props.feed)
     </view>
 
     <template v-if="current">
-      <button v-if="source && !playbackFailed" class="feed__tap" :aria-label="playing ? '暂停' : '播放'" data-testid="video-feed-toggle" @click="togglePlay">
+      <button v-if="source && !playbackFailed" class="feed__tap" :class="{ 'feed__tap--inline': inlineAndroid }"
+              :hover-class="inlineAndroid ? 'none' : undefined" :aria-label="playing ? '暂停' : '播放'"
+              data-testid="video-feed-toggle" @click="togglePlay">
         <view v-if="!playing" class="feed__paused" data-testid="video-feed-paused">
           <LineIcon :d="ICONS.play" :size="34" fill="rgba(255,255,255,0.85)" color="rgba(255,255,255,0.85)" />
         </view>
@@ -793,6 +839,9 @@ button::after {
   bottom: 260px;
   left: 60px;
 }
+
+.feed__tap--inline { inset: 0; touch-action: none; }
+.feed--wide .feed__tap--inline .feed__paused { top: 41%; }
 
 .feed__paused {
   position: absolute;
