@@ -92,7 +92,7 @@ test.describe('设置：手机号、登录设备、注销、导出（Settings, S
     const other = await signUpByApi(request, phone, 'iPad')
     const me = await signUpByApi(request, phone)
     await openSignedIn(page, me.token, '/pages/mine/phone')
-    await expect(page.getByTestId('set-phone-page')).toContainText(`验证码发送到 ${mask(phone)}`)
+    await expect(page.getByTestId('set-phone-page')).toContainText(`当前绑定手机号 ${mask(phone)}`)
     forgetSentCodes(phone)
     await page.getByTestId('set-phone-old-send').click()
     await expect(page.getByTestId('set-phone-old-send')).toContainText('秒后重新获取')

@@ -20,6 +20,9 @@ export interface SmsCodeSent {
   expiresInSeconds: number
 }
 
+// HTTP 202 does not identify the SMS gateway, delivery status or account eligibility.
+export const SMS_REQUEST_ACCEPTED = '验证码请求已提交'
+
 export interface LoginToken {
   accessToken: string
   tokenType: 'Bearer'

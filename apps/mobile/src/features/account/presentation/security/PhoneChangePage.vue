@@ -127,7 +127,7 @@ async function next(): Promise<void> {
       <view v-if="step === 1" class="set-phone__card set-phone__card--form">
         <view class="set-phone__heading">
           <text class="set-phone__title">验证当前手机号</text>
-          <text class="set-phone__sub">验证码发送到 {{ maskedPhone }}</text>
+          <text class="set-phone__sub">当前绑定手机号 {{ maskedPhone }}</text>
         </view>
         <SmsCodeField v-model="oldCode" label="验证码" test-id="set-phone-old" :send="sendOld" />
         <button class="set-phone__help" data-testid="set-phone-support" @click="emit('support')">

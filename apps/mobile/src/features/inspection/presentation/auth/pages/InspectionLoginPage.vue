@@ -7,7 +7,7 @@ import { loginAfterPasswordUpdate } from '@/features/account/application/account
 import { currentLoginDevice } from '@/features/account/application/login-device'
 import { identityAccountApi } from '@/features/account/data/identity-account-api-client'
 import PersonalPasswordForm from '@/features/account/presentation/security/PersonalPasswordForm.vue'
-import { codeButtonText, inputValue, isPhoneNumber, isSmsCode } from '@/features/account/domain/identity-account'
+import { codeButtonText, inputValue, isPhoneNumber, isSmsCode, SMS_REQUEST_ACCEPTED } from '@/features/account/domain/identity-account'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 
 import { accountConsent, publishedAgreementVersions, sameAgreementVersions, type AgreementVersions } from '@/features/settings/data/account-consent'
@@ -151,7 +151,7 @@ async function sendCode(): Promise<void> {
   try {
     const sent = await identityAccountApi.sendLoginCode(phone.value)
     startCountdown(sent.resendAfterSeconds)
-    uni.showToast({ title: `验证码已发送至 ${sent.maskedPhone}`, icon: 'none' })
+    uni.showToast({ title: SMS_REQUEST_ACCEPTED, icon: 'none' })
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '验证码发送失败，请重试'
   } finally {

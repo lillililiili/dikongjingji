@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
 
-import { codeButtonText, digitsOnly, inputValue } from '../../domain/identity-account'
+import { codeButtonText, digitsOnly, inputValue, SMS_REQUEST_ACCEPTED } from '../../domain/identity-account'
 
 // The code input of the boards (Login, SetPhone, SetData): a soft field with 获取验证码 on the
 // right, which turns grey and counts down for as long as the server says (60 s) after a send.
@@ -27,6 +27,7 @@ async function sendCode(): Promise<void> {
   sending.value = true
   try {
     const seconds = await props.send()
+    uni.showToast({ title: SMS_REQUEST_ACCEPTED, icon: 'none' })
     secondsLeft.value = seconds
     if (timer) clearInterval(timer)
     timer = setInterval(() => {

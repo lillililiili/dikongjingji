@@ -57,8 +57,6 @@ async function sendCode(): Promise<number> {
     const sent = props.token
       ? await identityAccountApi.sendPasswordSetupCode(props.token)
       : await identityAccountApi.sendPasswordResetCode(phone.value)
-    const message = recovery.value ? '如该号码可以找回密码，将收到验证码' : `验证码已发送至 ${sent.maskedPhone}`
-    uni.showToast({ title: message, icon: 'none' })
     return sent.resendAfterSeconds
   } catch (reason) {
     report(reason)
