@@ -96,6 +96,10 @@ export async function buildCustomerNative(uniCli, features, outputPath, signingR
         throw new Error(`Compiled App-Plus SDK configuration disagrees with the build input: ${name}.`)
       }
     }
+    // App-Plus <video> needs the native player even when system notifications and payments are off.
+    if (!Object.hasOwn(compiled.permissions, 'VideoPlayer')) {
+      throw new Error('Customer App-Plus build is missing the VideoPlayer module.')
+    }
     for (const name of ['Maps', 'Payment', 'Push']) {
       if (Object.hasOwn(compiled.permissions, name) !== Object.hasOwn(manifest['app-plus'].modules, name)) {
         throw new Error(`Unexpected compiled ${name} module selection.`)

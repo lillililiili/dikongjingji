@@ -16,7 +16,8 @@
             "Maps" : {},
             "Geolocation" : {},
             "Camera" : {},
-            "Barcode" : {}
+            "Barcode" : {},
+            "VideoPlayer" : {}
         },
         "distribute" : {
             "icons" : {

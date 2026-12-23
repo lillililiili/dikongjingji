@@ -16,6 +16,12 @@ test('the Android customer build and native manifest use the registered AMap pac
   assert.equal(native.match(/<manifest\b[^>]*\bpackage="([^"]+)"/)?.[1], packageName)
 })
 
+test('video playback is available in the customer shell even without payment or push', () => {
+  for (const config of [build({}, android), build({}, ios), build({ PLACES: true }, android, false)]) {
+    assert.deepEqual(config.modules.VideoPlayer, {})
+  }
+})
+
 test('an Android map-only build replaces the development key without requiring payment or iOS inputs', () => {
   const { modules, distribute: { sdkConfigs } } = build({}, android)
   assert.equal(sdkConfigs.maps.amap.appkey_android, android.APP_NATIVE_AMAP_ANDROID_KEY)
