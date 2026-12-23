@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import { ApiRequestError, publicRequest } from '@/shared/http/public-api-request'
+import { ApiRequestError } from '@/shared/http/public-api-request'
+import { readPublishedAgreement } from '../data/account-consent'
 
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
@@ -55,7 +56,7 @@ async function load(doc: AgreementDoc): Promise<void> {
   const request = ++revision
   state.value = { kind: 'loading' }
   try {
-    const document = await publicRequest<PublishedAgreement>({ method: 'GET', url: `/api/v1/platform/agreements/${doc}` })
+    const document = await readPublishedAgreement(doc)
     if (request === revision) state.value = { kind: 'published', document }
   } catch (error) {
     if (request === revision) state.value = { kind: error instanceof ApiRequestError && error.status === 404 ? 'unpublished' : 'error' }

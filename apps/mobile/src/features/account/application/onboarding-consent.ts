@@ -1,6 +1,9 @@
-// 首次启动 (board Onboarding): the privacy consent is asked once before the App is used. It is kept
-// on the device; the server is not told (nobody is signed in yet).
-const CONSENT_KEY = 'account.privacyConsentAt'
+import type { AgreementVersions } from '../../settings/data/account-consent'
+
+// 旧的 account.privacyConsentAt 在正文不可用时也能写入，不能据此推定用户同意了哪一版。
+const CONSENT_KEY = 'account.privacyConsent.v2'
+export type OnboardingVersions = AgreementVersions & { childPrivacyRulesVersion: string }
+export type ConsentState = 'loading' | 'unavailable' | 'ready' | 'confirming' | 'changed' | 'saveFailed' | 'accepted'
 const MANUAL_CITY_KEY = 'account.manuallyChooseHomeCity'
 let manualCityRequested = false
 let manualCityPreference: boolean | undefined
@@ -30,20 +33,37 @@ export function takeManualHomeCityRequest(): boolean {
   return requested
 }
 
-export function hasPrivacyConsent(): boolean {
+function hasVersions(value: OnboardingVersions): boolean {
+  return [value.userAgreementVersion, value.privacyPolicyVersion, value.childPrivacyRulesVersion]
+    .every(version => typeof version === 'string' && version.trim())
+}
+
+function readConsent(): (OnboardingVersions & { acceptedAt: string }) | null {
   try {
     const value = uni.getStorageSync?.(CONSENT_KEY)
-    return typeof value === 'string' && value.length > 0
+    if (typeof value?.acceptedAt !== 'string' || !Number.isFinite(Date.parse(value.acceptedAt))) return null
+    return hasVersions(value) ? value : null
   } catch {
-    return false
+    return null
   }
 }
 
-export function recordPrivacyConsent(now = new Date()): void {
+export function hasPrivacyConsent(): boolean {
+  return readConsent() !== null
+}
+
+// 设备本地的首启记录与登录后的账号协议回执彼此独立。
+export function recordPrivacyConsent(versions: OnboardingVersions, now = new Date()): boolean {
+  if (!hasVersions(versions)) return false
   try {
-    uni.setStorageSync?.(CONSENT_KEY, now.toISOString())
+    const acceptedAt = now.toISOString()
+    uni.setStorageSync(CONSENT_KEY, { ...versions, acceptedAt })
+    const saved = readConsent()
+    return saved?.acceptedAt === acceptedAt && saved.userAgreementVersion === versions.userAgreementVersion
+      && saved.privacyPolicyVersion === versions.privacyPolicyVersion
+      && saved.childPrivacyRulesVersion === versions.childPrivacyRulesVersion
   } catch {
-    // Asked again next time.
+    return false
   }
 }
 

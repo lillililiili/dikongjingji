@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
+import type { ConsentState } from '../../application/onboarding-consent'
 import type { AgreementDoc } from '@/features/settings/domain/agreement'
 import { APP_ICON, APP_NAME } from '@/shared/app-brand'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
-// 首次启动 (board Onboarding, 390 wide): the privacy consent comes first (what is used and when),
-// then why location helps. Nothing is read before the consent; the location prompt is the system's.
-const props = defineProps<{ fromSettings: boolean }>()
-const emit = defineEmits<{ agreed: []; agreement: [doc: AgreementDoc]; locate: []; manualCity: []; quit: [] }>()
+const props = defineProps<{ status: ConsentState }>()
+const emit = defineEmits<{ agreed: []; retry: []; agreement: [doc: AgreementDoc]; locate: []; manualCity: []; quit: [] }>()
 
-const frame = ref<'privacy' | 'decline' | 'location'>(props.fromSettings ? 'privacy' : 'privacy')
+const declined = ref(false)
+const frame = computed(() => props.status === 'accepted' ? 'location' : declined.value ? 'decline' : 'privacy')
+const hints: Partial<Record<ConsentState, string>> = {
+  unavailable: '协议正文暂不可用，暂时无法同意。请稍后重试。',
+  changed: '协议已更新，请阅读最新版本后再确认。',
+  saveFailed: '未能保存同意记录，请重新确认。',
+}
 const CHECK = 'M5 12l5 5 9-10'
 const PIN = 'M12 2a7.5 7.5 0 0 0-7.5 7.5c0 5.6 7.5 12.5 7.5 12.5s7.5-6.9 7.5-12.5A7.5 7.5 0 0 0 12 2zm0 10.2a2.7 2.7 0 1 1 0-5.4a2.7 2.7 0 0 1 0 5.4z'
 
@@ -25,10 +30,6 @@ const gains = [
   { t: '只在使用 App 时获取', s: '随时可以在 设置 → 权限管理 关闭' },
 ]
 
-function agree(): void {
-  emit('agreed')
-  frame.value = 'location'
-}
 </script>
 
 <template>
@@ -55,18 +56,21 @@ function agree(): void {
           </view>
         </view>
         <text class="onboarding__terms">点“同意并继续”，表示你已阅读并同意<text class="onboarding__link" @click="emit('agreement', 'USER_AGREEMENT')">《用户协议》</text><text class="onboarding__link" @click="emit('agreement', 'PRIVACY_POLICY')">《隐私政策》</text><text class="onboarding__link" @click="emit('agreement', 'CHILD_PRIVACY_RULES')">《儿童个人信息保护规则》</text>。</text>
+        <text v-if="hints[status]" class="onboarding__hint" role="alert" data-testid="onboarding-hint">{{ hints[status] }}</text>
         <view class="onboarding__buttons">
-          <button class="onboarding__primary" data-testid="onboarding-agree" @click="agree">同意并继续</button>
-          <button class="onboarding__plain" data-testid="onboarding-decline" @click="frame = 'decline'">不同意</button>
+          <button v-if="status === 'unavailable'" class="onboarding__primary" data-testid="onboarding-retry" @click="emit('retry')">重新读取协议</button>
+          <button v-else-if="status === 'loading' || status === 'confirming'" class="onboarding__primary" disabled role="status">正在核对协议…</button>
+          <button v-else class="onboarding__primary" data-testid="onboarding-agree" @click="emit('agreed')">同意并继续</button>
+          <button class="onboarding__plain" data-testid="onboarding-decline" :disabled="status === 'confirming'" @click="declined = true">不同意</button>
         </view>
       </view>
       <view v-else class="onboarding__dialog onboarding__dialog--decline" role="dialog" aria-label="不同意确认" data-testid="onboarding-decline-dialog">
         <view class="onboarding__dialog-head">
           <text class="onboarding__dialog-title">需要你的同意才能继续</text>
-          <text class="onboarding__dialog-text">不同意《用户协议》和《隐私政策》，App 无法提供服务。你可以再看看，也可以退出 App，下次打开时会再次询问。</text>
+          <text class="onboarding__dialog-text">未同意以上三份协议，App 无法提供服务。你可以再看看，也可以退出 App，下次打开时会再次询问。</text>
         </view>
         <view class="onboarding__buttons">
-          <button class="onboarding__primary" data-testid="onboarding-reread" @click="frame = 'privacy'">再看看</button>
+          <button class="onboarding__primary" data-testid="onboarding-reread" @click="declined = false">再看看</button>
           <button class="onboarding__plain" data-testid="onboarding-quit" @click="emit('quit')">退出 App</button>
         </view>
       </view>
@@ -103,8 +107,10 @@ button::after { border: 0; }
 .onboarding__name { font-size: 22px; font-weight: 700; line-height: 30px; }
 .onboarding__tagline { color: #627187; font-size: 14px; line-height: 20px; }
 .onboarding__mask { position: fixed; inset: 0; z-index: 1; background: rgba(0, 0, 0, 0.45); }
-.onboarding__dialog { position: fixed; top: 252px; right: 20px; left: 20px; z-index: 2; display: flex; padding: 22px 20px 12px; flex-direction: column; gap: 14px; border-radius: 20px; background: #fff; }
-.onboarding__dialog--decline { top: 296px; }
+.onboarding__dialog { position: fixed; top: clamp(16px, 100vh - 560px, 252px); right: 20px; left: 20px; z-index: 2; display: flex; padding: 22px 20px 12px; flex-direction: column; gap: 14px; border-radius: 20px; background: #fff; box-sizing: border-box; max-height: calc(100vh - 32px); overflow-y: auto; }
+.onboarding__dialog > * { flex-shrink: 0; }
+.onboarding__dialog--decline { top: min(296px, 36vh); }
+.onboarding__hint { color: #b33e24; font-size: 13px; line-height: 20px; }
 .onboarding__dialog-head { display: flex; flex-direction: column; gap: 6px; }
 .onboarding__dialog-title { font-size: 18px; font-weight: 700; line-height: 25px; text-align: center; }
 .onboarding__dialog-text { color: #536178; font-size: 14px; line-height: 22px; }

@@ -1,5 +1,5 @@
 import { ApiRequestError, publicRequest } from '@/shared/http/public-api-request'
-import type { PublishedAgreement } from '../domain/agreement'
+import type { AgreementDoc, PublishedAgreement } from '../domain/agreement'
 
 export interface AgreementVersions {
   userAgreementVersion: string
@@ -12,18 +12,32 @@ export interface AccountConsent extends AgreementVersions {
   childPrivacyAcceptedAt?: string | null
 }
 
+function nonblank(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+// 展示和同意使用同一份公开正文标准。仅有版本号不能证明正文可读。
+export async function readPublishedAgreement(doc: AgreementDoc): Promise<PublishedAgreement> {
+  const document = await publicRequest<PublishedAgreement>({ method: 'GET', url: `/api/v1/platform/agreements/${doc}` })
+  if (!nonblank(document?.title) || !nonblank(document.version) || !nonblank(document.publishedOn)
+    || !Array.isArray(document.sections) || !document.sections.length
+    || !document.sections.every(section => nonblank(section?.title) && nonblank(section.body))) {
+    throw new Error('协议正文不完整')
+  }
+  return document
+}
+
 // 登录前只能读取公开正文。把勾选时的版本留到登录后核对。
 export async function publishedAgreementVersions(): Promise<AgreementVersions> {
   const [user, privacy, child] = await Promise.all([
-    publicRequest<PublishedAgreement>({ method: 'GET', url: '/api/v1/platform/agreements/USER_AGREEMENT' }),
-    publicRequest<PublishedAgreement>({ method: 'GET', url: '/api/v1/platform/agreements/PRIVACY_POLICY' }),
-    publicRequest<PublishedAgreement>({ method: 'GET', url: '/api/v1/platform/agreements/CHILD_PRIVACY_RULES' })
+    readPublishedAgreement('USER_AGREEMENT'),
+    readPublishedAgreement('PRIVACY_POLICY'),
+    readPublishedAgreement('CHILD_PRIVACY_RULES')
       .catch((error: unknown) => {
         if (error instanceof ApiRequestError && error.status === 404) return null
         throw error
       }),
   ])
-  if (!user.version || !privacy.version || (child && !child.version)) throw new Error('平台协议版本不完整')
   return { userAgreementVersion: user.version, privacyPolicyVersion: privacy.version, childPrivacyRulesVersion: child?.version ?? null }
 }
 

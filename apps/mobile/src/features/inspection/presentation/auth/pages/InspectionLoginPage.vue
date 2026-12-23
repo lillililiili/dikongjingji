@@ -50,6 +50,8 @@ const checkedVersions = ref<AgreementVersions | null>(null)
 const agreementHint = ref('')
 const sheetOpen = ref(false)
 const offeredVersions = ref<AgreementVersions | null>(null)
+const displayedVersions = computed(() => checkedVersions.value ?? offeredVersions.value)
+const unavailableHint = '协议正文暂不可用，请重试'
 const readingVersions = ref(false)
 let loginGeneration = 0
 const resumeAction = computed(() => describeLoginResume(returnUrl.value))
@@ -86,7 +88,7 @@ async function readVersions(forSheet: boolean): Promise<void> {
     if (forSheet) offeredVersions.value = versions
     else checkedVersions.value = versions
   } catch {
-    if (generation === loginGeneration) agreementHint.value = '暂时无法读取协议，请重试'
+    if (generation === loginGeneration) agreementHint.value = unavailableHint
   } finally {
     if (generation === loginGeneration) readingVersions.value = false
   }
@@ -118,9 +120,9 @@ function closeAgreementSheet(): void {
 
 function continueLogin(): void {
   if (!sheetOpen.value || isSubmitting.value || readingVersions.value || !offeredVersions.value) return
-  checkedVersions.value = offeredVersions.value
+  const confirmed = offeredVersions.value
   closeAgreementSheet()
-  void submitLogin()
+  void submitLogin(undefined, confirmed)
 }
 
 function startCountdown(seconds: number): void {
@@ -283,7 +285,7 @@ async function verifyConsent(session: LoginResult, checked: AgreementVersions): 
   finishLogin()
 }
 
-async function submitLogin(credential?: string): Promise<void> {
+async function submitLogin(credential?: string, confirmed?: AgreementVersions): Promise<void> {
   if (isSubmitting.value || readingVersions.value || sheetOpen.value) return
   const generation = loginGeneration
   isSubmitting.value = true
@@ -294,8 +296,18 @@ async function submitLogin(credential?: string): Promise<void> {
       if (mode.value === 'phone') validatePhone(credential)
       else validatePassword(credential)
     }
-    const checked = checkedVersions.value
+    const checked = confirmed ?? checkedVersions.value
     if (!checked) return showAgreementSheet()
+    // 勾选或打开弹窗后可能下架、换版或读不到正文。在消耗验证码之前再次核对。
+    const latest = await publishedAgreementVersions().catch(() => null)
+    if (generation !== loginGeneration) return
+    if (!latest) {
+      checkedVersions.value = null
+      agreementHint.value = unavailableHint
+      return
+    }
+    if (!sameAgreementVersions(latest, checked)) return showAgreementSheet(true)
+    checkedVersions.value = checked
     // 只有在认证途中换版或网络重试时，才需要复用一次性验证码的验证结果。
     if (!pendingLogin.value) {
       const session = await authenticate()
@@ -352,6 +364,14 @@ function continueToProtectedPage(): void {
 }
 
 function openAgreement(doc: AgreementDoc): void {
+  if (isSubmitting.value) return
+  // 打开正文后重新勾选，不能沿用打开前的可读状态。
+  if (!sheetOpen.value) {
+    loginGeneration++
+    checkedVersions.value = null
+    readingVersions.value = false
+    agreementHint.value = ''
+  }
   uni.navigateTo({ url: buildAgreementUrl(doc) })
 }
 
@@ -516,14 +536,14 @@ function reauthenticate(): void {
             <LineIcon v-if="checkedVersions" name="check" :size="10" color="#ffffff" :stroke-width="3.2" />
           </view>
         </button>
-        <view class="inspection-login__agreement-copy">
-          <text class="inspection-login__consent-prefix" @click="toggleAgreement">我已阅读并同意</text>
+        <view class="inspection-login__agreement-copy" data-testid="login-agreement-copy">
+          <text class="inspection-login__consent-prefix" @click="toggleAgreement">我已阅读并同意{{ displayedVersions ? '' : '已发布的' }}</text>
           <text class="inspection-login__link" @click="openAgreement('USER_AGREEMENT')">《用户协议》</text>
           <text class="inspection-login__link" @click="openAgreement('PRIVACY_POLICY')">《隐私政策》</text>
-          <text class="inspection-login__link" @click="openAgreement('CHILD_PRIVACY_RULES')">《儿童个人信息保护规则》</text>
-          <text v-if="checkedVersions && !checkedVersions.childPrivacyRulesVersion" class="inspection-login__unpublished">（未发布）</text>
+          <text v-if="!displayedVersions || displayedVersions.childPrivacyRulesVersion" class="inspection-login__link" @click="openAgreement('CHILD_PRIVACY_RULES')">《儿童个人信息保护规则》</text>
         </view>
       </view>
+      <text v-if="checkedVersions && !checkedVersions.childPrivacyRulesVersion" class="inspection-login__reading">儿童规则尚未发布，本次仅确认以上两份协议。</text>
       <text v-if="!sheetOpen && readingVersions" class="inspection-login__reading" role="status">正在读取协议…</text>
       <text v-else-if="!sheetOpen && agreementHint" class="inspection-login__agreement-hint" role="alert" data-testid="login-agreement-hint">{{ agreementHint }}</text>
 
@@ -571,7 +591,6 @@ function reauthenticate(): void {
 .inspection-login__agreement-copy { flex: 1; min-width: 0; text-align: left; font-size: 12px; line-height: 18px; color: #7b8798; }
 .inspection-login__consent-prefix { color: #7b8798; }
 .inspection-login__link { color: #ba470b; }
-.inspection-login__unpublished { color: #7b8798; }
 .inspection-login__reading, .inspection-login__agreement-hint { display: block; margin: 4px 0 0 26px; text-align: left; font-size: 12px; line-height: 17px; }
 .inspection-login__reading { color: #627187; }
 .inspection-login__agreement-hint { color: #b33e24; }
