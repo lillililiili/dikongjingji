@@ -149,6 +149,8 @@ test.describe('购物车与确认订单', () => {
     await expect(page.getByTestId('mall-product-name')).toHaveText('编程机器人探索套装')
     await page.getByTestId('mall-product-cart').click()
     const sheet = page.getByTestId('mall-buy-sheet')
+    await expect(sheet.getByTestId('mall-buy-add')).toBeVisible()
+    await expect(sheet.getByTestId('mall-buy-now')).toHaveCount(0)
     const detail = await (await request.get(`${API}/api/v1/mall/products/${KIT_ID}?cityCode=${CITY}`)).json()
     const stock = detail.offers.find((offer: { offerId: string }) => offer.offerId === KIT_FACTORY).stockQuantity
     await expect(page.getByTestId('mall-buy-merchant')).toHaveText(stock === null
@@ -231,6 +233,7 @@ test.describe('购物车与确认订单', () => {
     await page.getByTestId(`mall-offer-${KIT_STORE}`).click()
     await page.locator('[data-testid="mall-product-primary"][data-intent="BUY_NOW"]').click()
     await expect(page.getByTestId('mall-buy-sheet')).toContainText('示例科创器材店（本地商家）')
+    await expect(page.getByTestId('mall-buy-add')).toHaveCount(0)
     await page.getByTestId('mall-buy-now').click()
 
     await expect(page.getByTestId('checkout-merchant')).toHaveText('示例科创器材店')

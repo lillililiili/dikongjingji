@@ -27,6 +27,7 @@ import {
 
 const props = withDefaults(
   defineProps<{
+    intent: 'ADD_TO_CART' | 'BUY_NOW' | 'CHOOSE'
     offer: MallOffer
     offers?: readonly MallOffer[]
     skus?: readonly MallSku[]
@@ -237,7 +238,8 @@ onMounted(() => void refreshDelivery())
 
       <view class="buy-sheet__actions">
         <button
-          class="buy-sheet__cart"
+          v-if="intent !== 'BUY_NOW'"
+          :class="intent === 'ADD_TO_CART' ? 'buy-sheet__buy' : 'buy-sheet__cart'"
           data-testid="mall-buy-add"
           :disabled="busy || soldOut"
           @click="emit('addToCart', offer.offerId, quantity)"
@@ -245,6 +247,7 @@ onMounted(() => void refreshDelivery())
           加入购物车
         </button>
         <button
+          v-if="intent !== 'ADD_TO_CART'"
           class="buy-sheet__buy"
           data-testid="mall-buy-now"
           :disabled="busy || soldOut"

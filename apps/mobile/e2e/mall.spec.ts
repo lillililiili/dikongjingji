@@ -367,6 +367,10 @@ test.describe('商品详情', () => {
     await expect(page.getByTestId('mall-buy-sheet')).toContainText('示例教育装备代理（授权经销）')
     await page.getByTestId('mall-buy-close').click()
     await expect(page.getByTestId('mall-buy-sheet')).toHaveCount(0)
+    await page.getByTestId('mall-product-chosen').click()
+    await expect(page.getByTestId('mall-buy-add')).toBeVisible()
+    await expect(page.getByTestId('mall-buy-now')).toBeVisible()
+    await page.getByTestId('mall-buy-close').click()
     await expect(page.getByTestId('mall-product-primary')).toHaveText('立即购买')
     expect(page.url()).toBe(url)
 

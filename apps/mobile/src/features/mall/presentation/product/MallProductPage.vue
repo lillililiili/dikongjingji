@@ -422,19 +422,19 @@ function moreReport(): void {
 }
 
 // Goods with a listed price open 规格与数量; everything else still goes through the gate.
-const buySheetOpen = ref(false)
+const buySheetIntent = ref<'ADD_TO_CART' | 'BUY_NOW' | 'CHOOSE' | null>(null)
 
 // The sheet says which offer: the spec chosen in it is that merchant's offer of the spec.
 function addToCart(offerId: string, quantity: number): void {
   if (!selectedOffer.value) return
   emit('addToCart', offerId, quantity)
-  buySheetOpen.value = false
+  buySheetIntent.value = null
 }
 
 function buyNow(offerId: string, quantity: number, delivery: DeliveryMode | null): void {
   if (!selectedOffer.value) return
   emit('buyNow', offerId, quantity, delivery)
-  buySheetOpen.value = false
+  buySheetIntent.value = null
 }
 
 // Another spec picked in 规格与数量: the same merchant's offer of it (the sheet only offers those).
@@ -446,13 +446,13 @@ function pickOffer(offerId: string): void {
 // 10 件以上: a bulk purchase of a listed product is asked about in a conversation with its merchant
 // (the inquiry form only takes inquiry products, §25.1).
 function bulkInquiry(): void {
-  buySheetOpen.value = false
+  buySheetIntent.value = null
   consult()
 }
 
 // 已选 and 配送 open the sheet of a product that can be bought.
 function openBuySheet(): void {
-  if (MALL_PREVIEW_ENABLED && primaryAction.value?.cartAvailable) buySheetOpen.value = true
+  if (MALL_PREVIEW_ENABLED && primaryAction.value?.cartAvailable) buySheetIntent.value = 'CHOOSE'
 }
 
 // No merchant takes payment online: the button stays orange and says so (R5 #1).
@@ -465,7 +465,7 @@ function runIntent(type: 'ADD_TO_CART' | 'BUY_NOW' | 'INQUIRE'): void {
   const offer = product.value?.saleMode === 'INQUIRY' ? shownOffer.value : selectedOffer.value
   if (!product.value || !offer) return
   if ((type === 'ADD_TO_CART' || type === 'BUY_NOW') && primaryAction.value?.cartAvailable) {
-    buySheetOpen.value = true
+    buySheetIntent.value = type
     return
   }
   // A rental product is asked about on the rental inquiry form (preview builds, like this button).
@@ -1025,7 +1025,8 @@ onShow(() => {
       />
 
       <MallBuySheet
-        v-if="buySheetOpen && selectedOffer"
+        v-if="buySheetIntent && selectedOffer"
+        :intent="buySheetIntent"
         :offer="selectedOffer"
         :offers="product.offers"
         :skus="product.skus"
@@ -1034,7 +1035,7 @@ onShow(() => {
         :cover-url="cover?.url ?? null"
         :busy="props.busy"
         :load-delivery="props.loadDelivery"
-        @close="buySheetOpen = false"
+        @close="buySheetIntent = null"
         @pick="pickOffer"
         @quantity="(value: number) => (chosenQuantity = value)"
         @add-to-cart="addToCart"
