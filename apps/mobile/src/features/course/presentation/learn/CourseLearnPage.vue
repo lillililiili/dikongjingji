@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import { usePresenceVideoKeepAlive } from '@/app-shell/presence/use-presence-video-keepalive'
 import { ApiRequestError } from '@/shared/http/public-api-request'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
@@ -220,6 +221,7 @@ function lessonStatus(lesson: CourseProgressLesson): { text: string; tone: strin
 }
 
 watch(() => [props.enrollmentId, props.accessToken, props.refreshKey], () => { void load() }, { immediate: true })
+const videoKeepAlive = usePresenceVideoKeepAlive('course-learn')
 </script>
 
 <template>
@@ -243,7 +245,11 @@ watch(() => [props.enrollmentId, props.accessToken, props.refreshKey], () => { v
           :autoplay="true"
           controls
           data-testid="course-learn-video"
-          @ended="onEnded"
+          @play="videoKeepAlive.onPlay"
+          @timeupdate="videoKeepAlive.onTimeUpdate"
+          @pause="videoKeepAlive.onPause"
+          @ended="videoKeepAlive.onEnded(); onEnded()"
+          @error="videoKeepAlive.onError"
         />
         <template v-else>
           <image v-if="poster" class="course-learn__poster" :src="poster" mode="aspectFill" />

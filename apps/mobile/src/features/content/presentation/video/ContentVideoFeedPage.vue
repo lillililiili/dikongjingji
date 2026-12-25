@@ -14,6 +14,7 @@ import { rememberVideo } from '../../application/discover-video-entry'
 import { onHide, onShow } from '@dcloudio/uni-app'
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
+import { usePresenceVideoKeepAlive } from '@/app-shell/presence/use-presence-video-keepalive'
 import { buildShareLink } from '@/shared/share/share-link'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
@@ -95,6 +96,7 @@ const comments = ref<CommentSheetState | null>(null)
 const commentDraft = ref('')
 const playing = ref(false)
 const playbackFailed = ref(false)
+usePresenceVideoKeepAlive('video-feed', () => playing.value && !playbackFailed.value)
 const muted = ref(false)
 const progress = ref(0)
 const currentTime = ref(0)

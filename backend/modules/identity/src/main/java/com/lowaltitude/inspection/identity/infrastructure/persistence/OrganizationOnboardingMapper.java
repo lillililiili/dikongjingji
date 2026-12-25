@@ -141,7 +141,7 @@ public interface OrganizationOnboardingMapper extends OrganizationCreditMapper {
               JOIN identity_user u ON u.default_organization_id = o.id AND u.id = #{user}
               JOIN identity_organization_member m ON m.user_id = u.id AND m.organization_id = o.id
              WHERE bi.status = 'ACTIVE' AND o.id = #{organization} AND o.organization_type = 'PROVIDER'
-               AND o.status = 'ACTIVE' AND u.status = 'ACTIVE' AND m.member_status = 'ACTIVE'
+               AND o.status = 'ACTIVE' AND u.status = 'ACTIVE' AND m.member_status = 'ACTIVE' AND m.removed_at IS NULL
                AND EXISTS (SELECT 1 FROM identity_user_role ur JOIN identity_role r ON r.id = ur.role_id
                   WHERE ur.user_id = u.id AND ur.organization_id = o.id AND r.role_code = 'PROVIDER_OPERATOR'
                     AND r.status = 'ACTIVE' AND ur.valid_from <= now() AND (ur.valid_until IS NULL OR ur.valid_until > now()))
@@ -386,12 +386,14 @@ public interface OrganizationOnboardingMapper extends OrganizationCreditMapper {
 
     // ---- 账号与角色 ----
 
-    /** 默认机构是这家的账号（机构角色只在默认机构下生效）。不读口令、手机号。 */
+    /** 默认机构是这家的账号（机构角色只在默认机构下生效，排除飞手及已软删除员工）。不读口令、手机号。 */
     @Select("""
             SELECT u.id AS account_id, u.login_name, u.display_name, u.status, u.created_at
               FROM identity_user u
              WHERE u.default_organization_id = #{organizationId}
                AND NOT EXISTS (SELECT 1 FROM identity_provider_pilot pilot WHERE pilot.user_id=u.id)
+               AND NOT EXISTS (SELECT 1 FROM identity_organization_member m
+                                WHERE m.organization_id = #{organizationId} AND m.user_id = u.id AND m.removed_at IS NOT NULL)
              ORDER BY u.created_at, u.id
             """)
     List<AccountRow> findAccounts(@Param("organizationId") UUID organizationId);
@@ -402,6 +404,8 @@ public interface OrganizationOnboardingMapper extends OrganizationCreditMapper {
              WHERE u.default_organization_id = #{organizationId}
                AND u.id = #{accountId}
                AND NOT EXISTS (SELECT 1 FROM identity_provider_pilot pilot WHERE pilot.user_id=u.id)
+               AND NOT EXISTS (SELECT 1 FROM identity_organization_member m
+                                WHERE m.organization_id = #{organizationId} AND m.user_id = u.id AND m.removed_at IS NOT NULL)
              FOR UPDATE
             """)
     AccountRow lockAccount(@Param("organizationId") UUID organizationId, @Param("accountId") UUID accountId);
@@ -495,6 +499,25 @@ public interface OrganizationOnboardingMapper extends OrganizationCreditMapper {
                            WHERE m.user_id=#{accountId} AND m.status='ACTIVE')
             """)
     boolean hasProcurementMembership(@Param("accountId") UUID accountId);
+
+    @Select("""
+            SELECT count(*)
+              FROM identity_user u
+              JOIN identity_organization_member m ON m.organization_id = #{organizationId} AND m.user_id = u.id
+              JOIN identity_user_role ur ON ur.user_id = u.id AND ur.organization_id = #{organizationId}
+              JOIN identity_role r ON r.id = ur.role_id AND r.role_code = #{roleCode} AND r.status = 'ACTIVE'
+             WHERE u.default_organization_id = #{organizationId}
+               AND u.status = 'ACTIVE'
+               AND m.member_status = 'ACTIVE'
+               AND m.removed_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM identity_provider_pilot p WHERE p.user_id = u.id)
+               AND ur.valid_from <= statement_timestamp()
+               AND (ur.valid_until IS NULL OR ur.valid_until > statement_timestamp())
+               AND (CAST(#{excludedAccountId} AS uuid) IS NULL OR u.id <> CAST(#{excludedAccountId} AS uuid))
+            """)
+    long countActiveRoleHolders(@Param("organizationId") UUID organizationId,
+                                @Param("roleCode") String roleCode,
+                                @Param("excludedAccountId") UUID excludedAccountId);
 
     /** 收回一个角色：只标结束时间，记录保留。 */
     @Update("""

@@ -37,14 +37,42 @@ const editing = reactive<{ account: OpsAccount | null, roles: GrantableRole[] }>
 const created = ref<OpsAccountCreated | null>(null)
 const busy = ref(false)
 
+let prevCreateRoles: GrantableRole[] = []
+let prevEditRoles: GrantableRole[] = []
+
 function grantable(roles: readonly string[]): GrantableRole[] {
   return props.detail.grantableRoles.filter((role) => roles.includes(role))
+}
+
+function coupleProviderRoles(prev: readonly GrantableRole[], next: readonly GrantableRole[]): GrantableRole[] {
+  const selected = new Set<GrantableRole>(next)
+  if (prev.includes('PROVIDER_OPERATOR') && !selected.has('PROVIDER_OPERATOR')) {
+    selected.delete('PROVIDER_ADMIN')
+  } else if (!prev.includes('PROVIDER_ADMIN') && selected.has('PROVIDER_ADMIN')) {
+    selected.add('PROVIDER_OPERATOR')
+  }
+  return props.detail.grantableRoles.filter((role) => selected.has(role))
+}
+
+function onCreateRolesChange(value: unknown): void {
+  const normalized = coupleProviderRoles(prevCreateRoles, value as GrantableRole[])
+  create.roles = normalized
+  prevCreateRoles = [...normalized]
+}
+
+function onEditRolesChange(value: unknown): void {
+  const normalized = coupleProviderRoles(prevEditRoles, value as GrantableRole[])
+  editing.roles = normalized
+  prevEditRoles = [...normalized]
 }
 
 function openCreate(): void {
   create.loginName = ''
   create.displayName = ''
-  create.roles = props.detail.grantableRoles.slice(0, 1)
+  const needsInitialAdmin = props.detail.organization.type === 'PROVIDER'
+    && !props.detail.accounts.some((account) => account.status === 'ACTIVE' && account.roles.includes('PROVIDER_ADMIN'))
+  create.roles = needsInitialAdmin ? [...props.detail.grantableRoles] : props.detail.grantableRoles.slice(0, 1)
+  prevCreateRoles = [...create.roles]
   create.open = true
   createRef.value?.clearValidate()
 }
@@ -77,6 +105,7 @@ async function submitCreate(): Promise<void> {
 function openRoles(account: OpsAccount): void {
   editing.account = account
   editing.roles = grantable(account.roles)
+  prevEditRoles = [...editing.roles]
 }
 
 async function submitRoles(): Promise<void> {
@@ -157,7 +186,7 @@ async function copyPassword(): Promise<void> {
           <el-input v-model="create.displayName" :maxlength="LIMITS.displayName" placeholder="比如 黄河口签到员" />
         </el-form-item>
         <el-form-item label="角色" prop="roles">
-          <el-checkbox-group v-model="create.roles">
+          <el-checkbox-group v-model="create.roles" @change="onCreateRolesChange">
             <el-checkbox v-for="role in detail.grantableRoles" :key="role" :value="role">
               {{ GRANTABLE_ROLE_LABELS[role].label }}
               <span class="hint">{{ GRANTABLE_ROLE_LABELS[role].hint }}</span>
@@ -178,7 +207,7 @@ async function copyPassword(): Promise<void> {
       :close-on-click-modal="false"
       @close="editing.account = null"
     >
-      <el-checkbox-group v-model="editing.roles">
+      <el-checkbox-group v-model="editing.roles" @change="onEditRolesChange">
         <el-checkbox v-for="role in detail.grantableRoles" :key="role" :value="role">
           {{ GRANTABLE_ROLE_LABELS[role].label }}
           <span class="hint">{{ GRANTABLE_ROLE_LABELS[role].hint }}</span>

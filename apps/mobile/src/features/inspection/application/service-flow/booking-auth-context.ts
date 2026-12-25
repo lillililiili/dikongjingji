@@ -8,13 +8,38 @@ export interface BookingAuthContext extends AccessTokenPort {
   getPrincipalId(): string | null
 }
 
-let context: BookingAuthContext = {
+const defaultContext: BookingAuthContext = {
   getAccessToken: readAccessToken,
   getPrincipalId: () => bookingTokenPrincipal(readAccessToken()),
 }
+let context: BookingAuthContext = defaultContext
 let authenticationRecoveryInProgress = false
 // Pages that hold unsaved input (the booking form, F15) stash it right before the login takes over.
 const authenticationRecoveryListeners = new Set<() => void>()
+const sessionChangeListeners = new Set<(previousToken: string | null, nextToken: string | null) => void>()
+const signOutListeners = new Set<(capturedToken: string | null) => void>()
+
+export function onBookingSessionChanged(
+  listener: (previousToken: string | null, nextToken: string | null) => void,
+): () => void {
+  sessionChangeListeners.add(listener)
+  return () => sessionChangeListeners.delete(listener)
+}
+
+export function onBookingSignOut(listener: (capturedToken: string | null) => void): () => void {
+  signOutListeners.add(listener)
+  return () => signOutListeners.delete(listener)
+}
+
+export function notifyBookingSigningOut(capturedToken: string | null): void {
+  signOutListeners.forEach((listener) => {
+    try {
+      listener(capturedToken)
+    } catch {
+      // Best-effort telemetry cleanup must not block sign-out.
+    }
+  })
+}
 
 declare const __PILOT_CLIENT__: boolean
 const isPilotClient = () => typeof __PILOT_CLIENT__ !== 'undefined' && __PILOT_CLIENT__
@@ -124,11 +149,27 @@ export function getBookingAuthContext(): BookingAuthContext {
   return context
 }
 
+/**
+ * Non-mutating read used by background presence telemetry: returns the active access token only while
+ * it is unexpired, never triggering or racing with business-request refresh token rotation.
+ */
+export function readUnexpiredBookingAccessToken(): string | null {
+  if (context !== defaultContext) return context.getAccessToken()
+  const token = readStorage(ACCESS_TOKEN_KEY)
+  if (!token) return null
+  const expiresAt = Number(uni.getStorageSync?.(ACCESS_TOKEN_EXPIRES_AT_KEY))
+  if (Number.isFinite(expiresAt) && expiresAt > 0 && Date.now() >= expiresAt) {
+    return null
+  }
+  return token
+}
+
 export function saveBookingAuthSession(session: BookingAuthSession): void {
   const token = session.accessToken.trim()
   if (!token || !Number.isFinite(session.expiresInSeconds) || session.expiresInSeconds <= 0) {
     throw new Error('登录响应无效')
   }
+  const previousToken = readAccessToken()
   uni.setStorageSync(ACCESS_TOKEN_KEY, token)
   uni.setStorageSync(
     ACCESS_TOKEN_EXPIRES_AT_KEY,
@@ -137,6 +178,13 @@ export function saveBookingAuthSession(session: BookingAuthSession): void {
   const refreshToken = session.refreshToken?.trim()
   if (refreshToken) refreshTokenStore().write(refreshToken, refreshOwner(token))
   else refreshTokenStore().remove()
+  sessionChangeListeners.forEach((listener) => {
+    try {
+      listener(previousToken, token)
+    } catch {
+      // Non-blocking session observer.
+    }
+  })
 }
 
 /**
@@ -148,15 +196,33 @@ export function replaceBookingAccessToken(session: Pick<BookingAuthSession, 'acc
   if (!token || !Number.isFinite(session.expiresInSeconds) || session.expiresInSeconds <= 0) {
     throw new Error('登录响应无效')
   }
+  const previousToken = readAccessToken()
   uni.setStorageSync(ACCESS_TOKEN_KEY, token)
   uni.setStorageSync(ACCESS_TOKEN_EXPIRES_AT_KEY, Date.now() + session.expiresInSeconds * 1000)
+  sessionChangeListeners.forEach((listener) => {
+    try {
+      listener(previousToken, token)
+    } catch {
+      // Non-blocking session observer.
+    }
+  })
 }
 
 export function clearBookingAuthSession(): void {
+  const previousToken = readStorage(ACCESS_TOKEN_KEY)
   uni.removeStorageSync?.(ACCESS_TOKEN_KEY)
   uni.removeStorageSync?.(ACCESS_TOKEN_EXPIRES_AT_KEY)
   uni.removeStorageSync?.(storagePrefix + 'principalId')
   refreshTokenStore().remove()
+  if (previousToken) {
+    sessionChangeListeners.forEach((listener) => {
+      try {
+        listener(previousToken, null)
+      } catch {
+        // Non-blocking session observer.
+      }
+    })
+  }
 }
 
 /** Runs once when a 401 sends the current page to the login; returns the function that unsubscribes. */

@@ -105,6 +105,8 @@ export const CAUSE_LABELS: Record<string, string> = {
 export const ROLE_CODE_LABELS: Record<string, string> = {
   CUSTOMER: '客户',
   PROVIDER_OPERATOR: '机构操作员',
+  PROVIDER_ADMIN: '机构管理员',
+  PROVIDER_PILOT: '飞手',
   PLATFORM_OPERATOR: '平台运营',
   PLATFORM_SUPPORT: '平台客服',
   LIVE_HOST: '直播主办（已停用）',

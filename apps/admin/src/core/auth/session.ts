@@ -25,6 +25,7 @@ export function createSessionStore(api: AuthApi, tokens: TokenStore) {
   return defineStore('session', () => {
     const account = ref<CurrentAccount | null>(null)
     const restoreError = ref('')
+    const beforeLogoutListeners = new Set<(capturedAccessToken: string | null) => void>()
     const roles = computed(() => effectiveRoles(account.value))
     const signedIn = computed(() => account.value !== null && tokens.hasLogin())
 
@@ -82,20 +83,33 @@ export function createSessionStore(api: AuthApi, tokens: TokenStore) {
       }
     }
 
-    /** 退出：本地两个令牌立刻删掉，再请后端撤销这次登录（失败也不留登录，后端那份到期自己作废）。 */
+    /** 退出：先通知活跃采集截断本次会话，本地两个令牌立刻删掉，再请后端撤销这次登录（失败也不留登录，后端那份到期自己作废）。 */
     function logout(): void {
       restoreError.value = ''
+      const capturedAccessToken = tokens.get()
+      beforeLogoutListeners.forEach((listener) => {
+        try {
+          listener(capturedAccessToken)
+        } catch {
+          // Best-effort cleanup
+        }
+      })
       const refreshToken = tokens.refreshToken()
       tokens.clear()
       account.value = null
       if (refreshToken) void api.logout(refreshToken).catch(() => undefined)
     }
 
+    function onBeforeLogout(listener: (capturedAccessToken: string | null) => void): () => void {
+      beforeLogoutListeners.add(listener)
+      return () => beforeLogoutListeners.delete(listener)
+    }
+
     function can(required: readonly string[] | undefined): boolean {
       return hasAnyRole(roles.value, required)
     }
 
-    return { account, roles, signedIn, login, hasToken, ensureAccount, logout, can, restoreError }
+    return { account, roles, signedIn, login, hasToken, ensureAccount, logout, onBeforeLogout, can, restoreError }
   })
 }
 

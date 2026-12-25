@@ -261,7 +261,7 @@ final class ImportTemplates {
             req("login_name", pattern("^[a-z][a-z0-9_-]{3,31}$",
                     "登录名小写字母开头，4–32 位小写字母、数字、_ 或 -")),
             req("display_name", text(40)),
-            req("role_code", oneOf("PROVIDER_OPERATOR")));
+            req("role_code", oneOf("PROVIDER_OPERATOR", "PROVIDER_ADMIN")));
 
     static final FileTemplate MERCHANT_ACCOUNTS = file("02-merchant-payment-accounts", "商家收款账户", true,
             req("organization_code", ORG_CODE),

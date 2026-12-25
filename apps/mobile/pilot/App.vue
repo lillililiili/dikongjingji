@@ -1,6 +1,29 @@
 <script lang="ts">
+import { onHide, onLaunch, onShow } from '@dcloudio/uni-app'
 import { defineComponent } from 'vue'
-export default defineComponent({ name: 'PilotApp' })
+
+import {
+  initMobilePresenceTracker,
+  notifyMobilePresenceHide,
+  notifyMobilePresenceShow,
+} from '../src/app-shell/presence/mobile-presence-client'
+
+export default defineComponent({
+  name: 'PilotApp',
+  setup() {
+    onLaunch(() => {
+      initMobilePresenceTracker('pilot')
+    })
+    onShow(() => {
+      initMobilePresenceTracker('pilot')
+      notifyMobilePresenceShow()
+    })
+    onHide(() => {
+      notifyMobilePresenceHide()
+    })
+    return {}
+  },
+})
 </script>
 <style>
 page {

@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Organization API"
-  version: "2.2.0"
+  version: "2.3.0"
   description: |-
+    2.3.0（机构管理员角色）：经营机构新增 PROVIDER_ADMIN（机构管理员），授管理员时自动包含基础 PROVIDER_OPERATOR；只要机构仍有在用操作员，至少保留 1 名在用管理员（409 OPS_LAST_ADMIN_REQUIRED）。
     2.2.0 机构操作员是账号岗位。企业资质通过后逐项审核经营身份，商家、服务商、活动主办方和场馆运营方可兼营。
     仅开通服务商时创建服务商基础档案。原服务商资料接口仅供已开通服务商补齐资料，不能绕过身份审核。
     2.1.0（2026-12-15）：直播删除，经营机构不再能授 LIVE_HOST（直播主办）；已经授过的旧记录留在库里，不再有任何接口用它。
@@ -497,7 +498,7 @@ paths:
               $ref: "#/components/schemas/OpsRolesRequest"
       responses:
         "409":
-          description: "OPS_CUSTOMER_ROLE_IN_USE：账号仍有企业采购成员授权，需保留客户角色。"
+          description: "OPS_CUSTOMER_ROLE_IN_USE：账号仍有企业采购成员授权，需保留客户角色；OPS_LAST_ADMIN_REQUIRED：该机构仍有在用操作员，至少需保留一名在用机构管理员。"
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ApiError" }
@@ -768,7 +769,7 @@ components:
     OpsOrganizationErrorCode:
       type: "string"
       enum: [OPS_SUBJECT_EXISTS, OPS_SUBJECT_UNVERIFIED, OPS_SUBJECT_MISMATCH, OPS_VERSION_CONFLICT, OPS_IDEMPOTENCY_KEY_REUSED, OPS_CITY_UNKNOWN, OPS_LOGIN_NAME_TAKEN,
-             OPS_ROLE_NOT_GRANTABLE, OPS_CUSTOMER_ROLE_IN_USE, OPS_QUALIFICATION_NOT_PENDING, OPS_QUALIFICATION_INCOMPLETE,
+             OPS_ROLE_NOT_GRANTABLE, OPS_CUSTOMER_ROLE_IN_USE, OPS_LAST_ADMIN_REQUIRED, OPS_QUALIFICATION_NOT_PENDING, OPS_QUALIFICATION_INCOMPLETE,
              OPS_ATTACHMENT_LIMIT, OPS_FILE_STORE_UNAVAILABLE, OPS_QUALIFICATION_NOT_APPROVED,
              OPS_BUSINESS_NOT_ALLOWED, OPS_PROVIDER_PROFILE_NOT_APPLICABLE, OPS_QUALIFICATION_SELF_REVIEW, OPS_QUALIFICATION_LOCKED]
     OpsOrganizationType:
@@ -788,8 +789,8 @@ components:
       enum: [NOT_OPENED, ACTIVE, DISABLED]
     OpsGrantableRole:
       type: "string"
-      description: "PROVIDER_OPERATOR 机构操作员（经营机构，限定在这家）；CUSTOMER 客户（企业客户）"
-      enum: [PROVIDER_OPERATOR, CUSTOMER]
+      description: "PROVIDER_OPERATOR 机构操作员（经营机构基础岗位）；PROVIDER_ADMIN 机构管理员（经营机构管理岗位）；CUSTOMER 客户（企业客户）"
+      enum: [PROVIDER_OPERATOR, PROVIDER_ADMIN, CUSTOMER]
     OpsOrganization:
       type: "object"
       additionalProperties: false

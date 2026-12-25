@@ -79,6 +79,9 @@ import org.springframework.test.web.servlet.MockMvc;
         com.lowaltitude.inspection.application.city.CityOperationsService.class,
         com.lowaltitude.inspection.identity.application.OrganizationOnboardingService.class,
         com.lowaltitude.inspection.identity.application.OrganizationSignupService.class,
+        com.lowaltitude.inspection.identity.application.ProviderStaffService.class,
+        com.lowaltitude.inspection.identity.application.presence.PresenceService.class,
+        com.lowaltitude.inspection.identity.application.presence.OnlineDurationQueryService.class,
         com.lowaltitude.inspection.mall.application.MerchantCatalogService.class,
         // S3-1 第二部分：商品与供给、收款账户、批量导入
         com.lowaltitude.inspection.mall.application.MallCatalogOpsService.class,
@@ -2020,6 +2023,73 @@ class AuthenticationSecurityIntegrationTest {
                         .header("Authorization", "Bearer " + providerToken))
                 .andExpect(status().isOk());
         org.mockito.Mockito.verify(service).pending(ORGANIZATION_ID, true, true);
+    }
+
+    @Test
+    void presenceStaffAndOnlineDurationEnforceRoleBoundaries() throws Exception {
+        String heartbeatJson = """
+                {"clientInstanceId":"inst-12345678","terminal":"PILOT_ANDROID","idleSeconds":0,"mediaPlaying":false}
+                """;
+        String leaveJson = """
+                {"clientInstanceId":"inst-12345678","terminal":"PILOT_ANDROID","reason":"FOREGROUND_LEAVE"}
+                """;
+
+        // 1. 心跳接口：匿名 401，客户、机构员工与飞手（PROVIDER_PILOT）均放行
+        mockMvc.perform(post("/api/v1/presence/heartbeat").contentType(MediaType.APPLICATION_JSON).content(heartbeatJson))
+                .andExpect(status().isUnauthorized());
+        for (String token : List.of(
+                signedToken(List.of(), 7),
+                tokenWithRoles(List.of("PROVIDER_OPERATOR")),
+                tokenWithRoles(List.of("PROVIDER_PILOT"))
+        )) {
+            mockMvc.perform(post("/api/v1/presence/heartbeat")
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(heartbeatJson))
+                    .andExpect(status().isOk());
+            mockMvc.perform(post("/api/v1/presence/leave")
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(leaveJson))
+                    .andExpect(status().isNoContent());
+        }
+
+        // 2. 运营端在线时长看板：仅 PLATFORM_OPERATOR 可访问，PLATFORM_SUPPORT 与其他角色 403
+        String opsUrl = "/api/v1/ops/online-duration/personal-customers?from=2026-12-01&to=2026-12-25";
+        for (String forbidden : List.of(
+                signedToken(List.of(), 7),
+                tokenWithRoles(List.of("PLATFORM_SUPPORT")),
+                tokenWithRoles(List.of("PROVIDER_OPERATOR", "PROVIDER_ADMIN")),
+                tokenWithRoles(List.of("PROVIDER_PILOT"))
+        )) {
+            mockMvc.perform(get(opsUrl).header("Authorization", "Bearer " + forbidden))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+        }
+        mockMvc.perform(get(opsUrl).header("Authorization", "Bearer " + tokenWithRoles(List.of("PLATFORM_OPERATOR"))))
+                .andExpect(status().isOk());
+
+        // 3. 工作台员工管理与团队在线时长：仅 PROVIDER_ADMIN 可访问，普通员工 PROVIDER_OPERATOR 返回 403
+        String staffUrl = "/api/v1/provider/staff";
+        String wbDurationUrl = "/api/v1/provider/online-duration/members?from=2026-12-01&to=2026-12-25";
+        for (String forbidden : List.of(
+                signedToken(List.of(), 7),
+                tokenWithRoles(List.of("PROVIDER_OPERATOR")),
+                tokenWithRoles(List.of("PLATFORM_OPERATOR")),
+                tokenWithRoles(List.of("PROVIDER_PILOT"))
+        )) {
+            mockMvc.perform(get(staffUrl).header("Authorization", "Bearer " + forbidden))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+            mockMvc.perform(get(wbDurationUrl).header("Authorization", "Bearer " + forbidden))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
+        }
+        String adminToken = tokenWithRoles(List.of("PROVIDER_OPERATOR", "PROVIDER_ADMIN"));
+        mockMvc.perform(get(staffUrl).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(wbDurationUrl).header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
     }
 
     @TestConfiguration(proxyBeanMethods = false)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
+import { usePresenceVideoKeepAlive } from '@/app-shell/presence/use-presence-video-keepalive'
 import { EXPERIENCE_PREVIEW_ENABLED } from '@/features/experience/application/experience-preview'
 import { experienceApi } from '@/features/experience/data/experience-api-client'
 import type { ExperienceItemDetail } from '@/features/experience/domain/experience-record'
@@ -11,6 +12,7 @@ const id = ref('')
 const item = ref<ExperienceItemDetail | null>(null)
 const state = ref<'loading' | 'unavailable' | 'error' | 'ready'>('loading')
 const playbackError = ref(false)
+const videoKeepAlive = usePresenceVideoKeepAlive('recorded-demo')
 let revision = 0
 async function load(): Promise<void> {
   if (!EXPERIENCE_PREVIEW_ENABLED) return
@@ -45,7 +47,19 @@ onShow(load)
       <button size="mini" role="button" @click="load">重新加载</button>
     </view>
     <view v-else-if="item">
-      <video v-if="item.videoUrl && !playbackError" class="player" data-testid="recorded-video" controls :src="item.videoUrl" :poster="item.coverImage?.url" @error="playbackError = true" />
+      <video
+        v-if="item.videoUrl && !playbackError"
+        class="player"
+        data-testid="recorded-video"
+        controls
+        :src="item.videoUrl"
+        :poster="item.coverImage?.url"
+        @play="videoKeepAlive.onPlay"
+        @timeupdate="videoKeepAlive.onTimeUpdate"
+        @pause="videoKeepAlive.onPause"
+        @ended="videoKeepAlive.onEnded"
+        @error="videoKeepAlive.onError(); playbackError = true"
+      />
       <view v-else class="empty" role="alert">
         <text>视频播放失败</text>
         <button size="mini" role="button" @click="load">重试播放</button>

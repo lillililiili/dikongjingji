@@ -50,7 +50,7 @@ public class WorkbenchAuthorization implements WebMvcConfigurer, HandlerIntercep
         if (route.equals("trade/merchant-account")) return !kinds.isEmpty();
         if (route.equals("workbench/pending")) return true; // 分业务过滤统计
         return switch (route.split("/", 2)[0]) {
-            case "organization" -> true; // 未入驻完成的机构可补资料、申请身份
+            case "organization", "staff", "online-duration" -> true; // 未入驻完成的机构可补资料、申请身份；机构管理员管员工与看团队时长
             case "catalog", "mall", "rental-orders", "rental-inquiries", "trade", "courses" ->
                     kinds.contains("MERCHANT");
             case "inspection", "pro-services", "profile", "pilots", "service-orders", "demands" ->

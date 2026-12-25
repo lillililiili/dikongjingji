@@ -32,17 +32,29 @@ class PilotAccounts {
     private final PilotCommands commands;
     private final PasswordEncoder passwords;
     private final AesGcmSensitiveDataCipher cipher;
+    private final org.springframework.beans.factory.ObjectProvider<com.lowaltitude.inspection.identity.application.presence.PresenceService> presence;
     private final SecureRandom random = new SecureRandom();
 
     PilotAccounts(
             JdbcTemplate db,
             PilotCommands commands,
             PasswordEncoder passwords,
-            @Value("${INSPECTION_DATA_ENCRYPTION_BASE64_KEY}") String key) {
+            String key) {
+        this(db, commands, passwords, key, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    PilotAccounts(
+            JdbcTemplate db,
+            PilotCommands commands,
+            PasswordEncoder passwords,
+            @Value("${INSPECTION_DATA_ENCRYPTION_BASE64_KEY}") String key,
+            org.springframework.beans.factory.ObjectProvider<com.lowaltitude.inspection.identity.application.presence.PresenceService> presence) {
         this.db = db;
         this.commands = commands;
         this.passwords = passwords;
         this.cipher = new AesGcmSensitiveDataCipher(key);
+        this.presence = presence;
     }
 
     record Profile(
@@ -327,6 +339,10 @@ class PilotAccounts {
         db.update(
                 "UPDATE identity_login_session SET revoked_at=now(),revoke_reason='SIGNED_OUT' WHERE user_id=? AND revoked_at IS NULL",
                 id);
+        var tracker = presence == null ? null : presence.getIfAvailable();
+        if (tracker != null) {
+            tracker.closeSessionsOnRevoke(id, null);
+        }
     }
 
     @Transactional

@@ -23,11 +23,12 @@ describe('菜单', () => {
     expect(groups[0]!.items.map((item) => item.path)).toEqual([
       '/lookup/orders',
       '/lookup/users',
+      '/online-duration',
       '/lookup/rental-records',
       '/support/conversations',
     ])
     expect(groups.flatMap((group) => group.items.map((item) => item.title))).toEqual([
-      '订单查询', '用户查询', '租赁交接与归还', '在线客服',
+      '订单查询', '用户查询', '在线时长看板', '租赁交接与归还', '在线客服',
       '商品管理', '课程管理',
       '巡检服务', '专业服务',
       '体验场馆', '赛事研学',
@@ -37,13 +38,13 @@ describe('菜单', () => {
     ])
   })
 
-  it('平台客服看到订单查询、用户查询、在线客服、用户反馈，没有财务对账；客户没有菜单', () => {
+  it('平台客服看到订单查询、用户查询、在线客服、用户反馈，没有财务对账或在线时长看板；客户没有菜单', () => {
     expect(buildMenu(ADMIN_MODULES, ['PLATFORM_SUPPORT']).flatMap((group) => group.items.map((item) => item.title)))
       .toEqual(['订单查询', '用户查询', '在线客服', '用户反馈'])
     expect(buildMenu(ADMIN_MODULES, ['CUSTOMER'])).toEqual([])
   })
 
-  it('机构操作员（商家 / 服务商）按 4 个业务分组看到工作台菜单；旧的直播主办角色没有任何菜单', () => {
+  it('机构普通操作员看到全部日常业务菜单但不含员工账号管理和团队在线时长；机构管理员额外看到这两项', () => {
     const grants = ['PROVIDER_OPERATOR', 'MERCHANT', 'SERVICE_PROVIDER', 'ACTIVITY_ORGANIZER', 'VENUE_OPERATOR']
     const operator = buildMenu(ADMIN_MODULES, grants)
     expect(operator.map((group) => group.key)).toEqual(['WB_MALL', 'WB_SERVICE', 'WB_ENGAGE', 'WB_PROFILE'])
@@ -55,6 +56,10 @@ describe('菜单', () => {
       '客户咨询', '主体与资质', '收款账户',
     ])
     expect(operator.flatMap((group) => group.items).every((item) => item.path.startsWith('/workbench/'))).toBe(true)
+
+    const admin = buildMenu(ADMIN_MODULES, [...grants, 'PROVIDER_ADMIN'])
+    const profileItems = admin.find((group) => group.key === 'WB_PROFILE')!.items.map((item) => item.title)
+    expect(profileItems).toEqual(['客户咨询', '主体与资质', '收款账户', '员工账号管理', '团队在线时长'])
 
     const merchantHost = buildMenu(ADMIN_MODULES, [...grants, 'LIVE_HOST'])
     expect(merchantHost).toEqual(operator)

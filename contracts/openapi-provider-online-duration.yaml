@@ -1,0 +1,145 @@
+openapi: "3.1.0"
+info:
+  title: "Provider Workbench Online Duration API"
+  version: "1.0.0"
+  description: |-
+    商家 / 服务商工作台「团队在线时长」看板契约。
+    - 仅本机构在用的机构管理员（PROVIDER_ADMIN）可访问，普通员工返回 403 COMMON_FORBIDDEN。
+    - 机构严格取自验签后的访问令牌，仅返回本机构员工与（如适用）本机构飞手数据，含已停用、已软删除的历史人员记录。
+servers:
+  - url: "/"
+paths:
+  /api/v1/provider/online-duration/members:
+    get:
+      operationId: "listProviderTeamDurations"
+      summary: "本机构员工与飞手在线时长列表"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - name: "q"
+          in: "query"
+          required: false
+          schema: { type: "string", maxLength: 60 }
+        - name: "memberKind"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            enum: [ALL, STAFF, PILOT]
+        - name: "memberStatus"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            enum: [ALL, ACTIVE, DISABLED, REMOVED]
+        - name: "sort"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            enum: [PERIOD_DESC, PERIOD_ASC, TOTAL_DESC, TOTAL_ASC, LAST_ACTIVE_DESC]
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: "本机构团队时长分页"
+          content:
+            application/json:
+              schema:
+                $ref: "./openapi-ops-online-duration.yaml#/components/schemas/TeamMemberDurationPage"
+        "400": { $ref: "./openapi-ops-online-duration.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "./openapi-ops-online-duration.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./openapi-ops-online-duration.yaml#/components/responses/Forbidden" }
+  /api/v1/provider/online-duration/members/{userId}/daily:
+    get:
+      operationId: "listProviderMemberDailyDurations"
+      summary: "下钻查看本机构某员工或飞手的按日汇总时长"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "userId"
+          in: "path"
+          required: true
+          schema: { type: "string", format: "uuid" }
+        - name: "identityKind"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            enum: [ORG_STAFF, ORG_PILOT]
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: "按日汇总时长分页"
+          content:
+            application/json:
+              schema:
+                $ref: "./openapi-ops-online-duration.yaml#/components/schemas/SubjectDailyDurationPage"
+        "400": { $ref: "./openapi-ops-online-duration.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "./openapi-ops-online-duration.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./openapi-ops-online-duration.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./openapi-ops-online-duration.yaml#/components/responses/NotFound" }
+  /api/v1/provider/online-duration/members/{userId}/sessions:
+    get:
+      operationId: "listProviderMemberSessions"
+      summary: "下钻查看本机构某员工或飞手的每次上下线秒级流水"
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "userId"
+          in: "path"
+          required: true
+          schema: { type: "string", format: "uuid" }
+        - name: "identityKind"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            enum: [ORG_STAFF, ORG_PILOT]
+        - $ref: "#/components/parameters/From"
+        - $ref: "#/components/parameters/To"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: "每次上下线流水分页"
+          content:
+            application/json:
+              schema:
+                $ref: "./openapi-ops-online-duration.yaml#/components/schemas/SubjectSessionPage"
+        "400": { $ref: "./openapi-ops-online-duration.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "./openapi-ops-online-duration.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "./openapi-ops-online-duration.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "./openapi-ops-online-duration.yaml#/components/responses/NotFound" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: "http"
+      scheme: "bearer"
+      bearerFormat: "JWT"
+  parameters:
+    From:
+      name: "from"
+      in: "query"
+      required: true
+      schema: { type: "string", format: "date" }
+    To:
+      name: "to"
+      in: "query"
+      required: true
+      schema: { type: "string", format: "date" }
+    Page:
+      name: "page"
+      in: "query"
+      required: false
+      schema: { type: "integer", minimum: 1, default: 1 }
+    Size:
+      name: "size"
+      in: "query"
+      required: false
+      schema: { type: "integer", minimum: 1, maximum: 50, default: 20 }

@@ -1421,6 +1421,11 @@ public class GlobalExceptionHandler {
                 code = "OPS_CUSTOMER_ROLE_IN_USE";
                 message = "此账号仍是企业采购成员，请先移除采购授权，再收回客户角色";
             }
+            case LAST_ADMIN_REQUIRED -> {
+                status = HttpStatus.CONFLICT;
+                code = "OPS_LAST_ADMIN_REQUIRED";
+                message = "该机构仍有在用员工，请至少保留一名在用机构管理员";
+            }
             case QUALIFICATION_NOT_PENDING -> {
                 status = HttpStatus.CONFLICT;
                 code = "OPS_QUALIFICATION_NOT_PENDING";

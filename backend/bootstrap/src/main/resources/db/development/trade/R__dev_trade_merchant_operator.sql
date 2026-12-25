@@ -26,5 +26,5 @@ SET member_status = 'ACTIVE';
 
 INSERT INTO identity_user_role (user_id, role_id, organization_id)
 SELECT 'c1000000-0000-4000-8000-0000000000a1', id, 'c1000000-0000-4000-8000-000000000001'
-FROM identity_role WHERE role_code = 'PROVIDER_OPERATOR'
+FROM identity_role WHERE role_code IN ('PROVIDER_OPERATOR', 'PROVIDER_ADMIN')
 ON CONFLICT DO NOTHING;

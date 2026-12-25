@@ -160,8 +160,14 @@ public class OrganizationImportService {
                 }
                 wanted.add(role);
             }
+            if (wanted.contains(OpsGrantableRole.PROVIDER_ADMIN)) {
+                wanted.add(OpsGrantableRole.PROVIDER_OPERATOR);
+            }
             LoginRef login = imports.findLogin(input.loginName());
             if (login == null) {
+                if (onboarding.countActiveRoleHolders(organizationId, OpsGrantableRole.PROVIDER_ADMIN.name(), null) == 0) {
+                    wanted.add(OpsGrantableRole.PROVIDER_ADMIN);
+                }
                 String password = passwords.initialPassword();
                 UUID accountId = onboarding.insertAccount(input.loginName(), input.displayName(),
                         hasher.hash(password), organizationId, at);
@@ -231,7 +237,7 @@ public class OrganizationImportService {
 
     private static String roleLabels(Collection<OpsGrantableRole> roles) {
         return String.join("、", roles.stream()
-                .map(role -> "机构操作员")
+                .map(role -> role == OpsGrantableRole.PROVIDER_ADMIN ? "机构管理员" : "机构操作员")
                 .toList());
     }
 

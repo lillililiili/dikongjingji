@@ -1,0 +1,317 @@
+openapi: "3.1.0"
+info:
+  title: "Provider Workbench Staff Account API"
+  version: "1.0.0"
+  description: |-
+    商家 / 服务商工作台「员工账号管理」。仅本机构在用的机构管理员（PROVIDER_ADMIN）可访问，普通员工返回 403 COMMON_FORBIDDEN。
+    - 一家经营机构可设置多名机构管理员，但至少保留 1 名在用机构管理员；未移除员工上限 50 人（不含飞手）。
+    - 新建员工与重置密码均生成一次性 12 位随机口令，仅首次响应返回，响应禁止缓存。
+    - 软删除仅针对已停用（DISABLED）员工，释放登录名供重开，保留历史在线时长与姓名快照。
+servers:
+  - url: "/"
+paths:
+  /api/v1/provider/staff:
+    get:
+      operationId: "listProviderStaff"
+      summary: "查看本机构员工名册"
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "本机构未移除员工列表"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderStaffList"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      operationId: "createProviderStaff"
+      summary: "新建本机构员工账号，首次响应返回一次性初始口令"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderStaffCreateRequest"
+      responses:
+        "201":
+          description: "新建成功（重放返回同一账号且 initialPassword 为 null）"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderStaffCreated"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: "STAFF_LOGIN_NAME_TAKEN、STAFF_LIMIT_EXCEEDED、STAFF_IDEMPOTENCY_KEY_REUSED"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/provider/staff/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: "updateProviderStaff"
+      summary: "修改本机构员工姓名或岗位角色"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderStaffUpdateRequest"
+      responses:
+        "200":
+          description: "更新后的员工信息"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderStaff"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "STAFF_LAST_ADMIN、STAFF_IDEMPOTENCY_KEY_REUSED"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+    delete:
+      operationId: "deleteProviderStaff"
+      summary: "软删除已停用的员工账号并释放登录名"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: "已移除"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "STAFF_MUST_DISABLE_FIRST、STAFF_CANNOT_DELETE_SELF、STAFF_IDEMPOTENCY_KEY_REUSED"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+  /api/v1/provider/staff/{userId}/status:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: "changeProviderStaffStatus"
+      summary: "启用或停用员工账号（停用立即吊销会话并结算在线时长）"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProviderStaffStatusRequest"
+      responses:
+        "200":
+          description: "变更后的员工信息"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderStaff"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "STAFF_CANNOT_DISABLE_SELF、STAFF_LAST_ADMIN、STAFF_IDEMPOTENCY_KEY_REUSED"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+  /api/v1/provider/staff/{userId}/reset-password:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      operationId: "resetProviderStaffPassword"
+      summary: "重置在用员工密码并吊销旧会话"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: "新口令仅首次响应返回"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProviderStaffCreated"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: "STAFF_NOT_ACTIVE、STAFF_IDEMPOTENCY_KEY_REUSED"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "412": { $ref: "#/components/responses/PreconditionFailed" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: "http"
+      scheme: "bearer"
+      bearerFormat: "JWT"
+  parameters:
+    UserId:
+      name: "userId"
+      in: "path"
+      required: true
+      schema: { type: "string", format: "uuid" }
+    IdempotencyKey:
+      name: "Idempotency-Key"
+      in: "header"
+      required: true
+      schema: { type: "string", format: "uuid" }
+    IfMatch:
+      name: "If-Match"
+      in: "header"
+      required: true
+      description: "当前版本号（数字或带双引号数字）"
+      schema: { type: "string" }
+  responses:
+    BadRequest:
+      description: "参数无效（COMMON_INVALID_ARGUMENT）"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    Unauthorized:
+      description: "未登录（COMMON_UNAUTHORIZED）"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    Forbidden:
+      description: "非本机构管理员（COMMON_FORBIDDEN）"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    NotFound:
+      description: "员工不存在（COMMON_NOT_FOUND）"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+    PreconditionFailed:
+      description: "版本冲突（STAFF_VERSION_CONFLICT）"
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApiError" }
+  schemas:
+    ApiError:
+      type: "object"
+      additionalProperties: false
+      required: [code, message, traceId]
+      properties:
+        code: { type: "string" }
+        message: { type: "string" }
+        traceId: { type: "string" }
+        details:
+          type: ["object", "null"]
+          additionalProperties: true
+    ProviderStaffRole:
+      type: "string"
+      enum: [ADMIN, STAFF]
+    ProviderStaffStatus:
+      type: "string"
+      enum: [ACTIVE, DISABLED]
+    ProviderStaffErrorCode:
+      type: "string"
+      enum:
+        - STAFF_VERSION_CONFLICT
+        - STAFF_IDEMPOTENCY_KEY_REUSED
+        - STAFF_LOGIN_NAME_TAKEN
+        - STAFF_LIMIT_EXCEEDED
+        - STAFF_LAST_ADMIN
+        - STAFF_CANNOT_DISABLE_SELF
+        - STAFF_CANNOT_DELETE_SELF
+        - STAFF_MUST_DISABLE_FIRST
+        - STAFF_NOT_ACTIVE
+    ProviderStaff:
+      type: "object"
+      additionalProperties: false
+      required: [userId, loginName, displayName, role, status, self, version, createdAt]
+      properties:
+        userId: { type: "string", format: "uuid" }
+        loginName: { type: "string" }
+        displayName: { type: "string" }
+        role: { $ref: "#/components/schemas/ProviderStaffRole" }
+        status: { $ref: "#/components/schemas/ProviderStaffStatus" }
+        self: { type: "boolean" }
+        version: { type: "integer", minimum: 0 }
+        createdAt: { type: "string", format: "date-time" }
+    ProviderStaffList:
+      type: "object"
+      additionalProperties: false
+      required: [maxStaff, items]
+      properties:
+        maxStaff: { type: "integer", const: 50 }
+        items:
+          type: "array"
+          items: { $ref: "#/components/schemas/ProviderStaff" }
+    ProviderStaffCreateRequest:
+      type: "object"
+      additionalProperties: false
+      required: [loginName, displayName, role]
+      properties:
+        loginName:
+          type: "string"
+          pattern: "^[a-z][a-z0-9_-]{3,31}$"
+        displayName:
+          type: "string"
+          minLength: 1
+          maxLength: 40
+        role:
+          $ref: "#/components/schemas/ProviderStaffRole"
+    ProviderStaffUpdateRequest:
+      type: "object"
+      additionalProperties: false
+      required: [displayName, role]
+      properties:
+        displayName:
+          type: "string"
+          minLength: 1
+          maxLength: 40
+        role:
+          $ref: "#/components/schemas/ProviderStaffRole"
+    ProviderStaffStatusRequest:
+      type: "object"
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/ProviderStaffStatus"
+    ProviderStaffCreated:
+      type: "object"
+      additionalProperties: false
+      required: [staff, initialPassword]
+      properties:
+        staff: { $ref: "#/components/schemas/ProviderStaff" }
+        initialPassword: { type: ["string", "null"], maxLength: 12 }

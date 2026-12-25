@@ -38,13 +38,20 @@ public class LoginSessionService {
     private final AccountPorts.CityNames cities;
     private final RefreshTokenPort refreshTokens;
     private final Clock clock;
+    private final java.util.function.BiConsumer<UUID, UUID> onSessionEnded;
 
     public LoginSessionService(AccountMapper mapper, AccountPorts.CityNames cities, RefreshTokenPort refreshTokens,
                                Clock clock) {
+        this(mapper, cities, refreshTokens, clock, (u, s) -> { });
+    }
+
+    public LoginSessionService(AccountMapper mapper, AccountPorts.CityNames cities, RefreshTokenPort refreshTokens,
+                               Clock clock, java.util.function.BiConsumer<UUID, UUID> onSessionEnded) {
         this.mapper = mapper;
         this.cities = cities;
         this.refreshTokens = refreshTokens;
         this.clock = clock;
+        this.onSessionEnded = onSessionEnded == null ? (u, s) -> { } : onSessionEnded;
     }
 
     @Transactional
@@ -54,7 +61,10 @@ public class LoginSessionService {
         if (normalized.deviceKey() != null) {
             List<UUID> replaced = mapper.findDeviceSessionIds(userId, normalized.deviceKey());
             mapper.replaceDeviceSessions(userId, normalized.deviceKey(), now);
-            replaced.forEach(id -> refreshTokens.revokeFamily(id, RefreshTokenRevokeReason.LOGOUT, now.toInstant()));
+            replaced.forEach(id -> {
+                refreshTokens.revokeFamily(id, RefreshTokenRevokeReason.LOGOUT, now.toInstant());
+                onSessionEnded.accept(userId, id);
+            });
         }
         return mapper.insertSession(userId, normalized.deviceKey(), normalized.deviceName(), normalized.platform(),
                 normalized.cityCode(), SMS_CODE.equals(loginMethod) ? SMS_CODE : PASSWORD, now);
@@ -109,6 +119,7 @@ public class LoginSessionService {
         OffsetDateTime now = now();
         if (mapper.revokeSession(sessionId, userId, "REMOTE", now) > 0) {
             refreshTokens.revokeFamily(sessionId, RefreshTokenRevokeReason.LOGOUT, now.toInstant());
+            onSessionEnded.accept(userId, sessionId);
         }
     }
 
@@ -122,6 +133,7 @@ public class LoginSessionService {
     public void signOut(UUID sessionId, UUID userId) {
         if (sessionId != null && userId != null) {
             mapper.revokeSession(sessionId, userId, "SIGNED_OUT", now());
+            onSessionEnded.accept(userId, sessionId);
         }
     }
 
@@ -135,7 +147,13 @@ public class LoginSessionService {
         int revoked = mapper.revokeOtherSessions(userId, keepSessionId, reason, now);
         RefreshTokenRevokeReason why = ("CLOSED".equals(reason) || "PASSWORD_CHANGED".equals(reason))
                 ? RefreshTokenRevokeReason.ACCOUNT_CHANGED : RefreshTokenRevokeReason.LOGOUT;
-        ending.forEach(id -> refreshTokens.revokeFamily(id, why, now.toInstant()));
+        ending.forEach(id -> {
+            refreshTokens.revokeFamily(id, why, now.toInstant());
+            onSessionEnded.accept(userId, id);
+        });
+        if (keepSessionId == null) {
+            onSessionEnded.accept(userId, null);
+        }
         return revoked;
     }
 

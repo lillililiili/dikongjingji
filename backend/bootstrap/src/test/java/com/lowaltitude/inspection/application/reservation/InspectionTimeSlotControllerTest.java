@@ -78,6 +78,9 @@ import org.springframework.test.web.servlet.MockMvc;
         com.lowaltitude.inspection.application.city.CityOperationsService.class,
         com.lowaltitude.inspection.identity.application.OrganizationOnboardingService.class,
         com.lowaltitude.inspection.identity.application.OrganizationSignupService.class,
+        com.lowaltitude.inspection.identity.application.ProviderStaffService.class,
+        com.lowaltitude.inspection.identity.application.presence.PresenceService.class,
+        com.lowaltitude.inspection.identity.application.presence.OnlineDurationQueryService.class,
         com.lowaltitude.inspection.mall.application.MerchantCatalogService.class,
         // S3-1 第二部分：商品与供给、收款账户、批量导入
         com.lowaltitude.inspection.mall.application.MallCatalogOpsService.class,

@@ -52,7 +52,7 @@ class DevelopmentIdentityAccountsMigrationTest {
                 .contains("'dev-customer'")
                 .contains("'dev-provider'")
                 .contains("role_code = 'CUSTOMER'")
-                .contains("role_code = 'PROVIDER_OPERATOR'")
+                .contains("role_code IN ('PROVIDER_OPERATOR', 'PROVIDER_ADMIN')")
                 .doesNotContain("PLATFORM_OPERATOR");
         // 唯一的平台机构是平台客服账号的默认机构。
         assertThat(sql.split("'PLATFORM'", -1)).hasSize(2);
@@ -73,11 +73,11 @@ class DevelopmentIdentityAccountsMigrationTest {
                 .contains("('" + venue + "', 'DEV-ACT-VENUE', '东营智享智能机器人体验馆', 'PROVIDER')")
                 .contains("('" + venue + "', '" + operator + "')")
                 .contains("SELECT '" + operator + "', id, '" + venue + "'");
-        // 一共四个账号：一个客户、两个服务商操作员、一个平台客服，各自只有一个角色，操作员的角色都限定在自己的机构里。
+        // 一共四个账号：一个客户、两个机构主账号（同时持有 PROVIDER_OPERATOR 与 PROVIDER_ADMIN）、一个平台客服，机构角色都限定在自己的机构里。
         assertThat(sql.split("'dev-[a-z]+'", -1)).hasSize(5);
         assertThat(sql.split("role_code = 'CUSTOMER'", -1)).hasSize(2);
-        assertThat(sql.split("role_code = 'PROVIDER_OPERATOR'", -1)).hasSize(3);
-        assertThat(sql.split("role_code = '", -1)).hasSize(5);
+        assertThat(sql.split("role_code IN \\('PROVIDER_OPERATOR', 'PROVIDER_ADMIN'\\)", -1)).hasSize(3);
+        assertThat(sql.split("role_code = '", -1)).hasSize(3);
         assertThat(sql.split("INSERT INTO identity_user_role ", -1)).hasSize(5);
         assertThat(sql.split(", id, NULL\n", -1)).hasSize(3);
 

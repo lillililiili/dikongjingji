@@ -8,6 +8,7 @@ import {
   clearBookingAuthSession,
   getBookingAuthContext,
   hasForeignTabRefreshToken,
+  notifyBookingSigningOut,
   readBookingRefreshToken,
   sameBookingRequestOwner,
   saveBookingAuthSession,
@@ -320,6 +321,8 @@ export const inspectionAuthApi = {
  * runs out by itself.
  */
 export function signOutBookingSession(releaseDevice?: () => Promise<void>): void {
+  const capturedAccessToken = getBookingAuthContext().getAccessToken()
+  notifyBookingSigningOut(capturedAccessToken)
   const refreshToken = readBookingRefreshToken()
   clearBookingAuthSession()
   const cleanup = releaseDevice?.().catch(() => undefined)

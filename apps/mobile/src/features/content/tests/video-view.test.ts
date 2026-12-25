@@ -309,6 +309,9 @@ describe('video view', () => {
     })
     const deps: Record<string, unknown> = {
       vue: { ...Vue, onBeforeUnmount: () => undefined },
+      '@/app-shell/presence/use-presence-video-keepalive': {
+        usePresenceVideoKeepAlive: () => ({ onPlay: () => undefined, onStop: () => undefined }),
+      },
       '@/features/favorite/application/favorite-preview': { FAVORITE_PREVIEW_ENABLED: true },
       '@/features/favorite/presentation/FavoriteButton.vue': { default: stubComponent('FavoriteButton') },
       '@/features/inspection/data/service-flow/uni-booking-http-client': {

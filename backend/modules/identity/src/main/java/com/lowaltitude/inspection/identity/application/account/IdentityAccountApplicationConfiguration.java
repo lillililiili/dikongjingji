@@ -26,10 +26,20 @@ public class IdentityAccountApplicationConfiguration {
     }
 
     @Bean
-    LoginSessionService loginSessionService(AccountMapper mapper, AccountPorts.CityNames cities,
-                                            com.lowaltitude.inspection.identity.domain.RefreshTokenPort refreshTokens,
-                                            Clock identityClock) {
-        return new LoginSessionService(mapper, cities, refreshTokens, identityClock);
+    LoginSessionService loginSessionService(
+            AccountMapper mapper,
+            AccountPorts.CityNames cities,
+            com.lowaltitude.inspection.identity.domain.RefreshTokenPort refreshTokens,
+            Clock identityClock,
+            ObjectProvider<com.lowaltitude.inspection.identity.application.presence.PresenceService> presenceService
+    ) {
+        return new LoginSessionService(mapper, cities, refreshTokens, identityClock,
+                (userId, sessionId) -> {
+                    var presence = presenceService.getIfAvailable();
+                    if (presence != null) {
+                        presence.closeSessionsOnRevoke(userId, sessionId);
+                    }
+                });
     }
 
     @Bean

@@ -17,6 +17,7 @@ public final class OnboardingException extends RuntimeException {
         /** 这家机构的类型不能授这个角色。 */
         ROLE_NOT_GRANTABLE,
         CUSTOMER_ROLE_IN_USE,
+        LAST_ADMIN_REQUIRED,
         SUBJECT_EXISTS,
         SUBJECT_MISMATCH,
         SUBJECT_UNVERIFIED,

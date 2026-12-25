@@ -66,13 +66,13 @@ class DevelopmentTradeDataMigrationTest {
         assertThat(mall).contains("('" + ROBOT_MAKER + "', 'DEV-MALL-ROBOT-MAKER', '示例机器人商家', 'PROVIDER')");
         assertThat(sql)
                 .contains("'dev-merchant'")
-                .contains("FROM identity_role WHERE role_code = 'PROVIDER_OPERATOR'")
+                .contains("FROM identity_role WHERE role_code IN ('PROVIDER_OPERATOR', 'PROVIDER_ADMIN')")
                 .doesNotContain("PLATFORM_OPERATOR")
                 .doesNotContain("'CUSTOMER'")
                 .doesNotContain("DELETE FROM")
                 .doesNotContain("TRUNCATE");
-        // 只有一种角色。
-        assertThat(sql.split("role_code = ", -1)).hasSize(2);
+        // 只授本机构管理员 + 操作员岗位角色。
+        assertThat(sql.split("role_code IN \\('PROVIDER_OPERATOR', 'PROVIDER_ADMIN'\\)", -1)).hasSize(2);
         // 默认机构、成员关系、角色的机构范围都是示例机器人商家。
         String user = section(sql, "INSERT INTO identity_user (", "INSERT INTO identity_organization_member");
         String member = section(sql, "INSERT INTO identity_organization_member", "INSERT INTO identity_user_role");

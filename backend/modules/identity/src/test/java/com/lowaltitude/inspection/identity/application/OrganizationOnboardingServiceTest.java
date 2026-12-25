@@ -118,7 +118,8 @@ class OrganizationOnboardingServiceTest {
 
         assertThat(created.created()).isTrue();
         assertThat(created.detail().organization().cityName()).isEqualTo("东营市");
-        assertThat(created.detail().grantableRoles()).containsExactly(OpsGrantableRole.PROVIDER_OPERATOR);
+        assertThat(created.detail().grantableRoles()).containsExactly(
+                OpsGrantableRole.PROVIDER_OPERATOR, OpsGrantableRole.PROVIDER_ADMIN);
         verify(mapper).insertOperation(ORG, "CREATE", "新建经营机构“黄河口教育装备（示例）”，城市 东营市（370500）", OPERATOR_ID,
                 "平台运营（示例）", AT);
 
@@ -312,7 +313,7 @@ class OrganizationOnboardingServiceTest {
     void everyOperationActionIsAllowedByTheLatestMigration() throws Exception {
         String migration;
         try (var stream = getClass().getResourceAsStream(
-                "/db/migration/identity/V022__organization_business_identity.sql")) {
+                "/db/migration/identity/V023__provider_admin_and_staff.sql")) {
             assertThat(stream).isNotNull();
             migration = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
         }

@@ -48,7 +48,12 @@ enum OpsOrganizationAction {
     /** 开通服务商资料（S6-01，契约 1.1.0，迁移 V011）。 */
     PROVIDER_PROFILE_OPEN,
     /** 商家自助申请入驻（契约 openapi-organization-signup.yaml，迁移 V012）：机构、资质和第一个账号一起建。 */
-    SIGNUP
+    SIGNUP,
+    STAFF_CREATE,
+    STAFF_EDIT,
+    STAFF_STATUS,
+    STAFF_PASSWORD_RESET,
+    STAFF_DELETE
 }
 
 /**
@@ -56,11 +61,13 @@ enum OpsOrganizationAction {
  * 平台运营、平台客服这类平台角色不能在这里授。
  * <ul>
  *   <li>PROVIDER_OPERATOR 机构操作员（经营机构的日常操作：报价、发货、核销、回复客服等受权接口）</li>
+ *   <li>PROVIDER_ADMIN 机构管理员（管理本机构员工账号及查看团队在线时长，叠加在 PROVIDER_OPERATOR 之上）</li>
  *   <li>CUSTOMER 客户（企业客户的账号）</li>
  * </ul>
  */
 enum OpsGrantableRole {
     PROVIDER_OPERATOR(OpsOrganizationType.PROVIDER, true),
+    PROVIDER_ADMIN(OpsOrganizationType.PROVIDER, true),
     CUSTOMER(OpsOrganizationType.CUSTOMER, false);
 
     private final OpsOrganizationType organizationType;

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import { usePresenceVideoKeepAlive } from '@/app-shell/presence/use-presence-video-keepalive'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
@@ -29,6 +30,7 @@ const emit = defineEmits<{
 const { state, load } = useCourseTrialState(courseApi.loadTrial)
 const currentId = ref<string | null>(null)
 const playback = ref<'idle' | 'playing' | 'failed'>('idle')
+const videoKeepAlive = usePresenceVideoKeepAlive('course-trial')
 
 const trial = computed(() => (state.value.kind === 'ready' ? state.value.trial : null))
 const current = computed(() => trial.value?.lessons.find((lesson) => lesson.lessonId === currentId.value) ?? trial.value?.lessons[0] ?? null)
@@ -79,6 +81,7 @@ function pick(lessonId: string): void {
   if (currentId.value === lessonId) return
   currentId.value = lessonId
   playback.value = 'idle'
+  videoKeepAlive.onPause()
 }
 
 watch(() => props.target, target => { void load(target) }, { immediate: true })
@@ -104,8 +107,11 @@ watch(() => props.target, target => { void load(target) }, { immediate: true })
           :autoplay="true"
           controls
           data-testid="course-trial-video"
-          @play="emit('play', trial.experienceItemId)"
-          @error="playback = 'failed'"
+          @play="videoKeepAlive.onPlay(); emit('play', trial.experienceItemId)"
+          @timeupdate="videoKeepAlive.onTimeUpdate"
+          @pause="videoKeepAlive.onPause"
+          @ended="videoKeepAlive.onEnded"
+          @error="videoKeepAlive.onError(); playback = 'failed'"
         />
         <template v-else>
           <image v-if="poster" class="course-trial__poster" :src="poster" mode="aspectFill" />

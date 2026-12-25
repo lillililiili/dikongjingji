@@ -42,7 +42,7 @@ class DevelopmentMallInquirySeedTest {
                 .contains("VALUES ('c1000000-0000-4000-8000-000000000005', '1900000105', true)")
                 .contains("'dev-merchant-2'")
                 .contains("crypt('test-password', gen_salt('bf', 10))")
-                .contains("FROM identity_role WHERE role_code = 'PROVIDER_OPERATOR'")
+                .contains("FROM identity_role WHERE role_code IN ('PROVIDER_OPERATOR', 'PROVIDER_ADMIN')")
                 .doesNotContain("DELETE FROM");
         // 询价商家的种子只登记 005；示例无人机厂家（004）的账户在 R__dev_trade_merchant_accounts.sql，不在这里重复。
         assertThat(sql).doesNotContain("c1000000-0000-4000-8000-000000000004");

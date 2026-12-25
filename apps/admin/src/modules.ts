@@ -24,6 +24,8 @@ import { merchantOrdersModule } from '@/features/merchant-orders/merchant-orders
 import { merchantProfileReviewModule } from '@/features/merchant-profile-review/merchant-profile-review-module'
 import { merchantProfileModule } from '@/features/merchant-profile/merchant-profile-module'
 import { opsMerchantAccountModule } from '@/features/ops-merchant-account/merchant-account-module'
+import { opsOnlineDurationModule } from '@/features/online-duration/ops-online-duration-module'
+import { providerOnlineDurationModule } from '@/features/online-duration/provider-online-duration-module'
 import { organizationModule } from '@/features/organization/organization-module'
 import { organizationSelfModule } from '@/features/organization-self/organization-self-module'
 import { platformSupportModule } from '@/features/platform-support/platform-support-module'
@@ -38,6 +40,7 @@ import { supportDeskModule } from '@/features/support-desk/support-desk-module'
 import { systemNoticeModule } from '@/features/system-notice/system-notice-module'
 import { providerVenueModule } from '@/features/venue/provider-venue-module'
 import { venueModule } from '@/features/venue/venue-module'
+import { workbenchStaffModule } from '@/features/workbench-staff/workbench-staff-module'
 
 /**
  * 运营端全部功能块。新增一块（比如活动与场馆、发现内容，或机构工作台的发货核销）：
@@ -57,6 +60,7 @@ export const ADMIN_MODULES: readonly AdminModule[] = [
   reconciliationModule,
   importModule,
   lookupModule,
+  opsOnlineDurationModule,
   platformSupportModule,
   feedbackModule,
   merchantOrdersModule,
@@ -78,6 +82,8 @@ export const ADMIN_MODULES: readonly AdminModule[] = [
   organizationSelfModule,
   merchantProfileModule,
   merchantAccountModule,
+  workbenchStaffModule,
+  providerOnlineDurationModule,
   contentModule,
   videoReviewModule,
   activityModule,

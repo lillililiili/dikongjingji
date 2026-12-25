@@ -186,6 +186,7 @@ public class SecurityConfiguration {
                         .requestMatchers("/api/v1/ops/**").hasAnyRole("PLATFORM_OPERATOR", "PLATFORM_SUPPORT")
                         .requestMatchers("/api/v1/pilot/**").hasRole("PROVIDER_PILOT")
                         .requestMatchers(HttpMethod.GET,"/api/v1/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/presence/heartbeat", "/api/v1/presence/leave").authenticated()
                         // Dedicated work credentials cannot bind a personal phone, request closure, or use other customer commands.
                         .anyRequest().access(new org.springframework.security.web.access.expression.WebExpressionAuthorizationManager(
                                 "isAuthenticated() and !hasRole('PROVIDER_PILOT')"))

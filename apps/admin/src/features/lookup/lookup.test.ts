@@ -7,7 +7,15 @@ import { recordingClient } from '@/core/http/recording-client'
 import { buildMenu } from '@/core/navigation/module'
 import { ADMIN_MODULES } from '@/modules'
 
-import { createLookupApi, label, STATUS_LABELS, type LookupApi, type OrderDetail, type UserDetail } from './lookup-api'
+import {
+  createLookupApi,
+  label,
+  ROLE_CODE_LABELS,
+  STATUS_LABELS,
+  type LookupApi,
+  type OrderDetail,
+  type UserDetail,
+} from './lookup-api'
 import { lookupModule } from './lookup-module'
 
 const ORDER: OrderDetail = {
@@ -156,8 +164,10 @@ describe('订单查询、用户查询', () => {
     expect(router.currentRoute.value.query).toEqual({ buyerId: 'u-1', buyerName: '王女士（示例）' })
   })
 
-  it('不认识的编码原样显示', () => {
+  it('不认识的编码原样显示，新增机构管理员与飞手角色在用户查询中正确转中文', () => {
     expect(label(STATUS_LABELS, 'PAID')).toBe('已付款')
+    expect(label(ROLE_CODE_LABELS, 'PROVIDER_ADMIN')).toBe('机构管理员')
+    expect(label(ROLE_CODE_LABELS, 'PROVIDER_PILOT')).toBe('飞手')
     expect(label(STATUS_LABELS, 'SOMETHING_NEW')).toBe('SOMETHING_NEW')
     expect(label(STATUS_LABELS, null)).toBe('—')
   })

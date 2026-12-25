@@ -17,6 +17,7 @@ export const ADMIN_ROLES = [
   'PLATFORM_OPERATOR',
   'PLATFORM_SUPPORT',
   'PROVIDER_OPERATOR',
+  'PROVIDER_ADMIN',
 ] as const
 
 export type AdminRole = (typeof ADMIN_ROLES)[number] | BusinessKind
@@ -25,6 +26,8 @@ export const ROLE_LABELS: Record<string, string> = {
   PLATFORM_OPERATOR: '平台运营',
   PLATFORM_SUPPORT: '平台客服',
   PROVIDER_OPERATOR: '机构操作员',
+  PROVIDER_ADMIN: '机构管理员',
+  PROVIDER_PILOT: '飞手',
   ...Object.fromEntries(BUSINESS_TYPES.map(item => [item.kind, item.label])),
   LIVE_HOST: '直播主办（已停用）',
   CUSTOMER: '客户',

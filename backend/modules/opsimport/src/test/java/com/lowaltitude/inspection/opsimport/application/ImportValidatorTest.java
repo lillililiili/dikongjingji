@@ -92,6 +92,7 @@ class ImportValidatorTest {
                 csv("01b-organization-operators.csv", "organization_code,login_name,display_name,role_code",
                         "SHOP,mine,店员,PROVIDER_OPERATOR",
                         "SHOP,mine,店员,PROVIDER_OPERATOR",
+                        "SHOP,mine,店员,PROVIDER_ADMIN",
                         "SHOP,taken,店员,PROVIDER_OPERATOR",
                         "NOPE,fresh1,店员,PROVIDER_OPERATOR"));
 
@@ -105,12 +106,12 @@ class ImportValidatorTest {
                 tuple("01-organizations.csv", 5, "business_roles"),
                 tuple("01-organizations.csv", 5, "credit_code"),
                 tuple("01b-organization-operators.csv", 3, "role_code"),
-                tuple("01b-organization-operators.csv", 4, "login_name"),
-                tuple("01b-organization-operators.csv", 5, "organization_code"));
+                tuple("01b-organization-operators.csv", 5, "login_name"),
+                tuple("01b-organization-operators.csv", 6, "organization_code"));
         // 预检仍显示核对依据。
         assertThat(result.reviewItems()).extracting(ImportValidator.ReviewItem::label)
                 .contains("统一社会信用代码", "平台角色");
-        assertThat(result.rowCount()).isEqualTo(8);
+        assertThat(result.rowCount()).isEqualTo(9);
     }
 
     @Test

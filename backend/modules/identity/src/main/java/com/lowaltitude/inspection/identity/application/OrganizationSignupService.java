@@ -142,6 +142,7 @@ public class OrganizationSignupService {
         }
         mapper.insertMember(organizationId, accountId, at);
         mapper.grantRole(accountId, OpsGrantableRole.PROVIDER_OPERATOR.name(), organizationId);
+        mapper.grantRole(accountId, OpsGrantableRole.PROVIDER_ADMIN.name(), organizationId);
         mapper.insertQualification(organizationId, subjectName, licenseNumber, scope, null, accountId, at);
         mapper.markEditor(organizationId, accountId);
         Operator applicant = new Operator(accountId, contactName);
@@ -149,7 +150,7 @@ public class OrganizationSignupService {
         mapper.insertOperation(organizationId, OpsOrganizationAction.SIGNUP.name(),
                 "企业自助申请入驻：机构“" + organizationName + "”，城市 " + cityLabel(cityCode) + "，主体“" + subjectName
                         + "”，统一社会信用代码 " + licenseNumber + "，联系人 " + contactName + "，登录名 " + loginName
-                        + "，角色：机构操作员", applicant.accountId(), applicant.displayName(), at);
+                        + "，角色：机构操作员、机构管理员", applicant.accountId(), applicant.displayName(), at);
         mapper.insertOperation(organizationId, OpsOrganizationAction.QUALIFICATION_DRAFT.name(),
                 "录入资质资料：主体“" + subjectName + "”，统一社会信用代码 " + licenseNumber + "，等待补充营业执照",
                 applicant.accountId(), applicant.displayName(), at);

@@ -1,0 +1,147 @@
+openapi: "3.1.0"
+info:
+  title: "Online Presence Tracking API"
+  version: "1.0.0"
+  description: |-
+    客户端（客户 App、客户 H5、飞手独立版 App、Web 工作台）前台活跃状态上报契约。
+    - 仅统计前台打开/激活时长；切后台、锁屏、关闭标签页、退出登录、切换身份或连续无操作满 5 分钟即结束当前在线会话。
+    - 前台连续无交互满 300 秒判定离线（IDLE_TIMEOUT），该 300 秒缓冲期计入本次在线时长；前台播放视频或录播课期间视为持续活跃。
+    - 平台运营（PLATFORM_OPERATOR）与平台客服（PLATFORM_SUPPORT）在 Web 运营端（ADMIN_WEB）的前台活跃时长同样纳入采集（计入 PLATFORM_STAFF 分桶）。
+servers:
+  - url: "/"
+paths:
+  /api/v1/presence/heartbeat:
+    post:
+      operationId: "reportPresenceHeartbeat"
+      summary: "上报前台在线心跳（开启或续期当前活跃会话）"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PresenceHeartbeatRequest"
+      responses:
+        "200":
+          description: "心跳受理结果"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PresenceHeartbeatResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /api/v1/presence/leave:
+    post:
+      operationId: "reportPresenceLeave"
+      summary: "上报前台离开或无操作超时离线（立即按秒截断当前活跃会话）"
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PresenceLeaveRequest"
+      responses:
+        "204":
+          description: "已结算关闭当前活跃会话"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: "http"
+      scheme: "bearer"
+      bearerFormat: "JWT"
+  responses:
+    BadRequest:
+      description: "参数无效（COMMON_INVALID_ARGUMENT）"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    Unauthorized:
+      description: "未登录或令牌失效（COMMON_UNAUTHORIZED）"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+  schemas:
+    ApiError:
+      type: "object"
+      additionalProperties: false
+      required: [code, message, traceId]
+      properties:
+        code: { type: "string" }
+        message: { type: "string" }
+        traceId: { type: "string" }
+        details:
+          type: ["object", "null"]
+          additionalProperties: true
+    PresenceTerminal:
+      type: "string"
+      enum:
+        - CUSTOMER_ANDROID
+        - CUSTOMER_IOS
+        - CUSTOMER_H5
+        - ADMIN_WEB
+        - PILOT_ANDROID
+        - PILOT_IOS
+        - PILOT_H5
+    PresenceLeaveReason:
+      type: "string"
+      enum:
+        - FOREGROUND_LEAVE
+        - IDLE_TIMEOUT
+        - LOGOUT
+        - IDENTITY_SWITCH
+    PresenceHeartbeatRequest:
+      type: "object"
+      additionalProperties: false
+      required: [clientInstanceId, terminal, idleSeconds, mediaPlaying]
+      properties:
+        clientInstanceId:
+          type: "string"
+          minLength: 8
+          maxLength: 64
+          pattern: "^[A-Za-z0-9_-]{8,64}$"
+        terminal:
+          $ref: "#/components/schemas/PresenceTerminal"
+        idleSeconds:
+          type: "integer"
+          minimum: 0
+          maximum: 300
+        mediaPlaying:
+          type: "boolean"
+        previousLeaveAt:
+          type: ["string", "null"]
+          format: "date-time"
+          description: "移动端锁屏瞬间未送达离开请求时，下次回到前台补报的上一场离开时刻（仅受控心跳窗口内生效）"
+    PresenceHeartbeatResponse:
+      type: "object"
+      additionalProperties: false
+      required: [tracked, nextHeartbeatSeconds, idleTimeoutSeconds, serverTime]
+      properties:
+        tracked: { type: "boolean" }
+        nextHeartbeatSeconds: { type: "integer" }
+        idleTimeoutSeconds: { type: "integer" }
+        serverTime: { type: "string", format: "date-time" }
+    PresenceLeaveRequest:
+      type: "object"
+      additionalProperties: false
+      required: [clientInstanceId, terminal, reason]
+      properties:
+        clientInstanceId:
+          type: "string"
+          minLength: 8
+          maxLength: 64
+          pattern: "^[A-Za-z0-9_-]{8,64}$"
+        terminal:
+          $ref: "#/components/schemas/PresenceTerminal"
+        reason:
+          $ref: "#/components/schemas/PresenceLeaveReason"

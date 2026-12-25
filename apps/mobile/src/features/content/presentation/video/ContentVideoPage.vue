@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref } from 'vue'
 
+import { usePresenceVideoKeepAlive } from '@/app-shell/presence/use-presence-video-keepalive'
 import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
 import FavoriteButton from '@/features/favorite/presentation/FavoriteButton.vue'
 import { platformCityApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
@@ -63,6 +64,7 @@ const state = ref<VideoState>({ kind: 'loading' })
 const refs = ref<ContentRefView[] | null>(null)
 const playing = ref(false)
 const playbackFailed = ref(false)
+usePresenceVideoKeepAlive('video-detail', () => playing.value && !playbackFailed.value)
 const position = ref(0)
 const length = ref(0)
 const seeking = ref(false)

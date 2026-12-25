@@ -82,12 +82,12 @@ ON CONFLICT DO NOTHING;
 
 INSERT INTO identity_user_role (user_id, role_id, organization_id)
 SELECT '22222222-2222-2222-2222-333333333333', id, '22222222-2222-2222-2222-222222222222'
-FROM identity_role WHERE role_code = 'PROVIDER_OPERATOR'
+FROM identity_role WHERE role_code IN ('PROVIDER_OPERATOR', 'PROVIDER_ADMIN')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO identity_user_role (user_id, role_id, organization_id)
 SELECT 'a1000000-0000-4000-8000-0000000000a4', id, 'a1000000-0000-4000-8000-000000000004'
-FROM identity_role WHERE role_code = 'PROVIDER_OPERATOR'
+FROM identity_role WHERE role_code IN ('PROVIDER_OPERATOR', 'PROVIDER_ADMIN')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO identity_user_role (user_id, role_id, organization_id)

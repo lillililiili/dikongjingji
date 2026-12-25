@@ -51,7 +51,7 @@ class OpsOrganizationOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("2.2.0");
+        checker.verifyAll("2.3.0");
     }
 
     @Test

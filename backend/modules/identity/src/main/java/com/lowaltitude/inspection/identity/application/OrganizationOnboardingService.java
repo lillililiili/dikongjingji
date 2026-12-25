@@ -73,6 +73,7 @@ public class OrganizationOnboardingService {
     private static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
     private static final Map<String, String> ROLE_LABELS = Map.of(
             "PROVIDER_OPERATOR", "机构操作员",
+            "PROVIDER_ADMIN", "机构管理员",
             "LIVE_HOST", "直播主办（已停用）",
             "CUSTOMER", "客户");
 
@@ -482,6 +483,9 @@ public class OrganizationOnboardingService {
         if (roles.isEmpty()) {
             throw new IllegalArgumentException("at least one role is required");
         }
+        if (roles.contains(OpsGrantableRole.PROVIDER_ADMIN)) {
+            roles.add(OpsGrantableRole.PROVIDER_OPERATOR);
+        }
         OffsetDateTime at = now();
         String password = initialPassword();
         UUID accountId = mapper.insertAccount(login, name, hasher.hash(password), id, at);
@@ -515,6 +519,9 @@ public class OrganizationOnboardingService {
         UUID id = lock(organizationId);
         OpsOrganizationType type = OpsOrganizationType.valueOf(mapper.findOrganization(id).organizationType());
         Set<OpsGrantableRole> wanted = roles(roleCodes, type);
+        if (wanted.contains(OpsGrantableRole.PROVIDER_ADMIN)) {
+            wanted.add(OpsGrantableRole.PROVIDER_OPERATOR);
+        }
         AccountRow account = mapper.lockAccount(id, accountId);
         if (account == null) {
             throw new OnboardingException(Error.NOT_FOUND);
@@ -523,6 +530,14 @@ public class OrganizationOnboardingService {
         Set<String> current = mapper.findAccountRoles(id, List.of(accountId)).stream()
                 .map(AccountRoleRow::roleCode)
                 .collect(Collectors.toSet());
+        if ("ACTIVE".equals(account.status())
+                && current.contains(OpsGrantableRole.PROVIDER_ADMIN.name())
+                && !wanted.contains(OpsGrantableRole.PROVIDER_ADMIN)
+                && mapper.countActiveRoleHolders(id, OpsGrantableRole.PROVIDER_ADMIN.name(), accountId) == 0
+                && (wanted.contains(OpsGrantableRole.PROVIDER_OPERATOR)
+                        || mapper.countActiveRoleHolders(id, OpsGrantableRole.PROVIDER_OPERATOR.name(), accountId) > 0)) {
+            throw new OnboardingException(Error.LAST_ADMIN_REQUIRED);
+        }
         List<OpsGrantableRole> granted = new ArrayList<>();
         List<OpsGrantableRole> revoked = new ArrayList<>();
         for (OpsGrantableRole role : OpsGrantableRole.forType(type)) {
