@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="250" viewBox="0 0 300 250" fill="none">
+  <defs>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1" fill="#dce6ec" fill-opacity=".16"/>
+    </pattern>
+    <linearGradient id="light" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#f3f7ff"/><stop offset="1" stop-color="#8494aa"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="288" height="238" rx="20" fill="url(#grid)"/>
+  <path stroke="#ff7a23" stroke-width="3.5" stroke-linecap="round"
+    d="M5 40V20Q5 5 20 5H40 M260 5H280Q295 5 295 20V40 M5 210V230Q5 245 20 245H40 M260 245H280Q295 245 295 230V210"/>
+  <ellipse cx="145" cy="198" rx="104" ry="10" fill="#0b1019" fill-opacity=".45"/>
+  <g stroke="#242c35" stroke-linejoin="round" stroke-width="3.5">
+    <path fill="url(#light)" d="M88 186V165L62 100Q58 80 75 81Q87 81 91 95L120 157V186Z"/>
+    <path fill="#617084" d="M67 94L127 47L151 70L86 113Z"/>
+    <path fill="url(#light)" d="M61 88L124 43Q141 33 152 50Q161 65 148 75L81 110Z"/>
+    <path fill="#546071" d="M130 72L148 47L207 99L187 117Z"/>
+    <path fill="url(#light)" d="M129 69Q115 57 127 44Q139 30 153 43L209 93L193 111Z"/>
+    <path fill="#738297" d="M172 132L184 140L173 158L166 148ZM221 132L209 140L220 158L227 148Z"/>
+    <path fill="#dce5ed" d="M188 106L206 106V119H215L229 138L219 145L207 133H186L174 145L164 138L178 119H188Z"/>
+    <circle cx="197" cy="103" r="15" fill="#394656"/>
+    <circle cx="197" cy="103" r="6" fill="#ff873c"/>
+    <circle cx="140" cy="56" r="19" fill="#dce5ed"/>
+    <circle cx="140" cy="56" r="11" fill="#394656"/>
+    <circle cx="140" cy="56" r="4" fill="#ff873c" stroke="none"/>
+    <circle cx="74" cy="98" r="21" fill="#c7d1df"/>
+    <circle cx="74" cy="98" r="12" fill="#394656"/>
+    <circle cx="74" cy="98" r="5" fill="#ff873c" stroke="none"/>
+    <circle cx="103" cy="165" r="21" fill="#475568"/>
+    <circle cx="103" cy="165" r="11" fill="#b6c2d1"/>
+    <path fill="url(#light)" d="M64 197L70 180Q71 176 77 176H129Q135 176 136 180L142 197Z"/>
+    <path stroke="#ff873c" stroke-linecap="round" d="M85 186H100"/>
+  </g>
+  <path d="M177 166L197 156L217 166V188L197 198L177 188Z" fill="#e6631b" stroke="#ffab6e" stroke-width="1.5"/>
+  <path d="M177 166L197 176L217 166L197 156Z" fill="#ffaf70"/>
+  <path d="M197 176L217 166V188L197 198Z" fill="#bf4d12"/>
+  <path d="M187 161L207 171V179" stroke="#fff1e4" stroke-width="5" stroke-linejoin="round"/>
+</svg>

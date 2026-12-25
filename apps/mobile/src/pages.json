@@ -693,7 +693,8 @@
       "path": "pages/scan/index",
       "style": {
         "navigationBarTitleText": "扫一扫",
-        "navigationStyle": "custom"
+        "navigationStyle": "custom",
+        "navigationBarTextStyle": "white"
       }
     },
     {

@@ -12,6 +12,7 @@ import javax.crypto.spec.SecretKeySpec;
 import com.lowaltitude.inspection.bootstrap.api.ApiError;
 import com.lowaltitude.inspection.identity.domain.AccountStatePort;
 import com.lowaltitude.inspection.identity.domain.TokenVersionPort;
+import com.lowaltitude.inspection.mall.application.MallImageSearchController;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -129,6 +130,7 @@ public class SecurityConfiguration {
                                 "/api/v1/venues/*/devices",
                                 // R6-2 先体验：商品能在哪体验，公开只读。
                                 "/api/v1/experience/product-experiences").permitAll()
+                        .requestMatchers(HttpMethod.POST, MallImageSearchController.PATH).permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/mall/products",
                                 "/api/v1/mall/products/*",

@@ -53,6 +53,8 @@ public class MallOpsPortsConfiguration {
     MallOpsPorts.MediaStore mallOpsMediaStore(
             @Value("${mall.media.local-dir:}") String localDirectory,
             @Value("${mall.media.public-base-url:}") String publicBaseUrl,
+            @Value("${platform.dev-media.root:${DEV_MEDIA_ROOT:apps/mobile/src/static}}") String seedRoot,
+            org.springframework.core.env.Environment environment,
             ObjectProvider<PlatformStorage> platformStorage
     ) {
         PlatformStorage storage = platformStorage.getIfAvailable(PlatformStorage::local);
@@ -62,6 +64,7 @@ public class MallOpsPortsConfiguration {
         if (localDirectory == null || localDirectory.isBlank() || publicBaseUrl == null || publicBaseUrl.isBlank()) {
             return new LocalMallMediaStore.Unavailable();
         }
-        return new LocalMallMediaStore(Path.of(localDirectory), publicBaseUrl);
+        return new LocalMallMediaStore(Path.of(localDirectory), publicBaseUrl,
+                environment.matchesProfiles("dev") ? Path.of(seedRoot) : null);
     }
 }

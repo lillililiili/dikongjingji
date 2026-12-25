@@ -21,7 +21,9 @@ class MallCatalogMapperContractTest {
                 .map(select -> String.join("\n", select.value()))
                 .toList();
 
-        assertThat(statements).hasSize(14);
+        assertThat(statements).hasSize(15);
+        assertThat(statements).anySatisfy(sql -> assertThat(sql)
+                .contains("SELECT product_id, url FROM mall_product_image", "WHERE product_id IN", "#{id}"));
         assertThat(statements).anySatisfy(sql -> assertThat(sql)
                 .contains("FROM course_available_offer_gift WHERE offer_id IN", "#{id}"));
         assertThat(statements).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));

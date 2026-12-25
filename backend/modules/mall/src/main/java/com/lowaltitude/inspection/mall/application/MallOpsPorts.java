@@ -42,6 +42,11 @@ public final class MallOpsPorts {
 
         /** 这个地址是这里给出的受控地址（开发环境的本机地址也算）。 */
         boolean isControlled(String url);
+
+        /** 仅由受控地址反查已有商品图，不向地址本身发起网络请求。 */
+        default Optional<byte[]> readPublicImage(String url) {
+            return Optional.empty();
+        }
     }
 
     public static final class MediaStoreUnavailableException extends RuntimeException {

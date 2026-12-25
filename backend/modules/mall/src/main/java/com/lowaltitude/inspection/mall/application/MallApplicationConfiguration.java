@@ -1,5 +1,6 @@
 package com.lowaltitude.inspection.mall.application;
 
+import java.nio.file.Path;
 import java.time.Clock;
 
 import com.lowaltitude.inspection.mall.infrastructure.persistence.MallCartMapper;
@@ -11,11 +12,24 @@ import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.annotation.Value;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "spring.datasource", name = "url")
 @MapperScan(basePackageClasses = MallCatalogMapper.class)
 public class MallApplicationConfiguration {
+
+    @Bean
+    DinoImageEncoder mallImageEncoder(
+            @Value("${mall.image-search.model:${MALL_IMAGE_SEARCH_MODEL:.runtime/models/dinov2-small.onnx}}") String path) {
+        return new DinoImageEncoder(Path.of(path));
+    }
+
+    @Bean
+    MallImageSearchService mallImageSearchService(MallCatalogReadService catalog, MallCatalogMapper mapper,
+            MallOpsPorts.MediaStore store, DinoImageEncoder encoder) {
+        return new MallImageSearchService(catalog, mapper, store::readPublicImage, encoder);
+    }
 
     @Bean
     MallCatalogReadService mallCatalogReadService(MallCatalogMapper mapper,

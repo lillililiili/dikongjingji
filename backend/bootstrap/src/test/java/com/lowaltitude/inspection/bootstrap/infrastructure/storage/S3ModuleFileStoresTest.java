@@ -102,6 +102,12 @@ class S3ModuleFileStoresTest {
         assertThat(server.contentType(PUBLIC, "mall/" + productKey)).isEqualTo("image/jpeg");
         assertThat(url).isEqualTo(BASE + "/mall/" + productKey);
         assertThat(mall.isControlled(url)).isTrue();
+        assertThat(mall.readPublicImage(url).orElseThrow()).isEqualTo(image);
+        int reads = server.requests().size();
+        assertThat(mall.readPublicImage(BASE + "/ops/" + productKey)).isEmpty();
+        assertThat(mall.readPublicImage(BASE + "/mall/products/../x.jpg")).isEmpty();
+        assertThat(mall.readPublicImage("https://elsewhere.example.test/mall/" + productKey)).isEmpty();
+        assertThat(server.requests()).hasSize(reads);
         assertThat(mall.isControlled(BASE + "/ops/" + productKey)).isFalse();
         assertThat(mall.isControlled(BASE + "/mall/products/../x.jpg")).isFalse();
         assertThat(mall.isControlled("https://elsewhere.example.test/mall/" + productKey)).isFalse();

@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Mall Catalog API
-  version: 1.10.0
+  version: 1.11.0
   description: >-
+    1.11.0 扫一扫支持拍摄或选择一张商品图，按当前城市的可售供给查找可能同款和相似商品。
+
     1.10.0 商品详情的租赁供给按商家、规格和城市返回每台线下押金，不影响租金及线上支付。
 
     1.9.0 商品详情按每条商家供给返回可赠送的录播课，租赁及无赠课的供给返回空数组。
@@ -164,6 +166,63 @@ paths:
                 $ref: "#/components/schemas/MallProductPage"
         "400":
           description: Invalid city, category, sort, page or size
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/mall/image-search:
+    post:
+      operationId: searchMallProductsByImage
+      summary: 按图片查找当前城市的可能同款和相似商品
+      description: >-
+        游客可用。照片仅供本次检索，不存入素材库或用户资料。每次提交一张 JPEG 或 PNG，
+        最多 8 MiB，按文件实际内容校验。商品的可见性和价格沿用商城目录规则。
+        按匹配程度从高到低返回，两组不重复。无可靠匹配时两组均为空。
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/CityCode"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 一张不超过 8388608 字节的 JPEG 或 PNG 图片。
+            encoding:
+              file:
+                contentType: image/jpeg, image/png
+      responses:
+        "200":
+          description: 可能同款和相似商品
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MallImageSearchResult"
+        "400":
+          description: 城市编码、图片数量、图片格式或内容无效
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          description: 图片大于 8 MiB。整个请求超过网关上限时可能由网关直接拒绝。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "429":
+          description: 来源请求过于频繁，网关暂时限流。
+        "503":
+          description: 图片搜索繁忙或暂不可用
           content:
             application/json:
               schema:
@@ -390,6 +449,23 @@ components:
           type: integer
           minimum: 1
           description: Merchants with an active offer in the city
+    MallImageSearchResult:
+      type: object
+      additionalProperties: false
+      required: [same, similar]
+      properties:
+        same:
+          type: array
+          description: 可能同款，实际型号以商品详情为准。
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/MallProductCard"
+        similar:
+          type: array
+          description: 外观相似的其他商品。
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/MallProductCard"
     MallProductPage:
       type: object
       additionalProperties: false

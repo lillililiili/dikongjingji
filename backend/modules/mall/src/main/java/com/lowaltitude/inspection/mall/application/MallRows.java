@@ -8,6 +8,8 @@ public final class MallRows {
     private MallRows() {
     }
 
+    public record GalleryImage(UUID productId, String url) {}
+
     public record ProductCardRow(
             UUID productId,
             String category,

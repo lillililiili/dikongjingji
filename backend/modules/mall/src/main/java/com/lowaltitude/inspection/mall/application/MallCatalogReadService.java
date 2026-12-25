@@ -319,7 +319,7 @@ public final class MallCatalogReadService {
         return value == null || value.isBlank();
     }
 
-    private static void requireCityCode(String cityCode) {
+    static void requireCityCode(String cityCode) {
         if (cityCode == null || !cityCode.matches(CITY_CODE_PATTERN)) {
             throw new IllegalArgumentException("city code is invalid");
         }

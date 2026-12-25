@@ -2,6 +2,7 @@ package com.lowaltitude.inspection.bootstrap;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -83,6 +84,7 @@ import org.springframework.test.web.servlet.MockMvc;
         com.lowaltitude.inspection.identity.application.presence.PresenceService.class,
         com.lowaltitude.inspection.identity.application.presence.OnlineDurationQueryService.class,
         com.lowaltitude.inspection.mall.application.MerchantCatalogService.class,
+        com.lowaltitude.inspection.mall.application.MallImageSearchService.class,
         // S3-1 第二部分：商品与供给、收款账户、批量导入
         com.lowaltitude.inspection.mall.application.MallCatalogOpsService.class,
         com.lowaltitude.inspection.mall.application.MallMerchantService.class,
@@ -1327,7 +1329,17 @@ class AuthenticationSecurityIntegrationTest {
                 .andExpect(jsonPath("$.code").value("COMMON_UNAUTHORIZED"));
     }
 
-    // 收货地址、购物车、结算预览全部要登录：商城公开的只有商品列表和商品详情两个读取接口。
+    @Test
+    void anonymousImageSearchDoesNotOpenOtherMallPostsOrSubpaths() throws Exception {
+        String path = "/api/v1/mall/image-search";
+        mockMvc.perform(multipart(path).file("file", new byte[]{1}).param("cityCode", "370500"))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mockMvc.perform(post(path + "/extra")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/mall/recommendations")).andExpect(status().isUnauthorized());
+    }
+
+    // 收货地址、购物车、结算预览全部要登录。
     @Test
     void addressCartAndCheckoutRoutesRequireALogin() throws Exception {
         String address = "/api/v1/account/addresses/d1000000-0000-4000-8000-000000000001";

@@ -259,10 +259,11 @@ test.describe('扫一扫（Scan）', () => {
       } }).uni
       const base = runtime.getAppBaseInfo()
       runtime.getAppBaseInfo = () => ({ ...base, uniPlatform: 'app' })
-      runtime.getAppAuthorizeSetting = () => ({ cameraAuthorized: 'not determined' })
+      runtime.getAppAuthorizeSetting = () => ({ cameraAuthorized: 'denied' })
       runtime.scanCode = ({ fail, complete }) => { fail({ errMsg: 'permission denied' }); complete() }
     })
     await page.getByTestId('home-scan').click()
+    await page.getByTestId('scan-code').click()
     await page.getByTestId('scan-start').click()
     await expect(page.getByTestId('scan-sheet-denied')).toContainText('需要相机权限')
     await page.getByTestId('scan-not-now').click()
@@ -280,6 +281,9 @@ test.describe('扫一扫（Scan）', () => {
     await page.goto('/#/pages/home/index')
     await expect(page.getByTestId('home-city')).toContainText('东营')
     await page.getByTestId('home-scan').click()
+    await expect(page.getByTestId('scan-camera')).toBeVisible()
+    await expect(page.getByTestId('scan-album')).toBeVisible()
+    await page.getByTestId('scan-code').click()
     await expect(page.getByTestId('scan-page')).toContainText('将二维码放入框内，自动识别')
     await expect(page.getByTestId('scan-manual')).toContainText('输入码内容或链接')
     await shot(page, 'scan')

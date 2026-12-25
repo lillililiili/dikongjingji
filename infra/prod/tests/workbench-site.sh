@@ -48,6 +48,7 @@ server {
     location = /api/v1/auth/me { return 401; }
     location = /api/v1/platform/map/regeo { return 204; }
     location = /api/v1/trade/aftersale-images { client_max_body_size 6m; return 401; }
+    location = /api/v1/mall/image-search { client_max_body_size 10m; return 204; }
     location = /api/v1/content/video-uploads { client_max_body_size 305m; return 401; }
     location = /api/v1/organization-signups { return 200 "$request_method:$request_uri:$http_host:$http_x_forwarded_proto"; }
     location / { return 404; }
@@ -72,6 +73,18 @@ test "$throttled" = 1
 # A valid-size proof of purchase must reach the backend's authentication check.
 dd if=/dev/zero of=/tmp/proof.jpg bs=1M count=3 2>/dev/null
 test "$(request api.test /api/v1/trade/aftersale-images -F file=@/tmp/proof.jpg -o /dev/null -w '%{http_code}')" = 401
+# 图片检索允许 8 MiB 图片与表单边界，子路径仍走普通请求限制。
+truncate -s 8388608 /tmp/photo.jpg
+test "$(request api.test '/api/v1/mall/image-search?cityCode=370500' -F file=@/tmp/photo.jpg -o /dev/null -w '%{http_code}')" = 204
+test "$(request api.test /api/v1/mall/image-search/extra -F file=@/tmp/photo.jpg -o /dev/null -w '%{http_code}')" = 413
+truncate -s 9437184 /tmp/photo.jpg
+test "$(request api.test /api/v1/mall/image-search -F file=@/tmp/photo.jpg -o /dev/null -w '%{http_code}')" = 413
+throttled=0
+for _ in $(seq 1 20); do
+    code="$(request api.test /api/v1/mall/image-search -X POST -o /dev/null -w '%{http_code}')"
+    if [ "$code" = 429 ]; then throttled=1; break; fi
+done
+test "$throttled" = 1
 # 只有上传路径允许大文件。300 MiB 视频加上表单边界应能到达身份校验。
 test "$(request api.test /api/v1/content/video-submissions -F file=@/tmp/proof.jpg -o /dev/null -w '%{http_code}')" = 413
 truncate -s 314572800 /tmp/clip.mov
@@ -90,6 +103,7 @@ request admin.test /signup -I | grep -iq 'cache-control: no-cache'
 request admin.test /assets/app-123.js -I | grep -iq 'cache-control: .*immutable'
 test "$(request admin.test /assets/absent.js -o /dev/null -w '%{http_code}')" = 404
 test "$(request admin.test /api/v1/auth/me -o /dev/null -w '%{http_code}')" = 401
+test "$(request admin.test /api/v1/mall/image-search -F file=@/tmp/photo.jpg -o /dev/null -w '%{http_code}')" = 413
 test "$(request admin.test '/api/v1/organization-signups?check=1' -X POST)" = 'POST:/api/v1/organization-signups?check=1:admin.test:https'
 cd /srv/admin
 ln -s releases/two current.new && mv -Tf current.new current

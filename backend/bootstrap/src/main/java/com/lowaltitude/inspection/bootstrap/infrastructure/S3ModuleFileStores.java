@@ -239,5 +239,16 @@ public final class S3ModuleFileStores {
         public boolean isControlled(String url) {
             return area.keyOfPublicUrl(url).filter(key -> LocalMallMediaStore.KEY.matcher(key).matches()).isPresent();
         }
+
+        @Override
+        public Optional<byte[]> readPublicImage(String url) {
+            try {
+                return area.keyOfPublicUrl(url)
+                        .filter(key -> LocalMallMediaStore.KEY.matcher(key).matches())
+                        .flatMap(area::get);
+            } catch (ObjectStorageUnavailableException failure) {
+                throw new MallOpsPorts.MediaStoreUnavailableException("mall media was not read", failure);
+            }
+        }
     }
 }

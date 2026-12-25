@@ -35,6 +35,10 @@ RUN groupadd --system spring \
 
 COPY --from=build /workspace/backend/bootstrap/target/bootstrap-*.jar /app/app.jar
 
+# Fixed DINOv2 Small CPU model. The running service never downloads weights or sends photos off-site.
+ADD --checksum=sha256:3afdc8bc63b50558d6e5770f5b799bb82455c2311183a2de43803f343a29d917 --chmod=0444 https://huggingface.co/Xenova/dinov2-small/resolve/c2bb04a51fab207c420665f1946016107bffc701/onnx/model_quantized.onnx /app/models/dinov2-small.onnx
+ENV MALL_IMAGE_SEARCH_MODEL=/app/models/dinov2-small.onnx
+
 USER spring
 
 EXPOSE 8080

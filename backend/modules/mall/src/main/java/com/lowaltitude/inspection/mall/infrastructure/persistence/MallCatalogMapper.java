@@ -288,6 +288,16 @@ public interface MallCatalogMapper {
     List<String> findGallery(@Param("productId") UUID productId);
 
     @Select("""
+            <script>
+            SELECT product_id, url FROM mall_product_image
+            WHERE product_id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY product_id, sort_order, id
+            </script>
+            """)
+    List<MallRows.GalleryImage> findGalleryImages(@Param("ids") List<UUID> ids);
+
+    @Select("""
             SELECT block_type, text, image_url
             FROM mall_product_intro_block
             WHERE product_id = #{productId}

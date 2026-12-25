@@ -30,6 +30,8 @@ map $uri $admin_cache_control {
 
 # 公开逆地理编码接口按来源地址限流，防止刷高德 Web 服务配额（App 拖动停稳 500ms 才查一次）。
 limit_req_zone $binary_remote_addr zone=map_regeo:10m rate=1r/s;
+# 两个 API 入口共用图片搜索配额。
+limit_req_zone $binary_remote_addr zone=mall_image_search:10m rate=2r/s;
 
 # 80：只做证书验证和跳转。容器健康检查也打这里。
 server {
@@ -87,6 +89,14 @@ server {
     # 个人头像上限 5 MiB，预留表单边界。
     location = /api/v1/content/profile {
         client_max_body_size 6m;
+        include /etc/nginx/templates/api-proxy.inc;
+    }
+
+    # 商品图片搜索仅接受一张 8 MiB 以内的图片，预留 multipart 边界。
+    location = /api/v1/mall/image-search {
+        client_max_body_size 9m;
+        limit_req zone=mall_image_search burst=5 nodelay;
+        limit_req_status 429;
         include /etc/nginx/templates/api-proxy.inc;
     }
 
@@ -165,6 +175,13 @@ server {
     add_header Strict-Transport-Security "max-age=31536000" always;
     add_header X-Content-Type-Options nosniff always;
     add_header Cache-Control $admin_cache_control;
+
+    location = /api/v1/mall/image-search {
+        client_max_body_size 9m;
+        limit_req zone=mall_image_search burst=5 nodelay;
+        limit_req_status 429;
+        include /etc/nginx/templates/api-proxy.inc;
+    }
 
     location = /api/v1/platform/map/preview {
         access_log off;

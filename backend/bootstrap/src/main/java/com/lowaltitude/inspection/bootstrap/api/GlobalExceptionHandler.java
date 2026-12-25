@@ -17,6 +17,8 @@ import com.lowaltitude.inspection.experience.application.VenueNotFoundException;
 import com.lowaltitude.inspection.mall.application.MallCartException;
 import com.lowaltitude.inspection.trade.application.TradeException;
 import com.lowaltitude.inspection.mall.application.MallInquiryException;
+import com.lowaltitude.inspection.mall.application.MallImageSearchController;
+import com.lowaltitude.inspection.mall.application.MallImageSearchService;
 import com.lowaltitude.inspection.mall.application.MallProductNotFoundException;
 import com.lowaltitude.inspection.notification.application.NotificationNotFoundException;
 import com.lowaltitude.inspection.proservice.application.ProServiceNotFoundException;
@@ -1615,6 +1617,12 @@ public class GlobalExceptionHandler {
         };
     }
 
+    @ExceptionHandler(MallImageSearchService.Unavailable.class)
+    public ResponseEntity<ApiError> handleImageSearchUnavailable(HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(new ApiError("MALL_IMAGE_SEARCH_UNAVAILABLE", "图片搜索暂不可用，请稍后重试", traceId(request)));
+    }
+
     /** 上传的文件超过大小上限，或少了文件部分。 */
     @ExceptionHandler({
             org.springframework.web.multipart.MaxUploadSizeExceededException.class,
@@ -1622,6 +1630,12 @@ public class GlobalExceptionHandler {
             org.springframework.web.multipart.MultipartException.class
     })
     public ResponseEntity<ApiError> handleMultipart(Exception exception, HttpServletRequest request) {
+        // 超过 Servlet 限制的请求在进入控制器之前即被拒绝，和业务层的大小校验使用同一个响应。
+        if (exception instanceof org.springframework.web.multipart.MaxUploadSizeExceededException
+                && request.getRequestURI().equals(request.getContextPath() + MallImageSearchController.PATH)) {
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                    .body(new ApiError("MALL_IMAGE_TOO_LARGE", "请选择不超过 8 MB 的图片", traceId(request)));
+        }
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new ApiError("COMMON_INVALID_ARGUMENT", "请求参数无效", traceId(request)));
     }

@@ -116,6 +116,7 @@ import org.springframework.test.web.servlet.MockMvc;
         com.lowaltitude.inspection.content.application.KnowledgeEngagementService.class,
         ExperienceCatalogReadService.class,
         MallCatalogReadService.class,
+        com.lowaltitude.inspection.mall.application.MallImageSearchService.class,
         MallCartService.class,
         AccountAddressService.class,
         TradeOrderService.class,

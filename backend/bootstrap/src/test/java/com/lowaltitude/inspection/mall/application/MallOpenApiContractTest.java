@@ -25,6 +25,7 @@ class MallOpenApiContractTest {
             Map.entry("MediaAsset", MallMediaView.class),
             Map.entry("MallListPrice", MallListPriceView.class),
             Map.entry("MallProductCard", MallProductCardView.class),
+            Map.entry("MallImageSearchResult", MallImageSearchService.Result.class),
             Map.entry("MallProductPage", MallProductPageView.class),
             Map.entry("MallMerchant", MallMerchantView.class),
             Map.entry("MallOffer", MallOfferView.class),
@@ -44,7 +45,7 @@ class MallOpenApiContractTest {
             "MallMerchantKind", MallMerchantKind.class);
 
     @Test
-    void onlyTheTwoCatalogReadsArePublicAndPersonalizationRequiresLogin() throws Exception {
+    void catalogReadsAndImageSearchArePublicButPersonalizationRequiresLogin() throws Exception {
         List<String> routes = new ArrayList<>();
         for (Method method : MallCatalogController.class.getDeclaredMethods()) {
             GetMapping get = method.getAnnotation(GetMapping.class);
@@ -67,6 +68,16 @@ class MallOpenApiContractTest {
         assertThat(map(map(body.get("schema")).get("properties")).keySet())
                 .containsExactlyInAnyOrder("cityCode", "shelf", "page", "size", "viewed", "searched");
         routes.add(post);
+        Method imageSearch = Arrays.stream(MallImageSearchController.class.getDeclaredMethods())
+                .filter(m -> m.isAnnotationPresent(PostMapping.class)).findFirst().orElseThrow();
+        String searchPath = imageSearch.getAnnotation(PostMapping.class).value()[0];
+        Map<String, Object> search = map(map(paths.get(searchPath)).get("post"));
+        assertThat(search.get("security")).isEqualTo(List.of());
+        assertThat(search.get("parameters")).isEqualTo(List.of(Map.of("$ref", "#/components/parameters/CityCode")));
+        Map<String, Object> form = map(map(map(search.get("requestBody")).get("content")).get("multipart/form-data"));
+        assertThat(map(form.get("schema")).get("required")).isEqualTo(List.of("file"));
+        assertThat(map(search.get("responses")).keySet()).contains("200", "400", "413", "429", "503");
+        routes.add(searchPath);
         assertThat(paths.keySet()).containsExactlyInAnyOrderElementsOf(routes);
     }
 
@@ -118,7 +129,7 @@ class MallOpenApiContractTest {
     @Test
     void productListDeclaresTheOptionalRecommendationShelf() {
         Map<String, Object> contract = root();
-        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.10.0");
+        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.11.0");
         Map<String, Object> path = map(map(contract.get("paths")).get("/api/v1/mall/products"));
         List<?> parameters = (List<?>) map(path.get("get")).get("parameters");
         assertThat(parameters.stream().map(MallOpenApiContractTest::map)

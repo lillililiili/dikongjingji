@@ -20,7 +20,7 @@ const hint = ref<PermissionCode | null>(null)
 const DEFINITIONS: Array<{ id: PermissionCode; t: string; use: string; off: string; d: string; whenOn: string }> = [
   { id: 'location', t: '定位', use: '确定所在城市、按距离排序、到馆导航', off: '要手动选城市，不能按距离排序',
     d: 'M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11zM12 12.5a2.5 2.5 0 1 0 0-5a2.5 2.5 0 1 0 0 5z', whenOn: '已开启 · 使用 App 时' },
-  { id: 'camera', t: '相机', use: '扫一扫、拍照上传现场图片', off: '不能扫码和拍照，其他功能不受影响',
+  { id: 'camera', t: '相机', use: '拍照找商品、扫码、拍摄现场图片', off: '不能扫码和拍照，仍可从相册选图找商品',
     d: 'M4 8h4l2-3h4l2 3h4v11H4zM12 16.5a3.5 3.5 0 1 0 0-7a3.5 3.5 0 1 0 0 7z', whenOn: '已开启' },
   { id: 'notify', t: '通知', use: '订单、服务进度和活动提醒的推送', off: '收不到推送，“消息”里的站内消息不受影响',
     d: 'M6 16v-5a6 6 0 1 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0', whenOn: '已开启' },

@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 import com.lowaltitude.inspection.mall.application.MallOpsPorts;
+import com.lowaltitude.inspection.media.DevelopmentMediaPath;
 
 /**
  * 商品图片的本机文件实现（S3-1，只给开发环境用：application-dev.yml 的 mall.media.local-dir）。图片由后端开发接口
@@ -22,8 +23,14 @@ public final class LocalMallMediaStore implements MallOpsPorts.MediaStore {
 
     private final Path root;
     private final String publicBaseUrl;
+    private final Path seedRoot;
 
     public LocalMallMediaStore(Path root, String publicBaseUrl) {
+        this(root, publicBaseUrl, null);
+    }
+
+    public LocalMallMediaStore(Path root, String publicBaseUrl, Path seedRoot) {
+        this.seedRoot = seedRoot;
         this.root = root.toAbsolutePath().normalize();
         this.publicBaseUrl = publicBaseUrl.endsWith("/")
                 ? publicBaseUrl.substring(0, publicBaseUrl.length() - 1) : publicBaseUrl;
@@ -54,6 +61,21 @@ public final class LocalMallMediaStore implements MallOpsPorts.MediaStore {
             return false;
         }
         return KEY.matcher(url.substring(publicBaseUrl.length() + 1)).matches();
+    }
+
+    @Override
+    public Optional<byte[]> readPublicImage(String url) {
+        if (seedRoot != null && DevelopmentMediaPath.matches(url) && url.startsWith(DevelopmentMediaPath.PREFIX + "images/")) {
+            try {
+                Path file = seedRoot.resolve(url.substring(DevelopmentMediaPath.PREFIX.length())).toRealPath();
+                if (file.startsWith(seedRoot.toRealPath()) && Files.isRegularFile(file) && Files.size(file) <= 8 * 1024 * 1024) {
+                    return Optional.of(Files.readAllBytes(file));
+                }
+            } catch (IOException missing) {
+                return Optional.empty();
+            }
+        }
+        return isControlled(url) ? read(url.substring(publicBaseUrl.length() + 1)) : Optional.empty();
     }
 
     /** 开发接口回读：键不对、文件不在时为空。 */

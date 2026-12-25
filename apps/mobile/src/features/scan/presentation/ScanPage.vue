@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { readPermissionStates } from '@/features/account/application/app-permissions'
+import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
 import { SEARCH_PREVIEW_ENABLED } from '@/features/search/application/search-preview'
 
 import { parseScanText } from '../application/scan-target'
@@ -19,6 +20,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   back: []
+  photos: []
   open: [url: string]
   search: []
 }>()
@@ -32,7 +34,7 @@ const CAMERA_ICON = 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6a3 3 0 1 0 0 6z
 const SHEETS = {
   UNKNOWN: { title: '未识别到平台二维码', text: '这不是平台内的码，为了安全不会打开外部链接。请换一个平台码。', icon: UNKNOWN_ICON, background: '#eef2f8', color: '#738096' },
   CHECK_IN_CODE: { title: '这是核销码', text: '核销码由现场工作人员扫描，用于签到和到馆核销。', icon: CODE_ICON, background: '#fff0e3', color: '#ff6a00' },
-  DENIED: { title: '需要相机权限', text: '相机只用于扫描二维码，不保存画面。', icon: CAMERA_ICON, background: '#fff0e3', color: '#ff6a00' },
+  DENIED: { title: '需要相机权限', text: '扫描二维码需要使用相机，也可以手动输入码内容。', icon: CAMERA_ICON, background: '#fff0e3', color: '#ff6a00' },
 } as const
 
 // 普通用户扫到别人的码时不显示码内信息 (board Scan). The staff's work mode comes with the
@@ -66,10 +68,6 @@ function isDenied(message: string): boolean {
 function scan(): void {
   if (!props.canScan || scanning.value) return
   attemptedScan.value = true
-  if (readPermissionStates().camera === 'off') {
-    sheet.value = 'DENIED'
-    return
-  }
   scanning.value = true
   fromCamera.value = true
   sheet.value = null
@@ -79,7 +77,7 @@ function scan(): void {
     fail: (failure) => {
       const message = String((failure as { errMsg?: string }).errMsg ?? '')
       if (/cancel/i.test(message)) return
-      sheet.value = isDenied(message) ? 'DENIED' : 'UNKNOWN'
+      sheet.value = isDenied(message) || readPermissionStates().camera === 'off' ? 'DENIED' : 'UNKNOWN'
     },
     complete: () => {
       scanning.value = false
@@ -132,6 +130,9 @@ defineExpose({ scan })
         <LineIcon name="back" :size="22" color="#ffffff" :stroke-width="2" />
       </button>
       <text class="scan__title" role="heading">扫一扫</text>
+      <button v-if="MALL_PREVIEW_ENABLED" class="scan__photos" data-testid="scan-photos" @click="emit('photos')">
+        <LineIcon name="camera" :size="18" color="#fff" />拍照找商品
+      </button>
     </view>
 
     <view class="scan__view">
@@ -244,6 +245,17 @@ button::after {
 .scan__title {
   font-size: 18px;
   font-weight: 700;
+}
+
+.scan__photos {
+  display: flex;
+  height: 44px;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 0 10px;
+  color: #fff;
+  font-size: 14px;
 }
 
 .scan__view {
