@@ -80,6 +80,7 @@ const featureGateway = createPlatformFeatureGateway({
 // The first few services of the open type in the App's city (查看全部服务 opens the catalog).
 async function loadChannelContent(): Promise<boolean> {
   const requestedChannel = activeChannel.value
+  const requestedCity = props.cityCode
   const requestVersion = ++channelRequestVersion
   const content = channelContent.value
   if (!content) return true
@@ -87,16 +88,16 @@ async function loadChannelContent(): Promise<boolean> {
   try {
     const page = await proServiceApi.listServices({
       type: content.serviceType,
-      cityCode: props.cityCode,
+      cityCode: requestedCity,
       keyword: '',
       facet: null,
       priceMode: null,
       sort: 'DEFAULT',
     }, 1, PLATFORM_SERVICE_PREVIEW_SIZE)
-    if (requestVersion !== channelRequestVersion || requestedChannel !== activeChannel.value) return false
+    if (requestVersion !== channelRequestVersion || requestedChannel !== activeChannel.value || requestedCity !== props.cityCode) return false
     channelList.value = { kind: 'ready', page }
   } catch {
-    if (requestVersion !== channelRequestVersion || requestedChannel !== activeChannel.value) return false
+    if (requestVersion !== channelRequestVersion || requestedChannel !== activeChannel.value || requestedCity !== props.cityCode) return false
     channelList.value = { kind: 'error' }
   }
   return true
@@ -200,7 +201,11 @@ function finishContentSwipe(event: TouchEvent): void {
   if (targetChannel) void selectChannel(targetChannel)
 }
 
-watch([() => props.active, () => props.cityCode], ([active]) => {
+watch([() => props.active, () => props.cityCode], ([active, cityCode], previous) => {
+  if (cityCode !== previous?.[1]) {
+    scrollPositions.clear()
+    currentScrollTop.value = 0
+  }
   reportSearchPlaceholder()
   if (!active) {
     ++channelRequestVersion
@@ -297,8 +302,8 @@ onPageScroll(({ scrollTop }) => {
 
 .service-channel__type-row {
   display: inline-flex;
-  gap: 8px;
-  padding: 6px var(--app-page-horizontal-gutter);
+  gap: 6px;
+  padding: 8px var(--app-page-horizontal-gutter);
   box-sizing: border-box;
 }
 
@@ -337,7 +342,7 @@ onPageScroll(({ scrollTop }) => {
   width: 100%;
   max-width: 600px;
   margin: 0 auto;
-  padding: 4px var(--app-page-horizontal-gutter) 12px;
+  padding: 6px var(--app-page-horizontal-gutter) 16px;
   box-sizing: border-box;
 }
 </style>

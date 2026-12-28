@@ -289,7 +289,7 @@ onShow(() => {
     >
       <text class="activity-detail__state-title">活动不存在或已下线</text>
       <text class="activity-detail__state-copy">可以回到赛事研学看看其他活动</text>
-      <button class="activity-detail__state-action" data-testid="activity-detail-to-channel" @click="openHomeChannel('ACTIVITY')">
+      <button class="activity-detail__state-action activity-detail__button" data-testid="activity-detail-to-channel" @click="openHomeChannel('ACTIVITY')">
         去赛事研学
       </button>
     </view>
@@ -300,7 +300,7 @@ onShow(() => {
       data-testid="activity-detail-error"
     >
       <text class="activity-detail__state-title">活动加载失败，请稍后重试</text>
-      <button class="activity-detail__state-action" data-testid="activity-detail-retry" @click="loadDetail">
+      <button class="activity-detail__state-action activity-detail__button" data-testid="activity-detail-retry" @click="loadDetail">
         重新加载
       </button>
     </view>
@@ -316,7 +316,7 @@ onShow(() => {
             mode="aspectFill" lazy-load
           />
           <button
-            class="activity-detail__float"
+            class="activity-detail__float activity-detail__button"
             :style="floatBackStyle"
             data-testid="activity-detail-back"
             aria-label="返回"
@@ -328,7 +328,7 @@ onShow(() => {
           </button>
           <button
             v-if="SUPPORT_PREVIEW_ENABLED"
-            class="activity-detail__float activity-detail__float--share"
+            class="activity-detail__float activity-detail__float--share activity-detail__button"
             :style="floatShareStyle"
             data-testid="activity-detail-share"
             aria-label="分享"
@@ -362,13 +362,14 @@ onShow(() => {
             </view>
             <text v-if="activity.sessions.length === 0" class="activity-detail__text">暂无场次</text>
             <view v-else class="activity-detail__sessions">
-              <button
+              <button class="activity-detail__button"
                 v-for="session in activity.sessions"
                 :key="session.sessionId"
                 :class="[
                   'activity-detail__session',
                   {
                     'activity-detail__session--selected': session.sessionId === selectedSessionId,
+                    'activity-detail__session--waiting': session.status === 'FULL_WAITLIST' && session.sessionId !== selectedSessionId,
                     'activity-detail__session--off': !isActivitySessionSelectable(session.status),
                   },
                 ]"
@@ -401,7 +402,7 @@ onShow(() => {
             </text>
             <button
               v-if="teamEntryVisible"
-              class="activity-detail__team"
+              class="activity-detail__team activity-detail__button"
               data-testid="activity-detail-team"
               @click="runIntent({ type: 'TEAM_ENROLL', activityId: activity.activityId })"
             >
@@ -440,7 +441,7 @@ onShow(() => {
               <button
                 v-for="(photo, index) in activity.gallery"
                 :key="photo.url"
-                class="activity-detail__photo"
+                class="activity-detail__photo activity-detail__button"
                 role="button"
                 :aria-label="`查看活动图集第 ${index + 1} 张`"
                 @click="previewGallery(photo.url)"
@@ -454,7 +455,7 @@ onShow(() => {
 
       <view v-if="ACTIVITY_PREVIEW_ENABLED && primaryAction" class="activity-detail__actions">
         <button
-          class="activity-detail__consult"
+          class="activity-detail__consult activity-detail__button"
           data-testid="activity-detail-consult"
           @click="runIntent({ type: 'CONSULT', activityId: activity.activityId })"
         >
@@ -470,7 +471,7 @@ onShow(() => {
           :city-code="cityCode"
           :return-url="buildActivityDetailUrl(activity.activityId, cityCode)"
         />
-        <button
+        <button class="activity-detail__button"
           :class="[
             'activity-detail__primary',
             { 'activity-detail__primary--off': !primaryAction.enabled },
@@ -498,7 +499,7 @@ onShow(() => {
   background: #f5f7fc;
 }
 
-button {
+.activity-detail__button {
   margin: 0;
   padding: 0;
   border: 0;
@@ -508,7 +509,7 @@ button {
   text-align: left;
 }
 
-button::after {
+.activity-detail__button::after {
   border: 0;
 }
 
@@ -769,19 +770,19 @@ button::after {
 
 /* A full or closed session is dimmed like the board's; a picked one is orange. */
 .activity-detail__session--off,
-.activity-detail__session:not(.activity-detail__session--selected)[data-status="FULL_WAITLIST"] {
+.activity-detail__session--waiting {
   background: #f5f7fc;
 }
 
 .activity-detail__session--off .activity-detail__session-day,
-.activity-detail__session:not(.activity-detail__session--selected)[data-status="FULL_WAITLIST"] .activity-detail__session-day,
+.activity-detail__session--waiting .activity-detail__session-day,
 .activity-detail__session--off .activity-detail__session-seats,
-.activity-detail__session:not(.activity-detail__session--selected)[data-status="FULL_WAITLIST"] .activity-detail__session-seats {
+.activity-detail__session--waiting .activity-detail__session-seats {
   color: #738096;
 }
 
 .activity-detail__session--off .activity-detail__session-time,
-.activity-detail__session:not(.activity-detail__session--selected)[data-status="FULL_WAITLIST"] .activity-detail__session-time {
+.activity-detail__session--waiting .activity-detail__session-time {
   color: #91a0b4;
 }
 
@@ -807,9 +808,6 @@ button::after {
   color: #ba470b;
 }
 
-.activity-detail__sessions:last-child {
-  padding-bottom: 12px;
-}
 
 .activity-detail__team {
   display: flex;
@@ -954,8 +952,7 @@ button::after {
   white-space: nowrap;
 }
 
-.activity-detail__primary--off,
-.activity-detail__primary[disabled] {
+.activity-detail__primary--off {
   color: #91a0b4;
   background: #eef0f3;
   box-shadow: none;

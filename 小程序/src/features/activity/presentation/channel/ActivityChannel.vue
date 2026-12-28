@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useThumbnail } from '@/shared/ui/use-thumbnail'
 import { computed, ref, watch } from 'vue'
 
 import {
@@ -22,6 +23,7 @@ import {
   type ActivityDateOption,
 } from '../shared/activity-format'
 
+const { thumbnail, retryOriginal } = useThumbnail()
 const props = defineProps<{
   // False while another home channel is showing; the component stays mounted to keep its list.
   active: boolean
@@ -137,14 +139,12 @@ function refresh(): void {
 }
 
 // Seats change while the user is elsewhere, so every return to the channel reads the list again.
-watch(() => props.active, (active) => {
+watch([() => props.active, () => props.cityCode], ([active, cityCode], previous) => {
+  if (cityCode !== previous?.[1] || (selectedDate.value && selectedDate.value < toBeijingDate(new Date()))) {
+    selectedDate.value = null
+  }
   if (active) refresh()
 }, { immediate: true })
-
-watch(() => props.cityCode, () => {
-  selectedDate.value = null
-  if (props.active) refresh()
-})
 
 // The home page owns the scroll: this channel is mounted after the page is ready, and uni-app only
 // delivers onReachBottom to hooks that existed when the page was created. The page calls this instead.
@@ -289,7 +289,8 @@ defineExpose({
           <image
             v-if="coverOf(card)"
             class="activity-card__image"
-            :src="coverOf(card) ?? ''"
+            :src="thumbnail(coverOf(card))"
+            @error="retryOriginal(coverOf(card))"
             :alt="card.title"
             mode="aspectFill"
             lazy-load

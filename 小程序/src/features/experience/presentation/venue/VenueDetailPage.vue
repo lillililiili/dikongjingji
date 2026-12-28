@@ -303,7 +303,7 @@ onShow(() => {
       <text class="venue-detail__state-title">场馆不存在或已下线</text>
       <text class="venue-detail__state-copy">可以查看本市的其他场馆</text>
       <button
-        class="venue-detail__state-action"
+        class="venue-detail__state-action venue-detail__button"
         data-testid="venue-detail-to-channel"
         @click="openHomeVenues(cityCode)"
       >
@@ -313,7 +313,7 @@ onShow(() => {
 
     <view v-else-if="state.kind === 'error'" class="venue-detail__state" data-testid="venue-detail-error">
       <text class="venue-detail__state-title">场馆加载失败，请稍后重试</text>
-      <button class="venue-detail__state-action" data-testid="venue-detail-retry" @click="loadVenue">
+      <button class="venue-detail__state-action venue-detail__button" data-testid="venue-detail-retry" @click="loadVenue">
         重新加载
       </button>
     </view>
@@ -328,14 +328,14 @@ onShow(() => {
             :alt="venue.name"
             mode="aspectFill" lazy-load
           />
-          <button class="venue-detail__float" :style="floatBackStyle" data-testid="venue-detail-back" aria-label="返回" @click="goBack">
+          <button class="venue-detail__float venue-detail__button" :style="floatBackStyle" data-testid="venue-detail-back" aria-label="返回" @click="goBack">
             <view class="venue-detail__float-circle">
               <LineIcon name="back" :size="20" color="#ffffff" :stroke-width="2" />
             </view>
           </button>
           <button
             v-if="SUPPORT_PREVIEW_ENABLED"
-            class="venue-detail__float venue-detail__float--share"
+            class="venue-detail__float venue-detail__float--share venue-detail__button"
             :style="floatShareStyle"
             data-testid="venue-detail-share"
             aria-label="分享"
@@ -355,7 +355,7 @@ onShow(() => {
           <DestinationRow class="venue-detail__contact" label="场馆地点" :place="venue.location" test-id="venue-detail">
             <button
               v-if="venue.phone"
-              class="venue-detail__icon-button"
+              class="venue-detail__icon-button venue-detail__button"
               data-testid="venue-detail-call"
               :aria-label="`拨打 ${venue.phone}`"
               @click="callVenue"
@@ -375,7 +375,7 @@ onShow(() => {
           </text>
           <scroll-view v-else class="venue-detail__projects" scroll-x :show-scrollbar="false">
             <view class="venue-detail__project-track">
-              <button
+              <button class="venue-detail__button"
                 v-for="project in venue.projects"
                 :key="project.projectId"
                 :class="[
@@ -417,7 +417,7 @@ onShow(() => {
 
             <scroll-view class="venue-detail__days" scroll-x :show-scrollbar="false">
               <view class="venue-detail__day-track">
-                <button
+                <button class="venue-detail__button"
                   v-for="(day, index) in days"
                   :key="day.date"
                   :class="['venue-detail__day', { 'venue-detail__day--active': day.date === selectedDate }]"
@@ -440,7 +440,7 @@ onShow(() => {
             </view>
             <view v-else-if="sessionsState.kind === 'error'" class="venue-detail__inline-state" data-testid="venue-sessions-error">
               <text class="venue-detail__inline-title">场次加载失败</text>
-              <button class="venue-detail__retry" data-testid="venue-sessions-retry" @click="loadSessions">重试</button>
+              <button class="venue-detail__retry venue-detail__button" data-testid="venue-sessions-retry" @click="loadSessions">重试</button>
             </view>
             <view
               v-else-if="sessions.length === 0"
@@ -452,7 +452,7 @@ onShow(() => {
             </view>
             <template v-else>
               <view class="venue-detail__sessions" data-testid="venue-sessions">
-                <button
+                <button class="venue-detail__button"
                   v-for="session in sessions"
                   :key="session.sessionId"
                   :class="[
@@ -484,7 +484,7 @@ onShow(() => {
           <view class="venue-detail__heading">
             <view class="venue-detail__heading-bar" />
             <text class="venue-detail__heading-title">馆内展示设备</text>
-            <button class="venue-detail__heading-link" data-testid="venue-detail-devices" @click="openDevices">
+            <button class="venue-detail__heading-link venue-detail__button" data-testid="venue-detail-devices" @click="openDevices">
               <text>{{ venue.deviceCount }} 件</text>
               <LineIcon name="forward" :size="14" color="#91a0b4" :stroke-width="2" />
             </button>
@@ -493,7 +493,7 @@ onShow(() => {
             <button
               v-for="device in deviceStrip"
               :key="device.deviceId"
-              class="venue-detail__device"
+              class="venue-detail__device venue-detail__button"
               :aria-label="device.name"
               @click="openDevices"
             >
@@ -534,7 +534,7 @@ onShow(() => {
           </text>
         </view>
         <button
-          class="venue-detail__primary"
+          class="venue-detail__primary venue-detail__button"
           data-testid="venue-detail-book"
           :data-ready="Boolean(selectedSession)"
           @click="book"
@@ -557,7 +557,7 @@ onShow(() => {
   background: #f5f7fc;
 }
 
-button {
+.venue-detail__button {
   margin: 0;
   padding: 0;
   border: 0;
@@ -567,7 +567,7 @@ button {
   text-align: left;
 }
 
-button::after {
+.venue-detail__button::after {
   border: 0;
 }
 

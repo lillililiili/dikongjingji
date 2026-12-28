@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useThumbnail } from '@/shared/ui/use-thumbnail'
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 import { ref, watch } from 'vue'
 
@@ -7,6 +8,7 @@ import { experienceApi } from '../../data/experience-api-client'
 import { EXPERIENCE_PAGE_SIZE, type VenueCard } from '../../domain/experience'
 import { buildVenueDetailUrl } from '../../navigation/experience-routes'
 
+const { thumbnail, retryOriginal } = useThumbnail()
 const props = defineProps<{ active: boolean; cityCode: string }>()
 const venues = ref<PagedListState<VenueCard>>(emptyPagedList())
 const refreshFailed = ref(false)
@@ -67,7 +69,8 @@ defineExpose({ loadMore: loader.loadMore })
           <image
             v-if="venue.coverImage?.url"
             class="venue-card__image"
-            :src="venue.coverImage?.url ?? ''"
+            :src="thumbnail(venue.coverImage?.url, 160)"
+            @error="retryOriginal(venue.coverImage?.url, 160)"
             :alt="venue.name"
             mode="aspectFill"
             lazy-load
@@ -76,11 +79,14 @@ defineExpose({ loadMore: loader.loadMore })
         </view>
         <view class="venue-card__body">
           <text class="venue-card__name">{{ venue.name }}</text>
-          <view v-if="venue.openingNote || venue.openSessionsToday > 0" class="venue-card__note-row">
+          <text v-if="venue.projectSummary" class="venue-card__note">{{ venue.projectSummary }}</text>
+          <text v-if="venue.address" class="venue-card__note">{{ venue.address }}</text>
+          <view class="venue-card__note-row">
             <text v-if="venue.openingNote" class="venue-card__note">{{ venue.openingNote }}</text>
             <text v-if="venue.openSessionsToday > 0" class="venue-card__seats">
               {{ venue.openingNote ? '·' : '' }} 今日 {{ venue.openSessionsToday }} 场可约
             </text>
+            <text v-else class="venue-card__unavailable">今日暂无可约场次</text>
           </view>
         </view>
         <UniIcons type="right" size="14" color="#91a0b4" />
@@ -204,8 +210,8 @@ defineExpose({ loadMore: loader.loadMore })
 
 .venue-card__cover {
   display: flex;
-  width: 56px;
-  height: 56px;
+  width: 74px;
+  height: 74px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
@@ -255,6 +261,12 @@ defineExpose({ loadMore: loader.loadMore })
 .venue-card__note {
   min-width: 0;
   flex: 0 1 auto;
+}
+
+.venue-card__unavailable {
+  flex: 0 0 auto;
+  color: #627187;
+  font-size: 12px;
 }
 
 .venue-card__seats {

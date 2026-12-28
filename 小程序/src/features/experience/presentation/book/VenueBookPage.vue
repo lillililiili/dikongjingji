@@ -291,7 +291,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
         <view class="venue-book__slot">
           <LineIcon name="calendar" :size="18" color="#ff6a00" />
           <text class="venue-book__slot-text" data-testid="venue-book-slot">{{ slotLine }}</text>
-          <button class="venue-book__slot-change" data-testid="venue-book-change" @click="emit('back')">修改场次</button>
+          <button class="venue-book__slot-change venue-book__button" data-testid="venue-book-change" @click="emit('back')">修改场次</button>
         </view>
         <view class="venue-book__facts">
           <text class="venue-book__fact-label">场馆</text>
@@ -309,12 +309,12 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
         </view>
         <view v-if="peopleFailed" class="venue-book__people-error">
           <text>参与人没有读出来</text>
-          <button class="venue-book__text-button" data-testid="venue-book-people-retry" @click="loadPeople">重试</button>
+          <button class="venue-book__text-button venue-book__button" data-testid="venue-book-people-retry" @click="loadPeople">重试</button>
         </view>
         <button
           v-for="row in rows"
           :key="row.person.participantId"
-          class="venue-book__person"
+          class="venue-book__person venue-book__button"
           :data-testid="`venue-book-person-${row.person.participantId}`"
           :data-name="row.person.name"
           :data-reason="row.person.reason"
@@ -333,7 +333,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
             {{ row.stateText }}
           </text>
         </button>
-        <button class="venue-book__add" data-testid="venue-book-add-person" @click="emit('managePeople')">
+        <button class="venue-book__add venue-book__button" data-testid="venue-book-add-person" @click="emit('managePeople')">
           ＋ 添加参与人
         </button>
       </view>
@@ -374,7 +374,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
           <text class="venue-book__rule-text">{{ rule }}</text>
         </view>
         <button
-          class="venue-book__agree"
+          class="venue-book__agree venue-book__button"
           data-testid="venue-book-agree"
           role="checkbox"
           :aria-checked="agreed"
@@ -391,13 +391,13 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
     <view v-else-if="state.kind === 'missing'" class="venue-book__state" data-testid="venue-book-missing">
       <text class="venue-book__state-title">这一场已下线或不存在</text>
       <text class="venue-book__state-text">回到场馆换一场看看</text>
-      <button class="venue-book__state-button" @click="emit('back')">返回</button>
+      <button class="venue-book__state-button venue-book__button" @click="emit('back')">返回</button>
     </view>
 
     <view v-else class="venue-book__state" data-testid="venue-book-error">
       <text class="venue-book__state-title">加载失败</text>
       <text class="venue-book__state-text">请检查网络后重试</text>
-      <button class="venue-book__state-button" data-testid="venue-book-retry" @click="load">重试</button>
+      <button class="venue-book__state-button venue-book__button" data-testid="venue-book-retry" @click="load">重试</button>
     </view>
 
     <view v-if="ready" class="venue-book__bar">
@@ -407,7 +407,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
         </text>
         <text class="venue-book__bar-total" data-testid="venue-book-bar-total">{{ totalText }}</text>
       </view>
-      <button
+      <button class="venue-book__button"
         :class="['venue-book__submit', { 'venue-book__submit--off': submitLocked }]"
         data-testid="venue-book-submit"
         :data-mode="payMode"
@@ -431,7 +431,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
   background: #f5f7fc;
 }
 
-button {
+.venue-book__button {
   margin: 0;
   padding: 0;
   border: 0;
@@ -441,7 +441,7 @@ button {
   text-align: left;
 }
 
-button::after {
+.venue-book__button::after {
   border: 0;
 }
 
@@ -871,8 +871,7 @@ button::after {
   text-align: center;
 }
 
-.venue-book__submit--off,
-.venue-book__submit[disabled] {
+.venue-book__submit--off {
   color: #91a0b4;
   background: #eef0f3;
   box-shadow: none;

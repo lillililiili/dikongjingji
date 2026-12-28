@@ -416,7 +416,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
 
       <view class="activity-enroll__card">
         <text class="activity-enroll__heading">选择场次</text>
-        <button
+        <button class="activity-enroll__button"
           v-for="session in sessions"
           :key="session.sessionId"
           :class="[
@@ -453,14 +453,14 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
         <view v-if="peopleFailed" class="activity-enroll__people-error">
           <text>参与人没有读出来</text>
           <button
-            class="activity-enroll__text-button"
+            class="activity-enroll__text-button activity-enroll__button"
             data-testid="activity-enroll-people-retry"
             @click="loadPeople"
           >
             重试
           </button>
         </view>
-        <button
+        <button class="activity-enroll__button"
           v-for="row in rows"
           :key="row.person.participantId"
           :class="[
@@ -502,7 +502,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
         <view class="activity-enroll__people-foot">
           <text v-if="forChildren" class="activity-enroll__note">未成年人由监护人代报名并陪同；陪同家长不占名额。</text>
           <button
-            class="activity-enroll__add"
+            class="activity-enroll__add activity-enroll__button"
             data-testid="activity-enroll-add-person"
             @click="emit('managePeople')"
           >
@@ -515,7 +515,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
       <OrderOwnerRow v-if="!waitlistMode && payMode === 'ONLINE_PAYMENT'" :access-token="accessToken" :refresh-key="refreshKey" />
       <view class="activity-enroll__agree">
         <button
-          class="activity-enroll__agree-toggle"
+          class="activity-enroll__agree-toggle activity-enroll__button"
           data-testid="activity-enroll-agree"
           role="checkbox"
           :aria-checked="agreed"
@@ -557,7 +557,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
     >
       <text class="activity-enroll__state-title">这个活动暂不支持在线报名</text>
       <text class="activity-enroll__state-text">询价活动请先咨询主办方</text>
-      <button class="activity-enroll__state-button" @click="emit('back')">返回</button>
+      <button class="activity-enroll__state-button activity-enroll__button" @click="emit('back')">返回</button>
     </view>
 
     <view
@@ -566,7 +566,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
       data-testid="activity-enroll-missing"
     >
       <text class="activity-enroll__state-title">活动不存在或已下线</text>
-      <button class="activity-enroll__state-button" @click="emit('back')">返回</button>
+      <button class="activity-enroll__state-button activity-enroll__button" @click="emit('back')">返回</button>
     </view>
 
     <view
@@ -577,7 +577,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
       <text class="activity-enroll__state-title">加载失败</text>
       <text class="activity-enroll__state-text">请检查网络后重试</text>
       <button
-        class="activity-enroll__state-button"
+        class="activity-enroll__state-button activity-enroll__button"
         data-testid="activity-enroll-retry"
         @click="load"
       >
@@ -595,7 +595,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
         </text>
         <text class="activity-enroll__price" data-testid="activity-enroll-price">{{ priceText }}</text>
       </view>
-      <button
+      <button class="activity-enroll__button"
         :class="['activity-enroll__submit', { 'activity-enroll__submit--off': submitLocked }]"
         data-testid="activity-enroll-submit"
         :data-mode="payMode"
@@ -619,7 +619,7 @@ onBeforeUnmount(() => { setMpUnloadAlert(false) })
   background: #f5f7fc;
 }
 
-button {
+.activity-enroll__button {
   margin: 0;
   padding: 0;
   border: 0;
@@ -628,7 +628,7 @@ button {
   line-height: 1.2;
 }
 
-button::after {
+.activity-enroll__button::after {
   border: 0;
 }
 
@@ -988,8 +988,7 @@ button::after {
   white-space: nowrap;
 }
 
-.activity-enroll__submit--off,
-.activity-enroll__submit[disabled] {
+.activity-enroll__submit--off {
   color: #91a0b4;
   background: #eef0f3;
   box-shadow: none;

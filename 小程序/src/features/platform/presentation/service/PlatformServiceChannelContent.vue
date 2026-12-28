@@ -42,6 +42,20 @@ const PROCESS_ICONS: Record<PlatformServiceProcessStepCode, string> = {
 
 <template>
   <view class="service-entry" :data-testid="`service-entry-${content.code.toLowerCase()}`">
+    <view v-if="canPublish" class="service-entry__request">
+      <view class="service-entry__request-copy">
+        <text class="service-entry__request-title">有具体的{{ typeLabel }}需求？</text>
+        <text class="service-entry__request-sub">填写服务地点和作业要求</text>
+      </view>
+      <button
+        class="service-entry__publish"
+        data-testid="service-entry-publish"
+        @click="emit('intent', { type: 'PUBLISH_DEMAND', channel: content.code })"
+      >
+        发布需求
+      </button>
+    </view>
+
     <view class="service-entry__head">
       <view class="service-entry__mark" />
       <text class="service-entry__head-title">{{ typeLabel }}服务</text>
@@ -50,7 +64,7 @@ const PROCESS_ICONS: Record<PlatformServiceProcessStepCode, string> = {
         data-testid="service-entry-all"
         @click="emit('intent', { type: 'SEARCH', channel: content.code })"
       >
-        查看全部服务 ›
+        全部筛选 ›
       </button>
     </view>
 
@@ -58,7 +72,7 @@ const PROCESS_ICONS: Record<PlatformServiceProcessStepCode, string> = {
       <view v-for="index in 2" :key="index" class="service-entry__skeleton" />
     </view>
     <view v-else-if="list.kind === 'error'" class="service-entry__state" data-testid="service-entry-error">
-      <text class="service-entry__state-title">服务加载失败，请稍后重试</text>
+      <text class="service-entry__state-title">{{ typeLabel }}服务加载失败，请稍后重试</text>
       <button class="service-entry__state-action" data-testid="service-entry-retry" @click="emit('retry')">重新加载</button>
     </view>
     <view v-else-if="!list.page.cityOpen" class="service-entry__state" data-testid="service-entry-closed">
@@ -74,20 +88,6 @@ const PROCESS_ICONS: Record<PlatformServiceProcessStepCode, string> = {
         :service="service"
         @open="emit('openService', $event)"
       />
-    </view>
-
-    <view v-if="canPublish" class="service-entry__request">
-      <view class="service-entry__request-copy">
-        <text class="service-entry__request-title">有具体的{{ typeLabel }}需求？</text>
-        <text class="service-entry__request-sub">填写服务地点和作业要求</text>
-      </view>
-      <button
-        class="service-entry__publish"
-        data-testid="service-entry-publish"
-        @click="emit('intent', { type: 'PUBLISH_DEMAND', channel: content.code })"
-      >
-        发布需求
-      </button>
     </view>
 
     <view v-if="content.processSteps.length" class="service-entry__process">
@@ -118,7 +118,7 @@ const PROCESS_ICONS: Record<PlatformServiceProcessStepCode, string> = {
 .service-entry {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   color: #202c42;
 }
 
@@ -183,7 +183,7 @@ const PROCESS_ICONS: Record<PlatformServiceProcessStepCode, string> = {
 .service-entry__list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .service-entry__skeleton {
