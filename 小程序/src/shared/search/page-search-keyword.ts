@@ -21,8 +21,8 @@ export function pageSearchKeyword(query: Record<string, unknown> | undefined, pa
     return word
   }
   // #endif
-  // #ifdef APP-PLUS
-  // App-Plus leaves the route builder's encoding in onLoad. Decode once so literal %20 survives.
+  // #ifdef APP-PLUS || MP-WEIXIN
+  // App-Plus and WeChat leave the route builder's encoding in onLoad. Decode once so literal %20 survives.
   if (word.includes('%')) {
     try {
       return decodeURIComponent(word)

@@ -74,21 +74,17 @@ function buyNow(offerId: string, quantity: number, delivery: DeliveryMode | null
 }
 
 // 规格与数量 shows the delivery options and fee of the confirm page's preview of this offer; a guest
-// (or a failed read) gets null and the sheet shows the merchant's shipping note instead.
+// gets null, and the confirm page will ask for login and load a fresh preview.
 async function loadDelivery(offerId: string, quantity: number, mode: DeliveryMode | null): Promise<MallBuyDelivery | null> {
   const token = getBookingAuthContext().getAccessToken()
   if (!token) return null
-  try {
-    const preview = await cartApi.preview(token, {
-      cityCode,
-      source: { kind: 'OFFER', offerId, quantity },
-      deliveryMode: mode,
-      addressId: null,
-    })
-    return { options: preview.deliveryOptions, mode: preview.deliveryMode, shippingMinor: preview.amounts.shippingMinor }
-  } catch {
-    return null
-  }
+  const preview = await cartApi.preview(token, {
+    cityCode,
+    source: { kind: 'OFFER', offerId, quantity },
+    deliveryMode: mode,
+    addressId: null,
+  })
+  return { options: preview.deliveryOptions, mode: preview.deliveryMode, ...preview.amounts }
 }
 
 // The form asks for a login itself and comes back to itself.

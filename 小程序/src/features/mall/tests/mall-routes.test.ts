@@ -32,6 +32,17 @@ describe('mall routes', () => {
     expect(parseMallCatalogTarget({ keyword: 'X%20', category: 'invalid' })).toEqual({ keyword: 'X%20', category: null })
     expect(parseMallCatalogTarget(undefined)).toEqual({ keyword: '', category: null })
   })
+  it('decodes WeChat scene and model keywords exactly once before catalog parsing', () => {
+    const path = '/pages/mall/index'
+    for (const word of ['教学', '陪伴', 'X%20 A&B', '100%']) {
+      const url = buildMallCatalogUrl({ cityCode: '370500', shelf: 'CITY', keyword: word })
+      const encoded = url.split('keyword=')[1]
+      const keyword = pageSearchKeyword({ keyword: encoded }, path)
+      expect(parseMallCatalogTarget({ keyword }).keyword).toBe(word)
+    }
+    expect(pageSearchKeyword({ keyword: '100%' }, path)).toBe('100%')
+  })
+
   it('preserves percent escapes in H5 product model searches', () => {
     const path = '/pages/mall/index'
     vi.stubGlobal('window', { location: { hash: '#' + buildMallCatalogUrl({ keyword: 'X%20A&B' }) } })

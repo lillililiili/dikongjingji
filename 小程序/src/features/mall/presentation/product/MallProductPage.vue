@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { clearMpPageShare, setMpPageShare } from '@/shared/platform/share'
 import { recordBrowseHistory } from '@/shared/platform/browse-history'
 
@@ -33,7 +33,9 @@ import {
 } from '@/features/trade/presentation/shared/trade-parties'
 import { ApiRequestError } from '@/shared/http/public-api-request'
 import ShareSheet from '@/shared/share/ShareSheet.vue'
-import { mpHeaderBarStyle } from '@/shared/ui/mp-nav-metrics'
+import { useCompareSelection, COMPARE_BLOCKED_MESSAGES } from '@/features/favorite/application/compare-selection'
+import { buildMallCompareUrl } from '@/features/favorite/navigation/favorite-routes'
+import { getMpNavMetrics, mpHeaderBarStyle } from '@/shared/ui/mp-nav-metrics'
 import type { ShareTarget } from '@/shared/share/share-link'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
@@ -47,7 +49,7 @@ import {
 import { MALL_PREVIEW_ENABLED } from '../../application/mall-preview'
 import { productAfterSales } from '../../application/product-aftersales'
 import { mallApi } from '../../data/mall-api-client'
-import { CART_TAB_PATH, buildMallMerchantUrl, buildMallProductUrl } from '../../navigation/mall-routes'
+import { CART_TAB_PATH, buildMallCatalogUrl, buildMallMerchantUrl, buildMallProductUrl } from '../../navigation/mall-routes'
 import type { DeliveryMode } from '../../domain/cart'
 import type { MallOffer, MallProductDetail } from '../../domain/mall'
 import type { MallBuyDeliveryLoader } from './buy-delivery'
@@ -286,6 +288,51 @@ const inquiryDelivery = computed(() =>
   product.value?.offers.find((offer) => offer.shippingNote)?.shippingNote ?? null)
 // One fold open at a time, the parameters first, as on the board.
 const openFold = ref<'spec' | 'pack' | ''>('spec')
+
+const instance = getCurrentInstance()
+const compare = useCompareSelection()
+const expandedIntro = ref(false)
+const longIntro = computed(() => (product.value?.name.length ?? 0) > 30 || (product.value?.summary?.length ?? 0) > 80)
+const productModel = computed(() => {
+  const item = product.value
+  if (!item) return ''
+  const model = item.specs.find(spec => /型号|^model$/i.test(spec.label.trim()))?.value.trim()
+  return model || item.skus[0]?.name.trim() || ''
+})
+
+function openCompare() {
+  if (!product.value) return
+  const { productId, category } = product.value
+  if (!compare.isPicked(productId)) {
+    const reason = compare.toggle({ productId, category })
+    if (reason === 'FULL' || reason === 'OTHER_CATEGORY') {
+      uni.showToast({ title: COMPARE_BLOCKED_MESSAGES[reason], icon: 'none' })
+      return
+    }
+  }
+  if (compare.picks.length < 2) {
+    uni.navigateTo({
+      url: buildMallCatalogUrl({ cityCode: pageCity.value, shelf: 'CITY', category }),
+      success: () => uni.showToast({ title: '再选一件同类商品进行对比', icon: 'none' }),
+    })
+    return
+  }
+  uni.navigateTo({ url: buildMallCompareUrl(compare.picks.map(item => item.productId), pageCity.value) })
+}
+
+function openParts() {
+  uni.navigateTo({ url: buildMallCatalogUrl({ cityCode: pageCity.value, shelf: 'CITY', category: 'PARTS' }) })
+}
+
+async function jumpToFold(fold: 'spec' | 'pack') {
+  openFold.value = fold
+  await nextTick()
+  uni.createSelectorQuery().in(instance?.proxy).select('.mall-product__card--folds').boundingClientRect(rect => {
+    if (!rect || Array.isArray(rect) || rect.top == null) return
+    const top = props.scrollTop + rect.top - (getMpNavMetrics()?.belowCapsuleTop ?? 60)
+    uni.pageScrollTo({ scrollTop: Math.max(0, top), duration: 240 })
+  }).exec()
+}
 
 function toggleFold(fold: 'spec' | 'pack'): void {
   openFold.value = openFold.value === fold ? '' : fold
@@ -563,14 +610,14 @@ onShow(() => {
     <view v-else-if="state.kind === 'missing'" class="mall-product__state" data-testid="mall-product-missing">
       <text class="mall-product__state-title">商品不存在或本城暂不销售</text>
       <text class="mall-product__state-copy">可以回到商城看看其他商品</text>
-      <button class="mall-product__state-action" data-testid="mall-product-to-channel" @click="openHomeChannel('MALL')">
+      <button class="mall-product__state-action mall-product__button" data-testid="mall-product-to-channel" @click="openHomeChannel('MALL')">
         去商城
       </button>
     </view>
 
     <view v-else-if="state.kind === 'error'" class="mall-product__state" data-testid="mall-product-error">
       <text class="mall-product__state-title">商品加载失败，请稍后重试</text>
-      <button class="mall-product__state-action" data-testid="mall-product-retry" @click="loadProduct">
+      <button class="mall-product__state-action mall-product__button" data-testid="mall-product-retry" @click="loadProduct">
         重新加载
       </button>
     </view>
@@ -592,7 +639,7 @@ onShow(() => {
             data-testid="mall-product-top-bar"
             :data-solid="topBarSolid ? 'true' : 'false'"
           >
-            <button class="mall-product__float" data-testid="mall-product-back" aria-label="返回" @click="goBack">
+            <button class="mall-product__float mall-product__button" data-testid="mall-product-back" aria-label="返回" @click="goBack">
               <view class="mall-product__float-circle" :style="topBarCircleStyle">
                 <LineIcon name="back" :size="20" :color="topBarIconColor" :stroke-width="2" />
               </view>
@@ -616,7 +663,7 @@ onShow(() => {
             />
             <button
               v-if="SUPPORT_PREVIEW_ENABLED"
-              class="mall-product__float"
+              class="mall-product__float mall-product__button"
               data-testid="mall-product-share"
               aria-label="分享"
               @click="openShare"
@@ -627,7 +674,7 @@ onShow(() => {
             </button>
             <button
               v-if="CART_PREVIEW_ENABLED"
-              class="mall-product__float"
+              class="mall-product__float mall-product__button"
               data-testid="mall-product-to-cart"
               aria-label="购物车"
               @click="openCart"
@@ -641,7 +688,7 @@ onShow(() => {
             </button>
             <button
               v-if="SUPPORT_PREVIEW_ENABLED"
-              class="mall-product__float"
+              class="mall-product__float mall-product__button"
               data-testid="mall-product-more"
               aria-label="更多"
               @click="moreOpen = true"
@@ -653,7 +700,16 @@ onShow(() => {
           </view>
         </view>
 
-        <view class="mall-product__card mall-product__card--lead">
+        <view class="mall-product__card mall-product__card--lead"
+          :class="{ 'mall-product__card--compact': longIntro && !expandedIntro }">
+          <view class="mall-product__heading">
+            <text class="mall-product__name" data-testid="mall-product-name">{{ product.name }}</text>
+            <button v-if="FAVORITE_PREVIEW_ENABLED" class="product-compare mall-product__button" @tap="openCompare">
+              <LineIcon d="M12 3v18M9 5H4v14h5M15 5h5v14h-5" :size="16" color="#24272e" />
+              {{ compare.isPicked(product.productId) && compare.picks.length > 1 ? '去对比' : '参数对比' }}
+            </button>
+          </view>
+          <text v-if="productModel" class="product-model">{{ productModel }}</text>
           <view class="mall-product__price-row">
             <template v-if="price">
               <text class="mall-product__price" data-testid="mall-product-price">{{ price.amount }}</text>
@@ -661,8 +717,12 @@ onShow(() => {
             </template>
             <text class="mall-product__price-note" data-testid="mall-product-sellers">{{ sellersText }}</text>
           </view>
-          <text class="mall-product__name" data-testid="mall-product-name">{{ product.name }}</text>
           <text v-if="product.summary" class="mall-product__summary">{{ product.summary }}</text>
+          <button v-if="longIntro" class="mall-product__button mall-product__expand"
+            :aria-expanded="expandedIntro" @tap="expandedIntro = !expandedIntro">
+            {{ expandedIntro ? '收起' : '展开完整信息' }}
+            <LineIcon :name="expandedIntro ? 'chevronUp' : 'chevronDown'" :size="14" />
+          </button>
           <view
             v-if="product.experienceBadge || product.saleMode === 'RENT' || product.sellingPoints.length"
             class="mall-product__tags"
@@ -676,9 +736,20 @@ onShow(() => {
               class="mall-product__tag"
               data-testid="mall-product-selling-point"
             >{{ point }}</text>
-            <text v-if="product.experienceBadge" class="mall-product__tag mall-product__tag--experience">
+            <text v-if="product.experienceBadge" class="mall-product__tag">
               {{ MALL_BADGE_LABELS[product.experienceBadge] }}
             </text>
+          </view>
+          <view v-if="product.specs.length || product.packItems.length || product.category !== 'PARTS'" class="product-jumps">
+            <button v-if="product.specs.length" class="product-jumps__link mall-product__button" @tap="jumpToFold('spec')">
+              规格参数<LineIcon name="chevronRight" :size="12" />
+            </button>
+            <button v-if="product.packItems.length" class="product-jumps__link mall-product__button" @tap="jumpToFold('pack')">
+              包装清单<LineIcon name="chevronRight" :size="12" />
+            </button>
+            <button v-if="product.category !== 'PARTS'" class="product-jumps__link mall-product__button" @tap="openParts">
+              选购配件<LineIcon name="chevronRight" :size="12" />
+            </button>
           </view>
           <MallOfferGifts
             v-if="product.saleMode === 'BUY' && selectedOffer?.giftCourses?.length"
@@ -686,7 +757,7 @@ onShow(() => {
           />
           <button
             v-if="shownOffer?.shippingNote && product.saleMode === 'BUY'"
-            class="mall-product__delivery"
+            class="mall-product__delivery mall-product__button"
             :disabled="!primaryAction?.cartAvailable"
             data-testid="mall-product-delivery"
             @click="openBuySheet"
@@ -786,7 +857,7 @@ onShow(() => {
           </view>
           <template v-if="product.saleMode === 'INQUIRY'">
             <view v-for="offer in offerRows" :key="offer.offerId">
-              <button
+              <button class="mall-product__button"
                 :class="['mall-product__offer', { 'mall-product__offer--unpaid': !offer.onlinePayment }]"
                 :data-testid="`mall-offer-${offer.offerId}`"
                 :data-online-payment="offer.onlinePayment"
@@ -812,7 +883,7 @@ onShow(() => {
             </view>
           </template>
           <template v-else>
-            <button
+            <button class="mall-product__button"
               v-for="offer in offerRows"
               :key="offer.offerId"
               :class="[
@@ -859,7 +930,7 @@ onShow(() => {
 
         <button
           v-if="MALL_PREVIEW_ENABLED && product.saleMode === 'BUY' && selectedOffer && primaryAction?.cartAvailable"
-          class="mall-product__card mall-product__chosen"
+          class="mall-product__card mall-product__chosen mall-product__button"
           data-testid="mall-product-chosen"
           @click="openBuySheet"
         >
@@ -875,12 +946,12 @@ onShow(() => {
           class="mall-product__card mall-product__chosen"
           data-testid="mall-product-inquiry-rows"
         >
-          <button class="mall-product__chosen-row mall-product__chosen-row--line" @click="runIntent('INQUIRE')">
+          <button class="mall-product__chosen-row mall-product__chosen-row--line mall-product__button" @click="runIntent('INQUIRE')">
             <text class="mall-product__chosen-label">配置</text>
             <text class="mall-product__chosen-value">{{ shownOffer.skuName }}</text>
             <LineIcon name="forward" :size="14" color="#91a0b4" :stroke-width="2" />
           </button>
-          <button v-if="inquiryDelivery" class="mall-product__chosen-row" @click="runIntent('INQUIRE')">
+          <button v-if="inquiryDelivery" class="mall-product__chosen-row mall-product__button" @click="runIntent('INQUIRE')">
             <text class="mall-product__chosen-label">交付</text>
             <text class="mall-product__chosen-value">{{ inquiryDelivery }}</text>
             <LineIcon name="forward" :size="14" color="#91a0b4" :stroke-width="2" />
@@ -896,7 +967,7 @@ onShow(() => {
         >
           <button
             v-if="merchantPageUrl"
-            class="mall-product__merchant-link"
+            class="mall-product__merchant-link mall-product__button"
             data-testid="mall-product-merchant-link"
             @click="openMerchant"
           >
@@ -921,7 +992,7 @@ onShow(() => {
         >
           <view v-if="product.specs.length" data-testid="mall-product-specs">
             <button
-              class="mall-product__fold"
+              class="mall-product__fold mall-product__button"
               data-testid="mall-product-specs-toggle"
               :aria-expanded="openFold === 'spec' ? 'true' : 'false'"
               @click="toggleFold('spec')"
@@ -952,7 +1023,7 @@ onShow(() => {
             data-testid="mall-product-pack"
           >
             <button
-              class="mall-product__fold"
+              class="mall-product__fold mall-product__button"
               data-testid="mall-product-pack-toggle"
               :aria-expanded="openFold === 'pack' ? 'true' : 'false'"
               @click="toggleFold('pack')"
@@ -983,7 +1054,7 @@ onShow(() => {
       <view v-if="MALL_PREVIEW_ENABLED && (primaryAction || noPayableOffer || merchantPageUrl || tryFirst || SUPPORT_PREVIEW_ENABLED)" class="mall-product__actions">
         <button
           v-if="merchantPageUrl"
-          class="mall-product__consult"
+          class="mall-product__consult mall-product__button"
           data-testid="mall-product-merchant"
           @click="openMerchant"
         >
@@ -992,14 +1063,14 @@ onShow(() => {
         </button>
         <button
           v-if="SUPPORT_PREVIEW_ENABLED"
-          class="mall-product__consult"
+          class="mall-product__consult mall-product__button"
           data-testid="mall-product-consult"
           @click="consult"
         >
           <LineIcon name="chat" :size="22" color="#536178" />
           <text>咨询</text>
         </button>
-        <button
+        <button class="mall-product__button"
           v-if="tryFirst"
           :class="['mall-product__try', { 'mall-product__try--wide': !(primaryAction?.cartAvailable && !noPayableOffer) }]"
           data-testid="mall-product-try-first"
@@ -1009,7 +1080,7 @@ onShow(() => {
         </button>
         <button
           v-if="noPayableOffer"
-          class="mall-product__solo"
+          class="mall-product__solo mall-product__button"
           data-testid="mall-product-no-payable"
           @click="explainNoPayable"
         >
@@ -1017,14 +1088,14 @@ onShow(() => {
         </button>
         <view v-else-if="primaryAction && primaryAction.cartAvailable" class="mall-product__action-group">
           <button
-            class="mall-product__secondary"
+            class="mall-product__secondary mall-product__button"
             data-testid="mall-product-cart"
             @click="runIntent('ADD_TO_CART')"
           >
             加入购物车
           </button>
           <button
-            class="mall-product__primary"
+            class="mall-product__primary mall-product__button"
             data-testid="mall-product-primary"
             :data-intent="primaryAction.intent"
             @click="runIntent(primaryAction.intent)"
@@ -1035,7 +1106,7 @@ onShow(() => {
         <button
           v-else-if="primaryAction"
           :disabled="directRental && shownOffer?.stockQuantity === 0"
-          class="mall-product__solo"
+          class="mall-product__solo mall-product__button"
           data-testid="mall-product-primary"
           :data-intent="primaryAction.intent"
           @click="runIntent(primaryAction.intent)"
@@ -1089,7 +1160,7 @@ onShow(() => {
   background: #f5f7fc;
 }
 
-button {
+.mall-product__button {
   margin: 0;
   padding: 0;
   border: 0;
@@ -1099,7 +1170,7 @@ button {
   text-align: left;
 }
 
-button::after {
+.mall-product__button::after {
   border: 0;
 }
 
@@ -1108,7 +1179,7 @@ button::after {
   padding-bottom: 16px;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .mall-product__skeleton {
@@ -1282,9 +1353,8 @@ button::after {
   padding: 14px;
   flex-direction: column;
   gap: 10px;
-  border-radius: 14px;
+  border-radius: 16px;
   background: #ffffff;
-  box-shadow: var(--app-card-shadow);
 }
 
 .mall-product__parties {
@@ -1303,12 +1373,14 @@ button::after {
 /* The first card overlaps the picture. */
 .mall-product__card--lead {
   position: relative;
-  margin-top: -24px;
-  gap: 6px;
+  margin: -28px 0 0;
+  padding: 20px 18px 12px;
+  border-radius: 22px 22px 0 0;
+  gap: 9px;
 }
 
 .mall-product__price-unit {
-  color: #e85400;
+  color: #e65d00;
   font-size: 13px;
 }
 
@@ -1450,9 +1522,10 @@ button::after {
 }
 
 .mall-product__price {
-  color: #e85400;
+  color: #e65d00;
   font-size: 26px;
   font-weight: 700;
+  letter-spacing: -0.7px;
 }
 
 .mall-product__price-note {
@@ -1462,13 +1535,21 @@ button::after {
 }
 
 .mall-product__name {
-  font-size: 18px;
+  min-width: 0;
+  flex: 1;
+  font-size: 22px;
   font-weight: 700;
+  line-height: 1.3;
+  color: #17191d;
+  letter-spacing: -.5px;
+  overflow-wrap: anywhere;
 }
 
 .mall-product__summary {
-  color: #627187;
-  font-size: 13px;
+  color: #49505b;
+  font-size: 14px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
 }
 
 .mall-product__tags {
@@ -1478,17 +1559,56 @@ button::after {
 }
 
 .mall-product__tag {
-  padding: 2px 6px;
+  padding: 4px 8px;
   border-radius: 6px;
-  color: #ba470b;
-  background: #fff0e3;
-  font-size: 11px;
+  background: #f3f5f7;
+  color: #34383f;
+  font-size: 12px;
 }
 
-.mall-product__tag--experience {
-  color: #11804a;
-  background: #e2f6ed;
+.mall-product__heading, .product-compare, .product-jumps, .product-jumps__link {
+  display: flex;
+  align-items: center;
 }
+.mall-product__heading { gap: 8px; align-items: flex-start; }
+.product-model { margin-top: -3px; font-size: 13px; color: #697180; overflow-wrap: anywhere; }
+.mall-product__card--compact .mall-product__name,
+.mall-product__card--compact .mall-product__summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.mall-product__expand {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  align-self: flex-start;
+  min-height: 36px;
+  font-size: 13px;
+  color: #49505b;
+}
+@media (max-width: 360px) {
+  .mall-product__heading .mall-product__name { font-size: 19px; }
+}
+.product-compare {
+  gap: 4px;
+  flex: none;
+  padding: 9px 12px;
+  border-radius: 18px;
+  background: #f5f6f8;
+  color: #24272e;
+  font-size: 12px;
+  font-weight: 550;
+}
+.product-jumps {
+  gap: clamp(12px, 4vw, 20px);
+  min-height: 36px;
+  border-top: 1px solid #eff0f3;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.product-jumps__link { color: #34383f; font-size: 13px; min-height: 36px; gap: 2px; }
 
 .mall-product__delivery {
   display: flex;
@@ -1820,11 +1940,10 @@ button::after {
   z-index: 5;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-  border-top: 1px solid #e5ebf3;
+  border-top: 1px solid #eee;
   background: #ffffff;
-  box-shadow: var(--app-bar-shadow);
 }
 
 /* 咨询 on the left of the bar, as on the board PdFull. */
@@ -1884,22 +2003,17 @@ button::after {
   background: #ff6a00;
   font-size: 16px;
   font-weight: 500;
-  box-shadow: var(--app-primary-shadow);
 }
 
-/* One pill: the two buttons share its rounded ends. */
 .mall-product__action-group {
   min-width: 0;
   flex: 1;
   display: flex;
   height: 44px;
-  overflow: hidden;
-  border-radius: 999px;
-  box-shadow: var(--app-primary-shadow);
+  gap: 7px;
 }
 
-/* Sized by their words like board PdFull (flex 1 1 auto); 8px sides instead of 10 so 加入购物车 still
-   fits at 375 wide next to 商家, 咨询 and 先体验. */
+
 .mall-product__secondary,
 .mall-product__primary {
   display: flex;
@@ -1908,19 +2022,27 @@ button::after {
   flex: 1 1 auto;
   align-items: center;
   justify-content: center;
-  border-radius: 0;
+  border-radius: 24px;
   font-size: 15px;
   font-weight: 500;
   white-space: nowrap;
 }
 
 .mall-product__secondary {
-  color: #ba470b;
-  background: #fff0e3;
+  color: white;
+  background: #24272e;
 }
 
 .mall-product__primary {
   color: #ffffff;
   background: #ff6a00;
+}
+@media (max-width: 390px) {
+  .mall-product__try { padding: 0 6px; font-size: 13px; }
+  .mall-product__secondary, .mall-product__primary { font-size: 13px; padding: 0 3px; }
+}
+@media (max-width: 350px) {
+  .mall-product__actions { padding-inline: 5px; gap: 3px; }
+  .mall-product__consult { width: 32px; }
 }
 </style>

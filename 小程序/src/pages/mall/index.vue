@@ -11,7 +11,7 @@ import { cityHomePath } from '@packages/home-carousel/destination'
 import { regionDirectoryApi } from '@/features/account/data/region-api-client'
 import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
 import { MALL_KEYWORD_MAX, type MallCategory, type MallShelf } from '@/features/mall/domain/mall'
-import { MALL_CATALOG_PATH, buildMallCatalogUrl, parseMallCatalogTarget } from '@/features/mall/navigation/mall-routes'
+import { type MallCatalogAction, MALL_CATALOG_PATH, buildMallCatalogUrl, parseMallCatalogTarget } from '@/features/mall/navigation/mall-routes'
 import MallChannel from '@/features/mall/presentation/channel/MallChannel.vue'
 import { PRODUCT_SEARCH_PLACEHOLDER } from '@/features/search/domain/search'
 import { currentOrDefaultCity } from '@/shared/city/application/current-or-default-city'
@@ -28,6 +28,7 @@ const localCityName = ref('')
 const catalogCityCode = computed(() => routeCityCode.value ?? city.value?.code)
 const localTitle = computed(() => `${localCityName.value.replace(/市$/, '')}本地好物`)
 const channel = ref<InstanceType<typeof MallChannel> | null>(null)
+const initialAction = ref<MallCatalogAction>()
 const category = ref<MallCategory | null>(null)
 const appliedKeyword = ref('')
 const input = ref('')
@@ -54,6 +55,7 @@ onLoad((query) => {
       }).catch(() => { localCityName.value = '' })
     }
   }
+  initialAction.value = target.action
   category.value = target.category
   setKeyword(target.keyword)
   ready.value = true
@@ -134,13 +136,14 @@ function goBack(): void {
       :city-code="catalogCityCode"
       :shelf="shelf"
       :initial-category="category"
+        :initial-action="initialAction"
       :search-keyword="appliedKeyword"
       @category-change="selectCategory"
       @keyword-change="setKeyword"
     />
     <view v-else class="mall-catalog__city">
       <text>请先选择城市，再查看该城市的在售商品</text>
-      <button @click="openHomeChannel('RECOMMEND')">去首页选择城市</button>
+      <button class="mall-catalog__submit" @click="openHomeChannel('RECOMMEND')">去首页选择城市</button>
     </view>
     <BackToTopButton :visible="scrollTop > 700" bottom-offset="calc(28px + env(safe-area-inset-bottom))" />
   </view>
@@ -151,9 +154,10 @@ function goBack(): void {
   min-height: 100vh;
   padding-bottom: calc(16px + env(safe-area-inset-bottom));
   box-sizing: border-box;
-  background: #f5f6fa;
+  background: #fff;
 }
 .mall-catalog__header {
+  box-sizing: border-box;
   position: sticky;
   top: 0;
   z-index: 5;
@@ -165,16 +169,16 @@ function goBack(): void {
 .mall-catalog__local-title {
   padding: 10px var(--app-page-horizontal-gutter, 14px) 4px;
   background: #fff;
-  color: #182438;
-  font-size: 18px;
+  color: #17191d;
+  font-size: 21px;
   font-weight: 700;
 }
-button {
+.mall-catalog__back, .mall-catalog__submit {
   margin: 0;
   border: 0;
   background: transparent;
 }
-button::after { border: 0; }
+.mall-catalog__back::after, .mall-catalog__submit::after { border: 0; }
 .mall-catalog__back {
   width: 44px;
   height: 44px;
@@ -190,7 +194,7 @@ button::after { border: 0; }
   align-items: center;
   gap: 8px;
   padding: 3px 3px 3px 12px;
-  border: 1px solid #ff7519;
+  background: #f5f6f8;
   border-radius: 22px;
 }
 .mall-catalog__input {
@@ -199,10 +203,10 @@ button::after { border: 0; }
   height: 30px;
   font-size: 14px;
 }
-.mall-catalog__submit, .mall-catalog__city button {
+.mall-catalog__submit {
   padding: 0 16px;
   color: white;
-  background: #ff6900;
+  background: #24272e;
   border-radius: 18px;
   line-height: 30px;
   font-size: 14px;

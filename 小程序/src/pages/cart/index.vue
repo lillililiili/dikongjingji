@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onHide, onShow, onTabItemTap } from '@dcloudio/uni-app'
+import { onHide, onPageScroll, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
 
+import { useMessageScroll } from '@/app-shell/state/message-position'
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
-import { openHomeChannel } from '@/app-shell/navigation/home-entry'
+import { SHOP_ROOT_PATH } from '@/app-shell/navigation/root-tabs'
 import { useRootTabBadgeStore } from '@/app-shell/state/root-tab-badges'
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
 import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspection-routes'
@@ -20,13 +21,17 @@ const badgeStore = useRootTabBadgeStore()
 const currentCityStore = useCurrentCityStore()
 const accessToken = ref<string | null>(getBookingAuthContext().getAccessToken())
 const refreshKey = ref(0)
-let tabVisible = false
+const tabVisible = ref(false)
 
 // The cart is judged against the city the user is browsing; the home page sets it.
 const cityCode = computed(() =>
   currentCityStore.currentCity?.code
     ?? import.meta.env.VITE_INSPECTION_DEFAULT_CITY_CODE?.trim()
     ?? null)
+
+function browseShop(): void {
+  uni.switchTab({ url: SHOP_ROOT_PATH })
+}
 
 function openLogin(): void {
   uni.navigateTo({ url: buildInspectionLoginUrl(CART_TAB_PATH) })
@@ -41,18 +46,21 @@ function checkout(cartItemIds: string[]): void {
 }
 
 onShow(() => {
-  tabVisible = true
+  tabVisible.value = true
   accessToken.value = getBookingAuthContext().getAccessToken()
   refreshKey.value += 1
 })
 
 onHide(() => {
-  tabVisible = false
+  tabVisible.value = false
 })
 
-onTabItemTap(() => {
-  if (tabVisible) uni.pageScrollTo({ scrollTop: 0, duration: 240 })
-})
+function reselectTab(): void {
+  if (tabVisible.value) uni.pageScrollTo({ scrollTop: 0, duration: 240 })
+}
+const { scrolling, noteScroll } = useMessageScroll()
+onPageScroll(noteScroll)
+const overlayOpen = ref(false)
 </script>
 
 <template>
@@ -62,16 +70,18 @@ onTabItemTap(() => {
       :access-token="accessToken"
       :city-code="cityCode"
       :refresh-key="refreshKey"
+      :active="tabVisible"
       @login="openLogin"
       @open-product="openProduct"
       @checkout="checkout"
-      @browse="openHomeChannel('MALL')"
+      @browse="browseShop"
+      @overlay-change="overlayOpen = $event"
       @count-change="badgeStore.setCartCount($event)"
     />
     <view v-else class="cart-page" data-testid="cart-unavailable">
       <text>购物车功能尚未开通</text>
     </view>
-    <RootAppTabBar active="CART" />
+    <RootAppTabBar :message-hidden="overlayOpen" :scrolling="scrolling" active="CART" @reselect="reselectTab" />
   </view>
 </template>
 

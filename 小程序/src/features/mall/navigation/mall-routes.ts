@@ -3,7 +3,10 @@ import { MALL_CATEGORIES, MALL_KEYWORD_MAX, type MallCategory, type MallShelf } 
 export const MALL_CATALOG_PATH = '/pages/mall/index'
 export const MALL_PRODUCT_PATH = '/pages/mall/product'
 
+export type MallCatalogAction = 'PRICE_ASC' | 'FILTER'
+
 export interface MallCatalogTarget {
+  action?: MallCatalogAction
   keyword?: string
   category?: MallCategory | null
   shelf?: MallShelf
@@ -24,18 +27,20 @@ export function buildMallCatalogUrl(target: MallCatalogTarget = {}): string {
   const word = target.keyword?.trim().slice(0, MALL_KEYWORD_MAX)
   if (word) params.push(`keyword=${encodeURIComponent(word)}`)
   if (target.category) params.push(`category=${target.category}`)
+  if (target.action) params.push('action=' + target.action)
   return params.length ? `${MALL_CATALOG_PATH}?${params.join('&')}` : MALL_CATALOG_PATH
 }
 
-export function parseMallCatalogTarget(query: Record<string, unknown> | undefined) {
+export function parseMallCatalogTarget(query: Record<string, unknown> | undefined): MallCatalogTarget & { category: MallCategory | null; keyword: string } {
+  const action = query?.action === 'PRICE_ASC' || query?.action === 'FILTER' ? { action: query.action as MallCatalogAction } : {}
   const category = MALL_CATEGORIES.find(code => code === query?.category) ?? null
-  // uni-app has already decoded onLoad options, including literal '%' in model numbers.
+  // pageSearchKeyword normalizes onLoad encoding before parsing. Preserve literal '%' in model numbers.
   const keyword = typeof query?.keyword === 'string' ? query.keyword.trim().slice(0, MALL_KEYWORD_MAX) : ''
   const shelf = query?.shelf
   if (shelf === 'LOCAL' || shelf === 'NATIONWIDE' || shelf === 'CITY') {
-    return { category, keyword, shelf: shelf as MallShelf, cityCode: catalogCityCode(query?.cityCode) }
+    return { ...action, category, keyword, shelf: shelf as MallShelf, cityCode: catalogCityCode(query?.cityCode) }
   }
-  return { category, keyword }
+  return { ...action, category, keyword }
 }
 
 // Only stable ids travel in the URL; the page reads everything else from the server.

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import { ApiRequestError } from '@/shared/http/public-api-request'
+import { useThumbnail } from '@/shared/ui/use-thumbnail'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { mpCapsuleBarStyle, mpStatusBarStyle } from '@/shared/ui/mp-nav-metrics'
 
@@ -20,6 +21,7 @@ import {
   toggleWholeMerchant,
   type CartSelection,
 } from '../../application/cart-selection'
+import { useCartDelivery } from '../../application/cart-delivery'
 import { cartApi } from '../../data/cart-api-client'
 import { cartQuantityLimit, type Cart, type CartItem } from '../../domain/cart'
 import { MALL_MERCHANT_KIND_LABELS, buyOfferStockText, formatMallAmount } from '../shared/mall-format'
@@ -29,9 +31,11 @@ const props = defineProps<{
   accessToken: string | null
   cityCode: string | null
   refreshKey: number
+  active: boolean
 }>()
 
 const emit = defineEmits<{
+  overlayChange: [open: boolean]
   login: []
   openProduct: [productId: string]
   checkout: [cartItemIds: string[]]
@@ -50,6 +54,7 @@ const selection = ref<CartSelection>(EMPTY_CART_SELECTION)
 const managing = ref(false)
 const pickedIds = ref<string[]>([])
 const deleteAsked = ref(false)
+watch(() => deleteAsked.value, open => emit('overlayChange', open))
 const busy = ref(false)
 let requestVersion = 0
 
@@ -70,15 +75,25 @@ function isUnauthorized(error: unknown): boolean {
     && (error.status === 401 || error.code === 'COMMON_UNAUTHORIZED')
 }
 
-function coverOf(item: CartItem): string | null {
-  return item.coverImage?.url ?? null
+const { thumbnail, retryOriginal } = useThumbnail()
+const failedCovers = ref(new Set<string>())
+function coverOf(item: CartItem): string {
+  const url = item.coverImage?.url
+  return url && !failedCovers.value.has(url) ? thumbnail(url, 160) : ''
+}
+function coverError(item: CartItem): void {
+  const url = item.coverImage?.url
+  if (url && !retryOriginal(url, 160)) failedCovers.value.add(url)
 }
 
-// The green tag after a merchant (prototype board Cart): only facts the offers carry.
-function pickupTag(items: CartItem[]): string | null {
-  if (items.every((item) => item.deliveryModes.length === 1 && item.deliveryModes[0] === 'PICKUP')) return '到店自提'
-  return items.some((item) => item.deliveryModes.includes('PICKUP')) ? '可自提' : null
-}
+const { tag: deliveryTag, blocked: noCommonDelivery } = useCartDelivery(() => {
+  if (!props.active || !props.accessToken || !props.cityCode || managing.value || busy.value || !cart.value) return null
+  const group = cart.value.groups.find(row => row.merchant.organizationId === selection.value.merchantId)
+  const items = group?.items.filter(item => selection.value.checkedIds.includes(item.cartItemId)) ?? []
+  if (items.some(item => item.quantity > cartQuantityLimit(item))) return null
+  return { items, cityCode: props.cityCode, token: props.accessToken }
+}, cartApi)
+const checkoutDisabled = computed(() => busy.value || noCommonDelivery.value || !totals.value.lineCount)
 
 function isActiveMerchant(merchantId: string): boolean {
   return managing.value || selection.value.merchantId === merchantId
@@ -89,6 +104,7 @@ function isTicked(cartItemId: string): boolean {
 }
 
 async function load(): Promise<void> {
+  const requested = ++requestVersion
   const token = props.accessToken
   if (!token) {
     state.value = { kind: 'guest' }
@@ -99,7 +115,6 @@ async function load(): Promise<void> {
     state.value = { kind: 'error' }
     return
   }
-  const requested = ++requestVersion
   if (state.value.kind !== 'ready') state.value = { kind: 'loading' }
   try {
     const loaded = await cartApi.load(token, props.cityCode)
@@ -118,6 +133,7 @@ async function load(): Promise<void> {
       return
     }
     state.value = { kind: 'error' }
+    emit('countChange', 0)
   }
 }
 
@@ -219,6 +235,7 @@ function toggleManaging(): void {
 }
 
 function checkout(): void {
+  if (checkoutDisabled.value) return
   if (cart.value?.groups.some(group => group.items.some(item =>
     totals.value.cartItemIds.includes(item.cartItemId) && item.quantity > cartQuantityLimit(item)))) {
     uni.showToast({ title: '部分商品可售库存不足，请先调整数量', icon: 'none' })
@@ -227,7 +244,16 @@ function checkout(): void {
   if (totals.value.lineCount > 0) emit('checkout', totals.value.cartItemIds)
 }
 
-watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void load() }, { immediate: true })
+watch(() => [props.refreshKey, props.accessToken, props.cityCode], (next, previous) => {
+  if (previous && (previous[1] !== next[1] || previous[2] !== next[2])) {
+    state.value = { kind: 'loading' }
+    selection.value = EMPTY_CART_SELECTION
+    managing.value = false
+    pickedIds.value = []
+    deleteAsked.value = false
+  }
+  void load()
+}, { immediate: true })
 </script>
 
 <template>
@@ -237,7 +263,7 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
         <text class="cart__title">
           购物车<text v-if="cart" class="cart__title-count" data-testid="cart-count">({{ cart.validCount }})</text>
         </text>
-        <button
+        <button class="cart__button"
           v-if="cart && !isEmpty"
           :class="['cart__manage', { 'cart__manage--done': managing }]"
           data-testid="cart-manage"
@@ -252,7 +278,7 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
       <view class="cart__blank-icon"><LineIcon name="cart" :size="40" color="#c9d3e1" /></view>
       <text class="cart__blank-title">登录后查看购物车</text>
       <text class="cart__blank-text">加入购物车的商品会保存在你的账号里</text>
-      <button class="cart__blank-button" data-testid="cart-login" @click="emit('login')">登录 / 注册</button>
+      <button class="cart__button cart__blank-button" data-testid="cart-login" @click="emit('login')">登录 / 注册</button>
     </view>
 
     <view v-else-if="state.kind === 'loading'" class="cart__body" data-testid="cart-loading" aria-label="正在加载">
@@ -263,21 +289,22 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
     <view v-else-if="state.kind === 'error'" class="cart__blank" data-testid="cart-error">
       <text class="cart__blank-title">购物车没有读出来</text>
       <text class="cart__blank-text">请检查网络后重试</text>
-      <button class="cart__blank-button" data-testid="cart-retry" @click="load">重试</button>
+      <button class="cart__button cart__blank-button" data-testid="cart-retry" @click="load">重试</button>
     </view>
 
     <view v-else-if="isEmpty" class="cart__blank" data-testid="cart-empty">
       <view class="cart__blank-icon"><LineIcon name="cart" :size="40" color="#c9d3e1" /></view>
       <text class="cart__blank-title">购物车是空的</text>
       <text class="cart__blank-text">在商城里挑好商品，加入购物车后在这里结算</text>
-      <button class="cart__blank-button" data-testid="cart-browse" @click="emit('browse')">去商城逛逛</button>
+      <button class="cart__button cart__blank-button" data-testid="cart-browse" @click="emit('browse')">去商城逛逛</button>
       <text class="cart__footnote">询价商品、服务和活动不进购物车，分别在商品详情、专业服务和活动里办理。</text>
     </view>
 
     <view v-else-if="cart" class="cart__body">
       <view v-if="!managing" class="cart__tip">
         <LineIcon name="info" :size="14" color="#2f80ed" :stroke-width="2" />
-        <text>每次只能结算一个商家；不同商家请分别下单付款。</text>
+        <text v-if="noCommonDelivery" class="cart__warning" role="alert">所选商品没有共同的配送方式，请分开结算</text>
+        <text v-else>每次只能结算一个商家，请分开下单付款。</text>
       </view>
 
       <view
@@ -288,7 +315,7 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
       >
         <view class="cart__merchant">
           <button
-            class="cart__radio-hit"
+            class="cart__button cart__radio-hit"
             :data-testid="`cart-merchant-${group.merchant.organizationId}`"
             role="radio"
             :aria-checked="!managing && selection.merchantId === group.merchant.organizationId"
@@ -310,7 +337,7 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
           <LineIcon name="store" :size="18" color="#202c42" />
           <text class="cart__merchant-name">{{ group.merchant.name }}</text>
           <text class="cart__merchant-kind">{{ MALL_MERCHANT_KIND_LABELS[group.merchant.kind] }}</text>
-          <text v-if="pickupTag(group.items)" class="cart__merchant-tag">{{ pickupTag(group.items) }}</text>
+          <text v-if="deliveryTag && group.merchant.organizationId === selection.merchantId" class="cart__merchant-tag">{{ deliveryTag }}</text>
         </view>
 
         <view
@@ -322,7 +349,7 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
         >
           <button
             v-if="isActiveMerchant(group.merchant.organizationId)"
-            class="cart__radio-hit cart__radio-hit--item"
+            class="cart__button cart__radio-hit cart__radio-hit--item"
             :data-testid="`cart-tick-${item.cartItemId}`"
             role="checkbox"
             :aria-checked="isTicked(item.cartItemId)"
@@ -334,8 +361,8 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
             </view>
           </button>
           <view v-else class="cart__tick cart__tick--na cart__tick--item" aria-label="当前不可选" />
-          <button class="cart__cover-button" @click="emit('openProduct', item.productId)">
-            <image v-if="coverOf(item)" class="cart__cover" :src="coverOf(item) ?? ''" mode="aspectFill" lazy-load />
+          <button class="cart__button cart__cover-button" @click="emit('openProduct', item.productId)">
+            <image v-if="coverOf(item)" class="cart__cover" :src="coverOf(item)" mode="aspectFill" webp lazy-load @error="coverError(item)" />
             <view v-else class="cart__cover cart__cover--blank" />
           </button>
           <view class="cart__info">
@@ -343,7 +370,7 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
             <text class="cart__spec">{{ item.skuName }}</text>
             <text v-if="item.stockQuantity !== undefined" class="cart__ship" :data-testid="`cart-stock-${item.cartItemId}`">{{ buyOfferStockText(item.stockQuantity) }}</text>
             <button v-if="!managing && item.stockQuantity != null && item.stockQuantity > 0 && item.quantity > item.stockQuantity"
-              class="cart__stock-adjust" :disabled="busy" :data-testid="`cart-adjust-stock-${item.cartItemId}`"
+              class="cart__button cart__stock-adjust" :disabled="busy" :data-testid="`cart-adjust-stock-${item.cartItemId}`"
               @click="changeQuantity(item, item.stockQuantity)">调整为 {{ item.stockQuantity }} 件</button>
             <text
               v-if="item.shippingNote && isActiveMerchant(group.merchant.organizationId)"
@@ -356,7 +383,7 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
             <view class="cart__price-row">
               <text class="cart__price">{{ formatMallAmount(item.unitAmountMinor ?? 0) }}</text>
               <view v-if="!managing" class="cart__stepper">
-                <button
+                <button class="cart__button"
                   :class="['cart__step', { 'cart__step--off': item.quantity <= 1 }]"
                   :data-testid="`cart-minus-${item.cartItemId}`"
                   :aria-label="`减少${item.productName}数量`"
@@ -366,7 +393,7 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
                   −
                 </button>
                 <text class="cart__qty" :data-testid="`cart-qty-${item.cartItemId}`">{{ item.quantity }}</text>
-                <button
+                <button class="cart__button"
                   :class="['cart__step', { 'cart__step--off': item.quantity >= cartQuantityLimit(item) }]"
                   :data-testid="`cart-plus-${item.cartItemId}`"
                   :aria-label="`增加${item.productName}数量`"
@@ -387,7 +414,7 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
           <text class="cart__invalid-title">失效商品 ({{ cart.invalidItems.length }})</text>
           <button
             v-if="!managing"
-            class="cart__invalid-clear"
+            class="cart__button cart__invalid-clear"
             data-testid="cart-clear-invalid"
             @click="clearInvalid"
           >
@@ -402,7 +429,7 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
         >
           <button
             v-if="managing"
-            class="cart__radio-hit cart__radio-hit--invalid"
+            class="cart__button cart__radio-hit cart__radio-hit--invalid"
             role="checkbox"
             :aria-checked="isTicked(item.cartItemId)"
             :aria-label="`勾选${item.productName}`"
@@ -413,7 +440,7 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
             </view>
           </button>
           <text v-else class="cart__invalid-tag">失效</text>
-          <image v-if="coverOf(item)" class="cart__invalid-cover" :src="coverOf(item) ?? ''" mode="aspectFill" lazy-load />
+          <image v-if="coverOf(item)" class="cart__invalid-cover" :src="coverOf(item)" mode="aspectFill" webp lazy-load @error="coverError(item)" />
           <view v-else class="cart__invalid-cover" />
           <view class="cart__invalid-info">
             <text class="cart__invalid-name">{{ item.productName }}</text>
@@ -428,20 +455,20 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
     </view>
 
     <view v-if="cart && !isEmpty" class="cart__bar">
-      <button class="cart__all" data-testid="cart-all" @click="tickAll">
+      <button class="cart__button cart__all" data-testid="cart-all" @click="tickAll">
         <view :class="['cart__tick', { 'cart__tick--on': managing ? everythingPicked : wholeMerchant }]">
           <LineIcon v-if="managing ? everythingPicked : wholeMerchant" name="check" :size="12" color="#ffffff" :stroke-width="3" />
         </view>
         <text>{{ managing ? '全选' : '全选本商家' }}</text>
       </button>
       <template v-if="!managing">
-        <text class="cart__sum">
-          合计<text class="cart__sum-value" data-testid="cart-total">{{ formatMallAmount(totals.amountMinor) }}</text>
-        </text>
-        <button
-          :class="['cart__checkout', { 'cart__checkout--off': totals.lineCount === 0 }]"
+        <view class="cart__sum">
+          <text class="cart__sum-label">合计</text><text class="cart__sum-value" data-testid="cart-total">{{ formatMallAmount(totals.amountMinor) }}</text>
+        </view>
+        <button class="cart__button"
+          :class="['cart__checkout', { 'cart__checkout--off': checkoutDisabled }]"
           data-testid="cart-checkout"
-          :disabled="totals.lineCount === 0"
+          :disabled="checkoutDisabled"
           @click="checkout"
         >
           {{ totals.lineCount > 0 ? `结算(${totals.lineCount})` : '结算' }}
@@ -449,7 +476,7 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
       </template>
       <template v-else>
         <text class="cart__picked">已选 {{ pickedIds.length }} 件</text>
-        <button
+        <button class="cart__button"
           :class="['cart__delete', { 'cart__delete--off': pickedIds.length === 0 }]"
           data-testid="cart-delete"
           :disabled="pickedIds.length === 0"
@@ -460,13 +487,13 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
       </template>
     </view>
 
-    <view v-if="deleteAsked" class="cart__mask" @click.self="deleteAsked = false">
-      <view class="cart__sheet" role="dialog" aria-label="删除商品" data-testid="cart-delete-sheet">
+    <view v-if="deleteAsked" class="cart__mask" @tap="deleteAsked = false" @touchmove.stop.prevent>
+      <view class="cart__sheet" role="dialog" aria-label="删除商品" data-testid="cart-delete-sheet" @tap.stop>
         <text class="cart__sheet-title">删除选中的 {{ pickedIds.length }} 件商品？</text>
         <text class="cart__sheet-text">删除后不能恢复，需要时请重新加入购物车。</text>
         <view class="cart__sheet-actions">
-          <button class="cart__sheet-keep" @click="deleteAsked = false">暂不删除</button>
-          <button class="cart__sheet-confirm" data-testid="cart-delete-confirm" @click="removePicked">确认删除</button>
+          <button class="cart__button cart__sheet-keep" @click="deleteAsked = false">暂不删除</button>
+          <button class="cart__button cart__sheet-confirm" data-testid="cart-delete-confirm" @click="removePicked">确认删除</button>
         </view>
       </view>
     </view>
@@ -474,19 +501,19 @@ watch(() => [props.refreshKey, props.accessToken, props.cityCode], () => { void 
 </template>
 
 <style scoped>
-.cart__stock-adjust { align-self: flex-start; margin: 4px 0; padding: 4px 10px; color: #a94300; background: #fff0e3; font-size: 13px; line-height: 24px; }
+.cart__item .cart__stock-adjust { align-self: flex-start; margin: 4px 0; padding: 4px 10px; color: #a94300; background: #fff0e3; font-size: 13px; line-height: 24px; }
 /* Sizes and colours follow the 2026-11-14 prototype boards Cart and CartStates (390 wide). */
 .cart {
   display: flex;
   min-height: 100vh;
-  padding-bottom: calc(72px + var(--app-root-tabbar-content-offset, 0px));
+  padding-bottom: calc(88px + var(--app-root-tabbar-content-offset, 0px));
   flex-direction: column;
   color: #202c42;
   background: #f5f7fc;
   box-sizing: border-box;
 }
 
-button {
+.cart__button {
   margin: 0;
   padding: 0;
   border: 0;
@@ -495,7 +522,7 @@ button {
   line-height: 1.2;
 }
 
-button::after {
+.cart__button::after {
   border: 0;
 }
 
@@ -509,7 +536,7 @@ button::after {
 
 .cart__header {
   display: flex;
-  padding: 6px 4px 0 16px;
+  padding: 6px 4px 0 var(--app-page-horizontal-gutter);
   align-items: center;
 }
 
@@ -520,8 +547,9 @@ button::after {
 }
 
 .cart__title-count {
-  font-size: 15px;
-  font-weight: 500;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .cart__manage {
@@ -545,6 +573,7 @@ button::after {
   padding: 10px 16px 16px;
 }
 
+.cart__warning { color: var(--app-orange-ink); }
 .cart__tip {
   display: flex;
   padding: 8px 12px;
@@ -864,7 +893,8 @@ button::after {
 }
 
 .cart__blank-text {
-  color: #738096;
+  text-align: center;
+  color: var(--app-secondary-text);
   font-size: 13px;
   line-height: 19px;
 }
@@ -872,6 +902,7 @@ button::after {
 .cart__blank-button {
   min-width: 140px;
   height: 40px;
+  text-align: center;
   margin: 8px 0 12px;
   padding: 0 20px;
   border-radius: 999px;
@@ -890,11 +921,11 @@ button::after {
 .cart__bar {
   position: fixed;
   right: 0;
-  bottom: calc(60px + env(safe-area-inset-bottom));
+  bottom: calc(76px + env(safe-area-inset-bottom));
   left: 0;
   z-index: 6;
   display: flex;
-  height: 56px;
+  min-height: 56px;
   padding: 0 12px 0 16px;
   align-items: center;
   gap: 10px;
@@ -915,15 +946,27 @@ button::after {
 
 .cart__sum {
   display: flex;
-  margin-left: auto;
   align-items: baseline;
-  gap: 4px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin-left: auto;
+  min-width: 0;
   font-size: 13px;
-  white-space: nowrap;
+  line-height: 17px;
+  color: #e85400;
+}
+@media (max-width: 360px) {
+  .cart__bar { padding: 6px 8px; gap: 6px; }
+  .cart__bar .cart__checkout { padding: 0 12px; }
+  .cart__bar .cart__sum-value { font-size: 15px; }
 }
 
 .cart__sum-value {
   color: #e85400;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+  text-align: right;
   font-size: 18px;
   font-weight: 700;
 }
@@ -942,8 +985,7 @@ button::after {
   white-space: nowrap;
 }
 
-.cart__checkout--off,
-.cart__checkout[disabled] {
+.cart__checkout--off {
   color: #ffffff;
   background: #c9d3e1;
 }
@@ -962,8 +1004,7 @@ button::after {
   box-sizing: border-box;
 }
 
-.cart__delete--off,
-.cart__delete[disabled] {
+.cart__delete--off {
   border: 0;
   color: #ffffff;
   background: #c9d3e1;

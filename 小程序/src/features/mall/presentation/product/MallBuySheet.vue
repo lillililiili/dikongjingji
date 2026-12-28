@@ -7,7 +7,7 @@ import type { DeliveryMode } from '../../domain/cart'
 import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
 import type { MallOffer, MallSku } from '../../domain/mall'
 import { formatMallAmount } from '../shared/mall-format'
-import type { MallBuyDelivery, MallBuyDeliveryLoader } from './buy-delivery'
+import { useBuyDelivery, type MallBuyDeliveryLoader } from './buy-delivery'
 import {
   BUY_SKU_STATE_TEXT,
   buyMerchantLine,
@@ -56,17 +56,19 @@ const BULK_QUANTITY = 10
 const DELIVERY_LABELS: Record<DeliveryMode, string> = { EXPRESS: '快递配送', PICKUP: '到店自提' }
 
 const quantity = ref(clampBuyQuantity(props.initialQuantity, props.offer))
-const delivery = ref<MallBuyDelivery | null>(null)
-const chosenMode = ref<DeliveryMode | null>(null)
-let deliveryVersion = 0
-let deliveryTimer: ReturnType<typeof setTimeout> | null = null
+const { delivery, chosenMode, pending, failed, refresh } = useBuyDelivery(props.loadDelivery)
 
 const skuRows = computed(() => buySkuRows(props.skus, props.offers, props.offer))
 const limit = computed(() => buyQuantityLimit(props.offer))
 const soldOut = computed(() => props.offer.stockQuantity === 0)
 const merchantLine = computed(() => buyMerchantLine(props.offer, props.cityName))
-const goodsMinor = computed(() => (props.offer.amountMinor ?? 0) * quantity.value)
-const amountText = computed(() => formatMallAmount(goodsMinor.value + (delivery.value?.shippingMinor ?? 0)))
+const goodsMinor = computed(() => (!pending.value ? delivery.value?.goodsMinor : undefined) ?? (props.offer.amountMinor ?? 0) * quantity.value)
+const noDelivery = computed(() => !!delivery.value && !delivery.value.mode)
+const amountText = computed(() => {
+  if (pending.value) return '核算中…'
+  if (failed.value || noDelivery.value || !delivery.value) return ''
+  return formatMallAmount(delivery.value.payableMinor)
+})
 
 function skuPriceText(row: BuySkuRow): string {
   if (row.state !== 'AVAILABLE') return BUY_SKU_STATE_TEXT[row.state]
@@ -78,18 +80,8 @@ function pickSku(row: BuySkuRow): void {
   emit('pick', row.offer.offerId)
 }
 
-async function refreshDelivery(): Promise<void> {
-  if (!props.loadDelivery) return
-  const requested = ++deliveryVersion
-  const loaded = await props.loadDelivery(props.offer.offerId, quantity.value, chosenMode.value).catch(() => null)
-  if (requested !== deliveryVersion) return
-  delivery.value = loaded
-  if (loaded) chosenMode.value = loaded.mode
-}
-
-function scheduleDelivery(): void {
-  if (deliveryTimer) clearTimeout(deliveryTimer)
-  deliveryTimer = setTimeout(() => void refreshDelivery(), 300)
+function refreshDelivery(): void {
+  refresh(props.offer.offerId, quantity.value)
 }
 
 function step(delta: number): void {
@@ -98,17 +90,17 @@ function step(delta: number): void {
 
 function chooseMode(mode: DeliveryMode): void {
   if (mode === chosenMode.value) return
-  chosenMode.value = mode
-  void refreshDelivery()
+  refresh(props.offer.offerId, quantity.value, mode)
 }
 
 watch(quantity, (value) => {
   emit('quantity', value)
-  scheduleDelivery()
+  refresh(props.offer.offerId, value, chosenMode.value, true)
 })
 // Another spec: its stock may be lower (the quantity is clamped, which reads the delivery again),
 // and its price and delivery are read again.
 watch(() => props.offer.offerId, () => {
+  delivery.value = null
   const kept = clampBuyQuantity(quantity.value, props.offer)
   if (kept !== quantity.value) {
     quantity.value = kept
@@ -116,7 +108,7 @@ watch(() => props.offer.offerId, () => {
     void refreshDelivery()
   }
 })
-onMounted(() => void refreshDelivery())
+onMounted(refreshDelivery)
 </script>
 
 <template>
@@ -223,6 +215,8 @@ onMounted(() => void refreshDelivery())
           <text>{{ offer.shippingNote }}</text>
         </view>
 
+        <button v-if="failed" class="buy-sheet__retry" @tap="refreshDelivery">配送核算失败，点此重试</button>
+        <text v-else-if="!pending && noDelivery" class="buy-sheet__note">当前规格暂无可用配送方式，请选择其他规格</text>
         <view class="buy-sheet__amount">
           <view class="buy-sheet__amount-row">
             <text class="buy-sheet__amount-label">商品金额</text>
@@ -230,7 +224,7 @@ onMounted(() => void refreshDelivery())
           </view>
           <view v-if="delivery" class="buy-sheet__amount-row">
             <text class="buy-sheet__amount-label">运费</text>
-            <text data-testid="mall-buy-shipping">{{ formatMallAmount(delivery.shippingMinor) }}</text>
+            <text data-testid="mall-buy-shipping">{{ pending ? '核算中…' : formatMallAmount(delivery.shippingMinor) }}</text>
           </view>
         </view>
         <text class="buy-sheet__note">换商家会重新计算价格、库存和配送方式；已选规格不存在时提示重新选择。</text>
@@ -250,7 +244,7 @@ onMounted(() => void refreshDelivery())
           v-if="intent !== 'ADD_TO_CART'"
           class="buy-sheet__buy"
           data-testid="mall-buy-now"
-          :disabled="busy || soldOut"
+          :disabled="busy || soldOut || pending || noDelivery"
           @click="emit('buyNow', offer.offerId, quantity, chosenMode)"
         >
           去确认订单 {{ amountText }}
@@ -261,6 +255,16 @@ onMounted(() => void refreshDelivery())
 </template>
 
 <style scoped>
+.buy-sheet__retry {
+  margin: 0;
+  padding: 0 12px;
+  line-height: 44px;
+  border-radius: 12px;
+  color: var(--app-orange-ink);
+  background: #fff7ef;
+  font-size: 13px;
+}
+.buy-sheet__retry::after { border: 0; }
 .buy-sheet {
   position: fixed;
   z-index: 900;
@@ -403,6 +407,7 @@ button::after {
 
 .buy-sheet__quantity {
   display: flex;
+  gap: 4px;
   align-items: center;
 }
 

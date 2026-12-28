@@ -40,7 +40,7 @@ import {
   type MallProductSort,
   type MallShelf,
 } from '../../domain/mall'
-import { buildMallProductUrl } from '../../navigation/mall-routes'
+import { buildMallProductUrl, type MallCatalogAction } from '../../navigation/mall-routes'
 import MallFilterSheet from './MallFilterSheet.vue'
 import {
   MALL_ACTION_LABELS,
@@ -54,6 +54,7 @@ const props = defineProps<{
   active: boolean
   cityCode: string
   shelf?: MallShelf
+  initialAction?: MallCatalogAction
   initialCategory: MallCategory | null
   searchKeyword: string
 }>()
@@ -101,10 +102,10 @@ const CATEGORY_TABS: readonly { code: MallCategory | null; label: string }[] = [
 ]
 
 const selectedCategory = ref<MallCategory | null>(props.initialCategory)
-const sort = ref<MallProductSort>('DEFAULT')
+const sort = ref<MallProductSort>(props.initialAction === 'PRICE_ASC' ? 'PRICE_ASC' : 'DEFAULT')
 const keyword = ref(props.searchKeyword)
 const filters = ref<MallFilters>(cloneMallFilters(EMPTY_MALL_FILTERS))
-const filterSheetOpen = ref(false)
+const filterSheetOpen = ref(props.initialAction === 'FILTER' && props.initialCategory !== 'COURSE')
 const list = ref<PagedListState<MallProductCard>>(emptyPagedList())
 
 // A scoped shelf keeps filtering its shopping offers when the user selects the course category.
@@ -259,7 +260,7 @@ defineExpose({
   <view class="mall-channel" data-testid="mall-channel">
     <scroll-view class="mall-channel__categories" scroll-x :show-scrollbar="false">
       <view class="mall-channel__category-track">
-        <button
+        <button class="mall-channel__button"
           v-for="tab in CATEGORY_TABS"
           :key="tab.label"
           :class="[
@@ -286,7 +287,7 @@ defineExpose({
 
     <template v-else>
     <view class="mall-channel__sorts">
-      <button
+      <button class="mall-channel__button"
         :class="['mall-channel__sort', { 'mall-channel__sort--active': sort === 'DEFAULT' }]"
         data-testid="mall-sort-default"
         :aria-pressed="sort === 'DEFAULT'"
@@ -294,7 +295,7 @@ defineExpose({
       >
         综合 ▾
       </button>
-      <button
+      <button class="mall-channel__button"
         :class="['mall-channel__sort', { 'mall-channel__sort--active': sort !== 'DEFAULT' }]"
         data-testid="mall-sort-price"
         :data-sort="sort"
@@ -303,13 +304,13 @@ defineExpose({
       >
         价格 {{ sort === 'PRICE_ASC' ? '↑' : sort === 'PRICE_DESC' ? '↓' : '⇅' }}
       </button>
-      <button
+      <button class="mall-channel__button"
         :class="['mall-channel__filter', { 'mall-channel__filter--active': filterCount > 0 }]"
         data-testid="mall-filter-open"
         :aria-label="filterCount > 0 ? `筛选，已选 ${filterCount} 项` : '筛选'"
         @click="filterSheetOpen = true"
       >
-        <LineIcon name="sort" :size="16" :stroke-width="2" color="#ba470b" />
+        <LineIcon name="filter" :size="16" :stroke-width="2" color="#24272e" />
         <text>筛选{{ filterCount > 0 ? ` ${filterCount}` : '' }}</text>
       </button>
     </view>
@@ -325,7 +326,7 @@ defineExpose({
         <button
           v-for="chip in chips"
           :key="chip.key"
-          class="mall-channel__chip"
+          class="mall-channel__button mall-channel__chip"
           :data-testid="`mall-chip-${chip.key.replace(':', '-').toLowerCase()}`"
           :aria-label="`移除 ${chip.label}`"
           @click="removeChip(chip.key)"
@@ -342,7 +343,7 @@ defineExpose({
         <text class="mall-channel__procurement-title">企业采购</text> · 多家报价、合同与验收留档
       </text>
       <button
-        class="mall-channel__procurement-action"
+        class="mall-channel__button mall-channel__procurement-action"
         data-testid="mall-procurement-publish"
         @click="openDemandPublish"
       >
@@ -361,7 +362,7 @@ defineExpose({
 
     <view v-else-if="list.status === 'error'" class="mall-channel__state" data-testid="mall-list-error">
       <text class="mall-channel__state-title">商品加载失败，请稍后重试</text>
-      <button class="mall-channel__state-action" data-testid="mall-list-retry" @click="reload">
+      <button class="mall-channel__button mall-channel__state-action" data-testid="mall-list-retry" @click="reload">
         重新加载
       </button>
     </view>
@@ -375,7 +376,7 @@ defineExpose({
         {{ keyword ? `没有找到“${keyword}”` : '没有符合筛选条件的商品' }}
       </text>
       <text class="mall-channel__state-copy">换个关键词或筛选条件试试</text>
-      <button class="mall-channel__state-action" data-testid="mall-clear-all" @click="clearSearchAndFilters">
+      <button class="mall-channel__button mall-channel__state-action" data-testid="mall-clear-all" @click="clearSearchAndFilters">
         清除搜索和筛选
       </button>
     </view>
@@ -387,7 +388,7 @@ defineExpose({
       </text>
       <button
         v-if="selectedCategory"
-        class="mall-channel__state-action"
+        class="mall-channel__button mall-channel__state-action"
         data-testid="mall-show-all"
         @click="selectCategory(null)"
       >
@@ -397,7 +398,7 @@ defineExpose({
 
     <template v-else>
       <view class="mall-channel__grid">
-        <button
+        <button class="mall-channel__button"
           v-for="product in list.items"
           :key="product.productId"
           :class="['mall-card', { 'mall-card--picked': FAVORITE_PREVIEW_ENABLED && compare.isPicked(product.productId) }]"
@@ -471,7 +472,7 @@ defineExpose({
         <text v-if="list.loadingMore">正在加载…</text>
         <button
           v-else-if="list.loadMoreFailed"
-          class="mall-channel__more-retry"
+          class="mall-channel__button mall-channel__more-retry"
           data-testid="mall-more-retry"
           @click="loader.loadMore()"
         >
@@ -499,13 +500,12 @@ defineExpose({
 </template>
 
 <style scoped>
-/* Sizes and colours follow the 2026-11-14 prototype board MallHome (390 wide). */
 .mall-channel {
   padding: 4px var(--app-page-horizontal-gutter) 0;
   color: #202c42;
 }
 
-button {
+.mall-channel__button {
   margin: 0;
   padding: 0;
   border: 0;
@@ -515,7 +515,7 @@ button {
   text-align: left;
 }
 
-button::after {
+.mall-channel__button::after {
   border: 0;
 }
 
@@ -526,9 +526,7 @@ button::after {
 
 .mall-channel__category-track {
   display: inline-flex;
-  gap: 6px;
-  /* The pill is 30 high; the padding makes the tap target 44. */
-  padding: 0;
+  gap: 3px;
 }
 
 .mall-channel__category {
@@ -550,7 +548,7 @@ button::after {
   bottom: 7px;
   left: 0;
   border-radius: 999px;
-  background: #ffffff;
+  background: #f5f6f8;
   content: '';
   z-index: -1;
 }
@@ -561,13 +559,14 @@ button::after {
 }
 
 .mall-channel__category--active::before {
-  background: #ff6a00;
+  background: #24272e;
 }
 
 .mall-channel__sorts {
   display: flex;
-  gap: 20px;
-  padding: 0 0 4px;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 4px;
 }
 
 .mall-channel__sort {
@@ -581,17 +580,16 @@ button::after {
 }
 
 .mall-channel__sort--active {
-  color: #ba470b;
-  font-weight: 500;
+  color: #17191d;
+  font-weight: 650;
 }
 
 .mall-channel__filter {
   display: flex;
   height: 40px;
-  margin-left: auto;
   align-items: center;
   gap: 4px;
-  color: #ba470b;
+  color: #24272e;
   font-size: 14px;
   font-weight: 500;
   white-space: nowrap;
@@ -697,7 +695,8 @@ button::after {
 .mall-channel__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 18px 12px;
+  padding-top: 8px;
 }
 
 .mall-channel__skeleton {
@@ -749,12 +748,9 @@ button::after {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  overflow: hidden;
-  border-radius: 12px;
-  background: #ffffff;
-  box-shadow: 0 3px 12px rgba(38, 60, 101, 0.06);
-  outline: 1px solid rgba(232, 237, 244, 0.5);
-  outline-offset: -1px;
+  border-radius: 13px;
+  background: #fff;
+  color: #17191d;
   box-sizing: border-box;
 }
 
@@ -762,7 +758,8 @@ button::after {
   position: relative;
   display: flex;
   width: 100%;
-  height: 104px;
+  aspect-ratio: 1.2;
+  border-radius: 13px;
   align-items: center;
   justify-content: center;
   overflow: hidden;
@@ -774,6 +771,8 @@ button::after {
 }
 
 .mall-card__image {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
 }
@@ -790,14 +789,12 @@ button::after {
   padding: 1px 6px;
   border-radius: 6px;
   color: #ffffff;
-  background: #159a70;
+  background: rgba(23,25,29,.69);
   font-size: 11px;
   line-height: 16px;
 }
 
-.mall-card__badge--venue_display {
-  background: #2f80ed;
-}
+
 
 .mall-card__rent {
   position: absolute;
@@ -815,15 +812,15 @@ button::after {
 
 .mall-card__body {
   display: flex;
-  padding: 8px 10px 2px;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  padding: 10px 2px 0;
 }
 
 .mall-card__name {
   overflow: hidden;
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 650;
   line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -844,8 +841,8 @@ button::after {
 }
 
 .mall-card__amount {
-  color: #e85400;
-  font-size: 17px;
+  color: #17191d;
+  font-size: 15px;
   font-weight: 700;
   line-height: 24px;
 }
@@ -858,7 +855,7 @@ button::after {
 
 .mall-card__unit--per {
   margin-left: -3px;
-  color: #e85400;
+  color: #17191d;
   font-size: 13px;
   font-weight: 500;
 }
@@ -882,10 +879,14 @@ button::after {
   gap: 6px;
 }
 
-/* A card picked for 对比 is outlined in orange (boards MallHome, Mall2). */
-.mall-card--picked {
-  outline: 1.5px solid #ff6a00;
-  outline-offset: -1.5px;
+.mall-card--picked .mall-card__cover::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  content: '';
+  border: 2px solid #ff6a00;
+  border-radius: inherit;
 }
 
 .mall-card__compare {
@@ -910,20 +911,15 @@ button::after {
   padding: 0 12px;
   align-items: center;
   border-radius: 999px;
-  color: #ffffff;
-  background: #ff6a00;
-  box-shadow: 0 4px 10px rgba(243, 108, 23, 0.16);
-  font-size: 13px;
+  color: #24272e;
+  background: #f5f6f8;
+  font-size: 12px;
   font-weight: 500;
   line-height: 18px;
   white-space: nowrap;
 }
 
-.mall-card__action--inquiry {
-  color: #ba470b;
-  background: #fff0e3;
-  box-shadow: none;
-}
+
 
 .mall-channel__more {
   display: flex;

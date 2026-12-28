@@ -307,33 +307,33 @@ watch(
       <text class="checkout__state-title">{{ quoteMode ? '这份报价不能下单' : stockNotice ? '请核对可售库存' : '商品有变化' }}</text>
       <text class="checkout__state-text">{{ state.message }}</text>
       <button
-        class="checkout__state-button"
+        class="checkout__state-button checkout__button"
         :data-testid="quoteMode ? 'checkout-back-to-quotes' : recoveryProductId ? 'checkout-back-to-product' : 'checkout-back-to-cart'"
         @click="leave"
       >
         {{ recoveryLabel }}
       </button>
-      <button v-if="stockNotice" class="checkout__state-button" data-testid="checkout-refresh-stock" @click="load">重新查询库存</button>
+      <button v-if="stockNotice" class="checkout__state-button checkout__button" data-testid="checkout-refresh-stock" @click="load">重新查询库存</button>
     </view>
 
     <view v-else-if="state.kind === 'missing'" class="checkout__state" data-testid="checkout-missing">
       <text class="checkout__state-title">{{ quoteMode ? '没有找到这份报价' : '没有找到要结算的商品' }}</text>
-      <button class="checkout__state-button" @click="leave">{{ recoveryLabel }}</button>
+      <button class="checkout__state-button checkout__button" @click="leave">{{ recoveryLabel }}</button>
     </view>
 
     <view v-else-if="state.kind === 'error'" class="checkout__state" data-testid="checkout-error">
       <text class="checkout__state-title">加载失败</text>
       <text v-if="stockNotice" class="checkout__state-text">{{ stockNotice }}</text>
       <text class="checkout__state-text">请检查网络后重试</text>
-      <button class="checkout__state-button" data-testid="checkout-retry" @click="load">重试</button>
-      <button v-if="stockNotice" class="checkout__state-button" @click="leave">{{ recoveryLabel }}</button>
+      <button class="checkout__state-button checkout__button" data-testid="checkout-retry" @click="load">重试</button>
+      <button v-if="stockNotice" class="checkout__state-button checkout__button" @click="leave">{{ recoveryLabel }}</button>
     </view>
 
     <view v-else-if="preview" class="checkout__body">
       <text v-if="stockNotice" role="status" class="checkout__state-text" data-testid="checkout-stock-updated">已重新查询，当前可以继续结算。请核对数量和金额后再次确认。</text>
       <button
         v-if="deliveryMode === 'EXPRESS' && preview.address"
-        class="checkout__address"
+        class="checkout__address checkout__button"
         data-testid="checkout-address"
         :aria-label="`更换收货地址：${preview.address.recipientName}`"
         @click="emit('chooseAddress')"
@@ -349,7 +349,7 @@ watch(
       </button>
       <button
         v-else-if="deliveryMode === 'EXPRESS'"
-        class="checkout__address checkout__address--empty"
+        class="checkout__address checkout__address--empty checkout__button"
         data-testid="checkout-add-address"
         @click="emit('chooseAddress')"
       >
@@ -395,7 +395,7 @@ watch(
           <view class="checkout__delivery">
             <text class="checkout__label">配送方式</text>
             <view class="checkout__modes" role="radiogroup" aria-label="配送方式">
-              <button
+              <button class="checkout__button"
                 v-for="option in preview.deliveryOptions"
                 :key="option.mode"
                 :class="['checkout__mode', { 'checkout__mode--on': option.mode === deliveryMode }]"
@@ -454,7 +454,7 @@ watch(
         </view>
         <view class="checkout__amount-row checkout__amount-row--line">
           <text class="checkout__amount-label">运费</text>
-          <text data-testid="checkout-shipping">{{ formatMallAmount(preview.amounts.shippingMinor) }}</text>
+          <text data-testid="checkout-shipping">{{ refreshing ? '核算中…' : formatMallAmount(preview.amounts.shippingMinor) }}</text>
         </view>
         <view class="checkout__amount-row checkout__amount-row--line checkout__invoice" data-testid="checkout-invoice">
           <LineIcon name="info" :size="14" color="#738096" :stroke-width="2" />
@@ -462,7 +462,7 @@ watch(
         </view>
         <view class="checkout__amount-row checkout__amount-row--line checkout__amount-row--total">
           <text>应付</text>
-          <text class="checkout__payable">{{ formatMallAmount(preview.amounts.payableMinor) }}</text>
+          <text class="checkout__payable">{{ refreshing ? '核算中…' : formatMallAmount(preview.amounts.payableMinor) }}</text>
         </view>
       </view>
     </view>
@@ -473,10 +473,10 @@ watch(
       </text>
       <view class="checkout__bar-row">
         <text class="checkout__bar-sum">
-          应付<text class="checkout__bar-value" data-testid="checkout-payable">{{ formatMallAmount(preview.amounts.payableMinor) }}</text>
+          应付<text class="checkout__bar-value" data-testid="checkout-payable">{{ refreshing ? '核算中…' : formatMallAmount(preview.amounts.payableMinor) }}</text>
         </text>
-        <button
-          :class="['checkout__submit', { 'checkout__submit--off': !deliveryMode || paymentUnavailable }]"
+        <button class="checkout__button"
+          :class="['checkout__submit', { 'checkout__submit--off': submitDisabled }]"
           data-testid="checkout-submit"
           role="button"
           :aria-disabled="submitDisabled"
@@ -500,7 +500,7 @@ watch(
   background: #f5f7fc;
 }
 
-button {
+.checkout__button {
   margin: 0;
   padding: 0;
   border: 0;
@@ -509,7 +509,7 @@ button {
   line-height: 1.2;
 }
 
-button::after {
+.checkout__button::after {
   border: 0;
 }
 
@@ -897,8 +897,7 @@ button::after {
   box-shadow: var(--app-primary-shadow);
 }
 
-.checkout__submit--off,
-.checkout__submit[disabled] {
+.checkout__submit--off {
   color: #ffffff;
   background: #c9d3e1;
 }
