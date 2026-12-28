@@ -19,6 +19,8 @@ export const useRootTabBadgeStore = defineStore('root-tab-badges', {
       this.messageUnread = Math.max(0, count)
     },
     setCartCount(count: number): void {
+      // A newer cart response or sign-out supersedes in-flight badge requests.
+      cartRevision++
       this.cartCount = Math.max(0, count)
     },
   },

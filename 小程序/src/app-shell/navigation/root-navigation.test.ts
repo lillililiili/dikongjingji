@@ -26,18 +26,18 @@ const vueSources = import.meta.glob('../../**/*.vue', {
 }) as Record<string, string>
 
 describe('root tabs', () => {
-  it('keeps the plan C order and labels', () => {
+  it('puts the shop between discover and cart', () => {
     expect(ROOT_TABS.map((tab) => tab.code)).toEqual([
       'HOME',
       'DISCOVER',
-      'MESSAGE',
+      'SHOP',
       'CART',
       'MINE',
     ])
     expect(ROOT_TABS.map((tab) => tab.label)).toEqual([
       '首页',
       '发现',
-      '消息',
+      '商城',
       '购物车',
       '我的',
     ])
@@ -74,12 +74,15 @@ describe('root tab bar', () => {
     expect(tabBarSource).toContain("ACTIVE_TAB_COLOR = '#ff6a00'")
     expect(tabBarSource).toContain("INACTIVE_TAB_COLOR = '#738096'")
     expect(tabBarSource).toContain(':size="24"')
-    expect(tabBarSource).toContain('border-top: 1px solid #e7ecf4')
+    expect(tabBarSource).toContain('border-top: 1px solid #eff1f3')
   })
 
-  it('hides the native bar on App/H5 while using native tabBar on mp-weixin', () => {
+  it('renders a single raised shop button and the store-backed cart badge', () => {
     expect(tabBarSource).toContain("uni.hideTabBar({ animation: false, fail: () => undefined })")
-    expect(tabBarSource).toContain("uni.setTabBarBadge")
+    expect(pages.tabBar.custom).toBe(true)
+    expect(tabBarSource).toContain("CART: badgeStore.cartCount")
+    expect(tabBarSource).toContain("transform: translateY(-2px)")
+    expect(tabBarSource).not.toContain("uni.setTabBarBadge")
   })
 
   it('reports a repeated tap on the active tab instead of switching', () => {
@@ -96,8 +99,8 @@ describe('root tab bar', () => {
       'pages/cart/index.vue',
       'pages/discover/index.vue',
       'pages/home/index.vue',
-      'pages/message/index.vue',
       'pages/mine/index.vue',
+      'pages/shop/index.vue',
     ])
   })
 })

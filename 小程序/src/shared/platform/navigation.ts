@@ -1,10 +1,6 @@
-export const ROOT_TAB_PATHS = new Set<string>([
-  '/pages/home/index',
-  '/pages/discover/index',
-  '/pages/message/index',
-  '/pages/cart/index',
-  '/pages/mine/index',
-])
+import { ROOT_TABS } from '@/app-shell/navigation/root-tabs'
+
+export const ROOT_TAB_PATHS = new Set<string>(ROOT_TABS.map(tab => tab.path))
 
 export type SafeNavigateMode = 'switchTab' | 'redirectTo' | 'navigateTo'
 

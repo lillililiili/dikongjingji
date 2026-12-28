@@ -164,14 +164,19 @@ const timeOf = (iso: string | null): number => {
  */
 export function mergeMessageRows(
   notices: MessageItem[],
-  conversations: MessageConversationRow[],
+  conversations: MessageConversationRow[] | null,
   hasMore: boolean,
 ): MessageRow[] {
-  const visibleNotices = notices.filter((item) => item.category !== 'CUSTOMER_SERVICE')
+  // A missing chat page must not hide an unread reply. Replace the notice once its chat loads.
+  const chatIds = new Set(conversations?.map(row => row.conversationId))
+  const visibleNotices = notices.filter(item => {
+    if (item.category !== 'CUSTOMER_SERVICE') return true
+    return conversations !== null && (item.target?.type !== 'CONVERSATION' || !chatIds.has(item.target.id))
+  })
   const oldestNotice = visibleNotices.length ? Math.min(...visibleNotices.map((item) => timeOf(item.occurredAt))) : 0
   const rows: Array<MessageRow & { at: number }> = [
     ...visibleNotices.map((message) => ({ kind: 'notice' as const, key: `n-${message.id}`, message, at: timeOf(message.occurredAt) })),
-    ...conversations
+    ...(conversations ?? [])
       .filter((row) => !hasMore || !visibleNotices.length || timeOf(row.at) >= oldestNotice)
       .map((row) => ({ kind: 'conversation' as const, key: `c-${row.conversationId}`, row, at: timeOf(row.at) })),
   ]

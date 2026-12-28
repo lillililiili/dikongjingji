@@ -1,3 +1,4 @@
+import { MESSAGE_CENTER_PATH, SHOP_ROOT_PATH } from '@/app-shell/navigation/root-tabs'
 import type { InspectionOrderFilter } from '../domain/service-flow/order-center'
 
 export const INSPECTION_PORTAL_PATH = '/pages/service/inspection/index'
@@ -18,7 +19,6 @@ export const INSPECTION_ORDER_CENTER_PATH = '/subpkg/mine/inspection-orders'
 // S4-1 (board OrderService): one service order, its payment nodes and where it stands.
 export const INSPECTION_ORDER_PATH = '/subpkg/mine/inspection-order'
 export const MINE_TAB_PATH = '/pages/mine/index'
-export const MESSAGE_TAB_PATH = '/pages/message/index'
 
 const INSPECTION_ORDER_RETURN_STAGES: readonly InspectionOrderFilter[] = [
   'ALL',
@@ -94,7 +94,8 @@ const INSPECTION_PROTECTED_RETURN_KEYS: Record<
   },
   // The two root tabs that offer a login themselves. They take no parameters.
   [MINE_TAB_PATH]: { allowed: [] },
-  [MESSAGE_TAB_PATH]: { allowed: [] },
+  [MESSAGE_CENTER_PATH]: { allowed: [] },
+  [SHOP_ROOT_PATH]: { allowed: [] },
   // Activity sign-up pages (features/activity/navigation/activity-routes.ts). The paths are
   // repeated here so this module does not import another feature; activity-routes.test.ts
   // checks that every one of them survives normalizeInspectionReturnUrl.
@@ -221,7 +222,7 @@ export function isRootTabReturnUrl(returnUrl: string): boolean {
   return returnUrl === '/pages/home/index'
     || returnUrl === '/pages/cart/index'
     || returnUrl === MINE_TAB_PATH
-    || returnUrl === MESSAGE_TAB_PATH
+    || returnUrl === SHOP_ROOT_PATH
 }
 
 export function buildInspectionLoginUrl(returnUrl: string): string {

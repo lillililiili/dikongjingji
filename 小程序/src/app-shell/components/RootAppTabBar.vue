@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onShow } from '@dcloudio/uni-app'
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 
 import {
   ROOT_TABS,
@@ -14,10 +14,14 @@ import {
   useRootTabBadgeStore,
 } from '@/app-shell/state/root-tab-badges'
 import { reportPushDevice } from '@/features/message/application/push-registration-client'
+import MessageEntry from './MessageEntry.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import type { LineIconName } from '@/shared/ui/line-icons'
 
 const props = defineProps<{
+  messageHidden?: boolean
+  scrolling?: boolean
+  backTopVisible?: boolean
   active: RootTabCode
   badgeCounts?: Partial<Record<RootTabCode, number>>
   newContentTabs?: readonly RootTabCode[]
@@ -31,7 +35,7 @@ const emit = defineEmits<{
 const TAB_ICONS: Record<RootTabCode, LineIconName> = {
   HOME: 'tabHome',
   DISCOVER: 'tabDiscover',
-  MESSAGE: 'tabMessage',
+  SHOP: 'store',
   CART: 'tabCart',
   MINE: 'tabMine',
 }
@@ -39,52 +43,20 @@ const ACTIVE_TAB_COLOR = '#ff6a00'
 const INACTIVE_TAB_COLOR = '#738096'
 
 const badgeStore = useRootTabBadgeStore()
-// The message tab's number comes from the server; a page may still pass its own counts.
+// Message unread counts now belong to MessageEntry, never to the shop tab.
 const badgeCounts = computed<Partial<Record<RootTabCode, number>>>(() => ({
-  MESSAGE: badgeStore.messageUnread,
   CART: badgeStore.cartCount,
   ...props.badgeCounts,
 }))
 
-const useNativeMpTabBar = (() => {
-  let active = false
-  // #ifdef MP-WEIXIN
-  active = true
-  // #endif
-  return active
-})()
-
-function syncNativeTabBadges(): void {
-  if (!useNativeMpTabBar || typeof uni === 'undefined') return
-  const entries: Array<[number, RootTabCode]> = [
-    [2, 'MESSAGE'],
-    [3, 'CART'],
-  ]
-  for (const [index, code] of entries) {
-    const text = formatRootTabBadge(badgeCounts.value[code])
-    if (text && typeof uni.setTabBarBadge === 'function') {
-      uni.setTabBarBadge({ index, text, fail: () => undefined })
-    } else if (!text && typeof uni.removeTabBarBadge === 'function') {
-      uni.removeTabBarBadge({ index, fail: () => undefined })
-    }
-  }
-}
-
-if (useNativeMpTabBar) {
-  watch(badgeCounts, syncNativeTabBadges, { deep: true, immediate: true })
-}
-
-// uni.switchTab only targets pages listed in the native tab bar, so it is hidden rather than removed on App/H5.
 onShow(() => {
   // #ifndef MP-WEIXIN
   uni.hideTabBar({ animation: false, fail: () => undefined })
   // #endif
   // Every root page shows this bar, so the unread number is read again whenever one is shown.
   void refreshMessageUnread()
-  void refreshCartCount()
-  // #ifdef MP-WEIXIN
-  syncNativeTabBadges()
-  // #endif
+  // The visible cart already publishes the authoritative count from its item request.
+  if (props.active !== 'CART') void refreshCartCount()
   // #ifndef MP-WEIXIN
   // S5-9: after signing in the person lands on a root page; the device is reported once per account.
   reportPushDevice()
@@ -114,18 +86,23 @@ function openTab(tab: RootTabDefinition): void {
 </script>
 
 <template>
-  <view v-if="!useNativeMpTabBar" class="root-tab-bar">
+  <MessageEntry v-if="active !== 'MINE'" floating :hidden-by-page="messageHidden"
+    :scrolling="scrolling" :back-top-visible="backTopVisible" :checkout="active === 'CART'" />
+  <view class="root-tab-bar">
     <button
       v-for="tab in ROOT_TABS"
       :key="tab.code"
       class="root-tab-bar__item"
-      :class="{ 'root-tab-bar__item--active': tab.code === active }"
+      :class="{ 'root-tab-bar__item--active': tab.code === active, 'root-tab-bar__item--shop': tab.code === 'SHOP' }"
       :data-testid="`root-tab-${tab.code.toLowerCase()}`"
       :aria-label="tab.label"
       @click="openTab(tab)"
     >
       <view class="root-tab-bar__icon">
-        <LineIcon :name="TAB_ICONS[tab.code]" :size="24" :color="iconColor(tab.code)" />
+        <view v-if="tab.code === 'SHOP'" class="shop-disc">
+          <LineIcon :size="29" :stroke-width="1.55" color="#fff" d="M4 7h16l1 14H3L4 7ZM8 8V6a4 4 0 0 1 8 0v2M8 12l4 3 4-3" />
+        </view>
+        <LineIcon v-else :name="TAB_ICONS[tab.code]" :size="24" :color="iconColor(tab.code)" />
       </view>
       <text class="root-tab-bar__label">{{ tab.label }}</text>
       <text v-if="badgeLabel(tab.code)" class="root-tab-bar__badge">
@@ -147,9 +124,9 @@ function openTab(tab: RootTabDefinition): void {
   grid-template-columns: repeat(5, minmax(0, 1fr));
   height: calc(60px + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
-  border-top: 1px solid #e7ecf4;
-  background: rgba(255, 255, 255, 0.98);
-  box-shadow: 0 -5px 22px rgba(38, 59, 98, 0.06);
+  border-top: 1px solid #eff1f3;
+  background: #fff;
+  box-shadow: 0 -2px 15px rgba(35,42,55,.043);
   box-sizing: border-box;
 }
 
@@ -199,6 +176,24 @@ function openTab(tab: RootTabDefinition): void {
 .root-tab-bar__item--active .root-tab-bar__label {
   font-weight: 500;
 }
+
+.root-tab-bar__item--shop { overflow: visible; }
+.root-tab-bar__item--shop .root-tab-bar__label { font-weight: 700; }
+.root-tab-bar__item--shop .root-tab-bar__icon {
+  height: 24px; align-items: flex-end; overflow: visible; filter: none;
+}
+.shop-disc {
+  display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: 48px; height: 48px; border: 4px solid white; border-radius: 50%; margin-bottom: -2px;
+  background: linear-gradient(155deg, #ff9640, #ff5900 68%);
+  box-shadow: 0 4px 12px rgba(255,99,0,.18) inset, 0 -4px 12px rgba(29,37,52,.063);
+  transition: transform .2s, box-shadow .2s;
+}
+.root-tab-bar__item--active .shop-disc {
+  background: #e94b00; transform: translateY(-2px); box-shadow: 0 3px 12px rgba(255,99,0,.32);
+  animation: shop-lift .2s ease-out;
+}
+@keyframes shop-lift { from { transform: translateY(0); } to { transform: translateY(-2px); } }
 
 .root-tab-bar__badge {
   position: absolute;

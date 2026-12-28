@@ -206,17 +206,21 @@ watch(() => props.slides.length, (slideCount) => {
         </button>
       </swiper-item>
     </swiper>
+    <view v-if="hasSeveralSlides" class="home-carousel__pips">
+      <button v-for="(slide, index) in slides" :key="slide.id" class="home-carousel__pip"
+        :class="{ 'home-carousel__pip--current': index === currentIndex }"
+        :aria-label="'第' + (index + 1) + '张'" @tap="currentIndex = index" />
+    </view>
   </view>
 </template>
 
 <style src="@packages/home-carousel/banner.css"></style>
-
 <style scoped>
 .home-carousel {
   overflow: hidden;
-  border-radius: 22px;
-  background: #edf4ff;
-  box-shadow: 0 7px 22px rgba(48, 74, 117, 0.07);
+  position: relative;
+  border-radius: 18px;
+  background: #132438;
 }
 
 .home-carousel__slide::after {
@@ -225,7 +229,17 @@ watch(() => props.slides.length, (slideCount) => {
 }
 
 .home-carousel__swiper {
-  height: clamp(188px, 52vw, 228px);
+  height: clamp(165px, 49vw, 274px);
 }
 
+.home-carousel__pips {
+  position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%); display: flex; align-items: center;
+}
+.home-carousel__pip { padding: 8px 2px; margin: 0; background: transparent; }
+.home-carousel__pip::after { border: 0; }
+.home-carousel__pip::before {
+  content: ""; display: block; width: 4px; height: 4px; border-radius: 4px;
+  background: rgba(255,255,255,.51); transition: width .25s;
+}
+.home-carousel__pip--current::before { background: #fff; width: 15px; }
 </style>

@@ -173,6 +173,8 @@ describe('one list of notifications and conversations', () => {
       occurredAt: '2026-11-17T10:00:00Z',
       read: false,
     }
+    expect(mergeMessageRows([replyNotice], null, false)).toEqual([])
+    expect(mergeMessageRows([replyNotice], [], false).map(r => r.key)).toEqual(['n-reply-1'])
     const rows = mergeMessageRows(
       [replyNotice, notice('a', '2026-11-17T03:00:00Z')],
       [conversation('c', '2026-11-17T13:30:00Z')],

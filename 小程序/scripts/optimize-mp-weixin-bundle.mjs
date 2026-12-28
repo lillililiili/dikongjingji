@@ -410,13 +410,20 @@ function rewriteFileForPackage(oldRel, newRel, targetPkg, raw, fileSet, subOnlyF
   return null
 }
 
+// WeChat loads this entry implicitly when tabBar.custom is enabled.
+function mainEntries(appJson) {
+  const entries = ['app', ...(appJson.pages || [])]
+  if (appJson.tabBar?.custom) entries.push('custom-tab-bar/index')
+  return entries
+}
+
 function relocateSubpackageExclusiveFiles(outDir, appJson) {
   const allFiles = walkFiles(outDir).filter((f) => !f.startsWith('static/'))
   const fileSet = new Set(allFiles)
   const subRoots = appJson.subPackages.map((sp) => sp.root)
 
   const buckets = new Map()
-  buckets.set('MAIN', ['app', ...appJson.pages])
+  buckets.set('MAIN', mainEntries(appJson))
   for (const sp of appJson.subPackages) {
     buckets.set(
       sp.root,
@@ -565,6 +572,12 @@ export function verifyMpWeixinBundle(outDir, options = {}) {
   const allFiles = walkFiles(outDir)
   const fileSet = new Set(allFiles)
   const errors = []
+  if (appJson.tabBar?.custom) {
+    for (const ext of ['js', 'json', 'wxml']) {
+      const file = 'custom-tab-bar/index.' + ext
+      if (!fileSet.has(file)) errors.push('Missing custom tab bar component: ' + file)
+    }
+  }
   const missingStaticWarnings = new Set()
 
   for (const rel of allFiles) {
@@ -671,7 +684,7 @@ export function verifyMpWeixinBundle(outDir, options = {}) {
   // Code Quality gates (aligned with WeChat DevTools Code Quality panel)
   const codeFiles = allFiles.filter((f) => !f.startsWith('static/'))
   const codeFileSet = new Set(codeFiles)
-  const mainReach = collectReachableFiles(outDir, codeFileSet, ['app', ...(appJson.pages || [])])
+  const mainReach = collectReachableFiles(outDir, codeFileSet, mainEntries(appJson))
   const allReach = new Set(mainReach)
   for (const sp of subPackages) {
     const root = toPosix(sp.root).replace(/^\/|\/$/g, '')

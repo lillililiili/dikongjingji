@@ -26,7 +26,7 @@ export const BROWSE_HISTORY_KIND_LABELS: Record<BrowseHistoryKind, string> = {
   ACTIVITY: '活动',
   VENUE: '场馆',
   COURSE: '课程',
-  ARTICLE: '知识',
+  ARTICLE: '资讯',
   VIDEO: '视频',
 }
 

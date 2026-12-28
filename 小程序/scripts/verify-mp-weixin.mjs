@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname } from 'node:path'
@@ -10,17 +10,40 @@ const scriptDir = dirname(fileURLToPath(import.meta.url))
 const defaultDistDir = resolve(scriptDir, '..', 'dist', 'build', 'mp-weixin')
 
 const STRICT_COMPONENT_WXSS = [
+  'features/content/presentation/discover/ContentDiscoverPage.wxss',
+  'features/content/presentation/discover/DiscoverVideoCard.wxss',
+  'features/inspection/presentation/platform/mine/PlatformMinePage.wxss',
+  'features/mall/presentation/cart/MallCartPage.wxss',
   'shared/city/presentation/CitySelectionSheet.wxss',
   'features/platform/presentation/closed/CityClosedPanel.wxss',
   'features/platform/presentation/service/PlatformServiceChannelContent.wxss',
   'features/platform/presentation/service/PlatformServiceChannel.wxss',
   'features/course/presentation/channel/CourseChannelList.wxss',
   'features/recommend/presentation/HomeProductShelves.wxss',
+  'features/recommend/presentation/ShopCarousel.wxss',
+  'features/recommend/presentation/HomeShortcuts.wxss',
+  'features/recommend/presentation/IndustryNews.wxss',
+  'app-shell/components/MessageEntry.wxss',
   'app-shell/components/HomeCarousel.wxss',
   'features/inspection/presentation/platform/home/PlatformHomePage.wxss',
   'features/activity/presentation/channel/ActivityChannel.wxss',
   'features/experience/presentation/channel/VenueChannel.wxss',
   'app-shell/components/HomeHeader.wxss',
+  'app-shell/components/RootAppTabBar.wxss',
+  'features/message/presentation/MessageCenterPage.wxss',
+  'features/recommend/presentation/HomeProductCard.wxss',
+  'features/recommend/presentation/ShopScenes.wxss',
+  'features/content/presentation/discover/DiscoverCount.wxss',
+  'features/favorite/presentation/CompareCheck.wxss',
+  'features/proservice/presentation/shared/ProServiceCard.wxss',
+  'features/activity/presentation/detail/ActivityDetailPage.wxss',
+  'features/activity/presentation/enroll/ActivityEnrollPage.wxss',
+  'features/experience/presentation/venue/VenueDetailPage.wxss',
+  'features/experience/presentation/book/VenueBookPage.wxss',
+  'features/mall/presentation/product/MallProductPage.wxss',
+  'features/mall/presentation/checkout/MallCheckoutPage.wxss',
+  'features/inspection/presentation/detail/pages/InspectionServiceDetailPage.wxss',
+  'features/inspection/presentation/detail/components/ServiceDetailHeader.wxss',
 ]
 
 function findDisallowedComponentSelectors(wxssText) {
@@ -45,7 +68,11 @@ function findDisallowedComponentSelectors(wxssText) {
       for (const part of header.split(',')) {
         const s = part.trim()
         if (!s || s === 'from' || s === 'to' || /^\d+(\.\d+)?%$/.test(s)) continue
-        if (/\[[^\]]+\]/.test(s) || /(^|[\s>+~])#[a-zA-Z_-]/.test(s) || /(^|[\s>+~])[a-zA-Z][a-zA-Z0-9-]*/.test(s)) {
+        if (
+          /\[[^\]]+\]/.test(s) ||
+          /(^|[\s>+~])(#|\*|[a-zA-Z])/.test(s) ||
+          /:(?:not|nth-(?:last-)?(?:child|of-type)|(?:first|last|only)-(?:child|of-type))\b/.test(s)
+        ) {
           violations.push(s)
         }
       }
@@ -98,17 +125,28 @@ const distDir = resolve(process.argv[2] || defaultDistDir)
 verifyMpWeixinBundle(distDir, { checkBudgets: true })
 
 const selectorErrors = []
-for (const rel of STRICT_COMPONENT_WXSS) {
-  const file = join(distDir, rel)
-  if (!existsSync(file)) continue
+const wxssFiles = collectWxss(distDir)
+const required = new Set(STRICT_COMPONENT_WXSS)
+const checked = new Set()
+let checkedFiles = 0
+for (const file of wxssFiles) {
+  const rel = relative(distDir, file).split(sep).join('/')
+  // The optimizer can put a component in several packages. Check every physical copy.
+  const component = rel.replace(/^.*\/_sub\//, '')
+  if (!required.has(component)) continue
+  checked.add(component)
+  checkedFiles++
   const violations = findDisallowedComponentSelectors(readFileSync(file, 'utf8'))
   if (violations.length > 0) {
     selectorErrors.push({ rel, violations })
   }
 }
 console.log(
-  `[verify:mp-weixin] Strict component WXSS selector check (${STRICT_COMPONENT_WXSS.length} files): ${selectorErrors.length} file(s) with violations.`,
+  `[verify:mp-weixin] Strict component WXSS selector check (${checked.size}/${required.size} components, ${checkedFiles} files): ${selectorErrors.length} file(s) with violations.`,
 )
+for (const component of required) {
+  if (!checked.has(component)) selectorErrors.push({ rel: component, violations: ['missing compiled component stylesheet'] })
+}
 if (selectorErrors.length > 0) {
   for (const e of selectorErrors) {
     console.error(`  FAIL ${e.rel}: ${e.violations.slice(0, 5).join(', ')}`)
@@ -122,7 +160,6 @@ if (!wcsc) {
   process.exit(0)
 }
 
-const wxssFiles = collectWxss(distDir)
 const failed = []
 for (const file of wxssFiles) {
   const res = spawnSync(wcsc, ['-lc', file], { encoding: 'utf8' })

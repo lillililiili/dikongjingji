@@ -3,7 +3,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import { noticeLinkDestination } from '@/app-shell/navigation/notice-link-destination'
-import { ROOT_TABS } from '@/app-shell/navigation/root-tabs'
+import { MESSAGE_CENTER_PATH as MESSAGE_PATH } from '@/app-shell/navigation/root-tabs'
 import { SYSTEM_NOTICE_PREVIEW_ENABLED } from '@/features/message/application/notice-preview'
 import { notificationExtrasApi } from '@/features/message/data/notification-extras-api-client'
 import type { SystemNoticeLink } from '@/features/message/domain/system-notice'
@@ -13,7 +13,6 @@ import type { NoticeDetailState } from '@/features/message/presentation/notice-f
 import { buildSupportOpenUrl } from '@/features/support/navigation/support-routes'
 import SupportUnavailable from '@/features/support/presentation/shared/SupportUnavailable.vue'
 
-const MESSAGE_PATH = ROOT_TABS.find((tab) => tab.code === 'MESSAGE')?.path ?? '/pages/message/index'
 
 // Readable without signing in: an announcement carries no personal data, and 协议与规则 opens it before
 // an account exists. Only the id comes in the link; the notice is read from the server.
@@ -44,7 +43,7 @@ onLoad((query) => {
 
 function goBack(): void {
   if (getCurrentPages().length > 1) uni.navigateBack()
-  else uni.switchTab({ url: MESSAGE_PATH })
+  else uni.redirectTo({ url: MESSAGE_PATH })
 }
 
 function open(link: SystemNoticeLink): void {

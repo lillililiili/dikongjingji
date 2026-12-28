@@ -98,7 +98,7 @@ describe('message center', () => {
   it('appends the next page without repeating a notification', async () => {
     const loadPage = vi.fn(async (_token: string, page: number): Promise<MessagePage> => (page === 1
       ? { hasMore: true, unreadCount: 2, items: [item('a'), item('b')] }
-      : { hasMore: false, unreadCount: 2, items: [item('b'), item('c')] }))
+      : { hasMore: false, unreadCount: 2, items: [item('b'), item('c'), item('c')] }))
     const { center, state } = setup({ loadPage })
 
     await center.load()
@@ -233,6 +233,21 @@ describe('message center', () => {
     await refresh
     expect(state()).toMatchObject({ unreadCount: 0, items: [{ read: true }] })
     expect(loadPage).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps an acknowledged read when an overlapping refresh fails', async () => {
+    let reject!: (error: Error) => void
+    const loadPage = vi.fn<Parameters<MessageApi['loadPage']>, Promise<MessagePage>>()
+      .mockResolvedValueOnce({ hasMore: false, unreadCount: 1, items: [item('a')] })
+      .mockImplementationOnce(() => new Promise((_, fail) => { reject = fail }))
+    const { center, state, unread } = setup({ loadPage })
+    await center.load()
+    const refresh = center.load(true)
+    await center.markRead('a')
+    reject(new Error('offline'))
+    await expect(refresh).rejects.toThrow('offline')
+    expect(state()).toMatchObject({ unreadCount: 0, items: [{ read: true }] })
+    expect(unread.at(-1)).toBe(0)
   })
 
   it('goes back to the guest state after signing out', async () => {

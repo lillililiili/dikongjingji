@@ -2,6 +2,9 @@ export interface RuntimeWindowInfo {
   statusBarHeight?: number
   windowWidth?: number
   windowHeight?: number
+  screenHeight?: number
+  safeArea?: { bottom: number }
+  safeAreaInsets?: { bottom?: number }
 }
 
 export interface RuntimeDeviceInfo {

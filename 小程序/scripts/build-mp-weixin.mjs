@@ -15,7 +15,8 @@ import { verifyMpWeixinBundle } from './optimize-mp-weixin-bundle.mjs'
 
 const scriptDir = dirname(fileURLToPath(import.meta.url))
 const projectRoot = resolve(scriptDir, '..')
-const stageDir = join(projectRoot, 'dist', 'build', '.mp-weixin-stage')
+// Concurrent builds must not prune or relocate another compiler's staging files.
+const stageDir = join(projectRoot, 'dist', 'build', '.mp-weixin-stage-' + process.pid)
 const targetDir = join(projectRoot, 'dist', 'build', 'mp-weixin')
 
 const PRESERVED_TARGET_FILES = new Set(['project.private.config.json'])

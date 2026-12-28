@@ -26,6 +26,8 @@ import {
 
 const props = withDefaults(defineProps<{
   state: MessageCenterState
+  markingAll?: boolean
+  conversationUnread?: number
   // null leaves conversations out (public builds, guests).
   conversations?: MessageConversationRow[] | null
   conversationLoading?: boolean
@@ -37,6 +39,7 @@ const props = withDefaults(defineProps<{
 }>(), { conversations: null, squares: () => ['SERVICE_PROGRESS'] })
 
 const emit = defineEmits<{
+  back: []
   login: []
   retry: []
   retryConversations: []
@@ -64,7 +67,8 @@ function pick(square: MessageSquare): void {
 const ready = computed(() => (props.state.kind === 'ready' ? props.state : null))
 const chatPage = computed(() => filter.value ? null : props.conversationPagination)
 const hasMore = computed(() => ready.value?.hasMore || chatPage.value?.hasMore)
-const hasUnreadConversations = computed(() => (props.conversations ?? []).some((row) => row.unreadCount > 0))
+const hasUnreadConversations = computed(() => (props.conversationUnread ?? 0) > 0
+  || (props.conversations ?? []).some((row) => row.unreadCount > 0))
 const canMarkAllRead = computed(() => Boolean(ready.value && (ready.value.unreadCount > 0 || hasUnreadConversations.value)))
 const unreadOf = (square: MessageSquare): number => {
   const current = ready.value
@@ -75,7 +79,7 @@ const rows = computed(() => {
   if (!current) return []
   const active = filter.value
   const notices = active ? current.items.filter((item) => item.category === active) : current.items
-  return mergeMessageRows(notices, active ? [] : props.conversations ?? [], current.hasMore)
+  return mergeMessageRows(notices, active ? null : props.conversations, current.hasMore)
 })
 const empty = computed(() => emptyCopy(filter.value, shownSquares.value))
 const signedOut = computed(() => props.state.kind === 'guest' || props.state.kind === 'expired')
@@ -85,11 +89,16 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
   <view class="message-center" data-testid="message-page">
     <view class="message-center__head" :style="messageHeadStyle" data-testid="message-head">
       <view class="message-center__header" :style="messageHeaderStyle">
-        <text class="message-center__title">消息</text>
+        <button class="message-center__back message-center__button" aria-label="返回" @click="emit('back')">
+          <LineIcon name="back" :size="22" color="#202c42" />
+        </button>
+        <text class="message-center__title">消息中心</text>
         <button
           v-if="canMarkAllRead"
-          class="message-center__read-all"
+          class="message-center__read-all message-center__button"
           data-testid="message-read-all"
+          :disabled="markingAll"
+          :loading="markingAll"
           @click="emit('markAllRead')"
         >
           <LineIcon :d="ICONS.check" :size="18" color="#536178" />
@@ -100,7 +109,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
         <button
           v-for="square in shownSquares"
           :key="square"
-          class="message-center__cat"
+          class="message-center__cat message-center__button"
           :data-testid="MESSAGE_SQUARES[square].testId"
           :aria-pressed="filter === square"
           @click="pick(square)"
@@ -119,7 +128,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
         </button>
         <button
           v-if="conversations"
-          class="message-center__cat"
+          class="message-center__cat message-center__button"
           data-testid="message-contact-platform"
           @click="emit('contactPlatform')"
         >
@@ -133,7 +142,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
 
     <view v-if="conversationError && ready && !filter" class="message-center__state" role="status">
       <text class="message-center__state-title">客服会话加载失败</text>
-      <button class="message-center__state-action" data-testid="conversation-retry" @click="emit('retryConversations')">重新加载会话</button>
+      <button class="message-center__state-action message-center__button" data-testid="conversation-retry" @click="emit('retryConversations')">重新加载会话</button>
     </view>
 
     <!-- Signed out (board MineGuest, frame 消息): one centred prompt. -->
@@ -143,7 +152,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
       </view>
       <text class="message-center__blank-title">登录后查看消息</text>
       <text class="message-center__blank-copy">订单进度、服务通知和客服回复都在这里</text>
-      <button class="message-center__blank-action" data-testid="message-login" @click="emit('login')">
+      <button class="message-center__blank-action message-center__button" data-testid="message-login" @click="emit('login')">
         登录 / 注册
       </button>
     </view>
@@ -154,7 +163,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
       </view>
       <text class="message-center__blank-title">登录已过期</text>
       <text class="message-center__blank-copy">重新登录后可以继续查看消息</text>
-      <button class="message-center__blank-action" data-testid="message-login" @click="emit('login')">
+      <button class="message-center__blank-action message-center__button" data-testid="message-login" @click="emit('login')">
         重新登录
       </button>
     </view>
@@ -165,7 +174,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
 
     <view v-else-if="state.kind === 'error'" class="message-center__state" data-testid="message-error">
       <text class="message-center__state-title">消息加载失败，请稍后重试</text>
-      <button class="message-center__state-action" data-testid="message-retry" @click="emit('retry')">
+      <button class="message-center__state-action message-center__button" data-testid="message-retry" @click="emit('retry')">
         重新加载
       </button>
     </view>
@@ -177,10 +186,11 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
 
     <template v-else>
       <view class="message-center__list" data-testid="message-list">
-        <template v-for="entry in rows" :key="entry.key">
+        <template v-for="(entry, index) in rows" :key="entry.key">
           <button
             v-if="entry.kind === 'notice'"
-            class="message-center__item"
+            class="message-center__item message-center__button"
+            :class="{ 'message-center__item--last': index === rows.length - 1 }"
             data-kind="notice"
             :data-testid="`message-${entry.message.id}`"
             :data-read="entry.message.read"
@@ -211,7 +221,8 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
           <!-- 客服 conversations sit in the same list by the time of their last message. -->
           <button
             v-else
-            class="message-center__item"
+            class="message-center__item message-center__button"
+            :class="{ 'message-center__item--last': index === rows.length - 1 }"
             data-kind="conversation"
             :data-testid="`conversation-${entry.row.conversationId}`"
             :data-unread="entry.row.unreadCount"
@@ -238,7 +249,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
         <text v-if="state.loadingMore || chatPage?.loadingMore">正在加载…</text>
         <button
           v-else-if="state.loadMoreFailed || chatPage?.loadMoreFailed"
-          class="message-center__more-action"
+          class="message-center__more-action message-center__button"
           data-testid="message-more-retry"
           @click="emit('loadMore')"
         >
@@ -246,7 +257,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
         </button>
         <button
           v-else-if="hasMore"
-          class="message-center__more-action"
+          class="message-center__more-action message-center__button"
           data-testid="message-more-action"
           @click="emit('loadMore')"
         >
@@ -262,13 +273,13 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
 /* Sizes and colours follow the 2026-11-14 prototype board Messages (390 wide). */
 .message-center {
   min-height: 100vh;
-  padding-bottom: var(--app-root-tabbar-content-offset);
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
   color: #202c42;
   background: #f5f7fc;
   box-sizing: border-box;
 }
 
-button {
+.message-center__button {
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -278,7 +289,7 @@ button {
   text-align: left;
 }
 
-button::after {
+.message-center__button::after {
   border: 0;
 }
 
@@ -396,7 +407,13 @@ button::after {
   text-align: center;
 }
 
+.message-center__back {
+  display: flex; align-items: center; justify-content: center;
+  flex: none; min-height: 44px; padding: 10px 10px 10px 0; margin: 0; background: transparent;
+}
+.message-center__back::after { border: 0; }
 .message-center__title {
+  white-space: nowrap;
   font-size: 22px;
   font-weight: 700;
   line-height: 44px;
@@ -411,6 +428,10 @@ button::after {
   gap: 4px;
   color: #536178;
   font-size: 14px;
+}
+
+@media (max-width: 374px) {
+  .message-center__read-all { padding: 0; gap: 2px; font-size: 12px; }
 }
 
 .message-center__list {
@@ -432,7 +453,7 @@ button::after {
   line-height: normal;
 }
 
-.message-center__item:last-child {
+.message-center__item--last {
   border-bottom-color: transparent;
 }
 

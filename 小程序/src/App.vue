@@ -46,9 +46,6 @@ page {
   /* 16px, as on every board of the 2026-11-14 prototype. */
   --app-page-horizontal-gutter: 16px;
   --app-root-tabbar-content-offset: calc(76px + env(safe-area-inset-bottom));
-  /* #ifdef MP-WEIXIN */
-  --app-root-tabbar-content-offset: 16px;
-  /* #endif */
   --app-action-orange-start: #d04700;
   --app-action-orange-end: #c53f00;
   --app-secondary-text: #66707c;

@@ -4,7 +4,8 @@ import { ref } from 'vue'
 
 import { refreshMessageUnread } from '@/app-shell/state/root-tab-badges'
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
-import { MESSAGE_TAB_PATH, buildInspectionLoginUrl } from '@/features/inspection/navigation/inspection-routes'
+import { MESSAGE_CENTER_PATH } from '@/app-shell/navigation/root-tabs'
+import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspection-routes'
 import { buildProviderPageUrl } from '@/features/proservice/navigation/proservice-routes'
 import { createChatSession, type ChatState } from '@/features/support/application/chat-session'
 import { createSupportKey } from '@/features/support/application/chat-view'
@@ -68,7 +69,7 @@ function cityCode(): string | null {
 
 function currentUrl(): string {
   const value = query.value
-  if (!value) return MESSAGE_TAB_PATH
+  if (!value) return MESSAGE_CENTER_PATH
   return value.target
     ? buildSupportOpenUrl(value.target, value.card)
     : buildSupportChatUrl(value.conversationId, value.card)
@@ -122,7 +123,7 @@ function goBack(): void {
     uni.navigateBack()
     return
   }
-  uni.reLaunch({ url: MESSAGE_TAB_PATH })
+  uni.reLaunch({ url: MESSAGE_CENTER_PATH })
 }
 
 function openCard(card: SupportCard): void {

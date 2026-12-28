@@ -141,7 +141,9 @@ export function createMessageCenter(options: MessageCenterOptions) {
           const older = await options.api.loadPage(token, pageNumber, MESSAGE_PAGE_SIZE, source.scope)
           if (requested !== revision) return
           if (source.key !== inbox().key || readsAtStart !== readVersion) return center.load(keepVisiblePages)
-          for (const item of older.items) messages.set(item.id, item)
+          for (const item of older.items) {
+            if (!messages.has(item.id)) messages.set(item.id, item)
+          }
           hasMore = older.hasMore
         }
         nextPage = pageNumber
@@ -157,7 +159,9 @@ export function createMessageCenter(options: MessageCenterOptions) {
         if (requested !== revision) return
         if (source.key !== inbox().key) return center.load()
         if (keep && !isRejectedLogin(error)) {
-          publish({ ...current, loadingMore: false })
+          // A confirmed read can finish while a background refresh is failing.
+          const latest = ready()
+          if (latest) publish({ ...latest, loadingMore: false })
           throw error
         }
         publish({ kind: isRejectedLogin(error) ? 'expired' : 'error' })
@@ -185,10 +189,13 @@ export function createMessageCenter(options: MessageCenterOptions) {
           return center.loadMore()
         }
         nextPage += 1
-        const known = new Set(latest.items.map((item) => item.id))
+        const merged = new Map(latest.items.map(item => [item.id, item]))
+        for (const item of page.items) {
+          if (!merged.has(item.id)) merged.set(item.id, item)
+        }
         publish({
           ...latest,
-          items: [...latest.items, ...page.items.filter((item) => !known.has(item.id))],
+          items: [...merged.values()],
           unreadCount: page.unreadCount,
           hasMore: page.hasMore,
           loadingMore: false,

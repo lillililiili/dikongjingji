@@ -26,6 +26,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:keyword': [value: string]
+  focusChange: [focused: boolean]
   selectCity: []
   selectChannel: [channel: HomeTabCode]
   search: []
@@ -33,7 +34,7 @@ const emit = defineEmits<{
   openSearch: []
 }>()
 
-const CHANNEL_SCROLL_CONTEXT = 2
+const CHANNEL_SCROLL_CONTEXT = 1
 
 // The boards' solid triangle after the city name (HomeFull.html).
 const CITY_TRIANGLE = 'M6 9l6 6 6-6z'
@@ -146,6 +147,8 @@ function handleKeywordConfirm(event: Event): void {
           :value="keyword"
           :placeholder="searchPlaceholder"
           placeholder-class="home-header__placeholder"
+          @focus="emit('focusChange', true)"
+          @blur="emit('focusChange', false)"
           @input="handleKeywordInput"
           @confirm="handleKeywordConfirm"
         />
@@ -168,7 +171,7 @@ function handleKeywordConfirm(event: Event): void {
   padding: calc(var(--status-bar-height) + 2px) 0 10px;
   flex-direction: column;
   gap: 8px;
-  background: linear-gradient(180deg, #fff0e3 0%, #fff8f2 70%, #f5f7fc 100%);
+  background: #fff;
   box-sizing: border-box;
 }
 
@@ -195,132 +198,55 @@ function handleKeywordConfirm(event: Event): void {
 }
 
 .home-header__channel-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  padding-left: 14px;
-  /* #ifdef MP-WEIXIN */
-  padding-left: 10px;
-  /* #endif */
+  display: flex; align-items: center; padding-left: 16px;
 }
-
 .home-header__city {
-  display: flex;
-  width: auto;
-  height: 44px;
-  /* #ifdef MP-WEIXIN */
-  height: 32px;
-  /* #endif */
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 2px;
-  margin-right: 6px;
-  /* #ifdef MP-WEIXIN */
-  margin-right: 4px;
-  /* #endif */
-  color: #202c42;
-  white-space: nowrap;
+  display: flex; height: 44px; flex: none; align-items: center;
+  gap: 2px; margin-right: 6px; color: #171b22; white-space: nowrap;
 }
-
 .home-header__city-name {
-  flex: 0 0 auto;
-  max-width: 88px;
-  overflow: hidden;
-  font-size: 16px;
-  /* #ifdef MP-WEIXIN */
-  max-width: none;
-  overflow: visible;
-  font-size: 14px;
-  /* #endif */
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: 54px; overflow: hidden; font-size: 15px; font-weight: 600;
+  text-overflow: ellipsis; white-space: nowrap;
 }
-
-.home-header__divider {
-  width: 1px;
-  height: 16px;
-  flex: 0 0 auto;
-  margin-right: 2px;
-  background: #e8d5c4;
-}
-
-.home-header__channels {
-  min-width: 0;
-  flex: 1 1 auto;
-  white-space: nowrap;
-}
-
+.home-header__divider { width: 1px; height: 16px; flex: none; margin-right: 2px; background: #e4e8ed; }
+.home-header__channels { min-width: 0; flex: 1; white-space: nowrap; }
 .home-header__channel-track {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding-right: 4px;
-  /* #ifdef MP-WEIXIN */
-  gap: 0;
-  padding-right: 2px;
-  /* #endif */
+  display: flex; justify-content: space-evenly; align-items: center; width: 100%; box-sizing: border-box;
 }
-
 .home-header__channel {
-  position: relative;
-  display: inline-flex;
-  height: 44px;
-  /* #ifdef MP-WEIXIN */
-  height: 32px;
-  /* #endif */
-  flex: 0 0 auto;
-  align-items: center;
-  padding: 0 9px;
-  /* #ifdef MP-WEIXIN */
-  padding: 0 6px;
-  /* #endif */
-  color: #202c42;
-  font-size: 15px;
-  /* #ifdef MP-WEIXIN */
-  font-size: 14px;
-  /* #endif */
-  font-weight: 400;
-  white-space: nowrap;
+  position: relative; display: inline-flex; height: 44px; flex: none; align-items: center;
+  padding: 0 4px; color: #5d6673; font-size: 15px; font-weight: 400; white-space: nowrap;
 }
-
-.home-header__channel--active {
-  color: #ff6a00;
-  font-size: 18px;
-  /* #ifdef MP-WEIXIN */
-  font-size: 16px;
-  /* #endif */
-  font-weight: 700;
-}
-
+.home-header__channel--active { color: #101721; font-size: 19px; font-weight: 750; }
 .home-header__channel--active::before {
-  position: absolute;
-  bottom: 5px;
-  /* #ifdef MP-WEIXIN */
-  bottom: 0;
-  /* #endif */
-  left: 50%;
-  width: 16px;
-  height: 3px;
-  margin-left: -8px;
-  border-radius: 3px;
-  background: #ff6a00;
-  content: "";
+  position: absolute; bottom: 3px; left: 50%; width: 19px; height: 3px;
+  transform: translateX(-50%); border-radius: 3px; background: #ff6a00; content: "";
 }
-
+@media (max-width: 374px) {
+  .home-header__channel-row { padding-left: 10px; }
+  .home-header__city-name { max-width: 46px; }
+  .home-header__channel { padding: 0 2px; font-size: 14px; }
+  .home-header__channel--active { font-size: 17px; }
+}
+@media (max-width: 349px) {
+  .home-header__city-name { max-width: 32px; }
+  .home-header__channel-row { padding-left: 6px; }
+  .home-header__channel { padding: 0 1px; font-size: 13px; }
+  .home-header__channel--active { font-size: 17px; }
+}
 .home-header__search-row {
   padding: 0 16px;
 }
 
 .home-header__search {
   display: flex;
-  height: 40px;
+  height: 39px;
   align-items: center;
   gap: 8px;
   padding: 0 4px 0 0;
-  border: 1.5px solid #ff6a00;
-  border-radius: 999px;
-  background: #ffffff;
+  border-radius: 12px;
+  background: #f3f5f8;
+  border: 1px solid #edf0f3;
   box-sizing: border-box;
 }
 
@@ -343,7 +269,7 @@ function handleKeywordConfirm(event: Event): void {
 .home-header__scan-divider {
   width: 1px;
   height: 16px;
-  background: #e5ebf3;
+  background: #d6dae0;
 }
 
 .home-header__input {
@@ -363,14 +289,14 @@ function handleKeywordConfirm(event: Event): void {
 
 .home-header__entry-text {
   overflow: hidden;
-  color: #738096;
-  font-size: 14px;
+  color: #79818e;
+  font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .home-header__placeholder {
-  color: #738096;
+  color: #79818e; font-size: 13px;
 }
 
 .home-header__submit {
@@ -379,12 +305,10 @@ function handleKeywordConfirm(event: Event): void {
   height: 32px;
   flex: 0 0 auto;
   align-items: center;
-  padding: 0 16px;
-  border-radius: 999px;
-  color: #ffffff;
-  background: #ff6a00;
+  padding: 0 12px;
+  color: #da5000;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 /* Extends the 32px button to the 44px touch minimum without changing its look. */

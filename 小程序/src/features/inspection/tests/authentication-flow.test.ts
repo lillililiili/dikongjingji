@@ -489,7 +489,7 @@ describe('inspection login route and recovery', () => {
     ).toBe('/pages/home/index')
   })
 
-  it('lets the Mine, Message and Cart tabs be login return targets, without any parameter', async () => {
+  it('lets Mine, Shop, Message and Cart be login return targets, without any parameter', async () => {
     const routes = await import('../navigation/inspection-routes')
 
     expect(routes.normalizeInspectionReturnUrl('/pages/mine/index')).toBe('/pages/mine/index')
@@ -504,7 +504,9 @@ describe('inspection login route and recovery', () => {
 
     expect(routes.isRootTabReturnUrl('/pages/home/index')).toBe(true)
     expect(routes.isRootTabReturnUrl('/pages/mine/index')).toBe(true)
-    expect(routes.isRootTabReturnUrl('/pages/message/index')).toBe(true)
+    expect(routes.isRootTabReturnUrl('/pages/message/index')).toBe(false)
+    expect(routes.isRootTabReturnUrl('/pages/shop/index')).toBe(true)
+    expect(routes.normalizeInspectionReturnUrl('/pages/shop/index')).toBe('/pages/shop/index')
     expect(routes.isRootTabReturnUrl('/pages/cart/index')).toBe(true)
     expect(routes.isRootTabReturnUrl('/subpkg/mine/inspection-orders?stage=ALL')).toBe(false)
     expect(loginPageSource).toContain('isRootTabReturnUrl(target)')

@@ -15,6 +15,13 @@
       }
     },
     {
+      "path": "pages/shop/index",
+      "style": {
+        "navigationBarTitleText": "商城",
+        "navigationStyle": "custom"
+      }
+    },
+    {
       "path": "pages/message/index",
       "style": {
         "navigationBarTitleText": "消息",
@@ -173,7 +180,7 @@
         {
           "path": "write",
           "style": {
-            "navigationBarTitleText": "写知识",
+            "navigationBarTitleText": "写资讯",
             "navigationStyle": "custom"
           }
         },
@@ -930,6 +937,7 @@
     "backgroundColor": "#f7f8fa"
   },
   "tabBar": {
+    "custom": true,
     "color": "#738096",
     "selectedColor": "#ff6a00",
     "borderStyle": "white",
@@ -949,10 +957,10 @@
         "selectedIconPath": "static/icons/mp-tabs/discover-active.png"
       },
       {
-        "pagePath": "pages/message/index",
-        "text": "消息",
-        "iconPath": "static/icons/mp-tabs/message.png",
-        "selectedIconPath": "static/icons/mp-tabs/message-active.png"
+        "pagePath": "pages/shop/index",
+        "text": "商城",
+        "iconPath": "static/icons/mp-tabs/shop.png",
+        "selectedIconPath": "static/icons/mp-tabs/shop-active.png"
       },
       {
         "pagePath": "pages/cart/index",
