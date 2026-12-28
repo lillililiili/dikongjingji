@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { APP_ICON, APP_NAME } from '../../../shared/app-brand'
 import manifestSource from '../../../manifest.json?raw'
+import pilotManifestSource from '../../../../pilot/manifest.json?raw'
 
 interface AppManifest {
   name: string
@@ -26,6 +27,12 @@ describe('app branding', () => {
     expect(manifest.name).toBe('百工智汇')
     expect(manifest.h5?.title).toBe(manifest.name)
     expect(APP_NAME).toBe(manifest.name)
+  })
+
+  it('uses 百工智飞 as the installed pilot app name and H5 title', () => {
+    const pilot = JSON.parse(pilotManifestSource) as AppManifest
+    expect(pilot.name).toBe('百工智飞')
+    expect(pilot.h5?.title).toBe(pilot.name)
   })
 
   it('uses the supplied artwork for Android, iPhone, iPad and the App Store', () => {
