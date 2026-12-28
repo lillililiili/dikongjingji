@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
               <path d="M7 15.2L20.5 8.5L16.2 20.5L13 15.8L7 15.2Z" fill="#ffffff" />
             </svg>
           </span>
-          <strong>百工智汇 · 企业入驻</strong>
+          <strong>人人低空 · 企业入驻</strong>
         </div>
         <router-link to="/login" class="signup-nav__back">
           <el-icon><ArrowLeft /></el-icon>

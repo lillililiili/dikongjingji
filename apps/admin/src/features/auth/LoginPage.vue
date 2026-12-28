@@ -84,17 +84,17 @@ async function submit(): Promise<void> {
             <path d="M11.5 17.6H16.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" />
           </svg>
         </span>
-        <span>百工智汇 · 智能机器人综合服务平台</span>
+        <span>人人低空 · 低空与机器人综合服务平台</span>
       </div>
       <div class="login-visual__caption">
-        <h2>百工智汇运营与机构工作台</h2>
-        <p>面向智能机器人设备、巡检运维、赛事研学与场馆运营的统一业务后台</p>
+        <h2>人人低空运营与机构工作台</h2>
+        <p>面向无人机巡检、低空专业服务、赛事研学与智能装备的统一业务后台</p>
       </div>
     </aside>
 
     <main class="login-workspace">
       <div class="login-box">
-        <h1 class="login__title">百工智汇运营与工作台</h1>
+        <h1 class="login__title">人人低空运营与工作台</h1>
         <p class="login__subtitle">平台运营、平台客服和机构账号登录</p>
 
         <el-alert v-if="error && !session.restoreError && !restoring" class="login__error" type="error" :title="error" :closable="false" show-icon />
@@ -144,7 +144,7 @@ async function submit(): Promise<void> {
       </div>
 
       <footer class="login-copyright">
-        百工智汇 · 智能机器人综合服务平台 · 运营管理后台
+        人人低空 · 低空与机器人综合服务平台 · 运营管理后台
       </footer>
     </main>
   </div>

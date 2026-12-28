@@ -1,7 +1,7 @@
 {
-    "name" : "百工智汇",
+    "name" : "人人低空",
     "appid" : "__UNI__A608B14",
-    "description" : "全国化智能机器人综合服务平台",
+    "description" : "全国化低空与机器人综合服务平台",
     "versionName" : "0.1.6",
     "versionCode" : "106",
     "vueVersion" : "3",
@@ -91,6 +91,6 @@
         }
     },
     "h5" : {
-        "title" : "百工智汇"
+        "title" : "人人低空"
     }
 }

@@ -59,9 +59,10 @@ export function visibleVideoShareChannels(platform: SharePlatform): VideoShareCh
 }
 
 export const SHARE_APP_NAME = APP_NAME
+const RECOGNIZED_SHARE_PREFIXES = [`【${SHARE_APP_NAME}】`, '【百工智汇】'] as const
 
 /**
- * 分享出去的那段话：“【百工智汇】标题 ¥口令¥ 复制这段话打开百工智汇 App 查看”，有公网地址时再带上链接，
+ * 分享出去的那段话：“【人人低空】标题 ¥口令¥ 复制这段话打开人人低空 App 查看”，有公网地址时再带上链接，
  * 没装 App 的人点链接在网页里看。
  */
 export function buildVideoShareText(title: string, code: string, link: string | null): string {
@@ -71,11 +72,11 @@ export function buildVideoShareText(title: string, code: string, link: string | 
 
 const SHARE_CODE_PATTERN = /[¥￥]([A-Za-z0-9]{6,16})[¥￥]$/
 
-/** 只识别本应用的分享文案或单独的口令。标题也可能含有类似口令的文字，取提示语前的那一个。 */
+/** 只识别本应用的分享文案（含历史品牌前缀）或单独的口令。标题也可能含有类似口令的文字，取提示语前的那一个。 */
 export function extractShareCode(text: string | null | undefined): string | null {
   const value = text?.trim()
   if (!value) return null
-  const branded = value.startsWith(`【${SHARE_APP_NAME}】`)
+  const branded = RECOGNIZED_SHARE_PREFIXES.some((prefix) => value.startsWith(prefix))
   const hint = branded ? value.lastIndexOf('复制这段话') : -1
   const match = SHARE_CODE_PATTERN.exec(hint < 0 ? value : value.slice(0, hint).trim())
   if (!match || (!branded && (match.index !== 0 || !/[A-Za-z]/.test(match[1])))) return null

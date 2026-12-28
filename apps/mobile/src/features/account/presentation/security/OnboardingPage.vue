@@ -38,7 +38,7 @@ const gains = [
       <view class="onboarding__brand">
         <image class="onboarding__mark" :src="APP_ICON" mode="aspectFit" aria-hidden="true" />
         <text class="onboarding__name">{{ APP_NAME }}</text>
-        <text class="onboarding__tagline">智能机器人、巡检运维、研学与场馆体验</text>
+        <text class="onboarding__tagline">无人机巡检、低空服务、研学与智能装备</text>
       </view>
       <view class="onboarding__mask" />
       <view v-if="frame === 'privacy'" class="onboarding__dialog" role="dialog" aria-label="隐私同意" data-testid="onboarding-privacy">

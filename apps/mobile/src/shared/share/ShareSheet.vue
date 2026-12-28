@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
+import { APP_NAME } from '@/shared/app-brand'
 import ProductPoster from './ProductPoster.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
@@ -69,7 +70,7 @@ function copy(): void {
         <LineIcon class="share-sheet__note-icon" :d="ICONS.info" :size="16" color="#738096" :stroke-width="2" />
         <view class="share-sheet__note-copy">
           <text class="share-sheet__note-main">链接只带这个{{ target.subject }}的编号和城市，不包含你的个人信息</text>
-          <text v-if="target.subject === '商品'" class="share-sheet__note-sub">海报上的二维码可用百工智汇 App 扫描。</text>
+          <text v-if="target.subject === '商品'" class="share-sheet__note-sub">海报上的二维码可用{{ APP_NAME }} App 扫描。</text>
         </view>
       </view>
       <view class="share-sheet__actions" :class="{ 'share-sheet__actions--product': target.subject === '商品' }">

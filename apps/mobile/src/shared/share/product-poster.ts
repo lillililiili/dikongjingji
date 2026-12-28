@@ -1,5 +1,6 @@
 import qrcode from 'qrcode-generator'
 import { paintQr, promotionPayload } from '../../../../../packages/promotion-qr'
+import { APP_NAME } from '../app-brand'
 import type { ShareTarget } from './share-link'
 
 export const WIDTH = 900
@@ -53,7 +54,7 @@ export function drawPoster(ctx: Surface, target: ShareTarget, subtitle: string |
   const gray = '#53647b'
   rect('#ffffff', 0, 0, WIDTH, height)
   rect(orange, 0, 0, WIDTH, 10)
-  label('百工智汇', 48, 78, 46, ink, true)
+  label(APP_NAME, 48, 78, 46, ink, true)
   rect(orange, 258, 38, 6, 44)
   label('商品分享', 290, 74, 32, gray)
   if (target.productMode) label(target.productMode, 782, 74, 32, orange, true)
@@ -70,7 +71,7 @@ export function drawPoster(ctx: Surface, target: ShareTarget, subtitle: string |
   if (subtitle) label(subtitle, 48, top + 101 + title.length * 66, 44, '#da5000', true)
   rect('#e3e8ef', 48, top + 274, 804, 2)
   if (target.owner) label(posterLines(target.owner, 15)[0] || '', 48, top + 350, 31, gray, false, 462)
-  label('打开百工智汇 App', 48, top + 425, 40, ink, true, 472)
+  label(`打开${APP_NAME} App`, 48, top + 425, 40, ink, true, 472)
   label('首页扫一扫查看商品', 48, top + 483, 36, ink)
   label('价格及供给以商品页为准', 48, top + 549, 27, gray)
   ctx.fillStyle = '#101827'

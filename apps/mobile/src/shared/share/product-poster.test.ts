@@ -34,7 +34,9 @@ describe('商品海报', () => {
     expect(drawPoster(ctx, target, target.subtitle)).toBeLessThan(HEIGHT)
     expect(drawPoster(ctx, target, target.subtitle, { draw, width: 600, height: 600 })).toBe(HEIGHT)
     expect(draw).toHaveBeenCalledWith(48, 112, 804, 804)
-    expect(ctx.fillText.mock.calls.map(call => call[0])).toContain(target.title)
+    expect(ctx.fillText.mock.calls.map(call => call[0])).toEqual(
+      expect.arrayContaining(['人人低空', '打开人人低空 App', target.title]),
+    )
     expect(() => drawPoster(ctx, { ...target, path: target.path + '&token=abc' }, null)).toThrow()
   })
 })

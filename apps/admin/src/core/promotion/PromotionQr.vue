@@ -106,7 +106,7 @@ onBeforeUnmount(reset)
       </div>
       <template v-else-if="png">
         <img class="qr" :src="png" :alt="target.name + '的' + subject + '二维码'" data-testid="promotion-image" />
-        <div class="muted">用百工智汇 App 首页「扫一扫」{{ target.kind === 'MERCHANT' ? '进入店铺' : '查看' + subject }}</div>
+        <div class="muted">用人人低空 App 首页「扫一扫」{{ target.kind === 'MERCHANT' ? '进入店铺' : '查看' + subject }}</div>
         <a v-if="payload.startsWith('http')" :href="payload" target="_blank" rel="noopener noreferrer">打开客户页面</a>
         <div v-if="target.kind === 'ACTIVITY' || target.kind === 'VENUE'" class="muted">此码仅用于推广，现场核销请出示个人凭证。</div>
       </template>
