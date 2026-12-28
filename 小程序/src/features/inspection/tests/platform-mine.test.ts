@@ -115,9 +115,12 @@ describe('platform mine component contract', () => {
     expect(minePageSource).not.toContain('uni.request')
   })
 
-  it('reads every number from an existing API and renames 到馆预约', () => {
-    expect(mineHostSource).toContain("title: '体验预约'")
-    expect(mineHostSource).not.toContain("title: '到馆预约'")
+  it('uses server counts and groups records and tools under the new labels', () => {
+    expect(mineHostSource).toContain("title: '到馆预约'")
+    expect(mineHostSource).not.toContain("title: '体验预约'")
+    expect(minePageSource).toContain('我的记录')
+    expect(minePageSource).toContain('常用工具')
+    expect(mineHostSource).toContain('STAFF_WORK_MODE_ENABLED && signedIn && values.staffWorkMode')
     expect(mineHostSource).toContain("tradeApi.list(token, tab, 1, 1)")
     expect(mineHostSource).toContain("enrollmentApi.loadEnrollments(token, 'UPCOMING', 1, 10)")
     expect(mineHostSource).toContain('stageCounts.AWAITING_ACCEPTANCE')

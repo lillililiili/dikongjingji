@@ -383,6 +383,14 @@ describe('我的订单 loading', () => {
 })
 
 describe('我的订单 cards', () => {
+  it('keeps quantity and delivery visible without truncating searchable specifications', () => {
+    const order = tradeOrder()
+    const skuName = '型号'.repeat(30) + '旗舰版'
+    const card = describeMyOrderCard(goodsItem({ ...order, lines: [{ ...order.lines[0], skuName }] }), NOW)
+    expect(card?.lines[0].text).toContain(skuName)
+    expect(card?.lines[0].displayText).toMatch(/… × 1 · 快递配送$/)
+  })
+
   it('draws a goods card like 商品订单: countdown, cancel and pay', () => {
     const card = describeMyOrderCard(goodsItem(tradeOrder()), NOW)
     expect(card?.tag).toEqual({ label: '商品', tone: 'ORANGE' })

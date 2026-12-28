@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue'
+import { useThumbnail } from '@/shared/ui/use-thumbnail'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import type { LineIconName } from '@/shared/ui/line-icons'
 
@@ -16,6 +18,9 @@ const props = defineProps<{
   busy?: boolean
 }>()
 
+const { thumbnail, retryOriginal } = useThumbnail()
+const failed = ref(false)
+watch(() => props.card.cover, () => { failed.value = false })
 const emit = defineEmits<{
   open: []
   action: [action: MyOrderCardAction]
@@ -78,9 +83,10 @@ const TRUCK = 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.5 1.5 0 1 0 0-.1M17 19a1.5 1
       </view>
       <view class="my-order-card__main">
         <image
-          v-if="props.card.cover"
+          v-if="props.card.cover && !failed"
           class="my-order-card__cover"
-          :src="props.card.cover"
+          :src="thumbnail(props.card.cover, 160)" webp
+          @error="failed = !retryOriginal(props.card.cover, 160)"
           mode="aspectFill"
           :aria-label="props.card.coverAlt" lazy-load
         />
@@ -107,7 +113,7 @@ const TRUCK = 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.5 1.5 0 1 0 0-.1M17 19a1.5 1
               :color="line.tone === 'COUNTDOWN' ? '#e85400' : '#159a70'"
               :stroke-width="2"
             />
-            <text>{{ line.text }}</text>
+            <text :aria-label="line.text">{{ line.displayText ?? line.text }}</text>
           </view>
         </view>
       </view>
@@ -222,6 +228,11 @@ const TRUCK = 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.5 1.5 0 1 0 0-.1M17 19a1.5 1
 }
 
 .my-order-card__title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
   min-width: 0;
   flex: 1;
   font-size: 15px;

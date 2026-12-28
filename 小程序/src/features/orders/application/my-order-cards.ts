@@ -64,6 +64,7 @@ export type MyOrderLineTone = 'MUTED' | 'PLAIN' | 'COUNTDOWN' | 'SHIPPED' | 'ORA
 
 export interface MyOrderCardLine {
   key: string
+  displayText?: string
   text: string
   tone: MyOrderLineTone
 }
@@ -111,7 +112,15 @@ function goodsCard(order: TradeOrder, now: number): MyOrderCardView {
   const goods = listCardGoods(order)
   const hint = listCardHint(order, now)
   const status = describeOrderStatus(order, now)
-  const lines: MyOrderCardLine[] = [{ key: 'spec', text: goods.spec, tone: 'MUTED' }]
+  // Shorten only the SKU on the list card. Preserve the server quantity and delivery suffix.
+  const sku = first && order.lines.length === 1 ? Array.from(first.skuName) : []
+  const spec = first && sku.length > 22
+    ? sku.slice(0, 21).join('') + '…' + goods.spec.slice(first.skuName.length)
+    : goods.spec
+  const lines: MyOrderCardLine[] = [{
+    key: 'spec', text: goods.spec, tone: 'MUTED',
+    ...(spec !== goods.spec ? { displayText: spec } : {}),
+  }]
   if (hint) {
     const tone: MyOrderLineTone = hint.kind === 'COUNTDOWN'
       ? 'COUNTDOWN'

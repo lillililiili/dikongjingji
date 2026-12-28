@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onHide, onShow, onTabItemTap } from '@dcloudio/uni-app'
+import { onHide, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import BrowseHistorySheet from '@/shared/ui/BrowseHistorySheet.vue'
 
@@ -81,7 +81,7 @@ const currentCityStore = useCurrentCityStore()
 // 我的参与按各业务的开关显示。
 const joinEntries: PlatformMineLinkEntry[] = [
   ...(ACTIVITY_PREVIEW_ENABLED ? [{ code: 'ACTIVITY_ENROLLMENTS', title: '活动报名' }] : []),
-  ...(EXPERIENCE_PREVIEW_ENABLED ? [{ code: 'VENUE_BOOKINGS', title: '体验预约' }] : []),
+  ...(EXPERIENCE_PREVIEW_ENABLED ? [{ code: 'VENUE_BOOKINGS', title: '到馆预约' }] : []),
   ...(COURSE_PREVIEW_ENABLED ? [{ code: 'MY_COURSES', title: '我的课程' }] : []),
   ...(RENTAL_PREVIEW_ENABLED ? [{ code: 'RENTAL_ORDERS', title: '租赁订单' }] : []),
 ]
@@ -399,7 +399,9 @@ function openLink(code: string): void {
   if (code === 'BROWSE_HISTORY') historyOpen.value = true
   if (code === 'RENTAL_ORDERS') uni.navigateTo({ url: buildMyRentalOrdersUrl() })
   if (code === 'MY_COURSES') uni.navigateTo({ url: buildMyCoursesUrl() })
-  if (code === 'STAFF_WORK_MODE') uni.navigateTo({ url: buildStaffVerifyUrl() })
+  if (code === 'STAFF_WORK_MODE' && STAFF_WORK_MODE_ENABLED && rowValues.value.staffWorkMode) {
+    uni.navigateTo({ url: buildStaffVerifyUrl() })
+  }
 }
 
 // 全部 ›: 我的订单, every kind of order in one list (plan 06 R6-1, preview builds). A public build
@@ -506,9 +508,9 @@ onHide(() => {
   tabVisible = false
 })
 
-onTabItemTap(() => {
+function reselectTab(): void {
   if (tabVisible) uni.pageScrollTo({ scrollTop: 0, duration: 240 })
-})
+}
 </script>
 
 <template>
@@ -530,6 +532,6 @@ onTabItemTap(() => {
       @switch-identity="switchIdentity"
     />
     <BrowseHistorySheet :open="historyOpen" @close="historyOpen = false" @select="openBrowseHistoryUrl" />
-    <RootAppTabBar active="MINE" />
+    <RootAppTabBar active="MINE" @reselect="reselectTab" />
   </view>
 </template>
