@@ -51,7 +51,7 @@ if (restoredKnowledgeDraft && (restoredKnowledgeDraft.title?.trim() || restoredK
   if (typeof uni !== 'undefined' && typeof uni.showModal === 'function') {
     uni.showModal({
       title: '恢复未发布草稿',
-      content: '发现上次未发布的知识草稿，是否恢复？',
+      content: '发现上次未发布的资讯草稿，是否恢复？',
       confirmText: '恢复',
       cancelText: '忽略',
       success: (res) => {

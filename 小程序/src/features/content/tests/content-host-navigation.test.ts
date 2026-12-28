@@ -473,7 +473,7 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
       expect(navigateBack).toHaveBeenCalledWith(expect.objectContaining({ delta: 1 }))
       mineOnShow?.()
       expect(refreshSpy).toHaveBeenCalledWith(true)
-      expect(showToast).toHaveBeenCalledWith({ title: '知识已提交', icon: 'none' })
+      expect(showToast).toHaveBeenCalledWith({ title: '资讯已提交', icon: 'none' })
 
       // 3) Submitting directly from [discover, publish] (no my-videos on stack) still redirects to my-videos.
       redirectTo.mockClear()
@@ -612,7 +612,7 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
     return { bindings, exposed, unmount }
   }
 
-  it('视频自动审核时刷新结果，转人工或发布后停止，隐藏、切到知识或销毁后取消刷新', async () => {
+  it('视频自动审核时刷新结果，转人工或发布后停止，隐藏、切到资讯或销毁后取消刷新', async () => {
     vi.useFakeTimers()
     try {
       const item = { submissionId: 'v1', status: 'PENDING', reviewMode: 'AUTO' }

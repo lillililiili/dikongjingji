@@ -9,6 +9,8 @@ import { normalizeInspectionReturnUrl } from '../../inspection/navigation/inspec
 import discoverRouteSource from '../../../pages/discover/index.vue?raw'
 import contentFlagSource from '../application/content-preview.ts?raw'
 import {
+  DISCOVER_CHANNEL_LABELS,
+  CONTENT_KIND_LABELS,
   articleMetaLine,
   estimateWaterfallCardHeight,
   splitColumns,
@@ -103,7 +105,7 @@ describe('content view', () => {
     const city = { code: CITY, name: '东营市' }
     expect(articleMetaLine(articleCard(), city)).toBe('10/28 发布 · 东营')
     expect(articleMetaLine(articleCard({ kind: 'KNOWLEDGE', cityCode: null, publishedAt: '2026-10-25T18:00:00Z' }), city))
-      .toBe('10/26 发布 · 知识')
+      .toBe('10/26 发布 · 资讯')
   })
 
   it('fills the waterfall in turn', () => {
@@ -188,7 +190,7 @@ describe('content preview gate', () => {
     // The shared flag imported here would leave the home page's sample content in the public bundle.
     expect(discoverRouteSource).not.toMatch(/from\s+'[^']*platform-preview'/)
     expect(discoverRouteSource).toMatch(
-      /发现频道尚未开通<\/text>\s*<\/view>\s*<RootAppTabBar active="DISCOVER" \/>/,
+      /发现频道尚未开通<\/text>\s*<\/view>\s*<RootAppTabBar active="DISCOVER" [^\n]*@reselect="reselectTab" \/>/,
     )
     expect(discoverRouteSource).not.toContain('import.meta.env.DEV')
     expect(
@@ -198,8 +200,10 @@ describe('content preview gate', () => {
   })
 
   // 2026-12-15: 直播 and the 案例 tab are gone; case articles still come in 推荐.
-  it('lists 推荐, 视频 and 知识 only', () => {
+  it('lists 推荐, 视频 and 资讯 only', () => {
     expect(DISCOVER_CHANNELS).toEqual(['RECOMMEND', 'VIDEO', 'KNOWLEDGE'])
+    expect(DISCOVER_CHANNELS.map(code => DISCOVER_CHANNEL_LABELS[code])).toEqual(['推荐', '视频', '资讯'])
+    expect(CONTENT_KIND_LABELS.KNOWLEDGE).toBe('资讯')
   })
 
   it('shows no view, play or read counts it has no source for', () => {

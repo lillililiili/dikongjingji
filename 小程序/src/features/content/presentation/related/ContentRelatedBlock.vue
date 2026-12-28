@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { relatedContentArticleUrl, type RelatedContentRow } from '../../application/related-content'
 
-// 相关内容 on a product page (R6-3). Rows follow the boards PdFull and PdRental: an 88 × 64 picture,
-// the kind in small blue type, the title in 14/500.
+import LineIcon from '@/shared/ui/LineIcon.vue'
+
 const props = defineProps<{
   rows: RelatedContentRow[]
   cityCode: string
@@ -35,6 +35,9 @@ function openArticle(row: RelatedContentRow): void {
           lazy-load
           :aria-label="row.image.alt"
         />
+        <view v-if="row.video" class="related__play">
+          <LineIcon d="M7 4l12 8-12 8z" color="#fff" :size="16" />
+        </view>
       </view>
       <view class="related__copy">
         <text class="related__kind">{{ row.kindLine }}</text>
@@ -71,7 +74,6 @@ function openArticle(row: RelatedContentRow): void {
   font-family: inherit;
   line-height: 1.2;
   text-align: left;
-  box-shadow: var(--app-card-shadow);
   box-sizing: border-box;
 }
 
@@ -80,11 +82,24 @@ function openArticle(row: RelatedContentRow): void {
 }
 
 .related__thumb {
-  width: 88px;
+  position: relative;
+  width: 98px;
   height: 64px;
   flex: none;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 10px;
+}
+.related__play {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  left: 35px;
+  top: 18px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(5,9,17,.56);
 }
 
 .related__image {

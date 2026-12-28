@@ -18,7 +18,7 @@ import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspec
 import { createSupportKey } from '@/features/support/application/chat-view'
 import CitySelectionSheet from '@/shared/city/presentation/CitySelectionSheet.vue'
 
-// 发布本城知识。要登录；默认取当前浏览城市，可在页面内切换发布城市。
+// 发布本城资讯。要登录；默认取当前浏览城市，可在页面内切换发布城市。
 const PUBLISH_PATH = CREATOR_KNOWLEDGE_WRITE_PATH
 
 const cityPicker = usePublishCityPicker()
@@ -37,8 +37,8 @@ function goBack(): void {
 function submitted(): void {
   finishCreatorSubmission({
     knowledge: true,
-    toast: '知识已提交',
-    fallbackToast: '知识已提交，请到“我的发布”查看',
+    toast: '资讯已提交',
+    fallbackToast: '资讯已提交，请到“我的发布”查看',
   })
 }
 

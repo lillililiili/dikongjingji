@@ -7,11 +7,12 @@ import { useThumbnail } from '@/shared/ui/use-thumbnail'
 import { AUTHOR_AVATAR_COLORS, CONTENT_KIND_TONES } from '../../application/content-view'
 import { formatVideoDuration } from '../../application/video-view'
 import type { ContentArticleCard } from '../../domain/content'
+import DiscoverCount from './DiscoverCount.vue'
 import AuthorAvatar from '../shared/AuthorAvatar.vue'
 
 // A video in the discover waterfall: the poster with the duration on it,
 // the title, the author. Tapping it opens the vertical stream at this video.
-const props = defineProps<{ card: ContentArticleCard; wide?: boolean }>()
+const props = defineProps<{ card: ContentArticleCard; wide?: boolean; cityCode?: string; revision?: number }>()
 const emit = defineEmits<{ open: []; dismiss: [] }>()
 
 const poster = computed(() => props.card.coverImage ?? null)
@@ -68,6 +69,7 @@ const PLAY = 'M6 3l15 9-15 9z'
       <text class="video-card__author">{{ card.author.name }}</text>
       <text v-if="card.sponsored" class="video-card__ad" data-testid="content-sponsored">广告</text>
       <text v-if="card.sample" class="video-card__sample" data-testid="content-sample">示例</text>
+      <DiscoverCount v-if="cityCode" :article-id="card.articleId" :city-code="cityCode" :revision="revision ?? 0" video />
     </view>
   </button>
 </template>
@@ -82,10 +84,9 @@ const PLAY = 'M6 3l15 9-15 9z'
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 12px;
-  color: #202c42;
+  width: 100%;
+  color: #17191d;
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(25, 39, 56, 0.04);
   font-family: inherit;
   line-height: normal;
   text-align: left;
@@ -98,15 +99,20 @@ const PLAY = 'M6 3l15 9-15 9z'
 .video-card__cover {
   position: relative;
   display: flex;
-  height: 176px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.1;
+  border-radius: 11px;
   overflow: hidden;
 }
 
 .video-card__cover--tall {
-  height: 236px;
+  aspect-ratio: .78;
 }
 
 .video-card__image {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
@@ -119,12 +125,12 @@ const PLAY = 'M6 3l15 9-15 9z'
   top: 8px;
   right: 8px;
   display: flex;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.38);
+  background: rgba(5,9,17,.56);
   pointer-events: none;
 }
 
@@ -143,13 +149,13 @@ const PLAY = 'M6 3l15 9-15 9z'
   right: 8px;
   bottom: 8px;
   display: flex;
-  height: 20px;
+  height: 22px;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   padding: 0 7px;
   border-radius: 999px;
   color: #ffffff;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(5,9,17,.56);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -160,10 +166,10 @@ const PLAY = 'M6 3l15 9-15 9z'
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
-  padding: 8px 10px 0;
-  font-size: 14px;
+  padding: 8px 3px 0;
+  font-size: 15px;
   font-weight: 600;
-  line-height: 20px;
+  line-height: 21px;
 }
 
 .video-card__sample {
@@ -178,7 +184,7 @@ const PLAY = 'M6 3l15 9-15 9z'
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 10px 10px;
+  padding: 8px 3px 0;
   color: #626f82;
   font-size: 12px;
   line-height: 17px;
@@ -186,13 +192,13 @@ const PLAY = 'M6 3l15 9-15 9z'
 
 .video-card__avatar {
   flex-shrink: 0;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   color: #ffffff;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  line-height: 18px;
+  line-height: 20px;
   text-align: center;
 }
 

@@ -8,6 +8,7 @@ const props = defineProps<{
   image: (ContentImage & { cutout?: boolean }) | null
   tone: Tone
   tag: string
+  hideImageTag?: boolean
   // The tag's own colours; by default the dark translucent tag of the board.
   tagTone?: Tone | null
   title?: string | null
@@ -39,6 +40,7 @@ const showImage = computed(() => Boolean(props.image && !imgFailed.value))
       :style="{ color: tone.color }"
     >{{ title }}</text>
     <text
+      v-if="!hideImageTag || !showImage"
       class="content-thumb__tag"
       :style="tagTone ? { background: tagTone.background, color: tagTone.color } : undefined"
     >{{ tag }}</text>

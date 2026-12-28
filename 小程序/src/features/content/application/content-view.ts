@@ -16,7 +16,7 @@ export interface Tone {
 export const DISCOVER_CHANNEL_LABELS: Record<DiscoverChannel, string> = {
   RECOMMEND: '推荐',
   VIDEO: '视频',
-  KNOWLEDGE: '知识',
+  KNOWLEDGE: '资讯',
 }
 
 // The line under the tabs (board Discover). 推荐 is sorted by publishing time only: there is no
@@ -24,17 +24,17 @@ export const DISCOVER_CHANNEL_LABELS: Record<DiscoverChannel, string> = {
 export const DISCOVER_CHANNEL_NOTES: Record<DiscoverChannel, string> = {
   RECOMMEND: '内容由城市运营、服务商、商家和用户发布，用户投稿经平台审核，按发布时间排序。',
   VIDEO: '点任意视频进入竖屏播放，上下切换下一条。',
-  KNOWLEDGE: '知识内容仅作入门参考，登记和飞行要求以主管部门的最新规定为准。',
+  KNOWLEDGE: '资讯内容仅作入门参考，登记和飞行要求以主管部门的最新规定为准。',
 }
 
 export const DISCOVER_EMPTY_TEXT: Record<DiscoverChannel, string> = {
   RECOMMEND: '这个城市还没有发布内容',
   VIDEO: '这个城市还没有视频',
-  KNOWLEDGE: '还没有知识内容',
+  KNOWLEDGE: '还没有资讯内容',
 }
 
 export const CONTENT_KIND_LABELS: Record<ContentArticleKind, string> = {
-  KNOWLEDGE: '知识',
+  KNOWLEDGE: '资讯',
   VIDEO: '视频',
 }
 
@@ -75,7 +75,7 @@ export function shortCityName(name: string | null | undefined): string {
 }
 
 /**
- * "10/28 发布 · 东营" for a city's article, "10/26 发布 · 知识" for one shown in every city. The city
+ * "10/28 发布 · 东营" for a city's article, "10/26 发布 · 资讯" for one shown in every city. The city
  * name is the App's current city: an article is only shown in its own city.
  */
 export function articleMetaLine(
@@ -158,7 +158,7 @@ export function splitWaterfallColumns(
   return splitColumns(items, estimateWaterfallCardHeight, WATERFALL_COLUMN_GAP)
 }
 
-// 推荐 and 视频 use two columns. 知识 uses rows.
+// 推荐 and 视频 use two columns. 资讯 uses rows.
 export function isWaterfallChannel(channel: DiscoverChannel): boolean {
   return channel === 'RECOMMEND' || channel === 'VIDEO'
 }
@@ -176,4 +176,16 @@ export function articleFigures(article: Pick<ContentArticle, 'blocks'>): Array<A
     const url = block.image.url
     return url ? { url, alt: block.image.alt, caption: block.image.caption } : null
   })
+}
+
+export const NEWS_SECTIONS = ['全部', '行业', '新品', '政策', '测评', '技术'] as const
+export type NewsSection = typeof NEWS_SECTIONS[number]
+
+// UI-only fallback from the prototype. No category is persisted on the article.
+export function newsSection(title: string): NewsSection {
+  if (/政策|规定|监管|空域|法规|登记|执照|合规|禁飞|标准|许可|通知|申报/.test(title)) return '政策'
+  if (/测评|评测|实测|对比|体验|选购|试飞|试用/.test(title)) return '测评'
+  if (/新品|发布|首发|亮相|上新|开箱|上市/.test(title)) return '新品'
+  if (/技术|教程|怎样|如何|技巧|入门|指南|操作|经验|怎么|拍摄|设置|参数|维护|科普|新手|须知|避障/.test(title)) return '技术'
+  return '行业'
 }

@@ -67,7 +67,7 @@ const hits = computed(() => suggestion.value ? describeSearchSuggestions(suggest
 const correction = computed(() => suggestion.value?.correction ?? null)
 const cityLine = computed(() => searchCityLine(props.cityName))
 const placeholder = computed(() => {
-  if (discoverChannel.value) return '搜索视频、知识或发布者'
+  if (discoverChannel.value) return '搜索视频、资讯或发布者'
   if (scope.value === 'PRODUCT') return PRODUCT_SEARCH_PLACEHOLDER
   if (scope.value === 'SERVICE') return SERVICE_SEARCH_PLACEHOLDER
   if (scope.value === 'ACTIVITY') return '搜索赛事、活动或研学'

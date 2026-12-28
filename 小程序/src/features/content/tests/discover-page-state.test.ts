@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Vue from 'vue'
+import * as discoverEntry from '@/app-shell/navigation/discover-entry'
 
 import { useCurrentCityStore } from '../../../shared/city/state/current-city'
 import * as contentView from '../application/content-view'
@@ -35,7 +36,7 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
       if (channel === 'KNOWLEDGE') {
         const slice = page === 1 ? knowledgeItems.slice(0, 2) : knowledgeItems.slice(2)
         return {
-          items: slice.map((id) => articleCard({ articleId: id, kind: 'KNOWLEDGE' })),
+          items: slice.map((id) => articleCard({ articleId: id, title: id === 'k3' ? '新手操作指南' : '机器人行业数据', kind: 'KNOWLEDGE' })),
           total: knowledgeItems.length,
           hasMore: page === 1 && knowledgeItems.length > 2,
         }
@@ -55,6 +56,7 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
     }).outputText
 
     const deps: Record<string, unknown> = {
+      '@/app-shell/navigation/discover-entry': discoverEntry,
       vue: Vue,
       '@/features/inspection/data/service-flow/uni-booking-http-client': { platformCityApi: { load: vi.fn() } },
       '@/shared/city/presentation/CitySelectionSheet.vue': {},
@@ -103,6 +105,8 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
     ) as {
       feed: Vue.ComputedRef<discoverFeed.DiscoverFeedState>
       selectChannel(next: DiscoverChannel): void
+      selectSection(next: contentView.NewsSection): void
+      visibleEntries: Vue.ComputedRef<{ articleId: string }[]>
     }
 
     // Immediate onShow while initial RECOMMEND load is still in flight should NOT double-fetch.
@@ -113,6 +117,12 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
     // Switch to KNOWLEDGE, load page 2, and scroll down to 420px.
     bindings.selectChannel('KNOWLEDGE')
     await new Promise((resolve) => setTimeout(resolve, 0))
+    // The first page has no matching title. Selecting the section loads the next page.
+    bindings.selectSection('技术')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(bindings.visibleEntries.value.map(item => item.articleId)).toEqual(['k3'])
+    bindings.selectSection('全部')
+    expect(bindings.visibleEntries.value).toHaveLength(3)
     exposed.loadMore()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(bindings.feed.value.entries.map((e) => e.articleId)).toEqual(['k1', 'k2', 'k3'])
@@ -159,6 +169,7 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
       compilerOptions: { esModuleInterop: true, module: ModuleKind.CommonJS, target: ScriptTarget.ES2020 },
     }).outputText
     const deps: Record<string, unknown> = {
+      '@/app-shell/navigation/discover-entry': discoverEntry,
       vue: Vue,
       '@/features/inspection/data/service-flow/uni-booking-http-client': { platformCityApi: { load: vi.fn() } },
       '@/shared/city/presentation/CitySelectionSheet.vue': {},
@@ -233,11 +244,27 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
     expect(calls).toEqual([{ channel: 'RECOMMEND', cityCode: '370100', page: 1 }])
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(bindings.feed.value.cityCode).toBe('370100')
+
+    // An explicit home shortcut on an already mounted tab must request only the new channel.
+    exposed.deactivate?.()
+    calls.length = 0
+    vi.stubGlobal('uni', { pageScrollTo, switchTab: vi.fn() })
+    discoverEntry.openDiscoverChannel('VIDEO')
+    exposed.refresh()
+    await Vue.nextTick()
+    expect(calls).toEqual([{ channel: 'VIDEO', cityCode: '370100', page: 1 }])
+    expect(discoverEntry.takeDiscoverChannel()).toBeUndefined()
   })
 
-  it('aligns knowledge row date typography with recommend card date typography', () => {
-    expect(discoverPageSource).toMatch(/\.discover__card-meta\s*\{[^}]*color:\s*#738096;[^}]*font-size:\s*12px;/)
-    expect(discoverPageSource).toMatch(/\.discover__row-date\s*\{[^}]*color:\s*#738096;[^}]*font-size:\s*12px;[^}]*font-weight:\s*400;/)
+  it('shows readership in knowledge rows and likes on recommendation cards', () => {
+    expect(discoverPageSource).not.toContain('discover__row-date')
+    expect(discoverPageSource).toMatch(/<DiscoverCount[^>]* readers \/>/)
+    expect(videoCardSource).toMatch(/<DiscoverCount[^>]* video \/>/)
+  })
+
+  it('uses the same title fallback and priority as the HTML sections', () => {
+    expect(['政策通知与新品', '机器人新品测评', '新品发布', '如何上手', '行业观察'].map(contentView.newsSection))
+      .toEqual(['政策', '测评', '新品', '技术', '行业'])
   })
 
   it('wraps continuous alphanumeric titles in waterfall cards and clamps row titles to two lines on discover', () => {

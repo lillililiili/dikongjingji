@@ -124,7 +124,7 @@ function canToggleVisibility(item: Submission): boolean {
 
 function note(item: Submission): string {
   if ('articleId' in item) {
-    if (item.status === 'REMOVED') return '平台已下线这篇知识'
+    if (item.status === 'REMOVED') return '平台已下线这篇资讯'
     return submissionNote(item.status, item.rejectReason, undefined, item.visibility ?? 'PUBLIC')
   }
   return submissionNote(item.status, item.rejectReason, item.reviewMode ?? 'MANUAL', item.visibility ?? 'PUBLIC')
@@ -159,7 +159,7 @@ function open(item: Submission): void {
 function remove(item: Submission): void {
   const isArticle = 'articleId' in item
   uni.showModal({
-    title: isArticle ? '删除这篇知识？' : '删除这条视频？',
+    title: isArticle ? '删除这篇资讯？' : '删除这条视频？',
     content: item.status === 'APPROVED' ? '删除后发现页里也看不到了。' : '删除后就找不回来了。',
     confirmText: '删除',
     success: async ({ confirm }) => {
@@ -209,7 +209,7 @@ onBeforeUnmount(pause)
 <template>
   <view class="mine" data-testid="my-videos">
     <CreatorHeader title="我的发布" test-id="my-videos" @back="emit('back')">
-      <button role="button" v-if="items.length" class="mine__create" :aria-label="knowledge ? '写知识' : '发布视频'"
+      <button role="button" v-if="items.length" class="mine__create" :aria-label="knowledge ? '写资讯' : '发布视频'"
               data-testid="mine-create" @click="emit('publish', knowledge)">
         <LineIcon name="plus" :size="21" color="#fff" :stroke-width="2.4" />
       </button>
@@ -226,7 +226,7 @@ onBeforeUnmount(pause)
         </button>
         <view class="mine__tabs">
           <button role="button" :class="{ active: !knowledge }" :aria-pressed="!knowledge" data-testid="mine-video" @click="switchType(false)">视频</button>
-          <button role="button" :class="{ active: knowledge }" :aria-pressed="knowledge" data-testid="mine-knowledge" @click="switchType(true)">知识</button>
+          <button role="button" :class="{ active: knowledge }" :aria-pressed="knowledge" data-testid="mine-knowledge" @click="switchType(true)">资讯</button>
         </view>
       </template>
     </CreatorHeader>
@@ -239,11 +239,11 @@ onBeforeUnmount(pause)
           <LineIcon v-else name="play" fill="#fff" color="#fff" :size="30" />
         </view>
       </view>
-      <text class="mine__heading">{{ knowledge ? '还没发过知识' : '还没发过视频' }}</text>
+      <text class="mine__heading">{{ knowledge ? '还没发过资讯' : '还没发过视频' }}</text>
       <text class="mine__intro">{{ knowledge ? '把你的经验和实用技巧分享给大家' : '记录一次飞行，或分享机器人的新玩法' }}</text>
       <button role="button" class="mine__go" data-testid="mine-create" @click="emit('publish', knowledge)">
         <LineIcon :name="knowledge ? 'edit' : 'plus'" :stroke-width="2" :size="20" color="#fff" />
-        {{ knowledge ? '写知识' : '发布视频' }}
+        {{ knowledge ? '写资讯' : '发布视频' }}
       </button>
     </view>
 

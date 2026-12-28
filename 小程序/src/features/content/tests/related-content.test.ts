@@ -6,6 +6,7 @@ import {
   relatedContentArticleUrl,
   toRelatedContentRows,
 } from '../application/related-content'
+import { buildContentVideoUrl } from '../navigation/content-routes'
 import { createContentApi } from '../data/content-api'
 import { CITY, articleCard, articleCardDto } from './content-fixtures'
 
@@ -41,6 +42,12 @@ describe('related content API (1.1.0)', () => {
 })
 
 describe('相关内容 rows', () => {
+  it('only sends actual video cards to the video page', () => {
+    const [row] = toRelatedContentRows([articleCard({ articleId: TIPS, kind: 'VIDEO' })])
+    expect(row.video).toBe(true)
+    expect(relatedContentArticleUrl(row, CITY)).toBe(buildContentVideoUrl(TIPS, CITY))
+  })
+
   it('writes the kind line and uses only the server picture', () => {
     const rows = toRelatedContentRows([
       articleCard({ coverImage: { url: 'https://media.example.com/a.jpg', alt: '园区外景' }, sample: false }),
@@ -48,11 +55,11 @@ describe('相关内容 rows', () => {
     ])
 
     expect(rows[0]).toMatchObject({
-      kindLine: '知识',
+      kindLine: '资讯',
       title: '一台机器狗如何完成园区夜间巡逻',
       image: { url: 'https://media.example.com/a.jpg', alt: '园区外景', cutout: false },
     })
-    expect(rows[1].kindLine).toBe('知识 · 广告 · 示例')
+    expect(rows[1].kindLine).toBe('资讯 · 广告 · 示例')
     expect(rows[1].image).toBeNull()
     expect(rows[1].tone).toEqual({ background: '#fff0e3', color: '#ba470b' })
   })

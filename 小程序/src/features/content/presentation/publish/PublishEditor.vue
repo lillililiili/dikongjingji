@@ -67,7 +67,7 @@ function chooseVisibility(next: ContentVisibility): void {
 
 <template>
   <view class="editor" :data-testid="root">
-    <CreatorHeader :title="video ? '发布视频' : '写知识'" :test-id="root" @back="!pending && emit('back')">
+    <CreatorHeader :title="video ? '发布视频' : '写资讯'" :test-id="root" @back="!pending && emit('back')">
       <button role="button" class="editor__mine" :data-testid="field + '-mine'" :disabled="!!pending" @click="emit('mine')">我的发布</button>
     </CreatorHeader>
 
@@ -78,7 +78,7 @@ function chooseVisibility(next: ContentVisibility): void {
         <input
           v-model="title"
           :data-testid="field + '-title'"
-          :aria-label="video ? '视频标题' : '知识标题'"
+          :aria-label="video ? '视频标题' : '资讯标题'"
           placeholder="添加标题"
           placeholder-style="color:#868990; font-weight:600;"
           :maxlength="video ? titleLimit + 10 : titleLimit"
@@ -89,7 +89,7 @@ function chooseVisibility(next: ContentVisibility): void {
       <textarea
         v-model="body"
         :data-testid="video ? 'video-publish-caption' : 'knowledge-body'"
-        :aria-label="video ? '视频简介（选填）' : '知识正文'"
+        :aria-label="video ? '视频简介（选填）' : '资讯正文'"
         :placeholder="video ? '聊聊这段视频背后的故事（选填）' : '分享你的经验、操作步骤或实用技巧…'"
         placeholder-style="color:#85878e; font-weight:400;"
         :maxlength="video ? bodyLimit + 20 : bodyLimit"

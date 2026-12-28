@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onHide, onPageScroll, onReachBottom, onShareAppMessage, onShareTimeline, onShow, onTabItemTap } from '@dcloudio/uni-app'
+import { onHide, onPageScroll, onReachBottom, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import { buildMpShareAppMessage, buildMpShareTimeline } from '@/shared/platform/share'
 import BackToTopButton from '@/shared/ui/BackToTopButton.vue'
 import { ref } from 'vue'
 
+import { useMessageScroll } from '@/app-shell/state/message-position'
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
 import type { DiscoverChannel } from '@/features/content/domain/content'
@@ -77,11 +78,11 @@ onPageScroll((event) => {
   discover.value?.setScrollTop(event.scrollTop)
 })
 
-onTabItemTap(() => {
+function reselectTab(): void {
   if (!pageVisible.value) return
   uni.pageScrollTo({ scrollTop: 0, duration: 240 })
   discover.value?.refresh()
-})
+}
 
 onReachBottom(() => {
   discover.value?.loadMore()
@@ -96,6 +97,9 @@ onShareTimeline(() => buildMpShareTimeline({
   title: '百工智汇 · 发现精选内容',
 }))
 // #endif
+const { scrolling, noteScroll } = useMessageScroll()
+onPageScroll(noteScroll)
+const overlayOpen = ref(false)
 </script>
 
 <template>
@@ -103,16 +107,17 @@ onShareTimeline(() => buildMpShareTimeline({
     <ContentDiscoverPage
       v-if="CONTENT_PREVIEW_ENABLED"
       ref="discover"
+      @overlay-change="overlayOpen = $event"
       @open-article="openArticle"
       @open-video="openVideo"
       @search="openSearch"
       @publish="openPublish"
     />
-    <BackToTopButton v-if="CONTENT_PREVIEW_ENABLED" :visible="scrollTop > 700" />
+    <BackToTopButton v-if="CONTENT_PREVIEW_ENABLED" :visible="scrollTop > 700 && !overlayOpen" />
     <view v-if="!CONTENT_PREVIEW_ENABLED" class="platform-page-unavailable">
       <text>发现频道尚未开通</text>
     </view>
-    <RootAppTabBar active="DISCOVER" />
+    <RootAppTabBar active="DISCOVER" :message-hidden="overlayOpen" :scrolling="scrolling" :back-top-visible="scrollTop > 700" @reselect="reselectTab" />
   </view>
 </template>
 
