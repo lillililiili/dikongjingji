@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { configureCustomerManifest } from './customer-native.mjs'
+import { configureCustomerManifest, verifyScanModules } from './customer-native.mjs'
 
 const source = new URL('../src/manifest.json', import.meta.url)
 const build = (features, env, signingRelease = true) => configureCustomerManifest(JSON.parse(readFileSync(source, 'utf8')), features, env, signingRelease)['app-plus']
@@ -20,6 +20,17 @@ test('video playback is available in the customer shell even without payment or 
   for (const config of [build({}, android), build({}, ios), build({ PLACES: true }, android, false)]) {
     assert.deepEqual(config.modules.VideoPlayer, {})
   }
+})
+
+test('the scanner requires both native photo selection and QR scanning in the compiled App-Plus manifest', () => {
+  const config = build({ PLACES: true, MALL: true }, android, false)
+  assert.doesNotThrow(() => verifyScanModules({ permissions: config.modules }))
+  for (const name of ['Camera', 'Barcode']) {
+    const permissions = { ...config.modules }
+    delete permissions[name]
+    assert.throws(() => verifyScanModules({ permissions }), new RegExp(name))
+  }
+  assert.throws(() => verifyScanModules({}), /Camera/)
 })
 
 test('an Android map-only build replaces the development key without requiring payment or iOS inputs', () => {

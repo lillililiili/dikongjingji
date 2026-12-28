@@ -7,13 +7,17 @@ import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
 import { SEARCH_PREVIEW_ENABLED } from '@/features/search/application/search-preview'
 
 import { parseScanText } from '../application/scan-target'
+// #ifdef H5
+import WebLens from './WebLens.vue'
+const lens = ref<InstanceType<typeof WebLens>>()
+// #endif
 
 // Board Scan: the viewfinder and its two lines on dark. With camera permission the system scanner
 // opens immediately. A code can also be typed or
 // pasted on either platform. A platform link opens its page; the three other
 // answers are a sheet: 未识别到平台二维码, 这是核销码 (for the staff at the door) and 需要相机权限.
 const props = defineProps<{
-  // Whether the system scanner is there (the App); a browser types the code instead.
+  // App-Plus uses uni.scanCode. The H5 build has its own viewfinder.
   canScan: boolean
   origins: readonly string[]
 }>()
@@ -52,6 +56,9 @@ const fromCamera = ref(false)
 const current = computed(() => (sheet.value ? SHEETS[sheet.value] : null))
 
 function handle(text: string): void {
+  // #ifdef H5
+  lens.value?.stop()
+  // #endif
   const target = parseScanText(text, props.origins)
   if (target.kind === 'PAGE') {
     sheet.value = null
@@ -66,6 +73,12 @@ function isDenied(message: string): boolean {
 }
 
 function scan(): void {
+  // #ifdef H5
+  if (lens.value) {
+    void lens.value.start()
+    return
+  }
+  // #endif
   if (!props.canScan || scanning.value) return
   attemptedScan.value = true
   scanning.value = true
@@ -135,6 +148,10 @@ defineExpose({ scan })
       </button>
     </view>
 
+    <!-- #ifdef H5 -->
+    <WebLens v-if="!canScan" ref="lens" mode="qr" @decoded="fromCamera = true; handle($event)" />
+    <template v-else>
+    <!-- #endif -->
     <view class="scan__view">
       <view class="scan__frame">
         <view class="scan__corner scan__corner--tl" />
@@ -148,6 +165,9 @@ defineExpose({ scan })
       <text class="scan__note">可识别平台的商品、店铺、活动和场馆二维码</text>
       <button v-if="canScan" class="scan__again" data-testid="scan-start" @click="scan">{{ attemptedScan ? '重新扫描' : '打开相机扫描' }}</button>
     </view>
+    <!-- #ifdef H5 -->
+    </template>
+    <!-- #endif -->
 
     <view class="scan__manual" data-testid="scan-manual">
       <text class="scan__manual-title">输入码内容或链接</text>

@@ -67,13 +67,13 @@ export function usePhotoSearch(cityCode: () => string | undefined) {
     }
   }
 
-  function choose(source: PhotoSource): void {
+  function choose(source: PhotoSource, picker?: (options: UniApp.ChooseImageOptions) => void): void {
     if (loading.value) return
     issue.value = null
     const id = ++selection
     if (!cityCode()) { issue.value = { message: '请先回到首页选择城市，再找商品' }; return }
     // 部分 Android 系统首次询问前也返回 denied。用户点拍照时由系统请求权限。
-    uni.chooseImage({
+    const options: UniApp.ChooseImageOptions = {
       count: 1, sourceType: [source], sizeType: ['compressed'], extension: ['jpg', 'jpeg', 'png'],
       success(result) {
         const file = Array.isArray(result.tempFiles) ? result.tempFiles[0] : result.tempFiles
@@ -102,7 +102,11 @@ export function usePhotoSearch(cityCode: () => string | undefined) {
           settings: denied,
         }
       },
-    })
+    }
+    // #ifdef H5
+    if (picker) return picker(options)
+    // #endif
+    uni.chooseImage(options)
   }
 
   watch(cityCode, reset, { flush: 'sync' })

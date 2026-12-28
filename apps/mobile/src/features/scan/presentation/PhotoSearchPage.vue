@@ -6,6 +6,13 @@ import HomeProductCard from '@/features/recommend/presentation/HomeProductCard.v
 import type { CurrentCity } from '@/shared/city/state/current-city'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { usePhotoSearch } from '../application/use-photo-search'
+// #ifdef H5
+import { ref } from 'vue'
+import WebLens from './WebLens.vue'
+
+const lens = ref<InstanceType<typeof WebLens>>()
+const web = (uni.getAppBaseInfo() as { uniPlatform?: string }).uniPlatform !== 'app'
+// #endif
 
 const props = defineProps<{ city: CurrentCity | null }>()
 const emit = defineEmits<{ back: []; scan: []; product: [id: string] }>()
@@ -15,8 +22,15 @@ const groups = computed(() => [
   { key: 'similar', label: '相似商品', items: results.value?.similar ?? [] },
 ].filter(group => group.items.length))
 
+function select(source: 'camera' | 'album'): void {
+  // #ifdef H5
+  if (lens.value) return choose(source, lens.value.pickPhoto)
+  // #endif
+  choose(source)
+}
+
 function takePhoto(): void {
-  choose('camera')
+  select('camera')
 }
 
 function settings(): void {
@@ -41,7 +55,13 @@ defineExpose({ takePhoto })
 
     <template v-if="!path">
       <view class="finder__stage">
+        <!-- #ifdef H5 -->
+        <WebLens v-if="web && city" ref="lens" mode="photo" />
+        <image v-else class="finder__guide" src="./photo-guide.svg" mode="aspectFit" aria-hidden="true" />
+        <!-- #endif -->
+        <!-- #ifndef H5 -->
         <image class="finder__guide" src="./photo-guide.svg" mode="aspectFit" aria-hidden="true" />
+        <!-- #endif -->
         <text class="finder__lead">拍照找同款</text>
         <text class="finder__hint">拍清一件商品，找同款和相似商品</text>
         <view v-if="issue" class="finder__notice" role="alert" data-testid="scan-error">
@@ -51,7 +71,7 @@ defineExpose({ takePhoto })
         </view>
       </view>
       <view class="finder__tools">
-        <button class="finder__tool" data-testid="scan-album" aria-label="从相册选择图片" @click="choose('album')">
+        <button class="finder__tool" data-testid="scan-album" aria-label="从相册选择图片" @click="select('album')">
           <view class="finder__action"><LineIcon name="image" :size="25" color="#fff" /></view>
           <text>相册</text>
         </button>

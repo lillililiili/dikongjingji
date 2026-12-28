@@ -11,6 +11,15 @@ function required(env, name) {
   return value
 }
 
+// The camera and album share Camera. The QR reader needs its own Barcode module.
+export function verifyScanModules(compiled) {
+  for (const name of ['Camera', 'Barcode']) {
+    if (!Object.hasOwn(compiled.permissions ?? {}, name)) {
+      throw new Error(`Customer App-Plus build is missing the ${name} module.`)
+    }
+  }
+}
+
 // Only SDK identifiers intended for the client are copied from the signing environment.
 export function configureCustomerManifest(manifest, features, env, signingRelease = true) {
   const target = env.APP_NATIVE_TARGET ?? 'both'
@@ -90,6 +99,7 @@ export async function buildCustomerNative(uniCli, features, outputPath, signingR
     if (result.error) throw result.error
     if (result.status !== 0) throw new Error('Customer App-Plus build failed.')
     const compiled = JSON.parse(readFileSync(join(outputPath, 'manifest.json'), 'utf8'))
+    if (features.PLACES) verifyScanModules(compiled)
     const expected = manifest['app-plus'].distribute
     for (const [name, config] of Object.entries(expected.sdkConfigs)) {
       if (!isDeepStrictEqual(compiled.plus.distribute.plugins[name], config)) {

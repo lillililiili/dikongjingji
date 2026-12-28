@@ -131,6 +131,7 @@ public class SecurityConfiguration {
                                 // R6-2 先体验：商品能在哪体验，公开只读。
                                 "/api/v1/experience/product-experiences").permitAll()
                         .requestMatchers(HttpMethod.POST, MallImageSearchController.PATH).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/platform/wechat/js-sdk").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/mall/products",
                                 "/api/v1/mall/products/*",

@@ -1,0 +1,40 @@
+openapi: 3.0.3
+info:
+  title: 微信内客户网页扫一扫
+  version: 1.0.0
+paths:
+  /api/v1/platform/wechat/js-sdk:
+    post:
+      operationId: signWechatScanPage
+      summary: 为已登记的客户 HTTPS 页面获取微信 JS-SDK 初始化参数
+      description: 匿名访问。页面地址保留原始查询串，去掉哈希片段。凭据和票据不返回客户端。不缓存响应。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  format: uri
+                  maxLength: 2048
+      responses:
+        '200':
+          description: 本次网页配置
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [appId, timestamp, nonceStr, signature]
+                properties:
+                  appId: {type: string}
+                  timestamp: {type: integer, format: int64, description: 秒}
+                  nonceStr: {type: string}
+                  signature: {type: string}
+        '204':
+          description: 地址未获准、服务未配置或微信暂时不可用，客户端继续使用网页取景。
+        '400':
+          description: 请求体缺失或无法解析。

@@ -83,6 +83,10 @@ management:
       show-details: never
 
 platform:
+  wechat-scan:
+    app-id: ${WECHAT_SCAN_APP_ID:}
+    app-secret: ${WECHAT_SCAN_APP_SECRET:}
+    page-urls: ${WECHAT_SCAN_PAGE_URLS:}
   weather:
     enabled: ${PLATFORM_WEATHER_ENABLED:false}
     api-key: ${PLATFORM_WEATHER_API_KEY:}
