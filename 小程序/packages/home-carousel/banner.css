@@ -1,0 +1,119 @@
+/* Shared by the customer carousel and the editor's phone preview. The enclosing phone sets the height. */
+.promotion-banner {
+  --promotion-bg: #e9f5ff;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  box-sizing: border-box;
+  border-radius: 0;
+  text-align: left;
+  font: inherit;
+  line-height: 1.2;
+  color: #213b4a;
+  background: var(--promotion-bg);
+}
+
+.promotion-banner--sun { --promotion-bg: #fff3df; }
+.promotion-banner--violet { --promotion-bg: #eee6fa; }
+.promotion-banner--mint { --promotion-bg: #e3f7ee; }
+
+.promotion-banner__image {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 70%;
+  height: 100%;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center;
+}
+
+.promotion-banner--poster .promotion-banner__image,
+.promotion-banner--legacy.promotion-banner--sky .promotion-banner__image { width: 100%; }
+.promotion-banner--legacy .promotion-banner__image { width: 67%; }
+.promotion-banner--legacy.promotion-banner--violet .promotion-banner__image { width: 61%; }
+.promotion-banner--legacy.promotion-banner--sky .promotion-banner__image,
+.promotion-banner--legacy.promotion-banner--sun .promotion-banner__image { background-position: 60% center; }
+
+.promotion-banner__fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--promotion-bg) 8%, var(--promotion-bg) 30%, rgba(255, 255, 255, 0) 89%);
+}
+.promotion-banner--card .promotion-banner__fade {
+  background: linear-gradient(90deg, var(--promotion-bg) 0%, var(--promotion-bg) 34%, transparent 82%);
+}
+
+.promotion-banner__copy {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 64%;
+  height: 100%;
+  padding: 14px 16px;
+  gap: 5px;
+}
+.promotion-banner--legacy .promotion-banner__copy { width: 75%; padding: 12px 16px; }
+.promotion-banner__tag {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 4px 8px;
+  border: 1px solid rgba(255,255,255,.6);
+  border-radius: 20px;
+  color: #456b78;
+  background: rgba(255,255,255,.69);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.promotion-banner__title,
+.promotion-banner__description {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 100%;
+  overflow: hidden;
+  flex: 0 0 auto;
+  white-space: pre-line;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.promotion-banner__title {
+  max-height: 56px;
+  color: #213b4a;
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 28px;
+}
+.promotion-banner__description { max-height: 34px; color: #4e6472; font-size: 12px; line-height: 17px; }
+.promotion-banner__action {
+  display: block;
+  flex: 0 0 auto;
+  max-width: 100%;
+  height: 34px;
+  box-sizing: border-box;
+  margin-top: auto;
+  overflow: hidden;
+  padding: 0 15px;
+  border-radius: 24px;
+  color: white;
+  background: #ff6a00;
+  box-shadow: 0 5px 15px rgba(255,106,0,.19);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 34px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.promotion-banner__action::after { content: '›'; padding-left: 6px; }
+.promotion-banner:focus-visible { outline: 3px solid #164976; outline-offset: -3px; }

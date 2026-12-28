@@ -1,0 +1,124 @@
+{
+    "name" : "百工智汇",
+    "appid" : "__UNI__A608B14",
+    "description" : "全国化智能机器人综合服务平台",
+    "versionName" : "0.1.6",
+    "versionCode" : "106",
+    "vueVersion" : "3",
+    "locale" : "zh-Hans",
+    "transformPx" : false,
+    "uniStatistics" : {
+        "enable" : false
+    },
+    "app-plus" : {
+        "usingComponents" : true,
+        "modules" : {
+            "Maps" : {},
+            "Geolocation" : {},
+            "Camera" : {},
+            "Barcode" : {},
+            "VideoPlayer" : {}
+        },
+        "distribute" : {
+            "icons" : {
+                "android" : {
+                    "hdpi" : "src/static/app-icons/baigongzhihui-72.png",
+                    "xhdpi" : "src/static/app-icons/baigongzhihui-96.png",
+                    "xxhdpi" : "src/static/app-icons/baigongzhihui-144.png",
+                    "xxxhdpi" : "src/static/app-icons/baigongzhihui-192.png"
+                },
+                "ios" : {
+                    "appstore" : "src/static/app-icons/baigongzhihui-1024.png",
+                    "iphone" : {
+                        "app@2x" : "src/static/app-icons/baigongzhihui-120.png",
+                        "app@3x" : "src/static/app-icons/baigongzhihui-180.png",
+                        "spotlight@2x" : "src/static/app-icons/baigongzhihui-80.png",
+                        "spotlight@3x" : "src/static/app-icons/baigongzhihui-120.png",
+                        "settings@2x" : "src/static/app-icons/baigongzhihui-58.png",
+                        "settings@3x" : "src/static/app-icons/baigongzhihui-87.png",
+                        "notification@2x" : "src/static/app-icons/baigongzhihui-40.png",
+                        "notification@3x" : "src/static/app-icons/baigongzhihui-60.png"
+                    },
+                    "ipad" : {
+                        "app" : "src/static/app-icons/baigongzhihui-76.png",
+                        "app@2x" : "src/static/app-icons/baigongzhihui-152.png",
+                        "proapp@2x" : "src/static/app-icons/baigongzhihui-167.png",
+                        "spotlight" : "src/static/app-icons/baigongzhihui-40.png",
+                        "spotlight@2x" : "src/static/app-icons/baigongzhihui-80.png",
+                        "settings" : "src/static/app-icons/baigongzhihui-29.png",
+                        "settings@2x" : "src/static/app-icons/baigongzhihui-58.png",
+                        "notification" : "src/static/app-icons/baigongzhihui-20.png",
+                        "notification@2x" : "src/static/app-icons/baigongzhihui-40.png"
+                    }
+                }
+            },
+            "sdkConfigs" : {
+                "maps" : {
+                    "amap" : {
+                        "appkey_ios" : "",
+                        "appkey_android" : "f053008999fdd1e4f910a445424df882"
+                    }
+                },
+                "geolocation" : {
+                    "amap" : {
+                        "__platform__" : [ "android" ],
+                        "appkey_android" : "f053008999fdd1e4f910a445424df882"
+                    }
+                }
+            },
+            "android" : {
+                "packagename" : "com.baigongzhihui.app",
+                "permissions" : [
+                    "<uses-permission android:name=\"android.permission.ACCESS_WIFI_STATE\" />",
+                    "<uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />",
+                    "<uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />",
+                    "<uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />"
+                ]
+            },
+            "ios" : {
+                "privacyDescription" : {
+                    "NSPhotoLibraryAddUsageDescription" : "点击“保存到相册”时，将生成的商品二维码海报存入你的相册，方便分享。"
+                },
+                "urlschemewhitelist" : [ "iosamap", "baidumap", "qqmap", "maps" ],
+                "dSYMs" : false
+            }
+        },
+        "splashscreen" : {
+            "alwaysShowBeforeRender" : true,
+            "waiting" : true,
+            "autoclose" : true,
+            "delay" : 0
+        }
+    },
+    "h5" : {
+        "title" : "百工智汇"
+    },
+    "mp-weixin" : {
+        "appid" : "wx60dd477129f0d03b",
+        "setting" : {
+            "urlCheck" : false,
+            "es6" : false,
+            "enhance" : false,
+            "postcss" : false,
+            "minified" : true,
+            "minifyJS" : true,
+            "minifyWXSS" : true,
+            "minifyWXML" : true,
+            "uglifyFileName" : false,
+            "ignoreUploadUnusedFiles" : true,
+            "bigPackageSizeSupport" : true
+        },
+        "usingComponents" : true,
+        "lazyCodeLoading" : "requiredComponents",
+        "__usePrivacyCheck__" : true,
+        "permission" : {
+            "scope.userLocation" : {
+                "desc" : "用于定位您所在的城市并为您推荐本地机器人服务、商品与场馆"
+            }
+        },
+        "requiredPrivateInfos" : [ "getLocation", "chooseLocation" ],
+        "optimization" : {
+            "subPackages" : true
+        }
+    }
+}
