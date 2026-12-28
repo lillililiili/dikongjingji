@@ -53,6 +53,11 @@ test('HOME-P02 登录用户的浏览和搜索影响全量排序，访客排序�
   expect(repeated.filter((id: string) => id === shown)).toHaveLength(1)
   expect(await (await request.get(cold)).json()).toEqual(before)
   expect((await request.post(personal, { headers: session.headers, data: { ...query, viewed: Array(21).fill(candidate.productId) } })).status()).toBe(400)
+  const engagedRes = await request.post(personal, {
+    headers: session.headers, data: { ...query, engaged: [candidate.productId] },
+  })
+  expect(engagedRes.status()).toBe(200)
+  expect((await engagedRes.json()).items[0].productId).toBe(candidate.productId)
 })
 
 test('HOME-P03 看详情和搜商品会更新推荐，关闭开关后不再发送偏好', async ({ page, request }, testInfo) => {
@@ -67,8 +72,16 @@ test('HOME-P03 看详情和搜商品会更新推荐，关闭开关后不再发�
   await expect(cards.first()).toBeVisible()
   expect(sent.at(-1)).toMatchObject({ viewed: [], searched: [] })
   const viewed = (await cards.first().getAttribute('data-testid'))!.slice('home-feed-product-'.length)
+  // 误触秒退（<3秒且无交互）不记入有效浏览
   await cards.first().click()
   await expect(page.getByTestId('mall-product-name')).toBeVisible()
+  await page.getByTestId('mall-product-back').click()
+  await expect(cards.first()).toBeVisible()
+  expect(sent.at(-1)?.viewed).toEqual([])
+  // 停留满3秒记入有效浏览
+  await cards.first().click()
+  await expect(page.getByTestId('mall-product-name')).toBeVisible()
+  await page.waitForTimeout(3100)
   await page.getByTestId('mall-product-back').click()
   await expect.poll(() => sent.at(-1)?.viewed).toContain(viewed)
   await page.getByTestId('home-search-input').click()
@@ -119,4 +132,61 @@ test('HOME-P03 看详情和搜商品会更新推荐，关闭开关后不再发�
   await expect(cards.first()).toBeVisible()
   expect(sent.length).toBeGreaterThan(count)
   expect(sent.at(-1)).toMatchObject({ viewed: [], searched: [] })
+})
+
+test('HOME-P04 首页分类按无人机优先排列，连续露面4次未点击自动发送疲劳降权换新', async ({ page, request }) => {
+  const session = await apiLogin(request, BUYER)
+  if (!session) throw new Error('测试账号不能登录')
+  const sent: { skipped?: string[] }[] = []
+  page.on('request', req => {
+    if (req.url() === personal && req.method() === 'POST') sent.push(req.postDataJSON())
+  })
+  await openSignedIn(page, session.token, '/pages/home/index')
+  await expect(page.locator('[data-testid^="home-feed-tab-"]')).toHaveText([
+    '猜你喜欢', '无人机', '机器人', '配件', '租赁', '课程',
+  ])
+  const cards = page.locator('[data-testid^="home-feed-product-"]')
+  await expect(cards.first()).toBeVisible()
+  const topFirst = (await cards.first().getAttribute('data-testid'))!.slice('home-feed-product-'.length)
+  for (let round = 2; round <= 4; round++) {
+    const res = page.waitForResponse(r => r.url() === personal && r.request().method() === 'POST' && r.ok())
+    await page.goto(`/?round=${round}#/pages/home/index`)
+    await res
+    await expect(cards.first()).toBeVisible()
+  }
+  expect(sent.at(-1)?.skipped).toBeUndefined()
+  const fifth = page.waitForResponse(r => r.url() === personal && r.request().method() === 'POST' && r.ok())
+  await page.goto('/?round=5#/pages/home/index')
+  await fifth
+  await expect(cards.first()).toBeVisible()
+  expect(sent.at(-1)?.skipped).toContain(topFirst)
+})
+
+test('HOME-P05 商品页点体验场馆与发现页深读关联文章均同步至猜你喜欢排序', async ({ page, request }) => {
+  const session = await apiLogin(request, BUYER)
+  if (!session) throw new Error('测试账号不能登录')
+  const kit = 'c2000000-0000-4000-8000-000000000101'
+  const robotDog = 'c2000000-0000-4000-8000-000000000401'
+  const caseDogArticle = 'f3000000-0000-4000-8000-000000000001'
+  const sent: { viewed: string[]; engaged?: string[] }[] = []
+  page.on('request', req => {
+    if (req.url() === personal && req.method() === 'POST') sent.push(req.postDataJSON())
+  })
+  // 1. 商品详情点击“商品体验（看演示/预约到馆）”立即记录 engaged 高意向（即使未满3秒跳走也不丢）
+  await openSignedIn(page, session.token, `/pages/mall/product?productId=${kit}&cityCode=370500`)
+  await expect(page.getByTestId('product-try-first-VENUE')).toBeVisible()
+  await page.getByTestId('product-try-first-VENUE').click()
+  const afterTry = page.waitForResponse(r => r.url() === personal && r.request().method() === 'POST' && r.ok())
+  await page.goto('/?afterTry=1#/pages/home/index')
+  await afterTry
+  expect(sent.at(-1)?.engaged).toContain(kit)
+
+  // 2. 发现页打开关联了机器狗的图文停留满3秒，关联商品自动进入 viewed 并带动机器人前移
+  await page.goto(`/?article=1#/pages/content/article?articleId=${caseDogArticle}&cityCode=370500`)
+  await expect(page.getByTestId('content-article-title')).toBeVisible()
+  await page.waitForTimeout(3100)
+  const afterArticle = page.waitForResponse(r => r.url() === personal && r.request().method() === 'POST' && r.ok())
+  await page.goto('/?afterArticle=1#/pages/home/index')
+  await afterArticle
+  expect(sent.at(-1)?.viewed).toContain(robotDog)
 })

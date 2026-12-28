@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, getCurrentInstance, onBeforeUnmount, ref } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, ref, watch } from 'vue'
 
 import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
+import * as productInterestsClient from '@/features/recommend/data/product-interests-client'
 import FavoriteButton from '@/features/favorite/presentation/FavoriteButton.vue'
 import { platformCityApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
 import type { SupportTarget } from '@/features/support/navigation/support-routes'
@@ -59,12 +60,50 @@ const refs = ref<ContentRefView[] | null>(null)
 let requestVersion = 0
 let refreshVersion = 0
 let unmounted = false
+const MENTION_VIEW_MS = 3000
+let mentionTimer: ReturnType<typeof setTimeout> | null = null
+let mentionViewer: string | null = null
+let mentionRecordedFor = ''
+
+function clearMentionTimer(): void {
+  if (mentionTimer !== null) {
+    clearTimeout(mentionTimer)
+    mentionTimer = null
+  }
+}
+
+function scheduleMentionRecord(): void {
+  clearMentionTimer()
+  const current = state.value.kind === 'ready' ? state.value.article : null
+  if (unmounted || !props.pageVisible || !current || mentionRecordedFor === current.articleId) return
+  const productIds = current.refs.filter((item) => item.type === 'PRODUCT').map((item) => item.refId)
+  if (!productIds.length) return
+  const viewer = mentionViewer ?? productInterestsClient?.productInterests?.owner?.() ?? null
+  if (!viewer) return
+  mentionTimer = setTimeout(() => {
+    mentionTimer = null
+    if (unmounted || !props.pageVisible || state.value.kind !== 'ready' || state.value.article.articleId !== current.articleId) return
+    mentionRecordedFor = current.articleId
+    productInterestsClient?.productInterests?.record?.(viewer, 'viewed', productIds)
+  }, MENTION_VIEW_MS)
+}
+
+function handleBack(): void {
+  clearMentionTimer()
+  emit('back')
+}
 
 if (getCurrentInstance()) {
   onBeforeUnmount(() => {
     unmounted = true
+    clearMentionTimer()
   })
 }
+
+watch(() => props.pageVisible, (visible) => {
+  if (visible) scheduleMentionRecord()
+  else clearMentionTimer()
+})
 
 const article = computed(() => (state.value.kind === 'ready' ? state.value.article : null))
 const tone = computed(() => (article.value ? articleCoverTone(article.value) : null))
@@ -149,12 +188,16 @@ async function load(): Promise<void> {
     return
   }
   const requested = ++requestVersion
+  clearMentionTimer()
+  mentionRecordedFor = ''
+  mentionViewer = productInterestsClient?.productInterests?.owner?.() ?? null
   state.value = { kind: 'loading' }
   refs.value = null
   try {
     const loaded = await contentApi.loadArticle(props.articleId, props.cityCode)
     if (requested !== requestVersion) return
     state.value = { kind: 'ready', article: loaded }
+    scheduleMentionRecord()
     if (loaded.cityCode && !resolvedCity.value) {
       void platformCityApi.load().then((directory) => {
         if (requested !== requestVersion) return
@@ -238,7 +281,7 @@ defineExpose({ refresh })
 <template>
   <view class="article" data-testid="content-article" :data-state="state.kind">
     <view class="article__nav">
-      <button class="article__nav-button" data-testid="content-article-back" aria-label="返回" @click="emit('back')">
+      <button class="article__nav-button" data-testid="content-article-back" aria-label="返回" @click="handleBack">
         <view class="article__nav-circle"><LineIcon :d="ICONS.back" :size="20" color="#ffffff" :stroke-width="2" /></view>
       </button>
       <button

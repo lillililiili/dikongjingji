@@ -120,8 +120,8 @@ describe('home channels', () => {
   })
 
   it('swaps the search placeholder with the channel', () => {
-    expect(resolveHomeSearchPlaceholder('RECOMMEND', true)).toBe('搜索机器人、配件、无人机')
-    expect(resolveHomeSearchPlaceholder('SERVICE', true)).toBe('搜索机器人巡检服务、场景或关键词')
+    expect(resolveHomeSearchPlaceholder('RECOMMEND', true)).toBe('搜索无人机、机器人、配件')
+    expect(resolveHomeSearchPlaceholder('SERVICE', true)).toBe('搜索无人机巡检服务、场景或关键词')
     expect(resolveHomeSearchPlaceholder('ACTIVITY', true)).toBe('搜索赛事、活动或研学')
     expect(resolveHomeSearchPlaceholder('VENUE', true)).toBe('搜索本市场馆')
     expect(resolveHomeSearchPlaceholder('EXPERIENCE', true)).toBe('搜索本市场馆')
@@ -147,7 +147,7 @@ describe('home channels', () => {
 
   it('does not promise device or activity search in public builds', () => {
     expect(resolveHomeSearchPlaceholder('RECOMMEND', false))
-      .toBe('搜索机器人巡检服务、场景或关键词')
+      .toBe('搜索无人机巡检服务、场景或关键词')
   })
 
   it('sends only the recommend and service channels to the inspection catalog', () => {

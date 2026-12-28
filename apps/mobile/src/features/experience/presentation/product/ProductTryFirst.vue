@@ -19,6 +19,10 @@ const props = defineProps<{
   productName?: string
 }>()
 
+const emit = defineEmits<{
+  engage: [way: ProductExperienceWay]
+}>()
+
 const selected = ref<ProductExperiencePill | null>(null)
 const pickerTitle = computed(() => selected.value?.way === 'VENUE' ? '选择预约场馆' : '选择演示视频')
 watch(() => props.view, () => { selected.value = null })
@@ -31,12 +35,14 @@ const WAY_STYLES = {
 function go(way: ProductExperienceWay, targetId: string): void {
   const action = resolveProductExperienceTarget(way, targetId, props.cityCode, EXPERIENCE_PREVIEW_ENABLED)
   if (action.kind === 'NAVIGATE') {
+    emit('engage', way)
     selected.value = null
     uni.navigateTo({ url: action.url })
   }
 }
 
 function openPill(pill: ProductExperiencePill): void {
+  emit('engage', pill.way)
   if (pill.targets.length === 1) go(pill.way, pill.targets[0].targetId)
   else selected.value = pill
 }
@@ -47,7 +53,10 @@ function openPrimary(): void {
 
 function openVenueDevices(): void {
   const url = productExperienceVenueDevicesUrl(props.view, props.cityCode)
-  if (url) uni.navigateTo({ url })
+  if (url) {
+    emit('engage', 'VENUE')
+    uni.navigateTo({ url })
+  }
 }
 
 defineExpose({ openPrimary })

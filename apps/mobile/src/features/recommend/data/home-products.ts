@@ -24,6 +24,8 @@ export async function loadHomeProducts(query: HomeShelfQuery, page: number, size
       data: {
         cityCode: query.cityCode, shelf: query.shelf, page, size,
         viewed: interests.viewed, searched: interests.searched,
+        ...(interests.engaged?.length ? { engaged: interests.engaged } : {}),
+        ...(interests.skipped?.length ? { skipped: interests.skipped } : {}),
       },
     })
     if (!isCurrent()) return mallApi.loadProducts(query, page, size)

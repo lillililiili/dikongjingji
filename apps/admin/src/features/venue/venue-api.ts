@@ -24,9 +24,9 @@ export const SESSION_STATUS_OPTIONS: ReadonlyArray<{ value: VenueSessionStatus, 
 ]
 
 export const DEVICE_CATEGORY_OPTIONS: ReadonlyArray<{ value: DeviceCategory, label: string }> = [
+  { value: 'DRONE', label: '无人机' },
   { value: 'ROBOT', label: '机器人' },
   { value: 'PARTS', label: '配件' },
-  { value: 'DRONE', label: '无人机' },
 ]
 
 export const TRIAL_MODE_OPTIONS: ReadonlyArray<{ value: TrialMode, label: string }> = [

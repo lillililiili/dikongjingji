@@ -48,15 +48,26 @@ public final class MallCatalogReadService {
     }
 
     public MallProductPageView listProducts(MallProductSearch search) {
-        return listProducts(search, null, List.of(), List.of());
+        return listProducts(search, null, List.of(), List.of(), List.of(), List.of());
     }
 
     public MallProductPageView recommend(UUID accountId, String cityCode, String shelf, int page, int size,
                                          List<UUID> viewed, List<UUID> searched) {
+        return recommend(accountId, cityCode, shelf, page, size, viewed, searched, null, null);
+    }
+
+    public MallProductPageView recommend(UUID accountId, String cityCode, String shelf, int page, int size,
+                                         List<UUID> viewed, List<UUID> searched,
+                                         List<UUID> engaged, List<UUID> skipped) {
         if (accountId == null) throw new IllegalArgumentException("customer required");
         var query = new MallProductSearch(cityCode, null, null, null, null, null, null, null,
                 MallProductSort.RECOMMENDED.name(), page, size, null, shelf);
-        return listProducts(query, accountId, recentIds(viewed, 20), recentIds(searched, 12));
+        return listProducts(query, accountId, recentIds(viewed, 20), recentIds(searched, 12),
+                optionalRecentIds(engaged, 12), optionalRecentIds(skipped, 20));
+    }
+
+    private static List<UUID> optionalRecentIds(List<UUID> ids, int limit) {
+        return ids == null ? List.of() : recentIds(ids, limit);
     }
 
     private static List<UUID> recentIds(List<UUID> ids, int limit) {
@@ -67,7 +78,8 @@ public final class MallCatalogReadService {
     }
 
     private MallProductPageView listProducts(MallProductSearch search, UUID accountId,
-                                              List<UUID> viewed, List<UUID> searched) {
+                                              List<UUID> viewed, List<UUID> searched,
+                                              List<UUID> engaged, List<UUID> skipped) {
         requireCityCode(search.cityCode());
         int page = search.page();
         int size = search.size();
@@ -112,7 +124,7 @@ public final class MallCatalogReadService {
         long total = store.countProducts(criteria);
         int offset = Math.multiplyExact(page - 1, size);
         var rows = sort == MallProductSort.RECOMMENDED
-                ? store.findRecommended(criteria, accountId, viewed, searched, size, offset)
+                ? store.findRecommended(criteria, accountId, viewed, searched, engaged, skipped, size, offset)
                 : store.findProducts(criteria, sort.name(), size, offset);
         List<MallProductCardView> items = rows.stream()
                 .map(row -> new MallProductCardView(

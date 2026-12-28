@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Mall Catalog API
-  version: 1.11.0
+  version: 1.12.0
   description: >-
+    1.12.0 首页推荐（公开 RECOMMENDED 与登录 /api/v1/mall/recommendations）加入无人机主营温和优先；登录推荐叠加近 90 天有效询价单，并支持可选的本机高意向互动商品 engaged（最多 12 个）与连续露面未点击降权商品 skipped（最多 20 个）。
+
     1.11.0 扫一扫支持拍摄或选择一张商品图，按当前城市的可售供给查找可能同款和相似商品。
 
     1.10.0 商品详情的租赁供给按商家、规格和城市返回每台线下押金，不影响租金及线上支付。
@@ -232,10 +234,11 @@ paths:
       operationId: recommendMallProducts
       summary: 登录客户的首页猜你喜欢
       description: >-
-        只读。账号由登录令牌确定。结合已付款且未全额退款的商城购买、当前购物车、有效商品收藏和本机近 14 天的商品编号排序。
-        viewed 是看过详情的商品，searched 是商品搜索的匹配结果。两组均为最近的在前，重复编号只取一次。
-        不提交搜索原文，不保存本次输入。先按城市和有效供给筛选，再排序分页。CITY 下前四位尽量避开本地好物。
-        不改变商品价格、配送或可购条件。关闭个性化后使用不带身份的公开 RECOMMENDED 排序。
+        只读。账号由登录令牌确定。结合无人机主营温和优先、已付款且未全额退款的商城购买、当前购物车、近 90 天未由客户主动关闭的询价单、
+        有效商品收藏和本机近 14 天的商品编号排序。viewed 是有效浏览过详情或发现页关联内容的商品，searched 是关键词或拍照找商品的匹配结果，
+        可选的 engaged 是看过演示视频或点去预约场馆的商品，可选的 skipped 是首页连续露面 4 次未点击需临时降权的商品。
+        viewed 与 searched 均为最近的在前，各组重复编号只取一次。不提交搜索原文，不保存本次输入。先按城市和有效供给筛选，再排序分页。
+        CITY 下前四位尽量避开本地好物。不改变商品价格、配送或可购条件。关闭个性化后使用不带身份的公开 RECOMMENDED 排序。
       security:
         - bearerAuth: []
       requestBody:
@@ -253,6 +256,8 @@ paths:
                 size: {type: integer, minimum: 1, maximum: 50}
                 viewed: {type: array, maxItems: 20, items: {type: string, format: uuid}}
                 searched: {type: array, maxItems: 12, items: {type: string, format: uuid}}
+                engaged: {type: array, maxItems: 12, items: {type: string, format: uuid}}
+                skipped: {type: array, maxItems: 20, items: {type: string, format: uuid}}
       responses:
         "200":
           description: 当前账号的推荐页，禁止共享缓存
@@ -358,7 +363,7 @@ components:
     MallProductSort:
       type: string
       description: >-
-        RECOMMENDED 仅用于 CITY 或 NATIONWIDE 的无筛选全品类首页，按近期购买热度、资料完整度和新品综合排序。
+        RECOMMENDED 仅用于 CITY 或 NATIONWIDE 的无筛选全品类首页，按无人机主营温和优先、近期购买热度、资料完整度和新品综合排序。
         CITY 前四位尽量避开本地好物。此公开查询不读取个人偏好。
       enum:
         - DEFAULT

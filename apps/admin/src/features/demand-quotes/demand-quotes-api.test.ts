@@ -122,8 +122,8 @@ describe('需求报价接口', () => {
 })
 
 describe('报价表单', () => {
-  it('巡检方式按机器人、机器狗、无人机排列，机器狗独立保存且改价时回显', () => {
-    expect(methodsFor('INSPECTION').map(code => methodLabel(code))).toEqual(['机器人', '机器狗', '无人机'])
+  it('巡检方式按无人机、机器人、机器狗排列，机器狗独立保存且改价时回显', () => {
+    expect(methodsFor('INSPECTION').map(code => methodLabel(code))).toEqual(['无人机', '机器人', '机器狗'])
     const dog = { ...quote('ACTIVE'), serviceMethod: 'ROBOT_DOG' } as const
     const draft = initialQuoteForm({ ...DEMAND, myQuote: dog }, NOW)
     expect(buildQuoteRequest(draft, NOW)).toMatchObject({ ok: true, request: { serviceMethod: 'ROBOT_DOG' } })

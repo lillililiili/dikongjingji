@@ -64,12 +64,14 @@ public final class MallCatalogController {
     public ResponseEntity<MallProductPageView> recommendations(Authentication authentication,
                                                               @RequestBody RecommendationRequest request) {
         var page = service.recommend(CustomerAccount.of(authentication), trim(request.cityCode()), request.shelf(),
-                request.page(), request.size(), request.viewed(), request.searched());
+                request.page(), request.size(), request.viewed(), request.searched(),
+                request.engaged(), request.skipped());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(page);
     }
 
     public record RecommendationRequest(String cityCode, String shelf, int page, int size,
-                                        List<UUID> viewed, List<UUID> searched) {}
+                                        List<UUID> viewed, List<UUID> searched,
+                                        List<UUID> engaged, List<UUID> skipped) {}
 
     @GetMapping("/api/v1/mall/products/{productId}")
     public MallProductDetailView product(

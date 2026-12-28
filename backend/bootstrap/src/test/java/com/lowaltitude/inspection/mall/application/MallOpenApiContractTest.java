@@ -66,7 +66,8 @@ class MallOpenApiContractTest {
         assertThat(operation.get("security")).isEqualTo(List.of(Map.of("bearerAuth", List.of())));
         Map<String, Object> body = map(map(map(operation.get("requestBody")).get("content")).get("application/json"));
         assertThat(map(map(body.get("schema")).get("properties")).keySet())
-                .containsExactlyInAnyOrder("cityCode", "shelf", "page", "size", "viewed", "searched");
+                .containsExactlyInAnyOrder("cityCode", "shelf", "page", "size", "viewed", "searched",
+                        "engaged", "skipped");
         routes.add(post);
         Method imageSearch = Arrays.stream(MallImageSearchController.class.getDeclaredMethods())
                 .filter(m -> m.isAnnotationPresent(PostMapping.class)).findFirst().orElseThrow();
@@ -129,7 +130,7 @@ class MallOpenApiContractTest {
     @Test
     void productListDeclaresTheOptionalRecommendationShelf() {
         Map<String, Object> contract = root();
-        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.11.0");
+        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.12.0");
         Map<String, Object> path = map(map(contract.get("paths")).get("/api/v1/mall/products"));
         List<?> parameters = (List<?>) map(path.get("get")).get("parameters");
         assertThat(parameters.stream().map(MallOpenApiContractTest::map)

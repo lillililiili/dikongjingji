@@ -172,11 +172,11 @@ test.describe('首页频道', () => {
   test('NAV-006 切频道换占位词和内容，底栏停在首页', async ({ page }) => {
     await openHome(page)
     const placeholder = page.getByTestId('home-search-input')
-    await expect(placeholder).toContainText('搜索机器人、配件、无人机')
+    await expect(placeholder).toContainText('搜索无人机、机器人、配件')
 
     await page.getByTestId('home-channel-service').click()
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
-    await expect(placeholder).toContainText('搜索巡检、航拍等服务')
+    await expect(placeholder).toContainText('搜索无人机巡检、航拍或服务场景')
     await expect(placeholder.locator('input')).toHaveCount(0)
     await expectRootBar(page, 'home')
 
@@ -505,7 +505,7 @@ test.describe('专业服务子类型', () => {
     await expect(page.getByTestId('service-entry-survey')).toBeVisible()
 
     await page.getByTestId('home-channel-recommend').click()
-    await expect(placeholder).toContainText('搜索机器人、配件、无人机')
+    await expect(placeholder).toContainText('搜索无人机、机器人、配件')
 
     await page.getByTestId('home-channel-service').click()
     await expect(page.getByTestId('service-type-inspection')).toHaveClass(

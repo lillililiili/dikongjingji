@@ -424,7 +424,7 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
         </button>
         <view v-else-if="!feed.hasMore && feed.entries.length > 1" class="discover__more" data-testid="discover-no-more">没有更多内容了</view>
         <button v-if="single" class="discover__invite" @click="publish(channel === 'VIDEO' ? 'VIDEO' : 'KNOWLEDGE')">
-          <text>分享你的使用经验，帮更多人了解机器人和无人机。</text>
+          <text>分享你的使用经验，帮更多人了解无人机和机器人。</text>
           <text>{{ channel === 'VIDEO' ? '发布视频' : '写知识' }} ›</text>
         </button>
         <text v-if="channel === 'KNOWLEDGE'" class="discover__note">{{ DISCOVER_CHANNEL_NOTES.KNOWLEDGE }}</text>

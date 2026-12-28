@@ -41,6 +41,11 @@ class MallCatalogMapperContractTest {
                 .contains("sku.status = 'ACTIVE'")
                 .contains("offer.status = 'ACTIVE'")
                 .contains("offer.city_code IS NULL OR offer.city_code = #{cityCode}");
+        assertThat(sql("findRecommended"))
+                .contains("CASE WHEN p.category = 'DRONE' THEN 4 ELSE 0 END")
+                .contains("FROM mall_inquiry inq")
+                .contains("collection=\"engaged\"")
+                .contains("collection=\"skipped\"");
     }
 
     @Test
@@ -63,7 +68,7 @@ class MallCatalogMapperContractTest {
     // 文本块拼接时两段之间漏掉空白，会把关键字粘在一起（巡检目录出过 "1FROM"）。
     @Test
     void assembledQueriesKeepTheirKeywordsApart() throws Exception {
-        for (String name : List.of("countProducts", "findProducts")) {
+        for (String name : List.of("countProducts", "findProducts", "findRecommended")) {
             assertThat(sql(name))
                     .doesNotContainPattern("[0-9a-z_)]FROM ")
                     .doesNotContainPattern("[0-9a-z_)]WHERE ")

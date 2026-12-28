@@ -77,11 +77,11 @@ test.describe('商城频道', () => {
     await expect(page.getByTestId('mall-category-all')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.locator('.mall-channel__category')).toHaveText([
       '全部',
+      '无人机',
       '机器人',
       '配件',
       '租赁',
       '课程',
-      '无人机',
     ])
     await expect(page.locator('.mall-card')).toHaveCount(10)
     await expect(page.getByTestId('mall-catalog-search')).toBeVisible()

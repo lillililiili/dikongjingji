@@ -54,6 +54,7 @@ test('公开包登录客户在济南浏览商品，返回首页后使用本次�
   const selected = items[3]
   await page.getByTestId('home-feed-product-' + selected.productId).click()
   await expect(page.getByTestId('mall-product-name')).toHaveText(selected.name)
+  await page.waitForTimeout(3100)
   const refreshed = recommendations(selected.productId)
   await page.getByTestId('mall-product-back').click()
   const updated = await (await refreshed).json()

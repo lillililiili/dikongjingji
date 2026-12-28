@@ -56,7 +56,7 @@ test.describe('首页改版', () => {
       '赛事研学',
     ])
     await expect(page.getByTestId('home-search-input')).toContainText(
-      '搜索机器人、配件、无人机',
+      '搜索无人机、机器人、配件',
     )
 
     // Every channel has its own content now, so no placeholder is left.

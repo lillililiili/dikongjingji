@@ -1,6 +1,7 @@
 import { onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import { readPermissionStates } from '@/features/account/application/app-permissions'
+import { productInterests } from '@/features/recommend/data/product-interests-client'
 import { PhotoSearchFailure, searchProductImage, type PhotoMatches } from '../data/product-image-search'
 
 export type PhotoSource = 'album' | 'camera'
@@ -46,11 +47,16 @@ export function usePhotoSearch(cityCode: () => string | undefined) {
     if (!path.value || !city || loading.value) return
     issue.value = null
     loading.value = true
+    const owner = productInterests.owner()
     const request = searchProductImage(path.value, city)
     active = request
     try {
       const matches = await request.result
-      if (active === request) results.value = matches
+      if (active === request) {
+        results.value = matches
+        const hitIds = [...matches.same, ...matches.similar].slice(0, 3).map(item => item.productId)
+        if (hitIds.length) productInterests.record(owner, 'searched', hitIds)
+      }
     } catch (error) {
       if (active === request) issue.value = searchIssue(error)
     } finally {

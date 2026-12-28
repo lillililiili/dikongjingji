@@ -4,7 +4,7 @@ package com.lowaltitude.inspection.mall.infrastructure.persistence;
 final class MallRecommendationSql {
     private MallRecommendationSql() {}
 
-    // 同一账号重复买同一商品只为热度贡献一次。购物车、收藏以当前状态为准，已购偏好用于同类商品。
+    // 同一账号重复买同一商品只为热度贡献一次。购物车与有效询价单、收藏与高意向互动同档去重，已购偏好用于同类商品。
     private static final String SIGNALS = """
             WITH purchases AS (
                 SELECT line.product_id, orders.buyer_id, max(orders.paid_at) AS last_paid
@@ -28,16 +28,42 @@ final class MallRecommendationSql {
                     UNION ALL
                     SELECT product_id, 10, -18 FROM purchases WHERE buyer_id = #{accountId}
                     UNION ALL
-                    SELECT DISTINCT sku.product_id, 8, 16
-                    FROM mall_cart_item cart
-                    JOIN mall_offer offer ON offer.id = cart.offer_id AND offer.status = 'ACTIVE'
-                    JOIN mall_sku sku ON sku.id = offer.sku_id AND sku.status = 'ACTIVE'
-                    JOIN identity_organization merchant ON merchant.id = offer.merchant_id AND NOT merchant.listing_suspended
-                    WHERE cart.account_id = #{accountId}
-                      AND (offer.stock_quantity IS NULL OR offer.stock_quantity &gt; 0)
+                    SELECT product_id, 8, 16 FROM (
+                        SELECT sku.product_id
+                        FROM mall_cart_item cart
+                        JOIN mall_offer offer ON offer.id = cart.offer_id AND offer.status = 'ACTIVE'
+                        JOIN mall_sku sku ON sku.id = offer.sku_id AND sku.status = 'ACTIVE'
+                        JOIN identity_organization merchant ON merchant.id = offer.merchant_id AND NOT merchant.listing_suspended
+                        WHERE cart.account_id = #{accountId}
+                          AND (offer.stock_quantity IS NULL OR offer.stock_quantity &gt; 0)
+                        UNION
+                        SELECT inq.product_id
+                        FROM mall_inquiry inq
+                        WHERE inq.account_id = #{accountId}
+                          AND inq.created_at &gt;= now() - interval '90 days'
+                          AND (inq.status != 'CLOSED' OR inq.close_reason != 'CUSTOMER')
+                          AND EXISTS (
+                              SELECT 1
+                              FROM mall_inquiry_invitation inv
+                              JOIN mall_offer offer ON offer.id = inv.offer_id AND offer.status = 'ACTIVE'
+                              JOIN mall_sku sku ON sku.id = offer.sku_id AND sku.status = 'ACTIVE'
+                              JOIN identity_organization merchant ON merchant.id = offer.merchant_id AND NOT merchant.listing_suspended
+                              WHERE inv.inquiry_id = inq.id
+                          )
+                    ) cart_or_inquiry
                     UNION ALL
-                    SELECT target_id, 6, 14 FROM favorite_item
-                    WHERE account_id = #{accountId} AND target_type = 'PRODUCT' AND removed_at IS NULL
+                    SELECT product_id, 6, 14 FROM (
+                        SELECT target_id AS product_id FROM favorite_item
+                        WHERE account_id = #{accountId} AND target_type = 'PRODUCT' AND removed_at IS NULL
+                        <if test="!engaged.isEmpty()">
+                          UNION
+                          SELECT id AS product_id FROM (VALUES
+                          <foreach collection="engaged" item="id" separator=",">
+                            (#{id}::uuid)
+                          </foreach>
+                          ) AS engaged_items(id)
+                        </if>
+                    ) favorite_or_engaged
                     <if test="!viewed.isEmpty()">
                       UNION ALL VALUES
                       <foreach collection="viewed" item="id" index="position" separator=",">
@@ -48,6 +74,12 @@ final class MallRecommendationSql {
                       UNION ALL VALUES
                       <foreach collection="searched" item="id" index="position" separator=",">
                         (#{id}, 2, 9 - #{position} / 2)
+                      </foreach>
+                    </if>
+                    <if test="!skipped.isEmpty()">
+                      UNION ALL VALUES
+                      <foreach collection="skipped" item="id" separator=",">
+                        (#{id}, 0, -10)
                       </foreach>
                     </if>
                 </if>
@@ -62,13 +94,14 @@ final class MallRecommendationSql {
             )
             """;
 
-    // 资料完整度用主图、简介衡量。热门、新品加分有上限，保留运营排序和稳定 ID 作为并列顺序。
+    // 无人机主营温和优先（+4），资料完整度用主图、简介衡量。热门、新品加分有上限，保留运营排序和稳定 ID 作为并列顺序。
     private static final String CANDIDATES = """
             , candidates AS (
                 SELECT p.id AS product_id, p.category, p.name, p.cover_url, p.sale_mode, p.experience_badge,
                        city.from_amount_minor, city.price_unit, city.distinct_price_count, city.seller_count,
                        p.sort_order,
-                       CASE WHEN nullif(trim(p.cover_url), '') IS NOT NULL THEN 3 ELSE 0 END
+                       CASE WHEN p.category = 'DRONE' THEN 4 ELSE 0 END
+                       + CASE WHEN nullif(trim(p.cover_url), '') IS NOT NULL THEN 3 ELSE 0 END
                        + CASE WHEN nullif(trim(p.summary), '') IS NOT NULL THEN 1 ELSE 0 END
                        + CASE WHEN p.created_at &gt;= now() - interval '14 days' THEN 2 ELSE 0 END AS quality,
                        <choose>

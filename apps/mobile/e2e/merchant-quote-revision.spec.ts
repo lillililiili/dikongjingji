@@ -772,7 +772,7 @@ test('巡检需求两家真实报价，中选机构安排进场、履约并在 A
   const quoteForm = page.getByRole('dialog')
   await quoteForm.getByPlaceholder('比如 12800').fill('205')
   await quoteForm.getByTestId('quote-method').click()
-  await expect(page.getByRole('option')).toHaveText(['机器人', '机器狗', '无人机'])
+  await expect(page.getByRole('option')).toHaveText(['无人机', '机器人', '机器狗'])
   await page.getByRole('listbox').screenshot({ path: test.info().outputPath('inspection-methods.png') })
   await page.getByRole('option', { name: '无人机', exact: true }).click()
   await quoteForm.getByLabel('方案说明').fill('红外巡检')

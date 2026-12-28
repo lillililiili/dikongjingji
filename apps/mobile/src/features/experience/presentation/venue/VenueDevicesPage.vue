@@ -29,8 +29,8 @@ import {
 
 const CATEGORY_TABS: readonly { code: VenueDeviceCategory | null; label: string }[] = [
   { code: null, label: '全部' },
-  { code: 'ROBOT', label: VENUE_DEVICE_CATEGORY_LABELS.ROBOT },
   { code: 'DRONE', label: VENUE_DEVICE_CATEGORY_LABELS.DRONE },
+  { code: 'ROBOT', label: VENUE_DEVICE_CATEGORY_LABELS.ROBOT },
   { code: 'PARTS', label: VENUE_DEVICE_CATEGORY_LABELS.PARTS },
 ]
 

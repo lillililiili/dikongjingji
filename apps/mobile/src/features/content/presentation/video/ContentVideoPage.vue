@@ -3,6 +3,7 @@ import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref } from 'vu
 
 import { usePresenceVideoKeepAlive } from '@/app-shell/presence/use-presence-video-keepalive'
 import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
+import * as productInterestsClient from '@/features/recommend/data/product-interests-client'
 import FavoriteButton from '@/features/favorite/presentation/FavoriteButton.vue'
 import { platformCityApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
@@ -75,6 +76,38 @@ let requestVersion = 0
 let refreshVersion = 0
 let unmounted = false
 let seekingUntil = 0
+const MENTION_VIEW_MS = 3000
+let mentionTimer: ReturnType<typeof setTimeout> | null = null
+let mentionViewer: string | null = null
+let mentionRecordedFor = ''
+
+function clearMentionTimer(): void {
+  if (mentionTimer !== null) {
+    clearTimeout(mentionTimer)
+    mentionTimer = null
+  }
+}
+
+function scheduleMentionRecord(): void {
+  clearMentionTimer()
+  const current = state.value.kind === 'ready' ? state.value.video : null
+  if (unmounted || !current || mentionRecordedFor === current.videoId) return
+  const productIds = current.refs.filter((item) => item.type === 'PRODUCT').map((item) => item.refId)
+  if (!productIds.length) return
+  const viewer = mentionViewer ?? productInterestsClient?.productInterests?.owner?.() ?? null
+  if (!viewer) return
+  mentionTimer = setTimeout(() => {
+    mentionTimer = null
+    if (unmounted || state.value.kind !== 'ready' || state.value.video.videoId !== current.videoId) return
+    mentionRecordedFor = current.videoId
+    productInterestsClient?.productInterests?.record?.(viewer, 'viewed', productIds)
+  }, MENTION_VIEW_MS)
+}
+
+function handleBack(): void {
+  clearMentionTimer()
+  emit('back')
+}
 
 const video = computed(() => (state.value.kind === 'ready' ? state.value.video : null))
 const source = computed(() => (video.value ? video.value.playUrl : null))
@@ -123,6 +156,9 @@ async function load(): Promise<void> {
     return
   }
   const requested = ++requestVersion
+  clearMentionTimer()
+  mentionRecordedFor = ''
+  mentionViewer = productInterestsClient?.productInterests?.owner?.() ?? null
   seekController.reset()
   seekingUntil = 0
   playing.value = false
@@ -135,6 +171,7 @@ async function load(): Promise<void> {
     const loaded = await props.api.loadVideo(props.videoId, props.cityCode, props.accessToken)
     if (requested !== requestVersion) return
     state.value = { kind: 'ready', video: loaded }
+    scheduleMentionRecord()
     if (loaded.cityCode && !resolvedCity.value) {
       void platformCityApi.load().then((directory) => {
         if (unmounted || requested !== requestVersion) return
@@ -250,6 +287,7 @@ const seekController = createVideoSeekController({
 
 onBeforeUnmount(() => {
   unmounted = true
+  clearMentionTimer()
   seekController.reset()
 })
 
@@ -301,7 +339,7 @@ defineExpose({ refresh })
 <template>
   <view class="video" data-testid="content-video" :data-state="state.kind">
     <view class="video__nav">
-      <button class="video__nav-button" data-testid="content-video-back" aria-label="返回" @click="emit('back')">
+      <button class="video__nav-button" data-testid="content-video-back" aria-label="返回" @click="handleBack">
         <view class="video__nav-circle"><LineIcon :d="ICONS.back" :size="20" color="#ffffff" :stroke-width="2" /></view>
       </button>
       <button v-if="video" class="video__nav-button" data-testid="content-video-share" aria-label="分享" aria-haspopup="dialog" @click="share">

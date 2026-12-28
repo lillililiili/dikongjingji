@@ -23,8 +23,8 @@ export const SEARCH_SCOPE_LABELS: Record<SearchScope, string> = {
   VENUE: '场馆',
 }
 
-export const PRODUCT_SEARCH_PLACEHOLDER = '搜索机器人、配件、无人机'
-export const SERVICE_SEARCH_PLACEHOLDER = '搜索巡检、航拍等服务'
+export const PRODUCT_SEARCH_PLACEHOLDER = '搜索无人机、机器人、配件'
+export const SERVICE_SEARCH_PLACEHOLDER = '搜索无人机巡检、航拍或服务场景'
 
 // The server takes 1–40 characters after trimming.
 export const SEARCH_KEYWORD_MAX = 40

@@ -37,7 +37,7 @@ test.describe('公开构建', () => {
     await expect(page.getByTestId('home-recommend')).toHaveCount(0)
     await expect(page.getByTestId('home-product-feed')).toHaveCount(0)
     await expect(page.getByTestId('home-search-input')).toContainText(
-      '搜索机器人巡检服务、场景或关键词',
+      '搜索无人机巡检服务、场景或关键词',
     )
   })
 

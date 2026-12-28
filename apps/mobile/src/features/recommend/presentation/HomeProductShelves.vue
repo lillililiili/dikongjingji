@@ -1,3 +1,8 @@
+<script lang="ts">
+const exposedIdsInCurrentVisit = new Set<string>()
+let exposedCityCode = ''
+</script>
+
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { loadHomeProducts, type HomeShelfQuery } from '../data/home-products'
@@ -14,11 +19,11 @@ const props = defineProps<{ cityCode: string; cityName: string; showLocal: boole
 const LOCAL_PREVIEW_LIMIT = 4
 const tabs: readonly { category: MallCategory | null; label: string }[] = [
   { category: null, label: '猜你喜欢' },
+  { category: 'DRONE', label: '无人机' },
   { category: 'ROBOT', label: '机器人' },
   { category: 'PARTS', label: '配件' },
   { category: 'RENTAL', label: '租赁' },
   ...(COURSE_PREVIEW_ENABLED ? [{ category: 'COURSE' as const, label: '课程' }] : []),
-  { category: 'DRONE', label: '无人机' },
 ]
 const tab = ref(tabs[0])
 const courseList = ref<InstanceType<typeof CourseChannelList> | null>(null)
@@ -46,6 +51,14 @@ function shelf(pageSize: number) {
   // for the same owner, clearing the previous results before a different account can see them.
   let lastQuery: MallProductQuery | null = null
   let request: HomeShelfQuery | null = null
+  watch([() => props.active, () => props.cityCode], ([active, city]) => {
+    if (!active) {
+      exposedIdsInCurrentVisit.clear()
+    } else if (city && exposedCityCode && city !== exposedCityCode) {
+      exposedIdsInCurrentVisit.clear()
+      exposedCityCode = city
+    }
+  })
   async function reload(query: MallProductQuery) {
     const interests = query.sort === 'RECOMMENDED' ? productInterests.snapshot() : null
     if (lastQuery !== query || !request || request.interests?.owner !== interests?.owner) {
@@ -57,6 +70,17 @@ function shelf(pageSize: number) {
     refreshFailed.value = false
     try {
       await loader.reload(request, true)
+      if (query.sort === 'RECOMMENDED' && interests && lastQuery === query && props.active) {
+        exposedCityCode = query.cityCode
+        const unseenInThisVisit = state.value.items
+          .slice(0, LOCAL_PREVIEW_LIMIT)
+          .map(item => item.productId)
+          .filter(id => !exposedIdsInCurrentVisit.has(id))
+        if (unseenInThisVisit.length) {
+          unseenInThisVisit.forEach(id => exposedIdsInCurrentVisit.add(id))
+          productInterests.expose(interests.owner, unseenInThisVisit)
+        }
+      }
     } catch {
       // A background refresh failed. The visible page remains usable while the shopper retries.
       if (lastQuery === query) refreshFailed.value = true
@@ -80,6 +104,7 @@ function openLocalCatalog() {
 }
 
 function openProduct(product: MallProductCard) {
+  productInterests.clearSkipped(productInterests.owner(), [product.productId])
   uni.navigateTo({ url: buildMallProductUrl(product.productId, props.cityCode) })
 }
 defineExpose({

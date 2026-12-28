@@ -122,7 +122,9 @@ public interface MallCatalogMapper {
     @Select(MallRecommendationSql.RANKED_PRODUCTS)
     List<ProductCardRow> findRecommended(@Param("cityCode") String cityCode, @Param("shelf") String shelf,
                                          @Param("accountId") UUID accountId, @Param("viewed") List<UUID> viewed,
-                                         @Param("searched") List<UUID> searched, @Param("local") List<UUID> local,
+                                         @Param("searched") List<UUID> searched,
+                                         @Param("engaged") List<UUID> engaged, @Param("skipped") List<UUID> skipped,
+                                         @Param("local") List<UUID> local,
                                          @Param("limit") int limit, @Param("offset") int offset);
 
     @Select("<script>" + """

@@ -26,7 +26,7 @@ export type HomeEntryTarget =
   | { type: 'CHANNEL'; channel: HomeChannelCode; mallCategory?: HomeMallCategory }
   | { type: 'PAGE'; url: string; publiclyAvailable: boolean }
 
-const INSPECTION_SEARCH_PLACEHOLDER = '搜索机器人巡检服务、场景或关键词'
+const INSPECTION_SEARCH_PLACEHOLDER = '搜索无人机巡检服务、场景或关键词'
 
 export const DEFAULT_HOME_CHANNEL = 'RECOMMEND'
 

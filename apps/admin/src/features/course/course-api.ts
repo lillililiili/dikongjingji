@@ -10,10 +10,10 @@ export type CourseStatus = 'DRAFT' | 'LISTED' | 'UNLISTED'
 export type CourseListField = 'coverUrl' | 'lessons' | 'videos' | 'sale' | 'merchantAccount'
 
 export const TOPIC_OPTIONS: ReadonlyArray<{ value: CourseTopic, label: string }> = [
+  { value: 'DRONE', label: '无人机' },
   { value: 'ROBOT', label: '机器人' },
   { value: 'PROGRAMMING', label: '编程' },
   { value: 'CERTIFICATE', label: '考证' },
-  { value: 'DRONE', label: '无人机' },
 ]
 
 export const STATUS_OPTIONS: ReadonlyArray<{ value: CourseStatus, label: string, tag: 'info' | 'success' | 'warning' }> = [

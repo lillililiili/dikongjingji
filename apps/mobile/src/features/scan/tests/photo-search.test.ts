@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, ref } from 'vue'
 
 import { usePhotoSearch } from '../application/use-photo-search'
+import { productInterests } from '@/features/recommend/data/product-interests-client'
 import { resolvePublicApiUrl } from '@/shared/http/public-api-request'
 
 vi.mock('@/shared/http/public-api-request', () => ({
@@ -139,5 +140,22 @@ describe('拍照找商品', () => {
     await vi.waitFor(() => expect(s.issue.value?.retry).toBe(true))
     expect(s.results.value).toBeNull()
     s.dispose()
+  })
+
+  it('识别成功后将前3件同款和相似商品记入本机搜索兴趣', async () => {
+    const recordSpy = vi.spyOn(productInterests, 'record').mockImplementation(() => {})
+    vi.spyOn(productInterests, 'owner').mockReturnValue('customer-1')
+    const p2 = { ...product, productId: 'c2000000-0000-4000-8000-000000000102' }
+    const p3 = { ...product, productId: 'c2000000-0000-4000-8000-000000000103' }
+    const p4 = { ...product, productId: 'c2000000-0000-4000-8000-000000000104' }
+    const s = setup()
+    s.choose('camera')
+    select()
+    await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce())
+    reply(200, { same: [product, p2], similar: [p3, p4] })
+    await vi.waitFor(() => expect(s.results.value?.same).toHaveLength(2))
+    expect(recordSpy).toHaveBeenCalledWith('customer-1', 'searched', [product.productId, p2.productId, p3.productId])
+    s.dispose()
+    vi.restoreAllMocks()
   })
 })

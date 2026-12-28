@@ -270,21 +270,36 @@ class MallCatalogReadServiceTest {
     @Test
     void recommendationsAreBoundedAndIsolatedFromNormalCatalogQueries() {
         UUID owner = UUID.randomUUID();
+        UUID engagedId = UUID.randomUUID();
+        UUID skippedId = UUID.randomUUID();
         var ids = List.of(PRODUCT_ID, PRODUCT_ID);
-        service.recommend(owner, "370500", "CITY", 2, 10, ids, List.of());
+        service.recommend(owner, "370500", "CITY", 2, 10, ids, List.of(),
+                List.of(engagedId, engagedId), List.of(skippedId, skippedId));
         assertThat(store.owner).isEqualTo(owner);
         assertThat(store.viewed).containsExactly(PRODUCT_ID);
+        assertThat(store.engaged).containsExactly(engagedId);
+        assertThat(store.skipped).containsExactly(skippedId);
         assertThat(store.offset).isEqualTo(10);
+        // Older clients omitting engaged and skipped default cleanly to empty lists.
+        service.recommend(owner, "370500", "CITY", 1, 10, ids, List.of(), null, null);
+        assertThat(store.engaged).isEmpty();
+        assertThat(store.skipped).isEmpty();
         service.listProducts(new MallProductSearch("370500", null, null, null, null, null,
                 null, null, "RECOMMENDED", 1, 10, null, "NATIONWIDE"));
         assertThat(store.owner).isNull();
         assertThat(store.viewed).isEmpty();
+        assertThat(store.engaged).isEmpty();
+        assertThat(store.skipped).isEmpty();
         assertThatThrownBy(() -> service.recommend(owner, "370500", "LOCAL", 1, 10, ids, List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.recommend(owner, "370500", "CITY", 1, 10, null, List.of()))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.recommend(owner, "370500", "CITY", 1, 10, ids,
                 java.util.Collections.nCopies(13, PRODUCT_ID))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recommend(owner, "370500", "CITY", 1, 10, ids, List.of(),
+                java.util.Collections.nCopies(13, PRODUCT_ID), List.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recommend(owner, "370500", "CITY", 1, 10, ids, List.of(),
+                List.of(), java.util.Collections.nCopies(21, PRODUCT_ID))).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.listProducts(new MallProductSearch("370500", "ROBOT", null,
                 null, null, null, null, null, "RECOMMENDED", 1, 10, null, "CITY")))
                 .isInstanceOf(IllegalArgumentException.class);
@@ -293,12 +308,17 @@ class MallCatalogReadServiceTest {
     private static final class FakeStore implements MallCatalogReadStore {
         UUID owner;
         List<UUID> viewed;
+        List<UUID> engaged;
+        List<UUID> skipped;
 
         @Override
         public List<ProductCardRow> findRecommended(MallProductCriteria criteria, UUID accountId,
-                                                     List<UUID> viewed, List<UUID> searched, int limit, int offset) {
+                                                     List<UUID> viewed, List<UUID> searched,
+                                                     List<UUID> engaged, List<UUID> skipped, int limit, int offset) {
             this.owner = accountId;
             this.viewed = viewed;
+            this.engaged = engaged;
+            this.skipped = skipped;
             this.limit = limit;
             this.offset = offset;
             return cards;

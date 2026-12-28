@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
-import { computed, ref, watch } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, ref, watch } from 'vue'
 
 import { openHomeChannel } from '@/app-shell/navigation/home-entry'
 import { productInterests } from '@/features/recommend/data/product-interests-client'
@@ -128,6 +128,36 @@ let productId = ''
 let cityCode = ''
 let requestVersion = 0
 let refreshOnReturn = false
+const EFFECTIVE_VIEW_MS = 3000
+let viewTimer: ReturnType<typeof setTimeout> | null = null
+let activeViewer: string | null = null
+let viewedRecordedFor = ''
+
+function clearViewTimer(): void {
+  if (viewTimer !== null) {
+    clearTimeout(viewTimer)
+    viewTimer = null
+  }
+}
+
+function commitEffectiveView(): void {
+  clearViewTimer()
+  if (state.value.kind !== 'ready' || !activeViewer) return
+  const currentId = state.value.product.productId
+  if (viewedRecordedFor === currentId) return
+  viewedRecordedFor = currentId
+  productInterests.record(activeViewer, 'viewed', [currentId])
+}
+
+function recordEngaged(): void {
+  if (state.value.kind !== 'ready') return
+  const owner = activeViewer ?? productInterests.owner()
+  productInterests.record(owner, 'engaged', [state.value.product.productId])
+}
+
+if (getCurrentInstance()) {
+  onBeforeUnmount(clearViewTimer)
+}
 
 const product = computed(() => (state.value.kind === 'ready' ? state.value.product : null))
 const saleMode = computed(() => product.value?.saleMode ?? 'BUY')
@@ -269,6 +299,7 @@ const inquiryDelivery = computed(() =>
 const openFold = ref<'spec' | 'pack' | ''>('spec')
 
 function toggleFold(fold: 'spec' | 'pack'): void {
+  commitEffectiveView()
   openFold.value = openFold.value === fold ? '' : fold
 }
 
@@ -285,11 +316,16 @@ async function loadProduct(): Promise<void> {
     }).catch(() => undefined)
   }
   try {
+    clearViewTimer()
     const viewer = productInterests.owner()
     const loaded = await mallApi.loadProduct(productId, cityCode)
     if (requested !== requestVersion) return
     state.value = { kind: 'ready', product: loaded }
-    productInterests.record(viewer, 'viewed', [loaded.productId])
+    activeViewer = viewer
+    if (viewedRecordedFor !== loaded.productId) {
+      if (props.scrollTop >= 40) commitEffectiveView()
+      else viewTimer = setTimeout(commitEffectiveView, EFFECTIVE_VIEW_MS)
+    }
     // Offers arrive with the lowest listed price first; the first one whose merchant takes payment
     // online, and is not sold out (catalog 1.3.0), starts selected (catalog 1.2.0). A merchant without
     // online payment is shown, greyed, never chosen.
@@ -335,6 +371,7 @@ function showTryFirst(): void {
 }
 
 function selectOffer(offer: MallOffer): void {
+  commitEffectiveView()
   if (!offer.onlinePayment) {
     uni.showToast({ title: '这家商家暂未开通在线支付，请选其他商家', icon: 'none' })
     return
@@ -449,6 +486,7 @@ function buyNow(offerId: string, quantity: number, delivery: DeliveryMode | null
 
 // Another spec picked in 规格与数量: the same merchant's offer of it (the sheet only offers those).
 function pickOffer(offerId: string): void {
+  commitEffectiveView()
   const offer = product.value?.offers.find((item) => item.offerId === offerId)
   if (offer?.onlinePayment) selectedOfferId.value = offer.offerId
 }
@@ -462,6 +500,7 @@ function bulkInquiry(): void {
 
 // 已选 and 配送 open the sheet of a product that can be bought.
 function openBuySheet(): void {
+  commitEffectiveView()
   if (MALL_PREVIEW_ENABLED && primaryAction.value?.cartAvailable) buySheetIntent.value = 'CHOOSE'
 }
 
@@ -471,6 +510,7 @@ function explainNoPayable(): void {
 }
 
 function runIntent(type: 'ADD_TO_CART' | 'BUY_NOW' | 'INQUIRE'): void {
+  commitEffectiveView()
   // An inquiry product needs no chosen merchant: its form picks the ones to ask.
   const offer = product.value?.saleMode === 'INQUIRY' ? shownOffer.value : selectedOffer.value
   if (!product.value || !offer) return
@@ -498,6 +538,7 @@ function runIntent(type: 'ADD_TO_CART' | 'BUY_NOW' | 'INQUIRE'): void {
 }
 
 function goBack(): void {
+  clearViewTimer()
   if (getCurrentPages().length > 1) {
     uni.navigateBack()
     return
@@ -509,10 +550,17 @@ onLoad((query) => {
   productId = typeof query?.productId === 'string' ? query.productId : ''
   cityCode = typeof query?.cityCode === 'string' ? query.cityCode : ''
   pageCity.value = cityCode
+  viewedRecordedFor = ''
   void loadProduct()
 })
 
-onHide(() => { refreshOnReturn = true })
+onHide(() => {
+  clearViewTimer()
+  refreshOnReturn = true
+})
+watch(() => props.scrollTop, (top) => {
+  if (top >= 40) commitEffectiveView()
+})
 watch(() => props.stockRefresh, () => { void loadProduct() })
 onShow(() => {
   if (refreshOnReturn) {
@@ -684,7 +732,7 @@ onShow(() => {
 
         <!-- 先体验，再决定: right under the price card, before the merchants (PdFull) or the rental terms (PdRental). -->
         <view v-if="tryFirst" id="mall-product-try-first" class="mall-product__try-first">
-          <ProductTryFirst ref="tryFirstBlock" :view="tryFirst" :city-code="pageCity" :product-name="product.name" />
+          <ProductTryFirst ref="tryFirstBlock" :view="tryFirst" :city-code="pageCity" :product-name="product.name" @engage="recordEngaged" />
         </view>
 
         <view

@@ -50,6 +50,8 @@ export const FACET_LABELS: Readonly<Record<ProServiceFacet, string>> = {
 }
 
 export const CATEGORY_OPTIONS: ReadonlyArray<{ value: ProServiceCategory, label: string }> = [
+  { value: 'DRONE', label: '无人机' },
+  { value: 'FLIGHT', label: '飞行' },
   { value: 'ROBOT', label: '机器人' },
   { value: 'ROBOT_DOG', label: '机器狗' },
   { value: 'GENERAL', label: '综合' },
@@ -62,8 +64,6 @@ export const CATEGORY_OPTIONS: ReadonlyArray<{ value: ProServiceCategory, label:
   { value: 'MODELING', label: '建模' },
   { value: 'TERRAIN', label: '地形' },
   { value: 'CORRIDOR', label: '线路' },
-  { value: 'DRONE', label: '无人机' },
-  { value: 'FLIGHT', label: '飞行' },
 ]
 
 export const STATUS_OPTIONS: ReadonlyArray<{ value: ProServiceStatus, label: string, tag: 'success' | 'info' }> = [

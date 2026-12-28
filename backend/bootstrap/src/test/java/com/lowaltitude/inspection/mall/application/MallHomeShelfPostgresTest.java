@@ -160,7 +160,7 @@ class MallHomeShelfPostgresTest {
             update("INSERT INTO identity_user(id, login_name, display_name, password_hash) VALUES (?, ?, 'Fixture', 'unused')",
                     id, "fixture-" + id.toString().substring(0, 12));
         }
-        var drone = product("neutral", "DRONE", 1);
+        var drone = product("neutral", "DRONE", 5);
         var similar = product("related", "ROBOT", 2);
         var target = product("selected", "ROBOT", 3);
         var outside = product("different city", "PARTS", 0);
@@ -171,20 +171,43 @@ class MallHomeShelfPostgresTest {
         offer(db, outside, seller, "399902", 100, true, 1);
         offer(db, soldOut, seller, "399901", 100, true, 0);
         var candidates = List.of(drone, similar, target, outside, soldOut);
+        // Drone gets +4 mild main-business priority even when its catalog sort_order is later than robots.
         var neutral = List.of(drone, similar, target);
         assertThat(recommended(viewer, candidates, List.of(), List.of())).isEqualTo(neutral);
         assertThat(recommended(viewer, candidates, List.of(target), List.of())).containsExactly(target, similar, drone);
         // Viewing an unavailable item can still express interest in its category, never make it eligible.
-        // Here both ROBOT and DRONE receive equal category points, so the catalog order breaks the tie.
         assertThat(recommended(viewer, candidates, List.of(outside, soldOut, target), List.of()))
                 .containsExactly(target, drone, similar);
-        assertThat(recommended(viewer, candidates, List.of(), List.of(target))).containsExactly(target, similar, drone);
+        assertThat(recommended(viewer, candidates, List.of(), List.of(target))).containsExactly(target, drone, similar);
+        // Device high-intent engagement (+14/+6) and 4x unclicked fatigue (-10) adjust order as specified.
+        assertThat(recommended(viewer, candidates, List.of(), List.of(), List.of(target), List.of()))
+                .containsExactly(target, similar, drone);
+        assertThat(recommended(viewer, candidates, List.of(), List.of(), List.of(), List.of(drone)))
+                .containsExactly(similar, target, drone);
         update("INSERT INTO favorite_item(account_id, target_type, target_id, title, favorited_at) "
                 + "VALUES (?, 'PRODUCT', ?, 'Fixture', now())", viewer, target);
         assertThat(recommended(viewer, candidates, List.of(), List.of())).containsExactly(target, similar, drone);
         assertThat(recommended(other, candidates, List.of(), List.of())).isEqualTo(neutral);
         update("UPDATE favorite_item SET removed_at = now() WHERE account_id = ?", viewer);
         assertThat(recommended(viewer, candidates, List.of(), List.of())).isEqualTo(neutral);
+
+        // Active inquiry within 90 days boosts like cart (+16/+8), unless closed by the customer.
+        var inquiry = UUID.randomUUID();
+        update("""
+                INSERT INTO mall_inquiry(id, account_id, buyer_kind, buyer_contact_name, product_id, product_name,
+                    requirement, quantity, city_code, status, quote_deadline, idempotency_key, request_hash)
+                VALUES (?, ?, 'PERSONAL', 'Fixture', ?, 'Fixture', '巡检测试', 1, '399901', 'OPEN',
+                    now() + interval '3 days', gen_random_uuid(), repeat('b', 64))
+                """, inquiry, viewer, target);
+        update("""
+                INSERT INTO mall_inquiry_invitation(inquiry_id, offer_id, merchant_id, merchant_name, merchant_kind)
+                SELECT ?, id, ?, 'Fixture', 'LOCAL_STORE' FROM mall_offer WHERE sku_id = ?
+                """, inquiry, seller, sku);
+        assertThat(recommended(viewer, candidates, List.of(), List.of())).containsExactly(target, similar, drone);
+        assertThat(recommended(other, candidates, List.of(), List.of())).isEqualTo(neutral);
+        update("UPDATE mall_inquiry SET status = 'CLOSED', close_reason = 'CUSTOMER', closed_at = now() WHERE id = ?", inquiry);
+        assertThat(recommended(viewer, candidates, List.of(), List.of())).isEqualTo(neutral);
+
         update("INSERT INTO mall_cart_item(account_id, offer_id, quantity) SELECT ?, id, 1 FROM mall_offer WHERE sku_id = ?",
                 viewer, sku);
         assertThat(recommended(viewer, candidates, List.of(), List.of())).containsExactly(target, similar, drone);
@@ -211,8 +234,34 @@ class MallHomeShelfPostgresTest {
                 SELECT ?, ?, id, 'Fixture', 'Fixture', 100, 1, 100 FROM mall_offer WHERE sku_id = ?
                 """, order, target, sku);
         assertThat(recommended(viewer, candidates, List.of(), List.of())).containsExactly(similar, drone, target);
+        // A robot with 3+ recent buyers (+6) overtakes an unbought drone (+4) under mild priority.
+        var extraOrders = new java.util.ArrayList<UUID>();
+        for (int b = 0; b < 2; b++) {
+            var extraBuyer = UUID.randomUUID();
+            var extraOrder = UUID.randomUUID();
+            extraOrders.add(extraOrder);
+            update("INSERT INTO identity_user(id, login_name, display_name, password_hash) VALUES (?, ?, 'Fixture', 'unused')",
+                    extraBuyer, "buyer-" + extraBuyer.toString().substring(0, 12));
+            update("""
+                    INSERT INTO trade_order(id, order_no, buyer_id, merchant_id, merchant_kind, merchant_name, sub_mchid,
+                        source, city_code, status, delivery_mode, goods_minor, payable_minor, paid_minor, paid_at,
+                        pay_before, idempotency_key, request_hash)
+                    VALUES (?, ?, ?, ?, 'LOCAL_STORE', 'Fixture', '12345678', 'MALL', '399901', 'PAID', 'EXPRESS',
+                        100, 100, 100, now(), now(), gen_random_uuid(), repeat('a', 64))
+                    """, extraOrder, "MO" + extraOrder.toString().substring(0, 16), extraBuyer, seller);
+            update("""
+                    INSERT INTO trade_order_line(order_id, product_id, offer_id, product_name, sku_name,
+                        unit_amount_minor, quantity, subtotal_minor)
+                    SELECT ?, ?, id, 'Fixture', 'Fixture', 100, 1, 100 FROM mall_offer WHERE sku_id = ?
+                    """, extraOrder, target, sku);
+            update("UPDATE trade_order SET paid_at = now() - interval '45 days' WHERE id = ?", extraOrder);
+        }
+        // With 1 buyer (+2), target rises above similar robot but stays behind drone (+4); with 3 buyers (+6), target leads.
+        assertThat(recommended(null, candidates, List.of(), List.of())).containsExactly(drone, target, similar);
+        update("UPDATE trade_order SET paid_at = now() WHERE id IN (?, ?)", extraOrders.get(0), extraOrders.get(1));
         assertThat(recommended(null, candidates, List.of(), List.of())).containsExactly(target, drone, similar);
-        update("UPDATE trade_order SET paid_at = now() - interval '45 days' WHERE id = ?", order);
+        update("UPDATE trade_order SET paid_at = now() - interval '45 days' WHERE id IN (?, ?, ?)",
+                order, extraOrders.get(0), extraOrders.get(1));
         assertThat(recommended(null, candidates, List.of(), List.of())).isEqualTo(neutral);
         assertThat(recommended(viewer, candidates, List.of(), List.of())).containsExactly(similar, drone, target);
         update("UPDATE trade_order SET paid_at = now() - interval '91 days' WHERE id = ?", order);
@@ -226,7 +275,7 @@ class MallHomeShelfPostgresTest {
     @Test
     void newAndCompleteProductsArePreferredAndSmallShelvesStillShowLocalGoods() throws SQLException {
         var seller = merchant();
-        var older = product("old", "DRONE", 1);
+        var older = product("old", "RENTAL", 1);
         var fresh = product("fresh", "ROBOT", 2);
         var detailed = product("complete", "PARTS", 3);
         var products = List.of(older, fresh, detailed);
@@ -236,15 +285,22 @@ class MallHomeShelfPostgresTest {
         var store = new PostgresMallCatalogReadStore(mapper);
         var criteria = new MallProductCriteria("399903", "ALL", null, List.of(), List.of(), List.of(),
                 null, null, null, "CITY");
-        assertThat(store.findRecommended(criteria, null, List.of(), List.of(), 1000, 0).stream()
+        assertThat(store.findRecommended(criteria, null, List.of(), List.of(), List.of(), List.of(), 1000, 0).stream()
                 .map(MallRows.ProductCardRow::productId).filter(products::contains)).containsExactly(detailed, fresh, older);
-        assertThat(mapper.findRecommended("399903", "NATIONWIDE", null, List.of(), List.of(), List.of(), 1000, 0))
+        assertThat(mapper.findRecommended("399903", "NATIONWIDE", null, List.of(), List.of(),
+                List.of(), List.of(), List.of(), 1000, 0))
                 .extracting(MallRows.ProductCardRow::productId).doesNotContainAnyElementsOf(products);
     }
 
     private List<UUID> recommended(UUID account, List<UUID> candidates, List<UUID> viewed, List<UUID> searched) {
+        return recommended(account, candidates, viewed, searched, List.of(), List.of());
+    }
+
+    private List<UUID> recommended(UUID account, List<UUID> candidates, List<UUID> viewed, List<UUID> searched,
+                                   List<UUID> engaged, List<UUID> skipped) {
         session.clearCache();
-        return mapper.findRecommended("399901", "CITY", account, viewed, searched, List.of(), 1000, 0).stream()
+        return mapper.findRecommended("399901", "CITY", account, viewed, searched, engaged, skipped,
+                        List.of(), 1000, 0).stream()
                 .map(MallRows.ProductCardRow::productId).filter(candidates::contains).toList();
     }
 
