@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onHide, onLoad, onPageScroll, onReachBottom, onShareAppMessage, onShareTimeline, onShow, onTabItemTap } from '@dcloudio/uni-app'
+import { onHide, onLoad, onPageScroll, onReachBottom, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import { buildMpShareAppMessage, buildMpShareTimeline } from '@/shared/platform/share'
 import BackToTopButton from '@/shared/ui/BackToTopButton.vue'
 import { storeToRefs } from 'pinia'
@@ -9,6 +9,7 @@ import HomeHeader from '@/app-shell/components/HomeHeader.vue'
 import { ACCOUNT_PREVIEW_ENABLED } from '@/features/account/application/account-preview'
 import { prefersManualHomeCity, shouldOpenOnboardingNow, takeManualHomeCityRequest } from '@/features/account/application/onboarding-consent'
 import { ONBOARDING_PATH } from '@/features/account/navigation/account-routes'
+import { useMessageScroll } from '@/app-shell/state/message-position'
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
 import { availableInClosedCity, homeCarouselTarget, type HomeCarouselSlide } from '@/app-shell/navigation/home-carousel'
 import { promotionPreviewPath, readHomeCityCode, readPromotionPreview } from '@packages/home-carousel/destination'
@@ -441,10 +442,6 @@ onPageScroll(({ scrollTop }) => {
   showBackToTop.value = scrollTop > 700
 })
 
-onTabItemTap(() => {
-  if (pageVisible.value) scrollToTop()
-})
-
 onReachBottom(() => {
   if (activeChannel.value === 'RECOMMEND') void recommendPage.value?.loadMore()
   if (activeChannel.value === 'SERVICE') serviceChannel.value?.loadMore()
@@ -477,28 +474,34 @@ onHide(() => {
   pageVisible.value = false
   scrollPositions.set(activeView.value, currentScrollTop)
 })
+const { scrolling, noteScroll } = useMessageScroll()
+onPageScroll(noteScroll)
+const searchFocused = ref(false)
 </script>
 
 <template>
-  <view class="home-page" data-testid="home-page">
+  <view class="home-page message-host" :class="{ 'home-page--channel': activeChannel !== 'RECOMMEND' }" data-testid="home-page">
     <!-- The status bar is drawn over the page in the App; this strip keeps scrolled content from
          showing under the clock. Its height is 0 in a browser. -->
     <view class="home-page__status-bar" />
-    <HomeHeader
-      v-model:keyword="keyword"
-      :city-name="cityName"
-      :channels="headerChannels"
-      :active-channel="activeChannel"
-      :search-placeholder="searchPlaceholder"
-      :show-search="activeChannel !== 'ACTIVITY' || SEARCH_PREVIEW_ENABLED"
-      :show-scan="PLACE_PREVIEW_ENABLED"
-      :search-entry="SEARCH_PREVIEW_ENABLED"
-      @select-city="citySheet.open"
-      @select-channel="channelStore.selectTab"
-      @search="submitSearch"
-      @scan="openScan"
-      @open-search="openSearchPage"
-    />
+    <view class="home-page__sticky">
+      <HomeHeader
+        v-model:keyword="keyword"
+        :city-name="cityName"
+        :channels="headerChannels"
+        :active-channel="activeChannel"
+        :search-placeholder="searchPlaceholder"
+        :show-search="activeChannel !== 'ACTIVITY' || SEARCH_PREVIEW_ENABLED"
+        :show-scan="PLACE_PREVIEW_ENABLED"
+        :search-entry="SEARCH_PREVIEW_ENABLED"
+        @focus-change="searchFocused = $event"
+        @select-city="citySheet.open"
+        @select-channel="channelStore.selectTab"
+        @search="submitSearch"
+        @scan="openScan"
+        @open-search="openSearchPage"
+      />
+    </view>
 
     <view v-if="cityClosed" v-show="activeChannel === 'RECOMMEND'">
       <CityClosedPanel
@@ -589,8 +592,8 @@ onHide(() => {
       @open-setting="citySheet.openLocationSetting"
       @select="citySheet.select"
     />
-    <BackToTopButton :visible="showBackToTop" />
-    <RootAppTabBar active="HOME" @reselect="scrollToTop" />
+    <BackToTopButton :visible="showBackToTop && !citySheetOpen && !searchFocused" />
+    <RootAppTabBar :message-hidden="citySheetOpen || searchFocused" :scrolling="scrolling" :back-top-visible="showBackToTop" active="HOME" @reselect="scrollToTop" />
   </view>
 </template>
 
@@ -598,9 +601,12 @@ onHide(() => {
 .home-page {
   min-height: 100vh;
   padding-bottom: var(--app-root-tabbar-content-offset);
-  background: #f5f7fc;
+  background: #fff;
   box-sizing: border-box;
 }
+
+.home-page--channel { background: #f5f7fc; }
+.home-page__sticky { position: sticky; top: 0; z-index: 10; background: #fff; }
 
 .home-page__status-bar {
   position: fixed;
@@ -609,7 +615,7 @@ onHide(() => {
   right: 0;
   left: 0;
   height: var(--status-bar-height);
-  background: #fff0e3;
+  background: #fff;
 }
 
 .home-page__placeholder {

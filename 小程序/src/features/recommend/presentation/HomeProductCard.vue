@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import CompareCheck from '@/features/favorite/presentation/CompareCheck.vue'
+import { mallApi } from '@/features/mall/data/mall-api-client'
+import { productCaption } from '../application/product-caption'
 import type { MallProductCard } from '@/features/mall/domain/mall'
 import {
   formatMallCardPrice, formatMallSellers, MALL_BADGE_LABELS, MALL_CATEGORY_LABELS,
@@ -8,8 +11,43 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 import { useThumbnail } from '@/shared/ui/use-thumbnail'
 import type { LineIconName } from '@/shared/ui/line-icons'
 
-const props = defineProps<{ product: MallProductCard; compact?: boolean }>()
-const emit = defineEmits<{ select: [] }>()
+const props = defineProps<{
+  product: MallProductCard
+  compact?: boolean
+  cityCode?: string
+  active?: boolean
+  comparable?: boolean
+  picked?: boolean
+  blocked?: boolean
+}>()
+const emit = defineEmits<{ select: []; toggle: [] }>()
+
+// The list only carries price and seller data. Defer optional detail text until a card is visible.
+const instance = getCurrentInstance()
+const visible = ref(false)
+const caption = ref<ReturnType<typeof productCaption>>()
+let observer: UniApp.IntersectionObserver | undefined
+onMounted(() => {
+  if (props.compact || !props.cityCode || typeof uni.createIntersectionObserver !== 'function') return
+  observer = uni.createIntersectionObserver(instance?.proxy)
+  observer.relativeToViewport().observe('.goods-card', entry => {
+    visible.value = entry.intersectionRatio > 0
+  })
+})
+onBeforeUnmount(() => observer?.disconnect())
+watch([() => props.product.productId, () => props.cityCode], () => { caption.value = undefined })
+watch([visible, () => props.active, () => props.product.productId, () => props.cityCode],
+  async ([inView, active, id, city], _, onCleanup) => {
+    if (!inView || !active || !city || caption.value) return
+    let current = true
+    onCleanup(() => { current = false })
+    try {
+      const detail = await mallApi.loadProduct(id, city)
+      if (current && detail.productId === id) caption.value = productCaption(detail)
+    } catch {
+      // Leave the list data usable. Re-entering the viewport retries the optional caption.
+    }
+  })
 const failedCover = ref(false)
 const { thumbnail, retryOriginal } = useThumbnail()
 watch(() => props.product.coverImage?.url, () => { failedCover.value = false })
@@ -26,12 +64,12 @@ const icons: Record<MallProductCard['category'], LineIconName> = {
 </script>
 
 <template>
-  <button
+  <view role="button"
     class="goods-card" :class="{ 'goods-card--small': compact }"
     :data-testid="`home-${compact ? 'local' : 'feed'}-product-${product.productId}`"
     :aria-label="`${product.name}，${price.amount}${price.unit}${price.from}`" @click="emit('select')"
   >
-    <view class="goods-card__picture" :class="`goods-card__picture--${product.category.toLowerCase()}`">
+    <view class="goods-card__picture" :class="{ 'goods-card__picture--picked': picked, 'message-obstacle': compact }">
       <image v-if="product.coverImage && !failedCover" class="goods-card__cover" :src="thumbnail(product.coverImage.url)"
         :alt="product.coverImage.alt || product.name" mode="aspectFill" webp lazy-load @error="failedCover = !retryOriginal(product.coverImage.url)" />
       <view v-else class="goods-card__placeholder" aria-hidden="true">
@@ -39,35 +77,42 @@ const icons: Record<MallProductCard['category'], LineIconName> = {
         <text v-if="!compact">{{ MALL_CATEGORY_LABELS[product.category] }}</text>
       </view>
     </view>
-    <view class="goods-card__body">
+    <view class="goods-card__body message-obstacle">
       <text class="goods-card__name">{{ product.name }}</text>
-      <text v-if="badge && !compact" class="goods-card__badge">{{ badge }}</text>
+      <template v-if="!compact">
+        <text v-if="caption?.model" class="goods-card__meta">{{ caption.model }}</text>
+        <text v-if="caption?.summary" class="goods-card__meta goods-card__summary">{{ caption.summary }}</text>
+        <text class="goods-card__meta">{{ badge ? badge + ' · ' : '' }}{{ formatMallSellers(product) }}</text>
+      </template>
       <view class="goods-card__footer">
         <view class="goods-card__price">
           <text>{{ price.amount }}</text><text class="goods-card__suffix">{{ price.unit }}{{ price.from }}</text>
         </view>
-        <text v-if="!compact" class="goods-card__sellers">{{ formatMallSellers(product) }}</text>
+        <CompareCheck v-if="comparable && !compact" inline :checked="!!picked" :blocked="!!blocked"
+          :label="'对比：' + product.name" @toggle="emit('toggle')" />
       </view>
     </view>
-  </button>
+  </view>
 </template>
 
 <style scoped>
 .goods-card {
   display: flex; flex-direction: column; align-items: stretch;
   width: 100%; min-width: 0; height: 100%; margin: 0; padding: 0;
-  overflow: hidden; border: 0; border-radius: 14px; background: #fff;
+  box-sizing: border-box;
   color: #202321; font-family: inherit; line-height: 1.4; text-align: left;
 }
 .goods-card::after { border: 0; }
 .goods-card:focus-visible { outline: 2px solid #b33e00; outline-offset: -2px; }
 .goods-card__picture {
-  position: relative; width: 100%; height: 0; padding-top: 87%;
-  overflow: hidden; background: #eaf0f1;
+  position: relative; width: 100%; height: 0; padding-top: 81.3%; flex: none;
+  border-radius: 14px; overflow: hidden; background: #f5f6f8;
 }
-.goods-card__picture--robot { background: #eeedf4; }
-.goods-card__picture--drone { background: #e9eff4; }
-.goods-card__picture--parts { background: #f1eee8; }
+/* Draw above the full-bleed image. A negative outline can paint underneath it on WeChat. */
+.goods-card__picture--picked::after {
+  content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  pointer-events: none; border: 2px solid #ff6a00; border-radius: inherit;
+}
 .goods-card__cover, .goods-card__placeholder {
   position: absolute; inset: 0; width: 100%; height: 100%;
 }
@@ -77,28 +122,30 @@ const icons: Record<MallProductCard['category'], LineIconName> = {
 }
 .goods-card__body {
   display: flex; flex: 1; flex-direction: column; align-items: flex-start;
-  padding: 9px 9px 11px; gap: 7px;
+  min-width: 0; padding: 10px 2px 0; gap: 4px;
 }
-.goods-card__name {
-  display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-  font-size: 15px; line-height: 1.4; font-weight: 700; overflow-wrap: anywhere;
+.goods-card__name, .goods-card__meta {
+  display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.goods-card__badge {
-  padding: 1px 4px; border-radius: 4px; border: 1px solid #efd3bd;
-  color: #994718; font-size: 10px; line-height: 1.45;
-}
+.goods-card__name { font-size: 15px; line-height: 1.4; font-weight: 650; }
+.goods-card__meta { font-size: 11px; line-height: 1.45; color: #697180; }
+.goods-card__summary { color: #49505b; }
 .goods-card__footer {
-  display: flex; width: 100%; flex-wrap: wrap; align-items: baseline;
-  justify-content: space-between; gap: 1px 5px; margin-top: auto;
+  display: flex; width: 100%; align-items: center; min-height: 32px;
+  justify-content: space-between; gap: 4px; margin-top: auto;
 }
 .goods-card__price {
-  color: #cd4219; font-size: 19px; font-weight: 750; line-height: 1.3; overflow-wrap: anywhere;
+  min-width: 0; color: #24272e; font-size: 17px; font-weight: 700; line-height: 1.3;
+  letter-spacing: -.3px; overflow-wrap: anywhere;
 }
 .goods-card__suffix { margin-left: 1px; font-size: 11px; font-weight: 500; }
-.goods-card__sellers { color: #747b83; font-size: 10px; }
-.goods-card--small { border-radius: 9px; }
-.goods-card--small .goods-card__picture { padding-top: 76%; }
-.goods-card--small .goods-card__body { padding: 5px; gap: 2px; }
+@media (max-width: 350px) {
+  .goods-card__price { font-size: 15px; }
+  .goods-card__name { font-size: 14px; }
+}
+.goods-card--small .goods-card__footer { min-height: 0; }
+.goods-card--small .goods-card__picture { padding-top: 100%; border-radius: 10px; }
+.goods-card--small .goods-card__body { padding: 5px 0 0; gap: 2px; }
 .goods-card--small .goods-card__name {
   display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 11px; font-weight: 500;

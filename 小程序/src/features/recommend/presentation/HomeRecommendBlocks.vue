@@ -310,7 +310,7 @@ function openVenue(venueId: string): void {
     </view>
     <view v-else-if="cityNews" class="home-recommend__section" data-testid="home-city-news">
       <view class="home-recommend__heading">
-        <text class="home-recommend__title">{{ cityNews.cityCode ? '城市资讯' : '平台知识' }}</text>
+        <text class="home-recommend__title">{{ cityNews.cityCode ? '城市资讯' : '平台资讯' }}</text>
       </view>
       <button
         class="home-recommend__news"

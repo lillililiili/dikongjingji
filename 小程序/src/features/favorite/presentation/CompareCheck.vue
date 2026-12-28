@@ -4,6 +4,7 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 // The board's “□ 对比” checkbox (accent orange, 16px box, 44px tall). Drawn instead of a native
 // checkbox so a blocked one can still explain itself when tapped.
 defineProps<{
+  inline?: boolean
   checked: boolean
   blocked: boolean
   label: string
@@ -15,19 +16,21 @@ const emit = defineEmits<{ toggle: [] }>()
 <template>
   <view
     class="compare-check"
+    :class="{ 'compare-check--inline': inline, 'compare-check--picked': inline && checked, 'compare-check--blocked': inline && blocked }"
     role="checkbox"
     :aria-checked="checked"
     :aria-disabled="blocked"
     :aria-label="label"
     data-testid="compare-check"
     :data-checked="checked ? 'true' : 'false'"
-    :style="{ color: blocked ? '#91a0b4' : '#536178', fontSize: `${fontSize ?? 12}px` }"
+    :style="inline ? {} : { color: blocked ? '#91a0b4' : '#536178', fontSize: `${fontSize ?? 12}px` }"
     @click.stop="emit('toggle')"
   >
-    <view :class="['compare-check__box', { 'compare-check__box--on': checked, 'compare-check__box--off': blocked }]">
+    <text v-if="inline">{{ checked ? '已选' : '+ 对比' }}</text>
+    <view v-else :class="['compare-check__box', { 'compare-check__box--on': checked, 'compare-check__box--off': blocked }]">
       <LineIcon v-if="checked" name="check" :size="12" :stroke-width="3" color="#ffffff" />
     </view>
-    <text>对比</text>
+    <text v-if="!inline">对比</text>
   </view>
 </template>
 
@@ -43,6 +46,14 @@ const emit = defineEmits<{ toggle: [] }>()
   gap: 4px;
   white-space: nowrap;
 }
+
+.compare-check--inline {
+  flex: none; min-height: 32px; padding: 0 4px; margin-right: -4px;
+  color: #414856; font-size: 11px; font-weight: 500;
+}
+.compare-check--picked { color: #e85c00; }
+.compare-check--blocked { color: #79818e; }
+@media (max-width: 350px) { .compare-check--inline { font-size: 10px; } }
 
 .compare-check__box {
   display: flex;

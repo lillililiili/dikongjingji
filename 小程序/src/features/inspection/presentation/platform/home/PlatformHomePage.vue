@@ -4,6 +4,9 @@ import HomeCarousel from '@/app-shell/components/HomeCarousel.vue'
 import type { HomeCarouselSlide } from '@/app-shell/navigation/home-carousel'
 import type { HomeEntryTarget } from '@/app-shell/navigation/home-channels'
 import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
+import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
+import IndustryNews from '@/features/recommend/presentation/IndustryNews.vue'
+import HomeShortcuts from '@/features/recommend/presentation/HomeShortcuts.vue'
 import HomeProductShelves from '@/features/recommend/presentation/HomeProductShelves.vue'
 
 withDefaults(defineProps<{
@@ -35,6 +38,8 @@ defineExpose({ loadMore: () => shelves.value?.loadMore() })
       <text>推荐轮播加载失败</text>
       <button class="platform-home__carousel-retry" data-testid="carousel-retry" @click="emit('retryCarousel')">重新加载轮播</button>
     </view>
+    <HomeShortcuts :local="showLocal" @select="emit('selectEntry', $event)" />
+    <IndustryNews v-if="CONTENT_PREVIEW_ENABLED && showLocal" :city-code="cityCode" :active="carouselActive" />
     <HomeProductShelves
       v-if="MALL_PREVIEW_ENABLED"
       :key="`${cityCode}-${showLocal}`"
@@ -55,7 +60,7 @@ defineExpose({ loadMore: () => shelves.value?.loadMore() })
 .platform-home {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  background: #fff;
   padding: 4px var(--app-page-horizontal-gutter) 0;
   color: #1f2329;
 }
@@ -74,13 +79,13 @@ defineExpose({ loadMore: () => shelves.value?.loadMore() })
   margin: 0;
   padding: 0 8px;
   min-height: 44px;
-  color: #a03b0a;
+  color: #da5000;
   background: transparent;
   font-size: 13px;
   line-height: 44px;
 }
 .platform-home__carousel-retry::after { border: 0; }
 .platform-home__empty { display: grid; justify-items: center; gap: 10px; padding: 28px 0; color: var(--app-secondary-text); }
-.platform-home__empty-action { margin: 0; border-radius: 24px; background: white; color: #a43d10; font-size: 14px; }
+.platform-home__empty-action { margin: 0; border-radius: 24px; background: white; color: #da5000; font-size: 14px; }
 .platform-home__empty-action::after { border: 0; }
 </style>
