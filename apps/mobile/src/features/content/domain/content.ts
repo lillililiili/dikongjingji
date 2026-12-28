@@ -157,6 +157,6 @@ export interface ContentCommentPage {
   items: ContentComment[]
 }
 
-export const CONTENT_VIDEO_STREAM_SIZE = 5
+export const CONTENT_VIDEO_STREAM_SIZE = 10
 export const CONTENT_COMMENT_PAGE_SIZE = 20
 export const CONTENT_COMMENT_LIMIT = 200

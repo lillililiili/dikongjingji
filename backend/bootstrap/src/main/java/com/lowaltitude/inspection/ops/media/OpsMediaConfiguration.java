@@ -33,14 +33,19 @@ public class OpsMediaConfiguration {
     }
 
     @Bean
-    VideoPreparations videoPreparations(OpsMediaService media,
+    FfmpegVideoProcessor ffmpegVideoProcessor(
             @Value("${content.video.ffmpeg:ffmpeg}") String ffmpeg,
             @Value("${content.video.ffprobe:ffprobe}") String ffprobe) {
-        return new VideoPreparations(media, new FfmpegVideoProcessor(ffmpeg, ffprobe, Duration.ofMinutes(4)));
+        return new FfmpegVideoProcessor(ffmpeg, ffprobe, Duration.ofMinutes(4));
     }
 
     @Bean
-    OpsMediaService opsMediaService(OpsMediaStore store) {
-        return new OpsMediaService(store);
+    VideoPreparations videoPreparations(OpsMediaService media, FfmpegVideoProcessor processor) {
+        return new VideoPreparations(media, processor);
+    }
+
+    @Bean
+    OpsMediaService opsMediaService(OpsMediaStore store, FfmpegVideoProcessor processor) {
+        return new OpsMediaService(store, processor);
     }
 }

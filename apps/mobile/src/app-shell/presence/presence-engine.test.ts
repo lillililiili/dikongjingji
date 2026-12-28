@@ -11,6 +11,11 @@ import {
   type PresenceHeartbeatPayload,
   type PresenceLeavePayload,
 } from './presence-engine'
+import {
+  clearAllPresenceMediaPlayers,
+  setPresenceMediaPlaying,
+  subscribePresenceMediaChange,
+} from './presence-media-state'
 
 function makeJwt(subjectId: string, identity?: string): string {
   const payload = JSON.stringify(identity ? { subjectId, identity } : { subjectId })
@@ -179,5 +184,34 @@ describe('PresenceEngine', () => {
       [personalJwt, enterpriseJwt],
       [enterpriseJwt, null],
     ])
+  })
+
+  it('throttles repeated playing=true notifications during high-frequency timeupdate ticks', () => {
+    clearAllPresenceMediaPlayers()
+    const events: boolean[] = []
+    const unsubscribe = subscribePresenceMediaChange((playing) => events.push(playing))
+
+    setPresenceMediaPlaying('video-feed-1', true)
+    expect(events).toEqual([true])
+
+    // High-frequency timeupdate ticks within 1s must not re-fire listeners.
+    vi.advanceTimersByTime(200)
+    setPresenceMediaPlaying('video-feed-1', true)
+    vi.advanceTimersByTime(200)
+    setPresenceMediaPlaying('dom-media', true)
+    expect(events).toEqual([true])
+
+    // After 1s of continuous playback, a keepalive tick notifies once.
+    vi.advanceTimersByTime(700)
+    setPresenceMediaPlaying('video-feed-1', true)
+    expect(events).toEqual([true, true])
+
+    // Stopping all players notifies false immediately without throttle delay.
+    setPresenceMediaPlaying('video-feed-1', false)
+    setPresenceMediaPlaying('dom-media', false)
+    expect(events).toEqual([true, true, false])
+
+    unsubscribe()
+    clearAllPresenceMediaPlayers()
   })
 })

@@ -1,17 +1,22 @@
 package com.lowaltitude.inspection.ops.media;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.attribute.BasicFileAttributes;
 import com.lowaltitude.inspection.ops.pagecontent.PromotionService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.WebRequest;
 
 /** Serves local operator media only while a public business record displays it. */
 @RestController
@@ -109,17 +114,25 @@ public final class DevelopmentOpsMediaController {
         this.promotions = promotions;
     }
 
+    ResponseEntity<Resource> cover(String fileName) throws IOException {
+        return published(fileName, false, null);
+    }
+
     @GetMapping("/api/v1/dev-media/ops/covers/{fileName}")
-    public ResponseEntity<Resource> cover(@PathVariable String fileName) throws IOException {
-        return published(fileName, false);
+    public ResponseEntity<Resource> cover(@PathVariable String fileName, WebRequest request) throws IOException {
+        return published(fileName, false, request);
+    }
+
+    ResponseEntity<Resource> video(String fileName) throws IOException {
+        return published(fileName, true, null);
     }
 
     @GetMapping("/api/v1/dev-media/ops/videos/{fileName}")
-    public ResponseEntity<Resource> video(@PathVariable String fileName) throws IOException {
-        return published(fileName, true);
+    public ResponseEntity<Resource> video(@PathVariable String fileName, WebRequest request) throws IOException {
+        return published(fileName, true, request);
     }
 
-    private ResponseEntity<Resource> published(String fileName, boolean video) throws IOException {
+    private ResponseEntity<Resource> published(String fileName, boolean video, WebRequest request) throws IOException {
         String key = "ops-media/" + fileName;
         if (!(store instanceof LocalOpsMediaStore local) || !OpsMediaService.KEY.matcher(key).matches()
                 || (fileName.endsWith(".mp4") || fileName.endsWith(".mov")) != video) {
@@ -133,8 +146,18 @@ public final class DevelopmentOpsMediaController {
         if (!Boolean.TRUE.equals(visible) && (video || !promotions.displaysImage(key))) {
             return missing();
         }
-        Resource file = local.localResource(key);
+        FileSystemResource file = local.localResource(key);
         if (file == null) return missing();
+        BasicFileAttributes attributes = Files.readAttributes(file.getFile().toPath(), BasicFileAttributes.class);
+        long lastModified = attributes.lastModifiedTime().toMillis();
+        String etag = "\"" + Long.toHexString(attributes.size()) + "-" + Long.toHexString(lastModified) + "\"";
+        // Always revalidate visibility against the database; return 304 without re-streaming bytes while still published.
+        CacheControl revalidate = CacheControl.noCache().mustRevalidate().cachePrivate();
+        if (request != null && request.getHeader(HttpHeaders.RANGE) == null
+                && request.checkNotModified(etag, lastModified)) {
+            return ResponseEntity.status(304).cacheControl(revalidate).eTag(etag).lastModified(lastModified)
+                    .header("X-Content-Type-Options", "nosniff").build();
+        }
         MediaType type = switch (fileName.substring(fileName.lastIndexOf('.') + 1)) {
             case "mp4" -> MediaType.parseMediaType("video/mp4");
             case "mov" -> MediaType.parseMediaType("video/quicktime");
@@ -142,7 +165,8 @@ public final class DevelopmentOpsMediaController {
             case "webp" -> MediaType.parseMediaType("image/webp");
             default -> MediaType.IMAGE_JPEG;
         };
-        return ResponseEntity.ok().contentType(type).cacheControl(CacheControl.noStore())
+        return ResponseEntity.ok().contentType(type).cacheControl(revalidate)
+                .eTag(etag).lastModified(lastModified)
                 .header("X-Content-Type-Options", "nosniff").body(file);
     }
 

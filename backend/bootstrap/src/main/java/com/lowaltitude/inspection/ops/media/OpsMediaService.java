@@ -40,9 +40,15 @@ public class OpsMediaService {
     private static final Logger LOGGER = LoggerFactory.getLogger(OpsMediaService.class);
 
     private final OpsMediaStore store;
+    private final FfmpegVideoProcessor videoProcessor;
 
     public OpsMediaService(OpsMediaStore store) {
+        this(store, null);
+    }
+
+    OpsMediaService(OpsMediaStore store, FfmpegVideoProcessor videoProcessor) {
         this.store = store;
+        this.videoProcessor = videoProcessor;
     }
 
     public OpsMediaView upload(byte[] content, OpsActor actor) {
@@ -56,7 +62,13 @@ public class OpsMediaService {
         if (content.length > format.kind.maxBytes) {
             throw new OpsException(Error.TOO_LARGE);
         }
-        return save(new ByteArrayResource(content), content.length, format, actor);
+        byte[] toStore = format == Format.MP4 && videoProcessor != null
+                ? videoProcessor.faststartMp4IfNeeded(content)
+                : content;
+        if (toStore.length > format.kind.maxBytes) {
+            toStore = content;
+        }
+        return save(new ByteArrayResource(toStore), toStore.length, format, actor);
     }
 
     /** 只读文件头；其余内容经磁盘上的 multipart 临时文件流式写入存储。 */

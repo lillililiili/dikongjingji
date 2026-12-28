@@ -100,8 +100,73 @@ class VideoPreparationTest {
         }
     }
 
+    @Test
+    void detectsWhetherMoovTrailsMdatAndFallsBackSafelyWhenFfmpegIsUnavailable() {
+        byte[] ftyp = box("ftyp", new byte[]{ 'i', 's', 'o', 'm', 0, 0, 2, 0 });
+        byte[] moov = box("moov", new byte[]{ 1, 2, 3, 4, 5, 6, 7, 8 });
+        byte[] mdat = box("mdat", new byte[]{ 9, 10, 11, 12, 13, 14, 15, 16 });
+
+        byte[] faststartMp4 = concat(ftyp, moov, mdat);
+        byte[] trailingMoovMp4 = concat(ftyp, mdat, moov);
+
+        assertThat(FfmpegVideoProcessor.needsFaststart(faststartMp4)).isFalse();
+        assertThat(FfmpegVideoProcessor.needsFaststart(trailingMoovMp4)).isTrue();
+        assertThat(FfmpegVideoProcessor.needsFaststart(ftyp)).isFalse();
+
+        var missingProcessor = new FfmpegVideoProcessor("missing-ffmpeg", "missing-ffprobe", Duration.ofSeconds(1));
+        var service = new OpsMediaService(
+                new LocalOpsMediaStore(dir.resolve("fallback-store"), "https://media.dev.localhost"),
+                missingProcessor);
+        var uploaded = service.upload(trailingMoovMp4, new com.lowaltitude.inspection.ops.OpsActor(owner, "运营测试"));
+        assertThat(uploaded.sizeBytes()).isEqualTo(trailingMoovMp4.length);
+    }
+
+    @Test
+    void operatorDirectMp4UploadMovesTrailingMoovToHeaderWithoutReencoding() throws Exception {
+        assumeTrue(installed("ffmpeg"));
+        Path tailMoov = dir.resolve("tail-moov.mp4");
+        run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:size=160x90:rate=10:duration=2",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", tailMoov.toString());
+        byte[] raw = Files.readAllBytes(tailMoov);
+        assertThat(FfmpegVideoProcessor.needsFaststart(raw)).isTrue();
+
+        Path storeDir = dir.resolve("ops-store");
+        var service = new OpsMediaService(
+                new LocalOpsMediaStore(storeDir, "https://media.dev.localhost"),
+                processor());
+        var view = service.upload(raw, new com.lowaltitude.inspection.ops.OpsActor(owner, "运营测试"));
+        byte[] stored = Files.readAllBytes(storeDir.resolve("ops-media").resolve(view.fileName()));
+        assertThat(FfmpegVideoProcessor.needsFaststart(stored)).isFalse();
+        assertThat(view.sizeBytes()).isEqualTo(stored.length);
+    }
+
     private static FfmpegVideoProcessor processor() {
         return new FfmpegVideoProcessor("ffmpeg", "ffprobe", Duration.ofSeconds(40));
+    }
+
+    private static byte[] box(String type, byte[] payload) {
+        int total = 8 + payload.length;
+        byte[] out = new byte[total];
+        out[0] = (byte) (total >>> 24);
+        out[1] = (byte) (total >>> 16);
+        out[2] = (byte) (total >>> 8);
+        out[3] = (byte) total;
+        byte[] ascii = type.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        System.arraycopy(ascii, 0, out, 4, 4);
+        System.arraycopy(payload, 0, out, 8, payload.length);
+        return out;
+    }
+
+    private static byte[] concat(byte[]... parts) {
+        int length = 0;
+        for (byte[] part : parts) length += part.length;
+        byte[] out = new byte[length];
+        int pos = 0;
+        for (byte[] part : parts) {
+            System.arraycopy(part, 0, out, pos, part.length);
+            pos += part.length;
+        }
+        return out;
     }
 
     private static boolean installed(String tool) throws Exception {

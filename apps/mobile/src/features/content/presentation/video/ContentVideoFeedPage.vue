@@ -95,6 +95,7 @@ const state = ref<VideoFeedState>(emptyVideoFeed(props.feed, props.cityCode, pro
 const comments = ref<CommentSheetState | null>(null)
 const commentDraft = ref('')
 const playing = ref(false)
+const frameReady = ref(false)
 const playbackFailed = ref(false)
 usePresenceVideoKeepAlive('video-feed', () => playing.value && !playbackFailed.value)
 const muted = ref(false)
@@ -106,10 +107,17 @@ const seekPreview = ref<VideoSeekTarget | null>(null)
 const shareTarget = ref<VideoShareTarget | null>(null)
 const captionExpanded = ref(false)
 const captionOverflow = ref(false)
+const trackOffsetY = ref(0)
+const trackAnimating = ref(false)
 let unmounted = false
 let pausedByUser = false
 let refreshOnReturn = false
 let seekingUntil = 0
+let trackAnimTimer: ReturnType<typeof setTimeout> | null = null
+let entryLoadTimer: ReturnType<typeof setTimeout> | null = null
+let preloadAbort: AbortController | null = null
+const warmedVideoUrls = new Set<string>()
+const refEntryCache = new Map<string, VideoEntryView | null>()
 // The entry card of each video, read once from its module (undefined while reading, null: none).
 const entries = ref<Record<string, VideoEntryView | null>>({})
 
@@ -142,12 +150,38 @@ const sheet = createCommentSheet({
 })
 
 const current = computed<ContentVideo | null>(() => currentVideo(state.value))
+const prevItem = computed<ContentVideo | null>(() =>
+  state.value.status === 'ready' && state.value.index > 0
+    ? state.value.items[state.value.index - 1] ?? null
+    : null,
+)
+const nextItem = computed<ContentVideo | null>(() =>
+  state.value.status === 'ready' && state.value.index < state.value.items.length - 1
+    ? state.value.items[state.value.index + 1] ?? null
+    : null,
+)
 const source = computed(() => (current.value ? current.value.playUrl : null))
 const poster = computed(() => (current.value ? current.value.coverImage : null))
 const landscape = computed(() => current.value?.orientation === 'LANDSCAPE')
 const fullscreen = ref(false)
 const frameRatio = ref(16 / 9)
 const mediaFit = computed(() => videoFeedMediaFit(current.value?.orientation ?? 'PORTRAIT'))
+let previousPlayUrl: string | null = null
+// Stable object reference for renderjs: ignores timeupdate/progress/drag changes to avoid cross-bridge storms.
+const inlineMediaState = computed(() => ({
+  videoId: current.value?.videoId ?? '',
+  src: source.value ?? '',
+  poster: poster.value?.url,
+  muted: muted.value,
+  fit: mediaFit.value.videoObjectFit,
+  fullscreen: fullscreen.value,
+  command: inlineCommand.value,
+}))
+// Keep transform unset at rest and in fullscreen so stacking contexts for z-index: 8 fullscreen stay intact.
+const trackStyle = computed(() => {
+  if (fullscreen.value || (trackOffsetY.value === 0 && !trackAnimating.value)) return undefined
+  return { transform: `translate3d(0, ${trackOffsetY.value}px, 0)` }
+})
 const seekDuration = computed(() => (mediaDuration.value > 0 ? mediaDuration.value : current.value?.durationSeconds ?? 0))
 const canSeek = computed(() => Boolean(source.value && !playbackFailed.value && seekDuration.value > 0))
 const displayProgress = computed(() => (seekPreview.value ? seekPreview.value.percent : progress.value))
@@ -194,20 +228,171 @@ function prev(): void {
   void session.prev()
 }
 
-// A vertical swipe of more than 60 px steps through the stream.
+// Vertical follow-finger swipe with 3-slot FLIP transition; >60 px or a brisk flick steps through the stream.
+const SWIPE_THRESHOLD_PX = 60
+const FLICK_MIN_DISTANCE_PX = 32
+const FLICK_MIN_VELOCITY_PX_PER_MS = 0.45
+const DRAG_LOCK_PX = 6
+const TRACK_TRANSITION_MS = 210
+let touchStartX: number | null = null
 let touchStartY: number | null = null
-function onTouchStart(event: TouchEvent): void {
-  if (fullscreen.value || comments.value || shareTarget.value) { touchStartY = null; return }
-  touchStartY = event.touches?.[0]?.clientY ?? null
+let touchStartAt = 0
+let dragAxis: 'none' | 'x' | 'y' = 'none'
+
+function viewportHeight(): number {
+  if (typeof window !== 'undefined' && window.innerHeight > 0) return window.innerHeight
+  if (typeof uni !== 'undefined' && typeof uni.getSystemInfoSync === 'function') {
+    try {
+      const h = uni.getSystemInfoSync()?.windowHeight
+      if (typeof h === 'number' && h > 0) return h
+    } catch { /* ignore */ }
+  }
+  return 720
 }
-function onTouchEnd(event: TouchEvent): void {
-  if (fullscreen.value || comments.value || shareTarget.value) { touchStartY = null; return }
-  const endY = event.changedTouches?.[0]?.clientY
-  if (touchStartY === null || endY === undefined) return
-  const distance = endY - touchStartY
+
+function clearTrackTimer(): void {
+  if (trackAnimTimer !== null) {
+    clearTimeout(trackAnimTimer)
+    trackAnimTimer = null
+  }
+}
+
+function resetTouchGesture(snapImmediate = false): void {
+  touchStartX = null
   touchStartY = null
-  if (distance < -60) next()
-  else if (distance > 60) prev()
+  dragAxis = 'none'
+  if (snapImmediate) {
+    clearTrackTimer()
+    trackAnimating.value = false
+    trackOffsetY.value = 0
+  }
+}
+
+function scheduleNextAnimationFrame(task: () => void): void {
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => task())
+    return
+  }
+  setTimeout(task, 16)
+}
+
+function animateTrackToZero(initialOffsetPx?: number): void {
+  clearTrackTimer()
+  if (typeof initialOffsetPx === 'number') {
+    trackAnimating.value = false
+    trackOffsetY.value = Math.round(initialOffsetPx)
+    scheduleNextAnimationFrame(() => {
+      if (unmounted) return
+      trackAnimating.value = true
+      trackOffsetY.value = 0
+      trackAnimTimer = setTimeout(() => {
+        trackAnimTimer = null
+        trackAnimating.value = false
+      }, TRACK_TRANSITION_MS)
+    })
+    return
+  }
+  if (trackOffsetY.value === 0) {
+    trackAnimating.value = false
+    return
+  }
+  trackAnimating.value = true
+  trackOffsetY.value = 0
+  trackAnimTimer = setTimeout(() => {
+    trackAnimTimer = null
+    trackAnimating.value = false
+  }, TRACK_TRANSITION_MS)
+}
+
+function onTouchStart(event: TouchEvent): void {
+  if (fullscreen.value || comments.value || shareTarget.value) {
+    resetTouchGesture(true)
+    return
+  }
+  const touch = event.touches?.[0]
+  if (!touch || typeof touch.clientY !== 'number') {
+    resetTouchGesture()
+    return
+  }
+  clearTrackTimer()
+  trackAnimating.value = false
+  trackOffsetY.value = 0
+  touchStartX = typeof touch.clientX === 'number' ? touch.clientX : 0
+  touchStartY = touch.clientY
+  touchStartAt = Date.now()
+  dragAxis = 'none'
+}
+
+function onTouchMove(event: TouchEvent): void {
+  if (touchStartY === null || fullscreen.value || comments.value || shareTarget.value) return
+  const touch = event.touches?.[0]
+  if (!touch || typeof touch.clientY !== 'number') return
+  const dx = (typeof touch.clientX === 'number' ? touch.clientX : (touchStartX ?? 0)) - (touchStartX ?? 0)
+  const dy = touch.clientY - touchStartY
+  if (dragAxis === 'none') {
+    if (Math.abs(dx) < DRAG_LOCK_PX && Math.abs(dy) < DRAG_LOCK_PX) return
+    dragAxis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x'
+  }
+  if (dragAxis !== 'y') return
+  const height = viewportHeight()
+  const atBoundary = (dy > 0 && !prevItem.value) || (dy < 0 && !nextItem.value)
+  const damped = atBoundary ? dy * 0.25 : dy
+  trackOffsetY.value = Math.max(-height, Math.min(height, Math.round(damped)))
+}
+
+function onTouchEnd(event: TouchEvent): void {
+  if (fullscreen.value || comments.value || shareTarget.value) {
+    resetTouchGesture(true)
+    return
+  }
+  const endY = event.changedTouches?.[0]?.clientY
+  if (touchStartY === null || endY === undefined) {
+    resetTouchGesture()
+    animateTrackToZero()
+    return
+  }
+  const distance = endY - touchStartY
+  const elapsed = Math.max(1, Date.now() - touchStartAt)
+  const velocity = Math.abs(distance) / elapsed
+  const lockedAxis = dragAxis
+  resetTouchGesture()
+  if (lockedAxis === 'x') {
+    animateTrackToZero()
+    return
+  }
+  const triggered = Math.abs(distance) > SWIPE_THRESHOLD_PX
+    || (Math.abs(distance) >= FLICK_MIN_DISTANCE_PX && velocity >= FLICK_MIN_VELOCITY_PX_PER_MS)
+  const height = viewportHeight()
+  if (triggered && distance < 0) {
+    if (nextItem.value) {
+      const dragged = Math.max(-height, Math.min(0, distance))
+      next()
+      if (height > 0 && dragged > -height) animateTrackToZero(height + dragged)
+      else animateTrackToZero()
+    } else {
+      animateTrackToZero()
+      next()
+    }
+    return
+  }
+  if (triggered && distance > 0) {
+    if (prevItem.value) {
+      const dragged = Math.min(height, Math.max(0, distance))
+      prev()
+      if (height > 0 && dragged < height) animateTrackToZero(-height + dragged)
+      else animateTrackToZero()
+    } else {
+      animateTrackToZero()
+      prev()
+    }
+    return
+  }
+  animateTrackToZero()
+}
+
+function onTouchCancel(): void {
+  resetTouchGesture()
+  animateTrackToZero()
 }
 
 function controlPlayer(action: InlineCommand['action']): void {
@@ -280,15 +465,98 @@ function onFullscreenChange(event: Event): void {
   touchStartY = null
 }
 
+function isStaleMediaEvent(event?: Event): boolean {
+  const src = (event as (Event & { detail?: { src?: string } }) | undefined)?.detail?.src
+  return Boolean(src && source.value && src !== source.value)
+}
+
+function cancelNextVideoWarmup(): void {
+  if (preloadAbort) {
+    preloadAbort.abort()
+    preloadAbort = null
+  }
+}
+
+function warmNextVideoClip(): void {
+  const nextUrl = nextItem.value?.playUrl
+  if (!nextUrl || !/^https?:\/\//i.test(nextUrl) || warmedVideoUrls.has(nextUrl) || typeof fetch !== 'function') return
+  cancelNextVideoWarmup()
+  if (warmedVideoUrls.size >= 24) {
+    const oldest = warmedVideoUrls.values().next().value
+    if (oldest) warmedVideoUrls.delete(oldest)
+  }
+  warmedVideoUrls.add(nextUrl)
+  const controller = typeof AbortController === 'function' ? new AbortController() : null
+  preloadAbort = controller
+  // Warm up the first 256 KB (ftyp + faststart moov + initial keyframe) without creating a second decoder.
+  void fetch(nextUrl, {
+    headers: { Range: 'bytes=0-262143' },
+    signal: controller?.signal,
+  }).then((res) => res.arrayBuffer()).catch(() => undefined).finally(() => {
+    if (preloadAbort === controller) preloadAbort = null
+  })
+}
+
+function flushDeferredEntryLoad(): void {
+  if (entryLoadTimer !== null) {
+    clearTimeout(entryLoadTimer)
+    entryLoadTimer = null
+  }
+  const video = current.value
+  if (!video || video.videoId in entries.value) return
+  const first = video.refs[0]
+  if (!first) {
+    entries.value = { ...entries.value, [video.videoId]: null }
+    return
+  }
+  const cacheKey = `${props.cityCode}:${first.type}:${first.refId}`
+  if (refEntryCache.has(cacheKey)) {
+    entries.value = { ...entries.value, [video.videoId]: refEntryCache.get(cacheKey) ?? null }
+    return
+  }
+  const videoId = video.videoId
+  void resolveContentRefs([first], props.cityCode, contentLinkedApis).then((views) => {
+    if (unmounted) return
+    const resolved = videoEntry(views[0])
+    refEntryCache.set(cacheKey, resolved)
+    entries.value = { ...entries.value, [videoId]: resolved }
+  })
+}
+
+function onPlayerPlay(event?: Event): void {
+  if (isStaleMediaEvent(event)) return
+  playing.value = true
+  frameReady.value = true
+  flushDeferredEntryLoad()
+  warmNextVideoClip()
+}
+
+function onPlayerError(event?: Event): void {
+  if (isStaleMediaEvent(event)) return
+  exitFullscreen()
+  playbackFailed.value = true
+  flushDeferredEntryLoad()
+}
+
 function onLoadedMetadata(event: Event): void {
+  if (isStaleMediaEvent(event)) return
+  frameReady.value = true
   const { duration, width, height } = (event as Event & {
     detail?: { duration?: number; width?: number; height?: number }
   }).detail ?? {}
   if (width && height && width > height) frameRatio.value = width / height
   if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) mediaDuration.value = duration
+  flushDeferredEntryLoad()
+}
+
+function onSeeked(event?: Event): void {
+  if (isStaleMediaEvent(event)) return
+  frameReady.value = true
+  seekingUntil = 0
 }
 
 function onTime(event: Event): void {
+  if (isStaleMediaEvent(event)) return
   const detail = (event as Event & { detail?: { currentTime?: number; duration?: number } }).detail
   if (typeof detail?.duration === 'number' && Number.isFinite(detail.duration) && detail.duration > 0) {
     mediaDuration.value = detail.duration
@@ -396,7 +664,15 @@ function measureCaptionOverflow(): void {
   })
 }
 
+const SHORT_SINGLE_LINE_CAPTION_LIMIT = 22
+
 function scheduleCaptionMeasure(): void {
+  const text = captionText.value
+  // Short single-line captions cannot exceed the 2-line collapsed box even on a 320px viewport.
+  if (!text || (!text.includes('\n') && Array.from(text).length <= SHORT_SINGLE_LINE_CAPTION_LIMIT)) {
+    captionOverflow.value = false
+    return
+  }
   void nextTick(() => {
     measureCaptionOverflow()
   })
@@ -416,14 +692,25 @@ onMounted(() => {
 onBeforeUnmount(() => {
   exitFullscreen()
   unmounted = true
+  clearTrackTimer()
+  cancelNextVideoWarmup()
+  if (entryLoadTimer !== null) {
+    clearTimeout(entryLoadTimer)
+    entryLoadTimer = null
+  }
   seekController.reset()
   if (typeof uni !== 'undefined' && typeof uni.offWindowResize === 'function') {
     uni.offWindowResize(scheduleCaptionMeasure)
   }
 })
 
-watch(() => current.value?.videoId, (videoId) => {
+watch(() => current.value?.videoId, (videoId, previousVideoId) => {
   exitFullscreen()
+  cancelNextVideoWarmup()
+  if (entryLoadTimer !== null) {
+    clearTimeout(entryLoadTimer)
+    entryLoadTimer = null
+  }
   seekController.reset()
   seekingUntil = 0
   progress.value = 0
@@ -432,6 +719,7 @@ watch(() => current.value?.videoId, (videoId) => {
   frameRatio.value = 16 / 9
   if (!refreshOnReturn) inlineCommand.value = undefined
   playing.value = false
+  frameReady.value = false
   pausedByUser = false
   playbackFailed.value = false
   captionExpanded.value = false
@@ -441,15 +729,33 @@ watch(() => current.value?.videoId, (videoId) => {
   if (state.value.feed === 'RECOMMEND') rememberVideo(props.cityCode, videoId)
   const restored = takePendingCommentDraft(videoId, props.getAccessToken())
   if (restored) openComments(restored)
+  // Reused H5/iOS <video> elements restart from 0 when two consecutive clips share a URL, and resume autoplay.
+  const sameSource = Boolean(previousVideoId && previousVideoId !== videoId && previousPlayUrl && previousPlayUrl === video.playUrl)
+  previousPlayUrl = video.playUrl
+  if (!inlineAndroid && previousVideoId && previousVideoId !== videoId && !refreshOnReturn && video.playUrl) {
+    void nextTick(() => {
+      if (!unmounted && current.value?.videoId === videoId && !playbackFailed.value) {
+        if (sameSource) controlPlayer(0)
+        if (!pausedByUser) controlPlayer('play')
+      }
+    })
+  }
   if (videoId in entries.value) return
   const first = video.refs[0]
   if (!first) {
     entries.value = { ...entries.value, [videoId]: null }
     return
   }
-  void resolveContentRefs([first], props.cityCode, contentLinkedApis).then((views) => {
-    entries.value = { ...entries.value, [videoId]: videoEntry(views[0]) }
-  })
+  const cacheKey = `${props.cityCode}:${first.type}:${first.refId}`
+  if (refEntryCache.has(cacheKey)) {
+    entries.value = { ...entries.value, [videoId]: refEntryCache.get(cacheKey) ?? null }
+    return
+  }
+  // Yield the initial connection/frame budget to the new clip; fall back after 120ms if media metadata has not fired yet.
+  entryLoadTimer = setTimeout(() => {
+    entryLoadTimer = null
+    flushDeferredEntryLoad()
+  }, 120)
 })
 
 watch([() => current.value?.videoId, captionText], () => {
@@ -485,45 +791,87 @@ export default renderer
     :data-feed="state.feed"
     :data-video="current?.videoId ?? ''"
     @touchstart="onTouchStart"
+    @touchmove="onTouchMove"
     @touchend="onTouchEnd"
+    @touchcancel="onTouchCancel"
   >
     <template v-if="current">
       <view
-        v-if="inlineAndroid && source && !playbackFailed"
-        :key="'inline-' + current.videoId"
-        class="feed__media"
-        data-testid="video-feed-player"
-        :media-state="{ src: source, poster: poster?.url, muted, fit: mediaFit.videoObjectFit, fullscreen, command: inlineCommand }"
-        :change:media-state="feedVideo.sync"
-        @play="playing = true" @pause="playing = false" @error="exitFullscreen(); playbackFailed = true"
-        @loadedmetadata="onLoadedMetadata" @seeked="seekingUntil = 0" @timeupdate="onTime"
-      />
-      <video
-        v-else-if="source && !playbackFailed"
-        :id="PLAYER_ID"
-        :key="current.videoId"
-        class="feed__media"
-        data-testid="video-feed-player"
-        :src="source"
-        :poster="poster?.url ?? ''"
-        :autoplay="true"
-        :loop="true"
-        :muted="muted"
-        :controls="fullscreen && !expandInPage"
-        :show-center-play-btn="false"
-        :show-fullscreen-btn="fullscreen && !expandInPage"
-        @fullscreenchange="onFullscreenChange"
-        :enable-progress-gesture="false"
-        :object-fit="mediaFit.videoObjectFit"
-        @play="playing = true"
-        @pause="playing = false"
-        @error="exitFullscreen(); playbackFailed = true"
-        @loadedmetadata="onLoadedMetadata"
-        @seeked="seekingUntil = 0"
-        @timeupdate="onTime"
-      />
-      <image v-else-if="poster" class="feed__media" :src="poster.url" :mode="mediaFit.posterImageMode" />
-      <view v-if="!landscape" class="feed__shade" />
+        class="feed__track"
+        :class="{ 'feed__track--animating': trackAnimating }"
+        :style="trackStyle"
+      >
+        <view
+          v-if="prevItem && !fullscreen"
+          :class="['feed__slot', 'feed__slot--prev', { 'feed__slot--wide': prevItem.orientation === 'LANDSCAPE' }]"
+          aria-hidden="true"
+        >
+          <image
+            v-if="prevItem.coverImage"
+            class="feed__slot-media"
+            :src="prevItem.coverImage.url"
+            :mode="videoFeedMediaFit(prevItem.orientation).posterImageMode"
+          />
+          <view v-if="prevItem.orientation !== 'LANDSCAPE'" class="feed__shade" />
+        </view>
+
+        <view class="feed__slot feed__slot--current">
+          <view
+            v-if="inlineAndroid && source && !playbackFailed"
+            class="feed__media"
+            data-testid="video-feed-player"
+            :media-state="inlineMediaState"
+            :change:media-state="feedVideo.sync"
+            @play="onPlayerPlay" @pause="playing = false" @error="onPlayerError"
+            @loadedmetadata="onLoadedMetadata" @seeked="onSeeked" @timeupdate="onTime"
+          />
+          <video
+            v-else-if="source && !playbackFailed"
+            :id="PLAYER_ID"
+            class="feed__media"
+            data-testid="video-feed-player"
+            :src="source"
+            :poster="poster?.url ?? ''"
+            :autoplay="true"
+            :loop="true"
+            :muted="muted"
+            :controls="fullscreen && !expandInPage"
+            :show-center-play-btn="false"
+            :show-fullscreen-btn="fullscreen && !expandInPage"
+            @fullscreenchange="onFullscreenChange"
+            :enable-progress-gesture="false"
+            :object-fit="mediaFit.videoObjectFit"
+            @play="onPlayerPlay"
+            @pause="playing = false"
+            @error="onPlayerError"
+            @loadedmetadata="onLoadedMetadata"
+            @seeked="onSeeked"
+            @timeupdate="onTime"
+          />
+          <image
+            v-if="poster && !fullscreen && (!frameReady || !source || playbackFailed)"
+            class="feed__media feed__media--poster"
+            :src="poster.url"
+            :mode="mediaFit.posterImageMode"
+            aria-hidden="true"
+          />
+          <view v-if="!landscape" class="feed__shade" />
+        </view>
+
+        <view
+          v-if="nextItem && !fullscreen"
+          :class="['feed__slot', 'feed__slot--next', { 'feed__slot--wide': nextItem.orientation === 'LANDSCAPE' }]"
+          aria-hidden="true"
+        >
+          <image
+            v-if="nextItem.coverImage"
+            class="feed__slot-media"
+            :src="nextItem.coverImage.url"
+            :mode="videoFeedMediaFit(nextItem.orientation).posterImageMode"
+          />
+          <view v-if="nextItem.orientation !== 'LANDSCAPE'" class="feed__shade" />
+        </view>
+      </view>
       <button v-if="landscape && source && !playbackFailed && !fullscreen && !captionExpanded"
               class="feed__fullscreen" data-testid="video-feed-fullscreen" @click.stop="watchFullscreen">
         <LineIcon :d="ICONS.expand" :size="16" color="#ffffff" />
@@ -806,11 +1154,62 @@ button::after {
   border: 0;
 }
 
-.feed__media {
+.feed__track {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  will-change: transform;
+}
+
+.feed__track--animating {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.feed__slot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000000;
+}
+
+.feed__slot--prev {
+  transform: translate3d(0, -100%, 0);
+}
+
+.feed__slot--next {
+  transform: translate3d(0, 100%, 0);
+}
+
+.feed__slot--current {
+  overflow: visible;
+}
+
+.feed__media,
+.feed__slot-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.feed__media--poster {
+  pointer-events: none;
+}
+
+.feed__slot--wide {
+  --slot-video-height: 56.25vw;
+  --slot-frame-height: min(var(--slot-video-height), 56vh, max(30vh, calc(100vh - 350px)));
+  --slot-frame-center: clamp(calc(52px + var(--slot-frame-height) / 2), 35%, calc(100% - 306px - env(safe-area-inset-bottom) - var(--slot-frame-height) / 2));
+}
+
+.feed__slot--wide .feed__slot-media {
+  top: var(--slot-frame-center);
+  bottom: auto;
+  height: var(--slot-frame-height);
+  transform: translateY(-50%);
 }
 
 .feed__shade {

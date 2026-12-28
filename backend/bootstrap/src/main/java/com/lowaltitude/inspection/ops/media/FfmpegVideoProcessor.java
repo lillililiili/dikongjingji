@@ -40,7 +40,7 @@ final class FfmpegVideoProcessor {
                     "-protocol_whitelist", "file", "-f", "mov", "-enable_drefs", "0", "-max_pixels", "35651584",
                     "-i", "input.mov", "-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1",
                     "-t", "300", "-vf", SCALE, "-fpsmax", "30", "-c:v", "libx264", "-threads", "2",
-                    "-preset", "veryfast", "-crf", "21", "-maxrate", "6500k", "-bufsize", "10000k",
+                    "-preset", "veryfast", "-crf", "23", "-maxrate", "3000k", "-bufsize", "6000k",
                     "-pix_fmt", "yuv420p", "-c:a", "aac", "-ac", "2", "-b:a", "128k",
                     "-movflags", "+faststart", "-fs", Long.toString(OpsMediaService.MAX_SUBMISSION_BYTES), "preview.mp4");
 
@@ -68,6 +68,79 @@ final class FfmpegVideoProcessor {
             Thread.currentThread().interrupt();
             throw new OpsException(VIDEO_TIMEOUT);
         }
+    }
+
+    /** 仅扫描 MP4 顶级 ISO BMFF 盒头：完整 mdat 出现在完整 moov 之前时返回 true，需将 moov 前置以加速流式首帧起播。 */
+    static boolean needsFaststart(byte[] mp4) {
+        if (mp4 == null || mp4.length < 16) return false;
+        boolean sawMdat = false;
+        int offset = 0;
+        while (offset + 8 <= mp4.length) {
+            long size = Integer.toUnsignedLong(readBigEndianInt(mp4, offset));
+            String type = new String(mp4, offset + 4, 4, java.nio.charset.StandardCharsets.US_ASCII);
+            int header = 8;
+            if (size == 1) {
+                if (offset + 16 > mp4.length) return false;
+                size = readBigEndianLong(mp4, offset + 8);
+                header = 16;
+            } else if (size == 0) {
+                size = mp4.length - offset;
+            }
+            if (size < header || size > mp4.length - offset) return false;
+            if ("moov".equals(type)) return sawMdat;
+            if ("mdat".equals(type)) sawMdat = true;
+            offset += (int) size;
+        }
+        return false;
+    }
+
+    /** 运营直传 MP4 的 moov 位于尾部时，无损重封装将 moov 移至文件头；编码器不可用或失败时安全回退原片。 */
+    byte[] faststartMp4IfNeeded(byte[] mp4) {
+        if (!needsFaststart(mp4)) return mp4;
+        long deadline = System.nanoTime() + Math.min(timeout.toNanos(), Duration.ofSeconds(30).toNanos());
+        Path workDir = null;
+        try {
+            workDir = Files.createTempDirectory("ops-faststart-");
+            Files.write(workDir.resolve("input.mp4"), mp4);
+            run(workDir, deadline, ffmpeg, "-nostdin", "-v", "error", "-xerror", "-threads", "1",
+                    "-protocol_whitelist", "file", "-f", "mp4", "-enable_drefs", "0",
+                    "-i", "input.mp4", "-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1",
+                    "-c", "copy", "-movflags", "+faststart", "output.mp4");
+            Path output = workDir.resolve("output.mp4");
+            if (!Files.isRegularFile(output)) return mp4;
+            long size = Files.size(output);
+            if (size <= 0 || size > OpsMediaService.MAX_VIDEO_BYTES) return mp4;
+            byte[] optimized = Files.readAllBytes(output);
+            return needsFaststart(optimized) ? mp4 : optimized;
+        } catch (IOException | OpsException failure) {
+            return mp4;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return mp4;
+        } finally {
+            if (workDir != null) {
+                try (var children = Files.list(workDir)) {
+                    for (Path child : children.toList()) {
+                        Files.deleteIfExists(child);
+                    }
+                    Files.deleteIfExists(workDir);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup of temporary remux directory.
+                }
+            }
+        }
+    }
+
+    private static int readBigEndianInt(byte[] data, int offset) {
+        return ((data[offset] & 0xFF) << 24)
+                | ((data[offset + 1] & 0xFF) << 16)
+                | ((data[offset + 2] & 0xFF) << 8)
+                | (data[offset + 3] & 0xFF);
+    }
+
+    private static long readBigEndianLong(byte[] data, int offset) {
+        return ((long) readBigEndianInt(data, offset) << 32)
+                | Integer.toUnsignedLong(readBigEndianInt(data, offset + 4));
     }
 
     private record Movie(int width, int height, double seconds) { }

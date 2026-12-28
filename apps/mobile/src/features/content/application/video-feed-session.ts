@@ -102,11 +102,12 @@ export interface VideoFeedSession {
   refreshCurrent(): Promise<void>
 }
 
-/** Loads more when the current one is this close to either end. */
-const PRELOAD_DISTANCE = 1
+/** Loads more when the current one is within up to 3 items of either end (scaled down for small test page sizes). */
+const MAX_PRELOAD_DISTANCE = 3
 
 export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSession {
   const size = options.pageSize ?? CONTENT_VIDEO_STREAM_SIZE
+  const preloadDistance = Math.max(1, Math.min(MAX_PRELOAD_DISTANCE, Math.floor(size / 2)))
   let revision = 0
   let pendingPrevPage: Promise<void> = Promise.resolve()
   let pendingPage: Promise<void> = Promise.resolve()
@@ -255,12 +256,12 @@ export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSess
         if (requested === revision && landed >= 0 && after.index === landed && landed < after.items.length - 1) {
           const nextIndex = landed + 1
           options.setState({ ...after, index: nextIndex })
-          if (after.items.length - 1 - nextIndex <= PRELOAD_DISTANCE && after.nextCursor) void requestMore()
+          if (after.items.length - 1 - nextIndex <= preloadDistance && after.nextCursor) void requestMore()
         }
         return
       }
       const moved = options.getState()
-      if (moved.items.length - 1 - moved.index <= PRELOAD_DISTANCE) void requestMore()
+      if (moved.items.length - 1 - moved.index <= preloadDistance) void requestMore()
     },
 
     async prev() {
@@ -277,12 +278,12 @@ export function createVideoFeedSession(options: VideoFeedOptions): VideoFeedSess
         if (requested === revision && landed > 0 && after.index === landed) {
           const nextIndex = landed - 1
           options.setState({ ...after, index: nextIndex })
-          if (nextIndex <= PRELOAD_DISTANCE && after.prevCursor) void requestPrev()
+          if (nextIndex <= preloadDistance && after.prevCursor) void requestPrev()
         }
         return
       }
       const moved = options.getState()
-      if (moved.index <= PRELOAD_DISTANCE && moved.prevCursor) void requestPrev()
+      if (moved.index <= preloadDistance && moved.prevCursor) void requestPrev()
     },
 
     async toggleLike() {

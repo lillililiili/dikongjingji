@@ -31,6 +31,7 @@ import type { ContentFeedPage } from '../domain/content'
 import * as contentRoutes from '../navigation/content-routes'
 import avatarSource from '../presentation/shared/AuthorAvatar.vue?raw'
 import videoFeedSource from '../presentation/video/ContentVideoFeedPage.vue?raw'
+import androidFeedRenderer from '../presentation/video/android-feed-video'
 import videoDetailSource from '../presentation/video/ContentVideoPage.vue?raw'
 import commentSheetSource from '../presentation/video/VideoCommentSheet.vue?raw'
 import { ApiRequestError } from '../../../shared/http/public-api-request'
@@ -412,5 +413,115 @@ describe('discover video channel', () => {
     expect(isWaterfallChannel('VIDEO')).toBe(true)
     expect(isWaterfallChannel('RECOMMEND')).toBe(true)
     expect(isWaterfallChannel('KNOWLEDGE')).toBe(false)
+  })
+
+  it('uses a stable renderjs media-state computed reference, single reused player, and 3-slot follow-finger track', () => {
+    expect(videoFeedSource).toContain(':media-state="inlineMediaState"')
+    expect(videoFeedSource).not.toContain(':media-state="{')
+    expect(videoFeedSource).not.toContain(":key=\"'inline-' + current.videoId\"")
+    expect(videoFeedSource).not.toContain(':key="current.videoId"')
+    expect(videoFeedSource).toContain('class="feed__track"')
+    expect(videoFeedSource).toContain('feed__slot--prev')
+    expect(videoFeedSource).toContain('feed__slot--next')
+    expect(videoFeedSource).toContain('@touchmove="onTouchMove"')
+  })
+
+  it('reuses a single Android HTMLVideoElement across swipes, resets same-URL clips to 0, and throttles timeupdate dispatches', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-28T03:00:00Z'))
+    try {
+      const listeners = new Map<string, () => void>()
+      const attrs = new Map<string, string>()
+      const dispatched: Array<{ type: string; detail: unknown }> = []
+      let playCalls = 0
+      let pauseCalls = 0
+      let loadCalls = 0
+
+      const fakeVideo = {
+        parentNode: null as unknown,
+        loop: false,
+        playsInline: false,
+        preload: '',
+        muted: false,
+        controls: false,
+        poster: '',
+        currentTime: 0,
+        duration: 30,
+        videoWidth: 720,
+        videoHeight: 1280,
+        style: { cssText: '', pointerEvents: '', objectFit: '' },
+        set src(val: string) { attrs.set('src', val) },
+        get src() { return attrs.get('src') ?? '' },
+        hasAttribute: (k: string) => attrs.has(k),
+        removeAttribute: (k: string) => { attrs.delete(k) },
+        setAttribute: (k: string, v: string) => { attrs.set(k, v) },
+        addEventListener: (type: string, cb: () => void) => { listeners.set(type, cb) },
+        play: () => { playCalls += 1; return Promise.resolve() },
+        pause: () => { pauseCalls += 1 },
+        load: () => { loadCalls += 1 },
+      }
+      const fakeHost = {
+        isConnected: true,
+        child: null as unknown,
+        querySelector: () => fakeHost.child,
+        appendChild: (el: unknown) => {
+          fakeHost.child = el
+          ;(el as { parentNode: unknown }).parentNode = fakeHost
+        },
+        dispatchEvent: (evt: { type: string; detail?: unknown }) => {
+          dispatched.push({ type: evt.type, detail: evt.detail })
+          return true
+        },
+      }
+      vi.stubGlobal('document', { createElement: () => fakeVideo })
+      vi.stubGlobal('CustomEvent', class {
+        constructor(readonly type: string, init?: { detail?: unknown }) { this.detail = init?.detail }
+        readonly detail: unknown
+      })
+
+      const ctx: Record<string, unknown> = {}
+      const first = { videoId: 'v1', src: 'https://cdn.example/a.mp4', poster: 'https://cdn.example/a.jpg', muted: false, fit: 'cover' }
+      androidFeedRenderer.methods.sync.call(ctx, first, undefined, null, { $el: fakeHost as unknown as HTMLElement })
+      expect(playCalls).toBe(1)
+      expect(fakeVideo.src).toBe('https://cdn.example/a.mp4')
+
+      // First timeupdate dispatches immediately; bursts within 250ms are throttled.
+      fakeVideo.currentTime = 1.2
+      listeners.get('timeupdate')?.()
+      vi.advanceTimersByTime(80)
+      fakeVideo.currentTime = 1.3
+      listeners.get('timeupdate')?.()
+      expect(dispatched.filter((e) => e.type === 'timeupdate')).toHaveLength(1)
+
+      vi.advanceTimersByTime(200)
+      fakeVideo.currentTime = 1.5
+      listeners.get('timeupdate')?.()
+      expect(dispatched.filter((e) => e.type === 'timeupdate')).toHaveLength(2)
+
+      // Swiping to a different videoId that shares the same URL reuses the element and rewinds to 0s.
+      const secondSameUrl = { videoId: 'v2', src: 'https://cdn.example/a.mp4', poster: 'https://cdn.example/b.jpg', muted: false, fit: 'cover' }
+      androidFeedRenderer.methods.sync.call(ctx, secondSameUrl, first, null, { $el: fakeHost as unknown as HTMLElement })
+      expect(fakeVideo.currentTime).toBe(0)
+      expect(playCalls).toBe(2)
+      expect(loadCalls).toBe(0)
+
+      // Swiping to a new URL switches src on the same element without destroying it.
+      const thirdNewUrl = { videoId: 'v3', src: 'https://cdn.example/c.mp4', poster: 'https://cdn.example/c.jpg', muted: true, fit: 'contain' }
+      androidFeedRenderer.methods.sync.call(ctx, thirdNewUrl, secondSameUrl, null, { $el: fakeHost as unknown as HTMLElement })
+      expect(fakeVideo.src).toBe('https://cdn.example/c.mp4')
+      expect(fakeVideo.muted).toBe(true)
+      expect(fakeVideo.style.objectFit).toBe('contain')
+      expect(playCalls).toBe(3)
+      expect(loadCalls).toBe(0)
+
+      // Unmount releases the decoder cleanly.
+      androidFeedRenderer.beforeUnmount.call(ctx)
+      expect(pauseCalls).toBe(1)
+      expect(fakeVideo.hasAttribute('src')).toBe(false)
+      expect(loadCalls).toBe(1)
+    } finally {
+      vi.unstubAllGlobals()
+      vi.useRealTimers()
+    }
   })
 })

@@ -169,7 +169,8 @@ class OpsMediaTest {
         assertThat(controller.cover(uploaded.fileName()).getStatusCode().value()).isEqualTo(404);
         var visible = controller.cover(uploaded.fileName());
         assertThat(visible.getBody().getContentAsByteArray()).containsExactly(PNG);
-        assertThat(visible.getHeaders().getCacheControl()).contains("no-store");
+        assertThat(visible.getHeaders().getCacheControl()).contains("no-cache", "must-revalidate", "private");
+        assertThat(visible.getHeaders().getETag()).isNotBlank();
         assertThat(visible.getHeaders().getFirst("Content-Type")).isEqualTo("image/png");
         assertThat(controller.cover(uploaded.fileName()).getStatusCode().value()).isEqualTo(404);
         assertThat(service.open(uploaded.fileName()).content().getContentAsByteArray()).containsExactly(PNG);
@@ -200,16 +201,29 @@ class OpsMediaTest {
         var uploaded = service.upload(MP4, new com.lowaltitude.inspection.ops.OpsActor(
                 OpsTestSupport.OPERATOR_ID, OpsTestSupport.OPERATOR_NAME));
         when(database.queryForObject(DevelopmentOpsMediaController.PUBLISHED_VIDEO, Boolean.class,
-                uploaded.url(), uploaded.url())).thenReturn(false, true, true, false);
+                uploaded.url(), uploaded.url())).thenReturn(false, true, true, true, false);
         var mvc = MockMvcBuilders.standaloneSetup(new DevelopmentOpsMediaController(store, database, mock(PromotionService.class))).build();
         String path = "/api/v1/dev-media/ops/videos/" + uploaded.fileName();
         mvc.perform(get(path)).andExpect(status().isNotFound());
-        mvc.perform(head(path)).andExpect(status().isOk()).andExpect(header().longValue("Content-Length", MP4.length));
+        String etag = mvc.perform(head(path))
+                .andExpect(status().isOk())
+                .andExpect(header().longValue("Content-Length", MP4.length))
+                .andReturn().getResponse().getHeader("ETag");
+        assertThat(etag).isNotBlank();
+        mvc.perform(get(path).header("If-None-Match", etag))
+                .andExpect(status().isNotModified())
+                .andExpect(header().string("ETag", etag));
         mvc.perform(get(path).header("Range", "bytes=4-7")).andExpect(status().isPartialContent())
                 .andExpect(header().string("Content-Range", "bytes 4-7/" + MP4.length))
-                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("no-cache"),
+                        org.hamcrest.Matchers.containsString("must-revalidate"),
+                        org.hamcrest.Matchers.containsString("private"))))
                 .andExpect(content().bytes(Arrays.copyOfRange(MP4, 4, 8)));
-        mvc.perform(get(path).header("Range", "bytes=4-7")).andExpect(status().isNotFound());
+        // Withdrawal immediately returns 404 even when the client presents a matching ETag.
+        mvc.perform(get(path).header("If-None-Match", etag))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"));
     }
 
     private static byte[] bytes(int... values) {

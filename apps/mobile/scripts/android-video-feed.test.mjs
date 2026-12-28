@@ -55,9 +55,12 @@ async function mount(page, platform, start) {
       setup: () => ({ ...props, ...deps.page.default.setup(props, { expose() {}, emit() {} }), feedVideo }),
       template,
     })
-    // Model only uni's change:prop callback, using the actual bound element and renderjs methods.
+    window.syncCalls = 0
+    // Model uni's change:prop callback: only fires when the bound prop value actually changes.
     function change(el, binding, vnode, old) {
       const name = binding.arg
+      if (old && vnode.props[name] === old.props[name]) return
+      window.syncCalls += 1
       binding.value.call(feedVideo, vnode.props[name], (old ?? vnode).props[name], null, { $el: el })
     }
     app.directive('bridge', { mounted: change, updated: change })
@@ -120,11 +123,21 @@ test('Android feed uses inline frames, with tappable controls and vertical swipe
     await page.touchscreen.tap(width / 2, height * 0.41)
     await page.waitForFunction(() => !document.querySelector('video').paused)
     await icon.waitFor({ state: 'detached' })
-    const old = await video.elementHandle()
-    await swipe(page, 350, 230)
+    const syncBeforePlaybackTick = await page.evaluate(() => window.syncCalls)
+    await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0.3)
+    assert.equal(await page.evaluate(() => window.syncCalls), syncBeforePlaybackTick, 'timeupdate must not re-trigger renderjs sync')
+    const reused = await video.elementHandle()
+    const dragSession = await page.context().newCDPSession(page)
+    await dragSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 130, y: 350 }] })
+    await dragSession.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 130, y: 270 }] })
+    const midDragTransform = await page.locator('.feed__track').evaluate(el => el.style.transform)
+    assert.match(midDragTransform, /translate3d\(0,\s*-80px,\s*0\)/, 'track must follow finger during touchmove')
+    await dragSession.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 130, y: 230 }] })
+    await dragSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await dragSession.detach()
     await page.locator('[data-video="' + (start + 1) + '"]').waitFor()
     await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0)
-    assert.equal(await old.evaluate(el => el.paused && !el.isConnected && !el.hasAttribute('src')), true)
+    assert.equal(await reused.evaluate(el => el === document.querySelector('video') && el.isConnected), true, 'single video decoder instance is reused')
     assert.equal(await video.count(), 1)
     await swipe(page, 230, 350)
     await page.locator('[data-video="' + start + '"]').waitFor()
