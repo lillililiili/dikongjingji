@@ -1,9 +1,10 @@
 openapi: 3.1.0
 info:
   title: Home Recommend API
-  version: 1.4.1
+  version: 1.5.0
   description: >-
     1.4.1 supports MOV playback for published discovery videos in local development.
+    1.5.0 format=2 优先返回本城市已发布且有效的固定首图，失效或未配置时直接展示原有轮播。旧格式不变。
     1.4.0 adds format=2 for city-eligible, scheduled business destinations and poster layouts.
     CHANNEL/EXPERIENCE keeps its legacy wire value and opens the venue booking section of 赛事研学 in an open city.
     1.3.0 expands HomeSlide.target to include MALL and SERVICE alongside ACTIVITY and EXPERIENCE.

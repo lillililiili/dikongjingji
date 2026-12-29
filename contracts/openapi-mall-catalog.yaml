@@ -3,6 +3,7 @@ info:
   title: Mall Catalog API
   version: 1.12.0
   description: >-
+    V2 首页与商城共用现有接口。切换城市后重新查询，筹备城市使用 NATIONWIDE，已开通城市本地好物使用 LOCAL。无有效商品时 items 为空。
     1.12.0 首页推荐（公开 RECOMMENDED 与登录 /api/v1/mall/recommendations）加入无人机主营温和优先；登录推荐叠加近 90 天有效询价单，并支持可选的本机高意向互动商品 engaged（最多 12 个）与连续露面未点击降权商品 skipped（最多 20 个）。
 
     1.11.0 扫一扫支持拍摄或选择一张商品图，按当前城市的可售供给查找可能同款和相似商品。

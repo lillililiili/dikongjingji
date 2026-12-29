@@ -2,6 +2,7 @@
 import { onHide, onPageScroll, onReachBottom, onShow } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
+import { takeDiscoverChannel } from '@/app-shell/navigation/discover-entry'
 import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
 import type { DiscoverChannel } from '@/features/content/domain/content'
@@ -16,12 +17,14 @@ import { getBookingAuthContext } from '@/features/inspection/application/service
 import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspection-routes'
 
 // Keep the discovery release gate local so the public build can drop preview content.
+// On first show the page ref can still be empty. Provide the pending channel at mount.
+const initialChannel = takeDiscoverChannel()
 const currentCityStore = useCurrentCityStore()
 const discover = ref<{
   cancelPlayback(): void
   deactivate(): void
   loadMore(): void
-  refresh(): void
+  refresh(target?: DiscoverChannel): void
   setScrollTop(scrollTop: number): void
 } | null>(null)
 
@@ -61,7 +64,7 @@ onHide(() => discover.value?.deactivate())
 onShow(() => {
   if (!CONTENT_PREVIEW_ENABLED) return
   restoreDefaultCity()
-  discover.value?.refresh()
+  discover.value?.refresh(takeDiscoverChannel())
 })
 
 onPageScroll(({ scrollTop }) => {
@@ -78,6 +81,7 @@ onReachBottom(() => {
     <ContentDiscoverPage
       v-if="CONTENT_PREVIEW_ENABLED"
       ref="discover"
+      :initial-channel="initialChannel"
       @open-article="openArticle"
       @open-video="openVideo"
       @search="openSearch"

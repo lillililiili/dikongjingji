@@ -163,7 +163,7 @@ async function save(): Promise<void> {
         <el-empty description="轮播按城市独立播放，请先在上方选择一个城市" />
       </template>
       <template v-else-if="rows.length">
-        <p>拖动轮播或使用上移、下移按钮调整「{{ activeCityLabel }}」首页展示先后；待开始的轮播到点后也按此顺序展示。</p>
+        <p>拖动轮播或使用上移、下移按钮调整「{{ activeCityLabel }}」首页展示先后。固定首图始终优先，排期轮播到点后按此顺序展示。</p>
         <ol aria-label="轮播的播放顺序">
           <li
             v-for="(r, i) in rows"

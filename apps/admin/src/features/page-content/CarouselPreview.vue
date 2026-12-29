@@ -68,7 +68,7 @@ const href = computed(() => {
           <div class="preview-navigation" aria-hidden="true"><span>{{ cityName || '城市' }}</span><b>推荐</b><span>专业服务</span><span>赛事研学</span><span>体验</span></div>
           <div class="preview-search" aria-hidden="true"><span>搜索无人机、机器人、配件</span><b>搜索</b></div>
           <div class="preview-height">
-            <a :class="['promotion-banner', 'promotion-banner--'+content.layout.toLowerCase(), 'promotion-banner--'+content.tone.toLowerCase()]"
+            <a :class="['promotion-banner', 'promotion-banner--'+content.layout.toLowerCase(), 'promotion-banner--'+content.tone.toLowerCase(), { 'promotion-banner--first': content.pinned }]"
               :href="href" target="_blank" rel="noopener noreferrer" :aria-label="content.imageAlt || content.title || '轮播预览'">
               <span v-if="source" class="promotion-banner__image" :style="imageStyle" />
               <template v-if="content.layout !== 'POSTER'">
@@ -109,7 +109,7 @@ const href = computed(() => {
 .preview-navigation b { color: #dd5900; font-size: 15px; }
 .preview-search { justify-content: space-between; background: #fff; border: 1px solid #ff6a00; border-radius: 20px; padding: 3px 3px 3px 12px; color: #6b778a; }
 .preview-search b { padding: 3px 12px; border-radius: 12px; background: #ff6a00; color: #fff; }
-.preview-height { height: clamp(188px, 52cqw, 228px); margin: 0 16px; border-radius: 22px; overflow: hidden; }
+.preview-height { height: clamp(178px, 49cqw, 228px); margin: 0 16px; border-radius: 18px; overflow: hidden; }
 .preview-height a { text-decoration: none; }
 .preview-no-image { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 8px; color: #526677; font-size: 13px; }
 .preview-no-image .el-icon { font-size: 26px; }

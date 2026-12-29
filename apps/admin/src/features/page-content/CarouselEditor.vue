@@ -21,6 +21,13 @@ const itemId = String(route.params.id || '')
 const city = ref(String(route.params.city || route.query.cityCode || ''))
 const row = ref<Promotion | null>(null)
 const content = ref(blankPromotion())
+if (!itemId && route.query.slot === 'first') content.value.pinned = true
+function setPinned(value: boolean | string | number) {
+  if (value) {
+    content.value.startsAt = null
+    content.value.endsAt = null
+  }
+}
 const selected = ref<TargetOption | null>(null)
 const view = ref<'edit' | 'preview'>('edit')
 const attempted = ref<SaveAction | null>(null)
@@ -169,7 +176,9 @@ function restored(item: Promotion) { setRow(item); history.value = false }
             </section>
             <section class="form-group"><h2>轮播画面</h2><PromotionArtwork v-model="content" :errors="errors" :legacy="row?.draft.layout === 'LEGACY'" :target-image="selected?.imageUrl" @uploading="uploading = $event" /></section>
             <section class="form-group schedule" data-promotion-field="schedule"><h2>展示时间 <small>北京时间</small></h2>
-              <div class="schedule-grid">
+              <el-checkbox v-model="content.pinned" :disabled="!!busy" @change="setPinned">固定为本市首页首图</el-checkbox>
+              <p v-if="content.pinned">发布后立即长期展示，占用 1 个轮播名额。下线或商品失效后按原排期展示。</p>
+              <div v-else class="schedule-grid">
                 <label>开始时间<input type="datetime-local" v-model="starts" :disabled="!!busy"><small>留空立即开始</small></label>
                 <label>结束时间<input type="datetime-local" v-model="ends" :disabled="!!busy"><small>留空长期展示</small></label>
               </div>

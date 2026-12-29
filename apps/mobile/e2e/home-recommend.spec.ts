@@ -20,7 +20,7 @@ test.describe('首页推荐商品', () => {
   test('HOME-R01 本地好物最多四件，更多进入本市完整列表，详情和目录能返回', async ({ page }) => {
     const local = listResponse(page, 'LOCAL')
     const feed = listResponse(page, 'CITY')
-    await page.goto('/#/pages/home/index')
+    await page.goto('/#/pages/shop/index')
     const nearby: CatalogPage = await (await local).json()
     const products: CatalogPage = await (await feed).json()
     expect(nearby.total).toBeGreaterThan(4)
@@ -110,9 +110,9 @@ test.describe('首页推荐商品', () => {
     expect(outside).toEqual([])
   })
 
-  test('HOME-R07 首页按本市实际件数展示，非空时都能进入完整本地商品列表', async ({ page }) => {
+  test('HOME-R07 商城按本市实际件数展示，非空时都能进入完整本地商品列表', async ({ page }) => {
     const local = listResponse(page, 'LOCAL')
-    await page.goto('/#/pages/home/index')
+    await page.goto('/#/pages/shop/index')
     const catalog: CatalogPage = await (await local).json()
     const preview = page.locator('[data-testid^="home-local-product-"]')
     await expect(preview).toHaveCount(Math.min(4, catalog.total))
@@ -130,7 +130,7 @@ test.describe('首页推荐商品', () => {
 
   test('HOME-R02 切换类目和加载下一页均按城市查询，列表没有重复卡片', async ({ page }) => {
     const firstPage = listResponse(page, 'CITY')
-    await page.goto('/#/pages/home/index')
+    await page.goto('/#/pages/shop/index')
     const first: CatalogPage = await (await firstPage).json()
     expect(first.hasMore).toBe(true)
     const nextPage = listResponse(page, 'CITY', null, '370500', 2)
@@ -150,7 +150,7 @@ test.describe('首页推荐商品', () => {
 
   test('HOME-R08 推荐页课程使用课程目录，切回商品时恢复商品查询', async ({ page }) => {
     const feed = listResponse(page, 'CITY')
-    await page.goto('/#/pages/home/index')
+    await page.goto('/#/pages/shop/index')
     await feed
     const mallCourses: string[] = []
     page.on('request', request => {
@@ -178,7 +178,7 @@ test.describe('首页推荐商品', () => {
     await page.route('**/api/v1/mall/products?**', route => {
       return route.fulfill({ json: { items: [], total: 0, hasMore: false, page: 1, size: 10 } })
     })
-    await page.goto('/#/pages/home/index')
+    await page.goto('/#/pages/shop/index')
     await expect(page.getByTestId('home-feed-empty')).toBeVisible()
     await expect(page.getByTestId('home-local-goods')).toHaveCount(0)
     await expect(page.locator('[data-testid^="home-feed-product-"]')).toHaveCount(0)

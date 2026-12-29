@@ -27,6 +27,7 @@ export interface PromotionContent {
   focusY: number
   targetType: TargetType
   targetId: string
+  pinned?: boolean
   startsAt: string | null
   endsAt: string | null
 }
@@ -117,6 +118,7 @@ export type FormProblems = Partial<Record<'city' | 'target' | 'title' | 'action'
 export function formProblems(city: string, c: PromotionContent, action: SaveAction): FormProblems {
   const errors: FormProblems = {}
   if (!/^\d{6}$/.test(city)) errors.city = '请选择投放城市'
+  if (c.pinned && (c.startsAt || c.endsAt)) errors.schedule = '固定首图不能设置开始或结束时间'
   if (c.startsAt && c.endsAt && Date.parse(c.startsAt) >= Date.parse(c.endsAt)) errors.schedule = '结束时间必须晚于开始时间'
   if (action === 'PUBLISH') {
     if (!c.targetId) errors.target = '请选择客户点击后要打开的内容'
@@ -139,6 +141,7 @@ export function beijingInstant(value: string): string | null {
 }
 
 export function promotionError(error: unknown): string {
+  if (error instanceof ApiRequestError && error.code === 'OPS_PROMOTION_PINNED') return '本市已有固定首图，请编辑原首图或先将其下线'
   if (error instanceof ApiRequestError && error.code === 'COMMON_INVALID_ARGUMENT' && error.serverMessage) {
     return error.serverMessage
   }

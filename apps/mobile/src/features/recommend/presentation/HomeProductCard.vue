@@ -95,11 +95,10 @@ const icons: Record<MallProductCard['category'], LineIconName> = {
 .goods-card__suffix { margin-left: 1px; font-size: 11px; font-weight: 500; }
 .goods-card__sellers { color: #747b83; font-size: 10px; }
 .goods-card--small { border-radius: 9px; }
-.goods-card--small .goods-card__picture { padding-top: 76%; }
-.goods-card--small .goods-card__body { padding: 5px; gap: 2px; }
+.goods-card--small .goods-card__picture { padding-top: 100%; border-radius: 11px; overflow: hidden; }
+.goods-card--small .goods-card__body { padding: 6px 0; gap: 2px; }
 .goods-card--small .goods-card__name {
-  display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 11px; font-weight: 500;
+  width: 100%; font-size: 12px; font-weight: 600;
 }
 .goods-card--small .goods-card__price { font-size: clamp(12px, 3.4vw, 16px); }
 .goods-card--small .goods-card__suffix { font-size: 9px; }

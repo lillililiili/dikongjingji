@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 216" fill="none">
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M0 32V0h32" stroke="#7eb9ff" stroke-opacity=".26"/>
+      <path d="M0 3V0h3" stroke="#7eb9ff" stroke-opacity=".38"/>
+    </pattern>
+    <g id="prop">
+      <circle r="29" stroke="#8bdeff" stroke-opacity=".68"/>
+      <circle r="24" stroke="#bdefff" stroke-opacity=".66" stroke-dasharray="2 5"/>
+      <path d="M-18-16c2-3 6-1 10 4L2-2l15 14 1 5c-3 2-7 0-10-4L-2 2l-15-13Z" fill="#b6f7ff" fill-opacity=".85"/>
+      <circle r="5" fill="#154c95" stroke="#e2faff" stroke-width="2"/>
+    </g>
+  </defs>
+  <path fill="url(#grid)" d="M0 0h460v216H0z"/>
+  <g stroke="#89dfff">
+    <circle cx="294" cy="108" r="124" stroke-opacity=".24"/>
+    <circle cx="294" cy="108" r="105" stroke-dasharray="1 7" stroke-width="5" opacity=".55"/>
+    <circle cx="294" cy="108" r="94" stroke-opacity=".44"/>
+    <path d="M169 108h48m153 0h49M294 0v36m0 144v36" opacity=".6"/>
+    <path d="M255 22a94 94 0 0 1 110 24m-143 123a94 94 0 0 0 109 25" stroke-width="2"/>
+  </g>
+  <path d="M-10 186 85 87l68 35 65-70m155 99 45 23 48-67" stroke="#66ede4" stroke-width="1.6" stroke-dasharray="6 4"/>
+  <g stroke="#70fff0" fill="#0b4280" stroke-width="2">
+    <circle cx="85" cy="87" r="4"/><circle cx="153" cy="122" r="4"/><circle cx="418" cy="174" r="4"/>
+  </g>
+  <g transform="translate(294 108) rotate(15)" stroke-linejoin="round">
+    <path d="M-13-16-46-36l3-7 36 18h14l36-18 3 7-33 20v32l33 20-3 7-36-18H-7l-36 18-3-7 33-20Z" stroke="#bef3ff" stroke-width="1.8" fill="#2172b8"/>
+    <use href="#prop" x="-46" y="-40"/><use href="#prop" x="46" y="40"/>
+    <use href="#prop" transform="translate(-46 40) scale(-1 1)"/><use href="#prop" transform="translate(46 -40) scale(-1 1)"/>
+    <path d="M-10-29h20l5 10-5 48h-20l-5-48Z" fill="#124181" stroke="#d4f7ff" stroke-width="1.8"/>
+    <path d="M-9-17h18l-3 32H-6Z" fill="#63d8ff" fill-opacity=".36" stroke="#79e9ff"/>
+    <path d="M-6-32v-6H6v6M-6 21H6M-4 25h8" stroke="#a6efff" stroke-width="2"/>
+  </g>
+</svg>

@@ -194,12 +194,12 @@ describe('机构工作台（整个运营端 + 假后端）', () => {
     expect(router.currentRoute.value.path).toBe('/workbench/mall-orders')
     // 纯商家账号只看到商家业务和共用功能。
     const menu = document.querySelector('.layout__menu')!.textContent ?? ''
-    for (const title of ['商品管理', '商城订单', '售后管理', '采购询价', '租赁询价', '租赁订单', '客户咨询',
+    for (const title of ['商品管理', '商品订单', '售后管理', '商品询价', '租赁询价', '租赁订单', '客户咨询',
       '店铺资料', '收款账户']) {
       expect(menu).toContain(title)
     }
     expect(menu).not.toContain('开通城市')
-    expect(menu).not.toContain('用户反馈')
+    expect(menu).not.toContain('举报与反馈')
     for (const title of ['服务商主页审核', '需求报价', '服务订单', '巡检预约', '活动成绩', '服务商资料']) {
       expect(menu).not.toContain(title)
     }

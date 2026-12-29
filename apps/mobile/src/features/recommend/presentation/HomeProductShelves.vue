@@ -13,9 +13,11 @@ import { createPagedListLoader, emptyPagedList } from '@/shared/list/paged-list-
 import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
 import CourseChannelList from '@/features/course/presentation/channel/CourseChannelList.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
+import { formatMallCardPrice } from '@/features/mall/presentation/shared/mall-format'
+import HomeShortcuts from './HomeShortcuts.vue'
 import HomeProductCard from './HomeProductCard.vue'
 
-const props = defineProps<{ cityCode: string; cityName: string; showLocal: boolean; active: boolean }>()
+const props = defineProps<{ cityCode: string; cityName: string; showLocal: boolean; active: boolean; shop?: boolean }>()
 const LOCAL_PREVIEW_LIMIT = 4
 const tabs: readonly { category: MallCategory | null; label: string }[] = [
   { category: null, label: '猜你喜欢' },
@@ -90,12 +92,25 @@ function shelf(pageSize: number) {
 }
 const { state: feed, refreshFailed: feedStale, reload: reloadFeed, loadMore } = shelf(MALL_PAGE_SIZE)
 const { state: local, refreshFailed: localStale, reload: reloadLocal } = shelf(LOCAL_PREVIEW_LIMIT)
+// A category change below the fold must not collapse the hero and move the user's scroll position.
+const featuredQuery = computed<MallProductQuery>(() => ({
+  cityCode: props.cityCode, category: 'DRONE', sort: 'DEFAULT', shelf: props.showLocal ? 'CITY' : 'NATIONWIDE',
+}))
+const { state: hero, reload: reloadHero, refreshFailed: heroStale } = shelf(4)
+const featured = computed(() => hero.value.items.filter(item => item.coverImage))
+watch([() => props.active && !!props.shop, featuredQuery], ([visible, query]) => {
+  if (visible) void reloadHero(query)
+}, { immediate: true })
+function priceText(product: MallProductCard) {
+  const price = formatMallCardPrice(product)
+  return price.amount + price.unit + price.from
+}
 const localPreview = computed(() => local.value.items.slice(0, LOCAL_PREVIEW_LIMIT))
 
 watch([() => props.active, feedQuery], ([active, query]) => {
   if (active && !showsCourses.value) void reloadFeed(query)
 }, { immediate: true })
-watch([() => props.active && props.showLocal, localQuery], ([visible, query]) => {
+watch([() => props.active && props.showLocal && !!props.shop, localQuery], ([visible, query]) => {
   if (visible) void reloadLocal(query)
 }, { immediate: true })
 
@@ -114,14 +129,30 @@ defineExpose({
 
 <template>
   <view class="shelves" data-testid="home-recommend">
-    <view v-if="showLocal && (local.items.length || local.status === 'error' || localStale)" class="local" data-testid="home-local-goods">
+    <template v-if="shop">
+      <swiper v-if="featured.length" class="spotlight" :circular="featured.length > 1"
+        :indicator-dots="featured.length > 1" indicator-active-color="#fff" indicator-color="#ffffff80">
+        <swiper-item v-for="product in featured" :key="product.productId">
+          <button class="spotlight__link" data-testid="shop-featured" @click="openProduct(product)">
+            <image :src="product.coverImage?.url" mode="aspectFill" aria-hidden="true" />
+            <view class="spotlight__copy">
+              <text>{{ product.name }}</text>
+              <text>{{ priceText(product) }} ›</text>
+            </view>
+          </button>
+        </swiper-item>
+      </swiper>
+      <button v-if="hero.status === 'error' || heroStale" class="feed__refresh" @click="reloadHero(featuredQuery)">商城推荐加载失败，点此重试</button>
+      <HomeShortcuts shop :city="cityCode" :local="showLocal" />
+    </template>
+    <view v-if="shop && showLocal && (local.items.length || local.status === 'error' || localStale)" class="local" data-testid="home-local-goods">
       <view class="local__header">
         <view class="local__title">
-          <LineIcon name="pin" :size="17" color="#fff" :stroke-width="2" />
+          <LineIcon name="pin" :size="17" color="#ee610a" :stroke-width="2" />
           <text>{{ cityLabel }}本地好物</text>
         </view>
         <button v-if="localPreview.length" class="local__more" data-testid="home-local-more" :aria-label="`查看更多${cityLabel}本地好物`" @click="openLocalCatalog">
-          更多<LineIcon name="chevronRight" :size="13" color="#fff" />
+          全部本地好物<LineIcon name="chevronRight" :size="13" color="#76818d" />
         </button>
       </view>
       <button v-if="local.status === 'error' || localStale" class="local__retry" @click="reloadLocal(localQuery)">本地商品加载失败，点此重试</button>
@@ -131,7 +162,8 @@ defineExpose({
     </view>
 
     <view class="feed" data-testid="home-product-feed">
-      <view class="feed__tabs" role="tablist" aria-label="推荐商品分类">
+      <text v-if="!shop" class="feed__title">为你推荐</text>
+      <view v-else class="feed__tabs" role="tablist" aria-label="推荐商品分类">
         <button v-for="item in tabs" :key="item.label" role="tab"
           :class="['feed__tab', { 'feed__tab--active': tab.category === item.category }]"
           :aria-selected="tab.category === item.category" :data-testid="`home-feed-tab-${item.category ?? 'ALL'}`"
@@ -164,6 +196,15 @@ defineExpose({
 </template>
 
 <style scoped>
+.spotlight { height: clamp(200px,66vw,350px); overflow: hidden; border-radius: 18px; }
+.spotlight__link { position: relative; width: 100%; height: 100%; padding: 0; background: #303b47; }
+.spotlight__link image { width: 100%; height: 100%; }
+.spotlight__copy {
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
+  background: linear-gradient(180deg,#08162880,transparent 50%,#07162677); padding: 20px;
+  text-align: left; color: white; font-size: 20px; font-weight: 700; line-height: 1.35; text-shadow: 0 1px 4px #08192a60;
+}
+.spotlight__copy text:first-child { font-size: 23px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .shelves { display: flex; flex-direction: column; gap: 12px; }
 .local__more, .local__retry, .feed__tab, .feed__state button, .feed__refresh, .feed__more {
   margin: 0; border: 0; padding: 0; background: transparent; font-family: inherit;
@@ -171,14 +212,14 @@ defineExpose({
 .shelves button::after { border: 0; }
 .shelves button:focus-visible { outline: 2px solid #bd470e; outline-offset: -2px; }
 .local {
-  padding: 2px 9px 9px; border-radius: 15px;
-  background: linear-gradient(110deg, #ef641e, #ee4a25 63%, #df3d26);
+  background: white;
 }
 .local__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; }
-.local__title { display: flex; align-items: center; gap: 4px; color: white; font-size: 17px; font-weight: 750; }
-.local__more { display: flex; align-items: center; justify-content: end; gap: 1px; min-height: 42px; min-width: 44px; color: white; font-size: 12px; }
+.local__title { display: flex; align-items: center; gap: 4px; color: #151b25; font-size: 18px; font-weight: 750; }
+.local__more { display: flex; align-items: center; justify-content: end; gap: 1px; min-height: 42px; min-width: 44px; color: #535e6c; font-size: 12px; }
 .local__items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-.local .local__retry { display: block; width: 100%; min-height: 40px; color: #fff; font-size: 13px; }
+.local .local__retry { display: block; width: 100%; min-height: 40px; color: #a43d10; font-size: 13px; }
+.feed__title { display: block; margin: 6px 0 14px; font-size: 18px; font-weight: 750; }
 .feed__tabs { display: flex; align-items: stretch; justify-content: space-between; gap: 3px; margin-bottom: 8px; }
 .feed__tab {
   position: relative; min-width: 0; flex: 1 1 auto; min-height: 44px; white-space: nowrap;

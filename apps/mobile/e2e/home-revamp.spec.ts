@@ -148,6 +148,8 @@ test.describe('首页改版', () => {
   test('HOME-005 推荐页移除旧分类入口和两张服务卡，商品流切换类目', async ({ page }) => {
     await openHome(page)
     await expect(page.locator('.home-entries__king, .home-entries__card')).toHaveCount(0)
+    await expect(page.getByTestId('shortcut-shield')).toHaveText('保险服务')
+    await page.getByTestId('root-tab-shop').click()
     await page.getByTestId('home-feed-tab-DRONE').click()
     await expect(page.locator('[data-testid^="home-feed-product-"]').first()).toBeVisible()
   })

@@ -9,7 +9,7 @@ const password = process.env.DEV_OPERATOR_PASSWORD
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jOZkAAAAASUVORK5CYII=', 'base64')
 type Headers = { Authorization: string }
 type Option = { id: string; name: string; imageUrl: string | null; detail: string }
-type Feed = { items: { id: string; title: string; targetId: string; layout: string }[]; nextChangeAt: string | null; serverTime: string }
+type Feed = { items: { id: string; title: string; targetId: string; layout: string; pinned?: boolean }[]; nextChangeAt: string | null; serverTime: string }
 
 test.use({ trace: 'off', reducedMotion: 'reduce', viewport: { width: 1440, height: 1000 } })
 test.beforeEach(() => test.skip(process.env.E2E_CAROUSEL_TEST !== '1' || !password, '需启用独立轮播测试库及运营账号'))
@@ -282,4 +282,43 @@ test('筹备城市能推广全国商城，工作台对本地服务给出明确�
   } finally {
     expect((await request.delete(path, { headers, params: { version: row.version } })).status()).toBe(204)
   }
+})
+
+test('V2 固定首图同城互斥，草稿、版本恢复、跨城和下线互不污染', async ({ request }) => {
+  const headers = await operator(request)
+  const url = base + '/' + CITY
+  const initial = await feed(request)
+  const other = await feed(request, '370100')
+  expect(initial.items.some(item => item.pinned)).toBe(false)
+  const product = (await catalogue(request, headers, 'PRODUCT')).find(item => item.imageUrl)!
+  const content = { ...card('PRODUCT', product.id, product.imageUrl!), pinned: true }
+  const publish = () => request.post(url, { headers, data: { action: 'PUBLISH', content } })
+  const results = await Promise.all([publish(), publish()])
+  const created = await Promise.all(results.filter(r => r.status() === 201).map(r => r.json()))
+  try {
+    expect(results.map(r => r.status()).sort()).toEqual([201, 409])
+    expect((await results.find(r => r.status() === 409)!.json()).code).toBe('OPS_PROMOTION_PINNED')
+    const { id, version } = created[0]
+    const path = url + '/' + id
+    const live = (await feed(request)).items
+    expect(live[0]).toMatchObject({ id, pinned: true, targetId: product.id })
+    const edit = { ...content, title: '更新后的首图' }
+    const draft = await request.put(path, { headers, data: { action: 'DRAFT', content: edit, version } })
+    expect(draft.ok()).toBe(true)
+    expect((await feed(request)).items).toEqual(live)
+    const update = (version: number) => request.put(path, { headers, data: { action: 'PUBLISH', content: edit, version } })
+    expect((await update(version)).status()).toBe(409)
+    const next = await update((await draft.json()).version)
+    expect(next.ok()).toBe(true)
+    expect((await feed(request)).items[0].title).toBe(edit.title)
+    const restore = await request.post(path + '/restore', {
+      headers, data: { version: (await next.json()).version, revision: version },
+    })
+    expect(restore.ok()).toBe(true)
+    expect((await feed(request)).items).toEqual(live)
+    expect((await feed(request, '370100')).items).toEqual(other.items)
+  } finally {
+    for (const item of created) await offline(request, headers, url + '/' + item.id)
+  }
+  expect((await feed(request)).items).toEqual(initial.items)
 })

@@ -122,6 +122,7 @@ async function copy() {
       <el-table-column label="推广内容" min-width="250"><template #default="{ row }">
         <div class="slide-summary"><MediaPreview :url="row.content.imageUrl" :width="88" :height="50" />
           <div><button type="button" class="slide-title" @click="edit(row as Promotion)">{{ row.title }}</button>
+          <el-tag v-if="row.content.pinned" type="primary" size="small">固定首图</el-tag>
           <small>{{ cityName(row.cityCode) }} · {{ row.content.layout === 'POSTER' ? '整张海报' : (row.content.layout === 'LEGACY' ? '原有版式' : '图文模板') }}</small></div>
         </div>
       </template></el-table-column>

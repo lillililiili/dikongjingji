@@ -48,7 +48,8 @@ const emit = defineEmits<{
 }>()
 
 const currentCityStore = useCurrentCityStore()
-const channel = ref<DiscoverChannel>('RECOMMEND')
+const props = defineProps<{ initialChannel?: DiscoverChannel }>()
+const channel = ref<DiscoverChannel>(props.initialChannel ?? 'RECOMMEND')
 const tabs = DISCOVER_CHANNELS
 const feeds = reactive<Record<DiscoverChannel, DiscoverFeedState>>({
   RECOMMEND: emptyDiscoverFeed('RECOMMEND', ''),
@@ -188,8 +189,12 @@ function setScrollTop(scrollTop: number): void {
 }
 
 /** On show: refreshes silently on return in the same city, or reloads when the city changed. */
-function refresh(): void {
+function refresh(target?: DiscoverChannel): void {
   pageActive = true
+  if (target && target !== channel.value) {
+    void selectChannel(target)
+    return
+  }
   if (!cityCode.value) return
   const active = channel.value
   const current = feeds[active]

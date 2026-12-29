@@ -29,9 +29,9 @@ describe('app branding', () => {
     expect(APP_NAME).toBe(manifest.name)
   })
 
-  it('uses 百工智飞 as the installed pilot app name and H5 title', () => {
+  it('uses 人人低空飞手版 as the installed pilot app name and H5 title', () => {
     const pilot = JSON.parse(pilotManifestSource) as AppManifest
-    expect(pilot.name).toBe('百工智飞')
+    expect(pilot.name).toBe('人人低空飞手版')
     expect(pilot.h5?.title).toBe(pilot.name)
   })
 

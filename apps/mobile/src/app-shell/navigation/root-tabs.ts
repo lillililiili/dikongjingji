@@ -1,4 +1,4 @@
-export type RootTabCode = 'HOME' | 'DISCOVER' | 'MESSAGE' | 'CART' | 'MINE'
+export type RootTabCode = 'HOME' | 'DISCOVER' | 'SHOP' | 'CART' | 'MINE'
 
 export interface RootTabDefinition {
   code: RootTabCode
@@ -11,7 +11,7 @@ export const HOME_ROOT_PATH = '/pages/home/index'
 export const ROOT_TABS: readonly RootTabDefinition[] = [
   { code: 'HOME', label: '首页', path: HOME_ROOT_PATH },
   { code: 'DISCOVER', label: '发现', path: '/pages/discover/index' },
-  { code: 'MESSAGE', label: '消息', path: '/pages/message/index' },
+  { code: 'SHOP', label: '商城', path: '/pages/shop/index' },
   { code: 'CART', label: '购物车', path: '/pages/cart/index' },
   { code: 'MINE', label: '我的', path: '/pages/mine/index' },
 ]

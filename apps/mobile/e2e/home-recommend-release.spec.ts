@@ -17,6 +17,7 @@ test('公开商城首页读取当前城市的商品，不加载旧活动、场�
   expect(requests).not.toContain('/api/v1/content/feed')
   expect(requests).not.toContain('/api/v1/home/recommend')
 
+  await page.getByTestId('root-tab-shop').click()
   const preview = page.locator('[data-testid^="home-local-product-"]')
   await expect(preview).toHaveCount(4)
   await page.getByTestId('home-local-more').click()
@@ -25,6 +26,7 @@ test('公开商城首页读取当前城市的商品，不加载旧活动、场�
   await page.getByTestId('mall-catalog-back').click()
   await expect(preview).toHaveCount(4)
 
+  await page.getByTestId('root-tab-home').click()
   await page.getByTestId('home-search-input').click()
   await expect(page.getByTestId('search-scope-product')).toHaveAttribute('aria-selected', 'true')
   await page.getByTestId('search-pre-input').locator('input').fill('机器人')
@@ -76,6 +78,7 @@ test('推荐商品失败后可单独重试，本地好物仍可浏览', async ({
   })
   await openLocalRelease(page, [])
   await selectOpenCity(page, '东营市')
+  await page.getByTestId('root-tab-shop').click()
   await expect(page.locator('[data-testid^="home-local-product-"]').first()).toBeVisible()
   await expect(page.getByTestId('home-feed-retry')).toBeVisible()
   const readsBeforeRetry = localReads

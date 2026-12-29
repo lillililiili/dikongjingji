@@ -25,10 +25,12 @@ import {
   type DashboardApi,
   type DashboardDays,
 } from './dashboard-api'
+import OperationStart from './OperationStart.vue'
 import PlatformScale from './PlatformScale.vue'
 import ShareBars, { type ShareRow } from './ShareBars.vue'
 import TrendChart from './TrendChart.vue'
 
+const start=ref<InstanceType<typeof OperationStart>>()
 const props = defineProps<{
   api?: DashboardApi
 }>()
@@ -209,12 +211,12 @@ const supply = computed(() => {
   const d = data.value
   if (!d) return []
   return [
-    { key: 'products', label: '在售商品', value: d.supply.products, icon: Box, unit: '款' },
-    { key: 'pro', label: '专业服务', value: d.supply.proServices, icon: Tools, unit: '项' },
-    { key: 'inspection', label: '巡检服务', value: d.supply.inspectionServices, icon: Cpu, unit: '项' },
-    { key: 'activities', label: '活动', value: d.supply.activities, icon: Calendar, unit: '项' },
-    { key: 'venues', label: '场馆', value: d.supply.venues, icon: OfficeBuilding, unit: '个' },
-    { key: 'courses', label: '课程', value: d.supply.courses, icon: Collection, unit: '门' },
+    { key: 'products', path: '/catalog/products', label: '在售商品', value: d.supply.products, icon: Box, unit: '款' },
+    { key: 'pro', path: '/pro-services', label: '航拍等服务', value: d.supply.proServices, icon: Tools, unit: '项' },
+    { key: 'inspection', path: '/inspection-services', label: '巡检服务', value: d.supply.inspectionServices, icon: Cpu, unit: '项' },
+    { key: 'activities', path: '/activities', label: '活动', value: d.supply.activities, icon: Calendar, unit: '项' },
+    { key: 'venues', path: '/venues', label: '场馆', value: d.supply.venues, icon: OfficeBuilding, unit: '个' },
+    { key: 'courses', path: '/courses', label: '课程', value: d.supply.courses, icon: Collection, unit: '门' },
   ]
 })
 
@@ -225,7 +227,7 @@ const engagement = computed(() => {
     { key: 'checkin', label: '到场核销人次', value: d.engagement.checkinPeople },
     { key: 'enroll', label: '活动报名', value: d.engagement.activityEnrollments },
     { key: 'venue', label: '到馆预约', value: d.engagement.venueBookings },
-    { key: 'inspection', label: '巡检预约', value: d.engagement.inspectionReservations },
+    { key: 'inspection', path: '/inspection-services', label: '巡检预约', value: d.engagement.inspectionReservations },
   ]
 })
 
@@ -298,10 +300,11 @@ function changeClass(change: number | null): string {
           <el-radio-group v-model="days" size="default" data-testid="dashboard-days" @change="load()">
             <el-radio-button v-for="value in DASHBOARD_DAYS" :key="value" :value="value">近 {{ value }} 天</el-radio-button>
           </el-radio-group>
-          <el-button :icon="Refresh" :loading="loading" @click="load()">刷新</el-button>
+          <el-button :icon="Refresh" :loading="loading" @click="load(); start?.refresh()">刷新</el-button>
         </div>
       </header>
 
+      <OperationStart ref="start" v-if="session.can(['PLATFORM_OPERATOR'])" />
       <PlatformScale v-if="data && !error" :data="data" />
     </div>
 
@@ -324,7 +327,10 @@ function changeClass(change: number | null): string {
           </div>
           <dl class="supply__list">
             <div v-for="item in supply" :key="item.key" class="supply__item">
-              <dt><el-icon aria-hidden="true"><component :is="item.icon" /></el-icon>{{ item.label }}</dt>
+              <dt><el-icon aria-hidden="true"><component :is="item.icon" /></el-icon>
+                <router-link v-if="session.can(['PLATFORM_OPERATOR'])" :to="item.path" :aria-label="'管理'+item.label">{{ item.label }}<span class="manage-arrow" aria-hidden="true"></span></router-link>
+                <template v-else>{{ item.label }}</template>
+              </dt>
               <dd>{{ formatCount(item.value) }} <span>{{ item.unit }}</span></dd>
             </div>
           </dl>
@@ -449,12 +455,12 @@ function changeClass(change: number | null): string {
 
 <style scoped>
 .dashboard {
-  --board-ink: #142844;
-  --board-muted: #60738c;
-  --board-blue: #1767de;
-  --board-radius: 12px;
-  --board-shadow: 0 2px 6px #12345606, 0 0 0 1px #193a650a;
-  --board-numerals: 'Bahnschrift', 'Segoe UI', Arial, sans-serif;
+  --board-ink: var(--admin-heading);
+  --board-muted: var(--admin-text-muted);
+  --board-blue: var(--el-color-primary);
+  --board-radius: 9px;
+  --board-shadow: 0 0 0 1px var(--admin-border);
+  --board-numerals: 'Segoe UI', 'Microsoft YaHei UI', Arial, sans-serif;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -534,9 +540,14 @@ function changeClass(change: number | null): string {
   padding: 10px 4px;
 }
 .supply__item:nth-child(n+3) { border-top: 1px solid #edf1f6; }
+.supply__item{position:relative}
+.supply__item a{color:inherit;text-decoration:none}
+.supply__item a span{margin-left:3px;color:#6784a3}
+.supply__item a::after{position:absolute;inset:0;content:""}
+.supply__item a:hover,.supply__item a:focus-visible {color:var(--el-color-primary);text-decoration:underline}
 .supply__item dt { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #4a607d; }
 .supply__item .el-icon { color: var(--board-blue); font-size: 17px; }
-.supply__item:nth-child(2n) .el-icon { color: #078b84; }
+.supply__item:nth-child(2n) .el-icon { color: var(--admin-data-teal); }
 .supply__item dd {
   margin: 0 0 0 24px;
   font: 650 24px/1.1 var(--board-numerals);
@@ -621,7 +632,7 @@ function changeClass(change: number | null): string {
 .hero__label {
   font-size: 14px;
   font-weight: 500;
-  color: #595959;
+  color: var(--admin-text-secondary);
 }
 
 .hero__value {
@@ -679,7 +690,7 @@ function changeClass(change: number | null): string {
 
 .kpi__label {
   font-size: 13px;
-  color: #595959;
+  color: var(--admin-text-secondary);
 }
 
 .kpi__value {
@@ -862,4 +873,5 @@ function changeClass(change: number | null): string {
   .hero__metric { padding-left: 8px; }
   .hero__metrics { gap: 12px; }
 }
+.manage-arrow::after { content: ' ›'; }
 </style>

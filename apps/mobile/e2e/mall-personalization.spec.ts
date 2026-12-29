@@ -104,11 +104,11 @@ test('HOME-P03 看详情和搜商品会更新推荐，关闭开关后不再发�
       await page.screenshot({ path: testInfo.outputPath(file + '-' + width + '.png') })
     }
   }
-  await capture('home-feed-tab-ALL', 'home')
+  await capture('home-product-feed', 'home')
   const beforeFilter = sent.length
   const robots = page.waitForResponse(res => res.url().includes('/api/v1/mall/products?')
     && new URL(res.url()).searchParams.get('category') === 'ROBOT' && res.ok())
-  await page.getByTestId('home-feed-tab-ROBOT').click()
+  await page.getByTestId('shortcut-robot').click()
   expect(new URL((await robots).url()).searchParams.has('sort')).toBe(false)
   expect(sent).toHaveLength(beforeFilter)
   await page.goto('/?prefs=1#/pages/mine/settings')
@@ -142,8 +142,8 @@ test('HOME-P04 首页分类按无人机优先排列，连续露面4次未点击�
     if (req.url() === personal && req.method() === 'POST') sent.push(req.postDataJSON())
   })
   await openSignedIn(page, session.token, '/pages/home/index')
-  await expect(page.locator('[data-testid^="home-feed-tab-"]')).toHaveText([
-    '猜你喜欢', '无人机', '机器人', '配件', '租赁', '课程',
+  await expect(page.locator('[data-testid^="shortcut-"]')).toHaveText([
+    '选无人机', '租设备', '发布需求', '保险服务', '机器人', '配件耗材', '在线课程', '看视频',
   ])
   const cards = page.locator('[data-testid^="home-feed-product-"]')
   await expect(cards.first()).toBeVisible()

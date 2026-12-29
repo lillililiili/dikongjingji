@@ -219,3 +219,12 @@ describe('播放顺序弹窗（支持全部城市下直接打开并切换城市�
     }
   })
 })
+
+it('同城固定首图只允许立即长期展示，普通轮播仍可排期', () => {
+  const content = { ...complete(), pinned: true }
+  expect(formProblems(city, content, 'PUBLISH')).toEqual({})
+  const timed = { ...content, startsAt: '2032-01-01T00:00:00Z' }
+  expect(formProblems(city, timed, 'PUBLISH').schedule).toContain('固定首图')
+  expect(formProblems(city, { ...timed, pinned: false }, 'PUBLISH')).toEqual({})
+  expect(selectTarget(content, product, 'VENUE', venue).pinned).toBe(true)
+})

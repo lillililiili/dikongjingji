@@ -22,6 +22,20 @@
       }
     },
     {
+      "path": "pages/shop/index",
+      "style": {
+        "navigationBarTitleText": "商城",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/home/insurance",
+      "style": {
+        "navigationBarTitleText": "保险服务",
+        "navigationStyle": "default"
+      }
+    },
+    {
       "path": "pages/message/index",
       "style": {
         "navigationBarTitleText": "消息",
@@ -806,8 +820,8 @@
         "text": "发现"
       },
       {
-        "pagePath": "pages/message/index",
-        "text": "消息"
+        "pagePath": "pages/shop/index",
+        "text": "商城"
       },
       {
         "pagePath": "pages/cart/index",

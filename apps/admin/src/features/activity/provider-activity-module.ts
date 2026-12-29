@@ -8,7 +8,7 @@ const ROLES = ['ACTIVITY_ORGANIZER'] as const
 export const providerActivityModule: AdminModule = {
   key: 'provider-activity',
   menu: [
-    { path: '/workbench/activities', title: '赛事研学', icon: Trophy, group: 'WB_ENGAGE', roles: ROLES, order: 16 },
+    { path: '/workbench/activities', title: '活动管理', icon: Trophy, group: 'WB_ENGAGE', roles: ROLES, order: 16 },
     { path: '/workbench/activity-enrollments', title: '活动报名', icon: Postcard, group: 'WB_ENGAGE', roles: ROLES, order: 18 },
   ],
   routes: [
@@ -17,7 +17,7 @@ export const providerActivityModule: AdminModule = {
       name: 'workbench-activities',
       component: () => import('./ActivityListPage.vue'),
       props: { merchant: true },
-      meta: { title: '赛事研学', roles: ROLES },
+      meta: { title: '活动管理', roles: ROLES },
     },
     {
       path: '/workbench/activities/new',

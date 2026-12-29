@@ -26,21 +26,21 @@
 .page-section__body > .el-form--inline .el-form-item__label,
 .page-section__body > .filters .el-form-item__label {
   font-weight: 400;
-  color: #262626;
+  color: var(--admin-text);
 }
 
 /* 2. 标准企业数据表格 */
 .el-table {
-  --el-table-border-color: #ebeef5;
-  --el-table-header-bg-color: #fafafa;
-  --el-table-header-text-color: #262626;
-  --el-table-row-hover-bg-color: #f5f7fa;
+  --el-table-border-color: var(--admin-border-subtle);
+  --el-table-header-bg-color: var(--admin-surface-muted);
+  --el-table-header-text-color: var(--admin-text);
+  --el-table-row-hover-bg-color: var(--el-color-primary-light-9);
   font-size: 13.5px;
 }
 
 .el-table th.el-table__cell {
-  background-color: #fafafa !important;
-  color: #262626;
+  background-color: var(--admin-surface-muted) !important;
+  color: var(--admin-text);
   font-weight: 600;
   font-size: 13px;
   height: 42px;
@@ -48,18 +48,18 @@
 
 .el-table td.el-table__cell {
   padding: 9px 0;
-  color: #262626;
+  color: var(--admin-text);
   font-variant-numeric: tabular-nums;
 }
 
 .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
-  background-color: #fcfcfd;
+  background-color: #fafcff;
 }
 
 /* 3. 控件与标签：标准 4px 直爽圆角，无悬浮弹跳 */
 .el-button {
-  border-radius: 4px;
-  font-weight: 400;
+  border-radius: 6px;
+  font-weight: 500;
 }
 
 .el-tag {
@@ -85,8 +85,8 @@
 }
 
 .el-descriptions__label.el-descriptions__cell.is-bordered-label {
-  background: #fafafa !important;
-  color: #595959;
+  background: var(--admin-surface-muted) !important;
+  color: var(--admin-text-secondary);
   font-weight: 500;
 }
 

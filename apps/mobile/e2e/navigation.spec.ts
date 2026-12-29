@@ -72,12 +72,16 @@ test.describe('底栏', () => {
 
     await expect(
       page.locator('.root-tab-bar .root-tab-bar__label'),
-    ).toHaveText(['首页', '发现', '消息', '购物车', '我的'])
+    ).toHaveText(['首页', '发现', '商城', '购物车', '我的'])
     await expectRootBar(page, 'home')
 
-    await page.getByTestId('root-tab-message').click()
+    await page.getByTestId('root-tab-shop').click()
+    await expectRootBar(page, 'shop')
+    await page.getByTestId('floating-messages').click()
     await expect(page.getByTestId('message-page')).toBeVisible()
-    await expectRootBar(page, 'message')
+    await expect(page.locator('.root-tab-bar')).toHaveCount(0)
+    await page.getByTestId('message-back').click()
+    await expectRootBar(page, 'shop')
 
     await page.getByTestId('root-tab-cart').click()
     await expect(page.getByTestId('cart-page')).toBeVisible()
@@ -155,15 +159,15 @@ test.describe('底栏', () => {
 })
 
 test.describe('首页频道', () => {
-  test('NAV-005 四个频道按序显示，冷启动停在推荐', async ({ page }) => {
+  test('NAV-005 三个频道按序显示，冷启动停在推荐', async ({ page }) => {
     await openHome(page)
 
     await expect(page.locator('.home-header__channel')).toHaveText([
       '推荐',
       '专业服务',
       '赛事研学',
-      '体验',
     ])
+    await expect(page.getByTestId('home-channel-experience')).toHaveCount(0)
     await expect(page.getByTestId('home-channel-recommend')).toHaveClass(
       /home-header__channel--active/,
     )
@@ -409,6 +413,7 @@ test.describe('推荐频道', () => {
     await page.goto('/#/pages/service/index')
     await expect(page.getByTestId('inspection-portal')).toBeVisible()
     await page.getByTestId('home-channel-recommend').click()
+    await page.getByTestId('root-tab-shop').click()
     await page.getByTestId('home-feed-tab-ROBOT').click()
     await page.locator('[data-testid^="home-feed-product-"]').first().click()
     await expect(page.getByTestId('mall-product-name')).toBeVisible()
