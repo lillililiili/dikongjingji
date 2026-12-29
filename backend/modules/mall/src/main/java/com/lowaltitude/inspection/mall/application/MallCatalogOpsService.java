@@ -578,7 +578,10 @@ public class MallCatalogOpsService {
         if (content == null || content.length == 0 || content.length > MAX_MEDIA_BYTES) {
             throw new IllegalArgumentException("file size is invalid");
         }
-        String contentType = sniffImage(content);
+        String sniffedType = sniffImage(content);
+        MallOpsPorts.CompressedImage optimized = media.optimizeUpload(content, sniffedType);
+        byte[] stored = optimized.content();
+        String contentType = optimized.contentType();
         UUID mediaId = UUID.randomUUID();
         String key = "products/" + mediaId + switch (contentType) {
             case "image/png" -> ".png";
@@ -586,14 +589,14 @@ public class MallCatalogOpsService {
             default -> ".jpg";
         };
         try {
-            media.put(key, content, contentType);
+            media.put(key, stored, contentType);
         } catch (MallOpsPorts.MediaStoreUnavailableException unavailable) {
             throw new MallOpsException(Error.FILE_STORE_UNAVAILABLE);
         }
         String url = media.publicUrl(key);
-        mapper.insertMedia(mediaId, key, contentType, content.length, sha256(content), url, operator.accountId(),
+        mapper.insertMedia(mediaId, key, contentType, stored.length, sha256(stored), url, operator.accountId(),
                 now());
-        return new OpsMediaView(mediaId, url, contentType, content.length);
+        return new OpsMediaView(mediaId, url, contentType, stored.length);
     }
 
     // ---- 批量导入（S2-3）：导入工具校验完后，在它的事务里调 ----

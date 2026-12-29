@@ -5,6 +5,7 @@ import java.util.regex.Pattern;
 
 import com.lowaltitude.inspection.bootstrap.infrastructure.storage.PlatformStorage;
 import com.lowaltitude.inspection.bootstrap.infrastructure.storage.S3ObjectClient.ObjectStorageUnavailableException;
+import com.lowaltitude.inspection.ops.media.ImageUploadCompressor;
 import com.lowaltitude.inspection.identity.application.OnboardingPorts;
 import com.lowaltitude.inspection.identity.application.account.AccountPorts;
 import com.lowaltitude.inspection.mall.application.MallOpsPorts;
@@ -215,9 +216,15 @@ public final class S3ModuleFileStores {
     public static final class MallMedia implements MallOpsPorts.MediaStore {
 
         private final PlatformStorage.Area area;
+        private final ImageUploadCompressor compressor;
 
         public MallMedia(PlatformStorage storage) {
+            this(storage, null);
+        }
+
+        public MallMedia(PlatformStorage storage, ImageUploadCompressor compressor) {
             this.area = storage.publicArea("mall");
+            this.compressor = compressor;
         }
 
         @Override
@@ -249,6 +256,21 @@ public final class S3ModuleFileStores {
             } catch (ObjectStorageUnavailableException failure) {
                 throw new MallOpsPorts.MediaStoreUnavailableException("mall media was not read", failure);
             }
+        }
+
+        @Override
+        public MallOpsPorts.CompressedImage optimizeUpload(byte[] content, String contentType) {
+            if (compressor == null) {
+                return new MallOpsPorts.CompressedImage(content, contentType);
+            }
+            String extension = switch (contentType) {
+                case "image/png" -> "png";
+                case "image/webp" -> "webp";
+                case "image/jpeg" -> "jpg";
+                default -> "";
+            };
+            ImageUploadCompressor.Result result = compressor.compressIfNeeded(content, contentType, extension);
+            return new MallOpsPorts.CompressedImage(result.bytes(), result.contentType());
         }
     }
 }
