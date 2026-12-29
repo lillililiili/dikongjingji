@@ -53,6 +53,27 @@ class S3ModuleFileStoresTest {
     }
 
     @Test
+    void productSearchCanReadPublicOpsImagesWithoutExpandingUploadPermissions() {
+        var mall = new S3ModuleFileStores.MallMedia(storage);
+        byte[] image = {1, 2, 3};
+        String prefix = BASE + "/ops/ops-media/";
+        for (String suffix : new String[]{".webp", ".jpg", ".png"}) {
+            String file = UUID_1 + suffix;
+            server.putDirectly(PUBLIC, "ops/ops-media/" + file, image);
+            assertThat(mall.readPublicImage(prefix + file)).hasValue(image);
+            assertThat(mall.isControlled(prefix + file)).isFalse();
+        }
+        int reads = server.requests().size();
+        for (String url : new String[]{prefix + UUID_1 + ".mp4", prefix + "old.webp",
+                prefix + "../" + UUID_1 + ".jpg", prefix + UUID_1 + ".webp?extra=1",
+                prefix.replace(PUBLIC, PRIVATE) + UUID_1 + ".jpg",
+                prefix.replace("files.example.test", "other.example.test") + UUID_1 + ".jpg"}) {
+            assertThat(mall.readPublicImage(url)).isEmpty();
+        }
+        assertThat(server.requests()).hasSize(reads);
+    }
+
+    @Test
     void privateFilesGoToTheirModuleNamespaceInThePrivateBucket() {
         byte[] content = "pdf".getBytes(StandardCharsets.UTF_8);
 

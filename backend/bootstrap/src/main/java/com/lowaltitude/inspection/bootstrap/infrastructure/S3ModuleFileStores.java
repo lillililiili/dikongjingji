@@ -215,7 +215,10 @@ public final class S3ModuleFileStores {
     /** 商品图片（公开桶）。 */
     public static final class MallMedia implements MallOpsPorts.MediaStore {
 
+        private static final Pattern OPS_IMAGE = Pattern.compile(
+                "^ops-media/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\.(jpg|png|webp)$");
         private final PlatformStorage.Area area;
+        private final PlatformStorage.Area opsArea;
         private final ImageUploadCompressor compressor;
 
         public MallMedia(PlatformStorage storage) {
@@ -224,6 +227,7 @@ public final class S3ModuleFileStores {
 
         public MallMedia(PlatformStorage storage, ImageUploadCompressor compressor) {
             this.area = storage.publicArea("mall");
+            this.opsArea = storage.publicArea("ops");
             this.compressor = compressor;
         }
 
@@ -252,7 +256,11 @@ public final class S3ModuleFileStores {
             try {
                 return area.keyOfPublicUrl(url)
                         .filter(key -> LocalMallMediaStore.KEY.matcher(key).matches())
-                        .flatMap(area::get);
+                        .flatMap(area::get)
+                        // 已上架商品也可引用运营公开素材，仅供搜图读取，商城上传归属校验不变。
+                        .or(() -> opsArea.keyOfPublicUrl(url)
+                                .filter(key -> OPS_IMAGE.matcher(key).matches())
+                                .flatMap(opsArea::get));
             } catch (ObjectStorageUnavailableException failure) {
                 throw new MallOpsPorts.MediaStoreUnavailableException("mall media was not read", failure);
             }
