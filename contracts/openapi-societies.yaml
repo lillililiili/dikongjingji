@@ -1,0 +1,180 @@
+openapi: 3.1.0
+info:
+  title: 全国学会与会员公示
+  version: 1.0.0
+paths:
+  /api/v1/societies:
+    get:
+      operationId: listSocieties
+      summary: 全国学会名录
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 60
+      - name: province
+        in: query
+        schema:
+          type: string
+      - name: city
+        in: query
+        schema:
+          type: string
+          pattern: ^[0-9]{6}$
+      - name: near
+        in: query
+        schema:
+          type: string
+          pattern: ^[0-9]{6}$
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+      description: q 匹配学会名、地区、姓名、单位和职务。city 筛选市级学会，near 按同城、同省、运营顺序排序。一个学会只计一次。仅查询展示中的资料，名单命中仅返回首条 hit。列表 members
+        为空，详情才展开名单。响应禁止缓存。
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422':
+          description: 字段格式、地区、媒体或授权无效
+  /api/v1/societies/{id}:
+    get:
+      operationId: getSociety
+      summary: 查询公示资料与按顺序展示的名单
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 不返回内部审核或授权信息
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '404':
+          description: 学会不可见或不存在
+components:
+  schemas:
+    Kind:
+      type: string
+      enum:
+      - LEADER
+      - COUNCIL
+      - UNIT
+      - PERSON
+    Member:
+      type: object
+      required:
+      - id
+      - kind
+      - org
+      - role
+      - name
+      - intro
+      - logo
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/Kind'
+        org:
+          type: string
+        role:
+          type: string
+        name:
+          type: string
+        intro:
+          type: string
+        logo:
+          type: string
+    Profile:
+      type: object
+      required:
+      - id
+      - name
+      - province
+      - cityCode
+      - intro
+      - contact
+      - logo
+      - city
+      - members
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        province:
+          type: string
+        cityCode:
+          type: string
+        intro:
+          type: string
+        contact:
+          type: string
+        logo:
+          type: string
+        city:
+          type: string
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/Member'
+        hit:
+          $ref: '#/components/schemas/Member'
+    City:
+      type: object
+      required:
+      - code
+      - name
+      - province
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        province:
+          type: string
+    Page:
+      type: object
+      required:
+      - items
+      - cities
+      - total
+      - page
+      - size
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Profile'
+        cities:
+          type: array
+          items:
+            $ref: '#/components/schemas/City'
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer

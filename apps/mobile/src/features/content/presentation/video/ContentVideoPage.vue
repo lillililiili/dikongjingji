@@ -26,7 +26,10 @@ import {
 import { contentLinkedApis } from '../../data/content-linked-apis'
 import type { ContentVideoApi } from '../../data/content-video-api'
 import type { ContentVideo } from '../../domain/content'
-import { buildContentVideoUrl, videoAuthorHome } from '../../navigation/content-routes'
+import { buildContentVideoUrl, buildPersonalAuthorUrl, videoAuthorHome } from '../../navigation/content-routes'
+import ContentOptions from '../shared/ContentOptions.vue'
+import VideoDetailComments from './VideoDetailComments.vue'
+import PersonalFollow from '../shared/PersonalFollow.vue'
 import AuthorAvatar from '../shared/AuthorAvatar.vue'
 import VideoShareSheet from './VideoShareSheet.vue'
 import type { VideoShareTarget } from './video-share-runtime'
@@ -110,6 +113,13 @@ function handleBack(): void {
 }
 
 const video = computed(() => (state.value.kind === 'ready' ? state.value.video : null))
+const comments = ref(false)
+const hidden = ref(false)
+function openComments() {
+  if (playing.value) player().pause()
+  comments.value = true
+}
+
 const source = computed(() => (video.value ? video.value.playUrl : null))
 const poster = computed(() => (video.value ? video.value.coverImage : null))
 const home = computed(() => (video.value ? videoAuthorHome(video.value, props.cityCode) : { kind: 'NONE' as const }))
@@ -314,6 +324,10 @@ async function toggleLike(): Promise<void> {
 }
 
 function openHome(): void {
+  if (video.value?.author.kind === 'USER') {
+    emit('open', buildPersonalAuthorUrl(video.value.videoId, props.cityCode))
+    return
+  }
   const target = home.value
   if (target.kind === 'PAGE') emit('open', target.url)
   else if (target.kind === 'NOTICE') uni.showToast({ title: target.message, icon: 'none' })
@@ -446,6 +460,8 @@ defineExpose({ refresh })
               <text v-if="video.sample" class="video__sample" data-testid="content-sample">示例</text>
             </view>
           </view>
+          <PersonalFollow v-if="video.author.kind === 'USER' && !hidden" video
+            :key="video.videoId" :target="{ articleId: video.videoId, cityCode }" />
           <button v-if="home.kind !== 'NONE'" class="video__home" data-testid="content-video-home" @click.stop="openHome">{{ homeLabel }}</button>
         </view>
         <text v-if="video.caption" class="video__caption" data-testid="content-video-caption">{{ video.caption }}</text>
@@ -492,7 +508,10 @@ defineExpose({ refresh })
         <text class="video__footnote" data-testid="content-video-footnote">{{ footnote }}</text>
       </view>
 
-      <view class="video__bottom">
+      <ContentOptions video :target="{ articleId: video.videoId, cityCode }" @changed="hidden = $event" />
+      <VideoDetailComments v-if="comments" :key="video.videoId" :video-id="video.videoId" :count="video.commentCount"
+        @close="comments = false" @login="emit('login')" @change="video.commentCount = $event" />
+      <view class="video__bottom" :class="{ 'video__bottom--full': secondaryRef }">
         <FavoriteButton
           v-if="FAVORITE_PREVIEW_ENABLED"
           type="CONTENT"
@@ -510,6 +529,10 @@ defineExpose({ refresh })
         >
           <LineIcon :d="ICONS.heart" :size="22" :color="video.liked ? '#ff6a00' : '#536178'" :fill="video.liked ? '#ff6a00' : undefined" />
           <text :style="{ color: video.liked ? '#ff6a00' : '#536178' }">{{ video.likeCount ? formatVideoCount(video.likeCount) : '点赞' }}</text>
+        </button>
+        <button class="video__like" data-testid="content-video-comments" aria-label="查看评论" @click="openComments">
+          <LineIcon name="chatDots" :size="21" color="#536178" />
+          <text>{{ video.commentCount ? formatVideoCount(video.commentCount) : '评论' }}</text>
         </button>
         <button v-if="secondaryRef" class="video__secondary" data-testid="content-video-secondary" @click="emit('open', secondaryRef.url)">
           {{ secondaryRef.actionLabel }}
@@ -1004,6 +1027,12 @@ button::after {
   font-size: 16px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+@media (max-width: 390px) {
+  .video__bottom--full { gap: 4px; padding-left: 8px; padding-right: 8px; }
+  .video__bottom--full .video__like { width: 38px; }
+  .video__bottom--full .video__primary, .video__bottom--full .video__secondary { padding: 0; font-size: 14px; }
 }
 
 .video__secondary {

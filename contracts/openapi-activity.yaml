@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Activity API
-  version: 1.7.0
+  version: 1.8.0
   description: |-
+    1.8.0 上架可见的赛事保留结束记录，报名中筛选仍检查报名截止和整队余量。专用赛事见 openapi-contests.yaml。
+    原报名接口向专用场次提交时返回 409 ACT_ENROLLMENT_NOT_OPEN，原核销、候补、退改与收费链路不变。
     1.7.0 成年同行人支持保存和修改具体关系，历史未标明关系的记录按原类别显示。未成年子女需明确选择监护人身份。
     1.6.0 支持保存成年同行人，供个人报名和到馆预约共用。
 
@@ -110,7 +112,7 @@ paths:
   /api/v1/activities:
     get:
       operationId: searchActivities
-      summary: List the activities of a city that still have a session ahead
+      summary: 查询本城后续活动及已结束的可见赛事
       security: []
       parameters:
         - $ref: "#/components/parameters/CityCode"
@@ -174,7 +176,7 @@ paths:
   /api/v1/activities/session-dates:
     get:
       operationId: listActivitySessionDates
-      summary: Local dates that have at least one session ahead, for the date strip
+      summary: 查询日期条的有效场次日期，赛事包含结束场次
       security: []
       parameters:
         - $ref: "#/components/parameters/CityCode"

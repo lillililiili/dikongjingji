@@ -57,7 +57,7 @@ class MallFavoriteTargetsTest {
     private static MallProductDetailView product(MallSaleMode mode, List<MallOfferView> offers) {
         return new MallProductDetailView(PRODUCT, MallCategory.ROBOT, "编程机器人探索套装", null,
                 new MallMediaView("https://img.example.com/kit.jpg", "编程机器人探索套装"), mode, null, offers, List.of(),
-                List.of(), List.of(), List.of(), List.of(), List.of(), true);
+                List.of(), List.of(), List.of(), List.of(), List.of(), true, null, null, List.of());
     }
 
     private static MallOfferView offer(UUID merchant, Long amount, MallPriceUnit unit) {

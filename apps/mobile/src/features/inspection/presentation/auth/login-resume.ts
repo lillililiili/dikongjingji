@@ -42,7 +42,7 @@ const RESUME_ACTIONS: Record<string, string> = {
   '/pages/mine/settings': '设置',
   '/pages/mine/help': '帮助与反馈',
   '/pages/content/publish': '发布视频',
-  '/pages/content/write': '写知识',
+  '/pages/content/write': '资讯投稿',
   '/pages/content/my-videos': '查看我的发布',
   '/pages/content/profile': '编辑个人资料',
   '/pages/content/video': '点赞和关注',

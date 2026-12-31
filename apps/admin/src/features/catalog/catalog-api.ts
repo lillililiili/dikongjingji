@@ -117,7 +117,29 @@ export const CATALOG_LIMITS = {
 
 export const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
 
-export interface OpsProductSummary {
+export const PRODUCT_SCENES = ['旅行航拍', '工业巡检', '教育实训', '地理测绘', '农业植保', '科研开发', '商业服务', '家庭陪伴'] as const
+
+interface ProductSelection {
+  brand?: string | null
+  model?: string | null
+  scenes?: string[]
+}
+
+interface ProductRecord extends ProductSelection {
+  archived?: boolean
+  archiveReason?: string | null
+  archivedAt?: string | null
+}
+
+function selectionBody(draft: ProductSelection & { category: MallCategory }) {
+  return {
+    ...(draft.brand != null ? { brand: draft.brand.trim() } : {}),
+    ...(draft.model != null ? { model: draft.model.trim() } : {}),
+    ...(draft.scenes ? { scenes: draft.category === 'PARTS' ? [] : [...draft.scenes] } : {}),
+  }
+}
+
+export interface OpsProductSummary extends ProductRecord {
   productId: string
   category: MallCategory
   name: string
@@ -134,7 +156,7 @@ export interface OpsProductSummary {
   deletable: boolean
 }
 
-export interface OpsProduct {
+export interface OpsProduct extends ProductRecord {
   productId: string
   category: MallCategory
   name: string
@@ -158,6 +180,8 @@ export function mayDeleteDraft(product: Pick<OpsProduct, 'deletable' | 'ownerOrg
 }
 
 export interface OpsSpec {
+  unit?: string | null
+  comparable?: boolean
   label: string
   value: string
 }
@@ -236,20 +260,21 @@ export interface OpsMedia {
 }
 
 export interface ProductFilters {
+  archived?: boolean
   keyword: string
   category: MallCategory | ''
   saleMode: MallSaleMode | ''
   status: OpsProductStatus | ''
 }
 
-export interface ProductCreateDraft {
+export interface ProductCreateDraft extends ProductSelection {
   category: MallCategory
   name: string
   saleMode: MallSaleMode
 }
 
 /** 基本资料表单（整份替换）。 */
-export interface ProductDraft {
+export interface ProductDraft extends ProductSelection {
   category: MallCategory
   name: string
   summary: string
@@ -297,13 +322,18 @@ export function productUpdateBody(draft: ProductDraft, version: number) {
   return {
     category: draft.category,
     name: draft.name.trim(),
+    ...selectionBody(draft),
     summary: blankToNull(draft.summary),
     coverUrl: blankToNull(draft.coverUrl),
     experienceBadge: draft.experienceBadge ?? null,
     sortOrder: draft.sortOrder ?? null,
     sellingPoints: draft.sellingPoints.map((point) => point.trim()).filter((point) => point !== ''),
     specs: draft.specs
-      .map((spec) => ({ label: spec.label.trim(), value: spec.value.trim() }))
+      .map((spec) => ({
+        label: spec.label.trim(), value: spec.value.trim(),
+        ...(spec.unit != null ? { unit: spec.unit.trim() } : {}),
+        ...(spec.comparable != null ? { comparable: spec.comparable } : {}),
+      }))
       .filter((spec) => spec.label !== '' || spec.value !== ''),
     packItems: draft.packItems
       .map((item) => ({ name: item.name.trim(), quantity: item.quantity }))
@@ -352,6 +382,7 @@ export function createCatalogApi(http: ApiClient, base: string = OPS_CATALOG_BAS
     },
     list(filters: ProductFilters, page: number, size: number): Promise<Page<OpsProductSummary>> {
       return http.get<Page<OpsProductSummary>>(PRODUCTS, {
+        ...(filters.archived && base === OPS_CATALOG_BASE ? { archived: true } : {}),
         keyword: filters.keyword.trim(),
         category: filters.category,
         saleMode: filters.saleMode,
@@ -363,7 +394,11 @@ export function createCatalogApi(http: ApiClient, base: string = OPS_CATALOG_BAS
     /** 新建商品：同一次弹窗里的重试要用同一个幂等键（由弹窗保存）。 */
     create(draft: ProductCreateDraft, idempotencyKey: string = newIdempotencyKey()): Promise<OpsProductDetail> {
       return http.post<OpsProductDetail>(PRODUCTS,
-        { category: draft.category, name: draft.name.trim(), saleMode: draft.saleMode }, { idempotencyKey })
+        { category: draft.category, name: draft.name.trim(), saleMode: draft.saleMode, ...selectionBody(draft) }, { idempotencyKey })
+    },
+    archive(productId: string, action: 'ARCHIVE' | 'RESTORE', reason: string, version: number): Promise<OpsProductDetail> {
+      if (base !== OPS_CATALOG_BASE) throw new Error('只有平台运营可以使用回收站')
+      return http.post<OpsProductDetail>(`${one(productId)}/archive`, { action, reason: reason.trim(), version })
     },
     detail(productId: string): Promise<OpsProductDetail> {
       return http.get<OpsProductDetail>(one(productId))

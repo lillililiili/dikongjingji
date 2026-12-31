@@ -171,6 +171,24 @@ trade:
 # 视频评论（M19）的过滤：none（默认）= 内容模块自带的词表；tencent = 词表先拦一道，再送腾讯云内容安全文本审核
 # （platform.moderation.tencent.*），审核调用失败时降级为只按词表。
 content:
+  # 档案、检索、定时任务和公开发布相互独立。配置密钥不会自动对公众发稿。
+  ai:
+    enabled: ${CONTENT_AI_ENABLED:false}
+    dashscope-api-key: ${DASHSCOPE_API_KEY:}
+    managers: ${CONTENT_AI_MANAGERS:}
+    feeds: ${CONTENT_AI_FEEDS:}
+    scheduled: ${CONTENT_AI_SCHEDULED:false}
+    auto-publish: ${CONTENT_AI_AUTO_PUBLISH:false}
+    daily-limit: ${CONTENT_AI_DAILY_LIMIT:5}
+    # 总开关关闭时不调用云服务。停用全网后仍可保留原供稿流程。
+    web:
+      enabled: ${CONTENT_AI_WEB_ENABLED:true}
+      publisher: ${CONTENT_AI_WEB_PUBLISHER:}
+      # 仅为已有本地自绘主题图保留的开关。缺图时默认发布经核验的纯文字选稿。
+      generate-covers: ${CONTENT_AI_WEB_GENERATE_COVERS:false}
+      low-altitude-cover: ${CONTENT_AI_WEB_LOW_ALTITUDE_COVER:}
+      drone-cover: ${CONTENT_AI_WEB_DRONE_COVER:}
+      robot-cover: ${CONTENT_AI_WEB_ROBOT_COVER:}
   # 视频投稿使用独立的阿里云内容安全凭据。未配置、审核异常或结论不完整均转人工。
   video-review:
     provider: ${CONTENT_VIDEO_REVIEW_PROVIDER:aliyun}

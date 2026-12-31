@@ -25,6 +25,8 @@ const props = withDefaults(defineProps<{
   state: MessageCenterState
   markingRead: boolean
   unreadChats: number
+  interactionUnread?: number
+  hasInteractions?: boolean
   // null leaves conversations out (public builds, guests).
   conversations?: MessageConversationRow[] | null
   conversationLoading?: boolean
@@ -64,8 +66,9 @@ const ready = computed(() => (props.state.kind === 'ready' ? props.state : null)
 const chatPage = computed(() => filter.value ? null : props.conversationPagination)
 const hasMore = computed(() => ready.value?.hasMore || chatPage.value?.hasMore)
 const signedOut = computed(() => props.state.kind === 'guest' || props.state.kind === 'expired')
+const totalUnread = computed(() => signedOut.value ? 0 : (ready.value?.unreadCount ?? 0) + (props.interactionUnread ?? 0))
 const canMarkAllRead = computed(() => !signedOut.value && (
-  props.markingRead || props.unreadChats > 0 || (ready.value?.unreadCount ?? 0) > 0
+  props.markingRead || props.unreadChats > 0 || totalUnread.value > 0
 ))
 const unreadOf = (square: MessageSquare): number => {
   const current = ready.value
@@ -91,7 +94,7 @@ function backToPage() {
       <view class="message-center__header">
         <button class="message-center__back" data-testid="message-back" aria-label="返回" @click="backToPage"><LineIcon d="M15 5l-7 7 7 7" :size="21" color="#17191d"/></button>
         <text class="message-center__title">消息中心</text>
-        <text v-if="ready?.unreadCount" data-testid="message-unread" class="message-center__count">{{ badge(ready.unreadCount) }}</text>
+        <text v-if="totalUnread" data-testid="message-unread" class="message-center__count">{{ badge(totalUnread) }}</text>
         <button v-if="filter && !signedOut" class="message-center__read-all" data-testid="message-clear-filter" @click="filter = null">
           全部消息
         </button>
@@ -141,6 +144,8 @@ function backToPage() {
       </view>
     </view>
 
+    <view v-if="!signedOut" v-show="!filter"><slot name="interactions" /></view>
+
     <view v-if="conversationError && ready && !filter" class="message-center__state" role="status">
       <text class="message-center__state-title">客服会话加载失败</text>
       <button class="message-center__state-action" data-testid="conversation-retry" @click="emit('retryConversations')">重新加载会话</button>
@@ -180,7 +185,7 @@ function backToPage() {
       </button>
     </view>
 
-    <view v-else-if="rows.length === 0 && !hasMore && (filter || !conversationError)" class="message-center__state" data-testid="message-empty">
+    <view v-else-if="rows.length === 0 && !hasMore && (filter || (!conversationError && !hasInteractions))" class="message-center__state" data-testid="message-empty">
       <text class="message-center__state-title">{{ empty.title }}</text>
       <text class="message-center__state-copy">{{ empty.copy }}</text>
     </view>

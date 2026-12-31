@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Ops Catalog API"
-  version: "1.9.0"
+  version: "1.10.0"
   description: |-
+    1.10.0 品牌、型号、场景和规格单位。旧请求不传保留原字段，清空时传空字符串或空数组。运营回收站仅影响运营列表，可恢复，原有交易和商家权限不变。
     1.9.0 租赁供给支持配置每台线下押金。更新时省略 rentalDepositMinor 保留原值，传 null 清空。
     1.8.0 在购买和询价供给中按商家、规格、城市设置赠课，可搜索该商家的已上架录播课。
     1.7.0 租赁供给可选直接租赁或询价租赁。直接租赁按天计价，必须设置可租总台数，交接费已包含在日租金内。
@@ -96,10 +97,15 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - name: "archived"
+          in: "query"
+          required: false
+          description: "true 只查回收站。商家列表始终包含本店未删除商品"
+          schema: { type: boolean, default: false }
         - name: "keyword"
           in: "query"
           required: false
-          description: "商品名称，最多 40 字；% 和 _ 会被去掉"
+          description: "商品名称、品牌或型号，最多 40 字；% 和 _ 会被去掉"
           schema:
             type: "string"
             maxLength: 40
@@ -262,6 +268,41 @@ paths:
                 $ref: "#/components/schemas/ApiError"
         "422":
           description: "OPS_MEDIA_URL_UNCONTROLLED：封面、图集或图文里的图片地址不是受控地址。"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/ops/catalog/products/{productId}/archive:
+    post:
+      operationId: "changeOpsProductArchive"
+      summary: "仅平台运营归档草稿或已下架商品，恢复不自动上架"
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ProductId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpsArchiveRequest"
+      responses:
+        "200":
+          description: "改好的商品详情"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpsProductDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "OPS_VERSION_CONFLICT 或 OPS_STATUS_UNCHANGED。已上架商品需先下架，已经归档的不可反复归档"
           content:
             application/json:
               schema:
@@ -862,8 +903,19 @@ components:
       type: "object"
       additionalProperties: false
       required: [productId, category, name, saleMode, status, coverUrl, skuCount, activeOfferCount, updatedAt, version,
-                 ownerOrganizationId, ownerName, deletable]
+                 ownerOrganizationId, ownerName, deletable, brand, model, scenes, archived, archiveReason, archivedAt]
       properties:
+        brand: { type: [string, "null"], maxLength: 80 }
+        model: { type: [string, "null"], maxLength: 100 }
+        scenes:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          description: "配件耗材不参与场景选机。更改为配件时清空旧场景"
+          items: { type: string, enum: [旅行航拍, 工业巡检, 教育实训, 地理测绘, 农业植保, 科研开发, 商业服务, 家庭陪伴] }
+        archived: { type: boolean, description: "运营归档标记。商家端固定为 false" }
+        archiveReason: { type: [string, "null"], maxLength: 200, description: "商家端不公开运营归档原因" }
+        archivedAt: { type: [string, "null"], format: date-time }
         productId:
           type: "string"
           format: "uuid"
@@ -918,8 +970,19 @@ components:
       type: "object"
       additionalProperties: false
       required: [productId, category, name, summary, coverUrl, saleMode, experienceBadge, sortOrder, status, createdAt,
-                 updatedAt, version, ownerOrganizationId, ownerName, deletable]
+                 updatedAt, version, ownerOrganizationId, ownerName, deletable, brand, model, scenes, archived, archiveReason, archivedAt]
       properties:
+        brand: { type: [string, "null"], maxLength: 80 }
+        model: { type: [string, "null"], maxLength: 100 }
+        scenes:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          description: "配件耗材不参与场景选机。更改为配件时清空旧场景"
+          items: { type: string, enum: [旅行航拍, 工业巡检, 教育实训, 地理测绘, 农业植保, 科研开发, 商业服务, 家庭陪伴] }
+        archived: { type: boolean, description: "运营归档标记。商家端固定为 false" }
+        archiveReason: { type: [string, "null"], maxLength: 200, description: "商家端不公开运营归档原因" }
+        archivedAt: { type: [string, "null"], format: date-time }
         productId:
           type: "string"
           format: "uuid"
@@ -964,8 +1027,25 @@ components:
     OpsSpec:
       type: "object"
       additionalProperties: false
+      required: [label, value, unit, comparable]
+      properties:
+        unit: { type: [string, "null"], maxLength: 16 }
+        comparable: { type: boolean }
+        label:
+          type: "string"
+          minLength: 1
+          maxLength: 40
+        value:
+          type: "string"
+          minLength: 1
+          maxLength: 200
+    OpsSpecRequest:
+      type: "object"
+      additionalProperties: false
       required: [label, value]
       properties:
+        unit: { type: [string, "null"], maxLength: 16, description: "参数单位与值分开提交" }
+        comparable: { type: [boolean, "null"], description: "新增默认 true。旧客户端原样重存不丢失此标记" }
         label:
           type: "string"
           minLength: 1
@@ -1173,6 +1253,14 @@ components:
       additionalProperties: false
       required: [category, name, saleMode]
       properties:
+        brand: { type: [string, "null"], maxLength: 80 }
+        model: { type: [string, "null"], maxLength: 100 }
+        scenes:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          description: "配件耗材不参与场景选机。更改为配件时清空旧场景"
+          items: { type: string, enum: [旅行航拍, 工业巡检, 教育实训, 地理测绘, 农业植保, 科研开发, 商业服务, 家庭陪伴] }
         category:
           $ref: "#/components/schemas/MallCategory"
         name:
@@ -1186,6 +1274,14 @@ components:
       additionalProperties: false
       required: [category, name, sellingPoints, specs, packItems, gallery, introBlocks, version]
       properties:
+        brand: { type: [string, "null"], maxLength: 80 }
+        model: { type: [string, "null"], maxLength: 100 }
+        scenes:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          description: "配件耗材不参与场景选机。更改为配件时清空旧场景"
+          items: { type: string, enum: [旅行航拍, 工业巡检, 教育实训, 地理测绘, 农业植保, 科研开发, 商业服务, 家庭陪伴] }
         category:
           $ref: "#/components/schemas/MallCategory"
         name:
@@ -1218,7 +1314,7 @@ components:
           type: "array"
           maxItems: 30
           items:
-            $ref: "#/components/schemas/OpsSpec"
+            $ref: "#/components/schemas/OpsSpecRequest"
         packItems:
           type: "array"
           maxItems: 30
@@ -1237,6 +1333,14 @@ components:
             $ref: "#/components/schemas/OpsIntroBlock"
         version:
           type: "integer"
+    OpsArchiveRequest:
+      type: object
+      additionalProperties: false
+      required: [action, reason, version]
+      properties:
+        action: { type: string, enum: [ARCHIVE, RESTORE] }
+        reason: { type: string, minLength: 1, maxLength: 200 }
+        version: { type: integer, minimum: 0 }
     OpsProductStatusRequest:
       type: "object"
       additionalProperties: false

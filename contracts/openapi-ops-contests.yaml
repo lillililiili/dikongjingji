@@ -1,0 +1,778 @@
+openapi: 3.1.0
+info:
+  title: 平台专用赛务与出证
+  version: 1.0.0
+  description: 只允许平台运营。出证、证书导出及已签发证书撤回还需签发授权。原核销权限保持不变。写入的 requestId 按账号去重。名单、签到信息与领取码不得公开或缓存。
+security:
+- bearerAuth: []
+paths:
+  /api/v1/ops/contests/defaults:
+    get:
+      operationId: manageContestDefaults
+      summary: 新赛事初始设置
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Config'
+                - type: object
+                  properties:
+                    canChoose:
+                      type: boolean
+                    activityVersion:
+                      type: integer
+                      minimum: 0
+                    frozen:
+                      type: boolean
+                    canIssue:
+                      type: boolean
+                  required:
+                  - canChoose
+                  - activityVersion
+                  - frozen
+                  - canIssue
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+  /api/v1/ops/contests/settings:
+    get:
+      operationId: manageContestSettings
+      summary: 按赛事读取专用设置或原报名方式
+      parameters:
+      - name: activityId
+        in: query
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+  /api/v1/ops/contests/summary:
+    get:
+      operationId: manageContestSummary
+      summary: 以赛事 ID 为键返回进度
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+                  properties:
+                    records:
+                      type: integer
+                      minimum: 0
+                    ended:
+                      type: boolean
+                    pending:
+                      type: integer
+                      minimum: 0
+                    unfinished:
+                      type: integer
+                      minimum: 0
+                  required:
+                  - records
+                  - ended
+                  - pending
+                  - unfinished
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+  /api/v1/ops/contests/desk:
+    get:
+      operationId: manageContestDesk
+      summary: 查询当前赛事的专用赛务及授权范围内的发证记录
+      parameters:
+      - name: activityId
+        in: query
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ManagedEntry'
+                  event:
+                    $ref: '#/components/schemas/Settings'
+                required:
+                - items
+                - event
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+  /api/v1/ops/contests/configure:
+    post:
+      operationId: manageContestConfigure
+      summary: 校验版本、资料和报名限制。首个报名后队伍与字段语义锁定
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/Config'
+              - type: object
+                properties:
+                  activityId:
+                    type: string
+                    format: uuid
+                  requestId:
+                    type: string
+                    format: uuid
+                  activityVersion:
+                    type: integer
+                    minimum: 0
+                  version:
+                    type: integer
+                    minimum: 0
+                required:
+                - activityId
+                - requestId
+                - activityVersion
+                - version
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/ops/contests/copy:
+    post:
+      operationId: manageContestCopy
+      summary: 复制为新草稿，排除场次、回顾、报名、成绩、证书，默认不启用专用报名
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                activityId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                activityVersion:
+                  type: integer
+                  minimum: 0
+                version:
+                  type: integer
+                  minimum: 0
+              required:
+              - activityId
+              - requestId
+              - activityVersion
+              - version
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  activityId:
+                    type: string
+                    format: uuid
+                required:
+                - activityId
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/ops/contests/files:
+    post:
+      operationId: manageContestFiles
+      summary: 上传规则 PDF、图片或视频，返回站内文件路径
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                required:
+                - url
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/ops/contests/files/{id}:
+    get:
+      operationId: manageContestFilesPreview
+      summary: 预览运营附件
+      parameters:
+      - name: id
+        in: path
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '200':
+          description: 成功
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+  /api/v1/ops/contests/approve:
+    post:
+      operationId: manageContestApprove
+      summary: 核对资格并安排签到时间地点
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                activityId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                id:
+                  type: string
+                  format: uuid
+                version:
+                  type: integer
+                  minimum: 1
+                qualified:
+                  type: boolean
+                  const: true
+                court:
+                  type: string
+                  maxLength: 120
+                slot:
+                  type: string
+                  pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+              required:
+              - activityId
+              - requestId
+              - id
+              - version
+              - qualified
+              - court
+              - slot
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedEntry'
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/ops/contests/return:
+    post:
+      operationId: manageContestReturn
+      summary: 退补并收回签到凭证，原名额保留至取消或截止
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                activityId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                id:
+                  type: string
+                  format: uuid
+                version:
+                  type: integer
+                  minimum: 1
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 300
+              required:
+              - activityId
+              - requestId
+              - id
+              - version
+              - reason
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedEntry'
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/ops/contests/check:
+    post:
+      operationId: manageContestCheck
+      summary: 按场次、时间和凭证核验，present 填从零起算的实到队员序号
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                activityId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                id:
+                  type: string
+                  format: uuid
+                version:
+                  type: integer
+                  minimum: 1
+                sessionId:
+                  type: string
+                  format: uuid
+                code:
+                  type: string
+                  pattern: ^[0-9]{8}$
+                present:
+                  type: array
+                  items:
+                    type: integer
+                    minimum: 0
+                  uniqueItems: true
+                  minItems: 1
+                  maxItems: 20
+              required:
+              - activityId
+              - requestId
+              - id
+              - version
+              - sessionId
+              - code
+              - present
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedEntry'
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/ops/contests/publish:
+    post:
+      operationId: manageContestPublish
+      summary: 签到后发布成绩，获奖且启用证书时按实际到场人签发
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                activityId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                id:
+                  type: string
+                  format: uuid
+                version:
+                  type: integer
+                  minimum: 1
+                revision:
+                  type: integer
+                  minimum: 1
+                score:
+                  type: string
+                  maxLength: 100
+                award:
+                  type: string
+                  maxLength: 32
+              required:
+              - activityId
+              - requestId
+              - id
+              - version
+              - revision
+              - score
+              - award
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedEntry'
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/ops/contests/revoke:
+    post:
+      operationId: manageContestRevoke
+      summary: 撤回成绩和关联证书或撤回单张线下证书，旧编号不得再次导出
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                activityId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                id:
+                  type: string
+                  format: uuid
+                version:
+                  type: integer
+                  minimum: 1
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 300
+              required:
+              - activityId
+              - requestId
+              - id
+              - version
+              - reason
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedEntry'
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/ops/contests/quick:
+    post:
+      operationId: manageContestQuick
+      summary: 核实线下签到、获奖和授权后逐人签发
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/AwardRow'
+              - type: object
+                properties:
+                  activityId:
+                    type: string
+                    format: uuid
+                  requestId:
+                    type: string
+                    format: uuid
+                  revision:
+                    type: integer
+                    minimum: 1
+                  verified:
+                    type: boolean
+                    const: true
+                required:
+                - activityId
+                - requestId
+                - revision
+                - verified
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagedEntry'
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/ops/contests/batch:
+    post:
+      operationId: manageContestBatch
+      summary: 整批校验后原子签发，失败可用相同行号定位，重试沿用原 requestId
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                activityId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                revision:
+                  type: integer
+                  minimum: 1
+                verified:
+                  type: boolean
+                  const: true
+                headers:
+                  type: array
+                  description: 上传表格的原始列名，服务端按赛事打印字段和奖项复核，不得缺列、重复或多列
+                  minItems: 2
+                  maxItems: 4
+                  uniqueItems: true
+                  items:
+                    type: string
+                    enum: [姓名, 学校, 指导老师, 奖项]
+                rows:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/AwardRow'
+                  minItems: 1
+                  maxItems: 200
+              required:
+              - activityId
+              - requestId
+              - revision
+              - verified
+              - headers
+              - rows
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ManagedEntry'
+                required:
+                - items
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/ops/contests/export:
+    post:
+      operationId: manageContestExport
+      summary: 按编号复核签发人权限并留痕
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                number:
+                  type: string
+                  maxLength: 40
+              required:
+              - number
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Export'
+                - type: object
+                  properties:
+                    claim:
+                      type: string
+                      pattern: ^[A-F0-9]{12}$
+                      description: 仅返回给获授权签发人，绑定或撤回后不再下发。
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Config:
+      $ref: ./openapi-contests.yaml#/components/schemas/Config
+    Event:
+      $ref: ./openapi-contests.yaml#/components/schemas/Event
+    Entry:
+      $ref: ./openapi-contests.yaml#/components/schemas/Entry
+    Export:
+      $ref: ./openapi-contests.yaml#/components/schemas/Export
+    Player:
+      $ref: ./openapi-contests.yaml#/components/schemas/Player
+    Settings:
+      allOf:
+      - $ref: '#/components/schemas/Event'
+      - type: object
+        properties:
+          canIssue:
+            type: boolean
+          canChoose:
+            type: boolean
+          frozen:
+            type: boolean
+        required:
+        - canIssue
+        - canChoose
+        - frozen
+    ManagedEntry:
+      allOf:
+      - $ref: '#/components/schemas/Entry'
+      - type: object
+        properties:
+          claim:
+            type: string
+            pattern: ^[A-F0-9]{12}$
+            description: 仅返回给获授权签发人，绑定或撤回后不再下发。
+    AwardRow:
+      allOf:
+      - $ref: '#/components/schemas/Player'
+      - type: object
+        properties:
+          award:
+            type: string
+        required:
+        - award

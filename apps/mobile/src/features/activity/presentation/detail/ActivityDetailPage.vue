@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, ref } from 'vue'
+import { readEvent, goCup, myTeams, contestEnabled, fileUrl, type Cup, type Entry } from '../../cup'
+import { accountToken, visitContestMedia } from '../../cup'
 
 import { openHomeChannel } from '@/app-shell/navigation/home-entry'
 import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
@@ -51,6 +53,17 @@ type DetailState =
 const SHARE_ICON = 'M12 15V4M8 8l4-4 4 4M5 13v6h14v-6'
 
 const state = ref<DetailState>({ kind: 'loading' })
+const contest=ref<Cup|null>(null)
+const contestLoadFailed = ref(false)
+const mine=ref<Entry[]>([])
+const contestForm=computed(()=>!!contest.value&&!contest.value.native)
+function openCup(view:string,id=''){
+  goCup(view,id,activityId,selectedSessionId.value||'')
+}
+function photo(link:string){if(contest.value)uni.previewImage({urls:[fileUrl(contest.value,link)]})}
+function visitReport(target:string){
+  visitContestMedia(target)
+}
 const selectedSessionId = ref<string | null>(null)
 let activityId = ''
 let cityCode = ''
@@ -62,7 +75,8 @@ const activity = computed(() =>
 const selectedSession = computed<ActivitySession | null>(() =>
   activity.value?.sessions.find((session) => session.sessionId === selectedSessionId.value) ?? null,
 )
-const primaryAction = computed(() =>
+const contestDate=computed(()=>contest.value?.sessions.find(s=>s.id===selectedSessionId.value)?.start.slice(0,10)||contest.value?.date)
+const standardAction = computed(() =>
   activity.value
     ? resolveActivityPrimaryAction(
         activity.value.enrollmentStatus,
@@ -70,9 +84,19 @@ const primaryAction = computed(() =>
       )
     : null,
 )
+const capacityOk=(id:string)=>!contestForm.value||!!contest.value?.sessions.find(s=>s.id===id&&s.open)
+const primaryAction=computed(()=>{
+  const a=standardAction.value,e=contest.value
+  if(!e||!a)return a
+  if(e.ended)return {...a,label:'赛事已结束',enabled:false}
+  if(!contestForm.value)return a
+  if(!e.accepting)return {...a,label:'暂不可报名',enabled:false}
+  if(selectedSessionId.value&&!capacityOk(selectedSessionId.value))return {...a,label:'本场名额不足',enabled:false}
+  return {...a,label:e.size>1?'团队报名':'个人报名'}
+})
 const coverUrl = computed(() =>
   activity.value
-    ? activity.value.coverImage?.url ?? null
+    ? activity.value.coverImage?.url || contest.value?.cover || null
     : null,
 )
 // Board ActDetail: the right of the price row says how many places a session has, and how many
@@ -93,7 +117,7 @@ const askedForSession = ref(false)
 // Team sign-up makes no sense once nothing can be booked any more.
 const teamEntryVisible = computed(() =>
   ACTIVITY_PREVIEW_ENABLED
-  && Boolean(activity.value?.teamEnrollmentAllowed)
+  && !contestForm.value && Boolean(activity.value?.teamEnrollmentAllowed)
   && activity.value?.enrollmentStatus !== 'CLOSED'
   && activity.value?.enrollmentStatus !== 'ENDED',
 )
@@ -120,6 +144,17 @@ async function loadDetail(): Promise<void> {
   state.value = { kind: 'loading' }
   try {
     const loaded = await activityApi.loadDetail(activityId, cityCode)
+    const withContest = contestEnabled && loaded.type === 'CONTEST'
+    const e = withContest ? await readEvent(activityId, cityCode).catch(() => null) : null
+    const entries=e&&accountToken()?await myTeams().catch(()=>null):null
+    if(requested!==requestVersion)return
+    contestLoadFailed.value = withContest && !e
+    contest.value=e
+    mine.value=entries?.items.filter(i=>i.activityId===activityId&&!['已撤回','已取消'].includes(i.status))||[]
+    if(e&&!e.native&&!selectedSessionId.value){
+      const options=e.sessions.filter(s=>s.open)
+      if(options.length===1)selectedSessionId.value=options[0]!.id
+    }
     if (requested !== requestVersion) return
     state.value = { kind: 'ready', activity: loaded }
     // A session picked before a reload stays picked only if it can still be chosen.
@@ -137,6 +172,7 @@ async function loadDetail(): Promise<void> {
 
 function selectSession(session: ActivitySession): void {
   if (!isActivitySessionSelectable(session.status)) return
+  if(!capacityOk(session.sessionId)){uni.showToast({title:'该场次已截止或名额不足',icon:'none'});return}
   selectedSessionId.value = session.sessionId
   askedForSession.value = false
 }
@@ -199,6 +235,7 @@ function runPrimaryAction(): void {
   if (!action?.enabled || !session || !activity.value) return
   // Free and per-person activities have a real sign-up form; the form asks for a login when it needs
   // one, and says so when the organiser cannot take payment online (plan §20.1). Quoted prices stay a prompt.
+  if(action.kind==='ENROLL'&&contestForm.value){openCup('apply');return}
   if (action.kind === 'ENROLL' && resolveEnrollmentPayMode(activity.value) !== 'UNSUPPORTED' && ACTIVITY_PREVIEW_ENABLED) {
     uni.navigateTo({
       url: buildActivityEnrollUrl(activity.value.activityId, session.sessionId, cityCode),
@@ -331,7 +368,28 @@ onShow(() => {
             </view>
           </view>
 
-          <view class="activity-detail__card activity-detail__card--sessions">
+          <view v-if="contestLoadFailed" class="activity-detail__card contest-tools">
+        <button class="contest-row" @click="loadDetail">
+          <text>赛事规则加载失败</text><text class="contest-link">重新加载</text>
+        </button>
+      </view>
+      <view v-if="contest" class="activity-detail__card contest-tools">
+            <view class="contest-meta"><text>{{contest.ended?'已结束':contest.accepting?'报名中':'报名截止'}}</text><text>{{contestDate}}</text>
+              <text v-if="!contest.native">{{contest.size>1?'每队 '+contest.size+' 人':'个人报名'}}</text></view>
+            <button v-if="contest.version || contest.notice" class="contest-row" @click="openCup('rules')">
+              <LineIcon name="book" :size="19"/><text>赛事通知与规则</text><LineIcon name="chevronRight" :size="16"/>
+            </button>
+            <button v-for="row in mine" :key="row.id" class="contest-row" @click="openCup('record',row.id)">
+              <LineIcon name="trophy" :size="19"/><text>{{row.kind==='team'?row.team:row.members[0]?.name}}</text>
+              <text class="contest-link">{{row.certs.length?'查看证书':row.status==='待签到'?'出示凭证':row.status}}</text><LineIcon name="chevronRight" :size="16"/>
+            </button>
+            <view v-if="contest.certEnabled" class="contest-row">
+              <LineIcon name="trophy" :size="19"/><text>电子证书</text>
+              <button class="contest-link" @click="openCup('sample')">试填样张</button>
+              <button class="contest-link" @click="openCup('claim')">凭码领取</button>
+            </view>
+          </view>
+          <view v-if="!contest?.ended" class="activity-detail__card activity-detail__card--sessions">
             <view class="activity-detail__section-heading">
               <text class="activity-detail__section-title">选择场次</text>
               <text v-if="activity.scheduleNote" class="activity-detail__section-note">{{ activity.scheduleNote }}</text>
@@ -387,6 +445,17 @@ onShow(() => {
             </button>
           </view>
 
+          <view v-if="contest?.reports.length" class="activity-detail__card contest-tools">
+            <text class="activity-detail__section-title">赛事回顾</text>
+            <view v-for="(link,i) in contest.reports" :key="i" class="recap">
+              <template v-if="link[0]==='图片'||link[0]==='视频'">
+                <text>{{link[1]}}</text>
+                <image v-if="link[0]==='图片'" :src="fileUrl(contest,link[2])" mode="widthFix" class="recap-media" @click="photo(link[2])" />
+                <video v-else :src="fileUrl(contest,link[2])" controls class="recap-media"/>
+              </template>
+              <button v-else class="contest-row" @click="visitReport(link[2])"><view><text class="story">{{link[0]}}</text><text>{{link[1]}}</text></view><LineIcon name="chevronRight" :size="16"/></button>
+            </view>
+          </view>
           <view class="activity-detail__card activity-detail__card--rows">
             <view class="activity-detail__row">
               <text class="activity-detail__row-label">主办</text>
@@ -446,7 +515,8 @@ onShow(() => {
           :city-code="cityCode"
           :return-url="buildActivityDetailUrl(activity.activityId, cityCode)"
         />
-        <button
+        <button v-if="contest?.ended&&contest.certEnabled" class="activity-detail__primary" @click="openCup('claim')">凭码领取电子证书</button>
+        <button v-else
           :class="[
             'activity-detail__primary',
             { 'activity-detail__primary--off': !primaryAction.enabled },
@@ -464,6 +534,19 @@ onShow(() => {
   </view>
 </template>
 
+<style scoped>
+.activity-detail .contest-tools{display:flex;flex-direction:column;gap:0;padding:14px 16px 6px}
+.contest-meta{display:flex;align-items:center;gap:14px;font-size:13px;color:#536480;padding-bottom:10px}
+.contest-meta text:first-child{font-weight:650;color:#203657}
+.contest-row,.contest-link{background:none;padding:0;margin:0;color:#1c304a;line-height:1.5;text-align:left;border:none}
+.contest-row{display:flex;gap:10px;align-items:center;min-height:48px;border-top:1px solid #edf1f7;font-size:15px;width:100%;padding:8px 0;box-sizing:border-box}
+.contest-row>text:first-of-type,.contest-row>view:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.contest-link,.contest-row .contest-link{color:#ae4303;font-size:13px;flex:none;padding:6px 0}
+.contest-row:after,.contest-link:after{border:0}
+.recap{padding:6px 0;font-size:14px}
+.recap .story{display:block;color:#915022;font-size:12px;margin-bottom:4px}
+.recap-media{display:block;width:100%;border-radius:10px;margin-top:8px}
+</style>
 <style scoped>
 /* Sizes and colours follow the 2026-11-14 prototype board ActDetail (390 wide). */
 .activity-detail {

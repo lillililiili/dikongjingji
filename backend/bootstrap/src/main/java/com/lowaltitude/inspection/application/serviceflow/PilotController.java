@@ -26,14 +26,16 @@ public class PilotController {
     private final PilotAccounts accounts;
     private final PilotTasks tasks;
     private final PilotTaskFeed feed;
+    private final PilotReminders inbox;
     private final FlightTasks flights;
     private static final String FLIGHTS = "/provider/service-orders/{orderId}/flight-tasks";
     private static final String PILOT_FLIGHT = "/pilot/service-order/tasks/{id}";
 
-    PilotController(PilotAccounts accounts, PilotTasks tasks, PilotTaskFeed feed, FlightTasks flights) {
+    PilotController(PilotAccounts accounts, PilotTasks tasks, PilotTaskFeed feed, FlightTasks flights, PilotReminders inbox) {
         this.accounts = accounts;
         this.tasks = tasks;
         this.feed = feed;
+        this.inbox = inbox;
         this.flights = flights;
     }
 
@@ -205,8 +207,30 @@ public class PilotController {
     }
 
     @GetMapping("/pilot/reminders")
-    Items<PilotTasks.Reminder> reminders(Authentication auth) {
-        return new Items<>(tasks.reminders(currentSubject(auth)));
+    ResponseEntity<PilotReminders.Page> reminders(
+            Authentication auth,
+            @RequestParam(defaultValue = "false") boolean unreadOnly,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "100") int pageSize) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(inbox.list(currentSubject(auth), unreadOnly, page, pageSize));
+    }
+
+    @GetMapping("/pilot/reminders/unread-count")
+    ResponseEntity<PilotReminders.Counts> unreadCount(Authentication auth) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(inbox.counts(currentSubject(auth)));
+    }
+
+    @PutMapping("/pilot/reminders/{id}/read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void readReminder(Authentication auth, @PathVariable UUID id, @RequestHeader("Idempotency-Key") UUID key) {
+        inbox.markRead(currentSubject(auth), id, key);
+    }
+
+    @PutMapping("/pilot/reminders/read-all")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void readAllReminders(Authentication auth, @RequestHeader("Idempotency-Key") UUID key) {
+        inbox.markRead(currentSubject(auth), null, key);
     }
 
     @GetMapping(ORDER + "/visit-pilots")

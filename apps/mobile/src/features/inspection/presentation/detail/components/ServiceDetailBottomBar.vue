@@ -19,6 +19,7 @@ defineEmits<{
   <view class="service-detail-bottom-bar">
     <view class="service-detail-bottom-bar__inner">
       <button
+        v-if="actionKind !== 'CONSULT' || disabled"
         class="service-detail-bottom-bar__secondary"
         aria-label="联系客服"
         @click="$emit('customerService')"
@@ -29,7 +30,7 @@ defineEmits<{
       <!-- 收藏 of a preview build (plan 08 S5-6); the page decides whether it is there. -->
       <slot name="extra" />
       <button
-        v-if="actionKind !== 'NONE'"
+        v-if="actionKind !== 'NONE' && !(actionKind === 'CONSULT' && disabled)"
         class="service-detail-bottom-bar__primary"
         :disabled="disabled"
         data-testid="service-detail-primary"

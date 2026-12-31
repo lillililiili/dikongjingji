@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { openDiscover } from '@/app-shell/navigation/discover-entry'
+import { newsLabel } from '@/features/content/application/content-view'
 import { contentApi } from '@/features/content/data/content-api-client'
 import type { ContentArticleCard } from '@/features/content/domain/content'
 import { buildContentArticleUrl } from '@/features/content/navigation/content-routes'
@@ -9,7 +10,8 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 
 const props = defineProps<{ city: string; active: boolean }>()
 const articles = ref<ContentArticleCard[]>([])
-const headline = computed(() => articles.value[0])
+const headline = computed(() => articles.value.find(article => article.coverImage))
+const briefs = computed(() => articles.value.filter(article => article.articleId !== headline.value?.articleId))
 const failed = ref(false)
 let revision = 0
 
@@ -18,7 +20,9 @@ async function load() {
   failed.value = false
   if (!props.active || !props.city) return
   try {
-    const page = await contentApi.loadFeed('KNOWLEDGE', props.city, 1, 20)
+    const page = await contentApi.loadFeed('KNOWLEDGE', props.city, 1, 6, undefined, undefined, {
+      spotlight: PLATFORM_PREVIEW_ENABLED ? 'PREVIEW' : 'LIVE',
+    })
     if (version !== revision) return
     articles.value = page.items.filter(item => item.kind !== 'VIDEO' && !item.sponsored
       && (!item.sample || PLATFORM_PREVIEW_ENABLED) && (!item.cityCode || item.cityCode === props.city)).slice(0, 6)
@@ -36,17 +40,17 @@ function open(article: ContentArticleCard) {
 }
 </script>
 <template>
- <view v-if="headline" class="news">
+ <view v-if="articles.length" class="news">
   <view class="news-title">行业聚焦<button data-testid="home-news-more" @click="openDiscover('KNOWLEDGE')">更多资讯 <LineIcon name="chevronRight" :size="13" color="#737b85"/></button></view>
-  <button class="story lead" @click="open(headline)">
+  <button v-if="headline" class="story lead" data-testid="home-news-headline" @click="open(headline)">
    <image v-if="headline.coverImage" :src="headline.coverImage.url" :alt="headline.coverImage.alt" mode="aspectFill" class="thumb"/>
    <view class="caption">
-    <text class="kicker">科技选读</text>
+    <text class="kicker">{{ headline.newsCategory ? newsLabel(headline.newsCategory) : '科技选读' }}</text>
     <text class="story-title">{{ headline.title }}</text>
     <text class="meta">{{[headline.author.name,headline.publishedAt?.slice(5,10)].filter(Boolean).join(' · ')}}</text>
    </view>
   </button>
-  <button v-for="entry in articles.slice(1)" :key="entry.articleId" class="story brief" @click="open(entry)">
+  <button v-for="entry in briefs" :key="entry.articleId" class="story brief" data-testid="home-news-brief" @click="open(entry)">
    <text class="brief-title">{{entry.title}}</text>
    <LineIcon name="chevronRight" :size="14" color="#8993a1"/>
   </button>

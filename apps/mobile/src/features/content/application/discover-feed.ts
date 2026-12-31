@@ -6,6 +6,8 @@ import {
 } from '../domain/content'
 
 export interface DiscoverFeedPage {
+  // 翻页必须沿用服务端实际首篇，即便本人已屏蔽这篇资讯。
+  leadArticleId?: string
   entries: ContentArticleCard[]
   hasMore: boolean
 }
@@ -18,14 +20,20 @@ export function createDiscoverFeedSource(apis: {
   content: Pick<ContentApi, 'loadFeed'>
   pageSize?: number
   keyword?: string
+  newsCategory?: () => string | undefined
+  visible?: (items: ContentArticleCard[], cityCode: string) => Promise<ContentArticleCard[]>
 }): DiscoverFeedSource {
   const size = apis.pageSize ?? CONTENT_FEED_PAGE_SIZE
   return {
     async loadPage(channel, cityCode, page, leadArticleId) {
       const pin = channel === 'KNOWLEDGE' && !apis.keyword && page > 1 ? leadArticleId : undefined
-      const feed = await apis.content.loadFeed(channel, cityCode, page, size, apis.keyword, pin)
+      const category = channel === 'KNOWLEDGE' && !apis.keyword ? apis.newsCategory?.() : undefined
+      const feed = category
+        ? await apis.content.loadFeed(channel, cityCode, page, size, undefined, undefined, { newsCategory: category })
+        : await apis.content.loadFeed(channel, cityCode, page, size, apis.keyword, pin)
       return {
-        entries: feed.items,
+        ...(apis.visible && channel === 'KNOWLEDGE' && page === 1 ? { leadArticleId: feed.items[0]?.articleId } : {}),
+        entries: apis.visible ? await apis.visible(feed.items, cityCode) : feed.items,
         hasMore: feed.hasMore,
       }
     },
@@ -74,6 +82,7 @@ export function createDiscoverFeedLoader(options: {
 }): DiscoverFeedLoader {
   let revision = 0
   let nextPage = 1
+  let firstArticleId: string | undefined
   let refreshing: number | null = null
 
   return {
@@ -98,10 +107,11 @@ export function createDiscoverFeedLoader(options: {
         for (; pageNumber <= pagesToRead && hasMore; pageNumber += 1) {
           const result = await options.source.loadPage(channel, cityCode, pageNumber, leadArticleId)
           if (requested !== revision) return
-          if (pageNumber === 1 && channel === 'KNOWLEDGE') leadArticleId = result.entries[0]?.articleId
+          if (pageNumber === 1 && channel === 'KNOWLEDGE') leadArticleId = result.leadArticleId ?? result.entries[0]?.articleId
           for (const entry of result.entries) entries.set(entry.articleId, entry)
           hasMore = result.hasMore
         }
+        firstArticleId = leadArticleId
         nextPage = pageNumber
         options.setState({
           status: 'ready',
@@ -130,7 +140,7 @@ export function createDiscoverFeedLoader(options: {
       const requested = revision
       options.setState({ ...state, loadingMore: true, loadMoreFailed: false })
       try {
-        const lead = state.channel === 'KNOWLEDGE' ? state.entries[0]?.articleId : undefined
+        const lead = state.channel === 'KNOWLEDGE' ? firstArticleId ?? state.entries[0]?.articleId : undefined
         const result = await options.source.loadPage(state.channel, state.cityCode, nextPage, lead)
         if (requested !== revision) return
         nextPage += 1

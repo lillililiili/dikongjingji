@@ -28,8 +28,8 @@ defineExpose({ refresh })
   <div v-if="pending?.failed.value" class="warn">部分待办未更新 <el-button link type="primary" @click="refresh" :loading="pending?.loading.value">重新加载</el-button></div>
   <nav class="links" aria-label="常用操作">
     <h2>常用操作</h2>
-    <router-link to="/content/features"><el-icon><Picture/></el-icon>管理首页推荐</router-link>
-    <router-link to="/home-carousel/new"><el-icon><Calendar/></el-icon>新增排期轮播</router-link>
+    <router-link to="/home-carousel"><el-icon><Picture/></el-icon>管理首页轮播</router-link>
+    <router-link to="/home-carousel/new"><el-icon><Calendar/></el-icon>新增轮播</router-link>
     <router-link to="/content/articles/new"><el-icon><Reading/></el-icon>发布图文</router-link>
     <router-link to="/content/videos/new"><el-icon><VideoCamera/></el-icon>发布视频</router-link>
     <router-link to="/catalog/products"><el-icon><Goods/></el-icon>管理商品</router-link>

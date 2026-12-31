@@ -53,7 +53,21 @@ const ARTICLE: OpsArticle = {
   updatedAt: '2026-11-23T02:00:00Z',
 }
 
-describe('知识表单', () => {
+describe('资讯表单', () => {
+  it('保留旧稿和原始时区，来源清除首尾空白，修改不影响已加载的对象', () => {
+    expect(articleForm().news.category).toBe('INDUSTRY')
+    expect(articleForm(ARTICLE).news.category).toBeNull()
+    const news = { category: 'POLICY' as const, source: ' 编辑部 ', headline: true, expiresAt: '2099-01-02T12:00:00+08:00' }
+    const form = articleForm({ ...ARTICLE, news })
+    expect(articleRequest(form, ARTICLE.version).news).toEqual({ ...news, source: '编辑部' })
+    form.news.category = 'REVIEW'
+    expect(news.category).toBe('POLICY')
+    form.author.kind = 'MERCHANT'
+    form.news.expiresAt = '2020-01-01T12:00:00+08:00'
+    expect(articleProblems(form)).toContain('商家推广内容不能设为行业聚焦头条')
+    expect(articleProblems(form)).toContain('截止时间须晚于当前时间和发布时间')
+  })
+
   it('从详情回填表单，再拼回同样的请求体（配图块只带图片字段）', () => {
     const form = articleForm(ARTICLE)
     expect(form.author).toEqual({ kind: 'PROVIDER', organizationId: EAGLE, organizationName: '鹰眼智能巡检', name: '' })

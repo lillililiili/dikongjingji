@@ -1,8 +1,9 @@
 openapi: 3.1.0
 info:
   title: Mall Catalog API
-  version: 1.12.0
+  version: 1.13.0
   description: >-
+    1.13.0 商品卡批量返回品牌、型号、场景和最多三条可比较参数。选购组合由服务端按商品分页，供货地、经营商家与商家类型需同时命中同一条有效供给，价格范围及商家数取匹配的供给。
     V2 首页与商城共用现有接口。切换城市后重新查询，筹备城市使用 NATIONWIDE，已开通城市本地好物使用 LOCAL。无有效商品时 items 为空。
     1.12.0 首页推荐（公开 RECOMMENDED 与登录 /api/v1/mall/recommendations）加入无人机主营温和优先；登录推荐叠加近 90 天有效询价单，并支持可选的本机高意向互动商品 engaged（最多 12 个）与连续露面未点击降权商品 skipped（最多 20 个）。
 
@@ -61,11 +62,39 @@ paths:
           in: query
           required: false
           description: >-
-            Matched against the product name and summary, case-insensitively. Trimmed; blank means
+            Matched against the product name, summary, brand, model and combined brand/model, case-insensitively. Trimmed; blank means
             no keyword. % and _ are matched literally.
           schema:
             type: string
             maxLength: 50
+        - name: includeFacets
+          in: query
+          required: false
+          schema: { type: boolean, default: false }
+          description: "按城市、分类、货架和商家返回可选项。不带时 facets 为 null"
+        - name: brand
+          in: query
+          required: false
+          schema: { type: string, maxLength: 80 }
+        - name: scene
+          in: query
+          required: false
+          schema: { type: string, enum: [旅行航拍, 工业巡检, 教育实训, 地理测绘, 农业植保, 科研开发, 商业服务, 家庭陪伴] }
+        - name: parameter
+          in: query
+          required: false
+          description: "参数名称，与 value 同时提供"
+          schema: { type: string, maxLength: 40 }
+        - name: value
+          in: query
+          required: false
+          description: "匹配可比较参数的值与单位拼接文本，不另加空格"
+          schema: { type: string, maxLength: 216 }
+        - name: fulfilledFrom
+          in: query
+          required: false
+          description: "与供给中的供货地一致"
+          schema: { type: string, maxLength: 120 }
         - name: saleModes
           in: query
           required: false
@@ -431,7 +460,23 @@ components:
         - experienceBadge
         - price
         - sellerCount
+        - brand
+        - model
+        - scenes
+        - specs
       properties:
+        brand: { type: [string, "null"], maxLength: 80 }
+        model: { type: [string, "null"], maxLength: 100 }
+        scenes:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          description: "配件耗材不参与场景选机。更改为配件时清空旧场景"
+          items: { type: string, enum: [旅行航拍, 工业巡检, 教育实训, 地理测绘, 农业植保, 科研开发, 商业服务, 家庭陪伴] }
+        specs:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/MallSpec" }
         productId:
           type: string
           format: uuid
@@ -472,6 +517,26 @@ components:
           maxItems: 20
           items:
             $ref: "#/components/schemas/MallProductCard"
+    MallParameter:
+      type: object
+      additionalProperties: false
+      required: [label, values]
+      properties:
+        label: { type: string }
+        values: { type: array, items: { type: string } }
+    MallFacets:
+      type: object
+      additionalProperties: false
+      required: [brands, scenes, parameters, fulfilledFrom, sceneCovers]
+      properties:
+        brands: { type: array, items: { type: string } }
+        scenes: { type: array, items: { type: string } }
+        parameters: { type: array, items: { $ref: "#/components/schemas/MallParameter" } }
+        fulfilledFrom: { type: array, items: { type: string } }
+        sceneCovers:
+          type: object
+          description: "以场景名索引，取可见商品封面。无有效封面时不提供该场景的键"
+          additionalProperties: { $ref: "#/components/schemas/MediaAsset" }
     MallProductPage:
       type: object
       additionalProperties: false
@@ -481,7 +546,12 @@ components:
         - total
         - hasMore
         - items
+        - facets
       properties:
+        facets:
+          anyOf:
+            - $ref: "#/components/schemas/MallFacets"
+            - type: "null"
         page:
           type: integer
           minimum: 1
@@ -668,7 +738,11 @@ components:
       required:
         - label
         - value
+        - unit
+        - comparable
       properties:
+        unit: { type: [string, "null"], maxLength: 16 }
+        comparable: { type: boolean }
         label:
           type: string
         value:
@@ -704,7 +778,18 @@ components:
         - gallery
         - introBlocks
         - noReasonReturn
+        - brand
+        - model
+        - scenes
       properties:
+        brand: { type: [string, "null"], maxLength: 80 }
+        model: { type: [string, "null"], maxLength: 100 }
+        scenes:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          description: "配件耗材不参与场景选机。更改为配件时清空旧场景"
+          items: { type: string, enum: [旅行航拍, 工业巡检, 教育实训, 地理测绘, 农业植保, 科研开发, 商业服务, 家庭陪伴] }
         productId:
           type: string
           format: uuid

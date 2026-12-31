@@ -12,6 +12,9 @@ import {
   getTask,
   getPilotProfile,
   getTaskList,
+  getReminders,
+  unreadCount,
+  reminderCommands,
   loginPilot,
   maskNumber,
   parseTaskSource,
@@ -54,6 +57,45 @@ beforeEach(() => {
 })
 
 describe('飞手端 API', () => {
+  it('本人提醒列表兼容原地址，未读筛选使用服务端结果', async () => {
+    vi.mocked(publicRequest).mockResolvedValue({ items: [], unreadCount: 109 })
+    await getReminders()
+    await getReminders(true, 2)
+    expect(await unreadCount()).toBe(109)
+    expect(vi.mocked(publicRequest).mock.calls.map(([request]) => request.url)).toEqual([
+      '/api/v1/pilot/reminders',
+      '/api/v1/pilot/reminders?unreadOnly=true&page=2',
+      '/api/v1/pilot/reminders/unread-count',
+    ])
+  })
+  it('全部已读重试复用回执，成功后的新操作与单条标记各用新键', async () => {
+    const mark = reminderCommands()
+    vi.mocked(publicRequest).mockRejectedValueOnce(new Error('超时')).mockResolvedValue(undefined)
+    await expect(mark()).rejects.toThrow('超时')
+    await mark()
+    await mark()
+    await mark('single/id')
+    const calls = vi.mocked(publicRequest).mock.calls.map(([options]) => options)
+    expect(calls.map(c => c.method)).toEqual(['PUT', 'PUT', 'PUT', 'PUT'])
+    expect(calls[0].url).toBe('/api/v1/pilot/reminders/read-all')
+    expect(calls[3].url).toBe('/api/v1/pilot/reminders/single%2Fid/read')
+    const keys = calls.map(c => c.headers?.['Idempotency-Key'])
+    expect(keys[0]).toBeTruthy()
+    expect(keys[0]).toBe(keys[1])
+    expect(new Set(keys).size).toBe(3)
+  })
+  it('账号切换时丢弃晚到的提醒和回执', async () => {
+    vi.mocked(publicRequest).mockImplementationOnce(async () => {
+      getAccessToken.mockReturnValue('other-account')
+      return { unreadCount: 1 }
+    })
+    await expect(unreadCount()).rejects.toThrow('登录账号已变更')
+    vi.mocked(publicRequest).mockImplementationOnce(async () => {
+      getAccessToken.mockReturnValue('expired-account')
+      return undefined
+    })
+    await expect(reminderCommands()('hidden')).rejects.toThrow('登录账号已变更')
+  })
   it('换账号后丢弃旧账号返回的资料和错误', async () => {
     vi.mocked(publicRequest).mockImplementationOnce(async () => {
       getAccessToken.mockReturnValue('other-account')

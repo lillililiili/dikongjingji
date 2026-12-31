@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onLoad } from '@dcloudio/uni-app'
+import { onBackPress, onLoad } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
@@ -17,7 +17,9 @@ import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspec
 import { createSupportKey } from '@/features/support/application/chat-view'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 
-// 发布本城知识。要登录；城市用发现页当前选的城市。
+const draftId = ref('')
+const reviseId = ref('')
+const editor = ref<{ leave(): void } | null>(null)
 const PUBLISH_PATH = CREATOR_KNOWLEDGE_WRITE_PATH
 
 const city = useCurrentCityStore()
@@ -41,11 +43,11 @@ function goBack(): void {
   uni.switchTab({ url: '/pages/discover/index' })
 }
 
-function submitted(): void {
+function submitted(saved: boolean): void {
   finishCreatorSubmission({
     knowledge: true,
-    toast: '知识已提交',
-    fallbackToast: '知识已提交，请到“我的发布”查看',
+    toast: saved ? '草稿已保存' : '资讯已提交审核',
+    fallbackToast: '请到“我的发布”查看',
   })
 }
 
@@ -53,7 +55,15 @@ function mine(): void {
   openCreatorMineFromEditor(true)
 }
 
-onLoad(() => {
+onBackPress((event) => {
+  if (event.from === 'navigateBack' || !editor.value) return false
+  editor.value.leave()
+  return true
+})
+
+onLoad((query) => {
+  draftId.value = query?.draftId || ''
+  reviseId.value = query?.revise || ''
   accessToken.value = getBookingAuthContext().getAccessToken()
   if (!accessToken.value) uni.redirectTo({ url: buildInspectionLoginUrl(PUBLISH_PATH) })
 })
@@ -62,12 +72,15 @@ onLoad(() => {
 <template>
   <KnowledgePublishPage
     v-if="CONTENT_PREVIEW_ENABLED && accessToken"
-    :submit="knowledgeSubmissionApi.submit"
+    ref="editor"
+    :api="knowledgeSubmissionApi"
+    :draft-id="draftId"
+    :revise-id="reviseId"
     :upload="videoSubmissionApi.upload"
     :access-token="accessToken"
     :city-code="cityCode()"
     :city-name="cityName()"
-    :idempotency-key="idempotencyKey"
+    :idempotency-key="draftId || idempotencyKey"
     @back="goBack"
     @submitted="submitted"
     @mine="mine"

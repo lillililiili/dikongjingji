@@ -46,11 +46,12 @@ const PROCESS_ICONS: Record<PlatformServiceProcessStepCode, string> = {
       <view class="service-entry__mark" />
       <text class="service-entry__head-title">{{ typeLabel }}服务</text>
       <button
+        v-if="list.kind === 'ready' && list.page.cityOpen && list.page.items.length"
         class="service-entry__all"
         data-testid="service-entry-all"
         @click="emit('intent', { type: 'SEARCH', channel: content.code })"
       >
-        查看全部服务 ›
+        {{ list.page.hasMore ? `全部${typeLabel}服务` : '筛选排序' }} ›
       </button>
     </view>
 
@@ -78,15 +79,15 @@ const PROCESS_ICONS: Record<PlatformServiceProcessStepCode, string> = {
 
     <view v-if="canPublish" class="service-entry__request">
       <view class="service-entry__request-copy">
-        <text class="service-entry__request-title">有具体的{{ typeLabel }}需求？</text>
-        <text class="service-entry__request-sub">填写服务地点和作业要求</text>
+        <text class="service-entry__request-title">需要定制服务？</text>
+        <text class="service-entry__request-sub">填写地点和服务要求</text>
       </view>
       <button
         class="service-entry__publish"
         data-testid="service-entry-publish"
         @click="emit('intent', { type: 'PUBLISH_DEMAND', channel: content.code })"
       >
-        发布需求
+        发布{{ typeLabel }}需求
       </button>
     </view>
 
@@ -313,5 +314,15 @@ button::after {
 .service-entry__arrow {
   margin-top: 8px;
   flex: 0 0 auto;
+}
+@media (max-width: 359px) {
+  .service-entry__request {
+    gap: 6px;
+    padding: 12px 10px;
+  }
+
+  .service-entry__publish {
+    padding: 0 10px;
+  }
 }
 </style>

@@ -1,3 +1,4 @@
+import { specText } from '../../mall/application/product-selection'
 import type { MallMerchantKind, MallProductDetail } from '../../mall/domain/mall'
 import {
   MALL_BADGE_LABELS,
@@ -65,8 +66,28 @@ function fulfilledFrom(product: MallProductDetail): string {
   return places.length ? places.join(' / ') : COMPARE_MISSING
 }
 
+// Only normalize explicit, single measurements for the difference filter. Range conditions,
+// units outside this list and vendor descriptions remain verbatim in both views.
+const scales = new Map<string, [string, number]>([
+  ['mm', ['mm', 1]], ['毫米', ['mm', 1]], ['cm', ['mm', 10]], ['厘米', ['mm', 10]],
+  ['m', ['mm', 1000]], ['米', ['mm', 1000]], ['km', ['mm', 1000000]], ['公里', ['mm', 1000000]],
+  ['g', ['g', 1]], ['克', ['g', 1]], ['kg', ['g', 1000]], ['千克', ['g', 1000]], ['公斤', ['g', 1000]],
+  ['s', ['s', 1]], ['秒', ['s', 1]], ['min', ['s', 60]], ['分钟', ['s', 60]],
+  ['h', ['s', 3600]], ['小时', ['s', 3600]], ['Wh', ['Wh', 1]], ['kWh', ['Wh', 1000]],
+  ['mAh', ['mAh', 1]], ['Ah', ['mAh', 1000]],
+])
+function measurement(value: string): string {
+  const match = /^(\d{1,9}(?:\.\d{1,6})?)\s*([^\s\d]+)$/.exec(value)
+  if (!match) return value
+  const scale = scales.get(match[2])
+  if (!scale) return value
+  const [unit, factor] = scale
+  const micro = Math.round(Number(match[1]) * 1e6) * factor
+  return Number.isSafeInteger(micro) ? JSON.stringify([micro, unit]) : value
+}
 function row(key: string, label: string, values: string[]): CompareRow {
-  return { key, label, values, differs: new Set(values).size > 1 }
+  const comparable = key.startsWith('spec:') ? values.map(measurement) : values
+  return { key, label, values, differs: new Set(comparable).size > 1 }
 }
 
 export function buildCompareTable(products: readonly MallProductDetail[]): CompareTable {
@@ -82,16 +103,22 @@ export function buildCompareTable(products: readonly MallProductDetail[]): Compa
       product.experienceBadge ? MALL_BADGE_LABELS[product.experienceBadge] : COMPARE_MISSING)),
   ]
   // The parameters each merchant filled in, by label, in the order they first appear.
+  for (const [key, label] of [['brand', '品牌'], ['model', '型号']] as const) {
+    if (products.some(product => product[key])) {
+      rows.push(row(key, label, products.map(product => product[key] ||
+        specText(product.specs.find(s => s.label.trim() === label && s.comparable !== false)) || COMPARE_MISSING)))
+    }
+  }
   const labels: string[] = []
   for (const product of products) {
     for (const spec of product.specs) {
       const label = spec.label.trim()
-      if (label && !labels.includes(label)) labels.push(label)
+      if (spec.comparable !== false && label && !labels.includes(label) && !rows.some(r => r.label === label)) labels.push(label)
     }
   }
   for (const label of labels) {
     rows.push(row(`spec:${label}`, label, products.map((product) =>
-      product.specs.find((spec) => spec.label.trim() === label)?.value.trim() || COMPARE_MISSING)))
+      specText(product.specs.find(spec => spec.comparable !== false && spec.label.trim() === label)) || COMPARE_MISSING)))
   }
   const from = products.map(fulfilledFrom)
   if (from.some((value) => value !== COMPARE_MISSING)) rows.push(row('fulfilledFrom', '发货地', from))

@@ -160,12 +160,12 @@ public class ContentVideoSubmissionService {
     }
 
     @Transactional(readOnly = true)
-    public OpsVideoSubmissionPageView reviewList(String status, int page, int size) {
+    public OpsVideoSubmissionPageView reviewList(String status, UUID articleId, int page, int size) {
         requirePage(page, size);
         String code = status == null || status.isBlank() ? null
                 : ContentReadService.parse(ContentVideoSubmissionStatus.class, status).name();
-        long total = mapper.countForReview(code);
-        List<OpsVideoSubmissionView> items = mapper.findForReview(code, size, (page - 1) * size).stream()
+        long total = mapper.countForReview(code, articleId);
+        List<OpsVideoSubmissionView> items = mapper.findForReview(code, articleId, size, (page - 1) * size).stream()
                 .map(this::opsView)
                 .toList();
         return new OpsVideoSubmissionPageView(page, size, total, (long) page * size < total, pendingForReview(),

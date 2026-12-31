@@ -14,10 +14,30 @@ import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-pre
 import CourseChannelList from '@/features/course/presentation/channel/CourseChannelList.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { formatMallCardPrice } from '@/features/mall/presentation/shared/mall-format'
+import { mallApi } from '@/features/mall/data/mall-api-client'
+import type { MallFilters, MallFacets, MallProductSort } from '@/features/mall/domain/mall'
+import { describeMallFilters, removeMallFilterChip, cloneMallFilters, EMPTY_MALL_FILTERS } from '@/features/mall/application/mall-filters'
+import ShopScenes from '@/features/mall/presentation/channel/ShopScenes.vue'
+import MallFilterSheet from '@/features/mall/presentation/channel/MallFilterSheet.vue'
 import HomeShortcuts from './HomeShortcuts.vue'
+import ShopComparePicker from '@/features/mall/presentation/channel/ShopComparePicker.vue'
+import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
+import { COMPARE_BLOCKED_MESSAGES, useCompareSelection } from '@/features/favorite/application/compare-selection'
 import HomeProductCard from './HomeProductCard.vue'
 
 const props = defineProps<{ cityCode: string; cityName: string; showLocal: boolean; active: boolean; shop?: boolean }>()
+const compare = useCompareSelection()
+const comparing = ref(false)
+watch([() => props.cityCode, () => props.active], () => { comparing.value = false })
+function toggleCompare(item: MallProductCard) {
+  const result = compare.toggle(item)
+  if (result === 'FULL' || result === 'OTHER_CATEGORY') {
+    uni.showToast({ title: COMPARE_BLOCKED_MESSAGES[result], icon: 'none' })
+    comparing.value = true
+  } else if (result === 'ADDED' && compare.picks.length === 1) {
+    comparing.value = true
+  }
+}
 const LOCAL_PREVIEW_LIMIT = 4
 const tabs: readonly { category: MallCategory | null; label: string }[] = [
   { category: null, label: '猜你喜欢' },
@@ -31,8 +51,58 @@ const tab = ref(tabs[0])
 const courseList = ref<InstanceType<typeof CourseChannelList> | null>(null)
 const showsCourses = computed(() => tab.value.category === 'COURSE')
 const cityLabel = computed(() => props.cityName.replace(/市$/, ''))
+const filters = ref(cloneMallFilters(EMPTY_MALL_FILTERS))
+const sort = ref<MallProductSort>('DEFAULT')
+const editing = ref(false)
+const chips = computed(() => describeMallFilters(filters.value))
+const facets = ref<MallFacets | null>(null)
+const facetsFailed = ref(false)
+let facetRequest = 0
+async function fetchFacets() {
+  const current = ++facetRequest
+  facetsFailed.value = false
+  try {
+    const page = await mallApi.loadProducts({
+      cityCode: props.cityCode, category: null, sort: 'DEFAULT', includeFacets: true,
+      shelf: props.showLocal ? 'CITY' : 'NATIONWIDE',
+    }, 1, 1)
+    if (current === facetRequest) facets.value = page.facets ?? null
+  } catch {
+    if (current === facetRequest) facetsFailed.value = true
+  }
+}
+watch(() => props.shop && props.active, visible => {
+  if (visible) void fetchFacets()
+  else editing.value = false
+}, { immediate: true })
+
+function resetFilters() {
+  filters.value = cloneMallFilters(EMPTY_MALL_FILTERS)
+  sort.value = 'DEFAULT'
+}
+function switchTab(next: typeof tabs[number]) {
+  if (tab.value.category !== next.category) {
+    resetFilters()
+    tab.value = next
+  }
+}
+function chooseScene(scene: string) {
+  switchTab(tabs[0])
+  filters.value = { ...filters.value, scene }
+  uni.pageScrollTo({ selector: '#shop-products', offsetTop: -78, duration: 200 })
+}
+function applyFilters(next: MallFilters) {
+  editing.value = false
+  filters.value = next
+}
+async function countProducts(draft: MallFilters) {
+  return (await mallApi.loadProducts({ ...feedQuery.value, sort: 'DEFAULT', filters: draft }, 1, 1)).total
+}
+
 const feedQuery = computed<MallProductQuery>(() => ({
-  cityCode: props.cityCode, category: tab.value.category, sort: tab.value.category ? 'DEFAULT' : 'RECOMMENDED',
+  cityCode: props.cityCode, category: tab.value.category,
+  sort: sort.value !== 'DEFAULT' || tab.value.category || chips.value.length ? sort.value : 'RECOMMENDED',
+  ...(chips.value.length ? { filters: filters.value } : {}),
   shelf: props.showLocal ? 'CITY' : 'NATIONWIDE',
 }))
 const localQuery = computed<MallProductQuery>(() => ({
@@ -130,7 +200,7 @@ defineExpose({
 <template>
   <view class="shelves" data-testid="home-recommend">
     <template v-if="shop">
-      <swiper v-if="featured.length" class="spotlight" :circular="featured.length > 1"
+      <swiper v-if="featured.length" class="spotlight" :autoplay="active && !editing && !comparing && featured.length > 1" :interval="6200" :circular="featured.length > 1"
         :indicator-dots="featured.length > 1" indicator-active-color="#fff" indicator-color="#ffffff80">
         <swiper-item v-for="product in featured" :key="product.productId">
           <button class="spotlight__link" data-testid="shop-featured" @click="openProduct(product)">
@@ -161,14 +231,41 @@ defineExpose({
       </view>
     </view>
 
-    <view class="feed" data-testid="home-product-feed">
-      <text v-if="!shop" class="feed__title">为你推荐</text>
-      <view v-else class="feed__tabs" role="tablist" aria-label="推荐商品分类">
+    <ShopScenes v-if="shop && facets" :facets="facets" :products="feed.items" @choose="chooseScene" />
+    <button v-if="shop && facetsFailed" class="feed__refresh" @click="fetchFacets">场景加载失败，点此重试</button>
+    <view id="shop-products" class="feed" data-testid="home-product-feed">
+      <view v-if="!shop || (FAVORITE_PREVIEW_ENABLED && !showsCourses)" class="feed__heading">
+        <text class="feed__title">{{ shop ? (showLocal ? '精选设备' : '全国发货') : (showLocal ? '为你推荐' : '全国发货商品') }}</text>
+        <button v-if="FAVORITE_PREVIEW_ENABLED && (feed.items.length || compare.picks.length)" class="feed__compare"
+          data-testid="feed-compare" @click="comparing = true">
+          <LineIcon d="M12 3v18M9 5H4v14h5M15 5h5v14h-5" :size="16" color="#24272e" />
+          参数对比{{ compare.picks.length ? ' (' + compare.picks.length + ')' : '' }}
+        </button>
+      </view>
+      <view v-if="shop" class="feed__tabs" role="tablist" aria-label="推荐商品分类">
         <button v-for="item in tabs" :key="item.label" role="tab"
           :class="['feed__tab', { 'feed__tab--active': tab.category === item.category }]"
           :aria-selected="tab.category === item.category" :data-testid="`home-feed-tab-${item.category ?? 'ALL'}`"
-          @click="tab = item">{{ item.label }}</button>
+          @click="switchTab(item)">{{ item.label }}</button>
       </view>
+      <template v-if="shop && !showsCourses">
+        <view class="shop-sort">
+          <button :class="{ active: sort === 'DEFAULT' }" @click="sort = 'DEFAULT'">综合推荐</button>
+          <button data-testid="shop-price" :class="{ active: sort !== 'DEFAULT' }"
+            @click="sort = sort === 'PRICE_ASC' ? 'PRICE_DESC' : 'PRICE_ASC'">价格 {{ sort === 'PRICE_ASC' ? '↑' : sort === 'PRICE_DESC' ? '↓' : '↕' }}</button>
+          <button data-testid="shop-filter" @click="editing = true">
+            筛选{{ chips.length ? ' (' + chips.length + ')' : '' }}
+            <LineIcon d="M3 8h11m4 0h3M3 16h3m4 0h11M18 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0M10 16a2 2 0 1 1-4 0 2 2 0 1 1 4 0" :size="16" />
+          </button>
+        </view>
+        <view v-if="chips.length" class="shop-chips">
+          <button v-for="chip in chips" :key="chip.key" :aria-label="'移除' + chip.label"
+            @click="filters = removeMallFilterChip(filters, chip.key)">{{ chip.label }} ×</button>
+          <button data-testid="shop-clear" @click="resetFilters">清空</button>
+        </view>
+        <MallFilterSheet v-if="editing" :filters="filters" :query="feedQuery" :presets="tab.category ? null : facets"
+          :count-products="countProducts" @apply="applyFilters" @close="editing = false" />
+      </template>
       <CourseChannelList v-if="showsCourses" ref="courseList" :active="active" :city-code="cityCode" keyword="" compact />
       <view v-else-if="feed.status === 'loading' || feed.status === 'idle'" class="feed__grid" aria-label="正在加载商品">
         <view v-for="n in 2" :key="n" class="feed__skeleton" />
@@ -180,11 +277,14 @@ defineExpose({
       <template v-else>
         <button v-if="feedStale" class="feed__refresh" @click="reloadFeed(feedQuery)">商品更新失败，点此重试</button>
         <view v-if="feed.items.length" class="feed__grid">
-          <HomeProductCard v-for="item in feed.items" :key="item.productId" :product="item" @select="openProduct(item)" />
+          <HomeProductCard v-for="item in feed.items" :key="item.productId" :product="item"
+            :comparable="FAVORITE_PREVIEW_ENABLED && item.category !== 'COURSE'"
+            :picked="FAVORITE_PREVIEW_ENABLED && compare.isPicked(item.productId)"
+            @compare="toggleCompare(item)" @select="openProduct(item)" />
         </view>
         <view v-else class="feed__state" data-testid="home-feed-empty">
           <LineIcon name="box" :size="32" color="#9aa4ad" />
-          <text>{{ tab.category ? '这个分类暂无在售商品' : '当前城市暂无在售商品' }}</text>
+          <text>{{ chips.length ? '暂无符合条件的商品，请调整筛选条件' : tab.category ? '这个分类暂无在售商品' : '当前城市暂无在售商品' }}</text>
           <button v-if="tab.category" @click="tab = tabs[0]">查看全部商品</button>
         </view>
         <button v-if="feed.hasMore" class="feed__more" data-testid="home-feed-more" :disabled="feed.loadingMore" @click="loadMore">
@@ -192,6 +292,8 @@ defineExpose({
         </button>
       </template>
     </view>
+    <ShopComparePicker v-if="FAVORITE_PREVIEW_ENABLED && active && comparing"
+      :city-code="cityCode" :shelf="feedQuery.shelf" :initial-category="tab.category" @close="comparing = false" />
   </view>
 </template>
 
@@ -219,8 +321,10 @@ defineExpose({
 .local__more { display: flex; align-items: center; justify-content: end; gap: 1px; min-height: 42px; min-width: 44px; color: #535e6c; font-size: 12px; }
 .local__items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
 .local .local__retry { display: block; width: 100%; min-height: 40px; color: #a43d10; font-size: 13px; }
-.feed__title { display: block; margin: 6px 0 14px; font-size: 18px; font-weight: 750; }
-.feed__tabs { display: flex; align-items: stretch; justify-content: space-between; gap: 3px; margin-bottom: 8px; }
+.feed__heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 44px; margin-bottom: 6px; }
+.feed__compare { display: flex; align-items: center; gap: 4px; margin: 0; padding: 0 4px; height: 44px; color: #24272e; font-size: 13px; font-weight: 600; background: transparent; }
+.feed__title { display: block; font-size: 18px; font-weight: 750; }
+.feed__tabs { display: flex; align-items: stretch; justify-content: space-between; gap: 2px; padding-right: 42px; margin-bottom: 8px; }
 .feed__tab {
   position: relative; min-width: 0; flex: 1 1 auto; min-height: 44px; white-space: nowrap;
   color: #63676d; font-size: 15px; line-height: 1.25;
@@ -244,4 +348,12 @@ defineExpose({
   .feed__tab { font-size: 14px; }
   .feed__tab--active { font-size: 15px; }
 }
+.shop-sort, .shop-chips { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.shop-sort { justify-content: space-between; padding-right: 46px; border-top: 1px solid #f1f2f5; }
+.shop-sort button, .shop-chips button { display: flex; align-items: center; gap: 4px; font-size: 14px; margin: 0; background: transparent; padding: 0 5px; line-height: 1.45; min-height: 44px; color: #394458; }
+.shop-sort button::after, .shop-chips button::after { border: none; }
+.shop-sort .active { color: #ba470b; font-weight: 650; }
+.shop-chips { flex-wrap: wrap; }
+.shop-chips button { max-width: 100%; min-height: 36px; overflow-wrap: anywhere; white-space: normal; background: #fff3eb; color: #a03b08; border-radius: 9px; padding: 4px 10px; font-size: 13px; }
+.shop-chips button:last-child { background: transparent; color: #546177; }
 </style>

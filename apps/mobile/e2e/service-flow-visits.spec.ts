@@ -397,7 +397,8 @@ test.describe('M07 delivery and acceptance', () => {
       const providerId = 'a1000000-0000-4000-8000-000000000007'
       const actions: string[] = []
       await answerApi(page, (path, method) => {
-        if (method === 'POST') actions.push(path)
+        // 在线心跳与咨询无关，仍核对所有业务写入以防误触验收或重复建立会话。
+        if (method === 'POST' && path !== '/api/v1/presence/heartbeat') actions.push(path)
         if (path.endsWith('/delivery')) return { body: delivery(FIRST_VISIT) }
         if (path.includes('/service-orders/')) return { body: order([visit(1, FIRST_VISIT, 'DELIVERED')], {
           providerId, provider: null,

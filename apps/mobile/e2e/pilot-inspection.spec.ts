@@ -110,7 +110,7 @@ for (const mode of ['在线支付', '线下结算'] as const) test(mode + '：�
   await expect(pilot.locator('.ticket').first()).toBeVisible()
   while (!await task.count()) {
     const count = await pilot.locator('.ticket').count()
-    await pilot.getByRole('button', { name: '加载更多' }).click()
+    await pilot.getByRole('button', { name: '加载更多' }).press('Enter')
     await expect.poll(() => pilot.locator('.ticket').count()).toBeGreaterThan(count)
   }
   await task.getByRole('button', { name: '查看详情' }).click()
@@ -132,7 +132,7 @@ for (const mode of ['在线支付', '线下结算'] as const) test(mode + '：�
   await expect(pilot.getByText('设备检查完成', { exact: true }).first()).toBeVisible()
   await customer.bringToFront()
   await expect(customer.getByTestId('visit-row-1').getByText('设备检查完成', { exact: true })).toBeVisible({ timeout: 20_000 })
-  await pilot.getByText('现场完成', { exact: true }).click()
+  await pilot.getByRole('button', { name: '现场完成', exact: true }).click()
   const completed = pilot.waitForResponse(r => r.url().endsWith('/' + ctx.visit.id + '/progress-events') && r.request().method() === 'POST')
   await pilot.locator('.uni-modal__btn_primary').click()
   expect((await completed).status()).toBe(204)

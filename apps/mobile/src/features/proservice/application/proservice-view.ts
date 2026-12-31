@@ -23,7 +23,7 @@ export const PRO_SERVICE_TYPE_INFO: Record<ProServiceType, ProServiceTypeInfo> =
   AERIAL: {
     type: 'AERIAL',
     label: '航拍',
-    searchPlaceholder: '搜索航拍服务、场景或关键词',
+    searchPlaceholder: '搜索无人机航拍服务或场景',
     badgeColor: '#1d63c4',
     tintColor: '#e6f0ff',
   },

@@ -67,7 +67,7 @@ defineExpose({ searchNow, refresh, loadMore: loader.loadMore })
           data-testid="discover-search-result"
           @click="open(article)"
         >
-          <view class="discover-results__cover">
+          <view v-if="article.coverImage || article.kind === 'VIDEO'" class="discover-results__cover">
             <ContentThumb
               v-if="article.coverImage"
               :image="article.coverImage"
@@ -81,6 +81,7 @@ defineExpose({ searchNow, refresh, loadMore: loader.loadMore })
             <SearchHighlight class="discover-results__title" :parts="highlightKeyword(article.title, keyword)" />
             <SearchHighlight class="discover-results__author" :parts="highlightKeyword(article.author.name, keyword)" />
             <view class="discover-results__meta">
+              <text v-if="!article.coverImage && article.kind === 'KNOWLEDGE'">{{ CONTENT_KIND_LABELS[article.kind] }}</text>
               <text>{{ formatContentDay(article.publishedAt) }}</text>
               <text v-if="article.sponsored" class="discover-results__ad">广告</text>
               <text v-if="article.sample">示例</text>

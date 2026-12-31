@@ -14,7 +14,9 @@ public final class MallOpsViews {
     public record OpsProductSummaryView(UUID productId, MallCategory category, String name, MallSaleMode saleMode,
                                         OpsProductStatus status, String coverUrl, int skuCount, int activeOfferCount,
                                         OffsetDateTime updatedAt, int version, UUID ownerOrganizationId,
-                                        String ownerName, boolean deletable) {
+                                        String ownerName, boolean deletable,
+                                 String brand, String model, List<String> scenes, boolean archived,
+                                 String archiveReason, OffsetDateTime archivedAt) {
     }
 
     public record OpsProductPageView(int page, int size, long total, boolean hasMore,
@@ -24,10 +26,15 @@ public final class MallOpsViews {
     public record OpsProductView(UUID productId, MallCategory category, String name, String summary, String coverUrl,
                                  MallSaleMode saleMode, MallExperienceBadge experienceBadge, int sortOrder,
                                  OpsProductStatus status, OffsetDateTime createdAt, OffsetDateTime updatedAt,
-                                 int version, UUID ownerOrganizationId, String ownerName, boolean deletable) {
+                                 int version, UUID ownerOrganizationId, String ownerName, boolean deletable,
+                                 String brand, String model, List<String> scenes, boolean archived,
+                                 String archiveReason, OffsetDateTime archivedAt) {
     }
 
-    public record OpsSpecView(String label, String value) {
+    public record OpsSpecView(String label, String value, String unit, Boolean comparable) {
+        public OpsSpecView(String label, String value) {
+            this(label, value, null, null);
+        }
     }
 
     public record OpsPackItemView(String name, int quantity) {

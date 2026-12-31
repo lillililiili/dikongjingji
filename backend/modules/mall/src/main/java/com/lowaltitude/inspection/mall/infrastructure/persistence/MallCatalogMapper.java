@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.lowaltitude.inspection.mall.application.MallSelection;
 import com.lowaltitude.inspection.mall.application.MallRows;
 import com.lowaltitude.inspection.mall.application.MallRows.OfferRow;
 import com.lowaltitude.inspection.mall.application.MallRows.PackItemRow;
@@ -45,7 +46,7 @@ public interface MallCatalogMapper {
             """;
 
     /** 该城市里有供给的已发布商品，带上按该城市供给算出的最低价、价格数和商家数。 */
-    String CITY_PRODUCTS = """
+    String AGGREGATE_OFFERS = """
             FROM mall_product p
             JOIN LATERAL (
                 SELECT min(offer.price_amount_minor) from_amount_minor,
@@ -61,19 +62,50 @@ public interface MallCatalogMapper {
             <if test="merchantId != null">
                   AND offer.merchant_id = #{merchantId}
             </if>
+            """;
+
+    String ELIGIBLE_PRODUCTS = """
             ) city ON city.seller_count > 0
             WHERE p.status = 'PUBLISHED'
               AND (#{category} = 'ALL' OR p.category = #{category})
             """;
 
+    /** 轮播目标和推荐共用的基础查询，调用端只传原来的城市、商家和货架。 */
+    String CITY_PRODUCTS = AGGREGATE_OFFERS + ELIGIBLE_PRODUCTS;
+
+    String SELECTED_PRODUCTS = AGGREGATE_OFFERS + """
+            <if test="selection != null and selection.fulfilledFrom != null">
+                  AND btrim(offer.fulfilled_from) = #{selection.fulfilledFrom}
+            </if>
+            <if test="merchantKinds != null and !merchantKinds.isEmpty()">
+                  AND offer.merchant_kind IN
+                  <foreach collection="merchantKinds" item="merchantKind"
+                           open="(" separator="," close=")">#{merchantKind}</foreach>
+            </if>
+            """ + ELIGIBLE_PRODUCTS;
+
     /**
      * 搜索和筛选。关键词是服务层转义好的 ILIKE 模式；列表为空表示不限。
-     * 商家类型看的是该城市的有效供给里有没有这类商家；价格区间比的是该城市的最低标价，
+     * 商家类型和供货地匹配到同一条有效供给，价格区间比的是匹配供给的最低标价，
      * 没有标价的询价商品在设置区间后不出现。
      */
     String MATCHING_FILTERS = """
             <if test="keyword != null">
-              AND (p.name ILIKE #{keyword} ESCAPE '\\' OR p.summary ILIKE #{keyword} ESCAPE '\\')
+              AND (p.name ILIKE #{keyword} ESCAPE '\\' OR p.summary ILIKE #{keyword} ESCAPE '\\'
+                   OR p.brand ILIKE #{keyword} ESCAPE '\\' OR p.model ILIKE #{keyword} ESCAPE '\\'
+                   OR concat_ws(' ',p.brand,p.model) ILIKE #{keyword} ESCAPE '\\')
+            </if>
+            <if test="selection != null and selection.brand != null">
+              AND p.brand = #{selection.brand}
+            </if>
+            <if test="selection != null and selection.scene != null">
+              AND p.category != 'PARTS' AND p.scenes @&gt; ARRAY[#{selection.scene}]::varchar[]
+            </if>
+            <if test="selection != null and selection.parameter != null">
+              AND EXISTS (SELECT 1 FROM mall_product_spec s
+                          WHERE s.product_id = p.id AND s.status = 'ACTIVE' AND s.comparable
+                            AND s.label = #{selection.parameter}
+                            AND s.value || coalesce(s.unit, '') = #{selection.value})
             </if>
             <if test="saleModes != null and !saleModes.isEmpty()">
               AND p.sale_mode IN
@@ -85,15 +117,6 @@ public interface MallCatalogMapper {
               <foreach collection="experienceBadges" item="experienceBadge"
                        open="(" separator="," close=")">#{experienceBadge}</foreach>
             </if>
-            <if test="merchantKinds != null and !merchantKinds.isEmpty()">
-              AND EXISTS (
-                  SELECT 1
-            """ + CITY_OFFERS + """
-                    AND offer.merchant_kind IN
-                    <foreach collection="merchantKinds" item="merchantKind"
-                             open="(" separator="," close=")">#{merchantKind}</foreach>
-              )
-            </if>
             <if test="minPriceMinor != null">
               AND city.from_amount_minor &gt;= #{minPriceMinor}
             </if>
@@ -102,7 +125,7 @@ public interface MallCatalogMapper {
             </if>
             """;
 
-    @Select("<script>SELECT count(*)\n" + CITY_PRODUCTS + MATCHING_FILTERS + "</script>")
+    @Select("<script>SELECT count(*)\n" + SELECTED_PRODUCTS + MATCHING_FILTERS + "</script>")
     long countProducts(
             @Param("cityCode") String cityCode,
             @Param("category") String category,
@@ -113,7 +136,8 @@ public interface MallCatalogMapper {
             @Param("minPriceMinor") Long minPriceMinor,
             @Param("maxPriceMinor") Long maxPriceMinor,
             @Param("merchantId") UUID merchantId,
-            @Param("shelf") String shelf
+            @Param("shelf") String shelf,
+            @Param("selection") MallSelection.Filter selection
     );
 
     // 类目内及每一轮类目之间用相同的优先级，最后按商品 ID 固定并列顺序。
@@ -138,7 +162,7 @@ public interface MallCatalogMapper {
                    city.price_unit,
                    city.distinct_price_count,
                    city.seller_count
-            """ + CITY_PRODUCTS + MATCHING_FILTERS + """
+            """ + SELECTED_PRODUCTS + MATCHING_FILTERS + """
             ORDER BY
             <choose>
               <when test="shelf == 'LOCAL' and sort == 'DEFAULT'">
@@ -168,10 +192,62 @@ public interface MallCatalogMapper {
             @Param("maxPriceMinor") Long maxPriceMinor,
             @Param("merchantId") UUID merchantId,
             @Param("shelf") String shelf,
+            @Param("selection") MallSelection.Filter selection,
             @Param("sort") String sort,
             @Param("limit") int limit,
             @Param("offset") int offset
     );
+
+    /** 只读本页商品的摘要，每件最多三项参数。不按卡片逐次请求详情。 */
+    @Select("""
+            <script>
+            SELECT p.id product_id, p.brand, p.model, array_to_string(p.scenes, ',') scene_names,
+                   s.label, s.value, s.unit, s.comparable
+            FROM mall_product p
+            LEFT JOIN LATERAL (
+                SELECT label, value, unit, comparable, sort_order, id
+                FROM mall_product_spec
+                WHERE product_id = p.id AND status = 'ACTIVE' AND comparable
+                ORDER BY sort_order, id
+                LIMIT 3
+            ) s ON true
+            WHERE p.status = 'PUBLISHED' AND p.id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            ORDER BY p.id, s.sort_order, s.id
+            </script>
+            """)
+    List<MallSelection.CardRow> selectionCards(@Param("ids") List<UUID> ids);
+
+    /** 筛选字典限定城市、货架、分类和指定商家，不套本次已选条件，以便切换或清空。 */
+    @Select("<script>" + """
+            WITH eligible AS (
+                SELECT p.id, p.brand, p.cover_url, p.sort_order, origins.origin,
+                       CASE WHEN p.category != 'PARTS' THEN p.scenes END scenes
+                FROM mall_product p
+                JOIN LATERAL (
+                    SELECT DISTINCT nullif(btrim(offer.fulfilled_from), '') AS origin
+            """ + CITY_OFFERS + """
+                    <if test="merchantId != null">
+                      AND offer.merchant_id = #{merchantId}
+                    </if>
+                ) origins ON true
+                WHERE p.status = 'PUBLISHED' AND (#{category} = 'ALL' OR p.category = #{category})
+            ), scene_cards AS (
+                SELECT DISTINCT ON (scene) scene, nullif(btrim(e.cover_url), '') AS cover
+                FROM eligible e CROSS JOIN LATERAL unnest(e.scenes) AS tags(scene)
+                ORDER BY scene, (nullif(btrim(e.cover_url), '') IS NULL), e.sort_order, e.id
+            ), options AS (
+                SELECT 'brand' kind, '' label, brand AS value FROM eligible WHERE brand IS NOT NULL
+                UNION SELECT 'origin', '', origin FROM eligible WHERE origin IS NOT NULL
+                UNION SELECT 'scene', cover, scene FROM scene_cards
+                UNION SELECT 'spec', s.label, s.value || coalesce(s.unit, '')
+                    FROM mall_product_spec s
+                    WHERE s.status = 'ACTIVE' AND s.comparable AND s.product_id IN (SELECT id FROM eligible)
+            )
+            SELECT kind, label, value FROM options ORDER BY kind, label, value
+            """ + "</script>")
+    List<MallSelection.FacetRow> facets(@Param("cityCode") String cityCode, @Param("category") String category,
+                                        @Param("shelf") String shelf, @Param("merchantId") UUID merchantId);
 
     @Select("""
             SELECT id product_id,
@@ -180,7 +256,7 @@ public interface MallCatalogMapper {
                    summary,
                    cover_url,
                    sale_mode,
-                   experience_badge
+                   experience_badge, brand, model, array_to_string(scenes, ',') scene_names
             FROM mall_product
             WHERE id = #{productId}
               AND status = 'PUBLISHED'
@@ -221,7 +297,7 @@ public interface MallCatalogMapper {
     );
 
     @Select("""
-            SELECT label, value
+            SELECT label, value, unit, comparable
             FROM mall_product_spec
             WHERE product_id = #{productId}
               AND status = 'ACTIVE'

@@ -1,0 +1,305 @@
+openapi: 3.1.0
+info:
+  title: 学会管理
+  version: 1.0.0
+paths:
+  /api/v1/ops/societies:
+    get:
+      operationId: manageSocieties
+      summary: 查询学会及四类名单
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 60
+      - name: province
+        in: query
+        schema:
+          type: string
+      - name: city
+        in: query
+        schema:
+          type: string
+          pattern: ^[0-9]{6}$
+      - name: near
+        in: query
+        schema:
+          type: string
+          pattern: ^[0-9]{6}$
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - ALL
+          - PUBLIC
+          - HIDDEN
+          default: ALL
+      description: q 匹配学会名、地区、姓名、单位和职务。city 筛选市级学会，near 按同城、同省、运营顺序排序。一个学会只计一次。返回内部版本、名单和公示标记。
+      responses:
+        '200':
+          description: 查询成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        '422': &id001
+          description: 字段格式、地区、媒体或授权无效
+        '401': &id002
+          description: 请先登录
+        '403': &id003
+          description: 仅限平台运营
+  /api/v1/ops/societies/{action}:
+    post:
+      operationId: changeSociety
+      summary: 平台运营维护学会与分类名单
+      description: 同一操作人、同一 requestId 重试返回原回执。SAVE 新建用版本 0，名称、简介、省份必填。更新指定 societyId 和当前版本。PUBLISH 切换 published。MEMBER
+        按 kind 添加或指定 memberId 编辑，领导必填 role，公示领导或个人必须确认 consent。REMOVE 按 memberId 和 kind 删除。MOVE 传 step 移动学会，带 memberId
+        和 kind 时仅在分类内移动。每次写入递增学会版本并审计。
+      parameters:
+      - name: action
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - SAVE
+          - PUBLISH
+          - MEMBER
+          - MOVE
+          - REMOVE
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Command'
+            examples:
+              新建学会:
+                value:
+                  requestId: 0706933a-a9af-4c9f-9f87-9225a2ad7a90
+                  name: 示例学会
+                  intro: 简介
+                  province: 山东省
+                  version: 0
+                  published: false
+              公示个人:
+                value:
+                  requestId: 0706933a-a9af-4c9f-9f87-9225a2ad7a91
+                  societyId: b97cbd38-e273-49c5-b5a1-d6a7373a4c09
+                  version: 1
+                  name: 示例成员
+                  visible: true
+                  consent: true
+                  kind: PERSON
+      responses:
+        '200':
+          description: 学会 ID 与新版本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '404':
+          description: 名单或分类不符
+        '409':
+          description: 版本冲突、排序已变化或重复键冲突
+        '422': *id001
+        '401': *id002
+        '403': *id003
+components:
+  schemas:
+    Kind:
+      type: string
+      enum:
+      - LEADER
+      - COUNCIL
+      - UNIT
+      - PERSON
+    Member:
+      type: object
+      required:
+      - id
+      - kind
+      - org
+      - role
+      - name
+      - intro
+      - logo
+      - visible
+      - consent
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/Kind'
+        org:
+          type: string
+        role:
+          type: string
+        name:
+          type: string
+        intro:
+          type: string
+        logo:
+          type: string
+        visible:
+          type: boolean
+        consent:
+          type: boolean
+    Profile:
+      type: object
+      required:
+      - id
+      - name
+      - province
+      - cityCode
+      - intro
+      - contact
+      - logo
+      - city
+      - members
+      - version
+      - published
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        province:
+          type: string
+        cityCode:
+          type: string
+        intro:
+          type: string
+        contact:
+          type: string
+        logo:
+          type: string
+        city:
+          type: string
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/Member'
+        version:
+          type: integer
+        published:
+          type: boolean
+        hit:
+          $ref: '#/components/schemas/Member'
+    City:
+      type: object
+      required:
+      - code
+      - name
+      - province
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        province:
+          type: string
+    Page:
+      type: object
+      required:
+      - items
+      - cities
+      - total
+      - page
+      - size
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Profile'
+        cities:
+          type: array
+          items:
+            $ref: '#/components/schemas/City'
+        total:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+    Command:
+      type: object
+      required:
+      - requestId
+      - version
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        societyId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 0
+        published:
+          type: boolean
+        memberId:
+          type: string
+          format: uuid
+        step:
+          type: integer
+          enum:
+          - -1
+          - 1
+        name:
+          type: string
+        province:
+          type: string
+        cityCode:
+          type: string
+        intro:
+          type: string
+        contact:
+          type: string
+        logo:
+          type: string
+        kind:
+          $ref: '#/components/schemas/Kind'
+        org:
+          type: string
+        role:
+          type: string
+        visible:
+          type: boolean
+        consent:
+          type: boolean
+    Receipt:
+      type: object
+      required:
+      - id
+      - version
+      properties:
+        id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+security:
+- bearerAuth: []

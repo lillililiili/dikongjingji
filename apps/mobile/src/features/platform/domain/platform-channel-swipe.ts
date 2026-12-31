@@ -1,12 +1,6 @@
-import type { PlatformChannelCode } from './platform-channel'
+import { PLATFORM_SERVICE_CHANNELS, type PlatformChannelCode } from './platform-channel'
 
-export const PLATFORM_SWIPE_CHANNELS = [
-  'INSPECTION',
-  'AERIAL',
-  'SURVEY',
-  'MAINTENANCE',
-  'SUPPORT',
-] as const satisfies readonly PlatformChannelCode[]
+export const PLATFORM_SWIPE_CHANNELS = PLATFORM_SERVICE_CHANNELS.map(channel => channel.code)
 
 const MIN_HORIZONTAL_DISTANCE = 50
 const HORIZONTAL_DOMINANCE_RATIO = 1.2

@@ -24,6 +24,8 @@ const { cityName: resolveCityName } = useCityNames()
 const activeCity = ref(props.city || props.suggestedCities[0]?.code || '')
 const rows = ref<Promotion[]>([])
 const initial = ref<string[]>([])
+// 置顶只改变播放优先级，保存时保留原来的普通排序位置。
+let pinnedIndex = -1
 const changed = computed(() => rows.value.length === initial.value.length && rows.value.some((r, i) => r.id !== initial.value[i]))
 const loading = ref(false)
 const saving = ref(false)
@@ -54,8 +56,11 @@ async function load(): Promise<void> {
   try {
     const result = await promotions.order(targetCity)
     if (seq !== loadSeq) return
-    rows.value = result.items
-    initial.value = result.items.map(r => r.id)
+    const ordered = result.items.slice()
+    pinnedIndex = ordered.findIndex(r => r.live?.pinned)
+    if (pinnedIndex > 0) ordered.unshift(...ordered.splice(pinnedIndex, 1))
+    rows.value = ordered
+    initial.value = ordered.map(r => r.id)
   } catch (e) {
     if (seq !== loadSeq) return
     rows.value = []
@@ -84,6 +89,7 @@ async function selectCity(nextCity: string): Promise<void> {
 
 function move(from: number, to: number): void {
   if (saving.value || loading.value || from === to || !rows.value[from] || !rows.value[to]) return
+  if (rows.value[from]?.live?.pinned || rows.value[to]?.live?.pinned) return
   const [row] = rows.value.splice(from, 1)
   if (row) rows.value.splice(to, 0, row)
 }
@@ -106,7 +112,9 @@ async function save(): Promise<void> {
   saving.value = true
   error.value = ''
   try {
-    await promotions.saveOrder(activeCity.value, rows.value)
+    const order = rows.value.slice()
+    if (pinnedIndex > 0) order.splice(pinnedIndex, 0, ...order.splice(0, 1))
+    await promotions.saveOrder(activeCity.value, order)
     ElMessage.success(`${activeCityLabel.value || '当前城市'}播放顺序已保存`)
     emit('saved')
   } catch (e) {
@@ -163,26 +171,27 @@ async function save(): Promise<void> {
         <el-empty description="轮播按城市独立播放，请先在上方选择一个城市" />
       </template>
       <template v-else-if="rows.length">
-        <p>拖动轮播或使用上移、下移按钮调整「{{ activeCityLabel }}」首页展示先后。固定首图始终优先，排期轮播到点后按此顺序展示。</p>
+        <p>拖动或点击「上移」「下移」调整顺序。未到开始时间的轮播会在到点后加入播放。<template v-if="rows[0]?.live?.pinned">要移动第一张，请先回到列表取消置顶。</template></p>
         <ol aria-label="轮播的播放顺序">
           <li
             v-for="(r, i) in rows"
             :key="r.id"
-            :draggable="!saving"
+            :draggable="!saving && !r.live?.pinned"
             @dragstart="drag($event, r.id)"
             @dragover.prevent
             @drop.prevent="drop(i)"
             @dragend="dragId = ''"
           >
-            <el-icon class="handle"><Rank /></el-icon>
+            <el-icon v-if="!r.live?.pinned" class="handle"><Rank /></el-icon>
             <span class="order-number">{{ i + 1 }}</span>
             <MediaPreview :url="(r.live || r.draft).imageUrl" :width="60" :height="36" />
             <div class="order-title">
               <strong>{{ displayTitle(r.live || r.draft) }}</strong>
               <small>{{ stateLabel(r) }}</small>
             </div>
-            <div class="order-buttons">
-              <el-button link :disabled="!i || saving" @click="move(i, i - 1)">上移</el-button>
+            <el-tag v-if="r.live?.pinned" size="small">已置顶</el-tag>
+            <div v-else class="order-buttons">
+              <el-button link :disabled="!i || rows[i - 1]?.live?.pinned || saving" @click="move(i, i - 1)">上移</el-button>
               <el-button link :disabled="i === rows.length - 1 || saving" @click="move(i, i + 1)">下移</el-button>
             </div>
           </li>

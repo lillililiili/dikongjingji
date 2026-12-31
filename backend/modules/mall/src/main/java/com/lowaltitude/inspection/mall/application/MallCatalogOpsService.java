@@ -115,20 +115,29 @@ public class MallCatalogOpsService {
     @Transactional(readOnly = true)
     public OpsProductPageView products(String keyword, String categoryCode, String saleModeCode, String statusCode,
                                        UUID ownerId, int page, int size) {
-        if (page < 1 || size < 1 || size > MAX_PAGE_SIZE) {
+        return products(keyword, categoryCode, saleModeCode, statusCode, ownerId, false, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public OpsProductPageView products(String keyword, String categoryCode, String saleModeCode, String statusCode,
+                                       UUID ownerId, boolean archived, int page, int size) {
+        if (page < 1 || size < 1 || size > MAX_PAGE_SIZE || (long) (page - 1) * size > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("page is invalid");
         }
         String pattern = keywordPattern(keyword);
         String category = blank(categoryCode) ? null : parse(MallCategory.class, categoryCode, "category").name();
         String saleMode = blank(saleModeCode) ? null : parse(MallSaleMode.class, saleModeCode, "sale mode").name();
         String status = blank(statusCode) ? null : parse(OpsProductStatus.class, statusCode, "status").name();
-        long total = mapper.countProducts(pattern, category, saleMode, status, ownerId);
-        List<OpsProductSummaryView> items = mapper.findProducts(pattern, category, saleMode, status, ownerId, size,
+        long total = mapper.countProducts(pattern, category, saleMode, status, ownerId, archived);
+        List<OpsProductSummaryView> items = mapper.findProducts(pattern, category, saleMode, status, ownerId, archived, size,
                         Math.multiplyExact(page - 1, size)).stream()
                 .map(row -> new OpsProductSummaryView(row.productId(), MallCategory.valueOf(row.category()),
                         row.name(), MallSaleMode.valueOf(row.saleMode()), OpsProductStatus.valueOf(row.status()),
                         row.coverUrl(), row.skuCount(), row.activeOfferCount(), row.updatedAt(), row.version(),
-                        row.ownerOrganizationId(), row.ownerName(), row.deletable()))
+                        row.ownerOrganizationId(), row.ownerName(), row.deletable(),
+                        row.brand(), row.model(), MallSelection.sceneList(row.sceneNames()),
+                        ownerId == null && row.archivedAt() != null,
+                        ownerId == null ? row.archiveReason() : null, ownerId == null ? row.archivedAt() : null))
                 .toList();
         return new OpsProductPageView(page, size, total, (long) page * size < total, items);
     }
@@ -144,18 +153,26 @@ public class MallCatalogOpsService {
     @Transactional
     public OpsProductCreated create(UUID idempotencyKey, String categoryCode, String name, String saleModeCode,
                                     Operator operator, UUID ownerId) {
+        return create(idempotencyKey, categoryCode, name, saleModeCode, operator, ownerId, null);
+    }
+
+    @Transactional
+    public OpsProductCreated create(UUID idempotencyKey, String categoryCode, String name, String saleModeCode,
+                                    Operator operator, UUID ownerId, MallSelection.Profile profile) {
         requireOperator(operator);
         if (idempotencyKey == null) {
             throw new IllegalArgumentException("idempotency key is required");
         }
         MallCategory category = parse(MallCategory.class, categoryCode, "category");
         MallSaleMode saleMode = parse(MallSaleMode.class, saleModeCode, "sale mode");
+        profile = MallSelection.forCategory(category, profile);
         String productName = text(name, MAX_NAME, "name");
         UUID existing = mapper.findProductByCreateKey(idempotencyKey);
         if (existing != null) {
             ProductRow row = mapper.findProduct(existing);
             if (row == null || !row.category().equals(category.name()) || !row.saleMode().equals(saleMode.name())
-                    || !row.name().equals(productName) || !Objects.equals(row.ownerOrganizationId(), ownerId)) {
+                    || !row.name().equals(productName) || !Objects.equals(row.ownerOrganizationId(), ownerId)
+                    || !sameProfile(row, profile)) {
                 throw new MallOpsException(Error.IDEMPOTENCY_CONFLICT);
             }
             return new OpsProductCreated(detail(existing), false);
@@ -164,16 +181,60 @@ public class MallCatalogOpsService {
         UUID id = mapper.insertProduct(category.name(), productName, saleMode.name(), idempotencyKey, ownerId, at);
         if (id == null) {
             // 同一个键的另一次提交刚刚写进去了。
-            return create(idempotencyKey, categoryCode, name, saleModeCode, operator, ownerId);
+            return create(idempotencyKey, categoryCode, name, saleModeCode, operator, ownerId, profile);
         }
+        saveProfile(id, profile);
         record(id, OpsCatalogAction.PRODUCT_CREATE, "新建" + saleModeLabel(saleMode) + "商品“" + productName
                 + "”（草稿）", operator, at);
         return new OpsProductCreated(detail(id), true);
     }
 
+    private static boolean sameProfile(ProductRow row, MallSelection.Profile profile) {
+        return profile == null || ((profile.brand() == null || Objects.equals(blankToNull(profile.brand()), row.brand()))
+                && (profile.model() == null || Objects.equals(blankToNull(profile.model()), row.model()))
+                && (profile.scenes() == null || profile.scenes().equals(MallSelection.sceneList(row.sceneNames()))));
+    }
+
+    private void saveProfile(UUID id, MallSelection.Profile profile) {
+        if (profile != null && mapper.saveProfile(id, profile.brand(), profile.model(), profile.encodedScenes()) != 1) {
+            throw new MallOpsException(Error.VERSION_CONFLICT);
+        }
+    }
+
     @Transactional(readOnly = true)
     public OpsProductDetailView product(UUID productId) {
+        return detail(requireProduct(productId).productId(), true);
+    }
+
+    @Transactional(readOnly = true)
+    public OpsProductDetailView merchantProduct(UUID productId) {
         return detail(requireProduct(productId).productId());
+    }
+
+    /** 运营端归档与恢复只变更列表归属。商家工作台、已成交订单及课程权益不依赖此状态。 */
+    @Transactional
+    public OpsProductDetailView archive(UUID productId, String action, String reason, Integer version, Operator operator) {
+        requireOperator(operator);
+        if (version == null || version < 0 || !("ARCHIVE".equals(action) || "RESTORE".equals(action))) {
+            throw new IllegalArgumentException("archive action and version required");
+        }
+        String note = text(reason, 200, "archive reason");
+        UUID id = lock(productId);
+        ProductRow row = mapper.findProduct(id);
+        boolean archive = "ARCHIVE".equals(action);
+        if (row.version() != version) {
+            throw new MallOpsException(Error.VERSION_CONFLICT);
+        }
+        if (archive == (row.archivedAt() != null) || OpsProductStatus.PUBLISHED.name().equals(row.status())) {
+            throw new MallOpsException(Error.STATUS_UNCHANGED);
+        }
+        OffsetDateTime at = now();
+        if (mapper.setArchive(id, version, archive, note, at) != 1) {
+            throw new MallOpsException(Error.VERSION_CONFLICT);
+        }
+        record(id, archive ? OpsCatalogAction.PRODUCT_ARCHIVE : OpsCatalogAction.PRODUCT_RESTORE,
+                (archive ? "移入运营回收站，" : "恢复到运营列表，") + note, operator, at);
+        return detail(id, true);
     }
 
     /** 改资料：整份替换卖点、参数、包装清单、图集和图文。要带详情里读到的版本号。 */
@@ -203,6 +264,7 @@ public class MallCatalogOpsService {
                 sortOrder, draft.version(), at) != 1) {
             throw new MallOpsException(Error.VERSION_CONFLICT);
         }
+        saveProfile(id, MallSelection.forCategory(category, draft.profile()));
         replaceSellingPoints(id, sellingPoints, at);
         replaceSpecs(id, specs, at);
         replacePackItems(id, packItems, at);
@@ -248,6 +310,9 @@ public class MallCatalogOpsService {
             requireQualifiedSeller(skus, offers);
             if (mapper.updateProductStatus(id, OpsProductStatus.PUBLISHED.name(), version, at) != 1) {
                 throw new MallOpsException(Error.VERSION_CONFLICT);
+            }
+            if (row.archivedAt() != null) {
+                record(id, OpsCatalogAction.PRODUCT_RESTORE, "明确上架后同步恢复运营列表", operator, at);
             }
             record(id, OpsCatalogAction.PRODUCT_PUBLISH, "上架商品“" + row.name() + "”", operator, at);
         } else {
@@ -699,6 +764,10 @@ public class MallCatalogOpsService {
     }
 
     private OpsProductDetailView detail(UUID id) {
+        return detail(id, false);
+    }
+
+    private OpsProductDetailView detail(UUID id, boolean showArchive) {
         ProductRow row = mapper.findProduct(id);
         if (row == null) {
             throw new MallOpsException(Error.NOT_FOUND);
@@ -724,9 +793,13 @@ public class MallCatalogOpsService {
                         row.coverUrl(), MallSaleMode.valueOf(row.saleMode()),
                         row.experienceBadge() == null ? null : MallExperienceBadge.valueOf(row.experienceBadge()),
                         row.sortOrder(), productStatus(row.status()), row.createdAt(), row.updatedAt(),
-                        row.version(), row.ownerOrganizationId(), row.ownerName(), row.deletable()),
+                        row.version(), row.ownerOrganizationId(), row.ownerName(), row.deletable(),
+                        row.brand(), row.model(), MallSelection.sceneList(row.sceneNames()),
+                        showArchive && row.archivedAt() != null, showArchive ? row.archiveReason() : null,
+                        showArchive ? row.archivedAt() : null),
                 mapper.findSellingPoints(id),
-                mapper.findSpecs(id).stream().map(spec -> new OpsSpecView(spec.label(), spec.value())).toList(),
+                mapper.findSpecs(id).stream()
+                        .map(spec -> new OpsSpecView(spec.label(), spec.value(), spec.unit(), spec.comparable())).toList(),
                 mapper.findPackItems(id).stream().map(item -> new OpsPackItemView(item.name(), item.quantity()))
                         .toList(),
                 mapper.findGallery(id),
@@ -868,9 +941,19 @@ public class MallCatalogOpsService {
     }
 
     private void replaceSpecs(UUID productId, List<OpsSpecView> specs, OffsetDateTime at) {
+        // 旧工作台重存原参数时不清空新增的单位和可比较标志。
+        var before = mapper.findSpecs(productId);
         mapper.disableSpecs(productId, at);
         for (int i = 0; i < specs.size(); i++) {
-            mapper.insertSpec(productId, specs.get(i).label(), specs.get(i).value(), (i + 1) * 10, at);
+            OpsSpecView spec = specs.get(i);
+            var prior = before.stream().filter(s -> s.label().equals(spec.label()) && s.value().equals(spec.value()))
+                    .findFirst().orElse(null);
+            String unit = spec.unit();
+            if (unit == null && spec.comparable() == null && prior != null) {
+                unit = prior.unit();
+            }
+            boolean comparable = spec.comparable() != null ? spec.comparable() : prior == null || prior.comparable();
+            mapper.insertSpec(productId, spec.label(), spec.value(), unit, comparable, (i + 1) * 10, at);
         }
     }
 
@@ -903,8 +986,12 @@ public class MallCatalogOpsService {
             if (spec == null) {
                 throw new IllegalArgumentException("spec is invalid");
             }
-            return new OpsSpecView(text(spec.label(), MAX_SPEC_LABEL, "spec label"),
-                    text(spec.value(), MAX_SPEC_VALUE, "spec value"));
+            String unit = optionalText(spec.unit(), 16, "spec unit");
+            String value = text(spec.value(), MAX_SPEC_VALUE, "spec value");
+            if (unit != null && value.endsWith(unit) && value.length() > unit.length()) {
+                value = value.substring(0, value.length() - unit.length()).stripTrailing();
+            }
+            return new OpsSpecView(text(spec.label(), MAX_SPEC_LABEL, "spec label"), value, unit, spec.comparable());
         }).toList();
     }
 
@@ -1191,7 +1278,14 @@ public class MallCatalogOpsService {
     public record ProductDraft(String category, String name, String summary, String coverUrl, String experienceBadge,
                                Integer sortOrder, List<String> sellingPoints, List<OpsSpecView> specs,
                                List<OpsPackItemView> packItems, List<String> gallery,
-                               List<OpsIntroBlockView> introBlocks, Integer version) {
+                               List<OpsIntroBlockView> introBlocks, Integer version, MallSelection.Profile profile) {
+        public ProductDraft(String category, String name, String summary, String coverUrl, String experienceBadge,
+                            Integer sortOrder, List<String> sellingPoints, List<OpsSpecView> specs,
+                            List<OpsPackItemView> packItems, List<String> gallery,
+                            List<OpsIntroBlockView> introBlocks, Integer version) {
+            this(category, name, summary, coverUrl, experienceBadge, sortOrder, sellingPoints, specs, packItems,
+                    gallery, introBlocks, version, null);
+        }
     }
 
     /** 供给。改的时候 skuId、merchantId 不用（建好后不改）。 */

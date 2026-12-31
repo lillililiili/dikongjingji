@@ -2,6 +2,14 @@
 import { onHide, onReachBottom, onShow, onUnload } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
+import { openContentOrAuthorPage } from '@/app-shell/navigation/content-stack-navigation'
+import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
+import type { SocialNotice } from '@/features/content/data/social-api'
+import { buildContentArticleUrl, buildContentVideoUrl } from '@/features/content/navigation/content-routes'
+import { createSocialInbox } from '@/features/message/application/social-inbox'
+import InteractionPanel from '@/features/message/presentation/InteractionPanel.vue'
+import { currentOrDefaultCity } from '@/shared/city/application/current-or-default-city'
+import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import { messageTargetUrl } from '@/app-shell/navigation/message-destination'
 import { useRootTabBadgeStore } from '@/app-shell/state/root-tab-badges'
 import { ACTIVITY_PREVIEW_ENABLED } from '@/features/activity/application/activity-preview'
@@ -39,6 +47,8 @@ const squares: MessageSquare[] = [
 ]
 
 const badgeStore = useRootTabBadgeStore()
+const inbox = createSocialInbox(count => badgeStore.setInteractionUnread(count))
+const city = useCurrentCityStore()
 const state = ref<MessageCenterState>(
   getBookingAuthContext().getAccessToken() ? { kind: 'loading' } : { kind: 'guest' },
 )
@@ -48,7 +58,7 @@ const center = createMessageCenter({
   getAccessToken: () => getBookingAuthContext().getAccessToken(),
   getState: () => state.value,
   setState: (next) => { state.value = next },
-  onUnreadCount: (count) => badgeStore.setMessageUnread(count),
+  onUnreadCount: (count) => badgeStore.setNoticeUnread(count),
   getAccountKey: currentAccount,
   onReadError: () => uni.showToast({ title: '标记已读失败，请重试', icon: 'none' }),
   // Only a build that shows 系统通知 asks for them, with the App's current city; opened before any
@@ -117,6 +127,19 @@ function openMessage(message: MessageItem): void {
   if (url) uni.navigateTo({ url })
 }
 
+async function openInteraction(row: SocialNotice) {
+  const account = currentAccount()
+  if (!account || inbox.state.writing) return
+  try {
+    await inbox.markRead(row.id)
+  } catch {
+    if (currentAccount() === account) uni.showToast({ title: '互动通知未标记已读', icon: 'none' })
+  }
+  if (currentAccount() !== account) return
+  const build = row.kind === 'VIDEO' ? buildContentVideoUrl : buildContentArticleUrl
+  openContentOrAuthorPage(build(row.articleId, row.cityCode || currentOrDefaultCity(city.currentCity)?.code || ''))
+}
+
 async function markSupportRead(token: string): Promise<void> {
   if (!SUPPORT_PREVIEW_ENABLED || !unreadChats.value) return
   // Read all pages before marking anything so changes in sort order cannot skip a chat.
@@ -143,9 +166,12 @@ async function markAllRead(): Promise<void> {
     const results = await Promise.allSettled([
       center.markAllRead(),
       markSupportRead(token),
+      inbox.markRead(),
     ])
     if (token === getBookingAuthContext().getAccessToken() && results.some(result => result.status === 'rejected')) {
       uni.showToast({ title: '部分消息未标记已读，请重试', icon: 'none' })
+    } else if (token === getBookingAuthContext().getAccessToken() && inbox.state.unread) {
+      uni.showToast({ title: '已标记当前互动，请查看更多未读通知', icon: 'none' })
     }
   } finally {
     markingRead.value = false
@@ -165,6 +191,8 @@ onShow(() => {
     state.value = account ? { kind: 'loading' } : { kind: 'guest' }
     badgeStore.setMessageUnread(0)
   }
+  if (CONTENT_PREVIEW_ENABLED && account) void inbox.load(true)
+  else inbox.clear()
   void center.load()
   void loadConversations()
   if (SUPPORT_PREVIEW_ENABLED && account) realtime.start()
@@ -182,6 +210,8 @@ onReachBottom(loadMore)
       :state="state"
       :marking-read="markingRead"
       :unread-chats="unreadChats"
+      :interaction-unread="inbox.state.unread"
+      :has-interactions="!!inbox.state.items.length"
       :conversations="SUPPORT_PREVIEW_ENABLED && currentAccount() ? conversations.items : null"
       :conversation-loading="SUPPORT_PREVIEW_ENABLED && !!currentAccount() && (conversations.status === 'idle' || conversations.status === 'loading')"
       :conversation-error="conversations.status === 'error'"
@@ -195,6 +225,10 @@ onReachBottom(loadMore)
       @load-more="loadMore"
       @open-conversation="openConversation"
       @contact-platform="contactPlatform"
-    />
+    >
+      <template #interactions>
+        <InteractionPanel v-if="CONTENT_PREVIEW_ENABLED" :inbox="inbox.state" @open="openInteraction" @more="inbox.load()" />
+      </template>
+    </MessageCenterPage>
   </view>
 </template>

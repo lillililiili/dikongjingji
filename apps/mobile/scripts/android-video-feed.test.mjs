@@ -7,6 +7,12 @@ import { chromium } from '@playwright/test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 
+// Offline hosts may select an installed Chrome. Otherwise Playwright uses its bundled Chromium.
+function launchBrowser() {
+  const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
+  return chromium.launch(executablePath ? { executablePath } : { channel: process.env.PLAYWRIGHT_CHANNEL || undefined })
+}
+
 const read = path => readFileSync(new URL('../src/' + path, import.meta.url), 'utf8')
 const content = path => read('features/content/' + path)
 const compile = source => ts.transpileModule(source, {
@@ -33,6 +39,8 @@ async function mount(page, platform, start) {
       vue: Vue, '@dcloudio/uni-app': {
         onHide: fn => { window.hidePage = fn }, onShow: fn => { window.showPage = fn },
       },
+      // Keep account presence out of this offline test. The feed owns its hide/show handlers.
+      '@/app-shell/presence/use-presence-video-keepalive': { usePresenceVideoKeepAlive() {} },
     }
     window.plus = { os: { name: platform } }
     window.uni = {}
@@ -92,7 +100,7 @@ async function swipe(page, from, to) {
 }
 
 test('Android feed uses inline frames, with tappable controls and vertical swipes', async t => {
-  const browser = await chromium.launch()
+  const browser = await launchBrowser()
   t.after(() => browser.close())
   for (const [width, height, start] of [[375, 812, 0], [320, 640, 1]]) {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, offline: true })
@@ -131,7 +139,8 @@ test('Android feed uses inline frames, with tappable controls and vertical swipe
     await dragSession.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 130, y: 350 }] })
     await dragSession.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 130, y: 270 }] })
     const midDragTransform = await page.locator('.feed__track').evaluate(el => el.style.transform)
-    assert.match(midDragTransform, /translate3d\(0,\s*-80px,\s*0\)/, 'track must follow finger during touchmove')
+    // Chrome versions serialize a zero translation as either 0 or 0px.
+    assert.match(midDragTransform, /^translate3d\(0(?:px)?,\s*-80px,\s*0(?:px)?\)$/, 'track must follow finger during touchmove')
     await dragSession.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 130, y: 230 }] })
     await dragSession.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await dragSession.detach()
@@ -153,7 +162,7 @@ test('Android feed uses inline frames, with tappable controls and vertical swipe
 })
 
 test('blocked autoplay keeps the play button and a refused tap gives a visible retry', async t => {
-  const browser = await chromium.launch()
+  const browser = await launchBrowser()
   t.after(() => browser.close())
   const page = await browser.newPage({ offline: true, hasTouch: true })
   page.setDefaultTimeout(5000)
@@ -170,7 +179,7 @@ test('blocked autoplay keeps the play button and a refused tap gives a visible r
 })
 
 test('the iOS branch still selects the uni-app video component', async t => {
-  const browser = await chromium.launch()
+  const browser = await launchBrowser()
   t.after(() => browser.close())
   const page = await browser.newPage({ offline: true })
   await mount(page, 'iOS', 0)

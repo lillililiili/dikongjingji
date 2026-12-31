@@ -7,6 +7,7 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsPorts;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsService;
 import com.lowaltitude.inspection.content.infrastructure.ContentWordListFilter;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentNewsMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentProfileMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentVideoMapper;
@@ -34,8 +35,8 @@ public class ContentApplicationConfiguration {
     }
 
     @Bean
-    ContentReadService contentReadService(ContentMapper mapper, KnowledgeMapper knowledge) {
-        return new ContentReadService(mapper, knowledge, Clock.systemUTC());
+    ContentReadService contentReadService(ContentMapper mapper, KnowledgeMapper knowledge, ContentNewsMapper news) {
+        return new ContentReadService(mapper, knowledge, news, Clock.systemUTC());
     }
 
     @Bean
@@ -92,11 +93,12 @@ public class ContentApplicationConfiguration {
     @Bean
     ContentOpsService contentOpsService(
             ContentOpsMapper opsMapper,
+            ContentNewsMapper news,
             ContentMapper contentMapper,
             ContentOpsPorts.Organizations organizations,
             ContentOpsPorts.Cities cities,
             ContentOpsPorts.ReferenceTargets targets
     ) {
-        return new ContentOpsService(opsMapper, contentMapper, organizations, cities, targets);
+        return new ContentOpsService(opsMapper, contentMapper, news, organizations, cities, targets);
     }
 }

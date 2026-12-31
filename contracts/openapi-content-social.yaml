@@ -1,0 +1,449 @@
+openapi: "3.1.0"
+info:
+  title: 作品互动与图文评论治理
+  version: "1.0.0"
+  description: 个人关注、评论、屏蔽和通知以当前登录账号为准。原有机构关注和视频评论继续使用原接口。
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/content/social/stats:
+    get:
+      operationId: contentStats
+      description: 按当前城市批量读取可见作品的互动与当前账号屏蔽状态。无权限的作品省略。
+      security: [{}, {bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/City" }
+        - { $ref: "#/components/parameters/Ids" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Totals" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/content/social/author:
+    get:
+      operationId: contentAuthor
+      description: 以当前城市可见的一篇个人作品为入口。随机公开身份与账号、昵称分离。作品每页 18 条。
+      security: [{}, {bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/City" }
+        - { $ref: "#/components/parameters/Article" }
+        - { $ref: "#/components/parameters/Page" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Author" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/content/social/follow:
+    post:
+      operationId: followAuthor
+      description: 按入口作品的个人作者设置关注。禁止关注自己，机构使用原机构关注接口。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Follow" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Author" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/content/social/hide:
+    post:
+      operationId: hideContent
+      description: 个人屏蔽或恢复作品，仅改变当前账号。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Hide" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Hidden" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/content/social/comments:
+    get:
+      operationId: contentArticleComments
+      description: 图文评论每页 20 条。屏蔽或关闭评论后返回空列表和 enabled=false。
+      security: [{}, {bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/City" }
+        - { $ref: "#/components/parameters/Article" }
+        - { $ref: "#/components/parameters/Page" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Comments" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: postContentArticleComment
+      description: 评论或回复。key 对每个账号幂等，重复内容变更返回 409，每分钟最多 3 条。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Post" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Comment" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /api/v1/content/social/reaction:
+    post:
+      operationId: setArticleCommentLike
+      description: 设置可见评论的点赞状态。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Like" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Reaction" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/content/social/report:
+    post:
+      operationId: reportWorkOrArticleComment
+      description: 缺省 commentId 表示举报作品。视频评论仍使用原客服举报入口。每人每目标限一条。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Report" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReportReceipt" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/content/social/notifications:
+    get:
+      operationId: socialNotifications
+      description: 仅返回当前人的有效作品互动，按消息时间倒序，跨城市携带原城市。
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Inbox" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/content/social/read:
+    post:
+      operationId: readSocialNotifications
+      description: 仅确认已加载的消息编号，包含其他人或失效事件的请求整批拒绝。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Read" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Unread" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/ops/content/social/moderation:
+    get:
+      operationId: opsContentInteractions
+      description: 仅平台运营处置图文评论及作品举报，未归档举报优先。
+      parameters:
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/OpsSize" }
+        - { name: tab, in: query, schema: { type: string, enum: [pending, comments, closed] } }
+        - { name: keyword, in: query, schema: { type: string, maxLength: 80 } }
+        - { name: subject, in: query, schema: { type: string, enum: [visible, hidden, comment, work] } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Queue" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/ops/content/social/moderate:
+    post:
+      operationId: opsProcessContentInteraction
+      description: 仅平台运营。开关评论传 threadVersion，其他动作传 version。归档不改变内容可见性，操作写入审计。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Action" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Processed" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  responses:
+    Error:
+      description: 参数错误、未登录、无权限、目标失效、幂等键冲突或发送过快。错误格式与内容接口一致。
+      content:
+        application/json:
+          schema: { type: object }
+  parameters:
+    City: { name: cityCode, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 16 } }
+    Article: { name: articleId, in: query, required: true, schema: { type: string, format: uuid } }
+    Ids:
+      name: ids
+      in: query
+      required: true
+      style: form
+      explode: false
+      schema: { type: array, minItems: 1, maxItems: 100, items: { type: string, format: uuid } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    Size: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+    OpsSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+  schemas:
+    Reason: { type: string, enum: [AD_SPAM, ABUSE, ILLEGAL, OTHER] }
+    Target:
+      type: object
+      required: [articleId, cityCode]
+      properties:
+        articleId: { type: string, format: uuid }
+        cityCode: { type: string, minLength: 1, maxLength: 16 }
+    Follow:
+      allOf:
+        - { $ref: "#/components/schemas/Target" }
+        - { type: object, required: [following], properties: { following: { type: boolean } } }
+    Hidden:
+      type: object
+      required: [hidden]
+      properties:
+        hidden: { type: boolean }
+    Hide:
+      allOf:
+        - { $ref: "#/components/schemas/Target" }
+        - { $ref: "#/components/schemas/Hidden" }
+    Like:
+      allOf:
+        - { $ref: "#/components/schemas/Target" }
+        - type: object
+          required: [commentId, liked]
+          properties:
+            commentId: { type: string, format: uuid }
+            liked: { type: boolean }
+    Post:
+      allOf:
+        - { $ref: "#/components/schemas/Target" }
+        - type: object
+          required: [text, key]
+          properties:
+            text: { type: string, minLength: 1, maxLength: 300 }
+            parentId: { type: [string, "null"], format: uuid }
+            key: { type: string, format: uuid }
+    ReportReceipt:
+      type: object
+      required: [reason]
+      properties:
+        reason: { $ref: "#/components/schemas/Reason" }
+    Report:
+      allOf:
+        - { $ref: "#/components/schemas/Target" }
+        - { $ref: "#/components/schemas/ReportReceipt" }
+        - { type: object, properties: { commentId: { type: [string, "null"], format: uuid } } }
+    Read:
+      type: object
+      required: [ids]
+      properties:
+        ids: { type: array, minItems: 1, maxItems: 100, items: { type: string, format: uuid } }
+    Action:
+      type: object
+      required: [id, action, version]
+      properties:
+        id: { type: string, pattern: "^[cr]:[a-f0-9-]{36}$" }
+        action: { type: string, enum: [hide, restore, close, disable-comments, enable-comments] }
+        version: { type: integer, minimum: 0 }
+    Processed:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean, const: true }
+    Unread:
+      type: object
+      required: [unread]
+      properties:
+        unread: { type: integer, minimum: 0 }
+    Totals:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/Stats" }
+    Stats:
+      type: object
+      required: [likes, readers, comments, hidden, mine, following]
+      properties:
+        likes: { type: integer, minimum: 0 }
+        readers: { type: integer, minimum: 0 }
+        comments: { type: integer, minimum: 0 }
+        hidden: { type: boolean }
+        authorId: { type: [string, "null"], format: uuid }
+        mine: { type: boolean }
+        following: { type: boolean }
+    Work:
+      type: object
+      required: [articleId, kind, title, publishedAt, likes]
+      properties:
+        articleId: { type: string, format: uuid }
+        kind: { type: string, enum: [KNOWLEDGE, VIDEO] }
+        title: { type: string }
+        coverUrl: { type: [string, "null"] }
+        cityCode: { type: [string, "null"] }
+        publishedAt: { type: string, format: date-time }
+        likes: { type: integer, minimum: 0 }
+    Author:
+      type: object
+      required: [authorId, authorName, mine, following, fans, follows, likes, items, total, hasMore]
+      properties:
+        authorId: { type: string, format: uuid }
+        authorName: { type: string }
+        avatarUrl: { type: [string, "null"] }
+        bio: { type: [string, "null"] }
+        mine: { type: boolean }
+        following: { type: boolean }
+        fans: { type: integer, minimum: 0 }
+        follows: { type: integer, minimum: 0 }
+        likes: { type: integer, minimum: 0 }
+        items: { type: array, items: { $ref: "#/components/schemas/Work" } }
+        total: { type: integer, minimum: 0 }
+        hasMore: { type: boolean }
+    Comment:
+      type: object
+      required: [commentId, articleId, authorName, mine, byAuthor, text, createdAt, liked, likeCount]
+      properties:
+        commentId: { type: string, format: uuid }
+        articleId: { type: string, format: uuid }
+        authorName: { type: string }
+        avatarUrl: { type: [string, "null"] }
+        mine: { type: boolean }
+        byAuthor: { type: boolean }
+        text: { type: string }
+        createdAt: { type: string, format: date-time }
+        parentId: { type: [string, "null"], format: uuid }
+        replyTo: { type: [string, "null"] }
+        liked: { type: boolean }
+        likeCount: { type: integer, minimum: 0 }
+    Comments:
+      type: object
+      required: [items, total, hasMore, enabled]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Comment" } }
+        total: { type: integer, minimum: 0 }
+        hasMore: { type: boolean }
+        enabled: { type: boolean }
+    Reaction:
+      type: object
+      required: [liked, likeCount]
+      properties:
+        liked: { type: boolean }
+        likeCount: { type: integer, minimum: 0 }
+    Notice:
+      type: object
+      required: [id, title, body, createdAt, read, articleId, kind]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+        read: { type: boolean }
+        articleId: { type: string, format: uuid }
+        kind: { type: string, enum: [KNOWLEDGE, VIDEO] }
+        cityCode: { type: [string, "null"] }
+    Inbox:
+      type: object
+      required: [items, total, unread, hasMore]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Notice" } }
+        total: { type: integer, minimum: 0 }
+        unread: { type: integer, minimum: 0 }
+        hasMore: { type: boolean }
+    Entry:
+      type: object
+      required: [id, type, articleId, kind, authorKind, title, createdAt, hidden, closed, version, enabled, threadVersion]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [COMMENT, REPORT] }
+        authorKind: { type: string, enum: [USER, MERCHANT, PROVIDER, PLATFORM] }
+        articleId: { type: string, format: uuid }
+        kind: { type: string, enum: [KNOWLEDGE, VIDEO] }
+        title: { type: string }
+        commentId: { type: [string, "null"], format: uuid }
+        body: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+        hidden: { type: boolean }
+        closed: { type: boolean }
+        reason: { type: [string, "null"], enum: [AD_SPAM, ABUSE, ILLEGAL, OTHER, null] }
+        version: { type: integer, minimum: 0 }
+        enabled: { type: boolean }
+        threadVersion: { type: integer, minimum: 0 }
+    Queue:
+      type: object
+      required: [items, total, pendingCount, hasMore]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Entry" } }
+        total: { type: integer, minimum: 0 }
+        pendingCount: { type: integer, minimum: 0 }
+        hasMore: { type: boolean }

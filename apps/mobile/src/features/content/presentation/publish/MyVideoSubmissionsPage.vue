@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBackPress } from '@dcloudio/uni-app'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import CreatorHeader from './CreatorHeader.vue'
+import PendingKnowledgePreview from './PendingKnowledgePreview.vue'
 import { SUBMISSION_STATUS_LABEL, SUBMISSION_STATUS_TONE, submissionNote, videoSubmissionLabel } from '../../application/video-publish'
-import type { KnowledgeSubmission, knowledgeSubmissionApi } from '../../data/knowledge-submission-api'
+import type { KnowledgeSubmission, SavedDraft, knowledgeSubmissionApi } from '../../data/knowledge-submission-api'
 import type { VideoSubmission, VideoSubmissionApi } from '../../data/video-submission-api'
 import type { UserProfile } from '../../data/profile-api'
 
@@ -24,14 +26,18 @@ const props = defineProps<{
 const emit = defineEmits<{
   back: []
   editProfile: []
+  edit: [mode: 'draftId' | 'revise', id: string]
   publish: [knowledge: boolean]
   openArticle: [articleId: string, cityCode: string]
   openVideo: [videoId: string, cityCode: string]
 }>()
 
 const items = ref<Submission[]>([])
+const drafts = ref<SavedDraft[]>([])
+const draftsFailed = ref(false)
 const failedAvatar = ref('')
 const knowledge = ref(props.initialKnowledge)
+const pending = ref<KnowledgeSubmission['preview']>(null)
 let revision = 0
 const page = ref(0)
 const hasMore = ref(true)
@@ -45,6 +51,7 @@ let checks = 0
 
 function pause(): void {
   visible = false
+  pending.value = null
   revision++
   clearTimeout(timer)
 }
@@ -82,8 +89,15 @@ async function load(reset = false): Promise<void> {
   try {
     const next = reset ? 1 : page.value + 1
     const api = knowledge.value ? props.knowledgeApi : props.api
-    const result = await api.mine(next, PAGE_SIZE, props.accessToken)
+    const [result, saved] = await Promise.all([
+      api.mine(next, PAGE_SIZE, props.accessToken),
+      knowledge.value && reset ? props.knowledgeApi.drafts(props.accessToken).catch(() => null) : [],
+    ])
     if (request !== revision) return
+    if (reset) {
+      draftsFailed.value = saved === null
+      if (saved !== null) drafts.value = saved
+    }
     items.value = reset ? result.items : [...items.value, ...result.items]
     page.value = next
     hasMore.value = result.hasMore
@@ -107,21 +121,67 @@ function switchType(next: boolean): void {
 }
 
 function note(item: Submission): string {
-  if ('articleId' in item) return item.status === 'REMOVED' ? '平台已下线这篇知识' : submissionNote(item.status, item.rejectReason)
+  if ('articleId' in item) {
+    if (item.status === 'REMOVED') {
+      const reason = item.rejectReason?.trim()
+      return reason ? '下线原因：' + reason : '平台已下线这篇资讯'
+    }
+    if (item.status === 'PENDING' && item.preview) return '审核通过后公开'
+    return submissionNote(item.status, item.rejectReason)
+  }
   return submissionNote(item.status, item.rejectReason, item.reviewMode ?? 'MANUAL')
 }
 
 function open(item: Submission): void {
+  if ('articleId' in item && item.status === 'PENDING') {
+    pending.value = item.preview
+    return
+  }
   if (item.status !== 'APPROVED') return
   if ('articleId' in item) {
     if (item.articleId) emit('openArticle', item.articleId, item.cityCode)
   } else if (item.videoId) emit('openVideo', item.videoId, item.cityCode)
 }
 
+function closePreview(): boolean {
+  if (!pending.value) return false
+  pending.value = null
+  return true
+}
+
+onBackPress(() => closePreview())
+
+watch(() => props.accessToken, () => {
+  pending.value = null
+  drafts.value = []
+  if (!knowledge.value) return
+  items.value = []
+  if (visible) void load(true)
+})
+
+function discard(saved: SavedDraft): void {
+  uni.showModal({
+    title: '删除草稿？',
+    content: '删除后无法恢复。',
+    confirmText: '删除',
+    success: async ({ confirm }) => {
+      if (!confirm) return
+      try {
+        await props.knowledgeApi.discard(saved.id, saved.revision, props.accessToken)
+        drafts.value = drafts.value.filter(it => it.id !== saved.id)
+        uni.showToast({ title: '草稿已删除', icon: 'none' })
+      } catch {
+        uni.showToast({ title: '删除失败，请刷新后重试', icon: 'none' })
+      }
+      if (knowledge.value) void load(true)
+    },
+  })
+}
+
 function remove(item: Submission): void {
   const isArticle = 'articleId' in item
   uni.showModal({
-    title: isArticle ? '删除这篇知识？' : '删除这条视频？',
+    title: isArticle ? '删除这篇资讯？' : '删除这条视频？',
     content: item.status === 'APPROVED' ? '删除后发现页里也看不到了。' : '删除后就找不回来了。',
     confirmText: '删除',
     success: async ({ confirm }) => {
@@ -154,6 +214,7 @@ function day(iso: string): string {
 
 function refresh(nextKnowledge?: boolean): Promise<void> {
   visible = true
+  pending.value = null
   if (typeof nextKnowledge === 'boolean' && nextKnowledge !== knowledge.value) {
     knowledge.value = nextKnowledge
     items.value = []
@@ -169,9 +230,9 @@ onBeforeUnmount(pause)
 </script>
 
 <template>
-  <view class="mine" data-testid="my-videos">
+  <view class="mine" data-testid="my-videos" :aria-hidden="pending ? true : undefined" :inert="pending ? true : undefined">
     <CreatorHeader title="我的发布" test-id="my-videos" @back="emit('back')">
-      <button role="button" v-if="items.length" class="mine__create" :aria-label="knowledge ? '写知识' : '发布视频'"
+      <button role="button" v-if="items.length || (knowledge && drafts.length)" class="mine__create" :aria-label="knowledge ? '资讯投稿' : '发布视频'"
               data-testid="mine-create" @click="emit('publish', knowledge)">
         <LineIcon name="plus" :size="21" color="#fff" :stroke-width="2.4" />
       </button>
@@ -188,12 +249,12 @@ onBeforeUnmount(pause)
         </button>
         <view class="mine__tabs">
           <button role="button" :class="{ active: !knowledge }" :aria-pressed="!knowledge" data-testid="mine-video" @click="switchType(false)">视频</button>
-          <button role="button" :class="{ active: knowledge }" :aria-pressed="knowledge" data-testid="mine-knowledge" @click="switchType(true)">知识</button>
+          <button role="button" :class="{ active: knowledge }" :aria-pressed="knowledge" data-testid="mine-knowledge" @click="switchType(true)">资讯</button>
         </view>
       </template>
     </CreatorHeader>
 
-    <view v-if="!loading && !failed && !items.length" class="mine__empty" data-testid="my-videos-empty">
+    <view v-if="!loading && !failed && !items.length && !(knowledge && (drafts.length || draftsFailed))" class="mine__empty" data-testid="my-videos-empty">
       <view class="mine__art" aria-hidden="true">
         <image src="/static/images/creator/empty.svg" mode="aspectFit" />
         <view class="mine__badge">
@@ -201,17 +262,39 @@ onBeforeUnmount(pause)
           <LineIcon v-else name="play" fill="#fff" color="#fff" :size="30" />
         </view>
       </view>
-      <text class="mine__heading">{{ knowledge ? '还没发过知识' : '还没发过视频' }}</text>
+      <text class="mine__heading">{{ knowledge ? '还没发过资讯' : '还没发过视频' }}</text>
       <text class="mine__intro">{{ knowledge ? '把你的经验和实用技巧分享给大家' : '记录一次飞行，或分享机器人的新玩法' }}</text>
       <button role="button" class="mine__go" data-testid="mine-create" @click="emit('publish', knowledge)">
         <LineIcon :name="knowledge ? 'edit' : 'plus'" :stroke-width="2" :size="20" color="#fff" />
-        {{ knowledge ? '写知识' : '发布视频' }}
+        {{ knowledge ? '资讯投稿' : '发布视频' }}
       </button>
     </view>
 
     <view v-else class="mine__list">
+      <template v-if="knowledge">
+        <button v-if="draftsFailed" class="mine__more" @click="load(true)">草稿读取失败，点此重试</button>
+        <view v-for="saved in drafts" :key="saved.id" class="mine__item">
+          <button class="mine__work" :data-testid="'knowledge-edit-' + saved.id" @click="emit('edit', 'draftId', saved.id)">
+            <view class="mine__thumb"><LineIcon name="edit" color="#ef7227" :size="28" /></view>
+            <view class="mine__text">
+              <text class="mine__title">{{ saved.draft.title || '未命名资讯' }}</text>
+              <view class="mine__meta">
+                <text class="mine__status mine__status--muted">草稿</text>
+                <text>{{ day(saved.updatedAt) }} 保存</text>
+              </view>
+              <text class="mine__revise">继续编辑</text>
+            </view>
+          </button>
+          <button class="mine__delete" :data-testid="'knowledge-discard-' + saved.id"
+                  :aria-label="'删除草稿' + (saved.draft.title || '')" @click="discard(saved)">
+            <LineIcon d="M3.5 6h17M9 6V3h6v3m3.5 0-.8 13a2 2 0 0 1-2 2H8.3a2 2 0 0 1-2-2L5.5 6M10 10v7m4-7v7" :size="19" color="#71757f" />
+          </button>
+        </view>
+      </template>
       <view v-for="item in items" :key="item.submissionId" class="mine__item" :data-testid="'my-videos-item-' + item.submissionId">
-        <button role="button" class="mine__work" :disabled="item.status !== 'APPROVED'" @click="open(item)">
+        <button role="button" class="mine__work"
+                :disabled="item.status !== 'APPROVED' && !(knowledge && item.status === 'REJECTED') && !('preview' in item && item.preview)"
+                @click="knowledge && item.status === 'REJECTED' ? emit('edit', 'revise', item.submissionId) : open(item)">
           <view class="mine__thumb">
             <LineIcon :name="knowledge ? 'doc' : 'play'" :size="30" :stroke-width="1.6" color="#ee803b" />
             <!-- The public cover endpoint only serves approved submissions. -->
@@ -229,6 +312,8 @@ onBeforeUnmount(pause)
             <text :class="['mine__note', { 'mine__note--bad': item.status === 'REJECTED' }]">
               {{ note(item) }}
             </text>
+            <text v-if="knowledge && item.status === 'REJECTED'" class="mine__revise">修改后重新投稿</text>
+            <text v-if="'preview' in item && item.preview" class="mine__revise">查看投稿</text>
           </view>
         </button>
         <button role="button" class="mine__delete" :data-testid="'my-videos-delete-' + item.submissionId"
@@ -245,6 +330,7 @@ onBeforeUnmount(pause)
       <button v-else-if="canRefreshReview" class="mine__more" @click="load(true)">刷新审核状态</button>
     </view>
   </view>
+  <PendingKnowledgePreview v-if="pending" :draft="pending" @back="closePreview" />
 </template>
 
 <style scoped>
@@ -390,6 +476,7 @@ button.mine__profile {
 .mine__status--bad { color: #bd351b; background: #ffefed; }
 .mine__status--muted { color: #5b6475; background: #f1f2f4; }
 .mine__note { color: #71747d; font-size: 13px; line-height: 1.5; white-space: normal; word-break: break-all; }
+.mine__revise { color: #be4b00; font-size: 14px; font-weight: 600; }
 .mine__note--bad { color: #b6361f; }
 .mine__more { display: block; padding: 24px 0; color: #71747d; font-size: 14px; text-align: center; }
 </style>

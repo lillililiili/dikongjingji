@@ -23,11 +23,11 @@ const resultList = ref<HTMLUListElement>()
 const searchBox = ref<InputInstance>()
 // Alias only existing entries in the current role's menu. Never add a route based on a keyword.
 const aliases: Record<string, string[]> = {
-  '/content/features': ['首页推荐', '固定首图', '首页首图'],
-  '/home-carousel': ['首页轮播', '轮播管理', '轮播草稿'],
+  '/home-carousel': ['首页轮播', '轮播管理', '轮播草稿', '推荐页管理', '首页推荐', '固定首图', '首页首图', '置顶', '取消置顶'],
   '/catalog/products': ['本地好物', '商品与课程'],
-  '/content': ['行业聚焦', '资讯', '发现内容', '发布视频'],
+  '/content': ['知识与视频', '行业聚焦', '资讯', '发现内容', '发布视频'],
   '/feedback': ['用户反馈'],
+  '/societies': ['会员服务', '学会领导', '理事单位', '会员单位', '个人会员'],
   '/activities': ['赛事研学', '场馆与活动'],
   '/venues': ['体验场馆', '场馆与活动'],
   '/pro-services': ['专业服务', '巡检与服务'],

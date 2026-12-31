@@ -14,27 +14,18 @@ import org.apache.ibatis.annotations.Select;
 public interface ContentPublisherMapper {
 
     String PUBLISHED = """
-            FROM content_article c
-            WHERE c.author_org_id = #{organizationId}
-              AND c.status = 'PUBLISHED'
-              AND c.published_at <= #{now}
-              AND (c.city_code IS NULL OR c.city_code = #{cityCode})
-              AND NOT EXISTS (
-                  SELECT 1
-                  FROM identity_organization suspended
-                  WHERE suspended.id = c.author_org_id
-                    AND suspended.listing_suspended
-              )
-            """;
+            FROM content_article a
+            WHERE a.author_org_id = #{organizationId} AND
+            """ + ContentMapper.VISIBLE;
 
     @Select("SELECT count(*) " + PUBLISHED)
     long countPublished(@Param("organizationId") UUID organizationId, @Param("cityCode") String cityCode,
                         @Param("now") Instant now);
 
     @Select("""
-            SELECT c.id article_id, c.kind, c.title, c.cover_url, c.sponsored, c.sample, c.published_at
+            SELECT a.id article_id, a.kind, a.title, a.cover_url, a.sponsored, a.sample, a.published_at
             """ + PUBLISHED + """
-            ORDER BY c.published_at DESC, c.id DESC
+            ORDER BY a.published_at DESC, a.id DESC
             LIMIT #{limit}
             """)
     List<PublishedRow> findPublished(@Param("organizationId") UUID organizationId, @Param("cityCode") String cityCode,

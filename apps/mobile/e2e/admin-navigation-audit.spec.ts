@@ -70,11 +70,11 @@ test('运营端新建表单、已有资源详情与页签', async ({ page }) => 
   const forms = ['/activities/new', '/venues/new', '/pro-services/new', '/inspection-services/new',
     '/content/articles/new', '/content/videos/new', '/venues/online-experiences']
   const details = [
-    ['/activities', 'select id from activity'], ['/venues', 'select id from venue'],
+    ['/activities', 'select id from activity'], ['/venues', "select id from venue where status <> 'DELETED'"],
     ['/pro-services', 'select id from pro_service'], ['/inspection-services', 'select id from inspection_service'],
-    ['/courses', 'select id from course'], ['/catalog/products', 'select id from mall_product'],
-    ['/content/articles', "select id from content_article where kind <> 'VIDEO'"],
-    ['/content/videos', "select id from content_article where kind = 'VIDEO'"],
+    ['/courses', 'select id from course where deleted_at is null'], ['/catalog/products', "select id from mall_product where status <> 'DELETED'"],
+    ['/content/articles', "select id from content_article where deleted_at is null and kind <> 'VIDEO'"],
+    ['/content/videos', "select id from content_article where deleted_at is null and kind = 'VIDEO'"],
     ['/organizations', 'select id from identity_organization'],
     ['/merchant-profiles', 'select id from mall_merchant_profile_submission'],
     ['/lookup/users', "select id from identity_user where login_name='dev-customer'"],

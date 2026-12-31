@@ -3,6 +3,8 @@ import type { PublicApiHttpClient } from '@/shared/http/public-api-request'
 
 import type {
   MallCategory,
+  MallSelection,
+  MallFacets,
   MallExperienceBadge,
   MallGiftCourse,
   MallImage,
@@ -25,7 +27,8 @@ interface MediaAssetDto {
   alt: string
 }
 
-export interface ProductCardDto {
+export interface ProductCardDto extends MallSelection {
+  specs?: MallSpec[]
   productId: string
   category: MallCategory
   name: string
@@ -37,6 +40,7 @@ export interface ProductCardDto {
 }
 
 export interface ProductPageDto {
+  facets?: Omit<MallFacets, 'sceneCovers'> & { sceneCovers?: Record<string, MediaAssetDto> } | null
   page: number
   size: number
   total: number
@@ -44,7 +48,7 @@ export interface ProductPageDto {
   items: ProductCardDto[]
 }
 
-interface ProductDetailDto {
+interface ProductDetailDto extends MallSelection {
   productId: string
   category: MallCategory
   name: string
@@ -120,8 +124,21 @@ function toStock(value: number | null | undefined): number | null {
 }
 
 // Also used by the home recommend block, which receives the same card shape.
+function toFacets(raw: NonNullable<ProductPageDto['facets']>): MallFacets {
+  const sceneCovers: Record<string, MallImage> = {}
+  for (const [name, asset] of Object.entries(raw.sceneCovers ?? {})) {
+    const cover = toImage(asset)
+    if (cover) sceneCovers[name] = cover
+  }
+  return { ...raw, sceneCovers }
+}
+
 export function toMallProductCard(item: ProductCardDto): MallProductCard {
   return {
+    brand: item.brand,
+    model: item.model,
+    scenes: item.scenes,
+    specs: item.specs,
     productId: item.productId,
     category: item.category,
     name: item.name,
@@ -161,6 +178,12 @@ export function createMallApi(http: PublicApiHttpClient): MallApi {
           category: query.category,
           merchantId: query.merchantId?.trim() || null,
           keyword: query.keyword?.trim() || null,
+          includeFacets: query.includeFacets ? 'true' : null,
+          scene: query.filters?.scene || null,
+          brand: query.filters?.brand || null,
+          fulfilledFrom: query.filters?.fulfilledFrom || null,
+          parameter: query.filters?.value && query.filters.parameter || null,
+          value: query.filters?.parameter && query.filters.value || null,
           saleModes: query.filters?.saleModes ?? [],
           experienceBadges: query.filters?.experienceBadges ?? [],
           merchantKinds: query.filters?.merchantKinds ?? [],
@@ -173,6 +196,7 @@ export function createMallApi(http: PublicApiHttpClient): MallApi {
         })}`,
       })
       return {
+        ...(dto.facets ? { facets: toFacets(dto.facets) } : {}),
         hasMore: dto.hasMore,
         total: dto.total,
         items: dto.items.map(toMallProductCard),
@@ -185,6 +209,9 @@ export function createMallApi(http: PublicApiHttpClient): MallApi {
         url: `/api/v1/mall/products/${encodeURIComponent(productId)}?${toQueryString({ cityCode })}`,
       })
       return {
+        brand: dto.brand,
+        model: dto.model,
+        scenes: dto.scenes,
         productId: dto.productId,
         category: dto.category,
         name: dto.name,
@@ -220,7 +247,7 @@ export function createMallApi(http: PublicApiHttpClient): MallApi {
           invoiceIssuer: offer.invoiceIssuer?.trim() || null,
           aftersaleParty: offer.aftersaleParty?.trim() || null,
         })),
-        specs: dto.specs.map((spec) => ({ label: spec.label, value: spec.value })),
+        specs: dto.specs.map(spec => ({ ...spec })),
         packItems: dto.packItems.map((item) => ({ name: item.name, quantity: item.quantity })),
         sellingPoints: (dto.sellingPoints ?? []).map((point) => point.trim()).filter((point) => point !== ''),
         skus: (dto.skus ?? []).map((sku) => ({ skuId: sku.skuId, name: sku.name })),

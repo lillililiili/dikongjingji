@@ -119,7 +119,9 @@ public class SecurityConfiguration {
                                 "/api/v1/platform/agreements/*").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/activities",
-                                "/api/v1/activities/*").permitAll()
+                                "/api/v1/activities/*",
+                        "/api/v1/contests/event", "/api/v1/contest-files/*",
+                        "/api/v1/societies", "/api/v1/societies/*").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/experiences",
                                 // S5-4：一个体验项目的模板和试用时长，公开只读；体验记录走下面的 authenticated()。
@@ -160,6 +162,9 @@ public class SecurityConfiguration {
                                 "/api/v1/content/feed",
                                 "/api/v1/content/articles/*",
                                 "/api/v1/content/articles/*/engagement",
+                                "/api/v1/content/social/stats",
+                                "/api/v1/content/social/author",
+                                "/api/v1/content/social/comments",
                                 // R6-3 相关内容：提到某个对象的图文，公开只读。
                                 "/api/v1/content/related",
                                 // 1.2.0 视频详情、视频流和评论列表：不登录也能看；带了令牌就按登录的人给“我点过赞”等。

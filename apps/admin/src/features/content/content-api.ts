@@ -2,7 +2,15 @@ import type { ApiClient } from '@/core/http/api-client'
 import type { PublishStatus } from '@/core/ops/ops-common'
 import type { Page } from '@/core/ui/use-paged-list'
 
-// 契约 contracts/openapi-ops-content.yaml 2.0.0：运营端“发现内容”（知识、视频）。
+import type { NewsCategory } from '../../../../shared/news'
+
+// 契约 contracts/openapi-ops-content.yaml 2.1.0。
+export interface NewsSettings {
+  category: NewsCategory | null
+  source: string | null
+  headline: boolean
+  expiresAt: string | null
+}
 
 // 读取旧数据时兼容 CASE，新建和编辑统一提交 KNOWLEDGE。
 export type ArticleKind = 'CASE' | 'KNOWLEDGE'
@@ -43,6 +51,7 @@ export interface OpsRef {
 }
 
 export interface OpsArticle {
+  news?: NewsSettings
   articleId: string
   kind: ArticleKind
   title: string
@@ -110,6 +119,7 @@ export interface BlockRequest {
 }
 
 export interface ArticleRequest {
+  news?: NewsSettings
   kind: 'KNOWLEDGE'
   title: string
   authorKind: AuthorKind

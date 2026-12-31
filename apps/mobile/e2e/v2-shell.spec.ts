@@ -6,7 +6,7 @@ test.describe('V2 首页与公共导航', () => {
     await page.route('https://mproperty.picc.com.cn/**', route => route.fulfill({ contentType: 'text/html', body: '<main>保险服务</main>' }))
     await page.goto('/#/pages/home/index')
     const shortcuts = page.locator('[data-testid^="shortcut-"]')
-    await expect(shortcuts).toHaveText(['选无人机', '租设备', '发布需求', '保险服务', '机器人', '配件耗材', '在线课程', '看视频'])
+    await expect(shortcuts).toHaveText(['选无人机', '租设备', '发布需求', '保险服务', '机器人', '配件耗材', '在线课程', '会员服务'])
     await shortcuts.nth(3).click()
     const frame = page.locator('iframe[title="保险服务"]')
     await expect(frame).toHaveAttribute('src', target)
@@ -41,7 +41,9 @@ test.describe('V2 首页与公共导航', () => {
 
   test('视频与更多资讯打开对应频道，返回后用户可继续切换', async ({ page }) => {
     await page.goto('/#/pages/home/index')
-    await page.getByTestId('shortcut-screenPlay').click()
+    await page.getByTestId('root-tab-discover').click()
+    await page.getByTestId('discover-channel-video').click()
+    await page.getByTestId('video-feed-back').click()
     await expect(page.getByTestId('content-discover')).toHaveAttribute('data-channel', 'VIDEO')
     await page.getByTestId('root-tab-home').click()
     await page.getByTestId('home-news-more').click()

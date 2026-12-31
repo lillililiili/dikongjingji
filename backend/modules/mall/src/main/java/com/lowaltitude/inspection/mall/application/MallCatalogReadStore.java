@@ -20,6 +20,14 @@ interface MallCatalogReadStore {
                                          List<UUID> viewed, List<UUID> searched,
                                          List<UUID> engaged, List<UUID> skipped, int limit, int offset);
 
+    default List<MallSelection.CardRow> selectionCards(List<UUID> ids) {
+        return List.of();
+    }
+
+    default List<MallSelection.FacetRow> facets(MallProductCriteria criteria) {
+        return List.of();
+    }
+
     Optional<ProductRow> findProduct(UUID productId);
 
     List<OfferRow> findOffers(UUID productId, String cityCode);

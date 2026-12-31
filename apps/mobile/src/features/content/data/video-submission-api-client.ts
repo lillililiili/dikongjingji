@@ -16,7 +16,7 @@ function parseError(raw: unknown, status: number): ApiRequestError {
   )
 }
 
-const uploader: MediaUploader = async (input) => {
+export const uploader: MediaUploader = async (input) => {
   const url = await resolvePublicApiUrl(input.url)
   return new Promise((resolve, reject) => {
     const task = uni.uploadFile({

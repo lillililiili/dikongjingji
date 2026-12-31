@@ -33,7 +33,7 @@ export const PLATFORM_SERVICE_CHANNEL_CONTENT: Record<PlatformProServiceChannel,
   AERIAL: {
     code: 'AERIAL',
     serviceType: 'AERIAL',
-    searchPlaceholder: '搜索航拍服务、场景或关键词',
+    searchPlaceholder: '搜索无人机航拍服务或场景',
     processSteps: REQUEST_FLOW,
   },
   SURVEY: {

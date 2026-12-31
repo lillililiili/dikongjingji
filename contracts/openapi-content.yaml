@@ -1,8 +1,9 @@
 openapi: "3.1.0"
 info:
   title: "Content API"
-  version: "2.4.0"
+  version: "2.5.0"
   description: |-
+    2.5.0 增加资讯分类、来源、点赞量、行业聚焦与关联商品视频。到期稿件按不可见处理。旧知识频道和图文反查默认行为不变。
     2.4.0 用户可编辑自己的公开昵称、简介和头像。资料未设置时保留原打码署名。
     2.3.0 视频投稿自动审核通过即发布，有风险、超时或无法判断转人工。reviewMode 标明审核方式。
     2.2.0（2026-12-23）用户视频作者主页按入口视频和城市读取同一作者的公开作品。保留打码署名，不公开账号。
@@ -61,7 +62,7 @@ info:
       （时长秒数、横竖屏，图文为 null）；推荐频道图文和视频混排（按发布时间），新频道 VIDEO 只有视频（按运营排序再按发布时间）。
       图文详情、相关内容只给图文，视频的 ID 在这些接口上当作不存在。
     - 视频详情和竖屏视频流（GET /api/v1/content/videos，游标翻页，从指定的一条开始往下；RECOMMEND 是这个城市的全部视频，
-      FOLLOWING 只有关注的机构发布的、要登录）。每条带点赞数、评论数（只数没隐藏的），以及当前账号是否点过赞、是否关注了发布机构
+      FOLLOWING 仅含关注的机构和个人发布的、要登录）。每条带点赞数、评论数（只数没隐藏的），以及当前账号是否点过赞、是否关注了发布机构或个人作者
       （不登录都是 false）。“内容中提到”的第一项是视频挂的入口。播放地址只给带主机名的 HTTPS 地址，没有时为 null
       （开发种子通过服务端的本地媒体接口播放示例视频）。不做推荐算法、播放量和收藏。
     - 要登录的写操作（任何登录账号）：点赞 / 取消（PUT / DELETE，天然幂等）、关注 / 取消关注发布机构（只能关注发布过内容的机构）、
@@ -100,6 +101,16 @@ paths:
           required: false
           description: "搜索标题或发布者显示名，忽略空白和大小写，按字面包含匹配。省略时浏览频道，传入时去掉首尾空白后须为 1–40 字。"
           schema: {type: string, minLength: 1, maxLength: 40}
+        - name: "newsCategory"
+          in: "query"
+          required: false
+          description: "行业、新品、政策、测评、技术。仅 KNOWLEDGE 浏览可用，不能同时传 keyword、leadArticleId 或 spotlight。服务端按发布时间和 ID 分页，旧稿仍在全部。"
+          schema: {type: string, enum: [INDUSTRY, NEW_PRODUCT, POLICY, REVIEW, TECHNOLOGY]}
+        - name: "spotlight"
+          in: "query"
+          required: false
+          description: "行业聚焦。仅 KNOWLEDGE 第 1 页，不能传 keyword、leadArticleId 或 newsCategory。按城市及有效期取一篇头条和至多五篇简讯，排除广告。LIVE 排除示例，PREVIEW 包含已发布示例。total 是本模块可展示数，hasMore 固定为 false。"
+          schema: {type: string, enum: [LIVE, PREVIEW]}
         - name: "leadArticleId"
           in: "query"
           required: false
@@ -234,8 +245,8 @@ paths:
   /api/v1/content/related:
     get:
       operationId: "getRelatedContent"
-      summary: "提到某个对象的图文（相关内容）"
-      description: "“内容中提到”了这个对象、这个城市能看到的已发布图文，新发布的在前。只有图文，没有视频和活动。"
+      summary: "提到某个对象的相关内容"
+      description: "“内容中提到”了这个对象、这个城市能看到的已发布图文，新发布的在前。默认只返回图文。商品可显式请求混合视频，按每类第几条、发布时间和 ID 排序。"
       security: []
       parameters:
         - name: "refType"
@@ -259,9 +270,14 @@ paths:
             minimum: 1
             maximum: 6
             default: 3
+        - name: "includeVideos"
+          in: "query"
+          required: false
+          description: "仅 PRODUCT 可开启，在图文和视频中分别按发布时间、ID 排序，先取各类第一条，再取第二条，依此类推。"
+          schema: {type: boolean, default: false}
       responses:
         "200":
-          description: "提到它的图文卡片；没人提到时 items 为空"
+          description: "提到它的公开卡片；没人提到时 items 为空"
           content:
             application/json:
               schema:
@@ -1149,7 +1165,7 @@ components:
       enum:
         - "RECOMMEND"
         - "FOLLOWING"
-      description: "视频流：RECOMMEND 这个城市的全部视频；FOLLOWING 只有关注的机构发布的（要登录）。"
+      description: "视频流：RECOMMEND 这个城市的全部视频；FOLLOWING 仅含关注的机构和个人发布的（要登录）。"
     ContentCommentReportReason:
       type: "string"
       enum:
@@ -1259,7 +1275,7 @@ components:
           description: "当前账号点过赞；不登录为 false"
         followingAuthor:
           type: "boolean"
-          description: "当前账号关注了发布机构；不登录或平台发布的为 false"
+          description: "当前账号关注了发布机构或个人作者；不登录或平台发布的为 false"
       description: "视频详情，也是视频流里的一条"
     ContentVideoPage:
       type: "object"
@@ -1293,7 +1309,7 @@ components:
           description: "还有下一段时给出；没有了为 null"
         hasFollowedAuthors:
           type: "boolean"
-          description: "FOLLOWING 流中当前账号是否已关注至少一家有效机构（用于空列表时区分未关注任何人与本城暂无已关注作者视频）；RECOMMEND 流为 false"
+          description: "FOLLOWING 流中当前账号是否已关注至少一个个人作者或有效机构（用于空列表时区分未关注任何人与本城暂无已关注作者视频）；RECOMMEND 流为 false"
     ContentKnowledgeEngagement:
       type: "object"
       additionalProperties: false
@@ -1711,7 +1727,17 @@ components:
         - "sample"
         - "publishedAt"
         - "video"
+        - "newsCategory"
+        - "newsSource"
+        - "likeCount"
       properties:
+        newsCategory:
+          type: ["string", "null"]
+          enum: [INDUSTRY, NEW_PRODUCT, POLICY, REVIEW, TECHNOLOGY, null]
+        newsSource:
+          type: ["string", "null"]
+          maxLength: 60
+        likeCount: {type: integer, minimum: 0}
         articleId:
           type: "string"
           format: "uuid"
@@ -1902,7 +1928,15 @@ components:
         - "publishedAt"
         - "blocks"
         - "refs"
+        - "newsCategory"
+        - "newsSource"
       properties:
+        newsCategory:
+          type: ["string", "null"]
+          enum: [INDUSTRY, NEW_PRODUCT, POLICY, REVIEW, TECHNOLOGY, null]
+        newsSource:
+          type: ["string", "null"]
+          maxLength: 60
         articleId:
           type: "string"
           format: "uuid"

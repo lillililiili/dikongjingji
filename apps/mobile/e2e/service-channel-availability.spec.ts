@@ -69,7 +69,10 @@ test('专业服务五个标签区分当地未上架和加载失败，切换到�
       expect(forwarded.some(line => line.startsWith('200 ') && line.includes('cityCode=' + cityCode)
         && line.includes('type=' + tab.type))).toBe(true)
     }
-    await channel.getByTestId('service-entry-all').click()
+    await expect(channel.getByTestId('service-entry-all')).toHaveCount(0)
+    await expect(channel.getByTestId('service-entry-publish')).toHaveText('发布航拍需求')
+    // An existing link may still target the catalog of a city with no listings.
+    await page.goto(new URL('/#/pages/proservice/catalog?type=AERIAL&cityCode=' + cityCode, page.url()).href)
     await expect(page.getByTestId('pro-catalog')).toBeVisible()
     await expect(page.getByTestId('pro-catalog')).toContainText(cityName + '暂未上架航拍服务')
     await page.goBack()

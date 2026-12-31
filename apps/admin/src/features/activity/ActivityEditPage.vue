@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { newRequestUuid as requestId } from '@/core/http/request-id'
 /**
  * 活动编辑页：新建（/activities/new）和已有活动（/activities/:activityId）共用。
  * 已有活动另外有状态操作（上线、下线、删除）和场次表格（新增、修改、停售 / 恢复售卖、删除）。
@@ -6,7 +7,7 @@
  * 候补、团队报名两个开关（契约 1.1.0）：询价活动不能打开；关掉时已有的候补、团队报名照常，保存前提示。
  */
 import type { FormInstance } from 'element-plus'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { http } from '@/core/http'
@@ -42,6 +43,9 @@ import {
   type OpsActivitySession,
 } from './activity-api'
 import { activityRules } from './activity-rules'
+import TournamentDesk from './TournamentDesk.vue'
+import ContestSettings from './ContestSettings.vue'
+import type { Cup,Config } from '../../../../shared/contest'
 import SessionDialog from './SessionDialog.vue'
 
 const props = defineProps<{
@@ -67,10 +71,71 @@ const searchingOrganizers = ref(false)
 const sessionDialog = reactive<{ open: boolean, session: OpsActivitySession | null }>({ open: false, session: null })
 
 const creating = computed(() => activityId.value === '')
-const dirty = computed(() => activity.value !== null && JSON.stringify(form) !== JSON.stringify(activityFormOf(activity.value)))
-const locked = computed(() => activity.value?.hasEnrollments ?? false)
+const panel=ref('basic')
+const contest=computed(()=>form.type==='CONTEST'&&!props.merchant)
+const standard=computed(()=>form.priceMode!=='FREE'||form.waitlistAllowed||form.minAge!==null||form.maxAge!==null)
+const uploading=ref(false)
+const event=ref<Cup>()
+const original=ref('')
+const summary=ref({records:0,unfinished:0})
+const settingsDirty=computed(()=>contest.value&&!!event.value&&configSnapshot(event.value)!==original.value)
+const basicDirty = computed(() => activity.value !== null && JSON.stringify(form) !== JSON.stringify(activityFormOf(activity.value)))
+const dirty=computed(()=>basicDirty.value||settingsDirty.value||uploading.value)
+const locked = computed(() => !!activity.value?.hasEnrollments||!!summary.value.unfinished)
+const hostName=computed(()=>organizerOptions.value.find(o=>o.id===form.organizerId)?.name||'')
+function clearPreviews(){
+  for (const url of Object.values(event.value?.signed ?? {})) {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url)
+  }
+}
+onBeforeUnmount(clearPreviews)
+function keepConfig(next:Cup) {
+  clearPreviews()
+  event.value=next
+  original.value=configSnapshot(next)
+}
+function configSnapshot(spec:Cup){
+  const {signed: _signed, ...data} = spec
+  return JSON.stringify(data)
+}
+
+async function getConfig(id:string){
+  const current=rev
+  if(props.merchant)return
+  if(!id){
+    const config=await http.get<Config>('/api/v1/ops/contests/defaults')
+    if (current===rev && contest.value) keepConfig({...config,version:0,signed:{},date:''} as Cup)
+    return
+  }
+  const [spec,all]=await Promise.all([http.get<Cup>('/api/v1/ops/contests/settings',{activityId:id}),http.get<Record<string,{records:number;unfinished:number}>>('/api/v1/ops/contests/summary')])
+  if (current!==rev) return
+  keepConfig(spec)
+  summary.value=all[id]??{records:0,unfinished:0}
+}
+async function saveSpec(id:string){
+  if(!contest.value||!event.value)return
+  const {dedicated,size,review,fields,groups,regions,awards,text,rules,pictures,reports,issuer,certEnabled,background,layout,version}=event.value
+  keepConfig(await http.post<Cup>('/api/v1/ops/contests/configure',{activityId:id,requestId:requestId(),activityVersion:activity.value?.version??event.value.activityVersion,dedicated:dedicated&&!standard.value,size,review,fields,groups,regions,awards,text,rules,pictures,reports,issuer,certEnabled,background,layout,version}))
+}
+watch(contest,enabled=>{
+  panel.value='basic'
+  if (enabled && !loading.value && !event.value) void getConfig('').catch(showError)
+})
+function goToDesk(){
+  if(activity.value&&contest.value&&route.query.panel==='desk')panel.value='desk'
+}
+watch(()=>route.query.panel,v=>{if(!creating.value&&v==='desk')panel.value='desk'})
+function canOpenPanel(value:string|number){
+  if(uploading.value){showError(new Error('文件上传中，请稍候'));return false}
+  if(value==='desk'&&dirty.value){showError(new Error('请先保存活动信息'));return false}
+  return true
+}
+function choosePanel(value:string|number){
+  panel.value=String(value)
+}
 const switchesAvailable = computed(() => enrollmentSwitchesAvailable(form.priceMode))
 const missingText = computed(() => (activity.value?.publishMissing ?? [])
+  .filter(key=>!(key==='sessions'&&activity.value?.status==='PUBLISHED'&&event.value?.ended))
   .map((key) => PUBLISH_FIELD_LABELS[key] ?? key).join('、'))
 const draftReminder = computed(() => {
   if (!creating.value && activity.value?.status !== 'DRAFT') return ''
@@ -107,21 +172,24 @@ function show(next: OpsActivity): void {
   formRef.value?.clearValidate()
 }
 
+let rev=0
 async function load(): Promise<void> {
-  if (creating.value) {
-    activity.value = null
-    Object.assign(form, emptyActivityForm())
-    return
-  }
-  loading.value = true
-  loadError.value = ''
+  const n=++rev, id=activityId.value
+  busy.value=false;loading.value=true;loadError.value=''
+  clearPreviews()
+  panel.value='basic';summary.value={records:0,unfinished:0};event.value=undefined
   try {
-    show(await api.detail(activityId.value))
-  } catch (failure) {
-    loadError.value = errorMessage(failure)
-  } finally {
-    loading.value = false
-  }
+    activity.value=null
+    if (!id)Object.assign(form,emptyActivityForm())
+    else {
+      const data=await api.detail(id)
+      if(n!==rev)return
+      show(data)
+    }
+    if (contest.value) await getConfig(id)
+    if(n===rev)goToDesk()
+  }catch(failure){if(n===rev)loadError.value=errorMessage(failure)}
+  finally{if(n===rev)loading.value=false}
 }
 
 async function searchOrganizers(keyword: string): Promise<void> {
@@ -142,7 +210,9 @@ async function searchOrganizers(keyword: string): Promise<void> {
 async function run(action: () => Promise<OpsActivity>, done: string): Promise<boolean> {
   busy.value = true
   try {
-    show(await action())
+    const next=await action()
+    show(next)
+    if(contest.value)await refreshContest(next.activityId)
     notifyRecorded(done, '改动记录')
     return true
   } catch (failure) {
@@ -157,7 +227,16 @@ async function run(action: () => Promise<OpsActivity>, done: string): Promise<bo
 
 async function save(): Promise<void> {
   if (!formRef.value || busy.value || (!creating.value && !activity.value)) return
-  if (!(await formRef.value.validate().catch(() => false))) return
+  if (uploading.value)return
+  if ((creating.value||basicDirty.value) && !(await formRef.value.validate().catch(() => false))) {panel.value='basic';showError(new Error('请检查基本信息里的必填项'));return}
+  if(contest.value){
+    const e=event.value
+    if(!e)return
+    if(e.dedicated&&standard.value){showError(new Error('专用报名仅支持免费、无候补且不限年龄的赛事，请先核对报名方式'));return}
+    if(!e.awards.length||e.awards.includes('未获奖')){panel.value='cert';showError(new Error('请填写奖项，未获奖为默认选项'));return}
+    if(e.reports.some(([t,k,url])=>!k.trim()||(!['图片','视频'].includes(t)?!url.startsWith('https://'):!url))){panel.value='reports';showError(new Error('请补全赛事回顾的标题和内容'));return}
+    if(!standard.value&&(!e.size||e.size<1)){panel.value='rules';showError(new Error('请填写参赛人数'));return}
+  }
   const current = activity.value
   if (!current) {
     const confirmed = await confirmAction({
@@ -169,6 +248,17 @@ async function save(): Promise<void> {
     busy.value = true
     try {
       const created = await api.create(form)
+      if(contest.value){
+        try{if(event.value)event.value.activityVersion=created.version;await saveSpec(created.activityId)}
+        catch(err){
+          const pending=event.value!
+          await router.replace({name:'activity-detail',params:{activityId:created.activityId}})
+          await load()
+          event.value=pending
+          showError(new Error('草稿已创建，请重新保存赛事配置。'+errorMessage(err)))
+          return
+        }
+      }
       notifyRecorded('新建活动', '改动记录')
       await router.replace({
         name: props.merchant ? 'workbench-activity-detail' : 'activity-detail',
@@ -192,7 +282,12 @@ async function save(): Promise<void> {
     confirmText: '保存',
   })
   if (!confirmed) return
-  await run(() => api.update(current.activityId, form, current.version), '保存活动信息')
+  busy.value=true
+  try{
+    if(basicDirty.value)show(await api.update(current.activityId,form,current.version))
+    if(settingsDirty.value || (contest.value&&!event.value?.version)) await saveSpec(current.activityId)
+    notifyRecorded('保存活动信息','改动记录')
+  }catch(err){showError(err)}finally{busy.value=false}
 }
 
 async function publish(): Promise<void> {
@@ -242,9 +337,22 @@ function editSession(session: OpsActivitySession | null): void {
   sessionDialog.open = true
 }
 
+async function refreshContest(id:string) {
+  if (activityId.value!==id || settingsDirty.value) return
+  try {
+    const updated=await http.get<Cup>('/api/v1/ops/contests/settings',{activityId:id})
+    if(activityId.value===id&&!settingsDirty.value)keepConfig(updated)
+  }catch(e){showError(e)}
+}
 async function sessionSaved(next: OpsActivity): Promise<void> {
   sessionDialog.open = false
   show(next)
+  if(contest.value)await refreshContest(next.activityId)
+}
+async function updateCounts(){
+  const id=activityId.value
+  const [row,all]=await Promise.all([api.detail(id),http.get<Record<string,{records:number;unfinished:number}>>('/api/v1/ops/contests/summary')])
+  if(id===activityId.value){show(row);summary.value=all[id]??{records:0,unfinished:0}}
 }
 
 async function toggleSale(session: OpsActivitySession): Promise<void> {
@@ -293,7 +401,7 @@ onMounted(() => {
       <template v-if="activity">
         <el-button v-if="activity.status !== 'PUBLISHED'" type="success" :disabled="dirty" :loading="busy" @click="publish">上线</el-button>
         <el-button v-else type="warning" :disabled="dirty" :loading="busy" @click="offline">下线</el-button>
-        <el-button v-if="activity.deletable" type="danger" plain :disabled="dirty" :loading="busy" @click="remove">
+        <el-button v-if="activity.deletable&&!summary.records" type="danger" plain :disabled="dirty" :loading="busy" @click="remove">
           {{ activity.status === 'DRAFT' ? '删除草稿' : '删除活动' }}
         </el-button>
       </template>
@@ -304,7 +412,7 @@ onMounted(() => {
     </el-alert>
 
     <div v-else v-loading="loading || busy" class="activity-edit">
-      <el-alert v-if="dirty" type="info" title="活动信息有未保存的修改，请先保存再调整上线状态或场次。" :closable="false" />
+      <el-alert v-if="dirty && !creating" type="info" title="活动信息有未保存的修改，请先保存再调整上线状态或场次。" :closable="false" />
       <div v-if="activity" class="activity-edit__status">
         <el-tag :type="statusTag(activity.status)">{{ labelOf(ACTIVITY_STATUS_OPTIONS, activity.status) }}</el-tag>
         <span>第一次上线：{{ formatDateTime(activity.firstPublishedAt) }}</span>
@@ -315,10 +423,25 @@ onMounted(() => {
                   title="已有报名：收费方式、主办机构、城市不能再改；单价改了只影响以后的报名。" />
       </div>
 
+      <el-tabs v-if="contest" class="contest-tabs" :before-leave="canOpenPanel" :model-value="panel" @update:model-value="choosePanel">
+        <el-tab-pane label="基本信息与场次" name="basic"/>
+        <el-tab-pane label="报名与规则" name="rules"/>
+        <el-tab-pane label="奖项与证书" name="cert"/>
+        <el-tab-pane label="赛事回顾" name="reports"/>
+        <el-tab-pane v-if="activity" label="赛务管理" name="desk"/>
+      </el-tabs>
+      <TournamentDesk v-if="contest&&activity&&panel==='desk'" :key="activity.activityId" :activity-id="activity.activityId" @changed="updateCounts"/>
+      <template v-else-if="contest&&event&&panel!=='basic'">
+        <ContestSettings :spec="event" :tab="panel" :standard="standard" :locked="!!summary.records||event.frozen"
+           :title="form.title" :organizer="hostName" @uploading="uploading=$event"/>
+        <div class="contest-footer"><el-button type="primary" :loading="busy" :disabled="uploading" @click="save">{{creating?'存为草稿':'保存活动信息'}}</el-button>
+        <el-button :disabled="uploading" @click="panel='basic'">回到基本信息</el-button></div>
+      </template>
+      <div v-show="!contest||panel==='basic'">
       <h2 class="activity-edit__heading">活动信息</h2>
       <el-form ref="formRef" :disabled="loading || busy" :model="form" :rules="rules" label-width="110px" class="activity-edit__form">
         <el-form-item label="类型" prop="type">
-          <el-radio-group v-model="form.type">
+          <el-radio-group v-model="form.type" :disabled="!!summary.records">
             <el-radio-button v-for="option in ACTIVITY_TYPE_OPTIONS" :key="option.value" :value="option.value">
               {{ option.label }}
             </el-radio-button>
@@ -380,8 +503,19 @@ onMounted(() => {
         <el-form-item v-if="form.priceMode === 'PER_PERSON'" label="单价（元/人）" prop="priceYuan">
           <el-input v-model="form.priceYuan" style="width: 160px" placeholder="比如 120" />
         </el-form-item>
+        <el-form-item v-if="contest&&standard" label="参赛方式">
+          <div>常规报名 · 由机构核销</div>
+          <div class="activity-edit__hint">收费、询价、候补或限制年龄的赛事沿用活动原有流程，可在赛务管理中补录获奖名单。免费、无候补且不限年龄时，可使用赛事报名表和现场签到。</div>
+        </el-form-item>
+        <el-form-item v-if="contest&&!standard&&event" label="参赛方式">
+          <el-switch v-model="event.dedicated" :disabled="!event.canChoose" active-text="启用赛事专用报名" />
+          <span v-if="!event.dedicated" class="activity-edit__hint">沿用活动报名与机构核销，首次上线后锁定报名方式。</span>
+          <template v-else>
+          {{event?.size&&event.size>1?'每队 '+event.size+' 人':'个人报名'}}　
+          <el-button link type="primary" @click="panel='rules'">设置报名与规则</el-button></template>
+        </el-form-item>
         <el-form-item label="候补">
-          <el-switch v-model="form.waitlistAllowed" :disabled="!switchesAvailable" active-text="允许候补" />
+          <el-switch v-model="form.waitlistAllowed" :disabled="!switchesAvailable||!!summary.unfinished" active-text="允许候补" />
           <div class="activity-edit__hint">
             {{ switchesAvailable
               ? '场次满员后 App 上能排候补（一条 1–10 人）；有名额放回来时按排队顺序转正，转正后 15 分钟内确认或付款。'
@@ -391,7 +525,7 @@ onMounted(() => {
             </template>
           </div>
         </el-form-item>
-        <el-form-item label="团队报名">
+        <el-form-item v-if="!contest||standard||!event?.dedicated" label="团队报名">
           <el-switch v-model="form.teamEnrollmentAllowed" :disabled="!switchesAvailable" active-text="允许团队报名" />
           <div class="activity-edit__hint">
             {{ switchesAvailable
@@ -400,9 +534,9 @@ onMounted(() => {
           </div>
         </el-form-item>
         <el-form-item label="年龄" prop="maxAge">
-          <el-input-number v-model="form.minAge" :min="0" :max="LIMITS.age" :value-on-clear="null" placeholder="不限" />
+          <el-input-number v-model="form.minAge" :disabled="!!summary.unfinished" :min="0" :max="LIMITS.age" :value-on-clear="null" placeholder="不限" />
           <span class="activity-edit__to">至</span>
-          <el-input-number v-model="form.maxAge" :min="0" :max="LIMITS.age" :value-on-clear="null" placeholder="不限" />
+          <el-input-number v-model="form.maxAge" :disabled="!!summary.unfinished" :min="0" :max="LIMITS.age" :value-on-clear="null" placeholder="不限" />
           <span class="activity-edit__to">岁</span>
         </el-form-item>
         <el-form-item label="封面" prop="coverUrl">
@@ -467,7 +601,7 @@ onMounted(() => {
               </el-button>
               <el-tooltip :disabled="!(row as OpsActivitySession).hasEnrollments" content="有过报名单的场次不能删，只能停售">
                 <span>
-                  <el-button link type="danger" :disabled="dirty || (row as OpsActivitySession).hasEnrollments"
+                  <el-button link type="danger" :disabled="dirty || !!row.enrolledCount || (row as OpsActivitySession).hasEnrollments"
                              @click="removeSession(row as OpsActivitySession)">删除</el-button>
                 </span>
               </el-tooltip>
@@ -475,6 +609,7 @@ onMounted(() => {
           </el-table-column>
         </el-table>
       </template>
+      </div>
     </div>
   </PageSection>
 
@@ -490,6 +625,9 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.contest-tabs :deep(.el-tabs__header){margin:0}
+.contest-footer{position:sticky;bottom:0;background:#fff;border-top:1px solid #edf0f6;padding:12px 0;z-index:4}
+
 .activity-edit {
   display: flex;
   flex-direction: column;

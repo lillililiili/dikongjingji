@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: 发现 · 知识投稿与审核
-  version: 1.0.0
+  version: 2.1.0
   description: |
-    登录账号提交本城纯文本知识。封面、配图通过 openapi-content.yaml 的 POST /api/v1/content/video-uploads 上传 IMAGE，每张最多 5 MiB。
+    登录账号提交全国或指定城市的资讯。封面、配图通过 openapi-content.yaml 的 POST /api/v1/content/video-uploads 上传 IMAGE，每张最多 5 MiB。
     每账号至多 5 条待审知识。通过前不生成公开图文。审核接口限 PLATFORM_OPERATOR。
     同一账号同键同请求返回原投稿，换内容或已撤回返回 409。视频投稿接口及配额保持不变。
 security:
@@ -11,7 +11,7 @@ security:
 paths:
   /api/v1/content/knowledge-submissions:
     post:
-      summary: 提交知识
+      summary: 提交资讯
       parameters:
         - { in: header, name: Idempotency-Key, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -25,6 +25,96 @@ paths:
         '409': { $ref: '#/components/responses/Error' }
         '422': { description: CONTENT_SUBMISSION_BLOCKED }
         '429': { description: CONTENT_SUBMISSION_TOO_MANY }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/content/knowledge-submissions/drafts:
+    get:
+      summary: 仅本人读取草稿，最近修改的优先
+      responses:
+        '200':
+          description: 最多 10 篇，每篇以 id 作提交的 Idempotency-Key
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Saved' } }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/content/knowledge-submissions/drafts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: 按账号单独保存未完成的草稿，更新时传最新 draftRevision
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkingCopy' }
+      responses:
+        '200':
+          description: 仅本人可读，保存时不确认授权
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Saved' }
+        '409': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    delete:
+      summary: 删除自己当前版本的草稿
+      parameters:
+        - { in: query, name: revision, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '204': { description: 已删除 }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/content/knowledge-submissions/{submissionId}/revise:
+    get:
+      summary: 仅本人读取退回的投稿，用新的幂等键改稿，另存审核记录
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: 作者需重新核对权利声明和 AI 使用情况
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkingCopy' }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/content/knowledge-submissions/proofs:
+    post:
+      summary: 本人上传私有授权证明，仅返回与账号绑定的编号，不生成公共媒体 URL
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: JPEG 或 PNG 原图最多 5 MiB，服务端重新编码 JPEG 后最多 2 MiB }
+      responses:
+        '201':
+          description: 每个账号 24 小时内至多 12 张。未关联草稿或投稿的凭证满 24 小时后分批清理
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proofId]
+                properties:
+                  proofId: { type: string, format: uuid }
+        '429': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/ops/content/knowledge-submissions/{submissionId}/proof:
+    get:
+      summary: 仅平台运营核验该投稿绑定的授权证明，不缓存，作者已删除或未绑定时返回 404
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+      responses:
+        '200':
+          description: 私有凭证，Cache-Control 为 no-store
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
         default: { $ref: '#/components/responses/Error' }
   /api/v1/content/knowledge-submissions/mine:
     get:
@@ -46,9 +136,13 @@ paths:
         default: { $ref: '#/components/responses/Error' }
   /api/v1/ops/content/knowledge-submissions:
     get:
-      summary: 知识审核，待审优先，删除的不列出
+      summary: 资讯审核，待审优先，删除的不列出
       parameters:
         - { in: query, name: status, schema: { $ref: '#/components/schemas/Status' } }
+        - { in: query, name: articleId, schema: { type: string, format: uuid }, description: 精确定位举报所指的已关联文章，已删除的不返回 }
+        - { in: query, name: keyword, schema: { type: string, maxLength: 120 }, description: 匹配标题、脱敏署名、原作者、城市名或城市代码。全国稿可搜索全国 }
+        - { in: query, name: category, schema: { type: string, enum: [INDUSTRY, NEW_PRODUCT, POLICY, REVIEW, TECHNOLOGY] } }
+        - { in: query, name: source, schema: { type: string, enum: [ORIGINAL, LICENSED] } }
         - { $ref: '#/components/parameters/Page' }
         - { $ref: '#/components/parameters/Size' }
       responses:
@@ -56,7 +150,15 @@ paths:
         default: { $ref: '#/components/responses/Error' }
   /api/v1/ops/content/knowledge-submissions/{submissionId}/approve:
     post:
-      summary: 通过待审稿并生成本城知识文章
+      summary: 平台人工核验通过，按投稿范围和分类发布。新稿必须 checked=true，老稿可沿原流程审核。
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [checked]
+              properties:
+                checked: { type: boolean, enum: [true] }
       parameters:
         - { $ref: '#/components/parameters/Id' }
       responses:
@@ -83,7 +185,16 @@ paths:
         default: { $ref: '#/components/responses/Error' }
   /api/v1/ops/content/knowledge-submissions/{submissionId}/remove:
     post:
-      summary: 下线已通过的稿件
+      summary: 下线已通过的稿件，填写反馈给作者的原因
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 200 }
       parameters:
         - { $ref: '#/components/parameters/Id' }
       responses:
@@ -123,25 +234,63 @@ components:
               pendingCount: { type: integer, format: int64 }
               items: { type: array, items: { $ref: '#/components/schemas/Submission' } }
   schemas:
-    Draft:
+    Declaration:
       type: object
-      required: [cityCode, title, coverUrl, body]
       properties:
-        cityCode: { type: string, pattern: '^[0-9]{6}$' }
-        title: { type: string, minLength: 1, maxLength: 60 }
-        coverUrl: { type: string, maxLength: 500 }
-        body: { type: string, minLength: 1, maxLength: 3000 }
+        cityCode: { type: string, nullable: true, pattern: '^(ALL|[0-9]{6})$', description: ALL 为全国 }
+        title: { type: string, nullable: true, maxLength: 60 }
+        coverUrl: { type: string, nullable: true, maxLength: 500 }
+        body: { type: string, nullable: true, maxLength: 3000 }
         imageUrls: { type: array, maxItems: 9, items: { type: string, maxLength: 500 } }
+        category: { type: string, nullable: true, enum: [INDUSTRY, NEW_PRODUCT, POLICY, REVIEW, TECHNOLOGY, null] }
+        source: { type: string, nullable: true, enum: [ORIGINAL, LICENSED, null], description: 历史投稿未做声明时为空 }
+        originalAuthor: { type: string, nullable: true, maxLength: 40 }
+        sourceUrl: { type: string, nullable: true, maxLength: 420, description: 仅公开 HTTPS 原文地址，作为文本公示 }
+        aiGenerated: { type: boolean, nullable: true, description: 是否含 AI 生成内容，提交时必须明确填写 }
+        revisionOf: { type: string, format: uuid, nullable: true, description: 重投关联本人已退回投稿 }
+    WorkingCopy:
+      allOf:
+        - { $ref: '#/components/schemas/Declaration' }
+        - type: object
+          required: [source]
+          properties:
+            source: { type: string, enum: [ORIGINAL, LICENSED] }
+            draftRevision: { type: integer, minimum: 0, default: 0 }
+            proofId: { type: string, format: uuid, nullable: true, description: 仅授权转载可传且提交时必传，限本人凭证 }
+            rightsConfirmed: { type: boolean, default: false }
+    Saved:
+      type: object
+      required: [id, revision, updatedAt, draft]
+      properties:
+        id: { type: string, format: uuid }
+        revision: { type: integer, minimum: 1 }
+        updatedAt: { type: string, format: date-time }
+        draft: { $ref: '#/components/schemas/WorkingCopy' }
+    Draft:
+      description: 投递稿件。授权转载必须填写原作者、原文链接和证明编号。原创不可携带这些字段。提交成功移除同一键的草稿。
+      allOf:
+        - { $ref: '#/components/schemas/WorkingCopy' }
+        - type: object
+          required: [cityCode, title, coverUrl, body, category, source, aiGenerated, rightsConfirmed]
+          properties:
+            cityCode: { type: string }
+            title: { type: string, minLength: 1 }
+            body: { type: string, minLength: 1 }
+            coverUrl: { type: string, minLength: 1 }
+            category: { type: string }
+            aiGenerated: { type: boolean }
+            rightsConfirmed: { type: boolean, enum: [true] }
     Status: { type: string, enum: [PENDING, APPROVED, REJECTED, REMOVED] }
     Submission:
       allOf:
-        - { $ref: '#/components/schemas/Draft' }
+        - { $ref: '#/components/schemas/Declaration' }
         - type: object
           required: [submissionId, status, submittedAt, authorName]
           properties:
+            hasProof: { type: boolean }
             submissionId: { type: string, format: uuid }
             status: { $ref: '#/components/schemas/Status' }
-            rejectReason: { type: string, nullable: true }
+            rejectReason: { type: string, nullable: true, description: REJECTED 为退回说明，REMOVED 为下架原因，历史稿件可能为空 }
             articleId: { type: string, format: uuid, nullable: true }
             submittedAt: { type: string, format: date-time }
             reviewedAt: { type: string, format: date-time, nullable: true }

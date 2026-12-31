@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProductSelectionFields from './ProductSelectionFields.vue'
 import type { FormInstance } from 'element-plus'
 import { computed, reactive, ref, watch } from 'vue'
 
@@ -52,12 +53,15 @@ function fill(detail: OpsProductDetail): void {
   const product = detail.product
   form.category = product.category
   form.name = product.name
+  form.brand = product.brand ?? ''
+  form.model = product.model ?? ''
+  form.scenes = [...(product.scenes ?? [])]
   form.summary = product.summary ?? ''
   form.coverUrl = product.coverUrl ?? ''
   form.experienceBadge = product.experienceBadge
   form.sortOrder = product.sortOrder
   form.sellingPoints = [...detail.sellingPoints]
-  form.specs = detail.specs.map((spec) => ({ ...spec }))
+  form.specs = detail.specs.map((spec) => ({ ...spec, unit: spec.unit ?? '', comparable: spec.comparable !== false }))
   form.packItems = detail.packItems.map((item) => ({ ...item }))
   form.gallery = [...detail.gallery]
   form.introBlocks = detail.introBlocks.map((block) => ({ ...block }))
@@ -115,6 +119,7 @@ function addIntro(type: 'TEXT' | 'IMAGE'): void {
 function rowsProblem(): string | null {
   for (const [index, spec] of form.specs.entries()) {
     const label = spec.label.trim()
+    if (spec.unit?.trim() && !spec.value.trim()) return `第 ${index + 1} 行需填写参数值`
     const value = spec.value.trim()
     if (label === '' && value === '') continue
     if (label === '' || value === '') return `参数第 ${index + 1} 行要同时填参数名和参数值`
@@ -189,6 +194,7 @@ async function save(): Promise<void> {
     <el-form-item label="商品名称" prop="name">
       <el-input v-model="form.name" :maxlength="L.name" show-word-limit />
     </el-form-item>
+    <ProductSelectionFields :category="form.category" v-model:brand="form.brand" v-model:model="form.model" v-model:scenes="form.scenes" />
     <el-form-item label="一句话介绍" prop="summary">
       <el-input v-model="form.summary" :maxlength="L.summary" show-word-limit placeholder="上架前必填" />
     </el-form-item>
@@ -222,12 +228,14 @@ async function save(): Promise<void> {
         <div v-for="(spec, index) in form.specs" :key="index" class="row">
           <el-input v-model="spec.label" :maxlength="L.specLabel" placeholder="参数名，如：续航" style="width: 180px" />
           <el-input v-model="spec.value" :maxlength="L.specValue" placeholder="参数值" />
+          <el-input v-model="spec.unit" :maxlength="16" placeholder="单位" style="width: 100px" aria-label="参数单位" />
+          <el-checkbox v-model="spec.comparable">参与对比</el-checkbox>
           <el-button link :disabled="index === 0" @click="move(form.specs, index, -1)">上移</el-button>
           <el-button link :disabled="index === form.specs.length - 1" @click="move(form.specs, index, 1)">下移</el-button>
           <el-button link type="danger" @click="form.specs.splice(index, 1)">删除</el-button>
         </div>
         <el-button size="small" :disabled="form.specs.length >= L.specs"
-                   @click="form.specs.push({ label: '', value: '' })">加一行参数</el-button>
+                   @click="form.specs.push({ label: '', value: '', unit: '', comparable: true })">加一行参数</el-button>
       </div>
     </el-form-item>
 

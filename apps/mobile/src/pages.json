@@ -29,6 +29,20 @@
       }
     },
     {
+      "path": "pages/society/index",
+      "style": {
+        "navigationBarTitleText": "会员服务",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/society/detail",
+      "style": {
+        "navigationBarTitleText": "学会详情",
+        "navigationStyle": "custom"
+      }
+    },
+    {
       "path": "pages/home/insurance",
       "style": {
         "navigationBarTitleText": "保险服务",
@@ -145,6 +159,13 @@
       "path": "pages/service/inspection/delivery",
       "style": {
         "navigationBarTitleText": "报告交付",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/activity/cup",
+      "style": {
+        "navigationBarTitleText": "赛事服务",
         "navigationStyle": "custom"
       }
     },
@@ -750,7 +771,7 @@
     {
       "path": "pages/content/write",
       "style": {
-        "navigationBarTitleText": "写知识",
+        "navigationBarTitleText": "资讯投稿",
         "navigationStyle": "custom"
       }
     },

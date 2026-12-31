@@ -14,7 +14,7 @@ import {
 } from './support/trade-fixtures'
 
 // 四类专业服务的目录、详情和服务商主页（F2，计划 §23）：专业服务频道的航拍 / 测绘 / 设备维护 / 技术支持页签读真实目录，
-// “查看全部服务”进服务目录（类型、综合 / 价格排序、筛选、关键词、分页、城市未开通），服务详情（价格、各类型段落、
+// “全部服务”或“筛选排序”进服务目录（类型、综合 / 价格排序、筛选、关键词、分页、城市未开通），服务详情（价格、各类型段落、
 // 服务商行），服务商主页（服务范围、可服务城市），“发布需求”带上类型并预选“仅邀请这家”。真实后端；只有分页（开发库每类
 // 只有 4 项）用桩数据。发布需求的用例前后把 dev-customer 的需求从数据库删掉。
 const CITY = '370500'
@@ -100,7 +100,42 @@ async function searchCatalog(page: Page, keyword: string): Promise<void> {
 }
 
 test.describe('专业服务目录、详情和服务商主页', () => {
-  test('PRO-001 频道展示前三项服务，从查看全部服务进航拍目录后按关键词筛选', async ({ page }) => {
+  test('新版专业服务按飞行业务优先排列，存量设备维护链接和发布需求保留原类型', async ({ page }) => {
+    await openServiceChannel(page)
+    await expect(page.locator('[data-testid^="service-type-"]')).toHaveText(['巡检', '航拍', '测绘', '设备维护', '技术支持'])
+    await page.getByTestId('service-type-maintenance').click()
+    await expect(page.getByTestId('service-entry-list')).toBeVisible()
+    await expect(page.getByTestId('service-entry-all')).toContainText('全部设备维护服务')
+    await expect(page.getByTestId('service-entry-publish')).toHaveText('发布设备维护需求')
+    await openCatalog(page, 'type=MAINTENANCE&cityCode=' + CITY)
+    await expect(page.getByTestId('pro-catalog-type-maintenance')).toHaveAttribute('aria-pressed', 'true')
+    await expect(cards(page).first()).toBeVisible()
+  })
+
+  test('本城无上架服务时保留定制需求，切回有服务的类别恢复目录入口', async ({ page }) => {
+    await openServiceChannel(page)
+    await page.route(url => url.pathname === '/api/v1/pro-services' && url.searchParams.get('type') === 'SURVEY', async route => {
+      const response = await route.fetch()
+      const result = await response.json()
+      await route.fulfill({ response, json: { ...result, cityOpen: true, items: [], hasMore: false, total: 0 } })
+    })
+    await page.route(url => url.pathname === '/api/v1/pro-services' && url.searchParams.get('type') === 'AERIAL', async route => {
+      const response = await route.fetch()
+      const result = await response.json()
+      await route.fulfill({ response, json: { ...result, items: result.items.slice(0, 1), hasMore: false, total: 1 } })
+    }, { times: 1 })
+    await page.getByTestId('service-type-survey').click()
+    await expect(page.getByTestId('service-entry-survey')).toContainText('暂无可展示的测绘服务')
+    await expect(page.getByTestId('service-entry-all')).toHaveCount(0)
+    await expect(page.getByTestId('service-entry-publish')).toHaveText('发布测绘需求')
+    await page.getByTestId('service-type-aerial').click()
+    await expect(page.getByTestId('service-entry-all')).toContainText('筛选排序')
+    await page.getByTestId('service-entry-all').click()
+    await expect(page.getByTestId('pro-catalog-type-aerial')).toHaveAttribute('aria-pressed', 'true')
+    await expect(cards(page).first()).toBeVisible()
+  })
+
+  test('PRO-001 频道展示前三项服务，从全部航拍服务进航拍目录后按关键词筛选', async ({ page }) => {
     await openServiceChannel(page)
     await page.getByTestId('service-type-aerial').click()
     const entry = page.getByTestId('service-entry-list')
@@ -110,6 +145,7 @@ test.describe('专业服务目录、详情和服务商主页', () => {
     await expect(page.getByTestId(`pro-service-card-${AERIAL_PARK}`)).toContainText('示例')
     await expect(page.getByTestId('service-entry-aerial')).toBeVisible()
 
+    await expect(page.getByTestId('service-entry-all')).toContainText('全部航拍服务')
     await page.getByTestId('service-entry-all').click()
     await expect(page).toHaveURL(new RegExp(`proservice/catalog\\?type=AERIAL&cityCode=${CITY}`))
     await expect(cards(page)).toHaveCount(4)

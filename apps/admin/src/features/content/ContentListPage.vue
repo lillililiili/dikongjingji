@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 知识和视频各自筛选、分页，标题和操作列共用编辑入口。 */
+/** 资讯和视频各自筛选、分页，标题和操作列共用编辑入口。 */
 import { ElMessage } from 'element-plus'
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -106,18 +106,18 @@ onMounted(() => show(tab.value))
 
 <template>
   <PageSection
-    title="知识与视频"
-    description="管理 App 发现页的知识和视频。"
+    title="资讯与视频"
+    description="管理 App 发现页的资讯和视频。"
   >
     <template #actions>
       <el-button @click="router.push('/content/agreements')">平台协议</el-button>
       <el-button type="primary" data-testid="content-create" @click="create">
-        新建{{ tab === 'articles' ? '知识' : '视频' }}
+        新建{{ tab === 'articles' ? '资讯' : '视频' }}
       </el-button>
     </template>
 
     <el-tabs v-model="tab">
-      <el-tab-pane label="知识" name="articles">
+      <el-tab-pane label="资讯" name="articles">
         <el-form class="filters" inline @submit.prevent="articles.search()">
           <el-form-item label="关键词">
             <el-input v-model="articles.filters.keyword" clearable maxlength="20" placeholder="标题或作者" @clear="articles.search()" />
@@ -144,7 +144,7 @@ onMounted(() => show(tab.value))
           :error="articles.error.value"
           row-key="contentId"
           origin-resource="CONTENT"
-          empty-text="没有符合条件的知识"
+          empty-text="没有符合条件的资讯"
           @change-page="articles.changePage"
           @change-size="articles.changeSize"
           @retry="articles.load()"

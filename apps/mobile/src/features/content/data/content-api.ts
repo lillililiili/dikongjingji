@@ -38,6 +38,9 @@ interface VideoSummaryDto {
 }
 
 interface ArticleCardDto {
+  newsCategory?: string | null
+  newsSource?: string | null
+  likeCount?: number
   articleId: string
   kind: ContentArticleKind | 'CASE'
   title: string
@@ -86,13 +89,18 @@ interface RelatedDto {
   items: ArticleCardDto[]
 }
 
+export interface NewsFilter {
+  newsCategory?: string
+  spotlight?: 'LIVE' | 'PREVIEW'
+}
+
 export interface ContentApi {
   loadAuthorVideos(videoId: string, cityCode: string, page: number, size: number): Promise<ContentFeedPage>
   loadFeed(channel: ContentFeedChannel, cityCode: string, page: number, size: number,
-    keyword?: string, leadArticleId?: string): Promise<ContentFeedPage>
+    keyword?: string, leadArticleId?: string, filter?: NewsFilter): Promise<ContentFeedPage>
   loadArticle(articleId: string, cityCode: string): Promise<ContentArticle>
   // 1.1.0 (R6-3): the articles that mention an object, newest first.
-  loadRelated(refType: ContentRefType, refId: string, cityCode: string, limit: number): Promise<ContentArticleCard[]>
+  loadRelated(refType: ContentRefType, refId: string, cityCode: string, limit: number, includeVideos?: boolean): Promise<ContentArticleCard[]>
 }
 
 const BLOCK_TYPES: readonly ContentBlockType[] = ['PARAGRAPH', 'HEADING', 'FACTS', 'STEPS', 'LIST', 'TIP', 'NOTICE', 'IMAGE']
@@ -140,6 +148,10 @@ export function toContentArticleCard(dto: ArticleCardDto): ContentArticleCard {
     coverImage: toImage(dto.coverImage),
     sample: dto.sample,
     publishedAt: dto.publishedAt,
+    ...(dto.newsCategory ? { newsCategory: dto.newsCategory } : {}),
+    ...(dto.newsSource?.trim() ? { newsSource: dto.newsSource.trim() } : {}),
+    ...(typeof dto.likeCount === 'number' && Number.isSafeInteger(dto.likeCount) && dto.likeCount >= 0
+      ? { likeCount: dto.likeCount } : {}),
   }
 }
 
@@ -193,8 +205,14 @@ export function createContentApi(http: PublicApiHttpClient): ContentApi {
       return { total: dto.total, hasMore: dto.hasMore, items: dto.items.map(toContentArticleCard) }
     },
 
-    async loadFeed(channel, cityCode, page, size, keyword, leadArticleId) {
-      const params = { cityCode, channel, page, size, ...(keyword ? { keyword } : {}), ...(leadArticleId ? { leadArticleId } : {}) }
+    async loadFeed(channel, cityCode, page, size, keyword, leadArticleId, filter) {
+      const params = {
+        cityCode, channel, page, size,
+        ...(keyword ? { keyword } : {}),
+        ...(leadArticleId ? { leadArticleId } : {}),
+        ...(filter?.newsCategory ? { newsCategory: filter.newsCategory } : {}),
+        ...(filter?.spotlight ? { spotlight: filter.spotlight } : {}),
+      }
       const dto = await http.request<FeedDto>({
         method: 'GET',
         url: `/api/v1/content/feed?${query(params)}`,
@@ -214,10 +232,10 @@ export function createContentApi(http: PublicApiHttpClient): ContentApi {
       return { ...toContentArticleCard(dto), blocks: toBlocks(dto.blocks), refs: toRefs(dto.refs) }
     },
 
-    async loadRelated(refType, refId, cityCode, limit) {
+    async loadRelated(refType, refId, cityCode, limit, includeVideos) {
       const dto = await http.request<RelatedDto>({
         method: 'GET',
-        url: `/api/v1/content/related?${query({ refType, refId, cityCode, limit })}`,
+        url: `/api/v1/content/related?${query({ refType, refId, cityCode, limit, ...(includeVideos ? { includeVideos: 'true' } : {}) })}`,
       })
       const seen = new Set<string>()
       return dto.items

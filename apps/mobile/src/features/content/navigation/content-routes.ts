@@ -18,6 +18,10 @@ export function buildContentArticleUrl(articleId: string, cityCode: string): str
   return `${CONTENT_ARTICLE_PATH}?articleId=${encodeURIComponent(articleId)}&cityCode=${encodeURIComponent(cityCode)}`
 }
 
+export function buildPersonalAuthorUrl(articleId: string, cityCode: string): string {
+  return CONTENT_VIDEO_AUTHOR_PATH + '?articleId=' + encodeURIComponent(articleId) + '&cityCode=' + encodeURIComponent(cityCode)
+}
+
 export function buildContentVideoUrl(videoId: string, cityCode: string): string {
   return `${CONTENT_VIDEO_PATH}?videoId=${encodeURIComponent(videoId)}&cityCode=${encodeURIComponent(cityCode)}`
 }

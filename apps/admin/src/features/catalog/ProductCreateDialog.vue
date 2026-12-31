@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProductSelectionFields from './ProductSelectionFields.vue'
 import type { FormInstance } from 'element-plus'
 import { reactive, ref, watch } from 'vue'
 
@@ -12,8 +13,7 @@ import {
   SALE_MODE_OPTIONS,
   saleModeLabel,
   type CatalogApi,
-  type MallCategory,
-  type MallSaleMode,
+  type ProductCreateDraft,
   type OpsProductDetail,
 } from './catalog-api'
 import { createProductRules } from './catalog-rules'
@@ -29,8 +29,9 @@ const emit = defineEmits<{
 }>()
 
 const formRef = ref<FormInstance>()
-const form = reactive<{ category: MallCategory, name: string, saleMode: MallSaleMode }>({
+const form = reactive<ProductCreateDraft>({
   category: 'ROBOT',
+  brand: '', model: '', scenes: [],
   name: '',
   saleMode: 'BUY',
 })
@@ -43,6 +44,9 @@ watch(() => props.open, (open) => {
   idempotencyKey = newIdempotencyKey()
   form.category = 'ROBOT'
   form.name = ''
+  form.brand = ''
+  form.model = ''
+  form.scenes = []
   form.saleMode = 'BUY'
   formRef.value?.clearValidate()
 })
@@ -82,6 +86,7 @@ async function submit(): Promise<void> {
       <el-form-item label="商品名称" prop="name">
         <el-input v-model="form.name" :maxlength="CATALOG_LIMITS.name" show-word-limit placeholder="App 上显示的名称" />
       </el-form-item>
+      <ProductSelectionFields :category="form.category" v-model:brand="form.brand" v-model:model="form.model" v-model:scenes="form.scenes" />
       <el-form-item label="交易方式" prop="saleMode">
         <el-radio-group v-model="form.saleMode">
           <el-radio v-for="option in SALE_MODE_OPTIONS" :key="option.value" :value="option.value">

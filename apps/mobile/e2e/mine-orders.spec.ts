@@ -20,6 +20,7 @@ import {
   openPaymentNo,
   payByApi,
   psql,
+  beginBuyerOrderWindow,
   purgeBuyerOrders,
   readOrderByApi,
   shipByApi,
@@ -43,18 +44,20 @@ const buyerId = `(SELECT id FROM identity_user WHERE login_name = '${BUYER}')`
 // Rental inquiries and orders first (their trade orders go with them), then every other trade order,
 // then the free sign-ups.
 function cleanup(): void {
+  const since = beginBuyerOrderWindow()
   psql(`
     BEGIN;
-    CREATE TEMP TABLE e2e_inquiries ON COMMIT DROP AS SELECT id FROM rental_inquiry WHERE account_id = ${buyerId};
+    CREATE TEMP TABLE e2e_inquiries ON COMMIT DROP AS
+      SELECT id FROM rental_inquiry WHERE account_id = ${buyerId} AND created_at >= '${since}'::timestamptz;
     CREATE TEMP TABLE e2e_rental_orders ON COMMIT DROP AS
       SELECT trade_order_id AS id FROM rental_order WHERE inquiry_id IN (SELECT id FROM e2e_inquiries);
     SELECT count(*) FROM (SELECT id FROM trade_order WHERE id IN (SELECT id FROM e2e_rental_orders) FOR UPDATE) locked;
     DELETE FROM rental_order WHERE inquiry_id IN (SELECT id FROM e2e_inquiries);
     DELETE FROM rental_inquiry WHERE id IN (SELECT id FROM e2e_inquiries);
-    DELETE FROM account_address WHERE owner_id = ${buyerId} AND detail = '${RENTAL_ADDRESS}';
+    DELETE FROM account_address WHERE owner_id = ${buyerId} AND detail = '${RENTAL_ADDRESS}' AND created_at >= '${since}'::timestamptz;
     COMMIT;
   `)
-  purgeBuyerOrders()
+  purgeBuyerOrders(true)
   purgeFreeEnrollments()
 }
 

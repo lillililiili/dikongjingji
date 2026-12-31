@@ -65,7 +65,7 @@ function handleKeywordConfirm(event: Event): void {
             confirm-type="search"
             maxlength="50"
             :value="keyword"
-            placeholder="搜索巡检服务、场景或关键词"
+            placeholder="搜索无人机巡检、场景或关键词"
             placeholder-class="catalog-search__placeholder"
             @input="handleKeywordInput"
             @confirm="handleKeywordConfirm"

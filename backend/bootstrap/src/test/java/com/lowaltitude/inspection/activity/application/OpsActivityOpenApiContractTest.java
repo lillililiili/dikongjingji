@@ -35,7 +35,7 @@ class OpsActivityOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("1.5.0");
+        checker.verifyAll("1.6.0");
         checker.verifyOpsErrors("OpsActivityErrorCode", ActivityOpsError.values());
     }
 

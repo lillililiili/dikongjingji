@@ -29,6 +29,8 @@ public interface ActivityOpsMapper {
     // A draft or offline activity can be soft-deleted when free of unsettled enrollments/waitlists and active content links.
     String DELETABLE = """
             (a.status IN ('DRAFT', 'OFFLINE')
+             AND NOT EXISTS (SELECT 1 FROM activity_contest_entry ce WHERE ce.activity_id=a.id)
+             AND NOT EXISTS (SELECT 1 FROM activity_contest_certificate cc WHERE cc.activity_id=a.id)
              AND NOT EXISTS (
                  SELECT 1 FROM activity_enrollment e
                  JOIN activity_session s ON s.id = e.session_id
@@ -57,7 +59,8 @@ public interface ActivityOpsMapper {
                    EXISTS (
                        SELECT 1 FROM activity_enrollment e
                        WHERE e.activity_id = a.id AND e.status IN ('PENDING_PAYMENT', 'CONFIRMED')
-                   ) has_enrollments,
+                   ) OR EXISTS (SELECT 1 FROM activity_contest_entry ce WHERE ce.activity_id=a.id)
+                   AS has_enrollments,
                    a.waitlist_allowed, a.team_enrollment_allowed,
                    (SELECT count(*) FROM activity_waitlist w
                     WHERE w.activity_id = a.id AND w.status IN ('WAITING', 'OFFERED'))::integer active_waitlists,
@@ -218,6 +221,7 @@ public interface ActivityOpsMapper {
             EXISTS (SELECT 1 FROM activity_enrollment e WHERE e.session_id = s.id OR e.previous_session_id = s.id)
             OR EXISTS (SELECT 1 FROM activity_waitlist w WHERE w.session_id = s.id)
             OR EXISTS (SELECT 1 FROM activity_enrollment_ticket t WHERE t.session_id = s.id)
+            OR EXISTS (SELECT 1 FROM activity_contest_entry ce WHERE ce.session_id = s.id)
             OR EXISTS (SELECT 1 FROM activity_enrollment_change c WHERE c.from_session_id = s.id OR c.to_session_id = s.id)
             OR EXISTS (SELECT 1 FROM activity_checkin_record r WHERE r.ticket_session_id = s.id OR r.admitted_session_id = s.id)
             """;
@@ -280,6 +284,9 @@ public interface ActivityOpsMapper {
             WHERE id = #{id}
               AND version = #{version}
               AND status <> 'DELETED'
+              AND (contest_size IS NULL OR (#{d.type}='CONTEST' AND #{d.priceMode}='FREE'
+                   AND NOT #{d.waitlistAllowed} AND CAST(#{d.minAge} AS integer) IS NULL
+                   AND CAST(#{d.maxAge} AS integer) IS NULL))
             """)
     int update(@Param("id") UUID id, @Param("d") ActivityValues values, @Param("version") int version,
                @Param("at") OffsetDateTime at);
@@ -411,7 +418,7 @@ public interface ActivityOpsMapper {
                                           ELSE activity.first_published_at END,
                 version = activity.version + 1,
                 updated_at = EXCLUDED.updated_at
-            WHERE activity.status <> 'DELETED'
+            WHERE activity.status <> 'DELETED' AND activity.contest_size IS NULL
             """)
     int upsertActivity(@Param("id") UUID id, @Param("d") ActivityValues values, @Param("longitude") Double longitude,
                        @Param("latitude") Double latitude, @Param("status") String status,

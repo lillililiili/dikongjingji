@@ -83,7 +83,7 @@ class MallCatalogControllerTest {
                 List.of(new MallSkuView(UUID.randomUUID(), "标准版")),
                 List.of(),
                 List.of(new MallIntroBlockView("TEXT", "一段介绍", null)),
-                false));
+                false, "示例", "M1", List.of("教育实训")));
 
         mockMvc.perform(get("/api/v1/mall/products/{productId}", PRODUCT_ID).param("cityCode", "370500"))
                 .andExpect(status().isOk())

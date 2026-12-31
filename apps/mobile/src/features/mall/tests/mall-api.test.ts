@@ -21,6 +21,31 @@ const CARD = {
 }
 
 describe('mall api', () => {
+  it('keeps combined filters on the server and returns summaries with their original units', async () => {
+    const specs = [{ label: '飞行时间', value: '25', unit: '分钟', comparable: true }]
+    const facets = { brands: ['甲乙'], scenes: ['旅行航拍'], fulfilledFrom: ['东营仓'],
+      parameters: [{ label: '飞行时间', values: ['25分钟'] }] }
+    const { api, request } = apiReturning({
+      items: [{ ...CARD, brand: '甲乙', model: 'A-1', scenes: ['旅行航拍'], specs }], total: 1, hasMore: false, facets,
+    })
+    const result = await api.loadProducts({
+      cityCode: '370500', shelf: 'CITY', category: 'DRONE', sort: 'PRICE_ASC', keyword: 'A-1', includeFacets: true,
+      filters: { saleModes: ['BUY'], experienceBadges: [], merchantKinds: [], minPriceYuan: 0, maxPriceYuan: 3000,
+        scene: '旅行航拍', brand: '甲乙', fulfilledFrom: '东营仓', parameter: '飞行时间', value: '25分钟' },
+    }, 1, 10)
+    const url = new URL(request.mock.calls[0]![0].url, 'https://example.invalid')
+    const params: Record<string, string> = {}
+    url.searchParams.forEach((value, key) => { params[key] = value })
+    expect(params).toMatchObject({
+      cityCode: '370500', scene: '旅行航拍', brand: '甲乙', keyword: 'A-1', fulfilledFrom: '东营仓',
+      parameter: '飞行时间', value: '25分钟', sort: 'PRICE_ASC', minPriceMinor: '0', maxPriceMinor: '300000',
+      page: '1', size: '10', saleModes: 'BUY', includeFacets: 'true',
+    })
+    expect(result.items[0]).toMatchObject({ model: 'A-1', specs })
+    expect(result.facets).toMatchObject(facets)
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
   it('asks for the default order without a sort parameter', async () => {
     const { api, request } = apiReturning({ page: 1, size: 10, total: 1, hasMore: false, items: [CARD] })
 

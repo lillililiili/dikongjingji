@@ -106,7 +106,7 @@ class ActivityCatalogReadServiceTest {
         store.cards = List.of(new StoredActivityCard(
                 ACTIVITY_ID, "OPEN_DAY", "无人机开放体验日", "http://insecure.example/cover.jpg",
                 "东营低空与机器人体验馆", "  ", "FREE", 9900L, "CNY", null, null, true,
-                UUID.randomUUID(), NOW.plusDays(1), 80, 55, true, false, ORGANIZER));
+                UUID.randomUUID(), NOW.plusDays(1), 80, 55, true, false, false, ORGANIZER));
 
         ActivityCardView card = service.search("370500", null, null, false, false, 1, 20).items().get(0);
 
@@ -150,7 +150,7 @@ class ActivityCatalogReadServiceTest {
     private static StoredActivityCard priced(String mode, Long amountMinor, UUID organizer) {
         return new StoredActivityCard(
                 UUID.randomUUID(), "CONTEST", "挑战赛", null, "体验馆", null, mode, amountMinor, "CNY", 8, 15, false,
-                UUID.randomUUID(), NOW.plusDays(12), 60, 48, true, false, organizer);
+                UUID.randomUUID(), NOW.plusDays(12), 60, 48, true, false, false, organizer);
     }
 
     @Test
@@ -158,7 +158,7 @@ class ActivityCatalogReadServiceTest {
         store.cards = List.of(new StoredActivityCard(
                 ACTIVITY_ID, "CONTEST", "挑战赛", "https://media.example.com/a.jpg",
                 "体验馆", null, "PER_PERSON", 12000L, "CNY", 8, 15, true,
-                UUID.randomUUID(), NOW.plusDays(12), 60, 48, true, false, ORGANIZER));
+                UUID.randomUUID(), NOW.plusDays(12), 60, 48, true, false, false, ORGANIZER));
 
         ActivityCardView card = service.search("370500", null, null, false, false, 1, 20).items().get(0);
 
@@ -283,7 +283,7 @@ class ActivityCatalogReadServiceTest {
         return new StoredActivityCard(
                 UUID.randomUUID(), "CONTEST", "挑战赛", null, "体验馆", null,
                 "PER_PERSON", 12000L, "CNY", 8, 15, waitlist,
-                UUID.randomUUID(), NOW.plusDays(12), capacity, enrolled, hasOpen, hasFull, ORGANIZER);
+                UUID.randomUUID(), NOW.plusDays(12), capacity, enrolled, hasOpen, hasFull, false, ORGANIZER);
     }
 
     private static StoredActivityDetail detail(boolean waitlistAllowed) {

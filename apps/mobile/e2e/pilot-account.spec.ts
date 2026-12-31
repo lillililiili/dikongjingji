@@ -318,7 +318,7 @@ test('登录需主动同意，资料与提醒来自后台，改密码注销旧�
   await page.getByText('登录飞手端', { exact: true }).click()
   await expect(page).toHaveURL(/pages\/hall/)
   const refresh = page.getByRole('button', { name: '刷新', exact: true })
-  const organization = page.locator('.work > .between > .small')
+  const organization = page.locator('.ops-header .operator')
   await expect(organization).toHaveText(/\S/)
   const listRequests = '**/api/v1/pilot/tasks?**'
   await page.route(listRequests, (route) => route.abort('failed'))
@@ -362,4 +362,75 @@ test('登录需主动同意，资料与提醒来自后台，改密码注销旧�
   await page.locator('.uni-modal__btn_primary').click()
   await page.goto(pilot + '/#/pages/tasks')
   await expect(page.getByText('登录飞手端', { exact: true })).toBeVisible()
+})
+
+test('任务提醒按飞手跨设备同步，重试全部已读不会吞掉后到的收回提醒', async ({ page, request }, info) => {
+  const account = await createPilot(request)
+  const other = await createPilot(request)
+  const logIn = async (user: typeof account) => {
+    const auth = await json(await request.post(API + '/api/v1/auth/login', {
+      data: { loginName: user.mobile, password: user.initialPassword },
+    }))
+    return { Authorization: 'Bearer ' + auth.accessToken }
+  }
+  const device = await logIn(account)
+  const stranger = await logIn(other)
+  const ctx = await createPilotTestOrder(request, account.provider)
+  await payInspectionNode(request, ctx.buyer, ctx.order.id, 1)
+  const command = (version: number) =>
+    ({ ...account.provider.headers, 'If-Match': '"' + version + '"', 'Idempotency-Key': randomUUID() })
+  const scheduled = await json(await request.put(ctx.visitPath + '/schedule', {
+    headers: command(ctx.visit.version), data: { plannedStartAt: ctx.date + 'T09:00:00+08:00' },
+  }))
+  const assigned = await json(await request.put(ctx.visitPath + '/pilot', {
+    headers: command(scheduled.version), data: { pilotId: account.id },
+  }))
+  const inbox = API + '/api/v1/pilot/reminders'
+  const unread = async () => (await json(await request.get(inbox + '/unread-count', { headers: device }))).unreadCount
+  const original = await request.get(inbox, { headers: device })
+  expect(original.headers()['cache-control']).toContain('no-store')
+  const messages = await json(original)
+  expect(messages).toMatchObject({ total: 1, pageSize: 100, unreadCount: 1 })
+  const row = messages.items[0]
+  expect(row).toMatchObject({ read: false, kind: 'ASSIGNED', visitId: ctx.visit.id })
+  const path = inbox + '/' + row.id + '/read'
+  const receipt = { ...device, 'Idempotency-Key': randomUUID() }
+  expect((await request.put(path, { headers: { ...stranger, 'Idempotency-Key': randomUUID() } })).status()).toBe(404)
+  expect((await request.get(inbox, { headers: account.provider.headers })).status()).toBe(403)
+  expect((await request.get(inbox, { headers: device, params: { pageSize: 101 } })).status()).toBe(400)
+  await page.goto(pilot)
+  await signIn(page, account)
+  await expect(page.locator('.reminders .pilot-unread')).toHaveText('1')
+  await page.getByRole('button', { name: '任务提醒' }).click()
+  const scope = page.locator('uni-page:visible')
+  await scope.getByRole('button', { name: '未读 1', exact: true }).click()
+  await expect(scope.locator('.event.unread')).toHaveCount(1)
+  for (const width of [320, 375, 430]) {
+    await page.setViewportSize({ width, height: 812 })
+    await expect(scope.getByText('任务指派', { exact: true })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await page.screenshot({ path: info.outputPath('pilot-reminders-' + width + '.png') })
+  }
+  expect((await request.put(inbox + '/read-all', { headers: receipt })).status()).toBe(204)
+  expect((await request.put(path, { headers: receipt })).status()).toBe(409)
+  expect(await unread()).toBe(0)
+  await scope.getByRole('button', { name: '刷新' }).click()
+  await expect(scope.getByText('提醒已全部读完')).toBeVisible()
+  await json(await request.delete(ctx.visitPath + '/pilot', { headers: command(assigned.version) }))
+  expect((await request.put(inbox + '/read-all', { headers: receipt })).status()).toBe(204)
+  expect(await unread()).toBe(1)
+  const first = await json(await request.get(inbox, { headers: device, params: { pageSize: 1 } }))
+  const second = await json(await request.get(inbox, { headers: device, params: { pageSize: 1, page: 2 } }))
+  expect(first).toMatchObject({ total: 2, items: [{ kind: 'RECALLED', read: false }] })
+  expect(second.items).toMatchObject([{ id: row.id, read: true }])
+  expect(first.items[0].visitId ?? null).toBeNull()
+  expect(second.items[0].visitId ?? null).toBeNull()
+  await scope.getByRole('button', { name: '刷新' }).click()
+  await expect(scope.getByText('任务收回')).toBeVisible()
+  await scope.getByRole('button', { name: '全部已读' }).click()
+  await expect(scope.getByText('提醒已全部读完')).toBeVisible()
+  expect(await unread()).toBe(0)
+  await scope.getByRole('button', { name: '查看全部提醒' }).click()
+  await expect(scope.locator('.event')).toHaveCount(2)
+  await expect(scope.getByText('查看任务')).toHaveCount(0)
 })

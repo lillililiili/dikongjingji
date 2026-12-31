@@ -30,7 +30,10 @@ record ContentArticleCardView(
         String cityCode,
         ContentMediaView coverImage,
         boolean sample,
-        OffsetDateTime publishedAt
+        OffsetDateTime publishedAt,
+        String newsCategory,
+        String newsSource,
+        long likeCount
 ) {
 }
 
@@ -78,6 +81,8 @@ record ContentArticleView(
         ContentMediaView coverImage,
         boolean sample,
         OffsetDateTime publishedAt,
+        String newsCategory,
+        String newsSource,
         List<ContentBlockView> blocks,
         List<ContentRefView> refs
 ) {

@@ -36,6 +36,9 @@ const send = taskCommands()
 const schedule = computed(() => formatPilotSchedule(task.value))
 const isFlight = computed(() => task.value?.source === 'PRO_SERVICE')
 const goToMyTasks = () => uni.switchTab({ url: '/pages/tasks' })
+const firstAction = ref<'' | 'start' | 'progress'>('')
+const stages = ['待接单', '待开工', '进行中', '现场完成']
+const phase = computed(() => task.value ? ['AVAILABLE', 'PENDING', 'IN_PROGRESS', 'COMPLETED'].indexOf(task.value.status) : -1)
 let revision = 0
 function refreshChangedTask(target: string) {
   if (source.value && target === detailUrl(id.value, source.value)) void load(true)
@@ -43,6 +46,7 @@ function refreshChangedTask(target: string) {
 onLoad((q) => {
   id.value = String(q?.id ?? '')
   source.value = parseTaskSource(q?.source)
+  if (q?.form === 'start' || q?.form === 'progress') firstAction.value = q.form
 })
 onShow(() => {
   uni.$off(PILOT_TASK_CHANGED, refreshChangedTask)
@@ -84,6 +88,12 @@ async function load(keepForm = false) {
     const fresh = await getTask(id.value, source.value)
     if (current !== revision) return
     task.value = fresh
+    if (firstAction.value) {
+      const intent = firstAction.value
+      firstAction.value = ''
+      if (intent === 'start' ? fresh.canStart && fresh.status === 'PENDING' : fresh.status === 'IN_PROGRESS') startForm(intent)
+      else notice.value = '任务安排已更新，请核对当前状态。'
+    }
     if (draft) {
       const usable = draft === 'start' ? fresh.canStart && fresh.status === 'PENDING' : fresh.status === 'IN_PROGRESS'
       if (!usable) form.value = ''
@@ -231,7 +241,7 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
         </view>
         <text class="service">{{ task.serviceName }}</text>
         <view class="schedule">
-          <view class="clock-icon"><LineIcon name="clock" :size="21" color="#B5F3DF" /></view>
+          <view class="clock-icon"><LineIcon name="clock" :size="21" color="#a1fae7" /></view>
           <view>
             <text class="caption">计划开工</text>
             <view class="when">
@@ -242,15 +252,22 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
         </view>
       </view>
 
+      <view class="steps" aria-label="作业状态">
+        <view v-for="(label, n) in stages" :key="label" class="step" :class="{ active:n === phase, done:n < phase }">
+          <view class="track" /><text>{{ label }}</text>
+        </view>
+      </view>
       <view v-if="form" class="card sheet form-sheet">
         <template v-if="form === 'start'">
           <text class="section-title">开工确认</text>
+          <text class="small">核对现场地址和本次使用的无人机，再确认开工。</text>
+          <view v-if="task.siteAddress" class="start-place">{{ task.siteAddress }}</view>
           <label class="label" for="equipment">本次作业设备</label>
           <input id="equipment" v-model="device" class="field" maxlength="100"
             placeholder="填写设备型号或编号" confirm-type="done" />
           <checkbox-group @change="arrived = $event.detail.value.includes('arrived')">
             <label class="arrival" role="checkbox" tabindex="0" :aria-checked="arrived">
-              <checkbox value="arrived" :checked="arrived" color="#00776B" aria-hidden="true" tabindex="-1" />
+              <checkbox value="arrived" :checked="arrived" color="#006f68" aria-hidden="true" tabindex="-1" />
               <text>我已到达作业现场并核对设备</text>
             </label>
           </checkbox-group>
@@ -258,7 +275,7 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
         <template v-else>
           <label for="progress" class="section-title">现场进展</label>
           <textarea id="progress" v-model="message" class="area" maxlength="300"
-            placeholder="填写本次已完成的工作" />
+            placeholder="记录作业区域、已完成项目和需跟进的事项" />
           <text class="word-count">{{ message.length }} / 300</text>
         </template>
         <text v-if="notice" role="alert" class="error">{{ notice }}</text>
@@ -276,7 +293,7 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
       <template v-else>
         <view class="card sheet">
           <view class="site">
-            <view class="pin-icon"><LineIcon name="pin" :size="22" color="#00776B" /></view>
+            <view class="pin-icon"><LineIcon name="pin" :size="22" color="#006f68" /></view>
             <view class="site-text">
               <text class="minor">{{ task.status === 'AVAILABLE' ? '作业区域' : '作业地点' }}</text>
               <text class="address">{{ task.status === 'AVAILABLE' ? (task.areaName || '待确认') : (task.siteAddress || '尚未填写详细地址') }}</text>
@@ -303,7 +320,7 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
               </view>
               <button v-if="!isFlight && task.contactMobileMasked && !mobile" role="button" tabindex="0"
                 class="link contact-action" :disabled="contactBusy" @click="reveal">
-                <LineIcon name="phone" :size="16" color="#00776B" /><text>查看电话</text>
+                <LineIcon name="phone" :size="16" color="#006f68" /><text>查看电话</text>
               </button>
             </view>
             <view v-if="task.deviceName" class="fact">
@@ -339,7 +356,7 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
           </view>
         </view>
         <view v-if="task.status === 'COMPLETED'" class="outcome">
-          <LineIcon name="check" :size="18" color="#00776B" />
+          <LineIcon name="check" :size="18" color="#006f68" />
           <text>{{ isFlight ? '飞行作业已完成，服务成果由服务商操作员交付。' : '现场巡检已完成，报告由服务商操作员交付。' }}</text>
         </view>
         <view v-if="task.status === 'PENDING' && (!task.canStart || !task.canRelease)" class="instructions small">
@@ -372,22 +389,34 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
 </template>
 <style scoped>
 .job { overflow-wrap: anywhere; }
+.steps { display:flex; margin:15px 0 19px; }
+.step { flex:1; text-align:center; font-size:12px; color:var(--pilot-muted); }
+.track { position:relative; height:3px; background:#c7d6d4; margin-bottom:9px; }
+.track::after { content:""; position:absolute; top:-3px; left:calc(50% - 5px); width:9px; height:9px; border-radius:50%; background:#9bb4b1; }
+.step.active { color:var(--pilot-brand); font-weight:700; }
+.step.done { color: var(--pilot-brand); }
+.step.active .track::after { background:var(--pilot-brand); box-shadow:0 0 0 3px #9ee0d5; }
+.step.active .track { background:linear-gradient(90deg,var(--pilot-brand) 50%,#c7d6d4 50%); }
+.step.done .track, .step.done .track::after { background:var(--pilot-brand); }
+.steps .step:first-child .track { clip-path:inset(-6px 0 -6px 41%); }
+.steps .step:last-child .track { clip-path:inset(-6px 41% -6px 0); }
+.start-place { font-size:14px; padding:10px; margin-top:10px; line-height:1.6; background:#f1f6f5; border-radius:6px; }
 .has-dock { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
 .job-header {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: 19px;
-  background: #083f46;
+  border-radius: 14px;
+  background: var(--pilot-deep);
   color: white;
   padding: 18px 20px;
-  margin-bottom: 14px;
+  margin-bottom: 22px;
 }
 .job-header::before, .job-header::after {
   content: '';
   position: absolute;
   z-index: -1;
-  border: 1px solid #ffffff14;
+  border: 1px solid #9ae7d825;
   border-radius: 50%;
   width: 200px;
   height: 200px;
@@ -402,19 +431,20 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
   gap: 8px;
 }
 .header-meta { justify-content: space-between; }
-.visit { color: #e0f2ef; font-size: 14px; font-weight: 600; }
+.visit { color: #e4f6f3; font-size: 14px; font-weight: 600; }
 .state {
-  background: #d9f0ed;
-  color: #124e4a;
+  background: #dfefed;
+  color: #164845;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   padding: 4px 9px;
 }
-.state-AVAILABLE { background: #ffdf9e; color: #654100; }
-.state-IN_PROGRESS { background: #a6edd6; color: #084d40; }
+.state-AVAILABLE { background: #c2f4e4; color: #0a5a43; }
+.state-PENDING { background: #ffecbf; color: #684309; }
+.state-IN_PROGRESS { background: #abe9ff; color: #144764; }
 .service { display: block; margin: 10px 0 16px; font-size: 24px; line-height: 1.35; font-weight: 750; text-wrap: balance; }
-.schedule { align-items: center; gap: 11px; padding-top: 13px; border-top: 1px solid #76a7a2; }
+.schedule { align-items: center; gap: 11px; padding-top: 13px; border-top: 1px solid #ffffff30; }
 .clock-icon, .pin-icon {
   display: flex;
   flex: none;
@@ -424,11 +454,11 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
   height: 37px;
   border-radius: 12px;
 }
-.clock-icon { background: #17545a; }
-.caption { display: block; color: #c5e0dd; font-size: 12px; }
+.clock-icon { background: #135756; }
+.caption { display: block; color: #c7e6e1; font-size: 12px; }
 .when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
 .hour { font-size: 28px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
-.date { color: #def0ee; font-size: 14px; font-variant-numeric: tabular-nums; }
+.date { color: #ebf9f7; font-size: 14px; font-variant-numeric: tabular-nums; }
 .sheet { padding: 16px; }
 .site { align-items: flex-start; gap: 12px; }
 .pin-icon { background: var(--pilot-soft); }
@@ -446,7 +476,7 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
 .lock-note .line-icon, .outcome .line-icon, .deliverable .line-icon { margin-top: 3px; }
 .section-title { display: block; font-size: 17px; font-weight: 700; }
 .items { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
-.item { padding: 5px 10px; border-radius: 6px; background: var(--pilot-soft); font-size: 14px; color: #225b53; }
+.item { padding: 5px 10px; border-radius: 6px; background: var(--pilot-soft); font-size: 14px; color: #11584f; }
 .deliverable { align-items: flex-start; margin-top: 9px; font-size: 15px; line-height: 1.55; }
 .timeline { margin-top: 16px; }
 .log { position: relative; padding: 0 0 16px 20px; }
@@ -456,7 +486,7 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
 .log:last-child::before { background: var(--pilot-brand); }
 .log:not(:last-child)::after { top: 15px; left: 5px; bottom: -5px; border-left: 2px solid var(--pilot-line); }
 .event-message { white-space: pre-line; font-size: 15px; line-height: 1.55; }
-.outcome { color: #17594f; padding: 13px 15px; background: var(--pilot-soft); border-radius: 12px; }
+.outcome { color: #0e5849; padding: 13px 15px; background: var(--pilot-soft); border-radius: 12px; }
 .instructions { display: flex; flex-direction: column; gap: 4px; margin: 10px 3px; }
 .form-sheet .area { margin-top: 14px; }
 .form-sheet .label { margin-top: 16px; }
@@ -484,6 +514,9 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
 .contact-action::after, .job-dock button::after, .form-actions button::after { border: 0; }
 @media (max-width: 350px) {
   .service { font-size: 21px; }
+  .job-header { padding: 16px; }
+  .state { font-size: 12px; padding-inline: 6px; }
+  .job-dock { padding-inline: 12px; }
 }
 .state-panel { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 </style>

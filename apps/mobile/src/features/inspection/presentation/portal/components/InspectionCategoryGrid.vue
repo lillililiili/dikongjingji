@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import type { InspectionPortalCategory } from '../../../domain/inspection-portal-content'
 
+// Keep whole terms when a long subtitle would end in a clipped character on small screens.
+function compactSubtitle(subtitle: string) {
+  const terms = subtitle.split('·')
+  while (terms.length > 1 && Array.from(terms.join('·')).length > 6) terms.pop()
+  return terms.join('·')
+}
+
 defineProps<{
   categories: readonly InspectionPortalCategory[]
 }>()
@@ -33,7 +40,9 @@ defineEmits<{
         <text v-else aria-hidden="true">{{ category.name.slice(0, 1) }}</text>
       </view>
       <text class="category-grid__name">{{ category.name }}</text>
-      <text v-if="category.subtitle" class="category-grid__description">{{ category.subtitle }}</text>
+      <text v-if="category.subtitle" class="category-grid__description" :title="category.subtitle">
+        {{ compactSubtitle(category.subtitle) }}
+      </text>
     </button>
     <button v-if="categories.length && !categories.some(category => category.code === 'MORE')" class="category-grid__item"
       data-testid="portal-category-more" aria-label="更多" @click="$emit('more')">
@@ -120,6 +129,8 @@ defineEmits<{
   font-size: 10px;
   line-height: 14px;
   color: #5c687c;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

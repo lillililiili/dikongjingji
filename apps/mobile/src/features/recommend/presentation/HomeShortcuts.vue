@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { openDiscover } from '@/app-shell/navigation/discover-entry'
+import { SOCIETY_PREVIEW_ENABLED } from '@/features/society/application/society-preview'
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
 import { COURSE_PREVIEW_ENABLED } from '@/features/course/application/course-preview'
 import { DEMAND_PREVIEW_ENABLED } from '@/features/demand/application/demand-preview'
@@ -22,8 +23,10 @@ const shortcuts = computed<Shortcut[]>(() => {
   const rental = category(props.shop ? '设备租赁' : '租设备', 'calendar', 'RENTAL')
   const products = [category('机器人', 'robot', 'ROBOT'), category('配件耗材', 'box', 'PARTS')]
   const courses = COURSE_PREVIEW_ENABLED ? [category('在线课程', 'course', 'COURSE')] : []
+  const society: Shortcut = { label: '会员服务', icon: 'society', run: () => uni.navigateTo({ url: '/pages/society/index' }) }
   if (props.shop || !props.local) {
-    return [drone, ...products, ...(props.local ? [rental] : []), ...courses]
+    return [drone, ...products, ...(props.local ? [rental] : []), ...courses,
+      ...(!props.shop && SOCIETY_PREVIEW_ENABLED ? [society] : [])]
   }
   const items: Shortcut[] = [drone, rental]
   if (DEMAND_PREVIEW_ENABLED) {
@@ -31,13 +34,14 @@ const shortcuts = computed<Shortcut[]>(() => {
   }
   items.push({ label: '保险服务', icon: 'shield', run: () => uni.navigateTo({ url: '/pages/home/insurance' }) })
   items.push(...products, ...courses)
-  if (CONTENT_PREVIEW_ENABLED) items.push({ label: '看视频', icon: 'screenPlay', run: () => openDiscover('VIDEO') })
+  if (SOCIETY_PREVIEW_ENABLED) items.push(society)
+  else if (CONTENT_PREVIEW_ENABLED) items.push({ label: '看视频', icon: 'screenPlay', run: () => openDiscover('VIDEO') })
   return items
 })
 </script>
 
 <template>
-  <view class="shortcuts" :class="{ five: shop && shortcuts.length === 5 }">
+  <view class="shortcuts" :class="{ five: shortcuts.length === 5 }">
     <button v-for="item in shortcuts" :key="item.icon" :data-testid="'shortcut-' + item.icon" @click="item.run">
       <image :src="shortcutIcons[item.icon]" mode="aspectFit" aria-hidden="true" />
       <text>{{ item.label }}</text>

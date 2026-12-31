@@ -49,7 +49,17 @@ export interface PilotTask {
   deviceName?: string
   progress: { message: string; occurredAt: string; eventCode: string }[]
 }
+export const reminderKinds = {
+  ASSIGNED: '任务指派',
+  RECALLED: '任务收回',
+  RESCHEDULED: '排期调整',
+  CANCELLED: '任务取消',
+  SYSTEM: '系统通知',
+} as const
+
 export interface PilotReminder {
+  kind: keyof typeof reminderKinds
+  read: boolean
   id: string
   title: string
   body: string
@@ -79,7 +89,8 @@ const taskPaths: Record<PilotTaskSource, string> = {
 const taskPath = (id: string, source: PilotTaskSource) => taskPaths[source] + encodeURIComponent(id)
 export const detailUrl = (id: string, source: PilotTaskSource) =>
   '/pages/detail?id=' + encodeURIComponent(id) + (source === 'PRO_SERVICE' ? '&source=PRO_SERVICE' : '')
-export const goDetail = (id: string, source: PilotTaskSource) => uni.navigateTo({ url: detailUrl(id, source) })
+export const goDetail = (id: string, source: PilotTaskSource, form?: 'start' | 'progress') =>
+  uni.navigateTo({ url: detailUrl(id, source) + (form ? '&form=' + form : '') })
 // A command may finish after the originating page was closed. Visible task views re-read the API.
 export const PILOT_TASK_CHANGED = 'pilot:task-changed'
 
@@ -196,7 +207,39 @@ export async function getTaskList(scope: 'HALL' | 'MINE', status: PilotStatus, p
 export const getTask = (id: string, source: PilotTaskSource) => call<PilotTask>(taskPath(id, source))
 export const getContact = (inspectionVisitId: string) =>
   call<{ contactMobile: string }>(taskPath(inspectionVisitId, 'INSPECTION') + '/contact-access', 'POST')
-export const getReminders = () => call<{ items: PilotReminder[] }>('/api/v1/pilot/reminders')
+const reminderPath = '/api/v1/pilot/reminders'
+
+export interface ReminderPage {
+  items: PilotReminder[]
+  total: number
+  unreadCount: number
+  page: number
+  pageSize: number
+}
+
+export function getReminders(unreadOnly = false, page = 1) {
+  const query = page === 1 && !unreadOnly ? '' : '?unreadOnly=' + unreadOnly + '&page=' + page
+  return call<ReminderPage>(reminderPath + query)
+}
+
+export async function unreadCount() {
+  const data = await call<{ unreadCount: number }>(reminderPath + '/unread-count')
+  return data.unreadCount
+}
+
+// Keep the original receipt on a network retry. A second click after success is a new command.
+export function reminderCommands() {
+  let receipt: { target: string; key: string } | undefined
+  return async (id?: string) => {
+    const target = JSON.stringify([getBookingAuthContext().getPrincipalId(), id])
+    if (receipt?.target !== target) receipt = { target, key: createBookingUuid() }
+    const key = receipt.key
+    const path = id == null ? '/read-all' : '/' + encodeURIComponent(id) + '/read'
+    await call<void>(reminderPath + path, 'PUT', undefined, { 'Idempotency-Key': key })
+    if (receipt?.key === key) receipt = undefined
+  }
+}
+
 export const changePassword = (currentPassword: string, newPassword: string) =>
   call('/api/v1/pilot/me/password', 'PUT', { currentPassword, newPassword })
 export const getAgreement = (doc: 'USER_AGREEMENT' | 'PRIVACY_POLICY') =>

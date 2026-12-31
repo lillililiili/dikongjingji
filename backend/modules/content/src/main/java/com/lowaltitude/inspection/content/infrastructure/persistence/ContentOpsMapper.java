@@ -166,6 +166,7 @@ public interface ContentOpsMapper {
                 author_org_id = EXCLUDED.author_org_id,
                 author_name = EXCLUDED.author_name,
                 sponsored = EXCLUDED.sponsored,
+                news_headline = content_article.news_headline AND NOT EXCLUDED.sponsored,
                 city_code = EXCLUDED.city_code,
                 cover_url = EXCLUDED.cover_url,
                 sample = EXCLUDED.sample,

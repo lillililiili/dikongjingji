@@ -12,7 +12,7 @@ export interface CityNode {
 export interface ProvinceNode {
   code: string
   name: string
-  cities: Array<{ code: string, name: string }>
+  cities: Array<{ code: string, name: string, serviceStatus?: 'OPEN' | 'PREPARING' | 'CLOSED' }>
 }
 
 interface CityDirectoryResponse {
@@ -112,10 +112,18 @@ export function useCityNames() {
     return nameMap.value[cityCode] ?? cityCode
   }
 
+  function closedCityStatus(code: string) {
+    for (const province of provinces.value) {
+      const service = province.cities.find(city => city.code === code)?.serviceStatus
+      if (service) return service === 'OPEN' ? undefined : service
+    }
+  }
+
   return {
     status,
     buildCascaderOptions,
     cityName,
+    closedCityStatus,
     ensureCitiesLoaded,
   }
 }

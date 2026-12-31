@@ -53,9 +53,15 @@ public class MerchantCatalogService {
         return catalog.create(idempotencyKey, category, name, saleMode, operator, requireMerchant(merchantId));
     }
 
+    @Transactional
+    public OpsProductCreated create(UUID merchantId, UUID idempotencyKey, String category, String name,
+                                    String saleMode, Operator operator, MallSelection.Profile profile) {
+        return catalog.create(idempotencyKey, category, name, saleMode, operator, requireMerchant(merchantId), profile);
+    }
+
     @Transactional(readOnly = true)
     public OpsProductDetailView product(UUID merchantId, UUID productId) {
-        return catalog.product(requireOwned(merchantId, productId));
+        return catalog.merchantProduct(requireOwned(merchantId, productId));
     }
 
     @Transactional

@@ -13,10 +13,12 @@ export interface Tone {
   color: string
 }
 
+export { NEWS_CATEGORIES, newsLabel, type NewsCategory } from '../../../../../shared/news'
+
 export const DISCOVER_CHANNEL_LABELS: Record<DiscoverChannel, string> = {
   RECOMMEND: '推荐',
   VIDEO: '视频',
-  KNOWLEDGE: '知识',
+  KNOWLEDGE: '资讯',
 }
 
 // The line under the tabs (board Discover). 推荐 is sorted by publishing time only: there is no
@@ -24,17 +26,17 @@ export const DISCOVER_CHANNEL_LABELS: Record<DiscoverChannel, string> = {
 export const DISCOVER_CHANNEL_NOTES: Record<DiscoverChannel, string> = {
   RECOMMEND: '内容由城市运营、服务商、商家和用户发布，用户投稿经平台审核，按发布时间排序。',
   VIDEO: '点任意视频进入竖屏播放，上下切换下一条。',
-  KNOWLEDGE: '知识内容仅作入门参考，登记和飞行要求以主管部门的最新规定为准。',
+  KNOWLEDGE: '资讯仅作参考，登记和飞行要求以主管部门的最新规定为准。',
 }
 
 export const DISCOVER_EMPTY_TEXT: Record<DiscoverChannel, string> = {
   RECOMMEND: '这个城市还没有发布内容',
   VIDEO: '这个城市还没有视频',
-  KNOWLEDGE: '还没有知识内容',
+  KNOWLEDGE: '暂无资讯',
 }
 
 export const CONTENT_KIND_LABELS: Record<ContentArticleKind, string> = {
-  KNOWLEDGE: '知识',
+  KNOWLEDGE: '资讯',
   VIDEO: '视频',
 }
 
@@ -116,10 +118,9 @@ export function estimateWaterfallCardHeight(
     const lines = Math.min(2, Math.max(1, Math.ceil(titleEm / 11)))
     return 120 + 8 + lines * 20 + 36
   }
-  // Plain tint block without a cover picture: title sits inside the min-height 120px cover.
+  // A text-only card grows with its title, without reserving space for a photo.
   const plainLines = Math.max(1, Math.ceil(titleEm / 10))
-  const cover = Math.max(120, 34 + plainLines * 22 + 12)
-  return cover + 36
+  return 34 + plainLines * 22 + 12 + 36
 }
 
 /**

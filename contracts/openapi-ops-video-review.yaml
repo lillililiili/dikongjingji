@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "Ops Video Review API"
-  version: "1.1.0"
+  version: "1.2.0"
   description: |-
     1.1.0 自动审核中的视频不进运营列表或待办数。自动通过后可在已发布列表中下线。
     1.0.0（2026-12-15，用户决定“用户发布视频，先审后发”）：Web 运营端“视频审核”。
@@ -29,6 +29,10 @@ paths:
       security:
         - bearerAuth: []
       parameters:
+        - name: "articleId"
+          in: "query"
+          description: "按举报的作品 UUID 精确定位视频，未命中时返回空页"
+          schema: { type: string, format: uuid }
         - name: "status"
           in: "query"
           required: false

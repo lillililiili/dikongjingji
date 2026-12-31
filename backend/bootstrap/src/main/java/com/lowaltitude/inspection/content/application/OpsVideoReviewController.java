@@ -32,11 +32,12 @@ public final class OpsVideoReviewController {
     public OpsVideoSubmissionPageView submissions(
             Authentication authentication,
             @RequestParam(required = false) String status,
+            @RequestParam(required = false) UUID articleId,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
         actors.operator(authentication);
-        return service.reviewList(status, page, size);
+        return service.reviewList(status, articleId, page, size);
     }
 
     @PostMapping(SUBMISSION + "/approve")

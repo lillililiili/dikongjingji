@@ -262,16 +262,24 @@ class ContentVideoSubmissionServiceTest {
     }
 
     @Test
-    void theReviewListPutsPendingFirstAndCountsThem() {
-        when(mapper.countForReview("PENDING")).thenReturn(1L);
-        when(mapper.countAllPending()).thenReturn(1L);
-        when(mapper.findForReview("PENDING", 20, 0)).thenReturn(List.of(row("PENDING", null, null)));
+    void theReportedVideoIdAppliesToTheReviewCountAndRows() {
+        UUID target = UUID.randomUUID();
+        assertThat(service.reviewList(null, target, 2, 10).items()).isEmpty();
+        verify(mapper).countForReview(null, target);
+        verify(mapper).findForReview(null, target, 10, 10);
+    }
 
-        OpsVideoSubmissionPageView page = service.reviewList("pending", 1, 20);
+    @Test
+    void theReviewListPutsPendingFirstAndCountsThem() {
+        when(mapper.countForReview("PENDING", null)).thenReturn(1L);
+        when(mapper.countAllPending()).thenReturn(1L);
+        when(mapper.findForReview("PENDING", null, 20, 0)).thenReturn(List.of(row("PENDING", null, null)));
+
+        OpsVideoSubmissionPageView page = service.reviewList("pending", null, 1, 20);
 
         assertThat(page.pendingCount()).isEqualTo(1);
         assertThat(page.items()).extracting(OpsVideoSubmissionView::submissionId).containsExactly(SUBMISSION);
-        assertInvalid(() -> service.reviewList("WITHDRAWN", 1, 20));
+        assertInvalid(() -> service.reviewList("WITHDRAWN", null, 1, 20));
     }
 
     private static SubmissionDraft draft(String title, String caption) {

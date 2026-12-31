@@ -31,7 +31,8 @@ final class PostgresMallCatalogReadStore implements MallCatalogReadStore {
                 criteria.minPriceMinor(),
                 criteria.maxPriceMinor(),
                 criteria.merchantId(),
-                criteria.shelf());
+                criteria.shelf(),
+                criteria.selection());
     }
 
     @Override
@@ -49,6 +50,7 @@ final class PostgresMallCatalogReadStore implements MallCatalogReadStore {
                 criteria.maxPriceMinor(),
                 criteria.merchantId(),
                 criteria.shelf(),
+                criteria.selection(),
                 sort,
                 limit,
                 offset);
@@ -68,6 +70,16 @@ final class PostgresMallCatalogReadStore implements MallCatalogReadStore {
         }
         return mapper.findRecommended(criteria.cityCode(), criteria.shelf(), accountId, viewed, searched,
                 engaged, skipped, local, limit, offset);
+    }
+
+    @Override
+    public List<MallSelection.CardRow> selectionCards(List<UUID> ids) {
+        return ids.isEmpty() ? List.of() : mapper.selectionCards(ids);
+    }
+
+    @Override
+    public List<MallSelection.FacetRow> facets(MallProductCriteria criteria) {
+        return mapper.facets(criteria.cityCode(), criteria.category(), criteria.shelf(), criteria.merchantId());
     }
 
     @Override

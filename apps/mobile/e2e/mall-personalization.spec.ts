@@ -143,7 +143,7 @@ test('HOME-P04 首页分类按无人机优先排列，连续露面4次未点击�
   })
   await openSignedIn(page, session.token, '/pages/home/index')
   await expect(page.locator('[data-testid^="shortcut-"]')).toHaveText([
-    '选无人机', '租设备', '发布需求', '保险服务', '机器人', '配件耗材', '在线课程', '看视频',
+    '选无人机', '租设备', '发布需求', '保险服务', '机器人', '配件耗材', '在线课程', '会员服务',
   ])
   const cards = page.locator('[data-testid^="home-feed-product-"]')
   await expect(cards.first()).toBeVisible()

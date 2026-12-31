@@ -150,6 +150,7 @@ class OpsContentControllerTest {
         return new ContentOpsViews.OpsArticleView(ARTICLE, OpsArticleKind.CASE, "一台机器狗如何完成园区夜间巡逻",
                 new ContentOpsViews.OpsContentAuthorView(OpsAuthorKind.PROVIDER, EAGLE, "鹰眼智能巡检"), false,
                 "370500", null, true, status, publishedAt,
+                new ContentOpsViews.NewsSettings("TECHNOLOGY", "平台编辑部", false, null),
                 List.of(new ContentOpsViews.OpsBlockView(OpsBlockType.IMAGE, null, List.of(),
                         new ContentOpsViews.OpsBlockImageView("https://media.example.com/a.png", "无人机在园区上空巡查",
                                 "围墙外侧由无人机补充巡查"))),

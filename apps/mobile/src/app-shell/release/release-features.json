@@ -10,6 +10,7 @@
     { "key": "DEMAND", "flag": "DEMAND_PREVIEW_ENABLED", "file": "src/features/demand/application/demand-preview.ts", "publicRelease": false },
     { "key": "SERVICE_ORDER", "flag": "SERVICE_ORDER_PREVIEW_ENABLED", "file": "src/features/serviceorder/application/serviceorder-preview.ts", "publicRelease": false },
     { "key": "PROSERVICE", "flag": "PROSERVICE_PREVIEW_ENABLED", "file": "src/features/proservice/application/proservice-preview.ts", "publicRelease": false },
+    { "key": "SOCIETY", "flag": "SOCIETY_PREVIEW_ENABLED", "file": "src/features/society/application/society-preview.ts", "publicRelease": false },
     { "key": "CONTENT", "flag": "CONTENT_PREVIEW_ENABLED", "file": "src/features/content/application/content-preview.ts", "publicRelease": false },
     { "key": "SUPPORT", "flag": "SUPPORT_PREVIEW_ENABLED", "file": "src/features/support/application/support-preview.ts", "publicRelease": false },
     { "key": "COURSE", "flag": "COURSE_PREVIEW_ENABLED", "file": "src/features/course/application/course-preview.ts", "publicRelease": false },

@@ -30,6 +30,28 @@ class MallCatalogReadServiceTest {
     });
 
     @Test
+    void equipmentFiltersAreBoundedAndOnlyConfirmedScenesAreExposed() {
+        assertThatThrownBy(() -> new MallSelection.Filter(null, null, "续航", null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MallSelection.Filter(null, "任意场景", null, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new MallSelection.Profile(null, null, List.of("教育实训", "教育实训")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> MallSelection.forCategory(MallCategory.PARTS,
+                new MallSelection.Profile(null, null, List.of("工业巡检"))))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(MallSelection.forCategory(MallCategory.PARTS, null).scenes()).isEmpty();
+        var facets = MallSelection.facets(List.of(
+                new MallSelection.FacetRow("scene", "http://insecure.example/photo.jpg", "旅行航拍"),
+                new MallSelection.FacetRow("scene", "https://example.org/logo.jpg", "工业巡检")));
+        assertThat(facets.scenes()).containsExactly("旅行航拍", "工业巡检");
+        assertThat(facets.sceneCovers()).containsOnlyKeys("工业巡检");
+        var criteria = new MallProductSearch("370500", null, null, null, null, null, null, null,
+                "RECOMMENDED", 1, 10, null, "CITY", new MallSelection.Filter("示例", null, null, null, null), false);
+        assertThatThrownBy(() -> service.listProducts(criteria)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void listPassesCategorySortAndPagingToTheStore() {
         store.total = 5;
         store.cards = List.of(card(129900L, "ITEM", 3, 3, "BUY", "ONLINE_EXPERIENCE"));
@@ -135,12 +157,12 @@ class MallCatalogReadServiceTest {
     void detailCarriesOffersSpecsAndPackItems() {
         store.product = Optional.of(new ProductRow(
                 PRODUCT_ID, "ROBOT", "编程机器人探索套装", "图形化编程入门", "http://insecure.example/a.jpg",
-                "BUY", "ONLINE_EXPERIENCE"));
+                "BUY", "ONLINE_EXPERIENCE", null, null, ""));
         store.offers = List.of(new OfferRow(
                 UUID.randomUUID(), UUID.randomUUID(), "标准版",
                 UUID.randomUUID(), "示例机器人商家", "FACTORY_DIRECT",
                 129900L, "CNY", "ITEM", "东营现货", " ", "示例机器人商家 东营仓", 12, "INQUIRY", null));
-        store.specs = List.of(new SpecRow("适用年龄", "8 岁以上"));
+        store.specs = List.of(new SpecRow("适用年龄", "8 岁以上", null, true));
         store.packItems = List.of(new PackItemRow("机器人主机", 1));
 
         MallProductDetailView view = service.findProduct(PRODUCT_ID, "370500");
@@ -168,7 +190,7 @@ class MallCatalogReadServiceTest {
     @Test
     void detailCarriesSellingPointsSkusGalleryAndIntroduction() {
         store.product = Optional.of(new ProductRow(
-                PRODUCT_ID, "ROBOT", "编程机器人探索套装", "图形化编程入门", null, "BUY", null));
+                PRODUCT_ID, "ROBOT", "编程机器人探索套装", "图形化编程入门", null, "BUY", null, null, null, ""));
         store.offers = List.of(offer(UUID.randomUUID(), "示例机器人商家", 129900));
         UUID standard = UUID.randomUUID();
         UUID classroom = UUID.randomUUID();
@@ -193,7 +215,7 @@ class MallCatalogReadServiceTest {
     // F3 的缺口：租赁、询价、购买都要商家能在线收款，详情里每个供给说清楚，页面不先选上收不了款的那家。
     @Test
     void eachOfferSaysWhetherItsMerchantCanTakePaymentOnlineAskingOncePerMerchant() {
-        store.product = Optional.of(new ProductRow(PRODUCT_ID, "ROBOT", "巡检机器狗", null, null, "RENT", null));
+        store.product = Optional.of(new ProductRow(PRODUCT_ID, "ROBOT", "巡检机器狗", null, null, "RENT", null, null, null, ""));
         store.offers = List.of(
                 offer(NOT_COLLECTING, "示例设备租赁商", 36000L),
                 offer(COLLECTING, "示例机器人商家", 38000L),
@@ -218,7 +240,7 @@ class MallCatalogReadServiceTest {
 
     @Test
     void aProductWithoutAnOfferInTheCityIsNotFound() {
-        store.product = Optional.of(new ProductRow(PRODUCT_ID, "ROBOT", "仅济南在售", null, null, "BUY", null));
+        store.product = Optional.of(new ProductRow(PRODUCT_ID, "ROBOT", "仅济南在售", null, null, "BUY", null, null, null, ""));
         store.offers = List.of();
 
         assertThatThrownBy(() -> service.findProduct(PRODUCT_ID, "370500"))
@@ -234,7 +256,7 @@ class MallCatalogReadServiceTest {
     // S4-4：体验的馆内设备页要的起价、单位、在售商家数，和列表卡一样算；这个城市没有在售时为空，不问收款。
     @Test
     void offerSummaryGivesTheLowestPriceAndTheMerchantCountOfTheCity() {
-        store.product = Optional.of(new ProductRow(PRODUCT_ID, "ROBOT", "巡检机器狗", null, null, "RENT", null));
+        store.product = Optional.of(new ProductRow(PRODUCT_ID, "ROBOT", "巡检机器狗", null, null, "RENT", null, null, null, ""));
         store.offers = List.of(
                 offer(NOT_COLLECTING, "示例设备租赁商", 72000L),
                 offer(COLLECTING, "示例机器人商家", 38000L),

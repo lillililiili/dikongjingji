@@ -27,9 +27,17 @@ public final class ContentController {
             @RequestParam(required = false) String channel,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) UUID leadArticleId,
+            @RequestParam(required = false) String newsCategory,
+            @RequestParam(required = false) String spotlight,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
+        if (newsCategory != null || spotlight != null) {
+            if (!"KNOWLEDGE".equals(channel) || keyword != null || leadArticleId != null) {
+                throw new IllegalArgumentException("news filters require the knowledge channel");
+            }
+            return service.news(cityCode, newsCategory, spotlight, page, size);
+        }
         return service.feed(cityCode, channel, keyword, page, size, leadArticleId);
     }
 
@@ -54,8 +62,10 @@ public final class ContentController {
             @RequestParam(required = false) String refType,
             @RequestParam(required = false) UUID refId,
             @RequestParam(required = false) String cityCode,
-            @RequestParam(required = false) Integer limit
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(defaultValue = "false") boolean includeVideos
     ) {
-        return service.related(refType, refId, cityCode, limit);
+        return includeVideos ? service.related(refType, refId, cityCode, limit, true)
+                : service.related(refType, refId, cityCode, limit);
     }
 }

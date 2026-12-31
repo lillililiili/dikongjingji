@@ -279,23 +279,23 @@ test.describe('搜索前置页与结果页', () => {
     await expect(page.getByTestId('content-discover')).toBeVisible()
     await page.getByTestId('discover-search').click()
     const tabs = page.getByRole('tablist', { name: '搜索范围' })
-    await expect(tabs.getByRole('tab')).toHaveText(['全部', '视频', '知识'])
+    await expect(tabs.getByRole('tab')).toHaveText(['全部', '视频', '资讯'])
     await expect(tabs.getByRole('tab', { selected: true })).toHaveText('全部')
     await expect(page.getByText('按类目找')).toHaveCount(0)
     const input = page.getByTestId('search-pre-input').locator('input')
-    await expect(page.getByTestId('search-pre-input')).toContainText('搜索视频、知识或发布者')
+    await expect(page.getByTestId('search-pre-input')).toContainText('搜索视频、资讯或发布者')
     await input.fill('示例机器人商家')
     await input.press('Enter')
     const rows = page.getByTestId('discover-search-result')
     await expect(rows).toHaveCount(2)
-    await tabs.getByText('知识').click()
+    await tabs.getByText('资讯').click()
     await expect(rows).toHaveCount(1)
     await expect(rows).toContainText('给孩子选编程机器人')
     await rows.click()
     await expect(page.getByTestId('content-article-title')).toContainText('给孩子选编程机器人')
     await page.getByTestId('content-article-back').click()
     await expect(input).toHaveValue('示例机器人商家')
-    await expect(tabs.getByRole('tab', { selected: true })).toHaveText('知识')
+    await expect(tabs.getByRole('tab', { selected: true })).toHaveText('资讯')
     await tabs.getByText('视频').click()
     await expect(rows).toHaveCount(1)
     await expect(rows).toContainText('3 分钟看懂编程机器人')
@@ -308,11 +308,15 @@ test.describe('搜索前置页与结果页', () => {
     await expect(page.getByTestId('search-recent-none')).toBeVisible()
   })
 
-  test('SRCH-009 视频和知识入口沿用频道，按标题查找，返回原频道', async ({ page }) => {
+  test('SRCH-009 视频和资讯入口沿用频道，按标题查找，返回原频道', async ({ page }) => {
     await page.goto('/#/pages/discover/index')
-    for (const [channel, label] of [['video', '视频'], ['knowledge', '知识']]) {
+    for (const [channel, label] of [['video', '视频'], ['knowledge', '资讯']]) {
       const entry = page.getByTestId('discover-channel-' + channel)
       await entry.click()
+      if (channel === 'video') {
+        await page.getByTestId('video-feed-back').click()
+        await expect(page.getByTestId('content-video-feed')).toHaveCount(0)
+      }
       await page.getByTestId('discover-search').click()
       await expect(page.getByRole('tab', { name: label, selected: true })).toBeVisible()
       await typeKeyword(page, '3分钟看懂')

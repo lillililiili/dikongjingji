@@ -100,6 +100,7 @@ const INSPECTION_PROTECTED_RETURN_KEYS: Record<
   // Activity sign-up pages (features/activity/navigation/activity-routes.ts). The paths are
   // repeated here so this module does not import another feature; activity-routes.test.ts
   // checks that every one of them survives normalizeInspectionReturnUrl.
+  '/pages/activity/cup': { allowed: ['view', 'id', 'activityId', 'sessionId'] },
   '/pages/activity/enroll': {
     required: 'activityId',
     // mode=waitlist (S5-3): the same form joins a full session's waitlist.

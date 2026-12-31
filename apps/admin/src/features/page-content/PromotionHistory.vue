@@ -31,7 +31,8 @@ async function restore() {
   error.value = ''
   try {
     const draftWarning = props.hasLocalEdits || props.item.hasDraft ? '本轮草稿中的修改将被所选版本替换。' : ''
-    if (!await confirmAction({ title: '恢复并发布', message: `将按所选版本的画面、去向和排期重新发布到${props.cityName}。${draftWarning}`, confirmText: '确认恢复' })) return
+    const pinNotice = saved.content.pinned ? '恢复后这张轮播会置顶。' : props.item.live?.pinned ? '恢复后这张轮播将取消置顶。' : ''
+    if (!await confirmAction({ title: '恢复并发布', message: `将按所选版本的画面、去向和排期重新发布到${props.cityName}。${pinNotice}${draftWarning}`, confirmText: '确认恢复' })) return
     const row = await promotions.restore(props.item, saved.version)
     ElMessage.success('已恢复所选版本')
     emit('restored', row)
@@ -50,7 +51,10 @@ async function restore() {
           <el-option v-for="r in revisions" :key="r.version" :value="r.version" :label="[`版本 ${r.version}`, r.at && formatDateTime(r.at), r.operatorName].filter(Boolean).join(' · ')" />
         </el-select>
         <template v-if="revision">
-          <div class="history-caption"><strong>{{ displayTitle(revision.content) }}</strong><span>{{ revision.content.startsAt ? formatDateTime(revision.content.startsAt) : '立即开始' }} 至 {{ revision.content.endsAt ? formatDateTime(revision.content.endsAt) : '长期' }}</span></div>
+          <div class="history-caption"><strong>{{ displayTitle(revision.content) }}</strong>
+            <span v-if="revision.content.pinned">置顶 · 长期展示</span>
+            <span v-else>{{ revision.content.startsAt ? formatDateTime(revision.content.startsAt) : '立即开始' }} 至 {{ revision.content.endsAt ? formatDateTime(revision.content.endsAt) : '长期' }}</span>
+          </div>
           <CarouselPreview :content="revision.content" :city="item.cityCode" :city-name="cityName" :target-name="item.draft.targetId === revision.content.targetId && item.draft.targetType === revision.content.targetType ? item.targetName : undefined" history />
         </template>
       </template>

@@ -62,6 +62,7 @@ final class PostgresActivityCatalogReadStore implements ActivityCatalogReadStore
                         row.nextEnrolledCount(),
                         row.hasOpenSession(),
                         row.hasFullSession(),
+                        row.ended(),
                         row.organizerId()))
                 .toList();
     }
