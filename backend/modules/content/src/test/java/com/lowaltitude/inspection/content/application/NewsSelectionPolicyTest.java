@@ -39,6 +39,11 @@ class NewsSelectionPolicyTest {
     }
 
     @Test void checksCompatibilityPerModelAndRetainsNegativeRestrictions() {
+        String battery = "大疆 Matrice 350 RTK 搭载全新 TB65 双智能飞行电池。BS65 是电池箱。";
+        assertThat(NewsSelectionPolicy.supportedFacts(battery, technical("TB65 电池适配 Matrice 350 RTK"))).isTrue();
+        assertThat(NewsSelectionPolicy.supportedFacts(battery, technical("BS65 适配 Matrice 350 RTK"))).isFalse();
+        assertThat(NewsSelectionPolicy.supportedFacts(battery.replace("搭载","未搭载"),
+                technical("TB65 电池适配 Matrice 350 RTK"))).isFalse();
         String data = "该配件兼容 Air 3，但不兼容 Mavic 4 Pro。";
         assertThat(NewsSelectionPolicy.supportedFacts(data, technical("适配 Air 3"))).isTrue();
         assertThat(NewsSelectionPolicy.supportedFacts(data, technical("不支持 Mavic 4 Pro"))).isTrue();

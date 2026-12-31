@@ -239,7 +239,7 @@ public final class NewsSelectionPolicy {
             "(" + FAMILY + ") *系列(?:机型)? *(?:\\(|含|包括|包含|涵盖|例如|如|:)([^)。;!?\\n]{1,160})");
     private static final Pattern BELONGS = Pattern.compile(
             "^ *(?:属于|归属|归入|归为|隶属|是) *(?:大疆 *)?(?:dji *)?(" + FAMILY + ") *系列");
-    private static final Pattern COMPATIBILITY = Pattern.compile("(不|无法|未|不能)?(?:兼容|适配|适用于|支持)");
+    private static final Pattern COMPATIBILITY = Pattern.compile("(不|无法|未|不能|没有|并非|不曾)?(兼容|适配|适用于|支持|搭载)");
 
     private static Set<String> models(String text) {
         return MODEL.matcher(specText(text)).results().map(m -> m.group(1).replace(" ","")).collect(Collectors.toSet());
@@ -290,11 +290,19 @@ public final class NewsSelectionPolicy {
             Set<String> named = models(part);
             if (named.isEmpty()) continue;
             var relations = COMPATIBILITY.matcher(part).results().toList();
+            var subjects = relations.isEmpty() ? Set.<String>of() : models(part.substring(0,relations.getFirst().start()));
+            String subject = subjects.size()==1 ? subjects.iterator().next() : "";
             for (int i=0; i<relations.size(); i++) {
                 var relation = relations.get(i);
                 int end = i+1 < relations.size() ? relations.get(i+1).start() : part.length();
                 String direction = relation.group(1) == null ? "适配" : "不适配";
-                for (String object : models(part.substring(relation.end(),end))) claims.add(direction + object);
+                for (String object : models(part.substring(relation.end(),end))) {
+                    if ("搭载".equals(relation.group(2))) {
+                        // A 搭载 B 可佐证 B 适配 A。未搭载不代表不兼容。
+                        claims.add(subject + relation.group() + object);
+                        if (!subject.isEmpty() && relation.group(1)==null) claims.add(object + "适配" + subject);
+                    } else claims.add(subject + direction + object);
+                }
             }
             // 只对明确单一对象的分句绑定量值。复杂并列与条件留给同一次终审。
             if (named.size() == 1) {
