@@ -1654,7 +1654,7 @@ class AuthenticationSecurityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"channel\":\"WECHAT_APP\",\"buyerId\":\"11111111-1111-1111-1111-222222222222\"}"))
                 .andExpect(status().isOk());
-        org.mockito.Mockito.verify(payments).launch(SUBJECT_ID, orderId, key, "WECHAT_APP");
+        org.mockito.Mockito.verify(payments).launch(SUBJECT_ID, orderId, key, "WECHAT_APP", null);
         org.mockito.Mockito.verifyNoMoreInteractions(payments);
     }
 
