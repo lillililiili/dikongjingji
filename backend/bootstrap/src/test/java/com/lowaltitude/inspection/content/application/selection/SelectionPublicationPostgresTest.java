@@ -17,7 +17,6 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
-import org.apache.ibatis.session.LocalCacheScope;
 import org.apache.ibatis.session.SqlSessionFactoryBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -117,8 +116,7 @@ class SelectionPublicationPostgresTest {
     static SqlSessionTemplate mappers(DataSource source) {
         var config = new Configuration(new Environment("selection", new SpringManagedTransactionFactory(), source));
         config.setMapUnderscoreToCamelCase(true);
-        // SelectionDesk 使用 JDBC 直接撤权，不能让同一事务中的 MyBatis 一级缓存遮住这次变更。
-        config.setLocalCacheScope(LocalCacheScope.STATEMENT);
+        // 保留与运行环境相同的会话缓存，覆盖建稿后用 JDBC 绑定选稿再发布的流程。
         config.addMapper(ContentMapper.class);
         config.addMapper(ContentNewsMapper.class);
         config.addMapper(ContentOpsMapper.class);

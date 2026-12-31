@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.NewsSettings;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper.ArticleRow;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -16,6 +17,8 @@ public interface ContentNewsMapper {
     @Select("SELECT EXISTS(SELECT 1 FROM content_news_selection WHERE article_id=#{id})")
     boolean selectionManaged(@Param("id") UUID id);
 
+    // 选稿通过 JDBC 绑定了新文章，核验前清除建稿时缓存的未绑定状态。
+    @Options(flushCache = Options.FlushCachePolicy.TRUE)
     @Select("""
             SELECT EXISTS(SELECT 1 FROM content_news_selection s
                 WHERE s.article_id=#{id} AND s.state='PROCESSING' AND s.claim=#{claim}
