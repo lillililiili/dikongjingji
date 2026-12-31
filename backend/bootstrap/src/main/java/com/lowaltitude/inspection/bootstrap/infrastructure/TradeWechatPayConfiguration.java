@@ -76,7 +76,8 @@ public class TradeWechatPayConfiguration {
                 trim(properties.platformPublicKeyId()),
                 WechatPayCredentials.parsePublicKey(readSecretFile(properties.platformPublicKeyPath(),
                         "trade.wechat.platform-public-key-path")),
-                WechatPayCredentials.parseApiV3Key(properties.apiV3Key()));
+                WechatPayCredentials.parseApiV3Key(properties.apiV3Key()),
+                trim(properties.miniappAppid()));
     }
 
     private static String readSecretFile(Path path, String property) {

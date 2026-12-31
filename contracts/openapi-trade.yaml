@@ -1,8 +1,10 @@
 openapi: 3.1.0
 info:
   title: Trade API
-  version: 0.14.0
+  version: 0.15.0
   description: |-
+    0.15.0（2026-12-30，交易 V018）：支持微信小程序 JSAPI 支付（WECHAT_JSAPI）。发起支付可选传 loginCode，
+    返回 jsapiCall（用于 wx.requestPayment），appCall 仅在 WECHAT_APP 时非空。
     0.14.0（2026-12-21，交易 V017）：商城快递订单可读取物流摘要及轨迹。发货后异步订阅，物流签收不改变交易状态。
     运单号和承运商提交方式兼容旧版。查件只读本站记录，不按页面访问次数调用外部接口。
     0.13.0（2026-12-21，交易 V016）：商城交易规则并入用户协议。新订单核对当前账号对有效用户协议、隐私政策的确认，
@@ -1060,8 +1062,8 @@ components:
       enum: [FACTORY_DIRECT, AUTHORIZED_DEALER, LOCAL_STORE]
     PaymentChannel:
       type: string
-      description: 一期只有微信 App 支付；以后小程序用 WECHAT_JSAPI
-      enum: [WECHAT_APP]
+      description: 微信 App 支付（WECHAT_APP）或微信小程序 JSAPI 支付（WECHAT_JSAPI）
+      enum: [WECHAT_APP, WECHAT_JSAPI]
     PaymentStatus:
       type: string
       description: CREATED 已建未下单；PREPAID 已拿到预支付；SUCCEEDED 已付款；CLOSED 已关闭；MISMATCH 渠道金额或商户与订单不符（告警，人工处理）
@@ -1129,6 +1131,10 @@ components:
       properties:
         channel:
           $ref: "#/components/schemas/PaymentChannel"
+        loginCode:
+          type: [string, "null"]
+          maxLength: 128
+          description: WECHAT_JSAPI 必填（wx.login 返回的临时 code）；WECHAT_APP 省略
     ShipOrderRequest:
       type: object
       additionalProperties: false
@@ -1595,7 +1601,7 @@ components:
     PaymentLaunch:
       type: object
       additionalProperties: false
-      required: [paymentId, channel, expiresAt, appCall]
+      required: [paymentId, channel, expiresAt, appCall, jsapiCall]
       properties:
         paymentId:
           type: string
@@ -1607,7 +1613,30 @@ components:
           format: date-time
           description: 预支付 ID 的有效期（2 小时）和订单付款截止时间里较早的那个
         appCall:
-          $ref: "#/components/schemas/WechatAppCall"
+          oneOf:
+            - $ref: "#/components/schemas/WechatAppCall"
+            - type: "null"
+        jsapiCall:
+          oneOf:
+            - $ref: "#/components/schemas/WechatJsapiCall"
+            - type: "null"
+    WechatJsapiCall:
+      type: object
+      additionalProperties: false
+      description: 交给微信小程序 wx.requestPayment 的参数（RSA 签名，packageValue 形如 prepay_id=xxx）
+      required: [timeStamp, nonceStr, packageValue, signType, paySign]
+      properties:
+        timeStamp:
+          type: string
+        nonceStr:
+          type: string
+        packageValue:
+          type: string
+        signType:
+          type: string
+          const: RSA
+        paySign:
+          type: string
     WechatAppCall:
       type: object
       additionalProperties: false

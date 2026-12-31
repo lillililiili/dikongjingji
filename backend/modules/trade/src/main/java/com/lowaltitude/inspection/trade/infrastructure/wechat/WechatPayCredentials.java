@@ -22,6 +22,7 @@ import java.util.Base64;
  * @param platformPublicKeyId 微信支付公钥 ID（PUB_KEY_ID_ 开头），应答和回调的 Wechatpay-Serial 必须等于它
  * @param platformPublicKey   微信支付公钥（pub_key.pem）：验应答和回调的签名
  * @param apiV3Key            APIv3 密钥，32 字节：解密回调
+ * @param miniAppId           微信小程序 APPID（JSAPI 下单与签名用；为空时回退到 spAppid）
  */
 public record WechatPayCredentials(
         String spMchid,
@@ -30,10 +31,24 @@ public record WechatPayCredentials(
         PrivateKey merchantPrivateKey,
         String platformPublicKeyId,
         PublicKey platformPublicKey,
-        byte[] apiV3Key
+        byte[] apiV3Key,
+        String miniAppId
 ) {
 
     private static final int MIN_RSA_BITS = 2048;
+
+    public WechatPayCredentials(
+            String spMchid,
+            String spAppid,
+            String merchantSerialNo,
+            PrivateKey merchantPrivateKey,
+            String platformPublicKeyId,
+            PublicKey platformPublicKey,
+            byte[] apiV3Key
+    ) {
+        this(spMchid, spAppid, merchantSerialNo, merchantPrivateKey, platformPublicKeyId, platformPublicKey,
+                apiV3Key, null);
+    }
 
     public WechatPayCredentials {
         require(spMchid != null && spMchid.matches("^[0-9]{8,32}$"), "sp-mchid must be the numeric service provider id");
@@ -47,6 +62,9 @@ public record WechatPayCredentials(
         require(platformPublicKey instanceof RSAPublicKey key && key.getModulus().bitLength() >= MIN_RSA_BITS,
                 "platform public key must be RSA 2048 or longer");
         require(apiV3Key != null && apiV3Key.length == 32, "api-v3-key must be 32 bytes");
+        String normalizedMiniAppId = miniAppId == null || miniAppId.isBlank() ? spAppid : miniAppId.trim();
+        require(normalizedMiniAppId.matches("^[0-9A-Za-z_]{6,32}$"), "miniapp-appid is invalid");
+        miniAppId = normalizedMiniAppId;
         apiV3Key = apiV3Key.clone();
     }
 

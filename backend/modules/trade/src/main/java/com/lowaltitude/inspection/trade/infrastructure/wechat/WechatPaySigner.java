@@ -52,6 +52,14 @@ final class WechatPaySigner {
         return new AppSignature(timestamp, nonce, sign(message));
     }
 
+    /** 小程序 JSAPI 调起支付签名串 4 行：appId、时间戳、随机串、prepay_id=xxx，每行以 \n 结尾。 */
+    AppSignature signJsapiPay(String appId, String packageValue) {
+        String timestamp = Long.toString(clock.instant().getEpochSecond());
+        String nonce = nonces.get();
+        String message = appId + "\n" + timestamp + "\n" + nonce + "\n" + packageValue + "\n";
+        return new AppSignature(timestamp, nonce, sign(message));
+    }
+
     record AppSignature(String timeStamp, String nonceStr, String sign) {
     }
 

@@ -25,6 +25,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 import com.lowaltitude.inspection.trade.application.PaymentChannel.ChannelNotification;
+import com.lowaltitude.inspection.trade.application.PaymentChannel.JsapiPayParams;
+import com.lowaltitude.inspection.trade.application.PaymentChannel.JsapiPrepayRequest;
 import com.lowaltitude.inspection.trade.application.PaymentChannel.OtherNotification;
 import com.lowaltitude.inspection.trade.application.PaymentChannel.PaymentNotification;
 import com.lowaltitude.inspection.trade.application.PaymentChannel.PaymentQuery;
@@ -40,6 +42,7 @@ import com.lowaltitude.inspection.trade.application.TradePaymentService.Notifica
 import com.lowaltitude.inspection.trade.application.TradeViews.PaymentLaunchView;
 import com.lowaltitude.inspection.trade.application.TradeViews.TradeOrderView;
 import com.lowaltitude.inspection.trade.application.TradeViews.WechatAppCallView;
+import com.lowaltitude.inspection.trade.application.TradeViews.WechatJsapiCallView;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeOrderMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradePaymentMapper;
 import org.junit.jupiter.api.Test;
@@ -223,6 +226,74 @@ class TradePaymentServiceTest {
                 "prepay:" + store.onlyPayment().outTradeNo, "sign:wx_prepay_1", "sign:wx_prepay_1");
     }
 
+    @Test
+    void jsapiLaunchResolvesOpenIdPrepaysAndReusesPrepaidPayment() {
+        TradePaymentService jsapiService = new TradePaymentService(
+                store.paymentMapper,
+                store.orderMapper,
+                orderService,
+                () -> configured,
+                TransactionOperations.withoutTransaction(),
+                clock,
+                this::nextSuffix,
+                () -> "000000",
+                refunds,
+                TradeSourceEvents.none(),
+                TradeBuyerEvents.none(),
+                code -> "openid-for-" + code);
+        UUID orderId = store.pendingOrder(BUYER, NOW);
+        suffixes.add("000000000099");
+
+        PaymentLaunchView first = jsapiService.launch(BUYER, orderId, KEY, "WECHAT_JSAPI", "code-1");
+
+        Payment payment = store.onlyPayment();
+        assertThat(payment.channel).isEqualTo("WECHAT_JSAPI");
+        assertThat(payment.status).isEqualTo("PREPAID");
+        assertThat(channel.jsapiPrepays).containsExactly(new JsapiPrepayRequest(
+                SUB_MCHID, "P20261119000000000099", MERCHANT_NAME + " 示例无人机 等3件", PAYABLE,
+                store.order(orderId).payBefore, "openid-for-code-1"));
+        assertThat(first.channel()).isEqualTo("WECHAT_JSAPI");
+        assertThat(first.appCall()).isNull();
+        assertThat(first.jsapiCall()).isEqualTo(new WechatJsapiCallView(
+                Long.toString(NOW.getEpochSecond()), "nonce-1", "prepay_id=wx_jsapi_prepay_1", "RSA",
+                "jsapi-sign-wx_jsapi_prepay_1"));
+
+        // 同渠道二次发起直接复用已预支付单，不再换取 openid。
+        PaymentLaunchView second = jsapiService.launch(BUYER, orderId, KEY_2, "WECHAT_JSAPI", null);
+        assertThat(second.paymentId()).isEqualTo(first.paymentId());
+        assertThat(channel.jsapiPrepays).hasSize(1);
+    }
+
+    @Test
+    void switchingFromAppToJsapiClosesUnpaidAppPaymentFirst() {
+        TradePaymentService jsapiService = new TradePaymentService(
+                store.paymentMapper,
+                store.orderMapper,
+                orderService,
+                () -> configured,
+                TransactionOperations.withoutTransaction(),
+                clock,
+                this::nextSuffix,
+                () -> "000000",
+                refunds,
+                TradeSourceEvents.none(),
+                TradeBuyerEvents.none(),
+                code -> "openid-for-" + code);
+        UUID orderId = store.pendingOrder(BUYER, NOW);
+        PaymentLaunchView appLaunch = jsapiService.launch(BUYER, orderId, KEY, "WECHAT_APP");
+        Payment appPayment = store.payment(appLaunch.paymentId());
+        channel.queryAnswers.add(outTradeNo -> new PaymentQuery(
+                PaymentState.NOTPAY, "NOTPAY", SP_MCHID, SUB_MCHID, outTradeNo, null, null, null, null, null));
+
+        PaymentLaunchView jsapiLaunch = jsapiService.launch(BUYER, orderId, KEY_2, "WECHAT_JSAPI", "code-2");
+
+        assertThat(appPayment.status).isEqualTo("CLOSED");
+        assertThat(channel.closes).containsExactly(SUB_MCHID + "/" + appPayment.outTradeNo);
+        assertThat(jsapiLaunch.paymentId()).isNotEqualTo(appLaunch.paymentId());
+        assertThat(jsapiLaunch.channel()).isEqualTo("WECHAT_JSAPI");
+        assertThat(jsapiLaunch.jsapiCall()).isNotNull();
+    }
+
     @ParameterizedTest
     @EnumSource(Kind.class)
     void aFailedPrepayLeavesThePaymentCreatedAndTheRetryUsesTheSameOutTradeNo(Kind kind) {
@@ -295,7 +366,7 @@ class TradePaymentServiceTest {
                 () -> service.launch(BUYER, null, KEY, "WECHAT_APP"),
                 () -> service.launch(BUYER, orderId, null, "WECHAT_APP"),
                 () -> service.launch(BUYER, orderId, KEY, null),
-                () -> service.launch(BUYER, orderId, KEY, "WECHAT_JSAPI"),
+                () -> service.launch(BUYER, orderId, KEY, "ALIPAY_APP"),
                 () -> service.launch(BUYER, orderId, KEY, "wechat_app"),
                 () -> service.check(null, orderId),
                 () -> service.check(BUYER, null))) {
@@ -1596,6 +1667,7 @@ class TradePaymentServiceTest {
 
         final List<String> calls = new ArrayList<>();
         final List<PrepayRequest> prepays = new ArrayList<>();
+        final List<JsapiPrepayRequest> jsapiPrepays = new ArrayList<>();
         final List<String> queries = new ArrayList<>();
         final List<String> closes = new ArrayList<>();
         final List<List<Object>> notificationRequests = new ArrayList<>();
@@ -1619,6 +1691,25 @@ class TradePaymentServiceTest {
             prepays.add(request);
             Supplier<String> answer = prepayAnswers.poll();
             return answer == null ? "wx_prepay_" + prepays.size() : answer.get();
+        }
+
+        @Override
+        public String createJsapiPayment(JsapiPrepayRequest request) {
+            calls.add("jsapi-prepay:" + request.outTradeNo());
+            jsapiPrepays.add(request);
+            Supplier<String> answer = prepayAnswers.poll();
+            return answer == null ? "wx_jsapi_prepay_" + jsapiPrepays.size() : answer.get();
+        }
+
+        @Override
+        public JsapiPayParams jsapiPayParams(String prepayId) {
+            calls.add("jsapi-sign:" + prepayId);
+            return new JsapiPayParams(
+                    Long.toString(NOW.getEpochSecond()),
+                    "nonce-" + (++signatures),
+                    "prepay_id=" + prepayId,
+                    "RSA",
+                    "jsapi-sign-" + prepayId);
         }
 
         @Override
@@ -1809,6 +1900,7 @@ class TradePaymentServiceTest {
     private static final class Payment {
         UUID id;
         UUID orderId;
+        String channel = "WECHAT_APP";
         String outTradeNo;
         String subMchid;
         long amountMinor;
@@ -1828,8 +1920,8 @@ class TradePaymentServiceTest {
         }
 
         TradePaymentMapper.PaymentRow toRow() {
-            return new TradePaymentMapper.PaymentRow(id, orderId, outTradeNo, subMchid, amountMinor, status, prepayId,
-                    prepayExpiresAt, transactionId, idempotencyKey);
+            return new TradePaymentMapper.PaymentRow(id, orderId, channel, outTradeNo, subMchid, amountMinor, status,
+                    prepayId, prepayExpiresAt, transactionId, idempotencyKey);
         }
     }
 
@@ -2344,9 +2436,10 @@ class TradePaymentServiceTest {
             }
 
             @Override
-            public UUID insertPayment(UUID orderId, String outTradeNo, String subMchid, long amountMinor,
-                                      UUID idempotencyKey, Instant at) {
-                if (!outTradeNo.matches("^[0-9A-Za-z_*-]{6,32}$") || amountMinor <= 0 || subMchid == null) {
+            public UUID insertPayment(UUID orderId, String channelName, String outTradeNo, String subMchid,
+                                      long amountMinor, UUID idempotencyKey, Instant at) {
+                if (!outTradeNo.matches("^[0-9A-Za-z_*-]{6,32}$") || amountMinor <= 0 || subMchid == null
+                        || (!"WECHAT_APP".equals(channelName) && !"WECHAT_JSAPI".equals(channelName))) {
                     throw new IllegalStateException("trade_payment check violated");
                 }
                 if (payments.stream().anyMatch(payment -> payment.orderId.equals(orderId)
@@ -2356,6 +2449,7 @@ class TradePaymentServiceTest {
                 Payment payment = new Payment();
                 payment.id = UUID.randomUUID();
                 payment.orderId = order(orderId).id;
+                payment.channel = channelName;
                 payment.outTradeNo = outTradeNo;
                 payment.subMchid = subMchid;
                 payment.amountMinor = amountMinor;

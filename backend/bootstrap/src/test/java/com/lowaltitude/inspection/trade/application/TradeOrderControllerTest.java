@@ -32,6 +32,7 @@ import com.lowaltitude.inspection.trade.application.TradeException.Error;
 import com.lowaltitude.inspection.trade.application.TradeOrderService.SubmitCommand;
 import com.lowaltitude.inspection.trade.application.TradeViews.PaymentLaunchView;
 import com.lowaltitude.inspection.trade.application.TradeViews.WechatAppCallView;
+import com.lowaltitude.inspection.trade.application.TradeViews.WechatJsapiCallView;
 import com.lowaltitude.inspection.trade.application.TradeViews.SubmitResult;
 import com.lowaltitude.inspection.trade.application.TradeViews.TradeAmountsView;
 import com.lowaltitude.inspection.trade.application.TradeViews.TradeDeliveryView;
@@ -545,16 +546,17 @@ class TradeOrderControllerTest {
 
     @Test
     void launchingAPaymentReturnsTheAppCallForTheBuyerOfTheToken() throws Exception {
-        when(payments.launch(SUBJECT, ORDER, KEY, "WECHAT_APP")).thenReturn(LAUNCHED);
+        when(payments.launch(SUBJECT, ORDER, KEY, "WECHAT_APP", null)).thenReturn(LAUNCHED);
 
         mockMvc.perform(launch().principal(customer)
                         .content("{\"channel\":\"WECHAT_APP\",\"buyerId\":\"" + SOMEONE_ELSE + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("ETag"))
-                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$.length()").value(5))
                 .andExpect(jsonPath("$.paymentId").value(PAYMENT.toString()))
                 .andExpect(jsonPath("$.channel").value("WECHAT_APP"))
                 .andExpect(jsonPath("$.expiresAt").value("2026-11-18T08:30:00Z"))
+                .andExpect(jsonPath("$.jsapiCall").value(nullValue()))
                 .andExpect(jsonPath("$.appCall.length()").value(7))
                 .andExpect(jsonPath("$.appCall.appId").value("wx_app"))
                 .andExpect(jsonPath("$.appCall.partnerId").value("1900000001"))
@@ -564,26 +566,51 @@ class TradeOrderControllerTest {
                 .andExpect(jsonPath("$.appCall.timeStamp").value("1763452800"))
                 .andExpect(jsonPath("$.appCall.sign").value("c2lnbmF0dXJl"));
 
-        verify(payments).launch(SUBJECT, ORDER, KEY, "WECHAT_APP");
+        verify(payments).launch(SUBJECT, ORDER, KEY, "WECHAT_APP", null);
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void launchingJsapiPaymentReturnsTheJsapiCall() throws Exception {
+        PaymentLaunchView jsapiLaunched = new PaymentLaunchView(
+                PAYMENT, "WECHAT_JSAPI", CREATED.plusSeconds(1800), null,
+                new WechatJsapiCallView("1763452800", "nonce", "prepay_id=wx_prepay_2", "RSA", "c2ln"));
+        when(payments.launch(SUBJECT, ORDER, KEY, "WECHAT_JSAPI", "wx-code-1")).thenReturn(jsapiLaunched);
+
+        mockMvc.perform(launch().principal(customer)
+                        .content("{\"channel\":\"WECHAT_JSAPI\",\"loginCode\":\"wx-code-1\"}"))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("ETag"))
+                .andExpect(jsonPath("$.length()").value(5))
+                .andExpect(jsonPath("$.channel").value("WECHAT_JSAPI"))
+                .andExpect(jsonPath("$.appCall").value(nullValue()))
+                .andExpect(jsonPath("$.jsapiCall.length()").value(5))
+                .andExpect(jsonPath("$.jsapiCall.timeStamp").value("1763452800"))
+                .andExpect(jsonPath("$.jsapiCall.nonceStr").value("nonce"))
+                .andExpect(jsonPath("$.jsapiCall.packageValue").value("prepay_id=wx_prepay_2"))
+                .andExpect(jsonPath("$.jsapiCall.signType").value("RSA"))
+                .andExpect(jsonPath("$.jsapiCall.paySign").value("c2ln"));
+
+        verify(payments).launch(SUBJECT, ORDER, KEY, "WECHAT_JSAPI", "wx-code-1");
         verifyNoInteractions(service);
     }
 
     // 渠道名原样交给服务校验：不认识的、没给的都由服务拒绝成 400。
     @Test
     void theChannelIsPassedAsSentAndAnUnknownOneIsABadRequest() throws Exception {
-        when(payments.launch(SUBJECT, ORDER, KEY, "WECHAT_JSAPI"))
+        when(payments.launch(SUBJECT, ORDER, KEY, "ALIPAY_APP", null))
                 .thenThrow(new IllegalArgumentException("channel is not supported"));
-        when(payments.launch(SUBJECT, ORDER, KEY, null))
+        when(payments.launch(SUBJECT, ORDER, KEY, null, null))
                 .thenThrow(new IllegalArgumentException("channel is not supported"));
 
-        for (String body : List.of("{\"channel\":\"WECHAT_JSAPI\"}", "{}", "{\"channel\":null}")) {
+        for (String body : List.of("{\"channel\":\"ALIPAY_APP\"}", "{}", "{\"channel\":null}")) {
             mockMvc.perform(launch().principal(customer).content(body))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("COMMON_INVALID_ARGUMENT"));
         }
 
-        verify(payments).launch(SUBJECT, ORDER, KEY, "WECHAT_JSAPI");
-        verify(payments, org.mockito.Mockito.times(2)).launch(SUBJECT, ORDER, KEY, null);
+        verify(payments).launch(SUBJECT, ORDER, KEY, "ALIPAY_APP", null);
+        verify(payments, org.mockito.Mockito.times(2)).launch(SUBJECT, ORDER, KEY, null, null);
     }
 
     @Test
@@ -615,7 +642,7 @@ class TradeOrderControllerTest {
 
     @Test
     void launchRefusalsKeepTheirStatusAndCode() throws Exception {
-        when(payments.launch(SUBJECT, ORDER, KEY, "WECHAT_APP"))
+        when(payments.launch(SUBJECT, ORDER, KEY, "WECHAT_APP", null))
                 .thenThrow(new TradeException(Error.NOT_FOUND))
                 .thenThrow(new TradeException(Error.ORDER_STATE_INVALID))
                 .thenThrow(new TradeException(Error.ORDER_EXPIRED))

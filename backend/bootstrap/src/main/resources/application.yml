@@ -76,6 +76,12 @@ identity:
       sign-name: ${IDENTITY_SMS_PNVS_SIGN_NAME:}
       attempt-file: ${IDENTITY_SMS_PNVS_ATTEMPT_FILE:}
       security-token: ${IDENTITY_SMS_PNVS_SECURITY_TOKEN:}
+  wechat-miniapp:
+    app-id: ${WECHAT_MINIAPP_APP_ID:}
+    app-secret: ${WECHAT_MINIAPP_APP_SECRET:}
+    api-base-url: ${WECHAT_MINIAPP_API_BASE_URL:https://api.weixin.qq.com}
+    connect-timeout: ${WECHAT_MINIAPP_CONNECT_TIMEOUT:3s}
+    read-timeout: ${WECHAT_MINIAPP_READ_TIMEOUT:5s}
 
 management:
   endpoint:
@@ -153,9 +159,11 @@ trade:
     trial-orders: ${TRADE_LOGISTICS_TRIAL_ORDER_IDS:}
   wechat:
     enabled: ${TRADE_WECHAT_ENABLED:false}
+    shipping-enabled: ${TRADE_WECHAT_SHIPPING_ENABLED:false}
     mode: ${TRADE_WECHAT_MODE:PARTNER}
     sp-mchid: ${TRADE_WECHAT_SP_MCHID:${TRADE_WECHAT_MCHID:}}
     sp-appid: ${TRADE_WECHAT_SP_APPID:${TRADE_WECHAT_APPID:}}
+    miniapp-appid: ${TRADE_WECHAT_MINIAPP_APPID:${WECHAT_MINIAPP_APP_ID:}}
     merchant-serial-no: ${TRADE_WECHAT_MERCHANT_SERIAL_NO:}
     merchant-private-key-path: ${TRADE_WECHAT_MERCHANT_PRIVATE_KEY_PATH:}
     api-v3-key: ${TRADE_WECHAT_API_V3_KEY:}

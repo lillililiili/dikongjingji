@@ -24,6 +24,18 @@ public interface PaymentChannel {
     /** 交给 App 调起支付的参数，每次现签。 */
     AppPayParams appPayParams(String prepayId);
 
+    /** 微信小程序 JSAPI 下单，返回预支付 ID（微信 2 小时有效）。 */
+    default String createJsapiPayment(JsapiPrepayRequest request) {
+        throw new PaymentChannelException(PaymentChannelException.Kind.REJECTED, "JSAPI_UNSUPPORTED", 400,
+                "JSAPI payment is not supported by this channel");
+    }
+
+    /** 交给微信小程序 wx.requestPayment 调起支付的参数，每次现签。 */
+    default JsapiPayParams jsapiPayParams(String prepayId) {
+        throw new PaymentChannelException(PaymentChannelException.Kind.REJECTED, "JSAPI_UNSUPPORTED", 400,
+                "JSAPI payment is not supported by this channel");
+    }
+
     /** 按商户订单号查单。微信那边没有这一单时返回 {@link PaymentState#NOT_FOUND}。 */
     PaymentQuery queryPayment(String subMchid, String outTradeNo);
 
@@ -64,6 +76,15 @@ public interface PaymentChannel {
     /** App 用微信 SDK 调起支付需要的字段；iOS 的 packageValue 参数名是 package。 */
     record AppPayParams(String appId, String partnerId, String prepayId, String packageValue,
                         String nonceStr, String timeStamp, String sign) {
+    }
+
+    /** 微信小程序 JSAPI 下单请求；openId 为当前用户在下单小程序 AppID 下的 openid。 */
+    record JsapiPrepayRequest(String subMchid, String outTradeNo, String description, long amountMinor,
+                              Instant payBefore, String openId) {
+    }
+
+    /** 微信小程序 wx.requestPayment 所需的签名字段。 */
+    record JsapiPayParams(String timeStamp, String nonceStr, String packageValue, String signType, String paySign) {
     }
 
     /**

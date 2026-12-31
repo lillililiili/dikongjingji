@@ -48,7 +48,7 @@ public final class TradeLogistics {
             return Arrays.stream(values()).map(c -> c.name).toList();
         }
 
-        static Carrier find(String value) {
+        public static Carrier find(String value) {
             if (value == null) return null;
             String key = value.strip().toLowerCase(Locale.ROOT);
             for (Carrier c : values()) {

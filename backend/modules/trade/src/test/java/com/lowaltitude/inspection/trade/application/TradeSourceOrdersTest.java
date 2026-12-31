@@ -1237,8 +1237,8 @@ class TradeSourceOrdersTest {
             }
 
             @Override
-            public UUID insertPayment(UUID orderId, String outTradeNo, String subMchid, long amountMinor,
-                                      UUID idempotencyKey, Instant at) {
+            public UUID insertPayment(UUID orderId, String channel, String outTradeNo, String subMchid,
+                                      long amountMinor, UUID idempotencyKey, Instant at) {
                 throw unused();
             }
 

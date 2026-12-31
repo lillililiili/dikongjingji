@@ -16,6 +16,8 @@ public final class AccountException extends RuntimeException {
         SMS_TOO_FREQUENT(429),
         PHONE_LOCKED(429),
         SMS_UNAVAILABLE(503),
+        WECHAT_PHONE_CODE_INVALID(400),
+        WECHAT_AUTH_UNAVAILABLE(503),
         PHONE_REQUIRED(409),
         PHONE_TAKEN(409),
         PHONE_UNCHANGED(409),

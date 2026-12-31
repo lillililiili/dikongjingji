@@ -111,6 +111,49 @@ class WechatPayDirectChannelTest {
         assertThat(FakeWechatPay.verify(FakeWechatPay.MERCHANT.getPublic(), message, params.sign())).isTrue();
     }
 
+    @Test
+    void jsapiPrepayUsesTheDirectPathWithOpenIdAndSignsMiniProgramParams() throws IOException {
+        wechat.replySigned(200, "{\"prepay_id\":\"wx03112221580621e9b071c00d9e093b0001\"}");
+
+        String prepayId = channel.createJsapiPayment(new PaymentChannel.JsapiPrepayRequest(
+                MCHID, OUT_TRADE_NO, "示例机器人商家-编程机器人套装", 276000, PAY_BEFORE, "oUpF8uMuAJO_M2pxb1Q9zNjWeS6o"));
+
+        assertThat(prepayId).isEqualTo("wx03112221580621e9b071c00d9e093b0001");
+        WechatPayTransport.Request request = wechat.lastRequest();
+        assertThat(request.method()).isEqualTo("POST");
+        assertThat(request.uri().toString()).isEqualTo("https://api.mch.weixin.qq.com/v3/pay/transactions/jsapi");
+        JsonNode body = json(request.body());
+        assertThat(body.get("appid").asText()).isEqualTo(APPID);
+        assertThat(body.get("mchid").asText()).isEqualTo(MCHID);
+        assertThat(body.get("payer").get("openid").asText()).isEqualTo("oUpF8uMuAJO_M2pxb1Q9zNjWeS6o");
+        assertThat(body.has("settle_info")).isFalse();
+
+        PaymentChannel.JsapiPayParams params = channel.jsapiPayParams(prepayId);
+        assertThat(params.packageValue()).isEqualTo("prepay_id=" + prepayId);
+        assertThat(params.signType()).isEqualTo("RSA");
+        String message = APPID + "\n" + params.timeStamp() + "\n" + params.nonceStr() + "\n" + params.packageValue() + "\n";
+        assertThat(FakeWechatPay.verify(FakeWechatPay.MERCHANT.getPublic(), message, params.paySign())).isTrue();
+    }
+
+    @Test
+    void partnerJsapiPrepayUsesPartnerPathAndSpOpenId() throws IOException {
+        WechatPayChannel partner = wechat.channel();
+        wechat.replySigned(200, "{\"prepay_id\":\"wx03112221580621e9b071c00d9e093b0002\"}");
+
+        String prepayId = partner.createJsapiPayment(new PaymentChannel.JsapiPrepayRequest(
+                FakeWechatPay.SUB_MCHID, OUT_TRADE_NO, "示例机器人商家-编程机器人套装", 276000, PAY_BEFORE, "oPartnerOpenId"));
+
+        assertThat(prepayId).isEqualTo("wx03112221580621e9b071c00d9e093b0002");
+        WechatPayTransport.Request request = wechat.lastRequest();
+        assertThat(request.uri().toString()).isEqualTo("https://api.mch.weixin.qq.com/v3/pay/partner/transactions/jsapi");
+        JsonNode body = json(request.body());
+        assertThat(body.get("sp_appid").asText()).isEqualTo(APPID);
+        assertThat(body.get("sp_mchid").asText()).isEqualTo(MCHID);
+        assertThat(body.get("sub_mchid").asText()).isEqualTo(FakeWechatPay.SUB_MCHID);
+        assertThat(body.get("payer").get("sp_openid").asText()).isEqualTo("oPartnerOpenId");
+        assertThat(body.get("settle_info").get("profit_sharing").asBoolean()).isFalse();
+    }
+
     // ---- 查单与关单 ----
 
     @Test

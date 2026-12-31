@@ -21,6 +21,7 @@ public record TradeWechatPayProperties(
         String mode,
         String spMchid,
         String spAppid,
+        String miniappAppid,
         String merchantSerialNo,
         Path merchantPrivateKeyPath,
         String apiV3Key,

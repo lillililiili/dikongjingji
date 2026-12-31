@@ -1,6 +1,7 @@
 package com.lowaltitude.inspection.bootstrap.security;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -13,6 +14,7 @@ import com.lowaltitude.inspection.bootstrap.api.ApiError;
 import com.lowaltitude.inspection.identity.domain.AccountStatePort;
 import com.lowaltitude.inspection.identity.domain.TokenVersionPort;
 import com.lowaltitude.inspection.mall.application.MallImageSearchController;
+import com.lowaltitude.inspection.trade.application.WechatMiniAppOpenIdResolver;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -47,8 +49,23 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
-@EnableConfigurationProperties({JwtProperties.class, ApiCorsProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, ApiCorsProperties.class, WechatMiniAppProperties.class})
 public class SecurityConfiguration {
+
+    @Bean
+    WechatMiniAppClient wechatMiniAppClient(WechatMiniAppProperties properties, ObjectMapper objectMapper) {
+        return new WechatMiniAppClient(properties, objectMapper, Clock.systemUTC());
+    }
+
+    @Bean
+    WechatMiniAppPhoneResolver wechatMiniAppPhoneResolver(WechatMiniAppClient client) {
+        return new HttpWechatMiniAppPhoneResolver(client);
+    }
+
+    @Bean
+    WechatMiniAppOpenIdResolver wechatMiniAppOpenIdResolver(WechatMiniAppProperties properties, ObjectMapper objectMapper) {
+        return new HttpWechatMiniAppOpenIdResolver(properties, objectMapper);
+    }
 
     @Bean
     PasswordEncoder passwordEncoder() {
@@ -95,6 +112,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/sms-codes",
                                 "/api/v1/auth/phone-login",
+                                "/api/v1/auth/wechat-miniapp/phone-login",
                                 "/api/v1/auth/phone-password-login",
                                 "/api/v1/auth/password-reset-codes",
                                 "/api/v1/auth/password-reset").permitAll()
