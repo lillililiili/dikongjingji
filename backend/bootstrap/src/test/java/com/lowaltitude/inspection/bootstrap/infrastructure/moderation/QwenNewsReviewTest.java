@@ -103,7 +103,9 @@ class QwenNewsReviewTest {
         assertThat(text.path("body").textValue()).isEqualTo(TEXT);
         assertThat(text.path("evidence").textValue()).isEqualTo(brief(null).evidence());
         assertThat(text.has("category")).isFalse();
-        assertThat(sent.at("/input/messages/0/content/0/text").asText()).contains(WebResearch.CATEGORY_RULES);
+        assertThat(sent.at("/input/messages/0/content/0/text").asText()).contains(WebResearch.CATEGORY_RULES,
+                "完整型号", "所属系列", "适配对象", "电商自述", "不兼容", "supported 填 false",
+                "跨机型移用参数", "测试条件", "证据冲突", "accurate 填 false");
         assertThat(text.at("/primary/url").textValue()).isEqualTo(PRIMARY.url());
         assertThat(text.at("/secondary/title").textValue()).isEqualTo(SECONDARY.title());
         assertThat(text.path("publishedAt").textValue()).isEqualTo(DATE.toString());

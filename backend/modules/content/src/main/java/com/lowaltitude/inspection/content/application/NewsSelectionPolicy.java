@@ -221,8 +221,92 @@ public final class NewsSelectionPolicy {
 
     /** 事实复核还检查字母标识、中文数量和明确限定，不能借单位等价改变型号、版本或方向。 */
     public static boolean supportedFacts(String evidence, NewsIntelligence.Draft draft) {
-        return consistent(evidence,draft)
-                && facts(evidence,true).containsAll(facts(draft.title()+"\n"+draft.body(),true));
+        if (!consistent(evidence,draft)) return false;
+        String written = draft.title()+"\n"+draft.body();
+        return facts(evidence,true).containsAll(facts(written,true))
+                && !familyConflict(evidence) && !familyConflict(draft.title()) && !familyConflict(draft.body())
+                && models(evidence).containsAll(models(written))
+                && productClaims(evidence).containsAll(productClaims(written));
+    }
+
+    // 保留完整机型及变体，避免将相邻产品的系列、代次和 Pro 等后缀重组。
+    private static final String FAMILY = "mavic|air|mini|matrice|avata|inspire";
+    private static final Pattern MODEL = Pattern.compile(
+            "(?<![a-z0-9])(?:dji *)?((?:(?:mavic *air|" + FAMILY + "|evo|hero|osmo *(?:action|pocket)) *\\d+[a-z]?"
+            + "|[a-z]{1,8}-?\\d{1,5}[a-z]?)(?: *(?:pro|classic|cine|rtk|enterprise|thermal|ultra|max|plus|lite|zoom|black)){0,2})"
+            + "(?![a-z0-9-]|\\.\\d)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern MEMBERS = Pattern.compile(
+            "(" + FAMILY + ") *系列(?:机型)? *(?:\\(|含|包括|包含|涵盖|例如|如|:)([^)。;!?\\n]{1,160})");
+    private static final Pattern BELONGS = Pattern.compile(
+            "^ *(?:属于|归属|归入|归为|隶属|是) *(?:大疆 *)?(?:dji *)?(" + FAMILY + ") *系列");
+    private static final Pattern COMPATIBILITY = Pattern.compile("(不|无法|未|不能)?(?:兼容|适配|适用于|支持)");
+
+    private static Set<String> models(String text) {
+        return MODEL.matcher(specText(text)).results().map(m -> m.group(1).replace(" ","")).collect(Collectors.toSet());
+    }
+
+    // 大疆产品目录将 Mavic Air 2 列在 Air 系列。只检查明确的归属关系，不能把并列当作归类。
+    private static String family(String model) {
+        String prefix = model.replaceFirst("[0-9].*", "");
+        return prefix.equals("mavicair") ? "air" : prefix;
+    }
+
+    private static boolean familyConflict(String text) {
+        String normal = specText(text);
+        var lists = MEMBERS.matcher(normal);
+        while (lists.find()) {
+            for (String model : models(lists.group(2))) {
+                String family = family(model);
+                if (family.matches(FAMILY) && !family.equals(lists.group(1))) return true;
+            }
+        }
+        var named = MODEL.matcher(normal);
+        while (named.find()) {
+            String family = family(named.group(1).replace(" ",""));
+            var relation = BELONGS.matcher(normal).region(named.end(),normal.length());
+            if (family.matches(FAMILY) && relation.find() && !family.equals(relation.group(1))) return true;
+        }
+        return false;
+    }
+
+    /** 引文标题明确写了另一款产品时，不能用来佐证当前机型的适配关系。 */
+    public static boolean productEvidence(String title, String evidence, NewsIntelligence.Hit... sources) {
+        if (familyConflict(title) || familyConflict(evidence)) return false;
+        Set<String> mentioned = models(evidence);
+        if (!mentioned.containsAll(models(title))) return false;
+        if (!mentioned.isEmpty() && COMPATIBILITY.matcher(evidence).find()) {
+            for (var source : sources) {
+                if (source == null) continue;
+                Set<String> cited = models(source.title());
+                if (!cited.isEmpty() && java.util.Collections.disjoint(cited,mentioned)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static Set<String> productClaims(String text) {
+        Set<String> claims = new HashSet<>();
+        for (String part : Normalizer.normalize(text,Normalizer.Form.NFKC).split("[,;。!?\\n]")) {
+            Set<String> named = models(part);
+            if (named.isEmpty()) continue;
+            var relations = COMPATIBILITY.matcher(part).results().toList();
+            for (int i=0; i<relations.size(); i++) {
+                var relation = relations.get(i);
+                int end = i+1 < relations.size() ? relations.get(i+1).start() : part.length();
+                String direction = relation.group(1) == null ? "适配" : "不适配";
+                for (String object : models(part.substring(relation.end(),end))) claims.add(direction + object);
+            }
+            // 只对明确单一对象的分句绑定量值。复杂并列与条件留给同一次终审。
+            if (named.size() == 1) {
+                String model = named.iterator().next();
+                String details = MODEL.matcher(part).replaceAll(" ");
+                for (String fact : facts(details,true)) {
+                    if (fact.chars().anyMatch(Character::isDigit)) claims.add(model + ":" + fact);
+                }
+                for (String pair : frameRates(details)) claims.add(model + ":" + pair);
+            }
+        }
+        return claims;
     }
 
     private static String normalize(String text) {

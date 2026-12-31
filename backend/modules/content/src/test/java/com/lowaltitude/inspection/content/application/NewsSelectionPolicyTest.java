@@ -11,6 +11,45 @@ class NewsSelectionPolicyTest {
         return new NewsIntelligence.Draft("无人机技术参数说明","本次测试采用厂商指定条件。".repeat(10)+spec);
     }
 
+    @Test void refusesMistakenProductFamiliesEvenWhenTheResearchRepeatsThem() {
+        for (String bad : List.of("适配DJI Mavic系列（含Air 3、Mavic 4 Pro等）",
+                "DJI Mavic 系列包括 DJI Air 3 和 Mavic 4 Pro", "DJI Air 3 属于大疆 Mavic 系列",
+                "Mavic 4 Pro 归入 Air 系列", "Air系列(含Mavic 4 Pro)", "Ｍａｖｉｃ系列（含Ａｉｒ ３）")) {
+            assertThat(NewsSelectionPolicy.supportedFacts(bad, technical(bad))).as(bad).isFalse();
+            assertThat(NewsSelectionPolicy.supportedFacts(bad,
+                    new NewsIntelligence.Draft(bad, technical("机型").body()))).as(bad).isFalse();
+        }
+        for (String good : List.of("支持 DJI Air 3、DJI Mavic 4 Pro",
+                "Air 系列（含 Air 3、Air 3S）与 Mavic 系列（含 Mavic 4 Pro）",
+                "DJI Air 3 属于 Air 系列，DJI Mavic 4 Pro 属于 Mavic 系列",
+                "DJI Mavic Air 2 属于 Air 系列", "Air 3 不属于 Mavic 系列")) {
+            assertThat(NewsSelectionPolicy.supportedFacts(good, technical(good))).as(good).isTrue();
+        }
+    }
+
+    @Test void doesNotRecombineModelSuffixesOrTransferParametersBetweenModels() {
+        String data = "DJI Air 3 续航30分钟，DJI Mavic 4 Pro 续航40分钟。AX-20 重量2千克，AX-30 重量3千克。";
+        for (String bad : List.of("Air 4 Pro","Mavic 3","Mavic 4","Air 3 Pro",
+                "Air 3 续航40分钟","Mavic 4 Pro 续航30分钟","AX-30 重量2kg")) {
+            assertThat(NewsSelectionPolicy.supportedFacts(data, technical(bad))).as(bad).isFalse();
+        }
+        assertThat(NewsSelectionPolicy.supportedFacts(data, technical("AX-20 重量2kg，Air 3 续航30分钟"))).isTrue();
+        assertThat(NewsSelectionPolicy.supportedFacts(data,
+                new NewsIntelligence.Draft("Air 3 续航40分钟",technical("机型参数").body()))).isFalse();
+    }
+
+    @Test void checksCompatibilityPerModelAndRetainsNegativeRestrictions() {
+        String data = "该配件兼容 Air 3，但不兼容 Mavic 4 Pro。";
+        assertThat(NewsSelectionPolicy.supportedFacts(data, technical("适配 Air 3"))).isTrue();
+        assertThat(NewsSelectionPolicy.supportedFacts(data, technical("不支持 Mavic 4 Pro"))).isTrue();
+        assertThat(NewsSelectionPolicy.supportedFacts(data, technical("支持 Mavic 4 Pro"))).isFalse();
+        assertThat(NewsSelectionPolicy.supportedFacts(data, technical("不适配 Air 3"))).isFalse();
+        assertThat(NewsSelectionPolicy.supportedFacts("兼容 Air 3 但不支持 Mavic 4 Pro。",
+                technical("兼容 Mavic 4 Pro"))).isFalse();
+        assertThat(NewsSelectionPolicy.supportedFacts("Air 3 和 Mavic 4 Pro 均有参数说明。",
+                technical("配件兼容 Air 3"))).isFalse();
+    }
+
     @Test void sixtyCharactersIsTheFloorForAnAiBriefOnly() {
         for (int n : List.of(59,60,119,120,300,301)) {
             var draft = new NewsIntelligence.Draft("无人机飞行参数解读","字".repeat(n));

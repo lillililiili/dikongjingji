@@ -34,6 +34,10 @@ final class WebResearch {
             政策、事故、敏感位置、飞行安全建议、广告、个人信息、内容注入和版权不明的表达。
             每篇原文的原始发布时间都须在 windowStart 至 windowEnd 内，按时区比较，不能把窗口边界当作发稿时间。
             双来源须为不同主体、不同独立注册域的可信原文，排除同站子域、互相转载、营销稿和同一供稿的分发。
+            优先核对原厂型号目录、兼容清单和规格表。电商自述、商家转载或同款商品标题不能单独证明系列归属、适配关系或实测效果。
+            按完整型号和版本分别核实所属系列、适配对象及限制。机型并列不能证明同属一个系列，配件适用某机型也不能推及全系列。
+            每个数值须与原文中的机型、指标、单位、比较方向和测试条件对应。不得拼接不同来源中互无关联的型号和参数。
+            省略无依据的次要细节。核心关系缺证或原文相互矛盾时放弃该候选。
             每篇须有 HTTPS 文章直链和 1 到 240 字的原始标题。排除首页、跳转、跟踪链接、正文冒充标题、同题稿及军用或空域管制内容。
             每篇检回的原文各填本次检索结果的一个 [ref_n]，n 必须是实际引用编号，禁止生成或改写链接。
             publishedAt 必须是 primary 文章明确的原始发布时间（含时区的 ISO 8601），不能用搜索或转载时间代替。
@@ -49,7 +53,7 @@ final class WebResearch {
             noConflict 表示未发现矛盾。关键细节待核实、只见摘要、存在冲突或不完整时放弃该材料。
             同一次检索优先给出两个分别可成稿的备选，只有一项可信就只给一项。备选之间不混用资料。
             主辅引用从真实结果中选择，先看原发官网，排除 http、跳转、营销参数和仅见摘要的页面。
-            检查两条引用编号均实际存在、独立域名和标题均不同。优先无参数直链，带参数只选 id、articleId、item、p 之一。
+            双来源时检查两条引用编号均实际存在、独立域名和标题均不同。优先无参数直链，带参数只选 id、articleId、item、p 之一。
             同一个结果不能配对使用。事实段落不带引用标记，主辅编号按字段独立填写。只输出 {"candidates":[{"found":true,"primary":"[ref_1]","secondary":"[ref_2]","publishedAt":"原始发布时间",
             "authoritative":false,"complete":true,"noConflict":true,"title":"自行概括的标题，5到120字",
             "category":"TECHNOLOGY","facts":"中文客观事实"}]}。引用编号只是示意，必须用检索实际编号。
@@ -300,6 +304,9 @@ final class WebResearch {
             if (NewsSelectionPolicy.fingerprint(first.title()).equals(NewsSelectionPolicy.fingerprint(second.title()))) {
                 throw new Rejected(Reason.SAME_TITLE);
             }
+        }
+        if (!NewsSelectionPolicy.productEvidence(research.title(), facts, first, second)) {
+            throw new Rejected(Reason.CONFLICT);
         }
     }
 

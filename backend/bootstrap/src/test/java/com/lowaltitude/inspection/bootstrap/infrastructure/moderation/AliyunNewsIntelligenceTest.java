@@ -276,7 +276,8 @@ class AliyunNewsIntelligenceTest {
             var query = mapper.readTree(call.at("/input/messages/1/content").asText()).required("query").asText();
             assertThat(query).startsWith(topics.get(i)).contains(expected.get(i));
             assertThat(call.at("/input/messages/0/content").asText())
-                    .contains("不同主体", "原文", "实际引用编号", WebResearch.CATEGORY_RULES);
+                    .contains("不同主体", "原文", "实际引用编号", WebResearch.CATEGORY_RULES,
+                            "权威原发可只引用一篇", "原厂型号目录", "电商自述", "所属系列", "适配对象", "测试条件", "放弃该候选");
             assertThat(call.at("/parameters/enable_search").booleanValue()).isTrue();
         }
         assertThat(actions).isEmpty();
@@ -425,6 +426,18 @@ class AliyunNewsIntelligenceTest {
                 (index, reason) -> reasons.add(index + ":" + reason.name())))
                 .isInstanceOf(IllegalStateException.class).hasMessage("Incomplete or unsafe research").hasNoCause();
         return reasons;
+    }
+
+    @Test
+    void rejectsMixedFamiliesAndOffTopicProductCitationsBeforeDrafting() throws IOException {
+        var good = assessed(false, true, true, false);
+        var compatible = good.replace(FACTS, FACTS + "滤镜适配 DJI Air 3 和 Mavic 4 Pro。");
+        var confused = good.replace(FACTS, FACTS + "适配 DJI Mavic 系列（含 Air 3、Mavic 4 Pro）。");
+        assertThat(rejectionCodes(choices(confused))).containsExactly("1:CONFLICT");
+        assertThat(rejectionCodes(choices(compatible).replace("云台评测", "建筑测绘大疆无人机M300 RTK详细介绍")))
+                .containsExactly("1:CONFLICT");
+        response = choices(confused, compatible);
+        assertThat(service.research(QUERY).orElseThrow().facts()).endsWith("滤镜适配 DJI Air 3 和 Mavic 4 Pro。");
     }
 
     @Test
@@ -707,7 +720,8 @@ class AliyunNewsIntelligenceTest {
         response = missing.toString();
         assertThat(service.verifyResearch(research, draft).passed()).isFalse();
         var prompt = messages.get(1).at("/input/messages/0/content").asText();
-        assertThat(prompt).contains("日期", "相对时间", "适用条件", "不得换算", "宣传", "飞行");
+        assertThat(prompt).contains("日期", "相对时间", "适用条件", "不得换算", "宣传", "飞行",
+                "完整型号", "所属系列", "适配对象", "不兼容", "测试条件", "电商自述", "证据冲突");
         var review = messages.getLast();
         assertThat(review.at("/input/messages/0/content").asText()).contains("原始标题", "域名", "不能替换");
         var materials = mapper.readTree(review.at("/input/messages/1/content").asText());
@@ -874,6 +888,8 @@ class AliyunNewsIntelligenceTest {
         assertThat(service.revise(SOURCE, previous, Revision.MODEL)).isEqualTo(DRAFT);
         var call = messages.getFirst();
         assertThat(call.at("/parameters/enable_search").booleanValue()).isFalse();
+        assertThat(call.at("/input/messages/0/content").asText()).contains("重新按机型核对", "适配对象",
+                "误归组", "参数条件", "完整型号", "电商自述", "证据冲突");
         var material = mapper.readTree(call.at("/input/messages/1/content").asText());
         assertThat(material.path("evidence").textValue()).isEqualTo(SOURCE);
         assertThat(material.path("correction").textValue()).contains("型号","版本号");
