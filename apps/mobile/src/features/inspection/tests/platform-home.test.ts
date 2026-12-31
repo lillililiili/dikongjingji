@@ -69,7 +69,7 @@ describe('platform home presentation state', () => {
   })
 
   it('never reaches M01 or the catalog without a city', () => {
-    expect(homeRouteSource).toContain('v-if="serviceChannelOpened && browseCity"')
+    expect(homeRouteSource).toContain('v-if="serviceChannelOpened && browseCity && !cityClosed"')
     expect(homeRouteSource).toContain('city?.code !== requestedHomeCity.value ? null : city')
     expect(homeRouteSource).toMatch(
       /if \(!cityCode\) \{\s*void citySheet\.open\(\)/,
@@ -112,7 +112,7 @@ describe('shopping home', () => {
     const app = createSSRApp({
       template,
       setup: () => ({
-        MALL_PREVIEW_ENABLED: shopping, carouselSlides: slides, carouselError, carouselActive: true,
+        MALL_PREVIEW_ENABLED: shopping, CONTENT_PREVIEW_ENABLED: shopping, carouselSlides: slides, carouselError, carouselActive: true,
         cityName: '东营市', cityCode: '370500', showLocal: true, shelves: null,
       }),
     })
@@ -128,11 +128,14 @@ describe('shopping home', () => {
     expect(failed).not.toContain('巡检服务')
   })
 
-  it('places the managed carousel above merchandise and removes the two shortcut rows', async () => {
+  it('shows the V2 shortcut grid and industry feed between the carousel and goods', async () => {
     const html = await renderHome(true, false, [{ id: 'a' }])
     expect(html).toContain('HomeCarousel')
     expect(html.indexOf('HomeCarousel')).toBeLessThan(html.indexOf('HomeProductShelves'))
-    expect(homePageSource).not.toContain('HomeChannelEntries')
+    expect(html).toContain('HomeShortcuts')
+    expect(html).toContain('IndustryNews')
+    expect(html.indexOf('HomeShortcuts')).toBeLessThan(html.indexOf('IndustryNews'))
+    expect(html.indexOf('IndustryNews')).toBeLessThan(html.indexOf('HomeProductShelves'))
     expect(homeRouteSource).not.toContain('<HomeRecommendBlocks')
     expect(homePageSource).toContain('var(--app-page-horizontal-gutter)')
     expect(homeRouteSource).toContain('var(--app-root-tabbar-content-offset)')

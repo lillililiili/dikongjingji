@@ -7,6 +7,7 @@ export type HomeCarouselTone = 'SKY' | 'SUN' | 'VIOLET' | 'MINT'
 export interface HomeCarouselSlide {
   id: string
   layout: 'LEGACY' | 'CARD' | 'POSTER'
+  pinned?: boolean
   tag: string
   title: string
   description: string

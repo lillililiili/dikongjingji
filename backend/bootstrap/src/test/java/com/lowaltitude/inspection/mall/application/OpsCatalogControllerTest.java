@@ -49,7 +49,7 @@ class OpsCatalogControllerTest {
 
     private static OpsProductDetailView detail() {
         return new OpsProductDetailView(new OpsProductView(PRODUCT, MallCategory.ROBOT, "编程机器人", null, null,
-                MallSaleMode.BUY, null, 0, OpsProductStatus.DRAFT, AT, AT, 0, null, null, true), List.of(), List.of(), List.of(),
+                MallSaleMode.BUY, null, 0, OpsProductStatus.DRAFT, AT, AT, 0, null, null, true, null, null, List.of(), false, null, null), List.of(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), List.of(),
                 List.of(OpsPublishBlocker.SUMMARY_MISSING, OpsPublishBlocker.NO_ACTIVE_SKU));
     }
@@ -112,7 +112,7 @@ class OpsCatalogControllerTest {
     @Test
     void createAnswers201ThenReplays200AndNeedsTheIdempotencyKey() throws Exception {
         UUID key = UUID.randomUUID();
-        when(catalog.create(key, "ROBOT", "编程机器人", "BUY", OPERATOR))
+        when(catalog.create(key, "ROBOT", "编程机器人", "BUY", OPERATOR, null, null))
                 .thenReturn(new OpsProductCreated(detail(), true), new OpsProductCreated(detail(), false));
         String body = "{\"category\":\"ROBOT\",\"name\":\"编程机器人\",\"saleMode\":\"BUY\"}";
 
@@ -136,7 +136,23 @@ class OpsCatalogControllerTest {
                 .andExpect(jsonPath("$.code").value("COMMON_FORBIDDEN"));
         mockMvc.perform(get("/api/v1/ops/merchant-accounts").principal(OpsTestSupport.support()))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/ops/catalog/products/{id}/archive", PRODUCT)
+                        .principal(OpsTestSupport.support()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"ARCHIVE\",\"reason\":\"资料整理\",\"version\":0}"))
+                .andExpect(status().isForbidden());
         verifyNoInteractions(catalog, accounts);
+    }
+
+    @Test
+    void archiveBindsTheOperatorAndVersionAndDoesNotChangeStatus() throws Exception {
+        when(catalog.archive(PRODUCT, "RESTORE", "恢复展示", 2, OPERATOR)).thenReturn(detail());
+        mockMvc.perform(post("/api/v1/ops/catalog/products/{id}/archive", PRODUCT)
+                        .principal(OpsTestSupport.operator()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"action\":\"RESTORE\",\"reason\":\"恢复展示\",\"version\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.product.status").value("DRAFT"))
+                .andExpect(jsonPath("$.product.archived").value(false));
+        verify(catalog).archive(PRODUCT, "RESTORE", "恢复展示", 2, OPERATOR);
     }
 
     @Test

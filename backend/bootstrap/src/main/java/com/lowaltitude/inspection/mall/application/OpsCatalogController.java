@@ -69,11 +69,12 @@ public final class OpsCatalogController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String saleMode,
             @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "false") boolean archived,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
         actors.operator(authentication);
-        return service.products(keyword, category, saleMode, status, page, size);
+        return service.products(keyword, category, saleMode, status, null, archived, page, size);
     }
 
     /** 新建：第一次 201，同一个幂等键、同样内容重放 200。 */
@@ -85,7 +86,7 @@ public final class OpsCatalogController {
     ) {
         MallCatalogOpsService.Operator operator = operator(authentication);
         OpsProductCreated created = service.create(idempotencyKey, request.category(), request.name(),
-                request.saleMode(), operator);
+                request.saleMode(), operator, null, request.profile());
         return ResponseEntity.status(created.created() ? 201 : 200).body(created.detail());
     }
 
@@ -110,8 +111,14 @@ public final class OpsCatalogController {
     ) {
         return service.update(productId, new MallCatalogOpsService.ProductDraft(request.category(), request.name(),
                 request.summary(), request.coverUrl(), request.experienceBadge(), request.sortOrder(),
-                request.sellingPoints(), request.specs(), request.packItems(), request.gallery(),
-                request.introBlocks(), request.version()), operator(authentication));
+                request.sellingPoints(), request.details(), request.packItems(), request.gallery(),
+                request.introBlocks(), request.version(), request.profile()), operator(authentication));
+    }
+
+    @PostMapping(PRODUCT + "/archive")
+    public OpsProductDetailView archive(Authentication authentication, @PathVariable UUID productId,
+                                        @RequestBody ArchiveRequest request) {
+        return service.archive(productId, request.action(), request.reason(), request.version(), operator(authentication));
     }
 
     @PostMapping(PRODUCT + "/status")
@@ -215,14 +222,32 @@ public final class OpsCatalogController {
         return new MallCatalogOpsService.Operator(actor.accountId(), actor.displayName());
     }
 
-    record CreateProductRequest(String category, String name, String saleMode) {
+    record ArchiveRequest(String action, String reason, Integer version) { }
+
+    record SpecRequest(String label, String value, String unit, Boolean comparable) { }
+
+    record CreateProductRequest(String category, String name, String saleMode, String brand, String model,
+                                List<String> scenes) {
+        MallSelection.Profile profile() {
+            return MallSelection.profile(brand, model, scenes);
+        }
     }
 
     /** 整份替换卖点、参数、包装清单、图集和图文；version 是详情里读到的。 */
     record UpdateProductRequest(String category, String name, String summary, String coverUrl, String experienceBadge,
-                                Integer sortOrder, List<String> sellingPoints, List<OpsSpecView> specs,
+                                Integer sortOrder, List<String> sellingPoints, List<SpecRequest> specs,
                                 List<OpsPackItemView> packItems, List<String> gallery,
-                                List<OpsIntroBlockView> introBlocks, Integer version) {
+                                List<OpsIntroBlockView> introBlocks, Integer version, String brand, String model,
+                                List<String> scenes) {
+        MallSelection.Profile profile() {
+            return MallSelection.profile(brand, model, scenes);
+        }
+
+        List<OpsSpecView> details() {
+            if (specs == null) return null;
+            return specs.stream().map(s -> s == null ? null
+                    : new OpsSpecView(s.label(), s.value(), s.unit(), s.comparable())).toList();
+        }
     }
 
     /** action：PUBLISH / UNPUBLISH。 */

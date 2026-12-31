@@ -41,6 +41,21 @@ describe('related content API (1.1.0)', () => {
 })
 
 describe('相关内容 rows', () => {
+  it('商品显式反查视频，按稳定 ID 进入作品详情，保留原城市与历史图文', async () => {
+    const api = createContentApi({
+      async request<T>(input: { url: string; method: 'GET' }): Promise<T> {
+        expect(input.url).toContain('includeVideos=true')
+        return { items: [
+          articleCardDto({ articleId: 'video', kind: 'VIDEO' }),
+          { ...articleCardDto({ articleId: TIPS }), newsCategory: 'TECHNOLOGY' },
+        ] } as T
+      },
+    })
+    const rows = await loadRelatedContentRows(api, 'PRODUCT', KIT, CITY)
+    expect(rows.map(row => row.kindLine)).toEqual(['视频 · 示例', '技术 · 示例'])
+    expect(relatedContentArticleUrl(rows[0], CITY)).toBe(`/pages/content/video?videoId=video&cityCode=${CITY}`)
+  })
+
   it('writes the kind line and uses only the server picture', () => {
     const rows = toRelatedContentRows([
       articleCard({ coverImage: { url: 'https://media.example.com/a.jpg', alt: '园区外景' }, sample: false }),
@@ -48,11 +63,11 @@ describe('相关内容 rows', () => {
     ])
 
     expect(rows[0]).toMatchObject({
-      kindLine: '知识',
+      kindLine: '资讯',
       title: '一台机器狗如何完成园区夜间巡逻',
       image: { url: 'https://media.example.com/a.jpg', alt: '园区外景', cutout: false },
     })
-    expect(rows[1].kindLine).toBe('知识 · 广告 · 示例')
+    expect(rows[1].kindLine).toBe('资讯 · 广告 · 示例')
     expect(rows[1].image).toBeNull()
     expect(rows[1].tone).toEqual({ background: '#fff0e3', color: '#ba470b' })
   })
@@ -66,14 +81,14 @@ describe('相关内容 rows', () => {
       .toBe(`/pages/content/article?articleId=${TIPS}&cityCode=${CITY}`)
   })
 
-  it('asks for three and leaves the block out when the read fails', async () => {
+  it('asks for three and allows a failed request to be retried separately', async () => {
     const api = { loadRelated: vi.fn().mockResolvedValue([articleCard()]) }
     expect(await loadRelatedContentRows(api, 'PRODUCT', KIT, CITY)).toHaveLength(1)
-    expect(api.loadRelated).toHaveBeenCalledWith('PRODUCT', KIT, CITY, RELATED_CONTENT_LIMIT)
+    expect(api.loadRelated).toHaveBeenCalledWith('PRODUCT', KIT, CITY, RELATED_CONTENT_LIMIT, true)
     expect(RELATED_CONTENT_LIMIT).toBe(3)
 
     const failing = { loadRelated: vi.fn().mockRejectedValue(new Error('offline')) }
-    expect(await loadRelatedContentRows(failing, 'PRODUCT', KIT, CITY)).toEqual([])
+    await expect(loadRelatedContentRows(failing, 'PRODUCT', KIT, CITY)).rejects.toThrow('offline')
     expect(await loadRelatedContentRows(api, 'PRODUCT', '', CITY)).toEqual([])
   })
 })

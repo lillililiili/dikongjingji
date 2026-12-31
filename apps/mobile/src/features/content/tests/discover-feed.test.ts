@@ -34,6 +34,54 @@ function harness(source: DiscoverFeedSource) {
 }
 
 describe('discover feed source', () => {
+  it('屏蔽资讯首篇后，翻页依旧用原始首篇定位且支持首屏全部被过滤', async () => {
+    const calls: Array<Parameters<ContentApi['loadFeed']>> = []
+    const { loader, state } = harness(createDiscoverFeedSource({
+      pageSize: 1,
+      visible: async items => items.filter(card => card.articleId !== 'hidden'),
+      content: { loadFeed: async (...args) => {
+        calls.push(args)
+        return { items: [articleEntry(args[2] === 1 ? 'hidden' : 'visible')], total: 2, hasMore: args[2] === 1 }
+      } },
+    }))
+    await loader.reload('KNOWLEDGE', CITY)
+    expect(state().entries).toEqual([])
+    expect(state().hasMore).toBe(true)
+    await loader.loadMore()
+    expect(calls[1][5]).toBe('hidden')
+    expect(state().entries.map(item => item.articleId)).toEqual(['visible'])
+    await loader.reload('KNOWLEDGE', CITY, true)
+    expect(calls[3][5]).toBe('hidden')
+  })
+
+  it('分类直接请求服务端，切换分类后迟到的旧数据无效，全部恢复原首篇', async () => {
+    const late = deferred<ContentFeedPage>()
+    let category: string | undefined = 'POLICY'
+    const calls: Array<Parameters<ContentApi['loadFeed']>> = []
+    const { loader, state } = harness(createDiscoverFeedSource({
+      newsCategory: () => category,
+      pageSize: 1,
+      content: { loadFeed: async (...args) => {
+        calls.push(args)
+        const kind = args[6]?.newsCategory
+        if (kind === 'POLICY') return late.promise
+        return { items: [articleEntry((kind ?? 'ALL') + args[2])], total: 2, hasMore: args[2] === 1 }
+      } },
+    }))
+    const slow = loader.reload('KNOWLEDGE', CITY)
+    category = 'REVIEW'
+    await loader.reload('KNOWLEDGE', CITY)
+    await loader.loadMore()
+    late.resolve({ items: [articleEntry('old')], total: 1, hasMore: false })
+    await slow
+    expect(state().entries.map(item => item.articleId)).toEqual(['REVIEW1', 'REVIEW2'])
+    expect(calls[2]).toEqual(['KNOWLEDGE', CITY, 2, 1, undefined, undefined, { newsCategory: 'REVIEW' }])
+    category = undefined
+    await loader.reload('KNOWLEDGE', CITY)
+    await loader.loadMore()
+    expect(calls[4]).toEqual(['KNOWLEDGE', CITY, 2, 1, undefined, 'ALL1'])
+  })
+
   it('reads 推荐 / 视频 / 知识 from the content feed', async () => {
     const calls: Array<Parameters<ContentApi['loadFeed']>> = []
     const page: ContentFeedPage = {

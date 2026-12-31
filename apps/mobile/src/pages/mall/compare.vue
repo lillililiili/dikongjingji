@@ -32,6 +32,13 @@ async function load(): Promise<void> {
     const result = await loadCompareProducts(value.productIds, value.cityCode, (id, city) => mallApi.loadProduct(id, city))
     // A product no longer sold here leaves the picks, so the mall and the favorites stop showing it.
     result.missing.forEach((id) => compare.remove(id))
+    // A shared link or a reclassified product must obey the same category rule as a fresh pick.
+    if (new Set(result.products.map(item => item.category)).size > 1) {
+      products.value = []
+      status.value = 'too-few'
+      uni.showToast({ title: '请选择同类商品进行对比', icon: 'none' })
+      return
+    }
     products.value = result.products
     status.value = result.products.length >= 2 ? 'ready' : 'too-few'
   } catch {

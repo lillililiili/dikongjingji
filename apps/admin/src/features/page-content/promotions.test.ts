@@ -1,11 +1,12 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import CarouselPreview from './CarouselPreview.vue'
 import PromotionOrder from './PromotionOrder.vue'
 import PromotionTargetPicker from './PromotionTargetPicker.vue'
 import {
   beijingInput, beijingInstant, blankPromotion, displayTitle, formProblems,
-  promotions, selectTarget, stateLabel, type Promotion, type TargetOption,
+  liveSlides, pinChange, promotions, selectTarget, stateLabel, type Promotion, type TargetOption,
 } from './promotions'
 
 const http = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }))
@@ -66,6 +67,49 @@ describe('轮播内容与发布', () => {
     const legacy = { ...row.draft, title: '第一行\n第二行', layout: 'LEGACY' as const }
     expect(displayTitle(legacy)).toBe('第一行 第二行')
     expect(legacy.title).toBe('第一行\n第二行')
+  })
+  it('快捷置顶仅使用无待发布修改的展示版，清除排期且不改原记录', () => {
+    const row = existing()
+    const live = { ...row.live!, endsAt: '2030-12-11T06:00:00Z' }
+    const pinned = pinChange({ ...row, live })
+    expect(pinned).toEqual({ ...live, pinned: true, startsAt: null, endsAt: null })
+    expect(live.endsAt).toBeTruthy()
+    expect(pinChange({ ...row, live: pinned })).toEqual({ ...pinned, pinned: false })
+    for (const unavailable of [{ hasDraft: true }, { live: null }, { issue: '已下架' }, { state: 'SCHEDULED' as const }]) {
+      expect(pinChange({ ...row, ...unavailable })).toBeNull()
+    }
+  })
+  it('首页预览只取有效展示版，置顶在前，其余保留播放顺序，忽略未发布的草稿', () => {
+    const row = existing()
+    const slides = liveSlides([
+      { ...row, hasDraft: true, draft: { ...row.draft, pinned: true, title: '待发布' } },
+      { ...row, id: 'issue', issue: '已下架' }, { ...row, id: 'later', state: 'SCHEDULED' },
+      { ...row, id: 'first', live: { ...row.live!, pinned: true } }, { ...row, id: 'last' },
+    ])
+    expect(slides.map(item => item.id)).toEqual(['first', row.id, 'last'])
+    expect(slides[1]!.live.title).toBe(product.name)
+  })
+  it('手机预览按城市开通情况展示新版频道、扫码入口和轮播位置', async () => {
+    http.get.mockResolvedValue({ provinces: [{ code: '370000', name: '山东省', cities: [
+      { code: '370500', name: '东营市', serviceStatus: 'OPEN' },
+      { code: city, name: '济南市', serviceStatus: 'PREPARING' },
+    ] }] })
+    const wrapper = mount(CarouselPreview, {
+      props: { content: complete(), city: '370500', cityName: '东营市', index: 1, count: 3 },
+      global: { plugins: [ElementPlus] },
+    })
+    try {
+      await flushPromises()
+      expect(wrapper.get('.home-header__city-name').text()).toBe('东营')
+      expect(wrapper.findAll('.home-header__channel').map(el => el.text())).toEqual(['推荐', '专业服务', '赛事研学'])
+      expect(wrapper.find('.home-header__scan').exists()).toBe(true)
+      expect(wrapper.findAll('.position span').map(el => el.classes().includes('current'))).toEqual([false, true, false])
+      await wrapper.setProps({ city, cityName: '济南市', count: 1, index: 0 })
+      expect(wrapper.get('.home-header__channel-track').text()).toBe('推荐')
+      expect(wrapper.get('.home-header__entry-text').text()).toBe('搜索全国发货商品')
+      expect(wrapper.get('.city-closed__summary').text()).toContain('济南城市站筹备中 · 可选全国发货商品')
+      expect(wrapper.find('.position').exists()).toBe(false)
+    } finally { wrapper.unmount() }
   })
   it('新建直接发布，草稿、下线、复制、排序与恢复都使用当前版本', async () => {
     const row = existing()
@@ -148,6 +192,27 @@ describe('播放顺序弹窗（支持全部城市下直接打开并切换城市�
     MediaPreview: true,
   }
 
+  it('置顶项在第一张且不能移动，保存其他轮播顺序时保留它取消置顶后的位置', async () => {
+    const row = existing()
+    const pinned = { ...row, id: 'pin', live: { ...row.live!, pinned: true } }
+    http.get.mockResolvedValue({ items: [row, pinned, { ...row, id: 'last' }] })
+    const wrapper = mount(PromotionOrder, { props: { city }, global: { plugins: [ElementPlus], stubs } })
+    try {
+      await flushPromises()
+      const items = wrapper.findAll('ol li')
+      expect(items[0]!.text()).toContain('已置顶')
+      expect(items[0]!.attributes('draggable')).toBe('false')
+      expect(items[0]!.find('.order-buttons').exists()).toBe(false)
+      expect(items[1]!.get('.order-buttons button').attributes('disabled')).toBeDefined()
+      await items[2]!.get('.order-buttons button').trigger('click')
+      await wrapper.findAll('button').find(b => b.text().includes('保存顺序'))!.trigger('click')
+      await flushPromises()
+      expect(http.put).toHaveBeenCalledWith('/api/v1/ops/home/promotions/370100/order', {
+        items: ['last', 'pin', row.id].map(id => ({ id, version: row.version })),
+      })
+    } finally { wrapper.unmount() }
+  })
+
   it('未选筛选城市但列表已有城市时，默认载入首个城市轮播并支持快捷切城与保存顺序', async () => {
     const first = existing()
     const second: Promotion = { ...existing(), id: 'slide-2', version: 3, draft: { ...first.draft, title: '岩石体验馆' }, live: { ...first.draft, title: '岩石体验馆' } }
@@ -218,4 +283,13 @@ describe('播放顺序弹窗（支持全部城市下直接打开并切换城市�
       wrapper.unmount()
     }
   })
+})
+
+it('置顶轮播只允许立即长期展示，普通轮播仍可排期', () => {
+  const content = { ...complete(), pinned: true }
+  expect(formProblems(city, content, 'PUBLISH')).toEqual({})
+  const timed = { ...content, startsAt: '2032-01-01T00:00:00Z' }
+  expect(formProblems(city, timed, 'PUBLISH').schedule).toContain('如需设置时间，请先取消置顶')
+  expect(formProblems(city, { ...timed, pinned: false }, 'PUBLISH')).toEqual({})
+  expect(selectTarget(content, product, 'VENUE', venue).pinned).toBe(true)
 })

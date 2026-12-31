@@ -8,6 +8,7 @@ import java.util.UUID;
 import com.lowaltitude.inspection.trade.infrastructure.kuaidi100.Kuaidi100Client;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeLogisticsMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeOrderMapper;
+import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeWechatShippingMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradePaymentMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeReconciliationMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeRefundMapper;
@@ -105,7 +106,8 @@ public class TradeApplicationConfiguration {
             TradeBuyerEvents buyerEvents,
             TradeCompletionEvents completions,
             ObjectProvider<TradePayerPort> payers,
-            TradeLogisticsService logistics
+            TradeLogisticsService logistics,
+            TradeWechatShippingMapper shipping
     ) {
         SecureRandom random = new SecureRandom();
         return new TradeOrderService(
@@ -117,7 +119,7 @@ public class TradeApplicationConfiguration {
                 buyerEvents,
                 completions,
                 // 付款主体由启动模块接到身份模块（S5-7）；没接时一律个人。
-                payers.getIfAvailable(TradePayerPort::personal), logistics);
+                payers.getIfAvailable(TradePayerPort::personal), logistics, shipping);
     }
 
     @Bean
@@ -142,7 +144,8 @@ public class TradeApplicationConfiguration {
             PlatformTransactionManager transactionManager,
             TradeRefundService refunds,
             TradeSourceEvents events,
-            TradeBuyerEvents buyerEvents
+            TradeBuyerEvents buyerEvents,
+            ObjectProvider<WechatMiniAppOpenIdResolver> openIdResolvers
     ) {
         SecureRandom random = new SecureRandom();
         return new TradePaymentService(
@@ -157,7 +160,8 @@ public class TradeApplicationConfiguration {
                 () -> String.format("%06d", random.nextInt(1_000_000)),
                 refunds,
                 events,
-                buyerEvents);
+                buyerEvents,
+                openIdResolvers.getIfAvailable(WechatMiniAppOpenIdResolver::unavailable));
     }
 
     @Bean

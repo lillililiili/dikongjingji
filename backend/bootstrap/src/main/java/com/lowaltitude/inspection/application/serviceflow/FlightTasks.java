@@ -217,7 +217,8 @@ class FlightTasks {
                                      String city, String type, ServiceOrderStatus orderStatus, Row privateRow,
                                      List<PilotTasks.Event> events) {
         return new PilotTasks.Task(id, orderId, title, 0, start.atZone(BEIJING).toLocalDate(), start,
-                city, List.of(), privateRow == null ? List.of() : List.of(privateRow.deliverables()),
+                city, List.of(), privateRow == null || privateRow.deliverables() == null
+                        ? List.of() : List.of(privateRow.deliverables()),
                 status == State.ASSIGNED ? "PENDING" : status.name(), version,
                 status == State.ASSIGNED && releasable(start), status == State.ASSIGNED && started(orderStatus),
                 privateRow == null ? null : privateRow.address(), privateRow == null ? null : privateRow.contactName(),

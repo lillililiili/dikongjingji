@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: 首页轮播运营
-  version: 1.0.0
+  version: 1.1.0
   description: 供平台运营使用。写入与操作记录同事务，同城发布和排序串行校验。“场馆预约”频道目标沿用 EXPERIENCE 编码，仅限已开通城市，进入赛事研学的场馆预约页签。客户接口见 openapi-home.yaml。
 security: [{bearerAuth: []}]
 paths:
@@ -209,6 +209,7 @@ components:
         targetType: {$ref: '#/components/schemas/TargetType'}
         targetId: {type: string, description: 业务对象稳定 ID 或原商城类目及频道代码}
         startsAt: {type: [string, 'null'], format: date-time, description: 含此时刻，空表示立即}
+        pinned: {type: boolean, default: false, description: '固定首图。同城仅一张，立即长期展示，计入原 12 张上限。草稿不占位。冲突返回 409 OPS_PROMOTION_PINNED。'}
         endsAt: {type: [string, 'null'], format: date-time, description: 不含此时刻，空表示长期}
     PublicSlide:
       allOf: [{$ref: '#/components/schemas/Content'}, {type: object, required: [id], properties: {id: {type: string}}}]

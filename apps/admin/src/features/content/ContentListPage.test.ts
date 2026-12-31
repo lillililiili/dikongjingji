@@ -12,7 +12,7 @@ vi.mock('@/core/http', () => ({ http: { get, post, delete: remove } }))
 vi.mock('@/core/ui/feedback', () => ({ confirmAction, showError }))
 vi.mock('@/core/ui/use-city-names', () => ({ useCityNames: () => ({ cityName: () => '济南' }) }))
 
-describe('知识和视频列表操作', () => {
+describe('资讯和视频列表操作', () => {
   beforeEach(() => vi.resetAllMocks())
 
   async function openList(tab: string, status = 'PUBLISHED') {
@@ -136,9 +136,9 @@ describe('知识和视频列表操作', () => {
       })
       try {
         await flushPromises()
-        expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(['知识', '视频'])
-        expect(wrapper.text()).toContain('知识与视频')
-        expect(wrapper.text()).toContain(collection === 'videos' ? '新建视频' : '新建知识')
+        expect(wrapper.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(['资讯', '视频'])
+        expect(wrapper.text()).toContain('资讯与视频')
+        expect(wrapper.text()).toContain(collection === 'videos' ? '新建视频' : '新建资讯')
         expect(wrapper.text()).not.toMatch(/类型|案例/)
         const buttons = wrapper.findAll('button').filter((button) => button.text() === '删除草稿')
         expect(buttons).toHaveLength(1)

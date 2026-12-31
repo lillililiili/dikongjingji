@@ -34,6 +34,8 @@ class MallOpenApiContractTest {
             Map.entry("MallPackItem", MallPackItemView.class),
             Map.entry("MallSku", MallSkuView.class),
             Map.entry("MallIntroBlock", MallIntroBlockView.class),
+            Map.entry("MallFacets", MallSelection.Facets.class),
+            Map.entry("MallParameter", MallSelection.Parameter.class),
             Map.entry("MallProductDetail", MallProductDetailView.class));
 
     private static final Map<String, Class<? extends Enum<?>>> SCHEMA_ENUMS = Map.of(
@@ -130,7 +132,7 @@ class MallOpenApiContractTest {
     @Test
     void productListDeclaresTheOptionalRecommendationShelf() {
         Map<String, Object> contract = root();
-        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.12.0");
+        assertThat(map(contract.get("info")).get("version")).isEqualTo("1.13.0");
         Map<String, Object> path = map(map(contract.get("paths")).get("/api/v1/mall/products"));
         List<?> parameters = (List<?>) map(path.get("get")).get("parameters");
         assertThat(parameters.stream().map(MallOpenApiContractTest::map)

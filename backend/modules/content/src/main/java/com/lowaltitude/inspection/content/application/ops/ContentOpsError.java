@@ -15,6 +15,7 @@ public enum ContentOpsError implements OpsError {
     AUTHOR_NOT_QUALIFIED(409, "OPS_CONTENT_AUTHOR_NOT_QUALIFIED", "作者的资质还没审核通过，暂时不能上线"),
     /** 状态不允许这个操作（下线没上线的、上线已上线的）。 */
     STATUS_CONFLICT(409, "OPS_CONTENT_STATUS_CONFLICT", "内容当前的状态不能做这个操作"),
+    SELECTION_MANAGED(409, "OPS_CONTENT_SELECTION_MANAGED", "授权稿件仅可撤回，请到 AI 选稿查看来源和审核记录"),
     NOT_DELETABLE(409, "OPS_CONTENT_NOT_DELETABLE", "请先下线内容再删除"),
     TARGET_DELETED(422, "OPS_CONTENT_TARGET_DELETED", "关联的对象已删除，请移除该关联");
 

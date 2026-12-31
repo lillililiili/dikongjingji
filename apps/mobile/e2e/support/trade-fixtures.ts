@@ -66,15 +66,31 @@ export function databaseAvailable(): boolean {
   }
 }
 
-/**
- * Removes every order of the test buyer and what hangs off it. Only this account's orders: the
- * tests create them and nothing else uses the development buyer's orders.
- */
-export function purgeBuyerOrders(): void {
+// The shared test buyer can have paid service orders and older purchases. Establish the
+// boundary on the database clock before a serial suite creates its first fixture.
+let orderWindow: string | undefined
+
+export function beginBuyerOrderWindow(): string {
+  if (orderWindow) return orderWindow
+  const at = psql(`SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`)
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(at)) throw new Error('无法确定测试订单起始时间')
+  orderWindow = at
+  return at
+}
+
+export function purgeBuyerOrders(includeRental = false): void {
+  if (!orderWindow) {
+    beginBuyerOrderWindow()
+    return
+  }
   psql(`
     BEGIN;
     CREATE TEMP TABLE e2e_orders ON COMMIT DROP AS
-      SELECT id FROM trade_order WHERE buyer_id = (SELECT id FROM identity_user WHERE login_name = '${BUYER}') FOR UPDATE;
+      SELECT id FROM trade_order
+      WHERE buyer_id = (SELECT id FROM identity_user WHERE login_name = '${BUYER}')
+        AND source IN (${includeRental ? "'MALL', 'RENTAL'" : "'MALL'"})
+        AND created_at >= '${orderWindow}'::timestamptz
+      FOR UPDATE;
     -- This suite deletes its own test sales. Undo only these orders' outstanding stock effects.
     DO $$ BEGIN
       IF to_regclass('mall_stock_hold') IS NOT NULL THEN
@@ -90,7 +106,8 @@ export function purgeBuyerOrders(): void {
     DELETE FROM trade_aftersale_event WHERE aftersale_id IN (SELECT id FROM trade_aftersale WHERE order_id IN (SELECT id FROM e2e_orders));
     DELETE FROM trade_aftersale_image
       WHERE aftersale_id IN (SELECT id FROM trade_aftersale WHERE order_id IN (SELECT id FROM e2e_orders))
-         OR uploaded_by = (SELECT id FROM identity_user WHERE login_name = '${BUYER}');
+         OR (aftersale_id IS NULL AND created_at >= '${orderWindow}'::timestamptz
+             AND uploaded_by = (SELECT id FROM identity_user WHERE login_name = '${BUYER}'));
     -- Per-item returns (trade V015) list the order lines of each after-sale; they go before both parents.
     DO $$ BEGIN
       IF to_regclass('trade_aftersale_line') IS NOT NULL THEN

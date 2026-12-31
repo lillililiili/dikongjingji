@@ -14,6 +14,7 @@ import java.util.UUID;
 import com.lowaltitude.inspection.media.DevelopmentMediaPath;
 
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentNewsMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper.ArticleRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper.BlockItemRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper.BlockRow;
@@ -40,11 +41,13 @@ public class ContentReadService {
 
     private final ContentMapper mapper;
     private final KnowledgeMapper knowledge;
+    private final ContentNewsMapper news;
     private final Clock clock;
 
-    ContentReadService(ContentMapper mapper, KnowledgeMapper knowledge, Clock clock) {
+    ContentReadService(ContentMapper mapper, KnowledgeMapper knowledge, ContentNewsMapper news, Clock clock) {
         this.mapper = mapper;
         this.knowledge = knowledge;
+        this.news = news;
         this.clock = clock;
     }
 
@@ -95,6 +98,30 @@ public class ContentReadService {
                 .map(ContentReadService::card)
                 .toList();
         return new ContentFeedView(channel, city, page, size, total, (long) page * size < total, List.of(), items);
+    }
+
+    /** 专栏按分类先过滤再分页。行业聚焦是独立的一条头条和至多五条简讯。 */
+    @Transactional(readOnly = true)
+    public ContentFeedView news(String cityCode, String category, String spotlight, int page, int size) {
+        String city = requireCity(cityCode);
+        if (page < 1 || size < 1 || size > MAX_PAGE_SIZE) throw new IllegalArgumentException("page is invalid");
+        OffsetDateTime at = now();
+        if (spotlight != null) {
+            if (category != null || page != 1 || !List.of("LIVE", "PREVIEW").contains(spotlight)) {
+                throw new IllegalArgumentException("invalid spotlight");
+            }
+            int limit = Math.min(size, 6);
+            var items = news.spotlight(city, at, "PREVIEW".equals(spotlight), limit)
+                    .stream().map(ContentReadService::card).toList();
+            return new ContentFeedView(ContentFeedChannel.KNOWLEDGE, city, 1, limit, items.size(), false,
+                    List.of(), items);
+        }
+        String section = parse(NewsCategory.class, category).name();
+        long total = news.count(city, at, section);
+        long offset = (long) (page - 1) * size;
+        var items = news.inCategory(city, at, section, size, offset).stream().map(ContentReadService::card).toList();
+        return new ContentFeedView(ContentFeedChannel.KNOWLEDGE, city, page, size, total, offset + size < total,
+                List.of(), items);
     }
 
     @Transactional(readOnly = true)
@@ -157,7 +184,7 @@ public class ContentReadService {
         }
         ContentArticleCardView card = card(row);
         return new ContentArticleView(card.articleId(), card.kind(), card.title(), card.author(), card.sponsored(),
-                card.cityCode(), card.coverImage(), card.sample(), card.publishedAt(), blocks,
+                card.cityCode(), card.coverImage(), card.sample(), card.publishedAt(), card.newsCategory(), card.newsSource(), blocks,
                 mapper.findRefs(articleId).stream()
                         .map(ref -> new ContentRefView(ContentRefType.valueOf(ref.refType()), ref.refId(), ref.title()))
                         .toList());
@@ -169,6 +196,12 @@ public class ContentReadService {
      */
     @Transactional(readOnly = true)
     public ContentRelatedView related(String refTypeCode, UUID refId, String cityCode, Integer limit) {
+        return related(refTypeCode, refId, cityCode, limit, false);
+    }
+
+    @Transactional(readOnly = true)
+    public ContentRelatedView related(String refTypeCode, UUID refId, String cityCode, Integer limit,
+                                      boolean includeVideos) {
         if (refTypeCode == null || refTypeCode.isBlank()) {
             throw new IllegalArgumentException("ref type is required");
         }
@@ -181,9 +214,13 @@ public class ContentReadService {
         if (size < 1 || size > MAX_RELATED_LIMIT) {
             throw new IllegalArgumentException("limit is invalid");
         }
-        List<ContentArticleCardView> items = mapper.findMentioning(refType.name(), refId, city, now(), size).stream()
-                .map(ContentReadService::card)
-                .toList();
+        if (includeVideos && refType != ContentRefType.PRODUCT) {
+            throw new IllegalArgumentException("includeVideos requires a product");
+        }
+        var rows = includeVideos
+                ? news.productMedia(refType.name(), refId, city, now(), size)
+                : mapper.findMentioning(refType.name(), refId, city, now(), size);
+        var items = rows.stream().map(ContentReadService::card).toList();
         return new ContentRelatedView(refType, refId, items);
     }
 
@@ -198,7 +235,7 @@ public class ContentReadService {
         return new ContentArticleCardView(row.id(), kind, row.title(),
                 author(row.authorKind(), row.authorOrgId(), row.authorName(), row.authorAvatarUrl(), row.authorBio()),
                 video, row.sponsored(), row.cityCode(), secureMedia(row.coverUrl(), row.title()), row.sample(),
-                row.publishedAt());
+                row.publishedAt(), row.newsCategory(), row.newsSource(), row.likeCount());
     }
 
     static ContentAuthorView author(String kind, UUID orgId, String name, String avatarUrl, String bio) {

@@ -24,6 +24,8 @@ public interface ActivityCatalogMapper {
                     AND suspended.listing_suspended
               )
               AND a.city_code = #{cityCode}
+              AND (a.type <> 'CONTEST' OR EXISTS (SELECT 1 FROM platform_city pc
+                   WHERE pc.city_code=a.city_code AND pc.status='ACTIVE' AND pc.service_status='OPEN'))
             """;
 
     String OPEN_SESSION = """
@@ -33,10 +35,10 @@ public interface ActivityCatalogMapper {
               AND open_session.status = 'ACTIVE'
               AND open_session.sale_status = 'ON_SALE'
               AND open_session.enrollment_closes_at > #{now}
-              AND open_session.enrolled_count < open_session.capacity
+              AND open_session.capacity-open_session.enrolled_count >= coalesce(a.contest_size,1)
             """;
 
-    /** 列表和计数共用的条件：已发布、主办机构没被挂起、属于该城市、至少还有一场未开始。 */
+    /** 列表和计数共用的条件：已发布、主办机构没被挂起、属于该城市、赛事可回看，其他类型至少还有一场未开始。 */
     String LISTED_ACTIVITY_FILTER = PUBLISHED_IN_CITY + """
               AND (#{type} = 'ALL' OR a.type = #{type})
               AND (#{freeOnly} = false OR a.price_mode = 'FREE')
@@ -45,7 +47,7 @@ public interface ActivityCatalogMapper {
                   FROM activity_session upcoming
                   WHERE upcoming.activity_id = a.id
                     AND upcoming.status = 'ACTIVE'
-                    AND upcoming.starts_at > #{now}
+                    AND (upcoming.starts_at > #{now} OR a.type='CONTEST')
               )
               AND (#{enrollingOnly} = false OR EXISTS (
             """ + OPEN_SESSION + """
@@ -55,7 +57,7 @@ public interface ActivityCatalogMapper {
                   FROM activity_session on_date
                   WHERE on_date.activity_id = a.id
                     AND on_date.status = 'ACTIVE'
-                    AND on_date.starts_at > #{now}
+                    AND (on_date.starts_at > #{now} OR a.type='CONTEST')
                     AND on_date.starts_at >= #{dateStart}
                     AND on_date.starts_at < #{dateEnd}
               ))
@@ -103,8 +105,10 @@ public interface ActivityCatalogMapper {
                          AND full_session.status = 'ACTIVE'
                          AND full_session.sale_status = 'ON_SALE'
                          AND full_session.enrollment_closes_at > #{now}
-                         AND full_session.enrolled_count >= full_session.capacity
+                         AND full_session.capacity-full_session.enrolled_count < coalesce(a.contest_size,1)
                    ) has_full_session,
+                   NOT EXISTS (SELECT 1 FROM activity_session future WHERE future.activity_id=a.id
+                     AND future.status='ACTIVE' AND coalesce(future.ends_at,future.starts_at)>#{now}) ended,
                    a.organizer_id
             FROM activity a
             JOIN LATERAL (
@@ -112,16 +116,20 @@ public interface ActivityCatalogMapper {
                 FROM activity_session s
                 WHERE s.activity_id = a.id
                   AND s.status = 'ACTIVE'
-                  AND s.starts_at > #{now}
+                  AND (s.starts_at > #{now} OR a.type='CONTEST')
                 -- 卡片展示的那一场：优先取还能报名的最近一场，都报不了时才取最近一场
                 ORDER BY (s.sale_status = 'ON_SALE' AND s.enrollment_closes_at > #{now}
-                          AND s.enrolled_count < s.capacity) DESC,
+                          AND s.capacity-s.enrolled_count >= coalesce(a.contest_size,1)) DESC,
+                         (coalesce(s.ends_at,s.starts_at)>#{now}) DESC,
+                         CASE WHEN coalesce(s.ends_at,s.starts_at)<=#{now} THEN s.starts_at END DESC,
                          s.starts_at ASC,
                          s.id ASC
                 LIMIT 1
             ) next_session ON true
             """ + LISTED_ACTIVITY_FILTER + """
-            ORDER BY next_session.starts_at ASC, a.id ASC
+            ORDER BY ended ASC,
+                     CASE WHEN next_session.starts_at>=#{now} THEN next_session.starts_at END ASC,
+                     next_session.starts_at DESC, a.id ASC
             LIMIT #{limit} OFFSET #{offset}
             """)
     List<ActivityCardRow> findListedPage(
@@ -149,9 +157,11 @@ public interface ActivityCatalogMapper {
                     AND suspended.listing_suspended
               )
               AND a.city_code = #{cityCode}
+              AND (a.type <> 'CONTEST' OR EXISTS (SELECT 1 FROM platform_city pc
+                   WHERE pc.city_code=a.city_code AND pc.status='ACTIVE' AND pc.service_status='OPEN'))
               AND (#{type} = 'ALL' OR a.type = #{type})
               AND s.status = 'ACTIVE'
-              AND s.starts_at > #{now}
+              AND (s.starts_at > #{now} OR a.type='CONTEST')
               AND s.starts_at >= #{rangeStart}
               AND s.starts_at < #{rangeEnd}
             ORDER BY session_date ASC
@@ -196,6 +206,8 @@ public interface ActivityCatalogMapper {
             LEFT JOIN identity_organization co_organizer ON co_organizer.id = a.co_organizer_id
             WHERE a.id = #{activityId}
               AND a.city_code = #{cityCode}
+              AND (a.type <> 'CONTEST' OR EXISTS (SELECT 1 FROM platform_city pc
+                   WHERE pc.city_code=a.city_code AND pc.status='ACTIVE' AND pc.service_status='OPEN'))
               AND a.status = 'PUBLISHED'
               AND NOT organizer.listing_suspended
             """)
@@ -249,6 +261,7 @@ public interface ActivityCatalogMapper {
             int nextEnrolledCount,
             boolean hasOpenSession,
             boolean hasFullSession,
+            boolean ended,
             /** 主办机构：卡片上的 price.onlinePayment 要看它能不能在线收款（E09）。 */
             UUID organizerId
     ) {

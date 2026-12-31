@@ -126,7 +126,7 @@ test.describe('发现页图文内容', () => {
     await expect(page.getByTestId('root-tab-discover')).toHaveClass(/root-tab-bar__item--active/)
     await expect(page.getByTestId('discover-city')).toContainText('东营')
     // 视频（1.2.0）排在推荐后面，content-video.spec.ts 覆盖；直播和案例频道已于 2026-12-15 删除。
-    await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '知识'])
+    await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '资讯'])
     await expect(page.getByTestId('discover-channel-recommend')).toHaveAttribute('aria-selected', 'true')
     for (const id of ['discover-channel-recommend', 'discover-channel-video', 'discover-channel-knowledge']) {
       const tab = page.getByTestId(id)
@@ -171,7 +171,7 @@ test.describe('发现页图文内容', () => {
       if (new URL(request.url()).pathname === '/api/v1/activities') activityLists.push(request.url())
     })
     await openDiscoverFromHome(page)
-    await expect(discover(page).getByRole('tab')).toHaveText(['推荐', '视频', '知识'])
+    await expect(discover(page).getByRole('tab')).toHaveText(['推荐', '视频', '资讯'])
     await expect(page.getByTestId('discover-channel-live')).toHaveCount(0)
     await expect(page.getByTestId('discover-channel-case')).toHaveCount(0)
 
@@ -268,7 +268,7 @@ test.describe('发现页图文内容', () => {
     await expect(page).toHaveURL(new RegExp(`content/article\\?articleId=${CASE_DOG}&cityCode=${CITY}`))
     const detail = page.getByTestId('content-article')
     await expect(detail).toHaveAttribute('data-state', 'ready')
-    await expect(detail.locator('.article__hero-tag')).toHaveText('知识')
+    await expect(detail.locator('.article__hero-tag')).toHaveText('资讯')
     await expect(page.getByTestId('content-article-title')).toHaveText('一台机器狗如何完成园区夜间巡逻')
     await expect(page.getByTestId('content-article-title')).toHaveCSS('overflow-wrap', 'anywhere')
     await expect(detail.locator('.article__paragraph').first()).toHaveCSS('overflow-wrap', 'anywhere')
@@ -319,7 +319,7 @@ test.describe('发现页图文内容', () => {
     await openArticle(page, KNOW_ROBOT)
     await expect(page.getByTestId('content-article-author-avatar')).toHaveText('示')
     await expect(page.getByTestId('content-article-author-avatar')).toHaveCSS('background-color', 'rgb(255, 106, 0)')
-    await expect(page.getByTestId('content-article-meta')).toHaveText(/^\d{2}\/\d{2} 发布 · 知识$/)
+    await expect(page.getByTestId('content-article-meta')).toHaveText(/^\d{2}\/\d{2} 发布 · 资讯$/)
     await expect(page.getByTestId('content-article').getByTestId('content-sponsored')).toHaveText('广告')
     await expect(page.getByTestId('content-article-consult')).toHaveText('咨询商家')
     await expect(page.getByTestId('content-article-primary')).toHaveText('看商品')
@@ -498,7 +498,7 @@ test.describe('发现页视觉', () => {
       await tallShot(page, shot('Discover'))
 
       if (width !== 390) {
-        await expect(discover(page).getByRole('tab')).toHaveText(['推荐', '视频', '知识'])
+        await expect(discover(page).getByRole('tab')).toHaveText(['推荐', '视频', '资讯'])
         await page.getByTestId('discover-channel-knowledge').click()
         await expect(page.locator('[data-testid^="discover-article-"]')).toHaveCount(6)
         await assertNoHorizontalOverflow(page)

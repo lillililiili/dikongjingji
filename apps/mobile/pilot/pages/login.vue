@@ -98,7 +98,7 @@ const agreement = (doc: string) => uni.navigateTo({ url: '/pages/agreement?doc='
         <image class="flight-art" src="/static/inspection-flight.jpg" mode="aspectFill" aria-hidden="true" />
         <view class="brand-lockup">
           <image class="brand-symbol" src="/static/flight-mark.png" aria-hidden="true" />
-          <text class="brand-name">百工智飞</text>
+          <text class="brand-name">人人低空飞手版</text>
           <text class="brand-use">无人机飞行作业执行端</text>
         </view>
       </view>
@@ -116,14 +116,14 @@ const agreement = (doc: string) => uni.navigateTo({ url: '/pages/agreement?doc='
             <label for="phone" class="login-label">手机号</label>
             <view class="input-wrap">
               <text class="dial-code">+86</text>
-              <input id="phone" v-model="phone" class="login-input" type="text" inputmode="numeric" :maxlength="-1"
+              <input id="phone" v-model="phone" autocomplete="username" class="login-input" type="text" inputmode="numeric" :maxlength="-1"
                 @blur="phone = inputValue($event).trim()"
                 placeholder="请输入服务商登记的手机号" placeholder-class="login-placeholder" />
             </view>
             <label for="password" class="login-label">密码</label>
             <view class="input-wrap">
               <view class="lock-mark" aria-hidden="true"><UniIcons type="locked" size="20" color="#58726d" /></view>
-              <input id="password" v-model="password" class="login-input" :password="!visiblePassword"
+              <input id="password" v-model="password" autocomplete="current-password" class="login-input" :password="!visiblePassword"
                 :maxlength="-1" placeholder="请输入密码" placeholder-class="login-placeholder"
                 @blur="password = inputValue($event).trim()" @confirm="submit(inputValue($event))" />
               <button role="button" tabindex="0" class="eye-toggle" :aria-label="visiblePassword ? '隐藏密码' : '显示密码'"

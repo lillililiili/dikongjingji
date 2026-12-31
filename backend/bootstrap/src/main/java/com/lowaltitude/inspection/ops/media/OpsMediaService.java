@@ -41,14 +41,20 @@ public class OpsMediaService {
 
     private final OpsMediaStore store;
     private final FfmpegVideoProcessor videoProcessor;
+    private final ImageUploadCompressor compressor;
 
     public OpsMediaService(OpsMediaStore store) {
         this(store, null);
     }
 
     OpsMediaService(OpsMediaStore store, FfmpegVideoProcessor videoProcessor) {
+        this(store, videoProcessor, null);
+    }
+
+    OpsMediaService(OpsMediaStore store, FfmpegVideoProcessor videoProcessor, ImageUploadCompressor compressor) {
         this.store = store;
         this.videoProcessor = videoProcessor;
+        this.compressor = compressor;
     }
 
     public OpsMediaView upload(byte[] content, OpsActor actor) {
@@ -61,6 +67,14 @@ public class OpsMediaService {
         }
         if (content.length > format.kind.maxBytes) {
             throw new OpsException(Error.TOO_LARGE);
+        }
+        if (format.kind == OpsMediaKind.IMAGE && compressor != null) {
+            ImageUploadCompressor.Result optimized = compressor.compressIfNeeded(
+                    content, format.contentType, format.extension);
+            if (optimized.compressed()) {
+                return save(new ByteArrayResource(optimized.bytes()), optimized.bytes().length,
+                        Format.byExtension(optimized.extension()), actor);
+            }
         }
         byte[] toStore = format == Format.MP4 && videoProcessor != null
                 ? videoProcessor.faststartMp4IfNeeded(content)

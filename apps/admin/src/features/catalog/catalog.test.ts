@@ -40,6 +40,26 @@ describe('金额换算', () => {
 })
 
 describe('商品接口', () => {
+  it('品牌和型号去首尾空白，配件不参加场景选机', async () => {
+    const { http, requests } = recordingClient()
+    const api = createCatalogApi(http, MERCHANT_CATALOG_BASE)
+    await api.create({ category: 'PARTS', name: '备用电池', saleMode: 'BUY',
+      brand: ' 测试 ', model: ' X1 ', scenes: ['农业植保'] })
+    expect(jsonBody(requests[0])).toMatchObject({ brand: '测试', model: 'X1', scenes: [] })
+  })
+
+  it('运营归档和恢复带上版本与原因，商家不可发送', async () => {
+    const { http, requests } = recordingClient()
+    const api = createCatalogApi(http)
+    await api.archive(PRODUCT, 'ARCHIVE', ' 过季 ', 3)
+    await api.archive(PRODUCT, 'RESTORE', '重新整理', 4)
+    expect(requests[0]?.url).toBe(`/api/v1/ops/catalog/products/${PRODUCT}/archive`)
+    expect(jsonBody(requests[0])).toEqual({ action: 'ARCHIVE', reason: '过季', version: 3 })
+    expect(jsonBody(requests[1])).toEqual({ action: 'RESTORE', reason: '重新整理', version: 4 })
+    expect(() => createCatalogApi(http, MERCHANT_CATALOG_BASE).archive(PRODUCT, 'RESTORE', '操作', 4)).toThrow()
+    expect(requests).toHaveLength(2)
+  })
+
   it('列表带筛选条件，空的不带', async () => {
     const { http, requests } = recordingClient({ page: 1, size: 20, total: 0, hasMore: false, items: [] })
     await createCatalogApi(http).list({ keyword: ' 机器人 ', category: 'ROBOT', saleMode: '', status: 'DRAFT' }, 2, 20)

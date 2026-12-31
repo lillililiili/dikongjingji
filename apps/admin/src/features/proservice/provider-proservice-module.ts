@@ -8,7 +8,7 @@ const ROLES = ['SERVICE_PROVIDER'] as const
 export const providerProServiceModule: AdminModule = {
   key: 'provider-proservice',
   menu: [
-    { path: '/workbench/pro-services', title: '专业服务', icon: Camera, group: 'WB_SERVICE', roles: ROLES, order: 15 },
+    { path: '/workbench/pro-services', title: '航拍等服务', icon: Camera, group: 'WB_SERVICE', roles: ROLES, order: 15 },
   ],
   routes: [
     {
@@ -16,7 +16,7 @@ export const providerProServiceModule: AdminModule = {
       name: 'workbench-pro-services',
       component: () => import('./ProServiceListPage.vue'),
       props: { merchant: true },
-      meta: { title: '专业服务', roles: ROLES },
+      meta: { title: '航拍等服务', roles: ROLES },
     },
     {
       path: '/workbench/pro-services/new',
@@ -30,7 +30,7 @@ export const providerProServiceModule: AdminModule = {
       name: 'workbench-pro-service',
       component: () => import('./ProServiceEditPage.vue'),
       props: { merchant: true },
-      meta: { title: '专业服务', roles: ROLES },
+      meta: { title: '航拍等服务', roles: ROLES },
     },
   ],
 }

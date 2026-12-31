@@ -28,6 +28,7 @@ export type ReleaseFeatureKey =
   | 'DEMAND'
   | 'SERVICE_ORDER'
   | 'PROSERVICE'
+  | 'SOCIETY'
   | 'CONTENT'
   | 'SUPPORT'
   | 'SETTINGS'

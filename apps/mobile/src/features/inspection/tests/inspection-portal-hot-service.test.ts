@@ -89,10 +89,11 @@ describe('M01 city inspection services', () => {
     })
   })
 
-  it('restarts the full catalog from page one when the city changes', () => {
+  it('restarts the full catalog from page one when the city changes', async () => {
     const searchServices = vi.fn(async () => catalog.EMPTY_CATALOG_CONTENT)
     mountPortalPage(searchServices)
     useCurrentCityStore().setCurrentCity({ ...CITY, code: '370100', name: '济南市' })
+    await Vue.nextTick()
     for (const [index, cityCode] of ['370500', '370100'].entries()) {
       expect(searchServices).toHaveBeenNthCalledWith(index + 1, {
         cityCode, page: 1, size: catalog.CATALOG_PAGE_SIZE, position: null,

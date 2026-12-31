@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
 import { AUTHOR_AVATAR_COLORS, CONTENT_KIND_TONES } from '../../application/content-view'
-import { formatVideoDuration } from '../../application/video-view'
+import { formatVideoDuration, formatVideoCount } from '../../application/video-view'
 import type { ContentArticleCard } from '../../domain/content'
 import AuthorAvatar from '../shared/AuthorAvatar.vue'
 
@@ -35,6 +35,7 @@ const PLAY = 'M6 3l15 9-15 9z'
     >
       <image v-if="poster" class="video-card__image" :src="poster.url" mode="aspectFill" lazy-load :aria-label="poster.alt" />
       <view v-else class="video-card__plain"><LineIcon :d="PLAY" :size="36" fill="#fff" color="#fff" /></view>
+      <text v-if="card.likeCount" class="video-card__likes">{{ formatVideoCount(card.likeCount) }} 赞</text>
       <view v-if="duration" class="video-card__corner" data-testid="discover-video-duration">
         <LineIcon :d="PLAY" :size="8" fill="#ffffff" color="#ffffff" />
         <text>{{ duration }}</text>
@@ -92,7 +93,8 @@ const PLAY = 'M6 3l15 9-15 9z'
 
 .video-card__plain { margin: auto; opacity: .85; }
 
-.video-card__corner {
+.video-card__corner,
+.video-card__likes {
   position: absolute;
   right: 8px;
   bottom: 8px;
@@ -106,6 +108,11 @@ const PLAY = 'M6 3l15 9-15 9z'
   background: rgba(0, 0, 0, 0.55);
   font-size: 11px;
   white-space: nowrap;
+}
+
+.video-card__likes {
+  top: 8px;
+  bottom: auto;
 }
 
 .video-card__title {
@@ -170,6 +177,11 @@ const PLAY = 'M6 3l15 9-15 9z'
 }
 
 .video-card--wide .video-card__cover { height: auto; aspect-ratio: 16 / 9; }
-.video-card--wide .video-card__title { font-size: 18px; line-height: 25px; padding: 12px 12px 0; }
+.video-card--wide .video-card__likes {
+  top: 8px;
+  bottom: auto;
+}
+
+.video-card__title { font-size: 18px; line-height: 25px; padding: 12px 12px 0; }
 .video-card--wide .video-card__meta { padding: 8px 12px 12px; }
 </style>

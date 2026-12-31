@@ -143,9 +143,9 @@ test.describe('免费活动报名', () => {
     expect(activity.activityId).toBe(OPEN_DAY_ID)
     expect(activity.title).toEqual(expect.stringMatching(/\S/))
     await page.goto('/#/pages/home/index')
-    await page.getByTestId('onboarding-agree').click()
-    await page.getByTestId('onboarding-manual-city').click()
-    await page.locator('.city-sheet__city').filter({ hasText: '东营' }).click()
+    // V2 访客直接进首页。仍从客户可操作的城市选择器进入报名。
+    await page.getByTestId('home-city').click()
+    await page.locator('.city-sheet__city', { hasText: '东营市' }).first().click()
     await expect(page.getByTestId('home-city')).toContainText('东营')
     await page.getByTestId('home-channel-activity').click()
     await expect(page.getByTestId('activity-section-enrollments')).toHaveAttribute('aria-pressed', 'true')

@@ -70,6 +70,21 @@ public class PhoneAccountService {
         return register(phone);
     }
 
+    /** 微信小程序已核验手机号一键登录：号码已绑定且账号有效直接登录，未注册则创建个人客户账号。 */
+    @Transactional(noRollbackFor = AccountException.class)
+    public PhoneLogin loginVerifiedPhone(String phone) {
+        PhoneNumbers.require(phone);
+        mapper.lockUserIdByMobile(phone);
+        UserRow user = mapper.findUserByMobile(phone);
+        if (user != null) {
+            if (!"ACTIVE".equals(user.status())) {
+                throw new AccountException(Error.UNAUTHORIZED);
+            }
+            return new PhoneLogin(user.id(), false);
+        }
+        return register(phone);
+    }
+
     @Transactional
     public SmsCodeSentView sendAccountCode(UUID userId, String purpose, String phone) {
         UserRow user = requireUser(userId);

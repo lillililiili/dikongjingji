@@ -97,7 +97,7 @@ class TradePaymentMapperContractTest {
         assertThat(insert)
                 .startsWith("INSERT INTO trade_payment (order_id, channel, out_trade_no, sub_mchid, amount_minor,"
                         + " idempotency_key, created_at, updated_at)")
-                .contains("VALUES (#{orderId}, 'WECHAT_APP', #{outTradeNo}, #{subMchid}, #{amountMinor},"
+                .contains("VALUES (#{orderId}, #{channel}, #{outTradeNo}, #{subMchid}, #{amountMinor},"
                         + " #{idempotencyKey}, #{at}, #{at})")
                 .endsWith("RETURNING id");
         // 状态、预支付、交易号、版本都用表的默认值：新的支付单一定是 CREATED。

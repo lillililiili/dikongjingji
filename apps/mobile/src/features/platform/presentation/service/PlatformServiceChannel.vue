@@ -50,8 +50,8 @@ const emit = defineEmits<{
 const { activeServiceType: activeChannel } = storeToRefs(useHomeChannelStore())
 const inspectionPortal = ref<{ loadMore(): Promise<void> } | null>(null)
 const inspectionOpened = ref(false)
-watch(activeChannel, (channel) => {
-  if (channel === 'INSPECTION') inspectionOpened.value = true
+watch([() => props.active, activeChannel], ([active, channel]) => {
+  if (active && channel === 'INSPECTION') inspectionOpened.value = true
 }, { immediate: true })
 const channelList = ref<PlatformServiceListState>({ kind: 'loading' })
 const currentScrollTop = ref(0)
@@ -76,7 +76,7 @@ const featureGateway = createPlatformFeatureGateway({
   PUBLISH_DEMAND: DEMAND_PREVIEW_ENABLED ? 'ENABLED' : 'HIDDEN',
 })
 
-// The first few services of the open type in the App's city (查看全部服务 opens the catalog).
+// The first few services of the open type in the App's city (the header action opens the catalog).
 async function loadChannelContent(): Promise<boolean> {
   const requestedChannel = activeChannel.value
   const requestVersion = ++channelRequestVersion
@@ -338,5 +338,19 @@ button::after {
   margin: 0 auto;
   padding: 4px var(--app-page-horizontal-gutter) 12px;
   box-sizing: border-box;
+}
+@media (max-width: 359px) {
+  .service-channel__type-row {
+    gap: 4px;
+  }
+
+  .service-channel__type {
+    padding: 0 7px;
+  }
+
+  .service-channel__type::before {
+    right: -2px;
+    left: -2px;
+  }
 }
 </style>

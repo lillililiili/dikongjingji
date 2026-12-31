@@ -30,6 +30,10 @@ test('整单未开工时客户仍可取消已派作业的已付款订单，全�
   const path = providerPath + '/flight-tasks'
   const assigned = await publish(request, path, provider, pilot.id)
   const open = await publish(request, path, provider)
+  const reminders = () => request.get(API + '/api/v1/pilot/reminders', { headers: pilot.session.headers }).then(json)
+  expect((await reminders()).items).toMatchObject([
+    { source: 'PRO_SERVICE', kind: 'ASSIGNED', visitId: assigned.id, read: false },
+  ])
   const before = await json(await request.get(orderPath, { headers: buyer.headers }))
   expect(before.status).toBe('AWAITING_START')
   expect(before.payment.paidAt).toBeTruthy()
@@ -52,6 +56,12 @@ test('整单未开工时客户仍可取消已派作业的已付款订单，全�
   const tasks = await json(await request.get(path, { headers: provider.headers }))
   expect(tasks.items).toHaveLength(2)
   for (const row of tasks.items) expect(row.status).toBe('CANCELLED')
+  const notices = await reminders()
+  expect(notices.items).toMatchObject([
+    { source: 'PRO_SERVICE', kind: 'CANCELLED' },
+    { source: 'PRO_SERVICE', kind: 'ASSIGNED' },
+  ])
+  expect(notices.items.every((item: { visitId?: string }) => !item.visitId)).toBe(true)
   expect((await request.get(taskUrl(assigned.id), { headers: pilot.session.headers })).status()).toBe(404)
   expect([404, 409, 412]).toContain((await request.post(taskUrl(assigned.id) + '/progress-events', {
     headers: headers(pilot.session, assigned.version), data: start,

@@ -1,0 +1,48 @@
+openapi: 3.1.0
+info:
+  title: 公开图片缩略图
+  version: 1.0.0
+  description: 记录正式站现有的公开缩略图接口。只接受公开桶中指定分区的 UUID 图片文件名。无外部地址、私有桶或任意对象键参数。
+paths:
+  /api/v1/media/thumb/{size}/{area}/{file}:
+    parameters:
+      - in: path
+        name: size
+        required: true
+        schema: {type: string, enum: ["160", "480", "960"]}
+      - in: path
+        name: area
+        required: true
+        schema: {type: string, enum: [ops, mall]}
+      - in: path
+        name: file
+        required: true
+        schema:
+          type: string
+          pattern: '^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(jpg|png|webp)$'
+    get:
+      operationId: getPublicThumbnail
+      security: []
+      responses:
+        "200":
+          description: 已缓存或新生成的 WebP 缩略图
+          content:
+            image/webp:
+              schema: {type: string, format: binary}
+        "302":
+          description: 生成的缩略图未减小体积，跳转到公开原图
+          headers:
+            Location:
+              schema: {type: string, format: uri}
+        "404":
+          description: 图片无效、不存在或当前未配置公开对象存储
+        "503":
+          description: 暂时无法读取或转换图片
+    head:
+      operationId: headPublicThumbnail
+      security: []
+      responses:
+        "200": {description: WebP 缩略图可用}
+        "302": {description: 使用公开原图}
+        "404": {description: 图片不可用}
+        "503": {description: 读取或转换失败}

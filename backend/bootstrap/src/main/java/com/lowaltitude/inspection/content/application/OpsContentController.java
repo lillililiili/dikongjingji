@@ -11,6 +11,7 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockD
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockItemDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.DeletedDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Operator;
+import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.NewsSettings;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsArticleView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsContentPageView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsVideoView;
@@ -178,6 +179,7 @@ public final class OpsContentController {
             String cityCode,
             String coverUrl,
             Boolean sample,
+            NewsSettings news,
             List<BlockRequest> blocks,
             List<RefRequest> refs,
             Integer version
@@ -187,7 +189,7 @@ public final class OpsContentController {
             return new ArticleDraft(kind, title, new AuthorDraft(authorKind, authorOrganizationId, authorName),
                     cityCode, coverUrl, sample,
                     blocks == null ? null : blocks.stream().map(block -> block == null ? null : block.draft()).toList(),
-                    RefRequest.drafts(refs));
+                    RefRequest.drafts(refs), news);
         }
     }
 

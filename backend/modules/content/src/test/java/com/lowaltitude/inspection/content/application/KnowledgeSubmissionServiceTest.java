@@ -41,13 +41,41 @@ class KnowledgeSubmissionServiceTest {
         when(cities.cityName("370500")).thenReturn(Optional.of("东营市"));
     }
 
+    private static Draft original(String city, String title, String cover, String body, List<String> images) {
+        return new Draft(city, title, cover, body, images, "TECHNOLOGY", "ORIGINAL", null, null, null, false, true, 0, null);
+    }
+
     private Row row(String status, String body, UUID article) {
-        return new Row(id, account, "370500", "观察", IMAGE, body, IMAGE, status, null, article, OffsetDateTime.now(), null);
+        return new Row(id, account, "370500", "观察", IMAGE, body, IMAGE, status, null, article, OffsetDateTime.now(), null,
+                0, "TECHNOLOGY", "ORIGINAL", null, null, null, false, null);
+    }
+
+    @Test
+    void removalRequiresAnExplanationAndLeavesTheExistingArticleUnpublished() {
+        UUID article = UUID.randomUUID();
+        for (String reason : List.of("  ", "文".repeat(201))) {
+            assertThatThrownBy(() -> service.remove(id, reason, account)).isInstanceOf(IllegalArgumentException.class);
+        }
+        verifyNoInteractions(mapper);
+        when(mapper.lock(id)).thenReturn(row("APPROVED", "原稿", article), row("REMOVED", "原稿", article));
+        assertThat(service.remove(id, " 需补充授权说明 ", account).status()).isEqualTo(ContentVideoSubmissionStatus.REMOVED);
+        verify(mapper).offline(eq(article), any());
+        verify(mapper).remove(eq(id), eq("需补充授权说明"), eq(account), any());
+    }
+
+    @Test
+    void reviewFiltersRejectUnknownCodesAndLimitSearchText() {
+        for (String[] values : List.of(new String[]{"x".repeat(121), null, null},
+                new String[]{null, "VIDEO", null}, new String[]{null, null, "ANONYMOUS"})) {
+            assertThatThrownBy(() -> service.reviewList(null, null, values[0], values[1], values[2], 1, 20))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        verifyNoInteractions(mapper);
     }
 
     @Test
     void onlyIdenticalDraftsCanReuseTheKeyAndPendingIsPrivate() {
-        Draft draft = new Draft("370500", " 观察 ", IMAGE, "经验", List.of(IMAGE));
+        Draft draft = original("370500", " 观察 ", IMAGE, "经验", List.of(IMAGE));
         var first = service.submit(actor, key, draft);
         assertThat(first.created()).isTrue();
         assertThat(first.submission().status()).isEqualTo(ContentVideoSubmissionStatus.PENDING);
@@ -55,19 +83,19 @@ class KnowledgeSubmissionServiceTest {
         verify(mapper).insert(any(), eq(key));
         when(mapper.findByKey(account, key)).thenReturn(row("PENDING", "经验", null));
         assertThat(service.submit(actor, key, draft).created()).isFalse();
-        assertThatThrownBy(() -> service.submit(actor, key, new Draft("370500", "观察", IMAGE, "修改", List.of(IMAGE))))
+        assertThatThrownBy(() -> service.submit(actor, key, original("370500", "观察", IMAGE, "修改", List.of(IMAGE))))
                 .isInstanceOf(ContentException.class);
         verifyNoInteractions(blocks);
     }
 
     @Test
     void refusesInvalidImagesBlockedContentAndQueueOverflow() {
-        assertThatThrownBy(() -> service.submit(actor, key, new Draft("370500", "标题", IMAGE, "正文",
+        assertThatThrownBy(() -> service.submit(actor, key, original("370500", "标题", IMAGE, "正文",
                 List.of("https://other.example.com/x.jpg")))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.submit(actor, key, new Draft("370500", "标题", IMAGE, "加微信领红包", List.of())))
+        assertThatThrownBy(() -> service.submit(actor, key, original("370500", "标题", IMAGE, "加微信领红包", List.of())))
                 .isInstanceOf(ContentException.class);
         when(mapper.count(account, "PENDING")).thenReturn(5L);
-        assertThatThrownBy(() -> service.submit(actor, key, new Draft("370500", "标题", IMAGE, "正文", List.of())))
+        assertThatThrownBy(() -> service.submit(actor, key, original("370500", "标题", IMAGE, "正文", List.of())))
                 .isInstanceOf(ContentException.class);
     }
 
@@ -76,7 +104,7 @@ class KnowledgeSubmissionServiceTest {
         when(mapper.lock(id)).thenReturn(row("APPROVED", "内容", UUID.randomUUID()));
         assertThatThrownBy(() -> service.withdraw(ContentActor.customer(UUID.randomUUID()), id))
                 .isInstanceOf(ContentNotFoundException.class);
-        assertThatThrownBy(() -> service.approve(id, UUID.randomUUID())).isInstanceOf(OpsException.class);
+        assertThatThrownBy(() -> service.approve(id, UUID.randomUUID(), true)).isInstanceOf(OpsException.class);
         assertThatThrownBy(() -> service.reject(id, "   ", UUID.randomUUID())).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(blocks);
     }
@@ -88,5 +116,80 @@ class KnowledgeSubmissionServiceTest {
         service.withdraw(actor, id);
         verify(mapper).offline(eq(article), any());
         verify(mapper).withdraw(eq(id), any());
+    }
+
+    @Test
+    void onlyOwnerProofAndExplicitDeclarationCanEnterTheManualQueue() {
+        UUID proof = UUID.randomUUID();
+        Draft input = new Draft("ALL", "观察", IMAGE, "飞行数据", List.of(), "TECHNOLOGY", "LICENSED",
+                "技术编辑", "https://example.org/flight", proof, true, true, 0, null);
+        assertThatThrownBy(() -> service.submit(actor, key, input)).isInstanceOf(IllegalArgumentException.class);
+        when(mapper.ownedProof(proof, account)).thenReturn(proof);
+        var pending = service.submit(actor, key, input).submission();
+        assertThat(pending.hasProof()).isTrue();
+        assertThat(pending.cityCode()).isEqualTo("ALL");
+        assertThat(pending.articleId()).isNull();
+        verifyNoInteractions(blocks);
+        assertThatThrownBy(() -> service.submit(actor, key, new Draft("370500", "观察", IMAGE, "正文", List.of(),
+                "INDUSTRY", "LICENSED", "作者", "https://example.org/?token=private", proof, false, true, 0, null)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.submit(actor, key, new Draft("ALL", "观察", IMAGE, "正文", List.of(),
+                "INDUSTRY", "ORIGINAL", null, null, null, null, true, 0, null)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.submit(actor, key, new Draft("ALL", "观察", IMAGE, "正文", List.of(),
+                "INDUSTRY", "ORIGINAL", null, null, null, false, false, 0, null)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void reviewRequiresConfirmationAndPublishesAttributionWithoutProof() {
+        UUID proof = UUID.randomUUID();
+        UUID reviewer = UUID.randomUUID();
+        Row input = new Row(id, account, "ALL", "观察", IMAGE, "说明", "", "PENDING", null, null,
+                OffsetDateTime.now(), null, 0, "REVIEW", "LICENSED", "技术编辑", "https://example.org/source",
+                proof, true, null);
+        when(mapper.lock(id)).thenReturn(input);
+        assertThatThrownBy(() -> service.approve(id, reviewer, false)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.approve(id, reviewer, true)).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(blocks);
+        when(mapper.ownedProof(proof, account)).thenReturn(proof);
+        service.approve(id, reviewer, true);
+        verify(mapper).publish(eq(input), any(), any(), any(), eq("授权转载 · 技术编辑 · 含 AI 生成内容"));
+        verify(blocks).insertBlock(any(), any(), eq(1), eq("NOTICE"), eq("原作者 技术编辑\n原文 https://example.org/source"),
+                any(), any(), any());
+    }
+
+    @Test
+    void draftsArePrivateAndCannotOverwriteStaleVersions() {
+        var unfinished = new Draft("ALL", "草稿", null, null, List.of(), null, "ORIGINAL",
+                null, null, null, null, false, 0, null);
+        when(mapper.saveDraft(any())).thenReturn(1);
+        var saved = service.saveDraft(actor, key, unfinished);
+        assertThat(saved.draft().rightsConfirmed()).isFalse();
+        assertThat(saved.revision()).isEqualTo(1);
+        when(mapper.draft(account, key)).thenReturn(new Row(key, account, "ALL", "草稿", null, null, "", "DRAFT",
+                null, null, OffsetDateTime.now(), null, 1, null, "ORIGINAL", null, null, null, null, null));
+        assertThatThrownBy(() -> service.saveDraft(actor, key, unfinished)).isInstanceOf(OpsException.class);
+        assertThatThrownBy(() -> service.submit(actor, key, original("ALL","稿件",IMAGE,"正文",List.of())))
+                .isInstanceOf(OpsException.class);
+        assertThatThrownBy(() -> service.discard(ContentActor.customer(UUID.randomUUID()), key, 1))
+                .isInstanceOf(OpsException.class);
+        assertThatThrownBy(() -> service.rejected(ContentActor.customer(UUID.randomUUID()), id))
+                .isInstanceOf(ContentNotFoundException.class);
+        verifyNoInteractions(blocks);
+    }
+
+    @Test
+    void proofQuotaAndMissingFilesFailClosed() {
+        when(mapper.uploadsSince(eq(account), any())).thenReturn(12);
+        assertThatThrownBy(() -> service.uploadProof(actor, new byte[]{1})).isInstanceOf(OpsException.class);
+        assertThatThrownBy(() -> service.uploadProof(actor, new byte[2 * 1024 * 1024 + 1]))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.reviewProof(id)).isInstanceOf(ContentNotFoundException.class);
+        byte[] jpeg = new byte[]{-1, -40, -1};
+        when(mapper.reviewProof(id)).thenReturn(new KnowledgeSubmissionMapper.ProofRow(jpeg));
+        assertThat(service.reviewProof(id)).containsExactly(jpeg);
+        service.expireUnboundProofs();
+        verify(mapper).clearUnboundProofs(any());
     }
 }

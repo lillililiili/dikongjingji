@@ -62,6 +62,7 @@ export interface MallFilterChip {
 
 export function cloneMallFilters(filters: MallFilters): MallFilters {
   return {
+    ...filters,
     saleModes: [...filters.saleModes],
     experienceBadges: [...filters.experienceBadges],
     merchantKinds: [...filters.merchantKinds],
@@ -114,12 +115,19 @@ export function describeMallFilters(filters: MallFilters): MallFilterChip[] {
       }
     }
   }
+  for (const key of ['scene', 'brand', 'fulfilledFrom'] as const) {
+    const label = filters[key]
+    if (label) chips.push({ key, label: key === 'fulfilledFrom' ? label + '发货' : label })
+  }
+  if (filters.parameter && filters.value) chips.push({ key: 'parameter', label: filters.parameter + ' ' + filters.value })
   const price = priceChipLabel(filters)
   if (price) chips.push({ key: 'price', label: price })
   return chips
 }
 
 export function removeMallFilterChip(filters: MallFilters, chipKey: string): MallFilters {
+  if (chipKey === 'parameter') return { ...cloneMallFilters(filters), parameter: undefined, value: undefined }
+  if (['brand', 'scene', 'fulfilledFrom'].includes(chipKey)) return { ...cloneMallFilters(filters), [chipKey]: undefined }
   if (chipKey === 'price') {
     return { ...cloneMallFilters(filters), minPriceYuan: null, maxPriceYuan: null }
   }

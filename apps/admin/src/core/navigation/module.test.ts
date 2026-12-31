@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { ALL_BUSINESSES } from '@/core/auth/business'
 import { ADMIN_ROLES } from '@/core/auth/roles'
@@ -8,19 +9,21 @@ import { buildBreadcrumbs, buildMenu, matchMenuEntry, MENU_GROUPS } from './modu
 import { adminRoutes } from './router'
 
 describe('菜单', () => {
-  it('平台运营按 7 个业务分组看到全部运营菜单、订单用户与客服，看不到仅限专职客服的用户反馈', () => {
+  it('平台运营按 8 个业务分组看到全部运营菜单、订单用户与客服，看不到仅限专职客服的举报与反馈', () => {
     const groups = buildMenu(ADMIN_MODULES, ['PLATFORM_OPERATOR'])
 
     expect(groups.map((group) => group.title)).toEqual([
+      '首页运营',
+      '商城',
+      '专业服务',
+      '赛事研学',
+      '发现',
       '订单与用户',
-      '商品与课程',
-      '巡检与服务',
-      '场馆与活动',
-      '发现内容',
       '机构与财务',
       '系统设置',
     ])
-    expect(groups[0]!.items.map((item) => item.path)).toEqual([
+    expect(groups[0]!.items.map(item => item.path)).toEqual(['/home-carousel'])
+    expect(groups.find(g => g.key === 'OPS_ORDER_USER')!.items.map((item) => item.path)).toEqual([
       '/lookup/orders',
       '/lookup/users',
       '/online-duration',
@@ -28,19 +31,20 @@ describe('菜单', () => {
       '/support/conversations',
     ])
     expect(groups.flatMap((group) => group.items.map((item) => item.title))).toEqual([
-      '订单查询', '用户查询', '在线时长看板', '租赁交接与归还', '在线客服',
+      '轮播排期',
       '商品管理', '课程管理',
-      '巡检服务', '专业服务',
-      '体验场馆', '赛事研学',
-      '首页轮播', '知识与视频', '内容审核',
-      '机构管理', '入驻及身份审核', '商家店铺审核', '服务商主页审核', '收款商户号', '财务对账',
+      '巡检服务', '航拍等服务',
+      '场馆管理', '活动管理',
+      'AI 选稿', '资讯与视频', '资讯投稿', '内容审核', '评论与举报',
+      '订单查询', '用户查询', '在线时长看板', '租赁交接与归还', '在线客服',
+      '机构管理', '学会管理', '入驻及身份审核', '商家店铺审核', '服务商主页审核', '收款商户号', '财务对账',
       '开通城市', '常用地点', '系统公告', '平台协议', '客服账号', '批量导入',
     ])
   })
 
-  it('平台客服看到订单查询、用户查询、在线客服、用户反馈，没有财务对账或在线时长看板；客户没有菜单', () => {
+  it('平台客服看到订单查询、用户查询、在线客服、举报与反馈，没有财务对账或在线时长看板；客户没有菜单', () => {
     expect(buildMenu(ADMIN_MODULES, ['PLATFORM_SUPPORT']).flatMap((group) => group.items.map((item) => item.title)))
-      .toEqual(['订单查询', '用户查询', '在线客服', '用户反馈'])
+      .toEqual(['订单查询', '用户查询', '在线客服', '举报与反馈'])
     expect(buildMenu(ADMIN_MODULES, ['CUSTOMER'])).toEqual([])
   })
 
@@ -48,11 +52,11 @@ describe('菜单', () => {
     const grants = ['PROVIDER_OPERATOR', 'MERCHANT', 'SERVICE_PROVIDER', 'ACTIVITY_ORGANIZER', 'VENUE_OPERATOR']
     const operator = buildMenu(ADMIN_MODULES, grants)
     expect(operator.map((group) => group.key)).toEqual(['WB_MALL', 'WB_SERVICE', 'WB_ENGAGE', 'WB_PROFILE'])
-    expect(operator.map((group) => group.title)).toEqual(['商家业务', '服务商业务', '活动与场馆', '机构与账户'])
+    expect(operator.map((group) => group.title)).toEqual(['商家业务', '服务商业务', '赛事研学', '机构与账户'])
     expect(operator.flatMap((group) => group.items.map((item) => item.title))).toEqual([
-      '商品管理', '课程管理', '商城订单', '售后管理', '采购询价', '租赁订单', '租赁询价', '店铺资料',
-      '巡检服务', '巡检预约', '专业服务', '服务订单', '需求报价', '飞手管理', '服务商资料',
-      '体验场馆', '场馆预约', '赛事研学', '活动报名', '活动成绩',
+      '商品管理', '课程管理', '商品订单', '售后管理', '商品询价', '租赁订单', '租赁询价', '店铺资料',
+      '巡检服务', '巡检预约', '航拍等服务', '服务订单', '需求报价', '飞手管理', '服务商资料',
+      '场馆管理', '场馆预约', '活动管理', '活动报名', '活动成绩',
       '客户咨询', '主体与资质', '收款账户',
     ])
     expect(operator.flatMap((group) => group.items).every((item) => item.path.startsWith('/workbench/'))).toBe(true)
@@ -77,11 +81,12 @@ describe('菜单', () => {
   it('两个平台角色都有时按分组顺序排', () => {
     expect(buildMenu(ADMIN_MODULES, ['PLATFORM_SUPPORT', 'PLATFORM_OPERATOR']).map((group) => group.key))
       .toEqual([
-        'OPS_ORDER_USER',
+        'OPS_HOME',
         'OPS_MALL',
         'OPS_SERVICE',
         'OPS_VENUE',
         'OPS_CONTENT',
+        'OPS_ORDER_USER',
         'OPS_MERCHANT',
         'OPS_SYSTEM',
       ])
@@ -92,8 +97,19 @@ describe('菜单', () => {
 describe('功能块登记', () => {
   const routes = ADMIN_MODULES.flatMap((module) => module.routes)
 
+  it('推荐页管理的收藏链接转到同一城市的轮播排期', async () => {
+    const old = routes.find(route => route.path === '/content/features')!
+    const current = routes.find(route => route.path === '/home-carousel')!
+    const router = createRouter({ history: createMemoryHistory(), routes: [
+      old, { path: current.path, name: current.name, meta: current.meta, component: {} },
+    ] })
+    await router.push('/content/features?cityCode=370500&state=LIVE')
+    expect(router.currentRoute.value.fullPath).toBe('/home-carousel?cityCode=370500&state=LIVE')
+    expect(router.currentRoute.value.meta.roles).toEqual(['PLATFORM_OPERATOR'])
+  })
+
   it('地点、协议、线上体验和发现内容的管理入口仅向平台运营开放', () => {
-    for (const path of ['/cities/map-places', '/content/agreements', '/venues/online-experiences', '/content']) {
+    for (const path of ['/content/features', '/home-carousel', '/cities/map-places', '/content/agreements', '/venues/online-experiences', '/content/desk', '/content/social', '/news-reviews', '/content']) {
       expect(routes.find(route => route.path === path)?.meta?.roles, path).toEqual(['PLATFORM_OPERATOR'])
     }
   })
@@ -136,7 +152,7 @@ describe('功能块登记', () => {
 describe('面包屑与菜单定位', () => {
   const groups = buildMenu(ADMIN_MODULES, ['PLATFORM_OPERATOR'])
 
-  it('平台协议按最长路径归属“系统设置 / 平台协议”，不被“发现内容 / 知识与视频”前缀截胡', () => {
+  it('平台协议按最长路径归属“系统设置 / 平台协议”，不被“发现内容 / 资讯与视频”前缀截胡', () => {
     const matched = matchMenuEntry(groups, '/content/agreements')
     expect(matched?.group.key).toBe('OPS_SYSTEM')
     expect(matched?.group.title).toBe('系统设置')
@@ -148,15 +164,27 @@ describe('面包屑与菜单定位', () => {
     ])
   })
 
-  it('知识与视频列表及下级编辑页仍归属“发现内容 / 知识与视频”', () => {
-    expect(buildBreadcrumbs(groups, '/content', '知识与视频')).toEqual([
-      { title: '发现内容' },
-      { title: '知识与视频' },
+  it('评论与举报归属独立的发现运营入口', () => {
+    expect(buildBreadcrumbs(groups, '/content/social', '评论与举报')).toEqual([
+      { title: '发现' }, { title: '评论与举报' },
     ])
-    expect(buildBreadcrumbs(groups, '/content/articles/new', '新建知识')).toEqual([
-      { title: '发现内容' },
-      { title: '知识与视频', to: '/content' },
-      { title: '新建知识' },
+  })
+
+  it('AI 选稿归属独立入口，保留资讯与视频入口', () => {
+    expect(buildBreadcrumbs(groups, '/content/desk', 'AI 选稿')).toEqual([
+      { title: '发现' }, { title: 'AI 选稿' },
+    ])
+  })
+
+  it('资讯与视频列表及下级编辑页仍归属“发现内容 / 资讯与视频”', () => {
+    expect(buildBreadcrumbs(groups, '/content', '资讯与视频')).toEqual([
+      { title: '发现' },
+      { title: '资讯与视频' },
+    ])
+    expect(buildBreadcrumbs(groups, '/content/articles/new', '新建资讯')).toEqual([
+      { title: '发现' },
+      { title: '资讯与视频', to: '/content' },
+      { title: '新建资讯' },
     ])
   })
 

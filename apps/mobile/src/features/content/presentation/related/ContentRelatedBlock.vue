@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { relatedContentArticleUrl, type RelatedContentRow } from '../../application/related-content'
 
 // 相关内容 on a product page (R6-3). Rows follow the boards PdFull and PdRental: an 88 × 64 picture,
@@ -8,6 +9,8 @@ const props = defineProps<{
   cityCode: string
 }>()
 
+const hasVideo = computed(() => props.rows.some(row => row.video))
+
 function openArticle(row: RelatedContentRow): void {
   uni.navigateTo({ url: relatedContentArticleUrl(row, props.cityCode) })
 }
@@ -15,7 +18,7 @@ function openArticle(row: RelatedContentRow): void {
 
 <template>
   <view class="related" data-testid="content-related">
-    <text class="related__title">相关内容</text>
+    <text class="related__title">{{ hasVideo ? '看作品与资讯' : '相关内容' }}</text>
     <button
       v-for="row in rows"
       :key="row.articleId"
@@ -24,6 +27,7 @@ function openArticle(row: RelatedContentRow): void {
       @click="openArticle(row)"
     >
       <view
+        v-if="row.image || row.video"
         class="related__thumb"
         :style="{ background: row.image ? (row.image.cutout ? '#f0edff' : '#eef0f3') : row.tone.background }"
       >

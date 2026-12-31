@@ -226,8 +226,8 @@ defineExpose({ refresh })
               :data-testid="`search-row-${row.key.replace(':', '-')}`"
               @click="openRow(row)"
             >
-              <view class="search-results__thumb">
-                <image v-if="row.image" class="search-results__fill" :src="row.image" mode="aspectFill" :aria-label="row.imageAlt" />
+              <view v-if="row.image" class="search-results__thumb">
+                <image class="search-results__fill" :src="row.image" mode="aspectFill" :aria-label="row.imageAlt" />
               </view>
               <view class="search-results__content-title">
                 <text class="search-results__content-kind">{{ row.tag }}</text>

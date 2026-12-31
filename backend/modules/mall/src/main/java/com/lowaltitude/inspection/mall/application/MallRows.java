@@ -31,7 +31,10 @@ public final class MallRows {
             String summary,
             String coverUrl,
             String saleMode,
-            String experienceBadge
+            String experienceBadge,
+            String brand,
+            String model,
+            String sceneNames
     ) {
     }
 
@@ -54,7 +57,7 @@ public final class MallRows {
     ) {
     }
 
-    public record SpecRow(String label, String value) {
+    public record SpecRow(String label, String value, String unit, boolean comparable) {
     }
 
     public record PackItemRow(String name, int quantity) {

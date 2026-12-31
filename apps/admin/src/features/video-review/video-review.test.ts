@@ -5,6 +5,7 @@ import { ApiRequestError, errorMessage } from '@/core/http/api-error'
 import { ADMIN_MODULES } from '@/modules'
 
 import {
+  canPublishKnowledge,
   createKnowledgeReviewApi,
   createVideoReviewApi,
   formatDuration,
@@ -42,16 +43,46 @@ describe('视频审核（openapi-ops-video-review.yaml 1.0.0）', () => {
     const { http, requests } = recordingClient({ items: [] })
     const api = createKnowledgeReviewApi(http)
     await api.list({ status: 'PENDING' }, 1, 20)
-    await api.approve(ID)
+    await api.approve(ID, true)
     await api.reject(ID, '  需要说明来源  ')
-    await api.remove(ID)
+    await api.remove(ID, '  转载授权已失效  ')
     const path = '/api/v1/ops/content/knowledge-submissions'
     expect(requests.map(({ url }) => url)).toEqual([
       path + '?status=PENDING&page=1&size=20',
       path + '/' + ID + '/approve', path + '/' + ID + '/reject', path + '/' + ID + '/remove',
     ])
+    expect(jsonBody(requests[1])).toEqual({ checked: true })
     expect(jsonBody(requests[2])).toEqual({ reason: '需要说明来源' })
+    expect(jsonBody(requests[3])).toEqual({ reason: '转载授权已失效' })
+    await api.proof(ID)
+    expect(requests[4]?.url).toBe(path + '/' + ID + '/proof')
     expect(reviewIsStale(new ApiRequestError(409, 'OPS_KNOWLEDGE_SUBMISSION_STATUS_CONFLICT', '', 't'))).toBe(true)
+  })
+
+  it('limits knowledge filters to the knowledge queue and trims the keyword before paging', async () => {
+    const { http, requests } = recordingClient({ items: [] })
+    const query = { status: 'APPROVED', keyword: '  东营  ', category: 'TECHNOLOGY', source: 'LICENSED' } as const
+    await createKnowledgeReviewApi(http).list(query, 3, 10)
+    await createKnowledgeReviewApi(http).list({ status: '', keyword: '  ', category: '', source: '' }, 1, 20)
+    await createVideoReviewApi(http).list(query, 1, 10)
+    expect(Object.fromEntries(new URL(requests[0]!.url, 'https://test.local').searchParams)).toEqual({
+      keyword: '东营', source: 'LICENSED', category: 'TECHNOLOGY', status: 'APPROVED', page: '3', size: '10',
+    })
+    expect(requests[1]!.url).toBe('/api/v1/ops/content/knowledge-submissions?page=1&size=20')
+    expect(requests[2]!.url).toBe('/api/v1/ops/content/video-submissions?status=APPROVED&page=1&size=10')
+  })
+
+  it('requires manual verification and readable private evidence for licensed articles', () => {
+    const licensed = {
+      source: 'LICENSED', category: 'REVIEW', originalAuthor: '作者', sourceUrl: 'https://example.org/article',
+      aiGenerated: true, hasProof: true,
+    } as const
+    expect(canPublishKnowledge(licensed, false, true)).toBe(false)
+    expect(canPublishKnowledge(licensed, true, false)).toBe(false)
+    expect(canPublishKnowledge({ ...licensed, hasProof: false }, true, true)).toBe(false)
+    expect(canPublishKnowledge(licensed, true, true)).toBe(true)
+    expect(canPublishKnowledge({ ...licensed, source: 'ORIGINAL', aiGenerated: false }, true, false)).toBe(true)
+    expect(canPublishKnowledge({ ...licensed, source: null, category: null }, true, false)).toBe(true)
   })
 
   it('needs a reason within 200 characters and explains a stale review', () => {
@@ -77,6 +108,8 @@ describe('视频审核（openapi-ops-video-review.yaml 1.0.0）', () => {
   it('sits under 发现内容 for platform operators, with approve, reject and remove only where they apply', () => {
     const module = ADMIN_MODULES.find((entry) => entry.key === 'video-review')
     expect(module?.menu).toEqual([expect.objectContaining({
+      path: '/news-reviews', title: '资讯投稿', group: 'OPS_CONTENT', roles: ['PLATFORM_OPERATOR'],
+    }), expect.objectContaining({
       path: '/video-reviews', title: '内容审核', group: 'OPS_CONTENT', roles: ['PLATFORM_OPERATOR'],
     })])
     expect(pageSource).toContain('v-if="canReview(row(item))"')

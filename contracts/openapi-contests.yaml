@@ -1,0 +1,768 @@
+openapi: 3.1.0
+info:
+  title: 参赛报名与电子证书
+  version: 1.1.0
+  description: 普通赛事、原团队、候补及收费活动仍用 openapi-activity.yaml。除公开赛事和已授权素材，必须使用当前客户令牌。私有记录禁止缓存。写入使用每账号唯一的 requestId，网络重试沿用同一个值。
+security:
+- bearerAuth: []
+paths:
+  /api/v1/contests/event:
+    get:
+      operationId: contestEvent
+      summary: 查询赛事及场次
+      security: []
+      parameters:
+      - name: activityId
+        in: query
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - name: cityCode
+        in: query
+        schema:
+          type: string
+          pattern: ^[0-9]{6}$
+        required: false
+      - name: rulePages
+        in: query
+        description: 在规则阅读页请求逐页预览。仅返回可预览的已发布 PDF 的站内页图地址，其他情况保留原件。
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  event:
+                    $ref: '#/components/schemas/Event'
+                required:
+                - event
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+  /api/v1/contest-files/{id}:
+    get:
+      operationId: contestAttachment
+      summary: 读取公开规则、回顾或仍被有效证书使用的空白底图
+      security: []
+      parameters:
+      - name: page
+        in: query
+        description: PDF 页码，从 1 开始。仅已发布文件可读取。指定时返回单页 JPEG，其他文件、越界或无法预览返回 404。省略时读取原文件。
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+      - name: id
+        in: path
+        schema:
+          type: string
+          format: uuid
+        required: true
+      responses:
+        '200':
+          description: 成功
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '503':
+          description: 页图生成繁忙，可稍后重试
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+  /api/v1/contests/mine:
+    get:
+      operationId: myContestEntries
+      summary: 查询本人及获授权代办的记录。指定记录时返回所属赛事的必要资料
+      parameters:
+      - name: id
+        in: query
+        schema:
+          type: string
+          format: uuid
+        required: false
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Entry'
+                  event:
+                    $ref: '#/components/schemas/Event'
+                required:
+                - items
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+  /api/v1/contests/signup:
+    post:
+      operationId: contestSignup
+      summary: 整队报名或原记录补交，补交须携带 id 与 version，不重复扣减
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                activityId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                sessionId:
+                  type: string
+                  format: uuid
+                revision:
+                  type: integer
+                  minimum: 1
+                noticeVersion:
+                  type: integer
+                  minimum: 0
+                members:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/Player'
+                  minItems: 1
+                  maxItems: 20
+                consent:
+                  type: boolean
+                  const: true
+                id:
+                  type: string
+                  format: uuid
+                version:
+                  type: integer
+                  minimum: 1
+                team:
+                  type: string
+                  maxLength: 24
+                group:
+                  type: string
+                region:
+                  type: string
+                guardianConfirmed:
+                  type: boolean
+              required:
+              - activityId
+              - requestId
+              - sessionId
+              - revision
+              - noticeVersion
+              - members
+              - consent
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/contests/withdraw:
+    post:
+      operationId: contestWithdraw
+      summary: 开场前取消有效报名并释放名额
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                activityId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                id:
+                  type: string
+                  format: uuid
+                version:
+                  type: integer
+                  minimum: 1
+              required:
+              - activityId
+              - requestId
+              - id
+              - version
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/contests/claim:
+    post:
+      operationId: contestClaim
+      summary: 持码领取一次，绑定当前账号。指定赛事时校验所属赛事，每账号每分钟最多十次
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                activityId:
+                  type: string
+                  format: uuid
+                requestId:
+                  type: string
+                  format: uuid
+                claim:
+                  type: string
+                  pattern: ^[a-fA-F0-9]{12}$
+                authorized:
+                  type: boolean
+                  const: true
+              required:
+              - requestId
+              - claim
+              - authorized
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+  /api/v1/contests/export:
+    post:
+      operationId: contestExport
+      summary: 校验证书持有人并记录下载，已撤回不可下载
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                number:
+                  type: string
+                  maxLength: 40
+              required:
+              - number
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Export'
+        '404':
+          description: 不存在、无权查看、已失效或未发布
+        '401':
+          description: 请登录
+        '403':
+          description: 账号无操作权限
+        '409':
+          description: 状态、时间、余量、版本或幂等请求冲突
+        '422':
+          description: 资料或授权确认不完整，批量校验错误可带行号
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Player:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 20
+        teacher:
+          type: string
+          maxLength: 20
+        school:
+          type: string
+          maxLength: 40
+        extra:
+          type: object
+          additionalProperties:
+            type: string
+        minor:
+          type: boolean
+      description: 按赛事字段填写，未成年人须明确监护授权。不得填入证件、联系方式或住址。
+      required:
+      - name
+    Certificate:
+      type: object
+      properties:
+        name:
+          type: string
+        teacher:
+          type: string
+        school:
+          type: string
+        extra:
+          type: object
+          additionalProperties:
+            type: string
+        award:
+          type: string
+        number:
+          type: string
+      required:
+      - name
+      - teacher
+      - school
+      - extra
+      - award
+      - number
+    Position:
+      type: object
+      properties:
+        x:
+          type: number
+          minimum: 0
+          maximum: 100
+        y:
+          type: number
+          minimum: 0
+          maximum: 100
+        size:
+          type: number
+          minimum: 12
+          maximum: 96
+        color:
+          type: string
+          pattern: ^#[a-fA-F0-9]{6}$
+        visible:
+          type: boolean
+      required:
+      - x
+      - y
+      - size
+      - color
+      - visible
+    Printing:
+      type: object
+      properties:
+        title:
+          type: string
+        issuerName:
+          type: string
+        date:
+          type: string
+        layout:
+          type: object
+          propertyNames:
+            enum:
+            - name
+            - school
+            - teacher
+            - date
+            - award
+            - title
+            - issuer
+          additionalProperties:
+            $ref: '#/components/schemas/Position'
+        background:
+          type: string
+        fields:
+          type: array
+          items:
+            type: string
+            maxLength: 32
+          uniqueItems: true
+      description: 签发时的模板快照，下载前按编号复核归属和有效状态。
+      required:
+      - title
+      - issuerName
+      - date
+      - layout
+      - background
+      - fields
+    Session:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type:
+          - string
+          - 'null'
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        at:
+          type: string
+        left:
+          type: integer
+          minimum: 0
+        ended:
+          type: boolean
+        open:
+          type: boolean
+      required:
+      - id
+      - label
+      - start
+      - end
+      - at
+      - left
+      - ended
+      - open
+    Config:
+      type: object
+      properties:
+        dedicated:
+          type: boolean
+        size:
+          type: integer
+          minimum: 1
+          maximum: 20
+        review:
+          type: boolean
+        fields:
+          type: array
+          items:
+            type: string
+            maxLength: 32
+          uniqueItems: true
+          maxItems: 10
+        groups:
+          type: array
+          items:
+            type: string
+            maxLength: 32
+          uniqueItems: true
+          maxItems: 30
+        regions:
+          type: array
+          items:
+            type: string
+            maxLength: 32
+          uniqueItems: true
+          maxItems: 60
+        awards:
+          type: array
+          items:
+            type: string
+            maxLength: 32
+          uniqueItems: true
+          maxItems: 30
+        text:
+          type: string
+          maxLength: 6000
+        rules:
+          type: string
+        pages:
+          type: array
+          readOnly: true
+          description: 仅请求 rulePages 时按页码顺序返回。加密、无法解析或超过 200 页的文件仅提供原件。
+          maxItems: 200
+          items:
+            type: object
+            required: [number, src]
+            properties:
+              number:
+                type: integer
+                minimum: 1
+                maximum: 200
+              src:
+                type: string
+                description: 本次规则文件的单页图片地址
+        pictures:
+          type: array
+          items:
+            type: string
+          maxItems: 9
+        reports:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+            minItems: 3
+            maxItems: 3
+          maxItems: 20
+          description: 按类型、标题、地址依次填写。图片视频使用本平台文件，外链只接受配置允许的 HTTPS 域名。
+        issuer:
+          type: string
+          maxLength: 90
+        certEnabled:
+          type: boolean
+        background:
+          type: string
+        layout:
+          type: object
+          propertyNames:
+            enum:
+            - name
+            - school
+            - teacher
+            - date
+            - award
+            - title
+            - issuer
+          additionalProperties:
+            $ref: '#/components/schemas/Position'
+      description: 存量未配置赛事的字段与奖项为空。保存时姓名为首项且至少填写一个奖项，未获奖为系统内置项。专用报名只能对新建、免费、不候补、不限龄、从未发布的赛事显式启用。
+      required:
+      - dedicated
+      - size
+      - review
+      - fields
+      - groups
+      - regions
+      - awards
+      - text
+      - rules
+      - pictures
+      - reports
+      - issuer
+      - certEnabled
+      - background
+      - layout
+    Event:
+      allOf:
+      - $ref: '#/components/schemas/Config'
+      - type: object
+        properties:
+          id:
+            type: string
+            format: uuid
+          version:
+            type: integer
+            minimum: 0
+          activityVersion:
+            type: integer
+            minimum: 0
+          title:
+            type: string
+          subtitle:
+            type:
+            - string
+            - 'null'
+          city:
+            type: string
+            pattern: ^[0-9]{6}$
+          cityName:
+            type: string
+          place:
+            type: string
+          cover:
+            type:
+            - string
+            - 'null'
+          status:
+            type: string
+          notice:
+            type:
+            - string
+            - 'null'
+          priceMode:
+            type: string
+          amount:
+            type:
+            - integer
+            - 'null'
+          issuerName:
+            type: string
+          native:
+            type: boolean
+          signed:
+            type: object
+            additionalProperties:
+              type: string
+          sessions:
+            type: array
+            items:
+              $ref: '#/components/schemas/Session'
+          ended:
+            type: boolean
+          accepting:
+            type: boolean
+          date:
+            type: string
+        required:
+        - id
+        - version
+        - activityVersion
+        - title
+        - subtitle
+        - city
+        - cityName
+        - place
+        - cover
+        - status
+        - notice
+        - priceMode
+        - amount
+        - issuerName
+        - native
+        - signed
+        - sessions
+        - ended
+        - accepting
+        - date
+      description: native 为真时继续沿用原报名流程。全部有效场次结束后可看历史资料，不能报名。
+    Entry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+          - team
+          - quick
+        activityId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum:
+          - 待审核
+          - 待补充
+          - 待签到
+          - 已签到
+          - 已发布
+          - 已取消
+          - 已撤回
+        title:
+          type: string
+        team:
+          type: string
+        group:
+          type: string
+        region:
+          type: string
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/Player'
+        sessionId:
+          type: string
+          format: uuid
+        sessionLabel:
+          type: [string, 'null']
+        sessionDate:
+          type: string
+        slot:
+          type: string
+        court:
+          type: string
+        code:
+          type: string
+          pattern: ^[0-9]{8}$
+          description: 待签到凭证仅返回给报名账号。
+        present:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+          uniqueItems: true
+        score:
+          type: string
+        award:
+          type: string
+        certs:
+          type: array
+          items:
+            $ref: '#/components/schemas/Certificate'
+        printing:
+          $ref: '#/components/schemas/Printing'
+        reason:
+          type: string
+        revokedNumber:
+          type: string
+        claimed:
+          type: boolean
+        created:
+          type: string
+        updated:
+          type: string
+        attended:
+          type: string
+        published:
+          type: string
+        reviewed:
+          type: string
+      required:
+      - id
+      - kind
+      - activityId
+      - status
+      - title
+      - version
+      - members
+      - certs
+    Export:
+      type: object
+      properties:
+        certificateId:
+          type: string
+          format: uuid
+        activityId:
+          type: string
+          format: uuid
+        card:
+          $ref: '#/components/schemas/Certificate'
+        printing:
+          $ref: '#/components/schemas/Printing'
+      required:
+      - certificateId
+      - activityId
+      - card
+      - printing

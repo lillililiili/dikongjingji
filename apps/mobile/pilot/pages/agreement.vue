@@ -37,7 +37,7 @@ onLoad((q) => {
     <view class="document">
       <view class="document-head">
         <view class="document-icon" aria-hidden="true">
-          <UniIcons :type="doc === 'PRIVACY_POLICY' ? 'locked' : 'list'" :size="23" color="#00776b" />
+          <UniIcons :type="doc === 'PRIVACY_POLICY' ? 'locked' : 'list'" :size="23" color="#006f68" />
         </view>
         <text class="document-title">{{ agreement?.title || AGREEMENT_DOCUMENTS[doc].title }}</text>
         <view v-if="agreement" class="metadata">

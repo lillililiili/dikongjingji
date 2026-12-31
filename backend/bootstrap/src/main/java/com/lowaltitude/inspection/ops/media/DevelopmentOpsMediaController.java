@@ -28,6 +28,13 @@ public final class DevelopmentOpsMediaController {
     static final String DISPLAYED = """
             WITH urls(url) AS (VALUES (CAST(? AS text)), (CAST(? AS text)))
             SELECT EXISTS (
+                SELECT 1 FROM content_society WHERE published
+                    AND logo IN (SELECT substring(url FROM 'ops-media/[^/]+$') FROM urls)
+                UNION ALL
+                SELECT 1 FROM content_society_member m JOIN content_society s ON s.id=m.society_id
+                    WHERE s.published AND m.visible AND (m.kind IN ('COUNCIL','UNIT') OR m.consent)
+                    AND m.logo IN (SELECT substring(url FROM 'ops-media/[^/]+$') FROM urls)
+                UNION ALL
                 SELECT 1 FROM content_user_profile WHERE avatar_url IN (SELECT url FROM urls)
                 UNION ALL
                 SELECT 1 FROM content_article WHERE cover_url IN (SELECT url FROM urls)

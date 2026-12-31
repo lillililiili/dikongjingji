@@ -8,6 +8,7 @@ import type { AdminRole } from '@/core/auth/roles'
  * 同一组里按 order 从小到大排；空分组自动隐藏。
  */
 export type MenuGroupKey =
+  | 'OPS_HOME'
   | 'OPS_ORDER_USER'
   | 'OPS_MALL'
   | 'OPS_SERVICE'
@@ -21,16 +22,17 @@ export type MenuGroupKey =
   | 'WB_PROFILE'
 
 export const MENU_GROUPS: ReadonlyArray<{ key: MenuGroupKey, title: string }> = [
+  { key: 'OPS_HOME', title: '首页运营' },
+  { key: 'OPS_MALL', title: '商城' },
+  { key: 'OPS_SERVICE', title: '专业服务' },
+  { key: 'OPS_VENUE', title: '赛事研学' },
+  { key: 'OPS_CONTENT', title: '发现' },
   { key: 'OPS_ORDER_USER', title: '订单与用户' },
-  { key: 'OPS_MALL', title: '商品与课程' },
-  { key: 'OPS_SERVICE', title: '巡检与服务' },
-  { key: 'OPS_VENUE', title: '场馆与活动' },
-  { key: 'OPS_CONTENT', title: '发现内容' },
   { key: 'OPS_MERCHANT', title: '机构与财务' },
   { key: 'OPS_SYSTEM', title: '系统设置' },
   { key: 'WB_MALL', title: '商家业务' },
   { key: 'WB_SERVICE', title: '服务商业务' },
-  { key: 'WB_ENGAGE', title: '活动与场馆' },
+  { key: 'WB_ENGAGE', title: '赛事研学' },
   { key: 'WB_PROFILE', title: '机构与账户' },
 ]
 
@@ -86,7 +88,7 @@ export function buildMenu(modules: readonly AdminModule[], accountRoles: readonl
 
 /**
  * 在全部可见分组里按最长路径前缀匹配当前路由所属的菜单项及其分组。
- * 例如 `/content/agreements`（系统设置 · 平台协议）不能被排在前面的 `/content`（发现内容 · 知识与视频）截胡。
+ * 例如 `/content/agreements`（系统设置 · 平台协议）不能被排在前面的 `/content`（发现 · 资讯与视频）截胡。
  */
 export function matchMenuEntry(
   groups: readonly MenuGroupView[],

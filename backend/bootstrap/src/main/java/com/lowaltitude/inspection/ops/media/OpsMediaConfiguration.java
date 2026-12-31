@@ -45,7 +45,13 @@ public class OpsMediaConfiguration {
     }
 
     @Bean
-    OpsMediaService opsMediaService(OpsMediaStore store, FfmpegVideoProcessor processor) {
-        return new OpsMediaService(store, processor);
+    ImageUploadCompressor imageUploadCompressor(@Value("${content.video.ffmpeg:ffmpeg}") String ffmpeg) {
+        return new ImageUploadCompressor(ffmpeg);
+    }
+
+    @Bean
+    OpsMediaService opsMediaService(OpsMediaStore store, FfmpegVideoProcessor processor,
+                                    ImageUploadCompressor compressor) {
+        return new OpsMediaService(store, processor, compressor);
     }
 }

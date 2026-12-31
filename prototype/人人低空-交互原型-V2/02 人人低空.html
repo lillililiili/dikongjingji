@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>人人低空 · 交互原型</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f3f5f8;color:#152234;font:16px/1.8 'Microsoft YaHei',sans-serif}main{background:white;box-shadow:0 4px 36px #2030470f;width:min(480px,92vw);border:1px solid #e1e6ed;border-radius:18px;padding:34px}h1{font-size:21px;margin:0 0 12px}p{font-size:15px;color:#526175;margin:12px 0}a{color:#e75603}small{font-size:13px;color:#6a7891}
+</style>
+<main><small>人人低空</small><h1 id="title">正在打开交互原型…</h1>
+<section id="hint" hidden>
+<p>请在桌面原型文件夹里双击 <strong>01 启动交互原型.cmd</strong>，启动完成后浏览器会打开原型。</p>
+<p>原型使用这台电脑上的独立数据服务。只把这个文件发到别的电脑或手机上无法运行。</p>
+<a id="open" href="http://127.0.0.1:19360/">重新打开</a>
+</section></main>
+<script>
+function hint(){document.getElementById('title').textContent='请先启动本机原型';document.getElementById('hint').hidden=false}
+const probe=new Image();
+const openLink=document.getElementById('open');
+if(['#client','#pilot','#admin'].includes(location.hash))openLink.hash=location.hash;
+probe.onload=()=>location.replace(openLink.href);
+probe.onerror=hint;probe.src='http://127.0.0.1:19360/client.png';
+setTimeout(hint,3200)
+</script>
+</html>

@@ -34,12 +34,20 @@ public interface ContentMapper {
                    a.sample,
                    a.published_at,
                    a.video_duration_seconds,
-                   a.video_orientation
+                   a.video_orientation,
+                   a.news_category,
+                   a.news_source,
+                   CASE WHEN a.kind = 'VIDEO'
+                     THEN (SELECT count(*) FROM content_video_like likes WHERE likes.video_id = a.id)
+                     ELSE (SELECT count(*) FROM content_knowledge_like likes WHERE likes.article_id = a.id)
+                   END AS like_count
             """ + ARTICLE_FROM;
 
     String VISIBLE = """
             a.status = 'PUBLISHED'
               AND a.published_at <= #{now}
+              AND a.deleted_at IS NULL
+              AND (a.news_expires_at IS NULL OR a.news_expires_at > #{now})
               AND (a.city_code IS NULL OR a.city_code = #{cityCode})
               AND NOT EXISTS (
                   SELECT 1
@@ -193,7 +201,10 @@ public interface ContentMapper {
             OffsetDateTime publishedAt,
             // 1.2.0：视频的时长和方向；图文为空。
             Integer videoDurationSeconds,
-            String videoOrientation
+            String videoOrientation,
+            String newsCategory,
+            String newsSource,
+            long likeCount
     ) {
     }
 

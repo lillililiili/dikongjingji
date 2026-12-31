@@ -96,7 +96,7 @@ public final class MallMerchantService {
             }
         }
         long productCount = catalog.countProducts(city, "ALL", null, List.of(), List.of(), List.of(), null, null,
-                merchantId, null);
+                merchantId, null, null);
         return new MallMerchantPageView(
                 merchantId,
                 name,

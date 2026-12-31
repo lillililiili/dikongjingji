@@ -29,6 +29,7 @@ import {
 } from '../application/video-view'
 import type { ContentFeedPage } from '../domain/content'
 import * as contentRoutes from '../navigation/content-routes'
+import personalFollowSource from '../presentation/shared/PersonalFollow.vue?raw'
 import avatarSource from '../presentation/shared/AuthorAvatar.vue?raw'
 import videoFeedSource from '../presentation/video/ContentVideoFeedPage.vue?raw'
 import androidFeedRenderer from '../presentation/video/android-feed-video'
@@ -72,6 +73,55 @@ function compileAvatar() {
 }
 
 describe('video view', () => {
+  it('复用播放器切换用户视频时重读个人关注，旧视频的查询和关注回执都不能覆盖当前状态', async () => {
+    const { descriptor } = parse(personalFollowSource, { filename: 'PersonalFollow.vue' })
+    const js = transpileModule(compileScript(descriptor, { id: 'personal-follow' }).content, {
+      compilerOptions: { module: ModuleKind.CommonJS, target: ScriptTarget.ES2022 },
+    }).outputText
+    const stats = vi.fn()
+    const follow = vi.fn()
+    const deps: Record<string, unknown> = {
+      vue: { ...Vue, onBeforeUnmount: () => undefined },
+      '@dcloudio/uni-app': { onShow: () => undefined },
+      '../../application/social': { actionError: vi.fn(), requireSocialLogin: () => 'token' },
+      '../../data/social-api': { socialApi: { stats, follow }, socialAccount: () => 'user', socialToken: () => 'token' },
+    }
+    type State = { current?: { following: boolean }; busy: boolean; toggle(): Promise<void> }
+    type Setup = (props: unknown, ctx: unknown) => { current: Vue.ComputedRef<State['current']>; busy: Vue.Ref<boolean>; toggle: State['toggle'] }
+    const mod = { exports: {} as { default: { setup: Setup } } }
+    new Function('module', 'exports', 'require', js)(mod, mod.exports, (id: string) => deps[id])
+    const props = Vue.reactive({ target: { articleId: 'a', cityCode: CITY }, video: true })
+    const emit = vi.fn()
+    let finishRead!: (result: unknown) => void
+    let finishWrite!: (result: unknown) => void
+    const member = { authorId: 'member', mine: false, following: true }
+    stats.mockReturnValueOnce(new Promise(resolve => { finishRead = resolve }))
+      .mockResolvedValueOnce({ b: member }).mockResolvedValueOnce({ c: member })
+    follow.mockReturnValueOnce(new Promise(resolve => { finishWrite = resolve }))
+    const state = Vue.proxyRefs(mod.exports.default.setup(props, { expose: () => undefined, emit }))
+    props.target = { ...props.target, articleId: 'b' }
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(state.current?.following).toBe(true)
+    finishRead({ a: { ...member, following: false } })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(state.current?.following).toBe(true)
+    const toggle = state.toggle()
+    expect(state.busy).toBe(true)
+    props.target = { ...props.target, articleId: 'c' }
+    expect(state.current).toBeUndefined()
+    expect(state.busy).toBe(false)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    finishWrite({ ...member, following: false })
+    await toggle
+    expect(state.current?.following).toBe(true)
+    expect(emit).not.toHaveBeenCalled()
+    // 播放进度更新会生成内容相同的新对象，不能重复检索或闪烁按钮。
+    props.target = { ...props.target }
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(stats).toHaveBeenCalledTimes(3)
+    expect(state.current?.following).toBe(true)
+  })
+
   it('shows a round author photo, falls back on error, and retries on the next video with a different URL', () => {
     const props = { author: { name: '小小工程师', avatarUrl: 'https://cdn.example/one.jpg' } }
     const render = compileAvatar().default.setup(props, { expose: () => undefined })
@@ -329,6 +379,9 @@ describe('video view', () => {
       '../../data/content-linked-apis': { contentLinkedApis: {} },
       '../../navigation/content-routes': contentRoutes,
       '../shared/AuthorAvatar.vue': compileAvatar(),
+      '../shared/PersonalFollow.vue': { default: stubComponent('PersonalFollow') },
+      '../shared/ContentOptions.vue': { default: stubComponent('ContentOptions') },
+      './VideoDetailComments.vue': { default: stubComponent('VideoDetailComments') },
       './VideoShareSheet.vue': { default: stubComponent('VideoShareSheet') },
     }
     const scriptMod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }

@@ -3,6 +3,7 @@ import { isRetainedMediaUrl } from '@/core/ops/media-api'
 
 import type {
   ArticleRequest,
+  NewsSettings,
   AuthorKind,
   BlockRequest,
   BlockType,
@@ -121,6 +122,7 @@ export interface RefForm {
 }
 
 export interface ArticleForm {
+  news: NewsSettings
   title: string
   author: AuthorForm
   cityCode: string
@@ -183,6 +185,9 @@ function refForms(refs: OpsRef[]): RefForm[] {
 
 export function articleForm(article?: OpsArticle | null): ArticleForm {
   return {
+    news: article?.news
+      ? { ...article.news }
+      : { category: article ? null : 'INDUSTRY', source: null, headline: false, expiresAt: null },
     title: article?.title ?? '',
     author: authorForm(article?.author),
     cityCode: article?.cityCode ?? '',
@@ -291,6 +296,20 @@ export function articleProblems(form: ArticleForm, existing?: OpsArticle | null)
   const author = authorProblem(form.author)
   if (author) problems.push(author)
   if (form.coverUrl.trim() && !isRetainedMediaUrl(form.coverUrl, existing?.coverUrl)) problems.push('封面地址要是 https')
+  if (form.news.headline && form.author.kind === 'MERCHANT') problems.push('商家推广内容不能设为行业聚焦头条')
+  if (form.news.source && (tooLong(form.news.source, 60) || /[\r\n]/.test(form.news.source))) {
+    problems.push('来源请填写 60 字以内的单行文字')
+  }
+  if (existing?.status === 'PUBLISHED' && existing.news?.expiresAt && Date.parse(existing.news.expiresAt) <= Date.now()) {
+    problems.push('这篇资讯已到期，请先下线再修改')
+  }
+  if (form.news.expiresAt) {
+    const expiry = Date.parse(form.news.expiresAt)
+    const published = existing?.status === 'PUBLISHED' && existing.publishedAt ? Date.parse(existing.publishedAt) : 0
+    if (!Number.isFinite(expiry) || expiry <= Math.max(Date.now(), published)) {
+      problems.push('截止时间须晚于当前时间和发布时间')
+    }
+  }
   if (form.blocks.length > LIMITS.blocks) problems.push(`正文最多 ${LIMITS.blocks} 块`)
   form.blocks.forEach((block, index) => {
     const problem = blockProblem(block, index + 1)
@@ -376,6 +395,7 @@ export function articleRequest(form: ArticleForm, version: number | null): Artic
     cityCode: form.cityCode || null,
     coverUrl: trimmedOrNull(form.coverUrl),
     sample: form.sample,
+    news: { ...form.news, source: trimmedOrNull(form.news.source ?? '') },
     blocks: form.blocks.map(blockRequest),
     refs: refsRequest(form.refs),
     version,

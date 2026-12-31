@@ -13,6 +13,8 @@ import java.util.function.Supplier;
 
 import com.lowaltitude.inspection.trade.application.PaymentChannel.AppPayParams;
 import com.lowaltitude.inspection.trade.application.PaymentChannel.ChannelNotification;
+import com.lowaltitude.inspection.trade.application.PaymentChannel.JsapiPayParams;
+import com.lowaltitude.inspection.trade.application.PaymentChannel.JsapiPrepayRequest;
 import com.lowaltitude.inspection.trade.application.PaymentChannel.OtherNotification;
 import com.lowaltitude.inspection.trade.application.PaymentChannel.PaymentNotification;
 import com.lowaltitude.inspection.trade.application.PaymentChannel.PaymentQuery;
@@ -23,6 +25,7 @@ import com.lowaltitude.inspection.trade.application.TradeException.Error;
 import com.lowaltitude.inspection.trade.application.TradeViews.PaymentLaunchView;
 import com.lowaltitude.inspection.trade.application.TradeViews.TradeOrderView;
 import com.lowaltitude.inspection.trade.application.TradeViews.WechatAppCallView;
+import com.lowaltitude.inspection.trade.application.TradeViews.WechatJsapiCallView;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeOrderMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeOrderMapper.LineRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradePaymentMapper;
@@ -46,6 +49,7 @@ import org.springframework.transaction.support.TransactionOperations;
 public class TradePaymentService {
 
     static final String WECHAT_APP = "WECHAT_APP";
+    static final String WECHAT_JSAPI = "WECHAT_JSAPI";
     /** 微信的预支付 ID 2 小时有效；本地记早 5 分钟，免得把快过期的交给 App。 */
     static final Duration PREPAY_LIFETIME = Duration.ofHours(2).minusMinutes(5);
     /** 发起支付后过多久还没有结果就开始主动查单。 */
@@ -75,6 +79,7 @@ public class TradePaymentService {
     private final TradeRefundService refunds;
     private final TradeSourceEvents events;
     private final TradeBuyerEvents buyerEvents;
+    private final WechatMiniAppOpenIdResolver openIdResolver;
     /** 每张订单上次真正查单的时间（见 {@link #takeCheckSlot}）。 */
     private final Map<UUID, Instant> lastChecks = new ConcurrentHashMap<>();
 
@@ -123,6 +128,24 @@ public class TradePaymentService {
             TradeSourceEvents events,
             TradeBuyerEvents buyerEvents
     ) {
+        this(payments, orders, orderService, channels, tx, clock, outTradeNoSuffix, pickupCodes, refunds, events,
+                buyerEvents, WechatMiniAppOpenIdResolver.unavailable());
+    }
+
+    TradePaymentService(
+            TradePaymentMapper payments,
+            TradeOrderMapper orders,
+            TradeOrderService orderService,
+            Supplier<PaymentChannel> channels,
+            TransactionOperations tx,
+            Clock clock,
+            Supplier<String> outTradeNoSuffix,
+            Supplier<String> pickupCodes,
+            TradeRefundService refunds,
+            TradeSourceEvents events,
+            TradeBuyerEvents buyerEvents,
+            WechatMiniAppOpenIdResolver openIdResolver
+    ) {
         this.payments = payments;
         this.orders = orders;
         this.orderService = orderService;
@@ -134,6 +157,7 @@ public class TradePaymentService {
         this.refunds = refunds;
         this.events = events;
         this.buyerEvents = buyerEvents;
+        this.openIdResolver = openIdResolver == null ? WechatMiniAppOpenIdResolver.unavailable() : openIdResolver;
     }
 
     // ---- 发起支付 ----
@@ -143,10 +167,25 @@ public class TradePaymentService {
      * 上次没拿到预支付就用同一个商户单号、同样的内容再下一次单。
      */
     public PaymentLaunchView launch(UUID buyerId, UUID orderId, UUID idempotencyKey, String channelName) {
+        return launch(buyerId, orderId, idempotencyKey, channelName, null);
+    }
+
+    /**
+     * 发起支付，支持 WECHAT_APP（App SDK）和 WECHAT_JSAPI（微信小程序）。
+     * 若订单已有另一渠道的进行中支付单，先查单确认未付并在渠道关单后，再按本次渠道建新支付单。
+     */
+    public PaymentLaunchView launch(
+            UUID buyerId,
+            UUID orderId,
+            UUID idempotencyKey,
+            String channelName,
+            String loginCode
+    ) {
         if (buyerId == null || orderId == null || idempotencyKey == null) {
             throw new IllegalArgumentException("buyer, order and idempotency key are required");
         }
-        if (!WECHAT_APP.equals(channelName)) {
+        boolean jsapi = WECHAT_JSAPI.equals(channelName);
+        if (!WECHAT_APP.equals(channelName) && !jsapi) {
             throw new IllegalArgumentException("channel is not supported");
         }
         // S5-8：注销冷静期内不能付款（撤回注销后恢复）。
@@ -154,6 +193,34 @@ public class TradePaymentService {
         PaymentChannel channel = requireChannel();
         Instant now = clock.instant();
 
+        // 若是小程序 JSAPI，先在事务外确认是否需要换取 openid（避免占着数据库锁调微信接口，也避免提前写 CREATED 单）。
+        String resolvedOpenId = null;
+        if (jsapi) {
+            PaymentRow existingOpen = tx.execute(status -> {
+                PaymentOrderRow order = payments.findBuyerOrder(buyerId, orderId);
+                if (order == null) {
+                    throw new TradeException(Error.NOT_FOUND);
+                }
+                if (!PENDING.equals(order.status())) {
+                    throw new TradeException(Error.ORDER_STATE_INVALID);
+                }
+                if (!order.payBefore().isAfter(now)) {
+                    throw new TradeException(Error.ORDER_EXPIRED);
+                }
+                return payments.findOpenPayment(orderId);
+            });
+            if (existingOpen != null && !channelName.equals(existingOpen.channel())) {
+                if (settle(channel, existingOpen) != Settled.CLOSED) {
+                    throw new TradeException(Error.ORDER_STATE_INVALID);
+                }
+                existingOpen = null;
+            }
+            if (existingOpen == null || !"PREPAID".equals(existingOpen.status())) {
+                resolvedOpenId = openIdResolver.resolveOpenId(loginCode);
+            }
+        }
+
+        final String openId = resolvedOpenId;
         Prepared prepared = tx.execute(status -> {
             PaymentOrderRow order = payments.lockBuyerOrder(buyerId, orderId);
             if (order == null) {
@@ -166,6 +233,9 @@ public class TradePaymentService {
                 throw new TradeException(Error.ORDER_EXPIRED);
             }
             PaymentRow open = payments.lockOpenPayment(orderId);
+            if (open != null && !channelName.equals(open.channel())) {
+                return new Prepared(order, open, description(order), true);
+            }
             if (open == null) {
                 // 这个键用过、那张支付单又已经不在进行中：说明订单正在被关闭，让买家刷新。
                 if (payments.findPaymentByKey(orderId, idempotencyKey) != null) {
@@ -173,19 +243,86 @@ public class TradePaymentService {
                 }
                 String outTradeNo = newOutTradeNo(now);
                 UUID paymentId = payments.insertPayment(
-                        orderId, outTradeNo, order.subMchid(), order.payableMinor(), idempotencyKey, now);
-                open = new PaymentRow(paymentId, orderId, outTradeNo, order.subMchid(), order.payableMinor(),
+                        orderId, channelName, outTradeNo, order.subMchid(), order.payableMinor(), idempotencyKey, now);
+                open = new PaymentRow(paymentId, orderId, channelName, outTradeNo, order.subMchid(), order.payableMinor(),
                         "CREATED", null, null, null, idempotencyKey);
             }
-            return new Prepared(order, open, description(order));
+            return new Prepared(order, open, description(order), false);
         });
 
+        if (prepared.needsChannelSwitch()) {
+            if (settle(channel, prepared.payment()) != Settled.CLOSED) {
+                throw new TradeException(Error.ORDER_STATE_INVALID);
+            }
+            // 重新走一次准备流程（若切换到了 JSAPI 且还没有 openId，先在事务外换取）。
+            String switchOpenId = jsapi && openId == null ? openIdResolver.resolveOpenId(loginCode) : openId;
+            return completeLaunch(buyerId, orderId, idempotencyKey, channelName, jsapi, channel, now, switchOpenId);
+        }
+
+        return finishPreparedLaunch(orderId, channelName, jsapi, channel, prepared, openId);
+    }
+
+    private PaymentLaunchView completeLaunch(
+            UUID buyerId,
+            UUID orderId,
+            UUID idempotencyKey,
+            String channelName,
+            boolean jsapi,
+            PaymentChannel channel,
+            Instant now,
+            String openId
+    ) {
+        Prepared prepared = tx.execute(status -> {
+            PaymentOrderRow order = payments.lockBuyerOrder(buyerId, orderId);
+            if (order == null) {
+                throw new TradeException(Error.NOT_FOUND);
+            }
+            if (!PENDING.equals(order.status())) {
+                throw new TradeException(Error.ORDER_STATE_INVALID);
+            }
+            if (!order.payBefore().isAfter(now)) {
+                throw new TradeException(Error.ORDER_EXPIRED);
+            }
+            PaymentRow open = payments.lockOpenPayment(orderId);
+            if (open != null && !channelName.equals(open.channel())) {
+                throw new TradeException(Error.VERSION_CONFLICT);
+            }
+            if (open == null) {
+                if (payments.findPaymentByKey(orderId, idempotencyKey) != null) {
+                    throw new TradeException(Error.ORDER_STATE_INVALID);
+                }
+                String outTradeNo = newOutTradeNo(now);
+                UUID paymentId = payments.insertPayment(
+                        orderId, channelName, outTradeNo, order.subMchid(), order.payableMinor(), idempotencyKey, now);
+                open = new PaymentRow(paymentId, orderId, channelName, outTradeNo, order.subMchid(), order.payableMinor(),
+                        "CREATED", null, null, null, idempotencyKey);
+            }
+            return new Prepared(order, open, description(order), false);
+        });
+        return finishPreparedLaunch(orderId, channelName, jsapi, channel, prepared, openId);
+    }
+
+    private PaymentLaunchView finishPreparedLaunch(
+            UUID orderId,
+            String channelName,
+            boolean jsapi,
+            PaymentChannel channel,
+            Prepared prepared,
+            String openId
+    ) {
         PaymentRow payment = prepared.payment();
         if (!"PREPAID".equals(payment.status())) {
             String prepayId;
             try {
-                prepayId = channel.createAppPayment(new PrepayRequest(payment.subMchid(), payment.outTradeNo(),
-                        prepared.description(), payment.amountMinor(), prepared.order().payBefore()));
+                if (jsapi) {
+                    prepayId = channel.createJsapiPayment(new JsapiPrepayRequest(
+                            payment.subMchid(), payment.outTradeNo(), prepared.description(),
+                            payment.amountMinor(), prepared.order().payBefore(), openId));
+                } else {
+                    prepayId = channel.createAppPayment(new PrepayRequest(
+                            payment.subMchid(), payment.outTradeNo(), prepared.description(),
+                            payment.amountMinor(), prepared.order().payBefore()));
+                }
             } catch (PaymentChannelException exception) {
                 // 支付单留在 CREATED：下次发起用同一个商户单号重试；订单到期时查单再关。
                 log.warn("wechat prepay for payment {} failed: {} {}", payment.outTradeNo(), exception.kind(), exception.code());
@@ -221,16 +358,22 @@ public class TradePaymentService {
             throw new TradeException(Error.ORDER_EXPIRED);
         }
 
-        AppPayParams params = channel.appPayParams(payment.prepayId());
         Instant expiresAt = payment.prepayExpiresAt().isBefore(prepared.order().payBefore())
                 ? payment.prepayExpiresAt()
                 : prepared.order().payBefore();
+        if (jsapi) {
+            JsapiPayParams params = channel.jsapiPayParams(payment.prepayId());
+            return new PaymentLaunchView(payment.id(), WECHAT_JSAPI, expiresAt, null,
+                    new WechatJsapiCallView(params.timeStamp(), params.nonceStr(), params.packageValue(),
+                            params.signType(), params.paySign()));
+        }
+        AppPayParams params = channel.appPayParams(payment.prepayId());
         return new PaymentLaunchView(payment.id(), WECHAT_APP, expiresAt, new WechatAppCallView(params.appId(),
                 params.partnerId(), params.prepayId(), params.packageValue(), params.nonceStr(), params.timeStamp(),
                 params.sign()));
     }
 
-    private record Prepared(PaymentOrderRow order, PaymentRow payment, String description) {
+    private record Prepared(PaymentOrderRow order, PaymentRow payment, String description, boolean needsChannelSwitch) {
     }
 
     // ---- App 回来后查一次单 ----

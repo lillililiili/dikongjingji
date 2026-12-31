@@ -165,7 +165,7 @@ public final class ActivityEnrollmentController {
         return service.checkIn(subject.subjectId(), subject.organizationId(), request.ticketCode());
     }
 
-    private static UUID customer(Authentication authentication) {
+    static UUID customer(Authentication authentication) {
         Subject subject = subject(authentication);
         if (!subject.roles().contains(CUSTOMER)) {
             throw new ActivityEnrollmentException(Error.FORBIDDEN);

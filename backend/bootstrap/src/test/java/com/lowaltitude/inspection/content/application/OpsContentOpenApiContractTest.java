@@ -20,6 +20,7 @@ class OpsContentOpenApiContractTest {
             .response("OpsBlockItem", ContentOpsViews.OpsBlockItemView.class)
             .response("OpsBlockImage", ContentOpsViews.OpsBlockImageView.class)
             .response("OpsBlock", ContentOpsViews.OpsBlockView.class)
+            .response("OpsNewsSettings", ContentOpsViews.NewsSettings.class)
             .response("OpsRef", ContentOpsViews.OpsRefView.class)
             .response("OpsArticle", ContentOpsViews.OpsArticleView.class)
             .response("OpsVideo", ContentOpsViews.OpsVideoView.class)
@@ -50,7 +51,7 @@ class OpsContentOpenApiContractTest {
 
     @Test
     void contractMatchesTheController() {
-        checker.verifyAll("2.0.0");
+        checker.verifyAll("2.1.1");
         checker.verifyOpsErrors("OpsContentErrorCode", ContentOpsError.values());
     }
 

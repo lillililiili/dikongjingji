@@ -88,7 +88,7 @@ test('HOME-R08 商家上架本地商品自动进入推荐，下架后由下一�
   const auth = { headers: merchant!.headers }
   const card = page.getByTestId('home-local-product-' + item.productId)
   try {
-    await page.goto('/#/pages/home/index')
+    await page.goto('/#/pages/shop/index')
     await expect(card).toBeVisible()
     await expect(card).toContainText(item.name)
     const before = await json(await request.get(API + '/api/v1/mall/products?cityCode=' + CITY + '&shelf=LOCAL&size=4'))

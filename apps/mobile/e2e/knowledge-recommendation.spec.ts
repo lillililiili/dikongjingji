@@ -84,7 +84,7 @@ async function checkLead(page: Page, id: string) {
   const cards = page.locator('[data-testid^="discover-article-"]')
   await expect(cards.first()).toHaveAttribute('data-testid', 'discover-article-' + id)
   await expect(cards.first()).toHaveClass(/discover__row--lead/)
-  await expect(cards.first()).toContainText('精选知识')
+  await expect(cards.first()).toContainText('精选资讯')
   await expect(page.locator('.discover__row--lead')).toHaveCount(1)
   const keys = await cards.evaluateAll(rows => rows.map(row => row.getAttribute('data-testid')))
   expect(new Set(keys).size).toBe(keys.length)

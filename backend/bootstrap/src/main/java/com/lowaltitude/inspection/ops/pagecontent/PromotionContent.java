@@ -9,7 +9,7 @@ import com.lowaltitude.inspection.ops.common.OpsText;
 /** The stable content of one draft or published revision. Dates are absolute instants; the desk displays Beijing time. */
 public record PromotionContent(String layout, String title, String description, String tag, String actionLabel,
         String imageUrl, String imageAlt, String tone, Integer focusX, Integer focusY, String targetType,
-        String targetId, Instant startsAt, Instant endsAt) {
+        String targetId, Instant startsAt, Instant endsAt, boolean pinned) {
     private static final Set<String> TARGETS = Set.of("PRODUCT","CATEGORY","CHANNEL","ACTIVITY","VENUE","INSPECTION","PRO_SERVICE");
 
     public PromotionContent normalized() {
@@ -20,12 +20,12 @@ public record PromotionContent(String layout, String title, String description, 
         }
         return new PromotionContent(layout, multiline(title, 121), multiline(description, 241), text(tag,60),
                 text(actionLabel,60), text(imageUrl, 1000), text(imageAlt, 180), tone, focus(focusX), focus(focusY),
-                targetType, text(targetId,120), startsAt, endsAt);
+                targetType, text(targetId,120), startsAt, endsAt, pinned);
     }
 
     PromotionContent withImage(String image) {
         return new PromotionContent(layout,title,description,tag,actionLabel,image,imageAlt,tone,focusX,focusY,
-                targetType,targetId,startsAt,endsAt);
+                targetType,targetId,startsAt,endsAt,pinned);
     }
 
     private static int focus(Integer value) {

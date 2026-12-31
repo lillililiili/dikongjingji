@@ -117,3 +117,23 @@
 }
 .promotion-banner__action::after { content: '›'; padding-left: 6px; }
 .promotion-banner:focus-visible { outline: 3px solid #164976; outline-offset: -3px; }
+
+/* The fixed feature uses the same full-bleed artwork on the phone and in the operator preview. */
+.promotion-banner--first.promotion-banner--card .promotion-banner__image { width: 100%; }
+.promotion-banner--first.promotion-banner--card .promotion-banner__fade {
+  background: linear-gradient(90deg, #071d34de, #0e213a8c 48%, #08172d0a 93%);
+}
+.promotion-banner--first.promotion-banner--card .promotion-banner__copy { justify-content: center; width: 71%; gap: 4px; }
+.promotion-banner--first.promotion-banner--card .promotion-banner__tag {
+  background: none; border: 0; padding: 0 0 3px; color: white;
+}
+.promotion-banner--first.promotion-banner--card .promotion-banner__tag::before {
+  content: ''; display: inline-block; width: 12px; height: 2px; margin: 0 6px 3px 0; background: #ff7624;
+}
+.promotion-banner--first.promotion-banner--card .promotion-banner__title {
+  color: white; font-size: 21px; line-height: 24px; max-height: 48px;
+}
+.promotion-banner--first.promotion-banner--card .promotion-banner__description { color: white; }
+.promotion-banner--first.promotion-banner--card .promotion-banner__action {
+  background: white; color: #142235; margin-top: 7px; height: 30px; line-height: 30px; box-shadow: none;
+}

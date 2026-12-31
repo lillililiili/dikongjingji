@@ -49,11 +49,13 @@ public final class WechatPayChannel implements PaymentChannel {
 
     // 收付通（服务商）
     static final String APP_PREPAY = "/v3/pay/partner/transactions/app";
+    static final String JSAPI_PREPAY = "/v3/pay/partner/transactions/jsapi";
     static final String QUERY_BY_OUT_TRADE_NO = "/v3/pay/partner/transactions/out-trade-no/";
     static final String REFUND_APPLY = "/v3/ecommerce/refunds/apply";
     static final String REFUND_BY_OUT_REFUND_NO = "/v3/ecommerce/refunds/out-refund-no/";
     // 普通商户直连
     static final String DIRECT_APP_PREPAY = "/v3/pay/transactions/app";
+    static final String DIRECT_JSAPI_PREPAY = "/v3/pay/transactions/jsapi";
     static final String DIRECT_QUERY_BY_OUT_TRADE_NO = "/v3/pay/transactions/out-trade-no/";
     static final String DIRECT_REFUNDS = "/v3/refund/domestic/refunds";
 
@@ -166,6 +168,54 @@ public final class WechatPayChannel implements PaymentChannel {
         WechatPaySigner.AppSignature signature = signer.signAppPay(credentials.spAppid(), prepayId);
         return new AppPayParams(credentials.spAppid(), credentials.spMchid(), prepayId, "Sign=WXPay",
                 signature.nonceStr(), signature.timeStamp(), signature.sign());
+    }
+
+    @Override
+    public String createJsapiPayment(JsapiPrepayRequest request) {
+        requireSubMchid(request.subMchid());
+        requireOutTradeNo(request.outTradeNo());
+        require(request.amountMinor() > 0, "amount must be positive");
+        require(request.payBefore() != null, "pay-before is required");
+        require(request.openId() != null && !request.openId().isBlank() && request.openId().length() <= 128,
+                "openId is required");
+        String description = truncate(request.description(), MAX_DESCRIPTION);
+        require(!description.isBlank(), "description is required");
+
+        String miniAppId = credentials.miniAppId();
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (direct()) {
+            body.put("appid", miniAppId);
+            body.put("mchid", credentials.spMchid());
+            body.put("payer", Map.of("openid", request.openId()));
+        } else {
+            body.put("sp_appid", miniAppId);
+            body.put("sp_mchid", credentials.spMchid());
+            body.put("sub_mchid", request.subMchid());
+            body.put("payer", Map.of("sp_openid", request.openId()));
+        }
+        body.put("description", description);
+        body.put("out_trade_no", request.outTradeNo());
+        body.put("time_expire", RFC3339.format(request.payBefore().atZone(BEIJING)));
+        body.put("notify_url", settings.paymentNotifyUrl().toString());
+        if (!direct()) {
+            body.put("settle_info", Map.of("profit_sharing", false));
+        }
+        body.put("amount", amount(request.amountMinor()));
+
+        JsonNode response = exchange("POST", direct() ? DIRECT_JSAPI_PREPAY : JSAPI_PREPAY, write(body), 200).body();
+        String prepayId = text(response, "prepay_id");
+        if (prepayId == null || !PREPAY_ID.matcher(prepayId).matches()) {
+            throw format("prepay_id is missing");
+        }
+        return prepayId;
+    }
+
+    @Override
+    public JsapiPayParams jsapiPayParams(String prepayId) {
+        require(prepayId != null && PREPAY_ID.matcher(prepayId).matches(), "prepay id is invalid");
+        String packageValue = "prepay_id=" + prepayId;
+        WechatPaySigner.AppSignature signature = signer.signJsapiPay(credentials.miniAppId(), packageValue);
+        return new JsapiPayParams(signature.timeStamp(), signature.nonceStr(), packageValue, "RSA", signature.sign());
     }
 
     @Override

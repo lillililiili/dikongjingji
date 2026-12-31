@@ -5,6 +5,7 @@ import java.util.regex.Pattern;
 
 import com.lowaltitude.inspection.bootstrap.infrastructure.storage.PlatformStorage;
 import com.lowaltitude.inspection.bootstrap.infrastructure.storage.S3ObjectClient.ObjectStorageUnavailableException;
+import com.lowaltitude.inspection.ops.media.ImageUploadCompressor;
 import com.lowaltitude.inspection.identity.application.OnboardingPorts;
 import com.lowaltitude.inspection.identity.application.account.AccountPorts;
 import com.lowaltitude.inspection.mall.application.MallOpsPorts;
@@ -214,10 +215,20 @@ public final class S3ModuleFileStores {
     /** 商品图片（公开桶）。 */
     public static final class MallMedia implements MallOpsPorts.MediaStore {
 
+        private static final Pattern OPS_IMAGE = Pattern.compile(
+                "^ops-media/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\.(jpg|png|webp)$");
         private final PlatformStorage.Area area;
+        private final PlatformStorage.Area opsArea;
+        private final ImageUploadCompressor compressor;
 
         public MallMedia(PlatformStorage storage) {
+            this(storage, null);
+        }
+
+        public MallMedia(PlatformStorage storage, ImageUploadCompressor compressor) {
             this.area = storage.publicArea("mall");
+            this.opsArea = storage.publicArea("ops");
+            this.compressor = compressor;
         }
 
         @Override
@@ -245,10 +256,29 @@ public final class S3ModuleFileStores {
             try {
                 return area.keyOfPublicUrl(url)
                         .filter(key -> LocalMallMediaStore.KEY.matcher(key).matches())
-                        .flatMap(area::get);
+                        .flatMap(area::get)
+                        // 已上架商品也可引用运营公开素材，仅供搜图读取，商城上传归属校验不变。
+                        .or(() -> opsArea.keyOfPublicUrl(url)
+                                .filter(key -> OPS_IMAGE.matcher(key).matches())
+                                .flatMap(opsArea::get));
             } catch (ObjectStorageUnavailableException failure) {
                 throw new MallOpsPorts.MediaStoreUnavailableException("mall media was not read", failure);
             }
+        }
+
+        @Override
+        public MallOpsPorts.CompressedImage optimizeUpload(byte[] content, String contentType) {
+            if (compressor == null) {
+                return new MallOpsPorts.CompressedImage(content, contentType);
+            }
+            String extension = switch (contentType) {
+                case "image/png" -> "png";
+                case "image/webp" -> "webp";
+                case "image/jpeg" -> "jpg";
+                default -> "";
+            };
+            ImageUploadCompressor.Result result = compressor.compressIfNeeded(content, contentType, extension);
+            return new MallOpsPorts.CompressedImage(result.bytes(), result.contentType());
         }
     }
 }

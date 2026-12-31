@@ -67,7 +67,7 @@ class WechatPayPreflightTest {
 
     private static TradeWechatPayProperties properties(String mode, URI apiBase, String mchid, Path key, String apiV3,
                                                        Path pub, URI notify) {
-        return new TradeWechatPayProperties(true, mode, mchid, "wxd678efh567hg6787", "5157F09EFDC096DE15EBE81A47057A7232F1B8E1",
+        return new TradeWechatPayProperties(true, mode, mchid, "wxd678efh567hg6787", null, "5157F09EFDC096DE15EBE81A47057A7232F1B8E1",
                 key, apiV3, "PUB_KEY_ID_0114232134912410000000000000", pub, apiBase, notify, notify, null, null, null);
     }
 
@@ -187,7 +187,7 @@ class WechatPayPreflightTest {
 
     @Test
     void aDisabledChannelSaysSoAndNothingElse() {
-        TradeWechatPayProperties disabled = new TradeWechatPayProperties(false, null, null, null, null, null, null, null, null,
+        TradeWechatPayProperties disabled = new TradeWechatPayProperties(false, null, null, null, null, null, null, null, null, null,
                 null, null, null, null, null, null);
 
         assertThat(WechatPayPreflight.mode(disabled)).isEqualTo("DISABLED");

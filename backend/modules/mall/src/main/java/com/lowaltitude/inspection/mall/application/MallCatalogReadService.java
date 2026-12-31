@@ -113,12 +113,14 @@ public final class MallCatalogReadService {
                 minPrice,
                 maxPrice,
                 search.merchantId(),
-                shelf);
+                shelf,
+                search.selection());
 
         if (sort == MallProductSort.RECOMMENDED && (!("CITY".equals(shelf) || "NATIONWIDE".equals(shelf))
                 || !ALL.equals(category) || criteria.keyword() != null || criteria.merchantId() != null
                 || !criteria.saleModes().isEmpty() || !criteria.experienceBadges().isEmpty()
-                || !criteria.merchantKinds().isEmpty() || minPrice != null || maxPrice != null)) {
+                || !criteria.merchantKinds().isEmpty() || minPrice != null || maxPrice != null
+                || criteria.selection() != null)) {
             throw new IllegalArgumentException("home recommendations require an unfiltered shelf");
         }
         long total = store.countProducts(criteria);
@@ -126,8 +128,10 @@ public final class MallCatalogReadService {
         var rows = sort == MallProductSort.RECOMMENDED
                 ? store.findRecommended(criteria, accountId, viewed, searched, engaged, skipped, size, offset)
                 : store.findProducts(criteria, sort.name(), size, offset);
-        List<MallProductCardView> items = rows.stream()
-                .map(row -> new MallProductCardView(
+        var cards = MallSelection.cards(store.selectionCards(rows.stream().map(MallRows.ProductCardRow::productId).toList()));
+        List<MallProductCardView> items = rows.stream().map(row -> {
+            var card = cards.getOrDefault(row.productId(), MallSelection.Card.EMPTY);
+            return new MallProductCardView(
                         row.productId(),
                         MallCategory.valueOf(row.category()),
                         row.name(),
@@ -138,9 +142,10 @@ public final class MallCatalogReadService {
                                 row.fromAmountMinor(),
                                 MallPriceUnit.valueOf(row.priceUnit()),
                                 row.distinctPriceCount() > 1),
-                        row.sellerCount()))
-                .toList();
-        return new MallProductPageView(page, size, total, (long) page * size < total, items);
+                        row.sellerCount(), card.brand(), card.model(), card.scenes(), card.specs());
+        }).toList();
+        return new MallProductPageView(page, size, total, (long) page * size < total, items,
+                search.includeFacets() ? MallSelection.facets(store.facets(criteria)) : null);
     }
 
     /** 空白当作没有关键词；% 和 _ 按字面匹配，不当通配符。 */
@@ -227,7 +232,7 @@ public final class MallCatalogReadService {
                                 gifts.getOrDefault(row.offerId(), List.of())))
                         .toList(),
                 store.findSpecs(productId).stream()
-                        .map(row -> new MallSpecView(row.label(), row.value()))
+                        .map(row -> new MallSpecView(row.label(), row.value(), row.unit(), row.comparable()))
                         .toList(),
                 store.findPackItems(productId).stream()
                         .map(row -> new MallPackItemView(row.name(), row.quantity()))
@@ -248,7 +253,8 @@ public final class MallCatalogReadService {
                         // 图片段的地址不是 https 时整段不给（没有图的图片段没有意义）。
                         .filter(block -> !"IMAGE".equals(block.type()) || block.image() != null)
                         .toList(),
-                store.findNoReasonReturn(productId));
+                store.findNoReasonReturn(productId),
+                product.brand(), product.model(), MallSelection.sceneList(product.sceneNames()));
     }
 
     /**
@@ -375,8 +381,18 @@ record MallProductCardView(
         MallSaleMode saleMode,
         MallExperienceBadge experienceBadge,
         MallListPriceView price,
-        long sellerCount
+        long sellerCount,
+        String brand,
+        String model,
+        List<String> scenes,
+        List<MallSpecView> specs
 ) {
+    MallProductCardView(UUID productId, MallCategory category, String name, MallMediaView coverImage,
+                        MallSaleMode saleMode, MallExperienceBadge experienceBadge,
+                        MallListPriceView price, long sellerCount) {
+        this(productId, category, name, coverImage, saleMode, experienceBadge, price, sellerCount,
+                null, null, List.of(), List.of());
+    }
 }
 
 record MallProductPageView(
@@ -384,8 +400,12 @@ record MallProductPageView(
         int size,
         long total,
         boolean hasMore,
-        List<MallProductCardView> items
+        List<MallProductCardView> items,
+        MallSelection.Facets facets
 ) {
+    MallProductPageView(int page, int size, long total, boolean hasMore, List<MallProductCardView> items) {
+        this(page, size, total, hasMore, items, null);
+    }
 }
 
 record MallMerchantView(UUID organizationId, String name, MallMerchantKind kind) {
@@ -422,7 +442,10 @@ record MallSkuView(UUID skuId, String name) {
 record MallIntroBlockView(String type, String text, MallMediaView image) {
 }
 
-record MallSpecView(String label, String value) {
+record MallSpecView(String label, String value, String unit, boolean comparable) {
+    MallSpecView(String label, String value) {
+        this(label, value, null, true);
+    }
 }
 
 record MallPackItemView(String name, int quantity) {
@@ -444,6 +467,9 @@ record MallProductDetailView(
         List<MallMediaView> gallery,
         List<MallIntroBlockView> introBlocks,
         // 1.4.0：是否支持七天无理由（未拆封）；商品可以标“不支持”。
-        boolean noReasonReturn
+        boolean noReasonReturn,
+        String brand,
+        String model,
+        List<String> scenes
 ) {
 }

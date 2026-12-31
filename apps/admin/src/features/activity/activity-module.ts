@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const activityModule: AdminModule = {
   key: 'activity',
   menu: [
-    { path: '/activities', title: '赛事研学', icon: Trophy, group: 'OPS_VENUE', roles: ROLES, order: 20 },
+    { path: '/activities', title: '活动管理', icon: Trophy, group: 'OPS_VENUE', roles: ROLES, order: 20 },
   ],
   routes: [
     {
       path: '/activities',
       name: 'activities',
       component: () => import('./ActivityListPage.vue'),
-      meta: { title: '赛事研学', roles: ROLES },
+      meta: { title: '活动管理', roles: ROLES },
     },
     {
       path: '/activities/new',

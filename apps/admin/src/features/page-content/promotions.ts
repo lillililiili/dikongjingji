@@ -27,6 +27,7 @@ export interface PromotionContent {
   focusY: number
   targetType: TargetType
   targetId: string
+  pinned?: boolean
   startsAt: string | null
   endsAt: string | null
 }
@@ -113,10 +114,23 @@ export function stateLabel(row: Promotion): string {
   return row.state === 'LIVE' && row.issue ? '暂未展示' : promotionStates[row.state]
 }
 
+/** 发布会同时写入草稿。只有线上版与草稿一致时才可在列表快捷置顶。 */
+export function pinChange(row: Promotion): PromotionContent | null {
+  if (row.state !== 'LIVE' || !row.live || row.hasDraft || row.issue) return null
+  return { ...row.live, pinned: !row.live.pinned, startsAt: null, endsAt: null }
+}
+
+export function liveSlides(items: Promotion[]) {
+  return items.filter((row): row is Promotion & { live: PromotionContent } =>
+    row.state === 'LIVE' && !!row.live && !row.issue,
+  ).sort((a, b) => Number(!!b.live.pinned) - Number(!!a.live.pinned))
+}
+
 export type FormProblems = Partial<Record<'city' | 'target' | 'title' | 'action' | 'image' | 'alt' | 'schedule', string>>
 export function formProblems(city: string, c: PromotionContent, action: SaveAction): FormProblems {
   const errors: FormProblems = {}
   if (!/^\d{6}$/.test(city)) errors.city = '请选择投放城市'
+  if (c.pinned && (c.startsAt || c.endsAt)) errors.schedule = '置顶后会立即长期展示。如需设置时间，请先取消置顶。'
   if (c.startsAt && c.endsAt && Date.parse(c.startsAt) >= Date.parse(c.endsAt)) errors.schedule = '结束时间必须晚于开始时间'
   if (action === 'PUBLISH') {
     if (!c.targetId) errors.target = '请选择客户点击后要打开的内容'
@@ -139,6 +153,7 @@ export function beijingInstant(value: string): string | null {
 }
 
 export function promotionError(error: unknown): string {
+  if (error instanceof ApiRequestError && error.code === 'OPS_PROMOTION_PINNED') return '该城市已有置顶轮播。请在轮播排期中先取消原图置顶，再置顶这张。'
   if (error instanceof ApiRequestError && error.code === 'COMMON_INVALID_ARGUMENT' && error.serverMessage) {
     return error.serverMessage
   }

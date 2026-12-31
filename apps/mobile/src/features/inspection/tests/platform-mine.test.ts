@@ -108,7 +108,9 @@ describe('platform mine component contract', () => {
     // No headset at the top; 联系客服 is a row.
     expect(minePageSource).not.toContain('mine-customer-service')
     expect(minePageSource).toContain('<IconTile')
-    expect(minePageSource).toContain('登录后查看你的订单和服务进度')
+    expect(minePageSource).toContain('登录后查看订单和服务进度')
+    expect(minePageSource).toContain('mine-messages')
+    expect(mineHostSource).toContain('url: MESSAGE_TAB_PATH')
     expect(minePageSource).toContain('var(--app-root-tabbar-content-offset)')
     expect(minePageSource).toContain('grid-template-columns: repeat(5, minmax(0, 1fr))')
     expect(minePageSource).not.toContain('navigateTo')

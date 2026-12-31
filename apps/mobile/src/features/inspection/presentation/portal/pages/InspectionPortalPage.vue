@@ -86,7 +86,8 @@ watch(
     void loadPortalContent()
     reloadServices()
   },
-  { immediate: true, flush: 'sync' },
+  // Let the home page remove local channels first if the new city is closed.
+  { immediate: true },
 )
 
 async function loadPortalContent(): Promise<void> {
@@ -162,7 +163,7 @@ function viewAllServices(): void {
           <view v-if="props.showRequestAction" class="portal-request" data-testid="portal-request">
             <view class="portal-request__copy">
               <text class="portal-request__title">需要定制巡检？</text>
-              <text class="portal-request__note">可填写作业地点和巡检要求</text>
+              <text class="portal-request__note">填写地点和巡检要求</text>
             </view>
             <button
               class="portal-request__action"

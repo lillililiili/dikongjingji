@@ -182,6 +182,17 @@ class NotificationMapperContractTest {
             assertThat(stream).isNotNull();
             String sql = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             for (var target : com.lowaltitude.inspection.notification.application.NotificationTargetType.values()) {
+                if (!target.name().equals("CONTEST_ENTRY")) assertThat(sql).contains("'" + target.name() + "'");
+            }
+        }
+    }
+
+    @Test
+    void v010PreservesExistingTargetsAndAddsContestEntries() throws Exception {
+        try (var stream = getClass().getResourceAsStream("/db/migration/notification/V010__contest_entry_target.sql")) {
+            assertThat(stream).isNotNull();
+            String sql = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            for (var target : com.lowaltitude.inspection.notification.application.NotificationTargetType.values()) {
                 assertThat(sql).contains("'" + target.name() + "'");
             }
         }
@@ -205,7 +216,7 @@ class NotificationMapperContractTest {
         assertThat(java.util.Arrays.stream(com.lowaltitude.inspection.notification.application.NotificationTargetType.values())
                 .map(Enum::name)).containsExactly("INSPECTION_PLAN", "INSPECTION_FULFILLMENT", "INSPECTION_DELIVERY",
                         "DEMAND", "CONVERSATION", "TRADE_ORDER", "ACTIVITY_ENROLLMENT", "ACTIVITY_ORDER",
-                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK", "RENTAL_ORDER");
+                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK", "RENTAL_ORDER", "CONTEST_ENTRY");
     }
 
     // S5-9：分类和跳转目标加系统通知；公告、通知开关、设备推送标识、模拟推送四张表；约束和两个枚举一致。
@@ -241,7 +252,7 @@ class NotificationMapperContractTest {
         assertThat(java.util.Arrays.stream(com.lowaltitude.inspection.notification.application.NotificationTargetType.values())
                 .map(Enum::name)).containsExactly("INSPECTION_PLAN", "INSPECTION_FULFILLMENT", "INSPECTION_DELIVERY",
                         "DEMAND", "CONVERSATION", "TRADE_ORDER", "ACTIVITY_ENROLLMENT", "ACTIVITY_ORDER",
-                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK", "RENTAL_ORDER");
+                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK", "RENTAL_ORDER", "CONTEST_ENTRY");
     }
 
     @Test

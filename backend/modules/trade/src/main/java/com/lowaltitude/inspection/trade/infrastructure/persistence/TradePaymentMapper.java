@@ -21,7 +21,7 @@ public interface TradePaymentMapper {
             """;
 
     String PAYMENT_COLUMNS = """
-            SELECT p.id, p.order_id, p.out_trade_no, p.sub_mchid, p.amount_minor, p.status, p.prepay_id,
+            SELECT p.id, p.order_id, p.channel, p.out_trade_no, p.sub_mchid, p.amount_minor, p.status, p.prepay_id,
                    p.prepay_expires_at, p.transaction_id, p.idempotency_key
             FROM trade_payment p
             """;
@@ -113,12 +113,13 @@ public interface TradePaymentMapper {
     @Select("""
             INSERT INTO trade_payment (order_id, channel, out_trade_no, sub_mchid, amount_minor, idempotency_key,
                                        created_at, updated_at)
-            VALUES (#{orderId}, 'WECHAT_APP', #{outTradeNo}, #{subMchid}, #{amountMinor}, #{idempotencyKey}, #{at}, #{at})
+            VALUES (#{orderId}, #{channel}, #{outTradeNo}, #{subMchid}, #{amountMinor}, #{idempotencyKey}, #{at}, #{at})
             RETURNING id
             """)
     @Options(flushCache = Options.FlushCachePolicy.TRUE)
     UUID insertPayment(
             @Param("orderId") UUID orderId,
+            @Param("channel") String channel,
             @Param("outTradeNo") String outTradeNo,
             @Param("subMchid") String subMchid,
             @Param("amountMinor") long amountMinor,
@@ -186,7 +187,7 @@ public interface TradePaymentMapper {
      * 按支付单上次更新的时间排：查不通的会被 touch 到后面，不会一直占着一批的名额。
      */
     @Select("""
-            SELECT p.id, p.order_id, p.out_trade_no, p.sub_mchid, p.amount_minor, p.status, p.prepay_id,
+            SELECT p.id, p.order_id, p.channel, p.out_trade_no, p.sub_mchid, p.amount_minor, p.status, p.prepay_id,
                    p.prepay_expires_at, p.transaction_id, p.idempotency_key
             FROM trade_payment p
             JOIN trade_order o ON o.id = p.order_id
@@ -208,7 +209,7 @@ public interface TradePaymentMapper {
      * 和轮询一样按支付单上次更新的时间排，处理失败的被 touch 到后面。
      */
     @Select("""
-            SELECT p.id, p.order_id, p.out_trade_no, p.sub_mchid, p.amount_minor, p.status, p.prepay_id,
+            SELECT p.id, p.order_id, p.channel, p.out_trade_no, p.sub_mchid, p.amount_minor, p.status, p.prepay_id,
                    p.prepay_expires_at, p.transaction_id, p.idempotency_key
             FROM trade_payment p
             JOIN trade_order o ON o.id = p.order_id
@@ -274,6 +275,7 @@ public interface TradePaymentMapper {
     record PaymentRow(
             UUID id,
             UUID orderId,
+            String channel,
             String outTradeNo,
             String subMchid,
             long amountMinor,
@@ -283,6 +285,21 @@ public interface TradePaymentMapper {
             String transactionId,
             UUID idempotencyKey
     ) {
+        public PaymentRow(
+                UUID id,
+                UUID orderId,
+                String outTradeNo,
+                String subMchid,
+                long amountMinor,
+                String status,
+                String prepayId,
+                Instant prepayExpiresAt,
+                String transactionId,
+                UUID idempotencyKey
+        ) {
+            this(id, orderId, "WECHAT_APP", outTradeNo, subMchid, amountMinor, status, prepayId,
+                    prepayExpiresAt, transactionId, idempotencyKey);
+        }
     }
 
     record NotificationRow(UUID id, String outcome) {

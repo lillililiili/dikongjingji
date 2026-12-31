@@ -183,7 +183,7 @@ public interface ActivityEnrollmentMapper {
                    a.title,
                    a.cover_url,
                    s.label,
-                   s.sale_status = 'STOPPED' sale_stopped,
+                   (s.sale_status = 'STOPPED' OR a.contest_size IS NOT NULL) sale_stopped,
                    EXISTS (
                        SELECT 1
                        FROM identity_organization suspended

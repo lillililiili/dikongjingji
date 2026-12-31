@@ -1,19 +1,16 @@
 import type { ContentApi } from '../data/content-api'
 import type { ContentArticleCard, ContentRefType } from '../domain/content'
-import { buildContentArticleUrl } from '../navigation/content-routes'
+import { buildContentArticleUrl, buildContentVideoUrl } from '../navigation/content-routes'
 
-import { CONTENT_KIND_LABELS, articleCoverTone, type Tone } from './content-view'
+import { CONTENT_KIND_LABELS, articleCoverTone, newsLabel, type Tone } from './content-view'
 
-// 相关内容 on a product page (R6-3, boards PdFull 相关内容与活动 and PdRental 相关内容与服务): the
-// articles whose 内容中提到 names the product. Only articles; the boards' video and activity rows
-// are not built here (videos are not in this step, activities are not mentions).
+// 商品页请求图文和作品。其他引用方继续走只含图文的默认接口。
 
 export const RELATED_CONTENT_LIMIT = 3
 
 export interface RelatedContentRow {
   articleId: string
-  // "知识", "知识 · 广告 · 示例": the kind in the board's small blue line, then what the
-  // discover page marks on the same card.
+  video?: boolean
   kindLine: string
   title: string
   // Missing covers use the content type’s tint.
@@ -25,7 +22,7 @@ export function toRelatedContentRows(
   cards: readonly ContentArticleCard[],
 ): RelatedContentRow[] {
   return cards.map((card) => {
-    const marks = [CONTENT_KIND_LABELS[card.kind]]
+    const marks = [card.kind === 'VIDEO' ? CONTENT_KIND_LABELS.VIDEO : newsLabel(card.newsCategory)]
     if (card.sponsored) marks.push('广告')
     if (card.sample) marks.push('示例')
     const image = card.coverImage
@@ -33,6 +30,7 @@ export function toRelatedContentRows(
       : null
     return {
       articleId: card.articleId,
+      video: card.kind === 'VIDEO',
       kindLine: marks.join(' · '),
       title: card.title,
       image,
@@ -41,14 +39,11 @@ export function toRelatedContentRows(
   })
 }
 
-export function relatedContentArticleUrl(row: Pick<RelatedContentRow, 'articleId'>, cityCode: string): string {
-  return buildContentArticleUrl(row.articleId, cityCode)
+export function relatedContentArticleUrl(row: Pick<RelatedContentRow, 'articleId' | 'video'>, cityCode: string): string {
+  return row.video ? buildContentVideoUrl(row.articleId, cityCode) : buildContentArticleUrl(row.articleId, cityCode)
 }
 
-/**
- * Reads the rows for an object. Any failure leaves the block out: it is an extra, the page works
- * without it.
- */
+/** 空结果不占位，读取失败由独立模块提供重试，不影响商品主流程。 */
 export async function loadRelatedContentRows(
   api: Pick<ContentApi, 'loadRelated'>,
   refType: ContentRefType,
@@ -56,9 +51,6 @@ export async function loadRelatedContentRows(
   cityCode: string,
 ): Promise<RelatedContentRow[]> {
   if (!refId || !cityCode) return []
-  try {
-    return toRelatedContentRows(await api.loadRelated(refType, refId, cityCode, RELATED_CONTENT_LIMIT))
-  } catch {
-    return []
-  }
+  const cards = await api.loadRelated(refType, refId, cityCode, RELATED_CONTENT_LIMIT, refType === 'PRODUCT')
+  return toRelatedContentRows(cards)
 }

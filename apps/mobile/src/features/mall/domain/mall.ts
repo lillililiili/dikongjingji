@@ -25,7 +25,22 @@ export interface MallListPrice {
   multiplePrices: boolean
 }
 
-export interface MallProductCard {
+export interface MallSelection {
+  brand?: string | null
+  model?: string | null
+  scenes?: string[]
+}
+
+export interface MallFacets {
+  brands: string[]
+  scenes: string[]
+  sceneCovers?: Record<string, MallImage>
+  parameters: { label: string; values: string[] }[]
+  fulfilledFrom: string[]
+}
+
+export interface MallProductCard extends MallSelection {
+  specs?: MallSpec[]
   productId: string
   category: MallCategory
   name: string
@@ -39,6 +54,11 @@ export interface MallProductCard {
 // What the filter sheet can narrow by. Empty lists and null prices mean "any".
 // Prices are whole yuan, as typed; the API client converts them to minor units.
 export interface MallFilters {
+  brand?: string
+  scene?: string
+  fulfilledFrom?: string
+  parameter?: string
+  value?: string
   saleModes: MallSaleMode[]
   experienceBadges: MallExperienceBadge[]
   merchantKinds: MallMerchantKind[]
@@ -49,6 +69,7 @@ export interface MallFilters {
 export type MallShelf = 'CITY' | 'LOCAL' | 'NATIONWIDE'
 
 export interface MallProductQuery {
+  includeFacets?: boolean
   cityCode: string
   shelf?: MallShelf
   category: MallCategory | null
@@ -108,6 +129,8 @@ export type MallIntroBlock =
   | { type: 'IMAGE'; text: string | null; image: MallImage }
 
 export interface MallSpec {
+  unit?: string | null
+  comparable?: boolean
   label: string
   value: string
 }
@@ -117,7 +140,7 @@ export interface MallPackItem {
   quantity: number
 }
 
-export interface MallProductDetail {
+export interface MallProductDetail extends MallSelection {
   productId: string
   category: MallCategory
   name: string
@@ -141,6 +164,7 @@ export interface MallProductDetail {
 }
 
 export interface MallProductPage {
+  facets?: MallFacets | null
   hasMore: boolean
   total: number
   items: MallProductCard[]

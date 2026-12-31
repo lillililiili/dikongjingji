@@ -47,6 +47,14 @@ public final class MallOpsPorts {
         default Optional<byte[]> readPublicImage(String url) {
             return Optional.empty();
         }
+
+        /** Optional hook to compress large uploaded images before persisting to object storage. */
+        default CompressedImage optimizeUpload(byte[] content, String contentType) {
+            return new CompressedImage(content, contentType);
+        }
+    }
+
+    public record CompressedImage(byte[] content, String contentType) {
     }
 
     public static final class MediaStoreUnavailableException extends RuntimeException {

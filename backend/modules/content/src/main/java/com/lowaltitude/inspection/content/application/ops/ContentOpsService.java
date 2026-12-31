@@ -28,6 +28,8 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Author
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockItemDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Operator;
+import com.lowaltitude.inspection.content.application.NewsCategory;
+import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.NewsSettings;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsArticleView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsBlockImageView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsBlockItemView;
@@ -40,6 +42,7 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsVid
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.RefDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.VideoDraft;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentNewsMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper.BlockItemRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper.BlockRow;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper;
@@ -102,22 +105,26 @@ public class ContentOpsService {
 
     private final ContentOpsMapper mapper;
     private final ContentMapper reads;
+    private final ContentNewsMapper news;
     private final ContentOpsPorts.Organizations organizations;
     private final ContentOpsPorts.Cities cities;
     private final ContentOpsPorts.ReferenceTargets targets;
     private final Clock clock;
 
-    public ContentOpsService(ContentOpsMapper mapper, ContentMapper reads, ContentOpsPorts.Organizations organizations,
+    public ContentOpsService(ContentOpsMapper mapper, ContentMapper reads, ContentNewsMapper news,
+                      ContentOpsPorts.Organizations organizations,
                              ContentOpsPorts.Cities cities,
                              ContentOpsPorts.ReferenceTargets targets) {
-        this(mapper, reads, organizations, cities, targets, Clock.systemUTC());
+        this(mapper, reads, news, organizations, cities, targets, Clock.systemUTC());
     }
 
-    ContentOpsService(ContentOpsMapper mapper, ContentMapper reads, ContentOpsPorts.Organizations organizations,
+    ContentOpsService(ContentOpsMapper mapper, ContentMapper reads, ContentNewsMapper news,
+                      ContentOpsPorts.Organizations organizations,
                       ContentOpsPorts.Cities cities,
                       ContentOpsPorts.ReferenceTargets targets, Clock clock) {
         this.mapper = mapper;
         this.reads = reads;
+        this.news = news;
         this.organizations = organizations;
         this.cities = cities;
         this.targets = targets;
@@ -147,6 +154,7 @@ public class ContentOpsService {
         UUID id = UUID.randomUUID();
         OffsetDateTime at = now();
         mapper.insertArticle(valid.write(id), at);
+        savePlacement(id, draft.news(), valid, null);
         writeBlocks(id, valid.blocks());
         writeRefs(id, valid.refs());
         record(OpsContentSubject.ARTICLE, id, OpsContentAction.CREATE, "新建草稿：" + valid.title(), who, at);
@@ -159,6 +167,7 @@ public class ContentOpsService {
         int expected = version(version);
         OpsArticleRow current = requireArticle(mapper.lockArticle(required(articleId)), false);
         checkVersion(current.version(), expected);
+        rejectSelectionEdit(articleId);
         ValidArticle valid = validArticle(draft, current);
         if (OpsContentStatus.valueOf(current.status()) == OpsContentStatus.PUBLISHED) {
             requireComplete(articleMissing(valid.coverUrl(), valid.blocks(), valid.author()));
@@ -167,9 +176,13 @@ public class ContentOpsService {
             }
         }
         OffsetDateTime at = now();
+        // 同一事务内改变作者身份时，先撤销头条再改为推广，反向则先去掉推广再设置头条。
+        boolean sponsored = valid.author().kind() == OpsAuthorKind.MERCHANT;
+        if (sponsored) savePlacement(current.id(), draft.news(), valid, current);
         if (mapper.updateArticle(valid.write(current.id()), expected, at) != 1) {
             throw new OpsException(ContentOpsError.VERSION_CONFLICT);
         }
+        if (!sponsored) savePlacement(current.id(), draft.news(), valid, current);
         mapper.deleteBlocks(current.id());
         writeBlocks(current.id(), valid.blocks());
         mapper.deleteRefs(current.id());
@@ -180,12 +193,36 @@ public class ContentOpsService {
 
     @Transactional
     public OpsArticleView publishArticle(UUID articleId, Integer version, OffsetDateTime publishAt, Operator operator) {
+        return publishArticle(articleId, version, publishAt, operator, null);
+    }
+
+    /** 仅供选稿任务在绑定文章的事务内调用。手工发布接口不接收认领凭证。 */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public OpsArticleView publishSelectedText(UUID articleId, Integer version, UUID claim, Operator operator) {
+        return publishArticle(articleId, version, null, operator, required(claim));
+    }
+
+    private OpsArticleView publishArticle(UUID articleId, Integer version, OffsetDateTime publishAt,
+                                          Operator operator, UUID claim) {
         Operator who = operator(operator);
         int expected = version(version);
         OpsArticleRow current = requireArticle(mapper.lockArticle(required(articleId)), false);
         checkVersion(current.version(), expected);
+        if (claim == null) {
+            rejectSelectionEdit(articleId);
+        } else if (current.coverUrl()!=null || !"PLATFORM".equals(current.authorKind())
+                || !"KNOWLEDGE".equals(current.kind()) || !"DRAFT".equals(current.status())
+                || !news.verifiedTextSelection(articleId, claim, who.accountId())) {
+            throw new OpsException(ContentOpsError.SELECTION_MANAGED);
+        }
         requireUnpublished(current.status());
-        requireComplete(articleView(current).publishMissing());
+        OpsArticleView article = articleView(current);
+        if (claim != null && (article.news() == null || Boolean.TRUE.equals(article.news().headline())
+                || article.blocks().stream().anyMatch(block -> block.type() != OpsBlockType.PARAGRAPH))) {
+            throw new OpsException(ContentOpsError.SELECTION_MANAGED);
+        }
+        requireComplete(article.publishMissing());
+        checkExpiry(article.news(), publishAt == null ? now() : publishAt);
         requireQualified(current.authorOrgId());
         publish(OpsContentSubject.ARTICLE, current, expected, publishAt, who);
         return article(current.id());
@@ -195,9 +232,14 @@ public class ContentOpsService {
     public OpsArticleView offlineArticle(UUID articleId, Integer version, Operator operator) {
         Operator who = operator(operator);
         int expected = version(version);
+        news.recordWithdrawal(articleId, who.accountId(), now());
         OpsArticleRow current = requireArticle(mapper.lockArticle(required(articleId)), false);
         offline(OpsContentSubject.ARTICLE, current, expected, who);
         return article(current.id());
+    }
+
+    private void rejectSelectionEdit(UUID id) {
+        if (news.selectionManaged(id)) throw new OpsException(ContentOpsError.SELECTION_MANAGED);
     }
 
     @Transactional
@@ -316,6 +358,7 @@ public class ContentOpsService {
                 valid.refs().forEach(ref -> checkReference(ref.type().name(), ref.refId()));
             }
             boolean created = !mapper.articleExists(article.articleId());
+            if (!created) rejectSelectionEdit(article.articleId());
             if (mapper.upsertArticle(valid.write(), valid.status().name(), valid.publishedAt(), at) != 1) {
                 throw new IllegalArgumentException("图文或视频草稿已删除，不能覆盖导入");
             }
@@ -507,10 +550,14 @@ public class ContentOpsService {
                             : null));
         }
         OpsContentAuthorView author = author(row.authorKind(), row.authorOrgId(), row.authorName());
+        var missing = articleMissing(row.coverUrl(), blocks, author);
+        if (row.coverUrl() == null && news.selectionManaged(row.id())) {
+            missing = missing.stream().filter(field -> !MISSING_COVER.equals(field)).toList();
+        }
         return new OpsArticleView(row.id(), OpsArticleKind.valueOf(row.kind()), row.title(), author, row.sponsored(),
                 row.cityCode(), row.coverUrl(), row.sample(), OpsContentStatus.valueOf(row.status()),
-                row.publishedAt(), List.copyOf(blocks), refs(row.id()),
-                articleMissing(row.coverUrl(), blocks, author), row.version(), row.updatedAt());
+                row.publishedAt(), news.settings(row.id()), List.copyOf(blocks), refs(row.id()),
+                missing, row.version(), row.updatedAt());
     }
 
     private OpsVideoView videoView(OpsArticleRow row) {
@@ -653,6 +700,32 @@ public class ContentOpsService {
             return new ArticleWrite(id, "VIDEO", title, author.kind().name(), author.organizationId(), author.name(),
                     author.kind() == OpsAuthorKind.MERCHANT, cityCode, coverUrl, sample, durationSeconds,
                     orientation.name(), playUrl, caption, tags, rank);
+        }
+    }
+
+    private void savePlacement(UUID id, NewsSettings settings, ValidArticle article, OpsArticleRow current) {
+        NewsSettings previous = current == null ? null : news.settings(id);
+        if (current != null && "PUBLISHED".equals(current.status())) {
+            // 已过期的稿件必须先下线，修订后重新发布，不能靠编辑截止时间直接恢复展示。
+            checkExpiry(previous, now());
+        }
+        NewsSettings position = settings == null ? previous : settings;
+        if (position != null && position.headline() && article.author().kind() == OpsAuthorKind.MERCHANT) {
+            throw new IllegalArgumentException("advertisements cannot be headlines");
+        }
+        if (settings == null) return;
+        checkExpiry(settings, now());
+        if (current != null && "PUBLISHED".equals(current.status())) checkExpiry(settings, current.publishedAt());
+        NewsCategory category = OpsText.optionalEnum(NewsCategory.class, settings.category(), "category");
+        String source = OpsText.optional(settings.source(), 60, "source");
+        NewsSettings cleaned = new NewsSettings(category == null ? null : category.name(), source,
+                settings.headline(), settings.expiresAt());
+        if (news.save(id, cleaned) != 1) throw new OpsException(ContentOpsError.VERSION_CONFLICT);
+    }
+
+    private static void checkExpiry(NewsSettings settings, OffsetDateTime start) {
+        if (settings != null && settings.expiresAt() != null && !settings.expiresAt().isAfter(start)) {
+            throw new IllegalArgumentException("expiry must follow the publication time");
         }
     }
 

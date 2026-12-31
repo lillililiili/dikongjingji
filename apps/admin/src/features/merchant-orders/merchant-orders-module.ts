@@ -8,14 +8,14 @@ const ROLES = ['MERCHANT'] as const
 export const merchantOrdersModule: AdminModule = {
   key: 'merchant-orders',
   menu: [
-    { path: '/workbench/mall-orders', title: '商城订单', icon: Box, group: 'WB_MALL', roles: ROLES, order: 20 },
+    { path: '/workbench/mall-orders', title: '商品订单', icon: Box, group: 'WB_MALL', roles: ROLES, order: 20 },
   ],
   routes: [
     {
       path: '/workbench/mall-orders',
       name: 'workbench-mall-orders',
       component: () => import('./MerchantOrderListPage.vue'),
-      meta: { title: '商城订单', roles: ROLES },
+      meta: { title: '商品订单', roles: ROLES },
     },
     {
       path: '/workbench/mall-orders/:orderId',

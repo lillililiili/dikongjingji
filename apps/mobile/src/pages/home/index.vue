@@ -513,7 +513,7 @@ onHide(() => {
 
     <!-- Stays mounted behind v-show so returning to the channel does not refetch M01. -->
     <view
-      v-if="serviceChannelOpened && browseCity"
+      v-if="serviceChannelOpened && browseCity && !cityClosed"
       v-show="activeChannel === 'SERVICE'"
     >
       <PlatformServiceChannel
@@ -534,7 +534,7 @@ onHide(() => {
 
     <!-- Mounted on first visit and kept, so filters and the loaded pages survive a channel switch. -->
     <view
-      v-if="activityChannelOpened && browseCity"
+      v-if="activityChannelOpened && browseCity && !cityClosed"
       v-show="activeChannel === 'ACTIVITY'"
     >
       <ActivityBrowseChannel
@@ -576,7 +576,7 @@ onHide(() => {
 .home-page {
   min-height: 100vh;
   padding-bottom: var(--app-root-tabbar-content-offset);
-  background: #f5f7fc;
+  background: #ffffff;
   box-sizing: border-box;
 }
 
@@ -587,7 +587,7 @@ onHide(() => {
   right: 0;
   left: 0;
   height: var(--status-bar-height);
-  background: #fff0e3;
+  background: #ffffff;
 }
 
 .home-page__placeholder {

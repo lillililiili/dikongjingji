@@ -1,4 +1,5 @@
 <script setup lang="ts">
+
 import { computed, ref } from 'vue'
 
 import type { PagedListState } from '@/shared/list/paged-list-loader'
@@ -22,6 +23,10 @@ import {
 
 const props = withDefaults(defineProps<{
   state: MessageCenterState
+  markingRead: boolean
+  unreadChats: number
+  interactionUnread?: number
+  hasInteractions?: boolean
   // null leaves conversations out (public builds, guests).
   conversations?: MessageConversationRow[] | null
   conversationLoading?: boolean
@@ -60,8 +65,11 @@ function pick(square: MessageSquare): void {
 const ready = computed(() => (props.state.kind === 'ready' ? props.state : null))
 const chatPage = computed(() => filter.value ? null : props.conversationPagination)
 const hasMore = computed(() => ready.value?.hasMore || chatPage.value?.hasMore)
-const hasUnreadConversations = computed(() => (props.conversations ?? []).some((row) => row.unreadCount > 0))
-const canMarkAllRead = computed(() => Boolean(ready.value && (ready.value.unreadCount > 0 || hasUnreadConversations.value)))
+const signedOut = computed(() => props.state.kind === 'guest' || props.state.kind === 'expired')
+const totalUnread = computed(() => signedOut.value ? 0 : (ready.value?.unreadCount ?? 0) + (props.interactionUnread ?? 0))
+const canMarkAllRead = computed(() => !signedOut.value && (
+  props.markingRead || props.unreadChats > 0 || totalUnread.value > 0
+))
 const unreadOf = (square: MessageSquare): number => {
   const current = ready.value
   return current ? squareUnread(current.items, current.hasMore, square) : 0
@@ -74,22 +82,31 @@ const rows = computed(() => {
   return mergeMessageRows(notices, active ? [] : props.conversations ?? [], current.hasMore)
 })
 const empty = computed(() => emptyCopy(filter.value, shownSquares.value))
-const signedOut = computed(() => props.state.kind === 'guest' || props.state.kind === 'expired')
+function backToPage() {
+  if (getCurrentPages().length > 1) uni.navigateBack()
+  else uni.switchTab({ url: '/pages/home/index' })
+}
 </script>
 
 <template>
   <view class="message-center" data-testid="message-page">
     <view class="message-center__head" data-testid="message-head">
       <view class="message-center__header">
-        <text class="message-center__title">消息</text>
+        <button class="message-center__back" data-testid="message-back" aria-label="返回" @click="backToPage"><LineIcon d="M15 5l-7 7 7 7" :size="21" color="#17191d"/></button>
+        <text class="message-center__title">消息中心</text>
+        <text v-if="totalUnread" data-testid="message-unread" class="message-center__count">{{ badge(totalUnread) }}</text>
+        <button v-if="filter && !signedOut" class="message-center__read-all" data-testid="message-clear-filter" @click="filter = null">
+          全部消息
+        </button>
         <button
-          v-if="canMarkAllRead"
+          v-else-if="canMarkAllRead"
+          :disabled="markingRead"
           class="message-center__read-all"
           data-testid="message-read-all"
           @click="emit('markAllRead')"
         >
           <LineIcon :d="ICONS.check" :size="18" color="#536178" />
-          <text>全部已读</text>
+          <text>{{ markingRead ? '处理中…' : '全部已读' }}</text>
         </button>
       </view>
       <view v-if="!signedOut" class="message-center__cats">
@@ -122,10 +139,12 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
           <view class="message-center__cat-tile">
             <IconTile tone="orange" :d="ICONS.service" :size="44" />
           </view>
-          <text class="message-center__cat-label">联系客服</text>
+          <text class="message-center__cat-label">平台客服</text>
         </button>
       </view>
     </view>
+
+    <view v-if="!signedOut" v-show="!filter"><slot name="interactions" /></view>
 
     <view v-if="conversationError && ready && !filter" class="message-center__state" role="status">
       <text class="message-center__state-title">客服会话加载失败</text>
@@ -166,7 +185,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
       </button>
     </view>
 
-    <view v-else-if="rows.length === 0 && !hasMore && (filter || !conversationError)" class="message-center__state" data-testid="message-empty">
+    <view v-else-if="rows.length === 0 && !hasMore && (filter || (!conversationError && !hasInteractions))" class="message-center__state" data-testid="message-empty">
       <text class="message-center__state-title">{{ empty.title }}</text>
       <text class="message-center__state-copy">{{ empty.copy }}</text>
     </view>
@@ -255,10 +274,12 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
 </template>
 
 <style scoped>
+.message-center__back { display: flex; align-items: center; width: 44px; height: 44px; padding: 0; margin: 0; background: transparent; }
+.message-center__back::after { border: none; }
 /* Sizes and colours follow the 2026-11-14 prototype board Messages (390 wide). */
 .message-center {
   min-height: 100vh;
-  padding-bottom: var(--app-root-tabbar-content-offset);
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
   color: #202c42;
   background: #f5f7fc;
   box-sizing: border-box;

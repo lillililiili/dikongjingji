@@ -43,6 +43,7 @@ import {
 import type { InspectionOrderSummary } from '@/features/inspection/domain/service-flow/order-center'
 import {
   MINE_TAB_PATH,
+  MESSAGE_TAB_PATH,
   buildInspectionLoginUrl,
   buildInspectionOrderCenterUrl,
 } from '@/features/inspection/navigation/inspection-routes'
@@ -374,6 +375,10 @@ function openSettings(): void {
 }
 
 // After signing in the user comes back to this page, now with their own profile and orders.
+function openMessages(): void {
+  uni.navigateTo({ url: MESSAGE_TAB_PATH })
+}
+
 function openLogin(): void {
   uni.navigateTo({ url: buildInspectionLoginUrl(MINE_TAB_PATH) })
 }
@@ -500,6 +505,7 @@ onShow(() => {
       :goods-orders-entry="TRADE_PREVIEW_ENABLED"
       @retry="loadSignedIn"
       @login="openLogin"
+      @messages="openMessages"
       @settings="openSettings"
       @edit-profile="openProfileEditor"
       @logout="confirmSignOut"

@@ -2,7 +2,7 @@
 
 export type ContentArticleKind = 'KNOWLEDGE' | 'VIDEO'
 
-// USER：用户投稿，先审后发。视频可进同城作品主页，没有机构，不能关注。
+// USER：用户投稿，先审后发。个人关注按公开作品解析作者，与机构关注分开。
 export type ContentAuthorKind = 'PROVIDER' | 'MERCHANT' | 'PLATFORM' | 'USER'
 
 // The content channels of the server.
@@ -40,6 +40,10 @@ export interface ContentVideoSummary {
 }
 
 export interface ContentArticleCard {
+  // 旧版本没有资讯元数据时仍可阅读，不能把缺失的点赞量填成 0。
+  newsCategory?: string
+  newsSource?: string
+  likeCount?: number
   // The video's id on a video card.
   articleId: string
   kind: ContentArticleKind

@@ -30,6 +30,8 @@ import {
   rentalParties,
 } from '@/features/trade/presentation/shared/trade-parties'
 import { ApiRequestError } from '@/shared/http/public-api-request'
+import ShopComparePicker from '../channel/ShopComparePicker.vue'
+import { useCompareSelection } from '@/features/favorite/application/compare-selection'
 import ShareSheet from '@/shared/share/ShareSheet.vue'
 import type { ShareTarget } from '@/shared/share/share-link'
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
@@ -44,7 +46,8 @@ import {
 import { MALL_PREVIEW_ENABLED } from '../../application/mall-preview'
 import { productAfterSales } from '../../application/product-aftersales'
 import { mallApi } from '../../data/mall-api-client'
-import { CART_TAB_PATH, buildMallMerchantUrl, buildMallProductUrl } from '../../navigation/mall-routes'
+import { specText } from '../../application/product-selection'
+import { CART_TAB_PATH, buildMallCatalogUrl, buildMallMerchantUrl, buildMallProductUrl } from '../../navigation/mall-routes'
 import type { DeliveryMode } from '../../domain/cart'
 import type { MallOffer, MallProductDetail } from '../../domain/mall'
 import type { MallBuyDeliveryLoader } from './buy-delivery'
@@ -123,7 +126,11 @@ const cityName = ref<string | null>(null)
 const tryFirst = ref<ProductExperienceView | null>(null)
 const tryFirstBlock = ref<InstanceType<typeof ProductTryFirst> | null>(null)
 const relatedRows = ref<RelatedContentRow[]>([])
+const relatedFailed = ref(false)
 const pageCity = ref('')
+function openParts() {
+  uni.navigateTo({ url: buildMallCatalogUrl({ category: 'PARTS', cityCode: pageCity.value }) })
+}
 let productId = ''
 let cityCode = ''
 let requestVersion = 0
@@ -345,20 +352,26 @@ async function loadProduct(): Promise<void> {
   }
 }
 
-// The two blocks other modules supply, each only on preview builds of its own module. A failed read
-// leaves its block out; a later product load drops what an earlier one brought.
+// Each module checks the product request version independently before updating its section.
 function loadExtras(requested: number, loadedProductId: string): void {
   tryFirst.value = null
   relatedRows.value = []
+  relatedFailed.value = false
   if (EXPERIENCE_PREVIEW_ENABLED) {
     void loadProductExperienceView(experienceApi, loadedProductId, cityCode).then((view) => {
       if (requested === requestVersion) tryFirst.value = view
     })
   }
-  if (CONTENT_PREVIEW_ENABLED) {
-    void loadRelatedContentRows(contentApi, 'PRODUCT', loadedProductId, cityCode).then((rows) => {
-      if (requested === requestVersion) relatedRows.value = rows
-    })
+  if (CONTENT_PREVIEW_ENABLED) void readRelated(requested, loadedProductId)
+}
+
+async function readRelated(requested: number, loadedProductId: string): Promise<void> {
+  relatedFailed.value = false
+  try {
+    const rows = await loadRelatedContentRows(contentApi, 'PRODUCT', loadedProductId, cityCode)
+    if (requested === requestVersion) relatedRows.value = rows
+  } catch {
+    if (requested === requestVersion) relatedFailed.value = true
   }
 }
 
@@ -424,6 +437,8 @@ function openCart(): void {
 }
 
 // 更多 (board MoreSheet): 回首页, 反馈, 举报.
+const comparing = ref(false)
+const compare = useCompareSelection()
 const moreOpen = ref(false)
 
 // The top bar stays at the top while the page scrolls: over the picture only the round buttons show;
@@ -555,6 +570,7 @@ onLoad((query) => {
 })
 
 onHide(() => {
+  comparing.value = false
   clearViewTimer()
   refreshOnReturn = true
 })
@@ -686,7 +702,19 @@ onShow(() => {
             </template>
             <text class="mall-product__price-note" data-testid="mall-product-sellers">{{ sellersText }}</text>
           </view>
-          <text class="mall-product__name" data-testid="mall-product-name">{{ product.name }}</text>
+          <view class="mall-product__name-row">
+            <text class="mall-product__name" data-testid="mall-product-name">{{ product.name }}</text>
+            <button v-if="FAVORITE_PREVIEW_ENABLED && product.category !== 'COURSE'" class="mall-product__compare"
+              data-testid="product-compare" :aria-label="compare.isPicked(product.productId) ? '参数对比，已选' : '参数对比'" @click="comparing = true">
+              <LineIcon v-if="compare.isPicked(product.productId)" name="check" :size="16" color="#c4450b"/>
+              <LineIcon v-else d="M12 3v18M9 5H4v14h5M15 5h5v14h-5" :size="16" color="#24272e"/>
+              参数对比
+            </button>
+          </view>
+          <view v-if="product.brand || product.model || product.scenes?.length" class="identity" data-testid="product-identity">
+            <text v-if="product.brand || product.model">{{ [product.brand, product.model].filter(Boolean).join(' · ') }}</text>
+            <text v-if="product.scenes?.length">{{ product.scenes.join(' / ') }}</text>
+          </view>
           <text v-if="product.summary" class="mall-product__summary">{{ product.summary }}</text>
           <view
             v-if="product.experienceBadge || product.saleMode === 'RENT' || product.sellingPoints.length"
@@ -729,6 +757,9 @@ onShow(() => {
             />
           </button>
         </view>
+
+        <button v-if="product.category === 'DRONE' || product.category === 'ROBOT'" class="parts-entry" data-testid="product-parts"
+            @click="openParts">选购配件耗材 <LineIcon name="chevronRight" :size="16" /></button>
 
         <!-- 先体验，再决定: right under the price card, before the merchants (PdFull) or the rental terms (PdRental). -->
         <view v-if="tryFirst" id="mall-product-try-first" class="mall-product__try-first">
@@ -965,7 +996,7 @@ onShow(() => {
               <view class="mall-product__spec-table">
                 <template v-for="spec in product.specs" :key="spec.label">
                   <text class="mall-product__spec-label">{{ spec.label }}</text>
-                  <text class="mall-product__spec-value">{{ spec.value }}</text>
+                  <text class="mall-product__spec-value">{{ specText(spec) }}</text>
                 </template>
               </view>
               <text class="mall-product__spec-note">{{ specNote }}</text>
@@ -1003,6 +1034,8 @@ onShow(() => {
 
         <!-- 相关内容: after the parameters and the pack list, before the bar (PdFull, PdRental). -->
         <ContentRelatedBlock v-if="relatedRows.length" :rows="relatedRows" :city-code="pageCity" />
+        <button v-else-if="relatedFailed" data-testid="related-retry" class="mall-product__related-retry"
+          @click="readRelated(requestVersion, product.productId)">作品与资讯加载失败，点击重试</button>
       </view>
 
       <view v-if="MALL_PREVIEW_ENABLED && (primaryAction || noPayableOffer || merchantPageUrl || tryFirst || SUPPORT_PREVIEW_ENABLED)" class="mall-product__actions">
@@ -1069,6 +1102,7 @@ onShow(() => {
         </button>
       </view>
 
+      <ShopComparePicker v-if="FAVORITE_PREVIEW_ENABLED && comparing" :city-code="pageCity" :anchor="product" @close="comparing = false" />
       <ShareSheet :target="shareTarget" @close="shareTarget = null" />
 
       <MallProductMoreSheet
@@ -1122,6 +1156,13 @@ button {
   font-family: inherit;
   line-height: 1.2;
   text-align: left;
+}
+
+.mall-product__related-retry {
+  min-height: 44px;
+  margin: 0 16px;
+  color: #a13b00;
+  font-size: 13px;
 }
 
 button::after {
@@ -1473,7 +1514,13 @@ button::after {
   font-size: 12px;
 }
 
+.mall-product__name-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+.mall-product__compare { display: flex; align-items: center; gap: 4px; padding: 9px 12px; margin: 0; border-radius: 20px;
+  background: #f5f6f8; color: #24272e; font-size: 12px; line-height: 1.5; font-weight: 600; flex: none; }
+.mall-product__compare::after { border: 0; }
 .mall-product__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 18px;
   font-weight: 700;
 }
@@ -1935,4 +1982,7 @@ button::after {
   color: #ffffff;
   background: #ff6a00;
 }
+.identity { display: flex; flex-wrap: wrap; gap: 5px 14px; color: #536178; margin-top: 6px; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.parts-entry { display: flex; align-items: center; justify-content: space-between; background: white; padding: 0 14px; margin: 10px 0; border-radius: 12px; font-size: 15px; font-weight: 600; min-height: 48px; color: #232b39; }
+.parts-entry::after { border: 0; }
 </style>

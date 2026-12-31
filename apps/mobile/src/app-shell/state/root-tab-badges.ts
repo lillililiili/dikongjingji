@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia'
 
+import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
+import { socialApi } from '@/features/content/data/social-api'
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
 import { CART_PREVIEW_ENABLED } from '@/features/mall/application/cart-preview'
 import { cartApi } from '@/features/mall/data/cart-api-client'
@@ -10,13 +12,26 @@ import { useCurrentCityStore } from '@/shared/city/state/current-city'
 // The numbers on the bottom tabs. Only real counts are shown: a tab without one has no badge.
 export const useRootTabBadgeStore = defineStore('root-tab-badges', {
   state: () => ({
-    messageUnread: 0,
+    noticeUnread: 0,
+    interactionUnread: 0,
     // Kinds of goods in the cart that can be bought in the current city (prototype board Cart).
     cartCount: 0,
   }),
+  getters: {
+    messageUnread: state => state.noticeUnread + state.interactionUnread,
+  },
   actions: {
     setMessageUnread(count: number): void {
-      this.messageUnread = Math.max(0, count)
+      this.setNoticeUnread(count)
+      this.setInteractionUnread(0)
+    },
+    setNoticeUnread(count: number): void {
+      refreshRevision++
+      this.noticeUnread = Math.max(0, count)
+    },
+    setInteractionUnread(count: number): void {
+      socialRevision++
+      this.interactionUnread = Math.max(0, count)
     },
     setCartCount(count: number): void {
       this.cartCount = Math.max(0, count)
@@ -25,6 +40,7 @@ export const useRootTabBadgeStore = defineStore('root-tab-badges', {
 })
 
 let refreshRevision = 0
+let socialRevision = 0
 
 /**
  * Asks the server how many notifications the signed-in account has not read. A guest, a rejected
@@ -38,12 +54,15 @@ export async function refreshMessageUnread(): Promise<void> {
     store.setMessageUnread(0)
     return
   }
-  try {
-    // A build that shows 系统通知 counts them too (S5-9), the same way the 消息 tab reads them.
-    const count = await messageApi.loadUnreadCount(token, currentInboxScope())
-    if (requested === refreshRevision) store.setMessageUnread(count)
-  } catch {
-    if (requested === refreshRevision) store.setMessageUnread(0)
+  const socialRequest = ++socialRevision
+  const [messages, interactions] = await Promise.allSettled([
+    messageApi.loadUnreadCount(token, currentInboxScope()),
+    CONTENT_PREVIEW_ENABLED ? socialApi.notifications(token, 1, 1) : null,
+  ])
+  if (token !== getBookingAuthContext().getAccessToken()) return
+  if (requested === refreshRevision) store.setNoticeUnread(messages.status === 'fulfilled' ? messages.value : 0)
+  if (socialRequest === socialRevision) {
+    store.setInteractionUnread(interactions.status === 'fulfilled' ? interactions.value?.unread ?? 0 : 0)
   }
 }
 

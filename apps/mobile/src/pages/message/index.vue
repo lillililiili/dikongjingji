@@ -2,14 +2,20 @@
 import { onHide, onReachBottom, onShow, onUnload } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
-import RootAppTabBar from '@/app-shell/components/RootAppTabBar.vue'
-import { ROOT_TABS } from '@/app-shell/navigation/root-tabs'
+import { openContentOrAuthorPage } from '@/app-shell/navigation/content-stack-navigation'
+import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
+import type { SocialNotice } from '@/features/content/data/social-api'
+import { buildContentArticleUrl, buildContentVideoUrl } from '@/features/content/navigation/content-routes'
+import { createSocialInbox } from '@/features/message/application/social-inbox'
+import InteractionPanel from '@/features/message/presentation/InteractionPanel.vue'
+import { currentOrDefaultCity } from '@/shared/city/application/current-or-default-city'
+import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import { messageTargetUrl } from '@/app-shell/navigation/message-destination'
 import { useRootTabBadgeStore } from '@/app-shell/state/root-tab-badges'
 import { ACTIVITY_PREVIEW_ENABLED } from '@/features/activity/application/activity-preview'
 import { EXPERIENCE_PREVIEW_ENABLED } from '@/features/experience/application/experience-preview'
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
-import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspection-routes'
+import { buildInspectionLoginUrl, MESSAGE_TAB_PATH } from '@/features/inspection/navigation/inspection-routes'
 import {
   createMessageCenter,
   type MessageCenterState,
@@ -28,7 +34,8 @@ import { buildSupportChatUrl, buildSupportOpenUrl } from '@/features/support/nav
 import { TRADE_PREVIEW_ENABLED } from '@/features/trade/application/trade-preview'
 import { createPagedListLoader, emptyPagedList } from '@/shared/list/paged-list-loader'
 
-const MESSAGE_PATH = ROOT_TABS.find((tab) => tab.code === 'MESSAGE')?.path ?? '/pages/message/index'
+const markingRead = ref(false)
+const unreadChats = ref(0)
 
 // 交易物流 and 活动提醒 (R6-5) come with the trade and activity / venue previews, 系统通知 (S5-9) with
 // the settings preview; public builds keep the 服务进度 square only.
@@ -40,6 +47,8 @@ const squares: MessageSquare[] = [
 ]
 
 const badgeStore = useRootTabBadgeStore()
+const inbox = createSocialInbox(count => badgeStore.setInteractionUnread(count))
+const city = useCurrentCityStore()
 const state = ref<MessageCenterState>(
   getBookingAuthContext().getAccessToken() ? { kind: 'loading' } : { kind: 'guest' },
 )
@@ -49,7 +58,7 @@ const center = createMessageCenter({
   getAccessToken: () => getBookingAuthContext().getAccessToken(),
   getState: () => state.value,
   setState: (next) => { state.value = next },
-  onUnreadCount: (count) => badgeStore.setMessageUnread(count),
+  onUnreadCount: (count) => badgeStore.setNoticeUnread(count),
   getAccountKey: currentAccount,
   onReadError: () => uni.showToast({ title: '标记已读失败，请重试', icon: 'none' }),
   // Only a build that shows 系统通知 asks for them, with the App's current city; opened before any
@@ -78,6 +87,7 @@ const conversationPager = createPagedListLoader<string | null, MessageConversati
     if (!SUPPORT_PREVIEW_ENABLED || !token || account !== currentAccount()) return { items: [], hasMore: false }
     try {
       const result = await supportApi.listConversations(token, page, size)
+      if (account === currentAccount()) unreadChats.value = result.unreadCount
       const now = new Date()
       return { items: result.items.map((item) => toConversationRow(item, now)), hasMore: result.hasMore }
     } finally {
@@ -117,31 +127,72 @@ function openMessage(message: MessageItem): void {
   if (url) uni.navigateTo({ url })
 }
 
+async function openInteraction(row: SocialNotice) {
+  const account = currentAccount()
+  if (!account || inbox.state.writing) return
+  try {
+    await inbox.markRead(row.id)
+  } catch {
+    if (currentAccount() === account) uni.showToast({ title: '互动通知未标记已读', icon: 'none' })
+  }
+  if (currentAccount() !== account) return
+  const build = row.kind === 'VIDEO' ? buildContentVideoUrl : buildContentArticleUrl
+  openContentOrAuthorPage(build(row.articleId, row.cityCode || currentOrDefaultCity(city.currentCity)?.code || ''))
+}
+
+async function markSupportRead(token: string): Promise<void> {
+  if (!SUPPORT_PREVIEW_ENABLED || !unreadChats.value) return
+  // Read all pages before marking anything so changes in sort order cannot skip a chat.
+  const unread = new Set<string>()
+  let page = 1
+  let more = true
+  while (more && token === getBookingAuthContext().getAccessToken()) {
+    const result = await supportApi.listConversations(token, page++, 20)
+    result.items.forEach(row => { if (row.unreadCount) unread.add(row.conversationId) })
+    more = result.hasMore && result.items.length > 0
+  }
+  if (token !== getBookingAuthContext().getAccessToken()) return
+  const writes = await Promise.allSettled(Array.from(unread, id => supportApi.markRead(token, id)))
+  if (token !== getBookingAuthContext().getAccessToken()) return
+  await Promise.all([center.load(true), loadConversations()])
+  if (writes.some(result => result.status === 'rejected')) throw new Error('客服消息未全部标记已读')
+}
+
 async function markAllRead(): Promise<void> {
   const token = getBookingAuthContext().getAccessToken()
-  const unreadIds = SUPPORT_PREVIEW_ENABLED && token
-    ? conversations.value.items.filter((row) => row.unreadCount > 0).map((row) => row.conversationId)
-    : []
-  await Promise.all([
-    center.markAllRead(),
-    ...(token ? unreadIds.map((id) => supportApi.markRead(token, id).catch(() => undefined)) : []),
-  ])
-  if (unreadIds.length) {
-    await Promise.all([center.load(true), loadConversations()])
+  if (!token || markingRead.value) return
+  markingRead.value = true
+  try {
+    const results = await Promise.allSettled([
+      center.markAllRead(),
+      markSupportRead(token),
+      inbox.markRead(),
+    ])
+    if (token === getBookingAuthContext().getAccessToken() && results.some(result => result.status === 'rejected')) {
+      uni.showToast({ title: '部分消息未标记已读，请重试', icon: 'none' })
+    } else if (token === getBookingAuthContext().getAccessToken() && inbox.state.unread) {
+      uni.showToast({ title: '已标记当前互动，请查看更多未读通知', icon: 'none' })
+    }
+  } finally {
+    markingRead.value = false
   }
 }
 
 function openLogin(): void {
-  uni.navigateTo({ url: buildInspectionLoginUrl(MESSAGE_PATH) })
+  // Login redirects to this secondary page. Replace the guest inbox so Back still reaches its source.
+  uni.redirectTo({ url: buildInspectionLoginUrl(MESSAGE_TAB_PATH) })
 }
 
 onShow(() => {
   const account = currentAccount()
   if (account !== visibleAccount) {
     visibleAccount = account
+    unreadChats.value = 0
     state.value = account ? { kind: 'loading' } : { kind: 'guest' }
     badgeStore.setMessageUnread(0)
   }
+  if (CONTENT_PREVIEW_ENABLED && account) void inbox.load(true)
+  else inbox.clear()
   void center.load()
   void loadConversations()
   if (SUPPORT_PREVIEW_ENABLED && account) realtime.start()
@@ -157,6 +208,10 @@ onReachBottom(loadMore)
   <view>
     <MessageCenterPage
       :state="state"
+      :marking-read="markingRead"
+      :unread-chats="unreadChats"
+      :interaction-unread="inbox.state.unread"
+      :has-interactions="!!inbox.state.items.length"
       :conversations="SUPPORT_PREVIEW_ENABLED && currentAccount() ? conversations.items : null"
       :conversation-loading="SUPPORT_PREVIEW_ENABLED && !!currentAccount() && (conversations.status === 'idle' || conversations.status === 'loading')"
       :conversation-error="conversations.status === 'error'"
@@ -170,7 +225,10 @@ onReachBottom(loadMore)
       @load-more="loadMore"
       @open-conversation="openConversation"
       @contact-platform="contactPlatform"
-    />
-    <RootAppTabBar active="MESSAGE" />
+    >
+      <template #interactions>
+        <InteractionPanel v-if="CONTENT_PREVIEW_ENABLED" :inbox="inbox.state" @open="openInteraction" @more="inbox.load()" />
+      </template>
+    </MessageCenterPage>
   </view>
 </template>

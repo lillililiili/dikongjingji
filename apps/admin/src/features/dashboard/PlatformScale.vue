@@ -93,14 +93,21 @@ const secondary = computed(() => {
 
 .scale__banner {
   --inset: clamp(22px, 3.2cqw, 54px);
-  padding: 24px var(--inset) 29px;
-  background:
-    linear-gradient(98deg, #092859 0%, #0b3986 34%, #0c449cea 51%, #0b3c87bc 61%, #09306522 73%, transparent 90%),
-    url('@/assets/images/login-bg.jpg') right 63% / 76% auto no-repeat,
-    #092859;
+  padding: 21px var(--inset) 23px;
+  position:relative;
+  isolation:isolate;
+  background: linear-gradient(105deg, #0c2e63, #12468e 66%, #105592);
   color: #fff;
 }
-
+.scale__banner::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 61%;
+  z-index: -1;
+  pointer-events: none;
+  background: url('@/assets/images/flight-grid.svg') right center / auto 100% no-repeat;
+  mask-image: linear-gradient(to right, transparent, #000 32%);
+}
 .scale__head,
 .scale__label,
 .scale__info,
@@ -122,7 +129,7 @@ const secondary = computed(() => {
 }
 
 .scale__head span {
-  color: #c8ddff;
+  color: #cbdef9;
   border-left: 1px solid #ffffff4a;
   padding-left: 14px;
   font-size: 12px;
@@ -151,7 +158,7 @@ const secondary = computed(() => {
 
 .scale__primary {
   width: 69%;
-  margin-top: 24px;
+  margin-top: 19px;
 }
 
 .scale__metric {
@@ -170,17 +177,17 @@ const secondary = computed(() => {
   top: 6px;
   bottom: 6px;
   width: 1px;
-  background: linear-gradient(transparent, #9fcbff80 35%, #9fcbff80 65%, transparent);
+  background: linear-gradient(transparent, #ffffff65 35%, #ffffff65 65%, transparent);
 }
 
 .scale__label {
   gap: 8px;
-  color: #edf5ff;
+  color: #f6f7fa;
   font-size: 15px;
   font-weight: 500;
 }
 
-.scale__label .el-icon { font-size: 18px; color: #a8dbff; }
+.scale__label .el-icon { font-size: 18px; color: #89e1fb; }
 
 .scale__total {
   display: flex;
@@ -188,22 +195,22 @@ const secondary = computed(() => {
   align-items: baseline;
   gap: 0 9px;
   margin: 7px 0 8px;
-  color: #dceaff;
+  color: #d8dce3;
   font-size: 14px;
 }
 
 .scale__total strong {
-  font: 700 clamp(36px, 4.2cqw, 54px)/1.13 var(--board-numerals);
+  font: 650 clamp(34px, 3.75cqw, 48px)/1.13 var(--board-numerals);
   letter-spacing: -0.025em;
   color: #fff;
   overflow-wrap: anywhere;
 }
 
 .scale__total strong.is-long { font-size: clamp(26px, 3cqw, 42px); }
-.scale__growth { color: #d4e3fb; font-size: 13px; }
-.scale__growth b { font: 600 15px var(--board-numerals); color: #8bf4df; }
+.scale__growth { color: #d3e4fa; font-size: 13px; }
+.scale__growth b { font: 600 15px var(--board-numerals); color: #81f4e1; }
 
-.scale__secondary { padding: 20px 0; }
+.scale__secondary { padding: 17px 0; }
 .scale__item {
   gap: 14px;
   padding: 0 clamp(14px, 2.6cqw, 42px);
@@ -218,12 +225,12 @@ const secondary = computed(() => {
   width: 44px;
   height: 44px;
   font-size: 23px;
-  color: #1b68e5;
-  background: #eaf2ff;
-  border-radius: 13px;
+  color: var(--el-color-primary);
+  background: var(--admin-brand-surface);
+  border-radius: 9px;
 }
-.scale__icon--cities { color: #078b84; background: #e4f7f4; }
-.scale__icon--lifetime-orders { color: #be7411; background: #fff4dc; }
+.scale__icon--cities { color: var(--admin-data-teal); background: #e4f7f4; }
+.scale__icon--lifetime-orders { color: #4a53bb; background: #f0efff; }
 .scale__caption { color: #485b76; font-size: 13px; }
 .scale__note { font-size: 12px; color: var(--board-muted); margin-left: auto; }
 .scale__value { color: #5b6d83; font-size: 13px; margin-top: 3px; }
@@ -232,15 +239,17 @@ const secondary = computed(() => {
 @container (max-width: 1000px) {
   .scale__note { display: none; }
   .scale__primary { width: 73%; }
+  .scale__banner::before { background-size: 120% auto; }
   .scale__total strong { font-size: clamp(26px, 4.2cqw, 40px); }
   .scale__total strong.is-long { font-size: clamp(21px, 2.9cqw, 29px); }
 }
 
 @container (max-width: 730px) {
+  .scale__banner::before { opacity:.15; }
   .scale__primary { width: 100%; }
   .scale__banner {
     padding: 20px;
-    background: linear-gradient(105deg, #07285b, #0e4bac);
+    background: #123f80;
   }
   .scale__item { gap: 7px; padding: 0 12px; }
   .scale__icon { width: 32px; height: 32px; font-size: 18px; border-radius: 9px; }

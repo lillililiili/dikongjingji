@@ -22,9 +22,16 @@ import org.junit.jupiter.api.Test;
 class ContentMapperContractTest {
 
     private static final String VISIBLE = "a.status = 'PUBLISHED' AND a.published_at <= #{now}"
+            + " AND a.deleted_at IS NULL AND (a.news_expires_at IS NULL OR a.news_expires_at > #{now})"
             + " AND (a.city_code IS NULL OR a.city_code = #{cityCode})"
             + " AND NOT EXISTS ( SELECT 1 FROM identity_organization suspended"
             + " WHERE suspended.id = a.author_org_id AND suspended.listing_suspended )";
+
+    @Test
+    void organizationHomeAlsoHidesExpiredNews() {
+        assertThat(normalized(ContentPublisherMapper.PUBLISHED))
+                .contains("a.author_org_id = #{organizationId} AND " + VISIBLE);
+    }
 
     @Test
     void everyStatementIsABoundSelect() {
@@ -90,6 +97,22 @@ class ContentMapperContractTest {
                 .endsWith("ORDER BY a.video_rank DESC, a.published_at DESC, a.id DESC LIMIT #{limit} OFFSET #{offset}");
         assertThat(normalized(sql("findFeedPage"))).doesNotContain("kind <> 'VIDEO'");
         assertThat(normalized(sql("findMentioning"))).contains(VISIBLE + " AND a.kind <> 'VIDEO' AND EXISTS");
+    }
+
+    @Test
+    void newsAndProductLinksSharePublicationScopeBeforeSortingOrPaging() {
+        for (Method method : ContentNewsMapper.class.getDeclaredMethods()) {
+            if (!List.of("count", "inCategory", "spotlight", "productMedia").contains(method.getName())) continue;
+            String statement = normalized(String.join(" ", method.getAnnotation(Select.class).value()));
+            assertThat(statement).contains(VISIBLE).doesNotContain("${");
+            if (method.getName().equals("spotlight")) {
+                assertThat(statement).contains("a.news_headline", "NOT a.sponsored", "OR NOT a.sample", "LIMIT 1");
+            } else if (method.getName().equals("productMedia")) {
+                assertThat(statement).contains("r.ref_id = #{refId}", "r.ref_type = #{refType}", "LIMIT #{limit}");
+            } else {
+                assertThat(statement).contains("a.news_category = #{category}");
+            }
+        }
     }
 
     @Test
@@ -261,7 +284,10 @@ class ContentMapperContractTest {
 
     private static List<String> aliases(String select) {
         String columns = normalized(select);
-        columns = columns.substring(columns.indexOf("SELECT ") + "SELECT ".length(), columns.indexOf(" FROM "));
+        // 卡片的点赞数来自两个相关子查询，外层列结束于主表而非第一个子查询的 FROM。
+        int end = columns.indexOf(" FROM content_article a ");
+        columns = columns.substring(columns.indexOf("SELECT ") + "SELECT ".length(),
+                end < 0 ? columns.indexOf(" FROM ") : end);
         return Arrays.stream(columns.split(","))
                 .map(String::trim)
                 .map(column -> column.contains(" ")

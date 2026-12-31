@@ -5,6 +5,7 @@ import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 import {
   confirmPilotAction,
   getPilotProfile,
+  unreadCount,
   handlePilotError,
   maskNumber,
   requirePilotLogin,
@@ -14,11 +15,14 @@ import type { PilotProfile } from '../../src/features/pilot/pilot-api'
 const profile = ref<PilotProfile | null>(null),
   error = ref(''),
   loading = ref(false)
+const count = ref(0)
 let revision = 0
 async function load() {
   if (!requirePilotLogin()) return
   const stamp = ++revision
   loading.value = true
+  count.value = 0
+  void unreadCount().then(n => { if (stamp === revision) count.value = n }).catch(() => {})
   error.value = ''
   profile.value = null
   try {
@@ -56,7 +60,7 @@ async function logout() {
         <view class="pass-front">
           <view class="route-lines" aria-hidden="true" />
           <view class="pass-top">
-            <UniIcons type="person" color="#a5decf" :size="17" aria-hidden="true" />
+            <UniIcons type="person" color="#a3f4df" :size="17" aria-hidden="true" />
             <text>飞手档案</text>
           </view>
           <view class="identity">
@@ -75,7 +79,7 @@ async function logout() {
       <view class="license">
         <view class="license-head">
           <view class="license-title">
-            <UniIcons type="medal" color="#00776b" :size="21" aria-hidden="true" />
+            <UniIcons type="medal" color="#006f68" :size="21" aria-hidden="true" />
             <text>飞手执照</text>
           </view>
           <text class="license-status" :class="{ certified: profile.certified }">
@@ -92,12 +96,13 @@ async function logout() {
       </view>
       <view class="account-menu">
         <button role="button" tabindex="0" class="menu" @click="open('reminders')">
-          <view class="menu-icon" aria-hidden="true"><UniIcons type="notification" :size="21" color="#00776b" /></view>
+          <view class="menu-icon" aria-hidden="true"><UniIcons type="notification" :size="21" color="#006f68" /></view>
           <text>任务提醒</text>
+          <text v-if="count" class="pilot-unread">{{ count > 99 ? '99+' : count }}</text>
           <view class="chevron" aria-hidden="true" />
         </button>
         <button role="button" tabindex="0" class="menu" @click="open('password')">
-          <view class="menu-icon" aria-hidden="true"><UniIcons type="locked" :size="21" color="#00776b" /></view>
+          <view class="menu-icon" aria-hidden="true"><UniIcons type="locked" :size="21" color="#006f68" /></view>
           <text>修改密码</text>
           <view class="chevron" aria-hidden="true" />
         </button>
@@ -108,55 +113,61 @@ async function logout() {
 </template>
 <style scoped>
 .profile-pass, .license, .account-menu {
-  margin-bottom: 16px;
+  margin-bottom: 14px;
   overflow: hidden;
   border: 1px solid var(--pilot-line);
-  border-radius: 18px;
+  border-radius: 13px;
   background: #fff;
 }
 .pass-front {
   position: relative;
   overflow: hidden;
   padding: 20px;
-  background: #083f46;
+  background: linear-gradient(104deg, var(--pilot-deep), #095e5c);
   color: #fff;
 }
 .route-lines {
   position: absolute;
-  top: -135px;
-  right: -49px;
-  width: 106px;
-  height: 220px;
+  top: -110px;
+  right: -24px;
+  width: 133px;
+  height: 198px;
   transform: rotate(34deg);
-  border: 1px solid rgba(166, 237, 211, .21);
   border-radius: 50%;
-  box-shadow: 0 0 0 10px #083f46, 0 0 0 11px #225a5e, 0 0 0 23px #083f46,
-    0 0 0 24px #20565c, 0 0 0 38px #083f46, 0 0 0 39px #1b5156;
+  border: 1px solid #81e4cf40;
 }
+.route-lines::before, .route-lines::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  border: inherit;
+  inset: -17px;
+}
+.route-lines::after { inset: -36px; }
 .pass-top, .identity, .license-title, .menu, .phone-row, .license-head, .license-row {
   display: flex;
   align-items: center;
 }
 .pass-top, .identity { position: relative; }
-.pass-top { gap: 7px; color: #c6e3dd; font-size: 13px; font-weight: 600; }
+.pass-top { gap: 7px; color: #effef9; font-size: 13px; font-weight: 600; }
 .identity { gap: 14px; margin-top: 21px; }
 .initial {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
+  width: 54px;
   height: 54px;
   border: 1px solid rgba(255, 255, 255, .27);
-  border-radius: 16px;
-  background: #c5e8d9;
-  color: #124f49;
+  border-radius: 50%;
+  background: #cbf3e9;
+  color: #0e534c;
   font-size: 25px;
   font-weight: 750;
 }
 .identity-text { min-width: 0; overflow-wrap: anywhere; }
 .display-name { display: block; font-size: 24px; line-height: 1.35; font-weight: 750; }
-.organization { display: block; margin-top: 4px; color: #d3e7e2; font-size: 14px; }
+.organization { display: block; margin-top: 4px; color: #d0ebe6; font-size: 14px; }
 .phone-row, .license-row {
   justify-content: space-between;
   gap: 12px;
@@ -172,12 +183,13 @@ async function logout() {
   padding: 4px 9px;
   background: #fff2dc;
   border-radius: 5px;
-  color: #785016;
+  color: #6c4a11;
   font-size: 12px;
   font-weight: 650;
 }
 .license-status.certified { color: #075e51; background: var(--pilot-soft); }
 .license-row { align-items: baseline; margin-top: 10px; }
+.license-head + .license-row { border-top: 1px solid var(--pilot-line); padding-top: 12px; margin-top: 14px; }
 .license-row > text:first-child { flex: none; }
 .license-value { overflow-wrap: anywhere; text-align: right; color: var(--pilot-ink); font-weight: 600; }
 .license-help { display: block; margin-top: 12px; color: var(--pilot-muted); font-size: 14px; line-height: 1.5; }

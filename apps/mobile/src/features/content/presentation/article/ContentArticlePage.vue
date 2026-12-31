@@ -22,12 +22,16 @@ import {
   articleCoverTone,
   articleFigures,
   articleMetaLine,
+  newsLabel,
 } from '../../application/content-view'
 import { contentApi } from '../../data/content-api-client'
+import { visibleCards, type SocialStats } from '../../data/social-api'
 import { contentLinkedApis } from '../../data/content-linked-apis'
-import type { ContentArticle } from '../../domain/content'
-import { buildContentArticleUrl, contentAuthorHome } from '../../navigation/content-routes'
+import type { ContentArticle, ContentArticleCard } from '../../domain/content'
+import { buildContentArticleUrl, buildPersonalAuthorUrl, contentAuthorHome } from '../../navigation/content-routes'
 import AuthorAvatar from '../shared/AuthorAvatar.vue'
+import PersonalFollow from '../shared/PersonalFollow.vue'
+import ArticleInteractions from './ArticleInteractions.vue'
 import KnowledgeEngagement from './KnowledgeEngagement.vue'
 
 // One article (boards ContentArticle, ContentCase2–3, ContentKnow1–3 share this template): the
@@ -57,6 +61,9 @@ const currentCityStore = useCurrentCityStore()
 const state = ref<ArticleState>({ kind: 'loading' })
 // null while the mentions are being read.
 const refs = ref<ContentRefView[] | null>(null)
+const related = ref<ContentArticleCard[]>([])
+const relatedFailed = ref(false)
+let relatedRequest = 0
 let requestVersion = 0
 let refreshVersion = 0
 let unmounted = false
@@ -124,7 +131,9 @@ const consultLabel = computed(() => {
 const primaryRef = computed(() => refs.value?.[0] ?? null)
 // (1.3.0) The pictures of the IMAGE blocks, one entry per block; null where there is none to draw.
 const figures = computed(() => (article.value ? articleFigures(article.value) : []))
-const hasBar = computed(() => Boolean(FAVORITE_PREVIEW_ENABLED || consultLabel.value || primaryRef.value))
+const authorStats = ref<SocialStats>()
+const socialTarget = computed(() => ({ articleId: props.articleId, cityCode: props.cityCode }))
+const hasBar = computed(() => Boolean(article.value?.kind === 'KNOWLEDGE' || FAVORITE_PREVIEW_ENABLED || consultLabel.value || primaryRef.value))
 
 const cover = computed(() => {
   const current = article.value
@@ -182,6 +191,23 @@ const ICONS = {
   info: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 11v5M12 7.5h.01',
 }
 
+async function loadRelated(current: ContentArticle): Promise<void> {
+  const requested = ++relatedRequest
+  const match = current.refs[0]
+  related.value = []
+  relatedFailed.value = false
+  try {
+    const cards = match
+      ? await contentApi.loadRelated(match.type, match.refId, props.cityCode, 6)
+      : (await contentApi.loadFeed('KNOWLEDGE', props.cityCode, 1, 6)).items
+    const items = await visibleCards(cards.filter(item => item.articleId !== current.articleId), props.cityCode)
+    if (unmounted || requested !== relatedRequest || article.value?.articleId !== current.articleId) return
+    related.value = items.filter(item => item.kind === 'KNOWLEDGE').slice(0, 3)
+  } catch {
+    if (!unmounted && requested === relatedRequest) relatedFailed.value = true
+  }
+}
+
 async function load(): Promise<void> {
   if (!props.articleId || !props.cityCode) {
     state.value = { kind: 'missing' }
@@ -197,6 +223,7 @@ async function load(): Promise<void> {
     const loaded = await contentApi.loadArticle(props.articleId, props.cityCode)
     if (requested !== requestVersion) return
     state.value = { kind: 'ready', article: loaded }
+    void loadRelated(loaded)
     scheduleMentionRecord()
     if (loaded.cityCode && !resolvedCity.value) {
       void platformCityApi.load().then((directory) => {
@@ -233,6 +260,7 @@ async function refresh(): Promise<void> {
       return
     }
     state.value = { kind: 'ready', article: loaded }
+    void loadRelated(loaded)
     const views = await resolveContentRefs(loaded.refs, props.cityCode, contentLinkedApis)
     if (unmounted || requested !== requestVersion || currentRefresh !== refreshVersion || state.value.kind !== 'ready') {
       return
@@ -247,6 +275,10 @@ async function refresh(): Promise<void> {
 }
 
 function openHome(): void {
+  if (article.value?.author.kind === 'USER') {
+    emit('open', buildPersonalAuthorUrl(props.articleId, props.cityCode))
+    return
+  }
   const target = home.value
   if (target.kind === 'PAGE') emit('open', target.url)
   else if (target.kind === 'NOTICE') uni.showToast({ title: target.message, icon: 'none' })
@@ -324,12 +356,12 @@ defineExpose({ refresh })
       <view v-if="cover" class="article__hero" data-testid="content-article-hero">
         <image class="article__hero-image" :src="cover.url" mode="aspectFill" :aria-label="cover.alt" data-testid="content-article-hero-image" @click="openCover" />
         <view class="article__hero-tags">
-          <text class="article__hero-tag">{{ CONTENT_KIND_LABELS[article.kind] }}</text>
+          <text class="article__hero-tag">{{ newsLabel(article.newsCategory) }}</text>
         </view>
       </view>
       <view v-else class="article__block" :style="{ background: tone.background }" data-testid="content-article-block">
         <view class="article__block-tags">
-          <text class="article__hero-tag">{{ CONTENT_KIND_LABELS[article.kind] }}</text>
+          <text class="article__hero-tag">{{ newsLabel(article.newsCategory) }}</text>
         </view>
         <text class="article__block-title" :style="{ color: tone.color }" role="heading" aria-level="1" data-testid="content-article-title">{{ article.title }}</text>
       </view>
@@ -337,6 +369,7 @@ defineExpose({ refresh })
       <view class="article__main">
         <text v-if="cover" class="article__title" role="heading" aria-level="1" data-testid="content-article-title">{{ article.title }}</text>
 
+        <text v-if="article.newsSource" class="article__source" data-testid="article-news-source">来源 · {{ article.newsSource }}</text>
         <view class="article__author" data-testid="content-article-author">
           <AuthorAvatar
             class="article__author-badge"
@@ -356,8 +389,14 @@ defineExpose({ refresh })
               <text v-if="article.sample" class="article__sample" data-testid="content-sample">示例</text>
             </view>
           </view>
+          <PersonalFollow
+            v-if="article.author.kind === 'USER' && authorStats?.authorId && !authorStats.hidden"
+            :author="authorStats"
+            :target="socialTarget"
+            @updated="result => { if (authorStats) authorStats.following = result.following }"
+          />
           <button
-            v-if="home.kind !== 'NONE'"
+            v-if="(article.author.kind === 'USER' && !authorStats?.hidden) || home.kind !== 'NONE'"
             class="article__home"
             data-testid="content-article-home"
             @click="openHome"
@@ -460,7 +499,21 @@ defineExpose({ refresh })
         </button>
       </view>
 
-      <view v-if="hasBar" class="article__bar">
+      <view v-if="related.length" class="further" data-testid="article-reading">
+        <text class="article__refs-title">{{ article.refs.length ? '相关阅读' : '更多资讯' }}</text>
+        <button
+          v-for="item in related" :key="item.articleId" class="further__link"
+          @click="emit('open', buildContentArticleUrl(item.articleId, cityCode))"
+        >
+          <view>
+            <text>{{ item.title }}</text>
+            <text class="further__by">{{ item.author.name }}{{ item.sponsored ? ' · 广告' : '' }}{{ item.sample ? ' · 示例' : '' }}</text>
+          </view>
+          <image v-if="item.coverImage" :src="item.coverImage.url" :alt="item.coverImage.alt" mode="aspectFill" lazy-load />
+        </button>
+      </view>
+      <button v-else-if="relatedFailed" class="further__retry" @click="loadRelated(article)">相关阅读加载失败，点击重试</button>
+      <view v-if="hasBar" class="article__bar" :class="{ 'article__bar--full': consultLabel && primaryRef }">
         <FavoriteButton
           v-if="FAVORITE_PREVIEW_ENABLED"
           type="CONTENT"
@@ -468,6 +521,14 @@ defineExpose({ refresh })
           :target-id="article.articleId"
           :city-code="cityCode"
           :return-url="buildContentArticleUrl(article.articleId, cityCode)"
+        />
+        <ArticleInteractions
+          v-if="article.kind === 'KNOWLEDGE'"
+          :key="article.articleId + cityCode"
+          :target="socialTarget"
+          :compact="!!(consultLabel || primaryRef)"
+          :visible="pageVisible && !shareTarget"
+          @author="authorStats = $event"
         />
         <button
           v-if="consultLabel"
@@ -1038,6 +1099,11 @@ button::after {
   white-space: nowrap;
 }
 
+@media (max-width: 390px) {
+  .article__bar--full { gap: 4px; padding-left: 8px; padding-right: 8px; }
+  .article__bar--full .article__consult, .article__bar--full .article__primary { padding: 0; font-size: 14px; }
+}
+
 .article__consult {
   border: 1.5px solid #ff6a00;
   color: #ba470b;
@@ -1096,5 +1162,48 @@ button::after {
   font-size: 14px;
   line-height: 38px;
   text-align: center;
+}
+.article__source,
+.further__by {
+  display: block;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  color: #657386;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.further {
+  margin: 12px 16px 20px;
+}
+
+.further__link {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 0;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid #edf0f4;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 22px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.further__link image {
+  flex-shrink: 0;
+  width: 84px;
+  height: 64px;
+  border-radius: 8px;
+}
+
+.further__retry {
+  min-height: 44px;
+  margin: 12px 16px;
+  color: #a13b00;
+  font-size: 13px;
 }
 </style>

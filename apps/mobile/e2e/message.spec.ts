@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { testApi as API } from './support/test-stack'
 import { expect, test, type Page, type Route } from '@playwright/test'
 
-// 底栏“消息”：巡检服务进度通知（计划 §15.4）。行为用例用桩数据；最后一条对着本地后端真实登录。
+// 消息中心：巡检服务进度通知（计划 §15.4）。行为用例用桩数据；最后一条对着本地后端真实登录。
 const visualOutput = resolve(__dirname, '../../../.planning/message/visual')
 
 const PLAN_ID = '50000000-0000-4000-8000-000000000001'
@@ -40,9 +40,43 @@ async function stubInbox(page: Page, items: unknown[], unreadCount: number, hasM
   return inbox
 }
 
-const messageBadge = (page: Page) => page.getByTestId('root-tab-message').locator('.root-tab-bar__badge')
+const messageBadge = (page: Page) => page.getByTestId('message-unread')
 
 test.describe('消息', () => {
+  test('MSG-RETURN 从商城进入消息并登录，返回一次就回到商城', async ({ page }) => {
+    await stubInbox(page, [], 0)
+    await page.route('**/api/v1/platform/agreements/*', route => route.fulfill({ json: {
+      title: '测试协议', version: 'm1', publishedOn: '2026-12-01', sections: [{ title: '测试', body: '仅用于浏览器回归' }],
+    } }))
+    await page.route('**/api/v1/auth/login', route => route.fulfill({ json: {
+      accessToken: 'message-spec', expiresInSeconds: 600, refreshToken: 'mock-m1', principalId: 'test-m1',
+    } }))
+    await page.route('**/api/v1/account/agreement-consent', route => route.fulfill({ json: {
+      userAgreementVersion: 'm1', privacyPolicyVersion: 'm1', childPrivacyRulesVersion: 'm1',
+      acceptedAt: '2026-12-01', childPrivacyAcceptedAt: '2026-12-01',
+    } }))
+    await page.route('**/api/v1/conversations?**', route => route.fulfill({ json: {
+      items: [], total: 0, unreadCount: 0, hasMore: false,
+    } }))
+    await page.route('**/api/v1/presence/**', route => route.fulfill({ status: 204 }))
+    await page.route('**/api/v1/mall/cart/count*', route => route.fulfill({ json: { count: 0 } }))
+    await page.route('**/api/v1/mall/recommendations', route => route.fulfill({ json: {
+      items: [], page: 1, size: 10, total: 0, hasMore: false,
+    } }))
+    await page.goto('/#/pages/home/index')
+    await page.getByTestId('root-tab-shop').click()
+    await page.getByTestId('floating-messages').click()
+    await page.getByTestId('message-login').click()
+    await page.getByTestId('login-switch-mode').click()
+    await page.getByTestId('login-password-name').locator('input').fill('test-m1')
+    await page.getByTestId('login-password-value').locator('input').fill('m1-pass-example')
+    await page.getByTestId('login-password-submit').click()
+    await page.getByTestId('login-agreement-continue').click()
+    await expect(page.getByTestId('message-cat-activity')).toBeVisible()
+    await page.getByTestId('message-back').click()
+    await expect(page.getByTestId('shop-page')).toBeVisible()
+  })
+
   test('通知读完后仍能翻页查看旧客服会话', async ({ page }) => {
     await signIn(page)
     await stubInbox(page, [], 0)
@@ -116,9 +150,9 @@ test.describe('消息', () => {
     })
     await page.goto('/#/pages/message/index')
     await expect(page.getByText('第一个账号的客服会话')).toBeVisible()
-    await page.getByTestId('root-tab-home').click()
+    await page.getByTestId('message-back').click()
     await page.evaluate(() => { localStorage.setItem('inspection.accessToken', 'message-second') })
-    await page.getByTestId('root-tab-message').click()
+    await page.getByTestId('floating-messages').click()
     await expect(page.getByTestId('conversation-retry')).toBeVisible()
     await expect(page.getByText('第一个账号的客服会话')).toHaveCount(0)
     failed = false
@@ -142,7 +176,7 @@ test.describe('消息', () => {
     await expect(page).toHaveURL(/pages\/service\/inspection\/login\?returnUrl=.*pages.*message.*index/)
   })
 
-  test('MSG-002 列表显示未读点和底栏角标；点一条标为已读并进到对应页面', async ({ page }) => {
+  test('MSG-002 列表显示未读点和总未读数；点一条标为已读并进到对应页面', async ({ page }) => {
     await signIn(page)
     await stubInbox(page, [
       notice(1, { title: '方案已出', body: '光伏电站巡检服务的方案已发布，请查看并确认。', target: { type: 'INSPECTION_PLAN', id: PLAN_ID, subId: null } }),
@@ -256,13 +290,13 @@ test.describe('消息', () => {
     await expect(page.getByTestId('message-more')).toContainText('没有更多消息了')
   })
 
-  test('MSG-006 其他根页面的底栏也显示未读数，超过 99 显示 99+', async ({ page }) => {
+  test('MSG-006 其他根页面的悬浮入口也显示未读数，超过 99 显示 99+', async ({ page }) => {
     await signIn(page)
     await page.route('**/api/v1/notifications/unread-count*', (route: Route) => route.fulfill({ json: { count: 120 } }))
     await page.goto('/#/pages/home/index')
     await expect(page.getByTestId('home-page')).toBeVisible()
 
-    await expect(messageBadge(page)).toHaveText('99+')
+    await expect(page.getByTestId('floating-messages').locator('.count')).toHaveText('99+')
   })
 
   test('MSG-008 交易物流 / 服务进度 / 活动提醒三格各带未读数，点格筛选，点通知进对应页面；不认识的分类显示成通知', async ({ page }) => {

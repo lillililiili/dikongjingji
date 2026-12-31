@@ -13,7 +13,10 @@ import {
   refreshMessageUnread,
   useRootTabBadgeStore,
 } from '@/app-shell/state/root-tab-badges'
+import { MESSAGE_TAB_PATH } from '@/features/inspection/navigation/inspection-routes'
+import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
 import { reportPushDevice } from '@/features/message/application/push-registration-client'
+import FloatingMessages from './FloatingMessages.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import type { LineIconName } from '@/shared/ui/line-icons'
 
@@ -27,10 +30,14 @@ const emit = defineEmits<{
   reselect: []
 }>()
 
-// The five tab icons of the 2026-11-14 boards (HomeFull.html `tabs`).
-const TAB_ICONS: Record<RootTabCode, LineIconName> = {
+// Older release configurations without the mall keep a direct message entry.
+type VisibleTab = RootTabDefinition | { code: 'MESSAGE'; label: string; path: string }
+const visibleTabs: readonly VisibleTab[] = MALL_PREVIEW_ENABLED ? ROOT_TABS : ROOT_TABS.map(tab =>
+  tab.code === 'SHOP' ? { code: 'MESSAGE' as const, label: '消息', path: MESSAGE_TAB_PATH } : tab)
+const TAB_ICONS: Record<VisibleTab['code'], LineIconName> = {
   HOME: 'tabHome',
   DISCOVER: 'tabDiscover',
+  SHOP: 'tabCart',
   MESSAGE: 'tabMessage',
   CART: 'tabCart',
   MINE: 'tabMine',
@@ -39,9 +46,7 @@ const ACTIVE_TAB_COLOR = '#ff6a00'
 const INACTIVE_TAB_COLOR = '#738096'
 
 const badgeStore = useRootTabBadgeStore()
-// The message tab's number comes from the server; a page may still pass its own counts.
 const badgeCounts = computed<Partial<Record<RootTabCode, number>>>(() => ({
-  MESSAGE: badgeStore.messageUnread,
   CART: badgeStore.cartCount,
   ...props.badgeCounts,
 }))
@@ -56,19 +61,23 @@ onShow(() => {
   reportPushDevice()
 })
 
-function iconColor(code: RootTabCode): string {
+function iconColor(code: VisibleTab['code']): string {
   return code === props.active ? ACTIVE_TAB_COLOR : INACTIVE_TAB_COLOR
 }
 
-function badgeLabel(code: RootTabCode): string {
-  return formatRootTabBadge(badgeCounts.value[code])
+function badgeLabel(code: VisibleTab['code']): string {
+  return formatRootTabBadge(code === 'MESSAGE' ? badgeStore.messageUnread : badgeCounts.value[code])
 }
 
-function showsNewContentDot(code: RootTabCode): boolean {
-  return code !== props.active && Boolean(props.newContentTabs?.includes(code))
+function showsNewContentDot(code: VisibleTab['code']): boolean {
+  return code !== 'MESSAGE' && code !== props.active && Boolean(props.newContentTabs?.includes(code))
 }
 
-function openTab(tab: RootTabDefinition): void {
+function openTab(tab: VisibleTab): void {
+  if (tab.code === 'MESSAGE') {
+    uni.navigateTo({ url: tab.path })
+    return
+  }
   if (tab.code === props.active) {
     emit('reselect')
     return
@@ -79,9 +88,10 @@ function openTab(tab: RootTabDefinition): void {
 </script>
 
 <template>
+  <FloatingMessages v-if="MALL_PREVIEW_ENABLED" :count="badgeStore.messageUnread" :page="active" />
   <view class="root-tab-bar">
     <button
-      v-for="tab in ROOT_TABS"
+      v-for="tab in visibleTabs"
       :key="tab.code"
       class="root-tab-bar__item"
       :class="{ 'root-tab-bar__item--active': tab.code === active }"
@@ -90,7 +100,10 @@ function openTab(tab: RootTabDefinition): void {
       @click="openTab(tab)"
     >
       <view class="root-tab-bar__icon">
-        <LineIcon :name="TAB_ICONS[tab.code]" :size="24" :color="iconColor(tab.code)" />
+        <view v-if="tab.code === 'SHOP'" class="shop-disc">
+          <LineIcon :size="29" :stroke-width="1.55" color="#fff" d="M4 7h16l1 14H3L4 7ZM8 8V6a4 4 0 0 1 8 0v2M8 12l4 3 4-3" />
+        </view>
+        <LineIcon v-else :name="TAB_ICONS[tab.code]" :size="24" :color="iconColor(tab.code)" />
       </view>
       <text class="root-tab-bar__label">{{ tab.label }}</text>
       <text v-if="badgeLabel(tab.code)" class="root-tab-bar__badge">
@@ -114,7 +127,7 @@ function openTab(tab: RootTabDefinition): void {
   padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid #e7ecf4;
   background: rgba(255, 255, 255, 0.98);
-  box-shadow: 0 -5px 22px rgba(38, 59, 98, 0.06);
+  box-shadow: 0 -2px 15px rgba(35, 42, 55, 0.045);
   box-sizing: border-box;
 }
 
@@ -138,6 +151,19 @@ function openTab(tab: RootTabDefinition): void {
   line-height: 1;
 }
 
+.root-tab-bar__item:nth-child(3) { overflow: visible; }
+.root-tab-bar__item:nth-child(3) .root-tab-bar__icon { height: 24px; align-items: flex-end; }
+.shop-disc {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 4px solid white;
+  background: linear-gradient(155deg, #ff9640, #ff5900 68%);
+  border-radius: 50%;
+  box-shadow: 0 -4px 12px #1d253410;
+  margin-bottom: -2px;
+}
 .root-tab-bar__item::after {
   border: 0;
 }

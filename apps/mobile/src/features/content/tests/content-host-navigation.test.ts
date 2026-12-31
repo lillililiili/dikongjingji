@@ -286,7 +286,10 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
       '../../data/content-linked-apis': { contentLinkedApis: {} },
       '../../navigation/content-routes': contentRoutes,
       '../shared/AuthorAvatar.vue': {},
+      '../shared/PersonalFollow.vue': {},
       './VideoShareSheet.vue': {},
+      '../shared/ContentOptions.vue': {},
+      './VideoDetailComments.vue': {},
     }
 
     let exposed: { refresh?: (token?: string | null) => Promise<void> } = {}
@@ -362,6 +365,7 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
             onHide: (fn: () => void) => hooks.onHide?.(fn),
             onShow: (fn: () => void) => hooks.onShow?.(fn),
             onReachBottom: () => undefined,
+            onBackPress: () => undefined,
           },
           '@/app-shell/navigation/content-stack-navigation': stackNav,
           '@/features/content/application/content-preview': { CONTENT_PREVIEW_ENABLED: true },
@@ -442,7 +446,7 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
       expect(navigateBack).toHaveBeenCalledWith(expect.objectContaining({ delta: 1 }))
       mineOnShow?.()
       expect(refreshSpy).toHaveBeenCalledWith(true)
-      expect(showToast).toHaveBeenCalledWith({ title: '知识已提交', icon: 'none' })
+      expect(showToast).toHaveBeenCalledWith({ title: '资讯已提交审核', icon: 'none' })
 
       // 3) Submitting directly from [discover, publish] (no my-videos on stack) still redirects to my-videos.
       redirectTo.mockClear()
@@ -541,9 +545,42 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
     expect(bindings.items.value[0]?.status).toBe('REMOVED')
   })
 
+  it('opens only the pending owner copy, returns to the same list and retains the original offline message for old posts', async () => {
+    const item = {
+      articleId: null, status: 'PENDING', submissionId: 'pending', rejectReason: null,
+      preview: { title: '待审核的投稿', body: '用户的原始正文', cityCode: 'ALL' },
+    }
+    const { bindings, exposed, back, emit } = mountMySubmissions(
+      vi.fn(async () => ({ items: [], hasMore: false })),
+      vi.fn(async () => ({ items: [item], hasMore: false })),
+    )
+    await exposed.refresh?.(true)
+    expect(bindings.note(item)).toBe('审核通过后公开')
+    bindings.open(item)
+    expect(bindings.pending.value).toEqual(item.preview)
+    expect(emit).not.toHaveBeenCalled()
+    expect(back()).toBe(true)
+    expect(back()).toBe(false)
+    expect(bindings.pending.value).toBeNull()
+    expect(bindings.items.value[0]?.submissionId).toBe(item.submissionId)
+    bindings.open(item)
+    exposed.pause?.()
+    expect(bindings.pending.value).toBeNull()
+    const removed = { ...item, status: 'REMOVED', preview: null }
+    expect(bindings.note({ ...removed, rejectReason: '  转载授权到期  ' })).toBe('下线原因：转载授权到期')
+    for (const reason of [null, '', '  ']) {
+      expect(bindings.note({ ...removed, rejectReason: reason })).toBe('平台已下线这篇资讯')
+    }
+    bindings.open(removed)
+    expect(bindings.pending.value).toBeNull()
+    expect(emit).not.toHaveBeenCalled()
+  })
+
   function mountMySubmissions(videoMine: () => Promise<unknown>, knowledgeMine: () => Promise<unknown>) {
     let onMountedHook: (() => void) | undefined
     let unmount: (() => void) | undefined
+    let backHook: (() => boolean) | undefined
+    const emit = vi.fn()
     const { descriptor } = parse(mySubmissionsSource, { filename: 'MyVideoSubmissionsPage.vue' })
     const compiled = compileScript(descriptor, { id: 'my-submissions-test' })
     const js = transpileModule(compiled.content, {
@@ -553,6 +590,8 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
       vue: { ...Vue, onMounted: (fn: () => void) => { onMountedHook = fn }, onBeforeUnmount: (fn: () => void) => { unmount = fn } },
       '@/shared/ui/LineIcon.vue': {},
       './CreatorHeader.vue': {},
+      './PendingKnowledgePreview.vue': {},
+      '@dcloudio/uni-app': { onBackPress: (fn: () => boolean) => { backHook = fn } },
       '../../application/video-publish': videoPublish,
     }
     let exposed: { refresh?: (nextKnowledge?: boolean) => Promise<void>; pause?: () => void } = {}
@@ -561,22 +600,25 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
     const bindings = mod.exports.default?.setup?.(
       {
         api: { mine: videoMine, withdraw: vi.fn() },
-        knowledgeApi: { mine: knowledgeMine, withdraw: vi.fn() },
+        knowledgeApi: { mine: knowledgeMine, drafts: vi.fn(async () => []), withdraw: vi.fn() },
         initialKnowledge: false,
         accessToken: 'user-token',
       },
       {
-        emit: () => undefined,
+        emit,
         expose: (api: typeof exposed) => { exposed = api },
       },
     ) as {
       knowledge: Vue.Ref<boolean>
       canRefreshReview: Vue.Ref<boolean>
       items: Vue.Ref<Array<{ submissionId: string; status: string }>>
+      pending: Vue.Ref<unknown>
+      open(item: unknown): void
+      note(item: unknown): string
     }
 
     onMountedHook?.()
-    return { bindings, exposed, unmount }
+    return { bindings, exposed, unmount, emit, back: () => backHook?.() }
   }
 
   it('视频自动审核时刷新结果，转人工或发布后停止，隐藏、切到知识或销毁后取消刷新', async () => {
@@ -708,7 +750,10 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
       '../../data/content-linked-apis': { contentLinkedApis: {} },
       '../../navigation/content-routes': contentRoutes,
       '../shared/AuthorAvatar.vue': {},
+      '../shared/PersonalFollow.vue': {},
       './KnowledgeEngagement.vue': {},
+      '../../data/social-api': { visibleCards: (rows: unknown[]) => rows },
+      './ArticleInteractions.vue': {},
     }
     let exposed: { refresh?: () => Promise<void> } = {}
     const detailMod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }

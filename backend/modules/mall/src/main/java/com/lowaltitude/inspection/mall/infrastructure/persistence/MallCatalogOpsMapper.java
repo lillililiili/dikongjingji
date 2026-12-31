@@ -22,7 +22,8 @@ public interface MallCatalogOpsMapper {
             FROM mall_product p
             WHERE p.status != 'DELETED'
             <if test="keyword != null">
-              AND p.name ILIKE #{keyword} ESCAPE '\\'
+              AND (p.name ILIKE #{keyword} ESCAPE '\\' OR p.brand ILIKE #{keyword} ESCAPE '\\'
+                   OR p.model ILIKE #{keyword} ESCAPE '\\' OR concat_ws(' ', p.brand, p.model) ILIKE #{keyword} ESCAPE '\\')
             </if>
             <if test="category != null">
               AND p.category = #{category}
@@ -32,6 +33,9 @@ public interface MallCatalogOpsMapper {
             </if>
             <if test="status != null">
               AND p.status = #{status}
+            </if>
+            <if test="ownerId == null">
+              AND (p.ops_archived_at IS NOT NULL) = #{archived}
             </if>
             <if test="ownerId != null">
               AND p.owner_organization_id = #{ownerId}
@@ -73,12 +77,15 @@ public interface MallCatalogOpsMapper {
     String OWNER_COLUMNS = """
             p.owner_organization_id,
                    (SELECT o.organization_name FROM identity_organization o WHERE o.id = p.owner_organization_id) owner_name,
-                   (""" + DRAFT_DELETABLE + ") deletable\n";
+                   (""" + DRAFT_DELETABLE + ") deletable,\n" + """
+                   p.brand, p.model, array_to_string(p.scenes, ',') scene_names,
+                   p.ops_archived_at archived_at, p.ops_archive_reason archive_reason
+            """;
 
     @Select("<script>SELECT count(*)\n" + LIST_FILTER + "</script>")
     long countProducts(@Param("keyword") String keyword, @Param("category") String category,
                        @Param("saleMode") String saleMode, @Param("status") String status,
-                       @Param("ownerId") UUID ownerId);
+                       @Param("ownerId") UUID ownerId, @Param("archived") boolean archived);
 
     @Select("<script>" + """
             SELECT p.id product_id,
@@ -100,7 +107,8 @@ public interface MallCatalogOpsMapper {
             """ + "</script>")
     List<SummaryRow> findProducts(@Param("keyword") String keyword, @Param("category") String category,
                                   @Param("saleMode") String saleMode, @Param("status") String status,
-                                  @Param("ownerId") UUID ownerId, @Param("limit") int limit, @Param("offset") int offset);
+                                  @Param("ownerId") UUID ownerId, @Param("archived") boolean archived,
+                                  @Param("limit") int limit, @Param("offset") int offset);
 
     String PRODUCT_COLUMNS = """
             SELECT p.id product_id, p.category, p.name, p.summary, p.cover_url, p.sale_mode, p.experience_badge,
@@ -132,10 +140,34 @@ public interface MallCatalogOpsMapper {
                        @Param("saleMode") String saleMode, @Param("createKey") UUID createKey,
                        @Param("ownerId") UUID ownerId, @Param("at") OffsetDateTime at);
 
+    /** 在新建或版本化编辑的同一事务写入扩展资料。null 代表旧客户端未提交。 */
+    @Update("""
+            UPDATE mall_product
+            SET brand = nullif(coalesce(#{brand}, brand), ''),
+                model = nullif(coalesce(#{model}, model), ''),
+                scenes = coalesce(string_to_array(#{scenes}, ',')::varchar[], scenes)
+            WHERE id = #{productId} AND status <> 'DELETED'
+            """)
+    int saveProfile(@Param("productId") UUID productId, @Param("brand") String brand,
+                    @Param("model") String model, @Param("scenes") String scenes);
+
+    /** 仅运营视图归档。不能改交易状态、商家供给和店铺资料。 */
+    @Update("""
+            UPDATE mall_product
+            SET ops_archived_at = CASE WHEN #{archive} THEN #{at} ELSE NULL END,
+                ops_archive_reason = CASE WHEN #{archive} THEN #{reason} ELSE NULL END,
+                version = version + 1, updated_at = #{at}
+            WHERE id = #{productId} AND version = #{version} AND status IN ('DRAFT','OFFLINE')
+              AND (ops_archived_at IS NULL) = #{archive}
+            """)
+    int setArchive(@Param("productId") UUID productId, @Param("version") int version,
+                   @Param("archive") boolean archive, @Param("reason") String reason, @Param("at") OffsetDateTime at);
+
     @Update("""
             UPDATE mall_product
             SET category = #{category},
                 name = #{name},
+                scenes = CASE WHEN #{category} = 'PARTS' THEN '{}'::varchar[] ELSE scenes END,
                 summary = #{summary},
                 cover_url = #{coverUrl},
                 experience_badge = #{experienceBadge},
@@ -155,6 +187,8 @@ public interface MallCatalogOpsMapper {
     @Update("""
             UPDATE mall_product
             SET status = #{status},
+                ops_archived_at = NULL,
+                ops_archive_reason = NULL,
                 version = version + 1,
                 updated_at = #{at}
             WHERE id = #{productId}
@@ -202,7 +236,7 @@ public interface MallCatalogOpsMapper {
                            @Param("sortOrder") int sortOrder, @Param("at") OffsetDateTime at);
 
     @Select("""
-            SELECT label, value
+            SELECT label, value, unit, comparable
             FROM mall_product_spec
             WHERE product_id = #{productId} AND status = 'ACTIVE'
             ORDER BY sort_order, id
@@ -218,10 +252,11 @@ public interface MallCatalogOpsMapper {
     int disableSpecs(@Param("productId") UUID productId, @Param("at") OffsetDateTime at);
 
     @Insert("""
-            INSERT INTO mall_product_spec (product_id, label, value, sort_order, created_at, updated_at)
-            VALUES (#{productId}, #{label}, #{value}, #{sortOrder}, #{at}, #{at})
+            INSERT INTO mall_product_spec (product_id, label, value, unit, comparable, sort_order, created_at, updated_at)
+            VALUES (#{productId}, #{label}, #{value}, #{unit}, #{comparable}, #{sortOrder}, #{at}, #{at})
             """)
     int insertSpec(@Param("productId") UUID productId, @Param("label") String label, @Param("value") String value,
+                   @Param("unit") String unit, @Param("comparable") boolean comparable,
                    @Param("sortOrder") int sortOrder, @Param("at") OffsetDateTime at);
 
     @Select("""
@@ -491,6 +526,9 @@ public interface MallCatalogOpsMapper {
                     #{sortOrder}, #{status}, #{at}, #{at})
             ON CONFLICT (id) DO UPDATE
             SET category = EXCLUDED.category,
+                scenes = CASE WHEN EXCLUDED.category = 'PARTS' THEN '{}'::varchar[] ELSE mall_product.scenes END,
+                ops_archived_at = CASE WHEN EXCLUDED.status = 'PUBLISHED' THEN NULL ELSE mall_product.ops_archived_at END,
+                ops_archive_reason = CASE WHEN EXCLUDED.status = 'PUBLISHED' THEN NULL ELSE mall_product.ops_archive_reason END,
                 name = EXCLUDED.name,
                 summary = EXCLUDED.summary,
                 cover_url = EXCLUDED.cover_url,
@@ -606,16 +644,18 @@ public interface MallCatalogOpsMapper {
 
     record SummaryRow(UUID productId, String category, String name, String saleMode, String status, String coverUrl,
                       int skuCount, int activeOfferCount, OffsetDateTime updatedAt, int version,
-                      UUID ownerOrganizationId, String ownerName, boolean deletable) {
+                      UUID ownerOrganizationId, String ownerName, boolean deletable, String brand, String model, String sceneNames,
+                      OffsetDateTime archivedAt, String archiveReason) {
     }
 
     record ProductRow(UUID productId, String category, String name, String summary, String coverUrl, String saleMode,
                       String experienceBadge, int sortOrder, String status, OffsetDateTime createdAt,
                       OffsetDateTime updatedAt, int version, UUID opsCreateKey, UUID ownerOrganizationId,
-                      String ownerName, boolean deletable) {
+                      String ownerName, boolean deletable, String brand, String model, String sceneNames,
+                      OffsetDateTime archivedAt, String archiveReason) {
     }
 
-    record SpecRow(String label, String value) {
+    record SpecRow(String label, String value, String unit, boolean comparable) {
     }
 
     record PackRow(String name, int quantity) {

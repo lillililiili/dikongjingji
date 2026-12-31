@@ -19,6 +19,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentNewsMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.KnowledgeMapper;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,25 @@ class ContentReadServiceTest {
 
     private final InMemoryMapper mapper = new InMemoryMapper();
     private final KnowledgeMapper knowledge = mock(KnowledgeMapper.class);
-    private final ContentReadService service = new ContentReadService(mapper, knowledge, Clock.fixed(NOW, ZoneOffset.UTC));
+    private final ContentNewsMapper news = mock(ContentNewsMapper.class);
+    private final ContentReadService service = new ContentReadService(mapper, knowledge, news, Clock.fixed(NOW, ZoneOffset.UTC));
+
+    @Test
+    void newsFiltersAndPlacementKeepTheirOwnOrderingAndLimits() {
+        service.news(DONGYING, "POLICY", null, 3, 5);
+        verify(news).inCategory(DONGYING, NOW_UTC, "POLICY", 5, 10L);
+        service.news(JINAN, null, "LIVE", 1, 20);
+        verify(news).spotlight(JINAN, NOW_UTC, false, 6);
+        service.news(JINAN, null, "PREVIEW", 1, 2);
+        verify(news).spotlight(JINAN, NOW_UTC, true, 2);
+        assertInvalid(() -> service.news(DONGYING, "OTHER", null, 1, 5));
+        assertInvalid(() -> service.news(DONGYING, "REVIEW", "LIVE", 1, 5));
+        assertInvalid(() -> service.news(DONGYING, null, "LIVE", 2, 5));
+        assertInvalid(() -> service.related("ACTIVITY", DOG, JINAN, 3, true));
+        service.related("PRODUCT", DOG, JINAN, 3, true);
+        verify(news).productMedia("PRODUCT", DOG, JINAN, NOW_UTC, 3);
+        verifyNoInteractions(knowledge);
+    }
 
     @Test
     void onlyKnowledgeBrowsingMayPinTheFirstArticleAndOnlyAfterPageOne() {
@@ -145,11 +164,11 @@ class ContentReadServiceTest {
         UUID video = UUID.randomUUID();
         UUID article = UUID.randomUUID();
         mapper.articles.add(new ContentMapper.ArticleRow(video, "VIDEO", "课堂", "USER", null, user.name(),
-                avatar, user.bio(), false, DONGYING, null, false, NOW_UTC, 20, "PORTRAIT"));
+                avatar, user.bio(), false, DONGYING, null, false, NOW_UTC, 20, "PORTRAIT", null, null, 0));
         mapper.owners.put(video, UUID.randomUUID());
         mapper.statuses.add("PUBLISHED");
         mapper.articles.add(new ContentMapper.ArticleRow(article, "KNOWLEDGE", "教程", "USER", null, user.name(),
-                avatar, user.bio(), false, DONGYING, null, false, NOW_UTC, null, null));
+                avatar, user.bio(), false, DONGYING, null, false, NOW_UTC, null, null, null, null, 0));
         mapper.statuses.add("PUBLISHED");
 
         assertThat(service.feed(DONGYING, "RECOMMEND", "小 夏", 1, 10).items())
@@ -398,7 +417,7 @@ class ContentReadServiceTest {
         ArticleRow article(String kind, String title, String authorKind, UUID org, String author, boolean sponsored,
                               String city, int daysAgo) {
             ArticleRow row = new ArticleRow(UUID.randomUUID(), kind, title, authorKind, org, author, null, null,
-                    sponsored, city, null, true, NOW_UTC.minusDays(daysAgo), null, null);
+                    sponsored, city, null, true, NOW_UTC.minusDays(daysAgo), null, null, null, null, 0);
             articles.add(row);
             statuses.add("PUBLISHED");
             return row;
@@ -407,7 +426,7 @@ class ContentReadServiceTest {
         ArticleRow video(String title, String authorKind, UUID org, String author, boolean sponsored, String city,
                          int daysAgo, int seconds, String orientation, int rank) {
             ArticleRow row = new ArticleRow(UUID.randomUUID(), "VIDEO", title, authorKind, org, author, null, null,
-                    sponsored, city, null, true, NOW_UTC.minusDays(daysAgo), seconds, orientation);
+                    sponsored, city, null, true, NOW_UTC.minusDays(daysAgo), seconds, orientation, null, null, 0);
             articles.add(row);
             statuses.add("PUBLISHED");
             ranks.put(row.id(), rank);

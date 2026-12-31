@@ -21,12 +21,22 @@ class MallCatalogMapperContractTest {
                 .map(select -> String.join("\n", select.value()))
                 .toList();
 
-        assertThat(statements).hasSize(15);
+        assertThat(statements).hasSize(17);
+        assertThat(statements).anySatisfy(sql -> assertThat(sql).contains("WITH eligible AS", "unnest(e.scenes)",
+                MallCatalogMapper.CITY_OFFERS));
+        assertThat(statements).anySatisfy(sql -> assertThat(sql).contains("p.id IN", "LIMIT 3", "s.comparable"));
         assertThat(statements).anySatisfy(sql -> assertThat(sql)
                 .contains("SELECT product_id, url FROM mall_product_image", "WHERE product_id IN", "#{id}"));
         assertThat(statements).anySatisfy(sql -> assertThat(sql)
                 .contains("FROM course_available_offer_gift WHERE offer_id IN", "#{id}"));
         assertThat(statements).allSatisfy(sql -> assertThat(sql).doesNotContain("${"));
+    }
+
+    @Test
+    void sharedPromotionAndRecommendationSqlDoesNotRequireShopFilters() {
+        assertThat(MallCatalogMapper.CITY_PRODUCTS)
+                .contains(MallCatalogMapper.CITY_OFFERS, "p.status = 'PUBLISHED'")
+                .doesNotContain("selection", "merchantKinds");
     }
 
     @Test
@@ -58,7 +68,9 @@ class MallCatalogMapperContractTest {
                     .contains("p.summary ILIKE #{keyword} ESCAPE '\\'")
                     .contains("p.sale_mode IN")
                     .contains("p.experience_badge IN")
-                    .contains("offer.merchant_kind IN")
+                    .contains("offer.merchant_kind IN", "btrim(offer.fulfilled_from) = #{selection.fulfilledFrom}")
+                    .contains("p.brand = #{selection.brand}", "p.model ILIKE #{keyword}", "#{selection.scene}",
+                            "s.label = #{selection.parameter}", "#{selection.value}")
                     .contains("city.from_amount_minor &gt;= #{minPriceMinor}")
                     .contains("city.from_amount_minor &lt;= #{maxPriceMinor}")
                     .doesNotContain("${");

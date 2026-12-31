@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 142" fill="none">
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse" patternTransform="rotate(-15)">
+      <path d="M0 20V0H20" stroke="#9de6d3" stroke-opacity=".16"/>
+    </pattern>
+    <radialGradient id="glow"><stop stop-color="#148079"/><stop offset="1" stop-color="#083a3b"/></radialGradient>
+    <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".55" stop-color="white"/></linearGradient>
+    <mask id="zone"><rect width="224" height="142" fill="url(#fade)"/></mask>
+  </defs>
+  <g mask="url(#zone)">
+    <ellipse cx="151" cy="85" rx="153" ry="116" fill="url(#glow)"/>
+    <path fill="url(#grid)" d="M0 0H224V142H0z"/>
+    <g stroke="#a7efdb" stroke-opacity=".25">
+      <circle cx="134" cy="86" r="27"/>
+      <circle cx="134" cy="86" r="44"/>
+      <circle cx="134" cy="86" r="61"/>
+      <circle cx="134" cy="86" r="78"/>
+      <path d="M68 86h10m112 0h10M134 20v10m0 112v-7"/>
+    </g>
+    <path d="M12 115L78 90l3-40 53 36 41-29 57 34" stroke="#cdf7eb" stroke-width="1.7" stroke-dasharray="5 4" stroke-linejoin="round"/>
+    <g stroke="#b7f2e1" fill="#085e5a" stroke-width="2">
+      <circle cx="78" cy="90" r="3"/><circle cx="81" cy="50" r="3"/><circle cx="175" cy="57" r="3"/>
+    </g>
+    <circle cx="134" cy="86" r="20" fill="#80e8cf" opacity=".21"/>
+    <path d="M146 75l-7 23-5-10-12-3z" fill="#ddfff8" stroke="#ddfff8" stroke-linejoin="round" stroke-width="2"/>
+    <path d="M145 76l-10 12 4 8z" fill="#89dfd1"/>
+  </g>
+</svg>

@@ -234,7 +234,8 @@ test.describe('收藏与对比', () => {
     psql(`INSERT INTO favorite_item (account_id, target_type, target_id, title, favorited_at)
       SELECT id, 'CONTENT', '${goneContent}', '异城或已下线案例', now() - interval '1 minute'
       FROM identity_user WHERE login_name = '${BUYER}';`)
-    await page.goto('/#/pages/mine/favorites?group=CONTENT')
+    // Reopen the page to read the inserted row and apply the group in onLoad.
+    await page.goto('/?n=gone-content#/pages/mine/favorites?group=CONTENT')
     const unavailableArticle = page.getByTestId(`favorite-${goneContent}`)
     await expect(unavailableArticle).toHaveAttribute('data-available', 'false')
     await expect(unavailableArticle).toContainText('暂不可看')
@@ -251,7 +252,7 @@ test.describe('收藏与对比', () => {
     await compareCheckOf(page, KIT).click()
     // One pick is not enough for the pill; the card stays where it is.
     await expect(page.getByTestId('mall-compare-bar')).toHaveCount(0)
-    await expect(page).toHaveURL(/pages\/home\/index/)
+    await expect(page).toHaveURL(/pages\/mall\/index\?category=ROBOT/)
     await compareCheckOf(page, ARM).click()
     await expect(page.getByTestId('mall-compare-bar')).toContainText('已选 2 件对比')
     await expect(page.getByTestId('mall-compare-bar')).toContainText('最多 3 件')

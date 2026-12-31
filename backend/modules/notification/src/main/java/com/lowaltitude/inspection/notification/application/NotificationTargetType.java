@@ -24,5 +24,6 @@ public enum NotificationTargetType {
     /** 一条活动候补（S5-3）：id 是候补，页面再读候补和转正后的付款。 */
     ACTIVITY_WAITLIST,
     PILOT_TASK,
-    RENTAL_ORDER
+    RENTAL_ORDER,
+    CONTEST_ENTRY
 }

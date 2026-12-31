@@ -126,6 +126,8 @@ function handleChange(event: Event): void {
   currentIndex.value = current ?? 0
 }
 
+watch(() => props.slides[0]?.id, () => { currentIndex.value = 0 })
+
 watch(() => props.slides.length, (slideCount) => {
   if (currentIndex.value >= slideCount) currentIndex.value = 0
 })
@@ -154,6 +156,7 @@ watch(() => props.slides.length, (slideCount) => {
         <button
           :class="[
             'home-carousel__slide promotion-banner',
+            { 'promotion-banner--first': slide.pinned },
             `promotion-banner--${slide.layout.toLowerCase()}`,
             `promotion-banner--${slide.tone.toLowerCase()}`,
           ]"
@@ -186,15 +189,23 @@ watch(() => props.slides.length, (slideCount) => {
         </button>
       </swiper-item>
     </swiper>
+    <view v-if="hasSeveralSlides" class="position" :class="{ legacy: slides[currentIndex]?.layout === 'LEGACY' }" aria-hidden="true">
+      <view v-for="(slide, index) in slides" :key="slide.id" :class="{ current: currentIndex === index }" />
+    </view>
   </view>
 </template>
 
 <style src="../../../../../packages/home-carousel/banner.css"></style>
 
 <style scoped>
+.position { position: absolute; inset: auto 0 11px; display: flex; justify-content: center; gap: 4px; pointer-events: none; }
+.position.legacy { justify-content: flex-end; padding-right: 20px; }
+.position view { width: 4px; height: 4px; border-radius: 3px; background: #ffffff80; }
+.position .current { width: 15px; background: white; }
 .home-carousel {
   overflow: hidden;
-  border-radius: 22px;
+  position: relative;
+  border-radius: 18px;
   background: #edf4ff;
   box-shadow: 0 7px 22px rgba(48, 74, 117, 0.07);
 }
@@ -205,7 +216,7 @@ button::after {
 }
 
 .home-carousel__swiper {
-  height: clamp(188px, 52vw, 228px);
+  height: clamp(178px, 49vw, 228px);
 }
 
 </style>

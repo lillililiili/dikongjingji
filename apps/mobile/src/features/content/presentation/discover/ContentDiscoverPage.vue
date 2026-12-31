@@ -11,6 +11,9 @@ import {
   AUTHOR_AVATAR_COLORS,
   CONTENT_KIND_LABELS,
   DISCOVER_CHANNEL_LABELS,
+  NEWS_CATEGORIES,
+  type NewsCategory,
+  newsLabel,
   DISCOVER_CHANNEL_NOTES,
   DISCOVER_EMPTY_TEXT,
   articleCoverTone,
@@ -26,8 +29,10 @@ import {
   type DiscoverFeedLoader,
   type DiscoverFeedState,
 } from '../../application/discover-feed'
+import { formatVideoCount } from '../../application/video-view'
 import { channelStartVideo } from '../../application/discover-video-entry'
 import { contentVideoApi } from '../../data/content-video-api-client'
+import { visibleCards } from '../../data/social-api'
 import { contentApi } from '../../data/content-api-client'
 import {
   DISCOVER_CHANNELS,
@@ -48,8 +53,11 @@ const emit = defineEmits<{
 }>()
 
 const currentCityStore = useCurrentCityStore()
-const channel = ref<DiscoverChannel>('RECOMMEND')
+const props = defineProps<{ initialChannel?: DiscoverChannel }>()
+const channel = ref<DiscoverChannel>(props.initialChannel ?? 'RECOMMEND')
 const tabs = DISCOVER_CHANNELS
+const newsCategory = ref<NewsCategory>()
+const sections = [{ code: undefined, label: '全部' }, ...NEWS_CATEGORIES]
 const feeds = reactive<Record<DiscoverChannel, DiscoverFeedState>>({
   RECOMMEND: emptyDiscoverFeed('RECOMMEND', ''),
   VIDEO: emptyDiscoverFeed('VIDEO', ''),
@@ -63,7 +71,7 @@ const cityLabel = computed(() => shortCityName(currentCityStore.currentCity?.nam
 
 function createChannelLoader(target: DiscoverChannel): DiscoverFeedLoader {
   return createDiscoverFeedLoader({
-    source: createDiscoverFeedSource({ content: contentApi }),
+    source: createDiscoverFeedSource({ content: contentApi, visible: visibleCards, newsCategory: () => newsCategory.value }),
     getState: () => feeds[target],
     setState: (state) => {
       if (state.cityCode && cityCode.value && state.cityCode !== cityCode.value) return
@@ -103,6 +111,15 @@ function reload(): void {
   if (!cityCode.value) return
   const active = channel.value
   void loaders[active].reload(active, cityCode.value, false)
+}
+
+function chooseCategory(next?: NewsCategory): void {
+  if (channel.value !== 'KNOWLEDGE' || newsCategory.value === next) return
+  newsCategory.value = next
+  scrollPositions.set('KNOWLEDGE', 0)
+  currentScrollTop = 0
+  uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+  reload()
 }
 
 function tabLabel(code: DiscoverChannel): string {
@@ -188,12 +205,21 @@ function setScrollTop(scrollTop: number): void {
 }
 
 /** On show: refreshes silently on return in the same city, or reloads when the city changed. */
-function refresh(): void {
+function refresh(target?: DiscoverChannel): void {
   pageActive = true
+  if (target === 'KNOWLEDGE' && newsCategory.value) {
+    newsCategory.value = undefined
+    feeds.KNOWLEDGE = emptyDiscoverFeed('KNOWLEDGE', '')
+  }
+  if (target && target !== channel.value) {
+    void selectChannel(target)
+    return
+  }
   if (!cityCode.value) return
   const active = channel.value
   const current = feeds[active]
   if (current.cityCode !== cityCode.value) {
+    newsCategory.value = undefined
     scrollPositions.clear()
     currentScrollTop = 0
     resetOtherChannels(cityCode.value)
@@ -316,9 +342,18 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
           <view class="discover__plus"><LineIcon name="plus" :size="20" color="#fff" :stroke-width="2.4" /></view>
         </button>
       </view>
+      <view v-if="channel === 'KNOWLEDGE'" class="sections" role="group" aria-label="资讯分类">
+        <button
+          v-for="item in sections" :key="item.label"
+          :data-testid="`news-category-${item.code ?? 'ALL'}`"
+          :class="{ selected: newsCategory === item.code }"
+          :aria-pressed="newsCategory === item.code"
+          @click="chooseCategory(item.code)"
+        ><text>{{ item.label }}</text></button>
+      </view>
     </view>
 
-    <view class="discover__body">
+    <view class="discover__body" :class="{ news: channel === 'KNOWLEDGE' }">
       <view v-if="view === 'no-city'" class="discover__state" data-testid="discover-no-city">
         <LineIcon name="pin" :size="36" color="#b5bac1" />
         <text class="discover__state-title">先选择城市</text>
@@ -336,6 +371,18 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
         <button class="discover__state-action" data-testid="discover-retry" @click="reload">重新加载</button>
       </view>
 
+      <view v-else-if="view === 'empty' && feed.hasMore" class="discover__state">
+        <text class="discover__state-title">本页没有可见内容</text>
+        <button class="discover__state-action" :disabled="feed.loadingMore" @click="loadMore">
+          {{ feed.loadingMore ? '加载中…' : feed.loadMoreFailed ? '重新加载' : '查看更多' }}
+        </button>
+      </view>
+
+      <view v-else-if="view === 'empty' && channel === 'KNOWLEDGE' && newsCategory" class="discover__state" data-testid="discover-empty">
+        <text class="discover__state-title">暂时没有这类资讯</text>
+        <button class="discover__state-action" @click="chooseCategory()">查看全部资讯</button>
+      </view>
+
       <view v-else-if="view === 'empty'" class="discover__state" data-testid="discover-empty">
         <view class="discover__empty-icon">
           <LineIcon :name="channel === 'VIDEO' ? 'play' : 'doc'" :size="32" color="#e96112" />
@@ -346,7 +393,7 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
           <LineIcon name="plus" :size="20" color="#fff" :stroke-width="2.2" />
           <text>发布视频</text>
         </button>
-        <button v-else-if="channel === 'KNOWLEDGE'" class="discover__primary" @click="publish('KNOWLEDGE')">写知识</button>
+        <button v-else-if="channel === 'KNOWLEDGE'" class="discover__primary" @click="publish('KNOWLEDGE')">资讯投稿</button>
         <button v-else class="discover__primary" @click="shareNew">发布内容</button>
         <button v-if="canRecommend" class="discover__secondary" @click="pickChannel('RECOMMEND')">看看推荐 ›</button>
         <button v-else class="discover__secondary" @click="selectCity">切换城市 ›</button>
@@ -397,12 +444,12 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
             :data-testid="`discover-article-${article.articleId}`"
             @click="openArticle(article)"
           >
-            <view class="discover__row-thumb">
+            <view v-if="articleImage(article)" class="discover__row-thumb">
               <ContentThumb
                 :image="articleImage(article)"
                 :tone="articleCoverTone(article)"
-                :tag="channel === 'KNOWLEDGE' && index === 0 && article.coverImage && feed.entries.length > 1
-                  ? '精选知识' : CONTENT_KIND_LABELS[article.kind]"
+                :tag="article.newsCategory ? newsLabel(article.newsCategory)
+                  : index === 0 && article.coverImage && feed.entries.length > 1 ? '精选资讯' : CONTENT_KIND_LABELS[article.kind]"
               />
             </view>
             <view class="discover__row-copy">
@@ -413,6 +460,7 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
                 <text v-if="article.sponsored" class="discover__ad" data-testid="content-sponsored">广告</text>
                 <text v-if="article.sample" class="discover__sample" data-testid="content-sample">示例</text>
                 <text class="discover__row-date">{{ formatContentDay(article.publishedAt) }}</text>
+                <text v-if="article.likeCount" class="discover__likes">{{ formatVideoCount(article.likeCount) }} 赞</text>
               </view>
             </view>
           </button>
@@ -425,7 +473,7 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
         <view v-else-if="!feed.hasMore && feed.entries.length > 1" class="discover__more" data-testid="discover-no-more">没有更多内容了</view>
         <button v-if="single" class="discover__invite" @click="publish(channel === 'VIDEO' ? 'VIDEO' : 'KNOWLEDGE')">
           <text>分享你的使用经验，帮更多人了解无人机和机器人。</text>
-          <text>{{ channel === 'VIDEO' ? '发布视频' : '写知识' }} ›</text>
+          <text>{{ channel === 'VIDEO' ? '发布视频' : '资讯投稿' }} ›</text>
         </button>
         <text v-if="channel === 'KNOWLEDGE'" class="discover__note">{{ DISCOVER_CHANNEL_NOTES.KNOWLEDGE }}</text>
       </template>
@@ -442,7 +490,7 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
           <LineIcon name="play" color="#ed620a" :size="22" />发布视频<text>›</text>
         </button>
         <button data-testid="publish-knowledge" @click="publish('KNOWLEDGE')">
-          <LineIcon name="edit" color="#ed620a" :size="22" />写知识<text>›</text>
+          <LineIcon name="edit" color="#ed620a" :size="22" />资讯投稿<text>›</text>
         </button>
         <button data-testid="publish-mine" @click="publish('MINE')">
           <LineIcon d="M4 5h16v15H4zM8 3v4M16 3v4M8 11h8M8 15h5" :size="22" />我的发布<text>›</text>
@@ -468,6 +516,8 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
 </template>
 
 <style scoped>
+.discover[data-channel="KNOWLEDGE"] { background: #fff; }
+
 .discover {
   min-height: 100vh;
   padding-bottom: var(--app-root-tabbar-content-offset);
@@ -641,7 +691,6 @@ button::after {
 
 .discover__card-cover {
   display: flex;
-  min-height: 120px;
 }
 
 .discover__card-cover--image {
@@ -702,20 +751,57 @@ button::after {
   white-space: nowrap;
 }
 
+.sections {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 16px 6px;
+}
+
+.sections button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex: 1;
+  min-height: 44px;
+  font-size: 14px;
+  color: #535765;
+}
+
+.sections button text {
+  flex: 1;
+  line-height: 32px;
+  text-align: center;
+  border-radius: 8px;
+  background: #f5f6f7;
+}
+
+.sections button.selected text {
+  background: #fff1e6;
+  color: #b34400;
+  font-weight: 650;
+}
+
+.discover__body.news {
+  padding: 4px 16px 28px;
+  gap: 0;
+}
+
 .discover__row {
   display: flex;
   flex-direction: row-reverse;
   gap: 12px;
-  padding: 10px;
-  border-radius: 12px;
+  padding: 17px 0;
+  border-bottom: 1px solid #edf0f4;
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(25, 39, 56, 0.04);
 }
 
 .discover__row-thumb {
   flex-shrink: 0;
-  width: 104px;
-  height: 78px;
+  width: 31%;
+  height: auto;
+  aspect-ratio: 1.35;
+  align-self: center;
   overflow: hidden;
   border-radius: 10px;
 }
@@ -731,9 +817,9 @@ button::after {
 .discover__row-title {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
-  line-height: 21px;
+  line-height: 24px;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -759,7 +845,23 @@ button::after {
   white-space: nowrap;
 }
 
+.discover__row:not(.discover__row--lead) .discover__avatar,
+.discover__row:not(.discover__row--lead) :deep(.content-thumb__tag) {
+  display: none;
+}
+
+.discover__likes {
+  flex: none;
+  font-size: 11px;
+  color: #627187;
+}
+
 .discover__row--lead {
+  position: relative;
+  width: 100%;
+  margin-bottom: 4px;
+  border: 0;
+  border-radius: 13px;
   flex-direction: column;
   gap: 0;
   padding: 0;
@@ -768,17 +870,43 @@ button::after {
 .discover__row--lead .discover__row-thumb {
   width: 100%;
   height: auto;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 1.65;
   border-radius: 0;
 }
+
 .discover__row--lead .discover__row-copy {
-  padding: 12px;
-  gap: 9px;
+  position: absolute;
+  right: 0;
+  left: 0;
+  bottom: 0;
+  padding: 48px 16px 15px;
+  background: linear-gradient(transparent, rgba(9, 15, 22, 0.86));
+  color: #fff;
+  gap: 5px;
 }
+
 .discover__row--lead .discover__row-title {
-  font-size: 18px;
-  line-height: 25px;
+  font-size: 20px;
+  line-height: 28px;
   font-weight: 700;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.discover__row--lead .discover__row-sub text { color: #fff; }
+.discover__row--lead :deep(.content-thumb__tag) {
+  left: 14px;
+  top: 14px;
+  background: rgba(13, 17, 22, 0.58);
+  font-size: 12px;
+  line-height: 23px;
+  height: 23px;
+}
+
+@media (max-width: 360px) {
+  .sections { padding: 0 10px 6px; gap: 4px; }
+  .discover__row:not(.discover__row--lead) .discover__row-date { display: none; }
+  .discover__row--lead .discover__row-copy { padding: 34px 12px 12px; }
+  .discover__row--lead .discover__row-title { font-size: 18px; line-height: 25px; }
 }
 
 .discover__card-date,

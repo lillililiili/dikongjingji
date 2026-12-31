@@ -101,7 +101,7 @@ class ContentOpenApiContractTest {
     void contractIsVersionTwoAndEveryRouteSaysWhoMayCallIt() {
         Map<String, Object> root = root();
 
-        assertThat(map(root.get("info")).get("version")).isEqualTo("2.4.0");
+        assertThat(map(root.get("info")).get("version")).isEqualTo("2.5.0");
         assertThat(root).doesNotContainKey("security");
         assertThat(map(map(map(root.get("components")).get("securitySchemes")).get("bearerAuth")))
                 .containsEntry("type", "http").containsEntry("scheme", "bearer");
@@ -264,7 +264,7 @@ class ContentOpenApiContractTest {
             Map<String, Object> parameter = resolve(map(entry));
             relatedParameters.put((String) parameter.get("name"), parameter);
         }
-        assertThat(relatedParameters.keySet()).containsExactly("refType", "refId", "cityCode", "limit");
+        assertThat(relatedParameters.keySet()).containsExactly("refType", "refId", "cityCode", "limit", "includeVideos");
         assertThat(map(relatedParameters.get("refType").get("schema")).get("$ref"))
                 .isEqualTo(SCHEMA_PREFIX + "ContentRefType");
         assertThat(map(relatedParameters.get("refId").get("schema"))).containsEntry("format", "uuid");

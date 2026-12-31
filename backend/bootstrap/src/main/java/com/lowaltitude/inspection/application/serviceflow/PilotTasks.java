@@ -28,7 +28,7 @@ class PilotTasks {
              JOIN inspection_reservation r ON r.id=o.reservation_id LEFT JOIN platform_city c ON c.city_code=r.city_code
              """;
     // The catalog may change after the customer confirms the order. All visits use its saved eligibility.
-    private static final String ELIGIBLE =
+    static final String ELIGIBLE =
             """
              o.provider_id=? AND o.pilot_dispatch_eligible AND o.status NOT IN ('AWAITING_PAYMENT','CANCELLED')
              AND (o.payment_mode='NONE' OR (o.payment_mode='NODES' AND EXISTS
@@ -106,8 +106,6 @@ class PilotTasks {
     record Event(String eventCode, String message, Instant occurredAt) {}
 
     record Binding(UUID visitId, UUID pilotId, String pilotName, boolean certified, int version) {}
-
-    record Reminder(UUID id, String title, String body, Instant occurredAt, UUID visitId, String source) {}
 
     record Progress(OrderProgressCode eventCode, String message, String deviceName) {}
 
@@ -372,36 +370,6 @@ class PilotTasks {
                 version,
                 new AppendProgressCommand(input.eventCode(), clock.instant(), input.message()),
                 requestId);
-    }
-
-    @Transactional
-    public List<Reminder> reminders(CurrentSubject actor) {
-        accounts.lockActive(actor);
-        return db.query(
-                """
-                SELECT m.id,m.title,m.body,m.occurred_at,CASE WHEN left(m.event_code,12)='PRO_SERVICE_' THEN
-                  CASE WHEN EXISTS (SELECT 1 FROM service_order_flight_task f JOIN service_order so ON so.id=f.order_id
-                      WHERE f.id=m.target_id AND so.provider_id=? AND so.flight_eligible AND f.pilot_id=m.recipient_id
-                        AND so.status NOT IN ('CANCELLED','TERMINATED') AND f.status<>'CANCELLED') THEN m.target_id END
-                  WHEN EXISTS (
-                    SELECT 1 FROM inspection_service_visit v JOIN inspection_service_order o ON o.id=v.service_order_id
-                    WHERE v.id=m.target_id AND v.pilot_id=m.recipient_id AND
-                """ + ELIGIBLE + """
-                    ) THEN m.target_id END target_id,
-                    CASE WHEN left(m.event_code,12)='PRO_SERVICE_' THEN 'PRO_SERVICE' ELSE 'INSPECTION' END source
-                    FROM notification_message m WHERE m.recipient_id=?
-                      AND m.category='PILOT_TASK' AND m.status='ACTIVE' ORDER BY m.occurred_at DESC,m.id DESC LIMIT 100
-                """,
-                (rs, n) ->
-                        new Reminder(
-                                rs.getObject(1, UUID.class),
-                                rs.getString(2),
-                                rs.getString(3),
-                                rs.getTimestamp(4).toInstant(),
-                                rs.getObject(5, UUID.class),rs.getString(6)),
-                actor.organizationId(),
-                actor.organizationId(),
-                actor.subjectId());
     }
 
     private Row forRead(CurrentSubject actor, UUID id) {

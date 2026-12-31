@@ -49,8 +49,9 @@ import {
 import { contentLinkedApis } from '../../data/content-linked-apis'
 import type { ContentVideoApi } from '../../data/content-video-api'
 import type { ContentVideo, ContentVideoFeed } from '../../domain/content'
-import { buildContentVideoUrl, videoAuthorHome } from '../../navigation/content-routes'
+import { buildContentVideoUrl, buildPersonalAuthorUrl, videoAuthorHome } from '../../navigation/content-routes'
 import { buildDiscoverSearchUrl } from '../../../search/navigation/search-routes'
+import PersonalFollow from '../shared/PersonalFollow.vue'
 import AuthorAvatar from '../shared/AuthorAvatar.vue'
 import type { InlineCommand } from './android-feed-video'
 import VideoCommentSheet from './VideoCommentSheet.vue'
@@ -609,6 +610,10 @@ const seekController = createVideoSeekController({
 function openAuthor(): void {
   const video = current.value
   if (!video) return
+  if (video.author.kind === 'USER') {
+    emit('open', buildPersonalAuthorUrl(video.videoId, props.cityCode))
+    return
+  }
   const home = videoAuthorHome(video, props.cityCode)
   if (home.kind === 'PAGE') emit('open', home.url)
   else if (home.kind === 'NOTICE') notify(home.message)
@@ -930,8 +935,10 @@ export default renderer
           >
             <AuthorAvatar class="feed__author-avatar" :author="current.author" />
           </button>
+          <PersonalFollow v-if="current.author.kind === 'USER'" floating video
+            :target="{ articleId: current.videoId, cityCode }" />
           <button
-            v-if="canFollow"
+            v-else-if="canFollow"
             class="feed__follow"
             :style="{ background: current.followingAuthor ? '#159a70' : '#ff2d55' }"
             :aria-label="`${current.followingAuthor ? '已关注' : '关注'} ${current.author.name}`"

@@ -24,6 +24,7 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Articl
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.AuthorDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.BlockItemDraft;
+import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.NewsSettings;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.Operator;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsArticleView;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsBlockImageView;
@@ -31,6 +32,7 @@ import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.OpsVid
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.RefDraft;
 import com.lowaltitude.inspection.content.application.ops.ContentOpsViews.VideoDraft;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentMapper;
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentNewsMapper;
 import com.lowaltitude.inspection.content.infrastructure.persistence.ContentOpsMapper;
 import com.lowaltitude.inspection.ops.common.OpsChangeView;
 import com.lowaltitude.inspection.ops.common.OpsException;
@@ -58,13 +60,37 @@ class ContentOpsServiceTest {
             ROBOT, new ContentOpsPorts.Organization(ROBOT, "示例机器人商家", "PROVIDER"),
             CUSTOMER, new ContentOpsPorts.Organization(CUSTOMER, "示例企业客户", "CUSTOMER")));
     private final java.util.Set<UUID> deletedTargets = new java.util.HashSet<>();
-    private final ContentOpsService service = new ContentOpsService(store, store,
+    private final ContentNewsMapper news = org.mockito.Mockito.mock(ContentNewsMapper.class);
+    private final ContentOpsService service = new ContentOpsService(store, store, news,
             id -> Optional.ofNullable(organizations.get(id)),
             code -> Map.of(DONGYING, "东营市", "370100", "济南市").containsKey(code)
                     ? Optional.of("城市") : Optional.empty(),
             (type, id) -> !deletedTargets.contains(id), Clock.fixed(NOW, ZoneOffset.UTC));
 
     // ---- 图文 ----
+
+    @Test
+    void aHeadlineMustBeNonCommercialAndTheArticleAvailableAtPublication() {
+        NewsSettings placement = new NewsSettings("TECHNOLOGY", "编辑部", true, NOW_UTC.plusDays(1));
+        UUID article = service.createArticle(caseDraft(COVER, COVER), OPERATOR).articleId();
+        org.mockito.Mockito.when(news.settings(article)).thenReturn(placement);
+        invalid(() -> service.publishArticle(article, 0, placement.expiresAt(), OPERATOR));
+        invalid(() -> service.updateArticle(article, new ArticleDraft("KNOWLEDGE", "平台技术资料",
+                new AuthorDraft("MERCHANT", ROBOT, null), DONGYING, COVER, false, List.of(paragraph()), List.of()),
+                0, OPERATOR));
+        assertThat(service.publishArticle(article, 0, NOW_UTC.plusHours(1), OPERATOR).status())
+                .isEqualTo(OpsContentStatus.PUBLISHED);
+    }
+
+    @Test
+    void ordinaryEditorCannotRepublishOrRewriteGrantBoundArticles() {
+        UUID id = service.createArticle(caseDraft(null, null), OPERATOR).articleId();
+        org.mockito.Mockito.when(news.selectionManaged(id)).thenReturn(true);
+        assertThat(rejected(() -> service.updateArticle(id, caseDraft(null, null), 0, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.SELECTION_MANAGED);
+        assertThat(rejected(() -> service.publishArticle(id, 0, null, OPERATOR)).error())
+                .isEqualTo(ContentOpsError.SELECTION_MANAGED);
+    }
 
     @Test
     void removingADraftChecksTheVersionAndRecordsTheOperator() {

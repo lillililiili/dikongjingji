@@ -183,8 +183,13 @@ public final class TradeViews {
     public record SubmitResult(TradeOrderView order, boolean created) {
     }
 
-    /** 发起支付的结果：App 拿 appCall 调起微信。expiresAt 是预支付有效期和订单付款截止时间里较早的那个。 */
-    public record PaymentLaunchView(UUID paymentId, String channel, Instant expiresAt, WechatAppCallView appCall) {
+    /** 发起支付的结果：App 拿 appCall 调起微信，小程序拿 jsapiCall 调起 wx.requestPayment。expiresAt 是预支付有效期和订单付款截止时间里较早的那个。 */
+    public record PaymentLaunchView(UUID paymentId, String channel, Instant expiresAt, WechatAppCallView appCall,
+                                    WechatJsapiCallView jsapiCall) {
+
+        public PaymentLaunchView(UUID paymentId, String channel, Instant expiresAt, WechatAppCallView appCall) {
+            this(paymentId, channel, expiresAt, appCall, null);
+        }
     }
 
     /** 某一天的对账结果（E06）。 */
@@ -203,6 +208,10 @@ public final class TradeViews {
 
     public record WechatAppCallView(String appId, String partnerId, String prepayId, String packageValue,
                                     String nonceStr, String timeStamp, String sign) {
+    }
+
+    public record WechatJsapiCallView(String timeStamp, String nonceStr, String packageValue, String signType,
+                                      String paySign) {
     }
 
     /**

@@ -56,7 +56,8 @@ async function ownHallCard(page: Page, id: string) {
     const more = content.getByRole('button', { name: '加载更多' })
     await expect(more, '测试任务应在大厅').toBeVisible()
     const count = await content.locator('.ticket').count()
-    await more.click()
+    // Keyboard activation avoids a pointer click racing onReachBottom after a programmatic scroll.
+    await more.press('Enter')
     await expect.poll(() => content.locator('.ticket').count()).toBeGreaterThan(count)
   }
   return card
@@ -309,7 +310,7 @@ test('我的任务的加载失败、分页重试、分页去重和切换时过�
   first = false
   await content.getByRole('button', { name: '重新加载' }).click()
   await expect(content.locator('.ticket')).toHaveCount(20)
-  await content.getByRole('button', { name: '加载更多' }).click()
+  await content.getByRole('button', { name: '加载更多' }).press('Enter')
   await expect(content.getByRole('button', { name: '重新加载' })).toBeVisible()
   await expect(content.locator('.ticket')).toHaveCount(20)
   second = false
@@ -399,4 +400,34 @@ test('已登录手机视口的长名称、任务筛选、底部操作栏和账�
     await page.goBack()
     await expect(content.getByRole('button', { name: '修改密码' })).toBeVisible()
   }
+})
+
+test('我的任务可直达开工和进度表单，旧快捷链接按实时状态降级', async ({ page, request }, info) => {
+  const { visit, address } = await setup(page, request)
+  const content = current(page)
+  await page.setViewportSize({ width: 320, height: 720 })
+  await expect(content.locator('.ticket').first()).toBeVisible()
+  await page.screenshot({ path: info.outputPath('pilot-hall-320.png') })
+  const card = await ownHallCard(page, visit.id)
+  await card.getByRole('button', { name: '抢单' }).click()
+  await expect(content.getByRole('button', { name: '开工', exact: true })).toBeVisible()
+  await page.goBack()
+  await mineTab(page).click()
+  await content.getByRole('button', { name: '开工确认' }).click()
+  await expect(content.getByText(address, { exact: true })).toBeVisible()
+  await expect(content.locator('.step.active')).toHaveText('待开工')
+  await expect(content.getByRole('button', { name: '确认开工' })).toHaveAttribute('disabled', /.*/)
+  await content.locator('#equipment input').fill('验收专用无人机')
+  await content.getByText('我已到达作业现场并核对设备').click()
+  await content.getByRole('button', { name: '确认开工' }).click()
+  await expect(content.locator('.step.active')).toHaveText('进行中')
+  await page.goBack()
+  await content.getByRole('button', { name: '进行中', exact: true }).click()
+  await expect(content.getByRole('button', { name: '查看作业进度' })).toBeVisible()
+  await content.getByRole('button', { name: '记录进度' }).click()
+  await expect(content.locator('textarea')).toBeVisible()
+  await page.goto(web + '/#/pages/detail?id=' + visit.id + '&form=start')
+  await expect(content.getByText('任务安排已更新，请核对当前状态。')).toBeVisible()
+  await expect(content.locator('#equipment input')).toHaveCount(0)
+  await expect(content.getByRole('button', { name: '记录进度' })).toBeVisible()
 })

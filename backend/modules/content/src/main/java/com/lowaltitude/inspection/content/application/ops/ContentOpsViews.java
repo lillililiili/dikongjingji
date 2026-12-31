@@ -52,6 +52,7 @@ public final class ContentOpsViews {
             boolean sample,
             OpsContentStatus status,
             OffsetDateTime publishedAt,
+            NewsSettings news,
             List<OpsBlockView> blocks,
             List<OpsRefView> refs,
             List<String> publishMissing,
@@ -129,7 +130,15 @@ public final class ContentOpsViews {
     }
 
     public record ArticleDraft(String kind, String title, AuthorDraft author, String cityCode, String coverUrl,
-                               Boolean sample, List<BlockDraft> blocks, List<RefDraft> refs) {
+                               Boolean sample, List<BlockDraft> blocks, List<RefDraft> refs, NewsSettings news) {
+        public ArticleDraft(String kind, String title, AuthorDraft author, String cityCode, String coverUrl,
+                            Boolean sample, List<BlockDraft> blocks, List<RefDraft> refs) {
+            this(kind, title, author, cityCode, coverUrl, sample, blocks, refs, null);
+        }
+    }
+
+    /** 一组字段同时保存。旧工作台不提交 news 时，保留现有设置。 */
+    public record NewsSettings(String category, String source, boolean headline, OffsetDateTime expiresAt) {
     }
 
     public record VideoDraft(String title, AuthorDraft author, String cityCode, String coverUrl, Boolean sample,

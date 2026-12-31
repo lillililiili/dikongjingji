@@ -35,7 +35,7 @@ const layout = useLayoutStore()
               <i class="style-card__aside" />
               <i class="style-card__top" />
             </span>
-            <span class="style-card__label">若依经典暗色</span>
+            <span class="style-card__label">深海蓝侧栏</span>
           </button>
 
           <button
@@ -47,7 +47,7 @@ const layout = useLayoutStore()
               <i class="style-card__aside" />
               <i class="style-card__top" />
             </span>
-            <span class="style-card__label">清爽极简浅色</span>
+            <span class="style-card__label">浅色侧栏</span>
           </button>
         </div>
       </section>
@@ -161,7 +161,7 @@ const layout = useLayoutStore()
 }
 
 .style-card__preview--dark .style-card__aside {
-  background: #001529;
+  background: var(--ruoyi-sidebar-dark-bg);
 }
 
 .style-card__preview--light .style-card__aside {

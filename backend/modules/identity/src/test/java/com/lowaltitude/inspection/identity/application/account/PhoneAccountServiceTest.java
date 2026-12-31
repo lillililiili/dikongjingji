@@ -165,4 +165,37 @@ class PhoneAccountServiceTest {
         assertThatThrownBy(() -> service.sendAccountCode(USER, "LOGIN", null))
                 .extracting(e -> ((AccountException) e).error()).isEqualTo(Error.INVALID);
     }
+
+    @Test
+    void verifiedPhoneLogsInExistingActiveAccountWithoutSmsCode() {
+        when(mapper.findUserByMobile("13900001111")).thenReturn(user("ACTIVE", "13900001111"));
+
+        PhoneAccountService.PhoneLogin login = service.loginVerifiedPhone("13900001111");
+
+        assertThat(login).isEqualTo(new PhoneAccountService.PhoneLogin(USER, false));
+        verify(codes, never()).verify(anyString(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void verifiedPhoneRegistersNewPersonalCustomer() {
+        UUID organization = UUID.randomUUID();
+        when(mapper.insertPhoneUser(startsWith("p-"), eq("用户1111"), eq("13900001111"), startsWith("PERSONAL-"),
+                eq("个人客户 139****1111"), any())).thenReturn(new AccountMapper.PersonalRegistration(USER, organization));
+
+        PhoneAccountService.PhoneLogin login = service.loginVerifiedPhone("13900001111");
+
+        assertThat(login).isEqualTo(new PhoneAccountService.PhoneLogin(USER, true));
+        verify(mapper).insertOrganizationMember(eq(organization), eq(USER), any());
+        verify(mapper).grantCustomerRole(USER);
+    }
+
+    @Test
+    void verifiedPhoneRejectsInactiveAccountAndInvalidNumber() {
+        when(mapper.findUserByMobile("13900001111")).thenReturn(user("DISABLED", "13900001111"));
+
+        assertThatThrownBy(() -> service.loginVerifiedPhone("13900001111"))
+                .extracting(e -> ((AccountException) e).error()).isEqualTo(Error.UNAUTHORIZED);
+        assertThatThrownBy(() -> service.loginVerifiedPhone("12345"))
+                .extracting(e -> ((AccountException) e).error()).isEqualTo(Error.INVALID);
+    }
 }

@@ -503,7 +503,8 @@ describe('inspection login route and recovery', () => {
 
     expect(routes.isRootTabReturnUrl('/pages/home/index')).toBe(true)
     expect(routes.isRootTabReturnUrl('/pages/mine/index')).toBe(true)
-    expect(routes.isRootTabReturnUrl('/pages/message/index')).toBe(true)
+    expect(routes.isRootTabReturnUrl('/pages/message/index')).toBe(false)
+    expect(routes.isRootTabReturnUrl('/pages/shop/index')).toBe(true)
     expect(routes.isRootTabReturnUrl('/pages/cart/index')).toBe(true)
     expect(routes.isRootTabReturnUrl('/pages/mine/inspection-orders?stage=ALL')).toBe(false)
     expect(loginPageSource).toContain('isRootTabReturnUrl(target)')

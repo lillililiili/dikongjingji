@@ -9,7 +9,7 @@ const password = process.env.DEV_OPERATOR_PASSWORD
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jOZkAAAAASUVORK5CYII=', 'base64')
 type Headers = { Authorization: string }
 type Option = { id: string; name: string; imageUrl: string | null; detail: string }
-type Feed = { items: { id: string; title: string; targetId: string; layout: string }[]; nextChangeAt: string | null; serverTime: string }
+type Feed = { items: { id: string; title: string; targetId: string; layout: string; pinned?: boolean }[]; nextChangeAt: string | null; serverTime: string }
 
 test.use({ trace: 'off', reducedMotion: 'reduce', viewport: { width: 1440, height: 1000 } })
 test.beforeEach(() => test.skip(process.env.E2E_CAROUSEL_TEST !== '1' || !password, '需启用独立轮播测试库及运营账号'))
@@ -87,7 +87,7 @@ test('运营选真实询价商品发布，游客点击、保存草稿、版本�
     await expect.poll(() => page.locator('.preview-screen').evaluate(e => (e as HTMLElement).offsetWidth)).toBe(width)
     await expect(page.locator('.preview-screen .promotion-banner__title')).toHaveText(name)
   }
-  const link = page.getByRole('link', { name: '试点跳转' })
+  const link = page.getByRole('link', { name: '查看跳转页面' })
   await expect(link).toHaveAttribute('href', new RegExp(productId))
   const written = page.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/ops/home/promotions/' + CITY && r.request().method() === 'POST')
   await page.getByRole('button', { name: '立即发布' }).click()
@@ -282,4 +282,133 @@ test('筹备城市能推广全国商城，工作台对本地服务给出明确�
   } finally {
     expect((await request.delete(path, { headers, params: { version: row.version } })).status()).toBe(204)
   }
+})
+
+// 按手机画布坐标核对，忽略桌面弹窗的位置和字体抗锯齿差异。
+function phoneLayout(root: Element) {
+  const origin = root.getBoundingClientRect()
+  return ['.home-header__city-name', '.home-header__channel', '.home-header__search', '.home-header__scan',
+    '.promotion-banner--first', '.promotion-banner--first .promotion-banner__title',
+    '.promotion-banner--first .promotion-banner__action'].map(selector => {
+    const rect = root.querySelector(selector)!.getBoundingClientRect()
+    return [rect.x - origin.x, rect.y - origin.y, rect.width, rect.height].map(Math.round)
+  })
+}
+
+test('轮播排期从旧入口打开，置顶、预览、取消置顶与下线分别生效', async ({ page, context, request }) => {
+  test.setTimeout(120_000)
+  const headers = await operator(request)
+  const initial = (await feed(request)).items
+  expect(initial.some(item => item.pinned)).toBe(false)
+  const other = (await feed(request, '370100')).items
+  const product = (await catalogue(request, headers, 'PRODUCT')).find(item => item.imageUrl)!
+  const title = '轮播顺序核对 ' + randomUUID().slice(0, 6)
+  const content = { ...card('PRODUCT', product.id, product.imageUrl!), title, endsAt: new Date(Date.now() + 3600000).toISOString() }
+  const result = await request.post(base + '/' + CITY, { headers, data: { action: 'PUBLISH', content } })
+  expect(result.status()).toBe(201)
+  const { id } = await result.json()
+  const path = base + '/' + CITY + '/' + id
+  try {
+    await signIn(page, '/content/features?cityCode=' + CITY + '&state=LIVE')
+    await expect(page).toHaveURL(new RegExp('/home-carousel[?]cityCode=' + CITY + '&state=LIVE'))
+    const row = page.locator('.el-table__row').filter({ hasText: title })
+    const action = (name: string) => row.getByRole('button', { name, exact: true })
+    const confirm = (name: string) => page.locator('.el-message-box').getByRole('button', { name, exact: true })
+    const original = (await feed(request)).items
+    await action('置顶').click()
+    await expect(page.locator('.el-message-box')).toContainText('取消置顶后也不会自动恢复')
+    await confirm('取消').click()
+    expect((await feed(request)).items).toEqual(original)
+    await action('置顶').click()
+    await confirm('清除排期并置顶').click()
+    await expect(row.getByText('已置顶')).toBeVisible()
+    expect((await feed(request)).items[0]).toMatchObject({ id, pinned: true })
+    expect((await feed(request, '370100')).items).toEqual(other)
+
+    await page.getByRole('button', { name: '预览首页轮播' }).click()
+    const preview = page.locator('.preview-screen')
+    await expect(preview.locator('.promotion-banner__title')).toHaveText(title)
+    await expect(preview.locator('.home-header__channel')).toHaveText(['推荐', '专业服务', '赛事研学'])
+    await expect(preview.locator('.home-header__scan')).toBeVisible()
+    await expect(page.locator('.preview-controls')).toContainText('第 1 张')
+    for (const width of [360, 390, 430]) {
+      await page.getByRole('radiogroup', { name: '预览屏宽' }).getByText(String(width), { exact: true }).click()
+      // 等预览缩放完成，每档按客户首次打开首页时的第一张对照。
+      await expect.poll(() => preview.evaluate(el => el.getBoundingClientRect().width)).toBe(width)
+      const app = await context.newPage()
+      await app.setViewportSize({ width, height: 844 })
+      await app.goto('/#/pages/home/index?cityCode=' + CITY)
+      await expect(app.getByTestId('home-carousel')).toHaveAttribute('data-current-slide', id)
+      const banner = app.getByTestId('home-carousel-slide-' + id)
+      await expect(banner.locator('.promotion-banner__title')).toHaveText(title)
+      await expect.poll(() => app.locator('.home-page').evaluate(phoneLayout)).toEqual(await preview.evaluate(phoneLayout))
+      await app.close()
+    }
+    await page.keyboard.press('Escape')
+
+    await action('取消置顶').click()
+    await confirm('确认取消置顶').click()
+    await expect(action('置顶')).toBeVisible()
+    expect((await feed(request)).items.map(item => item.id)).toEqual(original.map(item => item.id))
+    const current = await (await request.get(path, { headers })).json()
+    const draft = await request.put(path, { headers, data: {
+      action: 'DRAFT', version: current.version, content: { ...current.live, title: '未发布的标题' },
+    } })
+    expect(draft.ok()).toBe(true)
+    await page.reload()
+    await expect(row).toContainText('有未发布的修改')
+    await expect(action('置顶')).toHaveCount(0)
+    await action('预览').click()
+    await expect(preview.locator('.promotion-banner__title')).toHaveText(title)
+    await page.keyboard.press('Escape')
+    await action('下线').click()
+    await confirm('确认下线').click()
+    await expect(row).toHaveCount(0)
+  } finally {
+    await offline(request, headers, path)
+    const stopped = await (await request.get(path, { headers })).json()
+    if (stopped.state === 'OFFLINE' && stopped.deletable) {
+      expect((await request.delete(path, { headers, params: { version: stopped.version } })).status()).toBe(204)
+    }
+  }
+  expect((await feed(request)).items).toEqual(initial)
+})
+
+test('V2 固定首图同城互斥，草稿、版本恢复、跨城和下线互不污染', async ({ request }) => {
+  const headers = await operator(request)
+  const url = base + '/' + CITY
+  const initial = await feed(request)
+  const other = await feed(request, '370100')
+  expect(initial.items.some(item => item.pinned)).toBe(false)
+  const product = (await catalogue(request, headers, 'PRODUCT')).find(item => item.imageUrl)!
+  const content = { ...card('PRODUCT', product.id, product.imageUrl!), pinned: true }
+  const publish = () => request.post(url, { headers, data: { action: 'PUBLISH', content } })
+  const results = await Promise.all([publish(), publish()])
+  const created = await Promise.all(results.filter(r => r.status() === 201).map(r => r.json()))
+  try {
+    expect(results.map(r => r.status()).sort()).toEqual([201, 409])
+    expect((await results.find(r => r.status() === 409)!.json()).code).toBe('OPS_PROMOTION_PINNED')
+    const { id, version } = created[0]
+    const path = url + '/' + id
+    const live = (await feed(request)).items
+    expect(live[0]).toMatchObject({ id, pinned: true, targetId: product.id })
+    const edit = { ...content, title: '更新后的首图' }
+    const draft = await request.put(path, { headers, data: { action: 'DRAFT', content: edit, version } })
+    expect(draft.ok()).toBe(true)
+    expect((await feed(request)).items).toEqual(live)
+    const update = (version: number) => request.put(path, { headers, data: { action: 'PUBLISH', content: edit, version } })
+    expect((await update(version)).status()).toBe(409)
+    const next = await update((await draft.json()).version)
+    expect(next.ok()).toBe(true)
+    expect((await feed(request)).items[0].title).toBe(edit.title)
+    const restore = await request.post(path + '/restore', {
+      headers, data: { version: (await next.json()).version, revision: version },
+    })
+    expect(restore.ok()).toBe(true)
+    expect((await feed(request)).items).toEqual(live)
+    expect((await feed(request, '370100')).items).toEqual(other.items)
+  } finally {
+    for (const item of created) await offline(request, headers, url + '/' + item.id)
+  }
+  expect((await feed(request)).items).toEqual(initial.items)
 })

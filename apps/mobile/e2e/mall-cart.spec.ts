@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { testApi as API } from './support/test-stack'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 
-import { databaseAvailable, purgeBuyerOrders } from './support/trade-fixtures'
+import { beginBuyerOrderWindow, databaseAvailable, purgeBuyerOrders } from './support/trade-fixtures'
 
 // 购物车、收货地址、确认订单（D 步，停在“提交订单”）。真实后端、开发账号 dev-customer、商城示例数据。
 // 每条用例开始前清空这个账号的购物车和地址，所以可以反复跑。失效商品的样子用接口桩（让真实商品下架要改库）。
@@ -108,6 +108,10 @@ test.describe('购物车与确认订单', () => {
 
   let session: Session
 
+  test.beforeAll(() => {
+    if (databaseAvailable()) beginBuyerOrderWindow()
+  })
+
   test.beforeEach(async ({ request }) => {
     const signedIn = await apiLogin(request)
     test.skip(!signedIn, '本地后端没有开发账号（不是 dev 配置）')
@@ -119,7 +123,7 @@ test.describe('购物车与确认订单', () => {
   test.afterAll(async ({ request }) => {
     const signedIn = await apiLogin(request)
     if (signedIn) await resetAccount(request, signedIn)
-    // CART-002 submits a real order; this account's orders are test data.
+    // CART-002 submits an order inside this suite's cleanup window.
     if (databaseAvailable()) purgeBuyerOrders()
   })
 

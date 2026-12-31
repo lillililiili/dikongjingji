@@ -40,10 +40,17 @@ public final class MallCatalogController {
             // 1.4.0：商家主页的“在售”，只看这家商家的供给。
             @RequestParam(required = false) UUID merchantId,
             @RequestParam(required = false) String shelf,
+            @RequestParam(required = false) String brand,
+            @RequestParam(required = false) String scene,
+            @RequestParam(required = false) String parameter,
+            @RequestParam(required = false) String value,
+            @RequestParam(required = false) String fulfilledFrom,
+            @RequestParam(defaultValue = "false") boolean includeFacets,
             @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
+        var filter = new MallSelection.Filter(brand, scene, parameter, value, fulfilledFrom);
         return service.listProducts(new MallProductSearch(
                 trim(cityCode),
                 category,
@@ -57,7 +64,9 @@ public final class MallCatalogController {
                 page,
                 size,
                 merchantId,
-                shelf));
+                shelf,
+                filter.empty() ? null : filter,
+                includeFacets));
     }
 
     @PostMapping("/api/v1/mall/recommendations")

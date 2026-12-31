@@ -8,7 +8,7 @@ const ROLES = ['VENUE_OPERATOR'] as const
 export const providerVenueModule: AdminModule = {
   key: 'provider-venue',
   menu: [
-    { path: '/workbench/venues', title: '体验场馆', icon: School, group: 'WB_ENGAGE', roles: ROLES, order: 12 },
+    { path: '/workbench/venues', title: '场馆管理', icon: School, group: 'WB_ENGAGE', roles: ROLES, order: 12 },
     { path: '/workbench/venue-bookings', title: '场馆预约', icon: Checked, group: 'WB_ENGAGE', roles: ROLES, order: 14 },
   ],
   routes: [
@@ -17,7 +17,7 @@ export const providerVenueModule: AdminModule = {
       name: 'workbench-venues',
       component: () => import('./VenueListPage.vue'),
       props: { merchant: true },
-      meta: { title: '体验场馆', roles: ROLES },
+      meta: { title: '场馆管理', roles: ROLES },
     },
     {
       path: '/workbench/venues/new',

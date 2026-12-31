@@ -37,12 +37,12 @@ class ActivityCatalogMapperContractTest {
                     .contains("#{freeOnly} = false OR a.price_mode = 'FREE'")
                     .contains("#{enrollingOnly} = false OR EXISTS")
                     .contains("#{filterByDate} = false OR EXISTS")
-                    .contains("upcoming.starts_at > #{now}");
+                    .contains("upcoming.starts_at > #{now} OR a.type='CONTEST'");
         }
         assertThat(count).contains(ActivityCatalogMapper.LISTED_ACTIVITY_FILTER);
         assertThat(page).contains(ActivityCatalogMapper.LISTED_ACTIVITY_FILTER);
         assertThat(page)
-                .contains("ORDER BY next_session.starts_at ASC, a.id ASC")
+                .contains("ORDER BY ended ASC")
                 .contains("LIMIT #{limit} OFFSET #{offset}");
     }
 

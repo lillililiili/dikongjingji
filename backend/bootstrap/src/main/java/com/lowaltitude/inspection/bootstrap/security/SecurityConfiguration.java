@@ -1,6 +1,7 @@
 package com.lowaltitude.inspection.bootstrap.security;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
@@ -13,6 +14,7 @@ import com.lowaltitude.inspection.bootstrap.api.ApiError;
 import com.lowaltitude.inspection.identity.domain.AccountStatePort;
 import com.lowaltitude.inspection.identity.domain.TokenVersionPort;
 import com.lowaltitude.inspection.mall.application.MallImageSearchController;
+import com.lowaltitude.inspection.trade.application.WechatMiniAppOpenIdResolver;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -47,8 +49,23 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
-@EnableConfigurationProperties({JwtProperties.class, ApiCorsProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, ApiCorsProperties.class, WechatMiniAppProperties.class})
 public class SecurityConfiguration {
+
+    @Bean
+    WechatMiniAppClient wechatMiniAppClient(WechatMiniAppProperties properties, ObjectMapper objectMapper) {
+        return new WechatMiniAppClient(properties, objectMapper, Clock.systemUTC());
+    }
+
+    @Bean
+    WechatMiniAppPhoneResolver wechatMiniAppPhoneResolver(WechatMiniAppClient client) {
+        return new HttpWechatMiniAppPhoneResolver(client);
+    }
+
+    @Bean
+    WechatMiniAppOpenIdResolver wechatMiniAppOpenIdResolver(WechatMiniAppProperties properties, ObjectMapper objectMapper) {
+        return new HttpWechatMiniAppOpenIdResolver(properties, objectMapper);
+    }
 
     @Bean
     PasswordEncoder passwordEncoder() {
@@ -95,6 +112,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/sms-codes",
                                 "/api/v1/auth/phone-login",
+                                "/api/v1/auth/wechat-miniapp/phone-login",
                                 "/api/v1/auth/phone-password-login",
                                 "/api/v1/auth/password-reset-codes",
                                 "/api/v1/auth/password-reset").permitAll()
@@ -119,7 +137,9 @@ public class SecurityConfiguration {
                                 "/api/v1/platform/agreements/*").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/activities",
-                                "/api/v1/activities/*").permitAll()
+                                "/api/v1/activities/*",
+                        "/api/v1/contests/event", "/api/v1/contest-files/*",
+                        "/api/v1/societies", "/api/v1/societies/*").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/experiences",
                                 // S5-4：一个体验项目的模板和试用时长，公开只读；体验记录走下面的 authenticated()。
@@ -142,8 +162,10 @@ public class SecurityConfiguration {
                                 // 开发、现场演示环境公开读运营端素材（只有 dev profile 有这个接口）。
                                 "/api/v1/dev/ops-media/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/home/recommend", "/api/v1/home/carousel",
+                                "/api/v1/media/thumb/*/*/*",
                                 "/api/v1/dev-media/*/*/*").permitAll()
-                        .requestMatchers(HttpMethod.HEAD, "/api/v1/dev-media/*/*/*").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/api/v1/media/thumb/*/*/*",
+                                "/api/v1/dev-media/*/*/*").permitAll()
                         // 服务订单交付文件的短时下载链接（S4-3）：令牌本身就是授权，10 分钟内有效，浏览器直接打开。
                         .requestMatchers(HttpMethod.GET, "/api/v1/service-order-files/*").permitAll()
                         // 全局搜索（S5-1）：公开只读。
@@ -158,6 +180,9 @@ public class SecurityConfiguration {
                                 "/api/v1/content/feed",
                                 "/api/v1/content/articles/*",
                                 "/api/v1/content/articles/*/engagement",
+                                "/api/v1/content/social/stats",
+                                "/api/v1/content/social/author",
+                                "/api/v1/content/social/comments",
                                 // R6-3 相关内容：提到某个对象的图文，公开只读。
                                 "/api/v1/content/related",
                                 // 1.2.0 视频详情、视频流和评论列表：不登录也能看；带了令牌就按登录的人给“我点过赞”等。

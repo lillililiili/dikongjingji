@@ -1,0 +1,205 @@
+openapi: 3.0.3
+info:
+  title: 发现资讯全网编稿与授权供稿
+  version: 1.3.0
+  description: |
+    仅平台运营。检索以 canSearch 为准，管理来源、提交授权供稿和按稿撤回以 canManage 为准。
+    全网编稿无需事先登记来源或提交授权原件。权威原发资料经核验发布主体和适用范围后可单独采信，普通来源须与另一独立来源交叉核对。仅据核实的事实独立编稿。
+    授权供稿优先转载获准使用的原文与原图。全文转载、图片使用分开核实，不自动扩大历史授权。
+    未获全文转载许可时沿用摘要。来源撤权仍有效。授权凭证不公开。
+    选稿范围为过去 30 天内发布的材料，优先近 7 天。仅 AI 自动选稿允许纯文字。
+    通义千问对终稿统一审核一次。无图只审文字，有图时由后端从受控素材中读取图片，连同文字一起送审。
+    图片无法读取、终审异常或未通过时停止发布，不得去图绕过。无需独立的文字或图片审核服务。
+    获准自动发布的稿件通过终审后，服务端复核发布开关、执行权限、授权和每日限额，符合条件就自动发布到 App。
+    试跑只在后台展示结果，后续开启自动发布不会补发试跑稿。历史状态与回执保留。
+    旧版全网任务若标记为需要额外联网复核，将停止发布并保留原因。用户投稿、普通运营发稿、视频审核沿用原有规则。
+security: [{bearerAuth: []}]
+paths:
+  /api/v1/ops/content/selection:
+    get:
+      operationId: selectionDesk
+      parameters:
+        - {in: query, name: topic, schema: {$ref: '#/components/schemas/Topic'}}
+        - {in: query, name: status, schema: {$ref: '#/components/schemas/Status'}}
+        - {in: query, name: page, schema: {type: integer, default: 1, minimum: 1}}
+        - {in: query, name: size, schema: {type: integer, default: 20, minimum: 1, maximum: 50}}
+      responses:
+        '200':
+          description: 检索线索、独立编稿与授权供稿的处理结果、近七日实际发起的检索数
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Desk'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/ops/content/selection/sources:
+    post:
+      operationId: registerNewsSource
+      description: 仅登记可选的授权供稿来源，不影响全网检索资格。自动供稿两项授权上限独立，默认关闭，不得仅凭供稿方声明扩权。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Grant'}
+      responses:
+        '204': {description: 来源已登记}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/ops/content/selection/sources/{id}/revoke:
+    post:
+      operationId: revokeNewsSource
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '204': {description: 该授权来源停用且关联的授权稿件撤回，全网稿件不受影响}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/ops/content/selection/search:
+    post:
+      operationId: queueNewsSearch
+      description: |
+        提交通义千问后台检索，每组 10 次，低空经济 4 次、无人机 4 次、机器人 2 次。
+        全网模式不要求已登记来源。启用全网且有有效授权来源时，两组共最多 20 次基础检索。
+        检索近 30 天公开信息，优先近 7 天。只有未通过本地校验且可修正的简讯，才可在终审前修正一次。授权转载的全文不改写。
+        千问一次终审后不再另行联网复核或返工。检索、编稿、修正和终审按实际调用计费。
+        优先使用已授权的原图或稿件专用图。无配图时可用运营配置的主题图，自绘主题图默认关闭。
+        无可用配图的稿件按纯文字审核。已有配图读取失败不能按无图处理。
+      responses:
+        '204': {description: 已登记一轮检索。同一时间槽幂等}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/ops/content/selection/materials:
+    post:
+      operationId: registerNewsMaterial
+      description: |
+        仅用于手动授权供稿，按来源和精确链接逐篇确认正文、原图权限。全网线索不开放补充原件。
+        可不上传配图。优先使用已授权的原图或稿件专用图，其次使用可用的主题封面，均无时按纯文字审核。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Material'}
+      responses:
+        '204': {description: 已提交授权原件}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/ops/content/selection/items/{id}/withdraw:
+    post:
+      operationId: withdrawSelection
+      description: 按稿件 ID 撤回全网稿件或授权稿件。如已发布，App 停止展示。
+      parameters: [{$ref: '#/components/parameters/Id'}]
+      responses:
+        '204': {description: 已撤回}
+        default: {$ref: '#/components/responses/Failure'}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  responses:
+    Failure:
+      description: 400 参数不合法，401 未登录，403 无权，404 不存在，409 冲突或未接入，422 授权或素材不符，503 服务不可用。沿用统一错误体
+  schemas:
+    Topic: {type: string, enum: [LOW_ALTITUDE, DRONE, ROBOT]}
+    Status: {type: string, enum: [FOUND, READY, PROCESSING, BLOCKED, PUBLISHED, WITHDRAWN]}
+    SourceBase:
+      type: object
+      required: [name, domain, licenseRef, expiresAt]
+      properties:
+        name: {type: string, minLength: 2, maxLength: 40}
+        domain: {type: string, maxLength: 180}
+        licenseRef: {type: string, minLength: 2, maxLength: 100}
+        expiresAt: {type: string, format: date-time}
+        allowReprint: {type: boolean, default: false, description: 已核实来源自动供稿可转载全文的权限上限}
+        allowOriginalImage: {type: boolean, default: false, description: 已核实来源自动供稿可使用原图的权限上限}
+    Grant:
+      allOf:
+        - {$ref: '#/components/schemas/SourceBase'}
+        - type: object
+          required: [rightsConfirmed]
+          properties:
+            rightsConfirmed: {type: boolean, enum: [true]}
+    Source:
+      allOf:
+        - {$ref: '#/components/schemas/SourceBase'}
+        - type: object
+          required: [id, active, allowReprint, allowOriginalImage]
+          properties:
+            id: {type: string, format: uuid}
+            active: {type: boolean}
+    Material:
+      type: object
+      required: [sourceId, topic, title, url, publishedAt, evidence, category, rightsConfirmed]
+      description: 手动登记按篇核权。正文授权与原图授权独立，图片可省略，原文转载保留原始标题、作者和段落。
+      properties:
+        sourceId: {type: string, format: uuid}
+        topic: {$ref: '#/components/schemas/Topic'}
+        title: {type: string, minLength: 1, maxLength: 120, description: 直接转载时限 60 字}
+        url: {type: string, format: uri, maxLength: 400, description: 与授权来源域名完全一致的 HTTPS 地址，链接限制同 Item.url}
+        publishedAt: {type: string, format: date-time, description: 原文发布时间，限过去 30 天内，不得晚于当前时间}
+        evidence: {type: string, minLength: 1, maxLength: 6000, description: 转载时为原文全文，摘要原件须至少 150 字}
+        reprintAuthorized: {type: boolean, default: false, description: 本篇已核实全文转载许可，否则只生成摘要}
+        originalAuthor: {type: string, maxLength: 60, nullable: true, description: 原作者署名，转载时必填}
+        coverUrl: {type: string, format: uri, nullable: true, description: 平台上传的已获使用权的原图或稿件专用图}
+        imageAuthorized: {type: boolean, default: false, description: 已核实本篇原图使用许可。未勾选时上传图片作为稿件专用图}
+        imageCredit: {type: string, maxLength: 60, nullable: true, description: 原图署名，使用原图时必填}
+        category: {type: string, enum: [TECHNOLOGY, NEW_PRODUCT]}
+        rightsConfirmed: {type: boolean, enum: [true], description: 运营已核实所选用途及配图、App 传播授权}
+      allOf:
+        - oneOf:
+            - required: [reprintAuthorized, originalAuthor]
+              properties:
+                reprintAuthorized: {type: boolean, enum: [true]}
+                title: {type: string, maxLength: 60}
+                originalAuthor: {type: string, minLength: 1}
+            - properties:
+                reprintAuthorized: {type: boolean, enum: [false]}
+                evidence: {type: string, minLength: 150}
+        - oneOf:
+            - required: [imageAuthorized, coverUrl, imageCredit]
+              properties:
+                imageAuthorized: {type: boolean, enum: [true]}
+                coverUrl: {type: string, minLength: 1}
+                imageCredit: {type: string, minLength: 1}
+            - properties:
+                imageAuthorized: {type: boolean, enum: [false]}
+    Item:
+      type: object
+      required: [id, mode, sourceId, topic, status, title, url, createdAt]
+      properties:
+        id: {type: string, format: uuid}
+        mode: {type: string, enum: [WEB, LICENSED], description: WEB 全网独立编稿，LICENSED 授权供稿}
+        sourceId: {type: string, format: uuid, nullable: true, description: WEB 为空，LICENSED 关联授权来源}
+        topic: {$ref: '#/components/schemas/Topic'}
+        status: {$ref: '#/components/schemas/Status'}
+        title: {type: string, description: 检索选题或供稿原文标题}
+        generatedTitle: {type: string, nullable: true, description: 拟发布标题，未成稿时可为空}
+        publishingKind: {type: string, enum: [REPRINT, SUMMARY, WEB, null], nullable: true, description: 真实处理类型，依次为授权原文转载、授权摘要、全网独立编稿，未确定可为空}
+        coverKind: {type: string, enum: [ORIGINAL, SUPPLIED, THEME, TEXT_ONLY, null], nullable: true, description: 实际配图来源为授权原图、稿件专用图或主题封面。仅已发布过且确认无图的稿件标记为 TEXT_ONLY。未确定或历史信息缺失时为空，不能推断为纯文字}
+        originalAuthor: {type: string, nullable: true, maxLength: 60, description: 原作者署名}
+        imageCredit: {type: string, nullable: true, maxLength: 60, description: 原图署名}
+        url:
+          type: string
+          format: uri
+          maxLength: 400
+          description: |
+            全网首个公开来源或授权供稿原文地址。仅 HTTPS 域名，排除 local、lan、internal、localhost 后缀。
+            禁止账号、端口、路径回退、片段及多参数。可选单一查询键 id、articleId、item 或 p，
+            值为 1–80 位字母、数字、下划线或横杠。运营端仅对通过校验的地址生成外链。
+        secondaryUrl: {type: string, format: uri, maxLength: 400, nullable: true, description: 全网第二个独立来源，规则同 url。单独采信权威原发资料的稿件、检索线索及授权供稿可为空}
+        createdAt: {type: string, format: date-time}
+        reason: {type: string, nullable: true, description: 服务端处理原因，含试跑已通过但未发布、拦截或撤回的说明。历史记录保留当时的处理原因}
+        summary: {type: string, nullable: true, description: 已生成的稿件摘要，试跑也可查看。转载稿为空，选稿记录不返回原件或内网配图地址}
+        articleId: {type: string, format: uuid, nullable: true}
+    Desk:
+      type: object
+      required: [ready, autoPublish, webEnabled, coverReady, canManage, canSearch, sources, items, total, page, size, counts]
+      properties:
+        ready: {type: boolean, description: 通义千问选稿与终审是否已就绪}
+        autoPublish: {type: boolean, description: 当前是否启用通过终审后自动发布。关闭时仅试跑。该值不改变已入队稿件的发布许可}
+        webEnabled: {type: boolean, description: 是否启用不限定预登记来源的全网检索}
+        coverReady: {type: boolean, description: 是否有可用的主题配图路径，包括运营配置的主题图或显式启用的本地自绘主题图。为 false 时仍可审核并发布纯文字稿}
+        canManage: {type: boolean, description: 当前账号可管理来源、登记授权供稿及按稿撤回}
+        canSearch: {type: boolean, description: 服务端判定当前账号与配置是否允许检索，不由客户端按授权来源数或封面状态推断}
+        sources: {type: array, items: {$ref: '#/components/schemas/Source'}}
+        items: {type: array, items: {$ref: '#/components/schemas/Item'}}
+        total: {type: integer}
+        page: {type: integer}
+        size: {type: integer}
+        counts:
+          type: object
+          description: 各选题方向近 7 天的检索次数，与 30 天的原文时效分开统计
+          additionalProperties: {type: integer}

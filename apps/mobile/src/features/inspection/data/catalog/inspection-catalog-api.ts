@@ -15,6 +15,10 @@ import {
   type InspectionCatalogService,
 } from '../../presentation/catalog/model/inspection-catalog'
 
+function isDrone(code: string) {
+  return code === 'UAV' || code === 'DRONE'
+}
+
 export interface InspectionCatalogHttpClient {
   request<T>(input: { url: string; method: 'GET' }): Promise<T>
 }
@@ -218,7 +222,9 @@ export function createInspectionCatalogApi(http: InspectionCatalogHttpClient) {
       })
       return {
         categories: options.categories.map(({ code, name }) => ({ code, label: name })),
-        serviceMethods: options.serviceMethods.map(({ code, name }) => ({ code, label: name })),
+        serviceMethods: options.serviceMethods
+          .map(({ code, name }) => ({ code, label: name }))
+          .sort((a, b) => Number(isDrone(b.code)) - Number(isDrone(a.code))),
         priceModes: options.priceModes.map(({ code }) => code as CatalogPriceMode),
         supportsDistanceSort: options.sorts.includes('DISTANCE_ASC'),
         supportsReportFilter: options.supportsReportFilter === true,

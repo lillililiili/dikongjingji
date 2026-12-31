@@ -42,6 +42,7 @@ import com.lowaltitude.inspection.trade.application.TradeViews.TradeOrderPageVie
 import com.lowaltitude.inspection.trade.application.TradeViews.TradeOrderView;
 import com.lowaltitude.inspection.trade.application.TradeViews.TradeRefundView;
 import com.lowaltitude.inspection.trade.application.TradeViews.WechatAppCallView;
+import com.lowaltitude.inspection.trade.application.TradeViews.WechatJsapiCallView;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.http.ResponseEntity;
@@ -129,6 +130,7 @@ class TradeOpenApiContractTest {
             Map.entry("MerchantAccount", MerchantAccountView.class),
             Map.entry("PaymentLaunch", PaymentLaunchView.class),
             Map.entry("WechatAppCall", WechatAppCallView.class),
+            Map.entry("WechatJsapiCall", WechatJsapiCallView.class),
             Map.entry("Reconciliation", ReconciliationView.class),
             Map.entry("ReconciliationRun", ReconciliationRunView.class),
             Map.entry("ReconciliationDifference", ReconciliationDifferenceView.class),
@@ -172,7 +174,8 @@ class TradeOpenApiContractTest {
         // 0.11.0：标价实物购买按供给预占可售数。
         // 0.12.0（2026-12-02）：退款到账回补库存、收回赠课、业务来源订单完结（接口不变）。
         // 0.12.1（2026-12-03）：普通商户直连模式，只加自检项 MODE。
-        assertThat(map(root.get("info")).get("version")).isEqualTo("0.14.0");
+        // 0.15.0（2026-12-30）：支持微信小程序 JSAPI 支付（WECHAT_JSAPI）。
+        assertThat(map(root.get("info")).get("version")).isEqualTo("0.15.0");
         Map<?, ?> report = map(map(map(root.get("components")).get("schemas")).get("Reconciliation"));
         assertThat(map(map(report.get("properties")).get("importedAt")).get("type"))
                 .isEqualTo(List.of("string", "null"));
@@ -523,8 +526,11 @@ class TradeOpenApiContractTest {
                 .isEqualTo("CNY");
         assertThat(map(map(map(schemas.get("SubmitOrderRequest")).get("properties")).get("agreementAccepted"))
                 .get("deprecated")).isEqualTo(true);
-        // 一期只有微信 App 支付；服务只认这一个渠道名。
-        assertThat(enumOf("PaymentChannel")).containsExactly(TradePaymentService.WECHAT_APP);
+        // 微信 App 支付与微信小程序 JSAPI 支付。
+        assertThat(enumOf("PaymentChannel")).containsExactly(
+                TradePaymentService.WECHAT_APP, TradePaymentService.WECHAT_JSAPI);
+        assertThat(map(map(map(schemas.get("WechatJsapiCall")).get("properties")).get("signType")).get("const"))
+                .isEqualTo("RSA");
         assertThat(map(map(map(schemas.get("WechatAppCall")).get("properties")).get("packageValue")).get("const"))
                 .isEqualTo("Sign=WXPay");
         assertThat(enumOf("PaymentStatus")).containsExactly("CREATED", "PREPAID", "SUCCEEDED", "CLOSED", "MISMATCH");

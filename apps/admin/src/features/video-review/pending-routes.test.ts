@@ -32,7 +32,7 @@ async function visit(path: string) {
   })
   await router.push(path)
   const wrapper = mount(RouterView, {
-    global: { plugins: [router, ElementPlus], stubs: { OrganizationCreateDialog: true } },
+    global: { plugins: [router, ElementPlus], stubs: { OrganizationCreateDialog: true, SubmissionMedia: true } },
   })
   await flushPromises()
   return { router, wrapper }
@@ -48,6 +48,16 @@ describe('顶栏待办入口', () => {
     await visit(path)
     expect(http.get).toHaveBeenCalledTimes(1)
     expect(http.get).toHaveBeenCalledWith('/api/v1/ops/' + endpoint, expect.objectContaining({ ...filters, page: 1 }))
+  })
+
+  it('独立资讯投稿入口默认只查图文且重置后仍停留在图文', async () => {
+    const { wrapper } = await visit('/news-reviews?status=PENDING')
+    const path = '/api/v1/ops/content/knowledge-submissions'
+    expect(http.get).toHaveBeenCalledWith(path, { status: 'PENDING', page: 1, size: 20 })
+    expect(wrapper.find('[data-testid="review-video"]').exists()).toBe(false)
+    await wrapper.findAll('button').find(button => button.text() === '重置')!.trigger('click')
+    await flushPromises()
+    expect(http.get).toHaveBeenLastCalledWith(path, { status: undefined, page: 1, size: 20 })
   })
 
   it('同页可切换知识、视频待审，重置后查询全部状态，离开页面不再重复请求', async () => {
@@ -101,15 +111,91 @@ describe('顶栏待办入口', () => {
     const previous = pendingNoticeRevision.value
     http.get.mockResolvedValueOnce({
       ...emptyPage, pendingCount: 1, total: 1,
-      items: [{ submissionId: 'k1', status: 'PENDING', body: '正文', imageUrls: [], title: '入门',
+      items: [{ submissionId: 'k1', status: 'PENDING', body: '正文', coverUrl: '/preview/flight.jpg', imageUrls: [], title: '入门',
         authorName: '投稿人', cityCode: '370100', submittedAt: '2026-12-17T01:00:00Z' }],
     })
     const { wrapper } = await visit('/video-reviews?kind=KNOWLEDGE&status=PENDING')
     await wrapper.get('[data-testid="knowledge-review-approve-k1"]').trigger('click')
     await flushPromises()
-    expect(http.post).toHaveBeenCalledWith('/api/v1/ops/content/knowledge-submissions/k1/approve')
+    expect(http.post).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="knowledge-review-preview"] submission-media-stub').attributes('url')).toBe('/preview/flight.jpg')
+    const confirm = wrapper.get('[data-testid="knowledge-review-confirm"]')
+    expect(confirm.attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="knowledge-rights-checked"] input').setValue(true)
+    await confirm.trigger('click')
+    await flushPromises()
+    expect(http.post).toHaveBeenCalledWith('/api/v1/ops/content/knowledge-submissions/k1/approve', { checked: true })
     expect(pendingNoticeRevision.value).toBe(previous + 1)
     expect(http.get).toHaveBeenCalledTimes(2)
-    expect(wrapper.get('[data-testid="video-review-pending"]').text()).toContain('知识待审核 0 条')
+    expect(wrapper.get('[data-testid="video-review-pending"]').text()).toContain('资讯待审核 0 条')
+  })
+})
+
+describe('资讯投稿与举报作品定位', () => {
+  const articleId = 'b0000000-0000-4000-8000-000000000001'
+  const path = '/api/v1/ops/content/knowledge-submissions'
+  const item = { submissionId: 'k1', articleId, status: 'APPROVED', body: '图文内容', coverUrl: '/preview/flight.jpg', imageUrls: [], title: '飞行日志',
+    source: 'ORIGINAL', category: 'TECHNOLOGY', authorName: '投稿人', cityCode: 'ALL', submittedAt: '2026-12-17T01:00:00Z' }
+
+  it('按关键字查询并重置，确认下架需要准确原因，已下架稿件展示下架原因', async () => {
+    http.get.mockResolvedValue({ ...emptyPage, total: 1, items: [item] })
+    const { wrapper } = await visit('/news-reviews')
+    const input = wrapper.get('input[placeholder="标题、作者或城市"]')
+    await input.setValue(' 东营 ')
+    await wrapper.get('form').trigger('submit')
+    expect(http.get).toHaveBeenLastCalledWith(path, expect.objectContaining({ keyword: '东营', page: 1 }))
+    await wrapper.findAll('button').find(button => button.text() === '重置')!.trigger('click')
+    await flushPromises()
+    expect(http.get).toHaveBeenLastCalledWith(path, { status: undefined, page: 1, size: 20 })
+    expect(wrapper.text()).toContain('技术 · 用户原创')
+    await wrapper.get('[data-testid="knowledge-review-remove-k1"]').trigger('click')
+    await flushPromises()
+    const confirm = wrapper.get('[data-testid="knowledge-review-remove-confirm"]')
+    const reason = wrapper.get('textarea')
+    for (const invalid of ['  ', '文'.repeat(201)]) {
+      await reason.setValue(invalid)
+      expect(confirm.attributes('disabled')).toBeDefined()
+    }
+    expect(http.post).not.toHaveBeenCalled()
+    await reason.setValue('文'.repeat(200))
+    expect(confirm.attributes('disabled')).toBeUndefined()
+    await reason.setValue('  图片缺少授权  ')
+    http.get.mockResolvedValueOnce({ ...emptyPage, total: 1, items: [{ ...item, status: 'REMOVED', rejectReason: '图片缺少授权' }] })
+    await confirm.trigger('click')
+    await flushPromises()
+    expect(http.post).toHaveBeenCalledWith(path + '/k1/remove', { reason: '图片缺少授权' })
+    expect(wrapper.text()).toContain('下架原因：图片缺少授权')
+    expect(wrapper.find('[data-testid="knowledge-review-remove-k1"]').exists()).toBe(false)
+  })
+
+  it('精确定位用户投稿，不受旧状态限制，空结果、重名、分页、无效链接都不可误操作', async () => {
+    http.get.mockResolvedValueOnce({ ...emptyPage, total: 1, items: [item] })
+    const { router, wrapper } = await visit('/news-reviews?status=PENDING&articleId=' + articleId)
+    expect(http.get).toHaveBeenCalledWith(path, { status: undefined, page: 1, size: 20, articleId })
+    const canRemove = () => wrapper.find('[data-testid="knowledge-review-remove-k1"]').exists()
+    expect(canRemove()).toBe(true)
+    expect(wrapper.find('[placeholder="标题、作者或城市"]').exists()).toBe(false)
+    for (const [index, result] of [
+      emptyPage, { ...emptyPage, total: 1, items: [item] },
+      { ...emptyPage, total: 40, hasMore: true, items: [{ ...item, articleId: articleId.slice(0, -1) + '4' }] },
+    ].entries()) {
+      http.get.mockResolvedValueOnce(result)
+      await router.push('/news-reviews?articleId=' + articleId.slice(0, -1) + (index + 2))
+      await flushPromises()
+      expect(canRemove()).toBe(false)
+    }
+    for (const invalid of ['bad', '', articleId + '&articleId=' + articleId]) {
+      await router.push('/news-reviews?articleId=' + invalid)
+      await flushPromises()
+      expect(canRemove()).toBe(false)
+    }
+    expect(http.get).toHaveBeenCalledTimes(4)
+    http.get.mockResolvedValueOnce({ ...emptyPage, total: 1, items: [{
+      submissionId: 'v1', title: item.title, videoId: articleId, status: 'APPROVED', cityCode: 'ALL', submittedAt: item.submittedAt,
+    }] })
+    await router.push('/video-reviews?kind=VIDEO&articleId=' + articleId)
+    await flushPromises()
+    expect(http.get).toHaveBeenLastCalledWith('/api/v1/ops/content/video-submissions', { status: undefined, page: 1, size: 20, articleId })
+    expect(wrapper.find('[data-testid="video-review-remove-v1"]').exists()).toBe(true)
   })
 })

@@ -1,5 +1,7 @@
 package com.lowaltitude.inspection.content.application.ops;
 
+import com.lowaltitude.inspection.content.infrastructure.persistence.ContentNewsMapper;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
@@ -45,6 +47,7 @@ class ContentOpsServiceImportTest {
     private final FakeStore store = new FakeStore();
     private final java.util.Set<UUID> deletedTargets = new java.util.HashSet<>();
     private final ContentOpsService service = new ContentOpsService(store, store,
+            org.mockito.Mockito.mock(ContentNewsMapper.class),
             id -> Optional.ofNullable(Map.of(EAGLE, new ContentOpsPorts.Organization(EAGLE, "鹰眼智能巡检", "PROVIDER"))
                     .get(id)),
             code -> DONGYING.equals(code) ? Optional.of("东营市") : Optional.empty(),

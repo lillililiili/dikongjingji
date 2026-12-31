@@ -7,8 +7,10 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.UUID;
 
+import com.lowaltitude.inspection.content.infrastructure.persistence.PromotionTargetMapper;
 import com.lowaltitude.inspection.infrastructure.persistence.PostgresUuidTypeHandler;
 import com.lowaltitude.inspection.mall.infrastructure.persistence.MallCatalogMapper;
+import com.lowaltitude.inspection.mall.infrastructure.persistence.MallCatalogOpsMapper;
 import org.apache.ibatis.datasource.unpooled.UnpooledDataSource;
 import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.Configuration;
@@ -35,6 +37,8 @@ class MallHomeShelfPostgresTest {
         var config = new Configuration(new Environment("shelf-test", new JdbcTransactionFactory(), source));
         config.getTypeHandlerRegistry().register(PostgresUuidTypeHandler.class);
         config.addMapper(MallCatalogMapper.class);
+        config.addMapper(MallCatalogOpsMapper.class);
+        config.addMapper(PromotionTargetMapper.class);
         session = new SqlSessionFactoryBuilder().build(config).openSession(false);
         db = session.getConnection();
         try (var read = db.createStatement(); var rows = read.executeQuery("SELECT current_database()")) {
@@ -53,6 +57,98 @@ class MallHomeShelfPostgresTest {
                 session.close();
             }
         }
+    }
+
+    @Test
+    void promotionTargetQueryDoesNotNeedStorefrontSelectionArguments() throws SQLException {
+        var id = product("轮播选择器", "DRONE", 1);
+        offer(db, id, merchant(), "370500", 3000, true, 1);
+        var targets = session.getMapper(PromotionTargetMapper.class);
+        var query = new PromotionTargetMapper.Query("370500", "CITY", id, null, null, null);
+        assertThat(targets.products(query)).extracting(PromotionTargetMapper.Row::id).containsExactly(id);
+        assertThat(targets.categories("370500", "CITY", "DRONE")).containsExactly("DRONE");
+    }
+
+    @Test
+    void facetsCardAndPriceUseOneEligibleSupplyAndAComparableParameter() throws SQLException {
+        var ops = session.getMapper(MallCatalogOpsMapper.class);
+        var supplier = merchant();
+        var brand = "样机" + UUID.randomUUID();
+        var id = product("测试设备甲", "DRONE", 5);
+        var local = offer(db, id, supplier, "370500", 3800, true, 1);
+        var wrongCity = offer(db, id, supplier, "370100", 4900, true, 1);
+        var national = offer(db, id, supplier, null, 2100, true, 1);
+        update("UPDATE mall_offer SET fulfilled_from = '东营仓' WHERE sku_id = ?", local);
+        update("UPDATE mall_offer SET fulfilled_from = '济南仓' WHERE sku_id = ?", wrongCity);
+        update("UPDATE mall_offer SET fulfilled_from = '全国仓' WHERE sku_id = ?", national);
+        update("UPDATE mall_product SET cover_url = 'https://example.org/sample.jpg' WHERE id = ?", id);
+        assertThat(ops.saveProfile(id, brand, "AX-990", "工业巡检,地理测绘")).isOne();
+        var at = java.time.OffsetDateTime.now();
+        ops.insertSpec(id, "机身", "红", null, false, 0, at);
+        ops.insertSpec(id, "续航", "59", "分钟", true, 1, at);
+        for (int i = 2; i < 5; i++) ops.insertSpec(id, "参数" + i, "值", null, true, i, at);
+        var read = new MallCatalogReadService(new PostgresMallCatalogReadStore(mapper), ignored -> false);
+        var page = read.listProducts(new MallProductSearch("370500", "DRONE", "ax-99", List.of("BUY"),
+                null, List.of("LOCAL_STORE"), 3700L, 4000L, "PRICE_ASC", 1, 1, supplier, "CITY",
+                new MallSelection.Filter(brand, "工业巡检", "续航", "59分钟", "东营仓"), true));
+        assertThat(page.total()).isOne();
+        assertThat(page.items()).singleElement().satisfies(card -> {
+            assertThat(card.brand()).isEqualTo(brand);
+            assertThat(card.model()).isEqualTo("AX-990");
+            assertThat(card.scenes()).containsExactly("工业巡检", "地理测绘");
+            assertThat(card.specs()).hasSize(3);
+            assertThat(card.specs().getFirst()).isEqualTo(new MallSpecView("续航", "59", "分钟", true));
+            assertThat(card.price().fromAmountMinor()).isEqualTo(3800L);
+        });
+        var facets = page.facets();
+        assertThat(facets.fulfilledFrom()).containsExactlyInAnyOrder("东营仓", "全国仓");
+        assertThat(facets.scenes()).containsExactly("工业巡检", "地理测绘");
+        assertThat(facets.sceneCovers().get("地理测绘").url()).isEqualTo("https://example.org/sample.jpg");
+        assertThat(facets.parameters()).contains(new MallSelection.Parameter("续航", List.of("59分钟")))
+                .doesNotContain(new MallSelection.Parameter("机身", List.of("红")));
+        assertThat(read.findProduct(id, "370500").specs()).hasSize(5);
+        for (var f : List.of(new MallSelection.Filter(brand, "工业巡检", "续航", "59", "东营仓"),
+                new MallSelection.Filter(brand, "工业巡检", "机身", "红", "东营仓"),
+                new MallSelection.Filter(brand, "工业巡检", "续航", "59分钟", "济南仓"))) {
+            assertThat(mapper.countProducts("370500", "ALL", null, List.of(), List.of(), List.of(), null, null,
+                    supplier, "CITY", f)).isZero();
+        }
+        update("UPDATE mall_offer SET stock_quantity = 0 WHERE sku_id = ?", local);
+        session.clearCache();
+        assertThat(mapper.facets("370500", "DRONE", "LOCAL", supplier)).isEmpty();
+        assertThat(mapper.facets("370500", "DRONE", "NATIONWIDE", supplier)).isNotEmpty();
+    }
+
+    @Test
+    void operationsArchiveIsIndependentOfMerchantVisibilityAndStock() throws SQLException {
+        var ops = session.getMapper(MallCatalogOpsMapper.class);
+        var supplier = merchant();
+        var id = product("归档演练", "ROBOT", 1);
+        var sku = offer(db, id, supplier, "370500", 5800, true, 2);
+        var at = java.time.OffsetDateTime.now();
+        var token = UUID.randomUUID().toString();
+        update("UPDATE mall_product SET owner_organization_id = ? WHERE id = ?", supplier, id);
+        assertThat(ops.saveProfile(id, "示例", token, "家庭陪伴")).isOne();
+        assertThat(ops.setArchive(id, 0, true, "禁止在售归档", at)).isZero();
+        assertThat(ops.updateProductStatus(id, "OFFLINE", 0, at)).isOne();
+        assertThat(ops.setArchive(id, 1, true, "资料整理", at)).isOne();
+        assertThat(ops.setArchive(id, 1, false, "旧版本", at)).isZero();
+        assertThat(ops.countProducts(token, null, null, null, null, false)).isZero();
+        assertThat(ops.countProducts(token, null, null, null, supplier, false)).isOne();
+        assertThat(ops.findProducts(token, null, null, null, null, true, 20, 0)).singleElement().satisfies(row -> {
+            assertThat(row.productId()).isEqualTo(id);
+            assertThat(row.archiveReason()).isEqualTo("资料整理");
+            assertThat(row.archivedAt()).isNotNull();
+        });
+        assertThat(ops.setArchive(id, 2, false, "恢复", at)).isOne();
+        assertThat(ops.findProduct(id).status()).isEqualTo("OFFLINE");
+        assertThat(ops.findProduct(id).archiveReason()).isNull();
+        assertThat(ops.updateProduct(id, "PARTS", "归档演练", null, null, null, 0, 3, at)).isOne();
+        assertThat(ops.findProduct(id).sceneNames()).isEmpty();
+        assertThat(ops.findOffers(id)).singleElement().satisfies(o -> {
+            assertThat(o.skuId()).isEqualTo(sku);
+            assertThat(o.stockQuantity()).isEqualTo(2);
+        });
     }
 
     @Test
@@ -76,7 +172,7 @@ class MallHomeShelfPostgresTest {
         assertPrice(mapper, id, "370100", "LOCAL", 110);
         assertPrice(mapper, id, "370500", null, 100);
         assertThat(mapper.countProducts("370700", "ALL", id.toString(), List.of(), List.of(), List.of(),
-                null, null, null, "LOCAL")).isZero();
+                null, null, null, "LOCAL", null)).isZero();
 
         try (var change = db.prepareStatement("UPDATE mall_product SET sale_mode = 'RENT' WHERE id = ?")) {
             change.setObject(1, id);
@@ -91,7 +187,7 @@ class MallHomeShelfPostgresTest {
         }
         session.clearCache();
         assertThat(mapper.findProducts("370500", "ALL", id.toString(), List.of(), List.of(), List.of(),
-                null, null, null, "LOCAL", "DEFAULT", 4, 0)).singleElement().satisfies(row -> {
+                null, null, null, "LOCAL", null, "DEFAULT", 4, 0)).singleElement().satisfies(row -> {
                     assertThat(row.fromAmountMinor()).isEqualTo(100L);
                     assertThat(row.priceUnit()).isEqualTo("HALF_DAY");
                 });
@@ -120,7 +216,7 @@ class MallHomeShelfPostgresTest {
         rankedOffer(courierParts, second, "370500", 80, true, 0, 0);
 
         assertThat(mapper.countProducts("370500", "ALL", key, List.of(), List.of(), List.of(),
-                null, null, null, "LOCAL")).isEqualTo(5);
+                null, null, null, "LOCAL", null)).isEqualTo(5);
         var order = List.of(robotics, popularDrone, courierParts, otherDrone, olderRobotics);
         assertThat(ids(key, "LOCAL", "DEFAULT", 4, 0)).containsExactlyElementsOf(order.subList(0, 4));
         assertThat(ids(key, "LOCAL", "DEFAULT", 4, 4)).containsExactly(olderRobotics);
@@ -313,7 +409,7 @@ class MallHomeShelfPostgresTest {
 
     private List<UUID> ids(String key, String shelf, String sort, int size, int offset) {
         return mapper.findProducts("370500", "ALL", key, List.of(), List.of(), List.of(),
-                        null, null, null, shelf, sort, size, offset).stream()
+                        null, null, null, shelf, null, sort, size, offset).stream()
                 .map(MallRows.ProductCardRow::productId).toList();
     }
 
@@ -360,7 +456,7 @@ class MallHomeShelfPostgresTest {
 
     private static void assertPrice(MallCatalogMapper mapper, UUID id, String city, String shelf, long price) {
         var rows = mapper.findProducts(city, "ALL", id.toString(), List.of(), List.of(), List.of(),
-                null, null, null, shelf, "DEFAULT", 4, 0);
+                null, null, null, shelf, null, "DEFAULT", 4, 0);
         assertThat(rows).singleElement().satisfies(row -> {
             assertThat(row.productId()).isEqualTo(id);
             assertThat(row.fromAmountMinor()).isEqualTo(price);

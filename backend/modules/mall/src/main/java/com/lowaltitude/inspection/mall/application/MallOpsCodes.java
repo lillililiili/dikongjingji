@@ -49,6 +49,8 @@ enum OpsPublishBlocker {
 enum OpsCatalogAction {
     PRODUCT_CREATE,
     PRODUCT_UPDATE,
+    PRODUCT_ARCHIVE,
+    PRODUCT_RESTORE,
     PRODUCT_PUBLISH,
     PRODUCT_UNPUBLISH,
     /** 商家删除自己的草稿（V007）。 */

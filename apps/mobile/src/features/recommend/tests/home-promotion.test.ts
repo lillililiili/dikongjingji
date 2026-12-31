@@ -11,6 +11,18 @@ const card = {
 }
 
 describe('published home promotions', () => {
+  it('keeps the pinned hero and falls back to server order when it is withdrawn', async () => {
+    const other = { ...card, id: 'other' }
+    const request = vi.fn()
+      .mockResolvedValueOnce({ items: [{ ...card, pinned: true }, other] })
+      .mockResolvedValueOnce({ items: [other] })
+      .mockResolvedValueOnce({ items: [] })
+    const first = await loadHomeCarousel(city, true, request)
+    expect(first.slides.map(item => item.id)).toEqual(['first', 'other'])
+    expect(first.slides[0].pinned).toBe(true)
+    expect((await loadHomeCarousel(city, true, request)).slides.map(item => item.id)).toEqual(['other'])
+    expect((await loadHomeCarousel('370100', true, request)).slides).toEqual([])
+  })
   it('requests the enriched city feed and routes a product in the selected city', async () => {
     const request = vi.fn().mockResolvedValue({ items: [card] })
     const { slides: [slide] } = await loadHomeCarousel(city, true, request)

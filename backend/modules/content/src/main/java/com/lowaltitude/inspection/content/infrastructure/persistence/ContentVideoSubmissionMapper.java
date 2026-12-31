@@ -124,30 +124,29 @@ public interface ContentVideoSubmissionMapper {
 
     // ---- 运营审核 ----
 
-    @Select("""
-            SELECT count(*) FROM content_video_submission s
+    String FOR_REVIEW = """
             WHERE (CAST(#{status} AS varchar) IS NULL OR s.status = #{status})
+              AND (CAST(#{articleId} AS uuid) IS NULL OR s.video_id = #{articleId})
               AND s.status <> 'WITHDRAWN'
               AND (s.status <> 'PENDING' OR s.review_mode = 'MANUAL')
-            """)
-    long countForReview(@Param("status") String status);
+            """;
+
+    @Select("SELECT count(*) FROM content_video_submission s " + FOR_REVIEW)
+    long countForReview(@Param("status") String status, @Param("articleId") UUID articleId);
 
     @Select("SELECT count(*) FROM content_video_submission s WHERE s.status = 'PENDING' AND s.review_mode = 'MANUAL'")
     long countAllPending();
 
     /** 待审核的在前（先投的在前），其余按审核时间新的在前。用户删掉的不列。 */
-    @Select(SUBMISSION_COLUMNS + """
-            WHERE (CAST(#{status} AS varchar) IS NULL OR s.status = #{status})
-              AND s.status <> 'WITHDRAWN'
-              AND (s.status <> 'PENDING' OR s.review_mode = 'MANUAL')
+    @Select(SUBMISSION_COLUMNS + FOR_REVIEW + """
             ORDER BY (s.status = 'PENDING') DESC,
                      CASE WHEN s.status = 'PENDING' THEN s.created_at END ASC,
                      s.reviewed_at DESC NULLS LAST,
                      s.id DESC
             LIMIT #{limit} OFFSET #{offset}
             """)
-    List<SubmissionRow> findForReview(@Param("status") String status, @Param("limit") int limit,
-                                      @Param("offset") int offset);
+    List<SubmissionRow> findForReview(@Param("status") String status, @Param("articleId") UUID articleId,
+                                      @Param("limit") int limit, @Param("offset") int offset);
 
     @Update("""
             UPDATE content_video_submission

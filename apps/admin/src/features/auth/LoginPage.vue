@@ -4,7 +4,7 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import loginBg from '@/assets/images/login-bg.jpg'
+import loginBg from '@/assets/images/air-city.png'
 import { useSessionStore } from '@/core/auth/session'
 import { errorMessage, isApiError } from '@/core/http/api-error'
 import { resolvePostLoginRedirect } from '@/core/navigation/guard'
@@ -71,31 +71,23 @@ async function submit(): Promise<void> {
 <template>
   <div class="login-layout">
     <aside class="login-visual" :style="{ backgroundImage: `url(${loginBg})` }">
-      <div class="login-visual__mask" />
-      <div class="login-visual__brand">
-        <span class="login-visual__logo" aria-hidden="true">
-          <svg viewBox="0 0 28 28" fill="none">
-            <rect width="28" height="28" rx="6" fill="#1677ff" />
-            <circle cx="14" cy="6.2" r="1.4" fill="#ffffff" />
-            <path d="M14 7.4V9.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" />
-            <rect x="7.5" y="9.5" width="13" height="11" rx="3.2" stroke="#ffffff" stroke-width="1.8" />
-            <circle cx="11.5" cy="14.2" r="1.3" fill="#ffffff" />
-            <circle cx="16.5" cy="14.2" r="1.3" fill="#ffffff" />
-            <path d="M11.5 17.6H16.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
-        </span>
-        <span>人人低空 · 低空与机器人综合服务平台</span>
+      <div class="login-brand">
+        <img src="/ops-brand.svg" width="38" height="38" alt="" />
+        <span>人人低空</span>
       </div>
       <div class="login-visual__caption">
-        <h2>人人低空运营与机构工作台</h2>
-        <p>面向无人机巡检、低空专业服务、赛事研学与智能装备的统一业务后台</p>
+        <h2>低空服务运营中心</h2>
+        <p>统一管理设备商城、飞行作业与赛事研学</p>
       </div>
     </aside>
-
     <main class="login-workspace">
       <div class="login-box">
-        <h1 class="login__title">人人低空运营与工作台</h1>
-        <p class="login__subtitle">平台运营、平台客服和机构账号登录</p>
+        <div class="login-brand login-brand--compact">
+          <img src="/ops-brand.svg" width="34" height="34" alt="" />
+          <span>人人低空</span>
+        </div>
+        <h1 class="login__title">登录工作台</h1>
+        <p class="login__subtitle">请使用平台运营、客服或机构账号登录</p>
 
         <el-alert v-if="error && !session.restoreError && !restoring" class="login__error" type="error" :title="error" :closable="false" show-icon />
 
@@ -137,169 +129,96 @@ async function submit(): Promise<void> {
           <el-button class="login__submit" type="primary" native-type="submit" :loading="submitting">登录</el-button>
         </el-form>
 
-        <div class="login__links">
-          <span v-if="organizationSignupEnabled">企业还没有账号？<router-link to="/signup" data-testid="signup-link">申请入驻</router-link>，可同时申请商家和服务商等身份。</span>
+        <div v-if="!session.restoreError && !restoring" class="login__links">
+          <template v-if="organizationSignupEnabled">
+            <span>商家或服务商还没有账号？</span>
+            <router-link to="/signup" data-testid="signup-link">
+              申请入驻
+              <svg viewBox="0 0 16 16" aria-hidden="true" width="15" height="15" fill="none">
+                <path stroke="currentColor" stroke-width="1.6" d="m6 3 5 5-5 5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </router-link>
+          </template>
           <span v-else>首次登录请联系平台运营开通机构账号。</span>
         </div>
       </div>
-
-      <footer class="login-copyright">
-        人人低空 · 低空与机器人综合服务平台 · 运营管理后台
-      </footer>
     </main>
   </div>
 </template>
 
 <style scoped>
 .login-layout {
+  --ops-primary: #175cce;
+  --ops-ink: #0c2447;
+  --el-color-primary: var(--ops-primary);
   display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
+  grid-template-columns: minmax(0, 56fr) minmax(440px, 44fr);
   min-height: 100vh;
-  background: #ffffff;
+  min-height: 100dvh;
+  color: var(--ops-ink);
+  background: white;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
 }
-
 .login-visual {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 36px 48px 44px;
-  background-color: #001529;
-  background-position: center;
+  isolation: isolate;
+  padding: clamp(30px, 5.3vh, 64px) 7.5%;
+  background-color: #dceffe;
+  background-position: 46% 43%;
   background-size: cover;
-  color: #ffffff;
 }
-
-.login-visual__mask {
+.login-visual::before {
+  content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(0, 21, 41, 0.55) 0%, rgba(0, 21, 41, 0.35) 50%, rgba(0, 21, 41, 0.78) 100%);
-  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(165deg, #f5fbffb0, #eff8ff50 26%, transparent 46%);
 }
-
-.login-visual__brand,
-.login-visual__caption {
-  position: relative;
-  z-index: 1;
+.login-brand { display: flex; align-items: center; gap: 12px; font-size: 23px; font-weight: 700; letter-spacing: .04em; }
+.login-brand--compact { display:none; }
+.login-visual__caption { margin-top: clamp(48px, 8.8vh, 104px); }
+.login-visual__caption h2 { color: #0c3267; margin: 0; font-size: clamp(32px, 2.68vw, 56px); font-weight: 700; letter-spacing: .035em; line-height: 1.32; }
+.login-visual__caption p { font-size: clamp(15px, 1.06vw, 20px); margin: 14px 0 0; color: #224b7c; line-height: 1.6; }
+.login-workspace { align-self: stretch; display: flex; justify-content: center; align-items: center; padding: 48px clamp(34px, 4.8vw, 100px); }
+.login-box { width: 100%; max-width: 398px; }
+.login__title { font-size: 30px; font-weight: 680; letter-spacing: .02em; line-height: 1.4; margin: 0; color: var(--ops-ink); }
+.login__subtitle { margin: 8px 0 35px; color: #62758e; font-size: 15px; line-height: 1.7; }
+.login__error { margin: 0 0 20px; }
+.login-box [role="status"] .el-alert { margin-bottom: 20px; }
+.login-form :deep(.el-form-item) { margin-bottom: 24px; }
+.login-form :deep(.el-form-item__label) { font-size: 15px; color: #203758; line-height: 1.5; margin: 0 0 9px; font-weight: 550; padding: 0; }
+.login-form :deep(.el-input__wrapper) {
+  font-size: 15px; border-radius: 8px; min-height: 48px; padding: 0 15px;
+  --el-input-border-color: #cfdbea; --el-input-hover-border-color: #86a9d9;
 }
-
-.login-visual__brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.login-visual__logo {
-  display: inline-flex;
-  width: 28px;
-  height: 28px;
-}
-
-.login-visual__logo svg {
-  width: 100%;
-  height: 100%;
-}
-
-.login-visual__caption {
-  max-width: 520px;
-}
-
-.login-visual__caption h2 {
-  margin: 0 0 10px;
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-.login-visual__caption p {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.7;
-  color: rgba(255, 255, 255, 0.82);
-}
-
-.login-workspace {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  padding: 40px 32px;
-  background: #ffffff;
-}
-
-.login-box {
-  width: 100%;
-  max-width: 360px;
-}
-
-.login__title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 600;
-  color: #1f2329;
-}
-
-.login__subtitle {
-  margin: 8px 0 28px;
-  font-size: 13.5px;
-  color: #8c8c8c;
-}
-
-.login__error {
-  margin-bottom: 18px;
-}
-
-.login-form :deep(.el-form-item__label) {
-  padding-bottom: 6px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: #262626;
-}
-
+.login-form :deep(.el-input__wrapper.is-focus) { box-shadow: inset 0 0 0 1px #236cda, 0 0 0 3px #2264c915; }
+.login-form :deep(.el-input__prefix-inner .el-icon) { margin-right: 11px; color: #6581a2; font-size: 18px; }
+.login-form :deep(.el-input__inner::placeholder) { color: #78899f; }
 .login__submit {
-  width: 100%;
-  height: 40px;
-  margin-top: 8px;
-  font-size: 15px;
-  font-weight: 500;
+  --el-button-bg-color: var(--ops-primary);
+  --el-button-border-color: var(--ops-primary);
+  --el-button-hover-bg-color: #134eb0;
+  --el-button-hover-border-color: #134eb0;
+  --el-button-active-bg-color: #103f8a;
+  --el-button-active-border-color: #103f8a;
+  --el-button-text-color: white;
+  --el-button-hover-text-color: white;
+  font-weight: 600; font-size: 16px; letter-spacing: .12em; border-radius: 8px; height: 49px; width: 100%; margin-top: 8px;
 }
-
-.login__links {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid #f0f0f0;
-  font-size: 13px;
-  color: #595959;
+.login__links { display:flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0 5px; margin-top: 25px; border-top: 1px solid #e5ebf4; padding-top: 20px; color: #536b87; font-size: 14px; line-height: 1.7; }
+.login__links a { color: var(--ops-primary); display: inline-flex; gap: 1px; align-items: center; font-weight: 600; text-decoration: none; min-height: 32px; }
+.login__links a:hover { text-decoration: underline; }
+@media (min-aspect-ratio: 2/1) { .login-visual { background-position: 46% 32%; } .login-visual__caption { margin-top: 6vh; } }
+@media (max-height: 680px) { .login-visual__caption { margin-top: 34px; } .login-workspace { padding-block: 30px; } .login__subtitle { margin-bottom: 22px; } }
+@media (max-width: 880px) {
+  .login-layout { display: flex; flex-direction: column; }
+  .login-visual { flex: none; background-position: 43% 59%; height: clamp(144px, 26vh, 230px); padding: 0; }
+  .login-visual::before { background: linear-gradient(180deg, #f4faff45, transparent 55%, #fff 100%); }
+  .login-visual .login-brand, .login-visual__caption { display: none; }
+  .login-brand--compact { display: flex; font-size: 20px; margin-bottom: 25px; }
+  .login__title { font-size: 26px; }
+  .login-workspace { padding: 16px 7% 30px; }
+  .login__subtitle { margin-bottom: 25px; font-size:14px; }
 }
-
-.login__links a {
-  color: var(--el-color-primary);
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.login__links a:hover {
-  text-decoration: underline;
-}
-
-.login-copyright {
-  position: absolute;
-  bottom: 20px;
-  font-size: 12px;
-  color: #8c8c8c;
-}
-
-@media (max-width: 900px) {
-  .login-layout {
-    grid-template-columns: 1fr;
-  }
-
-  .login-visual {
-    display: none;
-  }
-}
+@media (max-width:880px) and (max-height:670px) { .login-visual {display:none} .login-workspace { padding-top:32px; } }
 </style>

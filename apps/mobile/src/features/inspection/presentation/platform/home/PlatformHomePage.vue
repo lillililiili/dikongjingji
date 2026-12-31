@@ -4,6 +4,9 @@ import HomeCarousel from '@/app-shell/components/HomeCarousel.vue'
 import type { HomeCarouselSlide } from '@/app-shell/navigation/home-carousel'
 import type { HomeEntryTarget } from '@/app-shell/navigation/home-channels'
 import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
+import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
+import HomeShortcuts from '@/features/recommend/presentation/HomeShortcuts.vue'
+import IndustryNews from '@/features/recommend/presentation/IndustryNews.vue'
 import HomeProductShelves from '@/features/recommend/presentation/HomeProductShelves.vue'
 
 withDefaults(defineProps<{
@@ -35,6 +38,8 @@ defineExpose({ loadMore: () => shelves.value?.loadMore() })
       <text>推荐轮播加载失败</text>
       <button data-testid="carousel-retry" @click="emit('retryCarousel')">重新加载轮播</button>
     </view>
+    <HomeShortcuts v-if="MALL_PREVIEW_ENABLED" :city="cityCode" :local="showLocal" />
+    <IndustryNews v-if="CONTENT_PREVIEW_ENABLED" :city="cityCode" :active="carouselActive" />
     <HomeProductShelves
       v-if="MALL_PREVIEW_ENABLED"
       :key="`${cityCode}-${showLocal}`"
@@ -56,7 +61,7 @@ defineExpose({ loadMore: () => shelves.value?.loadMore() })
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 4px var(--app-page-horizontal-gutter) 0;
+  padding: 0 var(--app-page-horizontal-gutter);
   color: #1f2329;
 }
 .platform-home__carousel-error {

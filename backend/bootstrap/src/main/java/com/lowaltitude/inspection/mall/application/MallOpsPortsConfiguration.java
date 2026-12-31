@@ -8,6 +8,7 @@ import com.lowaltitude.inspection.application.city.CityOperationsService;
 import com.lowaltitude.inspection.bootstrap.infrastructure.LocalMallMediaStore;
 import com.lowaltitude.inspection.bootstrap.infrastructure.S3ModuleFileStores;
 import com.lowaltitude.inspection.bootstrap.infrastructure.storage.PlatformStorage;
+import com.lowaltitude.inspection.ops.media.ImageUploadCompressor;
 import org.springframework.beans.factory.ObjectProvider;
 import com.lowaltitude.inspection.identity.domain.IdentityOrganization;
 import com.lowaltitude.inspection.identity.domain.IdentityOrganizationPort;
@@ -55,11 +56,12 @@ public class MallOpsPortsConfiguration {
             @Value("${mall.media.public-base-url:}") String publicBaseUrl,
             @Value("${platform.dev-media.root:${DEV_MEDIA_ROOT:apps/mobile/src/static}}") String seedRoot,
             org.springframework.core.env.Environment environment,
-            ObjectProvider<PlatformStorage> platformStorage
+            ObjectProvider<PlatformStorage> platformStorage,
+            ObjectProvider<ImageUploadCompressor> imageUploadCompressor
     ) {
         PlatformStorage storage = platformStorage.getIfAvailable(PlatformStorage::local);
         if (storage.isS3()) {
-            return new S3ModuleFileStores.MallMedia(storage);
+            return new S3ModuleFileStores.MallMedia(storage, imageUploadCompressor.getIfAvailable());
         }
         if (localDirectory == null || localDirectory.isBlank() || publicBaseUrl == null || publicBaseUrl.isBlank()) {
             return new LocalMallMediaStore.Unavailable();

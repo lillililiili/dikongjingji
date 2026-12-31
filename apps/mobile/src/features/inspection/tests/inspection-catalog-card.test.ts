@@ -195,10 +195,10 @@ describe('M02 service card price note (T04)', () => {
 })
 
 describe('M02 header copy (T04)', () => {
-  it('titles the list 巡检服务 and keeps the AGENTS.md §8 search placeholder', () => {
+  it('titles the list 巡检服务 and prioritises drone inspection in the V2 search placeholder', () => {
     expect(headerSource).toContain('title="巡检服务"')
     expect(headerSource).not.toContain('电力巡检')
-    expect(headerSource).toContain('placeholder="搜索巡检服务、场景或关键词"')
+    expect(headerSource).toContain('placeholder="搜索无人机巡检、场景或关键词"')
   })
 
   it('keeps the pages.json catalog title in step with the header', () => {

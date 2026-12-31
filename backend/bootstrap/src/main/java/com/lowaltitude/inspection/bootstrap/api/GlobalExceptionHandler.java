@@ -1662,6 +1662,8 @@ public class GlobalExceptionHandler {
             case SMS_TOO_FREQUENT -> "发送太频繁，请稍后再试";
             case PHONE_LOCKED -> "验证码错误次数太多，请 30 分钟后再试";
             case SMS_UNAVAILABLE -> "短信服务暂不可用";
+            case WECHAT_PHONE_CODE_INVALID -> "微信手机号授权已失效，请重新点击快捷登录";
+            case WECHAT_AUTH_UNAVAILABLE -> "微信快捷登录暂不可用，请稍后重试或使用其他登录方式";
             case PHONE_REQUIRED -> "请先绑定手机号";
             case PHONE_TAKEN -> "这个手机号已绑定其他账号";
             case PHONE_UNCHANGED -> "新手机号和当前手机号相同";

@@ -101,7 +101,7 @@ function handleCommand(command: 'refresh' | 'close-current' | 'close-others' | '
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 34px;
+  height: 38px;
   padding: 0 16px;
   background: #ffffff;
   border-bottom: 1px solid var(--admin-border);
@@ -125,13 +125,13 @@ function handleCommand(command: 'refresh' | 'close-current' | 'close-others' | '
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
+  height: 26px;
   padding: 0 9px;
-  border: 1px solid #d9d9d9;
-  border-radius: 3px;
+  border: 1px solid var(--admin-border);
+  border-radius: 5px;
   background: #ffffff;
-  color: #595959;
-  font-size: 12px;
+  color: var(--admin-text-secondary);
+  font-size: 13px;
   font-family: inherit;
   line-height: 1;
   white-space: nowrap;
@@ -183,13 +183,13 @@ function handleCommand(command: 'refresh' | 'close-current' | 'close-others' | '
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 24px;
+  height: 26px;
   padding: 0 8px;
-  border: 1px solid #d9d9d9;
-  border-radius: 3px;
+  border: 1px solid var(--admin-border);
+  border-radius: 5px;
   background: #ffffff;
-  color: #595959;
-  font-size: 12px;
+  color: var(--admin-text-secondary);
+  font-size: 13px;
   font-family: inherit;
   cursor: pointer;
 }

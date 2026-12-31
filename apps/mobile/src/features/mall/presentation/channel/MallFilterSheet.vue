@@ -11,10 +11,14 @@ import {
   toggleMallFilter,
   type MallFilterListKey,
 } from '../../application/mall-filters'
-import type { MallFilters } from '../../domain/mall'
+import type { MallFacets, MallFilters, MallProductQuery } from '../../domain/mall'
+import { mallApi } from '../../data/mall-api-client'
+import MallFacetGroups from './MallFacetGroups.vue'
 
 const props = defineProps<{
   filters: MallFilters
+  query?: MallProductQuery
+  presets?: MallFacets | null
   // How many products the given filters would show, for the label of the confirm button.
   countProducts: (filters: MallFilters) => Promise<number>
 }>()
@@ -25,6 +29,24 @@ const emit = defineEmits<{
 }>()
 
 // The sheet edits a copy; nothing reaches the list until 查看 is tapped.
+const facets = ref<MallFacets | null>(null)
+const failed = ref(false)
+let facetsRevision = 0
+async function readFacets() {
+  const revision = ++facetsRevision
+  failed.value = false
+  facets.value = props.presets ?? null
+  if (facets.value || !props.query) return
+  const { cityCode, shelf, category, merchantId } = props.query
+  try {
+    const page = await mallApi.loadProducts({ cityCode, shelf, category, merchantId, sort: 'DEFAULT', includeFacets: true }, 1, 1)
+    if (revision === facetsRevision) facets.value = page.facets ?? null
+  } catch {
+    if (revision === facetsRevision) failed.value = true
+  }
+}
+watch([() => props.query, () => props.presets], readFacets, { immediate: true })
+
 const draft = ref<MallFilters>(cloneMallFilters(props.filters))
 const minText = ref(props.filters.minPriceYuan?.toString() ?? '')
 const maxText = ref(props.filters.maxPriceYuan?.toString() ?? '')
@@ -58,7 +80,9 @@ function reset(): void {
 
 function apply(): void {
   if (!rangeValid.value) return
-  emit('apply', cloneMallFilters(candidate.value))
+  const next = cloneMallFilters(candidate.value)
+  if (!next.value) delete next.parameter
+  emit('apply', next)
 }
 
 // Only the latest answer may set the label; an invalid range has nothing to count.
@@ -92,6 +116,8 @@ watch(candidate, async (filters) => {
 
       <scroll-view class="mall-sheet__body" scroll-y>
         <view class="mall-sheet__groups">
+          <MallFacetGroups v-if="facets" :facets="facets" :draft="draft" @update="draft = $event" />
+          <button v-if="failed" class="mall-sheet__option" @click="readFacets">选购条件加载失败，点此重试</button>
           <view v-for="group in MALL_FILTER_GROUPS" :key="group.key" class="mall-sheet__group">
             <view class="mall-sheet__group-heading">
               <text class="mall-sheet__group-title">{{ group.title }}</text>
@@ -195,7 +221,9 @@ button::after {
 .mall-sheet__panel {
   display: flex;
   width: 100%;
-  max-height: 86vh;
+  height: 86vh;
+  max-height: calc(100vh - var(--status-bar-height, 0px) - 12px);
+  overflow: hidden;
   flex-direction: column;
   border-radius: 20px 20px 0 0;
   color: #202c42;
@@ -226,7 +254,9 @@ button::after {
 
 .mall-sheet__body {
   min-height: 0;
-  flex: 1;
+  height: 0;
+  flex: 1 1 0;
+  overflow: hidden;
 }
 
 .mall-sheet__groups {

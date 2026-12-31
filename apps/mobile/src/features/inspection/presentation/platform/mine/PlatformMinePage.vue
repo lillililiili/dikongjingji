@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+import { useRootTabBadgeStore } from '@/app-shell/state/root-tab-badges'
 import IconTile from '@/shared/ui/IconTile.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { iconTileToneAt } from '@/shared/ui/icon-tile-tones'
@@ -16,7 +17,6 @@ import {
   type PlatformMineViewState,
 } from './platform-mine'
 
-// Layout, sizes and colours copied from the 2026-11-14 boards Mine (signed in) and MineGuest.
 const props = defineProps<{
   state: PlatformMineViewState
   settingsEnabled: boolean
@@ -27,6 +27,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   retry: []
   login: []
+  messages: []
   settings: []
   editProfile: []
   logout: []
@@ -40,17 +41,20 @@ const emit = defineEmits<{
 
 const content = computed(() => (props.state.kind === 'ready' ? props.state.content : undefined))
 const signedIn = computed(() => Boolean(content.value?.user))
+const inboxStore = useRootTabBadgeStore()
+const unread = computed(() => signedIn.value ? inboxStore.messageUnread : 0)
 const failedAvatar = ref('')
+const assistance = new Set(['HELP', 'SUPPORT', 'ABOUT'])
+const tools = computed(() => content.value?.linkRows.filter(row => !assistance.has(row.code)) ?? [])
+const help = computed(() => content.value?.linkRows.filter(row => assistance.has(row.code)) ?? [])
 
-// Icon tiles take the board's colours in the order they appear on the page: the gear, the avatar
-// and the 核销码 square come before 我的参与 when signed in, only the avatar for a guest.
+// Keep the existing tile colours for 我的记录 across account states.
 const joinToneOffset = computed(() => {
   if (!signedIn.value) return 1
   return content.value?.enrollmentCard ? 3 : 2
 })
 
 const CHEVRON = 'M9 5l7 7-7 7'
-const INFO = 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 11v5M12 7.5h.01'
 const PERSON = 'M12 12a4 4 0 1 0 0-8a4 4 0 1 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6'
 const QR = 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18h2v2M18 18h2v2'
 const BUILDING = 'M4 20V8l6-4v16M10 20h10V10l-10-2M14 13h2M14 16h2'
@@ -73,17 +77,9 @@ const stageCount = (code: MineOrderStage): number | undefined =>
 
     <template v-else-if="content">
       <view :class="['platform-mine__scroll', { 'platform-mine__scroll--guest': !signedIn }]">
-        <!-- Signed in (board Mine): the gear tile above a gradient profile card. -->
-        <template v-if="content.user">
-          <view class="platform-mine__profile-actions">
-            <button v-if="settingsEnabled" class="platform-mine__settings" data-testid="mine-settings" aria-label="设置" @click="emit('settings')">
-              <IconTile tone="blue" :d="MINE_GEAR_ICON" :size="44" :icon-size="22" />
-            </button>
-            <button v-else class="platform-mine__logout" role="button" aria-label="退出登录" @click="emit('logout')">退出登录</button>
-          </view>
-          <view class="platform-mine__profile" data-testid="mine-profile">
+        <view class="platform-mine__profile" data-testid="mine-profile">
+          <template v-if="content.user">
             <view v-if="content.user.enterpriseIdentity" class="platform-mine__identity" data-testid="mine-enterprise-identity">
-              <!-- The board draws the enterprise in the same tilted avatar tile as the person. -->
               <view class="platform-mine__avatar">
                 <LineIcon class="platform-mine__avatar-icon" :d="BUILDING" :size="28" color="#a94c26" />
                 <view class="platform-mine__avatar-shine" />
@@ -116,29 +112,46 @@ const stageCount = (code: MineOrderStage): number | undefined =>
                 </text>
               </view>
             </view>
-            <view class="platform-mine__user-actions">
-              <button v-if="!content.user.enterpriseIdentity" class="platform-mine__switch platform-mine__edit" data-testid="mine-edit-profile" @click="emit('editProfile')">编辑资料</button>
-              <button v-if="content.user.switchLabel" class="platform-mine__switch" data-testid="mine-switch-identity" @click.stop="emit('switchIdentity')">{{ content.user.switchLabel }}</button>
+          </template>
+          <button v-else class="platform-mine__identity" data-testid="mine-login" @click="emit('login')">
+            <IconTile tone="blue" :d="PERSON" :size="50" :icon-size="26" />
+            <view class="platform-mine__identity-copy">
+              <view class="platform-mine__name-line">
+                <text class="platform-mine__name">登录 / 注册</text>
+                <LineIcon :d="CHEVRON" :size="16" />
+              </view>
+              <text class="platform-mine__location">登录后查看订单和服务进度</text>
             </view>
-          </view>
-        </template>
-
-        <!-- Guest (board MineGuest): one gradient band across the top. -->
-        <view v-else class="platform-mine__guest-head" data-testid="mine-profile">
-          <IconTile tone="blue" :d="PERSON" :size="56" :icon-size="28" />
-          <view class="platform-mine__identity-copy">
-            <text class="platform-mine__name">未登录</text>
-            <text class="platform-mine__location">登录后查看订单和报名记录</text>
-          </view>
-          <button class="platform-mine__login" data-testid="mine-login" @click="emit('login')">
-            登录 / 注册
           </button>
+
+          <view class="platform-mine__profile-actions">
+            <button class="platform-mine__icon-button" data-testid="mine-messages"
+              :aria-label="unread ? `消息，${unread} 条未读` : '消息'" @click="emit('messages')">
+              <LineIcon name="bell" :size="22" color="#25384e" />
+              <text v-if="unread" class="platform-mine__unread">{{ formatMineBadge(unread) }}</text>
+            </button>
+            <button v-if="signedIn && settingsEnabled" class="platform-mine__icon-button" data-testid="mine-settings" aria-label="设置" @click="emit('settings')">
+              <LineIcon :d="MINE_GEAR_ICON" :size="20" color="#25384e" />
+            </button>
+            <button v-else-if="signedIn" class="platform-mine__logout" @click="emit('logout')">退出登录</button>
+          </view>
+
+          <view v-if="content.user && (!content.user.enterpriseIdentity || content.user.switchLabel)" class="platform-mine__user-actions">
+            <button v-if="!content.user.enterpriseIdentity" data-testid="mine-edit-profile" @click="emit('editProfile')">
+              <LineIcon name="edit" :size="18" color="#42536b" />
+              编辑资料
+            </button>
+            <button v-if="content.user.switchLabel" data-testid="mine-switch-identity" @click="emit('switchIdentity')">
+              <LineIcon name="swap" :size="19" color="#42536b" />
+              {{ content.user.switchLabel }}
+            </button>
+          </view>
         </view>
 
         <view class="platform-mine__status-card">
           <view class="platform-mine__status-head">
             <text class="platform-mine__status-heading">我的订单</text>
-            <button class="platform-mine__view-all" data-testid="mine-orders-all" @click="emit('viewAllOrders')">全部 ›</button>
+            <button class="platform-mine__view-all" data-testid="mine-orders-all" @click="emit('viewAllOrders')">全部订单 ›</button>
           </view>
           <view class="platform-mine__status-row">
             <button
@@ -159,11 +172,6 @@ const stageCount = (code: MineOrderStage): number | undefined =>
               <text class="platform-mine__status-label">{{ item.label }}</text>
             </button>
           </view>
-          <button v-if="!signedIn" class="platform-mine__guest-hint" data-testid="mine-orders-login" @click="emit('login')">
-            <LineIcon :d="INFO" :size="16" color="#ff6a00" :stroke-width="2" />
-            <text class="platform-mine__guest-hint-text">登录后查看你的订单和服务进度</text>
-            <text class="platform-mine__guest-hint-action">去登录 ›</text>
-          </button>
         </view>
 
         <!-- Current items (board Mine): an enrolment to attend with its code, a report to accept. -->
@@ -203,7 +211,7 @@ const stageCount = (code: MineOrderStage): number | undefined =>
         </view>
 
         <view v-if="content.joinEntries.length" class="platform-mine__joins" data-testid="mine-joins">
-          <text class="platform-mine__joins-title">我的参与</text>
+          <text class="platform-mine__joins-title">我的记录</text>
           <view class="platform-mine__joins-grid">
             <button
               v-for="(entry, index) in content.joinEntries"
@@ -218,9 +226,10 @@ const stageCount = (code: MineOrderStage): number | undefined =>
           </view>
         </view>
 
-        <view v-if="content.linkRows.length" class="platform-mine__rows">
+        <view v-if="tools.length" class="platform-mine__rows">
+          <text class="platform-mine__tools-title">常用工具</text>
           <button
-            v-for="entry in content.linkRows"
+            v-for="entry in tools"
             :key="entry.code"
             class="platform-mine__link-row"
             :data-testid="`mine-link-${entry.code.toLowerCase()}`"
@@ -230,6 +239,17 @@ const stageCount = (code: MineOrderStage): number | undefined =>
             <text class="platform-mine__link-title">{{ entry.title }}</text>
             <text v-if="entry.valueText" class="platform-mine__link-value" :data-testid="`mine-link-value-${entry.code.toLowerCase()}`">{{ entry.valueText }}</text>
             <LineIcon :d="CHEVRON" :size="14" color="#91a0b4" :stroke-width="2" />
+          </button>
+        </view>
+        <view v-if="help.length" class="platform-mine__help">
+          <button
+            v-for="entry in help"
+            :key="entry.code"
+            :data-testid="`mine-link-${entry.code.toLowerCase()}`"
+            @click="emit('selectLink', entry.code)"
+          >
+            <LineIcon :d="MINE_ENTRY_ICONS[entry.code]" :size="18" color="#536178" />
+            <text>{{ entry.title }}</text>
           </button>
         </view>
       </view>
@@ -263,67 +283,83 @@ button::after {
 
 .platform-mine__scroll {
   display: flex;
-  padding: calc(var(--status-bar-height) + 4px) 16px var(--app-root-tabbar-content-offset);
+  padding: calc(var(--status-bar-height, 0px) + 14px) 16px var(--app-root-tabbar-content-offset);
   flex-direction: column;
   gap: 8px;
 }
 
-.platform-mine__scroll--guest {
-  padding-top: 0;
-  gap: 10px;
-}
-
-/* Signed in */
-.platform-mine__profile-actions {
-  display: flex;
-  margin: 0 -10px -12px 0;
-  justify-content: flex-end;
-  position: relative;
-  z-index: 2;
-}
-
-.platform-mine__settings {
-  display: flex;
-  width: 44px;
-  height: 44px;
-  align-items: center;
-  justify-content: center;
-}
-
-.platform-mine__logout {
-  min-height: 44px;
-  padding: 0 16px;
-  color: #48566c;
-  font-size: 14px;
-}
-
 .platform-mine__profile {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  min-height: 92px;
-  padding: 15px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  border-radius: 20px;
-  background: linear-gradient(120deg, #fff1e0, #f1eaff 60%, #e5f6f2);
-  box-shadow: 0 5px 14px rgba(80, 73, 122, 0.05);
-  box-sizing: border-box;
+  column-gap: 6px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: linear-gradient(115deg, #ffeddc, #fff5f1 31%, #f0efff 67%, #e0f2ff);
+  box-shadow: var(--app-card-shadow);
 }
 
 .platform-mine__identity {
   display: flex;
   min-width: 0;
-  max-width: 100%;
-  flex: 1 1 auto;
   align-items: center;
   gap: 12px;
+  padding: 17px 0 17px 16px;
+}
+
+.platform-mine__profile-actions {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  padding-right: 10px;
+}
+
+.platform-mine__icon-button {
+  position: relative;
+  display: flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  border: 4px solid transparent;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .78) padding-box;
+}
+
+.platform-mine__icon-button:active {
+  background-color: #fff;
+}
+
+.platform-mine__unread {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1.5px solid #fff;
+  border-radius: 10px;
+  background: #ff5900;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.platform-mine__logout {
+  min-height: 44px;
+  padding: 0 4px;
+  color: #48566c;
+  font-size: 13px;
 }
 
 .platform-mine__avatar {
   position: relative;
   display: flex;
-  width: 56px;
-  height: 56px;
+  width: 52px;
+  height: 52px;
   flex: none;
   align-items: center;
   justify-content: center;
@@ -373,6 +409,10 @@ button::after {
 }
 
 .platform-mine__name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   font-size: 19px;
   font-weight: 700;
   line-height: 1.37;
@@ -402,100 +442,44 @@ button::after {
   vertical-align: top;
 }
 
-/* S5-7 the switch button (board Mine). */
-.platform-mine__switch {
-  display: flex;
-  flex: none;
-  min-height: 44px;
-  margin: 0 0 0 auto;
-  padding: 0 12px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #c9d3e1;
-  border-radius: 999px;
-  color: #202c42;
-  background: #fff;
-  font-size: 12px;
-  line-height: 1.4;
-  white-space: nowrap;
-  box-sizing: border-box;
-}
-
-.platform-mine__switch::after {
-  border: 0;
-}
-.platform-mine__profile .platform-mine__identity { flex: 1 1 138px; }
 .platform-mine__user-actions {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-left: auto;
-}
-.platform-mine__user-actions .platform-mine__switch {
-  width: 100%;
-  min-height: 36px;
-  padding: 0 10px;
-  border-color: rgba(81, 95, 121, .16);
-  background: rgba(255, 255, 255, .8);
-}
-.platform-mine__user-actions .platform-mine__edit {
-  font-weight: 600;
-}
-@media (max-width: 360px) {
-  .platform-mine__profile .platform-mine__identity { gap: 8px; }
-  .platform-mine__profile .platform-mine__avatar { width: 44px; height: 44px; }
-  .platform-mine__profile .platform-mine__name { font-size: 16px; }
-  .platform-mine__user-actions .platform-mine__switch { padding: 0 7px; }
+  grid-column: 1 / -1;
+  background: rgba(255, 255, 255, .46);
+  border-top: 1px solid rgba(255, 255, 255, .85);
 }
 
-/* Guest */
-.platform-mine__guest-head {
+.platform-mine__user-actions button {
+  position: relative;
   display: flex;
-  margin: 0 -16px;
-  padding: calc(var(--status-bar-height) + 32px) 16px 12px;
-  align-items: center;
-  gap: 12px;
-  background: linear-gradient(180deg, #fff0e3 0%, #fff8f2 70%, #f5f7fc 100%);
-}
-
-.platform-mine__login {
-  display: flex;
-  height: 40px;
-  flex: none;
-  padding: 0 16px;
-  align-items: center;
-  border-radius: 999px;
-  color: #fff;
-  background: #ff6a00;
-  box-shadow: var(--app-primary-shadow);
-  font-size: 15px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.platform-mine__guest-hint {
-  display: flex;
-  min-height: 44px;
-  margin: 0 6px;
-  padding: 0 12px;
-  align-items: center;
-  gap: 6px;
-  border-radius: 10px;
-  color: #ba470b;
-  background: #fff0e3;
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.platform-mine__guest-hint-text {
-  min-width: 0;
   flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  color: #293b52;
+  font-size: 13px;
+  font-weight: 500;
 }
 
-.platform-mine__guest-hint-action {
-  flex: none;
-  font-weight: 500;
-  white-space: nowrap;
+.platform-mine__user-actions button + button::before {
+  position: absolute;
+  left: 0;
+  width: 1px;
+  height: 15px;
+  background: rgba(65, 83, 111, .18);
+  content: '';
+}
+
+.platform-mine__user-actions button:active {
+  background: rgba(255, 255, 255, .5);
+}
+
+@media (max-width: 360px) {
+  .platform-mine__identity { gap: 8px; padding: 16px 0 16px 12px; }
+  .platform-mine__avatar { width: 44px; height: 44px; }
+  .platform-mine__name { font-size: 16px; }
+  .platform-mine__profile-actions { gap: 0; padding-right: 6px; }
 }
 
 /* 我的订单 */
@@ -709,6 +693,35 @@ button::after {
 }
 
 /* Rows */
+.platform-mine__tools-title {
+  padding: 12px 16px 4px;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 700;
+}
+
+.platform-mine__help {
+  display: flex;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--app-card-shadow);
+}
+
+.platform-mine__help button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  color: #47546a;
+  font-size: 14px;
+}
+
+.platform-mine__help button + button {
+  border-left: 1px solid #f0f1f3;
+}
+
 .platform-mine__rows {
   display: flex;
   flex-direction: column;
@@ -781,11 +794,16 @@ button::after {
 }
 
 .platform-mine__skeleton--profile {
-  height: 92px;
-  margin-top: 40px;
+  height: 131px;
+  border-radius: 18px;
 }
 
 .platform-mine__skeleton--status {
   height: 100px;
+}
+@media (max-width: 355px) {
+  .platform-mine__status-label { font-size: 11px; }
+  .platform-mine__join-title { font-size: 12px; }
+  .platform-mine__link-value { max-width: 48%; }
 }
 </style>

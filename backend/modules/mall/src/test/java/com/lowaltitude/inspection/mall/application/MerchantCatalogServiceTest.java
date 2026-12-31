@@ -35,7 +35,7 @@ class MerchantCatalogServiceTest {
 
     private static ProductRow owned(UUID owner) {
         return new ProductRow(PRODUCT, "ROBOT", "编程机器人", null, null, "BUY", null, 0, "DRAFT", AT, AT, 0, null,
-                owner, owner == null ? null : "示例商家", true);
+                owner, owner == null ? null : "示例商家", true, null, null, "", null, null);
     }
 
     @Test

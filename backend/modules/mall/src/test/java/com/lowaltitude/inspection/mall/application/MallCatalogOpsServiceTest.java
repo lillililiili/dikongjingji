@@ -80,7 +80,7 @@ class MallCatalogOpsServiceTest {
 
     private static ProductRow product(String saleMode, String status, String summary) {
         return new ProductRow(PRODUCT, "ROBOT", "编程机器人探索套装", summary, null, saleMode, null, 0, status, AT, AT, 3,
-                null, null, null, !"PUBLISHED".equals(status));
+                null, null, null, !"PUBLISHED".equals(status), null, null, "", null, null);
     }
 
     private static OfferRow offer(String status, Long price, String unit) {
@@ -260,7 +260,7 @@ class MallCatalogOpsServiceTest {
 
         UUID otherMerchant = UUID.randomUUID();
         ProductRow merchantOwned = new ProductRow(PRODUCT, "ROBOT", "编程机器人探索套装", null, null, "BUY", null, 10,
-                "DRAFT", AT, AT, 3, UUID.randomUUID(), MERCHANT, "示例机器人商家", true);
+                "DRAFT", AT, AT, 3, UUID.randomUUID(), MERCHANT, "示例机器人商家", true, null, null, "", null, null);
         given(merchantOwned, List.of(sku("ACTIVE")), List.of());
         assertRejected(() -> service.createOffer(PRODUCT, UUID.randomUUID(), new MallCatalogOpsService.OfferDraft(
                 SKU, otherMerchant, "LOCAL_STORE", "370500", 129900L, "ITEM", 5, true, 0L, null, null, null, null, "INQUIRY", null, null),
@@ -417,6 +417,35 @@ class MallCatalogOpsServiceTest {
                 12, true, 0L, null, null, null, null, "INQUIRY", null, ids);
     }
 
+    @Test
+    void archiveChecksVersionVisibilityAndReasonAndWritesAnAuditRecord() {
+        given(product("BUY", "PUBLISHED", "在售"), List.of(), List.of());
+        assertRejected(() -> service.archive(PRODUCT, "ARCHIVE", "下线", 3, OPERATOR), Error.STATUS_UNCHANGED);
+        given(product("BUY", "OFFLINE", "已下架"), List.of(), List.of());
+        assertRejected(() -> service.archive(PRODUCT, "ARCHIVE", "归档", 1, OPERATOR), Error.VERSION_CONFLICT);
+        assertRejected(() -> service.archive(PRODUCT, "RESTORE", "恢复", 3, OPERATOR), Error.STATUS_UNCHANGED);
+        assertThatThrownBy(() -> service.archive(PRODUCT, "ARCHIVE", " ", 3, OPERATOR))
+                .isInstanceOf(IllegalArgumentException.class);
+        when(mapper.setArchive(PRODUCT, 3, true, "资料整理", AT)).thenReturn(1);
+        service.archive(PRODUCT, "ARCHIVE", "资料整理", 3, OPERATOR);
+        verify(mapper).insertOperation(PRODUCT, "PRODUCT_ARCHIVE", "移入运营回收站，资料整理",
+                OPERATOR.accountId(), OPERATOR.displayName(), AT);
+        verify(mapper, never()).updateProductStatus(any(), anyString(), anyInt(), any());
+    }
+
+    @Test
+    void legacyEditsKeepUnitsAndExplicitInputsNeverRepeatTheUnit() {
+        given(product("BUY", "DRAFT", null), List.of(), List.of());
+        when(mapper.findSpecs(PRODUCT)).thenReturn(List.of(new MallCatalogOpsMapper.SpecRow("载重", "20", "kg", false)));
+        when(mapper.updateProduct(PRODUCT, "DRONE", "植保机", null, null, null, 0, 3, AT)).thenReturn(1);
+        var draft = new MallCatalogOpsService.ProductDraft("DRONE", "植保机", null, null, null, null, List.of(),
+                List.of(new OpsSpecView("载重", "20"), new OpsSpecView("航时", "15 分钟", "分钟", true)),
+                List.of(), List.of(), List.of(), 3);
+        service.update(PRODUCT, draft, OPERATOR);
+        verify(mapper).insertSpec(PRODUCT, "载重", "20", "kg", false, 10, AT);
+        verify(mapper).insertSpec(PRODUCT, "航时", "15", "分钟", true, 20, AT);
+    }
+
     // ---- 资料 ----
 
     @Test
@@ -460,7 +489,7 @@ class MallCatalogOpsServiceTest {
         when(mapper.findProductByCreateKey(key)).thenReturn(null, PRODUCT, PRODUCT);
         when(mapper.insertProduct("ROBOT", "编程机器人", "BUY", key, null, AT)).thenReturn(PRODUCT);
         when(mapper.findProduct(PRODUCT)).thenReturn(new ProductRow(PRODUCT, "ROBOT", "编程机器人", null, null, "BUY",
-                null, 0, "DRAFT", AT, AT, 0, key, null, null, true));
+                null, 0, "DRAFT", AT, AT, 0, key, null, null, true, null, null, "", null, null));
 
         assertThat(service.create(key, "ROBOT", "编程机器人", "BUY", OPERATOR).created()).isTrue();
         assertThat(service.create(key, "ROBOT", "编程机器人", "BUY", OPERATOR).created()).isFalse();

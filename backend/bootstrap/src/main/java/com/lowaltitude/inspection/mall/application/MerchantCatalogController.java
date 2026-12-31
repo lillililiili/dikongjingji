@@ -85,7 +85,7 @@ public final class MerchantCatalogController {
     ) {
         Merchant merchant = merchant(authentication);
         OpsProductCreated created = service.create(merchant.organizationId(), idempotencyKey, request.category(),
-                request.name(), request.saleMode(), merchant.operator());
+                request.name(), request.saleMode(), merchant.operator(), request.profile());
         return ResponseEntity.status(created.created() ? 201 : 200).body(created.detail());
     }
 
@@ -103,8 +103,8 @@ public final class MerchantCatalogController {
         Merchant merchant = merchant(authentication);
         return service.update(merchant.organizationId(), productId, new MallCatalogOpsService.ProductDraft(
                 request.category(), request.name(), request.summary(), request.coverUrl(), request.experienceBadge(),
-                request.sortOrder(), request.sellingPoints(), request.specs(), request.packItems(), request.gallery(),
-                request.introBlocks(), request.version()), merchant.operator());
+                request.sortOrder(), request.sellingPoints(), request.details(), request.packItems(), request.gallery(),
+                request.introBlocks(), request.version(), request.profile()), merchant.operator());
     }
 
     /** 删除草稿（从没上架过的）；要带读到的版本号。 */

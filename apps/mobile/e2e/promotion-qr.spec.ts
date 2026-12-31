@@ -37,6 +37,7 @@ async function png(page: Page, info: TestInfo, action: string, name: string, wid
 async function scan(page: Page, payload: string, titleId: string, title: string) {
   await page.bringToFront()
   await page.goto('/#/pages/scan/index')
+  await page.getByTestId('scan-code').click()
   await page.getByTestId('scan-input').locator('input').fill(payload)
   await page.getByTestId('scan-submit').click()
   await expect(page.getByTestId(titleId)).toHaveText(title, { timeout: 20000 })
@@ -86,6 +87,7 @@ test('商品图不可用时仍能下载可扫码的文字海报，图片恢复�
 
 test('首页扫码提示覆盖商品、店铺、活动和场馆，小屏仍可输入', async ({ page }, info) => {
   await page.goto('/#/pages/scan/index')
+  await page.getByTestId('scan-code').click()
   await expect(page.getByTestId('scan-page')).toContainText('商品、店铺、活动和场馆')
   for (const width of [320, 375, 430]) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 820 })
@@ -106,7 +108,7 @@ test('工作台四类推广码的 PNG 反读后能从首页扫码页打开原对
     await desk.locator('input[autocomplete="current-password"]').fill(process.env.DEV_OPERATOR_PASSWORD!)
     await desk.locator('form').getByRole('button', { name: '登录' }).click()
     await expect(desk).toHaveURL(url => url.pathname === '/catalog/products', { timeout: 20000 })
-    await desk.getByPlaceholder('商品名称').fill('编程机器人探索套装')
+    await desk.getByPlaceholder('名称、品牌或型号').fill('编程机器人探索套装')
     await desk.getByRole('button', { name: '查询', exact: true }).click()
 
     for (const [kind, path, titleId] of [

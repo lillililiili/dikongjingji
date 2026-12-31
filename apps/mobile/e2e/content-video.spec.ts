@@ -205,7 +205,7 @@ test.describe('发现页视频', () => {
 
   test('CVD-001 推荐瀑布流里混着视频卡：封面、视频标识、时长、示例和广告；图文卡片不变', async ({ page }) => {
     await openDiscover(page)
-    await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '知识'])
+    await expect(page.getByRole('tab')).toHaveText(['推荐', '视频', '资讯'])
     const grid = page.getByTestId('discover-grid')
     // 推荐按后台发布时间混排，后续视频会随分页出现。
     await expect(grid.locator('[data-testid^="discover-article-"]')).toHaveCount(6)
@@ -590,11 +590,13 @@ test.describe('发现页视频', () => {
     await expect(feed(page)).toHaveAttribute('data-video', ordered[ordered.length - 2])
     await expect(swipeHint).toHaveText('上滑看下一条')
     await expect(page.getByTestId('video-feed-progress')).toBeVisible()
-    // 相关内容不列视频：商品详情的“相关内容”仍只有图文。
+    // 旧客户端默认仍只收图文，商品页显式选择后才返回视频。
     const related = await page.request.get(`${API}/api/v1/content/related?refType=PRODUCT&refId=${ROBOT_KIT}&cityCode=${CITY}`)
     const items = (await related.json()).items as Array<{ articleId: string; kind: string }>
     expect(items.every((item) => item.kind !== 'VIDEO')).toBe(true)
     expect(items.map((item) => item.articleId)).not.toContain(ROBOT)
+    const media = await page.request.get(related.url() + '&includeVideos=true')
+    expect((await media.json()).items).toContainEqual(expect.objectContaining({ articleId: ROBOT, kind: 'VIDEO' }))
   })
 
   test('CVD-009 390 宽和画板并排：发现·视频频道、竖屏视频流、视频详情；320 / 430 不溢出', async ({ page }) => {

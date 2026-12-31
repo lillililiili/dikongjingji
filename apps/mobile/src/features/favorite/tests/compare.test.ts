@@ -123,6 +123,32 @@ describe('compare table (board MallCompare)', () => {
       .toEqual(['在售商家', '体验方式', '编程方式', '负载', '发货地'])
   })
 
+  it('keeps model and brand, appends a separate unit once and honours comparable flags', () => {
+    const table = buildCompareTable([
+      product('a', { brand: '甲', model: 'M1', specs: [
+        { label: '重量', value: '500', unit: 'g' }, { label: '备注', value: '展示用', comparable: false },
+      ] }),
+      product('b', { brand: '甲', model: 'M2', specs: [{ label: '重量', value: '0.5kg', unit: 'kg' }] }),
+    ])
+    expect(table.rows.find(row => row.label === '重量')).toMatchObject({ values: ['500g', '0.5kg'], differs: false })
+    expect(table.rows.some(row => row.label === '备注')).toBe(false)
+    expect(visibleCompareRows(table, true).map(row => row.label)).toEqual(['型号'])
+  })
+
+  it('compares explicit measurements without guessing units or hiding missing specifications', () => {
+    const withSpecs = (id: string, weight: string, time: string, note: string) => product(id, {
+      specs: [{ label: '重量', value: weight }, { label: '续航', value: time }, { label: '实测', value: note }],
+    })
+    const table = buildCompareTable([
+      withSpecs('a', '0.5 kg', '1 小时', '约 1km'),
+      withSpecs('b', '500克', '60 min', '1000m'),
+    ])
+    expect(table.rows.find(r => r.label === '重量')).toMatchObject({ values: ['0.5 kg', '500克'], differs: false })
+    expect(visibleCompareRows(table, true).map(r => r.label)).toEqual(['实测'])
+    const missing = buildCompareTable([withSpecs('a', '', '0', '123'), withSpecs('b', '0 kg', '0 s', '123 m')])
+    expect(visibleCompareRows(missing, true).map(r => r.label)).toEqual(['重量', '续航', '实测'])
+  })
+
   it('prices rentals from their day price and inquiries as 询价', () => {
     expect(formatComparePrice(product('dog', { saleMode: 'RENT', offers: [offer('r', 'LOCAL_STORE', 38_000, { unit: 'DAY' })] })))
       .toBe('¥380/天 起')

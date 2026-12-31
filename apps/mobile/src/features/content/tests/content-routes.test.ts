@@ -98,11 +98,19 @@ describe('content routes', () => {
 })
 
 describe('content view', () => {
+  it('lets a short text-only waterfall card shrink to its own title and metadata', () => {
+    const plain = articleCard({ title: '云台成像', coverImage: null })
+    const long = { ...plain, title: '云台成像的视角与焦距怎么理解' }
+    const covered = { ...plain, coverImage: { url: 'https://fixture.test/cover.jpg', alt: '镜头' } }
+    expect(estimateWaterfallCardHeight(plain)).toBeLessThan(estimateWaterfallCardHeight(long))
+    expect(estimateWaterfallCardHeight(long)).toBeLessThan(estimateWaterfallCardHeight(covered))
+  })
+
   it('writes the article line with the city for a city article and the kind otherwise', () => {
     const city = { code: CITY, name: '东营市' }
     expect(articleMetaLine(articleCard(), city)).toBe('10/28 发布 · 东营')
     expect(articleMetaLine(articleCard({ kind: 'KNOWLEDGE', cityCode: null, publishedAt: '2026-10-25T18:00:00Z' }), city))
-      .toBe('10/26 发布 · 知识')
+      .toBe('10/26 发布 · 资讯')
   })
 
   it('fills the waterfall in turn', () => {

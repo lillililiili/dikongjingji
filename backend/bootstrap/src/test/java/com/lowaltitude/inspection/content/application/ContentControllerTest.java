@@ -57,7 +57,7 @@ class ContentControllerTest {
                 .andExpect(jsonPath("$.channel").value("RECOMMEND"))
                 .andExpect(jsonPath("$.total").value(11))
                 .andExpect(jsonPath("$.topics.length()").value(0))
-                .andExpect(jsonPath("$.items[0].length()").value(10))
+                .andExpect(jsonPath("$.items[0].length()").value(13))
                 .andExpect(jsonPath("$.items[0].video").isEmpty())
                 .andExpect(jsonPath("$.items[0].kind").value("CASE"))
                 .andExpect(jsonPath("$.items[0].author.kind").value("PROVIDER"))
@@ -76,7 +76,7 @@ class ContentControllerTest {
     @Test
     void anArticleCarriesItsBlocksAndRefs() throws Exception {
         when(service.article(ARTICLE, "370500")).thenReturn(new ContentArticleView(ARTICLE, ContentArticleKind.CASE,
-                "一台机器狗如何完成园区夜间巡逻", card().author(), false, "370500", null, true, PUBLISHED,
+                "一台机器狗如何完成园区夜间巡逻", card().author(), false, "370500", null, true, PUBLISHED, "TECHNOLOGY", "编辑部",
                 List.of(new ContentBlockView(ContentBlockType.FACTS, null,
                                 List.of(new ContentBlockItemView("场景", "物流园区夜间安防")), null),
                         new ContentBlockView(ContentBlockType.PARAGRAPH, "白天人多车多。", List.of(), null),
@@ -86,7 +86,7 @@ class ContentControllerTest {
 
         mockMvc.perform(get("/api/v1/content/articles/{id}?cityCode=370500", ARTICLE))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(11))
+                .andExpect(jsonPath("$.length()").value(13))
                 .andExpect(jsonPath("$.blocks[0].type").value("FACTS"))
                 .andExpect(jsonPath("$.blocks[0].text").isEmpty())
                 .andExpect(jsonPath("$.blocks[0].items[0].title").value("场景"))
@@ -146,6 +146,6 @@ class ContentControllerTest {
     private static ContentArticleCardView card() {
         return new ContentArticleCardView(ARTICLE, ContentArticleKind.CASE, "一台机器狗如何完成园区夜间巡逻",
                 new ContentAuthorView(ContentAuthorKind.PROVIDER, EAGLE, "鹰眼智能巡检"), null, false, "370500", null, true,
-                PUBLISHED);
+                PUBLISHED, "TECHNOLOGY", "编辑部", 2);
     }
 }

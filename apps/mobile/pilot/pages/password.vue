@@ -64,7 +64,7 @@ async function submit() {
   <view class="work">
     <view class="password-panel">
       <view class="form-head">
-        <view class="security-icon" aria-hidden="true"><UniIcons type="locked" :size="24" color="#00776b" /></view>
+        <view class="security-icon" aria-hidden="true"><UniIcons type="locked" :size="24" color="#006f68" /></view>
         <view class="form-info">
           <text class="form-title">设置新密码</text>
           <text class="form-hint">保存后请用新密码重新登录。</text>
@@ -110,7 +110,7 @@ async function submit() {
 .password-panel {
   padding: 20px;
   border: 1px solid var(--pilot-line);
-  border-radius: 18px;
+  border-radius: 12px;
   background: #fff;
 }
 .form-head {

@@ -60,6 +60,7 @@ record StoredActivityCard(
         int nextEnrolledCount,
         boolean hasOpenSession,
         boolean hasFullSession,
+        boolean ended,
         UUID organizerId
 ) {
 }

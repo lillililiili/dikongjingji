@@ -8,14 +8,14 @@ const ROLES = ['PLATFORM_OPERATOR'] as const
 export const proServiceModule: AdminModule = {
   key: 'proservice',
   menu: [
-    { path: '/pro-services', title: '专业服务', icon: Camera, group: 'OPS_SERVICE', roles: ROLES, order: 20 },
+    { path: '/pro-services', title: '航拍等服务', icon: Camera, group: 'OPS_SERVICE', roles: ROLES, order: 20 },
   ],
   routes: [
     {
       path: '/pro-services',
       name: 'pro-services',
       component: () => import('./ProServiceListPage.vue'),
-      meta: { title: '专业服务', roles: ROLES },
+      meta: { title: '航拍等服务', roles: ROLES },
     },
     {
       path: '/pro-services/new',
@@ -27,7 +27,7 @@ export const proServiceModule: AdminModule = {
       path: '/pro-services/:serviceId',
       name: 'pro-service',
       component: () => import('./ProServiceEditPage.vue'),
-      meta: { title: '专业服务', roles: ROLES },
+      meta: { title: '航拍等服务', roles: ROLES },
     },
   ],
 }

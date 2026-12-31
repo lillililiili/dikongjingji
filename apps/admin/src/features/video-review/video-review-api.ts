@@ -1,3 +1,4 @@
+import type { NewsCategory } from '../../../../shared/news'
 import type { ApiClient } from '@/core/http/api-client'
 import { isApiError, registerErrorMessages } from '@/core/http/api-error'
 import { uploadedFileName } from '@/core/ops/media-api'
@@ -33,6 +34,10 @@ export interface OpsVideoSubmissionPage extends Page<OpsVideoSubmission> {
 
 export interface VideoReviewFilters {
   status: VideoSubmissionStatus | ''
+  keyword?: string
+  category?: NewsCategory | ''
+  source?: NonNullable<OpsKnowledgeSubmission['source']> | ''
+  articleId?: string
 }
 
 export const VIDEO_REVIEW_STATUS_LABELS: Record<VideoSubmissionStatus, string> = {
@@ -65,11 +70,11 @@ export function reviewIsStale(error: unknown): boolean {
     || isApiError(error, 'OPS_VIDEO_SUBMISSION_STATUS_CONFLICT') || isApiError(error, 'COMMON_NOT_FOUND')
 }
 
-/** 退回原因：去掉首尾空白后 1–200 字；不合格返回说明。 */
-export function reasonProblem(reason: string): string | null {
+/** 退回或下架原因：去掉首尾空白后 1–200 字；不合格返回说明。 */
+export function reasonProblem(reason: string, action: '退回' | '下架' = '退回'): string | null {
   const text = reason.trim()
-  if (!text) return '写一下退回原因，投稿人会看到'
-  if (Array.from(text).length > VIDEO_REVIEW_REASON_MAX) return `退回原因不能超过 ${VIDEO_REVIEW_REASON_MAX} 个字`
+  if (!text) return `写一下${action}原因，投稿人会看到`
+  if (Array.from(text).length > VIDEO_REVIEW_REASON_MAX) return `${action}原因不能超过 ${VIDEO_REVIEW_REASON_MAX} 个字`
   return null
 }
 
@@ -94,6 +99,13 @@ export interface OpsKnowledgeSubmission {
   imageUrls: string[]
   rejectReason: string | null
   articleId: string | null
+  category: NewsCategory | null
+  source: 'ORIGINAL' | 'LICENSED' | null
+  originalAuthor: string | null
+  sourceUrl: string | null
+  aiGenerated: boolean | null
+  hasProof: boolean
+  revisionOf: string | null
   submittedAt: string
   reviewedAt: string | null
 }
@@ -116,6 +128,7 @@ export function manualReviewReason(item: ReviewItem): string {
 }
 
 export function reviewStatusLabel(item: ReviewItem): string {
+  if ('body' in item && item.status === 'REMOVED') return '已下架'
   if (!('body' in item)) {
     if (item.status === 'PENDING') return item.reviewMode === 'AUTO' ? '自动审核中' : '待人工复核'
     if (item.status === 'APPROVED' && item.reviewMode === 'AUTO') return '已自动发布'
@@ -127,15 +140,45 @@ export function createVideoReviewApi(http: ApiClient) {
   return reviewApi<OpsVideoSubmission>(http, '/api/v1/ops/content/video-submissions')
 }
 
-export function createKnowledgeReviewApi(http: ApiClient) {
-  return reviewApi<OpsKnowledgeSubmission>(http, '/api/v1/ops/content/knowledge-submissions')
+type Declaration = Pick<OpsKnowledgeSubmission, 'source' | 'hasProof' | 'category' | 'aiGenerated' | 'originalAuthor' | 'sourceUrl'>
+
+export function canPublishKnowledge(article: Declaration, checked: boolean, proofLoaded: boolean): boolean {
+  if (!checked) return false
+  if (article.source == null) return true // 旧投稿没有声明字段，仍须人工复核。
+  if (!article.category || article.aiGenerated == null) return false
+  return article.source === 'ORIGINAL' || (article.source === 'LICENSED' && !!article.originalAuthor
+    && !!article.sourceUrl && article.hasProof && proofLoaded)
 }
 
-function reviewApi<T extends ReviewItem>(http: ApiClient, base: string) {
+export function createKnowledgeReviewApi(http: ApiClient) {
+  const base = '/api/v1/ops/content/knowledge-submissions'
+  return {
+    ...reviewApi<OpsKnowledgeSubmission>(http, base, true),
+    approve(submissionId: string, checked: boolean) {
+      return http.post<OpsKnowledgeSubmission>(base + '/' + encodeURIComponent(submissionId) + '/approve', { checked })
+    },
+    remove(submissionId: string, reason: string) {
+      return http.post<OpsKnowledgeSubmission>(base + '/' + encodeURIComponent(submissionId) + '/remove', { reason: reason.trim() })
+    },
+    async proof(submissionId: string) {
+      const response = await http.download(base + '/' + encodeURIComponent(submissionId) + '/proof')
+      return response.blob
+    },
+  }
+}
+
+function reviewApi<T extends ReviewItem>(http: ApiClient, base: string, knowledge = false) {
   const one = (submissionId: string) => `${base}/${encodeURIComponent(submissionId)}`
   return {
     list(filters: VideoReviewFilters, page: number, size: number): Promise<Page<T> & { pendingCount: number }> {
-      return http.get<Page<T> & { pendingCount: number }>(base, { status: filters.status || undefined, page, size })
+      const keyword = filters.keyword?.trim()
+      return http.get<Page<T> & { pendingCount: number }>(base, {
+        status: filters.status || undefined, page, size,
+        ...(filters.articleId && { articleId: filters.articleId }),
+        ...(knowledge && keyword && { keyword }),
+        ...(knowledge && filters.category && { category: filters.category }),
+        ...(knowledge && filters.source && { source: filters.source }),
+      })
     },
     approve(submissionId: string): Promise<T> {
       return http.post<T>(`${one(submissionId)}/approve`)

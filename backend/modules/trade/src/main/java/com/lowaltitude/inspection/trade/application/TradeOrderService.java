@@ -36,6 +36,7 @@ import com.lowaltitude.inspection.trade.application.TradeViews.TradeOrderPageVie
 import com.lowaltitude.inspection.trade.application.TradeViews.TradeOrderView;
 import com.lowaltitude.inspection.trade.application.TradeViews.TradeRefundView;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeOrderMapper;
+import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeWechatShippingMapper;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeOrderMapper.CloseCauseRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeOrderMapper.DeliveryRow;
 import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeOrderMapper.ExpiredRow;
@@ -92,6 +93,7 @@ public class TradeOrderService {
     private final TradeCompletionEvents completions;
     private final TradePayerPort payers;
     private final TradeLogisticsService logistics;
+    private final TradeWechatShippingMapper shipping;
 
     /** 只有商城订单（没有业务来源的监听者）。 */
     TradeOrderService(
@@ -166,14 +168,15 @@ public class TradeOrderService {
             TradeCompletionEvents completions,
             TradePayerPort payers
     ) {
-        this(mapper, checkout, clock, orderNoSuffix, events, buyerEvents, completions, payers, null);
+        this(mapper, checkout, clock, orderNoSuffix, events, buyerEvents, completions, payers, null, null);
     }
 
     TradeOrderService(
             TradeOrderMapper mapper, TradeCheckoutPort checkout, Clock clock, Supplier<String> orderNoSuffix,
             TradeSourceEvents events, TradeBuyerEvents buyerEvents, TradeCompletionEvents completions,
-            TradePayerPort payers, TradeLogisticsService logistics
+            TradePayerPort payers, TradeLogisticsService logistics, TradeWechatShippingMapper shipping
     ) {
+        this.shipping = shipping;
         this.logistics = logistics;
         this.completions = completions;
         this.payers = payers;
@@ -626,6 +629,7 @@ public class TradeOrderService {
         if (logistics != null) logistics.enqueue(orderId, carrier, tracking);
         mapper.insertTransition(orderId, TradeOrderStatus.PAID.name(), TradeOrderStatus.SHIPPED.name(), "SHIPMENT", operatorId, now);
         buyerEvents.shipped(orderId, now);
+        if (shipping != null) shipping.enqueue(orderId);
         return readForMerchant(merchantId, orderId);
     }
 
@@ -662,6 +666,7 @@ public class TradeOrderService {
         }
         mapper.markCompleted(orderId, TradeOrderStatus.PAID.name(), version, now);
         mapper.insertTransition(orderId, TradeOrderStatus.PAID.name(), TradeOrderStatus.COMPLETED.name(), "PICKUP", operatorId, now);
+        if (shipping != null) shipping.enqueue(orderId);
         completions.completed(orderId, now);
         return readForMerchant(merchantId, orderId);
     }

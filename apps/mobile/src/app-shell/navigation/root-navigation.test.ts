@@ -26,18 +26,18 @@ const vueSources = import.meta.glob('../../**/*.vue', {
 }) as Record<string, string>
 
 describe('root tabs', () => {
-  it('keeps the plan C order and labels', () => {
+  it('keeps the V2 order and labels', () => {
     expect(ROOT_TABS.map((tab) => tab.code)).toEqual([
       'HOME',
       'DISCOVER',
-      'MESSAGE',
+      'SHOP',
       'CART',
       'MINE',
     ])
     expect(ROOT_TABS.map((tab) => tab.label)).toEqual([
       '首页',
       '发现',
-      '消息',
+      '商城',
       '购物车',
       '我的',
     ])
@@ -97,8 +97,8 @@ describe('root tab bar', () => {
       'pages/cart/index.vue',
       'pages/discover/index.vue',
       'pages/home/index.vue',
-      'pages/message/index.vue',
       'pages/mine/index.vue',
+      'pages/shop/index.vue',
     ])
   })
 })

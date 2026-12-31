@@ -1,8 +1,10 @@
 openapi: "3.1.0"
 info:
   title: "Ops Content API"
-  version: "2.0.0"
+  version: "2.1.1"
   description: |-
+    2.1.1 来源授权绑定的 AI 图文仅允许下线，编辑、导入覆盖、重新发布返回 409 OPS_CONTENT_SELECTION_MANAGED。
+    2.1.0 图文新增资讯分类、来源、首页头条与可见截止时间。旧客户端未提交 news 则保留现有设置。与正文同事务、同版本、同一变更记录。
     2.0.0（2026-12-17）撤下专题管理。运营图文和视频可在草稿或下线状态删除，历史关联不再阻止删除。
     1.3.0（2026-12-14）：作者资质没审核通过（身份迁移 V013 的 listing_suspended）时不能上线：409
     OPS_CONTENT_AUTHOR_NOT_QUALIFIED；已上线的内容、视频在挂起期间在 App 上不可见，审核通过后自动恢复。
@@ -575,7 +577,7 @@ components:
       type: "string"
       enum: [OPS_VERSION_CONFLICT, OPS_PUBLISH_INCOMPLETE, OPS_CITY_UNKNOWN, OPS_CONTENT_AUTHOR_INVALID,
              OPS_CONTENT_AUTHOR_NOT_QUALIFIED, OPS_CONTENT_STATUS_CONFLICT, OPS_CONTENT_NOT_DELETABLE,
-             OPS_CONTENT_TARGET_DELETED]
+             OPS_CONTENT_TARGET_DELETED, OPS_CONTENT_SELECTION_MANAGED]
     OpsContentMissingField:
       type: "string"
       description: >-
@@ -681,10 +683,30 @@ components:
           type: "string"
           maxLength: 60
           description: "录入时的名称快照"
+    OpsNewsSettings:
+      type: "object"
+      additionalProperties: false
+      required: [category, source, headline, expiresAt]
+      properties:
+        category:
+          type: ["string", "null"]
+          enum: [INDUSTRY, NEW_PRODUCT, POLICY, REVIEW, TECHNOLOGY, null]
+          description: "旧稿可不指定分类，仍在全部和原链接中可见。"
+        source:
+          type: ["string", "null"]
+          maxLength: 60
+          description: "展示来源，不用于替代授权核验。"
+        headline:
+          type: boolean
+          description: "仅非广告稿可设为行业聚焦头条。城市稿优先全国稿，范围内取最新发布的一篇。"
+        expiresAt:
+          type: ["string", "null"]
+          format: "date-time"
+          description: "到达该时间后不再对外展示，留空表示长期展示。必须晚于发布时间和当前时间。过期后先下线，再修改并重新发布。"
     OpsArticle:
       type: "object"
       additionalProperties: false
-      required: [articleId, kind, title, author, sponsored, cityCode, coverUrl, sample, status, publishedAt, blocks,
+      required: [articleId, kind, title, author, sponsored, cityCode, coverUrl, sample, status, publishedAt, news, blocks,
                  refs, publishMissing, version, updatedAt]
       properties:
         articleId:
@@ -715,6 +737,8 @@ components:
           type: ["string", "null"]
           format: "date-time"
           description: "上线时定的发布时间；草稿为 null，下线保留"
+        news:
+          $ref: "#/components/schemas/OpsNewsSettings"
         blocks:
           type: "array"
           maxItems: 40
@@ -888,6 +912,8 @@ components:
         sample:
           type: ["boolean", "null"]
           description: "示例数据；不填为 false"
+        news:
+          $ref: "#/components/schemas/OpsNewsSettings"
         blocks:
           type: ["array", "null"]
           maxItems: 40

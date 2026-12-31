@@ -1,8 +1,9 @@
 openapi: 3.1.0
 info:
   title: Global Search API
-  version: 1.0.0
+  version: 1.1.0
   description: |-
+    1.1.0 综合及活动搜索沿用本城活动目录的可见范围，包含已结束的公开赛事。结束场次不能报名。
     1.0.0（计划 08 S5-1，画板 SearchPre、MallSearch）：跨品类的全局搜索，公开只读，不需要登录。
     只是把各模块已有的公开列表按关键词拼在一起（search 模块经端口读取，不读别的模块的表），
     每一项的结构和它自己的列表接口相同：商品同 GET /api/v1/mall/products，巡检服务同 GET /api/v1/inspection/services，

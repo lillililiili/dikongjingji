@@ -487,6 +487,7 @@ defineExpose({
     <MallFilterSheet
       v-if="filterSheetOpen"
       :filters="filters"
+      :query="currentQuery"
       :count-products="countProducts"
       @close="filterSheetOpen = false"
       @apply="applyFilters"

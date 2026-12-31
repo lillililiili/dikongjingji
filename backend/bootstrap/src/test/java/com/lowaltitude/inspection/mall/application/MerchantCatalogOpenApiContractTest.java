@@ -21,7 +21,7 @@ class MerchantCatalogOpenApiContractTest {
 
     @Test
     void everyRouteIsDeclaredUnderTheProviderPrefixAndNeedsALogin() {
-        assertThat(OpsContractChecker.map(checker.root().get("info")).get("version")).isEqualTo("1.7.0");
+        assertThat(OpsContractChecker.map(checker.root().get("info")).get("version")).isEqualTo("1.8.0");
         Map<String, Object> paths = OpsContractChecker.map(checker.root().get("paths"));
         Set<String> declared = new TreeSet<>();
         paths.forEach((path, item) -> OpsContractChecker.map(item).forEach((method, operation) -> {
@@ -36,13 +36,14 @@ class MerchantCatalogOpenApiContractTest {
         OpsContractChecker ops = new OpsContractChecker("openapi-ops-catalog.yaml", OpsCatalogController.class);
         Set<String> mirrored = new TreeSet<>();
         OpsContractChecker.map(ops.root().get("paths")).forEach((path, item) -> {
-            if (path.startsWith("/api/v1/ops/catalog/")) {
+            if (path.startsWith("/api/v1/ops/catalog/") && !path.endsWith("/archive")) {
                 OpsContractChecker.map(item).keySet().forEach(method -> mirrored.add(method.toUpperCase() + " "
                         + path.replace("/api/v1/ops/catalog/", "/api/v1/provider/catalog/")));
             }
         });
         mirrored.add("DELETE /api/v1/provider/catalog/products/{productId}");
         assertThat(declared).isEqualTo(mirrored);
+        assertThat(declared).noneMatch(route -> route.endsWith("/archive"));
         assertThat(checker.text()).contains("OPS_MERCHANT_NOT_QUALIFIED").contains("owner_organization_id");
     }
 }

@@ -18,6 +18,7 @@ export const INSPECTION_ORDER_CENTER_PATH = '/pages/mine/inspection-orders'
 // S4-1 (board OrderService): one service order, its payment nodes and where it stands.
 export const INSPECTION_ORDER_PATH = '/pages/mine/inspection-order'
 export const MINE_TAB_PATH = '/pages/mine/index'
+export const SHOP_TAB_PATH = '/pages/shop/index'
 export const MESSAGE_TAB_PATH = '/pages/message/index'
 
 const INSPECTION_ORDER_RETURN_STAGES: readonly InspectionOrderFilter[] = [
@@ -94,10 +95,12 @@ const INSPECTION_PROTECTED_RETURN_KEYS: Record<
   },
   // The two root tabs that offer a login themselves. They take no parameters.
   [MINE_TAB_PATH]: { allowed: [] },
+  [SHOP_TAB_PATH]: { allowed: [] },
   [MESSAGE_TAB_PATH]: { allowed: [] },
   // Activity sign-up pages (features/activity/navigation/activity-routes.ts). The paths are
   // repeated here so this module does not import another feature; activity-routes.test.ts
   // checks that every one of them survives normalizeInspectionReturnUrl.
+  '/pages/activity/cup': { allowed: ['view', 'id', 'activityId', 'sessionId'] },
   '/pages/activity/enroll': {
     required: 'activityId',
     // mode=waitlist (S5-3): the same form joins a full session's waitlist.
@@ -221,7 +224,7 @@ export function isRootTabReturnUrl(returnUrl: string): boolean {
   return returnUrl === '/pages/home/index'
     || returnUrl === '/pages/cart/index'
     || returnUrl === MINE_TAB_PATH
-    || returnUrl === MESSAGE_TAB_PATH
+    || returnUrl === SHOP_TAB_PATH
 }
 
 export function buildInspectionLoginUrl(returnUrl: string): string {

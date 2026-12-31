@@ -102,7 +102,9 @@ public class PromotionService {
                     var next = rs.getTimestamp("next");
                     return new Timing(rs.getTimestamp("now").toInstant(), next == null ? null : next.toInstant());
                 }).single();
-        var rows = db.sql(ROWS + " WHERE city_code=? AND state='LIVE'" + ORDER).param(city).query(this::row).list();
+        var rows = db.sql(ROWS + " WHERE city_code=? AND state='LIVE'"
+                + " ORDER BY coalesce(live->>'pinned','false')='true' DESC, sort_order, id")
+                .param(city).query(this::row).list();
         var scope = targets.cityScope(city);
         var result = new ArrayList<PublicSlide>();
         for (Row row : rows) {
@@ -191,6 +193,7 @@ public class PromotionService {
         String id = old==null ? UUID.randomUUID().toString() : old.id();
         if (publish) {
             validatePublication(content,target);
+            if (content.pinned()) checkPinned(city, id, content);
             checkCapacity(db,city,id,content.startsAt(),content.endsAt());
         }
         if (old!=null) preserveLegacyPublication(old);
@@ -220,6 +223,18 @@ public class PromotionService {
                     """).params(city,id,version,encode(content),actor.displayName()).update();
         }
         return get(city,id);
+    }
+
+    // The existing city lock covers publication, restore, taking offline and changes to the slot.
+    private void checkPinned(String city, String id, PromotionContent content) {
+        if (content.startsAt() != null || content.endsAt() != null) {
+            throw new OpsException(PromotionError.SCHEDULE);
+        }
+        boolean occupied = db.sql("""
+                SELECT EXISTS (SELECT 1 FROM content_home_slide
+                    WHERE city_code=? AND id<>? AND status='PUBLISHED' AND published_content->>'pinned'='true')
+                """).params(city, id).query(Boolean.class).single();
+        if (occupied) throw new OpsException(PromotionError.PINNED);
     }
 
     private void validatePublication(PromotionContent content, PromotionTargets.Option target) {
@@ -313,7 +328,7 @@ public class PromotionService {
         var source = checked(city,id,version).draft();
         var draft = new PromotionContent(source.layout(),source.title(),source.description(),source.tag(),source.actionLabel(),
                 source.imageUrl(),source.imageAlt(),source.tone(),source.focusX(),source.focusY(),source.targetType(),
-                source.targetId(),null,null);
+                source.targetId(),null,null,false);
         return write(destination,null,draft,null,false,actor,"COPY");
     }
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { selectionBrief } from '@/features/mall/application/product-selection'
 import { computed, ref, watch } from 'vue'
 import type { MallProductCard } from '@/features/mall/domain/mall'
 import {
@@ -7,8 +8,9 @@ import {
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import type { LineIconName } from '@/shared/ui/line-icons'
 
-const props = defineProps<{ product: MallProductCard; compact?: boolean }>()
-const emit = defineEmits<{ select: [] }>()
+const props = defineProps<{ product: MallProductCard; compact?: boolean; comparable?: boolean; picked?: boolean }>()
+const brief = computed(() => props.compact ? '' : selectionBrief(props.product))
+const emit = defineEmits<{ select: []; compare: [] }>()
 const failedCover = ref(false)
 watch(() => props.product.coverImage?.url, () => { failedCover.value = false })
 const price = computed(() => formatMallCardPrice(props.product))
@@ -24,8 +26,8 @@ const icons: Record<MallProductCard['category'], LineIconName> = {
 </script>
 
 <template>
-  <button
-    class="goods-card" :class="{ 'goods-card--small': compact }"
+  <view role="link" tabindex="0" @keydown.enter.self="emit('select')"
+    class="goods-card" :class="{ 'goods-card--small': compact, 'goods-card--picked': picked }"
     :data-testid="`home-${compact ? 'local' : 'feed'}-product-${product.productId}`"
     :aria-label="`${product.name}，${price.amount}${price.unit}${price.from}`" @click="emit('select')"
   >
@@ -39,15 +41,20 @@ const icons: Record<MallProductCard['category'], LineIconName> = {
     </view>
     <view class="goods-card__body">
       <text class="goods-card__name">{{ product.name }}</text>
-      <text v-if="badge && !compact" class="goods-card__badge">{{ badge }}</text>
+      <text v-if="brief" class="goods-card__brief">{{ brief }}</text>
+        <text v-if="badge && !compact" class="goods-card__badge">{{ badge }}</text>
       <view class="goods-card__footer">
         <view class="goods-card__price">
           <text>{{ price.amount }}</text><text class="goods-card__suffix">{{ price.unit }}{{ price.from }}</text>
         </view>
+        <button v-if="comparable" class="goods-card__compare" data-testid="feed-add-compare"
+          :aria-label="(picked ? '取消对比' : '加入对比') + product.name" :aria-pressed="!!picked" @click.stop="emit('compare')">
+          {{picked ? '已选' : '+ 对比'}}
+        </button>
         <text v-if="!compact" class="goods-card__sellers">{{ formatMallSellers(product) }}</text>
       </view>
     </view>
-  </button>
+  </view>
 </template>
 
 <style scoped>
@@ -57,7 +64,15 @@ const icons: Record<MallProductCard['category'], LineIconName> = {
   overflow: hidden; border: 0; border-radius: 14px; background: #fff;
   color: #202321; font-family: inherit; line-height: 1.4; text-align: left;
 }
-.goods-card::after { border: 0; }
+.goods-card { cursor: pointer; box-sizing: border-box; }
+.goods-card--picked { box-shadow: inset 0 0 0 2px #ec600c; }
+.goods-card__compare {
+  flex: none; padding: 0 8px; margin: 0; height: 32px; font-size: 12px; font-weight: 600;
+  line-height: 32px; border-radius: 18px; color: #a03b08; background: #fff1e7;
+}
+.goods-card__compare::after { border: 0; }
+.goods-card--picked .goods-card__compare { color: white; background: #bb4300; }
+.goods-card__compare + .goods-card__sellers { flex-basis: 100%; }
 .goods-card:focus-visible { outline: 2px solid #b33e00; outline-offset: -2px; }
 .goods-card__picture {
   position: relative; width: 100%; height: 0; padding-top: 87%;
@@ -95,12 +110,15 @@ const icons: Record<MallProductCard['category'], LineIconName> = {
 .goods-card__suffix { margin-left: 1px; font-size: 11px; font-weight: 500; }
 .goods-card__sellers { color: #747b83; font-size: 10px; }
 .goods-card--small { border-radius: 9px; }
-.goods-card--small .goods-card__picture { padding-top: 76%; }
-.goods-card--small .goods-card__body { padding: 5px; gap: 2px; }
+.goods-card--small .goods-card__picture { padding-top: 100%; border-radius: 11px; overflow: hidden; }
+.goods-card--small .goods-card__body { padding: 6px 0; gap: 2px; }
 .goods-card--small .goods-card__name {
-  display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 11px; font-weight: 500;
+  width: 100%; font-size: 12px; font-weight: 600;
 }
 .goods-card--small .goods-card__price { font-size: clamp(12px, 3.4vw, 16px); }
 .goods-card--small .goods-card__suffix { font-size: 9px; }
+.goods-card__brief {
+  color: #626e80; font-size: 12px; line-height: 1.5; margin: 3px 0;
+  display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere;
+}
 </style>

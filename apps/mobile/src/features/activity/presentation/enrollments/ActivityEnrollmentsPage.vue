@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { category, goCup, contestEnabled, myTeams, type Desk } from '../../cup'
 
 import { ApiRequestError } from '@/shared/http/public-api-request'
 import { createPagedListLoader, emptyPagedList } from '@/shared/list/paged-list-loader'
@@ -57,6 +58,20 @@ type ListState =
   | { kind: 'error' }
 
 const tab = ref<EnrollmentStatus>(props.initialStatus)
+const desk=ref<Desk>()
+const cupError=ref(false)
+const entries=computed(()=>(desk.value?.items||[]).filter(r=>category(r)===tab.value))
+let cupRequest=0
+async function fetchCup(){
+  const seq=++cupRequest
+  cupError.value=false
+  if(!contestEnabled||!props.accessToken){desk.value=undefined;return}
+  try{
+    const response=await myTeams()
+    if(seq===cupRequest)desk.value=response
+  }catch{if(seq===cupRequest){cupError.value=true;desk.value=undefined}}
+}
+watch(()=>[props.refreshKey,props.accessToken],()=>{desk.value=undefined;void fetchCup()},{immediate:true})
 const state = ref<ListState>({ kind: 'loading' })
 const items = ref<Enrollment[]>([])
 // S5-3: waitlists still queuing or holding seats sit on top of 待参加 (board EnrollList).
@@ -276,6 +291,7 @@ watch(() => props.reachBottomKey, () => { void loadMore() })
   <view class="enrollments" data-testid="activity-enrollments">
     <view class="enrollments__top">
       <AppPageHeader title="我的报名" centered test-id="enrollments" @back="emit('back')">
+        <template #actions><button v-if="contestEnabled" class="cup-claim" @click="goCup('claim')">领取证书</button></template>
         <template #bottom>
           <view class="enrollments__tabs" role="tablist" aria-label="报名状态">
             <button
@@ -295,6 +311,13 @@ watch(() => props.reachBottomKey, () => { void loadMore() })
       </AppPageHeader>
     </view>
 
+    <button v-if="cupError" class="enrollments__state-button" @click="fetchCup">赛事记录加载失败，点击重试</button>
+    <view v-if="entries.length && desk" class="cup-records">
+      <button v-for="r in entries" :key="r.id" class="cup-row" @click="goCup('record',r.id)">
+        <view><b>{{r.title}}</b><text>{{r.status}}</text></view>
+        <view><text>{{r.kind==='team'?[r.team,r.group].filter(Boolean).join(' · '):r.members[0].name}}</text><b>{{r.certs.length?'查看证书':r.status==='待签到'?'参赛凭证':'查看详情'}} ›</b></view>
+      </button>
+    </view>
     <view v-if="state.kind === 'loading'" class="enrollments__list" data-testid="enrollments-loading" aria-label="正在加载">
       <view class="enrollments__skeleton" />
       <view class="enrollments__skeleton" />
@@ -306,7 +329,7 @@ watch(() => props.reachBottomKey, () => { void loadMore() })
       <button class="enrollments__state-button" data-testid="enrollments-retry" @click="load">重试</button>
     </view>
 
-    <view v-else-if="cards.length === 0 && waitlistCards.length === 0 && waitlists.status === 'ready'" class="enrollments__state" data-testid="enrollments-empty">
+    <view v-else-if="!entries.length && cards.length === 0 && waitlistCards.length === 0 && waitlists.status === 'ready'" class="enrollments__state" data-testid="enrollments-empty">
       <text class="enrollments__state-title">{{ emptyText }}</text>
       <button
         v-if="tab === 'UPCOMING'"
@@ -525,6 +548,12 @@ watch(() => props.reachBottomKey, () => { void loadMore() })
 </template>
 
 <style scoped>
+.enrollments .cup-claim{color:#21589f;font-size:13px;background:none;line-height:44px}
+.cup-records{padding:12px 16px 0;display:grid;gap:10px}
+.cup-records .cup-row{background:white;color:#1b304d;border-radius:13px;padding:16px;font-size:14px;text-align:left;line-height:1.5}
+.cup-row>view{display:flex;justify-content:space-between;gap:8px;align-items:center;overflow-wrap:anywhere}
+.cup-row>view+view{margin-top:8px;color:#536583;font-size:13px}
+.cup-row>view>:last-child{color:#b34a08;white-space:nowrap}
 /* Sizes and colours follow the 2026-11-14 prototype board EnrollList (390 wide). */
 .enrollments {
   display: flex;

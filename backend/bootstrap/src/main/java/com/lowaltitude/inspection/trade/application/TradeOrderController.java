@@ -103,7 +103,7 @@ public final class TradeOrderController {
         return ResponseEntity.ok().eTag(Integer.toString(order.version())).body(order);
     }
 
-    /** 发起微信支付，返回 App 调起要的参数。同一张单已有进行中的支付时沿用它。 */
+    /** 发起微信支付（WECHAT_APP / WECHAT_JSAPI），返回对应端调起微信所需的签名参数。同一张单已有同渠道进行中支付单时沿用。 */
     @PostMapping("/api/v1/trade/orders/{orderId}/payments")
     public PaymentLaunchView launchPayment(
             Authentication authentication,
@@ -111,7 +111,8 @@ public final class TradeOrderController {
             @RequestHeader("Idempotency-Key") UUID idempotencyKey,
             @RequestBody LaunchPaymentRequest request
     ) {
-        return payments.launch(CustomerAccount.of(authentication), orderId, idempotencyKey, request.channel());
+        return payments.launch(
+                CustomerAccount.of(authentication), orderId, idempotencyKey, request.channel(), request.loginCode());
     }
 
     /** App 从微信回来后调：服务端向微信查一次单，按结果推进订单。App 说的支付结果一概不信。 */
@@ -139,7 +140,7 @@ public final class TradeOrderController {
         }
     }
 
-    record LaunchPaymentRequest(String channel) {
+    record LaunchPaymentRequest(String channel, String loginCode) {
     }
 
     record SubmitOrderRequest(

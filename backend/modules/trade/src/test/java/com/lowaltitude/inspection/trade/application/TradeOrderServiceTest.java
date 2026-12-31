@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.lowaltitude.inspection.trade.infrastructure.persistence.TradeWechatShippingMapper;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -1415,6 +1416,26 @@ class TradeOrderServiceTest {
     }
 
     // ---- 自提核销 ----
+
+    @Test
+    void onlyActualShipmentAndSuccessfulPickupEnqueueWechatShippingOnce() {
+        var enqueued = new java.util.ArrayList<UUID>();
+        var queue = new TradeWechatShippingMapper() {
+            public void enqueue(UUID id) { enqueued.add(id); }
+            public Task claim() { throw new AssertionError(); }
+            public void finish(Task task, String result, Instant retry) { throw new AssertionError(); }
+        };
+        var orders = new TradeOrderService(mapper, checkout, clock, this::nextSuffix, TradeSourceEvents.none(),
+                TradeBuyerEvents.none(), TradeCompletionEvents.none(), TradePayerPort.personal(), null, queue);
+        UUID pickup = pickupOrder(TradeOrderStatus.PAID, "012345");
+        UUID express = mapper.seed(BUYER, TradeOrderStatus.PAID, NOW);
+        assertRefused(() -> orders.completePickup(MERCHANT, OPERATOR, pickup, 0, "000000"), Error.PICKUP_CODE_INVALID);
+        assertThat(enqueued).isEmpty();
+        orders.completePickup(MERCHANT, OPERATOR, pickup, mapper.find(pickup).version, "012345");
+        orders.ship(MERCHANT, OPERATOR, express, 0, "顺丰", "SF12345678");
+        orders.ship(MERCHANT, OPERATOR, express, 0, "顺丰", "SF12345678");
+        assertThat(enqueued).containsExactly(pickup, express);
+    }
 
     @Test
     void theRightPickupCodeCompletesThePickupOrder() {

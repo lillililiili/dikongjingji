@@ -180,9 +180,11 @@ public final class ActivityCatalogReadService {
     }
 
     private ActivityCardView toCard(StoredActivityCard row, Map<UUID, Boolean> collecting) {
-        // 进列表的活动一定还有未开始的场次：有可报的就是报名中；否则有未截止但已满的就是已满；其余只剩报名截止。
+        // 赛事最后一场结束后仍可回看，结束状态由列表查询的同一时刻判定。
         ActivityEnrollmentStatus status;
-        if (row.hasOpenSession()) {
+        if (row.ended()) {
+            status = ActivityEnrollmentStatus.ENDED;
+        } else if (row.hasOpenSession()) {
             status = ActivityEnrollmentStatus.OPEN;
         } else if (row.hasFullSession()) {
             status = row.waitlistAllowed()

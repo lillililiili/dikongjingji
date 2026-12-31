@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   Aim,
+  PictureFilled,
   ChatDotRound,
   Expand,
   Fold,
@@ -39,7 +40,7 @@ import ThemeSettingsDrawer from './components/ThemeSettingsDrawer.vue'
 
 /**
  * 标准企业级中后台主框架（若依 RuoYi-Vue3 / Ant Design Pro 经典布局）：
- * 左侧 #001529 深藏青可折叠菜单树 + 48px 白色顶栏 + 34px 矩形页签栏 + 紧凑灰底内容区。
+ * 左侧可折叠菜单树，顶部显示面包屑、常用操作和页签。
  */
 const session = useSessionStore()
 provideReception(() => session.roles)
@@ -97,6 +98,7 @@ const openGroupKeys = computed(() => {
 })
 
 const GROUP_ICONS: Record<MenuGroupKey, unknown> = {
+  OPS_HOME: PictureFilled,
   OPS_ORDER_USER: Tickets,
   OPS_MALL: Goods,
   OPS_SERVICE: Aim,
@@ -178,20 +180,12 @@ async function logout(): Promise<void> {
 
 <template>
   <el-container :class="['layout', `layout--${layout.sidebarTheme}`, { 'is-collapsed': sidebarCollapsed }]">
-    <el-aside class="layout__aside" :width="sidebarCollapsed ? '64px' : '216px'">
-      <router-link to="/" class="layout__brand" :title="sidebarCollapsed ? '人人低空运营与工作台' : undefined">
+    <el-aside class="layout__aside" :width="sidebarCollapsed ? '64px' : '228px'">
+      <router-link to="/" class="layout__brand" :title="sidebarCollapsed ? '人人低空运营工作台' : undefined">
         <span class="layout__logo" aria-hidden="true">
-          <svg viewBox="0 0 28 28" fill="none">
-            <rect width="28" height="28" rx="6" fill="var(--el-color-primary)" />
-            <circle cx="14" cy="6.2" r="1.4" fill="#ffffff" />
-            <path d="M14 7.4V9.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" />
-            <rect x="7.5" y="9.5" width="13" height="11" rx="3.2" stroke="#ffffff" stroke-width="1.8" />
-            <circle cx="11.5" cy="14.2" r="1.3" fill="#ffffff" />
-            <circle cx="16.5" cy="14.2" r="1.3" fill="#ffffff" />
-            <path d="M11.5 17.6H16.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
+          <img src="/ops-brand.svg" alt="" width="30" height="30" />
         </span>
-        <span v-show="!sidebarCollapsed" class="layout__brand-title">人人低空运营与工作台</span>
+        <span v-show="!sidebarCollapsed" class="layout__brand-title">人人低空运营工作台</span>
       </router-link>
 
       <div class="layout__menu-wrap">
@@ -242,7 +236,7 @@ async function logout(): Promise<void> {
     </el-aside>
 
     <el-container class="layout__workspace" direction="vertical">
-      <el-header class="layout__header" height="48px">
+      <el-header class="layout__header" height="56px">
         <div class="layout__header-left">
           <button
             v-if="!narrow"
@@ -278,8 +272,8 @@ async function logout(): Promise<void> {
             @refresh-page="layout.triggerRefresh"
           />
 
-          <button type="button" class="layout__icon-btn" title="菜单搜索 (Ctrl+K)" @click="layout.searchOpen = true">
-            <el-icon :size="16"><Search /></el-icon>
+          <button type="button" class="layout__icon-btn app-search" aria-label="搜索菜单" title="按 App 栏目或任务查找 (Ctrl+K)" @click="layout.searchOpen = true">
+            <el-icon :size="16"><Search /></el-icon><span>找功能</span>
           </button>
 
           <button type="button" class="layout__icon-btn" title="全屏切换" @click="toggleFullscreen">
@@ -380,8 +374,8 @@ async function logout(): Promise<void> {
 }
 
 .layout--dark .layout__aside {
-  background: #001529;
-  box-shadow: 2px 0 6px rgba(0, 21, 41, 0.16);
+  background: var(--ruoyi-sidebar-dark-bg);
+  border-right: 1px solid var(--ruoyi-sidebar-dark-border);
 }
 
 .layout--light .layout__aside {
@@ -393,7 +387,7 @@ async function logout(): Promise<void> {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 48px;
+  height: 56px;
   padding: 0 16px;
   text-decoration: none;
   flex-shrink: 0;
@@ -401,7 +395,8 @@ async function logout(): Promise<void> {
 }
 
 .layout--dark .layout__brand {
-  background: #002140;
+  background: var(--ruoyi-sidebar-dark-bg);
+  border-bottom: 1px solid var(--ruoyi-sidebar-dark-border);
 }
 
 .layout--light .layout__brand {
@@ -410,12 +405,12 @@ async function logout(): Promise<void> {
 
 .layout__logo {
   display: inline-flex;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   flex-shrink: 0;
 }
 
-.layout__logo svg {
+.layout__logo img {
   width: 100%;
   height: 100%;
 }
@@ -432,33 +427,34 @@ async function logout(): Promise<void> {
 }
 
 .layout--light .layout__brand-title {
-  color: #1f2329;
+  color: var(--admin-heading);
 }
 
 .layout__menu-wrap {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 6px 0 14px;
+  padding: 10px 0 14px;
+  scrollbar-width: thin;
 }
 
 .layout__menu {
   border-right: 0 !important;
-  --el-menu-item-height: 40px;
-  --el-menu-sub-item-height: 38px;
+  --el-menu-item-height: 44px;
+  --el-menu-sub-item-height: 40px;
 }
 
-/* 经典 #001529 暗色侧栏样式 */
+/* 深蓝侧栏 */
 .layout--dark .layout__menu {
-  --el-menu-bg-color: #001529;
-  --el-menu-text-color: rgba(255, 255, 255, 0.68);
+  --el-menu-bg-color: var(--ruoyi-sidebar-dark-bg);
+  --el-menu-text-color: #c4d6ef;
   --el-menu-hover-bg-color: transparent;
   --el-menu-active-color: #ffffff;
 }
 
 .layout--dark .layout__menu :deep(.el-sub-menu__title) {
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 13.5px;
+  color: #e1edff;
+  font-size: 14px;
 }
 
 .layout--dark .layout__menu :deep(.el-sub-menu__title:hover) {
@@ -467,14 +463,14 @@ async function logout(): Promise<void> {
 }
 
 .layout--dark .layout__menu :deep(.el-sub-menu .el-menu) {
-  background-color: #000c17;
+  background-color: var(--ruoyi-sidebar-dark-sub-bg);
 }
 
 .layout--dark .layout__menu :deep(.el-menu-item) {
   margin: 2px 8px;
-  border-radius: 4px;
-  font-size: 13.5px;
-  color: rgba(255, 255, 255, 0.68);
+  border-radius: 6px;
+  font-size: 14px;
+  color: #c4d6ef;
 }
 
 .layout--dark .layout__menu :deep(.el-menu-item:hover) {
@@ -488,7 +484,21 @@ async function logout(): Promise<void> {
   font-weight: 500;
 }
 
-/* 清爽浅色侧栏样式 */
+.layout--dark .layout__menu :deep(.el-sub-menu.is-active > .el-sub-menu__title) {
+  color: #fff;
+  font-weight: 600;
+}
+.layout--dark .layout__menu :deep(.el-sub-menu.is-active > .el-sub-menu__title .menu-icon-wrap) {
+  color: #83dcff;
+}
+.layout--dark .layout__menu-wrap { scrollbar-color: #476589 var(--ruoyi-sidebar-dark-bg); }
+.layout--dark .layout__menu :deep(.el-menu-item:focus-visible),
+.layout--dark .layout__menu :deep(.el-sub-menu__title:focus-visible) {
+  outline: 2px solid #83dcff;
+  outline-offset: -2px;
+}
+
+/* 浅色侧栏 */
 .layout--light .layout__menu {
   --el-menu-bg-color: #ffffff;
   --el-menu-text-color: #4e5969;
@@ -496,15 +506,15 @@ async function logout(): Promise<void> {
 }
 
 .layout--light .layout__menu :deep(.el-sub-menu__title) {
-  color: #1f2329;
+  color: var(--admin-heading);
   font-weight: 500;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .layout--light .layout__menu :deep(.el-menu-item) {
   margin: 2px 8px;
-  border-radius: 4px;
-  font-size: 13.5px;
+  border-radius: 6px;
+  font-size: 14px;
 }
 
 .layout--light .layout__menu :deep(.el-menu-item.is-active) {
@@ -514,7 +524,7 @@ async function logout(): Promise<void> {
 }
 
 .is-collapsed .layout__menu :deep(.el-menu-item) {
-  margin: 4px 6px;
+  margin: 4px 0;
 }
 
 .menu-icon-wrap {
@@ -529,7 +539,7 @@ async function logout(): Promise<void> {
   height: 7px;
   border-radius: 50%;
   background: #f5222d;
-  box-shadow: 0 0 0 1.5px #001529;
+  box-shadow: 0 0 0 1.5px var(--ruoyi-sidebar-dark-bg);
 }
 
 .layout--light .menu-dot {
@@ -605,14 +615,14 @@ async function logout(): Promise<void> {
   width: 36px;
   height: 36px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
-  color: #595959;
+  color: var(--admin-text-secondary);
   cursor: pointer;
 }
 
 .layout__hamburger:hover {
-  background: #f5f7fa;
+  background: var(--admin-surface-muted);
   color: var(--el-color-primary);
 }
 
@@ -643,14 +653,14 @@ async function logout(): Promise<void> {
   width: 32px;
   height: 32px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
-  color: #595959;
+  color: var(--admin-text-secondary);
   cursor: pointer;
 }
 
 .layout__icon-btn:hover {
-  background: #f5f7fa;
+  background: var(--admin-surface-muted);
   color: var(--el-color-primary);
 }
 
@@ -740,7 +750,7 @@ async function logout(): Promise<void> {
 .account-card__name {
   font-size: 14px;
   font-weight: 600;
-  color: #1f2329;
+  color: var(--admin-heading);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -792,7 +802,7 @@ async function logout(): Promise<void> {
   align-items: center;
   gap: 3px;
   margin-left: 4px;
-  color: #595959;
+  color: var(--admin-text-secondary);
 }
 
 .layout__logout:hover {
@@ -800,7 +810,7 @@ async function logout(): Promise<void> {
 }
 
 .layout__main {
-  padding: 16px;
+  padding: clamp(14px, 1.35vw, 24px);
   background: var(--admin-background);
 }
 
@@ -838,4 +848,6 @@ async function logout(): Promise<void> {
     padding: 8px;
   }
 }
+.layout__icon-btn.app-search { width:auto; padding:0 10px; gap:6px; font-size:14px; color:var(--el-color-primary); background:var(--el-color-primary-light-9); border-radius:6px; }
+@media(max-width:960px){.app-search span{display:none}.layout__icon-btn.app-search{padding:0 5px}}
 </style>

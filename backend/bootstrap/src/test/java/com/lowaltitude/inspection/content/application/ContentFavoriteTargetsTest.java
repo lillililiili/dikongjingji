@@ -24,7 +24,7 @@ class ContentFavoriteTargetsTest {
     @Test
     void anArticleIsTaggedByItsKind() {
         when(articles.article(ID, "DONGYING")).thenReturn(new ContentArticleView(ID, ContentArticleKind.CASE,
-                "一台机器狗如何完成园区夜间巡逻", author, true, "DONGYING", null, true, OffsetDateTime.now(), List.of(),
+                "一台机器狗如何完成园区夜间巡逻", author, true, "DONGYING", null, true, OffsetDateTime.now(), null, null, List.of(),
                 List.of()));
 
         assertThat(reader.find(ID, "DONGYING")).hasValueSatisfying(target -> {

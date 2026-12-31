@@ -11,7 +11,7 @@ import CarouselPreview from './CarouselPreview.vue'
 import PromotionArtwork from './PromotionArtwork.vue'
 import PromotionHistory from './PromotionHistory.vue'
 import PromotionTargetPicker from './PromotionTargetPicker.vue'
-import { beijingInput, beijingInstant, blankPromotion, formProblems, promotionError, promotions, stateLabel,
+import { beijingInput, beijingInstant, blankPromotion, formProblems, liveSlides, promotionError, promotions, stateLabel,
   selectTarget, type FormProblems, type Promotion, type SaveAction, type TargetOption, type TargetType } from './promotions'
 
 const route = useRoute()
@@ -21,6 +21,30 @@ const itemId = String(route.params.id || '')
 const city = ref(String(route.params.city || route.query.cityCode || ''))
 const row = ref<Promotion | null>(null)
 const content = ref(blankPromotion())
+const previousSchedule = ref<{ startsAt: string | null; endsAt: string | null }>()
+function setPinned(value: boolean | string | number) {
+  if (value) {
+    previousSchedule.value = { startsAt: content.value.startsAt, endsAt: content.value.endsAt }
+    content.value.startsAt = null
+    content.value.endsAt = null
+  } else if (previousSchedule.value) {
+    Object.assign(content.value, previousSchedule.value)
+    previousSchedule.value = undefined
+  }
+}
+// An unpublished draft has no live position. Keep its preview independent of the published carousel.
+const position = ref<{ index: number; count: number }>()
+watch(row, async (current, _, onCleanup) => {
+  position.value = undefined
+  if (current?.state !== 'LIVE' || current.issue || current.hasDraft) return
+  let active = true
+  onCleanup(() => { active = false })
+  try {
+    const slides = liveSlides((await promotions.order(current.cityCode)).items)
+    const index = slides.findIndex(item => item.id === current.id && item.version === current.version)
+    if (active && index >= 0) position.value = { index, count: slides.length }
+  } catch { /* Order is optional when editing a single slide. */ }
+})
 const selected = ref<TargetOption | null>(null)
 const view = ref<'edit' | 'preview'>('edit')
 const attempted = ref<SaveAction | null>(null)
@@ -52,6 +76,7 @@ const publishLabel = computed(() => {
 const listRoute = computed(() => ({ name: 'home-carousel', query: { cityCode: route.query.cityCode || undefined, state: route.query.state || undefined } }))
 function setRow(value: Promotion) {
   row.value = value
+  previousSchedule.value = undefined
   city.value = value.cityCode
   const previous = selected.value
   content.value = { ...value.draft }
@@ -169,7 +194,9 @@ function restored(item: Promotion) { setRow(item); history.value = false }
             </section>
             <section class="form-group"><h2>轮播画面</h2><PromotionArtwork v-model="content" :errors="errors" :legacy="row?.draft.layout === 'LEGACY'" :target-image="selected?.imageUrl" @uploading="uploading = $event" /></section>
             <section class="form-group schedule" data-promotion-field="schedule"><h2>展示时间 <small>北京时间</small></h2>
-              <div class="schedule-grid">
+              <el-checkbox v-model="content.pinned" :disabled="!!busy" @change="setPinned">置顶到本市首页轮播第一张</el-checkbox>
+              <p v-if="content.pinned">发布后立即长期展示。每个城市只能置顶 1 张。<strong v-if="previousSchedule?.startsAt || previousSchedule?.endsAt">保存后将清除原排期。</strong></p>
+              <div v-else class="schedule-grid">
                 <label>开始时间<input type="datetime-local" v-model="starts" :disabled="!!busy"><small>留空立即开始</small></label>
                 <label>结束时间<input type="datetime-local" v-model="ends" :disabled="!!busy"><small>留空长期展示</small></label>
               </div>
@@ -177,7 +204,8 @@ function restored(item: Promotion) { setRow(item); history.value = false }
             </section>
           </el-form>
         </div>
-        <aside class="editor-preview"><CarouselPreview :content="content" :city="city" :city-name="city ? cityName(city) : ''" :target-name="selected?.name" /></aside>
+        <aside class="editor-preview"><CarouselPreview :content="content" :city="city" :city-name="city ? cityName(city) : ''" :target-name="selected?.name"
+          :unpublished="dirty || !row || row.state === 'DRAFT' || row.hasDraft" v-bind="!dirty && position ? position : {}" /></aside>
       </div>
       <footer class="editor-actions"><span v-if="dirty">有未保存的修改</span><span v-else-if="row?.hasDraft && row.live">有待发布的修改</span>
         <div><el-button :loading="busy === 'DRAFT'" :disabled="writing || stale || (!!row && !dirty)" @click="save('DRAFT')">保存草稿</el-button>
@@ -202,9 +230,11 @@ function restored(item: Promotion) { setRow(item); history.value = false }
 .form-group h2 small, .schedule label small { font-size: 12px; font-weight: 400; color: var(--admin-text-secondary); }
 .form-group :deep(.el-form-item__label) { line-height: 1.4; margin-bottom: 6px; }
 .schedule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.schedule label { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
+.schedule-grid label { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
 .schedule input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 32px; border: 1px solid var(--admin-border); border-radius: 4px; padding: 4px 7px; font: inherit; color: var(--admin-text); background: #fff; }
-.schedule p { color: var(--el-color-danger); font-size: 12px; }
+.schedule p { margin: 4px 0; color: var(--admin-text-secondary); font-size: 13px; line-height: 1.6; }
+.schedule p strong { color: #995b09; }
+.schedule p[role="alert"] { color: var(--el-color-danger); }
 .editor-actions { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 12px; background: #fff; border-top: 1px solid var(--admin-border-subtle); padding: 10px 0; }
 .editor-actions span { margin-right: auto; font-size: 12px; color: var(--admin-text-secondary); }
 .editor-mode { display: none; }

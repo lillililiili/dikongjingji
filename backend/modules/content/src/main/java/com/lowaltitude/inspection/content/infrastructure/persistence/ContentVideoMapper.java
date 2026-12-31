@@ -18,7 +18,7 @@ public interface ContentVideoMapper {
 
     /**
      * 视频详情和视频流的一条：视频字段，加点赞数、没隐藏的评论数，以及看的人（viewerId，可为空）是否点过赞、
-     * 是否关注了发布机构。
+     * 是否关注了发布机构或个人作者。
      */
     String VIDEO_COLUMNS = """
             SELECT a.id,
@@ -42,9 +42,12 @@ public interface ContentVideoMapper {
                      WHERE c.video_id = a.id AND c.status = 'VISIBLE') AS comment_count,
                    EXISTS (SELECT 1 FROM content_video_like l
                             WHERE l.video_id = a.id AND l.account_id = CAST(#{viewerId} AS uuid)) AS liked,
-                   EXISTS (SELECT 1 FROM content_follow f
+                   (EXISTS (SELECT 1 FROM content_follow f
                             WHERE f.organization_id = a.author_org_id
-                              AND f.account_id = CAST(#{viewerId} AS uuid)) AS following_author
+                              AND f.account_id = CAST(#{viewerId} AS uuid))
+                    OR EXISTS (SELECT 1 FROM content_social_follow f
+                            WHERE f.owner_id = a.author_account_id
+                              AND f.account_id = CAST(#{viewerId} AS uuid))) AS following_author
             """ + ContentMapper.ARTICLE_FROM;
 
     String NOT_SUSPENDED_AUTHOR = """
@@ -75,7 +78,7 @@ public interface ContentVideoMapper {
     /**
      * 视频流的一段：运营排序大的在前，再按发布时间新的在前。afterId 为空时从头开始；不为空时只要排在
      * (afterRank, afterPublishedAt, afterId) 之后的，inclusive 为 true 时连它自己也要（从发现页点的那一条开始）。
-     * followerId 不为空时只要这个账号关注的机构发布的。
+     * followerId 不为空时只展示这个账号关注的机构与个人作品。
      */
     @Select(VIDEO_COLUMNS + "WHERE " + VISIBLE_VIDEO + """
               AND (CAST(#{followerId} AS uuid) IS NULL OR EXISTS (
@@ -83,7 +86,14 @@ public interface ContentVideoMapper {
                   FROM content_follow f
                   WHERE f.account_id = CAST(#{followerId} AS uuid)
                     AND f.organization_id = a.author_org_id
+              ) OR EXISTS (
+                  SELECT 1 FROM content_social_follow f
+                  WHERE f.account_id = CAST(#{followerId} AS uuid)
+                    AND f.owner_id = a.author_account_id
               ))
+              AND NOT EXISTS (SELECT 1 FROM content_social_hide h
+                  WHERE h.account_id = CAST(#{viewerId} AS uuid) AND h.article_id = a.id)
+              AND a.deleted_at IS NULL AND (a.news_expires_at IS NULL OR a.news_expires_at > #{now})
               AND (CAST(#{afterId} AS uuid) IS NULL
                    OR (a.video_rank, a.published_at, a.id)
                       < (CAST(#{afterRank} AS integer), CAST(#{afterPublishedAt} AS timestamptz), CAST(#{afterId} AS uuid))
@@ -112,7 +122,14 @@ public interface ContentVideoMapper {
                   FROM content_follow f
                   WHERE f.account_id = CAST(#{followerId} AS uuid)
                     AND f.organization_id = a.author_org_id
+              ) OR EXISTS (
+                  SELECT 1 FROM content_social_follow f
+                  WHERE f.account_id = CAST(#{followerId} AS uuid)
+                    AND f.owner_id = a.author_account_id
               ))
+              AND NOT EXISTS (SELECT 1 FROM content_social_hide h
+                  WHERE h.account_id = CAST(#{viewerId} AS uuid) AND h.article_id = a.id)
+              AND a.deleted_at IS NULL AND (a.news_expires_at IS NULL OR a.news_expires_at > #{now})
               AND (a.video_rank, a.published_at, a.id)
                   > (#{beforeRank}, #{beforePublishedAt}, #{beforeId})
             ORDER BY a.video_rank ASC, a.published_at ASC, a.id ASC
@@ -217,7 +234,7 @@ public interface ContentVideoMapper {
             """)
     int deleteFollow(@Param("accountId") UUID accountId, @Param("organizationId") UUID organizationId);
 
-    /** 当前账号是否关注了至少一家未被挂起的有效机构（关注流本城为空时区分是否真没关注人）。 */
+    /** 当前账号是否关注了至少一个个人或未被挂起的有效机构（关注流本城为空时区分是否真没关注人）。 */
     @Select("""
             SELECT EXISTS (
                 SELECT 1
@@ -229,7 +246,7 @@ public interface ContentVideoMapper {
                       WHERE suspended.id = f.organization_id
                         AND suspended.listing_suspended
                   )
-            )
+            ) OR EXISTS (SELECT 1 FROM content_social_follow f WHERE f.account_id = #{accountId})
             """)
     boolean hasFollowedAuthors(@Param("accountId") UUID accountId);
 

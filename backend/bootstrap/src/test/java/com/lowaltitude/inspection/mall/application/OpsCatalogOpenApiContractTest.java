@@ -49,6 +49,8 @@ class OpsCatalogOpenApiContractTest {
                     "category", "name", "saleMode")
             .request("OpsProductUpdateRequest", OpsCatalogController.UpdateProductRequest.class,
                     "category", "name", "sellingPoints", "specs", "packItems", "gallery", "introBlocks", "version")
+            .request("OpsSpecRequest", OpsCatalogController.SpecRequest.class, "label", "value")
+            .request("OpsArchiveRequest", OpsCatalogController.ArchiveRequest.class, "action", "reason", "version")
             .request("OpsProductStatusRequest", OpsCatalogController.StatusRequest.class, "action", "version")
             .request("OpsSkuCreateRequest", OpsCatalogController.CreateSkuRequest.class, "name")
             .request("OpsSkuUpdateRequest", OpsCatalogController.UpdateSkuRequest.class, "name", "status", "version")
@@ -85,7 +87,7 @@ class OpsCatalogOpenApiContractTest {
 
     @Test
     void contractMatchesTheControllers() {
-        checker.verifyAll("1.9.0");
+        checker.verifyAll("1.10.0");
     }
 
     @Test

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onHide, onLoad, onReachBottom, onShow } from '@dcloudio/uni-app'
+import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import { ref } from 'vue'
 
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
@@ -17,6 +18,7 @@ import MyVideoSubmissionsPage from '@/features/content/presentation/publish/MyVi
 import { getBookingAuthContext } from '@/features/inspection/application/service-flow/booking-auth-context'
 import { buildInspectionLoginUrl } from '@/features/inspection/navigation/inspection-routes'
 
+const currentCity = useCurrentCityStore()
 const initialKnowledge = ref(false)
 const profile = useOwnProfile()
 
@@ -33,7 +35,18 @@ function goBack(): void {
 }
 
 function openArticle(id: string, cityCode: string): void {
-  uni.navigateTo({ url: buildContentArticleUrl(id, cityCode) })
+  const city = cityCode === 'ALL'
+    ? currentCity.currentCity?.code || import.meta.env.VITE_INSPECTION_DEFAULT_CITY_CODE?.trim()
+    : cityCode
+  if (!city) {
+    uni.showToast({ title: '请先选择所在城市', icon: 'none' })
+    return
+  }
+  uni.navigateTo({ url: buildContentArticleUrl(id, city) })
+}
+
+function edit(mode: 'draftId' | 'revise', id: string): void {
+  uni.navigateTo({ url: '/pages/content/write?' + mode + '=' + encodeURIComponent(id) })
 }
 
 function publish(knowledge: boolean): void {
@@ -85,6 +98,7 @@ onReachBottom(() => list.value?.loadMore())
     @edit-profile="openProfileEditor"
     :knowledge-api="knowledgeSubmissionApi"
     :initial-knowledge="initialKnowledge"
+    @edit="edit"
     @open-article="openArticle"
     :access-token="accessToken"
     @back="goBack"

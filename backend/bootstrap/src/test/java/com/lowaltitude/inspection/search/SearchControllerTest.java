@@ -130,7 +130,7 @@ class SearchControllerTest {
     @SuppressWarnings("unchecked")
     void contractMatchesTheViewsAndIsPublic() throws Exception {
         Map<String, Object> root = new Yaml().load(Files.readString(CONTRACT));
-        assertThat(((Map<String, Object>) root.get("info")).get("version")).isEqualTo("1.0.0");
+        assertThat(((Map<String, Object>) root.get("info")).get("version")).isEqualTo("1.1.0");
         Map<String, Object> paths = (Map<String, Object>) root.get("paths");
         assertThat(paths).containsOnlyKeys("/api/v1/search");
         Map<String, Object> operation = (Map<String, Object>) ((Map<String, Object>) paths.get("/api/v1/search")).get("get");
