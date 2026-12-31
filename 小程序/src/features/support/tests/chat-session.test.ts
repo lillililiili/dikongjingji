@@ -141,6 +141,19 @@ describe('chat session', () => {
     expect(await ok.session.open({ kind: 'PLATFORM' })).toBe(ID)
   })
 
+  it.each([21, 22, null])('keeps the previous history on a stalled cursor %s and allows retry', async nextBefore => {
+    const loadMessages = vi.fn()
+      .mockResolvedValueOnce(page([message(21)], { hasMore: true, nextBefore: 21 }))
+      .mockResolvedValueOnce(page([message(20)], { hasMore: true, nextBefore }))
+      .mockResolvedValueOnce(page([message(20)]))
+    const { session, state } = harness(fakeApi({ loadMessages }))
+    await session.load(ID)
+    await session.loadOlder()
+    expect(state()).toMatchObject({ olderFailed: true, loadingOlder: false, nextBefore: 21, messages: [{ seq: 21 }] })
+    await session.loadOlder()
+    expect(state()).toMatchObject({ olderFailed: false, hasOlder: false, messages: [{ seq: 20 }, { seq: 21 }] })
+  })
+
   it('loads older pages in front, once at a time', async () => {
     const loadMessages = vi.fn()
       .mockResolvedValueOnce(page([message(21), message(22)], { hasMore: true, nextBefore: 21 }))

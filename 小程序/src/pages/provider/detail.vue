@@ -50,7 +50,7 @@ onShareAppMessage(() => {
     ? `providerId=${encodeURIComponent(cur.providerId)}${cur.cityCode ? `&cityCode=${encodeURIComponent(cur.cityCode)}` : ''}`
     : ''
   return resolveMpPageShare('/pages/provider/detail', {
-    title: '百工智汇 · 服务商主页',
+    title: '汇智地空 · 服务商主页',
     path: qs ? `/pages/provider/detail?${qs}` : '/pages/home/index',
   })
 })
@@ -60,7 +60,7 @@ onShareTimeline(() => {
     ? `providerId=${encodeURIComponent(cur.providerId)}${cur.cityCode ? `&cityCode=${encodeURIComponent(cur.cityCode)}` : ''}`
     : ''
   return resolveMpTimelineShare('/pages/provider/detail', {
-    title: '百工智汇 · 服务商主页',
+    title: '汇智地空 · 服务商主页',
     query: qs || undefined,
   })
 })

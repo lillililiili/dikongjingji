@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
 import ProductPoster from './ProductPoster.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
+import MpPrivacyAuthorizationModal from '@/shared/ui/MpPrivacyAuthorizationModal.vue'
 
 import { buildShareLink, describeShareSubtitle, type ShareTarget } from './share-link'
 
@@ -11,6 +12,8 @@ const props = defineProps<{ target: ShareTarget | null }>()
 const emit = defineEmits<{ close: [] }>()
 
 const poster = ref(false)
+const previewPoster = typeof __RELEASE_PREVIEW_BUILD__ !== 'undefined' && __RELEASE_PREVIEW_BUILD__
+function noPoster() { uni.showToast({ title: '微信码海报暂无接口', icon: 'none' }) }
 const copied = ref(false)
 watch(() => props.target, () => { copied.value = false; poster.value = false })
 
@@ -70,11 +73,13 @@ function copy(): void {
         <view class="share-sheet__note-copy">
           <text class="share-sheet__note-main">链接只带这个{{ target.subject }}的编号和城市，不包含你的个人信息</text>
           <!-- #ifndef MP-WEIXIN -->
-          <text v-if="target.subject === '商品'" class="share-sheet__note-sub">海报上的二维码可用百工智汇 App 扫描。</text>
+          <text v-if="target.subject === '商品'" class="share-sheet__note-sub">海报上的二维码可用汇智地空 App 扫描。</text>
           <!-- #endif -->
         </view>
       </view>
       <!-- #ifdef MP-WEIXIN -->
+      <button v-if="previewPoster && ['场馆', '课程', '服务', '活动'].includes(target.subject)"
+        class="share-sheet__mp-poster" data-testid="share-mp-poster" @tap="noPoster">生成分享海报</button>
       <view class="share-sheet__actions">
         <button class="share-sheet__close" data-testid="share-close" @click="emit('close')">关闭</button>
         <button v-if="!copied" class="share-sheet__copy share-sheet__copy--secondary" data-testid="share-copy" @click="copy">复制链接</button>
@@ -99,6 +104,9 @@ function copy(): void {
       <!-- #endif -->
     </view>
   </template>
+  <!-- #ifdef MP-WEIXIN -->
+  <MpPrivacyAuthorizationModal />
+  <!-- #endif -->
 </template>
 
 <style scoped>
@@ -291,4 +299,6 @@ button::after {
   background: #e2f6ed;
   font-weight: 500;
 }
+.share-sheet__mp-poster { display:block; width:100%; font-size:14px; color:#424a56; background:#f5f6f8; margin:8px 0 12px; border-radius:22px; line-height:42px }
+.share-sheet__mp-poster::after { border:0 }
 </style>

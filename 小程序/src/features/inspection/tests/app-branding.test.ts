@@ -22,8 +22,8 @@ interface AppManifest {
 const manifest = JSON.parse(manifestSource) as AppManifest
 
 describe('app branding', () => {
-  it('uses 百工智汇 as the installed app name and H5 title', () => {
-    expect(manifest.name).toBe('百工智汇')
+  it('uses 汇智地空 as the installed app name and H5 title', () => {
+    expect(manifest.name).toBe('汇智地空')
     expect(manifest.h5?.title).toBe(manifest.name)
     expect(APP_NAME).toBe(manifest.name)
   })

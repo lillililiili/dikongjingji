@@ -247,9 +247,10 @@ export function describePendingAcceptance(
 ): { visitId: string; title: string; text: string } | null {
   const visit = findPendingAcceptanceVisit(visits)
   if (!visit) return null
+  const pending = visits.filter(item => item.status === 'DELIVERED').length
   return {
     visitId: visit.id,
-    title: `第 ${visit.visitNo} 次报告待验收`,
+    title: pending > 1 ? `共 ${pending} 次待验收 · 第 ${visit.visitNo} 次报告` : `第 ${visit.visitNo} 次报告待验收`,
     text: visit.deliveredAt
       ? `${formatMonthDayTime(visit.deliveredAt)} 已交付，请核对后验收`
       : '报告已交付，请核对后验收',

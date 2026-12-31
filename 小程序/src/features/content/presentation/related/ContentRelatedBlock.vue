@@ -6,6 +6,7 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 const props = defineProps<{
   rows: RelatedContentRow[]
   cityCode: string
+  productLayout?: boolean
 }>()
 
 function openArticle(row: RelatedContentRow): void {
@@ -15,16 +16,18 @@ function openArticle(row: RelatedContentRow): void {
 
 <template>
   <view class="related" data-testid="content-related">
-    <text class="related__title">相关内容</text>
+    <text class="related__title">{{ productLayout ? '相关作品与资讯' : '相关内容' }}</text>
     <button
       v-for="row in rows"
       :key="row.articleId"
       class="related__row"
+      :class="{ post: productLayout }"
       :data-testid="`content-related-${row.articleId}`"
       @click="openArticle(row)"
     >
       <view
         class="related__thumb"
+        :class="{ 'post-image': productLayout }"
         :style="{ background: row.image ? (row.image.cutout ? '#f0edff' : '#eef0f3') : row.tone.background }"
       >
         <image
@@ -35,12 +38,12 @@ function openArticle(row: RelatedContentRow): void {
           lazy-load
           :aria-label="row.image.alt"
         />
-        <view v-if="row.video" class="related__play">
+        <view v-if="row.video" class="related__play" :class="{ 'post-play': productLayout }">
           <LineIcon d="M7 4l12 8-12 8z" color="#fff" :size="16" />
         </view>
       </view>
       <view class="related__copy">
-        <text class="related__kind">{{ row.kindLine }}</text>
+        <text class="related__kind">{{ productLayout && row.video ? '视频作品 · ' : '' }}{{ row.kindLine }}</text>
         <text class="related__name">{{ row.title }}</text>
       </view>
     </button>
@@ -128,4 +131,7 @@ function openArticle(row: RelatedContentRow): void {
   line-height: 20px;
   word-break: break-all;
 }
+.post { align-items: center; padding: 10px 0; gap: 12px; }
+.post-image { background: #e9edf1; }
+.post-play { top: 50%; left: 50%; transform: translate(-50%, -50%); }
 </style>

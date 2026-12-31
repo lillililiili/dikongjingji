@@ -102,6 +102,7 @@ function mountPage<TBindings>(
   let onLoadHandler: ((query: ServiceRouteQuery) => void) | undefined
   const sharedDependencies: Record<string, unknown> = {
     vue: Vue,
+    '@/shared/ui/mp-nav-metrics': { mpBelowCapsuleStyle: () => ({}) },
     // Step G1: customer service and its preview flag (off: the pages keep their notices).
     '@/features/demand/application/demand-view': demandView,
     '@/features/demand/navigation/demand-routes': demandRoutes,
@@ -119,7 +120,8 @@ function mountPage<TBindings>(
     },
     '@/shared/photo/photo-viewer': { openPhotoViewer: () => undefined },
   '@/shared/platform/file': { pickMpPdfDocuments: async () => [] },
-  '@/shared/platform/navigation': { setMpUnloadAlert: () => false },
+  '@/shared/platform/media': { MP_MEDIA_PERMISSION_DENIED: 'MP_MEDIA_PERMISSION_DENIED', classifyMpMediaError: (err: unknown) => err, formatMpMediaErrorMessage: () => '' },
+  '@/shared/platform/navigation': { openMpSetting: () => false, setMpUnloadAlert: () => false },
   '@/shared/platform/share': { setMpPageShare: () => undefined, clearMpPageShare: () => undefined },
   '@/shared/platform/browse-history': { recordBrowseHistory: () => undefined },
     // Plan 08 S5-6: 收藏 on the bar, off here (the button is a component of its own).

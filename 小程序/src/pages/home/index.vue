@@ -55,7 +55,9 @@ import {
   searchScopeOfHomeChannel,
 } from '@/features/search/navigation/search-routes'
 import { resolveCurrentCity } from '@/shared/city/application/resolve-current-city'
+import { findCityByLocatedName } from '@/shared/city/domain/city-directory'
 import { locateCurrentCityName } from '@/shared/city/data/uni-city-location'
+import { mpPrivacyPromptState } from '@/shared/platform/privacy'
 import CitySelectionSheet from '@/shared/city/presentation/CitySelectionSheet.vue'
 import { useCitySheet } from '@/shared/city/presentation/use-city-sheet'
 import {
@@ -85,11 +87,11 @@ const carouselSlides = ref<HomeCarouselSlide[]>([])
 
 // #ifdef MP-WEIXIN
 onShareAppMessage(() => buildMpShareAppMessage({
-  title: '百工智汇 · 机器人与低空服务平台',
+  title: '汇智地空 · 机器人与低空服务平台',
   path: '/pages/home/index',
 }))
 onShareTimeline(() => buildMpShareTimeline({
-  title: '百工智汇 · 机器人与低空服务平台',
+  title: '汇智地空 · 机器人与低空服务平台',
 }))
 // #endif
 const carouselError = ref(false)
@@ -166,6 +168,7 @@ watch([cityClosed, activeChannel], ([closed]) => {
 
 function switchToOpenCity(): void {
   if (!openCity.value) return
+  usedFallbackDefaultCity.value = false
   currentCityStore.setCurrentCity(openCity.value)
   rememberHomeCityInHistory(openCity.value.code)
   void loadHomeContent()
@@ -213,6 +216,7 @@ const featureGateway = createPlatformFeatureGateway(PLATFORM_PREVIEW_ENABLED
   ? { HOME_SEARCH: 'NEXT_PHASE', SCAN: 'NEXT_PHASE' }
   : { HOME_SEARCH: 'HIDDEN', SCAN: 'HIDDEN' })
 const citySheet = useCitySheet(platformCityApi, () => {
+  usedFallbackDefaultCity.value = false
   if (currentCityStore.currentCity) rememberHomeCityInHistory(currentCityStore.currentCity.code)
   void loadHomeContent()
 })
@@ -232,6 +236,9 @@ function defaultCity(): CurrentCity | null {
   return code && name ? { code, name } : null
 }
 
+const usedFallbackDefaultCity = ref(false)
+let fallbackRelocating = false
+
 async function restoreDefaultCity(): Promise<CurrentCity> {
   if (currentCityStore.currentCity) return currentCityStore.currentCity
   const previousCode = prefersManualHomeCity() ? recentCities.value[0]?.code : undefined
@@ -241,6 +248,7 @@ async function restoreDefaultCity(): Promise<CurrentCity> {
     void citySheet.open()
     throw new Error('CITY_NOT_SELECTED')
   }
+  usedFallbackDefaultCity.value = true
   currentCityStore.setCurrentCity(city)
   return city
 }
@@ -257,12 +265,50 @@ async function locateHomeCity(): Promise<string> {
   }
 }
 
+async function retryLocateFromFallback(): Promise<void> {
+  if (fallbackRelocating || !usedFallbackDefaultCity.value || prefersManualHomeCity()) return
+  fallbackRelocating = true
+  const cityBeforeRetry = currentCityStore.currentCity?.code
+  try {
+    const locatedName = await locateHomeCity()
+    const directory = await platformCityApi.load()
+    if (!usedFallbackDefaultCity.value || prefersManualHomeCity()) return
+    if (currentCityStore.currentCity?.code !== cityBeforeRetry) return
+    const locatedCity = findCityByLocatedName(directory, locatedName)
+    if (!locatedCity || !(locatedCity.serviceStatus === 'OPEN'
+      || directory.openCities?.some((city) => city.code === locatedCity.code))) {
+      return
+    }
+    usedFallbackDefaultCity.value = false
+    cityDirectoryForOpening.value = directory
+    currentCityStore.setCurrentCity({
+      code: locatedCity.code,
+      name: locatedCity.name,
+      provinceCode: locatedCity.provinceCode,
+    })
+    rememberHomeCityInHistory(locatedCity.code)
+  } catch {
+    // Keep the fallback city silently if location is still unavailable or denied.
+  } finally {
+    fallbackRelocating = false
+  }
+}
+
+watch(() => mpPrivacyPromptState.visible, (visible, wasVisible) => {
+  if (wasVisible && !visible && usedFallbackDefaultCity.value && !prefersManualHomeCity()) {
+    void retryLocateFromFallback()
+  }
+})
+
 let resolvingCity: Promise<CurrentCity> | null = null
 function resolveHomeCity(): Promise<CurrentCity> {
   if (prefersManualHomeCity()) return restoreDefaultCity()
   resolvingCity ??= resolveCurrentCity({
     getCurrentCity: () => currentCityStore.currentCity,
-    setCurrentCity: (city) => currentCityStore.setCurrentCity(city),
+    setCurrentCity: (city) => {
+      usedFallbackDefaultCity.value = false
+      currentCityStore.setCurrentCity(city)
+    },
     locateCityName: locateHomeCity,
     loadDirectory: () => platformCityApi.load(),
     restoreDefaultCity,
@@ -304,6 +350,7 @@ async function loadHomeContent(): Promise<void> {
       requestedHomeCity.value = null
       const city = directory.provinces.flatMap(province => province.cities).find(item => item.code === cityCode)
       if (city) {
+        usedFallbackDefaultCity.value = false
         cityDirectoryForOpening.value = directory
         currentCityStore.setCurrentCity(city)
         rememberHomeCityInHistory(cityCode)
@@ -461,6 +508,9 @@ onShow(() => {
   pageVisible.value = true
   if (takeManualHomeCityRequest() && !requestedHomeCity.value) void citySheet.open()
   void loadHomeContent()
+  if (usedFallbackDefaultCity.value && !prefersManualHomeCity() && !currentCityStore.locatedCityName) {
+    void retryLocateFromFallback()
+  }
   void nextTick(() => {
     if (!pageVisible.value) return
     if (activeView.value !== 'RECOMMEND' && !promotionPreview && !requestedHomeCity.value) {

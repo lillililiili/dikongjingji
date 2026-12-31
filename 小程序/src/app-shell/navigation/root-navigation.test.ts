@@ -115,10 +115,10 @@ describe('home channels', () => {
     expect(DEFAULT_HOME_CHANNEL).toBe('RECOMMEND')
   })
 
-  it('shows unfinished channels only in preview builds', () => {
+  it('opens the released home channels in public builds', () => {
     expect(resolveVisibleHomeChannels(true)).toHaveLength(3)
     expect(resolveVisibleHomeChannels(false).map((channel) => channel.code))
-      .toEqual(['RECOMMEND', 'SERVICE'])
+      .toEqual(['RECOMMEND', 'SERVICE', 'ACTIVITY'])
   })
 
   it('swaps the search placeholder with the channel', () => {
@@ -147,9 +147,9 @@ describe('home channels', () => {
     expect(availableInClosedCity({ type: 'CHANNEL', id: 'MALL' })).toBe(true)
   })
 
-  it('does not promise device or activity search in public builds', () => {
+  it('uses product search placeholder in recommend channel when mall is publicly released', () => {
     expect(resolveHomeSearchPlaceholder('RECOMMEND', false))
-      .toBe('搜索机器人巡检服务、场景或关键词')
+      .toBe('搜索机器人、配件、无人机')
   })
 
   it('sends only the recommend and service channels to the inspection catalog', () => {
@@ -161,11 +161,15 @@ describe('home channels', () => {
   it('respects release switches when opening carousel destinations', () => {
     expect(isHomeEntryTargetVisible({ type: 'CHANNEL', channel: 'MALL' }, true)).toBe(true)
     expect(isHomeEntryTargetVisible({ type: 'CHANNEL', channel: 'SERVICE' }, false)).toBe(true)
-    expect(isHomeEntryTargetVisible({ type: 'CHANNEL', channel: 'MALL' }, false)).toBe(false)
+    expect(isHomeEntryTargetVisible({ type: 'CHANNEL', channel: 'MALL' }, false)).toBe(true)
     expect(isHomeEntryTargetVisible(
       { type: 'PAGE', url: '/pages/service/inspection/catalog', publiclyAvailable: true },
       false,
     )).toBe(true)
+    expect(isHomeEntryTargetVisible(
+      { type: 'PAGE', url: '/pages/service/inspection/catalog', publiclyAvailable: false },
+      false,
+    )).toBe(false)
   })
 })
 

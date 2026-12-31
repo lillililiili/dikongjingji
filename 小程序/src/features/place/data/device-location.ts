@@ -131,7 +131,7 @@ export async function locateDeviceWithReason(): Promise<LocationAttemptResult> {
   const platform = currentUniPlatform()
   if (platform === 'app') return locateInNativeApp()
   if (platform === 'mp-weixin') {
-    const result = await requestMpLocation({ preferFuzzy: false, timeoutMs: APP_LOCATE_TIMEOUT_MS })
+    const result = await requestMpLocation({ preferFuzzy: true, timeoutMs: APP_LOCATE_TIMEOUT_MS })
     if (result.ok) return { ok: true, point: result.point }
     return { ok: false, reason: result.reason }
   }

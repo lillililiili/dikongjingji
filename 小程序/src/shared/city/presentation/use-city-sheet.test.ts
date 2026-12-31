@@ -163,14 +163,14 @@ describe('useCitySheet', () => {
 
   it('sets locationDenied when permission is denied and clears it after openLocationSetting succeeds', async () => {
     const openSetting = vi.fn(({ success }: { success: () => void }) => success())
-    const getLocation = vi.fn()
-      .mockImplementationOnce(({ fail }: { fail: (err: { errMsg: string }) => void }) => fail({ errMsg: 'getLocation:fail auth deny' }))
-      .mockImplementationOnce(({ success }: { success: (val: unknown) => void }) => success({ address: { city: '济南市' } }))
+    const getFuzzyLocation = vi.fn()
+      .mockImplementationOnce(({ fail }: { fail: (err: { errMsg: string }) => void }) => fail({ errMsg: 'getFuzzyLocation:fail auth deny' }))
+      .mockImplementationOnce(({ success }: { success: (val: unknown) => void }) => success({ latitude: 36.65, longitude: 117.02 }))
+    vi.stubGlobal('wx', { getFuzzyLocation })
     vi.stubGlobal('uni', {
       getStorageSync: () => '',
       setStorageSync: () => undefined,
       getAppBaseInfo: () => ({ uniPlatform: 'mp-weixin' }),
-      getLocation,
       openSetting,
       showToast,
     })

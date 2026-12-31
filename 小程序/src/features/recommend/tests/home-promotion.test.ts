@@ -35,7 +35,7 @@ describe('published home promotions', () => {
     })
   })
 
-  it('respects disabled release features and ignores an invalid destination without losing its neighbors', async () => {
+  it('keeps publicly released promotion targets and ignores invalid destinations without losing their neighbors', async () => {
     const request = vi.fn().mockResolvedValue({ items: [
       card,
       { ...card, targetType: 'CATEGORY', targetId: 'ROBOT' },
@@ -47,8 +47,8 @@ describe('published home promotions', () => {
     expect(preview).toHaveLength(3)
     expect(preview[1].target).toEqual({ type: 'CHANNEL', channel: 'MALL', mallCategory: 'ROBOT' })
     const { slides: released } = await loadHomeCarousel(city, false, request)
-    expect(released).toHaveLength(1)
-    expect(released[0].target).toMatchObject({ url: '/pages/service/inspection/detail?serviceId=' + id + '&cityCode=370500' })
+    expect(released).toHaveLength(3)
+    expect(released[2].target).toMatchObject({ url: '/pages/service/inspection/detail?serviceId=' + id + '&cityCode=370500' })
   })
 
   it('schedules the next city publication even when the current list is empty and the phone clock differs', async () => {

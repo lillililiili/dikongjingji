@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrewPanel from '@/features/circle/CrewPanel.vue'
 import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { computed, ref } from 'vue'
 
@@ -128,6 +129,7 @@ function openProvider(providerId: string): void {
     <template v-else-if="order && head">
       <view class="so-detail__body">
         <ServiceOrderHeadCard :order="order" @provider="openProvider" />
+        <CrewPanel />
 
         <view class="so-detail__card so-detail__head" data-testid="service-order-status">
           <text :class="['so-detail__head-title', `so-detail__head-title--${head.tone.toLowerCase()}`]" data-testid="service-order-status-title">

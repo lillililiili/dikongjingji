@@ -75,9 +75,10 @@ function handleOpenPrivacy(): void {
   void openMpPrivacyContract().then((opened) => {
     if (!opened) emit('privacy')
   })
-  return
   // #endif
+  // #ifndef MP-WEIXIN
   emit('privacy')
+  // #endif
 }
 </script>
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activitySessionStatus } from '../../domain/availability'
 import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
@@ -359,6 +360,11 @@ async function submit(): Promise<void> {
   const token = props.accessToken
   const session = selectedSession.value
   if (!token || !session || !activity.value) return
+  if (activitySessionStatus(session) !== 'OPEN') {
+    uni.showToast({ title: '场次状态已变，请重新选择', icon: 'none' })
+    void load()
+    return
+  }
   const members = roster.value.rows.filter((row) => row.eligible).map((row) => toTeamMemberInput(row.entry))
   const expectedAmountMinor = payMode.value === 'ONLINE_PAYMENT'
     ? enrollmentTotalMinor(unitAmount.value, members.length)

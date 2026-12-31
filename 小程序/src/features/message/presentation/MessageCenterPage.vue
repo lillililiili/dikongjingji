@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { preview } from '@/features/circle/preview'
+import InteractionNotices from '@/features/circle/InteractionNotices.vue'
 
 import type { PagedListState } from '@/shared/list/paged-list-loader'
 import IconTile from '@/shared/ui/IconTile.vue'
@@ -140,6 +142,7 @@ const signedOut = computed(() => props.state.kind === 'guest' || props.state.kin
       </view>
     </view>
 
+    <InteractionNotices v-if="preview && !filter" />
     <view v-if="conversationError && ready && !filter" class="message-center__state" role="status">
       <text class="message-center__state-title">客服会话加载失败</text>
       <button class="message-center__state-action message-center__button" data-testid="conversation-retry" @click="emit('retryConversations')">重新加载会话</button>

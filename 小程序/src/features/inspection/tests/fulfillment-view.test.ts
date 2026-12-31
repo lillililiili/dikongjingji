@@ -267,9 +267,15 @@ describe('pending acceptance', () => {
 
     expect(view).toEqual({
       visitId: 'visit-1',
-      title: '第 1 次报告待验收',
+      title: '共 2 次待验收 · 第 1 次报告',
       text: '11/03 10:00 已交付，请核对后验收',
     })
+  })
+
+  it('excludes accepted visits from the outstanding count', () => {
+    expect(describePendingAcceptance([
+      visit(1, 'ACCEPTED', '2026-11-02'), visit(2, 'DELIVERED', '2026-11-16'),
+    ])?.title).toBe('第 2 次报告待验收')
   })
 
   it('is absent when nothing waits for acceptance', () => {

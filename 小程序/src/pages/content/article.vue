@@ -62,7 +62,7 @@ onShareAppMessage(() => {
     ? `articleId=${encodeURIComponent(cur.articleId)}${cur.cityCode ? `&cityCode=${encodeURIComponent(cur.cityCode)}` : ''}`
     : ''
   return resolveMpPageShare('/pages/content/article', {
-    title: '百工智汇 · 精选图文',
+    title: '汇智地空 · 精选图文',
     path: qs ? `/pages/content/article?${qs}` : '/pages/discover/index',
   })
 })
@@ -72,7 +72,7 @@ onShareTimeline(() => {
     ? `articleId=${encodeURIComponent(cur.articleId)}${cur.cityCode ? `&cityCode=${encodeURIComponent(cur.cityCode)}` : ''}`
     : ''
   return resolveMpTimelineShare('/pages/content/article', {
-    title: '百工智汇 · 精选图文',
+    title: '汇智地空 · 精选图文',
     query: qs || undefined,
   })
 })

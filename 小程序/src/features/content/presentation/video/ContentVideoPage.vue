@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PersonalFollow from '../shared/PersonalFollow.vue'
+import DetailComments from './DetailComments.vue'
+import WorkMenu from '../shared/WorkMenu.vue'
 import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { clearMpPageShare, setMpPageShare } from '@/shared/platform/share'
 import { recordBrowseHistory } from '@/shared/platform/browse-history'
@@ -236,6 +239,14 @@ function saveCurrentProgress(force = false): void {
   saveVideoPlaybackPosition(current.videoId, position.value, total.value)
 }
 
+const showComments = ref(false)
+function openComments() {
+  pause()
+  showComments.value = true
+}
+function countPosted() {
+  if (video.value) video.value.commentCount++
+}
 function togglePlay(): void {
   if (!source.value) return
   if (!videoActivated.value) {
@@ -395,10 +406,10 @@ defineExpose({ refresh, pause })
 <template>
   <view class="video" data-testid="content-video" :data-state="state.kind">
     <view class="video__nav" :style="videoNavStyle">
-      <button class="video__nav-button" data-testid="content-video-back" :aria-label="singleEntry ? '返回首页' : '返回'" @click="onHeaderBack">
+      <button class="video__nav-button video__reset" data-testid="content-video-back" :aria-label="singleEntry ? '返回首页' : '返回'" @click="onHeaderBack">
         <view class="video__nav-circle"><LineIcon :name="singleEntry ? 'tabHome' : undefined" :d="singleEntry ? undefined : ICONS.back" :size="20" color="#ffffff" :stroke-width="2" /></view>
       </button>
-      <button v-if="video" class="video__nav-button" data-testid="content-video-share" aria-label="分享" aria-haspopup="dialog" @click="share">
+      <button v-if="video" class="video__nav-button video__reset" data-testid="content-video-share" aria-label="分享" aria-haspopup="dialog" @click="share">
         <view class="video__nav-circle"><LineIcon :d="ICONS.share" :size="20" color="#ffffff" /></view>
       </button>
     </view>
@@ -415,7 +426,7 @@ defineExpose({ refresh, pause })
       <text class="video__state-copy">
         {{ state.kind === 'missing' ? '视频已下线，或不在当前城市展示' : '视频加载失败，请检查网络后重试' }}
       </text>
-      <button class="video__state-action" data-testid="content-video-recover" @click="state.kind === 'missing' ? emit('browse') : load()">
+      <button class="video__state-action video__reset" data-testid="content-video-recover" @click="state.kind === 'missing' ? emit('browse') : load()">
         {{ state.kind === 'missing' ? '看看其他内容' : '重新加载' }}
       </button>
     </view>
@@ -447,7 +458,7 @@ defineExpose({ refresh, pause })
         <image v-else-if="poster" class="video__media" :src="poster.url" mode="aspectFill" :aria-label="poster.alt" lazy-load />
         <button
           v-if="source && !playbackFailed"
-          class="video__play"
+          class="video__play video__reset"
           data-testid="content-video-play"
           :aria-label="playing ? '暂停' : '播放'"
           :aria-pressed="playing"
@@ -455,7 +466,7 @@ defineExpose({ refresh, pause })
         >
           <LineIcon :d="playing ? ICONS.pause : ICONS.play" :size="28" fill="#ffffff" color="#ffffff" />
         </button>
-        <button v-else-if="playbackFailed" class="video__no-source video__retry" role="button" @click="retryPlayback">视频播放失败，重试播放</button>
+        <button v-else-if="playbackFailed" class="video__no-source video__retry video__reset" role="button" @click="retryPlayback">视频播放失败，重试播放</button>
         <text v-else class="video__no-source" data-testid="content-video-no-source">暂时没有可播放的视频</text>
         <view class="video__bar">
           <text class="video__clock" data-testid="content-video-clock-current">{{ formatPlayerClock(displayPosition) }}</text>
@@ -503,10 +514,17 @@ defineExpose({ refresh, pause })
               <text v-if="video.sample" class="video__sample" data-testid="content-sample">示例</text>
             </view>
           </view>
-          <button v-if="home.kind !== 'NONE'" class="video__home" data-testid="content-video-home" @click.stop="openHome">{{ homeLabel }}</button>
+          <PersonalFollow v-if="video.author.kind === 'USER'" />
+          <button v-if="home.kind !== 'NONE'" class="video__home video__reset" data-testid="content-video-home" @click.stop="openHome">{{ homeLabel }}</button>
         </view>
         <text v-if="video.caption" class="video__caption" data-testid="content-video-caption">{{ video.caption }}</text>
         <text v-if="video.tags.length" class="video__tags">{{ formatVideoTags(video.tags) }}</text>
+        <view class="detail-actions">
+          <WorkMenu @open="pause" />
+          <button class="video__reset detail-comment" data-testid="video-detail-comments" @tap="openComments">
+            <LineIcon name="chat" :size="16" />{{ video.commentCount ? video.commentCount + ' 条评论' : '写评论' }}
+          </button>
+        </view>
       </view>
 
       <view v-if="refs === null && video.refs.length" class="video__refs" aria-label="正在读取内容中提到的商品和服务">
@@ -518,7 +536,7 @@ defineExpose({ refresh, pause })
         <button
           v-for="(item, index) in refs"
           :key="item.key"
-          class="video__ref"
+          class="video__ref video__reset"
           :data-testid="`content-ref-${item.refId}`"
           :data-type="item.type"
           @click="emit('open', item.url)"
@@ -559,7 +577,7 @@ defineExpose({ refresh, pause })
           icon="star"
         />
         <button
-          class="video__like"
+          class="video__like video__reset"
           data-testid="content-video-like"
           :aria-pressed="video.liked"
           :aria-label="video.liked ? '取消点赞' : '点赞'"
@@ -568,18 +586,21 @@ defineExpose({ refresh, pause })
           <LineIcon :d="ICONS.heart" :size="22" :color="video.liked ? '#ff6a00' : '#536178'" :fill="video.liked ? '#ff6a00' : undefined" />
           <text :style="{ color: video.liked ? '#ff6a00' : '#536178' }">{{ video.likeCount ? formatVideoCount(video.likeCount) : '点赞' }}</text>
         </button>
-        <button v-if="secondaryRef" class="video__secondary" data-testid="content-video-secondary" @click="emit('open', secondaryRef.url)">
+        <button v-if="secondaryRef" class="video__secondary video__reset" data-testid="content-video-secondary" @click="emit('open', secondaryRef.url)">
           {{ secondaryRef.actionLabel }}
         </button>
-        <button v-if="primaryRef" class="video__primary" data-testid="content-video-primary" @click="emit('open', primaryRef.url)">
+        <button v-if="primaryRef" class="video__primary video__reset" data-testid="content-video-primary" @click="emit('open', primaryRef.url)">
           {{ primaryRef.actionLabel }}
         </button>
-        <button v-else-if="refs !== null" class="video__primary" data-testid="content-video-stream" @click="emit('stream', video.videoId)">
+        <button v-else-if="refs !== null" class="video__primary video__reset" data-testid="content-video-stream" @click="emit('stream', video.videoId)">
           看更多视频
         </button>
       </view>
     </template>
 
+    <DetailComments v-if="showComments && video" :key="video.videoId" :id="video.videoId"
+      :count="video.commentCount" :access-token="accessToken" @close="showComments = false"
+      @login="emit('login')" @posted="countPosted" />
     <VideoShareSheet :target="shareTarget" :load-share-code="api.loadShareCode" @close="shareTarget = null" />
   </view>
 </template>
@@ -598,7 +619,7 @@ defineExpose({ refresh, pause })
     "Microsoft YaHei", sans-serif;
 }
 
-button {
+.video__reset {
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -611,7 +632,7 @@ button {
   text-align: left;
 }
 
-button::after {
+.video__reset::after {
   border: 0;
 }
 
@@ -1133,4 +1154,7 @@ button::after {
   line-height: 38px;
   text-align: center;
 }
+.detail-actions, .detail-comment { display: flex; align-items: center; gap: 5px; }
+.detail-actions { justify-content: space-between; }
+.detail-comment { font-size: 14px; padding: 7px 12px; border-radius: 20px; background: #f4f5f6; }
 </style>

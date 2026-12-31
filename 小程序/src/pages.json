@@ -45,6 +45,25 @@
   ],
   "subPackages": [
     {
+      "root": "pages/circle",
+      "pages": [
+        { "path": "post", "style": { "navigationBarTitleText": "帖子详情", "navigationStyle": "default" } },
+        { "path": "edit", "style": { "navigationBarTitleText": "发布帖子", "navigationStyle": "default" } },
+        { "path": "profile", "style": { "navigationBarTitleText": "个人主页", "navigationStyle": "default" } },
+        { "path": "inbox", "style": { "navigationBarTitleText": "圈内消息", "navigationStyle": "default" } },
+        { "path": "chat", "style": { "navigationBarTitleText": "私信", "navigationStyle": "default" } },
+        { "path": "link", "style": { "navigationBarTitleText": "关联个人身份", "navigationStyle": "default" } },
+        { "path": "request", "style": { "navigationBarTitleText": "发起作业邀请", "navigationStyle": "default" } },
+        { "path": "work", "style": { "navigationBarTitleText": "作业邀请", "navigationStyle": "default" } }
+      ]
+    },
+    {
+      "root": "pages/partners",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "合作中心", "navigationStyle": "default" } }
+      ]
+    },
+    {
       "root": "pages/activity",
       "pages": [
         {

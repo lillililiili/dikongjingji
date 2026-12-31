@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activitySessionStatus } from '../../domain/availability'
 import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { SETTINGS_PREVIEW_ENABLED } from '@/features/settings/application/settings-preview'
 import { buildAgreementUrl } from '@/features/settings/navigation/settings-routes'
@@ -325,6 +326,11 @@ async function submit(): Promise<void> {
   const token = props.accessToken
   const session = selectedSession.value
   if (!canSubmit.value || !token || !session || !activity.value) return
+  if (activitySessionStatus(session) !== (waitlistMode.value ? 'FULL_WAITLIST' : 'OPEN')) {
+    uni.showToast({ title: '场次状态已变，请重新选择', icon: 'none' })
+    void load()
+    return
+  }
   const participantIds = picked.value.map((person) => person.participantId)
   const expectedAmountMinor = totalAmount.value
   submitting.value = true

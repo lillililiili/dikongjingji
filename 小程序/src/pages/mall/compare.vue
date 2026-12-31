@@ -39,6 +39,16 @@ async function load(): Promise<void> {
   }
 }
 
+async function adjust(ids: string[]) {
+  if (!query.value || ids.length < 2 || ids.length > MAX_COMPARE_ITEMS || new Set(ids).size !== ids.length) return
+  query.value = { ...query.value, productIds: ids }
+  await load()
+  if (status.value === 'ready') {
+    compare.clear()
+    for (const product of products.value) compare.toggle({ productId: product.productId, category: product.category })
+  }
+}
+
 function goBack(): void {
   if (getCurrentPages().length > 1) {
     uni.navigateBack()
@@ -62,7 +72,7 @@ onLoad((options) => {
 <template>
   <MallComparePage
     v-if="FAVORITE_PREVIEW_ENABLED && MALL_PREVIEW_ENABLED"
-    :status="status" :products="products" @back="goBack" @retry="load" @open="open"
+    :city-code="query?.cityCode" :status="status" :products="products" @adjust="adjust" @back="goBack" @retry="load" @open="open"
   />
   <MallUnavailable v-else test-id="mall-compare-unavailable" message="商品对比尚未开通" />
 </template>

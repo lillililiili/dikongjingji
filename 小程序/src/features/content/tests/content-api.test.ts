@@ -17,6 +17,17 @@ function fakeHttp(body: unknown) {
 }
 
 describe('content API', () => {
+  it('reads licensed attribution without mistaking missing metadata for an original work', async () => {
+    const load = (extra: object) => createContentApi(fakeHttp({
+      ...articleCardDto(), blocks: [], refs: [], ...extra,
+    }).client).loadArticle('article', CITY)
+    const licensed = { source: 'LICENSED', originalAuthor: ' 发布机构 ', sourceUrl: 'https://news.example.com/a' }
+    expect(await load(licensed)).toMatchObject({ ...licensed, originalAuthor: '发布机构' })
+    expect((await load({ ...licensed, sourceUrl: 'javascript:void(0)' })).sourceUrl).toBeUndefined()
+    expect((await load({})).source).toBeUndefined()
+    expect((await load({ ...licensed, source: 'ORIGINAL' })).sourceUrl).toBeUndefined()
+  })
+
   it('loads only the author video endpoint and maps its public cards', async () => {
     const card = articleCardDto({ kind: 'VIDEO', author: { kind: 'USER', organizationId: null, name: '夏**' } })
     const http = fakeHttp({ total: 13, hasMore: false, items: [card] })

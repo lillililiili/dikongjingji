@@ -150,7 +150,7 @@ describe('today slot labels', () => {
 })
 
 describe('home carousel api', () => {
-  it('maps MALL, SERVICE, ACTIVITY and EXPERIENCE targets and drops hidden channels on public builds', async () => {
+  it('maps MALL, SERVICE, ACTIVITY and EXPERIENCE targets in public builds', async () => {
     const base = {
       tag: '精选',
       titleLines: ['智能巡检', '隐患早发现'] as const,
@@ -179,7 +179,10 @@ describe('home carousel api', () => {
 
     const { slides: publicSlides } = await loadHomeCarousel('370100', false, request)
     expect(publicSlides.map((item) => [item.id, item.target])).toEqual([
+      ['mall', { type: 'CHANNEL', channel: 'MALL' }],
       ['service', { type: 'CHANNEL', channel: 'SERVICE' }],
+      ['activity', { type: 'CHANNEL', channel: 'ACTIVITY' }],
+      ['experience', { type: 'CHANNEL', channel: 'EXPERIENCE' }],
     ])
   })
 })

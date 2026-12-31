@@ -294,6 +294,10 @@ export function createChatSession(options: ChatSessionOptions) {
         const page = await options.api.loadMessages(token, asked as string, current.nextBefore, SUPPORT_MESSAGE_PAGE_SIZE)
         const latest = ready()
         if (requested !== revision || !latest || asked !== conversationId) return
+        if (page.hasMore && (!page.items.length || page.nextBefore === null || page.nextBefore >= current.nextBefore)) {
+          options.setState({ ...latest, loadingOlder: false, olderFailed: true })
+          return
+        }
         options.setState({
           ...latest,
           messages: mergeSupportMessages(page.items, latest.messages),

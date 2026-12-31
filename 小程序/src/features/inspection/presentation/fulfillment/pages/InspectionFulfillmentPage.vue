@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrewPanel from '@/features/circle/CrewPanel.vue'
 import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { openSupportChat } from '@/features/support/application/support-entry'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
@@ -265,6 +266,7 @@ function showCustomerService(): void {
         :arrangement="describeArrangement(order.assignments)"
         @contact-lead="showCustomerService"
       />
+      <CrewPanel v-if="order.status !== 'CANCELLED'" />
       <VisitTimeline
         :rows="visitRows"
         :methods-text="methodsText"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { venueSessionStatus } from '../../domain/availability'
 import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { participantRelationLabel } from '@/features/activity/domain/enrollment'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -223,6 +224,11 @@ async function submit(): Promise<void> {
   const token = props.accessToken
   const current = ready.value
   if (!canSubmit.value || !token || !current) return
+  if (venueSessionStatus(current.session) !== 'OPEN') {
+    uni.showToast({ title: '场次状态已变，请重新选择', icon: 'none' })
+    void load()
+    return
+  }
   const participantIds = picked.value.map((person) => person.participantId)
   const expectedAmountMinor = total.value
   submitting.value = true

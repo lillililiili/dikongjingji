@@ -3,7 +3,12 @@ import { describe, expect, it, vi } from 'vitest'
 import { checkPaymentUntilSettled, paymentCheckResult } from '../application/payment-check'
 import type { PaymentLauncherPort } from '../application/payment-launcher'
 import { startPayment } from '../application/start-payment'
-import { createWechatPaymentLauncher, toWechatAppOrderInfo } from '../data/wechat-payment-launcher'
+import {
+  createWechatPaymentLauncher,
+  getLastWechatPaymentError,
+  toWechatAppOrderInfo,
+  toWechatJsapiRequestParams,
+} from '../data/wechat-payment-launcher'
 import type { PaymentLaunch, TradeOrder } from '../domain/trade-order'
 import { paidOrder, tradeOrder } from './trade-fixtures'
 
@@ -15,6 +20,13 @@ const APP_CALL = {
   nonceStr: '5K8264ILTKCH16CQ2502SI8ZNMTM67VS',
   timeStamp: '1414561699',
   sign: 'oR9d8PuhnIc+YZ8cBHFCwfgpaK9gd7vaRvkYD7rthRAZ',
+}
+const JSAPI_CALL = {
+  timeStamp: '1700000000',
+  nonceStr: '5K8264ILTKCH16CQ2502SI8ZNMTM67VS',
+  packageValue: 'prepay_id=wx201410272009395522657a690389285100',
+  signType: 'RSA' as const,
+  paySign: 'oR9d8PuhnIc+YZ8cBHFCwfgpaK9gd7vaRvkYD7rthRAZ',
 }
 const LAUNCH: PaymentLaunch = { paymentId: 'p-1', expiresAt: '2026-11-18T02:29:45Z', appCall: APP_CALL }
 const failure = (status: number, code: string | null) => Object.assign(new Error('x'), { status, code })
@@ -49,11 +61,62 @@ describe('wechat payment launcher', () => {
     expect(await run((options) => options.fail({ errMsg: 'requestPayment:fail [payment微信:-1]General errors' }))).toBe('FAILED')
     expect(await run(() => { throw new Error('no module') })).toBe('FAILED')
   })
+
+  it('maps and launches WeChat Mini Program JSAPI payment params', async () => {
+    expect(toWechatJsapiRequestParams(JSAPI_CALL)).toEqual({
+      timeStamp: JSAPI_CALL.timeStamp,
+      nonceStr: JSAPI_CALL.nonceStr,
+      package: JSAPI_CALL.packageValue,
+      signType: 'RSA',
+      paySign: JSAPI_CALL.paySign,
+    })
+
+    const requestJsapiPayment = vi.fn()
+    expect(await createWechatPaymentLauncher({ isApp: false, isMpWeixin: false, requestPayment: null, requestJsapiPayment }).launchWechatJsapi!(JSAPI_CALL)).toBe('UNSUPPORTED')
+    expect(await createWechatPaymentLauncher({ isApp: false, isMpWeixin: true, requestPayment: null, requestJsapiPayment: null }).launchWechatJsapi!(JSAPI_CALL)).toBe('UNSUPPORTED')
+    expect(requestJsapiPayment).not.toHaveBeenCalled()
+
+    const run = (behave: (options: { success: () => void; fail: (error: { errMsg?: string }) => void }) => void) =>
+      createWechatPaymentLauncher({ isApp: false, isMpWeixin: true, requestPayment: null, requestJsapiPayment: behave as never }).launchWechatJsapi!(JSAPI_CALL)
+    const seen: unknown[] = []
+    expect(await run((options) => { seen.push(options); options.success() })).toBe('LAUNCHED')
+    expect(seen[0]).toMatchObject({
+      package: JSAPI_CALL.packageValue,
+      signType: 'RSA',
+      paySign: JSAPI_CALL.paySign,
+    })
+    expect(seen[0]).not.toHaveProperty('provider')
+    expect(getLastWechatPaymentError()).toBeNull()
+    expect(await run((options) => options.fail({ errMsg: 'requestPayment:fail system error' }))).toBe('FAILED')
+    expect(getLastWechatPaymentError()).toContain('requestPayment:fail system error')
+    expect(await run((options) => options.fail({ errMsg: 'requestPayment:fail cancel' }))).toBe('CANCELLED')
+    expect(getLastWechatPaymentError()).toBeNull()
+    expect(await run(() => { throw new Error('boom') })).toBe('FAILED')
+    expect(getLastWechatPaymentError()).toBe('boom')
+  })
 })
 
 describe('start payment', () => {
   const launcher = (outcome: 'LAUNCHED' | 'UNSUPPORTED'): PaymentLauncherPort => ({
     launchWechatApp: vi.fn(async () => outcome),
+    launchWechatJsapi: vi.fn(async () => outcome),
+  })
+
+  it('prefers jsapiCall when returned by the server and launcher supports it', async () => {
+    const jsapiLauncher = launcher('LAUNCHED')
+    const res = await startPayment({
+      launch: async () => ({
+        paymentId: 'p-jsapi',
+        expiresAt: '2026-11-18T02:29:45Z',
+        channel: 'WECHAT_JSAPI',
+        jsapiCall: JSAPI_CALL,
+        appCall: APP_CALL,
+      }),
+      launcher: jsapiLauncher,
+    })
+    expect(res).toEqual({ kind: 'TO_RESULT', outcome: 'LAUNCHED' })
+    expect(jsapiLauncher.launchWechatJsapi).toHaveBeenCalledWith(JSAPI_CALL)
+    expect(jsapiLauncher.launchWechatApp).not.toHaveBeenCalled()
   })
 
   it('uses a new idempotency key on every tap and always goes on to the result page', async () => {

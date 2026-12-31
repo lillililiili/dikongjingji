@@ -30,8 +30,14 @@ describe('platform service channels', () => {
     ])
   })
 
-  it('keeps only inspection in public builds', () => {
-    expect(resolveVisiblePlatformChannels(false)).toEqual(['INSPECTION'])
+  it('opens all approved service channels when proservice is publicly released', () => {
+    expect(resolveVisiblePlatformChannels(false)).toEqual([
+      'INSPECTION',
+      'MAINTENANCE',
+      'SUPPORT',
+      'SURVEY',
+      'AERIAL',
+    ])
     expect(resolveVisiblePlatformChannels(true)).toHaveLength(5)
   })
 })

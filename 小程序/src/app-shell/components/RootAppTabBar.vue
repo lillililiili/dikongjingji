@@ -16,6 +16,7 @@ import {
 import { reportPushDevice } from '@/features/message/application/push-registration-client'
 import MessageEntry from './MessageEntry.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
+import MpPrivacyAuthorizationModal from '@/shared/ui/MpPrivacyAuthorizationModal.vue'
 import type { LineIconName } from '@/shared/ui/line-icons'
 
 const props = defineProps<{
@@ -111,6 +112,9 @@ function openTab(tab: RootTabDefinition): void {
       <view v-if="showsNewContentDot(tab.code)" class="root-tab-bar__dot" />
     </button>
   </view>
+  <!-- #ifdef MP-WEIXIN -->
+  <MpPrivacyAuthorizationModal />
+  <!-- #endif -->
 </template>
 
 <style scoped>

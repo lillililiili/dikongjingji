@@ -90,6 +90,9 @@ export interface ContentRef {
 }
 
 export interface ContentArticle extends ContentArticleCard {
+  source?: 'ORIGINAL' | 'LICENSED'
+  originalAuthor?: string
+  sourceUrl?: string
   blocks: ContentBlock[]
   refs: ContentRef[]
 }

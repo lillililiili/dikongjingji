@@ -3,6 +3,7 @@ import type { OrderLogistics } from '../domain/logistics'
 import {
   TRADE_CLOSE_REASONS,
   TRADE_ORDER_SOURCES,
+  type LaunchPaymentOptions,
   type PaymentLaunch,
   type SubmitOrderInput,
   type TradeCloseReason,
@@ -14,7 +15,9 @@ import {
   type TradeOrderAftersale,
   type TradeOrderParties,
   type TradeOrderTab,
+  type TradePaymentChannel,
   type TradeRefund,
+  type WechatJsapiCall,
 } from '../domain/trade-order'
 
 type TradeRequest = <T>(input: {
@@ -35,7 +38,12 @@ export interface TradeApi {
   list(accessToken: string, tab: TradeOrderTab, page: number, size: number): Promise<TradeOrderPage>
   read(accessToken: string, orderId: string): Promise<TradeOrder>
   logistics(accessToken: string, orderId: string): Promise<OrderLogistics>
-  launchPayment(accessToken: string, orderId: string, idempotencyKey: string): Promise<PaymentLaunch>
+  launchPayment(
+    accessToken: string,
+    orderId: string,
+    idempotencyKey: string,
+    options?: LaunchPaymentOptions,
+  ): Promise<PaymentLaunch>
   checkPayment(accessToken: string, orderId: string): Promise<TradeOrder>
   cancel(accessToken: string, orderId: string, command: TradeCommand): Promise<TradeOrder>
   confirmReceipt(accessToken: string, orderId: string, command: TradeCommand): Promise<TradeOrder>
@@ -132,25 +140,55 @@ export function createTradeApi(request: TradeRequest): TradeApi {
         headers: auth(accessToken),
       })
     },
-    async launchPayment(accessToken, orderId, idempotencyKey) {
-      const dto = await request<PaymentLaunch>({
+    async launchPayment(accessToken, orderId, idempotencyKey, options) {
+      const channel: TradePaymentChannel = options?.channel ?? 'WECHAT_APP'
+      const data: Record<string, unknown> = { channel }
+      if (options?.loginCode) data.loginCode = options.loginCode
+      const dto = await request<{
+        paymentId: string
+        expiresAt: string
+        channel?: TradePaymentChannel
+        appCall?: PaymentLaunch['appCall']
+        jsapiCall?: {
+          timeStamp: string
+          nonceStr: string
+          packageValue?: string
+          package?: string
+          signType?: WechatJsapiCall['signType']
+          paySign: string
+        } | null
+      }>({
         url: `${orderUrl(orderId)}/payments`,
         method: 'POST',
-        data: { channel: 'WECHAT_APP' },
+        data,
         headers: { ...auth(accessToken), 'Idempotency-Key': idempotencyKey },
       })
+      const appCall = dto.appCall
+        ? {
+            appId: dto.appCall.appId,
+            partnerId: dto.appCall.partnerId,
+            prepayId: dto.appCall.prepayId,
+            packageValue: dto.appCall.packageValue,
+            nonceStr: dto.appCall.nonceStr,
+            timeStamp: dto.appCall.timeStamp,
+            sign: dto.appCall.sign,
+          }
+        : undefined
+      const jsapiCall: WechatJsapiCall | undefined = dto.jsapiCall
+        ? {
+            timeStamp: dto.jsapiCall.timeStamp,
+            nonceStr: dto.jsapiCall.nonceStr,
+            packageValue: dto.jsapiCall.packageValue ?? dto.jsapiCall.package ?? '',
+            signType: dto.jsapiCall.signType ?? 'RSA',
+            paySign: dto.jsapiCall.paySign,
+          }
+        : undefined
       return {
         paymentId: dto.paymentId,
         expiresAt: dto.expiresAt,
-        appCall: {
-          appId: dto.appCall.appId,
-          partnerId: dto.appCall.partnerId,
-          prepayId: dto.appCall.prepayId,
-          packageValue: dto.appCall.packageValue,
-          nonceStr: dto.appCall.nonceStr,
-          timeStamp: dto.appCall.timeStamp,
-          sign: dto.appCall.sign,
-        },
+        ...(dto.channel ? { channel: dto.channel } : {}),
+        ...(appCall ? { appCall } : {}),
+        ...(jsapiCall ? { jsapiCall } : {}),
       }
     },
     async checkPayment(accessToken, orderId) {

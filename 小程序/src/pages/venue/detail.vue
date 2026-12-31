@@ -12,11 +12,11 @@ onLoad((query) => {
 
 // #ifdef MP-WEIXIN
 onShareAppMessage(() => resolveMpPageShare('/pages/venue/detail', {
-  title: '百工智汇 · 线下场馆体验',
+  title: '汇智地空 · 线下场馆体验',
   path: venueId ? `/pages/venue/detail?venueId=${encodeURIComponent(venueId)}` : '/pages/home/index',
 }))
 onShareTimeline(() => resolveMpTimelineShare('/pages/venue/detail', {
-  title: '百工智汇 · 线下场馆体验',
+  title: '汇智地空 · 线下场馆体验',
   query: venueId ? `venueId=${encodeURIComponent(venueId)}` : undefined,
 }))
 // #endif

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activitySessionStatus } from '../../domain/availability'
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { clearMpPageShare, setMpPageShare } from '@/shared/platform/share'
@@ -117,7 +118,7 @@ const teamEntryVisible = computed(() =>
   ACTIVITY_PREVIEW_ENABLED
   && Boolean(activity.value?.teamEnrollmentAllowed)
   && activity.value?.enrollmentStatus !== 'CLOSED'
-  && activity.value?.enrollmentStatus !== 'ENDED',
+  && activity.value?.sessions.some(session => session.status === 'OPEN'),
 )
 const sessionNote = computed(() => {
   const current = activity.value
@@ -175,8 +176,14 @@ function runIntent(intent: ActivityIntent): void {
     && resolveEnrollmentPayMode(activity.value) !== 'UNSUPPORTED') {
     const picked = selectedSession.value?.status === 'OPEN' ? selectedSession.value : null
     const session = picked ?? activity.value.sessions.find((item) => item.status === 'OPEN') ?? null
+
+    if (!session || activitySessionStatus(session) !== 'OPEN') {
+      uni.showToast({ title: '场次状态已变，请重新选择', icon: 'none' })
+      void loadDetail()
+      return
+    }
     uni.navigateTo({
-      url: buildActivityTeamSignupUrl(activity.value.activityId, session?.sessionId ?? '', cityCode),
+      url: buildActivityTeamSignupUrl(activity.value.activityId, session.sessionId, cityCode),
     })
     return
   }
@@ -219,6 +226,11 @@ function runPrimaryAction(): void {
   }
   const session = selectedSession.value
   if (!action?.enabled || !session || !activity.value) return
+  if (activitySessionStatus(session) !== session.status) {
+    uni.showToast({ title: '场次状态已变，请重新选择', icon: 'none' })
+    void loadDetail()
+    return
+  }
   // Free and per-person activities have a real sign-up form; the form asks for a login when it needs
   // one, and says so when the organiser cannot take payment online (plan §20.1). Quoted prices stay a prompt.
   if (action.kind === 'ENROLL' && resolveEnrollmentPayMode(activity.value) !== 'UNSUPPORTED' && ACTIVITY_PREVIEW_ENABLED) {

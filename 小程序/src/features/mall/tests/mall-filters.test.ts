@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   EMPTY_MALL_FILTERS,
   countMallFilters,
+  shopShelfQuery,
   describeMallFilters,
   isMallPriceRangeValid,
   parseMallPriceInput,
@@ -11,6 +12,22 @@ import {
 } from '../application/mall-filters'
 
 describe('mall filters', () => {
+  const shelf = { shelf: 'CITY', cityCode: '370500', sort: 'RECOMMENDED', category: null } as const
+  it('uses the catalog for constrained shelves and resumes recommendations after clearing filters', () => {
+    const draft = toggleMallFilter(EMPTY_MALL_FILTERS, 'saleModes', 'BUY')
+    expect(shopShelfQuery(shelf, draft)).toEqual({ ...shelf, sort: 'DEFAULT', filters: draft })
+    expect(shopShelfQuery({ ...shelf, category: 'DRONE' }, EMPTY_MALL_FILTERS).sort).toBe('DEFAULT')
+    expect(shopShelfQuery({ ...shelf, keyword: '巡检' }, EMPTY_MALL_FILTERS).sort).toBe('DEFAULT')
+    expect(shopShelfQuery(shelf, EMPTY_MALL_FILTERS)).toEqual(shelf)
+  })
+
+  it('preserves price sorting, the shelf and a zero lower price bound', () => {
+    const base = { ...shelf, sort: 'PRICE_DESC', shelf: 'NATIONWIDE' } as const
+    const filters = { ...EMPTY_MALL_FILTERS, minPriceYuan: 0 }
+    expect(shopShelfQuery(base, filters)).toEqual({ ...base, filters })
+    expect(shopShelfQuery(shelf, filters).sort).toBe('DEFAULT')
+  })
+
   it('toggles one option without touching the shared empty value', () => {
     const picked = toggleMallFilter(EMPTY_MALL_FILTERS, 'saleModes', 'RENT')
     expect(picked.saleModes).toEqual(['RENT'])

@@ -50,13 +50,13 @@ describe('service order routes', () => {
 })
 
 describe('service order release switch', () => {
-  it('reads its own constant and stays closed on public builds by default', () => {
+  it('reads its own constant and follows the public release switch registry', () => {
     expect(flagSource.replace(/\r\n/g, '\n')).toContain(`export const SERVICE_ORDER_PREVIEW_ENABLED = ${moduleFlagExpression('SERVICE_ORDER')}\n`)
     expect(releaseRegistry.features.find((feature) => feature.key === 'SERVICE_ORDER')).toEqual({
       key: 'SERVICE_ORDER',
       flag: 'SERVICE_ORDER_PREVIEW_ENABLED',
       file: 'src/features/serviceorder/application/serviceorder-preview.ts',
-      publicRelease: false,
+      publicRelease: true,
     })
   })
 

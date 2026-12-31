@@ -46,7 +46,7 @@ onShareAppMessage(() => {
     cityCode.value ? `cityCode=${encodeURIComponent(cityCode.value)}` : '',
   ].filter(Boolean).join('&')
   return resolveMpPageShare('/pages/mall/merchant', {
-    title: '百工智汇 · 商家主页',
+    title: '汇智地空 · 商家主页',
     path: qs ? `/pages/mall/merchant?${qs}` : '/pages/home/index',
   })
 })
@@ -56,7 +56,7 @@ onShareTimeline(() => {
     cityCode.value ? `cityCode=${encodeURIComponent(cityCode.value)}` : '',
   ].filter(Boolean).join('&')
   return resolveMpTimelineShare('/pages/mall/merchant', {
-    title: '百工智汇 · 商家主页',
+    title: '汇智地空 · 商家主页',
     query: qs || undefined,
   })
 })

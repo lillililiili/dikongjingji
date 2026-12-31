@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mpBelowCapsuleStyle } from '@/shared/ui/mp-nav-metrics'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { clearMpPageShare, setMpPageShare } from '@/shared/platform/share'
 import { recordBrowseHistory } from '@/shared/platform/browse-history'
@@ -240,6 +241,7 @@ function reserveService(): void {
     <main
       v-if="hasDetail"
       class="inspection-service-detail__content"
+      :style="mpBelowCapsuleStyle(16)"
     >
       <ServiceDetailHero
         :detail="detail"
@@ -278,7 +280,7 @@ function reserveService(): void {
       />
     </main>
 
-    <view v-else class="inspection-service-detail__empty">
+    <view v-else class="inspection-service-detail__empty" :style="mpBelowCapsuleStyle(46)">
       <LineIcon name="info" :size="42" color="#b5bac1" />
       <text class="inspection-service-detail__empty-title">
         {{ isLoading ? '正在加载服务详情' : '服务详情暂不可用' }}

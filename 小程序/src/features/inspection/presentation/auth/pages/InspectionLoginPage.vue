@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { onBackPress, onLoad, onReady } from '@dcloudio/uni-app'
 
 import { ACCOUNT_PREVIEW_ENABLED } from '@/features/account/application/account-preview'
@@ -46,7 +46,7 @@ const returnUrl = ref('/pages/home/index')
 const isSubmitting = ref(false)
 const errorMessage = ref('')
 type LoginResult = BookingAuthSession & { registered?: boolean }
-const pendingLogin = ref<LoginResult | null>(null)
+const pendingLogin = shallowRef<LoginResult | null>(null)
 const checkedVersions = ref<AgreementVersions | null>(null)
 const agreementHint = ref('')
 const sheetOpen = ref(false)
@@ -62,6 +62,13 @@ const pendingWechatQuick = ref(false)
 const WECHAT_LOGIN_UNAVAILABLE_MSG = '快捷登录暂不可用，请使用手机号验证码或账号密码登录'
 let loginGeneration = 0
 const resumeAction = computed(() => describeLoginResume(returnUrl.value))
+const mpAgreeOpenType = computed<string | undefined>(() => {
+  let openType: string | undefined
+  // #ifdef MP-WEIXIN
+  if (checkedVersions.value) openType = 'agreePrivacyAuthorization'
+  // #endif
+  return openType
+})
 
 // Preview builds also support SMS sign-in. Public builds use account and password.
 const mode = ref<'phone' | 'password'>(ACCOUNT_PREVIEW_ENABLED ? 'phone' : 'password')
@@ -231,11 +238,19 @@ async function handleWechatPhoneNumber(event: unknown): Promise<void> {
     })
     if (generation !== loginGeneration) return
     pendingLogin.value = session
-    await verifyConsent(session, checked)
+    await verifyConsent(pendingLogin.value, checked)
   } catch (error) {
     if (generation !== loginGeneration) return
     if (!pendingLogin.value) handleWechatLoginError(error)
-    else agreementHint.value = '暂时无法核对协议，请再次点击登录'
+    else if (error instanceof ApiRequestError && error.status === 401) {
+      resetLoginAttempt()
+      errorMessage.value = '登录已过期，请重新登录'
+    } else if (error instanceof ApiRequestError && error.code === 'INS_AGREEMENT_CHANGED') {
+      showAgreementSheet(true)
+    } else if (error instanceof ApiRequestError && error.code === 'INS_AGREEMENTS_UNAVAILABLE') {
+      checkedVersions.value = null
+      agreementHint.value = '平台协议暂不可用，请稍后重试'
+    } else agreementHint.value = '暂时无法核对协议，请再次点击登录'
   } finally {
     if (generation === loginGeneration) isSubmitting.value = false
   }
@@ -391,12 +406,12 @@ function authenticate(): Promise<LoginResult> {
 async function verifyConsent(session: LoginResult, checked: AgreementVersions): Promise<void> {
   const token = session.accessToken
   const current = await accountConsent(token, { authMode: 'captured' })
-  if (pendingLogin.value !== session) return
+  if (pendingLogin.value?.accessToken !== token) return
   if (!sameAgreementVersions(current, checked)) return showAgreementSheet(true)
   // 每次手动登录都须明确同意。服务端同一版本保留第一次的时间。
   const receipt = current.acceptedAt && (!checked.childPrivacyRulesVersion || current.childPrivacyAcceptedAt)
     ? current : await accountConsent(token, { authMode: 'captured', accept: checked })
-  if (pendingLogin.value !== session) return
+  if (pendingLogin.value?.accessToken !== token) return
   if (!sameAgreementVersions(receipt, checked) || !receipt.acceptedAt
       || (checked.childPrivacyRulesVersion && !receipt.childPrivacyAcceptedAt)) return showAgreementSheet(true)
   finishLogin()
@@ -541,7 +556,7 @@ function reauthenticate(): void {
       <view v-if="wechatQuickStage" class="inspection-login__wx-stage">
         <view :class="['inspection-login__brand', { 'inspection-login__brand--compact': !!resumeAction }]">
           <image class="inspection-login__brand-logo" src="/static/app-icons/baigongzhihui-192.png" mode="aspectFit" />
-          <text class="inspection-login__brand-name">百工智汇</text>
+          <text class="inspection-login__brand-name">汇智地空</text>
           <text class="inspection-login__brand-tagline">机器人与低空综合服务平台</text>
         </view>
 
@@ -646,6 +661,7 @@ function reauthenticate(): void {
         <text v-if="errorMessage" class="inspection-login__error">{{ errorMessage }}</text>
         <button
           class="inspection-login__submit"
+          :open-type="mpAgreeOpenType"
           :disabled="isSubmitting || readingVersions"
           data-testid="login-phone-submit"
           @click="submitLogin()"
@@ -694,6 +710,7 @@ function reauthenticate(): void {
         <text v-if="errorMessage" class="inspection-login__error">{{ errorMessage }}</text>
         <button
           class="inspection-login__submit"
+          :open-type="mpAgreeOpenType"
           data-testid="login-password-submit"
           :disabled="isSubmitting || readingVersions"
           @click="submitLogin()"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import MessageEntry from '@/app-shell/components/MessageEntry.vue'
+import { preview } from '@/features/circle/preview'
 import { computed, ref } from 'vue'
 
 import IconTile from '@/shared/ui/IconTile.vue'
@@ -234,8 +235,14 @@ const stageCount = (code: MineOrderStage): number | undefined =>
           </view>
         </view>
 
-        <view v-if="toolRows.length" class="platform-mine__rows" data-testid="mine-tools">
+        <view v-if="toolRows.length || preview" class="platform-mine__rows" data-testid="mine-tools">
           <text class="platform-mine__tools-title">常用工具</text>
+          <button v-if="preview" class="platform-mine__button platform-mine__link-row" data-testid="mine-link-partners" @tap="emit('selectLink', 'PARTNERS')">
+            <LineIcon name="store" :size="20" color="#536178" />
+            <text class="platform-mine__link-title">合作中心</text>
+            <text class="platform-mine__link-value">预览</text>
+            <LineIcon :d="CHEVRON" :size="14" color="#91a0b4" />
+          </button>
           <button
             v-for="(entry, index) in toolRows"
             :class="{ 'platform-mine__link-row--last': index === toolRows.length - 1 }"

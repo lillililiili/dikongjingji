@@ -6,6 +6,8 @@ import { MALL_ACTION_LABELS } from '@/features/mall/presentation/shared/mall-for
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 
+import ShopComparePicker from './ShopComparePicker.vue'
+import { getMpNavMetrics } from '@/shared/ui/mp-nav-metrics'
 import { MAX_COMPARE_ITEMS } from '../application/compare-selection'
 import { buildCompareTable, visibleCompareRows } from '../application/compare-table'
 
@@ -14,24 +16,35 @@ import { buildCompareTable, visibleCompareRows } from '../application/compare-ta
 const props = defineProps<{
   status: 'loading' | 'ready' | 'error' | 'too-few'
   products: MallProductDetail[]
+  cityCode?: string
 }>()
 
 const emit = defineEmits<{
   back: []
   retry: []
   open: [productId: string]
+  adjust: [ids: string[]]
 }>()
 
 // The board's robot outline, drawn when a product has no picture.
 const ROBOT = 'M6 8h12v10H6zM9 12h.01M15 12h.01M12 4v4M10 15h4M4 12h2M18 12h2'
 
+const choosing = ref(false)
+const metrics = getMpNavMetrics()
+const headerTop = metrics ? metrics.statusBarHeight + Math.max(44, metrics.navBarHeight) + 'px' : undefined
+function applyPicks(ids: string[]) {
+  choosing.value = false
+  emit('adjust', ids)
+}
 const onlyDifferent = ref(false)
 const table = computed(() => buildCompareTable(props.products))
-const rows = computed(() => visibleCompareRows(table.value, onlyDifferent.value).map((row, index) => ({
+const different = computed(() => table.value.rows.filter(row => row.differs).length)
+const rows = computed(() => visibleCompareRows(table.value, onlyDifferent.value).slice()
+  .sort((a, b) => Number(b.key.startsWith('spec:')) - Number(a.key.startsWith('spec:'))).map((row, index) => ({
   ...row,
   shade: index % 2 === 0,
 })))
-const grid = computed(() => `84px repeat(${Math.max(1, props.products.length)}, minmax(0, 1fr))`)
+const grid = computed(() => `min(18vw, 80px) repeat(${Math.max(1, props.products.length)}, minmax(0, 1fr))`)
 
 function coverOf(product: MallProductDetail): { url: string; contain: boolean } | null {
   if (product.coverImage) return { url: product.coverImage.url, contain: false }
@@ -39,7 +52,7 @@ function coverOf(product: MallProductDetail): { url: string; contain: boolean } 
 }
 
 function actionLabel(product: MallProductDetail): string {
-  return product.saleMode === 'BUY' ? '选商家购买' : MALL_ACTION_LABELS[product.saleMode]
+  return product.saleMode === 'BUY' ? '去购买' : MALL_ACTION_LABELS[product.saleMode]
 }
 </script>
 
@@ -73,18 +86,25 @@ function actionLabel(product: MallProductDetail): string {
     </view>
     <view v-else-if="status === 'error'" class="compare__state" data-testid="mall-compare-error">
       <text>商品加载失败，请稍后重试</text>
-      <button class="compare__state-action" @click="emit('retry')">重新加载</button>
+      <button class="compare__state-action compare__reset" @click="emit('retry')">重新加载</button>
     </view>
     <view v-else-if="status === 'too-few'" class="compare__state" data-testid="mall-compare-too-few">
       <text>可对比的商品不足 2 件</text>
       <text class="compare__state-copy">已下架或当前城市不在售的商品不能对比，请回去重新勾选</text>
-      <button class="compare__state-action" @click="emit('back')">返回</button>
+      <button class="compare__state-action compare__reset" @click="emit('back')">返回</button>
     </view>
 
     <template v-else>
+      <view class="compare__summary">
+        <text>共 {{ table.rows.length }} 项，{{ different }} 项不同</text>
+        <button v-if="cityCode" class="adjust compare__reset" data-testid="compare-adjust" @tap="choosing = true">
+          <LineIcon name="plus" :size="14" />调整商品
+        </button>
+      </view>
+      <ShopComparePicker v-if="choosing && cityCode" :city-code="cityCode" :products="products" @close="choosing = false" @apply="applyPicks" />
       <view class="compare__table">
-        <view class="compare__columns" :style="{ gridTemplateColumns: grid }">
-          <view />
+        <view class="compare__columns" :style="{ gridTemplateColumns: grid, top: headerTop }">
+          <view class="index-header">商品</view>
           <view
             v-for="(column, index) in table.columns"
             :key="column.productId"
@@ -128,9 +148,9 @@ function actionLabel(product: MallProductDetail): string {
       </view>
 
       <view class="compare__bar" :style="{ gridTemplateColumns: grid }">
-        <view />
+        <view class="index-header">详情</view>
         <view v-for="(product, index) in products" :key="product.productId" class="compare__bar-cell">
-          <button
+          <button class="compare__reset"
             :class="['compare__buy', { 'compare__buy--light': index > 0 }]"
             :data-testid="`mall-compare-open-${product.productId}`"
             @click="emit('open', product.productId)"
@@ -153,7 +173,7 @@ function actionLabel(product: MallProductDetail): string {
   background: #f5f7fc;
 }
 
-button {
+.compare__reset {
   margin: 0;
   padding: 0;
   border: 0;
@@ -162,7 +182,7 @@ button {
   line-height: 1.2;
 }
 
-button::after {
+.compare__reset::after {
   border: 0;
 }
 
@@ -380,4 +400,28 @@ button::after {
   background: #ffffff;
   font-size: 13px;
 }
+.compare{background:#fff;color:#17191d}
+.compare__summary{display:flex;justify-content:space-between;align-items:center;padding:8px 16px;background:#f5f6f8;color:#697180;font-size:13px}
+.compare__summary .adjust{display:flex;gap:4px;align-items:center;border-radius:18px;background:#fff;color:#17191d;font-size:13px;font-weight:550;padding:8px 12px}
+.compare__columns{position:sticky;top:calc(60px + var(--status-bar-height,0px));z-index:2;border-color:#e9ebef}
+.index-header{display:flex;align-items:center;padding-left:12px;color:#697180;font-size:13px;font-weight:500}
+.compare__column{padding:12px 6px 14px;align-items:center}
+.compare__picture{width:100%;height:auto;aspect-ratio:1.18}
+.compare__name{font-size:13px;text-align:center;font-weight:650;color:#17191d;word-break:break-word}
+.compare__price{font-size:14px;text-align:center;margin-top:auto;color:#d95500;overflow-wrap:anywhere}
+.compare__row{border-color:#eceef1}
+.compare__row--shade{background:#fafbfd}
+.compare__row--differs{background:#fff8f2}
+.compare__row--differs .compare__value{color:#17191d;font-weight:550}
+.compare__row--differs .compare__label{color:#b34b00}
+.compare__label,.compare__value{display:flex;align-items:center;padding:15px 6px;min-width:0;overflow-wrap:anywhere;line-height:1.55}
+.compare__label{color:#697180;padding-left:8px;padding-right:5px}
+@media (max-width:345px){.compare__label{font-size:11px;padding-left:6px;padding-right:3px}}
+.compare__value{text-align:center;justify-content:center;font-size:13px;word-break:break-word;border-color:#eceef1}
+.compare__note{padding:16px 16px 24px;color:#697180}
+.compare__bar{z-index:3;border-color:#e9ebef}
+.compare__buy,.compare__buy--light{color:#fff;background:#24272e;font-weight:550}
+.compare__bar-cell{padding:0 5px}
+.compare__box{border-radius:50%}
+@media (max-width:359px){.compare__buy,.compare__price,.compare__name,.compare__value{font-size:12px}}
 </style>

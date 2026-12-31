@@ -1,4 +1,4 @@
-import type { WechatAppCall } from '../domain/trade-order'
+import type { WechatAppCall, WechatJsapiCall } from '../domain/trade-order'
 
 /**
  * Opens the WeChat payment sheet with parameters the server signed.
@@ -14,4 +14,5 @@ export type PaymentLaunchOutcome = 'LAUNCHED' | 'CANCELLED' | 'FAILED' | 'UNSUPP
 
 export interface PaymentLauncherPort {
   launchWechatApp(appCall: WechatAppCall): Promise<PaymentLaunchOutcome>
+  launchWechatJsapi?(jsapiCall: WechatJsapiCall): Promise<PaymentLaunchOutcome>
 }

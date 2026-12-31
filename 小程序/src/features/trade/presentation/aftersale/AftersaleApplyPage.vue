@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { chooseMpImages } from '@/shared/platform/media'
-import { setMpUnloadAlert } from '@/shared/platform/navigation'
+import {
+  MP_MEDIA_PERMISSION_DENIED,
+  MpMediaError,
+  chooseMpImages,
+  formatMpMediaErrorMessage,
+} from '@/shared/platform/media'
+import { openMpSetting, setMpUnloadAlert } from '@/shared/platform/navigation'
 
 import AppPageHeader from '@/shared/ui/AppPageHeader.vue'
 import LineIcon from '@/shared/ui/LineIcon.vue'
@@ -178,7 +183,21 @@ function pickReason(next: AftersaleReason, available: boolean, note: string | nu
 }
 
 function chooseFiles(count: number): Promise<Array<{ path: string; size: number }>> {
-  return chooseMpImages({ count, photoUsage: 'original', sourceType: ['album', 'camera'] }).catch(() => [])
+  return chooseMpImages({ count, photoUsage: 'original', sourceType: ['album', 'camera'] }).catch((err) => {
+    if (err instanceof MpMediaError && err.code === MP_MEDIA_PERMISSION_DENIED) {
+      uni.showModal({
+        title: '需要相册或相机权限',
+        content: '请在设置中开启权限后再选择图片',
+        confirmText: '去设置',
+        success: (res) => {
+          if (res.confirm) openMpSetting()
+        },
+      })
+      return []
+    }
+    uni.showToast({ title: formatMpMediaErrorMessage(err, '图片'), icon: 'none' })
+    return []
+  })
 }
 
 // 点格子选图并上传，每格最多 3 张；图片先传到服务端拿 imageId，提交申请时带上。

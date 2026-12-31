@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrewPanel from '@/features/circle/CrewPanel.vue'
 import { computed, ref, watch } from 'vue'
 
 import { SERVICE_ORDER_PREVIEW_ENABLED } from '@/features/serviceorder/application/serviceorder-preview'
@@ -210,6 +211,7 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
     </view>
 
     <template v-else-if="demand">
+      <CrewPanel v-if="demand.status !== 'CLOSED'" />
       <view v-if="tabQuote && tabView" class="demand-compare__body" :data-testid="`demand-compare-plan-${tabQuote.quoteId}`">
         <view class="demand-compare__plan">
           <text v-if="demand.sourceService" class="demand-compare__plan-title">{{ demand.sourceService.title }}</text>

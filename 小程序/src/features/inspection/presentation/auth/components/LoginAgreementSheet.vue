@@ -6,6 +6,10 @@ import LineIcon from '@/shared/ui/LineIcon.vue'
 
 defineProps<{ versions: AgreementVersions | null; loading: boolean; hint: string }>()
 const emit = defineEmits<{ close: []; confirm: []; retry: []; open: [doc: AgreementDoc] }>()
+let mpAgreeOpenType: string | undefined
+// #ifdef MP-WEIXIN
+mpAgreeOpenType = 'agreePrivacyAuthorization'
+// #endif
 
 // #ifdef H5
 let previous: HTMLElement | null = null
@@ -60,7 +64,7 @@ function handleKey(event: KeyboardEvent): void {
       <button v-if="loading" class="login-terms__action" disabled role="status">正在读取协议…</button>
       <button v-else-if="!versions" class="login-terms__action" tabindex="0" role="button"
         data-testid="login-agreement-retry" @click="emit('retry')">重新读取协议</button>
-      <button v-else class="login-terms__action" tabindex="0" role="button" data-testid="login-agreement-continue"
+      <button v-else class="login-terms__action" :open-type="mpAgreeOpenType" tabindex="0" role="button" data-testid="login-agreement-continue"
         @click="emit('confirm')">同意并继续</button>
     </view>
   </view>

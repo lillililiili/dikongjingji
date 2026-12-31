@@ -336,6 +336,9 @@ describe('video view', () => {
       '../../data/content-linked-apis': { contentLinkedApis: {} },
       '../../navigation/content-routes': contentRoutes,
       '../shared/AuthorAvatar.vue': compileAvatar(),
+      './DetailComments.vue': { default: {} },
+      '../shared/PersonalFollow.vue': { default: {} },
+        '../shared/WorkMenu.vue': { default: stubComponent('WorkMenu') },
       './VideoShareSheet.vue': { default: stubComponent('VideoShareSheet') },
     }
     const scriptMod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }

@@ -44,13 +44,7 @@ function open(category?: MallCategory): void {
   openHomeMall({ category, keyword: word, cityCode: city.value.code, shelf: local.value ? 'CITY' : 'NATIONWIDE' })
 }
 
-function chooseCategory(): void {
-  const items = categories.value
-  uni.showActionSheet({
-    itemList: items.map(item => item.label),
-    success: ({ tapIndex }) => open(items[tapIndex]?.code),
-  })
-}
+const filterOpen = ref(false)
 function scan(): void { uni.navigateTo({ url: SCAN_PATH }) }
 onShow(() => {
   active.value = true
@@ -89,7 +83,7 @@ const searchFocused = ref(false)
       </view>
       <template v-else>
         <HomeProductShelves :key="city.code + '-' + local" ref="shelves" :city-code="city.code" :city-name="city.name"
-          :active="active" :show-local="local" shop @categories="chooseCategory" :paused="isOpen">
+          :active="active" :show-local="local" shop @overlay="filterOpen = $event" :paused="isOpen || filterOpen">
           <view class="shop__categories">
             <button v-for="item in categories" :key="item.code" class="shop__category message-obstacle" @tap="open(item.code)">
               <image class="shop__glyph" :src="shortcutIcons[item.icon]" mode="aspectFit" aria-hidden="true" />
@@ -104,7 +98,7 @@ const searchFocused = ref(false)
         @retry="sheet.loadDirectory" @relocate="sheet.relocate" @open-setting="sheet.openLocationSetting" @select="sheet.select" />
     </template>
     <view v-else class="shop__status">商城尚未开通</view>
-    <RootAppTabBar :message-hidden="isOpen || searchFocused" :scrolling="scrolling" active="SHOP" @reselect="reselectTab" />
+    <RootAppTabBar :message-hidden="isOpen || searchFocused || filterOpen" :scrolling="scrolling" active="SHOP" @reselect="reselectTab" />
   </view>
 </template>
 

@@ -103,6 +103,8 @@ export function rentalReturnNote(mode: RentalReturnMode): string {
 
 // The first thing that stops the form from being sent, in page order; null when it can go.
 export function rentalDraftProblem(draft: RentalInquiryDraft, now: Date): string | null {
+  if (!Number.isInteger(draft.days) || draft.days < RENTAL_MIN_DAYS || draft.days > RENTAL_MAX_DAYS) return '请检查租期'
+  if (!Number.isInteger(draft.quantity) || draft.quantity < RENTAL_MIN_QUANTITY || draft.quantity > RENTAL_MAX_QUANTITY) return '请检查台数'
   if (draft.startDate < earliestRentalStart(now)) return '起租日最早是明天'
   if (!draft.addressId) return '请选择使用地点'
   if (draft.note.trim().length > RENTAL_NOTE_MAX_LENGTH) return `补充说明不超过 ${RENTAL_NOTE_MAX_LENGTH} 字`

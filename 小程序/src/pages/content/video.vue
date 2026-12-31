@@ -101,7 +101,7 @@ onLoad((query) => {
 onShareAppMessage(() => {
   const cur = target.value
   return resolveMpPageShare('/pages/content/video', {
-    title: '百工智汇 · 精彩视频',
+    title: '汇智地空 · 精彩视频',
     path: cur ? buildContentVideoUrl(cur.videoId, cur.cityCode) : '/pages/discover/index',
   })
 })
@@ -111,7 +111,7 @@ onShareTimeline(() => {
     ? `videoId=${encodeURIComponent(cur.videoId)}${cur.cityCode ? `&cityCode=${encodeURIComponent(cur.cityCode)}` : ''}`
     : ''
   return resolveMpTimelineShare('/pages/content/video', {
-    title: '百工智汇 · 精彩视频',
+    title: '汇智地空 · 精彩视频',
     query: qs || undefined,
   })
 })

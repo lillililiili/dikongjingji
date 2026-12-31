@@ -83,7 +83,12 @@ describe('个人资料读写', () => {
   })
 })
 
-import { chooseMpImages } from '@/shared/platform/media'
+import {
+  MP_MEDIA_PERMISSION_DENIED,
+  MpMediaError,
+  chooseMpImages,
+  formatMpMediaErrorMessage,
+} from '@/shared/platform/media'
 
 function editor() {
   const { descriptor } = parse(editorSource, { filename: 'ProfileEditor.vue' })
@@ -94,8 +99,13 @@ function editor() {
   const exports: { default?: { setup: (props: unknown, context: unknown) => unknown } } = {}
   const deps: Record<string, unknown> = {
     vue: Vue,
-    '@/shared/platform/media': { chooseMpImages },
-    '@/shared/platform/navigation': { setMpUnloadAlert: () => false },
+    '@/shared/platform/media': {
+      MP_MEDIA_PERMISSION_DENIED,
+      MpMediaError,
+      chooseMpImages,
+      formatMpMediaErrorMessage,
+    },
+    '@/shared/platform/navigation': { openMpSetting: () => false, setMpUnloadAlert: () => false },
   }
   new Function('exports', 'require', js)(exports, (name: string) => deps[name] ?? {})
   const emit = vi.fn()

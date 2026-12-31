@@ -58,7 +58,7 @@ onShareAppMessage(() => {
     shareCityCode ? `cityCode=${encodeURIComponent(shareCityCode)}` : '',
   ].filter(Boolean).join('&')
   return resolveMpPageShare('/pages/service/inspection/detail', {
-    title: '百工智汇 · 专业巡检服务',
+    title: '汇智地空 · 专业巡检服务',
     path: qs ? `/pages/service/inspection/detail?${qs}` : '/pages/service/inspection/detail',
   })
 })
@@ -68,7 +68,7 @@ onShareTimeline(() => {
     shareCityCode ? `cityCode=${encodeURIComponent(shareCityCode)}` : '',
   ].filter(Boolean).join('&')
   return resolveMpTimelineShare('/pages/service/inspection/detail', {
-    title: '百工智汇 · 专业巡检服务',
+    title: '汇智地空 · 专业巡检服务',
     query: qs || undefined,
   })
 })

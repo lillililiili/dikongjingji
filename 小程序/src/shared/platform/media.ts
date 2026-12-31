@@ -31,6 +31,7 @@ export const MP_CHOOSE_MEDIA_MIN_DURATION = 3
 export const MP_CHOOSE_MEDIA_MAX_DURATION = 60
 export const MP_MEDIA_PERMISSION_DENIED = 'MP_MEDIA_PERMISSION_DENIED'
 export const MP_MEDIA_PRIVACY_DENIED = 'MP_MEDIA_PRIVACY_DENIED'
+export const MP_MEDIA_PRIVACY_UNDECLARED = 'MP_MEDIA_PRIVACY_UNDECLARED'
 
 /**
  * WeChat's `wx.chooseMedia` / `wx.chooseVideo` only accept camera recording durations in [3, 60]s.
@@ -41,15 +42,17 @@ export function clampMpRecordDuration(seconds?: number): number | undefined {
   return Math.max(MP_CHOOSE_MEDIA_MIN_DURATION, Math.min(MP_CHOOSE_MEDIA_MAX_DURATION, Math.round(seconds)))
 }
 
+export type MpMediaErrorCode =
+  | typeof MP_MEDIA_PERMISSION_DENIED
+  | typeof MP_MEDIA_PRIVACY_DENIED
+  | typeof MP_MEDIA_PRIVACY_UNDECLARED
+  | 'MP_MEDIA_FAILED'
+
 export class MpMediaError extends Error {
-  readonly code: typeof MP_MEDIA_PERMISSION_DENIED | typeof MP_MEDIA_PRIVACY_DENIED | 'MP_MEDIA_FAILED'
+  readonly code: MpMediaErrorCode
   readonly rawErrMsg: string
 
-  constructor(
-    code: typeof MP_MEDIA_PERMISSION_DENIED | typeof MP_MEDIA_PRIVACY_DENIED | 'MP_MEDIA_FAILED',
-    message: string,
-    rawErrMsg: string,
-  ) {
+  constructor(code: MpMediaErrorCode, message: string, rawErrMsg: string) {
     super(message)
     this.name = 'MpMediaError'
     this.code = code
@@ -57,15 +60,38 @@ export class MpMediaError extends Error {
   }
 }
 
-function classifyMediaError(err: { errMsg?: string } | undefined, fallbackMessage: string): MpMediaError {
+export type MpMediaApiError = { errMsg?: string; errno?: number }
+
+export function classifyMpMediaError(err: MpMediaApiError | undefined, fallbackMessage: string): MpMediaError {
+  if (typeof console !== 'undefined') {
+    console.warn('[media] choose failed', err)
+  }
   const errMsg = typeof err?.errMsg === 'string' ? err.errMsg : ''
-  if (/privacy/i.test(errMsg)) {
-    return new MpMediaError(MP_MEDIA_PRIVACY_DENIED, '请先同意隐私协议后再选择媒体', errMsg)
+  if (err?.errno === 112 || /not declared|scope is not declared/i.test(errMsg)) {
+    return new MpMediaError(MP_MEDIA_PRIVACY_UNDECLARED, '当前暂不支持选择媒体，请稍后再试', errMsg)
+  }
+  if (err?.errno === 104 || /privacy/i.test(errMsg)) {
+    return new MpMediaError(MP_MEDIA_PRIVACY_DENIED, '请在隐私提示中同意后再试', errMsg)
   }
   if (/auth deny|auth denied|user deny|permission|authorize/i.test(errMsg)) {
     return new MpMediaError(MP_MEDIA_PERMISSION_DENIED, '未开启相册或相机权限', errMsg)
   }
   return new MpMediaError('MP_MEDIA_FAILED', errMsg || fallbackMessage, errMsg)
+}
+
+export function formatMpMediaErrorMessage(err: unknown, mediaLabel: string): string {
+  if (err instanceof MpMediaError) {
+    if (err.code === MP_MEDIA_PRIVACY_UNDECLARED) {
+      return `当前暂不支持选择${mediaLabel}，请稍后再试`
+    }
+    if (err.code === MP_MEDIA_PRIVACY_DENIED) {
+      return `请在隐私提示中允许后再选择${mediaLabel}`
+    }
+    if (err.code === MP_MEDIA_PERMISSION_DENIED) {
+      return `未开启相册或相机权限，请在设置中开启后再选择${mediaLabel}`
+    }
+  }
+  return `无法读取${mediaLabel}，请检查相册权限或更换${mediaLabel}`
 }
 
 type UniChooseMediaTempFile = {
@@ -85,7 +111,7 @@ type UniChooseMediaApi = {
     sizeType?: Array<'original' | 'compressed'>
     maxDuration?: number
     success?: (res: { tempFiles?: UniChooseMediaTempFile[] }) => void
-    fail?: (err: { errMsg?: string }) => void
+    fail?: (err: MpMediaApiError) => void
   }) => void
   chooseImage?: (options: {
     count: number
@@ -95,7 +121,7 @@ type UniChooseMediaApi = {
       tempFilePaths?: string | string[]
       tempFiles?: { path?: string; size?: number; type?: string } | Array<{ path?: string; size?: number; type?: string }>
     }) => void
-    fail?: (err: { errMsg?: string }) => void
+    fail?: (err: MpMediaApiError) => void
   }) => void
   chooseVideo?: (options: {
     sourceType?: Array<'album' | 'camera'>
@@ -108,7 +134,7 @@ type UniChooseMediaApi = {
       height?: number
       thumbTempFilePath?: string
     }) => void
-    fail?: (err: { errMsg?: string }) => void
+    fail?: (err: MpMediaApiError) => void
   }) => void
 }
 
@@ -161,7 +187,7 @@ function pickImages(options: ChooseMpImagesOptions): Promise<PickedImageFile[]> 
             resolve([])
             return
           }
-          reject(classifyMediaError(err, '选择图片失败'))
+          reject(classifyMpMediaError(err, '选择图片失败'))
         },
       })
     })
@@ -215,7 +241,7 @@ function pickImages(options: ChooseMpImagesOptions): Promise<PickedImageFile[]> 
           resolve([])
           return
         }
-        reject(classifyMediaError(err, '选择图片失败'))
+        reject(classifyMpMediaError(err, '选择图片失败'))
       },
     })
   })
@@ -257,7 +283,7 @@ export function chooseMpVideo(options: ChooseMpVideoOptions = {}): Promise<Picke
             resolve(null)
             return
           }
-          reject(classifyMediaError(err, '选择视频失败'))
+          reject(classifyMpMediaError(err, '选择视频失败'))
         },
       })
     })
@@ -290,7 +316,7 @@ export function chooseMpVideo(options: ChooseMpVideoOptions = {}): Promise<Picke
           resolve(null)
           return
         }
-        reject(classifyMediaError(err, '选择视频失败'))
+        reject(classifyMpMediaError(err, '选择视频失败'))
       },
     })
   })

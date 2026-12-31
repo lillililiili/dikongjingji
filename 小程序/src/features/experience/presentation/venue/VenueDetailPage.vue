@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { MALL_PREVIEW_ENABLED } from '@/features/mall/application/mall-preview'
+import { buildMallProductUrl } from '@/features/mall/navigation/mall-routes'
+import { venueSessionStatus } from '../../domain/availability'
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { clearMpPageShare, setMpPageShare } from '@/shared/platform/share'
@@ -131,10 +134,13 @@ function splitSample(content: string): { text: string; sample: boolean } {
 
 async function loadSessions(): Promise<void> {
   const project = selectedProject.value
-  if (!project) return
   const requested = ++sessionsVersion
   const previousSession = selectedSessionId.value
   selectedSessionId.value = null
+  if (!project) {
+    sessionsState.value = { kind: 'ready', sessions: [] }
+    return
+  }
   sessionsState.value = { kind: 'loading' }
   try {
     const loaded = await experienceApi.loadSessions({
@@ -163,10 +169,9 @@ const hasClosedSessions = computed(() =>
   sessions.value.some((session) => session.status !== 'OPEN'),
 )
 
-// A strip of up to four device pictures above the link to the device list. It is decoration:
-// a failure, or devices without pictures, simply leave the strip out.
+// Show device actions only when the corresponding image or city listing is available.
 const DEVICE_STRIP_SIZE = 4
-const deviceStrip = ref<Array<{ deviceId: string; name: string; url: string }>>([])
+const deviceStrip = ref<Array<{ deviceId: string; name: string; url: string; productId?: string }>>([])
 
 async function loadDeviceStrip(requested: number): Promise<void> {
   deviceStrip.value = []
@@ -179,7 +184,8 @@ async function loadDeviceStrip(requested: number): Promise<void> {
     if (requested !== detailVersion) return
     deviceStrip.value = page.items.flatMap((device: VenueDevice) => {
       const url = device.image?.url ?? null
-      return url ? [{ deviceId: device.deviceId, name: device.name, url }] : []
+      const productId = MALL_PREVIEW_ENABLED ? device.product?.productId : undefined
+      return url || productId ? [{ deviceId: device.deviceId, name: device.name, url: url ?? '', productId }] : []
     })
   } catch {
     // Nothing to show; the "N 件" link still opens the list.
@@ -192,6 +198,7 @@ async function loadVenue(): Promise<void> {
     return
   }
   const requested = ++detailVersion
+  ++sessionsVersion
   state.value = { kind: 'loading' }
   try {
     const loaded = await experienceApi.loadVenue(venueId, cityCode)
@@ -239,6 +246,11 @@ function book(): void {
     uni.showToast({ title: '请先选择一个场次', icon: 'none' })
     return
   }
+  if (venueSessionStatus(session) !== 'OPEN') {
+    uni.showToast({ title: '场次状态已变，请重新选择', icon: 'none' })
+    void loadSessions()
+    return
+  }
   uni.navigateTo({
     url: buildVenueBookUrl({
       venueId,
@@ -256,6 +268,12 @@ function callVenue(): void {
   uni.makePhoneCall({ phoneNumber: toDialNumber(phone) })
 }
 
+function viewDevice(url: string) {
+  if (url) uni.previewImage({ current: url, urls: deviceStrip.value.map(d => d.url).filter(Boolean) })
+}
+function viewProduct(productId?: string) {
+  if (productId && MALL_PREVIEW_ENABLED) uni.navigateTo({ url: buildMallProductUrl(productId, cityCode) })
+}
 function openDevices(): void {
   uni.navigateTo({ url: buildVenueDevicesUrl(venueId, cityCode) })
 }
@@ -490,15 +508,16 @@ onShow(() => {
             </button>
           </view>
           <view v-if="deviceStrip.length" class="venue-detail__device-strip">
-            <button
-              v-for="device in deviceStrip"
-              :key="device.deviceId"
-              class="venue-detail__device venue-detail__button"
-              :aria-label="device.name"
-              @click="openDevices"
-            >
-              <image class="venue-detail__device-image" :src="device.url" :alt="device.name" mode="aspectFill" lazy-load />
-            </button>
+            <view v-for="device in deviceStrip" :key="device.deviceId" class="venue-device-card">
+              <button v-if="device.url" class="venue-detail__device venue-detail__button" :aria-label="device.name" @tap="viewDevice(device.url)">
+                <image class="venue-detail__device-image" :src="device.url" :alt="device.name" mode="aspectFill" lazy-load />
+              </button>
+              <text class="venue-device-name">{{ device.name }}</text>
+              <view class="venue-device-actions">
+                <button v-if="device.url" class="venue-detail__button venue-device-action" @tap="viewDevice(device.url)">看大图</button>
+                <button v-if="device.productId" class="venue-detail__button venue-device-action venue-device-link" @tap="viewProduct(device.productId)">看商品</button>
+              </view>
+            </view>
           </view>
         </view>
 
@@ -1039,7 +1058,7 @@ onShow(() => {
 .venue-detail__device-strip {
   display: grid;
   padding: 0 16px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -1133,4 +1152,10 @@ onShow(() => {
 }
 
 
+.venue-device-card { min-width:0; padding:7px; background:#f7f8fa; border-radius:12px }
+.venue-device-card .venue-detail__device { width:100%; height:98px }
+.venue-device-name { display:block; margin-top:7px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:14px }
+.venue-device-actions { display:flex; justify-content:space-between }
+.venue-device-actions .venue-device-action { font-size:13px; min-height:38px; padding:0 3px }
+.venue-device-link { color:#b74800 }
 </style>

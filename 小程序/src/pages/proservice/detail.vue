@@ -49,7 +49,7 @@ onShareAppMessage(() => {
     ? `serviceId=${encodeURIComponent(cur.serviceId)}${cur.cityCode ? `&cityCode=${encodeURIComponent(cur.cityCode)}` : ''}`
     : ''
   return resolveMpPageShare('/pages/proservice/detail', {
-    title: '百工智汇 · 专业服务',
+    title: '汇智地空 · 专业服务',
     path: qs ? `/pages/proservice/detail?${qs}` : '/pages/home/index',
   })
 })
@@ -59,7 +59,7 @@ onShareTimeline(() => {
     ? `serviceId=${encodeURIComponent(cur.serviceId)}${cur.cityCode ? `&cityCode=${encodeURIComponent(cur.cityCode)}` : ''}`
     : ''
   return resolveMpTimelineShare('/pages/proservice/detail', {
-    title: '百工智汇 · 专业服务',
+    title: '汇智地空 · 专业服务',
     query: qs || undefined,
   })
 })

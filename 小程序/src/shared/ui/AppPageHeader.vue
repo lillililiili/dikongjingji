@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { goMpHome, isMpSingleEntryPage } from '@/shared/platform/navigation'
 import LineIcon from './LineIcon.vue'
+import MpPrivacyAuthorizationModal from './MpPrivacyAuthorizationModal.vue'
 import { mpCapsuleBarStyle, mpStatusBarStyle } from './mp-nav-metrics'
 
 const appHeadStyle = mpStatusBarStyle()
@@ -57,6 +58,9 @@ function onBackTap(): void {
     </view>
     <slot name="bottom" />
   </view>
+  <!-- #ifdef MP-WEIXIN -->
+  <MpPrivacyAuthorizationModal />
+  <!-- #endif -->
 </template>
 
 <style scoped>

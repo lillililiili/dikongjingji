@@ -76,12 +76,12 @@ watch(candidate, async (filters) => {
 </script>
 
 <template>
-  <view class="mall-sheet" data-testid="mall-filter-sheet" @click.self="emit('close')">
-    <view class="mall-sheet__panel">
+  <view class="mall-sheet" data-testid="mall-filter-sheet" @tap="emit('close')">
+    <view class="mall-sheet__panel" @tap.stop>
       <view class="mall-sheet__heading">
         <text class="mall-sheet__title">筛选</text>
         <button
-          class="mall-sheet__close"
+          class="mall-sheet__close mall-sheet__reset"
           data-testid="mall-filter-close"
           aria-label="关闭"
           @click="emit('close')"
@@ -98,7 +98,7 @@ watch(candidate, async (filters) => {
               <text v-if="group.hint" class="mall-sheet__group-hint">{{ group.hint }}</text>
             </view>
             <view class="mall-sheet__options">
-              <button
+              <button class="mall-sheet__reset"
                 v-for="option in group.options"
                 :key="option.code"
                 :class="[
@@ -154,8 +154,8 @@ watch(candidate, async (filters) => {
       </scroll-view>
 
       <view class="mall-sheet__actions">
-        <button class="mall-sheet__reset" data-testid="mall-filter-reset" @click="reset">重置</button>
-        <button
+        <button class="mall-sheet__reset mall-sheet__reset" data-testid="mall-filter-reset" @click="reset">重置</button>
+        <button class="mall-sheet__reset"
           :class="['mall-sheet__apply', { 'mall-sheet__apply--disabled': !rangeValid }]"
           data-testid="mall-filter-apply"
           :aria-disabled="!rangeValid"
@@ -179,7 +179,7 @@ watch(candidate, async (filters) => {
   background: rgba(0, 0, 0, 0.45);
 }
 
-button {
+.mall-sheet__reset {
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -188,7 +188,7 @@ button {
   font-family: inherit;
 }
 
-button::after {
+.mall-sheet__reset::after {
   border: 0;
 }
 

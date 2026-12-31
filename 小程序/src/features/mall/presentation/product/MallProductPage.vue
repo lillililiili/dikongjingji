@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import ShopComparePicker from '@/features/favorite/presentation/ShopComparePicker.vue'
+import type { ComparePick } from '@/features/favorite/application/compare-selection'
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app'
-import { computed, getCurrentInstance, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, getCurrentInstance, nextTick, onBeforeUnmount, onErrorCaptured, ref, watch } from 'vue'
 import { clearMpPageShare, setMpPageShare } from '@/shared/platform/share'
 import { recordBrowseHistory } from '@/shared/platform/browse-history'
 
@@ -8,7 +10,8 @@ import { openHomeChannel } from '@/app-shell/navigation/home-entry'
 import { productInterests } from '@/features/recommend/data/product-interests-client'
 import { useRootTabBadgeStore } from '@/app-shell/state/root-tab-badges'
 import { CONTENT_PREVIEW_ENABLED } from '@/features/content/application/content-preview'
-import { loadRelatedContentRows, type RelatedContentRow } from '@/features/content/application/related-content'
+import { productPictures } from '../../application/product-gallery'
+import { loadRelatedContentRows, relatedContentArticleUrl, type RelatedContentRow } from '@/features/content/application/related-content'
 import { contentApi } from '@/features/content/data/content-api-client'
 import ContentRelatedBlock from '@/features/content/presentation/related/ContentRelatedBlock.vue'
 import { EXPERIENCE_PREVIEW_ENABLED } from '@/features/experience/application/experience-preview'
@@ -71,13 +74,16 @@ import {
 // inquiry form, and reads the delivery options of the 规格与数量 sheet.
 const props = withDefaults(
   defineProps<{
+    /** Route values are passed by the page host because nested onLoad hooks vary on MP. */
+    productId?: string
+    cityCode?: string
     busy?: boolean
     stockRefresh?: number
     loadDelivery?: MallBuyDeliveryLoader | null
     /** The page's scroll position (onPageScroll of the route page), for the top bar. */
     scrollTop?: number
   }>(),
-  { busy: false, stockRefresh: 0, loadDelivery: null, scrollTop: 0 },
+  { productId: '', cityCode: '', busy: false, stockRefresh: 0, loadDelivery: null, scrollTop: 0 },
 )
 
 const emit = defineEmits<{
@@ -121,6 +127,7 @@ type DetailState =
 
 const badgeStore = useRootTabBadgeStore()
 const state = ref<DetailState>({ kind: 'loading' })
+const renderFailure = ref(false)
 const selectedOfferId = ref<string | null>(null)
 const cityName = ref<string | null>(null)
 // 先体验，再决定 (R6-2) and 相关内容 (R6-3): read from the experience and content modules by this
@@ -133,6 +140,17 @@ let productId = ''
 let cityCode = ''
 let requestVersion = 0
 let refreshOnReturn = false
+
+// A render exception used to leave the MP page as a blank white view. Convert it into the same
+// retryable state as a failed request so users always get a visible recovery path.
+onErrorCaptured((error) => {
+  if (!renderFailure.value) {
+    renderFailure.value = true
+    state.value = { kind: 'error' }
+    console.error('[mall-product] render failed', error)
+  }
+  return false
+})
 
 const product = computed(() => (state.value.kind === 'ready' ? state.value.product : null))
 
@@ -240,6 +258,17 @@ const cover = computed(() => {
     ? { url: product.value.coverImage.url, cutout: false }
     : null
 })
+const pictures = computed(() => productPictures(product.value))
+const pictureIndex = ref(0)
+const featuredVideo = computed(() => relatedRows.value.find(row => row.video))
+watch(pictures, () => { pictureIndex.value = 0 })
+function changePicture(event: { detail: { current: number } }) {
+  pictureIndex.value = event.detail.current
+}
+function playFeatured() {
+  if (featuredVideo.value) uni.navigateTo({ url: relatedContentArticleUrl(featuredVideo.value, pageCity.value) })
+}
+
 const parties = computed(() => {
   const offer = shownOffer.value
   if (!offer) return []
@@ -291,6 +320,13 @@ const openFold = ref<'spec' | 'pack' | ''>('spec')
 
 const instance = getCurrentInstance()
 const compare = useCompareSelection()
+const choosing = ref(false)
+function applyComparison(ids: string[], picks: ComparePick[]) {
+  choosing.value = false
+  compare.clear()
+  for (const pick of picks) compare.toggle(pick)
+  uni.navigateTo({ url: buildMallCompareUrl(ids, pageCity.value) })
+}
 const expandedIntro = ref(false)
 const longIntro = computed(() => (product.value?.name.length ?? 0) > 30 || (product.value?.summary?.length ?? 0) > 80)
 const productModel = computed(() => {
@@ -303,19 +339,16 @@ const productModel = computed(() => {
 function openCompare() {
   if (!product.value) return
   const { productId, category } = product.value
+  if (!compare.picks.length || (compare.picks.length === 1 && (compare.isPicked(productId) || compare.picks[0]?.category !== category))) {
+    choosing.value = true
+    return
+  }
   if (!compare.isPicked(productId)) {
     const reason = compare.toggle({ productId, category })
     if (reason === 'FULL' || reason === 'OTHER_CATEGORY') {
       uni.showToast({ title: COMPARE_BLOCKED_MESSAGES[reason], icon: 'none' })
       return
     }
-  }
-  if (compare.picks.length < 2) {
-    uni.navigateTo({
-      url: buildMallCatalogUrl({ cityCode: pageCity.value, shelf: 'CITY', category }),
-      success: () => uni.showToast({ title: '再选一件同类商品进行对比', icon: 'none' }),
-    })
-    return
   }
   uni.navigateTo({ url: buildMallCompareUrl(compare.picks.map(item => item.productId), pageCity.value) })
 }
@@ -344,6 +377,7 @@ async function loadProduct(): Promise<void> {
     return
   }
   const requested = ++requestVersion
+  renderFailure.value = false
   state.value = { kind: 'loading' }
   if (!cityName.value) {
     void loadInquiryCityName(cityCode).then((name) => {
@@ -575,11 +609,33 @@ function goBack(): void {
   openHomeChannel('MALL')
 }
 
-onLoad((query) => {
-  productId = typeof query?.productId === 'string' ? query.productId : ''
-  cityCode = typeof query?.cityCode === 'string' ? query.cityCode : ''
-  pageCity.value = cityCode
+function loadRoute(nextProductId: string, nextCityCode: string): void {
+  if (!nextProductId || !nextCityCode) {
+    productId = nextProductId
+    cityCode = nextCityCode
+    pageCity.value = nextCityCode
+    state.value = { kind: 'missing' }
+    return
+  }
+  if (productId === nextProductId && cityCode === nextCityCode && pageCity.value === nextCityCode) return
+  productId = nextProductId
+  cityCode = nextCityCode
+  pageCity.value = nextCityCode
   void loadProduct()
+}
+
+// The page host passes the route explicitly. This keeps product loading reliable on WeChat base
+// libraries that do not forward onLoad to a nested component.
+watch(
+  () => [props.productId, props.cityCode] as const,
+  ([nextProductId, nextCityCode]) => loadRoute(nextProductId, nextCityCode),
+  { immediate: true },
+)
+
+onLoad((query) => {
+  const nextProductId = typeof query?.productId === 'string' ? query.productId : ''
+  const nextCityCode = typeof query?.cityCode === 'string' ? query.cityCode : ''
+  loadRoute(nextProductId, nextCityCode)
 })
 
 onHide(() => { refreshOnReturn = true })
@@ -623,16 +679,21 @@ onShow(() => {
     </view>
 
     <template v-else-if="product">
+      <ShopComparePicker v-if="choosing" :products="[product]" :city-code="pageCity"
+        @close="choosing = false" @apply="applyComparison" />
       <view class="mall-product__content">
         <view :class="['mall-product__cover', { 'mall-product__cover--cutout': cover?.cutout }]">
-          <image
-            v-if="cover"
-            class="mall-product__cover-image"
-            :src="cover.url"
-            :alt="product.name"
-            mode="aspectFill" lazy-load
-          />
+          <swiper v-if="pictures.length" class="product-gallery" :circular="pictures.length > 1"
+            :current="pictureIndex" @change="changePicture">
+            <swiper-item v-for="url in pictures" :key="url">
+              <image class="mall-product__cover-image" :src="url" :alt="product.name" mode="aspectFill" lazy-load />
+            </swiper-item>
+          </swiper>
           <text v-else class="mall-product__cover-label">{{ MALL_CATEGORY_LABELS[product.category] }}</text>
+          <button v-if="featuredVideo" class="mall-product__button gallery-play" data-testid="product-work-video" @tap="playFeatured">
+            <LineIcon name="play" :size="16" color="#fff" fill="#fff" />看作品
+          </button>
+          <text v-if="pictures.length > 1" class="gallery-position">{{ pictureIndex + 1 }} / {{ pictures.length }}</text>
           <view
             :class="['mall-product__floats', { 'mall-product__floats--solid': topBarSolid }]"
             :style="topBarStyle"
@@ -986,6 +1047,13 @@ onShow(() => {
           </view>
         </view>
 
+        <view v-if="product.introBlocks?.length" class="mall-product__card intro" data-testid="product-intro">
+          <text class="mall-product__section-title">图文详情</text>
+          <view v-for="(block, index) in product.introBlocks" :key="index" class="intro-block">
+            <image v-if="block.type === 'IMAGE'" class="intro-image" :src="block.image.url" mode="widthFix" :aria-label="block.image.alt" lazy-load />
+            <text v-if="block.text" class="intro-text">{{ block.text }}</text>
+          </view>
+        </view>
         <view
           v-if="product.specs.length || product.packItems.length"
           class="mall-product__card mall-product__card--folds"
@@ -1048,7 +1116,7 @@ onShow(() => {
         </view>
 
         <!-- 相关内容: after the parameters and the pack list, before the bar (PdFull, PdRental). -->
-        <ContentRelatedBlock v-if="relatedRows.length" :rows="relatedRows" :city-code="pageCity" />
+        <ContentRelatedBlock v-if="relatedRows.length" product-layout :rows="relatedRows" :city-code="pageCity" />
       </view>
 
       <view v-if="MALL_PREVIEW_ENABLED && (primaryAction || noPayableOffer || merchantPageUrl || tryFirst || SUPPORT_PREVIEW_ENABLED)" class="mall-product__actions">
@@ -2045,4 +2113,11 @@ onShow(() => {
   .mall-product__actions { padding-inline: 5px; gap: 3px; }
   .mall-product__consult { width: 32px; }
 }
+.product-gallery { height: 100%; width: 100%; }
+.gallery-position, .gallery-play { position: absolute; bottom: 37px; background: rgba(16,18,22,.6); color: #fff; border-radius: 18px; font-size: 12px; padding: 7px 12px; }
+.gallery-position { right: 16px; font-weight: 500; }
+.gallery-play { left: 16px; display: flex; align-items: center; gap: 4px; }
+.intro-block { margin-top: 12px; font-size: 14px; line-height: 1.7; color: #49505b; }
+.intro-image { display: block; width: 100%; border-radius: 10px; }
+.intro-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

@@ -1,3 +1,4 @@
+import { availableActivity, availableCard } from '../domain/availability'
 import { businessImage } from '../../../shared/http/business-media'
 import type { PublicApiHttpClient } from '@/shared/http/public-api-request'
 
@@ -157,7 +158,7 @@ function toQueryString(parameters: Record<string, string | number | boolean | nu
     .join('&')
 }
 
-export function createActivityApi(http: PublicApiHttpClient): ActivityApi {
+export function createActivityApi(http: PublicApiHttpClient, now: () => number = Date.now): ActivityApi {
   return {
     async loadPage(query, page, size) {
       const dto = await http.request<ActivityPageDto>({
@@ -177,7 +178,7 @@ export function createActivityApi(http: PublicApiHttpClient): ActivityApi {
         size: dto.size,
         total: dto.total,
         hasMore: dto.hasMore,
-        items: dto.items.map(toCard),
+        items: dto.items.map(item => availableCard(toCard(item), now())),
       }
     },
 
@@ -199,7 +200,7 @@ export function createActivityApi(http: PublicApiHttpClient): ActivityApi {
         method: 'GET',
         url: `/api/v1/activities/${encodeURIComponent(activityId)}?${toQueryString({ cityCode })}`,
       })
-      return toDetail(dto)
+      return availableActivity(toDetail(dto), now())
     },
   }
 }

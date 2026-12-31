@@ -11,6 +11,10 @@ const pair = ref<AccountConsent | null>(null)
 const busy = ref(false)
 const message = ref('')
 let generation = 0
+let mpAgreeOpenType: string | undefined
+// #ifdef MP-WEIXIN
+mpAgreeOpenType = 'agreePrivacyAuthorization'
+// #endif
 
 async function request(accept = false): Promise<void> {
   const attempt = ++generation
@@ -59,7 +63,7 @@ function open(doc: AgreementDoc): void { uni.navigateTo({ url: buildAgreementUrl
       <text>请阅读以下两份协议。同一账号确认后可在其他设备使用，协议更新时会再次提醒。</text>
       <button class="terms__link" @click="open('USER_AGREEMENT')">《用户协议》 {{ pair.userAgreementVersion }} ›</button>
       <button class="terms__link" @click="open('PRIVACY_POLICY')">《隐私政策》 {{ pair.privacyPolicyVersion }} ›</button>
-      <button class="terms__primary" data-testid="account-consent-accept" @click="request(true)">同意并继续</button>
+      <button class="terms__primary" :open-type="mpAgreeOpenType" data-testid="account-consent-accept" @click="request(true)">同意并继续</button>
     </template>
     <template v-else>
       <text role="alert">{{ message }}</text>

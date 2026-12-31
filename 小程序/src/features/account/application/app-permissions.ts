@@ -36,9 +36,9 @@ export function mapWechatAuthSetting(
   authSetting: Record<string, boolean | undefined> = {},
   subscriptionsMainSwitch?: boolean,
 ): Record<PermissionCode, PermissionState> {
-  const locationScope = authSetting['scope.userLocation'] !== undefined
-    ? authSetting['scope.userLocation']
-    : authSetting['scope.userFuzzyLocation']
+  const locationScope = authSetting['scope.userFuzzyLocation'] !== undefined
+    ? authSetting['scope.userFuzzyLocation']
+    : authSetting['scope.userLocation']
   return {
     location: mapScopeState(locationScope),
     camera: mapScopeState(authSetting['scope.camera']),

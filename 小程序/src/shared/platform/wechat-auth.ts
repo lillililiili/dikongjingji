@@ -10,6 +10,8 @@ type LoginApiFn = (options: {
   fail: () => void
 }) => void
 
+declare const wx: { login?: LoginApiFn } | undefined
+
 const DEFAULT_LOGIN_TIMEOUT_MS = 10_000
 
 /**
@@ -18,12 +20,15 @@ const DEFAULT_LOGIN_TIMEOUT_MS = 10_000
  */
 export function obtainWechatLoginCode(timeoutMs = DEFAULT_LOGIN_TIMEOUT_MS): Promise<string> {
   const uniRuntime = typeof uni === 'undefined' ? undefined : (uni as unknown as { login?: LoginApiFn })
-  const wxRuntime = (globalThis as unknown as { wx?: { login?: LoginApiFn } }).wx
+  const bareWx = typeof wx === 'undefined' ? undefined : wx
+  const globalWx = (globalThis as unknown as { wx?: { login?: LoginApiFn } }).wx
   const loginFn = typeof uniRuntime?.login === 'function'
     ? uniRuntime.login.bind(uniRuntime)
-    : typeof wxRuntime?.login === 'function'
-      ? wxRuntime.login.bind(wxRuntime)
-      : undefined
+    : typeof bareWx?.login === 'function'
+      ? bareWx.login.bind(bareWx)
+      : typeof globalWx?.login === 'function'
+        ? globalWx.login.bind(globalWx)
+        : undefined
 
   if (!loginFn) {
     return Promise.reject(new Error('WECHAT_LOGIN_UNAVAILABLE'))

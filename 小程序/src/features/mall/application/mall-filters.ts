@@ -1,6 +1,7 @@
 import type {
   MallExperienceBadge,
   MallFilters,
+  MallProductQuery,
   MallMerchantKind,
   MallSaleMode,
 } from '../domain/mall'
@@ -131,4 +132,17 @@ export function removeMallFilterChip(filters: MallFilters, chipKey: string): Mal
 
 export function countMallFilters(filters: MallFilters): number {
   return describeMallFilters(filters).length
+}
+
+// The catalog only accepts RECOMMENDED for an unfiltered home shelf. Build both the
+// draft count and the committed list from the same inputs, including after a reset.
+export function shopShelfQuery(base: Omit<MallProductQuery, 'filters'>, draft: MallFilters): MallProductQuery {
+  const filtered = countMallFilters(draft) > 0
+  const canRecommend = (base.shelf === 'CITY' || base.shelf === 'NATIONWIDE')
+    && !base.category && !base.keyword && !base.merchantId && !filtered
+  return {
+    ...base,
+    sort: base.sort === 'RECOMMENDED' && !canRecommend ? 'DEFAULT' : base.sort,
+    ...(filtered ? { filters: draft } : {}),
+  }
 }

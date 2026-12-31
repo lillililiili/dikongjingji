@@ -22,6 +22,16 @@ import { locateCurrentCityName } from '../city/data/uni-city-location'
 import { locateDeviceWithReason, openNativeAuthorizeSettings } from '@/features/place/data/device-location'
 import { mapWechatAuthSetting, readWechatPermissionStates } from '@/features/account/application/app-permissions'
 import {
+  agreeMpPrivacyAuthorization,
+  disagreeMpPrivacyAuthorization,
+  installMpPrivacyAuthorizationListener,
+  isActiveMpPrivacyHost,
+  mpPrivacyPromptState,
+  registerMpPrivacyHost,
+  resetMpPrivacyAuthorizationForTests,
+  unregisterMpPrivacyHost,
+} from './privacy'
+import {
   addMpPhoneCalendar,
   boostMpScreenBrightness,
   cacheMpTicketSnapshot,
@@ -58,6 +68,7 @@ import {
 afterEach(() => {
   vi.unstubAllGlobals()
   resetMpSafeNavigationForTests()
+  resetMpPrivacyAuthorizationForTests()
 })
 
 describe('platform adapter runtime-info', () => {
@@ -182,7 +193,7 @@ describe('platform adapter navigation', () => {
 describe('platform adapter share', () => {
   it('applies defaults and normalizes leading slash', () => {
     expect(buildMpShareAppMessage()).toEqual({
-      title: '百工智汇',
+      title: '汇智地空',
       path: '/pages/home/index',
     })
     expect(buildMpShareAppMessage({ title: ' 巡检服务 ', path: 'pages/service/index?city=370100', imageUrl: ' https://img.example/a.png ' })).toEqual({
@@ -241,7 +252,7 @@ describe('platform adapter media & dynamic share', () => {
       mediaType: string[]
       maxDuration?: number
       success: (res: { tempFiles: Array<{ tempFilePath: string; size: number; duration?: number; width?: number; height?: number }> }) => void
-      fail?: (err: { errMsg: string }) => void
+      fail?: (err: { errMsg?: string; errno?: number }) => void
     }) => {
       if (mediaType[0] === 'image') {
         success({ tempFiles: [{ tempFilePath: '/tmp/a.jpg', size: 1234 }] })
@@ -284,6 +295,21 @@ describe('platform adapter media & dynamic share', () => {
     chooseMedia.mockImplementationOnce(({ fail }) => {
       fail?.({ errMsg: 'chooseMedia:fail api scope is not declared in the privacy agreement' })
     })
+    await expect(chooseMpImages({ count: 1 })).rejects.toMatchObject({ code: 'MP_MEDIA_PRIVACY_UNDECLARED' })
+
+    chooseMedia.mockImplementationOnce(({ fail }) => {
+      fail?.({ errno: 112, errMsg: 'chooseMedia:fail' })
+    })
+    await expect(chooseMpImages({ count: 1 })).rejects.toMatchObject({ code: 'MP_MEDIA_PRIVACY_UNDECLARED' })
+
+    chooseMedia.mockImplementationOnce(({ fail }) => {
+      fail?.({ errMsg: 'chooseMedia:fail privacy permission is not authorized' })
+    })
+    await expect(chooseMpImages({ count: 1 })).rejects.toMatchObject({ code: 'MP_MEDIA_PRIVACY_DENIED' })
+
+    chooseMedia.mockImplementationOnce(({ fail }) => {
+      fail?.({ errno: 104, errMsg: 'chooseMedia:fail' })
+    })
     await expect(chooseMpImages({ count: 1 })).rejects.toMatchObject({ code: 'MP_MEDIA_PRIVACY_DENIED' })
   })
 
@@ -319,12 +345,12 @@ describe('platform adapter media & dynamic share', () => {
   })
 
   it('maps mp-weixin auth deny location error to CITY_LOCATION_PERMISSION_DENIED', async () => {
-    const getLocation = vi.fn(({ fail }: { fail: (err: { errMsg: string }) => void }) => {
-      fail({ errMsg: 'getLocation:fail auth deny' })
+    const getFuzzyLocation = vi.fn(({ fail }: { fail: (err: { errMsg: string }) => void }) => {
+      fail({ errMsg: 'getFuzzyLocation:fail auth deny' })
     })
+    vi.stubGlobal('wx', { getFuzzyLocation })
     vi.stubGlobal('uni', {
       getAppBaseInfo: () => ({ uniPlatform: 'mp-weixin' }),
-      getLocation,
     })
 
     await expect(locateCurrentCityName(1000)).rejects.toThrow('CITY_LOCATION_PERMISSION_DENIED')
@@ -462,7 +488,7 @@ describe('platform adapter video prefs, device helpers, and single-entry nav', (
 })
 
 describe('platform adapter mp location and wechat auth', () => {
-  it('prefers wx.getFuzzyLocation, falls back to uni.getLocation, and stops on permission denial', async () => {
+  it('uses wx.getFuzzyLocation by default without calling uni.getLocation, supports opt-in allowPrecise fallback, and stops on permission denial', async () => {
     const getFuzzyLocation = vi.fn(({ success }: { success: (res: { latitude: number; longitude: number }) => void }) => {
       success({ latitude: 36.65, longitude: 117.02 })
     })
@@ -477,6 +503,18 @@ describe('platform adapter mp location and wechat auth', () => {
     })
     expect(getLocation).not.toHaveBeenCalled()
 
+    // Default (allowPrecise: false) never falls back to undeclared uni.getLocation.
+    getFuzzyLocation.mockImplementationOnce((_opts: unknown) => {
+      const opts = _opts as { fail: (err: { errMsg: string }) => void }
+      opts.fail({ errMsg: 'getFuzzyLocation:fail system error' })
+    })
+    await expect(requestMpLocation({ preferFuzzy: true })).resolves.toEqual({
+      ok: false,
+      reason: 'position_unavailable',
+    })
+    expect(getLocation).not.toHaveBeenCalled()
+
+    // Explicit allowPrecise: true enables fallback to uni.getLocation.
     getFuzzyLocation.mockImplementationOnce((_opts: unknown) => {
       const opts = _opts as { fail: (err: { errMsg: string }) => void }
       opts.fail({ errMsg: 'getFuzzyLocation:fail system error' })
@@ -484,17 +522,18 @@ describe('platform adapter mp location and wechat auth', () => {
     getLocation.mockImplementationOnce(({ success }: { success: (res: { latitude: number; longitude: number }) => void }) => {
       success({ latitude: 37.43, longitude: 118.67 })
     })
-    await expect(requestMpLocation({ preferFuzzy: true })).resolves.toEqual({
+    await expect(requestMpLocation({ preferFuzzy: true, allowPrecise: true })).resolves.toEqual({
       ok: true,
       point: { latitude: 37.43, longitude: 118.67 },
       source: 'precise',
     })
 
+    // Permission denial stops immediately even when allowPrecise is enabled.
     getFuzzyLocation.mockImplementationOnce((_opts: unknown) => {
       const opts = _opts as { fail: (err: { errMsg: string }) => void }
       opts.fail({ errMsg: 'getFuzzyLocation:fail auth deny' })
     })
-    await expect(requestMpLocation({ preferFuzzy: true })).resolves.toEqual({
+    await expect(requestMpLocation({ preferFuzzy: true, allowPrecise: true })).resolves.toEqual({
       ok: false,
       reason: 'permission_denied',
     })
@@ -532,14 +571,16 @@ describe('platform adapter mp location and wechat auth', () => {
     await expect(chooseMpLocation()).resolves.toBeNull()
   })
 
-  it('supports mp-weixin locateDeviceWithReason and openNativeAuthorizeSettings fallback', async () => {
+  it('supports mp-weixin locateDeviceWithReason via wx.getFuzzyLocation and openNativeAuthorizeSettings fallback', async () => {
     const openSetting = vi.fn()
-    vi.stubGlobal('wx', {})
+    const getLocation = vi.fn()
+    const getFuzzyLocation = vi.fn(({ success }: { success: (res: { latitude: number; longitude: number }) => void }) => {
+      success({ latitude: 36.65, longitude: 117.02 })
+    })
+    vi.stubGlobal('wx', { getFuzzyLocation })
     vi.stubGlobal('uni', {
       getAppBaseInfo: () => ({ uniPlatform: 'mp-weixin' }),
-      getLocation: ({ success }: { success: (res: { latitude: number; longitude: number }) => void }) => {
-        success({ latitude: 36.65, longitude: 117.02 })
-      },
+      getLocation,
       openSetting,
     })
 
@@ -547,6 +588,8 @@ describe('platform adapter mp location and wechat auth', () => {
       ok: true,
       point: { latitude: 36.65, longitude: 117.02 },
     })
+    expect(getFuzzyLocation).toHaveBeenCalledTimes(1)
+    expect(getLocation).not.toHaveBeenCalled()
     expect(openNativeAuthorizeSettings()).toBe(true)
     expect(openSetting).toHaveBeenCalledTimes(1)
   })
@@ -603,14 +646,14 @@ describe('platform adapter mp location and wechat auth', () => {
 
   it('wraps WeChat native privacy setting and contract APIs', async () => {
     const getPrivacySetting = vi.fn(({ success }: { success: (res: { needAuthorization: boolean; privacyContractName: string }) => void }) => {
-      success({ needAuthorization: true, privacyContractName: '《百工智汇小程序隐私保护指引》' })
+      success({ needAuthorization: true, privacyContractName: '《汇智地空小程序隐私保护指引》' })
     })
     const openPrivacyContract = vi.fn(({ success }: { success: () => void }) => success())
     vi.stubGlobal('wx', { getPrivacySetting, openPrivacyContract })
 
     await expect(checkMpPrivacySetting()).resolves.toEqual({
       needAuthorization: true,
-      privacyContractName: '《百工智汇小程序隐私保护指引》',
+      privacyContractName: '《汇智地空小程序隐私保护指引》',
     })
     await expect(openMpPrivacyContract()).resolves.toBe(true)
   })
@@ -675,5 +718,44 @@ describe('platform adapter mp location and wechat auth', () => {
       camera: 'ask',
       notify: 'off',
     })
+  })
+
+  it('queues concurrent wx.onNeedPrivacyAuthorization prompts, resolves agree/disagree, and arbitrates hosts', async () => {
+    let captured: ((resolve: (d: { buttonId?: string; event: 'agree' | 'disagree' }) => void, info?: { referrer?: string }) => void) | null = null
+    vi.stubGlobal('wx', {
+      onNeedPrivacyAuthorization: vi.fn((cb) => { captured = cb }),
+      getPrivacySetting: vi.fn(({ success }: { success: (res: { needAuthorization: boolean; privacyContractName: string }) => void }) => {
+        success({ needAuthorization: true, privacyContractName: '汇智地空小程序隐私保护指引' })
+      }),
+    })
+
+    expect(installMpPrivacyAuthorizationListener()).toBe(true)
+    expect(installMpPrivacyAuthorizationListener()).toBe(true)
+
+    const first = vi.fn()
+    const second = vi.fn()
+    captured!(first, { referrer: 'getFuzzyLocation' })
+    captured!(second, { referrer: 'chooseAddress' })
+    expect(mpPrivacyPromptState.visible).toBe(true)
+    expect(mpPrivacyPromptState.referrer).toBe('chooseAddress')
+
+    agreeMpPrivacyAuthorization('mp-privacy-agree-btn')
+    expect(mpPrivacyPromptState.visible).toBe(false)
+    expect(first).toHaveBeenCalledWith({ buttonId: 'mp-privacy-agree-btn', event: 'agree' })
+    expect(second).toHaveBeenCalledWith({ buttonId: 'mp-privacy-agree-btn', event: 'agree' })
+
+    const third = vi.fn()
+    captured!(third)
+    expect(mpPrivacyPromptState.visible).toBe(true)
+    disagreeMpPrivacyAuthorization()
+    expect(mpPrivacyPromptState.visible).toBe(false)
+    expect(third).toHaveBeenCalledWith({ event: 'disagree' })
+
+    registerMpPrivacyHost('h1')
+    registerMpPrivacyHost('h2')
+    expect(isActiveMpPrivacyHost('h1')).toBe(false)
+    expect(isActiveMpPrivacyHost('h2')).toBe(true)
+    unregisterMpPrivacyHost('h2')
+    expect(isActiveMpPrivacyHost('h1')).toBe(true)
   })
 })

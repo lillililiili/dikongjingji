@@ -64,11 +64,11 @@ onShow(() => {
 
 // #ifdef MP-WEIXIN
 onShareAppMessage(() => resolveMpPageShare('/pages/course/detail', {
-  title: '百工智汇 · 精选课程',
+  title: '汇智地空 · 精选课程',
   path: courseId.value ? buildCourseDetailUrl(courseId.value) : '/pages/home/index',
 }))
 onShareTimeline(() => resolveMpTimelineShare('/pages/course/detail', {
-  title: '百工智汇 · 精选课程',
+  title: '汇智地空 · 精选课程',
   query: courseId.value ? `courseId=${encodeURIComponent(courseId.value)}` : undefined,
 }))
 // #endif

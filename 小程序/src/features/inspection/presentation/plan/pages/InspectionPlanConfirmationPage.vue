@@ -147,6 +147,7 @@ export function createPlanCancellationController<Reservation extends PlanCancell
 </script>
 
 <script setup lang="ts">
+import CrewPanel from '@/features/circle/CrewPanel.vue'
 import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { openSupportChat } from '@/features/support/application/support-entry'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
@@ -506,6 +507,7 @@ function showCustomerService(title: string): void {
         :total-text="formatPlanPrice(plan.totalAmountMinor)"
         :online-payment="!!plan.paymentNodes?.length"
       />
+      <CrewPanel v-if="!isCancelled && !isExpired" />
       <PlanArrangementCard
         :arrangement="describeServiceArrangement(plan, reservation.lineLengthMeters)"
       />

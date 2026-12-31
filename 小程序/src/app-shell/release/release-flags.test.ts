@@ -79,19 +79,19 @@ describe('release switches (S2-5)', () => {
     expect(offenders).toEqual([])
   })
 
-  it('keeps public builds closed by default, opens all on preview builds, and takes overrides', () => {
-    const closed = resolveReleaseFlags({})
-    expect(closed.previewBuild).toBe(false)
-    expect(Object.values(closed.features).every((open) => !open)).toBe(true)
-    // The committed defaults are the current public build: nothing but inspection.
-    expect(RELEASE_FEATURES.every((feature) => !feature.publicRelease)).toBe(true)
+  it('opens the approved modules in public builds, keeps preview builds fully open, and takes overrides', () => {
+    const publicBuild = resolveReleaseFlags({})
+    expect(publicBuild.previewBuild).toBe(false)
+    expect(Object.values(publicBuild.features).every(Boolean)).toBe(true)
+    expect(RELEASE_FEATURES.every((feature) => feature.publicRelease)).toBe(true)
 
     const preview = resolveReleaseFlags({ VITE_PLATFORM_PREVIEW_ENABLED: 'true', VITE_FEATURE_COURSE: 'false' })
     expect(Object.values(preview.features).every(Boolean)).toBe(true)
 
-    const mallOnly = resolveReleaseFlags({ VITE_PLATFORM_PREVIEW_ENABLED: 'false', VITE_FEATURE_MALL: ' true ' })
-    expect(mallOnly.previewBuild).toBe(false)
-    expect(Object.entries(mallOnly.features).filter(([, open]) => open).map(([key]) => key)).toEqual(['MALL'])
+    const tradeClosed = resolveReleaseFlags({ VITE_PLATFORM_PREVIEW_ENABLED: 'false', VITE_FEATURE_TRADE: ' false ' })
+    expect(tradeClosed.previewBuild).toBe(false)
+    expect(tradeClosed.features.TRADE).toBe(false)
+    expect(Object.entries(tradeClosed.features).filter(([, open]) => !open).map(([key]) => key)).toEqual(['TRADE'])
 
     expect(() => resolveReleaseFlags({ VITE_FEATURE_TRADE: 'yes' })).toThrow('VITE_FEATURE_TRADE must be true or false')
   })
@@ -100,7 +100,7 @@ describe('release switches (S2-5)', () => {
     const defines = releaseDefines({ VITE_FEATURE_CART: 'true' })
     expect(defines.__RELEASE_PREVIEW_BUILD__).toBe('false')
     expect(defines.__RELEASE_FEATURE_CART__).toBe('true')
-    expect(defines.__RELEASE_FEATURE_TRADE__).toBe('false')
+    expect(defines.__RELEASE_FEATURE_TRADE__).toBe('true')
   })
 
   it('resolves exactly like scripts/release-flags.mjs, which the public-build check uses', async () => {

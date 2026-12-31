@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrewPanel from '@/features/circle/CrewPanel.vue'
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
 import { computed, ref, watch } from 'vue'
 
@@ -176,7 +177,8 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
 
     <template v-else-if="demand">
       <view class="demand-quotes__body">
-        <DemandSummaryCard :demand="demand" :quote-count="quotes.length" />
+        <CrewPanel v-if="demand.status !== 'CLOSED'" />
+      <DemandSummaryCard :demand="demand" :quote-count="quotes.length" />
 
         <view v-if="quotes.length && !demand.sourceService" class="demand-quotes__tools">
           <view class="demand-quotes__sorts" role="group" aria-label="排序">

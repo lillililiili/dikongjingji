@@ -75,6 +75,7 @@ export function resolveActivityPrimaryAction(
   selectedSessionStatus: ActivityEnrollmentStatus | null,
 ): ActivityPrimaryAction {
   if (activityStatus === 'ENDED') return { kind: 'UNAVAILABLE', label: '活动已结束', enabled: false }
+  if (activityStatus === 'FULL') return { kind: 'UNAVAILABLE', label: '名额已满', enabled: false }
   if (activityStatus === 'CLOSED') return { kind: 'UNAVAILABLE', label: '报名已截止', enabled: false }
   if (selectedSessionStatus === null) return { kind: 'CHOOSE_SESSION', label: '选择场次', enabled: true }
 

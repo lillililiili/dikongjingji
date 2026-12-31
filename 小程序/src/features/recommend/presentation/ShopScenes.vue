@@ -13,13 +13,15 @@ const searches = [
   ['商业服务', '配送'], ['家庭陪伴', '陪伴'], ['旅行航拍', '航拍'],
   ['地理测绘', '测绘'], ['农业植保', '植保'],
 ]
-type Scene = { label: string; url: string; cover: string }
+type Scene = { keyword: string; label: string; url: string; cover: string }
+const emit = defineEmits<{ options: [scenes: Scene[]]; status: [state: 'loading' | 'ready' | 'error'] }>()
 const scenes = ref<Scene[]>([])
 const failed = ref(false)
 let request = 0
 
 async function reload() {
   const id = ++request
+  emit('status', 'loading')
   const shelf = props.local ? 'CITY' : 'NATIONWIDE'
   const cityCode = props.cityCode
   failed.value = false
@@ -30,7 +32,7 @@ async function reload() {
       const target = { cityCode, shelf, keyword } as const
       try {
         const { items } = await mallApi.loadProducts({ ...target, category: null, sort: 'DEFAULT' }, 1, 1)
-        if (items.length) return { label, cover: items[0].coverImage?.url ?? '', url: buildMallCatalogUrl(target) }
+        if (items.length) return { label, keyword, cover: items[0].coverImage?.url ?? '', url: buildMallCatalogUrl(target) }
       } catch {
         if (request === id) failed.value = true
       }
@@ -39,6 +41,8 @@ async function reload() {
     for (const item of batch) if (item) results.push(item)
   }
   scenes.value = results
+  emit('options', results)
+  emit('status', failed.value ? 'error' : 'ready')
 }
 watch(() => [props.cityCode, props.local], () => {
   scenes.value = []

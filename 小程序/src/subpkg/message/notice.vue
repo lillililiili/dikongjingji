@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ACCOUNT_PREVIEW_ENABLED } from '@/features/account/application/account-preview'
 import { onLoad } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 
@@ -47,7 +48,7 @@ function goBack(): void {
 }
 
 function open(link: SystemNoticeLink): void {
-  const destination = noticeLinkDestination(link)
+  const destination = noticeLinkDestination(link, ACCOUNT_PREVIEW_ENABLED)
   if (destination.kind === 'page') uni.navigateTo({ url: destination.url })
   else uni.showToast({ title: destination.message, icon: 'none' })
 }

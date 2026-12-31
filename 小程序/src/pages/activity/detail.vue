@@ -12,11 +12,11 @@ onLoad((query) => {
 
 // #ifdef MP-WEIXIN
 onShareAppMessage(() => resolveMpPageShare('/pages/activity/detail', {
-  title: '百工智汇 · 赛事研学活动',
+  title: '汇智地空 · 赛事研学活动',
   path: activityId ? `/pages/activity/detail?activityId=${encodeURIComponent(activityId)}` : '/pages/home/index',
 }))
 onShareTimeline(() => resolveMpTimelineShare('/pages/activity/detail', {
-  title: '百工智汇 · 赛事研学活动',
+  title: '汇智地空 · 赛事研学活动',
   query: activityId ? `activityId=${encodeURIComponent(activityId)}` : undefined,
 }))
 // #endif

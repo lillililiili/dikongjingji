@@ -7,11 +7,13 @@ import { warmUpInspectionLanEndpoint } from './features/inspection/data/service-
 import { reportPushDevice } from './features/message/application/push-registration-client'
 import { ensureMpDevelopDebugForIpApi } from './shared/platform/dev-debug'
 import { installMpSafeNavigation } from './shared/platform/navigation'
+import { installMpPrivacyAuthorizationListener } from './shared/platform/privacy'
 
 onLaunch(() => {
   warmUpInspectionLanEndpoint()
   // #ifdef MP-WEIXIN
   installMpSafeNavigation()
+  installMpPrivacyAuthorizationListener()
   ensureMpDevelopDebugForIpApi(import.meta.env.VITE_INSPECTION_API_BASE_URL?.trim() ?? '')
   // #endif
   // #ifndef MP-WEIXIN

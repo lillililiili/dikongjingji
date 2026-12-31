@@ -1,3 +1,5 @@
+import { mpPrivacyPromptState } from './privacy'
+
 export interface MpLocationPoint {
   latitude: number
   longitude: number
@@ -42,6 +44,7 @@ type UniChooseLocationRuntime = {
 }
 
 const DEFAULT_LOCATION_TIMEOUT_MS = 10_000
+const PRIVACY_PROMPT_MAX_WAIT_MS = 60_000
 
 function toValidPoint(latitude: unknown, longitude: unknown): MpLocationPoint | null {
   if (
@@ -63,9 +66,22 @@ function classifyLocationError(error: unknown): MpLocationFailReason {
   return 'position_unavailable'
 }
 
+declare const wx: WxLocationRuntime | undefined
+
 function getFuzzyLocationFn(): WxLocationRuntime['getFuzzyLocation'] {
+  const localWx = typeof wx !== 'undefined' ? wx : undefined
+  if (typeof localWx?.getFuzzyLocation === 'function') {
+    return (options) => localWx.getFuzzyLocation!(options)
+  }
   const wxRuntime = (globalThis as unknown as { wx?: WxLocationRuntime }).wx
-  return typeof wxRuntime?.getFuzzyLocation === 'function' ? wxRuntime.getFuzzyLocation.bind(wxRuntime) : undefined
+  if (typeof wxRuntime?.getFuzzyLocation === 'function') {
+    return wxRuntime.getFuzzyLocation.bind(wxRuntime)
+  }
+  const uniRuntime = typeof uni !== 'undefined' ? (uni as unknown as WxLocationRuntime) : undefined
+  if (typeof uniRuntime?.getFuzzyLocation === 'function') {
+    return uniRuntime.getFuzzyLocation.bind(uniRuntime)
+  }
+  return undefined
 }
 
 function getPreciseLocationFn(): ((options: {
@@ -78,18 +94,21 @@ function getPreciseLocationFn(): ((options: {
 }
 
 /**
- * Requests a WGS84 location in WeChat Mini Program with automatic fuzzy/precise fallback.
- * - City positioning should set `preferFuzzy: true` to prefer `wx.getFuzzyLocation`.
- * - Precise map picking should set `preferFuzzy: false` to prefer `uni.getLocation`.
+ * Requests a WGS84 location in WeChat Mini Program.
+ * Defaults to the declared `wx.getFuzzyLocation` API (`allowPrecise: false`) so unapproved
+ * `uni.getLocation` is never invoked at runtime or during review.
+ * When `allowPrecise: true` is explicitly passed, `uni.getLocation` can be tried as primary
+ * (`preferFuzzy: false`) or fallback (`preferFuzzy: true`).
  * A permission denial fails immediately without triggering a fallback prompt.
  */
 export function requestMpLocation(
-  options: { preferFuzzy?: boolean; timeoutMs?: number } = {},
+  options: { preferFuzzy?: boolean; allowPrecise?: boolean; timeoutMs?: number } = {},
 ): Promise<MpLocationResult> {
-  const preferFuzzy = options.preferFuzzy ?? false
+  const preferFuzzy = options.preferFuzzy ?? true
+  const allowPrecise = options.allowPrecise ?? false
   const timeoutMs = options.timeoutMs ?? DEFAULT_LOCATION_TIMEOUT_MS
   const fuzzyFn = getFuzzyLocationFn()
-  const preciseFn = getPreciseLocationFn()
+  const preciseFn = allowPrecise ? getPreciseLocationFn() : undefined
 
   const strategies: Array<{
     source: 'fuzzy' | 'precise'
@@ -133,14 +152,27 @@ export function requestMpLocation(
 
   return new Promise((resolve) => {
     let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const startedAt = Date.now()
     const finish = (result: MpLocationResult): void => {
       if (settled) return
       settled = true
-      clearTimeout(timer)
+      if (timer !== undefined) clearTimeout(timer)
       resolve(result)
     }
 
-    const timer = setTimeout(() => finish({ ok: false, reason: 'timeout' }), timeoutMs)
+    const scheduleTimeout = (delayMs: number): void => {
+      if (settled) return
+      timer = setTimeout(() => {
+        if (settled) return
+        if (mpPrivacyPromptState.visible && Date.now() - startedAt < PRIVACY_PROMPT_MAX_WAIT_MS) {
+          scheduleTimeout(delayMs)
+          return
+        }
+        finish({ ok: false, reason: 'timeout' })
+      }, delayMs)
+    }
+    scheduleTimeout(timeoutMs)
 
     const tryAt = (index: number, lastReason: MpLocationFailReason): void => {
       if (settled) return
@@ -162,6 +194,9 @@ export function requestMpLocation(
           },
           (err) => {
             if (settled) return
+            if (typeof console !== 'undefined') {
+              console.warn('[location] mp location failed', strategy.source, err)
+            }
             const reason = classifyLocationError(err)
             if (reason === 'permission_denied') {
               finish({ ok: false, reason })
@@ -170,7 +205,10 @@ export function requestMpLocation(
             tryAt(index + 1, reason)
           },
         )
-      } catch {
+      } catch (error) {
+        if (typeof console !== 'undefined') {
+          console.warn('[location] mp location threw', strategy.source, error)
+        }
         tryAt(index + 1, 'position_unavailable')
       }
     }

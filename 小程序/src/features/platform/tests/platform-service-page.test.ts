@@ -62,8 +62,12 @@ describe('platform service page integration', () => {
       .map((line) => line.trim())
       .filter((line) => line && !line.startsWith('#'))
 
-    expect(productionConfigLines).toEqual(['VITE_PLATFORM_PREVIEW_ENABLED=false'])
+    expect(productionConfigLines).toContain('VITE_PLATFORM_PREVIEW_ENABLED=false')
+    expect(productionConfigLines.some((line) => line.startsWith('VITE_INSPECTION_API_BASE_URL=https://'))).toBe(true)
+    expect(productionConfigLines.some((line) => /^VITE_INSPECTION_DEFAULT_CITY_CODE=\d{6}$/.test(line))).toBe(true)
+    expect(productionConfigLines.some((line) => line.startsWith('VITE_INSPECTION_DEFAULT_CITY_NAME='))).toBe(true)
     expect(gitIgnoreSource).toContain('!apps/mobile/.env.production')
+    expect(gitIgnoreSource).toContain('!小程序/.env.production')
   })
 
   it('keeps search on the real catalog route and gates other channels', () => {

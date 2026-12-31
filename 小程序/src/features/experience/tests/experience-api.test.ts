@@ -7,7 +7,7 @@ const PROJECT_ID = 'b4000000-0000-4000-8000-000000000101'
 
 function apiReturning(body: unknown) {
   const request = vi.fn().mockResolvedValue(body)
-  return { api: createExperienceApi({ request }), request }
+  return { api: createExperienceApi({ request }, () => Date.parse('2026-11-16T00:00:00Z')), request }
 }
 
 const page = (items: unknown[]) => ({ page: 1, size: 20, total: items.length, hasMore: false, items })
@@ -185,5 +185,13 @@ describe('experience api', () => {
     // 1.5.0: the device's product as it sells in the city; a server before 1.5.0 sends none.
     expect(robots.items[0].product).toMatchObject({ saleMode: 'RENT', fromAmountMinor: 38000, sellerCount: 1 })
     expect(robots.items[1].product).toBeNull()
+  })
+  it('keeps only future open sessions with seats bookable', async () => {
+    const base = { startsAt: '2026-11-17T02:00:00Z', endsAt: '2026-11-17T03:00:00Z', status: 'OPEN', seatsLeft: 2, capacity: 2 }
+    const sessions = [{}, { seatsLeft: 0 }, { startsAt: '2026-11-16T00:00:00Z' }, { status: 'FULL' }, { status: 'ENDED' }]
+      .map((change, index) => ({ ...base, sessionId: String(index), ...change }))
+    const { api } = apiReturning({ date: '2026-11-17', sessions })
+    const result = await api.loadSessions({ venueId: VENUE_ID, cityCode: '370500', projectId: PROJECT_ID, date: '2026-11-17' })
+    expect(result.map(s => s.status)).toEqual(['OPEN', 'FULL', 'ENDED', 'FULL', 'ENDED'])
   })
 })

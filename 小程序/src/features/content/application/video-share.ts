@@ -61,7 +61,7 @@ export function visibleVideoShareChannels(platform: SharePlatform): VideoShareCh
 export const SHARE_APP_NAME = APP_NAME
 
 /**
- * 分享出去的那段话：“【百工智汇】标题 ¥口令¥ 复制这段话打开百工智汇 App 查看”，有公网地址时再带上链接，
+ * 分享出去的那段话：“【汇智地空】标题 ¥口令¥ 复制这段话打开汇智地空 App 查看”，有公网地址时再带上链接，
  * 没装 App 的人点链接在网页里看。
  */
 export function buildVideoShareText(title: string, code: string, link: string | null): string {

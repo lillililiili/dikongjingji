@@ -124,7 +124,43 @@ describe('trade api', () => {
       data: { channel: 'WECHAT_APP' },
       headers: { Authorization: 'Bearer token', 'Idempotency-Key': 'k-pay' },
     })
-    expect(launched).toEqual({ paymentId: 'p-1', expiresAt: '2026-11-18T02:29:45Z', appCall })
+    expect(launched).toEqual({ paymentId: 'p-1', expiresAt: '2026-11-18T02:29:45Z', channel: 'WECHAT_APP', appCall })
+  })
+
+  it('launches a WeChat Mini Program JSAPI payment and accepts either package or packageValue', async () => {
+    const { request, api } = recorder({
+      paymentId: 'p-2',
+      channel: 'WECHAT_JSAPI',
+      expiresAt: '2026-11-18T02:29:45Z',
+      jsapiCall: {
+        timeStamp: '1700000000',
+        nonceStr: 'n2',
+        package: 'prepay_id=wx999',
+        paySign: 'sig-2',
+      },
+    })
+    const launched = await api.launchPayment('token', 'o-1', 'k-jsapi', {
+      channel: 'WECHAT_JSAPI',
+      loginCode: 'wx-code-123',
+    })
+    expect(request.mock.calls[0][0]).toEqual({
+      url: '/api/v1/trade/orders/o-1/payments',
+      method: 'POST',
+      data: { channel: 'WECHAT_JSAPI', loginCode: 'wx-code-123' },
+      headers: { Authorization: 'Bearer token', 'Idempotency-Key': 'k-jsapi' },
+    })
+    expect(launched).toEqual({
+      paymentId: 'p-2',
+      channel: 'WECHAT_JSAPI',
+      expiresAt: '2026-11-18T02:29:45Z',
+      jsapiCall: {
+        timeStamp: '1700000000',
+        nonceStr: 'n2',
+        packageValue: 'prepay_id=wx999',
+        signType: 'RSA',
+        paySign: 'sig-2',
+      },
+    })
   })
 
   it('maps missing optional fields to null and leaves out the full phone number', () => {

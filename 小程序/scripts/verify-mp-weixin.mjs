@@ -10,6 +10,20 @@ const scriptDir = dirname(fileURLToPath(import.meta.url))
 const defaultDistDir = resolve(scriptDir, '..', 'dist', 'build', 'mp-weixin')
 
 const STRICT_COMPONENT_WXSS = [
+  'features/content/presentation/article/ContentArticlePage.wxss',
+  'features/content/presentation/video/ContentVideoPage.wxss',
+  'features/content/presentation/video/VideoCommentSheet.wxss',
+  'features/favorite/presentation/MallComparePage.wxss',
+  'features/mall/presentation/channel/MallChannel.wxss',
+  'features/content/presentation/related/ContentRelatedBlock.wxss',
+  'features/content/presentation/shared/WorkMenu.wxss',
+  'features/content/presentation/shared/PersonalFollow.wxss',
+  'features/circle/CrewPanel.wxss',
+  'features/mall/presentation/channel/MallFilterSheet.wxss',
+  'features/favorite/presentation/ShopComparePicker.wxss',
+  'features/circle/CircleFeed.wxss',
+  'features/circle/CircleCard.wxss',
+  'features/circle/InteractionNotices.wxss',
   'features/content/presentation/discover/ContentDiscoverPage.wxss',
   'features/content/presentation/discover/DiscoverVideoCard.wxss',
   'features/inspection/presentation/platform/mine/PlatformMinePage.wxss',

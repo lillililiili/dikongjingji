@@ -1,3 +1,4 @@
+import { venueSessionStatus } from '../domain/availability'
 import { businessImage, resolveDiscoveryVideoUrl } from '../../../shared/http/business-media'
 import type { PublicApiHttpClient } from '@/shared/http/public-api-request'
 
@@ -181,7 +182,7 @@ function toQueryString(parameters: Record<string, string | number | null>): stri
     .join('&')
 }
 
-export function createExperienceApi(http: PublicApiHttpClient): ExperienceApi {
+export function createExperienceApi(http: PublicApiHttpClient, now: () => number = Date.now): ExperienceApi {
   return {
     async loadExperienceItems(type, page, size) {
       const dto = await http.request<PageDto<ExperienceItemDto>>({
@@ -250,7 +251,8 @@ export function createExperienceApi(http: PublicApiHttpClient): ExperienceApi {
           date: input.date,
         })}`,
       })
-      return dto.sessions.map((session) => ({ ...session }))
+      const timestamp = now()
+      return dto.sessions.map(session => ({ ...session, status: venueSessionStatus(session, timestamp) }))
     },
 
     async loadDevices(input, page, size) {

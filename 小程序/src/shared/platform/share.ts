@@ -16,7 +16,7 @@ export interface MpPageShareMeta {
   imageUrl?: string
 }
 
-const DEFAULT_SHARE_TITLE = '百工智汇'
+const DEFAULT_SHARE_TITLE = '汇智地空'
 const DEFAULT_SHARE_PATH = '/pages/home/index'
 
 const pageShareRegistry = new Map<string, MpPageShareMeta>()

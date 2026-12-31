@@ -3,9 +3,9 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { clearFormDraft, loadFormDraft, saveFormDraft } from '@/shared/platform/form-draft'
 import {
   MP_MEDIA_PERMISSION_DENIED,
-  MP_MEDIA_PRIVACY_DENIED,
   MpMediaError,
   chooseMpImages,
+  formatMpMediaErrorMessage,
 } from '@/shared/platform/media'
 import { openMpSetting, setMpUnloadAlert } from '@/shared/platform/navigation'
 
@@ -31,6 +31,10 @@ const props = defineProps<{
 const emit = defineEmits<{ back: []; submitted: []; mine: []; 'pick-city': [] }>()
 const visibility = ref<ContentVisibility>('PUBLIC')
 const title = ref('')
+const licensed = ref(false)
+const originalAuthor = ref('')
+const sourceUrl = ref('')
+function noLicenseApi() { uni.showToast({ title: '授权转载暂无接口', icon: 'none' }) }
 const body = ref('')
 const cover = ref('')
 const photos = ref<string[]>([])
@@ -46,8 +50,8 @@ const uploaded = new Map<string, string>()
 const KNOWLEDGE_DRAFT_KEY = 'knowledge-publish'
 let knowledgeDraftTimer: ReturnType<typeof setTimeout> | null = null
 
-const restoredKnowledgeDraft = loadFormDraft<{ title?: string; body?: string }>(KNOWLEDGE_DRAFT_KEY)
-if (restoredKnowledgeDraft && (restoredKnowledgeDraft.title?.trim() || restoredKnowledgeDraft.body?.trim())) {
+const restoredKnowledgeDraft = loadFormDraft<{ title?: string; body?: string; licensed?: boolean; originalAuthor?: string; sourceUrl?: string }>(KNOWLEDGE_DRAFT_KEY)
+if (restoredKnowledgeDraft && (restoredKnowledgeDraft.title?.trim() || restoredKnowledgeDraft.body?.trim() || restoredKnowledgeDraft.licensed)) {
   if (typeof uni !== 'undefined' && typeof uni.showModal === 'function') {
     uni.showModal({
       title: '恢复未发布草稿',
@@ -56,6 +60,9 @@ if (restoredKnowledgeDraft && (restoredKnowledgeDraft.title?.trim() || restoredK
       cancelText: '忽略',
       success: (res) => {
         if (res.confirm) {
+          licensed.value = restoredKnowledgeDraft.licensed === true
+          originalAuthor.value = restoredKnowledgeDraft.originalAuthor ?? ''
+          sourceUrl.value = restoredKnowledgeDraft.sourceUrl ?? ''
           if (restoredKnowledgeDraft.title) title.value = restoredKnowledgeDraft.title
           if (restoredKnowledgeDraft.body) body.value = restoredKnowledgeDraft.body
         } else {
@@ -66,18 +73,18 @@ if (restoredKnowledgeDraft && (restoredKnowledgeDraft.title?.trim() || restoredK
   }
 }
 
-watch([title, body], ([t, b]) => {
+watch([title, body, licensed, originalAuthor, sourceUrl], ([t, b, reprint, author, link]) => {
   if (knowledgeDraftTimer) clearTimeout(knowledgeDraftTimer)
-  if (!t.trim() && !b.trim()) return
+  if (!t.trim() && !b.trim() && !reprint) return clearFormDraft(KNOWLEDGE_DRAFT_KEY)
   knowledgeDraftTimer = setTimeout(() => {
-    saveFormDraft(KNOWLEDGE_DRAFT_KEY, { title: t, body: b })
+    saveFormDraft(KNOWLEDGE_DRAFT_KEY, { title: t, body: b, licensed: reprint, originalAuthor: reprint ? author : undefined, sourceUrl: reprint ? link : undefined })
     knowledgeDraftTimer = null
   }, 500)
 })
 
 // #ifdef MP-WEIXIN
 watch(
-  () => Boolean(title.value.trim() || body.value.trim() || cover.value || photos.value.length),
+  () => Boolean(licensed.value || title.value.trim() || body.value.trim() || cover.value || photos.value.length),
   (dirty) => { setMpUnloadAlert(dirty, '内容尚未发布，确定离开吗？') },
 )
 onBeforeUnmount(() => {
@@ -112,15 +119,12 @@ function pick(isCover: boolean) {
       })
       return
     }
-    if (err instanceof MpMediaError && err.code === MP_MEDIA_PRIVACY_DENIED) {
-      failure.value = '请先同意隐私协议后再选择图片'
-      return
-    }
-    failure.value = '无法选择图片，请检查相册或相机权限'
+    failure.value = formatMpMediaErrorMessage(err, '图片')
   })
 }
 
 async function publish() {
+  if (licensed.value) return noLicenseApi()
   if (busy.value) return
   const draft = {
     cityCode: props.cityCode,
@@ -143,6 +147,7 @@ async function publish() {
     }
     progress.value = '发布中…'
     await props.submit({ ...draft, coverUrl: urls[0]!, imageUrls: urls.slice(1) }, props.idempotencyKey, props.accessToken)
+    if (knowledgeDraftTimer) clearTimeout(knowledgeDraftTimer)
     clearFormDraft(KNOWLEDGE_DRAFT_KEY)
     // #ifdef MP-WEIXIN
     setMpUnloadAlert(false)
@@ -190,6 +195,18 @@ async function publish() {
       @pick="pick(false)"
     />
     <template #photos>
+      <view class="source-form">
+        <view class="source-line">内容来源
+          <button class="source-choice" :disabled="busy" :class="{ chosen: !licensed }" @tap="licensed = false">原创</button>
+          <button class="source-choice" :disabled="busy" :class="{ chosen: licensed }" @tap="licensed = true">授权转载</button>
+        </view>
+        <template v-if="licensed">
+          <input v-model="originalAuthor" class="source-field" placeholder="原作者或发布机构" :maxlength="80" />
+          <input v-model="sourceUrl" class="source-field" placeholder="原文链接" :maxlength="1000" />
+          <button class="source-choice" @tap="noLicenseApi">＋ 上传授权证明</button>
+          <text class="source-note">转载仅可编辑草稿，暂不能提交审核。</text>
+        </template>
+      </view>
       <view v-if="photos.length" class="photos">
         <view v-for="(path, index) in photos" :key="path" class="photo">
           <image :src="path" mode="aspectFill" lazy-load />
@@ -223,4 +240,10 @@ async function publish() {
 .photo button[disabled] { background: transparent; }
 .photo button::after { border: none; }
 .photo button :deep(.line-icon) { padding: 4px; background: rgba(20, 20, 24, .68); border-bottom-left-radius: 10px; }
+.source-form { margin:14px 0; font-size:14px }
+.source-line { display:flex; align-items:center; gap:10px }
+.source-form .source-choice { margin:0; padding:0 12px; font-size:14px; line-height:36px; border-radius:18px; background:#f5f6f8; color:#525862 }
+.source-form .chosen { background:#fff0e5; color:#b04300 }
+.source-field { background:#f5f6f8; border-radius:10px; padding:10px; margin:10px 0 }
+.source-note { display:block; color:#757a80; margin-top:8px; font-size:12px }
 </style>

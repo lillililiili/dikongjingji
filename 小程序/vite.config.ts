@@ -5,6 +5,7 @@ import { resolve, sep } from 'node:path'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import uni from '@dcloudio/vite-plugin-uni'
 import { autoImagePlugin } from './scripts/auto-image'
+import { circlePreview } from './scripts/circle-preview.mjs'
 
 import customerManifest from './src/manifest.json'
 import { releaseDefines } from './src/app-shell/release/feature-flags'
@@ -21,7 +22,21 @@ function releaseFlags(): Plugin {
     name: 'low-altitude:release-flags',
     config(config, { mode }) {
       const envDir = config.envDir ?? config.root ?? '.'
-      return { define: releaseDefines(loadEnv(mode, envDir, 'VITE_')) }
+      const env = loadEnv(mode, envDir, 'VITE_')
+      if (process.env.UNI_PLATFORM === 'mp-weixin' && mode === 'production') {
+        const apiBaseUrl = env.VITE_INSPECTION_API_BASE_URL?.trim() ?? ''
+        const defaultCityCode = env.VITE_INSPECTION_DEFAULT_CITY_CODE?.trim() ?? ''
+        const defaultCityName = env.VITE_INSPECTION_DEFAULT_CITY_NAME?.trim() ?? ''
+        if (!/^https:\/\/[^/?#\s]+$/i.test(apiBaseUrl) || /(?:example\.com|localhost|127\.0\.0\.1)/i.test(apiBaseUrl)) {
+          throw new Error('生产微信小程序必须配置可公网访问的 VITE_INSPECTION_API_BASE_URL')
+        }
+        if (!/^\d{6}$/.test(defaultCityCode) || !defaultCityName) {
+          throw new Error('生产微信小程序必须配置 VITE_INSPECTION_DEFAULT_CITY_CODE 和 VITE_INSPECTION_DEFAULT_CITY_NAME')
+        }
+      }
+      const samples = env.VITE_PLATFORM_PREVIEW_ENABLED === 'true' && process.env.UNI_PLATFORM === 'mp-weixin'
+        ? circlePreview(resolve('../临时文件夹/小程序端修改/新版本UI.html')) : []
+      return { define: { ...releaseDefines(env), __CIRCLE_PREVIEW_ROWS__: JSON.stringify(samples) } }
     },
   }
 }

@@ -81,7 +81,8 @@ function mountBookingPage(loadServiceSnapshot: LoadServiceSnapshot): {
     },
     '@/shared/photo/photo-viewer': { openPhotoViewer: () => undefined },
     '@/shared/platform/file': { pickMpPdfDocuments: async () => [] },
-    '@/shared/platform/navigation': { setMpUnloadAlert: () => false },
+    '@/shared/platform/media': { MP_MEDIA_PERMISSION_DENIED: 'MP_MEDIA_PERMISSION_DENIED', classifyMpMediaError: (err: unknown) => err, formatMpMediaErrorMessage: () => '' },
+    '@/shared/platform/navigation': { openMpSetting: () => false, setMpUnloadAlert: () => false },
     pinia: { storeToRefs },
     '@dcloudio/uni-app': {
       onLoad: (handler: (query: BookingRouteQuery) => void) => {

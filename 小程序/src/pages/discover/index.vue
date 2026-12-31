@@ -90,11 +90,11 @@ onReachBottom(() => {
 
 // #ifdef MP-WEIXIN
 onShareAppMessage(() => buildMpShareAppMessage({
-  title: '百工智汇 · 发现精选内容',
+  title: '汇智地空 · 发现精选内容',
   path: '/pages/discover/index',
 }))
 onShareTimeline(() => buildMpShareTimeline({
-  title: '百工智汇 · 发现精选内容',
+  title: '汇智地空 · 发现精选内容',
 }))
 // #endif
 const { scrolling, noteScroll } = useMessageScroll()

@@ -29,7 +29,12 @@ import BookingCityPlaces from '../components/BookingCityPlaces.vue'
 import InspectionTimePickerSheet from '../components/InspectionTimePickerSheet.vue'
 
 import { pickMpPdfDocuments } from '@/shared/platform/file'
-import { setMpUnloadAlert } from '@/shared/platform/navigation'
+import {
+  MP_MEDIA_PERMISSION_DENIED,
+  classifyMpMediaError,
+  formatMpMediaErrorMessage,
+} from '@/shared/platform/media'
+import { openMpSetting, setMpUnloadAlert } from '@/shared/platform/navigation'
 // #ifdef APP-PLUS
 // @ts-ignore The UTS module resolves its native implementation for each App platform.
 import { pickInspectionPdfDocuments, releaseInspectionPdfDocuments } from '@/uni_modules/inspection-document-picker'
@@ -335,6 +340,22 @@ function chooseImages(): void {
       } catch (error) {
         showImagePickerError(error)
       }
+    },
+    fail: (err) => {
+      if (/cancel/i.test(err?.errMsg ?? '')) return
+      const classified = classifyMpMediaError(err, '选择图片失败')
+      if (classified.code === MP_MEDIA_PERMISSION_DENIED) {
+        uni.showModal({
+          title: '需要相册或相机权限',
+          content: '请在设置中开启权限后再选择图片',
+          confirmText: '去设置',
+          success: (res) => {
+            if (res.confirm) openMpSetting()
+          },
+        })
+        return
+      }
+      showImagePickerError(new Error(formatMpMediaErrorMessage(classified, '图片')))
     },
   })
 }

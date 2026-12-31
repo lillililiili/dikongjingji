@@ -178,6 +178,10 @@ async function countProducts(draft: MallFilters): Promise<number> {
   return (await mallApi.loadProducts({ ...currentQuery.value, filters: draft }, 1, 1)).total
 }
 
+function goShop() {
+  uni.switchTab({ url: '/pages/shop/index' })
+}
+
 function selectCategory(category: MallCategory | null): void {
   if (selectedCategory.value === category) return
   selectedCategory.value = category
@@ -276,6 +280,12 @@ defineExpose({
       </view>
     </scroll-view>
 
+    <view v-if="showsCourses" class="mall-channel__course-heading">
+      <text>在线课程</text>
+      <button class="mall-channel__button mall-channel__shop" data-testid="course-to-products" @tap="selectCategory(null)">
+        切换到商品 <LineIcon name="swap" :size="15" />
+      </button>
+    </view>
     <CourseChannelList
       v-if="showsCourses"
       ref="courseList"
@@ -287,6 +297,9 @@ defineExpose({
 
     <template v-else>
     <view class="mall-channel__sorts">
+      <button class="mall-channel__button mall-channel__shop" data-testid="mall-channel-shop" @tap="goShop">
+        商城首页 <LineIcon name="forward" :size="13" />
+      </button>
       <button class="mall-channel__button"
         :class="['mall-channel__sort', { 'mall-channel__sort--active': sort === 'DEFAULT' }]"
         data-testid="mall-sort-default"
@@ -936,4 +949,6 @@ defineExpose({
   color: #ba470b;
   font-size: 13px;
 }
+.mall-channel__course-heading { display: flex; align-items: center; justify-content: space-between; font-size: 18px; font-weight: 700; padding: 8px 0; }
+.mall-channel__shop { display: flex; gap: 2px; align-items: center; font-size: 13px; color: #24272e; font-weight: 550; min-height: 40px; }
 </style>

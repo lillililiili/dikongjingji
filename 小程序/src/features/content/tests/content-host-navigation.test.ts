@@ -287,6 +287,7 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
       '@/shared/platform/share': { setMpPageShare: () => undefined, clearMpPageShare: () => undefined },
       '@/shared/platform/browse-history': { recordBrowseHistory: () => undefined },
       '@/shared/platform/video-prefs': {
+        readDismissedDiscoverIds: () => [],
         checkMpCellularVideoNotice: async () => ({ isCellular: false, networkType: 'wifi' }),
         readVideoPlaybackPosition: () => 0,
         saveVideoPlaybackPosition: () => undefined,
@@ -297,6 +298,9 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
       '../../data/content-linked-apis': { contentLinkedApis: {} },
       '../../navigation/content-routes': contentRoutes,
       '../shared/AuthorAvatar.vue': {},
+      './DetailComments.vue': { default: {} },
+      '../shared/PersonalFollow.vue': { default: {} },
+        '../shared/WorkMenu.vue': { default: {} },
       './VideoShareSheet.vue': {},
     }
 
@@ -745,6 +749,7 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
       '@/shared/platform/share': { setMpPageShare: () => undefined, clearMpPageShare: () => undefined },
       '@/shared/platform/browse-history': { recordBrowseHistory: () => undefined },
       '@/shared/platform/video-prefs': {
+        readDismissedDiscoverIds: () => [],
         checkMpCellularVideoNotice: async () => ({ isCellular: false, networkType: 'wifi' }),
         readVideoPlaybackPosition: () => 0,
         saveVideoPlaybackPosition: () => undefined,
@@ -755,7 +760,10 @@ describe('content and merchant bidirectional stack navigation (2A)', () => {
       '../../data/content-linked-apis': { contentLinkedApis: {} },
       '../../navigation/content-routes': contentRoutes,
       '../shared/AuthorAvatar.vue': {},
+      '../shared/PersonalFollow.vue': { default: {} },
+        '../shared/WorkMenu.vue': { default: {} },
       './KnowledgeEngagement.vue': {},
+      '../../application/article-further': { furtherArticles: async () => [] },
     }
     let exposed: { refresh?: () => Promise<void> } = {}
     const detailMod: { exports: { default?: { setup?: (props: unknown, ctx: unknown) => Record<string, unknown> } } } = { exports: {} }

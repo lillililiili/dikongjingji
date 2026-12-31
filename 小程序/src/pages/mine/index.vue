@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onHide, onShow } from '@dcloudio/uni-app'
+import { preview as circlePreview } from '@/features/circle/preview'
 import { ref } from 'vue'
 import BrowseHistorySheet from '@/shared/ui/BrowseHistorySheet.vue'
 
@@ -383,6 +384,10 @@ function openLogin(): void {
 }
 
 function openLink(code: string): void {
+  if (code === 'PARTNERS' && circlePreview) {
+    uni.navigateTo({ url: '/pages/partners/index' })
+    return
+  }
   if (!signedIn() && !GUEST_LINKS.has(code)) {
     openLogin()
     return

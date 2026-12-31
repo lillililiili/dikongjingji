@@ -1,0 +1,27 @@
+.fc { min-height: 100vh; background: #f4f6f7; color: #1c292d; font-size: 14px; line-height: 1.6; padding-bottom: calc(40px + env(safe-area-inset-bottom)); box-sizing: border-box; overflow-wrap: anywhere; }
+.fc-note { color: #637379; font-size: 12px; }
+.fc-preview { text-align: center; font-size: 12px; padding: 7px 10px; background: #e6f4f0; color: #19665e; }
+.fc-card { padding: 16px; background: white; margin-bottom: 8px; }
+.fc-panel { background: white; padding: 16px; margin: 12px; border-radius: 16px; }
+.fc-row, .fc-person, .fc-actions, .fc-btn { display: flex; align-items: center; gap: 9px; }
+.fc-row { justify-content: space-between; }
+.fc-actions { flex-wrap: wrap; margin-top: 12px; }
+.fc-grow { flex: 1; min-width: 0; }
+.fc-avatar { flex: none; width: 38px; line-height: 38px; text-align: center; color: white; background: linear-gradient(140deg,#2a958c,#064747); border-radius: 50%; font-size: 17px; font-weight: 650; }
+.fc-name { font-weight: 650; }
+.fc-title { font-size: 18px; line-height: 1.45; font-weight: 700; margin: 12px 0 6px; }
+.fc-body { color: #445158; white-space: pre-wrap; }
+.fc-cover { display: block; width: 100%; height: 168px; border-radius: 12px; margin-top: 12px; background: #eef4f3; }
+.fc-btn { padding: 0 10px; margin: 0; background: transparent; font: inherit; font-size: 14px; line-height: 1.45; color: #465359; justify-content: center; min-height: 36px; border-radius: 22px; }
+.fc-btn::after { border: none; }
+.fc-kind { display: inline-block; background: #e8f6f3; color: #12675d; border-radius: 6px; padding: 3px 8px; font-size: 12px; }
+.fc-on { color: #08776e; font-weight: 650; }
+.fc-primary { background: #0a7169; color: white; font-weight: 600; padding: 0 16px; }
+.fc-outline { color: #12675d; background: #eef7f6; }
+.fc-wide { width: 100%; min-height: 45px; margin-top: 18px; }
+.fc-input, .fc-area { background: #f4f6f7; padding: 11px 12px; margin: 8px 0 15px; border-radius: 10px; width: 100%; height: 46px; box-sizing: border-box; font-size: 15px; }
+.fc-area { height: 128px; }
+.fc-empty { padding: 44px 18px; text-align: center; color: #788388; }
+.fc-bottom { position: fixed; z-index: 3; left: 0; right: 0; bottom: 0; background: white; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid #edf0f2; }
+.fc-bottom .fc-input { margin: 0; height: 40px; }
+.fc-spaced { padding-bottom: calc(94px + env(safe-area-inset-bottom)); }

@@ -3,10 +3,10 @@ import { onHide, onShow } from '@dcloudio/uni-app'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import {
   MP_MEDIA_PERMISSION_DENIED,
-  MP_MEDIA_PRIVACY_DENIED,
   MpMediaError,
   chooseMpImages,
   chooseMpVideo,
+  formatMpMediaErrorMessage,
 } from '@/shared/platform/media'
 import { openMpSetting, setMpUnloadAlert } from '@/shared/platform/navigation'
 
@@ -98,7 +98,7 @@ const uploading = computed(() => busy.value === 'video' || busy.value === 'cover
 const busyText = computed(() => {
   if (busy.value === 'process') return '正在处理视频…'
   if (busy.value === 'save') return '正在保存视频…'
-  if (!uploading.value) return '发布中…'
+  if (!uploading.value) return '正在提交审核…'
   const file = busy.value === 'video' ? '视频' : '封面'
   return progress.value === 100 ? file + '已上传 100%，正在保存…' : '正在上传' + file + ' ' + progress.value + '%'
 })
@@ -210,9 +210,6 @@ function toast(message: string): void {
 }
 
 function handleMediaError(err: unknown, mediaLabel: '视频' | '图片'): void {
-  if (typeof console !== 'undefined') {
-    console.warn('[publish] pick media failed', mediaLabel, err)
-  }
   if (err instanceof MpMediaError && err.code === MP_MEDIA_PERMISSION_DENIED) {
     uni.showModal({
       title: `需要相册或相机权限`,
@@ -224,11 +221,7 @@ function handleMediaError(err: unknown, mediaLabel: '视频' | '图片'): void {
     })
     return
   }
-  if (err instanceof MpMediaError && err.code === MP_MEDIA_PRIVACY_DENIED) {
-    toast(`请先同意隐私协议后再选择${mediaLabel}`)
-    return
-  }
-  toast(`无法读取${mediaLabel}，请检查相册权限或更换${mediaLabel}`)
+  toast(formatMpMediaErrorMessage(err, mediaLabel))
 }
 
 function pickVideo(): void {

@@ -24,6 +24,15 @@ import {
   toRentalInquiryInput,
 } from '../application/rental-form'
 import { NOW } from './rental-fixtures'
+import { RENTAL_MAX_DAYS, RENTAL_MAX_QUANTITY } from '../domain/rental'
+
+it('rejects out-of-range rental requests even if the steppers were bypassed', () => {
+  const draft = { ...createRentalInquiryDraft(NOW), addressId: 'home' }
+  for (const days of [0, 1.5, RENTAL_MAX_DAYS + 1]) expect(rentalDraftProblem({ ...draft, days }, NOW)).toBe('请检查租期')
+  for (const quantity of [0, 1.5, RENTAL_MAX_QUANTITY + 1]) expect(rentalDraftProblem({ ...draft, quantity }, NOW)).toBe('请检查台数')
+  expect(rentalDraftProblem({ ...draft, days: RENTAL_MAX_DAYS, quantity: RENTAL_MAX_QUANTITY }, NOW)).toBeNull()
+})
+
 
 const offer = { merchantName: '示例机器人商家', fulfilledFrom: '示例机器人商家 东营仓', amountMinor: 38_000, unit: 'DAY' as const }
 

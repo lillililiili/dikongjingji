@@ -38,13 +38,13 @@ describe('video share (淘宝式分享, contract 1.5.0)', () => {
 
   it('writes the code between ¥ signs and adds the link only when it is a web address', () => {
     expect(buildVideoShareText(' 3 分钟看懂编程机器人 ', 'Rcqifk2P', 'https://m.example.com/#/pages/content/video?videoId=1'))
-      .toBe('【百工智汇】3 分钟看懂编程机器人 ¥Rcqifk2P¥ 复制这段话打开百工智汇 App 查看 https://m.example.com/#/pages/content/video?videoId=1')
+      .toBe('【汇智地空】3 分钟看懂编程机器人 ¥Rcqifk2P¥ 复制这段话打开汇智地空 App 查看 https://m.example.com/#/pages/content/video?videoId=1')
     expect(buildVideoShareText('视频', 'Rcqifk2P', '/pages/content/video?videoId=1'))
-      .toBe('【百工智汇】视频 ¥Rcqifk2P¥ 复制这段话打开百工智汇 App 查看')
+      .toBe('【汇智地空】视频 ¥Rcqifk2P¥ 复制这段话打开汇智地空 App 查看')
   })
 
   it('only sends codes from our shares or a standalone yen-wrapped code, never arbitrary text or links', () => {
-    expect(extractShareCode('【百工智汇】标题 ¥Rcqifk2P¥ 复制这段话')).toBe('Rcqifk2P')
+    expect(extractShareCode('【汇智地空】标题 ¥Rcqifk2P¥ 复制这段话')).toBe('Rcqifk2P')
     expect(extractShareCode('  ￥Ab3dE9xK￥  ')).toBe('Ab3dE9xK')
     expect(extractShareCode(buildVideoShareText('标题含¥Fake1234¥', 'Rcqifk2P', null))).toBe('Rcqifk2P')
     expect(extractShareCode('其他应用的分享 ￥Ab3dE9xK￥')).toBeNull()

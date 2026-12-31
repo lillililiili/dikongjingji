@@ -54,6 +54,13 @@ export async function startPayment(options: {
     if (failure?.status === 409 || failure?.status === 404) return { kind: 'ORDER_CHANGED' }
     return { kind: 'FAILED', message: failure?.message || '发起支付失败，请重试' }
   }
-  const outcome = await options.launcher.launchWechatApp(launched.appCall)
-  return { kind: 'TO_RESULT', outcome }
+  if (launched.jsapiCall && options.launcher.launchWechatJsapi) {
+    const outcome = await options.launcher.launchWechatJsapi(launched.jsapiCall)
+    return { kind: 'TO_RESULT', outcome }
+  }
+  if (launched.appCall) {
+    const outcome = await options.launcher.launchWechatApp(launched.appCall)
+    return { kind: 'TO_RESULT', outcome }
+  }
+  return { kind: 'TO_RESULT', outcome: 'UNSUPPORTED' }
 }

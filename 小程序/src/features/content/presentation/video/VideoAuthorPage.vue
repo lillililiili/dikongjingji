@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PersonalFollow from '../shared/PersonalFollow.vue'
 import { computed, onMounted, ref } from 'vue'
 
 import { ApiRequestError } from '@/shared/http/public-api-request'
@@ -14,6 +15,8 @@ const works = ref<ContentArticleCard[]>([])
 const author = computed(() => works.value[0]?.author)
 const total = ref(0)
 const more = ref(true)
+const tab = ref<'全部作品' | '视频'>('全部作品')
+function noArticles() { uni.showToast({ title: '作者资讯暂无接口', icon: 'none' }) }
 const state = ref<'loading' | 'ready' | 'missing' | 'error'>('loading')
 let page = 0
 let revision = 0
@@ -59,6 +62,12 @@ defineExpose({ load })
         <text v-if="author.bio" class="author__bio" data-testid="video-author-bio">{{ author.bio }}</text>
         <text class="author__count">同城公开作品 · {{ total }} 条视频</text>
       </view>
+      <PersonalFollow v-if="author.kind === 'USER'" />
+    </view>
+    <view v-if="author" class="author-tabs">
+      <button class="author-tab" :class="{ selected: tab === '全部作品' }" @tap="tab = '全部作品'">全部作品</button>
+      <button class="author-tab" :class="{ selected: tab === '视频' }" @tap="tab = '视频'">视频</button>
+      <button class="author-tab" @tap="noArticles">资讯</button>
     </view>
     <view v-if="works.length" class="author__grid">
       <view v-for="work in works" :key="work.articleId" :data-testid="`video-author-work-${work.articleId}`">
@@ -124,4 +133,8 @@ defineExpose({ load })
   background: #fff0e3;
 }
 .author__status button::after { border: 0; }
+.author-tabs { display:flex; align-items:center; padding:6px 12px; gap:16px }
+.author-tab { font-size:15px; padding:0 6px; margin:0; color:#707883; background:transparent; line-height:42px }
+.author-tab::after { border:0 }
+.author-tabs .selected { font-weight:700; color:#222; border-bottom:3px solid #ff6a00 }
 </style>

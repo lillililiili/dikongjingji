@@ -171,6 +171,8 @@ export interface TradeOrderPage {
   total: number
 }
 
+export type TradePaymentChannel = 'WECHAT_APP' | 'WECHAT_JSAPI'
+
 // What the WeChat OpenSDK needs to open the payment sheet, signed by the server.
 export interface WechatAppCall {
   appId: string
@@ -182,10 +184,26 @@ export interface WechatAppCall {
   sign: string
 }
 
+// What WeChat Mini Program `wx.requestPayment` / `uni.requestPayment` needs for JSAPI Pay.
+export interface WechatJsapiCall {
+  timeStamp: string
+  nonceStr: string
+  packageValue: string
+  signType: 'RSA' | 'MD5' | 'HMAC-SHA256'
+  paySign: string
+}
+
+export interface LaunchPaymentOptions {
+  channel?: TradePaymentChannel
+  loginCode?: string
+}
+
 export interface PaymentLaunch {
   paymentId: string
   expiresAt: string
-  appCall: WechatAppCall
+  channel?: TradePaymentChannel
+  appCall?: WechatAppCall | null
+  jsapiCall?: WechatJsapiCall | null
 }
 
 export interface SubmitOrderInput {

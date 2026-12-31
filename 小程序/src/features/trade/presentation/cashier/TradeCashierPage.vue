@@ -36,12 +36,13 @@ import { isUnauthorizedFailure, readTradeFailure, startPayment } from '../../app
 import { createTradeKey } from '../../application/trade-keys'
 import { tradeApi } from '../../data/trade-api-client'
 import { requestSimulatedPayment } from '../../data/trade-api'
-import { wechatPaymentLauncher } from '../../data/wechat-payment-launcher'
+import { getLastWechatPaymentError, wechatPaymentLauncher } from '../../data/wechat-payment-launcher'
 import { hasBeenPaid, type TradeOrder } from '../../domain/trade-order'
 import TradePageHeader from '../shared/TradePageHeader.vue'
 import { confirmDialog, copyText, wait } from '../shared/trade-presentation'
 import LineIcon from '@/shared/ui/LineIcon.vue'
 import { publicRequest } from '@/shared/http/public-api-request'
+import { obtainWechatLoginCode } from '@/shared/platform/wechat-auth'
 
 const paymentMethodNote = SIMULATED_PAYMENT_ENABLED ? SIMULATED_PAYMENT_NOTE : '目前只支持这一种支付方式'
 
@@ -157,9 +158,29 @@ async function load(): Promise<void> {
 async function pay(): Promise<void> {
   const token = props.accessToken
   if (!token || !order.value || paying.value) return
+  const activeToken: string = token
   paying.value = true
+  let mpLoginCode: string | undefined
+  // #ifdef MP-WEIXIN
+  if (!SIMULATED_PAYMENT_ENABLED) {
+    try {
+      mpLoginCode = await obtainWechatLoginCode()
+    } catch {
+      paying.value = false
+      uni.showToast({ title: '微信登录状态获取失败，请重试', icon: 'none' })
+      return
+    }
+  }
+  // #endif
   const result = await startPayment({
-    launch: (key) => tradeApi.launchPayment(token, props.orderId, key),
+    launch: (key) => {
+      // #ifdef MP-WEIXIN
+      return tradeApi.launchPayment(activeToken, props.orderId, key, { channel: 'WECHAT_JSAPI', loginCode: mpLoginCode })
+      // #endif
+      // #ifndef MP-WEIXIN
+      return tradeApi.launchPayment(activeToken, props.orderId, key)
+      // #endif
+    },
     launcher: SIMULATED_PAYMENT_ENABLED
       ? createSimulatedPaymentLauncher({
           amountText: amountText.value,
@@ -169,8 +190,28 @@ async function pay(): Promise<void> {
       : wechatPaymentLauncher,
   })
   if (result.kind === 'TO_RESULT') {
+    if (result.outcome === 'CANCELLED') {
+      paying.value = false
+      uni.showToast({ title: '已取消支付', icon: 'none' })
+      return
+    }
+    if (result.outcome === 'FAILED') {
+      paying.value = false
+      const detail = getLastWechatPaymentError()
+      uni.showModal({
+        title: '调起微信支付失败',
+        content: detail || '微信支付调起失败，请稍后重试',
+        showCancel: false,
+      })
+      return
+    }
     if (result.outcome === 'UNSUPPORTED') {
+      // #ifdef MP-WEIXIN
+      uni.showToast({ title: '微信支付暂未开通，请稍后再试', icon: 'none', duration: UNSUPPORTED_NOTICE_MS })
+      // #endif
+      // #ifndef MP-WEIXIN
       uni.showToast({ title: '请在 App 中完成微信支付', icon: 'none', duration: UNSUPPORTED_NOTICE_MS })
+      // #endif
       await wait(UNSUPPORTED_NOTICE_MS)
     }
     emit('result')

@@ -13,9 +13,6 @@ import {
   type ContentCommentReportReason,
 } from '../../domain/content'
 
-// The comment panel of the stream (board VideoFeed): how many, newest first, the author's replies
-// marked 作者, 举报 on others' comments, and the input. The board's per-comment likes are not in this
-// step; nothing here counts views.
 const props = defineProps<{ state: CommentSheetState; count: number; initialDraft?: string }>()
 const emit = defineEmits<{
   close: []
@@ -27,8 +24,23 @@ const emit = defineEmits<{
 
 const draft = ref(props.initialDraft ?? '')
 const composerKey = ref(0)
+const replying = ref<ContentComment | null>(null)
+const focusInput = ref(false)
+
+function replyTo(comment: ContentComment) {
+  if (props.state.sending) return
+  replying.value = comment
+  focusInput.value = true
+  uni.showToast({ title: '回复与提及暂无接口', icon: 'none' })
+}
+
+function likeComment() {
+  uni.showToast({ title: '评论点赞暂无接口', icon: 'none' })
+}
 let staleDraft: { value: string; until: number } | null = null
 watch(() => props.state.videoId, () => {
+  replying.value = null
+  focusInput.value = false
   draft.value = props.initialDraft ?? ''
   staleDraft = null
 })
@@ -64,6 +76,10 @@ function onFocus(): void {
 }
 
 function send(): void {
+  if (replying.value) {
+    uni.showToast({ title: '回复与提及暂无接口', icon: 'none' })
+    return
+  }
   const raw = draft.value
   const text = sendableComment(raw)
   if (!text) {
@@ -92,25 +108,25 @@ function report(comment: ContentComment): void {
 
 <template>
   <view class="comments" @touchstart.stop @touchend.stop>
-    <button class="comments__scrim" aria-label="关闭评论" data-testid="video-comments-scrim" @click="emit('close')" />
+    <button class="comments__scrim comments__reset" aria-label="关闭评论" data-testid="video-comments-scrim" @click="emit('close')" />
     <view class="comments__panel" role="dialog" aria-label="评论" data-testid="video-comments" :data-state="state.status">
       <view class="comments__head">
         <text class="comments__count" data-testid="video-comments-count">{{ formatVideoCount(total) }} 条评论</text>
-        <button class="comments__close" aria-label="关闭" data-testid="video-comments-close" @click="emit('close')">×</button>
+        <button class="comments__close comments__reset" aria-label="关闭" data-testid="video-comments-close" @click="emit('close')">×</button>
       </view>
 
       <scroll-view class="comments__list" scroll-y @scrolltolower="emit('more')">
         <view v-if="state.status === 'loading'" class="comments__state">正在加载…</view>
         <view v-else-if="state.status === 'error'" class="comments__state">
           <text>评论加载失败</text>
-          <button class="comments__retry" data-testid="video-comments-retry" @click="emit('retry')">重新加载</button>
+          <button class="comments__retry comments__reset" data-testid="video-comments-retry" @click="emit('retry')">重新加载</button>
         </view>
         <view v-else-if="!state.items.length" class="comments__state" data-testid="video-comments-empty">还没有评论，来说第一句</view>
         <template v-else>
           <view
             v-for="(comment, index) in state.items"
             :key="comment.commentId"
-            class="comments__item"
+            class="comments__item" :class="{ 'comments__item--first': index === 0 }"
             :data-testid="`video-comment-${comment.commentId}`"
           >
             <text class="comments__avatar" :style="{ background: avatarColor(comment, index) }" aria-hidden="true">
@@ -122,11 +138,17 @@ function report(comment: ContentComment): void {
                 <text v-if="comment.byAuthor" class="comments__author" data-testid="video-comment-author">作者</text>
               </view>
               <text class="comments__text">{{ comment.text }}</text>
-              <text class="comments__when">{{ formatCommentTime(comment.createdAt) }}</text>
+              <view class="comment-actions">
+                <text class="comments__when">{{ formatCommentTime(comment.createdAt) }}</text>
+                <button class="comment-reply comments__reset" :aria-label="'回复' + comment.authorName" @tap="replyTo(comment)">回复</button>
+                <button class="like-action comments__reset" aria-label="赞评论" @tap="likeComment">
+                  <LineIcon name="heart" color="#737e8c" :size="15" />赞
+                </button>
+              </view>
             </view>
             <button
               v-if="!comment.mine"
-              class="comments__report"
+              class="comments__report comments__reset"
               :data-testid="`video-comment-report-${comment.commentId}`"
               aria-label="举报这条评论"
               @click="report(comment)"
@@ -135,28 +157,32 @@ function report(comment: ContentComment): void {
             </button>
           </view>
           <view v-if="state.loadingMore" class="comments__state">正在加载…</view>
-          <button v-else-if="state.hasMore" class="comments__more" data-testid="video-comments-more" @click="emit('more')">查看更多评论</button>
+          <button v-else-if="state.hasMore" class="comments__more comments__reset" data-testid="video-comments-more" @click="emit('more')">查看更多评论</button>
         </template>
       </scroll-view>
 
       <text v-if="state.sendError" class="comments__error" role="alert" data-testid="video-comment-error">{{ state.sendError }}</text>
       <text v-else-if="tooLong" class="comments__error" role="alert">评论最多 {{ CONTENT_COMMENT_LIMIT }} 字</text>
+      <button v-if="replying" class="replying comments__reset" aria-label="取消回复" @tap="replying = null">
+        <text>回复 <text class="mention">@{{ replying.authorName }}</text></text><text>×</text>
+      </button>
       <view class="comments__input-row">
         <textarea
           :key="composerKey"
           class="comments__input"
           data-testid="video-comment-input"
           :value="draft"
-          placeholder="说点什么…"
+          :focus="focusInput"
+          :placeholder="replying ? '回复 @' + replying.authorName : '说点什么…'"
           aria-label="写评论"
           auto-height
           :maxlength="-1"
           @focus="onFocus"
           @input="onInput"
-          @blur="onInput"
+          @blur="onInput($event); focusInput = false"
         />
         <button
-          class="comments__send"
+          class="comments__send comments__reset"
           data-testid="video-comment-send"
           :disabled="!canSend"
           :style="{ background: canSend ? '#ff6a00' : '#c9d3e1' }"
@@ -172,7 +198,7 @@ function report(comment: ContentComment): void {
 
 <style scoped>
 /* Sizes and colours follow the board VideoFeed's comment panel (390 wide). */
-button {
+.comments__reset {
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -185,7 +211,7 @@ button {
   text-align: left;
 }
 
-button::after {
+.comments__reset::after {
   border: 0;
 }
 
@@ -246,7 +272,7 @@ button::after {
   padding: 7px 16px;
 }
 
-.comments__item:first-child {
+.comments__item--first {
   padding-top: 14px;
 }
 
@@ -353,7 +379,7 @@ button::after {
   line-height: 17px;
 }
 
-.comments__send[disabled] {
+.comments__send {
   color: #ffffff;
 }
 
@@ -393,4 +419,9 @@ button::after {
   font-size: 14px;
   font-weight: 500;
 }
+.comment-actions, .like-action, .replying { display: flex; align-items: center; gap: 6px; }
+.comment-actions { flex-wrap: wrap; }
+.like-action, .comment-reply { color: #657085; font-size: 12px; padding: 0 5px; min-height: 32px; }
+.replying { justify-content: space-between; margin: 6px 16px; font-size: 13px; color: #a74600; padding: 7px 12px; border-radius: 10px; background: #fff4ea; }
+.mention { color: #686e78; overflow-wrap: anywhere; }
 </style>

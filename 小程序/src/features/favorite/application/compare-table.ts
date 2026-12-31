@@ -97,6 +97,9 @@ export function buildCompareTable(products: readonly MallProductDetail[]): Compa
   if (from.some((value) => value !== COMPARE_MISSING)) rows.push(row('fulfilledFrom', '发货地', from))
   // Every seller issues its own invoice (R5 #11): the same words for all, as on the board.
   rows.push(row('invoice', '发票', products.map(() => '由销售方开具')))
+  if (products.some(p => p.sellingPoints?.length)) {
+    rows.push(row('spec:sellingPoints', '核心卖点', products.map(p => p.sellingPoints?.join('、') || COMPARE_MISSING)))
+  }
   return { columns, rows }
 }
 

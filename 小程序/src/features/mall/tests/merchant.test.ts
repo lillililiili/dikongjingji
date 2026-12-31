@@ -137,7 +137,7 @@ describe('merchant page view (board Merchant, merchant frame)', () => {
     expect(merchantActivityWhen(openDay)).toBe('11/14 10:00')
     expect(merchantActivityPrice(openDay)).toEqual({ text: '免费', free: true })
     expect(merchantContentTags(page().contents[0])).toEqual(['视频', '广告', '示例'])
-    expect(merchantContentTags(page().contents[1])).toEqual(['知识'])
+    expect(merchantContentTags(page().contents[1])).toEqual(['资讯'])
   })
 })
 

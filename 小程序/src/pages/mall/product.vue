@@ -26,12 +26,12 @@ const stockRefresh = ref(0)
 // The product page's top bar fades to white as the page scrolls.
 const scrollTop = ref(0)
 onPageScroll(({ scrollTop: top }) => { scrollTop.value = top })
-let productId = ''
-let cityCode = ''
+const routeProductId = ref('')
+const routeCityCode = ref('')
 
 // Signing in comes back to this product; the sheet has to be opened again.
 function openLogin(): void {
-  uni.navigateTo({ url: buildInspectionLoginUrl(buildMallProductUrl(productId, cityCode)) })
+  uni.navigateTo({ url: buildInspectionLoginUrl(buildMallProductUrl(routeProductId.value, routeCityCode.value)) })
 }
 
 async function addToCart(offerId: string, quantity: number): Promise<void> {
@@ -43,7 +43,7 @@ async function addToCart(offerId: string, quantity: number): Promise<void> {
   if (busy.value) return
   busy.value = true
   try {
-    const added = await cartApi.add(token, { offerId, quantity, cityCode })
+    const added = await cartApi.add(token, { offerId, quantity, cityCode: routeCityCode.value })
     badgeStore.setCartCount(added.cartCount)
     uni.showToast({ title: '已加入购物车', icon: 'success' })
   } catch (error) {
@@ -70,7 +70,9 @@ function buyNow(offerId: string, quantity: number, delivery: DeliveryMode | null
     openLogin()
     return
   }
-  uni.navigateTo({ url: buildBuyNowCheckoutUrl(offerId, quantity, cityCode, delivery, productId) })
+  uni.navigateTo({
+    url: buildBuyNowCheckoutUrl(offerId, quantity, routeCityCode.value, delivery, routeProductId.value),
+  })
 }
 
 // 规格与数量 shows the delivery options and fee of the confirm page's preview of this offer; a guest
@@ -79,7 +81,7 @@ async function loadDelivery(offerId: string, quantity: number, mode: DeliveryMod
   const token = getBookingAuthContext().getAccessToken()
   if (!token) return null
   const preview = await cartApi.preview(token, {
-    cityCode,
+    cityCode: routeCityCode.value,
     source: { kind: 'OFFER', offerId, quantity },
     deliveryMode: mode,
     addressId: null,
@@ -89,27 +91,29 @@ async function loadDelivery(offerId: string, quantity: number, mode: DeliveryMod
 
 // The form asks for a login itself and comes back to itself.
 function rent(rentProductId: string, offerId: string): void {
-  uni.navigateTo({ url: buildRentalInquiryUrl({ offerId, productId: rentProductId, cityCode }) })
+  uni.navigateTo({ url: buildRentalInquiryUrl({ offerId, productId: rentProductId, cityCode: routeCityCode.value }) })
 }
 
 // The inquiry form of an inquiry product (F4) also asks for a login itself.
 function inquire(inquiryProductId: string): void {
-  uni.navigateTo({ url: buildMallInquiryUrl({ productId: inquiryProductId, cityCode }) })
+  uni.navigateTo({ url: buildMallInquiryUrl({ productId: inquiryProductId, cityCode: routeCityCode.value }) })
 }
 
 onLoad((query) => {
-  productId = typeof query?.productId === 'string' ? query.productId : ''
-  cityCode = typeof query?.cityCode === 'string' ? query.cityCode : ''
+  routeProductId.value = typeof query?.productId === 'string' ? query.productId : ''
+  routeCityCode.value = typeof query?.cityCode === 'string' ? query.cityCode : ''
 })
 
 // #ifdef MP-WEIXIN
 onShareAppMessage(() => resolveMpPageShare('/pages/mall/product', {
-  title: '百工智汇 · 精选商品详情',
-  path: productId ? buildMallProductUrl(productId, cityCode) : '/pages/home/index',
+  title: '汇智地空 · 精选商品详情',
+  path: routeProductId.value ? buildMallProductUrl(routeProductId.value, routeCityCode.value) : '/pages/home/index',
 }))
 onShareTimeline(() => resolveMpTimelineShare('/pages/mall/product', {
-  title: '百工智汇 · 精选商品详情',
-  query: productId ? `productId=${encodeURIComponent(productId)}${cityCode ? `&cityCode=${encodeURIComponent(cityCode)}` : ''}` : undefined,
+  title: '汇智地空 · 精选商品详情',
+  query: routeProductId.value
+    ? `productId=${encodeURIComponent(routeProductId.value)}${routeCityCode.value ? `&cityCode=${encodeURIComponent(routeCityCode.value)}` : ''}`
+    : undefined,
 }))
 // #endif
 </script>
@@ -117,6 +121,8 @@ onShareTimeline(() => resolveMpTimelineShare('/pages/mall/product', {
 <template>
   <MallProductPage
     v-if="MALL_PREVIEW_ENABLED"
+    :product-id="routeProductId"
+    :city-code="routeCityCode"
     :busy="busy"
     :stock-refresh="stockRefresh"
     :scroll-top="scrollTop"

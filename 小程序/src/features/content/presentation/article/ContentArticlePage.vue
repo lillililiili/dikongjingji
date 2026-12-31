@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PersonalFollow from '../shared/PersonalFollow.vue'
 import { computed, getCurrentInstance, onBeforeUnmount, ref, watch } from 'vue'
 import { clearMpPageShare, setMpPageShare } from '@/shared/platform/share'
 import { recordBrowseHistory } from '@/shared/platform/browse-history'
@@ -44,6 +45,10 @@ import { contentLinkedApis } from '../../data/content-linked-apis'
 import type { ContentArticle } from '../../domain/content'
 import { buildContentArticleUrl, contentAuthorHome } from '../../navigation/content-routes'
 import AuthorAvatar from '../shared/AuthorAvatar.vue'
+import WorkMenu from '../shared/WorkMenu.vue'
+import { furtherArticles } from '../../application/article-further'
+import { readDismissedDiscoverIds } from '@/shared/platform/video-prefs'
+import type { ContentArticleCard } from '../../domain/content'
 import KnowledgeEngagement from './KnowledgeEngagement.vue'
 
 // One article (boards ContentArticle, ContentCase2–3, ContentKnow1–3 share this template): the
@@ -119,7 +124,27 @@ const consultLabel = computed(() => {
 const primaryRef = computed(() => refs.value?.[0] ?? null)
 // (1.3.0) The pictures of the IMAGE blocks, one entry per block; null where there is none to draw.
 const figures = computed(() => (article.value ? articleFigures(article.value) : []))
-const hasBar = computed(() => Boolean(FAVORITE_PREVIEW_ENABLED || consultLabel.value || primaryRef.value))
+const further = ref<ContentArticleCard[]>([])
+watch([article, () => props.cityCode], async ([item, city], _, onCleanup) => {
+  further.value = []
+  if (!item || !city) return
+  let active = true
+  onCleanup(() => { active = false })
+  try {
+    const rows = await furtherArticles(contentApi, item, city, readDismissedDiscoverIds())
+    if (active && !unmounted) further.value = rows
+  } catch {
+    // A failed secondary feed must not replace a readable article with its error state.
+  }
+})
+function copySource() {
+  const url = article.value?.sourceUrl
+  if (!url) return uni.showToast({ title: '原文链接暂无接口', icon: 'none' })
+  uni.setClipboardData({ data: url, fail: () => uni.showToast({ title: '复制失败，请重试', icon: 'none' }) })
+}
+function writeComment() {
+  uni.showToast({ title: '文章评论暂无接口', icon: 'none' })
+}
 
 const cover = computed(() => {
   const current = article.value
@@ -272,12 +297,12 @@ defineExpose({ refresh })
 <template>
   <view class="article" data-testid="content-article" :data-state="state.kind">
     <view class="article__nav" :style="mpNavStyle">
-      <button class="article__nav-button" data-testid="content-article-back" :aria-label="singleEntry ? '返回首页' : '返回'" @click="onHeaderBack">
+      <button class="article__nav-button article__reset" data-testid="content-article-back" :aria-label="singleEntry ? '返回首页' : '返回'" @click="onHeaderBack">
         <view class="article__nav-circle"><LineIcon :name="singleEntry ? 'tabHome' : undefined" :d="singleEntry ? undefined : ICONS.back" :size="20" color="#ffffff" :stroke-width="2" /></view>
       </button>
       <button
         v-if="article"
-        class="article__nav-button"
+        class="article__nav-button article__reset"
         data-testid="content-article-share"
         aria-label="分享"
         aria-haspopup="dialog"
@@ -300,7 +325,7 @@ defineExpose({ refresh })
         {{ state.kind === 'missing' ? '内容已下线，或不在当前城市展示' : '内容加载失败，请检查网络后重试' }}
       </text>
       <button
-        class="article__state-action"
+        class="article__state-action article__reset"
         data-testid="content-article-recover"
         @click="state.kind === 'missing' ? emit('browse') : load()"
       >
@@ -347,9 +372,10 @@ defineExpose({ refresh })
               <text v-if="article.sample" class="article__sample" data-testid="content-sample">示例</text>
             </view>
           </view>
+          <PersonalFollow v-if="article.author.kind === 'USER'" />
           <button
             v-if="home.kind !== 'NONE'"
-            class="article__home"
+            class="article__home article__reset"
             data-testid="content-article-home"
             @click="openHome"
           >
@@ -410,6 +436,12 @@ defineExpose({ refresh })
         </template>
       </view>
 
+      <view v-if="article.kind === 'KNOWLEDGE'" class="source-info">
+        <text v-if="article.source === 'LICENSED'">授权转载{{ article.originalAuthor ? ' · ' + article.originalAuthor : '' }}</text>
+        <text v-else-if="article.source === 'ORIGINAL'">原创</text>
+        <text v-else>内容来源未标注</text>
+        <button v-if="article.source !== 'ORIGINAL'" class="article__reset copy-source" @tap="copySource">复制原文链接</button>
+      </view>
       <view v-if="refs === null && article.refs.length" class="article__refs" aria-label="正在读取内容中提到的服务和商品">
         <text class="article__refs-title">内容中提到</text>
         <view v-for="mention in article.refs" :key="`${mention.type}:${mention.refId}`" class="article__ref article__ref--loading" />
@@ -419,7 +451,7 @@ defineExpose({ refresh })
         <button
           v-for="item in refs"
           :key="item.key"
-          class="article__ref"
+          class="article__ref article__reset"
           :data-testid="`content-ref-${item.refId}`"
           :data-type="item.type"
           @click="emit('open', item.url)"
@@ -451,7 +483,22 @@ defineExpose({ refresh })
         </button>
       </view>
 
-      <view v-if="hasBar" class="article__bar">
+      <view class="further">
+        <WorkMenu />
+        <text v-if="further.length" class="article__refs-title">{{ article.refs.length ? '相关阅读' : '更多资讯' }}</text>
+        <button v-for="item in further" :key="item.articleId" class="further-link article__reset"
+          :data-testid="'further-' + item.articleId" @tap="emit('open', buildContentArticleUrl(item.articleId, cityCode))">
+          <view class="further-copy">
+            <text class="further-title">{{ item.title }}</text>
+            <text class="by">{{ item.author.name }}{{ item.sponsored ? ' · 广告' : '' }}</text>
+          </view>
+          <image v-if="item.coverImage" class="further-image" :src="item.coverImage.url" mode="aspectFill" lazy-load />
+        </button>
+      </view>
+      <view class="article__bar">
+        <button class="reply article__reset" data-testid="article-write-comment" @tap="writeComment">
+          <LineIcon name="edit" color="#575b64" :size="17" />写评论
+        </button>
         <FavoriteButton
           v-if="FAVORITE_PREVIEW_ENABLED"
           type="CONTENT"
@@ -462,7 +509,7 @@ defineExpose({ refresh })
         />
         <button
           v-if="consultLabel"
-          class="article__consult"
+          class="article__consult article__reset"
           data-testid="content-article-consult"
           @click="consult"
         >
@@ -470,7 +517,7 @@ defineExpose({ refresh })
         </button>
         <button
           v-if="primaryRef"
-          class="article__primary"
+          class="article__primary article__reset"
           data-testid="content-article-primary"
           @click="emit('open', primaryRef.url)"
         >
@@ -497,7 +544,7 @@ defineExpose({ refresh })
     "Microsoft YaHei", sans-serif;
 }
 
-button {
+.article__reset {
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -510,7 +557,7 @@ button {
   text-align: left;
 }
 
-button::after {
+.article__reset::after {
   border: 0;
 }
 
@@ -1088,4 +1135,16 @@ button::after {
   line-height: 38px;
   text-align: center;
 }
+.further { background: #fff; padding: 12px 19px; }
+.further-link { width: 100%; display: flex; padding: 16px 0; gap: 14px; align-items: center; border-bottom: 1px solid #eee; text-align: left; }
+.further-copy { flex: 1; min-width: 0; }
+.further-title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 16px; line-height: 23px; font-weight: 600; }
+.by { display: block; margin-top: 5px; font-size: 12px; color: #737b85; }
+.further-image { width: 92px; height: 62px; border-radius: 8px; flex: none; }
+.reply { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 2 1 auto; min-width: 75px; height: 40px; border-radius: 30px; background: #f4f5f6; color: #575b64; font-size: 14px; white-space: nowrap; }
+.article__bar { flex-wrap: wrap; gap: 6px; padding-left: 10px; padding-right: 10px; }
+.article__bar .article__primary, .article__bar .article__consult { flex: 1 0 auto; padding: 0 8px; font-size: 14px; }
+@media (max-width: 365px) { .article { padding-bottom: calc(130px + env(safe-area-inset-bottom)); } }
+.source-info { display:flex; align-items:center; justify-content:space-between; gap:10px; background:white; color:#747d8a; padding:8px 18px; font-size:13px; overflow-wrap:anywhere }
+.source-info .copy-source { flex:none; font-size:13px; color:#b74800; min-height:36px }
 </style>

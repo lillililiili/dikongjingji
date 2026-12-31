@@ -1,5 +1,6 @@
 import { mapPlaceProvider } from '@/features/place/data/map-place-provider-client'
 import { requestMpLocation } from '@/shared/platform/location'
+import { mpPrivacyPromptState } from '@/shared/platform/privacy'
 import { resolveLocatedCityName } from '../state/current-city'
 
 function stringValue(value: unknown): string {
@@ -13,6 +14,7 @@ function currentUniPlatform(): string {
 }
 
 const CITY_LOCATION_TIMEOUT_MS = 10_000
+const PRIVACY_PROMPT_MAX_WAIT_MS = 60_000
 
 export function locateCurrentCityName(timeoutMs = CITY_LOCATION_TIMEOUT_MS): Promise<string> {
   const platform = currentUniPlatform()
@@ -22,14 +24,27 @@ export function locateCurrentCityName(timeoutMs = CITY_LOCATION_TIMEOUT_MS): Pro
 
   return new Promise((resolve, reject) => {
     let settled = false
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
+    const startedAt = Date.now()
     const settle = (callback: () => void): void => {
       if (settled) return
       settled = true
-      clearTimeout(timeoutId)
+      if (timeoutId !== undefined) clearTimeout(timeoutId)
       callback()
     }
     const fail = (code: string) => settle(() => reject(new Error(code)))
-    const timeoutId = setTimeout(() => fail('CITY_LOCATION_TIMEOUT'), timeoutMs)
+    const scheduleTimeout = (delayMs: number): void => {
+      if (settled) return
+      timeoutId = setTimeout(() => {
+        if (settled) return
+        if (mpPrivacyPromptState.visible && Date.now() - startedAt < PRIVACY_PROMPT_MAX_WAIT_MS) {
+          scheduleTimeout(delayMs)
+          return
+        }
+        fail('CITY_LOCATION_TIMEOUT')
+      }, delayMs)
+    }
+    scheduleTimeout(timeoutMs)
     const finish = (address: unknown) => settle(() => {
       try {
         resolve(resolveLocatedCityName(address))
@@ -52,7 +67,7 @@ export function locateCurrentCityName(timeoutMs = CITY_LOCATION_TIMEOUT_MS): Pro
       }
 
       if (platform === 'mp-weixin') {
-        void requestMpLocation({ preferFuzzy: false, timeoutMs }).then((result) => {
+        void requestMpLocation({ preferFuzzy: true, timeoutMs }).then((result) => {
           if (settled) return
           if (!result.ok) {
             if (result.reason === 'permission_denied') fail('CITY_LOCATION_PERMISSION_DENIED')

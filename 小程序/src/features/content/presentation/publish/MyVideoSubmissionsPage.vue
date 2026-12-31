@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { preview, openCircle } from '@/features/circle/preview'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
@@ -38,6 +39,7 @@ const emit = defineEmits<{
 const items = ref<Submission[]>([])
 const failedAvatar = ref('')
 const knowledge = ref(props.initialKnowledge)
+const circleTab = ref(false)
 let revision = 0
 const page = ref(0)
 const hasMore = ref(true)
@@ -105,6 +107,7 @@ async function load(reset = false): Promise<void> {
 }
 
 function switchType(next: boolean): void {
+  circleTab.value = false
   if (next === knowledge.value) return
   knowledge.value = next
   items.value = []
@@ -209,7 +212,7 @@ onBeforeUnmount(pause)
 <template>
   <view class="mine" data-testid="my-videos">
     <CreatorHeader title="我的发布" test-id="my-videos" @back="emit('back')">
-      <button role="button" v-if="items.length" class="mine__create" :aria-label="knowledge ? '写资讯' : '发布视频'"
+      <button role="button" v-if="!circleTab && items.length" class="mine__create" :aria-label="knowledge ? '写资讯' : '发布视频'"
               data-testid="mine-create" @click="emit('publish', knowledge)">
         <LineIcon name="plus" :size="21" color="#fff" :stroke-width="2.4" />
       </button>
@@ -225,13 +228,20 @@ onBeforeUnmount(pause)
           <text class="mine__edit">编辑资料</text>
         </button>
         <view class="mine__tabs">
-          <button role="button" :class="{ active: !knowledge }" :aria-pressed="!knowledge" data-testid="mine-video" @click="switchType(false)">视频</button>
-          <button role="button" :class="{ active: knowledge }" :aria-pressed="knowledge" data-testid="mine-knowledge" @click="switchType(true)">资讯</button>
+          <button role="button" :class="{ active: !circleTab && !knowledge }" :aria-pressed="!circleTab && !knowledge" data-testid="mine-video" @click="switchType(false)">视频</button>
+          <button role="button" :class="{ active: !circleTab && knowledge }" :aria-pressed="!circleTab && knowledge" data-testid="mine-knowledge" @click="switchType(true)">资讯</button>
+          <button v-if="preview" class="mine__circle-tab" :class="{ active: circleTab }" :aria-pressed="circleTab" @tap="circleTab = true">飞行圈</button>
         </view>
       </template>
     </CreatorHeader>
 
-    <view v-if="!loading && !failed && !items.length" class="mine__empty" data-testid="my-videos-empty">
+    <view v-if="circleTab" class="mine__empty">
+      <text class="mine__heading">我的飞行圈</text>
+      <text class="mine__intro">仅展示本次预览中的飞行圈内容</text>
+      <button class="mine__go" @tap="openCircle('edit')">飞行圈发帖</button>
+      <button class="mine__go" @tap="openCircle('profile', 'me')">管理我的帖子与互动</button>
+    </view>
+    <view v-else-if="!loading && !failed && !items.length" class="mine__empty" data-testid="my-videos-empty">
       <view class="mine__art" aria-hidden="true">
         <image src="/static/images/creator/empty.svg" mode="aspectFit" lazy-load />
         <view class="mine__badge">

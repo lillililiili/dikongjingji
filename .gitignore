@@ -18,6 +18,7 @@ target/
 .env
 .env.*
 !apps/mobile/.env.production
+!小程序/.env.production
 !.env.example
 
 # 各工具自己的工作目录和系统文件，不进仓库

@@ -57,6 +57,7 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
 
     const deps: Record<string, unknown> = {
       '@/app-shell/navigation/discover-entry': discoverEntry,
+      '@/features/circle/preview': { preview: true, syncPreviewAccount: vi.fn() },
       vue: Vue,
       '@/features/inspection/data/service-flow/uni-booking-http-client': { platformCityApi: { load: vi.fn() } },
       '@/shared/city/presentation/CitySelectionSheet.vue': {},
@@ -104,6 +105,8 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
       { emit: () => undefined, expose: (api: typeof exposed) => { exposed = api } },
     ) as {
       feed: Vue.ComputedRef<discoverFeed.DiscoverFeedState>
+      pickTab(next: DiscoverChannel | 'CIRCLE'): void
+      selectedTab: Vue.ComputedRef<string>
       selectChannel(next: DiscoverChannel): void
       selectSection(next: contentView.NewsSection): void
       visibleEntries: Vue.ComputedRef<{ articleId: string }[]>
@@ -145,6 +148,17 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(bindings.feed.value.entries.map((e) => e.articleId)).toEqual(['k1', 'k3'])
 
+    exposed.setScrollTop(380)
+    const beforeCircle = calls.length
+    bindings.pickTab('CIRCLE')
+    expect(bindings.selectedTab.value).toBe('CIRCLE')
+    exposed.loadMore()
+    exposed.refresh()
+    bindings.pickTab('KNOWLEDGE')
+    await Vue.nextTick()
+    expect(pageScrollTo).toHaveBeenCalledWith({ scrollTop: 380, duration: 0 })
+    expect(calls).toHaveLength(beforeCircle)
+
     // Re-tapping active KNOWLEDGE tab scrolls smoothly to top and refreshes.
     pageScrollTo.mockClear()
     bindings.selectChannel('KNOWLEDGE')
@@ -170,6 +184,7 @@ describe('ContentDiscoverPage 频道独立缓存、滚动位置记忆与返回�
     }).outputText
     const deps: Record<string, unknown> = {
       '@/app-shell/navigation/discover-entry': discoverEntry,
+      '@/features/circle/preview': { preview: false },
       vue: Vue,
       '@/features/inspection/data/service-flow/uni-booking-http-client': { platformCityApi: { load: vi.fn() } },
       '@/shared/city/presentation/CitySelectionSheet.vue': {},

@@ -76,6 +76,9 @@ interface BlockDto {
 }
 
 interface ArticleDto extends ArticleCardDto {
+  source?: string
+  originalAuthor?: string | null
+  sourceUrl?: string | null
   blocks: BlockDto[]
   refs: Array<{ type: ContentRefType; refId: string; title: string }>
 }
@@ -212,7 +215,14 @@ export function createContentApi(http: PublicApiHttpClient): ContentApi {
         url: `/api/v1/content/articles/${encodeURIComponent(articleId)}?${query({ cityCode })}`,
         ...(accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {}),
       })
-      return { ...toContentArticleCard(dto), blocks: toBlocks(dto.blocks), refs: toRefs(dto.refs) }
+      const result: ContentArticle = { ...toContentArticleCard(dto), blocks: toBlocks(dto.blocks), refs: toRefs(dto.refs) }
+      if (dto.source === 'LICENSED') {
+        result.source = 'LICENSED'
+        result.originalAuthor = dto.originalAuthor?.trim() || undefined
+        const link = dto.sourceUrl?.trim()
+        if (link && /^https?:\/\/[^\s/]+(?:\/\S*)?$/i.test(link)) result.sourceUrl = link
+      } else if (dto.source === 'ORIGINAL') result.source = 'ORIGINAL'
+      return result
     },
 
     async loadRelated(refType, refId, cityCode, limit) {

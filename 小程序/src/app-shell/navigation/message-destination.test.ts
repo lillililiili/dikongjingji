@@ -72,12 +72,16 @@ describe('系统通知 (S5-9)', () => {
       noticeLinkDestination({ type: 'ACTIVITY_PARTICIPANTS' }),
       noticeLinkDestination({ type: 'NOTIFICATION_SETTINGS' }),
       noticeLinkDestination({ type: 'PLATFORM_SUPPORT' }),
+      noticeLinkDestination({ type: 'PRIVACY_PERMISSIONS' }, true),
+      noticeLinkDestination({ type: 'PERSONAL_DATA_EXPORT' }, true),
     ]
     for (const destination of pagesFor) {
       expect(destination.kind).toBe('page')
       if (destination.kind === 'page') expect(routes.has(pathOf(destination.url))).toBe(true)
     }
     expect(pagesFor[0]).toEqual({ kind: 'page', url: '/subpkg/mine/agreement?doc=PRIVACY_POLICY' })
+    expect(noticeLinkDestination({ type: 'PRIVACY_PERMISSIONS' }, true)).toEqual({ kind: 'page', url: '/subpkg/mine/permissions' })
+    expect(noticeLinkDestination({ type: 'PERSONAL_DATA_EXPORT' }, true)).toEqual({ kind: 'page', url: '/subpkg/mine/data' })
     expect(noticeLinkDestination({ type: 'PRIVACY_PERMISSIONS' })).toEqual({ kind: 'unavailable', message: '权限管理即将开通' })
     expect(noticeLinkDestination({ type: 'PERSONAL_DATA_EXPORT' }).kind).toBe('unavailable')
   })

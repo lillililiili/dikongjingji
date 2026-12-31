@@ -1,5 +1,5 @@
 {
-    "name" : "百工智汇",
+    "name" : "汇智地空",
     "appid" : "__UNI__A608B14",
     "description" : "全国化智能机器人综合服务平台",
     "versionName" : "0.1.6",
@@ -91,7 +91,7 @@
         }
     },
     "h5" : {
-        "title" : "百工智汇"
+        "title" : "汇智地空"
     },
     "mp-weixin" : {
         "appid" : "wx60dd477129f0d03b",
@@ -112,11 +112,11 @@
         "lazyCodeLoading" : "requiredComponents",
         "__usePrivacyCheck__" : true,
         "permission" : {
-            "scope.userLocation" : {
+            "scope.userFuzzyLocation" : {
                 "desc" : "用于定位您所在的城市并为您推荐本地机器人服务、商品与场馆"
             }
         },
-        "requiredPrivateInfos" : [ "getLocation", "chooseLocation" ],
+        "requiredPrivateInfos" : [ "getFuzzyLocation", "chooseLocation", "chooseAddress" ],
         "optimization" : {
             "subPackages" : true
         }

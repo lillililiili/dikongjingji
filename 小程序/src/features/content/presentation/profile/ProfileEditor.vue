@@ -2,8 +2,13 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import LineIcon from '@/shared/ui/LineIcon.vue'
-import { chooseMpImages } from '@/shared/platform/media'
-import { setMpUnloadAlert } from '@/shared/platform/navigation'
+import {
+  MP_MEDIA_PERMISSION_DENIED,
+  MpMediaError,
+  chooseMpImages,
+  formatMpMediaErrorMessage,
+} from '@/shared/platform/media'
+import { openMpSetting, setMpUnloadAlert } from '@/shared/platform/navigation'
 import type { ProfileDraft, UserProfile } from '../../data/profile-api'
 import CreatorHeader from '../publish/CreatorHeader.vue'
 
@@ -59,8 +64,19 @@ function choose(): void {
       photoError.value = ''
       emit('edit')
     },
-    () => {
-      photoError.value = '无法选择照片，请检查相册或相机权限'
+    (err) => {
+      if (err instanceof MpMediaError && err.code === MP_MEDIA_PERMISSION_DENIED) {
+        uni.showModal({
+          title: '需要相册或相机权限',
+          content: '请在设置中开启权限后再选择照片',
+          confirmText: '去设置',
+          success: (res) => {
+            if (res.confirm) openMpSetting()
+          },
+        })
+        return
+      }
+      photoError.value = formatMpMediaErrorMessage(err, '照片')
     },
   )
 }
@@ -135,6 +151,7 @@ function submit(): void {
         </button>
         <view class="links">
           <button class="action" open-type="chooseAvatar" :disabled="pending" @chooseavatar="onChooseAvatar">{{ photo ? '更换头像' : '设置头像' }}</button>
+          <button class="action" data-testid="profile-choose-image" :disabled="pending" @tap="choose">相册或拍照</button>
           <button v-if="photo" class="action secondary" data-testid="profile-remove" :disabled="pending" @click="remove">移除头像</button>
         </view>
         <!-- #endif -->
@@ -200,7 +217,7 @@ button[disabled] { background: transparent; }
 .avatar { display: flex; align-items: center; justify-content: center; width: 92px; height: 92px; border-radius: 50%; background: #fff0e1; }
 .photo { width: 100%; height: 100%; border-radius: 50%; }
 .camera { position: absolute; bottom: 0; right: 0; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 2px solid #fff; border-radius: 50%; background: #fa6906; }
-.links { display: flex; align-items: center; margin-top: 3px; }
+.links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; margin-top: 3px; }
 .action { padding: 0 13px; font-size: 15px; line-height: 44px; font-weight: 500; color: #c85400; }
 .secondary { color: #697385; }
 .secondary::before { content: ''; position: absolute; height: 14px; width: 1px; top: 15px; left: 0; background: #e6e9ee; }

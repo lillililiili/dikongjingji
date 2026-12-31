@@ -102,6 +102,11 @@ const arm = product('arm', {
 })
 
 describe('compare table (board MallCompare)', () => {
+  it('compares selling points when supplied without inventing a missing value', () => {
+    const table = buildCompareTable([product('a', { sellingPoints: ['折叠', '轻量'] }), product('b', {})])
+    expect(table.rows.find(row => row.label === '核心卖点')).toMatchObject({ values: ['折叠、轻量', '—'], differs: true })
+  })
+
   it('lines the facts up row by row and marks the rows that differ', () => {
     const table = buildCompareTable([kit, arm])
 

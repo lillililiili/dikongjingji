@@ -185,9 +185,9 @@ describe('browser city location adapter', () => {
 })
 
 describe('mp-weixin city location adapter', () => {
-  it('prefers declared uni.getLocation and reverse geocodes to city name', async () => {
-    const getFuzzyLocation = vi.fn()
-    const getLocation = vi.fn(({ success }: { success: (res: { latitude: number; longitude: number }) => void }) => {
+  it('uses wx.getFuzzyLocation and reverse geocodes to city name without calling uni.getLocation', async () => {
+    const getLocation = vi.fn()
+    const getFuzzyLocation = vi.fn(({ success }: { success: (res: { latitude: number; longitude: number }) => void }) => {
       success({ latitude: 36.65, longitude: 117.02 })
     })
     vi.stubGlobal('wx', { getFuzzyLocation })
@@ -198,45 +198,45 @@ describe('mp-weixin city location adapter', () => {
     vi.mocked(publicRequest).mockResolvedValue({ formattedAddress: '山东省济南市', city: '济南市' })
 
     await expect(locateCurrentCityName(6000)).resolves.toBe('济南市')
-    expect(getLocation).toHaveBeenCalledTimes(1)
-    expect(getFuzzyLocation).not.toHaveBeenCalled()
+    expect(getFuzzyLocation).toHaveBeenCalledTimes(1)
+    expect(getLocation).not.toHaveBeenCalled()
     expect(publicRequest).toHaveBeenCalledWith({
       method: 'GET',
       url: '/api/v1/platform/map/regeo?longitude=117.02&latitude=36.65',
     })
   })
 
-  it('falls back to wx.getFuzzyLocation when uni.getLocation fails with undeclared or no-permission error', async () => {
-    const getLocation = vi.fn(({ fail }: { fail: (err: { errMsg: string }) => void }) => {
-      fail({ errMsg: 'getLocation:fail no permission, requiredPrivateInfos' })
-    })
-    const getFuzzyLocation = vi.fn(({ success }: { success: (res: { latitude: number; longitude: number }) => void }) => {
-      success({ latitude: 37.43, longitude: 118.67 })
+  it('returns LOCATION_UNAVAILABLE when wx.getFuzzyLocation fails or is unavailable without calling uni.getLocation', async () => {
+    const getLocation = vi.fn()
+    const getFuzzyLocation = vi.fn(({ fail }: { fail: (err: { errMsg: string }) => void }) => {
+      fail({ errMsg: 'getFuzzyLocation:fail system error' })
     })
     vi.stubGlobal('wx', { getFuzzyLocation })
     vi.stubGlobal('uni', {
       getAppBaseInfo: () => ({ uniPlatform: 'mp-weixin' }),
       getLocation,
     })
-    vi.mocked(publicRequest).mockResolvedValue({ formattedAddress: '山东省东营市', city: '东营市' })
 
-    await expect(locateCurrentCityName(6000)).resolves.toBe('东营市')
-    expect(getLocation).toHaveBeenCalledTimes(1)
+    await expect(locateCurrentCityName(6000)).rejects.toThrow('LOCATION_UNAVAILABLE')
     expect(getFuzzyLocation).toHaveBeenCalledTimes(1)
+    expect(getLocation).not.toHaveBeenCalled()
+    expect(publicRequest).not.toHaveBeenCalled()
   })
 
-  it('maps auth deny to CITY_LOCATION_PERMISSION_DENIED without reverse geocoding', async () => {
-    const getFuzzyLocation = vi.fn()
-    vi.stubGlobal('wx', { getFuzzyLocation })
+  it('maps getFuzzyLocation auth deny to CITY_LOCATION_PERMISSION_DENIED without reverse geocoding', async () => {
+    const getLocation = vi.fn()
+    vi.stubGlobal('wx', {
+      getFuzzyLocation: ({ fail }: { fail: (err: { errMsg: string }) => void }) => {
+        fail({ errMsg: 'getFuzzyLocation:fail auth deny' })
+      },
+    })
     vi.stubGlobal('uni', {
       getAppBaseInfo: () => ({ uniPlatform: 'mp-weixin' }),
-      getLocation: ({ fail }: { fail: (err: { errMsg: string }) => void }) => {
-        fail({ errMsg: 'getLocation:fail auth deny' })
-      },
+      getLocation,
     })
 
     await expect(locateCurrentCityName(6000)).rejects.toThrow('CITY_LOCATION_PERMISSION_DENIED')
-    expect(getFuzzyLocation).not.toHaveBeenCalled()
+    expect(getLocation).not.toHaveBeenCalled()
     expect(publicRequest).not.toHaveBeenCalled()
   })
 })

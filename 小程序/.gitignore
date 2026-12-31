@@ -2,3 +2,5 @@ node_modules/
 dist/
 .env*.local
 *.log
+/project.config.json
+/project.private.config.json
