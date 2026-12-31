@@ -14,6 +14,8 @@ import PageSection from '@/core/ui/PageSection.vue'
 import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import ArrangementDialog from './ArrangementDialog.vue'
+import CrewArrange from '../demand-quotes/CrewArrange.vue'
+import type { Crew } from '../demand-quotes/crew-api'
 import DeliveryPublishDialog from './DeliveryPublishDialog.vue'
 import {
   canArrange,
@@ -58,6 +60,7 @@ const assigning = shallowRef<{ visitNo: number, assignment: VisitPilot } | null>
 const recalling = ref(false)
 
 const reservationId = computed(() => String(route.params.reservationId ?? ''))
+const crew = shallowRef<Crew | null>(null)
 const reservation = shallowRef<Reservation | null>(null)
 const summary = shallowRef<ReservationSummary | null>(null)
 const order = shallowRef<ServiceOrder | null>(null)
@@ -249,6 +252,8 @@ onMounted(() => {
 
     <div v-loading="loading">
       <template v-if="reservation">
+        <CrewArrange v-if="reservation.demandSource" :reservation-id="reservationId" :refresh="reservation"
+                     @state="crew = $event" @updated="load" />
         <template v-if="reservation.demandSource">
           <h2 class="block-title">来源需求与选定报价</h2>
           <el-descriptions :column="2" border data-testid="inspection-demand-source">
@@ -377,7 +382,7 @@ onMounted(() => {
               <template #default="{ row }">
                 <template v-if="visitPilots[row.id]">
                   <span>{{ visitPilots[row.id]?.pilotName || (canAllocate(row as ServiceVisit) ? '待接单' : '—') }}</span>
-                  <div>
+                  <div v-if="!crew">
                     <el-button v-if="visitPilots[row.id]?.pilotId && canRecall(row as ServiceVisit)" link type="warning" :disabled="recalling" @click="recall(visitPilots[row.id]!)">收回</el-button>
                     <el-button v-else-if="!visitPilots[row.id]?.pilotId && canAllocate(row as ServiceVisit)" link type="primary" @click="assigning = { visitNo: row.visitNo, assignment: visitPilots[row.id]! }">指定飞手</el-button>
                   </div>

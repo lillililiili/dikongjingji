@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import CrewPanel from '@/features/circle/CrewPanel.vue'
+import { CREW_PREVIEW_ENABLED } from '@/features/circle/application/circle-preview'
+import { canProceed, type Crew } from '@/features/circle/crew'
 
 import { SERVICE_ORDER_PREVIEW_ENABLED } from '@/features/serviceorder/application/serviceorder-preview'
 import { openSupportChat } from '@/features/support/application/support-entry'
@@ -158,6 +161,11 @@ const choice = useDemandChoice({
   notify: (message) => { notice.value = message },
   openServiceOrder: SERVICE_ORDER_PREVIEW_ENABLED ? (orderId) => emit('serviceOrder', orderId) : undefined,
 })
+const crewReady = ref(!CREW_PREVIEW_ENABLED)
+function updateCrew(rows: Crew[] | undefined) {
+  crewReady.value = rows !== undefined && canProceed(rows)
+}
+
 const { asking: choosing, busy: choosingBusy } = choice
 
 watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void load() }, { immediate: true })
@@ -211,6 +219,7 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
 
     <template v-else-if="demand">
       <view v-if="tabQuote && tabView" class="demand-compare__body" :data-testid="`demand-compare-plan-${tabQuote.quoteId}`">
+        <CrewPanel v-if="CREW_PREVIEW_ENABLED" :demand-id="demand.demandId" :refresh="refreshKey" @state="updateCrew" />
         <view class="demand-compare__plan">
           <text v-if="demand.sourceService" class="demand-compare__plan-title">{{ demand.sourceService.title }}</text>
           <view class="demand-compare__plan-head">
@@ -262,6 +271,7 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
       </view>
 
       <view v-else class="demand-compare__body">
+        <CrewPanel v-if="CREW_PREVIEW_ENABLED" :demand-id="demand.demandId" :refresh="refreshKey" @state="updateCrew" />
         <DemandSummaryCard :demand="demand" :quote-count="quotes.length" />
 
         <view v-if="quotes.length === 0" class="demand-compare__empty" data-testid="demand-compare-empty">
@@ -368,7 +378,7 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
           查看方案
         </button>
         <button
-          v-if="target"
+          v-if="target && crewReady"
           class="demand-compare__choose"
           data-testid="demand-compare-choose"
           @click="choice.ask(target)"
@@ -386,7 +396,7 @@ watch(() => [props.refreshKey, props.accessToken, props.demandId], () => { void 
     </view>
 
     <DemandConfirmSheet
-      v-if="choosing"
+      v-if="choosing && crewReady"
       :title="`选择 ${choosing.provider.name} 的报价？`"
       :text="demandChoiceText(demand ?? { type: 'INSPECTION' }, choosing, SERVICE_ORDER_PREVIEW_ENABLED)"
       keep-label="再想想"

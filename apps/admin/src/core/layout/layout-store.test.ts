@@ -45,6 +45,18 @@ describe('若依布局与多页签状态（useLayoutStore）', () => {
     expect(store.visitedTabs.map((item) => item.path)).toEqual(['/'])
   })
 
+  it('保留旧标签筛选，飞行圈只恢复最后一个页签，切换账号后清空业务标签', () => {
+    const store = useLayoutStore()
+    store.visitRoute(fakeRoute('/catalog/products', '商品管理', 'page=2'))
+    store.visitRoute(fakeRoute('/content/circle', '飞行圈管理', 'status=PENDING'))
+    store.visitRoute(fakeRoute('/content/circle', '飞行圈管理', 'tab=reports&status=OPEN'))
+    store.visitRoute(fakeRoute('/partners/requests', '合作申请'))
+    expect(store.closeTab('/partners/requests')?.fullPath).toBe('/content/circle?tab=reports&status=OPEN')
+    expect(store.closeTab('/content/circle')?.fullPath).toBe('/catalog/products?page=2')
+    store.closeAllTabs()
+    expect(store.visitedTabs.map((item) => item.fullPath)).toEqual(['/'])
+  })
+
   it('切换主题主色时同步更新根元素 Element Plus 颜色变量', () => {
     const store = useLayoutStore()
     expect(document.documentElement.style.getPropertyValue('--el-color-primary')).toBe('#1677ff')

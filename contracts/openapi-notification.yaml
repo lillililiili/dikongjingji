@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Notification API
-  version: 1.10.0
+  version: 1.11.0
   description: >-
     The signed-in account's in-app notifications (docs/redesign/03-App实现任务计划.md §15.4).
     The live module (M20) was removed on 2026-12-15: LIVE_REMINDER and LIVE_ROOM stay in the enums only for notifications
@@ -450,7 +450,7 @@ components:
     NotificationTargetType:
       type: string
       enum: [INSPECTION_PLAN, INSPECTION_FULFILLMENT, INSPECTION_DELIVERY, DEMAND, CONVERSATION, TRADE_ORDER,
-             ACTIVITY_ENROLLMENT, ACTIVITY_ORDER, VENUE_BOOKING, LIVE_ROOM, SYSTEM_NOTICE, ACTIVITY_WAITLIST, PILOT_TASK, RENTAL_ORDER, CONTEST_ENTRY]
+             ACTIVITY_ENROLLMENT, ACTIVITY_ORDER, VENUE_BOOKING, LIVE_ROOM, SYSTEM_NOTICE, ACTIVITY_WAITLIST, PILOT_TASK, RENTAL_ORDER, CONTEST_ENTRY, PARTNER_REQUEST]
       description: >-
         Where tapping the notification leads. INSPECTION_PLAN: id is the plan. INSPECTION_FULFILLMENT
         and INSPECTION_DELIVERY: id is the service order, subId the visit when the notification is
@@ -461,6 +461,9 @@ components:
         venue booking. 1.4.0: LIVE_ROOM, id is the live room, subId is null. 1.5.0: SYSTEM_NOTICE, id is the
         announcement (GET /api/v1/system-notices/{id}), subId is null. 1.6.0: ACTIVITY_WAITLIST, id is the
         activity waitlist (contracts/openapi-activity.yaml), subId is null.
+        In 1.11.0 a PARTNER_REQUEST targets the applicant's own request ID and has a null subId.
+        The PARTNER_PROGRESS event uses SERVICE_PROGRESS and includes the status only. The customer
+        retrieves feedback through GET /api/v1/partners/mine with the focus parameter.
     NotificationTarget:
       type: object
       additionalProperties: false

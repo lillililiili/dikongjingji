@@ -182,7 +182,9 @@ class NotificationMapperContractTest {
             assertThat(stream).isNotNull();
             String sql = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             for (var target : com.lowaltitude.inspection.notification.application.NotificationTargetType.values()) {
-                if (!target.name().equals("CONTEST_ENTRY")) assertThat(sql).contains("'" + target.name() + "'");
+                if (!List.of("CONTEST_ENTRY","PARTNER_REQUEST").contains(target.name())) {
+                    assertThat(sql).contains("'" + target.name() + "'");
+                }
             }
         }
     }
@@ -193,8 +195,22 @@ class NotificationMapperContractTest {
             assertThat(stream).isNotNull();
             String sql = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
             for (var target : com.lowaltitude.inspection.notification.application.NotificationTargetType.values()) {
-                assertThat(sql).contains("'" + target.name() + "'");
+                if (!target.name().equals("PARTNER_REQUEST")) assertThat(sql).contains("'" + target.name() + "'");
             }
+        }
+    }
+
+    @Test
+    void v011AddsOnlyPartnerRequestAndPreservesEveryPriorTarget() throws Exception {
+        try (var stream = getClass().getResourceAsStream("/db/migration/notification/V011__partner_request_target.sql")) {
+            assertThat(stream).isNotNull();
+            String sql = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            assertThat(sql).contains("notification_message_target_type_check", "'PARTNER_REQUEST'")
+                    .doesNotContain("INSERT ", "UPDATE ", "DELETE ", "DROP TABLE", "category IN");
+            var targets = java.util.regex.Pattern.compile("'([A-Z_]+)'").matcher(sql).results().map(m -> m.group(1));
+            assertThat(targets).containsExactlyElementsOf(Arrays.stream(
+                    com.lowaltitude.inspection.notification.application.NotificationTargetType.values())
+                    .map(Enum::name).toList());
         }
     }
 
@@ -216,7 +232,7 @@ class NotificationMapperContractTest {
         assertThat(java.util.Arrays.stream(com.lowaltitude.inspection.notification.application.NotificationTargetType.values())
                 .map(Enum::name)).containsExactly("INSPECTION_PLAN", "INSPECTION_FULFILLMENT", "INSPECTION_DELIVERY",
                         "DEMAND", "CONVERSATION", "TRADE_ORDER", "ACTIVITY_ENROLLMENT", "ACTIVITY_ORDER",
-                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK", "RENTAL_ORDER", "CONTEST_ENTRY");
+                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK", "RENTAL_ORDER", "CONTEST_ENTRY", "PARTNER_REQUEST");
     }
 
     // S5-9：分类和跳转目标加系统通知；公告、通知开关、设备推送标识、模拟推送四张表；约束和两个枚举一致。
@@ -252,7 +268,7 @@ class NotificationMapperContractTest {
         assertThat(java.util.Arrays.stream(com.lowaltitude.inspection.notification.application.NotificationTargetType.values())
                 .map(Enum::name)).containsExactly("INSPECTION_PLAN", "INSPECTION_FULFILLMENT", "INSPECTION_DELIVERY",
                         "DEMAND", "CONVERSATION", "TRADE_ORDER", "ACTIVITY_ENROLLMENT", "ACTIVITY_ORDER",
-                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK", "RENTAL_ORDER", "CONTEST_ENTRY");
+                        "VENUE_BOOKING", "LIVE_ROOM", "SYSTEM_NOTICE", "ACTIVITY_WAITLIST", "PILOT_TASK", "RENTAL_ORDER", "CONTEST_ENTRY", "PARTNER_REQUEST");
     }
 
     @Test

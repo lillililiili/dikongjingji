@@ -1,6 +1,7 @@
 package com.lowaltitude.inspection.application.serviceflow;
 
 import com.lowaltitude.inspection.identity.domain.CurrentSubject;
+import com.lowaltitude.inspection.crew.CrewTasks;
 import com.lowaltitude.inspection.serviceorder.application.ServiceOrderCodes.ServiceOrderStatus;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -49,6 +50,14 @@ class FlightTasks {
             """;
     private static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
     private final JdbcTemplate db;
+    @org.springframework.beans.factory.annotation.Autowired
+    private CrewTasks crew;
+
+    private void requireOrdinary(UUID id) {
+        if (crew != null && crew.guard(id).assigned())
+            throw PilotProblem.conflict("指定作业需由服务商协调并经客户确认换人");
+    }
+
     private final PilotAccounts accounts;
     private final PilotCommands commands;
     private final Clock clock;
@@ -93,13 +102,14 @@ class FlightTasks {
             throw PilotProblem.conflict("仅航拍和涉及无人机的测绘订单支持派发飞行作业");
         }
         requireDispatchable(head.status());
+        UUID pilot = crew == null ? body.pilotId() : crew.assignFlight(orderId, id, body.pilotId());
         db.update("""
                 INSERT INTO service_order_flight_task(id,order_id,title,planned_start_at,status,pilot_id)
                 VALUES(?,?,?,?,?,?)
                 """, id, orderId, body.title().strip(), Timestamp.from(body.plannedStartAt()),
-                body.pilotId() == null ? State.AVAILABLE.name() : State.ASSIGNED.name(), body.pilotId());
+                pilot == null ? State.AVAILABLE.name() : State.ASSIGNED.name(), pilot);
         append(id, actor, null, "PUBLISHED", "服务商已发布飞行作业");
-        if (body.pilotId() != null) append(id, actor, body.pilotId(), "ASSIGNED", "服务商已指定飞手");
+        if (pilot != null) append(id, actor, pilot, "ASSIGNED", "服务商已指定飞手");
         return forWorkbench(actor, orderId, id);
     }
 
@@ -114,6 +124,7 @@ class FlightTasks {
         Row row = task(actor, orderId, id, true);
         if (commands.prior(actor, key, id, "FLIGHT_" + action, orderId, id, pilotId, version) == null) {
             checkVersion(row, version);
+            requireOrdinary(id);
             requireDispatchable(row.orderStatus());
             if (pilotId == null) {
                 if (row.status() != State.ASSIGNED) throw PilotProblem.conflict("只能收回已指定或已接单的待开工作业");
@@ -154,6 +165,7 @@ class FlightTasks {
         Row row = lockPilotTask(actor, id);
         String action = release ? "RELEASED" : "CLAIMED";
         if (commands.prior(actor, key, id, "FLIGHT_" + action, id, version) != null) return;
+        requireOrdinary(id);
         requireDispatchable(row.orderStatus());
         if (release) {
             requireOwner(row, actor);
@@ -178,6 +190,7 @@ class FlightTasks {
         checkVersion(row, version);
         switch (body.eventCode()) {
             case SERVICE_STARTED -> {
+                if (crew != null) crew.requireStart(id);
                 if (row.status() != State.ASSIGNED) throw new VisitStateInvalidException();
                 if (body.deviceName() == null || body.deviceName().isBlank() || body.deviceName().length() > 120)
                     throw new PlanValidationException();
@@ -216,11 +229,13 @@ class FlightTasks {
     private PilotTasks.Task pilotTask(UUID id, UUID orderId, String title, Instant start, State status, int version,
                                      String city, String type, ServiceOrderStatus orderStatus, Row privateRow,
                                      List<PilotTasks.Event> events) {
+        var guard = crew == null || status != State.ASSIGNED ? null : crew.guard(id);
         return new PilotTasks.Task(id, orderId, title, 0, start.atZone(BEIJING).toLocalDate(), start,
                 city, List.of(), privateRow == null || privateRow.deliverables() == null
                         ? List.of() : List.of(privateRow.deliverables()),
                 status == State.ASSIGNED ? "PENDING" : status.name(), version,
-                status == State.ASSIGNED && releasable(start), status == State.ASSIGNED && started(orderStatus),
+                status == State.ASSIGNED && releasable(start) && (guard == null || !guard.assigned()),
+                status == State.ASSIGNED && started(orderStatus) && (guard == null || guard.ready()),
                 privateRow == null ? null : privateRow.address(), privateRow == null ? null : privateRow.contactName(),
                 null, events, privateRow == null ? null : privateRow.deviceName(), "PRO_SERVICE", type, orderStatus.name());
     }

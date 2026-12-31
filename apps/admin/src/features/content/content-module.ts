@@ -1,6 +1,7 @@
-import { ChatLineRound, MagicStick, Reading } from '@element-plus/icons-vue'
+import { ChatLineRound, ChatLineSquare, MagicStick, Reading } from '@element-plus/icons-vue'
 
 import type { AdminModule } from '@/core/navigation/module'
+import { circleEnabled } from '@/core/release/external-services'
 
 const ROLES = ['PLATFORM_OPERATOR'] as const
 
@@ -10,9 +11,18 @@ export const contentModule: AdminModule = {
   menu: [
     { path: '/content/desk', title: 'AI 选稿', icon: MagicStick, group: 'OPS_CONTENT', roles: ROLES, order: 15 },
     { path: '/content', title: '资讯与视频', icon: Reading, group: 'OPS_CONTENT', roles: ROLES, order: 20 },
+    ...(circleEnabled ? [{
+      path: '/content/circle', title: '飞行圈管理', icon: ChatLineSquare, group: 'OPS_CONTENT' as const, roles: ROLES, order: 24,
+    }] : []),
     { path: '/content/social', title: '评论与举报', icon: ChatLineRound, group: 'OPS_CONTENT', roles: ROLES, order: 40 },
   ],
   routes: [
+    ...(circleEnabled ? [{
+      path: '/content/circle',
+      name: 'circle-admin',
+      component: () => import('./FlightCircle.vue'),
+      meta: { title: '飞行圈管理', roles: ROLES },
+    }] : []),
     {
       path: '/content/social',
       name: 'content-moderation',

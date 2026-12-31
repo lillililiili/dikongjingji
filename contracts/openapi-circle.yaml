@@ -1,0 +1,670 @@
+openapi: "3.1.0"
+info:
+  title: 飞行圈和圈内个人主页
+  version: "1.0.0"
+  description: 圈内用户标识独立于登录账号。工作身份以在职角色为准，公开资料需本人确认。运营处理见 openapi-ops-circle.yaml。
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/circle/feed:
+    get:
+      operationId: circleGetFeed
+      description: 圈内帖子。匿名只见公开帖，关注、我的和收藏需要登录。
+      security: [{}, {bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { $ref: "#/components/parameters/Category" }
+        - { $ref: "#/components/parameters/City" }
+        - { $ref: "#/components/parameters/Sort" }
+        - { $ref: "#/components/parameters/Scope" }
+        - { $ref: "#/components/parameters/Keyword" }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Feed" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/post:
+    get:
+      operationId: circleGetPost
+      description: 帖子及分页评论。作者可以查看本人的待审核和已结束帖子。
+      security: [{}, {bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { $ref: "#/components/parameters/PostId" }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Detail" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/profile:
+    get:
+      operationId: circleGetProfile
+      description: 圈内主页与分页公开帖子。不传 userId 时为本人的主页。
+      security: [{}, {bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { $ref: "#/components/parameters/UserId" }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Home" }
+        default: { $ref: "#/components/responses/Error" }
+    post:
+      operationId: circlePostProfile
+      description: 保存本人确认公开的圈内资料，首次版本为 0。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EditProfile" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedProfile" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/following:
+    get:
+      operationId: circleGetFollowing
+      description: 我的关注
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/People" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/followers:
+    get:
+      operationId: circleGetFollowers
+      description: 我的粉丝
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/People" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/blocked:
+    get:
+      operationId: circleGetBlocked
+      description: 我的黑名单
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/People" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/save:
+    post:
+      operationId: circlePostSave
+      description: 新发、修改或再提交。每次成功均回到待审状态，变更已有帖子须提供 id 和 version。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { $ref: "#/components/parameters/Key" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Save" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedPost" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/comment:
+    post:
+      operationId: circlePostComment
+      description: 评论或回复同一帖子。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { $ref: "#/components/parameters/Key" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Reply" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SavedComment" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/action:
+    post:
+      operationId: circlePostAction
+      description: 互动、举报或结束和删除本人帖子。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Action" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Result" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/media:
+    post:
+      operationId: circlePostMedia
+      description: 上传本人圈内图片或视频。图片最多 5 MiB，视频最多 50 MiB。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { $ref: "#/components/parameters/Video" }
+        - { name: privateMessage, in: query, description: 私信专用上传仅允许图片, schema: { type: boolean, default: false } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/Upload" }
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Media" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/media/{id}:
+    get:
+      operationId: circleGetMedia
+      description: 读取可见圈内媒体。未公开时仅本人可用。
+      security: [{}, {bearerAuth: []}]
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { $ref: "#/components/parameters/MediaId" }
+        - { name: Range, in: header, description: 可选单段字节范围, schema: { type: string } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+            video/mp4:
+              schema: { type: string, format: binary }
+        "206": { description: 单段字节范围，返回 Content-Range }
+        "416": { description: 无效字节范围 }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/inbox:
+    get:
+      operationId: circleInbox
+      description: 仅当前身份的圈内通知、会话预览及两类合计未读。两类列表独立分页。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Inbox" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/chat:
+    get:
+      operationId: circleChat
+      description: 与指定圈内身份的私信。第一页最近，页内按发送顺序。拉黑后双方均不能查看。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { name: userId, in: query, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Chat" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/send:
+    post:
+      operationId: circleSend
+      description: 发送给指定圈内身份。普通消息禁止联系方式，主动交换必须手工输入、确认并单独发送，最多 100 字。图片只接受本人私信专用上传。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+        - { $ref: "#/components/parameters/Key" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Send" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sent" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/read:
+    post:
+      operationId: circleRead
+      description: 仅对本人已收到的指定消息 ID 标记已读。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "#/components/parameters/Grant" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Mark" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Counts" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/me:
+    get:
+      operationId: circleLinkState
+      description: 只认原始登录会话。仅获授权的飞手原会话可见当前授权标识。禁止携带 X-Circle-Grant。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+      responses:
+        "200":
+          description: 关联与待处理申请状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkState" }
+        default: { $ref: "#/components/responses/Error" }
+  /api/v1/circle/link:
+    post:
+      operationId: circleLinkAction
+      description: 飞手申请，客户输入一次性码确认，原飞手会话复核。任一方可拒绝或解除。禁止携带 X-Circle-Grant。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LinkAction" }
+      responses:
+        "200":
+          description: 操作成功，仅发码请求返回有效期为五分钟的明码
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LinkResult" }
+        default: { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Grant:
+      name: X-Circle-Grant
+      in: header
+      description: 仅 PILOT 切换本人个人圈内身份时携带。双方会话和权限实时校验，失效返回 403，禁止自动以工作身份重发。
+      schema: { type: string, format: uuid }
+    Identity: { name: X-Circle-Identity, in: header, schema: { type: string, enum: [CUSTOMER, PILOT], default: CUSTOMER } }
+    Key: { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+    MediaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    PostId: { name: id, in: query, required: true, schema: { type: string, format: uuid } }
+    UserId: { name: userId, in: query, schema: { type: string, format: uuid } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+    Size: { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 15 } }
+    Video: { name: video, in: query, schema: { type: boolean, default: false } }
+    Category: { name: category, in: query, schema: { type: string, default: ALL } }
+    City: { name: cityCode, in: query, description: 同城也包含全国帖子, schema: { type: string, default: ALL } }
+    Scope: { name: scope, in: query, schema: { type: string, enum: [ALL, MINE, FAVORITES], default: ALL } }
+    Sort: { name: sort, in: query, schema: { type: string, enum: [LATEST, HOT, FOLLOWING, RECOMMENDED, RECOMMEND], default: LATEST } }
+    Keyword: { name: keyword, in: query, schema: { type: string, maxLength: 120 } }
+  responses:
+    Error:
+      description: 参数不合法、未登录、无权操作、不可见、版本或幂等冲突、内容拦截、文件超限或超频
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              traceId: { type: string }
+              details: { type: object }
+  schemas:
+    LinkState:
+      type: object
+      required: [isPilot, linked, authorized, name]
+      properties:
+        isPilot: { type: boolean }
+        linked: { type: boolean }
+        authorized: { type: boolean }
+        name: { type: string }
+        customerName: { type: string }
+        linkId: { type: string, format: uuid }
+        grantId: { type: string, format: uuid }
+        link:
+          type: object
+          required: [id, expiresAt]
+          properties:
+            id: { type: string, format: uuid }
+            expiresAt: { type: string, format: date-time }
+            customerName: { type: string }
+    LinkAction:
+      type: object
+      required: [action]
+      properties:
+        action: { type: string, enum: [CODE, ACCEPT, CONFIRM, REJECT, UNLINK] }
+        code: { type: string, pattern: "^[1-9][0-9]{5}$", writeOnly: true }
+        id: { type: string, format: uuid, description: 确认和拒绝用申请 ID，解除用关联 ID }
+      oneOf:
+        - properties: { action: { const: CODE } }
+          maxProperties: 1
+        - properties: { action: { const: ACCEPT } }
+          required: [code]
+          maxProperties: 2
+        - properties: { action: { enum: [CONFIRM, REJECT, UNLINK] } }
+          required: [id]
+          maxProperties: 2
+    LinkResult:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+        id: { type: string, format: uuid }
+        code: { type: string, pattern: "^[1-9][0-9]{5}$", readOnly: true }
+        expiresAt: { type: string, format: date-time }
+    Category:
+      type: object
+      required: [code, label, enabled]
+      properties:
+        code: { type: string }
+        label: { type: string }
+        enabled: { type: boolean }
+    EditProfile:
+      type: object
+      required: [name, version, publicConfirmed]
+      properties:
+        name: { type: string, maxLength: 20 }
+        avatarUrl: { type: string }
+        bio: { type: string, maxLength: 200 }
+        cityCode: { type: string }
+        skills: { type: array, items: { type: string, maxLength: 16 }, maxItems: 8 }
+        equipment: { type: string, maxLength: 100 }
+        works: { type: array, items: { type: string }, maxItems: 6 }
+        version: { type: integer }
+        publicConfirmed: { type: boolean, const: true }
+    Profile:
+      type: object
+      required: [name, avatarUrl, bio, cityCode, skills, equipment, works, version, userId, cityName, mine, following, blocked, verified, certified, isPilot, followers, followingCount, banned]
+      properties:
+        name: { type: string, maxLength: 20 }
+        avatarUrl: { type: string }
+        bio: { type: string, maxLength: 200 }
+        cityCode: { type: string }
+        skills: { type: array, items: { type: string, maxLength: 16 }, maxItems: 8 }
+        equipment: { type: string, maxLength: 100 }
+        works: { type: array, items: { type: string }, maxItems: 6 }
+        version: { type: integer }
+        userId: { type: [string, "null"], format: uuid }
+        cityName: { type: string }
+        mine: { type: boolean }
+        following: { type: boolean }
+        blocked: { type: boolean }
+        verified: { type: boolean }
+        certified: { type: boolean }
+        isPilot: { type: boolean }
+        followers: { type: integer }
+        followingCount: { type: integer }
+        banned: { type: boolean }
+    Save:
+      type: object
+      required: [category, title, body, cityCode]
+      properties:
+        category: { type: string }
+        title: { type: string, maxLength: 60 }
+        body: { type: string, maxLength: 2000 }
+        cityCode: { type: string }
+        images: { type: array, items: { type: string }, maxItems: 9 }
+        video: { type: string }
+        budget: { type: string, maxLength: 60 }
+        workTime: { type: string, maxLength: 60 }
+        id: { type: [string, "null"], format: uuid }
+        version: { type: integer }
+        expiresAt: { type: string, format: date }
+    Post:
+      type: object
+      required: [category, title, body, cityCode, images, video, budget, workTime, id, version, categoryName, cityName, author, status, reason, createdAt, expiresAt, pinned, recommended, likes, comments, favorites, liked, favorited, mine]
+      properties:
+        category: { type: string }
+        title: { type: string, maxLength: 60 }
+        body: { type: string, maxLength: 2000 }
+        cityCode: { type: string }
+        images: { type: array, items: { type: string }, maxItems: 9 }
+        video: { type: string }
+        budget: { type: string, maxLength: 60 }
+        workTime: { type: string, maxLength: 60 }
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        categoryName: { type: string }
+        cityName: { type: string }
+        author: { $ref: "#/components/schemas/Profile" }
+        status: { type: string, enum: [PENDING, PUBLISHED, REJECTED, CLOSED, EXPIRED, HIDDEN, DELETED] }
+        reason: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: [string, "null"], format: date-time }
+        pinned: { type: boolean }
+        recommended: { type: boolean }
+        likes: { type: integer }
+        comments: { type: integer }
+        favorites: { type: integer }
+        liked: { type: boolean }
+        favorited: { type: boolean }
+        mine: { type: boolean }
+    Comment:
+      type: object
+      required: [postId, parentId, body, id, author, createdAt, mine]
+      properties:
+        postId: { type: string, format: uuid }
+        parentId: { type: [string, "null"], format: uuid }
+        body: { type: string, maxLength: 500 }
+        id: { type: string, format: uuid }
+        author: { $ref: "#/components/schemas/Profile" }
+        createdAt: { type: string, format: date-time }
+        mine: { type: boolean }
+    Reply:
+      type: object
+      required: [postId, body]
+      properties:
+        postId: { type: string, format: uuid }
+        parentId: { type: [string, "null"], format: uuid }
+        body: { type: string, maxLength: 500 }
+    Action:
+      type: object
+      description: LIKE、FAVORITE 传帖子 id 和 value。FOLLOW、BLOCK 传 userId 和 value。REPORT 传 reason 及 messageId、commentId、id、userId 之一。CLOSE、DELETE 传 id 和 version。
+      required: [action]
+      properties:
+        action: { type: string, enum: [LIKE, FAVORITE, FOLLOW, BLOCK, REPORT, CLOSE, DELETE] }
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        commentId: { type: string, format: uuid }
+        messageId: { type: string, format: uuid }
+        reason: { type: string, maxLength: 200 }
+        value: { type: boolean }
+        version: { type: integer }
+    Feed:
+      type: object
+      required: [page, size, hasMore, items, categories, me, canPost, canChat, unread]
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        hasMore: { type: boolean }
+        items: { type: array, items: { $ref: "#/components/schemas/Post" } }
+        categories: { type: array, items: { $ref: "#/components/schemas/Category" } }
+        me: { oneOf: [{ $ref: "#/components/schemas/Profile" }, { type: "null" }] }
+        canPost: { type: boolean }
+        canChat: { type: boolean }
+        unread: { type: integer }
+    Home:
+      type: object
+      required: [page, size, hasMore, profile, items, canChat, canLink, invitable]
+      properties:
+        canLink: { type: boolean }
+        invitable: { type: boolean }
+        canChat: { type: boolean }
+        page: { type: integer }
+        size: { type: integer }
+        hasMore: { type: boolean }
+        profile: { $ref: "#/components/schemas/Profile" }
+        items: { type: array, items: { $ref: "#/components/schemas/Post" } }
+    Detail:
+      type: object
+      required: [page, size, hasMore, post, comments, canChat]
+      properties:
+        canChat: { type: boolean }
+        page: { type: integer }
+        size: { type: integer }
+        hasMore: { type: boolean }
+        post: { $ref: "#/components/schemas/Post" }
+        comments: { type: array, items: { $ref: "#/components/schemas/Comment" } }
+    People:
+      type: object
+      required: [page, size, hasMore, items]
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        hasMore: { type: boolean }
+        items: { type: array, items: { $ref: "#/components/schemas/Profile" } }
+    SavedProfile:
+      type: object
+      required: [profile]
+      properties:
+        profile: { $ref: "#/components/schemas/Profile" }
+    SavedPost:
+      type: object
+      required: [post]
+      properties:
+        post: { $ref: "#/components/schemas/Post" }
+    SavedComment:
+      type: object
+      required: [comment]
+      properties:
+        comment: { $ref: "#/components/schemas/Comment" }
+    Result:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+    Media:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string }
+    Upload:
+      type: object
+      required: [file]
+      properties:
+        file: { type: string, format: binary }
+    Notice:
+      type: object
+      properties:
+        kind: { type: string }
+        id: { type: string, format: uuid }
+        postId: { type: [string, "null"], format: uuid }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+        read: { type: boolean }
+    Message:
+      type: object
+      required: [id, mine, read, body, image, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        mine: { type: boolean }
+        read: { type: boolean }
+        body: { type: string }
+        image: { type: string }
+        createdAt: { type: string, format: date-time }
+    Thread:
+      type: object
+      properties:
+        peer: { $ref: "#/components/schemas/Profile" }
+        last: { $ref: "#/components/schemas/Message" }
+        unread: { type: integer }
+    Inbox:
+      type: object
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        notes: { type: array, items: { $ref: "#/components/schemas/Notice" } }
+        items: { type: array, items: { $ref: "#/components/schemas/Thread" } }
+        hasMore: { type: boolean }
+        threadsHasMore: { type: boolean }
+        canChat: { type: boolean }
+        unread: { type: integer }
+    Chat:
+      type: object
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        peer: { $ref: "#/components/schemas/Profile" }
+        items: { type: array, items: { $ref: "#/components/schemas/Message" } }
+        hasMore: { type: boolean }
+    Send:
+      type: object
+      required: [userId]
+      properties:
+        userId: { type: string, format: uuid }
+        body: { type: string, maxLength: 1000 }
+        image: { type: string }
+        contactConfirmed: { type: boolean, default: false }
+    Sent:
+      type: object
+      properties:
+        message: { $ref: "#/components/schemas/Message" }
+    Mark:
+      type: object
+      properties:
+        noteIds: { type: array, maxItems: 200, items: { type: string, format: uuid } }
+        messageIds: { type: array, maxItems: 200, items: { type: string, format: uuid } }
+    Counts:
+      type: object
+      properties:
+        unread: { type: integer }

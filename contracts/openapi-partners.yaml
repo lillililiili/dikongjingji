@@ -1,0 +1,314 @@
+openapi: "3.1.0"
+info:
+  title: 人人低空合作中心
+  version: "1.0.0"
+  description: |
+    合作仅收集本人主动提交的意向。合作中心关闭时不可读写，联系资料不发送给资源方。
+    资源是否到期以北京时间当日为准。申请固定引用提交时的资源版本，资源变更不会删除申请历史。
+    进度通知沿用 SERVICE_PROGRESS 与 PARTNER_REQUEST，只提供状态和申请 ID。
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/partners/home:
+    get:
+      operationId: PartnerHome
+      description: 匿名可浏览。无城市仅返回全国资源，城市专属资源限本城已开通且授权仍有效。
+      security: []
+      parameters:
+        - { name: cityCode, in: query, required: false, schema: { type: string, maxLength: 16 } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Home" }
+        "404": { description: 记录不可见或合作中心未开放 }
+        "422": { description: 表单或状态校验失败 }
+  /api/v1/partners/mine:
+    get:
+      operationId: PartnerMine
+      description: CUSTOMER 仅查询本人。每页 15 条，反馈最新在前。不会返回内部记录或运营身份。
+      parameters:
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: focus, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Mine" }
+        "401": { description: 请先登录 }
+        "403": { description: 当前角色无权限 }
+        "404": { description: 记录不可见或合作中心未开放 }
+        "422": { description: 表单或状态校验失败 }
+  /api/v1/partners/apply:
+    post:
+      operationId: PartnerApply
+      description: CUSTOMER 提交意向。相同账号与 commandId 只受理一次，内容变化返回 409。在办同方向、城市和资源不可重复申请。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Apply" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receipt" }
+        "401": { description: 请先登录 }
+        "403": { description: 当前角色无权限 }
+        "404": { description: 记录不可见或合作中心未开放 }
+        "409": { description: 重复申请、版本冲突或资源不可用 }
+        "422": { description: 表单或状态校验失败 }
+  /api/v1/partners/supplement:
+    post:
+      operationId: PartnerSupplement
+      description: CUSTOMER 仅能为本人待补充的申请提交资料，回到待跟进队列。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Supplement" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receipt" }
+        "401": { description: 请先登录 }
+        "403": { description: 当前角色无权限 }
+        "404": { description: 记录不可见或合作中心未开放 }
+        "409": { description: 重复申请、版本冲突或资源不可用 }
+        "422": { description: 表单或状态校验失败 }
+  /api/v1/ops/partners/resources:
+    get:
+      operationId: PartnerResourceList
+      description: PLATFORM_OPERATOR 查询含授权记录和计算后状态的合作资源。
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Resources" }
+        "401": { description: 请先登录 }
+        "403": { description: 当前角色无权限 }
+        "404": { description: 记录不可见或合作中心未开放 }
+        "422": { description: 表单或状态校验失败 }
+    post:
+      operationId: PartnerResourceSave
+      description: PLATFORM_OPERATOR 保存草稿、上架、下架或软删除。已上架须先下架再修改。复制时创建新资源并重新确认授权。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Save" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receipt" }
+        "401": { description: 请先登录 }
+        "403": { description: 当前角色无权限 }
+        "404": { description: 记录不可见或合作中心未开放 }
+        "409": { description: 重复申请、版本冲突或资源不可用 }
+        "422": { description: 表单或状态校验失败 }
+  /api/v1/ops/partners/requests/query:
+    post:
+      operationId: PartnerRequestSearch
+      description: PLATFORM_OPERATOR 检索申请。检索词仅使用请求体，列表手机号掩码，每页 15 条，返回各分组计数。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Search" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Queue" }
+        "401": { description: 请先登录 }
+        "403": { description: 当前角色无权限 }
+        "404": { description: 记录不可见或合作中心未开放 }
+        "409": { description: 重复申请、版本冲突或资源不可用 }
+        "422": { description: 表单或状态校验失败 }
+  /api/v1/ops/partners/requests/{id}:
+    get:
+      operationId: PartnerRequest
+      description: PLATFORM_OPERATOR 查看跟进详情、完整联系电话、内部记录。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Lead" }
+        "401": { description: 请先登录 }
+        "403": { description: 当前角色无权限 }
+        "404": { description: 记录不可见或合作中心未开放 }
+        "422": { description: 表单或状态校验失败 }
+  /api/v1/ops/partners/follow:
+    post:
+      operationId: PartnerFollow
+      description: PLATFORM_OPERATOR 跟进，公开反馈必填。初审通过与暂不合作为终态，既有机构入驻、授权及接单规则不变。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Follow" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Receipt" }
+        "401": { description: 请先登录 }
+        "403": { description: 当前角色无权限 }
+        "404": { description: 记录不可见或合作中心未开放 }
+        "409": { description: 重复申请、版本冲突或资源不可用 }
+        "422": { description: 表单或状态校验失败 }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    UUID: { type: string, format: uuid }
+    Version: { type: integer, minimum: 1 }
+    Kind: { type: string, enum: [城市合伙人, 品牌推广, 渠道合作, 培训机构合作] }
+    Business: { type: string, enum: [品牌推广, 渠道合作, 培训机构合作] }
+    City:
+      type: object
+      required: [code, name, province, opened]
+      properties:
+        code: { type: string }
+        name: { type: string }
+        province: { type: string }
+        opened: { type: boolean }
+    Home:
+      type: object
+      required: [cities, resources]
+      properties:
+        cities: { type: array, items: { $ref: "#/components/schemas/City" } }
+        resources: { type: array, items: { $ref: "#/components/schemas/Card" } }
+    Card:
+      type: object
+      required: [id, version, name, kind, cityCode, summary]
+      properties:
+        id: { $ref: "#/components/schemas/UUID" }
+        version: { $ref: "#/components/schemas/Version" }
+        name: { type: string, maxLength: 40 }
+        kind: { $ref: "#/components/schemas/Business" }
+        cityCode: { type: string, description: 城市编码或 ALL }
+        summary: { type: string, maxLength: 160 }
+    Resource:
+      allOf:
+        - { $ref: "#/components/schemas/Card" }
+        - type: object
+          properties:
+            cityName: { type: string }
+            proof: { type: string, maxLength: 180 }
+            expires: { type: [string, "null"], format: date }
+            status: { type: string, enum: [草稿, 已上架, 已到期, 城市已关闭, 已下架] }
+            updated: { type: string, format: date-time }
+    Resources:
+      type: array
+      items: { $ref: "#/components/schemas/Resource" }
+    Save:
+      type: object
+      required: [status, version]
+      description: 新建版本为 0。保存内容需名称、方向、展示范围。上架另需介绍、授权编号、有效期和主动确认。下架、删除仅指定原 ID 和版本及操作状态。
+      properties:
+        id: { type: [string, "null"], format: uuid }
+        version: { type: integer, minimum: 0 }
+        status: { type: string, enum: [草稿, 已上架, 已下架, 已删除] }
+        name: { type: string, maxLength: 40 }
+        kind: { $ref: "#/components/schemas/Business" }
+        cityCode: { type: string, maxLength: 16 }
+        summary: { type: string, maxLength: 160 }
+        proof: { type: string, maxLength: 180 }
+        expires: { type: [string, "null"], format: date }
+        confirmed: { type: boolean }
+    Receipt:
+      type: object
+      required: [id, version, status]
+      properties:
+        id: { $ref: "#/components/schemas/UUID" }
+        version: { $ref: "#/components/schemas/Version" }
+        status: { type: string }
+    Apply:
+      type: object
+      required: [commandId, kind, cityCode, contact, phone, intro, consent]
+      dependentRequired:
+        resourceId: [resourceVersion]
+        resourceVersion: [resourceId]
+      properties:
+        commandId: { $ref: "#/components/schemas/UUID" }
+        kind: { $ref: "#/components/schemas/Kind" }
+        cityCode: { type: string, maxLength: 16, description: 有效城市。未开通城市可申请普通意向，不可申请已关闭的城市专属资源 }
+        resourceId: { $ref: "#/components/schemas/UUID" }
+        resourceVersion: { $ref: "#/components/schemas/Version" }
+        contact: { type: string, minLength: 1, maxLength: 30 }
+        phone: { type: string, pattern: '^1[3-9][0-9]{9}$' }
+        company: { type: string, maxLength: 80 }
+        intro: { type: string, minLength: 1, maxLength: 500 }
+        consent: { const: true }
+    Supplement:
+      type: object
+      required: [id, version, reply]
+      properties:
+        id: { $ref: "#/components/schemas/UUID" }
+        version: { $ref: "#/components/schemas/Version" }
+        reply: { type: string, minLength: 1, maxLength: 500 }
+    Follow:
+      type: object
+      required: [id, version, status, reply]
+      properties:
+        id: { $ref: "#/components/schemas/UUID" }
+        version: { $ref: "#/components/schemas/Version" }
+        status: { type: string, enum: [跟进中, 待补充, 初审通过, 暂不合作] }
+        reply: { type: string, minLength: 1, maxLength: 300 }
+        note: { type: string, maxLength: 300, description: 仅运营可见 }
+    Search:
+      type: object
+      required: [page, group]
+      properties:
+        group: { type: string, enum: [全部, 待跟进, 跟进中, 待补充, 初审通过, 暂不合作] }
+        kind: { type: string, description: 为空则不限合作方向 }
+        query: { type: string, maxLength: 80 }
+        page: { type: integer, minimum: 1 }
+    Step:
+      type: object
+      required: [version, status, reply, updated]
+      properties:
+        version: { $ref: "#/components/schemas/Version" }
+        status: { type: string }
+        reply: { type: string }
+        updated: { type: string, format: date-time }
+        note: { type: string, description: 仅平台运营可见 }
+        actor: { type: string, description: 仅平台运营可见 }
+    Lead:
+      allOf:
+        - { $ref: "#/components/schemas/Receipt" }
+        - type: object
+          properties:
+            kind: { $ref: "#/components/schemas/Kind" }
+            source: { type: string }
+            contact: { type: string }
+            phone: { type: string, description: 仅跟进详情返回原号码，申请人和运营列表返回掩码 }
+            cityName: { type: string }
+            company: { type: string }
+            intro: { type: string }
+            updated: { type: string, format: date-time }
+            history: { type: array, items: { $ref: "#/components/schemas/Step" } }
+    Mine:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Lead" } }
+        hasMore: { type: boolean }
+    Queue:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Lead" } }
+        counts: { type: object, additionalProperties: { type: integer } }

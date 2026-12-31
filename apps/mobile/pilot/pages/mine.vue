@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { CREW_PREVIEW_ENABLED } from '../../src/features/circle/application/circle-preview'
+import { go as openCircle } from '../../src/features/circle/circle'
+import { useCircleTab } from '../use-circle-tab'
 import { onShow, onHide } from '@dcloudio/uni-app'
 import { ref } from 'vue'
 import UniIcons from '@dcloudio/uni-ui/lib/uni-icons/uni-icons.vue'
@@ -12,6 +15,7 @@ import {
   signOutPilot,
 } from '../../src/features/pilot/pilot-api'
 import type { PilotProfile } from '../../src/features/pilot/pilot-api'
+useCircleTab()
 const profile = ref<PilotProfile | null>(null),
   error = ref(''),
   loading = ref(false)
@@ -95,6 +99,11 @@ async function logout() {
         <text v-if="!profile.certified" class="license-help">请联系所属服务商补充或更新执照。</text>
       </view>
       <view class="account-menu">
+        <button v-if="CREW_PREVIEW_ENABLED" role="button" tabindex="0" class="menu" @click="openCircle('work')">
+          <view class="menu-icon" aria-hidden="true"><UniIcons type="calendar" :size="21" color="#006f68" /></view>
+          <text>主飞手安排</text>
+          <view class="chevron" aria-hidden="true" />
+        </button>
         <button role="button" tabindex="0" class="menu" @click="open('reminders')">
           <view class="menu-icon" aria-hidden="true"><UniIcons type="notification" :size="21" color="#006f68" /></view>
           <text>任务提醒</text>

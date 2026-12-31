@@ -8,6 +8,8 @@ import { errorMessage } from '@/core/http/api-error'
 import { confirmAction, showError } from '@/core/ui/feedback'
 import { formatDateTime } from '@/core/ui/format'
 import FlightTaskDialog from './FlightTaskDialog.vue'
+import CrewArrange from '../demand-quotes/CrewArrange.vue'
+import { ready, type Crew } from '../demand-quotes/crew-api'
 import { canDispatchFlightTasks, createFlightTaskApi, FLIGHT_TASK_STATUS, type FlightTask } from './flight-task-api'
 import type { ServiceOrder } from './service-order-api'
 
@@ -21,6 +23,7 @@ const busy = ref(false)
 const editing = ref(false)
 const selected = shallowRef<FlightTask | null>(null)
 const editable = computed(() => canDispatchFlightTasks(props.order))
+const crew = shallowRef<Crew | null>(null)
 let requestVersion = 0
 
 async function load() {
@@ -36,7 +39,10 @@ async function load() {
     if (request === requestVersion) loading.value = false
   }
 }
-watch(() => props.order, load, { immediate: true })
+watch(() => props.order, (order, previous) => {
+  if (order.orderId !== previous?.orderId || !order.demandId) crew.value = null
+  void load()
+}, { immediate: true })
 
 function open(task: FlightTask | null) {
   selected.value = task
@@ -78,10 +84,11 @@ async function remove(task: FlightTask, action: 'recall' | 'cancel') {
 
 <template>
   <section aria-labelledby="flight-tasks-heading">
+    <CrewArrange v-if="order.demandId" :order-id="order.orderId" :refresh="order" @state="crew = $event" @updated="emit('refresh')" />
     <div class="flight-head">
       <h3 id="flight-tasks-heading">飞行作业</h3>
       <el-button size="small" :loading="loading" :disabled="busy" @click="emit('refresh')">刷新作业</el-button>
-      <el-button v-if="editable" size="small" type="primary" :disabled="busy || loading || !!error" @click="open(null)">
+      <el-button v-if="editable" size="small" type="primary" :disabled="busy || loading || !!error || !ready(crew)" @click="open(null)">
         添加飞行作业
       </el-button>
     </div>
@@ -114,15 +121,16 @@ async function remove(task: FlightTask, action: 'recall' | 'cancel') {
       </el-table-column>
       <el-table-column v-if="editable" label="操作" min-width="150">
         <template #default="{ row }">
-          <el-button v-if="row.status === 'AVAILABLE'" link type="primary" :disabled="busy" @click="open(row as FlightTask)">指定飞手</el-button>
-          <el-button v-if="row.canTransfer" link type="primary" :disabled="busy" @click="open(row as FlightTask)">移交飞手</el-button>
-          <el-button v-if="row.status === 'ASSIGNED'" link type="warning" :disabled="busy" @click="remove(row as FlightTask, 'recall')">收回</el-button>
+          <el-button v-if="!crew && row.status === 'AVAILABLE'" link type="primary" :disabled="busy" @click="open(row as FlightTask)">指定飞手</el-button>
+          <el-button v-if="!crew && row.canTransfer" link type="primary" :disabled="busy" @click="open(row as FlightTask)">移交飞手</el-button>
+          <el-button v-if="!crew && row.status === 'ASSIGNED'" link type="warning" :disabled="busy" @click="remove(row as FlightTask, 'recall')">收回</el-button>
           <el-button v-if="row.status === 'AVAILABLE' || row.status === 'ASSIGNED'" link type="danger"
                      :disabled="busy" @click="remove(row as FlightTask, 'cancel')">撤销</el-button>
         </template>
       </el-table-column>
     </el-table>
-    <FlightTaskDialog v-if="editing && editable" :order-id="order.orderId" :task="selected"
+    <FlightTaskDialog v-if="editing && editable && ready(crew) && !(crew && selected)" :order-id="order.orderId" :task="selected"
+                      :assigned-pilot="crew?.pilot"
                       @close="editing = false" @saved="saved" @refresh="editing = false; emit('refresh')" />
   </section>
 </template>

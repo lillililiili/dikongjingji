@@ -39,7 +39,8 @@ const providerPayload = {
 enableAutoUnmount(afterEach)
 beforeEach(() => {
   http.get.mockReset().mockImplementation((url: string) =>
-    Promise.resolve(url === '/api/v1/provider/workbench/pending' ? providerPayload : opsPayload),
+    Promise.resolve(url === '/api/v1/ops/content/circle/pending' ? { circleReviews: 0, circleReports: 0 } :
+      url === '/api/v1/provider/workbench/pending' ? providerPayload : opsPayload),
   )
 })
 
@@ -80,6 +81,21 @@ describe('消息与待办铃铛', () => {
   it('平台客服无待处理反馈或退款异常时不显示运营审核角标', async () => {
     const { wrapper } = await render('PLATFORM_SUPPORT')
     expect(wrapper.find('[data-testid="header-message-badge"]').exists()).toBe(false)
+  })
+
+  it.each([
+    ['circleReviews', '/content/circle?status=PENDING'],
+    ['circleReports', '/content/circle?tab=reports&status=OPEN'],
+  ])('运营通过 %s 直达飞行圈相应队列', async (key, destination) => {
+    http.get.mockImplementation((url: string) => Promise.resolve(url === '/api/v1/ops/content/circle/pending'
+      ? { circleReviews: 1, circleReports: 1 } : opsPayload))
+    const { router, trigger } = await render('PLATFORM_OPERATOR')
+    await trigger.trigger('click')
+    const selector = '[data-testid="ops-notice-' + key + '"]'
+    await vi.waitFor(() => expect(document.body.querySelector(selector)).not.toBeNull())
+    document.body.querySelector<HTMLButtonElement>(selector)!.click()
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe(destination)
   })
 
   it('首次读取失败不误报暂无待办', async () => {

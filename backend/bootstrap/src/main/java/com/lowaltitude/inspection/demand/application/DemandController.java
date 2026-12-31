@@ -148,6 +148,10 @@ public final class DemandController {
 
     /** Snapshot the effective purchase identity when the draft is first created. */
     private DemandPublisher publisher(DemandSubjects.Subject subject) {
+        return publisher(subject, accountState);
+    }
+
+    static DemandPublisher publisher(DemandSubjects.Subject subject, AccountStatePort accountState) {
         CurrentIdentity identity = accountState.currentIdentity(subject.subjectId());
         return identity.isEnterprise()
                 ? new DemandPublisher(identity.enterpriseId(), identity.enterpriseName())

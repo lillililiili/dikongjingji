@@ -84,6 +84,12 @@ public class DemandService {
     static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
 
     private final DemandMapper mapper;
+    private DemandPorts.Crew crew;
+
+    void setCrew(DemandPorts.Crew crew) {
+        this.crew = crew;
+    }
+
     private final CityDirectory cities;
     private final ProviderDirectory providers;
     private final Notifier notifier;
@@ -416,6 +422,7 @@ public class DemandService {
         if (!ServiceMethod.allowedQuote(demand.type(), demand.serviceMethod(), quote.serviceMethod())) {
             throw new DemandException(Error.QUOTE_CHANGED);
         }
+        if (crew != null) crew.requireConfirmed(demandId, quote.providerId());
         mapper.choose(demandId, quoteId, quoteVersion, version, now);
         mapper.markChosen(demandId, quoteId, quoteVersion, now);
         mapper.endActiveQuotes(demandId, DemandQuoteStatus.NOT_CHOSEN.name(), now);
@@ -539,6 +546,7 @@ public class DemandService {
         if (!ServiceMethod.canSubmitQuote(demand.type(), demand.serviceMethod(), draft.serviceMethod())) {
             throw new IllegalArgumentException("serviceMethod");
         }
+        if (crew != null) crew.requireConfirmed(demandId, providerId);
         boolean newOffer;
         UUID quoteId;
         int quoteVersion;

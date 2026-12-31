@@ -29,6 +29,11 @@ final class PostgresPlanStore implements PlanStore {
     private final AesGcmSensitiveDataCipher cipher;
     // 付款、取消、改期、整改记录（S4-1）；为 null 时服务单不带这些记录。
     private final ServiceOrderChangeStore changes;
+    private VisitCrew crew;
+
+    void setCrew(VisitCrew crew) {
+        this.crew = crew;
+    }
 
     PostgresPlanStore(
             ServiceFlowPersistenceMapper mapper,
@@ -345,6 +350,7 @@ final class PostgresPlanStore implements PlanStore {
                     visit.status().name(),
                     actor.subjectId(),
                     confirmedAt);
+            if (crew != null) crew.assignVisit(order.id(), visit.id(), actor.subjectId());
             mapper.insertTransition(
                     "SERVICE_VISIT",
                     visit.id(),
@@ -525,6 +531,8 @@ final class PostgresPlanStore implements PlanStore {
         }
         OrderProgressEvent event =
                 updatedVisit.progress().get(updatedVisit.progress().size() - 1);
+        if (crew != null && event.eventCode() == OrderProgressCode.SERVICE_STARTED)
+            crew.requireStart(expectedVisit.id());
         if (mapper.updateVisitProgress(
                 expectedVisit.id(),
                 expectedVisit.status().name(),

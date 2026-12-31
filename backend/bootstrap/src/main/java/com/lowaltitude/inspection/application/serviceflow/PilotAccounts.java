@@ -214,15 +214,17 @@ class PilotAccounts {
                 id);
         if ("DISABLED".equals(status)) {
             revoke(id);
+            // 定向任务保留原人，待服务商发起协调。只有普通任务可以回到大厅。
+            boolean protectCrew = tableExists("demand_crew");
             if (tableExists("service_order_flight_task")) {
                 db.update("""
                         WITH released AS (
                             UPDATE service_order_flight_task SET pilot_id=NULL,status='AVAILABLE',version=version+1
-                            WHERE pilot_id=? AND status='ASSIGNED' RETURNING id
+                            WHERE pilot_id=? AND status='ASSIGNED' %s RETURNING id
                         )
                         INSERT INTO service_order_flight_event(task_id,actor_id,pilot_id,event_code,message)
                         SELECT id,?,?,'RECALLED','飞手账号停用，未开工作业已回到任务大厅' FROM released
-                        """, id, actor.subjectId(), id);
+                        """.formatted(protectCrew ? "AND NOT EXISTS (SELECT 1 FROM demand_crew c WHERE c.task_id=service_order_flight_task.id)" : ""), id, actor.subjectId(), id);
             }
             if (tableExists("inspection_service_visit")) {
                 db.update(
@@ -230,10 +232,10 @@ class PilotAccounts {
                         WITH released AS (
                           UPDATE inspection_service_visit SET pilot_id=NULL,pilot_source=NULL,pilot_assigned_at=NULL,
                             pilot_schedule_changed=false,version=version+1,updated_by=?,updated_at=now()
-                          WHERE pilot_id=? AND status IN ('PENDING_SCHEDULE','SCHEDULED') RETURNING id
+                          WHERE pilot_id=? AND status IN ('PENDING_SCHEDULE','SCHEDULED') %s RETURNING id
                         ) INSERT INTO inspection_pilot_history(visit_id,pilot_id,actor_id,action,request_id)
                           SELECT id,?,?,'DISABLE',? FROM released
-                        """,
+                        """.formatted(protectCrew ? "AND NOT EXISTS (SELECT 1 FROM demand_crew c WHERE c.task_id=inspection_service_visit.id)" : ""),
                         actor.subjectId(),
                         id,
                         id,

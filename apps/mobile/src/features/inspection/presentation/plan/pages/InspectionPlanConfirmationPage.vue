@@ -147,6 +147,7 @@ export function createPlanCancellationController<Reservation extends PlanCancell
 </script>
 
 <script setup lang="ts">
+import CrewPanel from '@/features/circle/CrewPanel.vue'
 import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { openSupportChat } from '@/features/support/application/support-entry'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
@@ -484,6 +485,7 @@ function showCustomerService(title: string): void {
       v-else-if="plan && reservation"
       class="plan-confirmation__content"
     >
+      <CrewPanel v-if="reservation.demandSource" :reservation-id="plan.reservationId" />
       <PlanSummaryCard
         :cover-url="(resolveBusinessMediaUrl(reservation.serviceCoverUrl) ?? '')"
         :title="reservation.serviceTitle"

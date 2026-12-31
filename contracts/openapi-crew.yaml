@@ -1,0 +1,166 @@
+openapi: 3.1.0
+info:
+  title: 飞行圈作业邀请与主飞手安排
+  version: 1.0.0
+  description: |-
+    仅处理有定向安排的需求。普通需求、原有机构询价和订单派工保留原流程。
+    根安排用于后续未排期作业。已有任务或巡检批次使用自己的安排 ID、状态和版本。
+    移动端必须传原始登录身份，服务商工作台使用 PROVIDER。禁止使用 X-Circle-Grant。
+    服务端按账号、机构、在职与证照状态实时校验。个人与工作端均不返回内部账号和实名。
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/crew/list:
+    get:
+      operationId: listCrewArrangements
+      summary: 本人作业邀请或本机构的安排
+      parameters:
+        - { $ref: '#/components/parameters/Identity' }
+        - { $ref: '#/components/parameters/Page' }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+        - name: pending
+          in: query
+          description: 客户仅看待换人确认，服务商仅看待确认或需协调的可编辑安排
+          schema: { type: boolean, default: false }
+      responses:
+        '200': { $ref: '#/components/responses/Arrangements' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crew/one:
+    get:
+      operationId: readCrewArrangement
+      summary: 查一份需求、订单、预约或任务的主飞手安排
+      description: 四个业务标识只能选一个。普通单或无可见记录返回空列表。按需求、订单或预约查询时先列根安排，再列每个任务或批次。
+      parameters:
+        - { $ref: '#/components/parameters/Identity' }
+        - { name: demandId, in: query, schema: { type: string, format: uuid } }
+        - { name: orderId, in: query, schema: { type: string, format: uuid } }
+        - { name: reservationId, in: query, schema: { type: string, format: uuid } }
+        - { name: taskId, in: query, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/Page' }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 50 } }
+      responses:
+        '200': { $ref: '#/components/responses/Arrangements' }
+        default: { $ref: '#/components/responses/Error' }
+  /api/v1/crew/change:
+    post:
+      operationId: changeCrewArrangement
+      summary: 按角色和版本处理当前安排
+      description: |-
+        服务商在 WAIT 或 REVIEW 核对主飞手后 confirm。WAIT 无法安排时先 review 说明原因，禁止直接换人。
+        服务商在 OK 或 REVIEW 用 propose 推荐同机构其他有效人选，只有原客户可 accept 或 reject。
+        OK 时服务商可更新 team。主飞手仅可 unavailable 申请协调，不放回抢单大厅。
+        候选失效时客户同意仍退回 REVIEW，保留原人，返回 409 CREW_CANDIDATE_INVALID。通知和历史仅产生一次。
+        成功响应仅包含当前安排，展示其他批次前请重新读取。
+      parameters:
+        - { $ref: '#/components/parameters/Identity' }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, rev, action]
+              properties:
+                id: { type: string, format: uuid, description: 安排 ID }
+                rev: { type: integer, minimum: 1 }
+                action: { type: string, enum: [confirm, review, team, propose, unavailable, accept, reject] }
+                pilotId: { type: string, format: uuid, description: 仅 propose 使用，取自本机构 choices }
+                reason: { type: string, maxLength: 200, description: review 和 propose 必填，unavailable 和 reject 最多 140 字 }
+                team: { type: string, maxLength: 200, description: 仅多人协作描述，不授予本次作业权限 }
+      responses:
+        '200': { $ref: '#/components/responses/Arrangements' }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Identity: { name: X-Circle-Identity, in: header, schema: { type: string, enum: [CUSTOMER, PILOT, PROVIDER], default: PROVIDER } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 10000, default: 1 } }
+  responses:
+    Error:
+      description: 参数错误、无权、不可见、版本或状态冲突、重复键冲突、敏感信息拦截或候选失效
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              traceId: { type: string }
+    Arrangements:
+      description: 本次有权看到的安排
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [role, items, choices, page, size, total, hasMore, pendingCount]
+            properties:
+              role: { type: string, enum: [customer, pilot, provider] }
+              item:
+                oneOf:
+                  - { $ref: '#/components/schemas/Arrangement' }
+                  - { type: 'null' }
+              items: { type: array, items: { $ref: '#/components/schemas/Arrangement' } }
+              choices:
+                description: 仅服务商查询有权编辑的业务详情时给出本机构合格飞手
+                type: array
+                items: { $ref: '#/components/schemas/Member' }
+              page: { type: integer }
+              size: { type: integer }
+              total: { type: integer }
+              hasMore: { type: boolean }
+              pendingCount: { type: integer, description: 当前身份全部待处理数 }
+  schemas:
+    Member:
+      type: object
+      required: [name, active, skills, bio]
+      properties:
+        id: { type: string, format: uuid, description: 本机构管理端可见 }
+        realName: { type: string, description: 仅本机构管理端可见 }
+        license: { type: string, description: 仅本机构管理端可见执照类型 }
+        name: { type: string }
+        active: { type: boolean }
+        userId: { type: string, format: uuid, description: 符合公开条件时的圈内名片 ID }
+        skills: { type: array, items: { type: string } }
+        bio: { type: string }
+    Arrangement:
+      type: object
+      required: [id, demandId, taskKind, taskLabel, status, label, company, name, city, scope, count, team, reason, pilot, history, rev, canEdit, canCoordinate, canRespond, closed, progress]
+      properties:
+        id: { type: string, format: uuid }
+        demandId: { type: string, format: uuid }
+        orderId: { type: [string, 'null'], format: uuid }
+        reservationId: { type: [string, 'null'], format: uuid }
+        taskId: { type: [string, 'null'], format: uuid }
+        taskKind: { type: string, enum: [DEMAND, VISIT, FLIGHT] }
+        taskLabel: { type: string }
+        status: { type: string, enum: [WAIT, OK, CHANGE, REVIEW] }
+        label: { type: string }
+        company: { type: string }
+        name: { type: string }
+        city: { type: string }
+        scope: { type: string }
+        count: { type: integer, minimum: 1, maximum: 50 }
+        team: { type: string }
+        reason: { type: string }
+        pilot: { $ref: '#/components/schemas/Member' }
+        candidate:
+          oneOf:
+            - { $ref: '#/components/schemas/Member' }
+            - { type: 'null' }
+        history:
+          type: array
+          items:
+            type: object
+            required: [text, at]
+            properties:
+              text: { type: string }
+              at: { type: string, format: date-time }
+        rev: { type: integer, minimum: 1 }
+        canEdit: { type: boolean }
+        canCoordinate: { type: boolean }
+        canRespond: { type: boolean }
+        closed: { type: boolean }
+        progress: { type: string }

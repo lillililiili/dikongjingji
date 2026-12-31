@@ -4,6 +4,7 @@ import { hasAnyRole } from '@/core/auth/roles'
 import { http } from '@/core/http'
 import type { ApiClient } from '@/core/http/api-client'
 import { ApiRequestError } from '@/core/http/api-error'
+import { circleEnabled } from '@/core/release/external-services'
 
 import { pendingNoticeRevision } from './refresh'
 
@@ -11,6 +12,11 @@ const operator = ['PLATFORM_OPERATOR'] as const
 const support = ['PLATFORM_SUPPORT'] as const
 const merchant = ['MERCHANT'] as const
 const service = ['SERVICE_PROVIDER'] as const
+
+const circleNotices = [
+  { key: 'circleReviews', label: '飞行圈帖子待审', roles: operator, menuPath: '/content/circle', to: '/content/circle?status=PENDING' },
+  { key: 'circleReports', label: '飞行圈举报待处理', roles: operator, menuPath: '/content/circle', to: '/content/circle?tab=reports&status=OPEN' },
+] as const
 
 export const OPS_NOTICES = [
   { key: 'knowledgeReviews', label: '知识待审核', roles: operator, menuPath: '/video-reviews', to: '/video-reviews?kind=KNOWLEDGE&status=PENDING' },
@@ -45,7 +51,7 @@ export const PROVIDER_NOTICES = [
 
 export type OpsPendingKey = (typeof OPS_NOTICES)[number]['key']
 export type ProviderPendingKey = (typeof PROVIDER_NOTICES)[number]['key']
-export type PendingNoticeKey = OpsPendingKey | ProviderPendingKey
+export type PendingNoticeKey = OpsPendingKey | ProviderPendingKey | (typeof circleNotices)[number]['key']
 export type OpsPendingCounts = Record<OpsPendingKey, number>
 export type ProviderPendingCounts = Record<ProviderPendingKey, number>
 export type PendingCounts = Partial<Record<PendingNoticeKey, number>>
@@ -102,11 +108,16 @@ export function usePendingNotices(
   const scope = computed(() => resolveScope(roles()))
   const allowed = computed(() => scope.value.definitions)
   const counts = ref<PendingCounts>()
+  const circleRows = ref<PendingNoticeRow[]>([])
+  const circleUnavailable = ref(false)
+  const canReview = computed(() => circleEnabled && hasAnyRole(roles(), operator))
   const loading = ref(false)
   const failed = ref(false)
 
-  const allItems = computed<PendingNoticeRow[]>(() => allowed.value
-    .map(item => ({ ...item, count: counts.value?.[item.key] ?? 0 })))
+  const allItems = computed<PendingNoticeRow[]>(() => [
+    ...allowed.value.map(item => ({ ...item, count: counts.value?.[item.key] ?? 0 })),
+    ...(canReview.value ? circleRows.value : []),
+  ])
   const rows = computed<PendingNoticeRow[]>(() => allItems.value.filter(item => item.count > 0))
   const total = computed(() => rows.value.reduce((sum, row) => sum + row.count, 0))
   const menuCounts = computed<Record<string, number>>(() => {
@@ -128,6 +139,31 @@ export function usePendingNotices(
     active?.abort()
     active = undefined
     loading.value = false
+  }
+
+  // 运营小铃铛只读取两个数量，不预取投稿和举报证据。圈内统计失败时仍显示原有待办。
+  async function refreshCircle(request: AbortController) {
+    try {
+      const data = await client.get<PendingCounts>('/api/v1/ops/content/circle/pending', {}, request.signal)
+      if (active !== request || !canReview.value) return
+      const next = circleNotices.map(item => {
+        const count = data[item.key]
+        if (count == null || !Number.isSafeInteger(count) || count < 0) throw new Error('圈内待办数据不完整')
+        return { ...item, count }
+      })
+      const previous = circleRows.value
+      circleRows.value = next
+      circleUnavailable.value = false
+      if (previous.length && options.onIncreased) {
+        const added = next.map((item, index) => ({ ...item, delta: item.count - previous[index]!.count }))
+          .filter(item => item.delta > 0)
+        if (added.length) options.onIncreased(added)
+      }
+    } catch {
+      if (active !== request) return
+      circleRows.value = []
+      circleUnavailable.value = true
+    }
   }
 
   // 处理成功时替换可能尚在路上的旧请求，刷新失败保留最近一次有效的统计。
@@ -163,10 +199,13 @@ export function usePendingNotices(
         }
       }
       baselineSeen = true
+      if (canReview.value) await refreshCircle(request)
     } catch (error) {
       if (active !== request) return
       if (error instanceof ApiRequestError && [401, 403].includes(error.status)) {
         counts.value = undefined
+        circleRows.value = []
+        circleUnavailable.value = false
         baselineSeen = false
       }
       failed.value = true
@@ -185,8 +224,10 @@ export function usePendingNotices(
   }
 
   watch(pendingNoticeRevision, refresh)
-  watch(() => scope.value.endpoint, () => {
+  watch([() => scope.value.endpoint, canReview], () => {
     counts.value = undefined
+    circleRows.value = []
+    circleUnavailable.value = false
     failed.value = false
     baselineSeen = false
     void refresh()
@@ -202,7 +243,7 @@ export function usePendingNotices(
     document.removeEventListener('visibilitychange', refresh)
     window.removeEventListener('focus', resume)
   })
-  return { allItems, rows, total, menuCounts, loading, failed, counts, refresh }
+  return { allItems, rows, total, menuCounts, loading, failed, counts, circleUnavailable, refresh }
 }
 
 export type PendingNoticesContext = ReturnType<typeof usePendingNotices>

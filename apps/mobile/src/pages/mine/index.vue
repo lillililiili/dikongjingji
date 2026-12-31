@@ -23,6 +23,7 @@ import {
 } from '@/features/activity/navigation/activity-routes'
 import { DEMAND_PREVIEW_ENABLED } from '@/features/demand/application/demand-preview'
 import { FAVORITE_PREVIEW_ENABLED } from '@/features/favorite/application/favorite-preview'
+import { PARTNERS_PREVIEW_ENABLED } from '@/features/partners/application/partners-preview'
 import { buildFavoritesUrl } from '@/features/favorite/navigation/favorite-routes'
 import { demandApi } from '@/features/demand/data/demand-api-client'
 import { buildMyDemandsUrl } from '@/features/demand/navigation/demand-routes'
@@ -107,6 +108,7 @@ function resolveLinkRows(signedIn: boolean, values: RowValues): PlatformMineLink
       : []),
     // 收藏与对比 right under 需求与报价, as on board Mine (plan 08 S5-6).
     ...(FAVORITE_PREVIEW_ENABLED ? [{ code: 'FAVORITES', title: '收藏与对比' }] : []),
+    ...(PARTNERS_PREVIEW_ENABLED ? [{ code: 'PARTNERS', title: '合作中心' }] : []),
     ...(SUPPORT_PREVIEW_ENABLED ? [{ code: 'HELP', title: '帮助与反馈' }] : []),
     ...(SUPPORT_PREVIEW_ENABLED && signedIn ? [{ code: 'SUPPORT', title: '联系客服' }] : []),
     ...(SETTINGS_PREVIEW_ENABLED && !signedIn ? [{ code: 'ABOUT', title: '关于' }] : []),
@@ -116,7 +118,7 @@ function resolveLinkRows(signedIn: boolean, values: RowValues): PlatformMineLink
   ]
 }
 // Rows a guest may open without signing in (board MineGuest).
-const GUEST_LINKS = new Set(['HELP', 'ABOUT'])
+const GUEST_LINKS = new Set(['HELP', 'ABOUT', 'PARTNERS'])
 const accessToken = () => getBookingAuthContext().getAccessToken()
 const signedIn = () => Boolean(accessToken())
 
@@ -397,6 +399,7 @@ function openLink(code: string): void {
   if (code === 'DEMANDS') uni.navigateTo({ url: buildMyDemandsUrl() })
   if (code === 'ENTERPRISE') uni.navigateTo({ url: buildOrgUrl(enterprises.value?.identity.enterpriseId ?? null) })
   if (code === 'FAVORITES') uni.navigateTo({ url: buildFavoritesUrl() })
+  if (code === 'PARTNERS' && PARTNERS_PREVIEW_ENABLED) uni.navigateTo({ url: '/pages/partners/index' })
   if (code === 'RENTAL_ORDERS') uni.navigateTo({ url: buildMyRentalOrdersUrl() })
   if (code === 'MY_COURSES') uni.navigateTo({ url: buildMyCoursesUrl() })
   if (code === 'STAFF_WORK_MODE') uni.navigateTo({ url: buildStaffVerifyUrl() })

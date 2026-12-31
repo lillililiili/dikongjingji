@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import CrewPanel from '../../src/features/circle/CrewPanel.vue'
+import { CREW_PREVIEW_ENABLED } from '../../src/features/circle/application/circle-preview'
+import { canProceed, type Crew } from '../../src/features/circle/crew'
 import { onLoad, onShow, onHide, onUnload, onPullDownRefresh } from '@dcloudio/uni-app'
 import { computed, nextTick, ref } from 'vue'
 import LineIcon from '../../src/shared/ui/LineIcon.vue'
@@ -37,6 +40,20 @@ const schedule = computed(() => formatPilotSchedule(task.value))
 const isFlight = computed(() => task.value?.source === 'PRO_SERVICE')
 const goToMyTasks = () => uni.switchTab({ url: '/pages/tasks' })
 const firstAction = ref<'' | 'start' | 'progress'>('')
+const assigned = ref<Crew[] | undefined>(CREW_PREVIEW_ENABLED ? undefined : [])
+const waiting = computed(() => !assigned.value || !canProceed(assigned.value))
+const assignmentRefresh = ref(0)
+function applyCrew(rows: Crew[] | undefined) {
+  assigned.value = rows
+  if (rows && waiting.value && form.value === 'start') {
+    form.value = ''
+    notice.value = '请等待主飞手安排确认后再开工。'
+  }
+  if (rows && firstAction.value === 'start') {
+    firstAction.value = ''
+    if (!waiting.value && task.value?.canStart) startForm('start')
+  }
+}
 const stages = ['待接单', '待开工', '进行中', '现场完成']
 const phase = computed(() => task.value ? ['AVAILABLE', 'PENDING', 'IN_PROGRESS', 'COMPLETED'].indexOf(task.value.status) : -1)
 let revision = 0
@@ -88,7 +105,11 @@ async function load(keepForm = false) {
     const fresh = await getTask(id.value, source.value)
     if (current !== revision) return
     task.value = fresh
-    if (firstAction.value) {
+    if (CREW_PREVIEW_ENABLED && fresh.status === 'PENDING') {
+      assigned.value = undefined
+      assignmentRefresh.value++
+    }
+    if (firstAction.value && !(firstAction.value === 'start' && fresh.status === 'PENDING' && waiting.value)) {
       const intent = firstAction.value
       firstAction.value = ''
       if (intent === 'start' ? fresh.canStart && fresh.status === 'PENDING' : fresh.status === 'IN_PROGRESS') startForm(intent)
@@ -138,6 +159,7 @@ async function reveal() {
   }
 }
 function startForm(mode: 'start' | 'progress') {
+  if (mode === 'start' && waiting.value) return
   notice.value = ''
   form.value = mode
   arrived.value = false
@@ -148,6 +170,8 @@ function startForm(mode: 'start' | 'progress') {
 async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish') {
   const t = task.value
   if (!t || submitting.value || loading.value) return
+  if (action === 'start' && waiting.value) return
+  if (action === 'release' && assigned.value?.length !== 0) return
   if (action === 'start' && (!device.value.trim() || !arrived.value)) {
     notice.value = '请填写设备并确认已到场'
     return
@@ -257,6 +281,8 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
           <view class="track" /><text>{{ label }}</text>
         </view>
       </view>
+      <CrewPanel v-if="CREW_PREVIEW_ENABLED && task.status === 'PENDING'"
+        :task-id="id" :refresh="assignmentRefresh" @state="applyCrew" />
       <view v-if="form" class="card sheet form-sheet">
         <template v-if="form === 'start'">
           <text class="section-title">开工确认</text>
@@ -361,17 +387,17 @@ async function act(action: 'claim' | 'release' | 'start' | 'progress' | 'finish'
         </view>
         <view v-if="task.status === 'PENDING' && (!task.canStart || !task.canRelease)" class="instructions small">
           <text v-if="!task.canStart">{{ startWaitReason(task) }}</text>
-          <text v-if="!task.canRelease">如需退回任务，请联系服务商操作员。</text>
+          <text v-if="!task.canRelease && assigned?.length===0">如需退回任务，请联系服务商操作员。</text>
         </view>
         <view v-if="task.status !== 'COMPLETED'" class="job-dock">
           <view v-if="notice" class="error dock-error" role="alert">{{ notice }}</view>
           <button v-if="task.status === 'AVAILABLE'" role="button" tabindex="0" class="primary"
             :disabled="submitting" @click="act('claim')">抢单</button>
           <template v-else-if="task.status === 'PENDING'">
-            <button v-if="task.canRelease" role="button" tabindex="0" class="secondary"
+            <button v-if="task.canRelease && assigned?.length===0" role="button" tabindex="0" class="secondary"
               :disabled="submitting" @click="act('release')">放弃任务</button>
             <button role="button" tabindex="0" class="primary"
-              :disabled="submitting || !task.canStart" :aria-disabled="submitting || !task.canStart"
+              :disabled="submitting || waiting || !task.canStart" :aria-disabled="submitting || waiting || !task.canStart"
               @click="startForm('start')">开工</button>
           </template>
           <template v-else-if="task.status === 'IN_PROGRESS'">

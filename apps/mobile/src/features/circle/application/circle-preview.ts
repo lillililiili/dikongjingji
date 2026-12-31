@@ -1,0 +1,5 @@
+export const CIRCLE_PREVIEW_ENABLED = import.meta.env.DEV || __RELEASE_FEATURE_CIRCLE__
+export const CIRCLE_WRITE_PREVIEW_ENABLED = import.meta.env.DEV || __RELEASE_FEATURE_CIRCLE_WRITE__
+export const CIRCLE_CHAT_PREVIEW_ENABLED = import.meta.env.DEV || __RELEASE_FEATURE_CIRCLE_CHAT__
+export const CIRCLE_LINK_PREVIEW_ENABLED = import.meta.env.DEV || __RELEASE_FEATURE_CIRCLE_LINK__
+export const CREW_PREVIEW_ENABLED = import.meta.env.DEV || __RELEASE_FEATURE_CREW__

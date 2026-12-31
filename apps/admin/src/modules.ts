@@ -27,6 +27,7 @@ import { opsMerchantAccountModule } from '@/features/ops-merchant-account/mercha
 import { opsOnlineDurationModule } from '@/features/online-duration/ops-online-duration-module'
 import { providerOnlineDurationModule } from '@/features/online-duration/provider-online-duration-module'
 import { organizationModule } from '@/features/organization/organization-module'
+import { partnersModule } from '@/features/partners/partners-module'
 import { organizationSelfModule } from '@/features/organization-self/organization-self-module'
 import { platformSupportModule } from '@/features/platform-support/platform-support-module'
 import { reconciliationModule } from '@/features/reconciliation/reconciliation-module'
@@ -54,6 +55,7 @@ export const ADMIN_MODULES: readonly AdminModule[] = [
   pageContentModule,
   cityModule,
   organizationModule,
+  partnersModule,
   catalogModule,
   merchantProfileReviewModule,
   opsMerchantAccountModule,

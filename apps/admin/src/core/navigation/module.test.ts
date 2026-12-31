@@ -35,9 +35,9 @@ describe('菜单', () => {
       '商品管理', '课程管理',
       '巡检服务', '航拍等服务',
       '场馆管理', '活动管理',
-      'AI 选稿', '资讯与视频', '资讯投稿', '内容审核', '评论与举报',
+      'AI 选稿', '资讯与视频', '飞行圈管理', '资讯投稿', '内容审核', '评论与举报',
       '订单查询', '用户查询', '在线时长看板', '租赁交接与归还', '在线客服',
-      '机构管理', '学会管理', '入驻及身份审核', '商家店铺审核', '服务商主页审核', '收款商户号', '财务对账',
+      '机构管理', '学会管理', '入驻及身份审核', '合作申请', '合作资源', '商家店铺审核', '服务商主页审核', '收款商户号', '财务对账',
       '开通城市', '常用地点', '系统公告', '平台协议', '客服账号', '批量导入',
     ])
   })
@@ -109,7 +109,7 @@ describe('功能块登记', () => {
   })
 
   it('地点、协议、线上体验和发现内容的管理入口仅向平台运营开放', () => {
-    for (const path of ['/content/features', '/home-carousel', '/cities/map-places', '/content/agreements', '/venues/online-experiences', '/content/desk', '/content/social', '/news-reviews', '/content']) {
+    for (const path of ['/content/features', '/home-carousel', '/cities/map-places', '/content/agreements', '/venues/online-experiences', '/content/desk', '/content/social', '/content/circle', '/news-reviews', '/content']) {
       expect(routes.find(route => route.path === path)?.meta?.roles, path).toEqual(['PLATFORM_OPERATOR'])
     }
   })

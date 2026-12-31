@@ -2,6 +2,7 @@ package com.lowaltitude.inspection.application.serviceflow;
 
 import com.lowaltitude.inspection.application.reservation.AesGcmSensitiveDataCipher;
 import com.lowaltitude.inspection.identity.domain.CurrentSubject;
+import com.lowaltitude.inspection.crew.CrewTasks;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -57,6 +58,14 @@ class PilotTasks {
                               WHERE e.visit_id=earlier.id AND e.event_code='SERVICE_COMPLETED')) predecessor_done
              """;
     private final JdbcTemplate db;
+    @org.springframework.beans.factory.annotation.Autowired
+    private CrewTasks crew;
+
+    private void requireOrdinary(UUID id) {
+        if (crew != null && crew.guard(id).assigned())
+            throw PilotProblem.conflict("指定作业需由服务商协调并经客户确认换人");
+    }
+
     private final PilotAccounts accounts;
     private final PilotCommands commands;
     private final OrderApplicationService orders;
@@ -246,6 +255,7 @@ class PilotTasks {
         Row row = lockVisit(actor, id, null);
         String action = release ? "RELEASE" : "CLAIM";
         if (commands.prior(actor, key, id, action, id, version) != null) return;
+        requireOrdinary(id);
         if (release && !actor.subjectId().equals(row.pilot()))
             throw new PlanResourceNotFoundException();
         if (!release && row.pilot() != null) throw PilotProblem.conflict("这项任务已经被接走，请刷新大厅");
@@ -273,6 +283,7 @@ class PilotTasks {
         Row row = lockVisit(actor, id, order);
         String op = target == null ? "RECALL" : "ASSIGN";
         if (commands.prior(actor, key, id, op, id, target, version) == null) {
+            requireOrdinary(id);
             if (row.version() != version) throw new PlanVersionConflictException();
             if (target != null && !"SCHEDULED".equals(row.visitStatus())
                     || target == null && !pending(row)) throw new VisitStateInvalidException();
@@ -453,6 +464,7 @@ class PilotTasks {
                 r.pilot() == null
                         ? "AVAILABLE"
                         : r.finished() ? "COMPLETED" : pending(r) ? "PENDING" : "IN_PROGRESS";
+        var guard = crew == null || !pending(r) || r.pilot() == null ? null : crew.guard(r.id());
         return new Task(
                 r.id(),
                 r.order(),
@@ -465,8 +477,9 @@ class PilotTasks {
                 detail == null ? List.of() : detail.deliverables(),
                 state,
                 r.version(),
-                r.pilot() != null && canRelease(r),
-                r.pilot() != null && r.predecessorDone() && "SCHEDULED".equals(r.visitStatus()),
+                r.pilot() != null && canRelease(r) && (guard == null || !guard.assigned()),
+                r.pilot() != null && r.predecessorDone() && "SCHEDULED".equals(r.visitStatus())
+                        && (guard == null || guard.ready()),
                 detail == null ? null : detail.address(),
                 detail == null ? null : detail.contact(),
                 detail == null ? null : detail.mobile(),

@@ -11,6 +11,7 @@ import {
   buildInspectionPlanConfirmationUrl,
 } from '../../features/inspection/navigation/inspection-routes'
 import type { MessageTarget } from '../../features/message/domain/message'
+import { PARTNERS_PREVIEW_ENABLED } from '../../features/partners/application/partners-preview'
 import { buildNoticeDetailUrl } from '../../features/message/navigation/message-routes'
 import { buildSupportChatUrl } from '../../features/support/navigation/support-routes'
 import { buildRentalOrderUrl } from '../../features/rental/navigation/rental-routes'
@@ -43,6 +44,7 @@ export function messageTargetUrl(target: MessageTarget | null): string | null {
     case 'SYSTEM_NOTICE': return buildNoticeDetailUrl(id)
     // S5-3 候补转正: the waitlist, with the offer's hold and payment.
     case 'CONTEST_ENTRY': return '/pages/activity/cup?view=record&id=' + encodeURIComponent(id)
+    case 'PARTNER_REQUEST': return PARTNERS_PREVIEW_ENABLED ? '/pages/partners/index?tab=mine&focus=' + encodeURIComponent(id) : null
     case 'ACTIVITY_WAITLIST': return buildActivityWaitlistUrl(id)
   }
 }

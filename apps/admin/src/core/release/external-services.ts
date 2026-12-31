@@ -4,3 +4,6 @@ function enabled(setting: string | undefined): boolean {
 }
 
 export const organizationSignupEnabled = enabled(import.meta.env.VITE_ADMIN_ORGANIZATION_SIGNUP_ENABLED)
+export const partnersEnabled = enabled(import.meta.env.VITE_PARTNERS_ENABLED)
+export const circleEnabled = enabled(import.meta.env.VITE_CIRCLE_ENABLED)
+export const crewEnabled = enabled(import.meta.env.VITE_CREW_ENABLED)

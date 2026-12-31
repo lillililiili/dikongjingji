@@ -7,7 +7,7 @@ const pending = useInjectedPendingNotices()
 const queues = computed(() => (pending?.allItems.value ?? []).map(item => ({
   path: item.to,
   label: item.label,
-  n: pending?.counts.value?.[item.key],
+  n: pending?.counts.value ? item.count : undefined,
 })))
 
 function refresh() {

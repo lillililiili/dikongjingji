@@ -42,7 +42,7 @@ const open = ref(false)
 const bell = ref<HTMLButtonElement>()
 
 const state = props.notices ?? usePendingNotices(() => props.roles)
-const { rows, total, loading, failed, counts, refresh } = state
+const { rows, total, loading, failed, counts, circleUnavailable, refresh } = state
 const platform = computed(() => props.desk.target?.side === 'platform')
 const unread = computed(() => props.desk.unreadCount.value)
 const sum = computed(() => unread.value + total.value)
@@ -61,6 +61,8 @@ const label = computed(() => {
 
 const icons: Record<PendingNoticeKey, Component> = {
   knowledgeReviews: Reading,
+  circleReviews: ChatLineSquare,
+  circleReports: Warning,
   videoReviews: VideoCamera,
   qualificationReviews: OfficeBuilding,
   merchantProfileReviews: Shop,
@@ -88,6 +90,7 @@ const icons: Record<PendingNoticeKey, Component> = {
 }
 
 const warningKeys = new Set<PendingNoticeKey>([
+  'circleReports',
   'refundFailedOrders',
   'aftersalesPendingReview',
   'rentalOverdue',
@@ -167,7 +170,8 @@ function showInbox() {
           <span class="notice-count">{{ row.count }}</span>
           <el-icon class="arrow"><ArrowRight /></el-icon>
         </button>
-        <div v-if="!rows.length && !failed" class="notice-empty" role="status">
+        <div v-if="circleUnavailable" class="notice-failed" role="status">暂时无法获取飞行圈待办</div>
+        <div v-if="!rows.length && !failed && !circleUnavailable" class="notice-empty" role="status">
           {{ counts ? '暂无待办' : '正在获取待办…' }}
         </div>
       </div>

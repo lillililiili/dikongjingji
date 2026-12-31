@@ -8,7 +8,7 @@ import { charCount } from '@/core/ui/format'
 import { createPilotApi, type PilotProfile } from '@/features/inspection-workbench/pilot-api'
 import { createFlightTaskApi, type FlightTask } from './flight-task-api'
 
-const props = defineProps<{ orderId: string, task: FlightTask | null }>()
+const props = defineProps<{ orderId: string, task: FlightTask | null, assignedPilot?: { id: string; name: string } }>()
 const emit = defineEmits<{ close: [], saved: [], refresh: [] }>()
 const api = createFlightTaskApi(http)
 const roster = createPilotApi(http)
@@ -56,7 +56,8 @@ async function save() {
     problem.value = '请选择本机构在职飞手'
     return
   }
-  const input = { title: name, plannedStartAt: scheduled.value + '+08:00', ...(direct.value && { pilotId: pilotId.value }) }
+  const assigned = props.assignedPilot?.id ?? (direct.value ? pilotId.value : '')
+  const input = { title: name, plannedStartAt: scheduled.value + '+08:00', ...(assigned && { pilotId: assigned }) }
   const signature = JSON.stringify(input)
   if (signature !== lastInput) {
     lastInput = signature
@@ -89,7 +90,10 @@ async function save() {
           <el-date-picker v-model="scheduled" type="datetime" format="YYYY-MM-DD HH:mm"
                           value-format="YYYY-MM-DDTHH:mm:ss" placeholder="选择日期与时间" />
         </el-form-item>
-        <el-form-item label="接单方式">
+        <el-form-item v-if="assignedPilot" label="主飞手">
+          {{ assignedPilot.name }}　按客户确认的安排直接指派，不开放抢单。
+        </el-form-item>
+        <el-form-item v-else label="接单方式">
           <el-radio-group v-model="mode">
             <el-radio value="hall">开放抢单</el-radio>
             <el-radio value="direct">指定飞手</el-radio>

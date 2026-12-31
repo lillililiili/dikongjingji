@@ -11,6 +11,12 @@ declare const __RELEASE_FEATURE_DEMAND__: boolean
 declare const __RELEASE_FEATURE_SERVICE_ORDER__: boolean
 declare const __RELEASE_FEATURE_PROSERVICE__: boolean
 declare const __RELEASE_FEATURE_SOCIETY__: boolean
+declare const __RELEASE_FEATURE_CIRCLE__: boolean
+declare const __RELEASE_FEATURE_PARTNERS__: boolean
+declare const __RELEASE_FEATURE_CIRCLE_WRITE__: boolean
+declare const __RELEASE_FEATURE_CIRCLE_CHAT__: boolean
+declare const __RELEASE_FEATURE_CIRCLE_LINK__: boolean
+declare const __RELEASE_FEATURE_CREW__: boolean
 declare const __RELEASE_FEATURE_CONTENT__: boolean
 declare const __RELEASE_FEATURE_SUPPORT__: boolean
 declare const __RELEASE_FEATURE_SETTINGS__: boolean

@@ -5,6 +5,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import type { MenuGroupView } from '@/core/navigation/module'
+import { crewEnabled } from '@/core/release/external-services'
 
 const props = defineProps<{
   open: boolean
@@ -26,12 +27,16 @@ const aliases: Record<string, string[]> = {
   '/home-carousel': ['首页轮播', '轮播管理', '轮播草稿', '推荐页管理', '首页推荐', '固定首图', '首页首图', '置顶', '取消置顶'],
   '/catalog/products': ['本地好物', '商品与课程'],
   '/content': ['知识与视频', '行业聚焦', '资讯', '发现内容', '发布视频'],
+  '/content/circle': ['飞手圈', '帖子审核', '圈内举报', '飞行圈分类', '飞行圈用户'],
+  '/partners/requests': ['合作中心', '合作申请跟进', '合作初审'],
+  '/partners/resources': ['合作中心', '合作资源管理'],
   '/feedback': ['用户反馈'],
   '/societies': ['会员服务', '学会领导', '理事单位', '会员单位', '个人会员'],
   '/activities': ['赛事研学', '场馆与活动'],
   '/venues': ['体验场馆', '场馆与活动'],
   '/pro-services': ['专业服务', '巡检与服务'],
   '/workbench/pro-services': ['专业服务'],
+  '/workbench/demands': crewEnabled ? ['主飞手', '作业邀请', '飞手协调', '换人'] : [],
   '/workbench/mall-orders': ['商城订单'],
   '/workbench/mall-inquiries': ['采购询价'],
   '/workbench/venues': ['体验场馆', '活动与场馆'],

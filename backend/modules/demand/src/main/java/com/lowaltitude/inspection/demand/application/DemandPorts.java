@@ -11,6 +11,11 @@ import java.util.UUID;
  */
 public final class DemandPorts {
 
+    /** 定向需求在报价与选定前重验主飞手，调用方已持有需求锁。 */
+    public interface Crew {
+        void requireConfirmed(UUID demandId, UUID providerId);
+    }
+
     private DemandPorts() {
     }
 

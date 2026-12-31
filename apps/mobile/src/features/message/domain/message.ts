@@ -38,6 +38,7 @@ export type MessageTargetType =
   | 'LIVE_ROOM'
   | 'SYSTEM_NOTICE'
   | 'CONTEST_ENTRY'
+  | 'PARTNER_REQUEST'
   | 'ACTIVITY_WAITLIST'
 
 export interface MessageTarget {
@@ -89,6 +90,7 @@ const KNOWN_TARGET_TYPES: readonly MessageTargetType[] = [
   'LIVE_ROOM',
   'SYSTEM_NOTICE',
   'CONTEST_ENTRY',
+  'PARTNER_REQUEST',
   'ACTIVITY_WAITLIST',
 ]
 

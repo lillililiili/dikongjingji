@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CrewPanel from '@/features/circle/CrewPanel.vue'
 import OrderOwnerRow from '@/features/trade/presentation/shared/OrderOwnerRow.vue'
 import { openSupportChat } from '@/features/support/application/support-entry'
 import { SUPPORT_PREVIEW_ENABLED } from '@/features/support/application/support-preview'
@@ -253,6 +254,7 @@ function showCustomerService(): void {
     </view>
 
     <main v-else-if="order && plan" class="fulfillment__content">
+      <CrewPanel :reservation-id="plan.reservationId" />
       <FulfillmentSummaryCard
         :cover-url="(resolveBusinessMediaUrl(order.serviceSnapshot.serviceCoverUrl) ?? '')"
         :title="order.serviceSnapshot.serviceTitle"

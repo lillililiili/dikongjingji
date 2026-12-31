@@ -69,3 +69,15 @@ notification:
 
 rental:
   proof-dir: ${RENTAL_PROOF_DIR:${java.io.tmpdir}/lowaltitude-dev-rental-proofs}
+
+crew:
+  enabled: ${CREW_ENABLED:true}
+
+partners:
+  enabled: ${PARTNERS_ENABLED:true}
+
+circle:
+  enabled: ${CIRCLE_ENABLED:true}
+  post-enabled: ${CIRCLE_POST_ENABLED:true}
+  link-enabled: ${CIRCLE_LINK_ENABLED:true}
+  chat-enabled: ${CIRCLE_CHAT_ENABLED:true}

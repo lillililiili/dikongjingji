@@ -210,6 +210,14 @@ public class SecurityConfiguration {
                         // 微信支付回调：不登录，靠微信支付公钥验签（TradeWechatNotificationController）。
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/trade/channels/wechat/notifications").permitAll()
+                        // 圈内匿名读取只允许公开内容，详情和媒体仍逐条校验可见性。
+                        .requestMatchers(HttpMethod.GET, "/api/v1/circle/feed", "/api/v1/circle/post",
+                                "/api/v1/circle/profile", "/api/v1/circle/media/*").permitAll()
+                        .requestMatchers("/api/v1/crew/**").authenticated()
+                        .requestMatchers("/api/v1/circle/**").hasAnyRole("CUSTOMER", "PROVIDER_PILOT")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/partners/home").permitAll()
+                        .requestMatchers("/api/v1/partners/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/v1/ops/partners/**").hasRole("PLATFORM_OPERATOR")
                         // 运营端（S3-1）：只给平台运营和平台客服；具体接口再由各 ops 控制器经 OpsActors 收紧到其中一个角色。
                         .requestMatchers("/api/v1/ops/**").hasAnyRole("PLATFORM_OPERATOR", "PLATFORM_SUPPORT")
                         .requestMatchers("/api/v1/pilot/**").hasRole("PROVIDER_PILOT")
@@ -245,9 +253,12 @@ public class SecurityConfiguration {
                 "Authorization",
                 "Content-Type",
                 "Idempotency-Key",
+                "X-Circle-Identity",
+                "X-Circle-Grant",
+                "Range",
                 "If-Match",
                 "X-Request-Id"));
-        configuration.setExposedHeaders(List.of("X-Request-Id"));
+        configuration.setExposedHeaders(List.of("X-Request-Id", "Content-Range", "Accept-Ranges"));
         configuration.setAllowCredentials(false);
         configuration.setMaxAge(600L);
 

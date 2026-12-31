@@ -6,6 +6,7 @@ import { http } from '@/core/http'
 import { formatDateTime, formatMoney } from '@/core/ui/format'
 import PagedTable from '@/core/ui/PagedTable.vue'
 import PageSection from '@/core/ui/PageSection.vue'
+import CrewArrange from './CrewArrange.vue'
 import { usePagedList } from '@/core/ui/use-paged-list'
 
 import {
@@ -58,6 +59,7 @@ onMounted(() => {
     title="需求报价"
     description="平台匹配到本机构服务城市、或发布人邀请了本机构的需求，以及本机构报过价的。报价期 72 小时，发布人比选后选定一家。"
   >
+    <CrewArrange pending :refresh="list.items.value" />
     <div class="toolbar">
       <el-radio-group :model-value="list.filters.status" @change="setStatus">
         <el-radio-button value="">全部</el-radio-button>

@@ -37,12 +37,15 @@ public class PlanApplicationConfiguration {
     PlanStore planStore(
             ServiceFlowPersistenceMapper mapper,
             ServiceOrderChangeStore changes,
+            VisitCrew crew,
             @Value("${INSPECTION_DATA_ENCRYPTION_BASE64_KEY}") String encryptionKey
     ) {
-        return new PostgresPlanStore(
+        var store = new PostgresPlanStore(
                 mapper,
                 new AesGcmSensitiveDataCipher(encryptionKey),
                 changes);
+        store.setCrew(crew);
+        return store;
     }
 
     @Bean

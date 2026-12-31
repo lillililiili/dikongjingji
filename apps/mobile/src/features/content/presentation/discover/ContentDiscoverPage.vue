@@ -2,6 +2,9 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 
 import { platformCityApi } from '@/features/inspection/data/service-flow/uni-booking-http-client'
+import CircleFeed from '../../../circle/CircleFeed.vue'
+import { go as circleGo, canWrite, takeCircleEntry } from '../../../circle/circle'
+import { CIRCLE_PREVIEW_ENABLED } from '../../../circle/application/circle-preview'
 import CitySelectionSheet from '@/shared/city/presentation/CitySelectionSheet.vue'
 import { useCitySheet } from '@/shared/city/presentation/use-city-sheet'
 import { useCurrentCityStore } from '@/shared/city/state/current-city'
@@ -55,7 +58,13 @@ const emit = defineEmits<{
 const currentCityStore = useCurrentCityStore()
 const props = defineProps<{ initialChannel?: DiscoverChannel }>()
 const channel = ref<DiscoverChannel>(props.initialChannel ?? 'RECOMMEND')
-const tabs = DISCOVER_CHANNELS
+type DiscoverTab = DiscoverChannel | 'CIRCLE'
+const tabs: readonly DiscoverTab[] = CIRCLE_PREVIEW_ENABLED
+  ? ['RECOMMEND', 'CIRCLE', 'VIDEO', 'KNOWLEDGE'] : DISCOVER_CHANNELS
+const circle = ref(false)
+const circleView = ref<InstanceType<typeof CircleFeed>>()
+const circleActive = ref(true)
+const selected = computed<DiscoverTab>(() => circle.value ? 'CIRCLE' : channel.value)
 const newsCategory = ref<NewsCategory>()
 const sections = [{ code: undefined, label: '全部' }, ...NEWS_CATEGORIES]
 const feeds = reactive<Record<DiscoverChannel, DiscoverFeedState>>({
@@ -122,7 +131,8 @@ function chooseCategory(next?: NewsCategory): void {
   reload()
 }
 
-function tabLabel(code: DiscoverChannel): string {
+function tabLabel(code: DiscoverTab): string {
+  if (code === 'CIRCLE') return '飞行圈'
   return DISCOVER_CHANNEL_LABELS[code]
 }
 
@@ -139,6 +149,7 @@ function cancelPlayback(): void {
 
 function deactivate(): void {
   pageActive = false
+  circleActive.value = false
   cancelPlayback()
 }
 
@@ -153,7 +164,30 @@ function publish(kind: 'VIDEO' | 'KNOWLEDGE' | 'MINE'): void {
   emit('publish', kind)
 }
 
-async function pickChannel(next: DiscoverChannel): Promise<void> {
+function postCircle() {
+  publishing.value = false
+  circleGo('edit', { cityCode: cityCode.value })
+}
+
+async function pickChannel(next: DiscoverTab): Promise<void> {
+  if (next === 'CIRCLE') {
+    cancelPlayback()
+    if (circle.value) void circleView.value?.refresh()
+    else {
+      scrollPositions.set(channel.value, readScrollTop())
+      circle.value = true
+      uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+    }
+    return
+  }
+  if (circle.value) {
+    circle.value = false
+    if (next === channel.value && next !== 'VIDEO') {
+      void nextTick(() => uni.pageScrollTo({ scrollTop: scrollPositions.get(next) ?? 0, duration: 0 }))
+      refresh()
+      return
+    }
+  }
   if (next === channel.value && feeds[next].status === 'loading') return
   const play = next === 'VIDEO' && channel.value !== 'VIDEO'
   const request = ++playbackRequest
@@ -207,6 +241,10 @@ function setScrollTop(scrollTop: number): void {
 /** On show: refreshes silently on return in the same city, or reloads when the city changed. */
 function refresh(target?: DiscoverChannel): void {
   pageActive = true
+  circleActive.value = true
+  if (CIRCLE_PREVIEW_ENABLED && takeCircleEntry() && !target) circle.value = true
+  if (target) circle.value = false
+  if (circle.value) return
   if (target === 'KNOWLEDGE' && newsCategory.value) {
     newsCategory.value = undefined
     feeds.KNOWLEDGE = emptyDiscoverFeed('KNOWLEDGE', '')
@@ -242,7 +280,8 @@ function refresh(target?: DiscoverChannel): void {
 }
 
 function loadMore(): void {
-  void loaders[channel.value].loadMore()
+  if (circle.value) void circleView.value?.loadMore()
+  else void loaders[channel.value].loadMore()
 }
 
 async function selectChannel(next: DiscoverChannel): Promise<void> {
@@ -308,9 +347,9 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
 </script>
 
 <template>
-  <view class="discover" data-testid="content-discover" :data-channel="feed.channel" :data-state="feed.status">
+  <view class="discover" data-testid="content-discover" :data-channel="selected" :data-state="feed.status">
     <view class="discover__top">
-      <view class="discover__head">
+      <view class="discover__head" :class="{'has-circle': CIRCLE_PREVIEW_ENABLED}">
         <button
           class="discover__city"
           data-testid="discover-city"
@@ -325,24 +364,26 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
           <button
             v-for="code in tabs"
             :key="code"
-            :class="['discover__tab', { 'discover__tab--on': code === channel }]"
+            :class="['discover__tab', { 'discover__tab--on': code === selected }]"
             role="tab"
-            :aria-selected="code === channel"
+            :aria-selected="code === selected"
             :data-testid="`discover-channel-${code.toLowerCase()}`"
             @click="pickChannel(code)"
           >
             <text>{{ tabLabel(code) }}</text>
-            <view v-if="code === channel" class="discover__tab-bar" />
+            <view v-if="code === selected" class="discover__tab-bar" />
           </button>
         </view>
-        <button class="discover__search" data-testid="discover-search" aria-label="搜索" @click="search">
+        <button class="discover__search" data-testid="discover-search" :aria-label="circle ? '搜索飞行圈' : '搜索'" @click="circle ? circleView?.search() : search()">
           <LineIcon name="search" :size="22" color="#202c42" :stroke-width="1.8" />
         </button>
-        <button class="discover__publish" data-testid="discover-publish" aria-label="发布" aria-haspopup="dialog" @click="shareNew">
+        <button v-if="!circle || canWrite" class="discover__publish" data-testid="discover-publish"
+          :aria-label="circle ? '飞行圈发帖' : '发布'" :aria-haspopup="circle ? undefined : 'dialog'"
+          @click="circle ? circleView?.create() : shareNew()">
           <view class="discover__plus"><LineIcon name="plus" :size="20" color="#fff" :stroke-width="2.4" /></view>
         </button>
       </view>
-      <view v-if="channel === 'KNOWLEDGE'" class="sections" role="group" aria-label="资讯分类">
+      <view v-if="!circle && channel === 'KNOWLEDGE'" class="sections" role="group" aria-label="资讯分类">
         <button
           v-for="item in sections" :key="item.label"
           :data-testid="`news-category-${item.code ?? 'ALL'}`"
@@ -353,7 +394,8 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
       </view>
     </view>
 
-    <view class="discover__body" :class="{ news: channel === 'KNOWLEDGE' }">
+    <CircleFeed v-if="circle" ref="circleView" :active="circleActive" :city-code="cityCode" :city-name="cityLabel" />
+    <view v-else class="discover__body" :class="{ news: channel === 'KNOWLEDGE' }">
       <view v-if="view === 'no-city'" class="discover__state" data-testid="discover-no-city">
         <LineIcon name="pin" :size="36" color="#b5bac1" />
         <text class="discover__state-title">先选择城市</text>
@@ -491,6 +533,9 @@ defineExpose({ loadMore, refresh, setScrollTop, cancelPlayback, deactivate })
         </button>
         <button data-testid="publish-knowledge" @click="publish('KNOWLEDGE')">
           <LineIcon name="edit" color="#ed620a" :size="22" />资讯投稿<text>›</text>
+        </button>
+        <button v-if="canWrite" data-testid="publish-circle" @click="postCircle">
+          <LineIcon name="chat" color="#ed620a" :size="22" />飞行圈发帖<text>›</text>
         </button>
         <button data-testid="publish-mine" @click="publish('MINE')">
           <LineIcon d="M4 5h16v15H4zM8 3v4M16 3v4M8 11h8M8 15h5" :size="22" />我的发布<text>›</text>
@@ -633,6 +678,12 @@ button::after {
   transform: translateX(-50%);
 }
 
+.has-circle .discover__tabs { grid-template-columns: 1fr 1.35fr 1fr 1fr; }
+.has-circle .discover__tab { font-size: 14px; }
+.has-circle .discover__tab--on { font-size: 16px; }
+@media (min-width: 22.01em) {
+  .discover__head.has-circle { grid-template-columns: minmax(58px, 1fr) minmax(184px, 54%) minmax(88px, 1fr); }
+}
 @media (max-width: 22em) {
   .discover__head { grid-template-columns: 1fr 1fr 1fr; }
   .discover__city { grid-column: 1 / 3; }

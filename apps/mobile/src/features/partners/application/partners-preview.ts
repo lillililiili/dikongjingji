@@ -1,0 +1,1 @@
+export const PARTNERS_PREVIEW_ENABLED = import.meta.env.DEV || __RELEASE_FEATURE_PARTNERS__

@@ -3,6 +3,14 @@
     { "path": "pages/login", "style": { "navigationStyle": "custom", "navigationBarTitleText": "人人低空飞手版" } },
     { "path": "pages/hall", "style": { "navigationBarTitleText": "任务大厅", "enablePullDownRefresh": true } },
     { "path": "pages/tasks", "style": { "navigationBarTitleText": "我的任务", "enablePullDownRefresh": true } },
+    { "path": "pages/circle/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "飞行圈" } },
+    { "path": "pages/circle/post", "style": { "navigationStyle": "custom", "navigationBarTitleText": "帖子详情" } },
+    { "path": "pages/circle/edit", "style": { "navigationStyle": "custom", "navigationBarTitleText": "发帖" } },
+    { "path": "pages/circle/profile", "style": { "navigationStyle": "custom", "navigationBarTitleText": "个人主页" } },
+    { "path": "pages/circle/chat", "style": { "navigationStyle": "custom", "navigationBarTitleText": "私信" } },
+    { "path": "pages/circle/link", "style": { "navigationStyle": "custom", "navigationBarTitleText": "关联个人身份" } },
+    { "path": "pages/circle/work", "style": { "navigationStyle": "custom", "navigationBarTitleText": "主飞手安排" } },
+    { "path": "pages/circle/inbox", "style": { "navigationStyle": "custom", "navigationBarTitleText": "圈内消息" } },
     { "path": "pages/mine", "style": { "navigationBarTitleText": "我的" } },
     { "path": "pages/detail", "style": { "navigationBarTitleText": "任务详情", "enablePullDownRefresh": true } },
     { "path": "pages/reminders", "style": { "navigationBarTitleText": "任务提醒", "enablePullDownRefresh": true } },
@@ -15,6 +23,7 @@
     "list": [
       { "pagePath": "pages/hall", "text": "任务大厅", "iconPath": "static/hall.png", "selectedIconPath": "static/hall-active.png" },
       { "pagePath": "pages/tasks", "text": "我的任务", "iconPath": "static/tasks.png", "selectedIconPath": "static/tasks-active.png" },
+      { "pagePath": "pages/circle/index", "text": "飞行圈", "iconPath": "static/circle.png", "selectedIconPath": "static/circle-active.png", "visible": false },
       { "pagePath": "pages/mine", "text": "我的", "iconPath": "static/mine.png", "selectedIconPath": "static/mine-active.png" }
     ]
   }

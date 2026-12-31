@@ -740,6 +740,42 @@
       }
     },
     {
+      "path": "pages/partners/index",
+      "style": { "navigationBarTitleText": "合作中心", "navigationStyle": "custom" }
+    },
+    {
+      "path": "pages/circle/post",
+      "style": { "navigationBarTitleText": "帖子详情", "navigationStyle": "custom" }
+    },
+    {
+      "path": "pages/circle/edit",
+      "style": { "navigationBarTitleText": "发帖", "navigationStyle": "custom" }
+    },
+    {
+      "path": "pages/circle/profile",
+      "style": { "navigationBarTitleText": "个人主页", "navigationStyle": "custom" }
+    },
+    {
+      "path": "pages/circle/chat",
+      "style": { "navigationBarTitleText": "私信", "navigationStyle": "custom" }
+    },
+    {
+      "path": "pages/circle/link",
+      "style": { "navigationBarTitleText": "关联个人身份", "navigationStyle": "custom" }
+    },
+    {
+      "path": "pages/circle/work",
+      "style": { "navigationBarTitleText": "作业邀请", "navigationStyle": "custom" }
+    },
+    {
+      "path": "pages/circle/request",
+      "style": { "navigationBarTitleText": "作业需求", "navigationStyle": "custom" }
+    },
+    {
+      "path": "pages/circle/inbox",
+      "style": { "navigationBarTitleText": "圈内消息", "navigationStyle": "custom" }
+    },
+    {
       "path": "pages/content/article",
       "style": {
         "navigationBarTitleText": "内容",

@@ -20,8 +20,11 @@ public class DemandApplicationConfiguration {
             DemandPorts.CityDirectory cities,
             DemandPorts.ProviderDirectory providers,
             DemandPorts.Notifier notifier,
-            DemandPorts.ServiceOrders serviceOrders
+            DemandPorts.ServiceOrders serviceOrders,
+            DemandPorts.Crew crew
     ) {
-        return new DemandService(mapper, cities, providers, notifier, serviceOrders, Clock.systemUTC());
+        var service = new DemandService(mapper, cities, providers, notifier, serviceOrders, Clock.systemUTC());
+        service.setCrew(crew);
+        return service;
     }
 }

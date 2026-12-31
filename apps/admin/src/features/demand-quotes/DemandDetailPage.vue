@@ -12,6 +12,8 @@ import PageSection from '@/core/ui/PageSection.vue'
 import { refreshPendingNotices } from '@/features/ops-notices/refresh'
 
 import DemandQuoteDialog from './DemandQuoteDialog.vue'
+import CrewArrange from './CrewArrange.vue'
+import { ready, type Crew } from './crew-api'
 import {
   budgetLabel,
   canQuote,
@@ -32,6 +34,7 @@ const loading = ref(false)
 const error = ref('')
 const quoting = shallowRef<ProviderDemand | null>(null)
 const busy = ref(false)
+const crew = shallowRef<Crew | null>(null)
 
 const demandId = computed(() => String(route.params.demandId ?? ''))
 const myExtras = computed(() => (demand.value?.myQuote ? extrasRows(demand.value.myQuote) : []))
@@ -93,7 +96,7 @@ onMounted(() => {
       <el-button @click="router.push({ name: 'workbench-demands' })">返回列表</el-button>
       <template v-if="demand">
         <el-button v-if="canWithdraw(demand)" type="danger" plain :loading="busy" @click="withdraw">撤回报价</el-button>
-        <el-button v-if="canQuote(demand)" type="primary" @click="quoting = demand">{{ quoteLabel }}</el-button>
+        <el-button v-if="canQuote(demand)" type="primary" :disabled="!ready(crew)" @click="quoting = demand">{{ quoteLabel }}</el-button>
       </template>
     </template>
 
@@ -110,6 +113,7 @@ onMounted(() => {
           <span>报价截止 {{ formatDateTime(demand.quoteDeadline) }}{{ demand.quotingOpen ? '' : '（已截止）' }}</span>
         </div>
 
+        <CrewArrange v-if="demand.invited" :demand-id="demand.demandId" :refresh="demand" @state="crew=$event" />
         <h3 class="title">需求内容</h3>
         <el-descriptions :column="2" border>
           <el-descriptions-item v-if="demand.sourceService" label="询价服务" :span="2">{{ demand.sourceService.title }}</el-descriptions-item>

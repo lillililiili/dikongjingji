@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ApiClient } from '@/core/http/api-client'
 import { ApiRequestError } from '@/core/http/api-error'
+import OperationStart from '@/features/dashboard/OperationStart.vue'
 
 import {
   type OpsPendingCounts,
   type PendingNoticeIncrease,
   type ProviderPendingCounts,
+  providePendingNotices,
   usePendingNotices,
 } from './pending-notices'
 import { refreshPendingNotices } from './refresh'
@@ -43,6 +45,8 @@ const operator = 'PLATFORM_OPERATOR'
 const support = 'PLATFORM_SUPPORT'
 const provider = 'PROVIDER_OPERATOR'
 const get = vi.fn()
+const circleEndpoint = '/api/v1/ops/content/circle/pending'
+const mainFetches = () => get.mock.calls.filter(([path]) => path === '/api/v1/ops/dashboard/pending').length
 let hidden = false
 
 enableAutoUnmount(afterEach)
@@ -51,7 +55,8 @@ beforeEach(() => {
   hidden = false
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden)
   get.mockReset().mockImplementation((url: string) =>
-    Promise.resolve(url === '/api/v1/provider/workbench/pending' ? providerSample : sample),
+    Promise.resolve(url === circleEndpoint ? { circleReviews: 0, circleReports: 0 } :
+      url === '/api/v1/provider/workbench/pending' ? providerSample : sample),
   )
 })
 afterEach(() => {
@@ -71,6 +76,22 @@ function start(roles: string[], onIncreased?: (items: PendingNoticeIncrease[]) =
 }
 
 describe('顶栏业务待办', () => {
+  it('运营首页与铃铛读取同一份飞行圈计数，零值也正常显示', async () => {
+    get.mockImplementation((path: string) => Promise.resolve(path === circleEndpoint
+      ? { circleReviews: 0, circleReports: 3 } : sample))
+    const wrapper = mount(defineComponent({
+      setup() {
+        providePendingNotices(() => [operator], { client: { get } as unknown as ApiClient })
+        return () => h(OperationStart)
+      },
+    }), {
+      global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, ElIcon: true, ElButton: true } },
+    })
+    await flushPromises()
+    const rows = wrapper.findAll('.jobs a').map(row => row.text())
+    expect(rows).toContain('0飞行圈帖子待审')
+    expect(rows).toContain('3飞行圈举报待处理')
+  })
   it.each([
     { roles: [operator], endpoint: '/api/v1/ops/dashboard/pending', total: 22, length: 6 },
     { roles: [support], endpoint: '/api/v1/ops/dashboard/pending', total: 13, length: 2 },
@@ -90,6 +111,30 @@ describe('顶栏业务待办', () => {
     expect(state.rows.value.some(row => row.key === 'pendingFeedback')).toBe(roles.includes(support))
     expect(state.rows.value.some(row => row.key === 'knowledgeReviews')).toBe(roles.includes(operator))
     expect(state.rows.value.some(row => row.key === 'rentalOrdersToHandover')).toBe(roles.includes(provider))
+    expect(get.mock.calls.some(([path]) => path === circleEndpoint)).toBe(roles.includes(operator))
+  })
+
+  it('仅聚合两条飞行圈待办，单独失败不影响其他运营数量', async () => {
+    const more = vi.fn()
+    get.mockImplementation((path: string) => Promise.resolve(path === circleEndpoint
+      ? { circleReviews: 2, circleReports: 3 } : sample))
+    const { state } = start([operator], more)
+    await flushPromises()
+    expect(state.total.value).toBe(27)
+    expect(state.menuCounts.value['/content/circle']).toBe(5)
+    expect(state.rows.value.filter(r => r.menuPath === '/content/circle').map(r => r.to)).toEqual([
+      '/content/circle?status=PENDING', '/content/circle?tab=reports&status=OPEN',
+    ])
+    expect(more).not.toHaveBeenCalled()
+    get.mockImplementation((path: string) => Promise.resolve(path === circleEndpoint
+      ? { circleReviews: 3, circleReports: 1 } : sample))
+    await state.refresh()
+    expect(more).toHaveBeenCalledWith([expect.objectContaining({ key: 'circleReviews', delta: 1 })])
+    get.mockImplementation((path: string) => path === circleEndpoint ? Promise.reject(new Error('unavailable')) : Promise.resolve(sample))
+    await state.refresh()
+    expect(state.total.value).toBe(22)
+    expect(state.circleUnavailable.value).toBe(true)
+    expect(state.failed.value).toBe(false)
   })
 
   it('机构待办按菜单路径聚合侧栏角标，并在轮询新增待办时触发轻提示回调（首屏不打扰）', async () => {
@@ -127,15 +172,15 @@ describe('顶栏业务待办', () => {
     await flushPromises()
     expect(get).toHaveBeenCalledWith('/api/v1/ops/dashboard/pending', {}, expect.any(AbortSignal))
     await vi.advanceTimersByTimeAsync(15_000)
-    expect(get).toHaveBeenCalledTimes(2)
+    expect(mainFetches()).toBe(2)
     hidden = true
     document.dispatchEvent(new Event('visibilitychange'))
     await vi.advanceTimersByTimeAsync(45_000)
-    expect(get).toHaveBeenCalledTimes(2)
+    expect(mainFetches()).toBe(2)
     hidden = false
     document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
-    expect(get).toHaveBeenCalledTimes(3)
+    expect(mainFetches()).toBe(3)
     get.mockResolvedValue({ ...sample, knowledgeReviews: 0 })
     refreshPendingNotices()
     await flushPromises()
@@ -144,7 +189,7 @@ describe('顶栏业务待办', () => {
     wrapper.unmount()
     window.dispatchEvent(new Event('focus'))
     await vi.advanceTimersByTimeAsync(15_000)
-    expect(get).toHaveBeenCalledTimes(4)
+    expect(mainFetches()).toBe(4)
   })
 
   it('旧请求晚到也不会把处理过的任务加回去', async () => {

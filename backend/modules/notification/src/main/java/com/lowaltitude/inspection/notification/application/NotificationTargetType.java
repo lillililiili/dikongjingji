@@ -25,5 +25,6 @@ public enum NotificationTargetType {
     ACTIVITY_WAITLIST,
     PILOT_TASK,
     RENTAL_ORDER,
-    CONTEST_ENTRY
+    CONTEST_ENTRY,
+    PARTNER_REQUEST
 }

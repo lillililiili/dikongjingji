@@ -1,0 +1,290 @@
+openapi: "3.1.0"
+info:
+  title: 飞行圈运营管理
+  version: "1.0.0"
+  description: |
+    仅限有效的平台运营账号 PLATFORM_OPERATOR。客服、服务商、普通用户和已失效账号不可读取。
+    人员标识为圈内档案 UUID，不能用来获取登录账号、联系方式或工作档案。
+    版本冲突或状态失效时刷新后重试。每次成功的动作只变更目标版本，并在同一事务记录操作人、原因和原版本。
+servers:
+  - url: /
+paths:
+  /api/v1/ops/content/circle/pending:
+    get:
+      operationId: getOpsCirclePending
+      summary: 仅获取未过期待审帖子和未结举报数量，不返回私人资料
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: 两类数量供运营顶部待办及侧栏角标使用
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [circleReviews, circleReports]
+                properties:
+                  circleReviews: { type: integer, minimum: 0 }
+                  circleReports: { type: integer, minimum: 0 }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/ops/circle/media/{id}:
+    get:
+      operationId: getOpsCircleMedia
+      summary: 查看待治理内容的受控媒体
+      description: |
+        服务端根据媒体用途核对访问范围，私信仅限未结举报引用的单张图片，不能读取会话内其他媒体。
+        可选请求单个字节区间，支持完整范围、开放末端和后缀范围。禁止缓存带鉴权的媒体响应。
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: Range, required: false, schema: { type: string }, example: "bytes=0-4095" }
+      responses:
+        "200":
+          description: 完整媒体内容
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            video/mp4: { schema: { type: string, format: binary } }
+        "206":
+          description: 单段媒体字节
+          headers:
+            Content-Range: { schema: { type: string }, example: "bytes 0-4095/1048576" }
+            Accept-Ranges: { schema: { type: string }, example: bytes }
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            video/mp4: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "416":
+          description: 不支持多段范围或请求区间无效
+          headers:
+            Content-Range: { schema: { type: string }, example: "bytes */1048576" }
+  /api/v1/ops/content/circle:
+    get:
+      operationId: listOpsCircle
+      summary: 按标签分页查询飞行圈及待处理总量
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: query, name: tab, schema: { type: string, enum: [posts, reports, users, categories], default: posts } }
+        - in: query
+          name: status
+          description: 帖子支持实际状态、PIN 或 RECOMMEND，举报仅 OPEN 或 CLOSED，用户仅 BANNED 或 NORMAL。未传时不限。
+          schema: { type: string, enum: [PENDING, PUBLISHED, REJECTED, HIDDEN, EXPIRED, CLOSED, PIN, RECOMMEND, OPEN, BANNED, NORMAL] }
+        - { in: query, name: category, description: 仅对帖子有效，使用已有分类编码, schema: { type: string } }
+        - { in: query, name: keyword, description: 分类页不支持关键词, schema: { type: string, maxLength: 80 } }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: 标签决定 items 元素类型，pending 和 reported 计数不受筛选条件影响。仅未结私信举报可见被举报消息的文字或附图，结案后也无法通过关键词检索证据。
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Queue" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: moderateOpsCircle
+      summary: 按当前版本处理一条记录
+      description: |
+        APPROVE 仅待审或已下架的有效帖子，可发布城市仍开放或为全国，作者仍有资格且未禁言，分类启用。
+        REJECT 仅待审，HIDE 仅已发布，二者要求原因。PIN、RECOMMEND 需已发布且有效。
+        BAN 仅禁言圈内档案，禁言须填写原因，不改变履约权限。HIDE_COMMENT 可隐藏或恢复。
+        RESOLVE 仅对未结举报写入处理结果。CATEGORY 传分类编码、名称及启用状态。
+        通过、驳回、下架、禁言及解除禁言通知该圈内档案本人，举报结案通知举报人。
+        通知不展示举报证据、他人私信、处理人员或账号信息。
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Command" }
+      responses:
+        "200":
+          description: 事务已完成
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties: { ok: { type: boolean, const: true } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/ops/content/circle/posts/{id}:
+    get:
+      operationId: getOpsCirclePost
+      summary: 查询帖子内容、分页评论和最近 30 条帖子审核记录
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/Page" }
+        - { $ref: "#/components/parameters/Size" }
+      responses:
+        "200":
+          description: 包含隐藏评论，已删除的帖子不可查
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Detail" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Page: { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+    Size: { in: query, name: size, schema: { type: integer, minimum: 1, maximum: 50, default: 15 } }
+  responses:
+    Error:
+      description: 通用错误。无权限为 COMMON_FORBIDDEN，失效或过期操作为 OPS_VERSION_CONFLICT，缺失帖子为 COMMON_NOT_FOUND。
+      content:
+        application/json:
+          schema: { $ref: "./openapi-ops-content.yaml#/components/schemas/ApiError" }
+  schemas:
+    Command:
+      type: object
+      required: [action, id, version]
+      properties:
+        action: { type: string, enum: [APPROVE, REJECT, HIDE, PIN, RECOMMEND, BAN, HIDE_COMMENT, RESOLVE, CATEGORY] }
+        id: { type: string, minLength: 1, maxLength: 64, description: 分类用 code，其他目标用 UUID }
+        version: { type: integer, minimum: 0 }
+        reason: { type: string, maxLength: 300 }
+        label: { type: string, minLength: 1, maxLength: 16 }
+        value: { type: boolean, description: true 表示启用置顶、推荐、禁言、隐藏评论或分类 }
+      allOf:
+        - if: { properties: { action: { enum: [REJECT, HIDE, RESOLVE] } } }
+          then: { required: [reason], properties: { reason: { minLength: 1 } } }
+        - if: { properties: { action: { enum: [PIN, RECOMMEND, BAN, HIDE_COMMENT, CATEGORY] } } }
+          then: { required: [value] }
+        - if: { properties: { action: { const: CATEGORY } } }
+          then: { required: [label] }
+        - if: { properties: { action: { const: BAN }, value: { const: true } } }
+          then: { required: [reason], properties: { reason: { minLength: 1 } } }
+    Page:
+      type: object
+      required: [total, page, size, hasMore]
+      properties:
+        total: { type: integer }
+        page: { type: integer }
+        size: { type: integer }
+        hasMore: { type: boolean }
+    Queue:
+      allOf:
+        - { $ref: "#/components/schemas/Page" }
+        - type: object
+          required: [items, categories, pending, reported]
+          properties:
+            categories: { type: array, items: { $ref: "#/components/schemas/Category" } }
+            pending: { type: integer }
+            reported: { type: integer }
+            items:
+              type: array
+              items:
+                oneOf:
+                  - { $ref: "#/components/schemas/Post" }
+                  - { $ref: "#/components/schemas/Report" }
+                  - { $ref: "#/components/schemas/User" }
+                  - { $ref: "#/components/schemas/Category" }
+    Detail:
+      allOf:
+        - { $ref: "#/components/schemas/Page" }
+        - type: object
+          required: [post, items, history]
+          properties:
+            post: { $ref: "#/components/schemas/Post" }
+            items: { type: array, items: { $ref: "#/components/schemas/Comment" } }
+            history: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/Change" } }
+    Category:
+      type: object
+      required: [code, label, enabled, posts, version]
+      properties:
+        code: { type: string }
+        label: { type: string }
+        enabled: { type: boolean }
+        posts: { type: integer }
+        version: { type: integer }
+    Author:
+      type: object
+      required: [userId, name, banned, version]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        banned: { type: boolean }
+        version: { type: integer }
+    User:
+      allOf:
+        - { $ref: "#/components/schemas/Author" }
+        - type: object
+          required: [bio, verified, banReason]
+          properties:
+            cityName: { type: [string, "null"] }
+            bio: { type: string }
+            verified: { type: boolean, description: 同一在职身份及有效执照判定 }
+            banReason: { type: string }
+    Post:
+      type: object
+      required: [id, title, category, categoryName, author, status, createdAt, pinned, recommended, version, comments, images]
+      properties:
+        id: { type: string, format: uuid }
+        category: { type: string }
+        categoryName: { type: string }
+        author: { type: string }
+        cityName: { type: [string, "null"] }
+        status: { type: string, enum: [PENDING, PUBLISHED, REJECTED, HIDDEN, EXPIRED, CLOSED] }
+        title: { type: string }
+        body: { type: [string, "null"], description: 仅详情返回 }
+        reason: { type: [string, "null"] }
+        workTime: { type: [string, "null"] }
+        budget: { type: [string, "null"] }
+        pinned: { type: boolean }
+        recommended: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: [string, "null"], format: date-time }
+        version: { type: integer }
+        comments: { type: integer }
+        video: { type: [string, "null"], description: 圈内受控媒体路径，仅详情 }
+        images: { type: array, items: { type: string }, description: 仅详情提供，按媒体 UUID 从运营专用鉴权接口读取 }
+    Report:
+      type: object
+      required: [id, reporter, target, type, excerpt, image, reason, status, createdAt, resolution, version]
+      properties:
+        id: { type: string, format: uuid }
+        reporter: { type: string }
+        target: { $ref: "#/components/schemas/Author" }
+        type: { type: string, enum: [POST, COMMENT, USER, MESSAGE] }
+        postId: { type: [string, "null"], format: uuid }
+        commentId: { type: [string, "null"], format: uuid }
+        commentHidden: { type: [boolean, "null"] }
+        commentVersion: { type: [integer, "null"] }
+        excerpt: { type: string }
+        image: { type: string, description: 仅未结私信举报可返回受控图片路径，其他场景为空串 }
+        reason: { type: string }
+        status: { type: string, enum: [OPEN, CLOSED] }
+        createdAt: { type: string, format: date-time }
+        resolution: { type: string }
+        version: { type: integer }
+    Comment:
+      type: object
+      required: [id, author, body, createdAt, hidden, version]
+      properties:
+        id: { type: string, format: uuid }
+        author: { type: string }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+        hidden: { type: boolean }
+        version: { type: integer }
+    Change:
+      type: object
+      required: [actorName, action, reason, version, createdAt]
+      properties:
+        actorName: { type: string }
+        action: { type: string, enum: [APPROVE, REJECT, HIDE, PIN, RECOMMEND] }
+        reason: { type: string }
+        version: { type: integer }
+        createdAt: { type: string, format: date-time }

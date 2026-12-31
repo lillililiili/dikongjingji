@@ -1,0 +1,85 @@
+openapi: 3.1.0
+info:
+  title: 从飞行圈发起作业需求
+  version: 1.0.0
+  description: 仅限客户本人登录，禁止 X-Circle-Grant。安排查询和换人见 openapi-crew.yaml。
+security: [{bearerAuth: []}]
+paths:
+  /api/v1/crew/options:
+    get:
+      operationId: crewDemandOptions
+      description: userId 和 postId 二选一。有效工作名片返回公开昵称和机构，自己的有效帖子返回可预填的内容。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { name: userId, in: query, schema: {type: string, format: uuid} }
+        - { name: postId, in: query, schema: {type: string, format: uuid} }
+      responses:
+        "200":
+          description: 可用来源
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Options" }
+        default: { $ref: "./openapi-circle.yaml#/components/responses/Error" }
+  /api/v1/crew/create:
+    post:
+      operationId: crewDemandCreate
+      description: 本人帖子发普通 MATCH 需求。工作名片只邀请对应服务商，确认主飞手及档期后才能报价。仅无人机巡检、航拍和无人机测绘。始终立即提交。
+      parameters:
+        - { $ref: "#/components/parameters/Identity" }
+        - { $ref: "./openapi-circle.yaml#/components/parameters/Key" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Create" }
+      responses:
+        "201": { $ref: "#/components/responses/Demand" }
+        "200": { $ref: "#/components/responses/Demand" }
+        default: { $ref: "./openapi-circle.yaml#/components/responses/Error" }
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    Identity: {name: X-Circle-Identity, in: header, schema: {type: string, const: CUSTOMER}}
+  responses:
+    Demand:
+      description: 首次提交 201，同键同请求重放 200
+      headers:
+        ETag: {schema: {type: string}}
+      content:
+        application/json:
+          schema: { $ref: "./openapi-demand.yaml#/components/schemas/Demand" }
+  schemas:
+    Options:
+      type: object
+      required: [name, providerName, canInvite]
+      properties:
+        name: {type: string}
+        providerName: {type: string}
+        canInvite: {type: boolean}
+        post:
+          type: [object, "null"]
+          properties:
+            title: {type: string}
+            body: {type: string}
+            cityCode: {type: string}
+            budget: {type: string}
+            workTime: {type: string}
+    Create:
+      type: object
+      required: [demand]
+      oneOf:
+        - required: [userId]
+        - required: [postId]
+      properties:
+        userId: {type: string, format: uuid, description: 已确认公开的飞手工作名片标识}
+        postId: {type: string, format: uuid, description: 本人有效公开帖标识}
+        requested: {type: integer, minimum: 1, maximum: 20, default: 1, description: 期望团队人数。公开需求将人数写入备注首行，定向邀请写入独立团队安排。}
+        demand:
+          description: 原需求字段。由系统根据来源选择服务商和范围，禁止携带商品或服务询价来源。
+          allOf:
+            - { $ref: "./openapi-demand.yaml#/components/schemas/CreateDemandRequest" }
+            - type: object
+              properties:
+                type: {enum: [INSPECTION, AERIAL, SURVEY]}
+                serviceMethod: {enum: [UAV, UAV_AERIAL, UAV_SURVEY]}

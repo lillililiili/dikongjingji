@@ -201,6 +201,15 @@ const INSPECTION_PROTECTED_RETURN_KEYS: Record<
   '/pages/content/write': { allowed: [] },
   '/pages/content/my-videos': { allowed: ['type'] },
   '/pages/content/profile': { allowed: [] },
+  '/pages/circle/post': { required: 'id', allowed: ['id'] },
+  '/pages/circle/edit': { allowed: ['id', 'cityCode', 'category'] },
+  '/pages/circle/profile': { allowed: ['userId'] },
+  '/pages/partners/index': { allowed: ['tab', 'focus'] },
+  '/pages/circle/work': { allowed: [] },
+  '/pages/circle/request': { allowed: ['userId', 'postId'] },
+  '/pages/circle/link': { allowed: [] },
+  '/pages/circle/inbox': { allowed: [] },
+  '/pages/circle/chat': { required: 'userId', allowed: ['userId'] },
   // Detail pages with 收藏 and the favorites list (features/favorite, plan 08 S5-6): a favorite asked
   // for while signed out comes back to the same page. favorite-routes.test.ts checks them.
   '/pages/mall/compare': { allowed: ['ids', 'cityCode'] },
